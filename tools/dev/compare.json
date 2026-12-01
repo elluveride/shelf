@@ -1,0 +1,60 @@
+{
+ "$doc": "Side-by-side pairs for the M2 gate (IDEA.md 10): reference above, Shelf below, both in points. Rects are [x, y, w, h] in pt; negative x/y anchor to the right/bottom edge. Refs live in the gitignored design/reference-pack/web/.",
+ "pairs": [
+  {
+   "name": "menu bar",
+   "ref": "03-about-desktop.jpg",
+   "refScale": 1.55,
+   "shot": "desktop@1652x1069",
+   "rect": [
+    0,
+    0,
+    1652,
+    34
+   ]
+  },
+  {
+   "name": "menu bar (right)",
+   "ref": "03-about-desktop.jpg",
+   "refScale": 1.55,
+   "shot": "desktop@1652x1069",
+   "rect": [
+    -560,
+    0,
+    560,
+    34
+   ],
+   "zoom": 2
+  },
+  {
+   "name": "dock",
+   "ref": "03-about-desktop.jpg",
+   "refScale": 1.55,
+   "shot": "desktop@1652x1069",
+   "rect": [
+    376,
+    -96,
+    900,
+    96
+   ]
+  },
+  {
+   "name": "control center",
+   "ref": "04-control-center.jpg",
+   "refScale": 2.0,
+   "shot": "cc@1440x900",
+   "rect": [
+    -721,
+    0,
+    721,
+    525
+   ],
+   "refRect": [
+    0,
+    0,
+    721,
+    525
+   ]
+  }
+ ]
+}

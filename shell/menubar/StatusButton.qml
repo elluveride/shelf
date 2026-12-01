@@ -7,7 +7,7 @@ Item {
     property bool active: false
     signal clicked()
     implicitWidth: 28
-    height: parent ? parent.height : 24
+    height: parent ? parent.height : Tokens.menuBarHeight
     Rectangle {
         anchors.centerIn: parent
         width: parent.width; height: parent.height - 4

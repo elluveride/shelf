@@ -11,7 +11,7 @@ Item {
     property bool bold: false
     default property alias extra: holder.data
     implicitWidth: (label ? txt.implicitWidth : 0) + 16
-    height: parent ? parent.height : 24
+    height: parent ? parent.height : Tokens.menuBarHeight
     readonly property bool open: ShellState.openMenu === menu
     onOpenChanged: if (open) ShellState.menuX = t.mapToItem(null, 0, 0).x  // also for keyboard/D-Bus opens
 

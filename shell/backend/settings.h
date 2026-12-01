@@ -14,6 +14,7 @@ class ShellSettings : public QObject
     Q_PROPERTY(QStringList dockPins READ dockPins WRITE setDockPins NOTIFY dockPinsChanged)
     Q_PROPERTY(bool dockMagnification READ dockMagnification WRITE setDockMagnification NOTIFY changed)
     Q_PROPERTY(bool menuBarBackground READ menuBarBackground WRITE setMenuBarBackground NOTIFY changed)
+    Q_PROPERTY(bool batteryPercentage READ batteryPercentage WRITE setBatteryPercentage NOTIFY changed)
 
 public:
     explicit ShellSettings(QObject *parent = nullptr);
@@ -33,6 +34,8 @@ public:
     bool dockMagnification() const;
     void setDockMagnification(bool on);
     bool menuBarBackground() const;
+    bool batteryPercentage() const;
+    void setBatteryPercentage(bool on);
     void setMenuBarBackground(bool on);
 
 Q_SIGNALS:

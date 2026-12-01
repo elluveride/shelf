@@ -1,17 +1,19 @@
 import QtQuick
 import ShelfKit
 
-// Golden Gate battery: the percentage sits inside the battery body (Ars Technica, beta 1).
+// Golden Gate battery (ref 03 @1.55: ~22pt wide incl. cap). With "Show Percentage" on, the number sits inside the
+// body (Ars Technica, beta 1); off by default like macOS.
 Item {
     id: b
     property int percent: 100
     property bool charging: false
     property color ink: "white"
-    width: 27; height: 12.5
+    property bool showPercent: false
+    width: showPercent ? 27 : 23.5; height: showPercent ? 12.5 : 11
     Rectangle {
         id: body
-        width: 24.5; height: parent.height
-        radius: 4
+        width: parent.width - 2.5; height: parent.height
+        radius: b.showPercent ? 4 : 3.5
         color: Qt.rgba(b.ink.r, b.ink.g, b.ink.b, 0.38)
         Rectangle {
             width: Math.max(radius * 2, (parent.width - 3) * b.percent / 100)
@@ -20,6 +22,7 @@ Item {
             color: b.percent <= 20 && !b.charging ? "#ff453a" : b.ink
         }
         Text {
+            visible: b.showPercent
             anchors.centerIn: parent
             text: b.percent
             font.family: Tokens.fontFamily

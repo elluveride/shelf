@@ -113,6 +113,7 @@ Window {
             BatteryGlyph {
                 anchors.centerIn: parent
                 percent: SystemStatus.hasBattery ? SystemStatus.batteryPercent : 69
+                showPercent: ShellSettings.batteryPercentage
                 charging: SystemStatus.charging
                 ink: bar.ink
             }

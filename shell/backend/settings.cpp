@@ -91,6 +91,13 @@ void ShellSettings::setDockMagnification(bool on)
     m_s.setValue(QStringLiteral("Dock/magnification"), on);
     Q_EMIT changed();
 }
+// macOS default: off (ref 03 shows a bare battery); when on, Golden Gate draws the number inside the body
+bool ShellSettings::batteryPercentage() const { return m_s.value(QStringLiteral("MenuBar/batteryPercentage"), false).toBool(); }
+void ShellSettings::setBatteryPercentage(bool on)
+{
+    m_s.setValue(QStringLiteral("MenuBar/batteryPercentage"), on);
+    Q_EMIT changed();
+}
 bool ShellSettings::menuBarBackground() const { return m_s.value(QStringLiteral("MenuBar/background"), false).toBool(); }
 void ShellSettings::setMenuBarBackground(bool on)
 {

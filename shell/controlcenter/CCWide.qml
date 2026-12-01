@@ -26,7 +26,7 @@ Item {
         Text { width: parent.width; text: m.title; font: Tokens.bodyStyleEmphasizedFont; color: m.ink; elide: Text.ElideRight }
         Text {
             width: parent.width; visible: !!m.subtitle; text: m.subtitle; wrapMode: Text.Wrap; maximumLineCount: 2
-            font: Tokens.subheadlineStyleFont; color: m.on ? Tokens.accent : m.ink2; elide: Text.ElideRight
+            font: Tokens.subheadlineStyleFont; color: m.ink2; elide: Text.ElideRight   // ref 04: secondary label, not accent
         }
     }
 }
