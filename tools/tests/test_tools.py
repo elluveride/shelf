@@ -46,7 +46,8 @@ class GenTokens(unittest.TestCase):
             qml = (out / "qml/ShelfKit/Tokens.qml").read_text()
             self.assertIn('"#d9000000"', qml)              # label.primary light = black @ .85
             self.assertIn("0.35 + 0.55 * glassOpacity", qml)
-            self.assertIn("readonly property real windowRadius: 12", qml)
+            radius = json.loads((ROOT / "design" / "tokens.json").read_text(encoding="utf-8"))["shape"]["windowRadius"]
+        self.assertIn(f"readonly property real windowRadius: {radius}", qml)
             self.assertIn("WindowRadius=12", (out / "kwin/shelf-glass.conf").read_text())
 
     def test_tracking_from_hig(self):
