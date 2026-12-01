@@ -83,6 +83,8 @@ public Q_SLOTS:
     Q_SCRIPTABLE void ShowSpotlight(const QString &query);
     Q_SCRIPTABLE void ToggleControlCenter();
     Q_SCRIPTABLE void CloseAll();
+    // Points ~/.cache/shelf/lock-wallpaper at the current wallpaper (the lock screen can't load ShelfKit).
+    Q_INVOKABLE void publishWallpaper(const QUrl &url);
     Q_INVOKABLE void openContextMenu(const QVariantList &items, qreal x, qreal y, bool up)
     {
         CloseAll();

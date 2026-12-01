@@ -1,0 +1,67 @@
+import QtQuick
+import QtQml
+
+// Shelf login (SDDM, Theme-API 2, Qt 6). The layout lives in LoginScreen.qml (shared with the lock screen).
+// SDDM creates one view per screen; only the primary one takes input, the others show wallpaper + clock.
+Item {
+    id: main
+    width: 1440
+    height: 900
+    readonly property bool primary: typeof primaryScreen === "undefined" || primaryScreen
+    property var users: []
+    property int current: Math.max(0, userModel.lastIndex)
+    property int sessionIndex: sessionModel.lastIndex >= 0 ? sessionModel.lastIndex : 0
+
+    Instantiator {   // userModel -> plain array for LoginScreen
+        id: inst
+        model: userModel
+        delegate: QtObject {
+            required property string name
+            required property string realName
+            required property string icon
+            required property bool needsPassword
+        }
+        onObjectAdded: main.collect()
+        onObjectRemoved: main.collect()
+    }
+    function collect() {
+        const out = []
+        for (let i = 0; i < inst.count; ++i) {
+            const u = inst.objectAt(i)
+            if (u) out.push({ name: u.name, realName: u.realName, icon: u.icon, needsPassword: u.needsPassword })
+        }
+        users = out
+    }
+
+    LoginScreen {
+        id: ui
+        anchors.fill: parent
+        wallpaper: config.background ? Qt.resolvedUrl(config.background) : ""
+        users: main.primary ? main.users : []
+        currentUser: main.current
+        capsLock: typeof keyboard !== "undefined" && keyboard.capsLock ? keyboard.capsLock.enabled : false
+        showPower: main.primary
+        revealed: main.primary
+        // test mode reports no power capabilities; previewPower=true in theme.conf shows the row anyway (screenshots)
+        readonly property bool preview: config.previewPower === "true" || config.previewPower === true
+        canSuspend: sddm.canSuspend || preview
+        canReboot: sddm.canReboot || preview
+        canPowerOff: sddm.canPowerOff || preview
+        onUserChosen: (i) => { main.current = i; ui.focusField() }
+        onSubmitted: (pw) => {
+            if (!main.users.length) return
+            busy = true
+            message = ""
+            sddm.login(main.users[main.current].name, pw, main.sessionIndex)
+        }
+        onSleepRequested: sddm.suspend()
+        onRestartRequested: sddm.reboot()
+        onShutdownRequested: sddm.powerOff()
+        Component.onCompleted: if (main.primary) focusField()
+    }
+    Connections {
+        target: sddm
+        function onLoginFailed() { ui.busy = false; ui.message = ""; ui.failed() }
+        function onInformationMessage(m) { ui.message = m }
+    }
+}

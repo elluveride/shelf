@@ -5,7 +5,8 @@ Never modifies files the owner already has. It only:
   1. generates FOSS placeholder assets (wallpapers, icons, sounds) when no asset pack and no placeholders exist;
   2. reports ~/.config/kwinrc keys that override Shelf's session defaults (they win over /etc/xdg/shelf/kwinrc in
      KConfig's cascade), so the owner can decide; nothing is rewritten;
-  3. reports whether keyd is installed / the Shelf keyd config is active (enabling it is a system-wide change).
+  3. reports a plasmashellrc ShellPackage that would replace the Shelf lock screen;
+  4. reports whether keyd is installed / the Shelf keyd config is active (enabling it is a system-wide change).
 Output goes to stdout (journal when run from startshelf). `--json` prints the same as JSON.
 """
 from __future__ import annotations
@@ -47,6 +48,21 @@ def kwinrc_conflicts(path: Path) -> list[str]:
     return out
 
 
+def lockscreen_override(path: Path) -> str | None:
+    """plasmashellrc [Shell] ShellPackage beats PLASMA_DEFAULT_SHELL, which would give the Shelf session Plasma's lock screen."""
+    if not path.exists():
+        return None
+    cp = configparser.RawConfigParser(strict=False, interpolation=None)
+    cp.optionxform = str
+    try:
+        cp.read(path, encoding="utf-8")
+    except configparser.Error:
+        return None
+    if cp.has_option("Shell", "ShellPackage") and cp.get("Shell", "ShellPackage").strip():
+        return cp.get("Shell", "ShellPackage").strip()
+    return None
+
+
 def placeholders_needed() -> bool:
     pack = Path(os.environ.get("SHELF_ASSETS", DATA / "shelf/apple-assets"))
     ph = Path(os.environ.get("SHELF_PLACEHOLDERS", DATA / "shelf/placeholders"))
@@ -68,6 +84,8 @@ def main(argv: list[str]) -> int:
     conflicts = kwinrc_conflicts(CONFIG / "kwinrc")
     report["kwinrc_conflicts"] = conflicts
 
+    report["lockscreen_override"] = lockscreen_override(CONFIG / "plasmashellrc")
+
     keyd = shutil.which("keyd")
     report["keyd"] = ("active" if Path("/etc/keyd/shelf.conf").exists() else "installed, Shelf layout not enabled") if keyd else "not installed"
 
@@ -77,6 +95,9 @@ def main(argv: list[str]) -> int:
         print(f"shelf-firstrun: placeholders {report['placeholders']}; keyd {report['keyd']}")
         for c in conflicts:
             print(f"shelf-firstrun: WARNING ~/.config/kwinrc overrides Shelf: {c}")
+        if report["lockscreen_override"]:
+            print(f"shelf-firstrun: WARNING ~/.config/plasmashellrc [Shell] ShellPackage={report['lockscreen_override']} "
+                  "replaces the Shelf lock screen")
     STAMP.parent.mkdir(parents=True, exist_ok=True)
     STAMP.write_text(json.dumps(report))
     return 0

@@ -3,11 +3,13 @@ Description=Unset SHELF_SESSION in the user manager when the Shelf session ends
 PartOf=graphical-session.target
 ConditionEnvironment=SHELF_SESSION=1
 
+# PLASMA_DEFAULT_SHELL must not survive into a later Plasma session: plasmashell would load the lock-screen
+# package as its desktop shell.
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/bin/true
-ExecStop=/usr/bin/systemctl --user unset-environment SHELF_SESSION XDG_CONFIG_DIRS XCURSOR_THEME FREETYPE_PROPERTIES
+ExecStop=/usr/bin/systemctl --user unset-environment SHELF_SESSION XDG_CONFIG_DIRS XCURSOR_THEME FREETYPE_PROPERTIES PLASMA_DEFAULT_SHELL
 
 [Install]
 WantedBy=plasma-workspace.target

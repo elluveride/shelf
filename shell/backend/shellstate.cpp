@@ -1,4 +1,5 @@
 #include "shellstate.h"
+#include <QFileInfo>
 
 #include <KGlobalAccel>
 
@@ -350,4 +351,18 @@ void SystemStatus::setBrightness(qreal v)
     Q_EMIT changed();
     // Internal panels via brightnessctl; external monitors via ddcutil come with the PowerDevil backend (M2).
     runAsync(QStringLiteral("brightnessctl"), {QStringLiteral("set"), QString::number(int(m_brightness * 100)) + u'%'}, nullptr);
+}
+
+void ShellState::publishWallpaper(const QUrl &url)
+{
+    const QString target = url.toLocalFile();
+    if (target.isEmpty())
+        return;
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/shelf");
+    QDir().mkpath(dir);
+    const QString link = dir + QStringLiteral("/lock-wallpaper");
+    if (QFileInfo(link).symLinkTarget() == QFileInfo(target).absoluteFilePath())
+        return;
+    QFile::remove(link);   // our own symlink in our own cache dir
+    QFile::link(target, link);
 }

@@ -1,0 +1,11 @@
+{
+    "KPackageStructure": "Plasma/Shell",
+    "KPlugin": {
+        "Id": "org.shelf.lockscreen",
+        "Name": "Shelf Lock Screen",
+        "Description": "Golden Gate lock screen for the Shelf session (kscreenlocker greeter only; Shelf never runs plasmashell)",
+        "License": "GPL-3.0-or-later",
+        "Version": "0.1"
+    },
+    "X-Plasma-APIVersion": "2"
+}

@@ -7,3 +7,4 @@ install(FILES systemd/plasma-plasmashell.service.d/shelf.conf
         DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR}/plasma-plasmashell.service.d)
 install(FILES systemd/plasma-krunner.service.d/shelf.conf
         DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR}/plasma-krunner.service.d)
+install(FILES sddm/shelf.conf DESTINATION ${KDE_INSTALL_LIBDIR}/sddm/sddm.conf.d)

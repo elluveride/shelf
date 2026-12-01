@@ -64,7 +64,7 @@ package_shelf-session() {
   pkgdesc="Shelf Wayland session wiring (non-destructive; Plasma and Hyprland sessions unaffected)"
   depends=(plasma-workspace kwin)
   _install_component
-  _take /usr/bin/startshelf /usr/bin/shelf-firstrun /usr/share/wayland-sessions/shelf.desktop \
+  _take /usr/bin/startshelf /usr/bin/shelf-firstrun /usr/share/wayland-sessions/shelf.desktop /usr/lib/sddm \
         /usr/lib/systemd/user/shelf-shell.service /usr/lib/systemd/user/shelf-agent.service \
         /usr/lib/systemd/user/shelf-session-cleanup.service \
         /usr/lib/systemd/user/plasma-plasmashell.service.d /usr/lib/systemd/user/plasma-krunner.service.d \
@@ -72,10 +72,12 @@ package_shelf-session() {
 }
 
 package_shelf-themes() {
-  pkgdesc="Shelf colour schemes, Kvantum, GTK themes generated from design tokens"
-  optdepends=('kvantum: Shelf look for third-party Qt apps')
+  pkgdesc="Shelf colour schemes, Kvantum, GTK themes, login (SDDM) and lock screen themes"
+  depends=(qt6-declarative)   # QtQuick.Effects for the login/lock blur
+  optdepends=('kvantum: Shelf look for third-party Qt apps' 'sddm: Shelf login screen' 'kscreenlocker: Shelf lock screen')
   _install_component
-  _take /usr/share/color-schemes /usr/share/Kvantum /usr/share/themes/Shelf /usr/share/shelf
+  _take /usr/share/color-schemes /usr/share/Kvantum /usr/share/themes/Shelf /usr/share/shelf \
+        /usr/share/sddm/themes/shelf /usr/share/plasma/shells/org.shelf.lockscreen
 }
 
 package_shelf-tools() {

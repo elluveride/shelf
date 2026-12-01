@@ -152,6 +152,15 @@ class FirstRun(unittest.TestCase):
             self.fr.kwinrc_conflicts(rc)
             self.assertEqual(rc.read_text(), before)                      # never rewrites the owner's file
 
+    def test_lockscreen_override(self):
+        with tempfile.TemporaryDirectory() as td:
+            rc = Path(td) / "plasmashellrc"
+            self.assertIsNone(self.fr.lockscreen_override(rc))
+            rc.write_text("[PlasmaViews][Panel 2]\nfloating=1\n")
+            self.assertIsNone(self.fr.lockscreen_override(rc))
+            rc.write_text("[Shell]\nShellPackage=org.kde.plasma.desktop\n")
+            self.assertEqual(self.fr.lockscreen_override(rc), "org.kde.plasma.desktop")
+
 
 if __name__ == "__main__":
     unittest.main()
