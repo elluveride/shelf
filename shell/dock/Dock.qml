@@ -16,10 +16,8 @@ Window {
     title: "shelf-dock"
     visible: false
 
-    // Pinned items; app ids are XDG desktop ids. Third-party ones appear only if installed.
-    property var pinned: ["org.shelf.finder", "apps", "org.mozilla.firefox", "org.shelf.terminal", "org.kde.dolphin",
-                          "org.shelf.textedit", "org.shelf.preview", "org.shelf.calculator", "org.shelf.activitymonitor",
-                          "org.shelf.appstore", "org.shelf.settings"]
+    // Pinned items persist in ~/.config/shelf/shell.conf; app ids are XDG desktop ids, uninstalled ones are skipped.
+    readonly property var pinned: ShellSettings.dockPins
     // Running apps: desktop ids of every mapped toplevel (WindowTracker), plus Finder which is always running.
     // Each entry keeps the raw Wayland app_id so a click can activate that app's windows.
     readonly property var runningApps: {
@@ -52,6 +50,44 @@ Window {
         visible = true
         syncBlur()
     }
+    // 5.2 right-click menu: window list, Options (Keep in Dock), Show All Windows, Hide, Quit / Open.
+    function openMenuFor(item) {
+        const a = item.app, run = item.running
+        const items = []
+        if (a.appId === "apps") return
+        if (run && run.wlId) {
+            for (const w of WindowTracker.windowsOf(run.wlId))
+                items.push({ text: w.title || a.name, action: "activate-window:" + w.uuid, checked: false })
+            if (items.length) items.push({ separator: true })
+        }
+        items.push({ text: "Options", submenu: true, children: [
+            { text: "Keep in Dock", checked: item.pinned,
+              action: (item.pinned ? "unpin:" : "pin:") + a.appId, disabled: a.appId === "org.shelf.finder" },
+            { text: "Open at Login", disabled: true },
+            { separator: true },
+            { text: "Show in Finder", disabled: true } ] })
+        items.push({ separator: true })
+        if (run && run.wlId) {
+            items.push({ text: "Show All Windows", action: "activate-app:" + run.wlId })
+            items.push({ text: "Hide", action: "hide-app:" + run.wlId })
+            items.push({ text: "Quit", action: "quit-app:" + run.wlId })
+        } else if (!run) {
+            items.push({ text: "Open", action: "launch:" + a.appId })
+        }
+        // screen coords of the icon's top centre: the Dock is centred and anchored to the bottom edge
+        const pt = item.mapToItem(dock.contentItem, item.width / 2, 0)
+        const sw = dock.screen ? dock.screen.width : 1440, sh = dock.screen ? dock.screen.height : 900
+        ShellState.openContextMenu(items, (sw - dock.width) / 2 + pt.x,
+                                   sh - Tokens.dockBottomMargin - dock.height + pt.y - 10, true)
+    }
+    Connections {
+        target: ShellState
+        function onDockMenuRequested(appId) {
+            for (let i = 0; i < rep.count; ++i)
+                if (rep.itemAt(i).app.appId === appId) { dock.openMenuFor(rep.itemAt(i)); return }
+            console.warn("DockMenu: no item", appId)
+        }
+    }
     function syncBlur() { LayerShell.setBlurRect(dock, shelf.x, shelf.y, shelf.width, shelf.height) }
     onWidthChanged: syncBlur()
 
@@ -76,13 +112,16 @@ Window {
             anchors.verticalCenter: parent.verticalCenter
             spacing: Tokens.dockSpacing
             Repeater {
+                id: rep
                 model: dock.items
                 DockItem {
                     required property var modelData
                     app: modelData
                     size: dock.iconSize
                     running: dock.runningEntry(modelData.appId) || null
+                    pinned: dock.pinned.indexOf(modelData.appId) >= 0
                     bubbleParent: dock.contentItem
+                    onContextMenu: (item) => dock.openMenuFor(item)
                 }
             }
             Rectangle {   // separator

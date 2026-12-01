@@ -180,6 +180,16 @@ void WindowTracker::closeApp(const QString &appId)
             w->close();
 }
 
+bool WindowTracker::activateWindow(const QString &uuid)
+{
+    for (PlasmaWindow *w : std::as_const(m_windows))
+        if (w->uuid == uuid) {
+            w->activate();
+            return true;
+        }
+    return false;
+}
+
 bool WindowTracker::activateApp(const QString &appId)
 {
     QList<PlasmaWindow *> mine;

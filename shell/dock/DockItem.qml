@@ -8,7 +8,9 @@ Item {
     property real size: 48
     property var running: null          // { appId, wlId } when the app has windows
     readonly property bool isRunning: running !== null
+    property bool pinned: false
     property Item bubbleParent
+    signal contextMenu(Item item)
     width: size
     height: size
 
@@ -37,7 +39,7 @@ Item {
     Rectangle {
         id: bubble
         parent: it.bubbleParent
-        visible: ma.containsMouse && !ma.pressed
+        visible: ma.containsMouse && !ma.pressed && ShellState.openMenu !== "context"
         readonly property point at: it.mapToItem(it.bubbleParent, it.width / 2, 0)
         x: Math.max(2, Math.min(parent.width - width - 2, at.x - width / 2))
         y: at.y - height - 12
@@ -54,7 +56,11 @@ Item {
         id: ma
         anchors.fill: parent
         hoverEnabled: true
-        onClicked: {
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        pressAndHoldInterval: 500
+        onPressAndHold: it.contextMenu(it)   // long-press = menu, as on macOS
+        onClicked: (m) => {
+            if (m.button === Qt.RightButton || (m.modifiers & Qt.ControlModifier)) { it.contextMenu(it); return }
             const id = it.app.appId
             if (id === "apps") { ShellState.ToggleApps(); return }
             if (id === "downloads" || id === "trash") { console.info("stack not built yet:", id); return }

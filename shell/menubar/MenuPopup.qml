@@ -22,7 +22,14 @@ Window {
         LayerShell.configure(pop, "shelf-dropdown", ["top", "bottom", "left", "right"], 0, "overlay", "exclusive")
         visible = Qt.binding(() => pop.menu !== "")
     }
-    onMenuChanged: panels = menu === "" ? [] : [{ items: rootItems(menu), x: ShellState.menuX, y: 2, current: -1 }]
+    // Popup coordinates are relative to this surface, which starts below the menu bar.
+    onMenuChanged: {
+        if (menu === "") panels = []
+        else if (menu === "context")
+            panels = [{ items: ShellState.contextItems, x: ShellState.contextPos.x, current: -1,
+                        y: ShellState.contextPos.y - Tokens.menuBarHeight, up: ShellState.contextUp }]
+        else panels = [{ items: rootItems(menu), x: ShellState.menuX, y: 2, current: -1 }]
+    }
     onVisibleChanged: if (visible) keys.forceActiveFocus()
 
     function rootItems(m) {
@@ -65,7 +72,14 @@ Window {
         ShellState.openMenu = ""
         if (it.dbus) { AppMenu.activate(it.id); return }
         if (!it.action) return
-        if (it.action.startsWith("launch:")) AppsModel.launch(it.action.slice(7))
+        const arg = it.action.slice(it.action.indexOf(":") + 1)
+        if (it.action.startsWith("launch:")) AppsModel.launch(arg)
+        else if (it.action.startsWith("pin:")) ShellSettings.pin(arg)
+        else if (it.action.startsWith("unpin:")) ShellSettings.unpin(arg)
+        else if (it.action.startsWith("quit-app:")) WindowTracker.closeApp(arg)
+        else if (it.action.startsWith("hide-app:")) WindowTracker.hideApp(arg)
+        else if (it.action.startsWith("activate-app:")) WindowTracker.activateApp(arg)
+        else if (it.action.startsWith("activate-window:")) WindowTracker.activateWindow(arg)
         else if (it.action === "quit") WindowTracker.closeActive()
         else if (it.action === "hide") WindowTracker.hideApp(WindowTracker.activeAppId)
         else if (it.action === "minimize") WindowTracker.minimizeActive()
@@ -118,8 +132,8 @@ Window {
                 required property int index
                 level: index
                 panelData: pop.panels[index]
-                x: Math.min(panelData.x, pop.width - width - 6)
-                y: Math.max(0, Math.min(panelData.y, pop.height - height - 6))
+                x: Math.max(6, Math.min(panelData.up && index === 0 ? panelData.x - width / 2 : panelData.x, pop.width - width - 6))
+                y: Math.max(0, Math.min(panelData.up && index === 0 ? panelData.y - height : panelData.y, pop.height - height - 6))
                 onHovered: (i, rowY) => pop.openSub(mp.level, i, rowY, mp)
                 onClicked: (i) => pop.activate(mp.level, i)
                 onGeometryChanged: Qt.callLater(pop.syncBlur)

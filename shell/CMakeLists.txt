@@ -11,6 +11,7 @@ qt_add_qml_module(shelf-shell
         backend/windows.h backend/windows.cpp
         backend/appmenu.h backend/appmenu.cpp
         backend/screenshots.h backend/screenshots.cpp
+        backend/settings.h backend/settings.cpp
     QML_FILES
         Main.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
@@ -55,6 +56,11 @@ if(BUILD_TESTING)
     set_target_properties(tst_screenshots PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_screenshots PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus)
     add_test(NAME shell-screenshots COMMAND tst_screenshots)
+    add_executable(tst_settings tests/tst_settings.cpp backend/settings.cpp)
+    target_include_directories(tst_settings PRIVATE backend)
+    set_target_properties(tst_settings PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_settings PRIVATE Qt6::Test Qt6::Qml)
+    add_test(NAME shell-settings COMMAND tst_settings)
     target_include_directories(tst_apps PRIVATE backend)
     set_target_properties(tst_apps PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_apps PRIVATE Qt6::Test Qt6::Qml Qt6::Gui)

@@ -44,6 +44,7 @@ public:
 
     // Raise every window of the app (minimized ones too), the most recent last so it ends up on top.
     Q_INVOKABLE bool activateApp(const QString &appId);
+    Q_INVOKABLE bool activateWindow(const QString &uuid);
     Q_INVOKABLE void minimizeActive();
     Q_INVOKABLE void closeActive();
     Q_INVOKABLE void hideApp(const QString &appId);   // Cmd+H: minimize all of the app's windows

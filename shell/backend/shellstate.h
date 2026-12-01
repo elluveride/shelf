@@ -1,5 +1,7 @@
 #pragma once
 #include <QObject>
+#include <QPointF>
+#include <QVariantList>
 #include <QQmlEngine>
 #include <QTimer>
 #include <QUrl>
@@ -26,6 +28,11 @@ class ShellState : public QObject
     Q_PROPERTY(int hudSerial READ hudSerial NOTIFY hudChanged)
     Q_PROPERTY(QString openMenu READ openMenu WRITE setOpenMenu NOTIFY openMenuChanged)
     Q_PROPERTY(qreal menuX MEMBER m_menuX NOTIFY menuXChanged)
+    // openMenu == "context": a context menu (Dock, desktop) with these items at contextPos (screen coords);
+    // contextUp opens it upward from the point (Dock menus sit above the icon).
+    Q_PROPERTY(QVariantList contextItems MEMBER m_contextItems NOTIFY menuXChanged)
+    Q_PROPERTY(QPointF contextPos MEMBER m_contextPos NOTIFY menuXChanged)
+    Q_PROPERTY(bool contextUp MEMBER m_contextUp NOTIFY menuXChanged)
     Q_PROPERTY(QString activeApp READ activeApp WRITE setActiveApp NOTIFY activeAppChanged)
     Q_PROPERTY(bool dark READ dark WRITE setDark NOTIFY darkChanged)
     Q_PROPERTY(bool demo READ demo CONSTANT)
@@ -76,10 +83,20 @@ public Q_SLOTS:
     Q_SCRIPTABLE void ShowSpotlight(const QString &query);
     Q_SCRIPTABLE void ToggleControlCenter();
     Q_SCRIPTABLE void CloseAll();
+    Q_INVOKABLE void openContextMenu(const QVariantList &items, qreal x, qreal y, bool up)
+    {
+        CloseAll();
+        m_contextItems = items;
+        m_contextPos = QPointF(x, y);
+        m_contextUp = up;
+        Q_EMIT menuXChanged();
+        setOpenMenu(QStringLiteral("context"));
+    }
     Q_SCRIPTABLE void ToggleNotificationCenter();
     // Cmd+Tab (5.3). Next/Prev open the switcher on first use; Commit activates the selection; Cancel closes.
     Q_SCRIPTABLE void ToggleApps() { setAppsOpen(!m_apps); }
     Q_SCRIPTABLE void Screenshot(int kind) { Q_EMIT screenshotRequested(kind); }
+    Q_SCRIPTABLE void DockMenu(const QString &appId) { Q_EMIT dockMenuRequested(appId); }
     Q_SCRIPTABLE void SwitcherNext();
     Q_SCRIPTABLE void SwitcherPrev();
     Q_SCRIPTABLE void SwitcherCommit();
@@ -97,6 +114,7 @@ Q_SIGNALS:
     void hudChanged();
     void menuStepRequested(int delta);
     void screenshotRequested(int kind);   // 3 = screen, 4 = area (Cmd+Shift+3/4)
+    void dockMenuRequested(const QString &appId);
     void switcherChanged();
     void appsOpenChanged();
     void switcherCommitted(int index);   // QML maps the index to an app and activates it
@@ -123,6 +141,9 @@ private:
     QString m_query;
     QString m_menu;
     qreal m_menuX = 0;
+    QVariantList m_contextItems;
+    QPointF m_contextPos;
+    bool m_contextUp = false;
     QString m_app = QStringLiteral("Finder");
 };
 
