@@ -1,12 +1,14 @@
 #pragma once
+#include "shelfkit_export.h"
+#include <QColor>
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
 #include <QUrl>
 
-// Resolves files from the owner's local Apple asset pack (IDEA.md 4.1) with FOSS fallbacks,
-// so a missing pack never breaks the UI. Exposed to QML as the `AssetPaths` singleton.
-class AssetPaths : public QObject
+// Resolves files from the owner's local Apple asset pack (IDEA.md 4.1), then generated FOSS placeholders
+// (tools/placeholders.py), so a missing pack never breaks the UI. Exposed to QML as the `AssetPaths` singleton.
+class SHELFKIT_EXPORT AssetPaths : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
@@ -18,13 +20,21 @@ public:
     explicit AssetPaths(QObject *parent = nullptr);
 
     QString packRoot() const { return m_root; }
+    QString placeholdersRoot() const { return m_placeholders; }
     bool packPresent() const;
 
-    // SF Symbol SVG for `name` (e.g. "gearshape.fill"); falls back to a freedesktop icon name URL.
-    Q_INVOKABLE QUrl symbol(const QString &name) const;
-    // Branding image such as the menu-bar logo; empty URL if absent (callers draw a placeholder).
+    // image://symbol URL for an SF Symbol name, recoloured.
+    Q_INVOKABLE QUrl symbol(const QString &name, const QColor &color = Qt::black) const;
+    // Branding image such as the menu-bar logo; empty URL if absent (callers draw the SF Pro U+F8FF glyph instead).
     Q_INVOKABLE QUrl branding(const QString &name) const;
+    // Desktop wallpaper: asset pack (first frame) or placeholder.
+    Q_INVOKABLE QUrl wallpaper(const QString &name, bool dark) const;
+    // Local file for a Shelf app icon at roughly `size` px, or empty if neither pack nor placeholder has it.
+    QString appIconFile(const QString &name, int size) const;
+    // Sound file for a Shelf sound id (pack sound theme, then placeholder).
+    Q_INVOKABLE QUrl sound(const QString &id) const;
 
 private:
     QString m_root;
+    QString m_placeholders;
 };

@@ -248,7 +248,9 @@ void ShelfGlassEffect::applyCornerPolicy(EffectWindow *w)
     if (!scope.isEmpty()) {
         for (const auto &s : shelf::tokens::glassSurfaces) {
             if (scope.startsWith(QLatin1String(s.scope))) {
-                const RectF g = w->frameGeometry();
+                RectF g = w->frameGeometry();
+                if (auto it = m_windows.find(w); it != m_windows.end() && it->second.content && !it->second.content->isEmpty())
+                    g = it->second.content->boundingRect();
                 radius = s.radius < 0 ? std::min(g.width(), g.height()) / 2.0 : qreal(s.radius);
                 break;
             }
@@ -284,9 +286,13 @@ void ShelfGlassEffect::updateBlurRegion(EffectWindow *w)
         if (property.isValid())
             content = property.value<RegionF>();
     }
-    const bool shelf = !shelfScope(w).isEmpty();
+    // Only token-listed Shelf surfaces are glass; they cover their whole shape unless they set a blur region.
+    const QString scope = shelfScope(w);
+    bool shelf = false;
+    for (const auto &s : shelf::tokens::glassSurfaces)
+        shelf = shelf || (!scope.isEmpty() && scope.startsWith(QLatin1String(s.scope)));
     if (shelf && !content)
-        content = RegionF(); // Shelf layer surfaces are glass across their whole shape unless they say otherwise
+        content = RegionF();
 
     if (w->decorationHasAlpha() && decorationSupportsBlurBehind(w))
         frame = decorationBlurRegion(w);
@@ -311,6 +317,7 @@ void ShelfGlassEffect::slotWindowAdded(EffectWindow *w)
     if (SurfaceInterface *surf = w->surface()) {
         m_blurChangedConnections[w] = connect(surf, &SurfaceInterface::blurChanged, this, [this, w]() {
             updateBlurRegion(w);
+            applyCornerPolicy(w); // capsule radius follows the region
         });
     }
     if (auto internal = w->internalWindow())
@@ -330,8 +337,8 @@ void ShelfGlassEffect::slotWindowAdded(EffectWindow *w)
             applyCornerPolicy(ew);
     });
     m_cornerManaged.try_emplace(w, false);
-    applyCornerPolicy(w);
     updateBlurRegion(w);
+    applyCornerPolicy(w);
 }
 
 void ShelfGlassEffect::slotWindowDeleted(EffectWindow *w)
@@ -655,8 +662,13 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         GLFramebuffer::popFramebuffer();
         const auto &read = render.framebuffers[1];
 
-        const RectF transformedRect{w->frameGeometry().x() + data.xTranslation(), w->frameGeometry().y() + data.yTranslation(),
-                                    w->frameGeometry().width() * data.xScale(), w->frameGeometry().height() * data.yScale()};
+        // SDF box: the window frame, or for Shelf surfaces with an explicit blur region (e.g. the Dock shelf
+        // inside a taller magnification surface) the region's bounding box.
+        RectF shapeRect = w->frameGeometry();
+        if (info.shelfSurface && info.content && !info.content->isEmpty())
+            shapeRect = info.content->boundingRect().translated(w->contentsRect().topLeft() + w->pos());
+        const RectF transformedRect{shapeRect.x() + data.xTranslation(), shapeRect.y() + data.yTranslation(),
+                                    shapeRect.width() * data.xScale(), shapeRect.height() * data.yScale()};
         const RectF nativeBox = transformedRect.scaled(viewport.scale()).rounded().translated(-scaledBackgroundRect.topLeft());
         const BorderRadius nativeRadius = w->window()->borderRadius().scaled(viewport.scale()).rounded();
         const bool lens = info.shelfSurface && m_quality == Quality::Full;

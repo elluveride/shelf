@@ -1,32 +1,20 @@
 import QtQuick
-import QtQuick.Effects
 import ShelfKit
 
-// SF Symbols-style icon (IDEA.md 4.1). Recolourable template image, sized to the text it sits beside.
-// `shelf-assets symbols` greps for `SFSymbol { name: "..." }` to build the export list, so keep
-// `name` a string literal where possible.
-Item {
+// SF Symbols-style icon (IDEA.md 4.1). Rendered by the `symbol` image provider: the asset pack's exported
+// SF Symbol if present, else Shelf's own stand-in, recoloured and rasterised at device resolution.
+// Keep `name` a string literal where possible: `shelf-assets symbols` greps for it to build the export list.
+Image {
     id: root
     property string name
     property color color: Tokens.labelPrimary
     property real pointSize: 13
-    implicitWidth: pointSize * 1.25
-    implicitHeight: pointSize * 1.25
-
-    Image {
-        id: img
-        anchors.fill: parent
-        source: root.name ? AssetPaths.symbol(root.name) : ""
-        sourceSize: Qt.size(width * 2, height * 2)
-        fillMode: Image.PreserveAspectFit
-        smooth: true
-        visible: false
-    }
-    MultiEffect {
-        anchors.fill: img
-        source: img
-        colorization: 1.0
-        colorizationColor: root.color
-        brightness: 1.0
-    }
+    width: Math.round(pointSize * 1.25)
+    height: width
+    source: name ? AssetPaths.symbol(name, color) : ""
+    sourceSize: Qt.size(width * Screen.devicePixelRatio * 2, height * Screen.devicePixelRatio * 2)
+    fillMode: Image.PreserveAspectFit
+    smooth: true
+    asynchronous: false
+    cache: true
 }

@@ -1,0 +1,125 @@
+#pragma once
+#include <QObject>
+#include <QQmlEngine>
+#include <QTimer>
+#include <QUrl>
+#include <QColor>
+
+// Shell-wide UI state shared by every surface, exported on D-Bus as org.shelf.Shell /Shell so keyd bindings,
+// the agent and tests can drive it:  busctl --user call org.shelf.Shell /Shell org.shelf.Shell ToggleSpotlight
+class ShellState : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.shelf.Shell")
+    QML_ELEMENT
+    QML_SINGLETON
+    Q_PROPERTY(bool spotlightOpen READ spotlightOpen WRITE setSpotlightOpen NOTIFY spotlightOpenChanged)
+    Q_PROPERTY(QString spotlightQuery READ spotlightQuery WRITE setSpotlightQuery NOTIFY spotlightQueryChanged)
+    Q_PROPERTY(bool controlCenterOpen READ controlCenterOpen WRITE setControlCenterOpen NOTIFY controlCenterOpenChanged)
+    Q_PROPERTY(QString openMenu READ openMenu WRITE setOpenMenu NOTIFY openMenuChanged)
+    Q_PROPERTY(qreal menuX MEMBER m_menuX NOTIFY menuXChanged)
+    Q_PROPERTY(QString activeApp READ activeApp WRITE setActiveApp NOTIFY activeAppChanged)
+    Q_PROPERTY(bool dark READ dark WRITE setDark NOTIFY darkChanged)
+    Q_PROPERTY(bool demo READ demo CONSTANT)
+
+public:
+    explicit ShellState(QObject *parent = nullptr);
+    static void setDemoMode(bool on);
+
+    bool spotlightOpen() const { return m_spotlight; }
+    QString spotlightQuery() const { return m_query; }
+    bool controlCenterOpen() const { return m_cc; }
+    QString openMenu() const { return m_menu; }
+    QString activeApp() const { return m_app; }
+    bool dark() const { return m_dark; }
+    bool demo() const;
+
+    void setSpotlightOpen(bool v);
+    void setSpotlightQuery(const QString &q);
+    void setControlCenterOpen(bool v);
+    void setOpenMenu(const QString &m);
+    void setActiveApp(const QString &a);
+    void setDark(bool d);
+
+    // Average luminance (0..1) of a normalised rect of an image; menu bar label colour follows the wallpaper.
+    Q_INVOKABLE qreal imageLuminance(const QUrl &image, qreal x, qreal y, qreal w, qreal h) const;
+    // Average colour of a normalised rect of an image (desktop widgets take a dimmed wallpaper tint).
+    Q_INVOKABLE QColor imageColor(const QUrl &image, qreal x, qreal y, qreal w, qreal h) const;
+    // Plays a Shelf sound id (pack or placeholder) through pw-play/paplay, fire-and-forget.
+    Q_INVOKABLE void playSound(const QString &id) const;
+
+public Q_SLOTS:
+    Q_SCRIPTABLE void ToggleSpotlight();
+    Q_SCRIPTABLE void ShowSpotlight(const QString &query);
+    Q_SCRIPTABLE void ToggleControlCenter();
+    Q_SCRIPTABLE void CloseAll();
+    Q_SCRIPTABLE void SetDark(bool dark);
+    Q_SCRIPTABLE void OpenMenu(const QString &menu);
+
+Q_SIGNALS:
+    void spotlightOpenChanged();
+    void spotlightQueryChanged();
+    void controlCenterOpenChanged();
+    void openMenuChanged();
+    void menuXChanged();
+    void activeAppChanged();
+    void darkChanged();
+
+private:
+    void registerShortcuts();
+    bool m_spotlight = false;
+    bool m_cc = false;
+    bool m_dark = false;
+    QString m_query;
+    QString m_menu;
+    qreal m_menuX = 0;
+    QString m_app = QStringLiteral("Finder");
+};
+
+// Live system status for the menu bar and Control Center. Reads sysfs / nmcli / wpctl; every setter is a
+// direct user action (toggle/slider), never automatic.
+class SystemStatus : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+    Q_PROPERTY(bool hasBattery READ hasBattery NOTIFY changed)
+    Q_PROPERTY(int batteryPercent READ batteryPercent NOTIFY changed)
+    Q_PROPERTY(bool charging READ charging NOTIFY changed)
+    Q_PROPERTY(bool wifiEnabled READ wifiEnabled NOTIFY changed)
+    Q_PROPERTY(QString wifiSsid READ wifiSsid NOTIFY changed)
+    Q_PROPERTY(bool ethernet READ ethernet NOTIFY changed)
+    Q_PROPERTY(bool bluetoothOn READ bluetoothOn NOTIFY changed)
+    Q_PROPERTY(qreal volume READ volume NOTIFY changed)
+    Q_PROPERTY(qreal brightness READ brightness NOTIFY changed)
+
+public:
+    explicit SystemStatus(QObject *parent = nullptr);
+    bool hasBattery() const { return m_batteryPresent; }
+    int batteryPercent() const { return m_battery; }
+    bool charging() const { return m_charging; }
+    bool wifiEnabled() const { return m_wifiOn; }
+    QString wifiSsid() const { return m_ssid; }
+    bool ethernet() const { return m_ethernet; }
+    bool bluetoothOn() const { return m_bt; }
+    qreal volume() const { return m_volume; }
+    qreal brightness() const { return m_brightness; }
+
+    Q_INVOKABLE void setWifiEnabled(bool on);
+    Q_INVOKABLE void setBluetoothOn(bool on);
+    Q_INVOKABLE void setVolume(qreal v);
+    Q_INVOKABLE void setBrightness(qreal v);
+    Q_INVOKABLE void refresh();
+
+Q_SIGNALS:
+    void changed();
+
+private:
+    void readBattery();
+    void runAsync(const QString &program, const QStringList &args, std::function<void(const QString &)> done);
+    QTimer m_timer;
+    bool m_batteryPresent = false, m_charging = false, m_wifiOn = false, m_ethernet = false, m_bt = false;
+    int m_battery = 0;
+    QString m_ssid;
+    qreal m_volume = 0.5, m_brightness = 0.7;
+};

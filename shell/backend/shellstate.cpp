@@ -1,0 +1,236 @@
+#include "shellstate.h"
+
+#include <KGlobalAccel>
+
+#include <QAction>
+#include <QColor>
+#include <QDBusConnection>
+#include <QDir>
+#include <QFile>
+#include <QHash>
+#include <QImage>
+#include <QProcess>
+#include <QStandardPaths>
+
+#include "assetpaths.h"
+
+static bool s_demo = false;
+
+ShellState::ShellState(QObject *parent)
+    : QObject(parent)
+{
+    auto bus = QDBusConnection::sessionBus();
+    if (bus.registerService(QStringLiteral("org.shelf.Shell")))
+        bus.registerObject(QStringLiteral("/Shell"), this, QDBusConnection::ExportScriptableSlots);
+    else
+        qWarning("org.shelf.Shell already taken; is another shelf-shell running?");
+    registerShortcuts();
+}
+
+void ShellState::setDemoMode(bool on) { s_demo = on; }
+bool ShellState::demo() const { return s_demo; }
+
+void ShellState::registerShortcuts()
+{
+    // Cmd is physical Alt remapped to Meta by keyd (IDEA.md 5.10), so Cmd+Space arrives as Meta+Space.
+    struct S { const char *name; const char *text; QKeySequence key; std::function<void()> fn; };
+    const QList<S> list = {
+        {"spotlight", "Spotlight (Search or Ask)", QKeySequence(Qt::META | Qt::Key_Space), [this] { ToggleSpotlight(); }},
+        {"control-center", "Control Center", QKeySequence(), [this] { ToggleControlCenter(); }},
+    };
+    for (const auto &s : list) {
+        auto *a = new QAction(QString::fromLatin1(s.text), this);
+        a->setObjectName(QString::fromLatin1(s.name));
+        a->setProperty("componentName", QStringLiteral("shelf-shell"));
+        a->setProperty("componentDisplayName", QStringLiteral("Shelf"));
+        KGlobalAccel::self()->setDefaultShortcut(a, {s.key});
+        KGlobalAccel::self()->setShortcut(a, {s.key});
+        connect(a, &QAction::triggered, this, s.fn);
+    }
+}
+
+void ShellState::setSpotlightOpen(bool v)
+{
+    if (m_spotlight == v) return;
+    m_spotlight = v;
+    if (v) { setControlCenterOpen(false); setOpenMenu({}); }
+    Q_EMIT spotlightOpenChanged();
+}
+void ShellState::setSpotlightQuery(const QString &q) { if (m_query != q) { m_query = q; Q_EMIT spotlightQueryChanged(); } }
+void ShellState::setControlCenterOpen(bool v)
+{
+    if (m_cc == v) return;
+    m_cc = v;
+    if (v) { setSpotlightOpen(false); setOpenMenu({}); }
+    Q_EMIT controlCenterOpenChanged();
+}
+void ShellState::setOpenMenu(const QString &m)
+{
+    if (m_menu == m) return;
+    m_menu = m;
+    if (!m.isEmpty()) { setSpotlightOpen(false); setControlCenterOpen(false); }
+    Q_EMIT openMenuChanged();
+}
+void ShellState::setActiveApp(const QString &a) { if (m_app != a) { m_app = a; Q_EMIT activeAppChanged(); } }
+void ShellState::setDark(bool d) { if (m_dark != d) { m_dark = d; Q_EMIT darkChanged(); } }
+
+void ShellState::ToggleSpotlight() { setSpotlightOpen(!m_spotlight); }
+void ShellState::ShowSpotlight(const QString &query) { setSpotlightQuery(query); setSpotlightOpen(true); }
+void ShellState::ToggleControlCenter() { setControlCenterOpen(!m_cc); }
+void ShellState::CloseAll() { setSpotlightOpen(false); setControlCenterOpen(false); setOpenMenu({}); }
+void ShellState::SetDark(bool dark) { setDark(dark); }
+void ShellState::OpenMenu(const QString &menu) { setOpenMenu(menu); }
+
+qreal ShellState::imageLuminance(const QUrl &image, qreal x, qreal y, qreal w, qreal h) const
+{
+    static QHash<QString, qreal> cache;
+    const QString key = image.toString() + QStringLiteral("|%1,%2,%3,%4").arg(x).arg(y).arg(w).arg(h);
+    if (auto it = cache.constFind(key); it != cache.constEnd())
+        return *it;
+    QImage img(image.toLocalFile());
+    if (img.isNull())
+        return 0.5;
+    img = img.scaled(256, 160, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
+    const QRect r = QRectF(x * img.width(), y * img.height(), std::max(1.0, w * img.width()), std::max(1.0, h * img.height()))
+                        .toAlignedRect().intersected(img.rect());
+    double sum = 0;
+    for (int yy = r.top(); yy <= r.bottom(); ++yy)
+        for (int xx = r.left(); xx <= r.right(); ++xx) {
+            const QRgb p = img.pixel(xx, yy);
+            sum += (0.2126 * qRed(p) + 0.7152 * qGreen(p) + 0.0722 * qBlue(p)) / 255.0;
+        }
+    const qreal lum = sum / std::max(1, r.width() * r.height());
+    cache.insert(key, lum);
+    return lum;
+}
+
+QColor ShellState::imageColor(const QUrl &image, qreal x, qreal y, qreal w, qreal h) const
+{
+    QImage img(image.toLocalFile());
+    if (img.isNull())
+        return QColor(128, 128, 128);
+    img = img.scaled(128, 80, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
+    const QRect r = QRectF(x * img.width(), y * img.height(), std::max(1.0, w * img.width()), std::max(1.0, h * img.height()))
+                        .toAlignedRect().intersected(img.rect());
+    double rs = 0, gs = 0, bs = 0;
+    for (int yy = r.top(); yy <= r.bottom(); ++yy)
+        for (int xx = r.left(); xx <= r.right(); ++xx) {
+            const QRgb p = img.pixel(xx, yy);
+            rs += qRed(p); gs += qGreen(p); bs += qBlue(p);
+        }
+    const double n = std::max(1, r.width() * r.height());
+    return QColor(int(rs / n), int(gs / n), int(bs / n));
+}
+
+void ShellState::playSound(const QString &id) const
+{
+    AssetPaths paths;
+    const QUrl f = paths.sound(id);
+    if (f.isEmpty())
+        return;
+    const QStringList players{QStringLiteral("pw-play"), QStringLiteral("paplay")};
+    for (const QString &player : players)
+        if (!QStandardPaths::findExecutable(player).isEmpty()) {
+            QProcess::startDetached(player, {f.toLocalFile()});
+            return;
+        }
+}
+
+// ------------------------------------------------------------------ SystemStatus
+SystemStatus::SystemStatus(QObject *parent)
+    : QObject(parent)
+{
+    m_timer.setInterval(10000);
+    connect(&m_timer, &QTimer::timeout, this, &SystemStatus::refresh);
+    m_timer.start();
+    refresh();
+}
+
+void SystemStatus::runAsync(const QString &program, const QStringList &args, std::function<void(const QString &)> done)
+{
+    if (QStandardPaths::findExecutable(program).isEmpty())
+        return;
+    auto *p = new QProcess(this);
+    connect(p, &QProcess::finished, this, [p, done](int code) {
+        if (code == 0 && done)
+            done(QString::fromUtf8(p->readAllStandardOutput()));
+        p->deleteLater();
+    });
+    p->start(program, args);
+}
+
+void SystemStatus::readBattery()
+{
+    const QDir ps(QStringLiteral("/sys/class/power_supply"));
+    for (const QString &dev : ps.entryList({QStringLiteral("BAT*")}, QDir::Dirs | QDir::System | QDir::NoDotAndDotDot)) {
+        QFile cap(ps.filePath(dev + QStringLiteral("/capacity"))), st(ps.filePath(dev + QStringLiteral("/status")));
+        if (cap.open(QIODevice::ReadOnly)) {
+            m_batteryPresent = true;
+            m_battery = QString::fromLatin1(cap.readAll()).trimmed().toInt();
+            if (st.open(QIODevice::ReadOnly))
+                m_charging = QString::fromLatin1(st.readAll()).trimmed() != u"Discharging";
+            return;
+        }
+    }
+    m_batteryPresent = false;
+}
+
+void SystemStatus::refresh()
+{
+    readBattery();
+    runAsync(QStringLiteral("nmcli"), {QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("TYPE,STATE,CONNECTION"),
+                                       QStringLiteral("device")}, [this](const QString &out) {
+        m_ssid.clear();
+        m_ethernet = false;
+        for (const QString &line : out.split(u'\n', Qt::SkipEmptyParts)) {
+            const QStringList f = line.split(u':');
+            if (f.size() < 3 || f[1] != u"connected") continue;
+            if (f[0] == u"wifi") m_ssid = f[2];
+            if (f[0] == u"ethernet") m_ethernet = true;
+        }
+        Q_EMIT changed();
+    });
+    runAsync(QStringLiteral("nmcli"), {QStringLiteral("radio"), QStringLiteral("wifi")}, [this](const QString &out) {
+        m_wifiOn = out.trimmed() == u"enabled";
+        Q_EMIT changed();
+    });
+    runAsync(QStringLiteral("wpctl"), {QStringLiteral("get-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@")}, [this](const QString &out) {
+        // "Volume: 0.45 [MUTED]"
+        m_volume = out.section(u' ', 1, 1).toDouble();
+        Q_EMIT changed();
+    });
+    runAsync(QStringLiteral("bluetoothctl"), {QStringLiteral("show")}, [this](const QString &out) {
+        m_bt = out.contains(QStringLiteral("Powered: yes"));
+        Q_EMIT changed();
+    });
+    Q_EMIT changed();
+}
+
+void SystemStatus::setWifiEnabled(bool on)
+{
+    m_wifiOn = on;
+    Q_EMIT changed();
+    runAsync(QStringLiteral("nmcli"), {QStringLiteral("radio"), QStringLiteral("wifi"), on ? QStringLiteral("on") : QStringLiteral("off")}, nullptr);
+}
+
+void SystemStatus::setBluetoothOn(bool on)
+{
+    m_bt = on;
+    Q_EMIT changed();
+    runAsync(QStringLiteral("bluetoothctl"), {QStringLiteral("power"), on ? QStringLiteral("on") : QStringLiteral("off")}, nullptr);
+}
+
+void SystemStatus::setVolume(qreal v)
+{
+    m_volume = std::clamp(v, 0.0, 1.0);
+    Q_EMIT changed();
+    runAsync(QStringLiteral("wpctl"), {QStringLiteral("set-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@"), QString::number(m_volume, 'f', 2)}, nullptr);
+}
+
+void SystemStatus::setBrightness(qreal v)
+{
+    m_brightness = std::clamp(v, 0.0, 1.0);
+    Q_EMIT changed();
+    // Internal panels via brightnessctl; external monitors via ddcutil come with the PowerDevil backend (M2).
+    runAsync(QStringLiteral("brightnessctl"), {QStringLiteral("set"), QString::number(int(m_brightness * 100)) + u'%'}, nullptr);
+}

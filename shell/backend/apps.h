@@ -1,0 +1,53 @@
+#pragma once
+#include <QAbstractListModel>
+#include <QQmlEngine>
+#include <QStringList>
+#include <optional>
+
+struct AppEntry {
+    QString id;          // desktop file id without .desktop, e.g. "org.mozilla.firefox"
+    QString name;
+    QString genericName;
+    QString comment;
+    QString icon;        // icon name or absolute path
+    QString exec;
+    QStringList categories;
+    QStringList keywords;
+    bool terminal = false;
+};
+
+// Installed applications from XDG .desktop files (IDEA.md 5.4, 5.7). Shelf's own first-party apps are listed
+// too, so Spotlight and the Dock can show them before they exist (launching them is a no-op with a log line).
+class AppsModel : public QAbstractListModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+    Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
+
+public:
+    enum Role { IdRole = Qt::UserRole + 1, NameRole, IconRole, CommentRole, CategoriesRole };
+    explicit AppsModel(QObject *parent = nullptr);
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    // Ranked search: prefix of name > word prefix > substring > keyword/generic/comment. Max `limit` results.
+    Q_INVOKABLE QVariantList search(const QString &query, int limit = 8) const;
+    Q_INVOKABLE QVariantMap get(const QString &id) const;
+    Q_INVOKABLE bool launch(const QString &id);
+    Q_INVOKABLE void reload();
+
+    // Parsing helpers, public for unit tests.
+    static std::optional<AppEntry> parseDesktopFile(const QString &path, const QString &id);
+    static QStringList execArgs(const QString &exec);  // field codes stripped, quoting honoured
+    static int score(const AppEntry &e, const QString &q);
+
+Q_SIGNALS:
+    void countChanged();
+    void launched(const QString &id);
+
+private:
+    QList<AppEntry> m_apps;
+};

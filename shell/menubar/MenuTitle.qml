@@ -1,0 +1,45 @@
+import QtQuick
+import ShelfKit
+import ShelfShell
+
+// One clickable menu title. Click opens/closes; while any menu is open, hovering switches (macOS behaviour).
+Item {
+    id: t
+    required property var host
+    property string menu
+    property string label
+    property bool bold: false
+    default property alias extra: holder.data
+    implicitWidth: (label ? txt.implicitWidth : 0) + 16
+    height: parent ? parent.height : 24
+    readonly property bool open: ShellState.openMenu === menu
+    onOpenChanged: if (open) ShellState.menuX = t.mapToItem(null, 0, 0).x  // also for keyboard/D-Bus opens
+
+    Rectangle {
+        anchors.centerIn: parent
+        width: parent.width
+        height: parent.height - 4
+        radius: height / 2
+        color: t.host.highlight
+        visible: t.open
+    }
+    Text {
+        id: txt
+        anchors.centerIn: parent
+        visible: !!t.label
+        text: t.label
+        font: t.bold ? Tokens.appMenuFont : Tokens.bodyFont
+        color: t.host.ink
+    }
+    Item { id: holder; anchors.fill: parent }
+    MouseArea {
+        anchors.fill: parent
+        hoverEnabled: true
+        function openHere() {
+            ShellState.menuX = t.mapToItem(null, 0, 0).x
+            ShellState.openMenu = t.menu
+        }
+        onPressed: t.open ? (ShellState.openMenu = "") : openHere()
+        onEntered: if (ShellState.openMenu !== "" && !t.open) openHere()
+    }
+}

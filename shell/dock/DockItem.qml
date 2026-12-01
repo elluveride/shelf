@@ -1,0 +1,63 @@
+import QtQuick
+import ShelfKit
+import ShelfShell
+
+Item {
+    id: it
+    property var app
+    property real size: 48
+    property bool isRunning: false
+    property Item bubbleParent
+    width: size
+    height: size
+
+    AppIcon {
+        id: icon
+        name: it.app.icon
+        size: it.size
+        y: 0
+        opacity: ma.pressed ? 0.7 : 1
+        SequentialAnimation {   // launch bounce: two hops, the second smaller (macOS)
+            id: bounce
+            NumberAnimation { target: icon; property: "y"; to: -it.size * 0.45; duration: 240; easing.type: Easing.OutQuad }
+            NumberAnimation { target: icon; property: "y"; to: 0; duration: 240; easing.type: Easing.InQuad }
+            NumberAnimation { target: icon; property: "y"; to: -it.size * 0.22; duration: 180; easing.type: Easing.OutQuad }
+            NumberAnimation { target: icon; property: "y"; to: 0; duration: 180; easing.type: Easing.InQuad }
+        }
+    }
+    Rectangle {   // running indicator
+        visible: it.isRunning
+        width: Tokens.dockRunningDot; height: width; radius: width / 2
+        anchors { horizontalCenter: parent.horizontalCenter; top: parent.bottom; topMargin: 2 }
+        color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.8) : Qt.rgba(0, 0, 0, 0.7)
+    }
+
+    // name bubble above the hovered icon
+    Rectangle {
+        id: bubble
+        parent: it.bubbleParent
+        visible: ma.containsMouse && !ma.pressed
+        readonly property point at: it.mapToItem(it.bubbleParent, it.width / 2, 0)
+        x: Math.max(2, Math.min(parent.width - width - 2, at.x - width / 2))
+        y: at.y - height - 12
+        width: name.implicitWidth + 20
+        height: 26
+        radius: 8
+        color: Tokens.dark ? Qt.rgba(0.16, 0.16, 0.17, 0.92) : Qt.rgba(0.97, 0.97, 0.97, 0.92)
+        border.width: 1
+        border.color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.10)
+        Text { id: name; anchors.centerIn: parent; text: it.app.name; font: Tokens.bodyFont; color: Tokens.labelPrimary }
+    }
+
+    MouseArea {
+        id: ma
+        anchors.fill: parent
+        hoverEnabled: true
+        onClicked: {
+            const id = it.app.appId
+            if (id === "apps") { ShellState.ShowSpotlight(""); return }
+            if (id === "downloads" || id === "trash") { console.info("stack not built yet:", id); return }
+            if (AppsModel.launch(id) || !it.isRunning) bounce.restart()
+        }
+    }
+}

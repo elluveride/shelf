@@ -130,6 +130,9 @@ def gen_qml(t: dict, colors: dict) -> str:
     for k, v in t["shape"].items():
         if isinstance(v, (int, float)):
             L.append(f"    readonly property real {k}: {v}")
+    cc = g["ccTint"]
+    L.append(f"    readonly property color ccTileTint: Qt.rgba({cc['rgb'][0]}/255, {cc['rgb'][1]}/255, {cc['rgb'][2]}/255, "
+             f"reduceTransparency ? 0.92 : {cc['alpha']})")
     for state in ("active", "inactive"):
         s = t["shadow"][state]
         L.append(f"    readonly property var shadow{state.capitalize()}: ({{ x: {s['x']}, y: {s['y']}, blur: {s['blur']}, alpha: {s['a']}, outline: {s['outlinePx']} }})")
@@ -175,9 +178,13 @@ def gen_qml(t: dict, colors: dict) -> str:
     L.append("")
     def emit_metrics(node, prefix):
         for k, v in node.items():
+            if k.startswith("$"):
+                continue
             name = prefix + (k[:1].upper() + k[1:] if prefix else k)
             if isinstance(v, dict):
                 emit_metrics(v, name)
+            elif isinstance(v, list):
+                L.append(f"    readonly property var {name}: {json.dumps(v)}")
             else:
                 L.append(f"    readonly property real {name}: {v}")
     emit_metrics(t["metrics"], "")
@@ -231,6 +238,7 @@ def gen_cpp(t: dict, colors: dict) -> str:
           f"inline constexpr float trafficDiameter = {cf(tl['diameter'])};",
           f"inline constexpr float trafficSpacing = {cf(tl['spacing'])};",
           f"inline constexpr float trafficFirstCenterX = {cf(tl['firstCenterX'])};",
+          f"inline constexpr float trafficCenterY = {cf(tl['centerY'])};",
           f"inline constexpr float titleBandPlain = {cf(t['metrics']['titleBandPlain'])};",
           f"inline constexpr float titleBandToolbar = {cf(t['metrics']['titleBandToolbar'])};",
           "", "} // namespace shelf::tokens"]

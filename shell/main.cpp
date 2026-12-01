@@ -1,22 +1,25 @@
 // shelf-shell: one process hosting every shell surface as a layer-shell window (IDEA.md 3).
-// M0: menu bar placeholder on every screen, proving the session, layer-shell and tokens pipeline.
 
 #include <LayerShellQt/window.h>
+#include <KWindowEffects>
 
 #include <QCommandLineParser>
 #include <QDir>
-#include <QTimer>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
+#include <QTimer>
+
+#include "backend/shellstate.h"
+#include "providers.h"
 
 using namespace Qt::StringLiterals;
 
 namespace {
 
-// Called from QML (ShellSurfaces.configure) before a surface is first shown.
-// Edges: "top", "bottom", "left", "right" combined; zone = exclusive zone in px (-1 = ignore others).
+// QML: LayerShell.configure(window, scope, edges, exclusiveZone, layer, keyboard, margins)
+//      LayerShell.setBlurRect(window, x, y, w, h)   glass only behind that rect (shelf-glass masks to it)
 class LayerConfigurator : public QObject
 {
     Q_OBJECT
@@ -24,8 +27,8 @@ public:
     explicit LayerConfigurator(bool windowed, QObject *parent = nullptr)
         : QObject(parent), m_windowed(windowed) {}
 
-    Q_INVOKABLE void configure(QQuickWindow *w, const QString &scope, const QStringList &edges,
-                               int exclusiveZone, const QString &layer, bool keyboard)
+    Q_INVOKABLE void configure(QQuickWindow *w, const QString &scope, const QStringList &edges, int exclusiveZone,
+                               const QString &layer, const QString &keyboard, const QVariantMap &margins = {})
     {
         if (!w || m_windowed)
             return; // --windowed: plain toplevels for development under any compositor
@@ -41,10 +44,35 @@ public:
         lw->setLayer(layer == u"overlay"_s ? LayerShellQt::Window::LayerOverlay
                    : layer == u"bottom"_s  ? LayerShellQt::Window::LayerBottom
                    : layer == u"background"_s ? LayerShellQt::Window::LayerBackground
-                                              : LayerShellQt::Window::LayerTop);
-        lw->setKeyboardInteractivity(keyboard ? LayerShellQt::Window::KeyboardInteractivityOnDemand
-                                              : LayerShellQt::Window::KeyboardInteractivityNone);
-        // Screen follows QWindow::screen() (set per screen by Main.qml's Instantiator).
+                                               : LayerShellQt::Window::LayerTop);
+        setKeyboard(w, keyboard);
+        setMargins(w, margins);
+    }
+
+    Q_INVOKABLE void setMargins(QQuickWindow *w, const QVariantMap &m)
+    {
+        if (!w || m_windowed)
+            return;
+        LayerShellQt::Window::get(w)->setMargins(QMargins(m.value(u"left"_s).toInt(), m.value(u"top"_s).toInt(),
+                                                          m.value(u"right"_s).toInt(), m.value(u"bottom"_s).toInt()));
+    }
+
+    // "none" | "exclusive" | "ondemand"
+    Q_INVOKABLE void setKeyboard(QQuickWindow *w, const QString &mode)
+    {
+        if (!w || m_windowed)
+            return;
+        LayerShellQt::Window::get(w)->setKeyboardInteractivity(
+            mode == u"exclusive"_s ? LayerShellQt::Window::KeyboardInteractivityExclusive
+            : mode == u"ondemand"_s ? LayerShellQt::Window::KeyboardInteractivityOnDemand
+                                     : LayerShellQt::Window::KeyboardInteractivityNone);
+    }
+
+    Q_INVOKABLE void setBlurRect(QQuickWindow *w, qreal x, qreal y, qreal width, qreal height)
+    {
+        if (!w)
+            return;
+        KWindowEffects::enableBlurBehind(w, true, QRegion(QRectF(x, y, width, height).toAlignedRect()));
     }
 
 private:
@@ -64,22 +92,36 @@ int main(int argc, char *argv[])
     QCommandLineParser p;
     p.addHelpOption();
     QCommandLineOption windowed(u"windowed"_s, u"Run surfaces as normal windows (development)."_s);
-    p.addOption(windowed);
-    QCommandLineOption grab(u"grab"_s, u"Save every surface as PNG into <dir> after 1.5 s, then exit (dev/visual tests)."_s,
-                            u"dir"_s);
-    p.addOption(grab);
-    QCommandLineOption demo(u"demo"_s, u"Also show a Control Center-sized glass panel (glass/lens testing)."_s);
-    p.addOption(demo);
+    QCommandLineOption grab(u"grab"_s, u"Save every surface as PNG into <dir> after 1.5 s, then exit (dev/visual tests)."_s, u"dir"_s);
+    QCommandLineOption demo(u"demo"_s, u"Demo content (sample Now Playing etc.) for visual tests."_s);
+    QCommandLineOption open(u"open"_s, u"Open a surface at start: spotlight[:query] | cc | menu:<name>."_s, u"what"_s);
+    QCommandLineOption dark(u"dark"_s, u"Start in Dark Mode."_s);
+    p.addOptions({windowed, grab, demo, open, dark});
     p.process(app);
 
+    ShellState::setDemoMode(p.isSet(demo));
     QQmlApplicationEngine engine;
+    ShelfKit::registerImageProviders(&engine);
     auto *cfg = new LayerConfigurator(p.isSet(windowed), &app);
     engine.rootContext()->setContextProperty(u"LayerShell"_s, cfg);
     engine.rootContext()->setContextProperty(u"shellWindowed"_s, p.isSet(windowed));
-    engine.rootContext()->setContextProperty(u"shellDemo"_s, p.isSet(demo));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule(u"ShelfShell"_s, u"Main"_s);
+
+    auto *state = engine.singletonInstance<ShellState *>(u"ShelfShell"_s, u"ShellState"_s);
+    if (!state)
+        return 1;
+    if (p.isSet(dark))
+        state->setDark(true);
+    if (p.isSet(open)) {
+        const QString what = p.value(open);
+        QTimer::singleShot(300, state, [state, what] {
+            if (what.startsWith(u"spotlight"_s)) state->ShowSpotlight(what.section(u':', 1));
+            else if (what == u"cc"_s) state->setControlCenterOpen(true);
+            else if (what.startsWith(u"menu:"_s)) state->setOpenMenu(what.section(u':', 1));
+        });
+    }
 
     if (p.isSet(grab)) {
         const QString dir = p.value(grab);

@@ -1,0 +1,246 @@
+#include "apps.h"
+
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
+#include <QLocale>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QSet>
+#include <QStandardPaths>
+#include <QTextStream>
+
+#include <algorithm>
+#include <optional>
+
+// Shelf first-party apps (IDEA.md 6). Placeholders until each app is built; icon names match tools/placeholders.py.
+static const QList<AppEntry> kShelfApps = {
+    {QStringLiteral("org.shelf.finder"), QStringLiteral("Finder"), {}, QStringLiteral("Browse files"), QStringLiteral("finder"), QStringLiteral("shelf-finder"), {QStringLiteral("System")}, {QStringLiteral("files")}, false},
+    {QStringLiteral("org.shelf.settings"), QStringLiteral("System Settings"), {}, QStringLiteral("Configure Shelf"), QStringLiteral("system-settings"), QStringLiteral("shelf-settings"), {QStringLiteral("Settings")}, {QStringLiteral("preferences")}, false},
+    {QStringLiteral("org.shelf.terminal"), QStringLiteral("Terminal"), {}, QString(), QStringLiteral("terminal"), QStringLiteral("shelf-terminal"), {QStringLiteral("System")}, {QStringLiteral("shell")}, false},
+    {QStringLiteral("org.shelf.preview"), QStringLiteral("Preview"), {}, QString(), QStringLiteral("preview"), QStringLiteral("shelf-preview"), {QStringLiteral("Graphics")}, {QStringLiteral("pdf")}, false},
+    {QStringLiteral("org.shelf.activitymonitor"), QStringLiteral("Activity Monitor"), {}, QString(), QStringLiteral("activity-monitor"), QStringLiteral("shelf-activity-monitor"), {QStringLiteral("System")}, {QStringLiteral("task"), QStringLiteral("process")}, false},
+    {QStringLiteral("org.shelf.appstore"), QStringLiteral("App Store"), {}, QString(), QStringLiteral("app-store"), QStringLiteral("shelf-appstore"), {QStringLiteral("System")}, {QStringLiteral("install")}, false},
+    {QStringLiteral("org.shelf.calculator"), QStringLiteral("Calculator"), {}, QString(), QStringLiteral("calculator"), QStringLiteral("shelf-calculator"), {QStringLiteral("Utility")}, {}, false},
+    {QStringLiteral("org.shelf.textedit"), QStringLiteral("TextEdit"), {}, QString(), QStringLiteral("textedit"), QStringLiteral("shelf-textedit"), {QStringLiteral("Utility")}, {QStringLiteral("editor")}, false},
+    {QStringLiteral("org.shelf.screenshot"), QStringLiteral("Screenshot"), {}, QString(), QStringLiteral("screenshot"), QStringLiteral("shelf-screenshot"), {QStringLiteral("Utility")}, {}, false},
+    {QStringLiteral("org.shelf.jarvis"), QStringLiteral("Jarvis"), {}, QStringLiteral("Assistant"), QStringLiteral("jarvis"), QStringLiteral("shelf-jarvis"), {QStringLiteral("Utility")}, {QStringLiteral("siri"), QStringLiteral("assistant")}, false},
+};
+
+AppsModel::AppsModel(QObject *parent)
+    : QAbstractListModel(parent)
+{
+    reload();
+}
+
+static QString localized(const QMap<QString, QString> &g, const QString &key)
+{
+    const QString lang = QLocale().name();             // e.g. en_US
+    const QStringList keys{key + u'[' + lang + u']', key + u'[' + lang.section(u'_', 0, 0) + u']', key};
+    for (const QString &k : keys)
+        if (g.contains(k))
+            return g.value(k);
+    return {};
+}
+
+std::optional<AppEntry> AppsModel::parseDesktopFile(const QString &path, const QString &id)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+        return std::nullopt;
+    QTextStream in(&f);
+    QMap<QString, QString> g;
+    bool inMain = false;
+    while (!in.atEnd()) {
+        const QString line = in.readLine().trimmed();
+        if (line.startsWith(u'[')) {
+            inMain = (line == u"[Desktop Entry]");
+            continue;
+        }
+        if (!inMain || line.isEmpty() || line.startsWith(u'#'))
+            continue;
+        const qsizetype eq = line.indexOf(u'=');
+        if (eq > 0)
+            g.insert(line.left(eq).trimmed(), line.mid(eq + 1).trimmed());
+    }
+    if (g.value(QStringLiteral("Type")) != u"Application" || g.value(QStringLiteral("NoDisplay")) == u"true"
+        || g.value(QStringLiteral("Hidden")) == u"true" || g.value(QStringLiteral("Exec")).isEmpty())
+        return std::nullopt;
+    // OnlyShowIn/NotShowIn: we present as KDE to apps (startshelf), so honour that.
+    const QString only = g.value(QStringLiteral("OnlyShowIn"));
+    if (!only.isEmpty() && !only.split(u';').contains(QStringLiteral("KDE")))
+        return std::nullopt;
+    if (g.value(QStringLiteral("NotShowIn")).split(u';').contains(QStringLiteral("KDE")))
+        return std::nullopt;
+    AppEntry e;
+    e.id = id;
+    e.name = localized(g, QStringLiteral("Name"));
+    e.genericName = localized(g, QStringLiteral("GenericName"));
+    e.comment = localized(g, QStringLiteral("Comment"));
+    e.icon = g.value(QStringLiteral("Icon"));
+    e.exec = g.value(QStringLiteral("Exec"));
+    e.categories = g.value(QStringLiteral("Categories")).split(u';', Qt::SkipEmptyParts);
+    e.keywords = localized(g, QStringLiteral("Keywords")).split(u';', Qt::SkipEmptyParts);
+    e.terminal = g.value(QStringLiteral("Terminal")) == u"true";
+    return e;
+}
+
+QStringList AppsModel::execArgs(const QString &exec)
+{
+    // Desktop Entry spec: split on unquoted whitespace, honour "..." with backslash escapes, drop %f %F %u %U ...
+    QStringList args;
+    QString cur;
+    bool quoted = false, any = false;
+    for (qsizetype i = 0; i < exec.size(); ++i) {
+        const QChar c = exec.at(i);
+        if (quoted) {
+            if (c == u'\\' && i + 1 < exec.size()) { cur += exec.at(++i); continue; }
+            if (c == u'"') { quoted = false; continue; }
+            cur += c;
+            continue;
+        }
+        if (c == u'"') { quoted = true; any = true; continue; }
+        if (c.isSpace()) {
+            if (any || !cur.isEmpty()) args << cur;
+            cur.clear(); any = false;
+            continue;
+        }
+        if (c == u'%' && i + 1 < exec.size()) {
+            const QChar code = exec.at(++i);
+            if (code == u'%') cur += u'%';
+            // all other field codes expand to nothing when launched without files
+            continue;
+        }
+        cur += c;
+    }
+    if (any || !cur.isEmpty())
+        args << cur;
+    return args;
+}
+
+void AppsModel::reload()
+{
+    beginResetModel();
+    m_apps = kShelfApps;
+    QSet<QString> seen;
+    for (const auto &a : kShelfApps)
+        seen.insert(a.id);
+    // Earlier dirs win (user overrides system), per the XDG spec.
+    for (const QString &dir : QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation)) {
+        QDirIterator it(dir, {QStringLiteral("*.desktop")}, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString path = it.next();
+            QString id = QDir(dir).relativeFilePath(path);
+            id.chop(8);
+            id.replace(u'/', u'-');
+            if (seen.contains(id))
+                continue;
+            seen.insert(id);
+            if (auto e = parseDesktopFile(path, id))
+                m_apps << *e;
+        }
+    }
+    std::sort(m_apps.begin(), m_apps.end(), [](const AppEntry &a, const AppEntry &b) {
+        return QString::localeAwareCompare(a.name, b.name) < 0;
+    });
+    endResetModel();
+    Q_EMIT countChanged();
+}
+
+int AppsModel::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : int(m_apps.size());
+}
+
+QVariant AppsModel::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() >= m_apps.size())
+        return {};
+    const AppEntry &e = m_apps.at(index.row());
+    switch (role) {
+    case IdRole: return e.id;
+    case Qt::DisplayRole:
+    case NameRole: return e.name;
+    case IconRole: return e.icon;
+    case CommentRole: return e.comment;
+    case CategoriesRole: return e.categories;
+    }
+    return {};
+}
+
+QHash<int, QByteArray> AppsModel::roleNames() const
+{
+    return {{IdRole, "appId"}, {NameRole, "name"}, {IconRole, "icon"}, {CommentRole, "comment"}, {CategoriesRole, "categories"}};
+}
+
+int AppsModel::score(const AppEntry &e, const QString &q)
+{
+    if (q.isEmpty())
+        return 0;
+    const QString name = e.name.toLower();
+    if (name == q) return 1000;
+    if (name.startsWith(q)) return 900 - int(name.size());
+    // word prefix: "mon" matches "Activity Monitor"
+    const QStringList words = name.split(QRegularExpression(QStringLiteral("[\\s\\-_.]+")), Qt::SkipEmptyParts);
+    for (const QString &w : words)
+        if (w.startsWith(q)) return 700 - int(name.size());
+    // initials: "am" matches "Activity Monitor"
+    QString initials;
+    for (const QString &w : words) initials += w.at(0);
+    if (q.size() >= 2 && initials.startsWith(q)) return 600;
+    if (name.contains(q)) return 500;
+    for (const QString &k : e.keywords)
+        if (k.toLower().startsWith(q)) return 300;
+    if (e.genericName.toLower().contains(q)) return 250;
+    if (e.comment.toLower().contains(q)) return 100;
+    return 0;
+}
+
+QVariantList AppsModel::search(const QString &query, int limit) const
+{
+    const QString q = query.trimmed().toLower();
+    QList<QPair<int, const AppEntry *>> hits;
+    for (const AppEntry &e : m_apps)
+        if (int s = score(e, q); s > 0)
+            hits.append({s, &e});
+    std::stable_sort(hits.begin(), hits.end(), [](auto &a, auto &b) { return a.first > b.first; });
+    QVariantList out;
+    for (const auto &[s, e] : hits) {
+        if (out.size() >= limit) break;
+        out << QVariantMap{{QStringLiteral("appId"), e->id}, {QStringLiteral("name"), e->name},
+                           {QStringLiteral("icon"), e->icon}, {QStringLiteral("comment"), e->comment}, {QStringLiteral("score"), s}};
+    }
+    return out;
+}
+
+QVariantMap AppsModel::get(const QString &id) const
+{
+    for (const AppEntry &e : m_apps)
+        if (e.id == id)
+            return {{QStringLiteral("appId"), e.id}, {QStringLiteral("name"), e.name}, {QStringLiteral("icon"), e.icon}};
+    return {};
+}
+
+bool AppsModel::launch(const QString &id)
+{
+    for (const AppEntry &e : std::as_const(m_apps)) {
+        if (e.id != id)
+            continue;
+        QStringList args = execArgs(e.exec);
+        if (args.isEmpty())
+            return false;
+        if (QStandardPaths::findExecutable(args.first()).isEmpty()) {
+            qInfo("launch %s: '%s' not installed yet", qPrintable(id), qPrintable(args.first()));
+            return false;
+        }
+        if (e.terminal)
+            args = QStringList{QStringLiteral("konsole"), QStringLiteral("-e")} + args;
+        const QString program = args.takeFirst();
+        // systemd-run --user --scope would give each app its own cgroup (as Plasma does); fine for M2.
+        const bool ok = QProcess::startDetached(program, args, QDir::homePath());
+        if (ok)
+            Q_EMIT launched(id);
+        return ok;
+    }
+    return false;
+}
