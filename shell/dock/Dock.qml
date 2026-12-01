@@ -47,23 +47,13 @@ Window {
         width: row.width + Tokens.dockPadding * 2
         height: dock.iconSize + Tokens.dockPadding * 2
 
-        Rectangle {
+        Capsule {
             anchors.fill: parent
             radius: Tokens.dockRadius
             // Golden Gate dock is the clearest glass in the system: low tint, bright rim
-            color: Tokens.dark ? Qt.rgba(0.12, 0.12, 0.13, 0.12 + 0.3 * Tokens.glassOpacity)
-                               : Qt.rgba(1, 1, 1, 0.10 + 0.3 * Tokens.glassOpacity)
-            border.width: 1
+            tint: Tokens.dark ? Qt.rgba(0.12, 0.12, 0.13, 0.12 + 0.3 * Tokens.glassOpacity)
+                              : Qt.rgba(1, 1, 1, 0.10 + 0.3 * Tokens.glassOpacity)
             border.color: Qt.rgba(1, 1, 1, 0.42)
-        }
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
-            height: parent.height * 0.5
-            radius: Tokens.dockRadius - 1
-            gradient: Gradient {
-                GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0.16) }
-                GradientStop { position: 1; color: "transparent" }
-            }
         }
 
         Row {

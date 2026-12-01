@@ -227,6 +227,8 @@ def gen_cpp(t: dict, colors: dict) -> str:
           "inline constexpr GlassSurface glassSurfaces[] = {"]
     L += [f'    {{"{k}", {cf(float(v))}}},' for k, v in g["surfaces"].items()]
     L += ["};", ""]
+    tiled = g.get("tiledSurfaces", [])
+    L += ["inline constexpr const char *glassTiledSurfaces[] = {" + ", ".join(f'"{s}"' for s in tiled) + "};", ""]
     for k, v in t["shape"].items():
         if isinstance(v, (int, float)):
             L.append(f"inline constexpr float {k} = {cf(v)};")

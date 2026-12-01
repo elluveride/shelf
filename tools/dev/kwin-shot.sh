@@ -1,0 +1,42 @@
+#!/bin/bash
+# Full-shell visual scenarios under headless KWin (--virtual) with shelf-glass + shelf-decoration.
+#   tools/dev/kwin-shot.sh <build-dir> <out-dir> <scenario>... [-- shelf-shell args]
+# scenario: desktop | spotlight[:query] | cc | menu:<name> | dark-* (prefix: dark mode) ; one PNG each.
+# Needs placeholders (tools/placeholders.py) or an asset pack. Touches nothing outside <out-dir>.
+set -u
+[ -e /dev/dri/renderD128 ] || modprobe vgem 2>/dev/null || true
+BUILD=$(realpath "${1:-build}"); OUT=$(realpath -m "${2:-/tmp/shelf-shot}"); shift 2
+SCEN=(); while [ $# -gt 0 ] && [ "$1" != "--" ]; do SCEN+=("$1"); shift; done; [ "${1:-}" = "--" ] && shift
+EXTRA=("$@")
+SRC=$(cd "$(dirname "$0")/../.." && pwd)
+W=${SHOT_W:-1440}; H=${SHOT_H:-900}
+rm -rf "$OUT"; mkdir -p "$OUT/prefix" "$OUT/config" "$OUT/runtime"; chmod 700 "$OUT/runtime"
+DESTDIR= cmake --install "$BUILD" --prefix "$OUT/prefix" > "$OUT/install.log" 2>&1 || { echo "install failed"; tail "$OUT/install.log"; exit 1; }
+PLUGDIR=$(dirname "$(find "$OUT/prefix" -name shelf-glass.so | head -1)")/../../..
+export QT_PLUGIN_PATH=$(realpath "$PLUGDIR"):${QT_PLUGIN_PATH:-}
+export QML_IMPORT_PATH=$(dirname "$(find "$OUT/prefix" -type d -name ShelfKit | head -1)")
+export LD_LIBRARY_PATH="$OUT/prefix/lib:${LD_LIBRARY_PATH:-}"
+export XDG_CONFIG_HOME="$OUT/config" XDG_RUNTIME_DIR="$OUT/runtime" LANG=C.UTF-8
+unset WAYLAND_DISPLAY DISPLAY
+printf '[Plugins]\nblurEnabled=false\nshelf-glassEnabled=true\n\n[org.kde.kdecoration2]\nlibrary=org.shelf.decoration\ntheme=\n' > "$OUT/config/kwinrc"
+
+for sc in "${SCEN[@]}"; do
+  args=(); name=${sc//[^A-Za-z0-9_-]/_}; s=$sc
+  case $s in dark-*) args+=(--dark); s=${s#dark-};; esac
+  case $s in desktop) ;; app) ;; *) args+=(--open "$s");; esac
+  dbus-run-session -- bash -c '
+    OUT=$0; SRC=$1; BUILD=$2; NAME=$3; W=$4; H=$5; APP=$6; shift 6
+    kwin_wayland --virtual --width $W --height $H --socket shot > "$OUT/kwin-$NAME.log" 2>&1 &
+    KP=$!
+    for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/shot" ] && break; sleep 0.1; done; sleep 2
+    export WAYLAND_DISPLAY=shot QT_QPA_PLATFORM=wayland
+    "$OUT/prefix/bin/shelf-shell" "$@" > "$OUT/shell-$NAME.log" 2>&1 &
+    SP=$!
+    [ "$APP" = 1 ] && { sleep 1.5; /usr/lib/qt6/bin/qml "$SRC/tools/dev/glass-apps.qml" > "$OUT/app-$NAME.log" 2>&1 & }
+    sleep 4
+    python3 "$SRC/tools/dev/kwin-capture.py" "$OUT/$NAME.png" > "$OUT/cap-$NAME.txt" 2>&1
+    kill $SP %3 2>/dev/null; sleep 0.3; kill $KP
+  ' "$OUT" "$SRC" "$BUILD" "$name" "$W" "$H" "$([ "$s" = app ] && echo 1 || echo 0)" "${args[@]}" "${EXTRA[@]}"
+  echo "$name: $(cat "$OUT/cap-$name.txt" | tail -1)"
+  grep -E "qrc:|Error|error|TypeError|ReferenceError|not a type|Cannot" "$OUT/shell-$name.log" | sort -u | head -12
+done

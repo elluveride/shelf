@@ -19,7 +19,7 @@ WidgetCard {
         Text {
             text: Qt.formatDate(cal.today, "MMMM").toUpperCase()
             font: Tokens.caption2StyleEmphasizedFont
-            color: "#ff6b5e"
+            color: Qt.rgba(1, 1, 1, 0.92)
         }
         Grid {
             columns: 7

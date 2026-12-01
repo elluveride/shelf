@@ -1,0 +1,69 @@
+// Unit tests for the Spotlight/Dock application model: .desktop parsing, Exec splitting, search ranking.
+#include "apps.h"
+
+#include <QTemporaryDir>
+#include <QTest>
+
+class TestApps : public QObject
+{
+    Q_OBJECT
+private Q_SLOTS:
+    void execArgs_data()
+    {
+        QTest::addColumn<QString>("exec");
+        QTest::addColumn<QStringList>("args");
+        QTest::newRow("plain") << QStringLiteral("firefox %u") << QStringList{QStringLiteral("firefox")};
+        QTest::newRow("flags") << QStringLiteral("code --new-window %F") << QStringList{QStringLiteral("code"), QStringLiteral("--new-window")};
+        QTest::newRow("quoted") << QStringLiteral(R"("/opt/My App/run" --x "a \"b\"")")
+                                << QStringList{QStringLiteral("/opt/My App/run"), QStringLiteral("--x"), QStringLiteral(R"(a "b")")};
+        QTest::newRow("percent") << QStringLiteral("printf 100%%") << QStringList{QStringLiteral("printf"), QStringLiteral("100%")};
+        QTest::newRow("empty-arg") << QStringLiteral(R"(app "" x)") << QStringList{QStringLiteral("app"), QString(), QStringLiteral("x")};
+    }
+    void execArgs()
+    {
+        QFETCH(QString, exec);
+        QFETCH(QStringList, args);
+        QCOMPARE(AppsModel::execArgs(exec), args);
+    }
+
+    void parseDesktop()
+    {
+        QTemporaryDir dir;
+        auto write = [&](const char *name, const char *body) {
+            QFile f(dir.filePath(QString::fromLatin1(name)));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(body);
+        };
+        write("ok.desktop", "[Desktop Entry]\nType=Application\nName=Firefox\nName[de]=Feuerfuchs\nGenericName=Web Browser\n"
+                            "Exec=firefox %u\nIcon=firefox\nKeywords=internet;www;\n\n[Desktop Action new]\nName=New Window\nExec=firefox -n\n");
+        write("hidden.desktop", "[Desktop Entry]\nType=Application\nName=X\nExec=x\nNoDisplay=true\n");
+        write("gnome.desktop", "[Desktop Entry]\nType=Application\nName=G\nExec=g\nOnlyShowIn=GNOME;\n");
+        write("link.desktop", "[Desktop Entry]\nType=Link\nName=L\nURL=https://example.com\n");
+        const auto e = AppsModel::parseDesktopFile(dir.filePath(QStringLiteral("ok.desktop")), QStringLiteral("firefox"));
+        QVERIFY(e.has_value());
+        QCOMPARE(e->name, QStringLiteral("Firefox"));       // C locale in tests
+        QCOMPARE(e->exec, QStringLiteral("firefox %u"));    // actions section must not override the main group
+        QCOMPARE(e->keywords, (QStringList{QStringLiteral("internet"), QStringLiteral("www")}));
+        QVERIFY(!AppsModel::parseDesktopFile(dir.filePath(QStringLiteral("hidden.desktop")), QStringLiteral("h")));
+        QVERIFY(!AppsModel::parseDesktopFile(dir.filePath(QStringLiteral("gnome.desktop")), QStringLiteral("g")));
+        QVERIFY(!AppsModel::parseDesktopFile(dir.filePath(QStringLiteral("link.desktop")), QStringLiteral("l")));
+    }
+
+    void ranking()
+    {
+        AppEntry am{QStringLiteral("am"), QStringLiteral("Activity Monitor"), {}, {}, {}, {}, {}, {QStringLiteral("process")}, false};
+        AppEntry ff{QStringLiteral("ff"), QStringLiteral("Firefox"), QStringLiteral("Web Browser"), {}, {}, {}, {}, {}, false};
+        AppEntry fi{QStringLiteral("fi"), QStringLiteral("Finder"), {}, {}, {}, {}, {}, {}, false};
+        QVERIFY(AppsModel::score(fi, QStringLiteral("finder")) > AppsModel::score(fi, QStringLiteral("fin")));  // exact > prefix
+        QVERIFY(AppsModel::score(fi, QStringLiteral("fi")) > AppsModel::score(am, QStringLiteral("mon")));     // prefix > word prefix
+        QVERIFY(AppsModel::score(am, QStringLiteral("mon")) > AppsModel::score(am, QStringLiteral("am")));     // word prefix > initials
+        QVERIFY(AppsModel::score(am, QStringLiteral("am")) > 0);
+        QVERIFY(AppsModel::score(am, QStringLiteral("proc")) > 0);   // keyword
+        QVERIFY(AppsModel::score(ff, QStringLiteral("browser")) > 0); // generic name
+        QCOMPARE(AppsModel::score(ff, QStringLiteral("zzz")), 0);
+        QVERIFY(AppsModel::score(fi, QStringLiteral("fi")) > AppsModel::score(ff, QStringLiteral("fi"))); // shorter name wins ties
+    }
+};
+
+QTEST_GUILESS_MAIN(TestApps)
+#include "tst_apps.moc"

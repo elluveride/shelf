@@ -56,5 +56,9 @@ add_subdirectory(tools)
 enable_testing()
 add_test(NAME tools-unittests
          COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_SOURCE_DIR}/tools/tests)
+find_program(NODE_EXECUTABLE node)
+if(NODE_EXECUTABLE)
+    add_test(NAME spotlight-calculator COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/tests/calculator.test.mjs)
+endif()
 
 feature_summary(WHAT ALL FATAL_ON_MISSING_REQUIRED_PACKAGES)

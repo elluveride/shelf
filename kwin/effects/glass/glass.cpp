@@ -237,6 +237,14 @@ void ShelfGlassEffect::trackLayerSurfaces()
     });
 }
 
+static bool isTiledScope(const QString &scope)
+{
+    for (const char *t : shelf::tokens::glassTiledSurfaces)
+        if (scope.startsWith(QLatin1String(t)))
+            return true;
+    return false;
+}
+
 void ShelfGlassEffect::applyCornerPolicy(EffectWindow *w)
 {
     Window *win = w->window();
@@ -248,6 +256,10 @@ void ShelfGlassEffect::applyCornerPolicy(EffectWindow *w)
     if (!scope.isEmpty()) {
         for (const auto &s : shelf::tokens::glassSurfaces) {
             if (scope.startsWith(QLatin1String(s.scope))) {
+                if (isTiledScope(scope)) { // full-screen surface: tiles are rounded in the shader, don't clip the window
+                    radius = 0.0;
+                    break;
+                }
                 RectF g = w->frameGeometry();
                 if (auto it = m_windows.find(w); it != m_windows.end() && it->second.content && !it->second.content->isEmpty())
                     g = it->second.content->boundingRect();
@@ -302,6 +314,11 @@ void ShelfGlassEffect::updateBlurRegion(EffectWindow *w)
         data.content = content;
         data.frame = frame;
         data.shelfSurface = shelf;
+        data.tiled = shelf && isTiledScope(scope);
+        data.tileRadius = 0;
+        for (const auto &s : shelf::tokens::glassSurfaces)
+            if (scope.startsWith(QLatin1String(s.scope)))
+                data.tileRadius = s.radius < 0 ? 1e6 : s.radius;
         if (!data.blurItem)
             data.blurItem = std::make_unique<BackgroundEffectItem>(w->windowItem());
         data.blurItem->setPixelsToExpandRepaintsBelowOpaqueRegions(m_expandSize);
@@ -513,6 +530,27 @@ GLTexture *ShelfGlassEffect::ensureNoiseTexture()
     return m_noisePass.noiseTexture.get();
 }
 
+// Bounding boxes of groups of rects that touch or overlap (a region's band decomposition splits one tile into
+// several rects; Control Center tiles are separated by gaps, so touching == same tile).
+static QList<RectF> groupTouching(QSpan<const RectF> rects)
+{
+    const qsizetype n = rects.size();
+    QList<qsizetype> parent(n);
+    for (qsizetype i = 0; i < n; ++i)
+        parent[i] = i;
+    auto find = [&](qsizetype x) { while (parent[x] != x) x = parent[x] = parent[parent[x]]; return x; };
+    for (qsizetype i = 0; i < n; ++i)
+        for (qsizetype j = i + 1; j < n; ++j)
+            if (rects[i].adjusted(-0.5, -0.5, 0.5, 0.5).intersects(rects[j]))
+                parent[find(i)] = find(j);
+    QHash<qsizetype, RectF> boxes;
+    for (qsizetype i = 0; i < n; ++i) {
+        const qsizetype root = find(i);
+        boxes[root] = boxes.contains(root) ? boxes[root].united(rects[i]) : rects[i];
+    }
+    return boxes.values();
+}
+
 static void appendQuad(std::span<GLVertex2D> map, size_t &i, const RectF &r, float tw, float th)
 {
     const float x0 = r.left(), y0 = r.top(), x1 = r.right(), y1 = r.bottom();
@@ -552,22 +590,45 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
     const Rect deviceBackgroundRect = viewport.mapToDeviceCoordinates(backgroundRect).rounded();
     const auto opacity = w->opacity() * data.opacity();
 
-    QList<RectF> effectiveShape;
-    effectiveShape.reserve(blurShape.rects().size());
-    if (deviceRegion != Region::infinite()) {
-        for (const Rect &clipRect : deviceRegion.rects()) {
-            const RectF deviceClipRect = clipRect.translated(-deviceBackgroundRect.topLeft());
-            for (const RectF &shapeRect : blurShape.rects()) {
-                const RectF deviceShapeRect = shapeRect.translated(-backgroundRect.topLeft()).scaled(viewport.scale()).rounded();
-                if (const RectF r = deviceClipRect.intersected(deviceShapeRect); !r.isEmpty())
-                    effectiveShape.append(r);
+    // Glass "tiles": each gets its own SDF rounded box. Normal surfaces are one tile (frame, or the bounding box of
+    // an explicit region); tiled Shelf surfaces (Control Center) make one tile per touching group of region rects.
+    QList<RectF> tiles;
+    QList<qreal> tileRadii;
+    if (info.tiled) {
+        tiles = groupTouching(blurShape.rects());
+        for (const RectF &t : tiles)
+            tileRadii.append(std::min(info.tileRadius, std::min(t.width(), t.height()) / 2.0));
+    } else {
+        RectF shapeRect = w->frameGeometry();
+        if (info.shelfSurface && info.content && !info.content->isEmpty())
+            shapeRect = info.content->boundingRect().translated(w->contentsRect().topLeft() + w->pos());
+        tiles.append(RectF{shapeRect.x() + data.xTranslation(), shapeRect.y() + data.yTranslation(),
+                           shapeRect.width() * data.xScale(), shapeRect.height() * data.yScale()});
+        tileRadii.append(-1); // use the window's border radius
+    }
+
+    // Per tile: the blur-shape rects inside it, clipped to the repaint region, in device coords of the background.
+    QList<QList<RectF>> tileShapes(tiles.size());
+    qsizetype rectTotal = 0;
+    for (qsizetype t = 0; t < tiles.size(); ++t) {
+        const RectF grown = tiles[t].adjusted(-0.5, -0.5, 0.5, 0.5);
+        for (const RectF &shapeRect : blurShape.rects()) {
+            if (!grown.contains(shapeRect.center()))
+                continue;
+            const RectF deviceShapeRect = shapeRect.translated(-backgroundRect.topLeft()).scaled(viewport.scale()).rounded();
+            if (deviceRegion != Region::infinite()) {
+                for (const Rect &clipRect : deviceRegion.rects()) {
+                    const RectF deviceClipRect = clipRect.translated(-deviceBackgroundRect.topLeft());
+                    if (const RectF r = deviceClipRect.intersected(deviceShapeRect); !r.isEmpty())
+                        tileShapes[t].append(r);
+                }
+            } else {
+                tileShapes[t].append(deviceShapeRect);
             }
         }
-    } else {
-        for (const RectF &rect : blurShape.rects())
-            effectiveShape.append(rect.translated(-backgroundRect.topLeft()).scaled(viewport.scale()).rounded());
+        rectTotal += tileShapes[t].size();
     }
-    if (effectiveShape.isEmpty())
+    if (rectTotal == 0)
         return;
 
     GLenum textureFormat = GL_RGBA8;
@@ -607,13 +668,14 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
     GLVertexBuffer *vbo = GLVertexBuffer::streamingBuffer();
     vbo->reset();
     vbo->setAttribLayout(std::span(GLVertexBuffer::GLVertex2DLayout), sizeof(GLVertex2D));
-    const int vertexCount = effectiveShape.size() * 6;
+    const int vertexCount = int(rectTotal) * 6;
     if (auto result = vbo->map<GLVertex2D>(6 + vertexCount)) {
         auto map = *result;
         size_t i = 0;
         appendQuad(map, i, RectF(0, 0, backgroundRect.width(), backgroundRect.height()), backgroundRect.width(), backgroundRect.height());
-        for (const RectF &rect : effectiveShape)
-            appendQuad(map, i, rect, scaledBackgroundRect.width(), scaledBackgroundRect.height());
+        for (const auto &shape : tileShapes)
+            for (const RectF &rect : shape)
+                appendQuad(map, i, rect, scaledBackgroundRect.width(), scaledBackgroundRect.height());
         vbo->unmap();
     } else {
         qCWarning(SHELF_GLASS) << "failed to map vertex buffer";
@@ -662,24 +724,12 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         GLFramebuffer::popFramebuffer();
         const auto &read = render.framebuffers[1];
 
-        // SDF box: the window frame, or for Shelf surfaces with an explicit blur region (e.g. the Dock shelf
-        // inside a taller magnification surface) the region's bounding box.
-        RectF shapeRect = w->frameGeometry();
-        if (info.shelfSurface && info.content && !info.content->isEmpty())
-            shapeRect = info.content->boundingRect().translated(w->contentsRect().topLeft() + w->pos());
-        const RectF transformedRect{shapeRect.x() + data.xTranslation(), shapeRect.y() + data.yTranslation(),
-                                    shapeRect.width() * data.xScale(), shapeRect.height() * data.yScale()};
-        const RectF nativeBox = transformedRect.scaled(viewport.scale()).rounded().translated(-scaledBackgroundRect.topLeft());
-        const BorderRadius nativeRadius = w->window()->borderRadius().scaled(viewport.scale()).rounded();
         const bool lens = info.shelfSurface && m_quality == Quality::Full;
 
         o.shader->setUniform(o.mvpMatrixLocation, projection);
         o.shader->setUniform(o.colorMatrixLocation, m_colorMatrix);
         o.shader->setUniform(o.halfpixelLocation, QVector2D(0.5 / read->colorAttachment()->width(), 0.5 / read->colorAttachment()->height()));
         o.shader->setUniform(o.offsetLocation, m_offset);
-        o.shader->setUniform(o.boxLocation, QVector4D(nativeBox.horizontalCenter(), nativeBox.verticalCenter(),
-                                                      nativeBox.width() * 0.5, nativeBox.height() * 0.5));
-        o.shader->setUniform(o.cornerRadiusLocation, nativeRadius.toVector());
         o.shader->setUniform(o.opacityLocation, float(opacity * opacity));
         o.shader->setUniform(o.lensBandLocation, float(m_lensBand * viewport.scale()));
         o.shader->setUniform(o.lensStrengthLocation, lens ? float(m_lensStrength * viewport.scale()) : 0.0f);
@@ -688,7 +738,20 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         read->colorAttachment()->bind();
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-        vbo->draw(GL_TRIANGLES, 6, vertexCount);
+        int first = 6;
+        for (qsizetype t = 0; t < tiles.size(); ++t) {
+            const int count = int(tileShapes[t].size()) * 6;
+            if (count == 0)
+                continue;
+            const RectF nativeBox = tiles[t].scaled(viewport.scale()).rounded().translated(-scaledBackgroundRect.topLeft());
+            const BorderRadius nativeRadius = (tileRadii[t] < 0 ? w->window()->borderRadius() : BorderRadius(tileRadii[t]))
+                                                  .scaled(viewport.scale()).rounded();
+            o.shader->setUniform(o.boxLocation, QVector4D(nativeBox.horizontalCenter(), nativeBox.verticalCenter(),
+                                                          nativeBox.width() * 0.5, nativeBox.height() * 0.5));
+            o.shader->setUniform(o.cornerRadiusLocation, nativeRadius.toVector());
+            vbo->draw(GL_TRIANGLES, first, count);
+            first += count;
+        }
         glDisable(GL_BLEND);
         ShaderManager::instance()->popShader();
     }

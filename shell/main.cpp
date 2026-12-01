@@ -68,6 +68,19 @@ public:
                                      : LayerShellQt::Window::KeyboardInteractivityNone);
     }
 
+    // Several glass rects at once (tiled surfaces such as Control Center): [{x, y, width, height}, ...]
+    Q_INVOKABLE void setBlurRects(QQuickWindow *w, const QVariantList &rects)
+    {
+        if (!w)
+            return;
+        QRegion region;
+        for (const QVariant &v : rects) {
+            const QRectF r = v.toRectF();
+            region += r.toAlignedRect();
+        }
+        KWindowEffects::enableBlurBehind(w, true, region);
+    }
+
     Q_INVOKABLE void setBlurRect(QQuickWindow *w, qreal x, qreal y, qreal width, qreal height)
     {
         if (!w)

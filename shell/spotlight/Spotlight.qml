@@ -79,21 +79,12 @@ Window {
         onHeightChanged: sp.syncBlur()
         Behavior on height { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
-        Rectangle {
+        Capsule {
             anchors.fill: parent
             radius: Tokens.spotlightHeight / 2
-            color: Qt.rgba(Tokens.spotlightTint[0] / 255, Tokens.spotlightTint[1] / 255, Tokens.spotlightTint[2] / 255,
-                           Tokens.reduceTransparency ? 0.97 : Tokens.spotlightTintAlpha)
-            border.width: 1
+            tint: Qt.rgba(Tokens.spotlightTint[0] / 255, Tokens.spotlightTint[1] / 255, Tokens.spotlightTint[2] / 255,
+                          Tokens.reduceTransparency ? 0.97 : Tokens.spotlightTintAlpha)
             border.color: Qt.rgba(1, 1, 1, 0.16)
-        }
-        Rectangle {   // specular top edge
-            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
-            height: 18; radius: Tokens.spotlightHeight / 2
-            gradient: Gradient {
-                GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0.10) }
-                GradientStop { position: 1; color: "transparent" }
-            }
         }
         MouseArea { anchors.fill: parent }
 

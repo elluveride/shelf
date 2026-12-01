@@ -16,7 +16,7 @@ WidgetCard {
             color: "white"
         }
         Item { width: 1; height: 8 }
-        SFSymbol { name: "cloud.sun"; color: "white"; pointSize: 13 }
+        SFSymbol { name: "cloud.sun"; color: "white"; pointSize: 15 }
         Text { text: ShellState.demo ? "Sunny" : "No location"; font: Tokens.caption1StyleEmphasizedFont; color: "white" }
         Text { text: ShellState.demo ? "H:74° L:51°" : ""; font: Tokens.caption1StyleEmphasizedFont; color: "white" }
     }

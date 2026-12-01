@@ -1,40 +1,27 @@
 import QtQuick
 import ShelfKit
 
-// Client-side layers of a glass capsule/tile (tint + rim + specular), for surfaces whose blur shelf-glass draws.
+// Client-side layers of a glass capsule/tile (tint + specular + lower shade + rim) for surfaces whose blur
+// shelf-glass draws. One shaped Rectangle with a vertical gradient, so every layer follows the same corner radius
+// (a separate short highlight Rectangle would get its radius clamped to half its height and poke out).
 // `clear` = the glassier Control Center / HUD variant (Ars: Golden Gate keeps the clearer glass only there).
-Item {
+Rectangle {
     id: c
-    property real radius: Math.min(width, height) / 2
     property bool clear: false
     property color tint: clear ? Tokens.ccTileTint : Tokens.glassTint
     property bool pressed: false
+    readonly property color base: pressed ? Qt.darker(tint, 1.15) : tint
+    readonly property real spec: clear ? 0.16 : 0.10
+    readonly property real fade: Math.min(0.5, Tokens.glassSpecularFade / Math.max(1, height))
 
-    Rectangle {
-        anchors.fill: parent
-        radius: c.radius
-        color: c.pressed ? Qt.darker(c.tint, 1.15) : c.tint
-        border.width: 1
-        border.color: Qt.rgba(1, 1, 1, c.clear ? 0.38 : 0.22)   // bright rim: the refraction edge seen in ref 04
-    }
-    // specular: top highlight fading down
-    Rectangle {
-        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
-        height: Math.min(parent.height * 0.5, Tokens.glassSpecularFade)
-        radius: Math.max(0, c.radius - 1)
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, c.clear ? 0.30 : 0.22) }
-            GradientStop { position: 1.0; color: "transparent" }
-        }
-    }
-    // lower inner shade: gives the lens its depth
-    Rectangle {
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 1 }
-        height: parent.height * 0.4
-        radius: Math.max(0, c.radius - 1)
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: "transparent" }
-            GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, c.clear ? 0.06 : 0.04) }
-        }
+    radius: Math.min(width, height) / 2
+    border.width: 1
+    border.color: Qt.rgba(1, 1, 1, clear ? 0.38 : 0.22)   // bright rim: the refraction edge seen in ref 04
+    gradient: Gradient {
+        GradientStop { position: 0.0; color: Qt.rgba(Math.min(1, c.base.r + c.spec), Math.min(1, c.base.g + c.spec),
+                                                      Math.min(1, c.base.b + c.spec), Math.min(1, c.base.a + c.spec)) }
+        GradientStop { position: c.fade; color: c.base }
+        GradientStop { position: 0.6; color: c.base }
+        GradientStop { position: 1.0; color: Qt.rgba(c.base.r * 0.94, c.base.g * 0.94, c.base.b * 0.94, c.base.a + (c.clear ? 0.05 : 0.03)) }
     }
 }

@@ -20,9 +20,9 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: Tokens.widgetRadius
-        color: Qt.rgba(card.under.r * 0.62, card.under.g * 0.55, card.under.b * 0.48, 0.72)
+        color: Qt.rgba(card.under.r * 0.55, card.under.g * 0.45, card.under.b * 0.34, 0.62)
         border.width: 1
-        border.color: Qt.rgba(1, 1, 1, 0.22)
+        border.color: Qt.rgba(1, 1, 1, 0.18)
     }
     Item { id: inner; anchors.fill: parent; anchors.margins: 14 }
 }
