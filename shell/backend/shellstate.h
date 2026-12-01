@@ -16,6 +16,11 @@ class ShellState : public QObject
     Q_PROPERTY(bool spotlightOpen READ spotlightOpen WRITE setSpotlightOpen NOTIFY spotlightOpenChanged)
     Q_PROPERTY(QString spotlightQuery READ spotlightQuery WRITE setSpotlightQuery NOTIFY spotlightQueryChanged)
     Q_PROPERTY(bool controlCenterOpen READ controlCenterOpen WRITE setControlCenterOpen NOTIFY controlCenterOpenChanged)
+    Q_PROPERTY(bool notificationCenterOpen READ notificationCenterOpen WRITE setNotificationCenterOpen NOTIFY notificationCenterOpenChanged)
+    // HUD (IDEA.md 5.13): kind "volume" | "brightness"; QML shows it for 1.5 s whenever hudSerial changes
+    Q_PROPERTY(QString hudKind READ hudKind NOTIFY hudChanged)
+    Q_PROPERTY(qreal hudValue READ hudValue NOTIFY hudChanged)
+    Q_PROPERTY(int hudSerial READ hudSerial NOTIFY hudChanged)
     Q_PROPERTY(QString openMenu READ openMenu WRITE setOpenMenu NOTIFY openMenuChanged)
     Q_PROPERTY(qreal menuX MEMBER m_menuX NOTIFY menuXChanged)
     Q_PROPERTY(QString activeApp READ activeApp WRITE setActiveApp NOTIFY activeAppChanged)
@@ -29,6 +34,11 @@ public:
     bool spotlightOpen() const { return m_spotlight; }
     QString spotlightQuery() const { return m_query; }
     bool controlCenterOpen() const { return m_cc; }
+    bool notificationCenterOpen() const { return m_nc; }
+    void setNotificationCenterOpen(bool v);
+    QString hudKind() const { return m_hudKind; }
+    qreal hudValue() const { return m_hudValue; }
+    int hudSerial() const { return m_hudSerial; }
     QString openMenu() const { return m_menu; }
     QString activeApp() const { return m_app; }
     bool dark() const { return m_dark; }
@@ -53,6 +63,8 @@ public Q_SLOTS:
     Q_SCRIPTABLE void ShowSpotlight(const QString &query);
     Q_SCRIPTABLE void ToggleControlCenter();
     Q_SCRIPTABLE void CloseAll();
+    Q_SCRIPTABLE void ToggleNotificationCenter();
+    Q_SCRIPTABLE void ShowHud(const QString &kind, double value);
     Q_SCRIPTABLE void SetDark(bool dark);
     Q_SCRIPTABLE void OpenMenu(const QString &menu);
 
@@ -60,6 +72,10 @@ Q_SIGNALS:
     void spotlightOpenChanged();
     void spotlightQueryChanged();
     void controlCenterOpenChanged();
+    void notificationCenterOpenChanged();
+    void hudChanged();
+    // Media keys (registered with KGlobalAccel; QML applies them to SystemStatus and shows the HUD)
+    void mediaKey(const QString &key);
     void openMenuChanged();
     void menuXChanged();
     void activeAppChanged();
@@ -69,6 +85,10 @@ private:
     void registerShortcuts();
     bool m_spotlight = false;
     bool m_cc = false;
+    bool m_nc = false;
+    QString m_hudKind;
+    qreal m_hudValue = 0;
+    int m_hudSerial = 0;
     bool m_dark = false;
     QString m_query;
     QString m_menu;

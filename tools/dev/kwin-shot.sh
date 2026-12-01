@@ -23,20 +23,27 @@ printf '[Plugins]\nblurEnabled=false\nshelf-glassEnabled=true\n\n[org.kde.kdecor
 for sc in "${SCEN[@]}"; do
   args=(); name=${sc//[^A-Za-z0-9_-]/_}; s=$sc
   case $s in dark-*) args+=(--dark); s=${s#dark-};; esac
-  case $s in desktop) ;; app) ;; *) args+=(--open "$s");; esac
+  notify=0
+  case $s in banner) notify=1;; nc) notify=1; args+=(--open nc);; desktop) ;; app) ;; *) args+=(--open "$s");; esac
   dbus-run-session -- bash -c '
-    OUT=$0; SRC=$1; BUILD=$2; NAME=$3; W=$4; H=$5; APP=$6; shift 6
+    OUT=$0; SRC=$1; BUILD=$2; NAME=$3; W=$4; H=$5; APP=$6; NOTIFY=$7; shift 7
     kwin_wayland --virtual --width $W --height $H --socket shot > "$OUT/kwin-$NAME.log" 2>&1 &
     KP=$!
     for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/shot" ] && break; sleep 0.1; done; sleep 2
     export WAYLAND_DISPLAY=shot QT_QPA_PLATFORM=wayland
     "$OUT/prefix/bin/shelf-shell" "$@" > "$OUT/shell-$NAME.log" 2>&1 &
     SP=$!
+    if [ "$NOTIFY" = 1 ]; then
+      sleep 1.5
+      N="gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify"
+      $N "Messages" 0 "org.shelf.textedit" "Coach Brecht" "Tempo run moved to 6:15 AM tomorrow. Bring spikes for strides after." "[]" "{}" 0 > "$OUT/notify-$NAME.txt" 2>&1
+      $N "Calendar" 0 "org.shelf.calculator" "CAP Stan/Eval" "Test roster due Thursday 1900" "[\"default\", \"Open\", \"snooze\", \"Snooze\"]" "{}" 0 >> "$OUT/notify-$NAME.txt" 2>&1
+    fi
     [ "$APP" = 1 ] && { sleep 1.5; /usr/lib/qt6/bin/qml "$SRC/tools/dev/glass-apps.qml" > "$OUT/app-$NAME.log" 2>&1 & }
     sleep 4
     python3 "$SRC/tools/dev/kwin-capture.py" "$OUT/$NAME.png" > "$OUT/cap-$NAME.txt" 2>&1
     kill $SP %3 2>/dev/null; sleep 0.3; kill $KP
-  ' "$OUT" "$SRC" "$BUILD" "$name" "$W" "$H" "$([ "$s" = app ] && echo 1 || echo 0)" "${args[@]}" "${EXTRA[@]}"
+  ' "$OUT" "$SRC" "$BUILD" "$name" "$W" "$H" "$([ "$s" = app ] && echo 1 || echo 0)" "$notify" "${args[@]}" "${EXTRA[@]}"
   echo "$name: $(cat "$OUT/cap-$name.txt" | tail -1)"
   grep -E "qrc:|Error|error|TypeError|ReferenceError|not a type|Cannot" "$OUT/shell-$name.log" | sort -u | head -12
 done

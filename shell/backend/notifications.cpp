@@ -1,0 +1,286 @@
+#include "notifications.h"
+
+#include <QDBusArgument>
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusAbstractAdaptor>
+#include <QDBusMetaType>
+#include <QDir>
+#include <QImage>
+#include <QStandardPaths>
+
+// ---------------------------------------------------------------- D-Bus adaptor (spec wire format)
+class NotificationsAdaptor : public QDBusAbstractAdaptor
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.Notifications")
+public:
+    explicit NotificationsAdaptor(NotificationsModel *m)
+        : QDBusAbstractAdaptor(m), m_model(m)
+    {
+        connect(m, &NotificationsModel::notificationClosed, this, &NotificationsAdaptor::NotificationClosed);
+        connect(m, &NotificationsModel::actionInvoked, this, &NotificationsAdaptor::ActionInvoked);
+    }
+
+public Q_SLOTS:
+    QStringList GetCapabilities()
+    {
+        return {QStringLiteral("body"), QStringLiteral("body-markup"), QStringLiteral("actions"), QStringLiteral("icon-static"),
+                QStringLiteral("persistence"), QStringLiteral("body-hyperlinks"), QStringLiteral("inline-reply")};
+    }
+    uint Notify(const QString &app_name, uint replaces_id, const QString &app_icon, const QString &summary,
+                const QString &body, const QStringList &actions, const QVariantMap &hints, int expire_timeout)
+    {
+        return m_model->notify(app_name, replaces_id, app_icon, summary, body, actions, hints, expire_timeout);
+    }
+    void CloseNotification(uint id) { m_model->close(id, 3); }
+    QString GetServerInformation(QString &vendor, QString &version, QString &spec_version)
+    {
+        vendor = QStringLiteral("Shelf");
+        version = QStringLiteral("0.2");
+        spec_version = QStringLiteral("1.2");
+        return QStringLiteral("shelf-shell");
+    }
+
+Q_SIGNALS:
+    void NotificationClosed(uint id, uint reason);
+    void ActionInvoked(uint id, const QString &action_key);
+
+private:
+    NotificationsModel *m_model;
+};
+
+// ---------------------------------------------------------------- model
+NotificationsModel::NotificationsModel(QObject *parent)
+    : QAbstractListModel(parent)
+{
+    auto bus = QDBusConnection::sessionBus();
+    new NotificationsAdaptor(this);
+    // Don't steal the name from a running Plasma/mako/dunst session (the shell may run nested for development).
+    const auto reply = bus.interface()->registerService(QStringLiteral("org.freedesktop.Notifications"),
+                                                         QDBusConnectionInterface::DontQueueService,
+                                                         QDBusConnectionInterface::DontAllowReplacement);
+    m_serverActive = reply.isValid() && reply.value() == QDBusConnectionInterface::ServiceRegistered;
+    if (m_serverActive)
+        bus.registerObject(QStringLiteral("/org/freedesktop/Notifications"), this);
+    else
+        qWarning("org.freedesktop.Notifications is owned by another server; Shelf banners disabled");
+}
+
+NotificationsModel *NotificationsModel::create(QQmlEngine *, QJSEngine *)
+{
+    static NotificationsModel *instance = new NotificationsModel;
+    QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
+    return instance;
+}
+
+int NotificationsModel::indexOf(uint id) const
+{
+    for (int i = 0; i < m_items.size(); ++i)
+        if (m_items[i].id == id)
+            return i;
+    return -1;
+}
+
+int NotificationsModel::bannerCount() const
+{
+    return int(std::count_if(m_items.cbegin(), m_items.cend(), [](const Notification &n) { return n.banner; }));
+}
+
+void NotificationsModel::setDoNotDisturb(bool on)
+{
+    if (m_dnd == on)
+        return;
+    m_dnd = on;
+    Q_EMIT doNotDisturbChanged();
+}
+
+QUrl NotificationsModel::imageFromHints(uint id, const QVariantMap &hints) const
+{
+    for (const char *key : {"image-path", "image_path"}) {
+        const QString p = hints.value(QString::fromLatin1(key)).toString();
+        if (!p.isEmpty())
+            return p.startsWith(u'/') ? QUrl::fromLocalFile(p) : QUrl(p);
+    }
+    // image-data: (iiibiiay) width, height, rowstride, has_alpha, bits_per_sample, channels, data
+    for (const char *key : {"image-data", "image_data", "icon_data"}) {
+        const QVariant v = hints.value(QString::fromLatin1(key));
+        if (!v.canConvert<QDBusArgument>())
+            continue;
+        const QDBusArgument arg = v.value<QDBusArgument>();
+        int w = 0, h = 0, stride = 0, bps = 0, channels = 0;
+        bool alpha = false;
+        QByteArray bytes;
+        arg.beginStructure();
+        arg >> w >> h >> stride >> alpha >> bps >> channels >> bytes;
+        arg.endStructure();
+        if (w <= 0 || h <= 0 || bps != 8 || (channels != 3 && channels != 4) || bytes.size() < qsizetype(stride) * h)
+            continue;
+        QImage img(reinterpret_cast<const uchar *>(bytes.constData()), w, h, stride,
+                   alpha ? QImage::Format_RGBA8888 : QImage::Format_RGB888);
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/notifications");
+        QDir().mkpath(dir);
+        const QString file = dir + QStringLiteral("/%1.png").arg(id);
+        if (img.copy().save(file))
+            return QUrl::fromLocalFile(file);
+    }
+    return {};
+}
+
+uint NotificationsModel::notify(const QString &appName, uint replacesId, const QString &appIcon, const QString &summary,
+                                const QString &body, const QStringList &actions, const QVariantMap &hints, int expireTimeout)
+{
+    Notification n;
+    n.id = replacesId && indexOf(replacesId) >= 0 ? replacesId : m_nextId++;
+    n.appName = appName.isEmpty() ? QStringLiteral("Notification") : appName;
+    n.appIcon = appIcon.isEmpty() ? hints.value(QStringLiteral("desktop-entry")).toString() : appIcon;
+    n.summary = summary;
+    n.body = body;
+    n.actions = actions;
+    n.urgency = hints.value(QStringLiteral("urgency"), 1).toInt();
+    n.resident = hints.value(QStringLiteral("resident")).toBool();
+    n.timeoutMs = expireTimeout;
+    n.image = imageFromHints(n.id, hints);
+    n.time = QDateTime::currentDateTime();
+    // Do Not Disturb: goes straight to Notification Center, except critical ones.
+    n.banner = !m_dnd || n.urgency == 2;
+
+    if (const int i = indexOf(n.id); i >= 0) {
+        m_items[i] = n;
+        Q_EMIT dataChanged(index(i), index(i));
+    } else {
+        beginInsertRows({}, 0, 0);
+        m_items.prepend(n);
+        endInsertRows();
+        Q_EMIT countChanged();
+    }
+    Q_EMIT bannersChanged();
+    // Critical and timeout 0 stay ("Alerts" style); everything else auto-dismisses after 5 s.
+    if (n.banner && n.urgency != 2 && expireTimeout != 0)
+        arm(n.id, expireTimeout > 0 ? expireTimeout : kDefaultTimeoutMs);
+    return n.id;
+}
+
+void NotificationsModel::arm(uint id, int ms)
+{
+    QTimer *&t = m_timers[id];
+    if (!t) {
+        t = new QTimer(this);
+        t->setSingleShot(true);
+        connect(t, &QTimer::timeout, this, [this, id] {
+            const int i = indexOf(id);
+            // Spec: an app-set timeout means "expire"; the default timeout only retires the banner.
+            if (i >= 0 && m_items[i].timeoutMs > 0)
+                close(id, 1);
+            else
+                hideBanner(id);
+        });
+    }
+    t->start(ms);
+}
+
+void NotificationsModel::pauseTimeout(uint id, bool paused)
+{
+    QTimer *t = m_timers.value(id);
+    if (!t)
+        return;
+    if (paused)
+        t->stop();
+    else
+        t->start(2000);  // short grace after the pointer leaves
+}
+
+void NotificationsModel::hideBanner(uint id)
+{
+    const int i = indexOf(id);
+    if (i < 0 || !m_items[i].banner)
+        return;
+    m_items[i].banner = false;
+    Q_EMIT dataChanged(index(i), index(i), {BannerRole});
+    Q_EMIT bannersChanged();
+}
+
+void NotificationsModel::close(uint id, uint reason)
+{
+    const int i = indexOf(id);
+    if (i < 0)
+        return;
+    beginRemoveRows({}, i, i);
+    m_items.removeAt(i);
+    endRemoveRows();
+    if (QTimer *t = m_timers.take(id))
+        t->deleteLater();
+    Q_EMIT countChanged();
+    Q_EMIT bannersChanged();
+    Q_EMIT notificationClosed(id, reason);
+}
+
+void NotificationsModel::invoke(uint id, const QString &action)
+{
+    const int i = indexOf(id);
+    if (i < 0)
+        return;
+    const bool resident = m_items[i].resident;
+    Q_EMIT actionInvoked(id, action);
+    if (!resident)
+        close(id, 2);
+}
+
+void NotificationsModel::clearAll()
+{
+    const QList<Notification> items = m_items;
+    for (const Notification &n : items)
+        close(n.id, 2);
+}
+
+QString NotificationsModel::relativeTime(const QDateTime &t) const
+{
+    const qint64 s = t.secsTo(QDateTime::currentDateTime());
+    if (s < 60)
+        return QStringLiteral("now");
+    if (s < 3600)
+        return QStringLiteral("%1m ago").arg(s / 60);
+    if (t.date() == QDate::currentDate())
+        return QLocale().toString(t.time(), QStringLiteral("h:mm AP"));
+    return QLocale().toString(t.date(), QStringLiteral("ddd"));
+}
+
+int NotificationsModel::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : int(m_items.size());
+}
+
+QVariant NotificationsModel::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() >= m_items.size())
+        return {};
+    const Notification &n = m_items[index.row()];
+    switch (role) {
+    case IdRole: return n.id;
+    case AppNameRole: return n.appName;
+    case AppIconRole: return n.appIcon;
+    case SummaryRole: return n.summary;
+    case BodyRole: return n.body;
+    case ActionsRole: {
+        QVariantList out;  // [{key, label}] without the "default" action, which is the banner click
+        for (qsizetype i = 0; i + 1 < n.actions.size(); i += 2)
+            if (n.actions[i] != u"default")
+                out << QVariantMap{{QStringLiteral("key"), n.actions[i]}, {QStringLiteral("label"), n.actions[i + 1]}};
+        return out;
+    }
+    case ImageRole: return n.image;
+    case UrgencyRole: return n.urgency;
+    case BannerRole: return n.banner;
+    case TimeRole: return n.time;
+    }
+    return {};
+}
+
+QHash<int, QByteArray> NotificationsModel::roleNames() const
+{
+    return {{IdRole, "notificationId"}, {AppNameRole, "appName"}, {AppIconRole, "appIcon"}, {SummaryRole, "summary"},
+            {BodyRole, "body"}, {ActionsRole, "actions"}, {ImageRole, "image"}, {UrgencyRole, "urgency"},
+            {BannerRole, "banner"}, {TimeRole, "time"}};
+}
+
+#include "notifications.moc"

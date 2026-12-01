@@ -7,6 +7,7 @@ qt_add_qml_module(shelf-shell
     SOURCES
         backend/apps.h backend/apps.cpp
         backend/shellstate.h backend/shellstate.cpp
+        backend/notifications.h backend/notifications.cpp
     QML_FILES
         Main.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
@@ -16,6 +17,8 @@ qt_add_qml_module(shelf-shell
         spotlight/Spotlight.qml spotlight/Calculator.js
         controlcenter/ControlCenter.qml controlcenter/CCTile.qml controlcenter/CCWide.qml
         controlcenter/CCCircle.qml controlcenter/CCSlider.qml controlcenter/NowPlaying.qml
+        notifications/NotificationCard.qml notifications/Banners.qml notifications/NotificationCenter.qml
+        hud/Hud.qml
 )
 find_package(KF6GlobalAccel REQUIRED)
 find_package(KF6WindowSystem REQUIRED)

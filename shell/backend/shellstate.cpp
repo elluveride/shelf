@@ -37,6 +37,12 @@ void ShellState::registerShortcuts()
     const QList<S> list = {
         {"spotlight", "Spotlight (Search or Ask)", QKeySequence(Qt::META | Qt::Key_Space), [this] { ToggleSpotlight(); }},
         {"control-center", "Control Center", QKeySequence(), [this] { ToggleControlCenter(); }},
+        {"notification-center", "Notification Center", QKeySequence(), [this] { ToggleNotificationCenter(); }},
+        {"volume-up", "Volume Up", QKeySequence(Qt::Key_VolumeUp), [this] { Q_EMIT mediaKey(QStringLiteral("volume-up")); }},
+        {"volume-down", "Volume Down", QKeySequence(Qt::Key_VolumeDown), [this] { Q_EMIT mediaKey(QStringLiteral("volume-down")); }},
+        {"volume-mute", "Mute", QKeySequence(Qt::Key_VolumeMute), [this] { Q_EMIT mediaKey(QStringLiteral("volume-mute")); }},
+        {"brightness-up", "Brightness Up", QKeySequence(Qt::Key_MonBrightnessUp), [this] { Q_EMIT mediaKey(QStringLiteral("brightness-up")); }},
+        {"brightness-down", "Brightness Down", QKeySequence(Qt::Key_MonBrightnessDown), [this] { Q_EMIT mediaKey(QStringLiteral("brightness-down")); }},
     };
     for (const auto &s : list) {
         auto *a = new QAction(QString::fromLatin1(s.text), this);
@@ -53,7 +59,7 @@ void ShellState::setSpotlightOpen(bool v)
 {
     if (m_spotlight == v) return;
     m_spotlight = v;
-    if (v) { setControlCenterOpen(false); setOpenMenu({}); }
+    if (v) { setControlCenterOpen(false); setNotificationCenterOpen(false); setOpenMenu({}); }
     Q_EMIT spotlightOpenChanged();
 }
 void ShellState::setSpotlightQuery(const QString &q) { if (m_query != q) { m_query = q; Q_EMIT spotlightQueryChanged(); } }
@@ -61,14 +67,29 @@ void ShellState::setControlCenterOpen(bool v)
 {
     if (m_cc == v) return;
     m_cc = v;
-    if (v) { setSpotlightOpen(false); setOpenMenu({}); }
+    if (v) { setSpotlightOpen(false); setOpenMenu({}); setNotificationCenterOpen(false); }
     Q_EMIT controlCenterOpenChanged();
+}
+void ShellState::setNotificationCenterOpen(bool v)
+{
+    if (m_nc == v) return;
+    m_nc = v;
+    if (v) { setSpotlightOpen(false); setOpenMenu({}); setControlCenterOpen(false); }
+    Q_EMIT notificationCenterOpenChanged();
+}
+void ShellState::ToggleNotificationCenter() { setNotificationCenterOpen(!m_nc); }
+void ShellState::ShowHud(const QString &kind, double value)
+{
+    m_hudKind = kind;
+    m_hudValue = std::clamp(value, 0.0, 1.0);
+    ++m_hudSerial;
+    Q_EMIT hudChanged();
 }
 void ShellState::setOpenMenu(const QString &m)
 {
     if (m_menu == m) return;
     m_menu = m;
-    if (!m.isEmpty()) { setSpotlightOpen(false); setControlCenterOpen(false); }
+    if (!m.isEmpty()) { setSpotlightOpen(false); setControlCenterOpen(false); setNotificationCenterOpen(false); }
     Q_EMIT openMenuChanged();
 }
 void ShellState::setActiveApp(const QString &a) { if (m_app != a) { m_app = a; Q_EMIT activeAppChanged(); } }
@@ -77,7 +98,7 @@ void ShellState::setDark(bool d) { if (m_dark != d) { m_dark = d; Q_EMIT darkCha
 void ShellState::ToggleSpotlight() { setSpotlightOpen(!m_spotlight); }
 void ShellState::ShowSpotlight(const QString &query) { setSpotlightQuery(query); setSpotlightOpen(true); }
 void ShellState::ToggleControlCenter() { setControlCenterOpen(!m_cc); }
-void ShellState::CloseAll() { setSpotlightOpen(false); setControlCenterOpen(false); setOpenMenu({}); }
+void ShellState::CloseAll() { setSpotlightOpen(false); setControlCenterOpen(false); setNotificationCenterOpen(false); setOpenMenu({}); }
 void ShellState::SetDark(bool dark) { setDark(dark); }
 void ShellState::OpenMenu(const QString &menu) { setOpenMenu(menu); }
 
