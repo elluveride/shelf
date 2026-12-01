@@ -11,3 +11,15 @@ install(DIRECTORY sddm/shelf/ DESTINATION ${KDE_INSTALL_DATADIR}/sddm/themes/she
 install(FILES login/LoginScreen.qml DESTINATION ${KDE_INSTALL_DATADIR}/sddm/themes/shelf)
 install(DIRECTORY lockscreen/org.shelf.lockscreen/ DESTINATION ${KDE_INSTALL_DATADIR}/plasma/shells/org.shelf.lockscreen)
 install(FILES login/LoginScreen.qml DESTINATION ${KDE_INSTALL_DATADIR}/plasma/shells/org.shelf.lockscreen/contents/lockscreen)
+
+# Plymouth (5.9): script theme + images drawn by tools/gen-plymouth.py (placeholder mark; pack-logo.png wins)
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+set(SHELF_PLYMOUTH_DIR ${CMAKE_CURRENT_BINARY_DIR}/plymouth)
+add_custom_command(
+    OUTPUT ${SHELF_PLYMOUTH_DIR}/logo.png
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/gen-plymouth.py ${SHELF_PLYMOUTH_DIR}
+    DEPENDS ${CMAKE_SOURCE_DIR}/tools/gen-plymouth.py
+    COMMENT "Drawing Plymouth images")
+add_custom_target(shelf-plymouth-images ALL DEPENDS ${SHELF_PLYMOUTH_DIR}/logo.png)
+install(FILES plymouth/shelf.plymouth plymouth/shelf.script DESTINATION ${KDE_INSTALL_DATADIR}/plymouth/themes/shelf)
+install(DIRECTORY ${SHELF_PLYMOUTH_DIR}/ DESTINATION ${KDE_INSTALL_DATADIR}/plymouth/themes/shelf FILES_MATCHING PATTERN "*.png")

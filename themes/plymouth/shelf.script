@@ -1,0 +1,90 @@
+# Shelf boot splash (IDEA.md 5.9): black, logo centred, thin progress bar below it.
+# The asset pack's logo is used when the owner installs it as pack-logo.png; otherwise the FOSS placeholder mark.
+# Encrypted root: the LUKS passphrase prompt is drawn as a pill of bullets in place of the progress bar.
+
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+W = Window.GetWidth();
+H = Window.GetHeight();
+# logical scale: plymouth gives device pixels; treat >= 2560 wide as 2x like macOS
+if (W >= 2560) scale = 2; else scale = 1;
+
+logo.image = Image("pack-logo.png");
+if (!logo.image.GetWidth()) logo.image = Image("logo.png");
+logo_h = 76 * scale;
+logo.image = logo.image.Scale(logo.image.GetWidth() * logo_h / logo.image.GetHeight(), logo_h);
+logo.sprite = Sprite(logo.image);
+logo.x = W / 2 - logo.image.GetWidth() / 2;
+logo.y = H / 2 - logo_h / 2 - 30 * scale;
+logo.sprite.SetPosition(logo.x, logo.y, 1);
+
+# progress bar: 160 x 4 pt, rounded, 50% grey track, white fill, 66 pt under the logo centre (macOS proportions)
+bar.w = 160 * scale;
+bar.h = 4 * scale;
+bar.x = W / 2 - bar.w / 2;
+bar.y = logo.y + logo_h + 64 * scale;
+track.image = Image("track.png").Scale(bar.w, bar.h);
+track.sprite = Sprite(track.image);
+track.sprite.SetPosition(bar.x, bar.y, 1);
+fill.base = Image("fill.png");
+fill.sprite = Sprite();
+fill.sprite.SetPosition(bar.x, bar.y, 2);
+
+shown_progress = 0;
+fun progress_cb(duration, progress) {
+    # never move backwards; ease so the bar doesn't sit still on long initramfs waits
+    if (progress > shown_progress) shown_progress = progress;
+    w = Math.Int(bar.w * shown_progress);
+    if (w < bar.h) w = bar.h;
+    fill.sprite.SetImage(fill.base.Scale(w, bar.h));
+}
+Plymouth.SetBootProgressFunction(progress_cb);
+
+# --- passphrase prompt (LUKS) ---
+pill.image = Image("pill.png");
+pill.w = 190 * scale;
+pill.h = 30 * scale;
+pill.sprite = Sprite();
+pill.sprite.SetPosition(W / 2 - pill.w / 2, bar.y - pill.h / 2 + bar.h / 2, 3);
+bullet.image = Image("bullet.png").Scale(7 * scale, 7 * scale);
+bullets = [];
+prompt.sprite = Sprite();
+
+fun show_bar(v) {
+    track.sprite.SetOpacity(v);
+    fill.sprite.SetOpacity(v);
+}
+
+fun password_cb(prompt_text, count) {
+    show_bar(0);
+    pill.sprite.SetImage(pill.image.Scale(pill.w, pill.h));
+    pill.sprite.SetOpacity(1);
+    prompt.image = Image.Text("Enter Password", 1, 1, 1, 0.62, "SF Pro Text 11");
+    if (count > 0) prompt.sprite.SetOpacity(0); else prompt.sprite.SetOpacity(1);
+    prompt.sprite.SetImage(prompt.image);
+    prompt.sprite.SetPosition(W / 2 - pill.w / 2 + 13 * scale, bar.y + bar.h / 2 - prompt.image.GetHeight() / 2, 4);
+    for (i = 0; i < count || bullets[i]; i++) {
+        if (!bullets[i]) bullets[i] = Sprite(bullet.image);
+        bullets[i].SetPosition(W / 2 - pill.w / 2 + (14 + i * 11) * scale, bar.y + bar.h / 2 - 3.5 * scale, 4);
+        if (i < count && i < 15) bullets[i].SetOpacity(1); else bullets[i].SetOpacity(0);
+    }
+}
+Plymouth.SetDisplayPasswordFunction(password_cb);
+
+fun normal_cb() {
+    pill.sprite.SetOpacity(0);
+    prompt.sprite.SetOpacity(0);
+    for (i = 0; bullets[i]; i++) bullets[i].SetOpacity(0);
+    show_bar(1);
+}
+Plymouth.SetDisplayNormalFunction(normal_cb);
+
+# messages (fsck etc.) small and grey near the bottom
+msg.sprite = Sprite();
+fun message_cb(text) {
+    msg.image = Image.Text(text, 1, 1, 1, 0.55, "SF Pro Text 10");
+    msg.sprite.SetImage(msg.image);
+    msg.sprite.SetPosition(W / 2 - msg.image.GetWidth() / 2, H - 60 * scale, 5);
+}
+Plymouth.SetMessageFunction(message_cb);
