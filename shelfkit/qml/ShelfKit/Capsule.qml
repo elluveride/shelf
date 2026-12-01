@@ -15,8 +15,16 @@ Rectangle {
     readonly property real fade: Math.min(0.5, Tokens.glassSpecularFade / Math.max(1, height))
 
     radius: Math.min(width, height) / 2
-    border.width: 1
-    border.color: Qt.rgba(1, 1, 1, clear ? 0.38 : 0.22)   // bright rim: the refraction edge seen in ref 04
+    // directional rim (ref 04: bright top-left / bottom-right edges); the clear variant catches more light
+    GlassRim {
+        anchors.fill: parent
+        radius: c.radius
+        rimWidth: c.clear ? 1.5 : 1.0
+        base: c.clear ? 0.24 : 0.16
+        strength: c.clear ? 0.8 : 0.42
+        glow: c.clear ? 0.10 : 0.05
+        color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.85) : "white"
+    }
     gradient: Gradient {
         GradientStop { position: 0.0; color: Qt.rgba(Math.min(1, c.base.r + c.spec), Math.min(1, c.base.g + c.spec),
                                                       Math.min(1, c.base.b + c.spec), Math.min(1, c.base.a + c.spec)) }

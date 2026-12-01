@@ -8,7 +8,7 @@ pkgrel=1
 arch=(x86_64)
 url="https://example.invalid/shelf"   # private
 license=(custom:private)
-makedepends=(cmake extra-cmake-modules ninja python python-pillow qt6-base qt6-declarative qt6-tools qt6-svg qt6-wayland
+makedepends=(cmake extra-cmake-modules ninja python python-pillow qt6-base qt6-declarative qt6-tools qt6-svg qt6-wayland qt6-shadertools
              plasma-wayland-protocols layer-shell-qt kwin kdecoration kglobalaccel kwindowsystem vulkan-headers)
 checkdepends=(keyd nodejs)
 source=()
