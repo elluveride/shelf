@@ -215,6 +215,55 @@ QVariantList AppsModel::search(const QString &query, int limit) const
     return out;
 }
 
+bool AppsModel::hasExecutable(const QString &program)
+{
+    static QHash<QString, bool> cache;
+    if (auto it = cache.constFind(program); it != cache.constEnd())
+        return *it;
+    const bool found = !QStandardPaths::findExecutable(program).isEmpty();
+    cache.insert(program, found);
+    return found;
+}
+
+QString AppsModel::categoryFor(const QStringList &cats)
+{
+    static const QList<QPair<QString, QStringList>> map = {
+        {QStringLiteral("Developer Tools"), {QStringLiteral("Development"), QStringLiteral("IDE"), QStringLiteral("TextEditor")}},
+        {QStringLiteral("Games"), {QStringLiteral("Game")}},
+        {QStringLiteral("Creativity"), {QStringLiteral("Graphics"), QStringLiteral("2DGraphics"), QStringLiteral("3DGraphics"),
+                                       QStringLiteral("Photography"), QStringLiteral("AudioVideoEditing"), QStringLiteral("Music")}},
+        {QStringLiteral("Social"), {QStringLiteral("Chat"), QStringLiteral("InstantMessaging"), QStringLiteral("Email"),
+                                   QStringLiteral("VideoConference"), QStringLiteral("Telephony")}},
+        {QStringLiteral("Entertainment"), {QStringLiteral("AudioVideo"), QStringLiteral("Video"), QStringLiteral("Audio"),
+                                          QStringLiteral("Player"), QStringLiteral("TV")}},
+        {QStringLiteral("Productivity & Finance"), {QStringLiteral("Office"), QStringLiteral("Finance"), QStringLiteral("Calendar"),
+                                                   QStringLiteral("WordProcessor"), QStringLiteral("Spreadsheet"), QStringLiteral("Presentation")}},
+        {QStringLiteral("Information & Reading"), {QStringLiteral("WebBrowser"), QStringLiteral("Network"), QStringLiteral("News"),
+                                                  QStringLiteral("Viewer"), QStringLiteral("Dictionary"), QStringLiteral("Documentation")}},
+        {QStringLiteral("Education"), {QStringLiteral("Education"), QStringLiteral("Science"), QStringLiteral("Math")}},
+        {QStringLiteral("Utilities"), {QStringLiteral("Utility"), QStringLiteral("System"), QStringLiteral("Settings"),
+                                      QStringLiteral("FileManager"), QStringLiteral("TerminalEmulator"), QStringLiteral("Monitor")}},
+    };
+    for (const auto &[name, keys] : map)
+        for (const QString &c : cats)
+            if (keys.contains(c))
+                return name;
+    return QStringLiteral("Other");
+}
+
+QVariantList AppsModel::all() const
+{
+    QVariantList out;
+    for (const AppEntry &e : m_apps) {
+        const QStringList args = execArgs(e.exec);
+        if (args.isEmpty() || !hasExecutable(args.first()))
+            continue;
+        out << QVariantMap{{QStringLiteral("appId"), e.id}, {QStringLiteral("name"), e.name}, {QStringLiteral("icon"), e.icon},
+                           {QStringLiteral("category"), categoryFor(e.categories)}};
+    }
+    return out;
+}
+
 QVariantMap AppsModel::get(const QString &id) const
 {
     for (const AppEntry &e : m_apps)
@@ -257,7 +306,7 @@ bool AppsModel::launch(const QString &id)
         QStringList args = execArgs(e.exec);
         if (args.isEmpty())
             return false;
-        if (QStandardPaths::findExecutable(args.first()).isEmpty()) {
+        if (!hasExecutable(args.first())) {
             qInfo("launch %s: '%s' not installed yet", qPrintable(id), qPrintable(args.first()));
             return false;
         }

@@ -47,6 +47,7 @@ QtObject {
     property NotificationCenter notificationCenter: NotificationCenter { screen: Qt.application.screens[0]; wallpaper: shell.wallpaper }
     property Hud hud: Hud { screen: Qt.application.screens[0] }
     property Switcher switcher: Switcher { screen: Qt.application.screens[0] }
+    property AppsView appsView: AppsView { screen: Qt.application.screens[0] }
 
     // Media keys: 16 steps like macOS; the HUD shows the new value.
     property Connections keys: Connections {

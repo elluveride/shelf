@@ -6,6 +6,8 @@
 #include <unistd.h>
 
 #include <QAction>
+#include <QElapsedTimer>
+#include <QTimer>
 #include <QGuiApplication>
 #include <QColor>
 #include <QDBusConnection>
@@ -13,9 +15,11 @@
 #include <QFile>
 #include <QHash>
 #include <QImage>
+#include <QImageReader>
 #include <QProcess>
 #include <QStandardPaths>
 
+#include "apps.h"
 #include "assetpaths.h"
 
 static bool s_demo = false;
@@ -28,7 +32,15 @@ ShellState::ShellState(QObject *parent)
         bus.registerObject(QStringLiteral("/Shell"), this, QDBusConnection::ExportScriptableSlots);
     else
         qWarning("org.shelf.Shell already taken; is another shelf-shell running?");
-    registerShortcuts();
+    // KGlobalAccel talks to kglobalaccel synchronously over D-Bus; when the daemon has to be activated (or can't
+    // be) each call can block for seconds. Register after the first frames are up so the shell never starts blank.
+    QTimer::singleShot(0, this, [this] {
+        QElapsedTimer t;
+        t.start();
+        registerShortcuts();
+        if (t.elapsed() > 200)
+            qWarning("global shortcut registration took %lld ms (is kglobalaccel running?)", t.elapsed());
+    });
 }
 
 void ShellState::setDemoMode(bool on) { s_demo = on; }
@@ -51,6 +63,7 @@ void ShellState::registerShortcuts()
         {"spotlight", "Spotlight (Search or Ask)", QKeySequence(Qt::META | Qt::Key_Space), [this] { ToggleSpotlight(); }},
         {"control-center", "Control Center", QKeySequence(), [this] { ToggleControlCenter(); }},
         {"notification-center", "Notification Center", QKeySequence(), [this] { ToggleNotificationCenter(); }},
+        {"apps", "Apps", QKeySequence(Qt::Key_LaunchB), [this] { ToggleApps(); }},   // Launchpad key; F4 per spec is opt-in (steals F4 from apps)
         {"switcher-next", "Application Switcher", QKeySequence(Qt::META | Qt::Key_Tab), [this] { SwitcherNext(); }},
         {"switcher-prev", "Application Switcher (reverse)", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Backtab), [this] { SwitcherPrev(); }},
         {"volume-up", "Volume Up", QKeySequence(Qt::Key_VolumeUp), [this] { Q_EMIT mediaKey(QStringLiteral("volume-up")); }},
@@ -155,9 +168,34 @@ void ShellState::setDark(bool d) { if (m_dark != d) { m_dark = d; Q_EMIT darkCha
 void ShellState::ToggleSpotlight() { setSpotlightOpen(!m_spotlight); }
 void ShellState::ShowSpotlight(const QString &query) { setSpotlightQuery(query); setSpotlightOpen(true); }
 void ShellState::ToggleControlCenter() { setControlCenterOpen(!m_cc); }
-void ShellState::CloseAll() { setSpotlightOpen(false); setControlCenterOpen(false); setNotificationCenterOpen(false); setOpenMenu({}); }
+void ShellState::CloseAll()
+{
+    setSpotlightOpen(false);
+    setControlCenterOpen(false);
+    setNotificationCenterOpen(false);
+    setOpenMenu({});
+    if (m_apps) { m_apps = false; Q_EMIT appsOpenChanged(); }
+}
 void ShellState::SetDark(bool dark) { setDark(dark); }
 void ShellState::OpenMenu(const QString &menu) { setOpenMenu(menu); }
+
+// Wallpapers are large PNGs; decode each once into a small thumbnail that all colour sampling shares.
+static QImage thumbnail(const QUrl &image)
+{
+    static QHash<QString, QImage> cache;
+    const QString path = image.toLocalFile();
+    if (auto it = cache.constFind(path); it != cache.constEnd())
+        return *it;
+    QImageReader reader(path);
+    const QSize full = reader.size();
+    if (full.isValid())
+        reader.setScaledSize(QSize(256, 160)); // decoders that support it skip most of the work
+    QImage img = reader.read();
+    if (!img.isNull())
+        img = img.scaled(256, 160, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
+    cache.insert(path, img);
+    return img;
+}
 
 qreal ShellState::imageLuminance(const QUrl &image, qreal x, qreal y, qreal w, qreal h) const
 {
@@ -165,10 +203,9 @@ qreal ShellState::imageLuminance(const QUrl &image, qreal x, qreal y, qreal w, q
     const QString key = image.toString() + QStringLiteral("|%1,%2,%3,%4").arg(x).arg(y).arg(w).arg(h);
     if (auto it = cache.constFind(key); it != cache.constEnd())
         return *it;
-    QImage img(image.toLocalFile());
+    const QImage img = thumbnail(image);
     if (img.isNull())
         return 0.5;
-    img = img.scaled(256, 160, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
     const QRect r = QRectF(x * img.width(), y * img.height(), std::max(1.0, w * img.width()), std::max(1.0, h * img.height()))
                         .toAlignedRect().intersected(img.rect());
     double sum = 0;
@@ -184,10 +221,9 @@ qreal ShellState::imageLuminance(const QUrl &image, qreal x, qreal y, qreal w, q
 
 QColor ShellState::imageColor(const QUrl &image, qreal x, qreal y, qreal w, qreal h) const
 {
-    QImage img(image.toLocalFile());
+    const QImage img = thumbnail(image);
     if (img.isNull())
         return QColor(128, 128, 128);
-    img = img.scaled(128, 80, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
     const QRect r = QRectF(x * img.width(), y * img.height(), std::max(1.0, w * img.width()), std::max(1.0, h * img.height()))
                         .toAlignedRect().intersected(img.rect());
     double rs = 0, gs = 0, bs = 0;
@@ -208,7 +244,7 @@ void ShellState::playSound(const QString &id) const
         return;
     const QStringList players{QStringLiteral("pw-play"), QStringLiteral("paplay")};
     for (const QString &player : players)
-        if (!QStandardPaths::findExecutable(player).isEmpty()) {
+        if (AppsModel::hasExecutable(player)) {
             QProcess::startDetached(player, {f.toLocalFile()});
             return;
         }
@@ -221,12 +257,12 @@ SystemStatus::SystemStatus(QObject *parent)
     m_timer.setInterval(10000);
     connect(&m_timer, &QTimer::timeout, this, &SystemStatus::refresh);
     m_timer.start();
-    refresh();
+    QTimer::singleShot(0, this, &SystemStatus::refresh);  // off the startup path (PATH lookups + process spawns)
 }
 
 void SystemStatus::runAsync(const QString &program, const QStringList &args, std::function<void(const QString &)> done)
 {
-    if (QStandardPaths::findExecutable(program).isEmpty())
+    if (!AppsModel::hasExecutable(program))
         return;
     auto *p = new QProcess(this);
     connect(p, &QProcess::finished, this, [p, done](int code) {

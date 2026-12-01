@@ -4,6 +4,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QIcon>
+#include <QImageReader>
+#include <QMutex>
 #include <QPainter>
 #include <QQmlEngine>
 #include <QSvgRenderer>
@@ -86,11 +88,27 @@ QImage AppIconProvider::requestImage(const QString &id, QSize *size, const QSize
     const QSize out = requestedSize.isValid() && !requestedSize.isEmpty() ? requestedSize : QSize(128, 128);
     QUrlQuery q;
     const QString name = parseId(id, &q);
+    // Decoded icons are cached per name+size: the Dock, switcher, Spotlight and Apps view ask for the same ones.
+    static QMutex mutex;
+    static QHash<QString, QImage> cache;
+    const QString key = name + u'@' + QString::number(out.width());
+    {
+        QMutexLocker lock(&mutex);
+        if (auto it = cache.constFind(key); it != cache.constEnd()) {
+            if (size)
+                *size = it->size();
+            return *it;
+        }
+    }
     AssetPaths paths;
     QImage img;
     const QString file = paths.appIconFile(name, out.width());
-    if (!file.isEmpty())
-        img.load(file);
+    if (!file.isEmpty()) {
+        QImageReader reader(file);
+        if (reader.size().isValid())
+            reader.setScaledSize(reader.size().scaled(out, Qt::KeepAspectRatio));
+        img = reader.read();
+    }
     if (img.isNull()) {
         QIcon icon = QFileInfo(name).isAbsolute() ? QIcon(name) : QIcon::fromTheme(name);
         if (icon.isNull())
@@ -109,6 +127,10 @@ QImage AppIconProvider::requestImage(const QString &id, QSize *size, const QSize
     }
     if (img.size() != out)
         img = img.scaled(out, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    {
+        QMutexLocker lock(&mutex);
+        cache.insert(key, img);
+    }
     if (size)
         *size = img.size();
     return img;

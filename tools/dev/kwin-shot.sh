@@ -25,14 +25,14 @@ for sc in "${SCEN[@]}"; do
   case $s in dark-*) args+=(--dark); s=${s#dark-};; esac
   notify=0; kate=""
   case $s in kate|switcher) kate=open;; kate-menu*) kate=${s#kate-menu}; kate=${kate#:}; kate=${kate:-1};; esac
-  case $s in kate*) ;; switcher) ;; banner) notify=1;; nc) notify=1; args+=(--open nc);; desktop) ;; app) ;; *) args+=(--open "$s");; esac
+  case $s in kate*) ;; switcher) ;; apps) args+=(--open apps);; apps:*) args+=(--open "$s");; banner) notify=1;; nc) notify=1; args+=(--open nc);; desktop) ;; app) ;; *) args+=(--open "$s");; esac
   dbus-run-session -- bash -c '
     OUT=$0; SRC=$1; BUILD=$2; NAME=$3; W=$4; H=$5; APP=$6; NOTIFY=$7; KATE=$8; shift 8
     kwin_wayland --virtual --width $W --height $H --socket shot > "$OUT/kwin-$NAME.log" 2>&1 &
     KP=$!
     for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/shot" ] && break; sleep 0.1; done; sleep 2
     export WAYLAND_DISPLAY=shot QT_QPA_PLATFORM=wayland
-    "$OUT/prefix/bin/shelf-shell" "$@" > "$OUT/shell-$NAME.log" 2>&1 &
+    ${SHELL_WRAP:-} "$OUT/prefix/bin/shelf-shell" "$@" > "$OUT/shell-$NAME.log" 2>&1 &
     SP=$!
     if [ "$NOTIFY" = 1 ]; then
       sleep 1.5
@@ -54,8 +54,9 @@ for sc in "${SCEN[@]}"; do
     sleep 4
     case $NAME in *switcher*) gdbus call --session --dest org.shelf.Shell --object-path /Shell --method org.shelf.Shell.SwitcherNext >/dev/null; sleep 1;; esac
     python3 "$SRC/tools/dev/kwin-capture.py" "$OUT/$NAME.png" > "$OUT/cap-$NAME.txt" 2>&1
+    if ! kill -0 $SP 2>/dev/null; then wait $SP; echo "SHELL DIED (exit $?)" >> "$OUT/cap-$NAME.txt"; fi
     [ -n "${KTP:-}" ] && kill $KTP 2>/dev/null; kill $SP 2>/dev/null; sleep 0.3; kill $KP
   ' "$OUT" "$SRC" "$BUILD" "$name" "$W" "$H" "$([ "$s" = app ] || [ "$s" = switcher ] && echo 1 || echo 0)" "$notify" "$kate" "${args[@]}" "${EXTRA[@]}"
-  echo "$name: $(cat "$OUT/cap-$name.txt" | tail -1)"
+  echo "$name: $(tr '\n' ' ' < "$OUT/cap-$name.txt")"
   grep -E "qrc:|Error|error|TypeError|ReferenceError|not a type|Cannot" "$OUT/shell-$name.log" | sort -u | head -12
 done

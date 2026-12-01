@@ -4,6 +4,7 @@
 #include <KWindowEffects>
 
 #include <QCommandLineParser>
+#include <QElapsedTimer>
 #include <QDir>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -97,6 +98,8 @@ private:
 
 int main(int argc, char *argv[])
 {
+    QElapsedTimer startup;
+    startup.start();
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(u"shelf-shell"_s);
     QGuiApplication::setOrganizationDomain(u"shelf.org"_s);
@@ -123,7 +126,20 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(u"shellWindowed"_s, p.isSet(windowed));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    const qint64 beforeLoad = startup.elapsed();
     engine.loadFromModule(u"ShelfShell"_s, u"Main"_s);
+    // SHELF_TRACE_STARTUP=1: when each surface first reaches the screen (startup budget, IDEA.md 11.1)
+    if (qEnvironmentVariableIsSet("SHELF_TRACE_STARTUP")) {
+        qInfo("startup: app %lld ms, QML loaded %lld ms", beforeLoad, startup.elapsed());
+        for (QWindow *w : QGuiApplication::topLevelWindows())
+            if (auto *qw = qobject_cast<QQuickWindow *>(w)) {
+                auto conn = std::make_shared<QMetaObject::Connection>();
+                *conn = QObject::connect(qw, &QQuickWindow::frameSwapped, qw, [qw, conn, &startup] {
+                    qInfo("startup: %s first frame %lld ms", qPrintable(qw->title()), startup.elapsed());
+                    QObject::disconnect(*conn);
+                });
+            }
+    }
 
     auto *state = engine.singletonInstance<ShellState *>(u"ShelfShell"_s, u"ShellState"_s);
     if (!state)
@@ -137,6 +153,7 @@ int main(int argc, char *argv[])
             else if (what == u"cc"_s) state->setControlCenterOpen(true);
             else if (what == u"nc"_s) state->setNotificationCenterOpen(true);
             else if (what == u"hud"_s) state->ShowHud(u"volume"_s, 0.62);
+            else if (what.startsWith(u"apps"_s)) state->setAppsOpen(true);
             else if (what.startsWith(u"menu:"_s)) state->setOpenMenu(what.section(u':', 1));
         });
     }

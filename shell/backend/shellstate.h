@@ -17,6 +17,7 @@ class ShellState : public QObject
     Q_PROPERTY(QString spotlightQuery READ spotlightQuery WRITE setSpotlightQuery NOTIFY spotlightQueryChanged)
     Q_PROPERTY(bool controlCenterOpen READ controlCenterOpen WRITE setControlCenterOpen NOTIFY controlCenterOpenChanged)
     Q_PROPERTY(bool switcherOpen READ switcherOpen NOTIFY switcherChanged)
+    Q_PROPERTY(bool appsOpen READ appsOpen WRITE setAppsOpen NOTIFY appsOpenChanged)
     Q_PROPERTY(int switcherIndex READ switcherIndex WRITE setSwitcherIndex NOTIFY switcherChanged)
     Q_PROPERTY(bool notificationCenterOpen READ notificationCenterOpen WRITE setNotificationCenterOpen NOTIFY notificationCenterOpenChanged)
     // HUD (IDEA.md 5.13): kind "volume" | "brightness"; QML shows it for 1.5 s whenever hudSerial changes
@@ -39,6 +40,8 @@ public:
     bool controlCenterOpen() const { return m_cc; }
     bool notificationCenterOpen() const { return m_nc; }
     bool switcherOpen() const { return m_switcher; }
+    bool appsOpen() const { return m_apps; }
+    void setAppsOpen(bool v) { if (v != m_apps) { if (v) CloseAll(); m_apps = v; Q_EMIT appsOpenChanged(); } }
     int switcherIndex() const { return m_switcherIndex; }
     void setSwitcherIndex(int i) { if (i != m_switcherIndex) { m_switcherIndex = i; Q_EMIT switcherChanged(); } }
     // True while the Cmd (Meta) modifier is physically held; the switcher commits when it's released.
@@ -75,6 +78,7 @@ public Q_SLOTS:
     Q_SCRIPTABLE void CloseAll();
     Q_SCRIPTABLE void ToggleNotificationCenter();
     // Cmd+Tab (5.3). Next/Prev open the switcher on first use; Commit activates the selection; Cancel closes.
+    Q_SCRIPTABLE void ToggleApps() { setAppsOpen(!m_apps); }
     Q_SCRIPTABLE void SwitcherNext();
     Q_SCRIPTABLE void SwitcherPrev();
     Q_SCRIPTABLE void SwitcherCommit();
@@ -92,6 +96,7 @@ Q_SIGNALS:
     void hudChanged();
     void menuStepRequested(int delta);
     void switcherChanged();
+    void appsOpenChanged();
     void switcherCommitted(int index);   // QML maps the index to an app and activates it
     void menuAtRequested(int index);
     // Media keys (registered with KGlobalAccel; QML applies them to SystemStatus and shows the HUD)
@@ -107,6 +112,7 @@ private:
     bool m_cc = false;
     bool m_nc = false;
     bool m_switcher = false;
+    bool m_apps = false;
     int m_switcherIndex = 0;
     QString m_hudKind;
     qreal m_hudValue = 0;

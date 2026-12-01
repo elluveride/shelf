@@ -37,6 +37,11 @@ public:
     // Ranked search: prefix of name > word prefix > substring > keyword/generic/comment. Max `limit` results.
     Q_INVOKABLE QVariantList search(const QString &query, int limit = 8) const;
     Q_INVOKABLE QVariantMap get(const QString &id) const;
+    // Apps view (5.7): every app as {appId, name, icon, category}, sorted by name. Shelf placeholders that have no
+    // binary yet are left out so the grid only shows things that launch.
+    Q_INVOKABLE QVariantList all() const;
+    // Golden Gate category for freedesktop Categories= (first match wins; "Other" otherwise).
+    static QString categoryFor(const QStringList &categories);
     // Desktop entry for a Wayland app_id / X11 class: exact id, case-insensitive id, reverse-DNS suffix
     // (app_id "firefox" -> "org.mozilla.firefox"), StartupWMClass, then Exec basename. Empty map if none.
     Q_INVOKABLE QVariantMap forAppId(const QString &appId) const;
@@ -48,6 +53,8 @@ public:
     static std::optional<AppEntry> parseDesktopFile(const QString &path, const QString &id);
     static QStringList execArgs(const QString &exec);  // field codes stripped, quoting honoured
     static int score(const AppEntry &e, const QString &q);
+    // QStandardPaths::findExecutable stats every PATH entry; memoised per process (PATH doesn't change under us).
+    static bool hasExecutable(const QString &program);
 
 Q_SIGNALS:
     void countChanged();

@@ -10,4 +10,5 @@ Image {
     fillMode: Image.PreserveAspectFit
     smooth: true
     mipmap: true
+    asynchronous: true   // icon decode runs on the image-provider thread; never blocks a frame
 }

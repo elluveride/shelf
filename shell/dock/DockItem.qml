@@ -56,7 +56,7 @@ Item {
         hoverEnabled: true
         onClicked: {
             const id = it.app.appId
-            if (id === "apps") { ShellState.ShowSpotlight(""); return }
+            if (id === "apps") { ShellState.ToggleApps(); return }
             if (id === "downloads" || id === "trash") { console.info("stack not built yet:", id); return }
             // 5.2: click launches, or activates and raises all the app's windows
             if (it.running && it.running.wlId && WindowTracker.activateApp(it.running.wlId)) return

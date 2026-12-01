@@ -49,6 +49,22 @@ private Q_SLOTS:
         QVERIFY(!AppsModel::parseDesktopFile(dir.filePath(QStringLiteral("link.desktop")), QStringLiteral("l")));
     }
 
+    void categories()
+    {
+        auto cat = [](std::initializer_list<const char *> c) {
+            QStringList l;
+            for (const char *s : c) l << QString::fromLatin1(s);
+            return AppsModel::categoryFor(l);
+        };
+        QCOMPARE(cat({"Qt", "KDE", "Utility", "TextEditor"}), QStringLiteral("Developer Tools"));  // editor beats utility
+        QCOMPARE(cat({"Network", "WebBrowser"}), QStringLiteral("Information & Reading"));
+        QCOMPARE(cat({"Game", "ArcadeGame"}), QStringLiteral("Games"));
+        QCOMPARE(cat({"AudioVideo", "Player"}), QStringLiteral("Entertainment"));
+        QCOMPARE(cat({"Network", "Chat", "InstantMessaging"}), QStringLiteral("Social"));
+        QCOMPARE(cat({"System", "TerminalEmulator"}), QStringLiteral("Utilities"));
+        QCOMPARE(cat({}), QStringLiteral("Other"));
+    }
+
     void ranking()
     {
         AppEntry am{QStringLiteral("am"), QStringLiteral("Activity Monitor"), {}, {}, {}, {}, {}, {QStringLiteral("process")}, false};
