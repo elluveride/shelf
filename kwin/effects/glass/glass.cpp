@@ -1,0 +1,715 @@
+/*
+    shelf-glass — see glass.h for provenance.
+    SPDX-License-Identifier: GPL-2.0-or-later
+
+    What this effect adds on top of KWin's blur:
+      * Glass layers 1 + 3 (IDEA.md 4.3): dual-Kawase backdrop blur with saturation boost, and an edge lens that
+        displaces backdrop samples inward near the shape edge. Layers 2 + 4 (tint, edge darkening, specular rim)
+        are drawn client-side by ShelfKit's Glass.qml so they stay crisp and follow glassOpacity live.
+      * Shape: every Shelf layer surface gets its radius from design tokens by layer-shell namespace
+        (shelf_tokens.h: glassSurfaces). Undecorated normal windows/dialogs (client-side decorated apps) get the
+        window radius, so KWin 6.8's native item clipping rounds them; server-side decorated windows get it from
+        shelf-decoration. Fullscreen windows are never rounded.
+      * Quality levels (IDEA.md 8.3): Full / Reduced (one fewer downsample, no edge lens, no noise) / Off, with
+        automatic step-down when glass GPU time exceeds the frame budget, measured with GL timer queries.
+*/
+#include "glass.h"
+
+#include "shelf_tokens.h"
+
+#include "core/rendertarget.h"
+#include "core/renderviewport.h"
+#include "effect/effecthandler.h"
+#include "effect/effectwindow.h"
+#include "opengl/eglcontext.h"
+#include "opengl/glplatform.h"
+#include "opengl/glrendertimequery.h"
+#include "scene/backgroundeffectitem.h"
+#include "wayland/backgroundeffect_v1.h"
+#include "wayland/layershell_v1.h"
+#include "wayland/surface.h"
+#include "wayland_server.h"
+#include "window.h"
+
+#include <KConfigGroup>
+#include <KDecoration3/Decoration>
+
+#include <QGuiApplication>
+#include <QLoggingCategory>
+#include <QScreen>
+#include <QTime>
+#include <QWindow>
+
+#include <cmath>
+#include <cstdlib>
+
+Q_LOGGING_CATEGORY(SHELF_GLASS, "shelf.glass", QtWarningMsg)
+
+static void ensureResources()
+{
+    Q_INIT_RESOURCE(glass);
+}
+
+namespace KWin
+{
+
+static QMatrix4x4 saturationMatrix(qreal saturation)
+{
+    QMatrix4x4 m;
+    if (!qFuzzyCompare(saturation, 1.0)) {
+        const qreal r = (1.0 - saturation) * 0.2126;
+        const qreal g = (1.0 - saturation) * 0.7152;
+        const qreal b = (1.0 - saturation) * 0.0722;
+        m = QMatrix4x4(r + saturation, r, r, 0.0,
+                       g, g + saturation, g, 0.0,
+                       b, b, b + saturation, 0.0,
+                       0.0, 0.0, 0.0, 1.0);
+    }
+    return m;
+}
+
+ShelfGlassEffect::ShelfGlassEffect()
+{
+    ensureResources();
+    auto *sm = ShaderManager::instance();
+    const auto vert = QStringLiteral(":/effects/shelf-glass/shaders/vertex.vert");
+
+    auto loadPass = [&](Pass &p, const QString &frag) {
+        p.shader = sm->generateShaderFromFile(ShaderTrait::MapTexture, vert, frag);
+        if (!p.shader)
+            return false;
+        p.mvpMatrixLocation = p.shader->uniformLocation("modelViewProjectionMatrix");
+        p.offsetLocation = p.shader->uniformLocation("offset");
+        p.halfpixelLocation = p.shader->uniformLocation("halfpixel");
+        return true;
+    };
+    if (!loadPass(m_downsamplePass, QStringLiteral(":/effects/shelf-glass/shaders/downsample.frag"))
+        || !loadPass(m_upsamplePass, QStringLiteral(":/effects/shelf-glass/shaders/upsample.frag"))) {
+        qCWarning(SHELF_GLASS) << "failed to load blur pass shaders";
+        return;
+    }
+
+    m_onscreenPass.shader = sm->generateShaderFromFile(ShaderTrait::MapTexture,
+                                                       QStringLiteral(":/effects/shelf-glass/shaders/onscreen.vert"),
+                                                       QStringLiteral(":/effects/shelf-glass/shaders/onscreen_glass.frag"));
+    if (!m_onscreenPass.shader) {
+        qCWarning(SHELF_GLASS) << "failed to load glass onscreen shader";
+        return;
+    }
+    auto &o = m_onscreenPass;
+    o.mvpMatrixLocation = o.shader->uniformLocation("modelViewProjectionMatrix");
+    o.colorMatrixLocation = o.shader->uniformLocation("colorMatrix");
+    o.offsetLocation = o.shader->uniformLocation("offset");
+    o.halfpixelLocation = o.shader->uniformLocation("halfpixel");
+    o.boxLocation = o.shader->uniformLocation("box");
+    o.cornerRadiusLocation = o.shader->uniformLocation("cornerRadius");
+    o.opacityLocation = o.shader->uniformLocation("opacity");
+    o.lensBandLocation = o.shader->uniformLocation("lensBand");
+    o.lensStrengthLocation = o.shader->uniformLocation("lensStrength");
+    o.textureSizeLocation = o.shader->uniformLocation("textureSize");
+
+    m_noisePass.shader = sm->generateShaderFromFile(ShaderTrait::MapTexture, vert,
+                                                    QStringLiteral(":/effects/shelf-glass/shaders/noise.frag"));
+    if (!m_noisePass.shader) {
+        qCWarning(SHELF_GLASS) << "failed to load noise shader";
+        return;
+    }
+    m_noisePass.mvpMatrixLocation = m_noisePass.shader->uniformLocation("modelViewProjectionMatrix");
+    m_noisePass.noiseTextureSizeLocation = m_noisePass.shader->uniformLocation("noiseTextureSize");
+
+    // Same strength table as KWin's blur: {minOffset, maxOffset, expandSize} per downsample level.
+    m_blurOffsets = {{1.0, 2.0, 10}, {2.0, 3.0, 20}, {2.0, 5.0, 50}, {3.0, 8.0, 150}};
+    const int steps = 15;
+    int remaining = steps;
+    float offsetSum = 0;
+    for (const auto &b : m_blurOffsets)
+        offsetSum += b.maxOffset - b.minOffset;
+    for (int i = 0; i < m_blurOffsets.size(); ++i) {
+        int n = std::ceil((m_blurOffsets[i].maxOffset - m_blurOffsets[i].minOffset) / offsetSum * steps);
+        remaining -= n;
+        if (remaining < 0)
+            n += remaining;
+        const float diff = m_blurOffsets[i].maxOffset - m_blurOffsets[i].minOffset;
+        for (int j = 1; j <= n; ++j)
+            m_blurStrengthValues.append({i + 1, m_blurOffsets[i].minOffset + diff / n * j});
+    }
+
+    reconfigure(ReconfigureAll);
+    trackLayerSurfaces();
+
+    waylandServer()->backgroundEffectManager()->addBlurCapability();
+    connect(effects, &EffectsHandler::windowAdded, this, &ShelfGlassEffect::slotWindowAdded);
+    connect(effects, &EffectsHandler::windowDeleted, this, &ShelfGlassEffect::slotWindowDeleted);
+    connect(effects, &EffectsHandler::viewRemoved, this, &ShelfGlassEffect::slotViewRemoved);
+    for (EffectWindow *w : effects->stackingOrder())
+        slotWindowAdded(w);
+
+    m_valid = true;
+}
+
+ShelfGlassEffect::~ShelfGlassEffect()
+{
+    waylandServer()->backgroundEffectManager()->removeBlurCapability();
+    // Give back corner radii we set, so a different effect/decoration starts from a clean state.
+    for (auto &[w, managed] : m_cornerManaged)
+        if (managed && w->window())
+            w->window()->setBorderRadius(BorderRadius());
+}
+
+bool ShelfGlassEffect::supported()
+{
+    return effects->isOpenGLCompositing();
+}
+
+bool ShelfGlassEffect::enabledByDefault()
+{
+    return false; // enabled explicitly by the Shelf session's kwinrc overlay, never in stock Plasma
+}
+
+void ShelfGlassEffect::reconfigure(ReconfigureFlags)
+{
+    const KConfigGroup cfg(effects->config(), QStringLiteral("Effect-shelf-glass"));
+    // BlurRadius (px, token default 40) -> KWin strength 1..15. 40 px ~ strength 12; calibrate in M2.
+    const double radius = cfg.readEntry("BlurRadius", double(shelf::tokens::glassBlurRadius));
+    m_blurStrength = std::clamp(int(std::lround(radius * 12.0 / 40.0)), 1, 15);
+    m_colorMatrix = saturationMatrix(cfg.readEntry("Saturation", double(shelf::tokens::glassSaturation)));
+    m_noiseStrength = std::clamp(int(std::lround(cfg.readEntry("Noise", double(shelf::tokens::glassNoise)) * 255)), 0, 14);
+    m_lensBand = cfg.readEntry("LensBand", double(shelf::tokens::glassEdgeLensBand));
+    m_lensStrength = cfg.readEntry("LensStrength", double(shelf::tokens::glassEdgeLensMax));
+    m_windowRadius = cfg.readEntry("WindowRadius", double(shelf::tokens::windowRadius));
+    m_clipAllWindows = cfg.readEntry("ClipAllWindows", true);
+    m_frameBudgetMs = cfg.readEntry("FrameBudgetMs", double(shelf::tokens::glassFrameBudgetMs));
+
+    const QString q = cfg.readEntry("Quality", QStringLiteral("auto")).toLower();
+    m_autoQuality = (q == u"auto");
+    m_maxQuality = q == u"off" ? Quality::Off : q == u"reduced" ? Quality::Reduced : Quality::Full;
+    m_quality = m_maxQuality;
+    m_windowGpuTime = {};
+    m_windowFrames = 0;
+    m_cheapWindows = 0;
+    applyQuality();
+
+    for (auto &[w, _] : m_cornerManaged)
+        applyCornerPolicy(w);
+    effects->addRepaintFull();
+}
+
+void ShelfGlassEffect::applyQuality()
+{
+    int strength = m_blurStrength;
+    if (m_quality == Quality::Reduced) // drop to the top of the previous downsample level
+        strength = std::max(1, strength - 5);
+    const auto &v = m_blurStrengthValues[strength - 1];
+    m_iterationCount = v.iteration;
+    m_offset = v.offset;
+    m_expandSize = m_blurOffsets[m_iterationCount - 1].expandSize;
+    for (auto &[w, data] : m_windows) {
+        if (data.blurItem)
+            data.blurItem->setPixelsToExpandRepaintsBelowOpaqueRegions(m_expandSize);
+        data.render.clear(); // texture chain length changes with iteration count
+    }
+    qCInfo(SHELF_GLASS) << "quality" << int(m_quality) << "strength" << strength << "iterations" << m_iterationCount;
+}
+
+QString ShelfGlassEffect::shelfScope(const EffectWindow *w) const
+{
+    SurfaceInterface *s = w->surface();
+    return s ? m_shelfScopes.value(s) : QString();
+}
+
+// KWin doesn't export LayerShellV1Window, so listen on the exported protocol object instead and remember the
+// namespace of every shelf-* layer surface. Surfaces created before this effect loaded are not seen (they get
+// plain blur until shelf-shell restarts); in a Shelf session the effect loads with KWin, before shelf-shell.
+void ShelfGlassEffect::trackLayerSurfaces()
+{
+    auto *shell = waylandServer()->findChild<LayerShellV1Interface *>();
+    if (!shell) {
+        qCWarning(SHELF_GLASS) << "no layer-shell global found; Shelf surfaces will get plain blur";
+        return;
+    }
+    connect(shell, &LayerShellV1Interface::surfaceCreated, this, [this](LayerSurfaceV1Interface *ls) {
+        const QString scope = ls->scope();
+        if (!scope.startsWith(u"shelf-"))
+            return;
+        SurfaceInterface *surface = ls->surface();
+        m_shelfScopes.insert(surface, scope);
+        connect(ls, &QObject::destroyed, this, [this, surface] { m_shelfScopes.remove(surface); });
+    });
+}
+
+void ShelfGlassEffect::applyCornerPolicy(EffectWindow *w)
+{
+    Window *win = w->window();
+    if (!win)
+        return;
+    std::optional<qreal> radius;
+
+    const QString scope = shelfScope(w);
+    if (!scope.isEmpty()) {
+        for (const auto &s : shelf::tokens::glassSurfaces) {
+            if (scope.startsWith(QLatin1String(s.scope))) {
+                const RectF g = w->frameGeometry();
+                radius = s.radius < 0 ? std::min(g.width(), g.height()) / 2.0 : qreal(s.radius);
+                break;
+            }
+        }
+    } else if (m_clipAllWindows && !w->hasDecoration() && (w->isNormalWindow() || w->isDialog())
+               && !w->isPopupWindow() && !w->isSpecialWindow()) {
+        // Client-side decorated app: round it ourselves (SSD windows get the radius from shelf-decoration).
+        radius = w->isFullScreen() ? 0.0 : qreal(m_windowRadius);
+    }
+
+    if (!radius) {
+        if (m_cornerManaged[w]) { // policy no longer applies (e.g. gained a decoration): hand back
+            win->setBorderRadius(BorderRadius());
+            m_cornerManaged[w] = false;
+        }
+        return;
+    }
+    win->setBorderRadius(*radius > 0 ? BorderRadius(*radius) : BorderRadius());
+    m_cornerManaged[w] = true;
+}
+
+void ShelfGlassEffect::updateBlurRegion(EffectWindow *w)
+{
+    std::optional<RegionF> content;
+    std::optional<RegionF> frame;
+
+    if (SurfaceInterface *surface = w->surface()) {
+        if (!surface->blurRegion().isEmpty())
+            content = surface->blurRegion();
+    }
+    if (auto internal = w->internalWindow()) {
+        const auto property = internal->property("kwin_blur");
+        if (property.isValid())
+            content = property.value<RegionF>();
+    }
+    const bool shelf = !shelfScope(w).isEmpty();
+    if (shelf && !content)
+        content = RegionF(); // Shelf layer surfaces are glass across their whole shape unless they say otherwise
+
+    if (w->decorationHasAlpha() && decorationSupportsBlurBehind(w))
+        frame = decorationBlurRegion(w);
+
+    if (content || frame) {
+        GlassWindowData &data = m_windows[w];
+        data.content = content;
+        data.frame = frame;
+        data.shelfSurface = shelf;
+        if (!data.blurItem)
+            data.blurItem = std::make_unique<BackgroundEffectItem>(w->windowItem());
+        data.blurItem->setPixelsToExpandRepaintsBelowOpaqueRegions(m_expandSize);
+        data.blurItem->setEffectBoundingRect(blurRegion(w).boundingRect());
+    } else if (auto it = m_windows.find(w); it != m_windows.end()) {
+        effects->makeOpenGLContextCurrent();
+        m_windows.erase(it);
+    }
+}
+
+void ShelfGlassEffect::slotWindowAdded(EffectWindow *w)
+{
+    if (SurfaceInterface *surf = w->surface()) {
+        m_blurChangedConnections[w] = connect(surf, &SurfaceInterface::blurChanged, this, [this, w]() {
+            updateBlurRegion(w);
+        });
+    }
+    if (auto internal = w->internalWindow())
+        internal->installEventFilter(this);
+    if (w->decoration()) {
+        connect(w->decoration(), &KDecoration3::Decoration::blurRegionChanged, this, [this, w]() {
+            updateBlurRegion(w);
+        });
+    }
+    connect(w, &EffectWindow::windowDecorationChanged, this, [this, w]() {
+        updateBlurRegion(w);
+        applyCornerPolicy(w);
+    });
+    connect(w, &EffectWindow::windowFullScreenChanged, this, [this](EffectWindow *ew) { applyCornerPolicy(ew); });
+    connect(w, &EffectWindow::windowFrameGeometryChanged, this, [this](EffectWindow *ew) {
+        if (!shelfScope(ew).isEmpty()) // pills track their height
+            applyCornerPolicy(ew);
+    });
+    m_cornerManaged.try_emplace(w, false);
+    applyCornerPolicy(w);
+    updateBlurRegion(w);
+}
+
+void ShelfGlassEffect::slotWindowDeleted(EffectWindow *w)
+{
+    if (auto it = m_windows.find(w); it != m_windows.end()) {
+        effects->makeOpenGLContextCurrent();
+        m_windows.erase(it);
+    }
+    if (auto it = m_blurChangedConnections.find(w); it != m_blurChangedConnections.end()) {
+        disconnect(*it);
+        m_blurChangedConnections.erase(it);
+    }
+    m_cornerManaged.erase(w);
+}
+
+void ShelfGlassEffect::slotViewRemoved(RenderView *view)
+{
+    for (auto &[w, data] : m_windows) {
+        if (auto it = data.render.find(view); it != data.render.end()) {
+            effects->makeOpenGLContextCurrent();
+            data.render.erase(it);
+        }
+    }
+}
+
+bool ShelfGlassEffect::eventFilter(QObject *watched, QEvent *event)
+{
+    auto internal = qobject_cast<QWindow *>(watched);
+    if (internal && event->type() == QEvent::DynamicPropertyChange
+        && static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName() == "kwin_blur") {
+        if (auto w = effects->findWindow(internal))
+            updateBlurRegion(w);
+    }
+    return false;
+}
+
+bool ShelfGlassEffect::decorationSupportsBlurBehind(const EffectWindow *w) const
+{
+    return w->decoration() && !w->decoration()->blurRegion().isNull();
+}
+
+RegionF ShelfGlassEffect::decorationBlurRegion(const EffectWindow *w) const
+{
+    if (!decorationSupportsBlurBehind(w))
+        return RegionF();
+    const RegionF decorationRegion = RegionF(w->decoration()->rect()) - w->contentsRect();
+    return decorationRegion.intersected(RegionF(w->decoration()->blurRegion()));
+}
+
+RegionF ShelfGlassEffect::blurRegion(EffectWindow *w) const
+{
+    RegionF region;
+    if (auto it = m_windows.find(w); it != m_windows.end()) {
+        const auto &content = it->second.content;
+        const auto &frame = it->second.frame;
+        if (content) {
+            if (content->isEmpty())
+                region = w->contentsRect();
+            else if (w->decoration())
+                region = content->translated(w->contentsRect().topLeft()) & w->contentsRect();
+            else
+                region = *content & w->contentsRect();
+            if (frame)
+                region += *frame;
+        } else if (frame) {
+            region = *frame;
+        }
+    }
+    return region;
+}
+
+void ShelfGlassEffect::prePaintScreen(ScreenPrePaintData &data)
+{
+    m_currentView = data.view;
+    m_drewThisFrame = false;
+    effects->prePaintScreen(data);
+}
+
+void ShelfGlassEffect::postPaintScreen()
+{
+    if (m_autoQuality && m_drewThisFrame) {
+        ++m_windowFrames;
+        collectTimings();
+    }
+    effects->postPaintScreen();
+}
+
+// Auto quality: average glass GPU time over 120 drawn frames. Over budget -> step down immediately.
+// Under 40% of budget for 5 consecutive windows (~600 frames) -> step back up toward the configured maximum.
+void ShelfGlassEffect::collectTimings()
+{
+    while (!m_pendingQueries.empty()) {
+        auto span = m_pendingQueries.front()->query();
+        if (!span)
+            break; // not ready yet; results arrive in order
+        m_windowGpuTime += std::chrono::duration_cast<std::chrono::nanoseconds>(span->end - span->start);
+        m_pendingQueries.pop_front();
+    }
+    if (m_pendingQueries.size() > 256) // driver never answers: give up measuring rather than leak
+        m_pendingQueries.clear();
+
+    if (m_windowFrames < 120)
+        return;
+    const double msPerFrame = std::chrono::duration<double, std::milli>(m_windowGpuTime).count() / m_windowFrames;
+    m_windowGpuTime = {};
+    m_windowFrames = 0;
+
+    if (msPerFrame > m_frameBudgetMs && m_quality != Quality::Off) {
+        m_quality = Quality(int(m_quality) - 1);
+        m_cheapWindows = 0;
+        qCWarning(SHELF_GLASS) << "glass" << msPerFrame << "ms/frame over budget" << m_frameBudgetMs
+                               << "-> quality" << int(m_quality);
+        applyQuality();
+        effects->addRepaintFull();
+    } else if (msPerFrame < 0.4 * m_frameBudgetMs && m_quality < m_maxQuality) {
+        if (++m_cheapWindows >= 5) {
+            m_quality = Quality(int(m_quality) + 1);
+            m_cheapWindows = 0;
+            applyQuality();
+            effects->addRepaintFull();
+        }
+    } else {
+        m_cheapWindows = 0;
+    }
+}
+
+bool ShelfGlassEffect::shouldBlur(const EffectWindow *w, int mask, const WindowPaintData &data) const
+{
+    if (m_quality == Quality::Off)
+        return false;
+    if (effects->activeFullScreenEffect() && !w->data(WindowForceBlurRole).toBool())
+        return false;
+    if (w->isDesktop())
+        return false;
+    const bool scaled = !qFuzzyCompare(data.xScale(), 1.0) && !qFuzzyCompare(data.yScale(), 1.0);
+    const bool translated = data.xTranslation() || data.yTranslation();
+    if ((scaled || translated || (mask & PAINT_WINDOW_TRANSFORMED)) && !w->data(WindowForceBlurRole).toBool())
+        return false;
+    return true;
+}
+
+bool ShelfGlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w,
+                                  int mask, const Region &deviceRegion, WindowPaintData &data)
+{
+    blur(renderTarget, viewport, w, mask, deviceRegion, data);
+    return effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
+}
+
+GLTexture *ShelfGlassEffect::ensureNoiseTexture()
+{
+    if (m_noiseStrength == 0)
+        return nullptr;
+    const qreal scale = std::max(1.0, QGuiApplication::primaryScreen()->logicalDotsPerInch() / 96.0);
+    if (!m_noisePass.noiseTexture || m_noisePass.noiseTextureScale != scale
+        || m_noisePass.noiseTextureStrength != m_noiseStrength) {
+        std::srand(uint(QTime::currentTime().msec()));
+        QImage noise(QSize(256, 256), QImage::Format_Grayscale8);
+        for (int y = 0; y < noise.height(); ++y) {
+            uint8_t *line = noise.scanLine(y);
+            for (int x = 0; x < noise.width(); ++x)
+                line[x] = std::rand() % m_noiseStrength;
+        }
+        noise = noise.scaled(noise.size() * scale);
+        m_noisePass.noiseTexture = GLTexture::upload(noise);
+        if (!m_noisePass.noiseTexture)
+            return nullptr;
+        m_noisePass.noiseTexture->setFilter(GL_NEAREST);
+        m_noisePass.noiseTexture->setWrapMode(GL_REPEAT);
+        m_noisePass.noiseTextureScale = scale;
+        m_noisePass.noiseTextureStrength = m_noiseStrength;
+    }
+    return m_noisePass.noiseTexture.get();
+}
+
+static void appendQuad(std::span<GLVertex2D> map, size_t &i, const RectF &r, float tw, float th)
+{
+    const float x0 = r.left(), y0 = r.top(), x1 = r.right(), y1 = r.bottom();
+    const float u0 = x0 / tw, v0 = 1.0f - y0 / th, u1 = x1 / tw, v1 = 1.0f - y1 / th;
+    map[i++] = {.position = QVector2D(x0, y0), .texcoord = QVector2D(u0, v0)};
+    map[i++] = {.position = QVector2D(x1, y1), .texcoord = QVector2D(u1, v1)};
+    map[i++] = {.position = QVector2D(x0, y1), .texcoord = QVector2D(u0, v1)};
+    map[i++] = {.position = QVector2D(x0, y0), .texcoord = QVector2D(u0, v0)};
+    map[i++] = {.position = QVector2D(x1, y0), .texcoord = QVector2D(u1, v0)};
+    map[i++] = {.position = QVector2D(x1, y1), .texcoord = QVector2D(u1, v1)};
+}
+
+void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask,
+                            const Region &deviceRegion, WindowPaintData &data)
+{
+    auto it = m_windows.find(w);
+    if (it == m_windows.end())
+        return;
+    GlassWindowData &info = it->second;
+    GlassRenderData &render = info.render[m_currentView];
+    if (!shouldBlur(w, mask, data))
+        return;
+
+    std::unique_ptr<GLRenderTimeQuery> timer;
+    if (m_autoQuality)
+        timer = GLRenderTimeQuery::begin();
+
+    RegionF blurShape = blurRegion(w);
+    if (data.xScale() != 1 || data.yScale() != 1)
+        blurShape.scale(data.xScale(), data.yScale());
+    if (data.xTranslation() || data.yTranslation())
+        blurShape.translate(data.xTranslation(), data.yTranslation());
+    blurShape.translate(w->pos());
+
+    const Rect backgroundRect = blurShape.boundingRect().rounded();
+    const Rect scaledBackgroundRect = backgroundRect.scaled(viewport.scale()).rounded();
+    const Rect deviceBackgroundRect = viewport.mapToDeviceCoordinates(backgroundRect).rounded();
+    const auto opacity = w->opacity() * data.opacity();
+
+    QList<RectF> effectiveShape;
+    effectiveShape.reserve(blurShape.rects().size());
+    if (deviceRegion != Region::infinite()) {
+        for (const Rect &clipRect : deviceRegion.rects()) {
+            const RectF deviceClipRect = clipRect.translated(-deviceBackgroundRect.topLeft());
+            for (const RectF &shapeRect : blurShape.rects()) {
+                const RectF deviceShapeRect = shapeRect.translated(-backgroundRect.topLeft()).scaled(viewport.scale()).rounded();
+                if (const RectF r = deviceClipRect.intersected(deviceShapeRect); !r.isEmpty())
+                    effectiveShape.append(r);
+            }
+        }
+    } else {
+        for (const RectF &rect : blurShape.rects())
+            effectiveShape.append(rect.translated(-backgroundRect.topLeft()).scaled(viewport.scale()).rounded());
+    }
+    if (effectiveShape.isEmpty())
+        return;
+
+    GLenum textureFormat = GL_RGBA8;
+    if (renderTarget.texture())
+        textureFormat = renderTarget.texture()->internalFormat();
+
+    if (render.framebuffers.size() != (m_iterationCount + 1) || render.textures[0]->size() != backgroundRect.size()
+        || render.textures[0]->internalFormat() != textureFormat) {
+        render.framebuffers.clear();
+        render.textures.clear();
+        glClearColor(0, 0, 0, 0);
+        for (size_t i = 0; i <= m_iterationCount; ++i) {
+            auto texture = GLTexture::allocate(textureFormat, backgroundRect.size() / (1 << i));
+            if (!texture) {
+                qCWarning(SHELF_GLASS) << "failed to allocate offscreen texture";
+                return;
+            }
+            texture->setFilter(GL_LINEAR);
+            texture->setWrapMode(GL_CLAMP_TO_EDGE);
+            auto framebuffer = std::make_unique<GLFramebuffer>(texture.get());
+            if (!framebuffer->valid()) {
+                qCWarning(SHELF_GLASS) << "failed to create offscreen framebuffer";
+                return;
+            }
+            EglContext::currentContext()->pushFramebuffer(framebuffer.get());
+            glClear(GL_COLOR_BUFFER_BIT);
+            EglContext::currentContext()->popFramebuffer();
+            render.textures.push_back(std::move(texture));
+            render.framebuffers.push_back(std::move(framebuffer));
+        }
+    }
+
+    const Region dirtyRegion = viewport.mapFromDeviceCoordinatesContained(deviceRegion) & backgroundRect;
+    for (const Rect &dirtyRect : dirtyRegion.rects())
+        render.framebuffers[0]->blitFromRenderTarget(renderTarget, viewport, dirtyRect, dirtyRect.translated(-backgroundRect.topLeft()));
+
+    GLVertexBuffer *vbo = GLVertexBuffer::streamingBuffer();
+    vbo->reset();
+    vbo->setAttribLayout(std::span(GLVertexBuffer::GLVertex2DLayout), sizeof(GLVertex2D));
+    const int vertexCount = effectiveShape.size() * 6;
+    if (auto result = vbo->map<GLVertex2D>(6 + vertexCount)) {
+        auto map = *result;
+        size_t i = 0;
+        appendQuad(map, i, RectF(0, 0, backgroundRect.width(), backgroundRect.height()), backgroundRect.width(), backgroundRect.height());
+        for (const RectF &rect : effectiveShape)
+            appendQuad(map, i, rect, scaledBackgroundRect.width(), scaledBackgroundRect.height());
+        vbo->unmap();
+    } else {
+        qCWarning(SHELF_GLASS) << "failed to map vertex buffer";
+        return;
+    }
+    vbo->bindArrays();
+
+    QMatrix4x4 offscreenProjection;
+    offscreenProjection.ortho(QRectF(0.0, 0.0, backgroundRect.width(), backgroundRect.height()));
+
+    // Dual Kawase downsample
+    ShaderManager::instance()->pushShader(m_downsamplePass.shader.get());
+    m_downsamplePass.shader->setUniform(m_downsamplePass.mvpMatrixLocation, offscreenProjection);
+    m_downsamplePass.shader->setUniform(m_downsamplePass.offsetLocation, m_offset);
+    for (size_t i = 1; i < render.framebuffers.size(); ++i) {
+        const auto &read = render.framebuffers[i - 1];
+        const auto &draw = render.framebuffers[i];
+        m_downsamplePass.shader->setUniform(m_downsamplePass.halfpixelLocation,
+                                            QVector2D(0.5 / read->colorAttachment()->width(), 0.5 / read->colorAttachment()->height()));
+        read->colorAttachment()->bind();
+        GLFramebuffer::pushFramebuffer(draw.get());
+        vbo->draw(GL_TRIANGLES, 0, 6);
+    }
+    ShaderManager::instance()->popShader();
+
+    // Dual Kawase upsample (down to level 1; the final upsample happens on screen)
+    ShaderManager::instance()->pushShader(m_upsamplePass.shader.get());
+    m_upsamplePass.shader->setUniform(m_upsamplePass.mvpMatrixLocation, offscreenProjection);
+    m_upsamplePass.shader->setUniform(m_upsamplePass.offsetLocation, m_offset);
+    for (size_t i = render.framebuffers.size() - 1; i > 1; --i) {
+        GLFramebuffer::popFramebuffer();
+        const auto &read = render.framebuffers[i];
+        m_upsamplePass.shader->setUniform(m_upsamplePass.halfpixelLocation,
+                                          QVector2D(0.5 / read->colorAttachment()->width(), 0.5 / read->colorAttachment()->height()));
+        read->colorAttachment()->bind();
+        vbo->draw(GL_TRIANGLES, 0, 6);
+    }
+    ShaderManager::instance()->popShader();
+
+    // On-screen: final upsample + saturation + SDF shape mask + edge lens (Shelf surfaces, Full quality only)
+    {
+        auto &o = m_onscreenPass;
+        ShaderManager::instance()->pushShader(o.shader.get());
+        QMatrix4x4 projection = viewport.projectionMatrix();
+        projection.translate(scaledBackgroundRect.x(), scaledBackgroundRect.y());
+        GLFramebuffer::popFramebuffer();
+        const auto &read = render.framebuffers[1];
+
+        const RectF transformedRect{w->frameGeometry().x() + data.xTranslation(), w->frameGeometry().y() + data.yTranslation(),
+                                    w->frameGeometry().width() * data.xScale(), w->frameGeometry().height() * data.yScale()};
+        const RectF nativeBox = transformedRect.scaled(viewport.scale()).rounded().translated(-scaledBackgroundRect.topLeft());
+        const BorderRadius nativeRadius = w->window()->borderRadius().scaled(viewport.scale()).rounded();
+        const bool lens = info.shelfSurface && m_quality == Quality::Full;
+
+        o.shader->setUniform(o.mvpMatrixLocation, projection);
+        o.shader->setUniform(o.colorMatrixLocation, m_colorMatrix);
+        o.shader->setUniform(o.halfpixelLocation, QVector2D(0.5 / read->colorAttachment()->width(), 0.5 / read->colorAttachment()->height()));
+        o.shader->setUniform(o.offsetLocation, m_offset);
+        o.shader->setUniform(o.boxLocation, QVector4D(nativeBox.horizontalCenter(), nativeBox.verticalCenter(),
+                                                      nativeBox.width() * 0.5, nativeBox.height() * 0.5));
+        o.shader->setUniform(o.cornerRadiusLocation, nativeRadius.toVector());
+        o.shader->setUniform(o.opacityLocation, float(opacity * opacity));
+        o.shader->setUniform(o.lensBandLocation, float(m_lensBand * viewport.scale()));
+        o.shader->setUniform(o.lensStrengthLocation, lens ? float(m_lensStrength * viewport.scale()) : 0.0f);
+        o.shader->setUniform(o.textureSizeLocation, QVector2D(scaledBackgroundRect.width(), scaledBackgroundRect.height()));
+
+        read->colorAttachment()->bind();
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        vbo->draw(GL_TRIANGLES, 6, vertexCount);
+        glDisable(GL_BLEND);
+        ShaderManager::instance()->popShader();
+    }
+
+    if (m_noiseStrength > 0 && m_quality == Quality::Full) {
+        if (GLTexture *noise = ensureNoiseTexture()) {
+            glEnable(GL_BLEND);
+            glBlendFunc(opacity < 1.0 ? GL_CONSTANT_ALPHA : GL_ONE, GL_ONE);
+            ShaderManager::instance()->pushShader(m_noisePass.shader.get());
+            QMatrix4x4 projection = viewport.projectionMatrix();
+            projection.translate(scaledBackgroundRect.x(), scaledBackgroundRect.y());
+            m_noisePass.shader->setUniform(m_noisePass.mvpMatrixLocation, projection);
+            m_noisePass.shader->setUniform(m_noisePass.noiseTextureSizeLocation, QVector2D(noise->width(), noise->height()));
+            noise->bind();
+            vbo->draw(GL_TRIANGLES, 6, vertexCount);
+            ShaderManager::instance()->popShader();
+            glDisable(GL_BLEND);
+        }
+    }
+    vbo->unbindArrays();
+
+    if (timer) {
+        timer->end();
+        m_pendingQueries.push_back(std::move(timer));
+    }
+    m_drewThisFrame = true;
+}
+
+bool ShelfGlassEffect::isActive() const
+{
+    return m_valid && !effects->isScreenLocked();
+}
+
+} // namespace KWin
+
+#include "moc_glass.cpp"

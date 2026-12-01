@@ -159,42 +159,54 @@ def gen_qml(t: dict, colors: dict) -> str:
     return "\n".join(L) + "\n"
 
 
+def cf(x) -> str:
+    """C++ float literal: 1 -> 1.0f, 0.35 -> 0.35f."""
+    t = repr(float(x))
+    return t + "f"
+
+
 def gen_cpp(t: dict, colors: dict) -> str:
     L = [f"// {HEADER}", "#pragma once", "#include <cstdint>", "", "namespace shelf::tokens {", "",
-         "struct Rgba { std::uint8_t r, g, b; float a; };", ""]
+         "struct Rgba { std::uint8_t r, g, b; float a; };",
+         "struct Shadow { float x, y, blur, alpha, outline; };", ""]
     for name, v in sorted(colors.items()):
         ident = name.replace(".", "_").replace("-", "_")
         for m in MODES:
             r, g, b, a = v[m]
-            L.append(f"inline constexpr Rgba {ident}_{m}{{{r}, {g}, {b}, {a:g}f}};")
+            L.append(f"inline constexpr Rgba {ident}_{m}{{{r}, {g}, {b}, {cf(a)}}};")
     g = t["glass"]
     L += ["",
-          f"inline constexpr float glassBlurRadius = {g['blurRadius']}f;",
-          f"inline constexpr float glassSaturation = {g['saturation']}f;",
-          f"inline constexpr float glassTintAlphaBase = {g['tintAlphaBase']}f;",
-          f"inline constexpr float glassTintAlphaRange = {g['tintAlphaRange']}f;",
-          f"inline constexpr float glassOpacityDefault = {g['glassOpacityDefault']}f;",
-          f"inline constexpr float glassEdgeLensBand = {g['edgeLens']['bandPx']}f;",
-          f"inline constexpr float glassEdgeLensMax = {g['edgeLens']['maxDisplacementPx']}f;",
-          f"inline constexpr float glassEdgeDarkenAlpha = {g['edgeDarken']['alpha']}f;",
-          f"inline constexpr float glassSpecularAlpha = {g['specular']['alpha']}f;",
-          f"inline constexpr float glassSpecularFade = {g['specular']['fadePx']}f;",
-          f"inline constexpr float glassNoise = {g['noise']}f;",
+          f"inline constexpr float glassBlurRadius = {cf(g['blurRadius'])};",
+          f"inline constexpr float glassSaturation = {cf(g['saturation'])};",
+          f"inline constexpr float glassTintAlphaBase = {cf(g['tintAlphaBase'])};",
+          f"inline constexpr float glassTintAlphaRange = {cf(g['tintAlphaRange'])};",
+          f"inline constexpr float glassOpacityDefault = {cf(g['glassOpacityDefault'])};",
+          f"inline constexpr float glassEdgeLensBand = {cf(g['edgeLens']['bandPx'])};",
+          f"inline constexpr float glassEdgeLensMax = {cf(g['edgeLens']['maxDisplacementPx'])};",
+          f"inline constexpr float glassEdgeDarkenAlpha = {cf(g['edgeDarken']['alpha'])};",
+          f"inline constexpr float glassSpecularAlpha = {cf(g['specular']['alpha'])};",
+          f"inline constexpr float glassSpecularFade = {cf(g['specular']['fadePx'])};",
+          f"inline constexpr float glassNoise = {cf(g['noise'])};",
           f"inline constexpr Rgba glassTint_light{{{', '.join(map(str, g['tint']['light']))}, 1.0f}};",
-          f"inline constexpr Rgba glassTint_dark{{{', '.join(map(str, g['tint']['dark']))}, 1.0f}};", ""]
+          f"inline constexpr Rgba glassTint_dark{{{', '.join(map(str, g['tint']['dark']))}, 1.0f}};",
+          f"inline constexpr float glassFrameBudgetMs = {cf(g['frameBudgetMs'])};",
+          "", "struct GlassSurface { const char *scope; float radius; }; // radius -1 = pill",
+          "inline constexpr GlassSurface glassSurfaces[] = {"]
+    L += [f'    {{"{k}", {cf(float(v))}}},' for k, v in g["surfaces"].items()]
+    L += ["};", ""]
     for k, v in t["shape"].items():
         if isinstance(v, (int, float)):
-            L.append(f"inline constexpr float {k} = {v}f;")
+            L.append(f"inline constexpr float {k} = {cf(v)};")
     for state in ("active", "inactive"):
         s = t["shadow"][state]
-        L.append(f"inline constexpr struct {{ float x, y, blur, alpha, outline; }} shadow_{state}{{{s['x']}, {s['y']}, {s['blur']}, {s['a']}f, {s['outlinePx']}f}};")
+        L.append(f"inline constexpr Shadow shadow_{state}{{{s['x']}, {s['y']}, {s['blur']}, {cf(s['a'])}, {cf(s['outlinePx'])}}};")
     tl = t["metrics"]["trafficLight"]
     L += ["",
-          f"inline constexpr float trafficDiameter = {tl['diameter']}f;",
-          f"inline constexpr float trafficSpacing = {tl['spacing']}f;",
-          f"inline constexpr float trafficFirstCenterX = {tl['firstCenterX']}f;",
-          f"inline constexpr float titleBandPlain = {t['metrics']['titleBandPlain']}f;",
-          f"inline constexpr float titleBandToolbar = {t['metrics']['titleBandToolbar']}f;",
+          f"inline constexpr float trafficDiameter = {cf(tl['diameter'])};",
+          f"inline constexpr float trafficSpacing = {cf(tl['spacing'])};",
+          f"inline constexpr float trafficFirstCenterX = {cf(tl['firstCenterX'])};",
+          f"inline constexpr float titleBandPlain = {cf(t['metrics']['titleBandPlain'])};",
+          f"inline constexpr float titleBandToolbar = {cf(t['metrics']['titleBandToolbar'])};",
           "", "} // namespace shelf::tokens"]
     return "\n".join(L) + "\n"
 
@@ -209,7 +221,8 @@ def gen_kwin_conf(t: dict) -> str:
         f"WindowRadius={s['windowRadius']}",
         f"ActiveShadow={a['x']},{a['y']},{a['blur']},{a['a']}",
         f"InactiveShadow={i['x']},{i['y']},{i['blur']},{i['a']}",
-        f"OutlineWidth={a['outlinePx']}", ""])
+        f"OutlineWidth={a['outlinePx']}",
+        f"FrameBudgetMs={g['frameBudgetMs']}", ""])
 
 
 def gtk_defs(colors: dict, mode: str, accent) -> dict[str, tuple]:
@@ -326,6 +339,9 @@ def validate(t: dict) -> list[str]:
         errs.append(f"expected 8 accent presets, got {len(acc['presets'])}")
     if not 0 <= t["glass"]["glassOpacityDefault"] <= 1:
         errs.append("glass.glassOpacityDefault must be in [0,1]")
+    for k, v in t["glass"].get("surfaces", {}).items():
+        if not k.startswith("shelf-") or not (v == -1 or v >= 0):
+            errs.append(f"glass.surfaces[{k!r}]: scope must start with 'shelf-' and radius be >= 0 or -1")
     if t["glass"]["tintAlphaBase"] + t["glass"]["tintAlphaRange"] > 1.0001:
         errs.append("glass tint alpha can exceed 1 at glassOpacity=1")
     try:

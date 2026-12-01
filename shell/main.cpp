@@ -11,6 +11,8 @@
 #include <QQmlContext>
 #include <QQuickWindow>
 
+using namespace Qt::StringLiterals;
+
 namespace {
 
 // Called from QML (ShellSurfaces.configure) before a surface is first shown.
@@ -29,16 +31,16 @@ public:
             return; // --windowed: plain toplevels for development under any compositor
         auto *lw = LayerShellQt::Window::get(w);
         LayerShellQt::Window::Anchors a;
-        if (edges.contains(u"top"_qs)) a |= LayerShellQt::Window::AnchorTop;
-        if (edges.contains(u"bottom"_qs)) a |= LayerShellQt::Window::AnchorBottom;
-        if (edges.contains(u"left"_qs)) a |= LayerShellQt::Window::AnchorLeft;
-        if (edges.contains(u"right"_qs)) a |= LayerShellQt::Window::AnchorRight;
+        if (edges.contains(u"top"_s)) a |= LayerShellQt::Window::AnchorTop;
+        if (edges.contains(u"bottom"_s)) a |= LayerShellQt::Window::AnchorBottom;
+        if (edges.contains(u"left"_s)) a |= LayerShellQt::Window::AnchorLeft;
+        if (edges.contains(u"right"_s)) a |= LayerShellQt::Window::AnchorRight;
         lw->setAnchors(a);
         lw->setScope(scope);
         lw->setExclusiveZone(exclusiveZone);
-        lw->setLayer(layer == u"overlay"_qs ? LayerShellQt::Window::LayerOverlay
-                   : layer == u"bottom"_qs  ? LayerShellQt::Window::LayerBottom
-                   : layer == u"background"_qs ? LayerShellQt::Window::LayerBackground
+        lw->setLayer(layer == u"overlay"_s ? LayerShellQt::Window::LayerOverlay
+                   : layer == u"bottom"_s  ? LayerShellQt::Window::LayerBottom
+                   : layer == u"background"_s ? LayerShellQt::Window::LayerBackground
                                               : LayerShellQt::Window::LayerTop);
         lw->setKeyboardInteractivity(keyboard ? LayerShellQt::Window::KeyboardInteractivityOnDemand
                                               : LayerShellQt::Window::KeyboardInteractivityNone);
@@ -54,27 +56,30 @@ private:
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
-    QGuiApplication::setApplicationName(u"shelf-shell"_qs);
-    QGuiApplication::setOrganizationDomain(u"shelf.org"_qs);
-    QGuiApplication::setDesktopFileName(u"org.shelf.shell"_qs);
+    QGuiApplication::setApplicationName(u"shelf-shell"_s);
+    QGuiApplication::setOrganizationDomain(u"shelf.org"_s);
+    QGuiApplication::setDesktopFileName(u"org.shelf.shell"_s);
     QGuiApplication::setQuitOnLastWindowClosed(false);
 
     QCommandLineParser p;
     p.addHelpOption();
-    QCommandLineOption windowed(u"windowed"_qs, u"Run surfaces as normal windows (development)."_qs);
+    QCommandLineOption windowed(u"windowed"_s, u"Run surfaces as normal windows (development)."_s);
     p.addOption(windowed);
-    QCommandLineOption grab(u"grab"_qs, u"Save every surface as PNG into <dir> after 1.5 s, then exit (dev/visual tests)."_qs,
-                            u"dir"_qs);
+    QCommandLineOption grab(u"grab"_s, u"Save every surface as PNG into <dir> after 1.5 s, then exit (dev/visual tests)."_s,
+                            u"dir"_s);
     p.addOption(grab);
+    QCommandLineOption demo(u"demo"_s, u"Also show a Control Center-sized glass panel (glass/lens testing)."_s);
+    p.addOption(demo);
     p.process(app);
 
     QQmlApplicationEngine engine;
     auto *cfg = new LayerConfigurator(p.isSet(windowed), &app);
-    engine.rootContext()->setContextProperty(u"LayerShell"_qs, cfg);
-    engine.rootContext()->setContextProperty(u"shellWindowed"_qs, p.isSet(windowed));
+    engine.rootContext()->setContextProperty(u"LayerShell"_s, cfg);
+    engine.rootContext()->setContextProperty(u"shellWindowed"_s, p.isSet(windowed));
+    engine.rootContext()->setContextProperty(u"shellDemo"_s, p.isSet(demo));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
-    engine.loadFromModule(u"ShelfShell"_qs, u"Main"_qs);
+    engine.loadFromModule(u"ShelfShell"_s, u"Main"_s);
 
     if (p.isSet(grab)) {
         const QString dir = p.value(grab);

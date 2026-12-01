@@ -1,0 +1,22 @@
+# Shelf session KWin defaults. Installed to /etc/xdg/shelf/kwinrc; startshelf puts /etc/xdg/shelf ahead of
+# /etc/xdg in XDG_CONFIG_DIRS, so these apply only in Shelf sessions. Values in ~/.config/kwinrc still win
+# (KConfig cascade): shelf-firstrun writes the Shelf-owned keys into ~/.config/shelf/xdg/kwinrc instead.
+[Plugins]
+blurEnabled=false
+contrastEnabled=false
+shelf-glassEnabled=true
+
+[org.kde.kdecoration2]
+library=org.shelf.decoration
+theme=
+ButtonsOnLeft=XIA
+ButtonsOnRight=
+BorderSize=None
+BorderSizeAuto=false
+
+[Effect-shelf-glass]
+Quality=auto
+
+[Windows]
+# macOS: double-click title = zoom (setting: minimize), handled by KWin's titlebar action
+TitlebarDoubleClickCommand=Maximize

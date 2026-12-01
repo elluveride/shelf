@@ -1,0 +1,161 @@
+/*
+    shelf-glass: Liquid Glass material, corner policy and quality levels for Shelf (IDEA.md 4.3, 5.3, 8.3).
+
+    Forked from KWin 6.8.3 src/plugins/blur (dual Kawase blur):
+    SPDX-FileCopyrightText: 2010 Fredrik Höglund <fredrik@kde.org>
+    SPDX-FileCopyrightText: 2011 Philipp Knechtges <philipp-dev@knechtges.com>
+    SPDX-FileCopyrightText: 2018 Alex Nemeth <alex.nemeth329@gmail.com>
+    SPDX-License-Identifier: GPL-2.0-or-later
+*/
+#pragma once
+
+#include "effect/effect.h"
+#include "opengl/glutils.h"
+#include "scene/item.h"
+
+#include <deque>
+#include <memory>
+#include <unordered_map>
+
+namespace KWin
+{
+
+class BackgroundEffectItem;
+class GLRenderTimeQuery;
+class SurfaceInterface;
+
+struct GlassRenderData
+{
+    std::vector<std::unique_ptr<GLTexture>> textures;
+    std::vector<std::unique_ptr<GLFramebuffer>> framebuffers;
+};
+
+struct GlassWindowData
+{
+    std::optional<RegionF> content;
+    std::optional<RegionF> frame;
+    bool shelfSurface = false;   // shelf-shell layer surface: full glass (edge lens) applies
+    std::unordered_map<RenderView *, GlassRenderData> render;
+    std::unique_ptr<BackgroundEffectItem> blurItem;
+};
+
+class ShelfGlassEffect : public Effect
+{
+    Q_OBJECT
+
+public:
+    enum class Quality { Off = 0, Reduced = 1, Full = 2 };
+
+    ShelfGlassEffect();
+    ~ShelfGlassEffect() override;
+
+    static bool supported();
+    static bool enabledByDefault();
+
+    void reconfigure(ReconfigureFlags flags) override;
+    void prePaintScreen(ScreenPrePaintData &data) override;
+    void postPaintScreen() override;
+    bool drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask,
+                    const Region &deviceRegion, WindowPaintData &data) override;
+
+    bool provides(Feature feature) override { return feature == Blur || Effect::provides(feature); }
+    bool isActive() const override;
+    int requestedEffectChainPosition() const override { return 20; }
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    bool blocksDirectScanout() const override { return false; }
+
+    // D-Bus-free introspection for the owner: `qdbus org.kde.KWin /Effects` + debug console show this.
+    Q_PROPERTY(int currentQuality READ currentQuality)
+    int currentQuality() const { return int(m_quality); }
+
+private Q_SLOTS:
+    void slotWindowAdded(KWin::EffectWindow *w);
+    void slotWindowDeleted(KWin::EffectWindow *w);
+    void slotViewRemoved(KWin::RenderView *view);
+
+private:
+    void applyQuality();
+    void applyCornerPolicy(EffectWindow *w);
+    QString shelfScope(const EffectWindow *w) const;
+    void trackLayerSurfaces();
+    RegionF blurRegion(EffectWindow *w) const;
+    RegionF decorationBlurRegion(const EffectWindow *w) const;
+    bool decorationSupportsBlurBehind(const EffectWindow *w) const;
+    bool shouldBlur(const EffectWindow *w, int mask, const WindowPaintData &data) const;
+    void updateBlurRegion(EffectWindow *w);
+    void blur(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask,
+              const Region &deviceRegion, WindowPaintData &data);
+    GLTexture *ensureNoiseTexture();
+    void collectTimings();
+
+    struct Pass {
+        std::unique_ptr<GLShader> shader;
+        int mvpMatrixLocation = -1;
+        int offsetLocation = -1;
+        int halfpixelLocation = -1;
+    };
+    Pass m_downsamplePass;
+    Pass m_upsamplePass;
+
+    struct {
+        std::unique_ptr<GLShader> shader;
+        int mvpMatrixLocation = -1;
+        int colorMatrixLocation = -1;
+        int offsetLocation = -1;
+        int halfpixelLocation = -1;
+        int boxLocation = -1;
+        int cornerRadiusLocation = -1;
+        int opacityLocation = -1;
+        int lensBandLocation = -1;
+        int lensStrengthLocation = -1;
+        int textureSizeLocation = -1;
+    } m_onscreenPass;
+
+    struct {
+        std::unique_ptr<GLShader> shader;
+        int mvpMatrixLocation = -1;
+        int noiseTextureSizeLocation = -1;
+        std::unique_ptr<GLTexture> noiseTexture;
+        qreal noiseTextureScale = 1.0;
+        int noiseTextureStrength = 0;
+    } m_noisePass;
+
+    bool m_valid = false;
+    RenderView *m_currentView = nullptr;
+
+    // configuration (kwinrc [Effect-shelf-glass], defaults from design tokens)
+    QMatrix4x4 m_colorMatrix;
+    int m_blurStrength = 12;          // 1..15, KWin's scale; derived from BlurRadius
+    size_t m_iterationCount = 1;
+    float m_offset = 1;
+    int m_expandSize = 10;
+    int m_noiseStrength = 0;
+    float m_lensBand = 8;
+    float m_lensStrength = 6;
+    float m_windowRadius = 12;
+    bool m_clipAllWindows = true;
+    bool m_autoQuality = true;
+    Quality m_maxQuality = Quality::Full;
+    Quality m_quality = Quality::Full;
+    double m_frameBudgetMs = 1.5;
+
+    // auto quality: GPU time of all glass passes per frame, averaged over a window of frames
+    std::deque<std::unique_ptr<GLRenderTimeQuery>> m_pendingQueries;
+    std::chrono::nanoseconds m_windowGpuTime{0};
+    int m_windowFrames = 0;
+    int m_cheapWindows = 0;
+    bool m_drewThisFrame = false;
+
+    struct OffsetStruct { float minOffset; float maxOffset; int expandSize; };
+    QList<OffsetStruct> m_blurOffsets;
+    struct BlurValuesStruct { int iteration; float offset; };
+    QList<BlurValuesStruct> m_blurStrengthValues;
+
+    QMap<EffectWindow *, QMetaObject::Connection> m_blurChangedConnections;
+    std::unordered_map<EffectWindow *, GlassWindowData> m_windows;
+    std::unordered_map<EffectWindow *, bool> m_cornerManaged; // radius we set ourselves (so we may reset it)
+    // layer-shell namespace of Shelf surfaces, recorded as they are created (LayerShellV1Window isn't exported)
+    QHash<SurfaceInterface *, QString> m_shelfScopes;
+};
+
+} // namespace KWin

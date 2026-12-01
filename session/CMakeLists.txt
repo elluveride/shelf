@@ -1,4 +1,5 @@
 install(PROGRAMS startshelf DESTINATION ${KDE_INSTALL_BINDIR})
+install(FILES xdg/kwinrc DESTINATION ${KDE_INSTALL_SYSCONFDIR}/xdg/shelf)
 install(FILES shelf.desktop DESTINATION ${KDE_INSTALL_DATADIR}/wayland-sessions)
 install(FILES systemd/shelf-shell.service systemd/shelf-agent.service systemd/shelf-session-cleanup.service
         DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR})

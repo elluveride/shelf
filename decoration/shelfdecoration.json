@@ -1,0 +1,13 @@
+{
+    "KPlugin": {
+        "Description": "Shelf window decoration: Golden Gate title band and traffic lights",
+        "EnabledByDefault": false,
+        "Id": "org.shelf.decoration",
+        "Name": "Shelf"
+    },
+    "org.kde.kdecoration3": {
+        "blur": false,
+        "recommendedBorderSize": "None",
+        "styles": ["shadow", "titled"]
+    }
+}

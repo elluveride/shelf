@@ -1,0 +1,12 @@
+# KWin's effect/decoration ABI is not stable across Plasma releases (IDEA.md 9.2, 11.3).
+# After kwin or kdecoration changes, warn loudly that shelf-kwin must be rebuilt.
+[Trigger]
+Operation = Upgrade
+Type = Package
+Target = kwin
+Target = kdecoration
+
+[Action]
+Description = Shelf: KWin changed, shelf-glass/shelf-decoration need a rebuild
+When = PostTransaction
+Exec = /bin/sh -c 'echo ">>> Shelf: KWin was upgraded. Rebuild before logging into Shelf:  cd ~/shelf/packaging/arch && ./build-all.sh   (Plasma and Hyprland sessions are unaffected)"'

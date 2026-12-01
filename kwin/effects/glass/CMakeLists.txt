@@ -1,0 +1,14 @@
+# shelf-glass KWin effect (IDEA.md 4.3, 8.3). Built against the installed KWin; KWin's effect ABI is not
+# stable, so packaging/arch rebuilds this on every kwin update (pacman hook).
+# KWin's exported target links Qt Widgets/Quick without finding them itself
+find_package(Qt6 REQUIRED COMPONENTS Widgets Quick DBus)
+find_package(KWin REQUIRED)
+find_package(KDecoration3 REQUIRED)
+find_package(KF6 REQUIRED COMPONENTS Config CoreAddons)
+
+add_library(shelf-glass MODULE main.cpp glass.cpp glass.qrc)
+add_dependencies(shelf-glass shelf_tokens)
+target_include_directories(shelf-glass PRIVATE ${SHELF_GEN_DIR}/cpp)
+target_link_libraries(shelf-glass PRIVATE KWin::kwin KDecoration3::KDecoration KF6::ConfigCore)
+set_target_properties(shelf-glass PROPERTIES OUTPUT_NAME shelf-glass PREFIX "")
+install(TARGETS shelf-glass DESTINATION ${KDE_INSTALL_PLUGINDIR}/kwin/effects/plugins)

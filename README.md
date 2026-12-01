@@ -3,14 +3,17 @@
 A private, from-scratch reimplementation of the macOS 27 Golden Gate desktop for Arch Linux.
 The full spec is in [`../IDEA.md`](../IDEA.md). Not published, and never distributed with Apple assets.
 
-## Status: M0 (Foundation and GPU)
+## Status
 
-| M0 gate item | State |
+| Item | State |
 |---|---|
-| nouveau + NVK at 200 Hz, GSP active | scripts ready (`tools/gpu/`), **not run**: needs owner approval + the Arch machine |
-| repo, CI, token generator | done: `design/tokens.json` → 10 generated outputs, unit-tested |
-| asset importer (SF fonts, cursors) | done: `shelf-assets import/check/symbols`, SHA-256 manifest, unit-tested |
-| empty Shelf session starts, Hyprland still works | session files + placeholder menu bar written; untested on hardware |
+| **M0** nouveau + NVK at 200 Hz, GSP active | scripts ready (`tools/gpu/`), **not run**: needs owner approval + the Arch machine |
+| **M0** repo, CI, token generator | done: `design/tokens.json` -> 10 generated outputs, unit-tested |
+| **M0** asset importer (SF fonts, cursors) | done: `shelf-assets import/check/symbols`, SHA-256 manifest, unit-tested (no real Apple files yet) |
+| **M0** empty Shelf session starts | menu bar runs as a layer-shell surface under KWin 6.8; full login session untested on hardware |
+| **M0** packaging | `makepkg` builds all 8 split packages + meta (verified in WSL Arch) |
+| **M1** shelf-glass | runs in KWin 6.8.3 (GL ES): blur + saturation, token radii per `shelf-*` surface, 12 px corners on CSD windows, edge lens, Full/Reduced/Off + auto step-down. Edge lens and auto-quality not yet tuned on NVK. |
+| **M1** shelf-decoration | runs in KWin 6.8.3: title band, traffic lights (grey when inactive, glyphs on hover), 12 px radius, outline, active/inactive shadows |
 
 ## Layout
 
@@ -19,17 +22,20 @@ See IDEA.md 9.1. Apple-owned files (`design/reference-pack/`, the asset pack) ar
 ## Develop
 
 ```sh
-python tools/gen-tokens.py            # -> build/generated/
+python tools/gen-tokens.py                       # -> build/generated/
 python -m unittest discover -s tools/tests
-cmake -S . -B build -G Ninja && cmake --build build
-# nested compositor, so a crash never kills your session:
-kwin_wayland --windowed --socket shelf-dev &
-WAYLAND_DISPLAY=shelf-dev build/bin/shelf-shell
+cmake -S . -B build -G Ninja -DSHELF_BUILD_KWIN=ON && cmake --build build
+build/bin/shelf-shell --windowed --demo --grab /tmp/g    # render surfaces to PNG, no compositor needed
+tools/dev/kwin-test.sh build /tmp/kt                     # headless KWin + both plugins + shell -> /tmp/kt/workspace.png
 ```
+
+`kwin-test.sh` runs `kwin_wayland --virtual` with an isolated config and install prefix, then captures the
+composited frame over D-Bus (ScreenShot2). It works on the real machine and in WSL2. WSL2 has no DRM device,
+so the script loads `vgem`, which gives Mesa a render node; KWin then composites with GL ES on the host GPU via d3d12.
 
 ## Install (owner's machine)
 
-1. GPU switch: `sudo tools/gpu/shelf-gpu-switch` (dry run) → review → `--apply` → reboot → `shelf-gpu-verify`.
+1. GPU switch: `sudo tools/gpu/shelf-gpu-switch` (dry run) -> review -> `--apply` -> reboot -> `shelf-gpu-verify`.
 2. `packaging/arch/build-all.sh`
 3. `shelf-assets import ~/apple-assets && shelf-assets check`
 4. Log out and pick **Shelf** at the login screen.

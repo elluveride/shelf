@@ -8,12 +8,12 @@ jobs:
       - name: deps
         run: |
           pacman -Syu --noconfirm --needed git base-devel cmake extra-cmake-modules ninja python \
-            qt6-base qt6-declarative qt6-tools layer-shell-qt kwin ffmpeg
+            qt6-base qt6-declarative qt6-tools layer-shell-qt kwin kdecoration vulkan-headers ffmpeg
       - uses: actions/checkout@v4
       - name: tokens
         run: python tools/gen-tokens.py --check
       - name: configure
-        run: cmake -S . -B build -G Ninja -DBUILD_TESTING=ON
+        run: cmake -S . -B build -G Ninja -DBUILD_TESTING=ON -DSHELF_BUILD_KWIN=ON
       - name: build
         run: cmake --build build
       - name: test

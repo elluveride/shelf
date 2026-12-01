@@ -1,0 +1,13 @@
+{
+    "KPlugin": {
+        "Category": "Appearance",
+        "Description": "Shelf Liquid Glass material, window corners and quality levels",
+        "EnabledByDefault": false,
+        "License": "GPL",
+        "Name": "Shelf Glass"
+    },
+    "org.kde.kwin.effect": {
+        "enabledByDefaultMethod": true,
+        "exclusiveGroup": "blur"
+    }
+}

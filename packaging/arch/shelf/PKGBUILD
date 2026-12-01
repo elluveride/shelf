@@ -2,20 +2,20 @@
 # Split package for the Shelf desktop. Built from the local checkout (private repo, never published).
 # M0 subset: shelfkit, shelf-shell, shelf-session, shelf-themes, shelf-tools, shelf-keyd + meta shelf-desktop.
 pkgbase=shelf
-pkgname=(shelfkit shelf-shell shelf-session shelf-themes shelf-tools shelf-keyd shelf-desktop)
+pkgname=(shelfkit shelf-shell shelf-kwin shelf-session shelf-themes shelf-tools shelf-keyd shelf-desktop)
 pkgver=0.1.0
 pkgrel=1
 arch=(x86_64)
 url="https://example.invalid/shelf"   # private
 license=(custom:private)
-makedepends=(cmake extra-cmake-modules ninja python qt6-base qt6-declarative qt6-tools layer-shell-qt)
+makedepends=(cmake extra-cmake-modules ninja python qt6-base qt6-declarative qt6-tools layer-shell-qt kwin kdecoration vulkan-headers)
 source=()
 _src="$(git -C "$startdir" rev-parse --show-toplevel 2>/dev/null || realpath "$startdir/../../..")"
 
 pkgver() { printf '0.1.0.r%s.%s' "$(git -C "$_src" rev-list --count HEAD)" "$(git -C "$_src" rev-parse --short HEAD)"; }
 
 build() {
-  cmake -S "$_src" -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=ON
+  cmake -S "$_src" -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=ON -DSHELF_BUILD_KWIN=ON
   cmake --build build
 }
 
@@ -46,6 +46,15 @@ package_shelf-shell() {
   _take /usr/bin/shelf-shell
 }
 
+package_shelf-kwin() {
+  pkgdesc="Shelf KWin plugins: shelf-glass effect and shelf-decoration (rebuild on every kwin update)"
+  # exact-version pin: KWin plugin ABI changes between releases
+  depends=("kwin=$(pacman -Q kwin | cut -d' ' -f2)" "kdecoration=$(pacman -Q kdecoration | cut -d' ' -f2)")
+  _install_component
+  _take /usr/lib/qt6/plugins/kwin/effects/plugins/shelf-glass.so /usr/lib/qt6/plugins/org.kde.kdecoration3/org.shelf.decoration.so
+  install -Dm644 "$_src/packaging/arch/shelf/shelf-kwin-rebuild.hook" "$pkgdir/usr/share/libalpm/hooks/shelf-kwin-rebuild.hook"
+}
+
 package_shelf-session() {
   pkgdesc="Shelf Wayland session wiring (non-destructive; Plasma and Hyprland sessions unaffected)"
   depends=(plasma-workspace kwin)
@@ -53,7 +62,8 @@ package_shelf-session() {
   _take /usr/bin/startshelf /usr/share/wayland-sessions/shelf.desktop \
         /usr/lib/systemd/user/shelf-shell.service /usr/lib/systemd/user/shelf-agent.service \
         /usr/lib/systemd/user/shelf-session-cleanup.service \
-        /usr/lib/systemd/user/plasma-plasmashell.service.d /usr/lib/systemd/user/plasma-krunner.service.d
+        /usr/lib/systemd/user/plasma-plasmashell.service.d /usr/lib/systemd/user/plasma-krunner.service.d \
+        /etc/xdg/shelf/kwinrc
 }
 
 package_shelf-themes() {
@@ -84,7 +94,7 @@ package_shelf-keyd() {
 
 package_shelf-desktop() {
   pkgdesc="Shelf desktop meta-package"
-  depends=(shelfkit shelf-shell shelf-session shelf-themes shelf-tools shelf-keyd
+  depends=(shelfkit shelf-shell shelf-kwin shelf-session shelf-themes shelf-tools shelf-keyd
            kwin plasma-workspace kscreenlocker sddm xdg-desktop-portal-kde polkit-kde-agent
            networkmanager-qt bluez-qt pulseaudio-qt powerdevil kscreen baloo kio-extras
            flatpak poppler-qt6 libheif keyd ddcutil kvantum mesa vulkan-nouveau)
