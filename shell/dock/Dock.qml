@@ -20,7 +20,19 @@ Window {
     property var pinned: ["org.shelf.finder", "apps", "org.mozilla.firefox", "org.shelf.terminal", "org.kde.dolphin",
                           "org.shelf.textedit", "org.shelf.preview", "org.shelf.calculator", "org.shelf.activitymonitor",
                           "org.shelf.appstore", "org.shelf.settings"]
-    property var running: ["org.shelf.finder"]
+    // Running apps: desktop ids of every mapped toplevel (WindowTracker), plus Finder which is always running.
+    // Each entry keeps the raw Wayland app_id so a click can activate that app's windows.
+    readonly property var runningApps: {
+        AppsModel.count
+        const out = [{ appId: "org.shelf.finder", wlId: "" }]
+        for (const wl of WindowTracker.runningAppIds) {
+            const a = AppsModel.forAppId(wl)
+            out.push({ appId: a.appId || wl, wlId: wl, name: a.name || wl, icon: a.icon || wl })
+        }
+        return out
+    }
+    function runningEntry(id) { return runningApps.find((r) => r.appId === id) }
+    // Pinned apps, then running apps that aren't pinned (5.2 "recent apps" section, minus persistence for now).
     readonly property var items: {
         AppsModel.count  // re-evaluate on reload
         const out = []
@@ -29,6 +41,8 @@ Window {
             const a = AppsModel.get(id)
             if (a.appId) out.push(a)
         }
+        for (const r of runningApps)
+            if (!out.some((o) => o.appId === r.appId)) out.push({ appId: r.appId, name: r.name, icon: r.icon })
         return out
     }
 
@@ -67,7 +81,7 @@ Window {
                     required property var modelData
                     app: modelData
                     size: dock.iconSize
-                    isRunning: dock.running.indexOf(modelData.appId) >= 0
+                    running: dock.runningEntry(modelData.appId) || null
                     bubbleParent: dock.contentItem
                 }
             }

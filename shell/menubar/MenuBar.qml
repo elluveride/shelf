@@ -29,6 +29,34 @@ Window {
 
     Rectangle { anchors.fill: parent; visible: bar.tinted; color: Tokens.glassTint }
 
+    // Left/Right in an open menu walks the titles (5.1 keyboard navigation); only the primary screen's bar answers.
+    Connections {
+        target: ShellState
+        enabled: !!bar.screen && bar.screen.name === Qt.application.screens[0].name
+        function titleItems() {
+            const titles = []
+            for (let i = 0; i < left.children.length; ++i)
+                if (left.children[i].menu !== undefined && left.children[i].visible) titles.push(left.children[i])
+            return titles
+        }
+        function onMenuAtRequested(i) {
+            const t = titleItems()[i]
+            if (!t) return
+            ShellState.menuX = t.mapToItem(null, 0, 0).x
+            ShellState.openMenu = t.menu
+        }
+        function onMenuStepRequested(d) {
+            const titles = []
+            for (let i = 0; i < left.children.length; ++i)
+                if (left.children[i].menu !== undefined && left.children[i].visible) titles.push(left.children[i])
+            const cur = titles.findIndex((t) => t.open)
+            if (cur < 0) return
+            const next = titles[(cur + d + titles.length) % titles.length]
+            ShellState.menuX = next.mapToItem(null, 0, 0).x
+            ShellState.openMenu = next.menu
+        }
+    }
+
     // ---- left: logo, app name, menus
     Row {
         id: left
@@ -65,8 +93,12 @@ Window {
         }
         MenuTitle { menu: "app"; host: bar; label: ShellState.activeApp; bold: true }
         Repeater {
-            model: Menus.titlesFor(ShellState.activeApp)
-            MenuTitle { required property string modelData; menu: modelData; host: bar; label: modelData }
+            // Real menus when the frontmost app exports one (DBusMenu via KWin appmenu), else the fallbacks (5.1).
+            // The app's own first menu usually duplicates our synthesized app-name menu; Golden Gate shows it once.
+            model: AppMenu.valid
+                   ? AppMenu.topLevel.filter((m) => !m.separator && m.text).map((m) => ({ menu: "dbus:" + m.id, label: m.text }))
+                   : Menus.titlesFor(ShellState.activeApp).map((t) => ({ menu: t, label: t }))
+            MenuTitle { required property var modelData; menu: modelData.menu; host: bar; label: modelData.label }
         }
     }
 
@@ -114,6 +146,8 @@ Window {
         }
         StatusButton {
             host: bar
+            onClicked: ShellState.ToggleNotificationCenter()
+            active: ShellState.notificationCenterOpen
             Text {
                 id: clock
                 anchors.centerIn: parent

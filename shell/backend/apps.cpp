@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
+#include <QFileInfo>
 #include <QLocale>
 #include <QProcess>
 #include <QRegularExpression>
@@ -82,6 +83,7 @@ std::optional<AppEntry> AppsModel::parseDesktopFile(const QString &path, const Q
     e.categories = g.value(QStringLiteral("Categories")).split(u';', Qt::SkipEmptyParts);
     e.keywords = localized(g, QStringLiteral("Keywords")).split(u';', Qt::SkipEmptyParts);
     e.terminal = g.value(QStringLiteral("Terminal")) == u"true";
+    e.wmClass = g.value(QStringLiteral("StartupWMClass"));
     return e;
 }
 
@@ -218,6 +220,32 @@ QVariantMap AppsModel::get(const QString &id) const
     for (const AppEntry &e : m_apps)
         if (e.id == id)
             return {{QStringLiteral("appId"), e.id}, {QStringLiteral("name"), e.name}, {QStringLiteral("icon"), e.icon}};
+    return {};
+}
+
+const AppEntry *AppsModel::matchAppId(const QList<AppEntry> &apps, const QString &appId)
+{
+    if (appId.isEmpty())
+        return nullptr;
+    QString a = appId;
+    if (a.endsWith(QStringLiteral(".desktop")))
+        a.chop(8);
+    for (const AppEntry &e : apps) if (e.id == a) return &e;
+    for (const AppEntry &e : apps) if (e.id.compare(a, Qt::CaseInsensitive) == 0) return &e;
+    for (const AppEntry &e : apps) if (e.id.endsWith(u'.' + a, Qt::CaseInsensitive)) return &e;
+    for (const AppEntry &e : apps) if (!e.wmClass.isEmpty() && e.wmClass.compare(a, Qt::CaseInsensitive) == 0) return &e;
+    for (const AppEntry &e : apps) {
+        const QStringList args = execArgs(e.exec);
+        if (!args.isEmpty() && QFileInfo(args.first()).fileName().compare(a, Qt::CaseInsensitive) == 0)
+            return &e;
+    }
+    return nullptr;
+}
+
+QVariantMap AppsModel::forAppId(const QString &appId) const
+{
+    if (const AppEntry *e = matchAppId(m_apps, appId))
+        return {{QStringLiteral("appId"), e->id}, {QStringLiteral("name"), e->name}, {QStringLiteral("icon"), e->icon}};
     return {};
 }
 

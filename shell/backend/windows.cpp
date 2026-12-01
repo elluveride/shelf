@@ -1,0 +1,225 @@
+#include "windows.h"
+
+#include <QGuiApplication>
+
+// ------------------------------------------------------------------ manager global
+class WindowTracker::Manager : public QWaylandClientExtensionTemplate<Manager>, public QtWayland::org_kde_plasma_window_management
+{
+public:
+    explicit Manager(WindowTracker *t)
+        : QWaylandClientExtensionTemplate<Manager>(16)  // 16: window_with_uuid + resource names; KWin 6.8 offers 21
+        , m_tracker(t)
+    {
+        initialize();
+    }
+    ~Manager() override
+    {
+        if (isActive())
+            wl_proxy_destroy(reinterpret_cast<wl_proxy *>(object()));
+    }
+
+protected:
+    void org_kde_plasma_window_management_window_with_uuid(uint32_t, const QString &uuid) override
+    {
+        auto *w = new PlasmaWindow(m_tracker, uuid, get_window_by_uuid(uuid));
+        Q_UNUSED(w) // owned by the tracker once it reports initial_state
+    }
+
+private:
+    WindowTracker *m_tracker;
+};
+
+// ------------------------------------------------------------------ window
+PlasmaWindow::PlasmaWindow(WindowTracker *tracker, const QString &id, ::org_kde_plasma_window *object)
+    : QObject(tracker), QtWayland::org_kde_plasma_window(object), uuid(id), m_tracker(tracker)
+{
+}
+
+PlasmaWindow::~PlasmaWindow()
+{
+    if (isInitialized())
+        destroy();
+}
+
+void PlasmaWindow::activate()
+{
+    set_state(ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_ACTIVE | ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_MINIMIZED,
+              ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_ACTIVE);
+}
+
+void PlasmaWindow::minimize()
+{
+    set_state(ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_MINIMIZED, ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_MINIMIZED);
+}
+
+void PlasmaWindow::org_kde_plasma_window_title_changed(const QString &t) { title = t; if (ready) m_tracker->windowChanged(this); }
+void PlasmaWindow::org_kde_plasma_window_app_id_changed(const QString &a) { appId = a; if (ready) m_tracker->windowChanged(this); }
+void PlasmaWindow::org_kde_plasma_window_state_changed(uint32_t f) { state = f; if (ready) m_tracker->windowChanged(this); }
+void PlasmaWindow::org_kde_plasma_window_pid_changed(uint32_t p) { pid = p; }
+void PlasmaWindow::org_kde_plasma_window_application_menu(const QString &s, const QString &p)
+{
+    menuService = s;
+    menuPath = p;
+    if (ready) m_tracker->windowChanged(this);
+}
+void PlasmaWindow::org_kde_plasma_window_initial_state()
+{
+    ready = true;
+    m_tracker->windowChanged(this);
+}
+void PlasmaWindow::org_kde_plasma_window_unmapped()
+{
+    m_tracker->windowGone(this);
+}
+
+// ------------------------------------------------------------------ tracker
+WindowTracker::WindowTracker(QObject *parent)
+    : QAbstractListModel(parent)
+{
+    if (QGuiApplication::platformName().startsWith(u"wayland")) {
+        m_manager = new Manager(this);
+        connect(m_manager, &Manager::activeChanged, this, &WindowTracker::availableChanged);
+    }
+}
+
+WindowTracker::~WindowTracker()
+{
+    qDeleteAll(m_windows);
+    delete m_manager;
+}
+
+WindowTracker *WindowTracker::create(QQmlEngine *, QJSEngine *)
+{
+    static WindowTracker *instance = new WindowTracker;
+    QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
+    return instance;
+}
+
+bool WindowTracker::available() const { return m_manager && m_manager->isActive(); }
+
+void WindowTracker::windowChanged(PlasmaWindow *w)
+{
+    const qsizetype i = m_windows.indexOf(w);
+    if (i < 0) {
+        if (w->skipTaskbar())
+            return; // panels, OSDs, our own helpers
+        beginInsertRows({}, int(m_windows.size()), int(m_windows.size()));
+        m_windows.append(w);
+        endInsertRows();
+    } else {
+        Q_EMIT dataChanged(index(int(i)), index(int(i)));
+    }
+    recompute();
+}
+
+void WindowTracker::windowGone(PlasmaWindow *w)
+{
+    if (const qsizetype i = m_windows.indexOf(w); i >= 0) {
+        beginRemoveRows({}, int(i), int(i));
+        m_windows.removeAt(i);
+        endRemoveRows();
+    }
+    if (m_active == w)
+        m_active = nullptr;
+    w->deleteLater();
+    recompute();
+}
+
+void WindowTracker::recompute()
+{
+    PlasmaWindow *active = nullptr;
+    QStringList running;
+    for (PlasmaWindow *w : std::as_const(m_windows)) {
+        if (w->isActive())
+            active = w;
+        if (!w->appId.isEmpty() && !running.contains(w->appId))
+            running << w->appId;
+    }
+    // Focus moving to a shell layer surface (Spotlight, menus) reports no active toplevel: keep the last app,
+    // like macOS keeps the frontmost app while a menu is open.
+    if (active && active != m_active) {
+        m_active = active;
+        Q_EMIT activeChanged();
+    } else if (active && active == m_active) {
+        Q_EMIT activeChanged(); // title / menu may have changed
+    }
+    if (running != m_running) {
+        m_running = running;
+        Q_EMIT runningChanged();
+    }
+}
+
+QString WindowTracker::activeAppId() const { return m_active ? m_active->appId : QString(); }
+QString WindowTracker::activeTitle() const { return m_active ? m_active->title : QString(); }
+QString WindowTracker::activeMenuService() const { return m_active ? m_active->menuService : QString(); }
+QString WindowTracker::activeMenuPath() const { return m_active ? m_active->menuPath : QString(); }
+QStringList WindowTracker::runningAppIds() const { return m_running; }
+
+bool WindowTracker::activateApp(const QString &appId)
+{
+    QList<PlasmaWindow *> mine;
+    for (PlasmaWindow *w : std::as_const(m_windows))
+        if (w->appId == appId)
+            mine << w;
+    if (mine.isEmpty())
+        return false;
+    // raise the others first, then the most recently created one so it is frontmost
+    for (PlasmaWindow *w : std::as_const(mine))
+        w->activate();
+    mine.last()->activate();
+    return true;
+}
+
+void WindowTracker::minimizeActive()
+{
+    if (m_active)
+        m_active->minimize();
+}
+
+void WindowTracker::closeActive()
+{
+    if (m_active)
+        m_active->close();
+}
+
+void WindowTracker::hideApp(const QString &appId)
+{
+    for (PlasmaWindow *w : std::as_const(m_windows))
+        if (w->appId == appId)
+            w->minimize();
+}
+
+QVariantList WindowTracker::windowsOf(const QString &appId) const
+{
+    QVariantList out;
+    for (PlasmaWindow *w : m_windows)
+        if (w->appId == appId)
+            out << QVariantMap{{QStringLiteral("uuid"), w->uuid}, {QStringLiteral("title"), w->title},
+                               {QStringLiteral("minimized"), w->isMinimized()}};
+    return out;
+}
+
+int WindowTracker::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : int(m_windows.size()); }
+
+QVariant WindowTracker::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() >= m_windows.size())
+        return {};
+    const PlasmaWindow *w = m_windows[index.row()];
+    switch (role) {
+    case UuidRole: return w->uuid;
+    case Qt::DisplayRole:
+    case TitleRole: return w->title;
+    case AppIdRole: return w->appId;
+    case ActiveRole: return w->isActive();
+    case MinimizedRole: return w->isMinimized();
+    case PidRole: return w->pid;
+    }
+    return {};
+}
+
+QHash<int, QByteArray> WindowTracker::roleNames() const
+{
+    return {{UuidRole, "uuid"}, {TitleRole, "title"}, {AppIdRole, "appId"}, {ActiveRole, "active"},
+            {MinimizedRole, "minimized"}, {PidRole, "pid"}};
+}

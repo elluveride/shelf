@@ -9,6 +9,22 @@ QtObject {
     id: shell
 
     property Binding darkBinding: Binding { target: Tokens; property: "dark"; value: ShellState.dark }
+
+    // Frontmost app -> menu bar name + global menu address (IDEA.md 5.1). No toplevel focused = Finder.
+    readonly property var frontApp: AppsModel.forAppId(WindowTracker.activeAppId)
+    property Binding activeAppBinding: Binding {
+        target: ShellState; property: "activeApp"
+        value: WindowTracker.activeAppId === "" ? "Finder"
+               : (shell.frontApp.name || shell.prettyAppId(WindowTracker.activeAppId))
+    }
+    function prettyAppId(id) {
+        const last = id.split(".").pop()
+        return last.charAt(0).toUpperCase() + last.slice(1)
+    }
+    property Connections menuAddress: Connections {
+        target: WindowTracker
+        function onActiveChanged() { AppMenu.setAddress(WindowTracker.activeMenuService, WindowTracker.activeMenuPath) }
+    }
     readonly property url wallpaper: AssetPaths.wallpaper("golden-gate", Tokens.dark)
 
     property Instantiator desktops: Instantiator {

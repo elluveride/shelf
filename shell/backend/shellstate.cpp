@@ -2,6 +2,9 @@
 
 #include <KGlobalAccel>
 
+#include <pwd.h>
+#include <unistd.h>
+
 #include <QAction>
 #include <QColor>
 #include <QDBusConnection>
@@ -29,6 +32,15 @@ ShellState::ShellState(QObject *parent)
 
 void ShellState::setDemoMode(bool on) { s_demo = on; }
 bool ShellState::demo() const { return s_demo; }
+
+QString ShellState::userName() const
+{
+    if (const passwd *pw = getpwuid(getuid())) {
+        const QString gecos = QString::fromLocal8Bit(pw->pw_gecos).section(u',', 0, 0).trimmed();
+        return gecos.isEmpty() ? QString::fromLocal8Bit(pw->pw_name) : gecos;
+    }
+    return qEnvironmentVariable("USER");
+}
 
 void ShellState::registerShortcuts()
 {

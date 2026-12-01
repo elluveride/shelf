@@ -6,7 +6,8 @@ Item {
     id: it
     property var app
     property real size: 48
-    property bool isRunning: false
+    property var running: null          // { appId, wlId } when the app has windows
+    readonly property bool isRunning: running !== null
     property Item bubbleParent
     width: size
     height: size
@@ -57,7 +58,10 @@ Item {
             const id = it.app.appId
             if (id === "apps") { ShellState.ShowSpotlight(""); return }
             if (id === "downloads" || id === "trash") { console.info("stack not built yet:", id); return }
-            if (AppsModel.launch(id) || !it.isRunning) bounce.restart()
+            // 5.2: click launches, or activates and raises all the app's windows
+            if (it.running && it.running.wlId && WindowTracker.activateApp(it.running.wlId)) return
+            if (it.running && !it.running.wlId) return   // Finder: no window yet (the app arrives in M4)
+            if (AppsModel.launch(id)) bounce.restart()
         }
     }
 }

@@ -8,11 +8,13 @@ qt_add_qml_module(shelf-shell
         backend/apps.h backend/apps.cpp
         backend/shellstate.h backend/shellstate.cpp
         backend/notifications.h backend/notifications.cpp
+        backend/windows.h backend/windows.cpp
+        backend/appmenu.h backend/appmenu.cpp
     QML_FILES
         Main.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
         menubar/MenuBar.qml menubar/MenuTitle.qml menubar/StatusButton.qml menubar/BatteryGlyph.qml
-        menubar/MenuPopup.qml menubar/Menus.js
+        menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js
         dock/Dock.qml dock/DockItem.qml
         spotlight/Spotlight.qml spotlight/Calculator.js
         controlcenter/ControlCenter.qml controlcenter/CCTile.qml controlcenter/CCWide.qml
@@ -20,10 +22,15 @@ qt_add_qml_module(shelf-shell
         notifications/NotificationCard.qml notifications/Banners.qml notifications/NotificationCenter.qml
         hud/Hud.qml
 )
+enable_language(C)   # wayland-scanner's private-code is C
+find_package(Qt6 REQUIRED COMPONENTS WaylandClient WaylandClientPrivate)
+find_package(PlasmaWaylandProtocols REQUIRED)
+qt6_generate_wayland_protocol_client_sources(shelf-shell
+    FILES ${PLASMA_WAYLAND_PROTOCOLS_DIR}/plasma-window-management.xml)
 find_package(KF6GlobalAccel REQUIRED)
 find_package(KF6WindowSystem REQUIRED)
 target_include_directories(shelf-shell PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
-target_link_libraries(shelf-shell PRIVATE Qt6::Quick Qt6::Qml Qt6::DBus LayerShellQt::Interface shelfkit
+target_link_libraries(shelf-shell PRIVATE Qt6::Quick Qt6::Qml Qt6::DBus LayerShellQt::Interface shelfkit Qt6::WaylandClient Qt6::WaylandClientPrivate
                       KF6::GlobalAccel KF6::WindowSystem)
 # libshelfkit exports PROTECTED symbols (Qt reduce-relocations); consumers must not use direct extern access
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
@@ -34,6 +41,11 @@ install(TARGETS shelf-shell ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     add_executable(tst_apps tests/tst_apps.cpp backend/apps.cpp)
+    add_executable(tst_appmenu tests/tst_appmenu.cpp backend/appmenu.cpp)
+    target_include_directories(tst_appmenu PRIVATE backend)
+    set_target_properties(tst_appmenu PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_appmenu PRIVATE Qt6::Test Qt6::Qml Qt6::DBus)
+    add_test(NAME shell-appmenu COMMAND tst_appmenu)
     target_include_directories(tst_apps PRIVATE backend)
     set_target_properties(tst_apps PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_apps PRIVATE Qt6::Test Qt6::Qml Qt6::Gui)

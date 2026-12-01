@@ -26,6 +26,7 @@ class ShellState : public QObject
     Q_PROPERTY(QString activeApp READ activeApp WRITE setActiveApp NOTIFY activeAppChanged)
     Q_PROPERTY(bool dark READ dark WRITE setDark NOTIFY darkChanged)
     Q_PROPERTY(bool demo READ demo CONSTANT)
+    Q_PROPERTY(QString userName READ userName CONSTANT)
 
 public:
     explicit ShellState(QObject *parent = nullptr);
@@ -43,6 +44,8 @@ public:
     QString activeApp() const { return m_app; }
     bool dark() const { return m_dark; }
     bool demo() const;
+    QString userName() const;   // full name from passwd GECOS, else login (Apple menu "Log Out <name>…")
+    Q_INVOKABLE void menuStep(int delta) { Q_EMIT menuStepRequested(delta); }
 
     void setSpotlightOpen(bool v);
     void setSpotlightQuery(const QString &q);
@@ -67,6 +70,7 @@ public Q_SLOTS:
     Q_SCRIPTABLE void ShowHud(const QString &kind, double value);
     Q_SCRIPTABLE void SetDark(bool dark);
     Q_SCRIPTABLE void OpenMenu(const QString &menu);
+    Q_SCRIPTABLE void OpenMenuAt(int index) { Q_EMIT menuAtRequested(index); }  // 0 = Apple menu (tests, keyboard Ctrl+F2)
 
 Q_SIGNALS:
     void spotlightOpenChanged();
@@ -74,6 +78,8 @@ Q_SIGNALS:
     void controlCenterOpenChanged();
     void notificationCenterOpenChanged();
     void hudChanged();
+    void menuStepRequested(int delta);
+    void menuAtRequested(int index);
     // Media keys (registered with KGlobalAccel; QML applies them to SystemStatus and shows the HUD)
     void mediaKey(const QString &key);
     void openMenuChanged();

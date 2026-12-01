@@ -14,6 +14,7 @@ struct AppEntry {
     QStringList categories;
     QStringList keywords;
     bool terminal = false;
+    QString wmClass;     // StartupWMClass
 };
 
 // Installed applications from XDG .desktop files (IDEA.md 5.4, 5.7). Shelf's own first-party apps are listed
@@ -36,6 +37,10 @@ public:
     // Ranked search: prefix of name > word prefix > substring > keyword/generic/comment. Max `limit` results.
     Q_INVOKABLE QVariantList search(const QString &query, int limit = 8) const;
     Q_INVOKABLE QVariantMap get(const QString &id) const;
+    // Desktop entry for a Wayland app_id / X11 class: exact id, case-insensitive id, reverse-DNS suffix
+    // (app_id "firefox" -> "org.mozilla.firefox"), StartupWMClass, then Exec basename. Empty map if none.
+    Q_INVOKABLE QVariantMap forAppId(const QString &appId) const;
+    static const AppEntry *matchAppId(const QList<AppEntry> &apps, const QString &appId);
     Q_INVOKABLE bool launch(const QString &id);
     Q_INVOKABLE void reload();
 

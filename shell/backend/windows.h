@@ -1,0 +1,94 @@
+#pragma once
+#include <QAbstractListModel>
+#include <QQmlEngine>
+#include <QtWaylandClient/QWaylandClientExtension>
+
+#include "qwayland-plasma-window-management.h"
+
+class PlasmaWindow;
+
+// Toplevel windows from KWin's org_kde_plasma_window_management (IDEA.md 5.1, 5.2): drives the active-app name,
+// the Dock's running dots / activate-on-click, and the global menu address (application_menu event).
+class WindowTracker : public QAbstractListModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+    Q_PROPERTY(bool available READ available NOTIFY availableChanged)
+    Q_PROPERTY(QString activeAppId READ activeAppId NOTIFY activeChanged)
+    Q_PROPERTY(QString activeTitle READ activeTitle NOTIFY activeChanged)
+    Q_PROPERTY(QString activeMenuService READ activeMenuService NOTIFY activeChanged)
+    Q_PROPERTY(QString activeMenuPath READ activeMenuPath NOTIFY activeChanged)
+    Q_PROPERTY(QStringList runningAppIds READ runningAppIds NOTIFY runningChanged)
+
+public:
+    enum Role { UuidRole = Qt::UserRole + 1, TitleRole, AppIdRole, ActiveRole, MinimizedRole, PidRole };
+    explicit WindowTracker(QObject *parent = nullptr);
+    ~WindowTracker() override;
+    static WindowTracker *create(QQmlEngine *, QJSEngine *);
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    bool available() const;
+    QString activeAppId() const;
+    QString activeTitle() const;
+    QString activeMenuService() const;
+    QString activeMenuPath() const;
+    QStringList runningAppIds() const;
+
+    // Raise every window of the app (minimized ones too), the most recent last so it ends up on top.
+    Q_INVOKABLE bool activateApp(const QString &appId);
+    Q_INVOKABLE void minimizeActive();
+    Q_INVOKABLE void closeActive();
+    Q_INVOKABLE void hideApp(const QString &appId);   // Cmd+H: minimize all of the app's windows
+    Q_INVOKABLE QVariantList windowsOf(const QString &appId) const;
+
+    // called by PlasmaWindow
+    void windowChanged(PlasmaWindow *w);
+    void windowGone(PlasmaWindow *w);
+
+Q_SIGNALS:
+    void availableChanged();
+    void activeChanged();
+    void runningChanged();
+
+private:
+    class Manager;
+    Manager *m_manager = nullptr;
+    QList<PlasmaWindow *> m_windows;
+    PlasmaWindow *m_active = nullptr;
+    QStringList m_running;
+    void recompute();
+};
+
+class PlasmaWindow : public QObject, public QtWayland::org_kde_plasma_window
+{
+    Q_OBJECT
+public:
+    PlasmaWindow(WindowTracker *tracker, const QString &uuid, ::org_kde_plasma_window *object);
+    ~PlasmaWindow() override;
+
+    QString uuid, title, appId, menuService, menuPath;
+    quint32 state = 0;
+    quint32 pid = 0;
+    bool ready = false;
+    bool isActive() const { return state & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_ACTIVE; }
+    bool isMinimized() const { return state & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_MINIMIZED; }
+    bool skipTaskbar() const { return state & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_SKIPTASKBAR; }
+    void activate();
+    void minimize();
+
+protected:
+    void org_kde_plasma_window_title_changed(const QString &title) override;
+    void org_kde_plasma_window_app_id_changed(const QString &app_id) override;
+    void org_kde_plasma_window_state_changed(uint32_t flags) override;
+    void org_kde_plasma_window_pid_changed(uint32_t pid) override;
+    void org_kde_plasma_window_application_menu(const QString &service_name, const QString &object_path) override;
+    void org_kde_plasma_window_initial_state() override;
+    void org_kde_plasma_window_unmapped() override;
+
+private:
+    WindowTracker *m_tracker;
+};

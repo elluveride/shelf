@@ -23,10 +23,11 @@ printf '[Plugins]\nblurEnabled=false\nshelf-glassEnabled=true\n\n[org.kde.kdecor
 for sc in "${SCEN[@]}"; do
   args=(); name=${sc//[^A-Za-z0-9_-]/_}; s=$sc
   case $s in dark-*) args+=(--dark); s=${s#dark-};; esac
-  notify=0
-  case $s in banner) notify=1;; nc) notify=1; args+=(--open nc);; desktop) ;; app) ;; *) args+=(--open "$s");; esac
+  notify=0; kate=""
+  case $s in kate) kate=open;; kate-menu*) kate=${s#kate-menu}; kate=${kate#:}; kate=${kate:-1};; esac
+  case $s in kate*) ;; banner) notify=1;; nc) notify=1; args+=(--open nc);; desktop) ;; app) ;; *) args+=(--open "$s");; esac
   dbus-run-session -- bash -c '
-    OUT=$0; SRC=$1; BUILD=$2; NAME=$3; W=$4; H=$5; APP=$6; NOTIFY=$7; shift 7
+    OUT=$0; SRC=$1; BUILD=$2; NAME=$3; W=$4; H=$5; APP=$6; NOTIFY=$7; KATE=$8; shift 8
     kwin_wayland --virtual --width $W --height $H --socket shot > "$OUT/kwin-$NAME.log" 2>&1 &
     KP=$!
     for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/shot" ] && break; sleep 0.1; done; sleep 2
@@ -39,11 +40,21 @@ for sc in "${SCEN[@]}"; do
       $N "Messages" 0 "org.shelf.textedit" "Coach Brecht" "Tempo run moved to 6:15 AM tomorrow. Bring spikes for strides after." "[]" "{}" 0 > "$OUT/notify-$NAME.txt" 2>&1
       $N "Calendar" 0 "org.shelf.calculator" "CAP Stan/Eval" "Test roster due Thursday 1900" "[\"default\", \"Open\", \"snooze\", \"Snooze\"]" "{}" 0 >> "$OUT/notify-$NAME.txt" 2>&1
     fi
+    if [ -n "$KATE" ]; then
+      sleep 1.5
+      QT_QPA_PLATFORMTHEME=kde kate -n --startanon > "$OUT/kate-$NAME.log" 2>&1 &
+      KTP=$!
+      sleep 6
+      if [ "$KATE" != open ]; then
+        gdbus call --session --dest org.shelf.Shell --object-path /Shell --method org.shelf.Shell.OpenMenuAt "$KATE" > "$OUT/menuat-$NAME.txt" 2>&1
+        sleep 1
+      fi
+    fi
     [ "$APP" = 1 ] && { sleep 1.5; /usr/lib/qt6/bin/qml "$SRC/tools/dev/glass-apps.qml" > "$OUT/app-$NAME.log" 2>&1 & }
     sleep 4
     python3 "$SRC/tools/dev/kwin-capture.py" "$OUT/$NAME.png" > "$OUT/cap-$NAME.txt" 2>&1
-    kill $SP %3 2>/dev/null; sleep 0.3; kill $KP
-  ' "$OUT" "$SRC" "$BUILD" "$name" "$W" "$H" "$([ "$s" = app ] && echo 1 || echo 0)" "$notify" "${args[@]}" "${EXTRA[@]}"
+    [ -n "${KTP:-}" ] && kill $KTP 2>/dev/null; kill $SP 2>/dev/null; sleep 0.3; kill $KP
+  ' "$OUT" "$SRC" "$BUILD" "$name" "$W" "$H" "$([ "$s" = app ] && echo 1 || echo 0)" "$notify" "$kate" "${args[@]}" "${EXTRA[@]}"
   echo "$name: $(cat "$OUT/cap-$name.txt" | tail -1)"
   grep -E "qrc:|Error|error|TypeError|ReferenceError|not a type|Cannot" "$OUT/shell-$name.log" | sort -u | head -12
 done

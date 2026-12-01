@@ -11,6 +11,7 @@
 #include <QQuickWindow>
 #include <QTimer>
 
+#include "backend/appmenu.h"
 #include "backend/shellstate.h"
 #include "providers.h"
 
@@ -113,6 +114,8 @@ int main(int argc, char *argv[])
     p.process(app);
 
     ShellState::setDemoMode(p.isSet(demo));
+    // Qt/KDE apps only export a global menu when an AppMenu registrar is on the bus (see appmenu.h).
+    new AppMenuRegistrar(&app);
     QQmlApplicationEngine engine;
     ShelfKit::registerImageProviders(&engine);
     auto *cfg = new LayerConfigurator(p.isSet(windowed), &app);
