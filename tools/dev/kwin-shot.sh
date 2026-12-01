@@ -24,8 +24,8 @@ for sc in "${SCEN[@]}"; do
   args=(); name=${sc//[^A-Za-z0-9_-]/_}; s=$sc
   case $s in dark-*) args+=(--dark); s=${s#dark-};; esac
   notify=0; kate=""
-  case $s in kate) kate=open;; kate-menu*) kate=${s#kate-menu}; kate=${kate#:}; kate=${kate:-1};; esac
-  case $s in kate*) ;; banner) notify=1;; nc) notify=1; args+=(--open nc);; desktop) ;; app) ;; *) args+=(--open "$s");; esac
+  case $s in kate|switcher) kate=open;; kate-menu*) kate=${s#kate-menu}; kate=${kate#:}; kate=${kate:-1};; esac
+  case $s in kate*) ;; switcher) ;; banner) notify=1;; nc) notify=1; args+=(--open nc);; desktop) ;; app) ;; *) args+=(--open "$s");; esac
   dbus-run-session -- bash -c '
     OUT=$0; SRC=$1; BUILD=$2; NAME=$3; W=$4; H=$5; APP=$6; NOTIFY=$7; KATE=$8; shift 8
     kwin_wayland --virtual --width $W --height $H --socket shot > "$OUT/kwin-$NAME.log" 2>&1 &
@@ -52,9 +52,10 @@ for sc in "${SCEN[@]}"; do
     fi
     [ "$APP" = 1 ] && { sleep 1.5; /usr/lib/qt6/bin/qml "$SRC/tools/dev/glass-apps.qml" > "$OUT/app-$NAME.log" 2>&1 & }
     sleep 4
+    case $NAME in *switcher*) gdbus call --session --dest org.shelf.Shell --object-path /Shell --method org.shelf.Shell.SwitcherNext >/dev/null; sleep 1;; esac
     python3 "$SRC/tools/dev/kwin-capture.py" "$OUT/$NAME.png" > "$OUT/cap-$NAME.txt" 2>&1
     [ -n "${KTP:-}" ] && kill $KTP 2>/dev/null; kill $SP 2>/dev/null; sleep 0.3; kill $KP
-  ' "$OUT" "$SRC" "$BUILD" "$name" "$W" "$H" "$([ "$s" = app ] && echo 1 || echo 0)" "$notify" "$kate" "${args[@]}" "${EXTRA[@]}"
+  ' "$OUT" "$SRC" "$BUILD" "$name" "$W" "$H" "$([ "$s" = app ] || [ "$s" = switcher ] && echo 1 || echo 0)" "$notify" "$kate" "${args[@]}" "${EXTRA[@]}"
   echo "$name: $(cat "$OUT/cap-$name.txt" | tail -1)"
   grep -E "qrc:|Error|error|TypeError|ReferenceError|not a type|Cannot" "$OUT/shell-$name.log" | sort -u | head -12
 done

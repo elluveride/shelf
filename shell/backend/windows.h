@@ -20,6 +20,8 @@ class WindowTracker : public QAbstractListModel
     Q_PROPERTY(QString activeMenuService READ activeMenuService NOTIFY activeChanged)
     Q_PROPERTY(QString activeMenuPath READ activeMenuPath NOTIFY activeChanged)
     Q_PROPERTY(QStringList runningAppIds READ runningAppIds NOTIFY runningChanged)
+    // Running apps, most recently active first (Cmd+Tab order, IDEA.md 5.3)
+    Q_PROPERTY(QStringList appsByRecency READ appsByRecency NOTIFY runningChanged)
 
 public:
     enum Role { UuidRole = Qt::UserRole + 1, TitleRole, AppIdRole, ActiveRole, MinimizedRole, PidRole };
@@ -37,6 +39,8 @@ public:
     QString activeMenuService() const;
     QString activeMenuPath() const;
     QStringList runningAppIds() const;
+    QStringList appsByRecency() const;
+    Q_INVOKABLE void closeApp(const QString &appId);   // Cmd+Q from the switcher: close every window
 
     // Raise every window of the app (minimized ones too), the most recent last so it ends up on top.
     Q_INVOKABLE bool activateApp(const QString &appId);
@@ -60,6 +64,8 @@ private:
     QList<PlasmaWindow *> m_windows;
     PlasmaWindow *m_active = nullptr;
     QStringList m_running;
+    QStringList m_mru;
+    QStringList m_mruEmitted;
     void recompute();
 };
 

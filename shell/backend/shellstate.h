@@ -16,6 +16,8 @@ class ShellState : public QObject
     Q_PROPERTY(bool spotlightOpen READ spotlightOpen WRITE setSpotlightOpen NOTIFY spotlightOpenChanged)
     Q_PROPERTY(QString spotlightQuery READ spotlightQuery WRITE setSpotlightQuery NOTIFY spotlightQueryChanged)
     Q_PROPERTY(bool controlCenterOpen READ controlCenterOpen WRITE setControlCenterOpen NOTIFY controlCenterOpenChanged)
+    Q_PROPERTY(bool switcherOpen READ switcherOpen NOTIFY switcherChanged)
+    Q_PROPERTY(int switcherIndex READ switcherIndex WRITE setSwitcherIndex NOTIFY switcherChanged)
     Q_PROPERTY(bool notificationCenterOpen READ notificationCenterOpen WRITE setNotificationCenterOpen NOTIFY notificationCenterOpenChanged)
     // HUD (IDEA.md 5.13): kind "volume" | "brightness"; QML shows it for 1.5 s whenever hudSerial changes
     Q_PROPERTY(QString hudKind READ hudKind NOTIFY hudChanged)
@@ -36,6 +38,11 @@ public:
     QString spotlightQuery() const { return m_query; }
     bool controlCenterOpen() const { return m_cc; }
     bool notificationCenterOpen() const { return m_nc; }
+    bool switcherOpen() const { return m_switcher; }
+    int switcherIndex() const { return m_switcherIndex; }
+    void setSwitcherIndex(int i) { if (i != m_switcherIndex) { m_switcherIndex = i; Q_EMIT switcherChanged(); } }
+    // True while the Cmd (Meta) modifier is physically held; the switcher commits when it's released.
+    Q_INVOKABLE bool cmdHeld() const;
     void setNotificationCenterOpen(bool v);
     QString hudKind() const { return m_hudKind; }
     qreal hudValue() const { return m_hudValue; }
@@ -67,6 +74,11 @@ public Q_SLOTS:
     Q_SCRIPTABLE void ToggleControlCenter();
     Q_SCRIPTABLE void CloseAll();
     Q_SCRIPTABLE void ToggleNotificationCenter();
+    // Cmd+Tab (5.3). Next/Prev open the switcher on first use; Commit activates the selection; Cancel closes.
+    Q_SCRIPTABLE void SwitcherNext();
+    Q_SCRIPTABLE void SwitcherPrev();
+    Q_SCRIPTABLE void SwitcherCommit();
+    Q_SCRIPTABLE void SwitcherCancel();
     Q_SCRIPTABLE void ShowHud(const QString &kind, double value);
     Q_SCRIPTABLE void SetDark(bool dark);
     Q_SCRIPTABLE void OpenMenu(const QString &menu);
@@ -79,6 +91,8 @@ Q_SIGNALS:
     void notificationCenterOpenChanged();
     void hudChanged();
     void menuStepRequested(int delta);
+    void switcherChanged();
+    void switcherCommitted(int index);   // QML maps the index to an app and activates it
     void menuAtRequested(int index);
     // Media keys (registered with KGlobalAccel; QML applies them to SystemStatus and shows the HUD)
     void mediaKey(const QString &key);
@@ -92,6 +106,8 @@ private:
     bool m_spotlight = false;
     bool m_cc = false;
     bool m_nc = false;
+    bool m_switcher = false;
+    int m_switcherIndex = 0;
     QString m_hudKind;
     qreal m_hudValue = 0;
     int m_hudSerial = 0;

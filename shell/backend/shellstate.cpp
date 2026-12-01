@@ -6,6 +6,7 @@
 #include <unistd.h>
 
 #include <QAction>
+#include <QGuiApplication>
 #include <QColor>
 #include <QDBusConnection>
 #include <QDir>
@@ -50,6 +51,8 @@ void ShellState::registerShortcuts()
         {"spotlight", "Spotlight (Search or Ask)", QKeySequence(Qt::META | Qt::Key_Space), [this] { ToggleSpotlight(); }},
         {"control-center", "Control Center", QKeySequence(), [this] { ToggleControlCenter(); }},
         {"notification-center", "Notification Center", QKeySequence(), [this] { ToggleNotificationCenter(); }},
+        {"switcher-next", "Application Switcher", QKeySequence(Qt::META | Qt::Key_Tab), [this] { SwitcherNext(); }},
+        {"switcher-prev", "Application Switcher (reverse)", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Backtab), [this] { SwitcherPrev(); }},
         {"volume-up", "Volume Up", QKeySequence(Qt::Key_VolumeUp), [this] { Q_EMIT mediaKey(QStringLiteral("volume-up")); }},
         {"volume-down", "Volume Down", QKeySequence(Qt::Key_VolumeDown), [this] { Q_EMIT mediaKey(QStringLiteral("volume-down")); }},
         {"volume-mute", "Mute", QKeySequence(Qt::Key_VolumeMute), [this] { Q_EMIT mediaKey(QStringLiteral("volume-mute")); }},
@@ -90,6 +93,48 @@ void ShellState::setNotificationCenterOpen(bool v)
     Q_EMIT notificationCenterOpenChanged();
 }
 void ShellState::ToggleNotificationCenter() { setNotificationCenterOpen(!m_nc); }
+
+void ShellState::SwitcherNext()
+{
+    if (!m_switcher) {
+        CloseAll();
+        m_switcher = true;
+        m_switcherIndex = 1;   // first press selects the previous app, as on macOS
+    } else {
+        ++m_switcherIndex;     // QML wraps it to the app count
+    }
+    Q_EMIT switcherChanged();
+}
+void ShellState::SwitcherPrev()
+{
+    if (!m_switcher) {
+        CloseAll();
+        m_switcher = true;
+        m_switcherIndex = -1;
+    } else {
+        --m_switcherIndex;
+    }
+    Q_EMIT switcherChanged();
+}
+void ShellState::SwitcherCommit()
+{
+    if (!m_switcher)
+        return;
+    m_switcher = false;
+    Q_EMIT switcherChanged();
+    Q_EMIT switcherCommitted(m_switcherIndex);
+}
+void ShellState::SwitcherCancel()
+{
+    if (!m_switcher)
+        return;
+    m_switcher = false;
+    Q_EMIT switcherChanged();
+}
+bool ShellState::cmdHeld() const
+{
+    return QGuiApplication::queryKeyboardModifiers() & Qt::MetaModifier;
+}
 void ShellState::ShowHud(const QString &kind, double value)
 {
     m_hudKind = kind;

@@ -137,14 +137,20 @@ void WindowTracker::recompute()
     }
     // Focus moving to a shell layer surface (Spotlight, menus) reports no active toplevel: keep the last app,
     // like macOS keeps the frontmost app while a menu is open.
+    if (active && !active->appId.isEmpty()) {
+        m_mru.removeAll(active->appId);
+        m_mru.prepend(active->appId);
+    }
     if (active && active != m_active) {
         m_active = active;
         Q_EMIT activeChanged();
     } else if (active && active == m_active) {
         Q_EMIT activeChanged(); // title / menu may have changed
     }
-    if (running != m_running) {
+    const QStringList mruBefore = m_mruEmitted;
+    if (running != m_running || appsByRecency() != mruBefore) {
         m_running = running;
+        m_mruEmitted = appsByRecency();
         Q_EMIT runningChanged();
     }
 }
@@ -154,6 +160,25 @@ QString WindowTracker::activeTitle() const { return m_active ? m_active->title :
 QString WindowTracker::activeMenuService() const { return m_active ? m_active->menuService : QString(); }
 QString WindowTracker::activeMenuPath() const { return m_active ? m_active->menuPath : QString(); }
 QStringList WindowTracker::runningAppIds() const { return m_running; }
+
+QStringList WindowTracker::appsByRecency() const
+{
+    QStringList out;
+    for (const QString &a : m_mru)
+        if (m_running.contains(a))
+            out << a;
+    for (const QString &a : m_running)  // never-activated apps go last, in mapping order
+        if (!out.contains(a))
+            out << a;
+    return out;
+}
+
+void WindowTracker::closeApp(const QString &appId)
+{
+    for (PlasmaWindow *w : std::as_const(m_windows))
+        if (w->appId == appId)
+            w->close();
+}
 
 bool WindowTracker::activateApp(const QString &appId)
 {

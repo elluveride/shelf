@@ -21,6 +21,7 @@ qt_add_qml_module(shelf-shell
         controlcenter/CCCircle.qml controlcenter/CCSlider.qml controlcenter/NowPlaying.qml
         notifications/NotificationCard.qml notifications/Banners.qml notifications/NotificationCenter.qml
         hud/Hud.qml
+        switcher/Switcher.qml
 )
 enable_language(C)   # wayland-scanner's private-code is C
 find_package(Qt6 REQUIRED COMPONENTS WaylandClient WaylandClientPrivate)
