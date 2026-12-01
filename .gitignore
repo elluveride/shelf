@@ -1,5 +1,7 @@
 # Apple-owned material is NEVER committed (IDEA.md 1, 4.1, 9.1)
 design/reference-pack/
+# HIG pages + WWDC transcripts (Apple text); regenerate with tools/fetch-design-refs.py
+design/references/
 apple-assets/
 *.dmg
 *.pkg

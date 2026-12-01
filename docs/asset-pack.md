@@ -13,7 +13,7 @@ shelf-assets symbols        # SF Symbol names the code uses (export these as SVG
 
 | What | How to name / where | Converter needed |
 |---|---|---|
-| Fonts | Apple's `SF-Pro.dmg`, `SF-Mono.dmg`, `SF-Compact.dmg`, `NY.dmg` as downloaded, or the extracted `.otf` files | `7zip` (for .dmg) |
+| Fonts | Automatic: `shelf-assets fetch-fonts` downloads `SF-Pro`, `SF-Compact`, `SF-Mono`, `NY` .dmg from Apple's CDN (developer.apple.com/fonts) and imports them. Third-party GitHub mirrors are deliberately not used, because the manifest trusts whatever is imported first | `7zip` |
 | Cursors | `cursors/<name>.png` at 64×64, optional `cursors/<name>.hotspot` containing `x y`. Names: `default text pointer grab grabbing not-allowed crosshair ew-resize ns-resize nwse-resize nesw-resize copy alias context-menu help zoom-in zoom-out progress`. Beach ball: `cursors/wait-01.png … wait-NN.png` | `xorg-xcursorgen`, `python-pillow` |
 | SF Symbols | `symbols/<symbol.name>.svg` exported from the SF Symbols app (Template, Regular weight) | none |
 | App icons | `.icns` files: Finder, System Settings, Preview, Terminal, Activity Monitor, App Store, Trash (empty and full), Folder, Apps, … (named as on macOS) | `python-pillow` |

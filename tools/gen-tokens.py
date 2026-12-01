@@ -77,6 +77,15 @@ def collect_colors(tokens: dict) -> dict[str, dict[str, tuple]]:
     return out
 
 
+def tracking_px(ty: dict, size: float) -> float:
+    """HIG macOS tracking (1/1000 em) for a point size -> pixels; nearest tabulated size, 0 if no table."""
+    table = {int(k): v for k, v in ty.get("trackingPerMille", {}).items()}
+    if not table:
+        return 0.0
+    nearest = min(table, key=lambda k: abs(k - size))
+    return round(table[nearest] * size / 1000.0, 3)
+
+
 def camel(path: str) -> str:
     parts = path.replace("-", ".").split(".")
     return parts[0] + "".join(p[:1].upper() + p[1:] for p in parts[1:])
@@ -127,7 +136,11 @@ def gen_qml(t: dict, colors: dict) -> str:
     m = t["motion"]
     L += ["",
           f"    readonly property real springResponse: {m['spring']['response']}",
-          f"    readonly property real springDamping: {m['spring']['damping']}",
+          f"    readonly property real springDamping: reduceMotion ? 1 : {m['spring']['damping']}",
+          f"    readonly property real springMomentumResponse: {m['springMomentum']['response']}",
+          f"    readonly property real springMomentumDamping: reduceMotion ? 1 : {m['springMomentum']['damping']}",
+          f"    readonly property real momentumDeceleration: {m['momentumDeceleration']}",
+          f"    readonly property real rubberbandConstant: {m['rubberbandConstant']}",
           f"    readonly property int popoverDuration: reduceMotion ? {m['reduceMotionCrossfadeMs']} : {m['popoverMs']}",
           f"    readonly property real popoverScaleFrom: reduceMotion ? 1 : {m['popoverScaleFrom']}",
           f"    readonly property int windowOpenDuration: reduceMotion ? {m['reduceMotionCrossfadeMs']} : {m['windowOpenMs']}",
@@ -143,9 +156,22 @@ def gen_qml(t: dict, colors: dict) -> str:
           f"    readonly property string fontFamilyRounded: _pick(\"{ty['familyRounded']}\", fontFamily)",
           f"    readonly property string fontFamilyMono: _pick(\"{ty['familyMono']}\", \"{fb['familyMono']}\")",
           f"    readonly property string fontFamilySerif: _pick(\"{ty['familySerif']}\", \"serif\")"]
-    weights = {"regular": "Font.Normal", "medium": "Font.Medium", "semibold": "Font.DemiBold", "bold": "Font.Bold"}
+    weights = {"regular": "Font.Normal", "medium": "Font.Medium", "semibold": "Font.DemiBold",
+               "bold": "Font.Bold", "heavy": "Font.ExtraBold"}
+
+    def font(size, weight):
+        ls = tracking_px(ty, size)
+        return (f"Qt.font({{ family: fontFamily, pixelSize: {size}, weight: {weights[weight]}, "
+                f"letterSpacing: {ls:g}, kerning: true }})")
+
+    L.append("    // Shell roles (IDEA.md 4.2). letterSpacing = HIG macOS tracking for the size.")
     for role, r in ty["roles"].items():
-        L.append(f"    readonly property font {role}Font: Qt.font({{ family: fontFamily, pixelSize: {r['size']}, weight: {weights[r['weight']]} }})")
+        L.append(f"    readonly property font {role}Font: {font(r['size'], r['weight'])}")
+    L.append("    // HIG macOS text styles: <style>Font, <style>EmphasizedFont, <style>LineHeight")
+    for name, s in ty.get("textStyles", {}).items():
+        L.append(f"    readonly property font {name}StyleFont: {font(s['size'], s['weight'])}")
+        L.append(f"    readonly property font {name}StyleEmphasizedFont: {font(s['size'], s['emphasized'])}")
+        L.append(f"    readonly property real {name}StyleLineHeight: {s['lineHeight']}")
     L.append("")
     def emit_metrics(node, prefix):
         for k, v in node.items():

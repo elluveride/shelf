@@ -49,6 +49,12 @@ class GenTokens(unittest.TestCase):
             self.assertIn("readonly property real windowRadius: 12", qml)
             self.assertIn("WindowRadius=12", (out / "kwin/shelf-glass.conf").read_text())
 
+    def test_tracking_from_hig(self):
+        ty = self.tokens["typography"]
+        self.assertAlmostEqual(self.gt.tracking_px(ty, 13), -0.078)   # HIG: 13 pt -> -6/1000 em
+        self.assertAlmostEqual(self.gt.tracking_px(ty, 11), 0.066)
+        self.assertEqual(self.gt.tracking_px({}, 13), 0.0)
+
     def test_flatten(self):
         self.assertEqual(self.gt.flatten_over((0, 0, 0, 0.5), (255, 255, 255, 1)), (128, 128, 128))
 
@@ -95,6 +101,7 @@ class ShelfAssets(unittest.TestCase):
         fc = (self.td / "fc/60-shelf.conf").read_text()
         self.assertIn("<family>-apple-system</family>", fc)
         self.assertIn("hintslight", fc)
+        self.assertIn("<family>ui-rounded</family><prefer><family>SF Pro Rounded</family>", fc)
         r = self.sa.status_report(m)
         self.assertNotIn("font: SF Pro", r["missing_required"])
         self.assertNotIn("font: SF Mono", r["missing_required"])
