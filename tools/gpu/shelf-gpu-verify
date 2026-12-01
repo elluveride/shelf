@@ -1,0 +1,50 @@
+#!/bin/bash
+# shelf-gpu-verify — read-only checks for IDEA.md 8.2 step 4 (nouveau + NVK + GSP, 200 Hz on DP-1).
+# Safe to run any time; changes nothing. Exit 0 only if every hard check passes.
+set -u
+pass=0; fail=0
+ok()   { printf '  \e[32mPASS\e[0m %s\n' "$*"; pass=$((pass+1)); }
+bad()  { printf '  \e[31mFAIL\e[0m %s\n' "$*"; fail=$((fail+1)); }
+info() { printf '  ---- %s\n' "$*"; }
+
+echo "Kernel driver"
+drv=$(basename "$(readlink -f /sys/class/drm/card*/device/driver 2>/dev/null | head -1)" 2>/dev/null)
+[ "$drv" = nouveau ] && ok "DRM driver is nouveau" || bad "DRM driver is '${drv:-none}', expected nouveau"
+lsmod | grep -q '^nvidia' && bad "proprietary nvidia module is loaded" || ok "no nvidia module loaded"
+grep -qE 'nvidia-drm|blacklist=nouveau|nouveau.modeset=0' /proc/cmdline \
+  && bad "kernel cmdline still has nvidia/blacklist params: $(cat /proc/cmdline)" || ok "kernel cmdline clean"
+grep -q 'edid/' /proc/cmdline && bad "EDID override still on cmdline (drm.edid_firmware)" || ok "no EDID override"
+
+echo "GSP firmware (required for reclocking on RTX 30)"
+if journalctl -k -b 0 --no-pager 2>/dev/null | grep -iqE 'nouveau.*gsp'; then
+  ok "GSP mentioned by nouveau: $(journalctl -k -b 0 --no-pager | grep -iE 'nouveau.*gsp' | tail -1 | cut -c1-120)"
+else
+  bad "no GSP line in kernel log (journalctl -k | grep -i gsp). Without GSP the desktop will be unusably slow."
+fi
+
+echo "Vulkan / GL"
+if command -v vulkaninfo >/dev/null; then
+  vk=$(vulkaninfo --summary 2>/dev/null)
+  echo "$vk" | grep -qiE 'NVK|driverName *= *nvk' && ok "vulkaninfo lists NVK" || bad "NVK not found in vulkaninfo --summary"
+else bad "vulkaninfo missing (pacman -S vulkan-tools)"; fi
+if command -v glxinfo >/dev/null; then
+  r=$(glxinfo -B 2>/dev/null | grep -E 'OpenGL renderer' | cut -d: -f2-)
+  case "$r" in
+    *zink*|*Zink*) ok "GL renderer:$r (Zink on NVK)";;
+    *NV*|*nouveau*) ok "GL renderer:$r (nouveau GL)";;
+    *) bad "GL renderer:$r (expected Mesa nouveau or Zink)";;
+  esac
+else info "glxinfo missing (pacman -S mesa-utils), skipping"; fi
+
+echo "Display"
+if command -v kscreen-doctor >/dev/null && [ -n "${WAYLAND_DISPLAY:-}" ]; then
+  modes=$(kscreen-doctor -o 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g')
+  echo "$modes" | grep -qE 'DP-1' || info "no DP-1 output named; outputs: $(echo "$modes" | grep -oE 'Output: [0-9]+ [^ ]+' | tr '\n' ' ')"
+  echo "$modes" | grep -qE '@(199\.[0-9]+|200(\.[0-9]+)?)' && ok "a ~200 Hz mode is offered" || bad "no 200 Hz mode offered by KWin"
+else
+  for f in /sys/class/drm/card*-DP-*/modes; do [ -s "$f" ] && info "$(basename "$(dirname "$f")"): $(head -3 "$f" | tr '\n' ' ')"; done
+  info "run inside a Plasma/Shelf session for the kscreen 200 Hz check"
+fi
+
+echo; echo "$pass passed, $fail failed"
+[ "$fail" -eq 0 ]

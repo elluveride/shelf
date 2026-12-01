@@ -1,0 +1,8 @@
+install(PROGRAMS startshelf DESTINATION ${KDE_INSTALL_BINDIR})
+install(FILES shelf.desktop DESTINATION ${KDE_INSTALL_DATADIR}/wayland-sessions)
+install(FILES systemd/shelf-shell.service systemd/shelf-agent.service systemd/shelf-session-cleanup.service
+        DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR})
+install(FILES systemd/plasma-plasmashell.service.d/shelf.conf
+        DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR}/plasma-plasmashell.service.d)
+install(FILES systemd/plasma-krunner.service.d/shelf.conf
+        DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR}/plasma-krunner.service.d)

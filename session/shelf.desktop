@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Shelf
+Comment=Shelf desktop (KWin + Shelf shell)
+Exec=/usr/bin/startshelf
+TryExec=/usr/bin/startshelf
+DesktopNames=KDE
+X-KDE-PluginInfo-Version=0.1.0

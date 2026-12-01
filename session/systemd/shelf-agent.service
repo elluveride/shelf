@@ -1,0 +1,19 @@
+[Unit]
+Description=Shelf agent (Jarvis) daemon, D-Bus org.shelf.Agent1
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=SHELF_SESSION=1
+
+[Service]
+Type=dbus
+BusName=org.shelf.Agent1
+ExecStart=/usr/bin/shelf-agent
+Restart=on-failure
+RestartSec=2
+Slice=app.slice
+# Defence in depth; consequential actions still go through confirmation sheets (IDEA.md 7.4)
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=plasma-workspace.target

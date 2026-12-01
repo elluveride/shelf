@@ -1,0 +1,20 @@
+[Unit]
+Description=Shelf shell (menu bar, Dock, Spotlight, Control Center, notifications)
+PartOf=graphical-session.target
+After=plasma-kwin_wayland.service
+Requires=plasma-kwin_wayland.service
+ConditionEnvironment=SHELF_SESSION=1
+# Crash loop guard: after 5 crashes in 60 s stop restarting; the session stays usable (KWin keeps running)
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/shelf-shell
+Restart=on-failure
+RestartSec=1
+Slice=session.slice
+TimeoutStopSec=5sec
+
+[Install]
+WantedBy=plasma-workspace.target

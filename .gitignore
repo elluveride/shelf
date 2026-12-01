@@ -1,0 +1,23 @@
+# Apple-owned material is NEVER committed (IDEA.md 1, 4.1, 9.1)
+design/reference-pack/
+apple-assets/
+*.dmg
+*.pkg
+*.icns
+*.heic
+*.HEIC
+*.otf
+*.ttf
+*.aiff
+*.caf
+
+# build
+build/
+*.pkg.tar.zst
+packaging/arch/*/src/
+packaging/arch/*/pkg/
+__pycache__/
+.venv/
+*.pyc
+compile_commands.json
+.cache/

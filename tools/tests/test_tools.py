@@ -1,0 +1,126 @@
+"""Tests for tools/gen-tokens.py and tools/shelf_assets.py. Run: python3 -m unittest discover tools/tests"""
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parent.parent
+REPO = TOOLS.parent
+
+
+def load(name, file):
+    spec = importlib.util.spec_from_file_location(name, TOOLS / file)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class GenTokens(unittest.TestCase):
+    def setUp(self):
+        self.gt = load("gen_tokens", "gen-tokens.py")
+        self.tokens = json.loads((REPO / "design/tokens.json").read_text())
+
+    def test_valid(self):
+        self.assertEqual(self.gt.validate(self.tokens), [])
+
+    def test_rejects_bad_accent(self):
+        t = json.loads(json.dumps(self.tokens))
+        t["color"]["accent"]["default"] = "chartreuse"
+        self.assertTrue(self.gt.validate(t))
+
+    def test_generates_all_outputs(self):
+        with tempfile.TemporaryDirectory() as td:
+            self.assertEqual(self.gt.main(["--out", td]), 0)
+            out = Path(td)
+            for rel in ("qml/ShelfKit/Tokens.qml", "cpp/shelf_tokens.h", "kwin/shelf-glass.conf",
+                        "gtk3/gtk.css", "gtk4/gtk.css", "kvantum/Shelf/Shelf.kvconfig",
+                        "colorschemes/ShelfLight.colors", "colorschemes/ShelfDark.colors"):
+                self.assertTrue((out / rel).stat().st_size > 50, rel)
+            qml = (out / "qml/ShelfKit/Tokens.qml").read_text()
+            self.assertIn('"#d9000000"', qml)              # label.primary light = black @ .85
+            self.assertIn("0.35 + 0.55 * glassOpacity", qml)
+            self.assertIn("readonly property real windowRadius: 12", qml)
+            self.assertIn("WindowRadius=12", (out / "kwin/shelf-glass.conf").read_text())
+
+    def test_flatten(self):
+        self.assertEqual(self.gt.flatten_over((0, 0, 0, 0.5), (255, 255, 255, 1)), (128, 128, 128))
+
+
+class ShelfAssets(unittest.TestCase):
+    def setUp(self):
+        self.td = Path(tempfile.mkdtemp())
+        env = {"SHELF_ASSETS": "pack", "SHELF_FONT_DIR": "fonts", "SHELF_ICON_DIR": "icons",
+               "SHELF_SOUND_DIR": "sounds/shelf", "SHELF_FONTCONF": "fc/60-shelf.conf"}
+        self._old = {k: os.environ.get(k) for k in env}
+        for k, v in env.items():
+            os.environ[k] = str(self.td / v)
+        self.sa = load("shelf_assets", "shelf_assets.py")
+        self.src = self.td / "src"
+        (self.src / "symbols").mkdir(parents=True)
+        (self.src / "SF-Pro-Text-Regular.otf").write_bytes(b"OTTO fake font")
+        (self.src / "SFMono-Regular.otf").write_bytes(b"OTTO fake mono")
+        (self.src / "symbols" / "gearshape.fill.svg").write_text("<svg/>")
+        (self.src / "README.txt").write_text("ignored")
+
+    def tearDown(self):
+        for k, v in self._old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        shutil.rmtree(self.td, ignore_errors=True)
+
+    def test_classify(self):
+        c = self.sa.classify
+        self.assertEqual(c(Path("x/System Settings.icns")), ("icons", "system-settings"))
+        self.assertEqual(c(Path("x/AppStore.icns")), ("icons", "app-store"))
+        self.assertEqual(c(Path("x/Golden Gate Sunset.heic")), ("wallpapers", "golden-gate-sunset"))
+        self.assertEqual(c(Path("x/cursors/wait-03.png")), ("cursors", "wait-03"))
+        self.assertEqual(c(Path("x/SF-Pro.dmg")), ("fonts-dmg", "SF-Pro"))
+        self.assertIsNone(c(Path("x/notes.txt")))
+
+    def test_import_manifest_and_check(self):
+        self.assertEqual(self.sa.cmd_import(self.src, False), 0)
+        m = self.sa.load_manifest()
+        self.assertIn("fonts/SF-Pro-Text-Regular.otf", m)
+        self.assertEqual(len(m["fonts/SFMono-Regular.otf"].sha256), 64)
+        self.assertTrue((self.td / "fonts" / "SF-Pro-Text-Regular.otf").exists())
+        fc = (self.td / "fc/60-shelf.conf").read_text()
+        self.assertIn("<family>-apple-system</family>", fc)
+        self.assertIn("hintslight", fc)
+        r = self.sa.status_report(m)
+        self.assertNotIn("font: SF Pro", r["missing_required"])
+        self.assertNotIn("font: SF Mono", r["missing_required"])
+        self.assertIn("cursor: default", r["missing_required"])
+
+    def test_refuses_silent_swap(self):
+        self.sa.cmd_import(self.src, False)
+        (self.src / "SF-Pro-Text-Regular.otf").write_bytes(b"OTTO swapped")
+        self.assertEqual(self.sa.cmd_import(self.src, False), 1)
+        self.assertEqual(self.sa.cmd_import(self.src, True), 0)
+
+    def test_detects_tamper(self):
+        self.sa.cmd_import(self.src, False)
+        (self.td / "pack/raw/fonts/SFMono-Regular.otf").write_bytes(b"tampered")
+        r = self.sa.status_report(self.sa.load_manifest())
+        self.assertTrue(any("SHA-256 changed" in a for a in r["altered"]))
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg not installed")
+    def test_sound_conversion(self):
+        wav = self.src / "Screenshot.wav"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=d=0.2", str(wav)], check=True)
+        self.sa.cmd_import(self.src, False)
+        e = self.sa.load_manifest()["sounds/screenshot"]
+        self.assertEqual(e.status, "converted", e.note)
+        self.assertTrue(any(o.endswith("shelf-screenshot.oga") for o in e.outputs))
+
+
+if __name__ == "__main__":
+    unittest.main()

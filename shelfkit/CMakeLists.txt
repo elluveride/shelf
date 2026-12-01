@@ -1,0 +1,27 @@
+# ShelfKit: shared QML + C++ toolkit ("our AppKit"). M0: tokens, glass surface, SF Symbol icon.
+# Tokens.qml is generated; copy it next to the hand-written sources so qt_add_qml_module sees one tree.
+set(SHELFKIT_GEN_QML ${CMAKE_CURRENT_BINARY_DIR}/Tokens.qml)
+add_custom_command(OUTPUT ${SHELFKIT_GEN_QML}
+    COMMAND ${CMAKE_COMMAND} -E copy ${SHELF_GEN_DIR}/qml/ShelfKit/Tokens.qml ${SHELFKIT_GEN_QML}
+    DEPENDS ${SHELF_GEN_DIR}/qml/ShelfKit/Tokens.qml)
+set_source_files_properties(${SHELFKIT_GEN_QML} PROPERTIES QT_QML_SINGLETON_TYPE TRUE QT_RESOURCE_ALIAS Tokens.qml)
+
+qt_add_library(shelfkit SHARED)
+qt_add_qml_module(shelfkit
+    URI ShelfKit
+    VERSION 1.0
+    QML_FILES
+        ${SHELFKIT_GEN_QML}
+        qml/ShelfKit/Glass.qml
+        qml/ShelfKit/SFSymbol.qml
+        qml/ShelfKit/TrafficLights.qml
+    SOURCES
+        src/assetpaths.h src/assetpaths.cpp
+)
+add_dependencies(shelfkit shelf_tokens)
+target_include_directories(shelfkit PUBLIC ${SHELF_GEN_DIR}/cpp ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(shelfkit PUBLIC Qt6::Quick Qt6::Qml)
+install(TARGETS shelfkit ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+install(DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/ShelfKit/ DESTINATION ${KDE_INSTALL_QMLDIR}/ShelfKit
+        FILES_MATCHING PATTERN "qmldir" PATTERN "*.qmltypes")
+install(TARGETS shelfkitplugin DESTINATION ${KDE_INSTALL_QMLDIR}/ShelfKit)

@@ -1,0 +1,26 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: deps
+        run: |
+          pacman -Syu --noconfirm --needed git base-devel cmake extra-cmake-modules ninja python \
+            qt6-base qt6-declarative qt6-tools layer-shell-qt kwin ffmpeg
+      - uses: actions/checkout@v4
+      - name: tokens
+        run: python tools/gen-tokens.py --check
+      - name: configure
+        run: cmake -S . -B build -G Ninja -DBUILD_TESTING=ON
+      - name: build
+        run: cmake --build build
+      - name: test
+        run: ctest --test-dir build --output-on-failure
+      - name: shell scripts
+        run: for f in session/startshelf tools/gpu/*; do bash -n "$f"; done
+      - name: no Apple assets committed
+        run: |
+          if git ls-files | grep -iE '\.(dmg|icns|heic|otf|ttf|aiff|caf)$|reference-pack/'; then
+            echo "Apple assets must never be committed"; exit 1; fi

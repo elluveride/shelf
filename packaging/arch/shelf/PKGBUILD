@@ -1,0 +1,91 @@
+# Maintainer: Tanner Campbell
+# Split package for the Shelf desktop. Built from the local checkout (private repo, never published).
+# M0 subset: shelfkit, shelf-shell, shelf-session, shelf-themes, shelf-tools, shelf-keyd + meta shelf-desktop.
+pkgbase=shelf
+pkgname=(shelfkit shelf-shell shelf-session shelf-themes shelf-tools shelf-keyd shelf-desktop)
+pkgver=0.1.0
+pkgrel=1
+arch=(x86_64)
+url="https://example.invalid/shelf"   # private
+license=(custom:private)
+makedepends=(cmake extra-cmake-modules ninja python qt6-base qt6-declarative qt6-tools layer-shell-qt)
+source=()
+_src="$(git -C "$startdir" rev-parse --show-toplevel 2>/dev/null || realpath "$startdir/../../..")"
+
+pkgver() { printf '0.1.0.r%s.%s' "$(git -C "$_src" rev-list --count HEAD)" "$(git -C "$_src" rev-parse --short HEAD)"; }
+
+build() {
+  cmake -S "$_src" -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=ON
+  cmake --build build
+}
+
+check() { ctest --test-dir build --output-on-failure; }
+
+_install_component() {  # install whole tree to a staging dir once, then move pieces per package
+  [ -d "$srcdir/stage" ] || DESTDIR="$srcdir/stage" cmake --install build
+}
+_take() {  # _take <path-under-/usr...>
+  for p in "$@"; do
+    [ -e "$srcdir/stage$p" ] || continue
+    mkdir -p "$pkgdir$(dirname "$p")"
+    cp -a "$srcdir/stage$p" "$pkgdir$p"
+  done
+}
+
+package_shelfkit() {
+  pkgdesc="Shelf UI toolkit (QML + C++)"
+  depends=(qt6-base qt6-declarative)
+  _install_component
+  _take /usr/lib/libshelfkit.so /usr/lib/qt6/qml/ShelfKit
+}
+
+package_shelf-shell() {
+  pkgdesc="Shelf shell: menu bar, Dock, Spotlight, Control Center, notifications"
+  depends=(shelfkit layer-shell-qt kwin)
+  _install_component
+  _take /usr/bin/shelf-shell
+}
+
+package_shelf-session() {
+  pkgdesc="Shelf Wayland session wiring (non-destructive; Plasma and Hyprland sessions unaffected)"
+  depends=(plasma-workspace kwin)
+  _install_component
+  _take /usr/bin/startshelf /usr/share/wayland-sessions/shelf.desktop \
+        /usr/lib/systemd/user/shelf-shell.service /usr/lib/systemd/user/shelf-agent.service \
+        /usr/lib/systemd/user/shelf-session-cleanup.service \
+        /usr/lib/systemd/user/plasma-plasmashell.service.d /usr/lib/systemd/user/plasma-krunner.service.d
+}
+
+package_shelf-themes() {
+  pkgdesc="Shelf colour schemes, Kvantum, GTK themes generated from design tokens"
+  optdepends=('kvantum: Shelf look for third-party Qt apps')
+  _install_component
+  _take /usr/share/color-schemes /usr/share/Kvantum /usr/share/themes/Shelf /usr/share/shelf
+}
+
+package_shelf-tools() {
+  pkgdesc="shelf-assets importer and GPU switch helpers"
+  depends=(python)
+  optdepends=('7zip: extract fonts from Apple .dmg' 'xorg-xcursorgen: build cursor theme'
+              'python-pillow: convert .icns' 'libheif: convert HEIC wallpapers' 'ffmpeg: convert sounds')
+  _install_component
+  _take /usr/bin/shelf-assets /usr/bin/shelf_assets.py /usr/bin/shelf-gpu-verify
+  install -Dm755 "$_src/tools/gpu/shelf-gpu-switch" "$pkgdir/usr/bin/shelf-gpu-switch"
+}
+
+package_shelf-keyd() {
+  pkgdesc="Shelf Cmd-key semantics for keyd"
+  depends=(keyd)
+  install -Dm644 "$_src/keyd/base.conf" "$pkgdir/usr/share/shelf/keyd/base.conf"
+  install -Dm644 "$_src/keyd/mac-layout.conf" "$pkgdir/usr/share/shelf/keyd/mac-layout.conf"
+  install -Dm644 "$_src/keyd/apps.conf" "$pkgdir/usr/share/shelf/keyd/apps.conf"
+  # Not dropped into /etc/keyd automatically: shelf-firstrun asks before enabling (keyd is global, all sessions).
+}
+
+package_shelf-desktop() {
+  pkgdesc="Shelf desktop meta-package"
+  depends=(shelfkit shelf-shell shelf-session shelf-themes shelf-tools shelf-keyd
+           kwin plasma-workspace kscreenlocker sddm xdg-desktop-portal-kde polkit-kde-agent
+           networkmanager-qt bluez-qt pulseaudio-qt powerdevil kscreen baloo kio-extras
+           flatpak poppler-qt6 libheif keyd ddcutil kvantum mesa vulkan-nouveau)
+}

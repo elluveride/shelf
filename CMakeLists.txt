@@ -1,0 +1,53 @@
+cmake_minimum_required(VERSION 3.25)
+project(Shelf VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+find_package(ECM 6.0 REQUIRED NO_MODULE)
+list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
+include(KDEInstallDirs)
+include(KDECMakeSettings)
+include(KDECompilerSettings NO_POLICY_SCOPE)
+include(FeatureSummary)
+
+find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 DBus)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+option(SHELF_BUILD_SHELL "Build shelf-shell" ON)
+option(SHELF_BUILD_KWIN "Build KWin effects/decoration (needs kwin dev headers)" OFF)
+
+# ---- design tokens: one source, generated at build time (IDEA.md 4.3)
+set(SHELF_GEN_DIR ${CMAKE_BINARY_DIR}/generated)
+set(SHELF_TOKEN_OUTPUTS
+    ${SHELF_GEN_DIR}/qml/ShelfKit/Tokens.qml
+    ${SHELF_GEN_DIR}/cpp/shelf_tokens.h
+    ${SHELF_GEN_DIR}/kwin/shelf-glass.conf
+    ${SHELF_GEN_DIR}/gtk3/gtk.css
+    ${SHELF_GEN_DIR}/gtk4/gtk.css
+    ${SHELF_GEN_DIR}/kvantum/Shelf/Shelf.kvconfig
+    ${SHELF_GEN_DIR}/kvantum/ShelfDark/ShelfDark.kvconfig
+    ${SHELF_GEN_DIR}/colorschemes/ShelfLight.colors
+    ${SHELF_GEN_DIR}/colorschemes/ShelfDark.colors)
+add_custom_command(
+    OUTPUT ${SHELF_TOKEN_OUTPUTS}
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/gen-tokens.py
+            --tokens ${CMAKE_SOURCE_DIR}/design/tokens.json --out ${SHELF_GEN_DIR}
+    DEPENDS ${CMAKE_SOURCE_DIR}/design/tokens.json ${CMAKE_SOURCE_DIR}/tools/gen-tokens.py
+    COMMENT "Generating design tokens")
+add_custom_target(shelf_tokens ALL DEPENDS ${SHELF_TOKEN_OUTPUTS})
+
+add_subdirectory(shelfkit)
+if(SHELF_BUILD_SHELL)
+    add_subdirectory(shell)
+endif()
+add_subdirectory(session)
+add_subdirectory(themes)
+add_subdirectory(tools)
+
+enable_testing()
+add_test(NAME tools-unittests
+         COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_SOURCE_DIR}/tools/tests)
+
+feature_summary(WHAT ALL FATAL_ON_MISSING_REQUIRED_PACKAGES)
