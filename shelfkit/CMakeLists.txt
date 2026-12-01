@@ -5,6 +5,13 @@ add_custom_command(OUTPUT ${SHELFKIT_GEN_QML}
     COMMAND ${CMAKE_COMMAND} -E copy ${SHELF_GEN_DIR}/qml/ShelfKit/Tokens.qml ${SHELFKIT_GEN_QML}
     DEPENDS ${SHELF_GEN_DIR}/qml/ShelfKit/Tokens.qml)
 set_source_files_properties(${SHELFKIT_GEN_QML} PROPERTIES QT_QML_SINGLETON_TYPE TRUE QT_RESOURCE_ALIAS Tokens.qml)
+set(SHELFKIT_QML Glass SFSymbol TrafficLights)
+list(TRANSFORM SHELFKIT_QML PREPEND qml/ShelfKit/ OUTPUT_VARIABLE SHELFKIT_QML_FILES)
+list(TRANSFORM SHELFKIT_QML_FILES APPEND .qml)
+foreach(f ${SHELFKIT_QML_FILES})
+    get_filename_component(n ${f} NAME)
+    set_source_files_properties(${f} PROPERTIES QT_RESOURCE_ALIAS ${n})
+endforeach()
 
 qt_add_library(shelfkit SHARED)
 qt_add_qml_module(shelfkit
@@ -12,9 +19,7 @@ qt_add_qml_module(shelfkit
     VERSION 1.0
     QML_FILES
         ${SHELFKIT_GEN_QML}
-        qml/ShelfKit/Glass.qml
-        qml/ShelfKit/SFSymbol.qml
-        qml/ShelfKit/TrafficLights.qml
+        ${SHELFKIT_QML_FILES}
     SOURCES
         src/assetpaths.h src/assetpaths.cpp
 )
@@ -22,6 +27,6 @@ add_dependencies(shelfkit shelf_tokens)
 target_include_directories(shelfkit PUBLIC ${SHELF_GEN_DIR}/cpp ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(shelfkit PUBLIC Qt6::Quick Qt6::Qml)
 install(TARGETS shelfkit ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
-install(DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/ShelfKit/ DESTINATION ${KDE_INSTALL_QMLDIR}/ShelfKit
+install(DIRECTORY ${QT_QML_OUTPUT_DIRECTORY}/ShelfKit/ DESTINATION ${KDE_INSTALL_QMLDIR}/ShelfKit
         FILES_MATCHING PATTERN "qmldir" PATTERN "*.qmltypes")
 install(TARGETS shelfkitplugin DESTINATION ${KDE_INSTALL_QMLDIR}/ShelfKit)

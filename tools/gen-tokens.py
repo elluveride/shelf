@@ -135,10 +135,14 @@ def gen_qml(t: dict, colors: dict) -> str:
           f"    readonly property int genieDuration: {m['genieMs']}",
           f"    readonly property int dockMagnificationNeighbours: {m['dockMagnificationNeighbours']}", ""]
     ty = t["typography"]
-    L += [f"    readonly property string fontFamily: \"{ty['family']}\"",
-          f"    readonly property string fontFamilyRounded: \"{ty['familyRounded']}\"",
-          f"    readonly property string fontFamilyMono: \"{ty['familyMono']}\"",
-          f"    readonly property string fontFamilySerif: \"{ty['familySerif']}\""]
+    fb = ty["fallback"]
+    L += ["    // Apple fonts come from the local asset pack; FOSS fallbacks keep the UI sane without it (4.1).",
+          "    readonly property var _families: Qt.fontFamilies()",
+          "    function _pick(want, fallback) { return _families.indexOf(want) >= 0 ? want : fallback }",
+          f"    readonly property string fontFamily: _pick(\"{ty['family']}\", \"{fb['family']}\")",
+          f"    readonly property string fontFamilyRounded: _pick(\"{ty['familyRounded']}\", fontFamily)",
+          f"    readonly property string fontFamilyMono: _pick(\"{ty['familyMono']}\", \"{fb['familyMono']}\")",
+          f"    readonly property string fontFamilySerif: _pick(\"{ty['familySerif']}\", \"serif\")"]
     weights = {"regular": "Font.Normal", "medium": "Font.Medium", "semibold": "Font.DemiBold", "bold": "Font.Bold"}
     for role, r in ty["roles"].items():
         L.append(f"    readonly property font {role}Font: Qt.font({{ family: fontFamily, pixelSize: {r['size']}, weight: {weights[r['weight']]} }})")

@@ -14,6 +14,9 @@ include(FeatureSummary)
 
 find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 DBus)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+qt_standard_project_setup(REQUIRES 6.8)
+# QML modules land next to the binaries, which is on the default import path, so build/bin/shelf-shell runs uninstalled.
+set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
 option(SHELF_BUILD_SHELL "Build shelf-shell" ON)
 option(SHELF_BUILD_KWIN "Build KWin effects/decoration (needs kwin dev headers)" OFF)

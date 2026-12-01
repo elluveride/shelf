@@ -4,6 +4,8 @@
 #include <LayerShellQt/window.h>
 
 #include <QCommandLineParser>
+#include <QDir>
+#include <QTimer>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -40,7 +42,7 @@ public:
                                               : LayerShellQt::Window::LayerTop);
         lw->setKeyboardInteractivity(keyboard ? LayerShellQt::Window::KeyboardInteractivityOnDemand
                                               : LayerShellQt::Window::KeyboardInteractivityNone);
-        lw->setScreenConfiguration(LayerShellQt::Window::ScreenFromQWindow);
+        // Screen follows QWindow::screen() (set per screen by Main.qml's Instantiator).
     }
 
 private:
@@ -61,6 +63,9 @@ int main(int argc, char *argv[])
     p.addHelpOption();
     QCommandLineOption windowed(u"windowed"_qs, u"Run surfaces as normal windows (development)."_qs);
     p.addOption(windowed);
+    QCommandLineOption grab(u"grab"_qs, u"Save every surface as PNG into <dir> after 1.5 s, then exit (dev/visual tests)."_qs,
+                            u"dir"_qs);
+    p.addOption(grab);
     p.process(app);
 
     QQmlApplicationEngine engine;
@@ -70,6 +75,25 @@ int main(int argc, char *argv[])
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule(u"ShelfShell"_qs, u"Main"_qs);
+
+    if (p.isSet(grab)) {
+        const QString dir = p.value(grab);
+        QDir().mkpath(dir);
+        QTimer::singleShot(1500, &app, [dir] {
+            int i = 0, saved = 0;
+            for (QWindow *w : QGuiApplication::topLevelWindows()) {
+                auto *qw = qobject_cast<QQuickWindow *>(w);
+                if (!qw || !qw->isVisible())
+                    continue;
+                const QString file = QStringLiteral("%1/%2-%3.png").arg(dir, qw->title()).arg(i++);
+                if (qw->grabWindow().save(file)) {
+                    qInfo("grabbed %s (%dx%d)", qPrintable(file), qw->width(), qw->height());
+                    ++saved;
+                }
+            }
+            QCoreApplication::exit(saved ? 0 : 3);
+        });
+    }
     return app.exec();
 }
 
