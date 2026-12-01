@@ -28,6 +28,7 @@ class ShellState : public QObject
     Q_PROPERTY(int hudSerial READ hudSerial NOTIFY hudChanged)
     Q_PROPERTY(QString openMenu READ openMenu WRITE setOpenMenu NOTIFY openMenuChanged)
     Q_PROPERTY(qreal menuX MEMBER m_menuX NOTIFY menuXChanged)
+    Q_PROPERTY(QString confirmSession READ confirmSession NOTIFY confirmSessionChanged)
     // openMenu == "context": a context menu (Dock, desktop) with these items at contextPos (screen coords);
     // contextUp opens it upward from the point (Dock menus sit above the icon).
     Q_PROPERTY(QVariantList contextItems MEMBER m_contextItems NOTIFY menuXChanged)
@@ -58,6 +59,7 @@ public:
     qreal hudValue() const { return m_hudValue; }
     int hudSerial() const { return m_hudSerial; }
     QString openMenu() const { return m_menu; }
+    QString confirmSession() const { return m_confirm; }
     QString activeApp() const { return m_app; }
     bool dark() const { return m_dark; }
     bool demo() const;
@@ -85,6 +87,11 @@ public Q_SLOTS:
     Q_SCRIPTABLE void CloseAll();
     // Points ~/.cache/shelf/lock-wallpaper at the current wallpaper (the lock screen can't load ShelfKit).
     Q_INVOKABLE void publishWallpaper(const QUrl &url);
+    // Apple-menu session actions (5.1). lock/sleep act at once; restart/shutdown/logout set confirmSession and the
+    // confirmation dialog calls commitSession() (or the 60 s timer does, as on macOS).
+    Q_INVOKABLE void sessionAction(const QString &action);
+    Q_INVOKABLE void commitSession();
+    Q_INVOKABLE void cancelSession() { if (!m_confirm.isEmpty()) { m_confirm.clear(); Q_EMIT confirmSessionChanged(); } }
     Q_INVOKABLE void openContextMenu(const QVariantList &items, qreal x, qreal y, bool up)
     {
         CloseAll();
@@ -99,6 +106,7 @@ public Q_SLOTS:
     Q_SCRIPTABLE void ToggleApps() { setAppsOpen(!m_apps); }
     Q_SCRIPTABLE void Screenshot(int kind) { Q_EMIT screenshotRequested(kind); }
     Q_SCRIPTABLE void DockMenu(const QString &appId) { Q_EMIT dockMenuRequested(appId); }
+    Q_SCRIPTABLE void Session(const QString &action) { sessionAction(action); }
     Q_SCRIPTABLE void SwitcherNext();
     Q_SCRIPTABLE void SwitcherPrev();
     Q_SCRIPTABLE void SwitcherCommit();
@@ -124,6 +132,7 @@ Q_SIGNALS:
     // Media keys (registered with KGlobalAccel; QML applies them to SystemStatus and shows the HUD)
     void mediaKey(const QString &key);
     void openMenuChanged();
+    void confirmSessionChanged();
     void menuXChanged();
     void activeAppChanged();
     void darkChanged();
@@ -143,6 +152,7 @@ private:
     QString m_query;
     QString m_menu;
     qreal m_menuX = 0;
+    QString m_confirm;
     QVariantList m_contextItems;
     QPointF m_contextPos;
     bool m_contextUp = false;

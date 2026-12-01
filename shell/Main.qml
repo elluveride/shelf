@@ -50,6 +50,7 @@ QtObject {
     property Hud hud: Hud { screen: Qt.application.screens[0] }
     property Switcher switcher: Switcher { screen: Qt.application.screens[0] }
     property AppsView appsView: AppsView { screen: Qt.application.screens[0] }
+    property SessionDialog sessionDialog: SessionDialog { screen: Qt.application.screens[0] }
     property RegionSelector regionSelector: RegionSelector { screen: Qt.application.screens[0] }
     property Thumbnail screenshotThumb: Thumbnail { screen: Qt.application.screens[0] }
     property Connections screenshotKeys: Connections {

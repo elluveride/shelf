@@ -26,6 +26,7 @@ qt_add_qml_module(shelf-shell
         switcher/Switcher.qml
         apps/AppsView.qml apps/AppCell.qml apps/CategoryTile.qml
         screenshot/RegionSelector.qml screenshot/Thumbnail.qml
+        session/SessionDialog.qml
 )
 enable_language(C)   # wayland-scanner's private-code is C
 find_package(Qt6 REQUIRED COMPONENTS WaylandClient WaylandClientPrivate)

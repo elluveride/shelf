@@ -25,7 +25,7 @@ for sc in "${SCEN[@]}"; do
   case $s in dark-*) args+=(--dark); s=${s#dark-};; esac
   notify=0; kate=""
   case $s in kate|switcher|kate-dockmenu) kate=open;; kate-menu*) kate=${s#kate-menu}; kate=${kate#:}; kate=${kate:-1};; esac
-  case $s in kate*) ;; switcher) ;; shot3) ;; dockmenu) ;; apps) args+=(--open apps);; apps:*) args+=(--open "$s");; banner) notify=1;; nc) notify=1; args+=(--open nc);; desktop) ;; app) ;; *) args+=(--open "$s");; esac
+  case $s in kate*) ;; switcher) ;; shot3) ;; dockmenu) ;; restart) ;; apps) args+=(--open apps);; apps:*) args+=(--open "$s");; banner) notify=1;; nc) notify=1; args+=(--open nc);; desktop) ;; app) ;; *) args+=(--open "$s");; esac
   dbus-run-session -- bash -c '
     OUT=$0; SRC=$1; BUILD=$2; NAME=$3; W=$4; H=$5; APP=$6; NOTIFY=$7; KATE=$8; shift 8
     kwin_wayland --virtual --width $W --height $H --socket shot > "$OUT/kwin-$NAME.log" 2>&1 &
@@ -52,6 +52,7 @@ for sc in "${SCEN[@]}"; do
     fi
     [ "$APP" = 1 ] && { sleep 1.5; /usr/lib/qt6/bin/qml "$SRC/tools/dev/glass-apps.qml" > "$OUT/app-$NAME.log" 2>&1 & }
     sleep 4
+    case $NAME in *restart*) gdbus call --session --dest org.shelf.Shell --object-path /Shell --method org.shelf.Shell.Session restart >/dev/null; sleep 1;; esac
     case $NAME in *dockmenu*)
       DM=org.shelf.terminal; [ -n "$KATE" ] && DM=org.kde.kate
       gdbus call --session --dest org.shelf.Shell --object-path /Shell --method org.shelf.Shell.DockMenu "$DM" > "$OUT/dockmenu-$NAME.txt" 2>&1; sleep 1

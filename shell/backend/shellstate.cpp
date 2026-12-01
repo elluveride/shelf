@@ -1,4 +1,6 @@
 #include "shellstate.h"
+#include <QDBusPendingCall>
+#include <QDBusMessage>
 #include <QFileInfo>
 
 #include <KGlobalAccel>
@@ -65,6 +67,8 @@ void ShellState::registerShortcuts()
         {"control-center", "Control Center", QKeySequence(), [this] { ToggleControlCenter(); }},
         {"notification-center", "Notification Center", QKeySequence(), [this] { ToggleNotificationCenter(); }},
         {"apps", "Apps", QKeySequence(Qt::Key_LaunchB), [this] { ToggleApps(); }},   // Launchpad key; F4 per spec is opt-in (steals F4 from apps)
+        {"lock-screen", "Lock Screen", QKeySequence(Qt::META | Qt::CTRL | Qt::Key_Q), [this] { sessionAction(QStringLiteral("lock")); }},
+        {"log-out", "Log Out", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Q), [this] { sessionAction(QStringLiteral("logout")); }},
         {"screenshot-screen", "Save picture of screen", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_3), [this] { Q_EMIT screenshotRequested(3); }},
         {"screenshot-area", "Save picture of selected area", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_4), [this] { Q_EMIT screenshotRequested(4); }},
         {"screenshot-print", "Screenshot (Print key)", QKeySequence(Qt::Key_Print), [this] { Q_EMIT screenshotRequested(3); }},
@@ -365,4 +369,38 @@ void ShellState::publishWallpaper(const QUrl &url)
         return;
     QFile::remove(link);   // our own symlink in our own cache dir
     QFile::link(target, link);
+}
+
+void ShellState::sessionAction(const QString &action)
+{
+    CloseAll();
+    if (action == QLatin1String("lock")) {
+        // org.freedesktop.ScreenSaver is served by KWin's screen locker (ksld); kscreenlocker_greet shows our theme
+        QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("/ScreenSaver"),
+            QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("Lock")));
+    } else if (action == QLatin1String("sleep")) {
+        auto m = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1"),
+                                                QStringLiteral("org.freedesktop.login1.Manager"), QStringLiteral("Suspend"));
+        m << false;   // not interactive: polkit decides, no auth prompt
+        QDBusConnection::systemBus().asyncCall(m);
+    } else if (action == QLatin1String("restart") || action == QLatin1String("shutdown") || action == QLatin1String("logout")) {
+        m_confirm = action;
+        Q_EMIT confirmSessionChanged();
+    }
+}
+
+void ShellState::commitSession()
+{
+    const QString a = m_confirm;
+    m_confirm.clear();
+    Q_EMIT confirmSessionChanged();
+    // ksmserver closes apps (they may still cancel, e.g. unsaved documents) and then logs out / reboots / halts
+    const QString method = a == QLatin1String("restart") ? QStringLiteral("logoutAndReboot")
+                         : a == QLatin1String("shutdown") ? QStringLiteral("logoutAndShutdown")
+                         : a == QLatin1String("logout") ? QStringLiteral("logout") : QString();
+    if (method.isEmpty())
+        return;
+    QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(
+        QStringLiteral("org.kde.Shutdown"), QStringLiteral("/Shutdown"), QStringLiteral("org.kde.Shutdown"), method));
 }
