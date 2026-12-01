@@ -9,7 +9,8 @@ export SHELF_SESSION=1
 export XDG_CURRENT_DESKTOP=KDE        # KDE portals + appmenu pipeline; Shelf identifies via SHELF_SESSION
 export XDG_SESSION_DESKTOP=shelf
 export DESKTOP_SESSION=shelf
-export QT_QUICK_CONTROLS_STYLE=ShelfKit
+# NOT QT_QUICK_CONTROLS_STYLE=ShelfKit: ShelfKit isn't a Controls style yet, and an unknown style makes every
+# QtQuick Controls / Kirigami app fail to load (verified). Set it once ShelfKit ships QtQuick.Controls.ShelfKit (M4).
 export XCURSOR_THEME=Shelf
 export XCURSOR_SIZE=24
 # Mac-like stem weight (IDEA.md 4.2)
@@ -19,7 +20,7 @@ export XDG_CONFIG_DIRS="${XDG_CONFIG_HOME:-$HOME/.config}/shelf/xdg:/etc/xdg/she
 
 # The systemd user manager outlives a session; push our env in so unit Conditions see it.
 # shelf-session-cleanup.service unsets it again at logout so a later plain-Plasma login is unaffected.
-systemctl --user import-environment SHELF_SESSION XDG_CONFIG_DIRS QT_QUICK_CONTROLS_STYLE XCURSOR_THEME FREETYPE_PROPERTIES 2>/dev/null
+systemctl --user import-environment SHELF_SESSION XDG_CONFIG_DIRS XCURSOR_THEME FREETYPE_PROPERTIES 2>/dev/null
 dbus-update-activation-environment --systemd SHELF_SESSION 2>/dev/null
 
 # First run (asset import, config backup + Shelf-owned keys). Idempotent; exits fast once done.

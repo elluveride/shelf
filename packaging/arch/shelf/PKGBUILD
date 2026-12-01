@@ -1,6 +1,6 @@
 # Maintainer: Tanner Campbell
 # Split package for the Shelf desktop. Built from the local checkout (private repo, never published).
-# M0 subset: shelfkit, shelf-shell, shelf-session, shelf-themes, shelf-tools, shelf-keyd + meta shelf-desktop.
+# Packages: shelfkit, shelf-shell, shelf-kwin, shelf-session, shelf-themes, shelf-tools, shelf-keyd + meta shelf-desktop.
 pkgbase=shelf
 pkgname=(shelfkit shelf-shell shelf-kwin shelf-session shelf-themes shelf-tools shelf-keyd shelf-desktop)
 pkgver=0.1.0
@@ -8,7 +8,9 @@ pkgrel=1
 arch=(x86_64)
 url="https://example.invalid/shelf"   # private
 license=(custom:private)
-makedepends=(cmake extra-cmake-modules ninja python qt6-base qt6-declarative qt6-tools layer-shell-qt kwin kdecoration vulkan-headers)
+makedepends=(cmake extra-cmake-modules ninja python qt6-base qt6-declarative qt6-tools qt6-svg qt6-wayland
+             plasma-wayland-protocols layer-shell-qt kwin kdecoration kglobalaccel kwindowsystem vulkan-headers)
+checkdepends=(keyd nodejs)
 source=()
 _src="$(git -C "$startdir" rev-parse --show-toplevel 2>/dev/null || realpath "$startdir/../../..")"
 
@@ -34,14 +36,17 @@ _take() {  # _take <path-under-/usr...>
 
 package_shelfkit() {
   pkgdesc="Shelf UI toolkit (QML + C++)"
-  depends=(qt6-base qt6-declarative)
+  depends=(qt6-base qt6-declarative qt6-svg)
   _install_component
   _take /usr/lib/libshelfkit.so /usr/lib/qt6/qml/ShelfKit
 }
 
 package_shelf-shell() {
   pkgdesc="Shelf shell: menu bar, Dock, Spotlight, Control Center, notifications"
-  depends=(shelfkit layer-shell-qt kwin)
+  depends=(shelfkit layer-shell-qt kwin qt6-wayland kglobalaccel kwindowsystem)
+  optdepends=('networkmanager: Wi-Fi status and toggle' 'bluez-utils: Bluetooth toggle'
+              'wireplumber: volume (wpctl)' 'brightnessctl: built-in display brightness'
+              'pipewire: sounds (pw-play)' 'plasma-integration: global menu export for Qt apps')
   _install_component
   _take /usr/bin/shelf-shell
 }
@@ -59,7 +64,7 @@ package_shelf-session() {
   pkgdesc="Shelf Wayland session wiring (non-destructive; Plasma and Hyprland sessions unaffected)"
   depends=(plasma-workspace kwin)
   _install_component
-  _take /usr/bin/startshelf /usr/share/wayland-sessions/shelf.desktop \
+  _take /usr/bin/startshelf /usr/bin/shelf-firstrun /usr/share/wayland-sessions/shelf.desktop \
         /usr/lib/systemd/user/shelf-shell.service /usr/lib/systemd/user/shelf-agent.service \
         /usr/lib/systemd/user/shelf-session-cleanup.service \
         /usr/lib/systemd/user/plasma-plasmashell.service.d /usr/lib/systemd/user/plasma-krunner.service.d \
@@ -75,11 +80,11 @@ package_shelf-themes() {
 
 package_shelf-tools() {
   pkgdesc="shelf-assets importer and GPU switch helpers"
-  depends=(python)
+  depends=(python python-pillow python-numpy)   # placeholders.py draws the FOSS stand-in assets
   optdepends=('7zip: extract fonts from Apple .dmg' 'xorg-xcursorgen: build cursor theme'
-              'python-pillow: convert .icns' 'libheif: convert HEIC wallpapers' 'ffmpeg: convert sounds')
+              'libheif: convert HEIC wallpapers' 'ffmpeg: convert sounds and make placeholder tones')
   _install_component
-  _take /usr/bin/shelf-assets /usr/bin/shelf_assets.py /usr/bin/shelf-gpu-verify
+  _take /usr/bin/shelf-assets /usr/bin/shelf_assets.py /usr/bin/shelf-gpu-verify /usr/lib/shelf/placeholders.py
   install -Dm755 "$_src/tools/gpu/shelf-gpu-switch" "$pkgdir/usr/bin/shelf-gpu-switch"
 }
 

@@ -79,6 +79,7 @@ public Q_SLOTS:
     Q_SCRIPTABLE void ToggleNotificationCenter();
     // Cmd+Tab (5.3). Next/Prev open the switcher on first use; Commit activates the selection; Cancel closes.
     Q_SCRIPTABLE void ToggleApps() { setAppsOpen(!m_apps); }
+    Q_SCRIPTABLE void Screenshot(int kind) { Q_EMIT screenshotRequested(kind); }
     Q_SCRIPTABLE void SwitcherNext();
     Q_SCRIPTABLE void SwitcherPrev();
     Q_SCRIPTABLE void SwitcherCommit();
@@ -95,6 +96,7 @@ Q_SIGNALS:
     void notificationCenterOpenChanged();
     void hudChanged();
     void menuStepRequested(int delta);
+    void screenshotRequested(int kind);   // 3 = screen, 4 = area (Cmd+Shift+3/4)
     void switcherChanged();
     void appsOpenChanged();
     void switcherCommitted(int index);   // QML maps the index to an app and activates it

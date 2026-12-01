@@ -7,7 +7,7 @@ ConditionEnvironment=SHELF_SESSION=1
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/bin/true
-ExecStop=/usr/bin/systemctl --user unset-environment SHELF_SESSION XDG_CONFIG_DIRS QT_QUICK_CONTROLS_STYLE XCURSOR_THEME FREETYPE_PROPERTIES
+ExecStop=/usr/bin/systemctl --user unset-environment SHELF_SESSION XDG_CONFIG_DIRS XCURSOR_THEME FREETYPE_PROPERTIES
 
 [Install]
 WantedBy=plasma-workspace.target

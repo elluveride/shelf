@@ -48,6 +48,16 @@ QtObject {
     property Hud hud: Hud { screen: Qt.application.screens[0] }
     property Switcher switcher: Switcher { screen: Qt.application.screens[0] }
     property AppsView appsView: AppsView { screen: Qt.application.screens[0] }
+    property RegionSelector regionSelector: RegionSelector { screen: Qt.application.screens[0] }
+    property Thumbnail screenshotThumb: Thumbnail { screen: Qt.application.screens[0] }
+    property Connections screenshotKeys: Connections {
+        target: ShellState
+        function onScreenshotRequested(kind) {
+            ShellState.CloseAll()
+            if (kind === 4) Screenshots.beginSelection()
+            else Screenshots.captureScreen()
+        }
+    }
 
     // Media keys: 16 steps like macOS; the HUD shows the new value.
     property Connections keys: Connections {

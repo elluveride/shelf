@@ -1,4 +1,5 @@
 """Tests for tools/gen-tokens.py and tools/shelf_assets.py. Run: python3 -m unittest discover tools/tests"""
+import importlib.machinery
 import importlib.util
 import json
 import os
@@ -128,6 +129,28 @@ class ShelfAssets(unittest.TestCase):
         e = self.sa.load_manifest()["sounds/screenshot"]
         self.assertEqual(e.status, "converted", e.note)
         self.assertTrue(any(o.endswith("shelf-screenshot.oga") for o in e.outputs))
+
+
+class FirstRun(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("shelf_firstrun", REPO / "session" / "shelf-firstrun",
+                                                      loader=importlib.machinery.SourceFileLoader("shelf_firstrun", str(REPO / "session" / "shelf-firstrun")))
+        self.fr = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.fr)
+
+    def test_kwinrc_conflicts(self):
+        with tempfile.TemporaryDirectory() as td:
+            rc = Path(td) / "kwinrc"
+            self.assertEqual(self.fr.kwinrc_conflicts(rc), [])            # no file: nothing to report
+            rc.write_text("[Plugins]\nblurEnabled=true\nshelf-glassEnabled=true\n\n"
+                          "[org.kde.kdecoration2]\nlibrary=org.kde.breeze\n[Desktops]\nNumber=4\n")
+            c = self.fr.kwinrc_conflicts(rc)
+            self.assertEqual(len(c), 2, c)
+            self.assertTrue(any("blurEnabled=true" in x for x in c))
+            self.assertTrue(any("org.kde.breeze" in x for x in c))
+            before = rc.read_text()
+            self.fr.kwinrc_conflicts(rc)
+            self.assertEqual(rc.read_text(), before)                      # never rewrites the owner's file
 
 
 if __name__ == "__main__":

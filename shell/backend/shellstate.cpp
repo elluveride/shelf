@@ -64,6 +64,9 @@ void ShellState::registerShortcuts()
         {"control-center", "Control Center", QKeySequence(), [this] { ToggleControlCenter(); }},
         {"notification-center", "Notification Center", QKeySequence(), [this] { ToggleNotificationCenter(); }},
         {"apps", "Apps", QKeySequence(Qt::Key_LaunchB), [this] { ToggleApps(); }},   // Launchpad key; F4 per spec is opt-in (steals F4 from apps)
+        {"screenshot-screen", "Save picture of screen", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_3), [this] { Q_EMIT screenshotRequested(3); }},
+        {"screenshot-area", "Save picture of selected area", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_4), [this] { Q_EMIT screenshotRequested(4); }},
+        {"screenshot-print", "Screenshot (Print key)", QKeySequence(Qt::Key_Print), [this] { Q_EMIT screenshotRequested(3); }},
         {"switcher-next", "Application Switcher", QKeySequence(Qt::META | Qt::Key_Tab), [this] { SwitcherNext(); }},
         {"switcher-prev", "Application Switcher (reverse)", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Backtab), [this] { SwitcherPrev(); }},
         {"volume-up", "Volume Up", QKeySequence(Qt::Key_VolumeUp), [this] { Q_EMIT mediaKey(QStringLiteral("volume-up")); }},

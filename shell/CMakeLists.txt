@@ -10,6 +10,7 @@ qt_add_qml_module(shelf-shell
         backend/notifications.h backend/notifications.cpp
         backend/windows.h backend/windows.cpp
         backend/appmenu.h backend/appmenu.cpp
+        backend/screenshots.h backend/screenshots.cpp
     QML_FILES
         Main.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
@@ -23,6 +24,7 @@ qt_add_qml_module(shelf-shell
         hud/Hud.qml
         switcher/Switcher.qml
         apps/AppsView.qml apps/AppCell.qml apps/CategoryTile.qml
+        screenshot/RegionSelector.qml screenshot/Thumbnail.qml
 )
 enable_language(C)   # wayland-scanner's private-code is C
 find_package(Qt6 REQUIRED COMPONENTS WaylandClient WaylandClientPrivate)
@@ -48,6 +50,11 @@ if(BUILD_TESTING)
     set_target_properties(tst_appmenu PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_appmenu PRIVATE Qt6::Test Qt6::Qml Qt6::DBus)
     add_test(NAME shell-appmenu COMMAND tst_appmenu)
+    add_executable(tst_screenshots tests/tst_screenshots.cpp backend/screenshots.cpp)
+    target_include_directories(tst_screenshots PRIVATE backend)
+    set_target_properties(tst_screenshots PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_screenshots PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus)
+    add_test(NAME shell-screenshots COMMAND tst_screenshots)
     target_include_directories(tst_apps PRIVATE backend)
     set_target_properties(tst_apps PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_apps PRIVATE Qt6::Test Qt6::Qml Qt6::Gui)

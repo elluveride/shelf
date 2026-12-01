@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""shelf-firstrun: idempotent session-start checks for the Shelf session (IDEA.md 9.3).
+
+Never modifies files the owner already has. It only:
+  1. generates FOSS placeholder assets (wallpapers, icons, sounds) when no asset pack and no placeholders exist;
+  2. reports ~/.config/kwinrc keys that override Shelf's session defaults (they win over /etc/xdg/shelf/kwinrc in
+     KConfig's cascade), so the owner can decide; nothing is rewritten;
+  3. reports whether keyd is installed / the Shelf keyd config is active (enabling it is a system-wide change).
+Output goes to stdout (journal when run from startshelf). `--json` prints the same as JSON.
+"""
+from __future__ import annotations
+
+import configparser
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config"))
+DATA = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local/share"))
+STAMP = DATA / "shelf" / "firstrun.done"
+
+# key -> value Shelf needs (from session/xdg/kwinrc)
+SHELF_KWIN = {
+    ("Plugins", "shelf-glassEnabled"): "true",
+    ("Plugins", "blurEnabled"): "false",
+    ("org.kde.kdecoration2", "library"): "org.shelf.decoration",
+}
+
+
+def kwinrc_conflicts(path: Path) -> list[str]:
+    if not path.exists():
+        return []
+    cp = configparser.RawConfigParser(strict=False, interpolation=None)
+    cp.optionxform = str  # keys are case-sensitive in KConfig
+    try:
+        cp.read(path, encoding="utf-8")
+    except configparser.Error as e:
+        return [f"could not parse {path}: {e}"]
+    out = []
+    for (group, key), want in SHELF_KWIN.items():
+        if cp.has_option(group, key) and cp.get(group, key).strip() != want:
+            out.append(f"[{group}] {key}={cp.get(group, key).strip()} (Shelf needs {want})")
+    return out
+
+
+def placeholders_needed() -> bool:
+    pack = Path(os.environ.get("SHELF_ASSETS", DATA / "shelf/apple-assets"))
+    ph = Path(os.environ.get("SHELF_PLACEHOLDERS", DATA / "shelf/placeholders"))
+    return not (pack / "manifest.toml").exists() and not (ph / "wallpapers").exists()
+
+
+def main(argv: list[str]) -> int:
+    report: dict[str, object] = {}
+    if placeholders_needed():
+        gen = shutil.which("shelf-placeholders") or "/usr/lib/shelf/placeholders.py"
+        if Path(gen).exists() or shutil.which(gen):
+            r = subprocess.run([sys.executable, gen] if gen.endswith(".py") else [gen], capture_output=True, text=True)
+            report["placeholders"] = "generated" if r.returncode == 0 else f"failed: {r.stderr.strip()[-200:]}"
+        else:
+            report["placeholders"] = "missing generator"
+    else:
+        report["placeholders"] = "present"
+
+    conflicts = kwinrc_conflicts(CONFIG / "kwinrc")
+    report["kwinrc_conflicts"] = conflicts
+
+    keyd = shutil.which("keyd")
+    report["keyd"] = ("active" if Path("/etc/keyd/shelf.conf").exists() else "installed, Shelf layout not enabled") if keyd else "not installed"
+
+    if "--json" in argv:
+        print(json.dumps(report, indent=1))
+    else:
+        print(f"shelf-firstrun: placeholders {report['placeholders']}; keyd {report['keyd']}")
+        for c in conflicts:
+            print(f"shelf-firstrun: WARNING ~/.config/kwinrc overrides Shelf: {c}")
+    STAMP.parent.mkdir(parents=True, exist_ok=True)
+    STAMP.write_text(json.dumps(report))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
