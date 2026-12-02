@@ -73,6 +73,12 @@ for sc in "${SCEN[@]}"; do
       ;; esac
     case $NAME in *shot3*) for i in 1 2; do gdbus call --session --dest org.shelf.Shell --object-path /Shell --method org.shelf.Shell.Screenshot 3 >/dev/null; sleep 1.2; done;; esac
     case $NAME in *switcher*) gdbus call --session --dest org.shelf.Shell --object-path /Shell --method org.shelf.Shell.SwitcherNext >/dev/null; sleep 1;; esac
+    # SHOT_INPUT="move 400 300 click ..." drives the real pointer/keyboard first (tools/dev/fakeinput)
+    if [ -n "${SHOT_INPUT:-}" ]; then
+      [ -x "$BUILD/bin/shelf-fakeinput" ] || bash "$SRC/tools/dev/fakeinput/build.sh" "$BUILD/bin/shelf-fakeinput" >/dev/null
+      WAYLAND_DISPLAY=shot "$BUILD/bin/shelf-fakeinput" $SHOT_INPUT > "$OUT/input-$NAME.txt" 2>&1
+      sleep "${SHOT_INPUT_SETTLE:-0.6}"
+    fi
     python3 "$SRC/tools/dev/kwin-capture.py" "$OUT/$NAME.png" > "$OUT/cap-$NAME.txt" 2>&1
     if ! kill -0 $SP 2>/dev/null; then wait $SP; echo "SHELL DIED (exit $?)" >> "$OUT/cap-$NAME.txt"; fi
     [ -n "${KTP:-}" ] && kill $KTP 2>/dev/null; kill $SP 2>/dev/null; sleep 0.3; kill $KP

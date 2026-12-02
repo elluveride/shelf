@@ -40,7 +40,11 @@ Item {
         id: bubble
         parent: it.bubbleParent
         visible: ma.containsMouse && !ma.pressed && ShellState.openMenu !== "context"
-        readonly property point at: it.mapToItem(it.bubbleParent, it.width / 2, 0)
+        onVisibleChanged: if (visible) place()
+
+        // mapToItem isn't reactive (and the compiler drops dependency-only operands), so place it when it appears
+        property point at
+        function place() { at = it.mapToItem(it.bubbleParent, it.width / 2, 0) }
         x: Math.max(2, Math.min(parent.width - width - 2, at.x - width / 2))
         y: at.y - height - 12
         width: name.implicitWidth + 20
