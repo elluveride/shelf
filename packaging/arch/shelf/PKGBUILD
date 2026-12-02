@@ -71,7 +71,7 @@ package_shelf-session() {
         /usr/lib/systemd/user/shelf-shell.service /usr/lib/systemd/user/shelf-agent.service \
         /usr/lib/systemd/user/shelf-session-cleanup.service \
         /usr/lib/systemd/user/plasma-plasmashell.service.d /usr/lib/systemd/user/plasma-krunner.service.d \
-        /etc/xdg/shelf/kwinrc
+        /etc/xdg/shelf/kwinrc /etc/xdg/shelf/kdeglobals
 }
 
 package_shelf-themes() {

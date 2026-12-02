@@ -8,6 +8,10 @@ add_custom_command(
 add_custom_target(shelf-session-kwinrc ALL DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/kwinrc)
 add_dependencies(shelf-session-kwinrc shelf_tokens)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kwinrc DESTINATION ${KDE_INSTALL_SYSCONFDIR}/xdg/shelf)
+# Session kdeglobals = the ShelfDark scheme (Dark is the default appearance). KWin reads window/title-bar colours
+# from kdeglobals when it starts, before the shell runs plasma-apply-colorscheme; without this default the first
+# login opens with light title bars. ~/.config/kdeglobals (written on every appearance switch) still wins.
+install(FILES ${SHELF_GEN_DIR}/colorschemes/ShelfDark.colors DESTINATION ${KDE_INSTALL_SYSCONFDIR}/xdg/shelf RENAME kdeglobals)
 install(FILES shelf.desktop DESTINATION ${KDE_INSTALL_DATADIR}/wayland-sessions)
 install(FILES systemd/shelf-shell.service systemd/shelf-agent.service systemd/shelf-session-cleanup.service
         DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR})
