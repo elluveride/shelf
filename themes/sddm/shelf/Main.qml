@@ -42,6 +42,13 @@ Item {
         capsLock: typeof keyboard !== "undefined" && keyboard.capsLock ? keyboard.capsLock.enabled : false
         showPower: main.primary
         revealed: main.primary
+        // SDDM's keyboard model: the current layout's short name ("us" -> "U.S." style label)
+        inputSource: {
+            if (typeof keyboard === "undefined" || !keyboard.layouts || !keyboard.layouts.length) return ""
+            const l = keyboard.layouts[keyboard.currentLayout]
+            const n = l ? (l.shortName || "") : ""
+            return n === "us" ? "U.S." : n.toUpperCase()
+        }
         // test mode reports no power capabilities; previewPower=true in theme.conf shows the row anyway (screenshots)
         readonly property bool preview: config.previewPower === "true" || config.previewPower === true
         canSuspend: sddm.canSuspend || preview

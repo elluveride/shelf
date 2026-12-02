@@ -20,6 +20,8 @@ Item {
     property bool canReboot: true
     property bool canPowerOff: true
     property bool revealed: true      // lock: false until a key/mouse press (macOS shows only the clock first)
+    property string inputSource: ""   // top-right keyboard layout label, e.g. "U.S."
+    property bool chosen: false       // login with several users: a user was picked from the list
     // outputs
     signal submitted(string password)
     signal userChosen(int index)
@@ -31,11 +33,13 @@ Item {
     readonly property string textFamily: Qt.fontFamilies().indexOf("SF Pro Text") >= 0 ? "SF Pro Text"
                                          : Qt.fontFamilies().indexOf("SF Pro") >= 0 ? "SF Pro" : "sans-serif"
     readonly property var user: users.length ? users[Math.min(currentUser, users.length - 1)] : ({ name: "", realName: "" })
+    // Golden Gate login (ref 10): several users -> a list first; picking one shows the password field
+    readonly property bool picking: showPower && users.length > 1 && !chosen
 
     function failed() { shake.restart(); field.text = ""; field.forceActiveFocus() }
     function focusField() { field.forceActiveFocus() }
 
-    // -- wallpaper: blurred, slightly darkened (macOS lock: strong blur, ~0.9 brightness) --
+    // -- wallpaper: shown sharp, as in Golden Gate's login window (ref 10) --
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {   // shown when no wallpaper is readable (SDDM runs as its own user)
@@ -44,68 +48,77 @@ Item {
             GradientStop { position: 1; color: "#2c2c46" }
         }
     }
-    Image {   // overscanned so the blur never samples past the edge (no dark vignette)
+    Image {
         id: wp
-        anchors { fill: parent; margins: -72 }
+        anchors.fill: parent
         source: root.wallpaper
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
-        sourceSize: Qt.size(Math.max(1, width / 2), Math.max(1, height / 2))   // it gets blurred anyway
+        sourceSize: Qt.size(width, height)
         visible: false
     }
     MultiEffect {
         anchors.fill: wp
         source: wp
         visible: wp.status === Image.Ready
-        blurEnabled: true
-        blurMax: 64
-        blur: root.revealed ? 1.0 : 0.55
-        brightness: -0.06
-        saturation: 0.15
-        Behavior on blur { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+        blurEnabled: false
     }
 
-    // -- date + clock --
-    Column {
+    // -- date + clock (ref 10 @2x, 881 pt tall): short date ~22 pt semibold, baseline 12 % down; the time in
+    //    glass digits (cap height 92 pt, baseline 24 % down): translucent white that takes the wallpaper's colour,
+    //    a bright upper-left edge and a soft lower-right inner shadow --
+    Item {
         id: clock
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: parent.height * 0.075
-        spacing: -4
+        anchors.fill: parent
         property date now: new Date()
         Timer { interval: 1000; running: true; repeat: true; onTriggered: clock.now = new Date() }
+        readonly property string time: { const h = clock.now.getHours() % 12 || 12; return h + ":" + ("0" + clock.now.getMinutes()).slice(-2) }
         Text {
+            id: dateText
             anchors.horizontalCenter: parent.horizontalCenter
-            text: Qt.formatDate(clock.now, "dddd, MMMM d")
-            font { family: root.family; pixelSize: Math.round(root.height * 0.026); weight: Font.DemiBold }
-            color: Qt.rgba(1, 1, 1, 0.88)
+            y: root.height * 0.1205 - baselineOffset
+            text: Qt.formatDate(clock.now, "ddd MMM d")
+            font { family: root.family; pixelSize: Math.round(root.height * 0.0275); weight: Font.DemiBold }
+            color: Qt.rgba(1, 1, 1, 0.62)
         }
-        Text {
+        Item {
+            id: digits
             anchors.horizontalCenter: parent.horizontalCenter
-            // 12-hour clock without AM/PM, as on macOS
-            text: { const h = clock.now.getHours() % 12 || 12; return h + ":" + ("0" + clock.now.getMinutes()).slice(-2) }
-            font { family: root.family; pixelSize: Math.round(root.height * 0.125); weight: Font.Bold }
-            color: Qt.rgba(1, 1, 1, 0.82)
+            readonly property real px: Math.round(root.height * 0.1455)
+            width: face.implicitWidth; height: face.implicitHeight
+            y: root.height * 0.2406 - face.baselineOffset
+            GlassText { x: 1.2; y: 1.6; color: Qt.rgba(0, 0, 0, 0.16) }       // lower-right depth
+            GlassText { x: -0.9; y: -1.0; color: Qt.rgba(1, 1, 1, 0.62) }     // upper-left rim light
+            GlassText { id: face; color: Qt.rgba(1, 1, 1, 0.40) }             // translucent body: the wallpaper tints it
+        }
+        component GlassText: Text {
+            text: clock.time
+            font { family: root.family; pixelSize: digits.px; weight: Font.Bold; letterSpacing: -1 }
         }
     }
 
-    // -- user row (login with several users): avatars across the bottom, the chosen one moves to the pill --
-    Row {
-        id: userRow
-        visible: root.showPower && root.users.length > 1
-        anchors { horizontalCenter: parent.horizontalCenter; bottom: who.top; bottomMargin: 28 }
-        spacing: 26
+    // -- user list (login, several users; ref 10): 44 pt avatars with the name beside them in bold, 58 pt apart,
+    //    centred as a block around 81 % of the height --
+    Column {
+        id: userList
+        visible: root.picking
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: root.height * 0.814 - height / 2
+        spacing: 14
         Repeater {
-            model: userRow.visible ? root.users : []
-            delegate: Column {
+            model: userList.visible ? root.users : []
+            delegate: Row {
                 required property var modelData
                 required property int index
-                spacing: 6
-                opacity: index === root.currentUser ? 1 : 0.6
-                Avatar { size: 44; icon: modelData.icon || ""; label: modelData.realName || modelData.name
-                         anchors.horizontalCenter: parent.horizontalCenter }
-                Text { text: modelData.realName || modelData.name; color: "white"
-                       font { family: root.textFamily; pixelSize: 12 } anchors.horizontalCenter: parent.horizontalCenter }
-                TapHandler { onTapped: root.userChosen(index) }
+                spacing: 11
+                Avatar { size: 44; icon: modelData.icon || ""; label: modelData.realName || modelData.name }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: modelData.realName || modelData.name
+                    font { family: root.textFamily; pixelSize: 15; weight: Font.Bold }
+                    color: "white"
+                }
+                TapHandler { onTapped: { root.userChosen(index); root.chosen = true; root.focusField() } }
             }
         }
     }
@@ -113,8 +126,9 @@ Item {
     // -- avatar, name, password pill --
     Column {
         id: who
-        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: root.showPower ? 150 : 110 }
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Math.round(root.height * 0.11) }
         spacing: 10
+        visible: !root.picking
         opacity: root.revealed ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
 
@@ -130,6 +144,15 @@ Item {
             id: pillWrap
             anchors.horizontalCenter: parent.horizontalCenter
             width: 190; height: 30
+            Rectangle {   // back to the user list
+                visible: root.showPower && root.users.length > 1
+                anchors { right: parent.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                width: 30; height: 30; radius: 15
+                color: backTap.pressed ? Qt.rgba(1, 1, 1, 0.36) : Qt.rgba(1, 1, 1, 0.20)
+                border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.34)
+                Glyph { anchors.centerIn: parent; kind: "back"; size: 13 }
+                TapHandler { id: backTap; onTapped: root.chosen = false }
+            }
             Rectangle {
                 id: pill
                 width: parent.width; height: parent.height
@@ -191,35 +214,56 @@ Item {
         }
     }
 
-    // -- power row (login only) --
+    // -- top right (ref 10): input source, then the power button whose menu has Sleep / Restart / Shut Down --
     Row {
-        visible: root.showPower
-        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 34 }
-        spacing: 40
-        Repeater {
-            model: [ { kind: "sleep", label: "Sleep", ok: root.canSuspend },
-                     { kind: "restart", label: "Restart", ok: root.canReboot },
-                     { kind: "power", label: "Shut Down", ok: root.canPowerOff } ]
-            delegate: Column {
-                required property var modelData
-                visible: modelData.ok
-                spacing: 6
-                Rectangle {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: 38; height: 38; radius: 19
-                    color: tap.pressed ? Qt.rgba(1, 1, 1, 0.38) : hov.hovered ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.18)
-                    border.width: 1
-                    border.color: Qt.rgba(1, 1, 1, 0.28)
-                    Glyph { anchors.centerIn: parent; kind: modelData.kind; size: 18 }
+        id: status
+        anchors { right: parent.right; rightMargin: 26; top: parent.top; topMargin: 4 }
+        height: 22
+        spacing: 14
+        Text {
+            visible: root.inputSource.length > 0
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.inputSource
+            font { family: root.textFamily; pixelSize: 13; weight: Font.Medium }
+            color: "white"
+        }
+        Item {
+            visible: root.showPower
+            width: 22; height: 22
+            Glyph { anchors.centerIn: parent; kind: "power"; size: 15 }
+            TapHandler { onTapped: powerMenu.visible = !powerMenu.visible }
+        }
+    }
+    Rectangle {
+        id: powerMenu
+        visible: false
+        anchors { right: status.right; top: status.bottom; topMargin: 6 }
+        width: 150; height: col.implicitHeight + 10; radius: 10
+        color: Qt.rgba(0.12, 0.12, 0.13, 0.78)
+        border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.18)
+        Column {
+            id: col
+            x: 5; y: 5; width: parent.width - 10
+            Repeater {
+                model: [ { kind: "sleep", label: "Sleep", ok: root.canSuspend },
+                         { kind: "restart", label: "Restart", ok: root.canReboot },
+                         { kind: "power", label: "Shut Down", ok: root.canPowerOff } ]
+                delegate: Rectangle {
+                    required property var modelData
+                    visible: modelData.ok
+                    width: col.width; height: 24; radius: 5
+                    color: hov.hovered ? "#0a84ff" : "transparent"
+                    Text { anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
+                           text: modelData.label + "\u2026"; color: "white"; font { family: root.textFamily; pixelSize: 13 } }
                     HoverHandler { id: hov }
                     TapHandler {
-                        id: tap
-                        onTapped: modelData.kind === "sleep" ? root.sleepRequested()
+                        onTapped: {
+                            powerMenu.visible = false
+                            modelData.kind === "sleep" ? root.sleepRequested()
                                 : modelData.kind === "restart" ? root.restartRequested() : root.shutdownRequested()
+                        }
                     }
                 }
-                Text { text: modelData.label; color: Qt.rgba(1, 1, 1, 0.85); anchors.horizontalCenter: parent.horizontalCenter
-                       font { family: root.textFamily; pixelSize: 12 } }
             }
         }
     }
@@ -285,7 +329,10 @@ Item {
             c.strokeStyle = "white"; c.fillStyle = "white"
             c.lineWidth = Math.max(1.4, s / 10); c.lineCap = "round"; c.lineJoin = "round"
             c.beginPath()
-            if (kind === "arrow") {
+            if (kind === "back") {
+                c.moveTo(s * 0.62, s * 0.18); c.lineTo(s * 0.3, m); c.lineTo(s * 0.62, s * 0.82)
+                c.stroke()
+            } else if (kind === "arrow") {
                 c.moveTo(s * 0.2, m); c.lineTo(s * 0.8, m); c.moveTo(s * 0.52, s * 0.25); c.lineTo(s * 0.8, m); c.lineTo(s * 0.52, s * 0.75)
                 c.stroke()
             } else if (kind === "power") {
