@@ -27,7 +27,7 @@ QtObject {
     }
     readonly property url wallpaper: AssetPaths.wallpaper("golden-gate", Tokens.dark)
     onWallpaperChanged: ShellState.publishWallpaper(wallpaper)
-    Component.onCompleted: ShellState.publishWallpaper(wallpaper)
+    Component.onCompleted: { ShellState.publishWallpaper(wallpaper); if (ShellState.demo) SystemStatus.applyDemo() }
 
     property Instantiator desktops: Instantiator {
         model: Qt.application.screens

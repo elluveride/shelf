@@ -300,6 +300,7 @@ void SystemStatus::readBattery()
 void SystemStatus::refresh()
 {
     readBattery();
+    if (!m_demo) {   // demo owns the network state (seeded by applyDemo, changed by the toggles)
     runAsync(QStringLiteral("nmcli"), {QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("TYPE,STATE,CONNECTION"),
                                        QStringLiteral("device")}, [this](const QString &out) {
         m_ssid.clear();
@@ -316,6 +317,7 @@ void SystemStatus::refresh()
         m_wifiOn = out.trimmed() == u"enabled";
         Q_EMIT changed();
     });
+    }
     runAsync(QStringLiteral("wpctl"), {QStringLiteral("get-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@")}, [this](const QString &out) {
         // "Volume: 0.45 [MUTED]"
         m_volume = out.section(u' ', 1, 1).toDouble();
@@ -328,9 +330,19 @@ void SystemStatus::refresh()
     Q_EMIT changed();
 }
 
+void SystemStatus::applyDemo()
+{
+    m_demo = true;
+    m_wifiOn = true;
+    m_ssid = QStringLiteral("Campbell-5G");
+    Q_EMIT changed();
+}
+
 void SystemStatus::setWifiEnabled(bool on)
 {
     m_wifiOn = on;
+    if (m_demo)
+        m_ssid = on ? QStringLiteral("Campbell-5G") : QString();
     Q_EMIT changed();
     runAsync(QStringLiteral("nmcli"), {QStringLiteral("radio"), QStringLiteral("wifi"), on ? QStringLiteral("on") : QStringLiteral("off")}, nullptr);
 }

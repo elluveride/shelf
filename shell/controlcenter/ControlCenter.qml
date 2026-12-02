@@ -63,9 +63,9 @@ Window {
         CCTile {
             col: 0; row: 0; cols: 2
             CCWide {
-                symbol: SystemStatus.wifiEnabled || ShellState.demo ? "wifi" : "wifi.slash"; title: "Wi-Fi"
-                subtitle: SystemStatus.wifiSsid || (ShellState.demo ? "Campbell-5G" : (SystemStatus.wifiEnabled ? "Not Connected" : "Off"))
-                on: SystemStatus.wifiEnabled || ShellState.demo; ink: cc.ink; ink2: cc.ink2
+                symbol: SystemStatus.wifiEnabled ? "wifi" : "wifi.slash"; title: "Wi-Fi"
+                subtitle: SystemStatus.wifiSsid || (SystemStatus.wifiEnabled ? "Not Connected" : "Off")
+                on: SystemStatus.wifiEnabled; ink: cc.ink; ink2: cc.ink2
                 onToggled: SystemStatus.setWifiEnabled(!SystemStatus.wifiEnabled)
             }
         }

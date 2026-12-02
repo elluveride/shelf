@@ -189,6 +189,9 @@ public:
     qreal brightness() const { return m_brightness; }
 
     Q_INVOKABLE void setWifiEnabled(bool on);
+    // --demo (screenshots, no NetworkManager): seed a connected Wi-Fi once; toggles then behave normally and
+    // refresh() leaves the radio alone (no nmcli to ask).
+    Q_INVOKABLE void applyDemo();
     Q_INVOKABLE void setBluetoothOn(bool on);
     Q_INVOKABLE void setVolume(qreal v);
     Q_INVOKABLE void setBrightness(qreal v);
@@ -204,5 +207,6 @@ private:
     bool m_batteryPresent = false, m_charging = false, m_wifiOn = false, m_ethernet = false, m_bt = false;
     int m_battery = 0;
     QString m_ssid;
+    bool m_demo = false;
     qreal m_volume = 0.5, m_brightness = 0.7;
 };

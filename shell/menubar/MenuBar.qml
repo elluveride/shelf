@@ -124,7 +124,7 @@ Window {
             SFSymbol {
                 anchors.centerIn: parent
                 name: SystemStatus.ethernet && !SystemStatus.wifiSsid ? "cable.connector"
-                      : SystemStatus.wifiEnabled || ShellState.demo ? "wifi" : "wifi.slash"
+                      : SystemStatus.wifiEnabled ? "wifi" : "wifi.slash"
                 color: bar.ink; pointSize: 13
             }
         }
