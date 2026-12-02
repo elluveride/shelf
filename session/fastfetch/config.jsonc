@@ -1,0 +1,76 @@
+// Shelf terminal fastfetch (installed to share/shelf/fastfetch/config.jsonc).
+// Exactly 10 info lines: title, separator, then the 8 modules below. apple.txt is 10 lines tall, so
+// the logo and the stats block are the same height. Every module prints exactly one line:
+//   - showErrors: a module that can't detect anything (no DMI board in a VM, no GPU) prints its error
+//     on its own line instead of vanishing, so the height never shrinks;
+//   - gpu hides integrated GPUs (one discrete card -> one line); disk is limited to "/".
+// Key dots run through the macOS system palette (green -> blue). Glyphs are plain Unicode that
+// SF Mono ships (no Nerd Font icons).
+{
+    "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+    "logo": {
+        "type": "file",
+        "source": "/usr/share/shelf/fastfetch/apple.txt",
+        "color": { "1": "97" },
+        "padding": { "top": 0, "left": 2, "right": 4 }
+    },
+    "display": {
+        "separator": "  ",
+        "showErrors": true,
+        "key": { "width": 10 },
+        "color": { "keys": "1;97", "output": "37", "separator": "90" },
+        "percent": { "type": 9 },
+        "bar": { "char": { "elapsed": "■", "total": "□" } }
+    },
+    "modules": [
+        {
+            "type": "title",
+            "color": { "user": "1;97", "at": "90", "host": "1;38;2;10;132;255" }
+        },
+        {
+            "type": "separator",
+            "string": "─",
+            "outputColor": "90"
+        },
+        {
+            "type": "os",
+            "key": "{#38;2;48;209;88}●{#} OS",
+            "format": "{pretty-name} {arch}"
+        },
+        {
+            "type": "kernel",
+            "key": "{#38;2;255;214;10}●{#} Kernel",
+            "format": "{release}"
+        },
+        {
+            "type": "uptime",
+            "key": "{#38;2;255;159;10}●{#} Uptime"
+        },
+        {
+            "type": "cpu",
+            "key": "{#38;2;255;69;58}●{#} CPU"
+        },
+        {
+            "type": "gpu",
+            "key": "{#38;2;255;55;95}●{#} GPU",
+            "hideType": "integrated",
+            "format": "{name}"
+        },
+        {
+            "type": "board",
+            "key": "{#38;2;191;90;242}●{#} Mobo",
+            "format": "{vendor} {name}"
+        },
+        {
+            "type": "memory",
+            "key": "{#38;2;94;92;230}●{#} RAM",
+            "format": "{used} / {total} ({percentage})"
+        },
+        {
+            "type": "disk",
+            "key": "{#38;2;10;132;255}●{#} Disk",
+            "folders": "/",
+            "format": "{size-used} / {size-total} ({size-percentage}) {filesystem}"
+        }
+    ]
+}

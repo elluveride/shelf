@@ -16,3 +16,7 @@ install(FILES systemd/plasma-plasmashell.service.d/shelf.conf
 install(FILES systemd/plasma-krunner.service.d/shelf.conf
         DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR}/plasma-krunner.service.d)
 install(FILES sddm/shelf.conf DESTINATION ${KDE_INSTALL_LIBDIR}/sddm/sddm.conf.d)
+# Terminal look (session/fastfetch/README.md): fastfetch config + Apple logo, and a fish vendor conf.d snippet
+# that runs it in Shelf sessions only. Vendor dir keeps the user's ~/.config/fish untouched.
+install(FILES fastfetch/config.jsonc fastfetch/apple.txt DESTINATION ${KDE_INSTALL_DATADIR}/shelf/fastfetch)
+install(FILES fish/shelf.fish DESTINATION ${KDE_INSTALL_DATADIR}/fish/vendor_conf.d)

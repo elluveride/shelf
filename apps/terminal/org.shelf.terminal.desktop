@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=Terminal
+GenericName=Terminal Emulator
+Comment=Use the command line
+Exec=shelf-terminal
+TryExec=shelf-terminal
+Icon=utilities-terminal
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.shelf.terminal
+Categories=Qt;System;TerminalEmulator;
+Keywords=shell;prompt;command;commandline;cmd;fish;
+Actions=NewWindow;
+
+[Desktop Action NewWindow]
+Name=New Window
+Exec=shelf-terminal
