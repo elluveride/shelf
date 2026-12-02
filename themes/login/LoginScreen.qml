@@ -39,7 +39,7 @@ Item {
     function failed() { shake.restart(); field.text = ""; field.forceActiveFocus() }
     function focusField() { field.forceActiveFocus() }
 
-    // -- wallpaper: shown sharp, as in Golden Gate's login window (ref 10) --
+    // -- wallpaper: sharp but dimmed to ~0.80 brightness (login and lock vs the same desktop wallpaper) --
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {   // shown when no wallpaper is readable (SDDM runs as its own user)
@@ -63,6 +63,7 @@ Item {
         visible: wp.status === Image.Ready
         blurEnabled: false
     }
+    Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.20) }   // ~0.80 brightness
 
     // -- date + clock (ref 10 @2x, 881 pt tall): short date ~22 pt semibold, baseline 12 % down; the time in
     //    glass digits (cap height 92 pt, baseline 24 % down): translucent white that takes the wallpaper's colour,
@@ -104,113 +105,139 @@ Item {
         visible: root.picking
         anchors.horizontalCenter: parent.horizontalCenter
         y: root.height * 0.814 - height / 2
-        spacing: 14
+        spacing: 13          // 48 pt avatars at a 61 pt pitch
         Repeater {
             model: userList.visible ? root.users : []
             delegate: Row {
                 required property var modelData
                 required property int index
-                spacing: 11
-                Avatar { size: 44; icon: modelData.icon || ""; label: modelData.realName || modelData.name }
+                spacing: 10.5
+                Avatar { size: 48; icon: modelData.icon || ""; label: modelData.realName || modelData.name }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: modelData.realName || modelData.name
-                    font { family: root.textFamily; pixelSize: 15; weight: Font.Bold }
+                    font { family: root.textFamily; pixelSize: 15; weight: Font.DemiBold }
                     color: "white"
+                    style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.25)
                 }
                 TapHandler { onTapped: { root.userChosen(index); root.chosen = true; root.focusField() } }
             }
         }
     }
 
-    // -- avatar, name, password pill --
-    Column {
+    // -- avatar, name, password field (design/reference-pack/web/login/SPEC.md, pt at H = screen height) --
+    //    Lock: avatar 48 at H-165.5, name, then "Enter Password" as text; the field appears on hover/typing and the
+    //    stack rises to avatar H-203, field top H-101. No back button: Esc or clicking the avatar returns to the list.
+    property bool fieldWanted: false
+    readonly property bool fieldShown: showPower || fieldWanted || field.text.length > 0 || message.length > 0 || busy
+    HoverHandler { onHoveredChanged: if (hovered && root.revealed) root.fieldWanted = true }
+    Keys.onEscapePressed: { if (root.chosen) { root.chosen = false; field.text = "" } else { field.text = ""; root.fieldWanted = false } }
+
+    Item {
         id: who
-        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Math.round(root.height * 0.11) }
-        spacing: 10
         visible: !root.picking
         opacity: root.revealed ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
+        width: root.width
+        y: root.height - (root.fieldShown ? 203 : 165.5)
+        Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
-        Avatar { size: 64; icon: root.user.icon || ""; label: root.user.realName || root.user.name
-                 anchors.horizontalCenter: parent.horizontalCenter }
-        Text {
+        Avatar {
+            id: whoFace
+            size: 48; icon: root.user.icon || ""; label: root.user.realName || root.user.name
             anchors.horizontalCenter: parent.horizontalCenter
+            TapHandler { enabled: root.showPower && root.users.length > 1; onTapped: { root.chosen = false; field.text = "" } }
+        }
+        Text {
+            id: nameText
+            anchors { horizontalCenter: parent.horizontalCenter; top: whoFace.bottom; topMargin: root.fieldShown ? 15 : 13.5 }
             text: root.user.realName || root.user.name
             font { family: root.textFamily; pixelSize: 15; weight: Font.DemiBold }
             color: "white"
+            style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.25)
         }
-        Item {   // glass pill
-            id: pillWrap
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: 190; height: 30
-            Rectangle {   // back to the user list
-                visible: root.showPower && root.users.length > 1
-                anchors { right: parent.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                width: 30; height: 30; radius: 15
-                color: backTap.pressed ? Qt.rgba(1, 1, 1, 0.36) : Qt.rgba(1, 1, 1, 0.20)
-                border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.34)
-                Glyph { anchors.centerIn: parent; kind: "back"; size: 13 }
-                TapHandler { id: backTap; onTapped: root.chosen = false }
+        Text {   // lock, no field yet
+            anchors { horizontalCenter: parent.horizontalCenter; top: nameText.bottom; topMargin: 12 }
+            opacity: root.fieldShown ? 0 : 1
+            Behavior on opacity { NumberAnimation { duration: 150 } }
+            text: "Enter Password"
+            font { family: root.textFamily; pixelSize: 12; weight: Font.DemiBold }
+            color: Qt.rgba(1, 1, 1, 0.70)
+        }
+        Rectangle {   // 160 x 28 capsule, ~30 % white, no stroke; top at H-101
+            id: pill
+            x: (parent.width - width) / 2
+            y: 102
+            width: 160; height: 28; radius: 14
+            opacity: root.fieldShown ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 150 } }
+            color: Qt.rgba(1, 1, 1, 0.30)
+            SequentialAnimation on x {   // wrong password: macOS shake
+                id: shake
+                running: false
+                loops: 1
+                NumberAnimation { to: pill.baseX - 10; duration: 55 }
+                NumberAnimation { to: pill.baseX + 9; duration: 75 }
+                NumberAnimation { to: pill.baseX - 6; duration: 75 }
+                NumberAnimation { to: pill.baseX + 3; duration: 65 }
+                NumberAnimation { to: pill.baseX; duration: 55 }
             }
-            Rectangle {
-                id: pill
-                width: parent.width; height: parent.height
-                radius: height / 2
-                color: Qt.rgba(1, 1, 1, field.activeFocus ? 0.26 : 0.20)
-                border.width: 1
-                border.color: Qt.rgba(1, 1, 1, 0.34)
-                SequentialAnimation on x {   // wrong password: macOS shake
-                    id: shake
-                    running: false
-                    loops: 1
-                    NumberAnimation { to: -12; duration: 50 }
-                    NumberAnimation { to: 10; duration: 70 }
-                    NumberAnimation { to: -7; duration: 70 }
-                    NumberAnimation { to: 4; duration: 60 }
-                    NumberAnimation { to: 0; duration: 50 }
-                }
-                TextInput {
-                    id: field
-                    anchors { left: parent.left; right: trail.left; leftMargin: 13; rightMargin: 4; verticalCenter: parent.verticalCenter }
-                    echoMode: TextInput.Password
-                    passwordCharacter: "\u2022"
-                    font { family: root.textFamily; pixelSize: 13 }
-                    color: "white"
-                    selectionColor: Qt.rgba(1, 1, 1, 0.35)
-                    clip: true
-                    focus: true
-                    enabled: !root.busy
-                    onAccepted: if (text.length || root.message.length) root.submitted(text)
-                    Text {
-                        visible: !field.text.length
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "Enter Password"
-                        font: field.font
-                        color: Qt.rgba(1, 1, 1, 0.62)
-                    }
-                }
-                Row {
-                    id: trail
-                    anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
-                    spacing: 4
-                    Glyph { kind: "caps"; size: 14; visible: root.capsLock; anchors.verticalCenter: parent.verticalCenter }
-                    Rectangle {   // → submit, appears once there's input
-                        width: 22; height: 22; radius: 11
-                        visible: field.text.length > 0
-                        color: Qt.rgba(1, 1, 1, 0.28)
-                        Glyph { anchors.centerIn: parent; kind: root.busy ? "busy" : "arrow"; size: 12 }
-                        TapHandler { onTapped: root.submitted(field.text) }
-                    }
+            readonly property real baseX: (parent.width - width) / 2
+            TextInput {
+                id: field
+                anchors { left: parent.left; right: trail.left; leftMargin: 13; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                echoMode: TextInput.Password
+                passwordCharacter: "\u2022"
+                font { family: root.textFamily; pixelSize: 13 }
+                color: "white"
+                selectionColor: Qt.rgba(1, 1, 1, 0.35)
+                clip: true
+                focus: true
+                enabled: !root.busy
+                onTextChanged: if (text.length) root.fieldWanted = true
+                onAccepted: if (text.length || root.message.length) root.submitted(text)
+                Text {
+                    visible: !field.text.length
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Enter Password"
+                    font: field.font
+                    color: Qt.rgba(1, 1, 1, 0.55)
                 }
             }
+            Row {
+                id: trail
+                anchors { right: parent.right; rightMargin: 3; verticalCenter: parent.verticalCenter }
+                spacing: 4
+                Glyph { kind: "caps"; size: 14; visible: root.capsLock; anchors.verticalCenter: parent.verticalCenter }
+                Rectangle {   // submit arrow inside the field once there's input
+                    width: 22; height: 22; radius: 11
+                    visible: field.text.length > 0
+                    color: Qt.rgba(1, 1, 1, 0.28)
+                    Glyph { anchors.centerIn: parent; kind: root.busy ? "busy" : "arrow"; size: 12 }
+                    TapHandler { onTapped: root.submitted(field.text) }
+                }
+            }
+            Rectangle {   // "?" ring outside the field (9 pt gap); the field stays centred
+                visible: !field.text.length
+                anchors { left: parent.right; leftMargin: 9; verticalCenter: parent.verticalCenter }
+                width: 22; height: 22; radius: 11
+                color: "transparent"
+                border.width: 1.25; border.color: Qt.rgba(1, 1, 1, 0.75)
+                Text { anchors.centerIn: parent; text: "?"; color: Qt.rgba(1, 1, 1, 0.85)
+                       font { family: root.textFamily; pixelSize: 13; weight: Font.DemiBold } }
+                TapHandler { onTapped: root.message = "Use the password of your Linux account." }
+            }
         }
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
+        Text {   // under the field: 12 pt semibold, ~75 % white, wraps at ~170 pt, 11 pt below
+            anchors { horizontalCenter: parent.horizontalCenter; top: pill.bottom; topMargin: 11 }
+            width: 170
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            lineHeight: 15.5; lineHeightMode: Text.FixedHeight
             text: root.message
             visible: text.length > 0
-            font { family: root.textFamily; pixelSize: 12 }
-            color: Qt.rgba(1, 1, 1, 0.78)
+            font { family: root.textFamily; pixelSize: 12; weight: Font.DemiBold }
+            color: Qt.rgba(1, 1, 1, 0.75)
         }
     }
 
