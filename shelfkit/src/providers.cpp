@@ -7,6 +7,9 @@
 #include <QImageReader>
 #include <QMutex>
 #include <QPainter>
+#include <algorithm>
+#include <QLinearGradient>
+#include <QPainterPath>
 #include <QQmlEngine>
 #include <QSvgRenderer>
 #include <QUrlQuery>
@@ -78,6 +81,85 @@ QImage SymbolProvider::requestImage(const QString &id, QSize *size, const QSize 
     return img;
 }
 
+
+namespace {
+
+// macOS icon grid (1024): the body is 824 x 824 at an inset of 100, corners ~0.225 of the body.
+QRectF bodyRect(const QSize &s) { return QRectF(0, 0, s.width(), s.height()).adjusted(s.width() * 100.0 / 1024, s.height() * 100.0 / 1024,
+                                                                                      -s.width() * 100.0 / 1024, -s.height() * 100.0 / 1024); }
+
+QPainterPath squircle(const QRectF &r)
+{
+    QPainterPath path;
+    path.addRoundedRect(r, r.width() * 0.225, r.height() * 0.225);
+    return path;
+}
+
+// The plate macOS 26 puts under icons that aren't squircles (and under the generic app icon).
+void paintPlate(QPainter &p, const QSize &s, bool dark)
+{
+    const QRectF r = bodyRect(s);
+    QLinearGradient g(r.topLeft(), r.bottomLeft());
+    g.setColorAt(0, dark ? QColor(74, 74, 78) : QColor(250, 250, 252));
+    g.setColorAt(1, dark ? QColor(44, 44, 48) : QColor(222, 222, 228));
+    p.setPen(QPen(dark ? QColor(255, 255, 255, 40) : QColor(0, 0, 0, 30), std::max(1.0, s.width() / 128.0)));
+    p.setBrush(g);
+    p.drawPath(squircle(r));
+}
+
+// Already a squircle (Shelf/Apple-style)? Opaque just inside each edge's midpoint and transparent in the corners.
+bool looksLikeSquircle(const QImage &img)
+{
+    if (img.isNull() || !img.hasAlphaChannel())
+        return !img.isNull();
+    const QImage a = img.convertToFormat(QImage::Format_ARGB32);
+    const int w = a.width(), h = a.height();
+    auto alpha = [&](double fx, double fy) { return qAlpha(a.pixel(std::clamp(int(fx * w), 0, w - 1), std::clamp(int(fy * h), 0, h - 1))); };
+    const bool edges = alpha(0.5, 0.13) > 200 && alpha(0.5, 0.87) > 200 && alpha(0.13, 0.5) > 200 && alpha(0.87, 0.5) > 200;
+    const bool corners = alpha(0.03, 0.03) < 40 && alpha(0.97, 0.97) < 40;
+    // on a squircle's corner arc the 16 % diagonal point is still inside; on a circle it's outside
+    const bool diagonal = alpha(0.16, 0.16) > 200 && alpha(0.84, 0.84) > 200;
+    return edges && corners && diagonal;
+}
+
+QImage jailed(const QImage &src, const QSize &s, bool dark)
+{
+    QImage out(s, QImage::Format_ARGB32_Premultiplied);
+    out.fill(Qt::transparent);
+    QPainter p(&out);
+    p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+    paintPlate(p, s, dark);
+    const QRectF r = bodyRect(s);
+    const QSizeF in = QSizeF(src.size()).scaled(r.size() * 0.70, Qt::KeepAspectRatio);
+    p.drawImage(QRectF(r.center() - QPointF(in.width() / 2, in.height() / 2), in), src);
+    return out;
+}
+
+// Generic application icon: the plate with an "A" built from a pencil, a brush and a ruler (drawn, not Apple's art).
+QImage genericAppIcon(const QSize &s, bool dark)
+{
+    QImage out(s, QImage::Format_ARGB32_Premultiplied);
+    out.fill(Qt::transparent);
+    QPainter p(&out);
+    p.setRenderHint(QPainter::Antialiasing);
+    paintPlate(p, s, dark);
+    const QRectF r = bodyRect(s);
+    const double u = r.width() / 100.0;
+    const QColor ink = dark ? QColor(150, 150, 158) : QColor(168, 168, 176);
+    p.setBrush(Qt::NoBrush);
+    auto bar = [&](QPointF a, QPointF b, double wid) {
+        QPen pen(ink, wid * u, Qt::SolidLine, Qt::RoundCap);
+        p.setPen(pen);
+        p.drawLine(r.topLeft() + a * u, r.topLeft() + b * u);
+    };
+    bar({28, 80}, {50, 20}, 9);   // pencil
+    bar({50, 20}, {72, 80}, 9);   // brush
+    bar({22, 62}, {78, 62}, 7);   // ruler
+    return out;
+}
+
+} // namespace
+
 AppIconProvider::AppIconProvider()
     : QQuickImageProvider(QQuickImageProvider::Image)
 {
@@ -112,22 +194,15 @@ QImage AppIconProvider::requestImage(const QString &id, QSize *size, const QSize
             reader.setScaledSize(reader.size().scaled(out, Qt::KeepAspectRatio));
         img = reader.read();
     }
-    if (img.isNull()) {
+    if (img.isNull()) {   // not a Shelf/Apple PNG: the desktop file's theme icon, put on a plate like macOS 26 does
         QIcon icon = QFileInfo(name).isAbsolute() ? QIcon(name) : QIcon::fromTheme(name);
-        if (icon.isNull())
-            icon = QIcon::fromTheme(QStringLiteral("application-x-executable"));
-        img = icon.pixmap(out).toImage();
+        if (!icon.isNull())
+            img = icon.pixmap(out).toImage();
+        if (!img.isNull() && !looksLikeSquircle(img))
+            img = jailed(img, out, dark);
     }
-    if (img.isNull()) { // last resort: neutral squircle so layout never collapses
-        img = QImage(out, QImage::Format_ARGB32_Premultiplied);
-        img.fill(Qt::transparent);
-        QPainter p(&img);
-        p.setRenderHint(QPainter::Antialiasing);
-        p.setBrush(QColor(200, 200, 205));
-        p.setPen(Qt::NoPen);
-        p.drawRoundedRect(QRectF(img.rect()).adjusted(out.width() * 0.1, out.height() * 0.1, -out.width() * 0.1, -out.height() * 0.1),
-                          out.width() * 0.22, out.height() * 0.22);
-    }
+    if (img.isNull())       // no icon at all: the generic application icon
+        img = genericAppIcon(out, dark);
     if (img.size() != out)
         img = img.scaled(out, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     {
