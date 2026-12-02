@@ -19,9 +19,13 @@ export LD_LIBRARY_PATH="$OUT/prefix/lib:${LD_LIBRARY_PATH:-}"
 export XDG_CONFIG_HOME="$OUT/config" XDG_RUNTIME_DIR="$OUT/runtime" LANG=C.UTF-8
 unset WAYLAND_DISPLAY DISPLAY
 printf '[Plugins]\nblurEnabled=false\nshelf-glassEnabled=true\norg.shelf.missioncontrolEnabled=true\noverviewEnabled=false\n\n[org.kde.kdecoration2]\nlibrary=org.shelf.decoration\ntheme=\n' > "$OUT/config/kwinrc"
+[ -f "$BUILD/generated/kwin/kwinrc-motion" ] && { echo; cat "$BUILD/generated/kwin/kwinrc-motion"; } >> "$OUT/config/kwinrc"
 # QML effects are looked up in XDG data dirs: expose the source package without installing it
 mkdir -p "$OUT/data/kwin/effects"; rm -rf "$OUT/data/kwin/effects/org.shelf.missioncontrol"
 cp -r "$SRC/kwin/effects/missioncontrol/package" "$OUT/data/kwin/effects/org.shelf.missioncontrol"
+# vgem looks like a software renderer to KWin, which then refuses every animation effect (scale, magiclamp,
+# Mission Control's springs still run). Real GPUs don't need this.
+export KWIN_EFFECTS_FORCE_ANIMATIONS=1
 export XDG_DATA_DIRS="$OUT/data:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 
 for sc in "${SCEN[@]}"; do

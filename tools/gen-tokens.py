@@ -6,6 +6,7 @@ Outputs (under --out, default build/generated):
   qml/ShelfKit/qmldir          singleton registration
   cpp/shelf_tokens.h           constexpr values for shelf-glass / shelf-decoration
   kwin/shelf-glass.conf        KConfig defaults for the KWin effect
+  kwin/kwinrc-motion           window open/close + genie settings for KWin's stock effects
   gtk3/gtk.css                 GTK 3 colour definitions
   gtk4/gtk.css                 libadwaita colour overrides (~/.config/gtk-4.0/gtk.css)
   kvantum/Shelf/Shelf.kvconfig Kvantum colours for third-party Qt apps (+ ShelfDark)
@@ -261,6 +262,17 @@ def gen_kwin_conf(t: dict) -> str:
         f"FrameBudgetMs={g['frameBudgetMs']}", ""])
 
 
+def gen_kwin_motion(t: dict) -> str:
+    """kwinrc fragment for KWin's stock window-motion effects, appended to the Shelf session kwinrc (IDEA.md 4.2):
+    windows scale windowScaleFrom->1 over windowOpenMs (scale effect), minimize is a genie over genieMs (magiclamp)."""
+    m = t["motion"]
+    return "\n".join([
+        f"# {HEADER}",
+        "[Plugins]", "scaleEnabled=true", "fadeEnabled=false", "magiclampEnabled=true", "squashEnabled=false", "",
+        "[Effect-scale]", f"Duration={m['windowOpenMs']}", f"InScale={m['windowScaleFrom']}", f"OutScale={m['windowScaleFrom']}", "",
+        "[Effect-magiclamp]", f"AnimationDuration={m['genieMs']}", ""])
+
+
 def gtk_defs(colors: dict, mode: str, accent) -> dict[str, tuple]:
     c = {k: v[mode] for k, v in colors.items()}
     bg = c["window.background"]
@@ -409,6 +421,7 @@ def main(argv=None) -> int:
         "qml/ShelfKit/qmldir": "module ShelfKit\nsingleton Tokens 1.0 Tokens.qml\n",
         "cpp/shelf_tokens.h": gen_cpp(t, colors),
         "kwin/shelf-glass.conf": gen_kwin_conf(t),
+        "kwin/kwinrc-motion": gen_kwin_motion(t),
         "gtk3/gtk.css": gen_gtk3(t, colors),
         "gtk4/gtk.css": gen_gtk4(t, colors),
         "kvantum/Shelf/Shelf.kvconfig": gen_kvantum(t, colors, "light"),

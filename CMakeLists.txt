@@ -27,6 +27,7 @@ set(SHELF_TOKEN_OUTPUTS
     ${SHELF_GEN_DIR}/qml/ShelfKit/Tokens.qml
     ${SHELF_GEN_DIR}/cpp/shelf_tokens.h
     ${SHELF_GEN_DIR}/kwin/shelf-glass.conf
+    ${SHELF_GEN_DIR}/kwin/kwinrc-motion
     ${SHELF_GEN_DIR}/gtk3/gtk.css
     ${SHELF_GEN_DIR}/gtk4/gtk.css
     ${SHELF_GEN_DIR}/kvantum/Shelf/Shelf.kvconfig

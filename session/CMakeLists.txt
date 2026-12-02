@@ -1,5 +1,13 @@
 install(PROGRAMS startshelf shelf-firstrun DESTINATION ${KDE_INSTALL_BINDIR})
-install(FILES xdg/kwinrc DESTINATION ${KDE_INSTALL_SYSCONFDIR}/xdg/shelf)
+# Session kwinrc = hand-written defaults + token-generated motion settings (no token values in this tree)
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/kwinrc
+    COMMAND ${CMAKE_COMMAND} -E cat ${CMAKE_CURRENT_SOURCE_DIR}/xdg/kwinrc ${SHELF_GEN_DIR}/kwin/kwinrc-motion > ${CMAKE_CURRENT_BINARY_DIR}/kwinrc
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/xdg/kwinrc ${SHELF_GEN_DIR}/kwin/kwinrc-motion
+    VERBATIM)
+add_custom_target(shelf-session-kwinrc ALL DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/kwinrc)
+add_dependencies(shelf-session-kwinrc shelf_tokens)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kwinrc DESTINATION ${KDE_INSTALL_SYSCONFDIR}/xdg/shelf)
 install(FILES shelf.desktop DESTINATION ${KDE_INSTALL_DATADIR}/wayland-sessions)
 install(FILES systemd/shelf-shell.service systemd/shelf-agent.service systemd/shelf-session-cleanup.service
         DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR})

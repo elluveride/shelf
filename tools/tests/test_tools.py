@@ -51,6 +51,17 @@ class GenTokens(unittest.TestCase):
             self.assertIn(f"readonly property real windowRadius: {radius}", qml)
             self.assertIn(f"WindowRadius={radius}", (out / "kwin/shelf-glass.conf").read_text())
 
+    def test_kwin_motion_from_tokens(self):
+        import configparser
+        m = self.tokens["motion"]
+        cp = configparser.RawConfigParser()
+        cp.optionxform = str
+        cp.read_string(self.gt.gen_kwin_motion(self.tokens))
+        self.assertEqual(cp.get("Effect-scale", "Duration"), str(m["windowOpenMs"]))
+        self.assertEqual(float(cp.get("Effect-scale", "InScale")), m["windowScaleFrom"])
+        self.assertEqual(cp.get("Effect-magiclamp", "AnimationDuration"), str(m["genieMs"]))
+        self.assertEqual(cp.get("Plugins", "squashEnabled"), "false")   # genie replaces squash
+
     def test_tracking_from_hig(self):
         ty = self.tokens["typography"]
         self.assertAlmostEqual(self.gt.tracking_px(ty, 13), -0.078)   # HIG: 13 pt -> -6/1000 em
