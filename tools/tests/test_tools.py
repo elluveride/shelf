@@ -50,6 +50,10 @@ class GenTokens(unittest.TestCase):
             radius = json.loads((REPO / "design" / "tokens.json").read_text(encoding="utf-8"))["shape"]["windowRadius"]
             self.assertIn(f"readonly property real windowRadius: {radius}", qml)
             self.assertIn(f"WindowRadius={radius}", (out / "kwin/shelf-glass.conf").read_text())
+            # every family a font token references must be declared (else QML silently falls back to Noto Sans)
+            import re as _re
+            for fam in set(_re.findall(r"family: (\w+),", qml)):
+                self.assertIn(f"property string {fam}:", qml, fam)
 
     def test_kwin_motion_from_tokens(self):
         import configparser

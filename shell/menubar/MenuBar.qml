@@ -60,7 +60,7 @@ Window {
     // ---- left: logo, app name, menus
     Row {
         id: left
-        anchors { left: parent.left; leftMargin: Tokens.menuBarSideMargin - 8; top: parent.top; bottom: parent.bottom }
+        anchors { left: parent.left; leftMargin: Tokens.menuBarSideMargin; top: parent.top; bottom: parent.bottom }
         spacing: Tokens.menuBarItemSpacing - 16
 
         MenuTitle {
@@ -80,7 +80,7 @@ Window {
                 visible: !logoImg.visible && bar.sfPro
                 text: "\uF8FF"
                 font.family: Tokens.fontFamily
-                font.pixelSize: 16
+                font.pixelSize: Tokens.menuBarLogoSize
                 color: bar.ink
             }
             Rectangle {  // FOSS stand-in
@@ -89,7 +89,7 @@ Window {
                 width: 12; height: 12; radius: 6
                 color: bar.ink
             }
-            implicitWidth: 16 + 16
+            implicitWidth: Tokens.menuBarLogoItemWidth
         }
         MenuTitle { menu: "app"; host: bar; label: ShellState.activeApp; bold: true }
         Repeater {

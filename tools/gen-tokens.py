@@ -159,13 +159,18 @@ def gen_qml(t: dict, colors: dict) -> str:
           f"    readonly property string fontFamily: _pick(\"{ty['family']}\", \"{fb['family']}\")",
           f"    readonly property string fontFamilyRounded: _pick(\"{ty['familyRounded']}\", fontFamily)",
           f"    readonly property string fontFamilyMono: _pick(\"{ty['familyMono']}\", \"{fb['familyMono']}\")",
-          f"    readonly property string fontFamilySerif: _pick(\"{ty['familySerif']}\", \"serif\")"]
+          f"    readonly property string fontFamilySerif: _pick(\"{ty['familySerif']}\", \"serif\")",
+          "    // Optical sizes: Qt doesn't drive the variable font's opsz axis, so pick the static cuts like macOS does",
+          "    // (Text below opticalSwitch pt, Display at and above). Measured: menu bar widths match only with Text.",
+          f"    readonly property string fontFamilyText: _pick(\"{ty.get('familyText', 'SF Pro Text')}\", fontFamily)",
+          f"    readonly property string fontFamilyDisplay: _pick(\"{ty.get('familyDisplay', 'SF Pro Display')}\", fontFamily)"]
     weights = {"regular": "Font.Normal", "medium": "Font.Medium", "semibold": "Font.DemiBold",
                "bold": "Font.Bold", "heavy": "Font.ExtraBold"}
 
     def font(size, weight):
         ls = tracking_px(ty, size)
-        return (f"Qt.font({{ family: fontFamily, pixelSize: {size}, weight: {weights[weight]}, "
+        fam = "fontFamilyDisplay" if size >= ty.get("opticalSwitch", 20) else "fontFamilyText"
+        return (f"Qt.font({{ family: {fam}, pixelSize: {size}, weight: {weights[weight]}, "
                 f"letterSpacing: {ls:g}, kerning: true }})")
 
     L.append("    // Shell roles (IDEA.md 4.2). letterSpacing = HIG macOS tracking for the size.")
