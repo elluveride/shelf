@@ -1,4 +1,5 @@
 #include "notifications.h"
+#include <QFileInfo>
 
 #include <QDBusArgument>
 #include <QDBusConnection>
@@ -155,6 +156,13 @@ uint NotificationsModel::notify(const QString &appName, uint replacesId, const Q
         Q_EMIT countChanged();
     }
     Q_EMIT bannersChanged();
+    // Sound: macOS plays the alert sound with a banner; Shelf does too unless the app asks for silence, it's an
+    // in-place update of the same notification, or Do Not Disturb hid the banner. sound-file is honoured.
+    const bool replaced = replacesId && n.id == replacesId;
+    if (n.banner && !replaced && !hints.value(QStringLiteral("suppress-sound")).toBool() && n.urgency != 0) {
+        const QString file = hints.value(QStringLiteral("sound-file")).toString();
+        Q_EMIT soundRequested(file.startsWith(u'/') && QFileInfo::exists(file) ? file : QStringLiteral("notification"));
+    }
     // Critical and timeout 0 stay ("Alerts" style); everything else auto-dismisses after 5 s.
     if (n.banner && n.urgency != 2 && expireTimeout != 0)
         arm(n.id, expireTimeout > 0 ? expireTimeout : kDefaultTimeoutMs);

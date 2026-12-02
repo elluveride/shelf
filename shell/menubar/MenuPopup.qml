@@ -77,6 +77,8 @@ Window {
             const f = it.action.split(":")
             ShellState.stackAction(f[1], f[2], f[3] || "")
         }
+        else if (it.action === "trash:open") ShellState.openTrash()
+        else if (it.action === "trash:empty") ShellState.emptyTrash()
         else if (it.action.startsWith("launch:")) AppsModel.launch(arg)
         else if (it.action.startsWith("pin:")) ShellSettings.pin(arg)
         else if (it.action.startsWith("unpin:")) ShellSettings.unpin(arg)

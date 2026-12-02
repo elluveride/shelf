@@ -17,7 +17,9 @@ Window {
     readonly property var copy: ({
         restart: { q: "Are you sure you want to restart your computer now?", verb: "restart", button: "Restart" },
         shutdown: { q: "Are you sure you want to shut down your computer now?", verb: "shut down", button: "Shut Down" },
-        logout: { q: "Are you sure you want to quit all applications and log out now?", verb: "log you out", button: "Log Out" }
+        logout: { q: "Are you sure you want to quit all applications and log out now?", verb: "log you out", button: "Log Out" },
+        "empty-trash": { q: "Are you sure you want to permanently erase the items in the Trash?", button: "Empty Trash",
+                         info: "You can\u2019t undo this action.", icon: "finder", noTimer: true }
     })
     readonly property var text: copy[action] || copy.restart
 
@@ -29,7 +31,7 @@ Window {
     function syncBlur() { LayerShell.setBlurRect(dlg, card.x, card.y, card.width, card.height) }
 
     Timer {
-        running: dlg.visible
+        running: dlg.visible && !dlg.text.noTimer
         interval: 1000; repeat: true
         onTriggered: if (--dlg.remaining <= 0) ShellState.commitSession()
     }
@@ -64,7 +66,7 @@ Window {
             x: 16; y: 18
             width: parent.width - 32
             spacing: 10
-            AppIcon { name: "org.shelf.settings"; size: 56; anchors.horizontalCenter: parent.horizontalCenter }
+            AppIcon { name: dlg.text.icon || "system-settings"; size: 56; anchors.horizontalCenter: parent.horizontalCenter }
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
@@ -77,8 +79,9 @@ Window {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                text: "If you do nothing, the computer will " + dlg.text.verb + " automatically in " + dlg.remaining + " seconds."
-                      .replace("the computer will log you out", "you will be logged out")
+                text: dlg.text.info ? dlg.text.info
+                      : ("If you do nothing, the computer will " + dlg.text.verb + " automatically in " + dlg.remaining + " seconds.")
+                        .replace("the computer will log you out", "you will be logged out")
                 font: Tokens.footnoteStyleFont
                 color: Tokens.labelSecondary
             }

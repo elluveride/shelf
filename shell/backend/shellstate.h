@@ -39,6 +39,8 @@ class ShellState : public QObject
     Q_PROPERTY(QPointF stackAnchor MEMBER m_stackAnchor NOTIFY openStackChanged)
     Q_PROPERTY(QString activeApp READ activeApp WRITE setActiveApp NOTIFY activeAppChanged)
     Q_PROPERTY(bool dark READ dark WRITE setDark NOTIFY darkChanged)
+    // The Dock Trash: full/empty icon follows ~/.local/share/Trash/files
+    Q_PROPERTY(bool trashFull READ trashFull NOTIFY trashChanged)
     Q_PROPERTY(bool demo READ demo CONSTANT)
     Q_PROPERTY(QString userName READ userName CONSTANT)
 
@@ -63,6 +65,10 @@ public:
     int hudSerial() const { return m_hudSerial; }
     QString openMenu() const { return m_menu; }
     QString confirmSession() const { return m_confirm; }
+    bool trashFull() const { return m_trashFull; }
+    Q_INVOKABLE void openTrash() const;
+    // "Empty Trash" from the Dock: asks first (SessionDialog, confirmSession = "empty-trash"), like macOS
+    Q_INVOKABLE void emptyTrash() { CloseAll(); m_confirm = QStringLiteral("empty-trash"); Q_EMIT confirmSessionChanged(); }
     QString activeApp() const { return m_app; }
     bool dark() const { return m_dark; }
     bool demo() const;
@@ -146,6 +152,7 @@ Q_SIGNALS:
     void mediaKey(const QString &key);
     void openMenuChanged();
     void confirmSessionChanged();
+    void trashChanged();
     void menuXChanged();
     void activeAppChanged();
     void darkChanged();
@@ -166,6 +173,9 @@ private:
     QString m_menu;
     qreal m_menuX = 0;
     QString m_confirm;
+    bool m_trashFull = false;
+    void watchTrash();
+    void updateTrash();
     QVariantList m_contextItems;
     QPointF m_contextPos;
     QString m_openStack;

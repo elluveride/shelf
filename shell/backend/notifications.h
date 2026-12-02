@@ -68,6 +68,8 @@ Q_SIGNALS:
     void doNotDisturbChanged();
     void notificationClosed(uint id, uint reason);
     void actionInvoked(uint id, const QString &actionKey);
+    // A banner wants a sound: a Shelf sound id ("notification") or an absolute file from the sound-file hint
+    void soundRequested(const QString &idOrFile);
 
 private:
     int indexOf(uint id) const;

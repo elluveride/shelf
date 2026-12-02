@@ -145,6 +145,13 @@ Window {
         const p = screenTop(item)
         ShellState.openContextMenu(items, p.x, p.y - 10, true)
     }
+    // Trash's Dock menu on macOS: Open, then Empty Trash (which asks first)
+    function openTrashMenu(item) {
+        const p = screenTop(item)
+        ShellState.openContextMenu([ { text: "Open", action: "trash:open" }, { separator: true },
+                                     { text: "Empty Trash", action: "trash:empty", disabled: !ShellState.trashFull } ],
+                                   p.x, p.y - 10, true)
+    }
     // screen coords of an icon's top centre: the Dock is centred and anchored to the bottom edge
     function screenTop(item) {
         const pt = item.mapToItem(dock.contentItem, item.width / 2, 0)
@@ -183,6 +190,7 @@ Window {
         }
         function onDockMenuRequested(appId) {
             if (appId === "downloads") { if (dock.primary) dock.openStackMenu(downloadsTile); return }
+            if (appId === "trash") { if (dock.primary) dock.openTrashMenu(trashTile); return }
             for (let i = 0; i < rep.count; ++i)
                 if (rep.itemAt(i).app.appId === appId) { dock.openMenuFor(rep.itemAt(i)); return }
             console.warn("DockMenu: no item", appId)
@@ -258,7 +266,10 @@ Window {
                        onContextMenu: (item) => dock.openStackMenu(item)
                        transform: Translate { x: dock.dragOut ? -dock.pitch : 0; Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
                        anchors.bottom: parent.bottom; bubbleParent: dock.contentItem }
-            DockItem { app: ({ appId: "trash", name: "Trash", icon: "trash-empty" }); size: dock.sizeAt(rep.count + 1)
+            DockItem { id: trashTile
+                       app: ({ appId: "trash", name: "Trash", icon: ShellState.trashFull ? "trash-full" : "trash-empty" })
+                       size: dock.sizeAt(rep.count + 1)
+                       onContextMenu: (item) => dock.openTrashMenu(item)
                        transform: Translate { x: dock.dragOut ? -dock.pitch : 0; Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
                        anchors.bottom: parent.bottom; bubbleParent: dock.contentItem }
         }

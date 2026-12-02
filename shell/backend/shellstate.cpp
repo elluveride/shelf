@@ -15,6 +15,7 @@
 #include <QColor>
 #include <QDBusConnection>
 #include <QDir>
+#include <QFileSystemWatcher>
 #include <QFile>
 #include <QHash>
 #include <QImage>
@@ -49,6 +50,7 @@ ShellState::ShellState(QObject *parent)
     // Dark is Shelf's default appearance; the choice persists in shell.conf [Appearance] mode.
     m_dark = ShellSettings::create(nullptr, nullptr)->appearance() != QStringLiteral("light");
     QTimer::singleShot(0, this, &ShellState::applySystemAppearance);
+    QTimer::singleShot(0, this, &ShellState::watchTrash);
 }
 
 // Apps follow the shell: Qt/KDE apps through the Shelf colour scheme (which also drives the XDG portal's
@@ -300,7 +302,7 @@ QColor ShellState::imageColor(const QUrl &image, qreal x, qreal y, qreal w, qrea
 void ShellState::playSound(const QString &id) const
 {
     AssetPaths paths;
-    const QUrl f = paths.sound(id);
+    const QUrl f = id.startsWith(u'/') ? QUrl::fromLocalFile(id) : paths.sound(id);   // ids, or a file (sound-file hint)
     if (f.isEmpty())
         return;
     const QStringList players{QStringLiteral("pw-play"), QStringLiteral("paplay")};
@@ -455,11 +457,65 @@ void ShellState::sessionAction(const QString &action)
     }
 }
 
+static QString trashDir() { return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/Trash"); }
+
+void ShellState::watchTrash()
+{
+    auto *w = new QFileSystemWatcher(this);
+    auto rearm = [this, w] {
+        const QString base = trashDir(), files = base + QStringLiteral("/files");
+        for (const QString &p : {QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation), base, files})
+            if (QFileInfo::exists(p) && !w->directories().contains(p))
+                w->addPath(p);   // parents too: Trash/files may not exist until the first file is trashed
+        updateTrash();
+    };
+    connect(w, &QFileSystemWatcher::directoryChanged, this, rearm);
+    rearm();
+}
+
+void ShellState::updateTrash()
+{
+    const bool full = !QDir(trashDir() + QStringLiteral("/files")).isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
+    if (full != m_trashFull) {
+        m_trashFull = full;
+        Q_EMIT trashChanged();
+    }
+}
+
+void ShellState::openTrash() const
+{
+    // Until Shelf's Finder exists (M4): the desktop file manager at trash:/ (Dolphin, Nautilus, ... all speak it)
+    if (!QProcess::startDetached(QStringLiteral("xdg-open"), {QStringLiteral("trash:///")}))
+        QProcess::startDetached(QStringLiteral("gio"), {QStringLiteral("open"), QStringLiteral("trash:///")});
+}
+
 void ShellState::commitSession()
 {
     const QString a = m_confirm;
     m_confirm.clear();
     Q_EMIT confirmSessionChanged();
+    if (a == QLatin1String("empty-trash")) {
+        // gio empties every trash the user has (home and per-volume .Trash-UID); without gio, the home trash only
+        auto *p = new QProcess(this);
+        // Whatever gio left in the home trash goes too: without gvfs it prints "trash:: Operation not supported" yet
+        // exits 0, and if gio is missing it never runs (errorOccurred -> finished isn't emitted, handled below).
+        auto finish = [this, p] {
+            {
+                for (const char *sub : {"files", "info", "expunged"}) {
+                    QDir d(trashDir() + u'/' + QLatin1String(sub));
+                    for (const QFileInfo &fi : d.entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System))
+                        fi.isDir() && !fi.isSymLink() ? QDir(fi.absoluteFilePath()).removeRecursively() : QFile::remove(fi.absoluteFilePath());
+                }
+            }
+            playSound(QStringLiteral("trash"));
+            updateTrash();
+            p->deleteLater();
+        };
+        connect(p, &QProcess::finished, this, finish);
+        connect(p, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError e) { if (e == QProcess::FailedToStart) finish(); });
+        p->start(QStringLiteral("gio"), {QStringLiteral("trash"), QStringLiteral("--empty")});
+        return;
+    }
     // ksmserver closes apps (they may still cancel, e.g. unsaved documents) and then logs out / reboots / halts
     const QString method = a == QLatin1String("restart") ? QStringLiteral("logoutAndReboot")
                          : a == QLatin1String("shutdown") ? QStringLiteral("logoutAndShutdown")

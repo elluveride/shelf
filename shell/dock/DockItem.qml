@@ -119,7 +119,7 @@ Item {
             const id = it.app.appId
             if (id === "apps") { ShellState.ToggleApps(); return }
             if (it.stack) { it.stackClicked(it); return }
-            if (id === "trash") { console.info("Trash window arrives with Finder (M4)"); return }
+            if (id === "trash") { ShellState.openTrash(); return }
             // 5.2: click launches, or activates and raises all the app's windows
             if (it.running && it.running.wlId && WindowTracker.activateApp(it.running.wlId)) return
             if (it.running && !it.running.wlId) return   // Finder: no window yet (the app arrives in M4)

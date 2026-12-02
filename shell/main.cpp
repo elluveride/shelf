@@ -13,6 +13,7 @@
 #include <QTimer>
 
 #include "backend/appmenu.h"
+#include "backend/notifications.h"
 #include "backend/shellstate.h"
 #include "providers.h"
 
@@ -157,6 +158,8 @@ int main(int argc, char *argv[])
     auto *state = engine.singletonInstance<ShellState *>(u"ShelfShell"_s, u"ShellState"_s);
     if (!state)
         return 1;
+    if (auto *notes = engine.singletonInstance<NotificationsModel *>(u"ShelfShell"_s, u"NotificationsModel"_s))
+        QObject::connect(notes, &NotificationsModel::soundRequested, state, &ShellState::playSound);
     if (p.isSet(dark))
         state->setDark(true);
     if (p.isSet(light))
@@ -172,6 +175,8 @@ int main(int argc, char *argv[])
             else if (what.startsWith(u"menu:"_s)) state->setOpenMenu(what.section(u':', 1));
             else if (what.startsWith(u"stack:"_s)) state->OpenStack(what.section(u':', 1));
             else if (what.startsWith(u"stackmenu:"_s)) state->DockMenu(what.section(u':', 1));
+            else if (what == u"empty-trash"_s) state->emptyTrash();
+            else if (what == u"empty-trash!"_s) { state->emptyTrash(); state->commitSession(); }   // harness: confirm too
         });
     }
 
