@@ -6,6 +6,7 @@
 #include <QMimeDatabase>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QSet>
 #include <QUrl>
 #include <algorithm>
 
@@ -78,6 +79,7 @@ void FolderStack::setPath(const QString &p)
     if (!m_watch.directories().isEmpty())
         m_watch.removePaths(m_watch.directories());
     m_path = r;
+    m_loaded = false;
     if (QFileInfo(r).isDir())
         m_watch.addPath(r);
     Q_EMIT pathChanged();
@@ -169,6 +171,15 @@ void FolderStack::reload()
         items << it;
     }
     const int before = m_items.size();
+    QSet<QString> old;
+    for (const Item &it : std::as_const(m_items))
+        old.insert(it.path);
+    QStringList arrived;
+    if (m_loaded)
+        for (const Item &it : std::as_const(items))
+            if (!old.contains(it.path))
+                arrived << it.path;
+    m_loaded = true;
     beginResetModel();
     m_items = items;
     sortItems();
@@ -176,6 +187,8 @@ void FolderStack::reload()
     if (before != m_items.size())
         Q_EMIT countChanged();
     Q_EMIT optionsChanged();   // effectiveView depends on the count
+    for (const QString &p : std::as_const(arrived))
+        Q_EMIT itemArrived(p);
 }
 
 void FolderStack::sortItems()

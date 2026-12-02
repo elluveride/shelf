@@ -11,8 +11,14 @@ Item {
     property bool pinned: false
     // a folder in the Dock (Stacks): click opens it, the tile shows a pile of its newest items "as Stack"
     property FolderStack stack: null
-    readonly property bool showPile: stack !== null && stack.displayAs === "stack" && stack.count > 0
+    readonly property bool stackOpen: stack !== null && ShellState.openStack === app.appId
+    readonly property bool showPile: stack !== null && !stackOpen && stack.displayAs === "stack" && stack.count > 0
     signal stackClicked(Item item)
+    // macOS bounces the Downloads stack once when a download finishes (com.apple.DownloadFileFinished)
+    Connections {
+        target: it.stack
+        function onItemArrived() { bounceOnce.restart() }
+    }
     property Item bubbleParent
     signal contextMenu(Item item)
     // drag (5.2): pointer position in bubbleParent (dock window) coordinates
@@ -26,6 +32,15 @@ Item {
     onSizeChanged: if (bubble.visible) bubble.place()
     onXChanged: if (bubble.visible) bubble.place()
 
+    Rectangle {   // an open stack's tile: a glass square with a chevron pointing down at it (refs stacks-*-open)
+        visible: it.stackOpen
+        x: it.size * 0.09; y: icon.y + it.size * 0.09
+        width: it.size * 0.82; height: width; radius: width * 0.225
+        color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.55)
+        border.width: 1; border.color: Qt.rgba(1, 1, 1, Tokens.dark ? 0.22 : 0.7)
+        SFSymbol { anchors.centerIn: parent; name: "chevron.down"; pointSize: it.size * 0.32
+                   color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.85) : Qt.rgba(0, 0, 0, 0.7) }
+    }
     StackPile {
         visible: it.showPile
         stack: it.stack
@@ -35,7 +50,7 @@ Item {
     }
     AppIcon {
         id: icon
-        visible: !it.showPile
+        visible: !it.showPile && !it.stackOpen
         name: it.app.icon
         size: it.size
         y: 0
@@ -46,6 +61,11 @@ Item {
             NumberAnimation { target: icon; property: "y"; to: 0; duration: 240; easing.type: Easing.InQuad }
             NumberAnimation { target: icon; property: "y"; to: -it.size * 0.22; duration: 180; easing.type: Easing.OutQuad }
             NumberAnimation { target: icon; property: "y"; to: 0; duration: 180; easing.type: Easing.InQuad }
+        }
+        SequentialAnimation {
+            id: bounceOnce
+            NumberAnimation { target: icon; property: "y"; to: -it.size * 0.35; duration: 220; easing.type: Easing.OutQuad }
+            NumberAnimation { target: icon; property: "y"; to: 0; duration: 220; easing.type: Easing.InQuad }
         }
     }
     Rectangle {   // running indicator

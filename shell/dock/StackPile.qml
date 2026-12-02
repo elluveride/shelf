@@ -2,30 +2,30 @@ import QtQuick
 import ShelfKit
 import ShelfShell
 
-// A folder shown "as Stack" in the Dock: its newest items piled up, the newest on top (macOS Dock tile).
+// A folder shown "as Stack" in the Dock (ref stacks-tahoe-tile-display-as-stack-zoom4x): up to three of its first
+// items (sort order) piled up, untilted and centred; each layer behind is ~5 pt narrower and peeks out above.
 Item {
     id: pile
     property FolderStack stack
     property real size: 48
     width: size; height: size
     readonly property int shown: stack ? Math.min(3, stack.count) : 0
-    property int rev: 0   // bumped when the folder changes; part of get()'s argument so the binding re-reads
+    property int rev: 0   // bumped when the folder changes; part of get()'s argument so the bindings re-read
+    readonly property real k: size / Tokens.dockIconSize    // magnification scale
     Repeater {
         model: pile.shown
         delegate: FileIcon {
             required property int index
-            readonly property var entry: pile.stack.get(pile.shown - 1 - index + pile.rev * 0)   // bottom of the pile first
-            readonly property int depth: pile.shown - 1 - index                     // 0 = newest (top)
-            size: pile.size * 0.92
-            x: (pile.size - size) / 2 + [0, -2, 2][depth]
-            y: (pile.size - size) / 2 - depth * 2
-            rotation: [0, -7, 6][depth]
+            readonly property int depth: pile.shown - 1 - index                     // drawn back to front; 0 = front
+            readonly property var entry: pile.stack.get(depth + pile.rev * 0)
+            size: pile.size - depth * Tokens.stackPileShrink * pile.k
+            x: (pile.size - size) / 2
+            y: (pile.size - size) - depth * Tokens.stackPilePeek * pile.k
             url: entry.url || ""
             iconName: entry.iconName || ""
             fileName: entry.name || ""
             isImage: !!entry.isImage
         }
     }
-    // re-read when the folder changes (get() isn't a binding source)
     Connections { target: pile.stack; function onOptionsChanged() { pile.rev++ } }   // reload() always emits it
 }

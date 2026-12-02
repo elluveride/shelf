@@ -36,7 +36,7 @@ Window {
 
     function syncBlur() {
         const r = []
-        if (pop.view === "grid" && grid.visible) r.push(Qt.rect(grid.x, grid.y, grid.width, grid.height))
+        if (pop.view === "grid" && grid.visible) r.push(Qt.rect(grid.x, grid.y, grid.width, grid.height))   // tail: tint only
         if (pop.view === "list" && list.visible) r.push(Qt.rect(list.x, list.y, list.width, list.height))
         LayerShell.setBlurRects(pop, r)
     }
@@ -50,105 +50,151 @@ Window {
     Item { id: keys; focus: true; Keys.onEscapePressed: ShellState.closeStack() }
 
     // ---------------------------------------------------------------- Fan
-    // Items rise from the tile in a gentle arc curving right, newest nearest the Dock, names on the left in
-    // dark labels; the top is "Open in Finder", or "n More in Finder" when the folder doesn't fit.
+    // (ref stacks-gg-fan-crop) A column rising from the tile, curving right as it climbs, each item tilted a bit more;
+    // the first item in the sort order sits nearest the Dock. Names sit in light glass capsules to the left. The top
+    // is a round glass button labelled "Open in Finder", or "N More in Finder" when the folder doesn't fit.
     Item {
         id: fan
         anchors.fill: parent
         visible: pop.view === "fan"
-        readonly property real icon: 52
-        readonly property real rowH: 58
-        readonly property int fits: Math.max(1, Math.floor((pop.anchor.y - Tokens.menuBarHeight - 20) / rowH) - 1)
-        readonly property int n: pop.stack ? Math.min(pop.stack.count, fits, pop.stack.fanLimit) : 0
+        readonly property real pitch: Tokens.stackFanPitch
+        readonly property real thumb: Tokens.stackFanThumb
+        // rows that fit, keeping one for the button; the fan stops well short of the menu bar (8 items on an
+        // 881 pt screen in ref stacks-gg-dock-stack-open)
+        readonly property int fits: Math.max(1, Math.floor((pop.anchor.y - Tokens.menuBarHeight - Tokens.stackFanTopReserve) / pitch) - 1)
+        readonly property int n: pop.stack ? Math.min(pop.stack.count, fits) : 0
         readonly property int more: pop.stack ? pop.stack.count - n : 0
-        function dx(i) { const f = i / Math.max(1, pop.stack.fanLimit); return 130 * f * f }
-        function rowY(i) { return pop.anchor.y - pop.gap - (i + 1) * rowH * pop.t }
+        function dx(i) { return Tokens.stackFanCurve * i * i }                    // GG: +44 pt over 8 rows
+        function tilt(i) { return Tokens.stackFanTiltStart + Tokens.stackFanTiltStep * i }
         Repeater {
             model: pop.stack && fan.visible ? fan.n + 1 : 0
             delegate: Item {
                 id: frow
                 required property int index
-                readonly property bool isFinder: index === fan.n            // the top row
-                readonly property var entry: isFinder ? ({}) : pop.stack.get(index)
-                x: pop.anchor.x - fan.icon / 2 + fan.dx(index) * pop.t
-                y: fan.rowY(index)
-                width: fan.icon; height: fan.icon
-                opacity: pop.t
-                rotation: fan.dx(index) * 0.06 * pop.t                          // icons tilt with the arc
+                readonly property bool isButton: index === fan.n               // the top row
+                readonly property var entry: isButton ? ({}) : pop.stack.get(index)
+                width: fan.thumb; height: fan.thumb
+                // rows spring out of the tile along the arc
+                x: pop.anchor.x - width / 2 + fan.dx(index) * pop.t
+                y: pop.anchor.y - Tokens.dockPadding - Tokens.stackFanBaseLift - (index + 1) * fan.pitch * pop.t + (fan.pitch - height) / 2
+                opacity: Math.min(1, pop.t * 1.6)
+                rotation: fan.tilt(index) * pop.t
+                transformOrigin: Item.Left
                 FileIcon {
-                    visible: !frow.isFinder
-                    size: fan.icon
+                    visible: !frow.isButton
+                    size: fan.thumb
                     url: frow.entry.url || ""
                     iconName: frow.entry.iconName || ""; fileName: frow.entry.name || ""
                     isImage: !!frow.entry.isImage
-                    scale: fma.containsMouse ? 1.06 : 1
+                    scale: fma.containsMouse ? 1.08 : 1
+                    Behavior on scale { NumberAnimation { duration: 120 } }
                 }
-                Rectangle {   // "Open in Finder": a round arrow button
-                    visible: frow.isFinder
+                Rectangle {   // "Open in Finder" / "N More in Finder": a round glass button with a curved arrow
+                    visible: frow.isButton
                     anchors.centerIn: parent
-                    width: fan.icon * 0.7; height: width; radius: width / 2
-                    color: Tokens.dark ? Qt.rgba(0.2, 0.2, 0.22, 0.92) : Qt.rgba(0.95, 0.95, 0.96, 0.95)
-                    border.width: 1; border.color: Tokens.separator
-                    SFSymbol { anchors.centerIn: parent; name: "arrow.up.forward"; pointSize: 15; color: Tokens.labelPrimary }
+                    width: Tokens.stackButtonSize * 0.82; height: width; radius: width / 2
+                    color: Qt.rgba(1, 1, 1, fma.containsMouse ? 0.92 : 0.8)
+                    border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.9)
+                    SFSymbol { anchors.centerIn: parent; name: "arrowshape.turn.up.right.fill"; pointSize: 17; color: Qt.rgba(0.25, 0.25, 0.27, 1) }
                 }
-                Rectangle {   // the name label, to the left of the icon
-                    anchors { right: parent.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                    width: Math.min(260, lbl.implicitWidth + 18); height: 24; radius: 7
-                    color: fma.containsMouse ? Tokens.accent : Qt.rgba(0.11, 0.11, 0.12, 0.86)
+                Rectangle {   // the name capsule, right-aligned against the icon
+                    anchors { right: parent.left; rightMargin: Tokens.stackLabelGap; verticalCenter: parent.verticalCenter }
+                    width: Math.min(300, lbl.implicitWidth + 20); height: Tokens.stackLabelHeight; radius: height / 2
+                    color: fma.containsMouse ? Tokens.accent : Qt.rgba(0.96, 0.96, 0.97, 0.78)
+                    border.width: 0.5; border.color: Qt.rgba(1, 1, 1, 0.6)
                     Text {
                         id: lbl
-                        anchors { fill: parent; leftMargin: 9; rightMargin: 9 }
+                        anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
                         verticalAlignment: Text.AlignVCenter
-                        text: frow.isFinder ? (fan.more > 0 ? fan.more + " More in Finder" : "Open in Finder") : (frow.entry.name || "")
+                        horizontalAlignment: Text.AlignHCenter
+                        text: frow.isButton ? (fan.more > 0 ? fan.more + " More in Finder" : "Open in Finder") : (frow.entry.name || "")
                         elide: Text.ElideMiddle
                         font: Tokens.bodyFont
-                        color: "white"
+                        color: fma.containsMouse ? "white" : Qt.rgba(0, 0, 0, 0.85)
                     }
                 }
                 MouseArea {
                     id: fma
-                    anchors { fill: parent; leftMargin: -270 }
+                    anchors { fill: parent; leftMargin: -310 }
                     hoverEnabled: true
-                    onClicked: frow.isFinder ? pop.openFolder() : pop.openItem(frow.index)
+                    onClicked: frow.isButton ? pop.openFolder() : pop.openItem(frow.index)
                 }
             }
         }
     }
 
     // ---------------------------------------------------------------- Grid
-    // A glass panel: the folder's name on top, icons with names in a scrolling grid, "Open in Finder" below.
-    Capsule {
+    // (ref stacks-tahoe-grid-dark) One glass panel above the Dock with a tail pointing at the tile: the folder name
+    // centred on top, 128 pt cells with 80 pt icons and one-line middle-truncated names, scrolling past
+    // gridMaxRows; "Open in Finder" is the last cell.
+    Item {
         id: grid
-        readonly property bool isTile: true
         visible: pop.view === "grid"
-        radius: Tokens.widgetRadius   // = glass.surfaces shelf-stack (22)
-        readonly property real cell: 96
-        readonly property int cols: pop.stack ? Math.max(3, Math.min(7, Math.ceil(Math.sqrt(pop.stack.count * 1.6)))) : 3
-        readonly property int rows: pop.stack ? Math.ceil(pop.stack.count / cols) : 0
-        width: cols * cell + 32
-        height: Math.min(pop.anchor.y - Tokens.menuBarHeight - 40, 46 + rows * (cell + 8) + 54)
+        readonly property bool isTile: true
+        readonly property real cell: Tokens.stackGridCell
+        readonly property int items: pop.stack ? pop.stack.count + 1 : 1          // + "Open in Finder"
+        readonly property int cols: Math.max(2, Math.min(Tokens.stackGridMaxCols, Math.ceil(Math.sqrt(items * 1.4))))
+        readonly property int rows: Math.ceil(items / cols)
+        readonly property real bottomY: pop.anchor.y - Tokens.dockPadding - Tokens.stackGapAboveDock
+        width: cols * cell + 24
+        height: Math.min(bottomY - Tokens.menuBarHeight - 16, 40 + Math.min(rows, Tokens.stackGridMaxRows) * cell + 12)
         x: pop.panelX(width)
-        y: pop.anchor.y - pop.gap - height + (1 - pop.t) * 16
+        y: bottomY - height + (1 - pop.t) * 12
         opacity: pop.t
+        scale: 0.96 + 0.04 * pop.t
+        transformOrigin: Item.Bottom
         onXChanged: Qt.callLater(pop.syncBlur)
         onYChanged: Qt.callLater(pop.syncBlur)
         onHeightChanged: Qt.callLater(pop.syncBlur)
+        Capsule { id: gpanel; anchors.fill: parent; radius: Tokens.stackGridRadius }
+        Canvas {   // the tail, in the panel's tint, pointing down at the tile
+            readonly property real tipX: Math.max(Tokens.stackGridRadius, Math.min(grid.width - Tokens.stackGridRadius, pop.anchor.x - grid.x))
+            x: tipX - Tokens.stackTailWidth / 2; y: grid.height - 0.5
+            width: Tokens.stackTailWidth; height: Tokens.stackTailHeight
+            onPaint: {
+                const g = getContext("2d"); g.reset()
+                g.fillStyle = Qt.rgba(Tokens.glassTint.r, Tokens.glassTint.g, Tokens.glassTint.b, Math.min(0.94, Tokens.glassTint.a + 0.25))
+                g.beginPath(); g.moveTo(0, 0); g.lineTo(width, 0); g.lineTo(width / 2, height); g.closePath(); g.fill()
+            }
+            Connections { target: Tokens; function onDarkChanged() { parent.requestPaint() } }
+        }
         MouseArea { anchors.fill: parent }   // clicks inside don't close
         Text {
             id: gtitle
-            anchors { top: parent.top; topMargin: 14; horizontalCenter: parent.horizontalCenter }
+            anchors { top: parent.top; topMargin: 13; horizontalCenter: parent.horizontalCenter }
             text: pop.stack ? pop.stack.title : ""
-            font: Tokens.headlineStyleFont
-            color: Tokens.labelPrimary
+            font: Tokens.bodyFont
+            color: Tokens.labelSecondary
         }
         GridView {
             id: gv
-            anchors { top: gtitle.bottom; topMargin: 10; left: parent.left; leftMargin: 16; right: parent.right; rightMargin: 16
-                      bottom: gbtn.top; bottomMargin: 8 }
+            anchors { top: parent.top; topMargin: 40; left: parent.left; leftMargin: 12; right: parent.right; rightMargin: 12
+                      bottom: parent.bottom; bottomMargin: 12 }
             clip: true
-            cellWidth: grid.cell; cellHeight: grid.cell + 8
+            cellWidth: grid.cell; cellHeight: grid.cell
             model: grid.visible ? pop.stack : null
             boundsBehavior: Flickable.StopAtBounds
+            footer: Item {
+                // "Open in Finder" takes the next cell after the last item
+                readonly property int col: pop.stack ? pop.stack.count % grid.cols : 0
+                width: gv.width; height: col === 0 ? grid.cell : 0
+                Item {
+                    x: parent.col * grid.cell; y: parent.col === 0 ? 0 : -grid.cell
+                    width: grid.cell; height: grid.cell
+                    Rectangle { anchors { fill: parent; margins: 4 } radius: 12; color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.06); visible: oma.containsMouse }
+                    Rectangle {
+                        y: 14; anchors.horizontalCenter: parent.horizontalCenter
+                        width: Tokens.stackGridIcon * 0.6; height: width; radius: width / 2
+                        color: "transparent"; border.width: 2; border.color: Tokens.labelSecondary
+                        SFSymbol { anchors.centerIn: parent; name: "arrow.up.forward"; pointSize: 20; color: Tokens.labelSecondary }
+                    }
+                    Text {
+                        anchors { bottom: parent.bottom; bottomMargin: 18; horizontalCenter: parent.horizontalCenter }
+                        text: "Open in Finder"; font: Tokens.caption1StyleFont; color: Tokens.labelPrimary
+                    }
+                    MouseArea { id: oma; anchors.fill: parent; hoverEnabled: true; onClicked: pop.openFolder() }
+                }
+            }
             delegate: Item {
                 id: gcell
                 required property int index
@@ -156,29 +202,19 @@ Window {
                 required property url url
                 required property string iconName
                 required property bool isImage
-                width: grid.cell; height: grid.cell + 8
-                Rectangle { anchors { fill: parent; margins: 2 } radius: 10; color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.06); visible: gma.containsMouse }
-                FileIcon { y: 6; anchors.horizontalCenter: parent.horizontalCenter; size: 56; url: gcell.url; iconName: gcell.iconName; fileName: gcell.name; isImage: gcell.isImage }
+                width: grid.cell; height: grid.cell
+                Rectangle { anchors { fill: parent; margins: 4 } radius: 12; color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.06); visible: gma.containsMouse }
+                FileIcon { y: 8; anchors.horizontalCenter: parent.horizontalCenter; size: Tokens.stackGridIcon; url: gcell.url; iconName: gcell.iconName; fileName: gcell.name; isImage: gcell.isImage }
                 Text {
-                    anchors { top: parent.top; topMargin: 66; left: parent.left; right: parent.right; leftMargin: 4; rightMargin: 4 }
+                    anchors { bottom: parent.bottom; bottomMargin: 14; left: parent.left; right: parent.right; leftMargin: 6; rightMargin: 6 }
                     horizontalAlignment: Text.AlignHCenter
                     text: gcell.name
-                    wrapMode: Text.WrapAnywhere
-                    maximumLineCount: 2
                     elide: Text.ElideMiddle
                     font: Tokens.caption1StyleFont
                     color: Tokens.labelPrimary
                 }
                 MouseArea { id: gma; anchors.fill: parent; hoverEnabled: true; onClicked: pop.openItem(gcell.index) }
             }
-        }
-        Rectangle {
-            id: gbtn
-            anchors { bottom: parent.bottom; bottomMargin: 14; horizontalCenter: parent.horizontalCenter }
-            width: gbl.implicitWidth + 28; height: 26; radius: 13
-            color: gbma.containsMouse ? Qt.rgba(1, 1, 1, Tokens.dark ? 0.22 : 0.7) : Qt.rgba(1, 1, 1, Tokens.dark ? 0.14 : 0.5)
-            Text { id: gbl; anchors.centerIn: parent; text: "Open in Finder"; font: Tokens.bodyFont; color: Tokens.labelPrimary }
-            MouseArea { id: gbma; anchors.fill: parent; hoverEnabled: true; onClicked: pop.openFolder() }
         }
     }
 
@@ -192,7 +228,7 @@ Window {
         width: 280
         height: Math.min(pop.anchor.y - Tokens.menuBarHeight - 40, (pop.stack ? pop.stack.count : 0) * 24 + 10 + 34)
         x: pop.panelX(width)
-        y: pop.anchor.y - pop.gap - height
+        y: pop.anchor.y - Tokens.dockPadding - Tokens.stackGapAboveDock - height
         opacity: pop.t
         onXChanged: Qt.callLater(pop.syncBlur)
         onYChanged: Qt.callLater(pop.syncBlur)

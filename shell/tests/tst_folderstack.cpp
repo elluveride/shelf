@@ -56,8 +56,12 @@ private Q_SLOTS:
         s.reload();
         QCOMPARE(s.effectiveView(), QStringLiteral("fan"));
         QSignalSpy spy(&s, &FolderStack::countChanged);
+        QSignalSpy arrived(&s, &FolderStack::itemArrived);
+        touch(dir.filePath(QStringLiteral("big.iso.part")));    // in progress: no bounce yet
         touch(dir.filePath(QStringLiteral("one-more")));
         QVERIFY(spy.wait(3000));                            // picked up by the watcher
+        QCOMPARE(arrived.count(), 1);
+        QCOMPARE(arrived.first().first().toString(), dir.filePath(QStringLiteral("one-more")));
         QCOMPARE(s.count(), FolderStack::FanLimit + 1);
         QCOMPARE(s.effectiveView(), QStringLiteral("grid"));
     }

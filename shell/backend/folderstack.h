@@ -65,6 +65,8 @@ Q_SIGNALS:
     void pathChanged();
     void countChanged();
     void optionsChanged();
+    // a finished file appeared in the folder (not on the first load): the Dock bounces the stack once
+    void itemArrived(const QString &path);
 
 private:
     struct Item { QString name, path, icon, kind; bool dir = false, image = false; QDateTime added, modified, created; };
@@ -76,4 +78,5 @@ private:
     QSettings m_s;
     QFileSystemWatcher m_watch;
     QTimer m_debounce;
+    bool m_loaded = false;
 };
