@@ -109,6 +109,29 @@ class ShelfAssets(unittest.TestCase):
         self.assertEqual(c(Path("x/SF-Pro.dmg")), ("fonts-dmg", "SF-Pro"))
         self.assertIsNone(c(Path("x/notes.txt")))
 
+    def test_mydockfinder_pack(self):
+        icons = self.src / "pack" / "icons"
+        icons.mkdir(parents=True)
+        (icons / "config.ini").write_text("[icons]\n")
+        try:
+            from PIL import Image  # noqa: F401
+        except ImportError:
+            self.skipTest("Pillow not installed")
+        from PIL import Image
+        for n in ("explorer", "winstore.app", "Trash_Full", "explorer_dark", "steam"):
+            Image.new("RGBA", (256, 256), (10, 120, 255, 255)).save(icons / f"{n}.png")
+        c = self.sa.classify
+        self.assertEqual(c(icons / "explorer.png"), ("icons", "finder"))
+        self.assertEqual(c(icons / "winstore.app.png"), ("icons", "app-store"))
+        self.assertEqual(c(icons / "Trash_Full.png"), ("icons", "trash-full"))
+        self.assertIsNone(c(icons / "explorer_dark.png"))   # dark variants: not yet
+        self.assertIsNone(c(icons / "steam.png"))           # third-party Windows apps are skipped
+        self.assertIsNone(c(self.src / "elsewhere" / "icons" / "explorer.png"))  # needs the pack's config.ini
+        self.assertEqual(self.sa.cmd_import(self.src / "pack", False), 0)
+        m = self.sa.load_manifest()
+        self.assertEqual(m["icons/finder"].status, "converted")
+        self.assertTrue((self.td / "icons" / "Shelf" / "64x64" / "apps" / "shelf-app-store.png").exists())
+
     def test_import_manifest_and_check(self):
         self.assertEqual(self.sa.cmd_import(self.src, False), 0)
         m = self.sa.load_manifest()

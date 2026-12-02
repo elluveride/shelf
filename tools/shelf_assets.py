@@ -73,6 +73,17 @@ APP_ICONS = {  # Shelf icon name -> required
     "system-information": False, "quicklook": False, "jarvis": False, "trash-empty": True,
     "trash-full": True, "folder": True, "downloads-stack": False, "apps": True,
 }
+# MyDockFinder theme packs (Steam Workshop app 1787090) name icons after the Windows exe they replace.
+# Only these are taken from a pack's icons/ folder; the rest (third-party Windows apps) are skipped.
+MYDOCKFINDER_ICONS = {
+    "explorer": "finder", "systemsettings": "system-settings", "calculatorapp": "calculator",
+    "calculator": "calculator", "notepad": "textedit", "textedit": "textedit", "preview": "preview",
+    "quicklook": "quicklook", "windowsterminal": "terminal", "terminal": "terminal",
+    "taskmgr": "activity-monitor", "winstore-app": "app-store", "app-store": "app-store",
+    "snippingtool": "screenshot", "winrar": "archive-utility", "partitionwizard": "disk-utility",
+    "fontbase": "font-book", "trash-empty": "trash-empty", "trash-full": "trash-full",
+    "folder": "folder", "pad": "apps",
+}
 WALLPAPERS = {"golden-gate-sunset": True, "golden-gate-night": False, "golden-gate-abstract": False}
 SOUNDS = {  # Shelf sound id -> (required, freedesktop sound-theme names)
     "alert": (True, ["dialog-warning", "bell"]),
@@ -162,6 +173,9 @@ def classify(p: Path) -> tuple[str, str] | None:
         return "symbols", p.stem  # keep dotted SF names, e.g. gearshape.fill
     if ext == ".png" and "cursors" in parts:
         return "cursors", p.stem
+    if ext == ".png" and p.parent.name.lower() == "icons" and (p.parent / "config.ini").exists():
+        # a MyDockFinder theme pack (icons/config.ini); `*_dark` variants are left for a dark-mode set
+        return ("icons", MYDOCKFINDER_ICONS[stem]) if stem in MYDOCKFINDER_ICONS else None
     if ext in (".png", ".svg", ".pdf") and ("logo" in stem or "apple" in stem) and "symbols" not in parts:
         return "branding", stem
     if ext == ".hotspot" and "cursors" in parts:
