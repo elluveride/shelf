@@ -7,6 +7,7 @@ import ShelfShell
 Item {
     id: card
     required property int notificationId
+    required property int index
     required property string appName
     required property string appIcon
     required property string summary
@@ -21,7 +22,7 @@ Item {
     width: Tokens.bannerWidth
     height: content.implicitHeight + 24
 
-    Capsule { anchors.fill: parent; radius: 20 }
+    Capsule { anchors.fill: parent; radius: 22 }   // ref 09 @2x: ~22pt
     HoverHandler {
         id: hover
         onHoveredChanged: if (card.isBanner) NotificationsModel.pauseTimeout(card.notificationId, hovered)

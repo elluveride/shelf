@@ -43,7 +43,7 @@ Window {
 
     Flickable {
         id: flick
-        x: nc.width - width - 6
+        x: nc.width - width - 11       // cards end 17pt from the screen edge (ref 09)
         y: Tokens.bannerTopGap - 6
         width: Tokens.bannerWidth + 16
         height: nc.height - y
@@ -51,36 +51,47 @@ Window {
         clip: false
         boundsBehavior: Flickable.DragOverBounds
         onContentYChanged: nc.syncBlur()
-        NumberAnimation on x { id: slide; running: false; from: nc.width; to: nc.width - flick.width - 6; duration: 220; easing.type: Easing.OutCubic }
+        NumberAnimation on x { id: slide; running: false; from: nc.width; to: nc.width - flick.width - 11; duration: 220; easing.type: Easing.OutCubic }
         onXChanged: nc.syncBlur()
 
         Column {
             id: column
-            x: 10; y: 6
+            x: 10; y: 16                 // first card 18pt below the menu bar (ref 09)
             spacing: 8
             onHeightChanged: Qt.callLater(nc.syncBlur)
 
-            Item {   // header: "Notifications" + Clear
-                width: Tokens.bannerWidth; height: 26
+            // Golden Gate order (ref 09): the newest notification on top, then the "Notification Center"
+            // header with a clear-all X, then the rest, then widgets.
+            Repeater {
+                model: NotificationsModel
+                NotificationCard { visible: index === 0 }
+            }
+            Item {   // 37pt tall with its centre line 26pt down: ref 09 gaps (card->title 34, title->card 19)
+                width: Tokens.bannerWidth; height: 37
                 visible: NotificationsModel.count > 0
                 Text {
-                    anchors { left: parent.left; leftMargin: 4; verticalCenter: parent.verticalCenter }
-                    text: "Notifications"
-                    font: Tokens.title3StyleEmphasizedFont
+                    anchors { left: parent.left; leftMargin: 2; verticalCenter: parent.verticalCenter; verticalCenterOffset: 7.5 }
+                    text: "Notification Center"
+                    // ref 09: 158pt wide = title2 size at semibold (SF Pro Text 17/600 measures 158.6)
+                    font.family: Tokens.title2StyleFont.family
+                    font.pixelSize: Tokens.title2StyleFont.pixelSize
+                    font.letterSpacing: Tokens.title2StyleFont.letterSpacing
+                    font.weight: Font.DemiBold
                     color: "white"
                     style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.25)
                 }
-                Rectangle {
-                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    width: clr.implicitWidth + 18; height: 22; radius: 11
-                    color: Qt.rgba(1, 1, 1, 0.22)
-                    Text { id: clr; anchors.centerIn: parent; text: "Clear All"; font: Tokens.subheadlineStyleEmphasizedFont; color: "white" }
+                Rectangle {   // clear all
+                    anchors { right: parent.right; rightMargin: 2; verticalCenter: parent.verticalCenter; verticalCenterOffset: 7.5 }
+                    width: 20; height: 20; radius: 10
+                    color: Qt.rgba(1, 1, 1, clearHover.hovered ? 0.55 : 0.4)
+                    SFSymbol { anchors.centerIn: parent; name: "xmark"; pointSize: 9; color: Qt.rgba(0, 0, 0, 0.6) }
+                    HoverHandler { id: clearHover }
                     TapHandler { onTapped: NotificationsModel.clearAll() }
                 }
             }
             Repeater {
                 model: NotificationsModel
-                NotificationCard { }
+                NotificationCard { visible: index > 0 }
             }
             Item { width: 1; height: 8 }
             Row {
