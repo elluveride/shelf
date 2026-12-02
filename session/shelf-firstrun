@@ -29,6 +29,7 @@ SHELF_KWIN = {
     ("Plugins", "shelf-glassEnabled"): "true",
     ("Plugins", "blurEnabled"): "false",
     ("org.kde.kdecoration2", "library"): "org.shelf.decoration",
+    ("Plugins", "org.shelf.missioncontrolEnabled"): "true",
 }
 
 

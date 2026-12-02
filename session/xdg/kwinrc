@@ -1,10 +1,14 @@
 # Shelf session KWin defaults. Installed to /etc/xdg/shelf/kwinrc; startshelf puts /etc/xdg/shelf ahead of
 # /etc/xdg in XDG_CONFIG_DIRS, so these apply only in Shelf sessions. Values in ~/.config/kwinrc still win
-# (KConfig cascade): shelf-firstrun writes the Shelf-owned keys into ~/.config/shelf/xdg/kwinrc instead.
+# (KConfig cascade): shelf-firstrun reports any that conflict, it never rewrites them.
 [Plugins]
 blurEnabled=false
 contrastEnabled=false
 shelf-glassEnabled=true
+# Mission Control / App Exposé / Spaces are Shelf's; KWin's Overview and Window View would be KDE UI (M4 gate)
+org.shelf.missioncontrolEnabled=true
+overviewEnabled=false
+windowviewEnabled=false
 
 [org.kde.kdecoration2]
 library=org.shelf.decoration

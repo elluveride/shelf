@@ -18,14 +18,18 @@ export QML_IMPORT_PATH=$(dirname "$(find "$OUT/prefix" -type d -name ShelfKit | 
 export LD_LIBRARY_PATH="$OUT/prefix/lib:${LD_LIBRARY_PATH:-}"
 export XDG_CONFIG_HOME="$OUT/config" XDG_RUNTIME_DIR="$OUT/runtime" LANG=C.UTF-8
 unset WAYLAND_DISPLAY DISPLAY
-printf '[Plugins]\nblurEnabled=false\nshelf-glassEnabled=true\n\n[org.kde.kdecoration2]\nlibrary=org.shelf.decoration\ntheme=\n' > "$OUT/config/kwinrc"
+printf '[Plugins]\nblurEnabled=false\nshelf-glassEnabled=true\norg.shelf.missioncontrolEnabled=true\noverviewEnabled=false\n\n[org.kde.kdecoration2]\nlibrary=org.shelf.decoration\ntheme=\n' > "$OUT/config/kwinrc"
+# QML effects are looked up in XDG data dirs: expose the source package without installing it
+mkdir -p "$OUT/data/kwin/effects"; rm -rf "$OUT/data/kwin/effects/org.shelf.missioncontrol"
+cp -r "$SRC/kwin/effects/missioncontrol/package" "$OUT/data/kwin/effects/org.shelf.missioncontrol"
+export XDG_DATA_DIRS="$OUT/data:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 
 for sc in "${SCEN[@]}"; do
   args=(); name=${sc//[^A-Za-z0-9_-]/_}; s=$sc
   case $s in dark-*) args+=(--dark); s=${s#dark-};; esac
   notify=0; kate=""
-  case $s in kate|switcher|kate-dockmenu) kate=open;; kate-menu*) kate=${s#kate-menu}; kate=${kate#:}; kate=${kate:-1};; esac
-  case $s in kate*) ;; switcher) ;; shot3) ;; dockmenu) ;; restart) ;; apps) args+=(--open apps);; apps:*) args+=(--open "$s");; banner) notify=1;; nc) notify=1; args+=(--open nc);; desktop) ;; app) ;; *) args+=(--open "$s");; esac
+  case $s in kate|switcher|kate-dockmenu|kate-mc|kate-expose) kate=open;; kate-menu*) kate=${s#kate-menu}; kate=${kate#:}; kate=${kate:-1};; esac
+  case $s in kate*) ;; switcher) ;; shot3) ;; dockmenu) ;; restart) ;; mc) ;; apps) args+=(--open apps);; apps:*) args+=(--open "$s");; banner) notify=1;; nc) notify=1; args+=(--open nc);; desktop) ;; app) ;; *) args+=(--open "$s");; esac
   dbus-run-session -- bash -c '
     OUT=$0; SRC=$1; BUILD=$2; NAME=$3; W=$4; H=$5; APP=$6; NOTIFY=$7; KATE=$8; shift 8
     kwin_wayland --virtual --width $W --height $H --socket shot > "$OUT/kwin-$NAME.log" 2>&1 &
@@ -52,6 +56,11 @@ for sc in "${SCEN[@]}"; do
     fi
     [ "$APP" = 1 ] && { sleep 1.5; /usr/lib/qt6/bin/qml "$SRC/tools/dev/glass-apps.qml" > "$OUT/app-$NAME.log" 2>&1 & }
     sleep 4
+    case $NAME in *mc*|*expose*)
+      sleep 1
+      SC="Shelf Mission Control"; case $NAME in *expose*) SC="Shelf App Expose";; esac
+      gdbus call --session --dest org.kde.kglobalaccel --object-path /component/kwin --method org.kde.kglobalaccel.Component.invokeShortcut "$SC" > "$OUT/mc-$NAME.txt" 2>&1
+      sleep 1.2;; esac
     case $NAME in *restart*) gdbus call --session --dest org.shelf.Shell --object-path /Shell --method org.shelf.Shell.Session restart >/dev/null; sleep 1;; esac
     case $NAME in *dockmenu*)
       DM=org.shelf.terminal; [ -n "$KATE" ] && DM=org.kde.kate
@@ -62,7 +71,7 @@ for sc in "${SCEN[@]}"; do
     python3 "$SRC/tools/dev/kwin-capture.py" "$OUT/$NAME.png" > "$OUT/cap-$NAME.txt" 2>&1
     if ! kill -0 $SP 2>/dev/null; then wait $SP; echo "SHELL DIED (exit $?)" >> "$OUT/cap-$NAME.txt"; fi
     [ -n "${KTP:-}" ] && kill $KTP 2>/dev/null; kill $SP 2>/dev/null; sleep 0.3; kill $KP
-  ' "$OUT" "$SRC" "$BUILD" "$name" "$W" "$H" "$([ "$s" = app ] || [ "$s" = switcher ] && echo 1 || echo 0)" "$notify" "$kate" "${args[@]}" "${EXTRA[@]}"
+  ' "$OUT" "$SRC" "$BUILD" "$name" "$W" "$H" "$(case $s in app|switcher|kate-mc|kate-expose) echo 1;; *) echo 0;; esac)" "$notify" "$kate" "${args[@]}" "${EXTRA[@]}"
   echo "$name: $(tr '\n' ' ' < "$OUT/cap-$name.txt")"
   grep -E "qrc:|Error|error|TypeError|ReferenceError|not a type|Cannot" "$OUT/shell-$name.log" | sort -u | head -12
 done

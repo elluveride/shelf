@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Shelf"
+            }
+        ],
+        "Category": "Window Management",
+        "Description": "Mission Control, App Expos\u00e9 and Spaces (IDEA.md 5.8)",
+        "EnabledByDefault": false,
+        "Id": "org.shelf.missioncontrol",
+        "License": "GPL-2.0-or-later",
+        "Name": "Shelf Mission Control"
+    },
+    "X-KDE-Ordering": 60,
+    "X-Plasma-API": "declarativescript"
+}

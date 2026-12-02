@@ -52,11 +52,12 @@ package_shelf-shell() {
 }
 
 package_shelf-kwin() {
-  pkgdesc="Shelf KWin plugins: shelf-glass effect and shelf-decoration (rebuild on every kwin update)"
+  pkgdesc="Shelf KWin plugins: shelf-glass effect, shelf-decoration, Mission Control (rebuild on every kwin update)"
   # exact-version pin: KWin plugin ABI changes between releases
   depends=("kwin=$(pacman -Q kwin | cut -d' ' -f2)" "kdecoration=$(pacman -Q kdecoration | cut -d' ' -f2)")
   _install_component
-  _take /usr/lib/qt6/plugins/kwin/effects/plugins/shelf-glass.so /usr/lib/qt6/plugins/org.kde.kdecoration3/org.shelf.decoration.so
+  _take /usr/lib/qt6/plugins/kwin/effects/plugins/shelf-glass.so /usr/lib/qt6/plugins/org.kde.kdecoration3/org.shelf.decoration.so \
+        /usr/share/kwin/effects/org.shelf.missioncontrol
   install -Dm644 "$_src/packaging/arch/shelf/shelf-kwin-rebuild.hook" "$pkgdir/usr/share/libalpm/hooks/shelf-kwin-rebuild.hook"
 }
 
