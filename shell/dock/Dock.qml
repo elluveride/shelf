@@ -9,9 +9,26 @@ import ShelfShell
 Window {
     id: dock
     readonly property real iconSize: Tokens.dockIconSize
-    readonly property real headroom: 58
-    width: shelf.width
+    // name bubble (26 + 12 gap) + launch bounce; with magnification also the extra icon height
+    readonly property real headroom: 58 + (magnify ? Tokens.dockMagnifiedMax - iconSize : 0)
+    // Full screen width so magnification never resizes the layer surface; input is clipped to the shelf.
+    width: screen ? screen.width : 1440
     height: shelf.height + headroom
+
+    // Magnification (5.2): cosine falloff over Tokens.dockMagnificationNeighbours icons, up to dockMagnifiedMax.
+    readonly property bool magnify: ShellSettings.dockMagnification
+    property real hoverX: -1                     // pointer x in shelf coordinates, -1 = not over the Dock
+    readonly property real pitch: iconSize + Tokens.dockSpacing
+    function sizeAt(i) {
+        if (!magnify || hoverX < 0) return iconSize
+        // positions in the un-magnified layout (the shelf stays centred, so this tracks the pointer well)
+        const baseLeft = (shelf.width - baseWidth) / 2 + Tokens.dockPadding
+        const d = Math.abs((hoverX - baseLeft) / pitch - (i + 0.5))
+        const n = Tokens.dockMagnificationNeighbours
+        const f = d >= n ? 0 : (Math.cos(Math.PI * d / n) + 1) / 2
+        return iconSize + (Tokens.dockMagnifiedMax - iconSize) * f
+    }
+    readonly property real baseWidth: (items.length + 2) * pitch - Tokens.dockSpacing + 1 + Tokens.dockSpacing
     color: "transparent"
     title: "shelf-dock"
     visible: false
@@ -88,13 +105,23 @@ Window {
             console.warn("DockMenu: no item", appId)
         }
     }
-    function syncBlur() { LayerShell.setBlurRect(dock, shelf.x, shelf.y, shelf.width, shelf.height) }
+    function syncBlur() {
+        LayerShell.setBlurRect(dock, shelf.x, shelf.y, shelf.width, shelf.height)
+        LayerShell.setInputRect(dock, shelf.x, shelf.y, shelf.width, shelf.height)
+    }
     onWidthChanged: syncBlur()
 
     Item {
         id: shelf
+        x: (dock.width - width) / 2
         y: dock.headroom
+        onXChanged: dock.syncBlur()
+        onWidthChanged: dock.syncBlur()
         width: row.width + Tokens.dockPadding * 2
+        HoverHandler {
+            onPointChanged: dock.hoverX = hovered ? point.position.x : -1
+            onHoveredChanged: if (!hovered) dock.hoverX = -1
+        }
         height: dock.iconSize + Tokens.dockPadding * 2
 
         Capsule {
@@ -109,15 +136,18 @@ Window {
         Row {
             id: row
             x: Tokens.dockPadding
-            anchors.verticalCenter: parent.verticalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: Tokens.dockPadding      // icons grow upward when magnified
             spacing: Tokens.dockSpacing
             Repeater {
                 id: rep
                 model: dock.items
                 DockItem {
                     required property var modelData
+                    required property int index
                     app: modelData
-                    size: dock.iconSize
+                    size: dock.sizeAt(index)
+                    anchors.bottom: parent ? parent.bottom : undefined
                     running: dock.runningEntry(modelData.appId) || null
                     pinned: dock.pinned.indexOf(modelData.appId) >= 0
                     bubbleParent: dock.contentItem
@@ -127,11 +157,14 @@ Window {
             Rectangle {   // separator
                 width: 1
                 height: dock.iconSize * 0.82
-                anchors.verticalCenter: parent.verticalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: dock.iconSize * 0.09
                 color: Qt.rgba(1, 1, 1, 0.35)
             }
-            DockItem { app: ({ appId: "downloads", name: "Downloads", icon: "downloads-stack" }); size: dock.iconSize; bubbleParent: dock.contentItem }
-            DockItem { app: ({ appId: "trash", name: "Trash", icon: "trash-empty" }); size: dock.iconSize; bubbleParent: dock.contentItem }
+            DockItem { app: ({ appId: "downloads", name: "Downloads", icon: "downloads-stack" }); size: dock.sizeAt(rep.count)
+                       anchors.bottom: parent.bottom; bubbleParent: dock.contentItem }
+            DockItem { app: ({ appId: "trash", name: "Trash", icon: "trash-empty" }); size: dock.sizeAt(rep.count + 1)
+                       anchors.bottom: parent.bottom; bubbleParent: dock.contentItem }
         }
     }
 }

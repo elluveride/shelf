@@ -13,6 +13,9 @@ Item {
     signal contextMenu(Item item)
     width: size
     height: size
+    // magnification moves/resizes icons under the pointer: keep the bubble attached
+    onSizeChanged: if (bubble.visible) bubble.place()
+    onXChanged: if (bubble.visible) bubble.place()
 
     AppIcon {
         id: icon

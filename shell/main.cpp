@@ -86,6 +86,14 @@ public:
         KWindowEffects::enableBlurBehind(w, !region.isEmpty(), region);
     }
 
+    // Input only inside this rect; the rest of the surface lets clicks through (Dock headroom, IDEA.md 5.2).
+    Q_INVOKABLE void setInputRect(QQuickWindow *w, qreal x, qreal y, qreal width, qreal height)
+    {
+        if (!w)
+            return;
+        w->setMask(QRegion(QRectF(x, y, width, height).toAlignedRect()));
+    }
+
     Q_INVOKABLE void setBlurRect(QQuickWindow *w, qreal x, qreal y, qreal width, qreal height)
     {
         if (!w)

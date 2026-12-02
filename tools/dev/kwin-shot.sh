@@ -19,6 +19,10 @@ export LD_LIBRARY_PATH="$OUT/prefix/lib:${LD_LIBRARY_PATH:-}"
 export XDG_CONFIG_HOME="$OUT/config" XDG_RUNTIME_DIR="$OUT/runtime" LANG=C.UTF-8
 unset WAYLAND_DISPLAY DISPLAY
 printf '[Plugins]\nblurEnabled=false\nshelf-glassEnabled=true\norg.shelf.missioncontrolEnabled=true\noverviewEnabled=false\n\n[org.kde.kdecoration2]\nlibrary=org.shelf.decoration\ntheme=\n' > "$OUT/config/kwinrc"
+# shell settings start clean every run (pins/toggles from one scenario must not leak into the next);
+# SHOT_SHELLCONF="[Dock]\nmagnification=true" seeds ~/.config/shelf/shell.conf
+rm -rf "$OUT/config/shelf"; mkdir -p "$OUT/config/shelf"
+[ -n "${SHOT_SHELLCONF:-}" ] && printf "$SHOT_SHELLCONF\n" > "$OUT/config/shelf/shell.conf"
 [ -f "$BUILD/generated/kwin/kwinrc-motion" ] && { echo; cat "$BUILD/generated/kwin/kwinrc-motion"; } >> "$OUT/config/kwinrc"
 # QML effects are looked up in XDG data dirs: expose the source package without installing it
 mkdir -p "$OUT/data/kwin/effects"; rm -rf "$OUT/data/kwin/effects/org.shelf.missioncontrol"
