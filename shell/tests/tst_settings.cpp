@@ -31,6 +31,12 @@ private Q_SLOTS:
         }
         ShellSettings again(f, nullptr);                                // persisted across instances
         QCOMPARE(again.dockPins().at(1), QStringLiteral("org.kde.kate"));
+        QCOMPARE(again.appearance(), QStringLiteral("dark"));          // Shelf's default appearance
+        QCOMPARE(again.iconStyle(), QStringLiteral("default"));        // macOS default: icons unchanged in Dark Mode
+        again.setIconStyle(QStringLiteral("dark-auto"));
+        QCOMPARE(ShellSettings(f, nullptr).iconStyle(), QStringLiteral("dark-auto"));
+        again.setIconStyle(QStringLiteral("bogus"));
+        QCOMPARE(again.iconStyle(), QStringLiteral("default"));
         QVERIFY(!again.isPinned(QStringLiteral("apps")));
     }
 };

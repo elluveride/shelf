@@ -17,6 +17,9 @@ class ShellSettings : public QObject
     Q_PROPERTY(bool batteryPercentage READ batteryPercentage WRITE setBatteryPercentage NOTIFY changed)
     // "dark" (Shelf's default), "light"; "auto" (follow time of day) comes with Settings > Appearance
     Q_PROPERTY(QString appearance READ appearance WRITE setAppearance NOTIFY changed)
+    // System Settings > Appearance > Icon & widget style, as on macOS 26+: "default" (Apple's default: normal
+    // icons in both appearances), "dark-auto" (dark icons when the appearance is Dark), "dark-always"
+    Q_PROPERTY(QString iconStyle READ iconStyle WRITE setIconStyle NOTIFY changed)
 
 public:
     explicit ShellSettings(QObject *parent = nullptr);
@@ -41,6 +44,8 @@ public:
     void setMenuBarBackground(bool on);
     QString appearance() const;
     void setAppearance(const QString &mode);
+    QString iconStyle() const;
+    void setIconStyle(const QString &style);
 
 Q_SIGNALS:
     void dockPinsChanged();

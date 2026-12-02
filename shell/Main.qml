@@ -9,6 +9,10 @@ QtObject {
     id: shell
 
     property Binding darkBinding: Binding { target: Tokens; property: "dark"; value: ShellState.dark }
+    property Binding darkIconsBinding: Binding {
+        target: Tokens; property: "darkIcons"
+        value: ShellSettings.iconStyle === "dark-always" || (ShellSettings.iconStyle === "dark-auto" && ShellState.dark)
+    }
 
     // Frontmost app -> menu bar name + global menu address (IDEA.md 5.1). No toplevel focused = Finder.
     readonly property var frontApp: AppsModel.forAppId(WindowTracker.activeAppId)

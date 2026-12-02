@@ -120,3 +120,19 @@ void ShellSettings::setAppearance(const QString &mode)
     m_s.sync();
     Q_EMIT changed();
 }
+
+QString ShellSettings::iconStyle() const
+{
+    const QString s = m_s.value(QStringLiteral("Appearance/iconStyle"), QStringLiteral("default")).toString();
+    return s == u"dark-auto" || s == u"dark-always" ? s : QStringLiteral("default");
+}
+
+void ShellSettings::setIconStyle(const QString &style)
+{
+    const QString s = style == u"dark-auto" || style == u"dark-always" ? style : QStringLiteral("default");
+    if (s == iconStyle() && m_s.contains(QStringLiteral("Appearance/iconStyle")))
+        return;
+    m_s.setValue(QStringLiteral("Appearance/iconStyle"), s);
+    m_s.sync();
+    Q_EMIT changed();
+}
