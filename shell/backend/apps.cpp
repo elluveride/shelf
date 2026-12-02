@@ -310,8 +310,12 @@ bool AppsModel::launch(const QString &id)
             qInfo("launch %s: '%s' not installed yet", qPrintable(id), qPrintable(args.first()));
             return false;
         }
-        if (e.terminal)
-            args = QStringList{QStringLiteral("konsole"), QStringLiteral("-e")} + args;
+        if (e.terminal) {
+            // Terminal=true apps (htop, nvtop, ...) open in Shelf's Terminal, as macOS opens them in Terminal.app
+            const QString term = hasExecutable(QStringLiteral("shelf-terminal")) ? QStringLiteral("shelf-terminal")
+                                                                                   : QStringLiteral("konsole");
+            args = QStringList{term, QStringLiteral("-e")} + args;
+        }
         const QString program = args.takeFirst();
         // systemd-run --user --scope would give each app its own cgroup (as Plasma does); fine for M2.
         const bool ok = QProcess::startDetached(program, args, QDir::homePath());

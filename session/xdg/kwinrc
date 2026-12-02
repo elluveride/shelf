@@ -9,6 +9,8 @@ shelf-glassEnabled=true
 org.shelf.missioncontrolEnabled=true
 overviewEnabled=false
 windowviewEnabled=false
+# its Meta+T would swallow Cmd+T (new tab) before apps see it; macOS has no tiles editor
+tileseditorEnabled=false
 
 [org.kde.kdecoration2]
 library=org.shelf.decoration

@@ -210,6 +210,15 @@ class FirstRun(unittest.TestCase):
             rc.write_text("[Shell]\nShellPackage=org.kde.plasma.desktop\n")
             self.assertEqual(self.fr.lockscreen_override(rc), "org.kde.plasma.desktop")
 
+    def test_shortcut_conflicts(self):
+        with tempfile.TemporaryDirectory() as d:
+            rc = Path(d) / "kglobalshortcutsrc"
+            self.assertEqual(len(self.fr.shortcut_conflicts(rc)), 1)          # no file: KWin default Meta+D
+            rc.write_text("[kwin]\nShow Desktop=Meta+D,Meta+D,Peek at Desktop\n")
+            self.assertIn("Meta+F3", self.fr.shortcut_conflicts(rc)[0])
+            rc.write_text("[kwin]\nShow Desktop=Meta+F3,Meta+D,Peek at Desktop\n")
+            self.assertEqual(self.fr.shortcut_conflicts(rc), [])
+
 
 class TerminalLook(unittest.TestCase):
     """session/fastfetch + tools/gen-blockfont.py: the logo is exactly as tall as the stats, and every character it

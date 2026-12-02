@@ -6,7 +6,9 @@ Never modifies files the owner already has. It only:
   2. reports ~/.config/kwinrc keys that override Shelf's session defaults (they win over /etc/xdg/shelf/kwinrc in
      KConfig's cascade), so the owner can decide; nothing is rewritten;
   3. reports a plasmashellrc ShellPackage that would replace the Shelf lock screen;
-  4. reports whether keyd is installed / the Shelf keyd config is active (enabling it is a system-wide change).
+  4. reports whether keyd is installed / the Shelf keyd config is active (enabling it is a system-wide change);
+  5. reports KWin global shortcuts on Meta+letter that swallow Cmd+letter app shortcuts, with the command that
+     moves them (kglobalacceld reads only ~/.config/kglobalshortcutsrc, so a session default can't do it).
 Output goes to stdout (journal when run from startshelf). `--json` prints the same as JSON.
 """
 from __future__ import annotations
@@ -64,6 +66,28 @@ def lockscreen_override(path: Path) -> str | None:
     return None
 
 
+# KWin action -> (macOS-style key, KWin default, friendly name). Cmd is Meta, so Meta+D must stay free for apps.
+SHORTCUT_MOVES = {("kwin", "Show Desktop"): ("Meta+F3", "Meta+D", "Peek at Desktop")}
+
+
+def shortcut_conflicts(path: Path) -> list[str]:
+    """Commands (for the owner to run) moving KWin shortcuts that clash with Cmd+letter."""
+    cp = configparser.RawConfigParser(strict=False, interpolation=None, delimiters=("=",))
+    cp.optionxform = str
+    if path.exists():
+        try:
+            cp.read(path, encoding="utf-8")
+        except configparser.Error:
+            return []
+    out = []
+    for (group, action), (want, default, name) in SHORTCUT_MOVES.items():
+        current = cp.get(group, action).split(",")[0].strip() if cp.has_option(group, action) else default
+        if current == default:
+            out.append(f"kwriteconfig6 --file kglobalshortcutsrc --group {group} --key '{action}' "
+                       f"'{want},{default},{name}'   # then log out and back in")
+    return out
+
+
 def placeholders_needed() -> bool:
     pack = Path(os.environ.get("SHELF_ASSETS", DATA / "shelf/apple-assets"))
     ph = Path(os.environ.get("SHELF_PLACEHOLDERS", DATA / "shelf/placeholders"))
@@ -87,6 +111,8 @@ def main(argv: list[str]) -> int:
 
     report["lockscreen_override"] = lockscreen_override(CONFIG / "plasmashellrc")
 
+    report["shortcut_fixes"] = shortcut_conflicts(CONFIG / "kglobalshortcutsrc")
+
     keyd = shutil.which("keyd")
     report["keyd"] = ("active" if Path("/etc/keyd/shelf.conf").exists() else "installed, Shelf layout not enabled") if keyd else "not installed"
 
@@ -96,6 +122,8 @@ def main(argv: list[str]) -> int:
         print(f"shelf-firstrun: placeholders {report['placeholders']}; keyd {report['keyd']}")
         for c in conflicts:
             print(f"shelf-firstrun: WARNING ~/.config/kwinrc overrides Shelf: {c}")
+        for cmd in report["shortcut_fixes"]:
+            print(f"shelf-firstrun: NOTE a KWin shortcut takes Cmd+letter from apps; to move it run: {cmd}")
         if report["lockscreen_override"]:
             print(f"shelf-firstrun: WARNING ~/.config/plasmashellrc [Shell] ShellPackage={report['lockscreen_override']} "
                   "replaces the Shelf lock screen")
