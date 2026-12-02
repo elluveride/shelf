@@ -20,6 +20,7 @@
 #include <QImage>
 #include <QImageReader>
 #include <QProcess>
+#include <QCryptographicHash>
 #include <QStandardPaths>
 
 #include "apps.h"
@@ -231,13 +232,28 @@ static QImage thumbnail(const QUrl &image)
     const QString path = image.toLocalFile();
     if (auto it = cache.constFind(path); it != cache.constEnd())
         return *it;
-    QImageReader reader(path);
-    const QSize full = reader.size();
-    if (full.isValid())
-        reader.setScaledSize(QSize(256, 160)); // decoders that support it skip most of the work
-    QImage img = reader.read();
+    // PNG can't decode at a reduced size, so a 4K wallpaper costs ~300 ms on the GUI thread before the first frame.
+    // The 256x160 thumbnail is kept on disk, keyed by path + mtime + size: only a new wallpaper pays.
+    const QFileInfo fi(path);
+    const QString key = QString::fromLatin1(QCryptographicHash::hash(
+        (fi.absoluteFilePath() + u'|' + QString::number(fi.lastModified().toMSecsSinceEpoch()) + u'|'
+         + QString::number(fi.size())).toUtf8(), QCryptographicHash::Sha1).toHex());
+    const QString thumbDir = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/shelf/thumbs");
+    const QString thumbFile = thumbDir + u'/' + key + QStringLiteral(".png");
+    QImage img(thumbFile);
+    if (img.isNull()) {
+        QImageReader reader(path);
+        if (reader.size().isValid())
+            reader.setScaledSize(QSize(256, 160)); // decoders that support it (JPEG) skip most of the work
+        img = reader.read();
+        if (!img.isNull()) {
+            img = img.scaled(256, 160, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+            QDir().mkpath(thumbDir);
+            img.save(thumbFile);
+        }
+    }
     if (!img.isNull())
-        img = img.scaled(256, 160, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
+        img = img.convertToFormat(QImage::Format_RGB32);
     cache.insert(path, img);
     return img;
 }
