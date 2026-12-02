@@ -299,11 +299,13 @@ void ShelfGlassEffect::updateBlurRegion(EffectWindow *w)
             content = property.value<RegionF>();
     }
     // Only token-listed Shelf surfaces are glass; they cover their whole shape unless they set a blur region.
+    // Tiled surfaces (CC, NC, banners) are full-screen overlays whose glass is only their tiles: no region means
+    // no tiles, not "the whole screen" (an empty Notification Center frosted everything).
     const QString scope = shelfScope(w);
     bool shelf = false;
     for (const auto &s : shelf::tokens::glassSurfaces)
         shelf = shelf || (!scope.isEmpty() && scope.startsWith(QLatin1String(s.scope)));
-    if (shelf && !content)
+    if (shelf && !content && !isTiledScope(scope))
         content = RegionF();
 
     if (w->decorationHasAlpha() && decorationSupportsBlurBehind(w))

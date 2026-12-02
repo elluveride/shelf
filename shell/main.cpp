@@ -78,16 +78,20 @@ public:
         QRegion region;
         for (const QVariant &v : rects) {
             const QRectF r = v.toRectF();
-            region += r.toAlignedRect();
+            if (r.width() > 0 && r.height() > 0)
+                region += r.toAlignedRect();
         }
-        KWindowEffects::enableBlurBehind(w, true, region);
+        // An empty region means "the whole window" to KWindowEffects: nothing to blur must disable blur instead
+        // (an empty Notification Center otherwise frosted the entire screen).
+        KWindowEffects::enableBlurBehind(w, !region.isEmpty(), region);
     }
 
     Q_INVOKABLE void setBlurRect(QQuickWindow *w, qreal x, qreal y, qreal width, qreal height)
     {
         if (!w)
             return;
-        KWindowEffects::enableBlurBehind(w, true, QRegion(QRectF(x, y, width, height).toAlignedRect()));
+        const QRect r = QRectF(x, y, width, height).toAlignedRect();
+        KWindowEffects::enableBlurBehind(w, !r.isEmpty(), QRegion(r));   // empty would mean whole window
     }
 
 private:
