@@ -84,7 +84,11 @@ MYDOCKFINDER_ICONS = {
     "fontbase": "font-book", "trash-empty": "trash-empty", "trash-full": "trash-full",
     "folder": "folder", "pad": "apps",
 }
-WALLPAPERS = {"golden-gate-sunset": True, "golden-gate-night": False, "golden-gate-abstract": False}
+# Shelf wallpaper id -> required. "golden-gate" is macOS 27's default (dynamic Light/Dark HEIC: frame 1 light,
+# frame 2 dark); the bridge photos are its alternates. Specific ids first: _alias matches by substring.
+WALLPAPERS = {"golden-gate-bridge-sunset": False, "golden-gate-bridge-night": False, "golden-gate": True}
+# Frames are stored at most this wide: the desktop decodes the PNG at every start and 6K costs ~0.5 s.
+WALLPAPER_MAX_W = int(os.environ.get("SHELF_WALLPAPER_MAX", "3840"))
 SOUNDS = {  # Shelf sound id -> (required, freedesktop sound-theme names)
     "alert": (True, ["dialog-warning", "bell"]),
     "screenshot": (True, ["screen-capture", "camera-shutter"]),
@@ -167,6 +171,10 @@ def classify(p: Path) -> tuple[str, str] | None:
         return "icons", _alias(stem, APP_ICONS)
     if ext in (".heic", ".heif"):
         return "wallpapers", _alias(stem, WALLPAPERS)
+    if ext in (".jpg", ".jpeg", ".png") and p.parent.name.lower() in ("wallpapers", "golden-gate") \
+            and _alias(stem, WALLPAPERS) in WALLPAPERS and not stem.endswith(("-light", "-dark", "-6k")):
+        # still photos (the bridge alternates); light/dark PNG renders of the dynamic HEIC are skipped
+        return "wallpapers", _alias(stem, WALLPAPERS)
     if ext in (".aiff", ".aif", ".caf", ".wav", ".m4a", ".mp3", ".oga", ".ogg"):
         return "sounds", _alias(stem, SOUNDS)
     if ext == ".svg" and ("symbols" in parts or "sf-symbols" in parts):
@@ -181,7 +189,7 @@ def classify(p: Path) -> tuple[str, str] | None:
         if base not in MYDOCKFINDER_ICONS:
             return None
         return "icons", MYDOCKFINDER_ICONS[base] + ("-dark" if dark else "")
-    if ext == ".png" and (p.parent / "SOURCES.md").exists():
+    if ext == ".png" and (p.parent / "SOURCES.md").exists() and "icons" in parts:
         # a collected set: <shelf-id>.png and <shelf-id>-dark.png
         return "icons", stem
     if ext in (".png", ".svg", ".pdf") and ("logo" in stem or "apple" in stem) and "symbols" not in parts:
@@ -279,11 +287,35 @@ def convert_icon(src: Path, name: str) -> tuple[str, list[str], str]:
     return "raw", [], "install python-pillow (or libicns + imagemagick) to convert .icns"
 
 
+def _fit_frames(frames: list[str]) -> None:
+    try:
+        from PIL import Image  # type: ignore
+    except ImportError:
+        return
+    for f in frames:
+        with Image.open(f) as im:
+            if im.width <= WALLPAPER_MAX_W:
+                continue
+            small = im.convert("RGB").resize((WALLPAPER_MAX_W, round(im.height * WALLPAPER_MAX_W / im.width)),
+                                             Image.Resampling.LANCZOS)
+        small.save(f, optimize=False, compress_level=3)
+
+
 def convert_wallpaper(src: Path, name: str) -> tuple[str, list[str], str]:
-    """HEIC (incl. dynamic multi-image) -> PNG frames. Time-of-day metadata (apple_desktop:h24/solar
-    XMP) is kept raw next to the frames for shelf-shell to interpret."""
+    """HEIC (incl. dynamic multi-image) -> PNG frames; JPG/PNG photos -> one PNG. Frames are capped at
+    WALLPAPER_MAX_W. Time-of-day metadata (apple_desktop:h24/solar XMP) is kept raw for shelf-shell."""
     out_dir = PACK / "wallpapers" / name
     out_dir.mkdir(parents=True, exist_ok=True)
+    if src.suffix.lower() in (".jpg", ".jpeg", ".png"):
+        try:
+            from PIL import Image  # type: ignore
+        except ImportError:
+            return "raw", [], "install python-pillow to convert photo wallpapers"
+        dest = out_dir / f"{name}.png"
+        with Image.open(src) as im:
+            im.convert("RGB").save(dest, compress_level=3)
+        _fit_frames([str(dest)])
+        return "converted", [str(dest)], ""
     if have("heif-convert"):
         r = subprocess.run(["heif-convert", "--with-aux", str(src), str(out_dir / f"{name}.png")],
                            capture_output=True, text=True)
@@ -291,6 +323,7 @@ def convert_wallpaper(src: Path, name: str) -> tuple[str, list[str], str]:
             r = subprocess.run(["heif-convert", str(src), str(out_dir / f"{name}.png")], capture_output=True, text=True)
         frames = sorted(str(p) for p in out_dir.glob("*.png"))
         if frames:
+            _fit_frames(frames)
             return "converted", frames, f"{len(frames)} frame(s)"
         return "failed", [], r.stderr.strip()[:200]
     return "raw", [], "install libheif (heif-convert) to convert HEIC wallpapers"
@@ -325,6 +358,8 @@ def convert_sound(src: Path, name: str) -> tuple[str, list[str], str]:
 def build_cursor_theme(entries: dict[str, Entry]) -> list[str]:
     """Build Xcursor theme 'Shelf' from all imported cursor PNGs. Called after every import."""
     if not have("xcursorgen"):
+        if any(e.category == "cursors" for e in entries.values()):
+            print("cursors imported but NOT built: install xorg-xcursorgen, then run `shelf-assets import` again")
         return []
     try:
         from PIL import Image  # type: ignore

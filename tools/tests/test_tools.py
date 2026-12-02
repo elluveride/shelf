@@ -104,7 +104,13 @@ class ShelfAssets(unittest.TestCase):
         c = self.sa.classify
         self.assertEqual(c(Path("x/System Settings.icns")), ("icons", "system-settings"))
         self.assertEqual(c(Path("x/AppStore.icns")), ("icons", "app-store"))
-        self.assertEqual(c(Path("x/Golden Gate Sunset.heic")), ("wallpapers", "golden-gate-sunset"))
+        self.assertEqual(c(Path("x/golden-gate-dynamic.heic")), ("wallpapers", "golden-gate"))
+        self.assertEqual(c(Path("x/wallpapers/golden-gate-bridge-sunset.jpg")), ("wallpapers", "golden-gate-bridge-sunset"))
+        self.assertIsNone(c(Path("x/wallpapers/golden-gate-light-6k.png")))   # renders of the HEIC: not wallpapers
+        ww = self.src / "wallpapers" / "golden-gate"
+        ww.mkdir(parents=True)
+        (ww / "SOURCES.md").write_text("")
+        self.assertIsNone(c(ww / "golden-gate-light.png"))                  # a SOURCES.md doesn't make it an icon set
         self.assertEqual(c(Path("x/cursors/wait-03.png")), ("cursors", "wait-03"))
         self.assertEqual(c(Path("x/SF-Pro.dmg")), ("fonts-dmg", "SF-Pro"))
         self.assertIsNone(c(Path("x/notes.txt")))
