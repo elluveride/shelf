@@ -5,6 +5,8 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QFontDatabase>
+#include <QStandardPaths>
 
 int main(int argc, char **argv)
 {
@@ -26,6 +28,13 @@ int main(int argc, char **argv)
     // Wayland app_id / X11 WM class: matches org.shelf.terminal.desktop and keyd's [org-shelf-terminal] section.
     // No applicationDisplayName: Qt would append " — Terminal" to every window title.
     QGuiApplication::setDesktopFileName(QStringLiteral("org.shelf.terminal"));
+
+    // Seamless block elements (tools/gen-blockfont.py): Profile::terminalFont() puts this family right after the
+    // terminal font, so fastfetch logos and TUI bars tile without seams, as in Terminal.app (which draws them itself).
+    const QString blocks = QStandardPaths::locate(QStandardPaths::GenericDataLocation,
+                                                  QStringLiteral("shelf-terminal/ShelfTerminalBlocks.ttf"));
+    if (!blocks.isEmpty())
+        QFontDatabase::addApplicationFont(blocks);
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Shelf Terminal"));

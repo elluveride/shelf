@@ -39,5 +39,19 @@ target_link_libraries(shelf-terminal PRIVATE Qt6::Widgets qtermwidget6)
 # qtermwidget's public headers use the signals/slots keywords that KDECompilerSettings disables
 target_compile_options(shelf-terminal PRIVATE -UQT_NO_KEYWORDS)
 
+# Seamless block characters (tools/gen-blockfont.py): generated at build time, loaded privately by the app
+find_package(Python3 COMPONENTS Interpreter)
+execute_process(COMMAND ${Python3_EXECUTABLE} -c "import fontTools" RESULT_VARIABLE _no_fonttools OUTPUT_QUIET ERROR_QUIET)
+if(Python3_FOUND AND NOT _no_fonttools)
+    set(_blockfont ${CMAKE_CURRENT_BINARY_DIR}/ShelfTerminalBlocks.ttf)
+    add_custom_command(OUTPUT ${_blockfont}
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/gen-blockfont.py ${_blockfont}
+        DEPENDS ${CMAKE_SOURCE_DIR}/tools/gen-blockfont.py VERBATIM)
+    add_custom_target(shelf_blockfont ALL DEPENDS ${_blockfont})
+    install(FILES ${_blockfont} DESTINATION ${KDE_INSTALL_DATADIR}/shelf-terminal)
+else()
+    message(STATUS "python-fonttools not found: shelf-terminal falls back to system block glyphs")
+endif()
+
 install(TARGETS shelf-terminal ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
 install(FILES org.shelf.terminal.desktop DESTINATION ${KDE_INSTALL_APPDIR})

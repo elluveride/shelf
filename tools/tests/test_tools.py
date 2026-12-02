@@ -205,5 +205,32 @@ class FirstRun(unittest.TestCase):
             self.assertEqual(self.fr.lockscreen_override(rc), "org.kde.plasma.desktop")
 
 
+class TerminalLook(unittest.TestCase):
+    """session/fastfetch + tools/gen-blockfont.py: the logo is exactly as tall as the stats, and every character it
+    uses is drawn by Shelf's block font (otherwise SF Mono's own block glyphs stripe it)."""
+    def test_logo_height_matches_modules(self):
+        import re
+        logo = (REPO / "session/fastfetch/apple.txt").read_text(encoding="utf-8").rstrip("\n").split("\n")
+        cfg = (REPO / "session/fastfetch/config.jsonc").read_text(encoding="utf-8")
+        modules = re.findall(r'"type":\s*"(\w+)"', cfg.split('"modules"', 1)[1])
+        self.assertEqual(len(logo), len(modules), (len(logo), modules))
+        self.assertEqual(len({len(l) for l in logo}), 1, "ragged logo lines")
+
+    def test_block_font_covers_logo(self):
+        try:
+            from fontTools.ttLib import TTFont
+        except ImportError:
+            self.skipTest("fonttools not installed")
+        bf = load("gen_blockfont", "gen-blockfont.py")
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "b.ttf"
+            bf.main(str(out))
+            cmap = TTFont(out).getBestCmap()
+        logo = (REPO / "session/fastfetch/apple.txt").read_text(encoding="utf-8")
+        missing = {hex(ord(ch)) for ch in logo if ch not in " \n" and ord(ch) not in cmap}
+        self.assertEqual(missing, set())
+        self.assertEqual(len([c for c in cmap if 0x1FB00 <= c <= 0x1FB3B]), 60)
+
+
 if __name__ == "__main__":
     unittest.main()

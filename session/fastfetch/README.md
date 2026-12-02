@@ -1,7 +1,7 @@
 # Shelf terminal: fastfetch + fish
 
 Every new interactive fish shell in a Shelf session prints a fastfetch block: a solid white Apple logo
-(`apple.txt`, 10 lines, quadrant block characters) next to exactly 10 info lines:
+(`apple.txt`, 10 lines of sextant block characters, 2×3 sub-cells each, traced from the Apple logo outline) next to exactly 10 info lines:
 
 ```
 user@host
@@ -39,5 +39,5 @@ user@host
 The logo and the stats must have the same number of lines. Every module prints exactly one line:
 `display.showErrors` prints a line even when detection fails (for example, a VM has no DMI board).
 The GPU module hides integrated GPUs, and Disk shows only `/`. If you add or remove a module, redraw
-`apple.txt` at the new height: use a 2×2 quadrant grid with 2 pixel rows per text line, and remember
+`apple.txt` at the new height: trace the logo onto a 2×3 sextant grid (3 pixel rows per text line, U+1FB00 block; Shelf Terminal's generated block font draws them seamlessly), and remember
 that a terminal cell is about twice as tall as it is wide.

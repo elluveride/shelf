@@ -124,6 +124,11 @@ QString Profile::colorScheme() const
 QFont Profile::terminalFont() const
 {
     QFont f(family(SHELF_TERM_MONO, SHELF_TERM_MONO_FALLBACK, QFontDatabase::FixedFont));
+    // Block elements (U+2580-259F) come from the generated cell-filling font (main.cpp loads it). It goes FIRST:
+    // SF Mono has its own block glyphs, 12px tall in a 13px line, which striped fastfetch logos. The block font
+    // holds nothing else (and shares SF Mono's metrics), so every other character falls through to SF Mono.
+    if (QFontDatabase::families().contains(QStringLiteral("Shelf Terminal Blocks")))
+        f.setFamilies({QStringLiteral("Shelf Terminal Blocks"), f.family()});
     f.setPixelSize(kBasicFontPx);
     f.setWeight(QFont::Normal);
     f.setStyleHint(QFont::TypeWriter);

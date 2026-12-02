@@ -30,7 +30,8 @@ cp -r "$SRC/kwin/effects/missioncontrol/package" "$OUT/data/kwin/effects/org.she
 # vgem looks like a software renderer to KWin, which then refuses every animation effect (scale, magiclamp,
 # Mission Control's springs still run). Real GPUs don't need this.
 export KWIN_EFFECTS_FORCE_ANIMATIONS=1
-export XDG_DATA_DIRS="$OUT/data:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+# installed data (colour schemes, the terminal block font, ...) must be findable like on a real install
+export XDG_DATA_DIRS="$OUT/data:$OUT/prefix/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 
 for sc in "${SCEN[@]}"; do
   args=(); name=${sc//[^A-Za-z0-9_-]/_}; s=$sc
