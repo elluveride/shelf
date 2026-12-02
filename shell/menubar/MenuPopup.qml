@@ -73,7 +73,11 @@ Window {
         if (it.dbus) { AppMenu.activate(it.id); return }
         if (!it.action) return
         const arg = it.action.slice(it.action.indexOf(":") + 1)
-        if (it.action.startsWith("launch:")) AppsModel.launch(arg)
+        if (it.action.startsWith("stack:")) {   // stack:<id>:<sort|display|view|open>:<value>
+            const f = it.action.split(":")
+            ShellState.stackAction(f[1], f[2], f[3] || "")
+        }
+        else if (it.action.startsWith("launch:")) AppsModel.launch(arg)
         else if (it.action.startsWith("pin:")) ShellSettings.pin(arg)
         else if (it.action.startsWith("unpin:")) ShellSettings.unpin(arg)
         else if (it.action.startsWith("quit-app:")) WindowTracker.closeApp(arg)

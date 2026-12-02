@@ -170,6 +170,8 @@ int main(int argc, char *argv[])
             else if (what == u"hud"_s) state->ShowHud(u"volume"_s, 0.62);
             else if (what.startsWith(u"apps"_s)) state->setAppsOpen(true);
             else if (what.startsWith(u"menu:"_s)) state->setOpenMenu(what.section(u':', 1));
+            else if (what.startsWith(u"stack:"_s)) state->OpenStack(what.section(u':', 1));
+            else if (what.startsWith(u"stackmenu:"_s)) state->DockMenu(what.section(u':', 1));
         });
     }
 

@@ -75,8 +75,10 @@ Item {
                     visible: !row.modelData.separator && !row.isSearch
                     anchors { left: parent.left; leftMargin: 20; verticalCenter: parent.verticalCenter }
                     text: row.modelData.text || ""
-                    font: Tokens.bodyFont
-                    color: row.hot ? "white" : row.modelData.disabled ? Tokens.labelTertiary : Tokens.labelPrimary
+                    // {header:true}: a section title (Dock stack menus: "Sort by", "Display as", ...)
+                    font: row.modelData.header ? Tokens.subheadlineStyleEmphasizedFont : Tokens.bodyFont
+                    color: row.hot ? "white" : row.modelData.header ? Tokens.labelSecondary
+                           : row.modelData.disabled ? Tokens.labelTertiary : Tokens.labelPrimary
                 }
                 Text {
                     id: sc

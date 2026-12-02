@@ -39,7 +39,22 @@ QtObject {
     }
     property Instantiator docks: Instantiator {
         model: Qt.application.screens
-        delegate: Dock { required property var modelData; screen: modelData }
+        delegate: Dock { required property var modelData; screen: modelData; downloads: shell.downloads }
+    }
+
+    // Dock Stacks (5.2): Downloads, live; its options come from its Dock menu
+    property FolderStack downloads: FolderStack { stackId: "downloads"; path: "downloads" }
+    property StackPopup stackPopup: StackPopup { screen: Qt.application.screens[0]; stacks: ({ downloads: shell.downloads }) }
+    property Connections stackActions: Connections {
+        target: ShellState
+        function onStackAction(id, key, value) {
+            const s = id === "downloads" ? shell.downloads : null
+            if (!s) return
+            if (key === "sort") s.sortBy = value
+            else if (key === "display") s.displayAs = value
+            else if (key === "view") s.viewAs = value
+            else if (key === "open") s.openFolder()
+        }
     }
 
     property MenuPopup menuPopup: MenuPopup { screen: Qt.application.screens[0] }

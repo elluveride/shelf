@@ -9,6 +9,10 @@ Item {
     property var running: null          // { appId, wlId } when the app has windows
     readonly property bool isRunning: running !== null
     property bool pinned: false
+    // a folder in the Dock (Stacks): click opens it, the tile shows a pile of its newest items "as Stack"
+    property FolderStack stack: null
+    readonly property bool showPile: stack !== null && stack.displayAs === "stack" && stack.count > 0
+    signal stackClicked(Item item)
     property Item bubbleParent
     signal contextMenu(Item item)
     // drag (5.2): pointer position in bubbleParent (dock window) coordinates
@@ -22,8 +26,16 @@ Item {
     onSizeChanged: if (bubble.visible) bubble.place()
     onXChanged: if (bubble.visible) bubble.place()
 
+    StackPile {
+        visible: it.showPile
+        stack: it.stack
+        size: it.size
+        y: icon.y
+        opacity: icon.opacity
+    }
     AppIcon {
         id: icon
+        visible: !it.showPile
         name: it.app.icon
         size: it.size
         y: 0
@@ -86,7 +98,8 @@ Item {
             if (m.button === Qt.RightButton || (m.modifiers & Qt.ControlModifier)) { it.contextMenu(it); return }
             const id = it.app.appId
             if (id === "apps") { ShellState.ToggleApps(); return }
-            if (id === "downloads" || id === "trash") { console.info("stack not built yet:", id); return }
+            if (it.stack) { it.stackClicked(it); return }
+            if (id === "trash") { console.info("Trash window arrives with Finder (M4)"); return }
             // 5.2: click launches, or activates and raises all the app's windows
             if (it.running && it.running.wlId && WindowTracker.activateApp(it.running.wlId)) return
             if (it.running && !it.running.wlId) return   // Finder: no window yet (the app arrives in M4)

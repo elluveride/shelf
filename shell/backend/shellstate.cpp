@@ -207,7 +207,19 @@ void ShellState::CloseAll()
     setControlCenterOpen(false);
     setNotificationCenterOpen(false);
     setOpenMenu({});
+    closeStack();
     if (m_apps) { m_apps = false; Q_EMIT appsOpenChanged(); }
+}
+
+void ShellState::openStackAt(const QString &id, qreal x, qreal y)
+{
+    const bool toggle = m_openStack == id;
+    CloseAll();
+    if (toggle)
+        return;   // clicking an open stack's tile closes it, as on macOS
+    m_openStack = id;
+    m_stackAnchor = QPointF(x, y);
+    Q_EMIT openStackChanged();
 }
 void ShellState::SetDark(bool dark) { setDark(dark); }
 void ShellState::OpenMenu(const QString &menu) { setOpenMenu(menu); }

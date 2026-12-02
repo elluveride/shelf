@@ -33,6 +33,10 @@ Window {
     title: "shelf-dock"
     visible: false
 
+    property FolderStack downloads: null
+    // stack/menu requests are handled by the Dock on the primary screen only
+    readonly property bool primary: !!dock.screen && dock.screen.name === Qt.application.screens[0].name   // the Downloads stack model, shared with the stack popup (Main.qml)
+
     // Pinned items persist in ~/.config/shelf/shell.conf; app ids are XDG desktop ids, uninstalled ones are skipped.
     readonly property var pinned: ShellSettings.dockPins
     // Drag (5.2). The model never changes mid-drag (rebuilding the Repeater would destroy the delegate holding the
@@ -138,15 +142,47 @@ Window {
         } else if (!run) {
             items.push({ text: "Open", action: "launch:" + a.appId })
         }
-        // screen coords of the icon's top centre: the Dock is centred and anchored to the bottom edge
+        const p = screenTop(item)
+        ShellState.openContextMenu(items, p.x, p.y - 10, true)
+    }
+    // screen coords of an icon's top centre: the Dock is centred and anchored to the bottom edge
+    function screenTop(item) {
         const pt = item.mapToItem(dock.contentItem, item.width / 2, 0)
         const sw = dock.screen ? dock.screen.width : 1440, sh = dock.screen ? dock.screen.height : 900
-        ShellState.openContextMenu(items, (sw - dock.width) / 2 + pt.x,
-                                   sh - Tokens.dockBottomMargin - dock.height + pt.y - 10, true)
+        return Qt.point((sw - dock.width) / 2 + pt.x, sh - Tokens.dockBottomMargin - dock.height + pt.y)
+    }
+    // A stack's Dock menu, in macOS's order: three titled choice groups, Options, Open "<folder>".
+    function openStackMenu(item) {
+        const s = item.stack, id = item.app.appId
+        const group = (title, key, cur, choices) => [{ text: title, disabled: true, header: true }].concat(
+            choices.map((c) => ({ text: c[1], checked: cur === c[0], indent: true, action: "stack:" + id + ":" + key + ":" + c[0] })))
+        let items = []
+        items = items.concat(group("Sort by", "sort", s.sortBy, [["name", "Name"], ["added", "Date Added"],
+                             ["modified", "Date Modified"], ["created", "Date Created"], ["kind", "Kind"]]))
+        items.push({ separator: true })
+        items = items.concat(group("Display as", "display", s.displayAs, [["folder", "Folder"], ["stack", "Stack"]]))
+        items.push({ separator: true })
+        items = items.concat(group("View content as", "view", s.viewAs, [["fan", "Fan"], ["grid", "Grid"],
+                             ["list", "List"], ["automatic", "Automatic"]]))
+        items.push({ separator: true })
+        items.push({ text: "Options", submenu: true, children: [
+            { text: "Remove from Dock", disabled: true },
+            { text: "Show in Finder", action: "stack:" + id + ":open:" } ] })
+        items.push({ separator: true })
+        items.push({ text: "Open \u201c" + s.title + "\u201d", action: "stack:" + id + ":open:" })
+        const p = screenTop(item)
+        ShellState.openContextMenu(items, p.x, p.y - 10, true)
     }
     Connections {
         target: ShellState
+        function onStackRequested(id) {
+            if (id === "downloads" && dock.primary) {
+                const p = dock.screenTop(downloadsTile)
+                ShellState.openStackAt(id, p.x, p.y)
+            }
+        }
         function onDockMenuRequested(appId) {
+            if (appId === "downloads") { if (dock.primary) dock.openStackMenu(downloadsTile); return }
             for (let i = 0; i < rep.count; ++i)
                 if (rep.itemAt(i).app.appId === appId) { dock.openMenuFor(rep.itemAt(i)); return }
             console.warn("DockMenu: no item", appId)
@@ -215,7 +251,11 @@ Window {
                 anchors.bottomMargin: dock.iconSize * 0.09
                 color: Qt.rgba(1, 1, 1, 0.35)
             }
-            DockItem { app: ({ appId: "downloads", name: "Downloads", icon: "downloads-stack" }); size: dock.sizeAt(rep.count)
+            DockItem { id: downloadsTile
+                       app: ({ appId: "downloads", name: "Downloads", icon: "downloads-stack" }); size: dock.sizeAt(rep.count)
+                       stack: dock.downloads
+                       onStackClicked: (item) => { const p = dock.screenTop(item); ShellState.openStackAt("downloads", p.x, p.y) }
+                       onContextMenu: (item) => dock.openStackMenu(item)
                        transform: Translate { x: dock.dragOut ? -dock.pitch : 0; Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
                        anchors.bottom: parent.bottom; bubbleParent: dock.contentItem }
             DockItem { app: ({ appId: "trash", name: "Trash", icon: "trash-empty" }); size: dock.sizeAt(rep.count + 1)

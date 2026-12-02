@@ -34,6 +34,9 @@ class ShellState : public QObject
     Q_PROPERTY(QVariantList contextItems MEMBER m_contextItems NOTIFY menuXChanged)
     Q_PROPERTY(QPointF contextPos MEMBER m_contextPos NOTIFY menuXChanged)
     Q_PROPERTY(bool contextUp MEMBER m_contextUp NOTIFY menuXChanged)
+    // Dock Stacks: the open stack's id ("" = none) and the screen point it opens from (top centre of its tile)
+    Q_PROPERTY(QString openStack READ openStack NOTIFY openStackChanged)
+    Q_PROPERTY(QPointF stackAnchor MEMBER m_stackAnchor NOTIFY openStackChanged)
     Q_PROPERTY(QString activeApp READ activeApp WRITE setActiveApp NOTIFY activeAppChanged)
     Q_PROPERTY(bool dark READ dark WRITE setDark NOTIFY darkChanged)
     Q_PROPERTY(bool demo READ demo CONSTANT)
@@ -86,6 +89,9 @@ public Q_SLOTS:
     Q_SCRIPTABLE void ShowSpotlight(const QString &query);
     Q_SCRIPTABLE void ToggleControlCenter();
     Q_SCRIPTABLE void CloseAll();
+    QString openStack() const { return m_openStack; }
+    Q_INVOKABLE void openStackAt(const QString &id, qreal x, qreal y);
+    Q_INVOKABLE void closeStack() { if (!m_openStack.isEmpty()) { m_openStack.clear(); Q_EMIT openStackChanged(); } }
     // Points ~/.cache/shelf/lock-wallpaper at the current wallpaper (the lock screen can't load ShelfKit).
     Q_INVOKABLE void publishWallpaper(const QUrl &url);
     // Apple-menu session actions (5.1). lock/sleep act at once; restart/shutdown/logout set confirmSession and the
@@ -107,6 +113,8 @@ public Q_SLOTS:
     Q_SCRIPTABLE void ToggleApps() { setAppsOpen(!m_apps); }
     Q_SCRIPTABLE void Screenshot(int kind) { Q_EMIT screenshotRequested(kind); }
     Q_SCRIPTABLE void DockMenu(const QString &appId) { Q_EMIT dockMenuRequested(appId); }
+    // open a Dock stack as if its tile were clicked (tests, keyboard access); the Dock knows where the tile is
+    Q_SCRIPTABLE void OpenStack(const QString &id) { Q_EMIT stackRequested(id); }
     Q_SCRIPTABLE void Session(const QString &action) { sessionAction(action); }
     Q_SCRIPTABLE void SwitcherNext();
     Q_SCRIPTABLE void SwitcherPrev();
@@ -118,6 +126,9 @@ public Q_SLOTS:
     Q_SCRIPTABLE void OpenMenuAt(int index) { Q_EMIT menuAtRequested(index); }  // 0 = Apple menu (tests, keyboard Ctrl+F2)
 
 Q_SIGNALS:
+    void openStackChanged();
+    // a stack option chosen in its Dock menu (key: sort|display|view)
+    void stackAction(const QString &id, const QString &key, const QString &value);
     void spotlightOpenChanged();
     void spotlightQueryChanged();
     void controlCenterOpenChanged();
@@ -126,6 +137,7 @@ Q_SIGNALS:
     void menuStepRequested(int delta);
     void screenshotRequested(int kind);   // 3 = screen, 4 = area (Cmd+Shift+3/4)
     void dockMenuRequested(const QString &appId);
+    void stackRequested(const QString &id);
     void switcherChanged();
     void appsOpenChanged();
     void switcherCommitted(int index);   // QML maps the index to an app and activates it
@@ -156,6 +168,8 @@ private:
     QString m_confirm;
     QVariantList m_contextItems;
     QPointF m_contextPos;
+    QString m_openStack;
+    QPointF m_stackAnchor;
     bool m_contextUp = false;
     QString m_app = QStringLiteral("Finder");
 };
