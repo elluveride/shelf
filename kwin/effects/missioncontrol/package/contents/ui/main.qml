@@ -13,6 +13,7 @@ KWin.SceneEffect {
     property bool closing: false
     property bool tracking: false        // a gesture is driving progress
     property var target: null            // window to activate once the close animation ends
+    property bool showSpaces: false      // Spaces bar expanded to thumbnails without hovering it
     readonly property string activeClass: KWin.Workspace.activeWindow ? KWin.Workspace.activeWindow.resourceClass : ""
 
     function open(m) {
@@ -51,7 +52,7 @@ KWin.SceneEffect {
         target: effect
         property: "progress"
         easing.type: Easing.OutCubic
-        onFinished: if (effect.closing) { effect.visible = false; effect.closing = false; effect.target = null }
+        onFinished: if (effect.closing) { effect.visible = false; effect.closing = false; effect.target = null; effect.showSpaces = false }
     }
 
     delegate: MissionControlView { mc: effect }
@@ -67,6 +68,12 @@ KWin.SceneEffect {
         text: "Mission Control (F3 / Mission Control key)"
         sequence: "F3"
         onActivated: effect.toggle("all")
+    }
+    KWin.ShortcutHandler {   // unbound by default: keyboard path to the Space thumbnails
+        name: "Shelf Mission Control Spaces"
+        text: "Mission Control with Space thumbnails"
+        sequence: ""
+        onActivated: { effect.showSpaces = true; if (!effect.visible || effect.closing) effect.open("all") }
     }
     KWin.ShortcutHandler {
         name: "Shelf App Expose"

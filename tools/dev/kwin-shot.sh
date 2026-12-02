@@ -32,7 +32,7 @@ for sc in "${SCEN[@]}"; do
   args=(); name=${sc//[^A-Za-z0-9_-]/_}; s=$sc
   case $s in dark-*) args+=(--dark); s=${s#dark-};; esac
   notify=0; kate=""
-  case $s in kate|switcher|kate-dockmenu|kate-mc|kate-expose) kate=open;; kate-menu*) kate=${s#kate-menu}; kate=${kate#:}; kate=${kate:-1};; esac
+  case $s in kate|switcher|kate-dockmenu|kate-mc|kate-expose|kate-mc-spaces) kate=open;; kate-menu*) kate=${s#kate-menu}; kate=${kate#:}; kate=${kate:-1};; esac
   case $s in kate*) ;; switcher) ;; shot3) ;; dockmenu) ;; restart) ;; mc) ;; apps) args+=(--open apps);; apps:*) args+=(--open "$s");; banner) notify=1;; nc) notify=1; args+=(--open nc);; desktop) ;; app) ;; *) args+=(--open "$s");; esac
   dbus-run-session -- bash -c '
     OUT=$0; SRC=$1; BUILD=$2; NAME=$3; W=$4; H=$5; APP=$6; NOTIFY=$7; KATE=$8; shift 8
@@ -62,7 +62,8 @@ for sc in "${SCEN[@]}"; do
     sleep 4
     case $NAME in *mc*|*expose*)
       sleep 1
-      SC="Shelf Mission Control"; case $NAME in *expose*) SC="Shelf App Expose";; esac
+      SC="Shelf Mission Control"; case $NAME in *expose*) SC="Shelf App Expose";; *spaces*) SC="Shelf Mission Control Spaces";; esac
+      case $NAME in *spaces*) gdbus call --session --dest org.kde.KWin --object-path /VirtualDesktopManager --method org.kde.KWin.VirtualDesktopManager.createDesktop 1 "Desktop 2" >/dev/null 2>&1;; esac
       gdbus call --session --dest org.kde.kglobalaccel --object-path /component/kwin --method org.kde.kglobalaccel.Component.invokeShortcut "$SC" > "$OUT/mc-$NAME.txt" 2>&1
       sleep 1.2;; esac
     case $NAME in *restart*) gdbus call --session --dest org.shelf.Shell --object-path /Shell --method org.shelf.Shell.Session restart >/dev/null; sleep 1;; esac
@@ -75,7 +76,7 @@ for sc in "${SCEN[@]}"; do
     python3 "$SRC/tools/dev/kwin-capture.py" "$OUT/$NAME.png" > "$OUT/cap-$NAME.txt" 2>&1
     if ! kill -0 $SP 2>/dev/null; then wait $SP; echo "SHELL DIED (exit $?)" >> "$OUT/cap-$NAME.txt"; fi
     [ -n "${KTP:-}" ] && kill $KTP 2>/dev/null; kill $SP 2>/dev/null; sleep 0.3; kill $KP
-  ' "$OUT" "$SRC" "$BUILD" "$name" "$W" "$H" "$(case $s in app|switcher|kate-mc|kate-expose) echo 1;; *) echo 0;; esac)" "$notify" "$kate" "${args[@]}" "${EXTRA[@]}"
+  ' "$OUT" "$SRC" "$BUILD" "$name" "$W" "$H" "$(case $s in app|switcher|kate-mc|kate-expose|kate-mc-spaces) echo 1;; *) echo 0;; esac)" "$notify" "$kate" "${args[@]}" "${EXTRA[@]}"
   echo "$name: $(tr '\n' ' ' < "$OUT/cap-$name.txt")"
   grep -E "qrc:|Error|error|TypeError|ReferenceError|not a type|Cannot" "$OUT/shell-$name.log" | sort -u | head -12
 done

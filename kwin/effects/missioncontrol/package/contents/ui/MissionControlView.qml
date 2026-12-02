@@ -11,6 +11,16 @@ FocusScope {
     readonly property QtObject output: SceneView.screen   // attached; must be the unqualified form
     readonly property real t: mc.progress
     property int hovered: -1
+    // window being dragged to another Space, and the ghost's position
+    property QtObject dragWindow: null
+    property point dragPos
+    function endDrag() {
+        if (!dragWindow) return
+        const p = bar.mapFromItem(view, dragPos.x, dragPos.y)
+        const d = bar.desktopAt(p.x, p.y)
+        if (d && dragWindow.desktops.indexOf(d) < 0) dragWindow.desktops = [d]
+        dragWindow = null
+    }
     focus: true
 
     Keys.onEscapePressed: mc.close()
@@ -33,16 +43,31 @@ FocusScope {
     SpacesBar {
         id: bar
         mc: view.mc
+        dragging: view.dragWindow !== null
+        screenW: view.width
+        screenH: view.height
         anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 10 }
         opacity: view.t
         y: -height * (1 - view.t)
         visible: mc.mode === "all"
     }
 
+    KWin.WindowThumbnail {   // drag ghost
+        visible: view.dragWindow !== null
+        z: 10000
+        wId: view.dragWindow ? view.dragWindow.internalId : ""
+        width: view.dragWindow ? Math.min(240, view.dragWindow.width * 0.25) : 0
+        height: view.dragWindow ? width * view.dragWindow.height / Math.max(1, view.dragWindow.width) : 0
+        x: view.dragPos.x - width / 2
+        y: view.dragPos.y - height / 2
+        opacity: 0.9
+    }
+
     ExpoLayout {
         id: expo
         x: 48
-        y: 96
+        y: bar.expanded ? bar.y + bar.height + 24 : 96
+        Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         width: parent.width - 96
         height: parent.height - y - 110      // leave the Dock area clear, as macOS does
         placementMode: width >= height ? ExpoLayout.Rows : ExpoLayout.Columns
@@ -76,7 +101,7 @@ FocusScope {
                 contentItem: Item {
                     parent: expo
                     visible: cell.candidate && (cell.shown || view.t < 1)
-                    opacity: cell.shown ? 1 : 1 - view.t
+                    opacity: (cell.shown ? 1 : 1 - view.t) * (view.dragWindow === cell.window ? 0.35 : 1)
                     z: cell.window.stackingOrder
                     KWin.WindowThumbnail {
                         id: thumb
@@ -112,9 +137,17 @@ FocusScope {
                         anchors.fill: parent
                         hoverEnabled: true
                         enabled: view.t > 0.5 && cell.shown
+                        property point pressAt
                         onEntered: view.hovered = cell.index
                         onExited: if (view.hovered === cell.index) view.hovered = -1
-                        onClicked: mc.close(cell.window)
+                        onPressed: (m) => pressAt = Qt.point(m.x, m.y)
+                        onPositionChanged: (m) => {
+                            if (!pressed) return
+                            if (!view.dragWindow && Math.hypot(m.x - pressAt.x, m.y - pressAt.y) > 8) view.dragWindow = cell.window
+                            if (view.dragWindow) view.dragPos = mapToItem(view, m.x, m.y)
+                        }
+                        onReleased: if (view.dragWindow) view.endDrag()
+                        onClicked: if (!view.dragWindow) mc.close(cell.window)
                     }
                 }
             }
