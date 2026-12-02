@@ -37,7 +37,7 @@ FocusScope {
         asynchronous: true
         cache: false
     }
-    Rectangle { anchors.fill: parent; color: "black"; opacity: 0.30 * view.t }
+    // Golden Gate doesn't dim the wallpaper (ref 08)
     MouseArea { anchors.fill: parent; onClicked: mc.close() }   // click on the background = back to the desktop
 
     SpacesBar {
@@ -46,10 +46,27 @@ FocusScope {
         dragging: view.dragWindow !== null
         screenW: view.width
         screenH: view.height
-        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 10 }
-        opacity: view.t
-        y: -height * (1 - view.t)
         visible: mc.mode === "all"
+        opacity: view.t
+        y: -height * (1 - view.t)                    // slides down from the top edge
+    }
+
+
+    // The Dock stays on screen in Mission Control (ref 08): show shelf-shell's live Dock surface in place.
+    Repeater {
+        model: KWin.WindowModel {}
+        delegate: KWin.WindowThumbnail {
+            required property QtObject window
+            // layer-shell surfaces carry no caption: the Dock is shelf-shell's top-layer surface on the bottom edge
+            visible: window.resourceClass === "shelf-shell" && window.layer === 3 && window.height < view.height / 2
+                     && Math.abs(window.y + window.height - (window.output ? window.output.geometry.y + window.output.geometry.height : view.height)) < 40
+            wId: window.internalId
+            x: window.x - (window.output ? window.output.geometry.x : 0)
+            y: window.y - (window.output ? window.output.geometry.y : 0)
+            width: window.width
+            height: window.height
+            z: 5000
+        }
     }
 
     KWin.WindowThumbnail {   // drag ghost
@@ -66,10 +83,9 @@ FocusScope {
     ExpoLayout {
         id: expo
         x: 48
-        y: bar.expanded ? bar.y + bar.height + 24 : 96
-        Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        y: mc.mode === "all" ? bar.height + 30 : 48
         width: parent.width - 96
-        height: parent.height - y - 110      // leave the Dock area clear, as macOS does
+        height: parent.height - y - 110      // the Dock stays visible below (ref 08)
         placementMode: width >= height ? ExpoLayout.Rows : ExpoLayout.Columns
         maxScale: 1
         Repeater {

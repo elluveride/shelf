@@ -2,24 +2,23 @@ import QtQuick
 import QtCore
 import org.kde.kwin as KWin
 
-// Spaces bar (5.8). Collapsed: Space names as pills. Hovered, or while a window is dragged: live thumbnails (the
-// wallpaper plus every window of that Space, scaled). Click switches Space; "+" adds one; dropping a dragged
-// window on a Space moves it there (desktopAt() is used by MissionControlView).
+// Spaces bar (5.8), as in Golden Gate (ref 08 @2x, 1408x881 pt): a frosted band across the top, 19% of the screen
+// tall, holding live thumbnails (10.4% of screen width, 176 pt pitch at 1408) with names under them; the current
+// Space has an accent outline; a thin "+" sits 27 pt from the right edge. Click switches, "+" adds, dropping a
+// dragged window on a thumbnail moves it there (desktopAt(), used by MissionControlView).
 Item {
     id: bar
     required property QtObject mc
     property bool dragging: false
-    readonly property bool expanded: hover.hovered || dragging || mc.showSpaces
     property real screenW: 1440
     property real screenH: 900
-    readonly property real cardW: 176
-    readonly property real cardH: cardW * screenH / screenW
+    readonly property real cardW: Math.round(screenW * 0.104)
+    readonly property real cardH: Math.round(cardW * screenH / screenW)
+    readonly property real gap: Math.round(screenW * 0.0213)      // 30 pt at 1408
     readonly property url wallpaper: StandardPaths.writableLocation(StandardPaths.GenericCacheLocation) + "/shelf/lock-wallpaper"
-    width: row.width
-    height: expanded ? cardH + 28 : 30
-    Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+    width: screenW
+    height: Math.round(screenH * 0.192)
 
-    // the Space under a point in this item's coordinates, or null
     function desktopAt(x, y) {
         for (let i = 0; i < rep.count; ++i) {
             const c = rep.itemAt(i)
@@ -29,11 +28,16 @@ Item {
         return null
     }
 
-    HoverHandler { id: hover }
+    Rectangle {   // the frosted band: lighter than the wallpaper below it (ref 08 band luminance ~158 vs ~102)
+        anchors.fill: parent
+        color: Qt.rgba(1, 1, 1, 0.30)
+    }
 
     Row {
         id: row
-        spacing: bar.expanded ? 14 : 8
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: Math.round(bar.screenH * 0.057)                     // thumbnail top, 50 pt at 881
+        spacing: bar.gap
         Repeater {
             id: rep
             model: KWin.Workspace.desktops
@@ -42,26 +46,17 @@ Item {
                 required property QtObject modelData
                 readonly property QtObject desk: modelData
                 readonly property bool current: desk === KWin.Workspace.currentDesktop
-                width: bar.expanded ? bar.cardW : label.implicitWidth + 28
-                height: bar.expanded ? bar.cardH + 22 : 30
+                width: bar.cardW
+                height: bar.cardH + 26
 
-                Rectangle {   // collapsed pill
-                    visible: !bar.expanded
-                    anchors.fill: parent
-                    radius: 15
-                    color: card.current ? Qt.rgba(1, 1, 1, 0.28) : (ma.containsMouse ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.08))
-                    border.width: 1
-                    border.color: Qt.rgba(1, 1, 1, card.current ? 0.45 : 0.18)
-                }
-                Item {        // expanded live thumbnail
+                Item {
                     id: mini
-                    visible: bar.expanded
                     width: bar.cardW; height: bar.cardH
                     clip: true
                     Image { anchors.fill: parent; source: bar.wallpaper; fillMode: Image.PreserveAspectCrop
                             sourceSize: Qt.size(bar.cardW * 2, bar.cardH * 2); asynchronous: true; cache: false }
                     Repeater {
-                        model: bar.expanded ? winModel : null
+                        model: winModel
                         delegate: KWin.WindowThumbnail {
                             required property QtObject window
                             visible: !window.skipSwitcher
@@ -80,47 +75,39 @@ Item {
                         windowType: KWin.WindowFilterModel.Normal | KWin.WindowFilterModel.Dialog
                         minimizedWindows: false
                     }
-                    Rectangle {   // frame: accent when it's the current Space or a drop target
-                        anchors.fill: parent
-                        color: "transparent"
-                        radius: 6
-                        border.width: card.current || drop.containsDrag ? 2 : 1
-                        border.color: drop.containsDrag ? "#0a84ff" : Qt.rgba(1, 1, 1, card.current ? 0.8 : 0.3)
-                    }
+                }
+                Rectangle {   // accent outline on the current Space / drop target, just outside the thumbnail
+                    x: -3; y: -3
+                    width: bar.cardW + 6; height: bar.cardH + 6
+                    radius: 5
+                    color: "transparent"
+                    border.width: 3
+                    border.color: "#0a84ff"
+                    visible: card.current || drop.containsDrag
                 }
                 Text {
-                    id: label
-                    anchors { horizontalCenter: parent.horizontalCenter
-                              verticalCenter: bar.expanded ? undefined : parent.verticalCenter
-                              bottom: bar.expanded ? parent.bottom : undefined }
+                    anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom }
                     text: card.desk.name
-                    color: "white"
-                    font.pixelSize: bar.expanded ? 11 : 13
-                    font.weight: card.current ? Font.DemiBold : Font.Normal
+                    color: Qt.rgba(0, 0, 0, 0.85)
+                    font.pixelSize: 13
                 }
-                DropArea { id: drop; anchors.fill: parent }   // highlight only; the drop itself is resolved by desktopAt()
-                MouseArea {
-                    id: ma
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: KWin.Workspace.currentDesktop = card.desk
-                }
+                DropArea { id: drop; anchors.fill: parent }
+                MouseArea { anchors.fill: parent; onClicked: KWin.Workspace.currentDesktop = card.desk }
             }
         }
-        Rectangle {   // add a Space
-            anchors.verticalCenter: bar.expanded ? undefined : parent.verticalCenter
-            height: 30; width: 30; radius: 15
-            y: bar.expanded ? (bar.cardH - height) / 2 : 0
-            color: plus.containsMouse ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.10)
-            border.width: 1
-            border.color: Qt.rgba(1, 1, 1, 0.22)
-            Text { anchors.centerIn: parent; text: "+"; color: "white"; font.pixelSize: 18 }
-            MouseArea {
-                id: plus
-                anchors.fill: parent
-                hoverEnabled: true
-                onClicked: KWin.Workspace.createDesktop(KWin.Workspace.desktops.length, "Desktop " + (KWin.Workspace.desktops.length + 1))
-            }
+    }
+    Text {   // add a Space
+        anchors { right: parent.right; rightMargin: Math.round(bar.screenW * 0.014); verticalCenter: row.verticalCenter
+                  verticalCenterOffset: -13 }
+        text: "+"
+        color: Qt.rgba(0, 0, 0, plus.containsMouse ? 0.85 : 0.6)
+        font.pixelSize: 34
+        font.weight: Font.Light
+        MouseArea {
+            id: plus
+            anchors { fill: parent; margins: -8 }
+            hoverEnabled: true
+            onClicked: KWin.Workspace.createDesktop(KWin.Workspace.desktops.length, "Desktop " + (KWin.Workspace.desktops.length + 1))
         }
     }
 }
