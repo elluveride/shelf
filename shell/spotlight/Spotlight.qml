@@ -4,8 +4,8 @@ import ShelfKit
 import ShelfShell
 import "Calculator.js" as Calc
 
-// Spotlight, "Search or Ask" (IDEA.md 5.4). Golden Gate with the assistant enabled: a near-black glass pill that
-// drops from the top centre over the menu bar (ref 06, 07), same in Light and Dark. Empty query shows the
+// Spotlight, "Search or Ask" (IDEA.md 5.4). Golden Gate with the assistant enabled: a near-black glass pill, same in
+// Light and Dark (ref 06, 07). Placed in the middle of the screen (owner preference over Golden Gate's top drop). Empty query shows the
 // category rows (Applications ⌘1, Files ⌘2, Actions ⌘3, Clipboard ⌘4).
 Window {
     id: sp
@@ -73,7 +73,8 @@ Window {
     Item {
         id: shape
         x: Math.round((sp.width - width) / 2)
-        y: Tokens.spotlightTop
+        // centred: field top at topFraction of the screen height, results grow downward from it
+        y: Math.round(sp.height * Tokens.spotlightTopFraction)
         width: Tokens.spotlightWidth
         height: Tokens.spotlightHeight + (list.count ? list.height + 8 : 0)
         onHeightChanged: sp.syncBlur()

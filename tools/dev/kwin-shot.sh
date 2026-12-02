@@ -80,10 +80,19 @@ for sc in "${SCEN[@]}"; do
     # SHOT_INPUT="move 400 300 click ..." drives the real pointer/keyboard first (tools/dev/fakeinput)
     if [ -n "${SHOT_INPUT:-}" ]; then
       [ -x "$BUILD/bin/shelf-fakeinput" ] || bash "$SRC/tools/dev/fakeinput/build.sh" "$BUILD/bin/shelf-fakeinput" >/dev/null
-      WAYLAND_DISPLAY=shot "$BUILD/bin/shelf-fakeinput" $SHOT_INPUT > "$OUT/input-$NAME.txt" 2>&1
-      sleep "${SHOT_INPUT_SETTLE:-0.6}"
+      if [ -n "${SHOT_INPUT_AT:-}" ]; then
+        # capture SHOT_INPUT_AT seconds into the sequence while it keeps running (mid-drag states: KWin releases
+        # fake-input buttons when the client exits, so a "held" frame must be taken while it is alive)
+        WAYLAND_DISPLAY=shot "$BUILD/bin/shelf-fakeinput" $SHOT_INPUT > "$OUT/input-$NAME.txt" 2>&1 &
+        FIP=$!
+        sleep "$SHOT_INPUT_AT"
+      else
+        WAYLAND_DISPLAY=shot "$BUILD/bin/shelf-fakeinput" $SHOT_INPUT > "$OUT/input-$NAME.txt" 2>&1
+        sleep "${SHOT_INPUT_SETTLE:-0.6}"
+      fi
     fi
     python3 "$SRC/tools/dev/kwin-capture.py" "$OUT/$NAME.png" > "$OUT/cap-$NAME.txt" 2>&1
+    [ -n "${FIP:-}" ] && wait "$FIP" 2>/dev/null
     if ! kill -0 $SP 2>/dev/null; then wait $SP; echo "SHELL DIED (exit $?)" >> "$OUT/cap-$NAME.txt"; fi
     [ -n "${KTP:-}" ] && kill $KTP 2>/dev/null; kill $SP 2>/dev/null; sleep 0.3; kill $KP
   ' "$OUT" "$SRC" "$BUILD" "$name" "$W" "$H" "$(case $s in app|switcher|kate-mc|kate-expose|kate-mc-spaces) echo 1;; *) echo 0;; esac)" "$notify" "$kate" "${args[@]}" "${EXTRA[@]}"

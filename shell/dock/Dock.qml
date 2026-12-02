@@ -10,7 +10,7 @@ Window {
     id: dock
     readonly property real iconSize: Tokens.dockIconSize
     // name bubble (26 + 12 gap) + launch bounce; with magnification also the extra icon height
-    readonly property real headroom: 58 + (magnify ? Tokens.dockMagnifiedMax - iconSize : 0)
+    readonly property real headroom: 58 + (magnify ? Tokens.dockMagnifiedMax - iconSize : 0) + (dragId !== "" ? 220 : 0)  // drag-out room
     // Full screen width so magnification never resizes the layer surface; input is clipped to the shelf.
     width: screen ? screen.width : 1440
     height: shelf.height + headroom
@@ -35,6 +35,53 @@ Window {
 
     // Pinned items persist in ~/.config/shelf/shell.conf; app ids are XDG desktop ids, uninstalled ones are skipped.
     readonly property var pinned: ShellSettings.dockPins
+    // Drag (5.2). The model never changes mid-drag (rebuilding the Repeater would destroy the delegate holding the
+    // pointer grab); instead the other icons slide aside by one pitch and the order is committed on release.
+    property string dragId: ""
+    property int dragFrom: -1                    // index in `items` of the dragged app
+    property int dragTo: -1                      // slot it would land in
+    property point dragPos
+    property bool removeArmed: false             // dragged out and held for 1 s: "Remove" is showing
+    readonly property bool dragOut: dragId !== "" && dragPos.y < shelf.y - iconSize * 0.75
+    function shiftFor(i) {                       // visual offset of item i while dragging
+        if (dragFrom < 0 || i === dragFrom) return 0
+        if (dragOut) return i > dragFrom ? -pitch : 0          // the gap closes when the icon leaves
+        if (dragFrom < dragTo && i > dragFrom && i <= dragTo) return -pitch
+        if (dragTo < dragFrom && i >= dragTo && i < dragFrom) return pitch
+        return 0
+    }
+    function dragMoved(item, pos) {
+        if (dragId === "") {
+            dragId = item.app.appId
+            dragFrom = items.findIndex((x) => x.appId === dragId)
+            dragTo = dragFrom
+        }
+        dragPos = pos
+        if (dragOut) { if (!removeTimer.running && !removeArmed) removeTimer.start(); return }
+        removeTimer.stop(); removeArmed = false
+        // target slot over the pinned run only (running-but-unpinned apps sit after it); Finder stays first
+        const lastPinned = items.reduce((n, x, i) => pinned.indexOf(x.appId) >= 0 ? i : n, 0)
+        const slot = Math.round((pos.x - shelf.x - Tokens.dockPadding - iconSize / 2) / pitch)
+        dragTo = Math.max(1, Math.min(lastPinned, slot))
+    }
+    function dragEnded(item) {
+        removeTimer.stop()
+        const id = dragId
+        if (removeArmed && id !== "org.shelf.finder") {
+            puff.at = dragPos
+            puff.restartPuff()
+            ShellSettings.unpin(id)
+        } else if (dragTo !== dragFrom && dragTo >= 0) {
+            // translate the visual slot (index in items) into a position in the pin list
+            const target = items[dragTo] ? items[dragTo].appId : ""
+            const ps = pinned.filter((p) => p !== id)
+            const at = ps.indexOf(target)
+            ps.splice(at < 0 ? ps.length : (dragTo > dragFrom ? at + 1 : at), 0, id)
+            ShellSettings.dockPins = ps
+        }
+        dragId = ""; dragFrom = -1; dragTo = -1; removeArmed = false
+    }
+    Timer { id: removeTimer; interval: 1000; onTriggered: dock.removeArmed = dock.dragOut }
     // Running apps: desktop ids of every mapped toplevel (WindowTracker), plus Finder which is always running.
     // Each entry keeps the raw Wayland app_id so a click can activate that app's windows.
     readonly property var runningApps: {
@@ -116,8 +163,10 @@ Window {
         x: (dock.width - width) / 2
         y: dock.headroom
         onXChanged: dock.syncBlur()
+        onYChanged: dock.syncBlur()
         onWidthChanged: dock.syncBlur()
-        width: row.width + Tokens.dockPadding * 2
+        width: row.width + Tokens.dockPadding * 2 - (dock.dragOut ? dock.pitch : 0)   // shrinks while an icon is dragged out
+        Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
         HoverHandler {
             onPointChanged: dock.hoverX = hovered ? point.position.x : -1
             onHoveredChanged: if (!hovered) dock.hoverX = -1
@@ -150,11 +199,16 @@ Window {
                     anchors.bottom: parent ? parent.bottom : undefined
                     running: dock.runningEntry(modelData.appId) || null
                     pinned: dock.pinned.indexOf(modelData.appId) >= 0
+                    draggable: pinned && modelData.appId !== "org.shelf.finder"
                     bubbleParent: dock.contentItem
+                    transform: Translate { x: dock.shiftFor(index); Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
+                    onDragMoved: (item, pos) => dock.dragMoved(item, pos)
+                    onDragEnded: (item) => dock.dragEnded(item)
                     onContextMenu: (item) => dock.openMenuFor(item)
                 }
             }
             Rectangle {   // separator
+                transform: Translate { x: dock.dragOut ? -dock.pitch : 0; Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
                 width: 1
                 height: dock.iconSize * 0.82
                 anchors.bottom: parent.bottom
@@ -162,9 +216,54 @@ Window {
                 color: Qt.rgba(1, 1, 1, 0.35)
             }
             DockItem { app: ({ appId: "downloads", name: "Downloads", icon: "downloads-stack" }); size: dock.sizeAt(rep.count)
+                       transform: Translate { x: dock.dragOut ? -dock.pitch : 0; Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
                        anchors.bottom: parent.bottom; bubbleParent: dock.contentItem }
             DockItem { app: ({ appId: "trash", name: "Trash", icon: "trash-empty" }); size: dock.sizeAt(rep.count + 1)
+                       transform: Translate { x: dock.dragOut ? -dock.pitch : 0; Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
                        anchors.bottom: parent.bottom; bubbleParent: dock.contentItem }
+        }
+    }
+
+    // drag ghost under the pointer, "Remove" once armed
+    AppIcon {
+        id: ghost
+        visible: dock.dragId !== ""
+        name: { const a = dock.items.find((x) => x.appId === dock.dragId); return a ? a.icon : "" }
+        size: dock.iconSize
+        x: dock.dragPos.x - size / 2
+        y: dock.dragPos.y - size / 2
+        opacity: dock.removeArmed ? 0.6 : 1
+        z: 100
+    }
+    Rectangle {
+        visible: dock.removeArmed
+        x: ghost.x + (ghost.width - width) / 2
+        y: ghost.y - height - 6
+        width: rm.implicitWidth + 16; height: 22; radius: 6
+        color: Qt.rgba(0.12, 0.12, 0.13, 0.85)
+        z: 101
+        Text { id: rm; anchors.centerIn: parent; text: "Remove"; color: "white"; font: Tokens.bodyFont }
+    }
+    // the "poof": a few puffs expanding and fading where the icon was dropped
+    Item {
+        id: puff
+        property point at
+        x: at.x; y: at.y; z: 102
+        visible: puffAnim.running
+        function restartPuff() { puffAnim.restart() }
+        property real t: 0
+        NumberAnimation on t { id: puffAnim; running: false; from: 0; to: 1; duration: 350; easing.type: Easing.OutCubic }
+        Repeater {
+            model: 5
+            Rectangle {
+                required property int index
+                readonly property real ang: index * 2 * Math.PI / 5
+                width: 18 + 22 * puff.t; height: width; radius: width / 2
+                x: Math.cos(ang) * 22 * puff.t - width / 2
+                y: Math.sin(ang) * 22 * puff.t - height / 2
+                color: "white"
+                opacity: 0.85 * (1 - puff.t)
+            }
         }
     }
 }

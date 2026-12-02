@@ -11,6 +11,11 @@ Item {
     property bool pinned: false
     property Item bubbleParent
     signal contextMenu(Item item)
+    // drag (5.2): pointer position in bubbleParent (dock window) coordinates
+    property bool draggable: false
+    property bool dragging: false
+    signal dragMoved(Item item, point pos)
+    signal dragEnded(Item item)
     width: size
     height: size
     // magnification moves/resizes icons under the pointer: keep the bubble attached
@@ -22,7 +27,7 @@ Item {
         name: it.app.icon
         size: it.size
         y: 0
-        opacity: ma.pressed ? 0.7 : 1
+        opacity: it.dragging ? 0 : ma.pressed ? 0.7 : 1   // the Dock draws a ghost while dragging
         SequentialAnimation {   // launch bounce: two hops, the second smaller (macOS)
             id: bounce
             NumberAnimation { target: icon; property: "y"; to: -it.size * 0.45; duration: 240; easing.type: Easing.OutQuad }
@@ -42,7 +47,7 @@ Item {
     Rectangle {
         id: bubble
         parent: it.bubbleParent
-        visible: ma.containsMouse && !ma.pressed && ShellState.openMenu !== "context"
+        visible: ma.containsMouse && !ma.pressed && !it.dragging && ShellState.openMenu !== "context"
         onVisibleChanged: if (visible) place()
 
         // mapToItem isn't reactive (and the compiler drops dependency-only operands), so place it when it appears
@@ -65,8 +70,19 @@ Item {
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         pressAndHoldInterval: 500
-        onPressAndHold: it.contextMenu(it)   // long-press = menu, as on macOS
+        property point pressAt
+        onPressAndHold: if (!it.dragging) it.contextMenu(it)   // long-press = menu, as on macOS
+        onPressed: (m) => pressAt = Qt.point(m.x, m.y)
+        onPositionChanged: (m) => {
+            if (!pressed || !it.draggable || !(m.buttons & Qt.LeftButton)) return
+            if (!it.dragging && Math.hypot(m.x - pressAt.x, m.y - pressAt.y) < 6) return
+            it.dragging = true
+            it.dragMoved(it, mapToItem(it.bubbleParent, m.x, m.y))
+        }
+        onReleased: if (it.dragging) { it.dragging = false; it.dragEnded(it) }
+        onCanceled: if (it.dragging) { it.dragging = false; it.dragEnded(it) }
         onClicked: (m) => {
+            if (it.dragging) return
             if (m.button === Qt.RightButton || (m.modifiers & Qt.ControlModifier)) { it.contextMenu(it); return }
             const id = it.app.appId
             if (id === "apps") { ShellState.ToggleApps(); return }
