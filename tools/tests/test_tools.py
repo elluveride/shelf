@@ -124,9 +124,14 @@ class ShelfAssets(unittest.TestCase):
         self.assertEqual(c(icons / "explorer.png"), ("icons", "finder"))
         self.assertEqual(c(icons / "winstore.app.png"), ("icons", "app-store"))
         self.assertEqual(c(icons / "Trash_Full.png"), ("icons", "trash-full"))
-        self.assertIsNone(c(icons / "explorer_dark.png"))   # dark variants: not yet
+        self.assertEqual(c(icons / "explorer_dark.png"), ("icons", "finder-dark"))
         self.assertIsNone(c(icons / "steam.png"))           # third-party Windows apps are skipped
         self.assertIsNone(c(self.src / "elsewhere" / "icons" / "explorer.png"))  # needs the pack's config.ini
+        dpack = self.src / "Tahoe 26 Dark" / "icons"
+        dpack.mkdir(parents=True)
+        (dpack / "config.ini").write_text("")
+        self.assertEqual(c(dpack / "Safari.png"), None)
+        self.assertEqual(c(dpack / "Terminal.png"), ("icons", "terminal-dark"))
         self.assertEqual(self.sa.cmd_import(self.src / "pack", False), 0)
         m = self.sa.load_manifest()
         self.assertEqual(m["icons/finder"].status, "converted")

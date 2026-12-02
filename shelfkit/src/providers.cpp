@@ -91,7 +91,8 @@ QImage AppIconProvider::requestImage(const QString &id, QSize *size, const QSize
     // Decoded icons are cached per name+size: the Dock, switcher, Spotlight and Apps view ask for the same ones.
     static QMutex mutex;
     static QHash<QString, QImage> cache;
-    const QString key = name + u'@' + QString::number(out.width());
+    const bool dark = q.queryItemValue(QStringLiteral("dark")) == u"1";
+    const QString key = name + u'@' + QString::number(out.width()) + (dark ? u"d" : u"");
     {
         QMutexLocker lock(&mutex);
         if (auto it = cache.constFind(key); it != cache.constEnd()) {
@@ -102,7 +103,9 @@ QImage AppIconProvider::requestImage(const QString &id, QSize *size, const QSize
     }
     AssetPaths paths;
     QImage img;
-    const QString file = paths.appIconFile(name, out.width());
+    QString file = dark ? paths.appIconFile(name + QStringLiteral("-dark"), out.width()) : QString();
+    if (file.isEmpty())
+        file = paths.appIconFile(name, out.width());
     if (!file.isEmpty()) {
         QImageReader reader(file);
         if (reader.size().isValid())

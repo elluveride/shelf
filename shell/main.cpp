@@ -124,8 +124,9 @@ int main(int argc, char *argv[])
     QCommandLineOption grab(u"grab"_s, u"Save every surface as PNG into <dir> after 1.5 s, then exit (dev/visual tests)."_s, u"dir"_s);
     QCommandLineOption demo(u"demo"_s, u"Demo content (sample Now Playing etc.) for visual tests."_s);
     QCommandLineOption open(u"open"_s, u"Open a surface at start: spotlight[:query] | cc | nc | hud | menu:<name>."_s, u"what"_s);
-    QCommandLineOption dark(u"dark"_s, u"Start in Dark Mode."_s);
-    p.addOptions({windowed, grab, demo, open, dark});
+    QCommandLineOption dark(u"dark"_s, u"Switch to Dark Mode (the default)."_s);
+    QCommandLineOption light(u"light"_s, u"Switch to Light Mode."_s);
+    p.addOptions({windowed, grab, demo, open, dark, light});
     p.process(app);
 
     ShellState::setDemoMode(p.isSet(demo));
@@ -158,6 +159,8 @@ int main(int argc, char *argv[])
         return 1;
     if (p.isSet(dark))
         state->setDark(true);
+    if (p.isSet(light))
+        state->setDark(false);
     if (p.isSet(open)) {
         const QString what = p.value(open);
         QTimer::singleShot(300, state, [state, what] {

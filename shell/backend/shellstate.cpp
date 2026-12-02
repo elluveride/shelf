@@ -23,6 +23,7 @@
 #include <QStandardPaths>
 
 #include "apps.h"
+#include "settings.h"
 #include "assetpaths.h"
 
 static bool s_demo = false;
@@ -44,6 +45,22 @@ ShellState::ShellState(QObject *parent)
         if (t.elapsed() > 200)
             qWarning("global shortcut registration took %lld ms (is kglobalaccel running?)", t.elapsed());
     });
+    // Dark is Shelf's default appearance; the choice persists in shell.conf [Appearance] mode.
+    m_dark = ShellSettings::create(nullptr, nullptr)->appearance() != QStringLiteral("light");
+    QTimer::singleShot(0, this, &ShellState::applySystemAppearance);
+}
+
+// Apps follow the shell: Qt/KDE apps through the Shelf colour scheme (which also drives the XDG portal's
+// color-scheme for Flatpaks/Electron/Firefox), GTK through gsettings. Fire-and-forget; missing tools are fine.
+void ShellState::applySystemAppearance()
+{
+    if (qEnvironmentVariableIsSet("SHELF_NO_SYSTEM_APPEARANCE"))
+        return;
+    QProcess::startDetached(QStringLiteral("plasma-apply-colorscheme"),
+                            {m_dark ? QStringLiteral("ShelfDark") : QStringLiteral("ShelfLight")});
+    QProcess::startDetached(QStringLiteral("gsettings"),
+                            {QStringLiteral("set"), QStringLiteral("org.gnome.desktop.interface"), QStringLiteral("color-scheme"),
+                             m_dark ? QStringLiteral("prefer-dark") : QStringLiteral("default")});
 }
 
 void ShellState::setDemoMode(bool on) { s_demo = on; }
@@ -171,7 +188,15 @@ void ShellState::setOpenMenu(const QString &m)
     Q_EMIT openMenuChanged();
 }
 void ShellState::setActiveApp(const QString &a) { if (m_app != a) { m_app = a; Q_EMIT activeAppChanged(); } }
-void ShellState::setDark(bool d) { if (m_dark != d) { m_dark = d; Q_EMIT darkChanged(); } }
+void ShellState::setDark(bool d)
+{
+    if (m_dark == d)
+        return;
+    m_dark = d;
+    ShellSettings::create(nullptr, nullptr)->setAppearance(d ? QStringLiteral("dark") : QStringLiteral("light"));
+    applySystemAppearance();
+    Q_EMIT darkChanged();
+}
 
 void ShellState::ToggleSpotlight() { setSpotlightOpen(!m_spotlight); }
 void ShellState::ShowSpotlight(const QString &query) { setSpotlightQuery(query); setSpotlightOpen(true); }

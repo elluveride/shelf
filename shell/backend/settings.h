@@ -15,6 +15,8 @@ class ShellSettings : public QObject
     Q_PROPERTY(bool dockMagnification READ dockMagnification WRITE setDockMagnification NOTIFY changed)
     Q_PROPERTY(bool menuBarBackground READ menuBarBackground WRITE setMenuBarBackground NOTIFY changed)
     Q_PROPERTY(bool batteryPercentage READ batteryPercentage WRITE setBatteryPercentage NOTIFY changed)
+    // "dark" (Shelf's default), "light"; "auto" (follow time of day) comes with Settings > Appearance
+    Q_PROPERTY(QString appearance READ appearance WRITE setAppearance NOTIFY changed)
 
 public:
     explicit ShellSettings(QObject *parent = nullptr);
@@ -37,6 +39,8 @@ public:
     bool batteryPercentage() const;
     void setBatteryPercentage(bool on);
     void setMenuBarBackground(bool on);
+    QString appearance() const;
+    void setAppearance(const QString &mode);
 
 Q_SIGNALS:
     void dockPinsChanged();

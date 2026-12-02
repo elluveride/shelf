@@ -174,8 +174,16 @@ def classify(p: Path) -> tuple[str, str] | None:
     if ext == ".png" and "cursors" in parts:
         return "cursors", p.stem
     if ext == ".png" and p.parent.name.lower() == "icons" and (p.parent / "config.ini").exists():
-        # a MyDockFinder theme pack (icons/config.ini); `*_dark` variants are left for a dark-mode set
-        return ("icons", MYDOCKFINDER_ICONS[stem]) if stem in MYDOCKFINDER_ICONS else None
+        # a MyDockFinder theme pack (icons/config.ini). `<exe>_dark.png` files, and every icon of a pack whose
+        # folder is named *dark*, become the Dark Mode variant `<id>-dark` (AppIcon asks for it first in Dark Mode).
+        dark = stem.endswith("-dark") or "dark" in p.parent.parent.name.lower()
+        base = stem[:-5] if stem.endswith("-dark") else stem
+        if base not in MYDOCKFINDER_ICONS:
+            return None
+        return "icons", MYDOCKFINDER_ICONS[base] + ("-dark" if dark else "")
+    if ext == ".png" and (p.parent / "SOURCES.md").exists():
+        # a collected set: <shelf-id>.png and <shelf-id>-dark.png
+        return "icons", stem
     if ext in (".png", ".svg", ".pdf") and ("logo" in stem or "apple" in stem) and "symbols" not in parts:
         return "branding", stem
     if ext == ".hotspot" and "cursors" in parts:

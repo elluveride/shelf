@@ -104,3 +104,19 @@ void ShellSettings::setMenuBarBackground(bool on)
     m_s.setValue(QStringLiteral("MenuBar/background"), on);
     Q_EMIT changed();
 }
+
+QString ShellSettings::appearance() const
+{
+    const QString m = m_s.value(QStringLiteral("Appearance/mode"), QStringLiteral("dark")).toString();
+    return m == QStringLiteral("light") ? m : QStringLiteral("dark");
+}
+
+void ShellSettings::setAppearance(const QString &mode)
+{
+    const QString m = mode == QStringLiteral("light") ? mode : QStringLiteral("dark");
+    if (m == appearance() && m_s.contains(QStringLiteral("Appearance/mode")))
+        return;
+    m_s.setValue(QStringLiteral("Appearance/mode"), m);
+    m_s.sync();
+    Q_EMIT changed();
+}

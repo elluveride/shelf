@@ -72,6 +72,7 @@ public:
     void setOpenMenu(const QString &m);
     void setActiveApp(const QString &a);
     void setDark(bool d);
+    void applySystemAppearance();
 
     // Average luminance (0..1) of a normalised rect of an image; menu bar label colour follows the wallpaper.
     Q_INVOKABLE qreal imageLuminance(const QUrl &image, qreal x, qreal y, qreal w, qreal h) const;

@@ -34,7 +34,7 @@ export XDG_DATA_DIRS="$OUT/data:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 
 for sc in "${SCEN[@]}"; do
   args=(); name=${sc//[^A-Za-z0-9_-]/_}; s=$sc
-  case $s in dark-*) args+=(--dark); s=${s#dark-};; esac
+  case $s in dark-*) args+=(--dark); s=${s#dark-};; light-*) args+=(--light); s=${s#light-};; esac
   notify=0; kate=""
   case $s in kate|switcher|kate-dockmenu|kate-mc|kate-expose|kate-mc-spaces) kate=open;; kate-menu*) kate=${s#kate-menu}; kate=${kate#:}; kate=${kate:-1};; esac
   case $s in kate*) ;; switcher) ;; shot3) ;; dockmenu) ;; restart) ;; mc) ;; apps) args+=(--open apps);; apps:*) args+=(--open "$s");; banner) notify=1;; nc) notify=1; args+=(--open nc);; desktop) ;; app) ;; *) args+=(--open "$s");; esac
