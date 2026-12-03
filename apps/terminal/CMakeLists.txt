@@ -1,11 +1,14 @@
-# Shelf Terminal (IDEA.md 6.6): macOS Terminal look on qtermwidget (Qt 6 build).
-# Optional: without qtermwidget6 the rest of Shelf still configures and builds.
+# Shelf Terminal (IDEA.md 6.6): macOS Terminal look on Konsole's terminal KPart (konsolepart), which renders
+# inline images (sixel, iTerm2 OSC 1337, kitty graphics) for the fastfetch Apple logo.
+# Optional: without KParts the rest of Shelf still configures and builds. konsolepart itself is a runtime plugin
+# (Arch package: konsole); shelf-terminal reports it on stderr and exits if it's missing.
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
-find_package(qtermwidget6 QUIET)
-set_package_properties(qtermwidget6 PROPERTIES DESCRIPTION "Qt terminal widget (Arch: qtermwidget)"
+find_package(KF6Parts 6.0 QUIET)
+find_package(KF6Config 6.0 QUIET)
+set_package_properties(KF6Parts PROPERTIES DESCRIPTION "KDE KParts (hosts Konsole's terminal part, Arch package kparts)"
                        PURPOSE "Required for shelf-terminal" TYPE RECOMMENDED)
-if(NOT qtermwidget6_FOUND)
-    message(STATUS "qtermwidget6 not found: skipping shelf-terminal")
+if(NOT KF6Parts_FOUND OR NOT KF6Config_FOUND)
+    message(STATUS "KF6 Parts/Config not found: skipping shelf-terminal")
     return()
 endif()
 
@@ -35,23 +38,10 @@ target_compile_definitions(shelf-terminal PRIVATE
     SHELF_TERM_UI_FALLBACK="${SHELF_TERM_UI_FALLBACK}"
     SHELF_TERM_CAPTION_PX=${SHELF_TERM_CAPTION_PX}
     SHELF_VERSION="${PROJECT_VERSION}")
-target_link_libraries(shelf-terminal PRIVATE Qt6::Widgets qtermwidget6)
-# qtermwidget's public headers use the signals/slots keywords that KDECompilerSettings disables
-target_compile_options(shelf-terminal PRIVATE -UQT_NO_KEYWORDS)
+target_link_libraries(shelf-terminal PRIVATE Qt6::Widgets KF6::Parts KF6::ConfigCore KF6::CoreAddons)
 
-# Seamless block characters (tools/gen-blockfont.py): generated at build time, loaded privately by the app
-find_package(Python3 COMPONENTS Interpreter)
-execute_process(COMMAND ${Python3_EXECUTABLE} -c "import fontTools" RESULT_VARIABLE _no_fonttools OUTPUT_QUIET ERROR_QUIET)
-if(Python3_FOUND AND NOT _no_fonttools)
-    set(_blockfont ${CMAKE_CURRENT_BINARY_DIR}/ShelfTerminalBlocks.ttf)
-    add_custom_command(OUTPUT ${_blockfont}
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/gen-blockfont.py ${_blockfont}
-        DEPENDS ${CMAKE_SOURCE_DIR}/tools/gen-blockfont.py VERBATIM)
-    add_custom_target(shelf_blockfont ALL DEPENDS ${_blockfont})
-    install(FILES ${_blockfont} DESTINATION ${KDE_INSTALL_DATADIR}/shelf-terminal)
-else()
-    message(STATUS "python-fonttools not found: shelf-terminal falls back to system block glyphs")
-endif()
+# Block and sextant characters (fastfetch's text logo, TUI bars) need no font: Konsole draws them itself,
+# cell-filling and seamless (profile UseFontLineChararacters=false). tools/gen-blockfont.py is no longer built.
 
 install(TARGETS shelf-terminal ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
 install(FILES org.shelf.terminal.desktop DESTINATION ${KDE_INSTALL_APPDIR})

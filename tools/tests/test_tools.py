@@ -247,6 +247,17 @@ class TerminalLook(unittest.TestCase):
         self.assertEqual(len(logo), len(modules), (len(logo), modules))
         self.assertEqual(len({len(l) for l in logo}), 1, "ragged logo lines")
 
+    def test_image_logo_height_matches_modules(self):
+        """shelf.fish sizes the image logo (Shelf Terminal) to the info block: lines and --logo-height agree."""
+        import re
+        cfg = (REPO / "session/fastfetch/config.jsonc").read_text(encoding="utf-8")
+        modules = re.findall(r'"type":\s*"(\w+)"', cfg.split('"modules"', 1)[1])
+        fish = (REPO / "session/fish/shelf.fish").read_text(encoding="utf-8")
+        self.assertEqual(int(re.search(r"set -l lines (\d+)", fish).group(1)), len(modules))
+        self.assertEqual(int(re.search(r"--logo-height (\d+)", fish).group(1)), len(modules))
+        self.assertIn("TERM_PROGRAM\" = Shelf_Terminal", fish)
+        self.assertIn("--logo $__shelf_ff/apple.txt", fish)   # the block-art fallback stays the default
+
     def test_block_font_covers_logo(self):
         try:
             from fontTools.ttLib import TTFont
