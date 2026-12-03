@@ -1,0 +1,212 @@
+/* shelf-zen: Zen Browser chrome for the Shelf (macOS 27 "Golden Gate") desktop.
+ * Installed by `shelf-zen install` as <profile>/chrome/shelf-zen.css and @import-ed from userChrome.css.
+ * Needs toolkit.legacyUserProfileCustomizations.stylesheets=true (session/zen/user.js sets it).
+ *
+ * What it does
+ *  - Zen's client-side window buttons become Golden Gate traffic lights at the top left of the sidebar:
+ *    14 pt discs, 23 pt pitch, close / minimize / zoom order, glass gradients, glyphs on hover
+ *    (sizes and colours: design/reference-pack/web/27/SPEC-window-chrome.md sections 1-2).
+ *  - SF Pro Text as the browser UI font (the page font is left to the site and fontconfig).
+ *  - Light/Dark follow the system (prefers-color-scheme comes from the XDG portal / gsettings that Shelf sets).
+ * Values are in CSS px = pt at 1x. Nothing here is Apple artwork: the lights are plain CSS gradients.
+ */
+
+:root {
+  --shelf-light-size: 14px;
+  --shelf-light-pitch: 23px;          /* centre to centre */
+  --shelf-light-inset: 12px;          /* sidebar edge -> first disc edge (first centre at ~19 pt from the window edge) */
+  --shelf-ui-font: "SF Pro Text", "SF Pro", -apple-system, system-ui, sans-serif;
+  /* = tokens.json shape.windowRadius, the radius shelf-glass clips client-side-decorated windows to
+   * (tools/tests checks they agree) */
+  --shelf-window-radius: 13px;
+  /* window hairline (SPEC 5); drawn just inside the edge because a CSD window can't paint outside itself */
+  --shelf-outline: rgba(0, 0, 0, 0.22);
+  --shelf-outline-inner: transparent;
+
+  /* Light mode, active (SPEC 2a) */
+  --shelf-close-top: #FE6F65;  --shelf-close-bottom: #F38B83;  --shelf-close-rim: rgba(197, 16, 16, 0.55);
+  --shelf-min-top: #FBBA29;    --shelf-min-bottom: #FDD243;    --shelf-min-rim: rgba(161, 23, 16, 0.45);
+  --shelf-zoom-top: #60CE2A;   --shelf-zoom-bottom: #98DA78;   --shelf-zoom-rim: rgba(16, 91, 16, 0.45);
+  --shelf-close-glow: rgba(254, 111, 101, 0.30);
+  --shelf-min-glow: rgba(251, 186, 41, 0.30);
+  --shelf-zoom-glow: rgba(96, 206, 42, 0.30);
+  --shelf-close-glyph: #A30302;  --shelf-min-glyph: #C14702;  --shelf-zoom-glyph: #358702;
+  /* Inactive window (SPEC 2c) */
+  --shelf-off-top: #EBEBEE;  --shelf-off-bottom: #EBECEE;  --shelf-off-rim: rgba(175, 176, 180, 0.9);
+  --shelf-off-arc-top: transparent;  --shelf-off-arc-bottom: transparent;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* Dark mode, active (SPEC 2b): more saturated, bright 1 pt arcs top and bottom, no rim, no glow */
+    --shelf-close-top: #F9665C;  --shelf-close-bottom: #EF6862;  --shelf-close-rim: transparent;
+    --shelf-min-top: #FAB400;    --shelf-min-bottom: #FECE32;    --shelf-min-rim: transparent;
+    --shelf-zoom-top: #00BC00;   --shelf-zoom-bottom: #50C33B;   --shelf-zoom-rim: transparent;
+    --shelf-close-arc-top: #FFA096;  --shelf-close-arc-bottom: #FF9D96;
+    --shelf-min-arc-top: #FFE049;    --shelf-min-arc-bottom: #FFF55A;
+    --shelf-zoom-arc-top: #83F468;   --shelf-zoom-arc-bottom: #7EF169;
+    --shelf-close-glow: transparent;  --shelf-min-glow: transparent;  --shelf-zoom-glow: transparent;
+    --shelf-close-glyph: #8D0101;  --shelf-min-glyph: #A73B00;  --shelf-zoom-glyph: #2D7200;
+    --shelf-off-top: #535353;  --shelf-off-bottom: #4A4949;  --shelf-off-rim: transparent;
+    --shelf-off-arc-top: #A2A2A2;  --shelf-off-arc-bottom: #9A9A9A;
+    --shelf-outline: rgba(0, 0, 0, 0.93);
+    --shelf-outline-inner: rgba(255, 255, 255, 0.09);
+  }
+}
+
+/* ---------- window edge ---------- */
+/* Shelf's compositor rounds client-side-decorated windows; this adds the macOS hairline on top of everything
+ * (dark mode: black line plus a 1 pt white inner highlight). Not when maximized or fullscreen. */
+:root:not([sizemode="maximized"], [sizemode="fullscreen"], [inDOMFullscreen]) #zen-main-app-wrapper::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  border-radius: var(--shelf-window-radius);
+  box-shadow: inset 0 0 0 0.5px var(--shelf-outline), inset 0 0 0 1.5px var(--shelf-outline-inner);
+  pointer-events: none;
+  z-index: 2147483647;
+}
+
+/* ---------- UI font ---------- */
+:root, #zen-main-app-wrapper, menupopup, panel, tooltip, #urlbar, .urlbar-input, .tab-label, toolbarbutton {
+  font-family: var(--shelf-ui-font) !important;
+}
+
+/* ---------- traffic lights ---------- */
+/* With the global menu active (Firefox's menu bar exported to Shelf's menu bar; the in-window menubar is then
+ * collapsed without an autohide attribute), hide the "..." app menu button like Zen does on macOS: it makes room
+ * for the lights and every command is in the menu bar. Without libdbusmenu the button stays. */
+:root[zen-single-toolbar="true"]:has(#toolbar-menubar:not([autohide])):not([customizing])
+    #PanelUI-button:not([open]):not([panelopen]) {
+  position: absolute !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+/* Zen puts .titlebar-buttonbox-container in the sidebar's top row; with
+ * zen.view.experimental-force-window-controls-left (user.js) it sits at the start of that row. */
+.titlebar-buttonbox-container {
+  order: -1 !important;               /* first in its row, before back/forward/reload */
+  margin-inline-start: 0 !important;
+  margin-inline-end: auto !important;
+  width: fit-content !important;
+  padding: 0 10px 0 0 !important;      /* at least ~10 pt between the zoom light and the next button */
+  align-items: center !important;
+  -moz-window-dragging: no-drag;
+}
+
+.titlebar-buttonbox {
+  appearance: none !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: calc(var(--shelf-light-pitch) - var(--shelf-light-size)) !important;
+  margin: 0 !important;
+  padding: 0 0 0 calc(var(--shelf-light-inset) - var(--zen-toolbox-padding, 0px)) !important;
+}
+
+/* close, minimize, zoom from left to right whatever GTK's decoration-layout says, and all three shown
+ * (Firefox hides minimize/maximize when the GTK layout omits them). */
+.titlebar-close { order: 1 !important; }
+.titlebar-min { order: 2 !important; }
+.titlebar-max, .titlebar-restore { order: 3 !important; }
+.titlebar-button.titlebar-min,
+:root:not([sizemode="maximized"]) .titlebar-button.titlebar-max,
+:root[sizemode="maximized"] .titlebar-button.titlebar-restore,
+.titlebar-button.titlebar-close { display: flex !important; }
+:root[sizemode="maximized"] .titlebar-button.titlebar-max,
+:root:not([sizemode="maximized"]) .titlebar-button.titlebar-restore { display: none !important; }
+
+.titlebar-button {
+  appearance: none !important;
+  box-sizing: content-box !important;
+  width: var(--shelf-light-size) !important;
+  height: var(--shelf-light-size) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background-color: transparent !important;
+  opacity: 1 !important;
+  transition: scale 130ms ease-out !important;
+  --shelf-top: var(--shelf-close-top);
+  --shelf-bottom: var(--shelf-close-bottom);
+  --shelf-rim: var(--shelf-close-rim);
+  --shelf-glow: var(--shelf-close-glow);
+  --shelf-arc-top: var(--shelf-close-arc-top, transparent);
+  --shelf-arc-bottom: var(--shelf-close-arc-bottom, transparent);
+  --shelf-glyph: var(--shelf-close-glyph);
+}
+.titlebar-min {
+  --shelf-top: var(--shelf-min-top); --shelf-bottom: var(--shelf-min-bottom); --shelf-rim: var(--shelf-min-rim);
+  --shelf-glow: var(--shelf-min-glow); --shelf-glyph: var(--shelf-min-glyph);
+  --shelf-arc-top: var(--shelf-min-arc-top, transparent); --shelf-arc-bottom: var(--shelf-min-arc-bottom, transparent);
+}
+.titlebar-max, .titlebar-restore {
+  --shelf-top: var(--shelf-zoom-top); --shelf-bottom: var(--shelf-zoom-bottom); --shelf-rim: var(--shelf-zoom-rim);
+  --shelf-glow: var(--shelf-zoom-glow); --shelf-glyph: var(--shelf-zoom-glyph);
+  --shelf-arc-top: var(--shelf-zoom-arc-top, transparent); --shelf-arc-bottom: var(--shelf-zoom-arc-bottom, transparent);
+}
+/* background window: all three lights turn neutral (SPEC 2c) */
+:root:-moz-window-inactive:not(:hover) .titlebar-button {
+  --shelf-top: var(--shelf-off-top); --shelf-bottom: var(--shelf-off-bottom); --shelf-rim: var(--shelf-off-rim);
+  --shelf-glow: transparent;
+  --shelf-arc-top: var(--shelf-off-arc-top); --shelf-arc-bottom: var(--shelf-off-arc-bottom);
+}
+
+/* The disc is drawn by the icon box: vertical body gradient, side rim (light) or top/bottom arcs (dark), glow. */
+.titlebar-button > .toolbarbutton-icon {
+  appearance: none !important;
+  display: block !important;
+  width: var(--shelf-light-size) !important;
+  height: var(--shelf-light-size) !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  list-style-image: none !important;
+  -moz-context-properties: fill !important;
+  fill: var(--shelf-glyph) !important;
+  background-color: var(--shelf-top) !important;
+  background-image: linear-gradient(to bottom, var(--shelf-top) 35%, var(--shelf-bottom) 92%) !important;
+  background-repeat: no-repeat !important;
+  background-position: center !important;
+  background-size: 100% 100% !important;
+  box-shadow:
+    inset 0.75px 0 0.5px var(--shelf-rim),
+    inset -0.75px 0 0.5px var(--shelf-rim),
+    inset 0 1px 0.25px var(--shelf-arc-top),
+    inset 0 -1px 0.25px var(--shelf-arc-bottom),
+    0 0.75px 2px var(--shelf-glow) !important;
+}
+.titlebar-button > .toolbarbutton-text { display: none !important; }
+
+/* Hover anywhere over the group shows all three glyphs; the pointed light grows 1.18x (SPEC 2e). */
+.titlebar-buttonbox:hover .titlebar-button > .toolbarbutton-icon {
+  background-size: 100% 100%, 100% 100% !important;
+}
+.titlebar-buttonbox:hover .titlebar-close > .toolbarbutton-icon {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4.05 4.05l5.9 5.9M9.95 4.05l-5.9 5.9' stroke='context-fill' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"),
+    linear-gradient(to bottom, var(--shelf-top) 35%, var(--shelf-bottom) 92%) !important;
+}
+.titlebar-buttonbox:hover .titlebar-min > .toolbarbutton-icon {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4 7h6' stroke='context-fill' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"),
+    linear-gradient(to bottom, var(--shelf-top) 35%, var(--shelf-bottom) 92%) !important;
+}
+.titlebar-buttonbox:hover :is(.titlebar-max, .titlebar-restore) > .toolbarbutton-icon {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4.25 4.25h4l-4 4z M9.75 9.75h-4l4-4z' fill='context-fill'/%3E%3C/svg%3E"),
+    linear-gradient(to bottom, var(--shelf-top) 35%, var(--shelf-bottom) 92%) !important;
+}
+.titlebar-button:hover { scale: 1.18; }
+.titlebar-button:hover:active > .toolbarbutton-icon { filter: brightness(0.85); }
+
+/* Firefox paints a hover/active plate behind GTK titlebar buttons: no plate on macOS. */
+.titlebar-button:hover, .titlebar-button:active, .titlebar-button[open] {
+  background: transparent !important;
+  outline: none !important;
+}

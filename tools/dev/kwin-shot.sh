@@ -2,6 +2,8 @@
 # Full-shell visual scenarios under headless KWin (--virtual) with shelf-glass + shelf-decoration.
 #   tools/dev/kwin-shot.sh <build-dir> <out-dir> <scenario>... [-- shelf-shell args]
 # scenario: desktop | spotlight[:query] | cc | menu:<name> | dark-* (prefix: dark mode) ; one PNG each.
+# run[-label]: once the shell is up, start SHOT_APP_CMD (bash -c, own process group, killed after capture) and wait
+#   SHOT_APP_WAIT seconds (default 8), e.g. SHOT_APP_CMD='zen --profile /root/zen-profile' kwin-shot.sh b o dark-run-zen
 # Needs placeholders (tools/placeholders.py) or an asset pack. Touches nothing outside <out-dir>.
 set -u
 [ -e /dev/dri/renderD128 ] || modprobe vgem 2>/dev/null || true
@@ -39,11 +41,12 @@ export XDG_DATA_DIRS="$OUT/data:$OUT/prefix/share:${XDG_DATA_DIRS:-/usr/local/sh
 for sc in "${SCEN[@]}"; do
   args=(); name=${sc//[^A-Za-z0-9_-]/_}; s=$sc
   case $s in dark-*) args+=(--dark); s=${s#dark-};; light-*) args+=(--light); s=${s#light-};; esac
-  notify=0; kate=""
+  notify=0; kate=""; runapp=0
   case $s in kate|switcher|kate-dockmenu|kate-mc|kate-expose|kate-mc-spaces) kate=open;; kate-menu*) kate=${s#kate-menu}; kate=${kate#:}; kate=${kate:-1};; esac
-  case $s in kate*) ;; switcher) ;; shot3) ;; dockmenu) ;; restart) ;; mc) ;; apps) args+=(--open apps);; apps:*) args+=(--open "$s");; banner) notify=1;; nc) notify=1; args+=(--open nc);; desktop) ;; app) ;; *) args+=(--open "$s");; esac
+  case $s in run|run-*) runapp=1;; esac
+  case $s in kate*) ;; run|run-*) ;; switcher) ;; shot3) ;; dockmenu) ;; restart) ;; mc) ;; apps) args+=(--open apps);; apps:*) args+=(--open "$s");; banner) notify=1;; nc) notify=1; args+=(--open nc);; desktop) ;; app) ;; *) args+=(--open "$s");; esac
   dbus-run-session -- bash -c '
-    OUT=$0; SRC=$1; BUILD=$2; NAME=$3; W=$4; H=$5; APP=$6; NOTIFY=$7; KATE=$8; shift 8
+    OUT=$0; SRC=$1; BUILD=$2; NAME=$3; W=$4; H=$5; APP=$6; NOTIFY=$7; KATE=$8; RUNAPP=$9; shift 9
     kwin_wayland --virtual --width $W --height $H --socket shot > "$OUT/kwin-$NAME.log" 2>&1 &
     KP=$!
     for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/shot" ] && break; sleep 0.1; done; sleep 2
@@ -65,6 +68,12 @@ for sc in "${SCEN[@]}"; do
         gdbus call --session --dest org.shelf.Shell --object-path /Shell --method org.shelf.Shell.OpenMenuAt "$KATE" > "$OUT/menuat-$NAME.txt" 2>&1
         sleep 1
       fi
+    fi
+    if [ "$RUNAPP" = 1 ] && [ -n "${SHOT_APP_CMD:-}" ]; then
+      sleep 1.5
+      setsid bash -c "$SHOT_APP_CMD" > "$OUT/run-$NAME.log" 2>&1 &
+      RAP=$!
+      sleep "${SHOT_APP_WAIT:-8}"
     fi
     [ "$APP" = 1 ] && { sleep 1.5; /usr/lib/qt6/bin/qml "$SRC/tools/dev/glass-apps.qml" > "$OUT/app-$NAME.log" 2>&1 & }
     sleep 4
@@ -98,8 +107,9 @@ for sc in "${SCEN[@]}"; do
     python3 "$SRC/tools/dev/kwin-capture.py" "$OUT/$NAME.png" > "$OUT/cap-$NAME.txt" 2>&1
     [ -n "${FIP:-}" ] && wait "$FIP" 2>/dev/null
     if ! kill -0 $SP 2>/dev/null; then wait $SP; echo "SHELL DIED (exit $?)" >> "$OUT/cap-$NAME.txt"; fi
+    [ -n "${RAP:-}" ] && { kill -- -$RAP 2>/dev/null; sleep 0.5; kill -9 -- -$RAP 2>/dev/null; }
     [ -n "${KTP:-}" ] && kill $KTP 2>/dev/null; kill $SP 2>/dev/null; sleep 0.3; kill $KP
-  ' "$OUT" "$SRC" "$BUILD" "$name" "$W" "$H" "$(case $s in app|switcher|kate-mc|kate-expose|kate-mc-spaces) echo 1;; *) echo 0;; esac)" "$notify" "$kate" "${args[@]}" "${EXTRA[@]}"
+  ' "$OUT" "$SRC" "$BUILD" "$name" "$W" "$H" "$(case $s in app|switcher|kate-mc|kate-expose|kate-mc-spaces) echo 1;; *) echo 0;; esac)" "$notify" "$kate" "$runapp" "${args[@]}" "${EXTRA[@]}"
   echo "$name: $(tr '\n' ' ' < "$OUT/cap-$name.txt")"
   grep -E "qrc:|Error|error|TypeError|ReferenceError|not a type|Cannot" "$OUT/shell-$name.log" | sort -u | head -12
 done
