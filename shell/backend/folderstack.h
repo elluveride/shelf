@@ -56,6 +56,8 @@ public:
     Q_INVOKABLE void openFolder() const;
     Q_INVOKABLE QVariantMap get(int row) const;
     Q_INVOKABLE void reload();
+    // Re-reads the options from shell.conf (System Settings > Desktop & Dock changed them in another process)
+    Q_INVOKABLE void reloadOptions();
 
     static constexpr int FanLimit = 15;
     int fanLimit() const { return FanLimit; }

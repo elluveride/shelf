@@ -5,6 +5,7 @@
 #include <QQmlEngine>
 #include <QString>
 #include <QUrl>
+#include <QVariantList>
 
 // Resolves files from the owner's local Apple asset pack (IDEA.md 4.1), then generated FOSS placeholders
 // (tools/placeholders.py), so a missing pack never breaks the UI. Exposed to QML as the `AssetPaths` singleton.
@@ -29,6 +30,9 @@ public:
     Q_INVOKABLE QUrl branding(const QString &name) const;
     // Desktop wallpaper: asset pack (first frame) or placeholder.
     Q_INVOKABLE QUrl wallpaper(const QString &name, bool dark) const;
+    // Every wallpaper set System Settings can offer: [{name, title, dynamic (light+dark frames), light, dark}],
+    // asset-pack sets sorted by title, then the FOSS placeholder (name "golden-gate") when the pack has none.
+    Q_INVOKABLE QVariantList wallpapers() const;
     // Local file for a Shelf app icon at roughly `size` px, or empty if neither pack nor placeholder has it.
     QString appIconFile(const QString &name, int size) const;
     // Sound file for a Shelf sound id (pack sound theme, then placeholder).

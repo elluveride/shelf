@@ -48,7 +48,17 @@ ShellState::ShellState(QObject *parent)
             qWarning("global shortcut registration took %lld ms (is kglobalaccel running?)", t.elapsed());
     });
     // Dark is Shelf's default appearance; the choice persists in shell.conf [Appearance] mode.
-    m_dark = ShellSettings::create(nullptr, nullptr)->appearance() != QStringLiteral("light");
+    // System Settings (another process) edits the same file: ShellSettings re-reads it on change, and an
+    // "auto" appearance flips at its own times.
+    auto *settings = ShellSettings::create(nullptr, nullptr);
+    m_dark = settings->darkNow();
+    connect(settings, &ShellSettings::changed, this, [this, settings] {
+        if (settings->darkNow() == m_dark)
+            return;
+        m_dark = settings->darkNow();
+        applySystemAppearance();
+        Q_EMIT darkChanged();
+    });
     QTimer::singleShot(0, this, &ShellState::applySystemAppearance);
     QTimer::singleShot(0, this, &ShellState::watchTrash);
 }

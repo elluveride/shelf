@@ -8,14 +8,18 @@ import ShelfShell
 // The surface is taller than the shelf (bubble + bounce room); glass covers only the shelf via setBlurRect.
 Window {
     id: dock
-    readonly property real iconSize: Tokens.dockIconSize
+    // System Settings > Desktop & Dock > Size / Magnification (0 = token default)
+    readonly property real iconSize: ShellSettings.dockSize > 0
+        ? Math.max(Tokens.dockIconMin, Math.min(Tokens.dockIconMax, ShellSettings.dockSize)) : Tokens.dockIconSize
+    readonly property real magnifiedMax: Math.max(iconSize, ShellSettings.dockMagnifiedSize > 0
+        ? Math.min(Tokens.dockIconMax, ShellSettings.dockMagnifiedSize) : Tokens.dockMagnifiedMax)
     // name bubble (26 + 12 gap) + launch bounce; with magnification also the extra icon height
-    readonly property real headroom: 58 + (magnify ? Tokens.dockMagnifiedMax - iconSize : 0) + (dragId !== "" ? 220 : 0)  // drag-out room
+    readonly property real headroom: 58 + (magnify ? magnifiedMax - iconSize : 0) + (dragId !== "" ? 220 : 0)  // drag-out room
     // Full screen width so magnification never resizes the layer surface; input is clipped to the shelf.
     width: screen ? screen.width : 1440
     height: shelf.height + headroom
 
-    // Magnification (5.2): cosine falloff over Tokens.dockMagnificationNeighbours icons, up to dockMagnifiedMax.
+    // Magnification (5.2): cosine falloff over Tokens.dockMagnificationNeighbours icons, up to magnifiedMax.
     readonly property bool magnify: ShellSettings.dockMagnification
     property real hoverX: -1                     // pointer x in shelf coordinates, -1 = not over the Dock
     readonly property real pitch: iconSize + Tokens.dockSpacing
@@ -26,7 +30,7 @@ Window {
         const d = Math.abs((hoverX - baseLeft) / pitch - (i + 0.5))
         const n = Tokens.dockMagnificationNeighbours
         const f = d >= n ? 0 : (Math.cos(Math.PI * d / n) + 1) / 2
-        return iconSize + (Tokens.dockMagnifiedMax - iconSize) * f
+        return iconSize + (magnifiedMax - iconSize) * f
     }
     readonly property real baseWidth: (items.length + 2) * pitch - Tokens.dockSpacing + 1 + Tokens.dockSpacing
     color: "transparent"

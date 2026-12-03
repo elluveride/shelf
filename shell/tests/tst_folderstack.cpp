@@ -45,6 +45,30 @@ private Q_SLOTS:
         QCOMPARE(again.viewAs(), QStringLiteral("list"));
         QCOMPARE(again.displayAs(), QStringLiteral("folder"));
     }
+    void reloadsOptionsWrittenElsewhere()
+    {
+        // System Settings (another process) rewrites shell.conf; the shell's stack picks the options up
+        QTemporaryDir conf, dir;
+        const QString f = conf.filePath(QStringLiteral("shell.conf"));
+        FolderStack s(f, nullptr);
+        s.setStackId(QStringLiteral("downloads"));
+        s.setPath(dir.path());
+        QCOMPARE(s.sortBy(), QStringLiteral("added"));
+        QThread::msleep(1100);   // QSettings notices a rewrite by mtime/size
+        {
+            QFile out(f);
+            QVERIFY(out.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            out.write("[Stacks]\ndownloads\\sort=name\ndownloads\\view=grid\ndownloads\\display=folder\n");
+        }
+        QSignalSpy spy(&s, &FolderStack::optionsChanged);
+        s.reloadOptions();
+        QCOMPARE(s.sortBy(), QStringLiteral("name"));
+        QCOMPARE(s.viewAs(), QStringLiteral("grid"));
+        QCOMPARE(s.displayAs(), QStringLiteral("folder"));
+        QCOMPARE(spy.count(), 1);
+        s.reloadOptions();          // nothing new: no reset, no signal
+        QCOMPARE(spy.count(), 1);
+    }
     void automaticSwitchesToGridAndWatches()
     {
         QTemporaryDir conf, dir;

@@ -1,0 +1,103 @@
+import QtQuick
+import QtQuick.Controls.Basic as B
+import ShelfKit
+
+// Value text + round up/down chevron button; opens a menu with the current choice checked.
+// options: [{ value, text }]. Disabled popups show their (fixed) value dimmed.
+Item {
+    id: pb
+    property var options: []
+    property var value
+    property string text: {
+        for (let i = 0; i < options.length; ++i)
+            if (options[i].value === value)
+                return options[i].text
+        return value === undefined ? "" : String(value)
+    }
+    property color swatch: "transparent"
+    signal activated(var value)
+    implicitWidth: row.implicitWidth
+    implicitHeight: Tokens.settingsPopupButton
+    width: implicitWidth; height: implicitHeight
+
+    Row {
+        id: row
+        spacing: 8
+        height: parent.height
+        Rectangle {
+            visible: pb.swatch.a > 0
+            width: 14; height: 14; radius: 7
+            anchors.verticalCenter: parent.verticalCenter
+            color: pb.swatch
+        }
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: pb.text
+            font: Tokens.bodyFont
+            color: Tokens.labelPrimary
+        }
+        Rectangle {
+            width: Tokens.settingsPopupButton; height: width; radius: width / 2
+            color: Tokens.settingsControl
+            SFSymbol {
+                anchors.centerIn: parent
+                name: "chevron.up.chevron.down"; pointSize: 9; color: Tokens.labelPrimary
+            }
+        }
+    }
+    TapHandler {
+        enabled: pb.enabled && pb.options.length > 0
+        onTapped: menu.open()
+    }
+    B.Popup {
+        id: menu
+        padding: 5
+        x: -8
+        y: {
+            let i = 0
+            for (let k = 0; k < pb.options.length; ++k)
+                if (pb.options[k].value === pb.value) i = k
+            return (pb.height - Tokens.settingsMenuItemHeight) / 2 - padding - i * Tokens.settingsMenuItemHeight
+        }
+        background: Rectangle {
+            radius: Tokens.menuRadius
+            color: Tokens.settingsMenu
+            border.width: 1
+            border.color: Tokens.settingsMenuStroke
+        }
+        contentItem: Column {
+            Repeater {
+                model: pb.options
+                Rectangle {
+                    id: item
+                    required property var modelData
+                    width: Math.max(pb.width + 16, label.implicitWidth + 40)
+                    height: Tokens.settingsMenuItemHeight
+                    radius: Tokens.menuRadius - 3
+                    color: hover.hovered ? Tokens.accent : "transparent"
+                    SFSymbol {
+                        visible: item.modelData.value === pb.value
+                        x: 6; anchors.verticalCenter: parent.verticalCenter
+                        name: "checkmark"; pointSize: 10
+                        color: hover.hovered ? "white" : Tokens.labelPrimary
+                    }
+                    Text {
+                        id: label
+                        x: 24; anchors.verticalCenter: parent.verticalCenter
+                        text: item.modelData.text
+                        font: Tokens.bodyFont
+                        color: hover.hovered ? "white" : Tokens.labelPrimary
+                    }
+                    HoverHandler { id: hover }
+                    TapHandler {
+                        onTapped: {
+                            menu.close()
+                            if (item.modelData.value !== pb.value)
+                                pb.activated(item.modelData.value)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
