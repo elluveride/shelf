@@ -1,8 +1,12 @@
 import QtQuick
 import ShelfKit
+import ShelfShell
 
-WidgetCard {
+// Calendar widget content. small: the month (ref 15); medium: today's weekday + date beside the month;
+// large: the month with bigger rows. Shelf reads no calendar events, so none are shown.
+Item {
     id: cal
+    property string size: "small"
     property date today: new Date()
     Timer { interval: 60000; running: true; repeat: true; onTriggered: cal.today = new Date() }
     readonly property var cells: {
@@ -13,26 +17,50 @@ WidgetCard {
         for (let d = 1; d <= days; ++d) out.push(d)
         return out
     }
-    Column {
-        anchors.fill: parent
-        spacing: 3
+    readonly property bool big: size === "large"
+
+    Column {   // medium: weekday + big date on the left
+        visible: cal.size === "medium"
+        width: parent.width * 0.42
+        spacing: 0
         Text {
-            text: Qt.formatDate(cal.today, "MMMM").toUpperCase()
+            text: Qt.formatDate(cal.today, "dddd").toUpperCase()
             font: Tokens.caption2StyleEmphasizedFont
-            color: Qt.rgba(1, 1, 1, 0.92)
+            color: Tokens.widgetToday
+        }
+        Text {
+            text: cal.today.getDate()
+            font.family: Tokens.fontFamilyDisplay
+            font.pixelSize: 44
+            font.weight: Font.Light
+            color: "white"
+        }
+    }
+
+    Column {
+        id: month
+        anchors.right: parent.right
+        width: cal.size === "medium" ? parent.width * 0.55 : parent.width
+        height: parent.height
+        spacing: cal.big ? 8 : 3
+        Text {
+            text: cal.big ? Qt.formatDate(cal.today, "MMMM yyyy") : Qt.formatDate(cal.today, "MMMM").toUpperCase()
+            font: cal.big ? Tokens.title3StyleEmphasizedFont : Tokens.caption2StyleEmphasizedFont
+            color: cal.big ? "white" : Tokens.widgetToday
         }
         Grid {
+            id: grid
             columns: 7
-            columnSpacing: 0
-            rowSpacing: 0
+            readonly property real cellW: month.width / 7
+            readonly property real cellH: (month.height - y) / 7
             Repeater {
                 model: ["S", "M", "T", "W", "T", "F", "S"]
                 Text {
                     required property string modelData
-                    width: 16.1; height: 13
-                    horizontalAlignment: Text.AlignHCenter
+                    width: grid.cellW; height: grid.cellH
+                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                     text: modelData
-                    font: Tokens.caption2StyleEmphasizedFont
+                    font: cal.big ? Tokens.subheadlineStyleEmphasizedFont : Tokens.caption2StyleEmphasizedFont
                     color: Qt.rgba(1, 1, 1, 0.6)
                 }
             }
@@ -40,18 +68,18 @@ WidgetCard {
                 model: cal.cells
                 Item {
                     required property int modelData
-                    width: 16.1; height: 14.5
+                    width: grid.cellW; height: grid.cellH
                     readonly property bool isToday: modelData === cal.today.getDate()
                     Rectangle {
                         anchors.centerIn: parent
-                        width: 14; height: 14; radius: 7
-                        color: "#ff453a"
+                        width: Math.min(parent.width, parent.height) - 1; height: width; radius: width / 2
+                        color: Tokens.widgetToday
                         visible: parent.isToday
                     }
                     Text {
                         anchors.centerIn: parent
                         text: parent.modelData > 0 ? parent.modelData : ""
-                        font: Tokens.caption2StyleEmphasizedFont
+                        font: cal.big ? Tokens.bodyStyleEmphasizedFont : Tokens.caption2StyleEmphasizedFont
                         color: "white"
                     }
                 }

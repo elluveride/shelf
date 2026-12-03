@@ -3,6 +3,7 @@ import QtQuick.Window
 import QtQuick.Controls
 import ShelfKit
 import ShelfShell
+import "../desktop/Widgets.js" as W
 
 // Notification Center (IDEA.md 5.6): opened from the clock. Golden Gate style: no panel, floating glass cards on the
 // right: notifications (newest first), then widgets. One tiled "shelf-nc" surface; click outside closes.
@@ -19,7 +20,18 @@ Window {
         LayerShell.configure(nc, "shelf-nc", ["top", "bottom", "left", "right"], 0, "overlay", "exclusive")
         visible = Qt.binding(() => ShellState.notificationCenterOpen)
     }
-    onVisibleChanged: if (visible) { keys.forceActiveFocus(); slide.restart(); Qt.callLater(syncBlur) }
+    onVisibleChanged: {
+        if (visible) { keys.forceActiveFocus(); slide.restart(); Qt.callLater(syncBlur) }
+        else if (WidgetsModel.editing && WidgetsModel.editPlace === "nc") WidgetsModel.editing = false
+    }
+    // Editing NC widgets: the gallery sheet takes the keyboard and the clicks outside the NC column.
+    readonly property bool editingHere: WidgetsModel.editing && WidgetsModel.editPlace === "nc" && visible
+    onEditingHereChanged: {
+        if (shellWindowed) return
+        LayerShell.setKeyboard(nc, editingHere ? "none" : "exclusive")
+        if (editingHere) LayerShell.setInputRect(nc, flick.x, 0, flick.width, nc.height)
+        else LayerShell.setInputRect(nc, 0, 0, nc.width, nc.height)
+    }
     function syncBlur() {
         const rects = []
         const walk = (item) => {
@@ -94,10 +106,57 @@ Window {
                 NotificationCard { visible: index > 0 }
             }
             Item { width: 1; height: 8 }
-            Row {
+            // Widgets from WidgetsModel in NC order: smalls pair up, medium/large take the full 344 pt width.
+            Flow {
+                id: widgetFlow
+                width: Tokens.bannerWidth
                 spacing: Tokens.widgetsGap
-                CalendarWidget { wallpaper: nc.wallpaper; screenSize: Qt.size(nc.width, nc.height); span: 1 }
-                WeatherWidget { wallpaper: nc.wallpaper; screenSize: Qt.size(nc.width, nc.height); span: 1 }
+                Repeater {
+                    model: { WidgetsModel.revision; return WidgetsModel.ncWidgets() }
+                    WidgetCard {
+                        required property var modelData
+                        kind: modelData.kind; size: modelData.size
+                        wallpaper: nc.wallpaper
+                        screenSize: Qt.size(nc.width, nc.height)
+                        // a wallpaper tint for where the card sits (NC opens at the right edge; position is static)
+                        screenPos: Qt.point(nc.width - Tokens.bannerWidth - 17 + x, Tokens.menuBarHeight + 200 + y)
+                        editing: WidgetsModel.editing
+                        onRemoveClicked: WidgetsModel.remove(modelData.uid)
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            onTapped: (pt) => {
+                                const p = parent.mapToItem(nc.contentItem, pt.position.x, pt.position.y)
+                                ShellState.openContextMenu(W.contextItems(modelData.uid, modelData.size,
+                                    WidgetsModel.sizesFor(modelData.kind), "nc"), p.x, p.y + Tokens.menuBarHeight, false)
+                            }
+                        }
+                    }
+                }
+            }
+            Item {   // "Edit Widgets" capsule centred under the widgets (ref 09)
+                width: Tokens.bannerWidth
+                height: Tokens.widgetsNcButtonHeight + Tokens.widgetsNcButtonGap
+                Rectangle {
+                    anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom }
+                    width: Math.max(Tokens.widgetsNcButtonWidth, editLabel.implicitWidth + 2 * Tokens.widgetsNcButtonHeight / 2)
+                    height: Tokens.widgetsNcButtonHeight; radius: height / 2
+                    color: Tokens.widgetNcButton
+                    opacity: editHover.hovered ? 1 : 0.9
+                    Text {
+                        id: editLabel
+                        anchors.centerIn: parent
+                        text: WidgetsModel.editing && WidgetsModel.editPlace === "nc" ? "Done" : "Edit Widgets"
+                        font: Tokens.subheadlineStyleEmphasizedFont
+                        color: Tokens.widgetNcButtonInk
+                    }
+                    HoverHandler { id: editHover }
+                    TapHandler {
+                        onTapped: {
+                            if (WidgetsModel.editing && WidgetsModel.editPlace === "nc") WidgetsModel.editing = false
+                            else WidgetsModel.openEditor("nc")
+                        }
+                    }
+                }
             }
         }
     }

@@ -93,6 +93,12 @@ Window {
                                                        .toString().replace(/^file:\/\//, "") + arg.slice(1) : arg)
         else if (it.action === "trash:open") ShellState.openTrash()
         else if (it.action === "trash:empty") ShellState.emptyTrash()
+        else if (it.action.startsWith("widget-size:")) {   // widget-size:<uid>:<size>
+            const f = it.action.split(":")
+            WidgetsModel.resize(parseInt(f[1]), f[2])
+        }
+        else if (it.action.startsWith("widget-remove:")) WidgetsModel.remove(parseInt(arg))
+        else if (it.action.startsWith("widgets-edit:")) WidgetsModel.openEditor(arg)
         else if (it.action.startsWith("launch:")) AppsModel.launch(arg)
         else if (it.action.startsWith("pin:")) ShellSettings.pin(arg)
         else if (it.action.startsWith("unpin:")) ShellSettings.unpin(arg)

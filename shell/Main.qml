@@ -83,6 +83,7 @@ QtObject {
     property ControlCenter controlCenter: ControlCenter { screen: Qt.application.screens[0] }
     property Banners banners: Banners { screen: Qt.application.screens[0] }
     property NotificationCenter notificationCenter: NotificationCenter { screen: Qt.application.screens[0]; wallpaper: shell.wallpaper }
+    property WidgetGallery widgetGallery: WidgetGallery { screen: Qt.application.screens[0] }
     property Hud hud: Hud { screen: Qt.application.screens[0]; menuBars: shell.menuBars }
     property Switcher switcher: Switcher { screen: Qt.application.screens[0] }
     property AppsView appsView: AppsView { screen: Qt.application.screens[0] }
