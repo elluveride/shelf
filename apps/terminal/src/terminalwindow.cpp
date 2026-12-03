@@ -9,6 +9,7 @@
 #include <QDir>
 #include <QHBoxLayout>
 #include <QStackedWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace {
@@ -72,9 +73,9 @@ TerminalWindow::TerminalWindow(const QString &workDir, const QStringList &comman
     addShortcut(tr("Find"), {QKS(Qt::META | Qt::Key_F), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_F)},
                 [this] { if (auto *v = current()) v->toggleShowSearchBar(); });
     addShortcut(tr("Bigger"), {QKS(Qt::META | Qt::Key_Equal), QKS(Qt::META | Qt::Key_Plus), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_Plus)},
-                [this] { if (auto *v = current()) { v->setProperty("zoomed", true); v->zoomIn(); } });
+                [this] { if (auto *v = current()) v->zoomIn(); });
     addShortcut(tr("Smaller"), {QKS(Qt::META | Qt::Key_Minus), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_Underscore)},
-                [this] { if (auto *v = current()) { v->setProperty("zoomed", true); v->zoomOut(); } });
+                [this] { if (auto *v = current()) v->zoomOut(); });
     addShortcut(tr("Default Font Size"), {QKS(Qt::META | Qt::Key_0), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_ParenRight)},
                 [this] { if (auto *v = current()) v->resetZoom(); });
     addShortcut(tr("Show Next Tab"), {QKS(Qt::META | Qt::SHIFT | Qt::Key_BraceRight), QKS(Qt::META | Qt::SHIFT | Qt::Key_BracketRight),
@@ -123,17 +124,12 @@ TerminalView *TerminalWindow::current() const
 TerminalView *TerminalWindow::newTab(const QString &workDir, const QStringList &command)
 {
     auto *view = new TerminalView(workDir, command, m_stack);
-    if (TerminalView *cur = current())      // a new tab keeps the window's current font size
-        if (cur->property("zoomed").toBool()) {
-            view->setProperty("zoomed", true);
-            view->setTerminalFont(cur->getTerminalFont());
-        }
     m_stack->addWidget(view);
     const int index = m_tabBar->addTab(QString());
     m_tabBar->setTabData(index, QVariant::fromValue<QObject *>(view));
     m_tabBar->addCloseButton(index);
     connect(view, &TerminalView::titleInfoChanged, this, &TerminalWindow::updateTitles);
-    connect(view, &QTermWidget::finished, this, [this, view] { closeTab(indexOf(view)); });
+    connect(view, &TerminalView::finished, this, [this, view] { closeTab(indexOf(view)); }, Qt::QueuedConnection);
     m_tabBar->setCurrentIndex(index);
     selectTab(index);
     updateTabRow();
@@ -205,9 +201,9 @@ void TerminalWindow::sizeToGrid(int columns, int lines)
     TerminalView *v = current();
     if (!v)
         return;
-    // Estimate from the cell size (QTermWidget::sizeHint() is not reliable before the widget is shown), then
+    // Estimate from Konsole's cell size (the view's sizeHint() is not reliable before it is shown), then
     // correct once the terminal has laid itself out and reports its real grid.
-    const QSize cell = Profile::instance()->cellSize(v->getTerminalFont());
+    const QSize cell = Profile::cellSize(Profile::instance()->terminalFont());
     const QSize chrome = v->chromeSize();
     const int tabs = m_tabRow->isVisibleTo(this) ? m_tabRow->sizeHint().height() : 0;
     resize(columns * cell.width() + chrome.width(), lines * cell.height() + chrome.height() + tabs);
@@ -221,9 +217,16 @@ void TerminalWindow::correctGrid(int columns, int lines)
     TerminalView *v = current();
     if (!v)
         return;
-    const QSize cell = Profile::instance()->cellSize(v->getTerminalFont());
-    const int dc = columns - v->screenColumnsCount();
-    const int dl = lines - v->screenLinesCount();
-    if (dc || dl)
-        resize(width() + dc * cell.width(), height() + dl * cell.height());
+    // Once the view is laid out, compare Konsole's display with the size its grid needs (same formula as
+    // TerminalDisplay::calcGeometry) and fix the window by the difference. Deterministic and idempotent, unlike
+    // reading the pty size, which still holds Konsole's provisional pre-layout grid for a while.
+    auto fix = [this, columns, lines] {
+        if (TerminalView *v = current()) {
+            const QSize d = v->displayDelta(columns, lines);
+            if (!d.isNull())
+                resize(size() + d);
+        }
+    };
+    QTimer::singleShot(0, this, fix);
+    QTimer::singleShot(300, this, fix);
 }
