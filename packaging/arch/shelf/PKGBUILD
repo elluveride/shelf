@@ -11,7 +11,7 @@ url="https://example.invalid/shelf"   # private
 license=(custom:private)
 makedepends=(cmake extra-cmake-modules ninja python python-pillow qt6-base qt6-declarative qt6-tools qt6-svg qt6-wayland qt6-shadertools
              plasma-wayland-protocols layer-shell-qt kwin kdecoration kglobalaccel kwindowsystem vulkan-headers
-             qtermwidget python-fonttools)
+             kparts konsole python-fonttools)
 checkdepends=(keyd nodejs)
 source=()
 _src="$(git -C "$startdir" rev-parse --show-toplevel 2>/dev/null || realpath "$startdir/../../..")"
@@ -85,12 +85,14 @@ package_shelf-themes() {
 }
 
 package_shelf-terminal() {
-  pkgdesc="Shelf Terminal (Terminal.app look on qtermwidget) + the fish/fastfetch greeting for Shelf sessions"
-  depends=(qt6-base qtermwidget)
+  pkgdesc="Shelf Terminal (Terminal.app look on Konsole's terminal part) + the fish/fastfetch greeting for Shelf sessions"
+  # konsole ships konsolepart (the terminal KPart: inline images for the fastfetch logo)
+  depends=(qt6-base kparts kconfig kcoreaddons konsole)
   optdepends=('fish: default shell in Shelf Terminal; runs the fastfetch greeting in Shelf sessions'
-              'fastfetch: system info with the Apple logo when a terminal opens')
+              'fastfetch: system info with the Apple logo when a terminal opens'
+              'librsvg: renders the asset-pack Apple logo SVG as the image logo (rsvg-convert)')
   _install_component
-  _take /usr/bin/shelf-terminal /usr/share/applications/org.shelf.terminal.desktop /usr/share/shelf-terminal \
+  _take /usr/bin/shelf-terminal /usr/share/applications/org.shelf.terminal.desktop \
         /usr/share/shelf/fastfetch /usr/share/fish/vendor_conf.d/shelf.fish
 }
 

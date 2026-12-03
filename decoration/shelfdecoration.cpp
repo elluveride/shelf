@@ -12,6 +12,8 @@
 #include <QPainterPath>
 #include <QtMath>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 
 K_PLUGIN_FACTORY_WITH_JSON(ShelfDecorationFactory, "shelfdecoration.json",
@@ -27,7 +29,20 @@ static QColor qc(const t::Rgba &c)
     return QColor::fromRgbF(c.r / 255.f, c.g / 255.f, c.b / 255.f, c.a);
 }
 
-// Hit area per light: a 20 px wide column (the light spacing) spanning the title band, so the three lights
+static QColor withAlpha(QColor c, qreal factor)
+{
+    c.setAlphaF(std::clamp(c.alphaF() * factor, 0.0, 1.0));
+    return c;
+}
+
+// A hairline is never thinner than one device pixel (a 0.5 pt line on a 1x screen would only half-cover a pixel).
+static qreal hairline(QPainter *painter, qreal pt)
+{
+    const qreal dpr = painter->device() ? painter->device()->devicePixelRatioF() : 1.0;
+    return std::max(pt, 1.0 / std::max(dpr, 1.0));
+}
+
+// Hit area per light: a column one light spacing wide spanning the title band, so the three lights
 // tile without gaps and hovering anywhere over the group shows all glyphs, as on macOS.
 static constexpr float kLightCell = t::trafficSpacing;
 
@@ -62,6 +77,7 @@ bool Decoration::init()
     connect(w, &KDecoration3::DecoratedWindow::captionChanged, this, [this] { update(titleBar()); });
     connect(w, &KDecoration3::DecoratedWindow::widthChanged, this, &Decoration::updateLayout);
     connect(w, &KDecoration3::DecoratedWindow::maximizedChanged, this, &Decoration::updateShape);
+    connect(w, &KDecoration3::DecoratedWindow::nextScaleChanged, this, &Decoration::updateShape);
     connect(w, &KDecoration3::DecoratedWindow::paletteChanged, this, [this] {
         updateShape();
         updateShadow();
@@ -111,15 +127,39 @@ void Decoration::updateShape()
     // One radius for every window (Golden Gate); KWin 6.8 clips client content to it natively.
     const qreal r = t::windowRadius;
     setBorderRadius(KDecoration3::BorderRadius(r, r, r, r));
-    const auto sep = isDark() ? t::separator_dark : t::separator_light;
-    setBorderOutline(KDecoration3::BorderOutline(t::shadow_active.outline, qc(sep), KDecoration3::BorderRadius(r, r, r, r)));
+    // KWin draws the outline outside the window body: the 0.5 pt dark hairline (black 0.22 light / 0.93 dark).
+    // Never thinner than one device pixel: KWin snaps the outline to the pixel grid, and a 0.5 px ring at scale 1
+    // vanishes on the right and bottom edges.
+    const auto outline = isDark() ? t::windowOutline_dark : t::windowOutline_light;
+    const qreal scale = std::max(window()->nextScale(), 1.0);
+    const qreal thickness = std::max(qreal(t::windowOutlineOuter), 1.0 / scale);
+    setBorderOutline(KDecoration3::BorderOutline(thickness, qc(outline), KDecoration3::BorderRadius(r, r, r, r)));
     setOpaque(false);
 }
 
-// Gaussian-ish blur via three box passes on the alpha channel (sigma ~ blur/2, matching CSS box-shadow).
-static void blurAlpha(QImage &img, int radius)
+// Box sizes whose 3 successive passes approximate a Gaussian of standard deviation sigma
+// (variance of a width-w box = (w^2 - 1) / 12; mixing two odd widths hits sigma exactly).
+static std::array<int, 3> boxRadiiForSigma(float sigma)
 {
-    if (radius < 1)
+    constexpr int n = 3;
+    const double ideal = std::sqrt(12.0 * sigma * sigma / n + 1);
+    int wl = int(std::floor(ideal));
+    if (wl % 2 == 0)
+        --wl;
+    wl = std::max(wl, 1);
+    const int wu = wl + 2;
+    const double mIdeal = (12.0 * sigma * sigma - n * wl * wl - 4.0 * n * wl - 3.0 * n) / (-4.0 * wl - 4);
+    const int m = int(std::lround(mIdeal));
+    std::array<int, 3> radii{};
+    for (int i = 0; i < n; ++i)
+        radii[i] = ((i < m ? wl : wu) - 1) / 2;
+    return radii;
+}
+
+// Gaussian blur of the alpha channel: three box passes per axis.
+static void blurAlpha(QImage &img, float sigma)
+{
+    if (sigma <= 0)
         return;
     const int w = img.width(), h = img.height();
     std::vector<float> a(size_t(w) * h), tmp(size_t(w) * h);
@@ -128,8 +168,7 @@ static void blurAlpha(QImage &img, int radius)
         for (int x = 0; x < w; ++x)
             a[size_t(y) * w + x] = qAlpha(line[x]);
     }
-    const int r = std::max(1, int(std::lround(radius / 3.0)));
-    auto pass = [&](std::vector<float> &src, std::vector<float> &dst, bool horizontal) {
+    auto pass = [&](std::vector<float> &src, std::vector<float> &dst, bool horizontal, int r) {
         const int n = horizontal ? w : h, m = horizontal ? h : w;
         for (int j = 0; j < m; ++j) {
             auto at = [&](int i) -> float & { return horizontal ? src[size_t(j) * w + i] : src[size_t(i) * w + j]; };
@@ -143,22 +182,31 @@ static void blurAlpha(QImage &img, int radius)
             }
         }
     };
-    for (int k = 0; k < 3; ++k) {
-        pass(a, tmp, true);
-        pass(tmp, a, false);
+    for (int r : boxRadiiForSigma(sigma)) {
+        if (r < 1)
+            continue;
+        pass(a, tmp, true, r);
+        pass(tmp, a, false, r);
     }
     for (int y = 0; y < h; ++y) {
         QRgb *line = reinterpret_cast<QRgb *>(img.scanLine(y));
         for (int x = 0; x < w; ++x)
-            line[x] = qRgba(0, 0, 0, std::clamp(int(a[size_t(y) * w + x]), 0, 255)); // premultiplied black
+            line[x] = qRgba(0, 0, 0, std::clamp(int(std::lround(a[size_t(y) * w + x])), 0, 255)); // premultiplied black
     }
 }
 
-QImage Decoration::renderShadow(float radius, float offsetY, float blur, float alpha, QMarginsF *padding)
+// Corner tile size of the 9-patch: the corner arc plus the whole falloff, so the 4 px edge strips in the middle
+// see a straight, unattenuated edge profile (a box narrower than ~6 sigma would blur to a fraction of alpha).
+static int shadowCore(float radius, float offsetY, float sigma)
 {
-    // 9-patch source: an inner box big enough for the corners, plus padding where the shadow spreads.
-    const int pad = int(std::ceil(blur + std::abs(offsetY)));
-    const int inner = int(2 * radius + 4);
+    return int(std::ceil(radius + 3 * sigma + std::abs(offsetY)));
+}
+
+QImage Decoration::renderShadow(float radius, float offsetY, float sigma, float alpha, QMarginsF *padding)
+{
+    // 9-patch source: the window box (2 corner tiles + a 4 px strip) plus padding where the shadow spreads.
+    const int pad = int(std::ceil(3 * sigma + std::abs(offsetY)));
+    const int inner = 2 * shadowCore(radius, offsetY, sigma) + 4;
     QImage img(inner + 2 * pad, inner + 2 * pad, QImage::Format_ARGB32_Premultiplied);
     img.fill(Qt::transparent);
     {
@@ -168,7 +216,7 @@ QImage Decoration::renderShadow(float radius, float offsetY, float blur, float a
         p.setBrush(QColor::fromRgbF(0, 0, 0, alpha));
         p.drawRoundedRect(QRectF(pad, pad + offsetY, inner, inner), radius, radius);
     }
-    blurAlpha(img, int(blur / 2));
+    blurAlpha(img, sigma);
     // Punch out the window's own area so translucent windows don't show their shadow through themselves.
     {
         QPainter p(&img);
@@ -185,17 +233,20 @@ QImage Decoration::renderShadow(float radius, float offsetY, float blur, float a
 
 void Decoration::updateShadow()
 {
+    // Cached per (active, dark): dark mode has its own, heavier alpha.
     static QHash<int, std::shared_ptr<KDecoration3::DecorationShadow>> cache;
     const bool active = window()->isActive();
-    const int key = active ? 1 : 0;
+    const bool dark = isDark();
+    const int key = (active ? 1 : 0) | (dark ? 2 : 0);
     auto &shadow = cache[key];
     if (!shadow) {
         const auto &s = active ? t::shadow_active : t::shadow_inactive;
         QMarginsF padding;
-        const QImage img = renderShadow(t::windowRadius, s.y, s.blur, s.alpha, &padding);
+        const QImage img = renderShadow(t::windowRadius, s.y, s.sigma, dark ? s.alphaDark : s.alphaLight, &padding);
         shadow = std::make_shared<KDecoration3::DecorationShadow>();
         shadow->setPadding(padding);
-        shadow->setInnerShadowRect(QRectF(padding.left() + t::windowRadius, padding.top() + t::windowRadius, 4, 4));
+        const int core = shadowCore(t::windowRadius, s.y, s.sigma);
+        shadow->setInnerShadowRect(QRectF(padding.left() + core, padding.top() + core, 4, 4));
         shadow->setShadow(img);
     }
     setShadow(shadow);
@@ -207,27 +258,50 @@ void Decoration::paint(QPainter *painter, const QRectF &repaintArea)
     const bool dark = isDark();
     const bool active = window()->isActive();
     const QRectF band = titleBar();
+    const qreal r = t::windowRadius;
 
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
     painter->setPen(Qt::NoPen);
-    painter->setBrush(qc(dark ? t::window_background_dark : t::window_background_light));
+    painter->setBrush(qc(dark ? t::titlebar_dark : t::titlebar_light));
     // Top corners rounded here; KWin clips everything (incl. bottom corners) to borderRadius anyway.
+    QPainterPath bandClip;
+    bandClip.addRect(band);
     QPainterPath path;
-    path.addRoundedRect(band.adjusted(0, 0, 0, t::windowRadius), t::windowRadius, t::windowRadius);
-    painter->drawPath(path.intersected([&] { QPainterPath p; p.addRect(band); return p; }()));
+    path.addRoundedRect(band.adjusted(0, 0, 0, r), r, r);
+    painter->drawPath(path.intersected(bandClip));
 
-    // Title: 13 px semibold, centred on the window (not the free space), elided around the lights.
-    QFont font = settings()->font();
-    font.setPixelSize(13);
-    font.setWeight(QFont::DemiBold);
+    // Dark mode: 1 pt inner white highlight along the window edge (the part inside the title band).
+    const QColor highlight = qc(dark ? t::windowHighlight_dark : t::windowHighlight_light);
+    if (highlight.alpha() > 0) {
+        const qreal hw = hairline(painter, t::windowOutlineInnerHighlight);
+        painter->save();
+        painter->setClipRect(band);
+        painter->setBrush(Qt::NoBrush);
+        painter->setPen(QPen(highlight, hw));
+        painter->drawRoundedRect(band.adjusted(hw / 2, hw / 2, -hw / 2, r), r - hw / 2, r - hw / 2);
+        painter->restore();
+    }
+
+    // Hard title-bar divider: a hairline at the bottom of the band, edge to edge.
+    const qreal dw = hairline(painter, t::windowOutlineDivider);
+    painter->fillRect(QRectF(band.left(), band.bottom() - dw, band.width(), dw), qc(dark ? t::separator_dark : t::separator_light));
+
+    // Title: SF Pro Text Semibold 13, left-aligned at titleTextX, cap height centred on the lights' line.
+    QFont font(QString::fromLatin1(t::fontFamilyText));
+    font.setPixelSize(int(t::titleTextSize));
+    font.setWeight(QFont::Weight(t::titleTextWeight));
+    font.setKerning(true);
     painter->setFont(font);
-    painter->setPen(qc(active ? (dark ? t::label_primary_dark : t::label_primary_light)
-                              : (dark ? t::label_tertiary_dark : t::label_tertiary_light)));
-    const qreal reserved = t::trafficFirstCenterX + 2 * t::trafficSpacing + kLightCell;
-    const QRectF textRect = band.adjusted(reserved, 0, -reserved, 0);
-    const QString title = painter->fontMetrics().elidedText(window()->caption(), Qt::ElideRight, int(textRect.width()));
-    painter->drawText(textRect, Qt::AlignCenter, title);
+    painter->setPen(qc(active ? (dark ? t::titleText_active_dark : t::titleText_active_light)
+                              : (dark ? t::titleText_inactive_dark : t::titleText_inactive_light)));
+    const QFontMetricsF fm(font);
+    const qreal available = band.width() - t::titleTextX - t::trafficFirstCenterX;
+    if (available > 0) {
+        const QString title = fm.elidedText(window()->caption(), Qt::ElideRight, available);
+        const qreal baseline = t::titleTextCenterY + fm.capHeight() / 2;
+        painter->drawText(QPointF(band.left() + t::titleTextX, baseline), title);
+    }
     painter->restore();
 
     m_lights->paint(painter, repaintArea);
@@ -237,8 +311,21 @@ void Decoration::paint(QPainter *painter, const QRectF &repaintArea)
 Button::Button(DecorationButtonType type, Decoration *decoration, QObject *parent)
     : KDecoration3::DecorationButton(type, decoration, parent)
 {
+    m_scaleAnim = new QVariantAnimation(this);
+    m_scaleAnim->setEasingCurve(QEasingCurve::OutCubic);
+    connect(m_scaleAnim, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
+        m_scale = v.toReal();
+        update();
+    });
     connect(this, &KDecoration3::DecorationButton::hoveredChanged, decoration, [decoration](bool hovered) {
         decoration->setLightsHovered(hovered);
+    });
+    connect(this, &KDecoration3::DecorationButton::hoveredChanged, this, [this](bool hovered) {
+        m_scaleAnim->stop();
+        m_scaleAnim->setStartValue(m_scale);
+        m_scaleAnim->setEndValue(hovered && isEnabled() ? qreal(t::trafficHoverScale) : 1.0);
+        m_scaleAnim->setDuration(hovered ? t::trafficHoverInMs : t::trafficHoverOutMs);
+        m_scaleAnim->start();
     });
 }
 
@@ -248,6 +335,55 @@ Button::Button(QObject *parent, const QVariantList &args)
     setGeometry(QRectF(0, 0, kLightCell, t::titleBandPlain));
 }
 
+namespace
+{
+struct LightColors {
+    QColor top, mid, bottom, rim, arcTop, arcBottom, glow;
+};
+
+#define SHELF_LIGHT(name, m)                                                                                           \
+    LightColors{qc(t::trafficGlass_##name##_top_##m), qc(t::trafficGlass_##name##_mid_##m),                         \
+                qc(t::trafficGlass_##name##_bottom_##m), qc(t::trafficGlass_##name##_rim_##m),                      \
+                qc(t::trafficGlass_##name##_arcTop_##m), qc(t::trafficGlass_##name##_arcBottom_##m),                \
+                qc(t::trafficGlass_##name##_glow_##m)}
+
+enum class LightKind { Close, Minimize, Zoom, Inactive, Disabled };
+
+LightColors lightColors(LightKind k, bool dark)
+{
+    switch (k) {
+    case LightKind::Close:
+        return dark ? SHELF_LIGHT(close, dark) : SHELF_LIGHT(close, light);
+    case LightKind::Minimize:
+        return dark ? SHELF_LIGHT(minimize, dark) : SHELF_LIGHT(minimize, light);
+    case LightKind::Zoom:
+        return dark ? SHELF_LIGHT(zoom, dark) : SHELF_LIGHT(zoom, light);
+    case LightKind::Inactive:
+        return dark ? SHELF_LIGHT(inactive, dark) : SHELF_LIGHT(inactive, light);
+    case LightKind::Disabled:
+        return dark ? SHELF_LIGHT(disabled, dark) : SHELF_LIGHT(disabled, light);
+    }
+    return {};
+}
+#undef SHELF_LIGHT
+
+// Conical gradient for an edge stroke whose alpha follows cos^2 (side rim) or sin^2 (top/bottom arcs) of the angle.
+// QConicalGradient runs counter-clockwise on screen from 3 o'clock, so fraction 0.25 is the top of the disc.
+QConicalGradient edgeGradient(const QColor &upper, const QColor &lower, bool sides)
+{
+    QConicalGradient g(QPointF(0, 0), 0);
+    constexpr int steps = 48;
+    for (int i = 0; i <= steps; ++i) {
+        const qreal f = qreal(i) / steps;
+        const qreal theta = f * 2 * M_PI;
+        const qreal s = std::sin(theta), c = std::cos(theta);
+        const qreal weight = sides ? c * c : s * s;
+        g.setColorAt(f, withAlpha(s >= 0 ? upper : lower, weight));
+    }
+    return g;
+}
+} // namespace
+
 void Button::paint(QPainter *painter, const QRectF &repaintArea)
 {
     Q_UNUSED(repaintArea)
@@ -256,49 +392,93 @@ void Button::paint(QPainter *painter, const QRectF &repaintArea)
         return;
     const bool dark = deco->isDark();
     const bool active = deco->window()->isActive();
-    const bool showColour = (active || deco->lightsHovered()) && isEnabled();
+    const bool hovered = deco->lightsHovered();
+    const bool showColour = (active || hovered) && isEnabled();
 
-    t::Rgba fill = dark ? t::traffic_inactive_dark : t::traffic_inactive_light;
-    if (showColour) {
-        fill = type() == DecorationButtonType::Close ? t::traffic_close_light
-             : type() == DecorationButtonType::Minimize ? t::traffic_minimize_light
-                                                        : t::traffic_zoom_light;
+    const LightKind hue = type() == DecorationButtonType::Close ? LightKind::Close
+                        : type() == DecorationButtonType::Minimize ? LightKind::Minimize
+                                                                   : LightKind::Zoom;
+    const LightKind kind = showColour ? hue : (active && !isEnabled()) ? LightKind::Disabled : LightKind::Inactive;
+    LightColors c = lightColors(kind, dark);
+    if (isPressed()) {
+        for (QColor *col : {&c.top, &c.mid, &c.bottom})
+            *col = col->darker(115);
     }
-    QColor c = qc(fill);
-    if (isPressed())
-        c = c.darker(125);
 
-    const QPointF centre = geometry().center();
     const qreal d = t::trafficDiameter;
-    const QRectF dot(centre.x() - d / 2, centre.y() - d / 2, d, d);
-
+    const qreal r = d / 2;
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
-    painter->setPen(QPen(QColor::fromRgbF(0, 0, 0, 0.12), 0.5));
-    painter->setBrush(c);
-    painter->drawEllipse(dot);
+    painter->translate(geometry().center().x(), geometry().top() + t::trafficCenterY);
+    painter->scale(m_scale, m_scale);
+    painter->setPen(Qt::NoPen);
 
-    if (deco->lightsHovered() && isEnabled()) {
-        // Glyphs: × close, − minimize, two opposing triangles for zoom/fullscreen.
-        painter->setPen(QPen(QColor::fromRgbF(0, 0, 0, 0.55), 1.1, Qt::SolidLine, Qt::RoundCap));
-        const qreal g = d * 0.27;
-        const QPointF o = centre;
-        switch (type()) {
-        case DecorationButtonType::Close:
-            painter->drawLine(o + QPointF(-g, -g), o + QPointF(g, g));
-            painter->drawLine(o + QPointF(-g, g), o + QPointF(g, -g));
+    // Light mode: soft glow in the light's own hue, offset downward (a blurred disc).
+    if (c.glow.alpha() > 0) {
+        const qreal sigma = t::trafficGlowSigma;
+        const qreal outer = r + 3 * sigma;
+        const QPointF gc(0, t::trafficGlowY);
+        QRadialGradient g(gc, outer);
+        constexpr int steps = 16;
+        for (int i = 0; i <= steps; ++i) {
+            const qreal dist = outer * i / steps;
+            const qreal a = 0.5 * std::erfc((dist - r) / (sigma * M_SQRT2));
+            g.setColorAt(qreal(i) / steps, withAlpha(c.glow, a));
+        }
+        painter->setBrush(g);
+        painter->drawEllipse(gc, outer, outer);
+    }
+
+    // Body: vertical gradient, top flat, ramp through mid into a lighter bottom.
+    const float *stops = dark ? t::trafficGradientDark : t::trafficGradientLight;
+    QLinearGradient body(0, -r, 0, r);
+    body.setColorAt(0, c.top);
+    body.setColorAt(stops[0], c.top);
+    body.setColorAt(stops[1], c.mid);
+    body.setColorAt(stops[2], c.bottom);
+    body.setColorAt(1, c.bottom);
+    painter->setBrush(body);
+    painter->drawEllipse(QPointF(0, 0), r, r);
+
+    painter->setBrush(Qt::NoBrush);
+    // Light mode: dark saturated rim that only shows at the sides.
+    if (c.rim.alpha() > 0) {
+        const qreal w = t::trafficRimWidth;
+        painter->setPen(QPen(QBrush(edgeGradient(c.rim, c.rim, true)), w));
+        painter->drawEllipse(QPointF(0, 0), r - w / 2, r - w / 2);
+    }
+    // Dark mode: bright specular arcs at the top and bottom.
+    if (c.arcTop.alpha() > 0 || c.arcBottom.alpha() > 0) {
+        const qreal w = t::trafficArcWidth;
+        painter->setPen(QPen(QBrush(edgeGradient(c.arcTop, c.arcBottom, false)), w));
+        painter->drawEllipse(QPointF(0, 0), r - w / 2, r - w / 2);
+    }
+
+    if (hovered && isEnabled()) {
+        const QColor glyph = qc(hue == LightKind::Close ? (dark ? t::trafficGlass_close_glyph_dark : t::trafficGlass_close_glyph_light)
+                                : hue == LightKind::Minimize ? (dark ? t::trafficGlass_minimize_glyph_dark : t::trafficGlass_minimize_glyph_light)
+                                                             : (dark ? t::trafficGlass_zoom_glyph_dark : t::trafficGlass_zoom_glyph_light));
+        switch (hue) {
+        case LightKind::Close: {
+            const qreal g = t::trafficGlyphCrossHalf;
+            painter->setPen(QPen(glyph, t::trafficGlyphCrossStroke, Qt::SolidLine, Qt::RoundCap));
+            painter->drawLine(QPointF(-g, -g), QPointF(g, g));
+            painter->drawLine(QPointF(-g, g), QPointF(g, -g));
             break;
-        case DecorationButtonType::Minimize:
-            painter->drawLine(o + QPointF(-g - 0.5, 0), o + QPointF(g + 0.5, 0));
+        }
+        case LightKind::Minimize: {
+            const qreal g = t::trafficGlyphMinusHalf;
+            painter->setPen(QPen(glyph, t::trafficGlyphMinusStroke, Qt::SolidLine, Qt::RoundCap));
+            painter->drawLine(QPointF(-g, 0), QPointF(g, 0));
             break;
+        }
         default: {
+            // Two filled right triangles with square corners at (-k, -k) and (k, k), legs along the axes.
+            const qreal k = t::trafficGlyphZoomCorner, leg = t::trafficGlyphZoomLeg;
             painter->setPen(Qt::NoPen);
-            painter->setBrush(QColor::fromRgbF(0, 0, 0, 0.55));
-            const qreal s = d * 0.36;
-            QPolygonF tl{o + QPointF(-s, -s), o + QPointF(s * 0.35, -s), o + QPointF(-s, s * 0.35)};
-            QPolygonF br{o + QPointF(s, s), o + QPointF(-s * 0.35, s), o + QPointF(s, -s * 0.35)};
-            painter->drawPolygon(tl);
-            painter->drawPolygon(br);
+            painter->setBrush(glyph);
+            painter->drawPolygon(QPolygonF{QPointF(-k, -k), QPointF(-k + leg, -k), QPointF(-k, -k + leg)});
+            painter->drawPolygon(QPolygonF{QPointF(k, k), QPointF(k - leg, k), QPointF(k, k - leg)});
             break;
         }
         }

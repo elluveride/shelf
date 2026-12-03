@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=System Settings
+GenericName=Settings
+Comment=Change Shelf and system settings
+Exec=shelf-settings
+TryExec=shelf-settings
+Icon=shelf-system-settings
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.shelf.settings
+Categories=Qt;Settings;System;
+Keywords=preferences;settings;appearance;dark;wallpaper;dock;

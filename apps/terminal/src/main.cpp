@@ -1,12 +1,11 @@
-// shelf-terminal: Shelf's Terminal (IDEA.md 6.6), a macOS Terminal.app look-alike on qtermwidget.
+// shelf-terminal: Shelf's Terminal (IDEA.md 6.6), a macOS Terminal.app look-alike on Konsole's terminal part.
 //   shelf-terminal [--workdir DIR] [-e COMMAND [ARGS...]]
 #include "profile.h"
+#include "terminalview.h"
 #include "terminalwindow.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
-#include <QFontDatabase>
-#include <QStandardPaths>
 
 int main(int argc, char **argv)
 {
@@ -29,13 +28,6 @@ int main(int argc, char **argv)
     // No applicationDisplayName: Qt would append " — Terminal" to every window title.
     QGuiApplication::setDesktopFileName(QStringLiteral("org.shelf.terminal"));
 
-    // Seamless block elements (tools/gen-blockfont.py): Profile::terminalFont() puts this family right after the
-    // terminal font, so fastfetch logos and TUI bars tile without seams, as in Terminal.app (which draws them itself).
-    const QString blocks = QStandardPaths::locate(QStandardPaths::GenericDataLocation,
-                                                  QStringLiteral("shelf-terminal/ShelfTerminalBlocks.ttf"));
-    if (!blocks.isEmpty())
-        QFontDatabase::addApplicationFont(blocks);
-
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Shelf Terminal"));
     parser.addHelpOption();
@@ -46,6 +38,8 @@ int main(int argc, char **argv)
     parser.process(app);
 
     Profile::instance();
-    TerminalWindow::open(parser.value(workdir), command);
+    TerminalWindow *w = TerminalWindow::open(parser.value(workdir), command);
+    if (!w->current() || !w->current()->isValid())
+        return 1;   // no konsolepart: TerminalView already said so on stderr
     return app.exec();
 }

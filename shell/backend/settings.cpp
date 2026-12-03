@@ -1,5 +1,10 @@
 #include "settings.h"
 
+#include <algorithm>
+#include <cmath>
+
+#include <QDir>
+#include <QFileInfo>
 #include <QStandardPaths>
 
 static QString defaultFile()
@@ -15,6 +20,24 @@ ShellSettings::ShellSettings(QObject *parent)
 ShellSettings::ShellSettings(const QString &file, QObject *parent)
     : QObject(parent), m_s(file, QSettings::IniFormat)
 {
+    m_snapshot = snapshot();
+    m_lastDark = darkNow();
+    // QSettings replaces the file on every write (new inode), which drops a file watch: watch the directory too and
+    // re-add the file after each event. Bursts of events (write + rename) collapse into one reload.
+    m_debounce.setSingleShot(true);
+    m_debounce.setInterval(60);
+    connect(&m_debounce, &QTimer::timeout, this, &ShellSettings::reload);
+    connect(&m_watch, &QFileSystemWatcher::fileChanged, &m_debounce, qOverload<>(&QTimer::start));
+    connect(&m_watch, &QFileSystemWatcher::directoryChanged, &m_debounce, qOverload<>(&QTimer::start));
+    watch();
+    m_autoTimer.setInterval(60 * 1000);
+    connect(&m_autoTimer, &QTimer::timeout, this, [this] {
+        if (darkNow() != m_lastDark) {
+            m_lastDark = darkNow();
+            Q_EMIT changed();
+        }
+    });
+    updateAutoTimer();
 }
 
 ShellSettings *ShellSettings::create(QQmlEngine *, QJSEngine *)
@@ -22,6 +45,71 @@ ShellSettings *ShellSettings::create(QQmlEngine *, QJSEngine *)
     static ShellSettings *instance = new ShellSettings;
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
+}
+
+void ShellSettings::watch()
+{
+    const QString file = m_s.fileName();
+    const QString dir = QFileInfo(file).absolutePath();
+    QDir().mkpath(dir);
+    if (!m_watch.directories().contains(dir))
+        m_watch.addPath(dir);
+    if (QFileInfo::exists(file) && !m_watch.files().contains(file))
+        m_watch.addPath(file);
+}
+
+QVariantMap ShellSettings::snapshot() const
+{
+    QVariantMap m;
+    const QStringList keys = m_s.allKeys();
+    for (const QString &k : keys)
+        m.insert(k, m_s.value(k));
+    return m;
+}
+
+void ShellSettings::reload()
+{
+    m_s.sync();   // re-reads the file when another process changed it
+    watch();
+    const QVariantMap now = snapshot();
+    if (now == m_snapshot)
+        return;
+    const bool pinsChanged = now.value(QStringLiteral("Dock/pins")) != m_snapshot.value(QStringLiteral("Dock/pins"));
+    m_snapshot = now;
+    m_lastDark = darkNow();
+    updateAutoTimer();
+    if (pinsChanged)
+        Q_EMIT dockPinsChanged();
+    Q_EMIT changed();
+}
+
+void ShellSettings::put(const QString &key, const QVariant &value)
+{
+    if (m_s.contains(key) && m_s.value(key) == value)
+        return;
+    m_s.setValue(key, value);
+    m_s.sync();
+    m_snapshot = snapshot();   // our own write: the watcher's reload() then finds nothing new
+    m_lastDark = darkNow();
+    updateAutoTimer();
+    Q_EMIT changed();
+}
+
+void ShellSettings::updateAutoTimer()
+{
+    if (appearance() == u"auto")
+        m_autoTimer.start();
+    else
+        m_autoTimer.stop();
+}
+
+bool ShellSettings::darkAt(const QString &mode, QTime time)
+{
+    if (mode == u"light")
+        return false;
+    if (mode == u"auto")
+        return time < QTime(7, 0) || time >= QTime(19, 0);
+    return true;
 }
 
 QStringList ShellSettings::defaultPins()
@@ -52,6 +140,7 @@ void ShellSettings::setDockPins(const QStringList &pins)
         return;
     m_s.setValue(QStringLiteral("Dock/pins"), clean);
     m_s.sync();
+    m_snapshot = snapshot();
     Q_EMIT dockPinsChanged();
 }
 
@@ -86,39 +175,26 @@ void ShellSettings::movePin(const QString &appId, int toIndex)
 }
 
 bool ShellSettings::dockMagnification() const { return m_s.value(QStringLiteral("Dock/magnification"), false).toBool(); }
-void ShellSettings::setDockMagnification(bool on)
-{
-    m_s.setValue(QStringLiteral("Dock/magnification"), on);
-    Q_EMIT changed();
-}
+void ShellSettings::setDockMagnification(bool on) { put(QStringLiteral("Dock/magnification"), on); }
+int ShellSettings::dockSize() const { return std::max(0, m_s.value(QStringLiteral("Dock/size"), 0).toInt()); }
+void ShellSettings::setDockSize(int pt) { put(QStringLiteral("Dock/size"), std::max(0, pt)); }
+int ShellSettings::dockMagnifiedSize() const { return std::max(0, m_s.value(QStringLiteral("Dock/magnifiedSize"), 0).toInt()); }
+void ShellSettings::setDockMagnifiedSize(int pt) { put(QStringLiteral("Dock/magnifiedSize"), std::max(0, pt)); }
 // macOS default: off (ref 03 shows a bare battery); when on, Golden Gate draws the number inside the body
 bool ShellSettings::batteryPercentage() const { return m_s.value(QStringLiteral("MenuBar/batteryPercentage"), false).toBool(); }
-void ShellSettings::setBatteryPercentage(bool on)
-{
-    m_s.setValue(QStringLiteral("MenuBar/batteryPercentage"), on);
-    Q_EMIT changed();
-}
+void ShellSettings::setBatteryPercentage(bool on) { put(QStringLiteral("MenuBar/batteryPercentage"), on); }
 bool ShellSettings::menuBarBackground() const { return m_s.value(QStringLiteral("MenuBar/background"), false).toBool(); }
-void ShellSettings::setMenuBarBackground(bool on)
-{
-    m_s.setValue(QStringLiteral("MenuBar/background"), on);
-    Q_EMIT changed();
-}
+void ShellSettings::setMenuBarBackground(bool on) { put(QStringLiteral("MenuBar/background"), on); }
 
 QString ShellSettings::appearance() const
 {
     const QString m = m_s.value(QStringLiteral("Appearance/mode"), QStringLiteral("dark")).toString();
-    return m == QStringLiteral("light") ? m : QStringLiteral("dark");
+    return m == u"light" || m == u"auto" ? m : QStringLiteral("dark");
 }
 
 void ShellSettings::setAppearance(const QString &mode)
 {
-    const QString m = mode == QStringLiteral("light") ? mode : QStringLiteral("dark");
-    if (m == appearance() && m_s.contains(QStringLiteral("Appearance/mode")))
-        return;
-    m_s.setValue(QStringLiteral("Appearance/mode"), m);
-    m_s.sync();
-    Q_EMIT changed();
+    put(QStringLiteral("Appearance/mode"), mode == u"light" || mode == u"auto" ? mode : QStringLiteral("dark"));
 }
 
 QString ShellSettings::iconStyle() const
@@ -129,10 +205,62 @@ QString ShellSettings::iconStyle() const
 
 void ShellSettings::setIconStyle(const QString &style)
 {
-    const QString s = style == u"dark-auto" || style == u"dark-always" ? style : QStringLiteral("default");
-    if (s == iconStyle() && m_s.contains(QStringLiteral("Appearance/iconStyle")))
-        return;
-    m_s.setValue(QStringLiteral("Appearance/iconStyle"), s);
-    m_s.sync();
-    Q_EMIT changed();
+    put(QStringLiteral("Appearance/iconStyle"),
+        style == u"dark-auto" || style == u"dark-always" ? style : QStringLiteral("default"));
+}
+
+static const QStringList &accentNames()
+{
+    // the 8 Tokens.accentPresets keys, plus macOS's default "Multicolor"
+    static const QStringList names{QStringLiteral("multicolor"), QStringLiteral("blue"), QStringLiteral("purple"),
+                                   QStringLiteral("pink"), QStringLiteral("red"), QStringLiteral("orange"),
+                                   QStringLiteral("yellow"), QStringLiteral("green"), QStringLiteral("graphite")};
+    return names;
+}
+
+QString ShellSettings::accentColor() const
+{
+    const QString a = m_s.value(QStringLiteral("Appearance/accent"), QStringLiteral("multicolor")).toString();
+    return accentNames().contains(a) ? a : QStringLiteral("multicolor");
+}
+
+void ShellSettings::setAccentColor(const QString &name)
+{
+    put(QStringLiteral("Appearance/accent"), accentNames().contains(name) ? name : QStringLiteral("multicolor"));
+}
+
+qreal ShellSettings::glassOpacity() const
+{
+    bool ok = false;
+    const qreal v = m_s.value(QStringLiteral("Appearance/glassOpacity")).toReal(&ok);
+    return ok ? std::clamp(v, 0.0, 1.0) : -1;
+}
+
+void ShellSettings::setGlassOpacity(qreal v)
+{
+    // two decimals are plenty and keep slider drags from rewriting the file with float noise
+    put(QStringLiteral("Appearance/glassOpacity"), std::round(std::clamp(v, 0.0, 1.0) * 100) / 100);
+}
+
+QString ShellSettings::wallpaper() const
+{
+    const QString w = m_s.value(QStringLiteral("Desktop/wallpaper"), QStringLiteral("golden-gate")).toString();
+    return w.isEmpty() || w.contains(u'/') ? QStringLiteral("golden-gate") : w;
+}
+
+void ShellSettings::setWallpaper(const QString &name)
+{
+    if (!name.isEmpty() && !name.contains(u'/'))
+        put(QStringLiteral("Desktop/wallpaper"), name);
+}
+
+QString ShellSettings::wallpaperVariant() const
+{
+    const QString v = m_s.value(QStringLiteral("Desktop/wallpaperVariant"), QStringLiteral("auto")).toString();
+    return v == u"light" || v == u"dark" ? v : QStringLiteral("auto");
+}
+
+void ShellSettings::setWallpaperVariant(const QString &v)
+{
+    put(QStringLiteral("Desktop/wallpaperVariant"), v == u"light" || v == u"dark" ? v : QStringLiteral("auto"));
 }

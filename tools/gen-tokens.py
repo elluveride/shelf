@@ -139,7 +139,8 @@ def gen_qml(t: dict, colors: dict) -> str:
              f"reduceTransparency ? 0.92 : {cc['alpha']})")
     for state in ("active", "inactive"):
         s = t["shadow"][state]
-        L.append(f"    readonly property var shadow{state.capitalize()}: ({{ x: {s['x']}, y: {s['y']}, blur: {s['blur']}, alpha: {s['a']}, outline: {s['outlinePx']} }})")
+        L.append(f"    readonly property var shadow{state.capitalize()}: ({{ x: {s['x']}, y: {s['y']}, sigma: {s['sigma']}, "
+                 f"alpha: dark ? {s['a']['dark']} : {s['a']['light']} }})")
     m = t["motion"]
     L += ["",
           f"    readonly property real springResponse: {m['spring']['response']}",
@@ -210,7 +211,7 @@ def cf(x) -> str:
 def gen_cpp(t: dict, colors: dict) -> str:
     L = [f"// {HEADER}", "#pragma once", "#include <cstdint>", "", "namespace shelf::tokens {", "",
          "struct Rgba { std::uint8_t r, g, b; float a; };",
-         "struct Shadow { float x, y, blur, alpha, outline; };", ""]
+         "struct Shadow { float x, y, sigma, alphaLight, alphaDark; }; // sigma = Gaussian standard deviation", ""]
     for name, v in sorted(colors.items()):
         ident = name.replace(".", "_").replace("-", "_")
         for m in MODES:
@@ -238,20 +239,57 @@ def gen_cpp(t: dict, colors: dict) -> str:
     L += ["};", ""]
     tiled = g.get("tiledSurfaces", [])
     L += ["inline constexpr const char *glassTiledSurfaces[] = {" + ", ".join(f'"{s}"' for s in tiled) + "};", ""]
+    # per-tile radii, tiles ordered top to bottom (last value repeats; -1 = capsule)
+    L += ["struct GlassTileRadii { const char *scope; float radii[4]; int count; };",
+          "inline constexpr GlassTileRadii glassTileRadii[] = {"]
+    for k, v in g.get("tileRadii", {}).items():
+        if k.startswith("$"):
+            continue
+        vals = list(v)[:4]
+        pad = vals + [vals[-1]] * (4 - len(vals))
+        L.append(f'    {{"{k}", {{{", ".join(cf(float(x)) for x in pad)}}}, {len(vals)}}},')
+    if not any(not k.startswith("$") for k in g.get("tileRadii", {})):
+        L.append('    {"", {0.0f, 0.0f, 0.0f, 0.0f}, 0},')
+    L += ["};", ""]
     for k, v in t["shape"].items():
         if isinstance(v, (int, float)):
             L.append(f"inline constexpr float {k} = {cf(v)};")
     for state in ("active", "inactive"):
         s = t["shadow"][state]
-        L.append(f"inline constexpr Shadow shadow_{state}{{{s['x']}, {s['y']}, {s['blur']}, {cf(s['a'])}, {cf(s['outlinePx'])}}};")
+        L.append(f"inline constexpr Shadow shadow_{state}{{{cf(s['x'])}, {cf(s['y'])}, {cf(s['sigma'])}, "
+                 f"{cf(s['a']['light'])}, {cf(s['a']['dark'])}}};")
     tl = t["metrics"]["trafficLight"]
+    gl, tt, wo = tl["glyph"], t["metrics"]["titleText"], t["metrics"]["windowOutline"]
     L += ["",
           f"inline constexpr float trafficDiameter = {cf(tl['diameter'])};",
           f"inline constexpr float trafficSpacing = {cf(tl['spacing'])};",
           f"inline constexpr float trafficFirstCenterX = {cf(tl['firstCenterX'])};",
           f"inline constexpr float trafficCenterY = {cf(tl['centerY'])};",
+          f"inline constexpr float trafficHoverScale = {cf(tl['hoverScale'])};",
+          f"inline constexpr int trafficHoverInMs = {int(tl['hoverInMs'])};",
+          f"inline constexpr int trafficHoverOutMs = {int(tl['hoverOutMs'])};",
+          "inline constexpr float trafficGradientLight[3] = {" + ", ".join(cf(x) for x in tl["gradientLight"]) + "};",
+          "inline constexpr float trafficGradientDark[3] = {" + ", ".join(cf(x) for x in tl["gradientDark"]) + "};",
+          f"inline constexpr float trafficRimWidth = {cf(tl['rimWidth'])};",
+          f"inline constexpr float trafficArcWidth = {cf(tl['arcWidth'])};",
+          f"inline constexpr float trafficGlowSigma = {cf(tl['glowSigma'])};",
+          f"inline constexpr float trafficGlowY = {cf(tl['glowY'])};",
+          f"inline constexpr float trafficGlyphCrossHalf = {cf(gl['crossHalf'])};",
+          f"inline constexpr float trafficGlyphCrossStroke = {cf(gl['crossStroke'])};",
+          f"inline constexpr float trafficGlyphMinusHalf = {cf(gl['minusHalf'])};",
+          f"inline constexpr float trafficGlyphMinusStroke = {cf(gl['minusStroke'])};",
+          f"inline constexpr float trafficGlyphZoomCorner = {cf(gl['zoomCorner'])};",
+          f"inline constexpr float trafficGlyphZoomLeg = {cf(gl['zoomLeg'])};",
           f"inline constexpr float titleBandPlain = {cf(t['metrics']['titleBandPlain'])};",
           f"inline constexpr float titleBandToolbar = {cf(t['metrics']['titleBandToolbar'])};",
+          f"inline constexpr float titleTextX = {cf(tt['x'])};",
+          f"inline constexpr float titleTextSize = {cf(tt['size'])};",
+          f"inline constexpr int titleTextWeight = {int(tt['weight'])};",
+          f"inline constexpr float titleTextCenterY = {cf(tt['centerY'])};",
+          f"inline constexpr float windowOutlineOuter = {cf(wo['outer'])};",
+          f"inline constexpr float windowOutlineInnerHighlight = {cf(wo['innerHighlight'])};",
+          f"inline constexpr float windowOutlineDivider = {cf(wo['divider'])};",
+          f"inline constexpr const char *fontFamilyText = \"{t['typography'].get('familyText', t['typography']['family'])}\";",
           "", "} // namespace shelf::tokens"]
     return "\n".join(L) + "\n"
 
@@ -264,9 +302,9 @@ def gen_kwin_conf(t: dict) -> str:
         f"BlurRadius={g['blurRadius']}", f"Saturation={g['saturation']}",
         f"GlassOpacity={g['glassOpacityDefault']}", "Quality=auto",
         f"WindowRadius={s['windowRadius']}",
-        f"ActiveShadow={a['x']},{a['y']},{a['blur']},{a['a']}",
-        f"InactiveShadow={i['x']},{i['y']},{i['blur']},{i['a']}",
-        f"OutlineWidth={a['outlinePx']}",
+        f"ActiveShadow={a['x']},{a['y']},{a['sigma']},{a['a']['light']},{a['a']['dark']}",
+        f"InactiveShadow={i['x']},{i['y']},{i['sigma']},{i['a']['light']},{i['a']['dark']}",
+        f"OutlineWidth={t['metrics']['windowOutline']['outer']}",
         f"FrameBudgetMs={g['frameBudgetMs']}", ""])
 
 
@@ -400,6 +438,18 @@ def validate(t: dict) -> list[str]:
             errs.append(f"glass.surfaces[{k!r}]: scope must start with 'shelf-' and radius be >= 0 or -1")
     if t["glass"]["tintAlphaBase"] + t["glass"]["tintAlphaRange"] > 1.0001:
         errs.append("glass tint alpha can exceed 1 at glassOpacity=1")
+    for state in ("active", "inactive"):
+        s = t.get("shadow", {}).get(state, {})
+        if not s.get("sigma", 0) > 0:
+            errs.append(f"shadow.{state}.sigma must be > 0 (Gaussian standard deviation in pt)")
+        if not all(0 <= s.get("a", {}).get(m, -1) <= 1 for m in MODES):
+            errs.append(f"shadow.{state}.a needs light and dark alphas in [0,1]")
+    glass = t["color"].get("trafficGlass", {})
+    for light in ("close", "minimize", "zoom", "inactive", "disabled"):
+        roles = ("top", "mid", "bottom", "rim", "arcTop", "arcBottom", "glow") + (("glyph",) if light in ("close", "minimize", "zoom") else ())
+        for role in roles:
+            if not set(MODES) <= set(glass.get(light, {}).get(role, {})):
+                errs.append(f"color.trafficGlass.{light}.{role} needs light and dark")
     try:
         collect_colors(t)
     except ValueError as e:

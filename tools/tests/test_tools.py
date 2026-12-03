@@ -55,6 +55,22 @@ class GenTokens(unittest.TestCase):
             for fam in set(_re.findall(r"family: (\w+),", qml)):
                 self.assertIn(f"property string {fam}:", qml, fam)
 
+    def test_window_chrome_tokens(self):
+        cpp = self.gt.gen_cpp(self.tokens, self.gt.collect_colors(self.tokens))
+        sh = self.tokens["shadow"]["active"]
+        self.assertIn(f"inline constexpr Shadow shadow_active{{{self.gt.cf(sh['x'])}, {self.gt.cf(sh['y'])}, "
+                      f"{self.gt.cf(sh['sigma'])}, {self.gt.cf(sh['a']['light'])}, {self.gt.cf(sh['a']['dark'])}}};", cpp)
+        for name in ("trafficGlass_close_top_light", "trafficGlass_zoom_glyph_dark", "trafficGlass_disabled_rim_light",
+                     "titlebar_light", "titleText_active_light", "windowOutline_dark", "windowHighlight_dark"):
+            self.assertIn(f"inline constexpr Rgba {name}{{", cpp)
+        self.assertIn("trafficHoverScale", cpp)
+        t = json.loads(json.dumps(self.tokens))
+        del t["color"]["trafficGlass"]["zoom"]["arcTop"]
+        self.assertTrue(self.gt.validate(t))
+        t = json.loads(json.dumps(self.tokens))
+        t["shadow"]["inactive"]["sigma"] = 0
+        self.assertTrue(self.gt.validate(t))
+
     def test_kwin_motion_from_tokens(self):
         import configparser
         m = self.tokens["motion"]
@@ -230,6 +246,17 @@ class TerminalLook(unittest.TestCase):
         modules = re.findall(r'"type":\s*"(\w+)"', cfg.split('"modules"', 1)[1])
         self.assertEqual(len(logo), len(modules), (len(logo), modules))
         self.assertEqual(len({len(l) for l in logo}), 1, "ragged logo lines")
+
+    def test_image_logo_height_matches_modules(self):
+        """shelf.fish sizes the image logo (Shelf Terminal) to the info block: lines and --logo-height agree."""
+        import re
+        cfg = (REPO / "session/fastfetch/config.jsonc").read_text(encoding="utf-8")
+        modules = re.findall(r'"type":\s*"(\w+)"', cfg.split('"modules"', 1)[1])
+        fish = (REPO / "session/fish/shelf.fish").read_text(encoding="utf-8")
+        self.assertEqual(int(re.search(r"set -l lines (\d+)", fish).group(1)), len(modules))
+        self.assertEqual(int(re.search(r"--logo-height (\d+)", fish).group(1)), len(modules))
+        self.assertIn("TERM_PROGRAM\" = Shelf_Terminal", fish)
+        self.assertIn("--logo $__shelf_ff/apple.txt", fish)   # the block-art fallback stays the default
 
     def test_block_font_covers_logo(self):
         try:

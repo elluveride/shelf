@@ -1,37 +1,66 @@
-// One terminal session (a tab). Runs the user's shell and works out the macOS-style title parts:
-// working directory name, foreground process name and the grid size.
+// One terminal session (a tab): Konsole's terminal KPart (konsolepart) running the user's shell. Works out the
+// macOS-style title parts: working directory name, foreground process name and the grid size.
 #pragma once
 
-#include <QTimer>
-#include <qtermwidget.h>
+#include <KParts/ReadOnlyPart>
 
-class TerminalView : public QTermWidget
+#include <QPointer>
+#include <QTimer>
+#include <QWidget>
+
+class QKeyEvent;
+class TerminalInterface;
+
+class TerminalView : public QWidget
 {
     Q_OBJECT
 public:
     // command empty = the user's shell (fish preferred). workDir empty = home.
     TerminalView(const QString &workDir, const QStringList &command, QWidget *parent = nullptr);
+    ~TerminalView() override;
 
+    bool isValid() const { return m_part; }
     QString currentDir() const;      // cwd of the foreground process
     QString tabTitle() const;        // "tanner — fish"
     QString fullTitle() const;       // "tanner — fish — 80×24"
+    QSize grid() const { return m_grid; }
     void applyProfile();
-    void resetZoom();
     QSize chromeSize() const;        // pixels around the character grid (margins, scroll bar)
+    QSize displayDelta(int columns, int lines) const;   // size change that gives the display this grid
+
+    // Terminal.app menu commands, forwarded to Konsole's session actions
+    void copyClipboard();
+    void pasteClipboard();
+    void clear();                    // Clear to Start (scrollback + screen)
+    void toggleShowSearchBar();
+    void zoomIn();
+    void zoomOut();
+    void resetZoom();
 
     static QString preferredShell();
 
 Q_SIGNALS:
     void titleInfoChanged();
+    void finished();
 
 protected:
     void resizeEvent(QResizeEvent *e) override;
 
-private:
-    void refresh();
-    int foregroundPid() const;
+private Q_SLOTS:
+    void overrideShortcut(QKeyEvent *event, bool &override);
     void showContextMenu(const QPoint &pos);
 
+private:
+    void refresh();
+    int shellPid() const;
+    int foregroundPid() const;
+    QSize readGrid() const;
+    bool trigger(const char *action);
+    void stripPartShortcuts();
+    QWidget *display() const;        // Konsole::TerminalDisplay
+
+    QPointer<KParts::ReadOnlyPart> m_part;
+    TerminalInterface *m_term = nullptr;
     QTimer m_poll;
     QTimer m_soon;
     QString m_dirName;

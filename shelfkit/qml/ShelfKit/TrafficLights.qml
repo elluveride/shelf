@@ -1,9 +1,9 @@
 import QtQuick
 import ShelfKit
 
-// Traffic lights (IDEA.md 5.3): 12 px, centres 20 px apart, first centre 20 px from the left edge.
-// Glyphs on group hover; grey when the window is inactive. shelf-decoration draws the same thing
-// in C++ from shelf_tokens.h for third-party windows.
+// Traffic lights (IDEA.md 5.3, web/27/SPEC-window-chrome.md): Golden Gate glass discs with a vertical body
+// gradient, glyphs on group hover, the pointed light grows by trafficLightHoverScale, grey when the window is
+// inactive. shelf-decoration draws the full version (rim, arcs, glow) in C++ from shelf_tokens.h.
 Item {
     id: root
     property bool active: true
@@ -12,6 +12,7 @@ Item {
     signal zoomClicked(bool option)
 
     readonly property real d: Tokens.trafficLightDiameter
+    readonly property var stops: Tokens.dark ? Tokens.trafficLightGradientDark : Tokens.trafficLightGradientLight
     width: Tokens.trafficLightFirstCenterX + 2 * Tokens.trafficLightSpacing + d / 2
     height: d
 
@@ -19,30 +20,58 @@ Item {
 
     Repeater {
         model: [
-            { c: Tokens.trafficClose, glyph: "\u00d7", act: 0 },
-            { c: Tokens.trafficMinimize, glyph: "\u2212", act: 1 },
-            { c: Tokens.trafficZoom, glyph: "+", act: 2 }
+            { top: Tokens.trafficGlassCloseTop, mid: Tokens.trafficGlassCloseMid, bottom: Tokens.trafficGlassCloseBottom,
+              glyph: Tokens.trafficGlassCloseGlyph, act: 0 },
+            { top: Tokens.trafficGlassMinimizeTop, mid: Tokens.trafficGlassMinimizeMid, bottom: Tokens.trafficGlassMinimizeBottom,
+              glyph: Tokens.trafficGlassMinimizeGlyph, act: 1 },
+            { top: Tokens.trafficGlassZoomTop, mid: Tokens.trafficGlassZoomMid, bottom: Tokens.trafficGlassZoomBottom,
+              glyph: Tokens.trafficGlassZoomGlyph, act: 2 }
         ]
         delegate: Rectangle {
+            id: light
             required property var modelData
             required property int index
+            readonly property bool lit: root.active || hover.hovered
             x: Tokens.trafficLightFirstCenterX + index * Tokens.trafficLightSpacing - root.d / 2
             width: root.d; height: root.d; radius: root.d / 2
-            color: root.active || hover.hovered ? modelData.c : Tokens.trafficInactive
-            border.width: 0.5
-            border.color: Qt.rgba(0, 0, 0, 0.12)
-            Text {
-                anchors.centerIn: parent
-                visible: hover.hovered
-                text: modelData.glyph
-                color: Qt.rgba(0, 0, 0, 0.55)
-                font.pixelSize: 10
-                font.weight: Font.Bold
+            scale: tap.hovered ? Tokens.trafficLightHoverScale : 1
+            Behavior on scale { NumberAnimation { duration: tap.hovered ? Tokens.trafficLightHoverInMs : Tokens.trafficLightHoverOutMs } }
+            gradient: Gradient {
+                GradientStop { position: 0; color: light.lit ? light.modelData.top : Tokens.trafficGlassInactiveTop }
+                GradientStop { position: root.stops[0]; color: light.lit ? light.modelData.top : Tokens.trafficGlassInactiveTop }
+                GradientStop { position: root.stops[1]; color: light.lit ? light.modelData.mid : Tokens.trafficGlassInactiveMid }
+                GradientStop { position: root.stops[2]; color: light.lit ? light.modelData.bottom : Tokens.trafficGlassInactiveBottom }
+                GradientStop { position: 1; color: light.lit ? light.modelData.bottom : Tokens.trafficGlassInactiveBottom }
             }
+            Canvas {
+                anchors.fill: parent
+                visible: hover.hovered
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.reset()
+                    ctx.translate(width / 2, height / 2)
+                    ctx.strokeStyle = ctx.fillStyle = light.modelData.glyph
+                    ctx.lineCap = "round"
+                    if (light.modelData.act === 0) {
+                        const g = Tokens.trafficLightGlyphCrossHalf
+                        ctx.lineWidth = Tokens.trafficLightGlyphCrossStroke
+                        ctx.beginPath(); ctx.moveTo(-g, -g); ctx.lineTo(g, g); ctx.moveTo(-g, g); ctx.lineTo(g, -g); ctx.stroke()
+                    } else if (light.modelData.act === 1) {
+                        const g = Tokens.trafficLightGlyphMinusHalf
+                        ctx.lineWidth = Tokens.trafficLightGlyphMinusStroke
+                        ctx.beginPath(); ctx.moveTo(-g, 0); ctx.lineTo(g, 0); ctx.stroke()
+                    } else {
+                        const k = Tokens.trafficLightGlyphZoomCorner, l = Tokens.trafficLightGlyphZoomLeg
+                        ctx.beginPath(); ctx.moveTo(-k, -k); ctx.lineTo(-k + l, -k); ctx.lineTo(-k, -k + l); ctx.closePath(); ctx.fill()
+                        ctx.beginPath(); ctx.moveTo(k, k); ctx.lineTo(k - l, k); ctx.lineTo(k, k - l); ctx.closePath(); ctx.fill()
+                    }
+                }
+            }
+            HoverHandler { id: tap }
             TapHandler {
                 onTapped: (pt, button) => {
-                    if (modelData.act === 0) root.closeClicked()
-                    else if (modelData.act === 1) root.minimizeClicked()
+                    if (light.modelData.act === 0) root.closeClicked()
+                    else if (light.modelData.act === 1) root.minimizeClicked()
                     else root.zoomClicked(pt.modifiers & Qt.AltModifier)
                 }
             }
