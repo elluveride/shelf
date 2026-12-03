@@ -4,7 +4,8 @@
  *
  * What it does
  *  - Zen's client-side window buttons become Golden Gate traffic lights at the top left of the sidebar:
- *    14 pt discs, 23 pt pitch, close / minimize / zoom order, glass gradients, glyphs on hover
+ *    14 pt discs, 23 pt pitch, first centre (26, 26) in a 52 pt toolbar band, close / minimize / zoom order,
+ *    glass gradients (tokens color.trafficGlass), grey when the window is inactive, glyphs on hover
  *    (sizes and colours: design/reference-pack/web/27/SPEC-window-chrome.md sections 1-2).
  *  - SF Pro Text as the browser UI font (the page font is left to the site and fontconfig).
  *  - Light/Dark follow the system (prefers-color-scheme comes from the XDG portal / gsettings that Shelf sets).
@@ -14,40 +15,55 @@
 :root {
   --shelf-light-size: 14px;
   --shelf-light-pitch: 23px;          /* centre to centre */
-  --shelf-light-inset: 12px;          /* sidebar edge -> first disc edge (first centre at ~19 pt from the window edge) */
+  /* Zen's sidebar top row holds back/forward like a Golden Gate unified toolbar, so it gets the toolbar-window
+   * geometry (SPEC 1): a 52 pt band with the first light centred at (26, 26) from the window's outer corner.
+   * For a compact 32 pt band like a plain title bar, set both to 32px / 16px in your own userChrome.css. */
+  --shelf-toolbar-band: 52px;
+  --shelf-light-first-center: 26px;
   --shelf-ui-font: "SF Pro Text", "SF Pro", -apple-system, system-ui, sans-serif;
   /* = tokens.json shape.windowRadius, the radius shelf-glass clips client-side-decorated windows to
-   * (tools/tests checks they agree) */
-  --shelf-window-radius: 13px;
+   * (tools/tests/test_shelf_zen.py checks that this file agrees with tokens.json) */
+  --shelf-window-radius: 15px;
   /* window hairline (SPEC 5); drawn just inside the edge because a CSD window can't paint outside itself */
   --shelf-outline: rgba(0, 0, 0, 0.22);
   --shelf-outline-inner: transparent;
 
-  /* Light mode, active (SPEC 2a) */
-  --shelf-close-top: #FE6F65;  --shelf-close-bottom: #F38B83;  --shelf-close-rim: rgba(197, 16, 16, 0.55);
-  --shelf-min-top: #FBBA29;    --shelf-min-bottom: #FDD243;    --shelf-min-rim: rgba(161, 23, 16, 0.45);
-  --shelf-zoom-top: #60CE2A;   --shelf-zoom-bottom: #98DA78;   --shelf-zoom-rim: rgba(16, 91, 16, 0.45);
+  /* Light mode, active (SPEC 2a = tokens color.trafficGlass.*.light): body top / mid / bottom, side rim, glow */
+  --shelf-stop-top: 32%;  --shelf-stop-mid: 50%;  --shelf-stop-bottom: 75%;   /* trafficLight.gradientLight */
+  --shelf-close-top: #FE6F65;  --shelf-close-mid: #F87C74;  --shelf-close-bottom: #F38B83;  --shelf-close-rim: rgba(197, 16, 16, 0.55);
+  --shelf-min-top: #FBBA29;    --shelf-min-mid: #FDC836;    --shelf-min-bottom: #FDD243;    --shelf-min-rim: rgba(161, 23, 16, 0.45);
+  --shelf-zoom-top: #60CE2A;   --shelf-zoom-mid: #81D45A;   --shelf-zoom-bottom: #98DA78;   --shelf-zoom-rim: rgba(16, 91, 16, 0.45);
   --shelf-close-glow: rgba(254, 111, 101, 0.30);
   --shelf-min-glow: rgba(251, 186, 41, 0.30);
   --shelf-zoom-glow: rgba(96, 206, 42, 0.30);
   --shelf-close-glyph: #A30302;  --shelf-min-glyph: #C14702;  --shelf-zoom-glyph: #358702;
-  /* Inactive window (SPEC 2c) */
-  --shelf-off-top: #EBEBEE;  --shelf-off-bottom: #EBECEE;  --shelf-off-rim: rgba(175, 176, 180, 0.9);
+  /* hover glyphs (SPEC 2e); colours are baked in because context-fill doesn't reach CSS background images */
+  --shelf-close-glyph-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4.05 4.05l5.9 5.9M9.95 4.05l-5.9 5.9' stroke='%23A30302' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+  --shelf-min-glyph-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4 7h6' stroke='%23C14702' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+  --shelf-zoom-glyph-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4.25 4.25h4l-4 4z M9.75 9.75h-4l4-4z' fill='%23358702'/%3E%3C/svg%3E");
+  /* Inactive window (SPEC 2c): neutral grey glass, same side rim */
+  --shelf-off-top: #EBEBEE;  --shelf-off-mid: #E9E9EC;  --shelf-off-bottom: #EBECEE;  --shelf-off-rim: rgba(175, 176, 180, 0.9);
   --shelf-off-arc-top: transparent;  --shelf-off-arc-bottom: transparent;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    /* Dark mode, active (SPEC 2b): more saturated, bright 1 pt arcs top and bottom, no rim, no glow */
-    --shelf-close-top: #F9665C;  --shelf-close-bottom: #EF6862;  --shelf-close-rim: transparent;
-    --shelf-min-top: #FAB400;    --shelf-min-bottom: #FECE32;    --shelf-min-rim: transparent;
-    --shelf-zoom-top: #00BC00;   --shelf-zoom-bottom: #50C33B;   --shelf-zoom-rim: transparent;
+    /* Dark mode, active (SPEC 2b = trafficGlass.*.dark): more saturated, darkest just above centre, bright 1 pt
+     * arcs top and bottom, no rim, no glow */
+    --shelf-stop-top: 10%;  --shelf-stop-mid: 32%;  --shelf-stop-bottom: 71%;   /* trafficLight.gradientDark */
+    --shelf-close-top: #F9665C;  --shelf-close-mid: #F45145;  --shelf-close-bottom: #EF6862;  --shelf-close-rim: transparent;
+    --shelf-min-top: #FAB400;    --shelf-min-mid: #FCB300;    --shelf-min-bottom: #FECE32;    --shelf-min-rim: transparent;
+    --shelf-zoom-top: #4AC523;   --shelf-zoom-mid: #00BC00;   --shelf-zoom-bottom: #50C33B;   --shelf-zoom-rim: transparent;
     --shelf-close-arc-top: #FFA096;  --shelf-close-arc-bottom: #FF9D96;
     --shelf-min-arc-top: #FFE049;    --shelf-min-arc-bottom: #FFF55A;
     --shelf-zoom-arc-top: #83F468;   --shelf-zoom-arc-bottom: #7EF169;
     --shelf-close-glow: transparent;  --shelf-min-glow: transparent;  --shelf-zoom-glow: transparent;
     --shelf-close-glyph: #8D0101;  --shelf-min-glyph: #A73B00;  --shelf-zoom-glyph: #2D7200;
-    --shelf-off-top: #535353;  --shelf-off-bottom: #4A4949;  --shelf-off-rim: transparent;
+    --shelf-close-glyph-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4.05 4.05l5.9 5.9M9.95 4.05l-5.9 5.9' stroke='%238D0101' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+    --shelf-min-glyph-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4 7h6' stroke='%23A73B00' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+    --shelf-zoom-glyph-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4.25 4.25h4l-4 4z M9.75 9.75h-4l4-4z' fill='%232D7200'/%3E%3C/svg%3E");
+    /* inactive: top lighter than bottom, keeps the arcs */
+    --shelf-off-top: #535353;  --shelf-off-mid: #4F4E4E;  --shelf-off-bottom: #4A4949;  --shelf-off-rim: transparent;
     --shelf-off-arc-top: #A2A2A2;  --shelf-off-arc-bottom: #9A9A9A;
     --shelf-outline: rgba(0, 0, 0, 0.93);
     --shelf-outline-inner: rgba(255, 255, 255, 0.09);
@@ -101,7 +117,15 @@
   align-items: center !important;
   gap: calc(var(--shelf-light-pitch) - var(--shelf-light-size)) !important;
   margin: 0 !important;
-  padding: 0 0 0 calc(var(--shelf-light-inset) - var(--zen-toolbox-padding, 0px)) !important;
+  /* the sidebar starts --zen-toolbox-padding in from the window edge */
+  padding: 0 0 0 calc(var(--shelf-light-first-center) - var(--shelf-light-size) / 2 - var(--zen-toolbox-padding, 0px)) !important;
+}
+
+/* The top row becomes a Golden Gate toolbar band, so the lights and back/forward share its centre line (26 pt).
+ * Zen's sidebar starts 3 px below the window top, so the row is 2 x 3 px shorter than the band to keep the centre
+ * at band / 2 (measured in the Shelf harness: centre y = 26.0 from the window's outer edge). */
+:root[zen-single-toolbar="true"]:not([zen-compact-mode="true"]) #zen-sidebar-top-buttons {
+  --zen-toolbar-height: calc(var(--shelf-toolbar-band) - 6px) !important;
 }
 
 /* close, minimize, zoom from left to right whatever GTK's decoration-layout says, and all three shown
@@ -129,8 +153,8 @@
   border-radius: 50% !important;
   background-color: transparent !important;
   opacity: 1 !important;
-  transition: scale 130ms ease-out !important;
   --shelf-top: var(--shelf-close-top);
+  --shelf-mid: var(--shelf-close-mid);
   --shelf-bottom: var(--shelf-close-bottom);
   --shelf-rim: var(--shelf-close-rim);
   --shelf-glow: var(--shelf-close-glow);
@@ -139,24 +163,26 @@
   --shelf-glyph: var(--shelf-close-glyph);
 }
 .titlebar-min {
-  --shelf-top: var(--shelf-min-top); --shelf-bottom: var(--shelf-min-bottom); --shelf-rim: var(--shelf-min-rim);
+  --shelf-top: var(--shelf-min-top); --shelf-mid: var(--shelf-min-mid); --shelf-bottom: var(--shelf-min-bottom); --shelf-rim: var(--shelf-min-rim);
   --shelf-glow: var(--shelf-min-glow); --shelf-glyph: var(--shelf-min-glyph);
   --shelf-arc-top: var(--shelf-min-arc-top, transparent); --shelf-arc-bottom: var(--shelf-min-arc-bottom, transparent);
 }
 .titlebar-max, .titlebar-restore {
-  --shelf-top: var(--shelf-zoom-top); --shelf-bottom: var(--shelf-zoom-bottom); --shelf-rim: var(--shelf-zoom-rim);
+  --shelf-top: var(--shelf-zoom-top); --shelf-mid: var(--shelf-zoom-mid); --shelf-bottom: var(--shelf-zoom-bottom); --shelf-rim: var(--shelf-zoom-rim);
   --shelf-glow: var(--shelf-zoom-glow); --shelf-glyph: var(--shelf-zoom-glyph);
   --shelf-arc-top: var(--shelf-zoom-arc-top, transparent); --shelf-arc-bottom: var(--shelf-zoom-arc-bottom, transparent);
 }
 /* background window: all three lights turn neutral (SPEC 2c) */
 :root:-moz-window-inactive:not(:hover) .titlebar-button {
-  --shelf-top: var(--shelf-off-top); --shelf-bottom: var(--shelf-off-bottom); --shelf-rim: var(--shelf-off-rim);
+  --shelf-top: var(--shelf-off-top); --shelf-mid: var(--shelf-off-mid); --shelf-bottom: var(--shelf-off-bottom); --shelf-rim: var(--shelf-off-rim);
   --shelf-glow: transparent;
   --shelf-arc-top: var(--shelf-off-arc-top); --shelf-arc-bottom: var(--shelf-off-arc-bottom);
 }
 
 /* The disc is drawn by the icon box: vertical body gradient, side rim (light) or top/bottom arcs (dark), glow. */
 .titlebar-button > .toolbarbutton-icon {
+  --shelf-body: linear-gradient(to bottom, var(--shelf-top) var(--shelf-stop-top), var(--shelf-mid) var(--shelf-stop-mid),
+                                var(--shelf-bottom) var(--shelf-stop-bottom));
   appearance: none !important;
   display: block !important;
   width: var(--shelf-light-size) !important;
@@ -167,10 +193,9 @@
   border: 0 !important;
   border-radius: 50% !important;
   list-style-image: none !important;
-  -moz-context-properties: fill !important;
-  fill: var(--shelf-glyph) !important;
+  transition: width 100ms ease-out, height 100ms ease-out, margin 100ms ease-out !important;
   background-color: var(--shelf-top) !important;
-  background-image: linear-gradient(to bottom, var(--shelf-top) 35%, var(--shelf-bottom) 92%) !important;
+  background-image: var(--shelf-body) !important;
   background-repeat: no-repeat !important;
   background-position: center !important;
   background-size: 100% 100% !important;
@@ -189,20 +214,26 @@
 }
 .titlebar-buttonbox:hover .titlebar-close > .toolbarbutton-icon {
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4.05 4.05l5.9 5.9M9.95 4.05l-5.9 5.9' stroke='context-fill' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"),
-    linear-gradient(to bottom, var(--shelf-top) 35%, var(--shelf-bottom) 92%) !important;
+    var(--shelf-close-glyph-img),
+    var(--shelf-body) !important;
 }
 .titlebar-buttonbox:hover .titlebar-min > .toolbarbutton-icon {
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4 7h6' stroke='context-fill' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"),
-    linear-gradient(to bottom, var(--shelf-top) 35%, var(--shelf-bottom) 92%) !important;
+    var(--shelf-min-glyph-img),
+    var(--shelf-body) !important;
 }
 .titlebar-buttonbox:hover :is(.titlebar-max, .titlebar-restore) > .toolbarbutton-icon {
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4.25 4.25h4l-4 4z M9.75 9.75h-4l4-4z' fill='context-fill'/%3E%3C/svg%3E"),
-    linear-gradient(to bottom, var(--shelf-top) 35%, var(--shelf-bottom) 92%) !important;
+    var(--shelf-zoom-glyph-img),
+    var(--shelf-body) !important;
 }
-.titlebar-button:hover { scale: 1.18; }
+.titlebar-button:hover > .toolbarbutton-icon {
+  /* grow by changing the box, not `scale`, so the disc is re-rasterized and stays round */
+  width: calc(var(--shelf-light-size) * 1.18) !important;
+  height: calc(var(--shelf-light-size) * 1.18) !important;
+  margin: calc(var(--shelf-light-size) * -0.09) !important;
+  transition-duration: 130ms !important;
+}
 .titlebar-button:hover:active > .toolbarbutton-icon { filter: brightness(0.85); }
 
 /* Firefox paints a hover/active plate behind GTK titlebar buttons: no plate on macOS. */
