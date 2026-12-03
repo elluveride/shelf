@@ -13,9 +13,12 @@ qt_add_qml_module(shelf-shell
         backend/screenshots.h backend/screenshots.cpp
         backend/settings.h backend/settings.cpp
         backend/folderstack.h backend/folderstack.cpp
+        backend/widgets.h backend/widgets.cpp
     QML_FILES
         Main.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
+        desktop/ClockWidget.qml desktop/SystemWidget.qml desktop/RemoveBadge.qml desktop/WidgetGallery.qml
+        desktop/Widgets.js
         menubar/MenuBar.qml menubar/MenuTitle.qml menubar/StatusButton.qml menubar/BatteryGlyph.qml
         menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js
         dock/Dock.qml dock/DockItem.qml dock/FileIcon.qml dock/DocIcon.qml dock/StackPile.qml dock/StackPopup.qml
@@ -68,6 +71,11 @@ if(BUILD_TESTING)
     set_target_properties(tst_folderstack PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_folderstack PRIVATE Qt6::Test Qt6::Qml Qt6::Gui)
     add_test(NAME shell-folderstack COMMAND tst_folderstack)
+    add_executable(tst_widgets tests/tst_widgets.cpp backend/widgets.cpp)
+    target_include_directories(tst_widgets PRIVATE backend)
+    set_target_properties(tst_widgets PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_widgets PRIVATE Qt6::Test Qt6::Qml Qt6::DBus)
+    add_test(NAME shell-widgets COMMAND tst_widgets)
     target_include_directories(tst_apps PRIVATE backend)
     set_target_properties(tst_apps PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_apps PRIVATE Qt6::Test Qt6::Qml Qt6::Gui)

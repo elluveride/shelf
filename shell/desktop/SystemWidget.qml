@@ -1,0 +1,100 @@
+import QtQuick
+import QtQuick.Shapes
+import ShelfKit
+import ShelfShell
+
+// System widget (in the style of macOS's Batteries widget): rings for processor and memory use (/proc/stat,
+// /proc/meminfo via SystemStats) and the battery when there is one. medium adds captions and uptime/load.
+Item {
+    id: sys
+    property string size: "small"
+    Component.onCompleted: SystemStats.acquire()
+    Component.onDestruction: SystemStats.release()
+
+    function pct(v) { return Math.round(v * 100) + "%" }
+    function uptimeText(s) {
+        const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60)
+        return d > 0 ? d + "d " + h + "h" : h > 0 ? h + "h " + m + "m" : m + "m"
+    }
+    readonly property var rings: {
+        const r = [{ label: "CPU", value: SystemStats.cpu, color: Tokens.widgetRingCpu, text: pct(SystemStats.cpu),
+                     caption: "Processor" },
+                   { label: "MEM", value: SystemStats.memory, color: Tokens.widgetRingMemory, text: pct(SystemStats.memory),
+                     caption: SystemStats.memUsedGB.toFixed(1) + " of " + Math.round(SystemStats.memTotalGB) + " GB" }]
+        if (SystemStatus.hasBattery)
+            r.push({ label: "BAT", value: SystemStatus.batteryPercent / 100, color: Tokens.widgetRingBattery,
+                     text: SystemStatus.batteryPercent + "%", caption: SystemStatus.charging ? "Charging" : "Battery" })
+        return r
+    }
+
+    component Ring: Item {
+        id: ring
+        property real value: 0
+        property color tint: "white"
+        property string label
+        property string text
+        property real thickness: Math.max(4, width * 0.09)
+        Shape {
+            anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {   // track
+                strokeColor: Tokens.widgetRingTrack; strokeWidth: ring.thickness; fillColor: "transparent"
+                PathAngleArc { centerX: ring.width / 2; centerY: ring.height / 2
+                               radiusX: (ring.width - ring.thickness) / 2; radiusY: radiusX; startAngle: 0; sweepAngle: 360 }
+            }
+            ShapePath {
+                strokeColor: ring.label ? ring.tint : "transparent"; strokeWidth: ring.thickness; fillColor: "transparent"
+                capStyle: ShapePath.RoundCap
+                PathAngleArc { centerX: ring.width / 2; centerY: ring.height / 2
+                               radiusX: (ring.width - ring.thickness) / 2; radiusY: radiusX
+                               startAngle: -90; sweepAngle: Math.max(0.5, Math.min(1, ring.value)) * 360 }
+            }
+        }
+        Column {
+            anchors.centerIn: parent
+            visible: ring.label !== ""
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: ring.label; font: Tokens.caption2StyleEmphasizedFont; color: Qt.rgba(1, 1, 1, 0.7) }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: ring.text; font: Tokens.caption1StyleEmphasizedFont; color: "white" }
+        }
+    }
+
+    Grid {   // small: 2 x 2 rings; slots without data stay empty tracks (like Batteries)
+        visible: sys.size === "small"
+        anchors.centerIn: parent
+        columns: 2
+        spacing: Tokens.widgetsGap / 2
+        Repeater {
+            model: 4
+            Ring {
+                required property int index
+                readonly property var d: sys.rings[index] || null
+                width: (sys.width - Tokens.widgetsGap / 2) / 2; height: width
+                value: d ? d.value : 0; tint: d ? d.color : "white"; label: d ? d.label : ""; text: d ? d.text : ""
+            }
+        }
+    }
+
+    Row {   // medium: rings with captions, then uptime / load
+        visible: sys.size === "medium"
+        anchors.fill: parent
+        spacing: Tokens.widgetsGap
+        Repeater {
+            model: sys.rings
+            Column {
+                required property var modelData
+                spacing: 6
+                Ring {
+                    width: Math.min(sys.height - 34, (sys.width - 90) / sys.rings.length - Tokens.widgetsGap); height: width
+                    value: modelData.value; tint: modelData.color; label: modelData.label; text: modelData.text
+                }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.caption; font: Tokens.caption2StyleEmphasizedFont; color: Qt.rgba(1, 1, 1, 0.75) }
+            }
+        }
+        Column {
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 4
+            Text { text: "Up " + sys.uptimeText(SystemStats.uptime); font: Tokens.headlineStyleFont; color: "white" }
+            Text { text: "Load " + SystemStats.load1.toFixed(2); font: Tokens.caption1StyleEmphasizedFont; color: Qt.rgba(1, 1, 1, 0.75) }
+        }
+    }
+}

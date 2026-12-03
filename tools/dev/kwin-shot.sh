@@ -1,7 +1,9 @@
 #!/bin/bash
 # Full-shell visual scenarios under headless KWin (--virtual) with shelf-glass + shelf-decoration.
 #   tools/dev/kwin-shot.sh <build-dir> <out-dir> <scenario>... [-- shelf-shell args]
-# scenario: desktop | spotlight[:query] | cc | menu:<name> | settings[:<pane>] | dark-*/light-* (prefix) ; one PNG each.
+# scenario: desktop | spotlight[:query] | cc | menu:<name> | settings[:<pane>] | widgets-edit[:kind] | widgets-nc |
+#   dark-*/light-* (prefix) ; one PNG each. ~/.config/shelf is cleared once per run, so later scenarios see what
+#   earlier ones persisted (widgets.json): a scenario is a shell restart.
 # settings[:<pane>] also starts System Settings on that pane once the shell is up (SHOT_SETTINGS_WAIT s, default 3).
 # run[-label]: once the shell is up, start SHOT_APP_CMD (bash -c, own process group, killed after capture) and wait
 #   SHOT_APP_WAIT seconds (default 8), e.g. SHOT_APP_CMD='zen --profile /root/zen-profile' kwin-shot.sh b o dark-run-zen
@@ -98,7 +100,9 @@ for sc in "${SCEN[@]}"; do
       ;; esac
     case $NAME in *shot3*) for i in 1 2; do gdbus call --session --dest org.shelf.Shell --object-path /Shell --method org.shelf.Shell.Screenshot 3 >/dev/null; sleep 1.2; done;; esac
     case $NAME in *switcher*) gdbus call --session --dest org.shelf.Shell --object-path /Shell --method org.shelf.Shell.SwitcherNext >/dev/null; sleep 1;; esac
-    # SHOT_INPUT="move 400 300 click ..." drives the real pointer/keyboard first (tools/dev/fakeinput)
+    # SHOT_INPUT="move 400 300 click ..." drives the real pointer/keyboard first (tools/dev/fakeinput);
+    # SHOT_INPUT_<scenario> (non-alphanumerics as _, e.g. SHOT_INPUT_light_widgets_edit) overrides it per scenario
+    IV="SHOT_INPUT_${NAME//[^A-Za-z0-9_]/_}"; SHOT_INPUT="${!IV:-${SHOT_INPUT:-}}"
     if [ -n "${SHOT_INPUT:-}" ]; then
       [ -x "$BUILD/bin/shelf-fakeinput" ] || bash "$SRC/tools/dev/fakeinput/build.sh" "$BUILD/bin/shelf-fakeinput" >/dev/null
       if [ -n "${SHOT_INPUT_AT:-}" ]; then
