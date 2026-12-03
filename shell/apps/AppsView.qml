@@ -3,9 +3,10 @@ import QtQuick.Window
 import ShelfKit
 import ShelfShell
 
-// Apps (ex-Launchpad, IDEA.md 5.7). Full-screen glass over the desktop, search focused. Default "By Category":
-// a Suggestions row (recently used / running), then category tiles showing 3 large icons + a mini-grid of the rest.
-// Typing switches to a flat grid of matches; Return opens the first one.
+// Apps (ex-Launchpad, IDEA.md 5.7), Golden Gate style (SPEC-spotlight-apps.md 2): the Spotlight pill (App Store
+// glyph, "Applications" placeholder, "•••") over one 843 x 519.5 glass panel. No full-screen dim: the desktop stays
+// visible. The panel holds a row of category tabs, then unlabelled recents, a divider and every app A-Z in a
+// 7-column grid. Opening a category turns it into a token in the pill; typing filters into the same grid.
 Window {
     id: av
     width: screen ? screen.width : 1440
@@ -14,43 +15,76 @@ Window {
     title: "shelf-apps"
     visible: false
 
-    property string query: ""
-    property string openCategory: ""     // a category tile expanded to show all its apps
+    property string openCategory: ""
+    readonly property string query: pill.text
     // computed when the view opens, not at shell startup
-    readonly property var apps: { AppsModel.count; return ShellState.appsOpen ? AppsModel.all() : [] }
+    readonly property var apps: {
+        AppsModel.count
+        if (!ShellState.appsOpen) return []
+        return AppsModel.all().slice().sort((a, b) => a.name.localeCompare(b.name))
+    }
+    readonly property var categoryOrder: ["Utilities", "Productivity & Finance", "Creativity", "Information & Reading", "Social",
+                                          "Entertainment", "Developer Tools", "Education", "Games", "Other"]
     readonly property var categories: {
         const by = {}
         for (const a of apps) (by[a.category] = by[a.category] || []).push(a)
-        const order = ["Productivity & Finance", "Creativity", "Social", "Utilities", "Entertainment",
-                       "Information & Reading", "Developer Tools", "Education", "Games", "Other"]
-        return order.filter((c) => by[c]).map((c) => ({ name: c, apps: by[c] }))
+        return categoryOrder.filter((c) => by[c]).map((c) => ({ name: c, apps: by[c] }))
     }
-    readonly property var suggestions: {
+    readonly property var recents: {
         const out = []
         for (const wl of WindowTracker.appsByRecency) {
             const a = AppsModel.forAppId(wl)
-            if (a.appId) out.push(a)
+            if (a.appId && apps.some((o) => o.appId === a.appId)) out.push(apps.find((o) => o.appId === a.appId))
         }
-        for (const a of apps) if (out.length < 7 && !out.some((o) => o.appId === a.appId)) out.push(a)
-        return out.slice(0, 7)
+        for (const a of apps) if (out.length < Tokens.appsColumns && !out.some((o) => o.appId === a.appId)) out.push(a)
+        return out.slice(0, Tokens.appsColumns)
     }
-    readonly property var results: {
-        if (query.trim() === "") return openCategory ? (categories.find((c) => c.name === openCategory) || { apps: [] }).apps : []
-        const avail = new Set(apps.map((a) => a.appId))
-        return AppsModel.search(query, 40).filter((r) => avail.has(r.appId))
+    // the flat grid shown for a query or an open category (null = the default tabs + recents + A-Z layout)
+    readonly property var filtered: {
+        if (query.trim() !== "") {
+            const pool = openCategory ? new Set(((categories.find((c) => c.name === openCategory) || { apps: [] }).apps).map((a) => a.appId))
+                                      : new Set(apps.map((a) => a.appId))
+            return AppsModel.search(query, 60).filter((r) => pool.has(r.appId))
+        }
+        if (openCategory) return (categories.find((c) => c.name === openCategory) || { apps: [] }).apps
+        return null
     }
+
+    readonly property real blockTop: Math.round(height * Tokens.appsTopFraction)
 
     Component.onCompleted: {
         LayerShell.configure(av, "shelf-apps", ["top", "bottom", "left", "right"], -1, "overlay", "exclusive")
         visible = Qt.binding(() => ShellState.appsOpen)
     }
-    onVisibleChanged: if (visible) { query = ""; openCategory = ""; field.text = ""; field.forceActiveFocus(); appear.restart() }
+    onVisibleChanged: {
+        if (!visible) return
+        pill.text = ""
+        openCategory = ""
+        pill.field.forceActiveFocus()
+        grid.contentY = 0
+        syncBlur()
+        appear.restart()
+        Qt.callLater(() => {   // harness / D-Bus: open straight into a category (case-insensitive prefix)
+            const want = ShellState.appsCategory.toLowerCase().replace(/[-_]/g, " ")
+            if (want) {
+                const hit = categories.find((c) => c.name.toLowerCase().startsWith(want))
+                if (hit) openCategory = hit.name
+                ShellState.appsCategory = ""
+            }
+        })
+    }
+    onOpenCategoryChanged: grid.contentY = 0
+    onQueryChanged: grid.contentY = 0
+    function syncBlur() {
+        LayerShell.setBlurRects(av, [Qt.rect(pill.x, pill.y, pill.width, pill.height),
+                                     Qt.rect(panel.x, panel.y, panel.width, panel.height)])
+    }
+    onWidthChanged: syncBlur()
+    onHeightChanged: syncBlur()
 
     function launch(id) { ShellState.appsOpen = false; AppsModel.launch(id) }
 
-    // dim + tint over the compositor blur (the whole surface is glass)
-    Rectangle { anchors.fill: parent; color: Tokens.dark ? Qt.rgba(0, 0, 0, 0.38) : Qt.rgba(0.55, 0.5, 0.45, 0.22) }
-    MouseArea { anchors.fill: parent; onClicked: av.openCategory ? (av.openCategory = "") : (ShellState.appsOpen = false) }
+    MouseArea { anchors.fill: parent; onClicked: ShellState.appsOpen = false }
 
     Item {
         id: content
@@ -58,103 +92,124 @@ Window {
         ParallelAnimation {
             id: appear
             NumberAnimation { target: content; property: "opacity"; from: 0; to: 1; duration: Tokens.windowOpenDuration; easing.type: Easing.OutCubic }
-            NumberAnimation { target: content; property: "scale"; from: 1.04; to: 1; duration: Tokens.windowOpenDuration; easing.type: Easing.OutCubic }
+            NumberAnimation { target: content; property: "scale"; from: 0.98; to: 1; duration: Tokens.windowOpenDuration; easing.type: Easing.OutCubic }
         }
 
-        // search pill
-        Rectangle {
+        SearchPill {
             id: pill
-            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Tokens.menuBarHeight + 36 }
-            width: 300; height: 34; radius: 17
-            color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.55)
-            border.width: 1
-            border.color: Qt.rgba(1, 1, 1, 0.3)
-            SFSymbol {
-                id: mag
-                anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                name: "magnifyingglass"; pointSize: 12; color: Tokens.labelSecondary
-            }
-            TextInput {
-                id: field
-                anchors { left: mag.right; leftMargin: 8; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                font: Tokens.bodyStyleFont
-                color: Tokens.labelPrimary
-                clip: true
-                onTextChanged: av.query = text
-                Text { anchors.fill: parent; verticalAlignment: Text.AlignVCenter; visible: !parent.text; text: "Search"; font: parent.font; color: Tokens.labelSecondary }
-                Keys.onEscapePressed: {
-                    if (text) text = ""
+            x: Math.round((av.width - width) / 2)
+            y: av.blockTop
+            glyph: "app.store"
+            placeholder: "Applications"
+            placeholderColor: Qt.rgba(1, 1, 1, Tokens.appsPlaceholderAlpha)
+            token: av.openCategory
+            trailing: "ellipsis"
+            onKeyPressed: (e) => {
+                if (e.key === Qt.Key_Escape) {
+                    if (pill.text) pill.text = ""
                     else if (av.openCategory) av.openCategory = ""
                     else ShellState.appsOpen = false
+                    e.accepted = true
+                } else if (e.key === Qt.Key_Backspace && !pill.text && av.openCategory) {
+                    av.openCategory = ""
+                    e.accepted = true
+                } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                    const list = av.filtered || []
+                    if (list.length) av.launch(list[0].appId)
+                    e.accepted = true
                 }
-                Keys.onReturnPressed: if (av.results.length) av.launch(av.results[0].appId)
             }
         }
 
-        // ---- By Category
-        Flickable {
-            id: cats
-            visible: av.query === "" && av.openCategory === ""
-            anchors { top: pill.bottom; topMargin: 28; bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
-            width: av.width - 120
-            contentHeight: catCol.height + 140
-            clip: true
-            Column {
-                id: catCol
-                width: parent.width
-                spacing: 26
-                Column {   // Suggestions
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 10
-                    Text { text: "Suggestions"; font: Tokens.title3StyleEmphasizedFont; color: "white"; style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.2) }
+        GlassPanel {
+            id: panel
+            x: Math.round((av.width - width) / 2)
+            y: pill.y + pill.height + Tokens.spotlightPanelGap
+            width: Tokens.appsPanelWidth
+            height: Tokens.appsPanelHeight
+            radius: Tokens.spotlightPanelRadius
+            MouseArea { anchors.fill: parent }
+
+            Flickable {
+                id: grid
+                anchors.fill: parent
+                clip: true
+                contentWidth: width
+                contentHeight: av.filtered ? Tokens.appsCategoryIconTop + Math.ceil(av.filtered.length / Tokens.appsColumns) * Tokens.appsRowPitch
+                                           : Tokens.appsSecondIconTop + Math.ceil(av.apps.length / Tokens.appsColumns) * Tokens.appsRowPitch
+                boundsBehavior: Flickable.StopAtBounds
+                readonly property real artInset: (Tokens.appsIcon - Tokens.appsIconArt) / 2
+                function cellX(i) { return panel.width / 2 + (i % Tokens.appsColumns - (Tokens.appsColumns - 1) / 2) * Tokens.appsColumnPitch - Tokens.appsColumnPitch / 2 }
+
+                // ---- default: category tabs, recents, divider, A-Z
+                Flickable {
+                    id: tabs
+                    visible: !av.filtered
+                    x: Tokens.appsTabInset; y: Tokens.appsTabTop
+                    width: panel.width - 2 * Tokens.appsTabInset
+                    height: Tokens.appsTabHeight
+                    contentWidth: tabRow.width
+                    interactive: contentWidth > width
+                    clip: contentWidth > width
                     Row {
-                        spacing: 24
+                        id: tabRow
+                        spacing: Tokens.appsTabGap
                         Repeater {
-                            model: av.suggestions
-                            AppCell { required property var modelData; app: modelData; size: 64; onActivated: av.launch(modelData.appId) }
+                            model: av.categories
+                            Rectangle {
+                                required property var modelData
+                                width: tabText.implicitWidth + 2 * Tokens.appsTabPadding
+                                height: Tokens.appsTabHeight
+                                radius: height / 2
+                                color: Qt.rgba(1, 1, 1, tabMa.pressed ? Tokens.appsTabFillAlpha + 0.08 : Tokens.appsTabFillAlpha)
+                                Text {
+                                    id: tabText
+                                    anchors.centerIn: parent
+                                    text: parent.modelData.name
+                                    font: Tokens.title3StyleFont
+                                    color: "white"
+                                }
+                                MouseArea { id: tabMa; anchors.fill: parent; onClicked: { av.openCategory = parent.modelData.name; pill.field.forceActiveFocus() } }
+                            }
                         }
                     }
                 }
-                Grid {
-                    id: catGrid
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    columns: Math.min(av.categories.length, Math.max(2, Math.floor((av.width - 120) / (Tokens.appsTile + Tokens.appsGap))))
-                    spacing: Tokens.appsGap
-                    Repeater {
-                        model: av.categories
-                        CategoryTile {
-                            required property var modelData
-                            category: modelData
-                            onOpenApp: (id) => av.launch(id)
-                            onOpenCategory: av.openCategory = modelData.name
-                        }
+                Repeater {
+                    model: av.filtered ? [] : av.recents
+                    AppCell {
+                        required property var modelData
+                        required property int index
+                        app: modelData
+                        x: grid.cellX(index)
+                        y: Tokens.appsFirstIconTop - grid.artInset
+                        onActivated: av.launch(modelData.appId)
+                    }
+                }
+                Rectangle {
+                    visible: !av.filtered
+                    x: Tokens.appsDividerInset; y: Tokens.appsDividerY
+                    width: panel.width - 2 * Tokens.appsDividerInset; height: 1
+                    color: Qt.rgba(1, 1, 1, Tokens.appsDividerAlpha)
+                }
+                Repeater {
+                    model: av.filtered || av.apps
+                    AppCell {
+                        required property var modelData
+                        required property int index
+                        app: modelData
+                        x: grid.cellX(index)
+                        y: (av.filtered ? Tokens.appsCategoryIconTop : Tokens.appsSecondIconTop) - grid.artInset
+                           + Math.floor(index / Tokens.appsColumns) * Tokens.appsRowPitch
+                        onActivated: av.launch(modelData.appId)
                     }
                 }
             }
-        }
-
-        // ---- search results / one category expanded
-        Text {
-            visible: av.openCategory !== "" && av.query === ""
-            anchors { horizontalCenter: parent.horizontalCenter; top: pill.bottom; topMargin: 24 }
-            text: av.openCategory
-            font: Tokens.title2StyleEmphasizedFont
-            color: "white"
-        }
-        GridView {
-            id: grid
-            visible: av.query !== "" || av.openCategory !== ""
-            anchors { top: pill.bottom; topMargin: av.openCategory && !av.query ? 70 : 36; bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
-            width: Math.min(av.width - 160, 7 * cellWidth)
-            cellWidth: 140; cellHeight: 130
-            model: av.results
-            delegate: AppCell { required property var modelData; app: modelData; size: 80; onActivated: av.launch(modelData.appId) }
             Text {
                 anchors.centerIn: parent
-                visible: av.query !== "" && av.results.length === 0
+                visible: av.query.trim() !== "" && av.filtered && av.filtered.length === 0
                 text: "No Results"
                 font: Tokens.title2StyleFont
-                color: Qt.rgba(1, 1, 1, 0.7)
+                color: Qt.rgba(1, 1, 1, 0.6)
             }
         }
     }

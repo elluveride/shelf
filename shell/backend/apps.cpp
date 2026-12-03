@@ -210,7 +210,8 @@ QVariantList AppsModel::search(const QString &query, int limit) const
     for (const auto &[s, e] : hits) {
         if (out.size() >= limit) break;
         out << QVariantMap{{QStringLiteral("appId"), e->id}, {QStringLiteral("name"), e->name},
-                           {QStringLiteral("icon"), e->icon}, {QStringLiteral("comment"), e->comment}, {QStringLiteral("score"), s}};
+                           {QStringLiteral("icon"), e->icon}, {QStringLiteral("comment"), e->comment},
+                           {QStringLiteral("category"), categoryFor(e->categories)}, {QStringLiteral("score"), s}};
     }
     return out;
 }

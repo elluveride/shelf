@@ -239,6 +239,18 @@ def gen_cpp(t: dict, colors: dict) -> str:
     L += ["};", ""]
     tiled = g.get("tiledSurfaces", [])
     L += ["inline constexpr const char *glassTiledSurfaces[] = {" + ", ".join(f'"{s}"' for s in tiled) + "};", ""]
+    # per-tile radii, tiles ordered top to bottom (last value repeats; -1 = capsule)
+    L += ["struct GlassTileRadii { const char *scope; float radii[4]; int count; };",
+          "inline constexpr GlassTileRadii glassTileRadii[] = {"]
+    for k, v in g.get("tileRadii", {}).items():
+        if k.startswith("$"):
+            continue
+        vals = list(v)[:4]
+        pad = vals + [vals[-1]] * (4 - len(vals))
+        L.append(f'    {{"{k}", {{{", ".join(cf(float(x)) for x in pad)}}}, {len(vals)}}},')
+    if not any(not k.startswith("$") for k in g.get("tileRadii", {})):
+        L.append('    {"", {0.0f, 0.0f, 0.0f, 0.0f}, 0},')
+    L += ["};", ""]
     for k, v in t["shape"].items():
         if isinstance(v, (int, float)):
             L.append(f"inline constexpr float {k} = {cf(v)};")
