@@ -13,6 +13,16 @@ QtObject {
         target: Tokens; property: "darkIcons"
         value: ShellSettings.iconStyle === "dark-always" || (ShellSettings.iconStyle === "dark-auto" && ShellState.dark)
     }
+    // System Settings > Appearance: theme colour (Multicolor = apps choose; Shelf's own surfaces use blue) and the
+    // Liquid Glass slider (unset = the token default)
+    property Binding accentBinding: Binding {
+        target: Tokens; property: "accentName"
+        value: Tokens.accentPresets[ShellSettings.accentColor] ? ShellSettings.accentColor : "blue"
+    }
+    property Binding glassBinding: Binding {
+        target: Tokens; property: "glassOpacity"; when: ShellSettings.glassOpacity >= 0
+        value: ShellSettings.glassOpacity
+    }
 
     // Frontmost app -> menu bar name + global menu address (IDEA.md 5.1). No toplevel focused = Finder.
     readonly property var frontApp: AppsModel.forAppId(WindowTracker.activeAppId)
@@ -29,7 +39,9 @@ QtObject {
         target: WindowTracker
         function onActiveChanged() { AppMenu.setAddress(WindowTracker.activeMenuService, WindowTracker.activeMenuPath) }
     }
-    readonly property url wallpaper: AssetPaths.wallpaper("golden-gate", Tokens.dark)
+    // System Settings > Wallpaper: the chosen set; dynamic sets show their light/dark frame per the appearance
+    readonly property url wallpaper: AssetPaths.wallpaper(ShellSettings.wallpaper,
+        ShellSettings.wallpaperVariant === "auto" ? Tokens.dark : ShellSettings.wallpaperVariant === "dark")
     onWallpaperChanged: ShellState.publishWallpaper(wallpaper)
     Component.onCompleted: { ShellState.publishWallpaper(wallpaper); if (ShellState.demo) SystemStatus.applyDemo() }
 
@@ -48,6 +60,11 @@ QtObject {
 
     // Dock Stacks (5.2): Downloads, live; its options come from its Dock menu
     property FolderStack downloads: FolderStack { stackId: "downloads"; path: "downloads" }
+    // System Settings > Desktop & Dock edits the stack options in shell.conf too
+    property Connections stackOptions: Connections {
+        target: ShellSettings
+        function onChanged() { shell.downloads.reloadOptions() }
+    }
     property StackPopup stackPopup: StackPopup { screen: Qt.application.screens[0]; stacks: ({ downloads: shell.downloads }) }
     property Connections stackActions: Connections {
         target: ShellState

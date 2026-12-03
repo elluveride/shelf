@@ -1,6 +1,7 @@
 // Dock pin persistence (IDEA.md 5.2 done-criteria: pins persist).
 #include "settings.h"
 
+#include <QFile>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -38,6 +39,77 @@ private Q_SLOTS:
         again.setIconStyle(QStringLiteral("bogus"));
         QCOMPARE(again.iconStyle(), QStringLiteral("default"));
         QVERIFY(!again.isPinned(QStringLiteral("apps")));
+    }
+
+    void appearanceAndNewKeys()
+    {
+        QTemporaryDir d;
+        ShellSettings s(d.filePath(QStringLiteral("shell.conf")), nullptr);
+        QSignalSpy spy(&s, &ShellSettings::changed);
+        s.setAppearance(QStringLiteral("auto"));
+        QCOMPARE(s.appearance(), QStringLiteral("auto"));
+        s.setAppearance(QStringLiteral("auto"));                        // no change, no signal
+        QCOMPARE(spy.count(), 1);
+        s.setAppearance(QStringLiteral("sepia"));
+        QCOMPARE(s.appearance(), QStringLiteral("dark"));
+        QVERIFY(ShellSettings::darkAt(QStringLiteral("dark"), QTime(12, 0)));
+        QVERIFY(!ShellSettings::darkAt(QStringLiteral("light"), QTime(23, 0)));
+        QVERIFY(!ShellSettings::darkAt(QStringLiteral("auto"), QTime(12, 0)));
+        QVERIFY(!ShellSettings::darkAt(QStringLiteral("auto"), QTime(7, 0)));
+        QVERIFY(ShellSettings::darkAt(QStringLiteral("auto"), QTime(19, 0)));
+        QVERIFY(ShellSettings::darkAt(QStringLiteral("auto"), QTime(3, 30)));
+
+        QCOMPARE(s.accentColor(), QStringLiteral("multicolor"));        // macOS default
+        s.setAccentColor(QStringLiteral("graphite"));
+        QCOMPARE(s.accentColor(), QStringLiteral("graphite"));
+        s.setAccentColor(QStringLiteral("chartreuse"));
+        QCOMPARE(s.accentColor(), QStringLiteral("multicolor"));
+        QCOMPARE(s.glassOpacity(), -1.0);                                 // unset: Tokens keeps its default
+        s.setGlassOpacity(1.7);
+        QCOMPARE(s.glassOpacity(), 1.0);
+        s.setGlassOpacity(0.333333);
+        QCOMPARE(s.glassOpacity(), 0.33);
+        QCOMPARE(s.dockSize(), 0);
+        s.setDockSize(64);
+        s.setDockMagnifiedSize(-3);
+        QCOMPARE(s.dockSize(), 64);
+        QCOMPARE(s.dockMagnifiedSize(), 0);
+        QCOMPARE(s.wallpaper(), QStringLiteral("golden-gate"));
+        s.setWallpaper(QStringLiteral("../../etc"));                      // names only, never paths
+        QCOMPARE(s.wallpaper(), QStringLiteral("golden-gate"));
+        s.setWallpaper(QStringLiteral("golden-gate-bridge-night"));
+        QCOMPARE(s.wallpaper(), QStringLiteral("golden-gate-bridge-night"));
+        QCOMPARE(s.wallpaperVariant(), QStringLiteral("auto"));
+        s.setWallpaperVariant(QStringLiteral("light"));
+        QCOMPARE(s.wallpaperVariant(), QStringLiteral("light"));
+    }
+
+    void picksUpWritesFromOtherProcesses()
+    {
+        // System Settings and the shell are separate processes sharing shell.conf: the shell must see a write
+        // live. Simulate the other process with a raw file write (QSettings instances in one process share a cache).
+        QTemporaryDir d;
+        const QString f = d.filePath(QStringLiteral("shell.conf"));
+        ShellSettings s(f, nullptr);
+        s.setIconStyle(QStringLiteral("default"));                       // file exists, is watched
+        QVERIFY(s.darkNow());
+        QSignalSpy spy(&s, &ShellSettings::changed);
+        QSignalSpy pins(&s, &ShellSettings::dockPinsChanged);
+        QTest::qWait(1100);                                               // new mtime for QSettings' change check
+        {
+            QFile out(f);
+            QVERIFY(out.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            out.write("[Appearance]\nmode=light\niconStyle=default\n[Dock]\npins=org.shelf.finder, org.kde.kate\n");
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(spy.count() > 0, 3000);
+        QCOMPARE(s.appearance(), QStringLiteral("light"));
+        QVERIFY(!s.darkNow());
+        QCOMPARE(pins.count(), 1);
+        QCOMPARE(s.dockPins().at(1), QStringLiteral("org.kde.kate"));
+        const int before = spy.count();
+        s.setAppearance(QStringLiteral("light"));                         // same value: no write, no signal
+        QTest::qWait(300);
+        QCOMPARE(spy.count(), before);
     }
 };
 
