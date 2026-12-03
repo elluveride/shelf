@@ -28,6 +28,7 @@ set(SHELF_TOKEN_OUTPUTS
     ${SHELF_GEN_DIR}/cpp/shelf_tokens.h
     ${SHELF_GEN_DIR}/kwin/shelf-glass.conf
     ${SHELF_GEN_DIR}/kwin/kwinrc-motion
+    ${SHELF_GEN_DIR}/kwin/missioncontrol/MCTokens.qml
     ${SHELF_GEN_DIR}/gtk3/gtk.css
     ${SHELF_GEN_DIR}/gtk4/gtk.css
     ${SHELF_GEN_DIR}/kvantum/Shelf/Shelf.kvconfig
@@ -52,6 +53,9 @@ if(SHELF_BUILD_KWIN)
 endif()
 # Mission Control is a declarative (QML) KWin effect: no build step, just the package (IDEA.md 5.8)
 install(DIRECTORY kwin/effects/missioncontrol/package/ DESTINATION ${KDE_INSTALL_DATADIR}/kwin/effects/org.shelf.missioncontrol)
+# its token object (the effect can't import ShelfKit) sits next to its QML
+install(FILES ${SHELF_GEN_DIR}/kwin/missioncontrol/MCTokens.qml
+        DESTINATION ${KDE_INSTALL_DATADIR}/kwin/effects/org.shelf.missioncontrol/contents/ui)
 add_subdirectory(apps/terminal)
 add_subdirectory(apps/settings)
 add_subdirectory(session)

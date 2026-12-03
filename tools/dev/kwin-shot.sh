@@ -5,6 +5,7 @@
 # settings[:<pane>] also starts System Settings on that pane once the shell is up (SHOT_SETTINGS_WAIT s, default 3).
 # run[-label]: once the shell is up, start SHOT_APP_CMD (bash -c, own process group, killed after capture) and wait
 #   SHOT_APP_WAIT seconds (default 8), e.g. SHOT_APP_CMD='zen --profile /root/zen-profile' kwin-shot.sh b o dark-run-zen
+# hud | hud-brightness | hud-muted: shows the volume (7/16) / brightness (7/16) / muted HUD just before capture.
 # Needs placeholders (tools/placeholders.py) or an asset pack. Touches nothing outside <out-dir>.
 set -u
 [ -e /dev/dri/renderD128 ] || modprobe vgem 2>/dev/null || true
@@ -33,6 +34,7 @@ for d in "$OUT/prefix/etc/xdg/shelf" /etc/xdg/shelf; do [ -d "$d" ] && { export 
 # QML effects are looked up in XDG data dirs: expose the source package without installing it
 mkdir -p "$OUT/data/kwin/effects"; rm -rf "$OUT/data/kwin/effects/org.shelf.missioncontrol"
 cp -r "$SRC/kwin/effects/missioncontrol/package" "$OUT/data/kwin/effects/org.shelf.missioncontrol"
+cp "$BUILD/generated/kwin/missioncontrol/MCTokens.qml" "$OUT/data/kwin/effects/org.shelf.missioncontrol/contents/ui/"
 # vgem looks like a software renderer to KWin, which then refuses every animation effect (scale, magiclamp,
 # Mission Control's springs still run). Real GPUs don't need this.
 export KWIN_EFFECTS_FORCE_ANIMATIONS=1
@@ -46,7 +48,7 @@ for sc in "${SCEN[@]}"; do
   case $s in settings) settings=appearance;; settings:*) settings=${s#settings:};; esac
   case $s in kate|switcher|kate-dockmenu|kate-mc|kate-expose|kate-mc-spaces) kate=open;; kate-menu*) kate=${s#kate-menu}; kate=${kate#:}; kate=${kate:-1};; esac
   case $s in run|run-*) runapp=1;; esac
-  case $s in kate*) ;; settings*) ;; run|run-*) ;; switcher) ;; shot3) ;; dockmenu) ;; restart) ;; mc) ;; apps) args+=(--open apps);; apps:*) args+=(--open "$s");; banner) notify=1;; nc) notify=1; args+=(--open nc);; desktop) ;; app) ;; *) args+=(--open "$s");; esac
+  case $s in hud*) ;; kate*) ;; settings*) ;; run|run-*) ;; switcher) ;; shot3) ;; dockmenu) ;; restart) ;; mc) ;; apps) args+=(--open apps);; apps:*) args+=(--open "$s");; banner) notify=1;; nc) notify=1; args+=(--open nc);; desktop) ;; app) ;; *) args+=(--open "$s");; esac
   SHOT_SETTINGS="$settings" dbus-run-session -- bash -c '
     OUT=$0; SRC=$1; BUILD=$2; NAME=$3; W=$4; H=$5; APP=$6; NOTIFY=$7; KATE=$8; RUNAPP=$9; shift 9
     kwin_wayland --virtual --width $W --height $H --socket shot > "$OUT/kwin-$NAME.log" 2>&1 &
@@ -97,6 +99,10 @@ for sc in "${SCEN[@]}"; do
       gdbus call --session --dest org.shelf.Shell --object-path /Shell --method org.shelf.Shell.DockMenu "$DM" > "$OUT/dockmenu-$NAME.txt" 2>&1; sleep 1
       ;; esac
     case $NAME in *shot3*) for i in 1 2; do gdbus call --session --dest org.shelf.Shell --object-path /Shell --method org.shelf.Shell.Screenshot 3 >/dev/null; sleep 1.2; done;; esac
+    case $NAME in *hud*)   # the HUD hides after 1.5 s, so show it right before the capture
+      HK=volume; HV=0.4375; case $NAME in *brightness*) HK=brightness;; *muted*) HV=0.0;; esac
+      gdbus call --session --dest org.shelf.Shell --object-path /Shell --method org.shelf.Shell.ShowHud "$HK" "$HV" > "$OUT/hud-$NAME.txt" 2>&1
+      sleep 0.5;; esac
     case $NAME in *switcher*) gdbus call --session --dest org.shelf.Shell --object-path /Shell --method org.shelf.Shell.SwitcherNext >/dev/null; sleep 1;; esac
     # SHOT_INPUT="move 400 300 click ..." drives the real pointer/keyboard first (tools/dev/fakeinput)
     if [ -n "${SHOT_INPUT:-}" ]; then

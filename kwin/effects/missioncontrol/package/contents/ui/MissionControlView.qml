@@ -1,5 +1,6 @@
 import QtQuick
 import QtCore
+import QtCore as Core
 import org.kde.kwin
 import org.kde.kwin as KWin
 import org.kde.kwin.private.effects
@@ -11,6 +12,12 @@ FocusScope {
     readonly property QtObject output: SceneView.screen   // attached; must be the unqualified form
     readonly property real t: mc.progress
     property int hovered: -1
+    property int shownCount: 0   // windows laid out in the spread (the model also holds shelf-shell's surfaces)
+    function recount() {
+        let n = 0
+        for (let i = 0; i < cells.count; ++i) { const c = cells.itemAt(i); if (c && c.shown) ++n }
+        shownCount = n
+    }
     // window being dragged to another Space, and the ghost's position
     property QtObject dragWindow: null
     property point dragPos
@@ -22,6 +29,19 @@ FocusScope {
         dragWindow = null
     }
     focus: true
+
+    // Follow Shelf's appearance (SPEC-dark.md 1: dark band + white labels in Dark, white frost + black labels in
+    // Light). The shell keeps the choice in ~/.config/shelf/shell.conf [Appearance] mode (dark | light | auto); for
+    // "auto" it applies ShelfDark/ShelfLight as the KDE colour scheme, so read kdeglobals then. Views are created
+    // each time Mission Control opens, so a fresh read per open tracks changes.
+    readonly property url configDir: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation)
+    Core.Settings { id: shellConf; location: view.configDir + "/shelf/shell.conf"; category: "Appearance"; property string mode: "dark" }
+    Core.Settings { id: kdeGlobals; location: view.configDir + "/kdeglobals"; category: "General" }
+    property bool dark: true
+    Component.onCompleted: dark = shellConf.mode === "light" ? false
+                                : shellConf.mode === "auto" ? String(kdeGlobals.value("ColorScheme", "ShelfDark")).indexOf("Light") < 0
+                                : true
+    MCTokens { id: tk; dark: view.dark }
 
     Keys.onEscapePressed: mc.close()
     Keys.onReturnPressed: { const c = cells.itemAt(view.hovered); mc.close(c ? c.window : null) }
@@ -43,6 +63,7 @@ FocusScope {
     SpacesBar {
         id: bar
         mc: view.mc
+        tk: tk
         dragging: view.dragWindow !== null
         screenW: view.width
         screenH: view.height
@@ -69,6 +90,24 @@ FocusScope {
         }
     }
 
+    Rectangle {   // empty Space: a light capsule even in Dark (SPEC-dark.md 1)
+        visible: mc.mode === "all" && view.shownCount === 0
+        opacity: view.t
+        x: expo.x + (expo.width - width) / 2
+        y: expo.y + (expo.height - height) / 2
+        width: Math.max(tk.emptyPillWidth, emptyText.implicitWidth + tk.emptyPillHeight)
+        height: tk.emptyPillHeight
+        radius: height / 2
+        color: tk.emptyPill
+        Text {
+            id: emptyText
+            anchors.centerIn: parent
+            text: "No Available Windows"
+            color: tk.emptyPillText
+            font.pixelSize: tk.emptyPillTextSize
+        }
+    }
+
     KWin.WindowThumbnail {   // drag ghost
         visible: view.dragWindow !== null
         z: 10000
@@ -90,6 +129,8 @@ FocusScope {
         maxScale: 1
         Repeater {
             id: cells
+            onItemAdded: Qt.callLater(view.recount)
+            onItemRemoved: Qt.callLater(view.recount)
             model: KWin.WindowFilterModel {
                 windowModel: KWin.WindowModel {}
                 desktop: KWin.Workspace.currentDesktop
@@ -106,6 +147,7 @@ FocusScope {
                 readonly property bool shown: candidate && (mc.mode !== "app" || window.resourceClass === mc.activeClass)
                 layout: expo
                 shouldLayout: shown
+                onShownChanged: Qt.callLater(view.recount)
                 partialActivationFactor: view.t
                 naturalX: window && window.output ? window.x - window.output.geometry.x - expo.x : 0   // null while a delegate is torn down
                 naturalY: window && window.output ? window.y - window.output.geometry.y - expo.y : 0

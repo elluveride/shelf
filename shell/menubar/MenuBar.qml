@@ -29,6 +29,22 @@ Window {
 
     Rectangle { anchors.fill: parent; visible: bar.tinted; color: Tokens.glassTint }
 
+    // Volume/brightness HUD (SPEC-dark.md 4): while it shows, its source item gets a white pill. Volume hangs under
+    // the Sound item (shown only while active, like macOS's "Show When Active"); brightness has no item, so a
+    // Display glyph takes Control Center's spot meanwhile. Same lifetime as the HUD (Hud.qml).
+    property string hudKind: ""
+    readonly property string hudShown: ShellState.controlCenterOpen ? "" : hudKind
+    Connections {
+        target: ShellState
+        function onHudChanged() { bar.hudKind = ShellState.hudKind === "brightness" ? "brightness" : "volume"; hudTimer.restart() }
+    }
+    Timer { id: hudTimer; interval: Tokens.hudDurationMs; onTriggered: bar.hudKind = "" }
+    // screen x of the item the HUD centres under (the bar spans the screen from x 0)
+    function hudAnchorX(kind) {
+        const it = kind === "brightness" ? ccItem : soundItem
+        return it.mapToItem(null, it.width / 2, 0).x
+    }
+
     // Left/Right in an open menu walks the titles (5.1 keyboard navigation); only the primary screen's bar answers.
     Connections {
         target: ShellState
@@ -103,7 +119,24 @@ Window {
     }
 
     // ---- right: status items, Control Center, clock
+    StatusButton {   // Sound: anchored (not in the Row) so its position is valid before it becomes visible
+        id: soundItem
+        host: bar
+        anchors { right: status.left; rightMargin: status.spacing; top: parent.top; bottom: parent.bottom }
+        implicitWidth: Tokens.hudMenuItemWidth
+        visible: bar.hudShown === "volume"
+        active: visible
+        fill: Tokens.hudMenuPill
+        SFSymbol {
+            anchors.centerIn: parent
+            color: bar.ink; pointSize: 13
+            name: ShellState.hudKind === "mute" || ShellState.hudValue <= 0 ? "speaker.slash.fill"
+                  : ShellState.hudValue <= 1 / 3 ? "speaker.wave.1.fill"
+                  : ShellState.hudValue <= 2 / 3 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+        }
+    }
     Row {
+        id: status
         anchors { right: parent.right; rightMargin: Tokens.menuBarSideMargin - 6; top: parent.top; bottom: parent.bottom }
         spacing: Tokens.menuBarStatusSpacing - 12
 
@@ -135,10 +168,13 @@ Window {
             SFSymbol { anchors.centerIn: parent; name: "magnifyingglass"; color: bar.ink; pointSize: 12.5 }
         }
         StatusButton {
+            id: ccItem
             host: bar
+            readonly property bool display: bar.hudShown === "brightness"
             onClicked: ShellState.ToggleControlCenter()
-            active: ShellState.controlCenterOpen
-            SFSymbol { anchors.centerIn: parent; name: "switch.2"; color: bar.ink; pointSize: 13 }
+            active: ShellState.controlCenterOpen || display
+            fill: display ? Tokens.hudMenuPill : bar.highlight
+            SFSymbol { anchors.centerIn: parent; name: ccItem.display ? "display" : "switch.2"; color: bar.ink; pointSize: 13 }
         }
         StatusButton {
             host: bar

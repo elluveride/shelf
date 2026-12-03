@@ -55,6 +55,21 @@ class GenTokens(unittest.TestCase):
             for fam in set(_re.findall(r"family: (\w+),", qml)):
                 self.assertIn(f"property string {fam}:", qml, fam)
 
+    def test_mission_control_tokens(self):
+        # the KWin effect gets its own token object; Dark/Light values must both be present
+        qml = self.gt.gen_mc_qml(self.tokens, self.gt.collect_colors(self.tokens))
+        mc = self.tokens["metrics"]["missionControl"]
+        self.assertIn(f"readonly property real thumbHeight: {mc['thumbHeight']}", qml)
+        self.assertIn("property bool dark: true", qml)
+        self.assertRegex(qml, r'readonly property color band: dark \? "#[0-9a-f]{2}000000" : "#[0-9a-f]{2}ffffff"')
+        self.assertNotIn("$", qml)
+
+    def test_hud_tokens(self):
+        hud = self.tokens["metrics"]["hud"]
+        self.assertEqual(hud["steps"], 16)
+        self.assertEqual(self.tokens["glass"]["surfaces"]["shelf-hud"], hud["radius"])   # rounded rect, not capsule
+        self.assertLess(hud["barX"] + hud["barRightInset"], hud["width"])
+
     def test_window_chrome_tokens(self):
         cpp = self.gt.gen_cpp(self.tokens, self.gt.collect_colors(self.tokens))
         sh = self.tokens["shadow"]["active"]

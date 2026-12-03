@@ -210,6 +210,21 @@ def gen_qml(t: dict, colors: dict) -> str:
     return "\n".join(L) + "\n"
 
 
+def gen_mc_qml(t: dict, colors: dict) -> str:
+    """Mission Control is a KWin QML effect package: it can't import ShelfKit, so it gets its own token object
+    (installed next to its QML as MCTokens.qml). `dark` is set by the effect from Shelf's appearance."""
+    L = [f"// {HEADER}", "import QtQuick", "", "QtObject {", "    property bool dark: true"]
+    for name, v in sorted(colors.items()):
+        if name.startswith("missionControl."):
+            p = camel(name[len("missionControl."):])
+            L.append(f"    readonly property color {p}: dark ? {qml_color(v['dark'])} : {qml_color(v['light'])}")
+    for k, v in t["metrics"]["missionControl"].items():
+        if not k.startswith("$"):
+            L.append(f"    readonly property real {k}: {v}")
+    L.append("}")
+    return "\n".join(L) + "\n"
+
+
 def cf(x) -> str:
     """C++ float literal: 1 -> 1.0f, 0.35 -> 0.35f."""
     t = repr(float(x))
@@ -504,6 +519,7 @@ def main(argv=None) -> int:
     files = {
         "qml/ShelfKit/Tokens.qml": gen_qml(t, colors),
         "qml/ShelfKit/qmldir": "module ShelfKit\nsingleton Tokens 1.0 Tokens.qml\n",
+        "kwin/missioncontrol/MCTokens.qml": gen_mc_qml(t, colors),
         "cpp/shelf_tokens.h": gen_cpp(t, colors),
         "kwin/shelf-glass.conf": gen_kwin_conf(t),
         "kwin/kwinrc-motion": gen_kwin_motion(t),
