@@ -15,6 +15,8 @@ layout(std140, binding = 0) uniform buf {
     float strength;     // extra intensity on edges facing the light (and the opposite edge)
     float glow;         // inner glow intensity
     vec4 color;
+    float lightX;       // direction the light comes FROM (y down); (0,-1) = top/bottom edges catch it
+    float lightY;
 };
 
 float sdRoundBox(vec2 p, vec2 b, float r)
@@ -38,7 +40,7 @@ void main()
     vec2 n = vec2(sdRoundBox(p + e.xy, he, r) - sdRoundBox(p - e.xy, he, r),
                   sdRoundBox(p + e.yx, he, r) - sdRoundBox(p - e.yx, he, r));
     n = length(n) > 1e-5 ? normalize(n) : vec2(0.0);
-    float facing = abs(dot(n, normalize(vec2(-1.0, -1.0))));   // y down: light from the top-left
+    float facing = abs(dot(n, normalize(vec2(lightX, lightY))));   // y down; default light from the top-left
     float k = band * (base + strength * facing * facing) + inner * glow * (0.4 + 0.6 * facing);
     float a = clamp(k * color.a, 0.0, 1.0);
     fragColor = vec4(color.rgb * a, a) * qt_Opacity;            // premultiplied

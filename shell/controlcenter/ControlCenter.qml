@@ -4,7 +4,8 @@ import ShelfKit
 import ShelfShell
 
 // Control Center (IDEA.md 5.3). Golden Gate: no container panel; every module is its own clear-glass tile
-// floating under the menu bar (ref 02, 04). Grid 4 x 62 pt cells, 12.5 pt gaps (measured from ref 04 @2x).
+// floating under the menu bar. Grid 4 x 64 pt cells, 12 pt gaps, 14.5 pt right margin (SPEC-cc-menus-switcher.md 1).
+// White ink in both appearances. "Edit Controls" toggles edit mode: remove badges + two rows of empty slots.
 // One full-screen "shelf-cc" surface below the menu bar: shelf-glass draws a rounded glass tile for every
 // separate rect of its blur region, and clicks outside the tiles close it.
 Window {
@@ -14,14 +15,16 @@ Window {
     color: "transparent"
     title: "shelf-cc"
     visible: false
-    readonly property color ink: Tokens.dark ? Qt.rgba(1, 1, 1, 0.95) : Qt.rgba(0, 0, 0, 0.85)
-    readonly property color ink2: Tokens.dark ? Qt.rgba(1, 1, 1, 0.6) : Qt.rgba(0, 0, 0, 0.5)
+    readonly property color ink: Tokens.ccLabel
+    readonly property color ink2: Tokens.ccLabel   // subtitles are full white too
+    property bool editing: false
+    onEditingChanged: Qt.callLater(syncBlur)
 
     Component.onCompleted: {
         LayerShell.configure(cc, "shelf-cc", ["top", "bottom", "left", "right"], 0, "overlay", "exclusive")
         visible = Qt.binding(() => ShellState.controlCenterOpen)
     }
-    onVisibleChanged: if (visible) { syncBlur(); keys.forceActiveFocus(); appear.restart() }
+    onVisibleChanged: if (visible) { syncBlur(); keys.forceActiveFocus(); appear.restart() } else editing = false
     function syncBlur() {
         const rects = []
         for (let i = 0; i < grid.children.length; ++i) {
@@ -35,14 +38,14 @@ Window {
     Item {
         id: keys
         focus: true
-        Keys.onEscapePressed: ShellState.controlCenterOpen = false
+        Keys.onEscapePressed: if (cc.editing) cc.editing = false; else ShellState.controlCenterOpen = false
     }
 
     Item {
         id: grid
         readonly property real step: Tokens.controlCenterCell + Tokens.controlCenterGap
         width: Tokens.controlCenterColumns * step - Tokens.controlCenterGap
-        height: 7 * step
+        height: 9 * step
         x: cc.width - width - Tokens.controlCenterRightMargin
         y: Tokens.controlCenterTopGap
         // the glass itself can't fade (compositor-side); content fades/scales in over it
@@ -53,6 +56,7 @@ Window {
         }
 
         CCTile {
+            editing: cc.editing
             col: 0; row: 1; cols: 2
             CCWide {
                 symbol: "bluetooth"; title: "Bluetooth"; subtitle: SystemStatus.bluetoothOn ? "On" : "Off"
@@ -61,6 +65,7 @@ Window {
             }
         }
         CCTile {
+            editing: cc.editing
             col: 0; row: 0; cols: 2
             CCWide {
                 symbol: SystemStatus.wifiEnabled ? "wifi" : "wifi.slash"; title: "Wi-Fi"
@@ -70,43 +75,65 @@ Window {
             }
         }
         CCTile {
-            col: 2; row: 0; cols: 2; rows: 2
-            NowPlaying { ink: cc.ink; ink2: cc.ink2 }
+            editing: cc.editing
+            col: 2; row: 0; cols: 2; rows: 2; radius: Tokens.controlCenterNowPlayingRadius
+            NowPlaying { ink: cc.ink }
         }
         CCTile {
+            editing: cc.editing
             col: 0; row: 2; cols: 2
             CCWide { symbol: "airdrop"; title: "AirDrop"; subtitle: "Contacts Only"; on: true; ink: cc.ink; ink2: cc.ink2 }
         }
-        CCTile { col: 2; row: 2; CCCircle { symbol: "sidebar.left"; ink: cc.ink } }
-        CCTile { col: 3; row: 2; CCCircle { symbol: "rectangle.on.rectangle"; ink: cc.ink } }
+        CCTile { editing: cc.editing; col: 2; row: 2; CCCircle { symbol: "sidebar.left"; ink: cc.ink } }
+        CCTile { editing: cc.editing; col: 3; row: 2; CCCircle { symbol: "rectangle.on.rectangle"; ink: cc.ink } }
         CCTile {
+            editing: cc.editing
             col: 0; row: 3
             CCCircle { symbol: "circle.lefthalf.filled"; ink: cc.ink; on: Tokens.dark; onToggled: ShellState.dark = !ShellState.dark }
         }
-        CCTile { col: 1; row: 3; CCCircle { symbol: "menubar.dock.rectangle"; ink: cc.ink } }
+        CCTile { editing: cc.editing; col: 1; row: 3; CCCircle { symbol: "menubar.dock.rectangle"; ink: cc.ink } }
         CCTile {
+            editing: cc.editing
             col: 2; row: 3; cols: 2
             CCWide { symbol: "moon.fill"; title: "Focus"; on: false; ink: cc.ink; ink2: cc.ink2 }
         }
         CCTile {
-            col: 0; row: 4; cols: 4
+            editing: cc.editing
+            col: 0; row: 4; cols: 4; radius: Tokens.controlCenterSliderRadius
             CCSlider {
-                title: "Display"; leading: "sun.min"; trailing: "sun.max"; ink: cc.ink; ink2: cc.ink2
+                title: "Display"; leading: "sun.min"; trailing: "sun.max"; ink: cc.ink
                 value: SystemStatus.brightness; onMoved: (v) => SystemStatus.setBrightness(v)
             }
         }
         CCTile {
-            col: 0; row: 5; cols: 4
+            id: soundTile
+            editing: cc.editing
+            col: 0; row: 5; cols: 4; radius: Tokens.controlCenterSliderRadius
             CCSlider {
                 title: "Sound"; leading: "speaker.fill"; trailing: "speaker.wave.3.fill"; button: "airplayaudio"
-                ink: cc.ink; ink2: cc.ink2
+                ink: cc.ink
                 value: SystemStatus.volume; onMoved: (v) => SystemStatus.setVolume(v)
             }
         }
+        Repeater {   // edit mode: two more rows of empty 64 pt slots on the same pitch
+            model: cc.editing ? Tokens.controlCenterEditEmptyRows * Tokens.controlCenterColumns : 0
+            CCTile {
+                required property int index
+                col: index % Tokens.controlCenterColumns; row: 6 + Math.floor(index / Tokens.controlCenterColumns)
+                hollow: true
+                Component.onCompleted: Qt.callLater(cc.syncBlur)
+                Component.onDestruction: Qt.callLater(cc.syncBlur)
+            }
+        }
         CCTile {
-            col: 1; row: 6; cols: 2; fixedHeight: Tokens.controlCenterEditButtonHeight
-            widthOverride: editText.implicitWidth + 24
-            Text { id: editText; anchors.centerIn: parent; text: "Edit Controls"; font: Tokens.subheadlineStyleEmphasizedFont; color: cc.ink }
+            editing: cc.editing
+            fixedHeight: Tokens.controlCenterEditButtonHeight; widthOverride: Tokens.controlCenterEditButtonWidth
+            removable: false
+            yOverride: (cc.editing ? (6 + Tokens.controlCenterEditEmptyRows) * step - Tokens.controlCenterGap
+                                   : soundTile.y + soundTile.height) + Tokens.controlCenterEditButtonGap
+            onYChanged: Qt.callLater(cc.syncBlur)
+            Text { anchors.centerIn: parent; text: cc.editing ? "Done" : "Edit Controls"; font: Tokens.bodyStyleEmphasizedFont; color: cc.ink }
+            MouseArea { anchors.fill: parent; onClicked: cc.editing = !cc.editing }
         }
     }
 }

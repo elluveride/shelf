@@ -198,6 +198,14 @@ def gen_qml(t: dict, colors: dict) -> str:
                 L.append(f"    readonly property real {name}: {v}")
     emit_metrics(t["metrics"], "")
     L.append("}")
+    seen: set[str] = set()
+    for line in L:   # a colour and a metric can camel-case to the same name (color.switcher.x vs metrics.switcher.x)
+        parts = line.split()
+        if len(parts) > 3 and parts[:2] == ["readonly", "property"]:
+            name = parts[3].rstrip(":")
+            if name in seen:
+                raise ValueError(f"duplicate Tokens property {name!r}")
+            seen.add(name)
     return "\n".join(L) + "\n"
 
 
@@ -205,6 +213,16 @@ def cf(x) -> str:
     """C++ float literal: 1 -> 1.0f, 0.35 -> 0.35f."""
     t = repr(float(x))
     return t + "f"
+
+
+def tile_radii(t: dict) -> list[tuple[str, float, float, float]]:
+    """Tiled-glass radius overrides (glass.$tileRadii): Control Center tiles that aren't capsules/circles."""
+    cc = t["metrics"]["controlCenter"]
+    cell, gap, cols = cc["cell"], cc["gap"], cc["columns"]
+    np_side = 2 * cell + gap
+    full = cols * cell + (cols - 1) * gap
+    return [("shelf-cc", np_side, np_side, cc["nowPlayingRadius"]),
+            ("shelf-cc", full, cell, cc["sliderRadius"])]
 
 
 def gen_cpp(t: dict, colors: dict) -> str:
@@ -238,6 +256,10 @@ def gen_cpp(t: dict, colors: dict) -> str:
     L += ["};", ""]
     tiled = g.get("tiledSurfaces", [])
     L += ["inline constexpr const char *glassTiledSurfaces[] = {" + ", ".join(f'"{s}"' for s in tiled) + "};", ""]
+    L += ["struct GlassTileRadius { const char *scope; float width, height, radius; }; // exact-size tile overrides",
+          "inline constexpr GlassTileRadius glassTileRadii[] = {"]
+    L += [f'    {{"{sc}", {cf(w)}, {cf(h)}, {cf(r)}}},' for sc, w, h, r in tile_radii(t)]
+    L += ["};", ""]
     for k, v in t["shape"].items():
         if isinstance(v, (int, float)):
             L.append(f"inline constexpr float {k} = {cf(v)};")
@@ -391,8 +413,9 @@ def validate(t: dict) -> list[str]:
     acc = t["color"]["accent"]
     if acc["default"] not in acc["presets"]:
         errs.append(f"accent.default {acc['default']!r} is not a preset")
-    if len(acc["presets"]) != 8:
-        errs.append(f"expected 8 accent presets, got {len(acc['presets'])}")
+    classic = {"blue", "purple", "pink", "red", "orange", "yellow", "green", "graphite"}
+    if not classic <= set(acc["presets"]):
+        errs.append(f"accent presets must include {sorted(classic)}")
     if not 0 <= t["glass"]["glassOpacityDefault"] <= 1:
         errs.append("glass.glassOpacityDefault must be in [0,1]")
     for k, v in t["glass"].get("surfaces", {}).items():

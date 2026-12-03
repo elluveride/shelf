@@ -37,6 +37,8 @@
 #include <QGuiApplication>
 #include <QLoggingCategory>
 #include <QScreen>
+
+#include <cmath>
 #include <QTime>
 #include <QWindow>
 
@@ -318,6 +320,7 @@ void ShelfGlassEffect::updateBlurRegion(EffectWindow *w)
         data.shelfSurface = shelf;
         data.tiled = shelf && isTiledScope(scope);
         data.tileRadius = 0;
+        data.scope = scope;
         for (const auto &s : shelf::tokens::glassSurfaces)
             if (scope.startsWith(QLatin1String(s.scope)))
                 data.tileRadius = s.radius < 0 ? 1e6 : s.radius;
@@ -598,8 +601,14 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
     QList<qreal> tileRadii;
     if (info.tiled) {
         tiles = groupTouching(blurShape.rects());
-        for (const RectF &t : tiles)
-            tileRadii.append(std::min(info.tileRadius, std::min(t.width(), t.height()) / 2.0));
+        for (const RectF &t : tiles) {
+            qreal r = std::min(info.tileRadius, std::min(t.width(), t.height()) / 2.0);
+            for (const auto &o : shelf::tokens::glassTileRadii) // non-capsule tiles (CC Now Playing, sliders)
+                if (info.scope.startsWith(QLatin1String(o.scope)) && std::abs(t.width() - o.width) < 1.0
+                    && std::abs(t.height() - o.height) < 1.0)
+                    r = o.radius;
+            tileRadii.append(r);
+        }
     } else {
         RectF shapeRect = w->frameGeometry();
         if (info.shelfSurface && info.content && !info.content->isEmpty())
