@@ -129,13 +129,13 @@ Window {
                     width: chipText.implicitWidth + 2 * Tokens.spotlightChipPadding
                     height: Tokens.spotlightChipHeight
                     radius: height / 2
-                    color: Qt.rgba(1, 1, 1, chipMa.pressed ? Tokens.spotlightChipFillAlpha + 0.08 : Tokens.spotlightChipFillAlpha)
+                    color: Qt.rgba(1, 1, 1, chipMa.pressed ? Tokens.spotlightChipFillAlpha + Tokens.spotlightChipPressedExtraAlpha : Tokens.spotlightChipFillAlpha)
                     Text {
                         id: chipText
                         anchors.centerIn: parent
                         text: parent.modelData.name
                         font: Tokens.title3StyleFont
-                        color: Qt.rgba(1, 1, 1, 0.95)
+                        color: Qt.rgba(1, 1, 1, Tokens.spotlightChipTextAlpha)
                     }
                     MouseArea { id: chipMa; anchors.fill: parent; onClicked: { sp.category = parent.modelData.cat; pill.field.forceActiveFocus() } }
                 }
@@ -180,7 +180,7 @@ Window {
                         visible: r.modelData.kind === "category" || r.modelData.kind === "ask"
                         name: r.modelData.kind === "ask" ? "jarvis" : (r.modelData.symbol || "")
                         color: r.modelData.kind === "ask" ? "white" : sp.ink2
-                        pointSize: r.modelData.kind === "ask" ? 24 : 16
+                        pointSize: r.modelData.kind === "ask" ? Tokens.spotlightAskGlyphSize : Tokens.spotlightRowGlyphSize
                     }
                     Text {
                         anchors.centerIn: parent
@@ -192,8 +192,8 @@ Window {
                 Text {   // title: cap top 14pt below the row top (two-line), centred otherwise
                     id: title
                     x: Tokens.spotlightRowTitleX
-                    y: Math.ceil(r.twoLine ? 14 - (tfm.ascent - 0.705 * Tokens.title2StyleFont.pixelSize) : (r.height - height) / 2)
-                    width: (key.visible ? key.x - 12 : r.width - Tokens.spotlightRowIconX) - x
+                    y: Math.ceil(r.twoLine ? Tokens.spotlightTitleCapTop - (tfm.ascent - 0.705 * Tokens.title2StyleFont.pixelSize) : (r.height - height) / 2)
+                    width: (key.visible ? key.x - Tokens.spotlightKeyGap : r.width - Tokens.spotlightRowIconX) - x
                     elide: Text.ElideRight
                     text: r.modelData.name
                     font: Tokens.title2StyleFont
@@ -203,7 +203,7 @@ Window {
                 Text {   // subtitle: baseline 22pt below the title baseline
                     visible: r.twoLine
                     x: title.x
-                    y: title.y + tfm.ascent + 22 - sfm.ascent
+                    y: title.y + tfm.ascent + Tokens.spotlightSubtitleBaselineGap - sfm.ascent
                     width: title.width
                     elide: Text.ElideRight
                     text: r.modelData.detail || ""

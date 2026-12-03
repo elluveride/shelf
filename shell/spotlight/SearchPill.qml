@@ -11,7 +11,7 @@ Item {
 
     property string glyph: ""              // leading SF Symbol (Apps / Actions modes)
     property string placeholder: "Search or Ask"
-    property color placeholderColor: Qt.rgba(1, 1, 1, 0.55)
+    property color placeholderColor: Qt.rgba(1, 1, 1, Tokens.spotlightPlaceholderAlpha)
     property string token: ""              // scope/category token shown before the query
     property string trailing: "mic"        // "mic" (only while empty) | "ellipsis" | ""
     property alias field: input
@@ -33,8 +33,8 @@ Item {
         anchors { fill: parent; margins: 1 }
         radius: height / 2
         gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(7 / 255, 7 / 255, 7 / 255, Tokens.reduceTransparency ? 0.98 : Tokens.spotlightPillTopAlpha) }
-            GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, Tokens.reduceTransparency ? 0.95 : Tokens.spotlightPillBottomAlpha) }
+            GradientStop { position: 0.0; color: Qt.rgba(Tokens.spotlightPillTopGrey / 255, Tokens.spotlightPillTopGrey / 255, Tokens.spotlightPillTopGrey / 255, Tokens.reduceTransparency ? Tokens.spotlightReducedPillTopAlpha : Tokens.spotlightPillTopAlpha) }
+            GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, Tokens.reduceTransparency ? Tokens.spotlightReducedPillBottomAlpha : Tokens.spotlightPillBottomAlpha) }
         }
     }
     MouseArea { anchors.fill: parent; onPressed: input.forceActiveFocus() }
@@ -46,7 +46,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         name: pill.glyph
         pointSize: Tokens.spotlightGlyphWidth / 1.25
-        color: Qt.rgba(1, 1, 1, 0.68)
+        color: Qt.rgba(1, 1, 1, Tokens.spotlightGlyphAlpha)
     }
 
     Rectangle {
@@ -72,7 +72,7 @@ Item {
         id: input
         x: tok.visible ? tok.x + tok.width + Tokens.spotlightTokenCaretGap : pill.textX
         anchors.verticalCenter: parent.verticalCenter
-        width: trail.x - x - 16
+        width: trail.x - x - Tokens.spotlightFieldTrailingGap
         font: Tokens.spotlightQueryFont
         color: "white"
         selectionColor: Tokens.accent
@@ -84,7 +84,7 @@ Item {
                 anchors.centerIn: parent
                 width: Tokens.spotlightCaretWidth + 4; height: Tokens.spotlightCaretHeight + 2
                 radius: width / 2
-                color: Qt.rgba(1, 1, 1, 0.18)
+                color: Qt.rgba(1, 1, 1, Tokens.spotlightTokenCloseAlpha)
             }
             Rectangle {
                 anchors.centerIn: parent
@@ -113,14 +113,14 @@ Item {
             id: mic
             anchors.centerIn: parent
             visible: pill.trailing === "mic" && !input.text && pill.token === ""
-            name: "mic"; pointSize: 17
-            color: Qt.rgba(1, 1, 1, 0.55)
+            name: "mic"; pointSize: Tokens.spotlightMicSize
+            color: Qt.rgba(1, 1, 1, Tokens.spotlightMicAlpha)
         }
         SFSymbol {
             anchors.centerIn: parent
             visible: pill.trailing === "ellipsis"
             name: "ellipsis"; pointSize: Tokens.spotlightEllipsisWidth * 24 / 17.5 / 1.25
-            color: Qt.rgba(1, 1, 1, 0.35)
+            color: Qt.rgba(1, 1, 1, Tokens.spotlightEllipsisAlpha)
         }
     }
 }

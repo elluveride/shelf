@@ -6,7 +6,7 @@ import ShelfKit
 Rectangle {
     radius: Tokens.spotlightPanelRadius
     color: Qt.rgba(Tokens.spotlightPanelTint[0] / 255, Tokens.spotlightPanelTint[1] / 255, Tokens.spotlightPanelTint[2] / 255,
-                   Tokens.reduceTransparency ? 0.92 : Tokens.spotlightPanelTintAlpha)
+                   Tokens.reduceTransparency ? Tokens.spotlightReducedPanelAlpha : Tokens.spotlightPanelTintAlpha)
     border.width: 1
     border.color: Qt.rgba(0, 0, 0, Tokens.spotlightPanelRimAlpha)
     Rectangle {   // faint top highlight just inside the rim
@@ -14,6 +14,6 @@ Rectangle {
         radius: parent.radius - 1
         color: "transparent"
         border.width: 1
-        border.color: Qt.rgba(1, 1, 1, 0.06)
+        border.color: Qt.rgba(1, 1, 1, Tokens.spotlightPanelInnerRimAlpha)
     }
 }
