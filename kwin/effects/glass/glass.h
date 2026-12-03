@@ -37,7 +37,13 @@ struct GlassWindowData
     bool shelfSurface = false;   // shelf-shell layer surface: full glass (edge lens) applies
     bool tiled = false;          // one rounded glass tile per touching group of region rects (Control Center)
     qreal tileRadius = 0;
-    QList<qreal> tileRadii;      // per tile, top to bottom (tokens glass.tileRadii; last repeats, -1 = capsule)
+    // Per-tile radius rules (tokens glass.tileRadii): first rule whose size matches (0 = any) wins; the k-th tile
+    // (top to bottom) a rule matches gets radii[k] (last repeats, -1 = capsule).
+    struct TileRule {
+        qreal width = 0, height = 0;
+        QList<qreal> radii;
+    };
+    QList<TileRule> tileRules;
     std::unordered_map<RenderView *, GlassRenderData> render;
     std::unique_ptr<BackgroundEffectItem> blurItem;
 };

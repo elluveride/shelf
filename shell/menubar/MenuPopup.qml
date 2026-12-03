@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Window
+import QtCore
 import ShelfKit
 import ShelfShell
 import "Menus.js" as Menus
@@ -28,9 +29,19 @@ Window {
         else if (menu === "context")
             panels = [{ items: ShellState.contextItems, x: ShellState.contextPos.x, current: -1,
                         y: ShellState.contextPos.y - Tokens.menuBarHeight, up: ShellState.contextUp }]
-        else panels = [{ items: rootItems(menu), x: ShellState.menuX, y: 2, current: -1 }]
+        else panels = [{ items: rootItems(menu), x: ShellState.menuX - Tokens.menuLeftOfTitle, y: Tokens.menuTop - Tokens.menuBarHeight, current: -1 }]
     }
     onVisibleChanged: if (visible) keys.forceActiveFocus()
+    // A keyboard/D-Bus open sets menuX from MenuTitle.onOpenChanged, i.e. after onMenuChanged built the panel.
+    Connections {
+        target: ShellState
+        function onMenuXChanged() {
+            if (pop.menu === "" || pop.menu === "context" || !pop.panels.length) return
+            const ps = pop.panels.slice()
+            ps[0] = Object.assign({}, ps[0], { x: ShellState.menuX - Tokens.menuLeftOfTitle })
+            pop.panels = ps
+        }
+    }
 
     function rootItems(m) {
         if (m.startsWith("dbus:")) return AppMenu.items(parseInt(m.slice(5)))
@@ -60,7 +71,7 @@ Window {
             if (kids.length) {
                 let x = panelItem.x + panelItem.width - 4
                 if (x + 240 > pop.width - 6) x = panelItem.x - 240 + 4   // flip left at the screen edge
-                ps.push({ items: kids, x: x, y: panelItem.y + rowY - 5, current: -1 })
+                ps.push({ items: kids, x: x, y: panelItem.y + rowY - Tokens.menuPadding, current: -1 })
             }
         }
         panels = ps
@@ -77,6 +88,9 @@ Window {
             const f = it.action.split(":")
             ShellState.stackAction(f[1], f[2], f[3] || "")
         }
+        else if (it.action.startsWith("open:"))   // Go menu locations: "~/Documents", "file:///", "remote:/", ...
+            Qt.openUrlExternally(arg.startsWith("~") ? "file://" + StandardPaths.writableLocation(StandardPaths.HomeLocation)
+                                                       .toString().replace(/^file:\/\//, "") + arg.slice(1) : arg)
         else if (it.action === "trash:open") ShellState.openTrash()
         else if (it.action === "trash:empty") ShellState.emptyTrash()
         else if (it.action.startsWith("launch:")) AppsModel.launch(arg)

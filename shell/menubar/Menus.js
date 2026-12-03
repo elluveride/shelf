@@ -1,14 +1,15 @@
 .pragma library
-// Static menus until the DBusMenu/appmenu bridge lands (IDEA.md 5.1). Golden Gate: text-only items
-// (icons removed, HIG menus 2026), shortcuts right-aligned with ⌘⌥⇧⌃ glyphs.
-// item: { text, shortcut, action, disabled, separator, submenu }
+// Static menus until the DBusMenu/appmenu bridge lands (IDEA.md 5.1). Golden Gate removed most menu glyphs: only
+// the Apple menu's top 3, the app menu's Settings…/Empty Trash… and the Go menu's locations keep an SF symbol
+// (`icon`). Shortcuts use ⌘⌥⇧⌃ glyphs; MenuPanel splits modifiers and key into columns.
+// item: { text, shortcut, action, disabled, separator, submenu, icon }; action "open:<url or ~/path>" opens a location
 
 function appleMenu(user) {
     return [
-        { text: "About This Computer", action: "about" },
+        { text: "About This Computer", action: "about", icon: "laptopcomputer" },
         { separator: true },
-        { text: "System Settings…", action: "launch:org.shelf.settings" },
-        { text: "App Store…", action: "launch:org.shelf.appstore" },
+        { text: "System Settings…", action: "launch:org.shelf.settings", icon: "gearshape" },
+        { text: "App Store…", action: "launch:org.shelf.appstore", icon: "appstore" },
         { separator: true },
         { text: "Recent Items", submenu: true, disabled: true },
         { separator: true },
@@ -23,21 +24,23 @@ function appleMenu(user) {
     ]
 }
 
-// Synthesized app-name menu for every app (IDEA.md 5.1).
+// Synthesized app-name menu for every app (IDEA.md 5.1). Finder's has Empty Trash… and no Quit (macOS).
 function appMenu(app) {
-    return [
+    const finder = app === "Finder"
+    const out = [
         { text: "About " + app, action: "about-app" },
         { separator: true },
-        { text: "Settings…", shortcut: "⌘,", action: "key:ctrl+comma" },
-        { separator: true },
-        { text: "Services", submenu: true, disabled: true },
-        { separator: true },
-        { text: "Hide " + app, shortcut: "⌘H", action: "hide" },
-        { text: "Hide Others", shortcut: "⌥⌘H", action: "hide-others" },
-        { text: "Show All", action: "show-all", disabled: true },
-        { separator: true },
-        { text: "Quit " + app, shortcut: "⌘Q", action: "quit", disabled: app === "Finder" }
+        { text: "Settings…", shortcut: "⌘,", action: "key:ctrl+comma", icon: "gearshape" }
     ]
+    if (finder) out.push({ separator: true }, { text: "Empty Trash…", shortcut: "⇧⌘⌫", action: "trash:empty", icon: "trash" })
+    out.push({ separator: true },
+             { text: "Services", submenu: true, disabled: true },
+             { separator: true },
+             { text: "Hide " + app, shortcut: "⌘H", action: "hide" },
+             { text: "Hide Others", shortcut: "⌥⌘H", action: "hide-others" },
+             { text: "Show All", action: "show-all", disabled: true })
+    if (!finder) out.push({ separator: true }, { text: "Quit " + app, shortcut: "⌘Q", action: "quit" })
+    return out
 }
 
 // Fallback menus for apps without an exported menu: items send the matching shortcut (best-effort).
@@ -73,13 +76,22 @@ var generic = {
     "Go": [
         { text: "Back", shortcut: "⌘[", action: "key:alt+left" },
         { text: "Forward", shortcut: "⌘]", action: "key:alt+right" },
+        { text: "Enclosing Folder", shortcut: "⌘↑", disabled: true },
         { separator: true },
-        { text: "Recents", shortcut: "⇧⌘F", disabled: true },
-        { text: "Documents", shortcut: "⇧⌘O", disabled: true },
-        { text: "Desktop", shortcut: "⇧⌘D", disabled: true },
-        { text: "Downloads", shortcut: "⌥⌘L", disabled: true },
-        { text: "Home", shortcut: "⇧⌘H", disabled: true },
-        { text: "Applications", shortcut: "⇧⌘A", disabled: true },
+        { text: "Recents", shortcut: "⇧⌘F", action: "open:recentlyused:/", icon: "clock" },
+        { text: "Documents", shortcut: "⇧⌘O", action: "open:~/Documents", icon: "doc" },
+        { text: "Desktop", shortcut: "⇧⌘D", action: "open:~/Desktop", icon: "menubar.dock.rectangle" },
+        { text: "Downloads", shortcut: "⌥⌘L", action: "open:~/Downloads", icon: "arrow.down.circle" },
+        { text: "Home", shortcut: "⇧⌘H", action: "open:~", icon: "house" },
+        { text: "Computer", shortcut: "⇧⌘C", action: "open:file:///", icon: "laptopcomputer" },
+        { text: "AirDrop", shortcut: "⇧⌘R", disabled: true, icon: "airdrop" },
+        { text: "Network", shortcut: "⇧⌘K", action: "open:remote:/", icon: "network" },
+        { text: "iCloud Drive", shortcut: "⇧⌘I", disabled: true, icon: "icloud" },
+        { text: "Shared", shortcut: "⇧⌘S", disabled: true, icon: "person.2" },
+        { text: "Applications", shortcut: "⇧⌘A", action: "open:applications:/", icon: "appstore" },
+        { text: "Utilities", shortcut: "⇧⌘U", disabled: true, icon: "wrench.and.screwdriver" },
+        { separator: true },
+        { text: "Recent Folders", submenu: true, disabled: true },
         { separator: true },
         { text: "Go to Folder…", shortcut: "⇧⌘G", disabled: true },
         { text: "Connect to Server…", shortcut: "⌘K", disabled: true }

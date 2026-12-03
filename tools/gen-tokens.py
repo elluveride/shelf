@@ -199,6 +199,14 @@ def gen_qml(t: dict, colors: dict) -> str:
                 L.append(f"    readonly property real {name}: {v}")
     emit_metrics(t["metrics"], "")
     L.append("}")
+    seen: set[str] = set()
+    for line in L:   # a colour and a metric can camel-case to the same name (color.switcher.x vs metrics.switcher.x)
+        parts = line.split()
+        if len(parts) > 3 and parts[:2] == ["readonly", "property"]:
+            name = parts[3].rstrip(":")
+            if name in seen:
+                raise ValueError(f"duplicate Tokens property {name!r}")
+            seen.add(name)
     return "\n".join(L) + "\n"
 
 
@@ -206,6 +214,28 @@ def cf(x) -> str:
     """C++ float literal: 1 -> 1.0f, 0.35 -> 0.35f."""
     t = repr(float(x))
     return t + "f"
+
+
+def tile_radii(t: dict) -> list[tuple[str, float, float, list[float]]]:
+    """Tiled-glass radius rules (glass.$tileRadii) as (scope, width, height, radii); width/height 0 = any size.
+
+    For each tile the first rule of its scope whose size matches wins; the k-th tile (top to bottom) a rule matches
+    gets radii[k], the last value repeats, -1 = capsule. Unmatched tiles use min(surface radius, short side / 2).
+    glass.tileRadii lists ordered any-size rules (Spotlight/Apps); shelf-cc's size-matched rules are derived here
+    from metrics.controlCenter (Now Playing 2x2, full-width sliders).
+    """
+    rules = [(k, 0.0, 0.0, [float(x) for x in v])
+             for k, v in t["glass"].get("tileRadii", {}).items() if not k.startswith("$")]
+    cc = t["metrics"]["controlCenter"]
+    cell, gap, cols = cc["cell"], cc["gap"], cc["columns"]
+    np_side = 2 * cell + gap
+    full = cols * cell + (cols - 1) * gap
+    rules += [("shelf-cc", np_side, np_side, [float(cc["nowPlayingRadius"])]),
+              ("shelf-cc", full, cell, [float(cc["sliderRadius"])])]
+    for sc, _w, _h, radii in rules:
+        if not 1 <= len(radii) <= 4:
+            raise SystemExit(f"glass.tileRadii.{sc}: 1-4 radii expected, got {len(radii)}")
+    return rules
 
 
 def gen_cpp(t: dict, colors: dict) -> str:
@@ -239,17 +269,13 @@ def gen_cpp(t: dict, colors: dict) -> str:
     L += ["};", ""]
     tiled = g.get("tiledSurfaces", [])
     L += ["inline constexpr const char *glassTiledSurfaces[] = {" + ", ".join(f'"{s}"' for s in tiled) + "};", ""]
-    # per-tile radii, tiles ordered top to bottom (last value repeats; -1 = capsule)
-    L += ["struct GlassTileRadii { const char *scope; float radii[4]; int count; };",
+    # per-tile radius rules: first size match wins (0 = any); k-th matched tile top to bottom -> radii[k]
+    L += ["struct GlassTileRadii { const char *scope; float width, height; float radii[4]; int count; };"
+          " // size 0 = any; last radius repeats, -1 = capsule",
           "inline constexpr GlassTileRadii glassTileRadii[] = {"]
-    for k, v in g.get("tileRadii", {}).items():
-        if k.startswith("$"):
-            continue
-        vals = list(v)[:4]
-        pad = vals + [vals[-1]] * (4 - len(vals))
-        L.append(f'    {{"{k}", {{{", ".join(cf(float(x)) for x in pad)}}}, {len(vals)}}},')
-    if not any(not k.startswith("$") for k in g.get("tileRadii", {})):
-        L.append('    {"", {0.0f, 0.0f, 0.0f, 0.0f}, 0},')
+    for sc, w, h, radii in tile_radii(t):
+        pad = radii + [radii[-1]] * (4 - len(radii))
+        L.append(f'    {{"{sc}", {cf(w)}, {cf(h)}, {{{", ".join(cf(x) for x in pad)}}}, {len(radii)}}},')
     L += ["};", ""]
     for k, v in t["shape"].items():
         if isinstance(v, (int, float)):
@@ -429,8 +455,9 @@ def validate(t: dict) -> list[str]:
     acc = t["color"]["accent"]
     if acc["default"] not in acc["presets"]:
         errs.append(f"accent.default {acc['default']!r} is not a preset")
-    if len(acc["presets"]) != 8:
-        errs.append(f"expected 8 accent presets, got {len(acc['presets'])}")
+    classic = {"blue", "purple", "pink", "red", "orange", "yellow", "green", "graphite"}
+    if not classic <= set(acc["presets"]):
+        errs.append(f"accent presets must include {sorted(classic)}")
     if not 0 <= t["glass"]["glassOpacityDefault"] <= 1:
         errs.append("glass.glassOpacityDefault must be in [0,1]")
     for k, v in t["glass"].get("surfaces", {}).items():

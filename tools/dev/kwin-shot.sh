@@ -75,7 +75,7 @@ for sc in "${SCEN[@]}"; do
       sleep "${SHOT_SETTINGS_WAIT:-3}"
     fi
     [ "$APP" = 1 ] && { sleep 1.5; /usr/lib/qt6/bin/qml "$SRC/tools/dev/glass-apps.qml" > "$OUT/app-$NAME.log" 2>&1 & }
-    sleep 4
+    sleep 4; sleep "${SHOT_DELAY:-0}"   # SHOT_DELAY: extra settle time on a loaded box (slow first frame)
     case $NAME in *mc*|*expose*)
       sleep 1
       SC="Shelf Mission Control"; case $NAME in *expose*) SC="Shelf App Expose";; *spaces*) SC="Shelf Mission Control Spaces";; esac

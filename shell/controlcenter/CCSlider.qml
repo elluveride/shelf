@@ -1,7 +1,8 @@
 import QtQuick
 import ShelfKit
 
-// Golden Gate slider module: title, thin track (no knob) between two symbols (ref 02, 04).
+// Golden Gate slider module (4x1, r23 rounded rect): title, a 4 pt track (no knob) between two symbols, and an
+// optional AirPlay button (30 pt light translucent disc, white glyph). Metrics: SPEC-cc-menus-switcher.md 1.
 Item {
     id: m
     anchors.fill: parent
@@ -10,21 +11,23 @@ Item {
     property string trailing
     property string button
     property real value: 0.5
-    property color ink
-    property color ink2
+    property color ink: Tokens.ccLabel
+    property color ink2: ink   // unused; kept for the HUD, which shares this module
     signal moved(real v)
+    readonly property real cy: Tokens.controlCenterSliderTrackY
 
-    Text { x: 16; y: 8; text: m.title; font: Tokens.bodyStyleEmphasizedFont; color: m.ink }
-    SFSymbol { id: lead; x: 14; y: 35; name: m.leading; pointSize: 11; color: m.ink }
+    Text { x: Tokens.controlCenterSliderTitleX; y: Tokens.controlCenterSliderTitleY; text: m.title; font: Tokens.bodyStyleEmphasizedFont; color: m.ink }
+    SFSymbol { id: lead; x: Tokens.controlCenterSliderLeadX; y: m.cy - height / 2; name: m.leading; pointSize: Tokens.controlCenterSliderLeadSymbol; color: m.ink }
     Item {
         id: track
-        anchors { left: lead.right; leftMargin: 8; right: trail.left; rightMargin: 8; verticalCenter: lead.verticalCenter }
+        anchors { left: lead.right; leftMargin: Tokens.controlCenterSliderTrackLeadGap; right: trail.left; rightMargin: Tokens.controlCenterSliderTrackTrailGap }
+        y: m.cy - height / 2
         height: 22
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
-            width: parent.width; height: 4; radius: 2
-            color: Qt.rgba(m.ink.r, m.ink.g, m.ink.b, 0.22)
-            Rectangle { width: parent.width * Math.max(0, Math.min(1, m.value)); height: parent.height; radius: 2; color: m.ink }
+            width: parent.width; height: Tokens.controlCenterSliderTrack; radius: height / 2
+            color: Qt.rgba(m.ink.r, m.ink.g, m.ink.b, Tokens.ccTrackEmpty.a)
+            Rectangle { width: parent.width * Math.max(0, Math.min(1, m.value)); height: parent.height; radius: height / 2; color: m.ink }
         }
         MouseArea {
             anchors.fill: parent
@@ -35,15 +38,17 @@ Item {
     }
     SFSymbol {
         id: trail
-        anchors { right: btn.visible ? btn.left : parent.right; rightMargin: 12; verticalCenter: lead.verticalCenter }
-        name: m.trailing; pointSize: 13; color: m.ink
+        anchors { right: btn.visible ? btn.left : parent.right; rightMargin: btn.visible ? Tokens.controlCenterAirplayInset : Tokens.controlCenterSliderTrailRight }
+        y: m.cy - height / 2
+        name: m.trailing; pointSize: Tokens.controlCenterSliderTrailSymbol; color: m.ink
     }
     Rectangle {
         id: btn
         visible: !!m.button
-        anchors { right: parent.right; rightMargin: 12; verticalCenter: lead.verticalCenter }
-        width: visible ? 26 : 0; height: 26; radius: 13
-        color: "white"
-        SFSymbol { anchors.centerIn: parent; name: m.button || "airplayaudio"; pointSize: 12; color: Tokens.accent }
+        anchors { right: parent.right; rightMargin: Tokens.controlCenterAirplayInset }
+        y: m.cy - height / 2
+        width: visible ? Tokens.controlCenterAirplayButton : 0; height: Tokens.controlCenterAirplayButton; radius: height / 2
+        color: Tokens.ccAirplay
+        SFSymbol { anchors.centerIn: parent; name: m.button || "airplayaudio"; pointSize: Tokens.controlCenterAirplayGlyph; color: m.ink }
     }
 }

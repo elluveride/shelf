@@ -5,9 +5,13 @@ import ShelfShell
 
 // Cmd+Tab application switcher (IDEA.md 5.3): one row of app icons on glass, most recent first; the highlighted app
 // is activated when Cmd is released. Q quits it, H hides it, Esc cancels. Tab / Shift+Tab / arrows move.
+// Golden Gate metrics (SPEC-cc-menus-switcher.md 3): 128 pt icons at a 134 pt pitch, width 43 + 134·n, height 174,
+// radius 55, centred on screen; 120 pt r30 selection; the name 14 pt semibold under the selected icon.
+// Scaled down as a whole when it wouldn't fit the screen.
 Window {
     id: sw
-    readonly property real tile: Tokens.switcherIcon + 2 * Tokens.switcherTilePadding
+    readonly property real naturalWidth: count * Tokens.switcherPitch + 2 * Tokens.switcherSidePadding
+    readonly property real fit: Math.min(1, ((screen ? screen.width : 1440) - 2 * Tokens.switcherScreenMargin) / naturalWidth)
     readonly property var apps: {
         AppsModel.count
         // Finder is always present, like macOS
@@ -21,8 +25,8 @@ Window {
     }
     readonly property int count: apps.length
     readonly property int current: ((ShellState.switcherIndex % count) + count) % count
-    width: Math.min(screen ? screen.width - 80 : 1200, count * tile + 2 * Tokens.switcherPadding)
-    height: tile + 2 * Tokens.switcherPadding + 22
+    width: Math.round(naturalWidth * fit)
+    height: Math.round(Tokens.switcherHeight * fit)
     color: "transparent"
     title: "shelf-switcher"
     visible: false
@@ -62,39 +66,62 @@ Window {
         Keys.onReleased: (e) => { if (e.key === Qt.Key_Meta || e.key === Qt.Key_Super_L || e.key === Qt.Key_Super_R) ShellState.SwitcherCommit() }
     }
 
-    Capsule { anchors.fill: parent; radius: Tokens.switcherRadius }
-    Row {
-        id: row
-        x: Tokens.switcherPadding; y: Tokens.switcherPadding
+    Item {
+        id: content
+        width: sw.naturalWidth; height: Tokens.switcherHeight
+        scale: sw.fit
+        transformOrigin: Item.TopLeft
+
+        Rectangle {   // light clear glass: ~30% grey veil over the blur shelf-glass draws (scope shelf-switcher)
+            anchors.fill: parent
+            radius: Tokens.switcherRadius
+            color: Tokens.reduceTransparency ? Qt.rgba(Tokens.switcherVeil.r, Tokens.switcherVeil.g, Tokens.switcherVeil.b, 0.95) : Tokens.switcherVeil
+        }
+        GlassRim {
+            anchors.fill: parent
+            radius: Tokens.switcherRadius
+            lightX: 0; lightY: -1
+            rimWidth: 1; glowWidth: 1; base: 0.3; strength: 0.7; glow: 0
+            color: Tokens.switcherRim
+        }
         Repeater {
             model: sw.apps
             Item {
                 id: cell
                 required property var modelData
                 required property int index
-                width: sw.tile; height: sw.tile
+                x: Tokens.switcherSidePadding + index * Tokens.switcherPitch
+                y: 0
+                width: Tokens.switcherPitch; height: Tokens.switcherHeight
                 readonly property bool sel: index === sw.current
                 Rectangle {
-                    anchors.fill: parent
-                    radius: Tokens.switcherTileRadius
-                    color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.10)
+                    id: selection
+                    x: (parent.width - width) / 2; y: Tokens.switcherTopPadding
+                    width: Tokens.switcherSelectionSize; height: width
+                    radius: Tokens.switcherSelectionRadius
+                    color: Tokens.switcherSelection
                     visible: cell.sel
                 }
-                AppIcon { anchors.centerIn: parent; name: cell.modelData.icon; size: Tokens.switcherIcon }
+                AppIcon {
+                    x: (parent.width - width) / 2; y: Tokens.switcherTopPadding + (Tokens.switcherSelectionSize - height) / 2
+                    name: cell.modelData.icon; size: Tokens.switcherIcon
+                }
                 MouseArea {
-                    anchors.fill: parent
+                    x: selection.x; y: selection.y; width: selection.width; height: selection.height
                     hoverEnabled: true
                     onEntered: ShellState.switcherIndex = cell.index
                     onClicked: { ShellState.switcherIndex = cell.index; ShellState.SwitcherCommit() }
                 }
             }
         }
-    }
-    Text {   // name of the selected app under the row
-        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 10 }
-        x: Tokens.switcherPadding + sw.current * sw.tile + sw.tile / 2 - width / 2
-        text: sw.apps[sw.current] ? sw.apps[sw.current].name : ""
-        font: Tokens.bodyStyleEmphasizedFont
-        color: Tokens.labelPrimary
+        FontMetrics { id: labelMetrics; font: Tokens.switcherLabelFont }
+        TextMetrics { id: capMetrics; font: Tokens.switcherLabelFont; text: "H" }   // -tightBoundingRect.y = cap height
+        Text {   // name of the selected app, centred under its selection; cap top labelGap below it
+            x: Tokens.switcherSidePadding + sw.current * Tokens.switcherPitch + Tokens.switcherPitch / 2 - width / 2
+            y: Tokens.switcherTopPadding + Tokens.switcherSelectionSize + Tokens.switcherLabelGap - (labelMetrics.ascent + capMetrics.tightBoundingRect.y)
+            text: sw.apps[sw.current] ? sw.apps[sw.current].name : ""
+            font: Tokens.switcherLabelFont
+            color: Tokens.labelPrimary
+        }
     }
 }
