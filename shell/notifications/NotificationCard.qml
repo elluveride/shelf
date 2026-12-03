@@ -22,7 +22,8 @@ Item {
     width: Tokens.bannerWidth
     height: content.implicitHeight + 24
 
-    Capsule { anchors.fill: parent; radius: 22 }   // ref 09 @2x: ~22pt
+    // ref 09 @2x: ~22pt. Dark: macOS 27 dropped the dark tint, notifications use the menu glass (SPEC-dark.md 5)
+    Capsule { anchors.fill: parent; radius: 22; tint: Tokens.dark ? Tokens.menuVeil : Tokens.glassTint }
     HoverHandler {
         id: hover
         onHoveredChanged: if (card.isBanner) NotificationsModel.pauseTimeout(card.notificationId, hovered)

@@ -26,8 +26,8 @@ Item {
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width; height: Tokens.controlCenterSliderTrack; radius: height / 2
-            color: Qt.rgba(m.ink.r, m.ink.g, m.ink.b, Tokens.ccTrackEmpty.a)
-            Rectangle { width: parent.width * Math.max(0, Math.min(1, m.value)); height: parent.height; radius: height / 2; color: m.ink }
+            color: Tokens.ccTrackEmpty
+            Rectangle { width: parent.width * Math.max(0, Math.min(1, m.value)); height: parent.height; radius: height / 2; color: Tokens.ccSliderFill }
         }
         MouseArea {
             anchors.fill: parent

@@ -13,6 +13,7 @@ qt_add_qml_module(shelf-shell
         backend/screenshots.h backend/screenshots.cpp
         backend/settings.h backend/settings.cpp
         backend/folderstack.h backend/folderstack.cpp
+        backend/cclayout.h backend/cclayout.cpp
     QML_FILES
         Main.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
@@ -22,6 +23,7 @@ qt_add_qml_module(shelf-shell
         spotlight/Spotlight.qml spotlight/SearchPill.qml spotlight/GlassPanel.qml spotlight/Calculator.js
         controlcenter/ControlCenter.qml controlcenter/CCTile.qml controlcenter/CCWide.qml
         controlcenter/CCCircle.qml controlcenter/CCSlider.qml controlcenter/NowPlaying.qml
+        controlcenter/CCControl.qml controlcenter/CCGallery.qml
         notifications/NotificationCard.qml notifications/Banners.qml notifications/NotificationCenter.qml
         hud/Hud.qml
         switcher/Switcher.qml
@@ -68,6 +70,11 @@ if(BUILD_TESTING)
     set_target_properties(tst_folderstack PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_folderstack PRIVATE Qt6::Test Qt6::Qml Qt6::Gui)
     add_test(NAME shell-folderstack COMMAND tst_folderstack)
+    add_executable(tst_cclayout tests/tst_cclayout.cpp backend/cclayout.cpp)
+    target_include_directories(tst_cclayout PRIVATE backend)
+    set_target_properties(tst_cclayout PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_cclayout PRIVATE Qt6::Test Qt6::Qml)
+    add_test(NAME shell-cclayout COMMAND tst_cclayout)
     target_include_directories(tst_apps PRIVATE backend)
     set_target_properties(tst_apps PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_apps PRIVATE Qt6::Test Qt6::Qml Qt6::Gui)

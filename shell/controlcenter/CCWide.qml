@@ -10,6 +10,7 @@ Item {
     property string title
     property string subtitle
     property bool on: false
+    property int titleLines: 1   // generic controls (Recognize Music) wrap their title instead of eliding
     property color ink: Tokens.ccLabel
     property color ink2: Tokens.ccLabel
     signal toggled()
@@ -24,7 +25,7 @@ Item {
     }
     Column {
         anchors { left: circle.right; leftMargin: Tokens.controlCenterWideTitleGap; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-        Text { width: parent.width; text: m.title; font: Tokens.bodyStyleEmphasizedFont; color: m.ink; elide: Text.ElideRight }
+        Text { width: parent.width; text: m.title; font: Tokens.bodyStyleEmphasizedFont; color: m.ink; elide: Text.ElideRight; wrapMode: m.titleLines > 1 ? Text.Wrap : Text.NoWrap; maximumLineCount: m.titleLines }
         Text {
             width: parent.width; visible: !!m.subtitle; text: m.subtitle; wrapMode: Text.Wrap; maximumLineCount: 2
             font: Tokens.calloutStyleFont; color: m.ink2; elide: Text.ElideRight   // 12 pt, 13.5 pt pitch
