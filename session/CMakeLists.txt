@@ -24,3 +24,5 @@ install(FILES sddm/shelf.conf DESTINATION ${KDE_INSTALL_LIBDIR}/sddm/sddm.conf.d
 # that runs it in Shelf sessions only. Vendor dir keeps the user's ~/.config/fish untouched.
 install(FILES fastfetch/config.jsonc fastfetch/apple.txt DESTINATION ${KDE_INSTALL_DATADIR}/shelf/fastfetch)
 install(FILES fish/shelf.fish DESTINATION ${KDE_INSTALL_DATADIR}/fish/vendor_conf.d)
+# Zen Browser look (session/zen/README.md): copied into a profile only by the opt-in `shelf-zen install --apply`
+install(FILES zen/userChrome.css zen/user.js zen/README.md DESTINATION ${KDE_INSTALL_DATADIR}/shelf/zen)
