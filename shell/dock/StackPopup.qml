@@ -148,6 +148,7 @@ Window {
         onHeightChanged: Qt.callLater(pop.syncBlur)
         Capsule { id: gpanel; anchors.fill: parent; radius: Tokens.stackGridRadius }
         Canvas {   // the tail, in the panel's tint, pointing down at the tile
+            id: gtail
             readonly property real tipX: Math.max(Tokens.stackGridRadius, Math.min(grid.width - Tokens.stackGridRadius, pop.anchor.x - grid.x))
             x: tipX - Tokens.stackTailWidth / 2; y: grid.height - 0.5
             width: Tokens.stackTailWidth; height: Tokens.stackTailHeight
@@ -156,7 +157,7 @@ Window {
                 g.fillStyle = Qt.rgba(Tokens.glassTint.r, Tokens.glassTint.g, Tokens.glassTint.b, Math.min(0.94, Tokens.glassTint.a + 0.25))
                 g.beginPath(); g.moveTo(0, 0); g.lineTo(width, 0); g.lineTo(width / 2, height); g.closePath(); g.fill()
             }
-            Connections { target: Tokens; function onDarkChanged() { parent.requestPaint() } }
+            Connections { target: Tokens; function onDarkChanged() { gtail.requestPaint() } }
         }
         MouseArea { anchors.fill: parent }   // clicks inside don't close
         Text {

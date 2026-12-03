@@ -8,6 +8,9 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QStyleHints>
+
+#include <cmath>
 
 #include <KWindowShadow>
 
@@ -20,10 +23,11 @@ namespace t = shelf::tokens;
 namespace
 {
 
-// Gaussian-ish blur via three box passes on the alpha channel (same recipe as shelf-decoration's window shadow).
-void blurAlpha(QImage &img, int radius)
+// Gaussian blur of standard deviation sigma via three box passes on the alpha channel: a radius-r box has variance
+// r(r+1)/3, three passes r(r+1), so r = sigma (rounded). shelf-decoration mixes box widths to hit sigma exactly.
+void blurAlpha(QImage &img, float sigma)
 {
-    if (radius < 1)
+    if (sigma <= 0)
         return;
     const int w = img.width(), h = img.height();
     std::vector<float> a(size_t(w) * h), tmp(size_t(w) * h);
@@ -32,7 +36,7 @@ void blurAlpha(QImage &img, int radius)
         for (int x = 0; x < w; ++x)
             a[size_t(y) * w + x] = qAlpha(line[x]);
     }
-    const int r = std::max(1, int(std::lround(radius / 3.0)));
+    const int r = std::max(1, int(std::lround(std::sqrt(double(sigma) * sigma + 0.25) - 0.5)));
     auto pass = [&](std::vector<float> &src, std::vector<float> &dst, bool horizontal) {
         const int n = horizontal ? w : h, m = horizontal ? h : w;
         for (int j = 0; j < m; ++j) {
@@ -68,6 +72,7 @@ public:
     {
         connect(w, &QWindow::activeChanged, this, &WindowShadow::update);
         connect(w, &QWindow::visibleChanged, this, &WindowShadow::update);
+        connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] { m_dirty = true; update(); });
         update();
     }
 
@@ -77,11 +82,13 @@ private:
         if (!m_window->isVisible())
             return;
         const bool active = m_window->isActive() || !m_shadow;
-        if (m_shadow && m_active == active)
+        if (m_shadow && m_active == active && !m_dirty)
             return;
+        m_dirty = false;
         m_active = active;
         const auto &s = active ? t::shadow_active : t::shadow_inactive;
-        const int pad = int(std::ceil(s.blur + std::abs(s.y)));
+        const int pad = int(std::ceil(3 * s.sigma + std::abs(s.y)));
+        const bool dark = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
         const int c = int(std::ceil(t::windowRadius)) + 2;   // corner tile reaches this far inside the window
         const int inner = 2 * c + 1;                           // 1 px middle row/column for the edge tiles
         QImage img(inner + 2 * pad, inner + 2 * pad, QImage::Format_ARGB32_Premultiplied);
@@ -90,10 +97,10 @@ private:
             QPainter p(&img);
             p.setRenderHint(QPainter::Antialiasing);
             p.setPen(Qt::NoPen);
-            p.setBrush(QColor::fromRgbF(0, 0, 0, s.alpha));
+            p.setBrush(QColor::fromRgbF(0, 0, 0, dark ? s.alphaDark : s.alphaLight));
             p.drawRoundedRect(QRectF(pad, pad + s.y, inner, inner), t::windowRadius, t::windowRadius);
         }
-        blurAlpha(img, int(s.blur / 2));
+        blurAlpha(img, s.sigma);
         {
             QPainter p(&img);   // never show the shadow through the window's own (rounded) area
             p.setRenderHint(QPainter::Antialiasing);
@@ -128,6 +135,7 @@ private:
     QWindow *m_window;
     KWindowShadow *m_shadow = nullptr;
     bool m_active = true;
+    bool m_dirty = false;
 };
 
 // One System Settings window per session, like macOS: a second launch hands its --pane to the running one.
