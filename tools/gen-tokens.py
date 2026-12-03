@@ -222,7 +222,7 @@ def tile_radii(t: dict) -> list[tuple[str, float, float, list[float]]]:
     For each tile the first rule of its scope whose size matches wins; the k-th tile (top to bottom) a rule matches
     gets radii[k], the last value repeats, -1 = capsule. Unmatched tiles use min(surface radius, short side / 2).
     glass.tileRadii lists ordered any-size rules (Spotlight/Apps); shelf-cc's size-matched rules are derived here
-    from metrics.controlCenter (Now Playing 2x2, full-width sliders).
+    from metrics.controlCenter (Now Playing 2x2, full-width sliders, the edit-mode controls gallery panel).
     """
     rules = [(k, 0.0, 0.0, [float(x) for x in v])
              for k, v in t["glass"].get("tileRadii", {}).items() if not k.startswith("$")]
@@ -231,7 +231,8 @@ def tile_radii(t: dict) -> list[tuple[str, float, float, list[float]]]:
     np_side = 2 * cell + gap
     full = cols * cell + (cols - 1) * gap
     rules += [("shelf-cc", np_side, np_side, [float(cc["nowPlayingRadius"])]),
-              ("shelf-cc", full, cell, [float(cc["sliderRadius"])])]
+              ("shelf-cc", full, cell, [float(cc["sliderRadius"])]),
+              ("shelf-cc", float(cc["gallery"]["width"]), float(cc["gallery"]["height"]), [float(cc["gallery"]["radius"])])]
     for sc, _w, _h, radii in rules:
         if not 1 <= len(radii) <= 4:
             raise SystemExit(f"glass.tileRadii.{sc}: 1-4 radii expected, got {len(radii)}")

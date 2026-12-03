@@ -5,7 +5,9 @@ import ShelfShell
 
 // Control Center (IDEA.md 5.3). Golden Gate: no container panel; every module is its own clear-glass tile
 // floating under the menu bar. Grid 4 x 64 pt cells, 12 pt gaps, 14.5 pt right margin (SPEC-cc-menus-switcher.md 1).
-// White ink in both appearances. "Edit Controls" toggles edit mode: remove badges + two rows of empty slots.
+// White ink in both appearances. The layout comes from CCLayout (persisted JSON). "Edit Controls" enters edit mode
+// (ref -Control-Center-Edit.png): remove badges, two rows of empty slots, the controls gallery on the left; tiles
+// are dragged around (grid snapping on release) and gallery controls dragged in or clicked to add.
 // One full-screen "shelf-cc" surface below the menu bar: shelf-glass draws a rounded glass tile for every
 // separate rect of its blur region, and clicks outside the tiles close it.
 Window {
@@ -16,36 +18,67 @@ Window {
     title: "shelf-cc"
     visible: false
     readonly property color ink: Tokens.ccLabel
-    readonly property color ink2: Tokens.ccLabel   // subtitles are full white too
-    property bool editing: false
+    readonly property color ink2: Tokens.ccLabelSecondary
+    readonly property bool editing: CCLayout.editing
+    readonly property real step: Tokens.controlCenterCell + Tokens.controlCenterGap
+    // drag in progress (a tile or a gallery control): where the grid would snap it, {col,row,cols,rows} or null
+    property var dropTarget: null
     onEditingChanged: Qt.callLater(syncBlur)
+
+    Binding { target: CCLayout; property: "columns"; value: Tokens.controlCenterColumns }
+    Connections { target: CCLayout; function onItemsChanged() { Qt.callLater(cc.syncBlur) } }
 
     Component.onCompleted: {
         LayerShell.configure(cc, "shelf-cc", ["top", "bottom", "left", "right"], 0, "overlay", "exclusive")
         visible = Qt.binding(() => ShellState.controlCenterOpen)
     }
-    onVisibleChanged: if (visible) { syncBlur(); keys.forceActiveFocus(); appear.restart() } else editing = false
+    onVisibleChanged: if (visible) { syncBlur(); keys.forceActiveFocus(); appear.restart() } else CCLayout.editing = false
     function syncBlur() {
         const rects = []
         for (let i = 0; i < grid.children.length; ++i) {
             const t = grid.children[i]
-            if (t.isTile && t.visible) rects.push(Qt.rect(grid.x + t.x, grid.y + t.y, t.width, t.height))
+            if (t.isTile && t.visible) rects.push(Qt.rect(grid.x + t.x + (t.dragX || 0), grid.y + t.y + (t.dragY || 0), t.width, t.height))
+        }
+        if (gallery.visible) {
+            const g = Qt.rect(gallery.x, gallery.y, gallery.width, gallery.height)
+            rects.push(g)
+            // the dragged gallery proxy gets its own glass once it is clear of the panel (overlapping rects would
+            // merge into one blur group and lose their rounding)
+            if (proxy.visible && proxy.x > g.x + g.width) rects.push(Qt.rect(proxy.x, proxy.y, proxy.width, proxy.height))
         }
         LayerShell.setBlurRects(cc, rects)
+    }
+
+    // grid snapping: the cell a tile/proxy whose top-left is at (px, py) (window coordinates) lands on
+    function snapTarget(id, px, py, cols, rows) {
+        const c = Math.round((px - grid.x) / step), r = Math.round((py - grid.y) / step)
+        const cc0 = Math.max(0, Math.min(Tokens.controlCenterColumns - cols, c)), r0 = Math.max(0, r)
+        // same-size tile exactly there = swap
+        for (const it of CCLayout.items)
+            if (it.id !== id && it.col === cc0 && it.row === r0 && it.cols === cols && it.rows === rows && CCLayout.contains(id))
+                return { col: cc0, row: r0, cols: cols, rows: rows }
+        if (CCLayout.canPlace(id, cc0, r0)) return { col: cc0, row: r0, cols: cols, rows: rows }
+        const p = CCLayout.nearestFree(id, cc0, r0)
+        return p.x < 0 ? null : { col: p.x, row: p.y, cols: cols, rows: rows }
+    }
+    // a gallery drop counts only near the grid (its area incl. the empty edit rows, plus half a cell around it)
+    function overGrid(px, py, w, h) {
+        const cx = px + w / 2, cy = py + h / 2
+        return cx > grid.x - step / 2 && cx < grid.x + grid.width + step / 2
+            && cy > grid.y - step / 2 && cy < grid.y + (CCLayout.usedRows + Tokens.controlCenterEditEmptyRows) * step + step / 2
     }
 
     MouseArea { anchors.fill: parent; onPressed: ShellState.controlCenterOpen = false }
     Item {
         id: keys
         focus: true
-        Keys.onEscapePressed: if (cc.editing) cc.editing = false; else ShellState.controlCenterOpen = false
+        Keys.onEscapePressed: if (cc.editing) CCLayout.editing = false; else ShellState.controlCenterOpen = false
     }
 
     Item {
         id: grid
-        readonly property real step: Tokens.controlCenterCell + Tokens.controlCenterGap
-        width: Tokens.controlCenterColumns * step - Tokens.controlCenterGap
-        height: 9 * step
+        width: Tokens.controlCenterColumns * cc.step - Tokens.controlCenterGap
+        height: (CCLayout.usedRows + (cc.editing ? Tokens.controlCenterEditEmptyRows : 1)) * cc.step
         x: cc.width - width - Tokens.controlCenterRightMargin
         y: Tokens.controlCenterTopGap
         // the glass itself can't fade (compositor-side); content fades/scales in over it
@@ -55,85 +88,113 @@ Window {
             NumberAnimation { target: grid; property: "scale"; from: Tokens.popoverScaleFrom; to: 1; duration: Tokens.popoverDuration; easing.type: Easing.OutCubic }
         }
 
-        CCTile {
-            editing: cc.editing
-            col: 0; row: 1; cols: 2
-            CCWide {
-                symbol: "bluetooth"; title: "Bluetooth"; subtitle: SystemStatus.bluetoothOn ? "On" : "Off"
-                on: SystemStatus.bluetoothOn; ink: cc.ink; ink2: cc.ink2
-                onToggled: SystemStatus.setBluetoothOn(!SystemStatus.bluetoothOn)
-            }
-        }
-        CCTile {
-            editing: cc.editing
-            col: 0; row: 0; cols: 2
-            CCWide {
-                symbol: SystemStatus.wifiEnabled ? "wifi" : "wifi.slash"; title: "Wi-Fi"
-                subtitle: SystemStatus.wifiSsid || (SystemStatus.wifiEnabled ? "Not Connected" : "Off")
-                on: SystemStatus.wifiEnabled; ink: cc.ink; ink2: cc.ink2
-                onToggled: SystemStatus.setWifiEnabled(!SystemStatus.wifiEnabled)
-            }
-        }
-        CCTile {
-            editing: cc.editing
-            col: 2; row: 0; cols: 2; rows: 2; radius: Tokens.controlCenterNowPlayingRadius
-            NowPlaying { ink: cc.ink }
-        }
-        CCTile {
-            editing: cc.editing
-            col: 0; row: 2; cols: 2
-            CCWide { symbol: "airdrop"; title: "AirDrop"; subtitle: "Contacts Only"; on: true; ink: cc.ink; ink2: cc.ink2 }
-        }
-        CCTile { editing: cc.editing; col: 2; row: 2; CCCircle { symbol: "sidebar.left"; ink: cc.ink } }
-        CCTile { editing: cc.editing; col: 3; row: 2; CCCircle { symbol: "rectangle.on.rectangle"; ink: cc.ink } }
-        CCTile {
-            editing: cc.editing
-            col: 0; row: 3
-            CCCircle { symbol: "circle.lefthalf.filled"; ink: cc.ink; on: Tokens.dark; onToggled: ShellState.dark = !ShellState.dark }
-        }
-        CCTile { editing: cc.editing; col: 1; row: 3; CCCircle { symbol: "menubar.dock.rectangle"; ink: cc.ink } }
-        CCTile {
-            editing: cc.editing
-            col: 2; row: 3; cols: 2
-            CCWide { symbol: "moon.fill"; title: "Focus"; on: false; ink: cc.ink; ink2: cc.ink2 }
-        }
-        CCTile {
-            editing: cc.editing
-            col: 0; row: 4; cols: 4; radius: Tokens.controlCenterSliderRadius
-            CCSlider {
-                title: "Display"; leading: "sun.min"; trailing: "sun.max"; ink: cc.ink
-                value: SystemStatus.brightness; onMoved: (v) => SystemStatus.setBrightness(v)
-            }
-        }
-        CCTile {
-            id: soundTile
-            editing: cc.editing
-            col: 0; row: 5; cols: 4; radius: Tokens.controlCenterSliderRadius
-            CCSlider {
-                title: "Sound"; leading: "speaker.fill"; trailing: "speaker.wave.3.fill"; button: "airplayaudio"
-                ink: cc.ink
-                value: SystemStatus.volume; onMoved: (v) => SystemStatus.setVolume(v)
-            }
-        }
-        Repeater {   // edit mode: two more rows of empty 64 pt slots on the same pitch
-            model: cc.editing ? Tokens.controlCenterEditEmptyRows * Tokens.controlCenterColumns : 0
+        Repeater {   // edit mode: every free cell down to two rows below the last tile is an empty 64 pt slot
+            model: cc.editing ? CCLayout.freeCells(CCLayout.usedRows + Tokens.controlCenterEditEmptyRows) : []
             CCTile {
-                required property int index
-                col: index % Tokens.controlCenterColumns; row: 6 + Math.floor(index / Tokens.controlCenterColumns)
+                required property var modelData
+                col: modelData.col; row: modelData.row
                 hollow: true
                 Component.onCompleted: Qt.callLater(cc.syncBlur)
                 Component.onDestruction: Qt.callLater(cc.syncBlur)
             }
         }
+        Rectangle {   // snap target while dragging
+            visible: cc.dropTarget !== null
+            readonly property var t: cc.dropTarget || { col: 0, row: 0, cols: 1, rows: 1 }
+            x: t.col * cc.step; y: t.row * cc.step; z: 5
+            width: t.cols * cc.step - Tokens.controlCenterGap; height: t.rows * cc.step - Tokens.controlCenterGap
+            radius: t.cols === 2 && t.rows === 2 ? Tokens.controlCenterNowPlayingRadius
+                  : t.cols === Tokens.controlCenterColumns ? Tokens.controlCenterSliderRadius : Math.min(height / 2, Tokens.controlCenterCell / 2)
+            color: "transparent"
+            border.width: Tokens.controlCenterRimWidth * 4
+            border.color: Tokens.ccRim
+        }
+        Repeater {
+            model: CCLayout.items
+            CCTile {
+                id: tile
+                required property var modelData
+                controlId: modelData.id
+                col: modelData.col; row: modelData.row; cols: modelData.cols; rows: modelData.rows
+                editing: cc.editing
+                CCControl { controlId: tile.controlId; ink: cc.ink; ink2: cc.ink2 }
+                onRemoveRequested: { const id = controlId; Qt.callLater(() => CCLayout.remove(id)) }
+                onDragMoved: {
+                    cc.dropTarget = cc.snapTarget(controlId, grid.x + x + dragX, grid.y + y + dragY, cols, rows)
+                    cc.syncBlur()
+                }
+                onDropped: {
+                    const t = cc.dropTarget, id = controlId
+                    cc.dropTarget = null
+                    // commit after the release handler returns: the model change rebuilds this delegate
+                    if (t && (t.col !== col || t.row !== row)) Qt.callLater(() => CCLayout.move(id, t.col, t.row))
+                    else { dragging = false; dragX = 0; dragY = 0; Qt.callLater(cc.syncBlur) }
+                }
+            }
+        }
         CCTile {
-            editing: cc.editing
+            id: editButton
+            visible: !cc.editing
             fixedHeight: Tokens.controlCenterEditButtonHeight; widthOverride: Tokens.controlCenterEditButtonWidth
             removable: false
-            yOverride: (cc.editing ? (6 + Tokens.controlCenterEditEmptyRows) * step - Tokens.controlCenterGap
-                                   : soundTile.y + soundTile.height) + Tokens.controlCenterEditButtonGap
+            yOverride: CCLayout.usedRows * cc.step - Tokens.controlCenterGap + Tokens.controlCenterEditButtonGap
             onYChanged: Qt.callLater(cc.syncBlur)
-            Text { anchors.centerIn: parent; text: cc.editing ? "Done" : "Edit Controls"; font: Tokens.bodyStyleEmphasizedFont; color: cc.ink }
-            MouseArea { anchors.fill: parent; onClicked: cc.editing = !cc.editing }
+            onVisibleChanged: Qt.callLater(cc.syncBlur)
+            Text { anchors.centerIn: parent; text: "Edit Controls"; font: Tokens.bodyStyleEmphasizedFont; color: cc.ink }
+            MouseArea { anchors.fill: parent; onClicked: CCLayout.editing = true }
         }
+    }
+
+    CCGallery {
+        id: gallery
+        visible: cc.editing
+        x: grid.x - Tokens.controlCenterGalleryGap - width
+        y: Tokens.controlCenterGalleryTop
+        onVisibleChanged: Qt.callLater(cc.syncBlur)
+        onDone: CCLayout.editing = false
+        onAddRequested: (id) => CCLayout.add(id)
+        onDragStarted: (id, px, py, w, h) => {
+            const info = CCLayout.info(id)
+            proxy.controlId = id; proxy.cols = info.cols; proxy.rows = info.rows
+            proxy.grabX = w / 2; proxy.grabY = h / 2
+            proxy.x = px - proxy.grabX; proxy.y = py - proxy.grabY
+            proxy.visible = true
+        }
+        onDragMoved: (px, py) => {
+            proxy.x = px - proxy.grabX; proxy.y = py - proxy.grabY
+            cc.dropTarget = cc.overGrid(proxy.x, proxy.y, proxy.width, proxy.height)
+                ? cc.snapTarget(proxy.controlId, proxy.x, proxy.y, proxy.cols, proxy.rows) : null
+            cc.syncBlur()
+        }
+        onDragEnded: {
+            const t = cc.dropTarget, id = proxy.controlId
+            cc.dropTarget = null
+            proxy.visible = false
+            if (t) Qt.callLater(() => CCLayout.add(id, t.col, t.row))
+            Qt.callLater(cc.syncBlur)
+        }
+    }
+
+    // a gallery control being dragged towards the grid
+    Item {
+        id: proxy
+        visible: false
+        z: 20
+        property string controlId
+        property int cols: 1
+        property int rows: 1
+        property real grabX: 0
+        property real grabY: 0
+        width: cols * cc.step - Tokens.controlCenterGap
+        height: rows * cc.step - Tokens.controlCenterGap
+        readonly property real radius: cols === 2 && rows === 2 ? Tokens.controlCenterNowPlayingRadius
+                                     : cols === Tokens.controlCenterColumns ? Tokens.controlCenterSliderRadius : Math.min(height / 2, Tokens.controlCenterCell / 2)
+        Rectangle { anchors.fill: parent; radius: proxy.radius; color: Tokens.ccVeil }
+        GlassRim {
+            anchors.fill: parent; radius: proxy.radius
+            lightX: 0; lightY: -1; rimWidth: Tokens.controlCenterRimWidth * 2; glowWidth: 1; base: 0.0; strength: 1.0; glow: 0.0
+            color: Tokens.ccRim
+        }
+        CCControl { controlId: proxy.controlId; preview: true; ink: cc.ink; ink2: cc.ink2 }
     }
 }

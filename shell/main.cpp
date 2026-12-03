@@ -13,6 +13,7 @@
 #include <QTimer>
 
 #include "backend/appmenu.h"
+#include "backend/cclayout.h"
 #include "backend/notifications.h"
 #include "backend/shellstate.h"
 #include "providers.h"
@@ -124,7 +125,7 @@ int main(int argc, char *argv[])
     QCommandLineOption windowed(u"windowed"_s, u"Run surfaces as normal windows (development)."_s);
     QCommandLineOption grab(u"grab"_s, u"Save every surface as PNG into <dir> after 1.5 s, then exit (dev/visual tests)."_s, u"dir"_s);
     QCommandLineOption demo(u"demo"_s, u"Demo content (sample Now Playing etc.) for visual tests."_s);
-    QCommandLineOption open(u"open"_s, u"Open a surface at start: spotlight[:query] | apps[:category] | cc | nc | hud | menu:<name>."_s, u"what"_s);
+    QCommandLineOption open(u"open"_s, u"Open a surface at start: spotlight[:query] | apps[:category] | cc | cc-edit | nc | hud | menu:<name>."_s, u"what"_s);
     QCommandLineOption dark(u"dark"_s, u"Switch to Dark Mode (the default)."_s);
     QCommandLineOption light(u"light"_s, u"Switch to Light Mode."_s);
     p.addOptions({windowed, grab, demo, open, dark, light});
@@ -166,9 +167,11 @@ int main(int argc, char *argv[])
         state->setDark(false);
     if (p.isSet(open)) {
         const QString what = p.value(open);
-        QTimer::singleShot(300, state, [state, what] {
+        auto *ccLayout = engine.singletonInstance<CCLayout *>(u"ShelfShell"_s, u"CCLayout"_s);
+        QTimer::singleShot(300, state, [state, what, ccLayout] {
             if (what.startsWith(u"spotlight"_s)) state->ShowSpotlight(what.section(u':', 1));
             else if (what == u"cc"_s) state->setControlCenterOpen(true);
+            else if (what == u"cc-edit"_s) { state->setControlCenterOpen(true); if (ccLayout) ccLayout->setEditing(true); }
             else if (what == u"nc"_s) state->setNotificationCenterOpen(true);
             else if (what == u"hud"_s) state->ShowHud(u"volume"_s, 0.62);
             else if (what.startsWith(u"apps"_s)) { state->setAppsCategory(what.section(u':', 1)); state->setAppsOpen(true); }
