@@ -20,6 +20,8 @@ class ShellState : public QObject
     Q_PROPERTY(bool controlCenterOpen READ controlCenterOpen WRITE setControlCenterOpen NOTIFY controlCenterOpenChanged)
     Q_PROPERTY(bool switcherOpen READ switcherOpen NOTIFY switcherChanged)
     Q_PROPERTY(bool appsOpen READ appsOpen WRITE setAppsOpen NOTIFY appsOpenChanged)
+    // category to show when the Apps view opens (harness: --open apps:<category>); "" = all apps
+    Q_PROPERTY(QString appsCategory READ appsCategory WRITE setAppsCategory NOTIFY appsCategoryChanged)
     Q_PROPERTY(int switcherIndex READ switcherIndex WRITE setSwitcherIndex NOTIFY switcherChanged)
     Q_PROPERTY(bool notificationCenterOpen READ notificationCenterOpen WRITE setNotificationCenterOpen NOTIFY notificationCenterOpenChanged)
     // HUD (IDEA.md 5.13): kind "volume" | "brightness"; QML shows it for 1.5 s whenever hudSerial changes
@@ -55,6 +57,8 @@ public:
     bool switcherOpen() const { return m_switcher; }
     bool appsOpen() const { return m_apps; }
     void setAppsOpen(bool v) { if (v != m_apps) { if (v) CloseAll(); m_apps = v; Q_EMIT appsOpenChanged(); } }
+    QString appsCategory() const { return m_appsCategory; }
+    void setAppsCategory(const QString &c) { if (c != m_appsCategory) { m_appsCategory = c; Q_EMIT appsCategoryChanged(); } }
     int switcherIndex() const { return m_switcherIndex; }
     void setSwitcherIndex(int i) { if (i != m_switcherIndex) { m_switcherIndex = i; Q_EMIT switcherChanged(); } }
     // True while the Cmd (Meta) modifier is physically held; the switcher commits when it's released.
@@ -137,6 +141,7 @@ Q_SIGNALS:
     void stackAction(const QString &id, const QString &key, const QString &value);
     void spotlightOpenChanged();
     void spotlightQueryChanged();
+    void appsCategoryChanged();
     void controlCenterOpenChanged();
     void notificationCenterOpenChanged();
     void hudChanged();
@@ -164,6 +169,7 @@ private:
     bool m_nc = false;
     bool m_switcher = false;
     bool m_apps = false;
+    QString m_appsCategory;
     int m_switcherIndex = 0;
     QString m_hudKind;
     qreal m_hudValue = 0;

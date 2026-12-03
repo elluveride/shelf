@@ -321,6 +321,11 @@ void ShelfGlassEffect::updateBlurRegion(EffectWindow *w)
         for (const auto &s : shelf::tokens::glassSurfaces)
             if (scope.startsWith(QLatin1String(s.scope)))
                 data.tileRadius = s.radius < 0 ? 1e6 : s.radius;
+        data.tileRadii.clear();
+        for (const auto &tr : shelf::tokens::glassTileRadii)
+            if (tr.count > 0 && scope.startsWith(QLatin1String(tr.scope)))
+                for (int i = 0; i < tr.count; ++i)
+                    data.tileRadii.append(tr.radii[i]);
         if (!data.blurItem)
             data.blurItem = std::make_unique<BackgroundEffectItem>(w->windowItem());
         data.blurItem->setPixelsToExpandRepaintsBelowOpaqueRegions(m_expandSize);
@@ -598,8 +603,19 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
     QList<qreal> tileRadii;
     if (info.tiled) {
         tiles = groupTouching(blurShape.rects());
-        for (const RectF &t : tiles)
-            tileRadii.append(std::min(info.tileRadius, std::min(t.width(), t.height()) / 2.0));
+        if (!info.tileRadii.isEmpty()) // per-tile radii go top to bottom
+            std::stable_sort(tiles.begin(), tiles.end(), [](const RectF &a, const RectF &b) { return a.y() < b.y(); });
+        for (qsizetype i = 0; i < tiles.size(); ++i) {
+            const RectF &t = tiles[i];
+            const qreal half = std::min(t.width(), t.height()) / 2.0;
+            qreal r = info.tileRadius;
+            if (!info.tileRadii.isEmpty()) {
+                r = info.tileRadii[std::min(i, info.tileRadii.size() - 1)];
+                if (r < 0)
+                    r = half;
+            }
+            tileRadii.append(std::min(r, half));
+        }
     } else {
         RectF shapeRect = w->frameGeometry();
         if (info.shelfSurface && info.content && !info.content->isEmpty())
