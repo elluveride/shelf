@@ -4,6 +4,9 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QStandardPaths>
+#include <QVariantMap>
+
+#include <algorithm>
 
 static QString envOr(const char *var, const QString &fallback)
 {
@@ -52,6 +55,46 @@ QUrl AssetPaths::wallpaper(const QString &name, bool dark) const
     const QString ph = m_placeholders + QStringLiteral("/wallpapers/golden-gate-placeholder-")
                        + (dark ? QStringLiteral("dark") : QStringLiteral("light")) + QStringLiteral(".png");
     return QFileInfo::exists(ph) ? QUrl::fromLocalFile(ph) : QUrl();
+}
+
+static QString titleFor(const QString &name)
+{
+    // "golden-gate-bridge-night" -> "Golden Gate Bridge Night"
+    QStringList words = name.split(u'-', Qt::SkipEmptyParts);
+    for (QString &w : words)
+        w[0] = w[0].toUpper();
+    return words.join(u' ');
+}
+
+QVariantList AssetPaths::wallpapers() const
+{
+    QVariantList out;
+    bool haveDefault = false;
+    const QDir root(m_root + QStringLiteral("/wallpapers"));
+    QList<QPair<QString, QString>> sets;   // title, name
+    for (const QString &name : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+        sets.append({titleFor(name), name});
+    std::sort(sets.begin(), sets.end());
+    for (const auto &[title, name] : std::as_const(sets)) {
+        const QDir dir(root.filePath(name));
+        const QStringList frames = dir.entryList({QStringLiteral("*.png")}, QDir::Files, QDir::Name);
+        if (frames.isEmpty())
+            continue;
+        haveDefault = haveDefault || name == u"golden-gate";
+        out.append(QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("title"), title},
+                               {QStringLiteral("dynamic"), frames.size() > 1},
+                               {QStringLiteral("light"), QUrl::fromLocalFile(dir.filePath(frames.first()))},
+                               {QStringLiteral("dark"), QUrl::fromLocalFile(dir.filePath(frames.last()))}});
+    }
+    if (!haveDefault) {
+        const QUrl light = wallpaper(QStringLiteral("golden-gate"), false), dark = wallpaper(QStringLiteral("golden-gate"), true);
+        if (!light.isEmpty())
+            out.prepend(QVariantMap{{QStringLiteral("name"), QStringLiteral("golden-gate")},
+                                    {QStringLiteral("title"), QStringLiteral("Golden Gate")},
+                                    {QStringLiteral("dynamic"), light != dark},
+                                    {QStringLiteral("light"), light}, {QStringLiteral("dark"), dark}});
+    }
+    return out;
 }
 
 QString AssetPaths::appIconFile(const QString &name, int size) const

@@ -101,6 +101,22 @@ void FolderStack::loadOptions()
     Q_EMIT optionsChanged();
 }
 
+void FolderStack::reloadOptions()
+{
+    if (m_id.isEmpty())
+        return;
+    m_s.sync();
+    const QString g = QStringLiteral("Stacks/") + m_id + u'/';
+    const QString sort = m_s.value(g + QStringLiteral("sort"), QStringLiteral("added")).toString();
+    const QString display = m_s.value(g + QStringLiteral("display"), QStringLiteral("stack")).toString();
+    const QString view = m_s.value(g + QStringLiteral("view"), QStringLiteral("automatic")).toString();
+    if (sort == m_sort && display == m_display && view == m_view)
+        return;
+    beginResetModel();
+    loadOptions();
+    endResetModel();
+}
+
 void FolderStack::saveOption(const QString &key, const QString &value)
 {
     if (!m_id.isEmpty()) {

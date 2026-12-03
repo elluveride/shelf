@@ -19,13 +19,13 @@ qt_add_qml_module(shelf-shell
         menubar/MenuBar.qml menubar/MenuTitle.qml menubar/StatusButton.qml menubar/BatteryGlyph.qml
         menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js
         dock/Dock.qml dock/DockItem.qml dock/FileIcon.qml dock/DocIcon.qml dock/StackPile.qml dock/StackPopup.qml
-        spotlight/Spotlight.qml spotlight/Calculator.js
+        spotlight/Spotlight.qml spotlight/SearchPill.qml spotlight/GlassPanel.qml spotlight/Calculator.js
         controlcenter/ControlCenter.qml controlcenter/CCTile.qml controlcenter/CCWide.qml
         controlcenter/CCCircle.qml controlcenter/CCSlider.qml controlcenter/NowPlaying.qml
         notifications/NotificationCard.qml notifications/Banners.qml notifications/NotificationCenter.qml
         hud/Hud.qml
         switcher/Switcher.qml
-        apps/AppsView.qml apps/AppCell.qml apps/CategoryTile.qml
+        apps/AppsView.qml apps/AppCell.qml
         screenshot/RegionSelector.qml screenshot/Thumbnail.qml
         session/SessionDialog.qml
 )

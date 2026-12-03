@@ -4,9 +4,10 @@ import ShelfKit
 import ShelfShell
 import "Calculator.js" as Calc
 
-// Spotlight, "Search or Ask" (IDEA.md 5.4). Golden Gate with the assistant enabled: a near-black glass pill, same in
-// Light and Dark (ref 06, 07). Placed in the middle of the screen (owner preference over Golden Gate's top drop). Empty query shows the
-// category rows (Applications ⌘1, Files ⌘2, Actions ⌘3, Clipboard ⌘4).
+// Spotlight, "Search or Ask" (IDEA.md 5.4), Golden Gate layout (SPEC-spotlight-apps.md 1): a near-black search
+// pill and, 11pt below it, a separate medium-tint results panel (r36) that is only there when it has content.
+// Placed in the middle of the screen (owner preference over Golden Gate's 0.157 drop). Empty query: the scope rows
+// (Applications ⌘1, Files ⌘2, Actions ⌘3, Clipboard ⌘4). Typed: scope chips, then 62pt two-line result rows.
 Window {
     id: sp
     width: screen ? screen.width : 1440
@@ -15,28 +16,31 @@ Window {
     title: "shelf-spotlight"
     visible: false
 
-    readonly property color ink: Qt.rgba(1, 1, 1, 0.92)
-    readonly property color ink2: Qt.rgba(1, 1, 1, 0.55)
+    readonly property color ink2: Qt.rgba(1, 1, 1, Tokens.spotlightSubtitleAlpha)
+    readonly property var scopes: [
+        { kind: "category", name: "Applications", symbol: "app.store", key: "⌘1", cat: "apps" },
+        { kind: "category", name: "Files", symbol: "folder", key: "⌘2", cat: "files" },
+        { kind: "category", name: "Actions", symbol: "square.stack.3d.up", key: "⌘3", cat: "actions" },
+        { kind: "category", name: "Clipboard", symbol: "doc.on.clipboard", key: "⌘4", cat: "clipboard" }]
     property string category: ""
     property int current: 0
-    readonly property string query: field.text
+    readonly property string query: pill.text
+    readonly property bool typed: query.trim() !== ""
     readonly property var calc: Calc.evaluate(query)
     readonly property var results: {
-        if (query.trim() === "") {
-            return category ? [] : [
-                { kind: "category", name: "Applications", symbol: "app.connected", key: "⌘1", cat: "apps" },
-                { kind: "category", name: "Files", symbol: "folder", key: "⌘2", cat: "files" },
-                { kind: "category", name: "Actions", symbol: "square.stack.3d.up", key: "⌘3", cat: "actions" },
-                { kind: "category", name: "Clipboard", symbol: "doc.on.clipboard", key: "⌘4", cat: "clipboard" }]
-        }
+        if (!typed) return category ? [] : scopes
         const out = []
-        if (calc !== null) out.push({ kind: "calc", name: Calc.format(calc), detail: query.trim() + " =" })
+        if (calc !== null) out.push({ kind: "calc", name: Calc.format(calc), detail: "Calculator \u00b7 " + query.trim() + " =" })
         if (category === "" || category === "apps")
-            for (const a of AppsModel.search(query, 6)) out.push({ kind: "app", name: a.name, icon: a.icon, appId: a.appId })
+            for (const a of AppsModel.search(query, 6))
+                out.push({ kind: "app", name: a.name, icon: a.icon, appId: a.appId,
+                           detail: ["Application", a.category, a.comment].filter((s) => !!s).join(" \u00b7 ") })
         if (category === "")
             out.push({ kind: "ask", name: query.trim(), detail: "Ask Jarvis" })
         return out
     }
+    // typed state: per-scope chips at the top of the panel (no chips once a scope is chosen: it's the pill token)
+    readonly property bool showChips: typed && category === ""
     onResultsChanged: current = 0
 
     Component.onCompleted: {
@@ -45,17 +49,23 @@ Window {
     }
     onVisibleChanged: {
         if (visible) {
-            field.text = ShellState.spotlightQuery
+            pill.text = ShellState.spotlightQuery
             category = ""
-            field.forceActiveFocus()
+            pill.field.forceActiveFocus()
             syncBlur()
         }
     }
     Connections {
         target: ShellState
-        function onSpotlightQueryChanged() { field.text = ShellState.spotlightQuery }
+        function onSpotlightQueryChanged() { pill.text = ShellState.spotlightQuery }
     }
-    function syncBlur() { LayerShell.setBlurRect(sp, shape.x, shape.y, shape.width, shape.height) }
+    function syncBlur() {
+        const r = [Qt.rect(pill.x, pill.y, pill.width, pill.height)]
+        if (panel.visible && panel.height > 0) r.push(Qt.rect(panel.x, panel.y, panel.width, panel.height))
+        LayerShell.setBlurRects(sp, r)
+    }
+    onWidthChanged: syncBlur()
+    onHeightChanged: syncBlur()
 
     function activate(i) {
         const r = results[i]
@@ -70,97 +80,75 @@ Window {
     TextEdit { id: clip; visible: false }
     MouseArea { anchors.fill: parent; onPressed: ShellState.spotlightOpen = false }
 
-    Item {
-        id: shape
+    SearchPill {
+        id: pill
         x: Math.round((sp.width - width) / 2)
-        // centred: field top at topFraction of the screen height, results grow downward from it
+        // centred: pill top at topFraction of the screen height, the panel grows downward from it
         y: Math.round(sp.height * Tokens.spotlightTopFraction)
-        width: Tokens.spotlightWidth
-        height: Tokens.spotlightHeight + (list.count ? list.height + 8 : 0)
-        onHeightChanged: sp.syncBlur()
-        Behavior on height { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-
-        Capsule {
-            anchors.fill: parent
-            radius: Tokens.spotlightHeight / 2
-            tint: Qt.rgba(Tokens.spotlightTint[0] / 255, Tokens.spotlightTint[1] / 255, Tokens.spotlightTint[2] / 255,
-                          Tokens.reduceTransparency ? 0.97 : Tokens.spotlightTintAlpha)
-            border.color: Qt.rgba(1, 1, 1, 0.16)
+        token: { const m = { apps: "Applications", files: "Files", actions: "Actions", clipboard: "Clipboard" }; return m[sp.category] || "" }
+        trailing: "mic"
+        onKeyPressed: (e) => {
+            if (e.key === Qt.Key_Escape) {
+                if (pill.text) pill.text = ""
+                else if (sp.category) sp.category = ""
+                else ShellState.spotlightOpen = false
+                e.accepted = true
+            } else if (e.key === Qt.Key_Up) { sp.current = Math.max(0, sp.current - 1); e.accepted = true }
+            else if (e.key === Qt.Key_Down) { sp.current = Math.min(sp.results.length - 1, sp.current + 1); e.accepted = true }
+            else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { sp.activate(sp.current); e.accepted = true }
+            else if (e.key === Qt.Key_Backspace && !pill.text && sp.category) { sp.category = ""; e.accepted = true }
+            else if ((e.modifiers & Qt.MetaModifier) && e.key >= Qt.Key_1 && e.key <= Qt.Key_4) {
+                sp.category = ["apps", "files", "actions", "clipboard"][e.key - Qt.Key_1]
+                e.accepted = true
+            }
         }
+    }
+
+    GlassPanel {
+        id: panel
+        x: pill.x
+        y: pill.y + pill.height + Tokens.spotlightPanelGap
+        width: Tokens.spotlightWidth
+        visible: sp.results.length > 0
+        readonly property real rowsTop: sp.showChips ? Tokens.spotlightChipTop + Tokens.spotlightChipHeight + Tokens.spotlightChipRowGap
+                                                     : Tokens.spotlightPanelPadding
+        height: visible ? Math.min(Tokens.spotlightPanelMaxHeight, rowsTop + list.contentHeight + Tokens.spotlightPanelPadding) : 0
+        onHeightChanged: sp.syncBlur()
+        onVisibleChanged: sp.syncBlur()
         MouseArea { anchors.fill: parent }
 
-        Item {
-            id: bar
-            width: parent.width
-            height: Tokens.spotlightHeight
-            Rectangle {   // category chip
-                id: chip
-                visible: sp.category !== ""
-                anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
-                width: visible ? chipText.implicitWidth + 18 : 0
-                height: 24; radius: 12
-                color: Qt.rgba(1, 1, 1, 0.14)
-                Text {
-                    id: chipText
-                    anchors.centerIn: parent
-                    text: { const m = { apps: "Applications", files: "Files", actions: "Actions", clipboard: "Clipboard" }; return m[sp.category] || "" }
-                    font: Tokens.subheadlineStyleEmphasizedFont
-                    color: sp.ink
-                }
-            }
-            TextInput {
-                id: field
-                anchors { left: chip.visible ? chip.right : parent.left; leftMargin: chip.visible ? 8 : 22
-                          right: mic.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                font.family: Tokens.fontFamily
-                font.pixelSize: 20
-                font.letterSpacing: -0.45
-                color: sp.ink
-                selectionColor: Tokens.accent
-                cursorDelegate: Rectangle { width: 2; color: "#7fd3ff"; radius: 1 }
-                clip: true
-                Text {
-                    anchors.fill: parent
-                    verticalAlignment: Text.AlignVCenter
-                    visible: !field.text && !field.preeditText
-                    text: "Search or Ask"
-                    font: field.font
-                    color: sp.ink2
-                }
-                Keys.onEscapePressed: {
-                    if (text) text = ""
-                    else if (sp.category) sp.category = ""
-                    else ShellState.spotlightOpen = false
-                }
-                Keys.onUpPressed: sp.current = Math.max(0, sp.current - 1)
-                Keys.onDownPressed: sp.current = Math.min(sp.results.length - 1, sp.current + 1)
-                Keys.onReturnPressed: sp.activate(sp.current)
-                Keys.onEnterPressed: sp.activate(sp.current)
-                Keys.onPressed: (e) => {
-                    if (e.key === Qt.Key_Backspace && !text && sp.category) { sp.category = ""; e.accepted = true }
-                    if ((e.modifiers & Qt.MetaModifier) && e.key >= Qt.Key_1 && e.key <= Qt.Key_4) {
-                        sp.category = ["apps", "files", "actions", "clipboard"][e.key - Qt.Key_1]
-                        e.accepted = true
+        Row {   // scope chips (typed state)
+            id: chips
+            visible: sp.showChips
+            x: Tokens.spotlightChipInset; y: Tokens.spotlightChipTop
+            spacing: Tokens.spotlightChipGap
+            Repeater {
+                model: sp.scopes
+                Rectangle {
+                    required property var modelData
+                    width: chipText.implicitWidth + 2 * Tokens.spotlightChipPadding
+                    height: Tokens.spotlightChipHeight
+                    radius: height / 2
+                    color: Qt.rgba(1, 1, 1, chipMa.pressed ? Tokens.spotlightChipFillAlpha + 0.08 : Tokens.spotlightChipFillAlpha)
+                    Text {
+                        id: chipText
+                        anchors.centerIn: parent
+                        text: parent.modelData.name
+                        font: Tokens.title3StyleFont
+                        color: Qt.rgba(1, 1, 1, 0.95)
                     }
+                    MouseArea { id: chipMa; anchors.fill: parent; onClicked: { sp.category = parent.modelData.cat; pill.field.forceActiveFocus() } }
                 }
             }
-            SFSymbol {
-                id: mic
-                anchors { right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
-                name: "mic.fill"; color: sp.ink2; pointSize: 15
-            }
         }
-        Rectangle {
-            visible: list.count > 0
-            anchors { left: parent.left; right: parent.right; top: bar.bottom; leftMargin: 16; rightMargin: 16 }
-            height: 1; color: Qt.rgba(1, 1, 1, 0.10)
-        }
+
         ListView {
             id: list
-            anchors { left: parent.left; right: parent.right; top: bar.bottom; topMargin: 4; leftMargin: 8; rightMargin: 8 }
-            height: Math.min(contentHeight, Tokens.spotlightResultsMaxHeight)
+            anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: panel.rowsTop
+                      bottom: parent.bottom; bottomMargin: Tokens.spotlightPanelPadding }
             interactive: contentHeight > height
             clip: true
+            spacing: sp.typed ? Tokens.spotlightRowPitch - Tokens.spotlightRowHeight : 0
             model: sp.results
             currentIndex: sp.current
             delegate: Item {
@@ -168,55 +156,66 @@ Window {
                 required property var modelData
                 required property int index
                 width: list.width
-                height: modelData.kind === "calc" ? 52 : Tokens.spotlightRowHeight + 4
+                height: modelData.kind === "category" ? Tokens.spotlightScopeRowHeight : Tokens.spotlightRowHeight
                 readonly property bool hot: sp.current === index && modelData.kind !== "category"
+                readonly property bool twoLine: !!modelData.detail
                 Rectangle {
-                    anchors.fill: parent; anchors.margins: 1
-                    radius: 9
-                    color: r.hot ? Qt.rgba(1, 1, 1, 0.14) : "transparent"
+                    anchors { fill: parent; leftMargin: Tokens.spotlightPanelPadding; rightMargin: Tokens.spotlightPanelPadding }
+                    radius: Tokens.spotlightHighlightRadius
+                    color: r.hot ? Qt.rgba(1, 1, 1, Tokens.spotlightHighlightAlpha) : "transparent"
                 }
-                Item {
+                Item {   // 36pt icon-art slot, 26pt from the panel edge
                     id: lead
-                    anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                    width: 22; height: 22
-                    SFSymbol {
-                        anchors.centerIn: parent
-                        visible: r.modelData.kind === "category" || r.modelData.kind === "ask"
-                        name: r.modelData.kind === "ask" ? "jarvis" : (r.modelData.symbol || "")
-                        color: sp.ink2; pointSize: 14
-                    }
+                    x: Tokens.spotlightRowIconX
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Tokens.spotlightRowIconArt; height: width
                     AppIcon {
                         anchors.centerIn: parent
                         visible: r.modelData.kind === "app"
                         name: r.modelData.kind === "app" ? r.modelData.icon : ""
-                        size: 24
+                        size: Tokens.spotlightRowIcon
+                    }
+                    SFSymbol {
+                        anchors.centerIn: parent
+                        visible: r.modelData.kind === "category" || r.modelData.kind === "ask"
+                        name: r.modelData.kind === "ask" ? "jarvis" : (r.modelData.symbol || "")
+                        color: r.modelData.kind === "ask" ? "white" : sp.ink2
+                        pointSize: r.modelData.kind === "ask" ? 24 : 16
                     }
                     Text {
                         anchors.centerIn: parent
                         visible: r.modelData.kind === "calc"
-                        text: "="; font: Tokens.title3StyleEmphasizedFont; color: sp.ink2
+                        text: "="; font: Tokens.title1StyleFont; color: sp.ink2
                     }
                 }
-                Column {
-                    anchors { left: lead.right; leftMargin: 12; right: key.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                    Text {
-                        visible: r.modelData.kind === "calc"
-                        text: r.modelData.detail || ""
-                        font: Tokens.caption1StyleFont; color: sp.ink2
-                    }
-                    Text {
-                        width: parent.width
-                        elide: Text.ElideRight
-                        text: r.modelData.name + (r.modelData.kind === "ask" ? "  \u2013 Ask Jarvis" : "")
-                        font: r.modelData.kind === "calc" ? Tokens.title2StyleFont : Tokens.bodyStyleFont
-                        color: sp.ink
-                    }
+                FontMetrics { id: tfm; font: Tokens.title2StyleFont }
+                Text {   // title: cap top 14pt below the row top (two-line), centred otherwise
+                    id: title
+                    x: Tokens.spotlightRowTitleX
+                    y: Math.ceil(r.twoLine ? 14 - (tfm.ascent - 0.705 * Tokens.title2StyleFont.pixelSize) : (r.height - height) / 2)
+                    width: (key.visible ? key.x - 12 : r.width - Tokens.spotlightRowIconX) - x
+                    elide: Text.ElideRight
+                    text: r.modelData.name
+                    font: Tokens.title2StyleFont
+                    color: "white"
+                }
+                FontMetrics { id: sfm; font: Tokens.title3StyleFont }
+                Text {   // subtitle: baseline 22pt below the title baseline
+                    visible: r.twoLine
+                    x: title.x
+                    y: title.y + tfm.ascent + 22 - sfm.ascent
+                    width: title.width
+                    elide: Text.ElideRight
+                    text: r.modelData.detail || ""
+                    font: Tokens.title3StyleFont
+                    color: sp.ink2
                 }
                 Text {
                     id: key
-                    anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
-                    text: r.modelData.key || (r.hot && r.modelData.kind === "app" ? "\u21A9" : "")
-                    font: Tokens.bodyFont; color: sp.ink2
+                    visible: !!r.modelData.key
+                    anchors { right: parent.right; rightMargin: Tokens.spotlightRowIconX; verticalCenter: parent.verticalCenter }
+                    text: r.modelData.key || ""
+                    font: Tokens.title3StyleFont; color: sp.ink2
                 }
                 MouseArea {
                     anchors.fill: parent

@@ -124,7 +124,7 @@ int main(int argc, char *argv[])
     QCommandLineOption windowed(u"windowed"_s, u"Run surfaces as normal windows (development)."_s);
     QCommandLineOption grab(u"grab"_s, u"Save every surface as PNG into <dir> after 1.5 s, then exit (dev/visual tests)."_s, u"dir"_s);
     QCommandLineOption demo(u"demo"_s, u"Demo content (sample Now Playing etc.) for visual tests."_s);
-    QCommandLineOption open(u"open"_s, u"Open a surface at start: spotlight[:query] | cc | nc | hud | menu:<name>."_s, u"what"_s);
+    QCommandLineOption open(u"open"_s, u"Open a surface at start: spotlight[:query] | apps[:category] | cc | nc | hud | menu:<name>."_s, u"what"_s);
     QCommandLineOption dark(u"dark"_s, u"Switch to Dark Mode (the default)."_s);
     QCommandLineOption light(u"light"_s, u"Switch to Light Mode."_s);
     p.addOptions({windowed, grab, demo, open, dark, light});
@@ -171,7 +171,7 @@ int main(int argc, char *argv[])
             else if (what == u"cc"_s) state->setControlCenterOpen(true);
             else if (what == u"nc"_s) state->setNotificationCenterOpen(true);
             else if (what == u"hud"_s) state->ShowHud(u"volume"_s, 0.62);
-            else if (what.startsWith(u"apps"_s)) state->setAppsOpen(true);
+            else if (what.startsWith(u"apps"_s)) { state->setAppsCategory(what.section(u':', 1)); state->setAppsOpen(true); }
             else if (what.startsWith(u"menu:"_s)) state->setOpenMenu(what.section(u':', 1));
             else if (what.startsWith(u"stack:"_s)) state->OpenStack(what.section(u':', 1));
             else if (what.startsWith(u"stackmenu:"_s)) state->DockMenu(what.section(u':', 1));

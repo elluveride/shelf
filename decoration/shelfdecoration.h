@@ -8,6 +8,7 @@
 #include <KDecoration3/DecorationShadow>
 
 #include <QColor>
+#include <QVariantAnimation>
 #include <QVariantList>
 
 namespace KDecoration3 { class DecorationButtonGroup; }
@@ -29,8 +30,9 @@ public:
     bool lightsHovered() const { return m_lightsHovered; }
     void setLightsHovered(bool hovered);
 
-    // Shared with tests: the shadow image for a preset (cached per params).
-    static QImage renderShadow(float radius, float offsetY, float blur, float alpha, QMarginsF *padding);
+    // Shared with tests: the shadow image for a preset. sigma is the Gaussian standard deviation (pt);
+    // padding = ceil(3 sigma + |offsetY|) on every side.
+    static QImage renderShadow(float radius, float offsetY, float sigma, float alpha, QMarginsF *padding);
 
 private:
     void updateLayout();
@@ -48,6 +50,11 @@ public:
     Button(KDecoration3::DecorationButtonType type, Decoration *decoration, QObject *parent = nullptr);
     Button(QObject *parent, const QVariantList &args); // plugin factory entry (KCM previews)
     void paint(QPainter *painter, const QRectF &repaintArea) override;
+
+private:
+    // Hover grows only the pointed light (hoverScale, ~130 ms in / 100 ms out); all three show glyphs.
+    QVariantAnimation *m_scaleAnim = nullptr;
+    qreal m_scale = 1.0;
 };
 
 } // namespace Shelf

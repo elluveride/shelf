@@ -1,7 +1,8 @@
 #!/bin/bash
 # Full-shell visual scenarios under headless KWin (--virtual) with shelf-glass + shelf-decoration.
 #   tools/dev/kwin-shot.sh <build-dir> <out-dir> <scenario>... [-- shelf-shell args]
-# scenario: desktop | spotlight[:query] | cc | menu:<name> | dark-* (prefix: dark mode) ; one PNG each.
+# scenario: desktop | spotlight[:query] | cc | menu:<name> | settings[:<pane>] | dark-*/light-* (prefix) ; one PNG each.
+# settings[:<pane>] also starts System Settings on that pane once the shell is up (SHOT_SETTINGS_WAIT s, default 3).
 # Needs placeholders (tools/placeholders.py) or an asset pack. Touches nothing outside <out-dir>.
 set -u
 [ -e /dev/dri/renderD128 ] || modprobe vgem 2>/dev/null || true
@@ -39,10 +40,11 @@ export XDG_DATA_DIRS="$OUT/data:$OUT/prefix/share:${XDG_DATA_DIRS:-/usr/local/sh
 for sc in "${SCEN[@]}"; do
   args=(); name=${sc//[^A-Za-z0-9_-]/_}; s=$sc
   case $s in dark-*) args+=(--dark); s=${s#dark-};; light-*) args+=(--light); s=${s#light-};; esac
-  notify=0; kate=""
+  notify=0; kate=""; settings=""
+  case $s in settings) settings=appearance;; settings:*) settings=${s#settings:};; esac
   case $s in kate|switcher|kate-dockmenu|kate-mc|kate-expose|kate-mc-spaces) kate=open;; kate-menu*) kate=${s#kate-menu}; kate=${kate#:}; kate=${kate:-1};; esac
-  case $s in kate*) ;; switcher) ;; shot3) ;; dockmenu) ;; restart) ;; mc) ;; apps) args+=(--open apps);; apps:*) args+=(--open "$s");; banner) notify=1;; nc) notify=1; args+=(--open nc);; desktop) ;; app) ;; *) args+=(--open "$s");; esac
-  dbus-run-session -- bash -c '
+  case $s in kate*) ;; settings*) ;; switcher) ;; shot3) ;; dockmenu) ;; restart) ;; mc) ;; apps) args+=(--open apps);; apps:*) args+=(--open "$s");; banner) notify=1;; nc) notify=1; args+=(--open nc);; desktop) ;; app) ;; *) args+=(--open "$s");; esac
+  SHOT_SETTINGS="$settings" dbus-run-session -- bash -c '
     OUT=$0; SRC=$1; BUILD=$2; NAME=$3; W=$4; H=$5; APP=$6; NOTIFY=$7; KATE=$8; shift 8
     kwin_wayland --virtual --width $W --height $H --socket shot > "$OUT/kwin-$NAME.log" 2>&1 &
     KP=$!
@@ -65,6 +67,12 @@ for sc in "${SCEN[@]}"; do
         gdbus call --session --dest org.shelf.Shell --object-path /Shell --method org.shelf.Shell.OpenMenuAt "$KATE" > "$OUT/menuat-$NAME.txt" 2>&1
         sleep 1
       fi
+    fi
+    if [ -n "${SHOT_SETTINGS:-}" ]; then
+      sleep 1
+      "$OUT/prefix/bin/shelf-settings" --pane "$SHOT_SETTINGS" > "$OUT/settings-$NAME.log" 2>&1 &
+      STP=$!
+      sleep "${SHOT_SETTINGS_WAIT:-3}"
     fi
     [ "$APP" = 1 ] && { sleep 1.5; /usr/lib/qt6/bin/qml "$SRC/tools/dev/glass-apps.qml" > "$OUT/app-$NAME.log" 2>&1 & }
     sleep 4; sleep "${SHOT_DELAY:-0}"   # SHOT_DELAY: extra settle time on a loaded box (slow first frame)
@@ -98,8 +106,9 @@ for sc in "${SCEN[@]}"; do
     python3 "$SRC/tools/dev/kwin-capture.py" "$OUT/$NAME.png" > "$OUT/cap-$NAME.txt" 2>&1
     [ -n "${FIP:-}" ] && wait "$FIP" 2>/dev/null
     if ! kill -0 $SP 2>/dev/null; then wait $SP; echo "SHELL DIED (exit $?)" >> "$OUT/cap-$NAME.txt"; fi
-    [ -n "${KTP:-}" ] && kill $KTP 2>/dev/null; kill $SP 2>/dev/null; sleep 0.3; kill $KP
+    [ -n "${KTP:-}" ] && kill $KTP 2>/dev/null; [ -n "${STP:-}" ] && kill $STP 2>/dev/null; kill $SP 2>/dev/null; sleep 0.3; kill $KP
   ' "$OUT" "$SRC" "$BUILD" "$name" "$W" "$H" "$(case $s in app|switcher|kate-mc|kate-expose|kate-mc-spaces) echo 1;; *) echo 0;; esac)" "$notify" "$kate" "${args[@]}" "${EXTRA[@]}"
   echo "$name: $(tr '\n' ' ' < "$OUT/cap-$name.txt")"
   grep -E "qrc:|Error|error|TypeError|ReferenceError|not a type|Cannot" "$OUT/shell-$name.log" | sort -u | head -12
+  [ -f "$OUT/settings-$name.log" ] && grep -E "qrc:|Error|error|TypeError|ReferenceError|not a type|Cannot|warning" "$OUT/settings-$name.log" | sort -u | head -12
 done

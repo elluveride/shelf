@@ -320,10 +320,18 @@ void ShelfGlassEffect::updateBlurRegion(EffectWindow *w)
         data.shelfSurface = shelf;
         data.tiled = shelf && isTiledScope(scope);
         data.tileRadius = 0;
-        data.scope = scope;
         for (const auto &s : shelf::tokens::glassSurfaces)
             if (scope.startsWith(QLatin1String(s.scope)))
                 data.tileRadius = s.radius < 0 ? 1e6 : s.radius;
+        data.tileRules.clear();
+        for (const auto &tr : shelf::tokens::glassTileRadii) {
+            if (tr.count <= 0 || !scope.startsWith(QLatin1String(tr.scope)))
+                continue;
+            GlassWindowData::TileRule rule{tr.width, tr.height, {}};
+            for (int i = 0; i < tr.count; ++i)
+                rule.radii.append(tr.radii[i]);
+            data.tileRules.append(rule);
+        }
         if (!data.blurItem)
             data.blurItem = std::make_unique<BackgroundEffectItem>(w->windowItem());
         data.blurItem->setPixelsToExpandRepaintsBelowOpaqueRegions(m_expandSize);
@@ -601,13 +609,25 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
     QList<qreal> tileRadii;
     if (info.tiled) {
         tiles = groupTouching(blurShape.rects());
+        if (!info.tileRules.isEmpty()) // rule indices count tiles top to bottom
+            std::stable_sort(tiles.begin(), tiles.end(), [](const RectF &a, const RectF &b) {
+                return a.y() < b.y() - 0.5 || (std::abs(a.y() - b.y()) <= 0.5 && a.x() < b.x());
+            });
+        QList<qsizetype> ruleHits(info.tileRules.size(), 0);
         for (const RectF &t : tiles) {
-            qreal r = std::min(info.tileRadius, std::min(t.width(), t.height()) / 2.0);
-            for (const auto &o : shelf::tokens::glassTileRadii) // non-capsule tiles (CC Now Playing, sliders)
-                if (info.scope.startsWith(QLatin1String(o.scope)) && std::abs(t.width() - o.width) < 1.0
-                    && std::abs(t.height() - o.height) < 1.0)
-                    r = o.radius;
-            tileRadii.append(r);
+            const qreal half = std::min(t.width(), t.height()) / 2.0;
+            qreal r = info.tileRadius;
+            for (qsizetype k = 0; k < info.tileRules.size(); ++k) {
+                const auto &rule = info.tileRules[k];
+                const bool anySize = rule.width <= 0 || rule.height <= 0;
+                if (!anySize && (std::abs(t.width() - rule.width) >= 1.0 || std::abs(t.height() - rule.height) >= 1.0))
+                    continue;
+                r = rule.radii[std::min(ruleHits[k]++, rule.radii.size() - 1)];
+                if (r < 0)
+                    r = half;
+                break;
+            }
+            tileRadii.append(std::min(r, half));
         }
     } else {
         RectF shapeRect = w->frameGeometry();
