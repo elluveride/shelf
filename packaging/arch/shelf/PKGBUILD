@@ -1,9 +1,8 @@
 # Maintainer: Tanner Campbell
 # Split package for the Shelf desktop. Built from the local checkout (private repo, never published).
-# Packages: shelfkit, shelf-shell, shelf-kwin, shelf-session, shelf-themes, shelf-terminal, shelf-tools, shelf-keyd
-# + meta shelf-desktop.
+# Packages: toolkit, shell/session/themes/kwin, first-party apps, tools, keyd + meta shelf-desktop.
 pkgbase=shelf
-pkgname=(shelfkit shelf-shell shelf-kwin shelf-session shelf-themes shelf-terminal shelf-tools shelf-keyd shelf-desktop)
+pkgname=(shelfkit shelf-shell shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-finder shelf-calculator shelf-quicklook shelf-tools shelf-keyd shelf-desktop)
 pkgver=0.1.0
 pkgrel=1
 arch=(x86_64)
@@ -11,7 +10,7 @@ url="https://example.invalid/shelf"   # private
 license=(custom:private)
 makedepends=(cmake extra-cmake-modules ninja python python-pillow qt6-base qt6-declarative qt6-tools qt6-svg qt6-wayland qt6-shadertools
              plasma-wayland-protocols layer-shell-qt kwin kdecoration kglobalaccel kwindowsystem vulkan-headers
-             kparts konsole python-fonttools)
+             kparts konsole kio solid python-fonttools)
 checkdepends=(keyd nodejs)
 source=()
 _src="$(git -C "$startdir" rev-parse --show-toplevel 2>/dev/null || realpath "$startdir/../../..")"
@@ -96,6 +95,37 @@ package_shelf-terminal() {
         /usr/share/shelf/fastfetch /usr/share/fish/vendor_conf.d/shelf.fish
 }
 
+package_shelf-settings() {
+  pkgdesc="Shelf System Settings (macOS 27 Golden Gate layout)"
+  depends=(shelfkit qt6-declarative kwindowsystem)
+  _install_component
+  _take /usr/bin/shelf-settings /usr/share/applications/org.shelf.settings.desktop
+}
+
+package_shelf-finder() {
+  pkgdesc="Shelf Finder (KIO file manager with macOS 27 Golden Gate UI)"
+  depends=(shelfkit qt6-declarative kwindowsystem kio solid)
+  _install_component
+  _take /usr/bin/shelf-finder /usr/share/applications/org.shelf.finder.desktop
+}
+
+package_shelf-calculator() {
+  pkgdesc="Shelf Calculator (macOS 27 Basic calculator)"
+  depends=(shelfkit qt6-declarative kwindowsystem)
+  _install_component
+  _take /usr/bin/shelf-calculator /usr/share/applications/org.shelf.calculator.desktop
+}
+
+package_shelf-quicklook() {
+  pkgdesc="Shelf Quick Look preview service"
+  depends=(shelfkit qt6-declarative kwindowsystem)
+  optdepends=('qt6-webengine: PDF preview support' 'qt6-multimedia: video and audio previews'
+              'syntax-highlighting: code syntax highlighting' 'kio: thumbnail previews and file metadata'
+              'kimageformats: HEIC/AVIF/JXL image previews')
+  _install_component
+  _take /usr/bin/shelf-quicklook /usr/share/dbus-1/services/org.shelf.QuickLook1.service
+}
+
 package_shelf-tools() {
   pkgdesc="shelf-assets importer and GPU switch helpers"
   depends=(python python-pillow python-numpy)   # placeholders.py draws the FOSS stand-in assets
@@ -117,7 +147,7 @@ package_shelf-keyd() {
 
 package_shelf-desktop() {
   pkgdesc="Shelf desktop meta-package"
-  depends=(shelfkit shelf-shell shelf-kwin shelf-session shelf-themes shelf-terminal shelf-tools shelf-keyd fish fastfetch
+  depends=(shelfkit shelf-shell shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-finder shelf-calculator shelf-quicklook shelf-tools shelf-keyd fish fastfetch
            kwin plasma-workspace kscreenlocker sddm xdg-desktop-portal-kde polkit-kde-agent
            networkmanager-qt bluez-qt pulseaudio-qt powerdevil kscreen baloo kio-extras
            flatpak poppler-qt6 libheif keyd ddcutil kvantum mesa vulkan-nouveau)
