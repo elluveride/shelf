@@ -64,4 +64,7 @@ if(BUILD_TESTING)
     # KIO won't trash files on tmpfs, and /tmp is tmpfs on Arch: keep the test's temp dirs on the build disk.
     file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/test-tmp)
     set_tests_properties(finder-core PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/test-tmp")
+    # name order must not depend on the build user's locale (makepkg over ssh/sudo often runs with LANG=C)
+    add_test(NAME finder-core-c-locale COMMAND tst_finder names model bigFolder)
+    set_tests_properties(finder-core-c-locale PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/test-tmp;LANG=C;LC_ALL=C")
 endif()

@@ -13,12 +13,7 @@
 
 static QCollator &collator()
 {
-    static QCollator c = [] {
-        QCollator k;
-        k.setNumericMode(true);
-        k.setCaseSensitivity(Qt::CaseInsensitive);
-        return k;
-    }();
+    static QCollator c = FinderUtil::nameCollator();
     return c;
 }
 

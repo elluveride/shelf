@@ -1,5 +1,6 @@
 #pragma once
 // Pure helpers behind Finder's text and naming rules (unit-tested in tests/tst_finder.cpp).
+#include <QCollator>
 #include <QDateTime>
 #include <QString>
 #include <QStringList>
@@ -29,5 +30,8 @@ QList<QUrl> pathChain(const QUrl &url);
 bool validFileName(const QString &name);
 // Natural (numeric-aware, case-insensitive) name order, like Finder: "file 2" < "file 10".
 bool naturalLess(const QString &a, const QString &b);
+// QCollator for Finder name order ("file 2" < "file 10", case-insensitive). In the C/POSIX locale (cron, ssh, makepkg
+// under sudo) Qt's collator ignores numeric mode, so that falls back to English collation.
+QCollator nameCollator();
 
 } // namespace FinderUtil

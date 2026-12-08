@@ -150,14 +150,20 @@ bool validFileName(const QString &name)
     return !t.isEmpty() && !t.contains(u'/') && t != u"." && t != u"..";
 }
 
+QCollator nameCollator()
+{
+    QLocale l;
+    if (l.language() == QLocale::C)
+        l = QLocale(QLocale::English, QLocale::UnitedStates);
+    QCollator k(l);
+    k.setNumericMode(true);
+    k.setCaseSensitivity(Qt::CaseInsensitive);
+    return k;
+}
+
 bool naturalLess(const QString &a, const QString &b)
 {
-    static thread_local QCollator c = [] {
-        QCollator k;
-        k.setNumericMode(true);
-        k.setCaseSensitivity(Qt::CaseInsensitive);
-        return k;
-    }();
+    static thread_local QCollator c = nameCollator();
     const int r = c.compare(a, b);
     return r != 0 ? r < 0 : a < b;
 }
