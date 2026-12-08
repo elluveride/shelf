@@ -86,7 +86,7 @@ package_shelf-session() {
   _install_component
   _take /usr/bin/startshelf /usr/bin/shelf-firstrun /usr/share/wayland-sessions/shelf.desktop /usr/lib/sddm \
         /usr/lib/systemd/user/shelf-shell.service /usr/lib/systemd/user/shelf-agent.service \
-        /usr/lib/systemd/user/shelf-session-cleanup.service \
+        /usr/lib/systemd/user/shelf-session-cleanup.service /usr/lib/systemd/user/plasma-workspace.target.wants \
         /usr/lib/systemd/user/plasma-plasmashell.service.d /usr/lib/systemd/user/plasma-krunner.service.d \
         /etc/xdg/shelf/kwinrc /etc/xdg/shelf/kdeglobals
 }

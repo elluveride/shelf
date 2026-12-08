@@ -15,6 +15,15 @@ install(FILES ${SHELF_GEN_DIR}/colorschemes/ShelfDark.colors DESTINATION ${KDE_I
 install(FILES shelf.desktop DESTINATION ${KDE_INSTALL_DATADIR}/wayland-sessions)
 install(FILES systemd/shelf-shell.service systemd/shelf-agent.service systemd/shelf-session-cleanup.service
         DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR})
+# Enable the shell and the env cleanup for every user, as packages do (WantedBy alone does nothing until enabled;
+# both units are gated on SHELF_SESSION=1, so Plasma/Hyprland sessions skip them). shelf-agent isn't built yet: not enabled.
+foreach(_unit shelf-shell.service shelf-session-cleanup.service)
+    install(CODE "
+        set(_wants \"\$ENV{DESTDIR}${KDE_INSTALL_FULL_SYSTEMDUSERUNITDIR}/plasma-workspace.target.wants\")
+        file(MAKE_DIRECTORY \"\${_wants}\")
+        file(CREATE_LINK ../${_unit} \"\${_wants}/${_unit}\" SYMBOLIC)
+        message(STATUS \"Enabled: \${_wants}/${_unit}\")")
+endforeach()
 install(FILES systemd/plasma-plasmashell.service.d/shelf.conf
         DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR}/plasma-plasmashell.service.d)
 install(FILES systemd/plasma-krunner.service.d/shelf.conf

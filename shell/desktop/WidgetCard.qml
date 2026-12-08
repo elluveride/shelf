@@ -29,9 +29,11 @@ Item {
     readonly property bool weather: kind === "weather"
     readonly property bool solid: kind === "calendar"
 
-    // colours the content draws with (one place, so dimmed / full colour / Light / Dark stay consistent)
+    // colours the content draws with (one place, so dimmed / full colour / Light / Dark stay consistent).
+    // Exposed as a property: an id alone isn't reachable as card.look from the content components below.
+    readonly property QtObject look: lookColours
     QtObject {
-        id: look
+        id: lookColours
         readonly property bool dimmed: card.dimmed
         readonly property color ink: card.dimmed || card.weather ? Tokens.widgetDimInk : Tokens.widgetInk
         readonly property color inkSecondary: card.dimmed || card.weather ? Tokens.widgetDimInkSecondary : Tokens.widgetInkSecondary
