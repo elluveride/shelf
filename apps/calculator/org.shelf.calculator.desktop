@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Calculator
+GenericName=Calculator
+Comment=Basic arithmetic, the macOS way
+Exec=shelf-calculator
+TryExec=shelf-calculator
+Icon=accessories-calculator
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.shelf.calculator
+Categories=Qt;Utility;Calculator;
+Keywords=calc;math;arithmetic;

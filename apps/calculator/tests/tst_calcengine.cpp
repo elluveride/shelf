@@ -1,0 +1,434 @@
+// Calculator engine: macOS 27 Calculator Basic-mode behaviour (see calcengine.h for the rules).
+#include <QSignalSpy>
+#include <QTest>
+
+#include "calcengine.h"
+
+using namespace Qt::StringLiterals;
+
+class TestCalcEngine : public QObject
+{
+    Q_OBJECT
+
+    // run a key sequence on a fresh engine and return the display
+    static QString run(const QString &keys)
+    {
+        CalcEngine e;
+        e.input(keys);
+        return e.display();
+    }
+
+private Q_SLOTS:
+    void startsAtZero()
+    {
+        CalcEngine e;
+        QCOMPARE(e.display(), u"0"_s);
+        QVERIFY(!e.canBackspace());
+        QVERIFY(e.activeOperator().isEmpty());
+    }
+
+    void typing_data()
+    {
+        QTest::addColumn<QString>("keys");
+        QTest::addColumn<QString>("display");
+        QTest::newRow("single") << u"7"_s << u"7"_s;
+        QTest::newRow("leading zeros") << u"0007"_s << u"7"_s;
+        QTest::newRow("zero stays") << u"000"_s << u"0"_s;
+        QTest::newRow("grouping 4") << u"1234"_s << u"1,234"_s;
+        QTest::newRow("grouping 7") << u"1234567"_s << u"1,234,567"_s;
+        QTest::newRow("nine digits max") << u"1234567890123"_s << u"123,456,789"_s;
+        QTest::newRow("decimal") << u"3.14"_s << u"3.14"_s;
+        QTest::newRow("leading point") << u".5"_s << u"0.5"_s;
+        QTest::newRow("trailing point shown") << u"12."_s << u"12."_s;
+        QTest::newRow("trailing zeros shown") << u"1.500"_s << u"1.500"_s;
+        QTest::newRow("second point ignored") << u"1.2.3"_s << u"1.23"_s;
+        QTest::newRow("grouping with decimals") << u"12345.67"_s << u"12,345.67"_s;
+        QTest::newRow("decimal digit cap") << u"0.1234567899"_s << u"0.12345678"_s;
+        QTest::newRow("point after nine digits") << u"123456789.1"_s << u"123,456,789"_s;
+    }
+    void typing()
+    {
+        QFETCH(QString, keys);
+        QFETCH(QString, display);
+        QCOMPARE(run(keys), display);
+    }
+
+    void arithmetic_data()
+    {
+        QTest::addColumn<QString>("keys");
+        QTest::addColumn<QString>("display");
+        QTest::newRow("add") << u"2+3="_s << u"5"_s;
+        QTest::newRow("sub") << u"2-3="_s << u"-1"_s;
+        QTest::newRow("mul") << u"6*7="_s << u"42"_s;
+        QTest::newRow("div") << u"1/4="_s << u"0.25"_s;
+        QTest::newRow("float noise hidden") << u".1+.2="_s << u"0.3"_s;
+        QTest::newRow("thirds") << u"2/3="_s << u"0.66666667"_s;
+        QTest::newRow("one third back") << u"1/3*3="_s << u"1"_s;
+        QTest::newRow("big grouping") << u"999999*999="_s << u"998,999,001"_s;
+        QTest::newRow("negative result grouping") << u"0-1234567="_s << u"-1,234,567"_s;
+        QTest::newRow("decimals rounded to nine digits") << u"10/7="_s << u"1.42857143"_s;
+        QTest::newRow("large int part fewer decimals") << u"1000000/7="_s << u"142,857.143"_s;
+        QTest::newRow("typed trailing point") << u"5.="_s << u"5"_s;
+    }
+    void arithmetic()
+    {
+        QFETCH(QString, keys);
+        QFETCH(QString, display);
+        QCOMPARE(run(keys), display);
+    }
+
+    void precedence_data()
+    {
+        QTest::addColumn<QString>("keys");
+        QTest::addColumn<QString>("display");
+        QTest::newRow("mul before add") << u"2+3*4="_s << u"14"_s;
+        QTest::newRow("div before sub") << u"10-6/2="_s << u"7"_s;
+        QTest::newRow("left to right same level") << u"8/4/2="_s << u"1"_s;
+        QTest::newRow("sub left assoc") << u"10-4-3="_s << u"3"_s;
+        QTest::newRow("mixed") << u"1+2*3-4/2="_s << u"5"_s;
+        QTest::newRow("chain of products") << u"2+3*4*5="_s << u"62"_s;
+        QTest::newRow("product then sum") << u"2*3+4*5="_s << u"26"_s;
+        // the display shows the running value at each operator
+        QTest::newRow("pending add shows operand") << u"2+3*"_s << u"3"_s;
+        QTest::newRow("reduced product shows") << u"2*3+"_s << u"6"_s;
+        QTest::newRow("full reduce at +") << u"2+3*4+"_s << u"14"_s;
+        QTest::newRow("operator shows left value") << u"12+"_s << u"12"_s;
+    }
+    void precedence()
+    {
+        QFETCH(QString, keys);
+        QFETCH(QString, display);
+        QCOMPARE(run(keys), display);
+    }
+
+    void operatorReplacement()
+    {
+        QCOMPARE(run(u"2+*3="_s), u"6"_s);
+        QCOMPARE(run(u"2*+3="_s), u"5"_s);
+        QCOMPARE(run(u"9-+1="_s), u"10"_s);
+        // replacing x by + reduces the pending sum: 2 + 3 x -> 2 + 3 + = 5 +
+        CalcEngine e;
+        e.input(u"2+3*"_s);
+        QCOMPARE(e.activeOperator(), u"*"_s);
+        e.op(u"+"_s);
+        QCOMPARE(e.display(), u"5"_s);
+        QCOMPARE(e.activeOperator(), u"+"_s);
+        e.input(u"1="_s);
+        QCOMPARE(e.display(), u"6"_s);
+    }
+
+    void activeOperator()
+    {
+        CalcEngine e;
+        e.input(u"5*"_s);
+        QCOMPARE(e.activeOperator(), u"*"_s);
+        e.input(u"3"_s);
+        QVERIFY(e.activeOperator().isEmpty());   // highlight ends when the next number starts
+        e.op(QString(QChar(0x00F7)));               // the key labels work too
+        QCOMPARE(e.activeOperator(), u"/"_s);
+        e.op(u"x"_s);
+        QCOMPARE(e.activeOperator(), u"*"_s);
+        e.op(QString(QChar(0x2212)));
+        QCOMPARE(e.activeOperator(), u"-"_s);
+        e.equals();
+        QVERIFY(e.activeOperator().isEmpty());
+    }
+
+    void repeatedEquals_data()
+    {
+        QTest::addColumn<QString>("keys");
+        QTest::addColumn<QString>("display");
+        QTest::newRow("add repeats") << u"2+3==="_s << u"11"_s;
+        QTest::newRow("sub repeats") << u"10-2=="_s << u"6"_s;
+        QTest::newRow("mul repeats") << u"2*3=="_s << u"18"_s;
+        QTest::newRow("div repeats") << u"100/2=="_s << u"25"_s;
+        QTest::newRow("square with =") << u"5*="_s << u"25"_s;
+        QTest::newRow("double with =") << u"4+="_s << u"8"_s;
+        QTest::newRow("repeat on new entry") << u"2+3=10="_s << u"13"_s;
+        QTest::newRow("last op repeats after precedence") << u"2+3*4=="_s << u"56"_s;
+        QTest::newRow("lone equals") << u"7="_s << u"7"_s;
+        QTest::newRow("equals on zero") << u"="_s << u"0"_s;
+    }
+    void repeatedEquals()
+    {
+        QFETCH(QString, keys);
+        QFETCH(QString, display);
+        QCOMPARE(run(keys), display);
+    }
+
+    void continueAfterResult()
+    {
+        QCOMPARE(run(u"2+3=*2="_s), u"10"_s);   // operator continues with the result
+        QCOMPARE(run(u"2+3=7"_s), u"7"_s);      // a digit starts a new number
+        QCOMPARE(run(u"2+3=7+1="_s), u"8"_s);
+        QCOMPARE(run(u"2+3=.5"_s), u"0.5"_s);
+    }
+
+    void percent_data()
+    {
+        QTest::addColumn<QString>("keys");
+        QTest::addColumn<QString>("display");
+        QTest::newRow("plain") << u"50%"_s << u"0.5"_s;
+        QTest::newRow("percent of addend") << u"200+10%"_s << u"20"_s;
+        QTest::newRow("add percent") << u"200+10%="_s << u"220"_s;
+        QTest::newRow("subtract percent") << u"80-25%="_s << u"60"_s;
+        QTest::newRow("multiply percent") << u"50*10%"_s << u"0.1"_s;
+        QTest::newRow("multiply percent result") << u"50*10%="_s << u"5"_s;
+        QTest::newRow("divide percent") << u"50/10%="_s << u"500"_s;
+        QTest::newRow("percent of result") << u"2+3=%"_s << u"0.05"_s;
+        QTest::newRow("percent of reduced left") << u"2*50+10%"_s << u"10"_s;
+        QTest::newRow("percent with no entry") << u"50+%"_s << u"25"_s;
+        QTest::newRow("double percent") << u"5%%"_s << u"0.0005"_s;
+    }
+    void percent()
+    {
+        QFETCH(QString, keys);
+        QFETCH(QString, display);
+        QCOMPARE(run(keys), display);
+    }
+
+    void negate_data()
+    {
+        QTest::addColumn<QString>("keys");
+        QTest::addColumn<QString>("display");
+        QTest::newRow("entry") << u"5n"_s << u"-5"_s;
+        QTest::newRow("twice") << u"5nn"_s << u"5"_s;
+        QTest::newRow("before digits") << u"n"_s << u"-0"_s;
+        QTest::newRow("then digits") << u"n7"_s << u"-7"_s;
+        QTest::newRow("keeps typing") << u"12n3"_s << u"-123"_s;
+        QTest::newRow("decimal") << u"1.5n"_s << u"-1.5"_s;
+        QTest::newRow("after operator") << u"5*n"_s << u"-0"_s;
+        QTest::newRow("after operator then digit") << u"5*n2="_s << u"-10"_s;
+        QTest::newRow("result") << u"2+3=n"_s << u"-5"_s;
+        QTest::newRow("result then op") << u"2+3=n+1="_s << u"-4"_s;
+        QTest::newRow("grouped") << u"1234567n"_s << u"-1,234,567"_s;
+        QTest::newRow("zero result is not -0") << u"0n="_s << u"0"_s;
+    }
+    void negate()
+    {
+        QFETCH(QString, keys);
+        QFETCH(QString, display);
+        QCOMPARE(run(keys), display);
+    }
+
+    void backspace()
+    {
+        QCOMPARE(run(u"123b"_s), u"12"_s);
+        QCOMPARE(run(u"1bb"_s), u"0"_s);
+        QCOMPARE(run(u"1.5b"_s), u"1."_s);
+        QCOMPARE(run(u"1.5bb"_s), u"1"_s);
+        QCOMPARE(run(u"5nb"_s), u"0"_s);
+        QCOMPARE(run(u"12345b+1="_s), u"1,235"_s);
+        QCOMPARE(run(u"2+3=b"_s), u"5"_s);   // results can't be edited
+        QCOMPARE(run(u"4+b"_s), u"4"_s);     // nothing typed yet
+    }
+
+    void deleteOrClearKey()
+    {
+        CalcEngine e;
+        QVERIFY(!e.canBackspace());   // shows AC
+        e.input(u"12"_s);
+        QVERIFY(e.canBackspace());    // shows Delete
+        e.deleteOrClear();
+        QCOMPARE(e.display(), u"1"_s);
+        e.deleteOrClear();
+        QCOMPARE(e.display(), u"0"_s);
+        QVERIFY(!e.canBackspace());
+        e.input(u"5+3"_s);
+        e.deleteOrClear();            // deletes the 3
+        QCOMPARE(e.display(), u"0"_s);
+        e.deleteOrClear();            // now AC: the pending 5 + is gone
+        e.input(u"2="_s);
+        QCOMPARE(e.display(), u"2"_s);
+        e.input(u"+"_s);
+        QVERIFY(!e.canBackspace());
+    }
+
+    void clearEntryKeepsPending()
+    {
+        QCOMPARE(run(u"5+3c2="_s), u"7"_s);
+        QCOMPARE(run(u"5*3c="_s), u"0"_s);
+        QCOMPARE(run(u"2+3*4c5="_s), u"17"_s);
+        QCOMPARE(run(u"5+3a2="_s), u"2"_s);   // AC forgets everything
+        QCOMPARE(run(u"2+3=a="_s), u"0"_s);   // ... including the repeat
+    }
+
+    void escapeIsClearThenAllClear()
+    {
+        CalcEngine e;
+        e.input(u"5+3"_s);
+        e.escape();                       // C: entry only
+        QCOMPARE(e.display(), u"0"_s);
+        e.input(u"2="_s);
+        QCOMPARE(e.display(), u"7"_s);
+        e.input(u"+4"_s);
+        e.escape();
+        e.escape();                       // second Esc: AC
+        e.input(u"1="_s);
+        QCOMPARE(e.display(), u"1"_s);
+        e.input(u"2+3="_s);
+        e.escape();                       // clears the result
+        QCOMPARE(e.display(), u"0"_s);
+    }
+
+    void divisionByZero()
+    {
+        CalcEngine e;
+        e.input(u"5/0="_s);
+        QCOMPARE(e.display(), u"Error"_s);
+        QVERIFY(e.error());
+        e.input(u"+=%nb*"_s);                  // operators and functions do nothing in Error
+        QCOMPARE(e.display(), u"Error"_s);
+        e.input(u"7"_s);                       // a digit starts over
+        QVERIFY(!e.error());
+        QCOMPARE(e.display(), u"7"_s);
+        QCOMPARE(run(u"0/0="_s), u"Error"_s);
+        QCOMPARE(run(u"1+5/0+"_s), u"Error"_s);   // caught while reducing at an operator
+        QCOMPARE(run(u"5/0=a"_s), u"0"_s);
+        QCOMPARE(run(u"5/0=c"_s), u"0"_s);
+        QCOMPARE(run(u"5/0=e"_s), u"0"_s);
+        QCOMPARE(run(u"5/0=.5"_s), u"0.5"_s);
+        QCOMPARE(run(u"5/0=n%b"_s), u"Error"_s);
+        QCOMPARE(run(u"2/0="_s), u"Error"_s);
+        QCOMPARE(run(u"4/2=0/="_s), u"Error"_s);   // 0 / 0 via repeat
+    }
+
+    void overflowIsError()
+    {
+        CalcEngine e;
+        e.paste(u"1e300"_s);
+        e.input(u"*"_s);
+        e.paste(u"1e300"_s);
+        e.equals();
+        QCOMPARE(e.display(), u"Error"_s);
+    }
+
+    void format_data()
+    {
+        QTest::addColumn<double>("value");
+        QTest::addColumn<QString>("display");
+        QTest::newRow("zero") << 0.0 << u"0"_s;
+        QTest::newRow("negative zero") << -0.0 << u"0"_s;
+        QTest::newRow("int") << 42.0 << u"42"_s;
+        QTest::newRow("grouped") << 1234567.0 << u"1,234,567"_s;
+        QTest::newRow("nine digits") << 999999999.0 << u"999,999,999"_s;
+        QTest::newRow("rounds into exponent") << 999999999.7 << u"1e9"_s;
+        QTest::newRow("1e9") << 1e9 << u"1e9"_s;
+        QTest::newRow("exponent mantissa") << 1234567890.0 << u"1.234568e9"_s;
+        QTest::newRow("exponent two digits") << 1.5e12 << u"1.5e12"_s;
+        QTest::newRow("exponent rounding") << 123456789012.0 << u"1.23457e11"_s;
+        QTest::newRow("exponent carry") << 9.9999999e15 << u"1e16"_s;
+        QTest::newRow("negative exponent big") << -2.5e10 << u"-2.5e10"_s;
+        QTest::newRow("small fixed") << 0.00012345 << u"0.00012345"_s;
+        QTest::newRow("small rounded") << 0.000123456789 << u"0.00012346"_s;
+        QTest::newRow("smallest fixed") << 1e-8 << u"0.00000001"_s;
+        QTest::newRow("tiny exponent") << 5e-9 << u"5e-9"_s;
+        QTest::newRow("tiny exponent mantissa") << 1.23456789e-12 << u"1.23457e-12"_s;
+        QTest::newRow("negative fraction") << -0.75 << u"-0.75"_s;
+        QTest::newRow("pi") << 3.14159265358979 << u"3.14159265"_s;
+        QTest::newRow("int part limits decimals") << 12345.6789123 << u"12,345.6789"_s;
+        QTest::newRow("infinity") << qInf() << u"Error"_s;
+        QTest::newRow("nan") << qQNaN() << u"Error"_s;
+    }
+    void format()
+    {
+        QFETCH(double, value);
+        QFETCH(QString, display);
+        CalcEngine e;
+        QCOMPARE(e.format(value), display);
+    }
+
+    void exponentResults()
+    {
+        QCOMPARE(run(u"123456789*10="_s), u"1.234568e9"_s);
+        QCOMPARE(run(u"999999999+1="_s), u"1e9"_s);
+        QCOMPARE(run(u"1/3/100000000/1000="_s), u"3.33333e-12"_s);
+        QCOMPARE(run(u"99999*99999*99999="_s), u"9.9997e14"_s);
+    }
+
+    void fullPrecisionKept()
+    {
+        // the display rounds, the value used for the next step doesn't
+        QCOMPARE(run(u"2/3*3="_s), u"2"_s);
+        QCOMPARE(run(u"10/3-3="_s), u"0.33333333"_s);
+        QCOMPARE(run(u"123456789*10/10="_s), u"123,456,789"_s);
+    }
+
+    void locale()
+    {
+        CalcEngine e;
+        e.setGroupSeparator(u"."_s);
+        e.setDecimalPoint(u","_s);
+        e.input(u"1234567.5"_s);
+        QCOMPARE(e.display(), u"1.234.567,5"_s);
+        QCOMPARE(e.copyText(), u"1234567,5"_s);
+        e.input(u"*1000="_s);
+        QCOMPARE(e.display(), u"1,234568e9"_s);
+        QVERIFY(e.paste(u"2.500,25"_s));
+        QCOMPARE(e.display(), u"2.500,25"_s);
+    }
+
+    void copy()
+    {
+        CalcEngine e;
+        e.input(u"1234567.25"_s);
+        QCOMPARE(e.copyText(), u"1234567.25"_s);
+        e.input(u"*1000="_s);
+        QCOMPARE(e.copyText(), u"1.234567e9"_s);
+        e.input(u"a5/0="_s);
+        QCOMPARE(e.copyText(), u"Error"_s);
+    }
+
+    void paste_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<bool>("ok");
+        QTest::addColumn<QString>("display");
+        QTest::newRow("int") << u"42"_s << true << u"42"_s;
+        QTest::newRow("grouped") << u"1,234,567"_s << true << u"1,234,567"_s;
+        QTest::newRow("spaces and newline") << u"  3.5\n"_s << true << u"3.5"_s;
+        QTest::newRow("negative") << u"-12"_s << true << u"-12"_s;
+        QTest::newRow("unicode minus") << QString(QChar(0x2212)) + u"7"_s << true << u"-7"_s;
+        QTest::newRow("leading zeros") << u"007"_s << true << u"7"_s;
+        QTest::newRow("long becomes value") << u"12345678901"_s << true << u"1.23457e10"_s;
+        QTest::newRow("exponent") << u"2.5e3"_s << true << u"2,500"_s;
+        QTest::newRow("text rejected") << u"hello"_s << false << u"0"_s;
+        QTest::newRow("empty rejected") << u""_s << false << u"0"_s;
+        QTest::newRow("inf rejected") << u"inf"_s << false << u"0"_s;
+    }
+    void paste()
+    {
+        QFETCH(QString, text);
+        QFETCH(bool, ok);
+        QFETCH(QString, display);
+        CalcEngine e;
+        QCOMPARE(e.paste(text), ok);
+        QCOMPARE(e.display(), display);
+    }
+
+    void pasteIsAnOperand()
+    {
+        CalcEngine e;
+        e.input(u"10+"_s);
+        QVERIFY(e.paste(u"5"_s));
+        e.input(u"="_s);
+        QCOMPARE(e.display(), u"15"_s);
+        QVERIFY(e.paste(u"12"_s));
+        e.input(u"3"_s);   // a short paste stays editable
+        QCOMPARE(e.display(), u"123"_s);
+        e.input(u"5/0="_s);
+        QVERIFY(e.paste(u"8"_s));   // paste recovers from Error
+        QCOMPARE(e.display(), u"8"_s);
+    }
+
+    void changedSignal()
+    {
+        CalcEngine e;
+        QSignalSpy spy(&e, &CalcEngine::changed);
+        e.input(u"1+2="_s);
+        QCOMPARE(spy.count(), 4);
+    }
+};
+
+QTEST_GUILESS_MAIN(TestCalcEngine)
+#include "tst_calcengine.moc"
