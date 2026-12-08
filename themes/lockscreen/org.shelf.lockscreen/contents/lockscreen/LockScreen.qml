@@ -5,8 +5,7 @@ import QtCore
 // PLASMA_DEFAULT_SHELL (startshelf sets it). Context from the greeter: authenticator (PamAuthenticators),
 // kscreenlocker_userName, kscreenlocker_userImage. Any QML error here makes kscreenlocker fall back to its
 // built-in locker, so a broken theme can't lock the owner out.
-// First the clock only; a key press or click reveals the avatar and password pill (macOS), which hide again
-// after 15 s idle.
+// The avatar, name and password hint stay visible while idle; hovering or typing reveals the field.
 Item {
     id: root
     // magic properties/signals kscreenlocker looks for
@@ -25,33 +24,60 @@ Item {
     readonly property bool hasAuth: typeof authenticator !== "undefined" && authenticator !== null
     readonly property string userName: typeof kscreenlocker_userName !== "undefined" ? kscreenlocker_userName : ""
     readonly property string userImage: typeof kscreenlocker_userImage !== "undefined" ? kscreenlocker_userImage : ""
+    property bool authStarted: false
+
+    Settings {
+        id: lockPreferences
+        category: "LockScreen"
+        location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation) + "/shelf/shell.conf"
+    }
+
+    function booleanPreference(key, fallback) {
+        const value = lockPreferences.value(key, fallback)
+        if (typeof value === "string")
+            return value.toLowerCase() === "true" || value === "1"
+        return value === true || value === 1
+    }
+
+    Component.onCompleted: {
+        ui.largeClockVisible = booleanPreference("clockVisible", true)
+        ui.clockWeight = lockPreferences.value("clockWeight", "light")
+        ui.showLockScreenMessage = booleanPreference("messageEnabled", false)
+        ui.lockScreenMessage = lockPreferences.value("message", "")
+    }
+
+    function startAuthentication() {
+        if (!authStarted && hasAuth) {
+            authStarted = true
+            authenticator.startAuthenticating()
+        }
+    }
 
     function reveal() {
-        if (!ui.revealed) {
+        if (!ui.revealed)
             ui.revealed = true
-            if (hasAuth) authenticator.startAuthenticating()
-        }
+        startAuthentication()
         ui.focusField()
-        idle.restart()
     }
 
     LoginScreen {
         id: ui
+        objectName: "lockLoginUi"
         anchors.fill: parent
         // shelf-shell keeps this symlink pointing at the current wallpaper
         wallpaper: StandardPaths.writableLocation(StandardPaths.GenericCacheLocation) + "/shelf/lock-wallpaper"
         users: [{ name: root.userName, realName: root.userName, icon: root.userImage }]
-        revealed: false
+        revealed: true
         busy: root.hasAuth && authenticator.busy
-        onSubmitted: (pw) => { if (root.hasAuth) authenticator.respond(pw); idle.restart() }
+        onSubmitted: (pw) => { if (root.hasAuth) authenticator.respond(pw) }
     }
-    Timer { id: idle; interval: 15000; onTriggered: if (!ui.busy) ui.revealed = false }
 
-    // any input reveals the unlock UI; the first key also goes into the field
+    // any input focuses the pill; the screen itself keeps the account cluster visible
     MouseArea { anchors.fill: parent; z: -1; onPressed: root.reveal() }
     Keys.onPressed: (e) => { root.reveal(); e.accepted = false }
     focus: true
-    onViewVisibleChanged: if (viewVisible) forceActiveFocus()
+    onViewVisibleChanged: if (viewVisible) { forceActiveFocus(); startAuthentication() }
+    onHasAuthChanged: if (viewVisible) startAuthentication()
 
     Connections {
         target: root.hasAuth ? authenticator : null

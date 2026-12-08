@@ -3,7 +3,7 @@ import QtQuick.Effects
 
 // Golden Gate login / lock layout (IDEA.md 5.9), shared by the SDDM theme and the kscreenlocker LookAndFeel package.
 // Deliberately self-contained (QtQuick + QtQuick.Effects only, no ShelfKit): a broken Shelf build must never stop the
-// owner from logging in or unlocking. Layout: blurred wallpaper; date + large clock top-centre; avatar, name and a
+// owner from logging in or unlocking. Layout: sharp, dimmed wallpaper; date + large clock top-centre; avatar, name and a
 // glass password pill bottom-centre; Caps Lock glyph in the pill; optional user row and Sleep/Restart/Shut Down.
 Item {
     id: root
@@ -19,7 +19,11 @@ Item {
     property bool canSuspend: true
     property bool canReboot: true
     property bool canPowerOff: true
-    property bool revealed: true      // lock: false until a key/mouse press (macOS shows only the clock first)
+    property bool revealed: true      // login: visible; lock: show the user cluster immediately (macOS)
+    property bool largeClockVisible: true
+    property string clockWeight: "light"
+    property bool showLockScreenMessage: false
+    property string lockScreenMessage: ""
     property string inputSource: ""   // top-right keyboard layout label, e.g. "U.S."
     property bool chosen: false       // login with several users: a user was picked from the list
     // outputs
@@ -32,6 +36,10 @@ Item {
     readonly property string family: Qt.fontFamilies().indexOf("SF Pro Display") >= 0 ? "SF Pro Display" : "sans-serif"
     readonly property string textFamily: Qt.fontFamilies().indexOf("SF Pro Text") >= 0 ? "SF Pro Text"
                                          : Qt.fontFamilies().indexOf("SF Pro") >= 0 ? "SF Pro" : "sans-serif"
+    readonly property int clockFontWeight: clockWeight === "regular" ? Font.Normal
+        : clockWeight === "medium" ? Font.Medium
+        : clockWeight === "semibold" ? Font.DemiBold
+        : clockWeight === "bold" ? Font.Bold : Font.Light
     readonly property var user: users.length ? users[Math.min(currentUser, users.length - 1)] : ({ name: "", realName: "" })
     // Golden Gate login (ref 10): several users -> a list first; picking one shows the password field
     readonly property bool picking: showPower && users.length > 1 && !chosen
@@ -71,6 +79,7 @@ Item {
     Item {
         id: clock
         anchors.fill: parent
+        visible: root.largeClockVisible
         property date now: new Date()
         Timer { interval: 1000; running: true; repeat: true; onTriggered: clock.now = new Date() }
         readonly property string time: { const h = clock.now.getHours() % 12 || 12; return h + ":" + ("0" + clock.now.getMinutes()).slice(-2) }
@@ -94,7 +103,7 @@ Item {
         }
         component GlassText: Text {
             text: clock.time
-            font { family: root.family; pixelSize: digits.px; weight: Font.Bold; letterSpacing: -1 }
+            font { family: root.family; pixelSize: digits.px; weight: root.clockFontWeight; letterSpacing: -1 }
         }
     }
 
@@ -130,8 +139,30 @@ Item {
     //    stack rises to avatar H-203, field top H-101. No back button: Esc or clicking the avatar returns to the list.
     property bool fieldWanted: false
     readonly property bool fieldShown: showPower || fieldWanted || field.text.length > 0 || message.length > 0 || busy
-    HoverHandler { onHoveredChanged: if (hovered && root.revealed) root.fieldWanted = true }
+    Item {
+        id: unlockHoverTarget
+        objectName: "unlockHoverTarget"
+        x: (root.width - width) / 2
+        width: Math.min(root.width, 320)
+        height: Math.min(root.height, 180)
+        y: Math.max(0, root.height - height - 30)
+        HoverHandler { onHoveredChanged: if (root.revealed) root.fieldWanted = hovered }
+    }
     Keys.onEscapePressed: { if (root.chosen) { root.chosen = false; field.text = "" } else { field.text = ""; root.fieldWanted = false } }
+
+    Text {
+        id: lockScreenMessage
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: who.y - 54
+        width: Math.min(root.width - 40, 600)
+        text: root.lockScreenMessage
+        visible: root.showLockScreenMessage && !root.showPower && !root.fieldShown && !root.picking && text.length > 0
+        horizontalAlignment: Text.AlignHCenter
+        elide: Text.ElideRight
+        font { family: root.textFamily; pixelSize: 13; weight: Font.Normal }
+        color: Qt.rgba(1, 1, 1, 0.82)
+        style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.22)
+    }
 
     Item {
         id: who
@@ -144,6 +175,7 @@ Item {
 
         Avatar {
             id: whoFace
+            objectName: "whoFace"
             size: 48; icon: root.user.icon || ""; label: root.user.realName || root.user.name
             anchors.horizontalCenter: parent.horizontalCenter
             TapHandler { enabled: root.showPower && root.users.length > 1; onTapped: { root.chosen = false; field.text = "" } }
@@ -166,6 +198,7 @@ Item {
         }
         Rectangle {   // 160 x 28 capsule, ~30 % white, no stroke; top at H-101
             id: pill
+            objectName: "pill"
             x: (parent.width - width) / 2
             y: 102
             width: 160; height: 28; radius: 14
@@ -253,6 +286,13 @@ Item {
             text: root.inputSource
             font { family: root.textFamily; pixelSize: 13; weight: Font.Medium }
             color: "white"
+        }
+        Text {
+            visible: !root.largeClockVisible
+            anchors.verticalCenter: parent.verticalCenter
+            text: Qt.formatDateTime(clock.now, "ddd MMM d  h:mm AP")
+            font { family: root.textFamily; pixelSize: 13; weight: Font.Medium }
+            color: Qt.rgba(1, 1, 1, 0.9)
         }
         Item {
             visible: root.showPower

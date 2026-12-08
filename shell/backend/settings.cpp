@@ -264,3 +264,51 @@ void ShellSettings::setWallpaperVariant(const QString &v)
 {
     put(QStringLiteral("Desktop/wallpaperVariant"), v == u"light" || v == u"dark" ? v : QStringLiteral("auto"));
 }
+
+bool ShellSettings::lockScreenClockVisible() const
+{
+    return m_s.value(QStringLiteral("LockScreen/clockVisible"), true).toBool();
+}
+
+void ShellSettings::setLockScreenClockVisible(bool visible)
+{
+    put(QStringLiteral("LockScreen/clockVisible"), visible);
+}
+
+QString ShellSettings::lockScreenClockWeight() const
+{
+    const QString weight = m_s.value(QStringLiteral("LockScreen/clockWeight"), QStringLiteral("light")).toString();
+    return QStringList{QStringLiteral("light"), QStringLiteral("regular"), QStringLiteral("medium"),
+                       QStringLiteral("semibold"), QStringLiteral("bold")}
+        .contains(weight) ? weight : QStringLiteral("light");
+}
+
+void ShellSettings::setLockScreenClockWeight(const QString &weight)
+{
+    const QStringList allowed{QStringLiteral("light"), QStringLiteral("regular"), QStringLiteral("medium"),
+                              QStringLiteral("semibold"), QStringLiteral("bold")};
+    put(QStringLiteral("LockScreen/clockWeight"), allowed.contains(weight) ? weight : QStringLiteral("light"));
+}
+
+bool ShellSettings::lockScreenMessageEnabled() const
+{
+    return m_s.value(QStringLiteral("LockScreen/messageEnabled"), false).toBool();
+}
+
+void ShellSettings::setLockScreenMessageEnabled(bool enabled)
+{
+    put(QStringLiteral("LockScreen/messageEnabled"), enabled);
+}
+
+QString ShellSettings::lockScreenMessage() const
+{
+    return m_s.value(QStringLiteral("LockScreen/message")).toString().left(120);
+}
+
+void ShellSettings::setLockScreenMessage(const QString &message)
+{
+    QString clean = message;
+    clean.replace(u'\n', u' ');
+    clean.replace(u'\r', u' ');
+    put(QStringLiteral("LockScreen/message"), clean.left(120));
+}

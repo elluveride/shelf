@@ -38,6 +38,10 @@ class ShellSettings : public QObject
     // set to show: "auto" (follow the appearance), "light" or "dark"
     Q_PROPERTY(QString wallpaper READ wallpaper WRITE setWallpaper NOTIFY changed)
     Q_PROPERTY(QString wallpaperVariant READ wallpaperVariant WRITE setWallpaperVariant NOTIFY changed)
+    Q_PROPERTY(bool lockScreenClockVisible READ lockScreenClockVisible WRITE setLockScreenClockVisible NOTIFY changed)
+    Q_PROPERTY(QString lockScreenClockWeight READ lockScreenClockWeight WRITE setLockScreenClockWeight NOTIFY changed)
+    Q_PROPERTY(bool lockScreenMessageEnabled READ lockScreenMessageEnabled WRITE setLockScreenMessageEnabled NOTIFY changed)
+    Q_PROPERTY(QString lockScreenMessage READ lockScreenMessage WRITE setLockScreenMessage NOTIFY changed)
 
 public:
     explicit ShellSettings(QObject *parent = nullptr);
@@ -79,6 +83,14 @@ public:
     void setWallpaper(const QString &name);
     QString wallpaperVariant() const;
     void setWallpaperVariant(const QString &v);
+    bool lockScreenClockVisible() const;
+    void setLockScreenClockVisible(bool visible);
+    QString lockScreenClockWeight() const;
+    void setLockScreenClockWeight(const QString &weight);
+    bool lockScreenMessageEnabled() const;
+    void setLockScreenMessageEnabled(bool enabled);
+    QString lockScreenMessage() const;
+    void setLockScreenMessage(const QString &message);
 
     // Re-reads the file (another process wrote it); emits changed()/dockPinsChanged() only if something differs.
     Q_INVOKABLE void reload();

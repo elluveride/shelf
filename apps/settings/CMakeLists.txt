@@ -11,7 +11,7 @@ set(SETTINGS_QML
     panes/AppearancePane panes/DesktopDockPane panes/WallpaperPane panes/GeneralPane panes/AboutPane
     panes/StoragePane panes/DateTimePane panes/LanguagePane panes/DisplaysPane panes/SoundPane panes/WifiPane
     panes/BluetoothPane panes/NetworkPane panes/NotificationsPane panes/KeyboardPane panes/MenuBarPane
-    panes/BatteryPane panes/GenericPane
+    panes/BatteryPane panes/GenericPane panes/ClockAppearancePane panes/LockScreenPane
 )
 set(SETTINGS_QML_FILES)
 foreach(f ${SETTINGS_QML})

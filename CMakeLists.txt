@@ -63,6 +63,13 @@ add_subdirectory(themes)
 add_subdirectory(tools)
 
 enable_testing()
+find_program(QMLTESTRUNNER_EXECUTABLE NAMES qmltestrunner qmltestrunner6 PATHS /usr/lib/qt6/bin)
+if(QMLTESTRUNNER_EXECUTABLE)
+    add_test(NAME login-screen-hover-geometry
+             COMMAND ${QMLTESTRUNNER_EXECUTABLE} -input ${CMAKE_SOURCE_DIR}/themes/login/tests)
+    set_tests_properties(login-screen-hover-geometry PROPERTIES
+                         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+endif()
 add_test(NAME tools-unittests
          COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_SOURCE_DIR}/tools/tests)
 find_program(KEYD_EXECUTABLE keyd)

@@ -84,6 +84,32 @@ private Q_SLOTS:
         QCOMPARE(s.wallpaperVariant(), QStringLiteral("light"));
     }
 
+    void lockScreenPreferences()
+    {
+        QTemporaryDir d;
+        ShellSettings s(d.filePath(QStringLiteral("shell.conf")), nullptr);
+        QCOMPARE(s.property("lockScreenClockVisible").toBool(), true);
+        QCOMPARE(s.property("lockScreenClockWeight").toString(), QStringLiteral("light"));
+        QCOMPARE(s.property("lockScreenMessageEnabled").toBool(), false);
+        QCOMPARE(s.property("lockScreenMessage").toString(), QString());
+        QVERIFY(s.setProperty("lockScreenClockVisible", false));
+        QVERIFY(s.setProperty("lockScreenClockWeight", QStringLiteral("bold")));
+        QVERIFY(s.setProperty("lockScreenMessageEnabled", true));
+        QVERIFY(s.setProperty("lockScreenMessage", QStringLiteral("Please call Tanner")));
+        QCOMPARE(s.property("lockScreenClockVisible").toBool(), false);
+        QCOMPARE(s.property("lockScreenClockWeight").toString(), QStringLiteral("bold"));
+        QCOMPARE(s.property("lockScreenMessageEnabled").toBool(), true);
+        QCOMPARE(s.property("lockScreenMessage").toString(), QStringLiteral("Please call Tanner"));
+
+        ShellSettings reloaded(d.filePath(QStringLiteral("shell.conf")), nullptr);
+        QCOMPARE(reloaded.property("lockScreenClockVisible").toBool(), false);
+        QCOMPARE(reloaded.property("lockScreenClockWeight").toString(), QStringLiteral("bold"));
+        QCOMPARE(reloaded.property("lockScreenMessageEnabled").toBool(), true);
+        QCOMPARE(reloaded.property("lockScreenMessage").toString(), QStringLiteral("Please call Tanner"));
+        s.setProperty("lockScreenMessage", QString(140, QLatin1Char('x')));
+        QCOMPARE(s.property("lockScreenMessage").toString().size(), 120);
+    }
+
     void picksUpWritesFromOtherProcesses()
     {
         // System Settings and the shell are separate processes sharing shell.conf: the shell must see a write

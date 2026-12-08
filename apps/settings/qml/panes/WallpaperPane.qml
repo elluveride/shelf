@@ -73,7 +73,7 @@ Column {
                 anchors.right: parent.right
                 spacing: 8
                 PushButton { text: qsTr("Screen Saver…"); enabled: false }
-                PushButton { text: qsTr("Clock Appearance…"); enabled: false }
+                PushButton { text: qsTr("Clock Appearance…"); onClicked: pane.navigate("wallpaper/clock") }
             }
         }
     }

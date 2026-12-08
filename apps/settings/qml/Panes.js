@@ -17,7 +17,7 @@ var panes = [
     { id: "notifications", title: "Notifications", icon: "bell.badge.fill", tint: "red", section: 2, file: "NotificationsPane.qml", keywords: "alerts banners badges previews" },
     { id: "sound", title: "Sound", icon: "speaker.wave.3.fill", tint: "pink", section: 2, file: "SoundPane.qml", keywords: "volume output input alert mute speakers" },
     { id: "focus", title: "Focus", icon: "moon.fill", tint: "indigo", section: 2, file: "GenericPane.qml", keywords: "do not disturb sleep" },
-    { id: "lock-screen", title: "Lock Screen", icon: "lock.fill", tint: "black", section: 3, file: "GenericPane.qml", keywords: "screen saver password sleep login window" },
+    { id: "lock-screen", title: "Lock Screen", icon: "lock.fill", tint: "black", section: 3, file: "LockScreenPane.qml", keywords: "screen saver password sleep login window message clock" },
     { id: "privacy", title: "Privacy & Security", icon: "hand.raised.fill", tint: "blue", section: 3, file: "GenericPane.qml", keywords: "permissions location camera microphone firewall" },
     { id: "users", title: "Users & Groups", icon: "person.2.fill", tint: "blue", section: 3, file: "GenericPane.qml", keywords: "account login password admin" },
     { id: "keyboard", title: "Keyboard", icon: "keyboard", tint: "grey", section: 4, file: "KeyboardPane.qml", keywords: "shortcuts key repeat layout input sources typing" }
@@ -28,7 +28,8 @@ var subpanes = {
     "general/about": { title: "About", file: "AboutPane.qml", parent: "general" },
     "general/storage": { title: "Storage", file: "StoragePane.qml", parent: "general" },
     "general/datetime": { title: "Date & Time", file: "DateTimePane.qml", parent: "general" },
-    "general/language": { title: "Language & Region", file: "LanguagePane.qml", parent: "general" }
+    "general/language": { title: "Language & Region", file: "LanguagePane.qml", parent: "general" },
+    "wallpaper/clock": { title: "Clock Appearance", file: "ClockAppearancePane.qml", parent: "wallpaper" }
 }
 
 function find(id) {
