@@ -1,0 +1,14 @@
+# Installed as /etc/xdg/autostart/org.shelf.setupassistant.desktop. Runs at every KDE-family login but exits at once
+# unless this is a Shelf session (SHELF_SESSION=1), ~/.local/share/shelf/setup-assistant.pending exists (install.sh
+# creates it) and setup-assistant.done doesn't (the assistant writes it when finished).
+[Desktop Entry]
+Type=Application
+Name=Shelf Setup Assistant
+Exec=shelf-setup-assistant --autostart
+TryExec=shelf-setup-assistant
+Icon=shelf-system-settings
+Terminal=false
+NoDisplay=true
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=2
+X-GNOME-Autostart-enabled=true

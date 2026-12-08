@@ -89,6 +89,9 @@ MYDOCKFINDER_ICONS = {
 WALLPAPERS = {"golden-gate-bridge-sunset": False, "golden-gate-bridge-night": False, "golden-gate": True}
 # Frames are stored at most this wide: the desktop decodes the PNG at every start and 6K costs ~0.5 s.
 WALLPAPER_MAX_W = int(os.environ.get("SHELF_WALLPAPER_MAX", "3840"))
+# Account pictures (any folder named user-pictures): squared to PNG for the Setup Assistant and the login screen
+USER_PICTURE_EXTS = (".png", ".jpg", ".jpeg", ".tif", ".tiff")
+USER_PICTURE_SIZE = 512
 SOUNDS = {  # Shelf sound id -> (required, freedesktop sound-theme names)
     "alert": (True, ["dialog-warning", "bell"]),
     "screenshot": (True, ["screen-capture", "camera-shutter"]),
@@ -167,6 +170,9 @@ def classify(p: Path) -> tuple[str, str] | None:
         return "fonts-dmg", p.stem
     if ext in (".otf", ".ttf"):
         return "fonts", p.name
+    if ext in USER_PICTURE_EXTS and "user-pictures" in parts:
+        # account pictures for the Setup Assistant (saved to ~/.face.icon for the login screen)
+        return "user-pictures", stem
     if ext == ".icns":
         return "icons", _alias(stem, APP_ICONS)
     if ext in (".heic", ".heif"):
@@ -327,6 +333,23 @@ def convert_wallpaper(src: Path, name: str) -> tuple[str, list[str], str]:
             return "converted", frames, f"{len(frames)} frame(s)"
         return "failed", [], r.stderr.strip()[:200]
     return "raw", [], "install libheif (heif-convert) to convert HEIC wallpapers"
+
+
+def convert_user_picture(src: Path, name: str) -> tuple[str, list[str], str]:
+    """Any still image (TIFF too: Qt reads TIFF only with qt6-imageformats) -> square USER_PICTURE_SIZE PNG."""
+    try:
+        from PIL import Image  # type: ignore
+    except ImportError:
+        return "raw", [], "install python-pillow to convert user pictures"
+    out = PACK / "user-pictures" / f"{name}.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(src) as im:
+        im = im.convert("RGBA")
+        side = min(im.size)
+        left, top = (im.width - side) // 2, (im.height - side) // 2
+        im.crop((left, top, left + side, top + side)) \
+          .resize((USER_PICTURE_SIZE, USER_PICTURE_SIZE), Image.Resampling.LANCZOS).save(out, compress_level=6)
+    return "converted", [str(out)], ""
 
 
 def convert_sound(src: Path, name: str) -> tuple[str, list[str], str]:
@@ -492,6 +515,8 @@ def cmd_import(src_root: Path, replace: bool) -> int:
                 status, outs, note = convert_wallpaper(PACK / raw_rel, name)
             elif cat == "sounds":
                 status, outs, note = convert_sound(PACK / raw_rel, name)
+            elif cat == "user-pictures":
+                status, outs, note = convert_user_picture(PACK / raw_rel, name)
             elif cat == "symbols":
                 d = PACK / "symbols" / f"{name}.svg"
                 d.parent.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Setup Assistant > Keyboard: switch Shelf's system-wide keyd layout (pc | mac | off) through pkexec. -->
+<policyconfig>
+  <vendor>Shelf</vendor>
+  <action id="org.shelf.keyd-layout">
+    <description>Change the Cmd-key layout</description>
+    <message>Authentication is required to change how the keyboard's Cmd key works for all users.</message>
+    <icon_name>input-keyboard</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/shelf/shelf-keyd-layout</annotate>
+  </action>
+</policyconfig>

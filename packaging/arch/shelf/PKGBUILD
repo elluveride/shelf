@@ -2,7 +2,7 @@
 # Split package for the Shelf desktop. Built from the local checkout (private repo, never published).
 # Packages: toolkit, shell/session/themes/kwin, first-party apps, tools, keyd + meta shelf-desktop.
 pkgbase=shelf
-pkgname=(shelfkit shelf-shell shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-finder shelf-calculator shelf-quicklook shelf-tools shelf-keyd shelf-desktop)
+pkgname=(shelfkit shelf-shell shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-quicklook shelf-tools shelf-keyd shelf-desktop)
 pkgver=0.1.0
 pkgrel=1
 arch=(x86_64)
@@ -102,6 +102,20 @@ package_shelf-settings() {
   _take /usr/bin/shelf-settings /usr/share/applications/org.shelf.settings.desktop
 }
 
+package_shelf-setup-assistant() {
+  pkgdesc="Shelf Setup Assistant: first-login onboarding (Wi-Fi, appearance, wallpaper, Dock, keyboard, account picture)"
+  depends=(shelfkit qt6-declarative kwindowsystem polkit)
+  optdepends=('networkmanager: list and join Wi-Fi networks'
+              'shelf-keyd: PC / Mac keyboard (Cmd key) layouts to switch between'
+              'qt6-imageformats: TIFF account pictures straight from a Mac'
+              'plasma-desktop: the stock Plasma account pictures')
+  _install_component
+  # autostart entry: shows the assistant once, on the first Shelf login after install.sh (setup-assistant.pending)
+  _take /usr/bin/shelf-setup-assistant /usr/share/applications/org.shelf.setupassistant.desktop \
+        /etc/xdg/autostart/org.shelf.setupassistant.desktop \
+        /usr/lib/shelf/shelf-keyd-layout /usr/share/polkit-1/actions/org.shelf.keyd-layout.policy
+}
+
 package_shelf-finder() {
   pkgdesc="Shelf Finder (KIO file manager with macOS 27 Golden Gate UI)"
   depends=(shelfkit qt6-declarative kwindowsystem kio solid)
@@ -147,7 +161,7 @@ package_shelf-keyd() {
 
 package_shelf-desktop() {
   pkgdesc="Shelf desktop meta-package"
-  depends=(shelfkit shelf-shell shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-finder shelf-calculator shelf-quicklook shelf-tools shelf-keyd fish fastfetch
+  depends=(shelfkit shelf-shell shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-quicklook shelf-tools shelf-keyd fish fastfetch
            kwin plasma-workspace kscreenlocker sddm xdg-desktop-portal-kde polkit-kde-agent
            networkmanager-qt bluez-qt pulseaudio-qt powerdevil kscreen baloo kio-extras
            flatpak poppler-qt6 libheif keyd ddcutil kvantum mesa vulkan-nouveau)

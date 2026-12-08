@@ -174,6 +174,28 @@ class ShelfAssets(unittest.TestCase):
         self.assertEqual(m["icons/finder"].status, "converted")
         self.assertTrue((self.td / "icons" / "Shelf" / "64x64" / "apps" / "shelf-app-store.png").exists())
 
+    def test_user_pictures(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow not installed")
+        pics = self.src / "user-pictures" / "catalina"
+        pics.mkdir(parents=True)
+        Image.new("RGB", (300, 200), (200, 30, 30)).save(pics / "Red Rose.tif")
+        Image.new("RGB", (64, 64), (30, 30, 200)).save(pics / "8ball.png")
+        (pics.parent / "SOURCES.md").write_text("where they came from")
+        self.assertEqual(self.sa.classify(pics / "Red Rose.tif"), ("user-pictures", "red-rose"))
+        self.assertIsNone(self.sa.classify(pics.parent / "SOURCES.md"))
+        self.assertIsNone(self.sa.classify(self.src / "elsewhere" / "Owl.tif"))
+        self.assertEqual(self.sa.cmd_import(self.src, False), 0)
+        m = self.sa.load_manifest()
+        self.assertEqual(m["user-pictures/red-rose"].status, "converted", m["user-pictures/red-rose"].note)
+        out = self.td / "pack" / "user-pictures" / "red-rose.png"
+        with Image.open(out) as im:   # square PNG, the Setup Assistant / SDDM size
+            self.assertEqual(im.size, (512, 512))
+            self.assertEqual(im.format, "PNG")
+        self.assertTrue((self.td / "pack" / "user-pictures" / "8ball.png").exists())
+
     def test_import_manifest_and_check(self):
         self.assertEqual(self.sa.cmd_import(self.src, False), 0)
         m = self.sa.load_manifest()
