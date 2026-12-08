@@ -39,7 +39,7 @@ trap 'printf "%s!! Install failed during: %s (line %s)%s\n   Log: %s\n   Fix the
 # Root-side file backup: backup_file <path>. Copies once per run and records it in the manifest.
 backup_file() {
   local f=$1
-  [ -e "$f" ] || return 0
+  sudo test -e "$f" || return 0   # sudo: archinstall's ESP (/boot, dmask=0077) is unreadable for the user
   sudo test -e "$BACKUP$f" && return 0
   sudo mkdir -p "$BACKUP$(dirname "$f")"
   sudo cp -a "$f" "$BACKUP$f"
@@ -143,10 +143,20 @@ BUILT_ID_FILE="$LOG_DIR/built-source-id"
 if pacman -Q shelf-desktop >/dev/null 2>&1 && [ "$(cat "$BUILT_ID_FILE" 2>/dev/null)" = "$SRC_ID" ]; then
   info "Shelf $(pacman -Q shelf-desktop | cut -d' ' -f2) from this source is already installed; skipping the build."
 else
-  mk_args=(-sfi --cleanbuild --noconfirm)
-  [ "${SHELF_SKIP_CHECK:-0}" = 1 ] && mk_args+=(--nocheck)
   info "This compiles the shell, KWin plugins and apps: usually 10 to 30 minutes."
-  ( cd "$DEST/packaging/arch/shelf" && makepkg "${mk_args[@]}" )
+  # Dependencies and the final install go through this script's own sudo (cached once at the start): makepkg's -s/-i
+  # call sudo themselves and re-prompt for the password mid-run, which breaks "type it once and walk away".
+  mapfile -t deps < <(cd "$DEST/packaging/arch/shelf" && makepkg --printsrcinfo \
+    | sed -nE 's/^\s*(make|check)?depends = ([^<>=]+).*/\2/p' | grep -vE '^shelf(kit)?(-|$)' | sort -u)
+  pac_install "${deps[@]}"
+  PKGOUT=$(mktemp -d "$HOME/.cache/shelf-pkgs.XXXXXX" 2>/dev/null || { mkdir -p "$HOME/.cache"; mktemp -d "$HOME/.cache/shelf-pkgs.XXXXXX"; })
+  mk_args=(-f --cleanbuild --noconfirm)
+  [ "${SHELF_SKIP_CHECK:-0}" = 1 ] && mk_args+=(--nocheck)
+  ( cd "$DEST/packaging/arch/shelf" && PKGDEST="$PKGOUT" makepkg "${mk_args[@]}" )
+  mapfile -t pkgs < <(find "$PKGOUT" -name '*.pkg.tar.zst' ! -name '*-debug-*' | sort)
+  [ ${#pkgs[@]} -gt 0 ] || die "makepkg produced no packages (see the log)."
+  sudo pacman -U --needed --noconfirm "${pkgs[@]}"
+  rm -rf "$PKGOUT"
   echo "$SRC_ID" > "$BUILT_ID_FILE"
   sudo mkdir -p /var/lib/shelf
   pacman -Q kwin | cut -d' ' -f2 | sudo tee /var/lib/shelf/kwin-built-against >/dev/null
@@ -311,17 +321,18 @@ if [ "${SHELF_SKIP_PLYMOUTH:-0}" != 1 ] && [ "$VIRT" != wsl ] && command -v mkin
     sudo plymouth-set-default-theme shelf
     cmdline_done=0
     if [ -f /etc/kernel/cmdline ]; then add_cmdline /etc/kernel/cmdline '.'; cmdline_done=1; fi
-    esp=$(bootctl --print-esp-path 2>/dev/null || true)
-    for e in ${esp:+$esp/loader/entries/*.conf} /boot/loader/entries/*.conf; do
-      [ -f "$e" ] && { add_cmdline "$e" '^options'; cmdline_done=1; }
-    done
+    # archinstall mounts the ESP at /boot with fmask/dmask=0077: only root can list or read the loader entries.
+    esp=$(sudo bootctl --print-esp-path 2>/dev/null || true)
+    while IFS= read -r -d '' e; do
+      add_cmdline "$e" '^options'; cmdline_done=1
+    done < <(sudo find ${esp:+"$esp/loader/entries"} /boot/loader/entries -maxdepth 1 -name '*.conf' -print0 2>/dev/null | sort -zu)
     if [ -f /etc/default/grub ] && command -v grub-mkconfig >/dev/null; then
       add_cmdline /etc/default/grub '^GRUB_CMDLINE_LINUX_DEFAULT='
       cfg=/boot/grub/grub.cfg; sudo test -f "$cfg" || cfg=$(sudo find /boot /efi -name grub.cfg 2>/dev/null | head -1)
       [ -n "$cfg" ] && { backup_file "$cfg"; sudo grub-mkconfig -o "$cfg" >/dev/null 2>&1; cmdline_done=1; }
     fi
     for l in /boot/limine.conf /boot/limine/limine.conf /boot/EFI/limine/limine.conf /efi/limine.conf; do
-      [ -f "$l" ] && { add_cmdline "$l" '^[[:space:]]*(kernel_)?cmdline:'; cmdline_done=1; }
+      sudo test -f "$l" && { add_cmdline "$l" '^[[:space:]]*(kernel_)?cmdline:'; cmdline_done=1; }
     done
     [ $cmdline_done = 1 ] || warn "Bootloader not recognised: add 'quiet splash' to your kernel command line for the boot splash."
     if ! sudo mkinitcpio -P; then
