@@ -1,0 +1,48 @@
+#!/bin/sh
+# shelf-keyd-layout pc|mac|off [--dry-run]
+# Switches Shelf's system-wide Cmd-key layout (keyd is global: every session, every user). Runs as root through
+# pkexec (polkit action org.shelf.keyd-layout), started by the Setup Assistant. Accepts exactly one of three words;
+# no path, file or setting comes from the caller or its environment.
+#   pc   /etc/keyd/shelf.conf = /usr/share/shelf/keyd/base.conf        (PC keyboard: Alt acts as Cmd)
+#   mac  /etc/keyd/shelf.conf = /usr/share/shelf/keyd/mac-layout.conf  (Mac keyboard)
+#   off  no /etc/keyd/shelf.conf                                       (keys behave as printed)
+# --dry-run prints the commands instead of running them.
+set -eu
+PATH=/usr/bin:/bin
+export PATH
+SHARE=/usr/share/shelf/keyd
+CONF=/etc/keyd/shelf.conf
+
+usage() { echo "usage: shelf-keyd-layout pc|mac|off [--dry-run]" >&2; exit 2; }
+
+dry=0
+case $# in
+  1) ;;
+  2) [ "$2" = --dry-run ] || usage; dry=1 ;;
+  *) usage ;;
+esac
+case "$1" in
+  pc) src=$SHARE/base.conf ;;
+  mac) src=$SHARE/mac-layout.conf ;;
+  off) src= ;;
+  *) usage ;;
+esac
+
+run() { if [ "$dry" = 1 ]; then echo "$*"; else "$@"; fi; }
+
+if [ -n "$src" ]; then
+  if [ "$dry" = 0 ] && [ ! -f "$src" ]; then
+    echo "shelf-keyd-layout: $src is missing (install shelf-keyd)" >&2
+    exit 3
+  fi
+  run install -Dm644 "$src" "$CONF"
+  run systemctl enable --now keyd.service
+else
+  run rm -f "$CONF"
+fi
+# keyd re-reads /etc/keyd on reload; a stopped keyd has nothing to reload
+if [ "$dry" = 1 ]; then
+  echo "keyd reload"
+else
+  keyd reload >/dev/null 2>&1 || systemctl try-restart keyd.service || true
+fi

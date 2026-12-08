@@ -12,41 +12,6 @@ Column {
     spacing: Tokens.settingsGroupGap
     readonly property real glass: ShellSettings.glassOpacity >= 0 ? ShellSettings.glassOpacity : Tokens.glassOpacity
 
-    component ModeArt: Item {
-        id: art
-        property bool dark
-        // a tiny desktop: swoosh wallpaper, menu bar strip, a window with traffic lights
-        Rectangle {
-            anchors.fill: parent
-            radius: 5
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0; color: art.dark ? "#1B2C8F" : "#9CC4F0" }
-                GradientStop { position: 0.55; color: art.dark ? "#2F55D4" : "#4F8FE8" }
-                GradientStop { position: 1; color: art.dark ? "#101858" : "#DCE9F8" }
-            }
-            border.width: 1
-            border.color: Qt.rgba(0, 0, 0, 0.12)
-        }
-        Rectangle {
-            x: 4; y: 7; width: parent.width * 0.52; height: 6; radius: 2
-            color: art.dark ? "#2C66F0" : "#2F7BF5"
-            border.width: 1; border.color: art.dark ? "#1D1D1F" : "white"
-        }
-        Rectangle {
-            x: parent.width * 0.3; y: parent.height * 0.45
-            width: parent.width * 0.66; height: parent.height * 0.5; radius: 4
-            color: art.dark ? "#1D1D1F" : "white"
-            Row {
-                x: 6; anchors.verticalCenter: parent.verticalCenter; spacing: 3
-                Repeater {
-                    model: [Tokens.trafficClose, Tokens.trafficMinimize, Tokens.trafficZoom]
-                    Rectangle { required property color modelData; width: 5; height: 5; radius: 2.5; color: modelData }
-                }
-            }
-        }
-    }
-
     Group {
         SettingRow {
             label: qsTr("Appearance")

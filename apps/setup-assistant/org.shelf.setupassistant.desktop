@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Setup Assistant
+Comment=Set up Shelf: Wi-Fi, appearance, wallpaper, Dock, keyboard and account picture
+Exec=shelf-setup-assistant
+TryExec=shelf-setup-assistant
+Icon=shelf-system-settings
+Terminal=false
+StartupWMClass=org.shelf.setupassistant
+Categories=Qt;Settings;System;
