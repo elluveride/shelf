@@ -58,8 +58,8 @@ for f in /etc/mkinitcpio.conf.d/*.conf; do
 done
 
 say "2. Packages: remove proprietary driver (kept in pacman cache), install Mesa/NVK + GSP firmware"
-pacman -Qq nvidia-open-dkms nvidia-utils lib32-nvidia-utils nvidia-settings 2>/dev/null | xargs -r echo "  installed:"
-rm_pkgs=$(pacman -Qq nvidia-open-dkms nvidia-utils lib32-nvidia-utils nvidia-settings 2>/dev/null | tr '\n' ' ' || true)
+pacman -Qq nvidia nvidia-open nvidia-dkms nvidia-open-dkms nvidia-utils lib32-nvidia-utils nvidia-settings 2>/dev/null | xargs -r echo "  installed:"
+rm_pkgs=$(pacman -Qq nvidia nvidia-open nvidia-dkms nvidia-open-dkms nvidia-utils lib32-nvidia-utils nvidia-settings 2>/dev/null | tr '\n' ' ' || true)
 [ -n "$rm_pkgs" ] && do_ pacman -Rns --noconfirm $rm_pkgs
 fw=linux-firmware-nvidia; pacman -Si "$fw" >/dev/null 2>&1 || fw=linux-firmware
 do_ pacman -S --needed --noconfirm mesa vulkan-nouveau "$fw" vulkan-tools mesa-utils

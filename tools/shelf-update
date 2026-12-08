@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# shelf-update: update Arch + Flatpaks, then rebuild Shelf if KWin/kdecoration changed underneath it.
+# Shelf's KWin plugins (glass, decoration, Mission Control) are built against one KWin version; KWin refuses
+# plugins built for another, so Shelf runs without glass and with default title bars until they're rebuilt.
+#   shelf-update            update everything, rebuild if needed
+#   shelf-update --rebuild  force a Shelf rebuild from the source folder
+set -euo pipefail
+SRC="${SHELF_SRC:-$HOME/shelf}"
+STAMP=/var/lib/shelf/kwin-built-against
+FORCE=0; [ "${1:-}" = --rebuild ] && FORCE=1
+[ "$(id -u)" -ne 0 ] || { echo "Run shelf-update as your normal user (it uses sudo)."; exit 1; }
+
+echo "==> System update"
+sudo pacman -Syu
+command -v flatpak >/dev/null && { echo "==> Flatpak update"; flatpak update -y --noninteractive || true; }
+
+now=$(pacman -Q kwin | cut -d' ' -f2)
+built=$(cat "$STAMP" 2>/dev/null || echo none)
+if [ $FORCE = 1 ] || [ "$now" != "$built" ]; then
+  echo "==> KWin $built -> $now: rebuilding Shelf from $SRC"
+  [ -f "$SRC/packaging/arch/shelf/PKGBUILD" ] || { echo "!! Shelf source not found at $SRC (set SHELF_SRC=/path)."; exit 1; }
+  ( cd "$SRC/packaging/arch/shelf" && makepkg -sfi --cleanbuild --noconfirm --nocheck )
+  sudo mkdir -p "$(dirname "$STAMP")"
+  echo "$now" | sudo tee "$STAMP" >/dev/null
+  echo "==> Done. Log out and back in (or reboot) to load the rebuilt plugins."
+else
+  echo "==> Shelf is current for KWin $now."
+fi

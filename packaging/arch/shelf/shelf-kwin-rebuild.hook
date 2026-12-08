@@ -9,4 +9,4 @@ Target = kdecoration
 [Action]
 Description = Shelf: KWin changed, shelf-glass/shelf-decoration need a rebuild
 When = PostTransaction
-Exec = /bin/sh -c 'echo ">>> Shelf: KWin was upgraded. Rebuild before logging into Shelf:  cd ~/shelf/packaging/arch && ./build-all.sh   (Plasma and Hyprland sessions are unaffected)"'
+Exec = /bin/sh -c 'echo ">>> Shelf: KWin was upgraded. Run  shelf-update  (or shelf-update --rebuild) to rebuild Shelf, then log in again."'
