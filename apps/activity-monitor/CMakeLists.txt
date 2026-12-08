@@ -1,0 +1,74 @@
+# Activity Monitor (IDEA.md: CPU, Memory, Energy, Disk, Network tabs; process table with inspect / quit / force quit;
+# GPU history window). Qt Widgets over /proc. Layout lives in src/: proc_metrics.h + format.h (pure, tested),
+# sampler (all /proc reads), processmodel (table models), processcontrol (signals), theme + chrome + summarypanel
+# (drawing), dialogs (quit alert, inspector, GPU history), mainwindow.
+find_package(Qt6 REQUIRED COMPONENTS Widgets)
+find_package(KF6WindowSystem 6.0 QUIET)   # window shadow for the frameless window (optional)
+
+# metrics.activityMonitor in design/tokens.json -> am_metrics.h (colours come from shelf_tokens.h, color.activityMonitor)
+set(_tokens_json ${CMAKE_SOURCE_DIR}/design/tokens.json)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_tokens_json})
+file(READ ${_tokens_json} _tokens)
+string(JSON _count LENGTH "${_tokens}" metrics activityMonitor)
+math(EXPR _last "${_count} - 1")
+set(_metric_lines "")
+foreach(_i RANGE ${_last})
+    string(JSON _key MEMBER "${_tokens}" metrics activityMonitor ${_i})
+    string(JSON _type TYPE "${_tokens}" metrics activityMonitor ${_key})
+    if(_type STREQUAL "NUMBER")
+        string(JSON _value GET "${_tokens}" metrics activityMonitor ${_key})
+        string(APPEND _metric_lines "inline constexpr double ${_key} = ${_value};\n")
+    endif()
+endforeach()
+string(JSON _font GET "${_tokens}" typography familyText)
+string(JSON _font_family GET "${_tokens}" typography family)
+string(JSON _font_fallback GET "${_tokens}" typography fallback family)
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/am_metrics.h CONTENT
+"// Generated from design/tokens.json (metrics.activityMonitor, typography) by apps/activity-monitor/CMakeLists.txt.
+#pragma once
+namespace am::metrics {
+${_metric_lines}inline constexpr const char *fontText = \"${_font}\";
+inline constexpr const char *fontFamily = \"${_font_family}\";
+inline constexpr const char *fontFallback = \"${_font_fallback}\";
+} // namespace am::metrics
+")
+
+add_library(activity-monitor-core STATIC
+    src/proc_metrics.h src/format.h
+    src/sampler.h src/sampler.cpp
+    src/processmodel.h src/processmodel.cpp
+    src/processcontrol.h src/processcontrol.cpp
+    src/theme.h src/theme.cpp
+    src/chrome.h src/chrome.cpp
+    src/summarypanel.h src/summarypanel.cpp
+    src/dialogs.h src/dialogs.cpp
+    src/mainwindow.h src/mainwindow.cpp
+    src/tableview.h src/tableview.cpp
+    src/windowshadow.h src/windowshadow.cpp
+)
+add_dependencies(activity-monitor-core shelf_tokens)
+target_include_directories(activity-monitor-core PUBLIC src ${SHELF_GEN_DIR}/cpp ${CMAKE_CURRENT_BINARY_DIR}/generated)
+target_link_libraries(activity-monitor-core PUBLIC Qt6::Widgets)
+if(KF6WindowSystem_FOUND)
+    target_link_libraries(activity-monitor-core PRIVATE KF6::WindowSystem)
+    target_compile_definitions(activity-monitor-core PRIVATE AM_HAVE_KWINDOWSYSTEM)
+endif()
+
+qt_add_executable(shelf-activity-monitor src/main.cpp)
+target_link_libraries(shelf-activity-monitor PRIVATE activity-monitor-core)
+
+install(TARGETS shelf-activity-monitor ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+install(FILES org.shelf.activitymonitor.desktop DESTINATION ${KDE_INSTALL_APPDIR})
+
+if(BUILD_TESTING)
+    add_executable(activity-monitor-proc-test tests/proc_metrics_test.cpp)
+    target_link_libraries(activity-monitor-proc-test PRIVATE Qt6::Core)
+    target_include_directories(activity-monitor-proc-test PRIVATE src)
+    add_test(NAME activity-monitor-proc-fixtures COMMAND activity-monitor-proc-test)
+
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    add_executable(tst_activitymonitor tests/tst_activitymonitor.cpp)
+    target_link_libraries(tst_activitymonitor PRIVATE activity-monitor-core Qt6::Test)
+    add_test(NAME activity-monitor-ui COMMAND tst_activitymonitor)
+    set_tests_properties(activity-monitor-ui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()

@@ -1,0 +1,26 @@
+// shelf-activity-monitor: Shelf's Activity Monitor (macOS 27 look) over Linux /proc. See mainwindow.h for the
+// window, sampler.h for where the numbers come from.
+#include "mainwindow.h"
+#include "sampler.h"
+#include "theme.h"
+#include "windowshadow.h"
+
+#include <QApplication>
+#include <QWindow>
+
+int main(int argc, char **argv)
+{
+    QApplication app(argc, argv);
+    QApplication::setApplicationName(QStringLiteral("shelf-activity-monitor"));
+    QGuiApplication::setDesktopFileName(QStringLiteral("org.shelf.activitymonitor"));
+    QApplication::setStyle(QStringLiteral("Fusion"));   // neutral base; every visible control is drawn from tokens
+    QApplication::setFont(am::Theme::instance()->font(am::metrics::textSize));
+
+    Sampler sampler;
+    am::MainWindow window(&sampler);
+    window.winId();
+    am::installWindowShadow(window.windowHandle(), shelf::tokens::windowRadius);
+    window.show();
+    sampler.start(2000);   // Activity Monitor's "Often (2 sec)" update frequency
+    return app.exec();
+}
