@@ -59,6 +59,8 @@ install(FILES ${SHELF_GEN_DIR}/kwin/missioncontrol/MCTokens.qml
 add_subdirectory(apps/terminal)
 add_subdirectory(apps/settings)
 add_subdirectory(apps/finder)
+add_subdirectory(apps/calculator)
+add_subdirectory(apps/quicklook)
 add_subdirectory(session)
 add_subdirectory(themes)
 add_subdirectory(tools)
