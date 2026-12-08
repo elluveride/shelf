@@ -81,9 +81,14 @@ add_test(NAME tools-unittests
          COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_SOURCE_DIR}/tools/tests)
 find_program(KEYD_EXECUTABLE keyd)
 if(KEYD_EXECUTABLE)
+    # Check each layout from an installed-like dir (alone in "/etc/keyd", includes resolved from a "shelf/" subdir the
+    # way /usr/share/keyd/shelf/ serves them): a layout that only parses next to its siblings in the source tree fails.
+    set(_keyd_etc ${CMAKE_BINARY_DIR}/keyd-etc)
+    configure_file(${CMAKE_SOURCE_DIR}/keyd/base.conf ${_keyd_etc}/shelf/base.conf COPYONLY)
     foreach(conf base mac-layout)
-        add_test(NAME keyd-${conf} COMMAND ${KEYD_EXECUTABLE} check ${CMAKE_SOURCE_DIR}/keyd/${conf}.conf)
-        set_tests_properties(keyd-${conf} PROPERTIES PASS_REGULAR_EXPRESSION "No errors found")
+        configure_file(${CMAKE_SOURCE_DIR}/keyd/${conf}.conf ${_keyd_etc}/${conf}.conf COPYONLY)
+        add_test(NAME keyd-${conf} COMMAND ${KEYD_EXECUTABLE} check ${_keyd_etc}/${conf}.conf)
+        set_tests_properties(keyd-${conf} PROPERTIES PASS_REGULAR_EXPRESSION "No errors found" FAIL_REGULAR_EXPRESSION "WARNING")
     endforeach()
 endif()
 find_program(NODE_EXECUTABLE node)

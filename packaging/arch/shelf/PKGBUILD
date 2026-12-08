@@ -196,6 +196,7 @@ package_shelf-keyd() {
   depends=(keyd)
   install -Dm644 "$_src/keyd/base.conf" "$pkgdir/usr/share/shelf/keyd/base.conf"
   install -Dm644 "$_src/keyd/mac-layout.conf" "$pkgdir/usr/share/shelf/keyd/mac-layout.conf"
+  install -Dm644 "$_src/keyd/base.conf" "$pkgdir/usr/share/keyd/shelf/base.conf"   # mac-layout.conf's include target
   install -Dm644 "$_src/keyd/apps.conf" "$pkgdir/usr/share/shelf/keyd/apps.conf"
   # Not dropped into /etc/keyd automatically: shelf-firstrun asks before enabling (keyd is global, all sessions).
 }
