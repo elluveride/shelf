@@ -24,7 +24,6 @@ Item {
     readonly property bool hasAuth: typeof authenticator !== "undefined" && authenticator !== null
     readonly property string userName: typeof kscreenlocker_userName !== "undefined" ? kscreenlocker_userName : ""
     readonly property string userImage: typeof kscreenlocker_userImage !== "undefined" ? kscreenlocker_userImage : ""
-    property bool authStarted: false
 
     Settings {
         id: lockPreferences
@@ -46,12 +45,14 @@ Item {
         ui.lockScreenMessage = lockPreferences.value("message", "")
     }
 
-    function startAuthentication() {
-        if (!authStarted && hasAuth) {
-            authStarted = true
-            authenticator.startAuthenticating()
-        }
+    // the greeter's context property, read in root's scope: inside UnlockFlow `authenticator` names its own property
+    readonly property var greeterAuthenticator: hasAuth ? authenticator : null
+    UnlockFlow {
+        id: unlock
+        authenticator: root.greeterAuthenticator
     }
+
+    function startAuthentication() { unlock.start() }
 
     function reveal() {
         if (!ui.revealed)
@@ -69,15 +70,17 @@ Item {
         users: [{ name: root.userName, realName: root.userName, icon: root.userImage }]
         revealed: true
         busy: root.hasAuth && authenticator.busy
-        onSubmitted: (pw) => { if (root.hasAuth) authenticator.respond(pw) }
+        onSubmitted: (pw) => unlock.submit(pw)
     }
 
     // any input focuses the pill; the screen itself keeps the account cluster visible
     MouseArea { anchors.fill: parent; z: -1; onPressed: root.reveal() }
     Keys.onPressed: (e) => { root.reveal(); e.accepted = false }
     focus: true
-    onViewVisibleChanged: if (viewVisible) { forceActiveFocus(); startAuthentication() }
-    onHasAuthChanged: if (viewVisible) startAuthentication()
+    // PAM starts on the first input, not when the greeter appears: at that point kscreenlocker's worker isn't ready,
+    // startAuthenticating() is dropped ("Worker not ready yet") and the authenticator stays stuck in Authenticating,
+    // so no later attempt could unlock (seen on a fresh VM install). Plasma's lock screen also waits for input.
+    onViewVisibleChanged: if (viewVisible) forceActiveFocus()
 
     Connections {
         target: root.hasAuth ? authenticator : null
@@ -85,9 +88,14 @@ Item {
             if (kind !== 0) return   // noninteractive authenticators (fingerprint etc.)
             ui.message = ""
             ui.failed()
+            unlock.failed()
         }
         function onSucceeded() { Qt.quit() }
-        function onPromptForSecretChanged() { ui.focusField() }
+        function onPromptForSecretChanged() {
+            if (authenticator.promptForSecret === "") return
+            ui.focusField()
+            unlock.secretRequested()
+        }
         function onErrorMessageChanged() { ui.message = authenticator.errorMessage }
         function onInfoMessageChanged() { ui.message = authenticator.infoMessage }
     }
