@@ -1,0 +1,762 @@
+#include "previewwindow.h"
+#include "adjustsize.h"
+#include "chrome.h"
+#include "pagecanvas.h"
+#include "symbols.h"
+#include "theme.h"
+#include "windowshadow.h"
+
+#include <QActionGroup>
+#include <QApplication>
+#include <QColorDialog>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QLineEdit>
+#include <QLocale>
+#include <QMenu>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPixmap>
+#include <QScrollBar>
+#include <QStyleHints>
+#include <QVBoxLayout>
+#include <QWindow>
+
+#include <algorithm>
+
+using namespace Qt::StringLiterals;
+using namespace preview;
+
+namespace {
+// Paints every background itself (the window is translucent and frameless): sidebar, toolbar band, Markup row,
+// page area and the separator, clipped to the window's rounded corners.
+class WindowFrame : public QWidget {
+public:
+    QWidget *sidebar = nullptr, *toolbar = nullptr, *markupBar = nullptr;
+    using QWidget::QWidget;
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        const Theme &th = theme();
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const bool square = window()->isMaximized() || window()->isFullScreen();
+        QPainterPath clip;
+        clip.addRoundedRect(QRectF(rect()), square ? 0 : t::windowRadius, square ? 0 : t::windowRadius);
+        p.setClipPath(clip);
+        p.fillRect(rect(), th.canvas);
+        const int left = sidebar && sidebar->isVisible() ? sidebar->width() : 0;
+        int band = toolbar ? toolbar->height() : 0;
+        if (markupBar && markupBar->isVisible()) band += markupBar->height();
+        p.fillRect(QRect(left, 0, width() - left, band), th.toolbar);
+        p.fillRect(QRect(left, band, width() - left, 1), th.separator);
+        if (left) p.fillRect(QRect(0, 0, left, height()), th.sidebar);
+    }
+};
+
+QWidget *transparent(QWidget *w)
+{
+    w->setAutoFillBackground(false);
+    w->setAttribute(Qt::WA_TranslucentBackground);
+    return w;
+}
+} // namespace
+
+PreviewWindow::PreviewWindow()
+{
+    setDarkTheme(systemPrefersDark());
+    setWindowTitle(tr("Preview"));
+    setWindowFlag(Qt::FramelessWindowHint);
+    setAttribute(Qt::WA_TranslucentBackground);
+    resize(int(t::preview_windowWidth), int(t::preview_windowHeight));
+
+    buildActions();
+
+    auto *frame = new WindowFrame;
+    auto *root = new QHBoxLayout(frame);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(0);
+
+    // sidebar: traffic lights + sidebar toggle, then page thumbnails
+    sidebar = transparent(new QWidget);
+    sidebar->setFixedWidth(int(t::preview_sidebarWidth));
+    auto *side = new QVBoxLayout(sidebar);
+    side->setContentsMargins(0, 0, 0, 0);
+    side->setSpacing(0);
+    sidebarHeader = transparent(new QWidget);
+    sidebarHeader->setFixedHeight(int(t::preview_toolbarHeight));
+    auto *headerLayout = new QHBoxLayout(sidebarHeader);
+    headerLayout->setContentsMargins(0, 0, 0, 0);
+    leading = transparent(new QWidget);
+    auto *lead = new QHBoxLayout(leading);
+    lead->setContentsMargins(0, 0, int(t::preview_sidebarWidth - t::preview_sidebarToggleX - t::preview_sidebarToggleWidth), 0);
+    lead->setSpacing(0);
+    auto *lights = new TrafficLights;
+    connect(lights, &TrafficLights::closeClicked, this, &QWidget::close);
+    connect(lights, &TrafficLights::minimizeClicked, this, &QWidget::showMinimized);
+    connect(lights, &TrafficLights::zoomClicked, this, [this] { isMaximized() ? showNormal() : showMaximized(); });
+    lead->addWidget(lights);
+    lead->addWidget(new TitleBlock, 1);   // empty title: drag handle
+    auto *toggleCapsule = new Capsule(nullptr, false);
+    auto *toggle = new ToolbarButton(u"sidebar.left"_s);
+    toggle->setChevron(true);
+    toggle->setFixedSegmentWidth(int(t::preview_sidebarToggleWidth) - 12);
+    toggle->setDefaultAction(sidebarAction);
+    toggleCapsule->add(toggle);
+    lead->addWidget(toggleCapsule, 0, Qt::AlignVCenter);
+    leading->setFixedWidth(int(t::preview_sidebarWidth));
+    headerLayout->addWidget(leading);
+    side->addWidget(sidebarHeader);
+    side->addSpacing(int(t::preview_thumbTop - t::preview_toolbarHeight));
+
+    pages = new QListWidget;
+    pages->setViewMode(QListView::IconMode);
+    pages->setFlow(QListView::TopToBottom);
+    pages->setWrapping(false);
+    pages->setMovement(QListView::Static);
+    pages->setResizeMode(QListView::Adjust);
+    pages->setIconSize(ThumbnailDelegate::thumbnailSize());
+    pages->setGridSize(ThumbnailDelegate::cellSize());
+    pages->setTextElideMode(Qt::ElideNone);
+    pages->setFrameShape(QFrame::NoFrame);
+    pages->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    pages->setItemDelegate(new ThumbnailDelegate(pages));
+    pages->setStyleSheet(u"QListWidget { background: transparent; border: none; }"_s);
+    pages->viewport()->setAutoFillBackground(false);
+    side->addWidget(pages, 1);
+    connect(pages, &QListWidget::currentRowChanged, this, &PreviewWindow::updatePage);
+
+    // content: unified toolbar, Markup row, page
+    auto *content = transparent(new QWidget);
+    auto *column = new QVBoxLayout(content);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(0);
+    toolbar = buildToolbar();
+    markupBar = buildMarkupBar();
+    markupBar->hide();
+    column->addWidget(toolbar);
+    column->addWidget(markupBar);
+    column->addSpacing(1);   // separator line
+
+    canvas = new PageCanvas(doc);
+    canvas->setAutoFillBackground(false);
+    scroll = new QScrollArea;
+    scroll->setWidget(canvas);
+    scroll->setWidgetResizable(false);
+    scroll->setAlignment(Qt::AlignCenter);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setStyleSheet(u"QScrollArea { background: transparent; border: none; }"_s);
+    scroll->viewport()->setAutoFillBackground(false);
+    column->addWidget(scroll, 1);
+
+    root->addWidget(sidebar);
+    root->addWidget(content, 1);
+    frame->sidebar = sidebar;
+    frame->toolbar = toolbar;
+    frame->markupBar = markupBar;
+    setCentralWidget(frame);
+
+    connect(canvas, &PageCanvas::selectionChanged, this, &PreviewWindow::syncCropActions);
+    connect(canvas, &PageCanvas::annotationsChanged, this, &PreviewWindow::refreshThumbnails);
+    connect(canvas, &PageCanvas::annotationSelected, this, [this](int i) { deleteAction->setEnabled(i >= 0); });
+    connect(canvas, &PageCanvas::toolChanged, this, [this](int tool) {
+        const QList<QAction *> list = tools->actions();
+        if (tool >= 0 && tool < list.size()) list.at(tool)->setChecked(true);
+        shapesButton->setChecked(tool >= PageCanvas::Line && tool <= PageCanvas::Oval);
+    });
+
+    buildMenus();
+    qApp->installEventFilter(this);
+    connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] { applyTheme(); });
+    syncCropActions();
+    refreshTitle();
+}
+
+// ---------------------------------------------------------------- actions & menus
+void PreviewWindow::buildActions()
+{
+    auto make = [this](const QString &text, const QKeySequence &key = {}) {
+        auto *a = new QAction(text, this);
+        if (!key.isEmpty()) a->setShortcut(key);
+        addAction(a);   // shortcuts work while the (global) menu bar is hidden
+        return a;
+    };
+    openAction = make(tr("Open…"), QKeySequence::Open);
+    connect(openAction, &QAction::triggered, this, &PreviewWindow::openFile);
+    exportAction = make(tr("Export…"), QKeySequence(u"Ctrl+Shift+S"_s));
+    connect(exportAction, &QAction::triggered, this, &PreviewWindow::saveAs);
+    closeAction = make(tr("Close"), QKeySequence::Close);
+    connect(closeAction, &QAction::triggered, this, &QWidget::close);
+    deleteAction = make(tr("Delete"));
+    connect(deleteAction, &QAction::triggered, this, [this] { canvas->deleteSelected(); });
+    deleteAction->setEnabled(false);
+
+    fitAction = make(u"Fit"_s);   // toolbar/test handle; the menu item is "Zoom to Fit"
+    connect(fitAction, &QAction::triggered, this, &PreviewWindow::fit);
+    zoomFitAction = make(tr("Zoom to Fit"), QKeySequence(u"Ctrl+9"_s));
+    connect(zoomFitAction, &QAction::triggered, this, &PreviewWindow::fit);
+    actualSizeAction = make(tr("Actual Size"), QKeySequence(u"Ctrl+0"_s));
+    actualSizeAction->setToolTip(tr("Actual Size"));
+    connect(actualSizeAction, &QAction::triggered, this, [this] { setZoom(1.0); });
+    zoomInAction = make(tr("Zoom In"), QKeySequence::ZoomIn);
+    connect(zoomInAction, &QAction::triggered, this, [this] { setZoom(factor * 1.25); });
+    zoomOutAction = make(tr("Zoom Out"), QKeySequence::ZoomOut);
+    connect(zoomOutAction, &QAction::triggered, this, [this] { setZoom(factor / 1.25); });
+
+    sidebarAction = make(tr("Hide Sidebar"), QKeySequence(u"Ctrl+Alt+S"_s));
+    sidebarAction->setToolTip(tr("Sidebar"));
+    connect(sidebarAction, &QAction::triggered, this, [this] { setSidebarVisible(!sidebar->isVisible()); });
+    markupAction = make(tr("Show Markup Toolbar"), QKeySequence(u"Ctrl+Shift+A"_s));
+    markupAction->setCheckable(true);
+    markupAction->setToolTip(tr("Markup"));
+    connect(markupAction, &QAction::toggled, this, &PreviewWindow::setMarkupToolbarVisible);
+
+    rotateAction = make(u"Rotate"_s);
+    rotateAction->setToolTip(tr("Rotate Left"));
+    connect(rotateAction, &QAction::triggered, this, &PreviewWindow::rotate);
+    rotateLeftAction = make(tr("Rotate Left"), QKeySequence(u"Ctrl+L"_s));
+    connect(rotateLeftAction, &QAction::triggered, this, &PreviewWindow::rotate);
+    rotateRightAction = make(tr("Rotate Right"), QKeySequence(u"Ctrl+R"_s));
+    connect(rotateRightAction, &QAction::triggered, this, [this] { doc.rotate(90); canvas->reset(); refreshThumbnails(); fit(); });
+
+    cropAction = make(u"Crop"_s, QKeySequence(u"Ctrl+K"_s));
+    cropAction->setToolTip(tr("Crop to the rectangular selection"));
+    connect(cropAction, &QAction::triggered, this, &PreviewWindow::cropOrSelect);
+    applyCropAction = make(u"Apply Crop"_s);
+    connect(applyCropAction, &QAction::triggered, this, &PreviewWindow::applyCrop);
+    cancelCropAction = make(u"Cancel Crop"_s);
+    connect(cancelCropAction, &QAction::triggered, this, [this] { canvas->clearSelection(); });
+    adjustSizeAction = make(tr("Adjust Size…"));
+    adjustSizeAction->setToolTip(tr("Adjust Size"));
+    connect(adjustSizeAction, &QAction::triggered, this, &PreviewWindow::showAdjustSize);
+    inspectorAction = make(tr("Show Inspector"), QKeySequence(u"Ctrl+I"_s));
+    inspectorAction->setToolTip(tr("Info"));
+    connect(inspectorAction, &QAction::triggered, this, &PreviewWindow::showInspector);
+    signAction = make(tr("Sign"));
+    signAction->setToolTip(tr("Signatures aren’t available yet"));
+    signAction->setEnabled(false);
+
+    tools = new QActionGroup(this);
+    tools->setExclusive(true);
+    auto tool = [this](const QString &text, PageCanvas::Tool kind) {
+        auto *a = new QAction(text, this);
+        a->setCheckable(true);
+        tools->addAction(a);
+        connect(a, &QAction::triggered, this, [this, kind, a] {
+            canvas->setTool(kind);
+            if (kind >= PageCanvas::Line && kind <= PageCanvas::Oval) lastShape = a;
+        });
+        return a;
+    };
+    // order matches PageCanvas::Tool
+    selectTool = tool(tr("Rectangular Selection"), PageCanvas::Select);
+    sketchTool = tool(tr("Sketch"), PageCanvas::Sketch);
+    lineTool = tool(tr("Line"), PageCanvas::Line);
+    arrowTool = tool(tr("Arrow"), PageCanvas::Arrow);
+    rectangleTool = tool(tr("Rectangle"), PageCanvas::Rectangle);
+    ovalTool = tool(tr("Oval"), PageCanvas::Oval);
+    textTool = tool(tr("Text"), PageCanvas::Text);
+    highlightTool = tool(tr("Highlight"), PageCanvas::Highlight);
+    selectTool->setChecked(true);
+    lastShape = rectangleTool;
+    const QList<QPair<QAction *, QString>> icons{{selectTool, u"square.dashed"_s}, {sketchTool, u"scribble"_s},
+        {lineTool, u"line.diagonal"_s}, {arrowTool, u"arrow.up.right"_s}, {rectangleTool, u"rectangle"_s},
+        {ovalTool, u"circle"_s}, {textTool, u"character.textbox"_s}, {highlightTool, u"highlighter"_s}};
+    for (const auto &[action, symbol] : icons)
+        action->setIcon(QIcon(symbolPixmap(symbol, theme().label, 16, devicePixelRatioF())));
+}
+
+void PreviewWindow::buildMenus()
+{
+    QMenu *file = menuBar()->addMenu(tr("File"));
+    file->addAction(openAction);
+    file->addSeparator();
+    file->addAction(closeAction);
+    file->addAction(exportAction);
+    QMenu *edit = menuBar()->addMenu(tr("Edit"));
+    edit->addAction(deleteAction);
+    QMenu *view = menuBar()->addMenu(tr("View"));
+    view->addAction(sidebarAction);
+    view->addAction(markupAction);
+    view->addSeparator();
+    view->addAction(actualSizeAction);
+    view->addAction(zoomFitAction);
+    view->addAction(zoomInAction);
+    view->addAction(zoomOutAction);
+    QMenu *toolsMenu = menuBar()->addMenu(tr("Tools"));
+    toolsMenu->addAction(inspectorAction);
+    toolsMenu->addSeparator();
+    toolsMenu->addAction(rotateLeftAction);
+    toolsMenu->addAction(rotateRightAction);
+    toolsMenu->addSeparator();
+    toolsMenu->addAction(adjustSizeAction);
+    toolsMenu->addAction(cropAction);
+    QMenu *annotate = toolsMenu->addMenu(tr("Annotate"));
+    for (QAction *a : {rectangleTool, ovalTool, lineTool, arrowTool, textTool, highlightTool, sketchTool}) annotate->addAction(a);
+    // Shelf's menu bar shows it globally (AppMenu); without a global menu it would sit inside the window
+    if (!menuBar()->isNativeMenuBar()) menuBar()->hide();
+}
+
+QMenu *PreviewWindow::colorMenu(const QString &title, bool allowNone, const std::function<void(const QColor &)> &apply)
+{
+    auto *menu = new QMenu(title, this);
+    auto swatch = [](const QColor &c) {
+        QPixmap pm(14, 14);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(theme().capsuleStroke, 1));
+        p.setBrush(c);
+        p.drawEllipse(QRectF(0.5, 0.5, 13, 13));
+        return QIcon(pm);
+    };
+    if (allowNone)
+        connect(menu->addAction(tr("No Fill")), &QAction::triggered, this, [apply] { apply(QColor(Qt::transparent)); });
+    for (const NamedColor &c : markupPalette()) {
+        const QColor color = c.color;
+        connect(menu->addAction(swatch(color), c.name), &QAction::triggered, this, [apply, color] { apply(color); });
+    }
+    menu->addSeparator();
+    connect(menu->addAction(tr("Show Colors…")), &QAction::triggered, this, [this, apply] {
+        const QColor c = QColorDialog::getColor(canvas->strokeColor(), this, tr("Colors"));
+        if (c.isValid()) apply(c);
+    });
+    return menu;
+}
+
+// ---------------------------------------------------------------- toolbar rows
+QWidget *PreviewWindow::buildToolbar()
+{
+    auto *bar = transparent(new QWidget);
+    bar->setFixedHeight(int(t::preview_toolbarHeight));
+    auto *l = new QHBoxLayout(bar);
+    l->setContentsMargins(int(t::preview_titleX), 0, int(t::preview_rightInset), 0);
+    l->setSpacing(int(t::preview_capsuleGap));
+    titleBlock = new TitleBlock;
+    l->addWidget(titleBlock, 1);
+
+    auto button = [](const QString &symbol, QAction *action, bool chevron = false) {
+        auto *b = new ToolbarButton(symbol);
+        if (action) b->setDefaultAction(action);
+        b->setChevron(chevron);
+        return b;
+    };
+    auto *zoom = new Capsule;
+    zoom->add(button(u"minus.magnifyingglass"_s, zoomOutAction));
+    zoom->add(button(u"1.magnifyingglass"_s, actualSizeAction));
+    zoom->add(button(u"plus.magnifyingglass"_s, zoomInAction));
+    l->addWidget(zoom, 0, Qt::AlignVCenter);
+
+    auto *highlight = new Capsule;
+    highlight->add(button(u"highlighter"_s, highlightTool));
+    auto *highlightColors = new ToolbarButton(u"chevron.down"_s);
+    highlightColors->setFixedSegmentWidth(30);
+    highlightColors->setGlyphSize(int(t::preview_markupIconSize) - 5);
+    highlightColors->setToolTip(tr("Highlight Color"));
+    highlightColors->setPopupMode(QToolButton::InstantPopup);
+    auto *hlMenu = new QMenu(this);
+    for (const NamedColor &c : highlightPalette()) {
+        const QColor color = c.color;
+        connect(hlMenu->addAction(c.name), &QAction::triggered, this, [this, color] {
+            canvas->setHighlightColor(color);
+            highlightTool->trigger();
+        });
+    }
+    highlightColors->setMenu(hlMenu);
+    highlight->add(highlightColors);
+    l->addWidget(highlight, 0, Qt::AlignVCenter);
+
+    auto *rotate = new Capsule;
+    rotate->add(button(u"rotate.left"_s, rotateAction));
+    l->addWidget(rotate, 0, Qt::AlignVCenter);
+
+    auto *markup = new Capsule;
+    markup->add(button(u"pencil.tip.crop.circle"_s, markupAction));
+    l->addWidget(markup, 0, Qt::AlignVCenter);
+
+    auto *infoShare = new Capsule(nullptr, false);
+    infoShare->add(button(u"info"_s, inspectorAction));
+    auto *share = new ToolbarButton(u"square.and.arrow.up"_s);
+    share->setToolTip(tr("Share"));
+    share->setPopupMode(QToolButton::InstantPopup);
+    auto *shareMenu = new QMenu(this);
+    shareMenu->addAction(exportAction);
+    share->setMenu(shareMenu);
+    infoShare->add(share);
+    l->addWidget(infoShare, 0, Qt::AlignVCenter);
+
+    searchField = new QLineEdit;
+    searchField->setObjectName(u"search"_s);
+    searchField->setPlaceholderText(tr("Search"));
+    searchField->setFixedSize(int(t::preview_searchWidth), int(t::preview_capsuleHeight));
+    searchField->setFont(uiFont(13, QFont::Normal));
+    searchField->setClearButtonEnabled(true);
+    connect(searchField, &QLineEdit::returnPressed, this, &PreviewWindow::search);
+    l->addWidget(searchField, 0, Qt::AlignVCenter);
+    return bar;
+}
+
+QWidget *PreviewWindow::buildMarkupBar()
+{
+    auto *bar = transparent(new QWidget);
+    bar->setObjectName(u"markupBar"_s);
+    bar->setFixedHeight(int(t::preview_markupBarHeight));
+    auto *l = new QHBoxLayout(bar);
+    l->setContentsMargins(int(t::preview_titleX), 0, int(t::preview_rightInset), 0);
+    l->setSpacing(2);
+    l->addStretch(1);
+    auto button = [l](const QString &symbol, QAction *action) {
+        auto *b = new ToolbarButton(symbol, ToolbarButton::Markup);
+        if (action) b->setDefaultAction(action);
+        l->addWidget(b, 0, Qt::AlignVCenter);
+        return b;
+    };
+    auto menuButton = [l](const QString &symbol, const QString &tip, QMenu *menu) {
+        auto *b = new ToolbarButton(symbol, ToolbarButton::Markup);
+        b->setToolTip(tip);
+        b->setChevron(true);
+        b->setPopupMode(QToolButton::InstantPopup);
+        b->setMenu(menu);
+        l->addWidget(b, 0, Qt::AlignVCenter);
+        return b;
+    };
+    auto gap = [l] { l->addSpacing(int(t::preview_capsuleGap) * 2); };
+
+    button(u"square.dashed"_s, selectTool);
+    button(u"scribble"_s, sketchTool);
+    auto *shapes = new QMenu(this);
+    for (QAction *a : {lineTool, arrowTool, rectangleTool, ovalTool}) shapes->addAction(a);
+    shapesButton = menuButton(u"square.on.circle"_s, tr("Shapes"), shapes);
+    shapesButton->setCheckable(true);
+    button(u"character.textbox"_s, textTool);
+    button(u"signature"_s, signAction);
+    button(u"arrow.up.left.and.arrow.down.right"_s, adjustSizeAction);
+    gap();
+
+    auto *style = new QMenu(this);
+    for (qreal w : {1.0, 2.0, 3.0, 5.0, 8.0, 12.0}) {
+        connect(style->addAction(tr("%1 pt").arg(w)), &QAction::triggered, this, [this, w] { canvas->setLineWidth(w); });
+    }
+    menuButton(u"lineweight"_s, tr("Shape Style"), style);
+    borderButton = menuButton(u"square"_s, tr("Border Color"), colorMenu(tr("Border Color"), false, [this](const QColor &c) {
+        canvas->setStrokeColor(c);
+        borderButton->setTint(c);
+    }));
+    borderButton->setTint(canvas ? canvas->strokeColor() : Annotation::defaultStroke());
+    fillButton = menuButton(u"square.slash"_s, tr("Fill Color"), colorMenu(tr("Fill Color"), true, [this](const QColor &c) {
+        canvas->setFillColor(c);
+        fillButton->setSymbol(c.alpha() ? u"square.fill"_s : u"square.slash"_s);
+        fillButton->setTint(c.alpha() ? c : QColor());
+    }));
+    auto *textStyle = new QMenu(this);
+    for (int size : {12, 18, 24, 36, 48, 64, 96}) {
+        connect(textStyle->addAction(tr("%1 pt").arg(size)), &QAction::triggered, this, [this, size] { canvas->setFontSize(size); });
+    }
+    menuButton(u"textformat"_s, tr("Text Style"), textStyle);
+    gap();
+    button(u"crop"_s, cropAction);
+    l->addStretch(1);
+    return bar;
+}
+
+// ---------------------------------------------------------------- document
+void PreviewWindow::openFile()
+{
+    const QString p = QFileDialog::getOpenFileName(this, tr("Open"), {},
+        tr("Images and PDF (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.tif *.tiff *.pdf);;All files (*)"));
+    if (p.isEmpty()) return;
+    QString error;
+    if (!loadDocument(p, &error))
+        QMessageBox::warning(this, tr("Preview"), tr("The file “%1” couldn’t be opened.").arg(QFileInfo(p).fileName()) + u"\n"_s + error);
+}
+
+bool PreviewWindow::loadDocument(const QString &path, QString *error)
+{
+    QString e;
+    if (!doc.open(path, &e)) {
+        if (error) *error = e;
+        return false;
+    }
+    canvas->reset();
+    pages->blockSignals(true);
+    pages->clear();
+    for (int i = 0; i < doc.pageCount(); ++i) {
+        auto *item = new QListWidgetItem(tr("Page %1").arg(i + 1));
+        pages->addItem(item);
+    }
+    pages->setCurrentRow(0);
+    pages->blockSignals(false);
+    refreshThumbnails();
+    searchField->setEnabled(!doc.pageText(0).isEmpty() || doc.pageCount() > 1);
+    refreshTitle();
+    fitMode = true;
+    fit();
+    return true;
+}
+
+bool PreviewWindow::exportImage(const QString &path) const
+{
+    return doc.saveImage(path, QFileInfo(path).suffix().toLatin1());
+}
+
+void PreviewWindow::refreshTitle()
+{
+    if (doc.pageCount() == 0) {
+        titleBlock->setText(tr("Preview"), QString());
+        setWindowTitle(tr("Preview"));
+        return;
+    }
+    setWindowTitle(doc.title());
+    titleBlock->setText(doc.title(), doc.pageCount() > 1 ? tr("Page %1 of %2").arg(doc.currentPage() + 1).arg(doc.pageCount()) : QString());
+}
+
+void PreviewWindow::refreshThumbnails()
+{
+    const qreal dpr = devicePixelRatioF();
+    const QSize box = ThumbnailDelegate::thumbnailSize();
+    for (int i = 0; i < doc.pageCount() && i < pages->count(); ++i) {
+        QPixmap pm = QPixmap::fromImage(doc.flattenedPage(i).scaled(box * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        pm.setDevicePixelRatio(dpr);
+        pages->item(i)->setData(Qt::UserRole, pm);
+        pages->item(i)->setIcon(QIcon(pm));
+    }
+}
+
+void PreviewWindow::updatePage(int row)
+{
+    if (row < 0) return;
+    doc.setCurrentPage(row);
+    canvas->reset();
+    refreshTitle();
+    fitMode = true;
+    fit();
+}
+
+void PreviewWindow::fit()
+{
+    const QImage im = doc.renderedPage(doc.currentPage());
+    if (im.isNull()) return;
+    const QSize a = scroll->viewport()->size();
+    fitMode = true;
+    factor = std::max(0.01, std::min(double(a.width()) / im.width(), double(a.height()) / im.height()));
+    render();
+}
+
+void PreviewWindow::setZoom(double value)
+{
+    fitMode = false;
+    factor = std::clamp(value, 0.05, 16.0);
+    render();
+}
+
+void PreviewWindow::rotate()
+{
+    doc.rotate(-90);   // the toolbar button rotates left, like Preview's
+    canvas->reset();
+    refreshThumbnails();
+    fit();
+}
+
+void PreviewWindow::render()
+{
+    const QImage im = doc.renderedPage(doc.currentPage());
+    if (im.isNull()) return;
+    const QSize size = (QSizeF(im.size()) * factor).toSize().expandedTo(QSize(1, 1));
+    const qreal dpr = devicePixelRatioF();
+    QPixmap p = QPixmap::fromImage(im.scaled(size * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    p.setDevicePixelRatio(dpr);
+    canvas->setPixmap(p);
+    canvas->resize(size);
+}
+
+void PreviewWindow::saveAs()
+{
+    if (doc.pageCount() == 0) return;
+    const QString p = QFileDialog::getSaveFileName(this, tr("Export As"), QFileInfo(doc.path()).completeBaseName(),
+                                                   tr("PNG (*.png);;JPEG (*.jpg);;TIFF (*.tif);;BMP (*.bmp)"));
+    if (!p.isEmpty() && !exportImage(p)) QMessageBox::warning(this, tr("Preview"), tr("Could not save image."));
+}
+
+// ---------------------------------------------------------------- crop / size / inspector / search
+void PreviewWindow::syncCropActions()
+{
+    const bool has = canvas->hasSelection();
+    applyCropAction->setEnabled(has);
+    cancelCropAction->setEnabled(has);
+}
+
+void PreviewWindow::cropOrSelect()
+{
+    if (doc.pageCount() == 0) return;
+    if (canvas->hasSelection()) {
+        applyCrop();
+        return;
+    }
+    // Preview: choose the rectangular selection tool, drag, then Crop (⌘K) again
+    selectTool->trigger();
+    canvas->clearSelection();
+    canvas->setCursor(Qt::CrossCursor);
+}
+
+void PreviewWindow::applyCrop()
+{
+    const QRect r = canvas->selectionImageRect();
+    if (!r.isValid() || !doc.cropCurrentPage(r)) return;
+    canvas->reset();
+    canvas->setTool(PageCanvas::Select);
+    refreshThumbnails();
+    fit();
+}
+
+void PreviewWindow::applyAdjustSize(const SizeModel &model)
+{
+    if (doc.pageCount() == 0) return;
+    if (model.resample() && model.pixelSize() != doc.renderedPage(doc.currentPage()).size())
+        doc.resizeCurrentPage(model.pixelSize());
+    doc.setResolution(model.resolution());
+    canvas->reset();
+    refreshThumbnails();
+    fitMode ? fit() : render();
+}
+
+void PreviewWindow::showAdjustSize()
+{
+    if (doc.pageCount() == 0) return;
+    AdjustSizeDialog dialog(doc.renderedPage(doc.currentPage()).size(), doc.resolution(), this);
+    if (dialog.exec() == QDialog::Accepted) applyAdjustSize(dialog.model());
+}
+
+void PreviewWindow::showInspector()
+{
+    if (doc.pageCount() == 0) return;
+    auto *dialog = new QDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(tr("%1 Info").arg(doc.title()));
+    auto *form = new QFormLayout(dialog);
+    const QImage im = doc.renderedPage(doc.currentPage());
+    const QFileInfo fi(doc.path());
+    auto field = [](const QString &text) { auto *e = new QLineEdit(text); e->setReadOnly(true); e->setFrame(false); return e; };
+    form->addRow(tr("Name:"), field(doc.title()));
+    form->addRow(tr("Size:"), field(QLocale().formattedDataSize(fi.size())));
+    form->addRow(tr("Dimensions:"), field(tr("%1 × %2 pixels").arg(im.width()).arg(im.height())));
+    form->addRow(tr("Resolution:"), field(tr("%1 pixels/inch").arg(qRound(doc.resolution()))));
+    form->addRow(tr("Pages:"), field(QString::number(doc.pageCount())));
+    dialog->show();
+}
+
+void PreviewWindow::search()
+{
+    const QString query = searchField->text().trimmed();
+    if (query.isEmpty() || doc.pageCount() == 0) return;
+    for (int step = 1; step <= doc.pageCount(); ++step) {
+        const int i = (doc.currentPage() + step) % doc.pageCount();
+        if (doc.pageText(i).contains(query, Qt::CaseInsensitive)) {
+            pages->setCurrentRow(i);
+            return;
+        }
+    }
+}
+
+// ---------------------------------------------------------------- chrome state
+bool PreviewWindow::markupToolbarVisible() const { return !markupBar->isHidden(); }
+int PreviewWindow::selectedAnnotation() const { return canvas->selectedAnnotation(); }
+
+void PreviewWindow::setMarkupToolbarVisible(bool visible)
+{
+    markupBar->setVisible(visible);
+    markupAction->setText(visible ? tr("Hide Markup Toolbar") : tr("Show Markup Toolbar"));
+    if (!visible) selectTool->trigger();
+    centralWidget()->layout()->activate();
+    centralWidget()->update();
+}
+
+void PreviewWindow::setSidebarVisible(bool visible)
+{
+    // the lights and the toggle live in the sidebar header; with the sidebar hidden they lead the toolbar
+    auto *header = static_cast<QHBoxLayout *>(sidebarHeader->layout());
+    auto *bar = static_cast<QHBoxLayout *>(toolbar->layout());
+    if (visible) {
+        bar->removeWidget(leading);
+        header->addWidget(leading);
+        leading->setFixedWidth(int(t::preview_sidebarWidth));
+        bar->setContentsMargins(int(t::preview_titleX), 0, int(t::preview_rightInset), 0);
+    } else {
+        header->removeWidget(leading);
+        bar->insertWidget(0, leading);
+        leading->setFixedWidth(TrafficLights().sizeHint().width() + int(t::preview_capsuleGap + t::preview_sidebarToggleWidth));
+        bar->setContentsMargins(0, 0, int(t::preview_rightInset), 0);
+    }
+    sidebar->setVisible(visible);
+    sidebarAction->setText(visible ? tr("Hide Sidebar") : tr("Show Sidebar"));
+    centralWidget()->layout()->activate();
+    centralWidget()->update();
+}
+
+void PreviewWindow::applyTheme()
+{
+    setDarkTheme(systemPrefersDark());
+    const Theme &th = theme();
+    const QString css = u"QLineEdit#search { background: %1; border: 1px solid %2; border-radius: %3px; padding-left: 10px; color: %4; }"
+                        "QLineEdit#search:focus { border: 2px solid %5; }"_s
+                            .arg(th.searchField.name(QColor::HexArgb), th.searchStroke.name(QColor::HexArgb))
+                            .arg(int(t::preview_capsuleHeight / 2))
+                            .arg(th.label.name(QColor::HexArgb), th.accent.name(QColor::HexArgb));
+    searchField->setStyleSheet(css);
+    if (searchField->actions().isEmpty())
+        searchField->addAction(QIcon(symbolPixmap(u"magnifyingglass"_s, th.secondaryLabel, 14, devicePixelRatioF())), QLineEdit::LeadingPosition);
+    QPalette pal = palette();
+    pal.setColor(QPalette::WindowText, th.label);
+    pal.setColor(QPalette::Text, th.label);
+    pal.setColor(QPalette::Highlight, th.accent);
+    setPalette(pal);
+    update();
+    for (QWidget *w : findChildren<QWidget *>()) w->update();
+}
+
+void PreviewWindow::showEvent(QShowEvent *event)
+{
+    QMainWindow::showEvent(event);
+    if (searchField->styleSheet().isEmpty()) applyTheme();
+    if (windowHandle() && !windowHandle()->property("shelfShadow").toBool()) {
+        windowHandle()->setProperty("shelfShadow", true);
+        attachWindowShadow(windowHandle());
+    }
+}
+
+void PreviewWindow::changeEvent(QEvent *event)
+{
+    QMainWindow::changeEvent(event);
+    if (event->type() == QEvent::ActivationChange || event->type() == QEvent::WindowStateChange)
+        for (QWidget *w : findChildren<QWidget *>()) w->update();
+}
+
+bool PreviewWindow::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == scroll->viewport() && event->type() == QEvent::Resize && fitMode) {
+        fit();
+        return false;
+    }
+    // frameless window: a press within a few px of the edge starts a compositor resize
+    if (event->type() == QEvent::MouseButtonPress && !isMaximized() && !isFullScreen()) {
+        auto *w = qobject_cast<QWidget *>(watched);
+        auto *me = static_cast<QMouseEvent *>(event);
+        if (w && w->window() == this && me->button() == Qt::LeftButton && windowHandle()) {
+            const QPoint p = mapFromGlobal(me->globalPosition().toPoint());
+            constexpr int m = 5;
+            Qt::Edges edges;
+            if (p.x() < m) edges |= Qt::LeftEdge;
+            if (p.x() >= width() - m) edges |= Qt::RightEdge;
+            if (p.y() < m) edges |= Qt::TopEdge;
+            if (p.y() >= height() - m) edges |= Qt::BottomEdge;
+            if (edges && windowHandle()->startSystemResize(edges)) return true;
+        }
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
