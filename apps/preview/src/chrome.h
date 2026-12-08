@@ -1,0 +1,90 @@
+#pragma once
+#include <QStyledItemDelegate>
+#include <QToolButton>
+#include <QWidget>
+
+// Golden Gate window chrome drawn by Preview itself: the window is frameless (sidebar and unified toolbar run up to
+// the top edge under the traffic lights, like System Settings), so it paints its own lights and toolbar controls.
+
+class TrafficLights : public QWidget {
+    Q_OBJECT
+public:
+    explicit TrafficLights(QWidget *parent = nullptr);
+    QSize sizeHint() const override;
+Q_SIGNALS:
+    void closeClicked();
+    void minimizeClicked();
+    void zoomClicked();
+protected:
+    void paintEvent(QPaintEvent *) override;
+    void mouseMoveEvent(QMouseEvent *) override;
+    void mousePressEvent(QMouseEvent *) override;
+    void mouseReleaseEvent(QMouseEvent *) override;
+    void leaveEvent(QEvent *) override;
+    bool event(QEvent *) override;
+private:
+    int lightAt(const QPointF &pos) const;
+    bool m_hover = false;
+    int m_pressed = -1;
+};
+
+// One segment of a toolbar capsule (or a plain markup-bar button): an SF Symbol, optional dropdown chevron,
+// optional tint swatch (border/fill colour buttons).
+class ToolbarButton : public QToolButton {
+    Q_OBJECT
+public:
+    enum Style { Segment, Markup };
+    ToolbarButton(const QString &symbol, Style style = Segment, QWidget *parent = nullptr);
+    void setSymbol(const QString &symbol) { m_symbol = symbol; update(); }
+    void setChevron(bool on) { m_chevron = on; updateGeometry(); update(); }
+    void setTint(const QColor &tint) { m_tint = tint; update(); }
+    void setFixedSegmentWidth(int w) { m_width = w; updateGeometry(); }
+    void setGlyphSize(int px) { m_glyph = px; update(); }
+    QSize sizeHint() const override;
+protected:
+    void paintEvent(QPaintEvent *) override;
+private:
+    QString m_symbol;
+    Style m_style;
+    bool m_chevron = false;
+    QColor m_tint;
+    int m_width = 0;
+    int m_glyph = 0;
+};
+
+// Rounded group of ToolbarButtons with hairline dividers (zoom out | actual size | zoom in, …).
+class Capsule : public QWidget {
+    Q_OBJECT
+public:
+    explicit Capsule(QWidget *parent = nullptr, bool dividers = true);
+    void add(QWidget *button);
+protected:
+    void paintEvent(QPaintEvent *) override;
+private:
+    bool m_dividers;
+};
+
+// Document title and subtitle in the toolbar; also the window's drag handle (double-click zooms).
+class TitleBlock : public QWidget {
+    Q_OBJECT
+public:
+    explicit TitleBlock(QWidget *parent = nullptr);
+    void setText(const QString &title, const QString &subtitle);
+protected:
+    void paintEvent(QPaintEvent *) override;
+    void mousePressEvent(QMouseEvent *) override;
+    void mouseDoubleClickEvent(QMouseEvent *) override;
+private:
+    QString m_title, m_subtitle;
+};
+
+// Sidebar thumbnails: page image with a soft shadow, page number below, accent-tinted rounded selection.
+class ThumbnailDelegate : public QStyledItemDelegate {
+    Q_OBJECT
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
+    static QSize thumbnailSize();
+    static QSize cellSize();
+};

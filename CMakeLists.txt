@@ -58,6 +58,7 @@ install(FILES ${SHELF_GEN_DIR}/kwin/missioncontrol/MCTokens.qml
         DESTINATION ${KDE_INSTALL_DATADIR}/kwin/effects/org.shelf.missioncontrol/contents/ui)
 add_subdirectory(apps/terminal)
 add_subdirectory(apps/settings)
+add_subdirectory(apps/preview)
 add_subdirectory(session)
 add_subdirectory(themes)
 add_subdirectory(tools)

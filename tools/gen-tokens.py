@@ -332,7 +332,14 @@ def gen_cpp(t: dict, colors: dict) -> str:
           f"inline constexpr float windowOutlineInnerHighlight = {cf(wo['innerHighlight'])};",
           f"inline constexpr float windowOutlineDivider = {cf(wo['divider'])};",
           f"inline constexpr const char *fontFamilyText = \"{t['typography'].get('familyText', t['typography']['family'])}\";",
-          "", "} // namespace shelf::tokens"]
+          ""]
+    # metrics groups marked "$cpp": true (app layouts drawn in C++, e.g. Preview) -> <group>_<key>
+    for group, node in t["metrics"].items():
+        if isinstance(node, dict) and node.get("$cpp"):
+            L += [f"inline constexpr float {group}_{k} = {cf(v)};" for k, v in node.items()
+                  if not k.startswith("$") and isinstance(v, (int, float)) and not isinstance(v, bool)]
+            L.append("")
+    L += ["} // namespace shelf::tokens"]
     return "\n".join(L) + "\n"
 
 

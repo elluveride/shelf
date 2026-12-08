@@ -1,0 +1,365 @@
+#include "pagecanvas.h"
+#include "document.h"
+#include "theme.h"
+
+#include <QKeyEvent>
+#include <QLineEdit>
+#include <QMouseEvent>
+#include <QPainter>
+
+#include <algorithm>
+#include <cmath>
+
+using namespace Qt::StringLiterals;
+using namespace preview;
+
+PageCanvas::PageCanvas(Document &doc, QWidget *parent)
+    : QLabel(parent), m_doc(doc), m_stroke(Annotation::defaultStroke()), m_fill(Qt::transparent),
+      m_highlight(Annotation::defaultHighlight())
+{
+    setObjectName(u"canvas"_s);
+    setAlignment(Qt::AlignCenter);
+    setFocusPolicy(Qt::ClickFocus);
+    setMouseTracking(false);
+}
+
+double PageCanvas::scale() const
+{
+    const QImage &img = m_doc.renderedPage(m_doc.currentPage());
+    return img.isNull() || img.width() == 0 ? 1.0 : double(width()) / img.width();
+}
+
+QPointF PageCanvas::toImage(const QPointF &pos) const { return pos / scale(); }
+
+QPoint PageCanvas::clamp(const QPoint &pos) const
+{
+    return QPoint(qBound(0, pos.x(), std::max(0, width() - 1)), qBound(0, pos.y(), std::max(0, height() - 1)));
+}
+
+qreal PageCanvas::markupUnit() const
+{
+    const QImage img = m_doc.renderedPage(m_doc.currentPage());
+    return std::max(1.0, std::max(img.width(), img.height()) / 1000.0);
+}
+
+void PageCanvas::setTool(Tool tool)
+{
+    if (m_editing >= 0) commitTextEdit();
+    m_tool = tool;
+    if (tool != Select) clearSelection();
+    setCursor(tool == Select ? Qt::ArrowCursor : tool == Text ? Qt::IBeamCursor : Qt::CrossCursor);
+    Q_EMIT toolChanged(tool);
+}
+
+void PageCanvas::selectAnnotation(int index)
+{
+    if (index >= m_doc.annotations(m_doc.currentPage()).size()) index = -1;
+    if (index == m_selected) return;
+    m_selected = index;
+    update();
+    Q_EMIT annotationSelected(index);
+}
+
+QRect PageCanvas::selectionImageRect() const
+{
+    const QImage image = m_doc.renderedPage(m_doc.currentPage());
+    if (image.isNull() || m_selection.width() < 2 || m_selection.height() < 2 || width() <= 0 || height() <= 0) return {};
+    const double sx = double(image.width()) / width(), sy = double(image.height()) / height();
+    // snap each selection edge to the nearest pixel edge of the page
+    const QPoint topLeft(qRound(m_selection.left() * sx), qRound(m_selection.top() * sy));
+    const QPoint bottomRight(qRound((m_selection.left() + m_selection.width()) * sx) - 1,
+                             qRound((m_selection.top() + m_selection.height()) * sy) - 1);
+    return QRect(topLeft, bottomRight).intersected(QRect(QPoint(0, 0), image.size()));
+}
+
+void PageCanvas::clearSelection()
+{
+    const bool had = !m_selection.isNull();
+    m_selection = {};
+    if (m_drag == RectSelect) m_drag = None;
+    update();
+    if (had) Q_EMIT selectionChanged();
+}
+
+void PageCanvas::reset()
+{
+    if (m_editor) { m_editor->deleteLater(); m_editor = nullptr; }
+    m_editing = -1;
+    m_drag = None;
+    m_selection = {};
+    m_selected = -1;
+    update();
+    Q_EMIT selectionChanged();
+    Q_EMIT annotationSelected(-1);
+}
+
+void PageCanvas::deleteSelected()
+{
+    if (m_selected < 0) return;
+    if (m_editing == m_selected) { if (m_editor) m_editor->deleteLater(); m_editor = nullptr; m_editing = -1; }
+    m_doc.removeAnnotation(m_selected);
+    m_selected = -1;
+    update();
+    Q_EMIT annotationSelected(-1);
+    Q_EMIT annotationsChanged();
+}
+
+void PageCanvas::applyToSelected(const std::function<void(Annotation &)> &change)
+{
+    if (m_selected < 0) return;
+    Annotation a = m_doc.annotations(m_doc.currentPage()).at(m_selected);
+    change(a);
+    m_doc.replaceAnnotation(m_selected, a);
+    update();
+    Q_EMIT annotationsChanged();
+}
+
+void PageCanvas::setStrokeColor(const QColor &c)
+{
+    m_stroke = c;
+    applyToSelected([c](Annotation &a) { if (a.kind != Annotation::Highlight) a.stroke = c; });
+}
+void PageCanvas::setFillColor(const QColor &c)
+{
+    m_fill = c;
+    applyToSelected([c](Annotation &a) { if (a.kind == Annotation::Rectangle || a.kind == Annotation::Oval) a.fill = c; });
+}
+void PageCanvas::setHighlightColor(const QColor &c)
+{
+    m_highlight = c;
+    applyToSelected([c](Annotation &a) { if (a.kind == Annotation::Highlight) a.fill = c; });
+}
+void PageCanvas::setLineWidth(qreal points)
+{
+    m_lineWidth = points;
+    const qreal px = points * markupUnit();
+    applyToSelected([px](Annotation &a) { a.lineWidth = px; });
+}
+void PageCanvas::setFontSize(qreal points)
+{
+    m_fontSize = points;
+    const qreal px = points * markupUnit();
+    applyToSelected([px](Annotation &a) { if (a.kind == Annotation::Text) a.fontSize = px; });
+}
+
+int PageCanvas::annotationAt(const QPointF &imagePos) const
+{
+    const auto &list = m_doc.annotations(m_doc.currentPage());
+    const qreal tolerance = 4 / scale();
+    for (int i = list.size() - 1; i >= 0; --i)
+        if (list.at(i).hitTest(imagePos, tolerance)) return i;
+    return -1;
+}
+
+void PageCanvas::mousePressEvent(QMouseEvent *e)
+{
+    if (e->button() != Qt::LeftButton || m_doc.pageCount() == 0) return;
+    if (m_editing >= 0) commitTextEdit();
+    const QPoint pos = clamp(e->position().toPoint());
+    const QPointF img = toImage(pos);
+    m_pressImage = img;
+    if (m_tool == Select) {
+        const int hit = annotationAt(img);
+        if (hit >= 0) {
+            clearSelection();
+            selectAnnotation(hit);
+            m_original = m_doc.annotations(m_doc.currentPage()).at(hit);
+            m_drag = Moving;
+            return;
+        }
+        selectAnnotation(-1);
+        m_drag = RectSelect;
+        m_selectionOrigin = pos;
+        m_selection = QRect(pos, QSize(1, 1));
+        update();
+        Q_EMIT selectionChanged();
+        return;
+    }
+    if (m_tool == Text) {
+        Annotation a;
+        a.kind = Annotation::Text;
+        a.start = img;
+        a.text = tr("Text");
+        a.stroke = m_stroke;
+        a.fontSize = m_fontSize * markupUnit();
+        const int index = m_doc.addAnnotation(a);
+        setTool(Select);
+        selectAnnotation(index);
+        Q_EMIT annotationsChanged();
+        beginTextEdit(index);
+        return;
+    }
+    m_draft = Annotation();
+    m_draft.start = m_draft.end = img;
+    m_draft.stroke = m_stroke;
+    m_draft.lineWidth = m_lineWidth * markupUnit();
+    switch (m_tool) {
+    case Sketch: m_draft.kind = Annotation::Sketch; m_draft.points = QPolygonF{img}; break;
+    case Line: m_draft.kind = Annotation::Line; break;
+    case Arrow: m_draft.kind = Annotation::Arrow; break;
+    case Rectangle: m_draft.kind = Annotation::Rectangle; m_draft.fill = m_fill; break;
+    case Oval: m_draft.kind = Annotation::Oval; m_draft.fill = m_fill; break;
+    case Highlight: m_draft.kind = Annotation::Highlight; m_draft.fill = m_highlight; break;
+    default: break;
+    }
+    m_drag = Drawing;
+}
+
+void PageCanvas::updateDrag(const QPoint &rawPos)
+{
+    const QPoint pos = clamp(rawPos);
+    const QPointF img = toImage(pos);
+    switch (m_drag) {
+    case RectSelect:
+        m_selection = QRect(m_selectionOrigin, pos).normalized();
+        Q_EMIT selectionChanged();
+        break;
+    case Moving: {
+        Annotation a = m_original;
+        a.translate(img - m_pressImage);
+        m_doc.replaceAnnotation(m_selected, a);
+        break;
+    }
+    case Drawing:
+        m_draft.end = img;
+        if (m_draft.kind == Annotation::Sketch) m_draft.points.append(img);
+        break;
+    case None:
+        return;
+    }
+    update();
+}
+
+void PageCanvas::mouseMoveEvent(QMouseEvent *e) { updateDrag(e->position().toPoint()); }
+
+void PageCanvas::mouseReleaseEvent(QMouseEvent *e)
+{
+    if (e->button() != Qt::LeftButton || m_drag == None) return;
+    updateDrag(e->position().toPoint());
+    const Drag finished = m_drag;
+    m_drag = None;
+    if (finished == Drawing) finishDrawing();
+    else if (finished == Moving) Q_EMIT annotationsChanged();
+    else if (finished == RectSelect && !hasSelection()) clearSelection();
+    update();
+}
+
+void PageCanvas::finishDrawing()
+{
+    const QRectF r = m_draft.rect();
+    const qreal minimum = 2 / scale();
+    const bool tiny = m_draft.kind == Annotation::Sketch ? m_draft.points.size() < 2
+                                                         : (r.width() < minimum && r.height() < minimum);
+    if (tiny) return;
+    const int index = m_doc.addAnnotation(m_draft);
+    // like Preview, a drawn shape ends up selected with the pointer back, ready to move or restyle
+    if (m_tool != Sketch && m_tool != Highlight) setTool(Select);
+    selectAnnotation(index);
+    Q_EMIT annotationsChanged();
+}
+
+void PageCanvas::mouseDoubleClickEvent(QMouseEvent *e)
+{
+    const int hit = annotationAt(toImage(e->position()));
+    if (hit >= 0 && m_doc.annotations(m_doc.currentPage()).at(hit).kind == Annotation::Text) {
+        selectAnnotation(hit);
+        beginTextEdit(hit);
+    }
+}
+
+void PageCanvas::keyPressEvent(QKeyEvent *e)
+{
+    if ((e->key() == Qt::Key_Delete || e->key() == Qt::Key_Backspace) && m_selected >= 0) {
+        deleteSelected();
+        return;
+    }
+    if (e->key() == Qt::Key_Escape) {
+        selectAnnotation(-1);
+        clearSelection();
+        return;
+    }
+    QLabel::keyPressEvent(e);
+}
+
+void PageCanvas::beginTextEdit(int index)
+{
+    const Annotation a = m_doc.annotations(m_doc.currentPage()).at(index);
+    if (m_editor) m_editor->deleteLater();
+    m_editing = index;
+    auto *editor = new QLineEdit(a.text, this);
+    m_editor = editor;
+    QFont f = a.font();
+    f.setPixelSize(std::max(6, qRound(a.fontSize * scale())));
+    editor->setFont(f);
+    editor->setFrame(false);
+    QPalette pal = editor->palette();
+    pal.setColor(QPalette::Base, Qt::transparent);
+    pal.setColor(QPalette::Text, a.stroke);
+    editor->setPalette(pal);
+    const QRectF box = a.bounds();
+    editor->setGeometry(QRectF(box.topLeft() * scale(), QSizeF(std::max(box.width() * scale() * 3, 120.0), box.height() * scale() + 4)).toRect());
+    editor->selectAll();
+    editor->show();
+    editor->setFocus();
+    connect(editor, &QLineEdit::editingFinished, this, &PageCanvas::commitTextEdit);
+    update();
+}
+
+void PageCanvas::commitTextEdit()
+{
+    if (m_editing < 0 || !m_editor) return;
+    const int index = m_editing;
+    const QString text = m_editor->text();
+    m_editing = -1;
+    m_editor->deleteLater();
+    m_editor = nullptr;
+    if (index >= m_doc.annotations(m_doc.currentPage()).size()) return;
+    if (text.trimmed().isEmpty()) {
+        m_selected = index;
+        deleteSelected();
+        return;
+    }
+    Annotation a = m_doc.annotations(m_doc.currentPage()).at(index);
+    a.text = text;
+    m_doc.replaceAnnotation(index, a);
+    update();
+    Q_EMIT annotationsChanged();
+}
+
+void PageCanvas::paintEvent(QPaintEvent *event)
+{
+    QLabel::paintEvent(event);
+    if (m_doc.pageCount() == 0 || pixmap().isNull()) return;
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    const double s = scale();
+    p.save();
+    p.scale(s, s);
+    const auto &list = m_doc.annotations(m_doc.currentPage());
+    for (int i = 0; i < list.size(); ++i)
+        if (i != m_editing) list.at(i).paint(p);
+    if (m_drag == Drawing) m_draft.paint(p);
+    p.restore();
+
+    const Theme &th = theme();
+    if (m_selected >= 0 && m_selected < list.size() && m_selected != m_editing) {
+        const QRectF b = list.at(m_selected).bounds();
+        const QRectF box(b.topLeft() * s, b.bottomRight() * s);
+        p.setPen(QPen(th.accent, 1));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(box);
+        const qreal h = t::preview_handleSize;
+        p.setBrush(th.handle);
+        for (const QPointF &c : {box.topLeft(), box.topRight(), box.bottomLeft(), box.bottomRight()})
+            p.drawEllipse(c, h / 2, h / 2);
+    }
+    if (!m_selection.isNull()) {
+        // marching-ants style rectangular selection
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(th.handle, 1));
+        p.drawRect(QRectF(m_selection).adjusted(0.5, 0.5, -0.5, -0.5));
+        QPen dash(th.accent, 1, Qt::DashLine);
+        p.setPen(dash);
+        p.drawRect(QRectF(m_selection).adjusted(0.5, 0.5, -0.5, -0.5));
+    }
+}

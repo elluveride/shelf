@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Preview
+Exec=shelf-preview %f
+Icon=org.shelf.preview
+Categories=Graphics;Viewer;
+MimeType=image/png;image/jpeg;image/webp;application/pdf;
