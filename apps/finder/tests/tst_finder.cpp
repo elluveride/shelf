@@ -27,6 +27,12 @@ public:
         // KIO trash requires both directories to exist, including its metadata destination.
         QDir().mkpath(data.path() + QStringLiteral("/Trash/files"));
         QDir().mkpath(data.path() + QStringLiteral("/Trash/info"));
+        // KIO talks to its workers over a socket in XDG_RUNTIME_DIR. Without one (e.g. makepkg run via sudo -u) Qt
+        // falls back to a dir under TMPDIR, whose deep build path overflows the 108-byte socket path limit.
+        if (qEnvironmentVariableIsEmpty("XDG_RUNTIME_DIR")) {
+            static QTemporaryDir runtime(QStringLiteral("/tmp/shelf-rt-XXXXXX"));
+            qputenv("XDG_RUNTIME_DIR", runtime.path().toUtf8());
+        }
     }
 
 private:

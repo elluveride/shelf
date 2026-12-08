@@ -64,6 +64,7 @@ if(BUILD_TESTING)
     add_executable(activity-monitor-proc-test tests/proc_metrics_test.cpp)
     target_link_libraries(activity-monitor-proc-test PRIVATE Qt6::Core)
     target_include_directories(activity-monitor-proc-test PRIVATE src)
+    target_compile_options(activity-monitor-proc-test PRIVATE -UNDEBUG)   # assert()-based: keep it live in RelWithDebInfo (makepkg check)
     add_test(NAME activity-monitor-proc-fixtures COMMAND activity-monitor-proc-test)
 
     find_package(Qt6 REQUIRED COMPONENTS Test)

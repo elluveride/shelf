@@ -61,5 +61,7 @@ if(BUILD_TESTING)
         target_compile_options(tst_finder PRIVATE -mno-direct-extern-access)
     endif()
     add_test(NAME finder-core COMMAND tst_finder)
-    set_tests_properties(finder-core PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # KIO won't trash files on tmpfs, and /tmp is tmpfs on Arch: keep the test's temp dirs on the build disk.
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/test-tmp)
+    set_tests_properties(finder-core PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/test-tmp")
 endif()

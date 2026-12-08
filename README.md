@@ -33,11 +33,24 @@ tools/dev/kwin-test.sh build /tmp/kt                     # headless KWin + both 
 composited frame over D-Bus (ScreenShot2). It works on the real machine and in WSL2. WSL2 has no DRM device,
 so the script loads `vgem`, which gives Mesa a render node; KWin then composites with GL ES on the host GPU via d3d12.
 
-## Install (owner's machine)
+## Install
 
-1. GPU switch: `sudo tools/gpu/shelf-gpu-switch` (dry run) -> review -> `--apply` -> reboot -> `shelf-gpu-verify`.
-2. `packaging/arch/build-all.sh`
-3. `shelf-assets import ~/apple-assets && shelf-assets check`
-4. Log out and pick **Shelf** at the login screen.
+On an installed, booted Arch Linux (archinstall "minimal" is enough), logged in as your normal user, online:
+
+```sh
+# copy this folder to the machine (put the asset pack next to it as ./apple-assets if you have it), then:
+bash install.sh
+```
+
+It asks for your sudo password once and then runs unattended: system update, drivers for the detected GPU
+(NVIDIA gets nouveau + NVK), builds and installs all Shelf packages, imports the asset pack and SF fonts,
+NetworkManager / SDDM / keyd / Flatpak, boot splash, then reboots. It never touches disks; every system file it
+edits is backed up under `/root/shelf-backup/install/`. If a step fails, fix it and re-run; finished steps are skipped.
+Options are listed at the top of `install.sh` (`SHELF_KEYD=mac`, `SHELF_SKIP_PLYMOUTH=1`, ...).
+
+On the first login the **Setup Assistant** opens for customisation. Afterwards keep it current with `shelf-update`.
+
+Manual route: GPU switch `sudo tools/gpu/shelf-gpu-switch` (dry run, then `--apply`), `packaging/arch/build-all.sh`,
+`shelf-assets import ~/apple-assets && shelf-assets check`, then pick **Shelf** at the login screen.
 
 Rollback: [docs/rollback.md](docs/rollback.md). Asset pack: [docs/asset-pack.md](docs/asset-pack.md).
