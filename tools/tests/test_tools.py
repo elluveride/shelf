@@ -174,6 +174,25 @@ class ShelfAssets(unittest.TestCase):
         self.assertEqual(m["icons/finder"].status, "converted")
         self.assertTrue((self.td / "icons" / "Shelf" / "64x64" / "apps" / "shelf-app-store.png").exists())
 
+    def test_duplicate_sources_in_one_pack_are_not_refusals(self):
+        # A pack often has the same asset twice (collected/ and a MyDockFinder theme): the first in sorted path order
+        # wins, the rest are reported as duplicates, and the import still succeeds (exit 0).
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow not installed")
+        pack = self.src / "dups"
+        a = pack / "a" / "icons"; b = pack / "b" / "icons"
+        for d, colour in ((a, (255, 0, 0, 255)), (b, (0, 255, 0, 255))):
+            d.mkdir(parents=True)
+            (d / "SOURCES.md").write_text("x")
+            Image.new("RGBA", (64, 64), colour).save(d / "finder.png")
+        self.assertEqual(self.sa.cmd_import(pack, False), 0)
+        m = self.sa.load_manifest()
+        self.assertEqual(m["icons/finder"].sha256, self.sa.sha256(a / "finder.png"))
+        # re-importing the same pack is still clean
+        self.assertEqual(self.sa.cmd_import(pack, False), 0)
+
     def test_user_pictures(self):
         try:
             from PIL import Image

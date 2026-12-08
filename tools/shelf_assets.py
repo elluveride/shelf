@@ -482,7 +482,8 @@ def cmd_import(src_root: Path, replace: bool) -> int:
         print(f"error: {src_root} is not a directory", file=sys.stderr)
         return 2
     entries = load_manifest()
-    imported = skipped = refused = 0
+    imported = skipped = refused = duplicates = 0
+    first_source: dict[str, Path] = {}   # key -> the file that supplied it in this run (first in sorted path order)
     for p in sorted(src_root.rglob("*")):
         if not p.is_file():
             continue
@@ -492,6 +493,10 @@ def cmd_import(src_root: Path, replace: bool) -> int:
             continue
         cat, name = c
         key = f"{cat}/{name}"
+        if key in first_source:   # the same asset again elsewhere in the pack: not a conflict with the manifest
+            duplicates += 1
+            continue
+        first_source[key] = p
         digest = sha256(p)
         old = entries.get(key)
         if old and old.sha256 == digest and old.status == "converted":
@@ -535,7 +540,8 @@ def cmd_import(src_root: Path, replace: bool) -> int:
     if any(e.category.startswith("fonts") and e.status == "converted" for e in entries.values()):
         print(f"fontconfig -> {write_fontconfig()}")
     save_manifest(entries)
-    print(f"\n{imported} imported, {refused} refused, {skipped} unrecognised files skipped. Run `shelf-assets check`.")
+    print(f"\n{imported} imported, {refused} refused, {duplicates} duplicates in the pack ignored (first by path wins), "
+          f"{skipped} unrecognised files skipped. Run `shelf-assets check`.")
     return 1 if refused else 0
 
 
