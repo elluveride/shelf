@@ -32,6 +32,21 @@ Window {
         if (editingHere) LayerShell.setInputRect(nc, flick.x, 0, flick.width, nc.height)
         else LayerShell.setInputRect(nc, 0, 0, nc.width, nc.height)
     }
+    // drag-to-reorder of NC widgets (SPEC-widgets: "NC: drag up/down to reorder"): the card slides with a Translate
+    // while dragged and WidgetsModel.reorder runs once on release (never change the model mid-drag)
+    property bool reordering: false
+    function reorderTarget(card, dx, dy) {
+        const cx = card.x + card.width / 2 + dx, cy = card.y + card.height / 2 + dy
+        let best = card.index, bestD = Infinity
+        for (let i = 0; i < ncWidgetRep.count; ++i) {
+            const it = ncWidgetRep.itemAt(i)
+            if (!it) continue
+            if (cx >= it.x && cx <= it.x + it.width && cy >= it.y && cy <= it.y + it.height) return i
+            const d = Math.hypot(it.x + it.width / 2 - cx, it.y + it.height / 2 - cy)
+            if (d < bestD) { bestD = d; best = i }
+        }
+        return best
+    }
     function syncBlur() {
         const rects = []
         const walk = (item) => {
@@ -62,6 +77,7 @@ Window {
         contentHeight: column.height + 20
         clip: false
         boundsBehavior: Flickable.DragOverBounds
+        interactive: !nc.reordering     // a widget drag must not scroll the column
         onContentYChanged: nc.syncBlur()
         NumberAnimation on x { id: slide; running: false; from: nc.width; to: nc.width - flick.width - 11; duration: 220; easing.type: Easing.OutCubic }
         onXChanged: nc.syncBlur()
@@ -112,10 +128,32 @@ Window {
                 width: Tokens.bannerWidth
                 spacing: Tokens.widgetsGap
                 Repeater {
+                    id: ncWidgetRep
                     model: { WidgetsModel.revision; return WidgetsModel.ncWidgets() }
                     WidgetCard {
+                        id: ncCard
                         required property var modelData
+                        required property int index
                         kind: modelData.kind; size: modelData.size
+                        z: reorderDrag.active ? 2 : 1
+                        scale: reorderDrag.active ? Tokens.widgetsDragScale : 1
+                        Behavior on scale { NumberAnimation { duration: Tokens.popoverDuration } }
+                        transform: Translate { id: reorderShift }
+                        DragHandler {
+                            id: reorderDrag
+                            target: null
+                            acceptedButtons: Qt.LeftButton
+                            grabPermissions: PointerHandler.CanTakeOverFromAnything
+                            onActiveChanged: {
+                                nc.reordering = active
+                                if (active) return
+                                const to = nc.reorderTarget(ncCard, reorderShift.x, reorderShift.y)
+                                reorderShift.x = 0; reorderShift.y = 0
+                                if (to !== ncCard.index) WidgetsModel.reorder(ncCard.modelData.uid, to)
+                                Qt.callLater(nc.syncBlur)
+                            }
+                            onTranslationChanged: if (active) { reorderShift.x = translation.x; reorderShift.y = translation.y }
+                        }
                         wallpaper: nc.wallpaper
                         screenSize: Qt.size(nc.width, nc.height)
                         // a wallpaper tint for where the card sits (NC opens at the right edge; position is static)
@@ -127,7 +165,7 @@ Window {
                             onTapped: (pt) => {
                                 const p = parent.mapToItem(nc.contentItem, pt.position.x, pt.position.y)
                                 ShellState.openContextMenu(W.contextItems(modelData.uid, modelData.size,
-                                    WidgetsModel.sizesFor(modelData.kind), "nc"), p.x, p.y + Tokens.menuBarHeight, false)
+                                    WidgetsModel.sizesFor(modelData.kind), "nc"), p.x, p.y + Tokens.menuBarHeight, false, true)
                             }
                         }
                     }

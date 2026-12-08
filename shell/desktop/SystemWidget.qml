@@ -8,6 +8,7 @@ import ShelfShell
 Item {
     id: sys
     property string size: "small"
+    property QtObject look   // WidgetCard's colours
     Component.onCompleted: SystemStats.acquire()
     Component.onDestruction: SystemStats.release()
 
@@ -30,7 +31,7 @@ Item {
     component Ring: Item {
         id: ring
         property real value: 0
-        property color tint: "white"
+        property color tint: sys.look.ink
         property string label
         property string text
         property real thickness: Math.max(4, width * 0.09)
@@ -38,7 +39,7 @@ Item {
             anchors.fill: parent
             preferredRendererType: Shape.CurveRenderer
             ShapePath {   // track
-                strokeColor: Tokens.widgetRingTrack; strokeWidth: ring.thickness; fillColor: "transparent"
+                strokeColor: sys.look.ringTrack; strokeWidth: ring.thickness; fillColor: "transparent"
                 PathAngleArc { centerX: ring.width / 2; centerY: ring.height / 2
                                radiusX: (ring.width - ring.thickness) / 2; radiusY: radiusX; startAngle: 0; sweepAngle: 360 }
             }
@@ -53,8 +54,8 @@ Item {
         Column {
             anchors.centerIn: parent
             visible: ring.label !== ""
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: ring.label; font: Tokens.caption2StyleEmphasizedFont; color: Qt.rgba(1, 1, 1, 0.7) }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: ring.text; font: Tokens.caption1StyleEmphasizedFont; color: "white" }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: ring.label; font: Tokens.caption2StyleEmphasizedFont; color: sys.look.inkSecondary }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: ring.text; font: Tokens.caption1StyleEmphasizedFont; color: sys.look.ink }
         }
     }
 
@@ -69,7 +70,7 @@ Item {
                 required property int index
                 readonly property var d: sys.rings[index] || null
                 width: (sys.width - Tokens.widgetsGap / 2) / 2; height: width
-                value: d ? d.value : 0; tint: d ? d.color : "white"; label: d ? d.label : ""; text: d ? d.text : ""
+                value: d ? d.value : 0; tint: d ? d.color : sys.look.ink; label: d ? d.label : ""; text: d ? d.text : ""
             }
         }
     }
@@ -87,14 +88,14 @@ Item {
                     width: Math.min(sys.height - 34, (sys.width - 90) / sys.rings.length - Tokens.widgetsGap); height: width
                     value: modelData.value; tint: modelData.color; label: modelData.label; text: modelData.text
                 }
-                Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.caption; font: Tokens.caption2StyleEmphasizedFont; color: Qt.rgba(1, 1, 1, 0.75) }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.caption; font: Tokens.caption2StyleEmphasizedFont; color: sys.look.inkSecondary }
             }
         }
         Column {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 4
-            Text { text: "Up " + sys.uptimeText(SystemStats.uptime); font: Tokens.headlineStyleFont; color: "white" }
-            Text { text: "Load " + SystemStats.load1.toFixed(2); font: Tokens.caption1StyleEmphasizedFont; color: Qt.rgba(1, 1, 1, 0.75) }
+            Text { text: "Up " + sys.uptimeText(SystemStats.uptime); font: Tokens.headlineStyleFont; color: sys.look.ink }
+            Text { text: "Load " + SystemStats.load1.toFixed(2); font: Tokens.caption1StyleEmphasizedFont; color: sys.look.inkSecondary }
         }
     }
 }

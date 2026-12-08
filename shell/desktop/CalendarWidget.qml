@@ -7,6 +7,7 @@ import ShelfShell
 Item {
     id: cal
     property string size: "small"
+    property QtObject look   // WidgetCard's colours
     property date today: new Date()
     Timer { interval: 60000; running: true; repeat: true; onTriggered: cal.today = new Date() }
     readonly property var cells: {
@@ -26,14 +27,14 @@ Item {
         Text {
             text: Qt.formatDate(cal.today, "dddd").toUpperCase()
             font: Tokens.caption2StyleEmphasizedFont
-            color: Tokens.widgetToday
+            color: cal.look.accent
         }
         Text {
             text: cal.today.getDate()
             font.family: Tokens.fontFamilyDisplay
             font.pixelSize: 44
             font.weight: Font.Light
-            color: "white"
+            color: cal.look.ink
         }
     }
 
@@ -46,7 +47,7 @@ Item {
         Text {
             text: cal.big ? Qt.formatDate(cal.today, "MMMM yyyy") : Qt.formatDate(cal.today, "MMMM").toUpperCase()
             font: cal.big ? Tokens.title3StyleEmphasizedFont : Tokens.caption2StyleEmphasizedFont
-            color: cal.big ? "white" : Tokens.widgetToday
+            color: cal.big ? cal.look.ink : cal.look.accent
         }
         Grid {
             id: grid
@@ -61,26 +62,29 @@ Item {
                     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                     text: modelData
                     font: cal.big ? Tokens.subheadlineStyleEmphasizedFont : Tokens.caption2StyleEmphasizedFont
-                    color: Qt.rgba(1, 1, 1, 0.6)
+                    color: cal.look.dimmed ? cal.look.inkSecondary : cal.look.ink
                 }
             }
             Repeater {
                 model: cal.cells
                 Item {
                     required property int modelData
+                    required property int index
                     width: grid.cellW; height: grid.cellH
                     readonly property bool isToday: modelData === cal.today.getDate()
                     Rectangle {
                         anchors.centerIn: parent
                         width: Math.min(parent.width, parent.height) - 1; height: width; radius: width / 2
-                        color: Tokens.widgetToday
+                        color: cal.look.today
                         visible: parent.isToday
                     }
                     Text {
                         anchors.centerIn: parent
                         text: parent.modelData > 0 ? parent.modelData : ""
                         font: cal.big ? Tokens.bodyStyleEmphasizedFont : Tokens.caption2StyleEmphasizedFont
-                        color: "white"
+                        // weekends grey, today on its disc (ref 15)
+                        color: parent.isToday ? cal.look.todayInk
+                             : (parent.index % 7 === 0 || parent.index % 7 === 6) ? cal.look.inkSecondary : cal.look.ink
                     }
                 }
             }
