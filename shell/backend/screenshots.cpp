@@ -76,7 +76,7 @@ void Screenshots::call(const QString &method, const QList<QVariant> &leadingArgs
     // KWin hides the caller's own windows by default (hide-caller-windows). shelf-shell owns the wallpaper, menu
     // bar and Dock, so that would capture an empty screen; we hide our transient UI ourselves (aboutToCapture).
     QVariantMap opts = options;
-    opts.insert(QStringLiteral("hide-caller-windows"), false);
+    opts.insert(QStringLiteral("hide-caller-windows"), m_hideCaller);
     args << opts << QVariant::fromValue(QDBusUnixFileDescriptor(fds[1]));
     msg.setArguments(args);
     ::close(fds[1]);  // the D-Bus message holds its own dup
@@ -88,11 +88,14 @@ void Screenshots::call(const QString &method, const QList<QVariant> &leadingArgs
     auto finish = [this, buffer, meta, done] {
         if (*done != 3)
             return;
-        const QImage img = imageFromRaw(*buffer, *meta);
+        const bool replyFailed = meta->contains(QStringLiteral("shelf-error"));   // already reported
+        const QImage img = replyFailed ? QImage() : imageFromRaw(*buffer, *meta);
 
         delete buffer;
         delete meta;
         delete done;
+        if (replyFailed)
+            return;
         if (img.isNull())
             Q_EMIT failed(QStringLiteral("KWin returned no image"));
         else
@@ -120,7 +123,7 @@ void Screenshots::call(const QString &method, const QList<QVariant> &leadingArgs
         if (reply.isError()) {
             // KWin restricts ScreenShot2 to clients whose desktop file lists it in X-KDE-DBUS-Restricted-Interfaces.
             Q_EMIT failed(reply.error().message());
-            *meta = {};
+            *meta = {{QStringLiteral("shelf-error"), true}};
         } else {
             *meta = reply.value();
         }
@@ -176,7 +179,9 @@ void Screenshots::captureArea(qreal x, qreal y, qreal w, qreal h)
     Q_EMIT aboutToCapture();
     // Let the selector surface unmap before KWin renders the area.
     QTimer::singleShot(80, this, [this, r] {
-        call(QStringLiteral("CaptureArea"), {r.x(), r.y(), r.width(), r.height()},
+        // ScreenShot2.CaptureArea(x: i, y: i, width: u, height: u, options, pipe): unsigned sizes, or KWin
+        // rejects the call ("No such method ... signature 'iiiia{sv}h'")
+        call(QStringLiteral("CaptureArea"), {r.x(), r.y(), uint(r.width()), uint(r.height())},
              {{QStringLiteral("native-resolution"), true}});
     });
 }
