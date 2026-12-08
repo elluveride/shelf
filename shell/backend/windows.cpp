@@ -119,8 +119,11 @@ void WindowTracker::windowGone(PlasmaWindow *w)
         m_windows.removeAt(i);
         endRemoveRows();
     }
-    if (m_active == w)
+    if (m_active == w) {
+        // The front app quit: the menu bar falls back to Finder (it kept showing the closed app's name before)
         m_active = nullptr;
+        Q_EMIT activeChanged();
+    }
     w->deleteLater();
     recompute();
 }
