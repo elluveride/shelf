@@ -15,7 +15,13 @@ checkdepends=(keyd nodejs)
 source=()
 _src="$(git -C "$startdir" rev-parse --show-toplevel 2>/dev/null || realpath "$startdir/../../..")"
 
-pkgver() { printf '0.1.0.r%s.%s' "$(git -C "$_src" rev-list --count HEAD)" "$(git -C "$_src" rev-parse --short HEAD)"; }
+pkgver() {  # copies without .git (e.g. a USB stick) still build
+  if git -C "$_src" rev-parse HEAD >/dev/null 2>&1; then
+    printf '0.1.0.r%s.%s' "$(git -C "$_src" rev-list --count HEAD)" "$(git -C "$_src" rev-parse --short HEAD)"
+  else
+    printf '0.1.0.local%s' "$(date +%Y%m%d%H%M)"
+  fi
+}
 
 build() {
   cmake -S "$_src" -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=ON -DSHELF_BUILD_KWIN=ON
@@ -54,8 +60,9 @@ package_shelf-shell() {
 
 package_shelf-kwin() {
   pkgdesc="Shelf KWin plugins: shelf-glass effect, shelf-decoration, Mission Control (rebuild on every kwin update)"
-  # exact-version pin: KWin plugin ABI changes between releases
-  depends=("kwin=$(pacman -Q kwin | cut -d' ' -f2)" "kdecoration=$(pacman -Q kdecoration | cut -d' ' -f2)")
+  # Built against one KWin; an exact '=' pin would make every 'pacman -Syu' with a new KWin fail on a dependency
+  # conflict. Minimum pin instead: the alpm hook flags the mismatch and shelf-update rebuilds (KWin skips stale plugins).
+  depends=("kwin>=$(pacman -Q kwin | cut -d' ' -f2 | cut -d- -f1)" "kdecoration>=$(pacman -Q kdecoration | cut -d' ' -f2 | cut -d- -f1)")
   _install_component
   _take /usr/lib/qt6/plugins/kwin/effects/plugins/shelf-glass.so /usr/lib/qt6/plugins/org.kde.kdecoration3/org.shelf.decoration.so \
         /usr/share/kwin/effects/org.shelf.missioncontrol
@@ -127,12 +134,12 @@ package_shelf-quicklook() {
 }
 
 package_shelf-tools() {
-  pkgdesc="shelf-assets importer and GPU switch helpers"
+  pkgdesc="shelf-assets importer, shelf-update and GPU switch helpers"
   depends=(python python-pillow python-numpy)   # placeholders.py draws the FOSS stand-in assets
   optdepends=('7zip: extract fonts from Apple .dmg' 'xorg-xcursorgen: build cursor theme'
               'libheif: convert HEIC wallpapers' 'ffmpeg: convert sounds and make placeholder tones')
   _install_component
-  _take /usr/bin/shelf-assets /usr/bin/shelf_assets.py /usr/bin/shelf-gpu-verify /usr/lib/shelf/placeholders.py
+  _take /usr/bin/shelf-assets /usr/bin/shelf_assets.py /usr/bin/shelf-gpu-verify /usr/bin/shelf-update /usr/lib/shelf/placeholders.py
   install -Dm755 "$_src/tools/gpu/shelf-gpu-switch" "$pkgdir/usr/bin/shelf-gpu-switch"
 }
 
