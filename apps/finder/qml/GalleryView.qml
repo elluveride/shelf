@@ -1,0 +1,87 @@
+import QtQuick
+import QtQuick.Controls.Basic as C
+import ShelfKit
+import ShelfFinder
+
+// Gallery view (ref 27-Golden-Gate-Finder-Gallery.png): the selected item large, with a filmstrip of every item
+// underneath; left/right walk the strip.
+FocusScope {
+    id: gv
+    required property var browser
+    required property var model
+    readonly property int current: { const r = model.indexOfUrl(browser.anchorUrl); return r }
+    readonly property var entry: current >= 0 && Object.keys(browser.selection).length > 0 ? model.get(current) : null
+    function revealRow(row) { strip.positionViewAtIndex(row, ListView.Center) }
+    Connections {
+        target: gv.model
+        function onCompleted() { if (gv.model.count > 0 && Object.keys(gv.browser.selection).length === 0) gv.browser.selectRow(0, 0) }
+    }
+    Component.onCompleted: if (model.count > 0 && Object.keys(browser.selection).length === 0) browser.selectRow(0, 0)
+
+    Item {
+        id: stage
+        width: parent.width
+        height: parent.height - Tokens.finderGalleryStrip
+        FileIcon {
+            anchors.centerIn: parent
+            size: Math.min(stage.width, stage.height) - 40
+            visible: !!gv.entry
+            url: gv.entry ? gv.entry.url : ""; name: gv.entry ? gv.entry.name : ""; path: gv.entry ? gv.entry.path : ""
+            mime: gv.entry ? gv.entry.mime : ""; appIcon: gv.entry ? gv.entry.appIcon : ""
+            isDir: gv.entry ? gv.entry.isDir : false; thumbable: gv.entry ? gv.entry.thumbable : false
+        }
+        TapHandler { onDoubleTapped: gv.browser.openSelection() }
+    }
+    Rectangle { y: stage.height; width: parent.width; height: 1; color: Tokens.finderDivider }
+    ListView {
+        id: strip
+        y: stage.height + 1
+        width: parent.width; height: Tokens.finderGalleryStrip - 1
+        orientation: ListView.Horizontal
+        clip: true
+        focus: true
+        spacing: 4
+        leftMargin: 12; rightMargin: 12
+        boundsBehavior: Flickable.StopAtBounds
+        model: gv.model
+        C.ScrollBar.horizontal: FinderScrollBar {}
+        delegate: Item {
+            id: d
+            required property int index
+            required property string url
+            required property string name
+            required property string path
+            required property string mime
+            required property string appIcon
+            required property bool isDir
+            required property bool thumbable
+            width: Tokens.finderGalleryThumb + 8; height: strip.height
+            Rectangle {
+                visible: gv.browser.selection[d.url] === true
+                anchors.centerIn: parent
+                width: parent.width; height: Tokens.finderGalleryThumb + 8
+                radius: 6
+                color: "transparent"
+                border.width: 3
+                border.color: Tokens.accentName === "blue" ? Tokens.finderSelection : Tokens.accent
+            }
+            FileIcon {
+                anchors.centerIn: parent
+                size: Tokens.finderGalleryThumb
+                url: d.url; name: d.name; path: d.path; mime: d.mime; appIcon: d.appIcon; isDir: d.isDir; thumbable: d.thumbable
+            }
+            TapHandler {
+                onTapped: (pt) => gv.browser.select(d.url, pt.modifiers)
+                onDoubleTapped: gv.browser.openEntry(gv.model.get(d.index))
+            }
+        }
+        Keys.onPressed: (e) => {
+            if (e.key === Qt.Key_Right) gv.browser.selectRow(Math.min(gv.model.count - 1, gv.current + 1), 0)
+            else if (e.key === Qt.Key_Left) gv.browser.selectRow(Math.max(0, gv.current - 1), 0)
+            else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) gv.browser.startRename()
+            else return
+            e.accepted = true
+        }
+    }
+    onActiveFocusChanged: if (activeFocus) strip.forceActiveFocus()
+}

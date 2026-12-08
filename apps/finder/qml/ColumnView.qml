@@ -1,0 +1,286 @@
+import QtQuick
+import QtQuick.Controls.Basic as C
+import ShelfKit
+import ShelfFinder
+
+// Column view (Miller columns, ref 27-Golden-Gate-Finder-Network.png: 244 pt columns split by hairlines, 22 pt
+// rows, accent pill inset 10 pt, chevrons on folders) plus a preview column for a selected file. The columns are
+// the path from browser.columnRoot to browser.location; columns that stay on screen keep their models (only the
+// changed tail is rebuilt), so a 10,000-entry column isn't relisted when you drill into a sibling.
+FocusScope {
+    id: cv
+    required property var browser
+    property int activeColumn: 0
+    property var activeModel: null
+    readonly property bool focused: activeFocus && browser.window.active
+    readonly property var selectedEntry: {
+        const urls = Object.keys(browser.selection)
+        if (urls.length !== 1 || activeColumn !== cols.count - 1 || !activeModel) return null
+        const r = activeModel.indexOfUrl(urls[0])
+        return r >= 0 ? activeModel.get(r) : null
+    }
+    readonly property bool showPreview: !!selectedEntry && !selectedEntry.isDir
+
+    function chain() {
+        const root = browser.columnRoot || browser.location
+        const loc = browser.location
+        const out = [root]
+        if (loc === root || !loc.startsWith(root)) return out
+        const rest = loc.slice(root.length).replace(/^\/+/, "").split("/").filter(s => s !== "")
+        let cur = root
+        for (const part of rest) {
+            cur = cur.endsWith("/") ? cur + part : cur + "/" + part
+            out.push(cur)
+        }
+        return out
+    }
+    function sync() {
+        const want = chain()
+        let keep = 0
+        while (keep < cols.count && keep < want.length && cols.get(keep).url === want[keep]) ++keep
+        if (cols.count > keep) cols.remove(keep, cols.count - keep)
+        for (let i = keep; i < want.length; ++i) cols.append({ url: want[i] })
+        activeColumn = Math.min(activeColumn, cols.count - 1)
+        if (activeColumn < cols.count - 1 && Object.keys(browser.selection).length === 0) activeColumn = cols.count - 1
+        updateActiveModel()
+        Qt.callLater(() => strip.positionViewAtEnd())
+    }
+    function columnModel(i) {
+        const it = strip.itemAtIndex(i)
+        return it ? it.folderModel : null
+    }
+    function updateActiveModel() {
+        const m = columnModel(activeColumn)
+        if (m && m !== activeModel) activeModel = m
+    }
+    function revealRow(row) {
+        const it = strip.itemAtIndex(activeColumn)
+        if (it) it.reveal(row)
+    }
+    Connections {
+        target: cv.browser
+        function onLocationChanged() { cv.activeColumn = cols.count; cv.sync() }
+        function onColumnRootChanged() { cv.sync() }
+    }
+    Component.onCompleted: { activeColumn = 999; sync() }
+    onActiveColumnChanged: updateActiveModel()
+
+    ListModel { id: cols }
+
+    ListView {
+        id: strip
+        anchors.fill: parent
+        orientation: ListView.Horizontal
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        model: cols
+        interactive: contentWidth > width
+        C.ScrollBar.horizontal: FinderScrollBar {}
+        footer: Item {   // the preview column
+            width: cv.showPreview ? Tokens.finderPreviewWidth : 0
+            height: strip.height
+            Loader {
+                anchors.fill: parent
+                active: cv.showPreview
+                sourceComponent: PreviewPane { entry: cv.selectedEntry }
+            }
+        }
+        delegate: Item {
+            id: column
+            required property int index
+            required property string url
+            property var folderModel: fm
+            readonly property bool isLast: index === cols.count - 1
+            readonly property string nextUrl: index + 1 < cols.count ? cols.get(index + 1).url : ""
+            width: Tokens.finderColumnWidth + 1
+            height: strip.height
+            function reveal(row) { rows.positionViewAtIndex(row, ListView.Contain) }
+
+            FolderModel {
+                id: fm
+                url: column.url
+                showHidden: FinderConfig.showHidden
+                onCompleted: { if (column.index === cv.activeColumn) cv.updateActiveModel(); cv.browser.applyPending() }
+            }
+            Component.onCompleted: cv.updateActiveModel()
+            Rectangle { x: Tokens.finderColumnWidth; width: 1; height: parent.height; color: Tokens.finderDivider }
+            ListView {
+                id: rows
+                width: Tokens.finderColumnWidth; height: parent.height
+                topMargin: 4; bottomMargin: 4
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                model: fm
+                reuseItems: true
+                cacheBuffer: Tokens.finderColumnRowHeight * 20
+                C.ScrollBar.vertical: FinderScrollBar {}
+                delegate: Item {
+                    id: r
+                    required property int index
+                    required property string url
+                    required property string name
+                    required property string path
+                    required property string mime
+                    required property string appIcon
+                    required property string targetUrl
+                    required property bool isDir
+                    required property bool thumbable
+                    readonly property bool onPath: column.nextUrl !== "" && (url === column.nextUrl || targetUrl === column.nextUrl)
+                    readonly property bool selected: (column.index === cv.activeColumn && cv.browser.selection[url] === true) || onPath
+                    readonly property bool strong: selected && cv.focused && (column.index === cv.activeColumn || (onPath && column.index === cv.activeColumn - 1 && Object.keys(cv.browser.selection).length === 0))
+                    readonly property bool editing: cv.browser.renaming === url
+                    width: rows.width; height: Tokens.finderColumnRowHeight
+                    Rectangle {
+                        visible: r.selected || drop.containsDrag
+                        x: Tokens.finderColumnRowInset; width: parent.width - 2 * x; height: parent.height
+                        radius: Tokens.finderColumnRowRadius
+                        color: drop.containsDrag ? Tokens.finderDropTarget
+                             : r.strong ? (Tokens.accentName === "blue" ? Tokens.finderSelection : Tokens.accent) : Tokens.finderSelectionInactive
+                    }
+                    FileIcon {
+                        id: ic
+                        x: Tokens.finderColumnRowInset + 6; anchors.verticalCenter: parent.verticalCenter
+                        size: Tokens.finderColumnIcon
+                        url: r.url; name: r.name; path: r.path; mime: r.mime; appIcon: r.appIcon
+                        isDir: r.isDir; thumbable: r.thumbable
+                    }
+                    Text {
+                        visible: !r.editing
+                        x: ic.x + ic.width + 6
+                        width: parent.width - x - Tokens.finderColumnRowInset - 18
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: r.name; font: Tokens.bodyFont
+                        color: r.strong ? "white" : Tokens.labelPrimary
+                        elide: Text.ElideMiddle
+                    }
+                    RenameField {
+                        visible: r.editing
+                        active: r.editing
+                        x: ic.x + ic.width + 4
+                        width: parent.width - x - Tokens.finderColumnRowInset - 14
+                        anchors.verticalCenter: parent.verticalCenter
+                        font: Tokens.bodyFont
+                        alignment: TextInput.AlignLeft
+                        original: r.name
+                        onCommitted: (text) => cv.browser.commitRename(r.url, text)
+                        onCanceled: cv.browser.cancelRename()
+                    }
+                    SFSymbol {
+                        visible: r.isDir
+                        anchors.right: parent.right; anchors.rightMargin: Tokens.finderColumnRowInset + 6
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: "chevron.right"; pointSize: 8
+                        color: r.strong ? "white" : Tokens.labelSecondary
+                    }
+                    Item {
+                        id: dragProxy
+                        Drag.active: ma.drag.active
+                        Drag.dragType: Drag.Automatic
+                        Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
+                        Drag.proposedAction: Qt.MoveAction
+                        Drag.mimeData: ({ "text/uri-list": r.targetUrl || r.url })
+                        Drag.imageSource: r.isDir ? "image://appicon/folder" : "image://symbol/doc?c=%23808080"
+                    }
+                    MouseArea {
+                        id: ma
+                        anchors.fill: parent
+                        z: -1
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        preventStealing: true
+                        drag.target: cv.browser.scheme === "applications" || r.editing ? null : dragProxy
+                        drag.threshold: 6
+                        onPressed: (m) => cv.clickRow(column.index, column.url, r.url, r.isDir, m)
+                        onReleased: dragProxy.x = dragProxy.y = 0
+                        onDoubleClicked: (m) => { if (!r.isDir && m.button === Qt.LeftButton) cv.browser.openEntry(fm.get(r.index)) }
+                    }
+                    DropArea {
+                        id: drop
+                        anchors.fill: parent
+                        enabled: r.isDir
+                        keys: ["text/uri-list"]
+                        onDropped: (d) => cv.browser.dropOnto(d, r.targetUrl || r.url)
+                    }
+                }
+                MouseArea {
+                    parent: rows
+                    anchors.fill: parent
+                    z: -1
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onPressed: (m) => {
+                        cv.forceActiveFocus()
+                        if (!column.isLast) cv.browser.go(column.url, "", true)
+                        cv.activeColumn = column.index
+                        cv.browser.selectOnly("")
+                        if (m.button === Qt.RightButton) {
+                            const p = mapToItem(cv.browser, m.x, m.y)
+                            cv.browser.showMenu(p.x, p.y, "background")
+                        }
+                    }
+                }
+                DropArea {
+                    parent: rows
+                    anchors.fill: parent
+                    z: -2
+                    keys: ["text/uri-list"]
+                    onDropped: (d) => cv.browser.dropOnto(d, column.url.startsWith("file:") ? column.url : "")
+                }
+            }
+        }
+    }
+
+    function clickRow(colIndex, colUrl, url, isDir, m) {
+        cv.forceActiveFocus()
+        const mods = m.modifiers & (Qt.ShiftModifier | Qt.ControlModifier | Qt.MetaModifier)
+        if (isDir && !mods) {
+            browser.go(url, "", true)       // opens the folder in the next column
+            activeColumn = colIndex
+            updateActiveModel()
+            browser.selectOnly(url)
+        } else {
+            if (colIndex !== cols.count - 1) browser.go(colUrl, "", true)   // drop the columns to the right
+            activeColumn = colIndex
+            updateActiveModel()
+            browser.select(url, mods)
+        }
+        if (m.button === Qt.RightButton) {
+            const p = mapToItem(browser, m.x, m.y)
+            browser.showMenu(p.x, p.y, "item")
+        }
+    }
+
+    TypeSelect { id: typeSelect; browser: cv.browser; model: cv.activeModel }
+    Keys.onPressed: (e) => {
+        const m = cv.activeModel
+        if (!m) return
+        const cur = m.indexOfUrl(browser.anchorUrl)
+        if ((e.key === Qt.Key_Down || e.key === Qt.Key_Up) && !(e.modifiers & (Qt.MetaModifier | Qt.AltModifier))) {
+            const next = e.key === Qt.Key_Down ? Math.min(m.count - 1, cur + 1) : Math.max(0, cur - 1)
+            if (next < 0) return
+            const en = m.get(next)
+            clickRow(activeColumn, cols.get(activeColumn).url, en.url, en.isDir, { modifiers: 0, button: Qt.LeftButton })
+            revealRow(next)
+        } else if (e.key === Qt.Key_Right) {
+            if (activeColumn + 1 < cols.count) {
+                const nm = columnModel(activeColumn + 1)
+                if (nm && nm.count > 0) {
+                    const en = nm.get(0)
+                    clickRow(activeColumn + 1, cols.get(activeColumn + 1).url, en.url, en.isDir, { modifiers: 0, button: Qt.LeftButton })
+                }
+            }
+        } else if (e.key === Qt.Key_Left) {
+            if (activeColumn > 0) {
+                const parentUrl = cols.get(activeColumn).url
+                browser.go(cols.get(activeColumn - 1).url, "", true)
+                activeColumn = activeColumn - 1
+                updateActiveModel()
+                browser.selectOnly(parentUrl)
+            }
+        } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+            browser.startRename()
+        } else {
+            e.accepted = typeSelect.feed(e)
+            return
+        }
+        e.accepted = true
+    }
+}

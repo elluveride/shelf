@@ -1,0 +1,156 @@
+import QtQuick
+import QtQuick.Window
+import ShelfKit
+import ShelfFinder
+
+// One Finder window (macOS 27 Golden Gate): frameless, edge-to-edge sidebar under the traffic lights, unified
+// toolbar, optional tab bar (Cmd+T), the current tab's Browser (views + path/status bars). Ref: web/27
+// 27-Golden-Gate-Finder-Home-Folder.png; tokens metrics.finder.* / color.finder.*.
+Window {
+    id: win
+    required property var app
+    property string startUrl
+    property string startView
+    property string startSelect
+
+    width: Tokens.finderWindowWidth
+    height: Tokens.finderWindowHeight
+    minimumWidth: Tokens.finderMinWidth
+    minimumHeight: Tokens.finderMinHeight
+    flags: Qt.Window | Qt.FramelessWindowHint
+    color: "transparent"
+    title: browser ? browser.title : "Finder"
+
+    property var tabs: []
+    property int currentTab: 0
+    readonly property var browser: tabs.length > currentTab ? tabs[currentTab] : null
+    readonly property bool showTabBar: tabs.length > 1
+    readonly property real contentTop: Tokens.finderToolbarHeight + (showTabBar ? Tokens.finderTabBarHeight : 0)
+
+    property Component browserComponent: Component { Browser {} }
+
+    function newTab(url, view, select) {
+        const b = browserComponent.createObject(contentHolder, { window: win, app: win.app, startUrl: url || win.app.homeUrl,
+                                                                 startView: view || "", startSelect: select || "" })
+        tabs = tabs.concat([b])
+        currentTab = tabs.length - 1
+        return b
+    }
+    function closeTab(i) {
+        if (tabs.length <= 1) {
+            win.close()
+            return
+        }
+        const b = tabs[i]
+        tabs = tabs.filter((x, k) => k !== i)
+        currentTab = Math.min(currentTab, tabs.length - 1)
+        b.destroy()
+    }
+    onCurrentTabChanged: if (browser) browser.focusView()
+    Component.onCompleted: newTab(startUrl, startView, startSelect)
+
+    // ---- shortcuts (Cmd is Meta under Shelf's keyd layout; Ctrl works too)
+    Shortcut { sequences: ["Meta+N", "Ctrl+N"]; onActivated: win.app.newWindow(browser.location.toString(), "", "") }
+    Shortcut { sequences: ["Meta+T", "Ctrl+T"]; onActivated: win.newTab(browser.location.toString(), browser.view, "") }
+    Shortcut { sequences: ["Meta+W", "Ctrl+W"]; onActivated: win.closeTab(win.currentTab) }
+    Shortcut { sequences: ["Meta+Q", "Ctrl+Q"]; onActivated: Qt.quit() }
+    Shortcut { sequences: ["Meta+1", "Ctrl+1"]; onActivated: browser.setView("icons") }
+    Shortcut { sequences: ["Meta+2", "Ctrl+2"]; onActivated: browser.setView("list") }
+    Shortcut { sequences: ["Meta+3", "Ctrl+3"]; onActivated: browser.setView("columns") }
+    Shortcut { sequences: ["Meta+4", "Ctrl+4"]; onActivated: browser.setView("gallery") }
+    Shortcut { sequences: ["Meta+[", "Alt+Left"]; onActivated: browser.back() }
+    Shortcut { sequences: ["Meta+]", "Alt+Right"]; onActivated: browser.forward() }
+    Shortcut { sequences: ["Meta+Up", "Alt+Up"]; onActivated: browser.up() }
+    Shortcut { sequences: ["Meta+Down", "Alt+Down"]; onActivated: browser.openSelection() }
+    Shortcut { sequences: ["Meta+Shift+N", "Ctrl+Shift+N"]; onActivated: browser.newFolder() }
+    Shortcut { sequences: ["Meta+Backspace", "Meta+Delete", "Ctrl+Backspace"]; onActivated: browser.trashSelection() }
+    Shortcut { sequences: ["Meta+Shift+Backspace", "Meta+Shift+Delete", "Ctrl+Shift+Backspace"]; onActivated: win.app.confirmEmptyTrash() }
+    Shortcut { sequences: ["Meta+C", "Ctrl+C"]; onActivated: browser.copySelection() }
+    Shortcut { sequences: ["Meta+V", "Ctrl+V"]; onActivated: browser.paste(false) }
+    Shortcut { sequences: ["Meta+Alt+V", "Ctrl+Alt+V"]; onActivated: browser.paste(true) }
+    Shortcut { sequences: ["Meta+A", "Ctrl+A"]; onActivated: browser.selectAll() }
+    Shortcut { sequences: ["Meta+I", "Ctrl+I"]; onActivated: browser.getInfo() }
+    Shortcut { sequences: ["Meta+Shift+G", "Ctrl+Shift+G", "Ctrl+L"]; onActivated: goTo.open() }
+    Shortcut { sequences: ["Meta+Shift+.", "Meta+>", "Ctrl+Shift+.", "Ctrl+>", "Ctrl+H"]; onActivated: FinderConfig.showHidden = !FinderConfig.showHidden }
+    Shortcut { sequences: ["Meta+Alt+P", "Ctrl+Alt+P"]; onActivated: FinderConfig.showPathBar = !FinderConfig.showPathBar }
+    Shortcut { sequences: ["Meta+/", "Ctrl+/"]; onActivated: FinderConfig.showStatusBar = !FinderConfig.showStatusBar }
+    Shortcut { sequences: ["Meta+F", "Ctrl+F"]; onActivated: toolbar.startSearch() }
+    Shortcut { sequences: ["Meta+Shift+H", "Ctrl+Shift+H"]; onActivated: browser.go(win.app.homeUrl) }
+    Shortcut { sequences: ["Meta+Shift+D", "Ctrl+Shift+D"]; onActivated: browser.go("file://" + Places.folder("desktop")) }
+    Shortcut { sequences: ["Meta+Shift+O", "Ctrl+Shift+O"]; onActivated: browser.go("file://" + Places.folder("documents")) }
+    Shortcut { sequences: ["Meta+Alt+L", "Ctrl+Alt+L"]; onActivated: browser.go("file://" + Places.folder("downloads")) }
+    Shortcut { sequences: ["Meta+Shift+A", "Ctrl+Shift+A"]; onActivated: browser.go("applications:/") }
+    Shortcut { sequences: ["Meta+Shift+F", "Ctrl+Shift+F"]; onActivated: browser.go("recentlyused:/files") }
+    Shortcut { sequences: ["Meta+Shift+K", "Ctrl+Shift+K"]; onActivated: browser.go("network:/") }
+    Shortcut { sequences: ["Meta+Shift+C", "Ctrl+Shift+C"]; onActivated: browser.go("file:///") }
+    Shortcut { sequences: ["Meta+Shift+]", "Ctrl+Tab"]; onActivated: win.currentTab = (win.currentTab + 1) % win.tabs.length }
+    Shortcut { sequences: ["Meta+Shift+[", "Ctrl+Shift+Tab"]; onActivated: win.currentTab = (win.currentTab + win.tabs.length - 1) % win.tabs.length }
+
+    Rectangle {
+        id: body
+        anchors.fill: parent
+        radius: Tokens.windowRadius
+        color: Tokens.finderContent
+
+        Sidebar {
+            id: sidebar
+            window: win
+            width: Tokens.finderSidebarWidth
+            height: parent.height
+        }
+        Item {
+            id: contentHolder
+            x: Tokens.finderSidebarWidth
+            y: win.contentTop
+            width: parent.width - x
+            height: parent.height - y
+            clip: true
+        }
+        TabBar {
+            visible: win.showTabBar
+            window: win
+            x: Tokens.finderSidebarWidth
+            y: Tokens.finderToolbarHeight
+            width: parent.width - x
+        }
+        Toolbar {
+            id: toolbar
+            window: win
+            x: Tokens.finderSidebarWidth
+            width: parent.width - x
+        }
+        GoToFolder {
+            id: goTo
+            window: win
+            anchors.fill: parent
+        }
+        // hairline outline, like every Golden Gate window
+        Rectangle {
+            anchors.fill: parent
+            radius: Tokens.windowRadius
+            color: "transparent"
+            border.width: 1
+            border.color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
+        }
+        // resize edges (the window is frameless)
+        Repeater {
+            model: [
+                { e: Qt.LeftEdge, x: 0, y: 8, w: 4, h: -16, c: Qt.SizeHorCursor },
+                { e: Qt.RightEdge, x: -4, y: 8, w: 4, h: -16, c: Qt.SizeHorCursor },
+                { e: Qt.BottomEdge, x: 8, y: -4, w: -16, h: 4, c: Qt.SizeVerCursor },
+                { e: Qt.TopEdge, x: 8, y: 0, w: -16, h: 3, c: Qt.SizeVerCursor },
+                { e: Qt.BottomEdge | Qt.RightEdge, x: -8, y: -8, w: 8, h: 8, c: Qt.SizeFDiagCursor },
+                { e: Qt.BottomEdge | Qt.LeftEdge, x: 0, y: -8, w: 8, h: 8, c: Qt.SizeBDiagCursor }
+            ]
+            MouseArea {
+                required property var modelData
+                x: modelData.x < 0 ? body.width + modelData.x : modelData.x
+                y: modelData.y < 0 ? body.height + modelData.y : modelData.y
+                width: modelData.w <= 0 ? body.width + modelData.w : modelData.w
+                height: modelData.h <= 0 ? body.height + modelData.h : modelData.h
+                cursorShape: modelData.c
+                onPressed: win.startSystemResize(modelData.e)
+            }
+        }
+    }
+}

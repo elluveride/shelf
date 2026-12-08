@@ -1,0 +1,136 @@
+import QtQuick
+import ShelfKit
+import ShelfFinder
+
+// Golden Gate Finder sidebar: edge to edge under the traffic lights; Recents, then Favorites, Locations and Tags
+// sections (ref 27-Golden-Gate-Finder-Home-Folder.png: rows on a 32 pt pitch, 28 pt grey selection inset 10 pt,
+// accent-tinted symbols, 11 pt semibold grey headers).
+Rectangle {
+    id: sidebar
+    required property var window
+    color: Tokens.finderSidebar
+    topLeftRadius: Tokens.windowRadius
+    bottomLeftRadius: Tokens.windowRadius
+    readonly property var browser: window.browser
+    readonly property string current: browser ? browser.location : ""
+
+    readonly property var rows: {
+        const home = "file://" + Places.home
+        const r = [
+            { kind: "item", title: "Recents", url: "recentlyused:/files", symbol: "clock" },
+            { kind: "header", title: "Favorites" },
+            { kind: "item", title: "Applications", url: "applications:/", symbol: "applications" },
+            { kind: "item", title: "Desktop", url: "file://" + Places.folder("desktop"), symbol: "menubar.dock.rectangle" },
+            { kind: "item", title: "Documents", url: "file://" + Places.folder("documents"), symbol: "doc" },
+            { kind: "item", title: "Downloads", url: "file://" + Places.folder("downloads"), symbol: "arrow.down.circle" },
+            { kind: "item", title: Places.userName, url: home, symbol: "house" },
+            { kind: "header", title: "Locations" }
+        ]
+        for (const v of Places.volumes)
+            r.push({ kind: "item", title: v.title, url: v.url, symbol: v.symbol, udi: v.udi, ejectable: v.ejectable })
+        r.push({ kind: "item", title: "Network", url: "network:/", symbol: "network" })
+        r.push({ kind: "item", title: "Trash", url: "trash:/", symbol: "trash" })
+        r.push({ kind: "header", title: "Tags" })
+        const tags = [["Red", Tokens.finderTagRed], ["Orange", Tokens.finderTagOrange], ["Yellow", Tokens.finderTagYellow],
+                      ["Green", Tokens.finderTagGreen], ["Blue", Tokens.finderTagBlue], ["Purple", Tokens.finderTagPurple],
+                      ["Gray", Tokens.finderTagGray]]
+        for (const t of tags)
+            r.push({ kind: "tag", title: t[0], color: t[1] })
+        return r
+    }
+
+    MouseArea {
+        width: parent.width; height: Tokens.finderSidebarFirstRow
+        onPressed: sidebar.window.startSystemMove()
+    }
+    TrafficLights {
+        x: Tokens.finderTrafficCenter - Tokens.trafficLightFirstCenterX
+        y: Tokens.finderTrafficCenter - Tokens.trafficLightDiameter / 2
+        active: sidebar.window.active
+        onCloseClicked: sidebar.window.close()
+        onMinimizeClicked: sidebar.window.showMinimized()
+        onZoomClicked: sidebar.window.visibility === Window.Maximized ? sidebar.window.showNormal() : sidebar.window.showMaximized()
+    }
+
+    ListView {
+        id: list
+        y: Tokens.finderSidebarFirstRow
+        width: parent.width
+        height: parent.height - y
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        model: sidebar.rows
+        delegate: Item {
+            id: row
+            required property var modelData
+            readonly property bool header: modelData.kind === "header"
+            readonly property bool selected: modelData.kind === "item" && modelData.url === sidebar.current
+            width: list.width
+            height: header ? Tokens.finderSidebarHeaderHeight : Tokens.finderSidebarRowPitch
+
+            Text {
+                visible: row.header
+                x: Tokens.finderSidebarHeaderX
+                y: Tokens.finderSidebarHeaderTextY - height / 2
+                text: row.modelData.title || ""
+                font: Tokens.sidebarHeaderFont
+                color: Tokens.finderSidebarHeader
+            }
+            Rectangle {
+                id: hl
+                visible: !row.header && (row.selected || dropArea.containsDrag)
+                x: Tokens.finderSidebarRowInset
+                y: (parent.height - height) / 2
+                width: parent.width - 2 * Tokens.finderSidebarRowInset
+                height: Tokens.finderSidebarRowHeight
+                radius: Tokens.finderSidebarRowRadius
+                color: dropArea.containsDrag ? Tokens.finderDropTarget : Tokens.finderSidebarSelection
+            }
+            SFSymbol {
+                visible: row.modelData.kind === "item"
+                x: Tokens.finderSidebarIconX - width / 2
+                anchors.verticalCenter: parent.verticalCenter
+                name: row.modelData.symbol || ""
+                pointSize: Tokens.finderSidebarIconSize
+                color: sidebar.window.active ? Tokens.accent : Tokens.labelSecondary
+            }
+            Rectangle {
+                visible: row.modelData.kind === "tag"
+                x: Tokens.finderSidebarIconX - width / 2
+                anchors.verticalCenter: parent.verticalCenter
+                width: Tokens.finderTagDot; height: width; radius: width / 2
+                color: row.modelData.color || "transparent"
+            }
+            Text {
+                visible: !row.header
+                x: Tokens.finderSidebarLabelX
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - x - Tokens.finderSidebarRowInset - (eject.visible ? eject.width + 4 : 0)
+                text: row.modelData.title || ""
+                font: row.selected ? Tokens.emphasizedFont : Tokens.bodyFont
+                color: Tokens.labelPrimary
+                elide: Text.ElideRight
+            }
+            SFSymbol {
+                id: eject
+                visible: !!row.modelData.ejectable
+                anchors.right: parent.right; anchors.rightMargin: Tokens.finderSidebarRowInset + 6
+                anchors.verticalCenter: parent.verticalCenter
+                name: "eject"; pointSize: 10
+                color: Tokens.labelSecondary
+                TapHandler { onTapped: Places.eject(row.modelData.udi) }
+            }
+            TapHandler {
+                enabled: row.modelData.kind === "item"
+                onTapped: sidebar.browser.go(row.modelData.url)
+            }
+            DropArea {
+                id: dropArea
+                anchors.fill: parent
+                enabled: row.modelData.kind === "item" && (String(row.modelData.url).startsWith("file:") || row.modelData.url === "trash:/")
+                keys: ["text/uri-list"]
+                onDropped: (drop) => sidebar.browser.dropOnto(drop, row.modelData.url)
+            }
+        }
+    }
+}

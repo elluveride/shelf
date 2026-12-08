@@ -1,0 +1,302 @@
+import QtQuick
+import ShelfKit
+import ShelfFinder
+
+// One Finder tab: location + history, the per-folder view (FinderConfig), selection, rename state and the
+// commands the toolbar, menus and shortcuts call. Hosts the current view, the path bar and the status bar.
+Item {
+    id: browser
+    required property var window
+    required property var app
+    property string startUrl
+    property string startView
+    property string startSelect
+    anchors.fill: parent
+    visible: window.browser === browser
+
+    property string location: ""
+    property string view: "icons"
+    property var history: []          // [{url, view}]
+    property int historyIndex: -1
+    property string search: ""
+    property var selection: ({})      // url -> true
+    property string anchorUrl: ""     // keyboard focus / shift-range anchor
+    property string renaming: ""      // url being renamed in place
+    property string pendingSelect: "" // select once the model shows it (new folder, rename, paste, show in Finder)
+    property bool pendingRename: false
+    property string columnRoot: ""    // column view: the left-most column's folder
+    property var activeModel: folder  // the column view points this at the focused column's model
+    property var currentView: viewLoader.item
+    property real iconSize: Tokens.finderIconSize
+
+    readonly property bool searching: search !== ""
+    readonly property string effectiveView: searching && view === "columns" ? "list" : view
+    readonly property int selectionCount: Object.keys(selection).length
+    readonly property string scheme: location.split(":")[0]
+    readonly property bool writable: scheme === "file" && !searching
+    readonly property bool canGoBack: historyIndex > 0
+    readonly property bool canGoForward: historyIndex < history.length - 1
+    readonly property string title: searching ? "Searching \u201c" + FileOps.displayName(location) + "\u201d" : FileOps.displayName(location)
+
+    FolderModel {
+        id: folder
+        url: browser.effectiveView === "columns" ? "" : browser.location
+        showHidden: FinderConfig.showHidden
+        search: browser.search
+        onCompleted: browser.applyPending()
+        onCountChanged: browser.applyPending()
+    }
+
+    Component.onCompleted: {
+        go(startUrl, startView)
+        if (startSelect) {
+            pendingSelect = startSelect
+            applyPending()
+        }
+    }
+
+    // ---- navigation
+    function normalise(u) {
+        u = String(u)
+        if (u.endsWith(":")) u += "/"
+        if (u.length > 8 && u.endsWith("/") && !u.endsWith(":/") && !u.endsWith(":///")) u = u.replace(/\/+$/, "")
+        return u
+    }
+    function go(url, forcedView, fromColumns) {
+        url = normalise(url)
+        if (url === "" || url === location && !forcedView)
+            return
+        const v = forcedView || (fromColumns ? view : FinderConfig.viewFor(url))
+        const h = history.slice(0, historyIndex + 1)
+        h.push({ url: url, view: v })
+        history = h
+        historyIndex = h.length - 1
+        enter(url, v, fromColumns)
+    }
+    function enter(url, v, fromColumns) {
+        search = ""
+        selection = ({})
+        anchorUrl = ""
+        renaming = ""
+        if (v === "columns" && (!fromColumns || columnRoot === "" || !url.startsWith(columnRoot)))
+            columnRoot = url
+        location = url
+        view = v
+        focusView()
+    }
+    function back() {
+        if (!canGoBack) return
+        const from = location
+        historyIndex -= 1
+        const e = history[historyIndex]
+        enter(e.url, e.view, e.view === "columns")
+        if (from.startsWith(e.url + "/")) {   // coming back up: select the folder we came from
+            pendingSelect = e.url + "/" + from.slice(e.url.length + 1).split("/")[0]
+            applyPending()
+        }
+    }
+    function forward() {
+        if (!canGoForward) return
+        historyIndex += 1
+        const e = history[historyIndex]
+        enter(e.url, e.view, e.view === "columns")
+    }
+    function up() {
+        const p = FileOps.parentUrl(location)
+        if (p === "") return
+        const from = location
+        go(p, "", view === "columns")
+        pendingSelect = from
+        applyPending()
+    }
+    function setView(v) {
+        if (v === view) return
+        if (v === "columns") columnRoot = location
+        view = v
+        FinderConfig.setView(location, v)
+        if (historyIndex >= 0) {
+            const h = history.slice()
+            h[historyIndex] = { url: location, view: v }
+            history = h
+        }
+        focusView()
+    }
+    function focusView() {
+        if (currentView) currentView.forceActiveFocus()
+    }
+
+    // ---- items
+    function entryFor(url) {
+        const r = activeModel.indexOfUrl(url)
+        return r >= 0 ? activeModel.get(r) : null
+    }
+    function openEntry(e) {
+        if (!e) return
+        if (e.isDir) {
+            const target = scheme === "trash" || !e.targetUrl ? e.url : e.targetUrl
+            go(target, "", view === "columns")
+        } else if (scheme !== "trash") {
+            FileOps.open(e.appId ? e.url : (e.targetUrl || e.url))
+        }
+    }
+    function openSelection() {
+        const urls = selectedUrls()
+        if (urls.length === 1) {
+            openEntry(entryFor(urls[0]))
+        } else {
+            for (const u of urls) {
+                const e = entryFor(u)
+                if (e && !e.isDir) openEntry(e)
+            }
+        }
+    }
+    function selectedUrls() { return Object.keys(selection) }
+    function isSelected(url) { return selection[url] === true }
+    function select(url, modifiers) {
+        modifiers = modifiers || 0
+        if (modifiers & (Qt.MetaModifier | Qt.ControlModifier)) {
+            const s = Object.assign({}, selection)
+            if (s[url]) delete s[url]; else s[url] = true
+            selection = s
+            anchorUrl = url
+        } else if ((modifiers & Qt.ShiftModifier) && anchorUrl !== "") {
+            const a = activeModel.indexOfUrl(anchorUrl), b = activeModel.indexOfUrl(url)
+            if (a < 0 || b < 0) { selectOnly(url); return }
+            const s = {}
+            for (let i = Math.min(a, b); i <= Math.max(a, b); ++i) s[activeModel.get(i).url] = true
+            selection = s
+        } else {
+            selectOnly(url)
+        }
+    }
+    function selectOnly(url) {
+        const s = {}
+        if (url) s[url] = true
+        selection = s
+        anchorUrl = url || ""
+    }
+    function selectRow(row, modifiers) {
+        if (row < 0 || row >= activeModel.count) return
+        select(activeModel.get(row).url, modifiers)
+        if (currentView && currentView.revealRow) currentView.revealRow(row)
+    }
+    function selectAll() {
+        const s = {}
+        for (let i = 0; i < activeModel.count; ++i) s[activeModel.get(i).url] = true
+        selection = s
+    }
+    function applyPending() {
+        if (pendingSelect === "") return
+        const row = activeModel.indexOfUrl(pendingSelect)
+        if (row < 0) return
+        selectOnly(pendingSelect)
+        if (pendingRename) renaming = pendingSelect
+        pendingSelect = ""
+        pendingRename = false
+        if (currentView && currentView.revealRow) currentView.revealRow(row)
+    }
+
+    // ---- commands
+    function startRename() {
+        const urls = selectedUrls()
+        if (urls.length === 1 && writable) renaming = urls[0]
+    }
+    function commitRename(url, text) {
+        renaming = ""
+        const dest = FileOps.rename(url, text)
+        if (dest !== "") pendingSelect = dest
+        focusView()
+    }
+    function cancelRename() {
+        renaming = ""
+        focusView()
+    }
+    function newFolder() {
+        if (!writable) return
+        pendingSelect = FileOps.newFolder(location, activeModel.names())
+        pendingRename = true
+        applyPending()
+    }
+    function trashSelection() {
+        const urls = selectedUrls()
+        if (urls.length === 0 || scheme === "trash" || scheme === "applications") return
+        FileOps.trash(urls)
+        selection = ({})
+    }
+    function copySelection() {
+        const urls = selectedUrls().map(u => { const e = entryFor(u); return e && e.targetUrl ? e.targetUrl : u })
+        if (urls.length) FileOps.copy(urls)
+    }
+    function paste(move) {
+        if (writable) FileOps.paste(location, activeModel.names(), move)
+    }
+    function getInfo() {
+        const urls = selectedUrls()
+        if (urls.length === 0) app.getInfo(location)
+        for (const u of urls) {
+            const e = entryFor(u)
+            app.getInfo(e && e.targetUrl ? e.targetUrl : u)
+        }
+    }
+    function dragUris(url) {
+        const urls = isSelected(url) ? selectedUrls() : [url]
+        return urls.map(u => { const e = entryFor(u); return e && e.targetUrl ? e.targetUrl : u }).join("\r\n")
+    }
+    function dropOnto(drop, dest) {
+        if (!drop.hasUrls || dest === "") return
+        const urls = []
+        for (let i = 0; i < drop.urls.length; ++i) urls.push(String(drop.urls[i]))
+        // Qt proposes Copy for Ctrl/Option-drags; otherwise FileOps applies the macOS same-volume rule
+        FileOps.drop(urls, dest, drop.proposedAction === Qt.CopyAction ? Qt.AltModifier : 0)
+        drop.accept(Qt.CopyAction)
+    }
+    Connections {
+        target: FileOps
+        function onFinished(what, url) {
+            if ((what === "copy" || what === "move") && url.startsWith(browser.location + "/") && browser.visible) {
+                browser.pendingSelect = url
+                browser.applyPending()
+            }
+        }
+    }
+
+    // ---- view area
+    readonly property real barsHeight: (FinderConfig.showPathBar ? Tokens.finderPathBarHeight : 0)
+                                       + (FinderConfig.showStatusBar ? Tokens.finderStatusBarHeight : 0)
+    Loader {
+        id: viewLoader
+        width: parent.width
+        height: parent.height - browser.barsHeight
+        sourceComponent: browser.effectiveView === "list" ? listComp
+                       : browser.effectiveView === "columns" ? columnsComp
+                       : browser.effectiveView === "gallery" ? galleryComp : iconsComp
+        onLoaded: {
+            browser.activeModel = browser.effectiveView === "columns" ? item.activeModel : folder
+            if (browser.visible) item.forceActiveFocus()
+        }
+    }
+    Connections {
+        target: viewLoader.item
+        ignoreUnknownSignals: true
+        function onActiveModelChanged() { browser.activeModel = viewLoader.item.activeModel }
+    }
+    Component { id: iconsComp; IconView { browser: browser; model: folder } }
+    Component { id: listComp; ListModeView { browser: browser; model: folder } }
+    Component { id: columnsComp; ColumnView { browser: browser } }
+    Component { id: galleryComp; GalleryView { browser: browser; model: folder } }
+
+    PathBar {
+        visible: FinderConfig.showPathBar
+        browser: browser
+        y: viewLoader.height
+        width: parent.width
+    }
+    StatusBar {
+        visible: FinderConfig.showStatusBar
+        browser: browser
+        y: parent.height - height
+        width: parent.width
+    }
+    ActionMenu { id: menu; browser: browser }
+    function showMenu(x, y, item) { menu.popupAt(x, y, item) }
+}

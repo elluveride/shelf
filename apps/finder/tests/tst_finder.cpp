@@ -1,0 +1,228 @@
+// Finder core logic: naming/formatting rules, per-folder view memory, the KIO folder model (sorting, hidden files,
+// disclosure expansion, a 10,000-file listing) and real file operations through KIO (mkdir, rename, trash, copy).
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include "fileops.h"
+#include "finderconfig.h"
+#include "finderutil.h"
+#include "foldermodel.h"
+
+using namespace FinderUtil;
+
+class TestFinder : public QObject
+{
+    Q_OBJECT
+public:
+    static void initMain()
+    {
+        // KIO's trash worker runs out of process: point every process at a private data dir
+        static QTemporaryDir data;
+        qputenv("XDG_DATA_HOME", data.path().toUtf8());
+        qputenv("XDG_CONFIG_HOME", (data.path() + QStringLiteral("/config")).toUtf8());
+        // KIO trash requires both directories to exist, including its metadata destination.
+        QDir().mkpath(data.path() + QStringLiteral("/Trash/files"));
+        QDir().mkpath(data.path() + QStringLiteral("/Trash/info"));
+    }
+
+private:
+    static void touch(const QString &path, int bytes = 0)
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QByteArray(bytes, 'x'));
+    }
+    static bool waitFor(const std::function<bool()> &cond, int ms = 8000)
+    {
+        QElapsedTimer t;
+        t.start();
+        while (!cond() && t.elapsed() < ms)
+            QTest::qWait(20);
+        return cond();
+    }
+    static QStringList rowNames(const FolderModel &m)
+    {
+        QStringList out;
+        for (int i = 0; i < m.rowCount(); ++i)
+            out << m.get(i).value(QStringLiteral("name")).toString();
+        return out;
+    }
+
+private Q_SLOTS:
+    void sizes()
+    {
+        QCOMPARE(formatSize(0), QStringLiteral("Zero bytes"));
+        QCOMPARE(formatSize(512), QStringLiteral("512 bytes"));
+        QCOMPARE(formatSize(12'345), QStringLiteral("12 KB"));
+        QCOMPARE(formatSize(111'631'362), QStringLiteral("111.6 MB"));
+        QCOMPARE(formatSize(2'500'000'000LL), QStringLiteral("2.5 GB"));
+    }
+    void dates()
+    {
+        const QDateTime now(QDate(2026, 12, 3), QTime(15, 0));
+        QCOMPARE(formatDate(QDateTime(QDate(2026, 12, 3), QTime(9, 41)), now), QStringLiteral("Today at 9:41 AM"));
+        QCOMPARE(formatDate(QDateTime(QDate(2026, 12, 2), QTime(18, 52)), now), QStringLiteral("Yesterday at 6:52 PM"));
+        QCOMPARE(formatDate(QDateTime(QDate(2018, 7, 14), QTime(18, 52)), now), QStringLiteral("14 Jul 2018 at 6:52 PM"));
+        QCOMPARE(formatLongDate(QDateTime(QDate(2018, 7, 14), QTime(18, 52))), QStringLiteral("Saturday, 14 July 2018 at 6:52 PM"));
+    }
+    void names()
+    {
+        QCOMPARE(copyName(QStringLiteral("a.txt"), {QStringLiteral("a.txt")}), QStringLiteral("a copy.txt"));
+        QCOMPARE(copyName(QStringLiteral("a.txt"), {QStringLiteral("a.txt"), QStringLiteral("a copy.txt")}), QStringLiteral("a copy 2.txt"));
+        QCOMPARE(copyName(QStringLiteral("a copy.txt"), {QStringLiteral("a.txt"), QStringLiteral("a copy.txt")}), QStringLiteral("a copy 2.txt"));
+        QCOMPARE(copyName(QStringLiteral("Folder"), {QStringLiteral("Folder")}), QStringLiteral("Folder copy"));
+        QCOMPARE(copyName(QStringLiteral(".bashrc"), {QStringLiteral(".bashrc")}), QStringLiteral(".bashrc copy"));
+        QCOMPARE(newFolderName({}), QStringLiteral("untitled folder"));
+        QCOMPARE(newFolderName({QStringLiteral("untitled folder"), QStringLiteral("untitled folder 2")}), QStringLiteral("untitled folder 3"));
+        QVERIFY(validFileName(QStringLiteral(" Report.pdf ")));
+        QVERIFY(!validFileName(QStringLiteral("a/b")));
+        QVERIFY(!validFileName(QStringLiteral("..")));
+        QVERIFY(!validFileName(QStringLiteral("   ")));
+        QVERIFY(naturalLess(QStringLiteral("file 2"), QStringLiteral("file 10")));
+        QVERIFY(naturalLess(QStringLiteral("apple"), QStringLiteral("Banana")));
+    }
+    void goTo()
+    {
+        const QUrl cwd = QUrl::fromLocalFile(QStringLiteral("/home/u/Documents"));
+        QCOMPARE(resolveGoTo(QStringLiteral("~"), cwd, QStringLiteral("/home/u")), QUrl::fromLocalFile(QStringLiteral("/home/u")));
+        QCOMPARE(resolveGoTo(QStringLiteral("~/Downloads/"), cwd, QStringLiteral("/home/u")), QUrl::fromLocalFile(QStringLiteral("/home/u/Downloads")));
+        QCOMPARE(resolveGoTo(QStringLiteral("x/../y"), cwd, QStringLiteral("/home/u")), QUrl::fromLocalFile(QStringLiteral("/home/u/Documents/y")));
+        QCOMPARE(resolveGoTo(QStringLiteral("/etc"), cwd, QStringLiteral("/home/u")), QUrl::fromLocalFile(QStringLiteral("/etc")));
+        QCOMPARE(resolveGoTo(QStringLiteral("trash:/"), cwd, QStringLiteral("/home/u")), QUrl(QStringLiteral("trash:/")));
+        QVERIFY(!resolveGoTo(QStringLiteral("  "), cwd, QStringLiteral("/home/u")).isValid());
+        QCOMPARE(displayName(QUrl(QStringLiteral("trash:/")), QStringLiteral("/home/u")), QStringLiteral("Trash"));
+        QCOMPARE(displayName(QUrl::fromLocalFile(QStringLiteral("/home/u")), QStringLiteral("/home/u")), QStringLiteral("u"));
+        QCOMPARE(displayName(QUrl::fromLocalFile(QStringLiteral("/")), QStringLiteral("/home/u")), QStringLiteral("Computer"));
+        const auto chain = pathChain(QUrl::fromLocalFile(QStringLiteral("/home/u/Documents")));
+        QCOMPARE(chain.size(), 4);
+        QCOMPARE(chain.first(), QUrl::fromLocalFile(QStringLiteral("/")));
+        QCOMPARE(chain.last(), QUrl::fromLocalFile(QStringLiteral("/home/u/Documents")));
+    }
+    void config()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.path() + QStringLiteral("/shelf/finder.json");
+        const QUrl docs = QUrl::fromLocalFile(QStringLiteral("/home/u/Documents"));
+        {
+            FinderConfig c(file);
+            QCOMPARE(c.viewFor(docs), QStringLiteral("icons"));
+            c.setView(docs, QStringLiteral("columns"));
+            c.setView(QUrl(QStringLiteral("trash:")), QStringLiteral("list"));
+            c.setView(docs, QStringLiteral("bogus"));   // ignored
+            c.setShowPathBar(true);
+            c.save();
+        }
+        FinderConfig c(file);
+        QCOMPARE(c.viewFor(docs), QStringLiteral("columns"));
+        QCOMPARE(c.viewFor(QUrl::fromLocalFile(QStringLiteral("/home/u/Documents/"))), QStringLiteral("columns"));
+        QCOMPARE(c.viewFor(QUrl(QStringLiteral("trash:/"))), QStringLiteral("list"));
+        QCOMPARE(c.viewFor(QUrl::fromLocalFile(QStringLiteral("/tmp"))), QStringLiteral("icons"));
+        QVERIFY(c.showPathBar());
+    }
+    void model()
+    {
+        QTemporaryDir dir;
+        touch(dir.filePath(QStringLiteral("b 10.txt")), 10);
+        touch(dir.filePath(QStringLiteral("b 2.txt")), 300);
+        touch(dir.filePath(QStringLiteral("A.png")), 20);
+        touch(dir.filePath(QStringLiteral(".hidden")));
+        QDir(dir.path()).mkdir(QStringLiteral("sub"));
+        touch(dir.filePath(QStringLiteral("sub/inner.txt")));
+        FolderModel m;
+        QSignalSpy done(&m, &FolderModel::completed);
+        m.setUrl(QUrl::fromLocalFile(dir.path()));
+        QVERIFY(done.wait(8000));
+        QCOMPARE(rowNames(m), (QStringList{QStringLiteral("A.png"), QStringLiteral("b 2.txt"), QStringLiteral("b 10.txt"), QStringLiteral("sub")}));
+        QCOMPARE(m.get(3).value(QStringLiteral("isDir")).toBool(), true);
+        QCOMPARE(m.get(0).value(QStringLiteral("thumbable")).toBool(), true);
+        QCOMPARE(m.get(1).value(QStringLiteral("sizeText")).toString(), QStringLiteral("300 bytes"));
+        m.setSortRole(QStringLiteral("size"));
+        m.setSortAscending(false);
+        QCOMPARE(m.get(0).value(QStringLiteral("name")).toString(), QStringLiteral("b 2.txt"));
+        m.setSortRole(QStringLiteral("name"));
+        m.setSortAscending(true);
+        // disclosure triangle: children appear under the folder, one level deeper
+        m.toggleExpanded(3);
+        QVERIFY(waitFor([&] { return m.rowCount() == 5; }));
+        QCOMPARE(m.get(4).value(QStringLiteral("name")).toString(), QStringLiteral("inner.txt"));
+        QCOMPARE(m.get(4).value(QStringLiteral("depth")).toInt(), 1);
+        m.toggleExpanded(3);
+        QCOMPARE(m.rowCount(), 4);
+        // hidden files
+        m.setShowHidden(true);
+        QVERIFY(done.wait(8000));
+        QVERIFY(rowNames(m).contains(QStringLiteral(".hidden")));
+        // live update: a new file shows up in sorted position
+        m.setShowHidden(false);
+        QVERIFY(done.wait(8000));
+        touch(dir.filePath(QStringLiteral("b 3.txt")));
+        QVERIFY(waitFor([&] { return m.indexOfName(QStringLiteral("b 3.txt")) == 2; }));
+    }
+    void bigFolder()
+    {
+        // the IDEA.md 6.1 gate's model side: 10,000 entries list and sort quickly
+        QTemporaryDir dir;
+        for (int i = 0; i < 10000; ++i)
+            touch(dir.filePath(QStringLiteral("file %1.txt").arg(i)));
+        FolderModel m;
+        QSignalSpy done(&m, &FolderModel::completed);
+        QElapsedTimer t;
+        t.start();
+        m.setUrl(QUrl::fromLocalFile(dir.path()));
+        QVERIFY(done.wait(30000));
+        const qint64 listMs = t.elapsed();
+        QCOMPARE(m.rowCount(), 10000);
+        QCOMPARE(m.get(2).value(QStringLiteral("name")).toString(), QStringLiteral("file 2.txt"));
+        QCOMPARE(m.get(9999).value(QStringLiteral("name")).toString(), QStringLiteral("file 9999.txt"));
+        t.restart();
+        m.setSortRole(QStringLiteral("kind"));
+        const qint64 sortMs = t.elapsed();
+        qInfo("10k folder: listed+sorted in %lld ms, re-sort by kind %lld ms", listMs, sortMs);
+        QVERIFY2(listMs < 10000, "10,000-entry listing too slow");
+    }
+    void fileOps()
+    {
+        QTemporaryDir dir;
+        touch(dir.filePath(QStringLiteral("doc.txt")), 5);
+        FileOps ops;
+        QSignalSpy finished(&ops, &FileOps::finished);
+        const QString d = QUrl::fromLocalFile(dir.path()).toString();
+        // new folder
+        const QString nf = ops.newFolder(d, {});
+        QVERIFY(nf.endsWith(QStringLiteral("/untitled folder")));
+        QVERIFY(waitFor([&] { return QFileInfo(dir.filePath(QStringLiteral("untitled folder"))).isDir(); }));
+        QCOMPARE(ops.newFolder(d, {}).section(u'/', -1), QStringLiteral("untitled folder 2"));
+        QVERIFY(waitFor([&] { return QFileInfo(dir.filePath(QStringLiteral("untitled folder 2"))).isDir(); }));
+        // rename
+        const QString renamed = ops.rename(QUrl::fromLocalFile(dir.filePath(QStringLiteral("doc.txt"))).toString(), QStringLiteral("notes.txt"));
+        QVERIFY(renamed.endsWith(QStringLiteral("/notes.txt")));
+        QVERIFY(waitFor([&] { return QFile::exists(dir.filePath(QStringLiteral("notes.txt"))) && !QFile::exists(dir.filePath(QStringLiteral("doc.txt"))); }));
+        QVERIFY(ops.rename(QUrl::fromLocalFile(dir.filePath(QStringLiteral("notes.txt"))).toString(), QStringLiteral("untitled folder")).isEmpty());
+        // drop: copy with Option, move by default on the same volume
+        ops.drop({QUrl::fromLocalFile(dir.filePath(QStringLiteral("notes.txt"))).toString()},
+                 QUrl::fromLocalFile(dir.filePath(QStringLiteral("untitled folder"))).toString(), Qt::AltModifier);
+        QVERIFY(waitFor([&] { return QFile::exists(dir.filePath(QStringLiteral("untitled folder/notes.txt"))); }));
+        QVERIFY(QFile::exists(dir.filePath(QStringLiteral("notes.txt"))));
+        QVERIFY(FileOps::dropMoves(QUrl::fromLocalFile(dir.filePath(QStringLiteral("notes.txt"))), QUrl::fromLocalFile(dir.path()), 0));
+        QVERIFY(!FileOps::dropMoves(QUrl::fromLocalFile(dir.filePath(QStringLiteral("notes.txt"))), QUrl::fromLocalFile(dir.path()), Qt::AltModifier));
+        // move to Trash (KIO trash worker into the private XDG_DATA_HOME)
+        ops.trash({QUrl::fromLocalFile(dir.filePath(QStringLiteral("notes.txt"))).toString()});
+        QVERIFY(waitFor([&] { return !QFile::exists(dir.filePath(QStringLiteral("notes.txt"))); }, 15000));
+        QVERIFY(ops.trashFull());
+        ops.emptyTrash();
+        QVERIFY(waitFor([&] { return !ops.trashFull(); }, 15000));
+        // info + path helpers
+        const QVariantMap info = ops.info(QUrl::fromLocalFile(dir.filePath(QStringLiteral("untitled folder"))).toString());
+        QCOMPARE(info.value(QStringLiteral("kind")).toString(), QStringLiteral("Folder"));
+        QCOMPARE(ops.parentUrl(QUrl::fromLocalFile(dir.filePath(QStringLiteral("untitled folder"))).toString()), d);
+        QVERIFY(ops.parentUrl(QStringLiteral("file:///")).isEmpty());
+        QVERIFY(ops.completions(dir.path() + QStringLiteral("/unt"), d).size() == 2);
+    }
+};
+
+QTEST_MAIN(TestFinder)
+#include "tst_finder.moc"

@@ -1,0 +1,154 @@
+// shelf-finder: Shelf's Finder (IDEA.md 6.1, macOS 27 Golden Gate look). QML UI on ShelfKit (apps/finder/qml),
+// KIO for listing, file operations and thumbnails. One process per session: a second launch hands its location
+// to the running instance over D-Bus (org.shelf.Finder), which opens it in a new window.
+//   shelf-finder [--view icons|list|columns|gallery] [URL|path]
+#include <QCommandLineParser>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDir>
+#include <QGuiApplication>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickStyle>
+#include <QQuickWindow>
+
+#include "providers.h"
+#include "thumbnails.h"
+#include "windowshadow.h"
+
+using namespace Qt::StringLiterals;
+
+namespace
+{
+
+QString normalise(const QString &arg)
+{
+    if (arg.isEmpty())
+        return {};
+    if (arg.contains(u":/"_s) || arg.endsWith(u':'))
+        return arg.endsWith(u':') ? arg + u'/' : arg;   // "trash:" -> "trash:/"
+    return QUrl::fromLocalFile(QDir::current().absoluteFilePath(arg)).toString();
+}
+
+class FinderService : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.shelf.Finder")
+public:
+    using QObject::QObject;
+    QObject *root = nullptr;
+public Q_SLOTS:
+    // Opens `url` (empty: home, or just raise the frontmost window if one exists) in `view` (empty: remembered).
+    Q_SCRIPTABLE void Open(const QString &url, const QString &view)
+    {
+        if (root)
+            QMetaObject::invokeMethod(root, "open", Q_ARG(QVariant, url), Q_ARG(QVariant, view));
+    }
+    // "Show in Finder": opens the containing folder with the item selected.
+    Q_SCRIPTABLE void ShowItem(const QString &url)
+    {
+        if (root)
+            QMetaObject::invokeMethod(root, "showItem", Q_ARG(QVariant, url));
+    }
+};
+
+// org.freedesktop.FileManager1: "Show in folder" from other apps (and the Dock stack's Show in Finder) lands here.
+class FileManager1 : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.FileManager1")
+public:
+    explicit FileManager1(FinderService *finder) : QObject(finder), m_finder(finder) {}
+public Q_SLOTS:
+    Q_SCRIPTABLE void ShowFolders(const QStringList &uris, const QString &)
+    {
+        for (const QString &u : uris)
+            m_finder->Open(u, QString());
+    }
+    Q_SCRIPTABLE void ShowItems(const QStringList &uris, const QString &)
+    {
+        for (const QString &u : uris)
+            m_finder->ShowItem(u);
+    }
+    Q_SCRIPTABLE void ShowItemProperties(const QStringList &uris, const QString &)
+    {
+        for (const QString &u : uris)
+            if (m_finder->root)
+                QMetaObject::invokeMethod(m_finder->root, "getInfo", Q_ARG(QVariant, u));
+    }
+
+private:
+    FinderService *m_finder;
+};
+
+// QML calls Shadow.attach(window) for each Finder window it creates.
+class ShadowHelper : public QObject
+{
+    Q_OBJECT
+public:
+    using QObject::QObject;
+    Q_INVOKABLE void attach(QObject *window)
+    {
+        if (auto *w = qobject_cast<QWindow *>(window))
+            new ShelfWindowShadow(w);
+    }
+};
+
+} // namespace
+
+int main(int argc, char *argv[])
+{
+    QGuiApplication app(argc, argv);
+    QGuiApplication::setApplicationName(u"shelf-finder"_s);
+    QGuiApplication::setApplicationDisplayName(u"Finder"_s);
+    QGuiApplication::setOrganizationDomain(u"shelf.org"_s);
+    QGuiApplication::setDesktopFileName(u"org.shelf.finder"_s);
+    QGuiApplication::setQuitOnLastWindowClosed(true);
+    QQuickStyle::setStyle(u"Basic"_s);
+
+    QCommandLineParser p;
+    p.setApplicationDescription(u"Shelf Finder"_s);
+    p.addHelpOption();
+    QCommandLineOption view(u"view"_s, u"View for the window: icons, list, columns or gallery"_s, u"view"_s);
+    QCommandLineOption select(u"select"_s, u"Show the given item selected in its folder (Show in Finder)"_s);
+    p.addOption(view);
+    p.addOption(select);
+    p.addPositionalArgument(u"location"_s, u"Folder path or URL (file, trash:/, applications:/, ...)"_s);
+    p.process(app);
+    const QString location = normalise(p.positionalArguments().value(0));
+    const QString initialView = p.value(view);
+    const bool showItem = p.isSet(select) && !location.isEmpty();
+
+    auto bus = QDBusConnection::sessionBus();
+    auto *service = new FinderService(&app);
+    if (bus.isConnected() && !bus.registerService(u"org.shelf.Finder"_s)) {
+        auto msg = showItem
+            ? QDBusMessage::createMethodCall(u"org.shelf.Finder"_s, u"/Finder"_s, u"org.shelf.Finder"_s, u"ShowItem"_s) << location
+            : QDBusMessage::createMethodCall(u"org.shelf.Finder"_s, u"/Finder"_s, u"org.shelf.Finder"_s, u"Open"_s) << location << initialView;
+        bus.call(msg, QDBus::Block, 3000);
+        return 0;
+    }
+    bus.registerObject(u"/Finder"_s, service, QDBusConnection::ExportScriptableSlots);
+    // best effort: another file manager may already own the freedesktop name
+    bus.registerObject(u"/org/freedesktop/FileManager1"_s, new FileManager1(service), QDBusConnection::ExportScriptableSlots);
+    bus.registerService(u"org.freedesktop.FileManager1"_s);
+
+    ThumbnailManager::instance();   // created on the GUI thread, before the image reader thread asks for it
+    QQmlApplicationEngine engine;
+    ShelfKit::registerImageProviders(&engine);
+    engine.addImageProvider(u"thumb"_s, new ThumbnailProvider);
+    ShadowHelper shadow;
+    engine.rootContext()->setContextProperty(u"Shadow"_s, &shadow);
+    engine.rootContext()->setContextProperty(u"initialLocation"_s, location);
+    engine.rootContext()->setContextProperty(u"initialView"_s, initialView);
+    engine.rootContext()->setContextProperty(u"initialSelect"_s, showItem);
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
+                     [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    engine.loadFromModule(u"ShelfFinder"_s, u"Main"_s);
+    if (engine.rootObjects().isEmpty())
+        return 1;
+    service->root = engine.rootObjects().constFirst();
+    return app.exec();
+}
+
+#include "main.moc"

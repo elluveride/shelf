@@ -1,0 +1,33 @@
+#pragma once
+// Pure helpers behind Finder's text and naming rules (unit-tested in tests/tst_finder.cpp).
+#include <QDateTime>
+#include <QString>
+#include <QStringList>
+#include <QUrl>
+
+namespace FinderUtil
+{
+
+// macOS byte counts: decimal units, one decimal from MB up ("Zero bytes", "512 bytes", "12 KB", "111.6 MB").
+QString formatSize(qint64 bytes);
+// "Today at 9:41 AM", "Yesterday at 6:52 PM", "14 Jul 2018 at 6:52 PM" (Finder's list/column date style).
+QString formatDate(const QDateTime &when, const QDateTime &now = QDateTime::currentDateTime());
+// Long Get Info form: "Saturday, 14 July 2018 at 6:52 PM".
+QString formatLongDate(const QDateTime &when);
+// Copy/paste into the same folder: "a.txt" -> "a copy.txt" -> "a copy 2.txt" (macOS rule), skipping names in use.
+QString copyName(const QString &name, const QStringList &existing);
+// First free "untitled folder", "untitled folder 2", ... in `existing`.
+QString newFolderName(const QStringList &existing);
+// Go to Folder: "~", "~/x", "/abs", "x" (relative to cwd), "file:///..", "trash:/" -> URL; invalid URL if empty.
+QUrl resolveGoTo(const QString &text, const QUrl &cwd, const QString &home);
+// Window/tab title and path-bar label for a location: home dir -> user name, "/" -> "Computer", trash:/ -> "Trash".
+QString displayName(const QUrl &url, const QString &home);
+// The breadcrumb chain shown by the path bar, root first (for local paths under home it starts at home's parent's
+// children like macOS: "/", "home", "<user>", ...).
+QList<QUrl> pathChain(const QUrl &url);
+// A file name the user typed for Rename: trimmed, non-empty, no '/', not "." or "..".
+bool validFileName(const QString &name);
+// Natural (numeric-aware, case-insensitive) name order, like Finder: "file 2" < "file 10".
+bool naturalLess(const QString &a, const QString &b);
+
+} // namespace FinderUtil
