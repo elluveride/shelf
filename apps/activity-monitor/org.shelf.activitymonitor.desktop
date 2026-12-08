@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Activity Monitor
+GenericName=System Monitor
+Comment=Monitor CPU, memory, and running processes
+Exec=shelf-activity-monitor
+TryExec=shelf-activity-monitor
+Icon=utilities-system-monitor
+StartupNotify=true
+StartupWMClass=org.shelf.activitymonitor
+Categories=Qt;System;Utility;
+Keywords=process;cpu;memory;monitor;
