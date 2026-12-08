@@ -1,0 +1,6 @@
+
+# Appended to the generated ShelfDark kdeglobals installed as /etc/xdg/shelf/kdeglobals (Shelf session only).
+# startplasma reads the active Look-and-Feel from the config cascade and copies its defaults into ~/.config/kdedefaults,
+# which outranks /etc/xdg/shelf: without this, Breeze's defaults gave Shelf sessions Breeze title bars and colours.
+[KDE]
+LookAndFeelPackage=org.shelf.desktop

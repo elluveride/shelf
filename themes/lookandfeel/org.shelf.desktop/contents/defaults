@@ -1,0 +1,19 @@
+# Copied by startplasma into ~/.config/kdedefaults (which comes first in XDG_CONFIG_DIRS) whenever this package
+# becomes the active Look-and-Feel. Only the Shelf session selects it (/etc/xdg/shelf/kdeglobals); a Plasma login
+# selects Breeze again and startplasma rewrites kdedefaults. ~/.config files still win over both.
+[kdeglobals][General]
+ColorScheme=ShelfDark
+
+[kdeglobals][KDE]
+widgetStyle=Breeze
+
+[kcminputrc][Mouse]
+cursorTheme=Shelf
+
+[kwinrc][org.kde.kdecoration2]
+library=org.shelf.decoration
+theme=
+
+[ksplashrc][KSplash]
+Engine=none
+Theme=None

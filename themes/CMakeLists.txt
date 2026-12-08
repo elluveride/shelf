@@ -10,6 +10,9 @@ install(FILES ${SHELF_GEN_DIR}/kwin/shelf-glass.conf DESTINATION ${KDE_INSTALL_D
 install(DIRECTORY sddm/shelf/ DESTINATION ${KDE_INSTALL_DATADIR}/sddm/themes/shelf)
 install(FILES login/LoginScreen.qml DESTINATION ${KDE_INSTALL_DATADIR}/sddm/themes/shelf)
 install(DIRECTORY lockscreen/org.shelf.lockscreen/ DESTINATION ${KDE_INSTALL_DATADIR}/plasma/shells/org.shelf.lockscreen)
+# Look-and-Feel package selected by the Shelf session only (session/xdg/kdeglobals-lnf): its defaults reach
+# ~/.config/kdedefaults, which outranks /etc/xdg/shelf
+install(DIRECTORY lookandfeel/org.shelf.desktop/ DESTINATION ${KDE_INSTALL_DATADIR}/plasma/look-and-feel/org.shelf.desktop)
 install(FILES login/LoginScreen.qml DESTINATION ${KDE_INSTALL_DATADIR}/plasma/shells/org.shelf.lockscreen/contents/lockscreen)
 
 # Plymouth (5.9): script theme + images drawn by tools/gen-plymouth.py (placeholder mark; pack-logo.png wins)

@@ -122,7 +122,7 @@ Item {
             if (id === "trash") { ShellState.openTrash(); return }
             // 5.2: click launches, or activates and raises all the app's windows
             if (it.running && it.running.wlId && WindowTracker.activateApp(it.running.wlId)) return
-            if (it.running && !it.running.wlId) return   // Finder: no window yet (the app arrives in M4)
+            // Finder is always "running" (it owns the desktop) but may have no window: like macOS, open one.
             if (AppsModel.launch(id)) bounce.restart()
         }
     }

@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [{ "Name": "Shelf" }],
+        "Category": "",
+        "Description": "Shelf session defaults: Shelf title bars, Shelf Dark colours, Shelf cursors. Selected only inside the Shelf session.",
+        "Id": "org.shelf.desktop",
+        "License": "custom:private",
+        "Name": "Shelf",
+        "Version": "0.1"
+    },
+    "X-Plasma-APIVersion": "2"
+}

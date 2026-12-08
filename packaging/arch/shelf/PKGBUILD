@@ -98,7 +98,8 @@ package_shelf-themes() {
               'plymouth: Shelf boot splash (select with plymouth-set-default-theme shelf, then rebuild the initramfs)')
   _install_component
   _take /usr/share/color-schemes /usr/share/Kvantum /usr/share/themes/Shelf /usr/share/shelf/defaults /usr/share/shelf/gtk-4.0 \
-        /usr/share/sddm/themes/shelf /usr/share/plasma/shells/org.shelf.lockscreen /usr/share/plymouth/themes/shelf
+        /usr/share/sddm/themes/shelf /usr/share/plasma/shells/org.shelf.lockscreen /usr/share/plymouth/themes/shelf \
+        /usr/share/plasma/look-and-feel/org.shelf.desktop
 }
 
 package_shelf-terminal() {
