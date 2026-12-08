@@ -1,0 +1,122 @@
+#pragma once
+#include <KFileItem>
+#include <QAbstractListModel>
+#include <QCollatorSortKey>
+#include <QQmlEngine>
+#include <QTimer>
+#include <QUrl>
+#include <optional>
+
+class KCoreDirLister;
+class AppsModel;
+namespace KIO { class ListJob; }
+
+// One Finder location as a flat list model: a KCoreDirLister listing (any KIO URL: file, trash, recentlyused,
+// network, filenamesearch for search), or the virtual "applications:/" folder (installed .desktop apps, via the
+// shell's AppsModel). List view's disclosure triangles insert a folder's children below it (depth role).
+// Large folders (10,000+ entries) stream in: batches are merged on a timer while listing, sorted with
+// precomputed collation keys, and the slow per-item bits (kind, icon) are computed lazily in data().
+class FolderModel : public QAbstractListModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(QUrl url READ url WRITE setUrl NOTIFY urlChanged)
+    Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY searchChanged)
+    Q_PROPERTY(bool showHidden READ showHidden WRITE setShowHidden NOTIFY showHiddenChanged)
+    Q_PROPERTY(QString sortRole READ sortRole WRITE setSortRole NOTIFY sortChanged)
+    Q_PROPERTY(bool sortAscending READ sortAscending WRITE setSortAscending NOTIFY sortChanged)
+    Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
+    Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
+    Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+    Q_PROPERTY(qint64 listMs READ listMs NOTIFY loadingChanged)   // time to the completed listing (perf gate)
+
+public:
+    enum Role {
+        NameRole = Qt::UserRole + 1, UrlRole, PathRole, IsDirRole, SizeRole, SizeTextRole, ModifiedRole,
+        ModifiedTextRole, KindRole, MimeRole, IconNameRole, ThumbableRole, DepthRole, ExpandedRole, AppIdRole,
+        AppIconRole, HiddenRole, ExtensionRole, TargetUrlRole
+    };
+    Q_ENUM(Role)
+
+    explicit FolderModel(QObject *parent = nullptr);
+    ~FolderModel() override;
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    QUrl url() const { return m_url; }
+    void setUrl(const QUrl &url);
+    QString search() const { return m_search; }
+    void setSearch(const QString &s);
+    bool showHidden() const { return m_showHidden; }
+    void setShowHidden(bool v);
+    QString sortRole() const { return m_sortRole; }
+    void setSortRole(const QString &r);
+    bool sortAscending() const { return m_ascending; }
+    void setSortAscending(bool a);
+    bool loading() const { return m_loading; }
+    QString error() const { return m_error; }
+    qint64 listMs() const { return m_listMs; }
+
+    Q_INVOKABLE QVariantMap get(int row) const;
+    Q_INVOKABLE int indexOfUrl(const QString &url) const;
+    Q_INVOKABLE int indexOfName(const QString &name) const;
+    Q_INVOKABLE void toggleExpanded(int row);
+    Q_INVOKABLE void reload();
+    Q_INVOKABLE QStringList names() const;   // top-level names (new folder / paste naming)
+    // Total bytes of the listed files (status bar), and how many entries are folders.
+    Q_INVOKABLE qint64 totalSize() const;
+
+    static bool isVirtualApps(const QUrl &url) { return url.scheme() == u"applications"; }
+    static AppsModel *apps();   // one shared AppsModel (shell/backend/apps.cpp) per process
+
+Q_SIGNALS:
+    void urlChanged();
+    void searchChanged();
+    void showHiddenChanged();
+    void sortChanged();
+    void loadingChanged();
+    void countChanged();
+    void errorChanged();
+    void completed();
+
+private:
+    struct Entry {
+        KFileItem item;           // null for application entries
+        QString name;             // display name
+        std::optional<QCollatorSortKey> key;
+        int depth = 0;
+        bool expanded = false;
+        QString appId, appIcon;   // applications:/ entries
+        mutable QString kind;     // lazily filled
+    };
+    Entry makeEntry(const KFileItem &item, int depth) const;
+    bool lessThan(const Entry &a, const Entry &b) const;
+    void startListing();
+    void listApplications();
+    void flushPending();
+    void resort();
+    void onItemsAdded(const QUrl &dir, const KFileItemList &items);
+    void onItemsDeleted(const KFileItemList &items);
+    void onRefreshItems(const QList<QPair<KFileItem, KFileItem>> &items);
+    void onCompleted();
+    void setLoading(bool l);
+    int insertPos(const Entry &e, int from, int to, int depth) const;   // sorted slot among `depth` siblings
+    int subtreeEnd(int row) const;                                       // one past the last descendant
+
+    KCoreDirLister *m_lister = nullptr;
+    QUrl m_url;
+    QString m_search;
+    bool m_showHidden = false;
+    QString m_sortRole = QStringLiteral("name");
+    bool m_ascending = true;
+    bool m_loading = false;
+    QString m_error;
+    QList<Entry> m_rows;
+    QList<Entry> m_pending;   // streamed in while listing, merged by m_flush
+    QTimer m_flush;
+    qint64 m_listStart = 0;
+    qint64 m_listMs = 0;
+    QHash<QUrl, KIO::ListJob *> m_childJobs;
+};

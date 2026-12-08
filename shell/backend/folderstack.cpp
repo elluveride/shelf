@@ -249,7 +249,10 @@ void FolderStack::reveal(int row) const
 {
     if (row < 0 || row >= m_items.size())
         return;
-    // org.freedesktop.FileManager1 ShowItems via gdbus; Shelf's Finder implements it
+    // Shelf's Finder shows the item selected; otherwise org.freedesktop.FileManager1 ShowItems via gdbus
+    if (!QStandardPaths::findExecutable(QStringLiteral("shelf-finder")).isEmpty()
+        && QProcess::startDetached(QStringLiteral("shelf-finder"), {QStringLiteral("--select"), QUrl::fromLocalFile(m_items.at(row).path).toString()}))
+        return;
     QProcess::startDetached(QStringLiteral("gdbus"), {QStringLiteral("call"), QStringLiteral("--session"),
         QStringLiteral("--dest"), QStringLiteral("org.freedesktop.FileManager1"), QStringLiteral("--object-path"),
         QStringLiteral("/org/freedesktop/FileManager1"), QStringLiteral("--method"),
@@ -259,5 +262,8 @@ void FolderStack::reveal(int row) const
 
 void FolderStack::openFolder() const
 {
+    if (!QStandardPaths::findExecutable(QStringLiteral("shelf-finder")).isEmpty()
+        && QProcess::startDetached(QStringLiteral("shelf-finder"), {QUrl::fromLocalFile(m_path).toString()}))
+        return;
     QDesktopServices::openUrl(QUrl::fromLocalFile(m_path));
 }

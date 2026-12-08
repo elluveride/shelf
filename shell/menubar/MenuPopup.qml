@@ -89,7 +89,7 @@ Window {
             ShellState.stackAction(f[1], f[2], f[3] || "")
         }
         else if (it.action.startsWith("open:"))   // Go menu locations: "~/Documents", "file:///", "remote:/", ...
-            Qt.openUrlExternally(arg.startsWith("~") ? "file://" + StandardPaths.writableLocation(StandardPaths.HomeLocation)
+            ShellState.openLocation(arg.startsWith("~") ? "file://" + StandardPaths.writableLocation(StandardPaths.HomeLocation)
                                                        .toString().replace(/^file:\/\//, "") + arg.slice(1) : arg)
         else if (it.action === "trash:open") ShellState.openTrash()
         else if (it.action === "trash:empty") ShellState.emptyTrash()

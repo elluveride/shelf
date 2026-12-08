@@ -494,9 +494,18 @@ void ShellState::updateTrash()
 
 void ShellState::openTrash() const
 {
-    // Until Shelf's Finder exists (M4): the desktop file manager at trash:/ (Dolphin, Nautilus, ... all speak it)
-    if (!QProcess::startDetached(QStringLiteral("xdg-open"), {QStringLiteral("trash:///")}))
-        QProcess::startDetached(QStringLiteral("gio"), {QStringLiteral("open"), QStringLiteral("trash:///")});
+    openLocation(QStringLiteral("trash:/"));
+}
+
+void ShellState::openLocation(const QString &url) const
+{
+    // Shelf's Finder when installed (one instance: a running Finder opens a new window); else the desktop file
+    // manager (Dolphin, Nautilus, ... all speak trash:/)
+    if (!QStandardPaths::findExecutable(QStringLiteral("shelf-finder")).isEmpty()
+        && QProcess::startDetached(QStringLiteral("shelf-finder"), {url}))
+        return;
+    if (!QProcess::startDetached(QStringLiteral("xdg-open"), {url}))
+        QProcess::startDetached(QStringLiteral("gio"), {QStringLiteral("open"), url});
 }
 
 void ShellState::commitSession()
