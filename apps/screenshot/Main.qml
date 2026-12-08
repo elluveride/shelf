@@ -1,0 +1,423 @@
+import QtQuick
+import QtQuick.Window
+import ShelfKit
+import "RegionGeometry.js" as Geometry
+
+// Screenshot (IDEA.md 5.12): the macOS Cmd+Shift+5 capture toolbar. One full-screen transparent window (a Wayland
+// client can't place a toplevel at bottom-centre): the glass toolbar floats near the bottom, the selected-portion
+// overlay and the post-capture thumbnail draw in the same window, and input/blur regions follow what's visible.
+// Capture goes through CaptureBackend (KWin ScreenShot2, shell/backend/screenshots.cpp); recording isn't built yet.
+Window {
+    id: win
+    objectName: "screenshotToolbar"
+    title: qsTr("Screenshot")
+    color: "transparent"
+    flags: Qt.FramelessWindowHint
+    visible: true
+    visibility: Window.FullScreen
+    width: Screen.width
+    height: Screen.height
+
+    readonly property var backend: typeof CaptureBackend !== "undefined" ? CaptureBackend : null
+    // Dark/Light follows shell.conf (ShellSettings) when main.cpp provides it; Shelf defaults to Dark.
+    Binding { target: Tokens; property: "dark"; value: typeof ShelfAppearance !== "undefined" ? ShelfAppearance.darkNow : true }
+
+    property string mode: "screen"            // screen | window | portion
+    property int timerSeconds: 0               // Options > Timer: 0, 5, 10
+    property bool showThumbnail: true          // Options > Show Floating Thumbnail
+    property int timerUnitMs: 1000             // tests shorten the countdown
+    property int thumbnailMs: Tokens.screenshotThumbnailMs
+    property real originX: screen ? screen.virtualX : 0   // window -> global (KWin) coordinates
+    property real originY: screen ? screen.virtualY : 0
+    property string phase: "toolbar"           // toolbar | countdown | capturing | thumbnail
+    property int countdown: 0
+    property url lastFile
+    property string error: ""
+    property bool menuOpen: false
+    property var selection: Geometry.centred(width, height, Tokens.screenshotDefaultSelectionFraction)
+
+    function selectMode(m) {
+        if (["screen", "window", "portion"].indexOf(m) < 0)
+            return false   // recording modes: PipeWire recording isn't implemented
+        mode = m
+        error = ""
+        menuOpen = false
+        return true
+    }
+    function setSelection(x, y, w, h) { selection = { x: x, y: y, width: w, height: h } }
+    function capture() {
+        if (phase !== "toolbar")
+            return
+        menuOpen = false
+        if (mode === "portion" && !Geometry.canApply(selection))
+            return
+        if (timerSeconds > 0) {
+            countdown = timerSeconds
+            phase = "countdown"
+            tick.restart()
+            return
+        }
+        fire()
+    }
+    function fire() {
+        phase = "capturing"
+        error = ""
+        if (!backend)
+            return
+        if (mode === "screen") {
+            backend.captureScreen()
+        } else if (mode === "window") {
+            // KWin highlights windows and the user clicks one; our full-screen surface must not be the target
+            win.visible = false
+            backend.captureWindowUnderCursor()
+        } else {
+            backend.captureArea(originX + selection.x, originY + selection.y, selection.width, selection.height)
+        }
+    }
+    function close() {
+        phase = "closing"
+        Qt.quit()
+    }
+
+    Connections {
+        target: win.backend
+        ignoreUnknownSignals: true
+        function onCaptured(file) {
+            if (win.phase !== "capturing")
+                return
+            win.lastFile = file
+            if (!win.showThumbnail) {
+                win.close()
+                return
+            }
+            win.phase = "thumbnail"
+            win.visible = true
+            thumbTimer.restart()
+        }
+        function onFailed(reason) {
+            win.error = reason
+            win.phase = "toolbar"
+            win.visible = true
+        }
+    }
+    Timer {
+        id: tick
+        interval: win.timerUnitMs
+        repeat: true
+        onTriggered: {
+            win.countdown -= 1
+            if (win.countdown <= 0) {
+                stop()
+                win.fire()
+            }
+        }
+    }
+    Timer { id: thumbTimer; interval: win.thumbnailMs; onTriggered: win.close() }
+
+    // ---- input + blur regions (window coordinates)
+    readonly property string surfaceKey: [phase, mode, menuOpen, toolbar.x, toolbar.y, toolbar.width, toolbar.height,
+                                          optionsMenu.height, width, height, visible].join(",")
+    onSurfaceKeyChanged: Qt.callLater(updateSurface)
+    function rectOf(i) { const p = i.mapToItem(null, 0, 0); return Qt.rect(p.x, p.y, i.width, i.height) }
+    function updateSurface() {
+        if (typeof ScreenshotSurface === "undefined" || !win.visible)
+            return
+        let input = [], blur = []
+        if (phase === "toolbar") {
+            blur.push(rectOf(toolbar))
+            if (menuOpen) blur.push(rectOf(optionsMenu))
+            // entire screen / portion: the pointer acts on the whole screen (click to capture / draw a selection)
+            input = mode === "window" ? blur.slice() : []
+        } else if (phase === "countdown") {
+            blur.push(rectOf(countdownPill))
+            input = blur.slice()
+        } else if (phase === "thumbnail") {
+            input = [rectOf(thumbnail)]
+        } else {
+            input = [Qt.rect(0, 0, 1, 1)]
+        }
+        ScreenshotSurface.setInputRects(win, input)
+        ScreenshotSurface.setBlurRects(win, blur, Tokens.screenshotToolbarRadius)
+    }
+
+    // ---------------------------------------------------------------- toolbar parts
+    component Plate: Rectangle {
+        property bool selected: false
+        property bool pressed: false
+        radius: Tokens.screenshotButtonRadius
+        color: pressed ? Tokens.screenshotPressedPlate : selected ? Tokens.screenshotSelectedPlate : "transparent"
+    }
+    component ModeButton: Item {
+        id: mb
+        property string symbol
+        property string label
+        property bool selected: false
+        signal activated()
+        width: Tokens.screenshotButtonSize
+        height: Tokens.screenshotButtonSize
+        Accessible.role: Accessible.RadioButton
+        Accessible.name: label
+        Plate { anchors.fill: parent; selected: mb.selected && mb.enabled; pressed: ma.pressed }
+        SFSymbol {
+            anchors.centerIn: parent
+            name: mb.symbol
+            pointSize: Tokens.screenshotGlyphPointSize
+            color: mb.enabled ? Tokens.labelPrimary : Tokens.labelTertiary
+        }
+        MouseArea { id: ma; anchors.fill: parent; onClicked: mb.activated() }
+    }
+    component Separator: Item {
+        width: 1 + 2 * Tokens.screenshotSeparatorGap
+        height: Tokens.screenshotButtonSize
+        Rectangle { anchors.centerIn: parent; width: 1; height: Tokens.screenshotSeparatorHeight; color: Tokens.separator }
+    }
+    component TextButton: Item {
+        id: tbtn
+        property string text
+        property bool selected: false
+        property bool chevron: false
+        signal activated()
+        width: tRow.implicitWidth + 2 * Tokens.screenshotTextButtonPadding
+        height: Tokens.screenshotButtonSize
+        Accessible.role: Accessible.Button
+        Accessible.name: text
+        Plate { anchors.fill: parent; selected: tbtn.selected; pressed: tma.pressed }
+        Row {
+            id: tRow
+            anchors.centerIn: parent
+            spacing: Tokens.screenshotChevronSpacing
+            Text { text: tbtn.text; font: Tokens.bodyFont; color: Tokens.labelPrimary; anchors.verticalCenter: parent.verticalCenter }
+            SFSymbol {
+                visible: tbtn.chevron; name: "chevron.down"; pointSize: Tokens.screenshotChevronPointSize
+                color: Tokens.labelSecondary; anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+        MouseArea { id: tma; anchors.fill: parent; onClicked: tbtn.activated() }
+    }
+    component Header: Text {
+        x: Tokens.screenshotMenuPadding * 2
+        height: Tokens.screenshotMenuRowHeight
+        verticalAlignment: Text.AlignVCenter
+        font: Tokens.sidebarHeaderFont
+        color: Tokens.labelSecondary
+    }
+    component Choice: Item {
+        id: choice
+        property string text
+        property bool checked: false
+        signal activated()
+        width: parent ? parent.width : 0
+        height: Tokens.screenshotMenuRowHeight
+        Accessible.role: Accessible.CheckBox
+        Accessible.name: text
+        Accessible.checked: checked
+        Plate { anchors.fill: parent; radius: Tokens.controlRadius; selected: hov.hovered; pressed: cma.pressed }
+        SFSymbol {
+            visible: choice.checked
+            x: Tokens.screenshotMenuPadding
+            anchors.verticalCenter: parent.verticalCenter
+            name: "checkmark"; pointSize: Tokens.screenshotCheckPointSize; color: Tokens.labelPrimary
+        }
+        Text {
+            x: Tokens.screenshotMenuPadding + Tokens.screenshotCheckColumn
+            anchors.verticalCenter: parent.verticalCenter
+            text: choice.text; font: Tokens.bodyFont; color: choice.enabled ? Tokens.labelPrimary : Tokens.labelTertiary
+        }
+        HoverHandler { id: hov }
+        MouseArea { id: cma; anchors.fill: parent; onClicked: choice.activated() }
+    }
+
+    Item {
+        id: root
+        anchors.fill: parent
+        focus: true
+        Keys.onEscapePressed: { if (win.menuOpen) win.menuOpen = false; else win.close() }
+        Keys.onReturnPressed: win.capture()
+        Keys.onEnterPressed: win.capture()
+
+        // Capture Entire Screen: clicking anywhere takes the shot (like macOS' camera pointer)
+        MouseArea {
+            anchors.fill: parent
+            enabled: win.phase === "toolbar" && win.mode === "screen"
+            onClicked: { if (win.menuOpen) win.menuOpen = false; else win.capture() }
+        }
+
+        RegionSelector {
+            anchors.fill: parent
+            visible: win.phase === "toolbar" && win.mode === "portion"
+            selection: win.selection
+            onEdited: r => { win.menuOpen = false; win.selection = r }
+            onApplyRequested: win.capture()
+        }
+
+
+        Rectangle {
+            id: toolbar
+            objectName: "toolbar"
+            visible: win.phase === "toolbar"
+            width: bar.implicitWidth + 2 * Tokens.screenshotToolbarPadding
+            height: Tokens.screenshotToolbarHeight
+            x: Math.round((parent.width - width) / 2)
+            y: Math.round(parent.height * (1 - Tokens.screenshotToolbarBottomFraction) - height)
+            radius: Tokens.screenshotToolbarRadius
+            color: Tokens.screenshotToolbarFill
+            border.width: 1
+            border.color: Tokens.screenshotToolbarOutline
+            Rectangle {   // inner rim
+                anchors { fill: parent; margins: 1 }
+                radius: parent.radius - 1
+                color: "transparent"
+                border.width: 1
+                border.color: Tokens.screenshotToolbarRim
+            }
+            MouseArea { anchors.fill: parent }   // the bar itself is not "the screen"
+            Row {
+                id: bar
+                anchors.centerIn: parent
+                Item {
+                    id: closeButton
+                    objectName: "closeButton"
+                    width: Tokens.screenshotButtonSize; height: width
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Close")
+                    SFSymbol {
+                        anchors.centerIn: parent
+                        name: "xmark.circle.fill"
+                        pointSize: Tokens.screenshotClosePointSize
+                        color: Tokens.screenshotCloseFill
+                    }
+                    MouseArea { anchors.fill: parent; onClicked: win.close() }
+                }
+                ModeButton {
+                    objectName: "modeScreen"; symbol: "rectangle.inset.filled"; label: qsTr("Capture Entire Screen")
+                    selected: win.mode === "screen"; onActivated: win.selectMode("screen")
+                }
+                ModeButton {
+                    objectName: "modeWindow"; symbol: "macwindow.on.rectangle"; label: qsTr("Capture Selected Window")
+                    selected: win.mode === "window"; onActivated: win.selectMode("window")
+                }
+                ModeButton {
+                    objectName: "modePortion"; symbol: "rectangle.dashed"; label: qsTr("Capture Selected Portion")
+                    selected: win.mode === "portion"; onActivated: win.selectMode("portion")
+                }
+                Separator {}
+                ModeButton {
+                    objectName: "recordScreen"; symbol: "rectangle.inset.filled.badge.record"
+                    label: qsTr("Record Entire Screen (not available yet)"); enabled: false
+                    onActivated: win.selectMode("recordScreen")
+                }
+                ModeButton {
+                    objectName: "recordPortion"; symbol: "rectangle.dashed.badge.record"
+                    label: qsTr("Record Selected Portion (not available yet)"); enabled: false
+                    onActivated: win.selectMode("recordPortion")
+                }
+                Separator {}
+                TextButton {
+                    id: optionsButton
+                    objectName: "optionsButton"
+                    text: qsTr("Options"); chevron: true; selected: win.menuOpen
+                    onActivated: win.menuOpen = !win.menuOpen
+                }
+                TextButton {
+                    objectName: "captureButton"
+                    text: qsTr("Capture"); selected: true
+                    onActivated: win.capture()
+                }
+            }
+        }
+
+        Text {
+            id: errorLabel
+            objectName: "errorLabel"
+            visible: win.phase === "toolbar" && win.error.length > 0
+            anchors { horizontalCenter: toolbar.horizontalCenter; top: toolbar.bottom; topMargin: Tokens.screenshotMenuGap }
+            text: qsTr("Couldn't take the screenshot: %1").arg(win.error)
+            font: Tokens.footnoteStyleFont
+            color: Tokens.labelPrimary
+            style: Text.Outline
+            styleColor: Tokens.screenshotDim
+        }
+
+        // ---------------------------------------------------------------- Options menu
+        Rectangle {
+            id: optionsMenu
+            objectName: "optionsMenu"
+            visible: win.phase === "toolbar" && win.menuOpen
+            width: Tokens.screenshotMenuWidth
+            height: menuCol.implicitHeight + 2 * Tokens.screenshotMenuPadding
+            x: Math.round(Math.min(parent.width - width, toolbar.x + optionsButton.mapToItem(toolbar, 0, 0).x))
+            y: toolbar.y - height - Tokens.screenshotMenuGap
+            radius: Tokens.menuRadius
+            color: Tokens.menuVeil
+            border.width: 1
+            border.color: Tokens.menuOutline
+            MouseArea { anchors.fill: parent }
+            Column {
+                id: menuCol
+                x: Tokens.screenshotMenuPadding
+                y: Tokens.screenshotMenuPadding
+                width: parent.width - 2 * Tokens.screenshotMenuPadding
+                Header { text: qsTr("Save to") }
+                Choice { objectName: "menuSaveDesktop"; text: qsTr("Desktop"); checked: true; onActivated: win.menuOpen = false }
+                Header { text: qsTr("Timer") }
+                Choice { objectName: "menuTimerNone"; text: qsTr("None"); checked: win.timerSeconds === 0; onActivated: { win.timerSeconds = 0; win.menuOpen = false } }
+                Choice { objectName: "menuTimer5"; text: qsTr("5 Seconds"); checked: win.timerSeconds === 5; onActivated: { win.timerSeconds = 5; win.menuOpen = false } }
+                Choice { objectName: "menuTimer10"; text: qsTr("10 Seconds"); checked: win.timerSeconds === 10; onActivated: { win.timerSeconds = 10; win.menuOpen = false } }
+                Header { text: qsTr("Options") }
+                Choice {
+                    objectName: "menuThumbnail"; text: qsTr("Show Floating Thumbnail"); checked: win.showThumbnail
+                    onActivated: { win.showThumbnail = !win.showThumbnail; win.menuOpen = false }
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------- timer countdown
+        Rectangle {
+            id: countdownPill
+            objectName: "countdown"
+            visible: win.phase === "countdown"
+            width: Tokens.screenshotToolbarHeight; height: width
+            anchors.horizontalCenter: toolbar.horizontalCenter
+            y: toolbar.y
+            radius: Tokens.screenshotToolbarRadius
+            color: Tokens.screenshotToolbarFill
+            border.width: 1
+            border.color: Tokens.screenshotToolbarOutline
+            Text { anchors.centerIn: parent; text: win.countdown; font: Tokens.title2StyleFont; color: Tokens.labelPrimary }
+            MouseArea { anchors.fill: parent; onClicked: { tick.stop(); win.phase = "toolbar" } }   // click = cancel
+        }
+
+        // ---------------------------------------------------------------- floating thumbnail (5 s)
+        Rectangle {
+            id: thumbnail
+            objectName: "thumbnail"
+            visible: win.phase === "thumbnail"
+            width: Tokens.screenshotThumbnailWidth
+            height: Tokens.screenshotThumbnailHeight
+            x: parent.width - width - Tokens.screenshotThumbnailInset
+            y: parent.height - height - Tokens.screenshotThumbnailInset
+            radius: Tokens.screenshotThumbnailRadius
+            color: Tokens.screenshotHandleFill
+            border.width: 1
+            border.color: Tokens.screenshotToolbarOutline
+            Image {
+                anchors { fill: parent; margins: Tokens.screenshotThumbnailBorder }
+                source: win.phase === "thumbnail" ? win.lastFile : ""
+                fillMode: Image.PreserveAspectCrop
+                sourceSize: Qt.size(Tokens.screenshotThumbnailWidth * 2, Tokens.screenshotThumbnailHeight * 2)
+                asynchronous: true
+                cache: false
+            }
+            // click = open the file (Markup isn't built), swipe right = done now
+            MouseArea {
+                anchors.fill: parent
+                onClicked: { Qt.openUrlExternally(win.lastFile); win.close() }
+            }
+            DragHandler {
+                xAxis.minimum: thumbnail.parent.width - thumbnail.width - Tokens.screenshotThumbnailInset
+                yAxis.enabled: false
+                onActiveChanged: if (!active) win.close()
+            }
+        }
+    }
+}

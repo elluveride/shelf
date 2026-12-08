@@ -33,6 +33,11 @@ public:
     // Space in the selector: the window under the pointer, with its shadow
     Q_INVOKABLE void captureWindowUnderCursor();
 
+    // KWin's hide-caller-windows. Off by default: shelf-shell owns the wallpaper, menu bar and Dock. The standalone
+    // Screenshot app turns it on so its toolbar stays out of the picture.
+    bool hideCallerWindows() const { return m_hideCaller; }
+    void setHideCallerWindows(bool hide) { m_hideCaller = hide; }
+
     // Pure helpers, public for tests.
     static QString fileNameFor(const QDateTime &t);
     static QString uniquePath(const QString &dir, const QString &fileName);
@@ -48,5 +53,6 @@ private:
     void call(const QString &method, const QList<QVariant> &leadingArgs, const QVariantMap &options);
     void save(const QImage &img);
     bool m_selecting = false;
+    bool m_hideCaller = false;
     QUrl m_last;
 };

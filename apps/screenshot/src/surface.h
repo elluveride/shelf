@@ -1,0 +1,20 @@
+#pragma once
+#include <QObject>
+#include <QRectF>
+#include <QVariantList>
+
+class QWindow;
+
+// Window plumbing QML can't do itself: the toolbar lives in one full-screen transparent window (a Wayland client
+// can't place a toplevel at bottom-centre), so input is limited to the visible parts and the blur region (drawn by
+// shelf-glass, like any KWin blur client) follows the toolbar's rounded shape.
+class ScreenshotSurface : public QObject
+{
+    Q_OBJECT
+public:
+    using QObject::QObject;
+    // rects: list of QRectF (window coordinates). Empty list = whole window takes input.
+    Q_INVOKABLE void setInputRects(QWindow *window, const QVariantList &rects);
+    // Rounded-rect blur regions; radius < 0 = capsule.
+    Q_INVOKABLE void setBlurRects(QWindow *window, const QVariantList &rects, qreal radius);
+};
