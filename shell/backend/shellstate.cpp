@@ -197,7 +197,14 @@ void ShellState::setOpenMenu(const QString &m)
 {
     if (m_menu == m) return;
     m_menu = m;
-    if (!m.isEmpty()) { setSpotlightOpen(false); setControlCenterOpen(false); setNotificationCenterOpen(false); }
+    if (m.isEmpty())
+        m_menuKeepsNc = false;
+    else {
+        setSpotlightOpen(false);
+        setControlCenterOpen(false);
+        if (!m_menuKeepsNc)
+            setNotificationCenterOpen(false);
+    }
     Q_EMIT openMenuChanged();
 }
 void ShellState::setActiveApp(const QString &a) { if (m_app != a) { m_app = a; Q_EMIT activeAppChanged(); } }

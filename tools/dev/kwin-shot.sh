@@ -29,6 +29,8 @@ printf '[Plugins]\nblurEnabled=false\nshelf-glassEnabled=true\norg.shelf.mission
 # SHOT_SHELLCONF="[Dock]\nmagnification=true" seeds ~/.config/shelf/shell.conf
 rm -rf "$OUT/config/shelf"; mkdir -p "$OUT/config/shelf"
 [ -n "${SHOT_SHELLCONF:-}" ] && printf "$SHOT_SHELLCONF\n" > "$OUT/config/shelf/shell.conf"
+# SHOT_WIDGETS='{"version":1,"widgets":[...]}' seeds ~/.config/shelf/widgets.json (layouts beyond the defaults)
+[ -n "${SHOT_WIDGETS:-}" ] && printf '%s\n' "$SHOT_WIDGETS" > "$OUT/config/shelf/widgets.json"
 # Like a Shelf session: the installed /etc/xdg/shelf defaults (kwinrc, kdeglobals = ShelfDark) are in XDG_CONFIG_DIRS
 # (KDE installs SYSCONFDIR files to the absolute /etc for any prefix, so on the test box they land in /etc/xdg/shelf)
 for d in "$OUT/prefix/etc/xdg/shelf" /etc/xdg/shelf; do [ -d "$d" ] && { export XDG_CONFIG_DIRS="$d:${XDG_CONFIG_DIRS:-/etc/xdg}"; break; }; done
@@ -45,14 +47,20 @@ export XDG_DATA_DIRS="$OUT/data:$OUT/prefix/share:${XDG_DATA_DIRS:-/usr/local/sh
 
 for sc in "${SCEN[@]}"; do
   args=(); name=${sc//[^A-Za-z0-9_-]/_}; s=$sc
-  case $s in dark-*) args+=(--dark); s=${s#dark-};; light-*) args+=(--light); s=${s#light-};; esac
+  scheme=""
+  case $s in dark-*) args+=(--dark); scheme=ShelfDark; s=${s#dark-};; light-*) args+=(--light); scheme=ShelfLight; s=${s#light-};; esac
   notify=0; kate=""; settings=""; runapp=0
   case $s in settings) settings=appearance;; settings:*) settings=${s#settings:};; esac
   case $s in kate|switcher|kate-dockmenu|kate-mc|kate-expose|kate-mc-spaces) kate=open;; kate-menu*) kate=${s#kate-menu}; kate=${kate#:}; kate=${kate:-1};; esac
   case $s in run|run-*) runapp=1;; esac
   case $s in hud*) ;; kate*) ;; settings*) ;; run|run-*) ;; switcher) ;; shot3) ;; dockmenu) ;; restart) ;; mc) ;; apps) args+=(--open apps);; apps:*) args+=(--open "$s");; banner) notify=1;; nc) notify=1; args+=(--open nc);; desktop) ;; app) ;; *) args+=(--open "$s");; esac
-  SHOT_SETTINGS="$settings" dbus-run-session -- bash -c '
+  # The shell applies ShelfLight/ShelfDark (plasma-apply-colorscheme) when it starts, but a fresh config holds the
+  # ShelfDark cascade from /etc/xdg/shelf, so an app started right after the shell (Kate in kate-*) raced that
+  # rewrite of kdeglobals and came up half dark in light-* scenarios. A real session keeps the last applied scheme in
+  # ~/.config/kdeglobals; mirror that by applying the scenario's scheme before anything starts.
+  SHOT_SCHEME="$scheme" SHOT_SETTINGS="$settings" dbus-run-session -- bash -c '
     OUT=$0; SRC=$1; BUILD=$2; NAME=$3; W=$4; H=$5; APP=$6; NOTIFY=$7; KATE=$8; RUNAPP=$9; shift 9
+    [ -n "${SHOT_SCHEME:-}" ] && QT_QPA_PLATFORM=offscreen plasma-apply-colorscheme "$SHOT_SCHEME" > "$OUT/scheme-$NAME.txt" 2>&1
     kwin_wayland --virtual --width $W --height $H --socket shot > "$OUT/kwin-$NAME.log" 2>&1 &
     KP=$!
     for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/shot" ] && break; sleep 0.1; done; sleep 2

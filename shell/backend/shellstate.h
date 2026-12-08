@@ -109,9 +109,13 @@ public Q_SLOTS:
     Q_INVOKABLE void sessionAction(const QString &action);
     Q_INVOKABLE void commitSession();
     Q_INVOKABLE void cancelSession() { if (!m_confirm.isEmpty()) { m_confirm.clear(); Q_EMIT confirmSessionChanged(); } }
-    Q_INVOKABLE void openContextMenu(const QVariantList &items, qreal x, qreal y, bool up)
+    // keepNc: a menu opened from inside Notification Center (widget right-click) leaves NC open underneath
+    Q_INVOKABLE void openContextMenu(const QVariantList &items, qreal x, qreal y, bool up, bool keepNc = false)
     {
-        CloseAll();
+        const bool keep = keepNc && m_nc;
+        if (keep) { setOpenMenu({}); closeStack(); }
+        else CloseAll();
+        m_menuKeepsNc = keep;
         m_contextItems = items;
         m_contextPos = QPointF(x, y);
         m_contextUp = up;
@@ -187,6 +191,7 @@ private:
     QString m_openStack;
     QPointF m_stackAnchor;
     bool m_contextUp = false;
+    bool m_menuKeepsNc = false;   // the open context menu belongs to Notification Center: don't close NC for it
     QString m_app = QStringLiteral("Finder");
 };
 

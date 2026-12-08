@@ -78,8 +78,11 @@ FocusScope {
         model: KWin.WindowModel {}
         delegate: KWin.WindowThumbnail {
             required property QtObject window
-            // layer-shell surfaces carry no caption: the Dock is shelf-shell's top-layer surface on the bottom edge
-            visible: window.resourceClass === "shelf-shell" && window.layer === 3 && window.height < view.height / 2
+            // layer-shell surfaces carry no caption: the Dock is shelf-shell's top-layer surface on the bottom edge.
+            // LayerShellV1Window::layer has no NOTIFY (KWin warns about bindings on it) and never changes: read once.
+            property bool topLayer: false
+            Component.onCompleted: topLayer = window.resourceClass === "shelf-shell" && window.layer === 3
+            visible: topLayer && window.height < view.height / 2
                      && Math.abs(window.y + window.height - (window.output ? window.output.geometry.y + window.output.geometry.height : view.height)) < 40
             wId: window.internalId
             x: window.x - (window.output ? window.output.geometry.x : 0)

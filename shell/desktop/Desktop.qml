@@ -97,6 +97,8 @@ Window {
                 screenSize: Qt.size(desk.width, desk.height)
                 screenPos: Qt.point(d.x, d.y)
                 editing: WidgetsModel.editing
+                // macOS "Dim widgets on desktop: Automatically": monochrome while an app window is active
+                dimmed: WindowTracker.activeAppId !== "" && !WidgetsModel.editing
                 scale: drag.active ? Tokens.widgetsDragScale : 1
                 Behavior on scale { NumberAnimation { duration: Tokens.popoverDuration } }
                 onRemoveClicked: WidgetsModel.remove(d.uid)

@@ -7,32 +7,33 @@ import ShelfShell
 Item {
     id: wx
     property string size: "small"
+    property QtObject look   // WidgetCard's colours
     readonly property bool demo: ShellState.demo
     Column {
         width: wx.size === "medium" ? parent.width / 2 : parent.width
         spacing: 0
-        Text { text: wx.demo ? "Phoenix" : "Weather"; font: Tokens.headlineStyleFont; color: "white" }
+        Text { text: wx.demo ? "Phoenix" : "Weather"; font: Tokens.headlineStyleFont; color: wx.look.ink }
         Text {
             text: wx.demo ? "67°" : "--°"
             font.family: Tokens.fontFamilyDisplay
             font.pixelSize: 40
             font.weight: Font.Light
-            color: "white"
+            color: wx.look.ink
         }
     }
     Column {
         anchors.bottom: parent.bottom
         visible: wx.size === "small"
-        SFSymbol { name: "cloud.sun"; color: "white"; pointSize: 15 }
-        Text { text: wx.demo ? "Sunny" : "No location"; font: Tokens.caption1StyleEmphasizedFont; color: "white" }
-        Text { text: wx.demo ? "H:74° L:51°" : "Not set up"; font: Tokens.caption1StyleEmphasizedFont; color: Qt.rgba(1, 1, 1, 0.7) }
+        SFSymbol { name: "cloud.sun"; color: wx.look.ink; pointSize: 15 }
+        Text { text: wx.demo ? "Sunny" : "No location"; font: Tokens.caption1StyleEmphasizedFont; color: wx.look.ink }
+        Text { text: wx.demo ? "H:74° L:51°" : "Not set up"; font: Tokens.caption1StyleEmphasizedFont; color: wx.look.inkSecondary }
     }
     Column {   // medium: conditions top-right
         visible: wx.size === "medium"
         anchors.right: parent.right
-        SFSymbol { anchors.right: parent.right; name: "cloud.sun"; color: "white"; pointSize: 15 }
-        Text { anchors.right: parent.right; text: wx.demo ? "Sunny" : "No location"; font: Tokens.caption1StyleEmphasizedFont; color: "white" }
-        Text { anchors.right: parent.right; text: wx.demo ? "H:74° L:51°" : ""; font: Tokens.caption1StyleEmphasizedFont; color: "white" }
+        SFSymbol { anchors.right: parent.right; name: "cloud.sun"; color: wx.look.ink; pointSize: 15 }
+        Text { anchors.right: parent.right; text: wx.demo ? "Sunny" : "No location"; font: Tokens.caption1StyleEmphasizedFont; color: wx.look.ink }
+        Text { anchors.right: parent.right; text: wx.demo ? "H:74° L:51°" : ""; font: Tokens.caption1StyleEmphasizedFont; color: wx.look.ink }
     }
     Row {   // medium: hourly strip (demo data) or the honest empty state
         visible: wx.size === "medium"
@@ -44,9 +45,9 @@ Item {
                 required property var modelData
                 width: parent.width / 6
                 spacing: 3
-                Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData[0]; font: Tokens.caption2StyleEmphasizedFont; color: Qt.rgba(1, 1, 1, 0.7) }
-                SFSymbol { anchors.horizontalCenter: parent.horizontalCenter; name: "sun.max"; color: "white"; pointSize: 13 }
-                Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData[1]; font: Tokens.caption1StyleEmphasizedFont; color: "white" }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData[0]; font: Tokens.caption2StyleEmphasizedFont; color: wx.look.inkSecondary }
+                SFSymbol { anchors.horizontalCenter: parent.horizontalCenter; name: "sun.max"; color: wx.look.ink; pointSize: 13 }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData[1]; font: Tokens.caption1StyleEmphasizedFont; color: wx.look.ink }
             }
         }
         Text {
@@ -55,7 +56,7 @@ Item {
             width: parent.width
             wrapMode: Text.Wrap
             font: Tokens.caption1StyleEmphasizedFont
-            color: Qt.rgba(1, 1, 1, 0.7)
+            color: wx.look.inkSecondary
         }
     }
 }

@@ -5,6 +5,7 @@ import ShelfKit
 Item {
     id: clk
     property string size: "small"
+    property QtObject look   // WidgetCard's colours
     property date now: new Date()
     Timer { interval: 1000; running: true; repeat: true; triggeredOnStart: true; onTriggered: clk.now = new Date() }
 
@@ -69,14 +70,14 @@ Item {
         visible: clk.size === "medium"
         anchors { left: face.right; leftMargin: Tokens.widgetsPadding; right: parent.right; verticalCenter: parent.verticalCenter }
         spacing: 2
-        Text { text: Qt.formatDateTime(clk.now, "t") || "Local"; font: Tokens.headlineStyleFont; color: "white" }
+        Text { text: Qt.formatDateTime(clk.now, "t") || "Local"; font: Tokens.headlineStyleFont; color: clk.look.ink }
         Text {
             text: Qt.formatTime(clk.now, Qt.locale().timeFormat(Locale.ShortFormat))
             font.family: Tokens.fontFamilyDisplay
             font.pixelSize: 30
             font.weight: Font.Light
-            color: "white"
+            color: clk.look.ink
         }
-        Text { text: Qt.formatDate(clk.now, "dddd, MMMM d"); font: Tokens.caption1StyleEmphasizedFont; color: Qt.rgba(1, 1, 1, 0.7) }
+        Text { text: Qt.formatDate(clk.now, "dddd, MMMM d"); font: Tokens.caption1StyleEmphasizedFont; color: clk.look.inkSecondary }
     }
 }
