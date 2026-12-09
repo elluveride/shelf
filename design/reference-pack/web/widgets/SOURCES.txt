@@ -1,0 +1,15 @@
+Widget gallery / widget editing references (private, gitignored). Fetched Dec 3 2026.
+
+27-gg-widget-gallery-edit.png  = ../15-desktop-widgets.png = 512pixels.net macOS 27 library "27-Golden-Gate-Widgets.png"
+                                 (https://512pixels.net/projects/aqua-screenshot-library/macos-27-golden-gate/), 2816x1762 @2x, light.
+                                 Desktop in widget edit mode (minus badges) + gallery sheet (All Widgets / Suggestions).
+27-gg-nc-widgets.png           = ../09-notification-center-open.png = 512pixels "27-Golden-Gate-Notification-Center.png", @2x.
+                                 NC with two medium widgets and the "Edit Widgets" capsule + X under them.
+apple-26-widget-gallery.png    = Apple Support "Add and customize widgets on Mac" (macOS 26 Tahoe), mac-help mchl52be5da5,
+                                 https://support.apple.com/guide/mac-help/mchl52be5da5/26/mac/26 (image a23d8c24...png on help.apple.com/assets).
+                                 Gallery with the Find My category selected (title + description under each preview).
+apple-26-remove-button.png     = same page, inline "Remove button" glyph (6c67b27b...png).
+apple-26-add-button.png        = same page, inline "Add button" glyph (1fd6a5da...png).
+
+Text sources: the Apple Support page above (behaviour: Control-click wallpaper > Edit Widgets; click or drag to add;
+Remove button; Done bottom-right; NC "Edit Widgets" at the bottom; Control-click a widget > sizes / Remove Widget).

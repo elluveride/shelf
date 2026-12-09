@@ -1,0 +1,16 @@
+Login/lock references (gitignored). Downloaded 2026-12-02.
+login-lock-tahoe-single-user-touchid-hint.png	2940x1912	https://media.idownloadblog.com/wp-content/uploads/2025/10/Clock-customized-in-Mac-Lock-Screen.jpg (iDB, Tahoe 26, 2940x1912 = 1470x956pt @2x; yellow box is iDB annotation)
+login-lock-tahoe-clock-hidden-menubar-time.png	2940x1912	https://media.idownloadblog.com/wp-content/uploads/2025/10/Clock-hidden-from-Mac-Lock-Screen.jpg (iDB, Tahoe 26, @2x)
+login-lock-tahoe-lock-message.png	2940x1912	https://media.idownloadblog.com/wp-content/uploads/2025/10/Lock-screen-message-on-Mac.jpg (iDB, Tahoe 26, @2x; yellow box annotation)
+login-lock-tahoe-user-list-3.png	2940x1912	https://media.idownloadblog.com/wp-content/uploads/2025/10/List-of-users-on-Mac-lock-screen.jpg (iDB, Tahoe 26, @2x; yellow box annotation)
+login-settings-name-and-password.png	1446x1250	https://media.idownloadblog.com/wp-content/uploads/2025/10/Login-window-shows-Name-and-Password-on-Mac.jpg
+login-settings-lock-screen-sleep-restart-toggle.png	960x1054	https://media.howtosimply.com/static/shots/how-to-make-a-mac-ask-for-both-name-and-password-at-login-4.webp
+login-window-tahoe-user-list-512px.png	2880x1800	https://media.512pixels.net/downloads/macos-screenshots/26/26-Tahoe-Fast-User-Lockscreen.png (2880x1800 = 1440x900pt @2x)
+login-fast-user-menu-tahoe-512px.png	2880x1800	https://media.512pixels.net/downloads/macos-screenshots/26/26-Tahoe-Fast-User-Menu.png (@2x)
+login-password-field-tahoe-lock-message-tidbits.png	2560x1600	https://tidbits.com/uploads/2026/03/Mac-login-screen-scaled.jpg (TidBITS 2026-03-20; 2560x1600 JPEG = 1440x900pt at 1.778 px/pt)
+login-password-field-tahoe-zoom-macworld.png	2400x1600	https://www.macworld.com/wp-content/uploads/2026/05/macos-tahoe-user-login.jpg (Macworld 2026-05-26, zoomed crop, unknown scale)
+login-password-field-gg-apple-support.png	1632x994	https://cdsassets.apple.com/live/7WUAS350/images/macos/golden-gate/macos-27-golden-gate-login-password-entry.png (Apple support 102633, MacBook mockup, ~0.88 px/pt)
+login-password-reset-gg-apple-support.png	784x784	https://cdsassets.apple.com/live/7WUAS350/images/macos/golden-gate/macos-27-golden-gate-login-reset-options-restart-and-show-password-reset-options.png (Apple support 102633, crop at exactly 2 px/pt: field = 320x56 px)
+login-lock-tahoe-password-typed-yt-4k.png	3840x2160	YouTube DGJz7Mb2-98 'How to Lock Mac Screen Instantly - macOS 26 Tahoe' frame t=14s, 3840x2160 (scale uncertain, ~1.75 px/pt by avatar)
+login-lock-tahoe-password-typed-yt-crop.png	440x340	crop of the above (x1700-2140,y1700-2040 px)
+login-sonoma-promo-field-touchid-hint.png	1280x720	https://photos5.appleinsider.com/gallery/55554-112814-000-lead-Lock-Screen-xl.jpg (AppleInsider, Sonoma 14 promo; layout ancestor)

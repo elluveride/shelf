@@ -1,0 +1,14 @@
+# Stacks reference images (provenance)
+stacks-gg-dock-stack-open.png      512pixels.net 27-Golden-Gate-Finder-Stacks.png (Fan, 8 items + "43 More in Finder"), 2816x1762 @2x
+stacks-gg-fan-crop.png             crop of the above
+stacks-tahoe-dock-stack-open.png   512pixels.net 26-Tahoe-Finder-Stacks.png (Fan, 3 items + "Open in Finder"), 2880x1800 @2x
+stacks-gg-desktop-dock-tile.png    512pixels.net 27-Golden-Gate-Desktop.png (closed stack tile, Display as Stack)
+stacks-tahoe-desktop-dock-tile.png 512pixels.net 26-Tahoe-Desktop.png (closed stack tile, Display as Stack)
+stacks-*-tile-display-as-stack-zoom4x.png  4x crops of the closed tiles
+stacks-tahoe-beta-fan-open-in-finder.png  forums.macrumors.com attachment 2522590 (Tahoe 26 beta 2 Downloads fan)
+stacks-tahoe-grid-dark.png / -crop  howtogeek.com add-alias-folder-to-dock-in-macos.jpeg (Tahoe dark Grid, 2880x1800 @2x)
+stacks-tahoe-grid-light.png        idownloadblog.com Applications-folder-in-Mac-Dock.jpg (Tahoe light Grid, 7 cols)
+stacks-tahoe-grid-applications.png appleinsider.com 65190-136212 (Tahoe light Grid with scrollbar)
+stacks-tahoe-grid-small-open-in-finder.png idownloadblog.com Productive-app-folder-in-Mac-Dock.jpg (2x2 Grid, Open in Finder cell)
+stacks-tahoe-context-menu.png      idownloadblog.com Customizing-app-folder-view-in-Mac-Dock.jpg (light menu)
+stacks-tahoe-context-menu-dark.png howtogeek.com view-the-apps-folder-as-a-grid.jpeg (dark menu)

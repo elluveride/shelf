@@ -1,0 +1,27 @@
+Dark-mode / HUD reference pack: sources
+Columns: file | source URL | pixels | macOS version | scale (px per pt) | notes
+"modeunk" = Light/Dark appearance could not be verified from the image. Tahoe glass looks almost the same in both modes, so I did not guess.
+
+mission-control-dark-yt-oEHdjTj-gg270.png | https://www.youtube.com/watch?v=oEHdjTj-OJ0 (Bohdan Korablov "macOS 27 Golden Gate - Mission Control Bugs", 2026-09-18), frame t=8.0s | 3024x1964 | macOS 27.0 Golden Gate (menu bar shows Fri Sep 18) | 2.0 (native 14" MBP recording, 1512x982 pt) | Dark Mode (dark Safari/Google windows). Video is a bug report, so the bar's top offset may be the 27.0 bug.
+mission-control-dark-reddit-1xgbdfq-gg272.png | https://www.reddit.com/r/MacOS/comments/1xgbdfq/macos_272_mission_control_terror_is_over/ (image https://i.redd.it/ndtztwhpb1yh1.png) | 3024x1956 | macOS 27.2 Golden Gate | 2.0 (1512x978 pt) | Dark apps (App Store, WhatsApp, Chrome), so very likely Dark Mode.
+control-center-dark-yt-brandonbutch-gg.png | https://www.youtube.com/watch?v=VhNhgBcpykk (Brandon Butch "macOS 27 Golden Gate - 50+ New Features", 2026-06-14), frame ~0:17-0:24 | 3324x2160 | macOS 27 beta 1 (menu bar shows Sat Jun 13) | ~2.17, derived: Wi-Fi tile 304 px vs 140 pt in the 512px GG library | Dark Mode, toggled in CC on camera.
+control-center-light-yt-brandonbutch-gg.png | same video, a few frames earlier | 3324x2160 | macOS 27 beta 1 | ~2.17 | Light Mode, same layout.
+control-center-dark-ars-tahoe.jpeg | https://cdn.arstechnica.net/wp-content/uploads/2025/09/tahoe-dark.jpeg (Ars macOS 26 review) | 2560x1656 | macOS 26.0 Tahoe | 2.0 | Dark Mode + default icons; CC open.
+control-center-dark-clear-ars-tahoe.jpeg | https://cdn.arstechnica.net/wp-content/uploads/2025/09/tahoe-clear-dark.jpeg | 2560x1656 | macOS 26.0 | 2.0 | Dark Mode + Clear icons.
+control-center-light-ars-tahoe.jpeg | https://cdn.arstechnica.net/wp-content/uploads/2025/09/tahoe-light.jpeg | 2560x1656 | macOS 26.0 | 2.0 | Light Mode, same scene (for A/B).
+volume-hud-modeunk-ars-tahoe.jpeg | https://cdn.arstechnica.net/wp-content/uploads/2025/09/sound-indicator.jpeg (caption: "Tahoe's new volume indicator, in its new location.") | 1200x300 | macOS 26.0 Tahoe | ~2.06 (menu-bar cap height 19 px, 13 pt font) | Crop from the top-right of an MBA (notch menu bar).
+brightness-hud-modeunk-ars-tahoe.jpeg | https://cdn.arstechnica.net/wp-content/uploads/2025/09/brightness-indicator.jpeg ("The brightness indicator has the same styling.") | 1200x300 | macOS 26.0 | ~2.06 | Same crop geometry as above.
+volume-hud-modeunk-6c-tahoe.png | https://sixcolors.com/post/2025/09/macos-26-tahoe-review-power-under-glass/ (Six Colors), image https://i0.wp.com/sixcolors.com/wp-content/uploads/2025/09/heads-up-volume-6c.png?w=1380 (a 2760w version also exists) | 1380x496 | macOS 26.0 | ~3.9 (cap height 36 px) | Half over black, so it shows the glass's own fill.
+volume-hud-dark-mr-aaronp-gg272.jpg | MacRumors 2026-09-21 https://www.macrumors.com/2026/09/21/macos-27-2-slider-design/ (embeds @aaronp613's tweet image) | 2000x1125 | macOS 27.2 beta 2 | ~3.95, INF: assumes the HUD is the same size as Tahoe's; traffic-light pitch 87 px => 22 pt cross-check | Dark Mode (dark Safari chrome, dark site theme). Upscaled, JPEG.
+volume-hud-modeunk-yt-williapple-gg272-camera.png | https://www.youtube.com/watch?v=jjTne5Em5j8 (WilliApple "macOS 27.2 Beta 2: Everything Changed", 2026-09-22), t=40s | 3840x2160 | macOS 27.2 beta 2 | n/a (camera filming a MacBook Air screen) | Layout and position only; colours not usable.
+cmd-tab-light-reddit-1sb8jgy-tahoe.png | https://www.reddit.com/r/MacOS/comments/1sb8jgy/app_switcher_cmdtab/ (https://i.redd.it/eyzjq11azxsg1.png, "NEW") | 848x224 | macOS 26.x Tahoe | unknown (prob. 2.0) | LIGHT only; no dark Cmd-Tab found.
+dock-menu-light-reddit-1rmi5ps-tahoe2631.png | https://www.reddit.com/r/MacOS/comments/1rmi5ps/secondary_click_menu_is_now_completely_clear/ (https://i.redd.it/jswj9oha8gng1.png) | 390x435 | macOS 26.3.1 (25D2128) | unknown | Finder Dock-icon menu at the Clear glass setting, Light Mode (light Settings window behind). Not dark.
+
+Supporting text sources (no image saved):
+- https://www.macrumors.com/2026/09/21/macos-27-2-slider-design/ : 27.2 b2 sliders are segmented, use one larger icon on the left, and appear under the matching menu-bar icon; CC sliders unchanged; only shown when keys are used.
+- https://lunille.com/blog/macos-tahoe-volume-indicator (2026-11-28): Tahoe moved the HUD to a small slider top-right under the menu bar; 27.2 shipped 26 Oct 2026 with the segmented bar; no setting to move it.
+- https://www.reddit.com/r/MacOSBeta/comments/1vm4g4g/ (2026-08-12, 27 beta): user report that in macOS 27 Dark Mode, menu-bar menus, context menus and pop-ups lost macOS 26's dark tint and look almost transparent. The gallery images could not be fetched (Reddit blocks the browser).
+- Ars macOS 26 review (https://arstechnica.com/gadgets/2025/09/macos-26-tahoe-the-ars-technica-review/): notifications and most menus use a "less translucent glass style".
+
+Other candidates kept in _cand/ (not renamed): 512px Tahoe light set (26-*.png), Ars GG/Tahoe notification and menu crops (light), Verge Tahoe beta shots, ars-gg-menu-icons / ars-tahoe-menu-icons (light menus), el-tahoedark*.jpg (Eclectic Light, Tahoe Dark Mode desktops, 1140x737, Settings windows only), yt-oEHdjTj-13.2s.png (27.0 MC with windows, dark).
+Local Dark Mode menu-bar menus already exist: ../27/27-Golden-Gate-Apperance-Dark-*.png (Notes app menu, 2816x1762 @2x).

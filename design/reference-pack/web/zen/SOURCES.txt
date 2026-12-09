@@ -1,0 +1,7 @@
+Zen Browser on macOS references (private, gitignored; not for the repo).
+zen-site-hero-video-poster.png  https://zen-browser.app/media/hero-video/poster.webp (macOS, sidebar with lights + nav row, no title bar)
+zen-site-compact-mode-poster.png https://zen-browser.app/media/compact-mode/poster.webp
+zen-site-glance-poster.png       https://zen-browser.app/media/glance/poster.webp
+zen-site-community.png           https://zen-browser.app/_astro/ComImage.DV0rTSHO_Z1aH5BP.webp (@2x macOS window, lights at sidebar top-left)
+zen-site-hero.mp4                https://zen-browser.app/media/hero-video/video.mp4
+Fetched 2026-12-02, converted webp->png with PIL.

@@ -1,18 +1,5 @@
-# Apple-owned material is NEVER committed (IDEA.md 1, 4.1, 9.1)
-design/reference-pack/
-# HIG pages + WWDC transcripts (Apple text); regenerate with tools/fetch-design-refs.py
-design/references/
-apple-assets/
-*.dmg
-*.pkg
-*.icns
-*.heic
-*.HEIC
-*.otf
-*.ttf
-*.aiff
-*.caf
-
+# Apple-owned material (asset pack, fonts, reference pack) IS tracked: this repo is private by design.
+# Never make it public or push it anywhere public without stripping apple-assets/ and design/reference*/ first.
 # build
 build/
 *.pkg.tar.zst
