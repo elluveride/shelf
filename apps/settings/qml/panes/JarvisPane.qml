@@ -204,10 +204,11 @@ Column {
 
     SectionHeader { text: qsTr("Memory") }
     Group {
-        SettingRow {
+        TipRow {
+            alignTop: true
             label: qsTr("Jarvis hasn't saved any memories yet")
             detail: qsTr("Things you ask Jarvis to remember will appear here, and you can delete them.")
-            enabled: false
+            reason: qsTr("Jarvis doesn't keep memories yet, so there is nothing to manage.")
             PushButton { text: qsTr("Manage…") }
         }
     }

@@ -1,19 +1,30 @@
 import QtQuick
 import ShelfKit
 import ShelfSettings
+import "Panes.js" as Panes
 
-// Notifications: Shelf's notification server has no per-app settings yet, so these are shown disabled.
+// Notifications: the preview mode and the per-app list are ShellSettings keys the shell's notification server
+// follows (shell/backend/notifications.cpp). Apps appear here once they have sent a notification.
 Column {
     id: pane
     property string paneId
     signal navigate(string target)
     spacing: Tokens.settingsGroupGap
 
+    function summary(app) {
+        if (!app.allow) return qsTr("Off")
+        const parts = []
+        if (app.style !== "none") parts.push(app.style === "alerts" ? qsTr("Alerts") : qsTr("Banners"))
+        if (app.sound) parts.push(qsTr("Sounds"))
+        if (app.center) parts.push(qsTr("Notification Center"))
+        return parts.length ? parts.join(", ") : qsTr("Deliver Quietly")
+    }
+
     Group {
         SettingRow {
             header: true
             label: qsTr("Notifications"); icon: "bell.badge.fill"; iconColor: "red"
-            detail: qsTr("Customize when and how notifications appear. Every app may notify; Do Not Disturb lives in Control Center.")
+            detail: qsTr("Customize when and how notifications appear. Do Not Disturb lives in Control Center and Focus.")
         }
     }
     SectionHeader {
@@ -21,18 +32,52 @@ Column {
         detail: qsTr("Notification Center shows your notifications in the top-right corner of your screen. You can show and hide Notification Center by clicking the clock in the menu bar.")
     }
     Group {
-        SettingRow { label: qsTr("Show previews"); enabled: false; PopupButton { value: qsTr("When Unlocked") } }
-        SettingRow { label: qsTr("Show Notifications:"); enabled: false }
-        SettingRow { indent: 1; label: qsTr("when display is sleeping"); enabled: false; Switch { checked: false } }
-        SettingRow { indent: 1; label: qsTr("when screen is locked"); enabled: false; Switch { checked: true } }
-        SettingRow { indent: 1; label: qsTr("when mirroring or sharing the display"); enabled: false; PopupButton { value: qsTr("Notifications Off") } }
+        SettingRow {
+            label: qsTr("Show previews")
+            PopupButton {
+                options: [{ value: "always", text: qsTr("Always") }, { value: "unlocked", text: qsTr("When Unlocked") },
+                          { value: "never", text: qsTr("Never") }]
+                value: ShellSettings.notificationPreviews
+                onActivated: (v) => ShellSettings.notificationPreviews = v
+            }
+        }
+        SettingRow { label: qsTr("Show Notifications:") }
+        TipRow {
+            indent: 1; label: qsTr("when display is sleeping")
+            reason: qsTr("Shelf's banners only draw while the display is on.")
+            Switch { checked: false }
+        }
+        TipRow {
+            indent: 1; label: qsTr("when screen is locked")
+            reason: qsTr("The lock screen (kscreenlocker) runs apart from the shell and can't show notifications; they wait in Notification Center.")
+            Switch { checked: false }
+        }
+        TipRow {
+            indent: 1; label: qsTr("when mirroring or sharing the display")
+            reason: qsTr("Shelf can't tell when the screen is being shared, so it can't hide banners then.")
+            PopupButton { value: qsTr("Notifications On") }
+        }
     }
     SectionHeader { text: qsTr("Application Notifications") }
     Group {
         SettingRow {
-            label: qsTr("Banners, sounds and badges"); enabled: false
-            detail: qsTr("Every app may notify; per-app settings aren't available yet.")
-            Text { text: qsTr("Allowed"); font: Tokens.bodyFont; color: Tokens.labelSecondary }
+            visible: ShellSettings.notificationApps.length === 0
+            label: qsTr("No apps have sent notifications yet")
+            detail: qsTr("Apps appear here after their first notification.")
+            enabled: false
+        }
+        Repeater {
+            model: ShellSettings.notificationApps
+            LinkRow {
+                id: appRow
+                required property var modelData
+                required property int index
+                topSeparator: index > 0
+                label: modelData.name
+                detail: pane.summary(modelData)
+                target: Panes.appPrefix + modelData.key
+                onOpen: (t) => { Panes.appTitles[appRow.modelData.key] = appRow.modelData.name; pane.navigate(t) }
+            }
         }
     }
 }

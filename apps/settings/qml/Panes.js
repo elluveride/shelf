@@ -42,8 +42,15 @@ var subpanes = {
     "privacy/microphone": { title: "Microphone", file: "PrivacyListPane.qml", parent: "privacy" },
     "privacy/screenshot": { title: "Screen & System Audio Recording", file: "PrivacyListPane.qml", parent: "privacy" },
     "privacy/background": { title: "Allow in the Background", file: "PrivacyListPane.qml", parent: "privacy" },
-    "mouse/advanced": { title: "Advanced", file: "MouseAdvancedPane.qml", parent: "mouse" }
+    "mouse/advanced": { title: "Advanced", file: "MouseAdvancedPane.qml", parent: "mouse" },
+    "keyboard/shortcuts": { title: "Keyboard Shortcuts", file: "KeyboardShortcutsPane.qml", parent: "keyboard" },
+    "displays/nightshift": { title: "Night Shift", file: "NightShiftPane.qml", parent: "displays" }
 }
+
+// Settings > Notifications > <app>: "notifications/app/<key>"; the Notifications pane records each app's display
+// name here before opening it (the title bar shows it)
+var appTitles = {}
+var appPrefix = "notifications/app/"
 
 function find(id) {
     for (var i = 0; i < panes.length; ++i)
@@ -52,6 +59,10 @@ function find(id) {
     var s = subpanes[id]
     if (s)
         return { id: id, title: s.title, file: s.file, parent: s.parent, hero: false }
+    if (id.indexOf(appPrefix) === 0 && id.length > appPrefix.length) {
+        var key = id.slice(appPrefix.length)
+        return { id: id, title: appTitles[key] || key, file: "NotificationAppPane.qml", parent: "notifications", hero: false }
+    }
     return null
 }
 
@@ -78,5 +89,6 @@ function allIds() {
     const ids = panes.map(function (p) { return p.id })
     for (const k in subpanes)
         ids.push(k)
+    ids.push(appPrefix + "org.shelf.finder")   // an app that never notified: defaults
     return ids
 }

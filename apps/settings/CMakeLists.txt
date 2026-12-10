@@ -28,6 +28,7 @@ set(SETTINGS_QML
     panes/AccessibilityPane panes/AccessibilityDisplayPane panes/AccessibilityMotionPane panes/AccessibilityZoomPane
     panes/SpotlightPane panes/FocusPane panes/FocusDndPane panes/PrivacyPane panes/PrivacyListPane panes/UsersPane
     panes/MousePane panes/MouseAdvancedPane panes/TrackpadPane
+    panes/KeyboardShortcutsPane panes/NightShiftPane panes/NotificationAppPane
 )
 set(SETTINGS_QML_FILES)
 foreach(f ${SETTINGS_QML})

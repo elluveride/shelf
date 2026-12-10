@@ -13,6 +13,8 @@ Item {
     property string leftIcon
     property string rightIcon
     signal moved(real value)
+    signal released()                     // the drag ended (Night Shift stops its live preview)
+    readonly property bool pressed: drag.pressed
     activeFocusOnTab: enabled
     function nudge(dir) {
         const st = steps > 0 ? 1 / steps : Tokens.settingsSliderKeyStep
@@ -97,9 +99,11 @@ Item {
     }
 
     MouseArea {
+        id: drag
         anchors.fill: parent
         enabled: s.enabled
         preventStealing: true
+        onReleased: s.released()
         function update(mx) {
             let v = (mx - s.trackX - s.knobW / 2) / Math.max(1, s.trackW - s.knobW)
             v = Math.max(0, Math.min(1, v))
