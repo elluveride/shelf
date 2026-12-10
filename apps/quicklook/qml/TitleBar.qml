@@ -8,9 +8,10 @@ Item {
     id: bar
     property var window
 
-    MouseArea {
+    WindowDragArea {
+        window: bar.window
+        zoomOnDoubleClick: false
         anchors.fill: parent
-        onPressed: bar.window.startSystemMove()
         onDoubleClicked: bar.window.toggleFullScreen()
     }
 

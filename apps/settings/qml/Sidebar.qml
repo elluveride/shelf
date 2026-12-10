@@ -13,9 +13,10 @@ Rectangle {
     readonly property string selectedId: window.current ? (window.current.parent || window.current.id) : ""
     readonly property var rows: Panes.filter(window.query, SystemInfo.hasBattery)
 
-    MouseArea {
+    WindowDragArea {
+        window: sidebar.window
+        zoomOnDoubleClick: false
         width: parent.width; height: Tokens.settingsSearchTop
-        onPressed: sidebar.window.startSystemMove()
     }
     TrafficLights {
         x: Tokens.settingsTrafficCenter - Tokens.trafficLightFirstCenterX

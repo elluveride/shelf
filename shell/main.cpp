@@ -90,6 +90,14 @@ public:
         setMargins(w, margins);
     }
 
+    // The Dock changes its exclusive zone when its size changes (Settings > Desktop & Dock > Size).
+    Q_INVOKABLE void setExclusiveZone(QQuickWindow *w, int zone)
+    {
+        if (!w || m_windowed)
+            return;
+        LayerShellQt::Window::get(w)->setExclusiveZone(zone);
+    }
+
     Q_INVOKABLE void setMargins(QQuickWindow *w, const QVariantMap &m)
     {
         if (!w || m_windowed)

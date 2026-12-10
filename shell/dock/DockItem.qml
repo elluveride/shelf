@@ -6,6 +6,7 @@ Item {
     id: it
     property var app
     property real size: 48
+    property real maxSize: size         // largest magnified size: icons decode once at this size
     property var running: null          // { appId, wlId } when the app has windows
     readonly property bool isRunning: running !== null
     property bool pinned: false
@@ -45,6 +46,7 @@ Item {
         visible: it.showPile
         stack: it.stack
         size: it.size
+        maxSize: it.maxSize
         y: icon.y
         opacity: icon.opacity
     }
@@ -53,6 +55,7 @@ Item {
         visible: !it.showPile && !it.stackOpen
         name: it.app.icon
         size: it.size
+        maxSize: it.maxSize
         y: 0
         opacity: it.dragging ? 0 : ma.pressed ? 0.7 : 1   // the Dock draws a ghost while dragging
         SequentialAnimation {   // launch bounce: two hops, the second smaller (macOS)

@@ -25,10 +25,9 @@ Rectangle {
         if (browser) { browser.search = ""; browser.focusView() }
     }
 
-    MouseArea {
+    WindowDragArea {
+        window: bar.window
         anchors.fill: parent
-        onPressed: bar.window.startSystemMove()
-        onDoubleClicked: bar.window.visibility === Window.Maximized ? bar.window.showNormal() : bar.window.showMaximized()
     }
 
     // ---- back / forward

@@ -9,9 +9,10 @@ Rectangle {
     topRightRadius: Tokens.windowRadius
     height: Tokens.settingsToolbarHeight
 
-    MouseArea {
+    WindowDragArea {
+        window: bar.window
+        zoomOnDoubleClick: false
         anchors.fill: parent
-        onPressed: bar.window.startSystemMove()
     }
     Rectangle {
         id: nav

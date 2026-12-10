@@ -8,6 +8,7 @@ Item {
     id: pile
     property FolderStack stack
     property real size: 48
+    property real maxSize: size
     width: size; height: size
     readonly property int shown: stack ? Math.min(3, stack.count) : 0
     property int rev: 0   // bumped when the folder changes; part of get()'s argument so the bindings re-read
@@ -19,6 +20,7 @@ Item {
             readonly property int depth: pile.shown - 1 - index                     // drawn back to front; 0 = front
             readonly property var entry: pile.stack.get(depth + pile.rev * 0)
             size: pile.size - depth * Tokens.stackPileShrink * pile.k
+            maxSize: pile.maxSize
             x: (pile.size - size) / 2
             y: (pile.size - size) - depth * Tokens.stackPilePeek * pile.k
             url: entry.url || ""

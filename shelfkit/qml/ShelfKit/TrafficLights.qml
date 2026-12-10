@@ -17,7 +17,8 @@ Item {
     width: Tokens.trafficLightFirstCenterX + 2 * Tokens.trafficLightSpacing + d / 2
     height: d
 
-    HoverHandler { id: hover }
+    // group hover (glyphs on all three lights) covers the hit cells, not just the discs
+    HoverHandler { id: hover; margin: 4 }
 
     Repeater {
         model: [
@@ -28,57 +29,73 @@ Item {
             { top: Tokens.trafficGlassZoomTop, mid: Tokens.trafficGlassZoomMid, bottom: Tokens.trafficGlassZoomBottom,
               glyph: Tokens.trafficGlassZoomGlyph, act: 2 }
         ]
-        delegate: Rectangle {
-            id: light
+        // Each light sits in a hit cell one light-spacing wide and a few points taller than the disc, so the three
+        // cells tile without gaps (shelf-decoration does the same). A MouseArea, not a TapHandler: it takes the press
+        // exclusively, so a window-drag area underneath never sees it.
+        delegate: Item {
+            id: cell
             required property var modelData
             required property int index
             readonly property bool disabled: modelData.act === 2 && !root.zoomEnabled
-            readonly property bool lit: (root.active || hover.hovered) && !disabled
-            readonly property color offTop: disabled ? Tokens.trafficGlassDisabledTop : Tokens.trafficGlassInactiveTop
-            readonly property color offMid: disabled ? Tokens.trafficGlassDisabledMid : Tokens.trafficGlassInactiveMid
-            readonly property color offBottom: disabled ? Tokens.trafficGlassDisabledBottom : Tokens.trafficGlassInactiveBottom
-            x: Tokens.trafficLightFirstCenterX + index * Tokens.trafficLightSpacing - root.d / 2
-            width: root.d; height: root.d; radius: root.d / 2
-            scale: tap.hovered && !light.disabled ? Tokens.trafficLightHoverScale : 1
-            Behavior on scale { NumberAnimation { duration: tap.hovered ? Tokens.trafficLightHoverInMs : Tokens.trafficLightHoverOutMs } }
-            gradient: Gradient {
-                GradientStop { position: 0; color: light.lit ? light.modelData.top : light.offTop }
-                GradientStop { position: root.stops[0]; color: light.lit ? light.modelData.top : light.offTop }
-                GradientStop { position: root.stops[1]; color: light.lit ? light.modelData.mid : light.offMid }
-                GradientStop { position: root.stops[2]; color: light.lit ? light.modelData.bottom : light.offBottom }
-                GradientStop { position: 1; color: light.lit ? light.modelData.bottom : light.offBottom }
-            }
-            Canvas {
-                anchors.fill: parent
-                visible: hover.hovered && !light.disabled
-                onPaint: {
-                    const ctx = getContext("2d")
-                    ctx.reset()
-                    ctx.translate(width / 2, height / 2)
-                    ctx.strokeStyle = ctx.fillStyle = light.modelData.glyph
-                    ctx.lineCap = "round"
-                    if (light.modelData.act === 0) {
-                        const g = Tokens.trafficLightGlyphCrossHalf
-                        ctx.lineWidth = Tokens.trafficLightGlyphCrossStroke
-                        ctx.beginPath(); ctx.moveTo(-g, -g); ctx.lineTo(g, g); ctx.moveTo(-g, g); ctx.lineTo(g, -g); ctx.stroke()
-                    } else if (light.modelData.act === 1) {
-                        const g = Tokens.trafficLightGlyphMinusHalf
-                        ctx.lineWidth = Tokens.trafficLightGlyphMinusStroke
-                        ctx.beginPath(); ctx.moveTo(-g, 0); ctx.lineTo(g, 0); ctx.stroke()
-                    } else {
-                        const k = Tokens.trafficLightGlyphZoomCorner, l = Tokens.trafficLightGlyphZoomLeg
-                        ctx.beginPath(); ctx.moveTo(-k, -k); ctx.lineTo(-k + l, -k); ctx.lineTo(-k, -k + l); ctx.closePath(); ctx.fill()
-                        ctx.beginPath(); ctx.moveTo(k, k); ctx.lineTo(k - l, k); ctx.lineTo(k, k - l); ctx.closePath(); ctx.fill()
+            x: Tokens.trafficLightFirstCenterX + index * Tokens.trafficLightSpacing - width / 2
+            y: (root.d - height) / 2
+            width: Tokens.trafficLightSpacing
+            height: root.d + 8
+            Rectangle {
+                id: light
+                readonly property var modelData: cell.modelData
+                readonly property bool disabled: cell.disabled
+                readonly property bool lit: (root.active || hover.hovered) && !disabled
+                readonly property color offTop: disabled ? Tokens.trafficGlassDisabledTop : Tokens.trafficGlassInactiveTop
+                readonly property color offMid: disabled ? Tokens.trafficGlassDisabledMid : Tokens.trafficGlassInactiveMid
+                readonly property color offBottom: disabled ? Tokens.trafficGlassDisabledBottom : Tokens.trafficGlassInactiveBottom
+                anchors.centerIn: parent
+                width: root.d; height: root.d; radius: root.d / 2
+                scale: tap.containsMouse && !light.disabled ? Tokens.trafficLightHoverScale : 1
+                Behavior on scale { NumberAnimation { duration: tap.containsMouse ? Tokens.trafficLightHoverInMs : Tokens.trafficLightHoverOutMs } }
+                gradient: Gradient {
+                    GradientStop { position: 0; color: light.lit ? light.modelData.top : light.offTop }
+                    GradientStop { position: root.stops[0]; color: light.lit ? light.modelData.top : light.offTop }
+                    GradientStop { position: root.stops[1]; color: light.lit ? light.modelData.mid : light.offMid }
+                    GradientStop { position: root.stops[2]; color: light.lit ? light.modelData.bottom : light.offBottom }
+                    GradientStop { position: 1; color: light.lit ? light.modelData.bottom : light.offBottom }
+                }
+                Canvas {
+                    anchors.fill: parent
+                    visible: hover.hovered && !light.disabled
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.reset()
+                        ctx.translate(width / 2, height / 2)
+                        ctx.strokeStyle = ctx.fillStyle = light.modelData.glyph
+                        ctx.lineCap = "round"
+                        if (light.modelData.act === 0) {
+                            const g = Tokens.trafficLightGlyphCrossHalf
+                            ctx.lineWidth = Tokens.trafficLightGlyphCrossStroke
+                            ctx.beginPath(); ctx.moveTo(-g, -g); ctx.lineTo(g, g); ctx.moveTo(-g, g); ctx.lineTo(g, -g); ctx.stroke()
+                        } else if (light.modelData.act === 1) {
+                            const g = Tokens.trafficLightGlyphMinusHalf
+                            ctx.lineWidth = Tokens.trafficLightGlyphMinusStroke
+                            ctx.beginPath(); ctx.moveTo(-g, 0); ctx.lineTo(g, 0); ctx.stroke()
+                        } else {
+                            const k = Tokens.trafficLightGlyphZoomCorner, l = Tokens.trafficLightGlyphZoomLeg
+                            ctx.beginPath(); ctx.moveTo(-k, -k); ctx.lineTo(-k + l, -k); ctx.lineTo(-k, -k + l); ctx.closePath(); ctx.fill()
+                            ctx.beginPath(); ctx.moveTo(k, k); ctx.lineTo(k - l, k); ctx.lineTo(k, k - l); ctx.closePath(); ctx.fill()
+                        }
                     }
                 }
             }
-            HoverHandler { id: tap }
-            TapHandler {
-                enabled: !light.disabled
-                onTapped: (pt, button) => {
-                    if (light.modelData.act === 0) root.closeClicked()
-                    else if (light.modelData.act === 1) root.minimizeClicked()
-                    else root.zoomClicked(pt.modifiers & Qt.AltModifier)
+            MouseArea {
+                id: tap
+                objectName: ["trafficClose", "trafficMinimize", "trafficZoom"][cell.index]
+                anchors.fill: parent
+                hoverEnabled: true
+                enabled: !cell.disabled
+                onPressed: (m) => m.accepted = true
+                onClicked: (m) => {
+                    if (cell.modelData.act === 0) root.closeClicked()
+                    else if (cell.modelData.act === 1) root.minimizeClicked()
+                    else root.zoomClicked(m.modifiers & Qt.AltModifier)
                 }
             }
         }

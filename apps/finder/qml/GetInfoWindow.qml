@@ -37,9 +37,10 @@ Window {
         clip: true
 
         // plain title bar: lights at 16/16, title left-aligned after them (SPEC-window-chrome.md section 4)
-        MouseArea {
+        WindowDragArea {
+            window: w
+            zoomOnDoubleClick: false
             width: parent.width; height: Tokens.titleBandPlain
-            onPressed: w.startSystemMove()
         }
         TrafficLights {
             x: 0   // TrafficLights puts the first centre at trafficLightFirstCenterX (16) itself

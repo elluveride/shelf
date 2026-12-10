@@ -12,6 +12,7 @@ Item {
     property string fileName
     readonly property bool isFolder: iconName === "folder"
     property real size: 48
+    property real maxSize: size     // decode size (see AppIcon): magnification scales, never re-decodes
     width: size; height: size
     readonly property bool showThumb: fi.isImage && thumb.status === Image.Ready
     readonly property real radius: Math.max(2, fi.size * 0.07)
@@ -22,9 +23,10 @@ Item {
         anchors.centerIn: parent
         width: fi.size; height: fi.size
         source: fi.isImage ? fi.url : ""
-        sourceSize: Qt.size(fi.size * 2, fi.size * 2)
+        sourceSize: Qt.size(Math.max(fi.size, fi.maxSize) * 2, Math.max(fi.size, fi.maxSize) * 2)
         fillMode: Image.PreserveAspectFit
         asynchronous: true
+        retainWhileLoading: true
         cache: false
     }
     Item {
@@ -64,6 +66,7 @@ Item {
         anchors.centerIn: parent
         name: "folder"
         size: fi.size
+        maxSize: fi.maxSize
     }
     DocIcon {
         visible: !fi.showThumb && !fi.isFolder

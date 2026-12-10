@@ -39,9 +39,9 @@ Rectangle {
         return r
     }
 
-    MouseArea {
+    WindowDragArea {
+        window: sidebar.window
         width: parent.width; height: Tokens.finderSidebarFirstRow
-        onPressed: sidebar.window.startSystemMove()
     }
     TrafficLights {
         x: Tokens.finderTrafficCenter - Tokens.trafficLightFirstCenterX

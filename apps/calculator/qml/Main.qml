@@ -91,9 +91,10 @@ Window {
         }
 
         // drag the window by any free spot above the keypad
-        MouseArea {
+        WindowDragArea {
+            window: win
+            zoomOnDoubleClick: false   // fixed size
             width: parent.width; height: win.keysTop
-            onPressed: win.startSystemMove()
         }
 
         TrafficLights {

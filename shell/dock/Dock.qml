@@ -13,11 +13,13 @@ Window {
         ? Math.max(Tokens.dockIconMin, Math.min(Tokens.dockIconMax, ShellSettings.dockSize)) : Tokens.dockIconSize
     readonly property real magnifiedMax: Math.max(iconSize, ShellSettings.dockMagnifiedSize > 0
         ? Math.min(Tokens.dockIconMax, ShellSettings.dockMagnifiedSize) : Tokens.dockMagnifiedMax)
-    // name bubble (26 + 12 gap) + launch bounce; with magnification also the extra icon height
-    readonly property real headroom: 58 + (magnify ? magnifiedMax - iconSize : 0) + (dragId !== "" ? 220 : 0)  // drag-out room
-    // Full screen width so magnification never resizes the layer surface; input is clipped to the shelf.
+    // Room above the shelf: name bubble (26 + 12 gap) + launch bounce, the magnified icons, and the drag-out area.
+    // The surface is sized for the largest Dock (icon max, fully magnified, dragging) and never changes: a layer
+    // surface resize is a configure round trip, and resizing it on every Size-slider step, drag start or
+    // magnification toggle made the Dock flash. Input is clipped to the shelf, so the extra area costs nothing.
+    readonly property real headroom: height - shelf.height
     width: screen ? screen.width : 1440
-    height: shelf.height + headroom
+    height: Tokens.dockIconMax + Tokens.dockPadding * 2 + 58 + 220
 
     // Magnification (5.2): cosine falloff over Tokens.dockMagnificationNeighbours icons, up to magnifiedMax.
     readonly property bool magnify: ShellSettings.dockMagnification
@@ -200,7 +202,9 @@ Window {
             console.warn("DockMenu: no item", appId)
         }
     }
-    function syncBlur() {
+    // Coalesced to one region update per event-loop pass: x, width and height all change together while magnifying.
+    function syncBlur() { Qt.callLater(dock.applyRegions) }
+    function applyRegions() {
         LayerShell.setBlurRect(dock, shelf.x, shelf.y, shelf.width, shelf.height)
         LayerShell.setInputRect(dock, shelf.x, shelf.y, shelf.width, shelf.height)
     }
@@ -209,12 +213,15 @@ Window {
     Item {
         id: shelf
         x: (dock.width - width) / 2
-        y: dock.headroom
+        y: dock.height - height
         onXChanged: dock.syncBlur()
         onYChanged: dock.syncBlur()
         onWidthChanged: dock.syncBlur()
+        onHeightChanged: { dock.syncBlur(); LayerShell.setExclusiveZone(dock, Tokens.dockBottomMargin + height) }
         width: row.width + Tokens.dockPadding * 2 - (dock.dragOut ? dock.pitch : 0)   // shrinks while an icon is dragged out
-        Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        // Only the drag-out gap animates. Magnification already moves the row every frame; a Behavior here restarted
+        // a 160 ms animation per frame, so the glass trailed the icons and wobbled.
+        Behavior on width { enabled: dock.dragId !== ""; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
         HoverHandler {
             onPointChanged: dock.hoverX = hovered ? point.position.x : -1
             onHoveredChanged: if (!hovered) dock.hoverX = -1
@@ -244,6 +251,7 @@ Window {
                     required property int index
                     app: modelData
                     size: dock.sizeAt(index)
+                    maxSize: dock.magnifiedMax
                     anchors.bottom: parent ? parent.bottom : undefined
                     running: dock.runningEntry(modelData.appId) || null
                     pinned: dock.pinned.indexOf(modelData.appId) >= 0
@@ -264,7 +272,7 @@ Window {
                 color: Qt.rgba(1, 1, 1, 0.35)
             }
             DockItem { id: downloadsTile
-                       app: ({ appId: "downloads", name: "Downloads", icon: "downloads-stack" }); size: dock.sizeAt(rep.count)
+                       app: ({ appId: "downloads", name: "Downloads", icon: "downloads-stack" }); size: dock.sizeAt(rep.count); maxSize: dock.magnifiedMax
                        stack: dock.downloads
                        onStackClicked: (item) => { const p = dock.screenTop(item); ShellState.openStackAt("downloads", p.x, p.y) }
                        onContextMenu: (item) => dock.openStackMenu(item)
@@ -272,7 +280,7 @@ Window {
                        anchors.bottom: parent.bottom; bubbleParent: dock.contentItem }
             DockItem { id: trashTile
                        app: ({ appId: "trash", name: "Trash", icon: ShellState.trashFull ? "trash-full" : "trash-empty" })
-                       size: dock.sizeAt(rep.count + 1)
+                       size: dock.sizeAt(rep.count + 1); maxSize: dock.magnifiedMax
                        onContextMenu: (item) => dock.openTrashMenu(item)
                        transform: Translate { x: dock.dragOut ? -dock.pitch : 0; Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
                        anchors.bottom: parent.bottom; bubbleParent: dock.contentItem }
