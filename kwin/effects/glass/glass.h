@@ -15,6 +15,8 @@
 #include "opengl/glutils.h"
 #include "scene/item.h"
 
+#include <epoxy/gl.h>
+
 #include <deque>
 #include <memory>
 #include <unordered_map>
@@ -24,6 +26,7 @@ namespace KWin
 
 class BackgroundEffectItem;
 class GLRenderTimeQuery;
+class ShelfGlassEffect;
 class SurfaceInterface;
 
 struct GlassRenderData
@@ -50,7 +53,8 @@ struct GlassWindowData
     std::unique_ptr<BackgroundEffectItem> blurItem;
 };
 
-// D-Bus face of the effect's quality level (Off 0 / Reduced 1 / Full 2), for shelf-shell.
+// D-Bus face of the effect's quality level (Off 0 / Reduced 1 / Full 2), for shelf-shell, plus the measured cost
+// (Stats / ResetStats) for tools/dev/glass-bench.sh.
 class GlassDBus : public QObject
 {
     Q_OBJECT
@@ -58,7 +62,7 @@ class GlassDBus : public QObject
     Q_PROPERTY(int Quality READ quality)
 
 public:
-    explicit GlassDBus(QObject *parent) : QObject(parent) {}
+    explicit GlassDBus(ShelfGlassEffect *effect);
     int quality() const { return m_quality; }
     void setQuality(int q)
     {
@@ -68,10 +72,17 @@ public:
         Q_EMIT QualityChanged(q);
     }
 
+public Q_SLOTS:
+    // JSON: frames with glass, GPU ms per such frame (async timer queries), CPU ms per frame spent in the effect,
+    // full re-blurs vs. draws served from the cached backdrop, quality.
+    QString Stats();
+    void ResetStats();
+
 Q_SIGNALS:
     void QualityChanged(int quality);
 
 private:
+    ShelfGlassEffect *m_effect;
     int m_quality = 2;
 };
 
@@ -125,6 +136,7 @@ private:
               const Region &deviceRegion, WindowPaintData &data);
     GLTexture *ensureNoiseTexture();
     void collectTimings();
+    void drainLegacyQueries();
 
     struct Pass {
         std::unique_ptr<GLShader> shader;
@@ -189,6 +201,31 @@ private:
     std::chrono::seconds m_retryDelay{60};
     bool m_probing = false;
     GlassDBus *m_dbus = nullptr;
+
+    // Async GPU timing: two GL_TIMESTAMP counters around each window's glass passes, polled with
+    // GL_QUERY_RESULT_AVAILABLE in postPaintScreen and never waited for. (KWin's GLRenderTimeQuery starts from
+    // glGetInteger64v(GL_TIMESTAMP), the GPU clock when the CPU *issues* the call: that adds the whole submission
+    // latency to every sample, and on Zink it is a synchronous round trip to the GPU, and its query() blocks.)
+    struct GpuTimer { GLuint begin = 0; GLuint end = 0; };
+    std::vector<GpuTimer> m_freeTimers;
+    std::deque<GpuTimer> m_pendingTimers;
+    GpuTimer m_activeTimer;
+    bool m_timerQueries = false;
+    bool m_legacyTiming = false;      // kwinrc TimingMethod=legacy: the old GLRenderTimeQuery path (benchmarks only)
+    void timerBegin();
+    void timerEnd();
+    void pollTimers();
+
+public:
+    struct Stats {
+        qint64 frames = 0;        // painted frames with at least one glass draw
+        qint64 gpuSamples = 0;
+        std::chrono::nanoseconds gpu{0};
+        std::chrono::nanoseconds cpu{0};
+        qint64 reblurs = 0;       // draws that rebuilt the blurred backdrop
+        qint64 cached = 0;        // draws that reused it
+    } m_stats;
+private:
 
     struct OffsetStruct { float minOffset; float maxOffset; int expandSize; };
     QList<OffsetStruct> m_blurOffsets;

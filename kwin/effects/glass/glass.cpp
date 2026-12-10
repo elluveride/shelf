@@ -140,7 +140,8 @@ ShelfGlassEffect::ShelfGlassEffect()
 
     m_dbus = new GlassDBus(this);
     QDBusConnection::sessionBus().registerObject(QStringLiteral("/ShelfGlass"), m_dbus,
-                                                 QDBusConnection::ExportAllProperties | QDBusConnection::ExportAllSignals);
+                                                 QDBusConnection::ExportAllProperties | QDBusConnection::ExportAllSignals
+                                                     | QDBusConnection::ExportAllSlots);
     reconfigure(ReconfigureAll);
     trackLayerSurfaces();
 
@@ -157,6 +158,13 @@ ShelfGlassEffect::ShelfGlassEffect()
 ShelfGlassEffect::~ShelfGlassEffect()
 {
     QDBusConnection::sessionBus().unregisterObject(QStringLiteral("/ShelfGlass"));
+    if (!m_freeTimers.empty() || !m_pendingTimers.empty()) {
+        effects->makeOpenGLContextCurrent();
+        for (const GpuTimer &t : m_pendingTimers)
+            glDeleteQueries(2, &t.begin);
+        for (const GpuTimer &t : m_freeTimers)
+            glDeleteQueries(2, &t.begin);
+    }
     waylandServer()->backgroundEffectManager()->removeBlurCapability();
     // Give back corner radii we set, so a different effect/decoration starts from a clean state.
     for (auto &[w, managed] : m_cornerManaged)
@@ -190,6 +198,7 @@ void ShelfGlassEffect::reconfigure(ReconfigureFlags)
     m_offBudgetMs = cfg.readEntry("OffBudgetMs", double(shelf::tokens::glassOffBudgetMs));
     m_retryDelay = std::chrono::seconds(shelf::tokens::glassQualityRetrySec);
     m_probing = false;
+    m_legacyTiming = cfg.readEntry("TimingMethod", QString()).toLower() == u"legacy";
 
     const QString q = cfg.readEntry("Quality", QStringLiteral("auto")).toLower();
     m_autoQuality = (q == u"auto");
@@ -472,6 +481,12 @@ void ShelfGlassEffect::prePaintScreen(ScreenPrePaintData &data)
 
 void ShelfGlassEffect::postPaintScreen()
 {
+    if (m_drewThisFrame)
+        ++m_stats.frames;
+    if (!m_legacyTiming)
+        pollTimers();
+    else
+        drainLegacyQueries();
     if (m_autoQuality && m_drewThisFrame) {
         ++m_windowFrames;
         collectTimings();
@@ -488,17 +503,24 @@ void ShelfGlassEffect::postPaintScreen()
 
 // Auto quality: average glass GPU time over 120 drawn frames. Over budget -> step down immediately.
 // Under 40% of budget for 5 consecutive windows (~600 frames) -> step back up toward the configured maximum.
-void ShelfGlassEffect::collectTimings()
+void ShelfGlassEffect::drainLegacyQueries()
 {
     while (!m_pendingQueries.empty()) {
-        auto span = m_pendingQueries.front()->query();
+        auto span = m_pendingQueries.front()->query(); // blocks until the GPU is done
         if (!span)
-            break; // not ready yet; results arrive in order
-        m_windowGpuTime += std::chrono::duration_cast<std::chrono::nanoseconds>(span->end - span->start);
+            break;
+        const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(span->end - span->start);
+        m_windowGpuTime += ns;
+        m_stats.gpu += ns;
+        ++m_stats.gpuSamples;
         m_pendingQueries.pop_front();
     }
     if (m_pendingQueries.size() > 256) // driver never answers: give up measuring rather than leak
         m_pendingQueries.clear();
+}
+
+void ShelfGlassEffect::collectTimings()
+{
 
     if (m_windowFrames < 120)
         return;
@@ -529,6 +551,89 @@ void ShelfGlassEffect::collectTimings()
         if (m_quality < m_maxQuality)
             m_retryAt = std::chrono::steady_clock::now() + m_retryDelay;
     }
+}
+
+void ShelfGlassEffect::timerBegin()
+{
+    m_activeTimer = {};
+    if (!m_timerQueries) {
+        EglContext *ctx = EglContext::currentContext();
+        if (!ctx || !ctx->supportsTimerQueries())
+            return;
+        m_timerQueries = true;
+    }
+    if (m_freeTimers.empty()) {
+        GpuTimer t;
+        glGenQueries(2, &t.begin);
+        if (!t.begin || !t.end)
+            return;
+        m_freeTimers.push_back(t);
+    }
+    m_activeTimer = m_freeTimers.back();
+    m_freeTimers.pop_back();
+    glQueryCounter(m_activeTimer.begin, GL_TIMESTAMP);
+}
+
+void ShelfGlassEffect::timerEnd()
+{
+    if (!m_activeTimer.begin)
+        return;
+    glQueryCounter(m_activeTimer.end, GL_TIMESTAMP);
+    m_pendingTimers.push_back(m_activeTimer);
+    m_activeTimer = {};
+    if (m_pendingTimers.size() > 256) { // driver never answers: stop measuring rather than leak
+        for (const GpuTimer &t : m_pendingTimers)
+            glDeleteQueries(2, &t.begin);
+        m_pendingTimers.clear();
+        m_timerQueries = false;
+    }
+}
+
+// Non-blocking: take only results the GPU has already written (they complete in submission order).
+void ShelfGlassEffect::pollTimers()
+{
+    while (!m_pendingTimers.empty()) {
+        const GpuTimer t = m_pendingTimers.front();
+        GLint available = 0;
+        glGetQueryObjectiv(t.end, GL_QUERY_RESULT_AVAILABLE, &available);
+        if (!available)
+            break;
+        GLuint64 begin = 0, end = 0;
+        glGetQueryObjectui64v(t.begin, GL_QUERY_RESULT, &begin);
+        glGetQueryObjectui64v(t.end, GL_QUERY_RESULT, &end);
+        const std::chrono::nanoseconds ns(end > begin ? end - begin : 0);
+        m_windowGpuTime += ns;
+        m_stats.gpu += ns;
+        ++m_stats.gpuSamples;
+        m_pendingTimers.pop_front();
+        m_freeTimers.push_back(t);
+    }
+}
+
+GlassDBus::GlassDBus(ShelfGlassEffect *effect)
+    : QObject(effect)
+    , m_effect(effect)
+{
+}
+
+QString GlassDBus::Stats()
+{
+    const auto &s = m_effect->m_stats;
+    const double frames = std::max<qint64>(1, s.frames);
+    const double ms = std::chrono::duration<double, std::milli>(s.gpu).count();
+    return QStringLiteral(R"({"frames": %1, "gpuSamples": %2, "gpuMsPerFrame": %3, "cpuMsPerFrame": %4, "reblurs": %5, "cached": %6, "quality": %7})")
+        .arg(s.frames)
+        .arg(s.gpuSamples)
+        .arg(ms / frames, 0, 'f', 4)
+        .arg(std::chrono::duration<double, std::milli>(s.cpu).count() / frames, 0, 'f', 4)
+        .arg(s.reblurs)
+        .arg(s.cached)
+        .arg(m_effect->currentQuality());
+}
+
+void GlassDBus::ResetStats()
+{
+    m_effect->m_stats = {};
 }
 
 bool ShelfGlassEffect::shouldBlur(const EffectWindow *w, int mask, const WindowPaintData &data) const
@@ -623,9 +728,28 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
     if (!shouldBlur(w, mask, data))
         return;
 
+    const auto cpuStart = std::chrono::steady_clock::now();
     std::unique_ptr<GLRenderTimeQuery> timer;
-    if (m_autoQuality)
+    if (m_legacyTiming)
         timer = GLRenderTimeQuery::begin();
+    else
+        timerBegin();
+    // every return below this point ends the GPU timer and books the CPU time
+    struct Finish {
+        ShelfGlassEffect *e;
+        std::unique_ptr<GLRenderTimeQuery> &timer;
+        std::chrono::steady_clock::time_point start;
+        ~Finish()
+        {
+            if (timer) {
+                timer->end();
+                e->m_pendingQueries.push_back(std::move(timer));
+            } else {
+                e->timerEnd();
+            }
+            e->m_stats.cpu += std::chrono::steady_clock::now() - start;
+        }
+    } finish{this, timer, cpuStart};
 
     RegionF blurShape = blurRegion(w);
     if (data.xScale() != 1 || data.yScale() != 1)
@@ -753,6 +877,7 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
     QMatrix4x4 offscreenProjection;
     offscreenProjection.ortho(QRectF(0.0, 0.0, backgroundRect.width(), backgroundRect.height()));
 
+    ++m_stats.reblurs;
     // Dual Kawase downsample
     ShaderManager::instance()->pushShader(m_downsamplePass.shader.get());
     m_downsamplePass.shader->setUniform(m_downsamplePass.mvpMatrixLocation, offscreenProjection);
@@ -839,11 +964,6 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         }
     }
     vbo->unbindArrays();
-
-    if (timer) {
-        timer->end();
-        m_pendingQueries.push_back(std::move(timer));
-    }
     m_drewThisFrame = true;
 }
 
