@@ -9,7 +9,56 @@ Column {
     width: parent ? parent.width : 0
     spacing: Tokens.settingsGroupGap
 
-    SectionHeader { text: qsTr("Lock Screen"); first: true }
+    function minutes(m) {
+        if (m === 0) return qsTr("Never")
+        if (m < 60) return m === 1 ? qsTr("For 1 minute") : qsTr("For %1 minutes").arg(m)
+        return m === 60 ? qsTr("For 1 hour") : qsTr("For %1 hours").arg(m / 60)
+    }
+    function grace(s) {
+        if (s < 0) return qsTr("Never")
+        if (s === 0) return qsTr("Immediately")
+        if (s < 60) return s === 1 ? qsTr("After 1 second") : qsTr("After %1 seconds").arg(s)
+        if (s < 3600) return s === 60 ? qsTr("After 1 minute") : qsTr("After %1 minutes").arg(Math.round(s / 60))
+        return s === 3600 ? qsTr("After 1 hour") : qsTr("After %1 hours").arg(Math.round(s / 3600))
+    }
+    function options(list, fmt, current) {
+        const out = list.map((v) => ({ value: v, text: fmt(v) }))
+        if (!list.includes(current)) out.push({ value: current, text: fmt(current) })   // set in KDE's own settings
+        return out
+    }
+
+    // KDE's idle chain (Power backend): kscreenlocker locks after the idle time (Shelf's “screen saver” is the lock
+    // screen), PowerDevil turns the display off, and the lock's grace period decides when a password is needed.
+    Group {
+        SettingRow {
+            label: qsTr("Start Screen Saver when inactive")
+            detail: qsTr("Shelf shows the lock screen.")
+            PopupButton {
+                options: pane.options(Power.screenSaverOptions, pane.minutes, Power.screenSaverMinutes)
+                value: Power.screenSaverMinutes
+                onActivated: (v) => Power.setScreenSaverMinutes(v)
+            }
+        }
+        SettingRow {
+            label: qsTr("Turn display off when inactive")
+            PopupButton {
+                options: pane.options(Power.displayOffOptions, pane.minutes, Power.displayOffMinutes)
+                value: Power.displayOffMinutes
+                onActivated: (v) => Power.setDisplayOffMinutes(v)
+            }
+        }
+        SettingRow {
+            label: qsTr("Require password after screen saver begins or display is turned off")
+            wrapLabel: true
+            PopupButton {
+                options: pane.options(Power.passwordOptions, pane.grace, Power.passwordGraceSeconds)
+                value: Power.passwordGraceSeconds
+                onActivated: (v) => Power.setPasswordGraceSeconds(v)
+            }
+        }
+    }
+
+    SectionHeader { text: qsTr("Lock Screen") }
     Group {
         SettingRow {
             label: qsTr("Show message when locked")

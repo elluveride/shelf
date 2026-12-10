@@ -26,6 +26,7 @@ Item {
     property real minHeight: Tokens.settingsItemHeight
     property color labelColor: Tokens.labelPrimary
     property bool clickable: false
+    property bool wrapLabel: false   // long macOS labels wrap instead of eliding (Lock Screen's password row)
     signal clicked()
     default property alias trailing: trail.data
     readonly property real pad: Tokens.settingsGroupPadding
@@ -39,7 +40,7 @@ Item {
     width: parent ? parent.width : 0
     height: Math.max(minHeight, header ? iconSize + 2 * vpad : 0,
                      header ? vpad + Tokens.settingsHeaderTextTop + texts.height + Tokens.settingsHeaderTextBottom
-                            : texts.height + 2 * Math.round((Tokens.settingsItemHeight - labelText.height) / 2),
+                            : texts.height + 2 * Math.max(Math.round(pad / 2), Math.round((Tokens.settingsItemHeight - labelText.height) / 2)),
                      topAligned ? trail.height + 2 * Math.max(vpad, pad) : trail.height + pad)
     onVisibleChanged: if (parent && parent.parent && parent.parent.relayout) parent.parent.relayout()
 
@@ -87,7 +88,8 @@ Item {
             text: row.label
             font: Tokens.bodyFont
             color: row.labelColor
-            elide: Text.ElideRight
+            elide: row.wrapLabel ? Text.ElideNone : Text.ElideRight
+            wrapMode: row.wrapLabel ? Text.WordWrap : Text.NoWrap
         }
         Text {
             visible: row.detail !== ""

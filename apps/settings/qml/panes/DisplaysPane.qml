@@ -340,8 +340,11 @@ Column {
         }
     }
     FooterButtons {
-        PushButton { text: qsTr("Advanced…"); enabled: false }
-        PushButton { text: qsTr("Night Shift…"); enabled: false }
-        HelpButton { enabled: false }
+        Tip {
+            reason: qsTr("KWin's advanced display options (HDR, colour profiles, adaptive sync) aren't in Shelf's Settings yet.")
+            PushButton { text: qsTr("Advanced…") }
+        }
+        PushButton { text: qsTr("Night Shift…"); onClicked: pane.navigate("displays/nightshift") }
+        Tip { reason: qsTr("Shelf has no help book."); HelpButton {} }
     }
 }

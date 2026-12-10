@@ -2,8 +2,9 @@ import QtQuick
 import ShelfKit
 import ShelfSettings
 
-// Desktop & Dock. Size, Magnification and the Downloads stack options are live Shelf settings; the rest of
-// macOS's list is shown disabled until the shell supports it.
+// Desktop & Dock. Size, Magnification, indicators, the launch bounce and the Downloads stack options are live Shelf
+// settings; the minimize animation and the title bar double-click are KWin's (WindowManager backend). What the shell
+// can't do yet is shown dimmed with the reason on hover.
 Column {
     id: pane
     property string paneId
@@ -61,32 +62,54 @@ Column {
         }
     }
     Group {
-        SettingRow {
+        TipRow {
             label: qsTr("Dock position on screen")
-            enabled: false
+            reason: qsTr("Shelf's Dock is laid out for the bottom edge only.")
             PopupButton { value: qsTr("Bottom") }
         }
         SettingRow {
             label: qsTr("Minimized window animation")
-            enabled: false
-            PopupButton { value: qsTr("Genie Effect") }
+            PopupButton {
+                options: [{ value: "genie", text: qsTr("Genie Effect") }, { value: "scale", text: qsTr("Scale Effect") },
+                          { value: "none", text: qsTr("None") }]
+                value: WindowManager.minimizeEffect
+                onActivated: (v) => WindowManager.setMinimizeEffect(v)
+            }
         }
         SettingRow {
             label: qsTr("Window title bar double-click action")
-            enabled: false
-            PopupButton { value: qsTr("Zoom") }
+            PopupButton {
+                options: [{ value: "zoom", text: qsTr("Zoom") }, { value: "minimize", text: qsTr("Minimize") },
+                          { value: "none", text: qsTr("Do Nothing") }]
+                value: WindowManager.titlebarDoubleClick
+                onActivated: (v) => WindowManager.setTitlebarDoubleClick(v)
+            }
         }
-        SettingRow {
+        TipRow {
             label: qsTr("Minimize windows into application icon")
-            enabled: false
-            Switch { checked: false }
+            reason: qsTr("Minimized windows have no place of their own in Shelf's Dock; they always return through the app's icon.")
+            Switch { checked: true }
         }
     }
     Group {
-        SettingRow { label: qsTr("Automatically hide and show the Dock"); enabled: false; Switch { checked: false } }
-        SettingRow { label: qsTr("Animate opening applications"); enabled: false; Switch { checked: true } }
-        SettingRow { label: qsTr("Show indicators for open applications"); enabled: false; Switch { checked: true } }
-        SettingRow { label: qsTr("Show suggested and recent apps in Dock"); enabled: false; Switch { checked: false } }
+        TipRow {
+            label: qsTr("Automatically hide and show the Dock")
+            reason: qsTr("Shelf's Dock always stays on screen.")
+            Switch { checked: false }
+        }
+        SettingRow {
+            label: qsTr("Animate opening applications")
+            Switch { checked: ShellSettings.dockLaunchAnimation; onToggled: (v) => ShellSettings.dockLaunchAnimation = v }
+        }
+        SettingRow {
+            label: qsTr("Show indicators for open applications")
+            Switch { checked: ShellSettings.dockIndicators; onToggled: (v) => ShellSettings.dockIndicators = v }
+        }
+        TipRow {
+            label: qsTr("Show suggested and recent apps in Dock")
+            reason: qsTr("Shelf doesn't keep a list of recent apps; running apps always appear after the pinned ones.")
+            Switch { checked: false }
+        }
     }
 
     // Shelf: the Downloads stack's options (macOS keeps these in the stack's Dock menu; both edit the same keys)
@@ -128,19 +151,25 @@ Column {
 
     SectionHeader { text: qsTr("Desktop & Stage Manager") }
     Group {
-        SettingRow { label: qsTr("Show items"); enabled: false; PopupButton { value: qsTr("On Desktop") } }
-        SettingRow {
+        TipRow {
+            label: qsTr("Show items")
+            reason: qsTr("Shelf's desktop shows widgets, not files.")
+            PopupButton { value: qsTr("On Desktop") }
+        }
+        TipRow {
+            alignTop: true
             label: qsTr("Click wallpaper to show desktop")
             detail: qsTr("Click wallpaper to move windows out of the way, revealing your desktop items and widgets.")
-            enabled: false
-            PopupButton { value: qsTr("Always") }
+            reason: qsTr("KWin 6.8 ignores Show Desktop requests from the shell, so a click can't move windows away.")
+            PopupButton { value: qsTr("Only in Stage Manager") }
         }
     }
     Group {
-        SettingRow {
+        TipRow {
+            alignTop: true
             label: qsTr("Stage Manager")
             detail: qsTr("Stage Manager arranges your recent windows into a single strip for reduced clutter and quick access.")
-            enabled: false
+            reason: qsTr("Shelf has no Stage Manager.")
             Switch { checked: false }
         }
     }

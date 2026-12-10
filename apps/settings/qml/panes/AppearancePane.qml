@@ -124,7 +124,8 @@ Column {
             Row {
                 spacing: Tokens.settingsColorDotPitch - Tokens.settingsColorDot
                 Repeater {
-                    model: ["multicolor", "blue", "purple", "pink", "red", "orange", "yellow", "green", "graphite"]
+                    // macOS 26+: ten colours, the last one ("This Mac") taken from the Golden Gate wallpaper
+                    model: ["multicolor", "blue", "purple", "pink", "red", "orange", "yellow", "green", "graphite", "thisMac"]
                     Item {
                         id: dotCell
                         required property string modelData
@@ -139,9 +140,11 @@ Column {
                         }
                         Text {
                             visible: ShellSettings.accentColor === dotCell.modelData
-                            anchors.horizontalCenter: parent.horizontalCenter
+                            // centred under its dot; the last one ("This Mac") ends at the dot's edge so it stays in the row
+                            x: dotCell.modelData === "thisMac" ? parent.width - width : (parent.width - width) / 2
                             y: parent.height + 6
-                            text: dotCell.modelData.charAt(0).toUpperCase() + dotCell.modelData.slice(1)
+                            text: dotCell.modelData === "thisMac" ? qsTr("This Mac")
+                                  : dotCell.modelData.charAt(0).toUpperCase() + dotCell.modelData.slice(1)
                             font: Tokens.subheadlineStyleFont
                             color: Tokens.labelSecondary
                         }
@@ -149,9 +152,9 @@ Column {
                 }
             }
         }
-        SettingRow {
+        TipRow {
             label: qsTr("Text highlight color")
-            enabled: false
+            reason: qsTr("Text selection follows the theme colour; Qt and KDE apps have no separate highlight colour.")
             PopupButton { value: qsTr("Automatic"); swatch: Qt.alpha(Tokens.accent, 0.5) }
         }
     }
@@ -203,23 +206,23 @@ Column {
                 onActivated: (v) => ShellSettings.iconStyle = v
             }
         }
-        SettingRow {
+        TipRow {
             label: qsTr("Folder color")
-            enabled: false
+            reason: qsTr("Folder icons come from the asset pack in one colour; Shelf can't tint them yet.")
             PopupButton { value: qsTr("Automatic"); swatch: Tokens.accentPresets.blue.light }
         }
     }
 
     SectionHeader { text: qsTr("Windows") }
     Group {
-        SettingRow {
+        TipRow {
             label: qsTr("Show scroll bars")
-            enabled: false
+            reason: qsTr("Every toolkit draws its own scroll bars (Qt, GTK, Firefox); there is no system-wide switch.")
             PopupButton { value: qsTr("Automatically based on mouse or trackpad") }
         }
-        SettingRow {
+        TipRow {
             label: qsTr("Click in the scroll bar to")
-            enabled: false
+            reason: qsTr("Every toolkit decides what a click in the scroll bar does; there is no system-wide switch.")
             PopupButton { value: qsTr("Jump to the next page") }
         }
     }

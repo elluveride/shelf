@@ -67,12 +67,17 @@ Column {
                         onActivated: (v) => ShellSettings.wallpaperVariant = v
                     }
                 }
-                SettingRow { label: qsTr("Show on all Spaces"); enabled: false; Switch { checked: true } }
+                TipRow {
+                    label: qsTr("Show on all Spaces")
+                    reason: qsTr("Shelf draws one wallpaper behind every virtual desktop.")
+                    Switch { checked: true }
+                }
             }
             Row {
                 anchors.right: parent.right
                 spacing: 8
-                PushButton { text: qsTr("Screen Saver…"); enabled: false }
+                // Shelf's screen saver is the lock screen: its idle timing lives in Lock Screen
+                PushButton { text: qsTr("Screen Saver…"); onClicked: pane.navigate("lock-screen") }
                 PushButton { text: qsTr("Clock Appearance…"); onClicked: pane.navigate("wallpaper/clock") }
             }
         }

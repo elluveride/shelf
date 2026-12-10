@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Fake pactl for settings-qml-smoke / screenshot fixtures: two outputs, one USB microphone (plus a monitor that must
+# be filtered out). Writes (set-*) are logged to $SHELF_FAKE_LOG when set and otherwise ignored.
+case "$*" in
+  "get-default-sink") echo "alsa_output.pci-0000_07_00.6.analog-stereo" ;;
+  "get-default-source") echo "alsa_input.usb-FDUCE_PRO_AUDIO.analog-stereo" ;;
+  "-f json list sinks") cat <<'EOF'
+[{"name":"alsa_output.pci-0000_07_00.6.analog-stereo","description":"Ryzen HD Audio Controller Analog Stereo","mute":false,
+  "volume":{"front-left":{"value":42598},"front-right":{"value":42598}},"properties":{"device.bus":"pci"}},
+ {"name":"alsa_output.pci-0000_01_00.1.hdmi-stereo","description":"LG ULTRAGEAR (HDMI)","mute":false,
+  "volume":{"front-left":{"value":65536},"front-right":{"value":65536}},"properties":{"device.bus":"pci"}}]
+EOF
+  ;;
+  "-f json list sources") cat <<'EOF'
+[{"name":"alsa_output.pci-0000_07_00.6.analog-stereo.monitor","description":"Monitor of Ryzen","mute":false,
+  "volume":{"mono":{"value":65536}},"properties":{"device.class":"monitor"}},
+ {"name":"alsa_input.usb-FDUCE_PRO_AUDIO.analog-stereo","description":"FDUCE PRO AUDIO Analog Stereo","mute":false,
+  "volume":{"front-left":{"value":49152},"front-right":{"value":49152}},"properties":{"device.class":"sound","device.bus":"usb"}}]
+EOF
+  ;;
+  set-*) [ -n "${SHELF_FAKE_LOG:-}" ] && echo "pactl $*" >> "$SHELF_FAKE_LOG" ;;
+  *) exit 1 ;;
+esac

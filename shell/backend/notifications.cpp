@@ -53,9 +53,18 @@ private:
 
 // ---------------------------------------------------------------- model
 NotificationsModel::NotificationsModel(QObject *parent)
+    : NotificationsModel(true, parent)
+{
+}
+
+NotificationsModel::NotificationsModel(bool exportOnBus, QObject *parent)
     : QAbstractListModel(parent)
 {
+    if (!exportOnBus)
+        return;
     auto bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || !bus.interface())
+        return;
     new NotificationsAdaptor(this);
     // Don't steal the name from a running Plasma/mako/dunst session (the shell may run nested for development).
     const auto reply = bus.interface()->registerService(QStringLiteral("org.freedesktop.Notifications"),
@@ -145,6 +154,26 @@ uint NotificationsModel::notify(const QString &appName, uint replacesId, const Q
     n.time = QDateTime::currentDateTime();
     // Do Not Disturb: goes straight to Notification Center, except critical ones.
     n.banner = !m_dnd || n.urgency == 2;
+    // Settings > Notifications > <app>: off = dropped (the id is still returned, as the spec requires); "None" = no
+    // banner; "Alerts" = the banner stays; sound / Notification Center / previews per app
+    bool soundAllowed = true;
+    if (m_policy) {
+        const QString key = hints.value(QStringLiteral("desktop-entry")).toString().isEmpty()
+            ? n.appName : hints.value(QStringLiteral("desktop-entry")).toString();
+        const QVariantMap p = m_policy(key, n.appName, n.appIcon);
+        const QString style = p.value(QStringLiteral("style"), QStringLiteral("banners")).toString();
+        n.keepInCenter = p.value(QStringLiteral("center"), true).toBool();
+        n.preview = p.value(QStringLiteral("previews"), true).toBool();
+        n.persistent = style == u"alerts";
+        soundAllowed = p.value(QStringLiteral("sound"), true).toBool();
+        if (style == u"none")
+            n.banner = false;
+        if (!p.value(QStringLiteral("allow"), true).toBool() || (!n.banner && !n.keepInCenter)) {
+            if (const int i = indexOf(n.id); i >= 0)
+                close(n.id, 3);   // an update of an allowed one: the old entry goes too
+            return n.id;
+        }
+    }
 
     if (const int i = indexOf(n.id); i >= 0) {
         m_items[i] = n;
@@ -159,12 +188,12 @@ uint NotificationsModel::notify(const QString &appName, uint replacesId, const Q
     // Sound: macOS plays the alert sound with a banner; Shelf does too unless the app asks for silence, it's an
     // in-place update of the same notification, or Do Not Disturb hid the banner. sound-file is honoured.
     const bool replaced = replacesId && n.id == replacesId;
-    if (n.banner && !replaced && !hints.value(QStringLiteral("suppress-sound")).toBool() && n.urgency != 0) {
+    if (n.banner && soundAllowed && !replaced && !hints.value(QStringLiteral("suppress-sound")).toBool() && n.urgency != 0) {
         const QString file = hints.value(QStringLiteral("sound-file")).toString();
         Q_EMIT soundRequested(file.startsWith(u'/') && QFileInfo::exists(file) ? file : QStringLiteral("notification"));
     }
     // Critical and timeout 0 stay ("Alerts" style); everything else auto-dismisses after 5 s.
-    if (n.banner && n.urgency != 2 && expireTimeout != 0)
+    if (n.banner && n.urgency != 2 && expireTimeout != 0 && !n.persistent)
         arm(n.id, expireTimeout > 0 ? expireTimeout : kDefaultTimeoutMs);
     return n.id;
 }
@@ -203,6 +232,10 @@ void NotificationsModel::hideBanner(uint id)
     const int i = indexOf(id);
     if (i < 0 || !m_items[i].banner)
         return;
+    if (!m_items[i].keepInCenter) {   // the app's notifications don't stay in Notification Center
+        close(id, 1);
+        return;
+    }
     m_items[i].banner = false;
     Q_EMIT dataChanged(index(i), index(i), {BannerRole});
     Q_EMIT bannersChanged();
@@ -280,6 +313,7 @@ QVariant NotificationsModel::data(const QModelIndex &index, int role) const
     case UrgencyRole: return n.urgency;
     case BannerRole: return n.banner;
     case TimeRole: return n.time;
+    case PreviewRole: return n.preview;
     }
     return {};
 }
@@ -288,7 +322,7 @@ QHash<int, QByteArray> NotificationsModel::roleNames() const
 {
     return {{IdRole, "notificationId"}, {AppNameRole, "appName"}, {AppIconRole, "appIcon"}, {SummaryRole, "summary"},
             {BodyRole, "body"}, {ActionsRole, "actions"}, {ImageRole, "image"}, {UrgencyRole, "urgency"},
-            {BannerRole, "banner"}, {TimeRole, "time"}};
+            {BannerRole, "banner"}, {TimeRole, "time"}, {PreviewRole, "preview"}};
 }
 
 #include "notifications.moc"

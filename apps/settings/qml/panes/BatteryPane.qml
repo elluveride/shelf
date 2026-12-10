@@ -3,7 +3,8 @@ import ShelfKit
 import ShelfSettings
 
 // Battery (laptops only): charge + state from /sys/class/power_supply (also shown under the toolbar title, like
-// macOS); power settings and usage history are disabled until Shelf manages/records them.
+// macOS). Low Power Mode is power-profiles-daemon's power-saver profile and Battery Health the maximum capacity
+// (Power backend); usage history and charge limits are dimmed with the reason.
 Column {
     id: pane
     property string paneId
@@ -19,16 +20,31 @@ Column {
     })
 
     Group {
-        SettingRow { label: qsTr("Low Power Mode"); enabled: false; PopupButton { value: qsTr("Never") } }
+        SettingRow {
+            label: qsTr("Low Power Mode")
+            enabled: Power.hasPowerProfiles
+            detail: Power.hasPowerProfiles ? "" : qsTr("Needs power-profiles-daemon (powerprofilesctl).")
+            // power-profiles-daemon has no "only on battery" rule, so Shelf offers Never / Always
+            PopupButton {
+                options: [{ value: false, text: qsTr("Never") }, { value: true, text: qsTr("Always") }]
+                value: Power.lowPowerMode
+                onActivated: (v) => Power.setLowPowerMode(v)
+            }
+        }
     }
     Group {
         SettingRow {
-            label: qsTr("Battery Health"); enabled: false
-            Text { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Normal"); font: Tokens.bodyFont; color: Tokens.labelSecondary }
-            SFSymbol { anchors.verticalCenter: parent.verticalCenter; name: "info.circle"; pointSize: Tokens.settingsInfoGlyph; color: Tokens.labelSecondary }
+            label: qsTr("Battery Health")
+            detail: Power.maximumCapacity >= 0 ? qsTr("Maximum capacity %1%").arg(Power.maximumCapacity) : ""
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: Power.maximumCapacity < 0 ? qsTr("Unknown") : Power.maximumCapacity >= 80 ? qsTr("Normal") : qsTr("Service Recommended")
+                font: Tokens.bodyFont; color: Tokens.labelSecondary
+            }
         }
-        SettingRow {
-            label: qsTr("Charging"); enabled: false
+        TipRow {
+            label: qsTr("Charging")
+            reason: qsTr("Charge limits (charge_control_end_threshold) need administrator rights to change.")
             SFSymbol { name: "info.circle"; pointSize: Tokens.settingsInfoGlyph; color: Tokens.labelSecondary }
         }
     }
@@ -37,10 +53,12 @@ Column {
             width: parent.width
             padding: Tokens.settingsGroupPadding
             spacing: Tokens.settingsGroupPadding
-            SegmentedControl {
-                width: parent.width - 2 * parent.padding
-                enabled: false
-                model: [qsTr("Last 24 Hours"), qsTr("Last 10 Days")]
+            Tip {
+                reason: qsTr("Shelf doesn't record battery history yet.")
+                SegmentedControl {
+                    width: pane.width - 2 * Tokens.settingsGroupPadding
+                    model: [qsTr("Last 24 Hours"), qsTr("Last 10 Days")]
+                }
             }
             Text {
                 text: pane.subtitle !== "" ? pane.subtitle : qsTr("No battery found")
@@ -55,7 +73,7 @@ Column {
         }
     }
     FooterButtons {
-        PushButton { text: qsTr("Options…"); enabled: false }
-        HelpButton { enabled: false }
+        Tip { reason: qsTr("Wake for network access and the other battery options have no KDE equivalent."); PushButton { text: qsTr("Options…") } }
+        Tip { reason: qsTr("Shelf has no help book."); HelpButton {} }
     }
 }

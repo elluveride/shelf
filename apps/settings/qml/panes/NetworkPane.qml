@@ -38,14 +38,22 @@ Column {
     }
     Group {
         SettingRow {
+            // the real firewall state (ufw / firewalld, Privacy backend); click opens Privacy & Security
             header: true
-            enabled: false
+            clickable: true
+            onClicked: pane.navigate("privacy")
             label: qsTr("Firewall"); icon: "firewall"; iconColor: "orange"
-            status: qsTr("Inactive"); statusColor: Tokens.settingsStatusOff
+            status: Privacy.firewall === "on" ? qsTr("Active") : Privacy.firewall === "none" ? qsTr("Not Installed")
+                  : Privacy.firewall === "off" ? qsTr("Inactive") : ""
+            statusColor: Privacy.firewall === "on" ? Tokens.settingsStatusOn : Tokens.settingsStatusOff
         }
     }
     SectionHeader { text: qsTr("Other Services") }
     Group {
-        SettingRow { label: qsTr("VPN"); enabled: false; PopupButton { value: qsTr("Not Configured") } }
+        TipRow {
+            label: qsTr("VPN")
+            reason: qsTr("VPNs are NetworkManager connections (nmcli, nm-connection-editor); Shelf doesn't list them yet.")
+            PopupButton { value: qsTr("Not Configured") }
+        }
     }
 }

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Fake powerprofilesctl (settings-qml-smoke): balanced; writes are logged to $SHELF_FAKE_LOG
+case "$1" in
+  get) echo balanced ;;
+  set) [ -n "${SHELF_FAKE_LOG:-}" ] && echo "powerprofilesctl $*" >> "$SHELF_FAKE_LOG" ;;
+  *) exit 1 ;;
+esac

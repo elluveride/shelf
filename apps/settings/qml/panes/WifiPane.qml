@@ -53,7 +53,11 @@ Column {
             status: qsTr("Connected"); statusColor: Tokens.settingsStatusOn
             SFSymbol { anchors.verticalCenter: parent.verticalCenter; visible: !!pane.current && pane.current.secure; name: "lock.fill"; pointSize: Tokens.settingsStatusGlyph; color: Tokens.labelPrimary }
             SFSymbol { anchors.verticalCenter: parent.verticalCenter; name: "wifi"; pointSize: Tokens.settingsInfoGlyph; color: Tokens.labelPrimary }
-            PushButton { text: qsTr("Details…"); enabled: false }
+            Tip {
+                anchors.verticalCenter: parent.verticalCenter
+                reason: qsTr("Connection details (IP, DNS, proxies) aren't wired up yet; Network shows the addresses.")
+                PushButton { text: qsTr("Details…") }
+            }
         }
     }
     SectionHeader { visible: pane.others.length > 0; text: qsTr("Other Networks") }

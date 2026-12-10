@@ -5,11 +5,14 @@ find_package(KF6WindowSystem REQUIRED)
 find_package(KF6Config REQUIRED)
 
 qt_add_executable(shelf-settings src/main.cpp)
-# Backends for Accessibility, Spotlight, Privacy & Security, Users & Groups, Mouse/Trackpad (unit-tested with fakes)
+# Backends for Accessibility, Spotlight, Privacy & Security, Users & Groups, Mouse/Trackpad, Sound, Keyboard, Night
+# Shift, Lock Screen/Battery power settings and the KWin half of Desktop & Dock (unit-tested with fakes)
 set(SETTINGS_BACKENDS
     src/commandrunner.h src/commandrunner.cpp src/kdeconfig.h src/kdeconfig.cpp
     src/accessibility.h src/accessibility.cpp src/spotlightindex.h src/spotlightindex.cpp
     src/privacy.h src/privacy.cpp src/users.h src/users.cpp src/inputdevices.h src/inputdevices.cpp
+    src/audio.h src/audio.cpp src/keyboard.h src/keyboard.cpp src/nightshift.h src/nightshift.cpp
+    src/power.h src/power.cpp src/windowmanager.h src/windowmanager.cpp
 )
 set(SETTINGS_QML
     Main Sidebar Toolbar Panes.js DisplayLayout.js
@@ -25,6 +28,7 @@ set(SETTINGS_QML
     panes/AccessibilityPane panes/AccessibilityDisplayPane panes/AccessibilityMotionPane panes/AccessibilityZoomPane
     panes/SpotlightPane panes/FocusPane panes/FocusDndPane panes/PrivacyPane panes/PrivacyListPane panes/UsersPane
     panes/MousePane panes/MouseAdvancedPane panes/TrackpadPane
+    panes/KeyboardShortcutsPane panes/NightShiftPane panes/NotificationAppPane
 )
 set(SETTINGS_QML_FILES)
 foreach(f ${SETTINGS_QML})
@@ -71,8 +75,8 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME settings-systeminfo COMMAND tst_systeminfo)
     add_executable(tst_settingsbackends tests/tst_settingsbackends.cpp)
-    target_sources(tst_settingsbackends PRIVATE ${SETTINGS_BACKENDS})
-    target_include_directories(tst_settingsbackends PRIVATE src)
+    target_sources(tst_settingsbackends PRIVATE ${SETTINGS_BACKENDS} ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp)
+    target_include_directories(tst_settingsbackends PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend)
     set_target_properties(tst_settingsbackends PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_settingsbackends PRIVATE Qt6::Test Qt6::Qml Qt6::DBus KF6::ConfigCore)
     add_test(NAME settings-backends COMMAND tst_settingsbackends)
@@ -86,7 +90,8 @@ if(BUILD_TESTING)
     endif()
     # every pane and sub-pane, dark and light, with and without a mouse+touchpad fixture: zero QML warnings
     add_test(NAME settings-qml-smoke COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/settings-smoke.sh
-             $<TARGET_FILE:shelf-settings> ${CMAKE_CURRENT_SOURCE_DIR}/tests/input-fixture.json)
+             $<TARGET_FILE:shelf-settings> ${CMAKE_CURRENT_SOURCE_DIR}/tests/input-fixture.json
+             ${CMAKE_CURRENT_SOURCE_DIR}/tests/fake-tools)
     # no session bus: a stray real D-Bus call would fail instead of reaching the owner's KWin/portal
     set_tests_properties(settings-backends PROPERTIES ENVIRONMENT "DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent;DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent")
     # Displays pane geometry (DisplayLayout.js: kscreen-doctor JSON, snapping, argument lists). Same lookup as the root

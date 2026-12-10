@@ -10,11 +10,24 @@ Column {
     spacing: Tokens.settingsGroupGap
     property date now: new Date()
     Timer { interval: 1000; running: true; repeat: true; onTriggered: pane.now = new Date() }
+    // the real NTP state (read-only)
+    property string ntp: ""
+    Component.onCompleted: if (SystemInfo.hasProgram("timedatectl"))
+        SystemInfo.run("timedatectl", ["show", "-p", "NTP", "--value"], (code, out) => { if (code === 0) pane.ntp = out.trim() })
 
     Group {
         SettingRow { label: qsTr("Date and time"); Text { text: pane.now.toLocaleString(Qt.locale(), Locale.LongFormat); font: Tokens.bodyFont; color: Tokens.labelSecondary } }
         SettingRow { label: qsTr("Time zone"); Text { text: SystemInfo.timeZone; font: Tokens.bodyFont; color: Tokens.labelSecondary } }
-        SettingRow { label: qsTr("24-hour time"); enabled: false; Switch { checked: SystemInfo.locale().timeFormat === "24-hour" } }
-        SettingRow { label: qsTr("Set time and date automatically"); enabled: false; Switch { checked: true } }
+        TipRow {
+            label: qsTr("24-hour time")
+            reason: qsTr("The time format follows the system locale (Language & Region).")
+            Switch { checked: SystemInfo.locale().timeFormat === "24-hour" }
+        }
+        TipRow {
+            label: qsTr("Set time and date automatically")
+            detail: pane.ntp === "" ? "" : pane.ntp === "yes" ? qsTr("On (systemd-timesyncd)") : qsTr("Off")
+            reason: qsTr("Turning network time on or off (timedatectl set-ntp) needs administrator rights.")
+            Switch { checked: pane.ntp !== "no" }
+        }
     }
 }

@@ -60,6 +60,23 @@ class ShellSettings : public QObject
     Q_PROPERTY(bool controlGallerySuggestions READ controlGallerySuggestions WRITE setControlGallerySuggestions NOTIFY changed)
     // Settings > Spotlight > Results: result kinds switched off (apps, calculator, jarvis)
     Q_PROPERTY(QStringList spotlightDisabled READ spotlightDisabled NOTIFY changed)
+    // Settings > Sound > Sound Effects. alertSound: one of alertSounds() (an asset-pack sound id), or "" = Shelf's own
+    // notification sound. alertVolume scales every alert and UI sound; soundEffectsDevice is a PipeWire/Pulse sink
+    // name ("" = the selected output device). The shell turns these into a player command via soundPlan().
+    Q_PROPERTY(QString alertSound READ alertSound WRITE setAlertSound NOTIFY changed)
+    Q_PROPERTY(qreal alertVolume READ alertVolume WRITE setAlertVolume NOTIFY changed)
+    Q_PROPERTY(QString soundEffectsDevice READ soundEffectsDevice WRITE setSoundEffectsDevice NOTIFY changed)
+    Q_PROPERTY(bool startupSound READ startupSound WRITE setStartupSound NOTIFY changed)
+    Q_PROPERTY(bool uiSounds READ uiSounds WRITE setUiSounds NOTIFY changed)
+    Q_PROPERTY(bool volumeFeedback READ volumeFeedback WRITE setVolumeFeedback NOTIFY changed)
+    // Settings > Desktop & Dock: running-app dots and the launch bounce
+    Q_PROPERTY(bool dockIndicators READ dockIndicators WRITE setDockIndicators NOTIFY changed)
+    Q_PROPERTY(bool dockLaunchAnimation READ dockLaunchAnimation WRITE setDockLaunchAnimation NOTIFY changed)
+    // Settings > Notifications. Previews: "always" | "unlocked" | "never" (banners and Notification Center show
+    // only the title for "never"). notificationApps: every app that has notified ({key, name, icon, allow, style,
+    // sound, center, previews}), recorded by the shell's notification server; per-app options are honoured there.
+    Q_PROPERTY(QString notificationPreviews READ notificationPreviews WRITE setNotificationPreviews NOTIFY changed)
+    Q_PROPERTY(QVariantList notificationApps READ notificationApps NOTIFY notificationAppsChanged)
 
 public:
     explicit ShellSettings(QObject *parent = nullptr);
@@ -135,12 +152,54 @@ public:
     QStringList spotlightDisabled() const;
     Q_INVOKABLE void setSpotlightResultsShown(const QString &id, bool shown);
 
+    // ---- Sound
+    static QStringList alertSounds();   // macOS's alert sounds, as asset-pack ids (shelf-<id>.oga)
+    QString alertSound() const;
+    void setAlertSound(const QString &id);
+    qreal alertVolume() const;
+    void setAlertVolume(qreal v);
+    QString soundEffectsDevice() const;
+    void setSoundEffectsDevice(const QString &sink);
+    bool startupSound() const;
+    void setStartupSound(bool on);
+    bool uiSounds() const;
+    void setUiSounds(bool on);
+    bool volumeFeedback() const;
+    void setVolumeFeedback(bool on);
+    // What to play for a shell sound id (or an absolute file from a notification's sound-file hint):
+    // {play: bool, id: sound id or file, volume: 0..1, device: sink or ""}. Categories: notification/alert (alert
+    // sound + alert volume), volume-tick (volumeFeedback), login (startupSound), everything else is a UI sound.
+    Q_INVOKABLE QVariantMap soundPlan(const QString &id) const;
+    // argv for pw-play / paplay playing `file` at `volume` on `device` ("" = default)
+    static QStringList playerArguments(const QString &player, const QString &file, qreal volume, const QString &device);
+
+    // ---- Dock
+    bool dockIndicators() const;
+    void setDockIndicators(bool on);
+    bool dockLaunchAnimation() const;
+    void setDockLaunchAnimation(bool on);
+
+    // ---- Notifications
+    QString notificationPreviews() const;
+    void setNotificationPreviews(const QString &mode);
+    QVariantList notificationApps() const;
+    // the shell records each app that notifies; returns true when the list changed (new app, new name/icon)
+    Q_INVOKABLE bool noteNotificationApp(const QString &key, const QString &name, const QString &icon);
+    // option: allow (bool), style ("banners" | "alerts" | "none"), sound (bool), center (bool), previews (bool)
+    Q_INVOKABLE void setNotificationAppOption(const QString &key, const QString &option, const QVariant &value);
+    Q_INVOKABLE void forgetNotificationApp(const QString &key);
+    // the effective options for one app (defaults for an unknown one)
+    Q_INVOKABLE QVariantMap notificationPolicy(const QString &key) const;
+    // "org.kde.dolphin" / "Firefox" -> a QSettings-safe key (no '/' or '\\')
+    static QString notificationAppKey(const QString &raw);
+
     // Re-reads the file (another process wrote it); emits changed()/dockPinsChanged() only if something differs.
     Q_INVOKABLE void reload();
 
 Q_SIGNALS:
     void dockPinsChanged();
     void changed();
+    void notificationAppsChanged();
 
 private:
     void put(const QString &key, const QVariant &value);

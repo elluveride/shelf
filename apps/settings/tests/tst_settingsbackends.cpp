@@ -1,8 +1,15 @@
-// Settings backends for Accessibility, Spotlight, Privacy & Security, Users & Groups, Mouse/Trackpad: parsers and
+// Settings backends for Accessibility, Spotlight, Privacy & Security, Users & Groups, Mouse/Trackpad, Sound, Keyboard,
+// Night Shift, Lock Screen/Battery and Desktop & Dock (KWin): parsers and
 // write paths against fakes and a temp XDG_CONFIG_HOME. Nothing here touches the real system: no processes run
 // (FakeRunner), no D-Bus calls are made (fake stores/buses), and config writes go to a temp dir with notify off.
 #include "accessibility.h"
+#include "audio.h"
 #include "commandrunner.h"
+#include "keyboard.h"
+#include "nightshift.h"
+#include "power.h"
+#include "settings.h"
+#include "windowmanager.h"
 #include "inputdevices.h"
 #include "kdeconfig.h"
 #include "privacy.h"
@@ -11,6 +18,7 @@
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
+#include <QDir>
 #include <QFile>
 #include <QProcess>
 #include <QSignalSpy>
@@ -37,6 +45,28 @@ struct FakeRunner : CommandRunner {
             done(a.first, a.second);
     }
 };
+
+struct FakeLevel : LevelSource {
+    QString source;
+    Level level;
+    int starts = 0;
+    bool on = false;
+    void start(const QString &s, Level l) override { source = s; level = std::move(l); ++starts; on = true; }
+    void stop() override { on = false; }
+    bool running() const override { return on; }
+};
+
+const char *kSinks = R"([
+ {"index":56,"state":"RUNNING","name":"alsa_output.pci-0000_07_00.6.analog-stereo","description":"Ryzen HD Audio Controller Analog Stereo",
+  "mute":false,"volume":{"front-left":{"value":32768,"value_percent":"50%"},"front-right":{"value":32768,"value_percent":"50%"}},
+  "monitor_source":"alsa_output.pci-0000_07_00.6.analog-stereo.monitor","properties":{"device.bus":"pci"}},
+ {"index":57,"name":"alsa_output.pci-0000_01_00.1.hdmi-stereo","description":"GA106 HDMI","mute":true,
+  "volume":{"mono":{"value":65536}},"monitor_source":"alsa_output.pci-0000_01_00.1.hdmi-stereo.monitor","properties":{}}])";
+const char *kSources = R"([
+ {"name":"alsa_output.pci-0000_07_00.6.analog-stereo.monitor","description":"Monitor of Ryzen","mute":false,
+  "volume":{"mono":{"value":65536}},"properties":{"device.class":"monitor"}},
+ {"name":"alsa_input.usb-FDUCE.analog-stereo","description":"FDUCE PRO AUDIO Analog Stereo","mute":false,
+  "volume":{"front-left":{"value":49152},"front-right":{"value":49152}},"properties":{"device.class":"sound","device.bus":"usb"}}])";
 
 struct FakeStore : PermissionStoreClient {
     QHash<QString, Permissions> tables;   // "table/id" -> perms
@@ -345,6 +375,283 @@ private Q_SLOTS:
         QCOMPARE(in.doubleClickInterval(), 600);
         InputDevices empty(std::make_unique<FakeBus>(), false, nullptr);
         QVERIFY(!empty.available() && !empty.hasMouse());
+    }
+
+    void audioParsing()
+    {
+        const QVariantList sinks = AudioBackend::parseDevices(kSinks, u"alsa_output.pci-0000_07_00.6.analog-stereo"_s);
+        QCOMPARE(sinks.size(), 2);
+        QCOMPARE(sinks[0].toMap()[u"description"_s].toString(), u"Ryzen HD Audio Controller Analog Stereo"_s);
+        QCOMPARE(sinks[0].toMap()[u"volume"_s].toReal(), 0.5);
+        QVERIFY(sinks[0].toMap()[u"isDefault"_s].toBool());
+        QVERIFY(sinks[1].toMap()[u"muted"_s].toBool());
+        const QVariantList sources = AudioBackend::parseDevices(kSources, QString());
+        QCOMPARE(sources.size(), 1);   // the monitor is not an input
+        QCOMPARE(sources[0].toMap()[u"volume"_s].toReal(), 0.75);
+        QVERIFY(AudioBackend::parseDevices("garbage", QString()).isEmpty());
+
+        QByteArray pcm;
+        for (qint16 v : {qint16(0), qint16(-16384), qint16(8192), qint16(-32768)}) {
+            pcm.append(char(v & 0xff));
+            pcm.append(char((v >> 8) & 0xff));
+        }
+        QCOMPARE(AudioBackend::peak(pcm), 1.0);
+        QCOMPARE(AudioBackend::peak(pcm.left(6)), 16384 / 32767.0);
+        QCOMPARE(AudioBackend::peak(QByteArray()), 0.0);
+    }
+
+    void audioBackend()
+    {
+        FakeRunner r;
+        r.programs = {u"pactl"_s, u"pw-play"_s};
+        r.answers[u"pactl get-default-sink"_s] = {0, u"alsa_output.pci-0000_07_00.6.analog-stereo\n"_s};
+        r.answers[u"pactl get-default-source"_s] = {0, u"alsa_input.usb-FDUCE.analog-stereo\n"_s};
+        r.answers[u"pactl -f json list sinks"_s] = {0, QString::fromUtf8(kSinks)};
+        r.answers[u"pactl -f json list sources"_s] = {0, QString::fromUtf8(kSources)};
+        r.answers[u"pactl set-default-sink alsa_output.pci-0000_01_00.1.hdmi-stereo"_s] = {0, QString()};
+        auto level = std::make_unique<FakeLevel>();
+        FakeLevel *lv = level.get();
+        AudioBackend a(&r, std::move(level), nullptr);
+        QVERIFY(a.available());
+        QCOMPARE(a.outputs().size(), 2);
+        QCOMPARE(a.inputs().size(), 1);
+        QCOMPARE(a.outputVolume(), 0.5);
+        QVERIFY(!a.outputMuted());
+        QCOMPARE(a.inputVolume(), 0.75);
+
+        // switching the output: set-default-sink, then a fresh read
+        r.calls.clear();
+        r.answers[u"pactl get-default-sink"_s] = {0, u"alsa_output.pci-0000_01_00.1.hdmi-stereo\n"_s};
+        a.setDefaultOutput(u"alsa_output.pci-0000_01_00.1.hdmi-stereo"_s);
+        QCOMPARE(r.calls.first(), u"pactl set-default-sink alsa_output.pci-0000_01_00.1.hdmi-stereo"_s);
+        QCOMPARE(a.defaultOutput(), u"alsa_output.pci-0000_01_00.1.hdmi-stereo"_s);
+        QVERIFY(a.outputMuted());
+        a.setDefaultOutput(u"--bogus"_s);   // never an option
+        QVERIFY(!r.calls.contains(u"pactl set-default-sink --bogus"_s));
+
+        // volume drags settle into one call
+        r.calls.clear();
+        a.setOutputVolume(0.3);
+        a.setOutputVolume(0.42);
+        QCOMPARE(a.outputVolume(), 0.42);
+        QTRY_COMPARE(r.calls.filter(u"set-sink-volume"_s).size(), 1);
+        QCOMPARE(r.calls.filter(u"set-sink-volume"_s).first(), u"pactl set-sink-volume alsa_output.pci-0000_01_00.1.hdmi-stereo 42%"_s);
+        a.setOutputMuted(false);
+        QVERIFY(r.calls.contains(u"pactl set-sink-mute alsa_output.pci-0000_01_00.1.hdmi-stereo 0"_s));
+        a.setInputVolume(0.9);
+        QTRY_VERIFY(r.calls.contains(u"pactl set-source-volume alsa_input.usb-FDUCE.analog-stereo 90%"_s));
+
+        // the level meter runs only while metering, on the default input
+        QVERIFY(!lv->on);
+        QSignalSpy levelSpy(&a, &AudioBackend::levelChanged);
+        a.setMetering(true);
+        QVERIFY(lv->on);
+        QCOMPARE(lv->source, u"alsa_input.usb-FDUCE.analog-stereo"_s);
+        lv->level(0.8);
+        QCOMPARE(a.inputLevel(), 0.8);
+        lv->level(0.0);
+        QVERIFY(a.inputLevel() > 0 && a.inputLevel() < 0.8);   // slow release
+        a.setMetering(false);
+        QVERIFY(!lv->on);
+        QCOMPARE(a.inputLevel(), 0.0);
+        QVERIFY(levelSpy.count() >= 3);
+
+        // alert preview through the asset pack's file, at the chosen volume/device
+        QTemporaryDir data;
+        qputenv("XDG_DATA_HOME", data.path().toLocal8Bit());
+        QDir().mkpath(data.filePath(u"sounds/shelf/stereo"_s));
+        QFile snd(data.filePath(u"sounds/shelf/stereo/shelf-tink.oga"_s));
+        QVERIFY(snd.open(QIODevice::WriteOnly));
+        snd.close();
+        r.calls.clear();
+        a.playAlert(u"tink"_s, 0.5, u"sink1"_s);
+        QCOMPARE(r.calls.size(), 1);
+        QCOMPARE(r.calls.first(), u"pw-play --volume=0.50 --target=sink1 "_s + snd.fileName());
+        a.playAlert(u"../../x"_s, 1, QString());
+        QCOMPARE(r.calls.size(), 1);
+
+        FakeRunner none;
+        AudioBackend off(&none, std::make_unique<FakeLevel>(), nullptr);
+        QVERIFY(!off.available());
+        off.setOutputVolume(0.5);
+        QTest::qWait(100);
+        QVERIFY(none.calls.isEmpty());
+    }
+
+    void keyboard()
+    {
+        int reconfigures = 0;
+        QTemporaryDir d;
+        QFile lst(d.filePath(u"evdev.lst"_s));
+        QVERIFY(lst.open(QIODevice::WriteOnly));
+        lst.write("! model\n  pc105  Generic 105-key PC\n\n! layout\n  us              English (US)\n  de              German\n\n"
+                  "! variant\n  nodeadkeys      de: German (no dead keys)\n  intl            us: English (US, intl., with dead keys)\n");
+        lst.close();
+        KeyboardBackend k([&] { ++reconfigures; }, false, lst.fileName(), nullptr);
+        // KWin's defaults: repeat on, 25/s, 600 ms
+        QVERIFY(k.repeatEnabled());
+        QCOMPARE(k.rateIndex(), 5);
+        QCOMPARE(k.delayIndex(), 3);
+        k.setRateIndex(6);
+        QCOMPARE(KdeConfig::read(u"kcminputrc"_s, u"Keyboard"_s, u"RepeatRate"_s), u"33"_s);
+        QCOMPARE(k.rateIndex(), 6);
+        k.setRateIndex(0);   // Off
+        QCOMPARE(KdeConfig::read(u"kcminputrc"_s, u"Keyboard"_s, u"KeyRepeat"_s), u"nothing"_s);
+        QVERIFY(!k.repeatEnabled());
+        QCOMPARE(k.rateIndex(), 0);
+        k.setRateIndex(2);
+        QVERIFY(k.repeatEnabled());
+        QCOMPARE(KdeConfig::read(u"kcminputrc"_s, u"Keyboard"_s, u"RepeatRate"_s), u"6"_s);
+        k.setDelayIndex(6);
+        QCOMPARE(KdeConfig::read(u"kcminputrc"_s, u"Keyboard"_s, u"RepeatDelay"_s), u"150"_s);
+        QCOMPARE(reconfigures, 4);
+        k.setDelayIndex(6);   // unchanged: no write, no reconfigure
+        QCOMPARE(reconfigures, 4);
+        KdeConfig::write(u"kcminputrc"_s, u"Keyboard"_s, u"RepeatRate"_s, 24.5, false);   // KDE's own odd values snap
+        QCOMPARE(k.rateIndex(), 5);
+
+        // input sources from kxkbrc, named by evdev.lst
+        QCOMPARE(k.inputSourcesText(), u"U.S."_s);   // no kxkbrc: KWin's us fallback
+        KdeConfig::write(u"kxkbrc"_s, u"Layout"_s, u"LayoutList"_s, u"us,de"_s, false);
+        KdeConfig::write(u"kxkbrc"_s, u"Layout"_s, u"VariantList"_s, u"intl,nodeadkeys"_s, false);
+        QCOMPARE(k.inputSourcesText(), u"English (US, intl., with dead keys), German (no dead keys)"_s);
+        KdeConfig::write(u"kxkbrc"_s, u"Layout"_s, u"Use"_s, false, false);
+        QCOMPARE(k.inputSourcesText(), u"U.S."_s);
+
+        const QString rc = u"[kwin]\n_k_friendly_name=KWin\nExpose=Ctrl+F9,Ctrl+F9,Toggle Present Windows (Current desktop)\n"
+                           u"view_zoom_in=Meta++\\tMeta+=,Meta++\\tMeta+=,Zoom In\nShow Desktop=none,Meta+D,Peek at Desktop\n"
+                           u"[shelf-shell]\nspotlight=Meta+Space,Meta+Space,Spotlight (Search, or Ask)\n"
+                           u"[services][org.kde.konsole.desktop]\n_launch=Ctrl+Alt+T\n"_s;
+        const QVariantList sc = KeyboardBackend::parseShortcuts(rc);
+        QCOMPARE(sc.size(), 4);
+        QCOMPARE(sc[0].toMap()[u"componentName"_s].toString(), u"KWin"_s);
+        QCOMPARE(sc[0].toMap()[u"shortcut"_s].toString(), u"⌃F9"_s);
+        QCOMPARE(sc[1].toMap()[u"shortcut"_s].toString(), u"⌘+"_s);
+        QCOMPARE(sc[2].toMap()[u"description"_s].toString(), u"Spotlight (Search, or Ask)"_s);
+        QCOMPARE(sc[3].toMap()[u"component"_s].toString(), u"org.kde.konsole.desktop"_s);
+        QCOMPARE(sc[3].toMap()[u"shortcut"_s].toString(), u"⌃⌥T"_s);
+        QCOMPARE(KeyboardBackend::nearestIndex(KeyboardBackend::delayStops(), 660), 3);
+    }
+
+    void nightShift()
+    {
+        QStringList calls;
+        QVariantMap live{{u"available"_s, true}, {u"running"_s, false}, {u"currentTemperature"_s, 6500u}};
+        NightShiftBackend n([&](const QString &m, const QVariantList &args) -> QVariantMap {
+            calls << m + (args.isEmpty() ? QString() : u' ' + args.first().toString());
+            return m == u"GetAll" ? live : QVariantMap{{u"ok"_s, true}};
+        }, false, nullptr);
+        QVERIFY(n.live() && n.available());
+        QCOMPARE(n.schedule(), u"off"_s);   // KWin's default
+        QCOMPARE(n.temperature(), 4500);
+        n.setSchedule(u"sunset"_s);
+        QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"NightColor"_s, u"Active"_s), u"true"_s);
+        QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"NightColor"_s, u"Mode"_s), u"DarkLight"_s);
+        QCOMPARE(KdeConfig::read(u"knighttimerc"_s, u"General"_s, u"Source"_s), u"Location"_s);
+        QCOMPARE(n.schedule(), u"sunset"_s);
+        n.setSchedule(u"custom"_s);
+        QCOMPARE(n.schedule(), u"custom"_s);
+        QCOMPARE(KdeConfig::read(u"knighttimerc"_s, u"Times"_s, u"SunsetStart"_s), u"22:00:00"_s);
+        n.setFrom(u"21:30"_s);
+        n.setTo(u"06:45"_s);
+        n.setTo(u"25:00"_s);   // ignored
+        QCOMPARE(n.from(), u"21:30"_s);
+        QCOMPARE(n.to(), u"06:45"_s);
+        QCOMPARE(KdeConfig::read(u"knighttimerc"_s, u"Times"_s, u"SunriseStart"_s), u"06:45:00"_s);
+        n.setSchedule(u"always"_s);
+        QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"NightColor"_s, u"Mode"_s), u"Constant"_s);
+        n.setSchedule(u"off"_s);
+        QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"NightColor"_s, u"Active"_s), u"false"_s);
+        n.setTemperature(3333);
+        QCOMPARE(n.temperature(), 3300);
+        n.setTemperature(100);
+        QCOMPARE(n.temperature(), n.warmest());
+        n.preview(3000);
+        n.stopPreview();
+        QVERIFY(calls.contains(u"preview 3000"_s));
+        QVERIFY(calls.contains(u"stopPreview"_s));
+
+        NightShiftBackend dead([](const QString &, const QVariantList &) { return QVariantMap(); }, false, nullptr);
+        QVERIFY(!dead.live());
+        QVERIFY(dead.available());   // config still editable without KWin
+        dead.preview(3000);          // no KWin: no call
+    }
+
+    void powerAndLock()
+    {
+        QStringList daemons;
+        FakeRunner r;
+        r.programs = {u"powerprofilesctl"_s};
+        r.answers[u"powerprofilesctl get"_s] = {0, u"balanced\n"_s};
+        r.answers[u"powerprofilesctl set power-saver"_s] = {0, QString()};
+        QTemporaryDir sys;
+        QDir().mkpath(sys.filePath(u"BAT0"_s));
+        auto put = [&](const QString &f, const char *v) { QFile x(sys.filePath(f)); QVERIFY(x.open(QIODevice::WriteOnly)); x.write(v); };
+        put(u"BAT0/energy_full"_s, "45000000\n");
+        put(u"BAT0/energy_full_design"_s, "50000000\n");
+        PowerBackend p(&r, [&](const QString &w) { daemons << w; }, false, sys.path(), nullptr);
+        QCOMPARE(p.maximumCapacity(), 90);
+        QVERIFY(p.hasPowerProfiles());
+        QVERIFY(!p.lowPowerMode());
+        r.answers[u"powerprofilesctl get"_s] = {0, u"power-saver\n"_s};
+        p.setLowPowerMode(true);
+        QVERIFY(r.calls.contains(u"powerprofilesctl set power-saver"_s));
+        QVERIFY(p.lowPowerMode());
+
+        // KDE defaults when nothing is set: lock after 5 min, display off after 10, password after 5 s
+        QCOMPARE(p.screenSaverMinutes(), 5);
+        QCOMPARE(p.displayOffMinutes(), 10);
+        QCOMPARE(p.passwordGraceSeconds(), 5);
+        p.setScreenSaverMinutes(0);
+        QCOMPARE(KdeConfig::read(u"kscreenlockerrc"_s, u"Daemon"_s, u"Autolock"_s), u"false"_s);
+        QCOMPARE(p.screenSaverMinutes(), 0);
+        p.setScreenSaverMinutes(20);
+        QCOMPARE(KdeConfig::read(u"kscreenlockerrc"_s, u"Daemon"_s, u"Timeout"_s), u"20"_s);
+        QCOMPARE(p.screenSaverMinutes(), 20);
+        p.setDisplayOffMinutes(30);
+        QCOMPARE(KdeConfig::read(u"powerdevilrc"_s, u"AC/Display"_s, u"TurnOffDisplayIdleTimeoutSec"_s), u"1800"_s);
+        QVERIFY(readAll(m_config.filePath(u"powerdevilrc"_s)).contains(u"[AC][Display]"_s));
+        p.setDisplayOffMinutes(0);
+        QCOMPARE(p.displayOffMinutes(), 0);
+        p.setPasswordGraceSeconds(0);
+        QCOMPARE(p.passwordGraceSeconds(), 0);
+        p.setPasswordGraceSeconds(-1);
+        QCOMPARE(KdeConfig::read(u"kscreenlockerrc"_s, u"Daemon"_s, u"RequirePassword"_s), u"false"_s);
+        QCOMPARE(p.passwordGraceSeconds(), -1);
+        p.setPasswordGraceSeconds(3600);
+        QCOMPARE(p.passwordGraceSeconds(), 3600);
+        QCOMPARE(daemons, (QStringList{u"screensaver"_s, u"screensaver"_s, u"powerdevil"_s, u"powerdevil"_s,
+                                       u"screensaver"_s, u"screensaver"_s, u"screensaver"_s}));
+
+        FakeRunner bare;
+        QTemporaryDir empty;
+        PowerBackend none(&bare, {}, false, empty.path(), nullptr);
+        QVERIFY(!none.hasPowerProfiles());
+        QCOMPARE(none.maximumCapacity(), -1);
+        none.setLowPowerMode(true);
+        QVERIFY(bare.calls.isEmpty());
+    }
+
+    void windowManager()
+    {
+        QStringList calls;
+        WindowManagerBackend w([&](const QString &m, const QString &a) { calls << m + u' ' + a; return 1; }, false, nullptr);
+        QCOMPARE(w.minimizeEffect(), u"scale"_s);   // KWin default: Squash
+        QCOMPARE(w.titlebarDoubleClick(), u"zoom"_s);
+        w.setMinimizeEffect(u"genie"_s);
+        QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"Plugins"_s, u"magiclampEnabled"_s), u"true"_s);
+        QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"Plugins"_s, u"squashEnabled"_s), u"false"_s);
+        QCOMPARE(calls, (QStringList{u"unloadEffect squash"_s, u"loadEffect magiclamp"_s}));
+        QCOMPARE(w.minimizeEffect(), u"genie"_s);
+        w.setMinimizeEffect(u"none"_s);
+        QCOMPARE(w.minimizeEffect(), u"none"_s);
+        w.setTitlebarDoubleClick(u"minimize"_s);
+        QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"Windows"_s, u"TitlebarDoubleClickCommand"_s), u"Minimize"_s);
+        QVERIFY(calls.contains(u"reconfigure "_s));
+        w.setTitlebarDoubleClick(u"none"_s);
+        QCOMPARE(w.titlebarDoubleClick(), u"none"_s);
+        w.setTitlebarDoubleClick(u"shade"_s);   // not offered
+        QCOMPARE(w.titlebarDoubleClick(), u"none"_s);
     }
 };
 

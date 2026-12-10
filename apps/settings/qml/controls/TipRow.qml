@@ -11,6 +11,8 @@ Item {
     property alias icon: row.icon
     property alias iconColor: row.iconColor
     property alias minHeight: row.minHeight
+    property alias indent: row.indent
+    property alias alignTop: row.alignTop
     property bool topSeparator: false
     default property alias trailing: row.trailing
     width: parent ? parent.width : 0

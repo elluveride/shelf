@@ -64,6 +64,27 @@ private Q_SLOTS:
         QCOMPARE(SystemInfo::zoneFromLocaltimeLink(QStringLiteral("../usr/share/zoneinfo/America/Denver")), QStringLiteral("America/Denver"));
         QCOMPARE(SystemInfo::zoneFromLocaltimeLink(QString()), QString());
     }
+    void titlebarDoubleClick()
+    {
+        // ShelfKit's WindowDragArea follows kwinrc [Windows] TitlebarDoubleClickCommand: user file first, then defaults
+        QTemporaryDir home, sys;
+        qputenv("XDG_CONFIG_HOME", home.path().toLocal8Bit());
+        qputenv("XDG_CONFIG_DIRS", sys.path().toLocal8Bit());
+        const AssetPaths paths;
+        QCOMPARE(paths.titlebarDoubleClick(), QStringLiteral("zoom"));   // KWin's default
+        auto write = [](const QString &file, const char *text) {
+            QFile f(file);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(text);
+        };
+        write(sys.filePath(QStringLiteral("kwinrc")), "[Windows]\nTitlebarDoubleClickCommand=Nothing\n");
+        QCOMPARE(paths.titlebarDoubleClick(), QStringLiteral("none"));
+        write(home.filePath(QStringLiteral("kwinrc")), "[Plugins]\nx=1\n[Windows]\nTitlebarDoubleClickCommand=Minimize\n");
+        QCOMPARE(paths.titlebarDoubleClick(), QStringLiteral("minimize"));
+        write(home.filePath(QStringLiteral("kwinrc")), "[Windows]\nTitlebarDoubleClickCommand=Shade\n");
+        QCOMPARE(paths.titlebarDoubleClick(), QStringLiteral("zoom"));
+    }
+
     void wallpapers()
     {
         QTemporaryDir pack, ph;
