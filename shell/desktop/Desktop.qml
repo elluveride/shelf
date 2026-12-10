@@ -22,7 +22,9 @@ Window {
     readonly property real originX: Tokens.widgetsMargin
     readonly property real originY: Tokens.menuBarHeight + Tokens.widgetsTop
     Component.onCompleted: {
-        LayerShell.configure(desk, "shelf-desktop", ["top", "bottom", "left", "right"], -1, "background", "none")
+        // on-demand keyboard: a click on the desktop takes focus from the active window, like clicking the
+        // desktop on macOS makes Finder frontmost (WindowTracker.focusDesktop: menu bar = Finder, full-colour widgets)
+        LayerShell.configure(desk, "shelf-desktop", ["top", "bottom", "left", "right"], -1, "background", "ondemand")
         visible = true
         if (ShellState.demo && primary) Weather.useDemoData()   // --demo screenshots: a recorded forecast
     }
@@ -63,6 +65,7 @@ Window {
                 return
             }
             ShellState.CloseAll()
+            WindowTracker.focusDesktop()
             if (WidgetsModel.editing) WidgetsModel.editing = false   // click the wallpaper = Done
         }
     }
@@ -110,6 +113,7 @@ Window {
                 screenPos: Qt.point(d.x, d.y)
                 editing: WidgetsModel.editing
                 // macOS "Dim widgets on desktop: Automatically": monochrome while an app window is active
+                // (activeAppId is "" while the desktop has focus, WindowTracker.desktopFocused)
                 dimmed: WindowTracker.activeAppId !== "" && !WidgetsModel.editing && WidgetsModel.configuring !== d.uid
                 scale: drag.active ? Tokens.widgetsDragScale : 1
                 Behavior on scale { NumberAnimation { duration: Tokens.popoverDuration } }
@@ -120,7 +124,7 @@ Window {
                 target: null
                 acceptedButtons: Qt.LeftButton
                 onActiveChanged: {
-                    if (active) { settle.stop(); return }
+                    if (active) { settle.stop(); WindowTracker.focusDesktop(); return }
                     const fromX = d.x + shift.x, fromY = d.y + shift.y
                     const c = desk.cellAt(fromX, fromY)
                     dropTarget.visible = false
@@ -150,6 +154,7 @@ Window {
                 acceptedButtons: Qt.LeftButton
                 onTapped: {
                     ShellState.CloseAll()
+                    WindowTracker.focusDesktop()
                     // Shelf has no Notes / Weather app to open: a click edits the note, or sets up Weather
                     if (!WidgetsModel.editing && (d.kind === "notes" || (d.kind === "weather" && !Weather.hasLocation)))
                         d.openEditor()

@@ -87,7 +87,8 @@ void TestWeather::parsesForecast()
     QCOMPARE(f.hourly.size(), 6);
     const QVariantMap h0 = f.hourly.at(0).toMap(), h2 = f.hourly.at(2).toMap(), h5 = f.hourly.at(5).toMap();
     QCOMPARE(h0.value(QStringLiteral("label")).toString(), QStringLiteral("Now"));
-    QCOMPARE(h0.value(QStringLiteral("temp")).toInt(), 44);   // 06:00 44.2
+    QCOMPARE(h0.value(QStringLiteral("temp")).toInt(), 44);   // "Now" = current (43.8), not 06:00's 44.2
+    QCOMPARE(h0.value(QStringLiteral("symbol")).toString(), QStringLiteral("moon.stars.fill"));
     QCOMPARE(h2.value(QStringLiteral("label")).toString(), QStringLiteral("8 AM"));
     QCOMPARE(h2.value(QStringLiteral("symbol")).toString(), QStringLiteral("sun.max.fill"));   // is_day from 08:00
     QCOMPARE(h5.value(QStringLiteral("label")).toString(), QStringLiteral("11 AM"));

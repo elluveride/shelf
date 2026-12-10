@@ -225,6 +225,15 @@ WeatherService::Forecast WeatherService::parseForecast(const QByteArray &json, c
         }
     }
 
+    // "Now" shows the current conditions (the hour's own is_day can lag sunrise / sunset by up to an hour)
+    if (!f.hourly.isEmpty()) {
+        QVariantMap now0 = f.hourly.first().toMap();
+        now0[u"temp"_s] = roundTemp(temp);
+        now0[u"symbol"_s] = symbolFor(code, isDay);
+        now0[u"isDay"_s] = isDay;
+        f.hourly[0] = now0;
+    }
+
     // daily rows from today on
     int today = -1;
     for (int i = 0; i < dTime.size(); ++i)

@@ -97,7 +97,8 @@ Item {
         radius: Tokens.widgetRadius
         color: "transparent"
         border.width: 1
-        border.color: card.dimmed ? Tokens.widgetDimRim : Tokens.widgetCardRim
+        // glass edge: a light rim on tinted / coloured cards (ref 27-gg-nc-widgets), a hairline on white ones
+        border.color: card.dimmed || card.weather ? Tokens.widgetDimRim : Tokens.widgetCardRim
     }
 
     RemoveBadge {

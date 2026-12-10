@@ -412,6 +412,26 @@ Window {
             }
         }
         AppIcon { visible: ki.kind === "system"; anchors.centerIn: parent; size: parent.width * 1.243; name: "activity-monitor" }
+        Rectangle {   // Batteries: green tile, white battery
+            visible: ki.kind === "batteries"
+            anchors.fill: parent; radius: ki.r
+            color: Tokens.widgetBatteryLevel
+            SFSymbol { anchors.centerIn: parent; name: "battery.100"; pointSize: 14; color: Tokens.widgetDimInk }
+        }
+        Rectangle {   // Notes: white tile with a Notes-yellow glyph
+            visible: ki.kind === "notes"
+            anchors.fill: parent; radius: ki.r
+            color: Tokens.widgetCardSolid
+            border.width: 0.5; border.color: Tokens.separator
+            SFSymbol { anchors.centerIn: parent; name: "note.text"; pointSize: 14; color: Tokens.widgetNotesAccent }
+        }
+        Rectangle {   // Photos: white tile, sky-blue photo glyph
+            visible: ki.kind === "photos"
+            anchors.fill: parent; radius: ki.r
+            color: Tokens.widgetCardSolid
+            border.width: 0.5; border.color: Tokens.separator
+            SFSymbol { anchors.centerIn: parent; name: "photo"; pointSize: 14; color: Tokens.widgetRingMemory }
+        }
         Rectangle {
             visible: ki.kind === "weather"
             anchors.fill: parent; radius: ki.r
@@ -419,7 +439,7 @@ Window {
                 GradientStop { position: 0; color: Qt.lighter(Tokens.widgetRingMemory, 1.2) }
                 GradientStop { position: 1; color: Tokens.widgetRingMemory }
             }
-            SFSymbol { anchors.centerIn: parent; name: "cloud.sun"; pointSize: 14; color: "white" }
+            WeatherGlyph { anchors.centerIn: parent; name: "cloud.sun.fill"; pointSize: 14; color: Tokens.widgetDimInk }
         }
     }
 }
