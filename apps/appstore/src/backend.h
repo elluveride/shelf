@@ -1,0 +1,66 @@
+// App Store package backends (IDEA.md 6.7): one interface behind the Get / Open / Update button.
+// FlatpakBackend (libflatpak) does the real work; PackageKitBackend is a stub that reports itself unavailable until
+// PackageKit is installed and a real implementation lands (AUR never appears in the GUI). Tests use a fake.
+//
+// Every call returns immediately; results arrive as signals on the object's (GUI) thread.
+#pragma once
+
+#include <QList>
+#include <QObject>
+#include <QString>
+#include <QStringList>
+
+namespace appstore
+{
+
+struct InstalledApp {
+    QString id;            // org.gimp.GIMP
+    QString ref;           // app/org.gimp.GIMP/x86_64/stable
+    QString origin;        // remote it came from
+    QString installation;  // "user" or "system"
+    QString version;       // appdata version, may be empty
+    quint64 installedSize = 0;
+    bool updateAvailable = false;
+};
+
+struct RemoteInfo {
+    QString name;          // flathub
+    QString installation;  // "user" / "system"
+};
+
+class PackageBackend : public QObject
+{
+    Q_OBJECT
+public:
+    enum class Operation { Install, Update, Uninstall };
+    Q_ENUM(Operation)
+
+    using QObject::QObject;
+    ~PackageBackend() override = default;
+
+    virtual QString name() const = 0;
+    virtual bool available() const = 0;
+    // Why the backend is unavailable (shown in the UI), empty when available
+    virtual QString unavailableReason() const { return {}; }
+
+    // Lists installed apps + update availability; answers with installedListed().
+    virtual void listInstalled() = 0;
+    // Runs one operation; reports progress() and finally finished(). Operations are queued and run one at a time.
+    virtual void start(Operation op, const QString &id, const QString &ref, const QString &remote) = 0;
+    virtual void cancel(const QString &id) { Q_UNUSED(id) }
+    virtual bool launch(const QString &id) = 0;
+    // Refreshes AppStream metadata where that needs no privileges; answers with metadataRefreshed().
+    virtual void refreshMetadata() { Q_EMIT metadataRefreshed(false, QString()); }
+    // Installation roots whose appstream/ directories the catalog reads (newest copy per remote wins).
+    virtual QStringList appstreamRoots() const { return {}; }
+
+Q_SIGNALS:
+    void installedListed(const QList<appstore::InstalledApp> &apps);
+    void progress(const QString &id, double fraction, const QString &status);
+    void finished(const QString &id, bool ok, const QString &error);
+    void metadataRefreshed(bool changed, const QString &error);
+};
+
+} // namespace appstore
+
+Q_DECLARE_METATYPE(appstore::InstalledApp)

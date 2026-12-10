@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=App Store
+GenericName=Software Store
+Comment=Discover, install and update apps
+Exec=shelf-appstore
+TryExec=shelf-appstore
+Icon=system-software-install
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.shelf.appstore
+Categories=Qt;System;PackageManager;
+Keywords=install;software;flatpak;flathub;update;store;

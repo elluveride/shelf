@@ -1,0 +1,40 @@
+{
+  "$comment": "Curated Discover content for shelf-appstore (Flathub ids). Cards whose app isn't in the machine's catalog are skipped, so stale ids only shorten a row. eyebrow/title/subtitle default to nothing/the app name/its summary.",
+  "heroes": [
+    {"id": "org.blender.Blender", "eyebrow": "APPS WE LOVE", "title": "Make Worlds in Blender", "subtitle": "Modelling, sculpting, animation and rendering in one free studio."},
+    {"id": "org.gimp.GIMP", "eyebrow": "MAJOR UPDATE", "title": "GIMP 3 Is Here", "subtitle": "Non-destructive filters, a new UI and better colour management."},
+    {"id": "com.obsproject.Studio", "eyebrow": "GET STARTED", "title": "Go Live With OBS", "subtitle": "Record and stream your screen, camera and games."},
+    {"id": "org.kde.krita", "eyebrow": "APPS WE LOVE", "title": "Paint Without Limits", "subtitle": "A painting app made by artists, for artists."},
+    {"id": "com.valvesoftware.Steam", "eyebrow": "PLAY", "title": "Your Games, On Linux", "subtitle": "Thousands of games run great through Proton."}
+  ],
+  "stories": [
+    {"id": "org.inkscape.Inkscape", "eyebrow": "ESSENTIALS", "title": "Design Like a Pro", "subtitle": "Vector illustration, logos and diagrams."},
+    {"id": "md.obsidian.Obsidian", "eyebrow": "APPS WE LOVE", "title": "A Second Brain for Your Notes", "subtitle": "Link your ideas together in plain Markdown files."},
+    {"id": "org.libreoffice.LibreOffice", "eyebrow": "ESSENTIALS", "title": "The Office Suite You Own", "subtitle": "Documents, spreadsheets and presentations."},
+    {"id": "com.visualstudio.code", "eyebrow": "DEVELOP", "title": "Code Anything", "subtitle": "Extensions for every language and workflow."}
+  ],
+  "shelves": [
+    {"title": "Essential Apps", "ids": ["org.mozilla.firefox", "org.videolan.VLC", "com.spotify.Client", "org.signal.Signal", "com.github.tchx84.Flatseal", "org.telegram.desktop", "com.discordapp.Discord", "org.qbittorrent.qBittorrent", "com.bitwarden.desktop"]},
+    {"title": "Create Something New", "section": "create", "ids": ["org.darktable.Darktable", "org.audacityteam.Audacity", "fr.handbrake.ghb", "com.rawtherapee.RawTherapee", "org.ardour.Ardour", "com.github.PintaProject.Pinta", "org.freecad.FreeCAD", "org.kicad.KiCad", "com.bitwig.BitwigStudio"]},
+    {"title": "Top Games", "section": "play", "ids": ["org.prismlauncher.PrismLauncher", "net.lutris.Lutris", "com.heroicgameslauncher.hgl", "net.supertuxkart.SuperTuxKart", "org.luanti.luanti", "io.openrct2.OpenRCT2", "org.openttd.OpenTTD", "net.veloren.veloren", "org.libretro.RetroArch"]},
+    {"title": "Developer Favourites", "section": "develop", "ids": ["com.vscodium.codium", "dev.zed.Zed", "org.gnome.Builder", "io.github.shiftey.Desktop", "io.podman_desktop.PodmanDesktop", "io.dbeaver.DBeaverCommunity", "org.wireshark.Wireshark", "rest.insomnia.Insomnia", "cc.arduino.IDE2"]}
+  ],
+  "sections": {
+    "create": {
+      "hero": {"id": "org.kde.krita", "eyebrow": "CREATE", "title": "Paint Without Limits", "subtitle": "A painting app made by artists, for artists."},
+      "ids": ["org.blender.Blender", "org.gimp.GIMP", "org.kde.krita", "org.inkscape.Inkscape", "com.obsproject.Studio", "org.darktable.Darktable", "org.audacityteam.Audacity", "fr.handbrake.ghb", "com.rawtherapee.RawTherapee", "org.ardour.Ardour"]
+    },
+    "work": {
+      "hero": {"id": "org.libreoffice.LibreOffice", "eyebrow": "WORK", "title": "The Office Suite You Own", "subtitle": "Documents, spreadsheets and presentations."},
+      "ids": ["org.libreoffice.LibreOffice", "md.obsidian.Obsidian", "org.onlyoffice.desktopeditors", "org.zotero.Zotero", "com.slack.Slack", "us.zoom.Zoom", "com.todoist.Todoist", "io.github.alainm23.planify", "com.github.johnfactotum.Foliate", "org.gnome.Calendar"]
+    },
+    "play": {
+      "hero": {"id": "com.valvesoftware.Steam", "eyebrow": "PLAY", "title": "Your Games, On Linux", "subtitle": "Thousands of games run great through Proton."},
+      "ids": ["com.valvesoftware.Steam", "org.prismlauncher.PrismLauncher", "net.lutris.Lutris", "com.heroicgameslauncher.hgl", "com.usebottles.bottles", "net.supertuxkart.SuperTuxKart", "org.luanti.luanti", "io.openrct2.OpenRCT2", "net.pcsx2.PCSX2", "org.DolphinEmu.dolphin-emu"]
+    },
+    "develop": {
+      "hero": {"id": "com.visualstudio.code", "eyebrow": "DEVELOP", "title": "Code Anything", "subtitle": "Extensions for every language and workflow."},
+      "ids": ["com.visualstudio.code", "com.vscodium.codium", "dev.zed.Zed", "org.gnome.Builder", "com.jetbrains.IntelliJ-IDEA-Community", "com.jetbrains.PyCharm-Community", "com.google.AndroidStudio", "io.github.shiftey.Desktop", "io.podman_desktop.PodmanDesktop", "com.getpostman.Postman"]
+    }
+  }
+}
