@@ -7,9 +7,11 @@ B.ToolTip {
     id: bubble
     delay: Tokens.settingsTipDelayMs
     padding: Tokens.settingsTipPadding
+    // wrap at the max width: the popup sizes itself from contentWidth, not from the label's (unwrapped) implicit width
+    contentWidth: Math.min(metrics.advanceWidth + 1, Tokens.settingsTipMaxWidth)
+    TextMetrics { id: metrics; font: Tokens.subheadlineStyleFont; text: bubble.text }
     contentItem: Text {
         text: bubble.text
-        width: Math.min(implicitWidth, Tokens.settingsTipMaxWidth)
         wrapMode: Text.WordWrap
         font: Tokens.subheadlineStyleFont
         color: Tokens.labelPrimary
