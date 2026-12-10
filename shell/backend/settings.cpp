@@ -22,6 +22,7 @@ ShellSettings::ShellSettings(const QString &file, QObject *parent)
 {
     m_snapshot = snapshot();
     m_lastDark = darkNow();
+    m_lastDnd = doNotDisturbActive();
     // QSettings replaces the file on every write (new inode), which drops a file watch: watch the directory too and
     // re-add the file after each event. Bursts of events (write + rename) collapse into one reload.
     m_debounce.setSingleShot(true);
@@ -32,8 +33,9 @@ ShellSettings::ShellSettings(const QString &file, QObject *parent)
     watch();
     m_autoTimer.setInterval(60 * 1000);
     connect(&m_autoTimer, &QTimer::timeout, this, [this] {
-        if (darkNow() != m_lastDark) {
+        if (darkNow() != m_lastDark || doNotDisturbActive() != m_lastDnd) {
             m_lastDark = darkNow();
+            m_lastDnd = doNotDisturbActive();
             Q_EMIT changed();
         }
     });
@@ -77,6 +79,7 @@ void ShellSettings::reload()
     const bool pinsChanged = now.value(QStringLiteral("Dock/pins")) != m_snapshot.value(QStringLiteral("Dock/pins"));
     m_snapshot = now;
     m_lastDark = darkNow();
+    m_lastDnd = doNotDisturbActive();
     updateAutoTimer();
     if (pinsChanged)
         Q_EMIT dockPinsChanged();
@@ -91,13 +94,14 @@ void ShellSettings::put(const QString &key, const QVariant &value)
     m_s.sync();
     m_snapshot = snapshot();   // our own write: the watcher's reload() then finds nothing new
     m_lastDark = darkNow();
+    m_lastDnd = doNotDisturbActive();
     updateAutoTimer();
     Q_EMIT changed();
 }
 
 void ShellSettings::updateAutoTimer()
 {
-    if (appearance() == u"auto")
+    if (appearance() == u"auto" || focusScheduleEnabled())
         m_autoTimer.start();
     else
         m_autoTimer.stop();
@@ -312,3 +316,92 @@ void ShellSettings::setLockScreenMessage(const QString &message)
     clean.replace(u'\r', u' ');
     put(QStringLiteral("LockScreen/message"), clean.left(120));
 }
+
+// ---------------------------------------------------------------- Accessibility, Focus, Menu Bar, Spotlight
+bool ShellSettings::reduceMotion() const { return m_s.value(QStringLiteral("Accessibility/reduceMotion"), false).toBool(); }
+void ShellSettings::setReduceMotion(bool on) { put(QStringLiteral("Accessibility/reduceMotion"), on); }
+bool ShellSettings::reduceTransparency() const { return m_s.value(QStringLiteral("Accessibility/reduceTransparency"), false).toBool(); }
+void ShellSettings::setReduceTransparency(bool on) { put(QStringLiteral("Accessibility/reduceTransparency"), on); }
+bool ShellSettings::increaseContrast() const { return m_s.value(QStringLiteral("Accessibility/increaseContrast"), false).toBool(); }
+void ShellSettings::setIncreaseContrast(bool on) { put(QStringLiteral("Accessibility/increaseContrast"), on); }
+
+bool ShellSettings::doNotDisturb() const { return m_s.value(QStringLiteral("Focus/doNotDisturb"), false).toBool(); }
+void ShellSettings::setDoNotDisturb(bool on) { put(QStringLiteral("Focus/doNotDisturb"), on); }
+bool ShellSettings::focusScheduleEnabled() const { return m_s.value(QStringLiteral("Focus/scheduleEnabled"), false).toBool(); }
+void ShellSettings::setFocusScheduleEnabled(bool on) { put(QStringLiteral("Focus/scheduleEnabled"), on); }
+
+static bool validHhMm(const QString &s) { return s.size() == 5 && QTime::fromString(s, QStringLiteral("HH:mm")).isValid(); }
+
+QString ShellSettings::focusScheduleFrom() const
+{
+    const QString v = m_s.value(QStringLiteral("Focus/scheduleFrom")).toString();
+    return validHhMm(v) ? v : QStringLiteral("22:00");
+}
+
+void ShellSettings::setFocusScheduleFrom(const QString &hhmm)
+{
+    if (validHhMm(hhmm))
+        put(QStringLiteral("Focus/scheduleFrom"), hhmm);
+}
+
+QString ShellSettings::focusScheduleTo() const
+{
+    const QString v = m_s.value(QStringLiteral("Focus/scheduleTo")).toString();
+    return validHhMm(v) ? v : QStringLiteral("07:00");
+}
+
+void ShellSettings::setFocusScheduleTo(const QString &hhmm)
+{
+    if (validHhMm(hhmm))
+        put(QStringLiteral("Focus/scheduleTo"), hhmm);
+}
+
+bool ShellSettings::inSchedule(const QString &from, const QString &to, QTime time)
+{
+    const QTime f = QTime::fromString(from, QStringLiteral("HH:mm")), t = QTime::fromString(to, QStringLiteral("HH:mm"));
+    if (!f.isValid() || !t.isValid() || f == t)
+        return false;
+    return f < t ? (time >= f && time < t) : (time >= f || time < t);
+}
+
+bool ShellSettings::doNotDisturbActive() const
+{
+    return doNotDisturb()
+        || (focusScheduleEnabled() && inSchedule(focusScheduleFrom(), focusScheduleTo(), QTime::currentTime()));
+}
+
+void ShellSettings::putList(const QString &key, const QString &id, bool remove)
+{
+    QStringList l = m_s.value(key).toStringList();
+    l.removeAll(QString());
+    if (remove)
+        l.removeAll(id);
+    else if (!id.isEmpty() && !l.contains(id))
+        l << id;
+    put(key, l);
+}
+
+QStringList ShellSettings::menuBarHidden() const
+{
+    QStringList l = m_s.value(QStringLiteral("MenuBar/hidden")).toStringList();
+    l.removeAll(QString());
+    return l;
+}
+
+void ShellSettings::setMenuBarShown(const QString &id, bool shown) { putList(QStringLiteral("MenuBar/hidden"), id, shown); }
+
+bool ShellSettings::controlGallerySuggestions() const
+{
+    return m_s.value(QStringLiteral("ControlCenter/gallerySuggestions"), true).toBool();
+}
+
+void ShellSettings::setControlGallerySuggestions(bool on) { put(QStringLiteral("ControlCenter/gallerySuggestions"), on); }
+
+QStringList ShellSettings::spotlightDisabled() const
+{
+    QStringList l = m_s.value(QStringLiteral("Spotlight/disabled")).toStringList();
+    l.removeAll(QString());
+    return l;
+}
+
+void ShellSettings::setSpotlightResultsShown(const QString &id, bool shown) { putList(QStringLiteral("Spotlight/disabled"), id, shown); }

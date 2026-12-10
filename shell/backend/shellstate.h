@@ -104,6 +104,8 @@ public Q_SLOTS:
     Q_SCRIPTABLE void ToggleSpotlight();
     Q_SCRIPTABLE void ShowSpotlight(const QString &query);
     Q_SCRIPTABLE void ToggleControlCenter();
+    // Settings > Menu Bar > "Add Controls…": Control Center opens in edit mode with the controls gallery
+    Q_SCRIPTABLE void EditControlCenter() { setControlCenterOpen(true); Q_EMIT controlCenterEditRequested(); }
     Q_SCRIPTABLE void CloseAll();
     QString openStack() const { return m_openStack; }
     Q_INVOKABLE void openStackAt(const QString &id, qreal x, qreal y);
@@ -150,6 +152,7 @@ public Q_SLOTS:
 
 Q_SIGNALS:
     void glassOffChanged();
+    void controlCenterEditRequested();
     void openStackChanged();
     // a stack option chosen in its Dock menu (key: sort|display|view)
     void stackAction(const QString &id, const QString &key, const QString &value);

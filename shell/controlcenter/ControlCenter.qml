@@ -27,6 +27,8 @@ Window {
 
     Binding { target: CCLayout; property: "columns"; value: Tokens.controlCenterColumns }
     Connections { target: CCLayout; function onItemsChanged() { Qt.callLater(cc.syncBlur) } }
+    // org.shelf.Shell.EditControlCenter (Settings > Menu Bar > Add Controls…)
+    Connections { target: ShellState; function onControlCenterEditRequested() { Qt.callLater(() => CCLayout.editing = true) } }
 
     Component.onCompleted: {
         LayerShell.configure(cc, "shelf-cc", ["top", "bottom", "left", "right"], 0, "overlay", "exclusive")

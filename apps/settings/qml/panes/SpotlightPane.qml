@@ -1,0 +1,69 @@
+import QtQuick
+import ShelfKit
+import ShelfSettings
+
+// Spotlight (Golden Gate): intro card, keyboard shortcut, which kinds of results Shelf's Spotlight shows (live
+// ShellSettings.spotlightDisabled), and KDE's Baloo file index (balooctl6) that file search in Finder uses.
+Column {
+    id: pane
+    property string paneId
+    signal navigate(string target)
+    width: parent ? parent.width : 0
+    spacing: Tokens.settingsGroupGap
+    Component.onCompleted: SpotlightIndex.refresh()
+
+    HeroCard {
+        symbol: "magnifyingglass"; tint: "grey"; title: qsTr("Spotlight")
+        text: qsTr("Spotlight helps you quickly find apps, do calculations and ask Jarvis from anywhere on your computer.")
+    }
+    Group {
+        SettingRow {
+            label: qsTr("Keyboard shortcut")
+            detail: qsTr("Press it anywhere to search, calculate or ask Jarvis.")
+            Text { text: SpotlightIndex.shortcut; font: Tokens.bodyFont; color: Tokens.labelSecondary }
+        }
+    }
+    Group {
+        SettingRow {
+            label: qsTr("Results from Apps")
+            detail: qsTr("Choose which kinds of results appear in Spotlight.")
+        }
+        Repeater {
+            model: [
+                { id: "apps", label: qsTr("Applications"), icon: "app.store", tint: "blue" },
+                { id: "calculator", label: qsTr("Calculator"), icon: "calculator", tint: "grey" },
+                { id: "jarvis", label: qsTr("Ask Jarvis"), icon: "jarvis", tint: "indigo" }
+            ]
+            SettingRow {
+                id: result
+                required property var modelData
+                label: modelData.label; icon: modelData.icon; iconColor: modelData.tint
+                Switch {
+                    checked: !ShellSettings.spotlightDisabled.includes(result.modelData.id)
+                    onToggled: (v) => ShellSettings.setSpotlightResultsShown(result.modelData.id, v)
+                }
+            }
+        }
+    }
+    SectionHeader { text: qsTr("File Indexing") }
+    Group {
+        SettingRow {
+            label: qsTr("Index files for search")
+            detail: {
+                switch (SpotlightIndex.state) {
+                case "running": return SpotlightIndex.summary || qsTr("Baloo is indexing your files.")
+                case "stopped": return qsTr("Indexing is on, but the Baloo indexer isn't running right now.")
+                case "disabled": return qsTr("File contents and names aren't indexed. Finder search scans folders instead.")
+                case "unavailable": return qsTr("Baloo (balooctl6) isn't installed.")
+                case "checking": return qsTr("Checking…")
+                }
+                return qsTr("balooctl6 didn't answer.")
+            }
+            enabled: SpotlightIndex.state !== "unavailable" && !SpotlightIndex.busy
+            Switch {
+                checked: SpotlightIndex.state === "running" || SpotlightIndex.state === "stopped"
+                onToggled: (v) => SpotlightIndex.setIndexingEnabled(v)
+            }
+        }
+    }
+}

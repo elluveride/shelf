@@ -30,16 +30,18 @@ Window {
     // becomes Jarvis's answer card; the pill then takes follow-ups.
     readonly property bool asking: Jarvis.cardOpen
     readonly property var calc: Calc.evaluate(query)
+    // Settings > Spotlight > Search results: kinds the user switched off (apps, calculator, jarvis)
+    readonly property var off: ShellSettings.spotlightDisabled
     readonly property var results: {
         if (asking) return []
         if (!typed) return category ? [] : scopes
         const out = []
-        if (calc !== null) out.push({ kind: "calc", name: Calc.format(calc), detail: "Calculator \u00b7 " + query.trim() + " =" })
-        if (category === "" || category === "apps")
+        if (calc !== null && !off.includes("calculator")) out.push({ kind: "calc", name: Calc.format(calc), detail: "Calculator \u00b7 " + query.trim() + " =" })
+        if ((category === "" || category === "apps") && !off.includes("apps"))
             for (const a of AppsModel.search(query, 6))
                 out.push({ kind: "app", name: a.name, icon: a.icon, appId: a.appId,
                            detail: ["Application", a.category, a.comment].filter((s) => !!s).join(" \u00b7 ") })
-        if (category === "")
+        if (category === "" && !off.includes("jarvis"))
             out.push({ kind: "ask", name: query.trim(), detail: "Ask Jarvis" })
         return out
     }

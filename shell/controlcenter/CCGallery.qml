@@ -30,7 +30,8 @@ Item {
             return [{ title: hits.length ? "Results" : "No Results", ids: hits.map((c) => c.id) }]
         }
         if (category !== "All Controls") return [{ title: category, ids: CCLayout.inCategory(category) }]
-        const out = [{ title: "Suggestions", ids: CCLayout.suggestions() }]
+        // Settings > Menu Bar > "Show suggestions in Control Gallery"
+        const out = ShellSettings.controlGallerySuggestions ? [{ title: "Suggestions", ids: CCLayout.suggestions() }] : []
         for (const c of CCLayout.categories().slice(1)) out.push({ title: c.name, ids: CCLayout.inCategory(c.name) })
         return out
     }

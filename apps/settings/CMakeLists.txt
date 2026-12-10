@@ -2,8 +2,15 @@
 # ShellSettings class (compiled in here, with FolderStack for the Dock stack options), and the running shell picks every change up live (the class watches the file).
 find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 DBus Sql)
 find_package(KF6WindowSystem REQUIRED)
+find_package(KF6Config REQUIRED)
 
 qt_add_executable(shelf-settings src/main.cpp)
+# Backends for Accessibility, Spotlight, Privacy & Security, Users & Groups, Mouse/Trackpad (unit-tested with fakes)
+set(SETTINGS_BACKENDS
+    src/commandrunner.h src/commandrunner.cpp src/kdeconfig.h src/kdeconfig.cpp
+    src/accessibility.h src/accessibility.cpp src/spotlightindex.h src/spotlightindex.cpp
+    src/privacy.h src/privacy.cpp src/users.h src/users.cpp src/inputdevices.h src/inputdevices.cpp
+)
 set(SETTINGS_QML
     Main Sidebar Toolbar Panes.js DisplayLayout.js
     controls/Group controls/SettingRow controls/SectionHeader controls/Switch controls/Slider controls/PopupButton
@@ -11,7 +18,11 @@ set(SETTINGS_QML
     panes/AppearancePane panes/DesktopDockPane panes/WallpaperPane panes/GeneralPane panes/AboutPane
     panes/StoragePane panes/DateTimePane panes/LanguagePane panes/DisplaysPane panes/SoundPane panes/WifiPane
     panes/BluetoothPane panes/NetworkPane panes/NotificationsPane panes/KeyboardPane panes/MenuBarPane
-    panes/BatteryPane panes/GenericPane panes/ClockAppearancePane panes/LockScreenPane panes/JarvisPane
+    panes/BatteryPane panes/ClockAppearancePane panes/LockScreenPane panes/JarvisPane
+    controls/Tip controls/TipBubble controls/TipRow controls/CheckBox controls/Segmented controls/HeroCard controls/DeviceArt
+    panes/AccessibilityPane panes/AccessibilityDisplayPane panes/AccessibilityMotionPane panes/AccessibilityZoomPane
+    panes/SpotlightPane panes/FocusPane panes/FocusDndPane panes/PrivacyPane panes/PrivacyListPane panes/UsersPane
+    panes/MousePane panes/MouseAdvancedPane panes/TrackpadPane
 )
 set(SETTINGS_QML_FILES)
 foreach(f ${SETTINGS_QML})
@@ -32,11 +43,12 @@ qt_add_qml_module(shelf-settings
     SOURCES
         src/systeminfo.h src/systeminfo.cpp
         src/jarvissettings.h src/jarvissettings.cpp
+        ${SETTINGS_BACKENDS}
         ${CMAKE_SOURCE_DIR}/shell/backend/settings.h ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.h ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.cpp
 )
 target_include_directories(shelf-settings PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
-target_link_libraries(shelf-settings PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Sql shelfkit KF6::WindowSystem)
+target_link_libraries(shelf-settings PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Sql shelfkit KF6::WindowSystem KF6::ConfigCore)
 target_compile_definitions(shelf-settings PRIVATE SHELF_VERSION="${PROJECT_VERSION}")
 # libshelfkit exports PROTECTED symbols (Qt reduce-relocations); consumers must not use direct extern access
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
@@ -56,6 +68,17 @@ if(BUILD_TESTING)
         target_compile_options(tst_systeminfo PRIVATE -mno-direct-extern-access)
     endif()
     add_test(NAME settings-systeminfo COMMAND tst_systeminfo)
+    add_executable(tst_settingsbackends tests/tst_settingsbackends.cpp)
+    target_sources(tst_settingsbackends PRIVATE ${SETTINGS_BACKENDS})
+    target_include_directories(tst_settingsbackends PRIVATE src)
+    set_target_properties(tst_settingsbackends PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_settingsbackends PRIVATE Qt6::Test Qt6::Qml Qt6::DBus KF6::ConfigCore)
+    add_test(NAME settings-backends COMMAND tst_settingsbackends)
+    # every pane and sub-pane, dark and light, with and without a mouse+touchpad fixture: zero QML warnings
+    add_test(NAME settings-qml-smoke COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/settings-smoke.sh
+             $<TARGET_FILE:shelf-settings> ${CMAKE_CURRENT_SOURCE_DIR}/tests/input-fixture.json)
+    # no session bus: a stray real D-Bus call would fail instead of reaching the owner's KWin/portal
+    set_tests_properties(settings-backends PROPERTIES ENVIRONMENT "DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent;DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent")
     # Displays pane geometry (DisplayLayout.js: kscreen-doctor JSON, snapping, argument lists). Same lookup as the root
     # CMakeLists (which runs it only after this directory is added).
     find_program(QMLTESTRUNNER_EXECUTABLE NAMES qmltestrunner qmltestrunner6 PATHS /usr/lib/qt6/bin)

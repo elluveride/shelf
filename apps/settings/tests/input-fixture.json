@@ -1,0 +1,43 @@
+{
+  "event4": {
+    "name": "Fixture Mouse",
+    "pointer": true,
+    "touchpad": false,
+    "keyboard": false,
+    "isVirtual": false,
+    "enabled": true,
+    "supportsPointerAcceleration": true,
+    "pointerAcceleration": -0.25,
+    "supportsPointerAccelerationProfileFlat": true,
+    "pointerAccelerationProfileFlat": false,
+    "supportsPointerAccelerationProfileAdaptive": true,
+    "pointerAccelerationProfileAdaptive": true,
+    "supportsNaturalScroll": true,
+    "naturalScroll": true,
+    "supportsLeftHanded": true,
+    "leftHanded": false,
+    "scrollFactor": 1.5,
+    "tapFingerCount": 0
+  },
+  "event7": {
+    "name": "Fixture Touchpad",
+    "pointer": true,
+    "touchpad": true,
+    "keyboard": false,
+    "isVirtual": false,
+    "enabled": true,
+    "supportsPointerAcceleration": true,
+    "pointerAcceleration": 0.25,
+    "supportsNaturalScroll": true,
+    "naturalScroll": true,
+    "tapFingerCount": 3,
+    "tapToClick": true,
+    "supportsClickMethodClickfinger": true,
+    "clickMethodClickfinger": true,
+    "supportsClickMethodAreas": true,
+    "clickMethodAreas": false,
+    "supportsDisableWhileTyping": true,
+    "disableWhileTyping": true,
+    "scrollFactor": 1.5
+  }
+}

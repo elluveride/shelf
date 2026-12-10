@@ -21,8 +21,16 @@ QtObject {
     }
     // No blur from shelf-glass (quality Off): glass tints would sit over sharp window content, so use the
     // Reduce Transparency fills (macOS does the same when it can't blur)
+    // Settings > Accessibility: Reduce transparency (Increase contrast implies it, as on macOS), Reduce motion
     property Binding reduceTransparencyBinding: Binding {
-        target: Tokens; property: "reduceTransparency"; value: ShellState.glassOff
+        target: Tokens; property: "reduceTransparency"
+        value: ShellState.glassOff || ShellSettings.reduceTransparency || ShellSettings.increaseContrast
+    }
+    property Binding reduceMotionBinding: Binding { target: Tokens; property: "reduceMotion"; value: ShellSettings.reduceMotion }
+    property Binding increaseContrastBinding: Binding { target: Tokens; property: "increaseContrast"; value: ShellSettings.increaseContrast }
+    // Settings > Focus / Control Center Focus: banners stay quiet while Do Not Disturb (manual or scheduled) is on
+    property Binding dndBinding: Binding {
+        target: NotificationsModel; property: "doNotDisturb"; value: ShellSettings.doNotDisturbActive
     }
     property Binding glassBinding: Binding {
         target: Tokens; property: "glassOpacity"; when: ShellSettings.glassOpacity >= 0
