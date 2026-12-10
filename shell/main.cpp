@@ -9,12 +9,15 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QPointer>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QTimer>
 
 #include "backend/appmenu.h"
 #include "backend/cclayout.h"
 #include "backend/mainscreen.h"
+#include "backend/screenmodel.h"
 #include "backend/notifications.h"
 #include "backend/shellstate.h"
 #include "backend/widgets.h"
@@ -31,7 +34,17 @@ class LayerConfigurator : public QObject
     Q_OBJECT
 public:
     explicit LayerConfigurator(bool windowed, QObject *parent = nullptr)
-        : QObject(parent), m_windowed(windowed) {}
+        : QObject(parent), m_windowed(windowed)
+    {
+        // A display is going away: hide every Shelf surface on it before Qt moves those windows to another screen
+        // (Qt emits screenRemoved first for exactly this). Re-pinning a still-mapped layer surface to another output
+        // while its QScreen is being torn down crashed the shell (double free) when a monitor was unplugged.
+        connect(qGuiApp, &QGuiApplication::screenRemoved, this, [this](QScreen *gone) {
+            for (const QPointer<QQuickWindow> &w : std::as_const(m_windows))
+                if (w && w->screen() == gone)
+                    w->hide();
+        });
+    }
 
     Q_INVOKABLE void configure(QQuickWindow *w, const QString &scope, const QStringList &edges, int exclusiveZone,
                                const QString &layer, const QString &keyboard, const QVariantMap &margins = {})
@@ -51,10 +64,15 @@ public:
         };
         pin(w->screen());
         // Later screen changes (QML moving a popup to a new main display) apply on the next show: Qt re-creates the
-        // layer surface every time the window is shown. With the position pinned, Qt no longer re-homes it.
+        // layer surface every time the window is shown. Only hidden windows follow; a mapped surface is never moved
+        // (its screen is about to disappear, see the constructor). With the position pinned, Qt doesn't re-home it.
         if (!w->property("_shelfScreenPinned").toBool()) {
             w->setProperty("_shelfScreenPinned", true);
-            connect(w, &QWindow::screenChanged, lw, pin);
+            m_windows.append(w);
+            connect(w, &QWindow::screenChanged, lw, [w, pin](QScreen *s) {
+                if (!w->isVisible())
+                    pin(s);
+            });
         }
         LayerShellQt::Window::Anchors a;
         if (edges.contains(u"top"_s)) a |= LayerShellQt::Window::AnchorTop;
@@ -125,6 +143,7 @@ public:
 
 private:
     bool m_windowed;
+    QList<QPointer<QQuickWindow>> m_windows;   // every configured surface, for screenRemoved
 };
 
 } // namespace
@@ -159,6 +178,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(u"LayerShell"_s, cfg);
     engine.rootContext()->setContextProperty(u"shellWindowed"_s, p.isSet(windowed));
     engine.rootContext()->setContextProperty(u"MainScreen"_s, new MainScreen(&app));
+    engine.rootContext()->setContextProperty(u"ScreenModel"_s, new ScreenModel(&app));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     const qint64 beforeLoad = startup.elapsed();

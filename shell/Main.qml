@@ -47,6 +47,13 @@ QtObject {
 
     // macOS "Main display" = KDE output priority 1 (MainScreen, libkscreen). Popups live there; Qt's first screen is
     // only the order outputs appeared in.
+    function screenNamed(name) {
+        const ss = Qt.application.screens
+        for (let i = 0; i < ss.length; ++i)
+            if (ss[i].name === name)
+                return ss[i]
+        return null
+    }
     readonly property var mainScreen: {
         const ss = Qt.application.screens
         for (let i = 0; i < ss.length; ++i)
@@ -55,16 +62,16 @@ QtObject {
         return ss[0]
     }
     property Instantiator desktops: Instantiator {
-        model: Qt.application.screens
-        delegate: Desktop { required property var modelData; screen: modelData; wallpaper: shell.wallpaper }
+        model: ScreenModel
+        delegate: Desktop { required property string screenName; screen: shell.screenNamed(screenName); wallpaper: shell.wallpaper }
     }
     property Instantiator menuBars: Instantiator {
-        model: Qt.application.screens
-        delegate: MenuBar { required property var modelData; screen: modelData; wallpaper: shell.wallpaper }
+        model: ScreenModel
+        delegate: MenuBar { required property string screenName; screen: shell.screenNamed(screenName); wallpaper: shell.wallpaper }
     }
     property Instantiator docks: Instantiator {
-        model: Qt.application.screens
-        delegate: Dock { required property var modelData; screen: modelData; downloads: shell.downloads }
+        model: ScreenModel
+        delegate: Dock { required property string screenName; screen: shell.screenNamed(screenName); downloads: shell.downloads }
     }
 
     // Dock Stacks (5.2): Downloads, live; its options come from its Dock menu

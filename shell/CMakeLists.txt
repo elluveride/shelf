@@ -10,6 +10,7 @@ qt_add_qml_module(shelf-shell
         backend/notifications.h backend/notifications.cpp
         backend/windows.h backend/windows.cpp
         backend/mainscreen.h backend/mainscreen.cpp
+        backend/screenmodel.h backend/screenmodel.cpp
         backend/appmenu.h backend/appmenu.cpp
         backend/screenshots.h backend/screenshots.cpp
         backend/settings.h backend/settings.cpp
