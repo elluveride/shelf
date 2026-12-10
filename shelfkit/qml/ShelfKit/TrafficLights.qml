@@ -11,11 +11,12 @@ Item {
     signal closeClicked()
     signal minimizeClicked()
     signal zoomClicked(bool option)
-    // How far the close light's hit area reaches left of the group and the lights' reach above it, toward the window
-    // corner. On macOS the corner itself closes: a click left of (or above) the red disc still lands on it instead of
-    // falling through to the window. Windows set these to their lights' inset (Tokens.*TrafficCenter - d / 2).
-    property real leadingReach: Tokens.trafficLightFirstCenterX
-    property real topReach: Tokens.trafficLightCenterY + Tokens.trafficLightSpacing
+    // How far the close light's hit area reaches left of the group and the lights' reach above it. On macOS the
+    // window corner itself closes: a click left of (or above) the red disc lands on it instead of falling through to
+    // a window drag. The default reaches past the window's edges for any inset the lights have (Finder's and Settings'
+    // sit inside floating sidebars); the part outside the window simply never gets input.
+    property real leadingReach: Tokens.trafficLightReach
+    property real topReach: Tokens.trafficLightReach
 
     readonly property real d: Tokens.trafficLightDiameter
     readonly property var stops: Tokens.dark ? Tokens.trafficLightGradientDark : Tokens.trafficLightGradientLight
