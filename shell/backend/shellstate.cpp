@@ -344,11 +344,30 @@ void SystemStatus::runAsync(const QString &program, const QStringList &args, std
 {
     if (!AppsModel::hasExecutable(program))
         return;
+    // One poll per command line at a time: a status tool that hangs must not pile up a new process every 10 s.
+    // (bluetoothctl with no controller/bluetoothd waited forever on its open stdin pipe; after an hour the shell ran
+    // out of file descriptors and Wayland killed it.)
+    const QString key = program + u' ' + args.join(u' ');
+    if (m_running.contains(key))
+        return;
+    m_running.insert(key);
     auto *p = new QProcess(this);
-    connect(p, &QProcess::finished, this, [p, done](int code) {
-        if (code == 0 && done)
+    p->setStandardInputFile(QProcess::nullDevice());   // interactive CLIs (bluetoothctl) exit on EOF instead of waiting
+    auto *watchdog = new QTimer(p);
+    watchdog->setSingleShot(true);
+    connect(watchdog, &QTimer::timeout, p, [p] { p->kill(); });
+    watchdog->start(5000);
+    connect(p, &QProcess::finished, this, [this, p, done, key](int code, QProcess::ExitStatus status) {
+        m_running.remove(key);
+        if (status == QProcess::NormalExit && code == 0 && done)
             done(QString::fromUtf8(p->readAllStandardOutput()));
         p->deleteLater();
+    });
+    connect(p, &QProcess::errorOccurred, this, [this, p, key](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) {
+            m_running.remove(key);
+            p->deleteLater();
+        }
     });
     p->start(program, args);
 }

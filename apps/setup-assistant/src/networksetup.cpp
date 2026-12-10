@@ -86,6 +86,7 @@ QVariantList NetworkSetup::parseWifiList(const QString &out)
 void NetworkSetup::run(const QStringList &args, std::function<void(int, const QString &, const QString &)> done)
 {
     auto *p = new QProcess(this);
+    p->setStandardInputFile(QProcess::nullDevice());   // never wait on stdin
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     env.remove(QStringLiteral("LC_ALL"));
     env.insert(QStringLiteral("LC_MESSAGES"), QStringLiteral("C"));   // states are parsed, so keep them untranslated

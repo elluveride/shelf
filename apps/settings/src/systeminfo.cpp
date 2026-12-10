@@ -269,6 +269,7 @@ void SystemInfo::run(const QString &program, const QStringList &args, const QJSV
 {
     auto *p = new QProcess(this);
     p->setProcessChannelMode(QProcess::SeparateChannels);
+    p->setStandardInputFile(QProcess::nullDevice());   // interactive CLIs (bluetoothctl) would wait on an open stdin forever
     QJSValue cb = callback;
     const bool graphicsProbe = program == u"lspci" && callback.isUndefined();
     connect(p, &QProcess::finished, this, [this, p, cb, graphicsProbe](int code, QProcess::ExitStatus st) mutable {

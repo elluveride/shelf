@@ -3,6 +3,7 @@
 #include <QPointF>
 #include <QVariantList>
 #include <QQmlEngine>
+#include <QSet>
 #include <QTimer>
 #include <QUrl>
 #include <QColor>
@@ -242,6 +243,7 @@ private:
     void readBattery();
     void runAsync(const QString &program, const QStringList &args, std::function<void(const QString &)> done);
     QTimer m_timer;
+    QSet<QString> m_running;   // command lines of polls still running (runAsync)
     bool m_batteryPresent = false, m_charging = false, m_wifiOn = false, m_ethernet = false, m_bt = false;
     int m_battery = 0;
     QString m_ssid;
