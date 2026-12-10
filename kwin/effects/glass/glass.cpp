@@ -13,6 +13,10 @@
       * Quality levels (IDEA.md 8.3): Full / Reduced (one fewer downsample, no edge lens, no noise) / Off, with
         automatic step-down when glass GPU time exceeds the frame budget, measured with GL timer queries, and a
         retry of the next level up after a back-off. Auto stops at Reduced unless even that costs a whole frame.
+      * Cost (tools/dev/glass-bench.sh): the backdrop is copied with a textured draw (glBlitFramebuffer of the output
+        buffer was ~70% of the cost on NVK/Zink), and the blurred chain is cached per surface and view, reused on
+        frames where nothing under the surface changed (prePaintWindow checks the windows below for repaints,
+        moves, restacking and transforms; any doubt re-blurs). GPU time is read from async timestamp queries.
 */
 #include "glass.h"
 
@@ -25,7 +29,10 @@
 #include "opengl/eglcontext.h"
 #include "opengl/glplatform.h"
 #include "opengl/glrendertimequery.h"
+#include "core/outputlayer.h"
 #include "scene/backgroundeffectitem.h"
+#include "scene/scene.h"
+#include "scene/windowitem.h"
 #include "wayland/backgroundeffect_v1.h"
 #include "wayland/layershell_v1.h"
 #include "wayland/surface.h"
@@ -200,6 +207,8 @@ void ShelfGlassEffect::reconfigure(ReconfigureFlags)
     m_probing = false;
     m_legacyTiming = cfg.readEntry("TimingMethod", QString()).toLower() == u"legacy";
     m_blitCopy = cfg.readEntry("CopyMethod", QString()).toLower() == u"blit";
+    m_cache = cfg.readEntry("Cache", true);
+    m_frames.clear();
 
     const QString q = cfg.readEntry("Quality", QStringLiteral("auto")).toLower();
     m_autoQuality = (q == u"auto");
@@ -415,10 +424,15 @@ void ShelfGlassEffect::slotWindowDeleted(EffectWindow *w)
         m_blurChangedConnections.erase(it);
     }
     m_cornerManaged.erase(w);
+    for (auto &[view, f] : m_frames) {
+        f.previous.remove(w);
+        f.current.removeIf([w](const FrameWindow &fw) { return fw.window == w; });
+    }
 }
 
 void ShelfGlassEffect::slotViewRemoved(RenderView *view)
 {
+    m_frames.erase(view);
     for (auto &[w, data] : m_windows) {
         if (auto it = data.render.find(view); it != data.render.end()) {
             effects->makeOpenGLContextCurrent();
@@ -477,7 +491,75 @@ void ShelfGlassEffect::prePaintScreen(ScreenPrePaintData &data)
 {
     m_currentView = data.view;
     m_drewThisFrame = false;
+    if (m_cache) {
+        ViewFrame &f = m_frames[data.view];
+        f.previous.clear();
+        for (const FrameWindow &fw : std::as_const(f.current))
+            f.previous.insert(fw.window, fw);
+        f.current.clear();
+    }
     effects->prePaintScreen(data);
+}
+
+static bool itemTreeHasRepaints(Item *item, RenderView *view)
+{
+    if (item->hasRepaints(view))
+        return true;
+    const auto children = item->childItems();
+    for (Item *child : children)
+        if (itemTreeHasRepaints(child, view))
+            return true;
+    return false;
+}
+
+void ShelfGlassEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data)
+{
+    effects->prePaintWindow(view, w, data); // the rest of the chain first: its masks and repaints count too
+    if (!m_cache)
+        return;
+    ViewFrame &f = m_frames[view];
+    // Glass windows judge their backdrop now: every window below has been through the whole prePaint chain, and the
+    // scene hasn't collected (cleared) the item repaints yet. A window repainting itself doesn't matter.
+    if (auto it = m_windows.find(w); it != m_windows.end())
+        if (auto r = it->second.render.find(view); r != it->second.render.end())
+            r->second.backdropClean = backdropUnchanged(view, w, r->second);
+    WindowItem *item = w->windowItem();
+    f.current.append(FrameWindow{
+        .window = w,
+        .bounds = item ? RectF(item->mapToScene(item->boundingRect())) : w->expandedGeometry(),
+        .mask = data.mask,
+        .repaints = item && itemTreeHasRepaints(item, view),
+    });
+}
+
+// Conservative: any doubt counts as a change. Repaints are known per item, not where, so a window with pending
+// repaints whose bounds (now or last frame) touch the backdrop rect counts as changed.
+bool ShelfGlassEffect::backdropUnchanged(RenderView *view, EffectWindow *w, GlassRenderData &render)
+{
+    const RectF rect = blurRegion(w).boundingRect().translated(w->pos()).adjusted(-1, -1, 1, 1);
+    if (rect.isEmpty())
+        return false;
+    ViewFrame &f = m_frames[view];
+    bool clean = true;
+    if (OutputLayer *layer = view->layer()) // repaints added on the output (effects->addRepaint, full repaints)
+        clean = !layer->deviceRepaints().intersects(view->mapToDeviceCoordinatesAligned(rect));
+    QList<EffectWindow *> below;
+    for (const FrameWindow &fw : std::as_const(f.current)) {
+        const auto prev = f.previous.constFind(fw.window);
+        const bool known = prev != f.previous.cend();
+        if (!fw.bounds.intersects(rect) && !(known && prev->bounds.intersects(rect)))
+            continue;
+        below.append(fw.window);
+        if (!clean)
+            continue;
+        if (fw.repaints || !known || prev->bounds != fw.bounds || prev->repaints
+            || ((fw.mask | prev->mask) & (PAINT_WINDOW_TRANSFORMED | PAINT_SCREEN_TRANSFORMED | PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS)))
+            clean = false;
+    }
+    if (below != render.below) // something appeared, vanished or restacked under the surface
+        clean = false;
+    render.below = std::move(below);
+    return clean;
 }
 
 void ShelfGlassEffect::postPaintScreen()
@@ -843,8 +925,12 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
     if (renderTarget.texture())
         textureFormat = renderTarget.texture()->internalFormat();
 
+    // The blurred chain from an earlier frame is still right if nothing under the backdrop rect changed since
+    // (prePaintWindow proved it this frame) and that blur saw the whole rect.
+    const bool backdropClean = std::exchange(render.backdropClean, false);
     if (render.framebuffers.size() != (m_iterationCount + 1) || render.textures[0]->size() != backgroundRect.size()
         || render.textures[0]->internalFormat() != textureFormat) {
+        render.cacheValid = false;
         render.framebuffers.clear();
         render.textures.clear();
         glClearColor(0, 0, 0, 0);
@@ -869,7 +955,13 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         }
     }
 
-    const Region dirtyRegion = viewport.mapFromDeviceCoordinatesContained(deviceRegion) & backgroundRect;
+    const bool reuse = m_cache && backdropClean && render.cacheValid && render.cachedRect == backgroundRect
+        && deviceRegion != Region::infinite();
+    const Region dirtyRegion = reuse ? Region() : viewport.mapFromDeviceCoordinatesContained(deviceRegion) & backgroundRect;
+    if (!reuse) {
+        render.cachedRect = backgroundRect;
+        render.cacheValid = deviceRegion != Region::infinite() && (Region(backgroundRect) - dirtyRegion).isEmpty();
+    }
     // Copy the backdrop with a textured draw, not glBlitFramebuffer: on NVK/Zink the blit of the output buffer cost
     // ~0.55 ms per glass surface (layout transitions of the whole render target), the draw ~0.03 ms.
     // KWin's own blitFromRenderTarget takes this path for rotated outputs, so it handles every content transform.
@@ -916,35 +1008,38 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
     QMatrix4x4 offscreenProjection;
     offscreenProjection.ortho(QRectF(0.0, 0.0, backgroundRect.width(), backgroundRect.height()));
 
-    ++m_stats.reblurs;
-    // Dual Kawase downsample
-    ShaderManager::instance()->pushShader(m_downsamplePass.shader.get());
-    m_downsamplePass.shader->setUniform(m_downsamplePass.mvpMatrixLocation, offscreenProjection);
-    m_downsamplePass.shader->setUniform(m_downsamplePass.offsetLocation, m_offset);
-    for (size_t i = 1; i < render.framebuffers.size(); ++i) {
-        const auto &read = render.framebuffers[i - 1];
-        const auto &draw = render.framebuffers[i];
-        m_downsamplePass.shader->setUniform(m_downsamplePass.halfpixelLocation,
-                                            QVector2D(0.5 / read->colorAttachment()->width(), 0.5 / read->colorAttachment()->height()));
-        read->colorAttachment()->bind();
-        GLFramebuffer::pushFramebuffer(draw.get());
-        vbo->draw(GL_TRIANGLES, 0, 6);
-    }
-    ShaderManager::instance()->popShader();
+    ++(reuse ? m_stats.cached : m_stats.reblurs);
+    if (!reuse) {
+        // Dual Kawase downsample
+        ShaderManager::instance()->pushShader(m_downsamplePass.shader.get());
+        m_downsamplePass.shader->setUniform(m_downsamplePass.mvpMatrixLocation, offscreenProjection);
+        m_downsamplePass.shader->setUniform(m_downsamplePass.offsetLocation, m_offset);
+        for (size_t i = 1; i < render.framebuffers.size(); ++i) {
+            const auto &read = render.framebuffers[i - 1];
+            const auto &draw = render.framebuffers[i];
+            m_downsamplePass.shader->setUniform(m_downsamplePass.halfpixelLocation,
+                                                QVector2D(0.5 / read->colorAttachment()->width(), 0.5 / read->colorAttachment()->height()));
+            read->colorAttachment()->bind();
+            GLFramebuffer::pushFramebuffer(draw.get());
+            vbo->draw(GL_TRIANGLES, 0, 6);
+        }
+        ShaderManager::instance()->popShader();
 
-    // Dual Kawase upsample (down to level 1; the final upsample happens on screen)
-    ShaderManager::instance()->pushShader(m_upsamplePass.shader.get());
-    m_upsamplePass.shader->setUniform(m_upsamplePass.mvpMatrixLocation, offscreenProjection);
-    m_upsamplePass.shader->setUniform(m_upsamplePass.offsetLocation, m_offset);
-    for (size_t i = render.framebuffers.size() - 1; i > 1; --i) {
-        GLFramebuffer::popFramebuffer();
-        const auto &read = render.framebuffers[i];
-        m_upsamplePass.shader->setUniform(m_upsamplePass.halfpixelLocation,
-                                          QVector2D(0.5 / read->colorAttachment()->width(), 0.5 / read->colorAttachment()->height()));
-        read->colorAttachment()->bind();
-        vbo->draw(GL_TRIANGLES, 0, 6);
+        // Dual Kawase upsample (down to level 1; the final upsample happens on screen)
+        ShaderManager::instance()->pushShader(m_upsamplePass.shader.get());
+        m_upsamplePass.shader->setUniform(m_upsamplePass.mvpMatrixLocation, offscreenProjection);
+        m_upsamplePass.shader->setUniform(m_upsamplePass.offsetLocation, m_offset);
+        for (size_t i = render.framebuffers.size() - 1; i > 1; --i) {
+            GLFramebuffer::popFramebuffer();
+            const auto &read = render.framebuffers[i];
+            m_upsamplePass.shader->setUniform(m_upsamplePass.halfpixelLocation,
+                                              QVector2D(0.5 / read->colorAttachment()->width(), 0.5 / read->colorAttachment()->height()));
+            read->colorAttachment()->bind();
+            vbo->draw(GL_TRIANGLES, 0, 6);
+        }
+        ShaderManager::instance()->popShader();
+        GLFramebuffer::popFramebuffer(); // back to the render target
     }
-    ShaderManager::instance()->popShader();
 
     timerMark(2);
     // On-screen: final upsample + saturation + SDF shape mask + edge lens (Shelf surfaces, Full quality only)
@@ -953,7 +1048,6 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         ShaderManager::instance()->pushShader(o.shader.get());
         QMatrix4x4 projection = viewport.projectionMatrix();
         projection.translate(scaledBackgroundRect.x(), scaledBackgroundRect.y());
-        GLFramebuffer::popFramebuffer();
         const auto &read = render.framebuffers[1];
 
         const bool lens = info.shelfSurface && m_quality == Quality::Full;

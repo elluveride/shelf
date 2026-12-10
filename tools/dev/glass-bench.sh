@@ -6,15 +6,21 @@
 # env: BENCH_QUALITY=full|reduced|auto (default full)  BENCH_SECS=8  BENCH_BACKDROP=moving|static
 #      BENCH_KWINRC='Key=Value\n...' extra [Effect-shelf-glass] entries (e.g. Cache=false, TimingMethod=legacy)
 #      BENCH_SCHEME=dark|light (default dark)
+# surfaces: cc spotlight dock menu nc; dockhover = the pointer sweeps the Dock with magnification on (the surface
+# animates over an unchanging backdrop: the backdrop cache case). BENCH_BACKDROP=static|step|stepclose: see
+# glass-bench-app.sh (step* = a deterministic change under the open surface, for stale-blur checks).
 set -u
 BUILD=$(realpath "${1:-build}"); OUT=$(realpath -m "${2:-$TMPDIR/glass-bench}"); shift 2
 SURF=("$@"); [ ${#SURF[@]} -eq 0 ] && SURF=(cc spotlight dock menu)
 SRC=$(cd "$(dirname "$0")/../.." && pwd)
 Q=${BENCH_QUALITY:-full}; SECS=${BENCH_SECS:-8}; BD=${BENCH_BACKDROP:-moving}; SCHEME=${BENCH_SCHEME:-dark}
 mkdir -p "$OUT"; echo "{" > "$OUT/results.json"; first=1
+FI="$BUILD/bin/shelf-fakeinput"
+[ -x "$FI" ] || bash "$SRC/tools/dev/fakeinput/build.sh" "$FI" > /dev/null
 for s in "${SURF[@]}"; do
   d="$OUT/$s"
-  SHOT_W=${SHOT_W:-1920} SHOT_H=${SHOT_H:-1080} SHOT_KWIN_ARGS=--no-lockscreen \
+  conf=""; [ "$s" = dockhover ] && conf="[Dock]\nmagnification=true"
+  BENCH_FAKEINPUT="$FI" SHOT_SHELLCONF="$conf" SHOT_W=${SHOT_W:-1920} SHOT_H=${SHOT_H:-1080} SHOT_KWIN_ARGS=--no-lockscreen \
   SHOT_KWINRC="[Effect-shelf-glass]\nQuality=$Q\n${BENCH_KWINRC:-}" \
   SHOT_APP_CMD="bash '$SRC/tools/dev/glass-bench-app.sh' '$s' '$d/stats.json' '$SECS' '$BD'" SHOT_APP_WAIT=$((SECS + 5)) \
     bash "$SRC/tools/dev/kwin-shot.sh" "$BUILD" "$d" "$SCHEME-run-bench" > "$d.log" 2>&1

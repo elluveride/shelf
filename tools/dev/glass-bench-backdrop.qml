@@ -3,15 +3,26 @@ import QtQuick.Window
 
 // Backdrop for tools/dev/glass-bench.sh: a screen-sized window that changes under every glass surface on every
 // frame (BENCH_BACKDROP=moving: stripes scroll, a block crosses the screen) or never (static: only the shell's own
-// clock/caret change), so the effect's cost is measured in its worst and its common case.
+// clock/caret change), so the effect's cost is measured in its worst and its common case. step/stepclose: still,
+// then one jump at stepAt (ms) plus a second window ("mover") the bench script slides under the glass.
 Window {
     id: win
     title: "glass-bench backdrop"
     width: Screen.width; height: Screen.height
     flags: Qt.FramelessWindowHint
     visible: true
-    readonly property bool moving: Qt.application.arguments.indexOf("static") < 0
+    readonly property var args: Qt.application.arguments
+    readonly property bool moving: args.indexOf("moving") >= 0
+    readonly property bool stepMode: args.indexOf("step") >= 0 || args.indexOf("stepclose") >= 0
+    readonly property int stepAt: {
+        for (const a of args)
+            if (a.startsWith("stepAt=")) return parseInt(a.slice(7))
+        return 10000
+    }
     property real phase: 0
+    // step modes: one jump of the backdrop (stripes and the block move) at stepAt, the mover closes 800 ms later
+    Timer { interval: win.stepAt; running: win.stepMode; onTriggered: win.phase = 0.62 }
+    Timer { interval: win.stepAt + 800; running: win.args.indexOf("stepclose") >= 0; onTriggered: mover.visible = false }
     NumberAnimation on phase { from: 0; to: 1; duration: 4000; loops: Animation.Infinite; running: win.moving }
 
     Rectangle {
@@ -38,5 +49,17 @@ Window {
         width: win.width * 0.3; height: win.height * 0.84
         radius: 12; color: "#1d6fd8"; border.color: "white"; border.width: 3
         Text { anchors.centerIn: parent; text: "Window"; color: "white"; font.pixelSize: 64; font.bold: true }
+    }
+
+    // step modes: a second real window the bench script slides under the glass surface
+    Window {
+        id: mover
+        title: "glass-bench mover"
+        width: 460; height: 330
+        flags: Qt.FramelessWindowHint
+        visible: win.stepMode
+        color: "#e8323c"
+        Rectangle { anchors.fill: parent; anchors.margins: 30; color: "#ffe14d" }
+        Text { anchors.centerIn: parent; text: "Mover"; font.pixelSize: 72; font.bold: true; color: "#111" }
     }
 }

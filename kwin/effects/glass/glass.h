@@ -33,6 +33,13 @@ struct GlassRenderData
 {
     std::vector<std::unique_ptr<GLTexture>> textures;
     std::vector<std::unique_ptr<GLFramebuffer>> framebuffers;
+
+    // Backdrop cache: the blurred chain is reused while nothing below the surface changed (most frames only the
+    // surface itself, or something above it, repaints: a clock, a hover, Dock magnification).
+    bool cacheValid = false;           // the last re-blur copied the whole backdrop rect
+    Rect cachedRect;                   // backdrop rect it was blurred for
+    bool backdropClean = false;        // this frame: proven unchanged below (set in prePaintWindow, used once)
+    QList<EffectWindow *> below;       // windows under the backdrop rect at the last check, bottom to top
 };
 
 struct GlassWindowData
@@ -101,6 +108,7 @@ public:
 
     void reconfigure(ReconfigureFlags flags) override;
     void prePaintScreen(ScreenPrePaintData &data) override;
+    void prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data) override;
     void postPaintScreen() override;
     bool drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask,
                     const Region &deviceRegion, WindowPaintData &data) override;
@@ -215,6 +223,23 @@ private:
     bool m_timerQueries = false;
     bool m_legacyTiming = false;      // kwinrc TimingMethod=legacy: the old GLRenderTimeQuery path (benchmarks only)
     bool m_blitCopy = false;          // kwinrc CopyMethod=blit: the old glBlitFramebuffer backdrop copy (benchmarks only)
+    bool m_cache = true;              // kwinrc Cache=false: re-blur every painted frame (benchmarks, kill switch)
+
+    // What every window looked like to the scene this frame and last frame (per view), in paint order, so a glass
+    // surface can tell whether anything under its backdrop rect changed: repaints pending on a window's items, a
+    // window that moved, appeared, vanished, restacked or is transformed by an effect.
+    struct FrameWindow {
+        EffectWindow *window;
+        RectF bounds;    // scene bounding rect of the window item tree (shadow, decoration, subsurfaces)
+        int mask;        // final prePaintWindow mask (after every effect in the chain)
+        bool repaints;   // items with pending repaints
+    };
+    struct ViewFrame {
+        QList<FrameWindow> current;
+        QHash<EffectWindow *, FrameWindow> previous;
+    };
+    std::unordered_map<RenderView *, ViewFrame> m_frames;
+    bool backdropUnchanged(RenderView *view, EffectWindow *w, GlassRenderData &render);
     void timerBegin();
     void timerMark(int mark);         // marks skipped by an early return are filled in by timerEnd
     void timerEnd();
