@@ -5,11 +5,14 @@ find_package(KF6WindowSystem REQUIRED)
 find_package(KF6Config REQUIRED)
 
 qt_add_executable(shelf-settings src/main.cpp)
-# Backends for Accessibility, Spotlight, Privacy & Security, Users & Groups, Mouse/Trackpad (unit-tested with fakes)
+# Backends for Accessibility, Spotlight, Privacy & Security, Users & Groups, Mouse/Trackpad, Sound, Keyboard, Night
+# Shift, Lock Screen/Battery power settings and the KWin half of Desktop & Dock (unit-tested with fakes)
 set(SETTINGS_BACKENDS
     src/commandrunner.h src/commandrunner.cpp src/kdeconfig.h src/kdeconfig.cpp
     src/accessibility.h src/accessibility.cpp src/spotlightindex.h src/spotlightindex.cpp
     src/privacy.h src/privacy.cpp src/users.h src/users.cpp src/inputdevices.h src/inputdevices.cpp
+    src/audio.h src/audio.cpp src/keyboard.h src/keyboard.cpp src/nightshift.h src/nightshift.cpp
+    src/power.h src/power.cpp src/windowmanager.h src/windowmanager.cpp
 )
 set(SETTINGS_QML
     Main Sidebar Toolbar Panes.js DisplayLayout.js
@@ -71,8 +74,8 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME settings-systeminfo COMMAND tst_systeminfo)
     add_executable(tst_settingsbackends tests/tst_settingsbackends.cpp)
-    target_sources(tst_settingsbackends PRIVATE ${SETTINGS_BACKENDS})
-    target_include_directories(tst_settingsbackends PRIVATE src)
+    target_sources(tst_settingsbackends PRIVATE ${SETTINGS_BACKENDS} ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp)
+    target_include_directories(tst_settingsbackends PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend)
     set_target_properties(tst_settingsbackends PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_settingsbackends PRIVATE Qt6::Test Qt6::Qml Qt6::DBus KF6::ConfigCore)
     add_test(NAME settings-backends COMMAND tst_settingsbackends)

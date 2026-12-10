@@ -5,7 +5,8 @@
 // Reads/writes one key of a KDE config file in the user's config dir (kcminputrc, kdeglobals, kwinrc,
 // kglobalshortcutsrc), with the cascade KDE apps see (XDG_CONFIG_DIRS defaults included). A write with notify=true
 // also broadcasts KConfig's change signal, the same thing `kwriteconfig6 --notify` does, so KWin and KDE apps
-// re-read the key live. Tests point XDG_CONFIG_HOME at a temp dir and pass notify=false.
+// re-read the key live. Tests point XDG_CONFIG_HOME at a temp dir and pass notify=false. A group "A/B" is the nested
+// group [A][B] (powerdevilrc's [AC][Display]).
 namespace KdeConfig
 {
 QString read(const QString &file, const QString &group, const QString &key, const QString &fallback = {});

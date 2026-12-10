@@ -8,23 +8,33 @@
 namespace KdeConfig
 {
 
+// "AC/Display" -> the nested group [AC][Display] (powerdevilrc)
+static KConfigGroup groupOf(KConfig &c, const QString &path)
+{
+    const QStringList parts = path.split(u'/');
+    KConfigGroup g = c.group(parts.constFirst());
+    for (qsizetype i = 1; i < parts.size(); ++i)
+        g = g.group(parts.at(i));
+    return g;
+}
+
 QString read(const QString &file, const QString &group, const QString &key, const QString &fallback)
 {
     KConfig c(file, KConfig::FullConfig);
-    return c.group(group).readEntry(key, fallback);
+    return groupOf(c, group).readEntry(key, fallback);
 }
 
 bool has(const QString &file, const QString &group, const QString &key)
 {
     KConfig c(file, KConfig::FullConfig);
-    return c.group(group).hasKey(key);
+    return groupOf(c, group).hasKey(key);
 }
 
 void write(const QString &file, const QString &group, const QString &key, const QVariant &value, bool notify)
 {
     KConfig c(file, KConfig::SimpleConfig);   // user file only: never copy cascaded defaults into it
     const KConfig::WriteConfigFlags flags = notify ? (KConfig::Persistent | KConfig::Notify) : KConfig::WriteConfigFlags(KConfig::Persistent);
-    c.group(group).writeEntry(key, value, flags);
+    groupOf(c, group).writeEntry(key, value, flags);
     c.sync();
 }
 
@@ -32,7 +42,7 @@ void remove(const QString &file, const QString &group, const QString &key, bool 
 {
     KConfig c(file, KConfig::SimpleConfig);
     const KConfig::WriteConfigFlags flags = notify ? (KConfig::Persistent | KConfig::Notify) : KConfig::WriteConfigFlags(KConfig::Persistent);
-    c.group(group).deleteEntry(key, flags);
+    groupOf(c, group).deleteEntry(key, flags);
     c.sync();
 }
 

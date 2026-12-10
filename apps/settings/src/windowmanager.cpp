@@ -1,0 +1,88 @@
+#include "windowmanager.h"
+#include "kdeconfig.h"
+
+#include <QDBusConnection>
+#include <QDBusMessage>
+
+using namespace Qt::StringLiterals;
+
+static int kwinCall(const QString &method, const QString &arg)
+{
+    QDBusMessage msg;
+    if (method == u"reconfigure") {
+        msg = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/KWin"_s, u"org.kde.KWin"_s, u"reconfigure"_s);
+    } else {
+        msg = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/Effects"_s, u"org.kde.kwin.Effects"_s, method);
+        msg << arg;
+    }
+    const QDBusMessage r = QDBusConnection::sessionBus().call(msg, QDBus::Block, 2000);
+    if (r.type() != QDBusMessage::ReplyMessage)
+        return -1;
+    return r.arguments().isEmpty() ? 1 : int(r.arguments().constFirst().toBool());
+}
+
+WindowManagerBackend::WindowManagerBackend(QObject *parent)
+    : WindowManagerBackend(kwinCall, true, parent)
+{
+}
+
+WindowManagerBackend::WindowManagerBackend(KWinCall kwin, bool notify, QObject *parent)
+    : QObject(parent), m_kwin(std::move(kwin)), m_notify(notify)
+{
+}
+
+WindowManagerBackend *WindowManagerBackend::create(QQmlEngine *, QJSEngine *)
+{
+    static auto *instance = new WindowManagerBackend;
+    QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
+    return instance;
+}
+
+QString WindowManagerBackend::minimizeEffect() const
+{
+    // KWin's defaults: Squash on, Magic Lamp off
+    if (KdeConfig::read(u"kwinrc"_s, u"Plugins"_s, u"magiclampEnabled"_s, u"false"_s) == u"true")
+        return u"genie"_s;
+    if (KdeConfig::read(u"kwinrc"_s, u"Plugins"_s, u"squashEnabled"_s, u"true"_s) == u"true")
+        return u"scale"_s;
+    return u"none"_s;
+}
+
+void WindowManagerBackend::setMinimizeEffect(const QString &effect)
+{
+    if (!(effect == u"genie" || effect == u"scale" || effect == u"none") || effect == minimizeEffect())
+        return;
+    const bool lamp = effect == u"genie", squash = effect == u"scale";
+    KdeConfig::write(u"kwinrc"_s, u"Plugins"_s, u"magiclampEnabled"_s, lamp, m_notify);
+    KdeConfig::write(u"kwinrc"_s, u"Plugins"_s, u"squashEnabled"_s, squash, m_notify);
+    if (m_kwin) {
+        // unload first: two minimize animations at once fight over the window
+        m_kwin(u"unloadEffect"_s, lamp ? u"squash"_s : u"magiclamp"_s);
+        if (!lamp && !squash)
+            m_kwin(u"unloadEffect"_s, u"squash"_s);
+        if (lamp || squash)
+            m_kwin(u"loadEffect"_s, lamp ? u"magiclamp"_s : u"squash"_s);
+    }
+    Q_EMIT changed();
+}
+
+QString WindowManagerBackend::titlebarDoubleClick() const
+{
+    const QString c = KdeConfig::read(u"kwinrc"_s, u"Windows"_s, u"TitlebarDoubleClickCommand"_s, u"Maximize"_s);
+    if (c == u"Minimize")
+        return u"minimize"_s;
+    if (c == u"Nothing")
+        return u"none"_s;
+    return u"zoom"_s;   // Maximize, and KDE's other actions (Shade, Close, ...) shown as the macOS default
+}
+
+void WindowManagerBackend::setTitlebarDoubleClick(const QString &action)
+{
+    const QString cmd = action == u"minimize" ? u"Minimize"_s : action == u"none" ? u"Nothing"_s : action == u"zoom" ? u"Maximize"_s : QString();
+    if (cmd.isEmpty() || action == titlebarDoubleClick())
+        return;
+    KdeConfig::write(u"kwinrc"_s, u"Windows"_s, u"TitlebarDoubleClickCommand"_s, cmd, m_notify);
+    if (m_kwin)
+        m_kwin(u"reconfigure"_s, QString());
+    Q_EMIT changed();
+}

@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QLocale>
 #include <QProcess>
+#include <QTimer>
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QStorageInfo>
@@ -270,6 +271,10 @@ void SystemInfo::run(const QString &program, const QStringList &args, const QJSV
     auto *p = new QProcess(this);
     p->setProcessChannelMode(QProcess::SeparateChannels);
     p->setStandardInputFile(QProcess::nullDevice());   // interactive CLIs (bluetoothctl) would wait on an open stdin forever
+    auto *watchdog = new QTimer(p);   // a hung tool (PipeWire, NetworkManager stuck) is killed; its callback gets -1
+    watchdog->setSingleShot(true);
+    connect(watchdog, &QTimer::timeout, p, [p] { p->kill(); });
+    watchdog->start(15000);
     QJSValue cb = callback;
     const bool graphicsProbe = program == u"lspci" && callback.isUndefined();
     connect(p, &QProcess::finished, this, [this, p, cb, graphicsProbe](int code, QProcess::ExitStatus st) mutable {
