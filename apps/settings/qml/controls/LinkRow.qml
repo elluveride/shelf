@@ -10,5 +10,5 @@ SettingRow {
     enabled: target !== ""
     clickable: true
     onClicked: link.open(link.target)
-    SFSymbol { name: "chevron.right"; pointSize: 9; color: Tokens.labelTertiary }
+    SFSymbol { name: "chevron.right"; pointSize: Tokens.settingsChevronSize; color: Tokens.labelTertiary }
 }

@@ -26,24 +26,43 @@ Column {
     }
     Component.onCompleted: refresh()
 
+    SectionHeader { text: qsTr("Sound Effects"); first: true }
     Group {
         SettingRow { label: qsTr("Alert sound"); enabled: false; PopupButton { value: qsTr("Tink") } }
+        SettingRow { label: qsTr("Play sound effects through"); enabled: false; PopupButton { value: qsTr("Selected Sound Output Device") } }
+        SettingRow {
+            label: qsTr("Alert volume"); enabled: false
+            Slider { width: Tokens.settingsSliderWidth; value: 1; ticks: [0, 0.2, 0.4, 0.6, 0.8, 1]; leftIcon: "speaker.fill"; rightIcon: "speaker.wave.3.fill" }
+        }
         SettingRow { label: qsTr("Play sound on startup"); enabled: false; Switch { checked: false } }
         SettingRow { label: qsTr("Play user interface sound effects"); enabled: false; Switch { checked: true } }
+        SettingRow { label: qsTr("Play feedback when volume is changed"); enabled: false; Switch { checked: false } }
     }
     SectionHeader { text: qsTr("Output & Input") }
     Group {
-        SettingRow {
-            label: qsTr("Output device")
-            enabled: pane.available
-            Text { text: pane.device !== "" ? pane.device : (pane.available ? qsTr("Default") : qsTr("Not available")); font: Tokens.bodyFont; color: Tokens.labelSecondary }
+        Item {
+            width: parent.width; height: Tokens.settingsSegmentHeight + 2 * Tokens.settingsGroupPadding
+            SegmentedControl {
+                x: Tokens.settingsGroupPadding; y: Tokens.settingsGroupPadding
+                width: parent.width - 2 * x
+                model: [qsTr("Output"), qsTr("Input")]
+                currentIndex: 0
+                // only the output side is wired (wpctl default sink); Input stays unselectable
+            }
         }
+        SettingRow {
+            label: pane.device !== "" ? pane.device : (pane.available ? qsTr("Default") : qsTr("No output device"))
+            enabled: pane.available
+            Text { text: qsTr("Default"); font: Tokens.bodyFont; color: Tokens.labelSecondary }
+        }
+    }
+    Group {
         SettingRow {
             label: qsTr("Output volume")
             enabled: pane.available
             detail: pane.available ? "" : qsTr("PipeWire (wpctl) isn't answering, so volume can't be changed here.")
             Slider {
-                width: 220
+                width: Tokens.settingsSliderWidth
                 value: pane.volume
                 leftIcon: "speaker.fill"; rightIcon: "speaker.wave.3.fill"
                 onMoved: (v) => { pane.volume = v; SystemInfo.run("wpctl", ["set-volume", "@DEFAULT_AUDIO_SINK@", v.toFixed(2)], null) }

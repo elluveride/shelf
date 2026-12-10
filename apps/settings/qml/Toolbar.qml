@@ -25,7 +25,7 @@ Rectangle {
         border.color: Tokens.settingsSearchStroke
         Rectangle {   // soft drop shadow of the glass capsule
             z: -1; x: 0; y: 2; width: parent.width; height: parent.height; radius: parent.radius
-            color: Qt.rgba(0, 0, 0, Tokens.dark ? 0.25 : 0.06)
+            color: Tokens.settingsNavShadow
         }
         Rectangle {
             anchors.centerIn: parent

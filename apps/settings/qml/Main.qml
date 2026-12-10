@@ -76,6 +76,7 @@ Window {
     Shortcut { sequences: [StandardKey.Close, "Ctrl+Q", "Meta+Q", "Meta+W"]; onActivated: win.close() }
     Shortcut { sequences: ["Meta+[", "Alt+Left"]; onActivated: win.back() }
     Shortcut { sequences: ["Meta+]", "Alt+Right"]; onActivated: win.forward() }
+    Shortcut { sequences: [StandardKey.Find, "Meta+F"]; onActivated: sidebar.focusSearch() }
 
     Rectangle {
         id: body
@@ -126,7 +127,7 @@ Window {
             radius: Tokens.windowRadius
             color: "transparent"
             border.width: 1
-            border.color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
+            border.color: Tokens.settingsOutline
         }
         MouseArea {   // height is resizable (width is fixed, as on macOS)
             anchors.bottom: parent.bottom

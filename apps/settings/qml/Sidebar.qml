@@ -4,6 +4,9 @@ import ShelfSettings
 import "Panes.js" as Panes
 
 // Golden Gate sidebar: edge to edge under the traffic lights, search field, account row, pane list in blocks.
+// The account row scrolls with the list, and the list slides under the (translucent) search band like macOS.
+// Keys: Up/Down walk the panes (and open them, as macOS does), Cmd+F focuses the search field, Down/Return in the
+// field moves into the results, Escape clears it.
 Rectangle {
     id: sidebar
     required property var window
@@ -12,7 +15,128 @@ Rectangle {
     bottomLeftRadius: Tokens.windowRadius
     readonly property string selectedId: window.current ? (window.current.parent || window.current.id) : ""
     readonly property var rows: Panes.filter(window.query, SystemInfo.hasBattery)
+    readonly property real bandHeight: Tokens.settingsSearchTop + Tokens.settingsSearchHeight
 
+    function focusSearch() {
+        field.forceActiveFocus()
+        field.selectAll()
+    }
+    function indexOf(id) {
+        for (let i = 0; i < rows.length; ++i)
+            if (rows[i].id === id)
+                return i
+        return -1
+    }
+    function step(delta) {
+        if (!rows.length)
+            return
+        const i = indexOf(selectedId)
+        const n = i < 0 ? (delta > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, i + delta))
+        window.openPane(rows[n].id)
+        list.positionViewAtIndex(n, ListView.Contain)
+    }
+
+    ListView {
+        id: list
+        anchors.fill: parent
+        topMargin: sidebar.bandHeight
+        bottomMargin: Tokens.settingsRowInset
+        clip: true
+        focus: true
+        activeFocusOnTab: true
+        boundsBehavior: Flickable.StopAtBounds
+        reuseItems: true
+        model: sidebar.rows
+        Keys.onUpPressed: sidebar.step(-1)
+        Keys.onDownPressed: sidebar.step(1)
+        header: Item {   // the local user (Shelf has no cloud account); scrolls away with the list
+            width: list.width
+            height: Tokens.settingsListTop - sidebar.bandHeight
+            visible: sidebar.window.query === ""
+            Rectangle {
+                id: avatar
+                x: Tokens.settingsAvatarX
+                y: Tokens.settingsAccountTop - sidebar.bandHeight + (Tokens.settingsAccountHeight - height) / 2
+                width: Tokens.settingsAvatar; height: width; radius: width / 2
+                clip: true
+                gradient: Gradient {
+                    GradientStop { position: 0; color: Qt.lighter(Tokens.settingsIconGrey, 1.15) }
+                    GradientStop { position: 1; color: Tokens.settingsIconGrey }
+                }
+                Text {
+                    visible: face.status !== Image.Ready
+                    anchors.centerIn: parent
+                    text: SystemInfo.userName.split(" ").map(w => w.charAt(0)).join("").slice(0, 2).toUpperCase()
+                    font: Tokens.title3StyleEmphasizedFont
+                    color: Tokens.settingsLabelOnAccent
+                }
+                Image {
+                    id: face
+                    anchors.fill: parent
+                    source: SystemInfo.avatar
+                    sourceSize: Qt.size(width * 2, height * 2)
+                    fillMode: Image.PreserveAspectCrop
+                    visible: status === Image.Ready
+                }
+            }
+            Column {
+                x: avatar.x + avatar.width + Tokens.settingsAccountTextGap
+                anchors.verticalCenter: avatar.verticalCenter
+                width: parent.width - x - Tokens.settingsRowInset
+                Text { width: parent.width; text: SystemInfo.userName; font: Tokens.emphasizedFont; color: Tokens.labelPrimary; elide: Text.ElideRight }
+                Text { width: parent.width; text: qsTr("Local Account"); font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary }
+            }
+        }
+        delegate: Item {
+            id: rowItem
+            required property var modelData
+            readonly property bool selected: modelData.id === sidebar.selectedId
+            width: list.width
+            height: Tokens.settingsRowHeight + (modelData.gap ? Tokens.settingsSectionGap : 0)
+            Rectangle {
+                visible: rowItem.selected
+                x: Tokens.settingsRowInset
+                y: parent.height - height
+                width: parent.width - 2 * Tokens.settingsRowInset
+                height: Tokens.settingsRowHeight
+                radius: Tokens.settingsRowRadius
+                // macOS greys the selection out while the sidebar doesn't have focus (search field typing)
+                color: sidebar.window.active ? Qt.tint(Tokens.accent, Tokens.settingsSidebarSelectionShade) : Tokens.settingsSidebarSelectionInactive
+            }
+            PaneIcon {
+                x: Tokens.settingsIconX
+                y: parent.height - Tokens.settingsRowHeight + (Tokens.settingsRowHeight - height) / 2
+                symbol: rowItem.modelData.icon
+                tint: rowItem.modelData.tint
+            }
+            Text {
+                x: Tokens.settingsLabelX
+                y: parent.height - Tokens.settingsRowHeight + (Tokens.settingsRowHeight - height) / 2
+                width: parent.width - x - Tokens.settingsRowInset
+                text: rowItem.modelData.title
+                font: rowItem.selected ? Tokens.emphasizedFont : Tokens.bodyFont
+                color: rowItem.selected && sidebar.window.active ? Tokens.settingsLabelOnAccent : Tokens.settingsSidebarLabel
+                elide: Text.ElideRight
+            }
+            TapHandler {
+                onTapped: {
+                    list.forceActiveFocus()
+                    sidebar.window.openPane(rowItem.modelData.id)
+                }
+            }
+        }
+    }
+
+    // Translucent band behind the traffic lights and the search field; the list slides under it.
+    Rectangle {
+        width: parent.width; height: sidebar.bandHeight + Tokens.settingsSearchBandFade
+        topLeftRadius: Tokens.windowRadius
+        gradient: Gradient {
+            GradientStop { position: 0; color: Tokens.settingsSearchBand }
+            GradientStop { position: sidebar.bandHeight / (sidebar.bandHeight + Tokens.settingsSearchBandFade); color: Tokens.settingsSearchBand }
+            GradientStop { position: 1; color: Qt.rgba(Tokens.settingsSearchBand.r, Tokens.settingsSearchBand.g, Tokens.settingsSearchBand.b, 0) }
+        }
+    }
     WindowDragArea {
         window: sidebar.window
         zoomOnDoubleClick: false
@@ -33,121 +157,45 @@ Rectangle {
         radius: height / 2
         color: Tokens.settingsSearchField
         border.width: 1
-        border.color: field.activeFocus ? Tokens.accent : Tokens.settingsSearchStroke
+        border.color: Tokens.settingsSearchStroke
+        Rectangle {   // glass rim: bright top and bottom edges inside the stroke
+            anchors.fill: parent; anchors.margins: 1
+            radius: height / 2
+            color: "transparent"
+            border.width: 1
+            border.color: Tokens.settingsSearchHighlight
+        }
+        FocusRing { target: field; targetRadius: -1 }
         SFSymbol {
             id: glass
-            x: 9; anchors.verticalCenter: parent.verticalCenter
-            name: "magnifyingglass"; pointSize: 11; color: Tokens.labelSecondary
+            x: Tokens.settingsSearchGlyphX; anchors.verticalCenter: parent.verticalCenter
+            name: "magnifyingglass"; pointSize: Tokens.settingsSearchGlyph; color: Tokens.labelSecondary
         }
         TextInput {
             id: field
-            x: glass.x + glass.width + 5
-            width: parent.width - x - 10
+            x: glass.x + glass.width + Tokens.settingsSearchTextGap
+            width: parent.width - x - Tokens.settingsSearchGlyphX
             anchors.verticalCenter: parent.verticalCenter
             font: Tokens.bodyFont
             color: Tokens.labelPrimary
             selectionColor: Tokens.accent
+            selectedTextColor: Tokens.settingsLabelOnAccent
             clip: true
+            activeFocusOnTab: true
             onTextChanged: sidebar.window.query = text
-            Keys.onEscapePressed: text = ""
-            Keys.onReturnPressed: if (sidebar.rows.length) sidebar.window.openPane(sidebar.rows[0].id)
+            Keys.onEscapePressed: { text = ""; list.forceActiveFocus() }
+            Keys.onDownPressed: list.forceActiveFocus()
+            Keys.onReturnPressed: {
+                if (sidebar.rows.length)
+                    sidebar.window.openPane(sidebar.rows[0].id)
+                list.forceActiveFocus()
+            }
             Text {
                 visible: field.text === ""
                 text: qsTr("Search")
                 font: Tokens.bodyFont
                 color: Tokens.labelSecondary
             }
-        }
-    }
-
-    // Account row: the local user (Shelf has no cloud account)
-    Item {
-        y: Tokens.settingsAccountTop
-        width: parent.width; height: Tokens.settingsAccountHeight
-        Rectangle {
-            id: avatar
-            x: Tokens.settingsIconX - 2
-            anchors.verticalCenter: parent.verticalCenter
-            width: Tokens.settingsAvatar; height: width; radius: width / 2
-            clip: true
-            gradient: Gradient {
-                GradientStop { position: 0; color: Qt.lighter(Tokens.settingsIconGrey, 1.15) }
-                GradientStop { position: 1; color: Tokens.settingsIconGrey }
-            }
-            Text {
-                visible: face.status !== Image.Ready
-                anchors.centerIn: parent
-                text: SystemInfo.userName.split(" ").map(w => w.charAt(0)).join("").slice(0, 2).toUpperCase()
-                font: Tokens.title3StyleEmphasizedFont
-                color: "white"
-            }
-            Image {
-                id: face
-                anchors.fill: parent
-                source: SystemInfo.avatar
-                sourceSize: Qt.size(width * 2, height * 2)
-                fillMode: Image.PreserveAspectCrop
-                visible: status === Image.Ready
-            }
-        }
-        Column {
-            x: avatar.x + avatar.width + 9
-            anchors.verticalCenter: parent.verticalCenter
-            width: parent.width - x - 10
-            Text { width: parent.width; text: SystemInfo.userName; font: Tokens.emphasizedFont; color: Tokens.labelPrimary; elide: Text.ElideRight }
-            Text { width: parent.width; text: qsTr("Local Account"); font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary }
-        }
-    }
-
-    ListView {
-        id: list
-        y: Tokens.settingsListTop
-        width: parent.width
-        height: parent.height - y
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        model: sidebar.rows
-        delegate: Item {
-            id: rowItem
-            required property var modelData
-            readonly property bool selected: modelData.id === sidebar.selectedId
-            width: list.width
-            height: Tokens.settingsRowHeight + (modelData.gap ? Tokens.settingsSectionGap : 0)
-            Rectangle {
-                visible: rowItem.selected
-                x: Tokens.settingsRowInset
-                y: parent.height - height
-                width: parent.width - 2 * Tokens.settingsRowInset
-                height: Tokens.settingsRowHeight
-                radius: Tokens.settingsRowRadius
-                color: Tokens.accent
-            }
-            Rectangle {
-                visible: hover.hovered && !rowItem.selected
-                x: Tokens.settingsRowInset
-                y: parent.height - height
-                width: parent.width - 2 * Tokens.settingsRowInset
-                height: Tokens.settingsRowHeight
-                radius: Tokens.settingsRowRadius
-                color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.04)
-            }
-            PaneIcon {
-                x: Tokens.settingsIconX
-                y: parent.height - Tokens.settingsRowHeight + (Tokens.settingsRowHeight - height) / 2
-                symbol: rowItem.modelData.icon
-                tint: rowItem.modelData.tint
-            }
-            Text {
-                x: Tokens.settingsLabelX
-                y: parent.height - Tokens.settingsRowHeight + (Tokens.settingsRowHeight - height) / 2
-                width: parent.width - x - Tokens.settingsRowInset
-                text: rowItem.modelData.title
-                font: rowItem.selected ? Tokens.emphasizedFont : Tokens.bodyFont
-                color: rowItem.selected ? "white" : Tokens.labelPrimary
-                elide: Text.ElideRight
-            }
-            HoverHandler { id: hover }
-            TapHandler { onTapped: sidebar.window.openPane(rowItem.modelData.id) }
         }
     }
 }

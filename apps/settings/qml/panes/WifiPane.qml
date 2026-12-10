@@ -28,11 +28,14 @@ Column {
 
     Group {
         SettingRow {
+            header: true
             label: qsTr("Wi-Fi")
             icon: "wifi"; iconColor: "blue"
             enabled: pane.hasNm
-            detail: pane.hasNm ? "" : qsTr("NetworkManager (nmcli) isn't installed, so Shelf can't control Wi-Fi.")
+            detail: pane.hasNm ? qsTr("Set up Wi-Fi to wirelessly connect your computer to the internet. Turn on Wi-Fi, then choose a network to join.")
+                               : qsTr("NetworkManager (nmcli) isn't installed, so Shelf can't control Wi-Fi.")
             Switch {
+                large: true
                 checked: pane.on
                 onToggled: (v) => SystemInfo.run("nmcli", ["radio", "wifi", v ? "on" : "off"], () => pane.refresh())
             }
