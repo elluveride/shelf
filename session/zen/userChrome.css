@@ -20,6 +20,10 @@
    * For a compact 32 pt band like a plain title bar, set both to 32px / 16px in your own userChrome.css. */
   --shelf-toolbar-band: 52px;
   --shelf-light-first-center: 26px;
+  /* Zen 1.25's sidebar row comes out centred 3.3 px above the band's centre line on a real Shelf session (the
+   * --zen-toolbar-height override below doesn't reach it); top padding in the hit cells pushes the discs down by
+   * half of it while the cells still reach the window's top edge. */
+  --shelf-light-nudge-y: 7px;
   --shelf-ui-font: "SF Pro Text", "SF Pro", -apple-system, system-ui, sans-serif;
   /* = tokens.json shape.windowRadius, the radius shelf-glass clips client-side-decorated windows to
    * (tools/tests/test_shelf_zen.py checks that this file agrees with tokens.json) */
@@ -105,7 +109,8 @@
   margin-inline-start: 0 !important;
   margin-inline-end: auto !important;
   width: fit-content !important;
-  padding: 0 10px 0 0 !important;      /* at least ~10 pt between the zoom light and the next button */
+  /* at least ~10 pt between the zoom light and the next button (the zoom cell already reaches half a gap past it) */
+  padding: 0 calc(10px - (var(--shelf-light-pitch) - var(--shelf-light-size)) / 2) 0 0 !important;
   align-items: center !important;
   -moz-window-dragging: no-drag;
 }
@@ -115,10 +120,10 @@
   display: flex !important;
   flex-direction: row !important;
   align-items: center !important;
-  gap: calc(var(--shelf-light-pitch) - var(--shelf-light-size)) !important;
+  align-self: stretch !important;
+  gap: 0 !important;
   margin: 0 !important;
-  /* the sidebar starts --zen-toolbox-padding in from the window edge */
-  padding: 0 0 0 calc(var(--shelf-light-first-center) - var(--shelf-light-size) / 2 - var(--zen-toolbox-padding, 0px)) !important;
+  padding: 0 !important;
 }
 
 /* The top row becomes a Golden Gate toolbar band, so the lights and back/forward share its centre line (26 pt).
@@ -140,17 +145,23 @@
 :root[sizemode="maximized"] .titlebar-button.titlebar-max,
 :root:not([sizemode="maximized"]) .titlebar-button.titlebar-restore { display: none !important; }
 
+/* Hit cells, not discs: each button is one pitch wide and the full row tall with its disc centred, so the lights tile
+ * with no dead gaps between them, and the close cell also takes the strip from the sidebar's edge to the red disc
+ * (on macOS the window corner closes; a click just left of or above a disc must not fall through to a window drag). */
 .titlebar-button {
   appearance: none !important;
   box-sizing: content-box !important;
-  width: var(--shelf-light-size) !important;
-  height: var(--shelf-light-size) !important;
+  width: var(--shelf-light-pitch) !important;
+  height: auto !important;
+  align-self: stretch !important;
+  justify-content: center !important;
+  align-items: center !important;
   min-width: 0 !important;
   min-height: 0 !important;
   margin: 0 !important;
-  padding: 0 !important;
+  padding: var(--shelf-light-nudge-y) 0 0 0 !important;
   border: 0 !important;
-  border-radius: 50% !important;
+  border-radius: 0 !important;
   background-color: transparent !important;
   opacity: 1 !important;
   --shelf-top: var(--shelf-close-top);
@@ -161,6 +172,10 @@
   --shelf-arc-top: var(--shelf-close-arc-top, transparent);
   --shelf-arc-bottom: var(--shelf-close-arc-bottom, transparent);
   --shelf-glyph: var(--shelf-close-glyph);
+}
+.titlebar-button.titlebar-close {
+  /* the sidebar starts --zen-toolbox-padding in from the window edge; the disc centre lands on first-center */
+  padding-inline-start: calc(var(--shelf-light-first-center) - var(--shelf-light-pitch) / 2 - var(--zen-toolbox-padding, 0px)) !important;
 }
 .titlebar-min {
   --shelf-top: var(--shelf-min-top); --shelf-mid: var(--shelf-min-mid); --shelf-bottom: var(--shelf-min-bottom); --shelf-rim: var(--shelf-min-rim);
