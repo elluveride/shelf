@@ -124,5 +124,9 @@ async def serve(make_engine) -> int:
         return 1
     print(f"shelf-agent: serving {DBUS_NAME} at {DBUS_PATH}", flush=True)
     asyncio.ensure_future(iface._refresh_status())
-    await bus.wait_for_disconnect()
+    try:
+        await bus.wait_for_disconnect()
+    finally:
+        for cid in list(iface.engine.turns):   # SIGTERM: stop answers cleanly (pending sheets count as Don't Allow)
+            iface.engine.cancel(cid)
     return 0

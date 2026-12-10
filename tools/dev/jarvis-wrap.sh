@@ -1,0 +1,30 @@
+#!/bin/bash
+# SHELL_WRAP for tools/dev/kwin-shot.sh: runs the mock Messages API (agent/tests/mock_api.py, keyword-driven demo
+# replies) and the installed shelf-agent in --dry-run inside the scenario's private D-Bus session, then the shell.
+# No real API, no real key (SHELF_AGENT_FAKE_KEY only works against a loopback API), nothing consequential runs.
+#   SHELL_WRAP="bash tools/dev/jarvis-wrap.sh" tools/dev/kwin-shot.sh build OUT "dark-jarvis:What's a good 5K warm-up?"
+#   ... "dark-jarvis:Clean up the old screenshots on my Desktop"     (consequential -> confirmation sheet)
+# Without the wrapper the same scenario shows the card's "Jarvis isn't running" state.
+set -u
+SRC=$(cd "$(dirname "$0")/../.." && pwd)
+SHELL_BIN=$1
+PREFIX=$(dirname "$(dirname "$SHELL_BIN")")
+LOG=${XDG_RUNTIME_DIR:-/tmp}
+PORT=${JARVIS_MOCK_PORT:-$((20000 + RANDOM % 20000))}
+PY=python3
+python3 -c 'import dbus_next' 2>/dev/null || PY="$SRC/.venv/bin/python"   # dev venv (uv) when python-dbus-next isn't installed
+
+python3 "$SRC/agent/tests/mock_api.py" --port "$PORT" --delay "${JARVIS_MOCK_DELAY:-0.03}" > "$LOG/jarvis-mock.log" 2>&1 &
+MP=$!
+XDG_DATA_HOME="$LOG/agent-data" SHELF_AGENT_FAKE_KEY=sk-mock-harness \
+  "$PY" "$PREFIX/bin/shelf-agent" --api-base "http://127.0.0.1:$PORT" --dry-run > "$LOG/jarvis-agent.log" 2>&1 &
+AP=$!
+for _ in $(seq 50); do
+  gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+    --method org.freedesktop.DBus.NameHasOwner org.shelf.Agent1 2>/dev/null | grep -q true && break
+  sleep 0.1
+done
+"$@" &
+SP=$!
+trap 'kill $SP $AP $MP 2>/dev/null' TERM INT EXIT
+wait $SP

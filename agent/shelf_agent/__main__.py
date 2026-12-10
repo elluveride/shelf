@@ -69,6 +69,11 @@ def main(argv=None) -> int:
     except asyncio.CancelledError:
         return 0
     finally:
+        pending = [t for t in asyncio.all_tasks(loop) if not t.done()]
+        for t in pending:
+            t.cancel()
+        if pending:
+            loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
         loop.close()
 
 

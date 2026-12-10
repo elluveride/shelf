@@ -99,6 +99,15 @@ class SpendCap(unittest.TestCase):
             info = json.loads(sink.of("done")[0][2])
             self.assertAlmostEqual(info["cost_usd"], m["cost_usd"])
 
+    def test_rounds_are_separate_paragraphs_and_ran_actions_get_a_chip(self):
+        script = [{"text": "Here's the command I'd run:", "tool_uses": [{"name": "run_shell_command", "input": {"command": "ls"}}]},
+                  {"text": "Done."}]
+        with MockApi(script=script) as api:
+            eng, sink, ex, tl = make_engine(api.base_url, policy=lambda *a: True)
+            run(eng.ask("", "list my files"))
+            self.assertEqual(sink.text(), "Here's the command I'd run:\n\nDone.")
+            self.assertIn(("action", "Done: ls"), [(e[2], e[3]) for e in sink.of("notice")])
+
     def test_disabled(self):
         with MockApi() as api:
             eng, sink, ex, tl = make_engine(api.base_url, settings=config.Settings(enabled=False))

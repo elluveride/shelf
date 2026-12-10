@@ -19,6 +19,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from . import MODEL, config, fastpath, tools
 from .api import ApiError, Cancelled, MessagesClient
@@ -104,7 +105,7 @@ class Engine:
         self.conversations: dict[str, Conversation] = {}
         self.turns: dict[str, Turn] = {}
         self.pending: dict[str, tuple[str, asyncio.Future]] = {}
-        self.undos: dict[str, tuple[str, object]] = {}
+        self.undos: dict[str, tuple[str, Any]] = {}
         # TODO(M5 voice): whisper.cpp STT + Piper TTS feed/consume ask()/delta() here (IDEA.md 7.2).
         # TODO(M5 MCP): MCP servers configured in Settings add tools here, inheriting tiers (IDEA.md 7.4).
         # TODO(M5 memory): facts the user asks Jarvis to remember (SQLite next to the ledger) join the system prompt.
@@ -257,13 +258,24 @@ class Engine:
     async def _model_loop(self, turn: Turn, key: str, settings):
         conv = turn.conv
         cid = conv.id
+        said = {"any": False, "round": False}
+
+        def on_text(t):
+            # a new round's text starts a new paragraph instead of running into the last round's sentence
+            if not said["round"] and said["any"] and t:
+                t = "\n\n" + t.lstrip()
+            if t:
+                said["round"] = said["any"] = True
+                self.sink.delta(cid, t)
+
         for _ in range(MAX_ROUNDS):
+            said["round"] = False
             spent = self.ledger.spent()
             if spent >= settings.monthlyCapUsd:
                 self.sink.error(cid, cap_message(spent, settings.monthlyCapUsd))
                 return
             msg = await self.client.stream(key, self._request_body(conv, settings),
-                                           on_text=lambda t: self.sink.delta(cid, t), cancel_event=turn.cancel_event)
+                                           on_text=on_text, cancel_event=turn.cancel_event)
             turn.cost += self.ledger.record(msg.model or self.model, msg.usage, cid)
             conv.add_assistant(msg.content)
             if any(b.get("type") in tools.EXTERNAL_RESULT_BLOCKS for b in msg.content):
@@ -334,7 +346,11 @@ class Engine:
                                  "ask what they'd like instead.", is_error=True)
         # The input that runs is the same object describe() rendered above.
         self.guard.grant(rid)
-        return await tool.run(self.ctx, inp, rid)
+        out = await tool.run(self.ctx, inp, rid)
+        short = command if len(command) <= 60 else command[:57] + "…"
+        self.sink.notice(cid, "action" if not out.is_error else "declined",
+                         ("Done: " if not out.is_error else "Failed: ") + short, "")
+        return out
 
     def _action_notice(self, cid: str, out):
         undo_id = ""

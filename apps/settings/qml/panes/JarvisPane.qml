@@ -26,7 +26,7 @@ Column {
             Text {
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: qsTr("Ask in Spotlight or with the menu bar button. Volume, brightness, timers, Dark Mode, Wi-Fi, Bluetooth and opening apps run on this Mac; everything else goes to Claude Opus 5.5.")
+                text: qsTr("Ask in Spotlight or with the menu bar button. Volume, brightness, timers, Dark Mode, Wi-Fi, Bluetooth and opening apps run on this computer; everything else goes to Claude Opus 5.5.")
                 font: Tokens.subheadlineStyleFont
                 color: Tokens.labelSecondary
             }

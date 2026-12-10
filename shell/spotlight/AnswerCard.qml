@@ -61,6 +61,15 @@ GlassPanel {
             }
         }
 
+        Text {   // idle: what to try
+            width: parent.width
+            visible: Jarvis.phase === "idle"
+            text: qsTr("Ask anything. Quick ones run right here: “set a timer for 10 minutes”, “turn on dark mode”, “open Finder”.")
+            wrapMode: Text.WordWrap
+            font: Tokens.bodyStyleFont
+            color: card.ink2
+        }
+
         Text {   // the question being answered
             width: parent.width
             visible: Jarvis.question !== ""
