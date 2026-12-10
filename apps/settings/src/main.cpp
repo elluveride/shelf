@@ -11,6 +11,7 @@
 #include <QStyleHints>
 
 #include <cmath>
+#include <cstdio>
 
 #include <KWindowShadow>
 
@@ -46,6 +47,23 @@ public Q_SLOTS:
     }
 };
 
+int s_warnings = 0;
+QtMessageHandler s_previousHandler = nullptr;
+void countWarnings(QtMsgType type, const QMessageLogContext &ctx, const QString &msg)
+{
+    // QML/JS warnings only (binding errors, TypeErrors, failed loads); platform noise from the offscreen run
+    // (no KWin shadow, QProcess at quit) doesn't count
+    const QLatin1StringView category(ctx.category ? ctx.category : "");
+    const bool qml = msg.contains(u".qml"_s) || msg.contains(u"qrc:"_s) || msg.contains(u".js:"_s)
+        || category.startsWith(QLatin1StringView("qml")) || category.startsWith(QLatin1StringView("js"))
+        || category.startsWith(QLatin1StringView("qt.qml"));
+    if (type != QtDebugMsg && type != QtInfoMsg && qml) {
+        ++s_warnings;
+        fprintf(stderr, "WARNING: %s\n", qPrintable(msg));   // stderr even when Qt would log to the journal
+    }
+    s_previousHandler(type, ctx, msg);
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -62,12 +80,17 @@ int main(int argc, char *argv[])
     p.addHelpOption();
     QCommandLineOption pane(u"pane"_s, u"Open a pane: appearance, desktop-dock, wallpaper, general, general/about, displays, sound, wifi, …"_s, u"id"_s);
     p.addOption(pane);
+    QCommandLineOption tour(u"tour"_s, u"Smoke test: open every pane once, then quit; exit 3 on any QML warning."_s);
+    p.addOption(tour);
     p.process(app);
+    const bool touring = p.isSet(tour);
+    if (touring)
+        s_previousHandler = qInstallMessageHandler(countWarnings);
     const QString initialPane = p.isSet(pane) ? p.value(pane) : u"appearance"_s;
 
     auto bus = QDBusConnection::sessionBus();
     auto *service = new SettingsService(&app);
-    if (bus.isConnected() && !bus.registerService(u"org.shelf.Settings"_s)) {
+    if (!touring && bus.isConnected() && !bus.registerService(u"org.shelf.Settings"_s)) {
         auto msg = QDBusMessage::createMethodCall(u"org.shelf.Settings"_s, u"/Settings"_s, u"org.shelf.Settings"_s, u"ShowPane"_s);
         msg << (p.isSet(pane) ? initialPane : QString());
         bus.call(msg, QDBus::Block, 2000);
@@ -78,6 +101,7 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     ShelfKit::registerImageProviders(&engine);
     engine.rootContext()->setContextProperty(u"initialPane"_s, initialPane);
+    engine.rootContext()->setContextProperty(u"tour"_s, touring);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule(u"ShelfSettings"_s, u"Main"_s);
@@ -86,7 +110,12 @@ int main(int argc, char *argv[])
     service->root = engine.rootObjects().constFirst();
     if (auto *w = qobject_cast<QWindow *>(service->root))
         new ShelfWindowShadow::WindowShadow(w);
-    return app.exec();
+    const int rc = app.exec();
+    if (touring && s_warnings > 0) {
+        fprintf(stderr, "shelf-settings --tour: %d warning(s)\n", s_warnings);
+        return 3;
+    }
+    return rc;
 }
 
 #include "main.moc"

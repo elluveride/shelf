@@ -14,7 +14,7 @@ Rectangle {
     topLeftRadius: Tokens.windowRadius
     bottomLeftRadius: Tokens.windowRadius
     readonly property string selectedId: window.current ? (window.current.parent || window.current.id) : ""
-    readonly property var rows: Panes.filter(window.query, SystemInfo.hasBattery)
+    readonly property var rows: Panes.filter(window.query, SystemInfo.hasBattery, InputDevices.hasTouchpad)
     readonly property real bandHeight: Tokens.settingsSearchTop + Tokens.settingsSearchHeight
 
     function focusSearch() {

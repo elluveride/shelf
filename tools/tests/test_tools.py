@@ -31,6 +31,14 @@ class GenTokens(unittest.TestCase):
     def test_valid(self):
         self.assertEqual(self.gt.validate(self.tokens), [])
 
+    def test_increase_contrast_variants(self):
+        # Settings > Accessibility > Increase contrast: nodes with a `contrast` variant switch on Tokens.increaseContrast
+        qml = self.gt.gen_qml(self.tokens, self.gt.collect_colors(self.tokens))
+        self.assertIn("property bool increaseContrast: false", qml)
+        self.assertRegex(qml, r"property color separator: increaseContrast \? \(dark \? ")
+        self.assertRegex(qml, r"property color labelPrimary: dark \? ")   # no variant: unchanged
+        self.assertNotIn("labelSecondaryContrast", qml)                  # the variant is not a colour of its own
+
     def test_rejects_bad_accent(self):
         t = json.loads(json.dumps(self.tokens))
         t["color"]["accent"]["default"] = "chartreuse"

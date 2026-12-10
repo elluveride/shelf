@@ -41,6 +41,10 @@ Window {
         target: Tokens; property: "glassOpacity"; when: ShellSettings.glassOpacity >= 0
         value: ShellSettings.glassOpacity
     }
+    // Settings > Accessibility (the shell binds the same keys)
+    Binding { target: Tokens; property: "reduceMotion"; value: ShellSettings.reduceMotion }
+    Binding { target: Tokens; property: "reduceTransparency"; value: ShellSettings.reduceTransparency || ShellSettings.increaseContrast }
+    Binding { target: Tokens; property: "increaseContrast"; value: ShellSettings.increaseContrast }
 
     function openPane(id) {
         id = String(id)
@@ -73,7 +77,22 @@ Window {
         if (p)
             loader.setSource(Qt.resolvedUrl(p.file), { paneId: pane })
     }
-    Component.onCompleted: openPane(Panes.find(initialPane) ? initialPane : "appearance")
+    Component.onCompleted: {
+        openPane(Panes.find(initialPane) ? initialPane : "appearance")
+        if (tour) tourTimer.start()
+    }
+    // --tour (CTest settings-qml-smoke): open every pane and sub-pane once, then quit; main.cpp fails the run on any
+    // QML warning
+    property int tourIndex: 0
+    Timer {
+        id: tourTimer
+        interval: 150; repeat: true
+        onTriggered: {
+            const ids = Panes.allIds()
+            if (win.tourIndex >= ids.length) { stop(); Qt.quit(); return }
+            win.openPane(ids[win.tourIndex++])
+        }
+    }
 
     Shortcut { sequences: [StandardKey.Close, "Ctrl+Q", "Meta+Q", "Meta+W"]; onActivated: win.close() }
     Shortcut { sequences: ["Meta+[", "Alt+Left"]; onActivated: win.back() }

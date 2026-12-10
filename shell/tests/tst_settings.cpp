@@ -110,6 +110,50 @@ private Q_SLOTS:
         QCOMPARE(s.property("lockScreenMessage").toString().size(), 120);
     }
 
+    void accessibilityAndFocus()
+    {
+        // Settings > Accessibility / Focus / Menu Bar / Spotlight keys: defaults, persistence, live DND schedule
+        QTemporaryDir d;
+        const QString f = d.filePath(QStringLiteral("shell.conf"));
+        ShellSettings s(f, nullptr);
+        QVERIFY(!s.reduceMotion() && !s.reduceTransparency() && !s.increaseContrast());
+        QVERIFY(!s.doNotDisturb() && !s.focusScheduleEnabled() && !s.doNotDisturbActive());
+        QCOMPARE(s.focusScheduleFrom(), QStringLiteral("22:00"));
+        QCOMPARE(s.focusScheduleTo(), QStringLiteral("07:00"));
+        QVERIFY(s.menuBarHidden().isEmpty() && s.spotlightDisabled().isEmpty());
+        QVERIFY(s.controlGallerySuggestions());
+        QSignalSpy spy(&s, &ShellSettings::changed);
+        s.setReduceMotion(true);
+        s.setIncreaseContrast(true);
+        s.setDoNotDisturb(true);
+        QVERIFY(s.doNotDisturbActive());
+        s.setMenuBarShown(QStringLiteral("wifi"), false);
+        s.setMenuBarShown(QStringLiteral("wifi"), false);   // no duplicates
+        s.setSpotlightResultsShown(QStringLiteral("calculator"), false);
+        s.setFocusScheduleFrom(QStringLiteral("bogus"));      // rejected
+        s.setFocusScheduleFrom(QStringLiteral("21:30"));
+        QVERIFY(spy.count() >= 5);
+        ShellSettings again(f, nullptr);
+        QVERIFY(again.reduceMotion() && again.increaseContrast() && !again.reduceTransparency());
+        QVERIFY(again.doNotDisturb());
+        QCOMPARE(again.menuBarHidden(), QStringList{QStringLiteral("wifi")});
+        QVERIFY(!again.menuBarShows(QStringLiteral("wifi")) && again.menuBarShows(QStringLiteral("battery")));
+        QCOMPARE(again.spotlightDisabled(), QStringList{QStringLiteral("calculator")});
+        QCOMPARE(again.focusScheduleFrom(), QStringLiteral("21:30"));
+        again.setMenuBarShown(QStringLiteral("wifi"), true);
+        QVERIFY(again.menuBarHidden().isEmpty());
+
+        // schedules wrap midnight; an empty window (from == to) never matches
+        QVERIFY(ShellSettings::inSchedule(QStringLiteral("22:00"), QStringLiteral("07:00"), QTime(23, 0)));
+        QVERIFY(ShellSettings::inSchedule(QStringLiteral("22:00"), QStringLiteral("07:00"), QTime(6, 59)));
+        QVERIFY(!ShellSettings::inSchedule(QStringLiteral("22:00"), QStringLiteral("07:00"), QTime(7, 0)));
+        QVERIFY(!ShellSettings::inSchedule(QStringLiteral("22:00"), QStringLiteral("07:00"), QTime(12, 0)));
+        QVERIFY(ShellSettings::inSchedule(QStringLiteral("09:00"), QStringLiteral("17:00"), QTime(9, 0)));
+        QVERIFY(!ShellSettings::inSchedule(QStringLiteral("09:00"), QStringLiteral("17:00"), QTime(17, 0)));
+        QVERIFY(!ShellSettings::inSchedule(QStringLiteral("09:00"), QStringLiteral("09:00"), QTime(9, 0)));
+        QVERIFY(!ShellSettings::inSchedule(QStringLiteral("x"), QStringLiteral("09:00"), QTime(8, 0)));
+    }
+
     void picksUpWritesFromOtherProcesses()
     {
         // System Settings and the shell are separate processes sharing shell.conf: the shell must see a write

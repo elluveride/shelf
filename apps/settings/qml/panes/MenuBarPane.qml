@@ -2,8 +2,9 @@ import QtQuick
 import ShelfKit
 import ShelfSettings
 
-// Menu Bar: background and battery percentage are live shell settings; the rest mirrors macOS 27 but stays
-// disabled until the shell can hide/show those items.
+// Menu Bar (Golden Gate merges Control Center's settings in here): background, the Control Gallery suggestions, and
+// Menu Bar Controls, i.e. which status items the menu bar shows (ShellSettings.menuBarHidden, live). "Add Controls…"
+// opens Control Center in edit mode with its controls gallery (org.shelf.Shell.EditControlCenter).
 Column {
     id: pane
     property string paneId
@@ -11,15 +12,26 @@ Column {
     spacing: Tokens.settingsGroupGap
 
     Group {
-        SettingRow { label: qsTr("Automatically hide and show the menu bar"); enabled: false; PopupButton { value: qsTr("Never") } }
+        TipRow {
+            label: qsTr("Automatically hide and show the menu bar")
+            reason: qsTr("Shelf's menu bar always stays visible.")
+            PopupButton { value: qsTr("Never") }
+        }
         SettingRow {
             label: qsTr("Show menu bar background")
             Switch { checked: ShellSettings.menuBarBackground; onToggled: (v) => ShellSettings.menuBarBackground = v }
         }
-        SettingRow { label: qsTr("Recent documents, applications, and servers"); enabled: false; PopupButton { value: "10" } }
+        TipRow {
+            label: qsTr("Recent documents, applications, and servers")
+            reason: qsTr("The Apple menu has no Recent Items list yet.")
+            PopupButton { value: "10" }
+        }
     }
     Group {
-        SettingRow { label: qsTr("Show suggestions in Control Gallery"); enabled: false; Switch { checked: true } }
+        SettingRow {
+            label: qsTr("Show suggestions in Control Gallery")
+            Switch { checked: ShellSettings.controlGallerySuggestions; onToggled: (v) => ShellSettings.controlGallerySuggestions = v }
+        }
     }
     SectionHeader {
         text: qsTr("Menu Bar Controls")
@@ -31,29 +43,42 @@ Column {
             label: qsTr("Clock"); icon: "clock"; iconColor: "grey"; iconSizeOverride: Tokens.settingsIconSize
             PushButton { text: qsTr("Clock Options…"); onClicked: pane.navigate("wallpaper/clock") }
         }
-        SettingRow {
-            checkable: true; checked: true; enabled: false; minHeight: Tokens.settingsControlsRowHeight
-            label: qsTr("Spotlight"); icon: "magnifyingglass"; iconColor: "grey"; iconSizeOverride: Tokens.settingsIconSize
+        Repeater {
+            model: [
+                { id: "spotlight", label: qsTr("Spotlight"), icon: "magnifyingglass", tint: "grey" },
+                { id: "wifi", label: qsTr("Wi-Fi"), icon: "wifi", tint: "blue" },
+                { id: "battery", label: qsTr("Battery"), icon: "battery.100", tint: "green", battery: true },
+                { id: "focus", label: qsTr("Focus"), icon: "moon.fill", tint: "indigo", focus: true },
+                { id: "jarvis", label: qsTr("Jarvis"), icon: "jarvis", tint: "indigo" }
+            ]
+            SettingRow {
+                id: control
+                required property var modelData
+                checkable: true; minHeight: Tokens.settingsControlsRowHeight
+                checked: !ShellSettings.menuBarHidden.includes(modelData.id)
+                onCheckToggled: (v) => ShellSettings.setMenuBarShown(modelData.id, v)
+                label: modelData.label; icon: modelData.icon; iconColor: modelData.tint; iconSizeOverride: Tokens.settingsIconSize
+                detail: modelData.battery ? (SystemInfo.hasBattery ? qsTr("Show percentage") : qsTr("Shown when this computer has a battery")) : ""
+                Switch {
+                    visible: !!control.modelData.battery && SystemInfo.hasBattery
+                    checked: ShellSettings.batteryPercentage
+                    onToggled: (v) => ShellSettings.batteryPercentage = v
+                }
+                Text {
+                    visible: !!control.modelData.focus
+                    anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                    text: qsTr("Show When Active"); font: Tokens.bodyFont; color: Tokens.labelSecondary
+                }
+            }
         }
         SettingRow {
-            checkable: true; checked: true; enabled: false; minHeight: Tokens.settingsControlsRowHeight
-            label: qsTr("Wi-Fi"); icon: "wifi"; iconColor: "blue"; iconSizeOverride: Tokens.settingsIconSize
-        }
-        SettingRow {
-            checkable: true; checked: true; enabled: false; minHeight: Tokens.settingsControlsRowHeight
-            label: qsTr("Bluetooth"); icon: "bluetooth"; iconColor: "blue"; iconSizeOverride: Tokens.settingsIconSize
-        }
-        SettingRow {
-            checkable: true; checked: true; checkEnabled: false; minHeight: Tokens.settingsControlsRowHeight
-            label: qsTr("Battery"); icon: "battery.100"; iconColor: "green"; iconSizeOverride: Tokens.settingsIconSize
-            detail: qsTr("Show percentage")
-            // the battery item itself always shows; its percentage is the live setting
-            Switch { checked: ShellSettings.batteryPercentage; onToggled: (v) => ShellSettings.batteryPercentage = v }
-        }
-        SettingRow {
-            checkable: true; checked: true; enabled: false; minHeight: Tokens.settingsControlsRowHeight
-            label: qsTr("Focus"); icon: "moon.fill"; iconColor: "indigo"; iconSizeOverride: Tokens.settingsIconSize
-            PopupButton { value: qsTr("Show When Active") }
+            checkHidden: true; minHeight: Tokens.settingsControlsRowHeight
+            label: qsTr("Control Center"); icon: "switch.2"; iconColor: "grey"; iconSizeOverride: Tokens.settingsIconSize
+            PushButton {
+                text: qsTr("Add Controls…")
+                onClicked: SystemInfo.run("gdbus", ["call", "--session", "--timeout", "3", "--dest", "org.shelf.Shell", "--object-path", "/Shell",
+                                                    "--method", "org.shelf.Shell.EditControlCenter"], null)
+            }
         }
     }
 }

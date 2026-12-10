@@ -78,6 +78,25 @@ def collect_colors(tokens: dict) -> dict[str, dict[str, tuple]]:
     return out
 
 
+def collect_contrast(tokens: dict) -> dict[str, dict[str, tuple]]:
+    """Increase-contrast variants: color nodes with a `contrast: {light, dark}` sibling -> {'separator': {...}}."""
+    out: dict[str, dict[str, tuple]] = {}
+
+    def walk(node, path):
+        if isinstance(node, dict) and set(node) >= set(MODES):
+            hc = node.get("contrast")
+            if isinstance(hc, dict) and set(hc) >= set(MODES):
+                out[".".join(path)] = {m: parse_color(hc[m]) for m in MODES}
+            return
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if k != "default":
+                    walk(v, path + [k])
+
+    walk(tokens["color"], [])
+    return out
+
+
 def tracking_px(ty: dict, size: float) -> float:
     """HIG macOS tracking (1/1000 em) for a point size -> pixels; nearest tabulated size, 0 if no table."""
     table = {int(k): v for k, v in ty.get("trackingPerMille", {}).items()}
@@ -94,6 +113,7 @@ def camel(path: str) -> str:
 
 # ---------------------------------------------------------------- generators
 def gen_qml(t: dict, colors: dict) -> str:
+    contrast = collect_contrast(t)
     L = [f"// {HEADER}", "pragma Singleton", "import QtQuick", "", "QtObject {", "    id: tokens",
          "    // Runtime state, written by shelf-shell from Shelf config (Settings > Appearance).",
          "    property bool dark: false",
@@ -103,11 +123,18 @@ def gen_qml(t: dict, colors: dict) -> str:
          f"    property real glassOpacity: {t['glass']['glassOpacityDefault']}",
          "    property bool reduceTransparency: false",
          "    property bool reduceMotion: false",
+         "    // Settings > Accessibility > Increase contrast: colours with a `contrast` variant in tokens.json switch to it",
+         "    property bool increaseContrast: false",
          f"    property string accentName: \"{t['color']['accent']['default']}\"", ""]
     for name, v in sorted(colors.items()):
         if name.startswith("accent.presets."):
             continue
         p = camel(name)
+        hc = contrast.get(name)
+        if hc:
+            L.append(f"    readonly property color {p}: increaseContrast ? (dark ? {qml_color(hc['dark'])} : {qml_color(hc['light'])})"
+                     f" : dark ? {qml_color(v['dark'])} : {qml_color(v['light'])}")
+            continue
         L.append(f"    readonly property color {p}: dark ? {qml_color(v['dark'])} : {qml_color(v['light'])}")
     L.append("")
     L.append("    readonly property var accentPresets: ({")

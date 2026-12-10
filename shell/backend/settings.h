@@ -42,6 +42,24 @@ class ShellSettings : public QObject
     Q_PROPERTY(QString lockScreenClockWeight READ lockScreenClockWeight WRITE setLockScreenClockWeight NOTIFY changed)
     Q_PROPERTY(bool lockScreenMessageEnabled READ lockScreenMessageEnabled WRITE setLockScreenMessageEnabled NOTIFY changed)
     Q_PROPERTY(QString lockScreenMessage READ lockScreenMessage WRITE setLockScreenMessage NOTIFY changed)
+    // Settings > Accessibility > Display / Motion: bound to Tokens.reduceMotion / reduceTransparency /
+    // increaseContrast by the shell and every Shelf QML app (Increase contrast also implies reduced transparency)
+    Q_PROPERTY(bool reduceMotion READ reduceMotion WRITE setReduceMotion NOTIFY changed)
+    Q_PROPERTY(bool reduceTransparency READ reduceTransparency WRITE setReduceTransparency NOTIFY changed)
+    Q_PROPERTY(bool increaseContrast READ increaseContrast WRITE setIncreaseContrast NOTIFY changed)
+    // Settings > Focus: manual Do Not Disturb plus an optional daily schedule ("HH:mm", may wrap midnight).
+    // doNotDisturbActive = what the notification server obeys right now.
+    Q_PROPERTY(bool doNotDisturb READ doNotDisturb WRITE setDoNotDisturb NOTIFY changed)
+    Q_PROPERTY(bool focusScheduleEnabled READ focusScheduleEnabled WRITE setFocusScheduleEnabled NOTIFY changed)
+    Q_PROPERTY(QString focusScheduleFrom READ focusScheduleFrom WRITE setFocusScheduleFrom NOTIFY changed)
+    Q_PROPERTY(QString focusScheduleTo READ focusScheduleTo WRITE setFocusScheduleTo NOTIFY changed)
+    Q_PROPERTY(bool doNotDisturbActive READ doNotDisturbActive NOTIFY changed)
+    // Settings > Menu Bar > Menu Bar Controls: status items the user unticked (battery, wifi, spotlight, focus, jarvis)
+    Q_PROPERTY(QStringList menuBarHidden READ menuBarHidden NOTIFY changed)
+    // Settings > Menu Bar: "Show suggestions in Control Gallery"
+    Q_PROPERTY(bool controlGallerySuggestions READ controlGallerySuggestions WRITE setControlGallerySuggestions NOTIFY changed)
+    // Settings > Spotlight > Results: result kinds switched off (apps, calculator, jarvis)
+    Q_PROPERTY(QStringList spotlightDisabled READ spotlightDisabled NOTIFY changed)
 
 public:
     explicit ShellSettings(QObject *parent = nullptr);
@@ -92,6 +110,31 @@ public:
     QString lockScreenMessage() const;
     void setLockScreenMessage(const QString &message);
 
+    bool reduceMotion() const;
+    void setReduceMotion(bool on);
+    bool reduceTransparency() const;
+    void setReduceTransparency(bool on);
+    bool increaseContrast() const;
+    void setIncreaseContrast(bool on);
+    bool doNotDisturb() const;
+    void setDoNotDisturb(bool on);
+    bool focusScheduleEnabled() const;
+    void setFocusScheduleEnabled(bool on);
+    QString focusScheduleFrom() const;
+    void setFocusScheduleFrom(const QString &hhmm);
+    QString focusScheduleTo() const;
+    void setFocusScheduleTo(const QString &hhmm);
+    bool doNotDisturbActive() const;
+    // is `time` inside the daily window [from, to)? Wraps midnight; from == to or a bad time = never
+    static bool inSchedule(const QString &from, const QString &to, QTime time);
+    QStringList menuBarHidden() const;
+    Q_INVOKABLE bool menuBarShows(const QString &id) const { return !menuBarHidden().contains(id); }
+    Q_INVOKABLE void setMenuBarShown(const QString &id, bool shown);
+    bool controlGallerySuggestions() const;
+    void setControlGallerySuggestions(bool on);
+    QStringList spotlightDisabled() const;
+    Q_INVOKABLE void setSpotlightResultsShown(const QString &id, bool shown);
+
     // Re-reads the file (another process wrote it); emits changed()/dockPinsChanged() only if something differs.
     Q_INVOKABLE void reload();
 
@@ -107,7 +150,9 @@ private:
     QSettings m_s;
     QFileSystemWatcher m_watch;
     QTimer m_debounce;
-    QTimer m_autoTimer;   // re-evaluates darkNow while appearance is "auto"
+    QTimer m_autoTimer;   // re-evaluates darkNow (appearance "auto") and the Focus schedule every minute
     bool m_lastDark = true;
+    bool m_lastDnd = false;
+    void putList(const QString &key, const QString &id, bool remove);
     QVariantMap m_snapshot;
 };

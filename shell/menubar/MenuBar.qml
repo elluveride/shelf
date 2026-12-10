@@ -140,9 +140,16 @@ Window {
         anchors { right: parent.right; rightMargin: Tokens.menuBarSideMargin - 6; top: parent.top; bottom: parent.bottom }
         spacing: Tokens.menuBarStatusSpacing - 12
 
+        // Settings > Menu Bar > Menu Bar Controls: unticked items are in ShellSettings.menuBarHidden
+        StatusButton {   // Focus: shown while Do Not Disturb is on ("Show When Active")
+            host: bar
+            visible: ShellSettings.doNotDisturbActive && !ShellSettings.menuBarHidden.includes("focus")
+            onClicked: ShellState.ToggleControlCenter()
+            SFSymbol { anchors.centerIn: parent; name: "moon.fill"; color: bar.ink; pointSize: 13 }
+        }
         StatusButton {
             host: bar
-            visible: SystemStatus.hasBattery || ShellState.demo
+            visible: (SystemStatus.hasBattery || ShellState.demo) && !ShellSettings.menuBarHidden.includes("battery")
             BatteryGlyph {
                 anchors.centerIn: parent
                 percent: SystemStatus.hasBattery ? SystemStatus.batteryPercent : 69
@@ -154,6 +161,7 @@ Window {
         }
         StatusButton {
             host: bar
+            visible: !ShellSettings.menuBarHidden.includes("wifi")
             SFSymbol {
                 anchors.centerIn: parent
                 name: SystemStatus.ethernet && !SystemStatus.wifiSsid ? "cable.connector"
@@ -163,6 +171,7 @@ Window {
         }
         StatusButton {
             host: bar
+            visible: !ShellSettings.menuBarHidden.includes("spotlight")
             onClicked: ShellState.ToggleSpotlight()
             active: ShellState.spotlightOpen
             SFSymbol { anchors.centerIn: parent; name: "magnifyingglass"; color: bar.ink; pointSize: 12.5 }
@@ -178,6 +187,7 @@ Window {
         }
         StatusButton {   // Jarvis (Siri's spot): the answer card under the Spotlight pill, in Ask mode
             host: bar
+            visible: !ShellSettings.menuBarHidden.includes("jarvis")
             onClicked: {
                 if (Jarvis.cardOpen && ShellState.spotlightOpen) { ShellState.spotlightOpen = false; return }
                 Jarvis.openCard()

@@ -61,7 +61,13 @@ Item {
     }
     Component {
         id: focus
-        CCWide { symbol: "moon.fill"; title: "Focus"; on: false; ink: m.ink; ink2: m.ink2 }
+        // Do Not Disturb (Settings > Focus edits the same key and its schedule)
+        CCWide {
+            symbol: "moon.fill"; title: "Focus"; ink: m.ink; ink2: m.ink2
+            on: ShellSettings.doNotDisturbActive
+            subtitle: ShellSettings.doNotDisturbActive ? "Do Not Disturb" : ""
+            onToggled: ShellSettings.doNotDisturb = !ShellSettings.doNotDisturb
+        }
     }
     Component {
         id: nowPlaying
