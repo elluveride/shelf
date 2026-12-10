@@ -9,6 +9,7 @@ set(SETTINGS_QML
     controls/Group controls/SettingRow controls/SectionHeader controls/Switch controls/Slider controls/PopupButton
     controls/PaneIcon controls/LinkRow controls/ChoiceTile controls/ColorDot controls/PushButton controls/StaticPane controls/ModeArt
     controls/FocusRing controls/HeroBox controls/SegmentedControl controls/HelpButton
+    controls/CheckBox controls/FooterButtons
     panes/AppearancePane panes/DesktopDockPane panes/WallpaperPane panes/GeneralPane panes/AboutPane
     panes/StoragePane panes/DateTimePane panes/LanguagePane panes/DisplaysPane panes/SoundPane panes/WifiPane
     panes/BluetoothPane panes/NetworkPane panes/NotificationsPane panes/KeyboardPane panes/MenuBarPane

@@ -25,6 +25,8 @@ Window {
     readonly property var current: Panes.find(pane)
     readonly property bool canGoBack: historyIndex > 0 || !!(current && current.parent)
     readonly property bool canGoForward: historyIndex < history.length - 1
+    // a pane may publish a status line under the toolbar title (Battery: "Fully Charged")
+    readonly property string subtitle: loader.item && loader.item.subtitle !== undefined ? loader.item.subtitle : ""
 
     Binding { target: Tokens; property: "dark"; value: ShellSettings.darkNow }
     Binding {

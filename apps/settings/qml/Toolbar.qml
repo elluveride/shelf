@@ -50,12 +50,20 @@ Rectangle {
             }
         }
     }
-    Text {
+    Column {
         visible: !(bar.window.current && bar.window.current.hero)
         x: nav.x + nav.width + Tokens.settingsTitleGap
         anchors.verticalCenter: nav.verticalCenter
-        text: bar.window.current ? bar.window.current.title : ""
-        font: Tokens.title3StyleEmphasizedFont
-        color: bar.window.active ? Tokens.labelPrimary : Tokens.labelSecondary
+        Text {
+            text: bar.window.current ? bar.window.current.title : ""
+            font: bar.window.subtitle !== "" ? Tokens.headlineStyleFont : Tokens.title3StyleEmphasizedFont
+            color: bar.window.active ? Tokens.labelPrimary : Tokens.labelSecondary
+        }
+        Text {
+            visible: bar.window.subtitle !== ""
+            text: bar.window.subtitle
+            font: Tokens.subheadlineStyleFont
+            color: Tokens.labelSecondary
+        }
     }
 }

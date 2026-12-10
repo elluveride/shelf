@@ -2,7 +2,8 @@ import QtQuick
 import ShelfKit
 import ShelfSettings
 
-// Menu Bar: background and battery percentage are live shell settings.
+// Menu Bar: background and battery percentage are live shell settings; the rest mirrors macOS 27 but stays
+// disabled until the shell can hide/show those items.
 Column {
     id: pane
     property string paneId
@@ -17,16 +18,39 @@ Column {
         }
         SettingRow { label: qsTr("Recent documents, applications, and servers"); enabled: false; PopupButton { value: "10" } }
     }
-    SectionHeader { text: qsTr("Menu Bar Controls") }
+    SectionHeader {
+        text: qsTr("Menu Bar Controls")
+        detail: qsTr("System controls can appear in both Control Center and the menu bar.")
+    }
     Group {
         SettingRow {
-            label: qsTr("Battery")
-            icon: "battery.100"; iconColor: "green"
+            checkHidden: true; minHeight: Tokens.settingsControlsRowHeight
+            label: qsTr("Clock"); icon: "clock"; iconColor: "grey"; iconSizeOverride: Tokens.settingsIconSize
+            PushButton { text: qsTr("Clock Options…"); onClicked: pane.navigate("wallpaper/clock") }
+        }
+        SettingRow {
+            checkable: true; checked: true; enabled: false; minHeight: Tokens.settingsControlsRowHeight
+            label: qsTr("Spotlight"); icon: "magnifyingglass"; iconColor: "grey"; iconSizeOverride: Tokens.settingsIconSize
+        }
+        SettingRow {
+            checkable: true; checked: true; enabled: false; minHeight: Tokens.settingsControlsRowHeight
+            label: qsTr("Wi-Fi"); icon: "wifi"; iconColor: "blue"; iconSizeOverride: Tokens.settingsIconSize
+        }
+        SettingRow {
+            checkable: true; checked: true; enabled: false; minHeight: Tokens.settingsControlsRowHeight
+            label: qsTr("Bluetooth"); icon: "bluetooth"; iconColor: "blue"; iconSizeOverride: Tokens.settingsIconSize
+        }
+        SettingRow {
+            checkable: true; checked: true; checkEnabled: false; minHeight: Tokens.settingsControlsRowHeight
+            label: qsTr("Battery"); icon: "battery.100"; iconColor: "green"; iconSizeOverride: Tokens.settingsIconSize
             detail: qsTr("Show percentage")
+            // the battery item itself always shows; its percentage is the live setting
             Switch { checked: ShellSettings.batteryPercentage; onToggled: (v) => ShellSettings.batteryPercentage = v }
         }
-        SettingRow { label: qsTr("Wi-Fi"); icon: "wifi"; iconColor: "blue"; enabled: false; Switch { checked: true } }
-        SettingRow { label: qsTr("Bluetooth"); icon: "bluetooth"; iconColor: "blue"; enabled: false; Switch { checked: true } }
-        SettingRow { label: qsTr("Spotlight"); icon: "magnifyingglass"; iconColor: "grey"; enabled: false; Switch { checked: true } }
+        SettingRow {
+            checkable: true; checked: true; enabled: false; minHeight: Tokens.settingsControlsRowHeight
+            label: qsTr("Focus"); icon: "moon.fill"; iconColor: "indigo"; iconSizeOverride: Tokens.settingsIconSize
+            PopupButton { value: qsTr("Show When Active") }
+        }
     }
 }

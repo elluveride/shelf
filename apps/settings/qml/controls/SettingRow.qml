@@ -15,6 +15,12 @@ Item {
     property color statusColor: Tokens.settingsStatusOff
     property bool header: false
     property int indent: 0          // sub-option rows ("when screen is locked" under "Show Notifications:")
+    property bool checkable: false  // leading checkbox column (Menu Bar > controls list)
+    property bool checkHidden: false   // keep the checkbox column's space without a box (Clock row)
+    property bool checked: false
+    property bool checkEnabled: enabled
+    property real iconSizeOverride: 0
+    signal checkToggled(bool checked)
     property bool topSeparator: false
     property bool alignTop: false
     property real minHeight: Tokens.settingsItemHeight
@@ -24,9 +30,10 @@ Item {
     default property alias trailing: trail.data
     readonly property real pad: Tokens.settingsGroupPadding
     readonly property real vpad: header ? Tokens.settingsHeaderPadding : 0
-    readonly property real iconSize: header ? Tokens.settingsHeaderIcon : Tokens.settingsLinkIcon
-    readonly property real textX: indent * Tokens.settingsIndent
-                                  + (icon !== "" ? pad + iconSize + (header ? Tokens.settingsHeaderIconGap : pad) : pad)
+    readonly property real iconSize: iconSizeOverride > 0 ? iconSizeOverride : header ? Tokens.settingsHeaderIcon : Tokens.settingsLinkIcon
+    readonly property real leadX: indent * Tokens.settingsIndent
+                                  + (checkable || checkHidden ? Tokens.settingsCheckX + Tokens.settingsCheckbox + Tokens.settingsCheckGap - pad : 0)
+    readonly property real textX: leadX + (icon !== "" ? pad + iconSize + (header ? Tokens.settingsHeaderIconGap : pad) : pad)
     readonly property bool topAligned: alignTop || header
 
     width: parent ? parent.width : 0
@@ -52,9 +59,16 @@ Item {
         x: row.pad; width: parent.width - 2 * row.pad; height: 1
         color: Tokens.separator
     }
+    CheckBox {
+        visible: row.checkable
+        x: Tokens.settingsCheckX; anchors.verticalCenter: parent.verticalCenter
+        checked: row.checked
+        enabled: row.checkEnabled
+        onToggled: (v) => row.checkToggled(v)
+    }
     PaneIcon {
         visible: row.icon !== ""
-        x: row.pad
+        x: row.leadX + row.pad
         y: row.header ? row.vpad : (parent.height - height) / 2
         size: row.iconSize; symbol: row.icon; tint: row.iconColor
         opacity: row.enabled ? 1 : Tokens.settingsDisabledOpacity

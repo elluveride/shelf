@@ -332,14 +332,16 @@ Column {
             enabled: pane.canDim
             detail: pane.canDim ? "" : qsTr("No adjustable backlight (brightnessctl not installed).")
             Slider {
-                width: 220
+                width: Tokens.settingsSliderWidth
                 value: pane.brightness
                 leftIcon: "sun.min"; rightIcon: "sun.max"
                 onMoved: (v) => { pane.brightness = v; SystemInfo.run("brightnessctl", ["set", Math.round(v * 100) + "%"], null) }
             }
         }
     }
-    Group {
-        SettingRow { label: qsTr("Night Shift…"); enabled: false; PushButton { text: qsTr("Night Shift…"); enabled: false } }
+    FooterButtons {
+        PushButton { text: qsTr("Advanced…"); enabled: false }
+        PushButton { text: qsTr("Night Shift…"); enabled: false }
+        HelpButton { enabled: false }
     }
 }
