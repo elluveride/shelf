@@ -18,6 +18,9 @@ Column {
         }
         SettingRow { label: qsTr("Recent documents, applications, and servers"); enabled: false; PopupButton { value: "10" } }
     }
+    Group {
+        SettingRow { label: qsTr("Show suggestions in Control Gallery"); enabled: false; Switch { checked: true } }
+    }
     SectionHeader {
         text: qsTr("Menu Bar Controls")
         detail: qsTr("System controls can appear in both Control Center and the menu bar.")

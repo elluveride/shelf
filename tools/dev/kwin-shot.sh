@@ -90,7 +90,8 @@ for sc in "${SCEN[@]}"; do
     fi
     if [ -n "${SHOT_SETTINGS:-}" ]; then
       sleep 1
-      "$OUT/prefix/bin/shelf-settings" --pane "$SHOT_SETTINGS" > "$OUT/settings-$NAME.log" 2>&1 &
+      # SHOT_SETTINGS_ENV="QT_SCALE_FACTOR=2": per-app env (settings-shots.sh renders only Settings @2x)
+      env ${SHOT_SETTINGS_ENV:-} "$OUT/prefix/bin/shelf-settings" --pane "$SHOT_SETTINGS" > "$OUT/settings-$NAME.log" 2>&1 &
       STP=$!
       sleep "${SHOT_SETTINGS_WAIT:-3}"
     fi

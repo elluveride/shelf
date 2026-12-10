@@ -51,8 +51,9 @@ Rectangle {
         Keys.onDownPressed: sidebar.step(1)
         header: Item {   // the local user (Shelf has no cloud account); scrolls away with the list
             width: list.width
-            height: Tokens.settingsListTop - sidebar.bandHeight
+            // search results start right under the field; the account row only shows in the full list
             visible: sidebar.window.query === ""
+            height: visible ? Tokens.settingsListTop - sidebar.bandHeight : Tokens.settingsRowInset
             Rectangle {
                 id: avatar
                 x: Tokens.settingsAvatarX
