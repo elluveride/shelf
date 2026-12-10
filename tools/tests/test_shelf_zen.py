@@ -195,6 +195,49 @@ class ZenInstaller(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.z.resolve_profile("Nope", home)
 
+    def test_flatpak_install_default_beats_legacy_default_flag(self):
+        # The layout Zen's Flatpak writes: the Install section locks "Default (release)", while an empty
+        # "Default Profile" still carries the legacy Default=1. Only the Install default is the one Zen opens.
+        home = self.root / "home"
+        zen = home / ".var/app/app.zen_browser.zen/.zen"
+        (zen / "n8n.Default (release)").mkdir(parents=True)
+        (zen / "00z.Default Profile").mkdir(parents=True)
+        (zen / "profiles.ini").write_text(
+            "[General]\nStartWithLastProfile=1\nVersion=2\n\n"
+            "[Profile0]\nName=Default (release)\nIsRelative=1\nPath=n8n.Default (release)\n\n"
+            "[Profile1]\nName=Default Profile\nIsRelative=1\nPath=00z.Default Profile\nDefault=1\n\n"
+            "[Install2953CB39A2589173]\nDefault=n8n.Default (release)\nLocked=1\n")
+        os.environ.pop("XDG_CONFIG_HOME", None)
+        profs = {p.name: p for p in self.z.all_profiles(home)}
+        self.assertTrue(profs["Default (release)"].default)
+        self.assertFalse(profs["Default Profile"].default)
+        self.assertEqual(self.z.resolve_profile("default", home), zen / "n8n.Default (release)")
+
+    def test_legacy_default_flag_without_install_section(self):
+        home = self.root / "home"
+        zen = home / ".zen"
+        (zen / "a.One").mkdir(parents=True)
+        (zen / "b.Two").mkdir(parents=True)
+        (zen / "profiles.ini").write_text(
+            "[Profile0]\nName=One\nPath=a.One\n\n[Profile1]\nName=Two\nPath=b.Two\nDefault=1\n")
+        os.environ.pop("XDG_CONFIG_HOME", None)
+        self.assertEqual(self.z.resolve_profile("default", home), zen / "b.Two")
+
+    def test_stale_lock_symlink_is_not_in_use(self):
+        # A crash/killed session leaves the `lock` symlink; only a held .parentlock means Zen is running.
+        os.symlink("127.0.0.1:+2", self.prof / "lock")
+        (self.prof / ".parentlock").write_bytes(b"")
+        self.assertFalse(self.z.profile_in_use(self.prof))
+        import subprocess
+        holder = subprocess.Popen([sys.executable, "-c",
+                                   "import fcntl,sys,time; f=open(sys.argv[1],'r+b'); fcntl.lockf(f, fcntl.LOCK_EX); "
+                                   "print('held', flush=True); time.sleep(30)", str(self.prof / ".parentlock")],
+                                  stdout=subprocess.PIPE, text=True)
+        self.addCleanup(holder.kill)
+        assert holder.stdout is not None
+        self.assertEqual(holder.stdout.readline().strip(), "held")
+        self.assertTrue(self.z.profile_in_use(self.prof))
+
     def test_xdg_config_root_listed(self):
         home = self.root / "h"
         os.environ["XDG_CONFIG_HOME"] = str(self.root / "cfg")
