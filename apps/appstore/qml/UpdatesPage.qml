@@ -7,7 +7,9 @@ Page {
     id: page
     title: qsTr("Updates")
     readonly property var pending: store.revision >= 0 ? store.updates() : []
-    readonly property var installedApps: store.revision >= 0 ? store.installed() : []
+    // everything else that's installed (apps with a pending update are listed above already)
+    readonly property var installedApps: store.revision >= 0
+                                         ? store.installed().filter(a => store.updateIds.indexOf(a.id) < 0) : []
     readonly property bool anyIdle: {
         store.revision
         for (const a of pending)

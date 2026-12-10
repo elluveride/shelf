@@ -27,6 +27,8 @@ public:
     void start(Operation op, const QString &id, const QString &ref, const QString &remote) override;
     void cancel(const QString &id) override;
     bool launch(const QString &id) override;
+    QStringList appstreamRoots() const override { return m_roots; }
+    void setAppstreamRoots(const QStringList &roots) { m_roots = roots; }
 
     // test control
     void setInstalled(const QList<InstalledApp> &apps) { m_installed = apps; }
@@ -41,6 +43,7 @@ public:
 
 private:
     QList<InstalledApp> m_installed;
+    QStringList m_roots;
     QHash<QString, Call> m_pending;
     int m_autoStep = 0;
 };

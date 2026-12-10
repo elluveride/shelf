@@ -32,6 +32,8 @@ public:
 
     QString metadataDir() const { return m_metadataDir; }
     static QString defaultMetadataDir();
+    // installation roots (user, system, metadata mirror) whose appstream/ the catalog reads
+    static QStringList defaultAppstreamRoots(const QString &metadataDir = QString());
 
 private:
     QThread m_thread;

@@ -94,6 +94,7 @@ int main(int argc, char *argv[])
     if (p.isSet(demo)) {
         auto *fake = new appstore::FakeBackend(&app);
         fake->setAutoRun(250);
+        fake->setAppstreamRoots(appstore::FlatpakBackend::defaultAppstreamRoots());   // real catalog, fake installs
         // a couple of installed apps, one with an update, so Open/Update/Update All have something to show
         fake->setInstalled({{u"org.gimp.GIMP"_s, u"app/org.gimp.GIMP/x86_64/stable"_s, u"flathub"_s, u"user"_s,
                              u"3.0.4"_s, 0, true},

@@ -400,9 +400,7 @@ FlatpakBackend::FlatpakBackend(QObject *parent, const QString &metadataDir)
     , m_metadataDir(metadataDir.isEmpty() ? defaultMetadataDir() : metadataDir)
 {
     qRegisterMetaType<QList<appstore::InstalledApp>>();
-    for (auto &i : openInstallations())
-        m_roots << installationPath(i.inst.get());
-    m_roots << m_metadataDir;
+    m_roots = defaultAppstreamRoots(m_metadataDir);
 
     m_worker = new FlatpakWorker;
     m_worker->metadataDir = m_metadataDir;
@@ -425,6 +423,15 @@ FlatpakBackend::~FlatpakBackend()
     }
     m_thread.quit();
     m_thread.wait();
+}
+
+QStringList FlatpakBackend::defaultAppstreamRoots(const QString &metadataDir)
+{
+    QStringList roots;
+    for (auto &i : openInstallations())
+        roots << installationPath(i.inst.get());
+    roots << (metadataDir.isEmpty() ? defaultMetadataDir() : metadataDir);
+    return roots;
 }
 
 QString FlatpakBackend::defaultMetadataDir()
