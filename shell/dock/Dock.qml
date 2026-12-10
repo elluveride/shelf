@@ -23,12 +23,14 @@ Window {
 
     // Magnification (5.2): cosine falloff over Tokens.dockMagnificationNeighbours icons, up to magnifiedMax.
     readonly property bool magnify: ShellSettings.dockMagnification
-    property real hoverX: -1                     // pointer x in shelf coordinates, -1 = not over the Dock
+    property real hoverX: -1                     // pointer x in window coordinates, -1 = not over the Dock
     readonly property real pitch: iconSize + Tokens.dockSpacing
+    // Left edge of the first icon in the un-magnified layout, in window coordinates. Never derived from the live shelf
+    // geometry: the shelf's width depends on the magnified sizes, so reading it here made a binding loop (Row polish
+    // loop) and the icons oscillated while the pointer was still.
+    readonly property real baseLeft: (width - baseWidth) / 2
     function sizeAt(i) {
         if (!magnify || hoverX < 0) return iconSize
-        // positions in the un-magnified layout (the shelf stays centred, so this tracks the pointer well)
-        const baseLeft = (shelf.width - baseWidth) / 2 + Tokens.dockPadding
         const d = Math.abs((hoverX - baseLeft) / pitch - (i + 0.5))
         const n = Tokens.dockMagnificationNeighbours
         const f = d >= n ? 0 : (Math.cos(Math.PI * d / n) + 1) / 2
@@ -206,8 +208,11 @@ Window {
     function syncBlur() { Qt.callLater(dock.applyRegions) }
     function applyRegions() {
         LayerShell.setBlurRect(dock, shelf.x, shelf.y, shelf.width, shelf.height)
-        LayerShell.setInputRect(dock, shelf.x, shelf.y, shelf.width, shelf.height)
+        LayerShell.setInputRect(dock, shelf.x, shelf.y - magnifyBand, shelf.width, shelf.height + magnifyBand)
     }
+    // extra input height above the shelf while magnified icons stick out of it
+    readonly property real magnifyBand: magnify && hoverX >= 0 ? magnifiedMax - iconSize : 0
+    onMagnifyBandChanged: syncBlur()
     onWidthChanged: syncBlur()
 
     Item {
@@ -222,11 +227,21 @@ Window {
         // Only the drag-out gap animates. Magnification already moves the row every frame; a Behavior here restarted
         // a 160 ms animation per frame, so the glass trailed the icons and wobbled.
         Behavior on width { enabled: dock.dragId !== ""; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-        HoverHandler {
-            onPointChanged: dock.hoverX = hovered ? point.position.x : -1
-            onHoveredChanged: if (!hovered) dock.hoverX = -1
-        }
         height: dock.iconSize + Tokens.dockPadding * 2
+        // Hover zone: the shelf plus, while magnifying, the band the magnified icons grow into. Without it the
+        // pointer left the shelf when it touched the top of a grown icon, magnification collapsed, the icon shrank
+        // back under the pointer and the Dock pumped.
+        Item {
+            id: hoverZone
+            z: 100           // above the icons: their hover MouseAreas would otherwise keep hover from reaching it
+            y: -dock.magnifyBand
+            width: parent.width
+            height: parent.height + dock.magnifyBand
+            HoverHandler {
+                onPointChanged: dock.hoverX = hovered ? point.scenePosition.x : -1
+                onHoveredChanged: if (!hovered) dock.hoverX = -1
+            }
+        }
 
         Capsule {
             anchors.fill: parent

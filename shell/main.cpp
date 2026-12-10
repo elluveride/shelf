@@ -4,6 +4,10 @@
 #include <KWindowEffects>
 
 #include <QCommandLineParser>
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusMessage>
+#include <QSet>
 #include <QElapsedTimer>
 #include <QDir>
 #include <QGuiApplication>
@@ -202,6 +206,32 @@ int main(int argc, char *argv[])
                     QObject::disconnect(*conn);
                 });
             }
+    }
+
+    // End the login splash once the desktop, menu bar and Dock are on screen. ksplashqml quits after its 6th stage and
+    // plasmashell normally sends the last one ("desktop"); without it the splash stayed up until its 30 s timeout.
+    {
+        auto pending = std::make_shared<QSet<QString>>(QSet<QString>{u"shelf-desktop"_s, u"shelf-menubar"_s, u"shelf-dock"_s});
+        auto sendDesktopStage = [] {
+            auto *iface = QDBusConnection::sessionBus().interface();
+            if (!iface || !iface->isServiceRegistered(u"org.kde.KSplash"_s))
+                return;
+            auto msg = QDBusMessage::createMethodCall(u"org.kde.KSplash"_s, u"/KSplash"_s, u"org.kde.KSplash"_s, u"setStage"_s);
+            msg << u"desktop"_s;
+            QDBusConnection::sessionBus().asyncCall(msg);
+        };
+        for (QWindow *w : QGuiApplication::topLevelWindows()) {
+            auto *qw = qobject_cast<QQuickWindow *>(w);
+            if (!qw || !pending->contains(qw->title()))
+                continue;
+            auto conn = std::make_shared<QMetaObject::Connection>();
+            *conn = QObject::connect(qw, &QQuickWindow::frameSwapped, &app, [qw, conn, pending, sendDesktopStage] {
+                QObject::disconnect(*conn);
+                pending->remove(qw->title());
+                if (pending->isEmpty())   // a moment for the asynchronously decoded wallpaper to land
+                    QTimer::singleShot(400, qApp, sendDesktopStage);
+            });
+        }
     }
 
     auto *state = engine.singletonInstance<ShellState *>(u"ShelfShell"_s, u"ShellState"_s);

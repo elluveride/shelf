@@ -14,6 +14,9 @@ cursorTheme=Shelf
 library=org.shelf.decoration
 theme=
 
+# Login splash: contents/splash/Splash.qml (the desktop wallpaper, ended by shelf-shell once the desktop is drawn).
+# Plasma's Look-and-Feel manager always writes Engine=KSplashQML; Theme=None made ksplashqml fall back to Breeze's
+# splash, which stayed up for its 30 s timeout because no plasmashell ever reported the desktop stage.
 [ksplashrc][KSplash]
-Engine=none
-Theme=None
+Engine=KSplashQML
+Theme=org.shelf.desktop

@@ -88,6 +88,35 @@ def shortcut_conflicts(path: Path) -> list[str]:
     return out
 
 
+LNF_ID = "org.shelf.desktop"
+
+
+def lnf_dirs() -> list[Path]:
+    dirs = [DATA] + [Path(d) for d in os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":") if d]
+    return [d / "plasma/look-and-feel" / LNF_ID for d in dirs]
+
+
+def refresh_kdedefaults(config: Path = CONFIG, lnf_candidates: list[Path] | None = None) -> str:
+    """startplasma copies the active Look-and-Feel's defaults into ~/.config/kdedefaults only when the package NAME
+    changes (kdedefaults/package). After a Shelf update ships new defaults (e.g. the login splash), the old copy would
+    stay forever. kdedefaults is startplasma's generated cache, not the owner's file: when Shelf's package is newer
+    than the copy, drop the marker so the startplasma that runs right after this regenerates it."""
+    marker = config / "kdedefaults" / "package"
+    try:
+        if marker.read_text().strip() != LNF_ID:
+            return "not shelf"
+    except OSError:
+        return "absent"
+    for d in lnf_candidates if lnf_candidates is not None else lnf_dirs():
+        src = d / "contents" / "defaults"
+        if src.exists():
+            if src.stat().st_mtime > marker.stat().st_mtime:
+                marker.unlink()
+                return "refreshed"
+            return "current"
+    return "package missing"
+
+
 def placeholders_needed() -> bool:
     pack = Path(os.environ.get("SHELF_ASSETS", DATA / "shelf/apple-assets"))
     ph = Path(os.environ.get("SHELF_PLACEHOLDERS", DATA / "shelf/placeholders"))
@@ -105,6 +134,8 @@ def main(argv: list[str]) -> int:
             report["placeholders"] = "missing generator"
     else:
         report["placeholders"] = "present"
+
+    report["kdedefaults"] = refresh_kdedefaults()
 
     conflicts = kwinrc_conflicts(CONFIG / "kwinrc")
     report["kwinrc_conflicts"] = conflicts
