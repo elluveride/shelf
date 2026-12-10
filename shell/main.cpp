@@ -14,6 +14,7 @@
 
 #include "backend/appmenu.h"
 #include "backend/cclayout.h"
+#include "backend/mainscreen.h"
 #include "backend/notifications.h"
 #include "backend/shellstate.h"
 #include "backend/widgets.h"
@@ -38,6 +39,23 @@ public:
         if (!w || m_windowed)
             return; // --windowed: plain toplevels for development under any compositor
         auto *lw = LayerShellQt::Window::get(w);
+        // Pin the surface to the screen QML gave the window. Left alone, every per-screen surface (desktop, menu bar,
+        // Dock) landed on the first output: two of each stacked on screen 1, screen 2 black. Qt re-homes a window to
+        // the screen under its position before mapping it, and a fresh window sits at (0,0), which is screen 1. So
+        // move it to its screen's origin as well (keeps that screen's scale).
+        auto pin = [w, lw](QScreen *s) {
+            if (!s)
+                return;
+            w->setPosition(s->geometry().topLeft());
+            lw->setScreen(s);
+        };
+        pin(w->screen());
+        // Later screen changes (QML moving a popup to a new main display) apply on the next show: Qt re-creates the
+        // layer surface every time the window is shown. With the position pinned, Qt no longer re-homes it.
+        if (!w->property("_shelfScreenPinned").toBool()) {
+            w->setProperty("_shelfScreenPinned", true);
+            connect(w, &QWindow::screenChanged, lw, pin);
+        }
         LayerShellQt::Window::Anchors a;
         if (edges.contains(u"top"_s)) a |= LayerShellQt::Window::AnchorTop;
         if (edges.contains(u"bottom"_s)) a |= LayerShellQt::Window::AnchorBottom;
@@ -140,6 +158,7 @@ int main(int argc, char *argv[])
     auto *cfg = new LayerConfigurator(p.isSet(windowed), &app);
     engine.rootContext()->setContextProperty(u"LayerShell"_s, cfg);
     engine.rootContext()->setContextProperty(u"shellWindowed"_s, p.isSet(windowed));
+    engine.rootContext()->setContextProperty(u"MainScreen"_s, new MainScreen(&app));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     const qint64 beforeLoad = startup.elapsed();

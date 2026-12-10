@@ -48,7 +48,7 @@ Window {
     // Left/Right in an open menu walks the titles (5.1 keyboard navigation); only the primary screen's bar answers.
     Connections {
         target: ShellState
-        enabled: !!bar.screen && bar.screen.name === Qt.application.screens[0].name
+        enabled: !!bar.screen && bar.screen.name === MainScreen.name
         function titleItems() {
             const titles = []
             for (let i = 0; i < left.children.length; ++i)

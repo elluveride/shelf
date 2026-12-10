@@ -17,7 +17,7 @@ Window {
     title: "shelf-desktop"
     visible: false
     // widgets live on the primary screen only (one layout)
-    readonly property bool primary: !screen || !Qt.application.screens.length || screen.name === Qt.application.screens[0].name
+    readonly property bool primary: !screen || !Qt.application.screens.length || screen.name === MainScreen.name
     readonly property real pitch: Tokens.widgetsSmall + Tokens.widgetsGap
     readonly property real originX: Tokens.widgetsMargin
     readonly property real originY: Tokens.menuBarHeight + Tokens.widgetsTop

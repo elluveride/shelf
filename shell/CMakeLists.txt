@@ -9,6 +9,7 @@ qt_add_qml_module(shelf-shell
         backend/shellstate.h backend/shellstate.cpp
         backend/notifications.h backend/notifications.cpp
         backend/windows.h backend/windows.cpp
+        backend/mainscreen.h backend/mainscreen.cpp
         backend/appmenu.h backend/appmenu.cpp
         backend/screenshots.h backend/screenshots.cpp
         backend/settings.h backend/settings.cpp
@@ -41,9 +42,10 @@ qt6_generate_wayland_protocol_client_sources(shelf-shell
     FILES ${PLASMA_WAYLAND_PROTOCOLS_DIR}/plasma-window-management.xml)
 find_package(KF6GlobalAccel REQUIRED)
 find_package(KF6WindowSystem REQUIRED)
+find_package(KF6Screen REQUIRED)
 target_include_directories(shelf-shell PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
 target_link_libraries(shelf-shell PRIVATE Qt6::Quick Qt6::Qml Qt6::DBus LayerShellQt::Interface shelfkit Qt6::WaylandClient Qt6::WaylandClientPrivate
-                      KF6::GlobalAccel KF6::WindowSystem)
+                      KF6::GlobalAccel KF6::WindowSystem KF6::Screen)
 # libshelfkit exports PROTECTED symbols (Qt reduce-relocations); consumers must not use direct extern access
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(shelf-shell PRIVATE -mno-direct-extern-access)

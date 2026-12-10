@@ -39,7 +39,7 @@ Window {
 
     property FolderStack downloads: null
     // stack/menu requests are handled by the Dock on the primary screen only
-    readonly property bool primary: !!dock.screen && dock.screen.name === Qt.application.screens[0].name   // the Downloads stack model, shared with the stack popup (Main.qml)
+    readonly property bool primary: !!dock.screen && dock.screen.name === MainScreen.name   // the Downloads stack model, shared with the stack popup (Main.qml)
 
     // Pinned items persist in ~/.config/shelf/shell.conf; app ids are XDG desktop ids, uninstalled ones are skipped.
     readonly property var pinned: ShellSettings.dockPins

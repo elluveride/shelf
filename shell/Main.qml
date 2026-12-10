@@ -45,6 +45,15 @@ QtObject {
     onWallpaperChanged: ShellState.publishWallpaper(wallpaper)
     Component.onCompleted: { ShellState.publishWallpaper(wallpaper); if (ShellState.demo) SystemStatus.applyDemo() }
 
+    // macOS "Main display" = KDE output priority 1 (MainScreen, libkscreen). Popups live there; Qt's first screen is
+    // only the order outputs appeared in.
+    readonly property var mainScreen: {
+        const ss = Qt.application.screens
+        for (let i = 0; i < ss.length; ++i)
+            if (ss[i].name === MainScreen.name)
+                return ss[i]
+        return ss[0]
+    }
     property Instantiator desktops: Instantiator {
         model: Qt.application.screens
         delegate: Desktop { required property var modelData; screen: modelData; wallpaper: shell.wallpaper }
@@ -65,7 +74,7 @@ QtObject {
         target: ShellSettings
         function onChanged() { shell.downloads.reloadOptions() }
     }
-    property StackPopup stackPopup: StackPopup { screen: Qt.application.screens[0]; stacks: ({ downloads: shell.downloads }) }
+    property StackPopup stackPopup: StackPopup { screen: shell.mainScreen; stacks: ({ downloads: shell.downloads }) }
     property Connections stackActions: Connections {
         target: ShellState
         function onStackAction(id, key, value) {
@@ -78,18 +87,18 @@ QtObject {
         }
     }
 
-    property MenuPopup menuPopup: MenuPopup { screen: Qt.application.screens[0] }
-    property Spotlight spotlight: Spotlight { screen: Qt.application.screens[0] }
-    property ControlCenter controlCenter: ControlCenter { screen: Qt.application.screens[0] }
-    property Banners banners: Banners { screen: Qt.application.screens[0] }
-    property NotificationCenter notificationCenter: NotificationCenter { screen: Qt.application.screens[0]; wallpaper: shell.wallpaper }
-    property WidgetGallery widgetGallery: WidgetGallery { screen: Qt.application.screens[0] }
-    property Hud hud: Hud { screen: Qt.application.screens[0]; menuBars: shell.menuBars }
-    property Switcher switcher: Switcher { screen: Qt.application.screens[0] }
-    property AppsView appsView: AppsView { screen: Qt.application.screens[0] }
-    property SessionDialog sessionDialog: SessionDialog { screen: Qt.application.screens[0] }
-    property RegionSelector regionSelector: RegionSelector { screen: Qt.application.screens[0] }
-    property Thumbnail screenshotThumb: Thumbnail { screen: Qt.application.screens[0] }
+    property MenuPopup menuPopup: MenuPopup { screen: shell.mainScreen }
+    property Spotlight spotlight: Spotlight { screen: shell.mainScreen }
+    property ControlCenter controlCenter: ControlCenter { screen: shell.mainScreen }
+    property Banners banners: Banners { screen: shell.mainScreen }
+    property NotificationCenter notificationCenter: NotificationCenter { screen: shell.mainScreen; wallpaper: shell.wallpaper }
+    property WidgetGallery widgetGallery: WidgetGallery { screen: shell.mainScreen }
+    property Hud hud: Hud { screen: shell.mainScreen; menuBars: shell.menuBars }
+    property Switcher switcher: Switcher { screen: shell.mainScreen }
+    property AppsView appsView: AppsView { screen: shell.mainScreen }
+    property SessionDialog sessionDialog: SessionDialog { screen: shell.mainScreen }
+    property RegionSelector regionSelector: RegionSelector { screen: shell.mainScreen }
+    property Thumbnail screenshotThumb: Thumbnail { screen: shell.mainScreen }
     property Connections screenshotKeys: Connections {
         target: ShellState
         function onScreenshotRequested(kind) {
