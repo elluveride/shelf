@@ -9,7 +9,7 @@ function appleMenu(user) {
         { text: "About This Computer", action: "about", icon: "laptopcomputer" },
         { separator: true },
         { text: "System Settings…", action: "launch:org.shelf.settings", icon: "gearshape" },
-        { text: "App Store…", action: "launch:org.shelf.appstore", icon: "appstore" },
+        { text: "App Store", action: "launch:org.shelf.appstore", icon: "appstore" },
         { separator: true },
         { text: "Recent Items", submenu: true, disabled: true },
         { separator: true },

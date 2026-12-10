@@ -33,7 +33,7 @@ const Control kControls[] = {
     {"bluetooth", "Bluetooth", "Bluetooth", "bluetooth", "Connectivity", "wide", 2, 1},
     {"airdrop", "AirDrop", "AirDrop", "airdrop", "Connectivity", "wide", 2, 1},
     {"nowplaying", "Now Playing", "Now Playing", "play.fill", "Now Playing", "nowplaying", 2, 2},
-    {"stagemanager", "Stage Manager", "Stage Manager", "sidebar.left", "Desktop & Finder", "circle", 1, 1},
+    {"stagemanager", "Stage Manager", "Stage Manager", "squares.leading.rectangle", "Desktop & Finder", "circle", 1, 1},
     {"mirroring", "Screen Mirroring", "Screen Mirroring", "rectangle.on.rectangle", "Display & Brightness", "circle", 1, 1},
     {"darkmode", "Dark Mode", "Dark Mode", "circle.lefthalf.filled", "Display & Brightness", "circle", 1, 1},
     {"hidedock", "Hide Dock", "Automatically Hide Dock", "menubar.dock.rectangle", "Desktop & Finder", "circle", 1, 1},
