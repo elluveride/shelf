@@ -81,8 +81,8 @@ Item {
             NumberAnimation { target: icon; property: "y"; to: 0; duration: 220; easing.type: Easing.InQuad }
         }
     }
-    Rectangle {   // running indicator
-        visible: it.isRunning
+    Rectangle {   // running indicator (Settings > Desktop & Dock > Show indicators for open applications)
+        visible: it.isRunning && ShellSettings.dockIndicators
         width: Tokens.dockRunningDot; height: width; radius: width / 2
         anchors { horizontalCenter: parent.horizontalCenter; top: parent.bottom; topMargin: 2 }
         color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.8) : Qt.rgba(0, 0, 0, 0.7)
@@ -136,7 +136,8 @@ Item {
             // 5.2: click launches, or activates and raises all the app's windows
             if (it.running && it.running.wlId && WindowTracker.activateApp(it.running.wlId)) return
             // Finder is always "running" (it owns the desktop) but may have no window: like macOS, open one.
-            if (AppsModel.launch(id)) bounce.restart()
+            // Settings > Desktop & Dock > Animate opening applications
+            if (AppsModel.launch(id) && ShellSettings.dockLaunchAnimation) bounce.restart()
         }
     }
 }

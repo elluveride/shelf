@@ -7,6 +7,16 @@
 #include <QFileInfo>
 #include <QStandardPaths>
 
+// the NotificationApps/... part of a snapshot (its own change signal: Settings rebuilds the app list on it)
+static QVariantMap notificationAppsSnapshot(const QVariantMap &all)
+{
+    QVariantMap out;
+    for (auto it = all.cbegin(); it != all.cend(); ++it)
+        if (it.key().startsWith(QStringLiteral("NotificationApps/")))
+            out.insert(it.key(), it.value());
+    return out;
+}
+
 static QString defaultFile()
 {
     return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/shelf/shell.conf");
@@ -77,12 +87,15 @@ void ShellSettings::reload()
     if (now == m_snapshot)
         return;
     const bool pinsChanged = now.value(QStringLiteral("Dock/pins")) != m_snapshot.value(QStringLiteral("Dock/pins"));
+    const bool appsChanged = notificationAppsSnapshot(now) != notificationAppsSnapshot(m_snapshot);
     m_snapshot = now;
     m_lastDark = darkNow();
     m_lastDnd = doNotDisturbActive();
     updateAutoTimer();
     if (pinsChanged)
         Q_EMIT dockPinsChanged();
+    if (appsChanged)
+        Q_EMIT notificationAppsChanged();
     Q_EMIT changed();
 }
 
@@ -215,10 +228,12 @@ void ShellSettings::setIconStyle(const QString &style)
 
 static const QStringList &accentNames()
 {
-    // the 8 Tokens.accentPresets keys, plus macOS's default "Multicolor"
+    // the 9 Tokens.accentPresets keys (thisMac = Golden Gate's wallpaper-derived colour), plus macOS's default
+    // "Multicolor"
     static const QStringList names{QStringLiteral("multicolor"), QStringLiteral("blue"), QStringLiteral("purple"),
                                    QStringLiteral("pink"), QStringLiteral("red"), QStringLiteral("orange"),
-                                   QStringLiteral("yellow"), QStringLiteral("green"), QStringLiteral("graphite")};
+                                   QStringLiteral("yellow"), QStringLiteral("green"), QStringLiteral("graphite"),
+                                   QStringLiteral("thisMac")};
     return names;
 }
 
@@ -405,3 +420,214 @@ QStringList ShellSettings::spotlightDisabled() const
 }
 
 void ShellSettings::setSpotlightResultsShown(const QString &id, bool shown) { putList(QStringLiteral("Spotlight/disabled"), id, shown); }
+
+// ---------------------------------------------------------------- Sound
+QStringList ShellSettings::alertSounds()
+{
+    return {QStringLiteral("basso"), QStringLiteral("blow"), QStringLiteral("bottle"), QStringLiteral("frog"),
+            QStringLiteral("funk"), QStringLiteral("glass"), QStringLiteral("hero"), QStringLiteral("morse"),
+            QStringLiteral("ping"), QStringLiteral("pop"), QStringLiteral("purr"), QStringLiteral("sosumi"),
+            QStringLiteral("submarine"), QStringLiteral("tink")};
+}
+
+QString ShellSettings::alertSound() const
+{
+    const QString v = m_s.value(QStringLiteral("Sound/alertSound")).toString();
+    return alertSounds().contains(v) ? v : QString();
+}
+
+void ShellSettings::setAlertSound(const QString &id) { put(QStringLiteral("Sound/alertSound"), alertSounds().contains(id) ? id : QString()); }
+
+qreal ShellSettings::alertVolume() const
+{
+    bool ok = false;
+    const qreal v = m_s.value(QStringLiteral("Sound/alertVolume")).toReal(&ok);
+    return ok ? std::clamp(v, 0.0, 1.0) : 1.0;
+}
+
+void ShellSettings::setAlertVolume(qreal v) { put(QStringLiteral("Sound/alertVolume"), std::round(std::clamp(v, 0.0, 1.0) * 100) / 100); }
+
+QString ShellSettings::soundEffectsDevice() const { return m_s.value(QStringLiteral("Sound/effectsDevice")).toString(); }
+
+void ShellSettings::setSoundEffectsDevice(const QString &sink)
+{
+    // a sink name is a plain token (alsa_output.pci-0000_07_00.6.analog-stereo); never an option or a path
+    const bool sane = !sink.startsWith(u'-') && !sink.contains(u'/') && !sink.contains(u' ');
+    put(QStringLiteral("Sound/effectsDevice"), sane ? sink : QString());
+}
+
+bool ShellSettings::startupSound() const { return m_s.value(QStringLiteral("Sound/startupSound"), false).toBool(); }
+void ShellSettings::setStartupSound(bool on) { put(QStringLiteral("Sound/startupSound"), on); }
+bool ShellSettings::uiSounds() const { return m_s.value(QStringLiteral("Sound/uiSounds"), true).toBool(); }
+void ShellSettings::setUiSounds(bool on) { put(QStringLiteral("Sound/uiSounds"), on); }
+// on by default: the shell has always ticked on volume keys (macOS ships it off)
+bool ShellSettings::volumeFeedback() const { return m_s.value(QStringLiteral("Sound/volumeFeedback"), true).toBool(); }
+void ShellSettings::setVolumeFeedback(bool on) { put(QStringLiteral("Sound/volumeFeedback"), on); }
+
+QVariantMap ShellSettings::soundPlan(const QString &id) const
+{
+    QVariantMap plan{{QStringLiteral("play"), true}, {QStringLiteral("id"), id}, {QStringLiteral("volume"), alertVolume()},
+                     {QStringLiteral("device"), soundEffectsDevice()}};
+    if (id == u"notification" || id == u"alert") {
+        if (!alertSound().isEmpty())
+            plan[QStringLiteral("id")] = alertSound();
+    } else if (id.startsWith(u'/')) {
+        // an app's own sound-file: alert volume and device still apply
+    } else if (id == u"volume-tick") {
+        plan[QStringLiteral("play")] = volumeFeedback();
+        plan[QStringLiteral("volume")] = 1.0;   // feedback plays at the new output volume itself
+    } else if (id == u"login") {
+        plan[QStringLiteral("play")] = startupSound();
+        plan[QStringLiteral("volume")] = 1.0;
+    } else {
+        plan[QStringLiteral("play")] = uiSounds();
+    }
+    if (plan.value(QStringLiteral("volume")).toReal() <= 0)
+        plan[QStringLiteral("play")] = false;
+    return plan;
+}
+
+QStringList ShellSettings::playerArguments(const QString &player, const QString &file, qreal volume, const QString &device)
+{
+    volume = std::clamp(volume, 0.0, 1.0);
+    QStringList args;
+    if (player == u"paplay") {
+        args << QStringLiteral("--volume=%1").arg(int(std::lround(volume * 65536)));
+        if (!device.isEmpty())
+            args << QStringLiteral("--device=") + device;
+    } else {   // pw-play / pw-cat
+        args << QStringLiteral("--volume=%1").arg(volume, 0, 'f', 2);
+        if (!device.isEmpty())
+            args << QStringLiteral("--target=") + device;
+    }
+    args << file;
+    return args;
+}
+
+// ---------------------------------------------------------------- Dock
+bool ShellSettings::dockIndicators() const { return m_s.value(QStringLiteral("Dock/indicators"), true).toBool(); }
+void ShellSettings::setDockIndicators(bool on) { put(QStringLiteral("Dock/indicators"), on); }
+bool ShellSettings::dockLaunchAnimation() const { return m_s.value(QStringLiteral("Dock/launchAnimation"), true).toBool(); }
+void ShellSettings::setDockLaunchAnimation(bool on) { put(QStringLiteral("Dock/launchAnimation"), on); }
+
+// ---------------------------------------------------------------- Notifications
+QString ShellSettings::notificationPreviews() const
+{
+    const QString v = m_s.value(QStringLiteral("Notifications/previews"), QStringLiteral("unlocked")).toString();
+    return v == u"always" || v == u"never" ? v : QStringLiteral("unlocked");
+}
+
+void ShellSettings::setNotificationPreviews(const QString &mode)
+{
+    put(QStringLiteral("Notifications/previews"), mode == u"always" || mode == u"never" ? mode : QStringLiteral("unlocked"));
+}
+
+QString ShellSettings::notificationAppKey(const QString &raw)
+{
+    QString k = raw.trimmed();
+    if (k.endsWith(QStringLiteral(".desktop")))
+        k.chop(8);
+    for (QChar &c : k)
+        if (c == u'/' || c == u'\\' || c == u'=' || c == u'[' || c == u']' || c.isSpace())
+            c = u'_';
+    return k.left(120);
+}
+
+static const QStringList &appOptions()
+{
+    static const QStringList o{QStringLiteral("allow"), QStringLiteral("style"), QStringLiteral("sound"),
+                               QStringLiteral("center"), QStringLiteral("previews")};
+    return o;
+}
+
+QVariantMap ShellSettings::notificationPolicy(const QString &rawKey) const
+{
+    const QString base = QStringLiteral("NotificationApps/") + notificationAppKey(rawKey) + u'/';
+    auto boolean = [&](const char *opt) {
+        const QVariant v = m_s.value(base + QLatin1String(opt), true);
+        return v.toString() != u"false" && v.toString() != u"0";   // INI booleans can arrive as strings
+    };
+    QString style = m_s.value(base + QStringLiteral("style"), QStringLiteral("banners")).toString();
+    if (style != u"alerts" && style != u"none")
+        style = QStringLiteral("banners");
+    return {{QStringLiteral("allow"), boolean("allow")}, {QStringLiteral("style"), style},
+            {QStringLiteral("sound"), boolean("sound")}, {QStringLiteral("center"), boolean("center")},
+            {QStringLiteral("previews"), boolean("previews")}};
+}
+
+QVariantList ShellSettings::notificationApps() const
+{
+    QVariantList out;
+    QSettings &s = const_cast<QSettings &>(m_s);
+    s.beginGroup(QStringLiteral("NotificationApps"));
+    const QStringList keys = s.childGroups();
+    s.endGroup();
+    for (const QString &k : keys) {
+        QVariantMap m = notificationPolicy(k);
+        m.insert(QStringLiteral("key"), k);
+        const QString name = m_s.value(QStringLiteral("NotificationApps/") + k + QStringLiteral("/name")).toString();
+        m.insert(QStringLiteral("name"), name.isEmpty() ? k : name);
+        m.insert(QStringLiteral("icon"), m_s.value(QStringLiteral("NotificationApps/") + k + QStringLiteral("/icon")).toString());
+        out << m;
+    }
+    std::sort(out.begin(), out.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value(QStringLiteral("name")).toString().compare(b.toMap().value(QStringLiteral("name")).toString(),
+                                                                         Qt::CaseInsensitive) < 0;
+    });
+    return out;
+}
+
+bool ShellSettings::noteNotificationApp(const QString &rawKey, const QString &name, const QString &icon)
+{
+    const QString k = notificationAppKey(rawKey);
+    if (k.isEmpty())
+        return false;
+    const QString base = QStringLiteral("NotificationApps/") + k + u'/';
+    const QString n = name.left(120), i = icon.left(512);
+    const bool known = m_s.contains(base + QStringLiteral("name"));
+    if (known && m_s.value(base + QStringLiteral("name")).toString() == n
+        && (i.isEmpty() || m_s.value(base + QStringLiteral("icon")).toString() == i))
+        return false;
+    m_s.setValue(base + QStringLiteral("name"), n);
+    if (!i.isEmpty() || !known)
+        m_s.setValue(base + QStringLiteral("icon"), i);
+    m_s.sync();
+    m_snapshot = snapshot();
+    Q_EMIT notificationAppsChanged();
+    Q_EMIT changed();
+    return true;
+}
+
+void ShellSettings::setNotificationAppOption(const QString &rawKey, const QString &option, const QVariant &value)
+{
+    const QString k = notificationAppKey(rawKey);
+    if (k.isEmpty() || !appOptions().contains(option))
+        return;
+    QVariant v = value;
+    if (option == u"style") {
+        const QString st = value.toString();
+        v = st == u"alerts" || st == u"none" ? st : QStringLiteral("banners");
+    } else {
+        v = value.toBool();
+    }
+    const QString key = QStringLiteral("NotificationApps/") + k + u'/' + option;
+    if (m_s.contains(key) && m_s.value(key) == v)
+        return;
+    m_s.setValue(key, v);
+    m_s.sync();
+    m_snapshot = snapshot();
+    Q_EMIT notificationAppsChanged();
+    Q_EMIT changed();
+}
+
+void ShellSettings::forgetNotificationApp(const QString &rawKey)
+{
+    const QString k = notificationAppKey(rawKey);
+    if (k.isEmpty())
+        return;
+    m_s.remove(QStringLiteral("NotificationApps/") + k);
+    m_s.sync();
+    m_snapshot = snapshot();
+    Q_EMIT notificationAppsChanged();
+    Q_EMIT changed();
+}

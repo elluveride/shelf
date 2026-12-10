@@ -4,6 +4,9 @@
 #include <QQmlEngine>
 #include <QTimer>
 #include <QUrl>
+#include <QVariantMap>
+
+#include <functional>
 
 struct Notification {
     uint id = 0;
@@ -17,6 +20,9 @@ struct Notification {
     int timeoutMs = -1;   // -1 server default, 0 never
     bool resident = false;
     bool banner = true;   // currently shown as a banner
+    bool keepInCenter = true;   // Settings > Notifications > app: "Show in Notification Center"
+    bool preview = true;        // per-app "Show previews" (body shown)
+    bool persistent = false;    // per-app alert style "Alerts": the banner stays until dismissed
     QDateTime time;
 };
 
@@ -35,8 +41,16 @@ class NotificationsModel : public QAbstractListModel
 
 public:
     enum Role { IdRole = Qt::UserRole + 1, AppNameRole, AppIconRole, SummaryRole, BodyRole, ActionsRole, ImageRole,
-                UrgencyRole, BannerRole, TimeRole };
+                UrgencyRole, BannerRole, TimeRole, PreviewRole };
     explicit NotificationsModel(QObject *parent = nullptr);
+    // tests: exportOnBus=false never touches the session bus
+    NotificationsModel(bool exportOnBus, QObject *parent);
+
+    // Per-app policy (Settings > Notifications): called once per notification with the app's key (desktop-entry hint
+    // or app name), display name and icon; answers {allow, style: banners|alerts|none, sound, center, previews}.
+    // The shell wires it to ShellSettings (which also records the app). Unset = everything allowed.
+    using Policy = std::function<QVariantMap(const QString &key, const QString &name, const QString &icon)>;
+    void setPolicy(Policy policy) { m_policy = std::move(policy); }
     static NotificationsModel *create(QQmlEngine *, QJSEngine *);
 
     int rowCount(const QModelIndex &parent = {}) const override;
@@ -81,4 +95,5 @@ private:
     uint m_nextId = 1;
     bool m_dnd = false;
     bool m_serverActive = false;
+    Policy m_policy;
 };

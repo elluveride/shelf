@@ -322,14 +322,23 @@ QColor ShellState::imageColor(const QUrl &image, qreal x, qreal y, qreal w, qrea
 
 void ShellState::playSound(const QString &id) const
 {
+    // Settings > Sound decides whether it plays, which alert sound, how loud and on which output
+    const QVariantMap plan = ShellSettings::create(nullptr, nullptr)->soundPlan(id);
+    if (!plan.value(QStringLiteral("play")).toBool())
+        return;
+    const QString what = plan.value(QStringLiteral("id")).toString();
     AssetPaths paths;
-    const QUrl f = id.startsWith(u'/') ? QUrl::fromLocalFile(id) : paths.sound(id);   // ids, or a file (sound-file hint)
+    QUrl f = what.startsWith(u'/') ? QUrl::fromLocalFile(what) : paths.sound(what);   // ids, or a file (sound-file hint)
+    if (f.isEmpty() && what != id)
+        f = paths.sound(id);   // chosen alert sound missing from the asset pack: Shelf's own
     if (f.isEmpty())
         return;
     const QStringList players{QStringLiteral("pw-play"), QStringLiteral("paplay")};
     for (const QString &player : players)
         if (AppsModel::hasExecutable(player)) {
-            QProcess::startDetached(player, {f.toLocalFile()});
+            QProcess::startDetached(player, ShellSettings::playerArguments(player, f.toLocalFile(),
+                                                                           plan.value(QStringLiteral("volume")).toReal(),
+                                                                           plan.value(QStringLiteral("device")).toString()));
             return;
         }
 }

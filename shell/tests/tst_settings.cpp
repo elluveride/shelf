@@ -154,6 +154,113 @@ private Q_SLOTS:
         QVERIFY(!ShellSettings::inSchedule(QStringLiteral("x"), QStringLiteral("09:00"), QTime(8, 0)));
     }
 
+    void accentThisMac()
+    {
+        QTemporaryDir d;
+        ShellSettings s(d.filePath(QStringLiteral("shell.conf")), nullptr);
+        s.setAccentColor(QStringLiteral("thisMac"));   // the tenth colour (wallpaper-derived)
+        QCOMPARE(s.accentColor(), QStringLiteral("thisMac"));
+        s.setAccentColor(QStringLiteral("teal"));
+        QCOMPARE(s.accentColor(), QStringLiteral("multicolor"));
+    }
+
+    void soundEffects()
+    {
+        QTemporaryDir d;
+        ShellSettings s(d.filePath(QStringLiteral("shell.conf")), nullptr);
+        // defaults: Shelf's notification sound, full alert volume, default device, UI sounds + volume tick on, no chime
+        QCOMPARE(s.alertSound(), QString());
+        QCOMPARE(s.alertVolume(), 1.0);
+        QVERIFY(s.uiSounds() && s.volumeFeedback() && !s.startupSound());
+        QCOMPARE(s.soundPlan(QStringLiteral("notification")).value(QStringLiteral("id")).toString(), QStringLiteral("notification"));
+        QVERIFY(!s.soundPlan(QStringLiteral("login")).value(QStringLiteral("play")).toBool());
+        QVERIFY(s.soundPlan(QStringLiteral("screenshot")).value(QStringLiteral("play")).toBool());
+
+        s.setAlertSound(QStringLiteral("tink"));
+        s.setAlertVolume(0.456);
+        s.setSoundEffectsDevice(QStringLiteral("alsa_output.pci-0000_01_00.1.hdmi-stereo"));
+        QVariantMap p = s.soundPlan(QStringLiteral("notification"));
+        QCOMPARE(p.value(QStringLiteral("id")).toString(), QStringLiteral("tink"));
+        QCOMPARE(p.value(QStringLiteral("volume")).toReal(), 0.46);
+        QCOMPARE(p.value(QStringLiteral("device")).toString(), QStringLiteral("alsa_output.pci-0000_01_00.1.hdmi-stereo"));
+        QCOMPARE(s.soundPlan(QStringLiteral("alert")).value(QStringLiteral("id")).toString(), QStringLiteral("tink"));
+        // an app's own sound file keeps its file but follows volume/device
+        QCOMPARE(s.soundPlan(QStringLiteral("/tmp/x.oga")).value(QStringLiteral("id")).toString(), QStringLiteral("/tmp/x.oga"));
+        s.setAlertSound(QStringLiteral("../../etc/passwd"));   // only known ids
+        QCOMPARE(s.alertSound(), QString());
+        s.setSoundEffectsDevice(QStringLiteral("--help"));
+        QCOMPARE(s.soundEffectsDevice(), QString());
+
+        s.setUiSounds(false);
+        QVERIFY(!s.soundPlan(QStringLiteral("trash")).value(QStringLiteral("play")).toBool());
+        QVERIFY(s.soundPlan(QStringLiteral("notification")).value(QStringLiteral("play")).toBool());   // alerts aren't UI sounds
+        s.setVolumeFeedback(false);
+        QVERIFY(!s.soundPlan(QStringLiteral("volume-tick")).value(QStringLiteral("play")).toBool());
+        s.setStartupSound(true);
+        QVERIFY(s.soundPlan(QStringLiteral("login")).value(QStringLiteral("play")).toBool());
+        s.setAlertVolume(0);
+        QVERIFY(!s.soundPlan(QStringLiteral("notification")).value(QStringLiteral("play")).toBool());
+
+        QCOMPARE(ShellSettings::playerArguments(QStringLiteral("pw-play"), QStringLiteral("/a.oga"), 0.5, QString()),
+                 (QStringList{QStringLiteral("--volume=0.50"), QStringLiteral("/a.oga")}));
+        QCOMPARE(ShellSettings::playerArguments(QStringLiteral("pw-play"), QStringLiteral("/a.oga"), 1, QStringLiteral("sink1")),
+                 (QStringList{QStringLiteral("--volume=1.00"), QStringLiteral("--target=sink1"), QStringLiteral("/a.oga")}));
+        QCOMPARE(ShellSettings::playerArguments(QStringLiteral("paplay"), QStringLiteral("/a.oga"), 0.5, QStringLiteral("sink1")),
+                 (QStringList{QStringLiteral("--volume=32768"), QStringLiteral("--device=sink1"), QStringLiteral("/a.oga")}));
+        QCOMPARE(ShellSettings::alertSounds().size(), 14);
+    }
+
+    void dockOptions()
+    {
+        QTemporaryDir d;
+        ShellSettings s(d.filePath(QStringLiteral("shell.conf")), nullptr);
+        QVERIFY(s.dockIndicators() && s.dockLaunchAnimation());
+        s.setDockIndicators(false);
+        s.setDockLaunchAnimation(false);
+        ShellSettings again(d.filePath(QStringLiteral("shell.conf")), nullptr);
+        QVERIFY(!again.dockIndicators() && !again.dockLaunchAnimation());
+    }
+
+    void notificationApps()
+    {
+        QTemporaryDir d;
+        const QString f = d.filePath(QStringLiteral("shell.conf"));
+        ShellSettings s(f, nullptr);
+        QCOMPARE(s.notificationPreviews(), QStringLiteral("unlocked"));
+        s.setNotificationPreviews(QStringLiteral("never"));
+        QCOMPARE(s.notificationPreviews(), QStringLiteral("never"));
+        s.setNotificationPreviews(QStringLiteral("bogus"));
+        QCOMPARE(s.notificationPreviews(), QStringLiteral("unlocked"));
+
+        QSignalSpy spy(&s, &ShellSettings::notificationAppsChanged);
+        QVERIFY(s.noteNotificationApp(QStringLiteral("org.kde.dolphin.desktop"), QStringLiteral("Dolphin"), QStringLiteral("system-file-manager")));
+        QVERIFY(!s.noteNotificationApp(QStringLiteral("org.kde.dolphin"), QStringLiteral("Dolphin"), QString()));   // known: no write
+        QVERIFY(s.noteNotificationApp(QStringLiteral("Some App/2"), QStringLiteral("Some App"), QString()));
+        QCOMPARE(spy.count(), 2);
+        const QVariantList apps = s.notificationApps();
+        QCOMPARE(apps.size(), 2);
+        QCOMPARE(apps[0].toMap().value(QStringLiteral("name")).toString(), QStringLiteral("Dolphin"));
+        QCOMPARE(apps[0].toMap().value(QStringLiteral("key")).toString(), QStringLiteral("org.kde.dolphin"));
+        QCOMPARE(apps[0].toMap().value(QStringLiteral("icon")).toString(), QStringLiteral("system-file-manager"));
+        QCOMPARE(apps[1].toMap().value(QStringLiteral("key")).toString(), QStringLiteral("Some_App_2"));
+        QVERIFY(apps[0].toMap().value(QStringLiteral("allow")).toBool());
+        QCOMPARE(apps[0].toMap().value(QStringLiteral("style")).toString(), QStringLiteral("banners"));
+
+        s.setNotificationAppOption(QStringLiteral("org.kde.dolphin"), QStringLiteral("allow"), false);
+        s.setNotificationAppOption(QStringLiteral("org.kde.dolphin"), QStringLiteral("style"), QStringLiteral("alerts"));
+        s.setNotificationAppOption(QStringLiteral("org.kde.dolphin"), QStringLiteral("sound"), false);
+        s.setNotificationAppOption(QStringLiteral("org.kde.dolphin"), QStringLiteral("bogus"), false);   // ignored
+        ShellSettings other(f, nullptr);   // another process (the shell) sees the same policy
+        QVariantMap p = other.notificationPolicy(QStringLiteral("org.kde.dolphin.desktop"));
+        QVERIFY(!p.value(QStringLiteral("allow")).toBool());
+        QCOMPARE(p.value(QStringLiteral("style")).toString(), QStringLiteral("alerts"));
+        QVERIFY(!p.value(QStringLiteral("sound")).toBool());
+        QVERIFY(p.value(QStringLiteral("center")).toBool());
+        QVERIFY(other.notificationPolicy(QStringLiteral("never.seen")).value(QStringLiteral("allow")).toBool());
+        s.forgetNotificationApp(QStringLiteral("Some App/2"));
+        QCOMPARE(s.notificationApps().size(), 1);
+    }
+
     void picksUpWritesFromOtherProcesses()
     {
         // System Settings and the shell are separate processes sharing shell.conf: the shell must see a write

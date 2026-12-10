@@ -10,6 +10,8 @@
 #include <QSet>
 #include <QElapsedTimer>
 #include <QDir>
+#include <QFile>
+#include <QStandardPaths>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -23,6 +25,7 @@
 #include "backend/mainscreen.h"
 #include "backend/screenmodel.h"
 #include "backend/notifications.h"
+#include "backend/settings.h"
 #include "backend/shellstate.h"
 #include "backend/widgets.h"
 #include "providers.h"
@@ -237,8 +240,24 @@ int main(int argc, char *argv[])
     auto *state = engine.singletonInstance<ShellState *>(u"ShelfShell"_s, u"ShellState"_s);
     if (!state)
         return 1;
-    if (auto *notes = engine.singletonInstance<NotificationsModel *>(u"ShelfShell"_s, u"NotificationsModel"_s))
+    if (auto *notes = engine.singletonInstance<NotificationsModel *>(u"ShelfShell"_s, u"NotificationsModel"_s)) {
         QObject::connect(notes, &NotificationsModel::soundRequested, state, &ShellState::playSound);
+        // Settings > Notifications: record each app that notifies, and apply its per-app options
+        auto *settings = ShellSettings::create(nullptr, nullptr);
+        notes->setPolicy([settings](const QString &key, const QString &name, const QString &icon) {
+            settings->noteNotificationApp(key, name, icon);
+            return settings->notificationPolicy(key);
+        });
+    }
+    // Settings > Sound > "Play sound on startup": once per login session, so a shell restart doesn't replay it
+    {
+        const QString marker = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + u"/shelf-startup-sound"_s;
+        if (!QFile::exists(marker)) {
+            QFile f(marker);
+            if (f.open(QIODevice::WriteOnly))
+                state->playSound(u"login"_s);
+        }
+    }
     if (p.isSet(dark))
         state->setDark(true);
     if (p.isSet(light))

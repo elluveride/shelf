@@ -16,7 +16,10 @@ Item {
     required property url image
     required property date time
     required property bool banner
+    required property bool preview
     property bool isBanner: false
+    // Settings > Notifications: "Show previews: Never" (or off for this app) shows only the app and "Notification"
+    readonly property bool showPreview: preview && ShellSettings.notificationPreviews !== "never"
     readonly property bool isTile: true      // glass rect for the tiled surface
     readonly property bool hovered: hover.hovered
     width: Tokens.bannerWidth
@@ -49,7 +52,7 @@ Item {
                 Text {
                     id: title
                     anchors { left: parent.left; right: when.left; rightMargin: 8 }
-                    text: card.summary || card.appName
+                    text: card.showPreview ? (card.summary || card.appName) : card.appName
                     font: Tokens.bodyStyleEmphasizedFont
                     color: Tokens.labelPrimary
                     elide: Text.ElideRight
@@ -64,8 +67,8 @@ Item {
             }
             Text {
                 width: parent.width
-                visible: !!card.body
-                text: card.body
+                visible: !card.showPreview || !!card.body
+                text: card.showPreview ? card.body : qsTr("Notification")
                 textFormat: Text.StyledText
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
@@ -92,7 +95,7 @@ Item {
         }
         Image {
             id: thumb
-            visible: card.image.toString() !== ""
+            visible: card.showPreview && card.image.toString() !== ""
             source: card.image
             width: 40; height: 40
             fillMode: Image.PreserveAspectCrop
