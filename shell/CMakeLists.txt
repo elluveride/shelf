@@ -17,6 +17,7 @@ qt_add_qml_module(shelf-shell
         backend/folderstack.h backend/folderstack.cpp
         backend/cclayout.h backend/cclayout.cpp
         backend/widgets.h backend/widgets.cpp
+        backend/jarvis.h backend/jarvis.cpp
     QML_FILES
         Main.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
@@ -26,6 +27,7 @@ qt_add_qml_module(shelf-shell
         menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js
         dock/Dock.qml dock/DockItem.qml dock/FileIcon.qml dock/DocIcon.qml dock/StackPile.qml dock/StackPopup.qml
         spotlight/Spotlight.qml spotlight/SearchPill.qml spotlight/GlassPanel.qml spotlight/Calculator.js
+        spotlight/AnswerCard.qml spotlight/SiriRim.qml spotlight/ConfirmSheet.qml
         controlcenter/ControlCenter.qml controlcenter/CCTile.qml controlcenter/CCWide.qml
         controlcenter/CCCircle.qml controlcenter/CCSlider.qml controlcenter/NowPlaying.qml
         controlcenter/CCControl.qml controlcenter/CCGallery.qml

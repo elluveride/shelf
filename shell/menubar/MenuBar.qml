@@ -176,9 +176,14 @@ Window {
             fill: display ? Tokens.hudMenuPill : bar.highlight
             SFSymbol { anchors.centerIn: parent; name: ccItem.display ? "display" : "switch.2"; color: bar.ink; pointSize: 13 }
         }
-        StatusButton {
+        StatusButton {   // Jarvis (Siri's spot): the answer card under the Spotlight pill, in Ask mode
             host: bar
-            onClicked: ShellState.ShowSpotlight("")
+            onClicked: {
+                if (Jarvis.cardOpen && ShellState.spotlightOpen) { ShellState.spotlightOpen = false; return }
+                Jarvis.openCard()
+                ShellState.ShowSpotlight("")
+            }
+            active: Jarvis.cardOpen && ShellState.spotlightOpen
             SFSymbol { anchors.centerIn: parent; name: "jarvis"; color: bar.ink; pointSize: 13 }
         }
         StatusButton {

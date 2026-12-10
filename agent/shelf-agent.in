@@ -1,0 +1,15 @@
+#!/usr/bin/python3
+# shelf-agent: Jarvis assistant daemon (IDEA.md 7). The package lives next to the install prefix, so a relocated
+# install (cmake --install --prefix <dir>, the kwin-shot harness) runs its own copy.
+import os
+import sys
+
+_here = os.path.dirname(os.path.realpath(__file__))
+for _p in (os.path.normpath(os.path.join(_here, "@SHELF_AGENT_REL@")), "@SHELF_AGENT_FULL@"):
+    if os.path.isdir(os.path.join(_p, "shelf_agent")):
+        sys.path.insert(0, _p)
+        break
+
+from shelf_agent.__main__ import main  # noqa: E402
+
+sys.exit(main())

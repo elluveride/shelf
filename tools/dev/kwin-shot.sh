@@ -63,6 +63,7 @@ for sc in "${SCEN[@]}"; do
   SHOT_SCHEME="$scheme" SHOT_SETTINGS="$settings" dbus-run-session -- bash -c '
     OUT=$0; SRC=$1; BUILD=$2; NAME=$3; W=$4; H=$5; APP=$6; NOTIFY=$7; KATE=$8; RUNAPP=$9; shift 9
     [ -n "${SHOT_SCHEME:-}" ] && QT_QPA_PLATFORM=offscreen plasma-apply-colorscheme "$SHOT_SCHEME" > "$OUT/scheme-$NAME.txt" 2>&1
+    # --no-lockscreen: KWin 6.8 locked the fresh nested session at start (every capture showed the lock screen)
     kwin_wayland --virtual --no-lockscreen --width $W --height $H --socket shot > "$OUT/kwin-$NAME.log" 2>&1 &
     KP=$!
     for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/shot" ] && break; sleep 0.1; done; sleep 2

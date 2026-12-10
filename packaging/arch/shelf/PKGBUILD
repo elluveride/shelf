@@ -2,7 +2,7 @@
 # Split package for the Shelf desktop. Built from the local checkout (private repo, never published).
 # Packages: toolkit, shell/session/themes/kwin, first-party apps, tools, keyd + meta shelf-desktop.
 pkgbase=shelf
-pkgname=(shelfkit shelf-shell shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-quicklook shelf-screenshot shelf-preview shelf-activity-monitor shelf-tools shelf-keyd shelf-desktop)
+pkgname=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-quicklook shelf-screenshot shelf-preview shelf-activity-monitor shelf-tools shelf-keyd shelf-desktop)
 pkgver=0.1.0
 pkgrel=1
 arch=(x86_64)
@@ -12,7 +12,7 @@ makedepends=(cmake extra-cmake-modules ninja python python-pillow qt6-base qt6-d
              plasma-wayland-protocols layer-shell-qt kwin kdecoration kglobalaccel kwindowsystem libkscreen vulkan-headers
              kparts konsole kio solid python-fonttools
              poppler-qt6 qt6-multimedia qt6-webengine syntax-highlighting kservice)   # optional features some apps compile in
-checkdepends=(keyd nodejs)
+checkdepends=(keyd nodejs python-dbus-next)   # python-dbus-next: agent-dbus-e2e (Jarvis daemon over a private bus)
 source=()
 _src="$(git -C "$startdir" rev-parse --show-toplevel 2>/dev/null || realpath "$startdir/../../..")"
 
@@ -69,6 +69,20 @@ package_shelf-shell() {
   _take /usr/bin/shelf-shell /usr/share/applications/org.shelf.shell.desktop
 }
 
+package_shelf-agent() {
+  pkgdesc="Jarvis: Shelf's Claude Opus 5.5 assistant daemon (D-Bus org.shelf.Agent1; API key in the Secret Service)"
+  # Talks to the Messages API with the stdlib (HTTPS + SSE), so no SDK; dbus-next for the service, secret-tool for the
+  # key (KWallet/gnome-keyring via org.freedesktop.secrets), gdbus/gio from glib2 for the shell and app launching.
+  depends=(python python-dbus-next libsecret glib2)
+  optdepends=('baloo: indexed file search for Jarvis (falls back to a bounded walk of ~)'
+              'wl-clipboard: Jarvis can read the clipboard when asked'
+              'wireplumber: volume commands' 'brightnessctl: brightness commands'
+              'networkmanager: Wi-Fi commands' 'bluez-utils: Bluetooth commands' 'xdg-utils: opening files and links')
+  _install_component
+  _take /usr/bin/shelf-agent /usr/lib/shelf/agent /usr/share/shelf/agent /usr/share/dbus-1/services/org.shelf.Agent1.service \
+        /usr/lib/systemd/user/shelf-agent.service /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-agent.service
+}
+
 package_shelf-kwin() {
   pkgdesc="Shelf KWin plugins: shelf-glass effect, shelf-decoration, Mission Control (rebuild on every kwin update)"
   # Built against one KWin; an exact '=' pin would make every 'pacman -Syu' with a new KWin fail on a dependency
@@ -85,8 +99,9 @@ package_shelf-session() {
   depends=(plasma-workspace kwin)
   _install_component
   _take /usr/bin/startshelf /usr/bin/shelf-firstrun /usr/share/wayland-sessions/shelf.desktop /usr/lib/sddm \
-        /usr/lib/systemd/user/shelf-shell.service /usr/lib/systemd/user/shelf-agent.service \
-        /usr/lib/systemd/user/shelf-session-cleanup.service /usr/lib/systemd/user/plasma-workspace.target.wants \
+        /usr/lib/systemd/user/shelf-shell.service /usr/lib/systemd/user/shelf-session-cleanup.service \
+        /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-shell.service \
+        /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-session-cleanup.service \
         /usr/lib/systemd/user/plasma-plasmashell.service.d /usr/lib/systemd/user/plasma-krunner.service.d \
         /etc/xdg/shelf/kwinrc /etc/xdg/shelf/kdeglobals
 }
@@ -204,7 +219,7 @@ package_shelf-keyd() {
 
 package_shelf-desktop() {
   pkgdesc="Shelf desktop meta-package"
-  depends=(shelfkit shelf-shell shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-quicklook
+  depends=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-quicklook
            shelf-screenshot shelf-preview shelf-activity-monitor shelf-tools shelf-keyd fish fastfetch
            kwin plasma-workspace kscreenlocker sddm xdg-desktop-portal-kde polkit-kde-agent
            networkmanager-qt bluez-qt pulseaudio-qt powerdevil kscreen baloo kio-extras
