@@ -2,7 +2,7 @@
 # Split package for the Shelf desktop. Built from the local checkout (private repo, never published).
 # Packages: toolkit, shell/session/themes/kwin, first-party apps, tools, keyd + meta shelf-desktop.
 pkgbase=shelf
-pkgname=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-quicklook shelf-screenshot shelf-preview shelf-activity-monitor shelf-tools shelf-keyd shelf-desktop)
+pkgname=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-quicklook shelf-screenshot shelf-preview shelf-activity-monitor shelf-appstore shelf-tools shelf-keyd shelf-desktop)
 pkgver=0.1.0
 pkgrel=1
 arch=(x86_64)
@@ -11,8 +11,9 @@ license=(custom:private)
 makedepends=(cmake extra-cmake-modules ninja python python-pillow qt6-base qt6-declarative qt6-tools qt6-svg qt6-wayland qt6-shadertools
              plasma-wayland-protocols layer-shell-qt kwin kdecoration kglobalaccel kwindowsystem libkscreen vulkan-headers
              kparts konsole kio solid python-fonttools
-             poppler-qt6 qt6-multimedia qt6-webengine syntax-highlighting kservice)   # optional features some apps compile in
-checkdepends=(keyd nodejs python-dbus-next)   # python-dbus-next: agent-dbus-e2e (Jarvis daemon over a private bus)
+             poppler-qt6 qt6-multimedia qt6-webengine syntax-highlighting kservice
+             flatpak)   # optional features some apps compile in (flatpak: shelf-appstore is skipped without libflatpak)
+checkdepends=(keyd nodejs python-dbus-next flatpak)   # python-dbus-next: agent-dbus-e2e; flatpak: App Store transaction test (temporary installation only)
 source=()
 _src="$(git -C "$startdir" rev-parse --show-toplevel 2>/dev/null || realpath "$startdir/../../..")"
 
@@ -196,6 +197,14 @@ package_shelf-activity-monitor() {
   _take /usr/bin/shelf-activity-monitor /usr/share/applications/org.shelf.activitymonitor.desktop
 }
 
+package_shelf-appstore() {
+  pkgdesc="Shelf App Store (Flathub apps through libflatpak)"
+  depends=(shelfkit qt6-declarative kwindowsystem flatpak)
+  optdepends=('packagekit: Arch repository apps (not wired up yet; the store reports it unavailable)')
+  _install_component
+  _take /usr/bin/shelf-appstore /usr/share/applications/org.shelf.appstore.desktop
+}
+
 package_shelf-tools() {
   pkgdesc="shelf-assets importer, shelf-update and GPU switch helpers"
   depends=(python python-pillow python-numpy)   # placeholders.py draws the FOSS stand-in assets
@@ -220,7 +229,7 @@ package_shelf-keyd() {
 package_shelf-desktop() {
   pkgdesc="Shelf desktop meta-package"
   depends=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-quicklook
-           shelf-screenshot shelf-preview shelf-activity-monitor shelf-tools shelf-keyd fish fastfetch
+           shelf-screenshot shelf-preview shelf-activity-monitor shelf-appstore shelf-tools shelf-keyd fish fastfetch
            kwin plasma-workspace kscreenlocker sddm xdg-desktop-portal-kde polkit-kde-agent
            networkmanager-qt bluez-qt pulseaudio-qt powerdevil kscreen baloo kio-extras
            flatpak poppler-qt6 libheif keyd ddcutil kvantum mesa
