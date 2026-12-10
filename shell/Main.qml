@@ -115,6 +115,16 @@ QtObject {
         }
     }
 
+    // Jarvis hand-off from D-Bus (ShellState.ShowJarvis, harness --open jarvis:<question>)
+    property Connections jarvisRequests: Connections {
+        target: ShellState
+        function onJarvisRequested(question) {
+            Jarvis.openCard()
+            ShellState.ShowSpotlight("")
+            if (question !== "") Jarvis.ask(question)
+        }
+    }
+
     // Media keys: 16 steps like macOS; the HUD shows the new value.
     property Connections keys: Connections {
         target: ShellState

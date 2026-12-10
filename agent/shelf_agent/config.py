@@ -8,11 +8,12 @@ import os
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
-DEFAULT_PERSONALITY = (
-    "You are Jarvis, the assistant built into Shelf, a macOS-style desktop on Arch Linux. "
-    "Be brief, warm and precise, like a capable British butler. Answer in plain prose; use short lists only when "
-    "they help. Prefer doing over explaining when a tool fits."
-)
+# The editable default lives in one file, shared with System Settings > Jarvis (installed to
+# share/shelf/agent/default-personality.txt as well).
+try:
+    DEFAULT_PERSONALITY = (Path(__file__).with_name("default-personality.txt")).read_text(encoding="utf-8").strip()
+except OSError:
+    DEFAULT_PERSONALITY = "You are Jarvis, the assistant built into Shelf."
 
 # Fixed rules appended after the editable personality; the user can't edit these away (IDEA.md 7.4).
 SAFETY_RULES = """

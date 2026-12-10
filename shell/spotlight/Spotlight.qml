@@ -26,8 +26,12 @@ Window {
     property int current: 0
     readonly property string query: pill.text
     readonly property bool typed: query.trim() !== ""
+    // Ask mode (IDEA.md 5.4): the Ask row, Tab or the menu bar's Jarvis button hand off to the agent and the panel
+    // becomes Jarvis's answer card; the pill then takes follow-ups.
+    readonly property bool asking: Jarvis.cardOpen
     readonly property var calc: Calc.evaluate(query)
     readonly property var results: {
+        if (asking) return []
         if (!typed) return category ? [] : scopes
         const out = []
         if (calc !== null) out.push({ kind: "calc", name: Calc.format(calc), detail: "Calculator \u00b7 " + query.trim() + " =" })
@@ -53,8 +57,11 @@ Window {
             category = ""
             pill.field.forceActiveFocus()
             syncBlur()
+        } else {
+            Jarvis.cardOpen = false   // the exchange is kept (a pending sheet stays pending); the next open decides
         }
     }
+    onAskingChanged: syncBlur()
     Connections {
         target: ShellState
         function onSpotlightQueryChanged() { pill.text = ShellState.spotlightQuery }
@@ -62,6 +69,7 @@ Window {
     function syncBlur() {
         const r = [Qt.rect(pill.x, pill.y, pill.width, pill.height)]
         if (panel.visible && panel.height > 0) r.push(Qt.rect(panel.x, panel.y, panel.width, panel.height))
+        if (card.visible && card.height > 0) r.push(Qt.rect(card.x, card.y, card.width, card.height))
         LayerShell.setBlurRects(sp, r)
     }
     onWidthChanged: syncBlur()
@@ -73,8 +81,15 @@ Window {
         if (r.kind === "category") { category = r.cat; return }
         if (r.kind === "app") AppsModel.launch(r.appId)
         else if (r.kind === "calc") { clip.text = r.name; clip.selectAll(); clip.copy() }
-        else if (r.kind === "ask") console.info("Jarvis is not built yet (IDEA.md 7):", r.name)
+        else if (r.kind === "ask") { askJarvis(r.name); return }
         ShellState.spotlightOpen = false
+    }
+
+    function askJarvis(text) {
+        if (!text.trim()) return
+        Jarvis.ask(text)
+        pill.text = ""
+        pill.field.forceActiveFocus()
     }
 
     TextEdit { id: clip; visible: false }
@@ -86,9 +101,30 @@ Window {
         // centred: pill top at topFraction of the screen height, the panel grows downward from it
         y: Math.round(sp.height * Tokens.spotlightTopFraction)
         token: { const m = { apps: "Applications", files: "Files", actions: "Actions", clipboard: "Clipboard" }; return m[sp.category] || "" }
-        trailing: "mic"
+        trailing: "mic"   // TODO(M5 voice): the mic starts whisper.cpp dictation into Ask mode (IDEA.md 7.2)
+        glyph: sp.asking ? "jarvis" : ""
+        placeholder: !sp.asking ? qsTr("Search or Ask") : Jarvis.phase === "idle" ? qsTr("Ask Jarvis") : qsTr("Ask a follow-up")
         onKeyPressed: (e) => {
-            if (e.key === Qt.Key_Escape) {
+            if (sp.asking) {
+                if (e.key === Qt.Key_Escape) {
+                    if (pill.text) pill.text = ""
+                    else if (Jarvis.request.requestId !== undefined) Jarvis.confirm(false)   // Esc = Don't Allow
+                    else ShellState.spotlightOpen = false
+                    e.accepted = true
+                } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                    sp.askJarvis(pill.text)   // never approves a pending sheet; a follow-up declines it
+                    e.accepted = true
+                } else if (e.key === Qt.Key_Period && (e.modifiers & Qt.MetaModifier)) {
+                    Jarvis.cancel()            // Cmd+. stops the answer
+                    e.accepted = true
+                }
+                return
+            }
+            if (e.key === Qt.Key_Tab && sp.typed) {   // Tab on a query hands it to Jarvis
+                Jarvis.ask(pill.text)
+                pill.text = ""
+                e.accepted = true
+            } else if (e.key === Qt.Key_Escape) {
                 if (pill.text) pill.text = ""
                 else if (sp.category) sp.category = ""
                 else ShellState.spotlightOpen = false
@@ -102,6 +138,19 @@ Window {
                 e.accepted = true
             }
         }
+    }
+
+    AnswerCard {
+        id: card
+        objectName: "jarvisCard"
+        x: pill.x
+        y: pill.y + pill.height + Tokens.spotlightPanelGap
+        width: Tokens.spotlightWidth
+        visible: sp.asking
+        onHeightChanged: sp.syncBlur()
+        onVisibleChanged: sp.syncBlur()
+        onAllow: { Jarvis.confirm(true); pill.field.forceActiveFocus() }
+        onDeny: { Jarvis.confirm(false); pill.field.forceActiveFocus() }
     }
 
     GlassPanel {

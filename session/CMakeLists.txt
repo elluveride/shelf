@@ -23,14 +23,15 @@ install(FILES shelf.desktop DESTINATION ${KDE_INSTALL_DATADIR}/wayland-sessions)
 install(FILES systemd/shelf-shell.service systemd/shelf-agent.service systemd/shelf-session-cleanup.service
         DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR})
 # Enable the shell and the env cleanup for every user, as packages do (WantedBy alone does nothing until enabled;
-# both units are gated on SHELF_SESSION=1, so Plasma/Hyprland sessions skip them). shelf-agent isn't built yet: not enabled.
+# all units are gated on SHELF_SESSION=1, so Plasma/Hyprland sessions skip them). shelf-agent (Jarvis) idles until asked;
+# it is also D-Bus activatable (agent/org.shelf.Agent1.service).
 # The link dir uses the install-time prefix, so `cmake --install --prefix <dir>` (kwin-shot) stays inside <dir>.
 if(IS_ABSOLUTE "${KDE_INSTALL_SYSTEMDUSERUNITDIR}")
     set(_shelf_units "${KDE_INSTALL_SYSTEMDUSERUNITDIR}")
 else()
     set(_shelf_units "\${CMAKE_INSTALL_PREFIX}/${KDE_INSTALL_SYSTEMDUSERUNITDIR}")
 endif()
-foreach(_unit shelf-shell.service shelf-session-cleanup.service)
+foreach(_unit shelf-shell.service shelf-session-cleanup.service shelf-agent.service)
     install(CODE "
         set(_wants \"\$ENV{DESTDIR}${_shelf_units}/plasma-workspace.target.wants\")
         file(MAKE_DIRECTORY \"\${_wants}\")

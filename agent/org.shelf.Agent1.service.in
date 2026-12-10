@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.shelf.Agent1
+Exec=@SHELF_AGENT_BIN@
+SystemdService=shelf-agent.service

@@ -9,6 +9,7 @@ var panes = [
     { id: "general", title: "General", icon: "gearshape", tint: "grey", section: 1, file: "GeneralPane.qml", hero: true, keywords: "about software update storage date time language region login items" },
     { id: "accessibility", title: "Accessibility", icon: "accessibility", tint: "blue", section: 1, file: "GenericPane.qml", keywords: "zoom voiceover reduce motion transparency contrast" },
     { id: "appearance", title: "Appearance", icon: "circle.lefthalf.filled", tint: "black", section: 1, file: "AppearancePane.qml", keywords: "dark light mode auto accent colour color theme liquid glass icon widget style highlight" },
+    { id: "jarvis", title: "Jarvis", icon: "jarvis", tint: "indigo", section: 1, file: "JarvisPane.qml", keywords: "siri assistant ai claude opus api key spend cap personality ask" },
     { id: "desktop-dock", title: "Desktop & Dock", icon: "menubar.dock.rectangle", tint: "black", section: 1, file: "DesktopDockPane.qml", keywords: "dock size magnification position stacks downloads minimise minimize stage manager" },
     { id: "displays", title: "Displays", icon: "sun.max", tint: "blue", section: 1, file: "DisplaysPane.qml", keywords: "resolution brightness screen monitor night shift refresh rate" },
     { id: "menubar", title: "Menu Bar", icon: "switch.2", tint: "grey", section: 1, file: "MenuBarPane.qml", keywords: "battery percentage background clock control center status" },

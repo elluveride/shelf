@@ -11,9 +11,10 @@ ExecStart=/usr/bin/shelf-agent
 Restart=on-failure
 RestartSec=2
 Slice=app.slice
-# Defence in depth; consequential actions still go through confirmation sheets (IDEA.md 7.4)
+# Defence in depth: Jarvis never gains root (sudo/pkexec can't elevate under NoNewPrivileges); consequential actions
+# still go through confirmation sheets (IDEA.md 7.4). /tmp stays the user's real /tmp so approved commands behave
+# as they would in Terminal.
 NoNewPrivileges=yes
-PrivateTmp=yes
 
 [Install]
 WantedBy=plasma-workspace.target

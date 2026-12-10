@@ -139,6 +139,9 @@ public Q_SLOTS:
     Q_SCRIPTABLE void SwitcherCancel();
     Q_SCRIPTABLE void ShowHud(const QString &kind, double value);
     Q_SCRIPTABLE void SetDark(bool dark);
+    Q_SCRIPTABLE bool IsDark() const { return m_dark; }   // Jarvis reads it before a Dark Mode change (Undo)
+    // Jarvis answer card (IDEA.md 7.3): opens Spotlight in Ask mode; a non-empty question is asked at once.
+    Q_SCRIPTABLE void ShowJarvis(const QString &question) { Q_EMIT jarvisRequested(question); }
     Q_SCRIPTABLE void OpenMenu(const QString &menu);
     Q_SCRIPTABLE void OpenMenuAt(int index) { Q_EMIT menuAtRequested(index); }  // 0 = Apple menu (tests, keyboard Ctrl+F2)
 
@@ -168,6 +171,7 @@ Q_SIGNALS:
     void menuXChanged();
     void activeAppChanged();
     void darkChanged();
+    void jarvisRequested(const QString &question);
 
 private:
     void registerShortcuts();
