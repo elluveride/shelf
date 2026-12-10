@@ -3,6 +3,7 @@
 
   shelf-zen profiles                         list Zen profiles (and whether the Shelf look is installed)
   shelf-zen install   --profile NAME|PATH    show what would change (dry run, the default)
+                                             (--profile default = the profile Zen opens, from profiles.ini)
   shelf-zen install   --profile NAME|PATH --apply
   shelf-zen uninstall --profile NAME|PATH [--apply]
 
@@ -75,6 +76,9 @@ def read_profiles(root: Path) -> list[Profile]:
         cp.read(ini, encoding="utf-8")
     except configparser.Error:
         return []
+    # The profile Zen opens is the [Install<hash>] section's Default= (one per installation: tarball, Flatpak, ...).
+    # [ProfileN] Default=1 is the legacy marker that Firefox/Zen only use when there is no Install section; it
+    # often still points at a stale, empty "Default Profile", so it must not count once an Install default exists.
     install_defaults = {cp.get(s, "Default") for s in cp.sections() if s.startswith("Install") and cp.has_option(s, "Default")}
     out = []
     for s in cp.sections():
@@ -83,7 +87,10 @@ def read_profiles(root: Path) -> list[Profile]:
         raw = cp.get(s, "Path")
         rel = cp.get(s, "IsRelative", fallback="1").strip() == "1"
         path = (root / raw) if rel else Path(raw)
-        default = raw in install_defaults or cp.get(s, "Default", fallback="0").strip() == "1"
+        if install_defaults:
+            default = raw in install_defaults or str(path) in install_defaults
+        else:
+            default = cp.get(s, "Default", fallback="0").strip() == "1"
         out.append(Profile(cp.get(s, "Name", fallback=raw), path, default))
     return out
 
@@ -93,10 +100,17 @@ def all_profiles(home: Path | None = None) -> list[Profile]:
 
 
 def resolve_profile(arg: str, home: Path | None = None) -> Path:
-    """A profile directory path, or the Name= of a profile in profiles.ini."""
+    """A profile directory path, the Name= of a profile in profiles.ini, or "default" (the profile Zen opens)."""
     p = Path(arg).expanduser()
     if p.is_dir():
         return p
+    if arg == "default":
+        defs = [x.path for x in all_profiles(home) if x.default and x.path.is_dir()]
+        if len(defs) == 1:
+            return defs[0]
+        raise SystemExit("shelf-zen: " + ("no default Zen profile found" if not defs else
+                         "several default Zen profiles (one per Zen install): " + ", ".join(map(str, defs)))
+                         + "; pass --profile DIR. Try `shelf-zen profiles`.")
     matches = [x.path for x in all_profiles(home) if x.name == arg]
     if len(matches) == 1:
         return matches[0]
@@ -234,6 +248,18 @@ def apply(acts: list[Action], stamp: str | None = None) -> list[Path]:
 
 
 def profile_in_use(profile: Path) -> bool:
+    """Zen holds a POSIX lock on .parentlock while it runs. The `lock` symlink alone proves nothing: it survives
+    a crash or a killed session (and its host:+pid target is a Flatpak sandbox pid), so test the real lock."""
+    parent = profile / ".parentlock"
+    if parent.is_file():
+        try:
+            import fcntl
+            with open(parent, "r+b") as f:
+                fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.lockf(f, fcntl.LOCK_UN)
+            return False
+        except OSError:
+            return True
     return (profile / "lock").is_symlink() or (profile / "lock").exists()
 
 

@@ -61,7 +61,7 @@ Window {
     Shortcut { sequences: ["Meta+[", "Alt+Left"]; onActivated: browser.back() }
     Shortcut { sequences: ["Meta+]", "Alt+Right"]; onActivated: browser.forward() }
     Shortcut { sequences: ["Meta+Up", "Alt+Up"]; onActivated: browser.up() }
-    Shortcut { sequences: ["Meta+Down", "Alt+Down"]; onActivated: browser.openSelection() }
+    Shortcut { sequences: ["Meta+Down", "Alt+Down", "Meta+O", "Ctrl+O"]; onActivated: browser.openSelection() }
     Shortcut { sequences: ["Meta+Shift+N", "Ctrl+Shift+N"]; onActivated: browser.newFolder() }
     Shortcut { sequences: ["Meta+Backspace", "Meta+Delete", "Ctrl+Backspace"]; onActivated: browser.trashSelection() }
     Shortcut { sequences: ["Meta+Shift+Backspace", "Meta+Shift+Delete", "Ctrl+Shift+Backspace"]; onActivated: win.app.confirmEmptyTrash() }

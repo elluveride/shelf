@@ -64,7 +64,8 @@ Rectangle {
             id: row
             required property var modelData
             readonly property bool header: modelData.kind === "header"
-            readonly property bool selected: modelData.kind === "item" && modelData.url === sidebar.current
+            readonly property bool selected: modelData.kind === "item" ? modelData.url === sidebar.current
+                                           : modelData.kind === "tag" && "tags:/" + modelData.title === sidebar.current
             width: list.width
             height: header ? Tokens.finderSidebarHeaderHeight : Tokens.finderSidebarRowPitch
 
@@ -121,8 +122,9 @@ Rectangle {
                 TapHandler { onTapped: Places.eject(row.modelData.udi) }
             }
             TapHandler {
-                enabled: row.modelData.kind === "item"
-                onTapped: sidebar.browser.go(row.modelData.url)
+                enabled: row.modelData.kind === "item" || row.modelData.kind === "tag"
+                // tags list through Baloo's tags:/ worker, like Finder's tag smart folders
+                onTapped: sidebar.browser.go(row.modelData.kind === "tag" ? "tags:/" + row.modelData.title : row.modelData.url)
             }
             DropArea {
                 id: dropArea

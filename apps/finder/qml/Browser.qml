@@ -20,7 +20,8 @@ Item {
     property int historyIndex: -1
     property string search: ""
     property var selection: ({})      // url -> true
-    property string anchorUrl: ""     // keyboard focus / shift-range anchor
+    property string anchorUrl: ""     // shift-range anchor (last plain/Cmd click)
+    property string cursorUrl: ""     // keyboard focus: moves with arrows; shift+arrow extends anchor..cursor
     property string renaming: ""      // url being renamed in place
     property string pendingSelect: "" // select once the model shows it (new folder, rename, paste, show in Finder)
     property bool pendingRename: false
@@ -77,6 +78,7 @@ Item {
         search = ""
         selection = ({})
         anchorUrl = ""
+        cursorUrl = ""
         renaming = ""
         if (v === "columns" && (!fromColumns || columnRoot === "" || !url.startsWith(columnRoot)))
             columnRoot = url
@@ -159,12 +161,14 @@ Item {
             if (s[url]) delete s[url]; else s[url] = true
             selection = s
             anchorUrl = url
+            cursorUrl = url
         } else if ((modifiers & Qt.ShiftModifier) && anchorUrl !== "") {
             const a = activeModel.indexOfUrl(anchorUrl), b = activeModel.indexOfUrl(url)
             if (a < 0 || b < 0) { selectOnly(url); return }
             const s = {}
-            for (let i = Math.min(a, b); i <= Math.max(a, b); ++i) s[activeModel.get(i).url] = true
+            for (const u of activeModel.urlsInRange(a, b)) s[u] = true
             selection = s
+            cursorUrl = url   // the anchor stays put, so repeated shift+arrows keep growing/shrinking the range
         } else {
             selectOnly(url)
         }
@@ -174,15 +178,21 @@ Item {
         if (url) s[url] = true
         selection = s
         anchorUrl = url || ""
+        cursorUrl = url || ""
+    }
+    // keyboard cursor row (-1: nothing selected yet)
+    function cursorRow() {
+        const u = cursorUrl !== "" && selection[cursorUrl] ? cursorUrl : anchorUrl
+        return u === "" ? -1 : activeModel.indexOfUrl(u)
     }
     function selectRow(row, modifiers) {
         if (row < 0 || row >= activeModel.count) return
-        select(activeModel.get(row).url, modifiers)
+        select(activeModel.urlAt(row), modifiers)
         if (currentView && currentView.revealRow) currentView.revealRow(row)
     }
     function selectAll() {
         const s = {}
-        for (let i = 0; i < activeModel.count; ++i) s[activeModel.get(i).url] = true
+        for (const u of activeModel.urlsInRange(0, activeModel.count - 1)) s[u] = true
         selection = s
     }
     function applyPending() {
@@ -224,8 +234,8 @@ Item {
         selection = ({})
     }
     function copySelection() {
-        const urls = selectedUrls().map(u => { const e = entryFor(u); return e && e.targetUrl ? e.targetUrl : u })
-        if (urls.length) FileOps.copy(urls)
+        const urls = selectedUrls()
+        if (urls.length) FileOps.copy(activeModel.dragUris(urls).split("\r\n"))
     }
     function paste(move) {
         if (writable) FileOps.paste(location, activeModel.names(), move)
@@ -239,8 +249,15 @@ Item {
         }
     }
     function dragUris(url) {
-        const urls = isSelected(url) ? selectedUrls() : [url]
-        return urls.map(u => { const e = entryFor(u); return e && e.targetUrl ? e.targetUrl : u }).join("\r\n")
+        return activeModel.dragUris(isSelected(url) ? selectedUrls() : [url])
+    }
+    // Space: Quick Look the selection (org.shelf.QuickLook1, toggles the panel like Finder)
+    function quickLook() {
+        const urls = selectedUrls()
+        if (urls.length === 0) return
+        const mapped = activeModel.dragUris(urls).split("\r\n")
+        const cur = cursorUrl !== "" ? urls.indexOf(cursorUrl) : 0
+        FileOps.quickLook(mapped, Math.max(0, cur))
     }
     function dropOnto(drop, dest) {
         if (!drop.hasUrls || dest === "") return
@@ -280,23 +297,27 @@ Item {
         ignoreUnknownSignals: true
         function onActiveModelChanged() { browser.activeModel = viewLoader.item.activeModel }
     }
-    Component { id: iconsComp; IconView { browser: browser; model: folder } }
-    Component { id: listComp; ListModeView { browser: browser; model: folder } }
-    Component { id: columnsComp; ColumnView { browser: browser } }
-    Component { id: galleryComp; GalleryView { browser: browser; model: folder } }
+    // Children that take a `browser` property can't say `browser: browser`: the name resolves to their own
+    // (still unset) property, not this item's id, so every view, the path/status bars and the context menu used to
+    // get `undefined` and clicks, double-clicks, keys and menus silently did nothing.
+    readonly property Item browserTab: browser
+    Component { id: iconsComp; IconView { browser: browserTab; model: folder } }
+    Component { id: listComp; ListModeView { browser: browserTab; model: folder } }
+    Component { id: columnsComp; ColumnView { browser: browserTab } }
+    Component { id: galleryComp; GalleryView { browser: browserTab; model: folder } }
 
     PathBar {
         visible: FinderConfig.showPathBar
-        browser: browser
+        browser: browserTab
         y: viewLoader.height
         width: parent.width
     }
     StatusBar {
         visible: FinderConfig.showStatusBar
-        browser: browser
+        browser: browserTab
         y: parent.height - height
         width: parent.width
     }
-    ActionMenu { id: menu; browser: browser }
+    ActionMenu { id: menu; browser: browserTab }
     function showMenu(x, y, item) { menu.popupAt(x, y, item) }
 }

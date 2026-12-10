@@ -75,8 +75,11 @@ FocusScope {
         boundsBehavior: Flickable.StopAtBounds
         keyNavigationEnabled: false
         model: lv.model
+        reuseItems: true
         cacheBuffer: Tokens.finderListRowHeight * 20
+        readonly property real dpr: Screen.devicePixelRatio
         C.ScrollBar.vertical: FinderScrollBar {}
+        SmoothWheel { flick: list }
         delegate: Item {
             id: row
             required property int index
@@ -97,7 +100,10 @@ FocusScope {
             readonly property bool editing: lv.browser.renaming === url
             readonly property color ink: selected && lv.focused ? "white" : Tokens.labelPrimary
             readonly property color ink2: selected && lv.focused ? "white" : Tokens.labelSecondary
+            property string uris: ""
+            property bool animateChevron: false
             width: list.width; height: Tokens.finderListRowHeight
+            ListView.onReused: { uris = ""; animateChevron = false; dragProxy.x = 0; dragProxy.y = 0 }
 
             Rectangle {
                 visible: index % 2 === 1 && !row.selected
@@ -119,13 +125,14 @@ FocusScope {
                 name: "chevron.right"; pointSize: 8
                 color: row.ink2
                 rotation: row.expanded ? 90 : 0
-                Behavior on rotation { NumberAnimation { duration: 120 } }
-                TapHandler { onTapped: lv.model.toggleExpanded(row.index) }
+                Behavior on rotation { enabled: row.animateChevron; NumberAnimation { duration: 120 } }
+                TapHandler { onTapped: { row.animateChevron = true; lv.model.toggleExpanded(row.index) } }
             }
             FileIcon {
                 id: icon
                 x: row.nameX + 14; anchors.verticalCenter: parent.verticalCenter
                 size: Tokens.finderListIcon
+                dpr: list.dpr
                 url: row.url; name: row.name; path: row.path; mime: row.mime; appIcon: row.appIcon
                 isDir: row.isDir; thumbable: row.thumbable
             }
@@ -137,17 +144,19 @@ FocusScope {
                 text: row.name; font: Tokens.bodyFont; color: row.ink
                 elide: Text.ElideMiddle
             }
-            RenameField {
-                visible: row.editing
+            Loader {
                 active: row.editing
                 x: icon.x + icon.width + 4
                 width: lv.nameWidth + Tokens.finderListInset - x - 8
                 anchors.verticalCenter: parent.verticalCenter
-                font: Tokens.bodyFont
-                alignment: TextInput.AlignLeft
-                original: row.name
-                onCommitted: (text) => lv.browser.commitRename(row.url, text)
-                onCanceled: lv.browser.cancelRename()
+                sourceComponent: RenameField {
+                    active: true
+                    font: Tokens.bodyFont
+                    alignment: TextInput.AlignLeft
+                    original: row.name
+                    onCommitted: (text) => lv.browser.commitRename(row.url, text)
+                    onCanceled: lv.browser.cancelRename()
+                }
             }
             Text {
                 x: lv.columns[1].x + 8; width: lv.columns[1].w - 16
@@ -155,7 +164,7 @@ FocusScope {
                 text: row.modifiedText; font: Tokens.bodyFont; color: row.ink2; elide: Text.ElideRight
             }
             Text {
-                x: lv.columns[2].x + 8; width: lv.columns[2].w - 30
+                x: lv.columns[2].x + 8; width: lv.columns[2].w - 16
                 anchors.verticalCenter: parent.verticalCenter
                 horizontalAlignment: Text.AlignRight
                 text: row.sizeText; font: Tokens.bodyFont; color: row.ink2; elide: Text.ElideRight
@@ -171,7 +180,7 @@ FocusScope {
                 Drag.dragType: Drag.Automatic
                 Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
                 Drag.proposedAction: Qt.MoveAction
-                Drag.mimeData: ({ "text/uri-list": lv.browser.dragUris(row.url) })
+                Drag.mimeData: ({ "text/uri-list": row.uris })
                 Drag.imageSource: row.isDir ? "image://appicon/folder" : "image://symbol/doc?c=%23808080"
             }
             MouseArea {
@@ -182,16 +191,23 @@ FocusScope {
                 preventStealing: true
                 drag.target: lv.browser.scheme === "applications" || row.editing ? null : dragProxy
                 drag.threshold: 6
+                property bool collapse: false
                 onPressed: (m) => {
                     list.forceActiveFocus()
-                    if (!row.selected || (m.modifiers & (Qt.ShiftModifier | Qt.ControlModifier | Qt.MetaModifier)))
+                    const mods = m.modifiers & (Qt.ShiftModifier | Qt.ControlModifier | Qt.MetaModifier)
+                    collapse = row.selected && !mods && m.button === Qt.LeftButton
+                    if (!row.selected || mods)
                         lv.browser.select(row.url, m.modifiers)
+                    else
+                        lv.browser.cursorUrl = row.url
+                    row.uris = lv.browser.dragUris(row.url)
                     if (m.button === Qt.RightButton) {
                         const p = mapToItem(lv.browser, m.x, m.y)
                         lv.browser.showMenu(p.x, p.y, "item")
                     }
                 }
-                onReleased: dragProxy.x = dragProxy.y = 0
+                onClicked: if (collapse && lv.browser.selectionCount > 1) lv.browser.selectOnly(row.url)
+                onReleased: { dragProxy.x = 0; dragProxy.y = 0 }
                 onDoubleClicked: (m) => { if (m.button === Qt.LeftButton) lv.browser.openEntry(lv.model.get(row.index)) }
             }
             DropArea {
@@ -202,10 +218,11 @@ FocusScope {
                 onDropped: (d) => lv.browser.dropOnto(d, row.targetUrl || row.url)
             }
         }
+        Component.onCompleted: contentItem.z = 1   // background MouseArea below the rows but above the ListView (see IconView)
         MouseArea {
             parent: list
             anchors.fill: parent
-            z: -1
+            z: 0
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             onPressed: (m) => {
                 list.forceActiveFocus()
@@ -226,12 +243,31 @@ FocusScope {
         EmptyState { parent: list; browser: lv.browser; model: lv.model }
         TypeSelect { id: typeSelect; browser: lv.browser; model: lv.model }
         Keys.onPressed: (e) => {
-            const cur = lv.model.indexOfUrl(lv.browser.anchorUrl)
-            if (e.key === Qt.Key_Down && !(e.modifiers & (Qt.MetaModifier | Qt.AltModifier))) lv.browser.selectRow(Math.min(lv.model.count - 1, cur + 1), e.modifiers & Qt.ShiftModifier)
-            else if (e.key === Qt.Key_Up && !(e.modifiers & (Qt.MetaModifier | Qt.AltModifier))) lv.browser.selectRow(Math.max(0, cur - 1), e.modifiers & Qt.ShiftModifier)
-            else if (e.key === Qt.Key_Right && cur >= 0) { if (lv.model.get(cur).isDir && !lv.model.get(cur).expanded) lv.model.toggleExpanded(cur) }
-            else if (e.key === Qt.Key_Left && cur >= 0) { if (lv.model.get(cur).expanded) lv.model.toggleExpanded(cur) }
+            const m = lv.model
+            const cur = lv.browser.cursorRow()
+            const shift = e.modifiers & Qt.ShiftModifier
+            const plain = !(e.modifiers & (Qt.MetaModifier | Qt.AltModifier | Qt.ControlModifier))
+            const page = Math.max(1, Math.floor(list.height / Tokens.finderListRowHeight) - 1)
+            if (e.key === Qt.Key_Down && plain) lv.browser.selectRow(cur < 0 ? 0 : Math.min(m.count - 1, cur + 1), shift)
+            else if (e.key === Qt.Key_Up && plain) lv.browser.selectRow(cur < 0 ? 0 : Math.max(0, cur - 1), shift)
+            else if (e.key === Qt.Key_Home) lv.browser.selectRow(0, shift)
+            else if (e.key === Qt.Key_End) lv.browser.selectRow(m.count - 1, shift)
+            else if (e.key === Qt.Key_PageDown) lv.browser.selectRow(Math.min(m.count - 1, Math.max(0, cur) + page), shift)
+            else if (e.key === Qt.Key_PageUp) lv.browser.selectRow(Math.max(0, cur - page), shift)
+            else if (e.key === Qt.Key_Right && cur >= 0) {
+                const en = m.get(cur)
+                if (en.isDir && !en.expanded) m.toggleExpanded(cur)
+            } else if (e.key === Qt.Key_Left && cur >= 0) {
+                const en = m.get(cur)
+                if (en.expanded) m.toggleExpanded(cur)
+                else if (en.depth > 0) {   // Finder: Left on a child selects its enclosing folder
+                    let p = cur - 1
+                    while (p >= 0 && m.get(p).depth >= en.depth) --p
+                    if (p >= 0) lv.browser.selectRow(p, 0)
+                }
+            }
             else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) lv.browser.startRename()
+            else if (e.key === Qt.Key_Space && plain && typeSelect.typed === "") lv.browser.quickLook()
             else if (e.key === Qt.Key_Escape) lv.browser.selectOnly("")
             else { e.accepted = typeSelect.feed(e); return }
             e.accepted = true

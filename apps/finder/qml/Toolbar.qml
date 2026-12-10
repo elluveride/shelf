@@ -19,6 +19,11 @@ Rectangle {
         field.forceActiveFocus()
         field.selectAll()
     }
+    // toolbar menus open just under their button (the menu lives in the Browser, which starts below the toolbar)
+    function menuUnder(item, kind) {
+        const p = item.mapToItem(bar.browser, 0, item.height + 4)
+        bar.browser.showMenu(p.x, p.y, kind)
+    }
     function endSearch() {
         searchOpen = false
         field.text = ""
@@ -46,7 +51,7 @@ Rectangle {
     Text {
         x: Tokens.finderTitleX - Tokens.finderSidebarWidth
         anchors.verticalCenter: nav.verticalCenter
-        width: Math.max(0, viewGroup.x - x - Tokens.finderToolbarGap)
+        width: Math.max(0, right.x - x - Tokens.finderToolbarGap)   // viewGroup.x is Row-relative (was always 0: no title)
         text: bar.browser ? bar.browser.title : ""
         font: Tokens.finderTitleFont
         color: bar.window.active ? Tokens.finderTitle : Tokens.labelTertiary
@@ -106,7 +111,7 @@ Rectangle {
                 SFSymbol { name: "square.grid.3x2"; pointSize: Tokens.finderToolbarSymbol - 1; color: Tokens.finderGlyph; anchors.verticalCenter: parent.verticalCenter }
                 SFSymbol { name: "chevron.down"; pointSize: 8; color: Tokens.finderGlyph; anchors.verticalCenter: parent.verticalCenter }
             }
-            TapHandler { onTapped: bar.browser.showMenu(group.x + right.x, bar.height, "sort") }
+            TapHandler { onTapped: bar.menuUnder(group, "sort") }
         }
         ToolCapsule {
             id: actions
@@ -116,12 +121,22 @@ Rectangle {
             Row {
                 x: actions.pad
                 height: parent.height
-                ToolButton { width: Tokens.finderActionButtonPitch; symbol: "square.and.arrow.up"; enabled: !!bar.browser && bar.browser.selectionCount > 0 }
-                ToolButton { width: Tokens.finderActionButtonPitch; symbol: "tag"; enabled: !!bar.browser && bar.browser.selectionCount > 0 }
+                ToolButton {
+                    id: share
+                    width: Tokens.finderActionButtonPitch; symbol: "square.and.arrow.up"
+                    enabled: !!bar.browser && bar.browser.selectionCount > 0
+                    onClicked: bar.menuUnder(share, "share")
+                }
+                ToolButton {
+                    id: tagButton
+                    width: Tokens.finderActionButtonPitch; symbol: "tag"
+                    enabled: !!bar.browser && bar.browser.selectionCount > 0
+                    onClicked: bar.menuUnder(tagButton, "tags")
+                }
                 ToolButton {
                     id: more
                     width: Tokens.finderActionButtonPitch; symbol: "ellipsis"
-                    onClicked: bar.browser.showMenu(actions.x + right.x + more.x + actions.pad, bar.height, "actions")
+                    onClicked: bar.menuUnder(more, "actions")
                 }
             }
         }

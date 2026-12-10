@@ -53,6 +53,12 @@ public:
     // Go to Folder target URL ("" if it doesn't exist)
     Q_INVOKABLE QString resolve(const QString &text, const QString &cwd) const;
     Q_INVOKABLE QString parentUrl(const QString &url) const;
+    // Quick Look (Space): toggles shelf-quicklook's panel on `urls`, starting at `index` (async D-Bus call;
+    // org.shelf.QuickLook1 is D-Bus activated)
+    Q_INVOKABLE void quickLook(const QStringList &urls, int index);
+    // Finder tags, stored like KDE/Baloo do (xattr user.xdg.tags, comma separated) so tags:/ lists them.
+    Q_INVOKABLE QStringList tags(const QString &url) const;
+    Q_INVOKABLE void setTag(const QStringList &urls, const QString &tag, bool on);
 
     // move (true) or copy for a drop of `src` into `destDir` (macOS rules, see class comment); public for tests
     static bool dropMoves(const QUrl &src, const QUrl &destDir, int modifiers);
@@ -63,6 +69,7 @@ Q_SIGNALS:
     void clipboardChanged();
     void failed(const QString &message);
     void folderSizeReady(const QString &url, qint64 bytes, qint64 files);
+    void tagsChanged();
     void finished(const QString &what, const QString &url);   // "rename" | "mkdir" | "trash" | "copy" | "move"
 
 private:

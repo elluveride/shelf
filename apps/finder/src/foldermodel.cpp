@@ -29,6 +29,14 @@ FolderModel::FolderModel(QObject *parent)
     m_flush.setSingleShot(true);
     m_flush.setInterval(120);
     connect(&m_flush, &QTimer::timeout, this, &FolderModel::flushPending);
+    // every structural change (and refreshItems' in-place swaps) invalidates the url -> row index
+    const auto inval = [this] { invalidateIndex(); };
+    connect(this, &QAbstractItemModel::modelReset, this, inval);
+    connect(this, &QAbstractItemModel::rowsInserted, this, inval);
+    connect(this, &QAbstractItemModel::rowsRemoved, this, inval);
+    connect(this, &QAbstractItemModel::rowsMoved, this, inval);
+    connect(this, &QAbstractItemModel::layoutChanged, this, inval);
+    connect(this, &QAbstractItemModel::dataChanged, this, inval);
 }
 
 FolderModel::~FolderModel()
@@ -127,15 +135,81 @@ QVariantMap FolderModel::get(int row) const
     return m;
 }
 
+QString FolderModel::urlOf(const Entry &e) const
+{
+    return !e.appId.isEmpty() ? QStringLiteral("applications:/") + e.appId : e.item.url().toString();
+}
+
 int FolderModel::indexOfUrl(const QString &url) const
 {
+    if (!m_indexValid) {
+        m_index.clear();
+        m_index.reserve(m_rows.size());
+        for (int i = 0; i < m_rows.size(); ++i)
+            m_index.insert(urlOf(m_rows.at(i)), i);
+        m_indexValid = true;
+    }
+    const auto it = m_index.constFind(url);
+    if (it != m_index.cend())
+        return it.value();
+    // not a canonical spelling (e.g. an unencoded path from QML): compare as URLs
     const QUrl u(url);
-    for (int i = 0; i < m_rows.size(); ++i) {
-        const Entry &e = m_rows.at(i);
-        if (!e.appId.isEmpty() ? (QStringLiteral("applications:/") + e.appId == url) : e.item.url() == u)
+    const QString canon = u.toString();
+    if (canon != url) {
+        const auto again = m_index.constFind(canon);
+        if (again != m_index.cend())
+            return again.value();
+    }
+    return -1;
+}
+
+QString FolderModel::urlAt(int row) const
+{
+    return row >= 0 && row < m_rows.size() ? urlOf(m_rows.at(row)) : QString();
+}
+
+QStringList FolderModel::urlsInRange(int from, int to) const
+{
+    QStringList out;
+    const int a = std::max(0, std::min(from, to));
+    const int b = std::min(int(m_rows.size()) - 1, std::max(from, to));
+    out.reserve(std::max(0, b - a + 1));
+    for (int i = a; i <= b; ++i)
+        out.append(urlOf(m_rows.at(i)));
+    return out;
+}
+
+bool FolderModel::isDirAt(int row) const
+{
+    return row >= 0 && row < m_rows.size() && m_rows.at(row).appId.isEmpty() && m_rows.at(row).item.isDir();
+}
+
+int FolderModel::findPrefix(const QString &prefix, int from) const
+{
+    const int n = int(m_rows.size());
+    if (prefix.isEmpty() || n == 0)
+        return -1;
+    from = std::clamp(from, 0, n - 1);
+    for (int k = 0; k < n; ++k) {
+        const int i = (from + k) % n;
+        if (m_rows.at(i).name.startsWith(prefix, Qt::CaseInsensitive))
             return i;
     }
     return -1;
+}
+
+QString FolderModel::dragUris(const QStringList &urls) const
+{
+    QStringList out;
+    out.reserve(urls.size());
+    for (const QString &u : urls) {
+        const int r = indexOfUrl(u);
+        if (r >= 0 && m_rows.at(r).appId.isEmpty())
+            out.append(m_rows.at(r).item.mostLocalUrl().toString());
+        else
+            out.append(u);
+    }
+    return out.join(QStringLiteral("\r\n"));
 }
 
 int FolderModel::indexOfName(const QString &name) const
@@ -213,6 +287,7 @@ void FolderModel::setSortAscending(bool a)
 
 void FolderModel::reload()
 {
+    m_forceReload = true;
     startListing();
 }
 
@@ -304,6 +379,8 @@ void FolderModel::startListing()
         connect(m_lister, qOverload<>(&KCoreDirLister::completed), this, &FolderModel::onCompleted);
         connect(m_lister, qOverload<>(&KCoreDirLister::canceled), this, &FolderModel::onCompleted);
         connect(m_lister, &KCoreDirLister::jobError, this, [this](KIO::Job *job) {
+            if (m_url.scheme() == u"tags")   // Baloo's tags:/ fails for a tag nothing carries yet: show it empty
+                return;
             m_error = job->errorString();
             Q_EMIT errorChanged();
         });
@@ -320,7 +397,11 @@ void FolderModel::startListing()
         target.setQuery(q);
     }
     setLoading(true);
-    m_lister->openUrl(target, KCoreDirLister::Reload);
+    // Navigation uses KCoreDirLister's cache (kept current by KDirWatch), so going back/forward or reopening a
+    // folder doesn't wait for a fresh KIO listing; reload() and searches always list again.
+    const bool fresh = m_forceReload || !m_search.isEmpty() || !m_url.isLocalFile();
+    m_forceReload = false;
+    m_lister->openUrl(target, fresh ? KCoreDirLister::Reload : KCoreDirLister::NoFlags);
 }
 
 void FolderModel::listApplications()

@@ -146,6 +146,16 @@ private Q_SLOTS:
         QCOMPARE(m.get(3).value(QStringLiteral("isDir")).toBool(), true);
         QCOMPARE(m.get(0).value(QStringLiteral("thumbable")).toBool(), true);
         QCOMPARE(m.get(1).value(QStringLiteral("sizeText")).toString(), QStringLiteral("300 bytes"));
+        // cheap selection accessors (select all / shift ranges / type-select / drags) agree with get()
+        QCOMPARE(m.urlAt(2), m.get(2).value(QStringLiteral("url")).toString());
+        QCOMPARE(m.indexOfUrl(m.urlAt(3)), 3);
+        QCOMPARE(m.urlsInRange(2, 0), (QStringList{m.urlAt(0), m.urlAt(1), m.urlAt(2)}));
+        QCOMPARE(m.urlsInRange(0, 99).size(), 4);
+        QVERIFY(m.isDirAt(3) && !m.isDirAt(0) && !m.isDirAt(42));
+        QCOMPARE(m.findPrefix(QStringLiteral("B 1")), 2);
+        QCOMPARE(m.findPrefix(QStringLiteral("su")), 3);
+        QCOMPARE(m.findPrefix(QStringLiteral("zzz")), -1);
+        QCOMPARE(m.dragUris({m.urlAt(0), m.urlAt(3)}), m.urlAt(0) + QStringLiteral("\r\n") + m.urlAt(3));
         m.setSortRole(QStringLiteral("size"));
         m.setSortAscending(false);
         QCOMPARE(m.get(0).value(QStringLiteral("name")).toString(), QStringLiteral("b 2.txt"));
@@ -167,6 +177,8 @@ private Q_SLOTS:
         QVERIFY(done.wait(8000));
         touch(dir.filePath(QStringLiteral("b 3.txt")));
         QVERIFY(waitFor([&] { return m.indexOfName(QStringLiteral("b 3.txt")) == 2; }));
+        // the url index follows live inserts
+        QCOMPARE(m.indexOfUrl(QUrl::fromLocalFile(dir.filePath(QStringLiteral("b 10.txt"))).toString()), 3);
     }
     void bigFolder()
     {

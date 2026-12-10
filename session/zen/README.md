@@ -15,15 +15,21 @@ Nothing is installed into a profile automatically. `shelf-zen` (tools/shelf_zen.
 The Shelf package installs these files to `/usr/share/shelf/zen/` and the `shelf-zen` command to `/usr/bin`.
 
 ```sh
-shelf-zen profiles                                   # list Zen profiles; note the one you use
-shelf-zen install --profile "Default (release)"      # dry run: prints exactly what would change
+shelf-zen profiles                                   # list Zen profiles; [default] = the one Zen opens
+shelf-zen install --profile default                  # dry run: prints exactly what would change
 # quit Zen completely, then:
-shelf-zen install --profile "Default (release)" --apply
+shelf-zen install --profile default --apply
 ```
 
-`--profile` takes a profile name from `shelf-zen profiles` or a profile directory
+`--profile` takes `default`, a profile name from `shelf-zen profiles`, or a profile directory
 (`~/.zen/<id>.Default (release)` for older Zen releases, `~/.config/zen/...` for newer ones, Flatpak under
-`~/.var/app/app.zen_browser.zen/`).
+`~/.var/app/app.zen_browser.zen/.zen/`). `default` is the profile in profiles.ini's `[Install…]` section, which is
+the one Zen really opens; a `Default=1` line on another profile (Zen's Flatpak leaves one on an empty
+"Default Profile") is ignored when an `[Install…]` section exists. Nothing shows up in Zen until `--apply` has run
+against that profile and Zen has been restarted.
+
+`user.js` sets `zen.view.window.scheme` to 2 (follow the system) on every start, which replaces a Dark/Light choice
+made in Zen's settings.
 
 What `--apply` does:
 - writes `chrome/shelf-zen.css` (a copy of `userChrome.css`);

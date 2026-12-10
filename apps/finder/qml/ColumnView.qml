@@ -21,9 +21,10 @@ FocusScope {
     }
     readonly property bool showPreview: !!selectedEntry && !selectedEntry.isDir
 
-    function chain() {
-        const root = browser.columnRoot || browser.location
-        const loc = browser.location
+    readonly property var path: chain(browser.columnRoot, browser.location)
+    function chain(columnRoot, location) {
+        const root = (columnRoot === undefined ? browser.columnRoot : columnRoot) || (location === undefined ? browser.location : location)
+        const loc = location === undefined ? browser.location : location
         const out = [root]
         if (loc === root || !loc.startsWith(root)) return out
         const rest = loc.slice(root.length).replace(/^\/+/, "").split("/").filter(s => s !== "")
@@ -91,7 +92,9 @@ FocusScope {
             required property string url
             property var folderModel: fm
             readonly property bool isLast: index === cols.count - 1
-            readonly property string nextUrl: index + 1 < cols.count ? cols.get(index + 1).url : ""
+            // from the browser's location, not cols.get(): ListModel.get() bindings don't re-run when the tail of the
+            // model is replaced, so the folder leading to the next column lost its grey "on path" highlight
+            readonly property string nextUrl: index + 1 < cv.path.length ? cv.path[index + 1] : ""
             width: Tokens.finderColumnWidth + 1
             height: strip.height
             function reveal(row) { rows.positionViewAtIndex(row, ListView.Contain) }
@@ -112,8 +115,11 @@ FocusScope {
                 boundsBehavior: Flickable.StopAtBounds
                 model: fm
                 reuseItems: true
+                property string nextUrl: column.nextUrl
                 cacheBuffer: Tokens.finderColumnRowHeight * 20
+                readonly property real dpr: Screen.devicePixelRatio
                 C.ScrollBar.vertical: FinderScrollBar {}
+                SmoothWheel { flick: rows }
                 delegate: Item {
                     id: r
                     required property int index
@@ -125,12 +131,16 @@ FocusScope {
                     required property string targetUrl
                     required property bool isDir
                     required property bool thumbable
-                    readonly property bool onPath: column.nextUrl !== "" && (url === column.nextUrl || targetUrl === column.nextUrl)
-                    readonly property bool selected: (column.index === cv.activeColumn && cv.browser.selection[url] === true) || onPath
-                    readonly property bool strong: selected && cv.focused && (column.index === cv.activeColumn || (onPath && column.index === cv.activeColumn - 1 && Object.keys(cv.browser.selection).length === 0))
+                    // the folder leading to the next column keeps a grey pill. (This used to be a property named
+                    // `onPath`, which QML parses as a signal handler name, so it never updated.)
+                    readonly property string next: ListView.view ? ListView.view.nextUrl : ""
+                    readonly property bool inPath: next !== "" && (url === next || targetUrl === next)
+                    readonly property bool selected: (column.index === cv.activeColumn && cv.browser.selection[url] === true) || inPath
+                    readonly property bool strong: selected && cv.focused && (column.index === cv.activeColumn || (inPath && column.index === cv.activeColumn - 1 && Object.keys(cv.browser.selection).length === 0))
                     readonly property bool editing: cv.browser.renaming === url
                     width: rows.width; height: Tokens.finderColumnRowHeight
                     Rectangle {
+                        id: hl
                         visible: r.selected || drop.containsDrag
                         x: Tokens.finderColumnRowInset; width: parent.width - 2 * x; height: parent.height
                         radius: Tokens.finderColumnRowRadius
@@ -141,6 +151,7 @@ FocusScope {
                         id: ic
                         x: Tokens.finderColumnRowInset + 6; anchors.verticalCenter: parent.verticalCenter
                         size: Tokens.finderColumnIcon
+                        dpr: rows.dpr
                         url: r.url; name: r.name; path: r.path; mime: r.mime; appIcon: r.appIcon
                         isDir: r.isDir; thumbable: r.thumbable
                     }
@@ -153,17 +164,19 @@ FocusScope {
                         color: r.strong ? "white" : Tokens.labelPrimary
                         elide: Text.ElideMiddle
                     }
-                    RenameField {
-                        visible: r.editing
+                    Loader {
                         active: r.editing
                         x: ic.x + ic.width + 4
                         width: parent.width - x - Tokens.finderColumnRowInset - 14
                         anchors.verticalCenter: parent.verticalCenter
-                        font: Tokens.bodyFont
-                        alignment: TextInput.AlignLeft
-                        original: r.name
-                        onCommitted: (text) => cv.browser.commitRename(r.url, text)
-                        onCanceled: cv.browser.cancelRename()
+                        sourceComponent: RenameField {
+                            active: true
+                            font: Tokens.bodyFont
+                            alignment: TextInput.AlignLeft
+                            original: r.name
+                            onCommitted: (text) => cv.browser.commitRename(r.url, text)
+                            onCanceled: cv.browser.cancelRename()
+                        }
                     }
                     SFSymbol {
                         visible: r.isDir
@@ -201,10 +214,11 @@ FocusScope {
                         onDropped: (d) => cv.browser.dropOnto(d, r.targetUrl || r.url)
                     }
                 }
+                Component.onCompleted: contentItem.z = 1   // background MouseArea below the rows, above the ListView
                 MouseArea {
                     parent: rows
                     anchors.fill: parent
-                    z: -1
+                    z: 0
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     onPressed: (m) => {
                         cv.forceActiveFocus()
@@ -249,23 +263,39 @@ FocusScope {
     }
 
     TypeSelect { id: typeSelect; browser: cv.browser; model: cv.activeModel }
+    function keySelect(row) {
+        const m = cv.activeModel
+        if (!m || row < 0 || row >= m.count) return
+        clickRow(activeColumn, cols.get(activeColumn).url, m.urlAt(row), m.isDirAt(row), { modifiers: 0, button: Qt.LeftButton })
+        revealRow(row)
+    }
     Keys.onPressed: (e) => {
         const m = cv.activeModel
         if (!m) return
-        const cur = m.indexOfUrl(browser.anchorUrl)
-        if ((e.key === Qt.Key_Down || e.key === Qt.Key_Up) && !(e.modifiers & (Qt.MetaModifier | Qt.AltModifier))) {
-            const next = e.key === Qt.Key_Down ? Math.min(m.count - 1, cur + 1) : Math.max(0, cur - 1)
+        const cur = browser.cursorRow()
+        const plain = !(e.modifiers & (Qt.MetaModifier | Qt.AltModifier | Qt.ControlModifier))
+        const page = Math.max(1, Math.floor(cv.height / Tokens.finderColumnRowHeight) - 1)
+        if ((e.key === Qt.Key_Down || e.key === Qt.Key_Up) && plain) {
+            const next = cur < 0 ? 0 : e.key === Qt.Key_Down ? Math.min(m.count - 1, cur + 1) : Math.max(0, cur - 1)
             if (next < 0) return
-            const en = m.get(next)
-            clickRow(activeColumn, cols.get(activeColumn).url, en.url, en.isDir, { modifiers: 0, button: Qt.LeftButton })
-            revealRow(next)
+            if (e.modifiers & Qt.ShiftModifier) {   // extend within the column, don't open folders
+                browser.selectRow(next, Qt.ShiftModifier)
+            } else {
+                keySelect(next)
+            }
+        } else if (e.key === Qt.Key_Home) {
+            keySelect(0)
+        } else if (e.key === Qt.Key_End) {
+            keySelect(m.count - 1)
+        } else if (e.key === Qt.Key_PageDown) {
+            keySelect(Math.min(m.count - 1, Math.max(0, cur) + page))
+        } else if (e.key === Qt.Key_PageUp) {
+            keySelect(Math.max(0, cur - page))
         } else if (e.key === Qt.Key_Right) {
             if (activeColumn + 1 < cols.count) {
                 const nm = columnModel(activeColumn + 1)
-                if (nm && nm.count > 0) {
-                    const en = nm.get(0)
-                    clickRow(activeColumn + 1, cols.get(activeColumn + 1).url, en.url, en.isDir, { modifiers: 0, button: Qt.LeftButton })
-                }
+                if (nm && nm.count > 0)
+                    clickRow(activeColumn + 1, cols.get(activeColumn + 1).url, nm.urlAt(0), nm.isDirAt(0), { modifiers: 0, button: Qt.LeftButton })
             }
         } else if (e.key === Qt.Key_Left) {
             if (activeColumn > 0) {
@@ -277,6 +307,8 @@ FocusScope {
             }
         } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
             browser.startRename()
+        } else if (e.key === Qt.Key_Space && plain && typeSelect.typed === "") {
+            browser.quickLook()
         } else {
             e.accepted = typeSelect.feed(e)
             return
