@@ -107,19 +107,35 @@ void paintPlate(QPainter &p, const QSize &s, bool dark)
     p.drawPath(squircle(r));
 }
 
-// Already a squircle (Shelf/Apple-style)? Opaque just inside each edge's midpoint and transparent in the corners.
+// Already a squircle (Shelf/Apple-style)? Measured relative to the art's opaque bounding box, so it works for art on
+// the macOS grid and for edge-to-edge art: opaque just inside each edge's midpoint, transparent right at the corners
+// (a square or a small-radius rounded rect is opaque there), opaque on the diagonal inside the corner arc (a circle
+// isn't).
 bool looksLikeSquircle(const QImage &img)
 {
     if (img.isNull() || !img.hasAlphaChannel())
         return false;
     const QImage a = img.convertToFormat(QImage::Format_ARGB32);
-    const int w = a.width(), h = a.height();
-    auto alpha = [&](double fx, double fy) { return qAlpha(a.pixel(std::clamp(int(fx * w), 0, w - 1), std::clamp(int(fy * h), 0, h - 1))); };
-    const bool edges = alpha(0.5, 0.13) > 200 && alpha(0.5, 0.87) > 200 && alpha(0.13, 0.5) > 200 && alpha(0.87, 0.5) > 200;
-    const bool corners = alpha(0.03, 0.03) < 40 && alpha(0.97, 0.97) < 40;
-    // on a squircle's corner arc the 16 % diagonal point is still inside; on a circle it's outside
-    const bool diagonal = alpha(0.16, 0.16) > 200 && alpha(0.84, 0.84) > 200;
-    return edges && corners && diagonal;
+    int x0 = a.width(), y0 = a.height(), x1 = -1, y1 = -1;
+    for (int y = 0; y < a.height(); ++y) {
+        const QRgb *line = reinterpret_cast<const QRgb *>(a.constScanLine(y));
+        for (int x = 0; x < a.width(); ++x)
+            if (qAlpha(line[x]) > 128) {
+                x0 = std::min(x0, x); x1 = std::max(x1, x);
+                y0 = std::min(y0, y); y1 = std::max(y1, y);
+            }
+    }
+    if (x1 - x0 < 8 || y1 - y0 < 8)
+        return false;
+    const double w = x1 - x0, h = y1 - y0;
+    auto alpha = [&](double fx, double fy) {
+        return qAlpha(a.pixel(std::clamp(int(x0 + fx * w), 0, a.width() - 1), std::clamp(int(y0 + fy * h), 0, a.height() - 1)));
+    };
+    const bool square = std::abs(w - h) <= std::max(w, h) / 16;
+    const bool edges = alpha(0.5, 0.03) > 200 && alpha(0.5, 0.97) > 200 && alpha(0.03, 0.5) > 200 && alpha(0.97, 0.5) > 200;
+    const bool corners = alpha(0.04, 0.04) < 100 && alpha(0.96, 0.96) < 100 && alpha(0.96, 0.04) < 100 && alpha(0.04, 0.96) < 100;
+    const bool diagonal = alpha(0.12, 0.12) > 200 && alpha(0.88, 0.88) > 200;
+    return square && edges && corners && diagonal;
 }
 
 // Full-bleed square art (opaque corners, e.g. a photo or a flat square logo): macOS masks it to the squircle

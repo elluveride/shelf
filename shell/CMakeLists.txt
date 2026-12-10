@@ -52,6 +52,8 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(shelf-shell PRIVATE -mno-direct-extern-access)
 endif()
 install(TARGETS shelf-shell ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+# app id for the XDG portal (QGuiApplication::desktopFileName); without it every start logs "App info not found"
+install(FILES org.shelf.shell.desktop DESTINATION ${KDE_INSTALL_APPDIR})
 
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Shelf
+Comment=Menu bar, Dock, desktop and system overlays of the Shelf desktop
+Exec=shelf-shell
+TryExec=shelf-shell
+Icon=user-desktop
+Terminal=false
+NoDisplay=true
+X-KDE-StartupNotify=false
