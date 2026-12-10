@@ -161,9 +161,9 @@ ShelfGlassEffect::~ShelfGlassEffect()
     if (!m_freeTimers.empty() || !m_pendingTimers.empty()) {
         effects->makeOpenGLContextCurrent();
         for (const GpuTimer &t : m_pendingTimers)
-            glDeleteQueries(2, &t.begin);
+            glDeleteQueries(TimerMarks, t.q);
         for (const GpuTimer &t : m_freeTimers)
-            glDeleteQueries(2, &t.begin);
+            glDeleteQueries(TimerMarks, t.q);
     }
     waylandServer()->backgroundEffectManager()->removeBlurCapability();
     // Give back corner radii we set, so a different effect/decoration starts from a clean state.
@@ -199,6 +199,7 @@ void ShelfGlassEffect::reconfigure(ReconfigureFlags)
     m_retryDelay = std::chrono::seconds(shelf::tokens::glassQualityRetrySec);
     m_probing = false;
     m_legacyTiming = cfg.readEntry("TimingMethod", QString()).toLower() == u"legacy";
+    m_blitCopy = cfg.readEntry("CopyMethod", QString()).toLower() == u"blit";
 
     const QString q = cfg.readEntry("Quality", QStringLiteral("auto")).toLower();
     m_autoQuality = (q == u"auto");
@@ -564,26 +565,34 @@ void ShelfGlassEffect::timerBegin()
     }
     if (m_freeTimers.empty()) {
         GpuTimer t;
-        glGenQueries(2, &t.begin);
-        if (!t.begin || !t.end)
+        glGenQueries(TimerMarks, t.q);
+        if (!t.q[TimerMarks - 1])
             return;
         m_freeTimers.push_back(t);
     }
     m_activeTimer = m_freeTimers.back();
     m_freeTimers.pop_back();
-    glQueryCounter(m_activeTimer.begin, GL_TIMESTAMP);
+    timerMark(0);
+}
+
+void ShelfGlassEffect::timerMark(int mark)
+{
+    if (!m_activeTimer.q[0])
+        return;
+    while (m_activeTimer.next <= mark)
+        glQueryCounter(m_activeTimer.q[m_activeTimer.next++], GL_TIMESTAMP);
 }
 
 void ShelfGlassEffect::timerEnd()
 {
-    if (!m_activeTimer.begin)
+    if (!m_activeTimer.q[0])
         return;
-    glQueryCounter(m_activeTimer.end, GL_TIMESTAMP);
+    timerMark(TimerMarks - 1);
     m_pendingTimers.push_back(m_activeTimer);
     m_activeTimer = {};
     if (m_pendingTimers.size() > 256) { // driver never answers: stop measuring rather than leak
         for (const GpuTimer &t : m_pendingTimers)
-            glDeleteQueries(2, &t.begin);
+            glDeleteQueries(TimerMarks, t.q);
         m_pendingTimers.clear();
         m_timerQueries = false;
     }
@@ -593,19 +602,22 @@ void ShelfGlassEffect::timerEnd()
 void ShelfGlassEffect::pollTimers()
 {
     while (!m_pendingTimers.empty()) {
-        const GpuTimer t = m_pendingTimers.front();
+        GpuTimer t = m_pendingTimers.front();
         GLint available = 0;
-        glGetQueryObjectiv(t.end, GL_QUERY_RESULT_AVAILABLE, &available);
+        glGetQueryObjectiv(t.q[TimerMarks - 1], GL_QUERY_RESULT_AVAILABLE, &available);
         if (!available)
             break;
-        GLuint64 begin = 0, end = 0;
-        glGetQueryObjectui64v(t.begin, GL_QUERY_RESULT, &begin);
-        glGetQueryObjectui64v(t.end, GL_QUERY_RESULT, &end);
-        const std::chrono::nanoseconds ns(end > begin ? end - begin : 0);
+        GLuint64 stamp[TimerMarks] = {};
+        for (int i = 0; i < TimerMarks; ++i)
+            glGetQueryObjectui64v(t.q[i], GL_QUERY_RESULT, &stamp[i]);
+        for (int i = 1; i < TimerMarks; ++i)
+            m_stats.stage[i - 1] += std::chrono::nanoseconds(stamp[i] > stamp[i - 1] ? stamp[i] - stamp[i - 1] : 0);
+        const std::chrono::nanoseconds ns(stamp[TimerMarks - 1] > stamp[0] ? stamp[TimerMarks - 1] - stamp[0] : 0);
         m_windowGpuTime += ns;
         m_stats.gpu += ns;
         ++m_stats.gpuSamples;
         m_pendingTimers.pop_front();
+        t.next = 0;
         m_freeTimers.push_back(t);
     }
 }
@@ -621,14 +633,19 @@ QString GlassDBus::Stats()
     const auto &s = m_effect->m_stats;
     const double frames = std::max<qint64>(1, s.frames);
     const double ms = std::chrono::duration<double, std::milli>(s.gpu).count();
-    return QStringLiteral(R"({"frames": %1, "gpuSamples": %2, "gpuMsPerFrame": %3, "cpuMsPerFrame": %4, "reblurs": %5, "cached": %6, "quality": %7})")
+    auto perFrame = [&](std::chrono::nanoseconds ns) {
+        return QString::number(std::chrono::duration<double, std::milli>(ns).count() / frames, 'f', 4);
+    };
+    return QStringLiteral(R"({"frames": %1, "gpuSamples": %2, "gpuMsPerFrame": %3, "copyMs": %8, "blurMs": %9, "onscreenMs": %10, "cpuMsPerFrame": %4, "reblurs": %5, "cached": %6, "quality": %7, "blits": %11})")
         .arg(s.frames)
         .arg(s.gpuSamples)
         .arg(ms / frames, 0, 'f', 4)
         .arg(std::chrono::duration<double, std::milli>(s.cpu).count() / frames, 0, 'f', 4)
         .arg(s.reblurs)
         .arg(s.cached)
-        .arg(m_effect->currentQuality());
+        .arg(m_effect->currentQuality())
+        .arg(perFrame(s.stage[0]), perFrame(s.stage[1]), perFrame(s.stage[2]))
+        .arg(s.blits);
 }
 
 void GlassDBus::ResetStats()
@@ -853,9 +870,31 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
     }
 
     const Region dirtyRegion = viewport.mapFromDeviceCoordinatesContained(deviceRegion) & backgroundRect;
-    for (const Rect &dirtyRect : dirtyRegion.rects())
-        render.framebuffers[0]->blitFromRenderTarget(renderTarget, viewport, dirtyRect, dirtyRect.translated(-backgroundRect.topLeft()));
+    // Copy the backdrop with a textured draw, not glBlitFramebuffer: on NVK/Zink the blit of the output buffer cost
+    // ~0.55 ms per glass surface (layout transitions of the whole render target), the draw ~0.03 ms.
+    // KWin's own blitFromRenderTarget takes this path for rotated outputs, so it handles every content transform.
+    GLTexture *source = m_blitCopy ? nullptr : renderTarget.texture();
+    if (source && !dirtyRegion.isEmpty()) {
+        GLFramebuffer::pushFramebuffer(render.framebuffers[0].get());
+        ShaderBinder binder(ShaderTrait::MapTexture);
+        for (const Rect &dirtyRect : dirtyRegion.rects()) {
+            ++m_stats.blits;
+            const Rect dst = dirtyRect.translated(-backgroundRect.topLeft());
+            QMatrix4x4 mat;
+            mat.ortho(QRectF(QPointF(), render.framebuffers[0]->size()));
+            mat.translate(dst.x(), dst.y());
+            binder.shader()->setUniform(GLShader::Mat4Uniform::ModelViewProjectionMatrix, mat);
+            source->render(viewport.mapToRenderTargetTexture(dirtyRect), Region::infinite(), dst.size(), 1);
+        }
+        GLFramebuffer::popFramebuffer();
+    } else {
+        for (const Rect &dirtyRect : dirtyRegion.rects()) {
+            ++m_stats.blits;
+            render.framebuffers[0]->blitFromRenderTarget(renderTarget, viewport, dirtyRect, dirtyRect.translated(-backgroundRect.topLeft()));
+        }
+    }
 
+    timerMark(1);
     GLVertexBuffer *vbo = GLVertexBuffer::streamingBuffer();
     vbo->reset();
     vbo->setAttribLayout(std::span(GLVertexBuffer::GLVertex2DLayout), sizeof(GLVertex2D));
@@ -907,6 +946,7 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
     }
     ShaderManager::instance()->popShader();
 
+    timerMark(2);
     // On-screen: final upsample + saturation + SDF shape mask + edge lens (Shelf surfaces, Full quality only)
     {
         auto &o = m_onscreenPass;

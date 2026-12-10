@@ -206,13 +206,17 @@ private:
     // GL_QUERY_RESULT_AVAILABLE in postPaintScreen and never waited for. (KWin's GLRenderTimeQuery starts from
     // glGetInteger64v(GL_TIMESTAMP), the GPU clock when the CPU *issues* the call: that adds the whole submission
     // latency to every sample, and on Zink it is a synchronous round trip to the GPU, and its query() blocks.)
-    struct GpuTimer { GLuint begin = 0; GLuint end = 0; };
+    // Marks: 0 start, 1 backdrop copied, 2 blurred (down/upsample), 3 drawn on screen.
+    static constexpr int TimerMarks = 4;
+    struct GpuTimer { GLuint q[TimerMarks] = {}; int next = 0; };
     std::vector<GpuTimer> m_freeTimers;
     std::deque<GpuTimer> m_pendingTimers;
     GpuTimer m_activeTimer;
     bool m_timerQueries = false;
     bool m_legacyTiming = false;      // kwinrc TimingMethod=legacy: the old GLRenderTimeQuery path (benchmarks only)
+    bool m_blitCopy = false;          // kwinrc CopyMethod=blit: the old glBlitFramebuffer backdrop copy (benchmarks only)
     void timerBegin();
+    void timerMark(int mark);         // marks skipped by an early return are filled in by timerEnd
     void timerEnd();
     void pollTimers();
 
@@ -221,8 +225,10 @@ public:
         qint64 frames = 0;        // painted frames with at least one glass draw
         qint64 gpuSamples = 0;
         std::chrono::nanoseconds gpu{0};
+        std::chrono::nanoseconds stage[TimerMarks - 1] = {}; // copy, blur, on-screen
         std::chrono::nanoseconds cpu{0};
         qint64 reblurs = 0;       // draws that rebuilt the blurred backdrop
+        qint64 blits = 0;         // backdrop copies out of the render target
         qint64 cached = 0;        // draws that reused it
     } m_stats;
 private:
