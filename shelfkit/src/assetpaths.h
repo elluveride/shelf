@@ -37,6 +37,10 @@ public:
     Q_INVOKABLE QVariantList wallpapers() const;
     // Local file for a Shelf app icon at roughly `size` px, or empty if neither pack nor placeholder has it.
     QString appIconFile(const QString &name, int size) const;
+    // Not an asset, but shared by every Shelf app's frameless chrome (WindowDragArea): Settings > Desktop & Dock >
+    // "Window title bar double-click action", i.e. kwinrc [Windows] TitlebarDoubleClickCommand, so client-side title
+    // bars do what KWin's server-side ones do. "zoom" (Maximize, KWin's default) | "minimize" | "none".
+    Q_INVOKABLE QString titlebarDoubleClick() const;
     // Sound file for a Shelf sound id (pack sound theme, then placeholder).
     Q_INVOKABLE QUrl sound(const QString &id) const;
 

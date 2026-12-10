@@ -1,5 +1,7 @@
 #include "assetpaths.h"
 
+#include <QSettings>
+
 #include <QColor>
 #include <QDir>
 #include <QFileInfo>
@@ -129,4 +131,19 @@ QUrl AssetPaths::sound(const QString &id) const
             return QUrl::fromLocalFile(f);
     }
     return {};
+}
+
+QString AssetPaths::titlebarDoubleClick() const
+{
+    // the user's kwinrc first, then the session defaults (XDG_CONFIG_DIRS, e.g. /etc/xdg/shelf)
+    const QStringList files = QStandardPaths::locateAll(QStandardPaths::GenericConfigLocation, QStringLiteral("kwinrc"));
+    for (const QString &f : files) {
+        QSettings ini(f, QSettings::IniFormat);
+        const QVariant v = ini.value(QStringLiteral("Windows/TitlebarDoubleClickCommand"));
+        if (!v.isValid())
+            continue;
+        const QString c = v.toString();
+        return c == u"Minimize" ? QStringLiteral("minimize") : c == u"Nothing" ? QStringLiteral("none") : QStringLiteral("zoom");
+    }
+    return QStringLiteral("zoom");
 }

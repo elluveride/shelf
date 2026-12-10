@@ -49,6 +49,7 @@ Column {
         }
         SettingRow {
             label: qsTr("Require password after screen saver begins or display is turned off")
+            wrapLabel: true
             PopupButton {
                 options: pane.options(Power.passwordOptions, pane.grace, Power.passwordGraceSeconds)
                 value: Power.passwordGraceSeconds

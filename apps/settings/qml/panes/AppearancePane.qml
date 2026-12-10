@@ -140,7 +140,8 @@ Column {
                         }
                         Text {
                             visible: ShellSettings.accentColor === dotCell.modelData
-                            anchors.horizontalCenter: parent.horizontalCenter
+                            // centred under its dot; the last one ("This Mac") ends at the dot's edge so it stays in the row
+                            x: dotCell.modelData === "thisMac" ? parent.width - width : (parent.width - width) / 2
                             y: parent.height + 6
                             text: dotCell.modelData === "thisMac" ? qsTr("This Mac")
                                   : dotCell.modelData.charAt(0).toUpperCase() + dotCell.modelData.slice(1)

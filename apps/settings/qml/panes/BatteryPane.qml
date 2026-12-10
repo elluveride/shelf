@@ -56,7 +56,7 @@ Column {
             Tip {
                 reason: qsTr("Shelf doesn't record battery history yet.")
                 SegmentedControl {
-                    width: pane.width - 4 * Tokens.settingsGroupPadding
+                    width: pane.width - 2 * Tokens.settingsGroupPadding
                     model: [qsTr("Last 24 Hours"), qsTr("Last 10 Days")]
                 }
             }
