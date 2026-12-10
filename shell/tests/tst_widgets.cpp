@@ -18,6 +18,7 @@ private Q_SLOTS:
     void rejectsUnknownAndUnsupported();
     void corruptFileFallsBack();
     void procParsing();
+    void configPersistsAndEditable();
 };
 
 void TestWidgets::defaultsWhenNoFile()
@@ -220,6 +221,55 @@ void TestWidgets::procParsing()
     QCOMPARE(m.availableKb, quint64(4000000));
     SystemStats s;
     s.sample();   // real /proc on Linux; must not crash elsewhere
+}
+
+void TestWidgets::configPersistsAndEditable()
+{
+    QTemporaryDir dir;
+    const QString file = dir.filePath(QStringLiteral("w.json"));
+    int note;
+    {
+        WidgetsModel m(file, nullptr);
+        note = m.add(QStringLiteral("notes"), QStringLiteral("medium"), QStringLiteral("desktop"));
+        QVERIFY(note > 0);
+        QVERIFY(m.editable(QStringLiteral("notes")));
+        QVERIFY(m.editable(QStringLiteral("weather")));
+        QVERIFY(!m.editable(QStringLiteral("calendar")));
+        QSignalSpy spy(&m, &WidgetsModel::changed);
+        QVERIFY(m.setConfig(note, QStringLiteral("text"), QStringLiteral("Buy milk\nCall Grandma")));
+        QVERIFY(!m.setConfig(note, QStringLiteral("text"), QStringLiteral("Buy milk\nCall Grandma")));   // unchanged
+        QCOMPARE(spy.count(), 1);
+        QVERIFY(!m.setConfig(9999, QStringLiteral("text"), QStringLiteral("x")));
+        // configure: only editable kinds open the sheet; removing the widget closes it
+        QSignalSpy cfg(&m, &WidgetsModel::configuringChanged);
+        m.configure(1, 10, 20);   // calendar (default layout uid 1): not editable
+        QCOMPARE(m.configuring(), -1);
+        m.configure(note, 10, 20);
+        QCOMPARE(m.configuring(), note);
+        QCOMPARE(m.configureAt(), QPointF(10, 20));
+        QVERIFY(m.remove(note));
+        QCOMPARE(m.configuring(), -1);
+        QCOMPARE(cfg.count(), 2);
+        note = m.add(QStringLiteral("notes"), QStringLiteral("small"), QStringLiteral("nc"));
+        QVERIFY(m.setConfig(note, QStringLiteral("text"), QStringLiteral("Hello")));
+    }
+    WidgetsModel again(file, nullptr);
+    bool found = false;
+    for (const auto &w : again.items())
+        if (w.kind == QLatin1String("notes")) {
+            found = true;
+            QCOMPARE(w.config.value(QStringLiteral("text")).toString(), QStringLiteral("Hello"));
+            QVERIFY(again.setConfig(w.uid, QStringLiteral("text"), QString()));   // empty removes the key
+            QVERIFY(!again.config(w.uid, QStringLiteral("text")).isValid());
+        }
+    QVERIFY(found);
+    const auto kinds = WidgetsModel::catalog();
+    QStringList names;
+    for (const auto &k : kinds)
+        names << k.toMap().value(QStringLiteral("kind")).toString();
+    QCOMPARE(names, (QStringList{QStringLiteral("batteries"), QStringLiteral("calendar"), QStringLiteral("clock"),
+                                 QStringLiteral("notes"), QStringLiteral("photos"), QStringLiteral("system"),
+                                 QStringLiteral("weather")}));
 }
 
 QTEST_GUILESS_MAIN(TestWidgets)

@@ -144,6 +144,14 @@ void WindowTracker::recompute()
         m_mru.removeAll(active->appId);
         m_mru.prepend(active->appId);
     }
+    // a window getting activated (KWin reports a new active toplevel) ends desktop focus
+    if (active != m_seenActive) {
+        m_seenActive = active;
+        if (active && m_desktopFocused) {
+            m_desktopFocused = false;
+            Q_EMIT activeChanged();
+        }
+    }
     if (active && active != m_active) {
         m_active = active;
         Q_EMIT activeChanged();
@@ -158,10 +166,23 @@ void WindowTracker::recompute()
     }
 }
 
-QString WindowTracker::activeAppId() const { return m_active ? m_active->appId : QString(); }
-QString WindowTracker::activeTitle() const { return m_active ? m_active->title : QString(); }
-QString WindowTracker::activeMenuService() const { return m_active ? m_active->menuService : QString(); }
-QString WindowTracker::activeMenuPath() const { return m_active ? m_active->menuPath : QString(); }
+QString WindowTracker::activeAppId() const { return m_active && !m_desktopFocused ? m_active->appId : QString(); }
+QString WindowTracker::activeTitle() const { return m_active && !m_desktopFocused ? m_active->title : QString(); }
+QString WindowTracker::activeMenuService() const { return m_active && !m_desktopFocused ? m_active->menuService : QString(); }
+QString WindowTracker::activeMenuPath() const { return m_active && !m_desktopFocused ? m_active->menuPath : QString(); }
+
+void WindowTracker::focusDesktop()
+{
+    // The desktop surface takes keyboard focus on click (on-demand), so KWin deactivates the window; the next
+    // activation (click on a window, Cmd+Tab, Dock) reports a new active toplevel and recompute() clears this.
+    if (m_desktopFocused)
+        return;
+    m_desktopFocused = true;
+    for (PlasmaWindow *w : std::as_const(m_windows))
+        if (w->isActive())
+            m_seenActive = w;   // still active until KWin's update arrives; only a later activation counts
+    Q_EMIT activeChanged();
+}
 QStringList WindowTracker::runningAppIds() const { return m_running; }
 
 QStringList WindowTracker::appsByRecency() const

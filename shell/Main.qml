@@ -105,6 +105,7 @@ QtObject {
     property Banners banners: Banners { screen: shell.mainScreen }
     property NotificationCenter notificationCenter: NotificationCenter { screen: shell.mainScreen; wallpaper: shell.wallpaper }
     property WidgetGallery widgetGallery: WidgetGallery { screen: shell.mainScreen }
+    property WidgetEditor widgetEditor: WidgetEditor { screen: shell.mainScreen }
     property Hud hud: Hud { screen: shell.mainScreen; menuBars: shell.menuBars }
     property Switcher switcher: Switcher { screen: shell.mainScreen }
     property AppsView appsView: AppsView { screen: shell.mainScreen }

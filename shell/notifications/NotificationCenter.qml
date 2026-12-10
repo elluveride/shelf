@@ -25,7 +25,8 @@ Window {
         else if (WidgetsModel.editing && WidgetsModel.editPlace === "nc") WidgetsModel.editing = false
     }
     // Editing NC widgets: the gallery sheet takes the keyboard and the clicks outside the NC column.
-    readonly property bool editingHere: WidgetsModel.editing && WidgetsModel.editPlace === "nc" && visible
+    // The Edit "<Widget>" sheet (WidgetEditor) needs the keyboard the same way.
+    readonly property bool editingHere: ((WidgetsModel.editing && WidgetsModel.editPlace === "nc") || WidgetsModel.configuring >= 0) && visible
     onEditingHereChanged: {
         if (shellWindowed) return
         LayerShell.setKeyboard(nc, editingHere ? "none" : "exclusive")
@@ -135,6 +136,7 @@ Window {
                         required property var modelData
                         required property int index
                         kind: modelData.kind; size: modelData.size
+                        uid: modelData.uid; config: modelData.config || ({})
                         z: reorderDrag.active ? 2 : 1
                         scale: reorderDrag.active ? Tokens.widgetsDragScale : 1
                         Behavior on scale { NumberAnimation { duration: Tokens.popoverDuration } }
@@ -164,8 +166,10 @@ Window {
                             acceptedButtons: Qt.RightButton
                             onTapped: (pt) => {
                                 const p = parent.mapToItem(nc.contentItem, pt.position.x, pt.position.y)
+                                const at = ncCard.mapToItem(nc.contentItem, 0, 0)
                                 ShellState.openContextMenu(W.contextItems(modelData.uid, modelData.size,
-                                    WidgetsModel.sizesFor(modelData.kind), "nc"), p.x, p.y + Tokens.menuBarHeight, false, true)
+                                    WidgetsModel.sizesFor(modelData.kind), "nc", W.editName(WidgetsModel.kinds(), modelData.kind),
+                                    Qt.point(at.x, at.y + Tokens.menuBarHeight)), p.x, p.y + Tokens.menuBarHeight, false, true)
                             }
                         }
                     }

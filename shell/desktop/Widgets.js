@@ -7,10 +7,24 @@ function cols(size) { return size === "small" ? 1 : size === "xlarge" ? 4 : 2 }
 function rows(size) { return size === "large" || size === "xlarge" ? 2 : 1 }
 function span(n, unit, gap) { return n * unit + (n - 1) * gap }
 
-// Control-click menu of a widget (macOS: the sizes it supports, current one checked, then Remove Widget and
-// Edit Widgets…). place = where it lives ("desktop" | "nc"); NC has no Extra Large.
-function contextItems(uid, size, sizes, place) {
+// the gallery name of a kind when it has an Edit sheet, else ""
+function editName(kinds, kind) {
+    for (var i = 0; i < kinds.length; ++i)
+        if (kinds[i].kind === kind) return kinds[i].editable ? kinds[i].name : ""
+    return ""
+}
+
+// Control-click menu of a widget (macOS: Edit "<Widget>" for configurable widgets, the sizes it supports with
+// the current one checked, then Remove Widget and Edit Widgets…). place = where it lives ("desktop" | "nc"); NC
+// has no Extra Large. editName = the widget's name when it has an Edit sheet ("" = none); at = the widget's
+// top-left on screen (the sheet opens beside it).
+function contextItems(uid, size, sizes, place, editName, at) {
     var items = []
+    if (editName) {
+        var p = at || { x: 0, y: 0 }
+        items.push({ text: "Edit \u201c" + editName + "\u201d", action: "widget-edit:" + uid + ":" + Math.round(p.x) + ":" + Math.round(p.y) })
+        items.push({ separator: true })
+    }
     for (var i = 0; i < sizes.length; ++i) {
         if (place === "nc" && sizes[i] === "xlarge") continue
         items.push({ text: sizeNames[sizes[i]], checked: sizes[i] === size, action: "widget-size:" + uid + ":" + sizes[i] })

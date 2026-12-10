@@ -33,6 +33,13 @@ QUrl AssetPaths::symbol(const QString &name, const QColor &color) const
                 + QString::fromLatin1(QUrl::toPercentEncoding(color.name(QColor::HexArgb))));
 }
 
+QUrl AssetPaths::symbolPalette(const QString &name, const QColor &color, const QColor &accent, const QColor &accent2) const
+{
+    const auto enc = [](const QColor &c) { return QString::fromLatin1(QUrl::toPercentEncoding(c.name(QColor::HexArgb))); };
+    return QUrl(QStringLiteral("image://symbol/") + name + QStringLiteral("?c=") + enc(color) + QStringLiteral("&a=")
+                + enc(accent) + QStringLiteral("&b=") + enc(accent2));
+}
+
 QUrl AssetPaths::branding(const QString &name) const
 {
     const QDir dir(m_root + QStringLiteral("/raw/branding"));

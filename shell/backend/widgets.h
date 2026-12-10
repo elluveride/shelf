@@ -1,6 +1,7 @@
 #pragma once
 #include <QAbstractListModel>
 #include <QPoint>
+#include <QPointF>
 #include <QQmlEngine>
 #include <QRect>
 #include <QTimer>
@@ -26,11 +27,15 @@ class WidgetsModel : public QAbstractListModel
     Q_PROPERTY(int gridColumns READ gridColumns WRITE setGridColumns NOTIFY gridChanged)
     Q_PROPERTY(int gridRows READ gridRows WRITE setGridRows NOTIFY gridChanged)
     Q_PROPERTY(int count READ count NOTIFY changed)
+    // Edit "<kind>" sheet: the widget being configured (-1 = none) and where it sits (screen coordinates of the
+    // widget's top-left on the screen it lives on; the sheet opens beside it)
+    Q_PROPERTY(int configuring READ configuring NOTIFY configuringChanged)
+    Q_PROPERTY(QPointF configureAt READ configureAt NOTIFY configuringChanged)
     // bumps on every change (QML lists such as Notification Center's re-read ncWidgets() on it)
     Q_PROPERTY(int revision READ revision NOTIFY changed)
 
 public:
-    enum Role { UidRole = Qt::UserRole + 1, KindRole, SizeRole, PlaceRole, ColRole, RowRole, OrderRole, ColsRole, RowsRole };
+    enum Role { UidRole = Qt::UserRole + 1, KindRole, SizeRole, PlaceRole, ColRole, RowRole, OrderRole, ColsRole, RowsRole, ConfigRole };
     Q_ENUM(Role)
 
     struct Widget {
@@ -40,6 +45,7 @@ public:
         QString place;   // "desktop" | "nc"
         int col = 0, row = 0;   // desktop
         int order = 0;          // nc
+        QVariantMap config;     // per-widget settings (Notes text, ...), saved as "config"
     };
 
     explicit WidgetsModel(QObject *parent = nullptr);
@@ -86,12 +92,22 @@ public:
     // Notification Center widgets in display order: [{uid, kind, size, cols, rows}]
     Q_INVOKABLE QVariantList ncWidgets() const;
     Q_INVOKABLE void resetToDefaults();
+    // per-widget settings; an empty string / null removes the key
+    Q_INVOKABLE bool setConfig(int uid, const QString &key, const QVariant &value);
+    Q_INVOKABLE QVariant config(int uid, const QString &key) const;
+    Q_INVOKABLE bool editable(const QString &kind) const;
+    // opens / closes the Edit "<kind>" sheet for uid (x, y = the widget's top-left in screen coordinates)
+    Q_INVOKABLE void configure(int uid, qreal x, qreal y);
+    Q_INVOKABLE void endConfigure();
+    int configuring() const { return m_configuring; }
+    QPointF configureAt() const { return m_configureAt; }
 
     QString fileName() const { return m_file; }
     const QVector<Widget> &items() const { return m_items; }
 
 Q_SIGNALS:
     void editingChanged();
+    void configuringChanged();
     void galleryCategoryChanged();
     void gridChanged();
     void changed();
@@ -113,6 +129,8 @@ private:
     bool m_editing = false;
     QString m_editPlace = QStringLiteral("desktop");
     QString m_galleryCategory;
+    int m_configuring = -1;
+    QPointF m_configureAt;
 };
 
 // CPU / memory for the System widget, read from /proc while at least one widget holds it (acquire/release).

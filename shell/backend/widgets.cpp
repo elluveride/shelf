@@ -26,16 +26,23 @@ QString defaultFile()
 struct Kind {
     const char *kind, *name, *description;
     QStringList sizes;
+    bool editable = false;   // has an Edit "<name>" sheet (macOS widget configuration)
 };
 
 const QList<Kind> &kindList()
 {
-    // Weather has no provider yet (a network service needs the owner's OK): it says so instead of inventing data.
+    // Gallery order = macOS's alphabetical sidebar. Weather = Open-Meteo for a city the user picks (WeatherService).
     static const QList<Kind> k = {
+        {"batteries", "Batteries", "Check the battery level of this computer and connected devices.",
+         {u"small"_s, u"medium"_s, u"large"_s}},
         {"calendar", "Calendar", "See the month at a glance.", {u"small"_s, u"medium"_s, u"large"_s}},
         {"clock", "Clock", "See the time on an analog clock.", {u"small"_s, u"medium"_s}},
+        {"notes", "Notes", "Keep a note on your desktop.", {u"small"_s, u"medium"_s, u"large"_s}, true},
+        {"photos", "Photos", "See a featured photo from your Pictures folder.",
+         {u"small"_s, u"medium"_s, u"large"_s, u"xlarge"_s}},
         {"system", "System", "Keep an eye on processor, memory and battery.", {u"small"_s, u"medium"_s}},
-        {"weather", "Weather", "Weather needs a location service (not set up yet).", {u"small"_s, u"medium"_s}},
+        {"weather", "Weather", "See the current weather conditions and forecast for a location.",
+         {u"small"_s, u"medium"_s, u"large"_s}, true},
     };
     return k;
 }
@@ -82,7 +89,8 @@ QVariantList WidgetsModel::catalog()
     QVariantList out;
     for (const Kind &k : kindList())
         out.append(QVariantMap{{u"kind"_s, QString::fromLatin1(k.kind)}, {u"name"_s, QString::fromLatin1(k.name)},
-                               {u"description"_s, QString::fromLatin1(k.description)}, {u"sizes"_s, k.sizes}});
+                               {u"description"_s, QString::fromLatin1(k.description)}, {u"sizes"_s, k.sizes},
+                               {u"editable"_s, k.editable}});
     return out;
 }
 
@@ -112,6 +120,7 @@ QVariant WidgetsModel::data(const QModelIndex &index, int role) const
     case OrderRole: return w.order;
     case ColsRole: return cells(w.size).width();
     case RowsRole: return cells(w.size).height();
+    case ConfigRole: return w.config;
     }
     return {};
 }
@@ -119,7 +128,7 @@ QVariant WidgetsModel::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> WidgetsModel::roleNames() const
 {
     return {{UidRole, "uid"}, {KindRole, "kind"}, {SizeRole, "size"}, {PlaceRole, "place"}, {ColRole, "col"},
-            {RowRole, "row"}, {OrderRole, "order"}, {ColsRole, "cols"}, {RowsRole, "rows"}};
+            {RowRole, "row"}, {OrderRole, "order"}, {ColsRole, "cols"}, {RowsRole, "rows"}, {ConfigRole, "config"}};
 }
 
 void WidgetsModel::setEditing(bool on)
@@ -259,6 +268,8 @@ bool WidgetsModel::remove(int uid)
     const int i = indexOf(uid);
     if (i < 0)
         return false;
+    if (uid == m_configuring)
+        endConfigure();
     beginRemoveRows({}, i, i);
     m_items.removeAt(i);
     renumberNc();
@@ -337,7 +348,55 @@ QVariantMap WidgetsModel::get(int uid) const
     const Widget &w = m_items.at(i);
     const QSize c = cells(w.size);
     return {{u"uid"_s, w.uid}, {u"kind"_s, w.kind}, {u"size"_s, w.size}, {u"place"_s, w.place}, {u"col"_s, w.col},
-            {u"row"_s, w.row}, {u"order"_s, w.order}, {u"cols"_s, c.width()}, {u"rows"_s, c.height()}};
+            {u"row"_s, w.row}, {u"order"_s, w.order}, {u"cols"_s, c.width()}, {u"rows"_s, c.height()},
+            {u"config"_s, w.config}};
+}
+
+bool WidgetsModel::setConfig(int uid, const QString &key, const QVariant &value)
+{
+    const int i = indexOf(uid);
+    if (i < 0 || key.isEmpty())
+        return false;
+    Widget &w = m_items[i];
+    if (w.config.value(key) == value)
+        return false;
+    if (value.isNull() || (value.typeId() == QMetaType::QString && value.toString().isEmpty()))
+        w.config.remove(key);
+    else
+        w.config.insert(key, value);
+    Q_EMIT dataChanged(index(i), index(i), {ConfigRole});
+    touched();
+    return true;
+}
+
+QVariant WidgetsModel::config(int uid, const QString &key) const
+{
+    const int i = indexOf(uid);
+    return i < 0 ? QVariant() : m_items.at(i).config.value(key);
+}
+
+bool WidgetsModel::editable(const QString &kind) const
+{
+    const Kind *k = findKind(kind);
+    return k && k->editable;
+}
+
+void WidgetsModel::configure(int uid, qreal x, qreal y)
+{
+    const int i = indexOf(uid);
+    if (i < 0 || !editable(m_items.at(i).kind))
+        return;
+    m_configureAt = QPointF(x, y);
+    m_configuring = uid;
+    Q_EMIT configuringChanged();
+}
+
+void WidgetsModel::endConfigure()
+{
+    if (m_configuring < 0)
+        return;
+    m_configuring = -1;
+    Q_EMIT configuringChanged();
 }
 
 QVariantList WidgetsModel::ncWidgets() const
@@ -414,6 +473,7 @@ void WidgetsModel::load()
         w.col = std::max(0, o.value(u"col"_s).toInt());
         w.row = std::max(0, o.value(u"row"_s).toInt());
         w.order = o.value(u"order"_s).toInt();
+        w.config = o.value(u"config"_s).toObject().toVariantMap();
         if (w.place == u"desktop"_s && collides(rectOf(w), -1))
             continue;   // hand-edited overlap: keep the first
         m_items.append(w);
@@ -432,6 +492,8 @@ void WidgetsModel::save() const
         } else {
             o.insert(u"order"_s, w.order);
         }
+        if (!w.config.isEmpty())
+            o.insert(u"config"_s, QJsonObject::fromVariantMap(w.config));
         arr.append(o);
     }
     QDir().mkpath(QFileInfo(m_file).absolutePath());

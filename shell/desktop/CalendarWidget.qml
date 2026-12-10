@@ -31,9 +31,7 @@ Item {
         }
         Text {
             text: cal.today.getDate()
-            font.family: Tokens.fontFamilyDisplay
-            font.pixelSize: 44
-            font.weight: Font.Light
+            font: Tokens.widgetTempFont
             color: cal.look.ink
         }
     }

@@ -15,6 +15,9 @@ class WindowTracker : public QAbstractListModel
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(bool available READ available NOTIFY availableChanged)
+    // The desktop (wallpaper / widgets) was clicked and no window has been activated since: macOS's "Finder is
+    // frontmost with no window", so the menu bar says Finder and desktop widgets show in full colour.
+    Q_PROPERTY(bool desktopFocused READ desktopFocused NOTIFY activeChanged)
     Q_PROPERTY(QString activeAppId READ activeAppId NOTIFY activeChanged)
     Q_PROPERTY(QString activeTitle READ activeTitle NOTIFY activeChanged)
     Q_PROPERTY(QString activeMenuService READ activeMenuService NOTIFY activeChanged)
@@ -35,6 +38,8 @@ public:
 
     bool available() const;
     QString activeAppId() const;
+    bool desktopFocused() const { return m_desktopFocused; }
+    Q_INVOKABLE void focusDesktop();
     QString activeTitle() const;
     QString activeMenuService() const;
     QString activeMenuPath() const;
@@ -66,6 +71,8 @@ private:
     PlasmaWindow *m_active = nullptr;
     QStringList m_running;
     QStringList m_mru;
+    bool m_desktopFocused = false;
+    void *m_seenActive = nullptr;   // the toplevel KWin last reported active (nullptr = none)
     QStringList m_mruEmitted;
     void recompute();
 };

@@ -17,11 +17,15 @@ qt_add_qml_module(shelf-shell
         backend/folderstack.h backend/folderstack.cpp
         backend/cclayout.h backend/cclayout.cpp
         backend/widgets.h backend/widgets.cpp
+        backend/weather.h backend/weather.cpp
+        backend/widgetsources.h backend/widgetsources.cpp
         backend/jarvis.h backend/jarvis.cpp
     QML_FILES
         Main.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
         desktop/ClockWidget.qml desktop/SystemWidget.qml desktop/RemoveBadge.qml desktop/WidgetGallery.qml
+        desktop/BatteriesWidget.qml desktop/NotesWidget.qml desktop/PhotosWidget.qml desktop/WeatherGlyph.qml
+        desktop/WidgetEditor.qml
         desktop/Widgets.js
         menubar/MenuBar.qml menubar/MenuTitle.qml menubar/StatusButton.qml menubar/BatteryGlyph.qml
         menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js
@@ -38,6 +42,9 @@ qt_add_qml_module(shelf-shell
         screenshot/RegionSelector.qml screenshot/Thumbnail.qml
         session/SessionDialog.qml
 )
+# --demo Weather data (a recorded Open-Meteo response; WeatherService::useDemoData)
+set_source_files_properties(tests/data/open-meteo-forecast-phoenix.json PROPERTIES QT_RESOURCE_ALIAS weather-demo.json)
+qt_add_resources(shelf-shell weather_demo PREFIX /shelf FILES tests/data/open-meteo-forecast-phoenix.json)
 enable_language(C)   # wayland-scanner's private-code is C
 find_package(Qt6 REQUIRED COMPONENTS WaylandClient WaylandClientPrivate)
 find_package(PlasmaWaylandProtocols REQUIRED)
@@ -46,8 +53,9 @@ qt6_generate_wayland_protocol_client_sources(shelf-shell
 find_package(KF6GlobalAccel REQUIRED)
 find_package(KF6WindowSystem REQUIRED)
 find_package(KF6Screen REQUIRED)
+find_package(Qt6 REQUIRED COMPONENTS Network)
 target_include_directories(shelf-shell PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
-target_link_libraries(shelf-shell PRIVATE Qt6::Quick Qt6::Qml Qt6::DBus LayerShellQt::Interface shelfkit Qt6::WaylandClient Qt6::WaylandClientPrivate
+target_link_libraries(shelf-shell PRIVATE Qt6::Quick Qt6::Qml Qt6::DBus Qt6::Network LayerShellQt::Interface shelfkit Qt6::WaylandClient Qt6::WaylandClientPrivate
                       KF6::GlobalAccel KF6::WindowSystem KF6::Screen)
 # libshelfkit exports PROTECTED symbols (Qt reduce-relocations); consumers must not use direct extern access
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
@@ -90,6 +98,15 @@ if(BUILD_TESTING)
     set_target_properties(tst_widgets PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_widgets PRIVATE Qt6::Test Qt6::Qml Qt6::DBus)
     add_test(NAME shell-widgets COMMAND tst_widgets)
+    add_executable(tst_weather tests/tst_weather.cpp backend/weather.cpp backend/widgetsources.cpp)
+    target_include_directories(tst_weather PRIVATE backend)
+    set_target_properties(tst_weather PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_weather PRIVATE Qt6::Test Qt6::Qml Qt6::DBus Qt6::Network)
+    target_compile_definitions(tst_weather PRIVATE SHELF_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+    add_test(NAME shell-weather COMMAND tst_weather)
+    # LANG=C: Celsius, 24 h labels (makepkg's locale)
+    add_test(NAME shell-weather-c-locale COMMAND tst_weather)
+    set_tests_properties(shell-weather-c-locale PROPERTIES ENVIRONMENT "LANG=C;LC_ALL=C")
     target_include_directories(tst_apps PRIVATE backend)
     set_target_properties(tst_apps PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_apps PRIVATE Qt6::Test Qt6::Qml Qt6::Gui)

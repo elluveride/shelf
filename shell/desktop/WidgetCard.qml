@@ -5,13 +5,16 @@ import "Widgets.js" as W
 
 // One widget: the card sized from its grid size, the kind's content, and the edit-mode Remove badge.
 // Full colour like macOS's default widget style (refs 15 / 27-gg-nc-widgets): a white (Dark: near-black) Calendar
-// with a red month label, a sky-gradient Weather, frosted Clock/System cards. dimmed = Golden Gate's monochrome
-// desktop widgets while an app window is active: the wallpaper colour under the card, darkened, with white ink.
+// and Notes, a sky Weather card that follows the conditions, frosted Clock/System/Batteries cards, a full-bleed
+// photo. dimmed = Golden Gate's desktop widgets while an app window is active (ref 27-Golden-Gate-Apperance-Style-
+// Light): a translucent wallpaper-tinted glass over the wallpaper with white monochrome ink.
 // preview = gallery thumbnail (same full-colour look over the sheet's colour).
 Item {
     id: card
     property string kind
     property string size: "small"
+    property int uid: -1
+    property var config: ({})
     property url wallpaper
     property size screenSize: Qt.size(0, 0)
     property point screenPos   // top-left in screen coordinates (wallpaper tint)
@@ -27,7 +30,21 @@ Item {
         : ShellState.imageColor(wallpaper, screenPos.x / screenSize.width, screenPos.y / screenSize.height,
                                 width / screenSize.width, height / screenSize.height)
     readonly property bool weather: kind === "weather"
-    readonly property bool solid: kind === "calendar"
+    readonly property bool photo: kind === "photos"
+    readonly property bool solid: kind === "calendar" || kind === "notes"
+    // the weather card's sky follows the current conditions (WeatherService.skyFor)
+    readonly property string sky: weather && Weather.hasData ? Weather.current.sky : "clear"
+    readonly property color skyTop: sky === "night" ? Tokens.widgetSkyNightTop : sky === "partly" ? Tokens.widgetSkyPartlyTop
+        : sky === "cloudy" ? Tokens.widgetSkyCloudyTop : sky === "cloudyNight" ? Tokens.widgetSkyCloudyNightTop
+        : sky === "rain" ? Tokens.widgetSkyRainTop : sky === "snow" ? Tokens.widgetSkySnowTop : Tokens.widgetWeatherTop
+    readonly property color skyBottom: sky === "night" ? Tokens.widgetSkyNightBottom : sky === "partly" ? Tokens.widgetSkyPartlyBottom
+        : sky === "cloudy" ? Tokens.widgetSkyCloudyBottom : sky === "cloudyNight" ? Tokens.widgetSkyCloudyNightBottom
+        : sky === "rain" ? Tokens.widgetSkyRainBottom : sky === "snow" ? Tokens.widgetSkySnowBottom : Tokens.widgetWeatherBottom
+    // dimmed glass: the wallpaper's hue under the card, more saturated and much darker, translucent
+    readonly property color dimFill: Qt.hsla(Math.max(0, under.hslHue),
+                                             Math.min(1, under.hslSaturation * Tokens.widgetsDimSatGain + Tokens.widgetsDimSatLift),
+                                             Tokens.dark ? Tokens.widgetsDimLightnessDark : Tokens.widgetsDimLightnessLight,
+                                             Tokens.dark ? Tokens.widgetsDimAlphaDark : Tokens.widgetsDimAlphaLight)
 
     // colours the content draws with (one place, so dimmed / full colour / Light / Dark stay consistent).
     // Exposed as a property: an id alone isn't reachable as card.look from the content components below.
@@ -35,8 +52,9 @@ Item {
     QtObject {
         id: lookColours
         readonly property bool dimmed: card.dimmed
-        readonly property color ink: card.dimmed || card.weather ? Tokens.widgetDimInk : Tokens.widgetInk
-        readonly property color inkSecondary: card.dimmed || card.weather ? Tokens.widgetDimInkSecondary : Tokens.widgetInkSecondary
+        readonly property bool onColour: card.dimmed || card.weather || card.photo   // white ink
+        readonly property color ink: onColour ? Tokens.widgetDimInk : Tokens.widgetInk
+        readonly property color inkSecondary: onColour ? Tokens.widgetDimInkSecondary : Tokens.widgetInkSecondary
         readonly property color accent: card.dimmed ? Tokens.widgetDimInk : Tokens.widgetMonthLabel
         readonly property color today: card.dimmed ? Tokens.widgetDimToday : Tokens.widgetToday
         readonly property color todayInk: card.dimmed ? Tokens.widgetDimTodayInk : Tokens.widgetDimInk
@@ -44,31 +62,44 @@ Item {
     }
 
     Rectangle {
+        id: plate
         anchors.fill: parent
         radius: Tokens.widgetRadius
-        color: card.dimmed ? Qt.rgba(card.under.r * Tokens.widgetsDimTintR, card.under.g * Tokens.widgetsDimTintG,
-                                     card.under.b * Tokens.widgetsDimTintB, Tokens.widgetsDimAlpha)
+        color: card.dimmed ? card.dimFill
              : card.solid ? Tokens.widgetCardSolid
+             : card.photo ? Tokens.widgetPhotoEmpty
              : Qt.tint(Qt.rgba(card.under.r, card.under.g, card.under.b, 1), Tokens.widgetFrost)
-        gradient: card.weather && !card.dimmed ? sky : null
-        border.width: 1
-        border.color: card.dimmed ? Tokens.widgetDimRim : Tokens.widgetCardRim
+        gradient: card.weather && !card.dimmed ? skyGradient : null
         Gradient {
-            id: sky
-            GradientStop { position: 0; color: Tokens.widgetWeatherTop }
-            GradientStop { position: 1; color: Tokens.widgetWeatherBottom }
+            id: skyGradient
+            GradientStop { position: 0; color: card.skyTop }
+            GradientStop { position: 1; color: card.skyBottom }
         }
     }
     Loader {
         anchors.fill: parent
-        anchors.margins: Tokens.widgetsPadding
+        anchors.margins: card.photo ? 0 : Tokens.widgetsPadding
         sourceComponent: card.kind === "calendar" ? calendar : card.kind === "clock" ? clock
-                       : card.kind === "system" ? system : card.kind === "weather" ? weather : null
+                       : card.kind === "system" ? system : card.kind === "weather" ? weather
+                       : card.kind === "batteries" ? batteries : card.kind === "notes" ? notes
+                       : card.kind === "photos" ? photos : null
     }
     Component { id: calendar; CalendarWidget { size: card.size; look: card.look } }
     Component { id: clock; ClockWidget { size: card.size; look: card.look } }
     Component { id: system; SystemWidget { size: card.size; look: card.look } }
-    Component { id: weather; WeatherWidget { size: card.size; look: card.look } }
+    Component { id: weather; WeatherWidget { size: card.size; look: card.look; preview: card.preview } }
+    Component { id: batteries; BatteriesWidget { size: card.size; look: card.look; preview: card.preview } }
+    Component { id: notes; NotesWidget { size: card.size; look: card.look; text: card.config ? card.config.text || "" : "" } }
+    Component { id: photos; PhotosWidget { size: card.size; look: card.look; slot: card.uid; preview: card.preview } }
+
+    Rectangle {   // rim above the content (photos run to the edge)
+        anchors.fill: parent
+        radius: Tokens.widgetRadius
+        color: "transparent"
+        border.width: 1
+        // glass edge: a light rim on tinted / coloured cards (ref 27-gg-nc-widgets), a hairline on white ones
+        border.color: card.dimmed || card.weather ? Tokens.widgetDimRim : Tokens.widgetCardRim
+    }
 
     RemoveBadge {
         visible: card.editing && !card.preview
