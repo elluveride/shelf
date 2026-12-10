@@ -187,8 +187,11 @@
   --shelf-glow: var(--shelf-zoom-glow); --shelf-glyph: var(--shelf-zoom-glyph);
   --shelf-arc-top: var(--shelf-zoom-arc-top, transparent); --shelf-arc-bottom: var(--shelf-zoom-arc-bottom, transparent);
 }
-/* background window: all three lights turn neutral (SPEC 2c) */
-:root:-moz-window-inactive:not(:hover) .titlebar-button {
+/* background window: all three lights turn neutral (SPEC 2c); pointing at the group colours them again (macOS).
+ * Keep the window state and the hover in DIFFERENT compounds: Gecko doesn't restyle the buttons when the window
+ * becomes active if both sit on :root (`:root:-moz-window-inactive:not(:hover)`), so a Zen window that mapped
+ * before KWin activated it kept grey lights until the next deactivate/activate (verified live). */
+:root:-moz-window-inactive .titlebar-buttonbox:not(:hover) .titlebar-button {
   --shelf-top: var(--shelf-off-top); --shelf-mid: var(--shelf-off-mid); --shelf-bottom: var(--shelf-off-bottom); --shelf-rim: var(--shelf-off-rim);
   --shelf-glow: transparent;
   --shelf-arc-top: var(--shelf-off-arc-top); --shelf-arc-bottom: var(--shelf-off-arc-bottom);
