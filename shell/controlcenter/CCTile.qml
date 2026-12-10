@@ -44,7 +44,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: tile.radius
-        color: Tokens.reduceTransparency ? Qt.rgba(Tokens.ccVeil.r, Tokens.ccVeil.g, Tokens.ccVeil.b, 0.92) : Tokens.ccVeil
+        color: Tokens.reduceTransparency ? Tokens.ccReducedFill : Tokens.ccVeil
     }
     GlassRim {   // 0.5 pt specular line along the top and bottom edges (ref: L 196 against an interior of 83)
         anchors.fill: parent

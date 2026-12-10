@@ -35,6 +35,8 @@ rm -rf "$OUT/config/shelf"; mkdir -p "$OUT/config/shelf"
 # (KDE installs SYSCONFDIR files to the absolute /etc for any prefix, so on the test box they land in /etc/xdg/shelf)
 for d in "$OUT/prefix/etc/xdg/shelf" /etc/xdg/shelf; do [ -d "$d" ] && { export XDG_CONFIG_DIRS="$d:${XDG_CONFIG_DIRS:-/etc/xdg}"; break; }; done
 [ -f "$BUILD/generated/kwin/kwinrc-motion" ] && { echo; cat "$BUILD/generated/kwin/kwinrc-motion"; } >> "$OUT/config/kwinrc"
+# SHOT_KWINRC='[Effect-shelf-glass]\nQuality=off' appends to the nested kwinrc (e.g. to shoot the no-blur fallback)
+[ -n "${SHOT_KWINRC:-}" ] && printf "\n$SHOT_KWINRC\n" >> "$OUT/config/kwinrc"
 # QML effects are looked up in XDG data dirs: expose the source package without installing it
 mkdir -p "$OUT/data/kwin/effects"; rm -rf "$OUT/data/kwin/effects/org.shelf.missioncontrol"
 cp -r "$SRC/kwin/effects/missioncontrol/package" "$OUT/data/kwin/effects/org.shelf.missioncontrol"
@@ -61,7 +63,7 @@ for sc in "${SCEN[@]}"; do
   SHOT_SCHEME="$scheme" SHOT_SETTINGS="$settings" dbus-run-session -- bash -c '
     OUT=$0; SRC=$1; BUILD=$2; NAME=$3; W=$4; H=$5; APP=$6; NOTIFY=$7; KATE=$8; RUNAPP=$9; shift 9
     [ -n "${SHOT_SCHEME:-}" ] && QT_QPA_PLATFORM=offscreen plasma-apply-colorscheme "$SHOT_SCHEME" > "$OUT/scheme-$NAME.txt" 2>&1
-    kwin_wayland --virtual --width $W --height $H --socket shot > "$OUT/kwin-$NAME.log" 2>&1 &
+    kwin_wayland --virtual --no-lockscreen --width $W --height $H --socket shot > "$OUT/kwin-$NAME.log" 2>&1 &
     KP=$!
     for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/shot" ] && break; sleep 0.1; done; sleep 2
     export WAYLAND_DISPLAY=shot QT_QPA_PLATFORM=wayland

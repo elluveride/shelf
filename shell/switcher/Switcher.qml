@@ -75,7 +75,7 @@ Window {
         Rectangle {   // light clear glass: ~30% grey veil over the blur shelf-glass draws (scope shelf-switcher)
             anchors.fill: parent
             radius: Tokens.switcherRadius
-            color: Tokens.reduceTransparency ? Qt.rgba(Tokens.switcherVeil.r, Tokens.switcherVeil.g, Tokens.switcherVeil.b, 0.95) : Tokens.switcherVeil
+            color: Tokens.reduceTransparency ? Tokens.switcherReducedFill : Tokens.switcherVeil
         }
         GlassRim {
             anchors.fill: parent

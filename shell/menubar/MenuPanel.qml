@@ -79,7 +79,7 @@ Item {
     Rectangle {   // veil over the saturated blur (light: white ~72%, dark: black ~40%)
         anchors.fill: parent
         radius: Tokens.menuRadius
-        color: Tokens.reduceTransparency ? Qt.rgba(Tokens.menuVeil.r, Tokens.menuVeil.g, Tokens.menuVeil.b, 0.97) : Tokens.menuVeil
+        color: Tokens.reduceTransparency ? Tokens.menuReducedFill : Tokens.menuVeil
     }
     GlassRim {    // light inner rim, brightest on the top edge
         anchors.fill: parent
