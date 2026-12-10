@@ -69,9 +69,14 @@ QSize TrafficLights::sizeHint() const
 
 int TrafficLights::lightAt(const QPointF &pos) const
 {
+    // Cells one light spacing wide that tile without gaps; the close cell runs to the window's left edge and every
+    // cell to its top, so the corner closes like on macOS (a disc-only hit test made near misses move the window).
+    const qreal cy = t::preview_trafficCenter;
+    if (pos.y() > cy + t::trafficSpacing / 2) return -1;
     for (int i = 0; i < 3; ++i) {
-        const QPointF c(t::preview_trafficCenter + i * t::trafficSpacing, t::preview_trafficCenter);
-        if (QLineF(pos, c).length() <= t::trafficDiameter / 2 + 2) return i;
+        const qreal cx = t::preview_trafficCenter + i * t::trafficSpacing;
+        const qreal left = i == 0 ? -1 : cx - t::trafficSpacing / 2;
+        if (pos.x() >= left && pos.x() < cx + t::trafficSpacing / 2) return i;
     }
     return -1;
 }

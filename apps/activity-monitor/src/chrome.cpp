@@ -167,9 +167,14 @@ QPointF TrafficLights::centre(int light) const
 
 int TrafficLights::lightAt(const QPointF &pos) const
 {
-    for (int i = 0; i < 3; ++i)
-        if (std::abs(pos.x() - centre(i).x()) <= t::trafficSpacing / 2 && std::abs(pos.y() - centre(i).y()) <= t::trafficSpacing / 2)
+    // tiled cells; the close cell runs to the window's left edge and all cells to the top (the corner closes, macOS)
+    if (pos.y() > centre(0).y() + t::trafficSpacing / 2)
+        return -1;
+    for (int i = 0; i < 3; ++i) {
+        const qreal left = i == 0 ? -1 : centre(i).x() - t::trafficSpacing / 2;
+        if (pos.x() >= left && pos.x() < centre(i).x() + t::trafficSpacing / 2)
             return i;
+    }
     return -1;
 }
 

@@ -11,6 +11,11 @@ Item {
     signal closeClicked()
     signal minimizeClicked()
     signal zoomClicked(bool option)
+    // How far the close light's hit area reaches left of the group and the lights' reach above it, toward the window
+    // corner. On macOS the corner itself closes: a click left of (or above) the red disc still lands on it instead of
+    // falling through to the window. Windows set these to their lights' inset (Tokens.*TrafficCenter - d / 2).
+    property real leadingReach: Tokens.trafficLightFirstCenterX
+    property real topReach: Tokens.trafficLightCenterY + Tokens.trafficLightSpacing
 
     readonly property real d: Tokens.trafficLightDiameter
     readonly property var stops: Tokens.dark ? Tokens.trafficLightGradientDark : Tokens.trafficLightGradientLight
@@ -37,10 +42,12 @@ Item {
             required property var modelData
             required property int index
             readonly property bool disabled: modelData.act === 2 && !root.zoomEnabled
-            x: Tokens.trafficLightFirstCenterX + index * Tokens.trafficLightSpacing - width / 2
-            y: (root.d - height) / 2
-            width: Tokens.trafficLightSpacing
-            height: root.d + 8
+            readonly property real centerX: Tokens.trafficLightFirstCenterX + index * Tokens.trafficLightSpacing
+            readonly property real lead: index === 0 ? root.leadingReach : 0
+            x: centerX - Tokens.trafficLightSpacing / 2 - lead
+            y: -root.topReach
+            width: Tokens.trafficLightSpacing + lead
+            height: root.topReach + root.d + 6
             Rectangle {
                 id: light
                 readonly property var modelData: cell.modelData
@@ -49,7 +56,8 @@ Item {
                 readonly property color offTop: disabled ? Tokens.trafficGlassDisabledTop : Tokens.trafficGlassInactiveTop
                 readonly property color offMid: disabled ? Tokens.trafficGlassDisabledMid : Tokens.trafficGlassInactiveMid
                 readonly property color offBottom: disabled ? Tokens.trafficGlassDisabledBottom : Tokens.trafficGlassInactiveBottom
-                anchors.centerIn: parent
+                x: cell.centerX - cell.x - root.d / 2
+                y: root.topReach
                 width: root.d; height: root.d; radius: root.d / 2
                 scale: tap.containsMouse && !light.disabled ? Tokens.trafficLightHoverScale : 1
                 Behavior on scale { NumberAnimation { duration: tap.containsMouse ? Tokens.trafficLightHoverInMs : Tokens.trafficLightHoverOutMs } }

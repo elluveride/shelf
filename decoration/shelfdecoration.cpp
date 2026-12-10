@@ -109,8 +109,11 @@ void Decoration::updateLayout()
     const qreal w = window()->width();
     setTitleBar(QRectF(0, 0, w, t::titleBandPlain));
     // First centre at trafficFirstCenterX; cells are kLightCell wide and centred on each light.
+    // The close cell also takes the strip between the window's left edge and the light, so the corner closes
+    // (a click left of the red disc used to fall through to a title-bar move).
     for (auto *b : m_lights->buttons()) {
-        b->setGeometry(QRectF(0, 0, kLightCell, t::titleBandPlain));
+        const qreal lead = b->type() == DecorationButtonType::Close ? t::trafficFirstCenterX - kLightCell / 2 : 0;
+        b->setGeometry(QRectF(0, 0, kLightCell + lead, t::titleBandPlain));
         // A light is shown greyed (not hidden) when the action is unavailable, matching macOS.
         auto *dw = window();
         const bool enabled = b->type() == DecorationButtonType::Close ? dw->isCloseable()
@@ -118,7 +121,7 @@ void Decoration::updateLayout()
                                                                          : dw->isMaximizeable();
         b->setEnabled(enabled);
     }
-    m_lights->setPos(QPointF(t::trafficFirstCenterX - kLightCell / 2, 0));
+    m_lights->setPos(QPointF(0, 0));
     update();
 }
 
@@ -409,7 +412,8 @@ void Button::paint(QPainter *painter, const QRectF &repaintArea)
     const qreal r = d / 2;
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
-    painter->translate(geometry().center().x(), geometry().top() + t::trafficCenterY);
+    // the light sits in the centre of the last kLightCell of its cell (the close cell is wider on the left)
+    painter->translate(geometry().right() - kLightCell / 2, geometry().top() + t::trafficCenterY);
     painter->scale(m_scale, m_scale);
     painter->setPen(Qt::NoPen);
 
