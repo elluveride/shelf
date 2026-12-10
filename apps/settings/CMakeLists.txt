@@ -5,7 +5,7 @@ find_package(KF6WindowSystem REQUIRED)
 
 qt_add_executable(shelf-settings src/main.cpp)
 set(SETTINGS_QML
-    Main Sidebar Toolbar Panes.js
+    Main Sidebar Toolbar Panes.js DisplayLayout.js
     controls/Group controls/SettingRow controls/SectionHeader controls/Switch controls/Slider controls/PopupButton
     controls/PaneIcon controls/LinkRow controls/ChoiceTile controls/ColorDot controls/PushButton controls/StaticPane controls/ModeArt
     panes/AppearancePane panes/DesktopDockPane panes/WallpaperPane panes/GeneralPane panes/AboutPane
@@ -55,4 +55,13 @@ if(BUILD_TESTING)
         target_compile_options(tst_systeminfo PRIVATE -mno-direct-extern-access)
     endif()
     add_test(NAME settings-systeminfo COMMAND tst_systeminfo)
+    # Displays pane geometry (DisplayLayout.js: kscreen-doctor JSON, snapping, argument lists). Same lookup as the root
+    # CMakeLists (which runs it only after this directory is added).
+    find_program(QMLTESTRUNNER_EXECUTABLE NAMES qmltestrunner qmltestrunner6 PATHS /usr/lib/qt6/bin)
+    if(QMLTESTRUNNER_EXECUTABLE)
+        add_test(NAME settings-display-layout
+                 COMMAND ${QMLTESTRUNNER_EXECUTABLE} -input ${CMAKE_CURRENT_SOURCE_DIR}/tests/qml)
+        set_tests_properties(settings-display-layout PROPERTIES
+                             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+    endif()
 endif()
