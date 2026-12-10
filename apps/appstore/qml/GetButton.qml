@@ -9,6 +9,7 @@ Item {
     property bool large: false
     property string label: ""          // overrides the state text (e.g. "Update All")
     property bool busyOverride: false
+    property bool onMedia: false       // on a hero image: light pill that reads on any picture
     signal clicked()
 
     readonly property string st: store.revision >= 0 && appId !== "" ? store.stateName(appId) : ""
@@ -33,7 +34,8 @@ Item {
         visible: !root.ringMode && !root.spinMode
         anchors.fill: parent
         radius: height / 2
-        color: tap.pressed ? Tokens.appStoreGetButtonPressed : Tokens.appStoreGetButton
+        color: root.onMedia ? (tap.pressed ? Tokens.appStoreGetButtonOnMediaPressed : Tokens.appStoreGetButtonOnMedia)
+                            : (tap.pressed ? Tokens.appStoreGetButtonPressed : Tokens.appStoreGetButton)
         Text {
             id: caption
             anchors.centerIn: parent

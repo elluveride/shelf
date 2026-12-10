@@ -19,13 +19,15 @@ GridView {
                                                        / (Tokens.appStoreAppRowColumnMin + Tokens.appStoreAppRowColumnGap)))
 
     function open(id) { page.router.openPage("app:" + id) }
+    // the catalog arrives after the page exists; a new model would otherwise leave the header scrolled out of view
+    onAppsChanged: Qt.callLater(positionViewAtBeginning)
 
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     leftMargin: Tokens.appStoreContentMargin
-    rightMargin: Tokens.appStoreContentMargin
+    rightMargin: Tokens.appStoreContentMargin - Tokens.appStoreAppRowColumnGap   // cells carry the column gap
     bottomMargin: Tokens.appStoreScrollBottom
-    cellWidth: (columnWidth + Tokens.appStoreAppRowColumnGap) / cols
+    cellWidth: Math.floor((columnWidth + Tokens.appStoreAppRowColumnGap) / cols)
     cellHeight: Tokens.appStoreAppRowHeight
     reuseItems: true
     model: apps

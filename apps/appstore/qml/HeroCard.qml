@@ -132,6 +132,7 @@ Item {
         }
         GetButton {
             id: get
+            onMedia: true
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             appId: card.app.id || ""
