@@ -27,13 +27,29 @@ bool shelfHasSystemProgram(const QString &name)
 namespace
 {
 
+// SHELF_SETTINGS_TOOL_DIR: the settings-qml-smoke test (and screenshot fixtures) point the backends at fake pactl /
+// powerprofilesctl scripts there, so a test run never reaches the real PipeWire or power daemon
+QString toolDir()
+{
+    static const QString dir = qEnvironmentVariable("SHELF_SETTINGS_TOOL_DIR");
+    return dir;
+}
+
 class ProcessRunner : public CommandRunner
 {
 public:
-    bool hasProgram(const QString &name) const override { return shelfHasSystemProgram(name); }
-
-    void run(const QString &program, const QStringList &args, int timeoutMs, QObject *context, Done done) override
+    bool hasProgram(const QString &name) const override
     {
+        if (!toolDir().isEmpty()) {
+            const QFileInfo fi(toolDir() + u'/' + name);
+            return fi.isFile() && fi.isExecutable();
+        }
+        return shelfHasSystemProgram(name);
+    }
+
+    void run(const QString &programName, const QStringList &args, int timeoutMs, QObject *context, Done done) override
+    {
+        const QString program = toolDir().isEmpty() ? programName : toolDir() + u'/' + programName;
         auto *p = new QProcess;
         p->setProcessChannelMode(QProcess::SeparateChannels);
         p->setStandardInputFile(QProcess::nullDevice());

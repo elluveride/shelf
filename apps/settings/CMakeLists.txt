@@ -90,7 +90,8 @@ if(BUILD_TESTING)
     endif()
     # every pane and sub-pane, dark and light, with and without a mouse+touchpad fixture: zero QML warnings
     add_test(NAME settings-qml-smoke COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/settings-smoke.sh
-             $<TARGET_FILE:shelf-settings> ${CMAKE_CURRENT_SOURCE_DIR}/tests/input-fixture.json)
+             $<TARGET_FILE:shelf-settings> ${CMAKE_CURRENT_SOURCE_DIR}/tests/input-fixture.json
+             ${CMAKE_CURRENT_SOURCE_DIR}/tests/fake-tools)
     # no session bus: a stray real D-Bus call would fail instead of reaching the owner's KWin/portal
     set_tests_properties(settings-backends PROPERTIES ENVIRONMENT "DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent;DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent")
     # Displays pane geometry (DisplayLayout.js: kscreen-doctor JSON, snapping, argument lists). Same lookup as the root

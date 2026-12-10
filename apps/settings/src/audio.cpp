@@ -27,7 +27,9 @@ public:
     void start(const QString &source, Level level) override
     {
         stop();
-        if (!shelfHasSystemProgram(u"parec"_s))
+        const QString fakeDir = qEnvironmentVariable("SHELF_SETTINGS_TOOL_DIR");
+        const QString program = fakeDir.isEmpty() ? u"parec"_s : fakeDir + u"/parec"_s;
+        if (fakeDir.isEmpty() ? !shelfHasSystemProgram(u"parec"_s) : !QFileInfo(program).isExecutable())
             return;
         m_proc = new QProcess;
         m_proc->setStandardInputFile(QProcess::nullDevice());
@@ -53,7 +55,7 @@ public:
         if (!source.isEmpty())
             args << u"--device="_s + source;
         watchdog->start();
-        m_proc->start(u"parec"_s, args);
+        m_proc->start(program, args);
     }
     void stop() override
     {
