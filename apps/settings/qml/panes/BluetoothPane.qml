@@ -31,11 +31,14 @@ Column {
 
     Group {
         SettingRow {
+            header: true
             label: qsTr("Bluetooth")
             icon: "bluetooth"; iconColor: "blue"
             enabled: pane.available
-            detail: pane.available ? "" : qsTr("No Bluetooth controller found (BlueZ isn't running or bluetoothctl isn't installed).")
+            detail: pane.available ? qsTr("Connect to accessories you can use for activities such as streaming music, typing, and gaming.")
+                                   : qsTr("No Bluetooth controller found (BlueZ isn't running or bluetoothctl isn't installed).")
             Switch {
+                large: true
                 checked: pane.on
                 onToggled: (v) => SystemInfo.run("bluetoothctl", ["power", v ? "on" : "off"], () => pane.refresh())
             }

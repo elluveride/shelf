@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import ShelfKit
 
 // Golden Gate slider: thin track, accent fill up to a white capsule knob; optional tick dots and end labels.
@@ -12,6 +13,15 @@ Item {
     property string leftIcon
     property string rightIcon
     signal moved(real value)
+    activeFocusOnTab: enabled
+    function nudge(dir) {
+        const st = steps > 0 ? 1 / steps : Tokens.settingsSliderKeyStep
+        const v = Math.max(0, Math.min(1, value + dir * st))
+        if (v !== value)
+            moved(v)
+    }
+    Keys.onLeftPressed: nudge(-1)
+    Keys.onRightPressed: nudge(1)
 
     readonly property real iconRoom: 24
     readonly property real trackX: leftIcon !== "" ? iconRoom : 0
@@ -68,6 +78,13 @@ Item {
                : s.trackX + s.knobW / 2 + (s.trackW - s.knobW) * modelData.at - width / 2
         }
     }
+    RectangularShadow {   // the glass knob's soft drop shadow
+        anchors.fill: knob
+        offset.y: Tokens.settingsSliderKnobShadowY
+        radius: knob.radius
+        blur: Tokens.settingsSliderKnobShadowBlur
+        color: Tokens.settingsKnobShadow
+    }
     Rectangle {
         id: knob
         x: s.knobX; y: 0
@@ -75,12 +92,10 @@ Item {
         radius: height / 2
         color: Tokens.settingsKnob
         border.width: 1
-        border.color: Qt.rgba(0, 0, 0, 0.1)
-        Rectangle {   // soft drop shadow
-            z: -1; x: 0; y: 1; width: parent.width; height: parent.height; radius: parent.radius
-            color: Qt.rgba(0, 0, 0, 0.12)
-        }
+        border.color: Tokens.settingsKnobStroke
+        FocusRing { target: s }
     }
+
     MouseArea {
         anchors.fill: parent
         enabled: s.enabled

@@ -2,6 +2,8 @@ import QtQuick
 import ShelfKit
 
 // One row of a Group: label (+ optional detail line and pane-style icon) on the left, controls on the right.
+// `header` is the pane's intro row (Wi-Fi, Bluetooth, Notifications): 26 pt icon, title, wrapped description and a
+// large switch. `status` adds a coloured dot + short state under the label (Network: "Connected").
 // Disabled rows (settings Shelf can't apply yet) are dimmed and ignore input, never silently do nothing.
 Item {
     id: row
@@ -9,6 +11,16 @@ Item {
     property string detail
     property string icon
     property string iconColor: "grey"
+    property string status
+    property color statusColor: Tokens.settingsStatusOff
+    property bool header: false
+    property int indent: 0          // sub-option rows ("when screen is locked" under "Show Notifications:")
+    property bool checkable: false  // leading checkbox column (Menu Bar > controls list)
+    property bool checkHidden: false   // keep the checkbox column's space without a box (Clock row)
+    property bool checked: false
+    property bool checkEnabled: enabled
+    property real iconSizeOverride: 0
+    signal checkToggled(bool checked)
     property bool topSeparator: false
     property bool alignTop: false
     property real minHeight: Tokens.settingsItemHeight
@@ -17,14 +29,28 @@ Item {
     signal clicked()
     default property alias trailing: trail.data
     readonly property real pad: Tokens.settingsGroupPadding
-    readonly property real textX: icon !== "" ? pad + Tokens.settingsLinkIcon + pad : pad
+    readonly property real vpad: header ? Tokens.settingsHeaderPadding : 0
+    readonly property real iconSize: iconSizeOverride > 0 ? iconSizeOverride : header ? Tokens.settingsHeaderIcon : Tokens.settingsLinkIcon
+    readonly property real leadX: indent * Tokens.settingsIndent
+                                  + (checkable || checkHidden ? Tokens.settingsCheckX + Tokens.settingsCheckbox + Tokens.settingsCheckGap - pad : 0)
+    readonly property real textX: leadX + (icon !== "" ? pad + iconSize + (header ? Tokens.settingsHeaderIconGap : pad) : pad)
+    readonly property bool topAligned: alignTop || header
 
     width: parent ? parent.width : 0
-    height: Math.max(minHeight, texts.height + 2 * Math.round((Tokens.settingsItemHeight - labelText.height) / 2),
-                     alignTop ? trail.height + 2 * pad : trail.height + pad)
+    height: Math.max(minHeight, header ? iconSize + 2 * vpad : 0,
+                     header ? vpad + Tokens.settingsHeaderTextTop + texts.height + Tokens.settingsHeaderTextBottom
+                            : texts.height + 2 * Math.round((Tokens.settingsItemHeight - labelText.height) / 2),
+                     topAligned ? trail.height + 2 * Math.max(vpad, pad) : trail.height + pad)
     onVisibleChanged: if (parent && parent.parent && parent.parent.relayout) parent.parent.relayout()
 
+    Rectangle {   // press feedback on rows that open something (General > About, Network > Wi-Fi)
+        visible: tap.pressed && row.clickable
+        anchors.fill: parent
+        color: Tokens.settingsRowPressed
+        radius: Tokens.settingsGroupRadius
+    }
     TapHandler {
+        id: tap
         enabled: row.clickable && row.enabled
         onTapped: row.clicked()
     }
@@ -33,19 +59,28 @@ Item {
         x: row.pad; width: parent.width - 2 * row.pad; height: 1
         color: Tokens.separator
     }
+    CheckBox {
+        visible: row.checkable
+        x: Tokens.settingsCheckX; anchors.verticalCenter: parent.verticalCenter
+        checked: row.checked
+        enabled: row.checkEnabled
+        onToggled: (v) => row.checkToggled(v)
+    }
     PaneIcon {
         visible: row.icon !== ""
-        x: row.pad; anchors.verticalCenter: parent.verticalCenter
-        size: Tokens.settingsLinkIcon; symbol: row.icon; tint: row.iconColor
-        opacity: row.enabled ? 1 : 0.45
+        x: row.leadX + row.pad
+        y: row.header ? row.vpad : (parent.height - height) / 2
+        size: row.iconSize; symbol: row.icon; tint: row.iconColor
+        opacity: row.enabled ? 1 : Tokens.settingsDisabledOpacity
     }
     Column {
         id: texts
         x: row.textX
-        y: row.alignTop ? Math.round((Tokens.settingsItemHeight - labelText.height) / 2) : Math.round((row.height - height) / 2)
-        width: Math.max(0, trail.x - x - 16)
-        spacing: 2
-        opacity: row.enabled ? 1 : 0.45
+        y: row.header ? row.vpad + Tokens.settingsHeaderTextTop
+           : row.alignTop ? Math.round((Tokens.settingsItemHeight - labelText.height) / 2) : Math.round((row.height - height) / 2)
+        width: Math.max(0, trail.x - x - Tokens.settingsTrailGap)
+        spacing: row.header ? Tokens.settingsHeaderTextGap : Tokens.settingsDetailGap
+        opacity: row.enabled ? 1 : Tokens.settingsDisabledOpacity
         Text {
             id: labelText
             width: parent.width
@@ -61,14 +96,28 @@ Item {
             font: Tokens.subheadlineStyleFont
             color: Tokens.labelSecondary
             wrapMode: Text.WordWrap
+            lineHeightMode: Text.FixedHeight
+            lineHeight: Tokens.settingsDetailLineHeight
+        }
+        Row {
+            visible: row.status !== ""
+            spacing: Tokens.settingsStatusGap
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Tokens.settingsStatusDot; height: width; radius: width / 2
+                color: row.statusColor
+            }
+            Text { text: row.status; font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary }
         }
     }
     Row {
         id: trail
         anchors.right: parent.right
         anchors.rightMargin: row.pad
-        y: row.alignTop ? row.pad : Math.round((row.height - height) / 2)
-        spacing: 8
-        opacity: row.enabled ? 1 : 0.45
+        // header rows hang the control on the title line (Wi-Fi's large switch), like macOS
+        y: row.header ? Math.round(texts.y + labelText.height / 2 - height / 2)
+           : row.alignTop ? row.pad : Math.round((row.height - height) / 2)
+        spacing: Tokens.settingsTrailSpacing
+        opacity: row.enabled ? 1 : Tokens.settingsDisabledOpacity
     }
 }

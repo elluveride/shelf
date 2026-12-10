@@ -1,14 +1,19 @@
 import QtQuick
 import ShelfKit
 
-// Golden Gate switch: wide capsule track (accent when on), white capsule knob.
+// Golden Gate switch: wide capsule track (accent when on), white capsule knob. `large` is the 44x20 pt switch that
+// macOS puts in a pane's header row (Wi-Fi, Bluetooth); every other row uses the 36x16 pt one.
+// Space toggles it when it has keyboard focus (Tab navigation).
 Item {
     id: sw
     property bool checked: false
+    property bool large: false
     signal toggled(bool checked)
-    implicitWidth: Tokens.settingsSwitchWidth
-    implicitHeight: Tokens.settingsSwitchHeight
+    implicitWidth: large ? Tokens.settingsSwitchLargeWidth : Tokens.settingsSwitchWidth
+    implicitHeight: large ? Tokens.settingsSwitchLargeHeight : Tokens.settingsSwitchHeight
     width: implicitWidth; height: implicitHeight
+    activeFocusOnTab: enabled
+    Keys.onSpacePressed: sw.toggled(!sw.checked)
 
     Rectangle {
         anchors.fill: parent
@@ -16,16 +21,17 @@ Item {
         color: sw.checked ? Tokens.accent : Tokens.settingsControl
         Behavior on color { ColorAnimation { duration: Tokens.popoverDuration } }
     }
+    FocusRing { target: sw }
     Rectangle {
         readonly property real inset: (sw.height - height) / 2
-        width: Tokens.settingsSwitchKnobWidth
-        height: Tokens.settingsSwitchKnobHeight
+        width: sw.large ? Tokens.settingsSwitchLargeKnobWidth : Tokens.settingsSwitchKnobWidth
+        height: sw.large ? Tokens.settingsSwitchLargeKnobHeight : Tokens.settingsSwitchKnobHeight
         radius: height / 2
         y: inset
         x: sw.checked ? sw.width - width - inset : inset
         color: Tokens.settingsKnob
         border.width: 1
-        border.color: Qt.rgba(0, 0, 0, 0.06)
+        border.color: Tokens.settingsKnobStroke
         Behavior on x { NumberAnimation { duration: Tokens.popoverDuration; easing.type: Easing.OutCubic } }
     }
     TapHandler {

@@ -2,7 +2,8 @@ import QtQuick
 import ShelfKit
 import ShelfSettings
 
-// Network: interfaces and addresses from `ip -brief address` (read-only).
+// Network: one box per interface with its state (from `ip -brief address`, read-only) like Golden Gate's service
+// list, then the Firewall box (disabled until Shelf manages a firewall).
 Column {
     id: pane
     property string paneId
@@ -14,26 +15,37 @@ Column {
         for (const line of out.split("\n")) {
             const f = line.trim().split(/\s+/)
             if (f.length >= 2 && f[0] !== "lo")
-                list.push({ name: f[0], state: f[1], addr: f.slice(2).filter(a => a.indexOf(".") >= 0).join(", ") })
+                list.push({ name: f[0], state: f[1], wifi: f[0].startsWith("w"), addr: f.slice(2).filter(a => a.indexOf(".") >= 0).map(a => a.split("/")[0]).join(", ") })
         }
         pane.links = list
     })
 
-    Group {
-        Repeater {
-            model: pane.links
+    Repeater {
+        model: pane.links
+        Group {
+            required property var modelData
             SettingRow {
-                required property var modelData
-                label: modelData.name
-                icon: modelData.name.startsWith("w") ? "wifi" : "globe"
+                header: true
+                // macOS names services by kind ("Wi-Fi", "Ethernet"); the kernel name stays visible as the detail
+                label: modelData.wifi ? qsTr("Wi-Fi") : modelData.name.startsWith("e") ? qsTr("Ethernet") : modelData.name
+                icon: modelData.wifi ? "wifi" : "network"
                 iconColor: modelData.state === "UP" ? "blue" : "grey"
-                detail: modelData.state === "UP" ? qsTr("Connected") : qsTr("Not connected")
-                Text { text: modelData.addr; font: Tokens.bodyFont; color: Tokens.labelSecondary }
+                status: modelData.state === "UP" ? qsTr("Connected") : qsTr("Not Connected")
+                statusColor: modelData.state === "UP" ? Tokens.settingsStatusOn : Tokens.settingsStatusOff
+                Text { text: [modelData.addr, modelData.name].filter(t => t !== "").join("  ·  "); font: Tokens.bodyFont; color: Tokens.labelSecondary }
             }
         }
     }
     Group {
-        SettingRow { label: qsTr("Firewall"); enabled: false; PopupButton { value: qsTr("Inactive") } }
+        SettingRow {
+            header: true
+            enabled: false
+            label: qsTr("Firewall"); icon: "firewall"; iconColor: "orange"
+            status: qsTr("Inactive"); statusColor: Tokens.settingsStatusOff
+        }
+    }
+    SectionHeader { text: qsTr("Other Services") }
+    Group {
         SettingRow { label: qsTr("VPN"); enabled: false; PopupButton { value: qsTr("Not Configured") } }
     }
 }

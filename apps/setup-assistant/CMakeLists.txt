@@ -9,7 +9,8 @@ find_package(KF6WindowSystem REQUIRED)
 set(SETUP_QML Main.qml SetupPage.qml SetupButton.qml KeyboardArt.qml
     WelcomePage.qml WifiPage.qml AppearancePage.qml AccentPage.qml WallpaperPage.qml DockPage.qml KeyboardPage.qml
     PicturePage.qml DonePage.qml)
-set(SETUP_SETTINGS_CONTROLS ChoiceTile ColorDot Slider Switch PushButton PopupButton Group SettingRow PaneIcon ModeArt)
+set(SETUP_SETTINGS_CONTROLS ChoiceTile ColorDot Slider Switch PushButton PopupButton Group SettingRow PaneIcon ModeArt
+    FocusRing CheckBox)
 set(SETUP_QML_FILES)
 foreach(f ${SETUP_QML})
     get_filename_component(n ${f} NAME)

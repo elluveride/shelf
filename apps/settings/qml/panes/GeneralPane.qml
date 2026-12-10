@@ -9,22 +9,9 @@ Column {
     signal navigate(string target)
     spacing: Tokens.settingsGroupGap
 
-    Group {
-        Column {
-            width: parent.width
-            topPadding: 26; bottomPadding: 18; spacing: 6
-            PaneIcon { anchors.horizontalCenter: parent.horizontalCenter; size: Tokens.settingsHeroIcon; symbol: "gearshape"; tint: "grey" }
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: qsTr("General"); font: Tokens.title1StyleEmphasizedFont; color: Tokens.labelPrimary
-            }
-            Text {
-                width: parent.width - 40; anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
-                text: qsTr("Manage your overall setup and preferences for Shelf, such as storage, date and time, language and region, and more.")
-                font: Tokens.bodyFont; color: Tokens.labelSecondary
-            }
-        }
+    HeroBox {
+        symbol: "gearshape"; tint: "grey"; title: qsTr("General")
+        description: qsTr("Manage your overall setup and preferences for Shelf, such as storage, date and time, language and region, and more.")
     }
     Group {
         LinkRow { label: qsTr("About"); icon: "laptopcomputer"; iconColor: "grey"; target: "general/about"; onOpen: (t) => pane.navigate(t) }

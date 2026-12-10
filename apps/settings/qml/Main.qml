@@ -25,6 +25,8 @@ Window {
     readonly property var current: Panes.find(pane)
     readonly property bool canGoBack: historyIndex > 0 || !!(current && current.parent)
     readonly property bool canGoForward: historyIndex < history.length - 1
+    // a pane may publish a status line under the toolbar title (Battery: "Fully Charged")
+    readonly property string subtitle: loader.item && loader.item.subtitle !== undefined ? loader.item.subtitle : ""
 
     Binding { target: Tokens; property: "dark"; value: ShellSettings.darkNow }
     Binding {
@@ -76,6 +78,7 @@ Window {
     Shortcut { sequences: [StandardKey.Close, "Ctrl+Q", "Meta+Q", "Meta+W"]; onActivated: win.close() }
     Shortcut { sequences: ["Meta+[", "Alt+Left"]; onActivated: win.back() }
     Shortcut { sequences: ["Meta+]", "Alt+Right"]; onActivated: win.forward() }
+    Shortcut { sequences: [StandardKey.Find, "Meta+F"]; onActivated: sidebar.focusSearch() }
 
     Rectangle {
         id: body
@@ -126,7 +129,7 @@ Window {
             radius: Tokens.windowRadius
             color: "transparent"
             border.width: 1
-            border.color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
+            border.color: Tokens.settingsOutline
         }
         MouseArea {   // height is resizable (width is fixed, as on macOS)
             anchors.bottom: parent.bottom
