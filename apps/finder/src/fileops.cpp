@@ -10,7 +10,11 @@
 #include <KIO/MkdirJob>
 #include <KIO/OpenUrlJob>
 #include <QClipboard>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QGuiApplication>
@@ -18,6 +22,8 @@
 #include <QMimeData>
 #include <QStandardPaths>
 #include <QStorageInfo>
+#include <algorithm>
+#include <sys/xattr.h>
 
 static QString trashFilesDir()
 {
@@ -330,4 +336,51 @@ QString FileOps::parentUrl(const QString &url) const
     if (p == u.adjusted(QUrl::StripTrailingSlash) || (!u.isLocalFile() && u.path().count(u'/') <= 1))
         return {};
     return p.path().isEmpty() ? p.toString() + u'/' : p.toString();
+}
+
+void FileOps::quickLook(const QStringList &urls, int index)
+{
+    if (urls.isEmpty())
+        return;
+    auto msg = QDBusMessage::createMethodCall(QStringLiteral("org.shelf.QuickLook1"), QStringLiteral("/QuickLook"),
+                                              QStringLiteral("org.shelf.QuickLook1"), QStringLiteral("Toggle"));
+    msg << urls << std::clamp(index, 0, int(urls.size()) - 1);
+    QDBusConnection::sessionBus().asyncCall(msg);
+}
+
+static const char kTagsAttr[] = "user.xdg.tags";
+
+QStringList FileOps::tags(const QString &url) const
+{
+    const QUrl u(url);
+    if (!u.isLocalFile())
+        return {};
+    const QByteArray path = QFile::encodeName(u.toLocalFile());
+    char buf[4096];
+    const ssize_t n = getxattr(path.constData(), kTagsAttr, buf, sizeof buf);
+    if (n <= 0)
+        return {};
+    return QString::fromUtf8(buf, n).split(u',', Qt::SkipEmptyParts);
+}
+
+void FileOps::setTag(const QStringList &urls, const QString &tag, bool on)
+{
+    for (const QString &url : urls) {
+        const QUrl u(url);
+        if (!u.isLocalFile())
+            continue;
+        QStringList t = tags(url);
+        t.removeAll(tag);
+        if (on)
+            t.append(tag);
+        const QByteArray path = QFile::encodeName(u.toLocalFile());
+        if (t.isEmpty()) {
+            removexattr(path.constData(), kTagsAttr);
+        } else {
+            const QByteArray v = t.join(u',').toUtf8();
+            if (setxattr(path.constData(), kTagsAttr, v.constData(), size_t(v.size()), 0) != 0)
+                Q_EMIT failed(QStringLiteral("Couldn't tag \u201c%1\u201d.").arg(u.fileName()));
+        }
+    }
+    Q_EMIT tagsChanged();
 }

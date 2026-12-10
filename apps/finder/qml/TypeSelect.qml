@@ -7,17 +7,13 @@ QtObject {
     property string typed: ""
     property Timer reset: Timer { interval: 1000; onTriggered: typed = "" }
     function feed(e) {
-        if (e.text === "" || e.text < " " || (e.modifiers & (Qt.MetaModifier | Qt.ControlModifier | Qt.AltModifier)))
+        if (!model || e.text === "" || e.text < " " || (e.modifiers & (Qt.MetaModifier | Qt.ControlModifier | Qt.AltModifier)))
             return false
-        typed += e.text.toLowerCase()
+        typed += e.text
         reset.restart()
-        for (let i = 0; i < model.count; ++i) {
-            const n = String(model.get(i).name).toLowerCase()
-            if (n.startsWith(typed)) {
-                browser.selectRow(i, 0)
-                return true
-            }
-        }
+        const row = model.findPrefix(typed, 0)
+        if (row >= 0)
+            browser.selectRow(row, 0)
         return true
     }
 }

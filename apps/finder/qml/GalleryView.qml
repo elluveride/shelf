@@ -9,7 +9,7 @@ FocusScope {
     id: gv
     required property var browser
     required property var model
-    readonly property int current: { const r = model.indexOfUrl(browser.anchorUrl); return r }
+    readonly property int current: model.count < 0 ? -1 : model.indexOfUrl(browser.cursorUrl !== "" ? browser.cursorUrl : browser.anchorUrl)
     readonly property var entry: current >= 0 && Object.keys(browser.selection).length > 0 ? model.get(current) : null
     function revealRow(row) { strip.positionViewAtIndex(row, ListView.Center) }
     Connections {
@@ -44,7 +44,10 @@ FocusScope {
         leftMargin: 12; rightMargin: 12
         boundsBehavior: Flickable.StopAtBounds
         model: gv.model
+        reuseItems: true
+        readonly property real dpr: Screen.devicePixelRatio
         C.ScrollBar.horizontal: FinderScrollBar {}
+        SmoothWheel { flick: strip; horizontal: true }
         delegate: Item {
             id: d
             required property int index
@@ -68,6 +71,7 @@ FocusScope {
             FileIcon {
                 anchors.centerIn: parent
                 size: Tokens.finderGalleryThumb
+                dpr: strip.dpr
                 url: d.url; name: d.name; path: d.path; mime: d.mime; appIcon: d.appIcon; isDir: d.isDir; thumbable: d.thumbable
             }
             TapHandler {
@@ -78,7 +82,10 @@ FocusScope {
         Keys.onPressed: (e) => {
             if (e.key === Qt.Key_Right) gv.browser.selectRow(Math.min(gv.model.count - 1, gv.current + 1), 0)
             else if (e.key === Qt.Key_Left) gv.browser.selectRow(Math.max(0, gv.current - 1), 0)
+            else if (e.key === Qt.Key_Home) gv.browser.selectRow(0, 0)
+            else if (e.key === Qt.Key_End) gv.browser.selectRow(gv.model.count - 1, 0)
             else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) gv.browser.startRename()
+            else if (e.key === Qt.Key_Space) gv.browser.quickLook()
             else return
             e.accepted = true
         }

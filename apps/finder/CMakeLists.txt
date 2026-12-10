@@ -10,7 +10,7 @@ qt_add_executable(shelf-finder src/main.cpp)
 set(FINDER_QML
     Main FinderWindow Browser Sidebar Toolbar ToolCapsule ToolButton TabBar FileIcon IconView ListModeView ColumnView
     GalleryView PreviewPane PathBar StatusBar ActionMenu GoToFolder GetInfoWindow InfoSection EmptyTrashAlert
-    RenameField EmptyState TypeSelect FinderScrollBar
+    RenameField EmptyState TypeSelect FinderScrollBar SmoothWheel
 )
 set(FINDER_QML_FILES)
 foreach(f ${FINDER_QML})
@@ -37,6 +37,7 @@ qt_add_qml_module(shelf-finder
     SOURCES
         ${FINDER_CORE_SOURCES}
         src/thumbnails.h src/thumbnails.cpp
+        src/docicon.h src/docicon.cpp
         ${CMAKE_SOURCE_DIR}/shelfkit/src/windowshadow.h ${CMAKE_SOURCE_DIR}/shelfkit/src/windowshadow.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/settings.h ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.h ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.cpp
@@ -56,7 +57,7 @@ if(BUILD_TESTING)
     add_executable(tst_finder tests/tst_finder.cpp ${FINDER_CORE_SOURCES})
     target_include_directories(tst_finder PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
     set_target_properties(tst_finder PROPERTIES AUTOMOC ON)
-    target_link_libraries(tst_finder PRIVATE Qt6::Test Qt6::Qml Qt6::Gui KF6::KIOCore KF6::KIOGui KF6::Solid)
+    target_link_libraries(tst_finder PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus KF6::KIOCore KF6::KIOGui KF6::Solid)
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         target_compile_options(tst_finder PRIVATE -mno-direct-extern-access)
     endif()

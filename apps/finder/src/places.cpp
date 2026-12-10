@@ -51,21 +51,29 @@ QString Places::folder(const QString &which) const
 
 QString Places::folderGlyph(const QString &path) const
 {
-    const QString p = QDir::cleanPath(path);
-    if (p.isEmpty() || p == QDir::cleanPath(QDir::homePath()))
+    // Called for every folder delegate a view creates: QStandardPaths re-reads user-dirs.dirs on each call, so the
+    // path -> glyph table is built once (7 file reads per folder icon made scrolling a big folder stutter).
+    static const QHash<QString, QString> table = [this] {
+        static const QList<QPair<QString, QString>> glyphs{
+            {QStringLiteral("desktop"), QStringLiteral("menubar.dock.rectangle")},
+            {QStringLiteral("documents"), QStringLiteral("doc")},
+            {QStringLiteral("downloads"), QStringLiteral("arrow.down.circle")},
+            {QStringLiteral("music"), QStringLiteral("music.note")},
+            {QStringLiteral("pictures"), QStringLiteral("photo")},
+            {QStringLiteral("videos"), QStringLiteral("film")},
+            {QStringLiteral("public"), QStringLiteral("person.2")}};
+        const QString home = QDir::cleanPath(QDir::homePath());
+        QHash<QString, QString> t;
+        for (const auto &g : glyphs) {
+            const QString p = QDir::cleanPath(folder(g.first));
+            if (p != home && !t.contains(p))
+                t.insert(p, g.second);
+        }
+        return t;
+    }();
+    if (path.isEmpty())
         return {};
-    static const QList<QPair<QString, QString>> glyphs{
-        {QStringLiteral("desktop"), QStringLiteral("menubar.dock.rectangle")},
-        {QStringLiteral("documents"), QStringLiteral("doc")},
-        {QStringLiteral("downloads"), QStringLiteral("arrow.down.circle")},
-        {QStringLiteral("music"), QStringLiteral("music.note")},
-        {QStringLiteral("pictures"), QStringLiteral("photo")},
-        {QStringLiteral("videos"), QStringLiteral("film")},
-        {QStringLiteral("public"), QStringLiteral("person.2")}};
-    for (const auto &g : glyphs)
-        if (QDir::cleanPath(folder(g.first)) == p)
-            return g.second;
-    return {};
+    return table.value(QDir::cleanPath(path));
 }
 
 void Places::refresh()

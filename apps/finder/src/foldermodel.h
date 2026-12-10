@@ -65,6 +65,15 @@ public:
     Q_INVOKABLE void toggleExpanded(int row);
     Q_INVOKABLE void reload();
     Q_INVOKABLE QStringList names() const;   // top-level names (new folder / paste naming)
+    // Cheap per-row/range accessors for selection code: get() builds a map of every role (mime sniffing, kind
+    // lookup), which made select-all, shift-ranges, rubber bands and type-select O(n) heavyweight calls.
+    Q_INVOKABLE QString urlAt(int row) const;
+    Q_INVOKABLE QStringList urlsInRange(int from, int to) const;   // inclusive, either order
+    Q_INVOKABLE bool isDirAt(int row) const;
+    // First row at or after `from` (wrapping) whose name starts with `prefix`, case-insensitively; -1 if none.
+    Q_INVOKABLE int findPrefix(const QString &prefix, int from = 0) const;
+    // text/uri-list for a drag: each URL mapped to where the item really lives (search results, recents).
+    Q_INVOKABLE QString dragUris(const QStringList &urls) const;
     // Total bytes of the listed files (status bar), and how many entries are folders.
     Q_INVOKABLE qint64 totalSize() const;
 
@@ -104,6 +113,12 @@ private:
     void setLoading(bool l);
     int insertPos(const Entry &e, int from, int to, int depth) const;   // sorted slot among `depth` siblings
     int subtreeEnd(int row) const;                                       // one past the last descendant
+    QString urlOf(const Entry &e) const;
+    void invalidateIndex() { m_indexValid = false; }
+
+    // url string -> row, rebuilt lazily after any row change (indexOfUrl runs per key press / selection step)
+    mutable QHash<QString, int> m_index;
+    mutable bool m_indexValid = false;
 
     KCoreDirLister *m_lister = nullptr;
     QUrl m_url;
@@ -112,6 +127,7 @@ private:
     QString m_sortRole = QStringLiteral("name");
     bool m_ascending = true;
     bool m_loading = false;
+    bool m_forceReload = false;
     QString m_error;
     QList<Entry> m_rows;
     QList<Entry> m_pending;   // streamed in while listing, merged by m_flush

@@ -21,6 +21,9 @@ C.Popup {
         open()
     }
     readonly property var b: browser
+    readonly property var tagColors: [["Red", Tokens.finderTagRed], ["Orange", Tokens.finderTagOrange], ["Yellow", Tokens.finderTagYellow],
+                                      ["Green", Tokens.finderTagGreen], ["Blue", Tokens.finderTagBlue], ["Purple", Tokens.finderTagPurple],
+                                      ["Gray", Tokens.finderTagGray]]
     readonly property bool hasSel: b.selectionCount > 0
     readonly property var entries: {
         const sortItem = (key, title) => ({ text: title, checked: b.activeModel && b.activeModel.sortRole === key,
@@ -49,6 +52,16 @@ C.Popup {
             { text: "Paste Item", enabled: b.writable && FileOps.canPaste, run: () => b.paste(false) }]
         if (b.scheme === "trash")
             bgCmds.push({ sep: true }, { text: "Empty Trash", enabled: FileOps.trashFull, run: () => b.app.confirmEmptyTrash() })
+        if (kind === "share")   // no share sheet on Linux: the useful hand-offs for the selection
+            return [{ text: "Quick Look", enabled: hasSel, run: () => b.quickLook() },
+                    { text: "Open", enabled: hasSel, run: () => b.openSelection() },
+                    { text: "Copy", enabled: hasSel, run: () => b.copySelection() }]
+        if (kind === "tags") {   // toggles a Finder tag on every selected item (xattr user.xdg.tags)
+            const urls = b.selectedUrls()
+            const first = urls.length > 0 ? FileOps.tags(urls[0]) : []
+            return menu.tagColors.map(t => ({ text: t[0], dot: t[1], checked: first.indexOf(t[0]) >= 0, enabled: hasSel && b.writable,
+                                              run: () => FileOps.setTag(urls, t[0], first.indexOf(t[0]) < 0) }))
+        }
         if (kind === "item") return itemCmds
         if (kind === "background") return bgCmds.concat([{ sep: true }], view)
         return [{ text: "New Folder", enabled: b.writable, run: () => b.newFolder() }, { sep: true }]
@@ -83,6 +96,12 @@ C.Popup {
                     radius: 5
                     color: Tokens.accent
                 }
+                Rectangle {   // tag colour
+                    visible: !!it.modelData.dot
+                    x: 30; anchors.verticalCenter: parent.verticalCenter
+                    width: Tokens.finderTagDot; height: width; radius: width / 2
+                    color: it.modelData.dot || "transparent"
+                }
                 SFSymbol {
                     visible: !!it.modelData.checked
                     x: 6; anchors.verticalCenter: parent.verticalCenter
@@ -91,7 +110,7 @@ C.Popup {
                 }
                 Text {
                     visible: !it.modelData.sep
-                    x: 22; anchors.verticalCenter: parent.verticalCenter
+                    x: it.modelData.dot ? 30 + Tokens.finderTagDot + 8 : 22; anchors.verticalCenter: parent.verticalCenter
                     text: it.modelData.text || ""
                     font: Tokens.bodyFont
                     color: !it.ok ? Tokens.labelTertiary : hover.hovered ? "white" : Tokens.labelPrimary

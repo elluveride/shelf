@@ -8,6 +8,8 @@
 //     drag X1 Y1 X2 Y2 [STEPS]   press at 1, move in steps, release at 2
 //     wait MS
 //     key CODE            evdev keycode press+release (e.g. 1 = Esc)
+//     keydown CODE / keyup CODE   hold/release a key (modifier chords: keydown 125 key 108 keyup 125)
+//     wheel DY [N [MS]]   N vertical wheel events of DY (15 per notch; negative scrolls up), MS apart
 // Commands run in order, e.g.:  move 400 300 wait 200 drag 400 300 700 60 20
 #include "fake-input-client-protocol.h"
 
@@ -88,6 +90,20 @@ int main(int argc, char **argv)
             org_kde_kwin_fake_input_keyboard_key(fake, k, WL_KEYBOARD_KEY_STATE_PRESSED); flush();
             sleepMs(30);
             org_kde_kwin_fake_input_keyboard_key(fake, k, WL_KEYBOARD_KEY_STATE_RELEASED); flush();
+        } else if (c == "keydown" || c == "keyup") {   // hold modifiers: keydown 125 key 108 keyup 125 (Meta+Down)
+            if (fakeVersion < 4) { std::fprintf(stderr, "key needs fake_input v4\n"); return 1; }
+            uint32_t k = uint32_t(num());
+            org_kde_kwin_fake_input_keyboard_key(fake, k, c == "keydown" ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
+            flush();
+        } else if (c == "wheel") {   // wheel DY [N [MS]]: N vertical axis events of DY (15 = one notch down), MS apart
+            double dy = num(15);
+            int n = (i + 1 < argc && std::strspn(argv[i + 1], "0123456789") == std::strlen(argv[i + 1])) ? int(num(1)) : 1;
+            int ms = (i + 1 < argc && std::strspn(argv[i + 1], "0123456789") == std::strlen(argv[i + 1])) ? int(num(16)) : 16;
+            for (int s = 0; s < n; ++s) {
+                org_kde_kwin_fake_input_axis(fake, WL_POINTER_AXIS_VERTICAL_SCROLL, wl_fixed_from_double(dy));
+                flush();
+                sleepMs(ms);
+            }
         } else if (c == "drag") {
             double x1 = num(), y1 = num(), x2 = num(), y2 = num();
             int steps = (i + 1 < argc && std::strspn(argv[i + 1], "0123456789") == std::strlen(argv[i + 1])) ? int(num(20)) : 20;
