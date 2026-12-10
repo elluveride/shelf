@@ -24,6 +24,7 @@ Window {
     Component.onCompleted: {
         LayerShell.configure(desk, "shelf-desktop", ["top", "bottom", "left", "right"], -1, "background", "none")
         visible = true
+        if (ShellState.demo && primary) Weather.useDemoData()   // --demo screenshots: a recorded forecast
     }
     Binding {
         when: desk.primary
@@ -69,8 +70,11 @@ Window {
     Rectangle {   // where a dragged widget will land
         id: dropTarget
         visible: false
+        opacity: visible ? 1 : 0
         radius: Tokens.widgetRadius
         color: Tokens.widgetDropTarget
+        Behavior on x { enabled: dropTarget.visible; NumberAnimation { duration: Tokens.popoverDuration; easing.type: Easing.OutCubic } }
+        Behavior on y { enabled: dropTarget.visible; NumberAnimation { duration: Tokens.popoverDuration; easing.type: Easing.OutCubic } }
     }
 
     Repeater {
@@ -83,22 +87,30 @@ Window {
             required property string place
             required property int col
             required property int row
+            required property var config
             visible: place === "desktop"
             x: desk.originX + col * desk.pitch
             y: desk.originY + row * desk.pitch
-            z: drag.active ? 2 : 1
+            z: drag.active || settle.running ? 2 : 1
             width: card.width; height: card.height
-            // no model change mid-drag: slide with a Translate, commit on release (skill pitfall)
+            // no model change mid-drag: slide with a Translate, commit on release, then let the card glide from
+            // where it was dropped into its new cell (skill pitfall; no jump on release)
             transform: Translate { id: shift }
+            ParallelAnimation {
+                id: settle
+                NumberAnimation { target: shift; property: "x"; to: 0; duration: Tokens.popoverDuration * 2; easing.type: Easing.OutCubic }
+                NumberAnimation { target: shift; property: "y"; to: 0; duration: Tokens.popoverDuration * 2; easing.type: Easing.OutCubic }
+            }
+            function openEditor() { WidgetsModel.configure(d.uid, d.x, d.y) }
             WidgetCard {
                 id: card
-                kind: d.kind; size: d.size
+                kind: d.kind; size: d.size; uid: d.uid; config: d.config
                 wallpaper: desk.wallpaper
                 screenSize: Qt.size(desk.width, desk.height)
                 screenPos: Qt.point(d.x, d.y)
                 editing: WidgetsModel.editing
                 // macOS "Dim widgets on desktop: Automatically": monochrome while an app window is active
-                dimmed: WindowTracker.activeAppId !== "" && !WidgetsModel.editing
+                dimmed: WindowTracker.activeAppId !== "" && !WidgetsModel.editing && WidgetsModel.configuring !== d.uid
                 scale: drag.active ? Tokens.widgetsDragScale : 1
                 Behavior on scale { NumberAnimation { duration: Tokens.popoverDuration } }
                 onRemoveClicked: WidgetsModel.remove(d.uid)
@@ -107,7 +119,17 @@ Window {
                 id: drag
                 target: null
                 acceptedButtons: Qt.LeftButton
+                onActiveChanged: {
+                    if (active) { settle.stop(); return }
+                    const fromX = d.x + shift.x, fromY = d.y + shift.y
+                    const c = desk.cellAt(fromX, fromY)
+                    dropTarget.visible = false
+                    WidgetsModel.move(d.uid, c.x, c.y)   // d.x / d.y follow the model synchronously
+                    shift.x = fromX - d.x; shift.y = fromY - d.y
+                    settle.restart()
+                }
                 onTranslationChanged: {
+                    if (!active) return
                     shift.x = translation.x; shift.y = translation.y
                     const c = desk.cellAt(d.x + shift.x, d.y + shift.y)
                     const free = WidgetsModel.freeSpot(W.cols(d.size), W.rows(d.size), c.x, c.y, d.uid)
@@ -116,19 +138,23 @@ Window {
                     dropTarget.width = card.width; dropTarget.height = card.height
                     dropTarget.visible = true
                 }
-                onActiveChanged: if (!active) {
-                    const c = desk.cellAt(d.x + shift.x, d.y + shift.y)
-                    dropTarget.visible = false
-                    shift.x = 0; shift.y = 0
-                    WidgetsModel.move(d.uid, c.x, c.y)
-                }
             }
             TapHandler {
                 acceptedButtons: Qt.RightButton
-                onTapped: (pt) => ShellState.openContextMenu(W.contextItems(d.uid, d.size, WidgetsModel.sizesFor(d.kind), "desktop"),
-                                                            d.x + pt.position.x, d.y + pt.position.y, false)
+                onTapped: (pt) => ShellState.openContextMenu(
+                    W.contextItems(d.uid, d.size, WidgetsModel.sizesFor(d.kind), "desktop",
+                                   W.editName(WidgetsModel.kinds(), d.kind), Qt.point(d.x, d.y)),
+                    d.x + pt.position.x, d.y + pt.position.y, false)
             }
-            TapHandler { acceptedButtons: Qt.LeftButton; onTapped: ShellState.CloseAll() }
+            TapHandler {
+                acceptedButtons: Qt.LeftButton
+                onTapped: {
+                    ShellState.CloseAll()
+                    // Shelf has no Notes / Weather app to open: a click edits the note, or sets up Weather
+                    if (!WidgetsModel.editing && (d.kind === "notes" || (d.kind === "weather" && !Weather.hasLocation)))
+                        d.openEditor()
+                }
+            }
         }
     }
 }

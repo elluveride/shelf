@@ -26,6 +26,8 @@ public:
 
     // image://symbol URL for an SF Symbol name, recoloured.
     Q_INVOKABLE QUrl symbol(const QString &name, const QColor &color = Qt::black) const;
+    // multicolour stand-ins: accentColor / accent2Color layers in accent / accent2 (e.g. yellow sun, blue rain)
+    Q_INVOKABLE QUrl symbolPalette(const QString &name, const QColor &color, const QColor &accent, const QColor &accent2) const;
     // Branding image such as the menu-bar logo; empty URL if absent (callers draw the SF Pro U+F8FF glyph instead).
     Q_INVOKABLE QUrl branding(const QString &name) const;
     // Desktop wallpaper: asset pack (first frame) or placeholder.

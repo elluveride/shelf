@@ -9,7 +9,7 @@ trap 'rm -rf "$work"' EXIT
 export QT_QPA_PLATFORM=offscreen HOME="$work/home" XDG_CONFIG_HOME="$work/home/.config" XDG_DATA_HOME="$work/home/.local/share"
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
 status=0
-for args in "--dark" "--light" "--dark --open widgets-edit" "--light --open cc" "--dark --open nc" "--dark --open jarvis:"; do
+for args in "--dark" "--light" "--dark --open widgets-edit" "--light --open cc" "--dark --open nc" "--dark --open jarvis:" "--light --open widgets-config:weather"; do
   log="$work/run.log"
   # shellcheck disable=SC2086
   timeout 60 "$bin" --windowed --demo --grab "$work/grab" $args >"$log" 2>&1

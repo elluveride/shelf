@@ -55,9 +55,15 @@ QImage SymbolProvider::requestImage(const QString &id, QSize *size, const QSize 
     QByteArray svg = symbolSvg(name);
     if (svg.isEmpty())
         svg = symbolSvg(QStringLiteral("app.connected")); // visible "missing symbol" marker
-    // Our stand-ins use currentColor; SF Symbols app exports use black fills.
+    // Our stand-ins use currentColor; SF Symbols app exports use black fills. Multicolour stand-ins (weather) mark
+    // their extra layers accentColor / accent2Color: the palette colours a= / b= when given, else the main colour.
     const QByteArray hex = color.name(QColor::HexRgb).toLatin1();
     const QByteArray quoted = QByteArray("\"") + hex + QByteArray("\"");
+    const QColor accent(q.queryItemValue(QStringLiteral("a"), QUrl::FullyDecoded));
+    const QColor accent2(q.queryItemValue(QStringLiteral("b"), QUrl::FullyDecoded));
+    const QByteArray accentHex = accent.isValid() ? accent.name(QColor::HexRgb).toLatin1() : hex;
+    svg.replace("accent2Color", accent2.isValid() ? accent2.name(QColor::HexRgb).toLatin1() : accentHex)
+        .replace("accentColor", accentHex);
     svg.replace("currentColor", hex).replace("#000000", hex).replace("\"black\"", quoted);
 
     const QSize out = requestedSize.isValid() && !requestedSize.isEmpty() ? requestedSize : QSize(48, 48);

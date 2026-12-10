@@ -175,7 +175,7 @@ int main(int argc, char *argv[])
     QCommandLineOption windowed(u"windowed"_s, u"Run surfaces as normal windows (development)."_s);
     QCommandLineOption grab(u"grab"_s, u"Save every surface as PNG into <dir> after 1.5 s, then exit (dev/visual tests)."_s, u"dir"_s);
     QCommandLineOption demo(u"demo"_s, u"Demo content (sample Now Playing etc.) for visual tests."_s);
-    QCommandLineOption open(u"open"_s, u"Open a surface at start: spotlight[:query] | jarvis[:question] | apps[:category] | cc | cc-edit | nc | hud | menu:<name> | widgets-edit[:<kind>] | widgets-nc."_s, u"what"_s);
+    QCommandLineOption open(u"open"_s, u"Open a surface at start: spotlight[:query] | jarvis[:question] | apps[:category] | cc | cc-edit | nc | hud | menu:<name> | widgets-edit[:<kind>] | widgets-nc | widgets-config:<kind>."_s, u"what"_s);
     QCommandLineOption dark(u"dark"_s, u"Switch to Dark Mode (the default)."_s);
     QCommandLineOption light(u"light"_s, u"Switch to Light Mode."_s);
     p.addOptions({windowed, grab, demo, open, dark, light});
@@ -264,6 +264,10 @@ int main(int argc, char *argv[])
             // from Notification Center; widgets-desktop just shows the (persisted) desktop
             else if (what.startsWith(u"widgets-"_s) && widgets) {
                 if (what == u"widgets-nc"_s) { state->setNotificationCenterOpen(true); widgets->openEditor(u"nc"_s); }
+                else if (what.startsWith(u"widgets-config:"_s)) {   // Edit "<kind>" sheet of the first such widget
+                    for (const auto &w : widgets->items())
+                        if (w.kind == what.section(u':', 1)) { widgets->configure(w.uid, -1, -1); break; }
+                }
                 else if (what.startsWith(u"widgets-edit"_s) || what.startsWith(u"widgets-gallery"_s)) {
                     widgets->openEditor(u"desktop"_s);
                     widgets->setProperty("galleryCategory", what.section(u':', 1));

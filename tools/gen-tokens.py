@@ -168,7 +168,7 @@ def gen_qml(t: dict, colors: dict) -> str:
           "    // (Text below opticalSwitch pt, Display at and above). Measured: menu bar widths match only with Text.",
           f"    readonly property string fontFamilyText: _pick(\"{ty.get('familyText', 'SF Pro Text')}\", fontFamily)",
           f"    readonly property string fontFamilyDisplay: _pick(\"{ty.get('familyDisplay', 'SF Pro Display')}\", fontFamily)"]
-    weights = {"regular": "Font.Normal", "medium": "Font.Medium", "semibold": "Font.DemiBold",
+    weights = {"light": "Font.Light", "regular": "Font.Normal", "medium": "Font.Medium", "semibold": "Font.DemiBold",
                "bold": "Font.Bold", "heavy": "Font.ExtraBold"}
 
     def font(size, weight):
