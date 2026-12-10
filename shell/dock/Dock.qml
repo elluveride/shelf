@@ -272,7 +272,7 @@ Window {
                     running: dock.runningEntry(modelData.appId) || null
                     pinned: dock.pinned.indexOf(modelData.appId) >= 0
                     draggable: pinned && modelData.appId !== "org.shelf.finder"
-                    bubbleParent: dock.contentItem
+                    bubbleParent: dock.contentItem; host: dock
                     transform: Translate { x: dock.shiftFor(index); Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
                     onDragMoved: (item, pos) => dock.dragMoved(item, pos)
                     onDragEnded: (item) => dock.dragEnded(item)
@@ -293,13 +293,13 @@ Window {
                        onStackClicked: (item) => { const p = dock.screenTop(item); ShellState.openStackAt("downloads", p.x, p.y) }
                        onContextMenu: (item) => dock.openStackMenu(item)
                        transform: Translate { x: dock.dragOut ? -dock.pitch : 0; Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
-                       anchors.bottom: parent.bottom; bubbleParent: dock.contentItem }
+                       anchors.bottom: parent.bottom; bubbleParent: dock.contentItem; host: dock }
             DockItem { id: trashTile
                        app: ({ appId: "trash", name: "Trash", icon: ShellState.trashFull ? "trash-full" : "trash-empty" })
                        size: dock.sizeAt(rep.count + 1); maxSize: dock.magnifiedMax
                        onContextMenu: (item) => dock.openTrashMenu(item)
                        transform: Translate { x: dock.dragOut ? -dock.pitch : 0; Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
-                       anchors.bottom: parent.bottom; bubbleParent: dock.contentItem }
+                       anchors.bottom: parent.bottom; bubbleParent: dock.contentItem; host: dock }
         }
     }
 

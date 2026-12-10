@@ -21,6 +21,16 @@ Item {
         function onItemArrived() { bounceOnce.restart() }
     }
     property Item bubbleParent
+    // The Dock window (its hoverX = pointer x, -1 when the pointer isn't over the Dock). The name bubble follows it
+    // rather than this item's own MouseArea: containsMouse could stay stuck after the pointer left a layer surface
+    // (fast exits, the other screen), which left stale bubbles over several icons at once.
+    property var host: null
+    readonly property bool pointerOver: {
+        if (!host || host.hoverX < 0) return false
+        const p = it.mapToItem(null, 0, 0)
+        void it.width   // re-check when magnification resizes the icon
+        return host.hoverX >= p.x && host.hoverX < p.x + it.width
+    }
     signal contextMenu(Item item)
     // drag (5.2): pointer position in bubbleParent (dock window) coordinates
     property bool draggable: false
@@ -82,7 +92,7 @@ Item {
     Rectangle {
         id: bubble
         parent: it.bubbleParent
-        visible: ma.containsMouse && !ma.pressed && !it.dragging && ShellState.openMenu !== "context"
+        visible: it.pointerOver && !ma.pressed && !it.dragging && ShellState.openMenu !== "context"
         onVisibleChanged: if (visible) place()
 
         // mapToItem isn't reactive (and the compiler drops dependency-only operands), so place it when it appears
