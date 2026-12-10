@@ -23,13 +23,12 @@ Column {
     Group {
         Repeater {
             model: pane.cats.slice(0, 1)
-            LinkRow {
-                id: locRow
+            ValueLinkRow {
                 required property var modelData
                 label: modelData.title; icon: modelData.symbol; iconColor: modelData.tint
+                value: String(modelData.count)
                 target: "privacy/" + modelData.id
                 onOpen: (t) => pane.navigate(t)
-                Text { text: String(locRow.modelData.count); font: Tokens.bodyFont; color: Tokens.labelSecondary }
             }
         }
     }

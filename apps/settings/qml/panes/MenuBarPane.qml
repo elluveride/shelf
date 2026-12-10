@@ -42,7 +42,7 @@ Column {
             Text {
                 id: blurb
                 x: Tokens.settingsGroupPadding; y: Tokens.settingsGroupPadding
-                width: parent.width * 0.6
+                width: parent.width - 2 * x
                 text: qsTr("System controls can be configured to appear in both Control Center and the menu bar.")
                 font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary; wrapMode: Text.WordWrap
             }
@@ -53,19 +53,6 @@ Column {
                 text: qsTr("Add Controls…")
                 onClicked: SystemInfo.run("gdbus", ["call", "--session", "--timeout", "3", "--dest", "org.shelf.Shell", "--object-path", "/Shell",
                                                     "--method", "org.shelf.Shell.EditControlCenter"], null)
-            }
-            Grid {   // Control Center thumbnail (decorative)
-                anchors { right: parent.right; rightMargin: Tokens.settingsGroupPadding; verticalCenter: parent.verticalCenter }
-                columns: 4; spacing: 3
-                Repeater {
-                    model: 12
-                    Rectangle {
-                        required property int index
-                        width: index % 4 === 0 ? 30 : 12; height: 12; radius: 6
-                        color: Tokens.settingsControl
-                        visible: index % 4 !== 1
-                    }
-                }
             }
         }
     }

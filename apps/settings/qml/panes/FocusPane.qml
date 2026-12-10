@@ -12,13 +12,10 @@ Column {
     spacing: Tokens.settingsGroupGap
 
     Group {
-        LinkRow {
+        ValueLinkRow {
             label: qsTr("Do Not Disturb"); icon: "moon.fill"; iconColor: "indigo"; target: "focus/dnd"
+            value: ShellSettings.doNotDisturbActive ? qsTr("On") : ShellSettings.focusScheduleEnabled ? qsTr("Scheduled") : ""
             onOpen: (t) => pane.navigate(t)
-            Text {
-                text: ShellSettings.doNotDisturbActive ? qsTr("On") : ShellSettings.focusScheduleEnabled ? qsTr("Scheduled") : ""
-                font: Tokens.bodyFont; color: Tokens.labelSecondary
-            }
         }
     }
     Item {

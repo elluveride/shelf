@@ -9,7 +9,10 @@
 #include "spotlightindex.h"
 #include "users.h"
 
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QFile>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -234,6 +237,46 @@ private Q_SLOTS:
         PrivacyBackend none(std::make_unique<FakeStore>(), &bare, conf, nullptr);
         QCOMPARE(none.firewall(), u"none"_s);
         QCOMPARE(none.encryption(), u"unknown"_s);
+    }
+
+    void realPermissionStoreOnPrivateBus()
+    {
+        // The D-Bus marshalling of Lookup/SetPermission against the real xdg-permission-store. Only runs inside the
+        // settings-permission-store CTest (a private dbus-run-session bus). The test starts its own store with a
+        // throwaway XDG_DATA_HOME and checks that the bus name belongs to THAT process before writing anything, so
+        // the developer's own portal permissions are never read or written, whatever bus it ends up on.
+        if (qEnvironmentVariable("SHELF_TEST_PRIVATE_BUS") != u"1")
+            QSKIP("needs the private bus set up by the settings-permission-store test");
+        QTemporaryDir data;
+        QProcess daemon;
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert(u"XDG_DATA_HOME"_s, data.path());
+        daemon.setProcessEnvironment(env);
+        daemon.setStandardInputFile(QProcess::nullDevice());
+        auto bus = QDBusConnection::sessionBus();
+        const QString name = u"org.freedesktop.impl.portal.PermissionStore"_s;
+        // a fresh private bus has no store yet; anything else means this isn't the private bus: stop before touching it
+        QVERIFY2(!bus.interface()->isServiceRegistered(name).value(), "a permission store already runs on this bus");
+        daemon.start(u"/usr/lib/xdg-permission-store"_s, {});
+        QVERIFY(daemon.waitForStarted(3000));
+        QTRY_VERIFY_WITH_TIMEOUT(bus.interface()->isServiceRegistered(name).value(), 5000);
+        QCOMPARE(qint64(bus.interface()->servicePid(name).value()), daemon.processId());   // our store, not another
+
+        auto store = PermissionStoreClient::dbus();
+        QVERIFY(store->available());
+        QVERIFY(store->lookup(u"devices"_s, u"camera"_s).isEmpty());
+        QVERIFY(store->setPermission(u"devices"_s, u"camera"_s, u"org.example.Cam"_s, {u"yes"_s}));
+        FakeRunner r;
+        PrivacyBackend p(std::move(store), &r, QString(), nullptr);
+        QCOMPARE(p.apps(u"camera"_s).size(), 1);
+        QVERIFY(p.apps(u"camera"_s)[0].toMap()[u"allowed"_s].toBool());
+        QVERIFY(p.setAllowed(u"camera"_s, u"org.example.Cam"_s, false));
+        QVERIFY(!p.apps(u"camera"_s)[0].toMap()[u"allowed"_s].toBool());
+        QVERIFY(p.setAllowed(u"location"_s, u"org.example.Maps"_s, true));
+        QCOMPARE(p.categories()[0].toMap()[u"count"_s].toInt(), 1);
+        QTRY_VERIFY(QFile::exists(data.filePath(u"flatpak/db/devices"_s)));   // it really wrote the temp dir
+        daemon.terminate();
+        daemon.waitForFinished(3000);
     }
 
     void users()

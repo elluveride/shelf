@@ -20,7 +20,7 @@ Row {
             width: art.kind === "mouse" ? art.height * 0.32 : art.height * 0.68
             height: art.kind === "mouse" ? art.height * 0.56 : art.height * 0.5
             radius: art.kind === "mouse" ? width / 2 : Tokens.settingsDeviceArtRadius / 2
-            color: Tokens.settingsKnob
+            color: Tokens.settingsControl
             border.width: 2
             border.color: Tokens.labelTertiary
             Rectangle {   // where you touch

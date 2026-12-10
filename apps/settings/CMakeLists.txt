@@ -19,7 +19,7 @@ set(SETTINGS_QML
     panes/StoragePane panes/DateTimePane panes/LanguagePane panes/DisplaysPane panes/SoundPane panes/WifiPane
     panes/BluetoothPane panes/NetworkPane panes/NotificationsPane panes/KeyboardPane panes/MenuBarPane
     panes/BatteryPane panes/ClockAppearancePane panes/LockScreenPane panes/JarvisPane
-    controls/Tip controls/TipBubble controls/TipRow controls/CheckBox controls/Segmented controls/HeroCard controls/DeviceArt
+    controls/Tip controls/TipBubble controls/TipRow controls/CheckBox controls/Segmented controls/HeroCard controls/DeviceArt controls/ValueLinkRow
     panes/AccessibilityPane panes/AccessibilityDisplayPane panes/AccessibilityMotionPane panes/AccessibilityZoomPane
     panes/SpotlightPane panes/FocusPane panes/FocusDndPane panes/PrivacyPane panes/PrivacyListPane panes/UsersPane
     panes/MousePane panes/MouseAdvancedPane panes/TrackpadPane
@@ -74,6 +74,14 @@ if(BUILD_TESTING)
     set_target_properties(tst_settingsbackends PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_settingsbackends PRIVATE Qt6::Test Qt6::Qml Qt6::DBus KF6::ConfigCore)
     add_test(NAME settings-backends COMMAND tst_settingsbackends)
+    # the real xdg-permission-store on a private bus; the test starts its own store with a temp XDG_DATA_HOME and
+    # checks the bus name belongs to it before writing (never the developer's own store)
+    find_program(DBUS_RUN_SESSION_EXECUTABLE dbus-run-session)
+    if(DBUS_RUN_SESSION_EXECUTABLE AND EXISTS /usr/lib/xdg-permission-store)
+        add_test(NAME settings-permission-store
+                 COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:tst_settingsbackends> realPermissionStoreOnPrivateBus)
+        set_tests_properties(settings-permission-store PROPERTIES ENVIRONMENT "SHELF_TEST_PRIVATE_BUS=1")
+    endif()
     # every pane and sub-pane, dark and light, with and without a mouse+touchpad fixture: zero QML warnings
     add_test(NAME settings-qml-smoke COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/settings-smoke.sh
              $<TARGET_FILE:shelf-settings> ${CMAKE_CURRENT_SOURCE_DIR}/tests/input-fixture.json)
