@@ -111,7 +111,7 @@ void paintPlate(QPainter &p, const QSize &s, bool dark)
 bool looksLikeSquircle(const QImage &img)
 {
     if (img.isNull() || !img.hasAlphaChannel())
-        return !img.isNull();
+        return false;
     const QImage a = img.convertToFormat(QImage::Format_ARGB32);
     const int w = a.width(), h = a.height();
     auto alpha = [&](double fx, double fy) { return qAlpha(a.pixel(std::clamp(int(fx * w), 0, w - 1), std::clamp(int(fy * h), 0, h - 1))); };
@@ -120,6 +120,50 @@ bool looksLikeSquircle(const QImage &img)
     // on a squircle's corner arc the 16 % diagonal point is still inside; on a circle it's outside
     const bool diagonal = alpha(0.16, 0.16) > 200 && alpha(0.84, 0.84) > 200;
     return edges && corners && diagonal;
+}
+
+// Full-bleed square art (opaque corners, e.g. a photo or a flat square logo): macOS masks it to the squircle
+// body, so it lines up with every other icon instead of standing out as a bigger square.
+bool isFullBleedSquare(const QImage &img)
+{
+    if (img.isNull() || std::abs(img.width() - img.height()) > img.width() / 16)
+        return false;
+    if (!img.hasAlphaChannel())
+        return true;
+    const QImage a = img.convertToFormat(QImage::Format_ARGB32);
+    const int w = a.width() - 1, h = a.height() - 1;
+    return qAlpha(a.pixel(0, 0)) > 230 && qAlpha(a.pixel(w, 0)) > 230 && qAlpha(a.pixel(0, h)) > 230
+        && qAlpha(a.pixel(w, h)) > 230;
+}
+
+QImage masked(const QImage &src, const QSize &s)
+{
+    QImage out(s, QImage::Format_ARGB32_Premultiplied);
+    out.fill(Qt::transparent);
+    QPainter p(&out);
+    p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+    const QRectF r = bodyRect(s);
+    p.setClipPath(squircle(r));
+    p.drawImage(r, src);
+    return out;
+}
+
+// Edge-to-edge squircle art (many Linux icons fill the whole canvas): shrink it onto the macOS grid's body so
+// it isn't ~25 % bigger than its neighbours in the Dock, Apps and switcher.
+QImage onGrid(const QImage &src, const QSize &s)
+{
+    const QImage a = src.convertToFormat(QImage::Format_ARGB32);
+    const int w = a.width(), h = a.height();
+    const bool bleeds = qAlpha(a.pixel(1, h / 2)) > 200 || qAlpha(a.pixel(w / 2, 1)) > 200
+        || qAlpha(a.pixel(w - 2, h / 2)) > 200 || qAlpha(a.pixel(w / 2, h - 2)) > 200;
+    if (!bleeds)
+        return src;
+    QImage out(s, QImage::Format_ARGB32_Premultiplied);
+    out.fill(Qt::transparent);
+    QPainter p(&out);
+    p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+    p.drawImage(bodyRect(s), src);
+    return out;
 }
 
 QImage jailed(const QImage &src, const QSize &s, bool dark)
@@ -198,8 +242,12 @@ QImage AppIconProvider::requestImage(const QString &id, QSize *size, const QSize
         QIcon icon = QFileInfo(name).isAbsolute() ? QIcon(name) : QIcon::fromTheme(name);
         if (!icon.isNull())
             img = icon.pixmap(out).toImage();
-        if (!img.isNull() && !looksLikeSquircle(img))
+        if (!img.isNull() && isFullBleedSquare(img))
+            img = masked(img, out);
+        else if (!img.isNull() && !looksLikeSquircle(img))
             img = jailed(img, out, dark);
+        else if (!img.isNull())
+            img = onGrid(img, out);
     }
     if (img.isNull())       // no icon at all: the generic application icon
         img = genericAppIcon(out, dark);
@@ -216,6 +264,10 @@ QImage AppIconProvider::requestImage(const QString &id, QSize *size, const QSize
 
 void registerImageProviders(QQmlEngine *engine)
 {
+    // Theme icons are resolved on the QQuickPixmapReader thread. The first QIcon::fromTheme() creates the platform
+    // theme's icon loader, parented to qApp with an event filter on it, which fails from that thread ("Cannot create
+    // children for a parent that is in a different thread"). Create it here, on the GUI thread.
+    (void)QIcon::fromTheme(QStringLiteral("application-x-executable")).pixmap(16);
     engine->addImageProvider(QStringLiteral("symbol"), new SymbolProvider);
     engine->addImageProvider(QStringLiteral("appicon"), new AppIconProvider);
 }

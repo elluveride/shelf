@@ -42,12 +42,15 @@ class ShellState : public QObject
     Q_PROPERTY(QPointF stackAnchor MEMBER m_stackAnchor NOTIFY openStackChanged)
     Q_PROPERTY(QString activeApp READ activeApp WRITE setActiveApp NOTIFY activeAppChanged)
     Q_PROPERTY(bool dark READ dark WRITE setDark NOTIFY darkChanged)
+    // shelf-glass's blur is off (quality level Off, or the effect isn't loaded): surfaces use Reduce Transparency fills
+    Q_PROPERTY(bool glassOff READ glassOff NOTIFY glassOffChanged)
     // The Dock Trash: full/empty icon follows ~/.local/share/Trash/files
     Q_PROPERTY(bool trashFull READ trashFull NOTIFY trashChanged)
     Q_PROPERTY(bool demo READ demo CONSTANT)
     Q_PROPERTY(QString userName READ userName CONSTANT)
 
 public:
+    bool glassOff() const { return m_glassOff; }
     explicit ShellState(QObject *parent = nullptr);
     static void setDemoMode(bool on);
 
@@ -143,6 +146,7 @@ public Q_SLOTS:
     Q_SCRIPTABLE void OpenMenuAt(int index) { Q_EMIT menuAtRequested(index); }  // 0 = Apple menu (tests, keyboard Ctrl+F2)
 
 Q_SIGNALS:
+    void glassOffChanged();
     void openStackChanged();
     // a stack option chosen in its Dock menu (key: sort|display|view)
     void stackAction(const QString &id, const QString &key, const QString &value);
@@ -169,7 +173,13 @@ Q_SIGNALS:
     void activeAppChanged();
     void darkChanged();
 
+private Q_SLOTS:
+    void onGlassQualityChanged(int quality);
+
 private:
+    void watchGlass();
+    void setGlassQuality(int q);
+    bool m_glassOff = false;
     void registerShortcuts();
     bool m_spotlight = false;
     bool m_cc = false;

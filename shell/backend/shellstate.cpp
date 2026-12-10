@@ -1,5 +1,8 @@
 #include "shellstate.h"
 #include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QDBusVariant>
 #include <QDBusMessage>
 #include <QFileInfo>
 
@@ -61,6 +64,7 @@ ShellState::ShellState(QObject *parent)
     });
     QTimer::singleShot(0, this, &ShellState::applySystemAppearance);
     QTimer::singleShot(0, this, &ShellState::watchTrash);
+    QTimer::singleShot(0, this, &ShellState::watchGlass);
 }
 
 // Apps follow the shell: Qt/KDE apps through the Shelf colour scheme (which also drives the XDG portal's
@@ -569,4 +573,36 @@ void ShellState::commitSession()
         return;
     QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(
         QStringLiteral("org.kde.Shutdown"), QStringLiteral("/Shutdown"), QStringLiteral("org.kde.Shutdown"), method));
+}
+
+// shelf-glass publishes its quality level on KWin's bus name. Off (0) means no blur behind any Shelf surface, so
+// glass tints that assume a blurred backdrop would leave text over sharp window content: switch to the Reduce
+// Transparency fills instead. No effect object (plain Plasma, nested harness without the plugin) = leave glass on.
+void ShellState::watchGlass()
+{
+    auto bus = QDBusConnection::sessionBus();
+    const QString service = QStringLiteral("org.kde.KWin"), path = QStringLiteral("/ShelfGlass"),
+                  iface = QStringLiteral("org.shelf.Glass");
+    bus.connect(service, path, iface, QStringLiteral("QualityChanged"), this, SLOT(onGlassQualityChanged(int)));
+    QDBusMessage get = QDBusMessage::createMethodCall(service, path, QStringLiteral("org.freedesktop.DBus.Properties"),
+                                                      QStringLiteral("Get"));
+    get << iface << QStringLiteral("Quality");
+    auto *w = new QDBusPendingCallWatcher(bus.asyncCall(get, 2000), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
+        w->deleteLater();
+        const QDBusPendingReply<QDBusVariant> r = *w;
+        if (r.isValid())
+            setGlassQuality(r.value().variant().toInt());
+    });
+}
+
+void ShellState::onGlassQualityChanged(int quality) { setGlassQuality(quality); }
+
+void ShellState::setGlassQuality(int q)
+{
+    const bool off = q <= 0;
+    if (off == m_glassOff)
+        return;
+    m_glassOff = off;
+    Q_EMIT glassOffChanged();
 }

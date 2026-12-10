@@ -11,7 +11,8 @@
         window radius, so KWin 6.8's native item clipping rounds them; server-side decorated windows get it from
         shelf-decoration. Fullscreen windows are never rounded.
       * Quality levels (IDEA.md 8.3): Full / Reduced (one fewer downsample, no edge lens, no noise) / Off, with
-        automatic step-down when glass GPU time exceeds the frame budget, measured with GL timer queries.
+        automatic step-down when glass GPU time exceeds the frame budget, measured with GL timer queries, and a
+        retry of the next level up after a back-off. Auto stops at Reduced unless even that costs a whole frame.
 */
 #include "glass.h"
 
@@ -34,6 +35,7 @@
 #include <KConfigGroup>
 #include <KDecoration3/Decoration>
 
+#include <QDBusConnection>
 #include <QGuiApplication>
 #include <QLoggingCategory>
 #include <QScreen>
@@ -136,6 +138,9 @@ ShelfGlassEffect::ShelfGlassEffect()
             m_blurStrengthValues.append({i + 1, m_blurOffsets[i].minOffset + diff / n * j});
     }
 
+    m_dbus = new GlassDBus(this);
+    QDBusConnection::sessionBus().registerObject(QStringLiteral("/ShelfGlass"), m_dbus,
+                                                 QDBusConnection::ExportAllProperties | QDBusConnection::ExportAllSignals);
     reconfigure(ReconfigureAll);
     trackLayerSurfaces();
 
@@ -151,6 +156,7 @@ ShelfGlassEffect::ShelfGlassEffect()
 
 ShelfGlassEffect::~ShelfGlassEffect()
 {
+    QDBusConnection::sessionBus().unregisterObject(QStringLiteral("/ShelfGlass"));
     waylandServer()->backgroundEffectManager()->removeBlurCapability();
     // Give back corner radii we set, so a different effect/decoration starts from a clean state.
     for (auto &[w, managed] : m_cornerManaged)
@@ -181,6 +187,9 @@ void ShelfGlassEffect::reconfigure(ReconfigureFlags)
     m_windowRadius = cfg.readEntry("WindowRadius", double(shelf::tokens::windowRadius));
     m_clipAllWindows = cfg.readEntry("ClipAllWindows", true);
     m_frameBudgetMs = cfg.readEntry("FrameBudgetMs", double(shelf::tokens::glassFrameBudgetMs));
+    m_offBudgetMs = cfg.readEntry("OffBudgetMs", double(shelf::tokens::glassOffBudgetMs));
+    m_retryDelay = std::chrono::seconds(shelf::tokens::glassQualityRetrySec);
+    m_probing = false;
 
     const QString q = cfg.readEntry("Quality", QStringLiteral("auto")).toLower();
     m_autoQuality = (q == u"auto");
@@ -190,6 +199,8 @@ void ShelfGlassEffect::reconfigure(ReconfigureFlags)
     m_windowFrames = 0;
     m_cheapWindows = 0;
     applyQuality();
+    if (m_dbus)
+        m_dbus->setQuality(int(m_quality));
 
     for (auto &[w, _] : m_cornerManaged)
         applyCornerPolicy(w);
@@ -211,6 +222,18 @@ void ShelfGlassEffect::applyQuality()
         data.render.clear(); // texture chain length changes with iteration count
     }
     qCInfo(SHELF_GLASS) << "quality" << int(m_quality) << "strength" << strength << "iterations" << m_iterationCount;
+}
+
+void ShelfGlassEffect::setQuality(Quality q)
+{
+    m_quality = q;
+    m_cheapWindows = 0;
+    m_windowGpuTime = {};
+    m_windowFrames = 0;
+    applyQuality();
+    if (m_dbus)
+        m_dbus->setQuality(int(q));
+    effects->addRepaintFull();
 }
 
 QString ShelfGlassEffect::shelfScope(const EffectWindow *w) const
@@ -453,6 +476,13 @@ void ShelfGlassEffect::postPaintScreen()
         ++m_windowFrames;
         collectTimings();
     }
+    // Below the configured maximum: after the back-off, probe one level up. At Off nothing is drawn (and timed), so
+    // without this a single slow window would leave the desktop without glass for the rest of the session.
+    if (m_autoQuality && m_quality < m_maxQuality && std::chrono::steady_clock::now() >= m_retryAt) {
+        m_probing = true;
+        qCInfo(SHELF_GLASS) << "glass: retrying quality" << int(m_quality) + 1;
+        setQuality(Quality(int(m_quality) + 1));
+    }
     effects->postPaintScreen();
 }
 
@@ -476,22 +506,28 @@ void ShelfGlassEffect::collectTimings()
     m_windowGpuTime = {};
     m_windowFrames = 0;
 
-    if (msPerFrame > m_frameBudgetMs && m_quality != Quality::Off) {
-        m_quality = Quality(int(m_quality) - 1);
-        m_cheapWindows = 0;
-        qCWarning(SHELF_GLASS) << "glass" << msPerFrame << "ms/frame over budget" << m_frameBudgetMs
-                               << "-> quality" << int(m_quality);
-        applyQuality();
-        effects->addRepaintFull();
-    } else if (msPerFrame < 0.4 * m_frameBudgetMs && m_quality < m_maxQuality) {
-        if (++m_cheapWindows >= 5) {
-            m_quality = Quality(int(m_quality) + 1);
-            m_cheapWindows = 0;
-            applyQuality();
-            effects->addRepaintFull();
-        }
+    // Reduced is the floor of auto mode: Off only when Reduced alone eats the whole frame (offBudgetMs).
+    const bool canDrop = m_quality == Quality::Full || (m_quality == Quality::Reduced && msPerFrame > m_offBudgetMs);
+    if (msPerFrame > m_frameBudgetMs && canDrop) {
+        // a failed retry backs off exponentially; a drop after a good stretch starts from the base delay
+        using namespace std::chrono;
+        m_retryDelay = m_probing ? std::min(m_retryDelay * 2, seconds(shelf::tokens::glassQualityRetryMaxSec))
+                                 : seconds(shelf::tokens::glassQualityRetrySec);
+        m_retryAt = steady_clock::now() + m_retryDelay;
+        m_probing = false;
+        qCWarning(SHELF_GLASS) << "glass" << msPerFrame << "ms/frame over budget" << m_frameBudgetMs << "-> quality"
+                               << int(m_quality) - 1 << "retry in" << m_retryDelay.count() << "s";
+        setQuality(Quality(int(m_quality) - 1));
+    } else if (msPerFrame <= m_frameBudgetMs) {
+        m_probing = false;   // the level holds
+        if (msPerFrame < 0.4 * m_frameBudgetMs && m_quality < m_maxQuality && ++m_cheapWindows >= 5)
+            setQuality(Quality(int(m_quality) + 1));
     } else {
+        m_probing = false;   // over budget at the floor: stay
         m_cheapWindows = 0;
+        // don't keep probing upward from a level that is already over budget
+        if (m_quality < m_maxQuality)
+            m_retryAt = std::chrono::steady_clock::now() + m_retryDelay;
     }
 }
 

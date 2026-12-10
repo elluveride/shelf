@@ -247,9 +247,10 @@ Window {
             anchors.fill: parent
             radius: Tokens.dockRadius
             // Golden Gate dock is the clearest glass in the system: low tint, bright rim
-            tint: Tokens.dark ? Qt.rgba(0.12, 0.12, 0.13, 0.12 + 0.3 * Tokens.glassOpacity)
-                              : Qt.rgba(1, 1, 1, 0.10 + 0.3 * Tokens.glassOpacity)
-            border.color: Qt.rgba(1, 1, 1, 0.42)
+            tint: Qt.rgba(Tokens.dockTint.r, Tokens.dockTint.g, Tokens.dockTint.b,
+                          Tokens.reduceTransparency ? Tokens.dockReducedTintAlpha
+                                                    : Tokens.dockTint.a + Tokens.dockTintAlphaRange * Tokens.glassOpacity)
+            border.color: Tokens.dockRim
         }
 
         Row {

@@ -9,6 +9,8 @@
 */
 #pragma once
 
+#include <chrono>
+
 #include "effect/effect.h"
 #include "opengl/glutils.h"
 #include "scene/item.h"
@@ -48,6 +50,31 @@ struct GlassWindowData
     std::unique_ptr<BackgroundEffectItem> blurItem;
 };
 
+// D-Bus face of the effect's quality level (Off 0 / Reduced 1 / Full 2), for shelf-shell.
+class GlassDBus : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.shelf.Glass")
+    Q_PROPERTY(int Quality READ quality)
+
+public:
+    explicit GlassDBus(QObject *parent) : QObject(parent) {}
+    int quality() const { return m_quality; }
+    void setQuality(int q)
+    {
+        if (q == m_quality)
+            return;
+        m_quality = q;
+        Q_EMIT QualityChanged(q);
+    }
+
+Q_SIGNALS:
+    void QualityChanged(int quality);
+
+private:
+    int m_quality = 2;
+};
+
 class ShelfGlassEffect : public Effect
 {
     Q_OBJECT
@@ -73,7 +100,8 @@ public:
     bool eventFilter(QObject *watched, QEvent *event) override;
     bool blocksDirectScanout() const override { return false; }
 
-    // D-Bus-free introspection for the owner: `qdbus org.kde.KWin /Effects` + debug console show this.
+    // Also published on D-Bus (org.kde.KWin /ShelfGlass, org.shelf.Glass: property Quality, signal QualityChanged):
+    // shelf-shell switches its surfaces to Reduce Transparency fills while the blur is off.
     Q_PROPERTY(int currentQuality READ currentQuality)
     int currentQuality() const { return int(m_quality); }
 
@@ -84,6 +112,7 @@ private Q_SLOTS:
 
 private:
     void applyQuality();
+    void setQuality(Quality q);
     void applyCornerPolicy(EffectWindow *w);
     QString shelfScope(const EffectWindow *w) const;
     void trackLayerSurfaces();
@@ -154,6 +183,12 @@ private:
     int m_windowFrames = 0;
     int m_cheapWindows = 0;
     bool m_drewThisFrame = false;
+    double m_offBudgetMs = 5;
+    // after a step down, retry one level up at m_retryAt; a retry that fails again doubles m_retryDelay
+    std::chrono::steady_clock::time_point m_retryAt{};
+    std::chrono::seconds m_retryDelay{60};
+    bool m_probing = false;
+    GlassDBus *m_dbus = nullptr;
 
     struct OffsetStruct { float minOffset; float maxOffset; int expandSize; };
     QList<OffsetStruct> m_blurOffsets;

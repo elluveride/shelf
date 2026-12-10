@@ -279,6 +279,9 @@ def gen_cpp(t: dict, colors: dict) -> str:
           f"inline constexpr Rgba glassTint_light{{{', '.join(map(str, g['tint']['light']))}, 1.0f}};",
           f"inline constexpr Rgba glassTint_dark{{{', '.join(map(str, g['tint']['dark']))}, 1.0f}};",
           f"inline constexpr float glassFrameBudgetMs = {cf(g['frameBudgetMs'])};",
+          f"inline constexpr float glassOffBudgetMs = {cf(g['offBudgetMs'])};",
+          f"inline constexpr int glassQualityRetrySec = {int(g['qualityRetrySec'])};",
+          f"inline constexpr int glassQualityRetryMaxSec = {int(g['qualityRetryMaxSec'])};",
           "", "struct GlassSurface { const char *scope; float radius; }; // radius -1 = pill",
           "inline constexpr GlassSurface glassSurfaces[] = {"]
     L += [f'    {{"{k}", {cf(float(v))}}},' for k, v in g["surfaces"].items()]
