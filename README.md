@@ -5,15 +5,18 @@ The full spec is in [`../IDEA.md`](../IDEA.md). Not published, and never distrib
 
 ## Status
 
-| Item | State |
+Milestones are IDEA.md section 10. "Done" means built, tested in CTest or the nested KWin harness, and seen on the
+owner's Arch machine; no milestone gate has been formally signed off by the owner yet.
+
+| Milestone | State |
 |---|---|
-| **M0** nouveau + NVK at 200 Hz, GSP active | scripts ready (`tools/gpu/`), **not run**: needs owner approval + the Arch machine |
-| **M0** repo, CI, token generator | done: `design/tokens.json` -> 10 generated outputs, unit-tested |
-| **M0** asset importer (SF fonts, cursors) | done: `shelf-assets import/check/symbols`, SHA-256 manifest, unit-tested (no real Apple files yet) |
-| **M0** empty Shelf session starts | menu bar runs as a layer-shell surface under KWin 6.8; full login session untested on hardware |
-| **M0** packaging | `makepkg` builds all 8 split packages + meta (verified in WSL Arch) |
-| **M1** shelf-glass | runs in KWin 6.8.3 (GL ES): blur + saturation, token radii per `shelf-*` surface, 12 px corners on CSD windows, edge lens, Full/Reduced/Off + auto step-down. Edge lens and auto-quality not yet tuned on NVK. |
-| **M1** shelf-decoration | runs in KWin 6.8.3: title band, traffic lights (grey when inactive, glyphs on hover), 12 px radius, outline, active/inactive shadows |
+| **M0** Foundation and GPU | Done. Owner's RTX 3060 runs nouveau + NVK (KWin composites through Zink on NVK, DP-1 at 200 Hz); `tools/gpu/` scripts. `design/tokens.json` -> `tools/gen-tokens.py` (QML, C++, kwinrc, Mission Control, Zen CSS), unit-tested. `shelf-assets` imports fonts, cursors, icons, wallpapers, symbols. The Shelf session logs in on real hardware (SDDM, own LnF splash). Hyprland side-by-side: not re-checked. |
+| **M1** Core shell | Done. ShelfKit; shelf-glass (blur, saturation, token radii, tiled Control Center glass, edge lens, Full/Reduced/Off auto quality with back-off; publishes its level on D-Bus so the shell falls back to opaque fills); shelf-decoration (Golden Gate traffic lights with macOS hit cells, outline, shadows); menu bar with global menu (DBusMenu/appmenu) and fallback menus; Dock (pins, magnification, drag reorder, Stacks, Trash, context menus); notification server + banners; keyd Cmd layer. Open: glass costs 1.9-4.6 ms/frame on NVK, over the 1.5 ms budget, so it runs at Reduced there. |
+| **M2** Polish and system UI | Implemented, being calibrated against the reference pack: Spotlight (apps, files, actions, clipboard, calculator), Control Center + edit mode, Notification Center + widgets (desktop and NC, editing gallery), volume/brightness HUDs, screenshots (Cmd+Shift+3/4/5 + Screenshot app), login (SDDM theme), lock screen (kscreenlocker theme, PAM verified), Plymouth theme. Owner's side-by-side eye test still running (`tools/dev/compare.py`). |
+| **M3** Spaces and motion | Mostly done: Mission Control + App Exposé + Spaces bar (KWin QML effect with 1:1 swipe handlers), Cmd+Tab switcher (quit/hide), Apps view, window open/close scale, Genie minimise. Not done: fullscreen Spaces; gestures untested on a touchpad (owner's box has none). |
+| **M4** Finder and Settings | Mostly done: Finder (icon/list/column/gallery, sidebar, tabs, Get Info, Go to Folder, Quick Look), System Settings app (Appearance, Wallpaper, Desktop & Dock, Displays via kscreen-doctor, Lock Screen, Menu Bar, ...; several panes are still placeholders), Terminal (Konsole KPart). Not done: Open/Save portal; some KDE dialogs are still reachable. |
+| **M5** Jarvis and apps | In progress: Preview, Activity Monitor, Calculator done. shelf-agent (Jarvis) and the App Store are being built on their own branches; Spotlight only shows an "Ask Jarvis" row so far. |
+| **M6** Dogfood to 1.0 | In progress: `install.sh` (unattended), Setup Assistant (first login), split Arch packages, a pacman hook that flags KWin upgrades (`shelf-update` rebuilds), QEMU install harness (`tools/vm/`). The owner is dogfooding on his machine. Rollback docs and the performance pass are open. |
 
 ## Layout
 
