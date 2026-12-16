@@ -1,0 +1,67 @@
+import QtQuick
+import ShelfKit
+
+// Open/close motion of a shell panel whose glass the compositor draws (macOS: Spotlight and other glass panels
+// zoom + fade in with the spring and fade out quickly; menus only fade). Drives the content item's opacity and a
+// Scale transform, and hands the same values to shelf-glass (LayerShell.setGlassMotion) so the blur behind the
+// panel fades and zooms with it instead of staying at full strength.
+//
+//   PanelMotion { id: motion; window: sp; target: stage; open: ShellState.spotlightOpen; origin: Qt.point(x, y) }
+//   Window { visible: motion.shown }    // stays mapped until the close fade has finished
+QtObject {
+    id: m
+    property var window                     // the QQuickWindow (layer surface) holding the glass
+    property Item target                    // the item that fades and zooms (gets opacity + transform)
+    property bool open: false
+    property string inRole: "appear"        // MotionAnimation roles (Tokens.motionDuration)
+    property string outRole: "dismiss"
+    property real scaleFrom: Tokens.appearScaleFrom   // 1: fade only (menus)
+    property real scaleOut: 1               // zoom at the end of the close (1: fade only)
+    property point origin: Qt.point(-1, -1) // zoom centre in target coordinates; negative = target centre
+    property bool glass: true               // push the motion to shelf-glass
+
+    readonly property bool shown: open || closeAnim.running
+    readonly property bool settled: open && !openAnim.running
+    property real opacity: open ? 1 : 0
+    property real zoom: 1
+
+    readonly property point centre: origin.x < 0 || origin.y < 0
+                                    ? Qt.point(target ? target.width / 2 : 0, target ? target.height / 2 : 0) : origin
+    property Scale _scale: Scale { origin.x: m.centre.x; origin.y: m.centre.y; xScale: m.zoom; yScale: m.zoom }
+    property Binding _opacity: Binding { target: m.target; property: "opacity"; value: m.opacity }
+
+    property ParallelAnimation openAnim: ParallelAnimation {
+        MotionAnimation { target: m; property: "opacity"; to: 1; role: m.inRole; curve: "easeOut" }
+        MotionAnimation { target: m; property: "zoom"; to: 1; role: m.inRole; curve: "spring" }
+    }
+    property ParallelAnimation closeAnim: ParallelAnimation {
+        MotionAnimation { target: m; property: "opacity"; to: 0; role: m.outRole; curve: "easeOut" }
+        MotionAnimation { target: m; property: "zoom"; to: m.scaleOut; role: m.outRole; curve: "easeOut" }
+    }
+
+    onOpenChanged: {
+        if (open) {
+            closeAnim.stop()
+            if (opacity <= 0) { opacity = 0; zoom = scaleFrom }   // from closed; a reopen mid-fade continues
+            push()                                                // before the surface maps
+            openAnim.restart()
+        } else {
+            openAnim.stop()
+            closeAnim.restart()
+        }
+    }
+    onOpacityChanged: Qt.callLater(push)
+    onZoomChanged: Qt.callLater(push)
+    onTargetChanged: if (target) target.transform = [_scale]
+    Component.onCompleted: {
+        if (target) target.transform = [_scale]
+        push()
+    }
+
+    // window coordinates of the zoom centre (the surface's blur rects are in window coordinates)
+    function push() {
+        if (!glass || !window || !target) return
+        const c = target.mapToItem(null, centre.x, centre.y)
+        LayerShell.setGlassMotion(window, opacity, zoom, c.x, c.y)
+    }
+}

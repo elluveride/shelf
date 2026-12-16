@@ -159,9 +159,32 @@ public:
         KWindowEffects::enableBlurBehind(w, !r.isEmpty(), QRegion(r));   // empty would mean whole window
     }
 
+    // Open/close motion of the surface's glass: the compositor draws the blur behind setBlurRect(s), so a QML fade or
+    // zoom of the panel would leave it behind at full strength. shelf-glass draws it at `opacity` and scaled by
+    // `scale` around (originX, originY) in window coordinates (negative = centre of the glass region) until (1, 1).
+    // Call once per animation frame (GlassMotion.qml coalesces); repeats of the last values are dropped.
+    Q_INVOKABLE void setGlassMotion(QQuickWindow *w, qreal opacity, qreal scale, qreal originX = -1, qreal originY = -1)
+    {
+        if (!w || m_windowed || !QDBusConnection::sessionBus().isConnected())
+            return;
+        const QString scope = LayerShellQt::Window::get(w)->scope();
+        if (scope.isEmpty())
+            return;
+        const QList<qreal> v{opacity, scale, originX, originY};
+        if (m_lastMotion.value(scope) == v)
+            return;
+        m_lastMotion.insert(scope, v);
+        QDBusMessage call = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/ShelfGlass"_s, u"org.shelf.Glass"_s,
+                                                           u"SetSurfaceMotion"_s);
+        call << scope << double(opacity) << double(scale) << double(originX) << double(originY);
+        call.setAutoStartService(false);
+        QDBusConnection::sessionBus().call(call, QDBus::NoBlock);   // older shelf-glass: ignored error reply
+    }
+
 private:
     bool m_windowed;
     QList<QPointer<QQuickWindow>> m_windows;   // every configured surface, for screenRemoved
+    QHash<QString, QList<qreal>> m_lastMotion; // per scope: last SetSurfaceMotion sent
 };
 
 } // namespace

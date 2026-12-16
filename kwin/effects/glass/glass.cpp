@@ -44,6 +44,7 @@
 #include <KDecoration3/Decoration>
 
 #include <QDBusConnection>
+#include <QDBusServiceWatcher>
 #include <QGuiApplication>
 #include <QLoggingCategory>
 #include <QScreen>
@@ -412,6 +413,14 @@ void ShelfGlassEffect::slotWindowAdded(EffectWindow *w)
     m_cornerManaged.try_emplace(w, false);
     updateBlurRegion(w);
     applyCornerPolicy(w);
+    // Shelf's surfaces animate themselves (QML + SetSurfaceMotion). KWin's scale effect would zoom every one of them
+    // in from 0.92 on map and replay its last frame zooming out on unmap, with forced blur: a ghost panel after
+    // Spotlight/menus had already faded out. Grabbing both roles makes it leave them alone (it also cancels a
+    // scale-in that started before this slot ran).
+    if (!shelfScope(w).isEmpty()) {
+        w->setData(WindowAddedGrabRole, QVariant::fromValue(static_cast<void *>(this)));
+        w->setData(WindowClosedGrabRole, QVariant::fromValue(static_cast<void *>(this)));
+    }
 }
 
 void ShelfGlassEffect::slotWindowDeleted(EffectWindow *w)
@@ -492,6 +501,8 @@ void ShelfGlassEffect::prePaintScreen(ScreenPrePaintData &data)
 {
     m_currentView = data.view;
     m_drewThisFrame = false;
+    if (DesktopReveal *r = desktopReveal())
+        r->advance();
     if (m_cache) {
         ViewFrame &f = m_frames[data.view];
         f.previous.clear();
@@ -515,6 +526,15 @@ static bool itemTreeHasRepaints(Item *item, RenderView *view)
 
 void ShelfGlassEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data)
 {
+    if (DesktopReveal *r = desktopReveal()) {
+        QPointF offset;
+        qreal opacity = 1;
+        if (r->transform(w, &offset, &opacity)) {
+            data.setTransformed();
+            if (opacity < 1)
+                data.setTranslucent();
+        }
+    }
     effects->prePaintWindow(view, w, data); // the rest of the chain first: its masks and repaints count too
     if (!m_cache)
         return;
@@ -567,6 +587,8 @@ void ShelfGlassEffect::postPaintScreen()
 {
     if (m_drewThisFrame)
         ++m_stats.frames;
+    if (DesktopReveal *r = desktopReveal(); r && r->animating())
+        effects->addRepaintFull();
     if (!m_legacyTiming)
         pollTimers();
     else
@@ -711,6 +733,59 @@ GlassDBus::GlassDBus(ShelfGlassEffect *effect)
     , m_reveal(new DesktopReveal(this))
 {
     connect(m_reveal, &DesktopReveal::revealedChanged, this, &GlassDBus::DesktopRevealedChanged);
+    // a shell that crashes mid-fade must not leave its scopes' glass invisible
+    m_motionClients = new QDBusServiceWatcher(this);
+    m_motionClients->setConnection(QDBusConnection::sessionBus());
+    m_motionClients->setWatchMode(QDBusServiceWatcher::WatchForUnregistration);
+    connect(m_motionClients, &QDBusServiceWatcher::serviceUnregistered, this, [this](const QString &service) {
+        m_motionClients->removeWatchedService(service);
+        m_effect->clearSurfaceMotion();
+    });
+}
+
+void GlassDBus::SetSurfaceMotion(const QString &scope, double opacity, double scale, double originX, double originY)
+{
+    if (calledFromDBus() && !m_motionClients->watchedServices().contains(message().service()))
+        m_motionClients->addWatchedService(message().service());
+    ShelfGlassEffect::SurfaceMotion m;
+    m.opacity = std::clamp(opacity, 0.0, 1.0);
+    m.scale = std::clamp(scale, 0.05, 2.0);
+    m.origin = QPointF(originX, originY);
+    m_effect->setSurfaceMotion(scope, m);
+}
+
+DesktopReveal *ShelfGlassEffect::desktopReveal() const
+{
+    return m_dbus ? m_dbus->m_reveal : nullptr;
+}
+
+void ShelfGlassEffect::setSurfaceMotion(const QString &scope, const SurfaceMotion &m)
+{
+    if (!scope.startsWith(u"shelf-"))
+        return;
+    if (qFuzzyCompare(m.opacity, 1.0) && qFuzzyCompare(m.scale, 1.0))
+        m_motion.remove(scope);
+    else
+        m_motion.insert(scope, m);
+    for (EffectWindow *w : effects->stackingOrder())
+        if (shelfScope(w) == scope)
+            w->addRepaintFull();
+}
+
+void ShelfGlassEffect::clearSurfaceMotion()
+{
+    if (m_motion.isEmpty())
+        return;
+    m_motion.clear();
+    effects->addRepaintFull();
+}
+
+const ShelfGlassEffect::SurfaceMotion *ShelfGlassEffect::motionFor(const EffectWindow *w) const
+{
+    if (m_motion.isEmpty())
+        return nullptr;
+    const auto it = m_motion.constFind(shelfScope(w));
+    return it == m_motion.cend() ? nullptr : &*it;
 }
 
 bool GlassDBus::desktopRevealed() const
@@ -761,6 +836,21 @@ bool ShelfGlassEffect::shouldBlur(const EffectWindow *w, int mask, const WindowP
     if ((scaled || translated || (mask & PAINT_WINDOW_TRANSFORMED)) && !w->data(WindowForceBlurRole).toBool())
         return false;
     return true;
+}
+
+// Desktop reveal: windows sliding to / peeking at the screen edges (desktopreveal.h)
+bool ShelfGlassEffect::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w,
+                                   int mask, const Region &deviceRegion, WindowPaintData &data)
+{
+    if (DesktopReveal *r = desktopReveal()) {
+        QPointF offset;
+        qreal opacity = 1;
+        if (r->transform(w, &offset, &opacity)) {
+            data += offset;
+            data.multiplyOpacity(opacity);
+        }
+    }
+    return effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
 }
 
 bool ShelfGlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w,
@@ -839,6 +929,12 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
     GlassRenderData &render = info.render[m_currentView];
     if (!shouldBlur(w, mask, data))
         return;
+    // SetSurfaceMotion: the panel is fading/zooming in or out; its glass follows
+    const SurfaceMotion *motion = info.shelfSurface ? motionFor(w) : nullptr;
+    if (motion && motion->opacity <= 0.002)
+        return;
+    const qreal motionScale = motion ? motion->scale : 1.0;
+    const qreal motionOpacity = motion ? motion->opacity : 1.0;
 
     const auto cpuStart = std::chrono::steady_clock::now();
     std::unique_ptr<GLRenderTimeQuery> timer;
@@ -864,6 +960,18 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
     } finish{this, timer, cpuStart};
 
     RegionF blurShape = blurRegion(w);
+    // scale about the motion origin, in surface coordinates (before any paint transform / window position)
+    QPointF motionOrigin;
+    auto aboutOrigin = [&](const RectF &r) {
+        return RectF(motionOrigin + (r.topLeft() - motionOrigin) * motionScale, r.size() * motionScale);
+    };
+    if (motionScale != 1.0) {
+        motionOrigin = motion->origin.x() < 0 || motion->origin.y() < 0 ? QPointF(blurShape.boundingRect().center())
+                                                                        : motion->origin;
+        blurShape.translate(-motionOrigin);
+        blurShape.scale(motionScale);
+        blurShape.translate(motionOrigin);
+    }
     if (data.xScale() != 1 || data.yScale() != 1)
         blurShape.scale(data.xScale(), data.yScale());
     if (data.xTranslation() || data.yTranslation())
@@ -874,6 +982,8 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
     const Rect scaledBackgroundRect = backgroundRect.scaled(viewport.scale()).rounded();
     const Rect deviceBackgroundRect = viewport.mapToDeviceCoordinates(backgroundRect).rounded();
     const auto opacity = w->opacity() * data.opacity();
+    // the panel's own fade (QML opacity) is linear: the blur mixes in linearly with it
+    const float glassOpacity = float(opacity * opacity * motionOpacity);
 
     // Glass "tiles": each gets its own SDF rounded box. Normal surfaces are one tile (frame, or the bounding box of
     // an explicit region); tiled Shelf surfaces (Control Center) make one tile per touching group of region rects.
@@ -892,22 +1002,26 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
             for (qsizetype k = 0; k < info.tileRules.size(); ++k) {
                 const auto &rule = info.tileRules[k];
                 const bool anySize = rule.width <= 0 || rule.height <= 0;
-                if (!anySize && (std::abs(t.width() - rule.width) >= 1.0 || std::abs(t.height() - rule.height) >= 1.0))
+                // rules name the resting size; a zooming tile matches by its unscaled size
+                const qreal tw = t.width() / motionScale, th = t.height() / motionScale;
+                if (!anySize && (std::abs(tw - rule.width) >= 1.0 || std::abs(th - rule.height) >= 1.0))
                     continue;
                 r = rule.radii[std::min(ruleHits[k]++, rule.radii.size() - 1)];
                 if (r < 0)
-                    r = half;
+                    r = half / motionScale;
                 break;
             }
-            tileRadii.append(std::min(r, half));
+            tileRadii.append(std::min(r * motionScale, half));
         }
     } else {
         RectF shapeRect = w->frameGeometry();
         if (info.shelfSurface && info.content && !info.content->isEmpty())
             shapeRect = info.content->boundingRect().translated(w->contentsRect().topLeft() + w->pos());
+        if (motionScale != 1.0)
+            shapeRect = aboutOrigin(shapeRect.translated(-w->pos())).translated(w->pos());
         tiles.append(RectF{shapeRect.x() + data.xTranslation(), shapeRect.y() + data.yTranslation(),
                            shapeRect.width() * data.xScale(), shapeRect.height() * data.yScale()});
-        tileRadii.append(-1); // use the window's border radius
+        tileRadii.append(motionScale != 1.0 ? -motionScale - 1 : -1); // the window's border radius (times the zoom)
     }
 
     // Per tile: the blur-shape rects inside it, clipped to the repaint region, in device coords of the background.
@@ -1069,7 +1183,7 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         o.shader->setUniform(o.colorMatrixLocation, m_colorMatrix);
         o.shader->setUniform(o.halfpixelLocation, QVector2D(0.5 / read->colorAttachment()->width(), 0.5 / read->colorAttachment()->height()));
         o.shader->setUniform(o.offsetLocation, m_offset);
-        o.shader->setUniform(o.opacityLocation, float(opacity * opacity));
+        o.shader->setUniform(o.opacityLocation, glassOpacity);
         o.shader->setUniform(o.lensBandLocation, float(m_lensBand * viewport.scale()));
         o.shader->setUniform(o.lensStrengthLocation, lens ? float(m_lensStrength * viewport.scale()) : 0.0f);
         o.shader->setUniform(o.textureSizeLocation, QVector2D(scaledBackgroundRect.width(), scaledBackgroundRect.height()));
@@ -1083,7 +1197,8 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
             if (count == 0)
                 continue;
             const RectF nativeBox = tiles[t].scaled(viewport.scale()).rounded().translated(-scaledBackgroundRect.topLeft());
-            const BorderRadius nativeRadius = (tileRadii[t] < 0 ? w->window()->borderRadius() : BorderRadius(tileRadii[t]))
+            const qreal zoom = tileRadii[t] < 0 ? -tileRadii[t] - 1 : 1;   // -1 - zoom: window radius times zoom
+            const BorderRadius nativeRadius = (tileRadii[t] < 0 ? w->window()->borderRadius().scaled(zoom) : BorderRadius(tileRadii[t]))
                                                   .scaled(viewport.scale()).rounded();
             o.shader->setUniform(o.boxLocation, QVector4D(nativeBox.horizontalCenter(), nativeBox.verticalCenter(),
                                                           nativeBox.width() * 0.5, nativeBox.height() * 0.5));
@@ -1098,7 +1213,9 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
     if (m_noiseStrength > 0 && m_quality == Quality::Full) {
         if (GLTexture *noise = ensureNoiseTexture()) {
             glEnable(GL_BLEND);
-            glBlendFunc(opacity < 1.0 ? GL_CONSTANT_ALPHA : GL_ONE, GL_ONE);
+            if (glassOpacity < 1.0f)
+                glBlendColor(0, 0, 0, glassOpacity);
+            glBlendFunc(glassOpacity < 1.0f ? GL_CONSTANT_ALPHA : GL_ONE, GL_ONE);
             ShaderManager::instance()->pushShader(m_noisePass.shader.get());
             QMatrix4x4 projection = viewport.projectionMatrix();
             projection.translate(scaledBackgroundRect.x(), scaledBackgroundRect.y());

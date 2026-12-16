@@ -17,6 +17,11 @@
 
 #include <epoxy/gl.h>
 
+#include <QDBusContext>
+#include <QDBusMessage>
+
+class QDBusServiceWatcher;
+
 #include <deque>
 #include <memory>
 #include <unordered_map>
@@ -63,7 +68,7 @@ struct GlassWindowData
 
 // D-Bus face of the effect's quality level (Off 0 / Reduced 1 / Full 2), for shelf-shell, plus the measured cost
 // (Stats / ResetStats) for tools/dev/glass-bench.sh.
-class GlassDBus : public QObject
+class GlassDBus : public QObject, protected QDBusContext
 {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.shelf.Glass")
@@ -90,14 +95,21 @@ public Q_SLOTS:
     QString Stats();
     void ResetStats();
     void SetDesktopRevealed(bool revealed);
+    // Open/close motion of a Shelf surface's glass (the compositor draws the blur, so QML opacity/scale can't reach
+    // it): every surface with layer-shell namespace `scope` gets its glass drawn at `opacity` (0..1) and scaled by
+    // `scale` around (originX, originY) in surface coordinates (negative: the centre of its glass region), so the
+    // blur fades/zooms together with the panel's content. (1, 1) ends it. Values reset when the caller leaves the bus.
+    void SetSurfaceMotion(const QString &scope, double opacity, double scale, double originX, double originY);
 
 Q_SIGNALS:
     void QualityChanged(int quality);
     void DesktopRevealedChanged(bool revealed);
 
 private:
+    friend class ShelfGlassEffect;
     ShelfGlassEffect *m_effect;
     DesktopReveal *m_reveal;
+    QDBusServiceWatcher *m_motionClients = nullptr;
     int m_quality = 2;
 };
 
@@ -118,6 +130,8 @@ public:
     void prePaintScreen(ScreenPrePaintData &data) override;
     void prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data) override;
     void postPaintScreen() override;
+    bool paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask,
+                     const Region &deviceRegion, WindowPaintData &data) override;
     bool drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask,
                     const Region &deviceRegion, WindowPaintData &data) override;
 
@@ -131,6 +145,15 @@ public:
     // shelf-shell switches its surfaces to Reduce Transparency fills while the blur is off.
     Q_PROPERTY(int currentQuality READ currentQuality)
     int currentQuality() const { return int(m_quality); }
+
+    // SetSurfaceMotion state per layer-shell scope (glass.h GlassDBus)
+    struct SurfaceMotion {
+        qreal opacity = 1, scale = 1;
+        QPointF origin{-1, -1};
+    };
+    void setSurfaceMotion(const QString &scope, const SurfaceMotion &m);
+    void clearSurfaceMotion();
+    DesktopReveal *desktopReveal() const;
 
 private Q_SLOTS:
     void slotWindowAdded(KWin::EffectWindow *w);
@@ -276,6 +299,8 @@ private:
     std::unordered_map<EffectWindow *, bool> m_cornerManaged; // radius we set ourselves (so we may reset it)
     // layer-shell namespace of Shelf surfaces, recorded as they are created (LayerShellV1Window isn't exported)
     QHash<SurfaceInterface *, QString> m_shelfScopes;
+    QHash<QString, SurfaceMotion> m_motion;
+    const SurfaceMotion *motionFor(const EffectWindow *w) const;
 };
 
 } // namespace KWin

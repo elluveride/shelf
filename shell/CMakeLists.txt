@@ -26,7 +26,7 @@ qt_add_qml_module(shelf-shell
         backend/docklayout.h backend/docklayout.cpp
         backend/windowthumbs.h backend/windowthumbs.cpp
     QML_FILES
-        Main.qml
+        Main.qml PanelMotion.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
         desktop/ClockWidget.qml desktop/SystemWidget.qml desktop/RemoveBadge.qml desktop/WidgetGallery.qml
         desktop/BatteriesWidget.qml desktop/NotesWidget.qml desktop/PhotosWidget.qml desktop/WeatherGlyph.qml
