@@ -54,6 +54,12 @@ Item {
     onSizeChanged: if (bubble.visible) bubble.place()
     onXChanged: if (bubble.visible) bubble.place()
     onYChanged: if (bubble.visible) bubble.place()
+    // an auto-hidden Dock slides the whole shelf in under the pointer: follow it
+    Connections {
+        target: it.host
+        ignoreUnknownSignals: true
+        function onShownTChanged() { if (bubble.visible) bubble.place() }
+    }
     // launch / attention bounce: distance from the resting place, away from the screen edge
     property real lift: 0
 
