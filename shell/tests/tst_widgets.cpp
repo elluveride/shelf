@@ -1,3 +1,4 @@
+#include <QJSEngine>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -19,6 +20,7 @@ private Q_SLOTS:
     void corruptFileFallsBack();
     void procParsing();
     void configPersistsAndEditable();
+    void listConfigFromQmlPersists();
 };
 
 void TestWidgets::defaultsWhenNoFile()
@@ -268,8 +270,34 @@ void TestWidgets::configPersistsAndEditable()
     for (const auto &k : kinds)
         names << k.toMap().value(QStringLiteral("kind")).toString();
     QCOMPARE(names, (QStringList{QStringLiteral("batteries"), QStringLiteral("calendar"), QStringLiteral("clock"),
-                                 QStringLiteral("notes"), QStringLiteral("photos"), QStringLiteral("system"),
-                                 QStringLiteral("weather")}));
+                                 QStringLiteral("notes"), QStringLiteral("nowplaying"), QStringLiteral("photos"),
+                                 QStringLiteral("system"), QStringLiteral("weather"), QStringLiteral("worldclock")}));
+    QVERIFY(again.editable(QStringLiteral("worldclock")));
+    QVERIFY(!again.editable(QStringLiteral("nowplaying")));
+    QCOMPARE(again.sizesFor(QStringLiteral("worldclock")),
+             (QStringList{QStringLiteral("small"), QStringLiteral("medium"), QStringLiteral("large")}));
+    QCOMPARE(again.sizesFor(QStringLiteral("nowplaying")), (QStringList{QStringLiteral("small"), QStringLiteral("medium")}));
+}
+
+void TestWidgets::listConfigFromQmlPersists()
+{
+    // the World Clock's Edit sheet stores its cities as a JS array: it reaches setConfig as a QJSValue
+    QTemporaryDir dir;
+    const QString file = dir.filePath(QStringLiteral("w.json"));
+    QJSEngine js;
+    int uid;
+    {
+        WidgetsModel m(file, nullptr);
+        uid = m.add(QStringLiteral("worldclock"), QStringLiteral("large"), QStringLiteral("nc"));
+        QVERIFY(uid > 0);
+        const QJSValue cities = js.evaluate(QStringLiteral("[{name: 'Phoenix', zone: 'America/Phoenix'}, {name: 'Tokyo', zone: 'Asia/Tokyo'}]"));
+        QVERIFY(m.setConfig(uid, QStringLiteral("cities"), QVariant::fromValue(cities)));
+    }
+    WidgetsModel again(file, nullptr);
+    const QVariantList got = again.config(uid, QStringLiteral("cities")).toList();
+    QCOMPARE(got.size(), 2);
+    QCOMPARE(got[0].toMap().value(QStringLiteral("zone")).toString(), QStringLiteral("America/Phoenix"));
+    QCOMPARE(got[1].toMap().value(QStringLiteral("name")).toString(), QStringLiteral("Tokyo"));
 }
 
 QTEST_GUILESS_MAIN(TestWidgets)

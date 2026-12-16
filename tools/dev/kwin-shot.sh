@@ -7,6 +7,8 @@
 # settings[:<pane>] also starts System Settings on that pane once the shell is up (SHOT_SETTINGS_WAIT s, default 3).
 # run[-label]: once the shell is up, start SHOT_APP_CMD (bash -c, own process group, killed after capture) and wait
 #   SHOT_APP_WAIT seconds (default 8), e.g. SHOT_APP_CMD='zen --profile /root/zen-profile' kwin-shot.sh b o dark-run-zen
+# SHOT_PRE_CMD='...' runs a helper inside each scenario's bus right after the shell starts (fake MPRIS player,
+#   tools/dev/shot-notify.sh <set> for extra notifications); it is killed after the capture.
 # hud | hud-brightness | hud-muted: shows the volume (7/16) / brightness (7/16) / muted HUD just before capture.
 # Needs placeholders (tools/placeholders.py) or an asset pack. Touches nothing outside <out-dir>.
 set -u
@@ -33,6 +35,11 @@ rm -rf "$OUT/config/shelf"; mkdir -p "$OUT/config/shelf"
 [ -n "${SHOT_SHELLCONF:-}" ] && printf "$SHOT_SHELLCONF\n" > "$OUT/config/shelf/shell.conf"
 # SHOT_WIDGETS='{"version":1,"widgets":[...]}' seeds ~/.config/shelf/widgets.json (layouts beyond the defaults)
 [ -n "${SHOT_WIDGETS:-}" ] && printf '%s\n' "$SHOT_WIDGETS" > "$OUT/config/shelf/widgets.json"
+# Apple menu > Recent Items reads/writes files under OUT, never the developer's real launch history or
+# recently-used.xbel; SHOT_RECENT=1 seeds a demo history (tools/dev/shot-recent.sh)
+mkdir -p "$OUT/data"
+export SHELF_RECENT_HISTORY="$OUT/data/recent-apps.json" SHELF_RECENT_XBEL="$OUT/data/recently-used.xbel"
+[ "${SHOT_RECENT:-0}" = 1 ] && bash "$(dirname "$0")/shot-recent.sh" "$OUT/data"
 # Like a Shelf session: the installed /etc/xdg/shelf defaults (kwinrc, kdeglobals = ShelfDark) are in XDG_CONFIG_DIRS
 # (KDE installs SYSCONFDIR files to the absolute /etc for any prefix, so on the test box they land in /etc/xdg/shelf)
 for d in "$OUT/prefix/etc/xdg/shelf" /etc/xdg/shelf; do [ -d "$d" ] && { export XDG_CONFIG_DIRS="$d:${XDG_CONFIG_DIRS:-/etc/xdg}"; break; }; done
@@ -72,6 +79,13 @@ for sc in "${SCEN[@]}"; do
     export WAYLAND_DISPLAY=shot QT_QPA_PLATFORM=wayland
     ${SHELL_WRAP:-} "$OUT/prefix/bin/shelf-shell" "$@" > "$OUT/shell-$NAME.log" 2>&1 &
     SP=$!
+    # SHOT_PRE_CMD: a helper started inside the private bus of this scenario once the shell runs (own process group, killed
+    # after the capture), e.g. a fake MPRIS player (shell/tests/fake-mpris.py) or tools/dev/shot-notify.sh stack
+    if [ -n "${SHOT_PRE_CMD:-}" ]; then
+      sleep 1.5
+      setsid bash -c "$SHOT_PRE_CMD" > "$OUT/pre-$NAME.log" 2>&1 &
+      PCP=$!
+    fi
     if [ "$NOTIFY" = 1 ]; then
       sleep 1.5
       N="gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify"
@@ -140,6 +154,7 @@ for sc in "${SCEN[@]}"; do
     [ -n "${FIP:-}" ] && wait "$FIP" 2>/dev/null
     if ! kill -0 $SP 2>/dev/null; then wait $SP; echo "SHELL DIED (exit $?)" >> "$OUT/cap-$NAME.txt"; fi
     [ -n "${RAP:-}" ] && { kill -- -$RAP 2>/dev/null; sleep 0.5; kill -9 -- -$RAP 2>/dev/null; }
+    [ -n "${PCP:-}" ] && { kill -- -$PCP 2>/dev/null; sleep 0.3; kill -9 -- -$PCP 2>/dev/null; }
     [ -n "${KTP:-}" ] && kill $KTP 2>/dev/null; [ -n "${STP:-}" ] && kill $STP 2>/dev/null; kill $SP 2>/dev/null; sleep 0.3; kill $KP
   ' "$OUT" "$SRC" "$BUILD" "$name" "$W" "$H" "$(case $s in app|switcher|kate-mc|kate-expose|kate-mc-spaces) echo 1;; *) echo 0;; esac)" "$notify" "$kate" "$runapp" "${args[@]}" "${EXTRA[@]}"
   echo "$name: $(tr '\n' ' ' < "$OUT/cap-$name.txt")"

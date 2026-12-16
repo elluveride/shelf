@@ -31,7 +31,7 @@ Item {
                                 width / screenSize.width, height / screenSize.height)
     readonly property bool weather: kind === "weather"
     readonly property bool photo: kind === "photos"
-    readonly property bool solid: kind === "calendar" || kind === "notes"
+    readonly property bool solid: kind === "calendar" || kind === "notes" || kind === "worldclock"
     // the weather card's sky follows the current conditions (WeatherService.skyFor)
     readonly property string sky: weather && Weather.hasData ? Weather.current.sky : "clear"
     readonly property color skyTop: sky === "night" ? Tokens.widgetSkyNightTop : sky === "partly" ? Tokens.widgetSkyPartlyTop
@@ -82,7 +82,8 @@ Item {
         sourceComponent: card.kind === "calendar" ? calendar : card.kind === "clock" ? clock
                        : card.kind === "system" ? system : card.kind === "weather" ? weather
                        : card.kind === "batteries" ? batteries : card.kind === "notes" ? notes
-                       : card.kind === "photos" ? photos : null
+                       : card.kind === "photos" ? photos : card.kind === "worldclock" ? worldclock
+                       : card.kind === "nowplaying" ? nowplaying : null
     }
     Component { id: calendar; CalendarWidget { size: card.size; look: card.look } }
     Component { id: clock; ClockWidget { size: card.size; look: card.look } }
@@ -90,6 +91,8 @@ Item {
     Component { id: weather; WeatherWidget { size: card.size; look: card.look; preview: card.preview } }
     Component { id: batteries; BatteriesWidget { size: card.size; look: card.look; preview: card.preview } }
     Component { id: notes; NotesWidget { size: card.size; look: card.look; text: card.config ? card.config.text || "" : "" } }
+    Component { id: worldclock; WorldClockWidget { size: card.size; look: card.look; config: card.config || ({}) } }
+    Component { id: nowplaying; NowPlayingWidget { size: card.size; look: card.look; preview: card.preview } }
     Component { id: photos; PhotosWidget { size: card.size; look: card.look; slot: card.uid; preview: card.preview } }
 
     Rectangle {   // rim above the content (photos run to the edge)

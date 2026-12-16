@@ -6,7 +6,8 @@ import "Widgets.js" as W
 
 // Edit "<Widget>" sheet (macOS widget configuration: Control-click a widget > Edit "Weather"). A glass popover
 // beside the widget being configured (WidgetsModel.configuring): Weather = city search (Open-Meteo geocoding,
-// the user picks a result; no IP geolocation), Notes = the note's text. Full-screen overlay surface so a click
+// the user picks a result; no IP geolocation), Notes = the note's text, World Clock = its cities (remove with the
+// minus, add from a search over WorldClock's city list + the IANA time zones; saved live in the widget's config). Full-screen overlay surface so a click
 // anywhere outside the panel closes it, like macOS ends widget editing; Escape / Done close it too.
 Window {
     id: ed
@@ -31,10 +32,11 @@ Window {
         visible = Qt.binding(() => WidgetsModel.configuring >= 0)
     }
     onVisibleChanged: {
-        if (!visible) { search.text = ""; Weather.search(""); return }
+        if (!visible) { search.text = ""; Weather.search(""); citySearch.text = ""; return }
         place()
         noteEdit.text = WidgetsModel.config(uid, "text") || ""
         if (kind === "notes") noteEdit.forceActiveFocus()
+        else if (kind === "worldclock") citySearch.forceActiveFocus()
         else search.forceActiveFocus()
         pop.restart()
         Qt.callLater(syncShape)
@@ -58,6 +60,18 @@ Window {
     function done() {
         if (kind === "notes") WidgetsModel.setConfig(uid, "text", noteEdit.text.trim() ? noteEdit.text : "")
         WidgetsModel.endConfigure()
+    }
+    // World Clock: the widget's cities (its config, else the defaults)
+    readonly property var worldCities: { WidgetsModel.revision; return kind === "worldclock" ? WorldClock.citiesFrom(widget.config ? widget.config.cities : undefined) : [] }
+    function setCities(list) { WidgetsModel.setConfig(uid, "cities", list.map((c) => ({ name: c.name, zone: c.zone }))) }
+    function addCity(c) {
+        if (worldCities.length >= WorldClock.maxCities) return
+        setCities(worldCities.concat([c]))
+        citySearch.text = ""
+    }
+    function removeCity(i) {
+        if (worldCities.length <= 1) return   // a World Clock always shows a city
+        setCities(worldCities.filter((c, j) => j !== i))
     }
     function choose(place) {
         Weather.setLocation(place)
@@ -198,6 +212,97 @@ Window {
                             noteFlick.contentY = cursorRectangle.y + cursorRectangle.height - noteFlick.height
                     }
                     Text { visible: !parent.text; text: "The first line becomes the title."; font: parent.font; color: Tokens.labelSecondary }
+                }
+            }
+        }
+
+        // ---- World Clock: cities
+        Item {
+            id: worldPane
+            visible: ed.kind === "worldclock"
+            anchors { top: title.bottom; topMargin: Tokens.widgetsEditorPad / 2; left: parent.left; right: parent.right
+                      bottom: footer.top; leftMargin: Tokens.widgetsEditorPad; rightMargin: Tokens.widgetsEditorPad }
+            Rectangle {
+                id: cityField
+                width: parent.width; height: Tokens.widgetsEditorField; radius: height / 2
+                color: Tokens.widgetEditorField
+                border.width: citySearch.activeFocus ? 2 : 1
+                border.color: citySearch.activeFocus ? Qt.rgba(Tokens.accent.r, Tokens.accent.g, Tokens.accent.b, 0.55) : Tokens.separator
+                SFSymbol {
+                    id: cityLens
+                    anchors { left: parent.left; leftMargin: Tokens.widgetsEditorPad / 2; verticalCenter: parent.verticalCenter }
+                    name: "magnifyingglass"; pointSize: Tokens.widgetsWeatherGlyph * 0.85; color: Tokens.labelSecondary
+                }
+                TextInput {
+                    id: citySearch
+                    anchors { left: cityLens.right; leftMargin: Tokens.widgetsEditorPad / 4; right: parent.right
+                              rightMargin: Tokens.widgetsEditorPad / 2; verticalCenter: parent.verticalCenter }
+                    font: Tokens.bodyStyleFont
+                    color: Tokens.labelPrimary
+                    clip: true
+                    enabled: ed.worldCities.length < WorldClock.maxCities
+                    Keys.onEscapePressed: if (text) text = ""; else ed.done()
+                    Keys.onReturnPressed: if (cityList.model.length) ed.addCity(cityList.model[0])
+                    Keys.onEnterPressed: if (cityList.model.length) ed.addCity(cityList.model[0])
+                    Text {
+                        visible: !parent.text
+                        text: ed.worldCities.length < WorldClock.maxCities ? "Add a city" : "Remove a city to add another"
+                        font: parent.font; color: Tokens.labelSecondary
+                    }
+                }
+            }
+            ListView {   // search results while typing, else the widget's cities
+                id: cityList
+                anchors { top: cityField.bottom; topMargin: Tokens.widgetsEditorPad / 2; bottom: parent.bottom }
+                width: parent.width
+                clip: true
+                readonly property bool searching: citySearch.text.trim() !== ""
+                model: searching ? WorldClock.search(citySearch.text) : ed.worldCities
+                boundsBehavior: Flickable.StopAtBounds
+                delegate: Rectangle {
+                    id: cityRow
+                    required property var modelData
+                    required property int index
+                    width: ListView.view.width; height: Tokens.widgetsEditorRow
+                    radius: Tokens.widgetsRowSelectionRadius
+                    color: cityHover.hovered && cityList.searching ? Tokens.widgetEditorRowHover : "transparent"
+                    readonly property var info: WorldClock.info(modelData.zone)
+                    Column {
+                        anchors { left: parent.left; leftMargin: Tokens.widgetsEditorPad / 2; right: cityAction.left
+                                  rightMargin: Tokens.widgetsEditorPad / 2; verticalCenter: parent.verticalCenter }
+                        Text { width: parent.width; elide: Text.ElideRight; text: cityRow.modelData.name
+                               font: Tokens.bodyStyleEmphasizedFont; color: Tokens.labelPrimary }
+                        Text { width: parent.width; elide: Text.ElideRight
+                               text: (cityList.searching ? cityRow.modelData.region + " \u00b7 " : "")
+                                     + cityRow.info.day + ", " + cityRow.info.offset
+                               font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary }
+                    }
+                    Rectangle {   // remove (−) on a city row; add (+) on a search result
+                        id: cityAction
+                        anchors { right: parent.right; rightMargin: Tokens.widgetsEditorPad / 2; verticalCenter: parent.verticalCenter }
+                        visible: cityList.searching || ed.worldCities.length > 1
+                        width: Tokens.widgetsBadge; height: width; radius: width / 2
+                        color: cityList.searching ? Tokens.accent : Tokens.widgetBadge
+                        border.width: cityList.searching ? 0 : 1
+                        border.color: Tokens.widgetBadgeRim
+                        SFSymbol { anchors.centerIn: parent; visible: cityList.searching; name: "plus"
+                                   pointSize: Tokens.widgetsBadge * 0.5; color: Tokens.widgetDimInk }
+                        Rectangle {   // the minus, drawn like RemoveBadge's
+                            anchors.centerIn: parent; visible: !cityList.searching
+                            width: Tokens.widgetsMinusWidth; height: Tokens.widgetsMinusHeight; radius: height / 2
+                            color: Tokens.widgetBadgeInk
+                        }
+                        TapHandler { onTapped: cityList.searching ? ed.addCity(cityRow.modelData) : ed.removeCity(cityRow.index) }
+                    }
+                    HoverHandler { id: cityHover }
+                    TapHandler { enabled: cityList.searching; onTapped: ed.addCity(cityRow.modelData) }
+                }
+                Text {
+                    anchors.centerIn: parent
+                    visible: cityList.count === 0 && cityList.searching
+                    text: "No Results"
+                    font: Tokens.subheadlineStyleFont
+                    color: Tokens.labelSecondary
                 }
             }
         }

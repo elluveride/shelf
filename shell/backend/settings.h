@@ -22,6 +22,9 @@ class ShellSettings : public QObject
     Q_PROPERTY(int dockSize READ dockSize WRITE setDockSize NOTIFY changed)
     Q_PROPERTY(int dockMagnifiedSize READ dockMagnifiedSize WRITE setDockMagnifiedSize NOTIFY changed)
     Q_PROPERTY(bool menuBarBackground READ menuBarBackground WRITE setMenuBarBackground NOTIFY changed)
+    // Settings > Menu Bar > "Recent documents, applications, and servers": items per Apple menu > Recent Items
+    // section (None = 0, 5, 10, 15, 20, 30, 50; macOS default 10)
+    Q_PROPERTY(int recentItemsCount READ recentItemsCount WRITE setRecentItemsCount NOTIFY changed)
     Q_PROPERTY(bool batteryPercentage READ batteryPercentage WRITE setBatteryPercentage NOTIFY changed)
     // "dark" (Shelf's default), "light", or "auto" (Light by day, Dark at night; see darkAt)
     Q_PROPERTY(QString appearance READ appearance WRITE setAppearance NOTIFY changed)
@@ -105,6 +108,8 @@ public:
     int dockMagnifiedSize() const;
     void setDockMagnifiedSize(int pt);
     bool menuBarBackground() const;
+    int recentItemsCount() const;
+    void setRecentItemsCount(int n);
     bool batteryPercentage() const;
     void setBatteryPercentage(bool on);
     void setMenuBarBackground(bool on);

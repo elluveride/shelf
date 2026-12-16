@@ -4,6 +4,8 @@ import ShelfShell
 
 // One notification as a Golden Gate glass card (IDEA.md 5.6): app icon, bold title, 2-line body, time;
 // hover shows the close button and action buttons. Click = the "default" action.
+// stackTop = the newest card of a collapsed Notification Center stack: a click expands the group (stackClicked) and
+// the hover close button clears the whole group (stackCleared), like macOS.
 Item {
     id: card
     required property int notificationId
@@ -18,6 +20,9 @@ Item {
     required property bool banner
     required property bool preview
     property bool isBanner: false
+    property bool stackTop: false
+    signal stackClicked()
+    signal stackCleared()
     // Settings > Notifications: "Show previews: Never" (or off for this app) shows only the app and "Notification"
     readonly property bool showPreview: preview && ShellSettings.notificationPreviews !== "never"
     readonly property bool isTile: true      // glass rect for the tiled surface
@@ -26,12 +31,17 @@ Item {
     height: content.implicitHeight + 24
 
     // ref 09 @2x: ~22pt. Dark: macOS 27 dropped the dark tint, notifications use the menu glass (SPEC-dark.md 5)
-    Capsule { anchors.fill: parent; radius: 22; tint: Tokens.dark ? Tokens.menuVeil : Tokens.glassTint }
+    Capsule { anchors.fill: parent; radius: Tokens.notificationCenterCardRadius; tint: Tokens.dark ? Tokens.menuVeil : Tokens.glassTint }
     HoverHandler {
         id: hover
         onHoveredChanged: if (card.isBanner) NotificationsModel.pauseTimeout(card.notificationId, hovered)
     }
-    TapHandler { onTapped: NotificationsModel.invoke(card.notificationId, "default") }
+    TapHandler {
+        onTapped: {
+            if (card.stackTop) card.stackClicked()
+            else NotificationsModel.invoke(card.notificationId, "default")
+        }
+    }
 
     Row {
         id: content
@@ -78,7 +88,7 @@ Item {
                 onLinkActivated: (l) => Qt.openUrlExternally(l)
             }
             Row {
-                visible: card.hovered && card.actions.length > 0
+                visible: card.hovered && !card.stackTop && card.actions.length > 0
                 spacing: 6
                 topPadding: 6
                 Repeater {
@@ -86,7 +96,7 @@ Item {
                     Rectangle {
                         required property var modelData
                         width: lbl.implicitWidth + 20; height: 24; radius: 12
-                        color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.07)
+                        color: Tokens.notificationActionFill
                         Text { id: lbl; anchors.centerIn: parent; text: parent.modelData.label; font: Tokens.subheadlineStyleEmphasizedFont; color: Tokens.labelPrimary }
                         TapHandler { onTapped: NotificationsModel.invoke(card.notificationId, parent.modelData.key) }
                     }
@@ -103,15 +113,21 @@ Item {
         }
     }
 
-    // close button, top-left on hover (macOS)
+    // close button, top-left on hover (macOS); on a collapsed stack it clears the whole group
     Rectangle {
+        objectName: "notificationClose"
         visible: card.hovered
-        x: -6; y: -6
-        width: 20; height: 20; radius: 10
-        color: Tokens.dark ? Qt.rgba(0.25, 0.25, 0.27, 0.95) : Qt.rgba(0.96, 0.96, 0.96, 0.97)
+        x: Tokens.notificationCenterCloseOffset; y: Tokens.notificationCenterCloseOffset
+        width: Tokens.notificationCenterCloseButton; height: width; radius: width / 2
+        color: Tokens.notificationCloseFill
         border.width: 1
         border.color: Tokens.separator
-        SFSymbol { anchors.centerIn: parent; name: "xmark"; pointSize: 8; color: Tokens.labelSecondary }
-        TapHandler { onTapped: NotificationsModel.dismiss(card.notificationId) }
+        SFSymbol { anchors.centerIn: parent; name: "xmark"; pointSize: Tokens.notificationCenterCloseGlyph; color: Tokens.labelSecondary }
+        TapHandler {
+            onTapped: {
+                if (card.stackTop) card.stackCleared()
+                else NotificationsModel.dismiss(card.notificationId)
+            }
+        }
     }
 }

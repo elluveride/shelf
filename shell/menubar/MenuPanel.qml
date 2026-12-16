@@ -21,13 +21,13 @@ Item {
         if (!hits.length) out.push({ text: "No Results", disabled: true })
         return out
     }
-    readonly property bool hasGlyphs: items.some((it) => !!it.icon)
+    readonly property bool hasGlyphs: items.some((it) => !!it.icon || !!it.appIcon)
     readonly property bool hasChecks: items.some((it) => it.checked !== undefined && it.checked !== null && !it.separator)
     // x of the label on a row (panel coordinates)
     readonly property real glyphX: Tokens.menuTextLeft
     readonly property real checkTextX: Tokens.menuTextLeft + Tokens.menuCheckColumn
     function textX(it) {
-        if (it.icon && hasGlyphs) return Tokens.menuTextLeft + Tokens.menuGlyphColumn + Tokens.menuGlyphGap
+        if ((it.icon || it.appIcon) && hasGlyphs) return Tokens.menuTextLeft + Tokens.menuGlyphColumn + Tokens.menuGlyphGap
         return hasChecks ? checkTextX : Tokens.menuTextLeft
     }
     readonly property real keyX: width - Tokens.menuKeyColumnRight
@@ -129,6 +129,13 @@ Item {
                     text: "\u2713"
                     font: Tokens.bodyFont
                     color: row.ink
+                }
+                AppIcon {   // app icon in the glyph column (Apple menu > Recent Items applications)
+                    visible: !!row.modelData.appIcon && panel.hasGlyphs
+                    x: panel.glyphX - col.x + (Tokens.menuGlyphColumn - width) / 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: visible ? row.modelData.appIcon : ""
+                    size: Tokens.menuAppIconSize
                 }
                 SFSymbol {   // glyph column (Golden Gate: Apple menu top 3, Settings…/Empty Trash…, Go locations)
                     visible: !!row.modelData.icon && panel.hasGlyphs

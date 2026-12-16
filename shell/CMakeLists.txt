@@ -20,12 +20,15 @@ qt_add_qml_module(shelf-shell
         backend/weather.h backend/weather.cpp
         backend/widgetsources.h backend/widgetsources.cpp
         backend/jarvis.h backend/jarvis.cpp
+        backend/worldclock.h backend/worldclock.cpp
+        backend/nowplaying.h backend/nowplaying.cpp
+        backend/recentitems.h backend/recentitems.cpp
     QML_FILES
         Main.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
         desktop/ClockWidget.qml desktop/SystemWidget.qml desktop/RemoveBadge.qml desktop/WidgetGallery.qml
         desktop/BatteriesWidget.qml desktop/NotesWidget.qml desktop/PhotosWidget.qml desktop/WeatherGlyph.qml
-        desktop/WidgetEditor.qml
+        desktop/WidgetEditor.qml desktop/AnalogClock.qml desktop/WorldClockWidget.qml desktop/NowPlayingWidget.qml
         desktop/Widgets.js
         menubar/MenuBar.qml menubar/MenuTitle.qml menubar/StatusButton.qml menubar/BatteryGlyph.qml
         menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js
@@ -36,6 +39,7 @@ qt_add_qml_module(shelf-shell
         controlcenter/CCCircle.qml controlcenter/CCSlider.qml controlcenter/NowPlaying.qml
         controlcenter/CCControl.qml controlcenter/CCGallery.qml
         notifications/NotificationCard.qml notifications/Banners.qml notifications/NotificationCenter.qml
+        notifications/NotificationGroup.qml notifications/ClearButton.qml
         hud/Hud.qml
         switcher/Switcher.qml
         apps/AppsView.qml apps/AppCell.qml
@@ -114,6 +118,27 @@ if(BUILD_TESTING)
     # LANG=C: Celsius, 24 h labels (makepkg's locale)
     add_test(NAME shell-weather-c-locale COMMAND tst_weather)
     set_tests_properties(shell-weather-c-locale PROPERTIES ENVIRONMENT "LANG=C;LC_ALL=C")
+    add_executable(tst_worldclock tests/tst_worldclock.cpp backend/worldclock.cpp)
+    target_include_directories(tst_worldclock PRIVATE backend)
+    set_target_properties(tst_worldclock PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_worldclock PRIVATE Qt6::Test Qt6::Qml)
+    add_test(NAME shell-worldclock COMMAND tst_worldclock)
+    add_executable(tst_recentitems tests/tst_recentitems.cpp backend/recentitems.cpp)
+    target_include_directories(tst_recentitems PRIVATE backend)
+    set_target_properties(tst_recentitems PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_recentitems PRIVATE Qt6::Test Qt6::Qml)
+    add_test(NAME shell-recentitems COMMAND tst_recentitems)
+    # Now Playing against fake MPRIS players (tests/fake-mpris.py, python3-gobject) on a private bus: never the
+    # developer's session (the test skips without SHELF_PRIVATE_BUS=1)
+    add_executable(tst_nowplaying tests/tst_nowplaying.cpp backend/nowplaying.cpp)
+    target_include_directories(tst_nowplaying PRIVATE backend)
+    set_target_properties(tst_nowplaying PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_nowplaying PRIVATE Qt6::Test Qt6::Qml Qt6::DBus)
+    target_compile_definitions(tst_nowplaying PRIVATE SHELF_FAKE_MPRIS="${CMAKE_CURRENT_SOURCE_DIR}/tests/fake-mpris.py")
+    find_program(DBUS_RUN_SESSION dbus-run-session)
+    if(DBUS_RUN_SESSION)
+        add_test(NAME shell-nowplaying COMMAND ${DBUS_RUN_SESSION} -- env SHELF_PRIVATE_BUS=1 $<TARGET_FILE:tst_nowplaying>)
+    endif()
     target_include_directories(tst_apps PRIVATE backend)
     set_target_properties(tst_apps PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_apps PRIVATE Qt6::Test Qt6::Qml Qt6::Gui KF6::WindowSystem)

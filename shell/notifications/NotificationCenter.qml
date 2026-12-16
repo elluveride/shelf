@@ -22,7 +22,11 @@ Window {
     }
     onVisibleChanged: {
         if (visible) { keys.forceActiveFocus(); slide.restart(); Qt.callLater(syncBlur) }
-        else if (WidgetsModel.editing && WidgetsModel.editPlace === "nc") WidgetsModel.editing = false
+        else {
+            // stacks start collapsed again next time (macOS)
+            NotificationsModel.collapseAll()
+            if (WidgetsModel.editing && WidgetsModel.editPlace === "nc") WidgetsModel.editing = false
+        }
     }
     // Editing NC widgets: the gallery sheet takes the keyboard and the clicks outside the NC column.
     // The Edit "<Widget>" sheet (WidgetEditor) needs the keyboard the same way.
@@ -89,38 +93,38 @@ Window {
             spacing: 8
             onHeightChanged: Qt.callLater(nc.syncBlur)
 
-            // Golden Gate order (ref 09): the newest notification on top, then the "Notification Center"
-            // header with a clear-all X, then the rest, then widgets.
+            // Golden Gate order (ref 09): the newest app's notifications (a stack when it has several) on top, then the
+            // "Notification Center" header with its clear-all button, then the other apps' groups, then widgets.
+            // Grouped by app, newest group first (NotificationsModel.groups).
             Repeater {
-                model: NotificationsModel
-                NotificationCard { visible: index === 0 }
+                model: NotificationsModel.groups.slice(0, 1)
+                NotificationGroup { required property var modelData; group: modelData }
             }
             Item {   // 37pt tall with its centre line 26pt down: ref 09 gaps (card->title 34, title->card 19)
-                width: Tokens.bannerWidth; height: 37
+                width: Tokens.bannerWidth; height: Tokens.notificationCenterHeaderHeight
                 visible: NotificationsModel.count > 0
                 Text {
-                    anchors { left: parent.left; leftMargin: 2; verticalCenter: parent.verticalCenter; verticalCenterOffset: 7.5 }
-                    text: "Notification Center"
+                    anchors { left: parent.left; leftMargin: 2; verticalCenter: parent.verticalCenter
+                              verticalCenterOffset: Tokens.notificationCenterHeaderOffset }
+                    text: qsTr("Notification Center")
                     // ref 09: 158pt wide = title2 size at semibold (SF Pro Text 17/600 measures 158.6)
                     font.family: Tokens.title2StyleFont.family
                     font.pixelSize: Tokens.title2StyleFont.pixelSize
                     font.letterSpacing: Tokens.title2StyleFont.letterSpacing
                     font.weight: Font.DemiBold
-                    color: "white"
-                    style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.25)
+                    color: Tokens.notificationHeaderInk
+                    style: Text.Raised; styleColor: Tokens.notificationHeaderShadow
                 }
-                Rectangle {   // clear all
-                    anchors { right: parent.right; rightMargin: 2; verticalCenter: parent.verticalCenter; verticalCenterOffset: 7.5 }
-                    width: 20; height: 20; radius: 10
-                    color: Qt.rgba(1, 1, 1, clearHover.hovered ? 0.55 : 0.4)
-                    SFSymbol { anchors.centerIn: parent; name: "xmark"; pointSize: 9; color: Qt.rgba(0, 0, 0, 0.6) }
-                    HoverHandler { id: clearHover }
-                    TapHandler { onTapped: NotificationsModel.clearAll() }
+                ClearButton {   // clear all: ⊗, "Clear All" while hovered
+                    objectName: "clearAll"
+                    anchors { right: parent.right; rightMargin: 2; verticalCenter: parent.verticalCenter
+                              verticalCenterOffset: Tokens.notificationCenterHeaderOffset }
+                    onClicked: NotificationsModel.clearAll()
                 }
             }
             Repeater {
-                model: NotificationsModel
-                NotificationCard { visible: index > 0 }
+                model: NotificationsModel.groups.slice(1)
+                NotificationGroup { required property var modelData; group: modelData }
             }
             Item { width: 1; height: 8 }
             // Widgets from WidgetsModel in NC order: smalls pair up, medium/large take the full 344 pt width.

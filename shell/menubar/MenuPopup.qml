@@ -45,7 +45,17 @@ Window {
 
     function rootItems(m) {
         if (m.startsWith("dbus:")) return AppMenu.items(parseInt(m.slice(5)))
-        return Menus.items(m, ShellState.activeApp, ShellState.userName)
+        return Menus.items(m, ShellState.activeApp, ShellState.userName, m === "apple" ? recentNow() : null)
+    }
+    // Apple menu > Recent Items, read when the menu opens (Settings > Menu Bar sets how many of each)
+    function recentNow() {
+        const n = ShellSettings.recentItemsCount
+        const apps = []
+        for (const id of RecentItems.applications(n)) {
+            const a = AppsModel.get(id)
+            if (a && a.name) apps.push({ appId: id, name: a.name, icon: a.icon || id })
+        }
+        return { apps: apps, docs: RecentItems.documents(n) }
     }
     function childItems(it) { return it.dbus ? AppMenu.items(it.id) : (it.children || []) }
 
@@ -104,6 +114,8 @@ Window {
         else if (it.action.startsWith("widget-remove:")) WidgetsModel.remove(parseInt(arg))
         else if (it.action.startsWith("widgets-edit:")) WidgetsModel.openEditor(arg)
         else if (it.action.startsWith("launch:")) AppsModel.launch(arg)
+        else if (it.action.startsWith("openfile:")) Qt.openUrlExternally(arg)   // Recent Items documents
+        else if (it.action === "recent:clear") RecentItems.clear()
         else if (it.action.startsWith("pin:")) ShellSettings.pin(arg)
         else if (it.action.startsWith("unpin:")) ShellSettings.unpin(arg)
         else if (it.action.startsWith("quit-app:")) WindowTracker.closeApp(arg)

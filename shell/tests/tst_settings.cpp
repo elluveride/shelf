@@ -154,6 +154,24 @@ private Q_SLOTS:
         QVERIFY(!ShellSettings::inSchedule(QStringLiteral("x"), QStringLiteral("09:00"), QTime(8, 0)));
     }
 
+    void recentItemsCount()
+    {
+        QTemporaryDir d;
+        const QString f = d.filePath(QStringLiteral("shell.conf"));
+        {
+            ShellSettings s(f, nullptr);
+            QCOMPARE(s.recentItemsCount(), 10);   // macOS default
+            s.setRecentItemsCount(0);              // None
+            QCOMPARE(s.recentItemsCount(), 0);
+            s.setRecentItemsCount(30);
+            s.setRecentItemsCount(500);            // clamped to the largest choice
+            QCOMPARE(s.recentItemsCount(), 50);
+            s.setRecentItemsCount(30);
+        }
+        ShellSettings again(f, nullptr);
+        QCOMPARE(again.recentItemsCount(), 30);
+    }
+
     void accentThisMac()
     {
         QTemporaryDir d;

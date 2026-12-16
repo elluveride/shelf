@@ -2,6 +2,7 @@
 #include <QAbstractListModel>
 #include <QDateTime>
 #include <QQmlEngine>
+#include <QSet>
 #include <QTimer>
 #include <QUrl>
 #include <QVariantMap>
@@ -24,6 +25,7 @@ struct Notification {
     bool preview = true;        // per-app "Show previews" (body shown)
     bool persistent = false;    // per-app alert style "Alerts": the banner stays until dismissed
     QDateTime time;
+    QString groupKey;     // the app: desktop-entry hint, else the app name (Notification Center stacks)
 };
 
 // org.freedesktop.Notifications server (spec 1.2) plus the model the banners and Notification Center bind to.
@@ -38,10 +40,14 @@ class NotificationsModel : public QAbstractListModel
     Q_PROPERTY(int bannerCount READ bannerCount NOTIFY bannersChanged)
     Q_PROPERTY(bool doNotDisturb READ doNotDisturb WRITE setDoNotDisturb NOTIFY doNotDisturbChanged)
     Q_PROPERTY(bool serverActive READ serverActive CONSTANT)
+    // Notification Center stacks (macOS): [{key, appName, appIcon, count, expanded, items: [{notificationId, appName,
+    // appIcon, summary, body, actions, image, time, banner, preview}]}], groups by their newest notification, items
+    // newest first. A group of 2+ shows collapsed as a stack until expanded.
+    Q_PROPERTY(QVariantList groups READ groups NOTIFY groupsChanged)
 
 public:
     enum Role { IdRole = Qt::UserRole + 1, AppNameRole, AppIconRole, SummaryRole, BodyRole, ActionsRole, ImageRole,
-                UrgencyRole, BannerRole, TimeRole, PreviewRole };
+                UrgencyRole, BannerRole, TimeRole, PreviewRole, GroupKeyRole };
     explicit NotificationsModel(QObject *parent = nullptr);
     // tests: exportOnBus=false never touches the session bus
     NotificationsModel(bool exportOnBus, QObject *parent);
@@ -72,6 +78,10 @@ public:
     Q_INVOKABLE void hideBanner(uint id);           // banner times out, entry stays for Notification Center
     Q_INVOKABLE void pauseTimeout(uint id, bool paused);  // hover keeps the banner
     Q_INVOKABLE void clearAll();
+    QVariantList groups() const;
+    Q_INVOKABLE void clearGroup(const QString &key);
+    Q_INVOKABLE void setGroupExpanded(const QString &key, bool expanded);
+    Q_INVOKABLE void collapseAll();   // Notification Center closed
     Q_INVOKABLE QString relativeTime(const QDateTime &t) const;
 
     static constexpr int kDefaultTimeoutMs = 5000;  // IDEA.md 5.6
@@ -80,6 +90,7 @@ Q_SIGNALS:
     void countChanged();
     void bannersChanged();
     void doNotDisturbChanged();
+    void groupsChanged();
     void notificationClosed(uint id, uint reason);
     void actionInvoked(uint id, const QString &actionKey);
     // A banner wants a sound: a Shelf sound id ("notification") or an absolute file from the sound-file hint
@@ -89,9 +100,11 @@ private:
     int indexOf(uint id) const;
     void arm(uint id, int ms);
     QUrl imageFromHints(uint id, const QVariantMap &hints) const;
+    QVariantMap itemMap(const Notification &n) const;
 
     QList<Notification> m_items;  // newest first
     QHash<uint, QTimer *> m_timers;
+    QSet<QString> m_expanded;   // expanded group keys
     uint m_nextId = 1;
     bool m_dnd = false;
     bool m_serverActive = false;

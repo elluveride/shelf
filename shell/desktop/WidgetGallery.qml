@@ -432,6 +432,21 @@ Window {
             border.width: 0.5; border.color: Tokens.separator
             SFSymbol { anchors.centerIn: parent; name: "photo"; pointSize: 14; color: Tokens.widgetRingMemory }
         }
+        Rectangle {   // World Clock: black tile, white globe (our drawing, no Clock app icon)
+            visible: ki.kind === "worldclock"
+            anchors.fill: parent; radius: ki.r
+            color: Tokens.widgetClockNightFace
+            SFSymbol { anchors.centerIn: parent; name: "globe"; pointSize: 14; color: Tokens.widgetClockNightInk }
+        }
+        Rectangle {   // Now Playing: a Music-style red tile with a white note
+            visible: ki.kind === "nowplaying"
+            anchors.fill: parent; radius: ki.r
+            gradient: Gradient {
+                GradientStop { position: 0; color: Tokens.widgetNowPlayingTileTop }
+                GradientStop { position: 1; color: Tokens.widgetNowPlayingTileBottom }
+            }
+            SFSymbol { anchors.centerIn: parent; name: "music.note"; pointSize: 14; color: Tokens.widgetDimInk }
+        }
         Rectangle {
             visible: ki.kind === "weather"
             anchors.fill: parent; radius: ki.r
