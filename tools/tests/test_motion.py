@@ -87,8 +87,31 @@ class MotionTokens(unittest.TestCase):
             self.assertIn(f"property var curve{name[0].upper() + name[1:]}: [", qml)
         self.assertIn(f"panelDuration: reduceMotion ? {self.m['reduceMotionCrossfadeMs']} : {self.m['springSettleMs']}", qml)
         self.assertIn("function motionDuration(role)", qml)
+        for role in ("appear", "dismiss", "menuIn", "menuOut"):
+            self.assertIn(f'case "{role}": return {role}Duration', qml)
         mc = gt.gen_mc_qml(t, gt.collect_colors(t))
         self.assertIn("curveSpring", mc)
+
+
+class GlassPanelsMove(unittest.TestCase):
+    """Glass panels that open/close with a fade or zoom must take their compositor-drawn blur along
+    (PanelMotion -> LayerShell.setGlassMotion -> shelf-glass SetSurfaceMotion); a QML-only fade leaves the blur
+    behind at full strength."""
+    PANELS = ["shell/spotlight/Spotlight.qml", "shell/controlcenter/ControlCenter.qml", "shell/menubar/MenuPopup.qml",
+              "shell/switcher/Switcher.qml", "shell/apps/AppsView.qml"]
+
+    def test_panels_use_panel_motion(self):
+        for rel in self.PANELS:
+            self.assertIn("PanelMotion {", (REPO / rel).read_text(), rel)
+
+    def test_stacks_push_glass_motion(self):
+        self.assertIn("LayerShell.setGlassMotion", (REPO / "shell/dock/StackPopup.qml").read_text())
+
+    def test_effect_exposes_surface_motion(self):
+        h = (REPO / "kwin/effects/glass/glass.h").read_text()
+        self.assertIn("void SetSurfaceMotion(const QString &scope, double opacity, double scale, double originX, double originY)", h)
+        main = (REPO / "shell/main.cpp").read_text()
+        self.assertIn('u"SetSurfaceMotion"_s', main)
 
 
 class QmlUsesMotionTokens(unittest.TestCase):

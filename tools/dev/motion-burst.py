@@ -4,7 +4,7 @@ and save every frame with its time since the action, plus a contact sheet. Run i
 (kwin-shot.sh SHOT_APP_CMD / SHOT_PRE_CMD, or the live session through shelf-devshot-py).
 
     motion-burst.py OUT_PREFIX [--call 'DEST PATH IFACE.METHOD [ARG...]'] [--cmd 'shell command']
-                    [--delay S] [--duration S] [--crop X,Y,W,H] [--probe X,Y,W,H]...
+                    [--delay S] [--skip S] [--duration S] [--crop X,Y,W,H] [--probe X,Y,W,H]...
 
 --call is a D-Bus method call (ARG: s:text b:true d:0.5 i:3), --cmd a shell command started without waiting.
 --delay waits before the action, --duration is how long to keep capturing after it. --probe prints the mean RGB of
@@ -33,6 +33,7 @@ def main() -> int:
     ap.add_argument("--cmd")
     ap.add_argument("--delay", type=float, default=0)
     ap.add_argument("--duration", type=float, default=0.6)
+    ap.add_argument("--skip", type=float, default=0, help="start capturing this long after the action")
     ap.add_argument("--crop")
     ap.add_argument("--probe", action="append", default=[])
     ap.add_argument("--sheet-cols", type=int, default=4)
@@ -63,6 +64,8 @@ def main() -> int:
         obj = dbus.Interface(bus.get_object(dest, path, introspect=False), iface)
         getattr(obj, method)(*[parse_arg(x) for x in parts[3:]], ignore_reply=True)
     frames = []
+    while time.monotonic() - t0 < a.skip:
+        time.sleep(0.005)
     while True:
         t = time.monotonic() - t0
         if t > a.duration:

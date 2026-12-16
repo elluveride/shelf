@@ -140,7 +140,7 @@ public:
         }
         // An empty region means "the whole window" to KWindowEffects: nothing to blur must disable blur instead
         // (an empty Notification Center otherwise frosted the entire screen).
-        KWindowEffects::enableBlurBehind(w, !region.isEmpty(), region);
+        applyBlur(w, region);
     }
 
     // Input only inside this rect; the rest of the surface lets clicks through (Dock headroom, IDEA.md 5.2).
@@ -156,7 +156,7 @@ public:
         if (!w)
             return;
         const QRect r = QRectF(x, y, width, height).toAlignedRect();
-        KWindowEffects::enableBlurBehind(w, !r.isEmpty(), QRegion(r));   // empty would mean whole window
+        applyBlur(w, QRegion(r));   // empty would mean whole window: disables instead
     }
 
     // Open/close motion of the surface's glass: the compositor draws the blur behind setBlurRect(s), so a QML fade or
@@ -182,6 +182,43 @@ public:
     }
 
 private:
+    // The blur region is double-buffered surface state: it lands with the next wl_surface.commit. While a window
+    // animates, the frame in flight on the render thread still holds the PREVIOUS animation state (ShelfKit's driver
+    // advances right after a frame starts), so a region set at once arrived one frame before its content: sliding
+    // banners and the growing Spotlight panel showed their glass a frame ahead. So while frames are being swapped,
+    // hand the region over after the in-flight frame's swap; it then rides with the commit of the matching content.
+    // An idle window (no frame for a while) gets it at once, which is the same thing.
+    void applyBlur(QQuickWindow *w, const QRegion &region)
+    {
+        if (!w->property("_shelfBlurHooked").toBool()) {
+            w->setProperty("_shelfBlurHooked", true);
+            connect(w, &QQuickWindow::frameSwapped, this, [this, w] {
+                m_lastSwap[w].start();
+                const auto it = m_pendingBlur.find(w);
+                if (it == m_pendingBlur.end())
+                    return;
+                const QRegion r = *it;
+                m_pendingBlur.erase(it);
+                KWindowEffects::enableBlurBehind(w, !r.isEmpty(), r);
+                w->update();   // a commit to carry it if nothing else changes
+            }, Qt::QueuedConnection);
+            connect(w, &QObject::destroyed, this, [this, w] {
+                m_pendingBlur.remove(w);
+                m_lastSwap.remove(w);
+            });
+        }
+        const auto swap = m_lastSwap.constFind(w);
+        const bool animating = w->isExposed() && swap != m_lastSwap.cend() && swap->isValid() && swap->elapsed() < 40;
+        if (animating) {
+            m_pendingBlur.insert(w, region);
+            return;
+        }
+        m_pendingBlur.remove(w);
+        KWindowEffects::enableBlurBehind(w, !region.isEmpty(), region);
+    }
+    QHash<QQuickWindow *, QRegion> m_pendingBlur;
+    QHash<QQuickWindow *, QElapsedTimer> m_lastSwap;
+
     bool m_windowed;
     QList<QPointer<QQuickWindow>> m_windows;   // every configured surface, for screenRemoved
     QHash<QString, QList<qreal>> m_lastMotion; // per scope: last SetSurfaceMotion sent

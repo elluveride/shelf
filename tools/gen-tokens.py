@@ -450,7 +450,7 @@ def gen_kwin_motion(t: dict) -> str:
         # Not macOS: KDE's bouncing launch cursor (the Dock bounces instead), dimming a parent window behind its
         # dialog (macOS sheets don't dim) and dimming the whole screen behind authentication prompts.
         "startupfeedbackEnabled=false", "dialogparentEnabled=false", "dimscreenEnabled=false", "",
-        "[Effect-scale]", f"Duration={m['windowOpenMs']}", f"InScale={m['windowScaleFrom']}", f"OutScale={m['windowScaleFrom']}", "",
+        "[Effect-scale]", f"Duration={m['windowOpenMs']}", f"InScale={m['windowScaleFrom']}", f"OutScale={m['windowCloseScale']}", "",
         "[Effect-magiclamp]", f"AnimationDuration={m['genieMs']}", ""])
 
 
