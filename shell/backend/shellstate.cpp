@@ -113,6 +113,11 @@ void ShellState::registerShortcuts()
         {"volume-mute", "Mute", QKeySequence(Qt::Key_VolumeMute), [this] { Q_EMIT mediaKey(QStringLiteral("volume-mute")); }},
         {"brightness-up", "Brightness Up", QKeySequence(Qt::Key_MonBrightnessUp), [this] { Q_EMIT mediaKey(QStringLiteral("brightness-up")); }},
         {"brightness-down", "Brightness Down", QKeySequence(Qt::Key_MonBrightnessDown), [this] { Q_EMIT mediaKey(QStringLiteral("brightness-down")); }},
+        // macOS Opt+Cmd+D: Option is Alt, Cmd is Meta (keyd)
+        {"dock-autohide", "Turn Dock Hiding On/Off", QKeySequence(Qt::META | Qt::ALT | Qt::Key_D), [] {
+             auto *s = ShellSettings::create(nullptr, nullptr);
+             s->setDockAutohide(!s->dockAutohide());
+         }},
     };
     for (const auto &s : list) {
         auto *a = new QAction(QString::fromLatin1(s.text), this);

@@ -14,15 +14,28 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+// One store for QML and the image provider. QML may construct the singleton itself rather than calling create(), so
+// the first instance registers itself and instance() hands that one out.
+static WindowThumbs *s_instance = nullptr;
+
 WindowThumbs::WindowThumbs(QObject *parent)
     : QObject(parent)
 {
+    if (!s_instance)
+        s_instance = this;
+}
+
+WindowThumbs::~WindowThumbs()
+{
+    if (s_instance == this)
+        s_instance = nullptr;
 }
 
 WindowThumbs *WindowThumbs::instance()
 {
-    static WindowThumbs *s = new WindowThumbs;
-    return s;
+    if (!s_instance)
+        new WindowThumbs;
+    return s_instance;
 }
 
 WindowThumbs *WindowThumbs::create(QQmlEngine *, QJSEngine *)
@@ -42,7 +55,6 @@ void WindowThumbs::forget(const QString &uuid)
 void WindowThumbs::retain(const QStringList &uuids)
 {
     bool changed = false;
-    fprintf(stderr, "DBGTHUMB retain %s in %p\n", qPrintable(uuids.join(u',')), (void *)this);
     for (auto it = m_images.begin(); it != m_images.end();) {
         if (uuids.contains(it.key())) {
             ++it;
@@ -59,7 +71,6 @@ void WindowThumbs::retain(const QStringList &uuids)
 
 void WindowThumbs::capture(const QString &uuid)
 {
-    fprintf(stderr, "DBGTHUMB capture %s\n", qPrintable(uuid));
     if (uuid.isEmpty() || m_pending.contains(uuid))
         return;
     int fds[2];
@@ -81,15 +92,12 @@ void WindowThumbs::capture(const QString &uuid)
             return;
         m_pending.remove(uuid);
         QImage img = st->failed ? QImage() : Screenshots::imageFromRaw(st->data, st->meta);
-        fprintf(stderr, "DBGTHUMB %s bytes=%lld null=%d meta=%s\n", qPrintable(uuid), (long long)st->data.size(), img.isNull(),
-                qPrintable(QVariant(st->meta).toString()));
         delete st;
         if (img.isNull())
             return;
         if (img.width() > MaxSide || img.height() > MaxSide)
             img = img.scaled(MaxSide, MaxSide, Qt::KeepAspectRatio, Qt::SmoothTransformation);
         m_images.insert(uuid, img);
-        fprintf(stderr, "DBGTHUMB stored %s in %p (%lld)\n", qPrintable(uuid), (void *)this, (long long)m_images.size());
         ++m_revision;
         Q_EMIT revisionChanged();
     };
@@ -128,8 +136,6 @@ QImage WindowThumbProvider::requestImage(const QString &id, QSize *size, const Q
     // KWin's uuids carry braces, which arrive percent-encoded; "?<revision>" only defeats QML's cache
     const QString uuid = QUrl::fromPercentEncoding(id.section(u'?', 0, 0).toUtf8());
     QImage img = WindowThumbs::instance()->image(uuid);
-    fprintf(stderr, "DBGTHUMB lookup in %p\n", (void *)WindowThumbs::instance());
-    fprintf(stderr, "DBGTHUMB request %s -> %s null=%d\n", qPrintable(id), qPrintable(uuid), img.isNull());
     if (img.isNull()) {
         img = QImage(1, 1, QImage::Format_ARGB32_Premultiplied);
         img.fill(Qt::transparent);
