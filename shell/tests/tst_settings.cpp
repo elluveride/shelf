@@ -252,6 +252,33 @@ private Q_SLOTS:
                  QStringLiteral("stage"));
     }
 
+    void dockModes()
+    {
+        QTemporaryDir d;
+        ShellSettings s(d.filePath(QStringLiteral("shell.conf")), nullptr);
+        // macOS defaults: bottom, always shown, own tiles for minimized windows, recent apps on
+        QCOMPARE(s.dockPosition(), QStringLiteral("bottom"));
+        QVERIFY(!s.dockAutohide() && !s.dockMinimizeToApp() && s.dockShowRecents());
+        QVERIFY(s.dockRecents().isEmpty());
+        QSignalSpy spy(&s, &ShellSettings::changed);
+        s.setDockPosition(QStringLiteral("left"));
+        s.setDockPosition(QStringLiteral("top"));           // not a Dock edge: ignored
+        QCOMPARE(s.dockPosition(), QStringLiteral("left"));
+        s.setDockAutohide(true);
+        s.setDockMinimizeToApp(true);
+        s.setDockShowRecents(false);
+        s.setDockRecents({QStringLiteral("org.kde.kate"), QStringLiteral("org.kde.okular")});
+        const int writes = spy.count();
+        s.setDockRecents({QStringLiteral("org.kde.kate"), QStringLiteral("org.kde.okular")});   // same: no write
+        QCOMPARE(spy.count(), writes);
+        ShellSettings again(d.filePath(QStringLiteral("shell.conf")), nullptr);
+        QCOMPARE(again.dockPosition(), QStringLiteral("left"));
+        QVERIFY(again.dockAutohide() && again.dockMinimizeToApp() && !again.dockShowRecents());
+        QCOMPARE(again.dockRecents(), (QStringList{QStringLiteral("org.kde.kate"), QStringLiteral("org.kde.okular")}));
+        again.setDockRecents({});
+        QVERIFY(again.dockRecents().isEmpty());
+    }
+
     void notificationApps()
     {
         QTemporaryDir d;

@@ -8,3 +8,5 @@ Icon=user-desktop
 Terminal=false
 NoDisplay=true
 X-KDE-StartupNotify=false
+# Dock thumbnails of minimized windows (ScreenShot2.CaptureWindow); screenshots (Cmd+Shift+3/4)
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2

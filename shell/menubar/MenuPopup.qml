@@ -28,7 +28,8 @@ Window {
         if (menu === "") panels = []
         else if (menu === "context")
             panels = [{ items: ShellState.contextItems, x: ShellState.contextPos.x, current: -1,
-                        y: ShellState.contextPos.y - Tokens.menuBarHeight, up: ShellState.contextUp }]
+                        y: ShellState.contextPos.y - Tokens.menuBarHeight, up: ShellState.contextUp,
+                        side: ShellState.contextSide }]
         else panels = [{ items: rootItems(menu), x: ShellState.menuX - Tokens.menuLeftOfTitle, y: Tokens.menuTop - Tokens.menuBarHeight, current: -1 }]
     }
     onVisibleChanged: if (visible) keys.forceActiveFocus()
@@ -175,8 +176,11 @@ Window {
                 required property int index
                 level: index
                 panelData: pop.panels[index]
-                x: Math.max(6, Math.min(panelData.up && index === 0 ? panelData.x - width / 2 : panelData.x, pop.width - width - 6))
-                y: Math.max(0, Math.min(panelData.up && index === 0 ? panelData.y - height : panelData.y, pop.height - height - 6))
+                readonly property string side: index === 0 ? (panelData.side || "") : ""
+                x: Math.max(6, Math.min(side === "left" ? panelData.x - width
+                                        : panelData.up && index === 0 ? panelData.x - width / 2 : panelData.x, pop.width - width - 6))
+                y: Math.max(0, Math.min(side !== "" ? panelData.y - height / 2
+                                        : panelData.up && index === 0 ? panelData.y - height : panelData.y, pop.height - height - 6))
                 onHovered: (i, rowY) => pop.openSub(mp.level, i, rowY, mp)
                 onClicked: (i) => pop.activate(mp.level, i)
                 onGeometryChanged: Qt.callLater(pop.syncBlur)

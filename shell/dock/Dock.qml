@@ -4,58 +4,79 @@ import ShelfKit
 import ShelfShell
 
 // Dock (IDEA.md 5.2). Golden Gate: a very clear glass shelf (ref 03; Low End Mac: "way more transparent vs
-// Tahoe"), pinned apps | separator | Downloads stack + Trash, running dots, name bubble on hover, launch bounce.
-// The surface is taller than the shelf (bubble + bounce room); glass covers only the shelf via setBlurRect.
+// Tahoe"): pinned apps | recent apps | separator | minimized windows, Downloads stack, Trash; running dots, name
+// bubble on hover, launch bounce. Settings > Desktop & Dock picks the edge (bottom, left, right), auto-hide, whether
+// minimized windows get their own tiles, and the recent-apps section.
+// The surface is deeper than the shelf (bubble + bounce room, magnification, drag-out); glass covers only the shelf
+// via setBlurRect and input is clipped to it. The shelf sits Tokens.dockBottomMargin from the screen edge inside the
+// surface (the surface itself touches the edge, so an auto-hidden Dock can watch the edge pixels).
 Window {
     id: dock
+    // System Settings > Desktop & Dock > Position on screen
+    readonly property string edge: ShellSettings.dockPosition
+    readonly property bool vertical: edge !== "bottom"
     // System Settings > Desktop & Dock > Size / Magnification (0 = token default)
-    readonly property real iconSize: ShellSettings.dockSize > 0
+    readonly property real chosenSize: ShellSettings.dockSize > 0
         ? Math.max(Tokens.dockIconMin, Math.min(Tokens.dockIconMax, ShellSettings.dockSize)) : Tokens.dockIconSize
-    readonly property real magnifiedMax: Math.max(iconSize, ShellSettings.dockMagnifiedSize > 0
-        ? Math.min(Tokens.dockIconMax, ShellSettings.dockMagnifiedSize) : Tokens.dockMagnifiedMax)
-    // Room above the shelf: name bubble (26 + 12 gap) + launch bounce, the magnified icons, and the drag-out area.
-    // The surface is sized for the largest Dock (icon max, fully magnified, dragging) and never changes: a layer
-    // surface resize is a configure round trip, and resizing it on every Size-slider step, drag start or
-    // magnification toggle made the Dock flash. Input is clipped to the shelf, so the extra area costs nothing.
-    readonly property real headroom: height - shelf.height
-    width: screen ? screen.width : 1440
-    height: Tokens.dockIconMax + Tokens.dockPadding * 2 + 58 + 220
-
-    // Magnification (5.2): cosine falloff over Tokens.dockMagnificationNeighbours icons, up to magnifiedMax.
-    readonly property bool magnify: ShellSettings.dockMagnification
-    property real hoverX: -1                     // pointer x in window coordinates, -1 = not over the Dock
-    readonly property real pitch: iconSize + Tokens.dockSpacing
-    // Left edge of the first icon in the un-magnified layout, in window coordinates. Never derived from the live shelf
-    // geometry: the shelf's width depends on the magnified sizes, so reading it here made a binding loop (Row polish
-    // loop) and the icons oscillated while the pointer was still.
-    readonly property real baseLeft: (width - baseWidth) / 2
-    // How magnified the Dock is, 0..1. It ramps instead of switching, so entering/leaving the Dock (or brushing its
-    // top edge) grows and settles the icons rather than popping every icon between two sizes in one frame.
-    // While it settles back the bump stays where the pointer left (lastHoverX).
-    property real lastHoverX: -1
-    onHoverXChanged: if (hoverX >= 0) lastHoverX = hoverX
-    property real magnifyAmount: magnify && hoverX >= 0 ? 1 : 0
-    Behavior on magnifyAmount {
-        NumberAnimation {
-            duration: dock.magnifyAmount < 0.5 ? Tokens.dockMagnifyInMs : Tokens.dockMagnifyOutMs
-            easing.type: Easing.OutCubic
-        }
+    readonly property real chosenMagnified: ShellSettings.dockMagnifiedSize > 0
+        ? Math.min(Tokens.dockIconMax, ShellSettings.dockMagnifiedSize) : Tokens.dockMagnifiedMax
+    // A Dock longer than its edge shrinks its icons until it fits (macOS), most visibly on a side Dock: the tile and
+    // separator counts and the surface length only, never the icon size itself (no binding loop). With
+    // magnification on it leaves room for the magnified icons too: the cosine bump adds (magnified - icon) x
+    // neighbours to the length, so the ends never run off the screen while the pointer sweeps.
+    readonly property real fitSize: {
+        const room = along - 2 * (Tokens.dockPadding + Tokens.dockFitMargin) - sepCount * sepPitch + Tokens.dockSpacing
+        const plain = Math.floor(room / tileCount - Tokens.dockSpacing)
+        const n = Tokens.dockMagnificationNeighbours, m = chosenMagnified
+        if (!magnify || plain >= m || tileCount <= n) return plain
+        return Math.min(plain, Math.floor((room - tileCount * Tokens.dockSpacing - m * n) / (tileCount - n)))
     }
-    function sizeAt(i) {
-        if (!magnify || magnifyAmount <= 0 || lastHoverX < 0) return iconSize
-        const d = Math.abs((lastHoverX - baseLeft) / pitch - (i + 0.5))
-        const n = Tokens.dockMagnificationNeighbours
-        const f = d >= n ? 0 : (Math.cos(Math.PI * d / n) + 1) / 2
-        return iconSize + (magnifiedMax - iconSize) * f * magnifyAmount
-    }
-    readonly property real baseWidth: (items.length + 2) * pitch - Tokens.dockSpacing + 1 + Tokens.dockSpacing
+    readonly property real iconSize: along > 0 ? Math.max(Tokens.dockFitMin, Math.min(chosenSize, fitSize)) : chosenSize
+    readonly property real magnifiedMax: Math.max(iconSize, chosenMagnified)
+    // Depth of the surface away from its edge: name bubble (26 + 12 gap) + launch bounce, the magnified icons, and the
+    // drag-out area. Sized for the largest Dock (icon max, fully magnified, dragging) and never changed while the
+    // Dock is on one edge: a layer surface resize is a configure round trip, and resizing it on every Size-slider
+    // step, drag start or magnification toggle made the Dock flash. Input is clipped to the shelf, so the extra area
+    // costs nothing. Along the edge the compositor sizes it (anchored to both neighbouring edges).
+    readonly property real depth: Tokens.dockIconMax + Tokens.dockPadding * 2 + 58 + 220
+    readonly property real gap: Tokens.dockBottomMargin          // shelf to screen edge
+    readonly property real along: vertical ? height : width    // surface length along the Dock's axis
     color: "transparent"
     title: "shelf-dock"
     visible: false
 
-    property FolderStack downloads: null
-    // stack/menu requests are handled by the Dock on the primary screen only
-    readonly property bool primary: !!dock.screen && dock.screen.name === MainScreen.name   // the Downloads stack model, shared with the stack popup (Main.qml)
+    // Magnification (5.2): cosine falloff over Tokens.dockMagnificationNeighbours icons, up to magnifiedMax.
+    readonly property bool magnify: ShellSettings.dockMagnification
+    // Pointer position along the Dock's axis in window coordinates (x for a bottom Dock, y for a side one), -1 = not
+    // over the Dock. Name bubbles follow it too.
+    property real hoverX: -1
+    readonly property real pitch: iconSize + Tokens.dockSpacing
+    readonly property real sepPitch: 1 + Tokens.dockSpacing     // a separator: 1 px line + its spacing
+
+    // ---- sections: app run (pinned [+ running unpinned when recents are off]) | recents | separator | minimized
+    // windows, Downloads, Trash. Tile indices count every tile left to right (top to bottom), separators excluded.
+    readonly property int tileCount: items.length + recentItems.length + minimizedItems.length + 2
+    readonly property int sepCount: recentItems.length > 0 ? 2 : 1
+    function sepsBefore(t) {
+        return (recentItems.length > 0 && t >= items.length ? 1 : 0) + (t >= items.length + recentItems.length ? 1 : 0)
+    }
+    readonly property real baseLength: tileCount * pitch - Tokens.dockSpacing + sepCount * sepPitch
+    // Start of the first icon in the un-magnified layout, in window coordinates. Never derived from the live shelf
+    // geometry: the shelf's length depends on the magnified sizes, so reading it here made a binding loop (Row polish
+    // loop) and the icons oscillated while the pointer was still.
+    readonly property real baseLeft: (along - baseLength) / 2
+    function sizeAt(t) {
+        if (!magnify || hoverX < 0) return iconSize
+        const centre = baseLeft + t * pitch + sepsBefore(t) * sepPitch + iconSize / 2
+        const d = Math.abs((hoverX - centre) / pitch)
+        const n = Tokens.dockMagnificationNeighbours
+        const f = d >= n ? 0 : (Math.cos(Math.PI * d / n) + 1) / 2
+        return iconSize + (magnifiedMax - iconSize) * f
+    }
+
+    property FolderStack downloads: null   // the Downloads stack model, shared with the stack popup (Main.qml)
+    // stack/menu requests, recents bookkeeping and minimize targets are handled by the Dock on the main screen only
+    readonly property bool primary: !!dock.screen && dock.screen.name === MainScreen.name
 
     // Pinned items persist in ~/.config/shelf/shell.conf; app ids are XDG desktop ids, uninstalled ones are skipped.
     readonly property var pinned: ShellSettings.dockPins
@@ -66,7 +87,11 @@ Window {
     property int dragTo: -1                      // slot it would land in
     property point dragPos
     property bool removeArmed: false             // dragged out and held for 1 s: "Remove" is showing
-    readonly property bool dragOut: dragId !== "" && dragPos.y < shelf.y - iconSize * 0.75
+    // dragged away from the shelf, off the screen edge's side
+    readonly property bool dragOut: dragId !== "" && (
+        edge === "left" ? dragPos.x > shelf.x + shelf.width + iconSize * 0.75
+      : edge === "right" ? dragPos.x < shelf.x - iconSize * 0.75
+      : dragPos.y < shelf.y - iconSize * 0.75)
     function shiftFor(i) {                       // visual offset of item i while dragging
         if (dragFrom < 0 || i === dragFrom) return 0
         if (dragOut) return i > dragFrom ? -pitch : 0          // the gap closes when the icon leaves
@@ -74,6 +99,7 @@ Window {
         if (dragTo < dragFrom && i >= dragTo && i < dragFrom) return pitch
         return 0
     }
+    readonly property real tailShift: dragOut ? -pitch : 0    // everything after the app run while dragged out
     function dragMoved(item, pos) {
         if (dragId === "") {
             dragId = item.app.appId
@@ -85,7 +111,8 @@ Window {
         removeTimer.stop(); removeArmed = false
         // target slot over the pinned run only (running-but-unpinned apps sit after it); Finder stays first
         const lastPinned = items.reduce((n, x, i) => pinned.indexOf(x.appId) >= 0 ? i : n, 0)
-        const slot = Math.round((pos.x - shelf.x - Tokens.dockPadding - iconSize / 2) / pitch)
+        const a = vertical ? pos.y - shelf.y : pos.x - shelf.x
+        const slot = Math.round((a - Tokens.dockPadding - iconSize / 2) / pitch)
         dragTo = Math.max(1, Math.min(lastPinned, slot))
     }
     function dragEnded(item) {
@@ -117,9 +144,18 @@ Window {
         }
         return out
     }
+    readonly property var runningIds: runningApps.map((r) => r.appId)
     function runningEntry(id) { return runningApps.find((r) => r.appId === id) }
-    // Pinned apps, then running apps that aren't pinned (5.2 "recent apps" section, minus persistence for now).
-    readonly property var items: {
+    function appFor(id) {
+        const r = runningEntry(id)
+        if (r && r.wlId) return { appId: r.appId, name: r.name, icon: r.icon }
+        const a = AppsModel.get(id)
+        return a.appId ? a : null
+    }
+    readonly property bool showRecents: ShellSettings.dockShowRecents
+    // the section after the pinned apps (DockLayout: running unpinned apps, plus recently quit ones up to 3)
+    readonly property var recentIds: DockLayout.recentSection(ShellSettings.dockRecents, runningIds, pinned, showRecents)
+    readonly property var pinnedItems: {
         AppsModel.count  // re-evaluate on reload
         const out = []
         for (const id of pinned) {
@@ -127,22 +163,106 @@ Window {
             const a = AppsModel.get(id)
             if (a.appId) out.push(a)
         }
-        for (const r of runningApps)
-            if (!out.some((o) => o.appId === r.appId)) out.push({ appId: r.appId, name: r.name, icon: r.icon })
+        return out
+    }
+    function itemsFor(ids) {
+        const out = []
+        for (const id of ids) { const a = appFor(id); if (a) out.push(a) }
+        return out
+    }
+    // The app run (drag-reorderable over its pinned part). With recents off, running unpinned apps follow the
+    // pinned ones without a separator, as on macOS.
+    readonly property var items: showRecents ? pinnedItems : pinnedItems.concat(itemsFor(recentIds))
+    readonly property var recentItems: showRecents ? itemsFor(recentIds) : []
+    // Minimized windows get their own tiles unless Settings > Minimize windows into application icon is on.
+    readonly property bool ownMinimizedTiles: !ShellSettings.dockMinimizeToApp
+    readonly property var minimizedItems: {
+        if (!ownMinimizedTiles) return []
+        AppsModel.count
+        const out = []
+        for (const w of WindowTracker.minimizedWindows) {
+            const a = AppsModel.forAppId(w.appId)
+            out.push({ appId: "window:" + w.uuid, name: w.title || a.name || w.appId, icon: a.icon || w.appId, window: w })
+        }
         return out
     }
 
-    Component.onCompleted: {
-        LayerShell.configure(dock, "shelf-dock", ["bottom"], Tokens.dockBottomMargin + shelf.height, "top", "none",
-                             { bottom: Tokens.dockBottomMargin })
+    // ---- recent apps: the main-screen Dock records launches of unpinned apps (ShellSettings.dockRecents)
+    property var lastRunning: []
+    onRunningIdsChanged: noteRecents()
+    onPrimaryChanged: noteRecents()
+    function noteRecents() {
+        if (!primary) return
+        const ids = runningIds.filter((id) => id !== "org.shelf.finder")
+        const next = DockLayout.noteRunning(ShellSettings.dockRecents, lastRunning, ids, pinned)
+        if (JSON.stringify(next) !== JSON.stringify(ShellSettings.dockRecents)) ShellSettings.dockRecents = next
+        lastRunning = ids
+    }
+
+    // ---- auto-hide (5.2, Opt+Cmd+D): the shelf slides off its edge and comes back when the pointer rests on the
+    // edge (Tokens.dockAutohideRevealDelayMs). Menus, stacks and drags opened from the Dock keep it out.
+    readonly property bool autohide: ShellSettings.dockAutohide
+    property bool pointerRevealed: false
+    property bool menuFromDock: false
+    property bool stackFromDock: false
+    readonly property bool keepOut: dragId !== "" || menuFromDock || (stackFromDock && ShellState.openStack !== "")
+    readonly property bool revealed: !autohide || pointerRevealed || keepOut
+    readonly property bool pointerIn: hoverZoneHandler.hovered || edgeHandler.hovered
+    property real shownT: revealed ? 1 : 0   // 1 = on screen, 0 = slid off the edge
+    Behavior on shownT { NumberAnimation { duration: Tokens.reduceMotion ? 0 : Tokens.dockAutohideSlideMs; easing.type: Easing.InOutQuad } }
+    onShownTChanged: syncBlur()
+    onPointerInChanged: {
+        if (pointerIn) hideTimer.stop()
+        else { revealTimer.stop(); if (pointerRevealed) hideTimer.restart() }
+    }
+    onAutohideChanged: { pointerRevealed = false; applyZone(); syncBlur() }
+    // a menu or stack from the Dock closed with the pointer elsewhere: slide away
+    onKeepOutChanged: if (!keepOut && !pointerIn && pointerRevealed) hideTimer.restart()
+    Timer { id: revealTimer; interval: Tokens.dockAutohideRevealDelayMs; onTriggered: dock.pointerRevealed = true }
+    Timer { id: hideTimer; interval: Tokens.dockAutohideHideDelayMs; onTriggered: dock.pointerRevealed = dock.pointerIn }
+    Connections {
+        target: ShellState
+        function onOpenMenuChanged() { if (ShellState.openMenu === "") dock.menuFromDock = false }
+        function onOpenStackChanged() { if (ShellState.openStack === "") dock.stackFromDock = false }
+    }
+
+    // ---- surface placement
+    function anchorsFor(e) {
+        return e === "left" ? ["left", "top", "bottom"] : e === "right" ? ["right", "top", "bottom"] : ["bottom", "left", "right"]
+    }
+    // windows keep clear of the Dock unless it hides
+    readonly property int zone: autohide ? 0 : Math.ceil(gap + (vertical ? shelf.width : shelf.height))
+    onZoneChanged: applyZone()
+    function applyZone() { LayerShell.setExclusiveZone(dock, zone) }
+    // A new edge means a new surface shape: unmap, reconfigure, map again (Qt creates a fresh layer surface on show).
+    function applyEdge() {
+        visible = false
+        const sw = screen ? screen.width : 1440, sh = screen ? screen.height : 900
+        width = vertical ? depth : sw
+        height = vertical ? sh - Tokens.menuBarHeight : depth
+        hoverX = -1
+        LayerShell.configure(dock, "shelf-dock", anchorsFor(edge), zone, "top", "none", {})
         visible = true
         syncBlur()
+        targetsTimer.restart()
     }
+    // the new surface exists only once it is mapped: send the minimize targets again a moment later
+    Timer { id: targetsTimer; interval: 400; onTriggered: dock.updateMinimizeTargets() }
+    onEdgeChanged: applyEdge()
+    Component.onCompleted: applyEdge()
+    // screen coordinates of the surface's top-left: it is anchored to the bottom (and left or right) screen edges
+    readonly property real originX: edge === "right" ? (screen ? screen.width : 1440) - width : 0
+    readonly property real originY: (screen ? screen.height : 900) - height
+
     // 5.2 right-click menu: window list, Options (Keep in Dock), Show All Windows, Hide, Quit / Open.
     function openMenuFor(item) {
         const a = item.app, run = item.running
         const items = []
         if (a.appId === "apps") return
+        if (item.window) {   // a minimized window's tile
+            showMenu([{ text: item.window.title || a.name, action: "activate-window:" + item.window.uuid }], item)
+            return
+        }
         if (run && run.wlId) {
             for (const w of WindowTracker.windowsOf(run.wlId))
                 items.push({ text: w.title || a.name, action: "activate-window:" + w.uuid, checked: false })
@@ -162,21 +282,32 @@ Window {
         } else if (!run) {
             items.push({ text: "Open", action: "launch:" + a.appId })
         }
-        const p = screenTop(item)
-        ShellState.openContextMenu(items, p.x, p.y - 10, true)
+        showMenu(items, item)
     }
     // Trash's Dock menu on macOS: Open, then Empty Trash (which asks first)
     function openTrashMenu(item) {
-        const p = screenTop(item)
-        ShellState.openContextMenu([ { text: "Open", action: "trash:open" }, { separator: true },
-                                     { text: "Empty Trash", action: "trash:empty", disabled: !ShellState.trashFull } ],
-                                   p.x, p.y - 10, true)
+        showMenu([ { text: "Open", action: "trash:open" }, { separator: true },
+                   { text: "Empty Trash", action: "trash:empty", disabled: !ShellState.trashFull } ], item)
     }
-    // screen coords of an icon's top centre: the Dock is centred and anchored to the bottom edge
-    function screenTop(item) {
-        const pt = item.mapToItem(dock.contentItem, item.width / 2, 0)
-        const sw = dock.screen ? dock.screen.width : 1440, sh = dock.screen ? dock.screen.height : 900
-        return Qt.point((sw - dock.width) / 2 + pt.x, sh - Tokens.dockBottomMargin - dock.height + pt.y)
+    // Where popups attach to a tile, in screen coordinates: the tile's top centre on a bottom Dock, the shelf's outer
+    // edge level with the tile's centre on a side Dock.
+    function popupAnchor(item) {
+        const pt = item.mapToItem(dock.contentItem, item.width / 2, item.height / 2)
+        if (edge === "left") return Qt.point(originX + shelf.x + shelf.width, originY + pt.y)
+        if (edge === "right") return Qt.point(originX + shelf.x, originY + pt.y)
+        return Qt.point(originX + pt.x, originY + pt.y - item.height / 2)
+    }
+    function showMenu(items, item) {
+        const p = popupAnchor(item)
+        menuFromDock = true
+        if (edge === "left") ShellState.openContextMenuBeside(items, p.x + 10, p.y, "right")
+        else if (edge === "right") ShellState.openContextMenuBeside(items, p.x - 10, p.y, "left")
+        else ShellState.openContextMenu(items, p.x, p.y - 10, true)
+    }
+    function openStack(id, item) {
+        const p = popupAnchor(item)
+        stackFromDock = true
+        ShellState.openStackAt(id, p.x, p.y)
     }
     // A stack's Dock menu, in macOS's order: three titled choice groups, Options, Open "<folder>".
     function openStackMenu(item) {
@@ -189,70 +320,159 @@ Window {
         items.push({ separator: true })
         items = items.concat(group("Display as", "display", s.displayAs, [["folder", "Folder"], ["stack", "Stack"]]))
         items.push({ separator: true })
-        items = items.concat(group("View content as", "view", s.viewAs, [["fan", "Fan"], ["grid", "Grid"],
-                             ["list", "List"], ["automatic", "Automatic"]]))
+        // Fan only rises from a bottom Dock
+        items = items.concat(group("View content as", "view", s.viewAs, (vertical ? [] : [["fan", "Fan"]]).concat(
+                             [["grid", "Grid"], ["list", "List"], ["automatic", "Automatic"]])))
         items.push({ separator: true })
         items.push({ text: "Options", submenu: true, children: [
             { text: "Remove from Dock", disabled: true },
             { text: "Show in Finder", action: "stack:" + id + ":open:" } ] })
         items.push({ separator: true })
         items.push({ text: "Open \u201c" + s.title + "\u201d", action: "stack:" + id + ":open:" })
-        const p = screenTop(item)
-        ShellState.openContextMenu(items, p.x, p.y - 10, true)
+        showMenu(items, item)
     }
     Connections {
         target: ShellState
         function onStackRequested(id) {
-            if (id === "downloads" && dock.primary) {
-                const p = dock.screenTop(downloadsTile)
-                ShellState.openStackAt(id, p.x, p.y)
-            }
+            if (id === "downloads" && dock.primary) dock.openStack(id, downloadsTile)
         }
         function onDockMenuRequested(appId) {
             if (appId === "downloads") { if (dock.primary) dock.openStackMenu(downloadsTile); return }
             if (appId === "trash") { if (dock.primary) dock.openTrashMenu(trashTile); return }
-            for (let i = 0; i < rep.count; ++i)
-                if (rep.itemAt(i).app.appId === appId) { dock.openMenuFor(rep.itemAt(i)); return }
+            for (const r of [rep, recentRep])
+                for (let i = 0; i < r.count; ++i)
+                    if (r.itemAt(i).app.appId === appId) { dock.openMenuFor(r.itemAt(i)); return }
             console.warn("DockMenu: no item", appId)
         }
     }
+
+    // ---- minimize targets: KWin's Magic Lamp / Scale animate a window into its Dock tile (org_kde_plasma_window
+    // set_minimized_geometry, relative to this surface). Own tiles: a minimized window's tile, or the slot the next
+    // minimized window will take; into the app icon: the app's tile. Computed from the un-magnified layout.
+    function tileRect(count, index, sepsBefore) {
+        return DockLayout.tileRect(edge, width, height, count, index, iconSize, Tokens.dockSpacing,
+                                   Tokens.dockPadding + gap, sepCount * sepPitch, sepsBefore * sepPitch)
+    }
+    function updateMinimizeTargets() {
+        if (!primary || !visible || width <= 0 || height <= 0) return
+        const a = items.length, r = recentItems.length, m = minimizedItems.length
+        for (const w of WindowTracker.allWindows()) {
+            let rect = null
+            if (ownMinimizedTiles) {
+                const mi = minimizedItems.findIndex((x) => x.window.uuid === w.uuid)
+                // the next minimized window's tile appears after the others: the Dock grows by one tile
+                rect = mi >= 0 ? tileRect(tileCount, a + r + mi, sepCount) : tileRect(tileCount + 1, a + r + m, sepCount)
+            } else {
+                const id = AppsModel.forAppId(w.appId).appId || w.appId
+                const ai = items.findIndex((x) => x.appId === id)
+                const ri = recentItems.findIndex((x) => x.appId === id)
+                if (ai >= 0) rect = tileRect(tileCount, ai, 0)
+                else if (ri >= 0) rect = tileRect(tileCount, a + ri, 1)
+            }
+            if (rect) WindowTracker.setMinimizedGeometry(w.uuid, dock, rect)
+        }
+    }
+    function scheduleMinimizeTargets() { Qt.callLater(dock.updateMinimizeTargets) }
+    onTileCountChanged: scheduleMinimizeTargets()
+    onItemsChanged: scheduleMinimizeTargets()
+    onRecentItemsChanged: scheduleMinimizeTargets()
+    onIconSizeChanged: scheduleMinimizeTargets()
+    onWidthChanged: { scheduleMinimizeTargets(); syncBlur() }
+    onHeightChanged: { scheduleMinimizeTargets(); syncBlur() }
+    onOwnMinimizedTilesChanged: scheduleMinimizeTargets()
+    Connections {
+        target: WindowTracker
+        function onRowsInserted() { dock.scheduleMinimizeTargets() }
+        function onRunningChanged() { dock.scheduleMinimizeTargets() }
+        function onMinimizedChanged() {
+            dock.scheduleMinimizeTargets()
+            if (!dock.primary || !dock.ownMinimizedTiles) return
+            // thumbnails: KWin renders each newly minimized window once (shared by every screen's Dock)
+            const ids = WindowTracker.minimizedWindows.map((w) => w.uuid)
+            WindowThumbs.retain(ids)
+            for (const id of ids)
+                if (!WindowThumbs.has(id)) WindowThumbs.capture(id)
+        }
+    }
+
     // Coalesced to one region update per event-loop pass: x, width and height all change together while magnifying.
     function syncBlur() { Qt.callLater(dock.applyRegions) }
     function applyRegions() {
-        LayerShell.setBlurRect(dock, shelf.x, shelf.y, shelf.width, shelf.height)
-        LayerShell.setInputRect(dock, shelf.x, shelf.y - magnifyBand, shelf.width, shelf.height + magnifyBand)
+        // Hidden: no glass. An empty region would mean "the whole surface" to shelf-glass (Shelf surfaces without a
+        // region are glass all over), so keep one pixel in the corner on the screen edge instead.
+        if (shownT <= 0) LayerShell.setBlurRect(dock, edge === "right" ? width - 1 : 0, height - 1, 1, 1)
+        else LayerShell.setBlurRect(dock, shelf.x, shelf.y, shelf.width, shelf.height)
+        const t = Tokens.dockAutohideTrigger
+        if (!revealed && shownT <= 0) {
+            // hidden: only a thin strip along the screen edge, as long as the Dock, watches for the pointer
+            if (edge === "left") LayerShell.setInputRect(dock, 0, shelf.y, t, shelf.height)
+            else if (edge === "right") LayerShell.setInputRect(dock, width - t, shelf.y, t, shelf.height)
+            else LayerShell.setInputRect(dock, shelf.x, height - t, shelf.width, t)
+            return
+        }
+        // the shelf, the band magnified icons grow into, and the gap down to the screen edge (Fitts: the edge pixel
+        // still hits the Dock)
+        const z = hoverZone.mapToItem(dock.contentItem, 0, 0)
+        LayerShell.setInputRect(dock, z.x, z.y, hoverZone.width, hoverZone.height)
     }
-    // extra input height above the shelf while magnified icons stick out of it
-    readonly property real magnifyBand: magnify && (hoverX >= 0 || magnifyAmount > 0) ? magnifiedMax - iconSize : 0
+    // extra input depth beyond the shelf while magnified icons stick out of it
+    readonly property real magnifyBand: magnify && hoverX >= 0 ? magnifiedMax - iconSize : 0
     onMagnifyBandChanged: syncBlur()
-    onWidthChanged: syncBlur()
+    onRevealedChanged: syncBlur()
+
+    // hidden Dock: the edge strip that brings it back
+    Item {
+        id: edgeStrip
+        visible: dock.autohide   // stays hovered while the shelf slides in under the pointer
+        x: dock.edge === "right" ? dock.width - width : dock.vertical ? 0 : shelf.x
+        y: dock.vertical ? shelf.y : dock.height - height
+        width: dock.vertical ? Tokens.dockAutohideTrigger : shelf.width
+        height: dock.vertical ? shelf.height : Tokens.dockAutohideTrigger
+        HoverHandler {
+            id: edgeHandler
+            onHoveredChanged: if (hovered && !dock.revealed) revealTimer.restart()
+        }
+    }
 
     Item {
         id: shelf
-        // whole pixels: the magnified row's width wobbles by fractions of a pixel as the pointer moves (float sums),
-        // and a half-pixel shift of the whole Dock every frame shimmered every icon
-        x: Math.round((dock.width - width) / 2)
-        y: dock.height - height
+        readonly property real thickness: dock.iconSize + Tokens.dockPadding * 2
+        // shrinks while an icon is dragged out
+        readonly property real length: (dock.vertical ? grid.height : grid.width) + Tokens.dockPadding * 2 - (dock.dragOut ? dock.pitch : 0)
+        // how far it has slid towards (past) its edge while auto-hiding
+        readonly property real hideOffset: (1 - dock.shownT) * (thickness + dock.gap + Tokens.dockRunningDot)
+        width: dock.vertical ? thickness : length
+        height: dock.vertical ? length : thickness
+        x: dock.edge === "left" ? dock.gap - hideOffset
+         : dock.edge === "right" ? dock.width - dock.gap - width + hideOffset
+         : (dock.width - width) / 2
+        y: dock.vertical ? (dock.height - height) / 2 : dock.height - dock.gap - height + hideOffset
         onXChanged: dock.syncBlur()
         onYChanged: dock.syncBlur()
         onWidthChanged: dock.syncBlur()
-        onHeightChanged: { dock.syncBlur(); LayerShell.setExclusiveZone(dock, Tokens.dockBottomMargin + height) }
-        width: row.width + Tokens.dockPadding * 2 - (dock.dragOut ? dock.pitch : 0)   // shrinks while an icon is dragged out
-        // Only the drag-out gap animates. Magnification already moves the row every frame; a Behavior here restarted
-        // a 160 ms animation per frame, so the glass trailed the icons and wobbled.
-        Behavior on width { enabled: dock.dragId !== ""; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-        height: dock.iconSize + Tokens.dockPadding * 2
-        // Hover zone: the shelf plus, while magnifying, the band the magnified icons grow into. Without it the
-        // pointer left the shelf when it touched the top of a grown icon, magnification collapsed, the icon shrank
-        // back under the pointer and the Dock pumped.
+        onHeightChanged: dock.syncBlur()
+        // Only the drag-out gap animates. Magnification already moves the icons every frame; a Behavior on the length
+        // restarted a 160 ms animation per frame, so the glass trailed the icons and wobbled.
+        Behavior on width { enabled: dock.dragId !== "" && !dock.vertical; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        Behavior on height { enabled: dock.dragId !== "" && dock.vertical; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        // Hover zone: the shelf plus, while magnifying, the band the magnified icons grow into, and the gap to the
+        // screen edge. Without the band the pointer left the shelf when it touched the top of a grown icon,
+        // magnification collapsed, the icon shrank back under the pointer and the Dock pumped.
         Item {
             id: hoverZone
             z: 100           // above the icons: their hover MouseAreas would otherwise keep hover from reaching it
-            y: -dock.magnifyBand
-            width: parent.width
-            height: parent.height + dock.magnifyBand
+            readonly property real band: dock.magnifyBand
+            x: dock.edge === "left" ? -dock.gap : dock.edge === "right" ? -band : 0
+            y: dock.vertical ? 0 : -band
+            width: parent.width + (dock.vertical ? band + dock.gap : 0)
+            height: parent.height + (dock.vertical ? 0 : band + dock.gap)
+            onXChanged: dock.syncBlur()
+            onYChanged: dock.syncBlur()
+            onWidthChanged: dock.syncBlur()
+            onHeightChanged: dock.syncBlur()
             HoverHandler {
-                onPointChanged: dock.hoverX = hovered ? point.scenePosition.x : -1
+                id: hoverZoneHandler
+                onPointChanged: dock.hoverX = hovered ? (dock.vertical ? point.scenePosition.y : point.scenePosition.x) : -1
                 onHoveredChanged: if (!hovered) dock.hoverX = -1
             }
         }
@@ -267,12 +487,17 @@ Window {
             border.color: Tokens.dockRim
         }
 
-        Row {
-            id: row
-            x: Tokens.dockPadding
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: Tokens.dockPadding      // icons grow upward when magnified
+        // Icons grow away from the screen edge when magnified: aligned to the shelf's edge side.
+        Grid {
+            id: grid
+            columns: dock.vertical ? 1 : -1
+            rows: dock.vertical ? -1 : 1
             spacing: Tokens.dockSpacing
+            verticalItemAlignment: Grid.AlignBottom
+            horizontalItemAlignment: dock.edge === "right" ? Grid.AlignRight : Grid.AlignLeft
+            x: dock.edge === "right" ? shelf.width - Tokens.dockPadding - width : Tokens.dockPadding
+            y: dock.vertical ? Tokens.dockPadding : shelf.height - Tokens.dockPadding - height
+
             Repeater {
                 id: rep
                 model: dock.items
@@ -280,40 +505,73 @@ Window {
                     required property var modelData
                     required property int index
                     app: modelData
+                    edge: dock.edge
                     size: dock.sizeAt(index)
                     maxSize: dock.magnifiedMax
-                    anchors.bottom: parent ? parent.bottom : undefined
                     running: dock.runningEntry(modelData.appId) || null
                     pinned: dock.pinned.indexOf(modelData.appId) >= 0
                     draggable: pinned && modelData.appId !== "org.shelf.finder"
                     bubbleParent: dock.contentItem; host: dock
-                    transform: Translate { x: dock.shiftFor(index); Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
+                    transform: Translate {
+                        x: dock.vertical ? 0 : dock.shiftFor(index); y: dock.vertical ? dock.shiftFor(index) : 0
+                        Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                        Behavior on y { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                    }
                     onDragMoved: (item, pos) => dock.dragMoved(item, pos)
                     onDragEnded: (item) => dock.dragEnded(item)
                     onContextMenu: (item) => dock.openMenuFor(item)
                 }
             }
-            Rectangle {   // separator
-                transform: Translate { x: dock.dragOut ? -dock.pitch : 0; Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
-                width: 1
-                height: dock.iconSize * 0.82
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: dock.iconSize * 0.09
-                color: Qt.rgba(1, 1, 1, 0.35)
+            DockSeparator { visible: dock.recentItems.length > 0; host: dock }
+            Repeater {   // recent apps (5.2): running unpinned apps and up to 3 recently used ones
+                id: recentRep
+                model: dock.recentItems
+                DockItem {
+                    required property var modelData
+                    required property int index
+                    app: modelData
+                    edge: dock.edge
+                    size: dock.sizeAt(dock.items.length + index)
+                    maxSize: dock.magnifiedMax
+                    running: dock.runningEntry(modelData.appId) || null
+                    bubbleParent: dock.contentItem; host: dock
+                    transform: Translate { x: dock.vertical ? 0 : dock.tailShift; y: dock.vertical ? dock.tailShift : 0 }
+                    onContextMenu: (item) => dock.openMenuFor(item)
+                }
+            }
+            DockSeparator { host: dock }
+            Repeater {   // minimized windows, in the order they were minimized
+                id: minRep
+                model: dock.minimizedItems
+                DockItem {
+                    required property var modelData
+                    required property int index
+                    app: modelData
+                    window: modelData.window
+                    edge: dock.edge
+                    size: dock.sizeAt(dock.items.length + dock.recentItems.length + index)
+                    maxSize: dock.magnifiedMax
+                    bubbleParent: dock.contentItem; host: dock
+                    transform: Translate { x: dock.vertical ? 0 : dock.tailShift; y: dock.vertical ? dock.tailShift : 0 }
+                    onContextMenu: (item) => dock.openMenuFor(item)
+                }
             }
             DockItem { id: downloadsTile
-                       app: ({ appId: "downloads", name: "Downloads", icon: "downloads-stack" }); size: dock.sizeAt(rep.count); maxSize: dock.magnifiedMax
+                       readonly property int tile: dock.tileCount - 2
+                       app: ({ appId: "downloads", name: "Downloads", icon: "downloads-stack" }); size: dock.sizeAt(tile); maxSize: dock.magnifiedMax
+                       edge: dock.edge
                        stack: dock.downloads
-                       onStackClicked: (item) => { const p = dock.screenTop(item); ShellState.openStackAt("downloads", p.x, p.y) }
+                       onStackClicked: (item) => dock.openStack("downloads", item)
                        onContextMenu: (item) => dock.openStackMenu(item)
-                       transform: Translate { x: dock.dragOut ? -dock.pitch : 0; Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
-                       anchors.bottom: parent.bottom; bubbleParent: dock.contentItem; host: dock }
+                       transform: Translate { x: dock.vertical ? 0 : dock.tailShift; y: dock.vertical ? dock.tailShift : 0 }
+                       bubbleParent: dock.contentItem; host: dock }
             DockItem { id: trashTile
                        app: ({ appId: "trash", name: "Trash", icon: ShellState.trashFull ? "trash-full" : "trash-empty" })
-                       size: dock.sizeAt(rep.count + 1); maxSize: dock.magnifiedMax
+                       size: dock.sizeAt(dock.tileCount - 1); maxSize: dock.magnifiedMax
+                       edge: dock.edge
                        onContextMenu: (item) => dock.openTrashMenu(item)
-                       transform: Translate { x: dock.dragOut ? -dock.pitch : 0; Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
-                       anchors.bottom: parent.bottom; bubbleParent: dock.contentItem; host: dock }
+                       transform: Translate { x: dock.vertical ? 0 : dock.tailShift; y: dock.vertical ? dock.tailShift : 0 }
+                       bubbleParent: dock.contentItem; host: dock }
         }
     }
 

@@ -2,9 +2,9 @@ import QtQuick
 import ShelfKit
 import ShelfSettings
 
-// Desktop & Dock. Size, Magnification, indicators, the launch bounce and the Downloads stack options are live Shelf
-// settings; the minimize animation and the title bar double-click are KWin's (WindowManager backend). What the shell
-// can't do yet is shown dimmed with the reason on hover.
+// Desktop & Dock. Size, Magnification, position, auto-hide, minimize-into-icon, recent apps, indicators, the launch
+// bounce and the Downloads stack options are live Shelf settings; the minimize animation and the title bar
+// double-click are KWin's (WindowManager backend). What the shell can't do yet is shown dimmed with the reason on hover.
 Column {
     id: pane
     property string paneId
@@ -62,10 +62,14 @@ Column {
         }
     }
     Group {
-        TipRow {
+        SettingRow {
             label: qsTr("Dock position on screen")
-            reason: qsTr("Shelf's Dock is laid out for the bottom edge only.")
-            PopupButton { value: qsTr("Bottom") }
+            PopupButton {
+                options: [{ value: "left", text: qsTr("Left") }, { value: "bottom", text: qsTr("Bottom") },
+                          { value: "right", text: qsTr("Right") }]
+                value: ShellSettings.dockPosition
+                onActivated: (v) => ShellSettings.dockPosition = v
+            }
         }
         SettingRow {
             label: qsTr("Minimized window animation")
@@ -85,17 +89,15 @@ Column {
                 onActivated: (v) => WindowManager.setTitlebarDoubleClick(v)
             }
         }
-        TipRow {
+        SettingRow {
             label: qsTr("Minimize windows into application icon")
-            reason: qsTr("Minimized windows have no place of their own in Shelf's Dock; they always return through the app's icon.")
-            Switch { checked: true }
+            Switch { checked: ShellSettings.dockMinimizeToApp; onToggled: (v) => ShellSettings.dockMinimizeToApp = v }
         }
     }
     Group {
-        TipRow {
+        SettingRow {
             label: qsTr("Automatically hide and show the Dock")
-            reason: qsTr("Shelf's Dock always stays on screen.")
-            Switch { checked: false }
+            Switch { checked: ShellSettings.dockAutohide; onToggled: (v) => ShellSettings.dockAutohide = v }
         }
         SettingRow {
             label: qsTr("Animate opening applications")
@@ -105,10 +107,9 @@ Column {
             label: qsTr("Show indicators for open applications")
             Switch { checked: ShellSettings.dockIndicators; onToggled: (v) => ShellSettings.dockIndicators = v }
         }
-        TipRow {
+        SettingRow {
             label: qsTr("Show suggested and recent apps in Dock")
-            reason: qsTr("Shelf doesn't keep a list of recent apps; running apps always appear after the pinned ones.")
-            Switch { checked: false }
+            Switch { checked: ShellSettings.dockShowRecents; onToggled: (v) => ShellSettings.dockShowRecents = v }
         }
     }
 

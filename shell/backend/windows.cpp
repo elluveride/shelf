@@ -1,6 +1,9 @@
 #include "windows.h"
 
+#include "docklayout.h"
+
 #include <QGuiApplication>
+#include <qpa/qplatformwindow_p.h>
 
 // ------------------------------------------------------------------ manager global
 class WindowTracker::Manager : public QWaylandClientExtensionTemplate<Manager>, public QtWayland::org_kde_plasma_window_management
@@ -119,6 +122,8 @@ void WindowTracker::windowGone(PlasmaWindow *w)
         m_windows.removeAt(i);
         endRemoveRows();
     }
+    if (m_minimizedOrder.removeAll(w->uuid))
+        Q_EMIT minimizedChanged();
     if (m_active == w) {
         // The front app quit: the menu bar falls back to Finder (it kept showing the closed app's name before)
         m_active = nullptr;
@@ -157,6 +162,15 @@ void WindowTracker::recompute()
         Q_EMIT activeChanged();
     } else if (active && active == m_active) {
         Q_EMIT activeChanged(); // title / menu may have changed
+    }
+    QStringList minimized;
+    for (PlasmaWindow *w : std::as_const(m_windows))
+        if (w->isMinimized())
+            minimized << w->uuid;
+    const QStringList order = DockLayout::minimizedOrder(m_minimizedOrder, minimized);
+    if (order != m_minimizedOrder) {
+        m_minimizedOrder = order;
+        Q_EMIT minimizedChanged();
     }
     const QStringList mruBefore = m_mruEmitted;
     if (running != m_running || appsByRecency() != mruBefore) {
@@ -256,6 +270,50 @@ QVariantList WindowTracker::windowsOf(const QString &appId) const
             out << QVariantMap{{QStringLiteral("uuid"), w->uuid}, {QStringLiteral("title"), w->title},
                                {QStringLiteral("minimized"), w->isMinimized()}};
     return out;
+}
+
+QVariantList WindowTracker::minimizedWindows() const
+{
+    QVariantList out;
+    for (const QString &u : m_minimizedOrder)
+        for (PlasmaWindow *w : m_windows)
+            if (w->uuid == u)
+                out << QVariantMap{{QStringLiteral("uuid"), w->uuid}, {QStringLiteral("appId"), w->appId},
+                                   {QStringLiteral("title"), w->title}};
+    return out;
+}
+
+QVariantList WindowTracker::allWindows() const
+{
+    QVariantList out;
+    for (PlasmaWindow *w : m_windows)
+        out << QVariantMap{{QStringLiteral("uuid"), w->uuid}, {QStringLiteral("appId"), w->appId},
+                           {QStringLiteral("title"), w->title}, {QStringLiteral("minimized"), w->isMinimized()}};
+    return out;
+}
+
+void WindowTracker::setMinimizedGeometry(const QString &uuid, QWindow *panel, const QRectF &rect)
+{
+    if (!panel)
+        return;
+    auto *wl = panel->nativeInterface<QNativeInterface::Private::QWaylandWindow>();
+    ::wl_surface *surface = wl ? wl->surface() : nullptr;
+    if (!surface)
+        return;
+    const QRect r = rect.toAlignedRect();
+    for (PlasmaWindow *w : std::as_const(m_windows)) {
+        if (w->uuid != uuid)
+            continue;
+        if (w->minimizedGeometry == r && w->minimizedSurface == surface)
+            return;
+        w->minimizedGeometry = r;
+        w->minimizedSurface = surface;
+        if (r.isEmpty())
+            w->unset_minimized_geometry(surface);
+        else
+            w->set_minimized_geometry(surface, r.x(), r.y(), r.width(), r.height());
+        return;
+    }
 }
 
 int WindowTracker::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : int(m_windows.size()); }

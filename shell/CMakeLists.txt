@@ -23,6 +23,8 @@ qt_add_qml_module(shelf-shell
         backend/worldclock.h backend/worldclock.cpp
         backend/nowplaying.h backend/nowplaying.cpp
         backend/recentitems.h backend/recentitems.cpp
+        backend/docklayout.h backend/docklayout.cpp
+        backend/windowthumbs.h backend/windowthumbs.cpp
     QML_FILES
         Main.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
@@ -32,7 +34,7 @@ qt_add_qml_module(shelf-shell
         desktop/Widgets.js
         menubar/MenuBar.qml menubar/MenuTitle.qml menubar/StatusButton.qml menubar/BatteryGlyph.qml
         menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js
-        dock/Dock.qml dock/DockItem.qml dock/FileIcon.qml dock/DocIcon.qml dock/StackPile.qml dock/StackPopup.qml
+        dock/Dock.qml dock/DockItem.qml dock/FileIcon.qml dock/DocIcon.qml dock/StackPile.qml dock/StackPopup.qml dock/DockSeparator.qml
         spotlight/Spotlight.qml spotlight/SearchPill.qml spotlight/GlassPanel.qml spotlight/Calculator.js
         spotlight/AnswerCard.qml spotlight/SiriRim.qml spotlight/ConfirmSheet.qml
         controlcenter/ControlCenter.qml controlcenter/CCTile.qml controlcenter/CCWide.qml
@@ -87,6 +89,11 @@ if(BUILD_TESTING)
     set_target_properties(tst_settings PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_settings PRIVATE Qt6::Test Qt6::Qml)
     add_test(NAME shell-settings COMMAND tst_settings)
+    add_executable(tst_docklayout tests/tst_docklayout.cpp backend/docklayout.cpp)
+    target_include_directories(tst_docklayout PRIVATE backend)
+    set_target_properties(tst_docklayout PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_docklayout PRIVATE Qt6::Test Qt6::Qml)
+    add_test(NAME shell-docklayout COMMAND tst_docklayout)
     add_executable(tst_notifications tests/tst_notifications.cpp backend/notifications.cpp backend/settings.cpp)
     target_include_directories(tst_notifications PRIVATE backend)
     set_target_properties(tst_notifications PROPERTIES AUTOMOC ON)

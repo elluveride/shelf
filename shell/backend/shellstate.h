@@ -37,6 +37,9 @@ class ShellState : public QObject
     Q_PROPERTY(QVariantList contextItems MEMBER m_contextItems NOTIFY menuXChanged)
     Q_PROPERTY(QPointF contextPos MEMBER m_contextPos NOTIFY menuXChanged)
     Q_PROPERTY(bool contextUp MEMBER m_contextUp NOTIFY menuXChanged)
+    // a menu from a side Dock opens beside the icon: "right" (left Dock: the menu's left edge at x) or "left" (right
+    // Dock: its right edge at x), vertically centred on y; "" = the usual up/down placement
+    Q_PROPERTY(QString contextSide MEMBER m_contextSide NOTIFY menuXChanged)
     // Dock Stacks: the open stack's id ("" = none) and the screen point it opens from (top centre of its tile)
     Q_PROPERTY(QString openStack READ openStack NOTIFY openStackChanged)
     Q_PROPERTY(QPointF stackAnchor MEMBER m_stackAnchor NOTIFY openStackChanged)
@@ -126,6 +129,14 @@ public Q_SLOTS:
     // keepNc: a menu opened from inside Notification Center (widget right-click) leaves NC open underneath
     Q_INVOKABLE void openContextMenu(const QVariantList &items, qreal x, qreal y, bool up, bool keepNc = false)
     {
+        showContextMenu(items, x, y, up, keepNc, QString());
+    }
+    Q_INVOKABLE void openContextMenuBeside(const QVariantList &items, qreal x, qreal y, const QString &side)
+    {
+        showContextMenu(items, x, y, false, false, side);
+    }
+    void showContextMenu(const QVariantList &items, qreal x, qreal y, bool up, bool keepNc, const QString &side)
+    {
         const bool keep = keepNc && m_nc;
         if (keep) { setOpenMenu({}); closeStack(); }
         else CloseAll();
@@ -133,6 +144,7 @@ public Q_SLOTS:
         m_contextItems = items;
         m_contextPos = QPointF(x, y);
         m_contextUp = up;
+        m_contextSide = side;
         Q_EMIT menuXChanged();
         setOpenMenu(QStringLiteral("context"));
     }
@@ -220,6 +232,7 @@ private:
     QString m_openStack;
     QPointF m_stackAnchor;
     bool m_contextUp = false;
+    QString m_contextSide;
     bool m_menuKeepsNc = false;   // the open context menu belongs to Notification Center: don't close NC for it
     QString m_app = QStringLiteral("Finder");
 };

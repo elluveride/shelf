@@ -527,6 +527,29 @@ bool ShellSettings::dockIndicators() const { return m_s.value(QStringLiteral("Do
 void ShellSettings::setDockIndicators(bool on) { put(QStringLiteral("Dock/indicators"), on); }
 bool ShellSettings::dockLaunchAnimation() const { return m_s.value(QStringLiteral("Dock/launchAnimation"), true).toBool(); }
 void ShellSettings::setDockLaunchAnimation(bool on) { put(QStringLiteral("Dock/launchAnimation"), on); }
+QString ShellSettings::dockPosition() const
+{
+    const QString v = m_s.value(QStringLiteral("Dock/position")).toString();
+    return v == u"left" || v == u"right" ? v : QStringLiteral("bottom");
+}
+void ShellSettings::setDockPosition(const QString &edge)
+{
+    if (edge == u"left" || edge == u"right" || edge == u"bottom")
+        put(QStringLiteral("Dock/position"), edge);
+}
+bool ShellSettings::dockAutohide() const { return m_s.value(QStringLiteral("Dock/autohide"), false).toBool(); }
+void ShellSettings::setDockAutohide(bool on) { put(QStringLiteral("Dock/autohide"), on); }
+bool ShellSettings::dockMinimizeToApp() const { return m_s.value(QStringLiteral("Dock/minimizeToApp"), false).toBool(); }
+void ShellSettings::setDockMinimizeToApp(bool on) { put(QStringLiteral("Dock/minimizeToApp"), on); }
+bool ShellSettings::dockShowRecents() const { return m_s.value(QStringLiteral("Dock/showRecents"), true).toBool(); }
+void ShellSettings::setDockShowRecents(bool on) { put(QStringLiteral("Dock/showRecents"), on); }
+QStringList ShellSettings::dockRecents() const { return m_s.value(QStringLiteral("Dock/recents")).toStringList(); }
+void ShellSettings::setDockRecents(const QStringList &ids)
+{
+    if (ids == dockRecents() && m_s.contains(QStringLiteral("Dock/recents")))
+        return;
+    put(QStringLiteral("Dock/recents"), ids);
+}
 
 // ---------------------------------------------------------------- Notifications
 QString ShellSettings::notificationPreviews() const

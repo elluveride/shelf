@@ -8,6 +8,15 @@ Item {
     property real size: 48
     property real maxSize: size         // largest magnified size: icons decode once at this size
     property var running: null          // { appId, wlId } when the app has windows
+    // the Dock's screen edge ("bottom" | "left" | "right"): where the bubble, the running dot and the bounce go
+    property string edge: "bottom"
+    readonly property bool vertical: edge !== "bottom"
+    // unit vector pointing away from the screen edge (bounce direction, magnified icons grow this way)
+    readonly property real outX: edge === "left" ? 1 : edge === "right" ? -1 : 0
+    readonly property real outY: vertical ? 0 : -1
+    // a minimized window's own tile (Settings > Desktop & Dock > Minimize windows into application icon off):
+    // { uuid, appId (Wayland), title }; the tile shows the window's thumbnail with the app icon as a badge
+    property var window: null
     readonly property bool isRunning: running !== null
     property bool pinned: false
     // a folder in the Dock (Stacks): click opens it, the tile shows a pile of its newest items "as Stack"
@@ -25,11 +34,13 @@ Item {
     // rather than this item's own MouseArea: containsMouse could stay stuck after the pointer left a layer surface
     // (fast exits, the other screen), which left stale bubbles over several icons at once.
     property var host: null
+    // host.hoverX is the pointer's position along the Dock's axis (x for a bottom Dock, y for a side one)
     readonly property bool pointerOver: {
         if (!host || host.hoverX < 0) return false
         const p = it.mapToItem(null, 0, 0)
         void it.width   // re-check when magnification resizes the icon
-        return host.hoverX >= p.x && host.hoverX < p.x + it.width
+        const a = it.vertical ? p.y : p.x, len = it.vertical ? it.height : it.width
+        return host.hoverX >= a && host.hoverX < a + len
     }
     signal contextMenu(Item item)
     // drag (5.2): pointer position in bubbleParent (dock window) coordinates
@@ -42,10 +53,19 @@ Item {
     // magnification moves/resizes icons under the pointer: keep the bubble attached
     onSizeChanged: if (bubble.visible) bubble.place()
     onXChanged: if (bubble.visible) bubble.place()
+    onYChanged: if (bubble.visible) bubble.place()
+    // an auto-hidden Dock slides the whole shelf in under the pointer: follow it
+    Connections {
+        target: it.host
+        ignoreUnknownSignals: true
+        function onShownTChanged() { if (bubble.visible) bubble.place() }
+    }
+    // launch / attention bounce: distance from the resting place, away from the screen edge
+    property real lift: 0
 
     Rectangle {   // an open stack's tile: a glass square with a chevron pointing down at it (refs stacks-*-open)
         visible: it.stackOpen
-        x: it.size * 0.09; y: icon.y + it.size * 0.09
+        x: it.size * 0.09; y: it.size * 0.09
         width: it.size * 0.82; height: width; radius: width * 0.225
         color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.55)
         border.width: 1; border.color: Qt.rgba(1, 1, 1, Tokens.dark ? 0.22 : 0.7)
@@ -57,38 +77,72 @@ Item {
         stack: it.stack
         size: it.size
         maxSize: it.maxSize
-        y: icon.y
         opacity: icon.opacity
+        transform: Translate { x: it.outX * it.lift; y: it.outY * it.lift }
+    }
+    Item {   // minimized window: thumbnail + app badge
+        id: winTile
+        visible: it.window !== null
+        width: it.size; height: it.size
+        opacity: icon.opacity
+        transform: Translate { x: it.outX * it.lift; y: it.outY * it.lift }
+        readonly property real inset: it.size * Tokens.dockMinimizedThumbInset
+        Image {
+            id: thumb
+            x: winTile.inset; y: winTile.inset
+            width: parent.width - 2 * winTile.inset; height: width
+            fillMode: Image.PreserveAspectFit
+            asynchronous: false
+            cache: false
+            smooth: true; mipmap: true
+            source: it.window ? "image://windowthumb/" + it.window.uuid + "?" + WindowThumbs.revision : ""
+            sourceSize: Qt.size(Tokens.dockIconMax * 2, Tokens.dockIconMax * 2)
+        }
+        Rectangle {   // no thumbnail (yet): a plain window card in the glass colours
+            visible: thumb.status !== Image.Ready || thumb.implicitWidth <= 1
+            x: winTile.inset; y: winTile.inset + thumb.height * 0.12
+            width: thumb.width; height: thumb.height * 0.76; radius: Tokens.windowRadius * it.size / Tokens.dockIconMax
+            color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.6)
+            border.width: 1; border.color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.2) : Qt.rgba(0, 0, 0, 0.12)
+        }
+        AppIcon {
+            name: it.app.icon
+            size: it.size * Tokens.dockMinimizedBadge
+            maxSize: it.maxSize * Tokens.dockMinimizedBadge
+            x: parent.width - size; y: parent.height - size
+        }
     }
     AppIcon {
         id: icon
-        visible: !it.showPile && !it.stackOpen
+        visible: !it.showPile && !it.stackOpen && it.window === null
         name: it.app.icon
         size: it.size
         maxSize: it.maxSize
-        y: 0
         opacity: it.dragging ? 0 : ma.pressed ? 0.7 : 1   // the Dock draws a ghost while dragging
+        transform: Translate { x: it.outX * it.lift; y: it.outY * it.lift }
         SequentialAnimation {   // launch bounce: two hops, the second smaller (macOS)
             id: bounce
-            NumberAnimation { target: icon; property: "y"; to: -it.size * 0.45; duration: 240; easing.type: Easing.OutQuad }
-            NumberAnimation { target: icon; property: "y"; to: 0; duration: 240; easing.type: Easing.InQuad }
-            NumberAnimation { target: icon; property: "y"; to: -it.size * 0.22; duration: 180; easing.type: Easing.OutQuad }
-            NumberAnimation { target: icon; property: "y"; to: 0; duration: 180; easing.type: Easing.InQuad }
+            NumberAnimation { target: it; property: "lift"; to: it.size * 0.45; duration: 240; easing.type: Easing.OutQuad }
+            NumberAnimation { target: it; property: "lift"; to: 0; duration: 240; easing.type: Easing.InQuad }
+            NumberAnimation { target: it; property: "lift"; to: it.size * 0.22; duration: 180; easing.type: Easing.OutQuad }
+            NumberAnimation { target: it; property: "lift"; to: 0; duration: 180; easing.type: Easing.InQuad }
         }
         SequentialAnimation {
             id: bounceOnce
-            NumberAnimation { target: icon; property: "y"; to: -it.size * 0.35; duration: 220; easing.type: Easing.OutQuad }
-            NumberAnimation { target: icon; property: "y"; to: 0; duration: 220; easing.type: Easing.InQuad }
+            NumberAnimation { target: it; property: "lift"; to: it.size * 0.35; duration: 220; easing.type: Easing.OutQuad }
+            NumberAnimation { target: it; property: "lift"; to: 0; duration: 220; easing.type: Easing.InQuad }
         }
     }
     Rectangle {   // running indicator (Settings > Desktop & Dock > Show indicators for open applications)
-        visible: it.isRunning && ShellSettings.dockIndicators
+        visible: it.isRunning && ShellSettings.dockIndicators && it.window === null
         width: Tokens.dockRunningDot; height: width; radius: width / 2
-        anchors { horizontalCenter: parent.horizontalCenter; top: parent.bottom; topMargin: 2 }
+        // between the icon and the screen edge
+        x: it.edge === "left" ? -width - 2 : it.edge === "right" ? it.width + 2 : (it.width - width) / 2
+        y: it.vertical ? (it.height - height) / 2 : it.height + 2
         color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.8) : Qt.rgba(0, 0, 0, 0.7)
     }
 
-    // name bubble above the hovered icon
+    // name bubble above the hovered icon (beside it on a side Dock)
     Rectangle {
         id: bubble
         parent: it.bubbleParent
@@ -97,16 +151,24 @@ Item {
 
         // mapToItem isn't reactive (and the compiler drops dependency-only operands), so place it when it appears
         property point at
-        function place() { at = it.mapToItem(it.bubbleParent, it.width / 2, 0) }
-        x: Math.max(2, Math.min(parent.width - width - 2, at.x - width / 2))
-        y: at.y - height - 12
-        width: name.implicitWidth + 20
+        // the icon's outer edge centre (top centre on a bottom Dock)
+        function place() {
+            at = it.edge === "left" ? it.mapToItem(it.bubbleParent, it.width, it.height / 2)
+               : it.edge === "right" ? it.mapToItem(it.bubbleParent, 0, it.height / 2)
+               : it.mapToItem(it.bubbleParent, it.width / 2, 0)
+        }
+        x: it.edge === "left" ? at.x + 12 : it.edge === "right" ? at.x - width - 12
+           : Math.max(2, Math.min(parent.width - width - 2, at.x - width / 2))
+        y: it.vertical ? Math.max(2, Math.min(parent.height - height - 2, at.y - height / 2)) : at.y - height - 12
+        width: name.width + 20
         height: 26
         radius: 8
         color: Tokens.dark ? Qt.rgba(0.16, 0.16, 0.17, 0.92) : Qt.rgba(0.97, 0.97, 0.97, 0.92)
         border.width: 1
         border.color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.10)
-        Text { id: name; anchors.centerIn: parent; text: it.app.name; font: Tokens.bodyFont; color: Tokens.labelPrimary }
+        Text { id: name; anchors.centerIn: parent; text: it.window ? (it.window.title || it.app.name) : it.app.name
+               font: Tokens.bodyFont; color: Tokens.labelPrimary; elide: Text.ElideRight
+               width: Math.min(implicitWidth, 320) }
     }
 
     MouseArea {
@@ -130,6 +192,7 @@ Item {
             if (it.dragging) return
             if (m.button === Qt.RightButton || (m.modifiers & Qt.ControlModifier)) { it.contextMenu(it); return }
             const id = it.app.appId
+            if (it.window) { WindowTracker.activateWindow(it.window.uuid); return }
             if (id === "apps") { ShellState.ToggleApps(); return }
             if (it.stack) { it.stackClicked(it); return }
             if (id === "trash") { ShellState.openTrash(); return }
