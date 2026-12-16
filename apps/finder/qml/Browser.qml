@@ -288,6 +288,13 @@ Item {
             app.getInfo(e && e.targetUrl ? e.targetUrl : u)
         }
     }
+    // the drag image: the item's own icon (folder / app / document sheet with its extension), like Finder
+    function dragImage(name, isDir, appIcon) {
+        if (appIcon) return "image://appicon/" + appIcon
+        if (isDir) return "image://appicon/folder"
+        const i = name.lastIndexOf(".")
+        return "image://docicon/" + encodeURIComponent(i > 0 && i < name.length - 1 ? name.slice(i + 1).toUpperCase().slice(0, 5) : "")
+    }
     function dragUris(url) {
         return activeModel.dragUris(isSelected(url) ? selectedUrls() : [url])
     }
@@ -326,14 +333,33 @@ Item {
     // ---- view area
     readonly property real barsHeight: (FinderConfig.showPathBar ? Tokens.finderPathBarHeight : 0)
                                        + (FinderConfig.showStatusBar ? Tokens.finderStatusBarHeight : 0)
-    // search scope bar (ref -Finder-Search.png): "Search: This Mac | “Folder”"
+    // search scope bar (ref -Finder-Search.png): "Search: This Mac | “Folder”"; in the Trash, Finder's
+    // "Trash ... Empty" header instead
     Rectangle {
         id: scopeBar
-        visible: browser.searching
+        visible: browser.searching || browser.inTrash
         width: parent.width
         height: visible ? Tokens.finderScopeBarHeight : 0
         color: Tokens.finderContent
+        Text {
+            visible: !browser.searching
+            x: Tokens.finderScopePillPadX * 1.5; anchors.verticalCenter: parent.verticalCenter
+            text: "Trash"; font: Tokens.subheadlineStyleEmphasizedFont; color: Tokens.labelSecondary
+        }
+        Rectangle {
+            visible: !browser.searching
+            anchors.right: parent.right; anchors.rightMargin: Tokens.finderScopePillPadX * 1.5
+            anchors.verticalCenter: parent.verticalCenter
+            width: emptyLabel.implicitWidth + 4 * Tokens.finderScopePillPadX
+            height: emptyLabel.implicitHeight + 2 * Tokens.finderScopePillPadY
+            radius: height / 2
+            color: Tokens.settingsControl
+            opacity: FileOps.trashFull ? 1 : 0.5
+            Text { id: emptyLabel; anchors.centerIn: parent; text: "Empty"; font: Tokens.subheadlineStyleFont; color: Tokens.labelPrimary }
+            TapHandler { enabled: FileOps.trashFull; onTapped: browser.app.confirmEmptyTrash() }
+        }
         Row {
+            visible: browser.searching
             x: Tokens.finderScopePillPadX * 1.5; anchors.verticalCenter: parent.verticalCenter
             spacing: Tokens.finderScopePillPadX / 2
             Text { anchors.verticalCenter: parent.verticalCenter; text: "Search:"; font: Tokens.subheadlineStyleEmphasizedFont; color: Tokens.labelSecondary }

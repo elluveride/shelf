@@ -9,6 +9,7 @@
 #include <KIO/ApplicationLauncherJob>
 #include <KIO/CopyJob>
 #include <KIO/SimpleJob>
+#include <KRecentDocument>
 #include <KService>
 #include <KTar>
 #include <KZip>
@@ -90,8 +91,19 @@ void FileOps::open(const QString &url)
     }
     auto *job = new KIO::OpenUrlJob(u);
     job->setRunExecutables(false);
+    noteRecent(u);
     track(job, QStringLiteral("open"), url);
     job->start();
+}
+
+void FileOps::noteRecent(const QUrl &url, const QString &appDesktopName)
+{
+    if (!url.isLocalFile() || QFileInfo(url.toLocalFile()).isDir())
+        return;
+    if (appDesktopName.isEmpty())
+        KRecentDocument::add(url);
+    else
+        KRecentDocument::add(url, appDesktopName);
 }
 
 QString FileOps::rename(const QString &url, const QString &newName)
@@ -511,6 +523,8 @@ void FileOps::openWith(const QStringList &urls, const QString &appId)
         list.append(QUrl(u));
     auto *job = new KIO::ApplicationLauncherJob(s);
     job->setUrls(list);
+    for (const QUrl &u : std::as_const(list))
+        noteRecent(u, s->desktopEntryName());
     track(job, QStringLiteral("open"), urls.value(0));
     job->start();
 }

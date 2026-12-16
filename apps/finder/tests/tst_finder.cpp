@@ -9,6 +9,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUrlQuery>
+#include <KRecentDocument>
 
 #include "fileops.h"
 #include "finderconfig.h"
@@ -318,6 +319,12 @@ private Q_SLOTS:
         QCOMPARE(inner.readAll().size(), 7);
         QCOMPARE(FileOps::archiveStem(QStringLiteral("x.tar.gz")), QStringLiteral("x"));
         QCOMPARE(FileOps::archiveStem(QStringLiteral(".zip")), QStringLiteral(".zip"));
+        // opening a file from Finder adds it to Recents (the XBEL history recentlyused:/ reads)
+        // (KRecentDocument ignores files in the temp dir and paths with a hidden component, like this worktree's)
+        QTemporaryDir notTemp(QStringLiteral("/var/tmp/shelf-recent-XXXXXX"));
+        touch(notTemp.filePath(QStringLiteral("r.txt")));
+        FileOps::noteRecent(QUrl::fromLocalFile(notTemp.filePath(QStringLiteral("r.txt"))));
+        QVERIFY(KRecentDocument::recentUrls().contains(QUrl::fromLocalFile(notTemp.filePath(QStringLiteral("r.txt")))));
         // copy paths
         ops.copyPaths({url(QStringLiteral("a.txt")), url(QStringLiteral("pack"))});
         QCOMPARE(QGuiApplication::clipboard()->text(), dir.filePath(QStringLiteral("a.txt")) + u'\n' + dir.filePath(QStringLiteral("pack")));

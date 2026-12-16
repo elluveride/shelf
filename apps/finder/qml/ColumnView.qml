@@ -192,7 +192,8 @@ FocusScope {
                         Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
                         Drag.proposedAction: Qt.MoveAction
                         Drag.mimeData: ({ "text/uri-list": r.targetUrl || r.url })
-                        Drag.imageSource: r.isDir ? "image://appicon/folder" : "image://symbol/doc?c=%23808080"
+                        Drag.imageSource: cv.browser.dragImage(r.name, r.isDir, r.appIcon)
+                        Drag.imageSourceSize: Qt.size(Tokens.finderIconSize, Tokens.finderIconSize)
                     }
                     MouseArea {
                         id: ma

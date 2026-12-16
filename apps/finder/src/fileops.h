@@ -32,6 +32,8 @@ public:
 
     // Files open in their default app (KIO OpenUrlJob); "applications:/<id>" launches the app.
     Q_INVOKABLE void open(const QString &url);
+    // Recents (recentlyused:/files reads the XBEL history): files opened from Finder are added like macOS does
+    static void noteRecent(const QUrl &url, const QString &appDesktopName = {});
     // Returns the destination URL ("" if the name is invalid, unchanged or taken).
     Q_INVOKABLE QString rename(const QString &url, const QString &newName);
     Q_INVOKABLE void trash(const QStringList &urls);
