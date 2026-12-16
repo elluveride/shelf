@@ -181,6 +181,7 @@ def gen_qml(t: dict, colors: dict) -> str:
           f"    readonly property int windowOpenDuration: reduceMotion ? {m['reduceMotionCrossfadeMs']} : {m['windowOpenMs']}",
           f"    readonly property real windowScaleFrom: reduceMotion ? 1 : {m['windowScaleFrom']}",
           f"    readonly property int genieDuration: {m['genieMs']}",
+          f"    readonly property real appearScaleFrom: reduceMotion ? 1 : {m['appearScaleFrom']}",
           f"    readonly property int dockMagnificationNeighbours: {m['dockMagnificationNeighbours']}", ""]
     # Curves + durations shared by every animation (ShelfKit MotionAnimation reads these). A curve is an
     # Easing.BezierSpline list: (c1, c2, end point (1, 1)).
@@ -195,6 +196,10 @@ def gen_qml(t: dict, colors: dict) -> str:
           f"    readonly property int reorderDuration: reduceMotion ? 0 : {m['reorderMs']}",
           f"    readonly property int dockMagnifyDuration: reduceMotion ? 0 : {m['dockMagnifyMs']}",
           f"    readonly property int dockPuffDuration: {m['dockPuffMs']}",
+          f"    readonly property int appearDuration: reduceMotion ? {rm} : {m['appearMs']}",
+          f"    readonly property int dismissDuration: {m['dismissMs']}",
+          f"    readonly property int menuInDuration: {m['menuInMs']}",
+          f"    readonly property int menuOutDuration: {m['menuOutMs']}",
           f"    readonly property var dockBounceLaunch: {json.dumps(m['dockBounce']['launch'])}",
           f"    readonly property var dockBounceAttention: {json.dumps(m['dockBounce']['attention'])}",
           "    // MotionAnimation { role: ...; curve: ... }: role picks the duration, curve the easing",
@@ -206,6 +211,10 @@ def gen_qml(t: dict, colors: dict) -> str:
           "        case \"fade\": return fadeDuration",
           "        case \"reorder\": return reorderDuration",
           "        case \"dockMagnify\": return dockMagnifyDuration",
+          "        case \"appear\": return appearDuration",
+          "        case \"dismiss\": return dismissDuration",
+          "        case \"menuIn\": return menuInDuration",
+          "        case \"menuOut\": return menuOutDuration",
           "        default: return controlDuration",
           "        }",
           "    }",
@@ -400,6 +409,11 @@ def gen_cpp(t: dict, colors: dict) -> str:
           f"inline constexpr float windowOutlineOuter = {cf(wo['outer'])};",
           f"inline constexpr float windowOutlineInnerHighlight = {cf(wo['innerHighlight'])};",
           f"inline constexpr float windowOutlineDivider = {cf(wo['divider'])};",
+          "inline constexpr float motionCurveSpring[4] = {" + ", ".join(cf(x) for x in t["motion"]["curves"]["spring"]) + "};",
+          f"inline constexpr int motionSpringSettleMs = {int(t['motion']['springSettleMs'])};",
+          f"inline constexpr int motionReduceMotionCrossfadeMs = {int(t['motion']['reduceMotionCrossfadeMs'])};",
+          f"inline constexpr int motionDesktopRevealMs = {int(t['motion']['springSettleMs'])};",
+          f"inline constexpr float motionDesktopRevealPeek = {cf(t['motion']['desktopRevealPeek'])};",
           f"inline constexpr const char *fontFamilyText = \"{t['typography'].get('familyText', t['typography']['family'])}\";",
           ""]
     # metrics groups marked "$cpp": true (app layouts drawn in C++, e.g. Preview) -> <group>_<key>
@@ -436,7 +450,7 @@ def gen_kwin_motion(t: dict) -> str:
         # Not macOS: KDE's bouncing launch cursor (the Dock bounces instead), dimming a parent window behind its
         # dialog (macOS sheets don't dim) and dimming the whole screen behind authentication prompts.
         "startupfeedbackEnabled=false", "dialogparentEnabled=false", "dimscreenEnabled=false", "",
-        "[Effect-scale]", f"Duration={m['windowOpenMs']}", f"InScale={m['windowScaleFrom']}", f"OutScale={m['windowScaleFrom']}", "",
+        "[Effect-scale]", f"Duration={m['windowOpenMs']}", f"InScale={m['windowScaleFrom']}", f"OutScale={m['windowCloseScale']}", "",
         "[Effect-magiclamp]", f"AnimationDuration={m['genieMs']}", ""])
 
 

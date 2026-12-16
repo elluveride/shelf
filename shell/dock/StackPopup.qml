@@ -8,7 +8,9 @@ import ShelfShell
 Window {
     id: pop
     property var stacks: ({})                       // stack id -> FolderStack
-    readonly property FolderStack stack: ShellState.openStack !== "" ? (stacks[ShellState.openStack] || null) : null
+    readonly property FolderStack wanted: ShellState.openStack !== "" ? (stacks[ShellState.openStack] || null) : null
+    // the stack on screen: follows `wanted`, but stays through the close animation (t back to 0)
+    property FolderStack stack: null
     // Side Docks (Settings > Desktop & Dock > Position): no Fan (it rises from a bottom Dock), the panels open beside
     // the tile instead of above it; the anchor is then the tile's outer edge centre.
     readonly property string dockEdge: ShellSettings.dockPosition
@@ -28,14 +30,36 @@ Window {
         LayerShell.configure(pop, "shelf-stack", ["top", "bottom", "left", "right"], -1, "overlay", "exclusive")
         visible = Qt.binding(() => pop.stack !== null)
     }
-    onStackChanged: {
-        if (!stack) { t = 0; return }
-        stack.reload()
+    onWantedChanged: {
+        if (!shellWindowed) {   // clicks and keys go through while it closes
+            LayerShell.setInputRect(pop, wanted ? 0 : -1, wanted ? 0 : -1, wanted ? 0 : 1, wanted ? 0 : 1)   // 0x0 = whole surface
+            LayerShell.setKeyboard(pop, wanted ? "exclusive" : "none")
+        }
+        if (!wanted) { openAnim.stop(); closeAnim.restart(); return }
+        closeAnim.stop()
+        const fresh = stack !== wanted
+        stack = wanted
+        if (fresh) { t = 0; stack.reload() }
         openAnim.restart()
         keys.forceActiveFocus()
         Qt.callLater(syncBlur)
     }
-    MotionAnimation { id: openAnim; target: pop; property: "t"; from: Tokens.reduceMotion ? 1 : 0; to: 1; role: "panel" }
+    // macOS: Fan/Grid/List rise out of the tile with the spring and sink back quickly when closed
+    MotionAnimation { id: openAnim; target: pop; property: "t"; from: Tokens.reduceMotion ? 1 : pop.t; to: 1; role: "panel" }
+    MotionAnimation {
+        id: closeAnim; target: pop; property: "t"; to: 0; role: "dismiss"; curve: "easeOut"
+        onFinished: if (!pop.wanted) pop.stack = null
+    }
+    // the Grid/List glass (compositor-side) fades and zooms with its panel
+    onTChanged: Qt.callLater(pushGlass)
+    function pushGlass() {
+        const p = view === "grid" ? grid : view === "list" ? list : null
+        if (!p) return
+        // the zoom origin (grid transformOrigin): bottom centre over a bottom Dock, the Dock-side edge otherwise
+        const o = !side ? p.mapToItem(null, p.width / 2, p.height)
+                        : p.mapToItem(null, dockEdge === "left" ? 0 : p.width, p.height / 2)
+        LayerShell.setGlassMotion(pop, t, p.scale, o.x, o.y)
+    }
     onViewChanged: Qt.callLater(syncBlur)
 
     function syncBlur() {

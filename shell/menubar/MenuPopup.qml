@@ -21,11 +21,23 @@ Window {
 
     Component.onCompleted: {
         LayerShell.configure(pop, "shelf-dropdown", ["top", "bottom", "left", "right"], 0, "overlay", "exclusive")
-        visible = Qt.binding(() => pop.menu !== "")
+        visible = Qt.binding(() => motion.shown)
+    }
+    // macOS menus and context menus fade in quickly without zooming and fade out a little slower; switching between
+    // menu titles while one is open swaps the panels without a fade. The panels stay during the fade-out.
+    PanelMotion {
+        id: motion
+        window: pop
+        target: stack
+        open: pop.menu !== ""
+        inRole: "menuIn"
+        outRole: "menuOut"
+        scaleFrom: 1
+        onShownChanged: if (!shown) pop.panels = []
     }
     // Popup coordinates are relative to this surface, which starts below the menu bar.
     onMenuChanged: {
-        if (menu === "") panels = []
+        if (menu === "") return   // keep the panels for the fade-out (cleared once it is hidden)
         else if (menu === "context")
             panels = [{ items: ShellState.contextItems, x: ShellState.contextPos.x, current: -1,
                         y: ShellState.contextPos.y - Tokens.menuBarHeight, up: ShellState.contextUp,

@@ -49,24 +49,34 @@ Window {
     readonly property bool showChips: typed && category === ""
     onResultsChanged: current = 0
 
+    // macOS 27: Spotlight zooms in from the pill with the spring while fading in, and fades out quickly; its glass
+    // (drawn by shelf-glass) follows through PanelMotion. The surface stays mapped until the fade-out has finished.
+    PanelMotion {
+        id: motion
+        window: sp
+        target: stage
+        open: ShellState.spotlightOpen
+        origin: Qt.point(pill.x + pill.width / 2, pill.y + pill.height / 2)
+    }
     Component.onCompleted: {
         LayerShell.configure(sp, "shelf-spotlight", ["top", "bottom", "left", "right"], -1, "overlay", "exclusive")
-        visible = Qt.binding(() => ShellState.spotlightOpen)
+        visible = Qt.binding(() => motion.shown)
+        if (ShellState.spotlightOpen) opened()
     }
-    onVisibleChanged: {
-        if (visible) {
-            pill.text = ShellState.spotlightQuery
-            category = ""
-            pill.field.forceActiveFocus()
-            syncBlur()
-        } else {
-            Jarvis.cardOpen = false   // the exchange is kept (a pending sheet stays pending); the next open decides
-        }
+    function opened() {
+        pill.text = ShellState.spotlightQuery
+        category = ""
+        pill.field.forceActiveFocus()
     }
+    onVisibleChanged: if (visible) syncBlur()   // Qt re-creates the layer surface on every show
     onAskingChanged: syncBlur()
     Connections {
         target: ShellState
         function onSpotlightQueryChanged() { pill.text = ShellState.spotlightQuery }
+        function onSpotlightOpenChanged() {
+            if (ShellState.spotlightOpen) sp.opened()
+            else Jarvis.cardOpen = false   // the exchange is kept (a pending sheet stays pending); the next open decides
+        }
     }
     function syncBlur() {
         const r = [Qt.rect(pill.x, pill.y, pill.width, pill.height)]
@@ -76,6 +86,8 @@ Window {
     }
     onWidthChanged: syncBlur()
     onHeightChanged: syncBlur()
+    // per-frame changes (the results panel growing) land once per frame
+    function syncBlurLater() { Qt.callLater(syncBlur) }
 
     function activate(i) {
         const r = results[i]
@@ -96,6 +108,10 @@ Window {
 
     TextEdit { id: clip; visible: false }
     MouseArea { anchors.fill: parent; onPressed: ShellState.spotlightOpen = false }
+
+    Item {   // everything that zooms/fades with the open (PanelMotion target)
+    id: stage
+    anchors.fill: parent
 
     SearchPill {
         id: pill
@@ -149,7 +165,7 @@ Window {
         y: pill.y + pill.height + Tokens.spotlightPanelGap
         width: Tokens.spotlightWidth
         visible: sp.asking
-        onHeightChanged: sp.syncBlur()
+        onHeightChanged: sp.syncBlurLater()
         onVisibleChanged: sp.syncBlur()
         onAllow: { Jarvis.confirm(true); pill.field.forceActiveFocus() }
         onDeny: { Jarvis.confirm(false); pill.field.forceActiveFocus() }
@@ -164,7 +180,9 @@ Window {
         readonly property real rowsTop: sp.showChips ? Tokens.spotlightChipTop + Tokens.spotlightChipHeight + Tokens.spotlightChipRowGap
                                                      : Tokens.spotlightPanelPadding
         height: visible ? Math.min(Tokens.spotlightPanelMaxHeight, rowsTop + list.contentHeight + Tokens.spotlightPanelPadding) : 0
-        onHeightChanged: sp.syncBlur()
+        // the results area grows/shrinks smoothly as results arrive (not during the open zoom: it opens at size)
+        Behavior on height { enabled: motion.settled && panel.visible; MotionAnimation { role: "panel" } }
+        onHeightChanged: sp.syncBlurLater()
         onVisibleChanged: sp.syncBlur()
         MouseArea { anchors.fill: parent }
 
@@ -276,5 +294,6 @@ Window {
                 }
             }
         }
+    }
     }
 }

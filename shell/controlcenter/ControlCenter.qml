@@ -32,9 +32,21 @@ Window {
 
     Component.onCompleted: {
         LayerShell.configure(cc, "shelf-cc", ["top", "bottom", "left", "right"], 0, "overlay", "exclusive")
-        visible = Qt.binding(() => ShellState.controlCenterOpen)
+        visible = Qt.binding(() => motion.shown)
     }
-    onVisibleChanged: if (visible) { syncBlur(); keys.forceActiveFocus(); appear.restart() } else CCLayout.editing = false
+    // opens like a popover from its menu bar button (top right): fade + slight zoom; fades out. The tiles' glass
+    // (shelf-glass) fades and zooms with them (PanelMotion -> SetSurfaceMotion).
+    PanelMotion {
+        id: motion
+        window: cc
+        target: grid
+        open: ShellState.controlCenterOpen
+        inRole: "popover"
+        scaleFrom: Tokens.popoverScaleFrom
+        origin: Qt.point(grid.width, 0)
+        onOpenChanged: if (open) keys.forceActiveFocus(); else CCLayout.editing = false
+    }
+    onVisibleChanged: if (visible) { syncBlur(); keys.forceActiveFocus() }
     function syncBlur() {
         const rects = []
         for (let i = 0; i < grid.children.length; ++i) {
@@ -83,12 +95,6 @@ Window {
         height: (CCLayout.usedRows + (cc.editing ? Tokens.controlCenterEditEmptyRows : 1)) * cc.step
         x: cc.width - width - Tokens.controlCenterRightMargin
         y: Tokens.controlCenterTopGap
-        // the glass itself can't fade (compositor-side); content fades/scales in over it
-        ParallelAnimation {
-            id: appear
-            MotionAnimation { target: grid; property: "opacity"; from: 0; to: 1; role: "popover"; curve: "easeOut" }
-            MotionAnimation { target: grid; property: "scale"; from: Tokens.popoverScaleFrom; to: 1; role: "popover"; curve: "easeOut" }
-        }
 
         Repeater {   // edit mode: every free cell down to two rows below the last tile is an empty 64 pt slot
             model: cc.editing ? CCLayout.freeCells(CCLayout.usedRows + Tokens.controlCenterEditEmptyRows) : []

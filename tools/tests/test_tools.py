@@ -102,6 +102,7 @@ class GenTokens(unittest.TestCase):
         cp.read_string(self.gt.gen_kwin_motion(self.tokens))
         self.assertEqual(cp.get("Effect-scale", "Duration"), str(m["windowOpenMs"]))
         self.assertEqual(float(cp.get("Effect-scale", "InScale")), m["windowScaleFrom"])
+        self.assertEqual(float(cp.get("Effect-scale", "OutScale")), m["windowCloseScale"])
         self.assertEqual(cp.get("Effect-magiclamp", "AnimationDuration"), str(m["genieMs"]))
         self.assertEqual(cp.get("Plugins", "squashEnabled"), "false")   # genie replaces squash
 
