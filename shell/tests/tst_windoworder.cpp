@@ -1,4 +1,5 @@
 #include "windoworder.h"
+#include "gesturesettle.h"
 
 #include <QTest>
 
@@ -39,6 +40,15 @@ private Q_SLOTS:
     {
         QVERIFY(WindowOrder::cycle({u"a1"_s, u"x"_s}, {u"a1"_s}, false).target.isEmpty());
         QVERIFY(WindowOrder::cycle({}, {}, false).target.isEmpty());
+    }
+    void gestureSettle()
+    {
+        using S = QList<QPair<qint64, double>>;
+        QVERIFY(GestureSettle::stayOpen(S{{0, 0.5}, {10, 0.6}}, 400, 0.6));            // past halfway, at rest
+        QVERIFY(!GestureSettle::stayOpen(S{{0, 0.2}, {10, 0.3}}, 400, 0.3));           // short, at rest
+        QVERIFY(GestureSettle::stayOpen(S{{100, 0.1}, {115, 0.3}}, 120, 0.3));        // flick open (13/s)
+        QVERIFY(!GestureSettle::stayOpen(S{{100, 0.9}, {115, 0.7}}, 120, 0.7));       // flick back
+        QVERIFY(!GestureSettle::stayOpen(S{{100, 0.1}, {115, 0.3}}, 400, 0.3));       // rested before lifting
     }
     void unhideBringsMostRecentLast()
     {

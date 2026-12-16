@@ -1,4 +1,5 @@
 #pragma once
+#include <QElapsedTimer>
 #include <QObject>
 #include <QPointF>
 #include <QVariantList>
@@ -21,6 +22,10 @@ class ShellState : public QObject
     Q_PROPERTY(bool controlCenterOpen READ controlCenterOpen WRITE setControlCenterOpen NOTIFY controlCenterOpenChanged)
     Q_PROPERTY(bool switcherOpen READ switcherOpen NOTIFY switcherChanged)
     Q_PROPERTY(bool appsOpen READ appsOpen WRITE setAppsOpen NOTIFY appsOpenChanged)
+    // Apps follows a touchpad pinch (thumb + three fingers) 1:1 while appsTracking; appsProgress 0 closed .. 1 open
+    // (shelf-glass ShellGesture). On release appsOpen settles by flick or halfway and the spring takes over.
+    Q_PROPERTY(bool appsTracking READ appsTracking NOTIFY appsGestureChanged)
+    Q_PROPERTY(qreal appsProgress READ appsProgress NOTIFY appsGestureChanged)
     // category to show when the Apps view opens (harness: --open apps:<category>); "" = all apps
     Q_PROPERTY(QString appsCategory READ appsCategory WRITE setAppsCategory NOTIFY appsCategoryChanged)
     Q_PROPERTY(int switcherIndex READ switcherIndex WRITE setSwitcherIndex NOTIFY switcherChanged)
@@ -69,6 +74,8 @@ public:
     bool notificationCenterOpen() const { return m_nc; }
     bool switcherOpen() const { return m_switcher; }
     bool appsOpen() const { return m_apps; }
+    bool appsTracking() const { return m_appsTracking; }
+    qreal appsProgress() const { return m_appsProgress; }
     void setAppsOpen(bool v) { if (v != m_apps) { if (v) CloseAll(); m_apps = v; Q_EMIT appsOpenChanged(); } }
     QString appsCategory() const { return m_appsCategory; }
     void setAppsCategory(const QString &c) { if (c != m_appsCategory) { m_appsCategory = c; Q_EMIT appsCategoryChanged(); } }
@@ -189,6 +196,7 @@ Q_SIGNALS:
     void stackRequested(const QString &id);
     void switcherChanged();
     void appsOpenChanged();
+    void appsGestureChanged();
     void switcherCommitted(int index);   // QML maps the index to an app and activates it
     void menuAtRequested(int index);
     // Media keys (registered with KGlobalAccel; QML applies them to SystemStatus and shows the HUD)
@@ -204,8 +212,14 @@ Q_SIGNALS:
 private Q_SLOTS:
     void onGlassQualityChanged(int quality);
     void onDesktopRevealedChanged(bool revealed);
+    void onShellGesture(const QString &kind, double progress, bool ended);
 
 private:
+    bool m_appsTracking = false;
+    qreal m_appsProgress = 0;
+    QString m_appsGestureRole;                 // "open" | "close" | "" while a pinch/spread runs
+    QList<QPair<qint64, qreal>> m_appsSamples; // [ms, progress] of the last 80 ms (release velocity)
+    QElapsedTimer m_gestureClock;
     void watchGlass();
     void setGlassQuality(int q);
     bool m_glassOff = false;

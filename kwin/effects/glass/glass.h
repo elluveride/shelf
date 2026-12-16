@@ -110,6 +110,8 @@ public Q_SLOTS:
 Q_SIGNALS:
     void QualityChanged(int quality);
     void DesktopRevealedChanged(bool revealed);
+    // touchpad gesture the shell follows 1:1 (shellgestures.h): progress 0..1, ended = fingers lifted / cancelled
+    void ShellGesture(const QString &kind, double progress, bool ended);
 
 private:
     friend class ShelfGlassEffect;

@@ -30,6 +30,7 @@
 #include "apps.h"
 #include "settings.h"
 #include "windows.h"
+#include "gesturesettle.h"
 #include "assetpaths.h"
 
 static bool s_demo = false;
@@ -617,6 +618,8 @@ void ShellState::watchGlass()
     bus.connect(service, path, iface, QStringLiteral("QualityChanged"), this, SLOT(onGlassQualityChanged(int)));
     bus.connect(service, path, iface, QStringLiteral("DesktopRevealedChanged"), this,
                 SLOT(onDesktopRevealedChanged(bool)));
+    bus.connect(service, path, iface, QStringLiteral("ShellGesture"), this,
+                SLOT(onShellGesture(QString,double,bool)));
     QDBusMessage get = QDBusMessage::createMethodCall(service, path, QStringLiteral("org.freedesktop.DBus.Properties"),
                                                       QStringLiteral("Get"));
     get << iface << QStringLiteral("Quality");
@@ -630,6 +633,57 @@ void ShellState::watchGlass()
 }
 
 void ShellState::onGlassQualityChanged(int quality) { setGlassQuality(quality); }
+
+// Pinch with thumb + three fingers opens Apps, spread closes it, both 1:1; a spread with Apps closed reveals the
+// desktop on release (IDEA.md 5.11).
+void ShellState::onShellGesture(const QString &kind, double progress, bool ended)
+{
+    if (!m_gestureClock.isValid())
+        m_gestureClock.start();
+    if (m_appsGestureRole.isEmpty() && !ended) {
+        if (kind == u"apps-pinch" && !m_apps)
+            m_appsGestureRole = QStringLiteral("open");
+        else if (kind == u"spread" && m_apps)
+            m_appsGestureRole = QStringLiteral("close");
+        else if (kind == u"spread")
+            m_appsGestureRole = QStringLiteral("desktop");
+        else
+            return;
+        m_appsSamples.clear();
+    }
+    if (m_appsGestureRole == u"desktop") {
+        if (ended) {
+            m_appsGestureRole.clear();
+            if (progress >= 0.5)
+                setDesktopRevealed(!m_desktopRevealed);
+        }
+        return;
+    }
+    if (m_appsGestureRole.isEmpty())
+        return;
+    const qint64 now = m_gestureClock.elapsed();
+    if (!ended) {
+        m_appsProgress = std::clamp(m_appsGestureRole == u"open" ? progress : 1.0 - progress, 0.0, 1.0);
+        m_appsSamples << qMakePair(now, double(m_appsProgress));
+        while (m_appsSamples.size() > 1 && now - m_appsSamples.first().first > 80)
+            m_appsSamples.removeFirst();
+        if (!m_appsTracking) {
+            CloseAll();
+            m_appsTracking = true;
+        }
+        Q_EMIT appsGestureChanged();
+        return;
+    }
+    const bool stay = GestureSettle::stayOpen(m_appsSamples, now, m_appsProgress);
+    m_appsGestureRole.clear();
+    m_appsSamples.clear();
+    if (stay != m_apps) {   // without CloseAll: nothing else opened during the gesture
+        m_apps = stay;
+        Q_EMIT appsOpenChanged();
+    }
+    m_appsTracking = false;
+    Q_EMIT appsGestureChanged();
+}
 
 void ShellState::onDesktopRevealedChanged(bool revealed)
 {

@@ -24,7 +24,20 @@ QtObject {
     property bool passInput: true
     property string keyboard: "exclusive"
 
-    readonly property bool shown: open || closeAnim.running
+    // Gesture tracking (Apps pinch): while `tracking`, opacity/zoom follow trackProgress (0 closed .. 1 open) 1:1 with
+    // no animation; when it ends the open/close motion continues from wherever the fingers left it.
+    property bool tracking: false
+    property real trackProgress: 0
+    onTrackProgressChanged: if (tracking) follow()
+    onTrackingChanged: {
+        if (tracking) { openAnim.stop(); closeAnim.stop(); follow(); return }
+        if (open) openAnim.restart(); else closeAnim.restart()
+    }
+    function follow() {
+        opacity = trackProgress
+        zoom = scaleFrom + (1 - scaleFrom) * trackProgress
+    }
+    readonly property bool shown: open || closeAnim.running || tracking
     readonly property bool settled: open && !openAnim.running
     property real opacity: open ? 1 : 0
     property real zoom: 1

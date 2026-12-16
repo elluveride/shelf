@@ -22,6 +22,7 @@
 #include "desktopreveal.h"
 #include "devinput.h"
 #include "hotcorners.h"
+#include "shellgestures.h"
 
 #include "shelf_tokens.h"
 
@@ -157,6 +158,7 @@ ShelfGlassEffect::ShelfGlassEffect()
     QDBusConnection::sessionBus().registerObject(QStringLiteral("/ShelfFrames"), new FramesDBus(this),
                                                  QDBusConnection::ExportAllSlots);
     m_hotCorners = new HotCorners(this, m_dbus->m_reveal);
+    new ShellGestures(m_dbus, this);
     if (DevInputDBus::enabled())
         QDBusConnection::sessionBus().registerObject(QStringLiteral("/ShelfDevInput"), new DevInputDBus(this),
                                                      QDBusConnection::ExportAllSlots);

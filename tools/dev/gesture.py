@@ -26,6 +26,9 @@ def dev():
     return iface("/ShelfDevInput", "org.shelf.DevInput")
 
 
+IDLE_MS = 100
+
+
 def summarize(stats: dict) -> str:
     out = []
     for o in stats["outputs"]:
@@ -34,12 +37,15 @@ def summarize(stats: dict) -> str:
             out.append(f"{o['name']}: no frames")
             continue
         period = 1000.0 / o["refreshHz"] if o["refreshHz"] else statistics.median(iv)
-        late = sum(1 for d in iv if d > period * 1.5)
-        s = sorted(iv)
+        # KWin presents only when something changed: gaps over IDLE_MS are idle time between animations, not drops
+        idle = [d for d in iv if d > IDLE_MS]
+        busy = [d for d in iv if d <= IDLE_MS] or iv
+        late = sum(1 for d in busy if d > period * 1.5)
+        s = sorted(busy)
         p95 = s[min(len(s) - 1, int(len(s) * 0.95))]
-        out.append(f"{o['name']} @{o['refreshHz']:.1f} Hz: {len(iv)} intervals, median {statistics.median(iv):.2f} ms, "
-                   f"p95 {p95:.2f} ms, max {max(iv):.2f} ms, missed vblanks {late} "
-                   f"({100.0 * late / len(iv):.1f}%), fps {1000.0 / statistics.mean(iv):.1f}")
+        out.append(f"{o['name']} @{o['refreshHz']:.1f} Hz: {len(busy)} animated intervals ({len(idle)} idle gaps), "
+                   f"median {statistics.median(busy):.2f} ms, p95 {p95:.2f} ms, max {max(busy):.2f} ms, "
+                   f"missed vblanks {late} ({100.0 * late / len(busy):.1f}%), fps {1000.0 / statistics.mean(busy):.1f}")
     return "\n".join(out)
 
 

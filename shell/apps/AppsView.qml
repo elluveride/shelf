@@ -20,7 +20,7 @@ Window {
     // computed when the view opens, not at shell startup
     readonly property var apps: {
         AppsModel.count
-        if (!ShellState.appsOpen) return []
+        if (!ShellState.appsOpen && !ShellState.appsTracking) return []
         return AppsModel.all().slice().sort((a, b) => a.name.localeCompare(b.name))
     }
     readonly property var categoryOrder: ["Utilities", "Productivity & Finance", "Creativity", "Information & Reading", "Social",
@@ -65,6 +65,8 @@ Window {
         inRole: "panel"
         scaleFrom: Tokens.reduceMotion ? 1 : 0.98
         origin: Qt.point(av.width / 2, av.blockTop)
+        tracking: ShellState.appsTracking          // thumb + three fingers pinch, 1:1 (IDEA.md 5.11)
+        trackProgress: ShellState.appsProgress
         onOpenChanged: if (open) av.opened()
     }
     onVisibleChanged: if (visible) syncBlur()

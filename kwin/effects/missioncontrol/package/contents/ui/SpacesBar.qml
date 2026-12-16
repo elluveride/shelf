@@ -51,7 +51,8 @@ Item {
             sourceSize: Qt.size(Math.round(bar.screenW / bar.tk.bandDownscale), Math.round(bar.screenH / bar.tk.bandDownscale))
             smooth: true
             asynchronous: true
-            layer.enabled: true
+            // only Light lifts saturation; Dark (0) would be an identity pass, an extra offscreen layer for nothing
+            layer.enabled: (bar.tk.dark ? bar.tk.bandSaturationDark : bar.tk.bandSaturationLight) !== 0
             layer.effect: MultiEffect {
                 saturation: bar.tk.dark ? bar.tk.bandSaturationDark : bar.tk.bandSaturationLight
             }

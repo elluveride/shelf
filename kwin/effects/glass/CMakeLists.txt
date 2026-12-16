@@ -6,7 +6,7 @@ find_package(KWin REQUIRED)
 find_package(KDecoration3 REQUIRED)
 find_package(KF6 REQUIRED COMPONENTS Config CoreAddons)
 
-add_library(shelf-glass MODULE main.cpp glass.cpp desktopreveal.cpp devinput.cpp hotcorners.cpp glass.qrc)
+add_library(shelf-glass MODULE main.cpp glass.cpp desktopreveal.cpp devinput.cpp hotcorners.cpp shellgestures.cpp glass.qrc)
 add_dependencies(shelf-glass shelf_tokens)
 target_include_directories(shelf-glass PRIVATE ${SHELF_GEN_DIR}/cpp)
 target_link_libraries(shelf-glass PRIVATE KWin::kwin KDecoration3::KDecoration KF6::ConfigCore Qt6::DBus)
