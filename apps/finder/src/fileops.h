@@ -82,6 +82,10 @@ public:
     // Finder tags, stored like KDE/Baloo do (xattr user.xdg.tags, comma separated) so tags:/ lists them.
     Q_INVOKABLE QStringList tags(const QString &url) const;
     Q_INVOKABLE void setTag(const QStringList &urls, const QString &tag, bool on);
+    // Get Info: Locked (no write permission for anyone) and Comments (xattr user.xdg.comment, Baloo's key)
+    Q_INVOKABLE bool setLocked(const QString &url, bool locked);
+    Q_INVOKABLE QString comment(const QString &url) const;
+    Q_INVOKABLE void setComment(const QString &url, const QString &text);
 
     // move (true) or copy for a drop of `src` into `destDir` (macOS rules, see class comment); public for tests
     static bool dropMoves(const QUrl &src, const QUrl &destDir, int modifiers);

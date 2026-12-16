@@ -10,7 +10,14 @@ Window {
     id: w
     required property string url
     required property var app
-    readonly property var info: FileOps.info(url)
+    property var info: FileOps.info(url)
+    property var tags: FileOps.tags(url)
+    function refresh() { info = FileOps.info(url); tags = FileOps.tags(url) }
+    Connections {
+        target: FileOps
+        function onTagsChanged() { w.tags = FileOps.tags(w.url) }
+        function onFinished(what, u) { if (what === "rename" && u === w.url) w.refresh() }
+    }
     property string folderSize: ""
     width: Tokens.finderInfoWidth
     height: Math.min(Screen.height - 80, col.implicitHeight + Tokens.titleBandPlain + 8)
@@ -20,6 +27,7 @@ Window {
     x: 40; y: 60
 
     Component.onCompleted: if (info.isDir) FileOps.folderSize(url)
+    onClosing: if (commentField.activeFocus) FileOps.setComment(url, commentField.text)
     Connections {
         target: FileOps
         function onFolderSizeReady(u, bytes, files) {
@@ -102,15 +110,30 @@ Window {
                     }
                     Text {
                         x: hicon.x + hicon.width + 10; y: 32
+                        width: parent.width - x - 12
+                        elide: Text.ElideRight
                         text: "Modified: " + (w.info.modified || "--")
                         font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary
                     }
                 }
-                Rectangle {   // tags field
-                    x: 6; width: parent.width - 12; height: 32
-                    color: "transparent"
-                    border.width: 1; border.color: Tokens.separator
-                    Text { x: 6; y: 6; text: "Add Tags\u2026"; font: Tokens.subheadlineStyleFont; color: Tokens.labelTertiary }
+                Row {   // tags: click a colour to add/remove it (xattr user.xdg.tags, like the toolbar Tags menu)
+                    x: 12; height: 28; spacing: 8
+                    visible: w.url.startsWith("file:")
+                    Repeater {
+                        model: [["Red", Tokens.finderTagRed], ["Orange", Tokens.finderTagOrange], ["Yellow", Tokens.finderTagYellow],
+                                ["Green", Tokens.finderTagGreen], ["Blue", Tokens.finderTagBlue], ["Purple", Tokens.finderTagPurple],
+                                ["Gray", Tokens.finderTagGray]]
+                        Rectangle {
+                            required property var modelData
+                            readonly property bool on: w.tags.indexOf(modelData[0]) >= 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Tokens.finderTagDot + 6; height: width; radius: width / 2
+                            color: on ? modelData[1] : "transparent"
+                            border.width: 2; border.color: modelData[1]
+                            SFSymbol { visible: parent.on; anchors.centerIn: parent; name: "checkmark"; pointSize: 7; color: "white" }
+                            TapHandler { onTapped: FileOps.setTag([w.url], parent.modelData[0], !parent.on) }
+                        }
+                    }
                 }
                 Item { width: 1; height: 4 }
                 InfoSection {
@@ -118,12 +141,57 @@ Window {
                     expanded: true
                     rows: [["Kind:", w.info.kind], ["Size:", w.info.isDir ? (w.folderSize || "Calculating\u2026") : w.info.sizeText],
                            ["Where:", w.info.where], ["Created:", w.info.created], ["Modified:", w.info.modified]]
-                    checks: [["Stationery pad", false], ["Locked", !!w.info.locked]]
+                    checks: [["Locked", !!w.info.locked, w.url.startsWith("file:") ? () => { FileOps.setLocked(w.url, !w.info.locked); w.refresh() } : null]]
                 }
-                InfoSection { title: "More Info:"; rows: [["Last opened:", "--"]] }
-                InfoSection { title: "Name & Extension:"; rows: [["Name:", w.info.name]] }
-                InfoSection { title: "Comments:"; rows: [] }
-                InfoSection { title: "Open with:"; rows: [["Kind:", w.info.mime]] }
+                InfoSection { title: "More Info:"; rows: [["Last opened:", w.info.lastOpened || "--"]] }
+                InfoSection {
+                    title: "Name & Extension:"
+                    rows: []
+                    Rectangle {   // rename here (Return), like Finder's Name & Extension field
+                        x: 14; width: parent.width - 28; height: nameField.contentHeight + 8
+                        color: Tokens.finderField
+                        border.width: 1; border.color: nameField.activeFocus ? Tokens.accent : Tokens.separator
+                        radius: 4
+                        TextInput {
+                            id: nameField
+                            anchors.fill: parent; anchors.margins: 4
+                            text: w.info.name || ""
+                            readOnly: !w.info.writable
+                            font: Tokens.caption1StyleFont; color: Tokens.labelPrimary
+                            selectionColor: Tokens.accent; selectedTextColor: "white"
+                            clip: true
+                            onAccepted: {
+                                const dest = FileOps.rename(w.url, text)
+                                if (dest !== "") w.url = dest
+                                else text = w.info.name || ""
+                            }
+                            Keys.onEscapePressed: { text = w.info.name || ""; focus = false }
+                        }
+                    }
+                    Item { width: 1; height: 6 }
+                }
+                InfoSection {
+                    title: "Comments:"
+                    rows: []
+                    Rectangle {
+                        x: 14; width: parent.width - 28; height: Math.max(44, commentField.contentHeight + 8)
+                        color: Tokens.finderField
+                        border.width: 1; border.color: commentField.activeFocus ? Tokens.accent : Tokens.separator
+                        radius: 4
+                        TextEdit {
+                            id: commentField
+                            anchors.fill: parent; anchors.margins: 4
+                            text: FileOps.comment(w.url)
+                            readOnly: !w.url.startsWith("file:")
+                            wrapMode: TextEdit.Wrap
+                            font: Tokens.caption1StyleFont; color: Tokens.labelPrimary
+                            selectionColor: Tokens.accent; selectedTextColor: "white"
+                            onActiveFocusChanged: if (!activeFocus) FileOps.setComment(w.url, text)
+                        }
+                    }
+                    Item { width: 1; height: 6 }
+                }
+                InfoSection { title: "Open with:"; visible: !w.info.isDir; rows: [["Default:", w.info.defaultApp || "--"]] }
                 InfoSection {
                     title: "Preview:"
                     expanded: !!w.info.thumbable

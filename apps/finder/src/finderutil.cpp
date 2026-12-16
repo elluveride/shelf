@@ -110,8 +110,10 @@ QString displayName(const QUrl &url, const QString &home)
         return QStringLiteral("Applications");
     if (scheme == u"recentlyused")
         return QStringLiteral("Recents");
-    if (scheme == u"network")
+    if (scheme == u"network" || (scheme == u"remote" && url.path().size() <= 1))   // remote:/ stands in for network:/
         return QStringLiteral("Network");
+    if (scheme == u"tags" && url.path().size() > 1)
+        return url.path().mid(1);   // a tag smart folder: "Red"
     if (scheme == u"filenamesearch")
         return QStringLiteral("Searching");
     if (url.isLocalFile()) {

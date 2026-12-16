@@ -553,6 +553,12 @@ QVariantMap FileOps::info(const QString &url) const
     m.insert(QStringLiteral("url"), url);
     m.insert(QStringLiteral("permissions"), it.permissionsString());
     m.insert(QStringLiteral("owner"), it.user());
+    m.insert(QStringLiteral("writable"), u.isLocalFile() && QFileInfo(fi.absolutePath()).isWritable());
+    m.insert(QStringLiteral("lastOpened"), fi.exists() ? FinderUtil::formatLongDate(fi.lastRead()) : QString());
+    if (!it.isDir()) {
+        const KService::Ptr app = KApplicationTrader::preferredService(it.mimetype());
+        m.insert(QStringLiteral("defaultApp"), app ? app->name() : QString());
+    }
     return m;
 }
 
@@ -662,6 +668,52 @@ void FileOps::quickLook(const QStringList &urls, int index)
 }
 
 static const char kTagsAttr[] = "user.xdg.tags";
+static const char kCommentAttr[] = "user.xdg.comment";
+
+bool FileOps::setLocked(const QString &url, bool locked)
+{
+    const QUrl u(url);
+    if (!u.isLocalFile())
+        return false;
+    QFile f(u.toLocalFile());
+    QFileDevice::Permissions p = f.permissions();
+    const auto writeBits = QFileDevice::WriteOwner | QFileDevice::WriteUser | QFileDevice::WriteGroup | QFileDevice::WriteOther;
+    if (locked)
+        p &= ~writeBits;
+    else
+        p |= QFileDevice::WriteOwner | QFileDevice::WriteUser;
+    if (!f.setPermissions(p)) {
+        Q_EMIT failed(QStringLiteral("\u201c%1\u201d couldn\u2019t be %2.").arg(u.fileName(), locked ? QStringLiteral("locked") : QStringLiteral("unlocked")));
+        return false;
+    }
+    return true;
+}
+
+QString FileOps::comment(const QString &url) const
+{
+    const QUrl u(url);
+    if (!u.isLocalFile())
+        return {};
+    const QByteArray path = QFile::encodeName(u.toLocalFile());
+    char buf[4096];
+    const ssize_t n = getxattr(path.constData(), kCommentAttr, buf, sizeof buf);
+    return n > 0 ? QString::fromUtf8(buf, n) : QString();
+}
+
+void FileOps::setComment(const QString &url, const QString &text)
+{
+    const QUrl u(url);
+    if (!u.isLocalFile() || text == comment(url))
+        return;
+    const QByteArray path = QFile::encodeName(u.toLocalFile());
+    if (text.isEmpty()) {
+        removexattr(path.constData(), kCommentAttr);
+        return;
+    }
+    const QByteArray v = text.toUtf8();
+    if (setxattr(path.constData(), kCommentAttr, v.constData(), size_t(v.size()), 0) != 0)
+        Q_EMIT failed(QStringLiteral("The comment for \u201c%1\u201d couldn\u2019t be saved.").arg(u.fileName()));
+}
 
 QStringList FileOps::tags(const QString &url) const
 {

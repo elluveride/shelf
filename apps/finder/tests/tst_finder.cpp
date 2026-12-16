@@ -108,6 +108,7 @@ private Q_SLOTS:
         QCOMPARE(resolveGoTo(QStringLiteral("trash:/"), cwd, QStringLiteral("/home/u")), QUrl(QStringLiteral("trash:/")));
         QVERIFY(!resolveGoTo(QStringLiteral("  "), cwd, QStringLiteral("/home/u")).isValid());
         QCOMPARE(displayName(QUrl(QStringLiteral("trash:/")), QStringLiteral("/home/u")), QStringLiteral("Trash"));
+        QCOMPARE(displayName(QUrl(QStringLiteral("remote:/")), QStringLiteral("/home/u")), QStringLiteral("Network"));
         QCOMPARE(displayName(QUrl::fromLocalFile(QStringLiteral("/home/u")), QStringLiteral("/home/u")), QStringLiteral("u"));
         QCOMPARE(displayName(QUrl::fromLocalFile(QStringLiteral("/")), QStringLiteral("/home/u")), QStringLiteral("Computer"));
         const auto chain = pathChain(QUrl::fromLocalFile(QStringLiteral("/home/u/Documents")));
