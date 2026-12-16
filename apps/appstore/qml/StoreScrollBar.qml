@@ -13,7 +13,7 @@ C.ScrollBar {
         radius: width / 2
         color: Tokens.appStoreScrollThumbColor
         opacity: sb.active || sb.hovered ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Tokens.appStoreFadeMs } }
+        Behavior on opacity { MotionAnimation { duration: Tokens.appStoreFadeMs; curve: "easeInOut" } }
     }
     background: Item {}
 }

@@ -84,7 +84,7 @@ Window {
         boundsBehavior: Flickable.DragOverBounds
         interactive: !nc.reordering     // a widget drag must not scroll the column
         onContentYChanged: nc.syncBlur()
-        NumberAnimation on x { id: slide; running: false; from: nc.width; to: nc.width - flick.width - 11; duration: 220; easing.type: Easing.OutCubic }
+        MotionAnimation on x { id: slide; running: false; from: Tokens.reduceMotion ? to : nc.width; to: nc.width - flick.width - 11; role: "panel" }
         onXChanged: nc.syncBlur()
 
         Column {
@@ -143,7 +143,7 @@ Window {
                         uid: modelData.uid; config: modelData.config || ({})
                         z: reorderDrag.active ? 2 : 1
                         scale: reorderDrag.active ? Tokens.widgetsDragScale : 1
-                        Behavior on scale { NumberAnimation { duration: Tokens.popoverDuration } }
+                        Behavior on scale { MotionAnimation { role: "popover"; curve: "easeOut" } }
                         transform: Translate { id: reorderShift }
                         DragHandler {
                             id: reorderDrag

@@ -86,8 +86,8 @@ Window {
         // the glass itself can't fade (compositor-side); content fades/scales in over it
         ParallelAnimation {
             id: appear
-            NumberAnimation { target: grid; property: "opacity"; from: 0; to: 1; duration: Tokens.popoverDuration; easing.type: Easing.OutCubic }
-            NumberAnimation { target: grid; property: "scale"; from: Tokens.popoverScaleFrom; to: 1; duration: Tokens.popoverDuration; easing.type: Easing.OutCubic }
+            MotionAnimation { target: grid; property: "opacity"; from: 0; to: 1; role: "popover"; curve: "easeOut" }
+            MotionAnimation { target: grid; property: "scale"; from: Tokens.popoverScaleFrom; to: 1; role: "popover"; curve: "easeOut" }
         }
 
         Repeater {   // edit mode: every free cell down to two rows below the last tile is an empty 64 pt slot

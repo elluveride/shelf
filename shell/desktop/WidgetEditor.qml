@@ -89,8 +89,8 @@ Window {
         height: Tokens.widgetsEditorHeight
         scale: 1
         transformOrigin: Item.Left
-        NumberAnimation { id: pop; target: panel; property: "scale"; from: 0.94; to: 1
-                          duration: Tokens.popoverDuration; easing.type: Easing.OutCubic }
+        MotionAnimation { id: pop; target: panel; property: "scale"; from: Tokens.reduceMotion ? 1 : 0.94; to: 1
+                          role: "panel" }
         Keys.onEscapePressed: ed.done()
 
         Glass { anchors.fill: parent; radius: Tokens.widgetsEditorRadius }

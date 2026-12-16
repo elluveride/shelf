@@ -19,7 +19,7 @@ Item {
         anchors.fill: parent
         radius: height / 2
         color: sw.checked ? Tokens.accent : Tokens.settingsControl
-        Behavior on color { ColorAnimation { duration: Tokens.popoverDuration } }
+        Behavior on color { MotionColorAnimation { role: "control" } }
     }
     FocusRing { target: sw }
     Rectangle {
@@ -32,7 +32,7 @@ Item {
         color: Tokens.settingsKnob
         border.width: 1
         border.color: Tokens.settingsKnobStroke
-        Behavior on x { NumberAnimation { duration: Tokens.popoverDuration; easing.type: Easing.OutCubic } }
+        Behavior on x { MotionAnimation { role: "control"; curve: "easeOut" } }
     }
     TapHandler {
         enabled: sw.enabled

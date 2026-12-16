@@ -34,7 +34,7 @@ Item {
             asynchronous: true
             sourceSize.width: width * 2
             opacity: status === Image.Ready ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Tokens.appStoreFadeMs } }
+            Behavior on opacity { MotionAnimation { duration: Tokens.appStoreFadeMs; curve: "easeInOut" } }
         }
         Rectangle {   // scrim behind the text (left to right)
             anchors.fill: parent

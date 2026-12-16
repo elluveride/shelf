@@ -87,7 +87,7 @@ Window {
         anchors.fill: parent
         radius: Tokens.setupAssistantRadius
         color: Tokens.setupAssistantCard
-        Behavior on color { ColorAnimation { duration: Tokens.popoverDuration } }
+        Behavior on color { MotionColorAnimation { role: "fade" } }
 
         DragHandler {   // the card moves like a window (it has no title bar)
             target: null
@@ -139,7 +139,7 @@ Window {
             height: parent.height - y - Tokens.setupAssistantFooterHeight
             source: Qt.resolvedUrl(win.pages[win.index].file)
             onLoaded: fadeIn.restart()
-            NumberAnimation { id: fadeIn; target: loader.item; property: "opacity"; from: 0; to: 1; duration: Tokens.popoverDuration * 1.5; easing.type: Easing.OutCubic }
+            MotionAnimation { id: fadeIn; target: loader.item; property: "opacity"; from: 0; to: 1; role: "fade"; curve: "easeOut" }
         }
 
         // footer: page dots, Back, Continue

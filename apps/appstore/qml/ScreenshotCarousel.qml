@@ -18,7 +18,7 @@ Item {
         clip: true
         model: carousel.shots
         cacheBuffer: width   // the next couple of screenshots start loading before they scroll in
-        Behavior on contentX { enabled: !list.moving; NumberAnimation { duration: Tokens.appStoreCarouselMs; easing.type: Easing.OutCubic } }
+        Behavior on contentX { enabled: !list.moving; MotionAnimation { duration: Tokens.appStoreCarouselMs } }
         delegate: Rectangle {
             id: tile
             required property var modelData
@@ -39,7 +39,7 @@ Item {
                 smooth: true
                 mipmap: true
                 opacity: status === Image.Ready ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: Tokens.appStoreFadeMs } }
+                Behavior on opacity { MotionAnimation { duration: Tokens.appStoreFadeMs; curve: "easeInOut" } }
             }
             Rectangle {   // hairline frame, like the App Store's screenshot cards
                 anchors.fill: parent

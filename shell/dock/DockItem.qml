@@ -122,15 +122,15 @@ Item {
         transform: Translate { x: it.outX * it.lift; y: it.outY * it.lift }
         SequentialAnimation {   // launch bounce: two hops, the second smaller (macOS)
             id: bounce
-            NumberAnimation { target: it; property: "lift"; to: it.size * 0.45; duration: 240; easing.type: Easing.OutQuad }
-            NumberAnimation { target: it; property: "lift"; to: 0; duration: 240; easing.type: Easing.InQuad }
-            NumberAnimation { target: it; property: "lift"; to: it.size * 0.22; duration: 180; easing.type: Easing.OutQuad }
-            NumberAnimation { target: it; property: "lift"; to: 0; duration: 180; easing.type: Easing.InQuad }
+            MotionAnimation { target: it; property: "lift"; to: it.size * Tokens.dockBounceLaunch[0][0]; duration: Tokens.dockBounceLaunch[0][1]; curve: "ballisticUp" }
+            MotionAnimation { target: it; property: "lift"; to: 0; duration: Tokens.dockBounceLaunch[0][1]; curve: "ballisticDown" }
+            MotionAnimation { target: it; property: "lift"; to: it.size * Tokens.dockBounceLaunch[1][0]; duration: Tokens.dockBounceLaunch[1][1]; curve: "ballisticUp" }
+            MotionAnimation { target: it; property: "lift"; to: 0; duration: Tokens.dockBounceLaunch[1][1]; curve: "ballisticDown" }
         }
         SequentialAnimation {
             id: bounceOnce
-            NumberAnimation { target: it; property: "lift"; to: it.size * 0.35; duration: 220; easing.type: Easing.OutQuad }
-            NumberAnimation { target: it; property: "lift"; to: 0; duration: 220; easing.type: Easing.InQuad }
+            MotionAnimation { target: it; property: "lift"; to: it.size * Tokens.dockBounceAttention[0][0]; duration: Tokens.dockBounceAttention[0][1]; curve: "ballisticUp" }
+            MotionAnimation { target: it; property: "lift"; to: 0; duration: Tokens.dockBounceAttention[0][1]; curve: "ballisticDown" }
         }
     }
     Rectangle {   // running indicator (Settings > Desktop & Dock > Show indicators for open applications)

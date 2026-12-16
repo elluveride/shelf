@@ -61,7 +61,7 @@ Item {
                 y: root.topReach
                 width: root.d; height: root.d; radius: root.d / 2
                 scale: tap.containsMouse && !light.disabled ? Tokens.trafficLightHoverScale : 1
-                Behavior on scale { NumberAnimation { duration: tap.containsMouse ? Tokens.trafficLightHoverInMs : Tokens.trafficLightHoverOutMs } }
+                Behavior on scale { MotionAnimation { duration: tap.containsMouse ? Tokens.trafficLightHoverInMs : Tokens.trafficLightHoverOutMs; curve: "easeOut" } }
                 gradient: Gradient {
                     GradientStop { position: 0; color: light.lit ? light.modelData.top : light.offTop }
                     GradientStop { position: root.stops[0]; color: light.lit ? light.modelData.top : light.offTop }

@@ -37,7 +37,7 @@ Window {
     Item {
         id: card
         width: parent.width; height: parent.height
-        NumberAnimation on x { id: slideIn; running: false; from: th.width; to: 0; duration: 220; easing.type: Easing.OutCubic }
+        MotionAnimation on x { id: slideIn; running: false; from: Tokens.reduceMotion ? 0 : th.width; to: 0; role: "panel" }
         Rectangle {
             anchors.fill: parent
             radius: 10

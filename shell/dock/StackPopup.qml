@@ -35,7 +35,7 @@ Window {
         keys.forceActiveFocus()
         Qt.callLater(syncBlur)
     }
-    NumberAnimation { id: openAnim; target: pop; property: "t"; from: 0; to: 1; duration: 260; easing.type: Easing.OutCubic }
+    MotionAnimation { id: openAnim; target: pop; property: "t"; from: Tokens.reduceMotion ? 1 : 0; to: 1; role: "panel" }
     onViewChanged: Qt.callLater(syncBlur)
 
     function syncBlur() {
@@ -96,7 +96,7 @@ Window {
                     iconName: frow.entry.iconName || ""; fileName: frow.entry.name || ""
                     isImage: !!frow.entry.isImage
                     scale: fma.containsMouse ? 1.08 : 1
-                    Behavior on scale { NumberAnimation { duration: 120 } }
+                    Behavior on scale { MotionAnimation { role: "popover"; curve: "easeOut" } }
                 }
                 Rectangle {   // "Open in Finder" / "N More in Finder": a round glass button with a curved arrow
                     visible: frow.isButton

@@ -10,7 +10,7 @@ Item {
     readonly property bool hovered: hh.hovered
     height: Tokens.notificationCenterClearButton
     width: hh.hovered ? Math.max(height, lbl.implicitWidth + 2 * Tokens.notificationCenterClearPadding) : height
-    Behavior on width { NumberAnimation { duration: Tokens.popoverDuration; easing.type: Easing.OutCubic } }
+    Behavior on width { MotionAnimation { role: "popover"; curve: "easeOut" } }
     clip: true
 
     Rectangle {

@@ -146,7 +146,7 @@ Rectangle {
             width: bar.searchOpen ? Tokens.finderSearchFieldWidth : Tokens.finderSearchSize
             border.color: field.activeFocus ? Tokens.accent : Tokens.finderCapsuleStroke
             border.width: field.activeFocus ? 2 : 1
-            Behavior on width { NumberAnimation { duration: Tokens.popoverDuration; easing.type: Easing.OutCubic } }
+            Behavior on width { MotionAnimation { role: "popover"; curve: "easeOut" } }
             SFSymbol {
                 x: bar.searchOpen ? 12 : (parent.width - width) / 2
                 anchors.verticalCenter: parent.verticalCenter

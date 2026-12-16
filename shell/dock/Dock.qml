@@ -65,13 +65,20 @@ Window {
     // geometry: the shelf's length depends on the magnified sizes, so reading it here made a binding loop (Row polish
     // loop) and the icons oscillated while the pointer was still.
     readonly property real baseLeft: (along - baseLength) / 2
+    // Magnification grows in when the pointer enters and collapses when it leaves (macOS) around the last pointer
+    // position, instead of popping every icon between two sizes in one frame (read as flicker when brushing the
+    // Dock's edge); in between, sizes follow the pointer 1:1 (no animation on the sizes themselves).
+    property real magnifyX: 0
+    onHoverXChanged: if (hoverX >= 0) magnifyX = hoverX
+    property real magnifyAmount: hoverX >= 0 ? 1 : 0
+    Behavior on magnifyAmount { MotionAnimation { role: "dockMagnify"; curve: "easeOut" } }
     function sizeAt(t) {
-        if (!magnify || hoverX < 0) return iconSize
+        if (!magnify || magnifyAmount <= 0) return iconSize
         const centre = baseLeft + t * pitch + sepsBefore(t) * sepPitch + iconSize / 2
-        const d = Math.abs((hoverX - centre) / pitch)
+        const d = Math.abs((magnifyX - centre) / pitch)
         const n = Tokens.dockMagnificationNeighbours
         const f = d >= n ? 0 : (Math.cos(Math.PI * d / n) + 1) / 2
-        return iconSize + (magnifiedMax - iconSize) * f
+        return iconSize + (magnifiedMax - iconSize) * f * magnifyAmount
     }
 
     property FolderStack downloads: null   // the Downloads stack model, shared with the stack popup (Main.qml)
@@ -209,7 +216,7 @@ Window {
     readonly property bool revealed: !autohide || pointerRevealed || keepOut
     readonly property bool pointerIn: hoverZoneHandler.hovered || edgeHandler.hovered
     property real shownT: revealed ? 1 : 0   // 1 = on screen, 0 = slid off the edge
-    Behavior on shownT { NumberAnimation { duration: Tokens.reduceMotion ? 0 : Tokens.dockAutohideSlideMs; easing.type: Easing.InOutQuad } }
+    Behavior on shownT { MotionAnimation { duration: Tokens.reduceMotion ? 0 : Tokens.dockAutohideSlideMs; curve: "easeInOut" } }
     onShownTChanged: syncBlur()
     onPointerInChanged: {
         if (pointerIn) hideTimer.stop()
@@ -416,7 +423,7 @@ Window {
         LayerShell.setInputRect(dock, z.x, z.y, hoverZone.width, hoverZone.height)
     }
     // extra input depth beyond the shelf while magnified icons stick out of it
-    readonly property real magnifyBand: magnify && hoverX >= 0 ? magnifiedMax - iconSize : 0
+    readonly property real magnifyBand: magnify && (hoverX >= 0 || magnifyAmount > 0) ? magnifiedMax - iconSize : 0
     onMagnifyBandChanged: syncBlur()
     onRevealedChanged: syncBlur()
 
@@ -445,16 +452,16 @@ Window {
         height: dock.vertical ? length : thickness
         x: dock.edge === "left" ? dock.gap - hideOffset
          : dock.edge === "right" ? dock.width - dock.gap - width + hideOffset
-         : (dock.width - width) / 2
-        y: dock.vertical ? (dock.height - height) / 2 : dock.height - dock.gap - height + hideOffset
+         : Math.round((dock.width - width) / 2)   // whole pixels: the magnified row's sub-pixel width wobble shimmered every icon
+        y: dock.vertical ? Math.round((dock.height - height) / 2) : dock.height - dock.gap - height + hideOffset
         onXChanged: dock.syncBlur()
         onYChanged: dock.syncBlur()
         onWidthChanged: dock.syncBlur()
         onHeightChanged: dock.syncBlur()
         // Only the drag-out gap animates. Magnification already moves the icons every frame; a Behavior on the length
         // restarted a 160 ms animation per frame, so the glass trailed the icons and wobbled.
-        Behavior on width { enabled: dock.dragId !== "" && !dock.vertical; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-        Behavior on height { enabled: dock.dragId !== "" && dock.vertical; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        Behavior on width { enabled: dock.dragId !== "" && !dock.vertical; MotionAnimation { role: "reorder"; curve: "easeOut" } }
+        Behavior on height { enabled: dock.dragId !== "" && dock.vertical; MotionAnimation { role: "reorder"; curve: "easeOut" } }
         // Hover zone: the shelf plus, while magnifying, the band the magnified icons grow into, and the gap to the
         // screen edge. Without the band the pointer left the shelf when it touched the top of a grown icon,
         // magnification collapsed, the icon shrank back under the pointer and the Dock pumped.
@@ -514,8 +521,8 @@ Window {
                     bubbleParent: dock.contentItem; host: dock
                     transform: Translate {
                         x: dock.vertical ? 0 : dock.shiftFor(index); y: dock.vertical ? dock.shiftFor(index) : 0
-                        Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-                        Behavior on y { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                        Behavior on x { MotionAnimation { role: "reorder"; curve: "easeOut" } }
+                        Behavior on y { MotionAnimation { role: "reorder"; curve: "easeOut" } }
                     }
                     onDragMoved: (item, pos) => dock.dragMoved(item, pos)
                     onDragEnded: (item) => dock.dragEnded(item)
@@ -603,7 +610,7 @@ Window {
         visible: puffAnim.running
         function restartPuff() { puffAnim.restart() }
         property real t: 0
-        NumberAnimation on t { id: puffAnim; running: false; from: 0; to: 1; duration: 350; easing.type: Easing.OutCubic }
+        MotionAnimation on t { id: puffAnim; running: false; from: 0; to: 1; duration: Tokens.dockPuffDuration; curve: "easeOut" }
         Repeater {
             model: 5
             Rectangle {

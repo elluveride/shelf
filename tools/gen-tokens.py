@@ -181,9 +181,40 @@ def gen_qml(t: dict, colors: dict) -> str:
           f"    readonly property int windowOpenDuration: reduceMotion ? {m['reduceMotionCrossfadeMs']} : {m['windowOpenMs']}",
           f"    readonly property real windowScaleFrom: reduceMotion ? 1 : {m['windowScaleFrom']}",
           f"    readonly property int genieDuration: {m['genieMs']}",
-          f"    readonly property int dockMagnificationNeighbours: {m['dockMagnificationNeighbours']}",
-          f"    readonly property int dockMagnifyInMs: reduceMotion ? 0 : {m['dockMagnifyInMs']}",
-          f"    readonly property int dockMagnifyOutMs: reduceMotion ? 0 : {m['dockMagnifyOutMs']}", ""]
+          f"    readonly property int dockMagnificationNeighbours: {m['dockMagnificationNeighbours']}", ""]
+    # Curves + durations shared by every animation (ShelfKit MotionAnimation reads these). A curve is an
+    # Easing.BezierSpline list: (c1, c2, end point (1, 1)).
+    rm = m["reduceMotionCrossfadeMs"]
+    L.append("    // Motion (design/tokens.json motion.*): curves as Easing.BezierSpline lists, durations in ms")
+    for name, c in m["curves"].items():
+        L.append(f"    readonly property var curve{name[0].upper() + name[1:]}: [{', '.join(str(float(x)) for x in c)}, 1, 1]")
+    L += [f"    readonly property int springSettleDuration: {m['springSettleMs']}",
+          f"    readonly property int panelDuration: reduceMotion ? {rm} : {m['springSettleMs']}",
+          f"    readonly property int controlDuration: {m['controlMs']}",
+          f"    readonly property int fadeDuration: {m['fadeMs']}",
+          f"    readonly property int reorderDuration: reduceMotion ? 0 : {m['reorderMs']}",
+          f"    readonly property int dockMagnifyDuration: reduceMotion ? 0 : {m['dockMagnifyMs']}",
+          f"    readonly property int dockPuffDuration: {m['dockPuffMs']}",
+          f"    readonly property var dockBounceLaunch: {json.dumps(m['dockBounce']['launch'])}",
+          f"    readonly property var dockBounceAttention: {json.dumps(m['dockBounce']['attention'])}",
+          "    // MotionAnimation { role: ...; curve: ... }: role picks the duration, curve the easing",
+          "    function motionDuration(role) {",
+          "        switch (role) {",
+          "        case \"popover\": return popoverDuration",
+          "        case \"panel\": return panelDuration",
+          "        case \"window\": return windowOpenDuration",
+          "        case \"fade\": return fadeDuration",
+          "        case \"reorder\": return reorderDuration",
+          "        case \"dockMagnify\": return dockMagnifyDuration",
+          "        default: return controlDuration",
+          "        }",
+          "    }",
+          "    function motionCurve(name) {",
+          "        switch (name) {",
+          *[f"        case \"{n}\": return curve{n[0].upper() + n[1:]}" for n in m["curves"]],
+          "        default: return curveSpring",
+          "        }",
+          "    }", ""]
     ty = t["typography"]
     fb = ty["fallback"]
     L += ["    // Apple fonts come from the local asset pack; FOSS fallbacks keep the UI sane without it (4.1).",
@@ -250,6 +281,12 @@ def gen_mc_qml(t: dict, colors: dict) -> str:
     for k, v in t["metrics"]["missionControl"].items():
         if not k.startswith("$"):
             L.append(f"    readonly property real {k}: {v}")
+    m = t["motion"]
+    L += ["    // motion.* (ShelfKit's Tokens.curveSpring / springSettleDuration)",
+          f"    readonly property var curveSpring: [{', '.join(str(float(x)) for x in m['curves']['spring'])}, 1, 1]",
+          f"    readonly property var curveEaseOut: [{', '.join(str(float(x)) for x in m['curves']['easeOut'])}, 1, 1]",
+          f"    readonly property int springSettleMs: {m['springSettleMs']}",
+          f"    readonly property int minSettleMs: {m['popoverMs']}"]
     L.append("}")
     return "\n".join(L) + "\n"
 
@@ -395,7 +432,10 @@ def gen_kwin_motion(t: dict) -> str:
     m = t["motion"]
     return "\n".join([
         f"# {HEADER}",
-        "[Plugins]", "scaleEnabled=true", "fadeEnabled=false", "magiclampEnabled=true", "squashEnabled=false", "",
+        "[Plugins]", "scaleEnabled=true", "fadeEnabled=false", "magiclampEnabled=true", "squashEnabled=false",
+        # Not macOS: KDE's bouncing launch cursor (the Dock bounces instead), dimming a parent window behind its
+        # dialog (macOS sheets don't dim) and dimming the whole screen behind authentication prompts.
+        "startupfeedbackEnabled=false", "dialogparentEnabled=false", "dimscreenEnabled=false", "",
         "[Effect-scale]", f"Duration={m['windowOpenMs']}", f"InScale={m['windowScaleFrom']}", f"OutScale={m['windowScaleFrom']}", "",
         "[Effect-magiclamp]", f"AnimationDuration={m['genieMs']}", ""])
 

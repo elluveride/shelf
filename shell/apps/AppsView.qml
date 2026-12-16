@@ -92,8 +92,8 @@ Window {
         anchors.fill: parent
         ParallelAnimation {
             id: appear
-            NumberAnimation { target: content; property: "opacity"; from: 0; to: 1; duration: Tokens.windowOpenDuration; easing.type: Easing.OutCubic }
-            NumberAnimation { target: content; property: "scale"; from: 0.98; to: 1; duration: Tokens.windowOpenDuration; easing.type: Easing.OutCubic }
+            MotionAnimation { target: content; property: "opacity"; from: 0; to: 1; role: "panel"; curve: "easeOut" }
+            MotionAnimation { target: content; property: "scale"; from: Tokens.reduceMotion ? 1 : 0.98; to: 1; role: "panel" }
         }
 
         SearchPill {

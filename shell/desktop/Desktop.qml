@@ -54,7 +54,7 @@ Window {
         anchors.fill: parent
         color: Tokens.widgetEditDim
         opacity: WidgetsModel.editing ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Tokens.popoverDuration * 2 } }
+        Behavior on opacity { MotionAnimation { role: "fade"; curve: "easeInOut" } }
     }
     MouseArea {
         anchors.fill: parent
@@ -78,8 +78,8 @@ Window {
         opacity: visible ? 1 : 0
         radius: Tokens.widgetRadius
         color: Tokens.widgetDropTarget
-        Behavior on x { enabled: dropTarget.visible; NumberAnimation { duration: Tokens.popoverDuration; easing.type: Easing.OutCubic } }
-        Behavior on y { enabled: dropTarget.visible; NumberAnimation { duration: Tokens.popoverDuration; easing.type: Easing.OutCubic } }
+        Behavior on x { enabled: dropTarget.visible; MotionAnimation { role: "popover"; curve: "easeOut" } }
+        Behavior on y { enabled: dropTarget.visible; MotionAnimation { role: "popover"; curve: "easeOut" } }
     }
 
     Repeater {
@@ -103,8 +103,8 @@ Window {
             transform: Translate { id: shift }
             ParallelAnimation {
                 id: settle
-                NumberAnimation { target: shift; property: "x"; to: 0; duration: Tokens.popoverDuration * 2; easing.type: Easing.OutCubic }
-                NumberAnimation { target: shift; property: "y"; to: 0; duration: Tokens.popoverDuration * 2; easing.type: Easing.OutCubic }
+                MotionAnimation { target: shift; property: "x"; to: 0; role: "panel" }
+                MotionAnimation { target: shift; property: "y"; to: 0; role: "panel" }
             }
             function openEditor() { WidgetsModel.configure(d.uid, d.x, d.y) }
             WidgetCard {
@@ -118,7 +118,7 @@ Window {
                 // (activeAppId is "" while the desktop has focus, WindowTracker.desktopFocused)
                 dimmed: WindowTracker.activeAppId !== "" && !WidgetsModel.editing && WidgetsModel.configuring !== d.uid
                 scale: drag.active ? Tokens.widgetsDragScale : 1
-                Behavior on scale { NumberAnimation { duration: Tokens.popoverDuration } }
+                Behavior on scale { MotionAnimation { role: "popover"; curve: "easeOut" } }
                 onRemoveClicked: WidgetsModel.remove(d.uid)
             }
             DragHandler {
