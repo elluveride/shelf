@@ -35,6 +35,11 @@ rm -rf "$OUT/config/shelf"; mkdir -p "$OUT/config/shelf"
 [ -n "${SHOT_SHELLCONF:-}" ] && printf "$SHOT_SHELLCONF\n" > "$OUT/config/shelf/shell.conf"
 # SHOT_WIDGETS='{"version":1,"widgets":[...]}' seeds ~/.config/shelf/widgets.json (layouts beyond the defaults)
 [ -n "${SHOT_WIDGETS:-}" ] && printf '%s\n' "$SHOT_WIDGETS" > "$OUT/config/shelf/widgets.json"
+# Apple menu > Recent Items reads/writes files under OUT, never the developer's real launch history or
+# recently-used.xbel; SHOT_RECENT=1 seeds a demo history (tools/dev/shot-recent.sh)
+mkdir -p "$OUT/data"
+export SHELF_RECENT_HISTORY="$OUT/data/recent-apps.json" SHELF_RECENT_XBEL="$OUT/data/recently-used.xbel"
+[ "${SHOT_RECENT:-0}" = 1 ] && bash "$(dirname "$0")/shot-recent.sh" "$OUT/data"
 # Like a Shelf session: the installed /etc/xdg/shelf defaults (kwinrc, kdeglobals = ShelfDark) are in XDG_CONFIG_DIRS
 # (KDE installs SYSCONFDIR files to the absolute /etc for any prefix, so on the test box they land in /etc/xdg/shelf)
 for d in "$OUT/prefix/etc/xdg/shelf" /etc/xdg/shelf; do [ -d "$d" ] && { export XDG_CONFIG_DIRS="$d:${XDG_CONFIG_DIRS:-/etc/xdg}"; break; }; done

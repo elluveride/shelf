@@ -14,11 +14,24 @@ using namespace Qt::StringLiterals;
 
 namespace {
 constexpr int kMaxHistory = 50;   // more than Settings' largest choice (50)
+
+// SHELF_RECENT_HISTORY / SHELF_RECENT_XBEL override the files (the nested harness points them into its out dir,
+// so shots never read or write the developer's real history)
+QString fileFromEnv(const char *var, const QString &fallback)
+{
+    const QString v = qEnvironmentVariable(var);
+    return v.isEmpty() ? fallback : v;
+}
 }
 
 RecentItems::RecentItems(QObject *parent)
-    : RecentItems(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/shelf/recent-apps.json"_s,
-                  QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/recently-used.xbel"_s, parent)
+    : RecentItems(fileFromEnv("SHELF_RECENT_HISTORY",
+                              QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+                                  + u"/shelf/recent-apps.json"_s),
+                  fileFromEnv("SHELF_RECENT_XBEL",
+                              QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+                                  + u"/recently-used.xbel"_s),
+                  parent)
 {
 }
 
