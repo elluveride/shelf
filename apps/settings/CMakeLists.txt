@@ -80,6 +80,14 @@ if(BUILD_TESTING)
     set_target_properties(tst_settingsbackends PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_settingsbackends PRIVATE Qt6::Test Qt6::Qml Qt6::DBus KF6::ConfigCore)
     add_test(NAME settings-backends COMMAND tst_settingsbackends)
+    add_executable(tst_jarvissettings tests/tst_jarvissettings.cpp src/jarvissettings.cpp src/jarvissettings.h)
+    target_include_directories(tst_jarvissettings PRIVATE src)
+    set_target_properties(tst_jarvissettings PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_jarvissettings PRIVATE Qt6::Test Qt6::Qml Qt6::DBus Qt6::Sql)
+    add_test(NAME settings-jarvis COMMAND tst_jarvissettings)
+    # empty PATH: no secret-tool (the real keychain); no session bus: no daemon
+    set_tests_properties(settings-jarvis PROPERTIES ENVIRONMENT
+        "PATH=/nonexistent;DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent;QT_QPA_PLATFORM=offscreen")
     # the real xdg-permission-store on a private bus; the test starts its own store with a temp XDG_DATA_HOME and
     # checks the bus name belongs to it before writing (never the developer's own store)
     find_program(DBUS_RUN_SESSION_EXECUTABLE dbus-run-session)

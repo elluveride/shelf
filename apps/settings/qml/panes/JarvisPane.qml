@@ -3,12 +3,15 @@ import ShelfKit
 import ShelfSettings
 
 // Jarvis (Siri's pane, IDEA.md 7.5): on/off, API key (Secret Service only), monthly spend cap and this month's
-// usage, personality (editable system prompt). Voice, wake word, hotkey, screen awareness and MCP servers arrive
-// with those features; memory is a placeholder until Jarvis can remember things.
+// usage, voice (push-to-talk and what it needs), personality (editable system prompt), memory (every saved fact,
+// deletable), conversation retention, and MCP servers (consequential unless marked read-only).
 Column {
     id: pane
     property string paneId
     signal navigate(string target)
+    signal mcpAdded()
+    property var mcpFields: ({})
+    property string mcpError: ""
     spacing: Tokens.settingsGroupGap
 
     Component.onCompleted: JarvisSettings.refresh()
@@ -202,14 +205,182 @@ Column {
         }
     }
 
+    SectionHeader { text: qsTr("Voice") }
+    Group {
+        SettingRow {
+            label: qsTr("Talk to Jarvis")
+            detail: qsTr("Hold ⌥Space and speak, release to send. A quick tap keeps listening until you tap again.")
+            status: !JarvisSettings.daemonRunning ? qsTr("Jarvis isn't running")
+                    : JarvisSettings.voiceStatus.available ? qsTr("Ready (%1)").arg(JarvisSettings.voiceStatus.stt) : qsTr("Not set up")
+            statusColor: JarvisSettings.voiceStatus.available ? Tokens.settingsStatusOn : Tokens.settingsStatusOff
+        }
+        SettingRow {
+            visible: JarvisSettings.daemonRunning && !JarvisSettings.voiceStatus.available
+            label: qsTr("Speech recognition")
+            detail: JarvisSettings.voiceStatus.hint || ""
+            icon: "mic"
+            iconColor: "orange"
+        }
+        SettingRow {
+            label: qsTr("Speak answers")
+            detail: JarvisSettings.voiceStatus.speaks ? qsTr("Answers to spoken questions are read aloud, sentence by sentence (%1).").arg(JarvisSettings.voiceStatus.tts)
+                    : (JarvisSettings.voiceStatus.ttsHint || qsTr("Answers to spoken questions are read aloud when Piper is installed."))
+            Switch { objectName: "jarvisSpeak"; checked: JarvisSettings.speakAnswers; onToggled: (v) => JarvisSettings.speakAnswers = v }
+        }
+        SettingRow {
+            label: qsTr("Write with Jarvis")
+            detail: qsTr("Select text in any app and press ⌥⌘J, or choose Edit > Write with Jarvis…, to rewrite, proofread or summarize it.")
+        }
+    }
+
     SectionHeader { text: qsTr("Memory") }
     Group {
-        TipRow {
-            alignTop: true
-            label: qsTr("Jarvis hasn't saved any memories yet")
-            detail: qsTr("Things you ask Jarvis to remember will appear here, and you can delete them.")
-            reason: qsTr("Jarvis doesn't keep memories yet, so there is nothing to manage.")
-            PushButton { text: qsTr("Manage…") }
+        SettingRow {
+            label: qsTr("Remember things I ask Jarvis to")
+            detail: qsTr("Say “remember that …” and Jarvis saves it here, on this computer. Saved memories go with every request.")
+            Switch { objectName: "jarvisMemory"; checked: JarvisSettings.memoryEnabled; onToggled: (v) => JarvisSettings.memoryEnabled = v }
         }
+        SettingRow {
+            visible: JarvisSettings.memories.length === 0
+            label: qsTr("Jarvis hasn't saved any memories yet")
+            icon: "note.text"
+        }
+        Repeater {
+            model: JarvisSettings.memories
+            SettingRow {
+                required property var modelData
+                required property int index
+                label: modelData.text
+                detail: Qt.formatDate(new Date(modelData.created * 1000), Qt.DefaultLocaleShortDate)
+                icon: "note.text"
+                iconColor: "yellow"
+                PushButton { objectName: "memoryDelete" + index; text: qsTr("Delete"); onClicked: JarvisSettings.deleteMemory(modelData.id) }
+            }
+        }
+        SettingRow {
+            visible: JarvisSettings.memories.length > 1
+            label: qsTr("%1 memories").arg(JarvisSettings.memories.length)
+            PushButton { objectName: "memoryDeleteAll"; text: qsTr("Delete All"); onClicked: JarvisSettings.clearMemories() }
+        }
+    }
+    Group {
+        SettingRow {
+            label: qsTr("Keep conversations")
+            detail: qsTr("Conversations stay on this computer for the Jarvis app's history. Pinned ones are always kept.")
+            PopupButton {
+                objectName: "jarvisRetention"
+                options: [{ value: 0, text: qsTr("Forever") }, { value: 30, text: qsTr("30 Days") },
+                          { value: 90, text: qsTr("90 Days") }, { value: 365, text: qsTr("1 Year") }]
+                value: JarvisSettings.historyDays
+                onActivated: (v) => JarvisSettings.historyDays = v
+            }
+        }
+    }
+
+    SectionHeader { text: qsTr("MCP Servers") }
+    Group {
+        SettingRow {
+            visible: JarvisSettings.mcpServers.length === 0
+            label: qsTr("No MCP servers")
+            detail: qsTr("MCP servers give Jarvis tools from other services (GitHub, Strava, Slack…). Add one below.")
+            icon: "app.connected"
+        }
+        Repeater {
+            model: JarvisSettings.mcpServers
+            Column {
+                id: srv
+                required property var modelData
+                required property int index
+                width: parent ? parent.width : 0
+                SettingRow {
+                    topSeparator: srv.index > 0
+                    label: srv.modelData.name
+                    detail: srv.modelData.target
+                    icon: "app.connected"
+                    iconColor: srv.modelData.state === "ready" ? "green" : srv.modelData.state === "error" ? "red" : "grey"
+                    status: srv.modelData.state === "ready" ? qsTr("%n tool(s)", "", srv.modelData.tools.length)
+                            : srv.modelData.state === "error" ? qsTr("Error") : srv.modelData.state === "off" ? qsTr("Off") : ""
+                    statusColor: srv.modelData.state === "ready" ? Tokens.settingsStatusOn : Tokens.settingsStatusOff
+                    PushButton { text: qsTr("Remove"); onClicked: JarvisSettings.removeMcpServer(srv.modelData.name) }
+                    Switch { checked: srv.modelData.enabled; onToggled: (v) => JarvisSettings.setMcpEnabled(srv.modelData.name, v) }
+                }
+                SettingRow {
+                    visible: srv.modelData.error !== ""
+                    topSeparator: true
+                    indent: 1
+                    label: srv.modelData.error
+                }
+                SettingRow {
+                    topSeparator: true
+                    indent: 1
+                    label: qsTr("Read-only: use its tools without asking")
+                    detail: srv.modelData.readOnly ? qsTr("Only for servers whose tools just look things up.")
+                                                   : qsTr("Off: Jarvis asks before every call, showing the tool and its arguments.")
+                    Switch {
+                        objectName: "mcpReadOnly-" + srv.modelData.name
+                        checked: srv.modelData.readOnly
+                        onToggled: (v) => JarvisSettings.setMcpReadOnly(srv.modelData.name, v)
+                    }
+                }
+            }
+        }
+        SettingRow {
+            label: qsTr("Add server")
+            Repeater {
+                model: [{ id: "name", width: Tokens.settingsJarvisCapFieldWidth * 1.6, hint: qsTr("Name") },
+                        { id: "target", width: Tokens.settingsJarvisKeyFieldWidth, hint: qsTr("Command or http(s) URL") }]
+                Item {
+                    required property var modelData
+                    width: modelData.width
+                    height: Tokens.settingsJarvisFieldHeight
+                    property alias text: input.text
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: Tokens.settingsJarvisFieldRadius
+                        color: Tokens.settingsControl
+                        border.width: 1
+                        border.color: input.activeFocus ? Tokens.accent : Tokens.separator
+                    }
+                    TextInput {
+                        id: input
+                        objectName: "mcpAdd-" + parent.modelData.id
+                        anchors { left: parent.left; right: parent.right; margins: Tokens.settingsJarvisFieldPadding; verticalCenter: parent.verticalCenter }
+                        font: Tokens.bodyFont
+                        color: Tokens.labelPrimary
+                        clip: true
+                        selectByMouse: true
+                        onTextChanged: pane.mcpFields[parent.modelData.id] = text
+                        Connections {
+                            target: pane
+                            function onMcpAdded() { input.text = "" }
+                        }
+                        Text {
+                            visible: !input.text.length
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: input.parent.modelData.hint
+                            font: input.font
+                            color: Tokens.labelTertiary
+                        }
+                    }
+                }
+            }
+            PushButton {
+                objectName: "mcpAdd"
+                text: qsTr("Add")
+                onClicked: {
+                    pane.mcpError = JarvisSettings.addMcpServer(pane.mcpFields.name || "", pane.mcpFields.target || "", false)
+                    if (pane.mcpError === "") pane.mcpAdded()
+                }
+            }
+        }
+    }
+    Text {
+        x: Tokens.settingsGroupPadding
+        width: parent.width - 2 * x
+        text: pane.mcpError !== "" ? pane.mcpError
+              : qsTr("Jarvis asks before every MCP tool call unless you mark the server read-only. What servers return counts as outside content: actions it suggests always need your OK.")
+        font: Tokens.subheadlineStyleFont
+        color: pane.mcpError !== "" ? Tokens.jarvisDanger : Tokens.labelSecondary
+        wrapMode: Text.WordWrap
     }
 }
