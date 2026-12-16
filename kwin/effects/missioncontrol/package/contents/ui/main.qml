@@ -151,8 +151,10 @@ KWin.SceneEffect {
     function gestureEnd() {
         if (!tracking) return
         tracking = false
-        let vel = 0   // progress per second, from the oldest sample in the window
-        const s = gestureSamples
+        // progress per second over the last 80 ms; fingers that rested before lifting carry no velocity
+        const now = Date.now()
+        const s = gestureSamples.filter((x) => now - x[0] <= 80)
+        let vel = 0
         if (s.length > 1 && s[s.length - 1][0] > s[0][0])
             vel = (s[s.length - 1][1] - s[0][1]) * 1000 / (s[s.length - 1][0] - s[0][0])
         const stay = vel > flickVelocity ? true : vel < -flickVelocity ? false : progress >= 0.5

@@ -11,6 +11,10 @@
 #include <QGuiApplication>
 #include <qpa/qplatformwindow_p.h>
 
+// QML may construct the singleton itself instead of calling create(), so the first instance registers here and
+// C++ callers (global shortcuts) get that one: a second, window-less tracker made Cmd+H a no-op.
+static WindowTracker *s_tracker = nullptr;
+
 // ------------------------------------------------------------------ manager global
 class WindowTracker::Manager : public QWaylandClientExtensionTemplate<Manager>, public QtWayland::org_kde_plasma_window_management
 {
@@ -85,6 +89,8 @@ void PlasmaWindow::org_kde_plasma_window_unmapped()
 WindowTracker::WindowTracker(QObject *parent)
     : QAbstractListModel(parent)
 {
+    if (!s_tracker)
+        s_tracker = this;
     if (QGuiApplication::platformName().startsWith(u"wayland")) {
         m_manager = new Manager(this);
         connect(m_manager, &Manager::activeChanged, this, &WindowTracker::availableChanged);
@@ -93,15 +99,18 @@ WindowTracker::WindowTracker(QObject *parent)
 
 WindowTracker::~WindowTracker()
 {
+    if (s_tracker == this)
+        s_tracker = nullptr;
     qDeleteAll(m_windows);
     delete m_manager;
 }
 
 WindowTracker *WindowTracker::create(QQmlEngine *, QJSEngine *)
 {
-    static WindowTracker *instance = new WindowTracker;
-    QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
-    return instance;
+    if (!s_tracker)
+        new WindowTracker;   // registers itself
+    QJSEngine::setObjectOwnership(s_tracker, QJSEngine::CppOwnership);
+    return s_tracker;
 }
 
 bool WindowTracker::available() const { return m_manager && m_manager->isActive(); }
