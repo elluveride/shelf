@@ -46,7 +46,7 @@ Item {
         anchors.centerIn: parent
         width: fi.size; height: fi.size
         source: fi.appIcon !== "" ? "image://appicon/" + fi.appIcon + (Tokens.darkIcons ? "?dark=1" : "")
-              : fi.isDir ? "image://appicon/folder" + (Tokens.darkIcons ? "?dark=1" : "")
+              : fi.isDir ? "image://appicon/folder?full=1" + (Tokens.darkIcons ? "&dark=1" : "")
               : "image://docicon/" + encodeURIComponent(fi.ext)
                 + "?label=" + (fi.small ? "0" : "1")
                 + "&sheet=" + encodeURIComponent(String(Tokens.finderDocSheet))

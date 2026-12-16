@@ -25,11 +25,13 @@ Window {
     // magnification on it leaves room for the magnified icons too: the cosine bump adds (magnified - icon) x
     // neighbours to the length, so the ends never run off the screen while the pointer sweeps.
     readonly property real fitSize: {
-        const room = along - 2 * (Tokens.dockPadding + Tokens.dockFitMargin) - sepCount * sepPitch + Tokens.dockSpacing
-        const plain = Math.floor(room / tileCount - Tokens.dockSpacing)
+        // separators scale with the icon (sepPitch = icon x dockSeparatorPitch), so they count as that much of a tile
+        const room = along - 2 * (Tokens.dockPadding + Tokens.dockFitMargin) + Tokens.dockSpacing - tileCount * Tokens.dockSpacing
+        const k = sepCount * Tokens.dockSeparatorPitch
+        const plain = Math.floor(room / (tileCount + k))
         const n = Tokens.dockMagnificationNeighbours, m = chosenMagnified
         if (!magnify || plain >= m || tileCount <= n) return plain
-        return Math.min(plain, Math.floor((room - tileCount * Tokens.dockSpacing - m * n) / (tileCount - n)))
+        return Math.min(plain, Math.floor((room - m * n) / (tileCount - n + k)))
     }
     readonly property real iconSize: along > 0 ? Math.max(Tokens.dockFitMin, Math.min(chosenSize, fitSize)) : chosenSize
     readonly property real magnifiedMax: Math.max(iconSize, chosenMagnified)
@@ -51,7 +53,8 @@ Window {
     // over the Dock. Name bubbles follow it too.
     property real hoverX: -1
     readonly property real pitch: iconSize + Tokens.dockSpacing
-    readonly property real sepPitch: 1 + Tokens.dockSpacing     // a separator: 1 px line + its spacing
+    // a section divider's cell plus its spacing: 0.46 x the tile (12-desktop-dock.png), scaled with Dock Size
+    readonly property real sepPitch: Math.round(iconSize * Tokens.dockSeparatorPitch)
 
     // ---- sections: app run (pinned [+ running unpinned when recents are off]) | recents | separator | minimized
     // windows, Downloads, Trash. Tile indices count every tile left to right (top to bottom), separators excluded.

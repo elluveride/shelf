@@ -1,5 +1,6 @@
 #include "providers.h"
 #include "assetpaths.h"
+#include "shelf_tokens.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -226,6 +227,44 @@ QImage genericAppIcon(const QSize &s, bool dark)
 
 } // namespace
 
+namespace {
+// Opaque art reaching (nearly, >= 90 %) both edges of its image along its wider axis: cropped to the art, no icon-grid margin.
+bool isEdgeToEdge(const QImage &img)
+{
+    if (img.isNull() || !img.hasAlphaChannel())
+        return false;
+    const QImage a = img.convertToFormat(QImage::Format_ARGB32);
+    int x0 = a.width(), x1 = -1, y0 = a.height(), y1 = -1;
+    for (int y = 0; y < a.height(); ++y) {
+        const QRgb *line = reinterpret_cast<const QRgb *>(a.constScanLine(y));
+        for (int x = 0; x < a.width(); ++x)
+            if (qAlpha(line[x]) > 32) {
+                x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y);
+            }
+    }
+    if (x1 < 0)
+        return false;
+    const double w = x1 - x0 + 1, h = y1 - y0 + 1;
+    if (std::max(w / a.width(), h / a.height()) < 0.9)   // icon-grid art is 0.80; the imported folder 0.94
+        return false;
+    // an app squircle drawn edge to edge is square; the folder art (1000 x 815) isn't, and looksLikeSquircle()
+    // takes a folder's rounded body for a squircle
+    return std::min(w, h) / std::max(w, h) < 0.9 || !looksLikeSquircle(img);
+}
+
+// The art scaled to `fraction` of the canvas along its wider side and centred on a transparent canvas of `out`.
+QImage inset(const QImage &img, const QSize &out, double fraction)
+{
+    QImage canvas(out, QImage::Format_ARGB32_Premultiplied);
+    canvas.fill(Qt::transparent);
+    const QSizeF s = QSizeF(img.size()).scaled(QSizeF(out) * fraction, Qt::KeepAspectRatio);
+    QPainter p(&canvas);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    p.drawImage(QRectF((out.width() - s.width()) / 2, (out.height() - s.height()) / 2, s.width(), s.height()), img);
+    return canvas;
+}
+} // namespace
+
 AppIconProvider::AppIconProvider()
     : QQuickImageProvider(QQuickImageProvider::Image)
 {
@@ -240,7 +279,8 @@ QImage AppIconProvider::requestImage(const QString &id, QSize *size, const QSize
     static QMutex mutex;
     static QHash<QString, QImage> cache;
     const bool dark = q.queryItemValue(QStringLiteral("dark")) == u"1";
-    const QString key = name + u'@' + QString::number(out.width()) + (dark ? u"d" : u"");
+    const bool full = q.queryItemValue(QStringLiteral("full")) == u"1";
+    const QString key = name + u'@' + QString::number(out.width()) + (dark ? u"d" : u"") + (full ? u"f" : u"");
     {
         QMutexLocker lock(&mutex);
         if (auto it = cache.constFind(key); it != cache.constEnd()) {
@@ -259,6 +299,11 @@ QImage AppIconProvider::requestImage(const QString &id, QSize *size, const QSize
         if (reader.size().isValid())
             reader.setScaledSize(reader.size().scaled(out, Qt::KeepAspectRatio));
         img = reader.read();
+        // art cropped to its edges that isn't an app squircle (the folder and Downloads stack PNGs): macOS draws such
+        // art inset on the icon canvas, so put it on the canvas at Tokens appIcon.fullBleedArt of its width
+        // (?full=1: Finder's file grid, where folder art fills its cell like macOS Finder's)
+        if (!img.isNull() && q.queryItemValue(QStringLiteral("full")) != u"1" && isEdgeToEdge(img))
+            img = inset(img, out, shelf::tokens::appIcon_fullBleedArt);
     }
     if (img.isNull()) {   // not a Shelf/Apple PNG: the desktop file's theme icon, put on a plate like macOS 26 does
         QIcon icon = QFileInfo(name).isAbsolute() ? QIcon(name) : QIcon::fromTheme(name);
