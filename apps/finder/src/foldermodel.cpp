@@ -258,6 +258,35 @@ void FolderModel::setSearch(const QString &s)
     startListing();
 }
 
+void FolderModel::setSearchEverywhere(bool v)
+{
+    if (v == m_searchEverywhere)
+        return;
+    m_searchEverywhere = v;
+    Q_EMIT searchChanged();
+    if (!m_search.isEmpty())
+        startListing();
+}
+
+QUrl FolderModel::searchUrl(const QUrl &folder, const QString &text, bool everywhere)
+{
+    QUrlQuery q;
+    if (everywhere || !folder.isLocalFile()) {
+        // Baloo (baloosearch:/, its index of the home folder): names and contents, like Spotlight
+        q.addQueryItem(QStringLiteral("query"), text);
+        QUrl u(QStringLiteral("baloosearch:/"));
+        u.setQuery(q);
+        return u;
+    }
+    // KIO's filenamesearch worker (kio-extras): recursive name search below the current folder
+    q.addQueryItem(QStringLiteral("search"), text);
+    q.addQueryItem(QStringLiteral("url"), folder.toString());
+    q.addQueryItem(QStringLiteral("checkContent"), QStringLiteral("no"));
+    QUrl u(QStringLiteral("filenamesearch:"));
+    u.setQuery(q);
+    return u;
+}
+
 void FolderModel::setShowHidden(bool v)
 {
     if (v == m_showHidden)
@@ -387,15 +416,8 @@ void FolderModel::startListing()
     }
     m_lister->setShowHiddenFiles(m_showHidden);
     QUrl target = m_url;
-    if (!m_search.isEmpty()) {
-        // KIO's filenamesearch worker (kio-extras): recursive name search below the current folder
-        QUrlQuery q;
-        q.addQueryItem(QStringLiteral("search"), m_search);
-        q.addQueryItem(QStringLiteral("url"), m_url.toString());
-        q.addQueryItem(QStringLiteral("checkContent"), QStringLiteral("no"));
-        target = QUrl(QStringLiteral("filenamesearch:"));
-        target.setQuery(q);
-    }
+    if (!m_search.isEmpty())
+        target = searchUrl(m_url, m_search, m_searchEverywhere);
     setLoading(true);
     // Navigation uses KCoreDirLister's cache (kept current by KDirWatch), so going back/forward or reopening a
     // folder doesn't wait for a fresh KIO listing; reload() and searches always list again.

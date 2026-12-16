@@ -19,6 +19,8 @@ Item {
     property var history: []          // [{url, view}]
     property int historyIndex: -1
     property string search: ""
+    property bool searchEverywhere: true   // the scope bar: This Mac (Finder's default) or the current folder
+    readonly property bool canSearchHere: scheme === "file"
     property var selection: ({})      // url -> true
     property string anchorUrl: ""     // shift-range anchor (last plain/Cmd click)
     property string cursorUrl: ""     // keyboard focus: moves with arrows; shift+arrow extends anchor..cursor
@@ -37,13 +39,15 @@ Item {
     readonly property bool writable: scheme === "file" && !searching
     readonly property bool canGoBack: historyIndex > 0
     readonly property bool canGoForward: historyIndex < history.length - 1
-    readonly property string title: searching ? "Searching \u201c" + FileOps.displayName(location) + "\u201d" : FileOps.displayName(location)
+    readonly property string title: searching ? "Searching \u201c" + (searchEverywhere || !canSearchHere ? "This Mac" : FileOps.displayName(location)) + "\u201d"
+                                              : FileOps.displayName(location)
 
     FolderModel {
         id: folder
         url: browser.effectiveView === "columns" ? "" : browser.location
         showHidden: FinderConfig.showHidden
         search: browser.search
+        searchEverywhere: browser.searchEverywhere
         onCompleted: browser.applyPending()
         onCountChanged: browser.applyPending()
     }
@@ -322,10 +326,45 @@ Item {
     // ---- view area
     readonly property real barsHeight: (FinderConfig.showPathBar ? Tokens.finderPathBarHeight : 0)
                                        + (FinderConfig.showStatusBar ? Tokens.finderStatusBarHeight : 0)
+    // search scope bar (ref -Finder-Search.png): "Search: This Mac | “Folder”"
+    Rectangle {
+        id: scopeBar
+        visible: browser.searching
+        width: parent.width
+        height: visible ? Tokens.finderScopeBarHeight : 0
+        color: Tokens.finderContent
+        Row {
+            x: Tokens.finderScopePillPadX * 1.5; anchors.verticalCenter: parent.verticalCenter
+            spacing: Tokens.finderScopePillPadX / 2
+            Text { anchors.verticalCenter: parent.verticalCenter; text: "Search:"; font: Tokens.subheadlineStyleEmphasizedFont; color: Tokens.labelSecondary }
+            Repeater {
+                model: browser.canSearchHere ? [[true, "This Mac"], [false, "\u201c" + FileOps.displayName(browser.location) + "\u201d"]] : [[true, "This Mac"]]
+                Rectangle {
+                    required property var modelData
+                    readonly property bool on: modelData[0] === (browser.searchEverywhere || !browser.canSearchHere)
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: scopeLabel.implicitWidth + 2 * Tokens.finderScopePillPadX
+                    height: scopeLabel.implicitHeight + 2 * Tokens.finderScopePillPadY
+                    radius: height / 2
+                    color: on ? Tokens.finderViewPill : "transparent"
+                    Text {
+                        id: scopeLabel
+                        anchors.centerIn: parent
+                        text: parent.modelData[1]
+                        font: Tokens.subheadlineStyleFont
+                        color: Tokens.labelPrimary
+                    }
+                    TapHandler { onTapped: browser.searchEverywhere = parent.modelData[0] }
+                }
+            }
+        }
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Tokens.separator }
+    }
     Loader {
         id: viewLoader
+        y: scopeBar.height
         width: parent.width
-        height: parent.height - browser.barsHeight
+        height: parent.height - browser.barsHeight - scopeBar.height
         sourceComponent: browser.effectiveView === "list" ? listComp
                        : browser.effectiveView === "columns" ? columnsComp
                        : browser.effectiveView === "gallery" ? galleryComp : iconsComp
@@ -351,7 +390,7 @@ Item {
     PathBar {
         visible: FinderConfig.showPathBar
         browser: browserTab
-        y: viewLoader.height
+        y: viewLoader.y + viewLoader.height
         width: parent.width
     }
     StatusBar {

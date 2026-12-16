@@ -22,6 +22,9 @@ class FolderModel : public QAbstractListModel
     QML_ELEMENT
     Q_PROPERTY(QUrl url READ url WRITE setUrl NOTIFY urlChanged)
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY searchChanged)
+    // search This Mac (Baloo's index, names and contents) instead of names below the current folder; locations
+    // that aren't local folders (Recents, Trash, tags) always search This Mac
+    Q_PROPERTY(bool searchEverywhere READ searchEverywhere WRITE setSearchEverywhere NOTIFY searchChanged)
     Q_PROPERTY(bool showHidden READ showHidden WRITE setShowHidden NOTIFY showHiddenChanged)
     Q_PROPERTY(QString sortRole READ sortRole WRITE setSortRole NOTIFY sortChanged)
     Q_PROPERTY(bool sortAscending READ sortAscending WRITE setSortAscending NOTIFY sortChanged)
@@ -49,6 +52,10 @@ public:
     void setUrl(const QUrl &url);
     QString search() const { return m_search; }
     void setSearch(const QString &s);
+    bool searchEverywhere() const { return m_searchEverywhere; }
+    void setSearchEverywhere(bool v);
+    // the URL a search lists (public for tests)
+    static QUrl searchUrl(const QUrl &folder, const QString &text, bool everywhere);
     bool showHidden() const { return m_showHidden; }
     void setShowHidden(bool v);
     QString sortRole() const { return m_sortRole; }
@@ -123,6 +130,7 @@ private:
     KCoreDirLister *m_lister = nullptr;
     QUrl m_url;
     QString m_search;
+    bool m_searchEverywhere = false;
     bool m_showHidden = false;
     QString m_sortRole = QStringLiteral("name");
     bool m_ascending = true;

@@ -8,6 +8,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUrlQuery>
 
 #include "fileops.h"
 #include "finderconfig.h"
@@ -187,6 +188,19 @@ private Q_SLOTS:
         QVERIFY(waitFor([&] { return m.indexOfName(QStringLiteral("b 3.txt")) == 2; }));
         // the url index follows live inserts
         QCOMPARE(m.indexOfUrl(QUrl::fromLocalFile(dir.filePath(QStringLiteral("b 10.txt"))).toString()), 3);
+    }
+    void searchUrls()
+    {
+        const QUrl docs = QUrl::fromLocalFile(QStringLiteral("/home/u/Documents"));
+        const QUrl here = FolderModel::searchUrl(docs, QStringLiteral("rep ort"), false);
+        QCOMPARE(here.scheme(), QStringLiteral("filenamesearch"));
+        QCOMPARE(QUrlQuery(here).queryItemValue(QStringLiteral("search")), QStringLiteral("rep ort"));
+        QCOMPARE(QUrlQuery(here).queryItemValue(QStringLiteral("url")), docs.toString());
+        const QUrl mac = FolderModel::searchUrl(docs, QStringLiteral("report"), true);
+        QCOMPARE(mac.scheme(), QStringLiteral("baloosearch"));
+        QCOMPARE(QUrlQuery(mac).queryItemValue(QStringLiteral("query")), QStringLiteral("report"));
+        // Recents, Trash, tags can't be walked by filenamesearch: they search This Mac
+        QCOMPARE(FolderModel::searchUrl(QUrl(QStringLiteral("recentlyused:/files")), QStringLiteral("x"), false).scheme(), QStringLiteral("baloosearch"));
     }
     void bigFolder()
     {
