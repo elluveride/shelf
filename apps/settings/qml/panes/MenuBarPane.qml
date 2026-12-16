@@ -21,10 +21,16 @@ Column {
             label: qsTr("Show menu bar background")
             Switch { checked: ShellSettings.menuBarBackground; onToggled: (v) => ShellSettings.menuBarBackground = v }
         }
-        TipRow {
+        SettingRow {   // Apple menu > Recent Items: how many applications / documents each
             label: qsTr("Recent documents, applications, and servers")
-            reason: qsTr("The Apple menu has no Recent Items list yet.")
-            PopupButton { value: "10" }
+            PopupButton {
+                objectName: "recentItemsCount"
+                options: [{ value: 0, text: qsTr("None") }, { value: 5, text: "5" }, { value: 10, text: "10" },
+                          { value: 15, text: "15" }, { value: 20, text: "20" }, { value: 30, text: "30" },
+                          { value: 50, text: "50" }]
+                value: ShellSettings.recentItemsCount
+                onActivated: (v) => ShellSettings.recentItemsCount = v
+            }
         }
     }
     Group {

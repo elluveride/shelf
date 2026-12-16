@@ -4,14 +4,26 @@
 // (`icon`). Shortcuts use ⌘⌥⇧⌃ glyphs; MenuPanel splits modifiers and key into columns.
 // item: { text, shortcut, action, disabled, separator, submenu, icon }; action "open:<url or ~/path>" opens a location
 
-function appleMenu(user) {
+// recent = { apps: [{ appId, name, icon }], docs: [{ url, name, icon }] } (RecentItems, at most the Settings > Menu Bar
+// count each): Apple menu > Recent Items lists Applications then Documents, then Clear Menu (macOS; no Servers in Shelf).
+function recentItems(recent) {
+    const apps = (recent && recent.apps) || [], docs = (recent && recent.docs) || []
+    const out = [{ text: "Applications", disabled: true }]
+    for (const a of apps) out.push({ text: a.name, appIcon: a.icon || a.appId, action: "launch:" + a.appId })
+    out.push({ separator: true }, { text: "Documents", disabled: true })
+    for (const d of docs) out.push({ text: d.name, icon: d.icon || "doc", action: "openfile:" + d.url })
+    out.push({ separator: true }, { text: "Clear Menu", action: "recent:clear", disabled: !apps.length && !docs.length })
+    return out
+}
+
+function appleMenu(user, recent) {
     return [
         { text: "About This Computer", action: "about", icon: "laptopcomputer" },
         { separator: true },
         { text: "System Settings…", action: "launch:org.shelf.settings", icon: "gearshape" },
         { text: "App Store", action: "launch:org.shelf.appstore", icon: "appstore" },
         { separator: true },
-        { text: "Recent Items", submenu: true, disabled: true },
+        { text: "Recent Items", submenu: true, children: recentItems(recent) },
         { separator: true },
         { text: "Force Quit…", shortcut: "⌥⌘⎋", action: "forcequit" },
         { separator: true },
@@ -117,8 +129,8 @@ function titlesFor(app) {
                             : ["File", "Edit", "View", "Window", "Help"]
 }
 
-function items(menu, app, user) {
-    if (menu === "apple") return appleMenu(user)
+function items(menu, app, user, recent) {
+    if (menu === "apple") return appleMenu(user, recent)
     if (menu === "app") return appMenu(app)
     return generic[menu] || []
 }

@@ -1,4 +1,5 @@
 #include "notifications.h"
+#include <algorithm>
 #include <QFileInfo>
 
 #include <QDBusArgument>
@@ -152,6 +153,9 @@ uint NotificationsModel::notify(const QString &appName, uint replacesId, const Q
     n.timeoutMs = expireTimeout;
     n.image = imageFromHints(n.id, hints);
     n.time = QDateTime::currentDateTime();
+    n.groupKey = hints.value(QStringLiteral("desktop-entry")).toString();
+    if (n.groupKey.isEmpty())
+        n.groupKey = n.appName;
     // Do Not Disturb: goes straight to Notification Center, except critical ones.
     n.banner = !m_dnd || n.urgency == 2;
     // Settings > Notifications > <app>: off = dropped (the id is still returned, as the spec requires); "None" = no
@@ -185,6 +189,7 @@ uint NotificationsModel::notify(const QString &appName, uint replacesId, const Q
         Q_EMIT countChanged();
     }
     Q_EMIT bannersChanged();
+    Q_EMIT groupsChanged();
     // Sound: macOS plays the alert sound with a banner; Shelf does too unless the app asks for silence, it's an
     // in-place update of the same notification, or Do Not Disturb hid the banner. sound-file is honoured.
     const bool replaced = replacesId && n.id == replacesId;
@@ -246,12 +251,18 @@ void NotificationsModel::close(uint id, uint reason)
     const int i = indexOf(id);
     if (i < 0)
         return;
+    const QString removedKey = m_items[i].groupKey;
     beginRemoveRows({}, i, i);
     m_items.removeAt(i);
     endRemoveRows();
     if (QTimer *t = m_timers.take(id))
         t->deleteLater();
+    // a group that empties forgets it was expanded (it comes back collapsed)
+    const QString key = removedKey;
+    if (std::none_of(m_items.cbegin(), m_items.cend(), [&key](const Notification &o) { return o.groupKey == key; }))
+        m_expanded.remove(key);
     Q_EMIT countChanged();
+    Q_EMIT groupsChanged();
     Q_EMIT bannersChanged();
     Q_EMIT notificationClosed(id, reason);
 }
@@ -272,6 +283,70 @@ void NotificationsModel::clearAll()
     const QList<Notification> items = m_items;
     for (const Notification &n : items)
         close(n.id, 2);
+}
+
+QVariantMap NotificationsModel::itemMap(const Notification &n) const
+{
+    const QModelIndex ix = index(indexOf(n.id));
+    return {{QStringLiteral("notificationId"), n.id}, {QStringLiteral("appName"), n.appName},
+            {QStringLiteral("appIcon"), n.appIcon}, {QStringLiteral("summary"), n.summary},
+            {QStringLiteral("body"), n.body}, {QStringLiteral("actions"), data(ix, ActionsRole)},
+            {QStringLiteral("image"), n.image}, {QStringLiteral("time"), n.time}, {QStringLiteral("banner"), n.banner},
+            {QStringLiteral("preview"), n.preview}};
+}
+
+QVariantList NotificationsModel::groups() const
+{
+    QStringList order;
+    QHash<QString, QVariantList> items;
+    QHash<QString, const Notification *> newest;
+    for (const Notification &n : m_items) {   // newest first, so a group's first item is its newest
+        if (!items.contains(n.groupKey)) {
+            order << n.groupKey;
+            newest.insert(n.groupKey, &n);
+        }
+        items[n.groupKey] << itemMap(n);
+    }
+    QVariantList out;
+    for (const QString &key : std::as_const(order)) {
+        const Notification *top = newest.value(key);
+        const QVariantList list = items.value(key);
+        out << QVariantMap{{QStringLiteral("key"), key}, {QStringLiteral("appName"), top->appName},
+                           {QStringLiteral("appIcon"), top->appIcon}, {QStringLiteral("count"), list.size()},
+                           {QStringLiteral("expanded"), list.size() > 1 && m_expanded.contains(key)},
+                           {QStringLiteral("items"), list}};
+    }
+    return out;
+}
+
+void NotificationsModel::clearGroup(const QString &key)
+{
+    QList<uint> ids;
+    for (const Notification &n : std::as_const(m_items))
+        if (n.groupKey == key)
+            ids << n.id;
+    for (uint id : std::as_const(ids))
+        close(id, 2);
+    m_expanded.remove(key);
+}
+
+void NotificationsModel::setGroupExpanded(const QString &key, bool expanded)
+{
+    if (expanded == m_expanded.contains(key))
+        return;
+    if (expanded)
+        m_expanded.insert(key);
+    else
+        m_expanded.remove(key);
+    Q_EMIT groupsChanged();
+}
+
+void NotificationsModel::collapseAll()
+{
+    if (m_expanded.isEmpty())
+        return;
+    m_expanded.clear();
+    Q_EMIT groupsChanged();
 }
 
 QString NotificationsModel::relativeTime(const QDateTime &t) const
@@ -314,6 +389,7 @@ QVariant NotificationsModel::data(const QModelIndex &index, int role) const
     case BannerRole: return n.banner;
     case TimeRole: return n.time;
     case PreviewRole: return n.preview;
+    case GroupKeyRole: return n.groupKey;
     }
     return {};
 }
@@ -322,7 +398,8 @@ QHash<int, QByteArray> NotificationsModel::roleNames() const
 {
     return {{IdRole, "notificationId"}, {AppNameRole, "appName"}, {AppIconRole, "appIcon"}, {SummaryRole, "summary"},
             {BodyRole, "body"}, {ActionsRole, "actions"}, {ImageRole, "image"}, {UrgencyRole, "urgency"},
-            {BannerRole, "banner"}, {TimeRole, "time"}, {PreviewRole, "preview"}};
+            {BannerRole, "banner"}, {TimeRole, "time"}, {PreviewRole, "preview"},
+            {GroupKeyRole, "groupKey"}};
 }
 
 #include "notifications.moc"

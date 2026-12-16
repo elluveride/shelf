@@ -155,9 +155,12 @@ Window {
                 onTapped: {
                     ShellState.CloseAll()
                     WindowTracker.focusDesktop()
-                    // Shelf has no Notes / Weather app to open: a click edits the note, or sets up Weather
-                    if (!WidgetsModel.editing && (d.kind === "notes" || (d.kind === "weather" && !Weather.hasLocation)))
+                    // Shelf has no Notes / Weather / Clock app to open: a click edits the note or the cities, or sets
+                    // up Weather; Now Playing brings its player forward (macOS opens Music)
+                    if (WidgetsModel.editing) return
+                    if (d.kind === "notes" || d.kind === "worldclock" || (d.kind === "weather" && !Weather.hasLocation))
                         d.openEditor()
+                    else if (d.kind === "nowplaying") Media.raise()
                 }
             }
         }

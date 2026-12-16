@@ -1,4 +1,5 @@
 #include "widgets.h"
+#include <QJSValue>
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -38,10 +39,14 @@ const QList<Kind> &kindList()
         {"calendar", "Calendar", "See the month at a glance.", {u"small"_s, u"medium"_s, u"large"_s}},
         {"clock", "Clock", "See the time on an analog clock.", {u"small"_s, u"medium"_s}},
         {"notes", "Notes", "Keep a note on your desktop.", {u"small"_s, u"medium"_s, u"large"_s}, true},
+        {"nowplaying", "Now Playing", "See and control what's playing in your music or video app.",
+         {u"small"_s, u"medium"_s}},
         {"photos", "Photos", "See a featured photo from your Pictures folder.",
          {u"small"_s, u"medium"_s, u"large"_s, u"xlarge"_s}},
         {"system", "System", "Keep an eye on processor, memory and battery.", {u"small"_s, u"medium"_s}},
         {"weather", "Weather", "See the current weather conditions and forecast for a location.",
+         {u"small"_s, u"medium"_s, u"large"_s}, true},
+        {"worldclock", "World Clock", "See the time in cities around the world.",
          {u"small"_s, u"medium"_s, u"large"_s}, true},
     };
     return k;
@@ -352,8 +357,11 @@ QVariantMap WidgetsModel::get(int uid) const
             {u"config"_s, w.config}};
 }
 
-bool WidgetsModel::setConfig(int uid, const QString &key, const QVariant &value)
+bool WidgetsModel::setConfig(int uid, const QString &key, const QVariant &jsValue)
 {
+    // QML hands arrays/objects over as QJSValue (the World Clock's city list): store plain variants so they save
+    const QVariant value = jsValue.metaType() == QMetaType::fromType<QJSValue>() ? jsValue.value<QJSValue>().toVariant()
+                                                                                : jsValue;
     const int i = indexOf(uid);
     if (i < 0 || key.isEmpty())
         return false;

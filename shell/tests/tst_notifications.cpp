@@ -84,6 +84,67 @@ private Q_SLOTS:
         QCOMPARE(m.rowCount(), 5);
         QCOMPARE(s.notificationApps().size(), 2);
     }
+
+    // Notification Center stacks (macOS): one group per app (desktop-entry hint, else the app name), groups ordered
+    // by their newest notification, items newest first; expand / collapse / clear one group.
+    void groupsByApp()
+    {
+        NotificationsModel m(false, nullptr);
+        QSignalSpy changed(&m, &NotificationsModel::groupsChanged);
+        const QVariantMap kate{{QStringLiteral("desktop-entry"), QStringLiteral("org.kde.kate")}};
+        const uint k1 = m.notify(QStringLiteral("Kate"), 0, QString(), QStringLiteral("k1"), QString(), {}, kate, -1);
+        const uint mail = m.notify(QStringLiteral("Mail"), 0, QString(), QStringLiteral("m1"), QString(), {}, {}, -1);
+        const uint k2 = m.notify(QStringLiteral("Kate"), 0, QString(), QStringLiteral("k2"), QString(), {}, kate, -1);
+        // same app name but a different desktop entry is a different app
+        m.notify(QStringLiteral("Kate"), 0, QString(), QStringLiteral("other"), QString(), {}, {}, -1);
+        QVERIFY(changed.count() >= 4);
+
+        QVariantList g = m.groups();
+        QCOMPARE(g.size(), 3);
+        QCOMPARE(g[0].toMap().value(QStringLiteral("key")).toString(), QStringLiteral("Kate"));   // newest group first
+        const QVariantMap kg = g[1].toMap();
+        QCOMPARE(kg.value(QStringLiteral("key")).toString(), QStringLiteral("org.kde.kate"));
+        QCOMPARE(kg.value(QStringLiteral("count")).toInt(), 2);
+        QCOMPARE(kg.value(QStringLiteral("appName")).toString(), QStringLiteral("Kate"));
+        QVERIFY(!kg.value(QStringLiteral("expanded")).toBool());
+        const QVariantList items = kg.value(QStringLiteral("items")).toList();
+        QCOMPARE(items[0].toMap().value(QStringLiteral("notificationId")).toUInt(), k2);   // newest on top
+        QCOMPARE(items[1].toMap().value(QStringLiteral("notificationId")).toUInt(), k1);
+        QCOMPARE(items[0].toMap().value(QStringLiteral("summary")).toString(), QStringLiteral("k2"));
+        QCOMPARE(g[2].toMap().value(QStringLiteral("count")).toInt(), 1);
+
+        // the group key is also a model role (banners / QML)
+        QCOMPARE(m.data(m.index(1), NotificationsModel::GroupKeyRole).toString(), QStringLiteral("org.kde.kate"));
+
+        // expand / collapse
+        m.setGroupExpanded(QStringLiteral("org.kde.kate"), true);
+        QVERIFY(m.groups()[1].toMap().value(QStringLiteral("expanded")).toBool());
+        m.collapseAll();
+        QVERIFY(!m.groups()[1].toMap().value(QStringLiteral("expanded")).toBool());
+
+        // an update in place (replaces_id) keeps the group, moves nothing
+        m.notify(QStringLiteral("Mail"), mail, QString(), QStringLiteral("m1b"), QString(), {}, {}, -1);
+        QCOMPARE(m.groups().size(), 3);
+
+        // clear one group: only its notifications close (reason 2 = dismissed)
+        QSignalSpy closed(&m, &NotificationsModel::notificationClosed);
+        m.setGroupExpanded(QStringLiteral("org.kde.kate"), true);
+        m.clearGroup(QStringLiteral("org.kde.kate"));
+        QCOMPARE(closed.count(), 2);
+        QCOMPARE(closed[0][1].toUInt(), 2u);
+        QCOMPARE(m.rowCount(), 2);
+        g = m.groups();
+        QCOMPARE(g.size(), 2);
+        // a group that comes back starts collapsed again
+        m.notify(QStringLiteral("Kate"), 0, QString(), QStringLiteral("k3"), QString(), {}, kate, -1);
+        QVERIFY(!m.groups()[0].toMap().value(QStringLiteral("expanded")).toBool());
+
+        // dismissing the last one of a group removes the group
+        m.dismiss(mail);
+        QCOMPARE(m.groups().size(), 2);
+        m.clearAll();
+        QCOMPARE(m.groups().size(), 0);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestNotifications)

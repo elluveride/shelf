@@ -21,6 +21,8 @@
 #include <QTimer>
 
 #include "backend/appmenu.h"
+#include "backend/apps.h"
+#include "backend/recentitems.h"
 #include "backend/cclayout.h"
 #include "backend/mainscreen.h"
 #include "backend/screenmodel.h"
@@ -248,6 +250,12 @@ int main(int argc, char *argv[])
             settings->noteNotificationApp(key, name, icon);
             return settings->notificationPolicy(key);
         });
+    }
+    // Apple menu > Recent Items: every app Shelf launches (Dock, Spotlight, Apps, menus) joins the history
+    if (auto *apps = engine.singletonInstance<AppsModel *>(u"ShelfShell"_s, u"AppsModel"_s)) {
+        auto *recent = engine.singletonInstance<RecentItems *>(u"ShelfShell"_s, u"RecentItems"_s);
+        if (recent)
+            QObject::connect(apps, &AppsModel::launched, recent, &RecentItems::noteApp);
     }
     // Settings > Sound > "Play sound on startup": once per login session, so a shell restart doesn't replay it
     {

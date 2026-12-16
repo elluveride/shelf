@@ -202,6 +202,13 @@ bool ShellSettings::batteryPercentage() const { return m_s.value(QStringLiteral(
 void ShellSettings::setBatteryPercentage(bool on) { put(QStringLiteral("MenuBar/batteryPercentage"), on); }
 bool ShellSettings::menuBarBackground() const { return m_s.value(QStringLiteral("MenuBar/background"), false).toBool(); }
 void ShellSettings::setMenuBarBackground(bool on) { put(QStringLiteral("MenuBar/background"), on); }
+int ShellSettings::recentItemsCount() const
+{
+    bool ok = false;
+    const int n = m_s.value(QStringLiteral("MenuBar/recentItems"), 10).toInt(&ok);
+    return ok ? std::clamp(n, 0, 50) : 10;
+}
+void ShellSettings::setRecentItemsCount(int n) { put(QStringLiteral("MenuBar/recentItems"), std::clamp(n, 0, 50)); }
 
 QString ShellSettings::appearance() const
 {
