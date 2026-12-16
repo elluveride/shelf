@@ -302,6 +302,29 @@ void ShellSettings::setClickWallpaperReveal(const QString &v)
     put(QStringLiteral("Desktop/clickWallpaperReveal"), v == u"always" ? v : QStringLiteral("stage"));
 }
 
+static const QStringList kHotCornerKeys = {QStringLiteral("topLeft"), QStringLiteral("topRight"),
+                                           QStringLiteral("bottomLeft"), QStringLiteral("bottomRight")};
+static const QStringList kHotCornerActions = {QStringLiteral("mission-control"), QStringLiteral("app-windows"),
+                                              QStringLiteral("desktop"), QStringLiteral("notification-center"),
+                                              QStringLiteral("apps"), QStringLiteral("lock")};
+
+QVariantMap ShellSettings::hotCorners() const
+{
+    QVariantMap out;
+    for (const QString &k : kHotCornerKeys) {
+        const QString a = m_s.value(QStringLiteral("HotCorners/") + k).toString();
+        out.insert(k, kHotCornerActions.contains(a) ? a : QString());
+    }
+    return out;
+}
+
+void ShellSettings::setHotCorner(const QString &corner, const QString &action)
+{
+    if (!kHotCornerKeys.contains(corner))
+        return;
+    put(QStringLiteral("HotCorners/") + corner, kHotCornerActions.contains(action) ? action : QString());
+}
+
 bool ShellSettings::lockScreenClockVisible() const
 {
     return m_s.value(QStringLiteral("LockScreen/clockVisible"), true).toBool();

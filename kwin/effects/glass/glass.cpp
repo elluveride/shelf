@@ -21,6 +21,7 @@
 #include "glass.h"
 #include "desktopreveal.h"
 #include "devinput.h"
+#include "hotcorners.h"
 
 #include "shelf_tokens.h"
 
@@ -155,6 +156,7 @@ ShelfGlassEffect::ShelfGlassEffect()
     // compositor frame timing (always available, idle until Start) and, in the nested harness only, gesture injection
     QDBusConnection::sessionBus().registerObject(QStringLiteral("/ShelfFrames"), new FramesDBus(this),
                                                  QDBusConnection::ExportAllSlots);
+    m_hotCorners = new HotCorners(this, m_dbus->m_reveal);
     if (DevInputDBus::enabled())
         QDBusConnection::sessionBus().registerObject(QStringLiteral("/ShelfDevInput"), new DevInputDBus(this),
                                                      QDBusConnection::ExportAllSlots);
@@ -1273,6 +1275,11 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
     }
     vbo->unbindArrays();
     m_drewThisFrame = true;
+}
+
+bool ShelfGlassEffect::borderActivated(ElectricBorder border)
+{
+    return m_hotCorners && m_hotCorners->activate(border);
 }
 
 bool ShelfGlassEffect::isActive() const

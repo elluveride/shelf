@@ -177,4 +177,32 @@ Column {
             Switch { checked: false }
         }
     }
+
+    // macOS Desktop & Dock > Mission Control (and its Hot Corners… sheet, shown inline here)
+    SectionHeader { text: qsTr("Mission Control") }
+    Group {
+        SettingRow {
+            alignTop: true
+            label: qsTr("Displays have separate Spaces")
+            detail: qsTr("Each display switches Spaces on its own. Set for the Shelf session.")
+            Switch { checked: true; enabled: false }
+        }
+        Repeater {
+            model: [{ key: "topLeft", text: qsTr("Top left hot corner") }, { key: "topRight", text: qsTr("Top right hot corner") },
+                    { key: "bottomLeft", text: qsTr("Bottom left hot corner") }, { key: "bottomRight", text: qsTr("Bottom right hot corner") }]
+            SettingRow {
+                id: cornerRow
+                required property var modelData
+                label: modelData.text
+                PopupButton {
+                    options: [{ value: "", text: "—" }, { value: "mission-control", text: qsTr("Mission Control") },
+                              { value: "app-windows", text: qsTr("Application Windows") }, { value: "desktop", text: qsTr("Desktop") },
+                              { value: "notification-center", text: qsTr("Notification Center") }, { value: "apps", text: qsTr("Apps") },
+                              { value: "lock", text: qsTr("Lock Screen") }]
+                    value: ShellSettings.hotCorners[cornerRow.modelData.key] || ""
+                    onActivated: (v) => ShellSettings.setHotCorner(cornerRow.modelData.key, v)
+                }
+            }
+        }
+    }
 }

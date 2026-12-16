@@ -133,6 +133,7 @@ public:
     static bool enabledByDefault();
 
     void reconfigure(ReconfigureFlags flags) override;
+    bool borderActivated(ElectricBorder border) override;   // hot corners (hotcorners.h)
     void prePaintScreen(ScreenPrePaintData &data) override;
     void prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data) override;
     void postPaintScreen() override;
@@ -305,6 +306,7 @@ private:
     std::unordered_map<EffectWindow *, GlassWindowData> m_windows;
     std::unordered_map<EffectWindow *, bool> m_cornerManaged; // radius we set ourselves (so we may reset it)
     // layer-shell namespace of Shelf surfaces, recorded as they are created (LayerShellV1Window isn't exported)
+    class HotCorners *m_hotCorners = nullptr;
     QHash<SurfaceInterface *, QString> m_shelfScopes;
     QHash<QString, SurfaceMotion> m_motion;
     const SurfaceMotion *motionFor(const EffectWindow *w) const;

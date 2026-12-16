@@ -2,6 +2,7 @@
 #include "settings.h"
 
 #include <QFile>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -237,6 +238,23 @@ private Q_SLOTS:
         s.setDockLaunchAnimation(false);
         ShellSettings again(d.filePath(QStringLiteral("shell.conf")), nullptr);
         QVERIFY(!again.dockIndicators() && !again.dockLaunchAnimation());
+    }
+
+    void hotCorners()
+    {
+        QTemporaryDir d;
+        ShellSettings s(d.filePath(QStringLiteral("shell.conf")), nullptr);
+        QCOMPARE(s.hotCorners().value(QStringLiteral("topLeft")).toString(), QString());   // macOS: none set
+        s.setHotCorner(QStringLiteral("topLeft"), QStringLiteral("mission-control"));
+        s.setHotCorner(QStringLiteral("bottomRight"), QStringLiteral("bogus"));
+        s.setHotCorner(QStringLiteral("middle"), QStringLiteral("lock"));
+        const QVariantMap m = ShellSettings(d.filePath(QStringLiteral("shell.conf")), nullptr).hotCorners();
+        QCOMPARE(m.value(QStringLiteral("topLeft")).toString(), QStringLiteral("mission-control"));
+        QCOMPARE(m.value(QStringLiteral("bottomRight")).toString(), QString());
+        QCOMPARE(m.size(), 4);
+        // the key shelf-glass reads
+        QSettings raw(d.filePath(QStringLiteral("shell.conf")), QSettings::IniFormat);
+        QCOMPARE(raw.value(QStringLiteral("HotCorners/topLeft")).toString(), QStringLiteral("mission-control"));
     }
 
     void clickWallpaperReveal()
