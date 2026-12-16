@@ -72,6 +72,14 @@ class ShellSettings : public QObject
     // Settings > Desktop & Dock: running-app dots and the launch bounce
     Q_PROPERTY(bool dockIndicators READ dockIndicators WRITE setDockIndicators NOTIFY changed)
     Q_PROPERTY(bool dockLaunchAnimation READ dockLaunchAnimation WRITE setDockLaunchAnimation NOTIFY changed)
+    // Settings > Desktop & Dock: "bottom" (default) | "left" | "right"; auto-hide; minimized windows fold into the
+    // app's icon instead of getting their own tile; the recent-apps section (on by default, as on macOS) and its
+    // persisted list of recently launched unpinned apps (launch order, oldest first; see DockLayout)
+    Q_PROPERTY(QString dockPosition READ dockPosition WRITE setDockPosition NOTIFY changed)
+    Q_PROPERTY(bool dockAutohide READ dockAutohide WRITE setDockAutohide NOTIFY changed)
+    Q_PROPERTY(bool dockMinimizeToApp READ dockMinimizeToApp WRITE setDockMinimizeToApp NOTIFY changed)
+    Q_PROPERTY(bool dockShowRecents READ dockShowRecents WRITE setDockShowRecents NOTIFY changed)
+    Q_PROPERTY(QStringList dockRecents READ dockRecents WRITE setDockRecents NOTIFY changed)
     // Settings > Notifications. Previews: "always" | "unlocked" | "never" (banners and Notification Center show
     // only the title for "never"). notificationApps: every app that has notified ({key, name, icon, allow, style,
     // sound, center, previews}), recorded by the shell's notification server; per-app options are honoured there.
@@ -178,6 +186,16 @@ public:
     void setDockIndicators(bool on);
     bool dockLaunchAnimation() const;
     void setDockLaunchAnimation(bool on);
+    QString dockPosition() const;
+    void setDockPosition(const QString &edge);
+    bool dockAutohide() const;
+    void setDockAutohide(bool on);
+    bool dockMinimizeToApp() const;
+    void setDockMinimizeToApp(bool on);
+    bool dockShowRecents() const;
+    void setDockShowRecents(bool on);
+    QStringList dockRecents() const;
+    void setDockRecents(const QStringList &ids);
 
     // ---- Notifications
     QString notificationPreviews() const;

@@ -9,7 +9,11 @@ Window {
     id: pop
     property var stacks: ({})                       // stack id -> FolderStack
     readonly property FolderStack stack: ShellState.openStack !== "" ? (stacks[ShellState.openStack] || null) : null
-    readonly property string view: stack ? stack.effectiveView : ""
+    // Side Docks (Settings > Desktop & Dock > Position): no Fan (it rises from a bottom Dock), the panels open beside
+    // the tile instead of above it; the anchor is then the tile's outer edge centre.
+    readonly property string dockEdge: ShellSettings.dockPosition
+    readonly property bool side: dockEdge !== "bottom"
+    readonly property string view: !stack ? "" : side && stack.effectiveView === "fan" ? "grid" : stack.effectiveView
     // the tile's top centre in this surface's coordinates (it covers the whole screen)
     readonly property point anchor: Qt.point(ShellState.stackAnchor.x, ShellState.stackAnchor.y)
     property real t: 0                               // open progress 0..1
@@ -43,7 +47,12 @@ Window {
     function openItem(row) { pop.stack.open(row); ShellState.closeStack() }
     function openFolder() { pop.stack.openFolder(); ShellState.closeStack() }
     // the panel sits above the tile, centred on it, kept on screen
-    function panelX(w) { return Math.max(8, Math.min(pop.width - w - 8, pop.anchor.x - w / 2)) }
+    function panelX(w) {
+        if (side) return dockEdge === "left" ? pop.anchor.x + gap : pop.anchor.x - w - gap
+        return Math.max(8, Math.min(pop.width - w - 8, pop.anchor.x - w / 2))
+    }
+    // side Docks: centred on the tile, kept below the menu bar and on screen
+    function panelY(h) { return Math.max(Tokens.menuBarHeight + 8, Math.min(pop.height - h - 8, pop.anchor.y - h / 2)) }
     readonly property real gap: 10
 
     MouseArea { anchors.fill: parent; onPressed: ShellState.closeStack() }
@@ -137,18 +146,19 @@ Window {
         readonly property int rows: Math.ceil(items / cols)
         readonly property real bottomY: pop.anchor.y - Tokens.dockPadding - Tokens.stackGapAboveDock
         width: cols * cell + 24
-        height: Math.min(bottomY - Tokens.menuBarHeight - 16, 40 + Math.min(rows, Tokens.stackGridMaxRows) * cell + 12)
-        x: pop.panelX(width)
-        y: bottomY - height + (1 - pop.t) * 12
+        height: Math.min((pop.side ? pop.height : bottomY) - Tokens.menuBarHeight - 16, 40 + Math.min(rows, Tokens.stackGridMaxRows) * cell + 12)
+        x: pop.panelX(width) + (pop.side ? (pop.dockEdge === "left" ? -1 : 1) * (1 - pop.t) * 12 : 0)
+        y: pop.side ? pop.panelY(height) : bottomY - height + (1 - pop.t) * 12
         opacity: pop.t
         scale: 0.96 + 0.04 * pop.t
-        transformOrigin: Item.Bottom
+        transformOrigin: pop.side ? (pop.dockEdge === "left" ? Item.Left : Item.Right) : Item.Bottom
         onXChanged: Qt.callLater(pop.syncBlur)
         onYChanged: Qt.callLater(pop.syncBlur)
         onHeightChanged: Qt.callLater(pop.syncBlur)
         Capsule { id: gpanel; anchors.fill: parent; radius: Tokens.stackGridRadius }
         Canvas {   // the tail, in the panel's tint, pointing down at the tile
             id: gtail
+            visible: !pop.side
             readonly property real tipX: Math.max(Tokens.stackGridRadius, Math.min(grid.width - Tokens.stackGridRadius, pop.anchor.x - grid.x))
             x: tipX - Tokens.stackTailWidth / 2; y: grid.height - 0.5
             width: Tokens.stackTailWidth; height: Tokens.stackTailHeight
@@ -227,9 +237,9 @@ Window {
         visible: pop.view === "list"
         radius: Tokens.menuRadius
         width: 280
-        height: Math.min(pop.anchor.y - Tokens.menuBarHeight - 40, (pop.stack ? pop.stack.count : 0) * 24 + 10 + 34)
+        height: Math.min((pop.side ? pop.height : pop.anchor.y) - Tokens.menuBarHeight - 40, (pop.stack ? pop.stack.count : 0) * 24 + 10 + 34)
         x: pop.panelX(width)
-        y: pop.anchor.y - Tokens.dockPadding - Tokens.stackGapAboveDock - height
+        y: pop.side ? pop.panelY(height) : pop.anchor.y - Tokens.dockPadding - Tokens.stackGapAboveDock - height
         opacity: pop.t
         onXChanged: Qt.callLater(pop.syncBlur)
         onYChanged: Qt.callLater(pop.syncBlur)

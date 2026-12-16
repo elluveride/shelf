@@ -1,6 +1,8 @@
 #pragma once
 #include <QAbstractListModel>
 #include <QQmlEngine>
+#include <QRect>
+#include <QWindow>
 #include <QtWaylandClient/QWaylandClientExtension>
 
 #include "qwayland-plasma-window-management.h"
@@ -25,6 +27,8 @@ class WindowTracker : public QAbstractListModel
     Q_PROPERTY(QStringList runningAppIds READ runningAppIds NOTIFY runningChanged)
     // Running apps, most recently active first (Cmd+Tab order, IDEA.md 5.3)
     Q_PROPERTY(QStringList appsByRecency READ appsByRecency NOTIFY runningChanged)
+    // Minimized windows in the order they were minimized ({uuid, appId, title}): the Dock's window tiles (5.2)
+    Q_PROPERTY(QVariantList minimizedWindows READ minimizedWindows NOTIFY minimizedChanged)
 
 public:
     enum Role { UuidRole = Qt::UserRole + 1, TitleRole, AppIdRole, ActiveRole, MinimizedRole, PidRole };
@@ -54,6 +58,12 @@ public:
     Q_INVOKABLE void closeActive();
     Q_INVOKABLE void hideApp(const QString &appId);   // Cmd+H: minimize all of the app's windows
     Q_INVOKABLE QVariantList windowsOf(const QString &appId) const;
+    QVariantList minimizedWindows() const;
+    // Every window (minimized or not) of every app: {uuid, appId, title, minimized}
+    Q_INVOKABLE QVariantList allWindows() const;
+    // Where the window minimizes to (KWin's Magic Lamp / Scale target): `rect` in `panel`'s surface coordinates.
+    // Sent only when it changed. An empty rect unsets it.
+    Q_INVOKABLE void setMinimizedGeometry(const QString &uuid, QWindow *panel, const QRectF &rect);
 
     // called by PlasmaWindow
     void windowChanged(PlasmaWindow *w);
@@ -63,6 +73,7 @@ Q_SIGNALS:
     void availableChanged();
     void activeChanged();
     void runningChanged();
+    void minimizedChanged();
 
 private:
     class Manager;
@@ -74,6 +85,7 @@ private:
     bool m_desktopFocused = false;
     void *m_seenActive = nullptr;   // the toplevel KWin last reported active (nullptr = none)
     QStringList m_mruEmitted;
+    QStringList m_minimizedOrder;   // uuids, see DockLayout::minimizedOrder
     void recompute();
 };
 
@@ -93,6 +105,8 @@ public:
     bool skipTaskbar() const { return state & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_SKIPTASKBAR; }
     void activate();
     void minimize();
+    QRect minimizedGeometry;   // last one sent
+    void *minimizedSurface = nullptr;   // the panel's wl_surface it was sent for (re-sent after a remap)
 
 protected:
     void org_kde_plasma_window_title_changed(const QString &title) override;
