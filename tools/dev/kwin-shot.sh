@@ -79,7 +79,7 @@ for sc in "${SCEN[@]}"; do
     export WAYLAND_DISPLAY=shot QT_QPA_PLATFORM=wayland
     ${SHELL_WRAP:-} "$OUT/prefix/bin/shelf-shell" "$@" > "$OUT/shell-$NAME.log" 2>&1 &
     SP=$!
-    # SHOT_PRE_CMD: a helper started inside this scenario's private bus once the shell runs (own process group, killed
+    # SHOT_PRE_CMD: a helper started inside the private bus of this scenario once the shell runs (own process group, killed
     # after the capture), e.g. a fake MPRIS player (shell/tests/fake-mpris.py) or tools/dev/shot-notify.sh stack
     if [ -n "${SHOT_PRE_CMD:-}" ]; then
       sleep 1.5
