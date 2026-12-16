@@ -82,7 +82,8 @@ Window {
     onWidthChanged: syncBlur()
     onHeightChanged: syncBlur()
 
-    function launch(id) { ShellState.appsOpen = false; AppsModel.launch(id) }
+    // launch first: the activation token asks with this surface, which closing would unmap
+    function launch(id) { AppsModel.launch(id); ShellState.appsOpen = false }
 
     MouseArea { anchors.fill: parent; onClicked: ShellState.appsOpen = false }
 

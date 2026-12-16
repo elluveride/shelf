@@ -284,6 +284,17 @@ void ShellSettings::setWallpaperVariant(const QString &v)
     put(QStringLiteral("Desktop/wallpaperVariant"), v == u"light" || v == u"dark" ? v : QStringLiteral("auto"));
 }
 
+QString ShellSettings::clickWallpaperReveal() const
+{
+    return m_s.value(QStringLiteral("Desktop/clickWallpaperReveal")).toString() == u"always" ? QStringLiteral("always")
+                                                                                             : QStringLiteral("stage");
+}
+
+void ShellSettings::setClickWallpaperReveal(const QString &v)
+{
+    put(QStringLiteral("Desktop/clickWallpaperReveal"), v == u"always" ? v : QStringLiteral("stage"));
+}
+
 bool ShellSettings::lockScreenClockVisible() const
 {
     return m_s.value(QStringLiteral("LockScreen/clockVisible"), true).toBool();

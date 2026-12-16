@@ -221,6 +221,19 @@ private Q_SLOTS:
         QVERIFY(!again.dockIndicators() && !again.dockLaunchAnimation());
     }
 
+    void clickWallpaperReveal()
+    {
+        QTemporaryDir d;
+        ShellSettings s(d.filePath(QStringLiteral("shell.conf")), nullptr);
+        QCOMPARE(s.clickWallpaperReveal(), QStringLiteral("stage"));   // macOS default: Only in Stage Manager
+        s.setClickWallpaperReveal(QStringLiteral("always"));
+        QCOMPARE(ShellSettings(d.filePath(QStringLiteral("shell.conf")), nullptr).clickWallpaperReveal(),
+                 QStringLiteral("always"));
+        s.setClickWallpaperReveal(QStringLiteral("bogus"));
+        QCOMPARE(ShellSettings(d.filePath(QStringLiteral("shell.conf")), nullptr).clickWallpaperReveal(),
+                 QStringLiteral("stage"));
+    }
+
     void notificationApps()
     {
         QTemporaryDir d;

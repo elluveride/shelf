@@ -44,6 +44,10 @@ class ShellState : public QObject
     Q_PROPERTY(bool dark READ dark WRITE setDark NOTIFY darkChanged)
     // shelf-glass's blur is off (quality level Off, or the effect isn't loaded): surfaces use Reduce Transparency fills
     Q_PROPERTY(bool glassOff READ glassOff NOTIFY glassOffChanged)
+    // Reveal desktop (Edit Widgets, Click wallpaper to reveal desktop): shelf-glass hides the app windows and keeps
+    // Shelf's surfaces (KWin's Show Desktop can't, kwin/effects/glass/desktopreveal.h). It ends by itself when an app
+    // window comes forward (Dock click, Cmd+Tab); desktopRevealed follows the effect's DesktopRevealedChanged.
+    Q_PROPERTY(bool desktopRevealed READ desktopRevealed NOTIFY desktopRevealedChanged)
     // The Dock Trash: full/empty icon follows ~/.local/share/Trash/files
     Q_PROPERTY(bool trashFull READ trashFull NOTIFY trashChanged)
     Q_PROPERTY(bool demo READ demo CONSTANT)
@@ -51,6 +55,8 @@ class ShellState : public QObject
 
 public:
     bool glassOff() const { return m_glassOff; }
+    bool desktopRevealed() const { return m_desktopRevealed; }
+    Q_INVOKABLE void setDesktopRevealed(bool on);
     explicit ShellState(QObject *parent = nullptr);
     static void setDemoMode(bool on);
 
@@ -152,6 +158,7 @@ public Q_SLOTS:
 
 Q_SIGNALS:
     void glassOffChanged();
+    void desktopRevealedChanged();
     void controlCenterEditRequested();
     void openStackChanged();
     // a stack option chosen in its Dock menu (key: sort|display|view)
@@ -182,11 +189,13 @@ Q_SIGNALS:
 
 private Q_SLOTS:
     void onGlassQualityChanged(int quality);
+    void onDesktopRevealedChanged(bool revealed);
 
 private:
     void watchGlass();
     void setGlassQuality(int q);
     bool m_glassOff = false;
+    bool m_desktopRevealed = false;
     void registerShortcuts();
     bool m_spotlight = false;
     bool m_cc = false;

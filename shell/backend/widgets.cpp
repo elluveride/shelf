@@ -136,12 +136,9 @@ void WidgetsModel::setEditing(bool on)
     if (on == m_editing)
         return;
     m_editing = on;
-    // macOS moves windows away while editing desktop widgets; KWin's Show Desktop does the same (best effort).
-    if (m_editPlace == u"desktop"_s && QDBusConnection::sessionBus().isConnected()) {
-        auto msg = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/KWin"_s, u"org.kde.KWin"_s, u"showDesktop"_s);
-        msg << on;
-        QDBusConnection::sessionBus().send(msg);   // fire and forget
-    }
+    // macOS moves windows away while editing desktop widgets: the shell reveals the desktop on editingChanged
+    // (ShellState.setDesktopRevealed). Not KWin's Show Desktop: it hides Shelf's own surfaces too and ends as soon
+    // as the gallery maps (kwin/effects/glass/desktopreveal.h).
     Q_EMIT editingChanged();
 }
 

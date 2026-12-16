@@ -67,6 +67,8 @@ Window {
             ShellState.CloseAll()
             WindowTracker.focusDesktop()
             if (WidgetsModel.editing) WidgetsModel.editing = false   // click the wallpaper = Done
+            // Click wallpaper to reveal desktop: windows move out of the way; another click brings them back
+            else if (ShellSettings.clickWallpaperReveal === "always") ShellState.setDesktopRevealed(!ShellState.desktopRevealed)
         }
     }
 

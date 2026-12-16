@@ -1,5 +1,8 @@
 #pragma once
 #include <QAbstractListModel>
+#include <QPointer>
+#include <QProcessEnvironment>
+#include <QWindow>
 #include <QQmlEngine>
 #include <QStringList>
 #include <optional>
@@ -46,8 +49,13 @@ public:
     // (app_id "firefox" -> "org.mozilla.firefox"), StartupWMClass, then Exec basename. Empty map if none.
     Q_INVOKABLE QVariantMap forAppId(const QString &appId) const;
     static const AppEntry *matchAppId(const QList<AppEntry> &apps, const QString &appId);
+    // Starts the app with an xdg-activation token (XDG_ACTIVATION_TOKEN) from the shell window the user just
+    // clicked or typed in, so KWin lets the new window (or a running instance's) take focus over the app that was
+    // active (focus stealing prevention). Returns false when the app can't start.
     Q_INVOKABLE bool launch(const QString &id);
     Q_INVOKABLE void reload();
+    // the environment a launch hands the app: XDG_ACTIVATION_TOKEN set (empty token: none), the rest inherited
+    static QProcessEnvironment launchEnvironment(const QProcessEnvironment &base, const QString &token);
 
     // Parsing helpers, public for unit tests.
     static std::optional<AppEntry> parseDesktopFile(const QString &path, const QString &id);
@@ -60,6 +68,11 @@ Q_SIGNALS:
     void countChanged();
     void launched(const QString &id);
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
+    void start(const QString &program, const QStringList &args, const QString &token);
     QList<AppEntry> m_apps;
+    QPointer<QWindow> m_inputWindow;   // the shell window that got the last press / key (token surface + serial)
 };

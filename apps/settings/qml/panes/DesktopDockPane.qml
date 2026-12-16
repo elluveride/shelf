@@ -156,12 +156,15 @@ Column {
             reason: qsTr("Shelf's desktop shows widgets, not files.")
             PopupButton { value: qsTr("On Desktop") }
         }
-        TipRow {
+        SettingRow {
             alignTop: true
-            label: qsTr("Click wallpaper to show desktop")
-            detail: qsTr("Click wallpaper to move windows out of the way, revealing your desktop items and widgets.")
-            reason: qsTr("KWin 6.8 ignores Show Desktop requests from the shell, so a click can't move windows away.")
-            PopupButton { value: qsTr("Only in Stage Manager") }
+            label: qsTr("Click wallpaper to reveal desktop")
+            detail: qsTr("Clicking your wallpaper will move all windows out of the way to allow access to your desktop items and widgets.")
+            PopupButton {
+                options: [{ value: "always", text: qsTr("Always") }, { value: "stage", text: qsTr("Only in Stage Manager") }]
+                value: ShellSettings.clickWallpaperReveal
+                onActivated: (v) => ShellSettings.clickWallpaperReveal = v
+            }
         }
     }
     Group {
