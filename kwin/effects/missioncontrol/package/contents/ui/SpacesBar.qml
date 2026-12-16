@@ -41,16 +41,14 @@ Item {
     Item {
         anchors.fill: parent
         clip: true
-        Image {
+        WallpaperImage {
             y: -bar.y
             width: bar.screenW; height: bar.screenH
-            source: bar.wallpaper
-            fillMode: Image.PreserveAspectCrop
+            ready: bar.mc.wallpaperReady
+            fresh: bar.wallpaper
             // A tiny decode, smoothly upscaled, is the blur (MultiEffect's blur showed no effect in KWin's
             // effect scene); MultiEffect only adds Light's saturation lift.
             sourceSize: Qt.size(Math.round(bar.screenW / bar.tk.bandDownscale), Math.round(bar.screenH / bar.tk.bandDownscale))
-            smooth: true
-            asynchronous: true
             // only Light lifts saturation; Dark (0) would be an identity pass, an extra offscreen layer for nothing
             layer.enabled: (bar.tk.dark ? bar.tk.bandSaturationDark : bar.tk.bandSaturationLight) !== 0
             layer.effect: MultiEffect {
@@ -110,8 +108,8 @@ Item {
                     id: mini
                     width: bar.cardW; height: bar.cardH
                     clip: true
-                    Image { anchors.fill: parent; source: bar.wallpaper; fillMode: Image.PreserveAspectCrop
-                            sourceSize: Qt.size(bar.cardW * 2, bar.cardH * 2); asynchronous: true }
+                    WallpaperImage { anchors.fill: parent; ready: bar.mc.wallpaperReady; fresh: bar.wallpaper
+                                     sourceSize: Qt.size(bar.cardW * 2, bar.cardH * 2) }
                     Repeater {
                         model: winModel
                         delegate: KWin.WindowThumbnail {

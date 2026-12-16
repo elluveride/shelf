@@ -1,5 +1,6 @@
 import QtQuick
 import QtCore
+import Qt.labs.folderlistmodel
 import org.kde.kwin as KWin
 import org.kde.kwin.private.effects
 
@@ -20,10 +21,24 @@ KWin.SceneEffect {
 
     // Shelf's wallpaper (shelf-shell publishes the current file here). The views draw it at three sizes per screen
     // (full screen, the Spaces band's tiny blur decode, the Space thumbnails); preloads below keep those decoded in
-    // Qt's pixmap cache so an open never starts on an empty background. `rev` re-reads the file after every close
-    // (the shell may have changed the wallpaper since): the next open hits the fresh copy.
+    // Qt's pixmap cache so an open never starts on an empty background (loading per open showed a dark grey
+    // background for the first frames). The shell publishes the file as a symlink it replaces on every change (new
+    // picture, light/dark frame): the folder model below sees that and bumps `rev`, so the new copy (`wallpaper`) is
+    // decoded in the background long before the next open; until it is, views keep the copy decoded before
+    // (`wallpaperReady`, WallpaperImage.qml). (Re-reading at open time showed the previous picture for ~150 ms.)
+    readonly property string wallpaperBase: StandardPaths.writableLocation(StandardPaths.GenericCacheLocation) + "/shelf/lock-wallpaper?rev="
     property int wallpaperRev: 0
-    readonly property url wallpaper: StandardPaths.writableLocation(StandardPaths.GenericCacheLocation) + "/shelf/lock-wallpaper?rev=" + wallpaperRev
+    property int wallpaperReadyRev: 0
+    readonly property url wallpaper: wallpaperBase + wallpaperRev
+    readonly property url wallpaperReady: wallpaperBase + wallpaperReadyRev
+    property FolderListModel wallpaperWatch: FolderListModel {
+        folder: StandardPaths.writableLocation(StandardPaths.GenericCacheLocation) + "/shelf"
+        nameFilters: ["lock-wallpaper"]
+        showDirs: false
+        showHidden: true
+        onCountChanged: effect.wallpaperRev++
+        onDataChanged: effect.wallpaperRev++
+    }
     property Instantiator wallpaperPreloads: Instantiator {
         model: KWin.Workspace.screens
         delegate: QtObject {
@@ -32,11 +47,18 @@ KWin.SceneEffect {
             readonly property real h: modelData.geometry.height
             readonly property real cardW: Math.round(effect.motion.thumbHeight * w / h)
             property Image full: Image { source: effect.wallpaper; fillMode: Image.PreserveAspectCrop; asynchronous: true
-                                         sourceSize: Qt.size(w, h) }
+                                         sourceSize: Qt.size(w, h)
+                                         onStatusChanged: if (status === Image.Ready && source === effect.wallpaper) effect.wallpaperReadyRev = effect.wallpaperRev }
+            property Image fullReady: Image { source: effect.wallpaperReady; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                                              sourceSize: Qt.size(w, h) }
             property Image band: Image { source: effect.wallpaper; fillMode: Image.PreserveAspectCrop; asynchronous: true
                                          sourceSize: Qt.size(Math.round(w / effect.motion.bandDownscale), Math.round(h / effect.motion.bandDownscale)) }
             property Image thumb: Image { source: effect.wallpaper; fillMode: Image.PreserveAspectCrop; asynchronous: true
                                           sourceSize: Qt.size(cardW * 2, effect.motion.thumbHeight * 2) }
+            property Image bandReady: Image { source: effect.wallpaperReady; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                                              sourceSize: Qt.size(Math.round(w / effect.motion.bandDownscale), Math.round(h / effect.motion.bandDownscale)) }
+            property Image thumbReady: Image { source: effect.wallpaperReady; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                                               sourceSize: Qt.size(cardW * 2, effect.motion.thumbHeight * 2) }
         }
     }
 
@@ -144,7 +166,7 @@ KWin.SceneEffect {
         target: effect
         property: "progress"
         easing.type: Easing.BezierSpline
-        onFinished: if (effect.closing) { effect.visible = false; effect.closing = false; effect.target = null; effect.showSpaces = false; effect.wallpaperRev++ }
+        onFinished: if (effect.closing) { effect.visible = false; effect.closing = false; effect.target = null; effect.showSpaces = false }
     }
 
     delegate: MissionControlView { mc: effect }
