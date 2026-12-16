@@ -27,7 +27,7 @@ Window {
         function onNotificationCenterOpenChanged() {
             const open = ShellState.notificationCenterOpen
             if (!shellWindowed) {
-                LayerShell.setInputRect(nc, open ? 0 : -1, open ? 0 : -1, open ? nc.width : 1, open ? nc.height : 1)
+                LayerShell.setInputRect(nc, open ? 0 : -1, open ? 0 : -1, open ? 0 : 1, open ? 0 : 1)   // 0x0 = whole surface
                 LayerShell.setKeyboard(nc, open ? "exclusive" : "none")
             }
             if (open) { slideOut.stop(); if (nc.visible) { slide.from = flick.x; slide.restart(); keys.forceActiveFocus() } }

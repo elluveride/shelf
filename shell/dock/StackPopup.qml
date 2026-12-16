@@ -32,7 +32,7 @@ Window {
     }
     onWantedChanged: {
         if (!shellWindowed) {   // clicks and keys go through while it closes
-            LayerShell.setInputRect(pop, wanted ? 0 : -1, wanted ? 0 : -1, wanted ? pop.width : 1, wanted ? pop.height : 1)
+            LayerShell.setInputRect(pop, wanted ? 0 : -1, wanted ? 0 : -1, wanted ? 0 : 1, wanted ? 0 : 1)   // 0x0 = whole surface
             LayerShell.setKeyboard(pop, wanted ? "exclusive" : "none")
         }
         if (!wanted) { openAnim.stop(); closeAnim.restart(); return }

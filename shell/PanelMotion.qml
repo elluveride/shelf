@@ -45,7 +45,7 @@ QtObject {
 
     onOpenChanged: {
         if (passInput && window && !shellWindowed) {
-            if (open) LayerShell.setInputRect(window, 0, 0, window.width, window.height)
+            if (open) LayerShell.setInputRect(window, 0, 0, 0, 0)   // empty = no mask: the whole surface again
             else LayerShell.setInputRect(window, -1, -1, 1, 1)
             if (keyboard !== "") LayerShell.setKeyboard(window, open ? keyboard : "none")
         }

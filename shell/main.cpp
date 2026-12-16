@@ -144,6 +144,7 @@ public:
     }
 
     // Input only inside this rect; the rest of the surface lets clicks through (Dock headroom, IDEA.md 5.2).
+    // An empty rect (0x0) removes the mask: the whole surface takes input again. (-1, -1, 1, 1) = none of it.
     Q_INVOKABLE void setInputRect(QQuickWindow *w, qreal x, qreal y, qreal width, qreal height)
     {
         if (!w)
