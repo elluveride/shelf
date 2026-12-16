@@ -53,6 +53,11 @@ QtObject {
         target: WidgetsModel
         function onEditingChanged() { ShellState.setDesktopRevealed(WidgetsModel.editing && WidgetsModel.editPlace === "desktop") }
     }
+    // windows out of the way = the desktop is frontmost (menu bar: Finder) until an app comes back
+    property Connections desktopReveal: Connections {
+        target: ShellState
+        function onDesktopRevealedChanged() { if (ShellState.desktopRevealed) WindowTracker.focusDesktop() }
+    }
     property Connections menuAddress: Connections {
         target: WindowTracker
         function onActiveChanged() { AppMenu.setAddress(WindowTracker.activeMenuService, WindowTracker.activeMenuPath) }

@@ -386,4 +386,6 @@ void AppsModel::start(const QString &program, const QStringList &args, const QSt
     p.setStandardInputFile(QProcess::nullDevice());
     if (!p.startDetached())
         qWarning("launch %s failed", qPrintable(program));
+    else
+        qInfo("launch %s (activation token: %s)", qPrintable(program), token.isEmpty() ? "none" : qPrintable(token));
 }
