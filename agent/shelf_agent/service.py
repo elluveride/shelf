@@ -8,7 +8,19 @@ Methods
     Confirm(s request_id, b approved) -> b                  answer a ToolRequest (the confirmation sheet)
     Cancel(s conversation_id) -> b
     Undo(s undo_id) -> b                                    undo a reversible action (Notice with an undo_id)
-    ListConversations() -> s                                JSON [{id, title, updated, busy}]
+    AskWithFiles(s conversation_id, s text, as paths) -> s   Finder's Ask Jarvis: the files' contents go along as
+                                                            data and mark the conversation as holding outside content
+    AskSpoken(s conversation_id, s text) -> s               like Ask; the answer is also spoken (TTS) if available
+    Rewrite(s mode, s text) -> s conversation_id            Write with Jarvis (rewrite|proofread|summarize|friendly|
+                                                            professional|concise); the result streams as Delta
+    ListConversations() -> s                                JSON [{id, title, kind, updated, pinned, tainted, snippet, busy}]
+    SearchConversations(s query) -> s                       same shape, filtered (title + transcript text)
+    GetConversation(s id) -> s                              JSON {id, title, ..., transcript: [...]} ("" if unknown)
+    PinConversation(s id, b pinned) -> b / RenameConversation(s id, s title) -> b / DeleteConversation(s id) -> b
+    ListMemories() -> s / DeleteMemory(x id) -> b           memory store (Settings reads the SQLite file directly)
+    GetMcpStatus() -> s / ReloadMcp() -> s                  JSON [{name, transport, readOnly, enabled, state, error, tools}]
+    GetVoiceStatus() -> s                                   JSON {available, stt, tts, recorder, hint, ttsHint, speaks}
+    StartListening(s conversation_id) -> b / StopListening(b submit) -> b    push-to-talk
     GetUsage() -> s                                         JSON {month, requests, *_tokens, cost_usd, cap_usd, over_cap}
     GetStatus() -> s                                        JSON {enabled, has_key, model, over_cap, cap_usd, spent_usd}
 Signals
@@ -17,6 +29,9 @@ Signals
     Notice(s conversation_id, s kind, s text, s undo_id)
     Done(s conversation_id, s info_json)
     Error(s conversation_id, s message)
+    ConversationStarted(s conversation_id, s origin)        a conversation began outside this client (voice, Finder)
+    VoiceState(s state, s text)                             listening | transcribing | idle | unavailable | error
+    Transcript(s conversation_id, s text)                   what speech-to-text heard (then the answer streams)
 """
 import asyncio
 import json
@@ -50,6 +65,12 @@ class AgentInterface(ServiceInterface):
     def error(self, cid, message):
         self.Error(cid, message)
 
+    def voice_state(self, state, text):
+        self.VoiceState(state, text)
+
+    def transcript(self, cid, text):
+        self.Transcript(cid, text)
+
     # -- methods
     @method()
     def Ask(self, conversation_id: "s", text: "s") -> "s":  # noqa: F821 - dbus-next signature annotations
@@ -71,8 +92,78 @@ class AgentInterface(ServiceInterface):
         return True
 
     @method()
+    def AskWithFiles(self, conversation_id: "s", text: "s", paths: "as") -> "s":  # noqa: F821
+        cid = self.engine.start_ask(conversation_id, text, files=list(paths))
+        self.ConversationStarted(cid, "files")
+        return cid
+
+    @method()
+    def AskSpoken(self, conversation_id: "s", text: "s") -> "s":  # noqa: F821
+        return self.engine.start_ask(conversation_id, text, speak=True)
+
+    @method()
+    def Rewrite(self, mode: "s", text: "s") -> "s":  # noqa: F821
+        return self.engine.start_rewrite(mode, text)
+
+    @method()
     def ListConversations(self) -> "s":  # noqa: F821
         return json.dumps(self.engine.list_conversations())
+
+    @method()
+    def SearchConversations(self, query: "s") -> "s":  # noqa: F821
+        return json.dumps(self.engine.list_conversations(query))
+
+    @method()
+    def GetConversation(self, conversation_id: "s") -> "s":  # noqa: F821
+        c = self.engine.get_conversation(conversation_id)
+        return json.dumps(c) if c else ""
+
+    @method()
+    def PinConversation(self, conversation_id: "s", pinned: "b") -> "b":  # noqa: F821
+        return self.engine.pin_conversation(conversation_id, pinned)
+
+    @method()
+    def RenameConversation(self, conversation_id: "s", title: "s") -> "b":  # noqa: F821
+        return self.engine.rename_conversation(conversation_id, title)
+
+    @method()
+    def DeleteConversation(self, conversation_id: "s") -> "b":  # noqa: F821
+        return self.engine.delete_conversation(conversation_id)
+
+    @method()
+    def ListMemories(self) -> "s":  # noqa: F821
+        return json.dumps(self.engine.list_memories())
+
+    @method()
+    def DeleteMemory(self, memory_id: "x") -> "b":  # noqa: F821
+        return self.engine.delete_memory(memory_id)
+
+    @method()
+    async def GetMcpStatus(self) -> "s":  # noqa: F821
+        return json.dumps(await self.engine.mcp_status())
+
+    @method()
+    async def ReloadMcp(self) -> "s":  # noqa: F821
+        return json.dumps(await self.engine.reload_mcp())
+
+    @method()
+    def GetVoiceStatus(self) -> "s":  # noqa: F821
+        return json.dumps(self.engine.voice_status())
+
+    @method()
+    async def StartListening(self, conversation_id: "s") -> "b":  # noqa: F821
+        return await self.engine.start_listening(conversation_id)
+
+    @method()
+    def StopListening(self, submit: "b") -> "b":  # noqa: F821
+        if self.engine.recorder is None:
+            return False
+        async def stop():
+            cid = await self.engine.stop_listening(submit)
+            if cid:
+                self.ConversationStarted(cid, "voice")
+        asyncio.ensure_future(stop())
+        return True
 
     @method()
     def GetUsage(self) -> "s":  # noqa: F821
@@ -111,6 +202,18 @@ class AgentInterface(ServiceInterface):
     def Error(self, conversation_id, message) -> "ss":  # noqa: F821
         return [conversation_id, message]
 
+    @signal()
+    def ConversationStarted(self, conversation_id, origin) -> "ss":  # noqa: F821
+        return [conversation_id, origin]
+
+    @signal()
+    def VoiceState(self, state, text) -> "ss":  # noqa: F821
+        return [state, text]
+
+    @signal()
+    def Transcript(self, conversation_id, text) -> "ss":  # noqa: F821
+        return [conversation_id, text]
+
 
 async def serve(make_engine) -> int:
     """make_engine(sink) -> Engine. Returns when the bus connection drops."""
@@ -129,4 +232,7 @@ async def serve(make_engine) -> int:
     finally:
         for cid in list(iface.engine.turns):   # SIGTERM: stop answers cleanly (pending sheets count as Don't Allow)
             iface.engine.cancel(cid)
+        if iface.engine.recorder is not None:
+            await iface.engine.stop_listening(False)
+        await iface.engine.mcp.close()
     return 0

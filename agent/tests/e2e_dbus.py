@@ -35,6 +35,20 @@ async def main() -> int:
     api = MockApi(demo=True, delay=0.002).start()
     tmp = tempfile.TemporaryDirectory()
     log = Path(tmp.name) / "agent.log"
+    spoken = Path(tmp.name) / "spoken.txt"
+    mcp_log = Path(tmp.name) / "mcp.jsonl"
+    (Path(tmp.name) / "config/shelf").mkdir(parents=True)
+    (Path(tmp.name) / "config/shelf/agent.json").write_text(json.dumps({
+        # fake push-to-talk chain: a "recorder" that writes a stub WAV, an STT that echoes a transcript, a TTS
+        # that appends what it would say to a file. No microphone, no speakers.
+        "voice": {"recordCommand": "bash -c 'echo RIFF > \"$0\"; exec sleep 30' {wav}",
+                  "sttCommand": "bash -c 'test -s \"$0\" && echo \"[BLANK_AUDIO] What is a good warm-up before a 5K?\"' {wav}",
+                  "ttsCommand": f"bash -c 'cat >> {spoken}; echo >> {spoken}'"},
+        "mcpServers": {"strava": {"command": sys.executable,
+                                  "args": [str(HERE / "mock_mcp.py"), "--stdio", "--log", str(mcp_log)],
+                                  "readOnly": True}}}))
+    notes = Path(tmp.name) / "notes.txt"
+    notes.write_text("Long run Sunday, 18 km.\n")
     env = dict(os.environ, SHELF_AGENT_FAKE_KEY="sk-e2e", XDG_CONFIG_HOME=f"{tmp.name}/config",
                XDG_DATA_HOME=f"{tmp.name}/data", PYTHONPATH=str(HERE.parent), PYTHONUNBUFFERED="1")
     daemon = subprocess.Popen([sys.executable, "-m", "shelf_agent", "--api-base", api.base_url, "--dry-run"],
@@ -107,6 +121,54 @@ async def main() -> int:
         convs = json.loads(await call("ListConversations"))
         check(len(convs) == 3, "ListConversations lists 3 conversations")
         check(all(r["headers"].get("x-api-key") == "sk-e2e" for r in api.requests), "key sent to the mock only")
+
+        # history: transcript, pin, search
+        conv = json.loads(await call("GetConversation", "s", cid2))
+        kinds = [i["type"] for i in conv["transcript"]]
+        check(kinds[0] == "user" and "request" in kinds, f"GetConversation transcript {kinds}")
+        check([i["state"] for i in conv["transcript"] if i["type"] == "request"] == ["denied"], "sheet recorded as denied")
+        check(await call("PinConversation", "sb", cid3, True) is True, "PinConversation")
+        convs = json.loads(await call("ListConversations"))
+        check(convs[0]["id"] == cid3 and convs[0]["pinned"], "pinned conversation sorts first")
+        hits = json.loads(await call("SearchConversations", "s", "easy jog"))
+        check([h["id"] for h in hits] == [cid], "SearchConversations finds the answer text")
+
+        # Finder: Ask Jarvis about files
+        cid4 = await call("AskWithFiles", "ssas", "", "What's in this?", [str(notes)])
+        await wait_for(lambda e: e[0] == "ConversationStarted" and e[1] == cid4 and e[2] == "files")
+        await wait_for(lambda e: e[0] == "Done" and e[1] == cid4)
+        check("18 km" in json.dumps(api.requests[-1]["body"]["messages"]), "attached file went along as data")
+        check(json.loads(await call("GetConversation", "s", cid4))["tainted"] is True, "conversation marked: outside content")
+
+        # Write with Jarvis
+        cid5 = await call("Rewrite", "ss", "proofread", "Their going too the race tomorow.")
+        await wait_for(lambda e: e[0] == "Done" and e[1] == cid5)
+        body = api.requests[-1]["body"]
+        check("tools" not in body and "<selected_text>" in json.dumps(body["messages"]), "Rewrite: tool-less request")
+
+        # MCP + memory views for Settings
+        mcp = json.loads(await call("ReloadMcp"))
+        check(mcp and mcp[0]["state"] == "ready" and "get_activities" in mcp[0]["tools"], f"MCP server ready: {mcp}")
+        check(json.loads(await call("ListMemories")) == [], "ListMemories (empty)")
+
+        # push-to-talk with the fake chain
+        vs = json.loads(await call("GetVoiceStatus"))
+        check(vs["available"] and vs["stt"] == "custom" and vs["speaks"], f"GetVoiceStatus {vs}")
+        check(await call("StartListening", "s", "") is True, "StartListening")
+        await wait_for(lambda e: e[0] == "VoiceState" and e[1] == "listening")
+        await asyncio.sleep(0.3)
+        check(await call("StopListening", "b", True) is True, "StopListening(submit)")
+        tr = await wait_for(lambda e: e[0] == "Transcript")
+        check(tr[2] == "What is a good warm-up before a 5K?", f"transcript {tr[2]!r}")
+        await wait_for(lambda e: e[0] == "ConversationStarted" and e[1] == tr[1] and e[2] == "voice")
+        await wait_for(lambda e: e[0] == "Done" and e[1] == tr[1])
+        for _ in range(100):
+            if spoken.exists() and "Finish five minutes" in spoken.read_text():
+                break
+            await asyncio.sleep(0.05)
+        said = spoken.read_text().splitlines() if spoken.exists() else []
+        check(len([l for l in said if l.strip()]) >= 3 and "Easy jog" in " ".join(said),
+              f"answer spoken sentence by sentence ({len(said)} lines)")
         return 0
     finally:
         daemon.terminate()
