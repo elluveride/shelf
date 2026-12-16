@@ -11,6 +11,12 @@ FocusScope {
     required property QtObject mc
     readonly property QtObject output: SceneView.screen   // attached; must be the unqualified form
     readonly property real t: mc.progress
+    // this display's Space (Displays have separate Spaces: session kwinrc PerOutputVirtualDesktops)
+    property QtObject desk: KWin.Workspace.currentDesktopForScreen(output)
+    Connections {
+        target: KWin.Workspace
+        function onCurrentDesktopChanged() { view.desk = KWin.Workspace.currentDesktopForScreen(view.output) }
+    }
     property int hovered: -1
     property int shownCount: 0   // windows laid out in the spread (the model also holds shelf-shell's surfaces)
     function recount() {
@@ -24,9 +30,12 @@ FocusScope {
     function endDrag() {
         if (!dragWindow) return
         const p = bar.mapFromItem(view, dragPos.x, dragPos.y)
-        const d = bar.desktopAt(p.x, p.y)
+        let d = bar.desktopAt(p.x, p.y)
+        if (!d && bar.overPlus(p.x, p.y)) d = bar.addSpace()   // dropped on "+": a new Space with that window
         if (d && dragWindow.desktops.indexOf(d) < 0) dragWindow.desktops = [d]
         dragWindow = null
+        bar.hoverDesk = null
+        bar.hoverPlus = false
     }
     focus: true
 
@@ -65,6 +74,8 @@ FocusScope {
         id: bar
         mc: view.mc
         tk: tk
+        output: view.output
+        current: view.desk
         dragging: view.dragWindow !== null
         screenW: view.width
         screenH: view.height
@@ -137,7 +148,7 @@ FocusScope {
             onItemRemoved: Qt.callLater(view.recount)
             model: KWin.WindowFilterModel {
                 windowModel: KWin.WindowModel {}
-                desktop: KWin.Workspace.currentDesktop
+                desktop: view.desk
                 screenName: view.output.name
                 windowType: KWin.WindowFilterModel.Normal | KWin.WindowFilterModel.Dialog
                 minimizedWindows: false
@@ -206,7 +217,12 @@ FocusScope {
                         onPositionChanged: (m) => {
                             if (!pressed) return
                             if (!view.dragWindow && Math.hypot(m.x - pressAt.x, m.y - pressAt.y) > 8) view.dragWindow = cell.window
-                            if (view.dragWindow) view.dragPos = mapToItem(view, m.x, m.y)
+                            if (view.dragWindow) {
+                                view.dragPos = mapToItem(view, m.x, m.y)
+                                const p = bar.mapFromItem(view, view.dragPos.x, view.dragPos.y)
+                                bar.hoverDesk = bar.desktopAt(p.x, p.y)
+                                bar.hoverPlus = !bar.hoverDesk && bar.overPlus(p.x, p.y)
+                            }
                         }
                         onReleased: if (view.dragWindow) view.endDrag()
                         onClicked: if (!view.dragWindow) mc.close(cell.window)

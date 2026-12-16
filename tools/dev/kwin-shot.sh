@@ -10,6 +10,9 @@
 # SHOT_PRE_CMD='...' runs a helper inside each scenario's bus right after the shell starts (fake MPRIS player,
 #   tools/dev/shot-notify.sh <set> for extra notifications); it is killed after the capture.
 # hud | hud-brightness | hud-muted: shows the volume (7/16) / brightness (7/16) / muted HUD just before capture.
+# SHOT_KWIN_ARGS="--output-count 2" adds nested KWin flags (two W x H outputs side by side). The nested KWin exports
+#   shelf-glass's org.shelf.DevInput (SHELF_DEV_INPUT=1: touchpad gesture injection, tools/dev/gesture.py) and logs
+#   KWin script print() to kwin-<scenario>.log (tools/dev/kwin-js.sh).
 # Needs placeholders (tools/placeholders.py) or an asset pack. Touches nothing outside <out-dir>.
 set -u
 [ -e /dev/dri/renderD128 ] || modprobe vgem 2>/dev/null || true
@@ -75,7 +78,7 @@ for sc in "${SCEN[@]}"; do
     # --no-lockscreen: KWin 6.8 locked the fresh nested session at start (every capture showed the lock screen)
     # SHELF_DEV_INPUT: shelf-glass exports org.shelf.DevInput (touchpad gesture injection, tools/dev/gesture.py)
     # kwin_scripting logging: KWin script print() lands in kwin-<scenario>.log (tools/dev/kwin-js.sh reads it back)
-    QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="kwin_scripting=true" SHELF_DEV_INPUT=1 kwin_wayland --virtual --no-lockscreen --width $W --height $H --socket shot > "$OUT/kwin-$NAME.log" 2>&1 &
+    QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="kwin_scripting=true" SHELF_DEV_INPUT=1 kwin_wayland --virtual --no-lockscreen --width $W --height $H ${SHOT_KWIN_ARGS:-} --socket shot > "$OUT/kwin-$NAME.log" 2>&1 &
     KP=$!
     for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/shot" ] && break; sleep 0.1; done; sleep 2
     export WAYLAND_DISPLAY=shot QT_QPA_PLATFORM=wayland

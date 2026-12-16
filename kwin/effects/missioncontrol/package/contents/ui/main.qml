@@ -68,10 +68,75 @@ KWin.SceneEffect {
         anim.easing.bezierCurve = (progress === 0 || progress === 1) ? motion.curveSpring : motion.curveEaseOut
         anim.start()
     }
+    // Ctrl+Left/Right: the Space next to the current one on the display in use (Displays have separate Spaces)
     function switchSpace(step) {
+        const out = KWin.Workspace.activeScreen
         const ds = KWin.Workspace.desktops
-        const i = ds.indexOf(KWin.Workspace.currentDesktop) + step
-        if (i >= 0 && i < ds.length) KWin.Workspace.currentDesktop = ds[i]
+        const i = ds.indexOf(KWin.Workspace.currentDesktopForScreen(out)) + step
+        if (i >= 0 && i < ds.length) KWin.Workspace.setCurrentDesktopForScreen(ds[i], out)
+    }
+
+    // ---- full-screen Spaces (IDEA.md 5.8): a window that goes full screen gets a Space of its own right after the
+    // one it was on, named after the app; leaving full screen (or closing the window) puts it back and removes the
+    // Space. fsSpaces: window internalId -> { window, space, origin }.
+    property var fsSpaces: ({})
+    property int fsRev: 0   // bumps when fsSpaces changes (bindings on isFullScreenSpace)
+    function appName(w) {
+        const id = String(w.desktopFileName || w.resourceClass || w.caption)
+        const last = id.split(".").pop()
+        return last ? last.charAt(0).toUpperCase() + last.slice(1) : w.caption
+    }
+    function isFullScreenSpace(desk) {
+        fsRev
+        for (const k in fsSpaces) if (fsSpaces[k].space === desk) return true
+        return false
+    }
+    function enterFullScreenSpace(w) {
+        const id = String(w.internalId)
+        if (fsSpaces[id] || !w.normalWindow || w.skipSwitcher) return
+        const origin = w.desktops.length === 1 ? w.desktops[0] : KWin.Workspace.currentDesktopForScreen(w.output)
+        const at = KWin.Workspace.desktops.indexOf(origin) + 1
+        KWin.Workspace.createDesktop(at, appName(w))
+        const space = KWin.Workspace.desktops[at]
+        if (!space) return
+        const m = fsSpaces; m[id] = { window: w, space: space, origin: origin }; fsSpaces = m; fsRev++
+        w.desktops = [space]
+        KWin.Workspace.setCurrentDesktopForScreen(space, w.output)
+        KWin.Workspace.activeWindow = w
+    }
+    function leaveFullScreenSpace(id, closed) {
+        const e = fsSpaces[id]
+        if (!e) return
+        const m = fsSpaces; delete m[id]; fsSpaces = m; fsRev++
+        const ds = KWin.Workspace.desktops
+        const back = ds.indexOf(e.origin) >= 0 ? e.origin : ds[Math.max(0, ds.indexOf(e.space) - 1)]
+        if (!closed && e.window) e.window.desktops = [back]
+        if (e.window && e.window.output) KWin.Workspace.setCurrentDesktopForScreen(back, e.window.output)
+        else KWin.Workspace.currentDesktop = back
+        if (ds.indexOf(e.space) >= 0 && ds.length > 1) KWin.Workspace.removeDesktop(e.space)
+    }
+    // Spaces bar remove badge: a full-screen Space leaves full screen, any other Space is removed (KWin moves its
+    // windows to a neighbour)
+    function removeSpace(desk) {
+        for (const k in fsSpaces) if (fsSpaces[k].space === desk) { fsSpaces[k].window.fullScreen = false; return }
+        if (KWin.Workspace.desktops.length > 1) KWin.Workspace.removeDesktop(desk)
+    }
+    property Instantiator fullScreenWatch: Instantiator {
+        model: KWin.WindowModel {}
+        delegate: QtObject {
+            id: watch
+            required property QtObject window
+            readonly property string wid: String(window.internalId)
+            property Connections conn: Connections {
+                target: watch.window
+                function onFullScreenChanged() {
+                    if (watch.window.fullScreen) effect.enterFullScreenSpace(watch.window)
+                    else effect.leaveFullScreenSpace(watch.wid, false)
+                }
+            }
+            Component.onCompleted: if (window.fullScreen) effect.enterFullScreenSpace(window)
+            Component.onDestruction: effect.leaveFullScreenSpace(wid, true)
+        }
     }
 
     NumberAnimation {
@@ -107,6 +172,12 @@ KWin.SceneEffect {
         text: "App Exposé"
         sequence: "Ctrl+Down"
         onActivated: effect.toggle("app")
+    }
+    KWin.ShortcutHandler {   // macOS Ctrl+Cmd+F (View > Enter Full Screen); the green button does the same
+        name: "Shelf Toggle Full Screen"
+        text: "Enter / exit full screen (own Space)"
+        sequence: "Meta+Ctrl+F"
+        onActivated: { const w = KWin.Workspace.activeWindow; if (w && w.normalWindow && w.fullScreenable) w.fullScreen = !w.fullScreen }
     }
     KWin.ShortcutHandler {
         name: "Shelf Space Left"

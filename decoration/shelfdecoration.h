@@ -51,7 +51,11 @@ public:
     Button(QObject *parent, const QVariantList &args); // plugin factory entry (KCM previews)
     void paint(QPainter *painter, const QRectF &repaintArea) override;
 
+protected:
+    void mousePressEvent(QMouseEvent *event) override;
+
 private:
+    bool m_optionPress = false;   // Option (Alt) held when the green light was pressed: zoom instead of full screen
     // Hover grows only the pointed light (hoverScale, ~130 ms in / 100 ms out); all three show glyphs.
     QVariantAnimation *m_scaleAnim = nullptr;
     qreal m_scale = 1.0;
