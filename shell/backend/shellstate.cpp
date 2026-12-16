@@ -29,6 +29,7 @@
 
 #include "apps.h"
 #include "settings.h"
+#include "windows.h"
 #include "assetpaths.h"
 
 static bool s_demo = false;
@@ -108,6 +109,14 @@ void ShellState::registerShortcuts()
         {"screenshot-print", "Screenshot (Print key)", QKeySequence(Qt::Key_Print), [this] { Q_EMIT screenshotRequested(3); }},
         {"switcher-next", "Application Switcher", QKeySequence(Qt::META | Qt::Key_Tab), [this] { SwitcherNext(); }},
         {"switcher-prev", "Application Switcher (reverse)", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Backtab), [this] { SwitcherPrev(); }},
+        // 5.3: Cmd+` walks the front app's windows; Cmd+H hides it; Opt+Cmd+H hides every other app
+        {"cycle-windows", "Move focus to next window", QKeySequence(Qt::META | Qt::Key_QuoteLeft), [] { WindowTracker::create(nullptr, nullptr)->cycleAppWindows(false); }},
+        {"cycle-windows-reverse", "Move focus to previous window", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_AsciiTilde), [] { WindowTracker::create(nullptr, nullptr)->cycleAppWindows(true); }},
+        {"hide-app", "Hide the front app", QKeySequence(Qt::META | Qt::Key_H), [] {
+             auto *t = WindowTracker::create(nullptr, nullptr);
+             t->hideApp(t->activeAppId());
+         }},
+        {"hide-others", "Hide Others", QKeySequence(Qt::META | Qt::ALT | Qt::Key_H), [] { WindowTracker::create(nullptr, nullptr)->hideOthers(); }},
         {"volume-up", "Volume Up", QKeySequence(Qt::Key_VolumeUp), [this] { Q_EMIT mediaKey(QStringLiteral("volume-up")); }},
         {"volume-down", "Volume Down", QKeySequence(Qt::Key_VolumeDown), [this] { Q_EMIT mediaKey(QStringLiteral("volume-down")); }},
         {"volume-mute", "Mute", QKeySequence(Qt::Key_VolumeMute), [this] { Q_EMIT mediaKey(QStringLiteral("volume-mute")); }},
@@ -153,6 +162,14 @@ void ShellState::setNotificationCenterOpen(bool v)
     Q_EMIT notificationCenterOpenChanged();
 }
 void ShellState::ToggleNotificationCenter() { setNotificationCenterOpen(!m_nc); }
+
+void ShellState::kwinShortcut(const QString &name) const
+{
+    QDBusMessage m = QDBusMessage::createMethodCall(QStringLiteral("org.kde.kglobalaccel"), QStringLiteral("/component/kwin"),
+                                                    QStringLiteral("org.kde.kglobalaccel.Component"), QStringLiteral("invokeShortcut"));
+    m << name;
+    QDBusConnection::sessionBus().asyncCall(m);
+}
 
 void ShellState::SwitcherNext()
 {

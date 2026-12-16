@@ -49,13 +49,14 @@ FocusScope {
     // Shelf's wallpaper is a shelf-shell layer surface, not a Plasma wallpaper (DesktopBackground would be black);
     // the shell publishes the current file at ~/.cache/shelf/lock-wallpaper.
     Rectangle { anchors.fill: parent; color: "#1c1c1e" }
+    // Decoded ahead of time by main.qml's wallpaper preloads (same url/size/fill = a pixmap-cache hit), so the first
+    // frame of an open already has it; loading it per open showed a dark grey background for ~2 frames.
     Image {
         anchors.fill: parent
-        source: StandardPaths.writableLocation(StandardPaths.GenericCacheLocation) + "/shelf/lock-wallpaper"
+        source: mc.wallpaper
         fillMode: Image.PreserveAspectCrop
         sourceSize: Qt.size(width, height)
         asynchronous: true
-        cache: false
     }
     // Golden Gate doesn't dim the wallpaper (ref 08)
     MouseArea { anchors.fill: parent; onClicked: mc.close() }   // click on the background = back to the desktop

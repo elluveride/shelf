@@ -84,6 +84,8 @@ public:
     QString confirmSession() const { return m_confirm; }
     bool trashFull() const { return m_trashFull; }
     Q_INVOKABLE void openTrash() const;
+    // Runs one of KWin's global shortcuts by name (Mission Control / App Exposé live in the KWin effect)
+    Q_INVOKABLE void kwinShortcut(const QString &name) const;
     // A folder/URL in Shelf's Finder (shelf-finder <url>), falling back to xdg-open (Go menu, Trash)
     Q_INVOKABLE void openLocation(const QString &url) const;
     // "Empty Trash" from the Dock: asks first (SessionDialog, confirmSession = "empty-trash"), like macOS

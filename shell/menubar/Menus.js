@@ -50,7 +50,7 @@ function appMenu(app) {
              { separator: true },
              { text: "Hide " + app, shortcut: "⌘H", action: "hide" },
              { text: "Hide Others", shortcut: "⌥⌘H", action: "hide-others" },
-             { text: "Show All", action: "show-all", disabled: true })
+             { text: "Show All", action: "show-all" })
     if (!finder) out.push({ separator: true }, { text: "Quit " + app, shortcut: "⌘Q", action: "quit" })
     return out
 }

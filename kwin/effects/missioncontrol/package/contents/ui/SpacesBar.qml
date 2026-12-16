@@ -18,7 +18,7 @@ Item {
     readonly property real cardH: tk.thumbHeight
     readonly property real cardW: Math.round(cardH * screenW / screenH)
     readonly property real gap: tk.thumbGap
-    readonly property url wallpaper: StandardPaths.writableLocation(StandardPaths.GenericCacheLocation) + "/shelf/lock-wallpaper"
+    readonly property url wallpaper: mc.wallpaper   // preloaded (main.qml)
     width: screenW
     height: tk.thumbTop + tk.thumbHeight + tk.bandBelowThumb
 
@@ -47,7 +47,6 @@ Item {
             sourceSize: Qt.size(Math.round(bar.screenW / bar.tk.bandDownscale), Math.round(bar.screenH / bar.tk.bandDownscale))
             smooth: true
             asynchronous: true
-            cache: false
             layer.enabled: true
             layer.effect: MultiEffect {
                 saturation: bar.tk.dark ? bar.tk.bandSaturationDark : bar.tk.bandSaturationLight
@@ -77,7 +76,7 @@ Item {
                     width: bar.cardW; height: bar.cardH
                     clip: true
                     Image { anchors.fill: parent; source: bar.wallpaper; fillMode: Image.PreserveAspectCrop
-                            sourceSize: Qt.size(bar.cardW * 2, bar.cardH * 2); asynchronous: true; cache: false }
+                            sourceSize: Qt.size(bar.cardW * 2, bar.cardH * 2); asynchronous: true }
                     Repeater {
                         model: winModel
                         delegate: KWin.WindowThumbnail {

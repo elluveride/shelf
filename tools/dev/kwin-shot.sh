@@ -73,7 +73,9 @@ for sc in "${SCEN[@]}"; do
     OUT=$0; SRC=$1; BUILD=$2; NAME=$3; W=$4; H=$5; APP=$6; NOTIFY=$7; KATE=$8; RUNAPP=$9; shift 9
     [ -n "${SHOT_SCHEME:-}" ] && QT_QPA_PLATFORM=offscreen plasma-apply-colorscheme "$SHOT_SCHEME" > "$OUT/scheme-$NAME.txt" 2>&1
     # --no-lockscreen: KWin 6.8 locked the fresh nested session at start (every capture showed the lock screen)
-    kwin_wayland --virtual --no-lockscreen --width $W --height $H --socket shot > "$OUT/kwin-$NAME.log" 2>&1 &
+    # SHELF_DEV_INPUT: shelf-glass exports org.shelf.DevInput (touchpad gesture injection, tools/dev/gesture.py)
+    # kwin_scripting logging: KWin script print() lands in kwin-<scenario>.log (tools/dev/kwin-js.sh reads it back)
+    QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="kwin_scripting=true" SHELF_DEV_INPUT=1 kwin_wayland --virtual --no-lockscreen --width $W --height $H --socket shot > "$OUT/kwin-$NAME.log" 2>&1 &
     KP=$!
     for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/shot" ] && break; sleep 0.1; done; sleep 2
     export WAYLAND_DISPLAY=shot QT_QPA_PLATFORM=wayland

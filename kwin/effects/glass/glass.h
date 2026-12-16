@@ -100,6 +100,12 @@ public Q_SLOTS:
     // `scale` around (originX, originY) in surface coordinates (negative: the centre of its glass region), so the
     // blur fades/zooms together with the panel's content. (1, 1) ends it. Values reset when the caller leaves the bus.
     void SetSurfaceMotion(const QString &scope, double opacity, double scale, double originX, double originY);
+    // Hide / unhide (Cmd+H, Hide Others, IDEA.md 5.3): macOS hides an app's windows at once, without the Genie, and
+    // brings them back the same way. KWin keeps them as minimized windows (so every KWin path still restores them),
+    // but this minimizes/unminimizes them without letting the minimize effects (magiclamp, squash) see it. `uuids`
+    // are KWin internal ids (= org_kde_plasma_window uuids); UnhideWindows activates the last one.
+    void HideWindows(const QStringList &uuids);
+    void UnhideWindows(const QStringList &uuids);
 
 Q_SIGNALS:
     void QualityChanged(int quality);
@@ -154,6 +160,7 @@ public:
     void setSurfaceMotion(const QString &scope, const SurfaceMotion &m);
     void clearSurfaceMotion();
     DesktopReveal *desktopReveal() const;
+    void setMinimizedInstantly(const QStringList &uuids, bool minimized);
 
 private Q_SLOTS:
     void slotWindowAdded(KWin::EffectWindow *w);

@@ -20,6 +20,7 @@
 */
 #include "glass.h"
 #include "desktopreveal.h"
+#include "devinput.h"
 
 #include "shelf_tokens.h"
 
@@ -151,6 +152,12 @@ ShelfGlassEffect::ShelfGlassEffect()
     QDBusConnection::sessionBus().registerObject(QStringLiteral("/ShelfGlass"), m_dbus,
                                                  QDBusConnection::ExportAllProperties | QDBusConnection::ExportAllSignals
                                                      | QDBusConnection::ExportAllSlots);
+    // compositor frame timing (always available, idle until Start) and, in the nested harness only, gesture injection
+    QDBusConnection::sessionBus().registerObject(QStringLiteral("/ShelfFrames"), new FramesDBus(this),
+                                                 QDBusConnection::ExportAllSlots);
+    if (DevInputDBus::enabled())
+        QDBusConnection::sessionBus().registerObject(QStringLiteral("/ShelfDevInput"), new DevInputDBus(this),
+                                                     QDBusConnection::ExportAllSlots);
     reconfigure(ReconfigureAll);
     trackLayerSurfaces();
 
@@ -167,6 +174,8 @@ ShelfGlassEffect::ShelfGlassEffect()
 ShelfGlassEffect::~ShelfGlassEffect()
 {
     QDBusConnection::sessionBus().unregisterObject(QStringLiteral("/ShelfGlass"));
+    QDBusConnection::sessionBus().unregisterObject(QStringLiteral("/ShelfFrames"));
+    QDBusConnection::sessionBus().unregisterObject(QStringLiteral("/ShelfDevInput"));
     if (!m_freeTimers.empty() || !m_pendingTimers.empty()) {
         effects->makeOpenGLContextCurrent();
         for (const GpuTimer &t : m_pendingTimers)
@@ -796,6 +805,41 @@ bool GlassDBus::desktopRevealed() const
 void GlassDBus::SetDesktopRevealed(bool revealed)
 {
     m_reveal->setRevealed(revealed);
+}
+
+void GlassDBus::HideWindows(const QStringList &uuids)
+{
+    m_effect->setMinimizedInstantly(uuids, true);
+}
+
+void GlassDBus::UnhideWindows(const QStringList &uuids)
+{
+    m_effect->setMinimizedInstantly(uuids, false);
+}
+
+void ShelfGlassEffect::setMinimizedInstantly(const QStringList &uuids, bool minimized)
+{
+    // KWin's minimize effects return early while a full-screen effect is active (they check it synchronously in
+    // their windowMinimized/windowUnminimized slots), so claim that role for the duration of the state change.
+    // While Mission Control (or another full-screen effect) runs they skip it anyway: leave it alone then.
+    const bool claim = !effects->activeFullScreenEffect();
+    if (claim)
+        effects->setActiveFullScreenEffect(this);
+    EffectWindow *last = nullptr;
+    for (const QString &id : uuids) {
+        EffectWindow *w = effects->findWindow(QUuid::fromString(id));
+        if (!w || !(w->isNormalWindow() || w->isDialog()))
+            continue;
+        if (minimized && !w->isMinimized())
+            w->minimize();
+        else if (!minimized && w->isMinimized())
+            w->unminimize();
+        last = w;
+    }
+    if (claim)
+        effects->setActiveFullScreenEffect(nullptr);
+    if (!minimized && last)
+        effects->activateWindow(last);
 }
 
 QString GlassDBus::Stats()

@@ -137,6 +137,8 @@ Window {
         else if (it.action.startsWith("activate-window:")) WindowTracker.activateWindow(arg)
         else if (it.action === "quit") WindowTracker.closeActive()
         else if (it.action === "hide") WindowTracker.hideApp(WindowTracker.activeAppId)
+        else if (it.action === "hide-others") WindowTracker.hideOthers(WindowTracker.activeAppId)
+        else if (it.action === "show-all") WindowTracker.showAll()
         else if (it.action === "minimize") WindowTracker.minimizeActive()
         else if (["lock", "sleep", "restart", "shutdown", "logout"].indexOf(it.action) >= 0) ShellState.sessionAction(it.action)
         else console.info("menu action not wired yet:", it.action)  // session actions land with startshelf

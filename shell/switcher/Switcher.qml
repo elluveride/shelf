@@ -4,7 +4,8 @@ import ShelfKit
 import ShelfShell
 
 // Cmd+Tab application switcher (IDEA.md 5.3): one row of app icons on glass, most recent first; the highlighted app
-// is activated when Cmd is released. Q quits it, H hides it, Esc cancels. Tab / Shift+Tab / arrows move.
+// is activated when Cmd is released. Q quits it, H hides it, Esc cancels. Tab / Shift+Tab / Left / Right move; Down
+// or Up opens App Exposé for it.
 // Golden Gate metrics (SPEC-cc-menus-switcher.md 3): 128 pt icons at a 134 pt pitch, width 43 + 134·n, height 174,
 // radius 55, centred on screen; 120 pt r30 selection; the name 14 pt semibold under the selected icon.
 // Scaled down as a whole when it wouldn't fit the screen.
@@ -72,6 +73,8 @@ Window {
             else if (e.key === Qt.Key_Q) { const a = sw.apps[sw.current]; if (a.wlId) WindowTracker.closeApp(a.wlId); e.accepted = true }
             else if (e.key === Qt.Key_H) { const a = sw.apps[sw.current]; if (a.wlId) WindowTracker.hideApp(a.wlId); e.accepted = true }
             else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { ShellState.SwitcherCommit(); e.accepted = true }
+            // Down / Up: the selected app's windows (App Exposé), like macOS
+            else if (e.key === Qt.Key_Down || e.key === Qt.Key_Up) { ShellState.SwitcherCommit(); ShellState.kwinShortcut("Shelf App Expose"); e.accepted = true }
         }
         Keys.onReleased: (e) => { if (e.key === Qt.Key_Meta || e.key === Qt.Key_Super_L || e.key === Qt.Key_Super_R) ShellState.SwitcherCommit() }
     }
