@@ -147,7 +147,21 @@ QtObject {
             ShellState.ShowSpotlight("")
             if (question !== "") Jarvis.ask(question)
         }
+        // Opt+Space: push-to-talk while held, toggle on tap (Jarvis tells the two apart)
+        function onVoiceKey(pressed) { pressed ? Jarvis.voicePress() : Jarvis.voiceRelease() }
+        // Opt+Cmd+J / Edit > Write with Jarvis… / org.shelf.Shell.WriteWithJarvis
+        function onWriteRequested(text) {
+            ShellState.CloseAll()
+            Jarvis.openWrite(text)
+        }
     }
+    // a spoken question was heard: the answer streams into Spotlight's card under the pill
+    property Connections jarvisVoice: Connections {
+        target: Jarvis
+        function onVoiceAsked() { if (!ShellState.spotlightOpen) ShellState.ShowSpotlight("") }
+    }
+    property VoicePill voicePill: VoicePill { screen: shell.mainScreen }
+    property WritePanel writePanel: WritePanel { screen: shell.mainScreen }
 
     // Media keys: 16 steps like macOS; the HUD shows the new value.
     property Connections keys: Connections {

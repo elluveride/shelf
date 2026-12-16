@@ -7,8 +7,16 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
+#include <QClipboard>
+#include <QDateTime>
+#include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
+#include <QStandardPaths>
+#include <QTimer>
+
+#include "shelf_tokens.h"
 
 using namespace Qt::StringLiterals;
 
@@ -29,6 +37,11 @@ Jarvis::Jarvis(QObject *parent)
     bus.connect(kService, kPath, kInterface, u"Notice"_s, this, SLOT(onNotice(QString, QString, QString, QString)));
     bus.connect(kService, kPath, kInterface, u"Done"_s, this, SLOT(onDone(QString, QString)));
     bus.connect(kService, kPath, kInterface, u"Error"_s, this, SLOT(onError(QString, QString)));
+    bus.connect(kService, kPath, kInterface, u"VoiceState"_s, this, SLOT(onVoiceState(QString, QString)));
+    bus.connect(kService, kPath, kInterface, u"Transcript"_s, this, SLOT(onTranscript(QString, QString)));
+    m_voiceHide = new QTimer(this);
+    m_voiceHide->setSingleShot(true);
+    connect(m_voiceHide, &QTimer::timeout, this, [this] { setVoice(u"idle"_s, {}); });
     m_watcher = new QDBusServiceWatcher(kService, bus, QDBusServiceWatcher::WatchForOwnerChange, this);
     connect(m_watcher, &QDBusServiceWatcher::serviceOwnerChanged, this, [this](const QString &, const QString &, const QString &owner) {
         const bool running = !owner.isEmpty();
@@ -160,6 +173,12 @@ bool Jarvis::mine(const QString &cid)
 
 void Jarvis::onDelta(const QString &cid, const QString &text)
 {
+    if (writeEvent(cid)) {
+        m_writeResult += text;
+        m_writePhase = u"streaming"_s;
+        Q_EMIT writeChanged();
+        return;
+    }
     if (!mine(cid) || m_phase == u"error")
         return;
     m_answer += text;
@@ -204,6 +223,12 @@ void Jarvis::onNotice(const QString &cid, const QString &kind, const QString &te
 
 void Jarvis::onDone(const QString &cid, const QString &info)
 {
+    if (writeEvent(cid)) {
+        m_writePhase = u"done"_s;
+        m_writeResult = m_writeResult.trimmed();
+        Q_EMIT writeChanged();
+        return;
+    }
     if (!mine(cid))
         return;
     Q_UNUSED(info)
@@ -216,6 +241,12 @@ void Jarvis::onDone(const QString &cid, const QString &info)
 
 void Jarvis::onError(const QString &cid, const QString &message)
 {
+    if (writeEvent(cid)) {
+        m_writePhase = u"error"_s;
+        m_writeError = message;
+        Q_EMIT writeChanged();
+        return;
+    }
     if (!mine(cid))
         return;
     fail(message, false);
@@ -252,4 +283,178 @@ void Jarvis::undo(const QString &undoId)
     }
     Q_EMIT noticesChanged();
     call(u"Undo"_s, {undoId});
+}
+
+// ---------------------------------------------------------------- push-to-talk
+void Jarvis::setVoice(const QString &state, const QString &text)
+{
+    if (state == m_voiceState && text == m_voiceText)
+        return;
+    m_voiceState = state;
+    m_voiceText = text;
+    if (state != u"listening")
+        m_voiceToggle = false;
+    m_voiceHide->stop();
+    if (state == u"unavailable" || state == u"error")
+        m_voiceHide->start(int(shelf::tokens::voicePill_errorMs));
+    else if (state == u"heard")
+        m_voiceHide->start(int(shelf::tokens::voicePill_holdMs));
+    Q_EMIT voiceChanged();
+}
+
+void Jarvis::startListening()
+{
+    setVoice(u"listening"_s, {});   // optimistic: the pill shows at once; the daemon confirms or says what's missing
+    call(u"StartListening"_s, {m_conversation.isEmpty() || !m_cardOpen ? QString() : m_conversation},
+         [this](QDBusPendingCallWatcher *w) {
+        QDBusPendingReply<bool> reply = *w;
+        if (reply.isError())
+            setVoice(u"error"_s, tr("Jarvis isn't running, so it can't listen. Start it with systemctl --user start shelf-agent."));
+        // false: VoiceState(unavailable|error, hint) arrives as a signal
+    });
+}
+
+void Jarvis::voicePress()
+{
+    if (m_voiceState == u"listening") {   // second tap of a toggle, or a press while listening: send it
+        stopListening(true);
+        return;
+    }
+    m_voicePressedAt = QDateTime::currentMSecsSinceEpoch();
+    m_voiceToggle = false;
+    startListening();
+}
+
+void Jarvis::voiceRelease()
+{
+    if (m_voiceState != u"listening" || !m_voicePressedAt)
+        return;
+    const qint64 held = QDateTime::currentMSecsSinceEpoch() - m_voicePressedAt;
+    m_voicePressedAt = 0;
+    if (held < qint64(shelf::tokens::voicePill_tapMs)) {   // a tap: keep listening until the next tap
+        m_voiceToggle = true;
+        Q_EMIT voiceChanged();
+        return;
+    }
+    stopListening(true);
+}
+
+void Jarvis::stopListening(bool submit)
+{
+    m_voicePressedAt = 0;
+    if (m_voiceState == u"listening")
+        setVoice(submit ? u"transcribing"_s : u"idle"_s, {});
+    call(u"StopListening"_s, {submit});
+}
+
+void Jarvis::dismissVoice()
+{
+    if (m_voiceState == u"listening")
+        stopListening(false);
+    else
+        setVoice(u"idle"_s, {});
+}
+
+void Jarvis::onVoiceState(const QString &state, const QString &text)
+{
+    if (state == u"idle" && m_voiceState == u"heard")
+        return;   // the transcript stays up for its hold time
+    if (state == u"idle" && !text.isEmpty()) {   // "I didn't catch that."
+        setVoice(u"error"_s, text);
+        return;
+    }
+    setVoice(state, text);
+}
+
+void Jarvis::onTranscript(const QString &cid, const QString &text)
+{
+    // The daemon already asked; adopt that conversation so the card streams its answer.
+    if (cid != m_conversation)
+        m_conversation = cid;
+    m_awaitingConversation = false;
+    m_question = text;
+    m_answer.clear();
+    m_error.clear();
+    m_offline = false;
+    m_notices.clear();
+    if (!m_request.isEmpty()) {
+        m_request.clear();
+        Q_EMIT requestChanged();
+    }
+    m_phase = u"thinking"_s;
+    Q_EMIT noticesChanged();
+    Q_EMIT changed();
+    setVoice(u"heard"_s, text);
+    setCardOpen(true);
+    Q_EMIT voiceAsked();
+}
+
+// ---------------------------------------------------------------- Write with Jarvis
+void Jarvis::setWriteOpen(bool open)
+{
+    if (open == m_writeOpen)
+        return;
+    m_writeOpen = open;
+    if (!open && m_writePhase == u"streaming" && !m_writeConversation.isEmpty())
+        call(u"Cancel"_s, {m_writeConversation});
+    Q_EMIT writeChanged();
+}
+
+void Jarvis::openWrite(const QString &text)
+{
+    m_writeMode.clear();
+    m_writeResult.clear();
+    m_writeError.clear();
+    m_writePhase = u"idle"_s;
+    m_writeConversation.clear();
+    m_writeSource = text;
+    if (m_writeSource.trimmed().isEmpty()) {
+        // the selection: Wayland's primary selection holds the selected text of the focused app; the Edit menu
+        // path copies first, so fall back to the clipboard
+        for (const QStringList &args : {QStringList{u"--primary"_s, u"--no-newline"_s}, QStringList{u"--no-newline"_s}}) {
+            if (QStandardPaths::findExecutable(u"wl-paste"_s).isEmpty())
+                break;
+            QProcess p;
+            p.start(u"wl-paste"_s, args);
+            if (p.waitForFinished(800) && p.exitCode() == 0)
+                m_writeSource = QString::fromUtf8(p.readAllStandardOutput());
+            if (!m_writeSource.trimmed().isEmpty())
+                break;
+        }
+        if (m_writeSource.trimmed().isEmpty())
+            if (auto *cb = QGuiApplication::clipboard())
+                m_writeSource = cb->text();
+    }
+    m_writeOpen = true;
+    Q_EMIT writeChanged();
+}
+
+void Jarvis::rewrite(const QString &mode)
+{
+    if (m_writeSource.trimmed().isEmpty() || m_writePhase == u"streaming")
+        return;
+    m_writeMode = mode;
+    m_writeResult.clear();
+    m_writeError.clear();
+    m_writePhase = u"streaming"_s;
+    m_writeConversation.clear();
+    Q_EMIT writeChanged();
+    call(u"Rewrite"_s, {mode, m_writeSource}, [this](QDBusPendingCallWatcher *w) {
+        QDBusPendingReply<QString> reply = *w;
+        if (reply.isError()) {
+            m_writePhase = u"error"_s;
+            m_writeError = tr("Jarvis isn't running. Start it with systemctl --user start shelf-agent.");
+        } else {
+            m_writeConversation = reply.value();
+        }
+        Q_EMIT writeChanged();
+    });
+}
+
+void Jarvis::copyWriteResult()
+{
+    if (m_writeResult.isEmpty())
+        return;
+    if (auto *cb = QGuiApplication::clipboard())
+        cb->setText(m_writeResult);
 }

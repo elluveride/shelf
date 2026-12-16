@@ -57,7 +57,13 @@ Window {
     }
 
     function rootItems(m) {
-        if (m.startsWith("dbus:")) return AppMenu.items(parseInt(m.slice(5)))
+        if (m.startsWith("dbus:")) {
+            const id = parseInt(m.slice(5))
+            const top = AppMenu.topLevel.find((t) => t.id === id)
+            const its = AppMenu.items(id)
+            // every app's Edit menu gets Write with Jarvis (the app's own items first)
+            return top && String(top.text).replace(/&/g, "") === "Edit" ? its.concat(Menus.jarvisEditItems) : its
+        }
         return Menus.items(m, ShellState.activeApp, ShellState.userName, m === "apple" ? recentNow() : null)
     }
     // Apple menu > Recent Items, read when the menu opens (Settings > Menu Bar sets how many of each)
@@ -114,6 +120,7 @@ Window {
         else if (it.action.startsWith("open:"))   // Go menu locations: "~/Documents", "file:///", "remote:/", ...
             ShellState.openLocation(arg.startsWith("~") ? "file://" + StandardPaths.writableLocation(StandardPaths.HomeLocation)
                                                        .toString().replace(/^file:\/\//, "") + arg.slice(1) : arg)
+        else if (it.action === "jarvis:write") ShellState.WriteWithJarvis("")
         else if (it.action === "trash:open") ShellState.openTrash()
         else if (it.action === "trash:empty") ShellState.emptyTrash()
         else if (it.action.startsWith("widget-size:")) {   // widget-size:<uid>:<size>

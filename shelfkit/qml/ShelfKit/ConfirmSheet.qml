@@ -1,20 +1,26 @@
 import QtQuick
-import ShelfKit
 
 // Confirmation sheet for a consequential Jarvis action (IDEA.md 7.4): what will happen, the EXACT command or paths
 // in a mono box (selectable, never paraphrased), and Don't Allow / Allow. Nothing here approves on its own:
 // Return doesn't press Allow, only a click does; Esc in Spotlight means Don't Allow.
+// Shared by Spotlight's answer card and the Jarvis app, so both show the same sheet. Ink is white: put it on dark
+// glass (Spotlight) or a Tokens.jarvisAppCard backdrop (Jarvis app). `answered` ("allowed"/"denied"/"expired")
+// turns it into a read-only record for the transcript.
 Rectangle {
     id: sheet
     property var request: ({})
+    property string answered: ""
     signal allow()
     signal deny()
 
     readonly property color ink2: Qt.rgba(1, 1, 1, Tokens.spotlightSubtitleAlpha)
     readonly property bool shell: request.tool === "run_shell_command"
+    readonly property bool mcp: (request.tool || "").startsWith("mcp__")
+    readonly property bool memory: request.tool === "remember" || request.tool === "forget_memory"
     readonly property string symbol: request.tool === "delete_file" ? "trash"
                                      : request.tool === "move_file" ? "folder"
-                                     : request.tool === "write_file" ? "doc" : "wrench.and.screwdriver"
+                                     : request.tool === "write_file" ? "doc"
+                                     : mcp ? "app.connected" : memory ? "note.text" : "wrench.and.screwdriver"
 
     implicitHeight: col.implicitHeight + 2 * Tokens.jarvisSheetPadding
     radius: Tokens.jarvisSheetRadius
@@ -40,7 +46,9 @@ Rectangle {
             width: parent.width
             wrapMode: Text.WordWrap
             text: sheet.shell ? qsTr("Jarvis wants to run this command as you:")
-                              : qsTr("Jarvis wants to make this change:")
+                  : sheet.mcp ? qsTr("Jarvis wants to use a tool from “%1”, an MCP server you added:").arg(sheet.request.server || "")
+                  : sheet.memory ? qsTr("Jarvis wants to change what it remembers about you:")
+                  : qsTr("Jarvis wants to make this change:")
             font: Tokens.bodyStyleFont
             color: sheet.ink2
         }
@@ -99,7 +107,25 @@ Rectangle {
                 color: Tokens.jarvisWarn
             }
         }
+        Row {   // transcript record of an answered sheet
+            visible: sheet.answered !== ""
+            spacing: Tokens.jarvisHeaderGap
+            SFSymbol {
+                anchors.verticalCenter: parent.verticalCenter
+                name: sheet.answered === "allowed" ? "checkmark" : "xmark"
+                color: sheet.answered === "allowed" ? "white" : sheet.ink2
+                pointSize: Tokens.subheadlineStyleFont.pixelSize
+            }
+            Text {
+                objectName: "jarvisAnswered"
+                text: sheet.answered === "allowed" ? qsTr("Allowed") : sheet.answered === "denied" ? qsTr("Not allowed")
+                      : qsTr("Not answered; nothing ran")
+                font: Tokens.subheadlineStyleEmphasizedFont
+                color: sheet.answered === "allowed" ? "white" : sheet.ink2
+            }
+        }
         Item {
+            visible: sheet.answered === ""
             width: parent.width
             height: Tokens.jarvisButtonHeight
             Row {

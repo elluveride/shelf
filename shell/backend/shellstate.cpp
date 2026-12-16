@@ -114,6 +114,10 @@ void ShellState::registerShortcuts()
         {"brightness-up", "Brightness Up", QKeySequence(Qt::Key_MonBrightnessUp), [this] { Q_EMIT mediaKey(QStringLiteral("brightness-up")); }},
         {"brightness-down", "Brightness Down", QKeySequence(Qt::Key_MonBrightnessDown), [this] { Q_EMIT mediaKey(QStringLiteral("brightness-down")); }},
         // macOS Opt+Cmd+D: Option is Alt, Cmd is Meta (keyd)
+        // Jarvis (IDEA.md 7.2/7.3): Opt+Space = push-to-talk while held, toggle on tap (press/release below);
+        // Opt+Cmd+J = Write with Jarvis on the selected text
+        {"jarvis-voice", "Talk to Jarvis (hold or tap)", QKeySequence(Qt::ALT | Qt::Key_Space), [] {}},
+        {"jarvis-write", "Write with Jarvis", QKeySequence(Qt::META | Qt::ALT | Qt::Key_J), [this] { Q_EMIT writeRequested(QString()); }},
         {"dock-autohide", "Turn Dock Hiding On/Off", QKeySequence(Qt::META | Qt::ALT | Qt::Key_D), [] {
              auto *s = ShellSettings::create(nullptr, nullptr);
              s->setDockAutohide(!s->dockAutohide());
@@ -127,7 +131,14 @@ void ShellState::registerShortcuts()
         KGlobalAccel::self()->setDefaultShortcut(a, {s.key});
         KGlobalAccel::self()->setShortcut(a, {s.key});
         connect(a, &QAction::triggered, this, s.fn);
+        if (qstrcmp(s.name, "jarvis-voice") == 0)
+            m_voiceAction = a;
     }
+    // press/release of Opt+Space (kglobalaccel reports both; `triggered` alone can't tell hold from tap)
+    connect(KGlobalAccel::self(), &KGlobalAccel::globalShortcutActiveChanged, this, [this](QAction *a, bool active) {
+        if (a && a == m_voiceAction)
+            Q_EMIT voiceKey(active);
+    });
 }
 
 void ShellState::setSpotlightOpen(bool v)

@@ -36,7 +36,8 @@ qt_add_qml_module(shelf-shell
         menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js
         dock/Dock.qml dock/DockItem.qml dock/FileIcon.qml dock/DocIcon.qml dock/StackPile.qml dock/StackPopup.qml dock/DockSeparator.qml
         spotlight/Spotlight.qml spotlight/SearchPill.qml spotlight/GlassPanel.qml spotlight/Calculator.js
-        spotlight/AnswerCard.qml spotlight/SiriRim.qml spotlight/ConfirmSheet.qml
+        spotlight/AnswerCard.qml spotlight/SiriRim.qml
+        voice/VoicePill.qml jarvis/WritePanel.qml
         controlcenter/ControlCenter.qml controlcenter/CCTile.qml controlcenter/CCWide.qml
         controlcenter/CCCircle.qml controlcenter/CCSlider.qml controlcenter/NowPlaying.qml
         controlcenter/CCControl.qml controlcenter/CCGallery.qml

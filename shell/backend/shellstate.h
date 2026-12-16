@@ -165,6 +165,10 @@ public Q_SLOTS:
     Q_SCRIPTABLE bool IsDark() const { return m_dark; }   // Jarvis reads it before a Dark Mode change (Undo)
     // Jarvis answer card (IDEA.md 7.3): opens Spotlight in Ask mode; a non-empty question is asked at once.
     Q_SCRIPTABLE void ShowJarvis(const QString &question) { Q_EMIT jarvisRequested(question); }
+    // Opt+Space push-to-talk (harness/tests can press and release it over D-Bus too)
+    Q_SCRIPTABLE void VoiceKey(bool pressed) { Q_EMIT voiceKey(pressed); }
+    // Write with Jarvis: "" = take the selection (primary selection, then the clipboard)
+    Q_SCRIPTABLE void WriteWithJarvis(const QString &text) { Q_EMIT writeRequested(text); }
     Q_SCRIPTABLE void OpenMenu(const QString &menu);
     Q_SCRIPTABLE void OpenMenuAt(int index) { Q_EMIT menuAtRequested(index); }  // 0 = Apple menu (tests, keyboard Ctrl+F2)
 
@@ -198,6 +202,8 @@ Q_SIGNALS:
     void activeAppChanged();
     void darkChanged();
     void jarvisRequested(const QString &question);
+    void voiceKey(bool pressed);
+    void writeRequested(const QString &text);
 
 private Q_SLOTS:
     void onGlassQualityChanged(int quality);
@@ -210,6 +216,7 @@ private:
     bool m_desktopRevealed = false;
     void registerShortcuts();
     bool m_spotlight = false;
+    class QAction *m_voiceAction = nullptr;   // Opt+Space (press/release via KGlobalAccel)
     bool m_cc = false;
     bool m_nc = false;
     bool m_switcher = false;

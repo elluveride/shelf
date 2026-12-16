@@ -25,7 +25,7 @@ cat > "$XDG_CONFIG_HOME/shelf/widgets.json" <<'EOF'
  {"kind": "weather", "size": "small", "place": "nc", "order": 2}
 ]}
 EOF
-for args in "--dark" "--light" "--dark --open widgets-edit" "--light --open cc" "--dark --open nc" "--dark --open jarvis:" "--light --open widgets-config:weather" "--light --open widgets-config:worldclock" "--dark --open menu:apple"; do
+for args in "--dark" "--light" "--dark --open widgets-edit" "--light --open cc" "--dark --open nc" "--dark --open jarvis:" "--light --open write:Hello" "--light --open widgets-config:weather" "--light --open widgets-config:worldclock" "--dark --open menu:apple"; do
   log="$work/run.log"
   # shellcheck disable=SC2086
   timeout 60 "$bin" --windowed --demo --grab "$work/grab" $args >"$log" 2>&1

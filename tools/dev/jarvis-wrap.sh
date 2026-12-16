@@ -12,6 +12,10 @@ PREFIX=$(dirname "$(dirname "$SHELL_BIN")")
 LOG=${XDG_RUNTIME_DIR:-/tmp}
 PORT=${JARVIS_MOCK_PORT:-$((20000 + RANDOM % 20000))}
 PY=python3
+# JARVIS_AGENT_JSON='{"voice": {...}, "mcpServers": {...}}' seeds the scenario's agent.json (fake STT for voice shots)
+if [ -n "${JARVIS_AGENT_JSON:-}" ]; then
+  mkdir -p "${XDG_CONFIG_HOME:?}/shelf"; printf '%s\n' "$JARVIS_AGENT_JSON" > "$XDG_CONFIG_HOME/shelf/agent.json"
+fi
 python3 -c 'import dbus_next' 2>/dev/null || PY="$SRC/.venv/bin/python"   # dev venv (uv) when python-dbus-next isn't installed
 
 python3 "$SRC/agent/tests/mock_api.py" --port "$PORT" --delay "${JARVIS_MOCK_DELAY:-0.03}" > "$LOG/jarvis-mock.log" 2>&1 &

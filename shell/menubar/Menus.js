@@ -78,6 +78,8 @@ var generic = {
         { separator: true },
         { text: "Find", shortcut: "⌘F", action: "key:ctrl+f" },
         { separator: true },
+        { text: "Write with Jarvis…", shortcut: "⌥⌘J", action: "jarvis:write", icon: "sparkles" },
+        { separator: true },
         { text: "Emoji & Symbols", shortcut: "fn E", disabled: true }
     ],
     "View": [
@@ -128,6 +130,13 @@ function titlesFor(app) {
     return app === "Finder" ? ["File", "Edit", "View", "Go", "Window", "Help"]
                             : ["File", "Edit", "View", "Window", "Help"]
 }
+
+// Appended to an app's own (DBusMenu) Edit menu: Write with Jarvis works on any app's selection (IDEA.md 7.3).
+// Copy first: the panel reads the primary selection, then the clipboard.
+var jarvisEditItems = [
+    { separator: true },
+    { text: "Write with Jarvis…", shortcut: "⌥⌘J", action: "jarvis:write", icon: "sparkles" }
+]
 
 function items(menu, app, user, recent) {
     if (menu === "apple") return appleMenu(user, recent)

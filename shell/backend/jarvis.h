@@ -28,6 +28,18 @@ class Jarvis : public QObject
     Q_PROPERTY(QVariantMap request READ request NOTIFY requestChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool daemonRunning READ daemonRunning NOTIFY daemonRunningChanged)
+    // Push-to-talk (Opt+Space, IDEA.md 7.2): idle | listening | transcribing | heard (transcript shown, answer
+    // coming) | unavailable (voiceText says what to install) | error
+    Q_PROPERTY(QString voiceState READ voiceState NOTIFY voiceChanged)
+    Q_PROPERTY(QString voiceText READ voiceText NOTIFY voiceChanged)
+    Q_PROPERTY(bool voiceToggle READ voiceToggle NOTIFY voiceChanged)   // tapped: listening until the next tap
+    // Write with Jarvis: the selected text, the chosen action and the streamed result
+    Q_PROPERTY(bool writeOpen READ writeOpen WRITE setWriteOpen NOTIFY writeChanged)
+    Q_PROPERTY(QString writeSource READ writeSource NOTIFY writeChanged)
+    Q_PROPERTY(QString writeMode READ writeMode NOTIFY writeChanged)
+    Q_PROPERTY(QString writeResult READ writeResult NOTIFY writeChanged)
+    Q_PROPERTY(QString writePhase READ writePhase NOTIFY writeChanged)   // idle | streaming | done | error
+    Q_PROPERTY(QString writeError READ writeError NOTIFY writeChanged)
 
 public:
     explicit Jarvis(QObject *parent = nullptr);
@@ -52,12 +64,35 @@ public:
     Q_INVOKABLE void undo(const QString &undoId);
     Q_INVOKABLE void reset();                  // new conversation
 
+    QString voiceState() const { return m_voiceState; }
+    QString voiceText() const { return m_voiceText; }
+    bool voiceToggle() const { return m_voiceToggle; }
+    Q_INVOKABLE void voicePress();             // Opt+Space down
+    Q_INVOKABLE void voiceRelease();           // Opt+Space up: held = send now, tap = keep listening
+    Q_INVOKABLE void stopListening(bool submit);
+    Q_INVOKABLE void dismissVoice();
+
+    bool writeOpen() const { return m_writeOpen; }
+    void setWriteOpen(bool open);
+    QString writeSource() const { return m_writeSource; }
+    QString writeMode() const { return m_writeMode; }
+    QString writeResult() const { return m_writeResult; }
+    QString writePhase() const { return m_writePhase; }
+    QString writeError() const { return m_writeError; }
+    // "" = read the selection (Wayland primary selection, then the clipboard; the Edit menu path copies first)
+    Q_INVOKABLE void openWrite(const QString &text);
+    Q_INVOKABLE void rewrite(const QString &mode);
+    Q_INVOKABLE void copyWriteResult();
+
 Q_SIGNALS:
     void cardOpenChanged();
     void changed();
     void noticesChanged();
     void requestChanged();
     void daemonRunningChanged();
+    void voiceChanged();
+    void writeChanged();
+    void voiceAsked();   // a spoken question was heard: show the answer card
 
 private Q_SLOTS:
     void onDelta(const QString &cid, const QString &text);
@@ -65,12 +100,17 @@ private Q_SLOTS:
     void onNotice(const QString &cid, const QString &kind, const QString &text, const QString &undoId);
     void onDone(const QString &cid, const QString &info);
     void onError(const QString &cid, const QString &message);
+    void onVoiceState(const QString &state, const QString &text);
+    void onTranscript(const QString &cid, const QString &text);
 
 private:
     bool mine(const QString &cid);
     void setPhase(const QString &p);
     void fail(const QString &message, bool offline);
     void call(const QString &method, const QVariantList &args, std::function<void(QDBusPendingCallWatcher *)> done = {});
+    void setVoice(const QString &state, const QString &text);
+    void startListening();
+    bool writeEvent(const QString &cid) const { return !m_writeConversation.isEmpty() && cid == m_writeConversation; }
 
     QDBusServiceWatcher *m_watcher = nullptr;
     bool m_cardOpen = false;
@@ -82,4 +122,10 @@ private:
     bool m_offline = false;
     QVariantList m_notices;
     QVariantMap m_request;
+    QString m_voiceState = QStringLiteral("idle"), m_voiceText;
+    bool m_voiceToggle = false;
+    qint64 m_voicePressedAt = 0;
+    class QTimer *m_voiceHide = nullptr;
+    bool m_writeOpen = false;
+    QString m_writeSource, m_writeMode, m_writeResult, m_writePhase = QStringLiteral("idle"), m_writeError, m_writeConversation;
 };
