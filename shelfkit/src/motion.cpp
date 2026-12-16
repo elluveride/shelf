@@ -2,7 +2,9 @@
 
 #include "motion.h"
 
+#include <QAnimationDriver>
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QGuiApplication>
 #include <QHash>
@@ -52,11 +54,14 @@ public:
             if (!m_file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text))
                 qWarning("frameprobe: can't open %s, logging instead", qPrintable(target));
         }
-        const char *loop = qgetenv("QSG_RENDER_LOOP").isEmpty() ? "default(threaded)" : qgetenv("QSG_RENDER_LOOP").constData();
+        const QByteArray loop = qgetenv("QSG_RENDER_LOOP").isEmpty() ? QByteArray("default(threaded)") : qgetenv("QSG_RENDER_LOOP");
+        const bool qtDriver = qgetenv("SHELF_ANIMATION_DRIVER") == "qt";
         emitLine(QStringLiteral("frameprobe: pid %1 render loop %2, animation driver %3")
                      .arg(QCoreApplication::applicationPid())
                      .arg(QString::fromLatin1(loop),
-                          qgetenv("QSG_USE_SIMPLE_ANIMATION_DRIVER") == "1" ? QStringLiteral("elapsed-timer") : QStringLiteral("vsync(primary screen)")));
+                          !qtDriver ? QStringLiteral("shelf frame-synchronous")
+                          : qgetenv("QSG_USE_SIMPLE_ANIMATION_DRIVER") == "1" ? QStringLiteral("qt elapsed-timer")
+                                                                              : QStringLiteral("qt vsync(primary screen)")));
         connect(&m_scan, &QTimer::timeout, this, &FrameProbe::scan);
         m_scan.start(500);
         connect(&m_flush, &QTimer::timeout, this, &FrameProbe::flush);
@@ -163,8 +168,96 @@ private:
     QHash<QQuickWindow *, std::shared_ptr<WindowFrames>> m_frames;
 };
 
-void autoInstallFrameProbe() { installFrameProbe(); }
-Q_COREAPP_STARTUP_FUNCTION(autoInstallFrameProbe)
+// GUI-thread animation driver, frame-synchronous on every screen without forcing idle windows to render.
+//
+// Qt's elapsed-timer driver (QSG_USE_SIMPLE_ANIMATION_DRIVER) fixes the stepping rate, but while any animation runs
+// the threaded loop posts an update to EVERY exposed window and each one keeps re-requesting frames: opening
+// Notification Center re-rendered both desktops, menu bars and Docks at 200/60 Hz (measured). This driver advances
+// wall-clock time once per frame a Qt Quick window renders (its UpdateRequest, i.e. the compositor's frame
+// callback), so animations step at each surface's own refresh rate; only windows whose items the animation
+// actually dirtied render. A coarse timer keeps non-visual animations (and the first tick) going when no
+// window is rendering. Installed before the render loop exists, so Qt's own GUI driver never takes over (Qt warns
+// "animation driver already installed" once per process); render-thread Animators keep Qt's elapsed-timer driver.
+class FrameAnimationDriver : public QAnimationDriver
+{
+public:
+    explicit FrameAnimationDriver(QObject *parent) : QAnimationDriver(parent)
+    {
+        m_fallback.setInterval(16);
+        connect(&m_fallback, &QTimer::timeout, this, [this] {
+            if (m_clock.elapsed() - m_lastAdvance >= 15)
+                tick();
+        });
+    }
+
+    void start() override
+    {
+        m_clock.start();
+        m_lastAdvance = -1000;
+        QAnimationDriver::start();
+        m_fallback.start();
+        QTimer::singleShot(0, this, [this] { if (isRunning()) tick(); });   // first values without waiting
+    }
+    void stop() override
+    {
+        m_fallback.stop();
+        QAnimationDriver::stop();
+    }
+    qint64 elapsed() const override { return m_clock.isValid() ? m_clock.elapsed() : 0; }
+    void advance() override { advanceAnimation(); }
+
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        // A window is producing a frame. Advance right after it has synced (queued: the threaded loop's
+        // polishAndSync runs inside this event), like Qt's own vsync driver: the new values dirty exactly the items
+        // they animate, whose windows then request the next frame callback. Advancing before the frame instead
+        // merged those requests into the frame in flight and the chain fell back to the timer (~30 fps, measured).
+        // Several windows updating on the same vsync share one advance.
+        if (e->type() == QEvent::UpdateRequest && isRunning() && !m_tickQueued && qobject_cast<QQuickWindow *>(o)) {
+            m_tickQueued = true;
+            QMetaObject::invokeMethod(this, [this] {
+                m_tickQueued = false;
+                if (!isRunning())
+                    return;
+                // The clock has 1 ms resolution: an advance in the same millisecond as the last one changes nothing,
+                // dirties nothing and so would end the frame chain (it then limped along on the 16 ms fallback,
+                // measured). Advance a millisecond later instead.
+                if (m_clock.elapsed() - m_lastAdvance >= 1)
+                    tick();
+                else
+                    QTimer::singleShot(1, Qt::PreciseTimer, this, [this] { if (isRunning()) tick(); });
+            }, Qt::QueuedConnection);
+        }
+        return false;
+    }
+
+private:
+    void tick()
+    {
+        m_lastAdvance = m_clock.elapsed();
+        advance();
+    }
+    QElapsedTimer m_clock;
+    QTimer m_fallback;
+    qint64 m_lastAdvance = -1000;
+    bool m_tickQueued = false;
+};
+
+void installShelfAnimationDriver()
+{
+    if (qgetenv("SHELF_ANIMATION_DRIVER") == "qt" || !qobject_cast<QGuiApplication *>(qApp))
+        return;
+    auto *driver = new FrameAnimationDriver(qApp);
+    driver->install();
+    qApp->installEventFilter(driver);
+}
+
+void autoInstall()
+{
+    installShelfAnimationDriver();
+    installFrameProbe();
+}
+Q_COREAPP_STARTUP_FUNCTION(autoInstall)
 
 } // namespace
 
