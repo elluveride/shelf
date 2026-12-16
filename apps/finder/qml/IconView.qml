@@ -45,6 +45,7 @@ GridView {
         required property bool thumbable
         readonly property bool selected: grid.browser.selection[url] === true
         readonly property bool editing: grid.browser.renaming === url
+        opacity: grid.browser.panel && !isDir && !grid.browser.allows(name, mime, false) ? Tokens.filePanelDimmedOpacity : 1   // Open/Save panel filters
         property string uris: ""   // text/uri-list, computed when a press may start a drag
         width: grid.cellWidth; height: grid.cellHeight
         GridView.onReused: { uris = ""; dragProxy.x = 0; dragProxy.y = 0 }

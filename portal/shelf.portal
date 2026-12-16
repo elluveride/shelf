@@ -1,0 +1,5 @@
+[portal]
+DBusName=org.freedesktop.impl.portal.desktop.shelf
+Interfaces=org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.AppChooser;org.freedesktop.impl.portal.Access;org.freedesktop.impl.portal.Account;org.freedesktop.impl.portal.DynamicLauncher;org.freedesktop.impl.portal.Wallpaper;org.freedesktop.impl.portal.Screenshot;
+# Only via session/xdg-desktop-portal/kde-portals.conf (Shelf session); UseIn is the pre-1.18 fallback
+UseIn=shelf

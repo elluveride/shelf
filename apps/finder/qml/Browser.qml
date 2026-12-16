@@ -32,6 +32,17 @@ Item {
     property var currentView: viewLoader.item
     property real iconSize: Tokens.finderIconSize
 
+    // ---- Open/Save panel mode (portal/qml/FilePanel.qml hosts this same browser): files open nothing, Return and
+    // double-click hand the item to the panel, no rename/context menu, and the panel's view choice stays out of
+    // Finder's per-folder view memory. panelAllows(name, mime, isDir) says whether the panel's filters accept an
+    // item (others are drawn dimmed and can't be chosen).
+    property bool panel: false
+    property bool panelMultiple: false
+    property var panelAllows: null
+    signal panelChose(var entry)     // double-click / Return on an item the panel accepts
+    signal panelDefault()            // Return with nothing to open: the panel's default button
+    function allows(name, mime, isDir) { return !panel || !panelAllows || panelAllows(name, mime, isDir) }
+
     readonly property bool searching: search !== ""
     readonly property string effectiveView: searching && view === "columns" ? "list" : view
     readonly property int selectionCount: Object.keys(selection).length
@@ -71,7 +82,7 @@ Item {
         url = normalise(url)
         if (url === "" || url === location && !forcedView)
             return
-        const v = forcedView || (fromColumns ? view : FinderConfig.viewFor(url))
+        const v = forcedView || (fromColumns || panel ? view : FinderConfig.viewFor(url))
         const h = history.slice(0, historyIndex + 1)
         h.push({ url: url, view: v })
         history = h
@@ -119,7 +130,7 @@ Item {
         if (v === view) return
         if (v === "columns") columnRoot = location
         view = v
-        FinderConfig.setView(location, v)
+        if (!panel) FinderConfig.setView(location, v)
         if (historyIndex >= 0) {
             const h = history.slice()
             h[historyIndex] = { url: location, view: v }
@@ -140,6 +151,10 @@ Item {
     }
     function openEntry(e) {
         if (!e) return
+        if (panel && !e.isDir) {   // folders still open (navigate) in a panel, even when folders are what it picks
+            if (allows(e.name, e.mime, false)) panelChose(e)
+            return
+        }
         if (e.isDir) {
             const target = scheme === "trash" || !e.targetUrl ? e.url : e.targetUrl
             go(target, "", view === "columns")
@@ -165,7 +180,14 @@ Item {
     function selectedUrls() { return Object.keys(selection) }
     function isSelected(url) { return selection[url] === true }
     function select(url, modifiers) {
-        modifiers = modifiers || 0
+        modifiers = panel && !panelMultiple ? 0 : (modifiers || 0)
+        if (panel && panelAllows) {   // dimmed files (filtered out, or any file in a Save panel) can't be selected
+            const row = activeModel.indexOfUrl(url)
+            if (row >= 0 && !activeModel.isDirAt(row)) {
+                const e = activeModel.get(row)
+                if (!allows(e.name, e.mime, false)) return
+            }
+        }
         if (modifiers & (Qt.MetaModifier | Qt.ControlModifier)) {
             const s = Object.assign({}, selection)
             if (s[url]) delete s[url]; else s[url] = true
@@ -201,6 +223,7 @@ Item {
         if (currentView && currentView.revealRow) currentView.revealRow(row)
     }
     function selectAll() {
+        if (panel && !panelMultiple) return
         const s = {}
         for (const u of activeModel.urlsInRange(0, activeModel.count - 1)) s[u] = true
         selection = s
@@ -236,6 +259,13 @@ Item {
 
     // ---- commands
     function startRename() {
+        if (panel) {   // Return in a panel: open the selected folder / choose the selected file, else the default button
+            const sel = selectedUrls()
+            const e = sel.length === 1 ? entryFor(sel[0]) : null
+            if (e && e.isDir && !allows(e.name, e.mime, true)) openEntry(e)
+            else panelDefault()
+            return
+        }
         const urls = selectedUrls()
         if (urls.length === 1 && writable) renaming = urls[0]
     }
@@ -351,8 +381,10 @@ Item {
     }
 
     // ---- view area
-    readonly property real barsHeight: (FinderConfig.showPathBar ? Tokens.finderPathBarHeight : 0)
-                                       + (FinderConfig.showStatusBar ? Tokens.finderStatusBarHeight : 0)
+    readonly property bool pathBarShown: FinderConfig.showPathBar && !panel
+    readonly property bool statusBarShown: FinderConfig.showStatusBar && !panel
+    readonly property real barsHeight: (pathBarShown ? Tokens.finderPathBarHeight : 0)
+                                       + (statusBarShown ? Tokens.finderStatusBarHeight : 0)
     // search scope bar (ref -Finder-Search.png): "Search: This Mac | “Folder”"; in the Trash, Finder's
     // "Trash ... Empty" header instead
     Rectangle {
@@ -434,17 +466,21 @@ Item {
     Component { id: galleryComp; GalleryView { browser: browserTab; model: folder } }
 
     PathBar {
-        visible: FinderConfig.showPathBar
+        visible: browser.pathBarShown
         browser: browserTab
         y: viewLoader.y + viewLoader.height
         width: parent.width
     }
     StatusBar {
-        visible: FinderConfig.showStatusBar
+        visible: browser.statusBarShown
         browser: browserTab
         y: parent.height - height
         width: parent.width
     }
-    ActionMenu { id: menu; browser: browserTab }
-    function showMenu(x, y, item) { menu.popupAt(x, y, item) }
+    Loader {   // panels have no Finder context menu
+        id: menu
+        active: !browser.panel
+        sourceComponent: Component { ActionMenu { browser: browserTab } }
+    }
+    function showMenu(x, y, item) { if (menu.item) menu.item.popupAt(x, y, item) }
 }

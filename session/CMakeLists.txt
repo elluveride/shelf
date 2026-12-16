@@ -20,6 +20,9 @@ add_custom_target(shelf-session-kdeglobals ALL DEPENDS ${CMAKE_CURRENT_BINARY_DI
 add_dependencies(shelf-session-kdeglobals shelf_tokens)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kdeglobals DESTINATION ${KDE_INSTALL_SYSCONFDIR}/xdg/shelf)
 install(FILES shelf.desktop DESTINATION ${KDE_INSTALL_DATADIR}/wayland-sessions)
+# Portal routing for Shelf logins only (/etc/xdg/shelf is on XDG_CONFIG_DIRS in startshelf alone): dialogs go to
+# xdg-desktop-portal-shelf (portal/), the rest to the kde backend. See the file's header.
+install(FILES xdg-desktop-portal/kde-portals.conf DESTINATION ${KDE_INSTALL_SYSCONFDIR}/xdg/shelf/xdg-desktop-portal)
 install(FILES systemd/shelf-shell.service systemd/shelf-agent.service systemd/shelf-session-cleanup.service
         DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR})
 # Enable the shell and the env cleanup for every user, as packages do (WantedBy alone does nothing until enabled;

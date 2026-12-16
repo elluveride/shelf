@@ -8,9 +8,12 @@ import ShelfFinder
 Rectangle {
     id: sidebar
     required property var window
-    color: Tokens.finderSidebar
-    topLeftRadius: Tokens.windowRadius
-    bottomLeftRadius: Tokens.windowRadius
+    // Open/Save panel sidebar (portal/qml/FilePanel.qml): no traffic lights (rows start at the top), and no
+    // Applications (a virtual folder of launchers, nothing to open or save into) or Trash
+    property bool panel: false
+    color: panel ? Tokens.filePanelSidebar : Tokens.finderSidebar
+    topLeftRadius: panel ? Tokens.filePanelRadius : Tokens.windowRadius
+    bottomLeftRadius: topLeftRadius
     readonly property var browser: window.browser
     readonly property string current: browser ? browser.location : ""
 
@@ -19,7 +22,7 @@ Rectangle {
         const r = [
             { kind: "item", title: "Recents", url: "recentlyused:/files", symbol: "clock" },
             { kind: "header", title: "Favorites" },
-            { kind: "item", title: "Applications", url: "applications:/", symbol: "applications" },
+            { kind: "item", title: "Applications", url: "applications:/", symbol: "applications", finderOnly: true },
             { kind: "item", title: "Desktop", url: "file://" + Places.folder("desktop"), symbol: "menubar.dock.rectangle" },
             { kind: "item", title: "Documents", url: "file://" + Places.folder("documents"), symbol: "doc" },
             { kind: "item", title: "Downloads", url: "file://" + Places.folder("downloads"), symbol: "arrow.down.circle" },
@@ -30,14 +33,14 @@ Rectangle {
             r.push({ kind: "item", title: v.title, url: v.url, symbol: v.symbol, udi: v.udi, ejectable: v.ejectable, mounted: v.mounted })
         if (Places.networkUrl !== "")   // kio-extras' network:/ isn't always installed; remote:/ is the fallback
             r.push({ kind: "item", title: "Network", url: Places.networkUrl, symbol: "network" })
-        r.push({ kind: "item", title: "Trash", url: "trash:/", symbol: "trash" })
+        if (!panel) r.push({ kind: "item", title: "Trash", url: "trash:/", symbol: "trash" })
         r.push({ kind: "header", title: "Tags" })
         const tags = [["Red", Tokens.finderTagRed], ["Orange", Tokens.finderTagOrange], ["Yellow", Tokens.finderTagYellow],
                       ["Green", Tokens.finderTagGreen], ["Blue", Tokens.finderTagBlue], ["Purple", Tokens.finderTagPurple],
                       ["Gray", Tokens.finderTagGray]]
         for (const t of tags)
             r.push({ kind: "tag", title: t[0], color: t[1] })
-        return r
+        return panel ? r.filter(x => !x.finderOnly) : r
     }
 
     property string mounting: ""
@@ -60,6 +63,7 @@ Rectangle {
         width: parent.width; height: Tokens.finderSidebarFirstRow
     }
     TrafficLights {
+        visible: !sidebar.panel
         x: Tokens.finderTrafficCenter - Tokens.trafficLightFirstCenterX
         y: Tokens.finderTrafficCenter - Tokens.trafficLightDiameter / 2
         active: sidebar.window.active
@@ -70,7 +74,7 @@ Rectangle {
 
     ListView {
         id: list
-        y: Tokens.finderSidebarFirstRow
+        y: sidebar.panel ? Tokens.filePanelSidebarTop : Tokens.finderSidebarFirstRow
         width: parent.width
         height: parent.height - y
         clip: true
@@ -101,7 +105,7 @@ Rectangle {
                 width: parent.width - 2 * Tokens.finderSidebarRowInset
                 height: Tokens.finderSidebarRowHeight
                 radius: Tokens.finderSidebarRowRadius
-                color: dropArea.containsDrag ? Tokens.finderDropTarget : Tokens.finderSidebarSelection
+                color: dropArea.containsDrag ? Tokens.finderDropTarget : sidebar.panel ? Tokens.filePanelSidebarSelection : Tokens.finderSidebarSelection
             }
             SFSymbol {
                 visible: row.modelData.kind === "item"

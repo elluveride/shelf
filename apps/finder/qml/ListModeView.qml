@@ -98,6 +98,7 @@ FocusScope {
             required property int depth
             readonly property bool selected: lv.browser.selection[url] === true
             readonly property bool editing: lv.browser.renaming === url
+            opacity: lv.browser.panel && !isDir && !lv.browser.allows(name, mime, false) ? Tokens.filePanelDimmedOpacity : 1
             readonly property color ink: selected && lv.focused ? "white" : Tokens.labelPrimary
             readonly property color ink2: selected && lv.focused ? "white" : Tokens.labelSecondary
             property string uris: ""
