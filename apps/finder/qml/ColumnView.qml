@@ -15,7 +15,7 @@ FocusScope {
     readonly property bool focused: activeFocus && browser.window.active
     readonly property var selectedEntry: {
         const urls = Object.keys(browser.selection)
-        if (urls.length !== 1 || activeColumn !== cols.count - 1 || !activeModel) return null
+        if (urls.length !== 1 || activeColumn !== cols.count - 1 || !activeModel || activeModel.count < 0) return null   // count: re-run on changes
         const r = activeModel.indexOfUrl(urls[0])
         return r >= 0 ? activeModel.get(r) : null
     }

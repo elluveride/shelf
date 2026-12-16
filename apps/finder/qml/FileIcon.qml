@@ -23,7 +23,9 @@ Item {
 
     readonly property bool small: size <= 24
     readonly property string glyph: isDir && !small && appIcon === "" ? Places.folderGlyph(path) : ""
-    readonly property bool showThumb: thumbLoader.status === Loader.Ready && thumbLoader.item.status === Image.Ready
+    // a 1x1 image means "no preview" (thumbnails.cpp): keep the icon
+    readonly property bool showThumb: thumbLoader.status === Loader.Ready && !!thumbLoader.item
+                                      && thumbLoader.item.status === Image.Ready && thumbLoader.item.implicitWidth > 1
     readonly property string ext: {
         if (isDir || appIcon !== "") return ""
         const i = name.lastIndexOf(".")

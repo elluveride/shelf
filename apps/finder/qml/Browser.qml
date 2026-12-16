@@ -128,7 +128,9 @@ Item {
         focusView()
     }
     function focusView() {
-        if (currentView) currentView.forceActiveFocus()
+        if (!currentView) return
+        currentView.focus = true
+        currentView.forceActiveFocus()
     }
 
     // ---- items
@@ -203,6 +205,24 @@ Item {
         for (const u of activeModel.urlsInRange(0, activeModel.count - 1)) s[u] = true
         selection = s
     }
+    // items that went away (trashed, renamed, undone elsewhere) leave the selection, so the preview, menus and
+    // keyboard cursor don't act on files that no longer exist
+    function pruneSelection() {
+        const urls = Object.keys(selection)
+        if (urls.length === 0 || !activeModel || activeModel.loading) return
+        const keep = urls.filter(u => activeModel.indexOfUrl(u) >= 0)
+        if (keep.length === urls.length) return
+        const s = {}
+        for (const u of keep) s[u] = true
+        selection = s
+        if (keep.indexOf(cursorUrl) < 0) cursorUrl = keep.length ? keep[0] : ""
+        if (keep.indexOf(anchorUrl) < 0) anchorUrl = cursorUrl
+    }
+    Connections {
+        target: browser.activeModel
+        ignoreUnknownSignals: true
+        function onCountChanged() { Qt.callLater(browser.pruneSelection) }
+    }
     function applyPending() {
         if (pendingSelect === "") return
         const row = activeModel.indexOfUrl(pendingSelect)
@@ -223,11 +243,11 @@ Item {
         renaming = ""
         const dest = FileOps.rename(url, text)
         if (dest !== "") pendingSelect = dest
-        focusView()
+        Qt.callLater(focusView)   // once the field is gone
     }
     function cancelRename() {
         renaming = ""
-        focusView()
+        Qt.callLater(focusView)
     }
     function newFolder() {
         if (!writable) return
@@ -322,7 +342,7 @@ Item {
         target: FileOps
         function onFinished(what, url) {
             const inHere = url.startsWith(browser.location + "/") && url.slice(browser.location.length + 1).indexOf("/") < 0
-            if ((what === "copy" || what === "move" || what === "compress" || what === "extract") && inHere
+            if ((what === "copy" || what === "move" || what === "compress" || what === "extract" || what === "undo" || what === "putback") && inHere
                     && url !== browser.location && browser.visible && FileOps.exists(url) && !browser.isDirTarget(url)) {
                 browser.pendingSelect = url
                 browser.applyPending()

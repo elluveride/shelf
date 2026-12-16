@@ -41,9 +41,11 @@ Rectangle {
         selectedTextColor: "white"
         horizontalAlignment: rf.alignment
         clip: true
-        Keys.onReturnPressed: { rf.done = true; rf.committed(text) }
-        Keys.onEnterPressed: { rf.done = true; rf.committed(text) }
-        Keys.onEscapePressed: { rf.done = true; rf.canceled() }
+        // drop focus before the view removes the field: a FocusScope view (columns) would otherwise hand focus
+        // back to this dying input and the arrow keys stopped working after a rename
+        Keys.onReturnPressed: { rf.done = true; focus = false; rf.committed(text) }
+        Keys.onEnterPressed: { rf.done = true; focus = false; rf.committed(text) }
+        Keys.onEscapePressed: { rf.done = true; focus = false; rf.canceled() }
         onActiveFocusChanged: if (!activeFocus && rf.active && !rf.done) { rf.done = true; rf.committed(text) }
     }
 }
