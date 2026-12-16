@@ -18,15 +18,21 @@ Window {
     // System Settings > Desktop & Dock > Size / Magnification (0 = token default)
     readonly property real chosenSize: ShellSettings.dockSize > 0
         ? Math.max(Tokens.dockIconMin, Math.min(Tokens.dockIconMax, ShellSettings.dockSize)) : Tokens.dockIconSize
+    readonly property real chosenMagnified: ShellSettings.dockMagnifiedSize > 0
+        ? Math.min(Tokens.dockIconMax, ShellSettings.dockMagnifiedSize) : Tokens.dockMagnifiedMax
     // A Dock longer than its edge shrinks its icons until it fits (macOS), most visibly on a side Dock: the tile and
-    // separator counts and the surface length only, never the icon size itself (no binding loop).
+    // separator counts and the surface length only, never the icon size itself (no binding loop). With
+    // magnification on it leaves room for the magnified icons too: the cosine bump adds (magnified - icon) x
+    // neighbours to the length, so the ends never run off the screen while the pointer sweeps.
     readonly property real fitSize: {
         const room = along - 2 * (Tokens.dockPadding + Tokens.dockFitMargin) - sepCount * sepPitch + Tokens.dockSpacing
-        return Math.floor(room / tileCount - Tokens.dockSpacing)
+        const plain = Math.floor(room / tileCount - Tokens.dockSpacing)
+        const n = Tokens.dockMagnificationNeighbours, m = chosenMagnified
+        if (!magnify || plain >= m || tileCount <= n) return plain
+        return Math.min(plain, Math.floor((room - tileCount * Tokens.dockSpacing - m * n) / (tileCount - n)))
     }
     readonly property real iconSize: along > 0 ? Math.max(Tokens.dockFitMin, Math.min(chosenSize, fitSize)) : chosenSize
-    readonly property real magnifiedMax: Math.max(iconSize, ShellSettings.dockMagnifiedSize > 0
-        ? Math.min(Tokens.dockIconMax, ShellSettings.dockMagnifiedSize) : Tokens.dockMagnifiedMax)
+    readonly property real magnifiedMax: Math.max(iconSize, chosenMagnified)
     // Depth of the surface away from its edge: name bubble (26 + 12 gap) + launch bounce, the magnified icons, and the
     // drag-out area. Sized for the largest Dock (icon max, fully magnified, dragging) and never changed while the
     // Dock is on one edge: a layer surface resize is a configure round trip, and resizing it on every Size-slider
