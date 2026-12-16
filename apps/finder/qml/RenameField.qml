@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import ShelfKit
 
 // In-place rename field (Enter commits, Esc cancels, focus loss commits). Like Finder, the name is selected
@@ -18,14 +19,18 @@ Rectangle {
     radius: 3
     property bool done: false
 
-    onActiveChanged: {
-        if (!active) return
+    // Views create the field in a Loader with `active: true` as an initial property: that change fires before the
+    // Loader parents the item into the window, so focusing there did nothing and typed text went to the view.
+    // Start once the field is in the scene (and again whenever it is re-activated).
+    function begin() {
         done = false
         input.text = original
         const dot = original.lastIndexOf(".")
-        input.forceActiveFocus()
         input.select(0, dot > 0 ? dot : original.length)
+        Qt.callLater(() => { if (rf.active && !rf.done) input.forceActiveFocus() })
     }
+    onActiveChanged: if (active && Window.window) begin()
+    Component.onCompleted: if (active) begin()
     TextInput {
         id: input
         anchors.fill: parent
