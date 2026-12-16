@@ -165,6 +165,7 @@ void install(QObject *root, PanelHost *host)
     new AccessPortal(root, host);
     new AccountPortal(root, host);
     new WallpaperPortal(root, host);
+    new DynamicLauncherPortal(root, host);
     new ScreenshotPortal(root, host);
 }
 
@@ -276,6 +277,43 @@ uint AccountPortal::GetUserInformation(const QDBusObjectPath &handle, const QStr
                             {u"denyLabel"_s, u"Cancel"_s},
                             {u"grantLabel"_s, u"Share"_s}};
     req->window = m_host->showDialog(u"access"_s, props, window, true);
+    if (!req->window)
+        req->finish(2, {});
+    return 2;
+}
+
+// ---------------------------------------------------------------- DynamicLauncher
+DynamicLauncherPortal::DynamicLauncherPortal(QObject *parent, PanelHost *host)
+    : QDBusAbstractAdaptor(parent)
+    , m_host(host)
+{
+}
+
+uint DynamicLauncherPortal::PrepareInstall(const QDBusObjectPath &handle, const QString &app_id,
+                                           const QString &parent_window, const QString &name,
+                                           const QDBusVariant &icon_v, const QVariantMap &options,
+                                           const QDBusMessage &message, QVariantMap &results)
+{
+    Q_UNUSED(results)
+    qCInfo(lcDialogs) << "PrepareInstall" << app_id << name;
+    message.setDelayedReply(true);
+    const QVariant icon = icon_v.variant();
+    auto *req = new DialogRequest(message, handle, [name, icon](const QVariantMap &) {
+        return QVariantMap{{u"name"_s, name}, {u"icon"_s, QVariant::fromValue(QDBusVariant(icon))}};
+    }, this);
+    const bool web = options.value(u"launcher_type"_s).toUInt() == 2;
+    const QString appName = Dialogs::appDisplayName(app_id);
+    const QString target = options.value(u"target"_s).toString();
+    const QVariantMap props{{u"request"_s, QVariant::fromValue<QObject *>(req)},
+                            {u"appId"_s, app_id},
+                            {u"accessTitle"_s, u"Add \u201c%1\u201d to Applications?"_s.arg(name)},
+                            {u"bodyText"_s, web && !target.isEmpty()
+                                 ? u"%1 will add a web app for %2 to Applications and Launchpad."_s.arg(appName, QUrl(target).host())
+                                 : u"%1 will add it to Applications and Launchpad."_s.arg(appName)},
+                            {u"appIcon"_s, Dialogs::appIconName(app_id)},
+                            {u"denyLabel"_s, u"Cancel"_s},
+                            {u"grantLabel"_s, u"Add"_s}};
+    req->window = m_host->showDialog(u"access"_s, props, parent_window, options.value(u"modal"_s, true).toBool());
     if (!req->window)
         req->finish(2, {});
     return 2;

@@ -3,6 +3,7 @@
 #include <QDBusAbstractAdaptor>
 #include <QDBusMessage>
 #include <QDBusObjectPath>
+#include <QDBusVariant>
 #include <QHash>
 #include <QPointer>
 #include <QVariantMap>
@@ -92,6 +93,26 @@ public:
 public Q_SLOTS:
     uint GetUserInformation(const QDBusObjectPath &handle, const QString &app_id, const QString &window,
                             const QVariantMap &options, const QDBusMessage &message, QVariantMap &results);
+
+private:
+    PanelHost *m_host;
+};
+
+// Web apps / launchers an app wants to add (browsers' "Install as app"): a Shelf alert instead of KDE's editor.
+class DynamicLauncherPortal : public QDBusAbstractAdaptor
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.impl.portal.DynamicLauncher")
+    Q_PROPERTY(uint SupportedLauncherTypes READ supportedLauncherTypes CONSTANT)   // 1 application | 2 webapp
+public:
+    DynamicLauncherPortal(QObject *parent, PanelHost *host);
+    uint supportedLauncherTypes() const { return 3; }
+public Q_SLOTS:
+    uint PrepareInstall(const QDBusObjectPath &handle, const QString &app_id, const QString &parent_window,
+                        const QString &name, const QDBusVariant &icon_v, const QVariantMap &options,
+                        const QDBusMessage &message, QVariantMap &results);
+    // No silent installs: apps must go through PrepareInstall's dialog (2 = not allowed)
+    uint RequestInstallToken(const QString &app_id, const QVariantMap &options) { Q_UNUSED(app_id) Q_UNUSED(options) return 2; }
 
 private:
     PanelHost *m_host;
