@@ -1,0 +1,12 @@
+[Unit]
+Description=Shelf polkit authentication agent
+PartOf=graphical-session.target
+After=plasma-core.target
+# Shelf sessions only; plasma-polkit-agent.service skips them (plasma-polkit-agent.service.d/shelf.conf)
+ConditionEnvironment=SHELF_SESSION=1
+
+[Service]
+ExecStart=/usr/lib/shelf-polkit-agent
+Slice=background.slice
+TimeoutStopSec=5sec
+Restart=on-failure

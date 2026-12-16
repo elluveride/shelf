@@ -24,6 +24,7 @@ install(FILES shelf.desktop DESTINATION ${KDE_INSTALL_DATADIR}/wayland-sessions)
 # xdg-desktop-portal-shelf (portal/), the rest to the kde backend. See the file's header.
 install(FILES xdg-desktop-portal/kde-portals.conf DESTINATION ${KDE_INSTALL_SYSCONFDIR}/xdg/shelf/xdg-desktop-portal)
 install(FILES systemd/shelf-shell.service systemd/shelf-agent.service systemd/shelf-session-cleanup.service
+              systemd/shelf-polkit-agent.service
         DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR})
 # Enable the shell and the env cleanup for every user, as packages do (WantedBy alone does nothing until enabled;
 # all units are gated on SHELF_SESSION=1, so Plasma/Hyprland sessions skip them). shelf-agent (Jarvis) idles until asked;
@@ -34,7 +35,7 @@ if(IS_ABSOLUTE "${KDE_INSTALL_SYSTEMDUSERUNITDIR}")
 else()
     set(_shelf_units "\${CMAKE_INSTALL_PREFIX}/${KDE_INSTALL_SYSTEMDUSERUNITDIR}")
 endif()
-foreach(_unit shelf-shell.service shelf-session-cleanup.service shelf-agent.service)
+foreach(_unit shelf-shell.service shelf-session-cleanup.service shelf-agent.service shelf-polkit-agent.service)
     install(CODE "
         set(_wants \"\$ENV{DESTDIR}${_shelf_units}/plasma-workspace.target.wants\")
         file(MAKE_DIRECTORY \"\${_wants}\")
@@ -45,6 +46,9 @@ install(FILES systemd/plasma-plasmashell.service.d/shelf.conf
         DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR}/plasma-plasmashell.service.d)
 install(FILES systemd/plasma-krunner.service.d/shelf.conf
         DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR}/plasma-krunner.service.d)
+# KDE's polkit agent stays out of Shelf logins (shelf-polkit-agent.service replaces it)
+install(FILES systemd/plasma-polkit-agent.service.d/shelf.conf
+        DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR}/plasma-polkit-agent.service.d)
 install(FILES sddm/shelf.conf DESTINATION ${KDE_INSTALL_LIBDIR}/sddm/sddm.conf.d)
 # Terminal look (session/fastfetch/README.md): fastfetch config + Apple logo, and a fish vendor conf.d snippet
 # that runs it in Shelf sessions only. Vendor dir keeps the user's ~/.config/fish untouched.
