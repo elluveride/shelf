@@ -186,6 +186,7 @@ uint AppChooserPortal::ChooseApplication(const QDBusObjectPath &handle, const QS
     }, this);
     QVariantMap props = Dialogs::appChooserProps(app_id, choices, options);
     props.insert(u"request"_s, QVariant::fromValue<QObject *>(req));
+    props.insert(u"appId"_s, app_id);
     req->window = m_host->showDialog(u"appchooser"_s, props, parent_window, options.value(u"modal"_s, true).toBool());
     if (!req->window)
         req->finish(2, {});
@@ -218,6 +219,7 @@ uint AccessPortal::AccessDialog(const QDBusObjectPath &handle, const QString &ap
     auto *req = new DialogRequest(message, handle, &Dialogs::accessResults, this);
     QVariantMap props = Dialogs::accessProps(app_id, title, subtitle, body, options);
     props.insert(u"request"_s, QVariant::fromValue<QObject *>(req));
+    props.insert(u"appId"_s, app_id);
     req->window = m_host->showDialog(u"access"_s, props, parent_window, options.value(u"modal"_s, true).toBool());
     if (!req->window)
         req->finish(2, {});
@@ -262,6 +264,7 @@ uint AccountPortal::GetUserInformation(const QDBusObjectPath &handle, const QStr
     if (!reason.isEmpty())
         body = reason + u"\n\n"_s + body;
     const QVariantMap props{{u"request"_s, QVariant::fromValue<QObject *>(req)},
+                            {u"appId"_s, app_id},
                             {u"accessTitle"_s, u"Share your name and picture with %1?"_s.arg(appName)},
                             {u"bodyText"_s, body},
                             {u"appIcon"_s, Dialogs::appIconName(app_id)},
@@ -296,6 +299,7 @@ uint WallpaperPortal::SetWallpaperURI(const QDBusObjectPath &handle, const QStri
     });
     const QString name = QUrl(uri).fileName();
     const QVariantMap props{{u"request"_s, QVariant::fromValue<QObject *>(req)},
+                            {u"appId"_s, app_id},
                             {u"accessTitle"_s, u"Shelf can\u2019t use \u201c%1\u201d as the desktop picture"_s.arg(name.isEmpty() ? uri : name)},
                             {u"bodyText"_s, u"%1 asked to set a picture of its own. Choose a desktop picture in System Settings > Wallpaper."_s.arg(Dialogs::appDisplayName(app_id))},
                             {u"appIcon"_s, u"system-settings"_s},

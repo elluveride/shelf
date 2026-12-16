@@ -1,5 +1,6 @@
 #include "panelhost.h"
 
+#include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
@@ -49,8 +50,16 @@ void QmlPanelHost::present(QObject *object, const QString &parentWindow, bool mo
     window->requestActivate();
 }
 
+// The panel belongs to the app that asked: with its app id (xdg_toplevel.set_app_id is sent when the window is
+// created) the Dock and the menu bar treat the panel as that app's window instead of a separate "Portal" app.
+static void adoptAppId(const QString &appId)
+{
+    QGuiApplication::setDesktopFileName(appId.isEmpty() ? u"org.shelf.portal"_s : appId);
+}
+
 void QmlPanelHost::showFilePanel(PanelRequest *request, const QString &parentWindow, bool modal)
 {
+    adoptAppId(request->appId());
     QVariant window;
     if (!m_root || !QMetaObject::invokeMethod(m_root, "filePanel", Q_RETURN_ARG(QVariant, window),
                                               Q_ARG(QVariant, QVariant::fromValue<QObject *>(request)))) {
@@ -62,6 +71,7 @@ void QmlPanelHost::showFilePanel(PanelRequest *request, const QString &parentWin
 
 QObject *QmlPanelHost::showDialog(const QString &kind, const QVariantMap &props, const QString &parentWindow, bool modal)
 {
+    adoptAppId(props.value(u"appId"_s).toString());
     QVariant window;
     if (!m_root || !QMetaObject::invokeMethod(m_root, "dialog", Q_RETURN_ARG(QVariant, window), Q_ARG(QVariant, kind),
                                               Q_ARG(QVariant, props)))

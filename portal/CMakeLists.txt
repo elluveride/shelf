@@ -78,6 +78,10 @@ if(BUILD_TESTING)
     endif()
     set_tests_properties(portal-filechooser PROPERTIES ENVIRONMENT
         "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/test-home/config;XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/test-home/data")
+    # a stand-in app that asks through Qt's xdg-desktop-portal theme (tools/dev/portal-e2e.sh; not installed)
+    find_package(Qt6 REQUIRED COMPONENTS Widgets)
+    add_executable(portal-test-client tests/portal-test-client.cpp)
+    target_link_libraries(portal-test-client PRIVATE Qt6::Widgets)
     # every panel kind loads offscreen without QML errors (shell-qml-smoke style)
     add_test(NAME portal-qml-smoke COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/qml-smoke.sh $<TARGET_FILE:xdg-desktop-portal-shelf>)
     set_tests_properties(portal-qml-smoke PROPERTIES ENVIRONMENT

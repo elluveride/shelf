@@ -9,6 +9,7 @@ import ShelfKit
 Window {
     id: dlg
     required property var request
+    property string appId               // the app that asked (the window carries its app id, see panelhost.cpp)
     property string iconName: ""        // AppIcon name (app id / theme icon)
     property string iconSource: ""      // or an image URL
     property string heading
@@ -47,6 +48,13 @@ Window {
         border.width: 1
         border.color: Tokens.portalDialogStroke
         WindowDragArea { window: dlg; anchors.fill: parent }
+        Rectangle {   // window rim
+            anchors.fill: parent
+            radius: parent.radius
+            color: "transparent"
+            border.width: Tokens.windowOutlineInnerHighlight
+            border.color: Tokens.windowHighlight
+        }
         Column {
             id: col
             x: Tokens.portalDialogPadding

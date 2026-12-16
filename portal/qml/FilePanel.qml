@@ -117,12 +117,15 @@ Window {
     Shortcut { sequences: ["Ctrl+Shift+O"]; onActivated: browserItem.go("file://" + Places.folder("documents")) }
     Shortcut { sequences: ["Ctrl+Alt+L"]; onActivated: browserItem.go("file://" + Places.folder("downloads")) }
 
-    Component.onCompleted: {
-        if (request.mode === "save") {
-            header.field.forceActiveFocus()
-            header.field.select(0, request.baseNameLength(header.field.text))
-        }
+    // Save: the name field has focus with the base name selected (like macOS), once the browser has taken focus for
+    // its first folder (Browser.enter() focuses its view)
+    function focusName() {
+        header.field.forceActiveFocus()
+        header.field.select(0, request.baseNameLength(header.field.text))
     }
+    Component.onCompleted: if (request.mode === "save") Qt.callLater(focusName)
+    onActiveChanged: if (active && request.mode === "save" && !nameFocused) { nameFocused = true; Qt.callLater(focusName) }
+    property bool nameFocused: false
 
     Rectangle {   // the panel body; children draw their own rounded corners where they touch the edge
         id: body
@@ -224,6 +227,14 @@ Window {
         }
 
         PanelAlert { id: alert }
+    }
+    Rectangle {   // the window rim every Golden Gate window has (shelf-decoration draws it for decorated ones)
+        anchors.fill: parent
+        radius: Tokens.filePanelRadius
+        color: "transparent"
+        border.width: Tokens.windowOutlineInnerHighlight
+        border.color: Tokens.windowHighlight
+        z: 150
     }
 
     // frameless: resize from the edges (Fitts-style band just inside the rounded body)
