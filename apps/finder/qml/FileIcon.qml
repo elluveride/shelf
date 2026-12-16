@@ -23,9 +23,10 @@ Item {
 
     readonly property bool small: size <= 24
     readonly property string glyph: isDir && !small && appIcon === "" ? Places.folderGlyph(path) : ""
-    // a 1x1 image means "no preview" (thumbnails.cpp): keep the icon
-    readonly property bool showThumb: thumbLoader.status === Loader.Ready && !!thumbLoader.item
-                                      && thumbLoader.item.status === Image.Ready && thumbLoader.item.implicitWidth > 1
+    // set by the thumbnail itself (a binding into the Loader's item ran against half-destroyed items while views
+    // recycled delegates); a 1x1 image means "no preview" (thumbnails.cpp): keep the icon then
+    property bool thumbReady: false
+    readonly property bool showThumb: thumbLoader.active && thumbReady
     readonly property string ext: {
         if (isDir || appIcon !== "") return ""
         const i = name.lastIndexOf(".")
@@ -85,8 +86,12 @@ Item {
             cache: true
             smooth: true
             mipmap: true
+            readonly property bool real: status === Image.Ready && implicitWidth > 1
+            onRealChanged: fi.thumbReady = real
+            Component.onCompleted: fi.thumbReady = real
+            Component.onDestruction: fi.thumbReady = false
             Rectangle {   // thin rim around image thumbnails (Finder draws one so white images don't vanish)
-                visible: thumb.status === Image.Ready && !fi.small && thumb.implicitWidth > 1   // 1x1 = no preview
+                visible: thumb.real && !fi.small
                 anchors.centerIn: parent
                 width: thumb.paintedWidth + 2; height: thumb.paintedHeight + 2
                 color: "transparent"

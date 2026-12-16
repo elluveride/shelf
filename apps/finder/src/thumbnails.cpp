@@ -3,6 +3,7 @@
 #include <KFileItem>
 #include <KIO/PreviewJob>
 #include <QCoreApplication>
+#include <QMimeDatabase>
 #include <QPixmap>
 #include <QThread>
 #include <QThreadPool>
@@ -46,7 +47,10 @@ void ThumbnailManager::enqueue(ThumbResponse *r, const QUrl &url, const QString 
 #ifdef SHELF_HAVE_POPPLER
         // No KIO thumbnailer for PDFs on a stock Shelf install (kdegraphics-thumbnailers isn't pulled in):
         // render page 1 with Poppler (a Shelf dependency through Preview) on a worker thread.
-        if (mime == u"application/pdf" && url.isLocalFile()) {
+        // (the mime comes from the request: views can ask once with a new url and the previous item's mime
+        // while bindings settle, so check the file itself)
+        if (mime == u"application/pdf" && url.isLocalFile()
+            && QMimeDatabase().mimeTypeForFile(url.toLocalFile()).inherits(QStringLiteral("application/pdf"))) {
             QThreadPool::globalInstance()->start([this, p, url, size] {
                 QImage img;
                 if (std::unique_ptr<Poppler::Document> doc = Poppler::Document::load(url.toLocalFile()); doc && !doc->isLocked()) {
