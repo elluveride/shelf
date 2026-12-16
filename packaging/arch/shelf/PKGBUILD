@@ -10,7 +10,7 @@ url="https://example.invalid/shelf"   # private
 license=(custom:private)
 makedepends=(cmake extra-cmake-modules ninja python python-pillow qt6-base qt6-declarative qt6-tools qt6-svg qt6-wayland qt6-shadertools
              plasma-wayland-protocols layer-shell-qt kwin kdecoration kglobalaccel kwindowsystem libkscreen vulkan-headers
-             kparts konsole kio solid python-fonttools
+             kparts konsole kio solid karchive python-fonttools
              poppler-qt6 qt6-multimedia qt6-webengine syntax-highlighting kservice
              flatpak)   # optional features some apps compile in (flatpak: shelf-appstore is skipped without libflatpak)
 checkdepends=(keyd nodejs python-dbus-next flatpak)   # python-dbus-next: agent-dbus-e2e; flatpak: App Store transaction test (temporary installation only)
@@ -153,7 +153,7 @@ package_shelf-setup-assistant() {
 
 package_shelf-finder() {
   pkgdesc="Shelf Finder (KIO file manager with macOS 27 Golden Gate UI)"
-  depends=(shelfkit qt6-declarative kwindowsystem kio solid)
+  depends=(shelfkit qt6-declarative qt6-wayland kwindowsystem kio solid karchive kservice poppler-qt6)   # karchive: Compress/expand, poppler: PDF thumbnails
   _install_component
   _take /usr/bin/shelf-finder /usr/share/applications/org.shelf.finder.desktop
 }
