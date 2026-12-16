@@ -3,8 +3,8 @@ import ShelfKit
 import ShelfSettings
 
 // Desktop & Dock. Size, Magnification, position, auto-hide, minimize-into-icon, recent apps, indicators, the launch
-// bounce and the Downloads stack options are live Shelf settings; the minimize animation and the title bar double-click are KWin's (WindowManager backend). What the shell
-// can't do yet is shown dimmed with the reason on hover.
+// bounce and the Downloads stack options are live Shelf settings; the minimize animation and the title bar
+// double-click are KWin's (WindowManager backend). What the shell can't do yet is shown dimmed with the reason on hover.
 Column {
     id: pane
     property string paneId

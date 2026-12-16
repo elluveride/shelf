@@ -398,7 +398,9 @@ Window {
     // Coalesced to one region update per event-loop pass: x, width and height all change together while magnifying.
     function syncBlur() { Qt.callLater(dock.applyRegions) }
     function applyRegions() {
-        if (shownT <= 0) LayerShell.setBlurRect(dock, 0, 0, 0, 0)
+        // Hidden: no glass. An empty region would mean "the whole surface" to shelf-glass (Shelf surfaces without a
+        // region are glass all over), so keep one pixel in the corner on the screen edge instead.
+        if (shownT <= 0) LayerShell.setBlurRect(dock, edge === "right" ? width - 1 : 0, height - 1, 1, 1)
         else LayerShell.setBlurRect(dock, shelf.x, shelf.y, shelf.width, shelf.height)
         const t = Tokens.dockAutohideTrigger
         if (!revealed && shownT <= 0) {
