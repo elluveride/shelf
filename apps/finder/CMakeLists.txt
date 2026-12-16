@@ -12,7 +12,7 @@ qt_add_executable(shelf-finder src/main.cpp)
 set(FINDER_QML
     Main FinderWindow Browser Sidebar Toolbar ToolCapsule ToolButton TabBar FileIcon IconView ListModeView ColumnView
     GalleryView PreviewPane PathBar StatusBar ActionMenu GoToFolder GetInfoWindow InfoSection EmptyTrashAlert
-    RenameField EmptyState TypeSelect FinderScrollBar SmoothWheel
+    RenameField EmptyState TypeSelect FinderScrollBar SmoothWheel ViewOptions
 )
 set(FINDER_QML_FILES)
 foreach(f ${FINDER_QML})
@@ -44,11 +44,33 @@ qt_add_qml_module(shelf-finder
         ${CMAKE_SOURCE_DIR}/shell/backend/settings.h ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.h ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.cpp
 )
+# Finder's menu bar reaches Shelf's global menu through KWin's appmenu protocol (src/menuexport.cpp); a static
+# library so the app and tst_finder share one generated protocol client.
+enable_language(C)
+find_package(Qt6 REQUIRED COMPONENTS WaylandClient WaylandClientPrivate GuiPrivate)
+find_package(PlasmaWaylandProtocols REQUIRED)
+add_library(finder-menu STATIC src/menuexport.h src/menuexport.cpp)
+set_target_properties(finder-menu PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)
+qt6_generate_wayland_protocol_client_sources(finder-menu PRIVATE_CODE FILES ${PLASMA_WAYLAND_PROTOCOLS_DIR}/appmenu.xml)
+target_include_directories(finder-menu PUBLIC src)
+target_link_libraries(finder-menu PUBLIC Qt6::Qml Qt6::Gui Qt6::DBus Qt6::WaylandClient Qt6::WaylandClientPrivate Qt6::GuiPrivate)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(finder-menu PRIVATE -mno-direct-extern-access)
+endif()
 target_include_directories(shelf-finder PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
 target_link_libraries(shelf-finder PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::DBus shelfkit KF6::WindowSystem
-                      KF6::KIOCore KF6::KIOGui KF6::Solid KF6::Archive KF6::Service)
+                      KF6::KIOCore KF6::KIOGui KF6::Solid KF6::Archive KF6::Service finder-menu)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(shelf-finder PRIVATE -mno-direct-extern-access)
+endif()
+# PDF thumbnails (src/thumbnails.cpp) when Poppler is there; KIO's PDF thumbnailer is a separate package
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(FINDER_POPPLER QUIET IMPORTED_TARGET poppler-qt6)
+endif()
+if(TARGET PkgConfig::FINDER_POPPLER)
+    target_link_libraries(shelf-finder PRIVATE PkgConfig::FINDER_POPPLER)
+    target_compile_definitions(shelf-finder PRIVATE SHELF_HAVE_POPPLER=1)
 endif()
 
 install(TARGETS shelf-finder ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
@@ -60,7 +82,7 @@ if(BUILD_TESTING)
     target_include_directories(tst_finder PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
     set_target_properties(tst_finder PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_finder PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus KF6::KIOCore KF6::KIOGui KF6::Solid
-                      KF6::WindowSystem KF6::Archive KF6::Service)
+                      KF6::WindowSystem KF6::Archive KF6::Service finder-menu)
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         target_compile_options(tst_finder PRIVATE -mno-direct-extern-access)
     endif()

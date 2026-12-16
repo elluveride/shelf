@@ -1,5 +1,6 @@
 #include "places.h"
 
+#include <KProtocolInfo>
 #include <QDir>
 #include <QFileInfo>
 #include <QStandardPaths>
@@ -89,28 +90,73 @@ void Places::refresh()
     const auto devices = Solid::Device::listFromType(Solid::DeviceInterface::StorageAccess);
     for (const Solid::Device &d : devices) {
         const auto *access = d.as<Solid::StorageAccess>();
-        if (!access || !access->isAccessible())
+        if (!access)
             continue;
-        const QString path = access->filePath();
-        if (path.isEmpty() || path == u"/" || path.startsWith(QStringLiteral("/boot")) || path == u"/efi"
-            || path.startsWith(QStringLiteral("/snap")) || path == QDir::homePath())
-            continue;
+        if (!m_watched.contains(d.udi())) {
+            m_watched.append(d.udi());
+            connect(access, &Solid::StorageAccess::accessibilityChanged, this, &Places::refresh);
+        }
         bool removable = false;
         for (Solid::Device p = d; p.isValid(); p = p.parent())
             if (const auto *drive = p.as<Solid::StorageDrive>()) {
                 removable = drive->isRemovable() || drive->isHotpluggable();
                 break;
             }
-        out.append(QVariantMap{{QStringLiteral("title"), d.description().isEmpty() ? QFileInfo(path).fileName() : d.description()},
-                               {QStringLiteral("url"), QUrl::fromLocalFile(path).toString()},
+        const auto *volume = d.as<Solid::StorageVolume>();
+        const bool mounted = access->isAccessible();
+        // unmounted: only plugged-in drives with a file system (macOS mounts those itself; internal partitions
+        // of other systems stay out of the sidebar)
+        if (!mounted && (!removable || !volume || volume->isIgnored() || volume->usage() != Solid::StorageVolume::FileSystem))
+            continue;
+        const QString path = access->filePath();
+        if (mounted && (path.isEmpty() || path == u"/" || path.startsWith(QStringLiteral("/boot")) || path == u"/efi"
+                        || path.startsWith(QStringLiteral("/snap")) || path == QDir::homePath()))
+            continue;
+        QString title = volume && !volume->label().isEmpty() ? volume->label() : d.description();
+        if (title.isEmpty())
+            title = QFileInfo(path).fileName();
+        out.append(QVariantMap{{QStringLiteral("title"), title},
+                               {QStringLiteral("url"), mounted ? QUrl::fromLocalFile(path).toString() : QString()},
                                {QStringLiteral("symbol"), removable ? QStringLiteral("externaldrive") : QStringLiteral("internaldrive")},
-                               {QStringLiteral("ejectable"), removable},
+                               {QStringLiteral("ejectable"), removable && mounted},
+                               {QStringLiteral("mounted"), mounted},
                                {QStringLiteral("udi"), d.udi()}});
     }
     if (out != m_volumes) {
         m_volumes = out;
         Q_EMIT volumesChanged();
     }
+}
+
+QString Places::networkUrl() const
+{
+    if (KProtocolInfo::isKnownProtocol(QStringLiteral("network")))
+        return QStringLiteral("network:/");
+    if (KProtocolInfo::isKnownProtocol(QStringLiteral("remote")))
+        return QStringLiteral("remote:/");
+    return {};
+}
+
+void Places::mount(const QString &udi)
+{
+    Solid::Device d(udi);
+    auto *access = d.as<Solid::StorageAccess>();
+    if (!access)
+        return;
+    if (access->isAccessible()) {
+        Q_EMIT mounted(udi, QUrl::fromLocalFile(access->filePath()).toString());
+        return;
+    }
+    connect(access, &Solid::StorageAccess::setupDone, this,
+            [this, udi](Solid::ErrorType error, const QVariant &message, const QString &) {
+                Solid::Device dev(udi);
+                const auto *a = dev.as<Solid::StorageAccess>();
+                if (error == Solid::NoError && a && a->isAccessible())
+                    Q_EMIT mounted(udi, QUrl::fromLocalFile(a->filePath()).toString());
+                else if (error != Solid::NoError && error != Solid::UserCanceled)
+                    Q_EMIT mountFailed(message.toString().isEmpty() ? QStringLiteral("The disk couldn\u2019t be opened.") : message.toString());
+            }, Qt::SingleShotConnection);
+    access->setup();
 }
 
 void Places::eject(const QString &udi)

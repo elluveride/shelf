@@ -37,36 +37,101 @@ C.Popup {
             { text: FinderConfig.showPathBar ? "Hide Path Bar" : "Show Path Bar", run: () => { FinderConfig.showPathBar = !FinderConfig.showPathBar } },
             { text: FinderConfig.showStatusBar ? "Hide Status Bar" : "Show Status Bar", run: () => { FinderConfig.showStatusBar = !FinderConfig.showStatusBar } },
             { text: FinderConfig.showHidden ? "Hide Hidden Files" : "Show Hidden Files", run: () => { FinderConfig.showHidden = !FinderConfig.showHidden } }]
-        const itemCmds = [
-            { text: "Open", enabled: hasSel, run: () => b.openSelection() },
-            { sep: true },
-            { text: "Move to Trash", enabled: hasSel && b.scheme !== "trash" && b.scheme !== "applications", run: () => b.trashSelection() },
+        const one = b.selectionCount === 1
+        const sortMenu = [sortItem("name", "Name"), sortItem("kind", "Kind"), sortItem("modified", "Date Modified"), sortItem("size", "Size")]
+        const apps = kind === "item" ? b.openWithApps() : []
+        const itemCmds = b.inTrash ? [
+            { text: "Put Back", enabled: hasSel, run: () => b.putBack() },
             { sep: true },
             { text: "Get Info", run: () => b.getInfo() },
-            { text: "Rename", enabled: b.selectionCount === 1 && b.writable, run: () => b.startRename() },
-            { text: "Copy", enabled: hasSel, run: () => b.copySelection() }]
+            { text: "Quick Look", enabled: hasSel, run: () => b.quickLook() },
+            { sep: true },
+            { text: "Empty Trash", enabled: FileOps.trashFull, run: () => b.app.confirmEmptyTrash() }] : [
+            { text: "Open", enabled: hasSel, run: () => b.openSelection() },
+            { text: "Open With", enabled: apps.length > 0,
+              sub: apps.map(a => ({ text: a.name + (a.isDefault ? " (default)" : ""), run: () => b.openWith(a.id) })) },
+            { sep: true },
+            { text: "Move to Trash", enabled: b.canModify, run: () => b.trashSelection() },
+            { sep: true },
+            { text: "Get Info", run: () => b.getInfo() },
+            { text: "Rename", enabled: one && b.writable, run: () => b.startRename() },
+            { text: "Compress" + b.app.quoted(b), enabled: b.canModify && b.writable, run: () => b.compress() },
+            { text: "Duplicate", enabled: b.canModify, run: () => b.duplicate() },
+            { text: "Quick Look", enabled: hasSel, run: () => b.quickLook() },
+            { sep: true },
+            { text: "Copy" + b.app.quoted(b), enabled: hasSel, run: () => b.copySelection() },
+            { text: "Copy as Pathname", enabled: hasSel, run: () => b.copyPaths() }]
         const bgCmds = [
             { text: "New Folder", enabled: b.writable, run: () => b.newFolder() },
             { sep: true },
             { text: "Get Info", run: () => b.getInfo() },
-            { text: "Paste Item", enabled: b.writable && FileOps.canPaste, run: () => b.paste(false) }]
-        if (b.scheme === "trash")
+            { sep: true },
+            { text: "Paste Item", enabled: b.writable && FileOps.canPaste, run: () => b.paste(false) },
+            { sep: true },
+            { text: "Sort By", sub: sortMenu },
+            { text: "Show View Options", run: () => b.app.viewOptions(b.window) }]
+        if (b.inTrash)
             bgCmds.push({ sep: true }, { text: "Empty Trash", enabled: FileOps.trashFull, run: () => b.app.confirmEmptyTrash() })
         if (kind === "share")   // no share sheet on Linux: the useful hand-offs for the selection
             return [{ text: "Quick Look", enabled: hasSel, run: () => b.quickLook() },
                     { text: "Open", enabled: hasSel, run: () => b.openSelection() },
-                    { text: "Copy", enabled: hasSel, run: () => b.copySelection() }]
+                    { text: "Copy", enabled: hasSel, run: () => b.copySelection() },
+                    { text: "Copy as Pathname", enabled: hasSel, run: () => b.copyPaths() }]
         if (kind === "tags") {   // toggles a Finder tag on every selected item (xattr user.xdg.tags)
-            const urls = b.selectedUrls()
+            const urls = b.selectedTargets()
             const first = urls.length > 0 ? FileOps.tags(urls[0]) : []
-            return menu.tagColors.map(t => ({ text: t[0], dot: t[1], checked: first.indexOf(t[0]) >= 0, enabled: hasSel && b.writable,
+            return menu.tagColors.map(t => ({ text: t[0], dot: t[1], checked: first.indexOf(t[0]) >= 0, enabled: hasSel && urls[0].startsWith("file:"),
                                               run: () => FileOps.setTag(urls, t[0], first.indexOf(t[0]) < 0) }))
         }
         if (kind === "item") return itemCmds
         if (kind === "background") return bgCmds.concat([{ sep: true }], view)
+        // toolbar "…" (actions): what the selection allows, then the view toggles
         return [{ text: "New Folder", enabled: b.writable, run: () => b.newFolder() }, { sep: true }]
-            .concat(itemCmds.slice(2), [{ sep: true }], view)
+            .concat(hasSel ? itemCmds.filter(c => c.text !== "Open With").concat([{ sep: true }]) : [], view)
     }
+
+    // a submenu (Open With, Sort By) beside its row
+    C.Popup {
+        id: subMenu
+        property var items: []
+        padding: 5
+        closePolicy: C.Popup.CloseOnEscape | C.Popup.CloseOnPressOutsideParent
+        background: Rectangle { radius: 10; color: Tokens.settingsMenu; border.width: 1; border.color: Tokens.settingsMenuStroke }
+        contentItem: Column {
+            width: 220
+            Repeater {
+                model: subMenu.items
+                Item {
+                    id: sit
+                    required property var modelData
+                    width: 220; height: Tokens.settingsMenuItemHeight
+                    Rectangle { visible: shover.hovered; anchors.fill: parent; radius: 5; color: Tokens.accent }
+                    SFSymbol {
+                        visible: !!sit.modelData.checked
+                        x: 6; anchors.verticalCenter: parent.verticalCenter
+                        name: "checkmark"; pointSize: 10
+                        color: shover.hovered ? "white" : Tokens.labelPrimary
+                    }
+                    Text {
+                        x: 22; width: parent.width - 30; anchors.verticalCenter: parent.verticalCenter
+                        text: sit.modelData.text; font: Tokens.bodyFont; elide: Text.ElideRight
+                        color: shover.hovered ? "white" : Tokens.labelPrimary
+                    }
+                    HoverHandler { id: shover }
+                    TapHandler { onTapped: { subMenu.close(); menu.close(); sit.modelData.run() } }
+                }
+            }
+        }
+    }
+    function openSub(row, items) {
+        subMenu.items = items
+        const p = row.mapToItem(menu.contentItem, row.width, 0)
+        subMenu.parent = menu.contentItem
+        subMenu.x = p.x + 4
+        subMenu.y = p.y - 5
+        subMenu.open()
+    }
+    onClosed: subMenu.close()
 
     background: Rectangle {
         radius: 10
@@ -115,10 +180,26 @@ C.Popup {
                     font: Tokens.bodyFont
                     color: !it.ok ? Tokens.labelTertiary : hover.hovered ? "white" : Tokens.labelPrimary
                 }
-                HoverHandler { id: hover; enabled: !it.modelData.sep }
+                SFSymbol {
+                    visible: !!it.modelData.sub
+                    anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
+                    name: "chevron.right"; pointSize: 9
+                    color: !it.ok ? Tokens.labelTertiary : hover.hovered ? "white" : Tokens.labelSecondary
+                }
+                HoverHandler {
+                    id: hover; enabled: !it.modelData.sep
+                    onHoveredChanged: {
+                        if (!hovered) return
+                        if (it.modelData.sub && it.ok) menu.openSub(it, it.modelData.sub)
+                        else subMenu.close()
+                    }
+                }
                 TapHandler {
                     enabled: !it.modelData.sep && it.ok
-                    onTapped: { menu.close(); it.modelData.run() }
+                    onTapped: {
+                        if (it.modelData.sub) { menu.openSub(it, it.modelData.sub); return }
+                        menu.close(); it.modelData.run()
+                    }
                 }
             }
         }

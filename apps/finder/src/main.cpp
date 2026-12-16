@@ -13,6 +13,7 @@
 #include <QQuickWindow>
 
 #include "docicon.h"
+#include "menuexport.h"
 #include "providers.h"
 #include "thumbnails.h"
 #include "windowshadow.h"
@@ -134,6 +135,8 @@ int main(int argc, char *argv[])
     bus.registerObject(u"/org/freedesktop/FileManager1"_s, new FileManager1(service), QDBusConnection::ExportScriptableSlots);
     bus.registerService(u"org.freedesktop.FileManager1"_s);
 
+    auto *menuBar = new MenuExport(&app);   // the menu bar for Shelf's global menu (one per process)
+    qmlRegisterSingletonInstance("ShelfFinderMenu", 1, 0, "MenuExport", menuBar);   // own URI: ShelfFinder is the compiled module
     ThumbnailManager::instance();   // created on the GUI thread, before the image reader thread asks for it
     QQmlApplicationEngine engine;
     ShelfKit::registerImageProviders(&engine);

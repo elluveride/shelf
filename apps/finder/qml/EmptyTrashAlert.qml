@@ -4,19 +4,25 @@ import ShelfKit
 import ShelfFinder
 
 // Empty Trash confirmation (Cmd+Shift+Delete; ref 27-Golden-Gate-Finder-Empty-Trash.png): a centred alert with the
-// app icon, bold question, "You can't undo this action." and Cancel / Empty Trash capsules.
+// app icon, bold question, "You can't undo this action." and Cancel / Empty Trash capsules. Also Finder's other
+// alerts (a failed file operation: message + OK only), through the properties below.
 Window {
     id: alert
+    property string message: "Are you sure you want to permanently erase the items in the Trash?"
+    property string info: "You can\u2019t undo this action."
+    property string okText: "Empty Trash"
+    property string cancelText: "Cancel"
+    property var action: () => FileOps.emptyTrash()
     width: Tokens.finderAlertWidth
     height: body.implicitHeight
     flags: Qt.Dialog | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     color: "transparent"
-    title: "Empty Trash"
+    title: okText === "Empty Trash" ? "Empty Trash" : "Finder"
     x: (Screen.width - width) / 2
     y: (Screen.height - height) / 2 - 60
 
     function confirm() {
-        FileOps.emptyTrash()
+        if (action) action()
         alert.close()
     }
     Shortcut { sequences: ["Escape", "Meta+."]; onActivated: alert.close() }
@@ -38,14 +44,15 @@ Window {
             AppIcon { name: "finder"; size: Tokens.finderAlertIcon }
             Text {
                 width: parent.width
-                text: "Are you sure you want to permanently erase the items in the Trash?"
+                text: alert.message
                 font: Tokens.headlineStyleFont
                 color: Tokens.labelPrimary
                 wrapMode: Text.Wrap
             }
             Text {
+                visible: text !== ""
                 width: parent.width
-                text: "You can\u2019t undo this action."
+                text: alert.info
                 font: Tokens.bodyFont
                 color: Tokens.labelPrimary
                 wrapMode: Text.Wrap
@@ -54,17 +61,18 @@ Window {
             Row {
                 spacing: 8
                 Rectangle {
+                    visible: alert.cancelText !== ""
                     width: (col.width - 8) / 2; height: Tokens.finderAlertButtonHeight
                     radius: height / 2
                     color: Tokens.settingsControl
-                    Text { anchors.centerIn: parent; text: "Cancel"; font: Tokens.bodyFont; color: Tokens.labelPrimary }
+                    Text { anchors.centerIn: parent; text: alert.cancelText; font: Tokens.bodyFont; color: Tokens.labelPrimary }
                     TapHandler { onTapped: alert.close() }
                 }
                 Rectangle {
-                    width: (col.width - 8) / 2; height: Tokens.finderAlertButtonHeight
+                    width: alert.cancelText !== "" ? (col.width - 8) / 2 : col.width; height: Tokens.finderAlertButtonHeight
                     radius: height / 2
                     color: Tokens.accent
-                    Text { anchors.centerIn: parent; text: "Empty Trash"; font: Tokens.bodyFont; color: "white" }
+                    Text { anchors.centerIn: parent; text: alert.okText; font: Tokens.bodyFont; color: "white" }
                     TapHandler { onTapped: alert.confirm() }
                 }
             }

@@ -53,7 +53,7 @@ class ThumbResponse : public QQuickImageResponse
     Q_OBJECT
 public:
     QQuickTextureFactory *textureFactory() const override;
-    QString errorString() const override { return m_image.isNull() ? QStringLiteral("no preview") : QString(); }
+    QString errorString() const override { return {}; }
     void cancel() override { m_cancelled = true; }
     bool cancelled() const { return m_cancelled; }
     void finish(const QImage &img);   // GUI thread

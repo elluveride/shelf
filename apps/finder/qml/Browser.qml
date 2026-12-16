@@ -138,7 +138,11 @@ Item {
             const target = scheme === "trash" || !e.targetUrl ? e.url : e.targetUrl
             go(target, "", view === "columns")
         } else if (scheme !== "trash") {
-            FileOps.open(e.appId ? e.url : (e.targetUrl || e.url))
+            const target = e.appId ? e.url : (e.targetUrl || e.url)
+            if (FileOps.isArchive(e.mime) && target.startsWith("file:"))
+                pendingSelect = FileOps.extract(target)   // Archive Utility: expand beside the archive
+            else
+                FileOps.open(target)
         }
     }
     function openSelection() {
@@ -227,10 +231,42 @@ Item {
         pendingRename = true
         applyPending()
     }
+    // the real files behind the selection (search results, Recents and tag lists point at local files)
+    function selectedTargets() {
+        return selectedUrls().map(u => { const e = entryFor(u); return e && e.targetUrl ? e.targetUrl : u })
+    }
+    readonly property bool inTrash: scheme === "trash"
+    readonly property bool canModify: selectionCount > 0 && !inTrash && scheme !== "applications"
+    function duplicate() {
+        if (!canModify) return
+        const made = FileOps.duplicate(selectedTargets(), activeModel.names())
+        if (made.length) { pendingSelect = made[0]; applyPending() }
+    }
+    function compress() {
+        if (!canModify || !writable) return
+        pendingSelect = FileOps.compress(selectedTargets(), location)
+    }
+    function putBack() {
+        if (inTrash && selectionCount > 0) FileOps.putBack(selectedUrls())
+    }
+    function copyPaths() {
+        if (selectionCount > 0) FileOps.copyPaths(selectedTargets())
+    }
+    // Open With: apps for the first selected item's type
+    function openWithApps() {
+        const urls = selectedUrls()
+        if (urls.length === 0 || inTrash) return []
+        const e = entryFor(urls[0])
+        return e && !e.isDir && !e.appId ? FileOps.openWithApps(e.mime) : []
+    }
+    function openWith(appId) {
+        const files = selectedUrls().map(u => entryFor(u)).filter(e => e && !e.isDir).map(e => e.targetUrl || e.url)
+        if (files.length) FileOps.openWith(files, appId)
+    }
     function trashSelection() {
         const urls = selectedUrls()
         if (urls.length === 0 || scheme === "trash" || scheme === "applications") return
-        FileOps.trash(urls)
+        FileOps.trash(selectedTargets())
         selection = ({})
     }
     function copySelection() {
@@ -264,13 +300,19 @@ Item {
         const urls = []
         for (let i = 0; i < drop.urls.length; ++i) urls.push(String(drop.urls[i]))
         // Qt proposes Copy for Ctrl/Option-drags; otherwise FileOps applies the macOS same-volume rule
+        dropTarget = dest
         FileOps.drop(urls, dest, drop.proposedAction === Qt.CopyAction ? Qt.AltModifier : 0)
         drop.accept(Qt.CopyAction)
     }
+    // a drop onto a folder reports the folder: don't select it (only items that arrived in this folder)
+    property string dropTarget: ""
+    function isDirTarget(url) { return url === dropTarget }
     Connections {
         target: FileOps
         function onFinished(what, url) {
-            if ((what === "copy" || what === "move") && url.startsWith(browser.location + "/") && browser.visible) {
+            const inHere = url.startsWith(browser.location + "/") && url.slice(browser.location.length + 1).indexOf("/") < 0
+            if ((what === "copy" || what === "move" || what === "compress" || what === "extract") && inHere
+                    && url !== browser.location && browser.visible && FileOps.exists(url) && !browser.isDirTarget(url)) {
                 browser.pendingSelect = url
                 browser.applyPending()
             }

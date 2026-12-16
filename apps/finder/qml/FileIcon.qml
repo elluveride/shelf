@@ -84,7 +84,7 @@ Item {
             smooth: true
             mipmap: true
             Rectangle {   // thin rim around image thumbnails (Finder draws one so white images don't vanish)
-                visible: thumb.status === Image.Ready && !fi.small
+                visible: thumb.status === Image.Ready && !fi.small && thumb.implicitWidth > 1   // 1x1 = no preview
                 anchors.centerIn: parent
                 width: thumb.paintedWidth + 2; height: thumb.paintedHeight + 2
                 color: "transparent"

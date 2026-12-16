@@ -27,8 +27,9 @@ Rectangle {
             { kind: "header", title: "Locations" }
         ]
         for (const v of Places.volumes)
-            r.push({ kind: "item", title: v.title, url: v.url, symbol: v.symbol, udi: v.udi, ejectable: v.ejectable })
-        r.push({ kind: "item", title: "Network", url: "network:/", symbol: "network" })
+            r.push({ kind: "item", title: v.title, url: v.url, symbol: v.symbol, udi: v.udi, ejectable: v.ejectable, mounted: v.mounted })
+        if (Places.networkUrl !== "")   // kio-extras' network:/ isn't always installed; remote:/ is the fallback
+            r.push({ kind: "item", title: "Network", url: Places.networkUrl, symbol: "network" })
         r.push({ kind: "item", title: "Trash", url: "trash:/", symbol: "trash" })
         r.push({ kind: "header", title: "Tags" })
         const tags = [["Red", Tokens.finderTagRed], ["Orange", Tokens.finderTagOrange], ["Yellow", Tokens.finderTagYellow],
@@ -37,6 +38,21 @@ Rectangle {
         for (const t of tags)
             r.push({ kind: "tag", title: t[0], color: t[1] })
         return r
+    }
+
+    property string mounting: ""
+    Connections {
+        target: Places
+        function onMounted(udi, url) {
+            if (udi !== sidebar.mounting) return
+            sidebar.mounting = ""
+            sidebar.browser.go(url)
+        }
+        function onMountFailed(message) {
+            if (sidebar.mounting === "") return
+            sidebar.mounting = ""
+            sidebar.window.app.alert(message)
+        }
     }
 
     WindowDragArea {
@@ -124,7 +140,14 @@ Rectangle {
             TapHandler {
                 enabled: row.modelData.kind === "item" || row.modelData.kind === "tag"
                 // tags list through Baloo's tags:/ worker, like Finder's tag smart folders
-                onTapped: sidebar.browser.go(row.modelData.kind === "tag" ? "tags:/" + row.modelData.title : row.modelData.url)
+                onTapped: {
+                    if (row.modelData.mounted === false) {   // a plugged-in drive: mount it, then open it
+                        sidebar.mounting = row.modelData.udi
+                        Places.mount(row.modelData.udi)
+                        return
+                    }
+                    sidebar.browser.go(row.modelData.kind === "tag" ? "tags:/" + row.modelData.title : row.modelData.url)
+                }
             }
             DropArea {
                 id: dropArea

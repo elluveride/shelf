@@ -66,6 +66,12 @@ Window {
     Shortcut { sequences: ["Meta+Backspace", "Meta+Delete", "Ctrl+Backspace"]; onActivated: browser.trashSelection() }
     Shortcut { sequences: ["Meta+Shift+Backspace", "Meta+Shift+Delete", "Ctrl+Shift+Backspace"]; onActivated: win.app.confirmEmptyTrash() }
     Shortcut { sequences: ["Meta+C", "Ctrl+C"]; onActivated: browser.copySelection() }
+    Shortcut { sequences: ["Meta+Alt+C", "Ctrl+Alt+C"]; onActivated: browser.copyPaths() }
+    Shortcut { sequences: ["Meta+D", "Ctrl+D"]; onActivated: browser.duplicate() }
+    Shortcut { sequences: ["Meta+Z", "Ctrl+Z"]; onActivated: FileOps.undo() }
+    Shortcut { sequences: ["Meta+Y", "Ctrl+Y"]; onActivated: browser.quickLook() }
+    Shortcut { sequences: ["Meta+J", "Ctrl+J"]; onActivated: win.app.viewOptions(win) }
+    Shortcut { sequences: ["Meta+M", "Ctrl+M"]; onActivated: win.showMinimized() }
     Shortcut { sequences: ["Meta+V", "Ctrl+V"]; onActivated: browser.paste(false) }
     Shortcut { sequences: ["Meta+Alt+V", "Ctrl+Alt+V"]; onActivated: browser.paste(true) }
     Shortcut { sequences: ["Meta+A", "Ctrl+A"]; onActivated: browser.selectAll() }
@@ -81,7 +87,7 @@ Window {
     Shortcut { sequences: ["Meta+Alt+L", "Ctrl+Alt+L"]; onActivated: browser.go("file://" + Places.folder("downloads")) }
     Shortcut { sequences: ["Meta+Shift+A", "Ctrl+Shift+A"]; onActivated: browser.go("applications:/") }
     Shortcut { sequences: ["Meta+Shift+F", "Ctrl+Shift+F"]; onActivated: browser.go("recentlyused:/files") }
-    Shortcut { sequences: ["Meta+Shift+K", "Ctrl+Shift+K"]; onActivated: browser.go("network:/") }
+    Shortcut { sequences: ["Meta+Shift+K", "Ctrl+Shift+K"]; onActivated: if (Places.networkUrl !== "") browser.go(Places.networkUrl) }
     Shortcut { sequences: ["Meta+Shift+C", "Ctrl+Shift+C"]; onActivated: browser.go("file:///") }
     Shortcut { sequences: ["Meta+Shift+]", "Ctrl+Tab"]; onActivated: win.currentTab = (win.currentTab + 1) % win.tabs.length }
     Shortcut { sequences: ["Meta+Shift+[", "Ctrl+Shift+Tab"]; onActivated: win.currentTab = (win.currentTab + win.tabs.length - 1) % win.tabs.length }
@@ -110,6 +116,53 @@ Window {
             const m = browser.activeModel
             if (m && m.count > 0) browser.selectRow(pending === "home" ? 0 : m.count - 1, Qt.ShiftModifier)
             pending = ""
+        }
+    }
+
+    // Menu bar commands (Main.qml builds the menus; MenuExport sends the clicks here). "name" or "name:arg".
+    function run(cmd) {
+        const i = cmd.indexOf(":")
+        const c = i < 0 ? cmd : cmd.slice(0, i), arg = i < 0 ? "" : cmd.slice(i + 1)
+        const b = browser
+        switch (c) {
+        case "newWindow": app.newWindow(b.location, "", ""); break
+        case "newTab": newTab(b.location, b.view, ""); break
+        case "newFolder": b.newFolder(); break
+        case "open": b.openSelection(); break
+        case "openWith": b.openWith(arg); break
+        case "closeTab": closeTab(currentTab); break
+        case "closeWindow": win.close(); break
+        case "getInfo": b.getInfo(); break
+        case "rename": b.startRename(); break
+        case "compress": b.compress(); break
+        case "duplicate": b.duplicate(); break
+        case "quickLook": b.quickLook(); break
+        case "trash": b.trashSelection(); break
+        case "putBack": b.putBack(); break
+        case "emptyTrash": app.confirmEmptyTrash(); break
+        case "find": toolbar.startSearch(); break
+        case "undo": FileOps.undo(); break
+        case "copy": b.copySelection(); break
+        case "copyPaths": b.copyPaths(); break
+        case "paste": b.paste(false); break
+        case "moveHere": b.paste(true); break
+        case "selectAll": b.selectAll(); break
+        case "view": b.setView(arg); break
+        case "sort": b.activeModel.sortRole = arg; break
+        case "pathBar": FinderConfig.showPathBar = !FinderConfig.showPathBar; break
+        case "statusBar": FinderConfig.showStatusBar = !FinderConfig.showStatusBar; break
+        case "hidden": FinderConfig.showHidden = !FinderConfig.showHidden; break
+        case "viewOptions": app.viewOptions(win); break
+        case "back": b.back(); break
+        case "forward": b.forward(); break
+        case "up": b.up(); break
+        case "go": b.go(arg); break
+        case "goTo": goTo.open(); break
+        case "minimize": win.showMinimized(); break
+        case "zoom": win.visibility === Window.Maximized ? win.showNormal() : win.showMaximized(); break
+        case "nextTab": currentTab = (currentTab + 1) % tabs.length; break
+        case "prevTab": currentTab = (currentTab + tabs.length - 1) % tabs.length; break
+        case "tab": currentTab = Math.min(tabs.length - 1, parseInt(arg)); break
         }
     }
 

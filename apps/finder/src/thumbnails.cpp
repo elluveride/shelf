@@ -5,7 +5,11 @@
 #include <QCoreApplication>
 #include <QPixmap>
 #include <QThread>
+#include <QThreadPool>
 #include <QUrlQuery>
+#ifdef SHELF_HAVE_POPPLER
+#include <poppler-qt6.h>
+#endif
 
 ThumbnailManager *ThumbnailManager::instance()
 {
@@ -39,6 +43,31 @@ void ThumbnailManager::enqueue(ThumbResponse *r, const QUrl &url, const QString 
             p->finish(*hit);
             return;
         }
+#ifdef SHELF_HAVE_POPPLER
+        // No KIO thumbnailer for PDFs on a stock Shelf install (kdegraphics-thumbnailers isn't pulled in):
+        // render page 1 with Poppler (a Shelf dependency through Preview) on a worker thread.
+        if (mime == u"application/pdf" && url.isLocalFile()) {
+            QThreadPool::globalInstance()->start([this, p, url, size] {
+                QImage img;
+                if (std::unique_ptr<Poppler::Document> doc = Poppler::Document::load(url.toLocalFile()); doc && !doc->isLocked()) {
+                    doc->setRenderHint(Poppler::Document::Antialiasing);
+                    doc->setRenderHint(Poppler::Document::TextAntialiasing);
+                    if (std::unique_ptr<Poppler::Page> page = doc->page(0)) {
+                        const QSizeF pt = page->pageSizeF();
+                        const double dpi = 72.0 * size / std::max(1.0, std::max(pt.width(), pt.height()));
+                        img = page->renderToImage(dpi, dpi);
+                    }
+                }
+                QMetaObject::invokeMethod(this, [this, p, url, size, img] {
+                    if (!img.isNull())
+                        m_cache.insert(cacheKey(url, size), new QImage(img), int(img.sizeInBytes()));
+                    if (p)
+                        p->finish(img);
+                }, Qt::QueuedConnection);
+            });
+            return;
+        }
+#endif
         m_queue.append({p, url, mime, size});
         process();
     }, Qt::QueuedConnection);
@@ -116,7 +145,10 @@ QQuickImageResponse *ThumbnailProvider::requestImageResponse(const QString &id, 
 
 QQuickTextureFactory *ThumbResponse::textureFactory() const
 {
-    return m_image.isNull() ? nullptr : QQuickTextureFactory::textureFactoryForImage(m_image);
+    // No preview: a 1x1 transparent image rather than an error, so the doc icon underneath stays and the
+    // journal doesn't get a "no preview" warning for every file without a thumbnailer.
+    static const QImage none = [] { QImage i(1, 1, QImage::Format_ARGB32_Premultiplied); i.fill(Qt::transparent); return i; }();
+    return QQuickTextureFactory::textureFactoryForImage(m_image.isNull() ? none : m_image);
 }
 
 void ThumbResponse::finish(const QImage &img)

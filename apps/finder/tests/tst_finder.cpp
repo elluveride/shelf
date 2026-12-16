@@ -13,6 +13,11 @@
 #include "finderconfig.h"
 #include "finderutil.h"
 #include "foldermodel.h"
+#include "menuexport.h"
+#include <QDBusArgument>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
 
 using namespace FinderUtil;
 
@@ -301,6 +306,63 @@ private Q_SLOTS:
         // copy paths
         ops.copyPaths({url(QStringLiteral("a.txt")), url(QStringLiteral("pack"))});
         QCOMPARE(QGuiApplication::clipboard()->text(), dir.filePath(QStringLiteral("a.txt")) + u'\n' + dir.filePath(QStringLiteral("pack")));
+    }
+    void menuExport()
+    {
+        QCOMPARE(MenuExport::chord(QStringLiteral("\u21E7\u2318N")), (QStringList{QStringLiteral("Control"), QStringLiteral("Shift"), QStringLiteral("N")}));
+        QCOMPARE(MenuExport::chord(QStringLiteral("\u2318\u232B")), (QStringList{QStringLiteral("Control"), QStringLiteral("BackSpace")}));
+        QCOMPARE(MenuExport::chord(QStringLiteral("\u2325\u2318[")), (QStringList{QStringLiteral("Control"), QStringLiteral("Alt"), QStringLiteral("[")}));
+        QVERIFY(MenuExport::chord(QString()).isEmpty());
+        MenuExport menu;
+        const auto item = [](const QString &text, const QString &command, bool enabled = true) {
+            return QVariantMap{{QStringLiteral("text"), text}, {QStringLiteral("command"), command}, {QStringLiteral("enabled"), enabled},
+                               {QStringLiteral("shortcut"), QStringLiteral("\u2318D")}};
+        };
+        const auto tree = [&](bool dupEnabled) {
+            return QVariantList{QVariantMap{{QStringLiteral("text"), QStringLiteral("File")},
+                                            {QStringLiteral("children"), QVariantList{item(QStringLiteral("New_Folder"), QStringLiteral("newFolder")),
+                                                                                      QVariantMap{{QStringLiteral("separator"), true}},
+                                                                                      item(QStringLiteral("Duplicate"), QStringLiteral("duplicate"), dupEnabled)}}}};
+        };
+        menu.setMenu(tree(false));
+        const FinderMenuNode root = menu.layout(0, -1);
+        QCOMPARE(root.children.size(), 1);
+        const FinderMenuNode file = root.children.first();
+        QCOMPARE(file.properties.value(QStringLiteral("children-display")).toString(), QStringLiteral("submenu"));
+        QCOMPARE(file.children.size(), 3);
+        QCOMPARE(file.children.at(0).properties.value(QStringLiteral("label")).toString(), QStringLiteral("New__Folder"));
+        QCOMPARE(file.children.at(1).properties.value(QStringLiteral("type")).toString(), QStringLiteral("separator"));
+        QVERIFY(!file.children.at(2).properties.value(QStringLiteral("enabled")).toBool());
+        const int dupId = menu.idFor(QStringLiteral("duplicate"));
+        QCOMPARE(file.children.at(2).id, dupId);
+        QCOMPARE(menu.layout(file.id, 0).children.size(), 0);   // depth 0: the node only
+        // a rebuild (AboutToShow) keeps ids and updates states
+        menu.setMenu(tree(true));
+        QCOMPARE(menu.idFor(QStringLiteral("duplicate")), dupId);
+        QVERIFY(menu.layout(dupId, 0).properties.value(QStringLiteral("enabled")).toBool());
+        QSignalSpy shown(&menu, &MenuExport::aboutToShowRequested);
+        menu.aboutToShow(file.id);
+        QCOMPARE(shown.count(), 1);
+        QSignalSpy fired(&menu, &MenuExport::triggered);
+        menu.event(dupId, QStringLiteral("clicked"));
+        menu.event(dupId, QStringLiteral("hovered"));
+        QVERIFY(fired.wait(1000));
+        QCOMPARE(fired.count(), 1);
+        QCOMPARE(fired.first().first().toString(), QStringLiteral("duplicate"));
+        // the real D-Bus interface, as the shell's AppMenu reads it
+        auto bus = QDBusConnection::sessionBus();
+        if (!bus.isConnected())
+            QSKIP("no session bus");
+        QDBusMessage call = QDBusMessage::createMethodCall(bus.baseService(), menu.objectPath(), QStringLiteral("com.canonical.dbusmenu"), QStringLiteral("GetLayout"));
+        call << 0 << -1 << QStringList();
+        QDBusPendingCall pending = bus.asyncCall(call, 3000);
+        QVERIFY(waitFor([&] { return pending.isFinished(); }, 4000));
+        const QDBusMessage reply = pending.reply();
+        QCOMPARE(reply.type(), QDBusMessage::ReplyMessage);
+        FinderMenuNode remote;
+        reply.arguments().at(1).value<QDBusArgument>() >> remote;
+        QCOMPARE(remote.children.size(), 1);
+        QCOMPARE(remote.children.first().children.at(2).id, dupId);
     }
 };
 
