@@ -3,13 +3,21 @@
 #include "finderutil.h"
 #include "foldermodel.h"
 
+#include <K7Zip>
+#include <KApplicationTrader>
 #include <KFileItem>
+#include <KIO/ApplicationLauncherJob>
 #include <KIO/CopyJob>
+#include <KIO/SimpleJob>
+#include <KService>
+#include <KTar>
+#include <KZip>
 #include <KIO/DirectorySizeJob>
 #include <KIO/EmptyTrashJob>
 #include <KIO/MkdirJob>
 #include <KIO/OpenUrlJob>
 #include <QClipboard>
+#include <QDataStream>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
@@ -22,6 +30,7 @@
 #include <QMimeData>
 #include <QStandardPaths>
 #include <QStorageInfo>
+#include <QThreadPool>
 #include <algorithm>
 #include <sys/xattr.h>
 
@@ -97,6 +106,12 @@ QString FileOps::rename(const QString &url, const QString &newName)
         return {};
     }
     auto *job = KIO::moveAs(src, dest, KIO::HideProgressInfo);
+    auto op = newOp(UndoOp::Rename, QStringLiteral("Undo Rename"), 1);
+    op->pairs.append({src, dest});
+    connect(job, &KJob::result, this, [this, op](KJob *j) {
+        if (!j->error())
+            push(op);
+    });
     track(job, QStringLiteral("rename"), dest.toString());
     return dest.toString();
 }
@@ -109,6 +124,7 @@ void FileOps::trash(const QStringList &urls)
     if (list.isEmpty())
         return;
     auto *job = KIO::trash(list, KIO::HideProgressInfo);
+    record(job, newOp(UndoOp::Trash, QStringLiteral("Undo Move to Trash"), 1));
     track(job, QStringLiteral("trash"), urls.constFirst());
 }
 
@@ -128,6 +144,12 @@ QString FileOps::newFolder(const QString &dir, const QStringList &existingNames)
     QUrl target = d.adjusted(QUrl::StripTrailingSlash);
     target.setPath(target.path() + u'/' + name);
     auto *job = KIO::mkdir(target);
+    auto op = newOp(UndoOp::Mkdir, QStringLiteral("Undo New Folder"), 1);
+    op->pairs.append({QUrl(), target});
+    connect(job, &KJob::result, this, [this, op](KJob *j) {
+        if (!j->error())
+            push(op);
+    });
     track(job, QStringLiteral("mkdir"), target.toString());
     return target.toString();
 }
@@ -149,7 +171,9 @@ void FileOps::paste(const QString &dir, const QStringList &existingNames, bool m
         return;
     const QUrl d = QUrl(dir).adjusted(QUrl::StripTrailingSlash);
     QStringList names = existingNames;
-    for (const QUrl &src : m->urls()) {
+    const QList<QUrl> srcs = m->urls();
+    auto op = newOp(move ? UndoOp::Move : UndoOp::Copy, move ? QStringLiteral("Undo Move") : QStringLiteral("Undo Copy"), 0);
+    for (const QUrl &src : srcs) {
         const QString name = src.fileName();
         const bool sameDir = src.adjusted(QUrl::RemoveFilename | QUrl::StripTrailingSlash) == d;
         if (move && sameDir)
@@ -160,8 +184,9 @@ void FileOps::paste(const QString &dir, const QStringList &existingNames, bool m
         names.append(destName);
         QUrl dest = d;
         dest.setPath(dest.path() + u'/' + destName);
-        KJob *job = move ? static_cast<KJob *>(KIO::moveAs(src, dest, KIO::HideProgressInfo))
-                         : static_cast<KJob *>(KIO::copyAs(src, dest, KIO::HideProgressInfo));
+        KIO::CopyJob *job = move ? KIO::moveAs(src, dest, KIO::HideProgressInfo) : KIO::copyAs(src, dest, KIO::HideProgressInfo);
+        ++op->pending;
+        record(job, op);
         track(job, move ? QStringLiteral("move") : QStringLiteral("copy"), dest.toString());
     }
 }
@@ -196,10 +221,298 @@ void FileOps::drop(const QStringList &urls, const QString &dir, int modifiers)
             trash([&] { QStringList l; for (const QUrl &u : moves + copies) l.append(u.toString()); return l; }());
         return;
     }
-    if (!moves.isEmpty())
-        track(KIO::move(moves, d, KIO::HideProgressInfo), QStringLiteral("move"), dir);
-    if (!copies.isEmpty())
-        track(KIO::copy(copies, d, KIO::HideProgressInfo), QStringLiteral("copy"), dir);
+    if (!moves.isEmpty()) {
+        KIO::CopyJob *job = KIO::move(moves, d, KIO::HideProgressInfo);
+        record(job, newOp(UndoOp::Move, QStringLiteral("Undo Move"), 1));
+        track(job, QStringLiteral("move"), dir);
+    }
+    if (!copies.isEmpty()) {
+        KIO::CopyJob *job = KIO::copy(copies, d, KIO::HideProgressInfo);
+        record(job, newOp(UndoOp::Copy, QStringLiteral("Undo Copy"), 1));
+        track(job, QStringLiteral("copy"), dir);
+    }
+}
+
+// ---------------------------------------------------------------- undo
+QString FileOps::undoText() const
+{
+    return m_undo.isEmpty() ? QString() : m_undo.constLast()->label;
+}
+
+std::shared_ptr<FileOps::UndoOp> FileOps::newOp(UndoOp::Kind kind, const QString &label, int jobs)
+{
+    auto op = std::make_shared<UndoOp>();
+    op->kind = kind;
+    op->label = label;
+    op->pending = jobs;
+    return op;
+}
+
+void FileOps::push(const std::shared_ptr<UndoOp> &op)
+{
+    if (op->pairs.isEmpty())
+        return;
+    m_undo.append(op);
+    while (m_undo.size() > 50)
+        m_undo.removeFirst();
+    Q_EMIT undoChanged();
+}
+
+void FileOps::record(KIO::CopyJob *job, const std::shared_ptr<UndoOp> &op)
+{
+    // Only the items the user acted on: a recursive copy also reports every file inside a copied folder.
+    const QList<QUrl> top = job->srcUrls();
+    auto add = [op, top](const QUrl &from, const QUrl &to) {
+        if (top.contains(from))
+            op->pairs.append({from, to});
+    };
+    connect(job, &KIO::CopyJob::copyingDone, this,
+            [add](KIO::Job *, const QUrl &from, const QUrl &to, const QDateTime &, bool, bool) { add(from, to); });
+    connect(job, &KIO::CopyJob::copyingLinkDone, this,
+            [add](KIO::Job *, const QUrl &from, const QString &, const QUrl &to) { add(from, to); });
+    connect(job, &KJob::result, this, [this, op] {
+        if (--op->pending <= 0)
+            push(op);
+    });
+}
+
+void FileOps::undo()
+{
+    if (m_undo.isEmpty())
+        return;
+    const std::shared_ptr<UndoOp> op = m_undo.takeLast();
+    Q_EMIT undoChanged();
+    QList<QUrl> created;
+    for (const auto &[before, after] : std::as_const(op->pairs)) {
+        switch (op->kind) {
+        case UndoOp::Trash:    // back from trash:/ to where it was
+        case UndoOp::Rename:
+        case UndoOp::Move:
+            track(KIO::moveAs(after, before, KIO::HideProgressInfo), QStringLiteral("undo"), before.toString());
+            break;
+        case UndoOp::Mkdir:
+        case UndoOp::Copy:     // macOS moves what the command created to the Trash
+            created.append(after);
+            break;
+        }
+    }
+    if (!created.isEmpty())
+        track(KIO::trash(created, KIO::HideProgressInfo), QStringLiteral("trash"), created.constFirst().toString());
+}
+
+// ---------------------------------------------------------------- duplicate, put back, paths
+QStringList FileOps::duplicate(const QStringList &urls, const QStringList &existingNames)
+{
+    QStringList out;
+    if (urls.isEmpty())
+        return out;
+    QStringList names = existingNames;
+    auto op = newOp(UndoOp::Copy, QStringLiteral("Undo Duplicate"), 0);
+    for (const QString &s : urls) {
+        const QUrl src(s);
+        const QUrl dir = src.adjusted(QUrl::RemoveFilename | QUrl::StripTrailingSlash);
+        if (dir.isLocalFile())
+            names += QDir(dir.toLocalFile()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+        const QString destName = FinderUtil::copyName(src.fileName(), names);
+        names.append(destName);
+        QUrl dest = dir;
+        dest.setPath(dest.path() + u'/' + destName);
+        KIO::CopyJob *job = KIO::copyAs(src, dest, KIO::HideProgressInfo);
+        ++op->pending;
+        record(job, op);
+        track(job, QStringLiteral("copy"), dest.toString());
+        out.append(dest.toString());
+    }
+    return out;
+}
+
+void FileOps::putBack(const QStringList &trashUrls)
+{
+    for (const QString &s : trashUrls) {
+        const QUrl u(s);
+        if (u.scheme() != u"trash")
+            continue;
+        // kio_trash special command 3 = restore to the original location (from its .trashinfo)
+        QByteArray packed;
+        QDataStream stream(&packed, QIODevice::WriteOnly);
+        stream << int(3) << u;
+        track(KIO::special(u, packed, KIO::HideProgressInfo), QStringLiteral("putback"), s);
+    }
+}
+
+void FileOps::copyPaths(const QStringList &urls)
+{
+    QStringList lines;
+    for (const QString &s : urls) {
+        const QUrl u(s);
+        lines.append(u.isLocalFile() ? u.toLocalFile() : u.toDisplayString());
+    }
+    if (!lines.isEmpty())
+        QGuiApplication::clipboard()->setText(lines.join(u'\n'));
+}
+
+// ---------------------------------------------------------------- compress / extract
+static QString freeName(const QString &dir, const QString &stem, const QString &ext)
+{
+    QString name = stem + ext;
+    for (int n = 2; QFileInfo::exists(dir + u'/' + name); ++n)
+        name = stem + u' ' + QString::number(n) + ext;
+    return dir + u'/' + name;
+}
+
+static bool addToArchive(KArchive &ar, const QString &path, const QString &name)
+{
+    const QFileInfo fi(path);
+    if (fi.isDir() && !fi.isSymLink())
+        return ar.addLocalDirectory(path, name);
+    return ar.addLocalFile(path, name);
+}
+
+QString FileOps::compress(const QStringList &urls, const QString &dir)
+{
+    QStringList paths;
+    for (const QString &s : urls)
+        if (QUrl(s).isLocalFile())
+            paths.append(QUrl(s).toLocalFile());
+    const QString d = QUrl(dir).toLocalFile();
+    if (paths.isEmpty() || d.isEmpty())
+        return {};
+    const QString stem = paths.size() == 1 ? QFileInfo(paths.first()).fileName() : QStringLiteral("Archive");
+    const QString target = freeName(d, stem, QStringLiteral(".zip"));
+    const QString part = target + QStringLiteral(".part");
+    ++m_busy;
+    Q_EMIT busyChanged();
+    QThreadPool::globalInstance()->start([this, paths, target, part] {
+        bool ok;
+        {
+            KZip zip(part);
+            ok = zip.open(QIODevice::WriteOnly);
+            for (const QString &p : paths)
+                ok = ok && addToArchive(zip, p, QFileInfo(p).fileName());
+            ok = zip.close() && ok;
+        }
+        ok = ok && QFile::rename(part, target);
+        if (!ok)
+            QFile::remove(part);
+        QMetaObject::invokeMethod(this, [this, ok, target] {
+            --m_busy;
+            Q_EMIT busyChanged();
+            const QString url = QUrl::fromLocalFile(target).toString();
+            if (!ok) {
+                Q_EMIT failed(QStringLiteral("The archive \u201c%1\u201d couldn\u2019t be created.").arg(QFileInfo(target).fileName()));
+                return;
+            }
+            auto op = newOp(UndoOp::Copy, QStringLiteral("Undo Compress"), 0);
+            op->pairs.append({QUrl(), QUrl(url)});
+            push(op);
+            Q_EMIT finished(QStringLiteral("compress"), url);
+        }, Qt::QueuedConnection);
+    });
+    return QUrl::fromLocalFile(target).toString();
+}
+
+static const QStringList &archiveMimes()
+{
+    static const QStringList m{QStringLiteral("application/zip"), QStringLiteral("application/x-tar"),
+                               QStringLiteral("application/x-compressed-tar"), QStringLiteral("application/x-bzip-compressed-tar"),
+                               QStringLiteral("application/x-xz-compressed-tar"), QStringLiteral("application/x-zstd-compressed-tar"),
+                               QStringLiteral("application/x-7z-compressed")};
+    return m;
+}
+
+bool FileOps::isArchive(const QString &mime) const
+{
+    return archiveMimes().contains(mime);
+}
+
+QString FileOps::archiveStem(const QString &fileName)
+{
+    static const QStringList exts{QStringLiteral(".tar.gz"), QStringLiteral(".tar.bz2"), QStringLiteral(".tar.xz"),
+                                  QStringLiteral(".tar.zst"), QStringLiteral(".tgz"), QStringLiteral(".tar"),
+                                  QStringLiteral(".zip"), QStringLiteral(".7z")};
+    for (const QString &e : exts)
+        if (fileName.endsWith(e, Qt::CaseInsensitive) && fileName.size() > e.size())
+            return fileName.left(fileName.size() - e.size());
+    return fileName;
+}
+
+QString FileOps::extract(const QString &url)
+{
+    const QUrl u(url);
+    if (!u.isLocalFile())
+        return {};
+    const QString path = u.toLocalFile();
+    const QFileInfo fi(path);
+    const QString target = freeName(fi.absolutePath(), archiveStem(fi.fileName()), QString());
+    ++m_busy;
+    Q_EMIT busyChanged();
+    QThreadPool::globalInstance()->start([this, path, target] {
+        std::unique_ptr<KArchive> ar;
+        if (path.endsWith(QStringLiteral(".zip"), Qt::CaseInsensitive))
+            ar = std::make_unique<KZip>(path);
+        else if (path.endsWith(QStringLiteral(".7z"), Qt::CaseInsensitive))
+            ar = std::make_unique<K7Zip>(path);
+        else
+            ar = std::make_unique<KTar>(path);   // KTar detects gz/bz2/xz/zstd from the file
+        bool ok = ar->open(QIODevice::ReadOnly) && QDir().mkpath(target) && ar->directory()->copyTo(target, true);
+        if (ar->isOpen())
+            ar->close();
+        // an archive of one folder expands to that folder (Archive Utility), not a folder inside a folder
+        const QStringList top = QDir(target).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+        if (ok && top.size() == 1 && QFileInfo(target + u'/' + top.first()).isDir()) {
+            const QString tmp = target + QStringLiteral(".expanding");
+            ok = QFile::rename(target + u'/' + top.first(), tmp) && QDir().rmdir(target) && QFile::rename(tmp, target);
+        }
+        QMetaObject::invokeMethod(this, [this, ok, target] {
+            --m_busy;
+            Q_EMIT busyChanged();
+            const QString url = QUrl::fromLocalFile(target).toString();
+            if (!ok) {
+                Q_EMIT failed(QStringLiteral("Unable to expand \u201c%1\u201d.").arg(QFileInfo(target).fileName()));
+                return;
+            }
+            auto op = newOp(UndoOp::Copy, QStringLiteral("Undo Expand"), 0);
+            op->pairs.append({QUrl(), QUrl(url)});
+            push(op);
+            Q_EMIT finished(QStringLiteral("extract"), url);
+        }, Qt::QueuedConnection);
+    });
+    return QUrl::fromLocalFile(target).toString();
+}
+
+// ---------------------------------------------------------------- open with
+QVariantList FileOps::openWithApps(const QString &mime) const
+{
+    QVariantList out;
+    if (mime.isEmpty())
+        return out;
+    const KService::List apps = KApplicationTrader::queryByMimeType(mime);
+    QStringList seen;
+    for (const KService::Ptr &s : apps) {
+        const QString id = s->desktopEntryName();
+        if (seen.contains(id) || s->noDisplay())
+            continue;
+        seen.append(id);
+        out.append(QVariantMap{{QStringLiteral("id"), s->storageId()}, {QStringLiteral("name"), s->name()},
+                               {QStringLiteral("icon"), s->icon()}, {QStringLiteral("isDefault"), out.isEmpty()}});
+    }
+    return out;
+}
+
+void FileOps::openWith(const QStringList &urls, const QString &appId)
+{
+    KService::Ptr s = KService::serviceByStorageId(appId);
+    if (!s) {
+        Q_EMIT failed(QStringLiteral("The application can\u2019t be found."));
+        return;
+    }
+    QList<QUrl> list;
+    for (const QString &u : urls)
+        list.append(QUrl(u));
+    auto *job = new KIO::ApplicationLauncherJob(s);
+    job->setUrls(list);
+    track(job, QStringLiteral("open"), urls.value(0));
+    job->start();
 }
 
 QVariantMap FileOps::info(const QString &url) const

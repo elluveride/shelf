@@ -2,7 +2,9 @@
 // disclosure expansion, a 10,000-file listing) and real file operations through KIO (mkdir, rename, trash, copy).
 #include <QDir>
 #include <QElapsedTimer>
+#include <QClipboard>
 #include <QFile>
+#include <QGuiApplication>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -239,6 +241,66 @@ private Q_SLOTS:
         QCOMPARE(ops.parentUrl(QUrl::fromLocalFile(dir.filePath(QStringLiteral("untitled folder"))).toString()), d);
         QVERIFY(ops.parentUrl(QStringLiteral("file:///")).isEmpty());
         QVERIFY(ops.completions(dir.path() + QStringLiteral("/unt"), d).size() == 2);
+    }
+    void undoAndArchives()
+    {
+        QTemporaryDir dir;
+        touch(dir.filePath(QStringLiteral("a.txt")), 3);
+        FileOps ops;
+        const QString d = QUrl::fromLocalFile(dir.path()).toString();
+        const auto url = [&](const QString &n) { return QUrl::fromLocalFile(dir.filePath(n)).toString(); };
+        QVERIFY(ops.undoText().isEmpty());
+        // duplicate -> "a copy.txt"; undo puts the copy in the Trash
+        const QStringList dup = ops.duplicate({url(QStringLiteral("a.txt"))}, {QStringLiteral("a.txt")});
+        QCOMPARE(dup, QStringList{url(QStringLiteral("a copy.txt"))});
+        QVERIFY(waitFor([&] { return QFile::exists(dir.filePath(QStringLiteral("a copy.txt"))) && !ops.undoText().isEmpty(); }));
+        QCOMPARE(ops.undoText(), QStringLiteral("Undo Duplicate"));
+        ops.undo();
+        QVERIFY(waitFor([&] { return !QFile::exists(dir.filePath(QStringLiteral("a copy.txt"))); }, 15000));
+        QVERIFY(QFile::exists(dir.filePath(QStringLiteral("a.txt"))));
+        // rename, then undo
+        ops.rename(url(QStringLiteral("a.txt")), QStringLiteral("b.txt"));
+        QVERIFY(waitFor([&] { return ops.undoText() == u"Undo Rename"; }));
+        ops.undo();
+        QVERIFY(waitFor([&] { return QFile::exists(dir.filePath(QStringLiteral("a.txt"))) && !QFile::exists(dir.filePath(QStringLiteral("b.txt"))); }));
+        // move to Trash, then undo brings it back
+        ops.trash({url(QStringLiteral("a.txt"))});
+        QVERIFY(waitFor([&] { return ops.undoText() == u"Undo Move to Trash"; }, 15000));
+        QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("a.txt"))));
+        ops.undo();
+        QVERIFY(waitFor([&] { return QFile::exists(dir.filePath(QStringLiteral("a.txt"))); }, 15000));
+        // new folder, then undo
+        ops.newFolder(d, {});
+        QVERIFY(waitFor([&] { return ops.undoText() == u"Undo New Folder"; }));
+        ops.undo();
+        QVERIFY(waitFor([&] { return !QFileInfo::exists(dir.filePath(QStringLiteral("untitled folder"))); }, 15000));
+        // Put Back from the Trash
+        ops.trash({url(QStringLiteral("a.txt"))});
+        QVERIFY(waitFor([&] { return !QFile::exists(dir.filePath(QStringLiteral("a.txt"))); }, 15000));
+        const QStringList trashed = QDir(qEnvironmentVariable("XDG_DATA_HOME") + QStringLiteral("/Trash/files")).entryList(QDir::Files);
+        QVERIFY(trashed.contains(QStringLiteral("a.txt")));
+        ops.putBack({QStringLiteral("trash:/0-a.txt")});
+        QVERIFY(waitFor([&] { return QFile::exists(dir.filePath(QStringLiteral("a.txt"))); }, 15000));
+        // compress a folder -> pack.zip; expanding it gives the folder back (first free name: "pack 2")
+        QDir(dir.path()).mkdir(QStringLiteral("pack"));
+        touch(dir.filePath(QStringLiteral("pack/inner.txt")), 7);
+        QSignalSpy finished(&ops, &FileOps::finished);
+        const QString zip = ops.compress({url(QStringLiteral("pack"))}, d);
+        QCOMPARE(zip, url(QStringLiteral("pack.zip")));
+        QVERIFY(waitFor([&] { return finished.count() > 0 && finished.last().at(0).toString() == u"compress"; }));
+        QVERIFY(QFile::exists(dir.filePath(QStringLiteral("pack.zip"))));
+        QVERIFY(ops.isArchive(QStringLiteral("application/zip")) && !ops.isArchive(QStringLiteral("text/plain")));
+        const QString out = ops.extract(zip);
+        QCOMPARE(out, url(QStringLiteral("pack 2")));   // "pack" exists
+        QVERIFY(waitFor([&] { return finished.last().at(0).toString() == u"extract"; }));
+        QFile inner(dir.filePath(QStringLiteral("pack 2/inner.txt")));
+        QVERIFY(inner.open(QIODevice::ReadOnly));
+        QCOMPARE(inner.readAll().size(), 7);
+        QCOMPARE(FileOps::archiveStem(QStringLiteral("x.tar.gz")), QStringLiteral("x"));
+        QCOMPARE(FileOps::archiveStem(QStringLiteral(".zip")), QStringLiteral(".zip"));
+        // copy paths
+        ops.copyPaths({url(QStringLiteral("a.txt")), url(QStringLiteral("pack"))});
+        QCOMPARE(QGuiApplication::clipboard()->text(), dir.filePath(QStringLiteral("a.txt")) + u'\n' + dir.filePath(QStringLiteral("pack")));
     }
 };
 

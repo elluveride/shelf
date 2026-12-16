@@ -3,8 +3,10 @@
 #include <QQmlEngine>
 #include <QUrl>
 #include <QVariantMap>
+#include <memory>
 
 class KJob;
+namespace KIO { class CopyJob; }
 
 // Finder's file operations, all through KIO jobs (IDEA.md 6.1): open with the default app, rename, move to
 // Trash, empty Trash, new folder, copy/paste through the clipboard (text/uri-list), drag and drop (move on the same
@@ -17,6 +19,8 @@ class FileOps : public QObject
     Q_PROPERTY(int busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(bool trashFull READ trashFull NOTIFY trashChanged)
     Q_PROPERTY(bool canPaste READ canPaste NOTIFY clipboardChanged)
+    // Edit > Undo: "Undo Move to Trash", "Undo Rename", ... ("" = nothing to undo)
+    Q_PROPERTY(QString undoText READ undoText NOTIFY undoChanged)
 
 public:
     explicit FileOps(QObject *parent = nullptr);
@@ -24,6 +28,7 @@ public:
     int busy() const { return m_busy; }
     bool trashFull() const;
     bool canPaste() const;
+    QString undoText() const;
 
     // Files open in their default app (KIO OpenUrlJob); "applications:/<id>" launches the app.
     Q_INVOKABLE void open(const QString &url);
@@ -38,6 +43,24 @@ public:
     Q_INVOKABLE void paste(const QString &dir, const QStringList &existingNames, bool move = false);
     // Drag and drop into `dir`. modifiers: Qt.KeyboardModifiers of the drop.
     Q_INVOKABLE void drop(const QStringList &urls, const QString &dir, int modifiers);
+    // File > Duplicate (Cmd+D): "name copy.ext" next to each item; returns the new URLs.
+    Q_INVOKABLE QStringList duplicate(const QStringList &urls, const QStringList &existingNames);
+    // Edit > Undo (Cmd+Z): reverts the last trash/rename/new folder/copy/move/duplicate Finder did (macOS puts
+    // undone copies and new folders in the Trash rather than deleting them).
+    Q_INVOKABLE void undo();
+    // Trash > Put Back: returns trash:/ items to where they were deleted from.
+    Q_INVOKABLE void putBack(const QStringList &trashUrls);
+    // Option+Cmd+C: the items' paths as text, one per line.
+    Q_INVOKABLE void copyPaths(const QStringList &urls);
+    // File > Compress: one item -> "name.zip", several -> "Archive.zip" (next to them, first free name);
+    // returns the archive URL. Runs on a worker thread; finished("compress", url) when written.
+    Q_INVOKABLE QString compress(const QStringList &urls, const QString &dir);
+    // Opening an archive (zip, tar.*, 7z) extracts it into a folder beside it, like Archive Utility.
+    Q_INVOKABLE bool isArchive(const QString &mime) const;
+    Q_INVOKABLE QString extract(const QString &url);
+    // Open With: the apps that handle `mime`, default first: [{id, name, icon, isDefault}]
+    Q_INVOKABLE QVariantList openWithApps(const QString &mime) const;
+    Q_INVOKABLE void openWith(const QStringList &urls, const QString &appId);
     // Get Info: {name, kind, bytes, sizeText, where, created, modified, mime, isDir, locked, iconName, ...}
     Q_INVOKABLE QVariantMap info(const QString &url) const;
     Q_INVOKABLE void folderSize(const QString &url);   // -> folderSizeReady
@@ -62,6 +85,8 @@ public:
 
     // move (true) or copy for a drop of `src` into `destDir` (macOS rules, see class comment); public for tests
     static bool dropMoves(const QUrl &src, const QUrl &destDir, int modifiers);
+    // archive base name rules, public for tests: "a.tar.gz" -> "a", "b.zip" -> "b"
+    static QString archiveStem(const QString &fileName);
 
 Q_SIGNALS:
     void busyChanged();
@@ -70,9 +95,25 @@ Q_SIGNALS:
     void failed(const QString &message);
     void folderSizeReady(const QString &url, qint64 bytes, qint64 files);
     void tagsChanged();
-    void finished(const QString &what, const QString &url);   // "rename" | "mkdir" | "trash" | "copy" | "move"
+    void finished(const QString &what, const QString &url);   // "rename" | "mkdir" | "trash" | "copy" | "move" | ...
+    void undoChanged();
+
+public:
+    // One undoable command: what it did as (before, after) URL pairs.
+    struct UndoOp {
+        enum Kind { Trash, Rename, Mkdir, Copy, Move };
+        Kind kind;
+        QString label;
+        QList<QPair<QUrl, QUrl>> pairs;
+        int pending = 0;   // jobs still running for this command
+    };
 
 private:
     void track(KJob *job, const QString &what, const QString &url);
+    // records the top-level (from, to) pairs a copy/move/trash job reports into `op`; pushed once all its jobs end
+    void record(KIO::CopyJob *job, const std::shared_ptr<UndoOp> &op);
+    void push(const std::shared_ptr<UndoOp> &op);
+    std::shared_ptr<UndoOp> newOp(UndoOp::Kind kind, const QString &label, int jobs);
+    QList<std::shared_ptr<UndoOp>> m_undo;
     int m_busy = 0;
 };

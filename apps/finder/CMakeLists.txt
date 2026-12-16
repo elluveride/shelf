@@ -5,6 +5,8 @@ find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 DBus)
 find_package(KF6WindowSystem REQUIRED)
 find_package(KF6KIO REQUIRED)
 find_package(KF6Solid REQUIRED)
+find_package(KF6Archive REQUIRED)   # File > Compress, expanding archives
+find_package(KF6Service REQUIRED)   # Open With
 
 qt_add_executable(shelf-finder src/main.cpp)
 set(FINDER_QML
@@ -44,7 +46,7 @@ qt_add_qml_module(shelf-finder
 )
 target_include_directories(shelf-finder PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
 target_link_libraries(shelf-finder PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::DBus shelfkit KF6::WindowSystem
-                      KF6::KIOCore KF6::KIOGui KF6::Solid)
+                      KF6::KIOCore KF6::KIOGui KF6::Solid KF6::Archive KF6::Service)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(shelf-finder PRIVATE -mno-direct-extern-access)
 endif()
@@ -58,7 +60,7 @@ if(BUILD_TESTING)
     target_include_directories(tst_finder PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
     set_target_properties(tst_finder PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_finder PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus KF6::KIOCore KF6::KIOGui KF6::Solid
-                      KF6::WindowSystem)
+                      KF6::WindowSystem KF6::Archive KF6::Service)
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         target_compile_options(tst_finder PRIVATE -mno-direct-extern-access)
     endif()

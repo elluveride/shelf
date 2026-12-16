@@ -60,8 +60,8 @@ Window {
     Shortcut { sequences: ["Meta+4", "Ctrl+4"]; onActivated: browser.setView("gallery") }
     Shortcut { sequences: ["Meta+[", "Alt+Left"]; onActivated: browser.back() }
     Shortcut { sequences: ["Meta+]", "Alt+Right"]; onActivated: browser.forward() }
-    Shortcut { sequences: ["Meta+Up", "Alt+Up"]; onActivated: browser.up() }
-    Shortcut { sequences: ["Meta+Down", "Alt+Down", "Meta+O", "Ctrl+O"]; onActivated: browser.openSelection() }
+    Shortcut { sequences: ["Meta+Up", "Alt+Up", "Ctrl+Home"]; onActivated: browser.up() }
+    Shortcut { sequences: ["Meta+Down", "Alt+Down", "Meta+O", "Ctrl+O", "Ctrl+End"]; onActivated: browser.openSelection() }
     Shortcut { sequences: ["Meta+Shift+N", "Ctrl+Shift+N"]; onActivated: browser.newFolder() }
     Shortcut { sequences: ["Meta+Backspace", "Meta+Delete", "Ctrl+Backspace"]; onActivated: browser.trashSelection() }
     Shortcut { sequences: ["Meta+Shift+Backspace", "Meta+Shift+Delete", "Ctrl+Shift+Backspace"]; onActivated: win.app.confirmEmptyTrash() }
@@ -85,6 +85,33 @@ Window {
     Shortcut { sequences: ["Meta+Shift+C", "Ctrl+Shift+C"]; onActivated: browser.go("file:///") }
     Shortcut { sequences: ["Meta+Shift+]", "Ctrl+Tab"]; onActivated: win.currentTab = (win.currentTab + 1) % win.tabs.length }
     Shortcut { sequences: ["Meta+Shift+[", "Ctrl+Shift+Tab"]; onActivated: win.currentTab = (win.currentTab + win.tabs.length - 1) % win.tabs.length }
+
+    // keyd's Cmd layer (keyd/base.conf) rewrites some Cmd chords before Qt sees them: Cmd+Up/Down arrive as
+    // Ctrl+Home/End (bound above), Cmd+Backspace as Shift+Home then Backspace (its "delete to line start" macro) and
+    // Cmd+Delete as Shift+End then Delete. Text fields still take those as editing keys (they accept the
+    // ShortcutOverride first); in the file views a Shift+Home/End that is followed at once by Backspace/Delete is
+    // the macro, i.e. Move to Trash. A real Shift+Home/End extends the selection once the macro window has passed.
+    Shortcut { sequence: "Shift+Home"; onActivated: keydMacro.begin("home") }
+    Shortcut { sequence: "Shift+End"; onActivated: keydMacro.begin("end") }
+    Shortcut { sequence: "Backspace"; onActivated: keydMacro.finish("home") }
+    Shortcut { sequence: "Delete"; onActivated: keydMacro.finish("end") }
+    Timer {
+        id: keydMacro
+        interval: 60   // keyd sends the macro's keys back to back; a person can't follow Shift+Home that fast
+        property string pending: ""
+        function begin(k) { pending = k; restart() }
+        function finish(k) {
+            if (!running || pending !== k) return
+            stop()
+            pending = ""
+            browser.trashSelection()
+        }
+        onTriggered: {
+            const m = browser.activeModel
+            if (m && m.count > 0) browser.selectRow(pending === "home" ? 0 : m.count - 1, Qt.ShiftModifier)
+            pending = ""
+        }
+    }
 
     Rectangle {
         id: body
