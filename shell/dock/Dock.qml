@@ -29,12 +29,24 @@ Window {
     // geometry: the shelf's width depends on the magnified sizes, so reading it here made a binding loop (Row polish
     // loop) and the icons oscillated while the pointer was still.
     readonly property real baseLeft: (width - baseWidth) / 2
+    // How magnified the Dock is, 0..1. It ramps instead of switching, so entering/leaving the Dock (or brushing its
+    // top edge) grows and settles the icons rather than popping every icon between two sizes in one frame.
+    // While it settles back the bump stays where the pointer left (lastHoverX).
+    property real lastHoverX: -1
+    onHoverXChanged: if (hoverX >= 0) lastHoverX = hoverX
+    property real magnifyAmount: magnify && hoverX >= 0 ? 1 : 0
+    Behavior on magnifyAmount {
+        NumberAnimation {
+            duration: dock.magnifyAmount < 0.5 ? Tokens.dockMagnifyInMs : Tokens.dockMagnifyOutMs
+            easing.type: Easing.OutCubic
+        }
+    }
     function sizeAt(i) {
-        if (!magnify || hoverX < 0) return iconSize
-        const d = Math.abs((hoverX - baseLeft) / pitch - (i + 0.5))
+        if (!magnify || magnifyAmount <= 0 || lastHoverX < 0) return iconSize
+        const d = Math.abs((lastHoverX - baseLeft) / pitch - (i + 0.5))
         const n = Tokens.dockMagnificationNeighbours
         const f = d >= n ? 0 : (Math.cos(Math.PI * d / n) + 1) / 2
-        return iconSize + (magnifiedMax - iconSize) * f
+        return iconSize + (magnifiedMax - iconSize) * f * magnifyAmount
     }
     readonly property real baseWidth: (items.length + 2) * pitch - Tokens.dockSpacing + 1 + Tokens.dockSpacing
     color: "transparent"
@@ -211,13 +223,15 @@ Window {
         LayerShell.setInputRect(dock, shelf.x, shelf.y - magnifyBand, shelf.width, shelf.height + magnifyBand)
     }
     // extra input height above the shelf while magnified icons stick out of it
-    readonly property real magnifyBand: magnify && hoverX >= 0 ? magnifiedMax - iconSize : 0
+    readonly property real magnifyBand: magnify && (hoverX >= 0 || magnifyAmount > 0) ? magnifiedMax - iconSize : 0
     onMagnifyBandChanged: syncBlur()
     onWidthChanged: syncBlur()
 
     Item {
         id: shelf
-        x: (dock.width - width) / 2
+        // whole pixels: the magnified row's width wobbles by fractions of a pixel as the pointer moves (float sums),
+        // and a half-pixel shift of the whole Dock every frame shimmered every icon
+        x: Math.round((dock.width - width) / 2)
         y: dock.height - height
         onXChanged: dock.syncBlur()
         onYChanged: dock.syncBlur()

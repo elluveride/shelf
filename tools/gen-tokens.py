@@ -181,7 +181,9 @@ def gen_qml(t: dict, colors: dict) -> str:
           f"    readonly property int windowOpenDuration: reduceMotion ? {m['reduceMotionCrossfadeMs']} : {m['windowOpenMs']}",
           f"    readonly property real windowScaleFrom: reduceMotion ? 1 : {m['windowScaleFrom']}",
           f"    readonly property int genieDuration: {m['genieMs']}",
-          f"    readonly property int dockMagnificationNeighbours: {m['dockMagnificationNeighbours']}", ""]
+          f"    readonly property int dockMagnificationNeighbours: {m['dockMagnificationNeighbours']}",
+          f"    readonly property int dockMagnifyInMs: reduceMotion ? 0 : {m['dockMagnifyInMs']}",
+          f"    readonly property int dockMagnifyOutMs: reduceMotion ? 0 : {m['dockMagnifyOutMs']}", ""]
     ty = t["typography"]
     fb = ty["fallback"]
     L += ["    // Apple fonts come from the local asset pack; FOSS fallbacks keep the UI sane without it (4.1).",
