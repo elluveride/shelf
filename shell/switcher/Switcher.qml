@@ -33,9 +33,19 @@ Window {
 
     Component.onCompleted: {
         LayerShell.configure(sw, "shelf-switcher", [], -1, "overlay", "exclusive")
-        visible = Qt.binding(() => ShellState.switcherOpen)
+        visible = Qt.binding(() => motion.shown)
     }
-    onVisibleChanged: if (visible) { keys.forceActiveFocus(); release.start() }
+    // macOS: the switcher fades in quickly and is gone right after Cmd is released (no zoom)
+    PanelMotion {
+        id: motion
+        window: sw
+        target: content
+        open: ShellState.switcherOpen
+        inRole: "menuIn"
+        outRole: "menuIn"
+        scaleFrom: 1
+        onOpenChanged: if (open) { keys.forceActiveFocus(); release.start() }
+    }
 
     Connections {
         target: ShellState
@@ -49,7 +59,7 @@ Window {
     Timer {
         id: release
         interval: 30; repeat: true
-        onTriggered: if (!sw.visible) stop(); else if (!ShellState.cmdHeld() && !ShellState.demo) { stop(); ShellState.SwitcherCommit() }
+        onTriggered: if (!ShellState.switcherOpen) stop(); else if (!ShellState.cmdHeld() && !ShellState.demo) { stop(); ShellState.SwitcherCommit() }
     }
 
     Item {

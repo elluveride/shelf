@@ -19,6 +19,10 @@ QtObject {
     property real scaleOut: 1               // zoom at the end of the close (1: fade only)
     property point origin: Qt.point(-1, -1) // zoom centre in target coordinates; negative = target centre
     property bool glass: true               // push the motion to shelf-glass
+    // While it fades out the surface is still mapped: let clicks and keys through to whatever is below (a click on
+    // a window right after closing a menu must not be eaten). keyboard = the mode restored on open ("" = leave it).
+    property bool passInput: true
+    property string keyboard: "exclusive"
 
     readonly property bool shown: open || closeAnim.running
     readonly property bool settled: open && !openAnim.running
@@ -40,6 +44,11 @@ QtObject {
     }
 
     onOpenChanged: {
+        if (passInput && window && !shellWindowed) {
+            if (open) LayerShell.setInputRect(window, 0, 0, window.width, window.height)
+            else LayerShell.setInputRect(window, -1, -1, 1, 1)
+            if (keyboard !== "") LayerShell.setKeyboard(window, open ? keyboard : "none")
+        }
         if (open) {
             closeAnim.stop()
             if (opacity <= 0) { opacity = 0; zoom = scaleFrom }   // from closed; a reopen mid-fade continues

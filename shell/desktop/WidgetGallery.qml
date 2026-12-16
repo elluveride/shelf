@@ -25,11 +25,20 @@ Window {
 
     Component.onCompleted: {
         LayerShell.configure(gal, "shelf-wgallery", ["top", "bottom", "left", "right"], -1, "overlay", "ondemand")
-        visible = Qt.binding(() => WidgetsModel.editing)
+        visible = Qt.binding(() => WidgetsModel.editing || sink.running)
+    }
+    // Done: the sheet sinks back below the screen edge (it rose with the spring); Reduce motion: it just goes
+    Connections {
+        target: WidgetsModel
+        function onEditingChanged() {
+            if (WidgetsModel.editing) { sink.stop(); if (gal.visible) { rise.from = lift.y; rise.restart() } }
+            else if (!Tokens.reduceMotion) { rise.stop(); sink.restart() }
+        }
     }
     onVisibleChanged: {
         if (!visible) { search.text = ""; WidgetsModel.galleryCategory = ""; return }
         keys.forceActiveFocus()
+        rise.from = Tokens.reduceMotion ? 0 : Tokens.widgetsGalleryHeight
         rise.restart()
         Qt.callLater(syncShape)
     }
@@ -62,6 +71,7 @@ Window {
         transform: Translate { id: lift; onYChanged: gal.syncShape() }
         MotionAnimation { id: rise; target: lift; property: "y"; from: Tokens.reduceMotion ? 0 : Tokens.widgetsGalleryHeight; to: 0
                           role: "panel" }
+        MotionAnimation { id: sink; target: lift; property: "y"; to: Tokens.widgetsGalleryHeight; role: "appear"; curve: "easeIn" }
 
         Rectangle {   // veil over the glass; runs off the bottom edge (square bottom corners off screen)
             width: parent.width

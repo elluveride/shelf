@@ -18,10 +18,24 @@ Window {
 
     Component.onCompleted: {
         LayerShell.configure(nc, "shelf-nc", ["top", "bottom", "left", "right"], 0, "overlay", "exclusive")
-        visible = Qt.binding(() => ShellState.notificationCenterOpen)
+        visible = Qt.binding(() => ShellState.notificationCenterOpen || slideOut.running)
+    }
+    // macOS: slides in from the right screen edge with the spring and back out when closed (the glass cards follow
+    // through their blur rects, synced per frame). Clicks/keys pass through while it slides out.
+    Connections {
+        target: ShellState
+        function onNotificationCenterOpenChanged() {
+            const open = ShellState.notificationCenterOpen
+            if (!shellWindowed) {
+                LayerShell.setInputRect(nc, open ? 0 : -1, open ? 0 : -1, open ? nc.width : 1, open ? nc.height : 1)
+                LayerShell.setKeyboard(nc, open ? "exclusive" : "none")
+            }
+            if (open) { slideOut.stop(); if (nc.visible) { slide.from = flick.x; slide.restart(); keys.forceActiveFocus() } }
+            else { slide.stop(); if (!Tokens.reduceMotion) slideOut.restart() }   // Reduce motion: just goes
+        }
     }
     onVisibleChanged: {
-        if (visible) { keys.forceActiveFocus(); slide.restart(); Qt.callLater(syncBlur) }
+        if (visible) { keys.forceActiveFocus(); slide.from = Tokens.reduceMotion ? slide.to : nc.width; slide.restart(); Qt.callLater(syncBlur) }
         else {
             // stacks start collapsed again next time (macOS)
             NotificationsModel.collapseAll()
@@ -85,6 +99,7 @@ Window {
         interactive: !nc.reordering     // a widget drag must not scroll the column
         onContentYChanged: nc.syncBlur()
         MotionAnimation on x { id: slide; running: false; from: Tokens.reduceMotion ? to : nc.width; to: nc.width - flick.width - 11; role: "panel" }
+        MotionAnimation { id: slideOut; target: flick; property: "x"; to: nc.width; role: "appear"; curve: "easeIn" }
         onXChanged: nc.syncBlur()
 
         Column {

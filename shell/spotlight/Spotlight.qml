@@ -74,8 +74,6 @@ Window {
         target: ShellState
         function onSpotlightQueryChanged() { pill.text = ShellState.spotlightQuery }
         function onSpotlightOpenChanged() {
-            // keys go elsewhere while it fades out
-            LayerShell.setKeyboard(sp, ShellState.spotlightOpen ? "exclusive" : "none")
             if (ShellState.spotlightOpen) sp.opened()
             else Jarvis.cardOpen = false   // the exchange is kept (a pending sheet stays pending); the next open decides
         }

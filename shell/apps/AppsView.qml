@@ -54,16 +54,26 @@ Window {
 
     Component.onCompleted: {
         LayerShell.configure(av, "shelf-apps", ["top", "bottom", "left", "right"], -1, "overlay", "exclusive")
-        visible = Qt.binding(() => ShellState.appsOpen)
+        visible = Qt.binding(() => motion.shown)
     }
-    onVisibleChanged: {
-        if (!visible) return
+    // zooms + fades in with the spring like Spotlight, fades out quickly; the glass follows (PanelMotion)
+    PanelMotion {
+        id: motion
+        window: av
+        target: content
+        open: ShellState.appsOpen
+        inRole: "panel"
+        scaleFrom: Tokens.reduceMotion ? 1 : 0.98
+        origin: Qt.point(av.width / 2, av.blockTop)
+        onOpenChanged: if (open) av.opened()
+    }
+    onVisibleChanged: if (visible) syncBlur()
+    function opened() {
         pill.text = ""
         openCategory = ""
         pill.field.forceActiveFocus()
         grid.contentY = 0
         syncBlur()
-        appear.restart()
         Qt.callLater(() => {   // harness / D-Bus: open straight into a category (case-insensitive prefix)
             const want = ShellState.appsCategory.toLowerCase().replace(/[-_]/g, " ")
             if (want) {
@@ -90,11 +100,6 @@ Window {
     Item {
         id: content
         anchors.fill: parent
-        ParallelAnimation {
-            id: appear
-            MotionAnimation { target: content; property: "opacity"; from: 0; to: 1; role: "panel"; curve: "easeOut" }
-            MotionAnimation { target: content; property: "scale"; from: Tokens.reduceMotion ? 1 : 0.98; to: 1; role: "panel" }
-        }
 
         SearchPill {
             id: pill
