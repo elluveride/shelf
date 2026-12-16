@@ -8,6 +8,7 @@
 #include <QDir>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QQmlEngineExtensionPlugin>
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -18,6 +19,8 @@
 #include "providers.h"
 #include "thumbnails.h"
 #include "windowshadow.h"
+
+Q_IMPORT_QML_PLUGIN(ShelfFinderPlugin)
 
 using namespace Qt::StringLiterals;
 

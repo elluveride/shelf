@@ -8,7 +8,6 @@ find_package(KF6Solid REQUIRED)
 find_package(KF6Archive REQUIRED)   # File > Compress, expanding archives
 find_package(KF6Service REQUIRED)   # Open With
 
-qt_add_executable(shelf-finder src/main.cpp)
 set(FINDER_QML
     Main FinderWindow Browser Sidebar Toolbar ToolCapsule ToolButton TabBar FileIcon IconView ListModeView ColumnView
     GalleryView PreviewPane PathBar StatusBar ActionMenu GoToFolder GetInfoWindow InfoSection EmptyTrashAlert
@@ -32,7 +31,11 @@ set(FINDER_CORE_SOURCES
     src/places.h src/places.cpp
     ${CMAKE_SOURCE_DIR}/shell/backend/apps.h ${CMAKE_SOURCE_DIR}/shell/backend/apps.cpp
 )
-qt_add_qml_module(shelf-finder
+# The ShelfFinder QML module (views, models, file operations) is a static library so the Open/Save panels of the
+# xdg-desktop-portal backend (portal/) reuse the very same views and models; shelf-finder is main.cpp on top.
+qt_add_library(shelffinder STATIC)
+set_target_properties(shelffinder PROPERTIES POSITION_INDEPENDENT_CODE ON)
+qt_add_qml_module(shelffinder
     URI ShelfFinder
     VERSION 1.0
     QML_FILES ${FINDER_QML_FILES} ${FINDER_SHARED_QML}
@@ -57,11 +60,16 @@ target_link_libraries(finder-menu PUBLIC Qt6::Qml Qt6::Gui Qt6::DBus Qt6::Waylan
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(finder-menu PRIVATE -mno-direct-extern-access)
 endif()
-target_include_directories(shelf-finder PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
-target_link_libraries(shelf-finder PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::DBus shelfkit KF6::WindowSystem
-                      KF6::KIOCore KF6::KIOGui KF6::Solid KF6::Archive KF6::Service finder-menu)
+target_include_directories(shelffinder PUBLIC src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
+target_link_libraries(shelffinder PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::DBus shelfkit KF6::WindowSystem
+                      KF6::KIOCore KF6::KIOGui KF6::Solid KF6::Archive KF6::Service)
+
+qt_add_executable(shelf-finder src/main.cpp)
+target_link_libraries(shelf-finder PRIVATE shelffinder shelffinderplugin finder-menu)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    target_compile_options(shelf-finder PRIVATE -mno-direct-extern-access)
+    foreach(t shelffinder shelffinderplugin shelf-finder)
+        target_compile_options(${t} PRIVATE -mno-direct-extern-access)
+    endforeach()
 endif()
 # PDF thumbnails (src/thumbnails.cpp) when Poppler is there; KIO's PDF thumbnailer is a separate package
 find_package(PkgConfig QUIET)
@@ -69,8 +77,8 @@ if(PkgConfig_FOUND)
     pkg_check_modules(FINDER_POPPLER QUIET IMPORTED_TARGET poppler-qt6)
 endif()
 if(TARGET PkgConfig::FINDER_POPPLER)
-    target_link_libraries(shelf-finder PRIVATE PkgConfig::FINDER_POPPLER)
-    target_compile_definitions(shelf-finder PRIVATE SHELF_HAVE_POPPLER=1)
+    target_link_libraries(shelffinder PUBLIC PkgConfig::FINDER_POPPLER)
+    target_compile_definitions(shelffinder PRIVATE SHELF_HAVE_POPPLER=1)
 endif()
 
 install(TARGETS shelf-finder ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
