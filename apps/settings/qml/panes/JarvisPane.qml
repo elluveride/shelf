@@ -327,8 +327,8 @@ Column {
         SettingRow {
             label: qsTr("Add server")
             Repeater {
-                model: [{ id: "name", width: Tokens.settingsJarvisCapFieldWidth * 1.6, hint: qsTr("Name") },
-                        { id: "target", width: Tokens.settingsJarvisKeyFieldWidth, hint: qsTr("Command or http(s) URL") }]
+                model: [{ id: "name", width: Tokens.settingsJarvisCapFieldWidth * 1.2, hint: qsTr("Name") },
+                        { id: "target", width: Tokens.settingsJarvisKeyFieldWidth * 0.7, hint: qsTr("Command or URL") }]
                 Item {
                     required property var modelData
                     width: modelData.width
