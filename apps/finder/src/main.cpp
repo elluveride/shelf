@@ -11,6 +11,7 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <KWindowSystem>
 
 #include "docicon.h"
 #include "menuexport.h"
@@ -45,6 +46,14 @@ public Q_SLOTS:
     {
         if (root)
             QMetaObject::invokeMethod(root, "open", Q_ARG(QVariant, url), Q_ARG(QVariant, view));
+    }
+    // Open with the launcher's xdg-activation token (a Dock click hands its token to the second process, which
+    // passes it on here): without it KWin may refuse to focus the raised window.
+    Q_SCRIPTABLE void OpenActivated(const QString &url, const QString &view, const QString &token)
+    {
+        if (!token.isEmpty())
+            KWindowSystem::setCurrentXdgActivationToken(token);
+        Open(url, view);
     }
     // "Show in Finder": opens the containing folder with the item selected.
     Q_SCRIPTABLE void ShowItem(const QString &url)
@@ -126,7 +135,8 @@ int main(int argc, char *argv[])
     if (bus.isConnected() && !bus.registerService(u"org.shelf.Finder"_s)) {
         auto msg = showItem
             ? QDBusMessage::createMethodCall(u"org.shelf.Finder"_s, u"/Finder"_s, u"org.shelf.Finder"_s, u"ShowItem"_s) << location
-            : QDBusMessage::createMethodCall(u"org.shelf.Finder"_s, u"/Finder"_s, u"org.shelf.Finder"_s, u"Open"_s) << location << initialView;
+            : QDBusMessage::createMethodCall(u"org.shelf.Finder"_s, u"/Finder"_s, u"org.shelf.Finder"_s, u"OpenActivated"_s)
+                  << location << initialView << qEnvironmentVariable("XDG_ACTIVATION_TOKEN");
         bus.call(msg, QDBus::Block, 3000);
         return 0;
     }
