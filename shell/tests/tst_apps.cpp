@@ -79,6 +79,20 @@ private Q_SLOTS:
         QCOMPARE(AppsModel::score(ff, QStringLiteral("zzz")), 0);
         QVERIFY(AppsModel::score(fi, QStringLiteral("fi")) > AppsModel::score(ff, QStringLiteral("fi"))); // shorter name wins ties
     }
+
+    void launchEnvironment()
+    {
+        QProcessEnvironment base;
+        base.insert(QStringLiteral("HOME"), QStringLiteral("/home/u"));
+        base.insert(QStringLiteral("XDG_ACTIVATION_TOKEN"), QStringLiteral("stale"));   // the shell's own
+        base.insert(QStringLiteral("DESKTOP_STARTUP_ID"), QStringLiteral("stale"));
+        const QProcessEnvironment with = AppsModel::launchEnvironment(base, QStringLiteral("kwin-7"));
+        QCOMPARE(with.value(QStringLiteral("XDG_ACTIVATION_TOKEN")), QStringLiteral("kwin-7"));
+        QCOMPARE(with.value(QStringLiteral("HOME")), QStringLiteral("/home/u"));
+        QVERIFY(!with.contains(QStringLiteral("DESKTOP_STARTUP_ID")));
+        const QProcessEnvironment without = AppsModel::launchEnvironment(base, {});
+        QVERIFY(!without.contains(QStringLiteral("XDG_ACTIVATION_TOKEN")));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestApps)

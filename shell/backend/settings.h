@@ -38,6 +38,9 @@ class ShellSettings : public QObject
     // set to show: "auto" (follow the appearance), "light" or "dark"
     Q_PROPERTY(QString wallpaper READ wallpaper WRITE setWallpaper NOTIFY changed)
     Q_PROPERTY(QString wallpaperVariant READ wallpaperVariant WRITE setWallpaperVariant NOTIFY changed)
+    // Desktop & Dock > Click wallpaper to reveal desktop: "always" | "stage" (Only in Stage Manager, the macOS
+    // default; Shelf has no Stage Manager, so a click never reveals then)
+    Q_PROPERTY(QString clickWallpaperReveal READ clickWallpaperReveal WRITE setClickWallpaperReveal NOTIFY changed)
     Q_PROPERTY(bool lockScreenClockVisible READ lockScreenClockVisible WRITE setLockScreenClockVisible NOTIFY changed)
     Q_PROPERTY(QString lockScreenClockWeight READ lockScreenClockWeight WRITE setLockScreenClockWeight NOTIFY changed)
     Q_PROPERTY(bool lockScreenMessageEnabled READ lockScreenMessageEnabled WRITE setLockScreenMessageEnabled NOTIFY changed)
@@ -118,6 +121,8 @@ public:
     void setWallpaper(const QString &name);
     QString wallpaperVariant() const;
     void setWallpaperVariant(const QString &v);
+    QString clickWallpaperReveal() const;
+    void setClickWallpaperReveal(const QString &v);
     bool lockScreenClockVisible() const;
     void setLockScreenClockVisible(bool visible);
     QString lockScreenClockWeight() const;

@@ -48,6 +48,11 @@ QtObject {
         const last = id.split(".").pop()
         return last.charAt(0).toUpperCase() + last.slice(1)
     }
+    // Edit Widgets on the desktop moves the windows out of the way (macOS); Done brings them back
+    property Connections widgetEditing: Connections {
+        target: WidgetsModel
+        function onEditingChanged() { ShellState.setDesktopRevealed(WidgetsModel.editing && WidgetsModel.editPlace === "desktop") }
+    }
     property Connections menuAddress: Connections {
         target: WindowTracker
         function onActiveChanged() { AppMenu.setAddress(WindowTracker.activeMenuService, WindowTracker.activeMenuPath) }

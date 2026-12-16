@@ -10,16 +10,15 @@
         mode (Workspace::addWaylandWindow / activateWindow call setShowingDesktop(false)), which is why Edit Widgets
         saw showingDesktop flip true -> false within ~20 ms.
     So Shelf hides the app windows itself with the same per-window flag KWin uses (Window::setHiddenByShowDesktop)
-    and never touches Shelf's own surfaces. KWin's own paths still bring them back: activating a hidden window
-    (Dock click, Cmd+Tab, xdg-activation) calls setShowingDesktop(false), which clears the flag on every window.
+    and never touches layer surfaces. KWin's own paths still bring them back: activating a hidden window (Dock click,
+    Cmd+Tab, xdg-activation) calls setShowingDesktop(false), which clears the flag on every window; a new app window
+    or the activation of any app window ends the reveal here too.
 */
 #pragma once
 
 #include <QList>
 #include <QObject>
 #include <QPointer>
-
-#include <functional>
 
 namespace KWin
 {
@@ -30,24 +29,23 @@ class DesktopReveal : public QObject
     Q_OBJECT
 
 public:
-    // isShell(window): true for Shelf's own layer surfaces, which always stay on screen
-    explicit DesktopReveal(std::function<bool(Window *)> isShell, QObject *parent = nullptr);
+    explicit DesktopReveal(QObject *parent = nullptr);
+    ~DesktopReveal() override;
 
     bool revealed() const { return m_revealed; }
     void setRevealed(bool on);
 
-    // windows the reveal hides: app toplevels and their dialogs; never layer surfaces, docks, desktops, input methods
-    static bool hides(Window *w, const std::function<bool(Window *)> &isShell);
+    // windows the reveal hides: app toplevels and their dialogs; never layer surfaces (any client's), docks,
+    // desktops, notifications, OSDs, popups, input methods or the lock screen
+    static bool hides(const Window *w);
 
 Q_SIGNALS:
     void revealedChanged(bool revealed);
 
 private:
+    void hide(Window *w);
     void end();   // the windows came back (here or through KWin): forget them and tell the shell
-    void onWindowActivated(Window *w);
-    void onNativeShowingDesktop(bool showing);
 
-    std::function<bool(Window *)> m_isShell;
     QList<QPointer<Window>> m_hidden;
     bool m_revealed = false;
     bool m_changing = false;

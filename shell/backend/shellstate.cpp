@@ -593,6 +593,8 @@ void ShellState::watchGlass()
     const QString service = QStringLiteral("org.kde.KWin"), path = QStringLiteral("/ShelfGlass"),
                   iface = QStringLiteral("org.shelf.Glass");
     bus.connect(service, path, iface, QStringLiteral("QualityChanged"), this, SLOT(onGlassQualityChanged(int)));
+    bus.connect(service, path, iface, QStringLiteral("DesktopRevealedChanged"), this,
+                SLOT(onDesktopRevealedChanged(bool)));
     QDBusMessage get = QDBusMessage::createMethodCall(service, path, QStringLiteral("org.freedesktop.DBus.Properties"),
                                                       QStringLiteral("Get"));
     get << iface << QStringLiteral("Quality");
@@ -606,6 +608,33 @@ void ShellState::watchGlass()
 }
 
 void ShellState::onGlassQualityChanged(int quality) { setGlassQuality(quality); }
+
+void ShellState::onDesktopRevealedChanged(bool revealed)
+{
+    if (revealed == m_desktopRevealed)
+        return;
+    m_desktopRevealed = revealed;
+    Q_EMIT desktopRevealedChanged();
+}
+
+// The effect answers with DesktopRevealedChanged (only when something changed: with no app window to hide, a reveal
+// does nothing). An effect without SetDesktopRevealed (an older shelf-glass) logs the D-Bus error and nothing moves.
+void ShellState::setDesktopRevealed(bool on)
+{
+    if (on == m_desktopRevealed || !QDBusConnection::sessionBus().isConnected())
+        return;
+    QDBusMessage call = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/ShelfGlass"),
+                                                       QStringLiteral("org.shelf.Glass"),
+                                                       QStringLiteral("SetDesktopRevealed"));
+    call << on;
+    auto *w = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call, 2000), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [w] {
+        w->deleteLater();
+        if (w->isError())
+            qInfo("reveal desktop: shelf-glass can't (%s); install the current shelf-kwin",
+                  qPrintable(w->error().message()));
+    });
+}
 
 void ShellState::setGlassQuality(int q)
 {

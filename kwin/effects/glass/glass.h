@@ -25,6 +25,7 @@ namespace KWin
 {
 
 class BackgroundEffectItem;
+class DesktopReveal;
 class GLRenderTimeQuery;
 class ShelfGlassEffect;
 class SurfaceInterface;
@@ -67,9 +68,13 @@ class GlassDBus : public QObject
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.shelf.Glass")
     Q_PROPERTY(int Quality READ quality)
+    // Reveal desktop (desktopreveal.h): app windows hidden, Shelf's surfaces stay. Ends by itself when an app window
+    // comes forward; DesktopRevealedChanged tells the shell.
+    Q_PROPERTY(bool DesktopRevealed READ desktopRevealed)
 
 public:
     explicit GlassDBus(ShelfGlassEffect *effect);
+    bool desktopRevealed() const;
     int quality() const { return m_quality; }
     void setQuality(int q)
     {
@@ -84,12 +89,15 @@ public Q_SLOTS:
     // full re-blurs vs. draws served from the cached backdrop, quality.
     QString Stats();
     void ResetStats();
+    void SetDesktopRevealed(bool revealed);
 
 Q_SIGNALS:
     void QualityChanged(int quality);
+    void DesktopRevealedChanged(bool revealed);
 
 private:
     ShelfGlassEffect *m_effect;
+    DesktopReveal *m_reveal;
     int m_quality = 2;
 };
 

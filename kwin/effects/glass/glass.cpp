@@ -19,6 +19,7 @@
         moves, restacking and transforms; any doubt re-blurs). GPU time is read from async timestamp queries.
 */
 #include "glass.h"
+#include "desktopreveal.h"
 
 #include "shelf_tokens.h"
 
@@ -707,7 +708,19 @@ void ShelfGlassEffect::pollTimers()
 GlassDBus::GlassDBus(ShelfGlassEffect *effect)
     : QObject(effect)
     , m_effect(effect)
+    , m_reveal(new DesktopReveal(this))
 {
+    connect(m_reveal, &DesktopReveal::revealedChanged, this, &GlassDBus::DesktopRevealedChanged);
+}
+
+bool GlassDBus::desktopRevealed() const
+{
+    return m_reveal->revealed();
+}
+
+void GlassDBus::SetDesktopRevealed(bool revealed)
+{
+    m_reveal->setRevealed(revealed);
 }
 
 QString GlassDBus::Stats()

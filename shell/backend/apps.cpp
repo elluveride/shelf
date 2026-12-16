@@ -1,4 +1,8 @@
 #include "apps.h"
+#include <KWaylandExtras>
+#include <QEvent>
+#include <QGuiApplication>
+#include <QTimer>
 
 #include <QDir>
 #include <QDirIterator>
@@ -12,7 +16,9 @@
 #include <QTextStream>
 
 #include <algorithm>
+#include <memory>
 #include <optional>
+#include <utility>
 
 // Shelf first-party apps (IDEA.md 6). Placeholders until each app is built; icon names match tools/placeholders.py.
 static const QList<AppEntry> kShelfApps = {
@@ -32,6 +38,24 @@ AppsModel::AppsModel(QObject *parent)
     : QAbstractListModel(parent)
 {
     reload();
+    if (qobject_cast<QGuiApplication *>(QCoreApplication::instance()))
+        qApp->installEventFilter(this);
+}
+
+bool AppsModel::eventFilter(QObject *watched, QEvent *event)
+{
+    switch (event->type()) {
+    case QEvent::MouseButtonPress:
+    case QEvent::KeyPress:
+    case QEvent::TouchBegin:
+    case QEvent::TabletPress:
+        if (watched->isWindowType())
+            m_inputWindow = static_cast<QWindow *>(watched);
+        break;
+    default:
+        break;
+    }
+    return false;
 }
 
 static QString localized(const QMap<QString, QString> &g, const QString &key)
@@ -318,11 +342,48 @@ bool AppsModel::launch(const QString &id)
             args = QStringList{term, QStringLiteral("-e")} + args;
         }
         const QString program = args.takeFirst();
-        // systemd-run --user --scope would give each app its own cgroup (as Plasma does); fine for M2.
-        const bool ok = QProcess::startDetached(program, args, QDir::homePath());
-        if (ok)
-            Q_EMIT launched(id);
-        return ok;
+        Q_EMIT launched(id);
+        // KWin hands out a token only for a surface + input serial it has just seen (the Dock click, Spotlight's
+        // Return), so ask with the window that got that input. KWin also lets a window whose desktop file matches
+        // the token's app id take focus, which covers apps that drop the variable (D-Bus activated instances).
+        QWindow *win = m_inputWindow;
+        if (!win || QGuiApplication::platformName() != u"wayland") {
+            start(program, args, {});
+            return true;
+        }
+        auto done = std::make_shared<bool>(false);
+        auto go = [this, program, args, done](const QString &token) {
+            if (std::exchange(*done, true))
+                return;
+            start(program, args, token);
+        };
+        KWaylandExtras::xdgActivationToken(win, KWaylandExtras::lastInputSerial(win), id)
+            .then(this, [go](const QString &token) { go(token); });
+        QTimer::singleShot(500, this, [go] { go({}); });   // no answer from the compositor: launch anyway
+        return true;
     }
     return false;
+}
+
+QProcessEnvironment AppsModel::launchEnvironment(const QProcessEnvironment &base, const QString &token)
+{
+    QProcessEnvironment env = base;
+    env.remove(QStringLiteral("XDG_ACTIVATION_TOKEN"));   // the shell's own (from its launcher) is long spent
+    env.remove(QStringLiteral("DESKTOP_STARTUP_ID"));
+    if (!token.isEmpty())
+        env.insert(QStringLiteral("XDG_ACTIVATION_TOKEN"), token);
+    return env;
+}
+
+void AppsModel::start(const QString &program, const QStringList &args, const QString &token)
+{
+    // systemd-run --user --scope would give each app its own cgroup (as Plasma does); fine for M2.
+    QProcess p;
+    p.setProgram(program);
+    p.setArguments(args);
+    p.setWorkingDirectory(QDir::homePath());
+    p.setProcessEnvironment(launchEnvironment(QProcessEnvironment::systemEnvironment(), token));
+    p.setStandardInputFile(QProcess::nullDevice());
+    if (!p.startDetached())
+        qWarning("launch %s failed", qPrintable(program));
 }
