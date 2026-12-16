@@ -14,10 +14,10 @@ Shape {
 
     opacity: active ? Tokens.jarvisRimAlpha : 0
     visible: opacity > 0
-    Behavior on opacity { NumberAnimation { duration: Tokens.windowOpenDuration } }
+    Behavior on opacity { MotionAnimation { role: "window"; curve: "easeInOut" } }
     preferredRendererType: Shape.CurveRenderer
-    NumberAnimation on phase {
-        from: 0; to: 1; duration: Tokens.jarvisRimCycleMs
+    MotionAnimation on phase {
+        from: 0; to: 1; duration: Tokens.jarvisRimCycleMs; curve: "linear"
         loops: Animation.Infinite; running: rim.visible && !Tokens.reduceMotion
     }
 

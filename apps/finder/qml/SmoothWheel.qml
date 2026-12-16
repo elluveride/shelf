@@ -34,9 +34,9 @@ WheelHandler {
         anim.start()
         ev.accepted = true
     }
-    property NumberAnimation anim: NumberAnimation {
+    property NumberAnimation anim: MotionAnimation {
         target: wh.flick
         duration: Tokens.finderWheelMs
-        easing.type: Easing.OutCubic
+        curve: "easeOut"
     }
 }

@@ -13,7 +13,7 @@ C.ScrollBar {
         radius: width / 2
         color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.35) : Qt.rgba(0, 0, 0, 0.35)
         opacity: sb.active || sb.hovered ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 250 } }
+        Behavior on opacity { MotionAnimation { role: "fade"; curve: "easeInOut" } }
     }
     background: Item {}
 }

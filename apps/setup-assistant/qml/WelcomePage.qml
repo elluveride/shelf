@@ -22,16 +22,16 @@ SetupPage {
     SequentialAnimation {
         running: true
         loops: Animation.Infinite
-        PauseAnimation { duration: 1700 }
+        PauseAnimation { duration: Tokens.setupAssistantHelloHoldMs }
         ParallelAnimation {
-            NumberAnimation { target: hello; property: "opacity"; to: 0; duration: 380; easing.type: Easing.InCubic }
-            NumberAnimation { target: shift; property: "y"; to: -Tokens.setupAssistantHelloShift; duration: 380; easing.type: Easing.InCubic }
+            MotionAnimation { target: hello; property: "opacity"; to: 0; duration: Tokens.setupAssistantHelloOutMs; curve: "easeIn" }
+            MotionAnimation { target: shift; property: "y"; to: Tokens.reduceMotion ? 0 : -Tokens.setupAssistantHelloShift; duration: Tokens.setupAssistantHelloOutMs; curve: "easeIn" }
         }
         ScriptAction { script: page.i = (page.i + 1) % page.greetings.length }
-        PropertyAction { target: shift; property: "y"; value: Tokens.setupAssistantHelloShift }
+        PropertyAction { target: shift; property: "y"; value: Tokens.reduceMotion ? 0 : Tokens.setupAssistantHelloShift }
         ParallelAnimation {
-            NumberAnimation { target: hello; property: "opacity"; to: 1; duration: 420; easing.type: Easing.OutCubic }
-            NumberAnimation { target: shift; property: "y"; to: 0; duration: 420; easing.type: Easing.OutCubic }
+            MotionAnimation { target: hello; property: "opacity"; to: 1; duration: Tokens.setupAssistantHelloInMs; curve: "easeOut" }
+            MotionAnimation { target: shift; property: "y"; to: 0; duration: Tokens.setupAssistantHelloInMs; curve: "spring" }
         }
     }
     Column {

@@ -31,7 +31,7 @@ Item {
         color: key.fill
         border.width: Tokens.dark ? 0 : 0.5
         border.color: Tokens.calculatorKeyStroke
-        Behavior on color { ColorAnimation { duration: Tokens.calculatorPressFadeMs / 2 } }
+        Behavior on color { MotionColorAnimation { duration: Tokens.calculatorPressFadeMs / 2 } }
     }
     Rectangle {   // specular arcs at the poles
         anchors.fill: parent
@@ -55,7 +55,7 @@ Item {
         radius: width / 2
         color: Tokens.calculatorKeyPressed
         opacity: tap.pressed || key.flashing ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Tokens.calculatorPressFadeMs } }
+        Behavior on opacity { MotionAnimation { duration: Tokens.calculatorPressFadeMs; curve: "easeOut" } }
     }
     property bool flashing: false
     Timer {

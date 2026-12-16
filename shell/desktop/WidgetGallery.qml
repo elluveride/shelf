@@ -60,8 +60,8 @@ Window {
         width: Tokens.widgetsGalleryWidth
         height: Tokens.widgetsGalleryHeight
         transform: Translate { id: lift; onYChanged: gal.syncShape() }
-        NumberAnimation { id: rise; target: lift; property: "y"; from: Tokens.widgetsGalleryHeight; to: 0
-                          duration: Tokens.popoverDuration * 2; easing.type: Easing.OutCubic }
+        MotionAnimation { id: rise; target: lift; property: "y"; from: Tokens.reduceMotion ? 0 : Tokens.widgetsGalleryHeight; to: 0
+                          role: "panel" }
 
         Rectangle {   // veil over the glass; runs off the bottom edge (square bottom corners off screen)
             width: parent.width

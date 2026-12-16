@@ -24,17 +24,23 @@ Window {
     // Magnification (5.2): cosine falloff over Tokens.dockMagnificationNeighbours icons, up to magnifiedMax.
     readonly property bool magnify: ShellSettings.dockMagnification
     property real hoverX: -1                     // pointer x in window coordinates, -1 = not over the Dock
+    // Magnification grows in when the pointer enters and collapses when it leaves (macOS), around the last pointer
+    // x; in between, sizes follow the pointer 1:1 (no animation on the sizes themselves, see shelf width below).
+    property real magnifyX: 0
+    onHoverXChanged: if (hoverX >= 0) magnifyX = hoverX
+    property real magnifyAmount: hoverX >= 0 ? 1 : 0
+    Behavior on magnifyAmount { MotionAnimation { role: "dockMagnify"; curve: "easeOut" } }
     readonly property real pitch: iconSize + Tokens.dockSpacing
     // Left edge of the first icon in the un-magnified layout, in window coordinates. Never derived from the live shelf
     // geometry: the shelf's width depends on the magnified sizes, so reading it here made a binding loop (Row polish
     // loop) and the icons oscillated while the pointer was still.
     readonly property real baseLeft: (width - baseWidth) / 2
     function sizeAt(i) {
-        if (!magnify || hoverX < 0) return iconSize
-        const d = Math.abs((hoverX - baseLeft) / pitch - (i + 0.5))
+        if (!magnify || magnifyAmount <= 0) return iconSize
+        const d = Math.abs((magnifyX - baseLeft) / pitch - (i + 0.5))
         const n = Tokens.dockMagnificationNeighbours
         const f = d >= n ? 0 : (Math.cos(Math.PI * d / n) + 1) / 2
-        return iconSize + (magnifiedMax - iconSize) * f
+        return iconSize + (magnifiedMax - iconSize) * f * magnifyAmount
     }
     readonly property real baseWidth: (items.length + 2) * pitch - Tokens.dockSpacing + 1 + Tokens.dockSpacing
     color: "transparent"
@@ -226,7 +232,7 @@ Window {
         width: row.width + Tokens.dockPadding * 2 - (dock.dragOut ? dock.pitch : 0)   // shrinks while an icon is dragged out
         // Only the drag-out gap animates. Magnification already moves the row every frame; a Behavior here restarted
         // a 160 ms animation per frame, so the glass trailed the icons and wobbled.
-        Behavior on width { enabled: dock.dragId !== ""; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        Behavior on width { enabled: dock.dragId !== ""; MotionAnimation { role: "reorder"; curve: "easeOut" } }
         height: dock.iconSize + Tokens.dockPadding * 2
         // Hover zone: the shelf plus, while magnifying, the band the magnified icons grow into. Without it the
         // pointer left the shelf when it touched the top of a grown icon, magnification collapsed, the icon shrank
@@ -273,14 +279,14 @@ Window {
                     pinned: dock.pinned.indexOf(modelData.appId) >= 0
                     draggable: pinned && modelData.appId !== "org.shelf.finder"
                     bubbleParent: dock.contentItem; host: dock
-                    transform: Translate { x: dock.shiftFor(index); Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
+                    transform: Translate { x: dock.shiftFor(index); Behavior on x { MotionAnimation { role: "reorder"; curve: "easeOut" } } }
                     onDragMoved: (item, pos) => dock.dragMoved(item, pos)
                     onDragEnded: (item) => dock.dragEnded(item)
                     onContextMenu: (item) => dock.openMenuFor(item)
                 }
             }
             Rectangle {   // separator
-                transform: Translate { x: dock.dragOut ? -dock.pitch : 0; Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
+                transform: Translate { x: dock.dragOut ? -dock.pitch : 0; Behavior on x { MotionAnimation { role: "reorder"; curve: "easeOut" } } }
                 width: 1
                 height: dock.iconSize * 0.82
                 anchors.bottom: parent.bottom
@@ -292,13 +298,13 @@ Window {
                        stack: dock.downloads
                        onStackClicked: (item) => { const p = dock.screenTop(item); ShellState.openStackAt("downloads", p.x, p.y) }
                        onContextMenu: (item) => dock.openStackMenu(item)
-                       transform: Translate { x: dock.dragOut ? -dock.pitch : 0; Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
+                       transform: Translate { x: dock.dragOut ? -dock.pitch : 0; Behavior on x { MotionAnimation { role: "reorder"; curve: "easeOut" } } }
                        anchors.bottom: parent.bottom; bubbleParent: dock.contentItem; host: dock }
             DockItem { id: trashTile
                        app: ({ appId: "trash", name: "Trash", icon: ShellState.trashFull ? "trash-full" : "trash-empty" })
                        size: dock.sizeAt(rep.count + 1); maxSize: dock.magnifiedMax
                        onContextMenu: (item) => dock.openTrashMenu(item)
-                       transform: Translate { x: dock.dragOut ? -dock.pitch : 0; Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
+                       transform: Translate { x: dock.dragOut ? -dock.pitch : 0; Behavior on x { MotionAnimation { role: "reorder"; curve: "easeOut" } } }
                        anchors.bottom: parent.bottom; bubbleParent: dock.contentItem; host: dock }
         }
     }
@@ -331,7 +337,7 @@ Window {
         visible: puffAnim.running
         function restartPuff() { puffAnim.restart() }
         property real t: 0
-        NumberAnimation on t { id: puffAnim; running: false; from: 0; to: 1; duration: 350; easing.type: Easing.OutCubic }
+        MotionAnimation on t { id: puffAnim; running: false; from: 0; to: 1; duration: Tokens.dockPuffDuration; curve: "easeOut" }
         Repeater {
             model: 5
             Rectangle {

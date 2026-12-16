@@ -14,6 +14,7 @@ KWin.SceneEffect {
     property bool tracking: false        // a gesture is driving progress
     property var target: null            // window to activate once the close animation ends
     property bool showSpaces: false      // Spaces bar expanded to thumbnails without hovering it
+    readonly property MCTokens motion: MCTokens {}   // spring curve + settle time (design/tokens.json motion.*)
     readonly property string activeClass: KWin.Workspace.activeWindow ? KWin.Workspace.activeWindow.resourceClass : ""
 
     function open(m) {
@@ -37,8 +38,11 @@ KWin.SceneEffect {
         anim.stop()
         anim.from = progress
         anim.to = to
-        // springs (IDEA.md 6): critically damped, ~350 ms full travel, shorter for partial travel
-        anim.duration = Math.max(120, 350 * Math.abs(to - progress))
+        // springs (IDEA.md 6): critically damped spring settle time for full travel, shorter for partial travel
+        anim.duration = Math.max(motion.minSettleMs, motion.springSettleMs * Math.abs(to - progress))
+        // From rest (0 or 1) the spring starts at zero velocity like a CASpringAnimation; mid-way (a released
+        // gesture, a reversed toggle) the motion is already moving, so continue it decelerating instead of stalling.
+        anim.easing.bezierCurve = (progress === 0 || progress === 1) ? motion.curveSpring : motion.curveEaseOut
         anim.start()
     }
     function switchSpace(step) {
@@ -51,7 +55,7 @@ KWin.SceneEffect {
         id: anim
         target: effect
         property: "progress"
-        easing.type: Easing.OutCubic
+        easing.type: Easing.BezierSpline
         onFinished: if (effect.closing) { effect.visible = false; effect.closing = false; effect.target = null; effect.showSpaces = false }
     }
 

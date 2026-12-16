@@ -174,8 +174,8 @@ Column {
                     x: homeX; y: homeY
                     width: out ? out.width * canvas.k : 0; height: out ? out.height * canvas.k : 0
                     z: mover.pressed ? 1 : 0
-                    Behavior on x { enabled: !mover.pressed; NumberAnimation { duration: Tokens.settingsDisplaysSnapMs; easing.type: Easing.OutCubic } }
-                    Behavior on y { enabled: !mover.pressed; NumberAnimation { duration: Tokens.settingsDisplaysSnapMs; easing.type: Easing.OutCubic } }
+                    Behavior on x { enabled: !mover.pressed; MotionAnimation { duration: Tokens.settingsDisplaysSnapMs } }
+                    Behavior on y { enabled: !mover.pressed; MotionAnimation { duration: Tokens.settingsDisplaysSnapMs } }
                     MouseArea {
                         id: mover
                         anchors.fill: parent

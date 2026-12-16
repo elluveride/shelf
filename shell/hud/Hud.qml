@@ -76,7 +76,7 @@ Window {
         id: content
         anchors.fill: parent
         opacity: hud.shown ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Tokens.popoverDuration } }
+        Behavior on opacity { MotionAnimation { role: "popover"; curve: "easeOut" } }
 
         // drop shadow, cut out under the capsule so it doesn't darken the glass
         Item {

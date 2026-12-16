@@ -125,7 +125,7 @@ FocusScope {
                 name: "chevron.right"; pointSize: 8
                 color: row.ink2
                 rotation: row.expanded ? 90 : 0
-                Behavior on rotation { enabled: row.animateChevron; NumberAnimation { duration: 120 } }
+                Behavior on rotation { enabled: row.animateChevron; MotionAnimation { role: "control"; curve: "easeOut" } }
                 TapHandler { onTapped: { row.animateChevron = true; lv.model.toggleExpanded(row.index) } }
             }
             FileIcon {
