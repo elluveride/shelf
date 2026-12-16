@@ -11,8 +11,40 @@ System Settings > Jarvis > Anthropic API Key > paste > Save. The key goes to the
 
     secret-tool store --label "Jarvis (Anthropic API key)" application shelf-agent type anthropic-api-key
 
-`~/.config/shelf/agent.json` holds only `enabled`, `monthlyCapUsd`, `personality`, `webSearch`; a key written there is
-ignored. Usage/spend: `~/.local/share/shelf/agent/usage.sqlite3`; prices in `shelf_agent/pricing.py` (one table).
+`~/.config/shelf/agent.json` holds `enabled`, `monthlyCapUsd`, `personality`, `webSearch`, `memory`, `historyDays`,
+`mcpServers` and `voice`; a key written there is ignored. Usage/spend: `~/.local/share/shelf/agent/usage.sqlite3`;
+prices in `shelf_agent/pricing.py` (one table).
+
+## Memory and history
+`remember` / `forget_memory` (Reversible, Undo chip) write `~/.local/share/shelf/agent/memory.sqlite3`; every request
+re-reads it into the system prompt (after the cache breakpoint). After outside content entered a conversation both
+tools escalate to a confirmation sheet, so a file or MCP result can't plant memories. System Settings > Jarvis >
+Memory lists and deletes rows in the same file; `"memory": false` removes the tools and the prompt block.
+Conversations (API messages + what the user saw: messages, sheets with their answer, chips, errors) live in
+`history.sqlite3` for the Jarvis app; `historyDays` prunes unpinned ones at daemon start.
+
+## MCP servers
+`"mcpServers": {"name": {"command": "...", "args": [...], "env": {...}} | {"url": "http(s)://.../mcp", "headers": {...}},
+"readOnly": false, "enabled": true}` (stdio JSON-RPC or streamable HTTP; `shelf_agent/mcp.py`, stdlib only). Tools
+appear to the model as `mcp__<server>__<tool>`. Every MCP tool is Consequential (sheet shows server, tool and exact
+JSON arguments) unless the user marked the server read-only in Settings; server-side `readOnlyHint`s are ignored.
+Results are outside content. Mock server for tests/harness: `agent/tests/mock_mcp.py --stdio | --http [--sse]`.
+
+## Voice (push-to-talk)
+Opt+Space held = talk, release = send; a tap toggles listening. The shell's pill (shell/voice/VoicePill.qml) calls
+`StartListening`/`StopListening`; the daemon records (`voice.recordCommand`, else pw-record/parecord/arecord), runs
+STT (`voice.sttCommand` with `{wav}`, else `whisper-cli` + a ggml model in `~/.local/share/shelf/agent/whisper/`)
+and asks; answers to spoken questions are spoken sentence by sentence (`voice.ttsCommand`, else `piper` + an .onnx
+voice in `~/.local/share/shelf/agent/piper/`, into pw-play/aplay). Missing pieces show as "Voice needs whisper.cpp:
+…" in the pill and in Settings. Fake chain used by the tests: `{"voice": {"recordCommand": "bash -c 'echo RIFF >
+\"$0\"; exec sleep 60' {wav}", "sttCommand": "bash -c 'echo set a timer for 5 minutes' {wav}"}}`.
+
+## Write with Jarvis / Ask Jarvis
+Opt+Cmd+J or Edit > Write with Jarvis… (every app's Edit menu in the menu bar) opens the shell's panel on the selection
+(primary selection, else the clipboard): `Rewrite(mode, text)` is a tool-less request whose selection is data; Copy
+puts the result on the clipboard. Finder's context menu > Ask Jarvis hands the files to the Jarvis app
+(`org.shelf.Jarvis.AttachFiles`, or `shelf-jarvis --ask-files`), which sends them with `AskWithFiles`: their contents
+go along as data and the conversation is marked as holding outside content.
 
 ## Permission tiers (IDEA.md 7.4)
 `shelf_agent/tools.py`: Read tools run freely, Reversible ones run and send a `Notice` with an undo id, Consequential
@@ -22,8 +54,9 @@ Outside content (files, clipboard, command output, web results) marks the conver
 
 ## Tests (mock API only; never the real one)
 
-    python3 -m unittest discover -s agent/tests            # engine, fast path, cap, key, SSE, 25 scripted tasks
-    ctest --test-dir build -R agent                        # + agent-dbus-e2e (needs python-dbus-next or .venv)
+    python3 -m unittest discover -s agent/tests            # engine, fast path, cap, key, SSE, memory, history, MCP,
+                                                           # voice, rewrite + 42 scripted tasks (M5 gate: 20)
+    ctest --test-dir build -R "agent|jarvis"               # + agent-dbus-e2e and the Jarvis app's UI flow (dbus-next)
     python3 agent/tests/mock_api.py --port 8765            # standalone mock with keyword demo replies
 
 Nested-KWin screenshots with the real daemon against the mock:
@@ -33,6 +66,10 @@ Nested-KWin screenshots with the real daemon against the mock:
 
 Dev venv for dbus-next without sudo: `uv venv .venv --python /usr/bin/python3 && uv pip install --python .venv/bin/python dbus-next`.
 
-## Not built yet (TODO hooks in engine.py / Spotlight.qml)
-Voice (whisper.cpp STT, Piper TTS, Opt+Space, wake word), MCP client, screen awareness, memory store, the Jarvis
-chat app (history/search/pins), polkit for root actions, Write with Jarvis / context-menu Ask.
+Harness helpers: `JARVIS_AGENT_JSON='{...}'` seeds the scenario's agent.json (fake voice, MCP servers);
+`tools/dev/jarvis-app-shot.sh` (SHOT_APP_CMD) seeds conversations and opens the app; `tools/dev/jarvis-settings-pre.sh`
+(SHOT_PRE_CMD) seeds memories; `--open voice` holds Opt+Space; `--open write:<text>` opens Write with Jarvis.
+
+## Not built yet
+Wake word (openWakeWord), screen awareness, polkit for root actions, Ask Jarvis on selected text/images in other apps'
+context menus (only Finder files so far), Replace-in-place for Write with Jarvis (it copies the result instead).

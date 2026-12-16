@@ -33,7 +33,9 @@ Window {
         LayerShell.configure(wp, "shelf-write", ["top", "bottom", "left", "right"], -1, "overlay", "exclusive")
         visible = Qt.binding(() => motion.shown)
     }
-    onVisibleChanged: if (visible) { syncBlur(); keys.forceActiveFocus() }
+    property int framesToSync: 0   // see VoicePill: the surface may not exist yet when visible flips
+    onVisibleChanged: if (visible) { framesToSync = 3; syncBlur(); keys.forceActiveFocus() }
+    onFrameSwapped: if (framesToSync > 0) { framesToSync -= 1; syncBlur() }
     function syncBlur() { LayerShell.setBlurRects(wp, [Qt.rect(panel.x, panel.y, panel.width, panel.height)]) }
     function copyAndClose() {
         if (Jarvis.writePhase !== "done") return

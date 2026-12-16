@@ -251,7 +251,7 @@ Column {
                 required property var modelData
                 required property int index
                 label: modelData.text
-                detail: Qt.formatDate(new Date(modelData.created * 1000), Qt.DefaultLocaleShortDate)
+                detail: Qt.formatDate(new Date(modelData.created * 1000), "MMM d, yyyy")
                 icon: "note.text"
                 iconColor: "yellow"
                 PushButton { objectName: "memoryDelete" + index; text: qsTr("Delete"); onClicked: JarvisSettings.deleteMemory(modelData.id) }
@@ -283,7 +283,7 @@ Column {
             visible: JarvisSettings.mcpServers.length === 0
             label: qsTr("No MCP servers")
             detail: qsTr("MCP servers give Jarvis tools from other services (GitHub, Strava, Slack…). Add one below.")
-            icon: "app.connected"
+            icon: "puzzlepiece"
         }
         Repeater {
             model: JarvisSettings.mcpServers
@@ -296,7 +296,7 @@ Column {
                     topSeparator: srv.index > 0
                     label: srv.modelData.name
                     detail: srv.modelData.target
-                    icon: "app.connected"
+                    icon: "puzzlepiece"
                     iconColor: srv.modelData.state === "ready" ? "green" : srv.modelData.state === "error" ? "red" : "grey"
                     status: srv.modelData.state === "ready" ? qsTr("%n tool(s)", "", srv.modelData.tools.length)
                             : srv.modelData.state === "error" ? qsTr("Error") : srv.modelData.state === "off" ? qsTr("Off") : ""

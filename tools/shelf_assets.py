@@ -82,7 +82,7 @@ MYDOCKFINDER_ICONS = {
     "taskmgr": "activity-monitor", "winstore-app": "app-store", "app-store": "app-store",
     "snippingtool": "screenshot", "winrar": "archive-utility", "partitionwizard": "disk-utility",
     "fontbase": "font-book", "trash-empty": "trash-empty", "trash-full": "trash-full",
-    "folder": "folder", "pad": "apps",
+    "folder": "folder", "pad": "apps", "siri": "jarvis",   # Jarvis sits where Siri does
 }
 # Shelf wallpaper id -> required. "golden-gate" is macOS 27's default (dynamic Light/Dark HEIC: frame 1 light,
 # frame 2 dark); the bridge photos are its alternates. Specific ids first: _alias matches by substring.

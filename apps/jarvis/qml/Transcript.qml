@@ -18,13 +18,19 @@ Item {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         model: Agent.transcript
-        delegate: ChatItem {
+        delegate: Item {   // ListView owns the delegate's x; centre the column inside a full-width row
+            id: row
             required property var modelData
             required property int index
-            item: modelData
-            itemIndex: index
-            x: Math.max(Tokens.jarvisAppContentMargin, (view.width - width) / 2)
-            width: Math.min(Tokens.jarvisAppContentMaxWidth, view.width - 2 * Tokens.jarvisAppContentMargin)
+            width: view.width
+            height: chat.height
+            ChatItem {
+                id: chat
+                item: row.modelData
+                itemIndex: row.index
+                x: Math.max(Tokens.jarvisAppContentMargin, (view.width - width) / 2)
+                width: Math.min(Tokens.jarvisAppContentMaxWidth, view.width - 2 * Tokens.jarvisAppContentMargin)
+            }
         }
         onCountChanged: Qt.callLater(() => view.positionViewAtEnd())
         onContentHeightChanged: if (Agent.busy) Qt.callLater(() => view.positionViewAtEnd())

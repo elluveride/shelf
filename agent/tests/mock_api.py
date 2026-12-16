@@ -27,6 +27,16 @@ DEFAULT_USAGE = {"input_tokens": 1200, "output_tokens": 0, "cache_creation_input
 def demo_turn(body: dict) -> dict:
     """Keyword-driven replies for the visual harness (Spotlight -> answer card, confirmation sheet)."""
     msgs = body.get("messages") or []
+    system = " ".join(b.get("text", "") for b in body.get("system") or [] if isinstance(b, dict))
+    if "Write with Jarvis" in system:   # Rewrite(): a tidied-up copy of the selection
+        last_blocks = msgs[-1].get("content") if msgs else []
+        joined = "\n".join(b.get("text", "") for b in last_blocks if isinstance(b, dict)) if isinstance(last_blocks, list) else str(last_blocks)
+        sel = re.search(r"<selected_text>\n(.*)\n</selected_text>", joined, re.S)
+        text = sel.group(1) if sel else ""
+        for a, b in ((r"\bTheir going\b", "They're going"), (r"\btoo the\b", "to the"), (r"\btomorow\b", "tomorrow"),
+                     (r"\bwe was\b", "we were"), (r"\blets\b", "let's"), (r"last time so", "last time, so")):
+            text = re.sub(a, b, text)
+        return {"text": text or "(mock rewrite)"}
     last = msgs[-1] if msgs else {"content": []}
     content = last.get("content")
     blocks = [{"type": "text", "text": content}] if isinstance(content, str) else (content or [])

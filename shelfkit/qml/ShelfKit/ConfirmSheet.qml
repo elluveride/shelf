@@ -20,7 +20,7 @@ Rectangle {
     readonly property string symbol: request.tool === "delete_file" ? "trash"
                                      : request.tool === "move_file" ? "folder"
                                      : request.tool === "write_file" ? "doc"
-                                     : mcp ? "app.connected" : memory ? "note.text" : "wrench.and.screwdriver"
+                                     : mcp ? "puzzlepiece" : memory ? "note.text" : "wrench.and.screwdriver"
 
     implicitHeight: col.implicitHeight + 2 * Tokens.jarvisSheetPadding
     radius: Tokens.jarvisSheetRadius

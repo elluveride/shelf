@@ -35,7 +35,11 @@ Window {
         LayerShell.configure(pillWin, "shelf-voice", ["top"], -1, "overlay", "none", { top: Tokens.voicePillTop })
         visible = Qt.binding(() => motion.shown)
     }
-    onVisibleChanged: if (visible) syncRegions()
+    // Qt creates the layer surface on show: a region set from onVisibleChanged can land before the surface exists, so
+    // also set it with the first frames (the pill is often already at its final height and never resizes)
+    property int framesToSync: 0
+    onVisibleChanged: if (visible) { framesToSync = 3; syncRegions() }
+    onFrameSwapped: if (framesToSync > 0) { framesToSync -= 1; syncRegions() }
     function syncRegions() {
         LayerShell.setBlurRects(pillWin, [Qt.rect(0, 0, pill.width, pill.height)])
         LayerShell.setInputRect(pillWin, 0, 0, pill.width, pill.height)
@@ -50,7 +54,7 @@ Window {
             objectName: "voicePill"
             width: parent.width
             height: Math.min(pillWin.maxHeight, Math.max(Tokens.voicePillMinHeight, row.implicitHeight + 2 * Tokens.voicePillPadY))
-            radius: Math.min(Tokens.voicePillRadius, height / 2)
+            radius: Tokens.voicePillRadius   // = glass.surfaces["shelf-voice"], so the blur corners match
             color: Tokens.voicePillFill
             border.width: 1
             border.color: Tokens.voicePillRim
