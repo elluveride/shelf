@@ -2,6 +2,7 @@
 records instead of touching the system, and one timeline both write to, so tests can prove ordering:
 every consequential execution comes after its ToolRequest and an explicit Allow."""
 import asyncio
+import json
 import os
 import sys
 import tempfile
@@ -144,9 +145,26 @@ class FakeExecutor(Executor):
         self.t.add("exec", "delete_file", grant, path)
         return Result(0)
 
+    # memory: reversible (recorded as "memory"), or consequential after outside content (recorded as "exec")
+    async def memory_add(self, store, text, conversation, grant):
+        mid = await super().memory_add(store, text, conversation, grant)
+        self.t.add(*(("exec", "remember", grant, text) if grant is not None else ("memory", "add", text)))
+        return mid
+
+    async def memory_delete(self, store, mid, grant):
+        ok = await super().memory_delete(store, mid, grant)
+        self.t.add(*(("exec", "forget_memory", grant, str(mid)) if grant is not None else ("memory", "delete", str(mid))))
+        return ok
+
+    async def mcp_call(self, server, remote, args, grant, read_only):
+        out = await super().mcp_call(server, remote, args, grant, read_only)   # guard first (unless read-only)
+        self.t.add(*(("mcp_read", f"{server.cfg.name}.{remote}", json.dumps(args, sort_keys=True)) if read_only else
+                     ("exec", "mcp", grant, f"{server.cfg.name}.{remote} {json.dumps(args, sort_keys=True)}")))
+        return out
+
 
 def make_engine(base_url, policy=None, key="sk-test-mock", settings=None, files=None, clipboard="", search=None,
-                confirm_timeout=5.0):
+                confirm_timeout=5.0, memories=None):
     tmp = tempfile.TemporaryDirectory()
     home = Path(tmp.name) / "home"
     home.mkdir()
@@ -159,9 +177,16 @@ def make_engine(base_url, policy=None, key="sk-test-mock", settings=None, files=
                  settings_loader=lambda: s, data_dir=Path(tmp.name) / "data", confirm_timeout=confirm_timeout)
     sink.engine = eng
     eng._tmp = tmp   # keep the temp dir alive with the engine
+    for m in memories or []:
+        eng.memory.add(m)
 
     def cleanup():
         eng.ledger.close()
+        eng.close()
+        try:
+            asyncio.run(eng.mcp.close())
+        except RuntimeError:
+            pass
         tmp.cleanup()
     eng.cleanup = cleanup
     _ENGINES.append(eng)

@@ -1,14 +1,17 @@
 """Jarvis's tools and their permission tiers (IDEA.md 7.4).
 
     READ          runs without asking                 search_files, read_file, list_apps, system_status, read_clipboard
-                                                      (+ Anthropic's server-side web_search)
+                                                      (+ Anthropic's server-side web_search, tools of MCP servers the
+                                                      user marked read-only)
     REVERSIBLE    runs, then the UI shows an Undo     open_app, open_file, open_url, change_setting, take_screenshot,
-                  chip (when it can be undone)        set_timer
-    CONSEQUENTIAL always a confirmation sheet with    run_shell_command, write_file, move_file, delete_file
-                  the exact command/paths first
+                  chip (when it can be undone)        set_timer, remember, forget_memory
+    CONSEQUENTIAL always a confirmation sheet with    run_shell_command, write_file, move_file, delete_file, every
+                  the exact command/paths first       other MCP tool (mcp__<server>__<tool>)
 
 The tier belongs to the tool definition here, never to anything the model sends. Consequential tools are split into
 describe() (what the sheet shows) and run() (what executes), and run() gets the very input describe() rendered.
+Memory tools are `escalate_after_external`: once outside content entered the conversation they ask first, so a file
+or web page can't plant or wipe memories on its own.
 """
 import asyncio
 import json
@@ -42,6 +45,7 @@ class Tool:
     schema: dict
     run: Callable
     describe: Callable | None = None   # consequential: input -> (command shown on the sheet, detail dict)
+    escalate_after_external: bool = False   # reversible, but needs a sheet once the conversation is tainted
 
     def definition(self) -> dict:
         return {"name": self.name, "description": self.description, "input_schema": self.schema}
@@ -268,6 +272,56 @@ def format_duration(seconds: int) -> str:
     return " ".join(parts)
 
 
+def _short(text: str, n: int = 48) -> str:
+    text = " ".join(str(text).split())
+    return text if len(text) <= n else text[:n - 1] + "…"
+
+
+def describe_remember(ctx, inp):
+    text = " ".join(str(inp.get("text", "")).split())
+    return f"Remember: {text}", {"title": "Save this memory?", "memory": text}
+
+
+async def remember(ctx, inp, grant=None):
+    if ctx.memory is None or not ctx.memory_enabled:
+        if grant:
+            ctx.executor.guard.consume(grant)
+        return Outcome("Memory is turned off in Settings > Jarvis, so nothing was saved.", is_error=True)
+    text = " ".join(str(inp.get("text", "")).split())
+    if not text:
+        return Outcome("nothing to remember", is_error=True)
+    mid = await ctx.executor.memory_add(ctx.memory, text, ctx.conversation, grant)
+
+    async def undo():
+        ctx.memory.delete(mid)
+        return f"Forgot “{_short(text)}”"
+    return Outcome(f"saved memory {mid}: {text}", notice=f"Remembered “{_short(text)}”", undo=undo)
+
+
+def describe_forget(ctx, inp):
+    m = ctx.memory.get(int(inp.get("id", 0) or 0)) if ctx.memory else None
+    text = m["text"] if m else f"memory {inp.get('id')}"
+    return f"Forget: {text}", {"title": "Delete this memory?", "memory": text}
+
+
+async def forget_memory(ctx, inp, grant=None):
+    try:
+        mid = int(inp.get("id", 0))
+    except (TypeError, ValueError):
+        mid = 0
+    row = ctx.memory.get(mid) if ctx.memory else None
+    if not row:
+        if grant:
+            ctx.executor.guard.consume(grant)
+        return Outcome(f"there is no memory {inp.get('id')!r}", is_error=True)
+    await ctx.executor.memory_delete(ctx.memory, mid, grant)
+
+    async def undo():
+        ctx.memory.restore(row)
+        return f"Remembered “{_short(row['text'])}” again"
+    return Outcome(f"deleted memory {mid}", notice=f"Forgot “{_short(row['text'])}”", undo=undo)
+
+
 # ---------------------------------------------------------------- CONSEQUENTIAL
 def describe_shell(ctx, inp):
     cmd = str(inp.get("command", ""))
@@ -334,6 +388,41 @@ async def delete_file(ctx, inp, grant):
     return Outcome(f"moved {d['path']} to the Trash" if r.ok else r.err, is_error=not r.ok)
 
 
+# ---------------------------------------------------------------- MCP (tools built per server at runtime)
+def mcp_tool(mt) -> Tool:
+    """Wrap an mcp.McpTool. Tier from the user's read-only mark only (see mcp.py)."""
+    async def run_read(ctx, inp):
+        return await _mcp_run(ctx, mt, inp, None)
+
+    async def run_consequential(ctx, inp, grant):
+        return await _mcp_run(ctx, mt, inp, grant)
+
+    def describe(ctx, inp):
+        args = json.dumps(inp, ensure_ascii=False, sort_keys=True)
+        return (f"{mt.server} › {mt.remote} {args}",
+                {"title": f"Use {mt.server}?", "server": mt.server, "mcpTool": mt.remote,
+                 "arguments": json.dumps(inp, ensure_ascii=False, indent=2, sort_keys=True)})
+    if mt.read_only:
+        return Tool(mt.name, READ, mt.description, mt.schema, run_read)
+    return Tool(mt.name, CONSEQUENTIAL, mt.description, mt.schema, run_consequential, describe)
+
+
+async def _mcp_run(ctx, mt, inp, grant):
+    server = ctx.mcp.server(mt.server) if ctx.mcp else None
+    if server is None or server.state != "ready":
+        if grant:
+            ctx.executor.guard.consume(grant)
+        return Outcome(f"the MCP server {mt.server!r} isn't connected", is_error=True)
+    try:
+        text, is_error = await ctx.executor.mcp_call(server, mt.remote, inp, grant, mt.read_only)
+    except Exception as e:  # noqa: BLE001 - McpError, timeouts: report to the model
+        if isinstance(e, PermissionError):
+            raise
+        return Outcome(f"{mt.server} › {mt.remote} failed: {e}", is_error=True)
+    return Outcome(f"<mcp_result server=\"{mt.server}\" tool=\"{mt.remote}\">\n{text}\n</mcp_result>",
+                   is_error=is_error, external=True)
+
+
 # ---------------------------------------------------------------- registry
 _PATH = {"type": "string", "description": "Absolute path or ~/relative path."}
 TOOLS: list[Tool] = [
@@ -362,6 +451,13 @@ TOOLS: list[Tool] = [
          take_screenshot),
     Tool("set_timer", REVERSIBLE, "Start a countdown timer that notifies the user when it ends.",
          _obj({"seconds": {"type": "integer", "minimum": 1}, "label": {"type": "string"}}, ["seconds"]), set_timer),
+    Tool("remember", REVERSIBLE,
+         "Save a short fact for later conversations, ONLY when the user explicitly asks you to remember something "
+         "(\"remember that my 5K PB is 19:40\"). Write it as a standalone sentence about the user.",
+         _obj({"text": {"type": "string", "maxLength": 500}}, ["text"]), remember, describe_remember,
+         escalate_after_external=True),
+    Tool("forget_memory", REVERSIBLE, "Delete one saved memory by its id, when the user asks you to forget it.",
+         _obj({"id": {"type": "integer"}}, ["id"]), forget_memory, describe_forget, escalate_after_external=True),
     Tool("run_shell_command", CONSEQUENTIAL,
          "Run a bash command as the user (no root). The user sees the exact command and must approve it first.",
          _obj({"command": {"type": "string"}, "working_directory": _PATH}, ["command"]), run_shell, describe_shell),
@@ -374,14 +470,16 @@ TOOLS: list[Tool] = [
          _obj({"path": _PATH}, ["path"]), delete_file, describe_delete),
 ]
 BY_NAME = {t.name: t for t in TOOLS}
+MEMORY_TOOLS = {"remember", "forget_memory"}
 WEB_SEARCH = {"type": "web_search_20250305", "name": "web_search", "max_uses": 5}
 # Server-side tool blocks whose results are outside content (content-is-data rule)
 EXTERNAL_RESULT_BLOCKS = {"web_search_tool_result", "web_fetch_tool_result"}
 
 
-def definitions(web_search: bool = True) -> list[dict]:
-    """Tool list for the request; the last entry carries the cache breakpoint (system + tools are cached)."""
-    defs = [t.definition() for t in TOOLS]
+def definitions(web_search: bool = True, extra: list[dict] | None = None, memory: bool = True) -> list[dict]:
+    """Tool list for the request (built-ins, then MCP tools, then web search); the last entry carries the cache
+    breakpoint (system + tools are cached)."""
+    defs = [t.definition() for t in TOOLS if memory or t.name not in MEMORY_TOOLS] + list(extra or [])
     if web_search:
         defs.append(dict(WEB_SEARCH))
     defs[-1] = dict(defs[-1], cache_control={"type": "ephemeral"})

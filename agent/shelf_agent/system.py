@@ -304,6 +304,23 @@ class Executor:
         shutil.move(src, d)
         return Result(0, f"moved {src} to {d}")
 
+    async def memory_add(self, store, text: str, conversation: str, grant: str | None) -> int:
+        """Reversible normally; `grant` is set when the conversation held outside content and the user allowed it."""
+        if grant is not None:
+            self.guard.consume(grant)
+        return store.add(text, conversation)
+
+    async def memory_delete(self, store, mid: int, grant: str | None) -> bool:
+        if grant is not None:
+            self.guard.consume(grant)
+        return store.delete(mid)
+
+    async def mcp_call(self, server, remote: str, args: dict, grant: str | None, read_only: bool):
+        """MCP tools/call. Only servers the user marked read-only skip the grant."""
+        if not read_only:
+            self.guard.consume(grant)
+        return await server.call(remote, args)
+
     async def trash(self, path: str, grant: str) -> Result:
         self.guard.consume(grant)
         r = await self.run(["gio", "trash", path])
