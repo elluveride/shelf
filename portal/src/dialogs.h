@@ -23,9 +23,10 @@ public:
     Q_INVOKABLE void finish(uint response, const QVariantMap &results);
     QPointer<QObject> window;
     int forcedResponse = -1;   // reply this response whatever the user picked (Wallpaper: never "done")
+    bool replies = true;       // false: the owner replies itself after done() (Screenshot captures first)
 Q_SIGNALS:
     void finishedChanged();
-    void done(uint response, const QVariantMap &results);
+    void done(uint response, const QVariantMap &results, const QVariantMap &raw);
 
 private:
     QDBusMessage m_call;

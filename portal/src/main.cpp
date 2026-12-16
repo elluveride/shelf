@@ -75,10 +75,10 @@ int main(int argc, char *argv[])
     p.process(app);
 
     QmlPanelHost host;
-    if (!host.load())
-        return 1;
 
     if (p.isSet(demo)) {
+        if (!host.load())
+            return 1;
         auto *request = new PanelRequest(demoRequest(p.value(demo), p.value(folder), p.value(name)), u"org.shelf.portal.demo"_s, &app);
         request->setSaveExpanded(!p.isSet(expanded));
         QObject::connect(request, &PanelRequest::done, &app, [](uint response, const QVariantMap &results) {
@@ -110,6 +110,10 @@ int main(int argc, char *argv[])
         if (s == kService)
             QCoreApplication::quit();   // replaced
     });
+    // the name goes up before the QML loads (D-Bus activation waits on it); calls are only dispatched once the
+    // event loop runs, after the load
+    if (!host.load())
+        return 1;
     std::fprintf(stderr, "xdg-desktop-portal-shelf: ready\n");
     return app.exec();
 }

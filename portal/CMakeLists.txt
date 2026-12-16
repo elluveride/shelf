@@ -13,6 +13,7 @@ add_library(shelfportalcore STATIC
     src/filechooser.h src/filechooser.cpp
     src/dialogs.h src/dialogs.cpp
     src/panelrequest.h src/panelrequest.cpp
+    src/screenshot.h src/screenshot.cpp
 )
 set_target_properties(shelfportalcore PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)
 target_include_directories(shelfportalcore PUBLIC src)
@@ -50,14 +51,17 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     endforeach()
 endif()
 
-install(TARGETS xdg-desktop-portal-shelf DESTINATION ${KDE_INSTALL_LIBEXECDIR})
+# next to xdg-desktop-portal-kde (/usr/lib on Arch)
+install(TARGETS xdg-desktop-portal-shelf DESTINATION ${KDE_INSTALL_LIBDIR})
 configure_file(org.freedesktop.impl.portal.desktop.shelf.service.in
                ${CMAKE_CURRENT_BINARY_DIR}/org.freedesktop.impl.portal.desktop.shelf.service @ONLY)
 configure_file(xdg-desktop-portal-shelf.service.in ${CMAKE_CURRENT_BINARY_DIR}/xdg-desktop-portal-shelf.service @ONLY)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/org.freedesktop.impl.portal.desktop.shelf.service DESTINATION ${KDE_INSTALL_DBUSSERVICEDIR})
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/xdg-desktop-portal-shelf.service DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR})
 install(FILES shelf.portal DESTINATION ${KDE_INSTALL_DATADIR}/xdg-desktop-portal/portals)
-install(FILES org.shelf.portal.desktop DESTINATION ${KDE_INSTALL_APPDIR})
+# KWin grants ScreenShot2 by matching the caller's executable against desktop files' Exec (canonical path)
+configure_file(org.shelf.portal.desktop.in ${CMAKE_CURRENT_BINARY_DIR}/org.shelf.portal.desktop @ONLY)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/org.shelf.portal.desktop DESTINATION ${KDE_INSTALL_APPDIR})
 # The Shelf-session routing (session/xdg-desktop-portal/kde-portals.conf) is installed by session/.
 
 if(BUILD_TESTING)
@@ -81,7 +85,8 @@ if(BUILD_TESTING)
     # a stand-in app that asks through Qt's xdg-desktop-portal theme (tools/dev/portal-e2e.sh; not installed)
     find_package(Qt6 REQUIRED COMPONENTS Widgets)
     add_executable(portal-test-client tests/portal-test-client.cpp)
-    target_link_libraries(portal-test-client PRIVATE Qt6::Widgets)
+    set_target_properties(portal-test-client PROPERTIES AUTOMOC ON)
+    target_link_libraries(portal-test-client PRIVATE Qt6::Widgets Qt6::DBus)
     # every panel kind loads offscreen without QML errors (shell-qml-smoke style)
     add_test(NAME portal-qml-smoke COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/qml-smoke.sh $<TARGET_FILE:xdg-desktop-portal-shelf>)
     set_tests_properties(portal-qml-smoke PROPERTIES ENVIRONMENT

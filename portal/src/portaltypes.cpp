@@ -3,6 +3,22 @@
 #include <QDBusMetaType>
 #include <QFile>
 
+QDBusArgument &operator<<(QDBusArgument &arg, const PortalColor &c)
+{
+    arg.beginStructure();
+    arg << c.r << c.g << c.b;
+    arg.endStructure();
+    return arg;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &arg, PortalColor &c)
+{
+    arg.beginStructure();
+    arg >> c.r >> c.g >> c.b;
+    arg.endStructure();
+    return arg;
+}
+
 QDBusArgument &operator<<(QDBusArgument &arg, const PortalFilterRule &r)
 {
     arg.beginStructure();
@@ -76,6 +92,7 @@ void registerTypes()
     if (done)
         return;
     done = true;
+    qDBusRegisterMetaType<PortalColor>();
     qDBusRegisterMetaType<PortalFilterRule>();
     qDBusRegisterMetaType<QList<PortalFilterRule>>();
     qDBusRegisterMetaType<PortalFilter>();

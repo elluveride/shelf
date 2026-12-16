@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 #include "portal.h"
+#include "screenshot.h"
 
 Q_LOGGING_CATEGORY(lcDialogs, "shelf.portal.dialogs", QtInfoMsg)
 
@@ -39,8 +40,9 @@ void DialogRequest::finish(uint response, const QVariantMap &results)
     const QVariantMap mapped = response == 0 && m_mapper ? m_mapper(results) : QVariantMap{};
     const uint sent = forcedResponse >= 0 ? uint(forcedResponse) : response;
     qCInfo(lcDialogs) << "response" << sent << mapped.keys();
-    Portal::reply(m_call, sent, mapped);
-    Q_EMIT done(response, mapped);
+    if (replies)
+        Portal::reply(m_call, sent, mapped);
+    Q_EMIT done(response, mapped, results);
     deleteLater();
 }
 
@@ -163,6 +165,7 @@ void install(QObject *root, PanelHost *host)
     new AccessPortal(root, host);
     new AccountPortal(root, host);
     new WallpaperPortal(root, host);
+    new ScreenshotPortal(root, host);
 }
 
 } // namespace Dialogs
@@ -255,11 +258,13 @@ uint AccountPortal::GetUserInformation(const QDBusObjectPath &handle, const QStr
                                        const QVariantMap &options, const QDBusMessage &message, QVariantMap &results)
 {
     Q_UNUSED(results)
+    qCInfo(lcDialogs) << "GetUserInformation" << app_id << window;
     message.setDelayedReply(true);
     const QVariantMap info = userInfo();
     auto *req = new DialogRequest(message, handle, [info](const QVariantMap &) { return info; }, this);
-    const QString appName = Dialogs::appDisplayName(app_id);
-    QString body = u"%1 will see your name, \u201c%2\u201d, and your picture."_s.arg(appName, info.value(u"name"_s).toString());
+    const QString appName = app_id.isEmpty() ? u"this app"_s : Dialogs::appDisplayName(app_id);
+    QString body = u"%1 will see your name, \u201c%2\u201d, and your picture."_s.arg(app_id.isEmpty() ? u"The app"_s : appName,
+                                                                                    info.value(u"name"_s).toString());
     const QString reason = options.value(u"reason"_s).toString();
     if (!reason.isEmpty())
         body = reason + u"\n\n"_s + body;

@@ -41,6 +41,12 @@ struct PortalChoice {
 };
 using PortalChoiceList = QList<PortalChoice>;
 
+// (ddd): an sRGB colour, 0..1 per channel (Screenshot.PickColor)
+struct PortalColor {
+    double r = 0, g = 0, b = 0;
+};
+
+Q_DECLARE_METATYPE(PortalColor)
 Q_DECLARE_METATYPE(PortalFilterRule)
 Q_DECLARE_METATYPE(PortalFilter)
 Q_DECLARE_METATYPE(PortalFilterList)
@@ -49,6 +55,8 @@ Q_DECLARE_METATYPE(PortalChoiceOptionList)
 Q_DECLARE_METATYPE(PortalChoice)
 Q_DECLARE_METATYPE(PortalChoiceList)
 
+QDBusArgument &operator<<(QDBusArgument &arg, const PortalColor &c);
+const QDBusArgument &operator>>(const QDBusArgument &arg, PortalColor &c);
 QDBusArgument &operator<<(QDBusArgument &arg, const PortalFilterRule &r);
 const QDBusArgument &operator>>(const QDBusArgument &arg, PortalFilterRule &r);
 QDBusArgument &operator<<(QDBusArgument &arg, const PortalFilter &f);

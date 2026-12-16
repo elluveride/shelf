@@ -16,7 +16,9 @@ Rectangle {
         return value === undefined ? "" : String(value)
     }
     signal activated(var value)
-    implicitWidth: Math.max(minWidth, row.implicitWidth + 2 * Tokens.filePanelButtonPadding)
+    // from the label's own width (the Row's width depends on ours: using it here was a binding loop -> 0 wide)
+    readonly property real leadWidth: symbol !== "" || iconSource !== "" ? 22 : 0
+    implicitWidth: Math.max(minWidth, leadWidth + label.implicitWidth + chev.width + 12 + 2 * Tokens.filePanelButtonPadding)
     implicitHeight: Tokens.filePanelControlHeight
     width: implicitWidth; height: implicitHeight
     radius: Tokens.filePanelControlHeight / 2
@@ -26,7 +28,6 @@ Rectangle {
     Row {
         id: row
         x: Tokens.filePanelButtonPadding - 4
-        width: parent.width - x - Tokens.filePanelButtonPadding + 4
         height: parent.height
         spacing: 6
         Image {
@@ -45,7 +46,7 @@ Rectangle {
         Text {
             id: label
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(implicitWidth, row.width - chev.width - 2 * row.spacing - (pb.symbol !== "" || pb.iconSource !== "" ? 22 : 0))
+            width: Math.min(implicitWidth, pb.width - 2 * Tokens.filePanelButtonPadding - chev.width - 12 - pb.leadWidth)
             text: pb.text
             font: Tokens.bodyFont
             color: Tokens.filePanelControlText

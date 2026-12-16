@@ -2,7 +2,7 @@
 Type=Application
 Name=Shelf Portal
 Comment=Open and Save panels and other system dialogs for apps
-Exec=/usr/lib/xdg-desktop-portal-shelf
+Exec=@KDE_INSTALL_FULL_LIBDIR@/xdg-desktop-portal-shelf
 Icon=finder
 NoDisplay=true
 # KWin hands out these restricted interfaces only to binaries named by a desktop file (Screenshot portal)
