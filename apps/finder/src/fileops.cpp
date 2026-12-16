@@ -29,6 +29,7 @@
 #include <QGuiApplication>
 #include <QLocale>
 #include <QMimeData>
+#include <QProcess>
 #include <QStandardPaths>
 #include <QStorageInfo>
 #include <QThreadPool>
@@ -361,6 +362,26 @@ void FileOps::copyPaths(const QStringList &urls)
     }
     if (!lines.isEmpty())
         QGuiApplication::clipboard()->setText(lines.join(u'\n'));
+}
+
+bool FileOps::askJarvis(const QStringList &urls)
+{
+    QStringList paths;
+    for (const QString &s : urls) {
+        const QUrl u(s);
+        if (u.isLocalFile())
+            paths.append(u.toLocalFile());
+    }
+    if (paths.isEmpty())
+        return false;
+    // a running Jarvis takes them over D-Bus (org.shelf.Jarvis.AttachFiles); otherwise start it with them
+    auto msg = QDBusMessage::createMethodCall(QStringLiteral("org.shelf.Jarvis"), QStringLiteral("/Jarvis"),
+                                              QStringLiteral("org.shelf.Jarvis"), QStringLiteral("AttachFiles"));
+    msg << paths;
+    const QDBusMessage reply = QDBusConnection::sessionBus().call(msg, QDBus::Block, 1500);
+    if (reply.type() == QDBusMessage::ReplyMessage)
+        return true;
+    return QProcess::startDetached(QStringLiteral("shelf-jarvis"), QStringList{QStringLiteral("--ask-files")} + paths);
 }
 
 // ---------------------------------------------------------------- compress / extract

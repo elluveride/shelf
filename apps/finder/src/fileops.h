@@ -54,6 +54,9 @@ public:
     Q_INVOKABLE void putBack(const QStringList &trashUrls);
     // Option+Cmd+C: the items' paths as text, one per line.
     Q_INVOKABLE void copyPaths(const QStringList &urls);
+    // Ask Jarvis (IDEA.md 7.3): hand the local files to the Jarvis app, attached to a new question; reading them
+    // marks that conversation as holding outside content. Returns false when nothing local was selected.
+    Q_INVOKABLE bool askJarvis(const QStringList &urls);
     // File > Compress: one item -> "name.zip", several -> "Archive.zip" (next to them, first free name);
     // returns the archive URL. Runs on a worker thread; finished("compress", url) when written.
     Q_INVOKABLE QString compress(const QStringList &urls, const QString &dir);

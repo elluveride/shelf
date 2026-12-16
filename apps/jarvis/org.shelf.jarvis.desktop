@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Jarvis
+GenericName=Assistant
+Comment=Your conversations with Jarvis: history, search and pins
+Exec=shelf-jarvis %F
+TryExec=shelf-jarvis
+Icon=jarvis
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.shelf.jarvis
+Categories=Qt;Utility;
+Keywords=siri;assistant;ai;chat;ask;
+MimeType=

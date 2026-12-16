@@ -1,0 +1,76 @@
+import QtQuick
+import ShelfKit
+import ShelfJarvis
+
+// The open conversation: items from the daemon's transcript, following the end while an answer streams.
+// Empty: the Jarvis glyph and what to try (or that the daemon isn't running).
+Item {
+    id: tr
+
+    ListView {
+        id: view
+        objectName: "transcriptView"
+        anchors.fill: parent
+        anchors.topMargin: 0
+        topMargin: Tokens.jarvisAppContentMargin
+        bottomMargin: Tokens.jarvisAppContentMargin
+        spacing: Tokens.jarvisAppMessageGap
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        model: Agent.transcript
+        delegate: ChatItem {
+            required property var modelData
+            required property int index
+            item: modelData
+            itemIndex: index
+            x: Math.max(Tokens.jarvisAppContentMargin, (view.width - width) / 2)
+            width: Math.min(Tokens.jarvisAppContentMaxWidth, view.width - 2 * Tokens.jarvisAppContentMargin)
+        }
+        onCountChanged: Qt.callLater(() => view.positionViewAtEnd())
+        onContentHeightChanged: if (Agent.busy) Qt.callLater(() => view.positionViewAtEnd())
+        footer: Item {
+            width: view.width
+            height: Agent.busy && Agent.status ? Tokens.jarvisAppSectionHeight + Tokens.jarvisAppMessageGap : 0
+            Text {
+                visible: parent.height > 0
+                x: Math.max(Tokens.jarvisAppContentMargin, (view.width - Tokens.jarvisAppContentMaxWidth) / 2)
+                anchors.bottom: parent.bottom
+                text: Agent.status
+                font: Tokens.subheadlineStyleFont
+                color: Tokens.labelSecondary
+            }
+        }
+    }
+
+    Column {   // empty state
+        visible: view.count === 0
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 2 * Tokens.jarvisAppContentMargin, Tokens.jarvisAppContentMaxWidth * 0.7)
+        spacing: Tokens.jarvisAppEmptyGap
+        SFSymbol {
+            anchors.horizontalCenter: parent.horizontalCenter
+            name: "jarvis"; pointSize: Tokens.jarvisAppEmptyGlyph
+            color: Agent.daemonRunning ? Tokens.accent : Tokens.labelTertiary
+        }
+        Text {
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            text: Agent.attachments.length ? qsTr("Ask about %n file(s)", "", Agent.attachments.length) : qsTr("Ask Jarvis anything")
+            font: Tokens.title2StyleEmphasizedFont
+            color: Tokens.labelPrimary
+        }
+        Text {
+            objectName: "emptyDetail"
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            text: !Agent.daemonRunning
+                  ? qsTr("Jarvis starts when you ask. If nothing happens, run systemctl --user start shelf-agent.")
+                  : Agent.attachments.length
+                    ? qsTr("Their contents go to Jarvis with your question. Anything Jarvis then wants to change still asks you first.")
+                    : qsTr("Quick ones run on this computer: timers, volume, Dark Mode, opening apps. Anything that changes files or runs commands asks you first. Hold ⌥Space to talk.")
+            font: Tokens.subheadlineStyleFont
+            color: Tokens.labelSecondary
+        }
+    }
+}
