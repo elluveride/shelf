@@ -87,11 +87,19 @@ Column {
             }
         }
         SettingRow {   // how to install the CLI (never installed for the user)
+            id: installRow
             visible: JarvisSettings.claudeState === "notInstalled"
             label: qsTr("Install Claude Code")
             detail: qsTr("Paste this into Terminal, or install the AUR package “%1”. Then choose Check Again.").arg(JarvisSettings.aurPackage)
+        }
+        Item {   // the command, full width under its row (no separator: part of the row above)
+            visible: installRow.visible
+            width: parent.width
+            height: Tokens.settingsJarvisFieldHeight + Tokens.settingsGroupPadding
             Item {
-                width: Tokens.settingsJarvisCommandFieldWidth
+                id: commandBox
+                x: Tokens.settingsGroupPadding
+                width: parent.width - 3 * Tokens.settingsGroupPadding - copyButton.width
                 height: Tokens.settingsJarvisFieldHeight
                 Rectangle {
                     anchors.fill: parent
@@ -116,6 +124,7 @@ Column {
             PushButton {
                 id: copyButton
                 property bool copied: false
+                anchors { right: parent.right; rightMargin: Tokens.settingsGroupPadding; verticalCenter: commandBox.verticalCenter }
                 text: copied ? qsTr("Copied") : qsTr("Copy")
                 onClicked: { installField.selectAll(); installField.copy(); installField.deselect(); copied = true }
             }
