@@ -2,6 +2,7 @@
 #include <QDBusAbstractAdaptor>
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
+#include <QDBusServiceWatcher>
 #include <QDBusPendingReply>
 #include <QDBusVariant>
 #include <QDBusMessage>
@@ -36,6 +37,10 @@
 #include "windows.h"
 #include "gesturesettle.h"
 #include "assetpaths.h"
+#include "brightness.h"
+#include "keychord.h"
+#include "keysender.h"
+#include "shelf_tokens.h"
 
 static bool s_demo = false;
 
@@ -69,10 +74,27 @@ ShellState::ShellState(QObject *parent)
     : QObject(parent)
 {
     auto bus = QDBusConnection::sessionBus();
-    if (bus.registerService(QStringLiteral("org.shelf.Shell")))
+    // Global shortcuts belong to the ONE shell that owns org.shelf.Shell. kglobalaccel keys actions by component
+    // ("shelf-shell"), not by process: a second shelf-shell on the same bus (CTest's shell-qml-smoke, --grab runs)
+    // re-registered them and, when it quit, its QActions marked the whole component inactive, so the live shell's
+    // Cmd+Space/Cmd+Tab/Cmd+H silently stopped working until it was restarted. A shell that finds the name taken
+    // waits for it to be released (the previous instance exiting during a swap) and takes over then.
+    const bool owner = bus.registerService(QStringLiteral("org.shelf.Shell"));
+    if (owner)
         bus.registerObject(QStringLiteral("/Shell"), this, QDBusConnection::ExportScriptableSlots);
-    else
-        qWarning("org.shelf.Shell already taken; is another shelf-shell running?");
+    else if (!s_demo) {
+        qWarning("org.shelf.Shell already taken; is another shelf-shell running? Waiting for it to quit.");
+        auto *watcher = new QDBusServiceWatcher(QStringLiteral("org.shelf.Shell"), bus,
+                                                QDBusServiceWatcher::WatchForUnregistration, this);
+        connect(watcher, &QDBusServiceWatcher::serviceUnregistered, this, [this, watcher] {
+            auto b = QDBusConnection::sessionBus();
+            if (!b.registerService(QStringLiteral("org.shelf.Shell")))
+                return;
+            watcher->deleteLater();
+            b.registerObject(QStringLiteral("/Shell"), this, QDBusConnection::ExportScriptableSlots);
+            registerShortcuts();
+        });
+    }
     {
         auto *prompt = new QObject(this);   // its own object: /Shell exports scriptable slots only
         new LogoutPromptAdaptor(prompt, this);
@@ -81,7 +103,9 @@ ShellState::ShellState(QObject *parent)
     }
     // KGlobalAccel talks to kglobalaccel synchronously over D-Bus; when the daemon has to be activated (or can't
     // be) each call can block for seconds. Register after the first frames are up so the shell never starts blank.
-    QTimer::singleShot(0, this, [this] {
+    QTimer::singleShot(0, this, [this, owner] {
+        if (!owner)   // a second shell (tests, --grab) never touches the live session's shortcuts
+            return;
         QElapsedTimer t;
         t.start();
         registerShortcuts();
@@ -149,9 +173,27 @@ void ShellState::registerShortcuts()
         // 5.3: Cmd+` walks the front app's windows; Cmd+H hides it; Opt+Cmd+H hides every other app
         {"cycle-windows", "Move focus to next window", QKeySequence(Qt::META | Qt::Key_QuoteLeft), [] { WindowTracker::create(nullptr, nullptr)->cycleAppWindows(false); }},
         {"cycle-windows-reverse", "Move focus to previous window", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_AsciiTilde), [] { WindowTracker::create(nullptr, nullptr)->cycleAppWindows(true); }},
-        {"hide-app", "Hide the front app", QKeySequence(Qt::META | Qt::Key_H), [] {
+        {"hide-app", "Hide the front app", QKeySequence(Qt::META | Qt::Key_H), [this] {
+             if (m_switcher) { Q_EMIT switcherAppKey(QStringLiteral("h")); return; }   // Cmd+Tab, then H: that app
              auto *t = WindowTracker::create(nullptr, nullptr);
              t->hideApp(t->activeAppId());
+         }},
+        // macOS Cmd+Q / Cmd+M work in every app, not only in apps that know Meta chords (keyd sends Meta+Q/M:
+        // Zen, Electron and GTK apps ignored them). Finder has no Quit (macOS).
+        {"quit-app", "Quit the front app", QKeySequence(Qt::META | Qt::Key_Q), [this] {
+             if (m_switcher) { Q_EMIT switcherAppKey(QStringLiteral("q")); return; }
+             auto *t = WindowTracker::create(nullptr, nullptr);
+             if (!t->desktopFocused() && !t->activeAppId().isEmpty() && t->activeAppId() != u"org.shelf.finder")
+                 t->closeApp(t->activeAppId());
+         }},
+        {"minimize-window", "Minimize the front window", QKeySequence(Qt::META | Qt::Key_M), [] {
+             auto *t = WindowTracker::create(nullptr, nullptr);
+             if (!t->desktopFocused())
+                 t->minimizeActive();
+         }},
+        {"force-quit", "Force Quit Applications", QKeySequence(Qt::META | Qt::ALT | Qt::Key_Escape), [this] { Q_EMIT forceQuitRequested(); }},
+        {"screenshot-toolbar", "Screenshot and recording options", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_5), [this] {
+             Q_EMIT launchRequested(QStringLiteral("org.shelf.screenshot"));
          }},
         {"hide-others", "Hide Others", QKeySequence(Qt::META | Qt::ALT | Qt::Key_H), [] { WindowTracker::create(nullptr, nullptr)->hideOthers(); }},
         {"volume-up", "Volume Up", QKeySequence(Qt::Key_VolumeUp), [this] { Q_EMIT mediaKey(QStringLiteral("volume-up")); }},
@@ -235,6 +277,22 @@ void ShellState::setNotificationCenterOpen(bool v)
     Q_EMIT notificationCenterOpenChanged();
 }
 void ShellState::ToggleNotificationCenter() { setNotificationCenterOpen(!m_nc); }
+
+void ShellState::sendKeys(const QString &chord)
+{
+    static KeySender *sender = new KeySender(qApp);
+    if (KeyChord::parse(chord).isEmpty()) {
+        qWarning("sendKeys: unknown chord %s", qPrintable(chord));
+        return;
+    }
+    // the dropdown held the keyboard and KWin activates nothing when it lets go: hand the front window its focus
+    // back, then type once the activation has landed
+    WindowTracker::create(nullptr, nullptr)->refocusActive();
+    QTimer::singleShot(int(shelf::tokens::menuKeys_delayMs), this, [chord] {
+        if (!sender->send(chord))
+            qWarning("sendKeys: KWin offers no fake input; %s not sent", qPrintable(chord));
+    });
+}
 
 void ShellState::kwinShortcut(const QString &name) const
 {
@@ -446,6 +504,40 @@ SystemStatus::SystemStatus(QObject *parent)
     connect(&m_timer, &QTimer::timeout, this, &SystemStatus::refresh);
     m_timer.start();
     QTimer::singleShot(0, this, &SystemStatus::refresh);  // off the startup path (PATH lookups + process spawns)
+    m_dimApply.setSingleShot(true);
+    m_dimApply.setInterval(60);
+    connect(&m_dimApply, &QTimer::timeout, this, &SystemStatus::applyBrightness);
+    QTimer::singleShot(0, this, &SystemStatus::probeBrightness);
+}
+
+void SystemStatus::probeBrightness()
+{
+    runAsync(QStringLiteral("kscreen-doctor"), {QStringLiteral("-j")}, [this](const QString &out) {
+        const Brightness::Outputs b = Brightness::parseKScreen(out.toUtf8());
+        m_dimOutputs = b.names;
+        if (b.value >= 0) {
+            m_brightness = b.value;
+            Q_EMIT changed();
+            return;
+        }
+        runAsync(QStringLiteral("brightnessctl"), {QStringLiteral("--class=backlight"), QStringLiteral("-m")}, [this](const QString &o) {
+            const QStringList f = o.trimmed().split(u',');   // device,class,current,percent,max
+            m_backlight = f.size() > 3 && f[1] == u"backlight";
+            if (m_backlight) {
+                m_brightness = f[3].chopped(1).toDouble() / 100.0;
+                Q_EMIT changed();
+            }
+        });
+    });
+}
+
+void SystemStatus::applyBrightness()
+{
+    if (!m_dimOutputs.isEmpty())
+        runAsync(QStringLiteral("kscreen-doctor"), Brightness::kscreenArgs(m_dimOutputs, m_brightness), nullptr);
+    else if (m_backlight)
+        runAsync(QStringLiteral("brightnessctl"), {QStringLiteral("--class=backlight"), QStringLiteral("set"),
+                                                   QString::number(int(m_brightness * 100)) + u'%'}, nullptr);
 }
 
 void SystemStatus::runAsync(const QString &program, const QStringList &args, std::function<void(const QString &)> done)
@@ -564,8 +656,7 @@ void SystemStatus::setBrightness(qreal v)
 {
     m_brightness = std::clamp(v, 0.0, 1.0);
     Q_EMIT changed();
-    // Internal panels via brightnessctl; external monitors via ddcutil come with the PowerDevil backend (M2).
-    runAsync(QStringLiteral("brightnessctl"), {QStringLiteral("set"), QString::number(int(m_brightness * 100)) + u'%'}, nullptr);
+    m_dimApply.start();
 }
 
 void ShellState::publishWallpaper(const QUrl &url)
@@ -660,6 +751,14 @@ void ShellState::openLocation(const QString &url) const
         return;
     if (!QProcess::startDetached(QStringLiteral("xdg-open"), {url}))
         QProcess::startDetached(QStringLiteral("gio"), {QStringLiteral("open"), url});
+}
+
+void ShellState::revealFile(const QString &url) const
+{
+    if (!QStandardPaths::findExecutable(QStringLiteral("shelf-finder")).isEmpty()
+        && QProcess::startDetached(QStringLiteral("shelf-finder"), {QStringLiteral("--select"), url}))
+        return;
+    openLocation(QUrl(url).adjusted(QUrl::RemoveFilename).toString());
 }
 
 void ShellState::commitSession()

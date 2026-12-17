@@ -31,7 +31,9 @@ Column {
         Repeater {
             model: [
                 { id: "apps", label: qsTr("Applications"), icon: "app.store", tint: "blue" },
-                { id: "calculator", label: qsTr("Calculator"), icon: "calculator", tint: "grey" },
+                { id: "calculator", label: qsTr("Calculator & Conversions"), icon: "calculator", tint: "grey" },
+                { id: "files", label: qsTr("Documents & Folders"), icon: "folder", tint: "blue" },
+                { id: "web", label: qsTr("Search the Web"), icon: "globe", tint: "blue" },
                 { id: "jarvis", label: qsTr("Ask Jarvis"), icon: "jarvis", tint: "indigo" }
             ]
             SettingRow {

@@ -58,6 +58,13 @@ public:
     Q_INVOKABLE bool activateWindow(const QString &uuid);
     Q_INVOKABLE void minimizeActive();
     Q_INVOKABLE void closeActive();
+    // Force Quit (Opt+Cmd+Esc): SIGKILL every process owning one of the app's windows (never the shell itself)
+    Q_INVOKABLE void forceQuitApp(const QString &appId);
+    // Window menu > Zoom ("maximized") and View > Enter Full Screen ("fullscreen") for the front window
+    Q_INVOKABLE void toggleActiveState(const QString &which);
+    // Give the keyboard back to the front window after a shell surface (an open menu) took it: KWin leaves no
+    // window active when an exclusive-keyboard layer surface unmaps, so fallback menu keys went nowhere.
+    Q_INVOKABLE void refocusActive();
     // Hide (Cmd+H, IDEA.md 5.3): the app's windows go away at once (no Genie) and come back together, also without
     // animation, when the app is activated again (Dock, Cmd+Tab, Spotlight). shelf-glass does the instant
     // minimize/unminimize (org.shelf.Glass.HideWindows); without it they are minimized normally. Hidden windows are

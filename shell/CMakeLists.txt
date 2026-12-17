@@ -26,6 +26,10 @@ qt_add_qml_module(shelf-shell
         backend/recentitems.h backend/recentitems.cpp
         backend/docklayout.h backend/docklayout.cpp
         backend/windowthumbs.h backend/windowthumbs.cpp
+        backend/keysender.h backend/keysender.cpp backend/keychord.h backend/keychord.cpp
+        backend/brightness.h backend/brightness.cpp
+        backend/filesearch.h backend/filesearch.cpp
+        backend/controldetails.h backend/controldetails.cpp
     QML_FILES
         Main.qml PanelMotion.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
@@ -37,18 +41,18 @@ qt_add_qml_module(shelf-shell
         menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js
         dock/Dock.qml dock/DockItem.qml dock/FileIcon.qml dock/DocIcon.qml dock/StackPile.qml dock/StackPopup.qml dock/DockSeparator.qml
         spotlight/Spotlight.qml spotlight/SearchPill.qml spotlight/GlassPanel.qml spotlight/Calculator.js
-        spotlight/AnswerCard.qml spotlight/SiriRim.qml
+        spotlight/Conversions.js spotlight/AnswerCard.qml spotlight/SiriRim.qml
         voice/VoicePill.qml jarvis/WritePanel.qml
         controlcenter/ControlCenter.qml controlcenter/CCTile.qml controlcenter/CCWide.qml
         controlcenter/CCCircle.qml controlcenter/CCSlider.qml controlcenter/NowPlaying.qml
-        controlcenter/CCControl.qml controlcenter/CCGallery.qml
+        controlcenter/CCControl.qml controlcenter/CCGallery.qml controlcenter/CCDetail.qml
         notifications/NotificationCard.qml notifications/Banners.qml notifications/NotificationCenter.qml
         notifications/NotificationGroup.qml notifications/ClearButton.qml
         hud/Hud.qml
         switcher/Switcher.qml
         apps/AppsView.qml apps/AppCell.qml
         screenshot/RegionSelector.qml screenshot/Thumbnail.qml
-        session/SessionDialog.qml
+        session/SessionDialog.qml session/ForceQuit.qml
 )
 # --demo Weather data (a recorded Open-Meteo response; WeatherService::useDemoData)
 set_source_files_properties(tests/data/open-meteo-forecast-phoenix.json PROPERTIES QT_RESOURCE_ALIAS weather-demo.json)
@@ -57,7 +61,7 @@ enable_language(C)   # wayland-scanner's private-code is C
 find_package(Qt6 REQUIRED COMPONENTS WaylandClient WaylandClientPrivate)
 find_package(PlasmaWaylandProtocols REQUIRED)
 qt6_generate_wayland_protocol_client_sources(shelf-shell
-    FILES ${PLASMA_WAYLAND_PROTOCOLS_DIR}/plasma-window-management.xml)
+    FILES ${PLASMA_WAYLAND_PROTOCOLS_DIR}/plasma-window-management.xml ${PLASMA_WAYLAND_PROTOCOLS_DIR}/fake-input.xml)
 find_package(KF6GlobalAccel REQUIRED)
 find_package(KF6WindowSystem REQUIRED)
 find_package(KF6Screen REQUIRED)
@@ -77,6 +81,29 @@ install(FILES org.shelf.shell.desktop DESTINATION ${KDE_INSTALL_APPDIR})
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     add_executable(tst_apps tests/tst_apps.cpp backend/apps.cpp)
+    add_executable(tst_controldetails tests/tst_controldetails.cpp backend/controldetails.cpp)
+    target_include_directories(tst_controldetails PRIVATE backend ${SHELF_GEN_DIR}/cpp)
+    add_dependencies(tst_controldetails shelf_tokens)
+    set_target_properties(tst_controldetails PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_controldetails PRIVATE Qt6::Test Qt6::Qml)
+    add_test(NAME shell-controldetails COMMAND tst_controldetails)
+    add_executable(tst_filesearch tests/tst_filesearch.cpp backend/filesearch.cpp)
+    target_include_directories(tst_filesearch PRIVATE backend)
+    set_target_properties(tst_filesearch PROPERTIES AUTOMOC ON)
+    target_include_directories(tst_filesearch PRIVATE ${SHELF_GEN_DIR}/cpp)
+    add_dependencies(tst_filesearch shelf_tokens)
+    target_link_libraries(tst_filesearch PRIVATE Qt6::Test Qt6::Qml)
+    add_test(NAME shell-filesearch COMMAND tst_filesearch)
+    add_executable(tst_brightness tests/tst_brightness.cpp backend/brightness.cpp)
+    target_include_directories(tst_brightness PRIVATE backend)
+    set_target_properties(tst_brightness PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_brightness PRIVATE Qt6::Test)
+    add_test(NAME shell-brightness COMMAND tst_brightness)
+    add_executable(tst_keychord tests/tst_keychord.cpp backend/keychord.cpp)
+    target_include_directories(tst_keychord PRIVATE backend)
+    set_target_properties(tst_keychord PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_keychord PRIVATE Qt6::Test)
+    add_test(NAME shell-keychord COMMAND tst_keychord)
     add_executable(tst_appmenu tests/tst_appmenu.cpp backend/appmenu.cpp)
     target_include_directories(tst_appmenu PRIVATE backend)
     set_target_properties(tst_appmenu PROPERTIES AUTOMOC ON)

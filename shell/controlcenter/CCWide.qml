@@ -13,7 +13,9 @@ Item {
     property int titleLines: 1   // generic controls (Recognize Music) wrap their title instead of eliding
     property color ink: Tokens.ccLabel
     property color ink2: Tokens.ccLabel
+    property bool hasDetail: false   // the label area opens the module's detail (Wi-Fi networks, Bluetooth devices)
     signal toggled()
+    signal detailRequested()
 
     Rectangle {
         id: circle
@@ -22,6 +24,11 @@ Item {
         color: m.on ? "white" : Tokens.ccOffCircle
         SFSymbol { anchors.centerIn: parent; name: m.symbol; pointSize: Tokens.controlCenterWideGlyph; color: m.on ? Tokens.accent : m.ink }
         MouseArea { anchors.fill: parent; onClicked: m.toggled() }
+    }
+    MouseArea {   // everything right of the icon circle
+        anchors { left: circle.right; right: parent.right; top: parent.top; bottom: parent.bottom }
+        enabled: m.hasDetail
+        onClicked: m.detailRequested()
     }
     Column {
         anchors { left: circle.right; leftMargin: Tokens.controlCenterWideTitleGap; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }

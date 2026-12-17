@@ -334,12 +334,14 @@ QVariantMap AppsModel::forAppId(const QString &appId) const
     return {};
 }
 
-bool AppsModel::launch(const QString &id)
+bool AppsModel::launch(const QString &id, const QStringList &extraArgs)
 {
     for (const AppEntry &e : std::as_const(m_apps)) {
         if (e.id != id)
             continue;
         QStringList args = execArgs(e.exec);
+        if (!args.isEmpty())
+            args += extraArgs;
         if (args.isEmpty())
             return false;
         if (!hasExecutable(args.first())) {
@@ -374,6 +376,71 @@ bool AppsModel::launch(const QString &id)
         return true;
     }
     return false;
+}
+
+static QString autostartDir()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/autostart");
+}
+
+bool AppsModel::autostartEnabled(const QString &dir, const QString &id)
+{
+    QFile f(dir + u'/' + id + QStringLiteral(".desktop"));
+    if (!f.open(QIODevice::ReadOnly))
+        return false;
+    for (const QByteArray &raw : f.readAll().split('\n')) {
+        const QByteArray line = raw.trimmed();
+        if (line == "Hidden=true" || line == "X-GNOME-Autostart-enabled=false")
+            return false;
+    }
+    return true;
+}
+
+bool AppsModel::writeAutostart(const QString &dir, const QString &id, const QString &desktopFile, bool on)
+{
+    const QString target = dir + u'/' + id + QStringLiteral(".desktop");
+    if (!on) {
+        QFile f(target);
+        if (!f.open(QIODevice::ReadOnly))
+            return true;   // nothing to turn off
+        const bool ours = f.readAll().contains("\nX-Shelf-OpenAtLogin=true");
+        f.close();
+        return ours && QFile::remove(target);   // someone else's login item stays as it is
+    }
+    if (autostartEnabled(dir, id))
+        return true;
+    QFile src(desktopFile);
+    if (!src.open(QIODevice::ReadOnly) || !QDir().mkpath(dir))
+        return false;
+    QByteArray data = src.readAll();
+    if (!data.endsWith('\n'))
+        data += '\n';
+    // the key goes into [Desktop Entry] (the first group), before any [Desktop Action ...] group
+    const qsizetype action = data.indexOf("\n[Desktop Action");
+    const QByteArray mark = "X-Shelf-OpenAtLogin=true\n";
+    if (action >= 0)
+        data.insert(action + 1, mark);
+    else
+        data += mark;
+    QFile out(target);
+    if (QFile::exists(target))
+        QFile::remove(target);   // a disabled (Hidden=true) copy: replaced by an enabled one
+    return out.open(QIODevice::WriteOnly) && out.write(data) == data.size();
+}
+
+QString AppsModel::desktopFilePath(const QString &id) const
+{
+    return QStandardPaths::locate(QStandardPaths::ApplicationsLocation, id + QStringLiteral(".desktop"));
+}
+
+bool AppsModel::opensAtLogin(const QString &id) const { return autostartEnabled(autostartDir(), id); }
+
+bool AppsModel::setOpenAtLogin(const QString &id, bool on)
+{
+    const QString file = desktopFilePath(id);
+    if (on && file.isEmpty())
+        return false;
+    return writeAutostart(autostartDir(), id, file, on);
 }
 
 QProcessEnvironment AppsModel::launchEnvironment(const QProcessEnvironment &base, const QString &token)

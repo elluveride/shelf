@@ -14,6 +14,7 @@ Item {
     property color ink: Tokens.ccLabel
     property color ink2: ink   // unused; kept for the HUD, which shares this module
     signal moved(real v)
+    signal buttonClicked()   // Sound's AirPlay button: the output list
     readonly property real cy: Tokens.controlCenterSliderTrackY
 
     Text { x: Tokens.controlCenterSliderTitleX; y: Tokens.controlCenterSliderTitleY; text: m.title; font: Tokens.bodyStyleEmphasizedFont; color: m.ink }
@@ -50,5 +51,6 @@ Item {
         width: visible ? Tokens.controlCenterAirplayButton : 0; height: Tokens.controlCenterAirplayButton; radius: height / 2
         color: Tokens.ccAirplay
         SFSymbol { anchors.centerIn: parent; name: m.button || "airplayaudio"; pointSize: Tokens.controlCenterAirplayGlyph; color: m.ink }
+        MouseArea { anchors.fill: parent; onClicked: m.buttonClicked() }
     }
 }

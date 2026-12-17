@@ -3,6 +3,7 @@ import QtQuick.Window
 import ShelfKit
 import ShelfShell
 import "Calculator.js" as Calc
+import "Conversions.js" as Conv
 
 // Spotlight, "Search or Ask" (IDEA.md 5.4), Golden Gate layout (SPEC-spotlight-apps.md 1): a near-black search
 // pill and, 11pt below it, a separate medium-tint results panel (r36) that is only there when it has content.
@@ -30,17 +31,27 @@ Window {
     // becomes Jarvis's answer card; the pill then takes follow-ups.
     readonly property bool asking: Jarvis.cardOpen
     readonly property var calc: Calc.evaluate(query)
+    readonly property var conversion: calc === null ? Conv.convert(query) : null
+    onQueryChanged: FileSearch.search(off.includes("files") || asking ? "" : query)
     // Settings > Spotlight > Search results: kinds the user switched off (apps, calculator, jarvis)
     readonly property var off: ShellSettings.spotlightDisabled
     readonly property var results: {
         if (asking) return []
         if (!typed) return category ? [] : scopes
         const out = []
-        if (calc !== null && !off.includes("calculator")) out.push({ kind: "calc", name: Calc.format(calc), detail: "Calculator \u00b7 " + query.trim() + " =" })
+        if (category === "" && calc !== null && !off.includes("calculator")) out.push({ kind: "calc", name: Calc.format(calc), detail: "Calculator \u00b7 " + query.trim() + " =" })
+        if (category === "" && conversion && !off.includes("calculator"))
+            out.push({ kind: "calc", name: conversion.text, detail: conversion.detail })
         if ((category === "" || category === "apps") && !off.includes("apps"))
-            for (const a of AppsModel.search(query, 6))
+            for (const a of AppsModel.search(query, category === "apps" ? 12 : 6))
                 out.push({ kind: "app", name: a.name, icon: a.icon, appId: a.appId,
                            detail: ["Application", a.category, a.comment].filter((s) => !!s).join(" \u00b7 ") })
+        // Baloo file hits answer an older query for a moment while typing: only show the ones for this text
+        if ((category === "" || category === "files") && !off.includes("files") && FileSearch.query === query.trim())
+            for (const f of FileSearch.results)
+                out.push({ kind: "file", name: f.name, url: f.url, folder: f.folder, isImage: f.isImage, detail: f.detail })
+        if (category === "" && !off.includes("web"))
+            out.push({ kind: "web", name: query.trim(), detail: qsTr("Search the Web") })
         if (category === "" && !off.includes("jarvis"))
             out.push({ kind: "ask", name: query.trim(), detail: "Ask Jarvis" })
         return out
@@ -95,6 +106,8 @@ Window {
         if (r.kind === "category") { category = r.cat; return }
         if (r.kind === "app") AppsModel.launch(r.appId)
         else if (r.kind === "calc") { clip.text = r.name; clip.selectAll(); clip.copy() }
+        else if (r.kind === "file") FileSearch.open(r.url)
+        else if (r.kind === "web") Qt.openUrlExternally("https://www.google.com/search?q=" + encodeURIComponent(r.name))   // Safari's default engine
         else if (r.kind === "ask") { askJarvis(r.name); return }
         ShellState.spotlightOpen = false
     }
@@ -149,6 +162,12 @@ Window {
                 e.accepted = true
             } else if (e.key === Qt.Key_Up) { sp.current = Math.max(0, sp.current - 1); e.accepted = true }
             else if (e.key === Qt.Key_Down) { sp.current = Math.min(sp.results.length - 1, sp.current + 1); e.accepted = true }
+            else if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && (e.modifiers & Qt.MetaModifier)
+                     && sp.results[sp.current] && sp.results[sp.current].kind === "file") {   // Cmd+Return: Show in Finder
+                FileSearch.reveal(sp.results[sp.current].url)
+                ShellState.spotlightOpen = false
+                e.accepted = true
+            }
             else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { sp.activate(sp.current); e.accepted = true }
             else if (e.key === Qt.Key_Backspace && !pill.text && sp.category) { sp.category = ""; e.accepted = true }
             else if ((e.modifiers & Qt.MetaModifier) && e.key >= Qt.Key_1 && e.key <= Qt.Key_4) {
@@ -244,10 +263,21 @@ Window {
                         name: r.modelData.kind === "app" ? r.modelData.icon : ""
                         size: Tokens.spotlightRowIcon
                     }
+                    Loader {   // files: folder icon, image thumbnail or document sheet, as Finder draws them
+                        anchors.centerIn: parent
+                        active: r.modelData.kind === "file"
+                        sourceComponent: FileIcon {
+                            url: r.modelData.url
+                            iconName: r.modelData.folder ? "folder" : ""
+                            isImage: !!r.modelData.isImage
+                            fileName: r.modelData.name
+                            size: Tokens.spotlightRowIcon
+                        }
+                    }
                     SFSymbol {
                         anchors.centerIn: parent
-                        visible: r.modelData.kind === "category" || r.modelData.kind === "ask"
-                        name: r.modelData.kind === "ask" ? "jarvis" : (r.modelData.symbol || "")
+                        visible: r.modelData.kind === "category" || r.modelData.kind === "ask" || r.modelData.kind === "web"
+                        name: r.modelData.kind === "ask" ? "jarvis" : r.modelData.kind === "web" ? "globe" : (r.modelData.symbol || "")
                         color: r.modelData.kind === "ask" ? "white" : sp.ink2
                         pointSize: r.modelData.kind === "ask" ? Tokens.spotlightAskGlyphSize : Tokens.spotlightRowGlyphSize
                     }

@@ -109,6 +109,7 @@ endif()
 find_program(NODE_EXECUTABLE node)
 if(NODE_EXECUTABLE)
     add_test(NAME spotlight-calculator COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/tests/calculator.test.mjs)
+    add_test(NAME spotlight-conversions COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/tests/conversions.test.mjs)
     add_test(NAME screenshot-region-geometry COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/apps/screenshot/tests/region-geometry.test.mjs)
 endif()
 

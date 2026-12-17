@@ -9,6 +9,10 @@
 #include <QDBusPendingReply>
 
 #include <QGuiApplication>
+#include <QSet>
+
+#include <csignal>
+#include <sys/types.h>
 #include <qpa/qplatformwindow_p.h>
 
 // QML may construct the singleton itself instead of calling create(), so the first instance registers here and
@@ -301,6 +305,32 @@ void WindowTracker::closeActive()
 {
     if (m_active)
         m_active->close();
+}
+
+void WindowTracker::toggleActiveState(const QString &which)
+{
+    if (!m_active)
+        return;
+    const quint32 flag = which == u"fullscreen" ? ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_FULLSCREEN
+                       : which == u"maximized"  ? ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_MAXIMIZED : 0;
+    if (flag)
+        m_active->set_state(flag, (m_active->state & flag) ? 0 : flag);
+}
+
+void WindowTracker::refocusActive()
+{
+    if (m_active && !m_desktopFocused)
+        m_active->activate();
+}
+
+void WindowTracker::forceQuitApp(const QString &appId)
+{
+    QSet<quint32> pids;
+    for (PlasmaWindow *w : std::as_const(m_windows))
+        if (w->appId == appId && w->pid > 1 && qint64(w->pid) != QCoreApplication::applicationPid())
+            pids.insert(w->pid);
+    for (quint32 pid : std::as_const(pids))
+        ::kill(pid_t(pid), SIGKILL);
 }
 
 static QDBusMessage glassCall(const QString &method, const QStringList &uuids)
