@@ -136,6 +136,9 @@ Window {
         else if (it.action.startsWith("launch:")) AppsModel.launch(arg)
         else if (it.action.startsWith("openfile:")) Qt.openUrlExternally(arg)   // Recent Items documents
         else if (it.action === "recent:clear") RecentItems.clear()
+        else if (it.action.startsWith("login-on:")) AppsModel.setOpenAtLogin(arg, true)
+        else if (it.action.startsWith("login-off:")) AppsModel.setOpenAtLogin(arg, false)
+        else if (it.action.startsWith("reveal-app:")) ShellState.revealFile("file://" + AppsModel.desktopFilePath(arg))
         else if (it.action.startsWith("pin:")) ShellSettings.pin(arg)
         else if (it.action.startsWith("unpin:")) ShellSettings.unpin(arg)
         else if (it.action.startsWith("quit-app:")) WindowTracker.closeApp(arg)

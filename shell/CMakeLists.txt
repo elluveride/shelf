@@ -29,6 +29,7 @@ qt_add_qml_module(shelf-shell
         backend/keysender.h backend/keysender.cpp backend/keychord.h backend/keychord.cpp
         backend/brightness.h backend/brightness.cpp
         backend/filesearch.h backend/filesearch.cpp
+        backend/controldetails.h backend/controldetails.cpp
     QML_FILES
         Main.qml PanelMotion.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
@@ -44,7 +45,7 @@ qt_add_qml_module(shelf-shell
         voice/VoicePill.qml jarvis/WritePanel.qml
         controlcenter/ControlCenter.qml controlcenter/CCTile.qml controlcenter/CCWide.qml
         controlcenter/CCCircle.qml controlcenter/CCSlider.qml controlcenter/NowPlaying.qml
-        controlcenter/CCControl.qml controlcenter/CCGallery.qml
+        controlcenter/CCControl.qml controlcenter/CCGallery.qml controlcenter/CCDetail.qml
         notifications/NotificationCard.qml notifications/Banners.qml notifications/NotificationCenter.qml
         notifications/NotificationGroup.qml notifications/ClearButton.qml
         hud/Hud.qml
@@ -79,6 +80,12 @@ install(FILES org.shelf.shell.desktop DESTINATION ${KDE_INSTALL_APPDIR})
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     add_executable(tst_apps tests/tst_apps.cpp backend/apps.cpp)
+    add_executable(tst_controldetails tests/tst_controldetails.cpp backend/controldetails.cpp)
+    target_include_directories(tst_controldetails PRIVATE backend ${SHELF_GEN_DIR}/cpp)
+    add_dependencies(tst_controldetails shelf_tokens)
+    set_target_properties(tst_controldetails PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_controldetails PRIVATE Qt6::Test Qt6::Qml)
+    add_test(NAME shell-controldetails COMMAND tst_controldetails)
     add_executable(tst_filesearch tests/tst_filesearch.cpp backend/filesearch.cpp)
     target_include_directories(tst_filesearch PRIVATE backend)
     set_target_properties(tst_filesearch PROPERTIES AUTOMOC ON)

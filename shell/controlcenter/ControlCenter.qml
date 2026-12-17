@@ -44,11 +44,18 @@ Window {
         inRole: "popover"
         scaleFrom: Tokens.popoverScaleFrom
         origin: Qt.point(grid.width, 0)
-        onOpenChanged: if (open) keys.forceActiveFocus(); else CCLayout.editing = false
+        onOpenChanged: if (open) keys.forceActiveFocus(); else { CCLayout.editing = false; ControlDetails.open = "" }
     }
     onVisibleChanged: if (visible) { syncBlur(); keys.forceActiveFocus() }
+    readonly property bool detailOpen: ControlDetails.open !== ""
+    onDetailOpenChanged: Qt.callLater(syncBlur)
     function syncBlur() {
         const rects = []
+        if (detailOpen) {
+            rects.push(Qt.rect(detail.x, detail.y, detail.width, detail.height))
+            LayerShell.setBlurRects(cc, rects)
+            return
+        }
         for (let i = 0; i < grid.children.length; ++i) {
             const t = grid.children[i]
             if (t.isTile && t.visible) rects.push(Qt.rect(grid.x + t.x + (t.dragX || 0), grid.y + t.y + (t.dragY || 0), t.width, t.height))
@@ -82,15 +89,32 @@ Window {
             && cy > grid.y - step / 2 && cy < grid.y + (CCLayout.usedRows + Tokens.controlCenterEditEmptyRows) * step + step / 2
     }
 
-    MouseArea { anchors.fill: parent; onPressed: ShellState.controlCenterOpen = false }
+    // outside a module's detail: back to the grid first (macOS), then closed
+    MouseArea { anchors.fill: parent; onPressed: if (cc.detailOpen) ControlDetails.open = ""; else ShellState.controlCenterOpen = false }
     Item {
         id: keys
         focus: true
-        Keys.onEscapePressed: if (cc.editing) CCLayout.editing = false; else ShellState.controlCenterOpen = false
+        Keys.onEscapePressed: if (cc.detailOpen) ControlDetails.open = ""; else if (cc.editing) CCLayout.editing = false; else ShellState.controlCenterOpen = false
+    }
+
+    CCDetail {
+        id: detail
+        visible: cc.detailOpen
+        x: grid.x; y: grid.y
+        ink: cc.ink; ink2: cc.ink2
+        onHeightChanged: Qt.callLater(cc.syncBlur)
+        Rectangle { anchors.fill: parent; radius: Tokens.ccDetailRadius; z: -1
+                    color: Tokens.reduceTransparency ? Tokens.ccReducedFill : Tokens.ccVeil }
+        GlassRim {
+            anchors.fill: parent; radius: Tokens.ccDetailRadius; z: -1
+            lightX: 0; lightY: -1; rimWidth: Tokens.controlCenterRimWidth * 2; glowWidth: 1; base: 0.0; strength: 1.0; glow: 0.0
+            color: Tokens.ccRim
+        }
     }
 
     Item {
         id: grid
+        visible: !cc.detailOpen
         width: Tokens.controlCenterColumns * cc.step - Tokens.controlCenterGap
         height: (CCLayout.usedRows + (cc.editing ? Tokens.controlCenterEditEmptyRows : 1)) * cc.step
         x: cc.width - width - Tokens.controlCenterRightMargin
@@ -125,7 +149,10 @@ Window {
                 controlId: modelData.id
                 col: modelData.col; row: modelData.row; cols: modelData.cols; rows: modelData.rows
                 editing: cc.editing
-                CCControl { controlId: tile.controlId; ink: cc.ink; ink2: cc.ink2 }
+                CCControl {
+                    controlId: tile.controlId; ink: cc.ink; ink2: cc.ink2
+                    onDetailRequested: (kind) => { if (!cc.editing) ControlDetails.open = kind }
+                }
                 onRemoveRequested: { const id = controlId; Qt.callLater(() => CCLayout.remove(id)) }
                 onDragMoved: {
                     cc.dropTarget = cc.snapTarget(controlId, grid.x + x + dragX, grid.y + y + dragY, cols, rows)

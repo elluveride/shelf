@@ -162,6 +162,14 @@ Window {
         StatusButton {
             host: bar
             visible: !ShellSettings.menuBarHidden.includes("wifi")
+            // macOS: the Wi-Fi menu (networks + Wi-Fi Settings…) = Control Center's Wi-Fi module opened up
+            active: ShellState.controlCenterOpen && ControlDetails.open === "wifi"
+            onClicked: {
+                if (ShellState.controlCenterOpen && ControlDetails.open === "wifi") { ShellState.controlCenterOpen = false; return }
+                ShellState.CloseAll()
+                ShellState.controlCenterOpen = true
+                ControlDetails.open = "wifi"
+            }
             SFSymbol {
                 anchors.centerIn: parent
                 name: SystemStatus.ethernet && !SystemStatus.wifiSsid ? "cable.connector"

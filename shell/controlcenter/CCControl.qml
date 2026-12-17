@@ -14,6 +14,7 @@ Item {
     property color ink: Tokens.ccLabel
     property color ink2: Tokens.ccLabelSecondary
     enabled: !preview
+    signal detailRequested(string kind)
 
     Loader {
         anchors.fill: parent
@@ -45,6 +46,7 @@ Item {
             subtitle: SystemStatus.wifiSsid || (SystemStatus.wifiEnabled ? "Not Connected" : "Off")
             on: SystemStatus.wifiEnabled; ink: m.ink; ink2: m.ink2
             onToggled: SystemStatus.setWifiEnabled(!SystemStatus.wifiEnabled)
+            hasDetail: !m.preview; onDetailRequested: m.detailRequested("wifi")
         }
     }
     Component {
@@ -53,6 +55,7 @@ Item {
             symbol: "bluetooth"; title: "Bluetooth"; subtitle: SystemStatus.bluetoothOn ? "On" : "Off"
             on: SystemStatus.bluetoothOn; ink: m.ink; ink2: m.ink2
             onToggled: SystemStatus.setBluetoothOn(!SystemStatus.bluetoothOn)
+            hasDetail: !m.preview; onDetailRequested: m.detailRequested("bluetooth")
         }
     }
     Component {
@@ -67,6 +70,7 @@ Item {
             on: ShellSettings.doNotDisturbActive
             subtitle: ShellSettings.doNotDisturbActive ? "Do Not Disturb" : ""
             onToggled: ShellSettings.doNotDisturb = !ShellSettings.doNotDisturb
+            hasDetail: !m.preview; onDetailRequested: m.detailRequested("focus")
         }
     }
     Component {
@@ -89,6 +93,7 @@ Item {
         CCSlider {
             title: "Sound"; leading: "speaker.fill"; trailing: "speaker.wave.3.fill"; button: "airplayaudio"; ink: m.ink
             value: SystemStatus.volume; onMoved: (v) => SystemStatus.setVolume(v)
+            onButtonClicked: m.detailRequested("sound")
         }
     }
     Component {

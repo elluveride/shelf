@@ -164,7 +164,18 @@ Window {
     }
     readonly property bool showRecents: ShellSettings.dockShowRecents
     // the section after the pinned apps (DockLayout: running unpinned apps, plus recently quit ones up to 3)
-    readonly property var recentIds: DockLayout.recentSection(ShellSettings.dockRecents, runningIds, pinned, showRecents)
+    // Only ids that name an installed app count: test windows (org.qt-project.qml) and app ids recorded before they
+    // mapped to their desktop entry (com.nousresearch.hermes -> hermes-desktop) must never take a recents slot.
+    function knownApps(ids) {
+        AppsModel.count  // re-evaluate on reload
+        const out = []
+        for (const id of ids) {
+            const a = AppsModel.get(id).appId ? AppsModel.get(id) : AppsModel.forAppId(id)
+            if (a && a.appId && !out.includes(a.appId)) out.push(a.appId)
+        }
+        return out
+    }
+    readonly property var recentIds: DockLayout.recentSection(knownApps(ShellSettings.dockRecents), runningIds, pinned, showRecents)
     readonly property var pinnedItems: {
         AppsModel.count  // re-evaluate on reload
         const out = []
@@ -199,12 +210,14 @@ Window {
 
     // ---- recent apps: the main-screen Dock records launches of unpinned apps (ShellSettings.dockRecents)
     property var lastRunning: []
-    onRunningIdsChanged: noteRecents()
-    onPrimaryChanged: noteRecents()
+    // deferred: runningIds is first evaluated inside the recentIds binding, and writing dockRecents from its change
+    // handler right then made recentIds depend on itself ("Binding loop detected for property recentIds")
+    onRunningIdsChanged: Qt.callLater(noteRecents)
+    onPrimaryChanged: Qt.callLater(noteRecents)
     function noteRecents() {
         if (!primary) return
-        const ids = runningIds.filter((id) => id !== "org.shelf.finder")
-        const next = DockLayout.noteRunning(ShellSettings.dockRecents, lastRunning, ids, pinned)
+        const ids = runningIds.filter((id) => id !== "org.shelf.finder" && AppsModel.get(id).appId)
+        const next = DockLayout.noteRunning(knownApps(ShellSettings.dockRecents), lastRunning, ids, pinned)
         if (JSON.stringify(next) !== JSON.stringify(ShellSettings.dockRecents)) ShellSettings.dockRecents = next
         lastRunning = ids
     }
@@ -281,9 +294,11 @@ Window {
         items.push({ text: "Options", submenu: true, children: [
             { text: "Keep in Dock", checked: item.pinned,
               action: (item.pinned ? "unpin:" : "pin:") + a.appId, disabled: a.appId === "org.shelf.finder" },
-            { text: "Open at Login", disabled: true },
+            { text: "Open at Login", checked: AppsModel.opensAtLogin(a.appId),
+              action: (AppsModel.opensAtLogin(a.appId) ? "login-off:" : "login-on:") + a.appId,
+              disabled: a.appId === "org.shelf.finder" || !AppsModel.desktopFilePath(a.appId) },
             { separator: true },
-            { text: "Show in Finder", disabled: true } ] })
+            { text: "Show in Finder", action: "reveal-app:" + a.appId, disabled: !AppsModel.desktopFilePath(a.appId) } ] })
         items.push({ separator: true })
         if (run && run.wlId) {
             items.push({ text: "Show All Windows", action: "activate-app:" + run.wlId })

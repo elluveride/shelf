@@ -55,6 +55,14 @@ public:
     // extraArgs go after the Exec= arguments (Apple menu > About This Computer: Settings --pane general/about)
     Q_INVOKABLE bool launch(const QString &id, const QStringList &extraArgs = {});
     Q_INVOKABLE void reload();
+    // Dock > Options > Open at Login: an XDG autostart entry (~/.config/autostart/<id>.desktop, a copy of the app's
+    // desktop file marked X-Shelf-OpenAtLogin so turning it off only ever removes entries Shelf wrote).
+    Q_INVOKABLE bool opensAtLogin(const QString &id) const;
+    Q_INVOKABLE bool setOpenAtLogin(const QString &id, bool on);
+    // the app's .desktop file (Dock > Options > Show in Finder selects it)
+    Q_INVOKABLE QString desktopFilePath(const QString &id) const;
+    static bool autostartEnabled(const QString &autostartDir, const QString &id);
+    static bool writeAutostart(const QString &autostartDir, const QString &id, const QString &desktopFile, bool on);
     // the environment a launch hands the app: XDG_ACTIVATION_TOKEN set (empty token: none), the rest inherited
     static QProcessEnvironment launchEnvironment(const QProcessEnvironment &base, const QString &token);
 

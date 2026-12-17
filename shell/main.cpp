@@ -24,6 +24,7 @@
 #include "backend/apps.h"
 #include "backend/recentitems.h"
 #include "backend/cclayout.h"
+#include "backend/controldetails.h"
 #include "backend/mainscreen.h"
 #include "backend/screenmodel.h"
 #include "backend/notifications.h"
@@ -337,12 +338,17 @@ int main(int argc, char *argv[])
         const QString what = p.value(open);
         auto *ccLayout = engine.singletonInstance<CCLayout *>(u"ShelfShell"_s, u"CCLayout"_s);
         auto *widgets = engine.singletonInstance<WidgetsModel *>(u"ShelfShell"_s, u"WidgetsModel"_s);
-        QTimer::singleShot(300, state, [state, what, ccLayout, widgets] {
+        auto *engineDetails = engine.singletonInstance<ControlDetails *>(u"ShelfShell"_s, u"ControlDetails"_s);
+        QTimer::singleShot(300, state, [state, what, ccLayout, widgets, engineDetails] {
             if (what.startsWith(u"spotlight"_s)) state->ShowSpotlight(what.section(u':', 1));
             else if (what.startsWith(u"jarvis"_s)) state->ShowJarvis(what.section(u':', 1));
             else if (what.startsWith(u"write:"_s)) state->WriteWithJarvis(what.section(u':', 1));
             else if (what == u"voice"_s) state->VoiceKey(true);   // push-to-talk held (needs the daemon)
             else if (what == u"cc"_s) state->setControlCenterOpen(true);
+            else if (what.startsWith(u"cc:"_s)) {   // a module's detail: cc:wifi, cc:bluetooth, cc:focus, cc:sound
+                state->setControlCenterOpen(true);
+                if (engineDetails) engineDetails->setOpen(what.section(u':', 1));
+            }
             else if (what == u"cc-edit"_s) { state->setControlCenterOpen(true); if (ccLayout) ccLayout->setEditing(true); }
             else if (what == u"nc"_s) state->setNotificationCenterOpen(true);
             else if (what == u"hud"_s) state->ShowHud(u"volume"_s, 0.62);

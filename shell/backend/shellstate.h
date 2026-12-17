@@ -98,6 +98,7 @@ public:
     Q_INVOKABLE void kwinShortcut(const QString &name) const;
     // A folder/URL in Shelf's Finder (shelf-finder <url>), falling back to xdg-open (Go menu, Trash)
     Q_INVOKABLE void openLocation(const QString &url) const;
+    Q_INVOKABLE void revealFile(const QString &url) const;   // Show in Finder: the item selected in its folder
     // "Empty Trash" from the Dock: asks first (SessionDialog, confirmSession = "empty-trash"), like macOS
     Q_INVOKABLE void emptyTrash() { CloseAll(); m_confirm = QStringLiteral("empty-trash"); Q_EMIT confirmSessionChanged(); }
     QString activeApp() const { return m_app; }

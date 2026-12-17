@@ -731,6 +731,14 @@ void ShellState::openLocation(const QString &url) const
         QProcess::startDetached(QStringLiteral("gio"), {QStringLiteral("open"), url});
 }
 
+void ShellState::revealFile(const QString &url) const
+{
+    if (!QStandardPaths::findExecutable(QStringLiteral("shelf-finder")).isEmpty()
+        && QProcess::startDetached(QStringLiteral("shelf-finder"), {QStringLiteral("--select"), url}))
+        return;
+    openLocation(QUrl(url).adjusted(QUrl::RemoveFilename).toString());
+}
+
 void ShellState::commitSession()
 {
     const QString a = m_confirm;

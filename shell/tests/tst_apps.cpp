@@ -92,6 +92,41 @@ private Q_SLOTS:
         QVERIFY(AppsModel::score(fi, QStringLiteral("fi")) > AppsModel::score(ff, QStringLiteral("fi"))); // shorter name wins ties
     }
 
+    void openAtLogin()
+    {
+        QTemporaryDir apps, autostart;
+        const QString desktop = apps.filePath(u"org.example.App.desktop"_qs);
+        QFile f(desktop);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("[Desktop Entry]\nType=Application\nName=App\nExec=app\n\n[Desktop Action new]\nName=New\nExec=app --new\n");
+        f.close();
+        const QString dir = autostart.filePath(u"autostart"_qs);   // created on first use, like ~/.config/autostart
+        QVERIFY(!AppsModel::autostartEnabled(dir, u"org.example.App"_qs));
+        QVERIFY(AppsModel::writeAutostart(dir, u"org.example.App"_qs, desktop, true));
+        QVERIFY(AppsModel::autostartEnabled(dir, u"org.example.App"_qs));
+        QFile out(dir + u"/org.example.App.desktop"_qs);
+        QVERIFY(out.open(QIODevice::ReadOnly));
+        const QByteArray data = out.readAll();
+        out.close();
+        // the mark sits in [Desktop Entry], not in the action group
+        QVERIFY(data.indexOf("X-Shelf-OpenAtLogin=true") < data.indexOf("[Desktop Action new]"));
+        QVERIFY(data.contains("Exec=app\n"));
+        QVERIFY(AppsModel::writeAutostart(dir, u"org.example.App"_qs, desktop, false));
+        QVERIFY(!QFile::exists(dir + u"/org.example.App.desktop"_qs));
+        // someone else's login item is never removed by turning ours off
+        QFile other(dir + u"/org.other.desktop"_qs);
+        QVERIFY(other.open(QIODevice::WriteOnly));
+        other.write("[Desktop Entry]\nType=Application\nExec=other\n");
+        other.close();
+        QVERIFY(AppsModel::autostartEnabled(dir, u"org.other"_qs));
+        QVERIFY(!AppsModel::writeAutostart(dir, u"org.other"_qs, QString(), false));
+        QVERIFY(QFile::exists(dir + u"/org.other.desktop"_qs));
+        // a disabled copy (Hidden=true) counts as off
+        QVERIFY(other.open(QIODevice::Append));
+        other.write("Hidden=true\n");
+        other.close();
+        QVERIFY(!AppsModel::autostartEnabled(dir, u"org.other"_qs));
+    }
     void launchEnvironment()
     {
         QProcessEnvironment base;
