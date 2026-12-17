@@ -165,6 +165,29 @@ private Q_SLOTS:
         QVERIFY(!QFile::exists(m_data.path() + u"/fake-claude/auth.json"_s));
         QVERIFY(s.claudeEmail().isEmpty());
     }
+
+    // Model picker: per mode, its own agent.json key; "" (default) removes the key
+    void modelChoice()
+    {
+        JarvisSettings s;
+        s.setAuthMode(u"claude"_s);
+        QCOMPARE(s.model(), QString());   // the plan's default: the daemon runs the CLI without --model
+        QCOMPARE(s.modelOptions().first().toMap().value(u"value"_s).toString(), QString());
+        s.setModel(u"sonnet"_s);
+        QCOMPARE(config().value(u"claudeModel"_s).toString(), u"sonnet"_s);
+        s.setAuthMode(u"apiKey"_s);
+        QCOMPARE(s.model(), QString());   // Opus 5.5
+        QVERIFY(s.modelOptions().first().toMap().value(u"text"_s).toString().contains(u"Opus 5.5"_s));
+        s.setModel(u"claude-haiku-5-5"_s);
+        QCOMPARE(config().value(u"model"_s).toString(), u"claude-haiku-5-5"_s);
+        QCOMPARE(config().value(u"claudeModel"_s).toString(), u"sonnet"_s);   // the other mode's choice stays
+        s.setModel(QString());
+        QVERIFY(!config().contains(u"model"_s));
+        JarvisSettings reread;   // persisted
+        reread.setAuthMode(u"claude"_s);
+        QCOMPARE(reread.model(), u"sonnet"_s);
+        s.setAuthMode(u"auto"_s);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestJarvisSettings)

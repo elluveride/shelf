@@ -213,6 +213,21 @@ Column {
         }
     }
 
+    Group {   // which Claude model answers (agent.json claudeModel / model, per mode)
+        SettingRow {
+            label: qsTr("Model")
+            detail: JarvisSettings.usingClaude
+                    ? qsTr("Default lets your Claude plan pick, like Claude Code does. Bigger models use your limits faster.")
+                    : qsTr("Opus 5.5 is Jarvis' default. Sonnet and Haiku cost less per request; Fable costs more.")
+            PopupButton {
+                objectName: "jarvisModel"
+                options: JarvisSettings.modelOptions
+                value: JarvisSettings.model
+                onActivated: (v) => JarvisSettings.model = v
+            }
+        }
+    }
+
     SectionHeader { text: JarvisSettings.usingClaude ? qsTr("Usage") : qsTr("Spending") }
     Group {
         SettingRow {

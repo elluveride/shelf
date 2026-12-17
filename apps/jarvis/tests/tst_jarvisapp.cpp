@@ -158,6 +158,16 @@ private Q_SLOTS:
         QCOMPARE(first.value(QStringLiteral("files")).toStringList().size(), 1);
         QCOMPARE(dryRuns(), 1);
     }
+
+    // an error that points at Settings > Jarvis (signed out, no key, cap) carries the same link as Spotlight's card
+    void errorLinksToSettings()
+    {
+        QVERIFY(!m_agent->currentId().isEmpty());
+        QVERIFY(!visibleButton(m_win, QStringLiteral("jarvisOpenSettings")));
+        QVERIFY(QMetaObject::invokeMethod(m_agent, "onError", Q_ARG(QString, m_agent->currentId()),
+                                          Q_ARG(QString, QStringLiteral("Jarvis isn't signed in to Claude. Open Settings > Jarvis and choose Sign In\u2026"))));
+        QTRY_VERIFY_WITH_TIMEOUT(visibleButton(m_win, QStringLiteral("jarvisOpenSettings")), 5000);
+    }
 };
 
 QTEST_MAIN(TestJarvisApp)

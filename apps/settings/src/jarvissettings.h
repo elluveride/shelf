@@ -55,6 +55,10 @@ class JarvisSettings : public QObject
     Q_PROPERTY(QString installCommand READ installCommand CONSTANT)
     Q_PROPERTY(QString aurPackage READ aurPackage CONSTANT)
     Q_PROPERTY(int planRequests READ planRequests NOTIFY usageChanged)    // this month's requests on the Claude plan
+    // Model: for the mode in use, agent.json claudeModel (Claude account; "" = the plan's default) or model (API key;
+    // "" = Opus 5.5). modelOptions: [{value, text}] for that mode.
+    Q_PROPERTY(QString model READ model WRITE setModel NOTIFY accountChanged)
+    Q_PROPERTY(QVariantList modelOptions READ modelOptions NOTIFY accountChanged)
 
 public:
     explicit JarvisSettings(QObject *parent = nullptr);
@@ -98,6 +102,9 @@ public:
     bool daemonRunning() const { return m_daemonRunning; }
 
     QString authMode() const { return m_authMode; }
+    QString model() const { return usingClaude() ? m_claudeModel : m_apiModel; }
+    void setModel(const QString &model);
+    QVariantList modelOptions() const;
     void setAuthMode(const QString &mode);
     bool usingClaude() const { return m_authMode == u"claude" || (m_authMode != u"apiKey" && !m_hasKey); }
     QString claudeState() const { return m_claudeState; }
@@ -158,6 +165,7 @@ private:
     bool m_speakAnswers = true;
     bool m_daemonRunning = false;
     QString m_authMode = QStringLiteral("auto");
+    QString m_claudeModel, m_apiModel;   // agent.json claudeModel / model
     QString m_claudeState = QStringLiteral("checking");
     QString m_claudeEmail;
     QString m_claudePlan;

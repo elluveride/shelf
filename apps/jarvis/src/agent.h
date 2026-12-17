@@ -60,6 +60,7 @@ public:
     Q_INVOKABLE void attach(const QStringList &pathsOrUrls);
     Q_INVOKABLE void removeAttachment(int index);
     Q_INVOKABLE void clearAttachments();
+    Q_INVOKABLE void openSettings();   // System Settings > Jarvis (sign in / API key / model)
 
 Q_SIGNALS:
     void daemonRunningChanged();

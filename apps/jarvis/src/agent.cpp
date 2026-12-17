@@ -1,5 +1,6 @@
 #include "agent.h"
 
+#include <QProcess>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
@@ -282,6 +283,11 @@ void Agent::onDone(const QString &cid, const QString &)
     refresh();
     load(cid);   // the daemon's transcript is the record (titles, states)
     Q_EMIT finished(cid);
+}
+
+void Agent::openSettings()
+{
+    QProcess::startDetached(u"shelf-settings"_s, {u"--pane"_s, u"jarvis"_s});
 }
 
 void Agent::onError(const QString &cid, const QString &message)

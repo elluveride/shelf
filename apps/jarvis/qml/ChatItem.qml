@@ -152,12 +152,25 @@ Item {
         Row {
             spacing: Tokens.jarvisHeaderGap
             SFSymbol { id: g; name: "info.circle"; color: Tokens.jarvisDanger; pointSize: Tokens.jarvisHeaderGlyph }
-            Text {
+            Column {
                 width: ci.width - g.width - parent.spacing
-                text: ci.item.text || ""
-                wrapMode: Text.WordWrap
-                font: Tokens.bodyStyleFont
-                color: Tokens.labelPrimary
+                spacing: Tokens.jarvisHeaderGap
+                Text {
+                    width: parent.width
+                    text: ci.item.text || ""
+                    wrapMode: Text.WordWrap
+                    font: Tokens.bodyStyleFont
+                    color: Tokens.labelPrimary
+                }
+                Text {   // not set up / signed out / no key: straight to Settings > Jarvis, like the Spotlight card
+                    objectName: "jarvisOpenSettings"
+                    visible: (ci.item.text || "").indexOf("Settings > Jarvis") >= 0
+                    text: qsTr("Open Jarvis Settings\u2026")
+                    font: Tokens.bodyStyleFont
+                    color: Tokens.accent
+                    TapHandler { onTapped: Agent.openSettings() }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                }
             }
         }
     }

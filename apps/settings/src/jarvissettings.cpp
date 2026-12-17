@@ -20,6 +20,8 @@
 #include <QSqlQuery>
 #include <QStandardPaths>
 
+#include <algorithm>
+
 using namespace Qt::StringLiterals;
 
 namespace {
@@ -124,6 +126,10 @@ void JarvisSettings::load()
     m_speakAnswers = !(speak.isBool() && !speak.toBool());
     const QString mode = o.value(u"authMode"_s).toString();
     m_authMode = (mode == u"claude" || mode == u"apiKey") ? mode : u"auto"_s;
+    m_claudeModel = o.value(u"claudeModel"_s).toString().trimmed();
+    if (m_claudeModel == u"default")
+        m_claudeModel.clear();
+    m_apiModel = o.value(u"model"_s).toString().trimmed();
 }
 
 QJsonObject JarvisSettings::readConfig() const
@@ -591,6 +597,54 @@ void JarvisSettings::setAuthMode(const QString &mode)
         o.remove(u"authMode"_s);
     else
         o[u"authMode"_s] = m;
+    writeConfig(o);
+    Q_EMIT accountChanged();
+}
+
+QVariantList JarvisSettings::modelOptions() const
+{
+    // Claude account: the CLI's aliases (always the latest of each family); Default = whatever the plan picks, the
+    // CLI then runs without --model. API key: full model ids, priced in the daemon's pricing.py.
+    const bool plan = usingClaude();
+    QVariantList out;
+    const auto add = [&out](const QString &value, const QString &text) {
+        out << QVariantMap{{u"value"_s, value}, {u"text"_s, text}};
+    };
+    if (plan) {
+        add({}, tr("Default (your plan's choice)"));
+        add(u"opus"_s, tr("Opus"));
+        add(u"sonnet"_s, tr("Sonnet"));
+        add(u"haiku"_s, tr("Haiku"));
+        add(u"fable"_s, tr("Fable"));
+    } else {
+        add({}, tr("Claude Opus 5.5 (default)"));
+        add(u"claude-fable-5-2"_s, tr("Claude Fable 5.2"));
+        add(u"claude-sonnet-5-5"_s, tr("Claude Sonnet 5.5"));
+        add(u"claude-haiku-5-5"_s, tr("Claude Haiku 5.5"));
+    }
+    const QString current = model();
+    const bool listed = std::any_of(out.cbegin(), out.cend(), [&](const QVariant &v) {
+        return v.toMap().value(u"value"_s).toString() == current;
+    });
+    if (!listed)   // a hand-edited agent.json value stays selectable
+        add(current, current);
+    return out;
+}
+
+void JarvisSettings::setModel(const QString &value)
+{
+    const QString m = value.trimmed() == u"default" ? QString() : value.trimmed();
+    const bool plan = usingClaude();
+    QString &slot = plan ? m_claudeModel : m_apiModel;
+    if (m == slot)
+        return;
+    slot = m;
+    const QString key = plan ? u"claudeModel"_s : u"model"_s;
+    QJsonObject o = readConfig();
+    if (m.isEmpty())
+        o.remove(key);
+    else
+        o[key] = m;
     writeConfig(o);
     Q_EMIT accountChanged();
 }
