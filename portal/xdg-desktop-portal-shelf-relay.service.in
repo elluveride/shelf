@@ -1,0 +1,13 @@
+[Unit]
+Description=Portal service (Shelf fail-safe: relays to the KDE implementation)
+PartOf=graphical-session.target
+# Started only by xdg-desktop-portal-shelf.service's OnFailure=
+Conflicts=xdg-desktop-portal-shelf.service
+After=xdg-desktop-portal-shelf.service
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.impl.portal.desktop.shelf
+ExecStart=@KDE_INSTALL_FULL_LIBDIR@/shelf-portal-relay
+Slice=session.slice
+Restart=on-failure

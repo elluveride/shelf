@@ -112,8 +112,11 @@ int main(int argc, char *argv[])
     });
     // the name goes up before the QML loads (D-Bus activation waits on it); calls are only dispatched once the
     // event loop runs, after the load
-    if (!host.load())
-        return 1;
+    if (!host.load()) {
+        // 3 = "the panels don't load": systemd doesn't restart us but starts shelf-portal-relay (KDE's dialogs)
+        std::fprintf(stderr, "xdg-desktop-portal-shelf: QML failed to load, handing over to shelf-portal-relay\n");
+        return 3;
+    }
     std::fprintf(stderr, "xdg-desktop-portal-shelf: ready\n");
     return app.exec();
 }

@@ -58,6 +58,10 @@ configure_file(org.freedesktop.impl.portal.desktop.shelf.service.in
 configure_file(xdg-desktop-portal-shelf.service.in ${CMAKE_CURRENT_BINARY_DIR}/xdg-desktop-portal-shelf.service @ONLY)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/org.freedesktop.impl.portal.desktop.shelf.service DESTINATION ${KDE_INSTALL_DBUSSERVICEDIR})
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/xdg-desktop-portal-shelf.service DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR})
+# Fail-safe (see the unit): relays every call to KDE's backend when the Shelf backend keeps failing
+configure_file(xdg-desktop-portal-shelf-relay.service.in ${CMAKE_CURRENT_BINARY_DIR}/xdg-desktop-portal-shelf-relay.service @ONLY)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/xdg-desktop-portal-shelf-relay.service DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR})
+install(PROGRAMS shelf-portal-relay DESTINATION ${KDE_INSTALL_LIBDIR})
 install(FILES shelf.portal DESTINATION ${KDE_INSTALL_DATADIR}/xdg-desktop-portal/portals)
 # KWin grants ScreenShot2 by matching the caller's executable against desktop files' Exec (canonical path)
 configure_file(org.shelf.portal.desktop.in ${CMAKE_CURRENT_BINARY_DIR}/org.shelf.portal.desktop @ONLY)

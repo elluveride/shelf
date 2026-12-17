@@ -1,0 +1,14 @@
+[Unit]
+Description=KDE polkit authentication agent (fallback for a failed shelf-polkit-agent)
+PartOf=graphical-session.target
+# Started only by shelf-polkit-agent.service's OnFailure=. plasma-polkit-agent.service itself is skipped in Shelf
+# sessions by its drop-in, so this runs the same binary under its own name.
+ConditionEnvironment=SHELF_SESSION=1
+Conflicts=shelf-polkit-agent.service
+After=shelf-polkit-agent.service
+
+[Service]
+ExecStart=/usr/lib/polkit-kde-authentication-agent-1
+Slice=background.slice
+TimeoutStopSec=5sec
+Restart=on-failure

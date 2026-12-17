@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""shelf-portal-relay: the fail-safe of xdg-desktop-portal-shelf.
+
+When the Shelf backend can't run (it crashed repeatedly, or exited 3 = its QML panels don't load), systemd starts
+this instead (xdg-desktop-portal-shelf.service OnFailure=). It takes the backend's bus name and hands every call
+to KDE's backend unchanged: impl portal interfaces are identical across backends, so apps still get a working
+(KDE) Open/Save dialog instead of an error, and kde-portals.conf needs no change. Request objects (Close) live
+under the same paths and are forwarded too. Ends when the Shelf backend takes the name back (--replace) or at
+logout.
+
+  shelf-portal-relay [--target org.freedesktop.impl.portal.desktop.kde] [--name ...]
+"""
+import argparse
+import asyncio
+import sys
+
+from dbus_next import BusType, Message, MessageType
+from dbus_next.aio import MessageBus
+from dbus_next.constants import NameFlag, RequestNameReply
+
+SHELF = "org.freedesktop.impl.portal.desktop.shelf"
+KDE = "org.freedesktop.impl.portal.desktop.kde"
+
+
+async def relay(name: str, target: str) -> int:
+    bus = await MessageBus(bus_type=BusType.SESSION, negotiate_unix_fd=True).connect()
+    lost = asyncio.get_running_loop().create_future()
+
+    async def forward(call: Message):
+        out = Message(destination=target, path=call.path, interface=call.interface, member=call.member,
+                      signature=call.signature, body=call.body, unix_fds=call.unix_fds)
+        try:
+            reply = await bus.call(out)   # no timeout: a dialog stays open as long as the user needs
+        except Exception as e:  # noqa: BLE001 - any failure goes back to the caller as a D-Bus error
+            bus.send(Message.new_error(call, "org.freedesktop.DBus.Error.Failed", f"shelf-portal-relay: {e}"))
+            return
+        if reply.message_type == MessageType.ERROR:
+            text = reply.body[0] if reply.body and isinstance(reply.body[0], str) else ""
+            bus.send(Message.new_error(call, reply.error_name, text))
+        else:
+            bus.send(Message.new_method_return(call, reply.signature, reply.body, reply.unix_fds))
+
+    def on_message(msg: Message):
+        # only calls addressed to us; replies to our own forwarded calls must reach dbus-next's reply handlers
+        if msg.message_type != MessageType.METHOD_CALL or msg.interface == "org.freedesktop.DBus.Peer":
+            if (msg.message_type == MessageType.SIGNAL and msg.member == "NameLost" and msg.body
+                    and msg.body[0] == name and not lost.done()):
+                lost.set_result(True)
+            return False
+        asyncio.ensure_future(forward(msg))
+        return True
+
+    bus.add_message_handler(on_message)
+    reply = await bus.request_name(name, NameFlag.ALLOW_REPLACEMENT | NameFlag.DO_NOT_QUEUE)
+    if reply not in (RequestNameReply.PRIMARY_OWNER, RequestNameReply.ALREADY_OWNER):
+        print(f"shelf-portal-relay: {name} is taken ({reply.name})", file=sys.stderr)
+        return 1
+    print(f"shelf-portal-relay: {name} -> {target}", file=sys.stderr, flush=True)
+    await lost   # the Shelf backend came back with --replace
+    return 0
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--name", default=SHELF)
+    p.add_argument("--target", default=KDE)
+    a = p.parse_args()
+    return asyncio.run(relay(a.name, a.target))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
