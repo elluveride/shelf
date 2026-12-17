@@ -8,9 +8,12 @@
 
 #include <functional>
 
-// Control Center module details (IDEA.md 5.5): the Wi-Fi network list, Bluetooth devices and the Sound output
-// list that open from their Control Center tiles. Lists are read with nmcli / bluetoothctl / pactl only while a
-// detail view is open; the one action here is choosing the sound output (pactl set-default-sink).
+class WifiJoin;
+
+// Control Center module details (IDEA.md 5.5): the Wi-Fi network list and the Sound output list that open from
+// their Control Center tiles (Bluetooth's devices come from the Bluetooth singleton, BlueZ over D-Bus). Lists are
+// read with nmcli / pactl only while a detail view is open. Actions: choosing the sound output (pactl
+// set-default-sink) and joining a Wi-Fi network (WifiJoin: NetworkManager D-Bus, inline password like macOS).
 class ControlDetails : public QObject
 {
     Q_OBJECT
@@ -18,8 +21,10 @@ class ControlDetails : public QObject
     QML_SINGLETON
     Q_PROPERTY(QString open READ open WRITE setOpen NOTIFY openChanged)   // "", "wifi", "bluetooth", "sound"
     Q_PROPERTY(QVariantList wifiNetworks READ wifiNetworks NOTIFY listsChanged)       // [{ssid, signal, secure, active, known}]
-    Q_PROPERTY(QVariantList bluetoothDevices READ bluetoothDevices NOTIFY listsChanged) // [{name, address, connected}]
-    Q_PROPERTY(bool bluetoothAvailable READ bluetoothAvailable NOTIFY listsChanged)
+    // the secured network whose inline password field is open ("" = none); cleared when the detail closes
+    Q_PROPERTY(QString passwordSsid READ passwordSsid WRITE setPasswordSsid NOTIFY joinChanged)
+    Q_PROPERTY(QString joiningSsid READ joiningSsid NOTIFY joinChanged)   // join sent, not connected yet
+    Q_PROPERTY(QString joinError READ joinError NOTIFY joinChanged)       // last join's problem, for passwordSsid
     Q_PROPERTY(QVariantList audioOutputs READ audioOutputs NOTIFY listsChanged)       // [{name, description, isDefault, kind}]
     Q_PROPERTY(bool loading READ loading NOTIFY listsChanged)
 
@@ -28,12 +33,19 @@ public:
     QString open() const { return m_open; }
     void setOpen(const QString &which);
     QVariantList wifiNetworks() const { return m_wifi; }
-    QVariantList bluetoothDevices() const { return m_bt; }
-    bool bluetoothAvailable() const { return m_btAvailable; }
+    QString passwordSsid() const { return m_passwordSsid; }
+    void setPasswordSsid(const QString &ssid);
+    QString joiningSsid() const { return m_joiningSsid; }
+    QString joinError() const { return m_joinError; }
     QVariantList audioOutputs() const { return m_outputs; }
     bool loading() const { return m_loading; }
 
     Q_INVOKABLE void setDefaultOutput(const QString &sinkName);
+    // a row was clicked: saved / open networks join at once, a new secured one opens its password field
+    Q_INVOKABLE void chooseWifi(const QString &ssid);
+    Q_INVOKABLE void joinWifi(const QString &ssid, const QString &password);
+    // WifiJoin's result code -> the line under the password field ("" = nothing to say)
+    static QString joinErrorText(const QString &code, const QString &message);
 
     // parsers, public for tests
     // `nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list` (':' escaped as "\:"), known = saved connection names:
@@ -41,14 +53,13 @@ public:
     static QVariantList parseWifi(const QString &nmcli, const QStringList &known);
     // `nmcli -t -f NAME,TYPE connection show`: the names of saved Wi-Fi profiles
     static QStringList parseKnownWifi(const QString &nmcli);
-    // `bluetoothctl devices` + `bluetoothctl devices Connected` ("Device AA:BB:.. Name")
-    static QVariantList parseBluetooth(const QString &devices, const QString &connected);
     // `pactl -f json list sinks` + the default sink's name
     static QVariantList parseSinks(const QByteArray &json, const QString &defaultSink);
 
 Q_SIGNALS:
     void openChanged();
     void listsChanged();
+    void joinChanged();
 
 private:
     void refresh();
@@ -56,7 +67,9 @@ private:
     QString m_open;
     QTimer m_poll;
     QSet<QString> m_running;
-    QVariantList m_wifi, m_bt, m_outputs;
-    bool m_btAvailable = false;
+    QVariantList m_wifi, m_outputs;
     bool m_loading = false;
+    WifiJoin *m_join = nullptr;
+    QTimer m_joinTimeout;
+    QString m_passwordSsid, m_joiningSsid, m_joinError;
 };

@@ -1,4 +1,6 @@
+#include "bluetooth.h"
 #include "controldetails.h"
+#include "wifijoin.h"
 
 #include <QTest>
 
@@ -29,13 +31,52 @@ private Q_SLOTS:
     }
     void bluetooth()
     {
-        const QVariantList d = ControlDetails::parseBluetooth(
-            u"Device 11:22:33:44:55:66 Keyboard K380\nDevice AA:BB:CC:DD:EE:FF AirPods Pro\nDevice 01:02:03:04:05:06 01-02-03-04-05-06\n"_s,
-            u"Device AA:BB:CC:DD:EE:FF AirPods Pro\n"_s);
-        QCOMPARE(d.size(), 2);   // the unnamed beacon is left out
-        QCOMPARE(d[0].toMap()[u"name"_s].toString(), u"AirPods Pro"_s);   // connected first
-        QVERIFY(d[0].toMap()[u"connected"_s].toBool());
-        QVERIFY(!d[1].toMap()[u"connected"_s].toBool());
+        using B = Bluetooth;
+        B::ManagedObjects o;
+        o[QDBusObjectPath(u"/org/bluez/hci0"_s)][u"org.bluez.Adapter1"_s] =
+            QVariantMap{{u"Alias"_s, u"Tanner's PC"_s}, {u"Powered"_s, true}, {u"Discovering"_s, false}};
+        auto dev = [&](const QString &mac, const QString &alias, bool paired, bool connected, QVariant rssi = {}) {
+            QVariantMap m{{u"Address"_s, mac}, {u"Alias"_s, alias}, {u"Paired"_s, paired}, {u"Connected"_s, connected},
+                          {u"Adapter"_s, QVariant::fromValue(QDBusObjectPath(u"/org/bluez/hci0"_s))}};
+            if (rssi.isValid())
+                m[u"RSSI"_s] = rssi;
+            o[QDBusObjectPath(u"/org/bluez/hci0/dev_"_s + QString(mac).replace(u':', u'_'))][u"org.bluez.Device1"_s] = m;
+        };
+        dev(u"11:22:33:44:55:66"_s, u"Keyboard K380"_s, true, false);
+        dev(u"AA:BB:CC:DD:EE:FF"_s, u"AirPods Pro"_s, true, true);
+        dev(u"01:02:03:04:05:06"_s, u"01-02-03-04-05-06"_s, false, false, -40);   // unnamed beacon
+        dev(u"0A:0B:0C:0D:0E:0F"_s, u"Speaker"_s, false, false, -70);
+        dev(u"0A:0B:0C:0D:0E:01"_s, u"Mouse"_s, false, false, -50);
+        dev(u"0A:0B:0C:0D:0E:02"_s, u"Out of range"_s, false, false);            // cached, no RSSI
+        const B::State s = B::parse(o, {u"/org/bluez/hci0/dev_11_22_33_44_55_66"_s});
+        QVERIFY(s.hasAdapter);
+        QVERIFY(s.powered);
+        QCOMPARE(s.adapterName, u"Tanner's PC"_s);
+        QCOMPARE(s.devices.size(), 2);
+        QCOMPARE(s.devices[0].toMap()[u"name"_s].toString(), u"AirPods Pro"_s);   // connected first
+        QVERIFY(s.devices[1].toMap()[u"busy"_s].toBool());
+        QCOMPARE(s.nearby.size(), 2);
+        QCOMPARE(s.nearby[0].toMap()[u"name"_s].toString(), u"Mouse"_s);         // strongest first
+        QCOMPARE(B::parse({}).hasAdapter, false);
+    }
+    void wifiSecurity()
+    {
+        QCOMPARE(WifiJoin::securityFor(0, 0, 0), QString());
+        QCOMPARE(WifiJoin::securityFor(1, 0, 0), u"wep"_s);
+        QCOMPARE(WifiJoin::securityFor(1, 0, 0x188), u"wpa-psk"_s);
+        QCOMPARE(WifiJoin::securityFor(1, 0, 0x588), u"wpa-psk"_s);   // WPA2/WPA3 transition
+        QCOMPARE(WifiJoin::securityFor(1, 0, 0x488), u"sae"_s);
+        QCOMPARE(WifiJoin::securityFor(1, 0, 0x288), u"8021x"_s);
+        QCOMPARE(WifiJoin::securityFor(0, 0, 0x800), u"owe"_s);
+        const auto s = WifiJoin::newConnection("Home", u"wpa-psk"_s, u"hunter22"_s);
+        QCOMPARE(s[u"802-11-wireless"_s][u"ssid"_s].toByteArray(), QByteArray("Home"));
+        QCOMPARE(s[u"802-11-wireless-security"_s][u"psk"_s].toString(), u"hunter22"_s);
+        const auto w = WifiJoin::newConnection("Old", u"wep"_s, u"abcde"_s);
+        QCOMPARE(w[u"802-11-wireless-security"_s][u"key-mgmt"_s].toString(), u"none"_s);
+        QCOMPARE(w[u"802-11-wireless-security"_s][u"wep-key-type"_s].toUInt(), 1u);
+        QVERIFY(!WifiJoin::newConnection("Open", QString(), QString()).contains(u"802-11-wireless-security"_s));
+        QVERIFY(ControlDetails::joinErrorText(u"activating"_s, {}).isEmpty());
+        QVERIFY(!ControlDetails::joinErrorText(u"failed"_s, u"x"_s).isEmpty());
     }
     void sinks()
     {
