@@ -427,6 +427,18 @@ Window {
         // the shelf, the band magnified icons grow into, and the gap down to the screen edge (Fitts: the edge pixel
         // still hits the Dock)
         const z = hoverZone.mapToItem(dock.contentItem, 0, 0)
+        if (magnifyBand > 0 && dragId === "") {
+            // Magnifying: the farthest the shelf can grow (the cosine bump adds at most (magnified - icon) x
+            // (neighbours + 1) to its length, half on each side) instead of the shelf itself. The input region is
+            // a surface commit of its own outside the frame (Qt Wayland setMask); changing it every frame next to
+            // the per-frame glass region held the Dock at ~75 fps on the 200 Hz screen. Constant = no commits.
+            const ext = Math.ceil((magnifiedMax - iconSize) * (Tokens.dockMagnificationNeighbours + 1) / 2)
+            const rest = Math.ceil(baseLength + 2 * Tokens.dockPadding)
+            const start = Math.floor((along - rest) / 2) - ext
+            if (vertical) LayerShell.setInputRect(dock, z.x, start, hoverZone.width, rest + 2 * ext)
+            else LayerShell.setInputRect(dock, start, z.y, rest + 2 * ext, hoverZone.height)
+            return
+        }
         LayerShell.setInputRect(dock, z.x, z.y, hoverZone.width, hoverZone.height)
     }
     // extra input depth beyond the shelf while magnified icons stick out of it

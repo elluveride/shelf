@@ -149,7 +149,13 @@ public:
     {
         if (!w)
             return;
-        w->setMask(QRegion(QRectF(x, y, width, height).toAlignedRect()));
+        // Qt Wayland commits the surface on every setMask, outside the render thread's frame: repeating the same
+        // region each frame (the Dock while magnifying) cost frames for nothing, so drop repeats.
+        const QRegion mask(QRectF(x, y, width, height).toAlignedRect());
+        if (w->property("_shelfMaskSet").toBool() && w->mask() == mask)
+            return;
+        w->setProperty("_shelfMaskSet", true);
+        w->setMask(mask);
     }
 
     Q_INVOKABLE void setBlurRect(QQuickWindow *w, qreal x, qreal y, qreal width, qreal height)
