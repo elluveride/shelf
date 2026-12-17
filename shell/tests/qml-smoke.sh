@@ -25,6 +25,14 @@ cat > "$XDG_CONFIG_HOME/shelf/widgets.json" <<'EOF'
  {"kind": "weather", "size": "small", "place": "nc", "order": 2}
 ]}
 EOF
+# A live shell's global shortcuts (kglobalaccel component shelf-shell) must survive these extra shells: they used to
+# re-register the component and deactivate it on exit, killing Cmd+Space/Cmd+Tab in the developer's session.
+shortcuts_active() {
+  command -v gdbus >/dev/null || return 2
+  timeout 5 gdbus call --session --dest org.kde.kglobalaccel --object-path /component/shelf_shell \
+    --method org.kde.kglobalaccel.Component.isActive 2>/dev/null | grep -q true
+}
+shortcuts_active; live_before=$?
 for args in "--dark" "--light" "--dark --open widgets-edit" "--light --open cc" "--dark --open nc" "--dark --open jarvis:" "--light --open write:Hello" "--light --open widgets-config:weather" "--light --open widgets-config:worldclock" "--dark --open menu:apple"; do
   log="$work/run.log"
   # shellcheck disable=SC2086
@@ -40,4 +48,8 @@ for args in "--dark" "--light" "--dark --open widgets-edit" "--light --open cc" 
     echo "ok ($args)"
   fi
 done
+if [ $live_before -eq 0 ] && ! shortcuts_active; then
+  echo "FAIL: the live shell's global shortcuts were deactivated by the smoke runs"
+  status=1
+fi
 exit $status

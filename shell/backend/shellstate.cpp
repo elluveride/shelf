@@ -2,6 +2,7 @@
 #include <QDBusAbstractAdaptor>
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
+#include <QDBusServiceWatcher>
 #include <QDBusPendingReply>
 #include <QDBusVariant>
 #include <QDBusMessage>
@@ -67,10 +68,27 @@ ShellState::ShellState(QObject *parent)
     : QObject(parent)
 {
     auto bus = QDBusConnection::sessionBus();
-    if (bus.registerService(QStringLiteral("org.shelf.Shell")))
+    // Global shortcuts belong to the ONE shell that owns org.shelf.Shell. kglobalaccel keys actions by component
+    // ("shelf-shell"), not by process: a second shelf-shell on the same bus (CTest's shell-qml-smoke, --grab runs)
+    // re-registered them and, when it quit, its QActions marked the whole component inactive, so the live shell's
+    // Cmd+Space/Cmd+Tab/Cmd+H silently stopped working until it was restarted. A shell that finds the name taken
+    // waits for it to be released (the previous instance exiting during a swap) and takes over then.
+    const bool owner = bus.registerService(QStringLiteral("org.shelf.Shell"));
+    if (owner)
         bus.registerObject(QStringLiteral("/Shell"), this, QDBusConnection::ExportScriptableSlots);
-    else
-        qWarning("org.shelf.Shell already taken; is another shelf-shell running?");
+    else if (!s_demo) {
+        qWarning("org.shelf.Shell already taken; is another shelf-shell running? Waiting for it to quit.");
+        auto *watcher = new QDBusServiceWatcher(QStringLiteral("org.shelf.Shell"), bus,
+                                                QDBusServiceWatcher::WatchForUnregistration, this);
+        connect(watcher, &QDBusServiceWatcher::serviceUnregistered, this, [this, watcher] {
+            auto b = QDBusConnection::sessionBus();
+            if (!b.registerService(QStringLiteral("org.shelf.Shell")))
+                return;
+            watcher->deleteLater();
+            b.registerObject(QStringLiteral("/Shell"), this, QDBusConnection::ExportScriptableSlots);
+            registerShortcuts();
+        });
+    }
     {
         auto *prompt = new QObject(this);   // its own object: /Shell exports scriptable slots only
         new LogoutPromptAdaptor(prompt, this);
@@ -79,7 +97,9 @@ ShellState::ShellState(QObject *parent)
     }
     // KGlobalAccel talks to kglobalaccel synchronously over D-Bus; when the daemon has to be activated (or can't
     // be) each call can block for seconds. Register after the first frames are up so the shell never starts blank.
-    QTimer::singleShot(0, this, [this] {
+    QTimer::singleShot(0, this, [this, owner] {
+        if (!owner)   // a second shell (tests, --grab) never touches the live session's shortcuts
+            return;
         QElapsedTimer t;
         t.start();
         registerShortcuts();
