@@ -411,7 +411,9 @@ class Runner:
                 for b in blocks if isinstance(blocks, list) else []:
                     if not isinstance(b, dict):
                         continue
-                    if b.get("type") == "text" and not streamed and b.get("text"):
+                    # an assistant message carrying `error` (signed out, rate limit) is the CLI's own notice, not an
+                    # answer: the error mapping below says it in Jarvis' words instead
+                    if b.get("type") == "text" and not streamed and b.get("text") and not ev.get("error"):
                         res.text += b["text"]
                         self.on_text(b["text"])
                     elif (b.get("type") in ("tool_use", "server_tool_use") and b.get("name") in EXTERNAL_TOOLS) \

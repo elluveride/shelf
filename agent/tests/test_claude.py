@@ -146,6 +146,7 @@ class ClaudeMode(unittest.TestCase):
             eng, sink, ex, tl = make_engine(None, claude=fc)
             run(eng.ask("", "hello"))
             self.assertEqual(sink.of("error")[0][2], claude_cli.SIGNED_OUT_MESSAGE)
+            self.assertEqual(sink.text(), "")   # the CLI's "Not logged in · Please run /login" isn't shown as an answer
             st = run(eng.status())
             self.assertEqual(st["auth_mode"], "claude")
             self.assertTrue(st["claude"]["installed"])
