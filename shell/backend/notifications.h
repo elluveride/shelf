@@ -78,6 +78,9 @@ public:
     Q_INVOKABLE void hideBanner(uint id);           // banner times out, entry stays for Notification Center
     Q_INVOKABLE void pauseTimeout(uint id, bool paused);  // hover keeps the banner
     Q_INVOKABLE void clearAll();
+    // invoke() without the close: true when the notification should go now (not resident). Notification Center
+    // runs the action at once and dismisses the card after its slide-out.
+    Q_INVOKABLE bool trigger(uint id, const QString &action);
     QVariantList groups() const;
     Q_INVOKABLE void clearGroup(const QString &key);
     Q_INVOKABLE void setGroupExpanded(const QString &key, bool expanded);

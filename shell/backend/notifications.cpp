@@ -278,6 +278,16 @@ void NotificationsModel::invoke(uint id, const QString &action)
         close(id, 2);
 }
 
+bool NotificationsModel::trigger(uint id, const QString &action)
+{
+    const int i = indexOf(id);
+    if (i < 0)
+        return false;
+    const bool resident = m_items[i].resident;
+    Q_EMIT actionInvoked(id, action);
+    return !resident;
+}
+
 void NotificationsModel::clearAll()
 {
     const QList<Notification> items = m_items;

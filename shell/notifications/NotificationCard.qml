@@ -26,6 +26,10 @@ Item {
     // Notification Center animates a cleared card out before it is dismissed: the close button then only asks
     property bool animatedClose: false
     signal closeRequested()
+    function run(action) {   // default or a button's action
+        if (!animatedClose) { NotificationsModel.invoke(notificationId, action); return }
+        if (NotificationsModel.trigger(notificationId, action)) closeRequested()
+    }
     // the text/icons only (a card gathering into a stack keeps its glass at the stack edge's tint)
     property real contentOpacity: 1
     // Settings > Notifications: "Show previews: Never" (or off for this app) shows only the app and "Notification"
@@ -42,9 +46,15 @@ Item {
         onHoveredChanged: if (card.isBanner) NotificationsModel.pauseTimeout(card.notificationId, hovered)
     }
     TapHandler {
-        onTapped: {
+        // TapHandlers only grab passively: a click on the close or an action button reaches this one too, and the
+        // default action then removed the card at once (no close animation, the action ran twice)
+        onTapped: (pt) => {
+            for (const b of [closeButton, actionRow]) {
+                const q = b.mapFromItem(card, pt.position.x, pt.position.y)
+                if (b.visible && q.x >= 0 && q.y >= 0 && q.x < b.width && q.y < b.height) return
+            }
             if (card.stackTop) card.stackClicked()
-            else NotificationsModel.invoke(card.notificationId, "default")
+            else card.run("default")
         }
     }
 
@@ -94,6 +104,7 @@ Item {
                 onLinkActivated: (l) => Qt.openUrlExternally(l)
             }
             Row {
+                id: actionRow
                 visible: card.hovered && !card.stackTop && card.actions.length > 0
                 spacing: 6
                 topPadding: 6
@@ -104,7 +115,7 @@ Item {
                         width: lbl.implicitWidth + 20; height: 24; radius: 12
                         color: Tokens.notificationActionFill
                         Text { id: lbl; anchors.centerIn: parent; text: parent.modelData.label; font: Tokens.subheadlineStyleEmphasizedFont; color: Tokens.labelPrimary }
-                        TapHandler { onTapped: NotificationsModel.invoke(card.notificationId, parent.modelData.key) }
+                        TapHandler { onTapped: card.run(parent.modelData.key) }
                     }
                 }
             }
@@ -121,6 +132,7 @@ Item {
 
     // close button, top-left on hover (macOS); on a collapsed stack it clears the whole group
     Rectangle {
+        id: closeButton
         objectName: "notificationClose"
         visible: card.hovered && card.contentOpacity > 0.5
         x: Tokens.notificationCenterCloseOffset; y: Tokens.notificationCenterCloseOffset
