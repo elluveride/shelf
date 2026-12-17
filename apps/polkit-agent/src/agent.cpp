@@ -241,13 +241,17 @@ void ShelfPolkitListener::finish()
         m_result->setCompleted();   // gained or not, the request is answered (polkitd checks the outcome itself)
         m_result = nullptr;
     }
-    if (m_request) {
-        Q_EMIT m_request->finished();
-        m_request->deleteLater();
+    // Take the members before emitting: finished() reaches QML, which can call back into finish() (re-entrancy) and
+    // null m_request under us; m_request->deleteLater() then crashed (SIGSEGV in QObject::deleteLater, seen twice).
+    if (auto *request = m_request.data()) {
         m_request = nullptr;   // QPointer clears only on delete; a queued startSession() must see it gone now
+        Q_EMIT request->finished();
+        request->deleteLater();
     }
-    if (m_window)
-        m_window->deleteLater();
+    if (auto *window = m_window.data()) {
+        m_window = nullptr;
+        window->deleteLater();
+    }
     m_pendingSecret.clear();
     m_awaitingResponse = false;
     m_lastPamMessage = false;
