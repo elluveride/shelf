@@ -378,6 +378,12 @@ void ShellState::setDark(bool d)
 void ShellState::ToggleSpotlight() { setSpotlightOpen(!m_spotlight); }
 void ShellState::ShowSpotlight(const QString &query) { setSpotlightQuery(query); setSpotlightOpen(true); }
 void ShellState::ToggleControlCenter() { setControlCenterOpen(!m_cc); }
+void ShellState::Quit()
+{
+    qInfo("asked to quit over D-Bus (a new shelf-shell --replace takes over)");
+    QTimer::singleShot(0, qApp, &QCoreApplication::quit);
+}
+
 void ShellState::CloseAll()
 {
     setSpotlightOpen(false);

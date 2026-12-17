@@ -133,6 +133,7 @@ public Q_SLOTS:
     // Settings > Menu Bar > "Add Controls…": Control Center opens in edit mode with the controls gallery
     Q_SCRIPTABLE void EditControlCenter() { setControlCenterOpen(true); Q_EMIT controlCenterEditRequested(); }
     Q_SCRIPTABLE void CloseAll();
+    Q_SCRIPTABLE void Quit();   // shelf-shell --replace: step aside for a new shell
     QString openStack() const { return m_openStack; }
     Q_INVOKABLE void openStackAt(const QString &id, qreal x, qreal y);
     Q_INVOKABLE void closeStack() { if (!m_openStack.isEmpty()) { m_openStack.clear(); Q_EMIT openStackChanged(); } }

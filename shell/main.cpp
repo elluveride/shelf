@@ -18,7 +18,11 @@
 #include <QPointer>
 #include <QQuickWindow>
 #include <QScreen>
+#include <QThread>
 #include <QTimer>
+
+#include <csignal>
+#include <cstdio>
 
 #include "backend/appmenu.h"
 #include "backend/apps.h"
@@ -232,6 +236,44 @@ private:
     QHash<QString, QList<qreal>> m_lastMotion; // per scope: last SetSurfaceMotion sent
 };
 
+// One shell per session. A second shelf-shell (a dev build left running across a logout while the user manager
+// lingers, a manual start) used to put up a second menu bar and Dock and wait for the name. Now whoever owns
+// org.shelf.Shell keeps the surfaces: the newcomer exits with a message, or with --replace asks the running shell to
+// quit (org.shelf.Shell.Quit; SIGTERM to the owner for builds without it) and takes the name over.
+// Returns true when this process owns org.shelf.Shell (or there is no session bus at all).
+bool claimShell(bool replace)
+{
+    const QString name = u"org.shelf.Shell"_s;
+    auto bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || !bus.interface())
+        return true;
+    auto *iface = bus.interface();
+    const auto tryClaim = [&] {
+        const auto r = iface->registerService(name, QDBusConnectionInterface::DontQueueService,
+                                              QDBusConnectionInterface::DontAllowReplacement);
+        return r.isValid() && r.value() == QDBusConnectionInterface::ServiceRegistered;
+    };
+    if (tryClaim())
+        return true;
+    const uint pid = iface->servicePid(name).value();
+    if (!replace) {
+        fprintf(stderr, "shelf-shell: another shell (pid %u) already owns org.shelf.Shell; not starting a second menu "
+                        "bar and Dock. Run shelf-shell --replace to take over.\n", pid);
+        return false;
+    }
+    fprintf(stderr, "shelf-shell: --replace: asking the running shell (pid %u) to quit\n", pid);
+    const auto reply = bus.call(QDBusMessage::createMethodCall(name, u"/Shell"_s, name, u"Quit"_s), QDBus::Block, 2000);
+    if (reply.type() == QDBusMessage::ErrorMessage && pid > 1 && pid != uint(QCoreApplication::applicationPid()))
+        ::kill(pid_t(pid), SIGTERM);   // a shell from before Quit existed
+    for (int i = 0; i < 80; ++i) {   // up to 8 s (the service's TimeoutStopSec is 5 s)
+        QThread::msleep(100);
+        if (tryClaim())
+            return true;
+    }
+    fprintf(stderr, "shelf-shell: --replace: pid %u still owns org.shelf.Shell; giving up\n", pid);
+    return false;
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -252,8 +294,13 @@ int main(int argc, char *argv[])
     QCommandLineOption open(u"open"_s, u"Open a surface at start: spotlight[:query] | jarvis[:question] | write:<text> | voice | apps[:category] | cc | cc-edit | nc | hud | menu:<name> | widgets-edit[:<kind>] | widgets-nc | widgets-config:<kind>."_s, u"what"_s);
     QCommandLineOption dark(u"dark"_s, u"Switch to Dark Mode (the default)."_s);
     QCommandLineOption light(u"light"_s, u"Switch to Light Mode."_s);
-    p.addOptions({windowed, grab, demo, open, dark, light});
+    QCommandLineOption replace(u"replace"_s, u"Ask the running shell to quit and take over its surfaces."_s);
+    p.addOptions({windowed, grab, demo, open, dark, light, replace});
     p.process(app);
+    // Real surfaces need org.shelf.Shell. Development runs (--windowed, --grab: CTest's qml-smoke, visual grabs) may
+    // run next to the live shell; they never own its name or shortcuts (ShellState).
+    if (!p.isSet(windowed) && !p.isSet(grab) && !claimShell(p.isSet(replace)))
+        return 0;   // 0: systemd's Restart=on-failure must not retry a shell that stepped aside
 
     ShellState::setDemoMode(p.isSet(demo));
     // Qt/KDE apps only export a global menu when an AppMenu registrar is on the bus (see appmenu.h).
