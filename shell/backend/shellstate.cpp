@@ -7,6 +7,8 @@
 #include <QDBusMessage>
 #include <QFileInfo>
 
+#include <KConfig>
+#include <KConfigGroup>
 #include <KGlobalAccel>
 #include <KGlobalShortcutInfo>
 
@@ -594,9 +596,29 @@ void ShellState::sessionAction(const QString &action)
         m << false;   // not interactive: polkit decides, no auth prompt
         QDBusConnection::systemBus().asyncCall(m);
     } else if (action == QLatin1String("restart") || action == QLatin1String("shutdown") || action == QLatin1String("logout")) {
+        setReopenWindows(readReopenWindows());   // the check box shows what the next login will do
         m_confirm = action;
         Q_EMIT confirmSessionChanged();
     }
+}
+
+// "Reopen windows when logging back in" is ksmserver's login mode: restorePreviousLogout saves the session at this
+// logout and restores it at the next login; emptySession starts clean. "restoreSavedSession" (a manually saved
+// session) also reopens windows, so it counts as on and is left alone while the box stays on.
+bool ShellState::readReopenWindows()
+{
+    const KConfig cfg(QStringLiteral("ksmserverrc"), KConfig::NoGlobals);
+    return cfg.group(QStringLiteral("General")).readEntry("loginMode", QStringLiteral("restorePreviousLogout"))
+        != QLatin1String("emptySession");
+}
+
+void ShellState::writeReopenWindows(bool on)
+{
+    if (on == readReopenWindows())
+        return;   // never rewrite ksmserverrc for nothing
+    KConfig cfg(QStringLiteral("ksmserverrc"), KConfig::NoGlobals);
+    cfg.group(QStringLiteral("General")).writeEntry("loginMode", on ? QStringLiteral("restorePreviousLogout") : QStringLiteral("emptySession"));
+    cfg.sync();
 }
 
 static QString trashDir() { return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/Trash"); }
@@ -673,6 +695,8 @@ void ShellState::commitSession()
                          : a == QLatin1String("logout") ? QStringLiteral("logout") : QString();
     if (method.isEmpty())
         return;
+    if (!s_demo)
+        writeReopenWindows(m_reopenWindows);   // ksmserver reads loginMode when it logs out
     QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(
         QStringLiteral("org.kde.Shutdown"), QStringLiteral("/Shutdown"), QStringLiteral("org.kde.Shutdown"), method));
 }

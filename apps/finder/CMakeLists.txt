@@ -11,7 +11,7 @@ find_package(KF6Service REQUIRED)   # Open With
 set(FINDER_QML
     Main FinderWindow Browser Sidebar Toolbar ToolCapsule ToolButton TabBar FileIcon IconView ListModeView ColumnView
     GalleryView PreviewPane PathBar StatusBar ActionMenu GoToFolder GetInfoWindow InfoSection EmptyTrashAlert
-    RenameField EmptyState TypeSelect FinderScrollBar SmoothWheel ViewOptions
+    RenameField EmptyState TypeSelect FinderScrollBar SmoothWheel ViewOptions JobAlert
 )
 set(FINDER_QML_FILES)
 foreach(f ${FINDER_QML})
@@ -28,6 +28,7 @@ set(FINDER_CORE_SOURCES
     src/finderconfig.h src/finderconfig.cpp
     src/foldermodel.h src/foldermodel.cpp
     src/fileops.h src/fileops.cpp
+    src/jobui.h src/jobui.cpp
     src/places.h src/places.cpp
     ${CMAKE_SOURCE_DIR}/shell/backend/apps.h ${CMAKE_SOURCE_DIR}/shell/backend/apps.cpp
 )

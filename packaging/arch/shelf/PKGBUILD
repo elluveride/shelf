@@ -62,7 +62,7 @@ package_shelfkit() {
 
 package_shelf-shell() {
   pkgdesc="Shelf shell: menu bar, Dock, Spotlight, Control Center, notifications"
-  depends=(shelfkit layer-shell-qt kwin qt6-wayland kglobalaccel kwindowsystem libkscreen)
+  depends=(shelfkit layer-shell-qt kwin qt6-wayland kglobalaccel kwindowsystem libkscreen kconfig)
   optdepends=('networkmanager: Wi-Fi status and toggle' 'bluez-utils: Bluetooth toggle'
               'wireplumber: volume (wpctl)' 'brightnessctl: built-in display brightness'
               'pipewire: sounds (pw-play)' 'plasma-integration: global menu export for Qt apps')

@@ -61,10 +61,11 @@ qt6_generate_wayland_protocol_client_sources(shelf-shell
 find_package(KF6GlobalAccel REQUIRED)
 find_package(KF6WindowSystem REQUIRED)
 find_package(KF6Screen REQUIRED)
+find_package(KF6Config REQUIRED)   # ksmserverrc: the session alert's "Reopen windows" check box
 find_package(Qt6 REQUIRED COMPONENTS Network)
 target_include_directories(shelf-shell PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
 target_link_libraries(shelf-shell PRIVATE Qt6::Quick Qt6::Qml Qt6::DBus Qt6::Network LayerShellQt::Interface shelfkit Qt6::WaylandClient Qt6::WaylandClientPrivate
-                      KF6::GlobalAccel KF6::WindowSystem KF6::Screen)
+                      KF6::GlobalAccel KF6::WindowSystem KF6::Screen KF6::ConfigCore)
 # libshelfkit exports PROTECTED symbols (Qt reduce-relocations); consumers must not use direct extern access
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(shelf-shell PRIVATE -mno-direct-extern-access)

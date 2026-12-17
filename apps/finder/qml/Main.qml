@@ -78,7 +78,16 @@ QtObject {
     property Connections failures: Connections {
         target: FileOps
         function onFailed(message) { app.alert(message) }
+        // a KIO job asks (name conflict, unreadable item, worker question): a Golden Gate alert, never KDE's dialogs
+        function onAskUser(prompt) {
+            const w = jobAlertComponent.createObject(null, { prompt: prompt })
+            w.closing.connect(() => w.destroy(1))
+            Shadow.attach(w)
+            w.show()
+            w.requestActivate()
+        }
     }
+    property Component jobAlertComponent: Component { JobAlert {} }
     property var optionsWindow: null
     function viewOptions(win) {
         if (optionsWindow) { optionsWindow.close(); return }   // Cmd+J toggles, like Finder
