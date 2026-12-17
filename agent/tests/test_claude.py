@@ -255,6 +255,28 @@ class AuthModes(unittest.TestCase):
             self.assertEqual((s.authMode, s.claudePath, s.claudeModel), ("claude", "~/bin/claude", "sonnet"))
             p.write_text(json.dumps({"authMode": "bogus"}))
             self.assertEqual(config.load(p).authMode, "auto")
+            p.write_text(json.dumps({"model": " claude-sonnet-5-5 "}))
+            self.assertEqual(config.load(p).model, "claude-sonnet-5-5")
+
+    def test_model_choice(self):
+        """Settings > Jarvis > Model: the plan default runs the CLI without --model; an alias is passed through; API
+        mode defaults to Opus 5.5 and follows agent.json `model`."""
+        self.assertNotIn("--model", claude_cli.chat_argv("claude", "", "sys", False, None))
+        self.assertNotIn("--model", claude_cli.rewrite_argv("claude", "default", "sys"))
+        a = claude_cli.chat_argv("claude", "sonnet", "sys", False, None)
+        self.assertEqual(a[a.index("--model") + 1], "sonnet")
+        eng, *_ = make_engine("http://127.0.0.1:9", key=None)
+        self.assertEqual(eng._api_model(config.Settings()), "claude-opus-5-5")
+        self.assertEqual(eng._api_model(config.Settings(model="claude-haiku-5-5")), "claude-haiku-5-5")
+        self.assertEqual(eng._claude_model(config.Settings()), "")
+
+    def test_model_prices(self):
+        from shelf_agent import pricing
+        self.assertAlmostEqual(pricing.cost_usd("claude-opus-5-5", 1_000_000, 1_000_000), 24.0)
+        self.assertAlmostEqual(pricing.cost_usd("claude-sonnet-5-5", 1_000_000, 0), 2.0)
+        self.assertAlmostEqual(pricing.cost_usd("claude-haiku-5-5", 50_000, 0), 0.005)
+        self.assertAlmostEqual(pricing.cost_usd("claude-haiku-5-5", 200_000, 0), 0.1)   # long-prompt rate
+        self.assertAlmostEqual(pricing.cost_usd("unknown-model", 0, 1_000_000), 40.0)   # dearest known rate
 
     def test_parse_status(self):
         self.assertTrue(claude_cli.parse_status(0, '{"loggedIn": true, "authMethod": "claude.ai"}')["logged_in"])

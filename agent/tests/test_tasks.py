@@ -377,14 +377,16 @@ class TaskSuite(unittest.TestCase):
                 self.assertEqual(r["headers"]["x-api-key"], "sk-test-mock")
 
     def _check_claude_argv(self, fake):
-        """Claude account mode: every run is headless stream-json, Opus, with no built-in tool that touches the machine
-        and only Jarvis' MCP server (pre-allowed, so the only prompt is Jarvis' own sheet)."""
+        """Claude account mode: every run is headless stream-json on the plan's default model (no --model), with no
+        built-in tool that touches the machine and only Jarvis' MCP server (pre-allowed, so the only prompt is
+        Jarvis' own sheet)."""
         for r in fake.requests:
             a = r["argv"]
             self.assertEqual(a[0], "-p")
             for flag, value in (("--input-format", "stream-json"), ("--output-format", "stream-json"),
-                                ("--model", "claude-opus-5-5"), ("--permission-mode", "default")):
+                                ("--permission-mode", "default")):
                 self.assertEqual(fake.argv_value(a, flag), value, flag)
+            self.assertNotIn("--model", a)
             for flag in ("--verbose", "--include-partial-messages", "--strict-mcp-config", "--disable-slash-commands"):
                 self.assertIn(flag, a)
             self.assertIn(fake.argv_value(a, "--tools"), ("", "WebSearch"))

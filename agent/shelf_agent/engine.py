@@ -37,6 +37,9 @@ from .mcp import McpManager
 from .memory import MemoryStore
 from .system import ApprovalGuard, Executor, NotApproved, resolve_app
 
+# ledger name for plan turns on the account default model when the CLI didn't report which one ran
+PLAN_DEFAULT_MODEL = "claude-plan-default"
+
 MAX_ROUNDS = 16
 CONFIRM_TIMEOUT = 600          # an unanswered sheet counts as Don't Allow after 10 minutes
 UNDO_KEEP = 32
@@ -415,7 +418,7 @@ class Engine:
         m = self.ledger.month()
         plan = self.auth_mode == "claude"
         m.update({"cap_usd": s.monthlyCapUsd, "over_cap": (not plan) and m["cost_usd"] >= s.monthlyCapUsd,
-                  "model": self._claude_model(s) if plan else self.model, "auth_mode": self.auth_mode,
+                  "model": self._claude_model(s) if plan else self._api_model(s), "auth_mode": self.auth_mode,
                   "included": plan})
         return m
 
@@ -434,7 +437,7 @@ class Engine:
         mode = _resolve_mode(s.authMode, bool(key))
         self.auth_mode = mode
         ready = bool(key) if mode == "apiKey" else (claude["installed"] and claude["loggedIn"])
-        return {"enabled": s.enabled, "has_key": bool(key), "model": self._claude_model(s) if mode == "claude" else self.model,
+        return {"enabled": s.enabled, "has_key": bool(key), "model": self._claude_model(s) if mode == "claude" else self._api_model(s),
                 "over_cap": mode == "apiKey" and self.ledger.over_cap(s.monthlyCapUsd), "cap_usd": s.monthlyCapUsd,
                 "spent_usd": self.ledger.spent(), "auth_mode": mode, "auth_setting": s.authMode, "ready": ready,
                 "claude": claude}
@@ -595,12 +598,12 @@ class Engine:
             if auth == "claude":
                 await self._claude_rewrite(turn, key, settings, mode, user)
                 return
-            body = {"model": self.model, "max_tokens": settings.maxTokens,
+            body = {"model": self._api_model(settings), "max_tokens": settings.maxTokens,
                     "system": [{"type": "text", "text": REWRITE_SYSTEM, "cache_control": {"type": "ephemeral"}}],
                     "messages": conv.messages}
             msg = await self.client.stream(key, body, on_text=lambda t: t and self.sink.delta(cid, t),
                                            cancel_event=turn.cancel_event)
-            turn.cost += self.ledger.record(msg.model or self.model, msg.usage, cid)
+            turn.cost += self.ledger.record(msg.model or self._api_model(settings), msg.usage, cid)
             conv.add_assistant(msg.content)
             self.sink.done(cid, json.dumps({"rewrite": mode, "stop_reason": msg.stop_reason,
                                             "cost_usd": round(turn.cost, 6)}))
@@ -642,7 +645,7 @@ class Engine:
             if block:
                 system.append({"type": "text", "text": block})
         return {
-            "model": self.model,
+            "model": self._api_model(settings),
             "max_tokens": settings.maxTokens,
             # cached prefix: tools (breakpoint on the last tool) + the fixed system prompt (breakpoint here);
             # the clock line and memories sit after the breakpoint so they don't invalidate the cache
@@ -680,7 +683,7 @@ class Engine:
                 return
             msg = await self.client.stream(key, self._request_body(conv, settings),
                                            on_text=on_text, cancel_event=turn.cancel_event)
-            turn.cost += self.ledger.record(msg.model or self.model, msg.usage, cid)
+            turn.cost += self.ledger.record(msg.model or self._api_model(settings), msg.usage, cid)
             conv.add_assistant(msg.content)
             if any(b.get("type") in tools.EXTERNAL_RESULT_BLOCKS for b in msg.content):
                 conv.tainted = True
@@ -782,8 +785,15 @@ class Engine:
             return "error", claude_cli.NOT_INSTALLED_MESSAGE
         return "claude", exe
 
-    def _claude_model(self, settings) -> str:
-        return settings.claudeModel or self.model
+    def _api_model(self, settings) -> str:
+        """API key mode: agent.json `model` (System Settings > Jarvis > Model), default Jarvis' model (Opus 5.5)."""
+        return getattr(settings, "model", "") or self.model
+
+    @staticmethod
+    def _claude_model(settings) -> str:
+        """Claude account mode: agent.json `claudeModel` (an alias such as opus/sonnet or a full name); "" = the
+        plan's own default model (the CLI runs without --model, like Claude Code's "Default (recommended)")."""
+        return settings.claudeModel
 
     def _claude_system(self, settings) -> str:
         now = datetime.now().astimezone()
@@ -850,7 +860,7 @@ class Engine:
         finally:
             self.bridge.unregister(token)
             turn.runner = None
-        self.ledger.record(res.model or model, res.usage, cid, billing="plan")
+        self.ledger.record(res.model or model or PLAN_DEFAULT_MODEL, res.usage, cid, billing="plan")
         if res.text:
             conv.add_assistant(res.text)
         if res.session_id and res.session_id != conv.claude_session:
@@ -868,7 +878,7 @@ class Engine:
             res = await runner.run(user)
         finally:
             turn.runner = None
-        self.ledger.record(res.model or self._claude_model(settings), res.usage, cid, billing="plan")
+        self.ledger.record(res.model or self._claude_model(settings) or PLAN_DEFAULT_MODEL, res.usage, cid, billing="plan")
         turn.conv.add_assistant(res.text)
         self.sink.done(cid, json.dumps({"rewrite": mode, "stop_reason": res.stop_reason or "end_turn", "cost_usd": 0,
                                         "billing": "plan", "included": True}))

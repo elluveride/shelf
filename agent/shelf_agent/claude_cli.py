@@ -253,10 +253,16 @@ class TurnResult:
     tainted: bool = False
 
 
+def model_args(model: str) -> list[str]:
+    """--model only for an explicit choice: without it the CLI uses the account's default model ("" or "default")."""
+    model = (model or "").strip()
+    return ["--model", model] if model and model != "default" else []
+
+
 def chat_argv(exe: str, model: str, system: str, web_search: bool, mcp: dict | None, resume: str = "",
               max_turns: int = 16) -> list[str]:
     argv = [exe, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-            "--include-partial-messages", "--model", model, "--system-prompt", system,
+            "--include-partial-messages", *model_args(model), "--system-prompt", system,
             "--system-prompt-snapshot", "off",
             "--tools", "WebSearch" if web_search else "",
             "--disallowedTools", *DENIED_BUILTINS,
@@ -277,7 +283,7 @@ def chat_argv(exe: str, model: str, system: str, web_search: bool, mcp: dict | N
 
 def rewrite_argv(exe: str, model: str, system: str) -> list[str]:
     return [exe, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-            "--include-partial-messages", "--model", model, "--system-prompt", system, "--tools", "",
+            "--include-partial-messages", *model_args(model), "--system-prompt", system, "--tools", "",
             "--disallowedTools", *DENIED_BUILTINS, "--strict-mcp-config", "--permission-mode", "default",
             "--disable-slash-commands", "--no-session-persistence", "--max-turns", "1"]
 

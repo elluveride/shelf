@@ -113,6 +113,9 @@ private:
     QStringList m_windowMru;        // window uuids, most recently active first (WindowOrder)
     QSet<QString> m_hidden;         // uuids minimized by Hide
     void recompute();
+public:
+    static bool isAgentApp(const QString &appId);   // polkit prompt etc.: never the menu bar's app (recompute)
+private:
     void unhide(const QStringList &uuids);   // brings them back (last = front) and activates the last
 };
 

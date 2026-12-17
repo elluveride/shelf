@@ -8,8 +8,9 @@ facts you ask it to remember), historyDays (0 = keep conversations forever), mcp
 Who pays (authMode):
     "auto"    (default) the API key if one is saved in the Secret Service, otherwise the Claude account
     "claude"  the owner's Claude subscription, through the official Claude Code CLI (claude_cli.py); claudePath
-              overrides where `claude` is looked up, claudeModel the model (default: Jarvis' model)
-    "apiKey"  the Anthropic API key only
+              overrides where `claude` is looked up, claudeModel the model (an alias such as opus/sonnet/haiku or
+              a full name; "" = the plan's default, the CLI runs without --model)
+    "apiKey"  the Anthropic API key only; `model` picks the API model ("" = Jarvis' default, Opus 5.5)
 """
 import json
 import os
@@ -72,6 +73,7 @@ class Settings:
     authMode: str = "auto"
     claudePath: str = ""
     claudeModel: str = ""
+    model: str = ""   # API key mode's model ("" = Jarvis' default, Opus 5.5); Settings > Jarvis > Model
     extra: dict = field(default_factory=dict)
 
     def system_prompt(self) -> str:
@@ -119,7 +121,7 @@ def load(path: Path | None = None) -> Settings:
         s.voice = raw["voice"]
     if raw.get("authMode") in AUTH_MODES:
         s.authMode = raw["authMode"]
-    for k in ("claudePath", "claudeModel"):
+    for k in ("claudePath", "claudeModel", "model"):
         if isinstance(raw.get(k), str):
             setattr(s, k, raw[k].strip())
     for k in ("apiKey", "api_key", "key"):

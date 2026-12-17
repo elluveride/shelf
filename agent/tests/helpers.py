@@ -230,6 +230,11 @@ def make_engine(base_url, policy=None, key="sk-test-mock", settings=None, files=
     s = settings or config.Settings()
     if claude is not None:   # Claude account mode: no API key at all, the fake CLI instead
         s.authMode, s.claudePath, key = "claude", claude.path, None
+    elif not s.claudePath:
+        # Never the developer's real `claude`: with no key, "auto" mode would find ~/.local/bin/claude and run real
+        # requests on his plan (RewriteTest.test_no_key did once the CLI was installed). An explicit path is the
+        # only place looked at.
+        s.claudePath = "/nonexistent/claude"
     eng = Engine(sink, executor=ex, client=MessagesClient(base_url or "http://127.0.0.1:9", retries=2, retry_delay=0.01),
                  key_provider=StaticKey(key), ledger=Ledger(Path(tmp.name) / "usage.sqlite3"),
                  settings_loader=lambda: s, data_dir=Path(tmp.name) / "data", confirm_timeout=confirm_timeout)
