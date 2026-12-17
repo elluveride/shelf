@@ -3,8 +3,12 @@ import QtQuick.Window
 import ShelfKit
 import ShelfShell
 
-// Restart / Shut Down / Log Out confirmation (macOS): a centred glass alert, default button on the right, and the
-// action runs by itself after 60 s. Esc or Cancel aborts. ksmserver then asks apps to close.
+// Restart / Shut Down / Log Out confirmation (macOS): the Golden Gate alert (portalDialog tokens, measured on
+// 27-Golden-Gate-Finder-Accessory-Permission.png: icon top-left, bold title and body left-aligned, two capsules,
+// default on the right), the "Reopen windows when logging back in" check box, and the action runs by itself
+// after 60 s. Esc or Cancel aborts; ksmserver then asks apps to close. Also reached through org.kde.LogoutPrompt
+// (power button, Ctrl+Alt+Del: ShellState owns the name, so KDE's ksmserver-logout-greeter never shows), and
+// for the Dock's Empty Trash (no timer, no check box).
 Window {
     id: dlg
     width: screen ? screen.width : 1440
@@ -22,20 +26,23 @@ Window {
                          info: "You can\u2019t undo this action.", icon: "finder", noTimer: true }
     })
     readonly property var text: copy[action] || copy.restart
+    readonly property bool session: !text.noTimer
 
     Component.onCompleted: {
         LayerShell.configure(dlg, "shelf-session", ["top", "bottom", "left", "right"], -1, "overlay", "exclusive")
         visible = Qt.binding(() => dlg.action !== "")
     }
     onActionChanged: if (action !== "") { remaining = 60; keys.forceActiveFocus(); Qt.callLater(syncBlur) }
-    function syncBlur() { LayerShell.setBlurRect(dlg, card.x, card.y, card.width, card.height) }
+    // the card is an opaque alert fill (portalDialogBackground): no glass behind it (a rectangular blur rect showed
+    // square corners around the rounded card); 1 x 1 in the corner as the hidden Dock does, so the shade isn't blurred
+    function syncBlur() { LayerShell.setBlurRect(dlg, 0, 0, 1, 1) }
 
     Timer {
-        running: dlg.visible && !dlg.text.noTimer
+        running: dlg.visible && dlg.session
         interval: 1000; repeat: true
         onTriggered: if (--dlg.remaining <= 0) ShellState.commitSession()
     }
-    Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.18) }   // light dim behind the alert
+    Rectangle { anchors.fill: parent; color: Tokens.portalDialogDim }   // light shade behind the alert
     MouseArea { anchors.fill: parent }                                    // modal
 
     Item {
@@ -44,60 +51,105 @@ Window {
         Keys.onEscapePressed: ShellState.cancelSession()
         Keys.onReturnPressed: ShellState.commitSession()
         Keys.onEnterPressed: ShellState.commitSession()
+        Keys.onSpacePressed: if (dlg.session) ShellState.reopenWindows = !ShellState.reopenWindows
     }
 
-    Item {
+    Rectangle {
         id: card
-        width: 260
-        height: col.implicitHeight + 32
+        objectName: "sessionAlert"
+        width: Tokens.portalDialogWidth
+        height: col.implicitHeight + Tokens.portalDialogIconTop + Tokens.portalDialogPadding
         anchors.centerIn: parent
         anchors.verticalCenterOffset: -parent.height * 0.08
         onWidthChanged: dlg.syncBlur()
         onHeightChanged: dlg.syncBlur()
-        Rectangle {
+        radius: Tokens.portalDialogRadius
+        color: Tokens.portalDialogBackground
+        border.width: 1
+        border.color: Tokens.portalDialogStroke
+        Rectangle {   // window rim
             anchors.fill: parent
-            radius: Tokens.windowRadius + 9   // alerts are rounder than windows
-            color: Qt.rgba(Tokens.glassTint.r, Tokens.glassTint.g, Tokens.glassTint.b, Math.min(0.92, Tokens.glassTint.a + 0.25))
-            border.width: 1
-            border.color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.08)
+            radius: parent.radius
+            color: "transparent"
+            border.width: Tokens.windowOutlineInnerHighlight
+            border.color: Tokens.windowHighlight
         }
         Column {
             id: col
-            x: 16; y: 18
-            width: parent.width - 32
-            spacing: 10
-            AppIcon { name: dlg.text.icon || "system-settings"; size: 56; anchors.horizontalCenter: parent.horizontalCenter }
+            readonly property real inset: Tokens.portalDialogIconInset - Tokens.portalDialogPadding
+            x: Tokens.portalDialogPadding
+            y: Tokens.portalDialogIconTop
+            width: parent.width - 2 * Tokens.portalDialogPadding
+            spacing: 0
+            AppIcon { x: col.inset; name: dlg.text.icon || "system-settings"; size: Tokens.portalDialogIconSize }
+            Item { width: 1; height: Tokens.portalDialogTitleGap }
             Text {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
+                x: col.inset
+                width: col.width - 2 * col.inset
                 wrapMode: Text.Wrap
                 text: dlg.text.q
                 font: Tokens.headlineStyleFont   // HIG headline = Bold (alert titles)
                 color: Tokens.labelPrimary
             }
+            Item { width: 1; height: Tokens.portalDialogBodyGap }
             Text {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
+                objectName: "sessionCountdown"
+                x: col.inset
+                width: col.width - 2 * col.inset
                 wrapMode: Text.Wrap
                 text: dlg.text.info ? dlg.text.info
-                      : ("If you do nothing, the computer will " + dlg.text.verb + " automatically in " + dlg.remaining + " seconds.")
-                        .replace("the computer will log you out", "you will be logged out")
-                font: Tokens.footnoteStyleFont
-                color: Tokens.labelSecondary
+                      : (dlg.text.verb === "log you out"
+                         ? "If you do nothing, you will be logged out automatically in " + dlg.remaining + " seconds."
+                         : "If you do nothing, the computer will " + dlg.text.verb + " automatically in " + dlg.remaining + " seconds.")
+                font: Tokens.bodyFont
+                color: Tokens.labelPrimary
             }
-            Item { width: 1; height: 4 }
+            Item { width: 1; height: Tokens.portalDialogTitleGap; visible: dlg.session }
+            Item {   // macOS check box: rounded square, accent-filled with a white check when on
+                id: reopen
+                objectName: "reopenWindows"
+                visible: dlg.session
+                x: col.inset
+                width: col.width - 2 * col.inset
+                height: Math.max(box.height, label.implicitHeight)
+                Rectangle {
+                    id: box
+                    y: (label.lineCount > 1 ? 0 : (parent.height - height) / 2) + 1
+                    width: Tokens.settingsCheckBox; height: width
+                    radius: Tokens.settingsCheckBoxRadius
+                    color: ShellState.reopenWindows ? Tokens.accent : Tokens.portalDialogButton
+                    border.width: ShellState.reopenWindows ? 0 : 1
+                    border.color: Tokens.portalDialogStroke
+                    SFSymbol {
+                        visible: ShellState.reopenWindows
+                        anchors.centerIn: parent
+                        name: "checkmark"; pointSize: Tokens.settingsCheckBox * 0.65
+                        color: "white"
+                    }
+                }
+                Text {
+                    id: label
+                    x: box.width + Tokens.portalDialogBodyGap
+                    width: parent.width - x
+                    wrapMode: Text.Wrap
+                    text: "Reopen windows when logging back in"
+                    font: Tokens.bodyFont
+                    color: Tokens.labelPrimary
+                }
+                TapHandler { onTapped: ShellState.reopenWindows = !ShellState.reopenWindows }
+            }
+            Item { width: 1; height: Tokens.portalDialogButtonsTop }
             Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 8
+                spacing: Tokens.portalDialogButtonGap
                 Repeater {
                     model: [ { label: "Cancel", primary: false }, { label: dlg.text.button, primary: true } ]
                     delegate: Rectangle {
                         required property var modelData
-                        width: (col.width - 8) / 2; height: 28
+                        width: (col.width - Tokens.portalDialogButtonGap) / 2
+                        height: Tokens.portalDialogButtonHeight
                         radius: height / 2
-                        color: modelData.primary ? Tokens.accent
-                             : (Tokens.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.07))
-                        opacity: tap.pressed ? 0.75 : 1
+                        color: modelData.primary ? (tap.pressed ? Qt.darker(Tokens.accent, Tokens.settingsPressedDarken) : Tokens.accent)
+                                                 : (tap.pressed ? Tokens.portalDialogButtonPressed : Tokens.portalDialogButton)
                         Text {
                             anchors.centerIn: parent
                             text: modelData.label

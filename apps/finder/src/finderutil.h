@@ -17,6 +17,8 @@ QString formatDate(const QDateTime &when, const QDateTime &now = QDateTime::curr
 QString formatLongDate(const QDateTime &when);
 // Copy/paste into the same folder: "a.txt" -> "a copy.txt" -> "a copy 2.txt" (macOS rule), skipping names in use.
 QString copyName(const QString &name, const QStringList &existing);
+// Keep Both in a name conflict: "a.txt" -> "a 2.txt" -> "a 3.txt" (macOS rule), skipping names in use.
+QString keepBothName(const QString &name, const QStringList &existing);
 // First free "untitled folder", "untitled folder 2", ... in `existing`.
 QString newFolderName(const QStringList &existing);
 // Go to Folder: "~", "~/x", "/abs", "x" (relative to cwd), "file:///..", "trash:/" -> URL; invalid URL if empty.

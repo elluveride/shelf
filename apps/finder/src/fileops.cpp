@@ -2,6 +2,7 @@
 #include "apps.h"
 #include "finderutil.h"
 #include "foldermodel.h"
+#include "jobui.h"
 
 #include <K7Zip>
 #include <KApplicationTrader>
@@ -17,6 +18,7 @@
 #include <KIO/EmptyTrashJob>
 #include <KIO/MkdirJob>
 #include <KIO/OpenUrlJob>
+#include <KIO/Global>
 #include <QClipboard>
 #include <QDataStream>
 #include <QDBusConnection>
@@ -28,6 +30,7 @@
 #include <QFileSystemWatcher>
 #include <QGuiApplication>
 #include <QLocale>
+#include <QMetaMethod>
 #include <QMimeData>
 #include <QProcess>
 #include <QStandardPaths>
@@ -65,14 +68,68 @@ bool FileOps::canPaste() const
     return m && m->hasUrls();
 }
 
+void FileOps::attachUi(KJob *job, FileOps *ops)
+{
+    if (job && !job->uiDelegate())
+        job->setUiDelegate(new FinderJobUi(ops));
+}
+
+void FileOps::ask(KJob *job, const QString &kind, QVariantMap prompt, Reply reply)
+{
+    if (job) {
+        const auto remembered = m_applyAll.value(job).value(kind);
+        if (!remembered.isEmpty()) {
+            reply(remembered, true);
+            return;
+        }
+    }
+    if (!isSignalConnected(QMetaMethod::fromSignal(&FileOps::askUser))) {
+        // nobody can show an alert (a FileOps without Finder's QML, e.g. tests or a portal view): never leave the
+        // job waiting forever: answer with its cancel button (Stop / Cancel / OK), never a destructive one
+        QString cancel = QStringLiteral("stop");
+        for (const QVariant &b : prompt.value(QStringLiteral("buttons")).toList())
+            if (b.toMap().value(QStringLiteral("cancel")).toBool())
+                cancel = b.toMap().value(QStringLiteral("id")).toString();
+        reply(cancel, false);
+        return;
+    }
+    const int id = m_nextPrompt++;
+    m_pending.insert(id, Pending{job, kind, std::move(reply)});
+    prompt.insert(QStringLiteral("id"), id);
+    prompt.insert(QStringLiteral("kind"), kind);
+    Q_EMIT askUser(prompt);
+}
+
+void FileOps::answer(int id, const QString &choice, bool applyToAll)
+{
+    const Pending p = m_pending.take(id);
+    if (!p.reply)
+        return;
+    if (applyToAll && p.job && choice != u"stop" && choice != u"cancel") {
+        KJob *job = p.job.data();
+        if (!m_applyAll.contains(job))
+            connect(job, &QObject::destroyed, this, [this, job] { m_applyAll.remove(job); });
+        m_applyAll[job].insert(p.kind, choice);
+    }
+    p.reply(choice, applyToAll);
+}
+
+void FileOps::noApplication(const QString &name)
+{
+    Q_EMIT failed(QStringLiteral("There is no application set to open the document \u201c%1\u201d.").arg(name));
+}
+
 void FileOps::track(KJob *job, const QString &what, const QString &url)
 {
+    attachUi(job, this);   // conflicts, skips and worker questions come back as askUser() alerts (src/jobui.cpp)
     ++m_busy;
     Q_EMIT busyChanged();
     connect(job, &KJob::result, this, [this, what, url](KJob *j) {
         --m_busy;
         Q_EMIT busyChanged();
-        if (j->error()) {
+        if (j->error() == KIO::ERR_USER_CANCELED || j->error() == KJob::KilledJobError) {
+            // Stop / Cancel in one of our alerts: nothing more to say
+        } else if (j->error()) {
             qWarning("shelf-finder: %s failed: %s", qPrintable(what), qPrintable(j->errorString()));
             Q_EMIT failed(j->errorString());
         } else {
@@ -186,23 +243,38 @@ void FileOps::paste(const QString &dir, const QStringList &existingNames, bool m
     QStringList names = existingNames;
     const QList<QUrl> srcs = m->urls();
     auto op = newOp(move ? UndoOp::Move : UndoOp::Copy, move ? QStringLiteral("Undo Move") : QStringLiteral("Undo Copy"), 0);
+    QList<QUrl> elsewhere;   // from other folders: one job, so name conflicts ask one at a time (Skip, Apply to All)
     for (const QUrl &src : srcs) {
         const QString name = src.fileName();
         const bool sameDir = src.adjusted(QUrl::RemoveFilename | QUrl::StripTrailingSlash) == d;
         if (move && sameDir)
             continue;
-        QString destName = name;
-        if (names.contains(destName))
-            destName = FinderUtil::copyName(name, names);
+        if (!sameDir) {
+            elsewhere.append(src);
+            continue;
+        }
+        // pasting next to the original: "a copy.txt" (macOS)
+        const QString destName = FinderUtil::copyName(name, names);
         names.append(destName);
         QUrl dest = d;
         dest.setPath(dest.path() + u'/' + destName);
-        KIO::CopyJob *job = move ? KIO::moveAs(src, dest, KIO::HideProgressInfo) : KIO::copyAs(src, dest, KIO::HideProgressInfo);
+        KIO::CopyJob *job = KIO::copyAs(src, dest, KIO::HideProgressInfo);
         ++op->pending;
         record(job, op);
-        track(job, move ? QStringLiteral("move") : QStringLiteral("copy"), dest.toString());
+        track(job, QStringLiteral("copy"), dest.toString());
+    }
+    if (!elsewhere.isEmpty()) {
+        // a name already in the folder: KIO asks through src/jobui.cpp (An item named ... already exists,
+        // Keep Both / Stop / Replace)
+        KIO::CopyJob *job = move ? KIO::move(elsewhere, d, KIO::HideProgressInfo) : KIO::copy(elsewhere, d, KIO::HideProgressInfo);
+        ++op->pending;
+        record(job, op);
+        QUrl first = d;
+        first.setPath(first.path() + u'/' + elsewhere.constFirst().fileName());
+        track(job, move ? QStringLiteral("move") : QStringLiteral("copy"), first.toString());
     }
 }
+
 
 bool FileOps::dropMoves(const QUrl &src, const QUrl &destDir, int modifiers)
 {

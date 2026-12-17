@@ -62,7 +62,7 @@ package_shelfkit() {
 
 package_shelf-shell() {
   pkgdesc="Shelf shell: menu bar, Dock, Spotlight, Control Center, notifications"
-  depends=(shelfkit layer-shell-qt kwin qt6-wayland kglobalaccel kwindowsystem libkscreen)
+  depends=(shelfkit layer-shell-qt kwin qt6-wayland kglobalaccel kwindowsystem libkscreen kconfig)
   optdepends=('networkmanager: Wi-Fi status and toggle' 'bluez-utils: Bluetooth toggle'
               'wireplumber: volume (wpctl)' 'brightnessctl: built-in display brightness'
               'pipewire: sounds (pw-play)' 'plasma-integration: global menu export for Qt apps')
@@ -100,12 +100,16 @@ package_shelf-kwin() {
 package_shelf-session() {
   pkgdesc="Shelf Wayland session wiring (non-destructive; Plasma and Hyprland sessions unaffected)"
   depends=(plasma-workspace kwin)
+  # SDDM's PAM already calls pam_kwallet5 (optional); with the module installed and the wallet password = the login
+  # password, the wallet opens at login and ksecretd never shows its own (KDE) unlock dialog
+  optdepends=('kwallet-pam: unlock KWallet at login instead of the KDE wallet password prompt')
   _install_component
   _take /usr/bin/startshelf /usr/bin/shelf-firstrun /usr/share/wayland-sessions/shelf.desktop /usr/lib/sddm \
         /usr/lib/systemd/user/shelf-shell.service /usr/lib/systemd/user/shelf-session-cleanup.service \
         /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-shell.service \
         /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-session-cleanup.service \
         /usr/lib/systemd/user/plasma-plasmashell.service.d /usr/lib/systemd/user/plasma-krunner.service.d \
+        /usr/lib/systemd/user/plasma-kscreen-osd.service.d \
         /etc/xdg/shelf/kwinrc /etc/xdg/shelf/kdeglobals /etc/xdg/shelf/kded6rc
 }
 
@@ -176,9 +180,11 @@ package_shelf-jarvis() {
 
 package_shelf-portal() {
   pkgdesc="xdg-desktop-portal backend for Shelf: Open/Save panels, Open With, access, screenshot and account dialogs (Shelf session only)"
-  depends=(shelfkit shelf-finder xdg-desktop-portal qt6-declarative qt6-wayland kwindowsystem kservice)
+  # python-dbus-next + xdg-desktop-portal-kde: shelf-portal-relay, the fail-safe that hands requests to KDE's dialogs
+  depends=(shelfkit shelf-finder xdg-desktop-portal xdg-desktop-portal-kde python-dbus-next qt6-declarative qt6-wayland kwindowsystem kservice)
   _install_component
   _take /usr/lib/xdg-desktop-portal-shelf /usr/lib/systemd/user/xdg-desktop-portal-shelf.service \
+        /usr/lib/shelf-portal-relay /usr/lib/systemd/user/xdg-desktop-portal-shelf-relay.service \
         /usr/share/applications/org.shelf.portal.desktop \
         /usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.shelf.service \
         /usr/share/xdg-desktop-portal/portals/shelf.portal /etc/xdg/shelf/xdg-desktop-portal
@@ -186,9 +192,11 @@ package_shelf-portal() {
 
 package_shelf-polkit-agent() {
   pkgdesc="Shelf polkit authentication agent (Golden Gate password alert; replaces plasma-polkit-agent in Shelf sessions)"
-  depends=(shelfkit polkit-qt6 qt6-declarative kwindowsystem)
+  depends=(shelfkit polkit-qt6 qt6-declarative kwindowsystem polkit-kde-agent)   # polkit-kde-agent: the fail-safe agent
   _install_component
-  _take /usr/lib/shelf-polkit-agent /usr/lib/systemd/user/shelf-polkit-agent.service /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-polkit-agent.service \
+  _take /usr/lib/shelf-polkit-agent /usr/lib/systemd/user/shelf-polkit-agent.service \
+        /usr/lib/systemd/user/shelf-polkit-fallback.service \
+        /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-polkit-agent.service \
         /usr/lib/systemd/user/plasma-polkit-agent.service.d
 }
 

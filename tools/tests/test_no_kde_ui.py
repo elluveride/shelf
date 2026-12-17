@@ -40,7 +40,8 @@ class PortalRouting(unittest.TestCase):
         for i in self.interfaces():
             if i == "org.freedesktop.impl.portal.Request":
                 continue
-            self.assertEqual(preferred.get(i), "shelf", i)
+            # Shelf first, KDE's backend when shelf.portal is missing (fail-safe; the run-time one is the relay)
+            self.assertEqual(preferred.get(i), "shelf;kde", i)
 
     def test_conf_name_is_lower_case(self):
         # xdg-desktop-portal lower-cases XDG_CURRENT_DESKTOP ("KDE" -> kde-portals.conf)
@@ -79,6 +80,40 @@ class Replacements(unittest.TestCase):
         cmake = (REPO / "session" / "CMakeLists.txt").read_text(encoding="utf-8")
         self.assertRegex(cmake, r"foreach\(_unit [^)]*shelf-polkit-agent\.service")   # enabled like the shell
         self.assertIn("plasma-polkit-agent.service.d", cmake)
+
+    def test_polkit_agent_falls_back_to_kdes(self):
+        # never a session without a polkit agent: crash loop / no registration / exit 3 -> KDE's agent
+        unit = ini(REPO / "session" / "systemd" / "shelf-polkit-agent.service")
+        self.assertEqual(unit["Unit"]["OnFailure"], "shelf-polkit-fallback.service")
+        self.assertEqual(unit["Service"]["Restart"], "on-failure")
+        self.assertEqual(unit["Service"]["RestartPreventExitStatus"], "3")
+        self.assertEqual(unit["Service"]["RestartMode"], "direct")   # else OnFailure fires on every restart
+        fb = ini(REPO / "session" / "systemd" / "shelf-polkit-fallback.service")
+        self.assertEqual(fb["Service"]["ExecStart"], "/usr/lib/polkit-kde-authentication-agent-1")
+        self.assertEqual(fb["Unit"]["ConditionEnvironment"], "SHELF_SESSION=1")
+        self.assertIn("shelf-polkit-fallback.service", (REPO / "session" / "CMakeLists.txt").read_text(encoding="utf-8"))
+        agent = (REPO / "apps" / "polkit-agent" / "src" / "agent.h").read_text(encoding="utf-8")
+        self.assertIn("kExitCantShowDialog = 3", agent)
+
+    def test_polkit_pam_starts_only_on_submit(self):
+        # an aborted PAM conversation is a pam_faillock failure: opening + cancelling must not start one
+        src = (REPO / "apps" / "polkit-agent" / "src" / "agent.cpp").read_text(encoding="utf-8")
+        body = src[src.index("void ShelfPolkitListener::initiateAuthentication"):src.index("void ShelfPolkitListener::startSession")]
+        self.assertEqual(body.count("startSession()"), 1, "only the submit handler may start PAM")
+        self.assertIn("if (!m_session)\n            startSession();", body)
+
+    def test_kscreen_osd_skips_shelf_sessions(self):
+        drop = ini(REPO / "session" / "systemd" / "plasma-kscreen-osd.service.d" / "shelf.conf")
+        self.assertEqual(drop["Unit"]["ConditionEnvironment"], "!SHELF_SESSION=1")
+        self.assertIn("plasma-kscreen-osd.service.d", (REPO / "session" / "CMakeLists.txt").read_text(encoding="utf-8"))
+
+    def test_no_kde_prompt_daemons_pulled_in(self):
+        # plasma-nm (Wi-Fi password dialog) and bluedevil (pairing dialogs) bring KDE prompts: Shelf joins Wi-Fi
+        # with nmcli and an inline password, so no Shelf package may depend on them
+        pkg = (REPO / "packaging" / "arch" / "shelf" / "PKGBUILD").read_text(encoding="utf-8")
+        deps = " ".join(l for l in pkg.splitlines() if l.strip().startswith(("depends=", "depends+=")))
+        for p in ("plasma-nm", "bluedevil", "kwallet-pam", "ksshaskpass", "discover", "systemsettings"):
+            self.assertNotRegex(deps, rf"[( ']{p}[) ']", p)
 
     def test_kded_modules_with_kde_ui_are_off(self):
         cfg = ini(REPO / "session" / "xdg" / "kded6rc")

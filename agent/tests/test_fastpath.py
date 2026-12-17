@@ -81,6 +81,12 @@ class FastPath(unittest.TestCase):
         self.assertIsNone(resolve_app(apps, "ka"))
         self.assertEqual(resolve_app(apps, "kat").name, "Kate")
 
+    def test_settings_is_shelfs_not_kdes(self):
+        # KDE's systemsettings.desktop has the same Name; it must never win (M4 "no KDE UI")
+        apps = [App("systemsettings", "System Settings", "/x/kde.desktop")] + APPS
+        for q in ("settings", "System Settings", "system preferences"):
+            self.assertEqual(resolve_app(apps, q).id, "org.shelf.settings", q)
+
 
 if __name__ == "__main__":
     unittest.main()

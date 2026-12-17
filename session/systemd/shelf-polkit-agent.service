@@ -4,9 +4,19 @@ PartOf=graphical-session.target
 After=plasma-core.target
 # Shelf sessions only; plasma-polkit-agent.service skips them (plasma-polkit-agent.service.d/shelf.conf)
 ConditionEnvironment=SHELF_SESSION=1
+# Fail safe: the session must never be left without a polkit agent. A crash restarts this one; when it keeps
+# failing (start limit), can't register, or exits 3 (its dialog doesn't load), KDE's agent takes over.
+OnFailure=shelf-polkit-fallback.service
+StartLimitIntervalSec=60
+StartLimitBurst=3
 
 [Service]
 ExecStart=/usr/lib/shelf-polkit-agent
 Slice=background.slice
 TimeoutStopSec=5sec
 Restart=on-failure
+# direct: an auto-restart doesn't pass through "failed", so OnFailure= fires only when we give up (systemd >= 254)
+RestartMode=direct
+RestartSec=1
+# 3 = "can't show the dialog": restarting won't help, go to the fallback at once
+RestartPreventExitStatus=3

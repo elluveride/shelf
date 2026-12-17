@@ -3,6 +3,10 @@
 // Shelf logins). Asks in a Golden Gate authentication alert (qml/AuthDialog.qml).
 //   shelf-polkit-agent             register for this login session (polkitd allows one agent per session)
 //   shelf-polkit-agent --demo [--wrong]   show the dialog without polkit; "wrong" as the password fails once
+//   shelf-polkit-agent --process PID      answer only for that process (tests: pkcheck --process PID -u), like
+//                                         pkttyagent --process; leaves the session's own agent alone
+// Fail-safe (session/systemd/shelf-polkit-agent.service): exit status 3 = this agent can't show its dialog, and
+// systemd then starts KDE's agent (shelf-polkit-fallback.service) at once, so the session never lacks an agent.
 #include <PolkitQt1/Subject>
 #include <QCommandLineParser>
 #include <QGuiApplication>
@@ -36,7 +40,8 @@ int main(int argc, char *argv[])
     p.addHelpOption();
     QCommandLineOption demo(u"demo"_s, u"Show the dialog without polkit"_s);
     QCommandLineOption wrong(u"wrong"_s, u"--demo: start in the wrong-password state"_s);
-    p.addOptions({demo, wrong});
+    QCommandLineOption process(u"process"_s, u"Register for this process only (tests), not the login session"_s, u"pid"_s);
+    p.addOptions({demo, wrong, process});
     p.process(app);
 
     QQmlApplicationEngine engine;
@@ -83,9 +88,31 @@ int main(int argc, char *argv[])
         return app.exec();
     }
 
+    // Self-check before taking the session: if the dialog can't even compile (broken install, missing ShelfKit
+    // module), registering would leave every request unanswered. Exit 3 hands the session to KDE's agent.
+    {
+        QQmlComponent check(&engine, u"ShelfPolkitAgent"_s, u"AuthDialog"_s);
+        if (check.isError()) {
+            std::fprintf(stderr, "shelf-polkit-agent: dialog doesn't load, not registering: %s\n", qPrintable(check.errorString()));
+            return kExitCantShowDialog;
+        }
+    }
     ShelfPolkitListener listener(&engine);
-    PolkitQt1::UnixSessionSubject session(getpid());
-    if (!listener.registerListener(session, u"/org/shelf/PolicyKit1/AuthenticationAgent"_s)) {
+    bool registered = false;
+    if (p.isSet(process)) {
+        bool ok = false;
+        const qint64 pid = p.value(process).toLongLong(&ok);
+        if (!ok || pid <= 0) {
+            std::fprintf(stderr, "shelf-polkit-agent: --process needs a pid\n");
+            return 2;
+        }
+        PolkitQt1::UnixProcessSubject subject(pid);
+        registered = listener.registerListener(subject, u"/org/shelf/PolicyKit1/AuthenticationAgent"_s);
+    } else {
+        PolkitQt1::UnixSessionSubject session(getpid());
+        registered = listener.registerListener(session, u"/org/shelf/PolicyKit1/AuthenticationAgent"_s);
+    }
+    if (!registered) {
         std::fprintf(stderr, "shelf-polkit-agent: could not register (another agent owns this session?)\n");
         return 1;
     }

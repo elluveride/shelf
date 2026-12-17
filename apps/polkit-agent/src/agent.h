@@ -6,6 +6,10 @@
 #include <QPointer>
 #include <QVariantList>
 
+// Exit status meaning "this agent can't show its dialog": the unit doesn't restart on it but goes straight to
+// its OnFailure= fallback (KDE's agent). See session/systemd/shelf-polkit-agent.service.
+inline constexpr int kExitCantShowDialog = 3;
+
 // One authentication request as the QML dialog sees it (qml/AuthDialog.qml). The polkit side (Listener) feeds it;
 // --demo feeds it without polkit.
 class AuthRequest : public QObject
@@ -83,6 +87,7 @@ public Q_SLOTS:
 private:
     void startSession();
     void finish();
+    void dropSession();
     QQmlApplicationEngine *m_engine;
     QPointer<AuthRequest> m_request;
     QPointer<QObject> m_window;
@@ -90,6 +95,8 @@ private:
     PolkitQt1::Identity::List m_identities;
     QString m_cookie;
     PolkitQt1::Agent::AsyncResult *m_result = nullptr;
+    bool m_awaitingResponse = false;   // PAM asked a question nobody has answered yet
+    bool m_lastPamMessage = false;     // PAM showed its own error/info since the last submit
     bool m_gained = false;
     QString m_pendingSecret;
 };

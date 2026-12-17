@@ -73,6 +73,27 @@ QString copyName(const QString &name, const QStringList &existing)
     return cand;
 }
 
+QString keepBothName(const QString &name, const QStringList &existing)
+{
+    const QSet<QString> used(existing.begin(), existing.end());
+    qsizetype dot = name.lastIndexOf(u'.');
+    if (dot <= 0)
+        dot = name.size();
+    QString base = name.left(dot);
+    const QString ext = name.mid(dot);
+    // keeping both of "a 2.txt" gives "a 3.txt", not "a 2 2.txt"
+    static const QRegularExpression tail(QStringLiteral(" (\\d+)$"));
+    int n = 2;
+    if (const auto m = tail.match(base); m.hasMatch()) {
+        n = m.captured(1).toInt() + 1;
+        base.chop(m.capturedLength());
+    }
+    QString cand = base + QStringLiteral(" %1").arg(n) + ext;
+    while (used.contains(cand))
+        cand = base + QStringLiteral(" %1").arg(++n) + ext;
+    return cand;
+}
+
 QString newFolderName(const QStringList &existing)
 {
     const QSet<QString> used(existing.begin(), existing.end());

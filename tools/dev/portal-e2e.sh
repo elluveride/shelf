@@ -22,7 +22,19 @@ echo "permission store: ours ($STORE, $XDG_DATA_HOME)"
 # KWin hands ScreenShot2 to the binary a desktop file names (canonical Exec path): name the build tree's
 APPS=$(echo "$XDG_DATA_DIRS" | cut -d: -f1)/applications; mkdir -p "$APPS"
 sed "s|^Exec=.*|Exec=$B/bin/xdg-desktop-portal-shelf|" "$B/portal/org.shelf.portal.desktop" > "$APPS/org.shelf.portal.desktop"
-"$B/bin/xdg-desktop-portal-shelf" --replace &
+# PORTAL_BACKEND=relay: the fail-safe instead of the Shelf backend (portal/shelf-portal-relay hands every call to
+# KDE's backend, as after xdg-desktop-portal-shelf.service failed): the dialog must still come up, as KDE's
+if [ "${PORTAL_BACKEND:-shelf}" = relay ]; then
+  /usr/lib/xdg-desktop-portal-kde > "$(dirname "$XDG_RUNTIME_DIR")/kde-backend.log" 2>&1 &
+  for i in $(seq 40); do
+    gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner \
+      org.freedesktop.impl.portal.desktop.kde 2>/dev/null | grep -q true && break
+    sleep 0.25
+  done
+  python3 "$(dirname "$0")/../../portal/shelf-portal-relay" &
+else
+  "$B/bin/xdg-desktop-portal-shelf" --replace &
+fi
 # the frontend builds its backend proxies at start-up: the backend's name must be on the bus first
 for i in $(seq 40); do
   gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner \

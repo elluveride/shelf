@@ -8,6 +8,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 #include <QUrlQuery>
 #include <KRecentDocument>
 
@@ -91,6 +92,10 @@ private Q_SLOTS:
         QCOMPARE(copyName(QStringLiteral("a copy.txt"), {QStringLiteral("a.txt"), QStringLiteral("a copy.txt")}), QStringLiteral("a copy 2.txt"));
         QCOMPARE(copyName(QStringLiteral("Folder"), {QStringLiteral("Folder")}), QStringLiteral("Folder copy"));
         QCOMPARE(copyName(QStringLiteral(".bashrc"), {QStringLiteral(".bashrc")}), QStringLiteral(".bashrc copy"));
+        QCOMPARE(keepBothName(QStringLiteral("a.txt"), {QStringLiteral("a.txt")}), QStringLiteral("a 2.txt"));
+        QCOMPARE(keepBothName(QStringLiteral("a.txt"), {QStringLiteral("a.txt"), QStringLiteral("a 2.txt")}), QStringLiteral("a 3.txt"));
+        QCOMPARE(keepBothName(QStringLiteral("a 2.txt"), {QStringLiteral("a 2.txt")}), QStringLiteral("a 3.txt"));
+        QCOMPARE(keepBothName(QStringLiteral("Folder"), {QStringLiteral("Folder")}), QStringLiteral("Folder 2"));
         QCOMPARE(newFolderName({}), QStringLiteral("untitled folder"));
         QCOMPARE(newFolderName({QStringLiteral("untitled folder"), QStringLiteral("untitled folder 2")}), QStringLiteral("untitled folder 3"));
         QVERIFY(validFileName(QStringLiteral(" Report.pdf ")));
@@ -262,6 +267,75 @@ private Q_SLOTS:
         QCOMPARE(ops.parentUrl(QUrl::fromLocalFile(dir.filePath(QStringLiteral("untitled folder"))).toString()), d);
         QVERIFY(ops.parentUrl(QStringLiteral("file:///")).isEmpty());
         QVERIFY(ops.completions(dir.path() + QStringLiteral("/unt"), d).size() == 2);
+    }
+    // M4 "no KDE UI": a KIO name conflict comes back as FileOps::askUser (Finder's Golden Gate alert), never as
+    // KDE's RenameDialog, and each answer does what the button says
+    void conflictAlerts()
+    {
+        QTemporaryDir src, dst;
+        const auto write = [](const QString &path, const QByteArray &data) {
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(data);
+        };
+        write(src.filePath(QStringLiteral("notes.txt")), "new");
+        write(dst.filePath(QStringLiteral("notes.txt")), "old");
+        const QString from = QUrl::fromLocalFile(src.filePath(QStringLiteral("notes.txt"))).toString();
+        const QString into = QUrl::fromLocalFile(dst.path()).toString();
+        const auto read = [](const QString &path) { QFile f(path); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray(); };
+        {
+            // nobody listening (no QML): the job is answered with Stop instead of waiting forever, and no error alert
+            FileOps ops;
+            QSignalSpy failed(&ops, &FileOps::failed);
+            QSignalSpy done(&ops, &FileOps::busyChanged);
+            ops.drop({from}, into, Qt::AltModifier);
+            QVERIFY(waitFor([&] { return !ops.busy(); }));
+            QCOMPARE(read(dst.filePath(QStringLiteral("notes.txt"))), QByteArray("old"));
+            QCOMPARE(failed.count(), 0);
+        }
+        FileOps ops;
+        QSignalSpy failed(&ops, &FileOps::failed);
+        QVariantMap prompt;
+        QString choice;
+        connect(&ops, &FileOps::askUser, this, [&](const QVariantMap &p) {
+            prompt = p;
+            QTimer::singleShot(0, &ops, [&ops, &choice, p] { ops.answer(p.value(QStringLiteral("id")).toInt(), choice); });
+        });
+        // Stop: nothing changes, no error alert
+        choice = QStringLiteral("stop");
+        ops.drop({from}, into, Qt::AltModifier);
+        QVERIFY(waitFor([&] { return !prompt.isEmpty() && !ops.busy(); }));
+        QCOMPARE(prompt.value(QStringLiteral("kind")).toString(), QStringLiteral("conflict"));
+        QCOMPARE(prompt.value(QStringLiteral("title")).toString(),
+                 QStringLiteral("An item named \u201cnotes.txt\u201d already exists in this location."));
+        QCOMPARE(prompt.value(QStringLiteral("info")).toString(),
+                 QStringLiteral("Do you want to replace it with the one you\u2019re copying?"));
+        QStringList ids;
+        for (const QVariant &b : prompt.value(QStringLiteral("buttons")).toList())
+            ids << b.toMap().value(QStringLiteral("id")).toString();
+        QCOMPARE(ids, (QStringList{QStringLiteral("replace"), QStringLiteral("keepBoth"), QStringLiteral("stop")}));
+        QCOMPARE(read(dst.filePath(QStringLiteral("notes.txt"))), QByteArray("old"));
+        QCOMPARE(failed.count(), 0);
+        // Keep Both: "notes 2.txt" next to the old one
+        prompt.clear();
+        choice = QStringLiteral("keepBoth");
+        ops.drop({from}, into, Qt::AltModifier);
+        QVERIFY(waitFor([&] { return QFile::exists(dst.filePath(QStringLiteral("notes 2.txt"))); }));
+        QCOMPARE(read(dst.filePath(QStringLiteral("notes 2.txt"))), QByteArray("new"));
+        QCOMPARE(read(dst.filePath(QStringLiteral("notes.txt"))), QByteArray("old"));
+        // Replace: overwritten
+        prompt.clear();
+        choice = QStringLiteral("replace");
+        ops.drop({from}, into, Qt::AltModifier);
+        QVERIFY(waitFor([&] { return read(dst.filePath(QStringLiteral("notes.txt"))) == "new"; }));
+        QCOMPARE(failed.count(), 0);
+        // pasting into another folder asks too (pasting next to the original still makes "notes copy.txt")
+        prompt.clear();
+        choice = QStringLiteral("stop");
+        ops.copy({from});
+        ops.paste(into, {QStringLiteral("notes.txt"), QStringLiteral("notes 2.txt")});
+        QVERIFY(waitFor([&] { return !prompt.isEmpty() && !ops.busy(); }));
+        QCOMPARE(prompt.value(QStringLiteral("kind")).toString(), QStringLiteral("conflict"));
     }
     void undoAndArchives()
     {

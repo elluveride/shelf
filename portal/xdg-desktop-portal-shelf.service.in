@@ -4,6 +4,12 @@ PartOf=graphical-session.target
 After=graphical-session.target
 # Plasma/Hyprland sessions never route a request here (kde-portals.conf is Shelf-only), and D-Bus activation
 # is the only way this unit starts.
+# Fail safe: file dialogs must keep working if this backend can't. A crash restarts it; when it keeps failing
+# (start limit) or exits 3 (its panels don't load), shelf-portal-relay takes the bus name and hands every request
+# to KDE's backend unchanged.
+OnFailure=xdg-desktop-portal-shelf-relay.service
+StartLimitIntervalSec=60
+StartLimitBurst=3
 
 [Service]
 Type=dbus
@@ -11,3 +17,7 @@ BusName=org.freedesktop.impl.portal.desktop.shelf
 ExecStart=@KDE_INSTALL_FULL_LIBDIR@/xdg-desktop-portal-shelf
 Slice=session.slice
 Restart=on-failure
+# direct: an auto-restart doesn't pass through "failed", so OnFailure= fires only when we give up (systemd >= 254)
+RestartMode=direct
+RestartSec=1
+RestartPreventExitStatus=3

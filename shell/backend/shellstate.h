@@ -37,6 +37,8 @@ class ShellState : public QObject
     Q_PROPERTY(QString openMenu READ openMenu WRITE setOpenMenu NOTIFY openMenuChanged)
     Q_PROPERTY(qreal menuX MEMBER m_menuX NOTIFY menuXChanged)
     Q_PROPERTY(QString confirmSession READ confirmSession NOTIFY confirmSessionChanged)
+    // the session alert's "Reopen windows when logging back in" (ksmserverrc [General] loginMode; written on commit)
+    Q_PROPERTY(bool reopenWindows READ reopenWindows WRITE setReopenWindows NOTIFY reopenWindowsChanged)
     // openMenu == "context": a context menu (Dock, desktop) with these items at contextPos (screen coords);
     // contextUp opens it upward from the point (Dock menus sit above the icon).
     Q_PROPERTY(QVariantList contextItems MEMBER m_contextItems NOTIFY menuXChanged)
@@ -89,6 +91,8 @@ public:
     int hudSerial() const { return m_hudSerial; }
     QString openMenu() const { return m_menu; }
     QString confirmSession() const { return m_confirm; }
+    bool reopenWindows() const { return m_reopenWindows; }
+    void setReopenWindows(bool on) { if (on != m_reopenWindows) { m_reopenWindows = on; Q_EMIT reopenWindowsChanged(); } }
     bool trashFull() const { return m_trashFull; }
     Q_INVOKABLE void openTrash() const;
     // Runs one of KWin's global shortcuts by name (Mission Control / App Exposé live in the KWin effect)
@@ -207,6 +211,7 @@ Q_SIGNALS:
     void mediaKey(const QString &key);
     void openMenuChanged();
     void confirmSessionChanged();
+    void reopenWindowsChanged();
     void trashChanged();
     void menuXChanged();
     void activeAppChanged();
@@ -247,6 +252,9 @@ private:
     QString m_menu;
     qreal m_menuX = 0;
     QString m_confirm;
+    bool m_reopenWindows = true;
+    static bool readReopenWindows();
+    static void writeReopenWindows(bool on);
     bool m_trashFull = false;
     void watchTrash();
     void updateTrash();

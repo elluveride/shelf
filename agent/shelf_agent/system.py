@@ -111,6 +111,11 @@ def resolve_app(apps: list[App], query: str) -> App | None:
     q = _norm(query.removesuffix(".app") if query.lower().endswith(".app") else query)
     if not q:
         return None
+    if q in ("settings", "systemsettings", "systempreferences"):
+        # Shelf's System Settings, never KDE's (same Name, M4 "no KDE UI"), whatever order the dirs list them in
+        for a in apps:
+            if a.id == "org.shelf.settings":
+                return a
     for a in apps:
         if _norm(a.name) == q or _norm(a.id) == q or _norm(a.id.split(".")[-1]) == q:
             return a

@@ -1,11 +1,14 @@
 #pragma once
+#include <functional>
+#include <QHash>
+#include <QPointer>
 #include <QObject>
 #include <QQmlEngine>
 #include <QUrl>
 #include <QVariantMap>
 #include <memory>
 
-class KJob;
+#include <KJob>
 namespace KIO { class CopyJob; }
 
 // Finder's file operations, all through KIO jobs (IDEA.md 6.1): open with the default app, rename, move to
@@ -91,6 +94,9 @@ public:
     Q_INVOKABLE bool setLocked(const QString &url, bool locked);
     Q_INVOKABLE QString comment(const QString &url) const;
     Q_INVOKABLE void setComment(const QString &url, const QString &text);
+    // A KIO job's question (src/jobui.cpp) answered from the alert QML shows for askUser(): `choice` is one of the
+    // prompt's button ids; applyToAll repeats the choice for the rest of that job without asking again.
+    Q_INVOKABLE void answer(int id, const QString &choice, bool applyToAll = false);
 
     // move (true) or copy for a drop of `src` into `destDir` (macOS rules, see class comment); public for tests
     static bool dropMoves(const QUrl &src, const QUrl &destDir, int modifiers);
@@ -106,6 +112,9 @@ Q_SIGNALS:
     void tagsChanged();
     void finished(const QString &what, const QString &url);   // "rename" | "mkdir" | "trash" | "copy" | "move" | ...
     void undoChanged();
+    // A question for the user ({id, kind, title, info, icon, buttons: [{id, text, default, cancel}], applyToAll});
+    // QML shows a Golden Gate alert and calls answer(). kind: conflict | skip | delete | message | ssl
+    void askUser(const QVariantMap &prompt);
 
 public:
     // One undoable command: what it did as (before, after) URL pairs.
@@ -117,7 +126,24 @@ public:
         int pending = 0;   // jobs still running for this command
     };
 
+public:
+    // for FinderAskUser/FinderOpenWith (src/jobui.h): ask the user about `job` (may be null); `reply` gets the
+    // chosen button id. A remembered Apply to All choice for the same job and kind answers at once.
+    using Reply = std::function<void(const QString &choice, bool applyToAll)>;
+    void ask(KJob *job, const QString &kind, QVariantMap prompt, Reply reply);
+    void noApplication(const QString &name);
+    // Attaches Finder's alerts to a job: called for every job FileOps starts; public for the portal's views
+    static void attachUi(KJob *job, FileOps *ops);
+
 private:
+    struct Pending {
+        QPointer<KJob> job;
+        QString kind;
+        Reply reply;
+    };
+    QHash<int, Pending> m_pending;
+    QHash<KJob *, QHash<QString, QString>> m_applyAll;   // job -> kind -> remembered choice
+    int m_nextPrompt = 1;
     void track(KJob *job, const QString &what, const QString &url);
     // records the top-level (from, to) pairs a copy/move/trash job reports into `op`; pushed once all its jobs end
     void record(KIO::CopyJob *job, const std::shared_ptr<UndoOp> &op);
