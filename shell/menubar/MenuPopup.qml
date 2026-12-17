@@ -147,6 +147,12 @@ Window {
         else if (it.action === "hide-others") WindowTracker.hideOthers(WindowTracker.activeAppId)
         else if (it.action === "show-all") WindowTracker.showAll()
         else if (it.action === "minimize") WindowTracker.minimizeActive()
+        else if (it.action === "forcequit") ShellState.showForceQuit()
+        else if (it.action.startsWith("key:"))   // Shelf Terminal takes Cmd as Meta (keyd passes it through there)
+            ShellState.sendKeys(WindowTracker.activeAppId === "org.shelf.terminal" ? arg.replace(/^ctrl\+/, "meta+") : arg)
+        else if (it.action === "fullscreen") WindowTracker.toggleActiveState("fullscreen")
+        else if (it.action === "zoom") WindowTracker.toggleActiveState("maximized")
+        else if (it.action === "about") AppsModel.launch("org.shelf.settings", ["--pane", "general/about"])
         else if (["lock", "sleep", "restart", "shutdown", "logout"].indexOf(it.action) >= 0) ShellState.sessionAction(it.action)
         else console.info("menu action not wired yet:", it.action)  // session actions land with startshelf
     }

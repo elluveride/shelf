@@ -91,6 +91,9 @@ public:
     QString confirmSession() const { return m_confirm; }
     bool trashFull() const { return m_trashFull; }
     Q_INVOKABLE void openTrash() const;
+    Q_INVOKABLE void showForceQuit() { Q_EMIT forceQuitRequested(); }   // Apple menu > Force Quit…
+    // Fallback menu items ("key:ctrl+c"): send the chord to the front app once the menu has let go of the keyboard
+    Q_INVOKABLE void sendKeys(const QString &chord);
     // Runs one of KWin's global shortcuts by name (Mission Control / App Exposé live in the KWin effect)
     Q_INVOKABLE void kwinShortcut(const QString &name) const;
     // A folder/URL in Shelf's Finder (shelf-finder <url>), falling back to xdg-open (Go menu, Trash)
@@ -196,6 +199,9 @@ Q_SIGNALS:
     void hudChanged();
     void menuStepRequested(int delta);
     void screenshotRequested(int kind);   // 3 = screen, 4 = area (Cmd+Shift+3/4)
+    void launchRequested(const QString &appId);   // Cmd+Shift+5 (Screenshot toolbar): QML launches with a token
+    void forceQuitRequested();                     // Opt+Cmd+Esc, Apple menu > Force Quit…
+    void switcherAppKey(const QString &key);       // Cmd+Q / Cmd+H while Cmd+Tab is open: act on the selected app
     void dockMenuRequested(const QString &appId);
     void stackRequested(const QString &id);
     void switcherChanged();
@@ -311,4 +317,10 @@ private:
     QString m_ssid;
     bool m_demo = false;
     qreal m_volume = 0.5, m_brightness = 0.7;
+    // brightness backend (Brightness:: in brightness.h): KWin outputs, else a backlight, probed once at start
+    void probeBrightness();
+    void applyBrightness();
+    QStringList m_dimOutputs;
+    bool m_backlight = false;
+    QTimer m_dimApply;   // one kscreen-doctor run per burst of slider moves
 };

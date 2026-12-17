@@ -73,6 +73,18 @@ Window {
         }
     }
 
+    // Cmd+Q / Cmd+H are global shortcuts (they work in every app), so while the switcher is open they arrive here
+    // through ShellState rather than as key events
+    Connections {
+        target: ShellState
+        function onSwitcherAppKey(key) {
+            const a = sw.apps[sw.current]
+            if (!a || !a.wlId) return
+            if (key === "q") WindowTracker.closeApp(a.wlId)
+            else if (key === "h") WindowTracker.hideApp(a.wlId)
+        }
+    }
+
     Item {
         id: keys
         focus: true

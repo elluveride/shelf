@@ -334,12 +334,14 @@ QVariantMap AppsModel::forAppId(const QString &appId) const
     return {};
 }
 
-bool AppsModel::launch(const QString &id)
+bool AppsModel::launch(const QString &id, const QStringList &extraArgs)
 {
     for (const AppEntry &e : std::as_const(m_apps)) {
         if (e.id != id)
             continue;
         QStringList args = execArgs(e.exec);
+        if (!args.isEmpty())
+            args += extraArgs;
         if (args.isEmpty())
             return false;
         if (!hasExecutable(args.first())) {

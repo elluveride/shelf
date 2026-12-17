@@ -351,6 +351,7 @@ int main(int argc, char *argv[])
             else if (what.startsWith(u"stack:"_s)) state->OpenStack(what.section(u':', 1));
             else if (what.startsWith(u"stackmenu:"_s)) state->DockMenu(what.section(u':', 1));
             else if (what == u"empty-trash"_s) state->emptyTrash();
+            else if (what == u"forcequit"_s) state->showForceQuit();
             else if (what == u"empty-trash!"_s) { state->emptyTrash(); state->commitSession(); }   // harness: confirm too
             // widget editing: widgets-edit / widgets-gallery[:<kind>] open the gallery for the desktop, widgets-nc
             // from Notification Center; widgets-desktop just shows the (persisted) desktop

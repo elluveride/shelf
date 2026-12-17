@@ -52,7 +52,8 @@ public:
     // Starts the app with an xdg-activation token (XDG_ACTIVATION_TOKEN) from the shell window the user just
     // clicked or typed in, so KWin lets the new window (or a running instance's) take focus over the app that was
     // active (focus stealing prevention). Returns false when the app can't start.
-    Q_INVOKABLE bool launch(const QString &id);
+    // extraArgs go after the Exec= arguments (Apple menu > About This Computer: Settings --pane general/about)
+    Q_INVOKABLE bool launch(const QString &id, const QStringList &extraArgs = {});
     Q_INVOKABLE void reload();
     // the environment a launch hands the app: XDG_ACTIVATION_TOKEN set (empty token: none), the rest inherited
     static QProcessEnvironment launchEnvironment(const QProcessEnvironment &base, const QString &token);

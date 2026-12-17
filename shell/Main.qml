@@ -128,6 +128,7 @@ QtObject {
     property Switcher switcher: Switcher { screen: shell.mainScreen }
     property AppsView appsView: AppsView { screen: shell.mainScreen }
     property SessionDialog sessionDialog: SessionDialog { screen: shell.mainScreen }
+    property ForceQuit forceQuit: ForceQuit { screen: shell.mainScreen }
     property RegionSelector regionSelector: RegionSelector { screen: shell.mainScreen }
     property Thumbnail screenshotThumb: Thumbnail { screen: shell.mainScreen }
     property Connections screenshotKeys: Connections {
@@ -137,6 +138,7 @@ QtObject {
             if (kind === 4) Screenshots.beginSelection()
             else Screenshots.captureScreen()
         }
+        function onLaunchRequested(appId) { AppsModel.launch(appId) }
     }
 
     // Jarvis hand-off from D-Bus (ShellState.ShowJarvis, harness --open jarvis:<question>)
