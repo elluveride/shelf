@@ -56,11 +56,21 @@ Window {
         }
     }
     // Commit on Cmd release. Key release events for a modifier pressed before the surface got focus aren't
-    // guaranteed, so poll the modifier state too.
+    // guaranteed, so poll the modifier state too - but only once the switcher has the keyboard: on Wayland the
+    // modifier state is what the compositor last sent this client, and before the switcher's surface is focused
+    // that is "no modifiers" (the shortcut reached the shell through kglobalaccel, not as a key event). Polling
+    // earlier committed within 30 ms, so the switcher never showed. If focus never arrives, give up after 1 s.
     Timer {
         id: release
         interval: 30; repeat: true
-        onTriggered: if (!ShellState.switcherOpen) stop(); else if (!ShellState.cmdHeld() && !ShellState.demo) { stop(); ShellState.SwitcherCommit() }
+        property int waited: 0
+        onRunningChanged: waited = 0
+        onTriggered: {
+            if (!ShellState.switcherOpen) { stop(); return }
+            if (ShellState.demo) return
+            if (!sw.active && (waited += interval) < 1000) return
+            if (!ShellState.cmdHeld()) { stop(); ShellState.SwitcherCommit() }
+        }
     }
 
     Item {

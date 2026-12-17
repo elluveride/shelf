@@ -8,6 +8,7 @@
 #include <QFileInfo>
 
 #include <KGlobalAccel>
+#include <KGlobalShortcutInfo>
 
 #include <pwd.h>
 #include <unistd.h>
@@ -166,6 +167,28 @@ void ShellState::registerShortcuts()
              s->setDockAutohide(!s->dockAutohide());
          }},
     };
+    // KWin's own task switcher ("Walk Through Windows", KDE's Alt+Tab screen) also binds Meta+Tab, Meta+Shift+Tab and
+    // Meta+`/~ by default, and kglobalaccel hands a doubly bound key to KWin, so Cmd+Tab (physical Alt+Tab through
+    // keyd) showed KDE's switcher. In a Shelf session take those keys off KWin's actions; KWin keeps Alt+Tab.
+    // KWin's own task switcher ("Walk Through Windows", KDE's Alt+Tab screen) also binds Meta+Tab, Meta+Shift+Tab and
+    // Meta+`/~ by default, and kglobalaccel hands a doubly bound key to KWin, so Cmd+Tab (physical Alt+Tab through
+    // keyd) showed KDE's switcher. In a Shelf session take those keys off KWin (it keeps Alt+Tab).
+    // stealShortcutSystemwide() clears the key from every owner, ours included, and a cleared key is then autoloaded
+    // as "none", so these actions are re-bound to their defaults whenever their key is free.
+    const QList<QKeySequence> switchKeys = {QKeySequence(Qt::META | Qt::Key_Tab), QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Backtab),
+                                            QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Tab), QKeySequence(Qt::META | Qt::Key_QuoteLeft),
+                                            QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_AsciiTilde), QKeySequence(Qt::META | Qt::Key_AsciiTilde)};
+    const bool shelfSession = qEnvironmentVariableIntValue("SHELF_SESSION") == 1;
+    if (shelfSession) {
+        for (const QKeySequence &k : switchKeys) {
+            const QList<KGlobalShortcutInfo> owners = KGlobalAccel::globalShortcutsByKey(k);
+            for (const KGlobalShortcutInfo &o : owners)
+                if (o.componentUniqueName() == u"kwin") {
+                    KGlobalAccel::stealShortcutSystemwide(k);
+                    break;
+                }
+        }
+    }
     for (const auto &s : list) {
         auto *a = new QAction(QString::fromLatin1(s.text), this);
         a->setObjectName(QString::fromLatin1(s.name));
@@ -173,6 +196,9 @@ void ShellState::registerShortcuts()
         a->setProperty("componentDisplayName", QStringLiteral("Shelf"));
         KGlobalAccel::self()->setDefaultShortcut(a, {s.key});
         KGlobalAccel::self()->setShortcut(a, {s.key});
+        if (shelfSession && switchKeys.contains(s.key) && KGlobalAccel::self()->shortcut(a).isEmpty()
+            && KGlobalAccel::globalShortcutsByKey(s.key).isEmpty())
+            KGlobalAccel::self()->setShortcut(a, {s.key}, KGlobalAccel::NoAutoloading);
         connect(a, &QAction::triggered, this, s.fn);
         if (qstrcmp(s.name, "jarvis-voice") == 0)
             m_voiceAction = a;

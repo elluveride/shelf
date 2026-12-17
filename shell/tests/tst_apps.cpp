@@ -49,6 +49,18 @@ private Q_SLOTS:
         QVERIFY(!AppsModel::parseDesktopFile(dir.filePath(QStringLiteral("link.desktop")), QStringLiteral("l")));
     }
 
+    void matchAppId()
+    {
+        AppEntry hermes; hermes.id = QStringLiteral("hermes-desktop"); hermes.name = QStringLiteral("Hermes");
+        hermes.exec = QStringLiteral("/usr/bin/hermes-desktop %U"); hermes.wmClass = QStringLiteral("Hermes");
+        AppEntry ff; ff.id = QStringLiteral("org.mozilla.firefox"); ff.exec = QStringLiteral("firefox %u");
+        const QList<AppEntry> apps{hermes, ff};
+        // a reverse-DNS Wayland app id whose last part is the WM class
+        QCOMPARE(AppsModel::matchAppId(apps, QStringLiteral("com.nousresearch.hermes")), &apps[0]);
+        QCOMPARE(AppsModel::matchAppId(apps, QStringLiteral("firefox")), &apps[1]);
+        QCOMPARE(AppsModel::matchAppId(apps, QStringLiteral("org.qt-project.qml")), nullptr);
+    }
+
     void categories()
     {
         auto cat = [](std::initializer_list<const char *> c) {

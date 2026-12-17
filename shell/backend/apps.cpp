@@ -313,6 +313,17 @@ const AppEntry *AppsModel::matchAppId(const QList<AppEntry> &apps, const QString
         if (!args.isEmpty() && QFileInfo(args.first()).fileName().compare(a, Qt::CaseInsensitive) == 0)
             return &e;
     }
+    // reverse-DNS Wayland app ids whose desktop file goes by another name (com.nousresearch.hermes ->
+    // hermes-desktop.desktop, StartupWMClass=Hermes): match the id's last part against the WM class / executable
+    if (const qsizetype dot = a.lastIndexOf(u'.'); dot > 0 && dot < a.size() - 1) {
+        const QString tail = a.mid(dot + 1);
+        for (const AppEntry &e : apps) if (!e.wmClass.isEmpty() && e.wmClass.compare(tail, Qt::CaseInsensitive) == 0) return &e;
+        for (const AppEntry &e : apps) {
+            const QStringList args = execArgs(e.exec);
+            if (!args.isEmpty() && QFileInfo(args.first()).fileName().compare(tail, Qt::CaseInsensitive) == 0)
+                return &e;
+        }
+    }
     return nullptr;
 }
 
