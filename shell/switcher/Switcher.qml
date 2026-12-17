@@ -34,18 +34,41 @@ Window {
 
     Component.onCompleted: {
         LayerShell.configure(sw, "shelf-switcher", [], -1, "overlay", "exclusive")
-        visible = Qt.binding(() => motion.shown)
+        // mapped (and focused, to watch Cmd) from the shortcut on; drawn only once revealed
+        visible = Qt.binding(() => ShellState.switcherOpen || motion.shown)
     }
-    // macOS: the switcher fades in quickly and is gone right after Cmd is released (no zoom)
+    // macOS: a quick Cmd+Tab flips to the previous app without flashing the switcher; the panel shows only once Cmd
+    // has been held for motion.switcherShowDelayMs, then fades in quickly (no zoom) and is gone right after release.
+    property bool revealed: false
+    Timer { id: revealDelay; interval: Tokens.switcherShowDelay; onTriggered: sw.revealed = ShellState.switcherOpen }
+    Connections {
+        target: ShellState
+        function onSwitcherOpenChanged() {
+            const open = ShellState.switcherOpen
+            if (!shellWindowed) {   // the surface passes clicks/keys while it fades out (PanelMotion passInput)
+                LayerShell.setInputRect(sw, open ? 0 : -1, open ? 0 : -1, open ? 0 : 1, open ? 0 : 1)
+                LayerShell.setKeyboard(sw, open ? "exclusive" : "none")
+            }
+            if (open) {
+                motion.push()
+                keys.forceActiveFocus()
+                release.start()
+                if (revealDelay.interval > 0) revealDelay.restart(); else sw.revealed = true
+            } else {
+                revealDelay.stop()
+                sw.revealed = false
+            }
+        }
+    }
     PanelMotion {
         id: motion
         window: sw
         target: content
-        open: ShellState.switcherOpen
+        open: sw.revealed
+        passInput: false
         inRole: "menuIn"
         outRole: "menuIn"
         scaleFrom: 1
-        onOpenChanged: if (open) { keys.forceActiveFocus(); release.start() }
     }
 
     Connections {

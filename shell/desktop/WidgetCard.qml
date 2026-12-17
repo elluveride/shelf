@@ -104,8 +104,12 @@ Item {
         border.color: card.dimmed || card.weather ? Tokens.widgetDimRim : Tokens.widgetCardRim
     }
 
-    RemoveBadge {
-        visible: card.editing && !card.preview
+    RemoveBadge {   // fades in/out with edit mode instead of popping (macOS widgets don't jiggle)
+        readonly property bool shown: card.editing && !card.preview
+        opacity: shown ? 1 : 0
+        visible: opacity > 0
+        enabled: shown
+        Behavior on opacity { MotionAnimation { role: "popover"; curve: "easeOut" } }
         onClicked: card.removeClicked()
     }
 }

@@ -107,6 +107,17 @@ Window {
                 MotionAnimation { target: shift; property: "y"; to: 0; role: "panel" }
             }
             function openEditor() { WidgetsModel.configure(d.uid, d.x, d.y) }
+            // added while editing: zooms in from appearScaleFrom with the spring; removed: shrinks and fades, then
+            // the model drops it (Reduce motion: instant)
+            property real gone: 0
+            opacity: d.appear * (1 - gone)
+            property real appear: 1
+            scale: (Tokens.appearScaleFrom + (1 - Tokens.appearScaleFrom) * appear) * (1 - 0.15 * gone)
+            Component.onCompleted: if (WidgetsModel.editing && !Tokens.reduceMotion) { appear = 0; appearAnim.restart() }
+            MotionAnimation { id: appearAnim; target: d; property: "appear"; to: 1; role: "appear"; curve: "spring" }
+            MotionAnimation { id: removeAnim; target: d; property: "gone"; to: 1; role: "dismiss"; curve: "easeIn"
+                              onFinished: WidgetsModel.remove(d.uid) }
+            function removeAnimated() { if (Tokens.reduceMotion) WidgetsModel.remove(d.uid); else removeAnim.restart() }
             WidgetCard {
                 id: card
                 kind: d.kind; size: d.size; uid: d.uid; config: d.config
@@ -119,7 +130,7 @@ Window {
                 dimmed: WindowTracker.activeAppId !== "" && !WidgetsModel.editing && WidgetsModel.configuring !== d.uid
                 scale: drag.active ? Tokens.widgetsDragScale : 1
                 Behavior on scale { MotionAnimation { role: "popover"; curve: "easeOut" } }
-                onRemoveClicked: WidgetsModel.remove(d.uid)
+                onRemoveClicked: d.removeAnimated()
             }
             DragHandler {
                 id: drag

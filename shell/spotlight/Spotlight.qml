@@ -69,7 +69,6 @@ Window {
         pill.field.forceActiveFocus()
     }
     onVisibleChanged: if (visible) syncBlur()   // Qt re-creates the layer surface on every show
-    onAskingChanged: syncBlur()
     Connections {
         target: ShellState
         function onSpotlightQueryChanged() { pill.text = ShellState.spotlightQuery }
@@ -99,6 +98,19 @@ Window {
         ShellState.spotlightOpen = false
     }
 
+    property real cardHeight: 0
+    MotionAnimation { id: cardGrow; target: sp; property: "cardHeight"; role: "panel" }
+    function fitCard() {
+        if (!asking || !motion.settled) { cardGrow.stop(); cardHeight = card.implicitHeight; return }
+        if (cardGrow.running && cardGrow.to === card.implicitHeight) return
+        cardGrow.to = card.implicitHeight
+        cardGrow.restart()
+    }
+    onAskingChanged: {
+        if (asking && motion.settled && panel.height > 0) cardHeight = panel.height   // morph from the results
+        fitCard()
+        syncBlur()
+    }
     function askJarvis(text) {
         if (!text.trim()) return
         Jarvis.ask(text)
@@ -165,6 +177,11 @@ Window {
         y: pill.y + pill.height + Tokens.spotlightPanelGap
         width: Tokens.spotlightWidth
         visible: sp.asking
+        // Tab to Ask: the card takes over from the results panel at the panel's height and springs to its own;
+        // later growth (the answer streaming in) eases too. Its content is clipped while it grows.
+        height: sp.cardHeight
+        clip: true
+        onImplicitHeightChanged: sp.fitCard()
         onHeightChanged: sp.syncBlurLater()
         onVisibleChanged: sp.syncBlur()
         onAllow: { Jarvis.confirm(true); pill.field.forceActiveFocus() }
@@ -176,12 +193,14 @@ Window {
         x: pill.x
         y: pill.y + pill.height + Tokens.spotlightPanelGap
         width: Tokens.spotlightWidth
-        visible: sp.results.length > 0
+        // stays up while it collapses back into the pill when the results go away (not when Ask's card takes over)
+        visible: sp.results.length > 0 || (height > 0.5 && !sp.asking)
         readonly property real rowsTop: sp.showChips ? Tokens.spotlightChipTop + Tokens.spotlightChipHeight + Tokens.spotlightChipRowGap
                                                      : Tokens.spotlightPanelPadding
-        height: visible ? Math.min(Tokens.spotlightPanelMaxHeight, rowsTop + list.contentHeight + Tokens.spotlightPanelPadding) : 0
-        // the results area grows/shrinks smoothly as results arrive (not during the open zoom: it opens at size)
-        Behavior on height { enabled: motion.settled && panel.visible; MotionAnimation { role: "panel" } }
+        height: sp.results.length > 0 ? Math.min(Tokens.spotlightPanelMaxHeight, rowsTop + list.contentHeight + Tokens.spotlightPanelPadding) : 0
+        // the results area grows/shrinks smoothly as results arrive and collapses when they go (not during the open
+        // zoom: it opens at size; not when Ask's card replaces it)
+        Behavior on height { enabled: motion.settled && !sp.asking; MotionAnimation { role: "panel" } }
         onHeightChanged: sp.syncBlurLater()
         onVisibleChanged: sp.syncBlur()
         MouseArea { anchors.fill: parent }

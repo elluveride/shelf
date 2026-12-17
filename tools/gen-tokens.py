@@ -199,6 +199,7 @@ def gen_qml(t: dict, colors: dict) -> str:
           f"    readonly property int dockMagnifyOutDuration: reduceMotion ? 0 : {m['dockMagnifyOutMs']}",
           f"    readonly property int dockPuffDuration: {m['dockPuffMs']}",
           f"    readonly property int shakeDuration: {m['shakeLegMs']}",
+          f"    readonly property int switcherShowDelay: {m['switcherShowDelayMs']}",
           f"    readonly property int notificationClearDuration: reduceMotion ? 0 : {m['notificationClearMs']}",
           f"    readonly property int appearDuration: reduceMotion ? {rm} : {m['appearMs']}",
           f"    readonly property int dismissDuration: {m['dismissMs']}",
