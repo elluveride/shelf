@@ -27,10 +27,12 @@ class DBusEndToEnd(unittest.TestCase):
             if os.environ.get("SHELF_AGENT_REQUIRE_DBUS") == "1":
                 self.fail(why)
             self.skipTest(why)
-        r = subprocess.run(["dbus-run-session", "--", sys.executable, str(HERE / "e2e_dbus.py")],
-                           capture_output=True, text=True, timeout=120)
-        sys.stdout.write(r.stdout)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        for extra in ([], ["--claude"]):   # API key mode (mock Messages API), Claude account mode (fake claude)
+            with self.subTest(mode=extra or "api"):
+                r = subprocess.run(["dbus-run-session", "--", sys.executable, str(HERE / "e2e_dbus.py"), *extra],
+                                   capture_output=True, text=True, timeout=120)
+                sys.stdout.write(r.stdout)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
 if __name__ == "__main__":

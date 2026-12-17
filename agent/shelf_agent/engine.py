@@ -240,9 +240,7 @@ class Engine:
     def close(self):
         self.memory.close()
         self.history.close()
-        if self.bridge.dir:   # the socket dir; the server itself closes with the loop
-            import shutil
-            shutil.rmtree(self.bridge.dir, ignore_errors=True)
+        self.bridge.drop()   # the tool bridge's socket and its private dir
 
     # ------------------------------------------------------------ public API (D-Bus methods map 1:1)
     def start_ask(self, conversation_id: str, text: str, files: list[str] | None = None, speak: bool = False) -> str:
@@ -430,7 +428,8 @@ class Engine:
 
     async def status(self) -> dict:
         s = self.load_settings()
-        key = await self.key_provider.get() if self.key_provider else None
+        # an explicit Claude account choice never asks the Secret Service (no keyring prompt for a key it won't use)
+        key = await self.key_provider.get() if self.key_provider and s.authMode != "claude" else None
         claude = await self.claude_status()
         mode = _resolve_mode(s.authMode, bool(key))
         self.auth_mode = mode

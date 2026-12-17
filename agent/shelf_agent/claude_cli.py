@@ -160,8 +160,7 @@ class ToolBridge:
         if self.server is not None and self.loop is loop:
             return
         if self.server is not None:   # a new event loop (tests): the old server died with its loop
-            self.server = None
-            shutil.rmtree(self.dir, ignore_errors=True)
+            self.drop()
         self.loop = loop
         base = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
         if not os.path.isdir(base) or len(base) > 60:
@@ -178,6 +177,19 @@ class ToolBridge:
 
     def unregister(self, token: str):
         self.handlers.pop(token, None)
+
+    def drop(self):
+        """Forget the server without its (possibly closed) event loop."""
+        if self.server is not None:
+            for s in list(self.server.sockets or []):
+                try:
+                    s._sock.close() if hasattr(s, "_sock") else s.close()
+                except Exception:  # noqa: BLE001
+                    pass
+            self.server = None
+        if self.dir:
+            shutil.rmtree(self.dir, ignore_errors=True)
+            self.dir = None
 
     async def close(self):
         if self.server is not None:
