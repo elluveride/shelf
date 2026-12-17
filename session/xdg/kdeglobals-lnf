@@ -4,3 +4,8 @@
 # which outranks /etc/xdg/shelf: without this, Breeze's defaults gave Shelf sessions Breeze title bars and colours.
 [KDE]
 LookAndFeelPackage=org.shelf.desktop
+
+# Terminal=true apps and "Open in Terminal" (KTerminalLauncherJob, KIO) open Shelf's Terminal, not Konsole
+[General]
+TerminalApplication=shelf-terminal
+TerminalService=org.shelf.terminal.desktop

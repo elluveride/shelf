@@ -1,0 +1,13 @@
+[Unit]
+Description=Portal service (Shelf implementation)
+PartOf=graphical-session.target
+After=graphical-session.target
+# Plasma/Hyprland sessions never route a request here (kde-portals.conf is Shelf-only), and D-Bus activation
+# is the only way this unit starts.
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.impl.portal.desktop.shelf
+ExecStart=@KDE_INSTALL_FULL_LIBDIR@/xdg-desktop-portal-shelf
+Slice=session.slice
+Restart=on-failure

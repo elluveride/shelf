@@ -28,3 +28,8 @@ Quality=auto
 TitlebarDoubleClickCommand=Maximize
 # macOS "Displays have separate Spaces" (on by default): every display switches Spaces on its own (KWin 6.8)
 PerOutputVirtualDesktops=true
+
+[MouseBindings]
+# KWin's window-operations menu (KDE UI, M4 gate) on a title-bar right-click: macOS has no such menu
+CommandActiveTitlebar3=Nothing
+CommandInactiveTitlebar3=Nothing

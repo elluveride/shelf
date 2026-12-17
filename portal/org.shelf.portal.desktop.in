@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Shelf Portal
+Comment=Open and Save panels and other system dialogs for apps
+Exec=@KDE_INSTALL_FULL_LIBDIR@/xdg-desktop-portal-shelf
+Icon=finder
+NoDisplay=true
+# KWin hands out these restricted interfaces only to binaries named by a desktop file (Screenshot portal)
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2

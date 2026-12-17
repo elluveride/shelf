@@ -1,4 +1,5 @@
 #include "shellstate.h"
+#include <QDBusAbstractAdaptor>
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
@@ -35,6 +36,32 @@
 
 static bool s_demo = false;
 
+namespace
+{
+// org.kde.LogoutPrompt (M4 "no KDE UI"): the power button (powerdevil's "show logout screen"), Ctrl+Alt+Del
+// (plasma_session_shortcuts) and Plasma's SessionManagement ask this name for a logout screen. D-Bus would start
+// KDE's ksmserver-logout-greeter for it; in Shelf the shell owns the name and shows its own SessionDialog.
+class LogoutPromptAdaptor : public QDBusAbstractAdaptor
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.kde.LogoutPrompt")
+public:
+    LogoutPromptAdaptor(QObject *holder, ShellState *state)
+        : QDBusAbstractAdaptor(holder)
+        , m_state(state)
+    {
+    }
+public Q_SLOTS:
+    void promptLogout() { m_state->sessionAction(QStringLiteral("logout")); }
+    void promptShutDown() { m_state->sessionAction(QStringLiteral("shutdown")); }
+    void promptReboot() { m_state->sessionAction(QStringLiteral("restart")); }
+    void promptAll() { m_state->sessionAction(QStringLiteral("shutdown")); }   // macOS's power-key alert
+
+private:
+    ShellState *m_state;
+};
+} // namespace
+
 ShellState::ShellState(QObject *parent)
     : QObject(parent)
 {
@@ -43,6 +70,12 @@ ShellState::ShellState(QObject *parent)
         bus.registerObject(QStringLiteral("/Shell"), this, QDBusConnection::ExportScriptableSlots);
     else
         qWarning("org.shelf.Shell already taken; is another shelf-shell running?");
+    {
+        auto *prompt = new QObject(this);   // its own object: /Shell exports scriptable slots only
+        new LogoutPromptAdaptor(prompt, this);
+        if (bus.registerObject(QStringLiteral("/LogoutPrompt"), prompt, QDBusConnection::ExportAdaptors))
+            bus.registerService(QStringLiteral("org.kde.LogoutPrompt"));
+    }
     // KGlobalAccel talks to kglobalaccel synchronously over D-Bus; when the daemon has to be activated (or can't
     // be) each call can block for seconds. Register after the first frames are up so the shell never starts blank.
     QTimer::singleShot(0, this, [this] {
@@ -731,3 +764,5 @@ void ShellState::setGlassQuality(int q)
     m_glassOff = off;
     Q_EMIT glassOffChanged();
 }
+
+#include "shellstate.moc"

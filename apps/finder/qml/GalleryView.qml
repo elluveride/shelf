@@ -59,6 +59,7 @@ FocusScope {
             required property bool isDir
             required property bool thumbable
             width: Tokens.finderGalleryThumb + 8; height: strip.height
+            opacity: gv.browser.panel && !isDir && !gv.browser.allows(name, mime, false) ? Tokens.filePanelDimmedOpacity : 1
             Rectangle {
                 visible: gv.browser.selection[d.url] === true
                 anchors.centerIn: parent

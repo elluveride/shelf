@@ -138,6 +138,7 @@ FocusScope {
                     readonly property bool selected: (column.index === cv.activeColumn && cv.browser.selection[url] === true) || inPath
                     readonly property bool strong: selected && cv.focused && (column.index === cv.activeColumn || (inPath && column.index === cv.activeColumn - 1 && Object.keys(cv.browser.selection).length === 0))
                     readonly property bool editing: cv.browser.renaming === url
+                    opacity: cv.browser.panel && !isDir && !cv.browser.allows(name, mime, false) ? Tokens.filePanelDimmedOpacity : 1
                     width: rows.width; height: Tokens.finderColumnRowHeight
                     Rectangle {
                         id: hl
