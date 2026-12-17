@@ -32,20 +32,48 @@ Window {
     title: "shelf-switcher"
     visible: false
 
-    Component.onCompleted: {
-        LayerShell.configure(sw, "shelf-switcher", [], -1, "overlay", "exclusive")
-        visible = Qt.binding(() => motion.shown)
+    // The surface maps as soon as Cmd+Tab is pressed (invisible, glass at opacity 0) so it gets the keyboard and sees
+    // Cmd go up; the panel itself only fades in once Cmd+Tab has been held for switcherShowDelay. A quick tap switches
+    // to the previous app with no panel flashing, like macOS. On release it vanishes at once (no fade, no zoom).
+    property bool revealed: false
+    Timer {
+        id: revealDelay
+        interval: Tokens.switcherShowDelay
+        onTriggered: sw.revealed = ShellState.switcherOpen
     }
-    // macOS: the switcher fades in quickly and is gone right after Cmd is released (no zoom)
+    readonly property bool isOpen: ShellState.switcherOpen
+    onIsOpenChanged: {
+        {
+            const open = isOpen
+            if (!shellWindowed) {
+                LayerShell.setInputRect(sw, open ? 0 : -1, open ? 0 : -1, open ? 0 : 1, open ? 0 : 1)
+                LayerShell.setKeyboard(sw, open ? "exclusive" : "none")
+            }
+            if (open) {
+                motion.push()   // glass at the current (closed) opacity before the surface maps
+                keys.forceActiveFocus()
+                release.start()
+                if (ShellState.demo || Tokens.switcherShowDelay <= 0) sw.revealed = true
+                else revealDelay.restart()
+            } else {
+                revealDelay.stop()
+                sw.revealed = false
+            }
+        }
+    }
+    Component.onCompleted: {
+        LayerShell.configure(sw, "shelf-switcher", [], -1, "overlay", "none")
+        visible = Qt.binding(() => ShellState.switcherOpen || motion.shown)
+    }
     PanelMotion {
         id: motion
         window: sw
         target: content
-        open: ShellState.switcherOpen
+        open: ShellState.switcherOpen && sw.revealed
         inRole: "menuIn"
-        outRole: "menuIn"
+        outRole: "switcherOut"
         scaleFrom: 1
-        onOpenChanged: if (open) { keys.forceActiveFocus(); release.start() }
+        passInput: false   // input and keyboard follow switcherOpen (above), not the delayed reveal
     }
 
     Connections {
@@ -62,13 +90,13 @@ Window {
     // earlier committed within 30 ms, so the switcher never showed. If focus never arrives, give up after 1 s.
     Timer {
         id: release
-        interval: 30; repeat: true
+        interval: 8; repeat: true
         property int waited: 0
         onRunningChanged: waited = 0
         onTriggered: {
             if (!ShellState.switcherOpen) { stop(); return }
             if (ShellState.demo) return
-            if (!sw.active && (waited += interval) < 1000) return
+            if (!sw.active && (waited += interval) < 1000) return   // no focus yet: modifiers unknown
             if (!ShellState.cmdHeld()) { stop(); ShellState.SwitcherCommit() }
         }
     }

@@ -20,4 +20,9 @@ Cycle cycle(const QStringList &mru, const QStringList &candidates, bool reverse)
 
 // The order to bring an app's hidden windows back in: least recent first, so the most recent ends up in front.
 QStringList unhideOrder(const QStringList &mru, const QStringList &hidden);
+
+// Activating an app (Cmd+Tab, Dock click): bring its on-screen windows forward least recent first, so they keep
+// their stacking and the last used one ends up in front and focused. Minimized windows stay in the Dock unless the
+// app has nothing on screen; then only its most recent minimized window comes back.
+QStringList raiseOrder(const QStringList &mru, const QStringList &shown, const QStringList &minimized);
 }

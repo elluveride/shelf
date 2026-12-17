@@ -52,7 +52,8 @@ public:
     QStringList appsByRecency() const;
     Q_INVOKABLE void closeApp(const QString &appId);   // Cmd+Q from the switcher: close every window
 
-    // Raise every window of the app (minimized ones too), the most recent last so it ends up on top.
+    // Bring the app's on-screen windows forward, last used in front (WindowOrder::raiseOrder); minimized ones only
+    // when nothing else is on screen.
     Q_INVOKABLE bool activateApp(const QString &appId);
     Q_INVOKABLE bool activateWindow(const QString &uuid);
     Q_INVOKABLE void minimizeActive();

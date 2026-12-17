@@ -278,10 +278,16 @@ bool WindowTracker::activateApp(const QString &appId)
         unhide(WindowOrder::unhideOrder(m_windowMru, hidden));
         return true;
     }
-    // raise the others first, then the most recently created one so it is frontmost
-    for (PlasmaWindow *w : std::as_const(mine))
-        w->activate();
-    mine.last()->activate();
+    // Raising every window in creation order (and unminimizing all of them) reshuffled the app's stacking and
+    // focused a window you hadn't used last: keep their order, last used in front.
+    QStringList shown, minimized;
+    QHash<QString, PlasmaWindow *> byUuid;
+    for (PlasmaWindow *w : std::as_const(mine)) {
+        byUuid.insert(w->uuid, w);
+        (w->isMinimized() ? minimized : shown) << w->uuid;
+    }
+    for (const QString &uuid : WindowOrder::raiseOrder(m_windowMru, shown, minimized))
+        byUuid.value(uuid)->activate();
     return true;
 }
 

@@ -52,4 +52,13 @@ QStringList unhideOrder(const QStringList &mru, const QStringList &hidden)
     std::reverse(ordered.begin(), ordered.end());
     return ordered;
 }
+
+QStringList raiseOrder(const QStringList &mru, const QStringList &shown, const QStringList &minimized)
+{
+    if (!shown.isEmpty())
+        return unhideOrder(mru, shown);
+    if (minimized.isEmpty())
+        return {};
+    return {appOrder(mru, minimized).first()};
+}
 }

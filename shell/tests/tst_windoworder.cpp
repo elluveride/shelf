@@ -50,6 +50,15 @@ private Q_SLOTS:
         QVERIFY(!GestureSettle::stayOpen(S{{100, 0.9}, {115, 0.7}}, 120, 0.7));       // flick back
         QVERIFY(!GestureSettle::stayOpen(S{{100, 0.1}, {115, 0.3}}, 400, 0.3));       // rested before lifting
     }
+    void raiseKeepsStackingAndSkipsMinimized()
+    {
+        // on-screen windows least recent first; minimized ones left alone
+        QCOMPARE(WindowOrder::raiseOrder({u"b"_s, u"x"_s, u"a"_s, u"m"_s}, {u"a"_s, u"b"_s}, {u"m"_s}), QStringList({u"a"_s, u"b"_s}));
+        // nothing on screen: only the most recent minimized window comes back
+        QCOMPARE(WindowOrder::raiseOrder({u"m2"_s, u"m1"_s}, {}, {u"m1"_s, u"m2"_s}), QStringList({u"m2"_s}));
+        QCOMPARE(WindowOrder::raiseOrder({}, {}, {}), QStringList());
+    }
+
     void unhideBringsMostRecentLast()
     {
         QCOMPARE(WindowOrder::unhideOrder({u"x"_s, u"a2"_s, u"a1"_s}, {u"a1"_s, u"a2"_s, u"a3"_s}), QStringList({u"a3"_s, u"a1"_s, u"a2"_s}));
