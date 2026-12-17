@@ -44,68 +44,170 @@ Column {
         }
     }
 
-    SectionHeader { text: qsTr("Anthropic API Key") }
+    // Claude account (default without an API key): Jarvis runs on the owner's Claude plan through the official Claude
+    // Code CLI. This pane only shows `claude auth status` and opens Terminal on `claude auth login`; the browser
+    // sign-in is the user's, and the credentials stay with Claude Code.
+    SectionHeader { text: qsTr("Claude Account") }
     Group {
         SettingRow {
-            label: JarvisSettings.hasKey ? qsTr("API key saved") : qsTr("API key")
-            icon: JarvisSettings.hasKey ? "checkmark" : "lock.fill"
-            iconColor: JarvisSettings.hasKey ? "green" : "grey"
+            id: accountRow
+            objectName: "jarvisClaudeRow"
+            readonly property string st: JarvisSettings.claudeState
+            label: st === "signedIn" ? (JarvisSettings.claudeEmail ? qsTr("Signed in as %1").arg(JarvisSettings.claudeEmail) : qsTr("Signed in to Claude"))
+                 : st === "notInstalled" ? qsTr("Claude Code isn't installed")
+                 : st === "checking" ? qsTr("Checking…")
+                 : st === "error" ? qsTr("Claude Code isn't responding")
+                 : JarvisSettings.signingIn ? qsTr("Finish signing in in your browser…") : qsTr("Not signed in")
+            detail: st === "signedIn" ? (JarvisSettings.claudePlan ? qsTr("Claude %1 · Jarvis uses your plan's usage limits").arg(JarvisSettings.claudePlan)
+                                                                : qsTr("Jarvis uses your plan's usage limits"))
+                  : st === "notInstalled" ? qsTr("Jarvis signs in through Claude Code, Anthropic's official app.")
+                  : st === "error" ? JarvisSettings.claudeMessage
+                  : JarvisSettings.signingIn ? qsTr("Terminal opened Claude's sign-in. When the browser says you're done, this updates.")
+                  : qsTr("Sign in with your Claude Pro or Max account. No API key or bill.")
+            icon: st === "signedIn" ? "checkmark" : st === "notInstalled" ? "arrow.down.circle" : "person.crop.circle.fill"
+            iconColor: st === "signedIn" ? "green" : st === "notInstalled" ? "orange" : "indigo"
+            PushButton {
+                objectName: "jarvisSignIn"
+                visible: accountRow.st === "signedOut" || accountRow.st === "error"
+                text: JarvisSettings.signingIn ? qsTr("Waiting…") : qsTr("Sign In…")
+                enabled: !JarvisSettings.signingIn
+                onClicked: JarvisSettings.signIn()
+            }
+            PushButton {
+                objectName: "jarvisSignOut"
+                visible: accountRow.st === "signedIn"
+                text: qsTr("Sign Out")
+                onClicked: JarvisSettings.signOut()
+            }
+            PushButton {
+                objectName: "jarvisCheckAgain"
+                visible: accountRow.st === "notInstalled"
+                text: qsTr("Check Again")
+                onClicked: JarvisSettings.checkClaude()
+            }
+        }
+        SettingRow {   // how to install the CLI (never installed for the user)
+            visible: JarvisSettings.claudeState === "notInstalled"
+            label: qsTr("Install Claude Code")
+            detail: qsTr("Paste this into Terminal, or install the AUR package “%1”. Then choose Check Again.").arg(JarvisSettings.aurPackage)
             Item {
-                width: Tokens.settingsJarvisKeyFieldWidth
+                width: Tokens.settingsJarvisCommandFieldWidth
                 height: Tokens.settingsJarvisFieldHeight
                 Rectangle {
                     anchors.fill: parent
                     radius: Tokens.settingsJarvisFieldRadius
                     color: Tokens.settingsControl
                     border.width: 1
-                    border.color: keyField.activeFocus ? Tokens.accent : Tokens.separator
+                    border.color: Tokens.separator
                 }
-                TextInput {
-                    id: keyField
-                    objectName: "jarvisKeyField"
+                TextInput {   // selectable, read-only
+                    id: installField
+                    objectName: "jarvisInstallCommand"
                     anchors { left: parent.left; right: parent.right; margins: Tokens.settingsJarvisFieldPadding; verticalCenter: parent.verticalCenter }
-                    echoMode: TextInput.Password   // masked; the value goes to the keychain and is then cleared
-                    passwordCharacter: "•"
-                    font: Tokens.bodyFont
-                    color: Tokens.labelPrimary
-                    clip: true
+                    text: JarvisSettings.installCommand
+                    readOnly: true
                     selectByMouse: true
-                    enabled: JarvisSettings.secretServiceAvailable && !JarvisSettings.keyBusy
-                    onAccepted: saveButton.clicked()
-                    Text {
-                        visible: !keyField.text.length
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: JarvisSettings.hasKey ? qsTr("Replace key…") : "sk-ant-…"
-                        font: keyField.font
-                        color: Tokens.labelTertiary
-                    }
+                    clip: true
+                    font.family: Tokens.fontFamilyMono
+                    font.pixelSize: Tokens.subheadlineStyleFont.pixelSize
+                    color: Tokens.labelPrimary
                 }
             }
             PushButton {
-                id: saveButton
-                text: qsTr("Save")
-                enabled: keyField.text.trim().length > 0 && !JarvisSettings.keyBusy
-                onClicked: { JarvisSettings.saveApiKey(keyField.text); keyField.text = "" }
+                id: copyButton
+                property bool copied: false
+                text: copied ? qsTr("Copied") : qsTr("Copy")
+                onClicked: { installField.selectAll(); installField.copy(); installField.deselect(); copied = true }
             }
-            PushButton {
-                visible: JarvisSettings.hasKey
-                text: qsTr("Remove")
-                onClicked: JarvisSettings.removeApiKey()
+        }
+        SettingRow {
+            label: qsTr("Use an API key instead")
+            detail: qsTr("Pay per request with your own Anthropic API key and a monthly spend cap.")
+            Switch {
+                objectName: "jarvisUseApiKey"
+                checked: JarvisSettings.authMode === "apiKey" || (JarvisSettings.authMode === "auto" && !JarvisSettings.usingClaude)
+                onToggled: (v) => JarvisSettings.authMode = v ? "apiKey" : "claude"
             }
         }
     }
     Text {
         x: Tokens.settingsGroupPadding
         width: parent.width - 2 * x
-        text: JarvisSettings.keyMessage
+        visible: JarvisSettings.usingClaude
+        text: qsTr("Jarvis runs on your Claude plan through Claude Code and shares its usage limits with Claude and Claude Code. Your sign-in stays with Claude Code; Shelf never sees it.")
         font: Tokens.subheadlineStyleFont
         color: Tokens.labelSecondary
         wrapMode: Text.WordWrap
     }
 
-    SectionHeader { text: qsTr("Spending") }
+    Column {   // the API key (only when Jarvis uses one)
+        width: parent.width
+        spacing: Tokens.settingsGroupGap
+        visible: !JarvisSettings.usingClaude
+        SectionHeader { text: qsTr("Anthropic API Key") }
+        Group {
+            SettingRow {
+                label: JarvisSettings.hasKey ? qsTr("API key saved") : qsTr("API key")
+                icon: JarvisSettings.hasKey ? "checkmark" : "lock.fill"
+                iconColor: JarvisSettings.hasKey ? "green" : "grey"
+                Item {
+                    width: Tokens.settingsJarvisKeyFieldWidth
+                    height: Tokens.settingsJarvisFieldHeight
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: Tokens.settingsJarvisFieldRadius
+                        color: Tokens.settingsControl
+                        border.width: 1
+                        border.color: keyField.activeFocus ? Tokens.accent : Tokens.separator
+                    }
+                    TextInput {
+                        id: keyField
+                        objectName: "jarvisKeyField"
+                        anchors { left: parent.left; right: parent.right; margins: Tokens.settingsJarvisFieldPadding; verticalCenter: parent.verticalCenter }
+                        echoMode: TextInput.Password   // masked; the value goes to the keychain and is then cleared
+                        passwordCharacter: "•"
+                        font: Tokens.bodyFont
+                        color: Tokens.labelPrimary
+                        clip: true
+                        selectByMouse: true
+                        enabled: JarvisSettings.secretServiceAvailable && !JarvisSettings.keyBusy
+                        onAccepted: saveButton.clicked()
+                        Text {
+                            visible: !keyField.text.length
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: JarvisSettings.hasKey ? qsTr("Replace key…") : "sk-ant-…"
+                            font: keyField.font
+                            color: Tokens.labelTertiary
+                        }
+                    }
+                }
+                PushButton {
+                    id: saveButton
+                    text: qsTr("Save")
+                    enabled: keyField.text.trim().length > 0 && !JarvisSettings.keyBusy
+                    onClicked: { JarvisSettings.saveApiKey(keyField.text); keyField.text = "" }
+                }
+                PushButton {
+                    visible: JarvisSettings.hasKey
+                    text: qsTr("Remove")
+                    onClicked: JarvisSettings.removeApiKey()
+                }
+            }
+        }
+        Text {
+            x: Tokens.settingsGroupPadding
+            width: parent.width - 2 * x
+            text: JarvisSettings.keyMessage
+            font: Tokens.subheadlineStyleFont
+            color: Tokens.labelSecondary
+            wrapMode: Text.WordWrap
+        }
+    }
+
+    SectionHeader { text: JarvisSettings.usingClaude ? qsTr("Usage") : qsTr("Spending") }
     Group {
         SettingRow {
+            visible: !JarvisSettings.usingClaude
             label: qsTr("Monthly spend cap")
             detail: qsTr("Jarvis refuses new requests once this month's usage reaches the cap.")
             Text { anchors.verticalCenter: parent.verticalCenter; text: "$"; font: Tokens.bodyFont; color: Tokens.labelSecondary }
@@ -136,7 +238,16 @@ Column {
         SettingRow {
             label: qsTr("Used in %1").arg(JarvisSettings.month)
             detail: qsTr("%1 requests · %2 tokens").arg(JarvisSettings.requests).arg(JarvisSettings.tokens.toLocaleString(Qt.locale(), "f", 0))
+            Text {   // Claude account: no dollars, the plan covers it
+                objectName: "jarvisIncluded"
+                visible: JarvisSettings.usingClaude
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Included with your Claude plan")
+                font: Tokens.bodyFont
+                color: Tokens.labelSecondary
+            }
             Column {
+                visible: !JarvisSettings.usingClaude
                 spacing: Tokens.jarvisChipGap
                 Text {
                     anchors.right: parent.right

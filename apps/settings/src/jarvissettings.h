@@ -12,6 +12,11 @@ class QJsonObject;
 // request); the API key goes ONLY to the Secret Service through libsecret's secret-tool, with the attributes the
 // daemon looks up (agent/shelf_agent/keyring.py). The key never comes back into this process except as "a key
 // exists". Usage is read straight from the daemon's ledger (SQLite, read-only), so it shows even when Jarvis is off.
+//
+// Claude account (agent.json authMode: auto | claude | apiKey): Jarvis can run on the owner's Claude subscription
+// through the official Claude Code CLI (agent/shelf_agent/claude_cli.py). This pane only asks `claude auth status`
+// whether it's signed in and opens Terminal on `claude auth login` for the browser sign-in; it never reads, copies or
+// stores Claude credentials (the CLI owns them).
 class JarvisSettings : public QObject
 {
     Q_OBJECT
@@ -39,6 +44,17 @@ class JarvisSettings : public QObject
     Q_PROPERTY(QVariantMap voiceStatus READ voiceStatus NOTIFY voiceChanged)   // {available, stt, tts, hint, ttsHint, ...}
     Q_PROPERTY(bool speakAnswers READ speakAnswers WRITE setSpeakAnswers NOTIFY changed)
     Q_PROPERTY(bool daemonRunning READ daemonRunning NOTIFY voiceChanged)
+    // Claude account
+    Q_PROPERTY(QString authMode READ authMode WRITE setAuthMode NOTIFY accountChanged)    // auto | claude | apiKey
+    Q_PROPERTY(bool usingClaude READ usingClaude NOTIFY accountChanged)    // what Jarvis uses right now
+    Q_PROPERTY(QString claudeState READ claudeState NOTIFY accountChanged) // checking | notInstalled | signedOut | signedIn | error
+    Q_PROPERTY(QString claudeEmail READ claudeEmail NOTIFY accountChanged)
+    Q_PROPERTY(QString claudePlan READ claudePlan NOTIFY accountChanged)   // "Max", "Pro", ... (may be empty)
+    Q_PROPERTY(QString claudeMessage READ claudeMessage NOTIFY accountChanged)
+    Q_PROPERTY(bool signingIn READ signingIn NOTIFY accountChanged)        // Terminal is open on `claude auth login`
+    Q_PROPERTY(QString installCommand READ installCommand CONSTANT)
+    Q_PROPERTY(QString aurPackage READ aurPackage CONSTANT)
+    Q_PROPERTY(int planRequests READ planRequests NOTIFY usageChanged)    // this month's requests on the Claude plan
 
 public:
     explicit JarvisSettings(QObject *parent = nullptr);
@@ -81,6 +97,22 @@ public:
     void setSpeakAnswers(bool on);
     bool daemonRunning() const { return m_daemonRunning; }
 
+    QString authMode() const { return m_authMode; }
+    void setAuthMode(const QString &mode);
+    bool usingClaude() const { return m_authMode == u"claude" || (m_authMode != u"apiKey" && !m_hasKey); }
+    QString claudeState() const { return m_claudeState; }
+    QString claudeEmail() const { return m_claudeEmail; }
+    QString claudePlan() const { return m_claudePlan; }
+    QString claudeMessage() const { return m_claudeMessage; }
+    bool signingIn() const { return m_signingIn; }
+    static QString installCommand();
+    static QString aurPackage();
+    int planRequests() const { return m_planRequests; }
+    Q_INVOKABLE void checkClaude();          // `claude auth status`
+    Q_INVOKABLE void signIn();               // Terminal: `claude auth login` (browser OAuth, done by the user)
+    Q_INVOKABLE void signOut();              // `claude auth logout`
+    QString claudeExecutable() const;        // agent.json claudePath, $SHELF_AGENT_CLAUDE, PATH, ~/.local/bin
+
     static QString memoryPath();
 
     static QString configPath();
@@ -93,6 +125,7 @@ Q_SIGNALS:
     void memoriesChanged();
     void mcpChanged();
     void voiceChanged();
+    void accountChanged();
 
 private:
     void load();
@@ -124,4 +157,14 @@ private:
     QVariantMap m_voice;
     bool m_speakAnswers = true;
     bool m_daemonRunning = false;
+    QString m_authMode = QStringLiteral("auto");
+    QString m_claudeState = QStringLiteral("checking");
+    QString m_claudeEmail;
+    QString m_claudePlan;
+    QString m_claudeMessage;
+    bool m_signingIn = false;
+    bool m_claudeBusy = false;
+    int m_signInPolls = 0;
+    int m_planRequests = 0;
+    class QTimer *m_signInTimer = nullptr;
 };

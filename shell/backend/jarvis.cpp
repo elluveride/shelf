@@ -97,6 +97,12 @@ void Jarvis::setPhase(const QString &p)
     Q_EMIT changed();
 }
 
+void Jarvis::openSettings()
+{
+    QProcess::startDetached(u"shelf-settings"_s, {u"--pane"_s, u"jarvis"_s});
+    setCardOpen(false);
+}
+
 void Jarvis::fail(const QString &message, bool offline)
 {
     m_error = message;

@@ -1,6 +1,8 @@
 // System Settings > Jarvis backend: memories are listed from and deleted in the daemon's SQLite file, retention and
 // voice options land in agent.json, MCP servers are added / marked read-only / switched off / removed there.
 // Temp XDG dirs, PATH without secret-tool and no session bus (CMake ENVIRONMENT): never the real keychain or config.
+// Claude account states (not installed / signed out / signed in, auth mode) run against agent/tests/fake_claude.py;
+// SHELF_AGENT_CLAUDE pins a nonexistent path otherwise, so a real `claude` on the machine is never asked.
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -33,6 +35,8 @@ private Q_SLOTS:
     {
         qputenv("XDG_CONFIG_HOME", m_config.path().toLocal8Bit());
         qputenv("XDG_DATA_HOME", m_data.path().toLocal8Bit());
+        qputenv("SHELF_AGENT_CLAUDE", "/nonexistent/claude");
+        qputenv("FAKE_CLAUDE_HOME", (m_data.path() + u"/fake-claude"_s).toLocal8Bit());
         QVERIFY(JarvisSettings::configPath().startsWith(m_config.path()));
         QVERIFY(JarvisSettings::memoryPath().startsWith(m_data.path()));
         // the daemon's schema (agent/shelf_agent/memory.py), written the way the daemon does
@@ -106,6 +110,60 @@ private Q_SLOTS:
         s.removeMcpServer(u"strava"_s);
         QCOMPARE(s.mcpServers().size(), 2);
         QVERIFY(!config().value(u"mcpServers"_s).toObject().contains(u"strava"_s));
+    }
+
+    void claudeAccount()
+    {
+        // a launcher with an absolute interpreter: PATH is /nonexistent here, so `#!/usr/bin/env python3` can't work
+        const QString launcher = m_data.path() + u"/claude"_s;
+        {
+            QFile f(launcher);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("#!/bin/sh\nexec " SHELF_TEST_PYTHON " " SHELF_FAKE_CLAUDE " \"$@\"\n");
+            f.close();
+            QVERIFY(f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        }
+        JarvisSettings s;
+        QCOMPARE(s.claudeState(), u"notInstalled"_s);   // SHELF_AGENT_CLAUDE points nowhere
+        QVERIFY(s.usingClaude());                         // auto + no API key = the Claude account
+        QVERIFY(s.installCommand().contains(u"https://claude.ai/install.sh"_s));
+        QCOMPARE(s.aurPackage(), u"claude-code"_s);
+
+        QJsonObject o = config();
+        o[u"claudePath"_s] = launcher;
+        {
+            QFile f(JarvisSettings::configPath());
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(QJsonDocument(o).toJson());
+        }
+        QCOMPARE(s.claudeExecutable(), launcher);
+        s.checkClaude();
+        QTRY_COMPARE_WITH_TIMEOUT(s.claudeState(), u"signedOut"_s, 10000);
+
+        QDir().mkpath(m_data.path() + u"/fake-claude"_s);
+        {
+            QFile f(m_data.path() + u"/fake-claude/auth.json"_s);   // the fake's own "login", as `claude auth login` writes
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(R"({"email": "tanner@example.com", "subscriptionType": "max"})");
+        }
+        s.checkClaude();
+        QTRY_COMPARE_WITH_TIMEOUT(s.claudeState(), u"signedIn"_s, 10000);
+        QCOMPARE(s.claudeEmail(), u"tanner@example.com"_s);
+        QCOMPARE(s.claudePlan(), u"Max"_s);
+
+        s.setAuthMode(u"apiKey"_s);
+        QCOMPARE(config().value(u"authMode"_s).toString(), u"apiKey"_s);
+        QVERIFY(!s.usingClaude());
+        s.setAuthMode(u"claude"_s);
+        QVERIFY(s.usingClaude());
+        s.setAuthMode(u"auto"_s);
+        QVERIFY(!config().contains(u"authMode"_s));
+        QCOMPARE(config().value(u"claudePath"_s).toString(), launcher);   // keys this pane doesn't own survive
+
+        s.signOut();   // `claude auth logout`
+        QTRY_COMPARE_WITH_TIMEOUT(s.claudeState(), u"signedOut"_s, 10000);
+        QVERIFY(!QFile::exists(m_data.path() + u"/fake-claude/auth.json"_s));
+        QVERIFY(s.claudeEmail().isEmpty());
     }
 };
 

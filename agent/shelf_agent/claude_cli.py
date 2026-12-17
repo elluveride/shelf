@@ -53,13 +53,13 @@ SIGNED_OUT_MESSAGE = "Jarvis isn't signed in to Claude. Open Settings > Jarvis a
 
 
 def candidates(configured: str = "") -> list[str]:
-    """Where `claude` may live. The systemd user unit's PATH often lacks ~/.local/bin (the native installer's
-    target), so look there explicitly."""
+    """Where `claude` may live. An explicit path (agent.json claudePath, else $SHELF_AGENT_CLAUDE) is the only place
+    looked at. Otherwise PATH, then the native installer's ~/.local/bin (the systemd user unit's PATH often lacks it).
+    System Settings > Jarvis looks in the same places (jarvissettings.cpp claudeExecutable)."""
+    explicit = configured or os.environ.get("SHELF_AGENT_CLAUDE", "")
+    if explicit:
+        return [os.path.expanduser(explicit)]
     out = []
-    env = os.environ.get("SHELF_AGENT_CLAUDE", "")
-    for c in (configured, env):
-        if c:
-            out.append(os.path.expanduser(c))
     w = shutil.which("claude")
     if w:
         out.append(w)

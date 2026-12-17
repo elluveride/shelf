@@ -10,6 +10,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QProcessEnvironment>
+#include <QTimer>
 #include <QJsonObject>
 #include <QLocale>
 #include <QProcess>
@@ -66,6 +68,18 @@ QStringList splitShell(const QString &s)
 JarvisSettings::JarvisSettings(QObject *parent)
     : QObject(parent)
 {
+    m_signInTimer = new QTimer(this);
+    m_signInTimer->setInterval(2000);
+    connect(m_signInTimer, &QTimer::timeout, this, [this] {
+        // the user finishes the browser sign-in in Terminal; poll until the CLI reports it (or ~10 minutes pass)
+        if (m_claudeState == u"signedIn" || ++m_signInPolls > 300) {
+            m_signInTimer->stop();
+            m_signingIn = false;
+            Q_EMIT accountChanged();
+            return;
+        }
+        checkClaude();
+    });
     load();
     refresh();
 }
@@ -108,6 +122,8 @@ void JarvisSettings::load()
     m_historyDays = std::max(0, o.value(u"historyDays"_s).toInt(0));
     const QJsonValue speak = o.value(u"voice"_s).toObject().value(u"speakAnswers"_s);
     m_speakAnswers = !(speak.isBool() && !speak.toBool());
+    const QString mode = o.value(u"authMode"_s).toString();
+    m_authMode = (mode == u"claude" || mode == u"apiKey") ? mode : u"auto"_s;
 }
 
 QJsonObject JarvisSettings::readConfig() const
@@ -187,6 +203,7 @@ bool JarvisSettings::secretServiceAvailable() const { return !secretTool().isEmp
 
 void JarvisSettings::refresh()
 {
+    checkClaude();
     checkKey();
     readUsage();
     readMemories();
@@ -433,6 +450,7 @@ void JarvisSettings::checkKey()
                                  : tr("Jarvis uses Claude Opus 5.5 with your own Anthropic API key. Anthropic requires an "
                                       "adult account holder, so ask a parent to create the key and set a spend limit.");
             Q_EMIT keyChanged();
+            Q_EMIT accountChanged();   // usingClaude follows the key in auto mode
         }
     });
     p->start(tool, QStringList{u"lookup"_s} + kKeyAttrs);
@@ -482,6 +500,7 @@ void JarvisSettings::removeApiKey()
 void JarvisSettings::readUsage()
 {
     m_month = QLocale().standaloneMonthName(QDate::currentDate().month());
+    m_planRequests = 0;
     m_spent = 0;
     m_requests = 0;
     m_tokens = 0;
@@ -502,9 +521,170 @@ void JarvisSettings::readUsage()
                     m_spent = q.value(1).toDouble();
                     m_tokens = q.value(2).toLongLong();
                 }
+                // Claude account turns (billing 'plan', $0): the column exists once the daemon has run in that mode
+                QSqlQuery pq(db);
+                pq.prepare(u"SELECT COUNT(*) FROM usage WHERE month = ? AND billing = 'plan'"_s);
+                pq.addBindValue(QDate::currentDate().toString(u"yyyy-MM"_s));
+                m_planRequests = (pq.exec() && pq.next()) ? pq.value(0).toInt() : 0;
                 db.close();
             }
         }
     }
     Q_EMIT usageChanged();
+}
+
+// ---------------------------------------------------------------- Claude account (official Claude Code CLI)
+namespace {
+// Must match agent/shelf_agent/claude_cli.py
+const QString kInstallCommand = u"curl -fsSL https://claude.ai/install.sh | bash"_s;   // code.claude.com/docs/en/setup
+
+bool isExecutable(const QString &p)
+{
+    const QFileInfo fi(p);
+    return fi.isFile() && fi.isExecutable();
+}
+
+QProcessEnvironment claudeEnv()
+{
+    // the CLI prefers an API key in the environment over the subscription login; Jarvis' sign-in is the plan
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    const QStringList scrub{u"ANTHROPIC_API_KEY"_s, u"ANTHROPIC_AUTH_TOKEN"_s, u"SHELF_AGENT_FAKE_KEY"_s, u"CLAUDECODE"_s};
+    for (const auto &k : scrub)
+        env.remove(k);
+    return env;
+}
+}
+
+QString JarvisSettings::installCommand() { return kInstallCommand; }
+QString JarvisSettings::aurPackage() { return u"claude-code"_s; }
+
+QString JarvisSettings::claudeExecutable() const
+{
+    // an explicit path (agent.json claudePath or $SHELF_AGENT_CLAUDE) is the only place looked at, like the daemon
+    QString configured = readConfig().value(u"claudePath"_s).toString().trimmed();
+    if (configured.isEmpty())
+        configured = qEnvironmentVariable("SHELF_AGENT_CLAUDE");
+    if (!configured.isEmpty()) {
+        if (configured.startsWith(u"~/"_s))
+            configured = QDir::homePath() + configured.mid(1);
+        return isExecutable(configured) ? configured : QString();
+    }
+    const QString w = QStandardPaths::findExecutable(u"claude"_s);
+    if (!w.isEmpty())
+        return w;
+    const QStringList fallbacks{QDir::homePath() + u"/.local/bin/claude"_s, QDir::homePath() + u"/.claude/local/claude"_s,
+                                u"/usr/bin/claude"_s, u"/usr/local/bin/claude"_s};
+    for (const QString &p : fallbacks)
+        if (isExecutable(p))
+            return p;
+    return {};
+}
+
+void JarvisSettings::setAuthMode(const QString &mode)
+{
+    const QString m = (mode == u"claude" || mode == u"apiKey") ? mode : u"auto"_s;
+    if (m == m_authMode)
+        return;
+    m_authMode = m;
+    QJsonObject o = readConfig();
+    if (m == u"auto")
+        o.remove(u"authMode"_s);
+    else
+        o[u"authMode"_s] = m;
+    writeConfig(o);
+    Q_EMIT accountChanged();
+}
+
+void JarvisSettings::checkClaude()
+{
+    if (m_claudeBusy)
+        return;
+    const QString exe = claudeExecutable();
+    if (exe.isEmpty()) {
+        m_claudeState = u"notInstalled"_s;
+        m_claudeEmail.clear();
+        m_claudePlan.clear();
+        m_claudeMessage.clear();
+        Q_EMIT accountChanged();
+        return;
+    }
+    m_claudeBusy = true;
+    auto *p = new QProcess(this);
+    p->setProcessEnvironment(claudeEnv());
+    p->setStandardInputFile(QProcess::nullDevice());
+    auto *guard = new QTimer(p);
+    guard->setSingleShot(true);
+    connect(guard, &QTimer::timeout, p, &QProcess::kill);
+    guard->start(15000);
+    connect(p, &QProcess::finished, this, [this, p](int code, QProcess::ExitStatus status) {
+        m_claudeBusy = false;
+        // `claude auth status`: JSON {loggedIn, authMethod, email, subscriptionType, ...}; exit 0 signed in, 1 not.
+        // Display fields only; the command never prints tokens.
+        const QJsonObject o = QJsonDocument::fromJson(p->readAllStandardOutput()).object();
+        const QString err = QString::fromUtf8(p->readAllStandardError()).trimmed();
+        p->deleteLater();
+        const QString method = o.value(u"authMethod"_s).toString();
+        const bool signedIn = status == QProcess::NormalExit && code == 0 && o.value(u"loggedIn"_s).toBool(true)
+                              && method != u"none";
+        if (status != QProcess::NormalExit || (code != 0 && code != 1)) {
+            m_claudeState = u"error"_s;
+            m_claudeMessage = err.isEmpty() ? tr("Claude Code didn't answer.") : err.section(u'\n', -1).left(200);
+        } else {
+            m_claudeState = signedIn ? u"signedIn"_s : u"signedOut"_s;
+            m_claudeMessage.clear();
+        }
+        m_claudeEmail = signedIn ? o.value(u"email"_s).toString() : QString();
+        QString plan = signedIn ? o.value(u"subscriptionType"_s).toString() : QString();
+        if (!plan.isEmpty())
+            plan[0] = plan[0].toUpper();
+        m_claudePlan = plan;
+        if (signedIn && m_signingIn) {
+            m_signingIn = false;
+            m_signInTimer->stop();
+        }
+        Q_EMIT accountChanged();
+    });
+    p->start(exe, {u"auth"_s, u"status"_s});
+}
+
+void JarvisSettings::signIn()
+{
+    const QString exe = claudeExecutable();
+    if (exe.isEmpty()) {
+        checkClaude();
+        return;
+    }
+    // The user signs in in the browser himself; Terminal only runs the CLI's own login command, and stays open so
+    // he can read what it said.
+    const QString script = u"\"$0\" auth login; echo; read -r -p \"Press Return to close this window. \" _"_s;
+    QProcess term;
+    term.setProcessEnvironment(claudeEnv());
+    term.setProgram(u"shelf-terminal"_s);
+    term.setArguments({u"-e"_s, u"bash"_s, u"-c"_s, script, exe});
+    if (!term.startDetached()) {
+        m_claudeMessage = tr("Couldn't open Terminal. Run \"claude auth login\" in a terminal, then come back here.");
+        Q_EMIT accountChanged();
+        return;
+    }
+    if (m_authMode == u"apiKey")
+        setAuthMode(u"auto"_s);
+    m_signingIn = true;
+    m_signInPolls = 0;
+    m_signInTimer->start();
+    Q_EMIT accountChanged();
+}
+
+void JarvisSettings::signOut()
+{
+    const QString exe = claudeExecutable();
+    if (exe.isEmpty())
+        return;
+    auto *p = new QProcess(this);
+    p->setProcessEnvironment(claudeEnv());
+    p->setStandardInputFile(QProcess::nullDevice());
+    connect(p, &QProcess::finished, this, [this, p] {
+        p->deleteLater();
+        checkClaude();
+    });
+    p->start(exe, {u"auth"_s, u"logout"_s});
 }

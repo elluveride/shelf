@@ -84,6 +84,9 @@ if(BUILD_TESTING)
     target_include_directories(tst_jarvissettings PRIVATE src)
     set_target_properties(tst_jarvissettings PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_jarvissettings PRIVATE Qt6::Test Qt6::Qml Qt6::DBus Qt6::Sql)
+    # Claude account states against the fake CLI (agent/tests/fake_claude.py); never a real `claude`
+    target_compile_definitions(tst_jarvissettings PRIVATE SHELF_TEST_PYTHON="${Python3_EXECUTABLE}"
+                               SHELF_FAKE_CLAUDE="${CMAKE_SOURCE_DIR}/agent/tests/fake_claude.py")
     add_test(NAME settings-jarvis COMMAND tst_jarvissettings)
     # empty PATH: no secret-tool (the real keychain); no session bus: no daemon
     set_tests_properties(settings-jarvis PROPERTIES ENVIRONMENT
