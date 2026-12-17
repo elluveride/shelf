@@ -87,6 +87,7 @@ class Replacements(unittest.TestCase):
         self.assertEqual(unit["Unit"]["OnFailure"], "shelf-polkit-fallback.service")
         self.assertEqual(unit["Service"]["Restart"], "on-failure")
         self.assertEqual(unit["Service"]["RestartPreventExitStatus"], "3")
+        self.assertEqual(unit["Service"]["RestartMode"], "direct")   # else OnFailure fires on every restart
         fb = ini(REPO / "session" / "systemd" / "shelf-polkit-fallback.service")
         self.assertEqual(fb["Service"]["ExecStart"], "/usr/lib/polkit-kde-authentication-agent-1")
         self.assertEqual(fb["Unit"]["ConditionEnvironment"], "SHELF_SESSION=1")

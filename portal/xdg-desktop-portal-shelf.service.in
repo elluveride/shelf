@@ -17,5 +17,7 @@ BusName=org.freedesktop.impl.portal.desktop.shelf
 ExecStart=@KDE_INSTALL_FULL_LIBDIR@/xdg-desktop-portal-shelf
 Slice=session.slice
 Restart=on-failure
+# direct: an auto-restart doesn't pass through "failed", so OnFailure= fires only when we give up (systemd >= 254)
+RestartMode=direct
 RestartSec=1
 RestartPreventExitStatus=3

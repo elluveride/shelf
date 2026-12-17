@@ -95,8 +95,9 @@ class Relay(unittest.TestCase):
         unit = (REPO / "portal" / "xdg-desktop-portal-shelf.service.in").read_text(encoding="utf-8")
         self.assertIn("OnFailure=xdg-desktop-portal-shelf-relay.service", unit)
         self.assertIn("RestartPreventExitStatus=3", unit)
+        self.assertIn("RestartMode=direct", unit)
         relay = (REPO / "portal" / "xdg-desktop-portal-shelf-relay.service.in").read_text(encoding="utf-8")
-        self.assertIn("BusName=org.freedesktop.impl.portal.desktop.shelf", relay)
+        self.assertNotIn("BusName=", relay)   # systemd refuses a second unit with the backend's BusName
         self.assertIn("ExecStart=@KDE_INSTALL_FULL_LIBDIR@/shelf-portal-relay", relay)
         self.assertTrue(os.access(RELAY, os.X_OK))
         main = (REPO / "portal" / "src" / "main.cpp").read_text(encoding="utf-8")
