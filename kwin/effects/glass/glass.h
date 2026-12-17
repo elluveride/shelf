@@ -100,10 +100,18 @@ public Q_SLOTS:
     // `scale` around (originX, originY) in surface coordinates (negative: the centre of its glass region), so the
     // blur fades/zooms together with the panel's content. (1, 1) ends it. Values reset when the caller leaves the bus.
     void SetSurfaceMotion(const QString &scope, double opacity, double scale, double originX, double originY);
+    // Hide / unhide (Cmd+H, Hide Others, IDEA.md 5.3): macOS hides an app's windows at once, without the Genie, and
+    // brings them back the same way. KWin keeps them as minimized windows (so every KWin path still restores them),
+    // but this minimizes/unminimizes them without letting the minimize effects (magiclamp, squash) see it. `uuids`
+    // are KWin internal ids (= org_kde_plasma_window uuids); UnhideWindows activates the last one.
+    void HideWindows(const QStringList &uuids);
+    void UnhideWindows(const QStringList &uuids);
 
 Q_SIGNALS:
     void QualityChanged(int quality);
     void DesktopRevealedChanged(bool revealed);
+    // touchpad gesture the shell follows 1:1 (shellgestures.h): progress 0..1, ended = fingers lifted / cancelled
+    void ShellGesture(const QString &kind, double progress, bool ended);
 
 private:
     friend class ShelfGlassEffect;
@@ -127,6 +135,7 @@ public:
     static bool enabledByDefault();
 
     void reconfigure(ReconfigureFlags flags) override;
+    bool borderActivated(ElectricBorder border) override;   // hot corners (hotcorners.h)
     void prePaintScreen(ScreenPrePaintData &data) override;
     void prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data) override;
     void postPaintScreen() override;
@@ -154,6 +163,7 @@ public:
     void setSurfaceMotion(const QString &scope, const SurfaceMotion &m);
     void clearSurfaceMotion();
     DesktopReveal *desktopReveal() const;
+    void setMinimizedInstantly(const QStringList &uuids, bool minimized);
 
 private Q_SLOTS:
     void slotWindowAdded(KWin::EffectWindow *w);
@@ -298,6 +308,7 @@ private:
     std::unordered_map<EffectWindow *, GlassWindowData> m_windows;
     std::unordered_map<EffectWindow *, bool> m_cornerManaged; // radius we set ourselves (so we may reset it)
     // layer-shell namespace of Shelf surfaces, recorded as they are created (LayerShellV1Window isn't exported)
+    class HotCorners *m_hotCorners = nullptr;
     QHash<SurfaceInterface *, QString> m_shelfScopes;
     QHash<QString, SurfaceMotion> m_motion;
     const SurfaceMotion *motionFor(const EffectWindow *w) const;

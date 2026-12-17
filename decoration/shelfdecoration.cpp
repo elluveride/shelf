@@ -6,6 +6,10 @@
 #include <KDecoration3/DecorationButtonGroup>
 #include <KDecoration3/DecorationSettings>
 #include <KPluginFactory>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
+#include <QMouseEvent>
 
 #include <QHash>
 #include <QPainter>
@@ -314,6 +318,22 @@ void Decoration::paint(QPainter *painter, const QRectF &repaintArea)
 Button::Button(DecorationButtonType type, Decoration *decoration, QObject *parent)
     : KDecoration3::DecorationButton(type, decoration, parent)
 {
+    if (type == DecorationButtonType::Maximize) {
+        // macOS green light (IDEA.md 5.3): click = full screen in its own Space (the Mission Control effect's
+        // "Shelf Toggle Full Screen" makes the Space), Option-click = zoom; middle/right keep KWin's
+        // vertical/horizontal maximize.
+        disconnect(this, &KDecoration3::DecorationButton::clicked, decoration, &KDecoration3::Decoration::requestToggleMaximization);
+        connect(this, &KDecoration3::DecorationButton::clicked, decoration, [this, decoration](Qt::MouseButton b) {
+            if (b != Qt::LeftButton || m_optionPress) {
+                decoration->requestToggleMaximization(b);
+                return;
+            }
+            QDBusMessage m = QDBusMessage::createMethodCall(QStringLiteral("org.kde.kglobalaccel"), QStringLiteral("/component/kwin"),
+                                                            QStringLiteral("org.kde.kglobalaccel.Component"), QStringLiteral("invokeShortcut"));
+            m << QStringLiteral("Shelf Toggle Full Screen");
+            QDBusConnection::sessionBus().asyncCall(m);
+        }, Qt::QueuedConnection);
+    }
     m_scaleAnim = new QVariantAnimation(this);
     m_scaleAnim->setEasingCurve(QEasingCurve::OutCubic);
     connect(m_scaleAnim, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
@@ -330,6 +350,12 @@ Button::Button(DecorationButtonType type, Decoration *decoration, QObject *paren
         m_scaleAnim->setDuration(hovered ? t::trafficHoverInMs : t::trafficHoverOutMs);
         m_scaleAnim->start();
     });
+}
+
+void Button::mousePressEvent(QMouseEvent *event)
+{
+    m_optionPress = event->modifiers() & Qt::AltModifier;
+    KDecoration3::DecorationButton::mousePressEvent(event);
 }
 
 Button::Button(QObject *parent, const QVariantList &args)

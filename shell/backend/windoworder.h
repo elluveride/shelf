@@ -1,0 +1,23 @@
+#pragma once
+#include <QString>
+#include <QStringList>
+
+// Pure window-order rules for WindowTracker (IDEA.md 5.3), kept separate so tst_windoworder can check them.
+namespace WindowOrder
+{
+// most recently active first: `uuid` moves to the front
+QStringList touch(const QStringList &mru, const QString &uuid);
+
+// Cmd+` (reverse = Cmd+Shift+`) among one app's windows `candidates` (any order). Forward brings the next window
+// to the front and sends the front one to the back of the app's cycle, so repeated presses visit every window (macOS),
+// instead of toggling between the two most recent. Returns the window to activate ("" = nothing to do) and the new
+// MRU list to keep.
+struct Cycle {
+    QString target;
+    QStringList mru;
+};
+Cycle cycle(const QStringList &mru, const QStringList &candidates, bool reverse);
+
+// The order to bring an app's hidden windows back in: least recent first, so the most recent ends up in front.
+QStringList unhideOrder(const QStringList &mru, const QStringList &hidden);
+}

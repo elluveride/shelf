@@ -34,8 +34,11 @@ Rectangle {
         active: sidebar.window.active
         onCloseClicked: sidebar.window.close()
         onMinimizeClicked: sidebar.window.showMinimized()
-        onZoomClicked: sidebar.window.visibility === Window.Maximized ? sidebar.window.showNormal()
-                                                                      : sidebar.window.showMaximized()
+        // green light: full screen in its own Space; Option-click zooms (macOS)
+        onZoomClicked: (option) => option ? (sidebar.window.visibility === Window.Maximized ? sidebar.window.showNormal()
+                                                                                             : sidebar.window.showMaximized())
+                                          : (sidebar.window.visibility === Window.FullScreen ? sidebar.window.showNormal()
+                                                                                              : sidebar.window.showFullScreen())
     }
 
     Rectangle {

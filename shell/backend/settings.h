@@ -44,6 +44,10 @@ class ShellSettings : public QObject
     // Desktop & Dock > Click wallpaper to reveal desktop: "always" | "stage" (Only in Stage Manager, the macOS
     // default; Shelf has no Stage Manager, so a click never reveals then)
     Q_PROPERTY(QString clickWallpaperReveal READ clickWallpaperReveal WRITE setClickWallpaperReveal NOTIFY changed)
+    // Desktop & Dock > Hot Corners: corner ("topLeft" | "topRight" | "bottomLeft" | "bottomRight") -> action
+    // ("" | "mission-control" | "app-windows" | "desktop" | "notification-center" | "apps" | "lock"); shelf-glass
+    // (kwin/effects/glass/hotcorners.h) reads the same keys and runs them
+    Q_PROPERTY(QVariantMap hotCorners READ hotCorners NOTIFY changed)
     Q_PROPERTY(bool lockScreenClockVisible READ lockScreenClockVisible WRITE setLockScreenClockVisible NOTIFY changed)
     Q_PROPERTY(QString lockScreenClockWeight READ lockScreenClockWeight WRITE setLockScreenClockWeight NOTIFY changed)
     Q_PROPERTY(bool lockScreenMessageEnabled READ lockScreenMessageEnabled WRITE setLockScreenMessageEnabled NOTIFY changed)
@@ -136,6 +140,8 @@ public:
     void setWallpaperVariant(const QString &v);
     QString clickWallpaperReveal() const;
     void setClickWallpaperReveal(const QString &v);
+    QVariantMap hotCorners() const;
+    Q_INVOKABLE void setHotCorner(const QString &corner, const QString &action);
     bool lockScreenClockVisible() const;
     void setLockScreenClockVisible(bool visible);
     QString lockScreenClockWeight() const;

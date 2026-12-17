@@ -196,8 +196,16 @@ Item {
             if (id === "apps") { ShellState.ToggleApps(); return }
             if (it.stack) { it.stackClicked(it); return }
             if (id === "trash") { ShellState.openTrash(); return }
-            // 5.2: click launches, or activates and raises all the app's windows
-            if (it.running && it.running.wlId && WindowTracker.activateApp(it.running.wlId)) return
+            // 5.2: click launches, or activates and raises all the app's windows. Option-click also hides the app
+            // you were in (Option-click on the front app hides it); Option-Cmd-click hides every other app.
+            const prev = WindowTracker.activeAppId
+            const opt = m.modifiers & Qt.AltModifier
+            if (opt && it.running && it.running.wlId === prev) { WindowTracker.hideApp(prev); return }
+            if (it.running && it.running.wlId && WindowTracker.activateApp(it.running.wlId)) {
+                if (opt && (m.modifiers & Qt.MetaModifier)) WindowTracker.hideOthers(it.running.wlId)
+                else if (opt && prev) WindowTracker.hideApp(prev)
+                return
+            }
             // Finder is always "running" (it owns the desktop) but may have no window: like macOS, open one.
             // Settings > Desktop & Dock > Animate opening applications
             if (AppsModel.launch(id) && ShellSettings.dockLaunchAnimation) bounce.restart()

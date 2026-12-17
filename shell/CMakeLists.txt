@@ -9,6 +9,7 @@ qt_add_qml_module(shelf-shell
         backend/shellstate.h backend/shellstate.cpp
         backend/notifications.h backend/notifications.cpp
         backend/windows.h backend/windows.cpp
+        backend/windoworder.h backend/windoworder.cpp backend/gesturesettle.h
         backend/mainscreen.h backend/mainscreen.cpp
         backend/screenmodel.h backend/screenmodel.cpp
         backend/appmenu.h backend/appmenu.cpp
@@ -95,6 +96,11 @@ if(BUILD_TESTING)
     set_target_properties(tst_docklayout PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_docklayout PRIVATE Qt6::Test Qt6::Qml)
     add_test(NAME shell-docklayout COMMAND tst_docklayout)
+    add_executable(tst_windoworder tests/tst_windoworder.cpp backend/windoworder.cpp)
+    target_include_directories(tst_windoworder PRIVATE backend)
+    set_target_properties(tst_windoworder PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_windoworder PRIVATE Qt6::Test)
+    add_test(NAME shell-windoworder COMMAND tst_windoworder)
     add_executable(tst_notifications tests/tst_notifications.cpp backend/notifications.cpp backend/settings.cpp)
     target_include_directories(tst_notifications PRIVATE backend)
     set_target_properties(tst_notifications PROPERTIES AUTOMOC ON)

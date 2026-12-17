@@ -2,6 +2,7 @@
 #include <QAbstractListModel>
 #include <QQmlEngine>
 #include <QRect>
+#include <QSet>
 #include <QWindow>
 #include <QtWaylandClient/QWaylandClientExtension>
 
@@ -56,7 +57,16 @@ public:
     Q_INVOKABLE bool activateWindow(const QString &uuid);
     Q_INVOKABLE void minimizeActive();
     Q_INVOKABLE void closeActive();
-    Q_INVOKABLE void hideApp(const QString &appId);   // Cmd+H: minimize all of the app's windows
+    // Hide (Cmd+H, IDEA.md 5.3): the app's windows go away at once (no Genie) and come back together, also without
+    // animation, when the app is activated again (Dock, Cmd+Tab, Spotlight). shelf-glass does the instant
+    // minimize/unminimize (org.shelf.Glass.HideWindows); without it they are minimized normally. Hidden windows are
+    // not "minimized" for the Dock's window tiles.
+    Q_INVOKABLE void hideApp(const QString &appId);
+    Q_INVOKABLE void hideOthers(const QString &keepAppId = QString());   // Opt+Cmd+H (default: keep the active app)
+    Q_INVOKABLE bool isAppHidden(const QString &appId) const;
+    Q_INVOKABLE void showAll();   // app menu > Show All: every hidden app comes back, the front app stays in front
+    // Cmd+` / Cmd+Shift+`: the active app's next / previous window (every window in turn, like macOS)
+    Q_INVOKABLE bool cycleAppWindows(bool reverse = false);
     Q_INVOKABLE QVariantList windowsOf(const QString &appId) const;
     QVariantList minimizedWindows() const;
     // Every window (minimized or not) of every app: {uuid, appId, title, minimized}
@@ -86,7 +96,10 @@ private:
     void *m_seenActive = nullptr;   // the toplevel KWin last reported active (nullptr = none)
     QStringList m_mruEmitted;
     QStringList m_minimizedOrder;   // uuids, see DockLayout::minimizedOrder
+    QStringList m_windowMru;        // window uuids, most recently active first (WindowOrder)
+    QSet<QString> m_hidden;         // uuids minimized by Hide
     void recompute();
+    void unhide(const QStringList &uuids);   // brings them back (last = front) and activates the last
 };
 
 class PlasmaWindow : public QObject, public QtWayland::org_kde_plasma_window
@@ -100,6 +113,7 @@ public:
     quint32 state = 0;
     quint32 pid = 0;
     bool ready = false;
+    bool lastMinimized = false;   // state at the last windowChanged (WindowTracker's hidden bookkeeping)
     bool isActive() const { return state & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_ACTIVE; }
     bool isMinimized() const { return state & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_MINIMIZED; }
     bool skipTaskbar() const { return state & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_SKIPTASKBAR; }

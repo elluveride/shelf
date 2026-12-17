@@ -1,9 +1,19 @@
 #include "windows.h"
 
 #include "docklayout.h"
+#include "windoworder.h"
+
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 
 #include <QGuiApplication>
 #include <qpa/qplatformwindow_p.h>
+
+// QML may construct the singleton itself instead of calling create(), so the first instance registers here and
+// C++ callers (global shortcuts) get that one: a second, window-less tracker made Cmd+H a no-op.
+static WindowTracker *s_tracker = nullptr;
 
 // ------------------------------------------------------------------ manager global
 class WindowTracker::Manager : public QWaylandClientExtensionTemplate<Manager>, public QtWayland::org_kde_plasma_window_management
@@ -79,6 +89,8 @@ void PlasmaWindow::org_kde_plasma_window_unmapped()
 WindowTracker::WindowTracker(QObject *parent)
     : QAbstractListModel(parent)
 {
+    if (!s_tracker)
+        s_tracker = this;
     if (QGuiApplication::platformName().startsWith(u"wayland")) {
         m_manager = new Manager(this);
         connect(m_manager, &Manager::activeChanged, this, &WindowTracker::availableChanged);
@@ -87,21 +99,29 @@ WindowTracker::WindowTracker(QObject *parent)
 
 WindowTracker::~WindowTracker()
 {
+    if (s_tracker == this)
+        s_tracker = nullptr;
     qDeleteAll(m_windows);
     delete m_manager;
 }
 
 WindowTracker *WindowTracker::create(QQmlEngine *, QJSEngine *)
 {
-    static WindowTracker *instance = new WindowTracker;
-    QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
-    return instance;
+    if (!s_tracker)
+        new WindowTracker;   // registers itself
+    QJSEngine::setObjectOwnership(s_tracker, QJSEngine::CppOwnership);
+    return s_tracker;
 }
 
 bool WindowTracker::available() const { return m_manager && m_manager->isActive(); }
 
 void WindowTracker::windowChanged(PlasmaWindow *w)
 {
+    // a hidden window that came back by any path (KWin activation, xdg-activation, a script) is no longer hidden
+    const bool was = w->lastMinimized;
+    w->lastMinimized = w->isMinimized();
+    if (was && !w->lastMinimized)
+        m_hidden.remove(w->uuid);
     const qsizetype i = m_windows.indexOf(w);
     if (i < 0) {
         if (w->skipTaskbar())
@@ -124,6 +144,8 @@ void WindowTracker::windowGone(PlasmaWindow *w)
     }
     if (m_minimizedOrder.removeAll(w->uuid))
         Q_EMIT minimizedChanged();
+    m_windowMru.removeAll(w->uuid);
+    m_hidden.remove(w->uuid);
     if (m_active == w) {
         // The front app quit: the menu bar falls back to Finder (it kept showing the closed app's name before)
         m_active = nullptr;
@@ -149,6 +171,9 @@ void WindowTracker::recompute()
         m_mru.removeAll(active->appId);
         m_mru.prepend(active->appId);
     }
+    if (active && (m_windowMru.isEmpty() || m_windowMru.first() != active->uuid))
+        m_windowMru = WindowOrder::touch(m_windowMru, active->uuid);
+
     // a window getting activated (KWin reports a new active toplevel) ends desktop focus
     if (active != m_seenActive) {
         m_seenActive = active;
@@ -165,7 +190,7 @@ void WindowTracker::recompute()
     }
     QStringList minimized;
     for (PlasmaWindow *w : std::as_const(m_windows))
-        if (w->isMinimized())
+        if (w->isMinimized() && !m_hidden.contains(w->uuid))
             minimized << w->uuid;
     const QStringList order = DockLayout::minimizedOrder(m_minimizedOrder, minimized);
     if (order != m_minimizedOrder) {
@@ -222,6 +247,14 @@ bool WindowTracker::activateWindow(const QString &uuid)
 {
     for (PlasmaWindow *w : std::as_const(m_windows))
         if (w->uuid == uuid) {
+            if (m_hidden.contains(uuid)) {   // a hidden app comes back whole, this window in front
+                QStringList hidden;
+                for (PlasmaWindow *o : std::as_const(m_windows))
+                    if (o->appId == w->appId && o != w && m_hidden.contains(o->uuid))
+                        hidden << o->uuid;
+                unhide(WindowOrder::unhideOrder(m_windowMru, hidden) << uuid);
+                return true;
+            }
             w->activate();
             return true;
         }
@@ -231,11 +264,20 @@ bool WindowTracker::activateWindow(const QString &uuid)
 bool WindowTracker::activateApp(const QString &appId)
 {
     QList<PlasmaWindow *> mine;
+    QStringList hidden;
     for (PlasmaWindow *w : std::as_const(m_windows))
-        if (w->appId == appId)
+        if (w->appId == appId) {
             mine << w;
+            if (m_hidden.contains(w->uuid))
+                hidden << w->uuid;
+        }
     if (mine.isEmpty())
         return false;
+    if (!hidden.isEmpty()) {
+        // unhide only: activating them through KWin too would race the instant unminimize and play the Genie
+        unhide(WindowOrder::unhideOrder(m_windowMru, hidden));
+        return true;
+    }
     // raise the others first, then the most recently created one so it is frontmost
     for (PlasmaWindow *w : std::as_const(mine))
         w->activate();
@@ -255,11 +297,101 @@ void WindowTracker::closeActive()
         m_active->close();
 }
 
+static QDBusMessage glassCall(const QString &method, const QStringList &uuids)
+{
+    QDBusMessage m = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/ShelfGlass"),
+                                                    QStringLiteral("org.shelf.Glass"), method);
+    m << uuids;
+    return m;
+}
+
 void WindowTracker::hideApp(const QString &appId)
 {
+    if (appId.isEmpty())
+        return;
+    QStringList uuids;
     for (PlasmaWindow *w : std::as_const(m_windows))
-        if (w->appId == appId)
-            w->minimize();
+        if (w->appId == appId && !w->isMinimized()) {
+            uuids << w->uuid;
+            m_hidden.insert(w->uuid);
+        }
+    if (uuids.isEmpty())
+        return;
+    auto *watch = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(glassCall(QStringLiteral("HideWindows"), uuids)), this);
+    connect(watch, &QDBusPendingCallWatcher::finished, this, [this, uuids](QDBusPendingCallWatcher *c) {
+        c->deleteLater();
+        if (!c->isError())
+            return;
+        for (PlasmaWindow *w : std::as_const(m_windows))   // no shelf-glass (or an old one): plain minimize
+            if (uuids.contains(w->uuid))
+                w->minimize();
+    });
+    recompute();
+}
+
+void WindowTracker::hideOthers(const QString &keepAppId)
+{
+    const QString keep = keepAppId.isEmpty() && m_active ? m_active->appId : keepAppId;
+    for (const QString &a : std::as_const(m_running))
+        if (a != keep)
+            hideApp(a);
+}
+
+void WindowTracker::showAll()
+{
+    QStringList hidden;
+    for (PlasmaWindow *w : std::as_const(m_windows))
+        if (m_hidden.contains(w->uuid))
+            hidden << w->uuid;
+    if (hidden.isEmpty())
+        return;
+    QStringList order = WindowOrder::unhideOrder(m_windowMru, hidden);
+    if (m_active && !m_hidden.contains(m_active->uuid))
+        order << m_active->uuid;   // UnhideWindows activates the last one: keep the front window in front
+    unhide(order);
+}
+
+bool WindowTracker::isAppHidden(const QString &appId) const
+{
+    for (PlasmaWindow *w : m_windows)
+        if (w->appId == appId && m_hidden.contains(w->uuid))
+            return true;
+    return false;
+}
+
+void WindowTracker::unhide(const QStringList &uuids)
+{
+    for (const QString &u : uuids)
+        m_hidden.remove(u);
+    auto *watch = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(glassCall(QStringLiteral("UnhideWindows"), uuids)), this);
+    connect(watch, &QDBusPendingCallWatcher::finished, this, [this, uuids](QDBusPendingCallWatcher *c) {
+        c->deleteLater();
+        if (!c->isError())
+            return;
+        for (const QString &u : uuids)   // fallback: KWin activation (unminimizes with its effect)
+            for (PlasmaWindow *w : std::as_const(m_windows))
+                if (w->uuid == u)
+                    w->activate();
+    });
+    recompute();
+}
+
+bool WindowTracker::cycleAppWindows(bool reverse)
+{
+    if (!m_active || m_active->appId.isEmpty())
+        return false;
+    QStringList candidates;
+    for (PlasmaWindow *w : std::as_const(m_windows))
+        if (w->appId == m_active->appId && !w->isMinimized())
+            candidates << w->uuid;
+    const WindowOrder::Cycle c = WindowOrder::cycle(WindowOrder::touch(m_windowMru, m_active->uuid), candidates, reverse);
+    if (c.target.isEmpty())
+        return false;
+    m_windowMru = c.mru;
+    for (PlasmaWindow *w : std::as_const(m_windows))
+        if (w->uuid == c.target)
+            w->activate();
+    return true;
 }
 
 QVariantList WindowTracker::windowsOf(const QString &appId) const

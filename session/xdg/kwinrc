@@ -26,3 +26,5 @@ Quality=auto
 [Windows]
 # macOS: double-click title = zoom (setting: minimize), handled by KWin's titlebar action
 TitlebarDoubleClickCommand=Maximize
+# macOS "Displays have separate Spaces" (on by default): every display switches Spaces on its own (KWin 6.8)
+PerOutputVirtualDesktops=true

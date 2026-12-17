@@ -1,4 +1,6 @@
 import QtQuick
+import QtCore
+import Qt.labs.folderlistmodel
 import org.kde.kwin as KWin
 import org.kde.kwin.private.effects
 
@@ -16,6 +18,49 @@ KWin.SceneEffect {
     property bool showSpaces: false      // Spaces bar expanded to thumbnails without hovering it
     readonly property MCTokens motion: MCTokens {}   // spring curve + settle time (design/tokens.json motion.*)
     readonly property string activeClass: KWin.Workspace.activeWindow ? KWin.Workspace.activeWindow.resourceClass : ""
+
+    // Shelf's wallpaper (shelf-shell publishes the current file here). The views draw it at three sizes per screen
+    // (full screen, the Spaces band's tiny blur decode, the Space thumbnails); preloads below keep those decoded in
+    // Qt's pixmap cache so an open never starts on an empty background (loading per open showed a dark grey
+    // background for the first frames). The shell publishes the file as a symlink it replaces on every change (new
+    // picture, light/dark frame): the folder model below sees that and bumps `rev`, so the new copy (`wallpaper`) is
+    // decoded in the background long before the next open; until it is, views keep the copy decoded before
+    // (`wallpaperReady`, WallpaperImage.qml). (Re-reading at open time showed the previous picture for ~150 ms.)
+    readonly property string wallpaperBase: StandardPaths.writableLocation(StandardPaths.GenericCacheLocation) + "/shelf/lock-wallpaper?rev="
+    property int wallpaperRev: 0
+    property int wallpaperReadyRev: 0
+    readonly property url wallpaper: wallpaperBase + wallpaperRev
+    readonly property url wallpaperReady: wallpaperBase + wallpaperReadyRev
+    property FolderListModel wallpaperWatch: FolderListModel {
+        folder: StandardPaths.writableLocation(StandardPaths.GenericCacheLocation) + "/shelf"
+        nameFilters: ["lock-wallpaper"]
+        showDirs: false
+        showHidden: true
+        onCountChanged: effect.wallpaperRev++
+        onDataChanged: effect.wallpaperRev++
+    }
+    property Instantiator wallpaperPreloads: Instantiator {
+        model: KWin.Workspace.screens
+        delegate: QtObject {
+            required property QtObject modelData
+            readonly property real w: modelData.geometry.width
+            readonly property real h: modelData.geometry.height
+            readonly property real cardW: Math.round(effect.motion.thumbHeight * w / h)
+            property Image full: Image { source: effect.wallpaper; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                                         sourceSize: Qt.size(w, h)
+                                         onStatusChanged: if (status === Image.Ready && source === effect.wallpaper) effect.wallpaperReadyRev = effect.wallpaperRev }
+            property Image fullReady: Image { source: effect.wallpaperReady; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                                              sourceSize: Qt.size(w, h) }
+            property Image band: Image { source: effect.wallpaper; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                                         sourceSize: Qt.size(Math.round(w / effect.motion.bandDownscale), Math.round(h / effect.motion.bandDownscale)) }
+            property Image thumb: Image { source: effect.wallpaper; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                                          sourceSize: Qt.size(cardW * 2, effect.motion.thumbHeight * 2) }
+            property Image bandReady: Image { source: effect.wallpaperReady; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                                              sourceSize: Qt.size(Math.round(w / effect.motion.bandDownscale), Math.round(h / effect.motion.bandDownscale)) }
+            property Image thumbReady: Image { source: effect.wallpaperReady; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                                               sourceSize: Qt.size(cardW * 2, effect.motion.thumbHeight * 2) }
+        }
+    }
 
     function open(m) {
         mode = m
@@ -45,10 +90,75 @@ KWin.SceneEffect {
         anim.easing.bezierCurve = (progress === 0 || progress === 1) ? motion.curveSpring : motion.curveEaseOut
         anim.start()
     }
+    // Ctrl+Left/Right: the Space next to the current one on the display in use (Displays have separate Spaces)
     function switchSpace(step) {
+        const out = KWin.Workspace.activeScreen
         const ds = KWin.Workspace.desktops
-        const i = ds.indexOf(KWin.Workspace.currentDesktop) + step
-        if (i >= 0 && i < ds.length) KWin.Workspace.currentDesktop = ds[i]
+        const i = ds.indexOf(KWin.Workspace.currentDesktopForScreen(out)) + step
+        if (i >= 0 && i < ds.length) KWin.Workspace.setCurrentDesktopForScreen(ds[i], out)
+    }
+
+    // ---- full-screen Spaces (IDEA.md 5.8): a window that goes full screen gets a Space of its own right after the
+    // one it was on, named after the app; leaving full screen (or closing the window) puts it back and removes the
+    // Space. fsSpaces: window internalId -> { window, space, origin }.
+    property var fsSpaces: ({})
+    property int fsRev: 0   // bumps when fsSpaces changes (bindings on isFullScreenSpace)
+    function appName(w) {
+        const id = String(w.desktopFileName || w.resourceClass || w.caption)
+        const last = id.split(".").pop()
+        return last ? last.charAt(0).toUpperCase() + last.slice(1) : w.caption
+    }
+    function isFullScreenSpace(desk) {
+        fsRev
+        for (const k in fsSpaces) if (fsSpaces[k].space === desk) return true
+        return false
+    }
+    function enterFullScreenSpace(w) {
+        const id = String(w.internalId)
+        if (fsSpaces[id] || !w.normalWindow || w.skipSwitcher) return
+        const origin = w.desktops.length === 1 ? w.desktops[0] : KWin.Workspace.currentDesktopForScreen(w.output)
+        const at = KWin.Workspace.desktops.indexOf(origin) + 1
+        KWin.Workspace.createDesktop(at, appName(w))
+        const space = KWin.Workspace.desktops[at]
+        if (!space) return
+        const m = fsSpaces; m[id] = { window: w, space: space, origin: origin }; fsSpaces = m; fsRev++
+        w.desktops = [space]
+        KWin.Workspace.setCurrentDesktopForScreen(space, w.output)
+        KWin.Workspace.activeWindow = w
+    }
+    function leaveFullScreenSpace(id, closed) {
+        const e = fsSpaces[id]
+        if (!e) return
+        const m = fsSpaces; delete m[id]; fsSpaces = m; fsRev++
+        const ds = KWin.Workspace.desktops
+        const back = ds.indexOf(e.origin) >= 0 ? e.origin : ds[Math.max(0, ds.indexOf(e.space) - 1)]
+        if (!closed && e.window) e.window.desktops = [back]
+        if (e.window && e.window.output) KWin.Workspace.setCurrentDesktopForScreen(back, e.window.output)
+        else KWin.Workspace.currentDesktop = back
+        if (ds.indexOf(e.space) >= 0 && ds.length > 1) KWin.Workspace.removeDesktop(e.space)
+    }
+    // Spaces bar remove badge: a full-screen Space leaves full screen, any other Space is removed (KWin moves its
+    // windows to a neighbour)
+    function removeSpace(desk) {
+        for (const k in fsSpaces) if (fsSpaces[k].space === desk) { fsSpaces[k].window.fullScreen = false; return }
+        if (KWin.Workspace.desktops.length > 1) KWin.Workspace.removeDesktop(desk)
+    }
+    property Instantiator fullScreenWatch: Instantiator {
+        model: KWin.WindowModel {}
+        delegate: QtObject {
+            id: watch
+            required property QtObject window
+            readonly property string wid: String(window.internalId)
+            property Connections conn: Connections {
+                target: watch.window
+                function onFullScreenChanged() {
+                    if (watch.window.fullScreen) effect.enterFullScreenSpace(watch.window)
+                    else effect.leaveFullScreenSpace(watch.wid, false)
+                }
+            }
+            Component.onCompleted: if (window.fullScreen) effect.enterFullScreenSpace(window)
+            Component.onDestruction: effect.leaveFullScreenSpace(wid, true)
+        }
     }
 
     NumberAnimation {
@@ -85,6 +195,12 @@ KWin.SceneEffect {
         sequence: "Ctrl+Down"
         onActivated: effect.toggle("app")
     }
+    KWin.ShortcutHandler {   // macOS Ctrl+Cmd+F (View > Enter Full Screen); the green button does the same
+        name: "Shelf Toggle Full Screen"
+        text: "Enter / exit full screen (own Space)"
+        sequence: "Meta+Ctrl+F"
+        onActivated: { const w = KWin.Workspace.activeWindow; if (w && w.normalWindow && w.fullScreenable) w.fullScreen = !w.fullScreen }
+    }
     KWin.ShortcutHandler {
         name: "Shelf Space Left"
         text: "Move left a Space"
@@ -98,36 +214,62 @@ KWin.SceneEffect {
         onActivated: effect.switchSpace(1)
     }
 
-    // three-finger swipes, tracked 1:1 (5.11)
+    // ---- three-finger swipes (IDEA.md 5.11): progress follows the fingers 1:1 (every update moves `progress` by the
+    // same amount the gesture moved, from wherever it was, so a swipe can catch a running animation without a jump);
+    // the spring runs only after release. KWin reports a release short of its full distance as "cancelled", so the
+    // outcome is decided here like macOS: a flick in either direction wins, otherwise past halfway completes.
+    property string gestureRole: ""      // "open" | "close" | "" (gesture ignored)
+    property real gestureStart: 0
+    property var gestureSamples: []      // [ms, progress] of the last ~80 ms, for the release velocity
+    readonly property real flickVelocity: 1.6   // progress/s that counts as a flick (≈ a full open in 0.6 s)
+    function gestureUpdate(dir, p) {
+        if (!tracking) {
+            const open = visible && !closing
+            if (!open) gestureRole = "open"
+            else if ((mode === "all" && dir === "down") || (mode === "app" && dir === "up")) gestureRole = "close"
+            else gestureRole = ""
+            if (!gestureRole) return
+            if (!open) { mode = dir === "up" ? "all" : "app"; closing = false; visible = true; target = null }
+            anim.stop()
+            tracking = true
+            gestureStart = progress
+            gestureSamples = []
+        }
+        if (!gestureRole) return
+        const v = gestureRole === "open" ? gestureStart + p : gestureStart - p
+        progress = Math.max(0, Math.min(1, v))
+        const now = Date.now()
+        gestureSamples = gestureSamples.filter((s) => now - s[0] <= 80).concat([[now, progress]])
+    }
+    function gestureEnd() {
+        if (!tracking) return
+        tracking = false
+        // progress per second over the last 80 ms; fingers that rested before lifting carry no velocity
+        const now = Date.now()
+        const s = gestureSamples.filter((x) => now - x[0] <= 80)
+        let vel = 0
+        if (s.length > 1 && s[s.length - 1][0] > s[0][0])
+            vel = (s[s.length - 1][1] - s[0][1]) * 1000 / (s[s.length - 1][0] - s[0][0])
+        const stay = vel > flickVelocity ? true : vel < -flickVelocity ? false : progress >= 0.5
+        if (stay) { closing = false; settle(1) } else close()
+    }
+
     KWin.SwipeGestureHandler {
+        id: swipeUp
+        property bool active: false      // KWin starts and at once cancels the handler whose direction lost
         direction: KWin.SwipeGestureHandler.Direction.Up
         fingerCount: 3
-        onProgressChanged: {
-            if (!effect.visible) { effect.mode = "all"; effect.closing = false; effect.visible = true }
-            effect.tracking = true
-            anim.stop()
-            effect.progress = Math.min(1, progress)
-        }
-        onActivated: { effect.tracking = false; effect.open("all") }
-        onCancelled: { effect.tracking = false; effect.close() }
+        onProgressChanged: { active = true; effect.gestureUpdate("up", progress) }
+        onActivated: if (active) { active = false; effect.gestureEnd() }
+        onCancelled: if (active) { active = false; effect.gestureEnd() }
     }
     KWin.SwipeGestureHandler {
+        id: swipeDown
+        property bool active: false
         direction: KWin.SwipeGestureHandler.Direction.Down
         fingerCount: 3
-        onProgressChanged: {
-            effect.tracking = true
-            anim.stop()
-            if (effect.visible && effect.mode === "all") {
-                effect.progress = Math.max(0, 1 - progress)          // swipe down closes Mission Control
-            } else {
-                if (!effect.visible) { effect.mode = "app"; effect.closing = false; effect.visible = true }
-                effect.progress = Math.min(1, progress)
-            }
-        }
-        onActivated: {
-            effect.tracking = false
-            if (effect.mode === "all" && effect.progress < 1) effect.close(); else effect.open("app")
-        }
-        onCancelled: { effect.tracking = false; effect.settle(effect.mode === "all" ? 1 : 0); if (effect.mode !== "all") effect.close() }
+        onProgressChanged: { active = true; effect.gestureUpdate("down", progress) }
+        onActivated: if (active) { active = false; effect.gestureEnd() }
+        onCancelled: if (active) { active = false; effect.gestureEnd() }
     }
 }
