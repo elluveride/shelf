@@ -201,6 +201,14 @@ void WindowTracker::recompute()
         m_minimizedOrder = order;
         Q_EMIT minimizedChanged();
     }
+    QStringList attention;
+    for (PlasmaWindow *w : std::as_const(m_windows))
+        if (w->demandsAttention() && !w->isActive() && !w->appId.isEmpty() && !attention.contains(w->appId))
+            attention << w->appId;
+    if (attention != m_attention) {
+        m_attention = attention;
+        Q_EMIT attentionChanged();
+    }
     const QStringList mruBefore = m_mruEmitted;
     if (running != m_running || appsByRecency() != mruBefore) {
         m_running = running;

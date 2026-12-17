@@ -13,6 +13,8 @@ C.Popup {
     modal: false
     focus: true
     closePolicy: C.Popup.CloseOnEscape | C.Popup.CloseOnPressOutside
+    enter: MenuEnter {}
+    exit: MenuExit {}
 
     function popupAt(px, py, k) {
         kind = k
@@ -98,6 +100,8 @@ C.Popup {
         property var items: []
         padding: 5
         closePolicy: C.Popup.CloseOnEscape | C.Popup.CloseOnPressOutsideParent
+        enter: MenuEnter {}
+        exit: MenuExit {}
         background: Rectangle { radius: 10; color: Tokens.settingsMenu; border.width: 1; border.color: Tokens.settingsMenuStroke }
         contentItem: Column {
             width: 220

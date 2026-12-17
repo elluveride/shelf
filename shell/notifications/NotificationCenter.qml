@@ -66,6 +66,19 @@ Window {
         }
         return best
     }
+    // Clear All (macOS): every group slides out to the right while the column closes up, then the model clears
+    property real clearing: 0
+    onClearingChanged: Qt.callLater(syncBlur)
+    function clearAllAnimated() {
+        if (Tokens.reduceMotion) { NotificationsModel.clearAll(); return }
+        for (const rep of [firstGroup, otherGroups])
+            for (let i = 0; i < rep.count; ++i) if (rep.itemAt(i)) rep.itemAt(i).clearOut(false)
+        clearAnim.restart()
+    }
+    MotionAnimation {
+        id: clearAnim; target: nc; property: "clearing"; from: 0; to: 1; role: "notificationClear"; curve: "easeInOut"
+        onFinished: { NotificationsModel.clearAll(); nc.clearing = 0 }
+    }
     function syncBlur() {
         const rects = []
         const walk = (item) => {
@@ -73,8 +86,11 @@ Window {
                 const c = item.children[i]
                 if (!c.visible) continue
                 if (c.isTile && c.height > 0) {
-                    const p = c.mapToItem(nc.contentItem, 0, 0)
-                    if (p.y < nc.height && p.y + c.height > 0) rects.push(Qt.rect(p.x, Math.max(0, p.y), c.width, Math.min(c.height, nc.height - p.y)))
+                    // mapped as a rect so scaled/translated tiles (stacks gathering, cleared cards) keep their glass
+                    // under them
+                    const r = c.mapToItem(nc.contentItem, 0, 0, c.width, c.height)
+                    const top = Math.max(0, r.y), bottom = Math.min(nc.height, r.y + r.height)
+                    if (bottom > top) rects.push(Qt.rect(r.x, top, r.width, bottom - top))
                 } else {
                     walk(c)
                 }
@@ -112,11 +128,16 @@ Window {
             // "Notification Center" header with its clear-all button, then the other apps' groups, then widgets.
             // Grouped by app, newest group first (NotificationsModel.groups).
             Repeater {
+                id: firstGroup
                 model: NotificationsModel.groups.slice(0, 1)
-                NotificationGroup { required property var modelData; group: modelData }
+                NotificationGroup { required property var modelData; group: modelData; onMoved: Qt.callLater(nc.syncBlur) }
             }
             Item {   // 37pt tall with its centre line 26pt down: ref 09 gaps (card->title 34, title->card 19)
-                width: Tokens.bannerWidth; height: Tokens.notificationCenterHeaderHeight
+                width: Tokens.bannerWidth
+                // Clear All: the header fades and its room (and the column spacing after it) closes with the cards
+                height: nc.clearing > 0 ? (Tokens.notificationCenterHeaderHeight + column.spacing) * (1 - nc.clearing) - column.spacing
+                                        : Tokens.notificationCenterHeaderHeight
+                opacity: 1 - nc.clearing
                 visible: NotificationsModel.count > 0
                 Text {
                     anchors { left: parent.left; leftMargin: 2; verticalCenter: parent.verticalCenter
@@ -134,12 +155,13 @@ Window {
                     objectName: "clearAll"
                     anchors { right: parent.right; rightMargin: 2; verticalCenter: parent.verticalCenter
                               verticalCenterOffset: Tokens.notificationCenterHeaderOffset }
-                    onClicked: NotificationsModel.clearAll()
+                    onClicked: nc.clearAllAnimated()
                 }
             }
             Repeater {
+                id: otherGroups
                 model: NotificationsModel.groups.slice(1)
-                NotificationGroup { required property var modelData; group: modelData }
+                NotificationGroup { required property var modelData; group: modelData; onMoved: Qt.callLater(nc.syncBlur) }
             }
             Item { width: 1; height: 8 }
             // Widgets from WidgetsModel in NC order: smalls pair up, medium/large take the full 344 pt width.

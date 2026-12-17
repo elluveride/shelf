@@ -30,6 +30,9 @@ class WindowTracker : public QAbstractListModel
     Q_PROPERTY(QStringList appsByRecency READ appsByRecency NOTIFY runningChanged)
     // Minimized windows in the order they were minimized ({uuid, appId, title}): the Dock's window tiles (5.2)
     Q_PROPERTY(QVariantList minimizedWindows READ minimizedWindows NOTIFY minimizedChanged)
+    // Apps with a window asking for attention (KWin demands-attention, e.g. xdg-activation without focus): the Dock
+    // bounces their icon (macOS NSApplication requestUserAttention)
+    Q_PROPERTY(QStringList attentionAppIds READ attentionAppIds NOTIFY attentionChanged)
 
 public:
     enum Role { UuidRole = Qt::UserRole + 1, TitleRole, AppIdRole, ActiveRole, MinimizedRole, PidRole };
@@ -49,6 +52,7 @@ public:
     QString activeMenuService() const;
     QString activeMenuPath() const;
     QStringList runningAppIds() const;
+    QStringList attentionAppIds() const { return m_attention; }
     QStringList appsByRecency() const;
     Q_INVOKABLE void closeApp(const QString &appId);   // Cmd+Q from the switcher: close every window
 
@@ -92,6 +96,7 @@ Q_SIGNALS:
     void activeChanged();
     void runningChanged();
     void minimizedChanged();
+    void attentionChanged();
 
 private:
     class Manager;
@@ -99,6 +104,7 @@ private:
     QList<PlasmaWindow *> m_windows;
     PlasmaWindow *m_active = nullptr;
     QStringList m_running;
+    QStringList m_attention;
     QStringList m_mru;
     bool m_desktopFocused = false;
     void *m_seenActive = nullptr;   // the toplevel KWin last reported active (nullptr = none)
@@ -124,6 +130,7 @@ public:
     bool lastMinimized = false;   // state at the last windowChanged (WindowTracker's hidden bookkeeping)
     bool isActive() const { return state & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_ACTIVE; }
     bool isMinimized() const { return state & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_MINIMIZED; }
+    bool demandsAttention() const { return state & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_DEMANDS_ATTENTION; }
     bool skipTaskbar() const { return state & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_SKIPTASKBAR; }
     void activate();
     void minimize();

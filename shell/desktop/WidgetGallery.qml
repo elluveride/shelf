@@ -45,7 +45,9 @@ Window {
     function syncShape() {
         // the blur region runs past the screen bottom so only the top corners are rounded
         LayerShell.setBlurRects(gal, [Qt.rect(sheet.x, sheet.y + lift.y, sheet.width, sheet.height + Tokens.widgetsGalleryRadius)])
-        LayerShell.setInputRect(gal, sheet.x, sheet.y + lift.y, sheet.width, sheet.height)
+        // input at the sheet's resting place, not per frame of the rise/sink: Qt Wayland commits the surface on
+        // each input-region change, and doing that every frame next to the glass region halves the frame rate
+        LayerShell.setInputRect(gal, sheet.x, sheet.y, sheet.width, sheet.height)
     }
     function done() { WidgetsModel.editing = false }
     function addWidget(kind, size) { WidgetsModel.add(kind, size, gal.toNc ? "nc" : "desktop") }

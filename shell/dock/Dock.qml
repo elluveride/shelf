@@ -74,7 +74,11 @@ Window {
     property real magnifyX: 0
     onHoverXChanged: if (hoverX >= 0) magnifyX = hoverX
     property real magnifyAmount: hoverX >= 0 ? 1 : 0
-    Behavior on magnifyAmount { MotionAnimation { role: "dockMagnify"; curve: "easeOut" } }
+    // quick grow on enter, slower settle on leave (macOS); a re-entry mid-settle grows from where it is
+    Behavior on magnifyAmount {
+        id: magnifyRamp   // targetValue is set before the animation starts: pick in/out by where it's going
+        MotionAnimation { role: magnifyRamp.targetValue > 0.5 ? "dockMagnifyIn" : "dockMagnifyOut"; curve: "easeOut" }
+    }
     function sizeAt(t) {
         if (!magnify || magnifyAmount <= 0) return iconSize
         const centre = baseLeft + t * pitch + sepsBefore(t) * sepPitch + iconSize / 2
@@ -437,7 +441,22 @@ Window {
         }
         // the shelf, the band magnified icons grow into, and the gap down to the screen edge (Fitts: the edge pixel
         // still hits the Dock)
-        const z = hoverZone.mapToItem(dock.contentItem, 0, 0)
+        // Where the hover zone sits at rest (not slid towards the edge): constant while the shelf slides in/out
+        // during auto-hide, so the region isn't re-committed every frame either (see below).
+        const p = hoverZone.mapToItem(dock.contentItem, 0, 0), h = shelf.hideOffset
+        const z = Qt.point(edge === "left" ? p.x + h : edge === "right" ? p.x - h : p.x, vertical ? p.y : p.y - h)
+        if (magnifyBand > 0 && dragId === "") {
+            // Magnifying: the farthest the shelf can grow (the cosine bump adds at most (magnified - icon) x
+            // (neighbours + 1) to its length, half on each side) instead of the shelf itself. The input region is
+            // a surface commit of its own outside the frame (Qt Wayland setMask); changing it every frame next to
+            // the per-frame glass region held the Dock at ~75 fps on the 200 Hz screen. Constant = no commits.
+            const ext = Math.ceil((magnifiedMax - iconSize) * (Tokens.dockMagnificationNeighbours + 1) / 2)
+            const rest = Math.ceil(baseLength + 2 * Tokens.dockPadding)
+            const start = Math.floor((along - rest) / 2) - ext
+            if (vertical) LayerShell.setInputRect(dock, z.x, start, hoverZone.width, rest + 2 * ext)
+            else LayerShell.setInputRect(dock, start, z.y, rest + 2 * ext, hoverZone.height)
+            return
+        }
         LayerShell.setInputRect(dock, z.x, z.y, hoverZone.width, hoverZone.height)
     }
     // extra input depth beyond the shelf while magnified icons stick out of it
