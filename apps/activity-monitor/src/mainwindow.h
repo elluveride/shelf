@@ -17,6 +17,7 @@ class QTreeView;
 
 namespace am {
 
+class AlertDialog;
 class GlyphButton;
 class GpuHistoryWindow;
 class InspectorWindow;
@@ -65,6 +66,8 @@ private:
     void applyTheme();
     void updateActions();
     void quitPid(qint64 pid);
+    // a Golden Gate alert like a sheet: centred under the toolbar, modal; returns the chosen button id
+    int runAlert(AlertDialog &dialog);
     void showViewMenu();
     Qt::Edges edgesAt(const QPoint &windowPos) const;
 

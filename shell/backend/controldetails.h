@@ -35,6 +35,11 @@ public:
 
     Q_INVOKABLE void setDefaultOutput(const QString &sinkName);
 
+    // Bluetooth can be used at all: an adapter in /sys/class/bluetooth and bluetoothd (org.bluez) running on the
+    // system bus. Checked before any bluetoothctl call: without bluetoothd it waits for the daemon until killed
+    // (5 s per poll). SHELF_BLUETOOTH_SYSFS overrides the sysfs dir (tests).
+    static bool bluetoothPresent();
+
     // parsers, public for tests
     // `nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list` (':' escaped as "\:"), known = saved connection names:
     // one row per SSID (strongest), hidden networks dropped, connected first, then known, then by signal

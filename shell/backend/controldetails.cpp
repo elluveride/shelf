@@ -1,5 +1,8 @@
 #include "controldetails.h"
 
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -17,6 +20,16 @@ ControlDetails::ControlDetails(QObject *parent)
 {
     m_poll.setInterval(int(shelf::tokens::ccDetail_pollMs));
     connect(&m_poll, &QTimer::timeout, this, &ControlDetails::refresh);
+}
+
+bool ControlDetails::bluetoothPresent()
+{
+    const QString sysfs = qEnvironmentVariableIsSet("SHELF_BLUETOOTH_SYSFS") ? qEnvironmentVariable("SHELF_BLUETOOTH_SYSFS")
+                                                                            : u"/sys/class/bluetooth"_s;
+    if (QDir(sysfs).entryList({u"hci*"_s}, QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot).isEmpty())
+        return false;
+    auto bus = QDBusConnection::systemBus();
+    return bus.isConnected() && bus.interface() && bus.interface()->isServiceRegistered(u"org.bluez"_s).value();
 }
 
 void ControlDetails::setOpen(const QString &which)
@@ -80,6 +93,13 @@ void ControlDetails::refresh()
             });
         });
     } else if (m_open == u"bluetooth") {
+        if (!bluetoothPresent()) {   // no adapter, or bluetooth.service stopped: say so at once
+            m_btAvailable = false;
+            m_bt.clear();
+            m_loading = false;
+            Q_EMIT listsChanged();
+            return;
+        }
         run(u"bluetoothctl"_s, {u"show"_s}, [this](bool ok, const QString &show) {
             m_btAvailable = ok && show.contains(u"Controller"_s) && !show.contains(u"No default controller"_s);
             if (!m_btAvailable) {

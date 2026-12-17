@@ -17,7 +17,12 @@ Item {
     height: col.implicitHeight + 2 * Tokens.ccDetailPadding
 
     readonly property string title: ({ wifi: "Wi-Fi", bluetooth: "Bluetooth", focus: "Focus", sound: "Sound" })[kind] || ""
-    readonly property bool hasSwitch: kind === "wifi" || kind === "bluetooth" || kind === "focus"
+    // no adapter / daemon: no switch, one line saying so (macOS: "Bluetooth Unavailable", "No Wi-Fi Hardware")
+    readonly property bool unavailable: kind === "wifi" ? !SystemStatus.wifiAvailable
+                                      : kind === "bluetooth" ? !SystemStatus.bluetoothAvailable
+                                                               || (!ControlDetails.bluetoothAvailable && !ControlDetails.loading)
+                                      : false
+    readonly property bool hasSwitch: (kind === "wifi" || kind === "bluetooth" || kind === "focus") && !unavailable
     readonly property bool switchOn: kind === "wifi" ? SystemStatus.wifiEnabled
                                    : kind === "bluetooth" ? SystemStatus.bluetoothOn
                                    : kind === "focus" ? ShellSettings.doNotDisturbActive : false
@@ -36,7 +41,8 @@ Item {
     readonly property var rows: {
         const out = []
         if (kind === "wifi") {
-            if (!SystemStatus.wifiEnabled) return out
+            if (!SystemStatus.wifiAvailable) { out.push({ text: qsTr("No Wi-Fi Hardware Installed"), dim: true }); return out }
+            if (!SystemStatus.wifiEnabled) { out.push({ text: qsTr("Wi-Fi is turned off"), dim: true }); return out }
             const nets = ControlDetails.wifiNetworks
             const known = nets.filter((n) => n.known || n.active), other = nets.filter((n) => !n.known && !n.active)
             if (known.length) {
@@ -49,8 +55,9 @@ Item {
             }
             if (!nets.length) out.push({ section: ControlDetails.loading ? qsTr("Looking for networks\u2026") : qsTr("No networks found") })
         } else if (kind === "bluetooth") {
-            if (!ControlDetails.bluetoothAvailable) { out.push({ section: ControlDetails.loading ? "" : qsTr("Bluetooth isn\u2019t available") }); return out }
-            if (!SystemStatus.bluetoothOn) return out
+            if (d.unavailable) { out.push({ text: qsTr("Bluetooth Unavailable"), dim: true }); return out }
+            if (!ControlDetails.bluetoothAvailable) return out   // still asking bluetoothctl
+            if (!SystemStatus.bluetoothOn) { out.push({ text: qsTr("Bluetooth is turned off"), dim: true }); return out }
             out.push({ section: qsTr("Devices") })
             for (const b of ControlDetails.bluetoothDevices.slice(0, Tokens.ccDetailMaxRows))
                 out.push({ text: b.name, symbol: "bluetooth", checked: b.connected, trailing: "" })

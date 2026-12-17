@@ -47,6 +47,7 @@ class TestActivityMonitor : public QObject
 
 private:
     pid_t m_child = 0;
+    QStringList m_alerts;   // "<alert objectName>:<button>" clicked by clickWhenModal
 
     pid_t spawnSleep()
     {
@@ -95,9 +96,15 @@ private:
 
     void clickWhenModal(const QString &name, int tries)
     {
-        if (auto *dialog = qobject_cast<am::QuitDialog *>(QApplication::activeModalWidget())) {
-            dialog->findChild<QAbstractButton *>(name)->click();
-            return;
+        if (auto *dialog = qobject_cast<am::AlertDialog *>(QApplication::activeModalWidget())) {
+            if (auto *b = dialog->findChild<QAbstractButton *>(name)) {
+                m_alerts << dialog->objectName() + u':' + name;
+                if (qEnvironmentVariableIsSet("AM_ALERT_GRAB_DIR"))   // visual check: AM_ALERT_GRAB_DIR=<dir>
+                    dialog->grab().save(qEnvironmentVariable("AM_ALERT_GRAB_DIR") + u'/'
+                                        + (dialog->objectName().isEmpty() ? u"alert"_s : dialog->objectName()) + u".png"_s);
+                b->click();
+                return;
+            }
         }
         if (tries < 200)
             QTimer::singleShot(10, this, [this, name, tries] { clickWhenModal(name, tries + 1); });
@@ -284,6 +291,23 @@ private Q_SLOTS:
         answerQuitDialog(button.toLatin1().constData());
         w.quitSelected();
         QCOMPARE(reap(pid, signal ? 3000 : 300), signal);
+    }
+
+    // A process we may not signal (init) gets a Golden Gate alert, not a QMessageBox.
+    void quitFailureShowsAlert()
+    {
+        if (geteuid() == 0)
+            QSKIP("running as root: would really signal pid 1");
+        Sampler sampler;
+        sampler.sample();
+        am::MainWindow w(&sampler);
+        if (!w.selectPid(1))
+            QSKIP("pid 1 not visible here");
+        m_alerts.clear();
+        answerQuitDialog("quit");   // QuitDialog: Quit
+        QTimer::singleShot(50, this, [this] { clickWhenModal(u"ok"_s, 0); });   // then the failure alert: OK
+        w.quitSelected();
+        QCOMPARE(m_alerts, (QStringList{u":quit"_s, u"quitFailedAlert:ok"_s}));
     }
 
     void inspectorShowsProcess()
