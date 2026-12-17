@@ -100,6 +100,9 @@ package_shelf-kwin() {
 package_shelf-session() {
   pkgdesc="Shelf Wayland session wiring (non-destructive; Plasma and Hyprland sessions unaffected)"
   depends=(plasma-workspace kwin)
+  # SDDM's PAM already calls pam_kwallet5 (optional); with the module installed and the wallet password = the login
+  # password, the wallet opens at login and ksecretd never shows its own (KDE) unlock dialog
+  optdepends=('kwallet-pam: unlock KWallet at login instead of the KDE wallet password prompt')
   _install_component
   _take /usr/bin/startshelf /usr/bin/shelf-firstrun /usr/share/wayland-sessions/shelf.desktop /usr/lib/sddm \
         /usr/lib/systemd/user/shelf-shell.service /usr/lib/systemd/user/shelf-session-cleanup.service \
@@ -193,6 +196,7 @@ package_shelf-polkit-agent() {
   _install_component
   _take /usr/lib/shelf-polkit-agent /usr/lib/systemd/user/shelf-polkit-agent.service \
         /usr/lib/systemd/user/shelf-polkit-fallback.service \
+        /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-polkit-agent.service \
         /usr/lib/systemd/user/plasma-polkit-agent.service.d
 }
 
