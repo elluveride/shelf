@@ -1,0 +1,46 @@
+#pragma once
+#include <QObject>
+#include <QPointer>
+#include <QQmlEngine>
+#include <QStringList>
+#include <QTimer>
+#include <QVariantList>
+
+class QProcess;
+
+// Spotlight's file results (IDEA.md 5.4) from Baloo's index (`baloosearch6 --scope filename`), ranked like macOS:
+// a name that starts with the query beats one that merely contains it, files in the user's folders beat build trees
+// and package caches, shallow paths beat deep ones. Queries are debounced and a newer query kills the older search.
+class FileSearch : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+    Q_PROPERTY(QVariantList results READ results NOTIFY resultsChanged)   // [{url, path, name, folder, isImage, detail}]
+    Q_PROPERTY(QString query READ query NOTIFY resultsChanged)            // the query `results` answer
+    Q_PROPERTY(bool available READ available CONSTANT)
+
+public:
+    explicit FileSearch(QObject *parent = nullptr);
+    QVariantList results() const { return m_results; }
+    QString query() const { return m_resultsQuery; }
+    bool available() const;
+
+    Q_INVOKABLE void search(const QString &query);   // "" clears
+    Q_INVOKABLE void open(const QString &url) const;
+    Q_INVOKABLE void reveal(const QString &url) const;   // Cmd+Return: show in Finder
+
+    // Pure ranking for tests: higher is better; < 0 means "don't show".
+    static int score(const QString &path, const QString &query, const QString &home);
+    static QStringList rank(const QStringList &paths, const QString &query, const QString &home, int limit);
+
+Q_SIGNALS:
+    void resultsChanged();
+
+private:
+    void run();
+    QTimer m_debounce;
+    QString m_pending, m_resultsQuery;
+    QPointer<QProcess> m_proc;
+    QVariantList m_results;
+};

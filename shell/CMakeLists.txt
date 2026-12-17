@@ -28,6 +28,7 @@ qt_add_qml_module(shelf-shell
         backend/windowthumbs.h backend/windowthumbs.cpp
         backend/keysender.h backend/keysender.cpp backend/keychord.h backend/keychord.cpp
         backend/brightness.h backend/brightness.cpp
+        backend/filesearch.h backend/filesearch.cpp
     QML_FILES
         Main.qml PanelMotion.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
@@ -39,7 +40,7 @@ qt_add_qml_module(shelf-shell
         menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js
         dock/Dock.qml dock/DockItem.qml dock/FileIcon.qml dock/DocIcon.qml dock/StackPile.qml dock/StackPopup.qml dock/DockSeparator.qml
         spotlight/Spotlight.qml spotlight/SearchPill.qml spotlight/GlassPanel.qml spotlight/Calculator.js
-        spotlight/AnswerCard.qml spotlight/SiriRim.qml
+        spotlight/Conversions.js spotlight/AnswerCard.qml spotlight/SiriRim.qml
         voice/VoicePill.qml jarvis/WritePanel.qml
         controlcenter/ControlCenter.qml controlcenter/CCTile.qml controlcenter/CCWide.qml
         controlcenter/CCCircle.qml controlcenter/CCSlider.qml controlcenter/NowPlaying.qml
@@ -78,6 +79,13 @@ install(FILES org.shelf.shell.desktop DESTINATION ${KDE_INSTALL_APPDIR})
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     add_executable(tst_apps tests/tst_apps.cpp backend/apps.cpp)
+    add_executable(tst_filesearch tests/tst_filesearch.cpp backend/filesearch.cpp)
+    target_include_directories(tst_filesearch PRIVATE backend)
+    set_target_properties(tst_filesearch PROPERTIES AUTOMOC ON)
+    target_include_directories(tst_filesearch PRIVATE ${SHELF_GEN_DIR}/cpp)
+    add_dependencies(tst_filesearch shelf_tokens)
+    target_link_libraries(tst_filesearch PRIVATE Qt6::Test Qt6::Qml)
+    add_test(NAME shell-filesearch COMMAND tst_filesearch)
     add_executable(tst_brightness tests/tst_brightness.cpp backend/brightness.cpp)
     target_include_directories(tst_brightness PRIVATE backend)
     set_target_properties(tst_brightness PROPERTIES AUTOMOC ON)
