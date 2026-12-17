@@ -187,6 +187,10 @@ def classify(p: Path) -> tuple[str, str] | None:
         return "symbols", p.stem  # keep dotted SF names, e.g. gearshape.fill
     if ext == ".png" and "cursors" in parts:
         return "cursors", p.stem
+    if ext == "" and "cursors" in parts and _is_xcursor(p):
+        # a ready-made Xcursor theme (e.g. macOS 27 Golden Gate cursors extracted from Apple's restore image): used
+        # as is, over the cursors built from PNGs
+        return "xcursors", p.name
     if ext == ".png" and p.parent.name.lower() == "icons" and (p.parent / "config.ini").exists():
         # a MyDockFinder theme pack (icons/config.ini). `<exe>_dark.png` files, and every icon of a pack whose
         # folder is named *dark*, become the Dark Mode variant `<id>-dark` (AppIcon asks for it first in Dark Mode).
@@ -203,6 +207,14 @@ def classify(p: Path) -> tuple[str, str] | None:
     if ext == ".hotspot" and "cursors" in parts:
         return "cursors", p.name
     return None
+
+
+def _is_xcursor(p: Path) -> bool:
+    try:
+        with open(p, "rb") as f:
+            return f.read(4) == b"Xcur"
+    except OSError:
+        return False
 
 
 def _alias(stem: str, known: dict) -> str:
@@ -380,7 +392,7 @@ def convert_sound(src: Path, name: str) -> tuple[str, list[str], str]:
 
 def build_cursor_theme(entries: dict[str, Entry]) -> list[str]:
     """Build Xcursor theme 'Shelf' from all imported cursor PNGs. Called after every import."""
-    if not have("xcursorgen"):
+    if not have("xcursorgen") and not any(e.category == "xcursors" for e in entries.values()):
         if any(e.category == "cursors" for e in entries.values()):
             print("cursors imported but NOT built: install xorg-xcursorgen, then run `shelf-assets import` again")
         return []
@@ -398,12 +410,23 @@ def build_cursor_theme(entries: dict[str, Entry]) -> list[str]:
         if e.category == "cursors" and not e.name.endswith(".hotspot"):
             base = re.sub(r"-\d+$", "", e.name)  # wait-01, wait-02 -> animated 'wait'
             pngs.setdefault(base, []).append(PACK / e.raw)
+    xcursors = {e.name: PACK / e.raw for e in entries.values() if e.category == "xcursors"}
+    if not have("xcursorgen"):
+        pngs = {}
     theme = ICON_DIR / "Shelf" / "cursors"
     theme.mkdir(parents=True, exist_ok=True)
-    (ICON_DIR / "Shelf" / "cursor.theme").write_text("[Icon Theme]\nName=Shelf\nInherits=breeze_cursors\n")
+    meta = "[Icon Theme]\nName=Shelf\nInherits=breeze_cursors\n"
+    (ICON_DIR / "Shelf" / "cursor.theme").write_text(meta)
+    # KDE's cursor tools (plasma-apply-cursortheme, Settings) only list themes that have an index.theme. The Shelf
+    # dir also holds app icons, so never overwrite an index.theme that describes icon directories.
+    index = ICON_DIR / "Shelf" / "index.theme"
+    if not index.exists() or "Directories=" not in index.read_text(errors="ignore"):
+        index.write_text(meta)
     outs = []
     with tempfile.TemporaryDirectory() as td:
         for cname, files in pngs.items():
+            if cname in xcursors:
+                continue
             files.sort()
             hx, hy = hotspots.get(cname, (0, 0))  # in 64px space
             cfg = []
@@ -425,7 +448,15 @@ def build_cursor_theme(entries: dict[str, Entry]) -> list[str]:
                 link = theme / alias
                 if link.exists() or link.is_symlink():
                     link.unlink()
+                if alias in xcursors:
+                    continue
                 link.symlink_to(cname)
+    for name, src in sorted(xcursors.items()):
+        dest = theme / name
+        if dest.exists() or dest.is_symlink():
+            dest.unlink()
+        shutil.copy2(src, dest)
+        outs.append(str(dest))
     return outs
 
 
@@ -535,7 +566,7 @@ def cmd_import(src_root: Path, replace: bool) -> int:
         imported += 1
     cursor_outs = build_cursor_theme(entries)
     for e in entries.values():
-        if e.category == "cursors" and cursor_outs:
+        if e.category in ("cursors", "xcursors") and cursor_outs:
             e.status = "converted"
     if any(e.category.startswith("fonts") and e.status == "converted" for e in entries.values()):
         print(f"fontconfig -> {write_fontconfig()}")

@@ -155,6 +155,20 @@ class ShelfAssets(unittest.TestCase):
         self.assertEqual(c(Path("x/SF-Pro.dmg")), ("fonts-dmg", "SF-Pro"))
         self.assertIsNone(c(Path("x/notes.txt")))
 
+    def test_ready_made_xcursor_theme(self):
+        # an extracted Xcursor theme (no extension, "Xcur" magic) is copied into the Shelf theme as is
+        cur = self.src / "macOS27" / "cursors"
+        cur.mkdir(parents=True)
+        (cur / "default").write_bytes(b"Xcur" + bytes(12))
+        (cur / "pointer").write_bytes(b"Xcur" + bytes(12))
+        (cur / "notes").write_bytes(b"not a cursor")
+        self.assertEqual(self.sa.classify(cur / "default"), ("xcursors", "default"))
+        self.assertIsNone(self.sa.classify(cur / "notes"))
+        self.assertEqual(self.sa.cmd_import(self.src, False), 0)
+        theme = self.td / "icons" / "Shelf" / "cursors"
+        self.assertEqual((theme / "default").read_bytes()[:4], b"Xcur")
+        self.assertTrue((theme / "pointer").is_file() and not (theme / "pointer").is_symlink())
+
     def test_mydockfinder_pack(self):
         icons = self.src / "pack" / "icons"
         icons.mkdir(parents=True)

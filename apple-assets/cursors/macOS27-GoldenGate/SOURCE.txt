@@ -1,0 +1,1 @@
+Source: https://github.com/Juwan-Hwang/macOS27-Cursors (themes/linux, 2019caf). Apple artwork extracted from the macOS 27 restore image; see LEGAL.md. Private repo only.
