@@ -426,7 +426,10 @@ Window {
         }
         // the shelf, the band magnified icons grow into, and the gap down to the screen edge (Fitts: the edge pixel
         // still hits the Dock)
-        const z = hoverZone.mapToItem(dock.contentItem, 0, 0)
+        // Where the hover zone sits at rest (not slid towards the edge): constant while the shelf slides in/out
+        // during auto-hide, so the region isn't re-committed every frame either (see below).
+        const p = hoverZone.mapToItem(dock.contentItem, 0, 0), h = shelf.hideOffset
+        const z = Qt.point(edge === "left" ? p.x + h : edge === "right" ? p.x - h : p.x, vertical ? p.y : p.y - h)
         if (magnifyBand > 0 && dragId === "") {
             // Magnifying: the farthest the shelf can grow (the cosine bump adds at most (magnified - icon) x
             // (neighbours + 1) to its length, half on each side) instead of the shelf itself. The input region is

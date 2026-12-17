@@ -44,7 +44,23 @@ FocusScope {
         activeColumn = Math.min(activeColumn, cols.count - 1)
         if (activeColumn < cols.count - 1 && Object.keys(browser.selection).length === 0) activeColumn = cols.count - 1
         updateActiveModel()
-        Qt.callLater(() => strip.positionViewAtEnd())
+        Qt.callLater(scrollToEnd)
+    }
+    // A new column scrolls into view instead of jumping there (macOS column view); the first layout is instant.
+    property bool scrolled: false
+    MotionAnimation { id: stripScroll; target: strip; property: "contentX"; role: "control"; curve: "easeInOut" }
+    function scrollToEnd() {
+        strip.forceLayout()
+        const end = strip.originX + Math.max(0, strip.contentWidth - strip.width)
+        if (!scrolled || Tokens.reduceMotion || !strip.visible) {
+            stripScroll.stop()
+            strip.positionViewAtEnd()
+            scrolled = true
+            return
+        }
+        if (Math.abs(end - strip.contentX) < 1) return
+        stripScroll.to = end
+        stripScroll.restart()
     }
     function columnModel(i) {
         const it = strip.itemAtIndex(i)
