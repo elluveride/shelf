@@ -6,14 +6,18 @@ import "DisplayLayout.js" as DL
 // Displays, macOS-style: drag the displays into place (snaps flush on release, applied at once), pick the main
 // display, resolution + refresh rate and scale. Everything goes through kscreen-doctor (libkscreen); KWin persists it
 // in ~/.config/kwinoutputconfig.json. Without kscreen-doctor (or with no outputs) the pane falls back to a read-only
-// list of Qt's screens. Brightness goes through brightnessctl when present.
+// list of Qt's screens. Brightness is KWin's per-output brightness (kscreen-doctor output.X.brightness.N; DDC/CI or
+// KWin's own dimming on desktop monitors); only without it a real backlight via brightnessctl --class=backlight
+// (plain brightnessctl picked the first LED device on a desktop: the keyboard's Kana LED).
 Column {
     id: pane
     property string paneId
     signal navigate(string target)
     spacing: Tokens.settingsGroupGap
 
-    readonly property bool canDim: SystemInfo.hasProgram("brightnessctl")
+    property bool hasBacklight: false
+    readonly property bool kwinDim: live && !!selected && selected.brightness >= 0
+    readonly property bool canDim: kwinDim || hasBacklight
     readonly property bool canArrange: SystemInfo.hasProgram("kscreen-doctor")
     property real brightness: 0.7
     property var outputs: []          // DL.parse(kscreen-doctor -j)
@@ -86,9 +90,12 @@ Column {
 
     Component.onCompleted: {
         refresh()
-        if (canDim) SystemInfo.run("brightnessctl", ["-m"], (code, out) => {
-            const f = out.split(",")
-            if (code === 0 && f.length > 3) pane.brightness = parseInt(f[3]) / 100
+        if (SystemInfo.hasProgram("brightnessctl")) SystemInfo.run("brightnessctl", ["--class=backlight", "-m"], (code, out) => {
+            const f = out.trim().split(",")
+            if (code === 0 && f.length > 3 && f[1] === "backlight") {
+                pane.hasBacklight = true
+                pane.brightness = parseInt(f[3]) / 100
+            }
         })
     }
 
@@ -330,12 +337,25 @@ Column {
         SettingRow {
             label: qsTr("Brightness")
             enabled: pane.canDim
-            detail: pane.canDim ? "" : qsTr("No adjustable backlight (brightnessctl not installed).")
+            detail: pane.canDim ? "" : qsTr("This display\u2019s brightness can\u2019t be changed here.")
             Slider {
                 width: Tokens.settingsSliderWidth
-                value: pane.brightness
+                value: pane.kwinDim ? pane.selected.brightness : pane.brightness
                 leftIcon: "sun.min"; rightIcon: "sun.max"
-                onMoved: (v) => { pane.brightness = v; SystemInfo.run("brightnessctl", ["set", Math.round(v * 100) + "%"], null) }
+                onMoved: (v) => { pane.brightness = v; dimApply.restart() }
+            }
+            // one kscreen-doctor/brightnessctl run per burst of slider moves, not per pointer event
+            Timer {
+                id: dimApply
+                interval: 60
+                onTriggered: {
+                    if (pane.kwinDim) {
+                        const o = pane.selected
+                        o.brightness = pane.brightness   // keeps the slider where it was dropped until the next refresh
+                        SystemInfo.run("kscreen-doctor", DL.brightnessArgs(o.name, pane.brightness), null)
+                    } else if (pane.hasBacklight)
+                        SystemInfo.run("brightnessctl", ["--class=backlight", "set", Math.round(pane.brightness * 100) + "%"], null)
+                }
             }
         }
     }

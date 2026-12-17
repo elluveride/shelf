@@ -36,7 +36,9 @@ function parse(data) {
             priority: _num(o.priority, 0), primary: _num(o.priority, 0) === 1,
             currentModeId: String(o.currentModeId === undefined ? "" : o.currentModeId),
             preferredModeId: o.preferredModes && o.preferredModes.length ? String(o.preferredModes[0]) : "",
-            modes: modes
+            modes: modes,
+            // KWin's per-output brightness (DDC/CI, backlight or KWin's own dimming), 0..1; -1 when not offered
+            brightness: o.brightness === undefined ? -1 : _clamp(_num(o.brightness, 1), 0, 1)
         })
     }
     outs.sort((a, b) => a.x - b.x || a.y - b.y)
@@ -169,6 +171,7 @@ function withMain(outputs, args) {
 function primaryArgs(name) { return ["output." + name + ".priority.1"] }
 function modeArgs(name, modeId) { return ["output." + name + ".mode." + modeId] }
 function scaleArgs(name, scale) { return ["output." + name + ".scale." + scale] }
+function brightnessArgs(name, v) { return ["output." + name + ".brightness." + Math.round(_clamp(v, 0, 1) * 100)] }
 
 // Menus ------------------------------------------------------------------------------------------------------------
 function _modeById(o, id) {

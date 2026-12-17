@@ -49,6 +49,15 @@ TestCase {
         compare(outs[0].name, "A")
         verify(outs[0].primary, "a lone display is the main display even without priority 1")
     }
+    function test_parse_brightness() {
+        // KWin 6.8 reports per-output brightness 0..1 (kscreen-doctor -j); older KWin leaves it out
+        const outs = DL.parse({ outputs: [ output("DP-1", 0, 0, 1920, 1080, { brightness: 0.9 }),
+                                           output("HDMI-A-1", 1920, 0, 1920, 1080) ] })
+        compare(outs[0].brightness, 0.9)
+        compare(outs[1].brightness, -1, "no brightness control")
+        compare(DL.brightnessArgs("DP-1", 0.904), ["output.DP-1.brightness.90"])
+        compare(DL.brightnessArgs("DP-1", 1.4), ["output.DP-1.brightness.100"])
+    }
     function test_parse_garbage() {
         compare(DL.parse("").length, 0)
         compare(DL.parse("not json").length, 0)
