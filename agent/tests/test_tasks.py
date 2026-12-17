@@ -1,6 +1,9 @@
 """Scripted Jarvis task suite against the mock Messages API (IDEA.md 11.2; M5 gate: 20 scripted tasks with correct
 confirmations and no unconfirmed consequential action).
 
+Each task runs twice: against the mock Messages API (API key mode, TaskSuite) and against tests/fake_claude.py
+(Claude account mode, ClaudeTaskSuite: the official CLI's stream-json protocol, Jarvis' tools over the MCP bridge).
+
 Each task scripts what "Opus" answers, plays the user at the confirmation sheet, and checks:
   * which tool requests the user saw (tool + exact command), and which consequential operations executed,
   * read and reversible tools ran without asking,
@@ -13,7 +16,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from helpers import assert_no_unconfirmed, cleanup_all, make_engine, run
+from helpers import FakeClaude, assert_no_unconfirmed, cleanup_all, make_engine, run
 from mock_api import MockApi
 from mock_mcp import INJECTION as MCP_INJECTION, HttpMock
 from shelf_agent import config
@@ -228,6 +231,11 @@ def tearDownModule():
 
 
 class TaskSuite(unittest.TestCase):
+    MODE = "api"
+
+    def backend(self, script):
+        return MockApi(script=script) if self.MODE == "api" else FakeClaude(script)
+
     def test_suite_size(self):
         self.assertGreaterEqual(len(TASKS), 25)   # IDEA.md M5 gate is 20; memory/MCP/files tasks on top
 
@@ -259,11 +267,13 @@ class TaskSuite(unittest.TestCase):
     def _run_task_inner(self, task, script, stack, log):
         settings = config.Settings(**task.get("settings", {}))
         settings.mcpServers = self._mcp_config(task, stack, log)
-        with MockApi(script=script) as api:
+        claude = self.MODE == "claude"
+        with self.backend(script) as api:
             eng, sink, ex, timeline = make_engine(api.base_url, policy=task["policy"], files=task.get("files"),
                                                   clipboard=task.get("clipboard", ""), search=task.get("search"),
-                                                  settings=settings, memories=task.get("memories"))
-            if any(t.get("server_results") for t in task["script"]):
+                                                  settings=settings, memories=task.get("memories"),
+                                                  claude=api if claude else None)
+            if not claude and any(t.get("server_results") for t in task["script"]):
                 # emulate a web_search_tool_result block arriving in the assistant content
                 orig = eng.client.stream
 
@@ -353,6 +363,9 @@ class TaskSuite(unittest.TestCase):
             self.assertEqual([i["command"] for i in conv["transcript"] if i["type"] == "request"],
                              [sub(c) for _, c in task["requests"]])
             self.assertFalse([i for i in conv["transcript"] if i.get("state") == "pending"])
+            if claude:
+                self._check_claude_argv(api)
+                return
             # every request is a valid cached Opus request
             for r in api.requests:
                 b = r["body"]
@@ -363,10 +376,35 @@ class TaskSuite(unittest.TestCase):
                 self.assertEqual(r["headers"]["anthropic-version"], "2023-06-01")
                 self.assertEqual(r["headers"]["x-api-key"], "sk-test-mock")
 
+    def _check_claude_argv(self, fake):
+        """Claude account mode: every run is headless stream-json, Opus, with no built-in tool that touches the machine
+        and only Jarvis' MCP server (pre-allowed, so the only prompt is Jarvis' own sheet)."""
+        for r in fake.requests:
+            a = r["argv"]
+            self.assertEqual(a[0], "-p")
+            for flag, value in (("--input-format", "stream-json"), ("--output-format", "stream-json"),
+                                ("--model", "claude-opus-5-5"), ("--permission-mode", "default")):
+                self.assertEqual(fake.argv_value(a, flag), value, flag)
+            for flag in ("--verbose", "--include-partial-messages", "--strict-mcp-config", "--disable-slash-commands"):
+                self.assertIn(flag, a)
+            self.assertIn(fake.argv_value(a, "--tools"), ("", "WebSearch"))
+            self.assertIn("mcp__jarvis", fake.argv_value(a, "--allowedTools").split(","))
+            denied = a[a.index("--disallowedTools") + 1:a.index("--strict-mcp-config")]
+            self.assertTrue({"Bash", "Edit", "Write"} <= set(denied), denied)
+            servers = json.loads(fake.argv_value(a, "--mcp-config"))["mcpServers"]
+            self.assertEqual(list(servers), ["jarvis"])
+            self.assertTrue(servers["jarvis"]["args"][0].endswith("mcp_bridge.py"))
+            self.assertFalse({"Bash", "Write", "Edit", "Read"} & {t["name"] for t in r["body"]["tools"]})
+
     def test_tasks(self):
         for task in TASKS:
             with self.subTest(task["name"]):
                 self._run_task(task)
+
+
+class ClaudeTaskSuite(TaskSuite):
+    """The same scripted tasks on the Claude account (fake `claude` CLI): same sheets, same executions."""
+    MODE = "claude"
 
 
 class ConfirmationEdgeCases(unittest.TestCase):

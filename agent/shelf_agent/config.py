@@ -4,6 +4,12 @@
 without restarting the daemon. Keys: enabled, monthlyCapUsd, personality, webSearch, memory (Jarvis may save
 facts you ask it to remember), historyDays (0 = keep conversations forever), mcpServers (see mcp.py), voice
 (see voice.py: sttCommand, ttsCommand, recordCommand, whisperModel, piperVoice, language, speakAnswers).
+
+Who pays (authMode):
+    "auto"    (default) the API key if one is saved in the Secret Service, otherwise the Claude account
+    "claude"  the owner's Claude subscription, through the official Claude Code CLI (claude_cli.py); claudePath
+              overrides where `claude` is looked up, claudeModel the model (default: Jarvis' model)
+    "apiKey"  the Anthropic API key only
 """
 import json
 import os
@@ -33,6 +39,9 @@ Rules you must follow:
 """
 
 
+AUTH_MODES = ("auto", "claude", "apiKey")
+
+
 def config_home() -> Path:
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
 
@@ -60,6 +69,9 @@ class Settings:
     historyDays: float = 0.0
     mcpServers: dict = field(default_factory=dict)
     voice: dict = field(default_factory=dict)
+    authMode: str = "auto"
+    claudePath: str = ""
+    claudeModel: str = ""
     extra: dict = field(default_factory=dict)
 
     def system_prompt(self) -> str:
@@ -105,6 +117,11 @@ def load(path: Path | None = None) -> Settings:
         s.mcpServers = raw["mcpServers"]
     if isinstance(raw.get("voice"), dict):
         s.voice = raw["voice"]
+    if raw.get("authMode") in AUTH_MODES:
+        s.authMode = raw["authMode"]
+    for k in ("claudePath", "claudeModel"):
+        if isinstance(raw.get(k), str):
+            setattr(s, k, raw[k].strip())
     for k in ("apiKey", "api_key", "key"):
         if k in raw:   # a key pasted into the config file is ignored on purpose (IDEA.md 7.1)
             s.extra["ignoredKeyField"] = k
