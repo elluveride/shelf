@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Category": "Appearance",
+        "Description": "Shelf minimise animation: the macOS Genie (or Scale) into the Dock tile",
+        "EnabledByDefault": false,
+        "License": "GPL",
+        "Name": "Shelf Genie"
+    },
+    "org.kde.kwin.effect": {
+        "exclusiveGroup": "minimize"
+    }
+}

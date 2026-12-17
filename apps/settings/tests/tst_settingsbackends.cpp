@@ -639,11 +639,18 @@ private Q_SLOTS:
         QCOMPARE(w.minimizeEffect(), u"scale"_s);   // KWin default: Squash
         QCOMPARE(w.titlebarDoubleClick(), u"zoom"_s);
         w.setMinimizeEffect(u"genie"_s);
-        QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"Plugins"_s, u"magiclampEnabled"_s), u"true"_s);
+        QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"Plugins"_s, u"shelf-genieEnabled"_s), u"true"_s);
+        QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"Effect-shelf-genie"_s, u"Mode"_s), u"genie"_s);
+        QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"Plugins"_s, u"magiclampEnabled"_s), u"false"_s);
         QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"Plugins"_s, u"squashEnabled"_s), u"false"_s);
-        QCOMPARE(calls, (QStringList{u"unloadEffect squash"_s, u"loadEffect magiclamp"_s}));
+        QCOMPARE(calls, (QStringList{u"unloadEffect magiclamp"_s, u"unloadEffect squash"_s, u"loadEffect shelf-genie"_s,
+                                     u"reconfigureEffect shelf-genie"_s}));
         QCOMPARE(w.minimizeEffect(), u"genie"_s);
+        w.setMinimizeEffect(u"scale"_s);
+        QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"Effect-shelf-genie"_s, u"Mode"_s), u"scale"_s);
+        QCOMPARE(w.minimizeEffect(), u"scale"_s);
         w.setMinimizeEffect(u"none"_s);
+        QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"Plugins"_s, u"shelf-genieEnabled"_s), u"false"_s);
         QCOMPARE(w.minimizeEffect(), u"none"_s);
         w.setTitlebarDoubleClick(u"minimize"_s);
         QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"Windows"_s, u"TitlebarDoubleClickCommand"_s), u"Minimize"_s);

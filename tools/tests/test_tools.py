@@ -103,8 +103,11 @@ class GenTokens(unittest.TestCase):
         self.assertEqual(cp.get("Effect-scale", "Duration"), str(m["windowOpenMs"]))
         self.assertEqual(float(cp.get("Effect-scale", "InScale")), m["windowScaleFrom"])
         self.assertEqual(float(cp.get("Effect-scale", "OutScale")), m["windowCloseScale"])
-        self.assertEqual(cp.get("Effect-magiclamp", "AnimationDuration"), str(m["genieMs"]))
-        self.assertEqual(cp.get("Plugins", "squashEnabled"), "false")   # genie replaces squash
+        self.assertEqual(cp.get("Effect-shelf-genie", "Duration"), str(m["genieMs"]))
+        self.assertEqual(cp.get("Effect-shelf-genie", "ScaleDuration"), str(m["genieScaleMs"]))
+        self.assertEqual(cp.get("Plugins", "shelf-genieEnabled"), "true")
+        self.assertEqual(cp.get("Plugins", "squashEnabled"), "false")      # shelf-genie replaces squash
+        self.assertEqual(cp.get("Plugins", "magiclampEnabled"), "false")   # ... and magiclamp
 
     def test_tracking_from_hig(self):
         ty = self.tokens["typography"]

@@ -456,16 +456,19 @@ def gen_kwin_conf(t: dict) -> str:
 
 def gen_kwin_motion(t: dict) -> str:
     """kwinrc fragment for KWin's stock window-motion effects, appended to the Shelf session kwinrc (IDEA.md 4.2):
-    windows scale windowScaleFrom->1 over windowOpenMs (scale effect), minimize is a genie over genieMs (magiclamp)."""
+    windows scale windowScaleFrom->1 over windowOpenMs (scale effect); minimise is Shelf's own shelf-genie (the Dock's
+    Genie mesh over genieMs, or the Scale effect over genieScaleMs), replacing KWin's magiclamp/squash."""
     m = t["motion"]
     return "\n".join([
         f"# {HEADER}",
-        "[Plugins]", "scaleEnabled=true", "fadeEnabled=false", "magiclampEnabled=true", "squashEnabled=false",
+        "[Plugins]", "scaleEnabled=true", "fadeEnabled=false", "shelf-genieEnabled=true", "magiclampEnabled=false",
+        "squashEnabled=false",
         # Not macOS: KDE's bouncing launch cursor (the Dock bounces instead), dimming a parent window behind its
         # dialog (macOS sheets don't dim) and dimming the whole screen behind authentication prompts.
         "startupfeedbackEnabled=false", "dialogparentEnabled=false", "dimscreenEnabled=false", "",
         "[Effect-scale]", f"Duration={m['windowOpenMs']}", f"InScale={m['windowScaleFrom']}", f"OutScale={m['windowCloseScale']}", "",
-        "[Effect-magiclamp]", f"AnimationDuration={m['genieMs']}", ""])
+        "[Effect-shelf-genie]", "Mode=genie", f"Duration={m['genieMs']}", f"ScaleDuration={m['genieScaleMs']}",
+        f"SlowMotionFactor={m['genieSlowMotion']}", ""])
 
 
 def gtk_defs(colors: dict, mode: str, accent) -> dict[str, tuple]:
