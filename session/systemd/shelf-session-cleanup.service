@@ -9,7 +9,7 @@ ConditionEnvironment=SHELF_SESSION=1
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/bin/true
-ExecStop=/usr/bin/systemctl --user unset-environment SHELF_SESSION XDG_CONFIG_DIRS XCURSOR_THEME FREETYPE_PROPERTIES PLASMA_DEFAULT_SHELL
+ExecStop=/usr/bin/systemctl --user unset-environment SHELF_SESSION XDG_CONFIG_DIRS XCURSOR_THEME FREETYPE_PROPERTIES PLASMA_DEFAULT_SHELL PLASMA_INTEGRATION_USE_PORTAL GTK_USE_PORTAL GDK_DEBUG
 
 [Install]
 WantedBy=plasma-workspace.target

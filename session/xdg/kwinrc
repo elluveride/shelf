@@ -26,3 +26,8 @@ Quality=auto
 [Windows]
 # macOS: double-click title = zoom (setting: minimize), handled by KWin's titlebar action
 TitlebarDoubleClickCommand=Maximize
+
+[MouseBindings]
+# KWin's window-operations menu (KDE UI, M4 gate) on a title-bar right-click: macOS has no such menu
+CommandActiveTitlebar3=Nothing
+CommandInactiveTitlebar3=Nothing

@@ -1,0 +1,11 @@
+# kded modules that surface KDE UI in a Shelf session (M4 gate). Installed to /etc/xdg/shelf/kded6rc, i.e. on
+# XDG_CONFIG_DIRS in Shelf logins only; ~/.config/kded6rc still wins.
+# KDE's yearly donation notification (opens kde.org)
+[Module-donationmessage]
+autoload=false
+# Plasma's day/night Look-and-Feel switcher would apply Breeze packages over Shelf's
+[Module-lookandfeelautoswitcher]
+autoload=false
+# low-disk warning whose actions open KDE's settings module / Filelight (Shelf has no replacement yet)
+[Module-freespacenotifier]
+autoload=false

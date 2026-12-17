@@ -18,12 +18,19 @@ export XCURSOR_THEME=Shelf
 export XCURSOR_SIZE=24
 # Mac-like stem weight (IDEA.md 4.2)
 export FREETYPE_PROPERTIES="cff:no-stem-darkening=0 autofitter:no-stem-darkening=0"
+# Open/Save dialogs everywhere are Shelf's panels (xdg-desktop-portal-shelf, M4 "no KDE UI"): Qt/KDE apps on the
+# KDE platform theme ask the portal instead of drawing KDE's KFileWidget, GTK 3 apps use the portal file chooser,
+# and GTK 4 apps use portals for files too.
+export PLASMA_INTEGRATION_USE_PORTAL=1
+export GTK_USE_PORTAL=1
+export GDK_DEBUG=portals
 # Shelf-specific KDE config overlay (kwinrc effects, kdeglobals) without touching ~/.config/kwinrc
 export XDG_CONFIG_DIRS="${XDG_CONFIG_HOME:-$HOME/.config}/shelf/xdg:/etc/xdg/shelf:${XDG_CONFIG_DIRS:-/etc/xdg}"
 
 # The systemd user manager outlives a session; push our env in so unit Conditions see it.
 # shelf-session-cleanup.service unsets it again at logout so a later plain-Plasma login is unaffected.
-systemctl --user import-environment SHELF_SESSION XDG_CONFIG_DIRS XCURSOR_THEME FREETYPE_PROPERTIES PLASMA_DEFAULT_SHELL 2>/dev/null
+systemctl --user import-environment SHELF_SESSION XDG_CONFIG_DIRS XCURSOR_THEME FREETYPE_PROPERTIES PLASMA_DEFAULT_SHELL \
+    PLASMA_INTEGRATION_USE_PORTAL GTK_USE_PORTAL GDK_DEBUG 2>/dev/null
 dbus-update-activation-environment --systemd SHELF_SESSION 2>/dev/null
 
 # First run (asset import, config backup + Shelf-owned keys). Idempotent; exits fast once done.
