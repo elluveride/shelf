@@ -5,8 +5,36 @@ Shelf's assistant daemon (IDEA.md 7): Python 3 + asyncio, D-Bus `org.shelf.Agent
 Tab and the menu bar Jarvis button talk to it (`shell/backend/jarvis.*`, `shell/spotlight/AnswerCard.qml`);
 System Settings > Jarvis configures it (`apps/settings/src/jarvissettings.*`).
 
+## Signing in with Claude (default without an API key)
+Jarvis can run on the owner's Claude Pro/Max plan instead of a paid API key, through the official Claude Code CLI
+(Anthropic: "Use the Claude Agent SDK with your Claude plan", support.claude.com/en/articles/15036540: `claude -p`
+and Agent SDK use draw from the plan's limits). The daemon never reads or stores Claude credentials; `claude` owns the
+login. Setup: install Claude Code (`curl -fsSL https://claude.ai/install.sh | bash`, code.claude.com/docs/en/setup, or
+the AUR package `claude-code`), then System Settings > Jarvis > Claude Account > Sign In… (opens Terminal on
+`claude auth login`; the browser sign-in is yours). Status comes from `claude auth status` (JSON, exit 0 = signed in).
+
+`authMode` in agent.json: `auto` (default: the API key if one is saved, else the Claude account), `claude`, `apiKey`;
+`claudePath` pins the binary (otherwise PATH, then `~/.local/bin/claude`), `claudeModel` overrides the model.
+How a turn runs (`shelf_agent/claude_cli.py`, flags from code.claude.com/docs/en/cli-reference and /headless):
+
+    claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages
+           --model claude-opus-5-5 --system-prompt <personality + rules + memories> --system-prompt-snapshot off
+           --tools "" | WebSearch   --disallowedTools Bash Edit Write NotebookEdit WebFetch
+           --mcp-config <jarvis bridge> --strict-mcp-config --allowedTools mcp__jarvis[,WebSearch]
+           --permission-mode default --disable-slash-commands --max-turns 16 [--resume <session_id>]
+
+One process per Ask (Cancel kills its process group). Claude Code has no built-in tool that touches the machine;
+Jarvis' own tools reach it through `shelf_agent/mcp_bridge.py`, a stdio MCP server Claude Code spawns, which forwards
+`tools/call` over a private Unix socket to the daemon, so every call goes through the same tiers and confirmation
+sheet as API mode. The Claude Code session id (system/init) is stored per conversation and resumed with `--resume`;
+if the session is gone, the turn starts fresh with a recap. Usage is recorded with tokens at $0 (`billing = 'plan'`)
+and shown as "Included with your Claude plan"; the spend cap doesn't apply. `ANTHROPIC_API_KEY` is stripped from
+the CLI's environment so it can't override the plan login. Tests: `tests/fake_claude.py` (a fake CLI speaking the same
+stream-json + MCP protocol), `tests/test_claude.py`, the task suite in both modes (`test_tasks.ClaudeTaskSuite`),
+`e2e_dbus.py --claude`; harness: `JARVIS_BACKEND=claude` in `tools/dev/jarvis-wrap.sh`.
+
 ## Giving it a key
-System Settings > Jarvis > Anthropic API Key > paste > Save. The key goes to the Secret Service (KWallet) via
+System Settings > Jarvis > Use an API key instead > paste > Save. The key goes to the Secret Service (KWallet) via
 `secret-tool` and nowhere else; the daemon looks it up per request. Same thing by hand:
 
     secret-tool store --label "Jarvis (Anthropic API key)" application shelf-agent type anthropic-api-key

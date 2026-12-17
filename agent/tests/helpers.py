@@ -163,8 +163,64 @@ class FakeExecutor(Executor):
         return out
 
 
+FAKE_CLAUDE = str(HERE / "fake_claude.py")
+
+
+class FakeClaude:
+    """Claude account mode backend for tests: points the engine at tests/fake_claude.py with a script, a fake login
+    and a request log. `requests` mirrors MockApi.requests: one {"argv", "body": {model, system, tools, messages}} per
+    model round the fake ran."""
+
+    def __init__(self, script=None, logged_in=True, delay=0.0, demo=False):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = Path(self.tmp.name)
+        self.home = d / "claude-home"
+        self.home.mkdir()
+        if logged_in:
+            (self.home / "auth.json").write_text(json.dumps({"email": "tanner@example.com", "subscriptionType": "max"}))
+        self.script = d / "script.json"
+        self.script.write_text(json.dumps(list(script or [])))
+        self.log = d / "requests.jsonl"
+        self.demo = demo
+        self.delay = delay
+        self.path = FAKE_CLAUDE
+        self.base_url = "http://127.0.0.1:9"   # unused: no Messages API in this mode
+        self._saved = {}
+
+    def __enter__(self):
+        env = {"FAKE_CLAUDE_HOME": str(self.home), "FAKE_CLAUDE_LOG": str(self.log),
+               "FAKE_CLAUDE_DELAY": str(self.delay)}
+        if not self.demo:
+            env["FAKE_CLAUDE_SCRIPT"] = str(self.script)
+        for k in ("FAKE_CLAUDE_HOME", "FAKE_CLAUDE_LOG", "FAKE_CLAUDE_DELAY", "FAKE_CLAUDE_SCRIPT"):
+            self._saved[k] = os.environ.pop(k, None)
+        os.environ.update(env)
+        return self
+
+    def __exit__(self, *exc):
+        for k, v in self._saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def set_script(self, script):
+        self.script.write_text(json.dumps(list(script)))
+        Path(str(self.script) + ".pos").unlink(missing_ok=True)
+
+    @property
+    def requests(self) -> list[dict]:
+        if not self.log.exists():
+            return []
+        return [json.loads(line) for line in self.log.read_text().splitlines() if line.strip()]
+
+    def argv_value(self, argv, flag):
+        return argv[argv.index(flag) + 1] if flag in argv else None
+
+
 def make_engine(base_url, policy=None, key="sk-test-mock", settings=None, files=None, clipboard="", search=None,
-                confirm_timeout=5.0, memories=None):
+                confirm_timeout=5.0, memories=None, claude: FakeClaude | None = None):
     tmp = tempfile.TemporaryDirectory()
     home = Path(tmp.name) / "home"
     home.mkdir()
@@ -172,7 +228,9 @@ def make_engine(base_url, policy=None, key="sk-test-mock", settings=None, files=
     sink = RecorderSink(timeline, policy)
     ex = FakeExecutor(timeline, home, files=files, clipboard=clipboard, search=search)
     s = settings or config.Settings()
-    eng = Engine(sink, executor=ex, client=MessagesClient(base_url, retries=2, retry_delay=0.01),
+    if claude is not None:   # Claude account mode: no API key at all, the fake CLI instead
+        s.authMode, s.claudePath, key = "claude", claude.path, None
+    eng = Engine(sink, executor=ex, client=MessagesClient(base_url or "http://127.0.0.1:9", retries=2, retry_delay=0.01),
                  key_provider=StaticKey(key), ledger=Ledger(Path(tmp.name) / "usage.sqlite3"),
                  settings_loader=lambda: s, data_dir=Path(tmp.name) / "data", confirm_timeout=confirm_timeout)
     sink.engine = eng

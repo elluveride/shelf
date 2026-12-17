@@ -23,6 +23,7 @@ class Jarvis : public QObject
     Q_PROPERTY(QString answer READ answer NOTIFY changed)
     Q_PROPERTY(QString errorText READ errorText NOTIFY changed)
     Q_PROPERTY(bool offline READ offline NOTIFY changed)            // the error is "daemon not running"
+    Q_PROPERTY(bool needsSetup READ needsSetup NOTIFY changed)      // the error points at Settings > Jarvis (sign in, key)
     Q_PROPERTY(QVariantList notices READ notices NOTIFY noticesChanged)   // [{kind, text, undoId}]
     // {requestId, tool, command, title, cwd, preview, path, afterExternalContent}; empty = no sheet
     Q_PROPERTY(QVariantMap request READ request NOTIFY requestChanged)
@@ -51,6 +52,7 @@ public:
     QString answer() const { return m_answer; }
     QString errorText() const { return m_error; }
     bool offline() const { return m_offline; }
+    bool needsSetup() const { return m_phase == u"error" && m_error.contains(u"Settings > Jarvis"); }
     QVariantList notices() const { return m_notices; }
     QVariantMap request() const { return m_request; }
     bool busy() const { return m_phase == u"thinking" || m_phase == u"streaming" || m_phase == u"confirm"; }
@@ -63,6 +65,7 @@ public:
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void undo(const QString &undoId);
     Q_INVOKABLE void reset();                  // new conversation
+    Q_INVOKABLE void openSettings();           // System Settings > Jarvis (sign in with Claude / API key)
 
     QString voiceState() const { return m_voiceState; }
     QString voiceText() const { return m_voiceText; }

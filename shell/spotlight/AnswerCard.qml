@@ -110,13 +110,26 @@ GlassPanel {
             visible: Jarvis.phase === "error"
             spacing: Tokens.jarvisHeaderGap
             SFSymbol { id: errGlyph; name: Jarvis.offline ? "power" : "info.circle"; color: Tokens.jarvisWarn; pointSize: Tokens.jarvisHeaderGlyph }
-            Text {
-                objectName: "jarvisError"
+            Column {
                 width: parent.width - errGlyph.width - parent.spacing
-                text: Jarvis.errorText
-                wrapMode: Text.WordWrap
-                font: Tokens.title3StyleFont
-                color: "white"
+                spacing: Tokens.jarvisHeaderGap
+                Text {
+                    objectName: "jarvisError"
+                    width: parent.width
+                    text: Jarvis.errorText
+                    wrapMode: Text.WordWrap
+                    font: Tokens.title3StyleFont
+                    color: "white"
+                }
+                Text {   // isn't set up / signed out: straight to Settings > Jarvis (Sign in with Claude)
+                    objectName: "jarvisOpenSettings"
+                    visible: Jarvis.needsSetup
+                    text: qsTr("Open Jarvis Settings…")
+                    font: Tokens.title3StyleFont
+                    color: Tokens.accent
+                    TapHandler { onTapped: Jarvis.openSettings() }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                }
             }
         }
 

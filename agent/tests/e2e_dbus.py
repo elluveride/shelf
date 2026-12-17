@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""End to end over a private session bus: mock Messages API <- shelf-agent daemon <- D-Bus client.
+"""End to end over a private session bus: mock Messages API <- shelf-agent daemon <- D-Bus client
+(`--claude`: tests/fake_claude.py <- daemon in Claude account mode <- D-Bus client).
 
 Run by test_dbus_e2e.py inside `dbus-run-session`. Checks streaming Delta signals, Done, ToolRequest -> Confirm(false)
 runs nothing, Confirm(true) runs it once (daemon in --dry-run, so "running" is a log line), GetStatus/GetUsage.
@@ -181,5 +182,141 @@ async def main() -> int:
         tmp.cleanup()
 
 
+async def main_claude() -> int:
+    """Claude account mode: the daemon drives tests/fake_claude.py (demo replies) instead of the Messages API. No key
+    anywhere; tools go through the MCP bridge; Cancel kills the CLI; a follow-up Ask resumes the same session."""
+    tmp = tempfile.TemporaryDirectory()
+    log = Path(tmp.name) / "agent.log"
+    fake_log = Path(tmp.name) / "claude-requests.jsonl"
+    fake_home = Path(tmp.name) / "claude-home"
+    fake_home.mkdir()
+    (fake_home / "auth.json").write_text(json.dumps({"email": "tanner@example.com", "subscriptionType": "max"}))
+    (Path(tmp.name) / "config/shelf").mkdir(parents=True)
+    (Path(tmp.name) / "config/shelf/agent.json").write_text(json.dumps({
+        "authMode": "claude", "claudePath": str(HERE / "fake_claude.py")}))
+    env = {k: v for k, v in os.environ.items() if k not in ("SHELF_AGENT_FAKE_KEY", "ANTHROPIC_API_KEY")}
+    env.update(XDG_CONFIG_HOME=f"{tmp.name}/config", XDG_DATA_HOME=f"{tmp.name}/data", PYTHONPATH=str(HERE.parent),
+               PYTHONUNBUFFERED="1", FAKE_CLAUDE_HOME=str(fake_home), FAKE_CLAUDE_LOG=str(fake_log),
+               FAKE_CLAUDE_DELAY="0.002", ANTHROPIC_API_KEY="sk-ant-must-not-reach-claude")
+    env.pop("FAKE_CLAUDE_SCRIPT", None)
+    daemon = subprocess.Popen([sys.executable, "-m", "shelf_agent", "--api-base", "http://127.0.0.1:9", "--dry-run"],
+                              env=env, stdout=open(log, "w"), stderr=subprocess.STDOUT)
+    bus = await MessageBus(bus_type=BusType.SESSION).connect()
+
+    def fake_requests():
+        return [json.loads(l) for l in fake_log.read_text().splitlines()] if fake_log.exists() else []
+    try:
+        for _ in range(100):
+            reply = await bus.call(Message(destination="org.freedesktop.DBus", path="/org/freedesktop/DBus",
+                                           interface="org.freedesktop.DBus", member="NameHasOwner", signature="s",
+                                           body=[NAME]))
+            if reply.body and reply.body[0]:
+                break
+            await asyncio.sleep(0.05)
+        check(reply.body[0], "daemon owns org.shelf.Agent1 (Claude account mode)")
+        events = []
+        await bus.call(Message(destination="org.freedesktop.DBus", path="/org/freedesktop/DBus",
+                               interface="org.freedesktop.DBus", member="AddMatch", signature="s",
+                               body=[f"type='signal',interface='{IFACE}'"]))
+
+        def on_message(msg):
+            if msg.message_type == MessageType.SIGNAL and msg.interface == IFACE:
+                events.append((msg.member, *msg.body))
+        bus.add_message_handler(on_message)
+
+        async def call(member, sig="", *body):
+            r = await bus.call(Message(destination=NAME, path=PATH, interface=IFACE, member=member, signature=sig,
+                                       body=list(body)))
+            if r.message_type == MessageType.ERROR:
+                raise RuntimeError(f"{member}: {r.error_name} {r.body}")
+            return r.body[0] if r.body else None
+
+        async def wait_for(pred, timeout=15):
+            t0 = time.time()
+            while time.time() - t0 < timeout:
+                hit = [e for e in events if pred(e)]
+                if hit:
+                    return hit[0]
+                await asyncio.sleep(0.02)
+            raise AssertionError(f"timed out; events: {events[-8:]}")
+
+        await call("GetStatus")
+        await asyncio.sleep(1.0)    # the first GetStatus refreshes in the background (claude auth status)
+        st = json.loads(await call("GetStatus"))
+        check(st.get("auth_mode") == "claude" and st.get("ready") is True and st["claude"]["loggedIn"],
+              f"GetStatus: Claude account, signed in ({st.get('claude')})")
+
+        cid = await call("Ask", "ss", "", "What's a good warm-up before a 5K?")
+        await wait_for(lambda e: e[0] == "Done" and e[1] == cid)
+        deltas = [e[2] for e in events if e[0] == "Delta" and e[1] == cid]
+        check(len(deltas) > 5 and "Easy jog" in "".join(deltas), f"answer streamed in {len(deltas)} Delta signals")
+        first = fake_requests()[0]
+        check("--resume" not in first["argv"] and "--strict-mcp-config" in first["argv"], "headless run, strict MCP")
+
+        cid2 = await call("Ask", "ss", "", "Clean up the old screenshots on my Desktop")
+        req = await wait_for(lambda e: e[0] == "ToolRequest" and e[1] == cid2)
+        check(req[3] == "run_shell_command" and "find ~/Desktop" in req[4], "ToolRequest over the MCP bridge")
+        await asyncio.sleep(0.3)
+        check("would run" not in log.read_text(), "nothing ran while the sheet was open")
+        await call("Confirm", "sb", req[2], False)
+        await wait_for(lambda e: e[0] == "Done" and e[1] == cid2)
+        check("would run" not in log.read_text(), "Don't Allow: nothing ran")
+
+        cid3 = await call("Ask", "ss", "", "Please delete the old screenshots")
+        req3 = await wait_for(lambda e: e[0] == "ToolRequest" and e[1] == cid3)
+        await call("Confirm", "sb", req3[2], True)
+        await wait_for(lambda e: e[0] == "Done" and e[1] == cid3)
+        ran = [l for l in log.read_text().splitlines() if "would run" in l]
+        check(len(ran) == 1 and "find ~/Desktop" in ran[0], "Allow: the exact command ran once")
+
+        # continuity: the same conversation resumes the Claude Code session from its first turn
+        sid = json.loads([e for e in events if e[0] == "Done" and e[1] == cid][0][2])["session_id"]
+        n = len(fake_requests())
+        await call("Ask", "ss", cid, "And how long should the run itself take?")
+        await wait_for(lambda e: e[0] == "Done" and e[1] == cid and len([x for x in events if x[0] == "Done" and x[1] == cid]) == 2)
+        later = fake_requests()[n]
+        check(later["argv"][later["argv"].index("--resume") + 1] == sid, f"follow-up resumed session {sid[:8]}…")
+        check("Easy jog" in json.dumps(later["body"]["messages"]), "resumed session holds the earlier answer")
+
+        # Cancel while the sheet is up: the claude process group goes away and nothing runs
+        cid4 = await call("Ask", "ss", "", "Remove the old screenshots")
+        await wait_for(lambda e: e[0] == "ToolRequest" and e[1] == cid4)
+        pid = fake_requests()[-1]["pid"]
+        check(await call("Cancel", "s", cid4) is True, "Cancel accepted")
+        done = await wait_for(lambda e: e[0] == "Done" and e[1] == cid4)
+        check('"cancelled": true' in done[2], "Done reports cancelled")
+        for _ in range(100):
+            try:
+                os.kill(pid, 0)
+                stat = Path(f"/proc/{pid}/stat").read_text().split()[2]
+                if stat == "Z":
+                    break
+            except (ProcessLookupError, FileNotFoundError):
+                break
+            await asyncio.sleep(0.05)
+        else:
+            raise AssertionError("claude process still running after Cancel")
+        check(True, "Cancel killed the claude process")
+        check(len([l for l in log.read_text().splitlines() if "would run" in l]) == 1, "cancelled request ran nothing")
+
+        usage = json.loads(await call("GetUsage"))
+        check(usage["included"] is True and usage["cost_usd"] == 0 and usage["plan_requests"] >= 4,
+              f"GetUsage: {usage['plan_requests']} plan requests, included with the Claude plan")
+        cid5 = await call("Rewrite", "ss", "proofread", "Their going too the race tomorow.")
+        await wait_for(lambda e: e[0] == "Done" and e[1] == cid5)
+        text = "".join(e[2] for e in events if e[0] == "Delta" and e[1] == cid5)
+        check("They're going to the race tomorrow." in text, "Rewrite on the Claude account")
+        check(all("sk-ant-must-not-reach-claude" not in json.dumps(r) for r in fake_requests()), "no API key passed on")
+        return 0
+    finally:
+        daemon.terminate()
+        try:
+            daemon.wait(5)
+        except subprocess.TimeoutExpired:
+            daemon.kill()
+        print("--- daemon log ---\n" + log.read_text(), flush=True)
+        tmp.cleanup()
+
+
 if __name__ == "__main__":
-    sys.exit(asyncio.run(main()))
+    sys.exit(asyncio.run(main_claude() if "--claude" in sys.argv else main()))

@@ -20,12 +20,19 @@ def tearDownModule():
 
 class KeyMissing(unittest.TestCase):
     def test_no_key_errors_clearly_and_never_calls_the_api(self):
+        from shelf_agent import claude_cli
         with MockApi(script=[{"text": "should not be sent"}]) as api:
-            eng, sink, ex, tl = make_engine(api.base_url, key=None)
+            eng, sink, ex, tl = make_engine(api.base_url, key=None, settings=config.Settings(authMode="apiKey"))
             run(eng.ask("", "what's a good 5K pace?"))
             self.assertEqual(api.requests, [])
             self.assertEqual(sink.of("error")[0][2], keyring.NO_KEY_MESSAGE)
             self.assertIn("Add an API key in Settings > Jarvis", keyring.NO_KEY_MESSAGE)
+            # auto (the default) with no key and no Claude Code: the "isn't set up" message pointing at sign-in
+            eng2, sink2, _, _ = make_engine(api.base_url, key=None)
+            with mock.patch.object(claude_cli, "find", return_value=None):
+                run(eng2.ask("", "what's a good 5K pace?"))
+            self.assertEqual(api.requests, [])
+            self.assertEqual(sink2.of("error")[0][2], claude_cli.NOT_INSTALLED_MESSAGE)
 
     def test_fast_path_works_without_a_key(self):
         with MockApi() as api:

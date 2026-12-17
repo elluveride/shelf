@@ -22,7 +22,11 @@ Methods
     GetVoiceStatus() -> s                                   JSON {available, stt, tts, recorder, hint, ttsHint, speaks}
     StartListening(s conversation_id) -> b / StopListening(b submit) -> b    push-to-talk
     GetUsage() -> s                                         JSON {month, requests, *_tokens, cost_usd, cap_usd, over_cap}
-    GetStatus() -> s                                        JSON {enabled, has_key, model, over_cap, cap_usd, spent_usd}
+    GetStatus() -> s                                        JSON {enabled, has_key, model, over_cap, cap_usd, spent_usd,
+                                                            auth_mode (apiKey|claude), auth_setting (auto|claude|apiKey),
+                                                            ready, claude {installed, path, loggedIn, authMethod,
+                                                            email, plan, version, error}}
+    GetUsage() in Claude account mode adds included=true: plan turns are recorded with tokens at $0
 Signals
     Delta(s conversation_id, s text)
     ToolRequest(s conversation_id, s request_id, s tool, s command, s detail_json)
@@ -235,4 +239,5 @@ async def serve(make_engine) -> int:
         if iface.engine.recorder is not None:
             await iface.engine.stop_listening(False)
         await iface.engine.mcp.close()
+        await iface.engine.bridge.close()
     return 0

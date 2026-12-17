@@ -2,12 +2,14 @@
 pins.
 
     ~/.local/share/shelf/agent/history.sqlite3
-        conversations(id, title, kind, created, updated, pinned, tainted, messages, transcript)
+        conversations(id, title, kind, created, updated, pinned, tainted, messages, transcript, claude_session)
 
 `messages` is the API history (what the next request sends); `transcript` is what the user saw, in order:
     {"type": "user", "text", "files": [...]}      {"type": "assistant", "text"}
     {"type": "request", "requestId", "tool", "command", "detail", "state": pending|allowed|denied|expired}
     {"type": "notice", "kind", "text", "undoId"}  {"type": "error", "text"}
+`claude_session` is the Claude Code session id of a conversation run on the Claude account (claude_cli.py); the next
+Ask resumes it with --resume.
 Retention: agent.json "historyDays" (0 = keep everything); pinned conversations are never pruned.
 """
 import json
@@ -38,26 +40,30 @@ class HistoryStore:
         self.db = sqlite3.connect(str(self.path), isolation_level=None, check_same_thread=False)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
+        cols = {row[1] for row in self.db.execute("PRAGMA table_info(conversations)")}
+        if "claude_session" not in cols:   # added with Claude account mode
+            self.db.execute("ALTER TABLE conversations ADD COLUMN claude_session TEXT NOT NULL DEFAULT ''")
 
     def close(self):
         self.db.close()
 
     def save(self, conv) -> None:
         self.db.execute(
-            "INSERT INTO conversations(id, title, kind, created, updated, pinned, tainted, messages, transcript) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, kind=excluded.kind, "
-            "updated=excluded.updated, pinned=excluded.pinned, tainted=excluded.tainted, messages=excluded.messages, "
-            "transcript=excluded.transcript",
+            "INSERT INTO conversations(id, title, kind, created, updated, pinned, tainted, messages, transcript, "
+            "claude_session) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, "
+            "kind=excluded.kind, updated=excluded.updated, pinned=excluded.pinned, tainted=excluded.tainted, "
+            "messages=excluded.messages, transcript=excluded.transcript, claude_session=excluded.claude_session",
             (conv.id, conv.title, conv.kind, conv.created, conv.updated, int(conv.pinned), int(conv.tainted),
-             json.dumps(conv.messages), json.dumps(conv.transcript)))
+             json.dumps(conv.messages), json.dumps(conv.transcript), getattr(conv, "claude_session", "") or ""))
 
     def load(self, cid: str) -> dict | None:
-        r = self.db.execute("SELECT id, title, kind, created, updated, pinned, tainted, messages, transcript "
-                            "FROM conversations WHERE id = ?", (cid,)).fetchone()
+        r = self.db.execute("SELECT id, title, kind, created, updated, pinned, tainted, messages, transcript, "
+                            "claude_session FROM conversations WHERE id = ?", (cid,)).fetchone()
         if not r:
             return None
         return {"id": r[0], "title": r[1], "kind": r[2], "created": r[3], "updated": r[4], "pinned": bool(r[5]),
-                "tainted": bool(r[6]), "messages": json.loads(r[7] or "[]"), "transcript": json.loads(r[8] or "[]")}
+                "tainted": bool(r[6]), "messages": json.loads(r[7] or "[]"), "transcript": json.loads(r[8] or "[]"),
+                "claude_session": r[9] or ""}
 
     def list(self, query: str = "", limit: int = 500) -> list[dict]:
         rows = self.db.execute("SELECT id, title, kind, created, updated, pinned, tainted, transcript FROM conversations "

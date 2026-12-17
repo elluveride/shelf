@@ -71,16 +71,19 @@ package_shelf-shell() {
 }
 
 package_shelf-agent() {
-  pkgdesc="Jarvis: Shelf's Claude Opus 5.5 assistant daemon (D-Bus org.shelf.Agent1; API key in the Secret Service)"
+  pkgdesc="Jarvis: Shelf's Claude Opus 5.5 assistant daemon (D-Bus org.shelf.Agent1; Claude account or API key)"
   # Talks to the Messages API with the stdlib (HTTPS + SSE), so no SDK; dbus-next for the service, secret-tool for the
   # key (KWallet/gnome-keyring via org.freedesktop.secrets), gdbus/gio from glib2 for the shell and app launching.
+  # Claude account mode runs the official Claude Code CLI (`claude -p`, signed in by the user); it's optional on
+  # purpose: the AUR package or Anthropic's native installer (curl -fsSL https://claude.ai/install.sh | bash).
   depends=(python python-dbus-next libsecret glib2)
   optdepends=('baloo: indexed file search for Jarvis (falls back to a bounded walk of ~)'
               'wl-clipboard: Jarvis can read the clipboard when asked'
               'wireplumber: volume commands' 'brightnessctl: brightness commands'
               'networkmanager: Wi-Fi commands' 'bluez-utils: Bluetooth commands' 'xdg-utils: opening files and links'
               'pipewire: push-to-talk recording (pw-record)' 'whisper.cpp: speech-to-text for Opt+Space (AUR, plus a ggml model)'
-              'piper-tts: spoken answers (AUR, plus a voice)')
+              'piper-tts: spoken answers (AUR, plus a voice)'
+              'claude-code: sign in with your Claude plan instead of an API key (AUR, or the native installer)')
   _install_component
   _take /usr/bin/shelf-agent /usr/lib/shelf/agent /usr/share/shelf/agent /usr/share/dbus-1/services/org.shelf.Agent1.service \
         /usr/lib/systemd/user/shelf-agent.service /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-agent.service
