@@ -23,6 +23,11 @@ Item {
     property bool stackTop: false
     signal stackClicked()
     signal stackCleared()
+    // Notification Center animates a cleared card out before it is dismissed: the close button then only asks
+    property bool animatedClose: false
+    signal closeRequested()
+    // the text/icons only (a card gathering into a stack keeps its glass at the stack edge's tint)
+    property real contentOpacity: 1
     // Settings > Notifications: "Show previews: Never" (or off for this app) shows only the app and "Notification"
     readonly property bool showPreview: preview && ShellSettings.notificationPreviews !== "never"
     readonly property bool isTile: true      // glass rect for the tiled surface
@@ -46,6 +51,7 @@ Item {
     Row {
         id: content
         x: 12; y: 12
+        opacity: card.contentOpacity
         width: parent.width - 24
         spacing: 10
         AppIcon {
@@ -116,7 +122,7 @@ Item {
     // close button, top-left on hover (macOS); on a collapsed stack it clears the whole group
     Rectangle {
         objectName: "notificationClose"
-        visible: card.hovered
+        visible: card.hovered && card.contentOpacity > 0.5
         x: Tokens.notificationCenterCloseOffset; y: Tokens.notificationCenterCloseOffset
         width: Tokens.notificationCenterCloseButton; height: width; radius: width / 2
         color: Tokens.notificationCloseFill
@@ -126,6 +132,7 @@ Item {
         TapHandler {
             onTapped: {
                 if (card.stackTop) card.stackCleared()
+                else if (card.animatedClose) card.closeRequested()
                 else NotificationsModel.dismiss(card.notificationId)
             }
         }

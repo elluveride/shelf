@@ -52,6 +52,8 @@ Item {
     B.Popup {
         id: menu
         padding: 5
+        enter: MenuEnter {}
+        exit: MenuExit {}
         x: -8
         y: {
             let i = 0

@@ -27,7 +27,7 @@ Item {
     // macOS bounces the Downloads stack once when a download finishes (com.apple.DownloadFileFinished)
     Connections {
         target: it.stack
-        function onItemArrived() { bounceOnce.restart() }
+        function onItemArrived() { it.bounce(Tokens.dockBounceDownload[0], 1, false) }
     }
     property Item bubbleParent
     // The Dock window (its hoverX = pointer x, -1 when the pointer isn't over the Dock). The name bubble follows it
@@ -62,6 +62,30 @@ Item {
     }
     // launch / attention bounce: distance from the resting place, away from the screen edge
     property real lift: 0
+    // One hop (up + down, ballistic) repeated: launch hops until the app has a window (or dockBounceLaunchMaxMs),
+    // attention hops a fixed number of times. A new request while hopping takes over after the current hop.
+    property real hopHeight: 0          // fraction of the icon size
+    property int hopMs: 0               // rise time (the fall takes as long)
+    property int hopsLeft: 0
+    property bool hopUntilRunning: false
+    property double hopDeadline: 0
+    function bounce(spec, hops, untilRunning) {
+        hopHeight = spec[0]; hopMs = spec[1]; hopsLeft = hops; hopUntilRunning = untilRunning
+        hopDeadline = Date.now() + Tokens.dockBounceLaunchMaxMs
+        if (!hop.running) hop.restart()
+    }
+    function nextHop() {
+        if (hopUntilRunning) {
+            if (!isRunning && Date.now() < hopDeadline) { hop.restart(); return }
+            hopUntilRunning = false
+            return
+        }
+        if (--hopsLeft > 0) hop.restart()
+    }
+    // a window of this app demands attention (WindowTracker.attentionAppIds)
+    readonly property bool wantsAttention: running !== null && !!running.wlId
+                                           && WindowTracker.attentionAppIds.indexOf(running.wlId) >= 0
+    onWantsAttentionChanged: if (wantsAttention) bounce(Tokens.dockBounceAttention[0], Tokens.dockBounceAttentionHops, false)
 
     Rectangle {   // an open stack's tile: a glass square with a chevron pointing down at it (refs stacks-*-open)
         visible: it.stackOpen
@@ -120,17 +144,11 @@ Item {
         maxSize: it.maxSize
         opacity: it.dragging ? 0 : ma.pressed ? 0.7 : 1   // the Dock draws a ghost while dragging
         transform: Translate { x: it.outX * it.lift; y: it.outY * it.lift }
-        SequentialAnimation {   // launch bounce: two hops, the second smaller (macOS)
-            id: bounce
-            MotionAnimation { target: it; property: "lift"; to: it.size * Tokens.dockBounceLaunch[0][0]; duration: Tokens.dockBounceLaunch[0][1]; curve: "ballisticUp" }
-            MotionAnimation { target: it; property: "lift"; to: 0; duration: Tokens.dockBounceLaunch[0][1]; curve: "ballisticDown" }
-            MotionAnimation { target: it; property: "lift"; to: it.size * Tokens.dockBounceLaunch[1][0]; duration: Tokens.dockBounceLaunch[1][1]; curve: "ballisticUp" }
-            MotionAnimation { target: it; property: "lift"; to: 0; duration: Tokens.dockBounceLaunch[1][1]; curve: "ballisticDown" }
-        }
-        SequentialAnimation {
-            id: bounceOnce
-            MotionAnimation { target: it; property: "lift"; to: it.size * Tokens.dockBounceAttention[0][0]; duration: Tokens.dockBounceAttention[0][1]; curve: "ballisticUp" }
-            MotionAnimation { target: it; property: "lift"; to: 0; duration: Tokens.dockBounceAttention[0][1]; curve: "ballisticDown" }
+        SequentialAnimation {   // one hop; DockItem.bounce() repeats it
+            id: hop
+            MotionAnimation { target: it; property: "lift"; to: it.size * it.hopHeight; duration: it.hopMs; curve: "ballisticUp" }
+            MotionAnimation { target: it; property: "lift"; to: 0; duration: it.hopMs; curve: "ballisticDown" }
+            onFinished: it.nextHop()
         }
     }
     Rectangle {   // running indicator (Settings > Desktop & Dock > Show indicators for open applications)
@@ -208,7 +226,7 @@ Item {
             }
             // Finder is always "running" (it owns the desktop) but may have no window: like macOS, open one.
             // Settings > Desktop & Dock > Animate opening applications
-            if (AppsModel.launch(id) && ShellSettings.dockLaunchAnimation) bounce.restart()
+            if (AppsModel.launch(id) && ShellSettings.dockLaunchAnimation) it.bounce(Tokens.dockBounceLaunch[0], 1, true)
         }
     }
 }

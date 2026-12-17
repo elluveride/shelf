@@ -39,10 +39,10 @@ Window {
         // carry the shadow around an empty margin)
         SequentialAnimation {
             id: shake
-            MotionAnimation { target: swing; property: "x"; to: -Tokens.portalDialogShakeAmplitude; role: "control"; curve: "easeOut" }
-            MotionAnimation { target: swing; property: "x"; to: Tokens.portalDialogShakeAmplitude; role: "control"; curve: "easeInOut" }
-            MotionAnimation { target: swing; property: "x"; to: -Tokens.portalDialogShakeAmplitude / 2; role: "control"; curve: "easeInOut" }
-            MotionAnimation { target: swing; property: "x"; to: 0; role: "control"; curve: "easeIn" }
+            MotionAnimation { target: swing; property: "x"; to: -Tokens.portalDialogShakeAmplitude; role: "shake"; curve: "easeOut" }
+            MotionAnimation { target: swing; property: "x"; to: Tokens.portalDialogShakeAmplitude; role: "shake"; curve: "easeInOut" }
+            MotionAnimation { target: swing; property: "x"; to: -Tokens.portalDialogShakeAmplitude / 2; role: "shake"; curve: "easeInOut" }
+            MotionAnimation { target: swing; property: "x"; to: 0; role: "shake"; curve: "easeIn" }
         }
         WindowDragArea { window: dlg; anchors.fill: parent }
         Rectangle {

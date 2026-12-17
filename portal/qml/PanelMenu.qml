@@ -14,6 +14,8 @@ B.Popup {
     modal: false
     focus: true
     closePolicy: B.Popup.CloseOnEscape | B.Popup.CloseOnPressOutside
+    enter: MenuEnter {}
+    exit: MenuExit {}
     function checkedIndex() {
         for (let i = 0; i < items.length; ++i)
             if (items[i].checked) return i

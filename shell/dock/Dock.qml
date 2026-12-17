@@ -74,7 +74,11 @@ Window {
     property real magnifyX: 0
     onHoverXChanged: if (hoverX >= 0) magnifyX = hoverX
     property real magnifyAmount: hoverX >= 0 ? 1 : 0
-    Behavior on magnifyAmount { MotionAnimation { role: "dockMagnify"; curve: "easeOut" } }
+    // quick grow on enter, slower settle on leave (macOS); a re-entry mid-settle grows from where it is
+    Behavior on magnifyAmount {
+        id: magnifyRamp   // targetValue is set before the animation starts: pick in/out by where it's going
+        MotionAnimation { role: magnifyRamp.targetValue > 0.5 ? "dockMagnifyIn" : "dockMagnifyOut"; curve: "easeOut" }
+    }
     function sizeAt(t) {
         if (!magnify || magnifyAmount <= 0) return iconSize
         const centre = baseLeft + t * pitch + sepsBefore(t) * sepPitch + iconSize / 2

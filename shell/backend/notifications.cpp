@@ -314,6 +314,9 @@ QVariantList NotificationsModel::groups() const
         out << QVariantMap{{QStringLiteral("key"), key}, {QStringLiteral("appName"), top->appName},
                            {QStringLiteral("appIcon"), top->appIcon}, {QStringLiteral("count"), list.size()},
                            {QStringLiteral("expanded"), list.size() > 1 && m_expanded.contains(key)},
+                           // when the group was last expanded/collapsed (ms since epoch): the delegate rebuilt by
+                           // that change animates from the old state only if it is this fresh
+                           {QStringLiteral("toggledAt"), m_toggledAt.value(key, 0)},
                            {QStringLiteral("items"), list}};
     }
     return out;
@@ -338,6 +341,7 @@ void NotificationsModel::setGroupExpanded(const QString &key, bool expanded)
         m_expanded.insert(key);
     else
         m_expanded.remove(key);
+    m_toggledAt.insert(key, QDateTime::currentMSecsSinceEpoch());
     Q_EMIT groupsChanged();
 }
 

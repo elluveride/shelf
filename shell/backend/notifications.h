@@ -105,6 +105,7 @@ private:
     QList<Notification> m_items;  // newest first
     QHash<uint, QTimer *> m_timers;
     QSet<QString> m_expanded;   // expanded group keys
+    QHash<QString, qint64> m_toggledAt;   // last expand/collapse per group key (ms since epoch)
     uint m_nextId = 1;
     bool m_dnd = false;
     bool m_serverActive = false;
