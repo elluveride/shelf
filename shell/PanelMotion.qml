@@ -15,7 +15,11 @@ QtObject {
     property bool open: false
     property string inRole: "appear"        // MotionAnimation roles (Tokens.motionDuration)
     property string outRole: "dismiss"
-    property real scaleFrom: Tokens.appearScaleFrom   // 1: fade only (menus)
+    // Centre panels (Spotlight, Jarvis, Apps, voice pill, Write with Jarvis; motion.$center): they appear slightly too
+    // large and settle down to size, and blur away in place. Bind the content's SoftBlur to `soft`.
+    property bool center: false
+    property real soft: 0                   // 0 = sharp .. 1 = blurred
+    property real scaleFrom: center ? Tokens.centerScaleFrom : Tokens.appearScaleFrom   // 1: fade only (menus)
     property real scaleOut: 1               // zoom at the end of the close (1: fade only)
     property point origin: Qt.point(-1, -1) // zoom centre in target coordinates; negative = target centre
     property bool glass: true               // push the motion to shelf-glass
@@ -48,12 +52,14 @@ QtObject {
     property Binding _opacity: Binding { target: m.target; property: "opacity"; value: m.opacity }
 
     property ParallelAnimation openAnim: ParallelAnimation {
-        MotionAnimation { target: m; property: "opacity"; to: 1; role: m.inRole; curve: "easeOut" }
-        MotionAnimation { target: m; property: "zoom"; to: 1; role: m.inRole; curve: "spring" }
+        MotionAnimation { target: m; property: "opacity"; to: 1; role: m.center ? "centerFade" : m.inRole; curve: "easeOut" }
+        MotionAnimation { target: m; property: "zoom"; to: 1; role: m.center ? "centerIn" : m.inRole; curve: m.center ? "ballisticUp" : "spring" }
+        MotionAnimation { target: m; property: "soft"; to: 0; role: "centerFade"; curve: "easeOut" }
     }
     property ParallelAnimation closeAnim: ParallelAnimation {
-        MotionAnimation { target: m; property: "opacity"; to: 0; role: m.outRole; curve: "easeOut" }
-        MotionAnimation { target: m; property: "zoom"; to: m.scaleOut; role: m.outRole; curve: "easeOut" }
+        MotionAnimation { target: m; property: "opacity"; to: 0; role: m.center ? "centerOut" : m.outRole; curve: m.center ? "ballisticUp" : "easeOut" }
+        MotionAnimation { target: m; property: "zoom"; to: m.scaleOut; role: m.center ? "centerOut" : m.outRole; curve: "easeOut" }
+        MotionAnimation { target: m; property: "soft"; to: m.center && !Tokens.reduceMotion ? 1 : 0; role: "centerOut"; curve: "easeOut" }
     }
 
     onOpenChanged: {
@@ -64,7 +70,7 @@ QtObject {
         }
         if (open) {
             closeAnim.stop()
-            if (opacity <= 0) { opacity = 0; zoom = scaleFrom }   // from closed; a reopen mid-fade continues
+            if (opacity <= 0) { opacity = 0; zoom = scaleFrom; soft = 0 }   // from closed; a reopen mid-fade continues
             push()                                                // before the surface maps
             openAnim.restart()
         } else {

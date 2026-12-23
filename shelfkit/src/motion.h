@@ -20,6 +20,7 @@ namespace ShelfKit
 //    by the compositor's frame callbacks, so at each screen's own refresh rate) and only dirtied windows render;
 //  - QSG_USE_SIMPLE_ANIMATION_DRIVER=1 is set (unless already set) so render-thread Animators use wall-clock time
 //    as well instead of the primary screen's vsync.
+// SHELF_MOTION_SLOW=<n> (tools/dev/center-motion.py) runs every animation n times slower, to capture single frames.
 // A/B switches: SHELF_ANIMATION_DRIVER=qt keeps Qt's GUI driver; QSG_USE_SIMPLE_ANIMATION_DRIVER=0 Qt's vsync one.
 SHELFKIT_EXPORT void configureAnimationDriver();
 

@@ -203,7 +203,7 @@ public:
         m_fallback.stop();
         QAnimationDriver::stop();
     }
-    qint64 elapsed() const override { return m_clock.isValid() ? m_clock.elapsed() : 0; }
+    qint64 elapsed() const override { return m_clock.isValid() ? qint64(m_clock.elapsed() / m_slow) : 0; }
     void advance() override { advanceAnimation(); }
 
     bool eventFilter(QObject *o, QEvent *e) override
@@ -238,6 +238,7 @@ private:
         advance();
     }
     QElapsedTimer m_clock;
+    const double m_slow = std::max(1.0, qEnvironmentVariable("SHELF_MOTION_SLOW", QStringLiteral("1")).toDouble());
     QTimer m_fallback;
     qint64 m_lastAdvance = -1000;
     bool m_tickQueued = false;

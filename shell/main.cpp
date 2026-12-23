@@ -221,6 +221,24 @@ public:
         QDBusConnection::sessionBus().call(call, QDBus::NoBlock);   // older shelf-glass: ignored error reply
     }
 
+    // Opacity of one glass tile of a tiled surface, counted from the top (Spotlight: 0 = pill, 1 = results panel): a
+    // panel that fades in while the rest of the surface stands. Set it before the tile's rect joins setBlurRects, or
+    // the tile's first frame is full-strength blur.
+    Q_INVOKABLE void setGlassTileOpacity(QQuickWindow *w, int tile, qreal opacity)
+    {
+        if (!w || m_windowed || !QDBusConnection::sessionBus().isConnected())
+            return;
+        const QString key = LayerShellQt::Window::get(w)->scope() + u'#' + QString::number(tile);
+        if (m_lastMotion.value(key) == QList<qreal>{opacity})
+            return;
+        m_lastMotion.insert(key, {opacity});
+        QDBusMessage call = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/ShelfGlass"_s, u"org.shelf.Glass"_s,
+                                                           u"SetTileOpacity"_s);
+        call << LayerShellQt::Window::get(w)->scope() << tile << double(opacity);
+        call.setAutoStartService(false);
+        QDBusConnection::sessionBus().call(call, QDBus::NoBlock);
+    }
+
 Q_SIGNALS:
     void pressedOn(const QString &screen);
     void popupScreenChanged();

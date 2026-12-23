@@ -5,7 +5,7 @@ add_custom_command(OUTPUT ${SHELFKIT_GEN_QML}
     COMMAND ${CMAKE_COMMAND} -E copy ${SHELF_GEN_DIR}/qml/ShelfKit/Tokens.qml ${SHELFKIT_GEN_QML}
     DEPENDS ${SHELF_GEN_DIR}/qml/ShelfKit/Tokens.qml)
 set_source_files_properties(${SHELFKIT_GEN_QML} PROPERTIES QT_QML_SINGLETON_TYPE TRUE QT_RESOURCE_ALIAS Tokens.qml)
-set(SHELFKIT_QML Glass SFSymbol TrafficLights AppIcon Capsule GlassRim WindowDragArea MotionAnimation MotionColorAnimation MenuEnter MenuExit Sheet ConfirmSheet ThumbnailGestures)
+set(SHELFKIT_QML Glass SFSymbol TrafficLights AppIcon Capsule GlassRim WindowDragArea MotionAnimation MotionColorAnimation MenuEnter MenuExit Sheet ConfirmSheet ThumbnailGestures SoftBlur DotRing)
 list(TRANSFORM SHELFKIT_QML PREPEND qml/ShelfKit/ OUTPUT_VARIABLE SHELFKIT_QML_FILES)
 list(TRANSFORM SHELFKIT_QML_FILES APPEND .qml)
 foreach(f ${SHELFKIT_QML_FILES})
@@ -40,7 +40,8 @@ endif()
 file(GLOB SHELFKIT_ICON_DATA CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} icons/*.json icons/logos/*.svg)
 qt_add_resources(shelfkit "shelfkit_icons" PREFIX /shelfkit FILES ${SHELFKIT_ICON_DATA})
 find_package(Qt6 REQUIRED COMPONENTS ShaderTools)
-qt_add_shaders(shelfkit "shelfkit_shaders" PREFIX "/shelfkit" FILES shaders/glassrim.frag)
+qt_add_shaders(shelfkit "shelfkit_shaders" PREFIX "/shelfkit" FILES shaders/glassrim.frag shaders/centerpanel.frag
+               shaders/softblur.frag shaders/dotring.frag)
 add_dependencies(shelfkit shelf_tokens)
 target_include_directories(shelfkit PUBLIC ${SHELF_GEN_DIR}/cpp ${CMAKE_CURRENT_SOURCE_DIR}/src)
 find_package(Qt6 REQUIRED COMPONENTS Svg DBus)

@@ -57,15 +57,14 @@ Window {
         LayerShell.configure(av, "shelf-apps", ["top", "bottom", "left", "right"], -1, "overlay", "exclusive")
         visible = Qt.binding(() => motion.shown)
     }
-    // zooms + fades in with the spring like Spotlight, fades out quickly; the glass follows (PanelMotion)
+    // pill and panel come in as one group like Spotlight, a little too large and settling down; the glass follows
     PanelMotion {
         id: motion
         window: av
         target: content
         open: av.live && ShellState.appsOpen
-        inRole: "panel"
-        scaleFrom: Tokens.reduceMotion ? 1 : 0.98
-        origin: Qt.point(av.width / 2, av.blockTop)
+        center: true
+        origin: Qt.point(av.width / 2, av.blockTop + (Tokens.spotlightHeight + Tokens.spotlightPanelGap + Tokens.appsPanelHeight) / 2)
         tracking: av.live && ShellState.appsTracking          // thumb + three fingers pinch, 1:1 (IDEA.md 5.11)
         trackProgress: ShellState.appsProgress
         onOpenChanged: if (open) av.opened()
@@ -119,6 +118,8 @@ Window {
             id: pill
             x: Math.round((av.width - width) / 2)
             y: av.blockTop
+            z: 1   // its shadow falls on the panel
+            soft: motion.soft
             glyph: "app.store"
             placeholder: "Applications"
             placeholderColor: Qt.rgba(1, 1, 1, Tokens.appsPlaceholderAlpha)
@@ -154,6 +155,9 @@ Window {
                 id: grid
                 anchors.fill: parent
                 clip: true
+                layer.enabled: motion.soft > 0
+                layer.mipmap: true
+                layer.effect: SoftBlur { radius: motion.soft * Tokens.centerPanelBlurRadius }
                 contentWidth: width
                 contentHeight: av.filtered ? Tokens.appsCategoryIconTop + Math.ceil(av.filtered.length / Tokens.appsColumns) * Tokens.appsRowPitch
                                            : Tokens.appsSecondIconTop + Math.ceil(av.apps.length / Tokens.appsColumns) * Tokens.appsRowPitch

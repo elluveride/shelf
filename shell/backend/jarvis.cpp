@@ -173,6 +173,11 @@ void Jarvis::setPhase(const QString &p)
     Q_EMIT changed();
 }
 
+void Jarvis::openInApp()
+{
+    QProcess::startDetached(u"shelf-jarvis"_s, m_conversation.isEmpty() ? QStringList() : QStringList{u"--open"_s, m_conversation});
+}
+
 void Jarvis::openSettings()
 {
     QProcess::startDetached(u"shelf-settings"_s, {u"--pane"_s, u"jarvis"_s});
@@ -257,6 +262,7 @@ void Jarvis::send(const QString &method, const QVariantList &args)
         }
         m_conversation = reply.value();
         m_awaitingConversation = false;
+        Q_EMIT changed();
     });
 }
 

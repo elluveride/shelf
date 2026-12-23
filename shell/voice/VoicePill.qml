@@ -5,15 +5,17 @@ import ShelfShell
 
 // Jarvis push-to-talk pill (IDEA.md 7.2/7.3; ref design/reference-pack/web/07-siri-pill.webp): Opt+Space held =
 // talk, released = send; a tap keeps listening until the next tap. A near-black glass bar hangs from the top of the
-// screen over the menu bar, the Siri rim glows while listening, and the transcript shows with " – Ask Jarvis" before
+// screen over the menu bar with level bars while listening, and the transcript shows with " – Ask Jarvis" before
 // the answer card takes over in Spotlight. Without whisper.cpp it says exactly what to install.
-// The surface is a fixed size (no configure round trip per state); blur and input follow the pill.
+// The surface is a fixed size (no configure round trip per state) with room for the shadow; blur and input follow the
+// pill.
 Window {
     id: pillWin
     property bool live: true   // OnDemand: complete and allowed to open
     readonly property real maxHeight: Tokens.voicePillMinHeight * 3
-    width: Tokens.voicePillWidth
-    height: maxHeight
+    readonly property real room: 3 * Tokens.centerPanelShadowSigma + Tokens.centerPanelShadowY
+    width: Tokens.voicePillWidth + 2 * room
+    height: Tokens.voicePillTop + maxHeight + room
     color: "transparent"
     title: "shelf-voice"
     visible: false
@@ -28,12 +30,13 @@ Window {
         window: pillWin
         target: stage
         open: pillWin.open
+        center: true
         keyboard: "none"
-        scaleFrom: Tokens.appearScaleFrom
-        origin: Qt.point(pill.width / 2, 0)
+        origin: Qt.point(pill.x + pill.width / 2, pill.y + pill.height / 2)
+        onOpenChanged: if (open) Qt.callLater(pillWin.syncRegions)   // (opening gives the whole surface input)
     }
     Component.onCompleted: {
-        LayerShell.configure(pillWin, "shelf-voice", ["top"], -1, "overlay", "none", { top: Tokens.voicePillTop })
+        LayerShell.configure(pillWin, "shelf-voice", ["top"], -1, "overlay", "none")
         visible = Qt.binding(() => motion.shown)
     }
     // Qt creates the layer surface on show: a region set from onVisibleChanged can land before the surface exists, so
@@ -42,30 +45,24 @@ Window {
     onVisibleChanged: if (visible) { framesToSync = 3; syncRegions() }
     onFrameSwapped: if (framesToSync > 0) { framesToSync -= 1; syncRegions() }
     function syncRegions() {
-        LayerShell.setBlurRects(pillWin, [Qt.rect(0, 0, pill.width, pill.height)])
-        LayerShell.setInputRect(pillWin, 0, 0, pill.width, pill.height)
+        LayerShell.setBlurRects(pillWin, [Qt.rect(pill.x, pill.y, pill.width, pill.height)])
+        LayerShell.setInputRect(pillWin, pill.x, pill.y, pill.width, pill.height)
     }
 
     Item {
         id: stage
         anchors.fill: parent
 
-        Rectangle {
+        GlassPanel {
             id: pill
             objectName: "voicePill"
-            width: parent.width
+            kind: "pill"
+            x: pillWin.room; y: Tokens.voicePillTop
+            width: Tokens.voicePillWidth
             height: Math.min(pillWin.maxHeight, Math.max(Tokens.voicePillMinHeight, row.implicitHeight + 2 * Tokens.voicePillPadY))
             radius: Tokens.voicePillRadius   // = glass.surfaces["shelf-voice"], so the blur corners match
-            color: Tokens.voicePillFill
-            border.width: 1
-            border.color: Tokens.voicePillRim
             onHeightChanged: Qt.callLater(pillWin.syncRegions)
 
-            SiriRim {
-                anchors.fill: parent
-                radius: pill.radius
-                active: pillWin.listening || pillWin.vstate === "transcribing"
-            }
             MouseArea {   // click while listening = send (same as releasing the keys); otherwise dismiss
                 anchors.fill: parent
                 onClicked: pillWin.listening ? Jarvis.stopListening(true) : Jarvis.dismissVoice()
@@ -73,6 +70,9 @@ Window {
 
             Row {
                 id: row
+                layer.enabled: motion.soft > 0
+                layer.mipmap: true
+                layer.effect: SoftBlur { radius: motion.soft * Tokens.centerPanelBlurRadius }
                 x: Tokens.voicePillPadX
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - 2 * Tokens.voicePillPadX

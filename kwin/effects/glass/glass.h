@@ -58,6 +58,7 @@ struct GlassWindowData
     std::optional<RegionF> frame;
     bool shelfSurface = false;   // shelf-shell layer surface: full glass (edge lens) applies
     bool whiteInk = false;       // white labels on it in Dark Mode (tokens glass.darkDim): bright backdrops are dimmed
+    bool alwaysWhiteInk = false; // white labels in Light Mode too (tokens glass.lightDim)
     bool tiled = false;          // one rounded glass tile per touching group of region rects (Control Center)
     qreal tileRadius = 0;
     // Per-tile radius rules (tokens glass.tileRadii): first rule whose size matches (0 = any) wins; the k-th tile
@@ -109,6 +110,9 @@ public Q_SLOTS:
     // `scale` around (originX, originY) in surface coordinates (negative: the centre of its glass region), so the
     // blur fades/zooms together with the panel's content. (1, 1) ends it. Values reset when the caller leaves the bus.
     void SetSurfaceMotion(const QString &scope, double opacity, double scale, double originX, double originY);
+    // Opacity (0..1) of one glass tile of a tiled surface, counted from the top (Spotlight: 0 = pill, 1 = results
+    // panel), on top of SetSurfaceMotion: a panel that comes in while the rest of the surface already stands.
+    void SetTileOpacity(const QString &scope, int tile, double opacity);
     // Dark Mode is on: Shelf's surfaces have white labels, so bright windows behind them are dimmed (tokens
     // glass.darkDim). Ends when the caller leaves the bus.
     void SetDark(bool dark);
@@ -200,6 +204,7 @@ public:
         QPointF origin{-1, -1};
     };
     void setSurfaceMotion(const QString &scope, const SurfaceMotion &m);
+    void setTileOpacity(const QString &scope, int tile, qreal opacity);
     void clearSurfaceMotion();
     void setDark(bool dark);
     DesktopReveal *desktopReveal() const;
@@ -358,6 +363,7 @@ private:
     UnlockAnimation *m_unlock = nullptr;
     QHash<SurfaceInterface *, QString> m_shelfScopes;
     QHash<QString, SurfaceMotion> m_motion;
+    QHash<QString, QList<qreal>> m_tileOpacity;   // SetTileOpacity, per scope; no entry = all opaque
     const SurfaceMotion *motionFor(const EffectWindow *w) const;
 };
 

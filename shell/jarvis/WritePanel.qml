@@ -25,10 +25,11 @@ Window {
 
     PanelMotion {
         id: motion
+        center: true
         window: wp
         target: stage
         open: wp.live && Jarvis.writeOpen
-        origin: Qt.point(panel.x + panel.width / 2, panel.y)
+        origin: Qt.point(panel.x + panel.width / 2, panel.y + panel.height / 2)
     }
     Component.onCompleted: {
         LayerShell.configure(wp, "shelf-write", ["top", "bottom", "left", "right"], -1, "overlay", "exclusive")
@@ -75,10 +76,11 @@ Window {
             onHeightChanged: Qt.callLater(wp.syncBlur)
             MouseArea { anchors.fill: parent }
 
-            SiriRim { anchors.fill: parent; radius: panel.radius; active: Jarvis.writePhase === "streaming" }
-
             Column {
                 id: col
+                layer.enabled: motion.soft > 0
+                layer.mipmap: true
+                layer.effect: SoftBlur { radius: motion.soft * Tokens.centerPanelBlurRadius }
                 x: Tokens.writePanelPadding; y: Tokens.writePanelPadding
                 width: parent.width - 2 * Tokens.writePanelPadding
                 spacing: Tokens.jarvisSectionGap
@@ -94,6 +96,11 @@ Window {
                         text: qsTr("Write with Jarvis")
                         font: Tokens.title3StyleEmphasizedFont
                         color: "white"
+                    }
+                    DotRing {   // writing
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        size: Tokens.jarvisRingSmall
+                        visible: Jarvis.writePhase === "streaming"
                     }
                 }
 

@@ -13,6 +13,7 @@
 # SHOT_KWIN_ARGS="--output-count 2" adds nested KWin flags (two W x H outputs side by side). The nested KWin exports
 #   shelf-glass's org.shelf.DevInput (SHELF_DEV_INPUT=1: touchpad gesture injection, tools/dev/gesture.py) and logs
 #   KWin script print() to kwin-<scenario>.log (tools/dev/kwin-js.sh).
+# SHOT_PREFIX=<dir>: run this installed prefix instead of installing <build-dir> (an older build to compare with).
 # Needs placeholders (tools/placeholders.py) or an asset pack. Touches nothing outside <out-dir>.
 set -u
 [ -e /dev/dri/renderD128 ] || modprobe vgem 2>/dev/null || true
@@ -22,7 +23,9 @@ EXTRA=("$@")
 SRC=$(cd "$(dirname "$0")/../.." && pwd)
 W=${SHOT_W:-1440}; H=${SHOT_H:-900}
 rm -rf "$OUT"; mkdir -p "$OUT/prefix" "$OUT/config" "$OUT/runtime"; chmod 700 "$OUT/runtime"
-DESTDIR= cmake --install "$BUILD" --prefix "$OUT/prefix" > "$OUT/install.log" 2>&1 || { echo "install failed"; tail "$OUT/install.log"; exit 1; }
+if [ -n "${SHOT_PREFIX:-}" ]; then cp -a --reflink=auto "$SHOT_PREFIX/." "$OUT/prefix/"
+else DESTDIR= cmake --install "$BUILD" --prefix "$OUT/prefix" > "$OUT/install.log" 2>&1 || { echo "install failed"; tail "$OUT/install.log"; exit 1; }
+fi
 PLUGDIR=$(dirname "$(find "$OUT/prefix" -name shelf-glass.so | head -1)")/../../..
 export QT_PLUGIN_PATH=$(realpath "$PLUGDIR"):${QT_PLUGIN_PATH:-}
 export QML_IMPORT_PATH=$(dirname "$(find "$OUT/prefix" -type d -name ShelfKit | head -1)")

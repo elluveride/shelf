@@ -10,8 +10,9 @@ import "SettingsIndex.js" as SettingsIndex
 
 // Spotlight, "Search or Ask" (IDEA.md 5.4), Golden Gate layout (SPEC-spotlight-apps.md 1): a near-black search
 // pill and, 11pt below it, a separate medium-tint results panel (r36) that is only there when it has content.
-// Placed in the middle of the screen (owner preference over Golden Gate's 0.157 drop). Empty query: the scope rows
-// (Applications ⌘1, Files ⌘2, Actions ⌘3, Clipboard ⌘4). Typed: scope chips, then 62pt two-line result rows.
+// Placed in the middle of the screen (owner preference over Golden Gate's 0.157 drop). It opens as the pill alone;
+// moving the pointer (or an arrow key) brings the scope rows (Applications ⌘1, Files ⌘2, Actions ⌘3, Clipboard ⌘4), as
+// in macOS 27. Typed: scope chips, then 62pt two-line result rows. The panel grows out of the pill (GrowPanel.qml).
 Window {
     id: sp
     width: screen ? screen.width : 1440
@@ -32,7 +33,20 @@ Window {
     readonly property bool typed: query.trim() !== ""
     // Ask mode (IDEA.md 5.4): the Ask row, Tab or the menu bar's Jarvis button hand off to the agent and the panel
     // becomes Jarvis's answer card; the pill then takes follow-ups.
-    readonly property bool asking: Jarvis.cardOpen
+    readonly property bool asking: Jarvis.cardOpen || leavingAsk
+    property bool leavingAsk: false       // the card stays what it is while the surface blurs away
+    // what the pill has turned into: "" search, "prompt" the pill waiting for a question, "capsule" thinking, "card" the
+    // answer. A follow-up stays in the card, so `carded` remembers that there was one.
+    property bool carded: false
+    readonly property string askMode: !asking ? "" : Jarvis.phase === "idle" ? "prompt"
+                                      : carded || Jarvis.phase !== "thinking" ? "card" : "capsule"
+    onAskModeChanged: {
+        carded = askMode === "card"
+        if (askMode === "card" || askMode === "capsule") card.field.forceActiveFocus()
+        else pill.field.forceActiveFocus()
+        syncBlur()
+    }
+    property bool scopesShown: false
     readonly property var calc: Calc.evaluate(query)
     readonly property var conversion: calc === null ? Conv.convert(query) : null
     onQueryChanged: FileSearch.search(off.includes("files") || asking ? "" : query)
@@ -42,7 +56,7 @@ Window {
         if (asking) return []
         if (category === "actions") return actionRows(query, 40)
         if (category === "clipboard") return clipboardRows(query, 40)
-        if (!typed) return category ? [] : scopes
+        if (!typed) return category || !scopesShown ? [] : scopes
         const out = []
         if (category === "" && calc !== null && !off.includes("calculator")) out.push({ kind: "calc", name: Calc.format(calc), detail: "Calculator \u00b7 " + query.trim() + " =" })
         if (category === "" && conversion && !off.includes("calculator"))
@@ -88,39 +102,47 @@ Window {
     }
     // typed state: per-scope chips at the top of the panel (no chips once a scope is chosen: it's the pill token)
     readonly property bool showChips: typed && category === ""
-    onResultsChanged: if (!asking) { shownResults = results; current = 0 }
-    onShowChipsChanged: if (!asking) morphChips = showChips
-    onTypedChanged: if (!asking) morphTyped = typed
-    // what the results panel last showed: its rows fade out inside the answer card while that takes over
+    // what the panel shows: it keeps its rows while it blurs away
     property var shownResults: []
-    property bool morphChips: false
-    property bool morphTyped: false
-    property real morphTop: Tokens.spotlightPanelPadding
-    property real lastPanelHeight: 0
-    MotionAnimation { id: rowsFade; target: rows; property: "opacity"; from: 1; to: 0; role: "dismiss"; curve: "easeOut" }
-    MotionAnimation { id: cardFade; target: card; property: "contentOpacity"; from: 0; to: 1; role: "fade"; curve: "easeInOut" }
+    property bool shownChips: false
+    property bool shownTyped: false
+    onResultsChanged: takeResults()
+    function takeResults() {
+        current = 0
+        if (results.length === 0) return
+        shownChips = showChips
+        shownTyped = typed
+        shownResults = results
+    }
     HoverIntent { id: hoverIntent }
 
-    // macOS 27: Spotlight zooms in from the pill with the spring while fading in, and fades out quickly; its glass
-    // (drawn by shelf-glass) follows through PanelMotion. The surface stays mapped until the fade-out has finished.
+    // macOS 27: it appears a little too large and settles down to size, and blurs away in place (motion.$center); its
+    // glass (drawn by shelf-glass) follows through PanelMotion. The surface stays mapped until the close has finished.
     PanelMotion {
         id: motion
+        center: true
         window: sp
         target: stage
         open: ShellState.spotlightOpen
         origin: Qt.point(pill.x + pill.width / 2, pill.y + pill.height / 2)
+        onShownChanged: if (!shown) sp.leavingAsk = false
     }
     Component.onCompleted: {
         LayerShell.configure(sp, "shelf-spotlight", ["top", "bottom", "left", "right"], -1, "overlay", "exclusive")
         visible = Qt.binding(() => motion.shown)
-        if (!asking) shownResults = results
+        takeResults()
         if (ShellState.spotlightOpen) opened()
     }
     function opened() {
         hoverIntent.last = null
+        leavingAsk = false
+        pointerFrom = null
+        scopesShown = false
         pill.text = ShellState.spotlightQuery
         category = ""
-        pill.field.forceActiveFocus()
+        card.field.text = ""
+        if (askMode === "card" || askMode === "capsule") card.field.forceActiveFocus()
+        else pill.field.forceActiveFocus()
     }
     onVisibleChanged: if (visible) syncBlur()   // Qt re-creates the layer surface on every show
     Connections {
@@ -128,13 +150,22 @@ Window {
         function onSpotlightQueryChanged() { pill.text = ShellState.spotlightQuery }
         function onSpotlightOpenChanged() {
             if (ShellState.spotlightOpen) sp.opened()
-            else Jarvis.cardOpen = false   // the exchange is kept (a pending sheet stays pending); the next open decides
+            else {   // the exchange is kept (a pending sheet stays pending); the next open decides
+                sp.leavingAsk = Jarvis.cardOpen && motion.shown
+                Jarvis.cardOpen = false
+            }
         }
     }
+    // The glass: the pill (or what it turned into) first, then the panel below it. The panel's own fade goes to
+    // shelf-glass before its rect does, so its first frame is never full-strength blur.
+    readonly property var below: hint.present ? hint : panel
     function syncBlur() {
-        const r = [Qt.rect(pill.x, pill.y, pill.width, pill.height)]
-        if (panel.visible && panel.height > 0) r.push(Qt.rect(panel.x, panel.y, panel.width, panel.height))
-        if (card.visible && card.height > 0) r.push(Qt.rect(card.x, card.y, card.width, card.height))
+        const top = card.visible ? card : pill
+        const r = [Qt.rect(top.x, top.y, top.width, top.height)]
+        const p = below, box = p.rect
+        LayerShell.setGlassTileOpacity(sp, 1, p.strength)
+        // (a card growing over a panel that is still fading would make one tile of the two)
+        if (p.strength > 0 && box.height > 0 && top.y + top.height < p.y) r.push(Qt.rect(p.x + box.x, p.y + box.y, box.width, box.height))
         LayerShell.setBlurRects(sp, r)
     }
     onWidthChanged: syncBlur()
@@ -154,8 +185,24 @@ Window {
         else if (r.kind === "clip") ClipboardHistory.use(r.id)
         else if (r.kind === "menu") AppMenu.activate(r.id)
         else if (r.kind === "action") { ShellState.spotlightOpen = false; SystemActions.run(r.id); return }
-        else if (r.kind === "ask") { askJarvis(r.name); return }
+        else if (r.kind === "ask") { askJarvis(pill.field); return }
         ShellState.spotlightOpen = false
+    }
+
+    // keys while Jarvis has the pill or the card
+    function askKey(e, field) {
+        if (e.key === Qt.Key_Escape) {
+            if (field.text) field.text = ""
+            else if (Jarvis.request.requestId !== undefined) Jarvis.confirm(false)   // Esc = Don't Allow
+            else ShellState.spotlightOpen = false
+            e.accepted = true
+        } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+            askJarvis(field)   // never approves a pending sheet; a follow-up declines it
+            e.accepted = true
+        } else if (e.key === Qt.Key_Period && (e.modifiers & Qt.MetaModifier)) {
+            Jarvis.cancel()            // Cmd+. stops the answer
+            e.accepted = true
+        }
     }
 
     // Cmd+C with nothing selected in the pill: the selected result (macOS)
@@ -168,34 +215,29 @@ Window {
     }
     function selectRow(i) { current = i; list.positionViewAtIndex(i, ListView.Contain) }
 
-    property real cardHeight: 0
-    MotionAnimation { id: cardGrow; target: sp; property: "cardHeight"; role: "panel" }
-    function fitCard() {
-        if (!asking || !motion.settled) { cardGrow.stop(); cardHeight = card.implicitHeight; return }
-        if (cardGrow.running && cardGrow.to === card.implicitHeight) return
-        cardGrow.to = card.implicitHeight
-        cardGrow.restart()
-    }
-    onAskingChanged: {
-        const morph = asking && motion.settled && lastPanelHeight > 0
-        if (morph) { cardHeight = lastPanelHeight; rowsFade.restart(); cardFade.restart() }   // morph from the results
-        else { rowsFade.stop(); cardFade.stop(); rows.opacity = asking ? 0 : 1; card.contentOpacity = 1; if (!asking) shownResults = results }
-        fitCard()
-        syncBlur()
-    }
-    function askJarvis(text) {
-        if (!text.trim()) return
-        Jarvis.ask(text)
-        pill.text = ""
-        pill.field.forceActiveFocus()
+    function askJarvis(field) {
+        if (!field.text.trim() || (Jarvis.busy && !card.hasSheet)) return   // (typed ahead: kept for when the answer is in)
+        card.ghost = field === pill.field && motion.settled ? field.text : ""
+        card.ghostX = pill.textX
+        Jarvis.ask(field.text)
+        field.text = ""
     }
 
     TextEdit { id: clip; visible: false }
     MouseArea { anchors.fill: parent; onPressed: ShellState.spotlightOpen = false }
-
     Item {   // everything that zooms/fades with the open (PanelMotion target)
     id: stage
     anchors.fill: parent
+
+    // the pointer has to move on purpose: the surface appearing under a resting one reports a position too
+    property var pointerFrom: null
+    HoverHandler {
+        onPointChanged: {
+            const p = point.position
+            if (!sp.pointerFrom) { sp.pointerFrom = Qt.point(p.x, p.y); return }
+            if (Math.hypot(p.x - sp.pointerFrom.x, p.y - sp.pointerFrom.y) > Tokens.spotlightPointerSlack) sp.scopesShown = true
+        }
+    }
 
     SearchPill {
         id: pill
@@ -204,36 +246,26 @@ Window {
         y: Math.round(sp.height * Tokens.spotlightTopFraction)
         token: { const m = { apps: "Applications", files: "Files", actions: "Actions", clipboard: "Clipboard" }; return m[sp.category] || "" }
         trailing: "mic"
+        visible: !card.visible
+        soft: motion.soft
         // the mic is a tap of Opt+Space: Jarvis listens in the voice pill, the answer comes back here (IDEA.md 7.2)
         onMicClicked: { ShellState.spotlightOpen = false; Jarvis.voicePress(); Jarvis.voiceRelease() }
         glyph: sp.asking ? "jarvis" : ""
-        placeholder: !sp.asking ? qsTr("Search or Ask") : Jarvis.phase === "idle" ? qsTr("Ask Jarvis") : qsTr("Ask a follow-up")
+        placeholder: sp.asking ? qsTr("Ask Jarvis") : qsTr("Search or Ask")
         onKeyPressed: (e) => {
             // Cmd reaches the pill as Ctrl for the keys keyd's cmd layer rewrites (C, 1, 2, Return, arrows as Home/End)
             const cmd = e.modifiers & (Qt.MetaModifier | Qt.ControlModifier)
-            if (sp.asking) {
-                if (e.key === Qt.Key_Escape) {
-                    if (pill.text) pill.text = ""
-                    else if (Jarvis.request.requestId !== undefined) Jarvis.confirm(false)   // Esc = Don't Allow
-                    else ShellState.spotlightOpen = false
-                    e.accepted = true
-                } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
-                    sp.askJarvis(pill.text)   // never approves a pending sheet; a follow-up declines it
-                    e.accepted = true
-                } else if (e.key === Qt.Key_Period && (e.modifiers & Qt.MetaModifier)) {
-                    Jarvis.cancel()            // Cmd+. stops the answer
-                    e.accepted = true
-                }
-                return
-            }
+            if (sp.asking) { sp.askKey(e, pill.field); return }
             if (e.key === Qt.Key_Tab && sp.typed) {   // Tab on a query hands it to Jarvis
-                Jarvis.ask(pill.text)
-                pill.text = ""
+                sp.askJarvis(pill.field)
                 e.accepted = true
             } else if (e.key === Qt.Key_Escape) {
                 if (pill.text) pill.text = ""
                 else if (sp.category) sp.category = ""
                 else ShellState.spotlightOpen = false
+                e.accepted = true
+            } else if ((e.key === Qt.Key_Up || e.key === Qt.Key_Down) && !sp.typed && !sp.category && !sp.scopesShown) {
+                sp.scopesShown = true
                 e.accepted = true
             } else if (cmd && (e.key === Qt.Key_Up || e.key === Qt.Key_Home)) {
                 sp.selectRow(Actions.sectionStep(sp.results, sp.current, -1)); e.accepted = true
@@ -258,52 +290,93 @@ Window {
         }
     }
 
+    // Under the pill, drawn first: the pill's shadow falls on them.
+    GrowPanel {   // before the first question: what to try, and whether a window goes along
+        id: hint
+        z: -1
+        x: pill.x
+        y: pill.y + pill.height + Tokens.spotlightPanelGap
+        width: Tokens.spotlightWidth
+        wanted: sp.askMode === "prompt"
+        mapped: motion.shown
+        extraSoft: motion.soft
+        fullHeight: hintText.implicitHeight + 2 * Tokens.jarvisCardPadding
+        onRectChanged: sp.syncBlurLater()
+        onStrengthChanged: sp.syncBlurLater()
+        MouseArea { anchors.fill: parent }
+        Column {
+            id: hintText
+            x: Tokens.jarvisCardPadding; y: Tokens.jarvisCardPadding
+            width: parent.width - 2 * x
+            spacing: Tokens.jarvisSectionGap
+            Text {
+                width: parent.width
+                text: qsTr("Ask anything. Quick ones run right here: “set a timer for 10 minutes”, “turn on dark mode”, “open Finder”.")
+                wrapMode: Text.WordWrap
+                font: Tokens.bodyStyleFont
+                color: sp.ink2
+            }
+            Text {
+                objectName: "jarvisSharing"
+                width: parent.width
+                visible: Jarvis.sharingApp !== ""
+                text: qsTr("Your question will include the %1 window.").arg(Jarvis.sharingApp)
+                wrapMode: Text.WordWrap
+                font: Tokens.subheadlineStyleEmphasizedFont
+                color: "white"   // full ink: this line has to be readable over any window
+            }
+        }
+    }
+
     AnswerCard {
         id: card
         objectName: "jarvisCard"
-        x: pill.x
-        y: pill.y + pill.height + Tokens.spotlightPanelGap
-        width: Tokens.spotlightWidth
-        visible: sp.asking
-        // Tab to Ask: the card takes over from the results panel at the panel's height and springs to its own;
-        // later growth (the answer streaming in) eases too. Its content is clipped while it grows.
-        height: sp.cardHeight
-        clip: true
-        onImplicitHeightChanged: sp.fitCard()
+        x: Math.round((sp.width - width) / 2)
+        y: pill.y
+        mode: sp.askMode
+        animated: motion.settled
+        extraSoft: motion.soft
+        maxCardHeight: sp.height - y - Tokens.jarvisCardBottomGap
+        onKeyPressed: (e) => sp.askKey(e, field)
+        onWidthChanged: sp.syncBlurLater()
         onHeightChanged: sp.syncBlurLater()
         onVisibleChanged: sp.syncBlur()
-        onAllow: { Jarvis.confirm(true); pill.field.forceActiveFocus() }
-        onDeny: { Jarvis.confirm(false); pill.field.forceActiveFocus() }
+        onAllow: { Jarvis.confirm(true); field.forceActiveFocus() }
+        onDeny: { Jarvis.confirm(false); field.forceActiveFocus() }
+        onCloseRequested: ShellState.spotlightOpen = false
+        onAppRequested: { Jarvis.openInApp(); ShellState.spotlightOpen = false }
+        onMicClicked: { ShellState.spotlightOpen = false; Jarvis.voicePress(); Jarvis.voiceRelease() }
     }
 
-    GlassPanel {
+    GrowPanel {
         id: panel
+        z: -1
         x: pill.x
         y: pill.y + pill.height + Tokens.spotlightPanelGap
         width: Tokens.spotlightWidth
-        // stays up while it collapses back into the pill when the results go away (not when Ask's card takes over)
-        visible: sp.results.length > 0 || (height > 0.5 && !sp.asking)
-        readonly property real rowsTop: sp.showChips ? Tokens.spotlightChipTop + Tokens.spotlightChipHeight + Tokens.spotlightChipRowGap
-                                                     : Tokens.spotlightPanelPadding
-        height: sp.results.length > 0 ? Math.min(Tokens.spotlightPanelMaxHeight, rowsTop + list.contentHeight + Tokens.spotlightPanelPadding) : 0
-        // the results area grows/shrinks smoothly as results arrive and collapses when they go (not during the open
-        // zoom: it opens at size; not when Ask's card replaces it)
-        Behavior on height { enabled: motion.settled && !sp.asking; MotionAnimation { role: "panel" } }
-        onHeightChanged: { if (!sp.asking) sp.lastPanelHeight = height; sp.syncBlurLater() }
-        onRowsTopChanged: if (!sp.asking) sp.morphTop = rowsTop
-        onVisibleChanged: sp.syncBlur()
+        wanted: sp.results.length > 0
+        mapped: motion.shown
+        extraSoft: motion.soft
+        onRectChanged: sp.syncBlurLater()
+        onStrengthChanged: sp.syncBlurLater()
+        readonly property real rowsTop: sp.shownChips ? Tokens.spotlightChipTop + Tokens.spotlightChipHeight + Tokens.spotlightChipRowGap
+                                                      : Tokens.spotlightPanelPadding
+        readonly property real rowGap: sp.shownTyped ? Tokens.spotlightRowPitch - Tokens.spotlightRowHeight : 0
+        // worked out from the rows, not from the list view, which only knows its content after it has been laid out
+        fullHeight: {
+            let h = rowsTop + Tokens.spotlightPanelPadding + rowGap * Math.max(0, sp.shownResults.length - 1)
+            for (const r of sp.shownResults) h += r.kind === "category" ? Tokens.spotlightScopeRowHeight : Tokens.spotlightRowHeight
+            return Math.min(Tokens.spotlightPanelMaxHeight, h)
+        }
         MouseArea { anchors.fill: parent }
 
-        // Tab to Ask: the rows move into the answer card and fade out there while its own content fades in
         Item {
             id: rows
-            parent: sp.asking ? card : panel
-            width: panel.width; height: parent.height
-            enabled: !sp.asking
-            visible: opacity > 0
+            anchors.fill: parent
+            enabled: panel.wanted
             Row {   // scope chips (typed state)
                 id: chips
-                visible: sp.asking ? sp.morphChips : sp.showChips
+                visible: sp.shownChips
                 x: Tokens.spotlightChipInset; y: Tokens.spotlightChipTop
                 spacing: Tokens.spotlightChipGap
                 Repeater {
@@ -328,11 +401,11 @@ Window {
 
             ListView {
                 id: list
-                anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: sp.asking ? sp.morphTop : panel.rowsTop
+                anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: panel.rowsTop
                           bottom: parent.bottom; bottomMargin: Tokens.spotlightPanelPadding }
                 interactive: contentHeight > height
                 clip: true
-                spacing: (sp.asking ? sp.morphTyped : sp.typed) ? Tokens.spotlightRowPitch - Tokens.spotlightRowHeight : 0
+                spacing: panel.rowGap
                 model: sp.shownResults
                 currentIndex: sp.current
                 delegate: Item {

@@ -387,6 +387,8 @@ void ShelfGlassEffect::updateBlurRegion(EffectWindow *w)
         data.shelfSurface = shelf;
         data.whiteInk = shelf && std::any_of(std::begin(shelf::tokens::glassDarkDimSurfaces), std::end(shelf::tokens::glassDarkDimSurfaces),
                                              [&](const char *s) { return scope.startsWith(QLatin1String(s)); });
+        data.alwaysWhiteInk = shelf && std::any_of(std::begin(shelf::tokens::glassLightDimSurfaces), std::end(shelf::tokens::glassLightDimSurfaces),
+                                                   [&](const char *s) { return scope.startsWith(QLatin1String(s)); });
         data.tiled = shelf && isTiledScope(scope);
         data.tileRadius = 0;
         for (const auto &s : shelf::tokens::glassSurfaces)
@@ -821,6 +823,13 @@ void GlassDBus::SetSurfaceMotion(const QString &scope, double opacity, double sc
     m_effect->setSurfaceMotion(scope, m);
 }
 
+void GlassDBus::SetTileOpacity(const QString &scope, int tile, double opacity)
+{
+    if (calledFromDBus() && !m_motionClients->watchedServices().contains(message().service()))
+        m_motionClients->addWatchedService(message().service());
+    m_effect->setTileOpacity(scope, tile, std::clamp(opacity, 0.0, 1.0));
+}
+
 void GlassDBus::WatchArea(const QString &id, double x, double y, double width, double height)
 {
     if (calledFromDBus()) {
@@ -877,11 +886,29 @@ void ShelfGlassEffect::setSurfaceMotion(const QString &scope, const SurfaceMotio
             w->addRepaintFull();
 }
 
+void ShelfGlassEffect::setTileOpacity(const QString &scope, int tile, qreal opacity)
+{
+    if (!scope.startsWith(u"shelf-") || tile < 0 || tile > 15)
+        return;
+    QList<qreal> &v = m_tileOpacity[scope];
+    while (v.size() <= tile)
+        v.append(1);
+    if (v[tile] == opacity)
+        return;
+    v[tile] = opacity;
+    if (std::all_of(v.cbegin(), v.cend(), [](qreal o) { return o >= 1; }))
+        m_tileOpacity.remove(scope);
+    for (EffectWindow *w : effects->stackingOrder())
+        if (shelfScope(w) == scope)
+            w->addRepaintFull();
+}
+
 void ShelfGlassEffect::clearSurfaceMotion()
 {
-    if (m_motion.isEmpty())
+    if (m_motion.isEmpty() && m_tileOpacity.isEmpty())
         return;
     m_motion.clear();
+    m_tileOpacity.clear();
     effects->addRepaintFull();
 }
 
@@ -1172,8 +1199,14 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
                 if (!anySize && (std::abs(tw - rule.width) >= 1.0 || std::abs(th - rule.height) >= 1.0))
                     continue;
                 r = rule.radii[std::min(ruleHits[k]++, rule.radii.size() - 1)];
-                if (r < 0)
+                if (r < 0) { // capsule; a taller tile (the pill grown into the answer card) turns into the surface radius
                     r = half / motionScale;
+                    if (th > shelf::tokens::glassCapsuleMaxHeight) {
+                        const qreal t = std::min(1.0, (th - shelf::tokens::glassCapsuleMaxHeight) / shelf::tokens::glassCapsuleBlend);
+                        const qreal from = std::min(r, shelf::tokens::glassCapsuleMaxHeight / 2.0);
+                        r = from + (info.tileRadius - from) * t;
+                    }
+                }
                 break;
             }
             tileRadii.append(std::min(r * motionScale, half));
@@ -1340,14 +1373,21 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         GLFramebuffer::popFramebuffer(); // back to the render target
     }
 
+    const QList<qreal> tileOpacity = info.tiled && !m_tileOpacity.isEmpty() ? m_tileOpacity.value(shelfScope(w)) : QList<qreal>();
     // Draws every tile with its rounded box set. Each pass that touches the screen goes through this: the grain once drew
     // the plain rects and left a speckled square around every rounded corner.
-    auto drawTiles = [&](GLShader *shader, int boxLocation, int cornerRadiusLocation) {
+    auto drawTiles = [&](GLShader *shader, int boxLocation, int cornerRadiusLocation, auto &&setOpacity) {
         int first = 6;
         for (qsizetype t = 0; t < tiles.size(); ++t) {
             const int count = int(tileShapes[t].size()) * 6;
             if (count == 0)
                 continue;
+            const float shown = glassOpacity * float(t < tileOpacity.size() ? tileOpacity[t] : 1.0);
+            if (shown <= 0.002f) {
+                first += count;
+                continue;
+            }
+            setOpacity(shown);
             const RectF nativeBox = tiles[t].scaled(viewport.scale()).rounded().translated(-scaledBackgroundRect.topLeft());
             const qreal zoom = tileRadii[t] < 0 ? -tileRadii[t] - 1 : 1;   // -1 - zoom: window radius times zoom
             const BorderRadius nativeRadius = (tileRadii[t] < 0 ? w->window()->borderRadius().scaled(zoom) : BorderRadius(tileRadii[t]))
@@ -1375,17 +1415,19 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         o.shader->setUniform(o.colorMatrixLocation, m_colorMatrix);
         o.shader->setUniform(o.halfpixelLocation, QVector2D(0.5 / read->colorAttachment()->width(), 0.5 / read->colorAttachment()->height()));
         o.shader->setUniform(o.offsetLocation, m_offset);
-        o.shader->setUniform(o.opacityLocation, glassOpacity);
         o.shader->setUniform(o.lensBandLocation, float(m_lensBand * viewport.scale()));
         o.shader->setUniform(o.lensStrengthLocation, lens ? float(m_lensStrength * viewport.scale()) : 0.0f);
         o.shader->setUniform(o.dimLocation, m_dark && info.whiteInk
-                                 ? QVector2D(shelf::tokens::glassDarkDimFrom, shelf::tokens::glassDarkDimCeiling) : QVector2D());
+                                 ? QVector2D(shelf::tokens::glassDarkDimFrom, shelf::tokens::glassDarkDimCeiling)
+                             : info.alwaysWhiteInk ? QVector2D(shelf::tokens::glassLightDimFrom, shelf::tokens::glassLightDimCeiling)
+                                                   : QVector2D());
         o.shader->setUniform(o.textureSizeLocation, QVector2D(scaledBackgroundRect.width(), scaledBackgroundRect.height()));
 
         read->colorAttachment()->bind();
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-        drawTiles(o.shader.get(), o.boxLocation, o.cornerRadiusLocation);
+        drawTiles(o.shader.get(), o.boxLocation, o.cornerRadiusLocation,
+                  [&](float shown) { o.shader->setUniform(o.opacityLocation, shown); });
         glDisable(GL_BLEND);
         ShaderManager::instance()->popShader();
     }
@@ -1393,16 +1435,16 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
     if (m_noiseStrength > 0 && m_quality == Quality::Full) {
         if (GLTexture *noise = ensureNoiseTexture()) {
             glEnable(GL_BLEND);
-            if (glassOpacity < 1.0f)
-                glBlendColor(0, 0, 0, glassOpacity);
-            glBlendFunc(glassOpacity < 1.0f ? GL_CONSTANT_ALPHA : GL_ONE, GL_ONE);
             ShaderManager::instance()->pushShader(m_noisePass.shader.get());
             QMatrix4x4 projection = viewport.projectionMatrix();
             projection.translate(scaledBackgroundRect.x(), scaledBackgroundRect.y());
             m_noisePass.shader->setUniform(m_noisePass.mvpMatrixLocation, projection);
             m_noisePass.shader->setUniform(m_noisePass.noiseTextureSizeLocation, QVector2D(noise->width(), noise->height()));
             noise->bind();
-            drawTiles(m_noisePass.shader.get(), m_noisePass.boxLocation, m_noisePass.cornerRadiusLocation);
+            drawTiles(m_noisePass.shader.get(), m_noisePass.boxLocation, m_noisePass.cornerRadiusLocation, [](float shown) {
+                glBlendColor(0, 0, 0, shown);
+                glBlendFunc(shown < 1.0f ? GL_CONSTANT_ALPHA : GL_ONE, GL_ONE);
+            });
             ShaderManager::instance()->popShader();
             glDisable(GL_BLEND);
         }

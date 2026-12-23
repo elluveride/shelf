@@ -66,7 +66,7 @@ qt_add_qml_module(shelf-shell
         windows/TileMenu.qml windows/TileGlyph.qml
         dock/Dock.qml dock/DockItem.qml dock/FileIcon.qml dock/StackPile.qml dock/StackPopup.qml dock/DockSeparator.qml dock/DockExtras.qml
         spotlight/Spotlight.qml spotlight/SearchPill.qml spotlight/GlassPanel.qml spotlight/Calculator.js
-        spotlight/Conversions.js spotlight/AnswerCard.qml spotlight/SiriRim.qml
+        spotlight/Conversions.js spotlight/AnswerCard.qml spotlight/GrowPanel.qml
         spotlight/Actions.js spotlight/SystemActions.qml ../apps/settings/qml/Panes.js ../apps/settings/qml/SearchIndex.js
         voice/VoicePill.qml jarvis/WritePanel.qml
         controlcenter/ControlCenter.qml controlcenter/CCTile.qml controlcenter/CCWide.qml

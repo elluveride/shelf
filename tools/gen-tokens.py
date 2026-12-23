@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -106,6 +107,32 @@ def tracking_px(ty: dict, size: float) -> float:
     return round(table[nearest] * size / 1000.0, 3)
 
 
+def spring_value(t: float, response: float, damping: float) -> tuple[float, float]:
+    """Position and velocity of a unit spring (0 -> 1, at rest at t = 0) after t seconds."""
+    w = 2 * math.pi / response
+    if damping >= 1:
+        e = math.exp(-w * t)
+        return 1 - (1 + w * t) * e, w * w * t * e
+    wd, z = w * math.sqrt(1 - damping * damping), damping * w
+    e = math.exp(-z * t)
+    return 1 - e * (math.cos(wd * t) + z / wd * math.sin(wd * t)), e * (w * w / wd) * math.sin(wd * t)
+
+
+def spring_curve(response: float, damping: float, segments: int = 8) -> tuple[int, list[float]]:
+    """(settling time in ms, Easing.BezierSpline list) of a spring: cubic Hermite pieces, so overshoot is kept."""
+    settle = next(i / 1000 for i in range(1, 5000)
+                  if all(abs(1 - spring_value((i + k) / 1000, response, damping)[0]) < 0.003 for k in range(0, 400, 4)))
+    end = spring_value(settle, response, damping)[0]
+    out: list[float] = []
+    for n in range(segments):
+        u0, u1 = n / segments, (n + 1) / segments
+        (y0, v0), (y1, v1) = (spring_value(u * settle, response, damping) for u in (u0, u1))
+        y0, y1, h = y0 / end, y1 / end, (u1 - u0) / 3
+        out += [u0 + h, y0 + v0 * settle / end * h, u1 - h, y1 - v1 * settle / end * h, u1, y1]
+    out[-2:] = [1.0, 1.0]
+    return round(settle * 1000), [round(x, 5) for x in out]
+
+
 def camel(path: str) -> str:
     parts = path.replace("-", ".").split(".")
     return parts[0] + "".join(p[:1].upper() + p[1:] for p in parts[1:])
@@ -162,6 +189,8 @@ def gen_qml(t: dict, colors: dict) -> str:
         if isinstance(v, (int, float)):
             L.append(f"    readonly property real {k}: {v}")
     cc = g["ccTint"]
+    L += [f"    readonly property real glassCapsuleMaxHeight: {g['capsuleMaxHeight']}",
+          f"    readonly property real glassCapsuleBlend: {g['capsuleBlend']}"]
     L.append(f"    readonly property color ccTileTint: Qt.rgba({cc['rgb'][0]}/255, {cc['rgb'][1]}/255, {cc['rgb'][2]}/255, "
              f"reduceTransparency ? 0.92 : {cc['alpha']})")
     for state in ("active", "inactive"):
@@ -189,6 +218,19 @@ def gen_qml(t: dict, colors: dict) -> str:
     L.append("    // Motion (design/tokens.json motion.*): curves as Easing.BezierSpline lists, durations in ms")
     for name, c in m["curves"].items():
         L.append(f"    readonly property var curve{name[0].upper() + name[1:]}: [{', '.join(str(float(x)) for x in c)}, 1, 1]")
+    springs = {n: spring_curve(v["response"], v["damping"]) for n, v in m["springs"].items()}
+    for name, (ms, spline) in springs.items():
+        L.append(f"    readonly property var curve{name[0].upper() + name[1:]}: {json.dumps(spline)}")
+        L.append(f"    readonly property int {name}Duration: reduceMotion ? 0 : {ms}")
+    L += ["    // centre panels (motion.$center); Reduce motion: a plain crossfade, nothing grows or blurs",
+          f"    readonly property real centerScaleFrom: reduceMotion ? 1 : {m['centerScaleFrom']}",
+          f"    readonly property real centerGrowFrom: reduceMotion ? 1 : {m['centerGrowFrom']}",
+          f"    readonly property int centerInDuration: reduceMotion ? {rm} : {m['centerInMs']}",
+          f"    readonly property int centerFadeDuration: reduceMotion ? {rm} : {m['centerFadeMs']}",
+          f"    readonly property int centerOutDuration: reduceMotion ? {rm} : {m['centerOutMs']}",
+          f"    readonly property int centerSharpenDuration: reduceMotion ? {rm} : {m['centerSharpenMs']}",
+          f"    readonly property int askContentDuration: reduceMotion ? {rm} : {m['askContentMs']}",
+          f"    readonly property int askLineDuration: reduceMotion ? 0 : {m['askLineMs']}"]
     L += [f"    readonly property int springSettleDuration: {m['springSettleMs']}",
           f"    readonly property int panelDuration: reduceMotion ? {rm} : {m['springSettleMs']}",
           f"    readonly property int controlDuration: {m['controlMs']}",
@@ -228,12 +270,14 @@ def gen_qml(t: dict, colors: dict) -> str:
           "        case \"switcherOut\": return switcherOutDuration",
           "        case \"shake\": return shakeDuration",
           "        case \"notificationClear\": return notificationClearDuration",
+          *[f"        case \"{n}\": return {n}Duration" for n in
+            ["centerIn", "centerFade", "centerOut", "centerSharpen", "askContent", "askLine", *springs]],
           "        default: return controlDuration",
           "        }",
           "    }",
           "    function motionCurve(name) {",
           "        switch (name) {",
-          *[f"        case \"{n}\": return curve{n[0].upper() + n[1:]}" for n in m["curves"]],
+          *[f"        case \"{n}\": return curve{n[0].upper() + n[1:]}" for n in [*m["curves"], *springs]],
           "        default: return curveSpring",
           "        }",
           "    }", ""]
@@ -378,6 +422,12 @@ def gen_cpp(t: dict, colors: dict) -> str:
     L += [f"inline constexpr float glassDarkDimFrom = {cf(dim['from'])};",
           f"inline constexpr float glassDarkDimCeiling = {cf(dim['ceiling'])};",
           "inline constexpr const char *glassDarkDimSurfaces[] = {" + ", ".join(f'"{s}"' for s in dim["surfaces"]) + "};", ""]
+    ld = g["lightDim"]
+    L += [f"inline constexpr float glassLightDimFrom = {cf(ld['from'])};",
+          f"inline constexpr float glassLightDimCeiling = {cf(ld['ceiling'])};",
+          "inline constexpr const char *glassLightDimSurfaces[] = {" + ", ".join(f'"{s}"' for s in ld["surfaces"]) + "};",
+          f"inline constexpr float glassCapsuleMaxHeight = {cf(g['capsuleMaxHeight'])};",
+          f"inline constexpr float glassCapsuleBlend = {cf(g['capsuleBlend'])};", ""]
     tiled = g.get("tiledSurfaces", [])
     L += ["inline constexpr const char *glassTiledSurfaces[] = {" + ", ".join(f'"{s}"' for s in tiled) + "};", ""]
     # per-tile radius rules: first size match wins (0 = any); k-th matched tile top to bottom -> radii[k]

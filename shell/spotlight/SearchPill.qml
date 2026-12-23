@@ -2,7 +2,7 @@ import QtQuick
 import ShelfKit
 
 // Golden Gate Spotlight search pill (SPEC-spotlight-apps.md 1.2), shared by Spotlight and the Apps view:
-// 520 x 86 capsule, near-black vertical gradient with a 0.5pt grey rim, SF Pro Display 23 query, white caret.
+// 520 x 86 capsule on GlassPanel's pill glass, SF Pro Display 23 query, white caret.
 // Optional leading glyph (Apps: App Store "A"), a scope token before the text, and a trailing mic or "•••".
 Item {
     id: pill
@@ -22,23 +22,19 @@ Item {
     readonly property real textX: glyph ? Tokens.spotlightGlyphInset + Tokens.spotlightGlyphWidth + Tokens.spotlightGlyphTextGap
                                         : Tokens.spotlightTextInset
 
-    Rectangle {   // 0.5pt rim: grey at the top, fainter and lighter at the bottom (fill sits 1px inside it)
-        anchors.fill: parent
-        radius: height / 2
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, Tokens.spotlightPillRimTopAlpha) }
-            GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, Tokens.spotlightPillRimBottomAlpha) }
-        }
-    }
-    Rectangle {
-        anchors { fill: parent; margins: 1 }
-        radius: height / 2
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(Tokens.spotlightPillTopGrey / 255, Tokens.spotlightPillTopGrey / 255, Tokens.spotlightPillTopGrey / 255, Tokens.reduceTransparency ? Tokens.spotlightReducedPillTopAlpha : Tokens.spotlightPillTopAlpha) }
-            GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, Tokens.reduceTransparency ? Tokens.spotlightReducedPillBottomAlpha : Tokens.spotlightPillBottomAlpha) }
-        }
-    }
+    property real soft: 0                  // 0..1: the text blurs away as the surface closes (PanelMotion.soft)
+    property bool showText: true
+
+    GlassPanel { anchors.fill: parent; kind: "pill"; radius: height / 2 }
     MouseArea { anchors.fill: parent; onPressed: input.forceActiveFocus() }
+
+    Item {
+    id: inner
+    anchors.fill: parent
+    opacity: pill.showText ? 1 : 0
+    layer.enabled: pill.soft > 0
+    layer.mipmap: true
+    layer.effect: SoftBlur { radius: pill.soft * Tokens.centerPanelBlurRadius }
 
     SFSymbol {
         id: lead
@@ -124,5 +120,6 @@ Item {
             name: "ellipsis"; pointSize: Tokens.spotlightEllipsisWidth * 24 / 17.5 / 1.25
             color: Qt.rgba(1, 1, 1, Tokens.spotlightEllipsisAlpha)
         }
+    }
     }
 }

@@ -33,6 +33,7 @@ class Jarvis : public QObject
     // {requestId, tool, command, title, cwd, preview, path, afterExternalContent}; empty = no sheet
     Q_PROPERTY(QVariantMap request READ request NOTIFY requestChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(QString conversation READ conversation NOTIFY changed)   // id of the exchange on the card, "" = none yet
     Q_PROPERTY(bool daemonRunning READ daemonRunning NOTIFY daemonRunningChanged)
     // Push-to-talk (Opt+Space, IDEA.md 7.2): idle | listening | transcribing | heard (transcript shown, answer
     // coming) | unavailable (voiceText says what to install) | error
@@ -64,6 +65,7 @@ public:
     QVariantMap request() const { return m_request; }
     bool busy() const { return m_phase == u"thinking" || m_phase == u"streaming" || m_phase == u"confirm"; }
     bool daemonRunning() const { return m_daemonRunning; }
+    QString conversation() const { return m_conversation; }
 
     // Menu bar button / Spotlight hand-off: show the card; a finished exchange starts fresh.
     Q_INVOKABLE void openCard();
@@ -72,6 +74,7 @@ public:
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void undo(const QString &undoId);
     Q_INVOKABLE void reset();                  // new conversation
+    Q_INVOKABLE void openInApp();              // the Jarvis app, on this conversation
     Q_INVOKABLE void openSettings();           // System Settings > Jarvis (sign in with Claude / API key)
 
     QString voiceState() const { return m_voiceState; }
