@@ -112,7 +112,16 @@ bool ShelfGenieEffect::isActive() const
 
 void ShelfGenieEffect::target(EffectWindow *w, G::Rect &icon, G::Edge &edge) const
 {
-    const RectF ig = w->iconGeometry();
+    RectF ig = w->iconGeometry();
+    // Dev hook (tools/dev genie comparison): force the tile, e.g. the one in the macOS reference recording.
+    static const QList<double> forced = [] {
+        QList<double> v;
+        for (const QString &p : qEnvironmentVariable("SHELF_GENIE_ICON").split(u',', Qt::SkipEmptyParts))
+            v << p.toDouble();
+        return v.size() == 4 ? v : QList<double>{};
+    }();
+    if (!forced.isEmpty())
+        ig = RectF(QRectF(forced[0], forced[1], forced[2], forced[3]));
     QPointF c;
     if (ig.isValid() && ig.width() > 0 && ig.height() > 0) {
         icon = {ig.x(), ig.y(), ig.width(), ig.height()};
