@@ -9,7 +9,7 @@
 
 using namespace Qt::StringLiterals;
 
-namespace preview {
+namespace shelfui {
 
 static QByteArray symbolSvg(const QString &name)
 {
@@ -49,4 +49,4 @@ QPixmap symbolPixmap(const QString &name, const QColor &color, int size, qreal d
     return pm;
 }
 
-} // namespace preview
+} // namespace shelfui

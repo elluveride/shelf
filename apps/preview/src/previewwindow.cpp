@@ -5,7 +5,7 @@
 #include "pagecanvas.h"
 #include "symbols.h"
 #include "theme.h"
-#include "windowshadow.h"
+#include "framelessshadow.h"
 
 #include <QActionGroup>
 #include <QApplication>
@@ -34,7 +34,7 @@
 #include <algorithm>
 
 using namespace Qt::StringLiterals;
-using namespace preview;
+using namespace shelfui;
 
 namespace {
 // Paints every background itself (the window is translucent and frameless): sidebar, toolbar band, Markup row,

@@ -1,0 +1,78 @@
+#pragma once
+// The text area: one widget for plain text (QPlainTextEdit copes with big files), one for rich text, one face for both.
+#include <QPlainTextEdit>
+#include <QTextEdit>
+#include <QWidget>
+
+class Document;
+
+class PlainEdit : public QPlainTextEdit
+{
+    Q_OBJECT
+public:
+    using QPlainTextEdit::QPlainTextEdit;
+protected:
+    void keyPressEvent(QKeyEvent *e) override;
+};
+
+// Takes in only what TextEdit can save: no pictures, no tables
+class RichEdit : public QTextEdit
+{
+    Q_OBJECT
+public:
+    using QTextEdit::QTextEdit;
+    void pasteMatchingStyle();
+protected:
+    bool canInsertFromMimeData(const QMimeData *source) const override;
+    void insertFromMimeData(const QMimeData *source) override;
+    QMimeData *createMimeDataFromSelection() const override;
+};
+
+class Editor : public QWidget
+{
+    Q_OBJECT
+public:
+    explicit Editor(QWidget *parent = nullptr);
+    void setDocument(Document *doc);
+    QAbstractScrollArea *area() const;
+    RichEdit *rich() const { return m_isRich ? m_rich : nullptr; }
+    PlainEdit *plain() const { return m_isRich ? nullptr : m_plain; }
+    QTextCursor cursor() const;
+    void setCursor(const QTextCursor &c);          // and scroll to it
+    void setReadOnly(bool on);
+    void setWrap(bool on);
+    bool wrap() const { return m_wrap; }
+    void setPlainSize(qreal px);
+    qreal plainSize() const { return m_size; }
+    void applyTheme();
+    void undo();
+    void redo();
+    void cut();
+    void copy();
+    void paste();
+    void pasteMatchingStyle();
+    void selectAll();
+
+    // find: marks every match in view
+    enum FindFlag { MatchCase = 1, WholeWords = 2, Backward = 4 };
+    void setHighlighted(const QString &text, int flags);
+    bool find(const QString &text, int flags, bool fromStart = false);
+    int replaceAll(const QString &text, const QString &with, int flags);
+
+Q_SIGNALS:
+    void cursorMoved();
+    void editRefused();                            // typing in a locked document
+
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override;
+
+private:
+    void markMatches();
+    Document *m_doc = nullptr;
+    PlainEdit *m_plain;
+    RichEdit *m_rich;
+    bool m_isRich = false, m_wrap = true, m_readOnly = false;
+    qreal m_size;
+    QString m_find;
+    int m_findFlags = 0;
+};

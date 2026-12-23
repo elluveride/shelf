@@ -436,6 +436,7 @@ def gen_cpp(t: dict, colors: dict) -> str:
           f"inline constexpr int motionQuicklookOutMs = {int(t['motion']['quicklookOutMs'])};",
           f"inline constexpr float motionQuicklookFade = {cf(t['motion']['quicklookFade'])};",
           f"inline constexpr const char *fontFamilyText = \"{t['typography'].get('familyText', t['typography']['family'])}\";",
+          f"inline constexpr const char *fontFamilyMono = \"{t['typography']['familyMono']}\";",
           ""]
     # metrics groups marked "$cpp": true (app layouts drawn in C++, e.g. Preview) -> <group>_<key>
     for group, node in t["metrics"].items():

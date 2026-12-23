@@ -29,6 +29,6 @@ bool openFromArguments(PreviewWindow &window, const QStringList &arguments, QStr
     const QString text = QObject::tr("The file “%1” couldn’t be opened.").arg(name);
     if (error)
         *error = text + u' ' + reason;
-    preview::Alert::show(&window, text, QFileInfo::exists(path) ? reason : QObject::tr("It doesn’t exist."));
+    shelfui::Alert::show(&window, text, QFileInfo::exists(path) ? reason : QObject::tr("It doesn’t exist."));
     return false;
 }

@@ -3,9 +3,14 @@
 
 #include <QColor>
 #include <QFont>
+#include <QKeySequence>
+#include <QList>
+
+class QMenu;
+class QWidget;
 
 // Preview's palette, all from design/tokens.json (color.preview, label, separator, accent) via shelf_tokens.h.
-namespace preview {
+namespace shelfui {
 namespace t = shelf::tokens;
 
 inline QColor qc(const t::Rgba &c) { return QColor(c.r, c.g, c.b, qRound(c.a * 255)); }
@@ -24,8 +29,14 @@ const Theme &theme();
 void setDarkTheme(bool dark);
 // SF Pro Text (tokens fontFamilyText) at a point size; 1 pt = 1 logical px like the rest of Shelf.
 QFont uiFont(qreal pointSize, int weight);
+// Scroll bars and pop-up menus of the widget apps, in macOS's shape instead of the platform style's
+QString scrollBarCss();
+void styleMenu(QMenu *menu);
+QMenu *newMenu(QWidget *parent, const QString &title = {});
+// "Shift+S" -> Ctrl+Shift+S and Meta+Shift+S: keyd sends only the common Cmd chords as Ctrl, the others arrive as Meta
+QList<QKeySequence> cmd(const QString &key);
 // Markup colours offered by the colour menus: the accent presets plus black and white.
 struct NamedColor { QString name; QColor color; };
 QVector<NamedColor> markupPalette();
 QVector<NamedColor> highlightPalette();
-} // namespace preview
+} // namespace shelfui

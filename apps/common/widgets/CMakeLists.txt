@@ -1,0 +1,16 @@
+# What Shelf's Qt Widgets apps share (Preview, TextEdit, Archive Utility): palette and fonts from the design tokens,
+# SF symbols, Golden Gate alerts (buttons, password field) and the KWin shadow of frameless windows.
+find_package(Qt6 REQUIRED COMPONENTS Widgets Svg)
+find_package(KF6WindowSystem QUIET)
+qt_add_library(shelfwidgets STATIC
+    theme.h theme.cpp symbols.h symbols.cpp alert.h alert.cpp framelessshadow.h framelessshadow.cpp)
+add_dependencies(shelfwidgets shelf_tokens)
+target_include_directories(shelfwidgets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${SHELF_GEN_DIR}/cpp)
+target_link_libraries(shelfwidgets PUBLIC Qt6::Widgets Qt6::Svg)
+# ShelfKit's FOSS SF Symbol stand-ins, at the same resource path ShelfKit uses (:/shelfkit/symbols/<name>.svg)
+file(GLOB WIDGET_SYMBOLS ${CMAKE_SOURCE_DIR}/shelfkit/symbols/*.svg)
+qt_add_resources(shelfwidgets "widget_symbols" PREFIX /shelfkit BASE ${CMAKE_SOURCE_DIR}/shelfkit FILES ${WIDGET_SYMBOLS})
+if(KF6WindowSystem_FOUND)
+    target_link_libraries(shelfwidgets PRIVATE KF6::WindowSystem)
+    target_compile_definitions(shelfwidgets PRIVATE SHELF_HAVE_KWINDOWSHADOW=1)
+endif()

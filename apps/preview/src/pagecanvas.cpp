@@ -11,7 +11,7 @@
 #include <cmath>
 
 using namespace Qt::StringLiterals;
-using namespace preview;
+using namespace shelfui;
 
 PageCanvas::PageCanvas(Document &doc, QWidget *parent)
     : QLabel(parent), m_doc(doc), m_stroke(Annotation::defaultStroke()), m_fill(Qt::transparent),

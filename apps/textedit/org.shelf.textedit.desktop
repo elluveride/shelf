@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=TextEdit
+GenericName=Text Editor
+Comment=Write and edit plain and rich text
+Exec=shelf-textedit %F
+TryExec=shelf-textedit
+Icon=shelf-textedit
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.shelf.textedit
+Categories=Qt;Utility;TextEditor;
+Keywords=text;editor;notes;rtf;txt;
+MimeType=text/plain;text/rtf;application/rtf;text/markdown;text/x-log;text/x-readme;application/json;application/x-yaml;application/toml;application/x-shellscript;

@@ -1,12 +1,13 @@
 #include "theme.h"
 
 #include <QGuiApplication>
+#include <QMenu>
 #include <QPalette>
 #include <QStyleHints>
 
 using namespace Qt::StringLiterals;
 
-namespace preview {
+namespace shelfui {
 
 #define PV(name) (dark ? qc(t::name##_dark) : qc(t::name##_light))
 Theme makeTheme(bool dark)
@@ -62,6 +63,52 @@ QFont uiFont(qreal pointSize, int weight)
     return f;
 }
 
+QString scrollBarCss()
+{
+    QColor handle = theme().label;
+    handle.setAlphaF(0.35f);
+    return u"QScrollBar:vertical { background: transparent; width: 10px; margin: 0; border: none; }"
+            "QScrollBar:horizontal { background: transparent; height: 10px; margin: 0; border: none; }"
+            "QScrollBar::handle { background: %1; border-radius: 3px; margin: 2px; }"
+            "QScrollBar::handle:vertical { min-height: 24px; } QScrollBar::handle:horizontal { min-width: 24px; }"
+            "QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; border: none; background: none; }"
+            "QScrollBar::add-page, QScrollBar::sub-page { background: none; }"
+            "QAbstractScrollArea::corner { background: transparent; }"_s.arg(handle.name(QColor::HexArgb));
+}
+
+void styleMenu(QMenu *menu)
+{
+    menu->setWindowFlag(Qt::FramelessWindowHint);
+    menu->setWindowFlag(Qt::NoDropShadowWindowHint);
+    menu->setAttribute(Qt::WA_TranslucentBackground);
+    menu->setFont(uiFont(13, QFont::Normal));
+    const auto apply = [menu] {
+        const Theme &th = theme();
+        const auto c = [](const QColor &x) { return x.name(QColor::HexArgb); };
+        menu->setStyleSheet(u"QMenu { background: %1; border: 1px solid %2; border-radius: %3px; padding: 5px; color: %4; }"
+                             "QMenu::item { padding: 3px 24px 3px 20px; border-radius: 5px; }"
+                             "QMenu::item:selected { background: %5; color: white; }"
+                             "QMenu::item:disabled { color: %6; background: transparent; }"
+                             "QMenu::separator { height: 1px; margin: 5px 10px; background: %2; }"_s
+                                .arg(c(th.dark ? QColor(qc(t::portalDialog_background_dark)) : QColor(qc(t::portalDialog_background_light))), c(th.separator))
+                                .arg(int(t::menuRadius))
+                                .arg(c(th.label), c(th.accent), c(th.tertiaryLabel)));
+    };
+    QObject::connect(menu, &QMenu::aboutToShow, menu, apply);
+}
+
+QMenu *newMenu(QWidget *parent, const QString &title)
+{
+    auto *m = new QMenu(title, parent);
+    styleMenu(m);
+    return m;
+}
+
+QList<QKeySequence> cmd(const QString &key)
+{
+    return {QKeySequence(u"Ctrl+"_s + key), QKeySequence(u"Meta+"_s + key)};
+}
+
 QVector<NamedColor> markupPalette()
 {
     QVector<NamedColor> out{
@@ -84,4 +131,4 @@ QVector<NamedColor> highlightPalette()
             {u"Purple"_s, qc(t::accent_presets_purple_light)}};
 }
 
-} // namespace preview
+} // namespace shelfui
