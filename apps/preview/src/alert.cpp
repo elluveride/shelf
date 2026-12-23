@@ -64,7 +64,9 @@ Alert::Alert(const QString &title, const QString &info, QWidget *parent)
 
     const int side = int(t::portalDialog_iconSize);
     auto *icon = new QLabel;
-    const QString art = QStandardPaths::locate(QStandardPaths::GenericDataLocation, u"shelf/apple-assets/raw/icons/preview.png"_s);
+    QString art = QStandardPaths::locate(QStandardPaths::GenericDataLocation, u"shelf/icons/256/preview.png"_s);
+    if (art.isEmpty())
+        art = QStandardPaths::locate(QStandardPaths::GenericDataLocation, u"shelf/apple-assets/raw/icons/preview.png"_s);
     const QIcon picture = art.isEmpty() ? QIcon::fromTheme(u"org.shelf.preview"_s, QIcon::fromTheme(u"image-viewer"_s)) : QIcon(art);
     icon->setPixmap(picture.pixmap(QSize(side, side), devicePixelRatioF()));
     icon->setFixedSize(side + inset, side);

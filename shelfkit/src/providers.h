@@ -17,16 +17,24 @@ public:
     static QByteArray symbolSvg(const QString &name); // exposed for tests
 };
 
-// image://appicon/<name>  : Shelf app icon from the asset pack's icon theme, then placeholders, then the
-// freedesktop icon theme (third-party apps), then a generic app icon.
-class AppIconProvider : public QQuickImageProvider
+// image://appicon/<name>?dark=1&full=1  : the icon of an app, folder or place (icons.h). `full`: folder art fills its
+// cell (Finder's grid) instead of sitting on the app icon grid.
+class SHELFKIT_EXPORT AppIconProvider : public QQuickImageProvider
 {
 public:
     AppIconProvider();
     QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override;
 };
 
-// Registers both providers on an engine. Every Shelf process calls this once.
+// image://docicon/<type>/<LABEL>  : a document sheet with its type's symbol; get the URL from AssetPaths.docIcon().
+class SHELFKIT_EXPORT DocIconProvider : public QQuickImageProvider
+{
+public:
+    DocIconProvider();
+    QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override;
+};
+
+// Registers the providers on an engine. Every Shelf process calls this once.
 SHELFKIT_EXPORT void registerImageProviders(QQmlEngine *engine);
 
 } // namespace ShelfKit

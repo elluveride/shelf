@@ -1,4 +1,5 @@
 #include "foldermodel.h"
+#include "icons.h"
 #include "apps.h"
 #include "finderutil.h"
 
@@ -57,13 +58,14 @@ QHash<int, QByteArray> FolderModel::roleNames() const
     return {{NameRole, "name"}, {UrlRole, "url"}, {PathRole, "path"}, {IsDirRole, "isDir"}, {SizeRole, "size"},
             {SizeTextRole, "sizeText"}, {ModifiedRole, "modified"}, {ModifiedTextRole, "modifiedText"},
             {KindRole, "kind"}, {MimeRole, "mime"}, {IconNameRole, "iconName"}, {ThumbableRole, "thumbable"},
-            {DepthRole, "depth"}, {ExpandedRole, "expanded"}, {AppIdRole, "appId"}, {AppIconRole, "appIcon"},
+            {DepthRole, "depth"}, {ExpandedRole, "expanded"}, {AppIdRole, "appId"}, {AppIconRole, "appIcon"}, {IsLinkRole, "isLink"},
             {HiddenRole, "hidden"}, {ExtensionRole, "extension"}, {TargetUrlRole, "targetUrl"}};
 }
 
 static bool thumbable(const QString &mime)
 {
-    return mime.startsWith(u"image/") || mime == u"application/pdf" || mime.startsWith(u"video/");
+    return mime.startsWith(u"image/") || mime == u"application/pdf" || mime.startsWith(u"video/")
+        || mime == u"application/epub+zip" || mime.startsWith(u"application/vnd.comicbook") || mime == u"application/x-krita";
 }
 
 QVariant FolderModel::data(const QModelIndex &index, int role) const
@@ -112,7 +114,12 @@ QVariant FolderModel::data(const QModelIndex &index, int role) const
     case AppIdRole:
         return e.appId;
     case AppIconRole:
+        // a launcher (.desktop file) shows its app's icon
+        if (e.appIcon.isEmpty() && !app && e.name.endsWith(u".desktop") && !it.isDir() && it.isLocalFile())
+            e.appIcon = ShelfKit::Icons::forDesktopFile(it.localPath());
         return e.appIcon;
+    case IsLinkRole:
+        return !app && it.isLink();
     case HiddenRole:
         return !app && it.isHidden();
     case ExtensionRole: {

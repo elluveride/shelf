@@ -14,7 +14,6 @@
 #include <QQuickWindow>
 #include <KWindowSystem>
 
-#include "docicon.h"
 #include "menuexport.h"
 #include "providers.h"
 #include "thumbnails.h"
@@ -170,7 +169,6 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     ShelfKit::registerImageProviders(&engine);
     engine.addImageProvider(u"thumb"_s, new ThumbnailProvider);
-    engine.addImageProvider(u"docicon"_s, new DocIconProvider);
     ShadowHelper shadow;
     engine.rootContext()->setContextProperty(u"Shadow"_s, &shadow);
     engine.rootContext()->setContextProperty(u"initialLocation"_s, location);

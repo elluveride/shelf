@@ -19,9 +19,6 @@ foreach(f ${FINDER_QML})
     set_source_files_properties(${file} PROPERTIES QT_RESOURCE_ALIAS ${f}.qml)
     list(APPEND FINDER_QML_FILES ${file})
 endforeach()
-# the Dock's document icon (sheet + folded corner + extension), shared rather than copied
-set(FINDER_SHARED_QML ${CMAKE_SOURCE_DIR}/shell/dock/DocIcon.qml)
-set_source_files_properties(${FINDER_SHARED_QML} PROPERTIES QT_RESOURCE_ALIAS DocIcon.qml)
 
 set(FINDER_CORE_SOURCES
     src/finderutil.h src/finderutil.cpp
@@ -39,11 +36,10 @@ set_target_properties(shelffinder PROPERTIES POSITION_INDEPENDENT_CODE ON)
 qt_add_qml_module(shelffinder
     URI ShelfFinder
     VERSION 1.0
-    QML_FILES ${FINDER_QML_FILES} ${FINDER_SHARED_QML}
+    QML_FILES ${FINDER_QML_FILES}
     SOURCES
         ${FINDER_CORE_SOURCES}
         src/thumbnails.h src/thumbnails.cpp
-        src/docicon.h src/docicon.cpp
         ${CMAKE_SOURCE_DIR}/shelfkit/src/windowshadow.h ${CMAKE_SOURCE_DIR}/shelfkit/src/windowshadow.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/settings.h ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.h ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.cpp
@@ -90,7 +86,7 @@ if(BUILD_TESTING)
     add_executable(tst_finder tests/tst_finder.cpp ${FINDER_CORE_SOURCES})
     target_include_directories(tst_finder PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
     set_target_properties(tst_finder PROPERTIES AUTOMOC ON)
-    target_link_libraries(tst_finder PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus KF6::KIOCore KF6::KIOGui KF6::Solid
+    target_link_libraries(tst_finder PRIVATE shelfkit Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus KF6::KIOCore KF6::KIOGui KF6::Solid
                       KF6::WindowSystem KF6::Archive KF6::Service finder-menu)
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         target_compile_options(tst_finder PRIVATE -mno-direct-extern-access)

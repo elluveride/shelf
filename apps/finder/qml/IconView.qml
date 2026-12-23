@@ -42,6 +42,8 @@ GridView {
         required property string path
         required property string mime
         required property string appIcon
+        required property string iconName
+        required property bool isLink
         required property string targetUrl
         required property bool isDir
         required property bool thumbable
@@ -65,7 +67,7 @@ GridView {
             anchors.centerIn: tile
             size: grid.browser.iconSize
             dpr: grid.dpr
-            url: cell.url; name: cell.name; path: cell.path; mime: cell.mime; appIcon: cell.appIcon
+            url: cell.url; name: cell.name; path: cell.path; mime: cell.mime; appIcon: cell.appIcon; iconName: cell.iconName; isLink: cell.isLink
             isDir: cell.isDir; thumbable: cell.thumbable
         }
         Rectangle {   // selection pill behind the name
@@ -114,7 +116,7 @@ GridView {
             drag.target: grid.browser.scheme === "applications" || cell.editing ? null : dragProxy
             drag.threshold: 6
             visible: !grid.browser.dragging   // lets go of the press (enabled: false doesn't)
-            drag.onActiveChanged: if (drag.active) grid.browser.startDrag(grid.browser.dragUris(cell.url), grid.browser.dragImage(cell.name, cell.isDir, cell.appIcon))
+            drag.onActiveChanged: if (drag.active) grid.browser.startDrag(grid.browser.dragUris(cell.url), grid.browser.dragImage(cell.name, cell.isDir, cell.appIcon, cell.path, cell.mime))
             property bool collapse: false   // plain click on an already selected item: select just it on release
             onPressed: (m) => {
                 grid.forceActiveFocus()

@@ -1,4 +1,5 @@
 #include "assetpaths.h"
+#include "icons.h"
 
 #include <QSettings>
 
@@ -19,9 +20,19 @@ static QString envOr(const char *var, const QString &fallback)
 AssetPaths::AssetPaths(QObject *parent)
     : QObject(parent)
 {
-    const QString data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-    m_root = envOr("SHELF_ASSETS", data + QStringLiteral("/shelf/apple-assets"));
-    m_placeholders = envOr("SHELF_PLACEHOLDERS", data + QStringLiteral("/shelf/placeholders"));
+    m_root = packDir();
+    m_placeholders = placeholdersDir();
+    connect(ShelfKit::IconWatcher::instance(), &ShelfKit::IconWatcher::changed, this, &AssetPaths::iconsChanged);
+}
+
+QString AssetPaths::packDir()
+{
+    return envOr("SHELF_ASSETS", QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/shelf/apple-assets"));
+}
+
+QString AssetPaths::placeholdersDir()
+{
+    return envOr("SHELF_PLACEHOLDERS", QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/shelf/placeholders"));
 }
 
 bool AssetPaths::packPresent() const
@@ -106,20 +117,36 @@ QVariantList AssetPaths::wallpapers() const
     return out;
 }
 
-QString AssetPaths::appIconFile(const QString &name, int size) const
+QUrl AssetPaths::icon(const QString &name, bool dark, bool fullCell) const
 {
-    // shelf-assets writes icons/Shelf/<s>x<s>/apps/shelf-<name>.png; pick the smallest size >= requested.
-    const QString theme = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/icons/Shelf/");
-    for (int s : {16, 22, 24, 32, 48, 64, 128, 256, 512, 1024}) {
-        if (s < size && s != 1024)
-            continue;
-        const QString f = theme + QStringLiteral("%1x%1/apps/shelf-%2.png").arg(s).arg(name);
-        if (QFileInfo::exists(f))
-            return f;
-    }
-    const QString ph = m_placeholders + QStringLiteral("/icons/") + name + QStringLiteral(".png");
-    return QFileInfo::exists(ph) ? ph : QString();
+    if (name.isEmpty())
+        return {};
+    QString url = QStringLiteral("image://appicon/") + QString::fromLatin1(QUrl::toPercentEncoding(name, "/"));
+    QStringList q;
+    if (dark)
+        q << QStringLiteral("dark=1");
+    if (fullCell)
+        q << QStringLiteral("full=1");
+    if (const int r = iconRevision(); r > 0)
+        q << QStringLiteral("r=%1").arg(r);
+    return QUrl(q.isEmpty() ? url : url + u'?' + q.join(u'&'));
 }
+
+QUrl AssetPaths::docIcon(const QString &fileName, const QString &mime, bool label) const
+{
+    return QUrl(QStringLiteral("image://docicon/") + ShelfKit::Icons::docKey(fileName, mime, label));
+}
+
+QString AssetPaths::docIconName(const QString &fileName, const QString &mime) const
+{
+    return QStringLiteral("document:") + ShelfKit::Icons::docKey(fileName, mime, false);
+}
+
+QString AssetPaths::folderIcon(const QString &path, const QString &iconName) const { return ShelfKit::Icons::forFolder(path, iconName); }
+QString AssetPaths::appIcon(const QString &desktopId, const QString &iconName) const { return ShelfKit::Icons::forApp(desktopId, iconName); }
+QString AssetPaths::desktopFileIcon(const QString &path) const { return ShelfKit::Icons::forDesktopFile(path); }
+bool AssetPaths::hasIcon(const QString &name) const { return ShelfKit::Icons::look(name).source != ShelfKit::Icons::Source::Letter; }
+int AssetPaths::iconRevision() const { return ShelfKit::IconWatcher::instance()->revision(); }
 
 QUrl AssetPaths::sound(const QString &id) const
 {

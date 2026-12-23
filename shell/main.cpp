@@ -533,7 +533,7 @@ int main(int argc, char *argv[])
         auto *settings = ShellSettings::create(nullptr, nullptr);
         auto *apps = engine.singletonInstance<AppsModel *>(u"ShelfShell"_s, u"AppsModel"_s);
         auto icon = [&engine, apps](const QString &appIcon) -> QImage {
-            const QString name = apps ? apps->get(appIcon).value(u"icon"_s).toString() : QString();
+            const QString name = apps ? apps->senderIcon(appIcon, {}) : QString();
             auto *provider = static_cast<QQuickImageProvider *>(engine.imageProvider(u"appicon"_s));
             return provider ? provider->requestImage(name.isEmpty() ? appIcon : name, nullptr, QSize(96, 96)) : QImage();
         };

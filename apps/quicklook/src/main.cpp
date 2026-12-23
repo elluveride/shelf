@@ -22,7 +22,6 @@
 #include <KIO/PreviewJob>
 #endif
 
-#include "docicon.h"
 #include "providers.h"
 #include "quicklook.h"
 #include "windowshadow.h"
@@ -121,7 +120,6 @@ int main(int argc, char *argv[])
 
     QQmlApplicationEngine engine;
     ShelfKit::registerImageProviders(&engine);
-    engine.addImageProvider(u"docicon"_s, new DocIconProvider);   // Finder's document icon
 #ifdef SHELF_QL_HAVE_KIO
     engine.addImageProvider(u"qlthumb"_s, new ThumbProvider);
 #endif

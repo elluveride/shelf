@@ -5,7 +5,6 @@
 #include <QQmlContext>
 #include <QQuickWindow>
 
-#include "docicon.h"
 #include "panelrequest.h"
 #include "providers.h"
 #include "thumbnails.h"
@@ -30,7 +29,6 @@ bool QmlPanelHost::load()
     m_engine = new QQmlApplicationEngine;
     ShelfKit::registerImageProviders(m_engine);
     m_engine->addImageProvider(u"thumb"_s, new ThumbnailProvider);
-    m_engine->addImageProvider(u"docicon"_s, new DocIconProvider);
     m_engine->loadFromModule(u"ShelfPortal"_s, u"PortalApp"_s);
     if (m_engine->rootObjects().isEmpty())
         return false;

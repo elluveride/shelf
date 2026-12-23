@@ -92,8 +92,10 @@ if [ "$SRC_IN" != "$DEST" ]; then
     mv "$DEST" "$DEST.bak-$TS"
     warn "An existing $DEST was moved to $DEST.bak-$TS (nothing deleted)."
   fi
-  rsync -a --delete --exclude /build/ --exclude '/packaging/arch/*/src/' --exclude '/packaging/arch/*/pkg/' \
-        --exclude '*.pkg.tar.zst' --exclude /apple-assets/ "$SRC_IN/" "$DEST/"
+  # of the asset pack only what the build puts into the packages (icons, symbols); the rest is imported further down
+  rsync -a --delete --include /apple-assets/ --include '/apple-assets/icons/***' --include '/apple-assets/symbols/***' \
+        --exclude '/apple-assets/*' --exclude /build/ --exclude '/packaging/arch/*/src/' --exclude '/packaging/arch/*/pkg/' \
+        --exclude '*.pkg.tar.zst' "$SRC_IN/" "$DEST/"
   touch "$DEST/.shelf-install-copy"
 fi
 # Copies via FAT32 USB sticks lose executable bits: restore them from git's index, or by file type without git.

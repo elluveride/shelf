@@ -1,4 +1,5 @@
 #include "apps.h"
+#include "icons.h"
 #include <KWaylandExtras>
 #include <QEvent>
 #include <QGuiApplication>
@@ -118,12 +119,12 @@ std::optional<AppEntry> AppsModel::parseDesktopFile(const QString &path, const Q
     e.name = localized(g, QStringLiteral("Name"));
     e.genericName = localized(g, QStringLiteral("GenericName"));
     e.comment = localized(g, QStringLiteral("Comment"));
-    e.icon = g.value(QStringLiteral("Icon"));
     e.exec = g.value(QStringLiteral("Exec"));
     e.categories = g.value(QStringLiteral("Categories")).split(u';', Qt::SkipEmptyParts);
     e.keywords = localized(g, QStringLiteral("Keywords")).split(u';', Qt::SkipEmptyParts);
     e.terminal = g.value(QStringLiteral("Terminal")) == u"true";
     e.wmClass = g.value(QStringLiteral("StartupWMClass"));
+    e.icon = ShelfKit::Icons::forApp(id, g.value(QStringLiteral("Icon")), e.wmClass);
     return e;
 }
 
@@ -365,6 +366,33 @@ QVariantMap AppsModel::windowApp(const QString &appId) const
     if (const AppEntry *e = matchAppId(m_hiddenApps, appId))
         return {{QStringLiteral("name"), e->name}, {QStringLiteral("icon"), e->icon}};
     return {};
+}
+
+QString AppsModel::senderIcon(const QString &icon, const QString &name) const
+{
+    using ShelfKit::Icons;
+    const auto entry = [this](const QString &id) {
+        const AppEntry *e = matchAppId(m_apps, id);
+        return e ? e : matchAppId(m_hiddenApps, id);
+    };
+    const bool plain = icon.isEmpty() || icon.startsWith(u"dialog-");   // no icon, or only "information"/"warning"
+    if (!plain) {
+        if (const AppEntry *e = entry(icon))
+            return e->icon;
+        if (Icons::look(icon).source != Icons::Source::Letter)
+            return icon;
+    }
+    if (!name.isEmpty()) {
+        for (const QList<AppEntry> &list : {m_apps, m_hiddenApps})
+            for (const AppEntry &e : list)
+                if (e.name.compare(name, Qt::CaseInsensitive) == 0)
+                    return e.icon;
+        if (const AppEntry *e = entry(name))
+            return e->icon;
+        if (Icons::look(name).source != Icons::Source::Letter)
+            return name;
+    }
+    return !icon.isEmpty() ? icon : name;
 }
 
 QString AppsModel::desktopFileForAppId(const QString &appId) const

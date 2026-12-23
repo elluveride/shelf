@@ -1,0 +1,245 @@
+# Shelf icon pack
+
+1024 px PNGs on Apple's icon grid (824 px body), light as `<id>.png`, macOS's Dark icon style as `<id>-dark.png`. A file here wins over
+`../collected`. `shelfkit/icons/icon-map.json` says which desktop ids, icon names and WM classes use which file; the build scales them
+to /usr/share/shelf/icons (tools/build-icons.py). Apple artwork and community icons: private repo only. No logins were used.
+
+- airport-utility | github zagnut531/macOS-27-Icons "Beta 5/Utilities/AirPort Utility.png" (genuine macOS 27 export)
+- airport-utility-dark | drawn from airport-utility.png by tools/dev/darken-icon.py
+- Alacritty | macosicons.com "Alacritty" by Michael Harding (id UcDQMJkqVL)
+- app.zen_browser.zen | macosicons.com "Zen Browser White" by randomchicken55 (id 4arSLPo8F9)
+- app.zen_browser.zen-dark | macosicons.com "Zen Browser" by thopas (id m4Jdjjujy7)
+- archive-utility-dark | drawn from archive-utility.png by tools/dev/darken-icon.py --swap
+- audio-midi-setup | github zagnut531/macOS-27-Icons "Beta 5/Utilities/Audio MIDI Setup.png" (genuine macOS 27 export)
+- automator | github zagnut531/macOS-27-Icons "27.2/Automator.png" (genuine macOS 27 export)
+- automator-dark | drawn from automator.png by tools/dev/darken-icon.py
+- batteries | github zagnut531/macOS-27-Icons "Beta 5/CoreServices/Batteries.png" (genuine macOS 27 export)
+- batteries-dark | drawn from batteries.png by tools/dev/darken-icon.py --swap
+- blender | macosicons.com "Blender (Default)" by designer (id 7mqibFrYfV)
+- blender-dark | macosicons.com "Blender 27" by neon (id ROejHl4M5N)
+- bluetooth-file-exchange | github zagnut531/macOS-27-Icons "Beta 5/Utilities/Bluetooth File Exchange.png" (genuine macOS 27 export)
+- bluetooth-file-exchange-dark | drawn from bluetooth-file-exchange.png by tools/dev/darken-icon.py --swap
+- books | github zagnut531/macOS-27-Icons "Beta 5/Books.png" (genuine macOS 27 export)
+- books-dark | drawn from books.png by tools/dev/darken-icon.py --swap
+- brave-browser | macosicons.com "Brave Browser (Light v1) - macOS 27" by divisionseven (id eOTmhqPCTy)
+- brave-browser-dark | macosicons.com "Brave Browser (ClearDark v1) - macOS 27" by divisionseven (id BdEFySGdIf)
+- calculator-dark | drawn from ../collected/calculator.png by tools/dev/darken-icon.py, background deepened
+- calendar | github zagnut531/macOS-27-Icons "Beta 5/Calendar.png" (genuine macOS 27 export)
+- calendar-dark | macosicons.com "Calendar (Pure Dark)" by Justanotherguy (id moUYh2LcOG)
+- calibre-gui | macosicons.com "Calibre (Liquid Glass)" by crowmium (id sYU2kdL7yE)
+- calibre-gui-dark | macosicons.com "Calibre (Liquid Glass, Dark Mode)" by crowmium (id 6d9dhde6dr)
+- chess | github zagnut531/macOS-27-Icons "Beta 5/Chess.png" (genuine macOS 27 export)
+- chromium | macosicons.com "Chromium (Default) (macOS 26.2+)" by designer_26.2 (id A3m0gAwZ47)
+- chromium-dark | macosicons.com "Chromium (Clear Dark) (macOS 26.2+)" by designer_26.2 (id fqMlo75kfX)
+- claude-desktop | macosicons.com "Claude macOS 27" by someone_846 (id lT8J5rDrH3)
+- claude-desktop-dark | macosicons.com "Claude Dark macOS 27" by someone_846 (id lTabqJ5TYQ)
+- clock | github zagnut531/macOS-27-Icons "Beta 5/Clock.png" (genuine macOS 27 export)
+- clock-dark | drawn from clock.png by tools/dev/darken-icon.py
+- cmake-gui | macosicons.com "CMake" by yug (id Di7zUy2kBg)
+- cmake-gui-dark | drawn from cmake-gui.png by tools/dev/darken-icon.py
+- colorsync-utility | github zagnut531/macOS-27-Icons "Beta 5/Utilities/ColorSync Utility.png" (genuine macOS 27 export)
+- com.bitwarden.desktop | macosicons.com "Bitwarden (Liquid Glass)" by trust (id zboXNrVJJw)
+- com.bitwarden.desktop-dark | macosicons.com "Bitwarden Dark (Liquid Glass)" by trust (id NW4P8ycAp6)
+- com.epicgames.launcher | macosicons.com "Epic Games" by epicdude2121 (id e26yHj0uEh)
+- com.epicgames.launcher-dark | macosicons.com "Epic Games Launcher (macOS 27)" by doremifasolucas (id OvuE4dOj7y)
+- com.heroicgameslauncher.hgl | macosicons.com "Heroic (Liquid Glass)" by e536h (id czsZYQdSyP)
+- com.heroicgameslauncher.hgl-dark | macosicons.com "Heroic Games" by Sarlacc (id YW4pGQBou8) (scaled 0.87 onto the icon grid)
+- com.libretro.RetroArch | macosicons.com "RetroArch" by sklc (id VMRrW1clKC)
+- com.libretro.RetroArch-dark | macosicons.com "(OLD) RetroArch – macOS 26" by jumpmanfr (id roCmE65dnU)
+- com.mitchellh.ghostty | macosicons.com "Ghostty Light (Full) - macOS 27" by divisionseven (id Ll0yqvJc3c)
+- com.mitchellh.ghostty-dark | macosicons.com "Ghostty Dark (Full) - macOS 27" by divisionseven (id Ho6gs86E59)
+- com.slack.Slack | macosicons.com "Slack" by macOSicons (id jbTbWBVEfV) (scaled 0.80 onto the icon grid)
+- com.slack.Slack-dark | macosicons.com "Slack" by florix (id WvK9Bjlerh)
+- computer | macosicons.com "iMac" by efcjimbo (id CU2Ej3RGBr)
+- contacts | github zagnut531/macOS-27-Icons "Beta 5/Contacts.png" (genuine macOS 27 export)
+- contacts-dark | drawn from contacts.png by tools/dev/darken-icon.py --outer
+- control-center | github zagnut531/macOS-27-Icons "Beta 3/CoreServices/Control Center.png" (genuine macOS 27 export)
+- control-center-dark | drawn from control-center.png by tools/dev/darken-icon.py
+- cursor | macosicons.com "Cursor" by macOSicons (id OQmvaUoteM) (scaled 0.80 onto the icon grid)
+- cursor-dark | macosicons.com "Cursor" by oleksandr (id 4isAl2yVd5)
+- desk-view | github zagnut531/macOS-27-Icons "Beta 5/CoreServices/Applications/Desk View.png" (genuine macOS 27 export)
+- desk-view-dark | drawn from desk-view.png by tools/dev/darken-icon.py
+- dev.zed.Zed | macosicons.com "Zed" by eldershi (id wgafyS8Bfo)
+- dev.zed.Zed-dark | macosicons.com "Zed (macOS 27)" by astrobound (id kJUpSEsZM2)
+- dictionary | github zagnut531/macOS-27-Icons "Beta 5/Dictionary.png" (genuine macOS 27 export)
+- dictionary-dark | drawn from dictionary.png by tools/dev/darken-icon.py --swap
+- digital-color-meter | github zagnut531/macOS-27-Icons "27.2/Digital Color Meter.png" (genuine macOS 27 export)
+- digital-color-meter-dark | drawn from digital-color-meter.png by tools/dev/darken-icon.py
+- directory-utility | github zagnut531/macOS-27-Icons "27.3/Directory Utility.png" (genuine macOS 27 export)
+- disk-utility-dark | drawn from disk-utility.png by tools/dev/darken-icon.py
+- dock | github zagnut531/macOS-27-Icons "Beta 5/CoreServices/Dock.png" (genuine macOS 27 export)
+- docker-desktop | macosicons.com "Docker" by astronocraft (id NuMb48SvCh)
+- docker-desktop-dark | macosicons.com "Docker Dark" by patrick44 (id qnveZfQ3Iv)
+- drive-external | macosicons.com "Aluminum External Drive, SSD, Icy Box (Liquid Glass)" by hectorlizard (id oXXYygJXva)
+- drive-internal | macosicons.com "Classic Hard Drive, Macintosh HD, Old HD (Liquid Glass)" by hectorlizard (id ze2TOnzu0p)
+- drive-optical | macosicons.com "CD" by zack (id eix6RK8oUP)
+- dvd-player | github zagnut531/macOS-27-Icons "Beta 5/CoreServices/Applications/DVD Player.png" (genuine macOS 27 export)
+- facetime | github zagnut531/macOS-27-Icons "Beta 5/FaceTime.png" (genuine macOS 27 export)
+- facetime-dark | drawn from facetime.png by tools/dev/darken-icon.py --swap
+- feedback-assistant | github zagnut531/macOS-27-Icons "Beta 5/CoreServices/Applications/Feedback Assistant.png" (genuine macOS 27 export)
+- feedback-assistant-dark | drawn from feedback-assistant.png by tools/dev/darken-icon.py --swap
+- filemerge | github zagnut531/macOS-27-Icons "Beta 5/Xcode/FileMerge.png" (genuine macOS 27 export)
+- filemerge-dark | drawn from filemerge.png by tools/dev/darken-icon.py
+- filezilla | macosicons.com "Filezilla" by iigiovanni (id CKEU11r04h)
+- filezilla-dark | macosicons.com "FileZilla (Default) (macOS 26.2+)" by designer_26.2 (id btRR0MaCip)
+- find-my | github zagnut531/macOS-27-Icons "Beta 5/Find My.png" (genuine macOS 27 export)
+- find-my-dark | drawn from find-my.png by tools/dev/darken-icon.py
+- folder-actions-setup | github zagnut531/macOS-27-Icons "Beta 5/CoreServices/Applications/Folder Actions Setup.png" (genuine macOS 27 export)
+- font-book-dark | drawn from font-book.png by tools/dev/darken-icon.py
+- fr.handbrake.ghb | macosicons.com "Handbrake" by roccobot (id HXmZjRJkmT)
+- fr.handbrake.ghb-dark | macosicons.com "Handbrake_Tahoe_Dark" by 5fushi (id GXFdibyb1I)
+- freeform | github zagnut531/macOS-27-Icons "Beta 5/Freeform.png" (genuine macOS 27 export)
+- games | github zagnut531/macOS-27-Icons "Beta 5/Games.png" (genuine macOS 27 export)
+- games-dark | drawn from games.png by tools/dev/darken-icon.py --swap
+- generic-app | macosicons.com "Generic App (macOS)" by Director David (id yedzBzRWH2)
+- generic-app-dark | drawn from generic-app.png by tools/dev/darken-icon.py
+- grapher | github zagnut531/macOS-27-Icons "Beta 5/Utilities/Grapher.png" (genuine macOS 27 export)
+- grapher-dark | drawn from grapher.png by tools/dev/darken-icon.py
+- hermes | Hermes' own icon-mac.png (installed app, /opt/hermes-agent)
+- hermes-dark | Hermes' own icon-dark.png, cut to Apple's icon shape
+- home | github zagnut531/macOS-27-Icons "Beta 5/Home.png" (genuine macOS 27 export)
+- home-dark | drawn from home.png by tools/dev/darken-icon.py
+- icloud | github zagnut531/macOS-27-Icons "Beta 5/CoreServices/iCloud+.png" (genuine macOS 27 export)
+- icloud-dark | drawn from icloud.png by tools/dev/darken-icon.py
+- im.riot.Riot | macosicons.com "Element" by kalenpw (id VuoP5XuBKG)
+- im.riot.Riot-dark | macosicons.com "Element" by brice_grewan (id cx0p3za80U)
+- image-capture | github zagnut531/macOS-27-Icons "Beta 5/Image Capture.png" (genuine macOS 27 export)
+- installer | github zagnut531/macOS-27-Icons "Beta 5/CoreServices/Installer.png" (genuine macOS 27 export)
+- installer-dark | drawn from installer.png by tools/dev/darken-icon.py
+- instruments | github zagnut531/macOS-27-Icons "Apple apps/Instruments.png" (genuine macOS 27 export)
+- io.gitlab.librewolf-community | macosicons.com "LibreWolf" by ijhonny101 (id FjIk5PvKRs)
+- io.gitlab.librewolf-community-dark | macosicons.com "LibreWolf Dark" by bob (id 7YsbnvyWkT) (scaled 0.94 onto the icon grid)
+- jarvis | github zagnut531/macOS-27-Icons "Beta 5/Siri.png" (genuine macOS 27 export)
+- jarvis-dark | macosicons.com "Siri" by thienkts (id RoKFRgIKUV)
+- keychain-access | github zagnut531/macOS-27-Icons "27.2/Keychain Access (beta 3).png" (genuine macOS 27 export)
+- kitty | macosicons.com "Kitty" by nickyy00 (id Ya9Fo8lAa5)
+- libreoffice-calc | macosicons.com "LibreOffice Calc (Glass)" by patrick-l (id oe6uRQjOOM)
+- libreoffice-calc-dark | drawn from libreoffice-calc.png by tools/dev/darken-icon.py --swap
+- libreoffice-draw | macosicons.com "LibreOffice Draw (Glass)" by patrick-l (id ZplLxnKMD3)
+- libreoffice-draw-dark | drawn from libreoffice-draw.png by tools/dev/darken-icon.py --swap
+- libreoffice-impress | macosicons.com "LibreOffice Impress (Glass)" by patrick-l (id 07OoIw3eMQ)
+- libreoffice-impress-dark | drawn from libreoffice-impress.png by tools/dev/darken-icon.py --swap
+- libreoffice-math | macosicons.com "LibreOffice Math (Glass)" by patrick-l (id Gs47aLDnle)
+- libreoffice-math-dark | drawn from libreoffice-math.png by tools/dev/darken-icon.py --swap
+- libreoffice-startcenter | macosicons.com "LibreOffice Tahoe" by mugs (id JqgaEDhCkD)
+- libreoffice-startcenter-dark | macosicons.com "LibreOffice" by gutmillz (id emFRAOnhkI) (scaled 0.95 onto the icon grid)
+- libreoffice-writer | macosicons.com "LibreOffice Writer (Glass)" by patrick-l (id AeWn0AKFP8)
+- libreoffice-writer-dark | drawn from libreoffice-writer.png by tools/dev/darken-icon.py --swap
+- magnifier | github zagnut531/macOS-27-Icons "Beta 5/Utilities/Magnifier.png" (genuine macOS 27 export)
+- mail | github zagnut531/macOS-27-Icons "Beta 5/Mail.png" (genuine macOS 27 export)
+- mail-dark | drawn from mail.png by tools/dev/darken-icon.py --swap
+- maps | github zagnut531/macOS-27-Icons "Beta 5/Maps.png" (genuine macOS 27 export)
+- md.obsidian.Obsidian | macosicons.com "Obsidian (Light) - macOS 27" by divisionseven (id Fe7TEZBRzI)
+- md.obsidian.Obsidian-dark | macosicons.com "Obsidian macOS 27 Icon" by mrmaziz (id auWDQ4pxio)
+- messages | github zagnut531/macOS-27-Icons "Beta 5/Messages.png" (genuine macOS 27 export)
+- messages-dark | drawn from messages.png by tools/dev/darken-icon.py --swap
+- microsoft-edge | macosicons.com "Microsoft Edge" by Vsecc (id NqCVr1XBGo)
+- microsoft-edge-dark | macosicons.com "Microsoft Edge" by alireza (id gaIwmlpo17)
+- migration-assistant | github zagnut531/macOS-27-Icons "Beta 5/Utilities/Migration Assistant.png" (genuine macOS 27 export)
+- migration-assistant-dark | drawn from migration-assistant.png by tools/dev/darken-icon.py --outer
+- minecraft-launcher | macosicons.com "Minecraft" by iigiovanni (id CJGEMKuuSM)
+- minecraft-launcher-dark | macosicons.com "Minecraft (Dark)" by bobjoerules (id gZVG5yQzPh)
+- mission-control | github zagnut531/macOS-27-Icons "Beta 5/Mission Control.png" (genuine macOS 27 export)
+- mpv | macosicons.com "mpv - Liquid Glass" by mxrcurial_ (id aIOQoHGSQf)
+- mpv-dark | macosicons.com "mpv - Liquid Glass (Dark)" by mxrcurial_ (id oYQTisHCCs)
+- music | github zagnut531/macOS-27-Icons "27.2/Music.png" (genuine macOS 27 export)
+- music-dark | drawn from music.png by tools/dev/darken-icon.py
+- net.ankiweb.Anki | macosicons.com "Anki (Default) (macOS 26.2+)" by designer_26.2 (id yqAmSbYhwX)
+- net.ankiweb.Anki-dark | macosicons.com "Anki (Dark) (macOS 26.2+)" by designer_26.2 (id 1FU7xNFkYB)
+- net.lutris.Lutris | macosicons.com "Lutris" by Lanklow (id cBT2OflHd0)
+- net.lutris.Lutris-dark | macosicons.com "Lutris Yellow" by Lanklow (id 7w7ffSRMAk)
+- network | macosicons.com "macOS Network" by Apple (id FCcKZGqyCA)
+- news | github zagnut531/macOS-27-Icons "Beta 5/News.png" (genuine macOS 27 export)
+- news-dark | drawn from news.png by tools/dev/darken-icon.py
+- notes | github zagnut531/macOS-27-Icons "Beta 5/Notes.png" (genuine macOS 27 export)
+- notes-dark | drawn from notes.png by tools/dev/darken-icon.py
+- org.audacityteam.Audacity | macosicons.com "Audacity (Default) (macOS 26.2+)" by designer_26.2 (id XzDrPXO7im)
+- org.audacityteam.Audacity-dark | macosicons.com "Audacity" by andrewjaguirre (id 2Tm895XMWn)
+- org.gimp.GIMP | macosicons.com "GIMP (Liquid Glass)" by adrian (id 4Cr1C9RqPW)
+- org.gimp.GIMP-dark | macosicons.com "GIMP (Liquid Glass, Dark)" by biologie (id SQSFL2r7TR)
+- org.godotengine.Godot | macosicons.com "Godot" by mrbrownjeremy (id pmc3G7YALU)
+- org.godotengine.Godot-dark | macosicons.com "Godot" by avs03.com (id BRPNJekPwS)
+- org.inkscape.Inkscape | macosicons.com "Inkscape" by michael_harding (id g1V6ly3NW8)
+- org.inkscape.Inkscape-dark | macosicons.com "Inkscape (Dark v1) - macOS 27" by divisionseven (id VKd89ksdnj)
+- org.kde.kdenlive | macosicons.com "kdenlive" by gloomysloth (id xhvEHgj813)
+- org.kde.kdenlive-dark | macosicons.com "kdenlive dark" by przmemq (id BV6ImqvmjT)
+- org.kde.krita | macosicons.com "Krita (Default)" by designer (id H3WnE1IZAC)
+- org.kde.krita-dark | macosicons.com "Krita (Dark) (macOS 26.2+)" by designer_26.2 (id 4BMt6pFc1X)
+- org.keepassxc.KeePassXC | macosicons.com "KeePassXC (Liquid Glass)" by e536h (id qHHyDvPure)
+- org.keepassxc.KeePassXC-dark | macosicons.com "KeePassXC (Liquid Glass, Dark)" by biologie (id L1PrZyYMzV)
+- org.mozilla.Thunderbird | macosicons.com "Thunderbird (Glass)" by patrick-l (id uPkZL1VuIo)
+- org.mozilla.Thunderbird-dark | macosicons.com "Thunderbird (Glass)" by patrick-l (id 0nJ6wapRle)
+- org.musescore.MuseScore | macosicons.com "Musescore" by samuelemunda (id iT3uKr9gvy)
+- org.musescore.MuseScore-dark | drawn from org.musescore.MuseScore.png by tools/dev/darken-icon.py --swap
+- org.qbittorrent.qBittorrent | macosicons.com "qBittorrent" by Shawn Conway (id 3rol9Vf16z)
+- org.qbittorrent.qBittorrent-dark | macosicons.com "qBittorrent macOS 27 Golden Gate (Dark)" by fngmr (id ZNdZ81xnMG)
+- org.signal.Signal | macosicons.com "Signal, Chat App, Messaging, Bubble, Blue (Liquid Glass)" by hectorlizard (id AXYSqiRpBz)
+- org.signal.Signal-dark | macosicons.com "Signal dark (26)" by timoteosg (id VVS8BBJEcr)
+- org.torproject.torbrowser-launcher | macosicons.com "Tor Browser (Glass)" by Dawn_D37 (id RjL1Ub39NV)
+- org.torproject.torbrowser-launcher-dark | macosicons.com "Tor Browser" by moonlight (id 8oGJyw154E)
+- org.vinegarhq.Sober | macosicons.com "Roblox macOS 27 Icon" by macOSicons (id nCRQLnxU5X) (scaled 0.80 onto the icon grid)
+- org.vinegarhq.Sober-dark | macosicons.com "Roblox macOS 27 Icon" by mrmaziz (id v7kMNMKdpN)
+- org.wireshark.Wireshark | macosicons.com "Wireshark" by Tidal ArtWorks (id ZUEyDUDwPp)
+- org.wireshark.Wireshark-dark | macosicons.com "Wireshark (Glass)" by patrick-l (id 3Rz0EcZHBT)
+- package | github zagnut531/macOS-27-Icons "27.2/package.png" (genuine macOS 27 export)
+- passwords | github zagnut531/macOS-27-Icons "Beta 5/Passwords.png" (genuine macOS 27 export)
+- phone | github zagnut531/macOS-27-Icons "Beta 5/Phone.png" (genuine macOS 27 export)
+- phone-dark | drawn from phone.png by tools/dev/darken-icon.py --swap
+- photo-booth | github zagnut531/macOS-27-Icons "Beta 5/Photo Booth.png" (genuine macOS 27 export)
+- photos | github zagnut531/macOS-27-Icons "Beta 5/Photos.png" (genuine macOS 27 export)
+- photos-dark | drawn from photos.png by tools/dev/darken-icon.py
+- podcasts | github zagnut531/macOS-27-Icons "Beta 5/Podcasts.png" (genuine macOS 27 export)
+- print-center | github zagnut531/macOS-27-Icons "Beta 5/Utilities/Print Center.png" (genuine macOS 27 export)
+- print-center-dark | drawn from print-center.png by tools/dev/darken-icon.py
+- quicktime-player | github zagnut531/macOS-27-Icons "Beta 5/QuickTime Player.png" (genuine macOS 27 export)
+- quicktime-player-dark | drawn from quicktime-player.png by tools/dev/darken-icon.py
+- reminders | github zagnut531/macOS-27-Icons "Beta 5/Reminders.png" (genuine macOS 27 export)
+- reminders-dark | drawn from reminders.png by tools/dev/darken-icon.py
+- safari | github zagnut531/macOS-27-Icons "Beta 5/Safari.png" (genuine macOS 27 export)
+- safari-dark | drawn from safari.png by tools/dev/darken-icon.py
+- screen-sharing | github zagnut531/macOS-27-Icons "Beta 5/Utilities/Screen Sharing.png" (genuine macOS 27 export)
+- screenshot-dark | drawn from ../collected/screenshot.png by tools/dev/darken-icon.py
+- script-editor | github zagnut531/macOS-27-Icons "Beta 5/Utilities/Script Editor.png" (genuine macOS 27 export)
+- script-editor-dark | drawn from script-editor.png by tools/dev/darken-icon.py
+- sd-card | macosicons.com "SD Card" by gotnorhythm91 (id jEkL2TvoXI)
+- setup-assistant | github zagnut531/macOS-27-Icons "Beta 5/CoreServices/Setup Assistant.png" (genuine macOS 27 export)
+- setup-assistant-dark | drawn from setup-assistant.png by tools/dev/darken-icon.py --outer
+- sf-symbols | github zagnut531/macOS-27-Icons "Beta 1/Xcode/SF Symbols.png" (genuine macOS 27 export)
+- shortcuts | github zagnut531/macOS-27-Icons "Beta 5/Shortcuts.png" (genuine macOS 27 export)
+- spotlight | github zagnut531/macOS-27-Icons "Beta 5/CoreServices/Spotlight.png" (genuine macOS 27 export)
+- spotlight-dark | drawn from spotlight.png by tools/dev/darken-icon.py --swap
+- stickies | github zagnut531/macOS-27-Icons "27.2/Stickies.png" (genuine macOS 27 export)
+- stickies-dark | drawn from stickies.png by tools/dev/darken-icon.py
+- stocks | github zagnut531/macOS-27-Icons "Beta 5/Stocks.png" (genuine macOS 27 export)
+- sublime-text | macosicons.com "Sublime Text (Liquid Glass) (Light)" by infloat (id VnqgUyAGLI)
+- sublime-text-dark | macosicons.com "Sublime Text (Liquid Glass - Dark)" by jordan (id gTLGmg3HKH)
+- system-information-dark | drawn from system-information.png by tools/dev/darken-icon.py
+- system-settings-dark | drawn from ../collected/system-settings.png: the genuine gear, light, on the dark background
+- terminal-dark | macosicons.com "Terminal (MacOS Tahoe)" by w1xced (id yqUGh6O6LH)
+- textedit-dark | macosicons.com "Textedit (Pure Dark)" by Browser War Vet (id ylBAX8wxML)
+- time-machine | github zagnut531/macOS-27-Icons "Beta 5/Time Machine.png" (genuine macOS 27 export)
+- time-machine-dark | drawn from time-machine.png by tools/dev/darken-icon.py --outer
+- tips | github zagnut531/macOS-27-Icons "Beta 5/Tips.png" (genuine macOS 27 export)
+- tips-dark | drawn from tips.png by tools/dev/darken-icon.py --swap
+- transmission | macosicons.com "Transmission (Liquid Glass)" by e536h (id f6SriWRZ4P)
+- transmission-dark | macosicons.com "Transmission (Liquid Glass)" by e536h (id TpBAmrQvAB)
+- tv | github zagnut531/macOS-27-Icons "Beta 5/TV.png" (genuine macOS 27 export)
+- us.zoom.Zoom | macosicons.com "Zoom (macOS 27)" by notsidney (id F4j5Mo9lzE)
+- us.zoom.Zoom-dark | macosicons.com "Zoom (dark)" by canaan_0 (id LLPeQre8Wt)
+- virtualbox | macosicons.com "VirtualBox (Liquid Glass)" by evorp (id 8dKQvtgZZy)
+- virtualbox-dark | macosicons.com "VirtualBox (Liquid Glass, Dark)" by evorp (id TYF6skZVLN)
+- vivaldi | macosicons.com "Vivaldi" by 21UrbanekS (id fIktQbaEO5)
+- vivaldi-dark | macosicons.com "Vivaldi" by appleyumi (id p60wVIFJyz)
+- vlc | macosicons.com "VLC" by iigiovanni (id D7EvMtxi0Q)
+- vlc-dark | macosicons.com "VLC Liquid Glass Dark" by url8saber (id 24O23erbM2)
+- voice-memos | github zagnut531/macOS-27-Icons "Beta 5/Voice Memos.png" (genuine macOS 27 export)
+- voiceover-utility | github zagnut531/macOS-27-Icons "Beta 5/Utilities/VoiceOver Utility.png" (genuine macOS 27 export)
+- voiceover-utility-dark | drawn from voiceover-utility.png by tools/dev/darken-icon.py
+- wallpaper | github zagnut531/macOS-27-Icons "Beta 5/CoreServices/Wallpaper.png" (genuine macOS 27 export)
+- wallpaper-dark | drawn from wallpaper.png by tools/dev/darken-icon.py --swap
+- weather | github zagnut531/macOS-27-Icons "Beta 5/Weather.png" (genuine macOS 27 export)
+- whatsapp | macosicons.com "WhatsApp (Clear Dark)" by designer (id u376PfQznp)
+- whatsapp-dark | macosicons.com "WhatsApp macOS 27 Icon" by mrmaziz (id LE3Aq6Hz6t)
+- wireless-diagnostics | github zagnut531/macOS-27-Icons "Beta 5/CoreServices/Applications/Wireless Diagnostics.png" (genuine macOS 27 export)
+- wireless-diagnostics-dark | drawn from wireless-diagnostics.png by tools/dev/darken-icon.py --swap
+- xcode | github zagnut531/macOS-27-Icons "Apple apps/Xcode.png" (genuine macOS 27 export)

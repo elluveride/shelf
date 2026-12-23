@@ -76,14 +76,14 @@ Rectangle {
         anchors.centerIn: parent
         anchors.horizontalCenterOffset: (Tokens.filePanelViewPopupWidth - Tokens.filePanelSearchWidth) / 4
         width: Math.min(Tokens.filePanelPathPopupWidth, search.x - (viewButton.x + viewButton.width) - 2 * Tokens.filePanelGap)
-        iconSource: "image://appicon/folder?full=1" + (Tokens.darkIcons ? "&dark=1" : "")
+        iconSource: AssetPaths.icon(AssetPaths.folderIcon(bar.browser ? decodeURIComponent(bar.browser.location.replace(/^file:\/\//, "")) : ""), Tokens.darkIcons, true)
         value: bar.browser ? bar.browser.location : ""
         options: {
             if (!bar.browser) return []
             const out = []
             let u = bar.browser.location
             for (let guard = 0; u !== "" && guard < 40; ++guard) {
-                out.push({ value: u, text: FileOps.displayName(u), icon: "image://appicon/folder?full=1" })
+                out.push({ value: u, text: FileOps.displayName(u), icon: AssetPaths.icon(AssetPaths.folderIcon(decodeURIComponent(u.replace(/^file:\/\//, ""))), Tokens.darkIcons, true) })
                 const p = FileOps.parentUrl(u)
                 if (p === u) break
                 u = p

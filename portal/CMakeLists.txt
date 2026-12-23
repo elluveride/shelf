@@ -17,7 +17,7 @@ add_library(shelfportalcore STATIC
 )
 set_target_properties(shelfportalcore PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)
 target_include_directories(shelfportalcore PUBLIC src)
-target_link_libraries(shelfportalcore PUBLIC Qt6::Core Qt6::DBus Qt6::Qml Qt6::Gui KF6::Service)
+target_link_libraries(shelfportalcore PUBLIC shelfkit Qt6::Core Qt6::DBus Qt6::Qml Qt6::Gui KF6::Service)
 
 qt_add_executable(xdg-desktop-portal-shelf
     src/main.cpp

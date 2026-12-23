@@ -79,7 +79,7 @@ Window {
             const a = AppsModel.get(id)
             if (a && a.name) apps.push({ appId: id, name: a.name, icon: a.icon || id })
         }
-        return { apps: apps, docs: RecentItems.documents(n) }
+        return { apps: apps, docs: RecentItems.documents(n).map((d) => Object.assign({ docIcon: AssetPaths.docIconName(d.name, d.mimeType) }, d)) }
     }
     function childItems(it) {
         return it.menu ? rootItems(it.menu) : !it.dbus ? (it.children || []) : statusMenu ? StatusItems.menuItems(it.id) : AppMenu.items(it.id)

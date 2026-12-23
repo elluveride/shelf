@@ -21,7 +21,7 @@ Manual equivalent:
 
 ## Shelf session
 
-Shelf is additive. To remove it: `pacman -Rns shelf-desktop shelfkit shelf-shell shelf-session shelf-themes shelf-tools shelf-keyd`.
+Shelf is additive. To remove it: `pacman -Rns shelf-desktop shelfkit shelf-icons shelf-shell shelf-session shelf-themes shelf-tools shelf-keyd`.
 Plasma and Hyprland sessions never depend on it. Config files Shelf changed are backed up first in
 `~/.local/share/shelf/backup/<timestamp>/`. Copy them back to restore.
 
