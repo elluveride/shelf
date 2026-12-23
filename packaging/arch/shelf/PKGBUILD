@@ -197,7 +197,8 @@ package_shelf-polkit-agent() {
   pkgdesc="Shelf polkit authentication agent (Golden Gate password alert; replaces plasma-polkit-agent in Shelf sessions)"
   depends=(shelfkit polkit-qt6 qt6-declarative kwindowsystem polkit-kde-agent)   # polkit-kde-agent: the fail-safe agent
   _install_component
-  _take /usr/lib/shelf-polkit-agent /usr/lib/systemd/user/shelf-polkit-agent.service \
+  _take /usr/lib/shelf-polkit-agent /usr/share/applications/org.shelf.polkitagent.desktop \
+        /usr/lib/systemd/user/shelf-polkit-agent.service \
         /usr/lib/systemd/user/shelf-polkit-fallback.service \
         /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-polkit-agent.service \
         /usr/lib/systemd/user/plasma-polkit-agent.service.d

@@ -13,6 +13,7 @@ qt_add_qml_module(shelf-shell
         backend/mainscreen.h backend/mainscreen.cpp
         backend/screenmodel.h backend/screenmodel.cpp
         backend/appmenu.h backend/appmenu.cpp
+        backend/menukind.h backend/menukind.cpp
         backend/screenshots.h backend/screenshots.cpp
         backend/settings.h backend/settings.cpp
         backend/folderstack.h backend/folderstack.cpp
@@ -104,8 +105,9 @@ if(BUILD_TESTING)
     set_target_properties(tst_keychord PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_keychord PRIVATE Qt6::Test)
     add_test(NAME shell-keychord COMMAND tst_keychord)
-    add_executable(tst_appmenu tests/tst_appmenu.cpp backend/appmenu.cpp)
+    add_executable(tst_appmenu tests/tst_appmenu.cpp backend/appmenu.cpp backend/menukind.cpp backend/keychord.cpp)
     target_include_directories(tst_appmenu PRIVATE backend)
+    target_compile_definitions(tst_appmenu PRIVATE SHELF_MENUS_JS="${CMAKE_CURRENT_SOURCE_DIR}/menubar/Menus.js")
     set_target_properties(tst_appmenu PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_appmenu PRIVATE Qt6::Test Qt6::Qml Qt6::DBus)
     add_test(NAME shell-appmenu COMMAND tst_appmenu)

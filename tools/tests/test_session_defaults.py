@@ -45,6 +45,15 @@ class SessionDefaultsTest(unittest.TestCase):
         self.assertEqual(d[("kdeglobals", "General")]["ColorScheme"], "ShelfDark")
         self.assertEqual(d[("kcminputrc", "Mouse")]["cursorTheme"], "Shelf")
 
+    def test_login_units_have_no_ordering_cycle(self):
+        # plasma-workspace.target is ordered before graphical-session.target: a unit it wants must not wait for the
+        # latter, or systemd drops the unit's start job at login (Jarvis' daemon never started, "Found ordering cycle")
+        for unit in (REPO / "session" / "systemd").glob("*.service"):
+            text = unit.read_text(encoding="utf-8")
+            if "WantedBy=plasma-workspace.target" in text:
+                after = " ".join(re.findall(r"^After=(.*)$", text, re.M))
+                self.assertNotIn("graphical-session.target", after, unit.name)
+
     def test_splash_is_shelfs_own(self):
         # Plasma's LnF manager always writes Engine=KSplashQML; Theme must name a package that has a splash, or
         # ksplashqml falls back to Breeze's KDE splash (seen on the owner's first real login).

@@ -126,7 +126,81 @@ var generic = {
     ]
 }
 
-function titlesFor(app) {
+// Browsers and Electron apps can't export a menu bar on Wayland (MenuKind, C++): the menus they show on a Mac, with
+// the chords their Linux builds listen to.
+function browserMenus(firefox) {
+    return {
+        "File": [
+            { text: "New Tab", shortcut: "⌘T", action: "key:ctrl+t" },
+            { text: "New Window", shortcut: "⌘N", action: "key:ctrl+n" },
+            { text: firefox ? "New Private Window" : "New Incognito Window", shortcut: firefox ? "⇧⌘P" : "⇧⌘N",
+              action: firefox ? "key:ctrl+shift+p" : "key:ctrl+shift+n" },
+            { separator: true },
+            { text: "Open File…", shortcut: "⌘O", action: "key:ctrl+o" },
+            { text: "Open Location…", shortcut: "⌘L", action: "key:ctrl+l" },
+            { separator: true },
+            { text: "Close Tab", shortcut: "⌘W", action: "key:ctrl+w" },
+            { text: "Close Window", shortcut: "⇧⌘W", action: "close-window" },
+            { text: "Save Page As…", shortcut: "⌘S", action: "key:ctrl+s" },
+            { separator: true },
+            { text: "Print…", shortcut: "⌘P", action: "key:ctrl+p" }
+        ],
+        "Edit": generic["Edit"],
+        "View": [
+            { text: "Reload Page", shortcut: "⌘R", action: "key:ctrl+r" },
+            { separator: true },
+            { text: "Actual Size", shortcut: "⌘0", action: "key:ctrl+0" },
+            { text: "Zoom In", shortcut: "⌘+", action: "key:ctrl+equal" },
+            { text: "Zoom Out", shortcut: "⌘-", action: "key:ctrl+minus" },
+            { separator: true },
+            { text: "Enter Full Screen", shortcut: "fn F", action: "fullscreen" }
+        ],
+        "History": [
+            { text: "Back", shortcut: "⌘[", action: "key:alt+left" },
+            { text: "Forward", shortcut: "⌘]", action: "key:alt+right" },
+            { separator: true },
+            { text: "Reopen Closed Tab", shortcut: "⇧⌘T", action: "key:ctrl+shift+t" },
+            { separator: true },
+            { text: "Show All History", shortcut: "⌘Y", action: firefox ? "key:ctrl+shift+h" : "key:ctrl+h" }
+        ],
+        "Bookmarks": [
+            { text: "Bookmark This Tab…", shortcut: "⌘D", action: "key:ctrl+d" },
+            { separator: true },
+            { text: firefox ? "Manage Bookmarks" : "Bookmark Manager", action: "key:ctrl+shift+o" }
+        ],
+        "Tools": [
+            { text: "Downloads", action: firefox ? "key:ctrl+shift+y" : "key:ctrl+j" },
+            { separator: true },
+            { text: "Developer Tools", action: "key:ctrl+shift+i" }
+        ],
+        "Window": generic["Window"],
+        "Help": generic["Help"]
+    }
+}
+var electron = {
+    "File": [
+        { text: "New", shortcut: "⌘N", action: "key:ctrl+n" },
+        { separator: true },
+        { text: "Close Window", shortcut: "⌘W", action: "close-window" }
+    ],
+    "Edit": generic["Edit"],
+    "View": [
+        { text: "Reload", shortcut: "⌘R", action: "key:ctrl+r" },
+        { separator: true },
+        { text: "Actual Size", shortcut: "⌘0", action: "key:ctrl+0" },
+        { text: "Zoom In", shortcut: "⌘+", action: "key:ctrl+shift+equal" },
+        { text: "Zoom Out", shortcut: "⌘-", action: "key:ctrl+minus" },
+        { separator: true },
+        { text: "Enter Full Screen", shortcut: "fn F", action: "fullscreen" }
+    ],
+    "Window": generic["Window"],
+    "Help": generic["Help"]
+}
+var kinds = { firefox: browserMenus(true), chromium: browserMenus(false), electron: electron }
+
+// kind: WindowTracker.activeMenuKind ("" = generic)
+function titlesFor(app, kind) {
+    if (kinds[kind]) return Object.keys(kinds[kind])
     return app === "Finder" ? ["File", "Edit", "View", "Go", "Window", "Help"]
                             : ["File", "Edit", "View", "Window", "Help"]
 }
@@ -138,8 +212,8 @@ var jarvisEditItems = [
     { text: "Write with Jarvis…", shortcut: "⌥⌘J", action: "jarvis:write", icon: "sparkles" }
 ]
 
-function items(menu, app, user, recent) {
+function items(menu, app, user, recent, kind) {
     if (menu === "apple") return appleMenu(user, recent)
     if (menu === "app") return appMenu(app)
-    return generic[menu] || []
+    return (kinds[kind] || generic)[menu] || []
 }

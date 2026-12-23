@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Shelf Authentication
+Comment=Password prompts for administrator tasks
+Exec=@KDE_INSTALL_FULL_LIBDIR@/shelf-polkit-agent
+Icon=system-settings
+# never in the Dock, Spotlight or the app switcher; it names the app id for the XDG portal
+NoDisplay=true

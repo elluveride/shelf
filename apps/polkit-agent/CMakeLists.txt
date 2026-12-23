@@ -31,6 +31,9 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     endforeach()
 endif()
 install(TARGETS shelf-polkit-agent DESTINATION ${KDE_INSTALL_LIBDIR})
+# app id for the XDG portal; without it every start logs "App info not found for 'org.shelf.polkitagent'"
+configure_file(org.shelf.polkitagent.desktop.in ${CMAKE_CURRENT_BINARY_DIR}/org.shelf.polkitagent.desktop @ONLY)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/org.shelf.polkitagent.desktop DESTINATION ${KDE_INSTALL_APPDIR})
 
 if(BUILD_TESTING)
     # the dialog loads offscreen without QML errors (no polkit involved: --demo never registers)

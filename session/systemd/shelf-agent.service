@@ -1,7 +1,9 @@
 [Unit]
 Description=Shelf agent (Jarvis) daemon, D-Bus org.shelf.Agent1
 PartOf=graphical-session.target
-After=graphical-session.target
+# not After=graphical-session.target: plasma-workspace.target (which wants this unit) is ordered before it, so systemd
+# broke the cycle by dropping the daemon's start job at every login
+After=plasma-core.target
 ConditionEnvironment=SHELF_SESSION=1
 
 [Service]

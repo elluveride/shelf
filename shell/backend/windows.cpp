@@ -1,6 +1,7 @@
 #include "windows.h"
 
 #include "docklayout.h"
+#include "menukind.h"
 #include "windoworder.h"
 
 #include <QDBusConnection>
@@ -231,6 +232,17 @@ QString WindowTracker::activeAppId() const { return m_active && !m_desktopFocuse
 QString WindowTracker::activeTitle() const { return m_active && !m_desktopFocused ? m_active->title : QString(); }
 QString WindowTracker::activeMenuService() const { return m_active && !m_desktopFocused ? m_active->menuService : QString(); }
 QString WindowTracker::activeMenuPath() const { return m_active && !m_desktopFocused ? m_active->menuPath : QString(); }
+QString WindowTracker::activeMenuKind() const
+{
+    if (!m_active || m_desktopFocused)
+        return {};
+    if (m_active->menuKindFor != m_active->appId) {
+        m_active->menuKind = MenuKind::forWindow(m_active->appId, m_active->pid);
+        if (m_active->pid > 1)   // the pid event can follow the app id
+            m_active->menuKindFor = m_active->appId;
+    }
+    return m_active->menuKind;
+}
 
 void WindowTracker::focusDesktop()
 {

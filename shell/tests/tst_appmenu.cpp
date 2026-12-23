@@ -1,6 +1,10 @@
 // Unit tests for the DBusMenu client's pure parts: label mnemonics, shortcut glyphs, layout -> QML map.
 #include "appmenu.h"
+#include "keychord.h"
+#include "menukind.h"
 
+#include <QFile>
+#include <QJSEngine>
 #include <QTest>
 
 class TestAppMenu : public QObject
@@ -61,6 +65,50 @@ private Q_SLOTS:
         DBusMenuLayoutItem sub{4, {{QStringLiteral("label"), QStringLiteral("Recent")},
                                    {QStringLiteral("children-display"), QStringLiteral("submenu")}}, {}};
         QCOMPARE(AppMenu::toMap(sub).value(QStringLiteral("submenu")).toBool(), true);
+    }
+
+    void menuKind()
+    {
+        const auto kind = [](const char *id, const QByteArray &cmdline) { return MenuKind::classify(QString::fromLatin1(id), cmdline); };
+        QCOMPARE(kind("app.zen_browser.zen", ""), QStringLiteral("firefox"));
+        QCOMPARE(kind("zen", ""), QStringLiteral("firefox"));
+        QCOMPARE(kind("org.mozilla.firefox", ""), QStringLiteral("firefox"));
+        QCOMPARE(kind("google-chrome", ""), QStringLiteral("chromium"));
+        QCOMPARE(kind("com.nousresearch.hermes", QByteArray("/usr/lib/electron44/electron\0--ozone-platform=wayland\0/usr/lib/x/app.asar\0", 79)),
+                 QStringLiteral("electron"));
+        QCOMPARE(kind("org.kde.konsole", QByteArray("/usr/bin/konsole\0", 17)), QString());
+        QCOMPARE(kind("zenity", ""), QString());
+    }
+
+    // every fallback menu set: the titles resolve to items and every "key:" chord can be sent
+    void fallbackMenus()
+    {
+        QFile f(QStringLiteral(SHELF_MENUS_JS));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QString src = QString::fromUtf8(f.readAll());
+        src.remove(QStringLiteral(".pragma library"));
+        QJSEngine js;
+        const QJSValue r = js.evaluate(src);
+        QVERIFY2(!r.isError(), qPrintable(r.toString()));
+        int chords = 0;
+        for (const QString &kind : {QString(), QStringLiteral("firefox"), QStringLiteral("chromium"), QStringLiteral("electron")}) {
+            const QStringList titles = js.globalObject().property(QStringLiteral("titlesFor")).call({QStringLiteral("X"), kind}).toVariant().toStringList();
+            QVERIFY(titles.contains(QStringLiteral("File")) && titles.last() == u"Help");
+            QCOMPARE(titles.contains(QStringLiteral("History")), kind == u"firefox" || kind == u"chromium");
+            for (const QString &t : titles) {
+                const QVariantList items = js.globalObject().property(QStringLiteral("items"))
+                                               .call({t, QStringLiteral("X"), QString(), QJSValue(), kind}).toVariant().toList();
+                QVERIFY2(!items.isEmpty(), qPrintable(kind + u'/' + t));
+                for (const QVariant &v : items) {
+                    const QString a = v.toMap().value(QStringLiteral("action")).toString();
+                    if (!a.startsWith(u"key:"))
+                        continue;
+                    ++chords;
+                    QVERIFY2(!KeyChord::parse(a.mid(4)).isEmpty(), qPrintable(a));
+                }
+            }
+        }
+        QVERIFY(chords > 40);
     }
 };
 

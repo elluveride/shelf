@@ -113,7 +113,7 @@ Window {
             // The app's own first menu usually duplicates our synthesized app-name menu; Golden Gate shows it once.
             model: AppMenu.valid
                    ? AppMenu.topLevel.filter((m) => !m.separator && m.text).map((m) => ({ menu: "dbus:" + m.id, label: m.text }))
-                   : Menus.titlesFor(ShellState.activeApp).map((t) => ({ menu: t, label: t }))
+                   : Menus.titlesFor(ShellState.activeApp, WindowTracker.activeMenuKind).map((t) => ({ menu: t, label: t }))
             MenuTitle { required property var modelData; menu: modelData.menu; host: bar; label: modelData.label }
         }
     }

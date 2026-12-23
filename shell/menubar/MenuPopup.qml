@@ -64,7 +64,8 @@ Window {
             // every app's Edit menu gets Write with Jarvis (the app's own items first)
             return top && String(top.text).replace(/&/g, "") === "Edit" ? its.concat(Menus.jarvisEditItems) : its
         }
-        return Menus.items(m, ShellState.activeApp, ShellState.userName, m === "apple" ? recentNow() : null)
+        return Menus.items(m, ShellState.activeApp, ShellState.userName, m === "apple" ? recentNow() : null,
+                           WindowTracker.activeMenuKind)
     }
     // Apple menu > Recent Items, read when the menu opens (Settings > Menu Bar sets how many of each)
     function recentNow() {
@@ -145,7 +146,7 @@ Window {
         else if (it.action.startsWith("hide-app:")) WindowTracker.hideApp(arg)
         else if (it.action.startsWith("activate-app:")) WindowTracker.activateApp(arg)
         else if (it.action.startsWith("activate-window:")) WindowTracker.activateWindow(arg)
-        else if (it.action === "quit") WindowTracker.closeActive()
+        else if (it.action === "quit" || it.action === "close-window") WindowTracker.closeActive()
         else if (it.action === "hide") WindowTracker.hideApp(WindowTracker.activeAppId)
         else if (it.action === "hide-others") WindowTracker.hideOthers(WindowTracker.activeAppId)
         else if (it.action === "show-all") WindowTracker.showAll()

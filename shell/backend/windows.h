@@ -25,6 +25,8 @@ class WindowTracker : public QAbstractListModel
     Q_PROPERTY(QString activeTitle READ activeTitle NOTIFY activeChanged)
     Q_PROPERTY(QString activeMenuService READ activeMenuService NOTIFY activeChanged)
     Q_PROPERTY(QString activeMenuPath READ activeMenuPath NOTIFY activeChanged)
+    // fallback menu set for the front app: "firefox", "chromium", "electron" or "" (MenuKind)
+    Q_PROPERTY(QString activeMenuKind READ activeMenuKind NOTIFY activeChanged)
     Q_PROPERTY(QStringList runningAppIds READ runningAppIds NOTIFY runningChanged)
     // Running apps, most recently active first (Cmd+Tab order, IDEA.md 5.3)
     Q_PROPERTY(QStringList appsByRecency READ appsByRecency NOTIFY runningChanged)
@@ -51,6 +53,7 @@ public:
     QString activeTitle() const;
     QString activeMenuService() const;
     QString activeMenuPath() const;
+    QString activeMenuKind() const;
     QStringList runningAppIds() const;
     QStringList attentionAppIds() const { return m_attention; }
     QStringList appsByRecency() const;
@@ -127,6 +130,7 @@ public:
     ~PlasmaWindow() override;
 
     QString uuid, title, appId, menuService, menuPath;
+    mutable QString menuKind, menuKindFor;   // cached MenuKind, and the app id it was read for
     quint32 state = 0;
     quint32 pid = 0;
     bool ready = false;
