@@ -51,7 +51,8 @@ async def main() -> int:
     notes = Path(tmp.name) / "notes.txt"
     notes.write_text("Long run Sunday, 18 km.\n")
     env = dict(os.environ, SHELF_AGENT_FAKE_KEY="sk-e2e", XDG_CONFIG_HOME=f"{tmp.name}/config",
-               XDG_DATA_HOME=f"{tmp.name}/data", PYTHONPATH=str(HERE.parent), PYTHONUNBUFFERED="1")
+               XDG_DATA_HOME=f"{tmp.name}/data", PYTHONPATH=str(HERE.parent), PYTHONUNBUFFERED="1",
+               HOME=tmp.name, SHELF_AGENT_CLAUDE="/nonexistent/claude")   # never the developer's signed-in CLI
     daemon = subprocess.Popen([sys.executable, "-m", "shelf_agent", "--api-base", api.base_url, "--dry-run"],
                               env=env, stdout=open(log, "w"), stderr=subprocess.STDOUT)
     bus = await MessageBus(bus_type=BusType.SESSION).connect()

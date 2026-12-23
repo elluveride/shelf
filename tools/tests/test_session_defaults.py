@@ -59,6 +59,11 @@ class SessionDefaultsTest(unittest.TestCase):
         text = (REPO / "session" / "systemd" / "shelf-shell.service").read_text(encoding="utf-8")
         self.assertRegex(text, r"(?m)^KillMode=process$")
 
+    def test_the_sessions_own_shell_wins(self):
+        # a shell left over from before the login kept the name: this one stepped aside (exit 0), no menu bar or Dock
+        text = (REPO / "session" / "systemd" / "shelf-shell.service").read_text(encoding="utf-8")
+        self.assertRegex(text, r"(?m)^ExecStart=/usr/bin/shelf-shell --replace$")
+
     def test_splash_is_shelfs_own(self):
         # Plasma's LnF manager always writes Engine=KSplashQML; Theme must name a package that has a splash, or
         # ksplashqml falls back to Breeze's KDE splash (seen on the owner's first real login).

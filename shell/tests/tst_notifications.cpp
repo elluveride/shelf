@@ -2,14 +2,83 @@
 #include "notifications.h"
 #include "settings.h"
 
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusMetaType>
+#include <QDBusServer>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+
+// image-data as programs send it, and with a type of their own
+struct Picture { int w, h, stride; bool alpha; int bps, channels; QByteArray data; };
+struct Odd { QString s; };
+Q_DECLARE_METATYPE(Picture)
+Q_DECLARE_METATYPE(Odd)
+QDBusArgument &operator<<(QDBusArgument &a, const Picture &p)
+{
+    a.beginStructure();
+    a << p.w << p.h << p.stride << p.alpha << p.bps << p.channels << p.data;
+    a.endStructure();
+    return a;
+}
+const QDBusArgument &operator>>(const QDBusArgument &a, Picture &) { return a; }
+QDBusArgument &operator<<(QDBusArgument &a, const Odd &o)
+{
+    a.beginStructure();
+    a << o.s;
+    a.endStructure();
+    return a;
+}
+const QDBusArgument &operator>>(const QDBusArgument &a, Odd &) { return a; }
+
+class HintsReceiver : public QObject
+{
+    Q_OBJECT
+public:
+    QList<QVariantMap> got;
+public Q_SLOTS:
+    void hints(const QVariantMap &h) { got << h; }
+};
 
 class TestNotifications : public QObject
 {
     Q_OBJECT
 private Q_SLOTS:
+    // any program can send any picture: none of them may take the shell down
+    void picturesFromTheBus()
+    {
+        qDBusRegisterMetaType<Picture>();
+        qDBusRegisterMetaType<Odd>();
+        QDBusServer server;
+        HintsReceiver rx;
+        std::optional<QDBusConnection> in;
+        connect(&server, &QDBusServer::newConnection, this, [&](const QDBusConnection &c) {
+            in = c;
+            in->registerObject(QStringLiteral("/"), &rx, QDBusConnection::ExportAllSlots);
+        });
+        QDBusConnection out = QDBusConnection::connectToPeer(server.address(), QStringLiteral("pictures"));
+        QTRY_VERIFY(in.has_value());
+        const QByteArray px(4 * 4 * 4, char(200));
+        const QVariantList pictures{QVariant::fromValue(Picture{4, 4, 16, true, 8, 4, px}),
+                                    QVariant::fromValue(Odd{QStringLiteral("x")}),
+                                    QVariant::fromValue(Picture{4, 4, -16, true, 8, 4, px}),            // negative stride
+                                    QVariant::fromValue(Picture{8000, 8000, 0, true, 8, 4, px}),        // rows of nothing
+                                    QVariant::fromValue(Picture{4, 4, 16, true, 8, 3, px})};
+        for (const QVariant &p : pictures) {
+            QDBusMessage m = QDBusMessage::createMethodCall(QString(), QStringLiteral("/"), QString(), QStringLiteral("hints"));
+            m << QVariantMap{{QStringLiteral("image-data"), p}};
+            QVERIFY(out.send(m));
+        }
+        QTRY_COMPARE(rx.got.size(), pictures.size());
+        NotificationsModel n(false, nullptr);
+        for (qsizetype i = 0; i < rx.got.size(); ++i) {
+            n.notify(QStringLiteral("App"), 0, QString(), QStringLiteral("a"), QString(), {}, rx.got.at(i), -1);
+            QCOMPARE(n.data(n.index(0), NotificationsModel::ImageRole).toUrl().isEmpty(), i != 0);
+        }
+        QDBusConnection::disconnectFromPeer(QStringLiteral("pictures"));
+    }
+
     void defaultsWithoutPolicy()
     {
         NotificationsModel m(false, nullptr);

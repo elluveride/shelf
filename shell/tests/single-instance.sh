@@ -2,14 +2,15 @@
 # shelf-shell is single-instance for its surfaces (run inside a private bus: dbus-run-session -- single-instance.sh BIN)
 #   1. a second shell exits at once with a message while another owns org.shelf.Shell
 #   2. --replace asks the running one to quit (org.shelf.Shell.Quit) and takes the name over
-#   3. --windowed --grab dev runs still work next to the owner (CTest qml-smoke, visual grabs)
+#   3. --replace gets rid of a running one that hangs (the session's own shell starts with --replace)
+#   4. --windowed --grab dev runs still work next to the owner (CTest qml-smoke, visual grabs)
 set -u
 bin=${1:?usage: single-instance.sh <shelf-shell> [first-shell binary, e.g. an older build without Quit]}
 first=${2:-$bin}
 [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || { echo "needs a (private) session bus"; exit 2; }
 work=$(mktemp -d)
-a=; c=
-trap 'kill $a $c 2>/dev/null; rm -rf "$work"' EXIT
+a=; c=; d=
+trap 'kill -9 $a $c $d 2>/dev/null; rm -rf "$work"' EXIT
 export QT_QPA_PLATFORM=offscreen HOME="$work/home" XDG_CONFIG_HOME="$work/home/.config" XDG_DATA_HOME="$work/home/.local/share" \
   XDG_CACHE_HOME="$work/home/.cache" SHELF_NO_SYSTEM_APPEARANCE=1
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$work/run"; chmod 700 "$work/run"
@@ -45,4 +46,9 @@ wait $a; rc=$?
 # 0 after Quit; 143 (SIGTERM, a clean exit for systemd's Restart=on-failure) for a first shell without Quit
 [ $rc -eq 0 ] || [ $rc -eq 143 ] || fail "old shell exit $rc after --replace (want 0/143, so Restart=on-failure leaves it)"
 echo "ok: --replace: pid $c took over, old shell exited 0"
+
+kill -STOP $c
+"$bin" --replace >"$work/d.log" 2>&1 & d=$!
+wait_owner $d || wait_owner $d || { cat "$work/d.log"; fail "--replace never got past a shell that hangs"; }
+echo "ok: --replace: pid $d took over from a shell that hangs"
 exit 0

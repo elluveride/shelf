@@ -3,8 +3,10 @@
 a fake org.freedesktop.ScreenSaver on the private bus. Never sends the greeter a password or a click outside the player:
 PAM would count a failed attempt against the real account.
   LOCK_DATA=DESTDIR/usr/share  SHOT_APP_CMD='python3 tools/dev/lock-feed.py dark' ... dark-run-lockfeed   (see tile-menu.py)
-LOCK_BREAK=1: LockFeed.qml with a syntax error; the password screen has to come up all the same."""
+LOCK_BREAK=1: LockFeed.qml with a syntax error (in a copy of LOCK_DATA's theme); the password screen has to come up all
+the same: look at the capture."""
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -53,7 +55,13 @@ procs[0].send_signal(signal.SIGUSR1)
 time.sleep(0.8)
 ui.check("the shell writes the feed when the screen locks", os.path.exists(RUN + "/feed.ini"))
 notify("Messages", "org.shelf.textedit", "Coach Brecht", "Tempo run moved to 6:15 AM tomorrow.")
-env = dict(os.environ, XDG_DATA_DIRS=os.environ["LOCK_DATA"] + ":" + os.environ.get("XDG_DATA_DIRS", "/usr/share"),
+data = os.environ["LOCK_DATA"]
+if BROKEN:
+    shutil.copytree(data + "/plasma/shells", ui.OUT + "/broken/plasma/shells", dirs_exist_ok=True)
+    data = ui.OUT + "/broken"
+    with open(data + "/plasma/shells/org.shelf.lockscreen/contents/lockscreen/LockFeed.qml", "w") as f:
+        f.write("Item { {{{")
+env = dict(os.environ, XDG_DATA_DIRS=data + ":" + os.environ.get("XDG_DATA_DIRS", "/usr/share"),
            QT_QUICK_BACKEND="software", QT_FORCE_STDERR_LOGGING="1")
 log = open(f"{ui.OUT}/greeter-{MODE}{'-broken' if BROKEN else ''}.log", "w")
 greeter = subprocess.Popen(["/usr/lib/kscreenlocker_greet", "--testing", "--shell", "org.shelf.lockscreen"], env=env, stdout=log, stderr=log)

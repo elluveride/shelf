@@ -287,6 +287,64 @@ private Q_SLOTS:
         QFile::setPermissions(desk + u"/locked"_s, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
         QVERIFY(files(desk + u"/locked"_s).isEmpty());
     }
+    // thousands of files in one drop: handling one from inside the other used up the stack and took the shell down
+    void aHugeDrop()
+    {
+        const QString desk = dir("desk"), src = dir("src");
+        DesktopFiles d(desk, nullptr);
+        answers(d, {});
+        QSignalSpy done(&d, &DesktopFiles::brought);
+        QStringList urls;
+        for (int i = 0; i < 40000; ++i) {
+            const QString p = src + u"/f%1"_s.arg(i);
+            if (i % 2)   // every other one is gone by the time it is its turn
+                touch(p);
+            urls << url(p);
+        }
+        d.bring(urls, false);
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 60000);
+        QCOMPARE(files(desk).size(), 20000);
+        QCOMPARE(m_asked.size(), 1);   // one alert, not twenty thousand
+    }
+    // Replace, and then the copy fails (disk full, unreadable): the old file goes back to its place
+    void aFailedReplacePutsTheOldOneBack()
+    {
+        if (geteuid() == 0)
+            QSKIP("root reads everything");
+        const QString desk = dir("desk"), src = dir("src");
+        DesktopFiles d(desk, nullptr);
+        QSignalSpy done(&d, &DesktopFiles::brought);
+        touch(desk + u"/a.txt"_s, "old");
+        touch(src + u"/a.txt"_s, "new");
+        QFile::setPermissions(src + u"/a.txt"_s, {});
+        answers(d, {u"replace"_s});
+        d.bring({url(src + u"/a.txt"_s)}, true);
+        QTRY_COMPARE(done.count(), 1);
+        QCOMPARE(read(desk + u"/a.txt"_s), QByteArray("old"));
+        QCOMPARE(files(desk), QStringList{u"a.txt"_s});
+        QVERIFY(files(m_home.filePath(u"data/Trash/info"_s)).isEmpty());
+        QVERIFY(d.undoText().isEmpty());   // nothing happened
+    }
+    // the same file through a linked folder: Replace would put the only copy in the Trash
+    void aFileIsNeverReplacedByItself()
+    {
+        const QString desk = dir("desk"), src = dir("src");
+        DesktopFiles d(desk, nullptr);
+        QSignalSpy done(&d, &DesktopFiles::brought);
+        touch(desk + u"/a.txt"_s, "only");
+        QVERIFY(QFile::link(desk, src + u"/way"_s));
+        answers(d, {u"keepBoth"_s});
+        QStringList offered;
+        d.setAsker([&](const QVariantMap &p, DesktopFiles::Reply reply) {
+            for (const QVariant &b : p.value(u"buttons"_s).toList())
+                offered << b.toMap().value(u"id"_s).toString();
+            reply(u"keepBoth"_s, false);
+        });
+        d.bring({url(src + u"/way/a.txt"_s)}, true);
+        QTRY_COMPARE(done.count(), 1);
+        QVERIFY(!offered.contains(u"replace"_s));
+        QCOMPARE(read(desk + u"/a.txt"_s), QByteArray("only"));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestDesktopFiles)

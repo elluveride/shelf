@@ -16,6 +16,7 @@ export QT_PLUGIN_PATH=$(realpath "$PLUGDIR"):${QT_PLUGIN_PATH:-}
 export QML_IMPORT_PATH=$(dirname "$(find "$OUT/prefix" -type d -name ShelfKit | head -1)")
 export LD_LIBRARY_PATH="$OUT/prefix/lib:${LD_LIBRARY_PATH:-}"
 export XDG_CONFIG_HOME="$OUT/config" XDG_RUNTIME_DIR="$OUT/runtime" LANG=C.UTF-8
+. "$(dirname "$(realpath "$0")")/own-home.sh"   # HOME and XDG dirs under OUT
 unset WAYLAND_DISPLAY DISPLAY
 
 cat > "$OUT/config/kwinrc" <<EOF

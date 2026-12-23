@@ -1,0 +1,12 @@
+# Sourced by the harness scripts after OUT is set and emptied: HOME and every XDG dir move into $OUT/home, so a nested
+# shell, Finder or Jarvis never sees or changes the developer's Trash, files, history or caches (they used to: only
+# XDG_CONFIG_HOME was moved, and --open empty-trash! emptied the real Trash). Fonts and icons are linked, read only in use.
+# Jarvis never finds the developer's signed-in `claude`: tests that need one name a fake in agent.json (claudePath).
+_real=${SHELF_REAL_HOME:-$HOME}
+export SHELF_REAL_HOME="$_real" HOME="$OUT/home"
+export XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="${OUT}/cache"
+export SHELF_AGENT_CLAUDE="${SHELF_AGENT_CLAUDE:-/nonexistent/claude}"
+mkdir -p "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
+for _d in fonts icons; do [ -d "$_real/.local/share/$_d" ] && ln -sfn "$_real/.local/share/$_d" "$XDG_DATA_HOME/$_d"; done
+[ -d "$_real/.fonts" ] && ln -sfn "$_real/.fonts" "$HOME/.fonts"
+unset _real _d

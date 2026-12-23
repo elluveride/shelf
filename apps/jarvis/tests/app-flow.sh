@@ -6,7 +6,8 @@ set -u
 TST=$1; PY=$2; AGENT=$3
 T=$(mktemp -d "${TMPDIR:-/tmp}/jarvis-flow-XXXXXX")
 trap 'rm -rf "$T"' EXIT
-export T TST PY AGENT
+export T TST PY AGENT HOME="$T/home"; mkdir -p "$HOME"
+export SHELF_AGENT_CLAUDE=/nonexistent/claude   # never the developer's signed-in CLI (found through PATH)
 dbus-run-session -- bash -c '
   export XDG_CONFIG_HOME="$T/config" XDG_DATA_HOME="$T/data" XDG_CACHE_HOME="$T/cache"
   mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"

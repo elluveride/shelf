@@ -22,6 +22,7 @@ export XDG_CONFIG_DIRS="$PREFIX/etc/xdg/shelf:${XDG_CONFIG_DIRS:-/etc/xdg}"
 export SHELF_RECENT_HISTORY="$OUT/data/recent-apps.json" SHELF_RECENT_XBEL="$OUT/data/recently-used.xbel"
 unset WAYLAND_DISPLAY DISPLAY
 [ -d "$HOME/.config/fontconfig" ] && cp -r "$HOME/.config/fontconfig" "$OUT/config/"
+. "$(dirname "$(realpath "$0")")/own-home.sh"   # HOME and XDG dirs under OUT
 printf 'XDG_DESKTOP_DIR="%s"\n' "$OUT/desktop" > "$OUT/config/user-dirs.dirs"
 [ -n "${PERF_CONFIG:-}" ] && cp "$PERF_CONFIG"/{shell.conf,widgets.json} "$OUT/config/shelf/" 2>/dev/null
 printf '[Plugins]\nblurEnabled=false\nshelf-glassEnabled=true\noverviewEnabled=false\n' > "$OUT/config/kwinrc"

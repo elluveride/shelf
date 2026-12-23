@@ -491,6 +491,52 @@ private Q_SLOTS:
         QCOMPARE(read("u/f"), QByteArray("old"));
         QCOMPARE(read("t/f"), QByteArray("new"));
     }
+    // the same folder under two names (a linked folder): never moved into itself, never merged with itself
+    void linkedFolders()
+    {
+        QTemporaryDir root;
+        const auto p = [&](const char *n) { return root.filePath(QString::fromLatin1(n)); };
+        const auto url = [&](const char *n) { return QUrl::fromLocalFile(p(n)).toString(); };
+        QDir().mkpath(p("real/foo/sub"));
+        for (const char *n : {"real/foo/one", "real/foo/two", "real/foo/sub/three"}) {
+            QFile f(p(n));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(n);
+        }
+        QVERIFY(QFile::link(p("real"), p("alias")));
+        const auto intact = [&] {
+            for (const char *n : {"real/foo/one", "real/foo/two", "real/foo/sub/three"}) {
+                QFile f(p(n));
+                if (!f.open(QIODevice::ReadOnly) || f.readAll() != n)
+                    return false;
+            }
+            return true;
+        };
+        FileOps ops;
+        connect(&ops, &FileOps::askUser, this, [&](const QVariantMap &q) {
+            QString a = QStringLiteral("stop");
+            for (const QVariant &b : q.value(QStringLiteral("buttons")).toList())
+                if (b.toMap().value(QStringLiteral("id")).toString() == u"replace")
+                    a = QStringLiteral("replace");
+            QTimer::singleShot(0, &ops, [&ops, q, a] { ops.answer(q.value(QStringLiteral("id")).toInt(), a, false); });
+        });
+        const auto idle = [&] { return waitFor([&] { return !ops.busy(); }, 15000); };
+        for (const int modifiers : {0, int(Qt::AltModifier)}) {
+            ops.drop({url("real/foo")}, url("alias/foo/sub"), modifiers);
+            QVERIFY(idle());
+            QVERIFY2(intact(), modifiers ? "copy into itself" : "move into itself");
+            ops.drop({url("real/foo")}, url("alias"), modifiers);
+            QVERIFY(idle());
+            QVERIFY2(intact(), modifiers ? "copy onto itself" : "move onto itself");
+            // a folder elsewhere whose "sub" is a link to the one inside the source: the merge stops there
+            QDir(p("other")).removeRecursively();
+            QDir().mkpath(p("other/foo"));
+            QVERIFY(QFile::link(p("real/foo/sub"), p("other/foo/sub")));
+            ops.drop({url("real/foo")}, url("other"), modifiers);
+            QVERIFY(idle());
+            QVERIFY2(intact(), modifiers ? "copy over a link to itself" : "move over a link to itself");
+        }
+    }
     void undoAndArchives()
     {
         QTemporaryDir dir;

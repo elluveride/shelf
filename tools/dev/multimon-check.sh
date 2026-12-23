@@ -16,13 +16,14 @@
 set -u
 PREFIX=$(realpath "$1"); OUT=${2:-/tmp/shelf-multimon}; rm -rf "$OUT"; mkdir -p "$OUT"
 HERE=$(dirname "$(realpath "$0")")
+. "$(dirname "$(realpath "$0")")/own-home.sh"   # HOME and XDG dirs under OUT
 
 dbus-run-session -- bash -c '
 P=$0; OUT=$1; HERE=$2
 export XDG_CONFIG_HOME=$OUT/config LANG=C.UTF-8   # fresh output layout: KWin persists kwinoutputconfig.json
 mkdir -p "$XDG_CONFIG_HOME"
 export QT_PLUGIN_PATH=$P/usr/lib/qt6/plugins:/usr/lib/qt6/plugins QML_IMPORT_PATH=$P/usr/lib/qt6/qml XDG_DATA_DIRS=$P/usr/share:/usr/share
-kwin_wayland --virtual --output-count 2 --width 1280 --height 800 --socket mmcheck > "$OUT/kwin.log" 2>&1 & KP=$!
+QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="kwin_scripting=true" kwin_wayland --virtual --output-count 2 --width 1280 --height 800 --socket mmcheck > "$OUT/kwin.log" 2>&1 & KP=$!
 for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/mmcheck" ] && break; sleep 0.1; done; sleep 2
 export WAYLAND_DISPLAY=mmcheck
 kscreen-doctor output.Virtual-0.priority.1 > /dev/null 2>&1
@@ -75,7 +76,7 @@ def kinds(rs):
         x, y, wh = geo.split(",")
         w, h = (int(v) for v in wh.split("x")); y = int(y)
         kind = ("desktop" if h >= 800 else "menubar" if h <= 40 and y % 800 < 60 else
-                "dock" if y % 800 > 400 else None)
+                "dock" if y % 800 > 300 and y % 800 + h == 800 else None)
         if kind:
             out[(output, kind)].append(wid)
     return out

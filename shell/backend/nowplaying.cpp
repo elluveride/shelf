@@ -1,4 +1,5 @@
 #include "nowplaying.h"
+#include "dbusarg.h"
 
 #include <QDBusConnectionInterface>
 #include <QDBusPendingCallWatcher>
@@ -25,6 +26,8 @@ QVariant unwrap(const QVariant &v)
         const QDBusArgument arg = v.value<QDBusArgument>();
         switch (arg.currentType()) {
         case QDBusArgument::MapType: {
+            if (!dbusHolds(v, "a{sv}"_L1))
+                return {};
             QVariantMap m;
             arg >> m;
             for (auto it = m.begin(); it != m.end(); ++it)
@@ -32,6 +35,8 @@ QVariant unwrap(const QVariant &v)
             return m;
         }
         case QDBusArgument::ArrayType: {
+            if (!dbusHolds(v, "as"_L1))
+                return {};
             QStringList l;
             arg >> l;
             return l;

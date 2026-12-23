@@ -35,6 +35,7 @@ printf '[Plugins]\nblurEnabled=false\nshelf-glassEnabled=true\norg.shelf.mission
 rm -rf "$OUT/config/shelf"; mkdir -p "$OUT/config/shelf"
 # the user's fontconfig (grayscale AA, like macOS): without it the nested session renders subpixel-AA colour fringes
 [ -d "${HOME}/.config/fontconfig" ] && cp -r "${HOME}/.config/fontconfig" "$OUT/config/"
+. "$(dirname "$(realpath "$0")")/own-home.sh"   # HOME and XDG dirs under OUT
 [ -n "${SHOT_SHELLCONF:-}" ] && printf "$SHOT_SHELLCONF\n" > "$OUT/config/shelf/shell.conf"
 # SHOT_WIDGETS='{"version":1,"widgets":[...]}' seeds ~/.config/shelf/widgets.json (layouts beyond the defaults)
 [ -n "${SHOT_WIDGETS:-}" ] && printf '%s\n' "$SHOT_WIDGETS" > "$OUT/config/shelf/widgets.json"

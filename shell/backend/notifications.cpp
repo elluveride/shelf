@@ -1,4 +1,5 @@
 #include "notifications.h"
+#include "dbusarg.h"
 #include <algorithm>
 #include <QFileInfo>
 
@@ -145,7 +146,7 @@ QUrl NotificationsModel::imageFromHints(uint id, const QVariantMap &hints) const
     // image-data: (iiibiiay) width, height, rowstride, has_alpha, bits_per_sample, channels, data
     for (const char *key : {"image-data", "image_data", "icon_data"}) {
         const QVariant v = hints.value(QString::fromLatin1(key));
-        if (!v.canConvert<QDBusArgument>())
+        if (!dbusHolds(v, QLatin1StringView("(iiibiiay)")))
             continue;
         const QDBusArgument arg = v.value<QDBusArgument>();
         int w = 0, h = 0, stride = 0, bps = 0, channels = 0;
@@ -154,7 +155,8 @@ QUrl NotificationsModel::imageFromHints(uint id, const QVariantMap &hints) const
         arg.beginStructure();
         arg >> w >> h >> stride >> alpha >> bps >> channels >> bytes;
         arg.endStructure();
-        if (w <= 0 || h <= 0 || bps != 8 || (channels != 3 && channels != 4) || bytes.size() < qsizetype(stride) * h)
+        if (w <= 0 || h <= 0 || w > 8192 || h > 8192 || bps != 8 || channels != (alpha ? 4 : 3) || stride < w * channels
+            || bytes.size() < qsizetype(stride) * (h - 1) + w * channels)
             continue;
         QImage img(reinterpret_cast<const uchar *>(bytes.constData()), w, h, stride,
                    alpha ? QImage::Format_RGBA8888 : QImage::Format_RGB888);
