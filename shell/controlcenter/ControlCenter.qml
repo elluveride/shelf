@@ -103,6 +103,7 @@ Window {
         x: grid.x; y: grid.y
         ink: cc.ink; ink2: cc.ink2
         onHeightChanged: Qt.callLater(cc.syncBlur)
+        onKeyboardReleased: keys.forceActiveFocus()
         Rectangle { anchors.fill: parent; radius: Tokens.ccDetailRadius; z: -1
                     color: Tokens.reduceTransparency ? Tokens.ccReducedFill : Tokens.ccVeil }
         GlassRim {

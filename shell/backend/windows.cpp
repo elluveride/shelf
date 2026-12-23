@@ -165,7 +165,8 @@ void WindowTracker::windowGone(PlasmaWindow *w)
 // or Cmd+Tab entry. The menu bar used to read "Polkitagent" while the password prompt was up.
 bool WindowTracker::isAgentApp(const QString &appId)
 {
-    return appId == u"org.shelf.polkitagent" || appId == u"shelf-polkit-agent";
+    return appId == u"org.shelf.polkitagent" || appId == u"shelf-polkit-agent"
+        || appId == u"org.shelf.netagent" || appId == u"shelf-net-agent";   // Wi-Fi / Bluetooth / server alerts
 }
 
 void WindowTracker::recompute()

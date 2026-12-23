@@ -1,0 +1,23 @@
+[Unit]
+Description=Shelf network password and Bluetooth pairing alerts
+PartOf=graphical-session.target
+After=plasma-core.target
+# Shelf sessions only: Plasma has plasma-nm, bluedevil and kiod6 for this
+ConditionEnvironment=SHELF_SESSION=1
+# Fail safe without a fallback unit: when this isn't running, its bus name org.kde.kpasswdserver6 is free and D-Bus
+# activates KDE's kiod6 for the next server login, NetworkManager simply has no agent (Control Center's own password
+# field still joins new networks), and BlueZ refuses pairings that need a code.
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+ExecStart=/usr/lib/shelf-net-agent
+Slice=background.slice
+TimeoutStopSec=5sec
+Restart=on-failure
+RestartSec=1
+# 3 = "can't show the alert": it registered nothing, restarting won't help
+RestartPreventExitStatus=3
+
+[Install]
+WantedBy=plasma-workspace.target

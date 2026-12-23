@@ -51,6 +51,7 @@ qt_add_qml_module(shelf-settings
         src/jarvissettings.h src/jarvissettings.cpp
         ${SETTINGS_BACKENDS}
         ${CMAKE_SOURCE_DIR}/shell/backend/settings.h ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp
+        ${CMAKE_SOURCE_DIR}/shell/backend/bluetooth.h ${CMAKE_SOURCE_DIR}/shell/backend/bluetooth.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.h ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.cpp
 )
 target_include_directories(shelf-settings PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)

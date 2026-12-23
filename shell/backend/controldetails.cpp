@@ -12,6 +12,7 @@
 #include <algorithm>
 
 #include "shelf_tokens.h"
+#include "wifijoin.h"
 
 using namespace Qt::StringLiterals;
 
@@ -37,9 +38,12 @@ void ControlDetails::setOpen(const QString &which)
     if (which == m_open)
         return;
     m_open = which;
+    if (m_join)
+        m_join->setInlineRetry(m_open == u"wifi");
     Q_EMIT openChanged();
     if (m_open.isEmpty()) {
         m_poll.stop();
+        setPasswordSsid({});
         return;
     }
     m_loading = true;
@@ -87,33 +91,11 @@ void ControlDetails::refresh()
             const QStringList known = parseKnownWifi(saved);
             run(u"nmcli"_s, {u"-t"_s, u"-f"_s, u"IN-USE,SSID,SIGNAL,SECURITY"_s, u"device"_s, u"wifi"_s, u"list"_s,
                              u"--rescan"_s, u"no"_s}, [this, known](bool ok, const QString &out) {
-                m_wifi = ok ? parseWifi(out, known) : QVariantList();
                 m_loading = false;
+                // while a password is being typed the list stands still: rows must not move under the field
+                if (m_passwordSsid.isEmpty() || m_wifi.isEmpty())
+                    m_wifi = ok ? parseWifi(out, known) : QVariantList();
                 Q_EMIT listsChanged();
-            });
-        });
-    } else if (m_open == u"bluetooth") {
-        if (!bluetoothPresent()) {   // no adapter, or bluetooth.service stopped: say so at once
-            m_btAvailable = false;
-            m_bt.clear();
-            m_loading = false;
-            Q_EMIT listsChanged();
-            return;
-        }
-        run(u"bluetoothctl"_s, {u"show"_s}, [this](bool ok, const QString &show) {
-            m_btAvailable = ok && show.contains(u"Controller"_s) && !show.contains(u"No default controller"_s);
-            if (!m_btAvailable) {
-                m_bt.clear();
-                m_loading = false;
-                Q_EMIT listsChanged();
-                return;
-            }
-            run(u"bluetoothctl"_s, {u"devices"_s, u"Connected"_s}, [this](bool, const QString &connected) {
-                run(u"bluetoothctl"_s, {u"devices"_s}, [this, connected](bool ok2, const QString &all) {
-                    m_bt = ok2 ? parseBluetooth(all, connected) : QVariantList();
-                    m_loading = false;
-                    Q_EMIT listsChanged();
-                });
             });
         });
     } else if (m_open == u"sound") {
@@ -195,30 +177,6 @@ QVariantList ControlDetails::parseWifi(const QString &nmcli, const QStringList &
     return out;
 }
 
-QVariantList ControlDetails::parseBluetooth(const QString &devices, const QString &connected)
-{
-    QSet<QString> conn;
-    for (const QString &line : connected.split(u'\n', Qt::SkipEmptyParts))
-        if (line.startsWith(u"Device "_s))
-            conn.insert(line.section(u' ', 1, 1));
-    QVariantList out;
-    for (const QString &line : devices.split(u'\n', Qt::SkipEmptyParts)) {
-        if (!line.startsWith(u"Device "_s))
-            continue;
-        const QString addr = line.section(u' ', 1, 1);
-        QString name = line.section(u' ', 2).trimmed();
-        if (addr.isEmpty())
-            continue;
-        if (name.isEmpty() || name == QString(addr).replace(u':', u'-'))
-            continue;   // unnamed beacons: bluetoothctl prints the address as the name
-        out << QVariantMap{{u"name"_s, name}, {u"address"_s, addr}, {u"connected"_s, conn.contains(addr)}};
-    }
-    std::stable_sort(out.begin(), out.end(), [](const QVariant &a, const QVariant &b) {
-        return a.toMap().value(u"connected"_s).toBool() > b.toMap().value(u"connected"_s).toBool();
-    });
-    return out;
-}
-
 QVariantList ControlDetails::parseSinks(const QByteArray &json, const QString &defaultSink)
 {
     QVariantList out;
@@ -240,4 +198,101 @@ QVariantList ControlDetails::parseSinks(const QByteArray &json, const QString &d
                            {u"isDefault"_s, name == defaultSink}, {u"kind"_s, kind}};
     }
     return out;
+}
+
+void ControlDetails::setPasswordSsid(const QString &ssid)
+{
+    if (ssid == m_passwordSsid && m_joinError.isEmpty())
+        return;
+    m_passwordSsid = ssid;
+    m_joinError.clear();
+    m_joinErrorSsid.clear();
+    Q_EMIT joinChanged();
+}
+
+void ControlDetails::chooseWifi(const QString &ssid)
+{
+    for (const QVariant &v : std::as_const(m_wifi)) {
+        const QVariantMap n = v.toMap();
+        if (n.value(u"ssid"_s).toString() != ssid)
+            continue;
+        if (n.value(u"active"_s).toBool())
+            return;
+        if (n.value(u"secure"_s).toBool() && !n.value(u"known"_s).toBool()) {
+            setPasswordSsid(m_passwordSsid == ssid ? QString() : ssid);   // a second click folds it again
+            return;
+        }
+        setPasswordSsid({});
+        joinWifi(ssid, {});
+        return;
+    }
+}
+
+void ControlDetails::joinWifi(const QString &ssid, const QString &password)
+{
+    if (ssid.isEmpty() || !m_joiningSsid.isEmpty())
+        return;
+    if (!m_join) {
+        m_join = new WifiJoin(this);
+        m_join->setInlineRetry(m_open == u"wifi");
+        connect(m_join, &WifiJoin::finished, this, [this](const QString &s, const QString &code, const QString &msg) {
+            if (code == u"activating") {   // "Joining..." until WifiJoin::ended
+                if (m_passwordSsid == s)
+                    m_passwordSsid.clear();
+                m_joinError.clear();
+                m_joinErrorSsid.clear();
+                refresh();
+            } else {
+                m_joiningSsid.clear();
+                if (code == u"needs-password")   // the list said "open" or "saved", NetworkManager knows better
+                    m_passwordSsid = s;
+                else if (code == u"enterprise")
+                    m_passwordSsid.clear();
+                m_joinError = joinErrorText(code, msg);
+                m_joinErrorSsid = s;
+            }
+            Q_EMIT joinChanged();
+        });
+        connect(m_join, &WifiJoin::ended, this, [this](const QString &s, const QString &code) {
+            if (m_joiningSsid == s)
+                m_joiningSsid.clear();
+            if (code == u"agent") {
+                Q_EMIT passwordAlertExpected();
+            } else if (code == u"connected") {
+                m_joinError.clear();
+                m_joinErrorSsid.clear();
+            } else if (m_open == u"wifi") {
+                if (code == u"wrong-password")
+                    m_passwordSsid = s;   // ask again, macOS-style
+                m_joinError = joinErrorText(code, {});
+                m_joinErrorSsid = s;
+            }
+            Q_EMIT joinChanged();
+            refresh();
+        });
+    }
+    m_joiningSsid = ssid;
+    m_joinError.clear();
+    m_joinErrorSsid.clear();
+    Q_EMIT joinChanged();
+    m_join->join(ssid, password);
+}
+
+QString ControlDetails::joinErrorText(const QString &code, const QString &message)
+{
+    if (code == u"activating")
+        return {};
+    if (code == u"no-device")
+        return tr("No Wi-Fi hardware installed.");
+    if (code == u"not-found")
+        return tr("The network can\u2019t be found.");
+    if (code == u"needs-password")
+        return tr("Enter the network\u2019s password.");
+    if (code == u"wrong-password")
+        return tr("The password you entered is incorrect.");
+    if (code == u"enterprise")
+        return tr("This network needs a user name as well, which Shelf can\u2019t set up yet.");
+    if (message.contains(u"ServiceUnknown"_s) || message.contains(u"was not provided by any"_s))
+        return tr("NetworkManager isn\u2019t running.");
+    return tr("Couldn\u2019t join the network.");
 }

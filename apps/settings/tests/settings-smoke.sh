@@ -13,6 +13,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export QT_QPA_PLATFORM=offscreen HOME="$work/home" XDG_CONFIG_HOME="$work/home/.config" \
        XDG_DATA_HOME="$work/home/.local/share" XDG_CACHE_HOME="$work/home/.cache"
+# no system bus: the Bluetooth pane searches for devices while it's open, never on the developer's real adapter
+export DBUS_SYSTEM_BUS_ADDRESS="unix:path=/nonexistent"
 mkdir -p "$XDG_CONFIG_HOME/shelf" "$XDG_DATA_HOME" "$work/no-tools"
 status=0
 for mode in dark light; do

@@ -2,7 +2,7 @@
 # Split package for the Shelf desktop. Built from the local checkout (private repo, never published).
 # Packages: toolkit, shell/session/themes/kwin, first-party apps, tools, keyd + meta shelf-desktop.
 pkgbase=shelf
-pkgname=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-quicklook shelf-screenshot shelf-preview shelf-activity-monitor shelf-appstore shelf-tools shelf-keyd shelf-desktop)
+pkgname=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-quicklook shelf-screenshot shelf-preview shelf-activity-monitor shelf-appstore shelf-tools shelf-keyd shelf-desktop)
 pkgver=0.1.0
 pkgrel=1
 arch=(x86_64)
@@ -204,6 +204,16 @@ package_shelf-polkit-agent() {
         /usr/lib/systemd/user/plasma-polkit-agent.service.d
 }
 
+package_shelf-net-agent() {
+  pkgdesc="Shelf network alerts: Wi-Fi/VPN passwords (NetworkManager), Bluetooth pairing (BlueZ), server logins (KIO); Shelf sessions only"
+  depends=(shelfkit qt6-declarative kwindowsystem kio)   # kio also brings kiod6, KDE's password server = the fail-safe
+  optdepends=('networkmanager: Wi-Fi and VPN password alerts' 'bluez: Bluetooth pairing alerts'
+              'kwallet: "Remember this password in my keychain" (any org.freedesktop.secrets service works)')
+  _install_component
+  _take /usr/lib/shelf-net-agent /usr/lib/systemd/user/shelf-net-agent.service \
+        /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-net-agent.service
+}
+
 package_shelf-quicklook() {
   pkgdesc="Shelf Quick Look preview service"
   depends=(shelfkit qt6-declarative kwindowsystem)
@@ -267,7 +277,7 @@ package_shelf-keyd() {
 
 package_shelf-desktop() {
   pkgdesc="Shelf desktop meta-package"
-  depends=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-quicklook
+  depends=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-quicklook
            shelf-screenshot shelf-preview shelf-activity-monitor shelf-appstore shelf-tools shelf-keyd fish fastfetch
            kwin plasma-workspace kscreenlocker sddm xdg-desktop-portal-kde polkit-kde-agent
            networkmanager-qt bluez-qt pulseaudio-qt powerdevil kscreen baloo kio-extras
