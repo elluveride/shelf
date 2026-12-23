@@ -17,7 +17,7 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         model: carousel.shots
-        cacheBuffer: width   // the next couple of screenshots start loading before they scroll in
+        cacheBuffer: Math.max(0, width)   // the next couple of screenshots start loading before they scroll in
         Behavior on contentX { enabled: !list.moving; MotionAnimation { duration: Tokens.appStoreCarouselMs } }
         delegate: Rectangle {
             id: tile
