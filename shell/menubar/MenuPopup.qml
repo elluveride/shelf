@@ -137,7 +137,7 @@ Window {
             const f = it.action.split(":")
             WidgetsModel.configure(parseInt(f[1]), parseFloat(f[2]), parseFloat(f[3]))
         }
-        else if (it.action.startsWith("widget-remove:")) WidgetsModel.remove(parseInt(arg))
+        else if (it.action.startsWith("widget-remove:")) WidgetsModel.requestRemove(parseInt(arg))
         else if (it.action.startsWith("widgets-edit:")) WidgetsModel.openEditor(arg)
         else if (it.action.startsWith("launch:")) AppsModel.launch(arg)
         else if (it.action.startsWith("settings:")) AppsModel.launch("org.shelf.settings", ["--pane", arg])

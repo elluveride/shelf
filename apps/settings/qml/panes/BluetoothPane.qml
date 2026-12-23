@@ -12,7 +12,6 @@ Column {
     signal navigate(string target)
     spacing: Tokens.settingsGroupGap
     property string infoPath: ""      // the device whose info row is open
-    property bool confirming: false   // ... and asked to be forgotten
     readonly property bool usable: Bluetooth.available && Bluetooth.powered
     onUsableChanged: Bluetooth.setDiscovering(usable)
     Component.onCompleted: Bluetooth.active = true
@@ -77,7 +76,6 @@ Column {
                     name: "info.circle"; pointSize: Tokens.settingsInfoGlyph; color: Tokens.labelSecondary
                     TapHandler {
                         onTapped: {
-                            pane.confirming = false
                             pane.infoPath = pane.infoPath === modelData.path ? "" : modelData.path
                         }
                     }
@@ -85,31 +83,29 @@ Column {
             }
         }
     }
-    Group {   // the info button's details: address and Forget This Device, which asks once more
+    Group {   // the info button's details: address and Forget This Device, which asks once more in a sheet
         id: info
         readonly property var device: Bluetooth.devices.find((d) => d.path === pane.infoPath) || null
         visible: myDevices.visible && device !== null
         SettingRow {
             label: info.device ? info.device.name : ""
-            detail: pane.confirming ? qsTr("Forget this device? You\u2019ll have to pair it again to use it.")
-                                    : info.device ? info.device.address : ""
+            detail: info.device ? info.device.address : ""
             PushButton {
-                visible: !pane.confirming
+                objectName: "bluetoothForget"
                 text: qsTr("Forget This Device\u2026")
-                onClicked: pane.confirming = true
-            }
-            PushButton { visible: pane.confirming; text: qsTr("Cancel"); onClicked: pane.confirming = false }
-            PushButton {
-                visible: pane.confirming
-                text: qsTr("Forget Device")
-                onClicked: {
-                    const path = pane.infoPath
-                    pane.confirming = false
-                    pane.infoPath = ""
-                    Bluetooth.forgetDevice(path)
-                }
+                onClicked: { forget.path = pane.infoPath; forget.name = info.device.name; forget.open = true }
             }
         }
+    }
+    PaneSheet {
+        id: forget
+        objectName: "forgetSheet"
+        property string path: ""
+        property string name: ""
+        title: qsTr("Forget \u201c%1\u201d?").arg(name)
+        message: qsTr("You\u2019ll have to pair it again to use it.")
+        acceptText: qsTr("Forget Device")
+        onAccepted: { open = false; pane.infoPath = ""; Bluetooth.forgetDevice(path) }
     }
 
     SectionHeader { visible: pane.usable; text: qsTr("Nearby Devices") }

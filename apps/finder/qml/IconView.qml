@@ -31,6 +31,8 @@ GridView {
     SmoothWheel { flick: grid }
 
     function revealRow(row) { positionViewAtIndex(row, GridView.Contain) }
+    readonly property Flickable scroller: grid
+    function iconItem(url) { const c = itemAtIndex(grid.model.indexOfUrl(url)); return c ? c.icon : null }
 
     delegate: Item {
         id: cell
@@ -45,6 +47,7 @@ GridView {
         required property bool thumbable
         readonly property bool selected: grid.browser.selection[url] === true
         readonly property bool editing: grid.browser.renaming === url
+        readonly property Item icon: cellIcon
         opacity: grid.browser.panel && !isDir && !grid.browser.allows(name, mime, false) ? Tokens.filePanelDimmedOpacity : 1   // Open/Save panel filters
         property string uris: ""   // text/uri-list, computed when a press may start a drag
         width: grid.cellWidth; height: grid.cellHeight
@@ -59,6 +62,7 @@ GridView {
             color: drop.containsDrag ? Tokens.finderDropTarget : Tokens.finderIconTile
         }
         FileIcon {
+            id: cellIcon
             anchors.centerIn: tile
             size: grid.browser.iconSize
             dpr: grid.dpr

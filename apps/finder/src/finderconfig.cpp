@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
@@ -105,6 +106,10 @@ void FinderConfig::load()
     const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
     m_pathBar = o.value(QStringLiteral("showPathBar")).toBool(m_pathBar);
     m_statusBar = o.value(QStringLiteral("showStatusBar")).toBool(m_statusBar);
+    m_lastServer = o.value(QStringLiteral("lastServer")).toString();
+    for (const QJsonValue &v : o.value(QStringLiteral("servers")).toArray())
+        if (v.isString())
+            m_servers.append(v.toString());
     m_hidden = o.value(QStringLiteral("showHidden")).toBool(m_hidden);
     const QString dv = o.value(QStringLiteral("defaultView")).toString();
     if (validView(dv))
@@ -113,6 +118,32 @@ void FinderConfig::load()
     for (auto it = views.begin(); it != views.end(); ++it)
         if (validView(it.value().toString()))
             m_views.insert(it.key(), it.value().toString());
+}
+
+void FinderConfig::addServer(const QString &url)
+{
+    if (url.isEmpty() || m_servers.contains(url))
+        return;
+    m_servers.append(url);
+    scheduleSave();
+    Q_EMIT changed();
+}
+
+void FinderConfig::removeServer(const QString &url)
+{
+    if (m_servers.removeAll(url) == 0)
+        return;
+    scheduleSave();
+    Q_EMIT changed();
+}
+
+void FinderConfig::setLastServer(const QString &url)
+{
+    if (url == m_lastServer)
+        return;
+    m_lastServer = url;
+    scheduleSave();
+    Q_EMIT changed();
 }
 
 void FinderConfig::scheduleSave()
@@ -132,6 +163,8 @@ void FinderConfig::save()
                   {QStringLiteral("showStatusBar"), m_statusBar},
                   {QStringLiteral("showHidden"), m_hidden},
                   {QStringLiteral("defaultView"), m_defaultView},
+                  {QStringLiteral("servers"), QJsonArray::fromStringList(m_servers)},
+                  {QStringLiteral("lastServer"), m_lastServer},
                   {QStringLiteral("views"), views}};
     QDir().mkpath(QFileInfo(m_file).absolutePath());
     QSaveFile f(m_file);

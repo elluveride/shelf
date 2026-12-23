@@ -89,7 +89,7 @@ Window {
     }
 
     property FolderStack downloads: null   // the Downloads stack model, shared with the stack popup (Main.qml)
-    // stack/menu requests, recents bookkeeping and minimize targets are handled by the Dock on the main screen only
+    // stack/menu requests, recents bookkeeping are handled by the Dock on the main screen only
     readonly property bool primary: !!dock.screen && dock.screen.name === MainScreen.name
 
     // Pinned items persist in ~/.config/shelf/shell.conf; app ids are XDG desktop ids, uninstalled ones are skipped.
@@ -394,9 +394,11 @@ Window {
                                    Tokens.dockPadding + gap, sepCount * sepPitch, sepsBefore * sepPitch)
     }
     function updateMinimizeTargets() {
-        if (!primary || !visible || width <= 0 || height <= 0) return
+        if (!visible || width <= 0 || height <= 0) return
         const a = items.length, r = recentItems.length, m = minimizedItems.length
         for (const w of WindowTracker.allWindows()) {
+            // every screen has a Dock: a window goes into the one on its own screen
+            if (w.screen === "" ? !primary : w.screen !== dock.screen.name) continue
             let rect = null
             if (ownMinimizedTiles) {
                 const mi = minimizedItems.findIndex((x) => x.window.uuid === w.uuid)
@@ -428,6 +430,7 @@ Window {
         target: WindowTracker
         function onRowsInserted() { dock.scheduleMinimizeTargets() }
         function onRunningChanged() { dock.scheduleMinimizeTargets() }
+        function onWindowScreensChanged() { dock.scheduleMinimizeTargets() }
         function onMinimizedChanged() {
             dock.scheduleMinimizeTargets()
             if (!dock.primary || !dock.ownMinimizedTiles) return

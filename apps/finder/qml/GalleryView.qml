@@ -12,6 +12,7 @@ FocusScope {
     readonly property int current: model.count < 0 ? -1 : model.indexOfUrl(browser.cursorUrl !== "" ? browser.cursorUrl : browser.anchorUrl)
     readonly property var entry: current >= 0 && Object.keys(browser.selection).length > 0 ? model.get(current) : null
     function revealRow(row) { strip.positionViewAtIndex(row, ListView.Center) }
+    function iconItem(url) { return gv.entry && gv.entry.url === url ? stageIcon : null }
     Connections {
         target: gv.model
         function onCompleted() { if (gv.model.count > 0 && Object.keys(gv.browser.selection).length === 0) gv.browser.selectRow(0, 0) }
@@ -23,6 +24,7 @@ FocusScope {
         width: parent.width
         height: parent.height - Tokens.finderGalleryStrip
         FileIcon {
+            id: stageIcon
             anchors.centerIn: parent
             size: Math.min(stage.width, stage.height) - 40
             visible: !!gv.entry

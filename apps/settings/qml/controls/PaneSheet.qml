@@ -1,0 +1,50 @@
+import QtQuick
+import QtQuick.Window
+import ShelfKit
+
+// A sheet a settings pane opens over the whole window (Hot Corners…, Add Server…, "Forget this device?"): title,
+// explanation, the pane's own rows, and the buttons at the bottom right. Declare it in the pane and set `open`; it
+// covers the window, not the scrolled pane. Esc = Cancel, Return = the default button.
+Sheet {
+    id: ps
+    property string title
+    property string message
+    property string acceptText: qsTr("Done")
+    property string cancelText: qsTr("Cancel")   // "" = only the default button
+    property bool acceptEnabled: true
+    default property alias rows: body.data
+    signal accepted()                      // the pane closes the sheet (it may refuse the input)
+    signal canceled()
+
+    parent: Window.window ? Window.window.contentItem : null
+    anchors.fill: parent
+    z: 10
+    scrim: Tokens.sheetScrim
+    panelWidth: Tokens.settingsSheetWidth
+    panelHeight: col.height + 2 * Tokens.settingsSheetPadding
+    // `dismissed` (a click beside the panel) is ignored: macOS sheets stay
+    function cancel() { open = false; canceled() }
+    onOpenChanged: if (open) keys.forceActiveFocus()
+    Shortcut { sequences: ["Escape", "Meta+."]; enabled: ps.open; onActivated: ps.cancelText !== "" ? ps.cancel() : ps.accepted() }
+    Shortcut { sequences: ["Return", "Enter"]; enabled: ps.open && ps.acceptEnabled; onActivated: ps.accepted() }
+
+    Item {
+        id: keys
+        anchors.fill: parent
+        Column {
+            id: col
+            x: Tokens.settingsSheetPadding; y: Tokens.settingsSheetPadding
+            width: parent.width - 2 * x
+            spacing: Tokens.settingsSheetSpacing
+            Text { visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; text: ps.title; font: Tokens.headlineStyleFont; color: Tokens.labelPrimary }
+            Text { visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; text: ps.message; font: Tokens.bodyFont; color: Tokens.labelSecondary }
+            Column { id: body; visible: children.length > 0; width: parent.width; spacing: Tokens.settingsSheetSpacing }
+            Row {
+                anchors.right: parent.right
+                spacing: Tokens.settingsTrailSpacing
+                PushButton { objectName: "sheetCancel"; visible: ps.cancelText !== ""; text: ps.cancelText; onClicked: ps.cancel() }
+                PushButton { objectName: "sheetAccept"; primary: true; text: ps.acceptText; enabled: ps.acceptEnabled; onClicked: ps.accepted() }
+            }
+        }
+    }
+}

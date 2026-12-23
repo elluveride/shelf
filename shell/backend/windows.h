@@ -1,4 +1,5 @@
 #pragma once
+#include <QPointer>
 #include <QAbstractListModel>
 #include <QQmlEngine>
 #include <QRect>
@@ -84,21 +85,25 @@ public:
     Q_INVOKABLE bool cycleAppWindows(bool reverse = false);
     Q_INVOKABLE QVariantList windowsOf(const QString &appId) const;
     QVariantList minimizedWindows() const;
-    // Every window (minimized or not) of every app: {uuid, appId, title, minimized}
+    // Every window (minimized or not) of every app: {uuid, appId, title, minimized, screen}; screen = the output most
+    // of it is on ("" until KWin has said where it is)
     Q_INVOKABLE QVariantList allWindows() const;
     // Where the window minimizes to (KWin's Magic Lamp / Scale target): `rect` in `panel`'s surface coordinates.
-    // Sent only when it changed. An empty rect unsets it.
+    // Sent only when it changed. An empty rect unsets it. One panel per window: KWin would pick between several by the
+    // distance of their top-left corners, i.e. often the wrong screen's Dock.
     Q_INVOKABLE void setMinimizedGeometry(const QString &uuid, QWindow *panel, const QRectF &rect);
 
     // called by PlasmaWindow
     void windowChanged(PlasmaWindow *w);
     void windowGone(PlasmaWindow *w);
+    void windowMoved(PlasmaWindow *w);
 
 Q_SIGNALS:
     void availableChanged();
     void activeChanged();
     void runningChanged();
     void minimizedChanged();
+    void windowScreensChanged();   // a window is on another screen now
     void attentionChanged();
 
 private:
@@ -117,7 +122,7 @@ private:
     QSet<QString> m_hidden;         // uuids minimized by Hide
     void recompute();
 public:
-    static bool isAgentApp(const QString &appId);   // polkit prompt etc.: never the menu bar's app (recompute)
+    static bool isAgentApp(const QString &appId);   // polkit prompt, Quick Look etc.: no Dock tile, never the menu bar's app (recompute)
 private:
     void unhide(const QStringList &uuids);   // brings them back (last = front) and activates the last
 };
@@ -143,6 +148,9 @@ public:
     void minimize();
     QRect minimizedGeometry;   // last one sent
     void *minimizedSurface = nullptr;   // the panel's wl_surface it was sent for (re-sent after a remap)
+    QPointer<QWindow> minimizedPanel;
+    QRect geometry;                     // frame, global logical coordinates
+    QString screen;
 
 protected:
     void org_kde_plasma_window_title_changed(const QString &title) override;
@@ -152,6 +160,7 @@ protected:
     void org_kde_plasma_window_application_menu(const QString &service_name, const QString &object_path) override;
     void org_kde_plasma_window_initial_state() override;
     void org_kde_plasma_window_unmapped() override;
+    void org_kde_plasma_window_geometry(int32_t x, int32_t y, uint32_t width, uint32_t height) override;
 
 private:
     WindowTracker *m_tracker;

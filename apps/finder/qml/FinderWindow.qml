@@ -77,6 +77,7 @@ Window {
     Shortcut { sequences: ["Meta+A", "Ctrl+A"]; onActivated: browser.selectAll() }
     Shortcut { sequences: ["Meta+I", "Ctrl+I"]; onActivated: browser.getInfo() }
     Shortcut { sequences: ["Meta+Shift+G", "Ctrl+Shift+G", "Ctrl+L"]; onActivated: goTo.present() }
+    Shortcut { sequences: ["Meta+K", "Ctrl+K"]; onActivated: connectSheet.present() }
     Shortcut { sequences: ["Meta+Shift+.", "Meta+>", "Ctrl+Shift+.", "Ctrl+>", "Ctrl+H"]; onActivated: FinderConfig.showHidden = !FinderConfig.showHidden }
     Shortcut { sequences: ["Meta+Alt+P", "Ctrl+Alt+P"]; onActivated: FinderConfig.showPathBar = !FinderConfig.showPathBar }
     Shortcut { sequences: ["Meta+/", "Ctrl+/"]; onActivated: FinderConfig.showStatusBar = !FinderConfig.showStatusBar }
@@ -158,6 +159,7 @@ Window {
         case "up": b.up(); break
         case "go": b.go(arg); break
         case "goTo": goTo.present(); break
+        case "connect": connectSheet.present(); break
         case "minimize": win.showMinimized(); break
         case "zoom": win.visibility === Window.Maximized ? win.showNormal() : win.showMaximized(); break
         case "nextTab": currentTab = (currentTab + 1) % tabs.length; break
@@ -201,6 +203,11 @@ Window {
         }
         GoToFolder {
             id: goTo
+            window: win
+            anchors.fill: parent
+        }
+        ConnectServer {
+            id: connectSheet
             window: win
             anchors.fill: parent
         }

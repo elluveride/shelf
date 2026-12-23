@@ -23,6 +23,9 @@ QString keepBothName(const QString &name, const QStringList &existing);
 QString newFolderName(const QStringList &existing);
 // Go to Folder: "~", "~/x", "/abs", "x" (relative to cwd), "file:///..", "trash:/" -> URL; invalid URL if empty.
 QUrl resolveGoTo(const QString &text, const QUrl &cwd, const QString &home);
+// Connect to Server: "nas", "nas/share" and "\\nas\share" mean smb://, http(s):// is WebDAV (as on macOS). Invalid = not
+// an address Finder can open. A password in it is dropped: the address is shown and saved.
+QUrl serverUrl(const QString &text);
 // Window/tab title and path-bar label for a location: home dir -> user name, "/" -> "Computer", trash:/ -> "Trash".
 QString displayName(const QUrl &url, const QString &home);
 // The breadcrumb chain shown by the path bar, root first (for local paths under home it starts at home's parent's

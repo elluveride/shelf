@@ -113,6 +113,13 @@ private Q_SLOTS:
         QCOMPARE(resolveGoTo(QStringLiteral("x/../y"), cwd, QStringLiteral("/home/u")), QUrl::fromLocalFile(QStringLiteral("/home/u/Documents/y")));
         QCOMPARE(resolveGoTo(QStringLiteral("/etc"), cwd, QStringLiteral("/home/u")), QUrl::fromLocalFile(QStringLiteral("/etc")));
         QCOMPARE(resolveGoTo(QStringLiteral("trash:/"), cwd, QStringLiteral("/home/u")), QUrl(QStringLiteral("trash:/")));
+        QCOMPARE(serverUrl(QStringLiteral("nas")), QUrl(QStringLiteral("smb://nas/")));
+        QCOMPARE(serverUrl(QStringLiteral(" \\\\nas\\media ")), QUrl(QStringLiteral("smb://nas/media")));
+        QCOMPARE(serverUrl(QStringLiteral("ssh://pi@raspberry/home/pi")), QUrl(QStringLiteral("sftp://pi@raspberry/home/pi")));
+        QCOMPARE(serverUrl(QStringLiteral("https://cloud.example/dav")), QUrl(QStringLiteral("webdavs://cloud.example/dav")));
+        QCOMPARE(serverUrl(QStringLiteral("smb://me:pw@nas/x")), QUrl(QStringLiteral("smb://me@nas/x")));
+        for (const auto &bad : {"", "~/Documents", "/etc", "afp://mac", "vnc://mac", "smb://", "two words"})
+            QVERIFY2(!serverUrl(QString::fromLatin1(bad)).isValid(), bad);
         QVERIFY(!resolveGoTo(QStringLiteral("  "), cwd, QStringLiteral("/home/u")).isValid());
         QCOMPARE(displayName(QUrl(QStringLiteral("trash:/")), QStringLiteral("/home/u")), QStringLiteral("Trash"));
         QCOMPARE(displayName(QUrl(QStringLiteral("remote:/")), QStringLiteral("/home/u")), QStringLiteral("Network"));

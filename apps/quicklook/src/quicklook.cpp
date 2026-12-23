@@ -4,6 +4,7 @@
 #include <QDesktopServices>
 #include <QFile>
 #include <QGuiApplication>
+#include <QImageReader>
 #include <QMimeData>
 #include <QQuickTextDocument>
 #include <QStringDecoder>
@@ -140,7 +141,14 @@ void QuickLook::load()
     m_info = QuickLookInfo::inspect(m_urls.value(m_index));
     m_text.clear();
     m_truncated = false;
+    m_imageSize = {};
     using K = QuickLookInfo::Kind;
+    if (m_info.kind == K::Image && !m_info.path.isEmpty()) {
+        QImageReader r(m_info.path);
+        m_imageSize = r.size();
+        if (m_imageSize.isValid() && (r.transformation() & QImageIOHandler::TransformationRotate90))
+            m_imageSize.transpose();
+    }
     if ((m_info.kind == K::Text || m_info.kind == K::Markdown) && !m_info.path.isEmpty()) {
         QFile f(m_info.path);
         if (f.open(QIODevice::ReadOnly)) {

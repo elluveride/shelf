@@ -55,6 +55,10 @@ FileOps::FileOps(QObject *parent)
     connect(w, &QFileSystemWatcher::directoryChanged, this, &FileOps::trashChanged);
     if (auto *cb = QGuiApplication::clipboard())
         connect(cb, &QClipboard::dataChanged, this, &FileOps::clipboardChanged);
+    auto bus = QDBusConnection::sessionBus();
+    const QString ql = QStringLiteral("org.shelf.QuickLook1");
+    bus.connect(ql, QStringLiteral("/QuickLook"), ql, QStringLiteral("CurrentChanged"), this, SLOT(onQuickLookCurrent(QString, int)));
+    bus.connect(ql, QStringLiteral("/QuickLook"), ql, QStringLiteral("VisibilityChanged"), this, SIGNAL(quickLookVisible(bool)));
 }
 
 bool FileOps::trashFull() const
@@ -772,6 +776,21 @@ void FileOps::quickLook(const QStringList &urls, int index)
                                               QStringLiteral("org.shelf.QuickLook1"), QStringLiteral("Toggle"));
     msg << urls << std::clamp(index, 0, int(urls.size()) - 1);
     QDBusConnection::sessionBus().asyncCall(msg);
+}
+
+QString FileOps::serverUrl(const QString &text) const
+{
+    return FinderUtil::serverUrl(text).toString();
+}
+
+void FileOps::quickLookFrom(const QRectF &icon)
+{
+    auto msg = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/ShelfGlass"),
+                                              QStringLiteral("org.shelf.Glass"), QStringLiteral("SetZoomSource"));
+    msg << QStringLiteral("org.shelf.quicklook") << int(QCoreApplication::applicationPid()) << icon.x() << icon.y()
+        << icon.width() << icon.height();
+    msg.setAutoStartService(false);
+    QDBusConnection::sessionBus().call(msg, QDBus::NoBlock);
 }
 
 static const char kTagsAttr[] = "user.xdg.tags";

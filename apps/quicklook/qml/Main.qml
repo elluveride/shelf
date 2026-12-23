@@ -38,7 +38,8 @@ Window {
                        Math.max(Tokens.quicklookMinHeight, Math.round(h * s) + barH + inset))
     }
     readonly property size wanted: {
-        const n = sideways ? Qt.size(natural.height, natural.width) : natural
+        const known = quickLook.imageSize.width > 0 ? quickLook.imageSize : natural
+        const n = sideways ? Qt.size(known.height, known.width) : known
         if ((kind === "image" || kind === "video") && n.width > 0 && n.height > 0)
             return fit(n.width, n.height)
         if (kind === "pdf")

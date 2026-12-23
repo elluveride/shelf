@@ -9,8 +9,10 @@ Column {
     id: pane
     property string paneId
     signal navigate(string target)
-    signal mcpAdded()
+    signal mcpAdded()        // clears the Add Server sheet's fields
+    signal focusMcpName()
     property var mcpFields: ({})
+    readonly property bool mcpFilled: !!(mcpFields.name || "").trim() && !!(mcpFields.target || "").trim()
     property string mcpError: ""
     spacing: Tokens.settingsGroupGap
 
@@ -395,7 +397,7 @@ Column {
         SettingRow {
             visible: JarvisSettings.memories.length > 1
             label: qsTr("%1 memories").arg(JarvisSettings.memories.length)
-            PushButton { objectName: "memoryDeleteAll"; text: qsTr("Delete All"); onClicked: JarvisSettings.clearMemories() }
+            PushButton { objectName: "memoryDeleteAll"; text: qsTr("Delete All"); onClicked: confirm.ask(qsTr("Delete all memories?"), qsTr("Jarvis forgets everything it saved about you. You can\u2019t undo this."), qsTr("Delete All"), () => JarvisSettings.clearMemories()) }
         }
     }
     Group {
@@ -417,7 +419,7 @@ Column {
         SettingRow {
             visible: JarvisSettings.mcpServers.length === 0
             label: qsTr("No MCP servers")
-            detail: qsTr("MCP servers give Jarvis tools from other services (GitHub, Strava, Slack…). Add one below.")
+            detail: qsTr("MCP servers give Jarvis tools from other services (GitHub, Strava, Slack…).")
             icon: "puzzlepiece"
         }
         Repeater {
@@ -436,7 +438,15 @@ Column {
                     status: srv.modelData.state === "ready" ? qsTr("%n tool(s)", "", srv.modelData.tools.length)
                             : srv.modelData.state === "error" ? qsTr("Error") : srv.modelData.state === "off" ? qsTr("Off") : ""
                     statusColor: srv.modelData.state === "ready" ? Tokens.settingsStatusOn : Tokens.settingsStatusOff
-                    PushButton { text: qsTr("Remove"); onClicked: JarvisSettings.removeMcpServer(srv.modelData.name) }
+                    PushButton {
+                        objectName: "mcpRemove" + srv.index
+                        text: qsTr("Remove\u2026")
+                        onClicked: {
+                            const name = srv.modelData.name
+                            confirm.ask(qsTr("Remove \u201c%1\u201d?").arg(name), qsTr("Jarvis can\u2019t use this server\u2019s tools any more."), qsTr("Remove"),
+                                        () => JarvisSettings.removeMcpServer(name))
+                        }
+                    }
                     Switch { checked: srv.modelData.enabled; onToggled: (v) => JarvisSettings.setMcpEnabled(srv.modelData.name, v) }
                 }
                 SettingRow {
@@ -459,63 +469,82 @@ Column {
                 }
             }
         }
-        SettingRow {
-            label: qsTr("Add server")
-            Repeater {
-                model: [{ id: "name", width: Tokens.settingsJarvisCapFieldWidth * 1.2, hint: qsTr("Name") },
-                        { id: "target", width: Tokens.settingsJarvisKeyFieldWidth * 0.7, hint: qsTr("Command or URL") }]
-                Item {
-                    required property var modelData
-                    width: modelData.width
-                    height: Tokens.settingsJarvisFieldHeight
-                    property alias text: input.text
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: Tokens.settingsJarvisFieldRadius
-                        color: Tokens.settingsControl
-                        border.width: 1
-                        border.color: input.activeFocus ? Tokens.accent : Tokens.separator
-                    }
-                    TextInput {
-                        id: input
-                        objectName: "mcpAdd-" + parent.modelData.id
-                        anchors { left: parent.left; right: parent.right; margins: Tokens.settingsJarvisFieldPadding; verticalCenter: parent.verticalCenter }
-                        font: Tokens.bodyFont
-                        color: Tokens.labelPrimary
-                        clip: true
-                        selectByMouse: true
-                        onTextChanged: pane.mcpFields[parent.modelData.id] = text
-                        Connections {
-                            target: pane
-                            function onMcpAdded() { input.text = "" }
-                        }
-                        Text {
-                            visible: !input.text.length
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: input.parent.modelData.hint
-                            font: input.font
-                            color: Tokens.labelTertiary
-                        }
-                    }
+    }
+    FooterButtons {
+        PushButton { objectName: "mcpAddOpen"; text: qsTr("Add Server\u2026"); onClicked: { pane.mcpAdded(); pane.mcpError = ""; addServer.open = true; pane.focusMcpName() } }
+    }
+    PaneSheet {
+        id: addServer
+        objectName: "mcpAddSheet"
+        title: qsTr("Add an MCP server")
+        message: qsTr("The command that starts it, or its URL.")
+        acceptText: qsTr("Add")
+        acceptEnabled: pane.mcpFilled
+        onAccepted: {
+            pane.mcpError = JarvisSettings.addMcpServer(pane.mcpFields.name || "", pane.mcpFields.target || "", false)
+            if (pane.mcpError === "") open = false
+        }
+        Repeater {
+            model: [{ id: "name", hint: qsTr("Name") }, { id: "target", hint: qsTr("Command or URL") }]
+            Item {
+                id: mcpField
+                required property var modelData
+                width: parent ? parent.width : 0
+                height: Tokens.settingsJarvisFieldHeight
+                Rectangle {
+                    anchors.fill: parent
+                    radius: Tokens.settingsJarvisFieldRadius
+                    color: Tokens.settingsControl
+                    border.width: 1
+                    border.color: input.activeFocus ? Tokens.accent : Tokens.separator
                 }
-            }
-            PushButton {
-                objectName: "mcpAdd"
-                text: qsTr("Add")
-                onClicked: {
-                    pane.mcpError = JarvisSettings.addMcpServer(pane.mcpFields.name || "", pane.mcpFields.target || "", false)
-                    if (pane.mcpError === "") pane.mcpAdded()
+                TextInput {
+                    id: input
+                    objectName: "mcpAdd-" + mcpField.modelData.id
+                    anchors { left: parent.left; right: parent.right; margins: Tokens.settingsJarvisFieldPadding; verticalCenter: parent.verticalCenter }
+                    font: Tokens.bodyFont
+                    color: Tokens.labelPrimary
+                    clip: true
+                    selectByMouse: true
+                    activeFocusOnTab: true
+                    onTextChanged: { const f = Object.assign({}, pane.mcpFields); f[mcpField.modelData.id] = text; pane.mcpFields = f }
+                    Connections {
+                        target: pane
+                        function onMcpAdded() { input.text = "" }
+                        function onFocusMcpName() { if (mcpField.modelData.id === "name") input.forceActiveFocus() }
+                    }
+                    Text {
+                        visible: !input.text.length
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: mcpField.modelData.hint
+                        font: input.font
+                        color: Tokens.labelTertiary
+                    }
                 }
             }
         }
+        Text {
+            visible: pane.mcpError !== ""
+            width: parent ? parent.width : 0
+            text: pane.mcpError
+            font: Tokens.subheadlineStyleFont
+            color: Tokens.jarvisDanger
+            wrapMode: Text.WordWrap
+        }
+    }
+    PaneSheet {   // "are you sure" for Remove… and Delete All
+        id: confirm
+        objectName: "confirmSheet"
+        property var action: null
+        function ask(t, m, ok, run) { title = t; message = m; acceptText = ok; action = run; open = true }
+        onAccepted: { open = false; if (action) action() }
     }
     Text {
         x: Tokens.settingsGroupPadding
         width: parent.width - 2 * x
-        text: pane.mcpError !== "" ? pane.mcpError
-              : qsTr("Jarvis asks before every MCP tool call unless you mark the server read-only. What servers return counts as outside content: actions it suggests always need your OK.")
+        text: qsTr("Jarvis asks before every MCP tool call unless you mark the server read-only. What servers return counts as outside content: actions it suggests always need your OK.")
         font: Tokens.subheadlineStyleFont
-        color: pane.mcpError !== "" ? Tokens.jarvisDanger : Tokens.labelSecondary
+        color: Tokens.labelSecondary
         wrapMode: Text.WordWrap
     }
 }

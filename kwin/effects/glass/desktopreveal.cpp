@@ -21,7 +21,7 @@ namespace KWin
 {
 
 // Reduce motion lives in the shell's settings (Settings > Accessibility > Display); read it per reveal.
-static bool reduceMotion()
+bool DesktopReveal::reduceMotion()
 {
     const QSettings s(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/shelf/shell.conf"),
                       QSettings::IniFormat);

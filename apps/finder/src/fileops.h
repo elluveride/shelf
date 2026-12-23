@@ -4,6 +4,7 @@
 #include <QPointer>
 #include <QObject>
 #include <QQmlEngine>
+#include <QRectF>
 #include <QUrl>
 #include <QVariantMap>
 #include <memory>
@@ -87,6 +88,11 @@ public:
     // Quick Look (Space): toggles shelf-quicklook's panel on `urls`, starting at `index` (async D-Bus call;
     // org.shelf.QuickLook1 is D-Bus activated)
     Q_INVOKABLE void quickLook(const QStringList &urls, int index);
+    // a server address as typed -> url to open, "" = none (FinderUtil::serverUrl)
+    Q_INVOKABLE QString serverUrl(const QString &text) const;
+    // Where the Quick Look panel zooms out of and back into: the previewed item's icon, in window coordinates
+    // (empty = not on screen: the panel fades). Drawn by the compositor, org.shelf.Glass.SetZoomSource.
+    Q_INVOKABLE void quickLookFrom(const QRectF &icon);
     // Finder tags, stored like KDE/Baloo do (xattr user.xdg.tags, comma separated) so tags:/ lists them.
     Q_INVOKABLE QStringList tags(const QString &url) const;
     Q_INVOKABLE void setTag(const QStringList &urls, const QString &tag, bool on);
@@ -107,6 +113,8 @@ Q_SIGNALS:
     void busyChanged();
     void trashChanged();
     void clipboardChanged();
+    void quickLookMoved(const QString &uri);      // the panel shows another item (its arrow keys)
+    void quickLookVisible(bool visible);
     void failed(const QString &message);
     void folderSizeReady(const QString &url, qint64 bytes, qint64 files);
     void tagsChanged();
@@ -134,6 +142,9 @@ public:
     void noApplication(const QString &name);
     // Attaches Finder's alerts to a job: called for every job FileOps starts; public for the portal's views
     static void attachUi(KJob *job, FileOps *ops);
+
+private Q_SLOTS:
+    void onQuickLookCurrent(const QString &uri, int) { Q_EMIT quickLookMoved(uri); }
 
 private:
     struct Pending {

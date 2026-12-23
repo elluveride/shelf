@@ -13,7 +13,7 @@ Window {
     // it, and a resize under visible banners squashed them for a frame. Input is cut to the stack instead.
     property real heldHeight: 0
     function holdHeight() {
-        heldHeight = col.height > 0 ? Math.max(heldHeight, col.height) : 0
+        heldHeight = col.height > 0 || leaving > 0 ? Math.max(heldHeight, col.height) : 0
         if (visible) LayerShell.setInputRect(win, 0, 0, width, col.height + 12)
     }
     color: "transparent"
@@ -33,13 +33,47 @@ Window {
         if (replying === 0) refocus.restart()
     }
     Timer { id: refocus; interval: 50; onTriggered: WindowTracker.refocusActive() }
+    onLeavingChanged: if (leaving === 0) holdHeight()
     function syncBlur() {
         const rects = []
         for (let i = 0; i < col.children.length; ++i) {
             const c = col.children[i]
             if (c.isTile && c.visible && c.height > 0) rects.push(Qt.rect(col.x + c.x + (c.slide || 0), col.y + c.y, c.width, c.height))
         }
+        for (const g of ghosts.children)
+            if (g.slide !== undefined) rects.push(Qt.rect(ghosts.x + g.x + g.slide, ghosts.y + g.y, g.width, g.height))
         LayerShell.setBlurRects(win, rects)
+    }
+    // A closed banner (its close button, a click, the app withdrawing it) leaves the model at once, and its delegate
+    // with it: a stand-in slides out in its place, like a banner that times out.
+    Connections {
+        target: NotificationsModel
+        function onRowsAboutToBeRemoved(parent, first, last) {
+            if (!win.visible || Tokens.reduceMotion) return
+            for (let i = first; i <= last; ++i) {
+                const b = banners.itemAt(i)
+                if (!b || !b.banner || b.p <= 0) continue
+                ghost.createObject(ghosts, { notificationId: b.notificationId, index: b.index, appName: b.appName, appIcon: b.appIcon,
+                    summary: b.summary, body: b.body, actions: b.actions, image: b.image, time: b.time, banner: true, preview: b.preview,
+                    x: b.x, y: b.y, p: b.p })
+            }
+        }
+    }
+    property int closing: 0   // stand-ins still sliding out
+    Item { id: ghosts; x: col.x; y: col.y }
+    Component {
+        id: ghost
+        NotificationCard {
+            id: g
+            enabled: false
+            property real p: 1
+            readonly property real slide: (1 - p) * (win.width - x)
+            transform: Translate { x: g.slide }
+            onSlideChanged: Qt.callLater(win.syncBlur)
+            Component.onCompleted: { win.leaving += 1; win.closing += 1; gone.restart() }
+            Component.onDestruction: { win.leaving -= 1; win.closing -= 1; Qt.callLater(win.syncBlur) }
+            MotionAnimation { id: gone; target: g; property: "p"; to: 0; role: "appear"; curve: "easeIn"; onFinished: g.destroy() }
+        }
     }
     onVisibleChanged: if (visible) { holdHeight(); Qt.callLater(syncBlur) }
 
@@ -49,8 +83,15 @@ Window {
         spacing: 8
         onHeightChanged: { win.holdHeight(); Qt.callLater(win.syncBlur) }
         // a banner that comes or goes: the others slide to their new places with the spring
-        move: Transition { MotionAnimation { properties: "y"; role: "panel" } }
+        // once a closed one has mostly slid out of the way: both are glass, text would show through text
+        move: Transition {
+            SequentialAnimation {
+                PauseAnimation { duration: win.closing > 0 ? 0.6 * Tokens.motionDuration("appear") : 0 }
+                MotionAnimation { properties: "y"; role: "panel" }
+            }
+        }
         Repeater {
+            id: banners
             model: NotificationsModel
             // macOS: a banner slides in from the right screen edge with the spring and slides back out when it
             // expires or is dismissed into Notification Center (Reduce motion: fades). The surface's right edge is

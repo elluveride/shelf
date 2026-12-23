@@ -126,7 +126,12 @@ for sc in "${SCEN[@]}"; do
       sleep 1.5
       setsid bash -c "$SHOT_APP_CMD" > "$OUT/run-$NAME.log" 2>&1 &
       RAP=$!
-      sleep "${SHOT_APP_WAIT:-8}"
+      # SHOT_APP_EXITS=1: go on as soon as the command is done (test scripts), SHOT_APP_WAIT is then the limit
+      if [ "${SHOT_APP_EXITS:-0}" = 1 ]; then
+        for i in $(seq "${SHOT_APP_WAIT:-8}"); do kill -0 $RAP 2>/dev/null || break; sleep 1; done
+      else
+        sleep "${SHOT_APP_WAIT:-8}"
+      fi
     fi
     [ "$APP" = 1 ] && { sleep 1.5; /usr/lib/qt6/bin/qml "$SRC/tools/dev/glass-apps.qml" > "$OUT/app-$NAME.log" 2>&1 & }
     sleep 4; sleep "${SHOT_DELAY:-0}"   # SHOT_DELAY: extra settle time on a loaded box (slow first frame)

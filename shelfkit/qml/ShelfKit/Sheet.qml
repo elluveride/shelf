@@ -44,7 +44,8 @@ Item {
             id: panel
             anchors.fill: parent
             radius: sheet.radius
-            color: sheet.color
+            color: Qt.tint(Tokens.finderContent, sheet.color)   // opaque: nothing blurs the window behind, so its
+                                                               // icons and names showed through, sharp
             border.width: 1
             border.color: sheet.borderColor
         }

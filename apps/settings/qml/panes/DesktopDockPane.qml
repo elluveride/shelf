@@ -178,7 +178,7 @@ Column {
         }
     }
 
-    // macOS Desktop & Dock > Mission Control (and its Hot Corners… sheet, shown inline here)
+    // macOS Desktop & Dock > Mission Control and its Hot Corners… sheet
     SectionHeader { text: qsTr("Mission Control") }
     Group {
         SettingRow {
@@ -187,20 +187,33 @@ Column {
             detail: qsTr("Each display switches Spaces on its own. Set for the Shelf session.")
             Switch { checked: true; enabled: false }
         }
-        Repeater {
-            model: [{ key: "topLeft", text: qsTr("Top left hot corner") }, { key: "topRight", text: qsTr("Top right hot corner") },
-                    { key: "bottomLeft", text: qsTr("Bottom left hot corner") }, { key: "bottomRight", text: qsTr("Bottom right hot corner") }]
-            SettingRow {
-                id: cornerRow
-                required property var modelData
-                label: modelData.text
-                PopupButton {
-                    options: [{ value: "", text: "—" }, { value: "mission-control", text: qsTr("Mission Control") },
-                              { value: "app-windows", text: qsTr("Application Windows") }, { value: "desktop", text: qsTr("Desktop") },
-                              { value: "notification-center", text: qsTr("Notification Center") }, { value: "apps", text: qsTr("Apps") },
-                              { value: "lock", text: qsTr("Lock Screen") }]
-                    value: ShellSettings.hotCorners[cornerRow.modelData.key] || ""
-                    onActivated: (v) => ShellSettings.setHotCorner(cornerRow.modelData.key, v)
+    }
+    FooterButtons {
+        PushButton { objectName: "hotCorners"; text: qsTr("Hot Corners\u2026"); onClicked: hotCorners.open = true }
+    }
+    PaneSheet {
+        id: hotCorners
+        objectName: "hotCornersSheet"
+        title: qsTr("Hot Corners")
+        message: qsTr("Move the pointer into a corner of the screen to do this:")
+        cancelText: ""                    // changes apply at once, like the rest of Settings
+        onAccepted: open = false
+        Group {
+            Repeater {
+                model: [{ key: "topLeft", text: qsTr("Top left") }, { key: "topRight", text: qsTr("Top right") },
+                        { key: "bottomLeft", text: qsTr("Bottom left") }, { key: "bottomRight", text: qsTr("Bottom right") }]
+                SettingRow {
+                    id: cornerRow
+                    required property var modelData
+                    label: modelData.text
+                    PopupButton {
+                        options: [{ value: "", text: "—" }, { value: "mission-control", text: qsTr("Mission Control") },
+                                  { value: "app-windows", text: qsTr("Application Windows") }, { value: "desktop", text: qsTr("Desktop") },
+                                  { value: "notification-center", text: qsTr("Notification Center") }, { value: "apps", text: qsTr("Apps") },
+                                  { value: "lock", text: qsTr("Lock Screen") }]
+                        value: ShellSettings.hotCorners[cornerRow.modelData.key] || ""
+                        onActivated: (v) => ShellSettings.setHotCorner(cornerRow.modelData.key, v)
+                    }
                 }
             }
         }
