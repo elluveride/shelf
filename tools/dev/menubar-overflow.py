@@ -52,8 +52,6 @@ if left:
     ui.move(fold + 40, 28 + 5 + 14)
     time.sleep(.6)
     ui.capture("4-fold-submenu")
-    ui.key(ui.ESC)
-    ui.key(ui.ESC)
     ui.click(chevron, 14)
     ui.move(chevron, 14)
     print("open", spans(ui.capture("5-chevron-open")), flush=True)

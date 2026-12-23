@@ -9,6 +9,7 @@ made-up password."""
 import hashlib
 import os
 import pwd
+import shutil
 import socket
 import subprocess
 import sys
@@ -73,6 +74,13 @@ def quit_daemon():
     time.sleep(1)
 
 
+def reset():
+    """No wallet and no settings: a cancelled KDE prompt already names the asking app's collection as the default."""
+    shutil.rmtree(WALLETS, ignore_errors=True)
+    if os.path.exists(f"{os.environ['XDG_CONFIG_HOME']}/kwalletrc"):
+        os.unlink(f"{os.environ['XDG_CONFIG_HOME']}/kwalletrc")
+
+
 def app(*cmd, secret=None):
     p = subprocess.Popen(["secret-tool", *cmd], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     if secret:
@@ -101,17 +109,20 @@ ui.capture("kwallet-1-kde-prompt")
 p.kill()
 quit_daemon()
 ui.check("nothing was created", not [f for f in (os.listdir(WALLETS) if os.path.isdir(WALLETS) else []) if f.endswith(".kwl")])
+reset()
 
 login("made-up-1")
 p = app("store", "--label=Test", *ATTR, secret="hush")
 ui.check("first login with kwallet-pam: the secret is saved", done(p), p.stderr.read().strip())
 ui.check("  and no window", not prompt())
 ui.check("  the wallet exists", os.path.exists(f"{WALLETS}/kdewallet.kwl"), os.listdir(WALLETS))
+time.sleep(8)   # the wallet is written 5 s after a change; a real logout ends ksecretd in order, SIGTERM here does not
 quit_daemon()
 
 login("made-up-1")
 p = app("lookup", *ATTR)
-ui.check("next login: the secret comes back", done(p) and p.stdout.read() == "hush")
+ok = done(p)
+ui.check("next login: the secret comes back", ok and p.stdout.read() == "hush", p.stderr.read().strip())
 ui.check("  and no window", not prompt())
 quit_daemon()
 

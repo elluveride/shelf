@@ -279,7 +279,7 @@ Window {
             property bool expanded: false
             wanted: false
             implicitWidth: Tokens.menuBarStatusItemWidth
-            onClicked: { expanded = !expanded; bar.placeItems() }
+            onClicked: { ShellState.CloseAll(); expanded = !expanded; bar.placeItems() }
             SFSymbol { anchors.centerIn: parent; name: more.expanded ? "chevron.right" : "chevron.left"; color: bar.ink; pointSize: 11 }
         }
         Repeater {   // other apps' menu bar extras (StatusNotifierItem), left of Shelf's own

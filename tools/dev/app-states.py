@@ -6,6 +6,7 @@ One picture per state (<mode>-<state>.png, cropped to the window) for looking at
       tools/dev/kwin-shot.sh build OUT dark-run-states light-run-states
 APP_STATES: state names or their beginnings; empty = all. "Offline" is a system bus that isn't there (no NetworkManager,
 BlueZ, polkit, PackageKit), a proxy nobody answers and tools that don't exist: nothing of the real machine is asked."""
+import glob
 import os
 import pwd
 import shutil
@@ -20,7 +21,7 @@ HOME = os.environ["HOME"]
 assert os.path.realpath(HOME) != os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir), "needs a throwaway HOME"
 SHOT = os.path.dirname(os.environ["XDG_RUNTIME_DIR"].rstrip("/"))
 BIN = f"{SHOT}/prefix/bin"
-MODE = "light" if "[light" in open(f"{SHOT}/config/shelf/shell.conf").read() or os.path.exists(f"{SHOT}/shell-light-run-states.log") else "dark"
+MODE = "light" if "/kwin-light" in max(glob.glob(f"{SHOT}/kwin-*.log"), key=os.path.getmtime) else "dark"
 WANT = os.environ.get("APP_STATES", "").split()
 OFF = {"DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/nonexistent", "http_proxy": "http://127.0.0.1:9", "https_proxy": "http://127.0.0.1:9",
        "SHELF_SETTINGS_TOOL_DIR": f"{HOME}/no-tools", "SHELF_AGENT_CLAUDE": "/nonexistent/claude", "SHELF_APPSTORE_OFFLINE": "1",
