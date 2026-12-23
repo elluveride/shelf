@@ -50,7 +50,8 @@ and apps/finder/ tests. Status: **fixed** = a Golden Gate surface replaces it; *
 Only against the mocks in `tools/dev/netmock` (mock NetworkManager, bluetoothd and Secret Service on private buses;
 `private-system-bus.sh` sets `DBUS_SYSTEM_BUS_ADDRESS`, and mocks and tests refuse to run on the real bus): CTest
 `shell-netmock` and `net-agent-mocks`; screenshots with `tools/dev/netmock/shots.sh`. `shelf-net-agent --demo <kind>`
-shows one alert without any bus.
+shows one alert without any bus. `tools/dev/netmock/kpasswd-failsafe.sh <build>` proves the kiod6 fallback on a private
+session bus.
 
 ## Polkit and pam_faillock
 

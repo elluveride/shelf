@@ -133,7 +133,7 @@ Window {
                 id: show
                 objectName: "netAlertShowPassword"
                 visible: dlg.request.showPasswordToggle
-                x: col.inset
+                x: col.inset; width: parent.width - 2 * x
                 text: qsTr("Show password")
             }
             Item { width: 1; height: show.visible && check.visible ? Tokens.netAlertCheckTop : 0 }
@@ -141,7 +141,7 @@ Window {
                 id: check
                 objectName: "netAlertRemember"
                 visible: dlg.request.checkLabel !== ""
-                x: col.inset
+                x: col.inset; width: parent.width - 2 * x
                 text: dlg.request.checkLabel
                 checked: dlg.request.checkDefault
             }

@@ -7,10 +7,10 @@ Item {
     property bool checked: false
     property string text
     implicitWidth: box.width + Tokens.netAlertCheckGap + label.implicitWidth
-    implicitHeight: Math.max(box.height, label.implicitHeight)
+    implicitHeight: Math.max(box.height, label.height)
     Rectangle {
         id: box
-        anchors.verticalCenter: parent.verticalCenter
+        y: Math.round((metrics.height - height) / 2)   // on the label's first line
         width: Tokens.netAlertCheckSize; height: width
         radius: Tokens.netAlertCheckRadius
         color: c.checked ? Tokens.accent : Tokens.filePanelField
@@ -20,10 +20,13 @@ Item {
     }
     Text {
         id: label
-        anchors { left: box.right; leftMargin: Tokens.netAlertCheckGap; verticalCenter: parent.verticalCenter }
+        x: box.width + Tokens.netAlertCheckGap
+        width: c.width - x
+        wrapMode: Text.Wrap
         text: c.text
         font: Tokens.bodyFont
         color: Tokens.labelPrimary
     }
+    FontMetrics { id: metrics; font: Tokens.bodyFont }
     TapHandler { onTapped: c.checked = !c.checked }
 }

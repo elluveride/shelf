@@ -29,7 +29,6 @@ Column {
             header: true
             label: qsTr("Bluetooth")
             icon: "bluetooth"; iconColor: "blue"
-            enabled: Bluetooth.available
             detail: Bluetooth.available || Bluetooth.loading
                     ? qsTr("Connect to accessories you can use for activities such as streaming music, typing, and gaming.")
                     : Bluetooth.serviceRunning ? qsTr("Bluetooth is unavailable: this computer has no Bluetooth adapter, or it\u2019s switched off.")
@@ -37,6 +36,8 @@ Column {
             Switch {
                 objectName: "bluetoothPower"
                 large: true
+                enabled: Bluetooth.available   // the row stays readable: it says why
+                opacity: enabled ? 1 : Tokens.settingsDisabledOpacity
                 checked: Bluetooth.powered
                 onToggled: (v) => Bluetooth.setPowered(v)
             }
