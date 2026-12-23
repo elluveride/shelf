@@ -106,6 +106,14 @@ class SessionDefaultsTest(unittest.TestCase):
         self.assertEqual(cp.get("General", "Numlock"), "on")
         self.assertEqual(cp.get("Theme", "Current"), "shelf")
 
+    def test_root_keyd_service_is_opt_in(self):
+        # Installing must not start a root service: D-Bus activation goes through an alias only `systemctl enable` creates
+        appd = REPO / "keyd" / "appd"
+        alias = "dbus-org.shelf.KeydApps1.service"
+        self.assertIn(f"SystemdService={alias}\n", (appd / "org.shelf.KeydApps1.service").read_text(encoding="utf-8"))
+        self.assertIn(f"[Install]\nAlias={alias}\n", (appd / "shelf-keyd-appd.service.in").read_text(encoding="utf-8"))
+        self.assertNotIn("systemctl enable", (REPO / "packaging/arch/shelf/PKGBUILD").read_text(encoding="utf-8"))
+
     def test_session_selects_the_package(self):
         # session/xdg/kdeglobals-lnf is appended to the generated /etc/xdg/shelf/kdeglobals at build time
         cp = configparser.RawConfigParser(strict=False, interpolation=None)

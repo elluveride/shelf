@@ -1,6 +1,7 @@
 [Unit]
 Description=Shelf per-app Cmd keys for keyd
-# started by D-Bus when the Shelf shell reports the front app; never enabled, nothing runs in other sessions
+# Opt-in (it runs as root and changes the keyboard): D-Bus can start it only through the alias below, which exists after
+# `systemctl enable shelf-keyd-appd`. Then it starts when the Shelf shell reports the front app; other sessions never call it.
 Requisite=keyd.service
 After=keyd.service
 
@@ -18,3 +19,6 @@ PrivateDevices=yes
 PrivateNetwork=yes
 RestrictAddressFamilies=AF_UNIX
 MemoryDenyWriteExecute=yes
+
+[Install]
+Alias=dbus-org.shelf.KeydApps1.service

@@ -2,4 +2,4 @@
 Name=org.shelf.KeydApps1
 Exec=/bin/false
 User=root
-SystemdService=shelf-keyd-appd.service
+SystemdService=dbus-org.shelf.KeydApps1.service
