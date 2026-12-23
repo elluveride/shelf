@@ -7,8 +7,8 @@ Outputs (under --out, default build/generated):
   cpp/shelf_tokens.h           constexpr values for shelf-glass / shelf-decoration
   kwin/shelf-glass.conf        KConfig defaults for the KWin effect
   kwin/kwinrc-motion           window open/close + genie settings for KWin's stock effects
-  gtk3/gtk.css                 GTK 3 colour definitions
-  gtk4/gtk.css                 libadwaita colour overrides (~/.config/gtk-4.0/gtk.css)
+  gtk3/Shelf[-Dark]/gtk.css    GTK 3 themes
+  gtk4/gtk[-dark].css          libadwaita colour overrides (shelf-app-theme puts them into ~/.config/gtk-4.0/gtk.css)
   kvantum/Shelf/Shelf.kvconfig Kvantum colours for third-party Qt apps (+ ShelfDark)
   colorschemes/ShelfLight.colors, ShelfDark.colors  Plasma colour schemes
 
@@ -434,6 +434,9 @@ def gen_cpp(t: dict, colors: dict) -> str:
           f"inline constexpr float motionDesktopRevealPeek = {cf(t['motion']['desktopRevealPeek'])};",
           f"inline constexpr int motionQuicklookInMs = {int(t['motion']['quicklookInMs'])};",
           f"inline constexpr int motionQuicklookOutMs = {int(t['motion']['quicklookOutMs'])};",
+          f"inline constexpr int motionUnlockMs = {int(t['motion']['unlockMs'])};",
+          f"inline constexpr float motionUnlockScaleFrom = {cf(t['motion']['unlockScaleFrom'])};",
+          f"inline constexpr float motionUnlockDim = {cf(t['motion']['unlockDim'])};",
           f"inline constexpr float motionQuicklookFade = {cf(t['motion']['quicklookFade'])};",
           f"inline constexpr const char *fontFamilyText = \"{t['typography'].get('familyText', t['typography']['family'])}\";",
           ""]
@@ -489,44 +492,59 @@ def gtk_defs(colors: dict, mode: str, accent) -> dict[str, tuple]:
     }
 
 
-def gen_gtk3(t: dict, colors: dict) -> str:
-    out = [f"/* {HEADER} */"]
-    for mode in MODES:
-        acc = parse_color(t["color"]["accent"]["presets"][t["color"]["accent"]["default"]][mode])
-        d = gtk_defs(colors, mode, acc)
-        out.append(f"/* {mode} — Shelf GTK3 theme imports the file for the active mode */")
-        pre = "shelf_" + mode + "_"
-        out += [f"@define-color {pre}accent {css_rgba(d['accent'])};",
-                f"@define-color {pre}bg {css_rgba(d['bg'])};",
-                f"@define-color {pre}fg {css_rgba(d['fg_flat'])};",
-                f"@define-color {pre}fg_secondary {css_rgba(d['fg_secondary'])};",
-                f"@define-color {pre}separator {css_rgba(d['sep'])};"]
-    out += ["", "/* active aliases (light by default; gtk-application-prefer-dark-theme swaps the import) */",
-            "@define-color theme_selected_bg_color @shelf_light_accent;",
-            "@define-color theme_bg_color @shelf_light_bg;",
-            "@define-color theme_fg_color @shelf_light_fg;",
-            "@define-color borders @shelf_light_separator;"]
-    return "\n".join(out) + "\n"
+def gen_gtk3(t: dict, colors: dict, mode: str) -> str:
+    """A complete GTK 3 theme: GTK's own Adwaita with Shelf's colours, radii and accent on top. (A theme that only
+    defines colours leaves GTK 3 apps with no buttons at all.)"""
+    acc = parse_color(t["color"]["accent"]["presets"][t["color"]["accent"]["default"]][mode])
+    d = gtk_defs(colors, mode, acc)
+    bg, fg, fg2, sep, accent = (css_rgba(d[k]) for k in ("bg", "fg_flat", "fg_secondary", "sep", "accent"))
+    dark = mode == "dark"
+    control = css_rgba((255, 255, 255, 0.10) if dark else (255, 255, 255, 1.0))
+    hover = css_rgba((255, 255, 255, 0.15) if dark else (0, 0, 0, 0.04))
+    down = css_rgba((255, 255, 255, 0.22) if dark else (0, 0, 0, 0.10))
+    field = css_rgba((255, 255, 255, 0.06) if dark else (255, 255, 255, 1.0))
+    r = t["shape"]["controlRadius"]
+    return "\n".join([
+        f"/* {HEADER} */",
+        f'@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained{"-dark" if dark else ""}.css");',
+        f"@define-color accent_color {accent};", f"@define-color theme_selected_bg_color {accent};",
+        "@define-color theme_selected_fg_color #ffffff;", f"@define-color theme_bg_color {bg};",
+        f"@define-color theme_fg_color {fg};", f"@define-color theme_text_color {fg};", f"@define-color theme_base_color {bg};",
+        f"@define-color borders {sep};",
+        f"window.background, .background, dialog, notebook > stack, actionbar > revealer > box {{ background-color: {bg}; color: {fg}; }}",
+        f".view, iconview, treeview.view, textview text {{ background-color: {bg}; color: {fg}; }}",
+        f"headerbar, .titlebar, toolbar, menubar {{ background-image: none; background-color: {bg}; border-color: {sep}; box-shadow: none; color: {fg}; }}",
+        f"headerbar .subtitle, .dim-label {{ color: {fg2}; }}",
+        f".sidebar, placessidebar list {{ background-color: transparent; border-color: {sep}; }}",
+        f"button {{ background-image: none; background-color: {control}; border: 1px solid {sep}; border-radius: {r}px; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; color: {fg}; }}",
+        f"button:hover {{ background-color: {hover}; }}", f"button:active, button:checked {{ background-color: {down}; }}",
+        f"button:disabled {{ color: {css_rgba(d['fg_tertiary'])}; }}",
+        "button.flat:not(:hover):not(:active):not(:checked), headerbar button:not(:hover):not(:active):not(:checked):not(.suggested-action):not(.destructive-action) { background-color: transparent; border-color: transparent; }",
+        f"button.suggested-action, button.suggested-action:hover, button.suggested-action:active {{ background-color: {accent}; border-color: transparent; color: #ffffff; }}",
+        f"entry, spinbutton {{ background-image: none; background-color: {field}; border: 1px solid {sep}; border-radius: {r}px; box-shadow: none; color: {fg}; }}",
+        f"entry:focus, spinbutton:focus {{ border-color: {accent}; box-shadow: inset 0 0 0 1px {accent}; }}",
+        "spinbutton button { border-radius: 0; border-color: transparent; }",
+        "*:selected, selection, row:selected, treeview.view:selected, menuitem:hover, menu menuitem:hover, .menu menuitem:hover, modelbutton:hover, entry selection, textview text selection"
+        f" {{ background-image: none; background-color: {accent}; color: #ffffff; }}",
+        f"check:checked, radio:checked, check:indeterminate, radio:indeterminate, switch:checked {{ background-image: none; background-color: {accent}; border-color: {accent}; color: #ffffff; box-shadow: none; }}",
+        f"scale highlight, progressbar progress, levelbar block.filled {{ background-image: none; background-color: {accent}; border-color: {accent}; }}",
+        f"notebook > header {{ background-color: {bg}; border-color: {sep}; }}", f"notebook > header tab:checked {{ color: {fg}; box-shadow: inset 0 -2px {accent}; }}",
+        f"menu, .menu, .context-menu, popover.background {{ background-color: {bg}; border: 1px solid {sep}; color: {fg}; }}",
+        f"menu menuitem, .menu menuitem {{ border-radius: {r}px; }}",
+        f"separator {{ background-color: {sep}; }}", "scrollbar, scrollbar trough { background-color: transparent; border-color: transparent; }",
+        f"decoration {{ border-radius: {t['shape']['windowRadius']}px; }}"]) + "\n"
 
 
-def gen_gtk4(t: dict, colors: dict) -> str:
-    out = [f"/* {HEADER} */", "/* libadwaita overrides for ~/.config/gtk-4.0/gtk.css */"]
-    acc_l = parse_color(t["color"]["accent"]["presets"][t["color"]["accent"]["default"]]["light"])
-    acc_d = parse_color(t["color"]["accent"]["presets"][t["color"]["accent"]["default"]]["dark"])
-    def block(mode, acc):
-        d = gtk_defs(colors, mode, acc)
-        return [f"@define-color accent_bg_color {css_rgba(d['accent'])};",
-                f"@define-color accent_color {css_rgba(d['accent'])};",
-                f"@define-color window_bg_color {css_rgba(d['bg'])};",
-                f"@define-color window_fg_color {css_rgba(d['fg_flat'])};",
-                f"@define-color view_bg_color {css_rgba(d['bg'])};",
-                f"@define-color headerbar_bg_color {css_rgba(d['bg'])};",
-                f"@define-color borders {css_rgba(d['sep'])};"]
-    out += block("light", acc_l)
-    out += ["", "/* Dark: written to gtk-dark.css by shelf-firstrun */"]
-    out += ["/* " + l + " */" for l in block("dark", acc_d)]
-    out += ["", f"window, .background {{ border-radius: {t['shape']['windowRadius']}px; }}"]
-    return "\n".join(out) + "\n"
+def gen_gtk4(t: dict, colors: dict, mode: str) -> str:
+    """libadwaita's named colours; shelf-app-theme puts them into ~/.config/gtk-4.0/gtk.css."""
+    acc = parse_color(t["color"]["accent"]["presets"][t["color"]["accent"]["default"]][mode])
+    d = gtk_defs(colors, mode, acc)
+    bg, fg = css_rgba(d["bg"]), css_rgba(d["fg_flat"])
+    out = [f"/* {HEADER} */", f"@define-color accent_bg_color {css_rgba(d['accent'])};", "@define-color accent_fg_color #ffffff;",
+           f"@define-color accent_color {css_rgba(d['accent'])};"]
+    for part in ("window", "view", "headerbar", "sidebar", "secondary_sidebar", "dialog", "popover"):
+        out += [f"@define-color {part}_bg_color {bg};", f"@define-color {part}_fg_color {fg};"]
+    return "\n".join(out + [f"@define-color borders {css_rgba(d['sep'])};"]) + "\n"
 
 
 def gen_kvantum(t: dict, colors: dict, mode: str) -> str:
@@ -641,8 +659,10 @@ def main(argv=None) -> int:
         "cpp/shelf_tokens.h": gen_cpp(t, colors),
         "kwin/shelf-glass.conf": gen_kwin_conf(t),
         "kwin/kwinrc-motion": gen_kwin_motion(t),
-        "gtk3/gtk.css": gen_gtk3(t, colors),
-        "gtk4/gtk.css": gen_gtk4(t, colors),
+        "gtk3/Shelf/gtk.css": gen_gtk3(t, colors, "light"),
+        "gtk3/Shelf-Dark/gtk.css": gen_gtk3(t, colors, "dark"),
+        "gtk4/gtk.css": gen_gtk4(t, colors, "light"),
+        "gtk4/gtk-dark.css": gen_gtk4(t, colors, "dark"),
         "kvantum/Shelf/Shelf.kvconfig": gen_kvantum(t, colors, "light"),
         "kvantum/ShelfDark/ShelfDark.kvconfig": gen_kvantum(t, colors, "dark"),
         "colorschemes/ShelfLight.colors": gen_colorscheme(t, colors, "light"),

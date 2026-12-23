@@ -1,0 +1,336 @@
+#!/usr/bin/env python3
+"""shelf-app-theme: Shelf's colours in other apps (IDEA.md 4.3), off unless the user turns it on (Settings > Appearance).
+
+  shelf-app-theme status             is it on? (JSON)
+  shelf-app-theme enable             GTK 3 theme, libadwaita colours, Kvantum for Qt, and Flatpak apps may read them
+  shelf-app-theme disable            puts everything back
+  shelf-app-theme sync [dark|light]  follows the appearance; does nothing while it is off
+
+What enable changes, all in the home folder:
+  gtk-4.0/gtk.css          a marked block at the end
+  gtk-3.0/settings.ini     gtk-theme-name, and GNOME's gtk-theme setting (what GTK reads on Wayland)
+  Kvantum/kvantum.kvconfig theme, and kdeglobals widgetStyle (only with Kvantum installed)
+  flatpak/overrides/global read access to the folders above (only with Flatpak installed)
+  and copies of the themes, because Flatpak apps can't see /usr/share.
+Every file is copied to ~/.local/share/shelf/backup/app-theme-<time>/ first. disable takes out its own changes one by one
+instead of copying the backups back, so what was changed in those files since then stays."""
+import configparser
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import time
+
+HOME = pathlib.Path.home()
+CONFIG = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+DATA = pathlib.Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
+SHARE = pathlib.Path(os.environ.get("SHELF_THEME_SHARE") or pathlib.Path(__file__).resolve().parent.parent / "share")
+FLATPAK = pathlib.Path(os.environ.get("FLATPAK_USER_DIR") or DATA / "flatpak")
+STATE = DATA / "shelf/app-theme.json"
+MARK = ".shelf-app-theme"
+BEGIN, END = "/* >>> shelf-app-theme */", "/* <<< shelf-app-theme */"
+GTK = {"light": "Shelf", "dark": "Shelf-Dark"}
+KVANTUM = {"light": "Shelf", "dark": "ShelfDark"}
+ACCESS = ["xdg-config/gtk-3.0:ro", "xdg-config/gtk-4.0:ro", "xdg-config/Kvantum:ro", "xdg-data/themes:ro"]
+GSETTING = ("org.gnome.desktop.interface", "gtk-theme")
+
+
+def mode_now():
+    c = configparser.ConfigParser(strict=False, interpolation=None)
+    try:
+        c.read(CONFIG / "shelf/shell.conf", encoding="utf-8")
+        mode = c.get("Appearance", "mode", fallback="dark")
+    except (configparser.Error, UnicodeDecodeError):
+        mode = "dark"
+    if mode == "auto":
+        return "dark" if not 7 <= time.localtime().tm_hour < 19 else "light"   # ShellSettings::darkAt
+    return "light" if mode == "light" else "dark"
+
+
+# ---------------------------------------------------------------- files
+def read(path):
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+
+
+def write(path, text):
+    """Replaces the file in one step; a symlink (dotfiles) stays one and its target is written."""
+    path = pathlib.Path(os.path.realpath(path))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".shelf-new")
+    tmp.write_text(text, encoding="utf-8")
+    if path.exists():
+        shutil.copymode(path, tmp)
+    os.replace(tmp, path)
+
+
+def find_key(lines, group, key):
+    """(line of the key or None, line to insert it at or None = no such group)"""
+    inside, at = False, None
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if s.startswith("[") and s.endswith("]"):
+            inside = s == f"[{group}]"
+            if inside:
+                at = i + 1
+        elif inside and s:
+            at = i + 1
+            if not s.startswith(("#", ";")) and s.split("=", 1)[0].strip() == key:
+                return i, at
+    return None, at
+
+
+def get_key(text, group, key):
+    lines = (text or "").splitlines()
+    i, _ = find_key(lines, group, key)
+    return None if i is None else lines[i].split("=", 1)[1].strip() if "=" in lines[i] else ""
+
+
+def set_key(text, group, key, value):
+    """The text with key=value in [group] (None removes it); every other line stays as it is."""
+    lines = (text or "").splitlines()
+    i, at = find_key(lines, group, key)
+    if value is None:
+        if i is not None:
+            del lines[i]
+            if lines[i - 1:i] == [f"[{group}]"] and (i >= len(lines) or not lines[i].strip() or lines[i].startswith("[")):
+                del lines[i - 1]
+                if i - 1 < len(lines) and not lines[i - 1].strip():
+                    del lines[i - 1]
+    elif i is not None:
+        lines[i] = f"{key}={value}"
+    elif at is not None:
+        lines.insert(at, f"{key}={value}")
+    else:
+        lines += ([""] if lines and lines[-1].strip() else []) + [f"[{group}]", f"{key}={value}"]
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return "\n".join(lines) + "\n" if lines else ""
+
+
+def without_block(text):
+    a = text.find(BEGIN)
+    b = text.find(END, a)
+    if a < 0 or b < 0:
+        return text
+    before, after = text[:a], text[b + len(END):].lstrip("\n")
+    return (before.rstrip("\n") + "\n" if before.strip() else "") + after
+
+
+def gsettings(*args):
+    if not shutil.which("gsettings"):
+        return None
+    try:
+        r = subprocess.run(["gsettings", *args], capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return None
+    return r.stdout.strip().strip("'") if r.returncode == 0 else None
+
+
+# ---------------------------------------------------------------- the journal: written before every change
+class Journal:
+    def __init__(self):
+        text = read(STATE)
+        self.data = json.loads(text) if text else None
+
+    @property
+    def on(self):
+        return self.data is not None
+
+    def start(self):
+        base = DATA / "shelf/backup" / time.strftime("app-theme-%Y%m%d-%H%M%S")
+        path, n = base, 1
+        while path.exists():
+            n += 1
+            path = base.with_name(f"{base.name}-{n}")
+        self.data = {"version": 1, "backup": str(path), "changes": []}
+        self.save()
+
+    def save(self):
+        write(STATE, json.dumps(self.data, indent=1) + "\n")
+
+    def add(self, **change):
+        self.data["changes"].append(change)
+        self.save()
+
+    def backup(self, path):
+        if not path.exists():
+            return
+        root = HOME if path.is_relative_to(HOME) else pathlib.Path("/")
+        to = pathlib.Path(self.data["backup"]) / path.relative_to(root)
+        if not to.exists():
+            to.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, to)
+
+
+def key_files():
+    """(file, group, key, value for a mode) of every plain key it sets"""
+    out = [(CONFIG / "gtk-3.0/settings.ini", "Settings", "gtk-theme-name", GTK)]
+    if has_kvantum():
+        out += [(CONFIG / "Kvantum/kvantum.kvconfig", "General", "theme", KVANTUM),
+                (CONFIG / "kdeglobals", "KDE", "widgetStyle", {"light": "kvantum", "dark": "kvantum"})]
+    return out
+
+
+def has_kvantum():
+    dirs = os.environ.get("SHELF_QT_STYLES", "/usr/lib/qt6/plugins/styles:/usr/lib/x86_64-linux-gnu/qt6/plugins/styles")
+    return any((pathlib.Path(d) / "libkvantum.so").exists() for d in dirs.split(":")) and (SHARE / "Kvantum/Shelf").is_dir()
+
+
+def has_flatpak():
+    return shutil.which("flatpak") is not None
+
+
+def gtk4_block(mode):
+    css = (SHARE / "shelf/gtk-4.0" / ("gtk-dark.css" if mode == "dark" else "gtk.css")).read_text(encoding="utf-8")
+    return f"{BEGIN}\n{css.strip()}\n{END}\n"
+
+
+def put_gtk4(mode):
+    path = CONFIG / "gtk-4.0/gtk.css"
+    old = without_block(read(path) or "")
+    write(path, old + ("\n" if old and not old.endswith("\n\n") else "") + gtk4_block(mode))
+
+
+def enable():
+    j = Journal()
+    if j.on:
+        return sync(mode_now())
+    mode = mode_now()
+    themes = [(SHARE / "themes" / n, DATA / "themes" / n) for n in GTK.values()]
+    if has_kvantum():
+        themes += [(SHARE / "Kvantum" / n, CONFIG / "Kvantum" / n) for n in KVANTUM.values()]
+    for src, to in themes:
+        if not src.is_dir():
+            raise SystemExit(f"{src} is missing: install shelf-themes.")
+        if to.exists() and not (to / MARK).exists():
+            raise SystemExit(f"{to} exists and isn't Shelf's. Move it away first.")
+    j.start()
+    try:
+        for src, to in themes:
+            j.add(kind="dir", path=str(to))
+            shutil.rmtree(to, ignore_errors=True)
+            shutil.copytree(src, to)
+            (to / MARK).write_text("Made by shelf-app-theme; removed when the setting is turned off.\n")
+        css = CONFIG / "gtk-4.0/gtk.css"
+        j.backup(css)
+        j.add(kind="block", path=str(css), existed=css.exists())
+        put_gtk4(mode)
+        for path, group, key, value in key_files():
+            text = read(path)
+            j.backup(path)
+            j.add(kind="key", path=str(path), group=group, key=key, before=get_key(text, group, key),
+                  ours=sorted(set(value.values())), existed=text is not None)
+            write(path, set_key(text, group, key, value[mode]))
+        before = gsettings("get", *GSETTING)
+        if before is not None:
+            j.add(kind="gsetting", before=before, ours=sorted(GTK.values()))
+            gsettings("set", *GSETTING, GTK[mode])
+        if has_flatpak():
+            path = FLATPAK / "overrides/global"
+            text = read(path)
+            j.backup(path)
+            have = [f for f in (get_key(text, "Context", "filesystems") or "").split(";") if f]
+            added = [a for a in ACCESS if a not in have and a.split(":")[0] not in have]
+            if added:
+                j.add(kind="list", path=str(path), group="Context", key="filesystems", added=added, existed=text is not None)
+                write(path, set_key(text, "Context", "filesystems", ";".join(have + added) + ";"))
+    except BaseException:
+        disable()   # half a theme is worse than none
+        raise
+
+
+def sync(mode):
+    j = Journal()
+    if not j.on:
+        return
+    for c in j.data["changes"]:
+        path = pathlib.Path(c.get("path", "/"))
+        if c["kind"] == "block" and BEGIN in (read(path) or ""):
+            put_gtk4(mode)
+        elif c["kind"] == "key" and len(c["ours"]) > 1:
+            value = (GTK if c["key"] == "gtk-theme-name" else KVANTUM)[mode]
+            text = read(path)
+            now = get_key(text, c["group"], c["key"])
+            if now in c["ours"] and now != value:   # another theme picked meanwhile stays
+                write(path, set_key(text, c["group"], c["key"], value))
+        elif c["kind"] == "gsetting" and gsettings("get", *GSETTING) in c["ours"]:
+            gsettings("set", *GSETTING, GTK[mode])
+
+
+def leave(path, text, existed):
+    """Writes what is left of a file; one that enable made and that is empty again goes, with its empty folder."""
+    if text.strip() or existed:
+        write(path, text)
+        return
+    path.unlink(missing_ok=True)
+    remove_empty(path.parent)
+
+
+def remove_empty(folder):
+    try:
+        if folder not in (CONFIG, DATA, HOME):
+            folder.rmdir()
+    except OSError:
+        pass
+
+
+def disable():
+    j = Journal()
+    if not j.on:
+        return []
+    kept = []
+    for c in reversed(j.data["changes"]):
+        path = pathlib.Path(c.get("path", "/"))
+        text = read(path) if c["kind"] in ("block", "key", "list") else None
+        if c["kind"] == "dir":
+            if (path / MARK).exists():
+                shutil.rmtree(path)
+                remove_empty(path.parent)
+        elif c["kind"] == "gsetting":
+            if gsettings("get", *GSETTING) in c["ours"]:
+                gsettings("set", *GSETTING, c["before"])
+            else:
+                kept.append("GTK theme")
+        elif text is None:
+            continue   # deleted meanwhile
+        elif c["kind"] == "block":
+            leave(path, without_block(text), c["existed"])
+        elif c["kind"] == "key":
+            if get_key(text, c["group"], c["key"]) in c["ours"]:
+                leave(path, set_key(text, c["group"], c["key"], c["before"]), c["existed"])
+            else:
+                kept.append(f"{path}: {c['key']}")
+        elif c["kind"] == "list":
+            left = [f for f in (get_key(text, c["group"], c["key"]) or "").split(";") if f and f not in c["added"]]
+            leave(path, set_key(text, c["group"], c["key"], ";".join(left) + ";" if left else None), c["existed"])
+    STATE.unlink(missing_ok=True)
+    return kept
+
+
+def main(argv):
+    if os.geteuid() == 0:
+        raise SystemExit("Run shelf-app-theme as your normal user: it only changes your own settings.")
+    what = argv[0] if argv else ""
+    if what == "status" and len(argv) == 1:
+        j = Journal()
+        print(json.dumps({"enabled": j.on, "backup": j.data["backup"] if j.on else "", "kvantum": has_kvantum(), "flatpak": has_flatpak()}))
+    elif what == "enable" and len(argv) == 1:
+        enable()
+    elif what == "disable" and len(argv) == 1:
+        for k in disable():
+            print("left as you changed it:", k)
+    elif what == "sync" and argv[1:] in ([], ["dark"], ["light"]):
+        sync(argv[1] if len(argv) > 1 else mode_now())
+    else:
+        print(__doc__)
+        return 0 if what in ("-h", "--help") else 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

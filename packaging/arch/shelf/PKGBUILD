@@ -124,7 +124,7 @@ package_shelf-themes() {
   optdepends=('kvantum: Shelf look for third-party Qt apps' 'sddm: Shelf login screen' 'kscreenlocker: Shelf lock screen'
               'plymouth: Shelf boot splash (select with plymouth-set-default-theme shelf, then rebuild the initramfs)')
   _install_component
-  _take /usr/share/color-schemes /usr/share/Kvantum /usr/share/themes/Shelf /usr/share/shelf/defaults /usr/share/shelf/gtk-4.0 \
+  _take /usr/share/color-schemes /usr/share/Kvantum /usr/share/themes/Shelf /usr/share/themes/Shelf-Dark /usr/bin/shelf-app-theme /usr/share/shelf/defaults /usr/share/shelf/gtk-4.0 \
         /usr/share/sddm/themes/shelf /usr/share/plasma/shells/org.shelf.lockscreen /usr/share/plymouth/themes/shelf \
         /usr/share/plasma/look-and-feel/org.shelf.desktop
 }

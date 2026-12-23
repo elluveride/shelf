@@ -29,8 +29,10 @@ set(SHELF_TOKEN_OUTPUTS
     ${SHELF_GEN_DIR}/kwin/shelf-glass.conf
     ${SHELF_GEN_DIR}/kwin/kwinrc-motion
     ${SHELF_GEN_DIR}/kwin/missioncontrol/MCTokens.qml
-    ${SHELF_GEN_DIR}/gtk3/gtk.css
+    ${SHELF_GEN_DIR}/gtk3/Shelf/gtk.css
+    ${SHELF_GEN_DIR}/gtk3/Shelf-Dark/gtk.css
     ${SHELF_GEN_DIR}/gtk4/gtk.css
+    ${SHELF_GEN_DIR}/gtk4/gtk-dark.css
     ${SHELF_GEN_DIR}/kvantum/Shelf/Shelf.kvconfig
     ${SHELF_GEN_DIR}/kvantum/ShelfDark/ShelfDark.kvconfig
     ${SHELF_GEN_DIR}/colorschemes/ShelfLight.colors
@@ -123,6 +125,8 @@ if(NODE_EXECUTABLE)
     add_test(NAME spotlight-conversions COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/tests/conversions.test.mjs)
     add_test(NAME desktop-layout COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/tests/desktop-layout.test.mjs)
     add_test(NAME menubar-overflow COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/tests/menubar-overflow.test.mjs)
+    add_test(NAME menubar-clock COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/tests/clock-format.test.mjs)
+    add_test(NAME menubar-services COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/tests/menus.test.mjs)
     add_test(NAME menubar-order COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/tests/menubar-order.test.mjs)
     add_test(NAME spotlight-actions COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/tests/spotlight-actions.test.mjs)
     add_test(NAME screenshot-region-geometry COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/apps/screenshot/tests/region-geometry.test.mjs)
