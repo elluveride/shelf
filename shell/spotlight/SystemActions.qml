@@ -22,7 +22,7 @@ QtObject {
     function now(id) {
         switch (id) {
         case "darkmode": ShellState.dark = !ShellState.dark; break
-        case "dnd": ShellSettings.doNotDisturb = !ShellSettings.doNotDisturbActive; break
+        case "dnd": ShellSettings.setActiveFocus(ShellSettings.doNotDisturbActive ? "" : "dnd"); break
         case "mute": ShellState.mediaKey("volume-mute"); break
         case "wifi": SystemStatus.setWifiEnabled(!SystemStatus.wifiEnabled); break
         case "bluetooth": SystemStatus.setBluetoothOn(!SystemStatus.bluetoothOn); break

@@ -1,18 +1,9 @@
 #include "windowthumbs.h"
 
-#include "screenshots.h"
+#include "windowshot.h"
 
-#include <QDBusConnection>
-#include <QDBusMessage>
-#include <QDBusPendingCallWatcher>
-#include <QDBusPendingReply>
-#include <QDBusUnixFileDescriptor>
 #include <QSet>
-#include <QSocketNotifier>
 #include <QUrl>
-
-#include <fcntl.h>
-#include <unistd.h>
 
 // One store for QML and the image provider. QML may construct the singleton itself rather than calling create(), so
 // the first instance registers itself and instance() hands that one out.
@@ -73,61 +64,17 @@ void WindowThumbs::capture(const QString &uuid)
 {
     if (uuid.isEmpty() || m_pending.contains(uuid))
         return;
-    int fds[2];
-    if (pipe2(fds, O_CLOEXEC) != 0)
-        return;
     m_pending.insert(uuid);
-    QDBusMessage msg = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/org/kde/KWin/ScreenShot2"),
-                                                      QStringLiteral("org.kde.KWin.ScreenShot2"), QStringLiteral("CaptureWindow"));
-    const QVariantMap opts{{QStringLiteral("include-decoration"), true}, {QStringLiteral("include-shadow"), false},
-                           {QStringLiteral("native-resolution"), true}, {QStringLiteral("hide-caller-windows"), false}};
-    msg.setArguments({uuid, opts, QVariant::fromValue(QDBusUnixFileDescriptor(fds[1]))});
-    ::close(fds[1]);
-
-    // same streaming dance as Screenshots::call: data over the pipe, metadata in the reply, either may come first
-    struct State { QByteArray data; QVariantMap meta; int done = 0; bool failed = false; };
-    auto *st = new State;
-    auto finish = [this, st, uuid] {
-        if (st->done != 3)
-            return;
+    captureWindow(uuid, this, [this, uuid](const QImage &full, const QString &error) {
         m_pending.remove(uuid);
-        QImage img = st->failed ? QImage() : Screenshots::imageFromRaw(st->data, st->meta);
-        delete st;
-        if (img.isNull())
+        if (!error.isEmpty())
+            fprintf(stderr, "WindowThumbs: %s\n", qPrintable(error));
+        if (full.isNull())
             return;
-        if (img.width() > MaxSide || img.height() > MaxSide)
-            img = img.scaled(MaxSide, MaxSide, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-        m_images.insert(uuid, img);
+        const bool large = full.width() > MaxSide || full.height() > MaxSide;
+        m_images.insert(uuid, large ? full.scaled(MaxSide, MaxSide, Qt::KeepAspectRatio, Qt::SmoothTransformation) : full);
         ++m_revision;
         Q_EMIT revisionChanged();
-    };
-    const int rfd = fds[0];
-    auto *notifier = new QSocketNotifier(rfd, QSocketNotifier::Read, this);
-    connect(notifier, &QSocketNotifier::activated, this, [notifier, rfd, st, finish] {
-        char chunk[1 << 16];
-        const ssize_t n = ::read(rfd, chunk, sizeof chunk);
-        if (n > 0) {
-            st->data.append(chunk, n);
-            return;
-        }
-        notifier->setEnabled(false);
-        notifier->deleteLater();
-        ::close(rfd);
-        st->done |= 1;
-        finish();
-    });
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg, 5000), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, st, finish] {
-        QDBusPendingReply<QVariantMap> reply = *watcher;
-        watcher->deleteLater();
-        if (reply.isError()) {
-            fprintf(stderr, "WindowThumbs: %s\n", qPrintable(reply.error().message()));
-            st->failed = true;
-        } else {
-            st->meta = reply.value();
-        }
-        st->done |= 2;
-        finish();
     });
 }
 

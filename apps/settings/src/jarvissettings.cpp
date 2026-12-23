@@ -4,6 +4,9 @@
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDBusVariant>
+#include <QCoreApplication>
+#include <QDateTime>
 #include <QDate>
 #include <QJsonArray>
 #include <QDir>
@@ -12,6 +15,7 @@
 #include <QJsonDocument>
 #include <QProcessEnvironment>
 #include <QTimer>
+#include <QVersionNumber>
 #include <QJsonObject>
 #include <QLocale>
 #include <QProcess>
@@ -70,18 +74,9 @@ QStringList splitShell(const QString &s)
 JarvisSettings::JarvisSettings(QObject *parent)
     : QObject(parent)
 {
-    m_signInTimer = new QTimer(this);
-    m_signInTimer->setInterval(2000);
-    connect(m_signInTimer, &QTimer::timeout, this, [this] {
-        // the user finishes the browser sign-in in Terminal; poll until the CLI reports it (or ~10 minutes pass)
-        if (m_claudeState == u"signedIn" || ++m_signInPolls > 300) {
-            m_signInTimer->stop();
-            m_signingIn = false;
-            Q_EMIT accountChanged();
-            return;
-        }
-        checkClaude();
-    });
+    m_stepTimer = new QTimer(this);
+    m_stepTimer->setInterval(1000);
+    connect(m_stepTimer, &QTimer::timeout, this, &JarvisSettings::pollStep);
     load();
     refresh();
 }
@@ -122,6 +117,7 @@ void JarvisSettings::load()
     const QJsonValue mem = o.value(u"memory"_s);
     m_memoryEnabled = !(mem.isBool() && !mem.toBool());
     m_historyDays = std::max(0, o.value(u"historyDays"_s).toInt(0));
+    m_screenAwareness = o.value(u"screenAwareness"_s).toBool(false);
     const QJsonValue speak = o.value(u"voice"_s).toObject().value(u"speakAnswers"_s);
     m_speakAnswers = !(speak.isBool() && !speak.toBool());
     const QString mode = o.value(u"authMode"_s).toString();
@@ -313,6 +309,36 @@ void JarvisSettings::setSpeakAnswers(bool on)
     v[u"speakAnswers"_s] = on;
     o[u"voice"_s] = v;
     writeConfig(o);
+    Q_EMIT changed();
+}
+
+void JarvisSettings::setScreenAwareness(bool on)
+{
+    if (on == m_screenAwareness)
+        return;
+    m_screenAwareness = on;
+    QJsonObject o = readConfig();
+    if (on)
+        o[u"screenAwareness"_s] = true;
+    else
+        o.remove(u"screenAwareness"_s);
+    writeConfig(o);
+    // Apps describe their windows (AT-SPI) only while this session-wide switch is on. The daemon turns it on at login;
+    // here it follows at once, and goes off again unless a screen reader needs it.
+    auto status = [this](const QString &method, const QVariantList &args) {
+        auto msg = QDBusMessage::createMethodCall(u"org.a11y.Bus"_s, u"/org/a11y/bus"_s, u"org.freedesktop.DBus.Properties"_s, method);
+        msg.setArguments(args);
+        return new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg, 3000), this);
+    };
+    auto *w = status(u"Get"_s, {u"org.a11y.Status"_s, u"ScreenReaderEnabled"_s});
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w, status, on] {
+        QDBusPendingReply<QDBusVariant> r = *w;
+        w->deleteLater();
+        if (r.isError() || on != m_screenAwareness || (!on && r.value().variant().toBool()))
+            return;
+        auto *set = status(u"Set"_s, {u"org.a11y.Status"_s, u"IsEnabled"_s, QVariant::fromValue(QDBusVariant(on))});
+        connect(set, &QDBusPendingCallWatcher::finished, set, &QObject::deleteLater);
+    });
     Q_EMIT changed();
 }
 
@@ -544,6 +570,8 @@ namespace {
 // Must match agent/shelf_agent/claude_cli.py
 const QString kInstallCommand = u"curl -fsSL https://claude.ai/install.sh | bash"_s;   // code.claude.com/docs/en/setup
 
+const QVersionNumber kMinVersion(2, 1, 257);   // MIN_VERSION
+
 bool isExecutable(const QString &p)
 {
     const QFileInfo fi(p);
@@ -649,56 +677,169 @@ void JarvisSettings::setModel(const QString &value)
     Q_EMIT accountChanged();
 }
 
-void JarvisSettings::checkClaude()
+bool JarvisSettings::outdated(const QString &version)
 {
-    if (m_claudeBusy)
-        return;
-    const QString exe = claudeExecutable();
-    if (exe.isEmpty()) {
-        m_claudeState = u"notInstalled"_s;
-        m_claudeEmail.clear();
-        m_claudePlan.clear();
-        m_claudeMessage.clear();
-        Q_EMIT accountChanged();
-        return;
-    }
-    m_claudeBusy = true;
+    const QVersionNumber v = QVersionNumber::fromString(version);
+    return !v.isNull() && v < kMinVersion;
+}
+
+void JarvisSettings::setClaude(const QString &state, const QString &message, const QString &email, const QString &plan)
+{
+    m_claudeBusy = false;
+    if (state != m_claudeState && m_claudeState != u"checking")
+        m_stepNote.clear();
+    m_claudeState = state;
+    m_claudeMessage = message.isEmpty() ? m_stepNote : message;
+    m_claudeEmail = email;
+    m_claudePlan = plan;
+    if (state == u"notInstalled")
+        m_claudeVersion.clear();
+    // Terminal may still be open ("Press Return to close"), but the step itself is done
+    const bool done = (m_step == u"signIn" && state == u"signedIn")
+                      || ((m_step == u"install" || m_step == u"update") && (state == u"signedOut" || state == u"signedIn"));
+    if (done)
+        endStep();
+    Q_EMIT accountChanged();
+}
+
+void JarvisSettings::readClaude(const QString &exe, const QStringList &args,
+                                std::function<void(bool, int, const QByteArray &, const QString &)> done)
+{
     auto *p = new QProcess(this);
     p->setProcessEnvironment(claudeEnv());
     p->setStandardInputFile(QProcess::nullDevice());
     auto *guard = new QTimer(p);
     guard->setSingleShot(true);
     connect(guard, &QTimer::timeout, p, &QProcess::kill);
-    guard->start(15000);
-    connect(p, &QProcess::finished, this, [this, p](int code, QProcess::ExitStatus status) {
-        m_claudeBusy = false;
+    guard->start(10000);
+    connect(p, &QProcess::errorOccurred, this, [p, done](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart)   // the others end in finished()
+            return;
+        p->deleteLater();
+        done(true, 127, {}, p->errorString());
+    });
+    connect(p, &QProcess::finished, this, [p, done](int code, QProcess::ExitStatus status) {
+        p->deleteLater();
+        done(status == QProcess::NormalExit, code, p->readAllStandardOutput(), QString::fromUtf8(p->readAllStandardError()).trimmed());
+    });
+    p->start(exe, args);
+}
+
+void JarvisSettings::checkClaude()
+{
+    if (m_claudeBusy)
+        return;
+    const QString exe = claudeExecutable();
+    if (exe.isEmpty()) {
+        setClaude(u"notInstalled"_s);
+        return;
+    }
+    m_claudeBusy = true;
+    readClaude(exe, {u"--version"_s}, [this, exe](bool finished, int code, const QByteArray &out, const QString &) {
+        if (!finished || code != 0) {
+            setClaude(u"error"_s, finished ? tr("Claude Code is installed, but it won't start. Install it again.")
+                                           : tr("Claude Code isn't answering. Check again, or install it again."));
+            return;
+        }
+        m_claudeVersion = QString::fromUtf8(out).trimmed().section(u' ', 0, 0);   // "2.1.351 (Claude Code)"
+        if (outdated(m_claudeVersion)) {
+            setClaude(u"outdated"_s);
+            return;
+        }
         // `claude auth status`: JSON {loggedIn, authMethod, email, subscriptionType, ...}; exit 0 signed in, 1 not.
         // Display fields only; the command never prints tokens.
-        const QJsonObject o = QJsonDocument::fromJson(p->readAllStandardOutput()).object();
-        const QString err = QString::fromUtf8(p->readAllStandardError()).trimmed();
-        p->deleteLater();
-        const QString method = o.value(u"authMethod"_s).toString();
-        const bool signedIn = status == QProcess::NormalExit && code == 0 && o.value(u"loggedIn"_s).toBool(true)
-                              && method != u"none";
-        if (status != QProcess::NormalExit || (code != 0 && code != 1)) {
-            m_claudeState = u"error"_s;
-            m_claudeMessage = err.isEmpty() ? tr("Claude Code didn't answer.") : err.section(u'\n', -1).left(200);
-        } else {
-            m_claudeState = signedIn ? u"signedIn"_s : u"signedOut"_s;
-            m_claudeMessage.clear();
-        }
-        m_claudeEmail = signedIn ? o.value(u"email"_s).toString() : QString();
-        QString plan = signedIn ? o.value(u"subscriptionType"_s).toString() : QString();
-        if (!plan.isEmpty())
-            plan[0] = plan[0].toUpper();
-        m_claudePlan = plan;
-        if (signedIn && m_signingIn) {
-            m_signingIn = false;
-            m_signInTimer->stop();
-        }
-        Q_EMIT accountChanged();
+        readClaude(exe, {u"auth"_s, u"status"_s}, [this](bool finished, int code, const QByteArray &out, const QString &err) {
+            if (!finished || (code != 0 && code != 1)) {
+                setClaude(u"error"_s, err.isEmpty() ? tr("Claude Code isn't answering. Check again, or install it again.")
+                                                    : err.section(u'\n', -1).left(200));
+                return;
+            }
+            const QJsonObject o = QJsonDocument::fromJson(out).object();
+            const bool signedIn = code == 0 && o.value(u"loggedIn"_s).toBool(true) && o.value(u"authMethod"_s).toString() != u"none";
+            QString plan = signedIn ? o.value(u"subscriptionType"_s).toString() : QString();
+            if (!plan.isEmpty())
+                plan[0] = plan[0].toUpper();
+            setClaude(signedIn ? u"signedIn"_s : u"signedOut"_s, {}, signedIn ? o.value(u"email"_s).toString() : QString(), plan);
+        });
     });
-    p->start(exe, {u"auth"_s, u"status"_s});
+}
+
+// Install, update and sign-in happen in Terminal, where he sees what runs and answers any question himself. The script
+// leaves its exit code in a file, also when the window is closed; pollStep() looks for that.
+void JarvisSettings::runStep(const QString &step, const QString &script, const QStringList &args)
+{
+    if (!m_step.isEmpty())
+        return;
+    QString dir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+    if (dir.isEmpty())
+        dir = QDir::tempPath();
+    m_stepResult = dir + u"/shelf-jarvis-step-%1-%2"_s.arg(QCoreApplication::applicationPid()).arg(QDateTime::currentMSecsSinceEpoch());
+    const QString wrapped = u"result=$1; shift; code=closed; trap '[ \"$code\" = closed ] && echo closed > \"$result\"' EXIT; trap 'exit 1' HUP TERM; trap : INT; "
+                            "set -o pipefail; "_s + script + u"; code=$?; echo \"$code\" > \"$result\"; echo; "
+                            "read -r -p \"Press Return to close this window. \" _"_s;
+    QProcess term;
+    term.setProcessEnvironment(claudeEnv());
+    term.setProgram(u"shelf-terminal"_s);
+    term.setArguments(QStringList{u"-e"_s, u"bash"_s, u"-c"_s, wrapped, u"jarvis-setup"_s, m_stepResult} + args);
+    m_stepNote.clear();
+    if (!term.startDetached()) {
+        m_stepNote = m_claudeMessage = tr("Terminal didn't open. Copy the command below into any terminal app.");
+        Q_EMIT accountChanged();
+        return;
+    }
+    m_step = step;
+    m_stepPolls = 0;
+    m_claudeMessage.clear();
+    m_stepTimer->start();
+    Q_EMIT accountChanged();
+}
+
+void JarvisSettings::endStep(const QString &message)
+{
+    m_stepTimer->stop();
+    QFile::remove(m_stepResult);
+    m_step.clear();
+    m_stepNote = message;
+    m_claudeMessage = message;
+}
+
+void JarvisSettings::pollStep()
+{
+    if (m_claudeBusy)
+        return;   // its answer may be from before the step ended
+    QFile f(m_stepResult);
+    if (f.open(QIODevice::ReadOnly)) {
+        const QString code = QString::fromUtf8(f.readAll()).trimmed();
+        if (code.isEmpty())
+            return;   // being written
+        const QString step = m_step;
+        endStep(step == u"signIn" ? tr("You're not signed in yet: the sign-in was closed or cancelled. Choose Sign In… to try again.")
+                : code == u"0" && step == u"update" ? tr("Claude Code is still too old. If you installed it from the AUR, update it there.")
+                : code == u"0"      ? tr("The installer finished, but Claude Code isn't there. Try again.")
+                : step == u"update" ? tr("The update didn't finish. Check your internet connection, then try again.")
+                                    : tr("The installation didn't finish. Check your internet connection, then try again."));
+        checkClaude();   // whatever the exit code: what the CLI says now counts, and drops the message if it worked
+        return;
+    }
+    if (++m_stepPolls > 900) {   // 15 minutes: the Terminal is forgotten, let him start over
+        endStep();
+        Q_EMIT accountChanged();
+        return;
+    }
+    if (m_step == u"signIn" && m_stepPolls % 3 == 0)
+        checkClaude();   // the browser may be done before Terminal is
+}
+
+void JarvisSettings::installClaude()
+{
+    runStep(u"install"_s, u"echo \"$1\"; echo; eval \"$1\""_s, {installCommand()});
+}
+
+void JarvisSettings::updateClaude()
+{
+    const QString exe = claudeExecutable();
+    if (!exe.isEmpty())
+        runStep(u"update"_s, u"\"$1\" update"_s, {exe});
 }
 
 void JarvisSettings::signIn()
@@ -708,24 +849,17 @@ void JarvisSettings::signIn()
         checkClaude();
         return;
     }
-    // The user signs in in the browser himself; Terminal only runs the CLI's own login command, and stays open so
-    // he can read what it said.
-    const QString script = u"\"$0\" auth login; echo; read -r -p \"Press Return to close this window. \" _"_s;
-    QProcess term;
-    term.setProcessEnvironment(claudeEnv());
-    term.setProgram(u"shelf-terminal"_s);
-    term.setArguments({u"-e"_s, u"bash"_s, u"-c"_s, script, exe});
-    if (!term.startDetached()) {
-        m_claudeMessage = tr("Couldn't open Terminal. Run \"claude auth login\" in a terminal, then come back here.");
-        Q_EMIT accountChanged();
-        return;
-    }
-    if (m_authMode == u"apiKey")
-        setAuthMode(u"auto"_s);
-    m_signingIn = true;
-    m_signInPolls = 0;
-    m_signInTimer->start();
-    Q_EMIT accountChanged();
+    // The user signs in in the browser himself; Terminal only runs the CLI's own login command.
+    runStep(u"signIn"_s, u"\"$1\" auth login"_s, {exe});
+    if (!m_step.isEmpty() && !usingClaude())
+        setAuthMode(u"claude"_s);
+}
+
+void JarvisSettings::openJarvis()
+{
+    auto msg = QDBusMessage::createMethodCall(u"org.shelf.Shell"_s, u"/Shell"_s, u"org.shelf.Shell"_s, u"ShowJarvis"_s);
+    msg.setArguments({QString()});
+    QDBusConnection::sessionBus().send(msg);
 }
 
 void JarvisSettings::signOut()

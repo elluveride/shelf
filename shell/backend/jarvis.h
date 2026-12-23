@@ -3,6 +3,7 @@
 #include <QQmlEngine>
 #include <QVariantList>
 #include <QVariantMap>
+#include <functional>
 
 class QDBusPendingCallWatcher;
 class QDBusServiceWatcher;
@@ -25,6 +26,10 @@ class Jarvis : public QObject
     Q_PROPERTY(bool offline READ offline NOTIFY changed)            // the error is "daemon not running"
     Q_PROPERTY(bool needsSetup READ needsSetup NOTIFY changed)      // the error points at Settings > Jarvis (sign in, key)
     Q_PROPERTY(QVariantList notices READ notices NOTIFY noticesChanged)   // [{kind, text, undoId}]
+    // Screen awareness (System Settings > Jarvis > Screen, off by default): the app whose front window goes along with
+    // the next question ("" = none does). What really went is a notice of kind "screen", from the daemon (screen.py).
+    Q_PROPERTY(QString sharingApp READ sharingApp NOTIFY sharingAppChanged)
+    Q_PROPERTY(QString frontAppName MEMBER m_frontAppName NOTIFY frontAppNameChanged)   // Main.qml: the menu bar's name for it
     // {requestId, tool, command, title, cwd, preview, path, afterExternalContent}; empty = no sheet
     Q_PROPERTY(QVariantMap request READ request NOTIFY requestChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -53,6 +58,8 @@ public:
     QString errorText() const { return m_error; }
     bool offline() const { return m_offline; }
     bool needsSetup() const { return m_phase == u"error" && m_error.contains(u"Settings > Jarvis"); }
+    QString sharingApp() const { return m_sharingApp; }
+    static bool screenAwareness();   // agent.json, read every time like the daemon does
     QVariantList notices() const { return m_notices; }
     QVariantMap request() const { return m_request; }
     bool busy() const { return m_phase == u"thinking" || m_phase == u"streaming" || m_phase == u"confirm"; }
@@ -89,6 +96,8 @@ public:
 
 Q_SIGNALS:
     void cardOpenChanged();
+    void sharingAppChanged();
+    void frontAppNameChanged();
     void changed();
     void noticesChanged();
     void requestChanged();
@@ -113,6 +122,10 @@ private:
     void call(const QString &method, const QVariantList &args, std::function<void(QDBusPendingCallWatcher *)> done = {});
     void setVoice(const QString &state, const QString &text);
     void startListening();
+    void send(const QString &method, const QVariantList &args);
+    void updateSharing();
+    // Hands `then` the front window as JSON and its picture (PNG), or empty ones when nothing is to be shared
+    void withFrontWindow(std::function<void(const QString &info, const QByteArray &picture)> then);
     bool writeEvent(const QString &cid) const { return !m_writeConversation.isEmpty() && cid == m_writeConversation; }
 
     QDBusServiceWatcher *m_watcher = nullptr;
@@ -120,6 +133,8 @@ private:
     bool m_daemonRunning = false;
     bool m_awaitingConversation = false;
     QString m_conversation;
+    QString m_sharingApp, m_frontAppName;
+    int m_askSerial = 0;     // a question given up while its window was being captured is never sent
     QString m_phase = QStringLiteral("idle");
     QString m_question, m_answer, m_error;
     bool m_offline = false;

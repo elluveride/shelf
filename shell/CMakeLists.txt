@@ -33,7 +33,7 @@ qt_add_qml_module(shelf-shell
         backend/nowplaying.h backend/nowplaying.cpp
         backend/recentitems.h backend/recentitems.cpp
         backend/docklayout.h backend/docklayout.cpp
-        backend/windowthumbs.h backend/windowthumbs.cpp
+        backend/windowthumbs.h backend/windowthumbs.cpp backend/windowshot.h backend/windowshot.cpp
         backend/keysender.h backend/keysender.cpp backend/keychord.h backend/keychord.cpp
         backend/brightness.h backend/brightness.cpp
         backend/filesearch.h backend/filesearch.cpp

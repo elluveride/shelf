@@ -32,7 +32,7 @@ ShellSettings::ShellSettings(const QString &file, QObject *parent)
 {
     m_snapshot = snapshot();
     m_lastDark = darkNow();
-    m_lastDnd = doNotDisturbActive();
+    m_lastFocus = activeFocusId();
     // QSettings replaces the file on every write (new inode), which drops a file watch: watch the directory too and
     // re-add the file after each event. Bursts of events (write + rename) collapse into one reload.
     m_debounce.setSingleShot(true);
@@ -43,9 +43,9 @@ ShellSettings::ShellSettings(const QString &file, QObject *parent)
     watch();
     m_autoTimer.setInterval(60 * 1000);
     connect(&m_autoTimer, &QTimer::timeout, this, [this] {
-        if (darkNow() != m_lastDark || doNotDisturbActive() != m_lastDnd) {
+        if (darkNow() != m_lastDark || activeFocusId() != m_lastFocus) {
             m_lastDark = darkNow();
-            m_lastDnd = doNotDisturbActive();
+            m_lastFocus = activeFocusId();
             Q_EMIT changed();
         }
     });
@@ -90,7 +90,7 @@ void ShellSettings::reload()
     const bool appsChanged = notificationAppsSnapshot(now) != notificationAppsSnapshot(m_snapshot);
     m_snapshot = now;
     m_lastDark = darkNow();
-    m_lastDnd = doNotDisturbActive();
+    m_lastFocus = activeFocusId();
     updateAutoTimer();
     if (pinsChanged)
         Q_EMIT dockPinsChanged();
@@ -99,22 +99,35 @@ void ShellSettings::reload()
     Q_EMIT changed();
 }
 
-void ShellSettings::put(const QString &key, const QVariant &value)
+void ShellSettings::put(const QString &key, const QVariant &value) { putAll({{key, value}}); }
+
+// several keys as one change (an invalid value removes the key)
+void ShellSettings::putAll(const QVariantMap &values)
 {
-    if (m_s.contains(key) && m_s.value(key) == value)
+    bool any = false;
+    for (auto it = values.cbegin(); it != values.cend(); ++it) {
+        if (!it.value().isValid()) {
+            const QStringList before = m_s.allKeys();
+            m_s.remove(it.key());   // a key or a whole group
+            any = any || m_s.allKeys() != before;
+        } else if (!m_s.contains(it.key()) || m_s.value(it.key()) != it.value()) {
+            any = true;
+            m_s.setValue(it.key(), it.value());
+        }
+    }
+    if (!any)
         return;
-    m_s.setValue(key, value);
     m_s.sync();
     m_snapshot = snapshot();   // our own write: the watcher's reload() then finds nothing new
     m_lastDark = darkNow();
-    m_lastDnd = doNotDisturbActive();
+    m_lastFocus = activeFocusId();
     updateAutoTimer();
     Q_EMIT changed();
 }
 
 void ShellSettings::updateAutoTimer()
 {
-    if (appearance() == u"auto" || focusScheduleEnabled())
+    if (appearance() == u"auto" || anyFocusSchedule())
         m_autoTimer.start();
     else
         m_autoTimer.stop();
@@ -381,10 +394,22 @@ void ShellSettings::setReduceTransparency(bool on) { put(QStringLiteral("Accessi
 bool ShellSettings::increaseContrast() const { return m_s.value(QStringLiteral("Accessibility/increaseContrast"), false).toBool(); }
 void ShellSettings::setIncreaseContrast(bool on) { put(QStringLiteral("Accessibility/increaseContrast"), on); }
 
+static const QString kDnd = QStringLiteral("dnd");
+static QString focusKey(const QString &id, const char *option) { return QStringLiteral("FocusModes/%1/%2").arg(id, QLatin1String(option)); }
+// where a mode keeps its allowed apps / the end of the scheduled stretch it was turned off in
+static QString focusAppsKey(const QString &id) { return id == kDnd ? QStringLiteral("Focus/allowedApps") : focusKey(id, "apps"); }
+static QString focusSkipKey(const QString &id) { return id == kDnd ? QStringLiteral("Focus/skipUntil") : focusKey(id, "skipUntil"); }
+
 bool ShellSettings::doNotDisturb() const { return m_s.value(QStringLiteral("Focus/doNotDisturb"), false).toBool(); }
-void ShellSettings::setDoNotDisturb(bool on) { put(QStringLiteral("Focus/doNotDisturb"), on); }
+void ShellSettings::setDoNotDisturb(bool on)
+{
+    if (on)
+        setActiveFocus(kDnd);
+    else
+        put(QStringLiteral("Focus/doNotDisturb"), false);
+}
 bool ShellSettings::focusScheduleEnabled() const { return m_s.value(QStringLiteral("Focus/scheduleEnabled"), false).toBool(); }
-void ShellSettings::setFocusScheduleEnabled(bool on) { put(QStringLiteral("Focus/scheduleEnabled"), on); }
+void ShellSettings::setFocusScheduleEnabled(bool on) { putAll({{QStringLiteral("Focus/scheduleEnabled"), on}, {focusSkipKey(kDnd), {}}}); }
 
 static bool validHhMm(const QString &s) { return s.size() == 5 && QTime::fromString(s, QStringLiteral("HH:mm")).isValid(); }
 
@@ -420,10 +445,214 @@ bool ShellSettings::inSchedule(const QString &from, const QString &to, QTime tim
     return f < t ? (time >= f && time < t) : (time >= f || time < t);
 }
 
-bool ShellSettings::doNotDisturbActive() const
+bool ShellSettings::doNotDisturbActive() const { return activeFocusId() == kDnd; }
+
+QDateTime ShellSettings::scheduleEnd(const QString &from, const QString &to, const QString &days, const QDateTime &now)
 {
-    return doNotDisturb()
-        || (focusScheduleEnabled() && inSchedule(focusScheduleFrom(), focusScheduleTo(), QTime::currentTime()));
+    if (!inSchedule(from, to, now.time()))
+        return {};
+    const QTime f = QTime::fromString(from, QStringLiteral("HH:mm")), t = QTime::fromString(to, QStringLiteral("HH:mm"));
+    const bool wraps = f > t;
+    const QDate started = wraps && now.time() < t ? now.date().addDays(-1) : now.date();
+    if (!days.isEmpty() && !days.contains(QString::number(started.dayOfWeek())))
+        return {};
+    return QDateTime(wraps ? started.addDays(1) : started, t);
+}
+
+QStringList ShellSettings::focusIds() const
+{
+    QSettings &s = const_cast<QSettings &>(m_s);
+    s.beginGroup(QStringLiteral("FocusModes"));
+    QStringList ids = s.childGroups();
+    s.endGroup();
+    std::sort(ids.begin(), ids.end(), [this](const QString &a, const QString &b) {   // in the order they were added
+        const int x = m_s.value(focusKey(a, "order")).toInt(), y = m_s.value(focusKey(b, "order")).toInt();
+        return x != y ? x < y : a < b;
+    });
+    return ids;
+}
+
+QVariantMap ShellSettings::focusMode(const QString &id) const
+{
+    if (id.isEmpty() || (id != kDnd && !m_s.contains(focusKey(id, "name"))))
+        return {};
+    QVariantList apps;
+    const QStringList entries = m_s.value(focusAppsKey(id)).toStringList();
+    for (const QString &e : entries)
+        if (!e.isEmpty())
+            apps << QVariantMap{{QStringLiteral("key"), e.section(u'|', 0, 0)}, {QStringLiteral("name"), e.section(u'|', 1)}};
+    QVariantMap m{{QStringLiteral("id"), id}, {QStringLiteral("apps"), apps}};
+    const auto set = [&m](const char *k, const QVariant &v) { m.insert(QLatin1String(k), v); };
+    if (id == kDnd) {
+        set("name", tr("Do Not Disturb"));
+        set("icon", QStringLiteral("moon.fill"));
+        set("color", QStringLiteral("indigo"));
+        set("scheduleEnabled", focusScheduleEnabled());
+        set("from", focusScheduleFrom());
+        set("to", focusScheduleTo());
+        set("days", QStringLiteral("1234567"));
+        return m;
+    }
+    const auto text = [this, &id](const char *k, const char *fallback) {
+        const QString v = m_s.value(focusKey(id, k)).toString();
+        return v.isEmpty() ? QString::fromLatin1(fallback) : v;
+    };
+    const QString from = text("from", "09:00"), to = text("to", "17:00");
+    set("name", text("name", "Focus"));
+    set("icon", text("icon", "star"));
+    set("color", text("color", "blue"));
+    set("scheduleEnabled", m_s.value(focusKey(id, "scheduleEnabled"), false).toBool());
+    set("from", validHhMm(from) ? from : QStringLiteral("09:00"));
+    set("to", validHhMm(to) ? to : QStringLiteral("17:00"));
+    set("days", text("days", "1234567"));
+    return m;
+}
+
+QVariantList ShellSettings::focusModes() const
+{
+    QVariantList out;
+    const QStringList ids = focusIds();
+    for (const QString &id : ids)
+        if (const QVariantMap m = focusMode(id); !m.isEmpty())
+            out << m;
+    return out;
+}
+
+bool ShellSettings::anyFocusSchedule() const
+{
+    if (focusScheduleEnabled())
+        return true;
+    const QStringList ids = focusIds();
+    return std::any_of(ids.cbegin(), ids.cend(), [this](const QString &id) { return m_s.value(focusKey(id, "scheduleEnabled")).toBool(); });
+}
+
+static QDateTime runningUntil(const QVariantMap &mode, const QDateTime &now)
+{
+    if (!mode.value(QStringLiteral("scheduleEnabled")).toBool())
+        return {};
+    return ShellSettings::scheduleEnd(mode.value(QStringLiteral("from")).toString(), mode.value(QStringLiteral("to")).toString(),
+                                      mode.value(QStringLiteral("days")).toString(), now);
+}
+
+QString ShellSettings::focusAt(const QDateTime &now) const
+{
+    const QString manual = m_s.value(QStringLiteral("Focus/active")).toString();
+    if (!manual.isEmpty() && !focusMode(manual).isEmpty())
+        return manual;
+    if (doNotDisturb())
+        return kDnd;
+    const QStringList ids = focusIds() << kDnd;
+    for (const QString &id : ids) {
+        if (!runningUntil(focusMode(id), now).isValid())
+            continue;
+        const QDateTime skip = QDateTime::fromString(m_s.value(focusSkipKey(id)).toString(), Qt::ISODate);
+        if (!skip.isValid() || now >= skip)
+            return id;
+    }
+    return {};
+}
+
+QStringList ShellSettings::focusAllowedApps() const
+{
+    QStringList out;
+    const QVariantList apps = activeFocus().value(QStringLiteral("apps")).toList();
+    for (const QVariant &a : apps)
+        out << a.toMap().value(QStringLiteral("key")).toString() << a.toMap().value(QStringLiteral("name")).toString();
+    out.removeAll(QString());
+    return out;
+}
+
+void ShellSettings::setActiveFocus(const QString &id)
+{
+    if (!id.isEmpty() && focusMode(id).isEmpty())
+        return;
+    QVariantMap v{{QStringLiteral("Focus/doNotDisturb"), id == kDnd},
+                  {QStringLiteral("Focus/active"), id.isEmpty() || id == kDnd ? QVariant() : QVariant(id)}};
+    const QDateTime now = QDateTime::currentDateTime();
+    const QStringList ids = focusIds() << kDnd;
+    for (const QString &m : ids)   // off, or another one: the schedules running now don't bring theirs back
+        if (const QDateTime end = runningUntil(focusMode(m), now); end.isValid() && m != id)
+            v.insert(focusSkipKey(m), end.toString(Qt::ISODate));
+    putAll(v);
+}
+
+static QString cleanFocusName(const QString &name)
+{
+    return name.simplified().left(40);
+}
+
+QString ShellSettings::addFocus(const QString &rawName, const QString &icon, const QString &color)
+{
+    const QString name = cleanFocusName(rawName);
+    if (name.isEmpty())
+        return {};
+    QString base;
+    for (const QChar c : name.toLower())
+        base += (c >= u'a' && c <= u'z') || (c >= u'0' && c <= u'9') ? c : u'-';
+    while (base.startsWith(u'-'))
+        base.remove(0, 1);
+    if (base.isEmpty() || base == kDnd)
+        base = QStringLiteral("focus");
+    const QStringList ids = focusIds();
+    QString id = base;
+    for (int i = 2; ids.contains(id); ++i)
+        id = QStringLiteral("%1-%2").arg(base).arg(i);
+    int order = 0;
+    for (const QString &o : ids)
+        order = std::max(order, m_s.value(focusKey(o, "order")).toInt());
+    putAll({{focusKey(id, "name"), name}, {focusKey(id, "icon"), icon}, {focusKey(id, "color"), color}, {focusKey(id, "order"), order + 1}});
+    return id;
+}
+
+void ShellSettings::setFocusOption(const QString &id, const QString &option, const QVariant &value)
+{
+    if (id == kDnd || focusMode(id).isEmpty())
+        return;
+    QVariant v = value.toString();
+    if (option == u"name")
+        v = cleanFocusName(value.toString());
+    else if (option == u"scheduleEnabled")
+        v = value.toBool();
+    else if (option == u"days") {
+        QString days;
+        for (char d = '1'; d <= '7'; ++d)
+            if (value.toString().contains(QLatin1Char(d)))
+                days += QLatin1Char(d);
+        v = days;
+    } else if (option == u"from" || option == u"to") {
+        if (!validHhMm(value.toString()))
+            return;
+    } else if (option != u"icon" && option != u"color") {
+        return;
+    }
+    if (v.toString().isEmpty())
+        return;
+    QVariantMap m{{focusKey(id, option.toLatin1().constData()), v}};
+    if (option == u"scheduleEnabled" || option == u"from" || option == u"to" || option == u"days")
+        m.insert(focusSkipKey(id), {});   // a changed schedule applies from now on
+    putAll(m);
+}
+
+void ShellSettings::removeFocus(const QString &id)
+{
+    if (id.isEmpty() || id == kDnd)
+        return;
+    QVariantMap v{{QStringLiteral("FocusModes/") + id, {}}};
+    if (m_s.value(QStringLiteral("Focus/active")).toString() == id)
+        v.insert(QStringLiteral("Focus/active"), {});
+    putAll(v);
+}
+
+void ShellSettings::setFocusApp(const QString &id, const QString &rawKey, const QString &name, bool allowed)
+{
+    const QString key = notificationAppKey(rawKey).remove(u'|');
+    if (key.isEmpty() || focusMode(id).isEmpty())
+        return;
+    QStringList l = m_s.value(focusAppsKey(id)).toStringList();
+    l.removeIf([&key](const QString &e) { return e.isEmpty() || e.section(u'|', 0, 0) == key; });
+    if (allowed)
+        l << key + u'|' + name.simplified().left(120);
+    putAll({{focusAppsKey(id), l.isEmpty() ? QVariant() : QVariant(l)}});
 }
 
 void ShellSettings::putList(const QString &key, const QString &id, bool remove)

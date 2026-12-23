@@ -93,6 +93,13 @@ Window {
         }
     }
 
+    function openModule(kind) {   // Control Center with one module opened up; again = close
+        if (ShellState.controlCenterOpen && ControlDetails.open === kind) { ShellState.controlCenterOpen = false; return }
+        ShellState.CloseAll()
+        ShellState.controlCenterOpen = true
+        ControlDetails.open = kind
+    }
+
     // ---- left: logo, app name, menus
     Row {
         id: left
@@ -185,11 +192,13 @@ Window {
             onClicked: Recording.stop()
             SFSymbol { anchors.centerIn: parent; name: "stop.circle"; color: bar.ink; pointSize: 14 }
         }
-        StatusButton {   // Focus: shown while Do Not Disturb is on ("Show When Active")
+        StatusButton {   // Focus: the glyph of the mode that is on ("Show When Active"); opens the list of modes
+            objectName: "focusItem"
             host: bar
-            visible: ShellSettings.doNotDisturbActive && !ShellSettings.menuBarHidden.includes("focus")
-            onClicked: ShellState.ToggleControlCenter()
-            SFSymbol { anchors.centerIn: parent; name: "moon.fill"; color: bar.ink; pointSize: 13 }
+            visible: ShellSettings.activeFocusId !== "" && !ShellSettings.menuBarHidden.includes("focus")
+            active: ShellState.controlCenterOpen && ControlDetails.open === "focus"
+            onClicked: bar.openModule("focus")
+            SFSymbol { anchors.centerIn: parent; name: ShellSettings.activeFocus.icon || "moon.fill"; color: bar.ink; pointSize: 13 }
         }
         StatusButton {
             host: bar
@@ -208,12 +217,7 @@ Window {
             visible: !ShellSettings.menuBarHidden.includes("wifi")
             // macOS: the Wi-Fi menu (networks + Wi-Fi Settings…) = Control Center's Wi-Fi module opened up
             active: ShellState.controlCenterOpen && ControlDetails.open === "wifi"
-            onClicked: {
-                if (ShellState.controlCenterOpen && ControlDetails.open === "wifi") { ShellState.controlCenterOpen = false; return }
-                ShellState.CloseAll()
-                ShellState.controlCenterOpen = true
-                ControlDetails.open = "wifi"
-            }
+            onClicked: bar.openModule("wifi")
             SFSymbol {
                 anchors.centerIn: parent
                 name: SystemStatus.ethernet && !SystemStatus.wifiSsid ? "cable.connector"

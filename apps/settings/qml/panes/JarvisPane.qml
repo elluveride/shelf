@@ -3,7 +3,7 @@ import ShelfKit
 import ShelfSettings
 
 // Jarvis (Siri's pane, IDEA.md 7.5): on/off, API key (Secret Service only), monthly spend cap and this month's
-// usage, voice (push-to-talk and what it needs), personality (editable system prompt), memory (every saved fact,
+// usage, voice (push-to-talk and what it needs), screen awareness, personality (editable system prompt), memory (every saved fact,
 // deletable), conversation retention, and MCP servers (consequential unless marked read-only).
 Column {
     id: pane
@@ -47,69 +47,114 @@ Column {
     }
 
     // Claude account (default without an API key): Jarvis runs on the owner's Claude plan through the official Claude
-    // Code CLI. This pane only shows `claude auth status` and opens Terminal on `claude auth login`; the browser
-    // sign-in is the user's, and the credentials stay with Claude Code.
-    SectionHeader { text: qsTr("Claude Account") }
-    Group {
+    // Code CLI. This pane only shows `claude auth status` and opens Terminal on Anthropic's installer, `claude update` or
+    // `claude auth login`; the browser sign-in is the user's, and the credentials stay with Claude Code.
+    SectionHeader { text: account.setup ? qsTr("Set Up Jarvis") : qsTr("Claude Account") }
+    Group {   // setting up: two steps, each with one button and what to do when it went wrong
+        id: account
+        readonly property string st: JarvisSettings.claudeState
+        readonly property string step: JarvisSettings.accountStep
+        readonly property bool setup: JarvisSettings.usingClaude && st !== "signedIn" && st !== "checking"
+        readonly property bool installed: st === "signedOut" || st === "signedIn"
         SettingRow {
-            id: accountRow
-            objectName: "jarvisClaudeRow"
-            readonly property string st: JarvisSettings.claudeState
-            label: st === "signedIn" ? (JarvisSettings.claudeEmail ? qsTr("Signed in as %1").arg(JarvisSettings.claudeEmail) : qsTr("Signed in to Claude"))
-                 : st === "notInstalled" ? qsTr("Claude Code isn't installed")
-                 : st === "checking" ? qsTr("Checking…")
-                 : st === "error" ? qsTr("Claude Code isn't responding")
-                 : JarvisSettings.signingIn ? qsTr("Finish signing in in your browser…") : qsTr("Not signed in")
-            detail: st === "signedIn" ? (JarvisSettings.claudePlan ? qsTr("Claude %1 · Jarvis uses your plan's usage limits").arg(JarvisSettings.claudePlan)
-                                                                : qsTr("Jarvis uses your plan's usage limits"))
-                  : st === "notInstalled" ? qsTr("Jarvis signs in through Claude Code, Anthropic's official app.")
-                  : st === "error" ? JarvisSettings.claudeMessage
-                  : JarvisSettings.signingIn ? qsTr("Terminal opened Claude's sign-in. When the browser says you're done, this updates.")
-                  : qsTr("Sign in with your Claude Pro or Max account. No API key or bill.")
-            icon: st === "signedIn" ? "checkmark" : st === "notInstalled" ? "arrow.down.circle" : "person.crop.circle.fill"
-            iconColor: st === "signedIn" ? "green" : st === "notInstalled" ? "orange" : "indigo"
+            id: installRow
+            objectName: "jarvisStepInstall"
+            visible: account.setup
+            label: account.installed ? qsTr("1. Claude Code is installed")
+                 : account.st === "outdated" ? qsTr("1. Update Claude Code")
+                 : account.st === "error" ? qsTr("1. Repair Claude Code") : qsTr("1. Install Claude Code")
+            detail: account.step === "install" || account.step === "update" ? qsTr("Follow along in the Terminal window. This page updates when it's done.")
+                  : account.installed ? qsTr("Version %1").arg(JarvisSettings.claudeVersion)
+                  : JarvisSettings.claudeMessage !== "" ? JarvisSettings.claudeMessage
+                  : account.st === "outdated" ? qsTr("Version %1 is too old for Jarvis. Updating takes about a minute.").arg(JarvisSettings.claudeVersion)
+                  : qsTr("Anthropic's free app that connects Jarvis to your Claude plan. It takes about a minute, no password needed.")
+            icon: account.installed ? "checkmark" : "arrow.down.circle"
+            iconColor: account.installed ? "green" : "orange"
             PushButton {
-                objectName: "jarvisSignIn"
-                visible: accountRow.st === "signedOut" || accountRow.st === "error"
-                text: JarvisSettings.signingIn ? qsTr("Waiting…") : qsTr("Sign In…")
-                enabled: !JarvisSettings.signingIn
-                onClicked: JarvisSettings.signIn()
+                objectName: "jarvisCheckAgain"
+                visible: !account.installed && account.step === ""
+                text: qsTr("Check Again")
+                onClicked: JarvisSettings.checkClaude()
             }
             PushButton {
+                objectName: "jarvisInstall"
+                visible: !account.installed
+                primary: true
+                enabled: account.step === ""
+                text: account.step === "install" || account.step === "update" ? qsTr("Waiting…")
+                    : account.st === "outdated" ? qsTr("Update…") : qsTr("Install…")
+                onClicked: account.st === "outdated" ? JarvisSettings.updateClaude() : installSheet.open = true
+            }
+        }
+        SettingRow {
+            objectName: "jarvisStepSignIn"
+            visible: account.setup
+            enabled: account.st === "signedOut"
+            label: qsTr("2. Sign in to Claude")
+            detail: account.step === "signIn" ? qsTr("Finish in your browser. If it didn't open, use the link in the Terminal window.")
+                  : account.st === "signedOut" && JarvisSettings.claudeMessage !== "" ? JarvisSettings.claudeMessage
+                  : qsTr("Your browser opens; sign in with your Claude Pro or Max account and choose Authorize. No API key or bill.")
+            icon: "person.crop.circle.fill"
+            iconColor: "indigo"
+            PushButton {
+                objectName: "jarvisSignIn"
+                primary: account.st === "signedOut"
+                enabled: account.st === "signedOut" && account.step === ""
+                text: account.step === "signIn" ? qsTr("Waiting…") : qsTr("Sign In…")
+                onClicked: JarvisSettings.signIn()
+            }
+        }
+        SettingRow {   // done (or still looking)
+            objectName: "jarvisClaudeRow"
+            visible: account.st === "signedIn" || account.st === "checking"
+            label: account.st === "checking" ? qsTr("Checking…")
+                 : JarvisSettings.claudeEmail ? qsTr("Signed in as %1").arg(JarvisSettings.claudeEmail) : qsTr("Signed in to Claude")
+            detail: account.st === "checking" ? ""
+                  : JarvisSettings.claudePlan ? qsTr("Claude %1 · Jarvis uses your plan's usage limits").arg(JarvisSettings.claudePlan)
+                                              : qsTr("Jarvis uses your plan's usage limits")
+            icon: account.st === "signedIn" ? "checkmark" : "person.crop.circle.fill"
+            iconColor: account.st === "signedIn" ? "green" : "indigo"
+            PushButton {
                 objectName: "jarvisSignOut"
-                visible: accountRow.st === "signedIn"
+                visible: account.st === "signedIn"
                 text: qsTr("Sign Out")
                 onClicked: JarvisSettings.signOut()
             }
             PushButton {
-                objectName: "jarvisCheckAgain"
-                visible: accountRow.st === "notInstalled"
-                text: qsTr("Check Again")
-                onClicked: JarvisSettings.checkClaude()
+                objectName: "jarvisTry"
+                visible: account.st === "signedIn" && JarvisSettings.usingClaude
+                text: qsTr("Ask Jarvis…")
+                onClicked: JarvisSettings.openJarvis()
             }
         }
-        SettingRow {   // how to install the CLI (never installed for the user)
-            id: installRow
-            visible: JarvisSettings.claudeState === "notInstalled"
-            label: qsTr("Install Claude Code")
-            detail: qsTr("Paste this into Terminal, or install the AUR package “%1”. Then choose Check Again.").arg(JarvisSettings.aurPackage)
+        SettingRow {
+            label: qsTr("Use an API key instead")
+            detail: qsTr("Pay per request with your own Anthropic API key and a monthly spend cap.")
+            Switch {
+                objectName: "jarvisUseApiKey"
+                checked: JarvisSettings.authMode === "apiKey" || (JarvisSettings.authMode === "auto" && !JarvisSettings.usingClaude)
+                onToggled: (v) => JarvisSettings.authMode = v ? "apiKey" : "claude"
+            }
         }
-        Item {   // the command, full width under its row (no separator: part of the row above)
-            visible: installRow.visible
-            width: parent.width
-            height: Tokens.settingsJarvisFieldHeight + Tokens.settingsGroupPadding
-            Item {
-                id: commandBox
-                x: Tokens.settingsGroupPadding
-                width: parent.width - 3 * Tokens.settingsGroupPadding - copyButton.width
-                height: Tokens.settingsJarvisFieldHeight
-                Rectangle {
-                    anchors.fill: parent
-                    radius: Tokens.settingsJarvisFieldRadius
-                    color: Tokens.settingsControl
-                    border.width: 1
-                    border.color: Tokens.separator
-                }
+    }
+    PaneSheet {   // what Install… runs, before it runs
+        id: installSheet
+        objectName: "jarvisInstallSheet"
+        title: qsTr("Install Claude Code?")
+        message: qsTr("Terminal downloads and runs Anthropic's own installer, for your account only:")
+        acceptText: qsTr("Install")
+        onAccepted: { open = false; JarvisSettings.installClaude() }
+        onOpenChanged: copyButton.copied = false
+        Item {
+            width: parent ? parent.width : 0
+            height: Tokens.settingsJarvisFieldHeight
+            Rectangle {
+                width: parent.width - copyButton.width - Tokens.settingsTrailSpacing
+                height: parent.height
+                radius: Tokens.settingsJarvisFieldRadius
+                color: Tokens.settingsControl
+                border.width: 1
+                border.color: Tokens.separator
                 TextInput {   // selectable, read-only
                     id: installField
                     objectName: "jarvisInstallCommand"
@@ -126,19 +171,17 @@ Column {
             PushButton {
                 id: copyButton
                 property bool copied: false
-                anchors { right: parent.right; rightMargin: Tokens.settingsGroupPadding; verticalCenter: commandBox.verticalCenter }
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 text: copied ? qsTr("Copied") : qsTr("Copy")
                 onClicked: { installField.selectAll(); installField.copy(); installField.deselect(); copied = true }
             }
         }
-        SettingRow {
-            label: qsTr("Use an API key instead")
-            detail: qsTr("Pay per request with your own Anthropic API key and a monthly spend cap.")
-            Switch {
-                objectName: "jarvisUseApiKey"
-                checked: JarvisSettings.authMode === "apiKey" || (JarvisSettings.authMode === "auto" && !JarvisSettings.usingClaude)
-                onToggled: (v) => JarvisSettings.authMode = v ? "apiKey" : "claude"
-            }
+        Text {
+            width: parent ? parent.width : 0
+            text: qsTr("Prefer a package? Install “%1” from the AUR, then choose Check Again.").arg(JarvisSettings.aurPackage)
+            font: Tokens.subheadlineStyleFont
+            color: Tokens.labelSecondary
+            wrapMode: Text.WordWrap
         }
     }
     Text {
@@ -368,6 +411,23 @@ Column {
             label: qsTr("Write with Jarvis")
             detail: qsTr("Select text in any app and press ⌥⌘J, or choose Edit > Write with Jarvis…, to rewrite, proofread or summarize it.")
         }
+    }
+
+    SectionHeader { text: qsTr("Screen") }
+    Group {
+        SettingRow {
+            label: qsTr("Let Jarvis see the front window")
+            detail: qsTr("When you ask from Spotlight, the menu bar or by voice, a picture and the text of the window in front go to Claude with your question. Never at any other time, and Jarvis says what it shared.")
+            Switch { objectName: "jarvisScreen"; checked: JarvisSettings.screenAwareness; onToggled: (v) => JarvisSettings.screenAwareness = v }
+        }
+    }
+    Text {
+        x: Tokens.settingsGroupPadding
+        width: parent.width - 2 * x
+        text: qsTr("Shelf doesn't save the picture or the text. No picture is sent when a password field is showing, and nothing at all from password apps, a locked screen, or windows Jarvis can't check. Apps that were already open may need a restart first.")
+        font: Tokens.subheadlineStyleFont
+        color: Tokens.labelSecondary
+        wrapMode: Text.WordWrap
     }
 
     SectionHeader { text: qsTr("Memory") }

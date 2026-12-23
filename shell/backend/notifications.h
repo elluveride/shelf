@@ -40,6 +40,8 @@ class NotificationsModel : public QAbstractListModel
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
     Q_PROPERTY(int bannerCount READ bannerCount NOTIFY bannersChanged)
     Q_PROPERTY(bool doNotDisturb READ doNotDisturb WRITE setDoNotDisturb NOTIFY doNotDisturbChanged)
+    // apps (desktop entry or name) whose banners still show while doNotDisturb is on: the active Focus's allowed apps
+    Q_PROPERTY(QStringList focusAllowed READ focusAllowed WRITE setFocusAllowed NOTIFY focusAllowedChanged)
     Q_PROPERTY(bool serverActive READ serverActive CONSTANT)
     // Notification Center stacks (macOS): [{key, appName, appIcon, count, expanded, items: [{notificationId, appName,
     // appIcon, summary, body, actions, image, time, banner, preview}]}], groups by their newest notification, items
@@ -67,6 +69,9 @@ public:
     int bannerCount() const;
     bool doNotDisturb() const { return m_dnd; }
     void setDoNotDisturb(bool on);
+    QStringList focusAllowed() const { return m_focusAllowed; }
+    void setFocusAllowed(const QStringList &apps);
+    static bool focusLetsThrough(const QStringList &allowed, const QString &desktopEntry, const QString &appName);
     bool serverActive() const { return m_serverActive; }
 
     // Spec operations (called by the adaptor; also usable from tests).
@@ -96,6 +101,7 @@ Q_SIGNALS:
     void countChanged();
     void bannersChanged();
     void doNotDisturbChanged();
+    void focusAllowedChanged();
     void groupsChanged();
     void notificationClosed(uint id, uint reason);
     void arrived(uint id, bool quiet);   // a new or updated notification; quiet = no banner (Do Not Disturb, "None")
@@ -116,6 +122,7 @@ private:
     QHash<QString, qint64> m_toggledAt;   // last expand/collapse per group key (ms since epoch)
     uint m_nextId = 1;
     bool m_dnd = false;
+    QStringList m_focusAllowed;
     bool m_serverActive = false;
     Policy m_policy;
 };

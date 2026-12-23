@@ -1,5 +1,8 @@
 #include "jarvis.h"
 
+#include "windows.h"
+#include "windowshot.h"
+
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusError>
@@ -7,14 +10,19 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
+#include <QBuffer>
 #include <QClipboard>
 #include <QDateTime>
+#include <QFile>
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QThreadPool>
 #include <QTimer>
+
+#include <memory>
 
 #include "shelf_tokens.h"
 
@@ -24,6 +32,8 @@ namespace {
 const QString kService = u"org.shelf.Agent1"_s;
 const QString kPath = u"/org/shelf/Agent1"_s;
 const QString kInterface = u"org.shelf.Agent1"_s;
+constexpr int kPictureSide = 1568;       // the longest side Claude looks at; more only costs upload
+constexpr int kPictureWaitMs = 2000;     // then the question goes out with the window's text alone
 }
 
 Jarvis::Jarvis(QObject *parent)
@@ -51,7 +61,15 @@ Jarvis::Jarvis(QObject *parent)
         Q_EMIT daemonRunningChanged();
         if (!running && busy())   // the daemon died mid-answer
             fail(tr("Jarvis stopped unexpectedly. It restarts on its own; ask again in a moment."), true);
+        if (!running && m_writePhase == u"streaming") {
+            m_writePhase = u"error"_s;
+            m_writeError = tr("Jarvis stopped unexpectedly. It restarts on its own; try again in a moment.");
+            Q_EMIT writeChanged();
+        }
+        if (!running && (m_voiceState == u"listening" || m_voiceState == u"transcribing"))
+            setVoice(u"error"_s, tr("Jarvis stopped unexpectedly. Try again in a moment."));
     });
+    connect(this, &Jarvis::frontAppNameChanged, this, &Jarvis::updateSharing);
     if (auto *iface = bus.interface())
         m_daemonRunning = iface->isServiceRegistered(kService);
 }
@@ -61,7 +79,63 @@ void Jarvis::setCardOpen(bool open)
     if (open == m_cardOpen)
         return;
     m_cardOpen = open;
+    updateSharing();
     Q_EMIT cardOpenChanged();
+}
+
+// ---------------------------------------------------------------- screen awareness
+bool Jarvis::screenAwareness()
+{
+    QFile f(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/shelf/agent.json"_s);
+    return f.open(QIODevice::ReadOnly) && QJsonDocument::fromJson(f.readAll()).object().value(u"screenAwareness"_s).toBool(false);
+}
+
+void Jarvis::updateSharing()
+{
+    QString app;
+    if (m_cardOpen && screenAwareness())
+        if (auto *t = WindowTracker::instance(); t && !t->frontWindow().isEmpty())
+            app = m_frontAppName.isEmpty() ? t->frontWindow().value(u"appId"_s).toString() : m_frontAppName;
+    if (app == m_sharingApp)
+        return;
+    m_sharingApp = app;
+    Q_EMIT sharingAppChanged();
+}
+
+void Jarvis::withFrontWindow(std::function<void(const QString &, const QByteArray &)> then)
+{
+    auto *tracker = WindowTracker::instance();
+    QVariantMap window = tracker && screenAwareness() ? tracker->frontWindow() : QVariantMap();
+    if (window.isEmpty()) {
+        then({}, {});
+        return;
+    }
+    const QString uuid = window.take(u"uuid"_s).toString();
+    if (!m_frontAppName.isEmpty())
+        window[u"app"_s] = m_frontAppName;
+    const QString info = QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(window)).toJson(QJsonDocument::Compact));
+    auto sent = std::make_shared<bool>(false);
+    auto once = [sent, info, then](const QByteArray &picture) {
+        if (!std::exchange(*sent, true))
+            then(info, picture);
+    };
+    QTimer::singleShot(kPictureWaitMs, this, [once] { once({}); });
+    captureWindow(uuid, this, [this, once](const QImage &img, const QString &error) {
+        if (img.isNull()) {
+            fprintf(stderr, "Jarvis: no picture of the front window: %s\n", qPrintable(error));
+            once({});
+            return;
+        }
+        QThreadPool::globalInstance()->start([this, once, img] {   // PNG takes tens of ms: not on the GUI thread
+            QByteArray png;
+            QBuffer out(&png);
+            out.open(QIODevice::WriteOnly);
+            const bool large = qMax(img.width(), img.height()) > kPictureSide;
+            (large ? img.scaled(kPictureSide, kPictureSide, Qt::KeepAspectRatio, Qt::SmoothTransformation) : img)
+                .convertToFormat(QImage::Format_RGB32).save(&out, "PNG");
+            QMetaObject::invokeMethod(this, [once, png] { once(png); }, Qt::QueuedConnection);
+        });
+    });
 }
 
 void Jarvis::openCard()
@@ -75,6 +149,8 @@ void Jarvis::reset()
 {
     if (busy() && !m_conversation.isEmpty())
         call(u"Cancel"_s, {m_conversation});
+    ++m_askSerial;
+    updateSharing();
     m_conversation.clear();
     m_awaitingConversation = false;
     m_question.clear();
@@ -148,8 +224,27 @@ void Jarvis::ask(const QString &text)
     m_phase = u"thinking"_s;
     m_awaitingConversation = m_conversation.isEmpty();
     Q_EMIT changed();
-    call(u"Ask"_s, {m_conversation, q}, [this](QDBusPendingCallWatcher *w) {
+    const int serial = ++m_askSerial;
+    withFrontWindow([this, q, serial](const QString &info, const QByteArray &picture) {
+        if (serial != m_askSerial)   // stopped, or a new conversation meanwhile
+            return;
+        if (info.isEmpty())
+            send(u"Ask"_s, {m_conversation, q});
+        else
+            send(u"AskWithScreen"_s, {m_conversation, q, info, picture});
+    });
+}
+
+void Jarvis::send(const QString &method, const QVariantList &args)
+{
+    const int serial = m_askSerial;
+    call(method, args, [this, serial](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<QString> reply = *w;
+        if (serial != m_askSerial) {   // stopped before the daemon answered: stop it there too
+            if (!reply.isError() && reply.value() != m_conversation)
+                call(u"Cancel"_s, {reply.value()});
+            return;
+        }
         if (reply.isError()) {
             const auto type = reply.error().type();
             const bool offline = type == QDBusError::ServiceUnknown || type == QDBusError::NoReply
@@ -271,8 +366,14 @@ void Jarvis::confirm(bool approved)
 
 void Jarvis::cancel()
 {
-    if (m_conversation.isEmpty() || !busy())
+    if (!busy())
         return;
+    if (m_conversation.isEmpty()) {   // not with the daemon yet
+        ++m_askSerial;
+        m_awaitingConversation = false;
+        setPhase(u"done"_s);
+        return;
+    }
     call(u"Cancel"_s, {m_conversation});
 }
 
@@ -350,7 +451,16 @@ void Jarvis::stopListening(bool submit)
     m_voicePressedAt = 0;
     if (m_voiceState == u"listening")
         setVoice(submit ? u"transcribing"_s : u"idle"_s, {});
-    call(u"StopListening"_s, {submit});
+    if (!submit) {
+        call(u"StopListening"_s, {false});
+        return;
+    }
+    withFrontWindow([this](const QString &info, const QByteArray &picture) {
+        if (info.isEmpty())
+            call(u"StopListening"_s, {true});
+        else
+            call(u"StopListeningWithScreen"_s, {info, picture});
+    });
 }
 
 void Jarvis::dismissVoice()

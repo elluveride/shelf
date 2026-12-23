@@ -24,6 +24,8 @@ for mode in dark light; do
     faketools="$work/no-tools"   # plain pass: no pactl/powerprofilesctl at all (the "unavailable" states)
     if [ -n "$fx" ] && [ -n "$tools" ]; then
       faketools=$tools
+      printf '[FocusModes]\nwork\\name=Work\nwork\\icon=briefcase.fill\nwork\\color=cyan\nwork\\scheduleEnabled=true\nwork\\apps=Firefox|Firefox\n' \
+        >> "$XDG_CONFIG_HOME/shelf/shell.conf"
       printf '[NotificationApps]\norg.kde.dolphin\\name=Dolphin\norg.kde.dolphin\\style=alerts\nFirefox\\name=Firefox\nFirefox\\allow=false\n' \
         >> "$XDG_CONFIG_HOME/shelf/shell.conf"
       printf '[NightColor]\nActive=true\nMode=DarkLight\nNightTemperature=3400\n' > "$XDG_CONFIG_HOME/kwinrc"

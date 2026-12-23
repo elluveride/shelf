@@ -42,16 +42,21 @@ class JarvisSettings : public QObject
     // enabled, state, error, tools}]
     Q_PROPERTY(QVariantList mcpServers READ mcpServers NOTIFY mcpChanged)
     Q_PROPERTY(QVariantMap voiceStatus READ voiceStatus NOTIFY voiceChanged)   // {available, stt, tts, hint, ttsHint, ...}
+    // Screen awareness (agent/shelf_agent/screen.py), off unless turned on here
+    Q_PROPERTY(bool screenAwareness READ screenAwareness WRITE setScreenAwareness NOTIFY changed)
     Q_PROPERTY(bool speakAnswers READ speakAnswers WRITE setSpeakAnswers NOTIFY changed)
     Q_PROPERTY(bool daemonRunning READ daemonRunning NOTIFY voiceChanged)
     // Claude account
     Q_PROPERTY(QString authMode READ authMode WRITE setAuthMode NOTIFY accountChanged)    // auto | claude | apiKey
     Q_PROPERTY(bool usingClaude READ usingClaude NOTIFY accountChanged)    // what Jarvis uses right now
-    Q_PROPERTY(QString claudeState READ claudeState NOTIFY accountChanged) // checking | notInstalled | signedOut | signedIn | error
+    Q_PROPERTY(QString claudeState READ claudeState NOTIFY accountChanged) // checking | notInstalled | outdated | signedOut | signedIn | error
     Q_PROPERTY(QString claudeEmail READ claudeEmail NOTIFY accountChanged)
     Q_PROPERTY(QString claudePlan READ claudePlan NOTIFY accountChanged)   // "Max", "Pro", ... (may be empty)
     Q_PROPERTY(QString claudeMessage READ claudeMessage NOTIFY accountChanged)
-    Q_PROPERTY(bool signingIn READ signingIn NOTIFY accountChanged)        // Terminal is open on `claude auth login`
+    Q_PROPERTY(QString claudeVersion READ claudeVersion NOTIFY accountChanged)   // "2.1.351"
+    // What Terminal is open on right now: "install" | "update" | "signIn" | "" (accountStep). When it ends without the
+    // step being done, claudeMessage says so and what to do next.
+    Q_PROPERTY(QString accountStep READ accountStep NOTIFY accountChanged)
     Q_PROPERTY(QString installCommand READ installCommand CONSTANT)
     Q_PROPERTY(QString aurPackage READ aurPackage CONSTANT)
     Q_PROPERTY(int planRequests READ planRequests NOTIFY usageChanged)    // this month's requests on the Claude plan
@@ -97,6 +102,8 @@ public:
     // commandOrUrl: "http(s)://…" = streamable HTTP, anything else = a stdio command line
     Q_INVOKABLE QString addMcpServer(const QString &name, const QString &commandOrUrl, bool readOnly);
     QVariantMap voiceStatus() const { return m_voice; }
+    bool screenAwareness() const { return m_screenAwareness; }
+    void setScreenAwareness(bool on);
     bool speakAnswers() const { return m_speakAnswers; }
     void setSpeakAnswers(bool on);
     bool daemonRunning() const { return m_daemonRunning; }
@@ -111,11 +118,16 @@ public:
     QString claudeEmail() const { return m_claudeEmail; }
     QString claudePlan() const { return m_claudePlan; }
     QString claudeMessage() const { return m_claudeMessage; }
-    bool signingIn() const { return m_signingIn; }
+    QString claudeVersion() const { return m_claudeVersion; }
+    QString accountStep() const { return m_step; }
+    static bool outdated(const QString &version);
     static QString installCommand();
     static QString aurPackage();
     int planRequests() const { return m_planRequests; }
     Q_INVOKABLE void checkClaude();          // `claude auth status`
+    Q_INVOKABLE void installClaude();        // Terminal: installCommand(), Anthropic's own installer
+    Q_INVOKABLE void updateClaude();         // Terminal: `claude update`
+    Q_INVOKABLE void openJarvis();           // the answer card (org.shelf.Shell.ShowJarvis)
     Q_INVOKABLE void signIn();               // Terminal: `claude auth login` (browser OAuth, done by the user)
     Q_INVOKABLE void signOut();              // `claude auth logout`
     QString claudeExecutable() const;        // agent.json claudePath, $SHELF_AGENT_CLAUDE, PATH, ~/.local/bin
@@ -142,6 +154,11 @@ private:
     void readMemories();
     void readMcp();
     void queryDaemon();
+    void runStep(const QString &step, const QString &script, const QStringList &args);
+    void pollStep();
+    void endStep(const QString &message = {});
+    void readClaude(const QString &exe, const QStringList &args, std::function<void(bool finished, int code, const QByteArray &out, const QString &err)> done);
+    void setClaude(const QString &state, const QString &message = {}, const QString &email = {}, const QString &plan = {});
     QJsonObject readConfig() const;
     void writeConfig(const QJsonObject &o);
     void editMcp(const QString &name, const std::function<void(QJsonObject &)> &fn);
@@ -170,9 +187,12 @@ private:
     QString m_claudeEmail;
     QString m_claudePlan;
     QString m_claudeMessage;
-    bool m_signingIn = false;
+    QString m_claudeVersion;
+    QString m_step, m_stepNote;     // m_stepNote: how the last step ended, kept until the state changes
+    QString m_stepResult;           // file in which Terminal's script leaves the exit code
+    bool m_screenAwareness = false;
     bool m_claudeBusy = false;
-    int m_signInPolls = 0;
+    int m_stepPolls = 0;
     int m_planRequests = 0;
-    class QTimer *m_signInTimer = nullptr;
+    class QTimer *m_stepTimer = nullptr;
 };

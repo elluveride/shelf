@@ -13,6 +13,7 @@ GlassPanel {
     readonly property color ink2: Qt.rgba(1, 1, 1, Tokens.spotlightSubtitleAlpha)
     readonly property bool hasSheet: Jarvis.request.requestId !== undefined
     readonly property var chips: Jarvis.notices.filter((n) => n.kind === "action" || n.kind === "declined")
+    readonly property string shared: { const n = Jarvis.notices.filter((n) => n.kind === "screen"); return n.length ? n[n.length - 1].text : "" }
     readonly property var statusLines: Jarvis.notices.filter((n) => n.kind === "status")
     readonly property string statusText: {
         switch (Jarvis.phase) {
@@ -81,6 +82,22 @@ GlassPanel {
             elide: Text.ElideRight
             font: Tokens.bodyStyleFont
             color: Qt.rgba(1, 1, 1, Tokens.jarvisQuestionAlpha)
+        }
+
+        Row {   // screen awareness: before a question whose window goes along, then what really went
+            width: parent.width
+            visible: sharing.text !== ""
+            spacing: Tokens.jarvisHeaderGap
+            SFSymbol { anchors.verticalCenter: parent.verticalCenter; name: "macwindow.on.rectangle"; color: card.ink2; pointSize: Tokens.subheadlineStyleFont.pixelSize }
+            Text {
+                id: sharing
+                objectName: "jarvisShared"
+                width: parent.width - parent.children[0].width - parent.spacing
+                text: Jarvis.phase === "idle" ? (Jarvis.sharingApp ? qsTr("Your question will include the %1 window.").arg(Jarvis.sharingApp) : "") : card.shared
+                wrapMode: Text.WordWrap
+                font: Tokens.subheadlineStyleFont
+                color: card.ink2
+            }
         }
 
         Flickable {   // streamed answer; follows the end while text arrives

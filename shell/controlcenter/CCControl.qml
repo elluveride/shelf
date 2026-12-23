@@ -66,12 +66,13 @@ Item {
     }
     Component {
         id: focus
-        // Do Not Disturb (Settings > Focus edits the same key and its schedule)
+        // the Focus that is on, else Do Not Disturb; the label opens the list of modes
         CCWide {
-            symbol: "moon.fill"; title: "Focus"; ink: m.ink; ink2: m.ink2
-            on: ShellSettings.doNotDisturbActive
-            subtitle: ShellSettings.doNotDisturbActive ? "Do Not Disturb" : ""
-            onToggled: ShellSettings.doNotDisturb = !ShellSettings.doNotDisturb
+            readonly property var mode: ShellSettings.activeFocus
+            symbol: mode.icon || "moon.fill"; title: "Focus"; ink: m.ink; ink2: m.ink2
+            on: ShellSettings.activeFocusId !== ""
+            subtitle: mode.name || ""
+            onToggled: ShellSettings.setActiveFocus(on ? "" : "dnd")
             hasDetail: !m.preview; onDetailRequested: m.detailRequested("focus")
         }
     }
