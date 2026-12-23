@@ -7,6 +7,10 @@ ColorScheme=ShelfDark
 [kdeglobals][KDE]
 widgetStyle=Breeze
 
+# KWin at session start: 0 = on, 1 = off, 2 = leave unchanged
+[kcminputrc][Keyboard]
+NumLock=0
+
 [kcminputrc][Mouse]
 cursorTheme=Shelf
 
