@@ -15,6 +15,7 @@ export QT_QPA_PLATFORM=offscreen HOME="$work/home" XDG_CONFIG_HOME="$work/home/.
        XDG_DATA_HOME="$work/home/.local/share" XDG_CACHE_HOME="$work/home/.cache"
 # no system bus: the Bluetooth pane searches for devices while it's open, never on the developer's real adapter
 export DBUS_SYSTEM_BUS_ADDRESS="unix:path=/nonexistent"
+export SHELF_AGENT_CLAUDE=/nonexistent/claude   # never the developer's signed-in CLI (found through PATH)
 mkdir -p "$XDG_CONFIG_HOME/shelf" "$XDG_DATA_HOME" "$work/no-tools"
 status=0
 for mode in dark light; do

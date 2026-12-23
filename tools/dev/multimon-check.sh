@@ -16,6 +16,7 @@
 set -u
 PREFIX=$(realpath "$1"); OUT=${2:-/tmp/shelf-multimon}; rm -rf "$OUT"; mkdir -p "$OUT"
 HERE=$(dirname "$(realpath "$0")")
+. "$(dirname "$(realpath "$0")")/own-home.sh"   # HOME and XDG dirs under OUT
 
 dbus-run-session -- bash -c '
 P=$0; OUT=$1; HERE=$2
