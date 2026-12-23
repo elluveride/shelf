@@ -33,6 +33,7 @@ Window {
         inRole: "menuIn"
         outRole: "menuOut"
         scaleFrom: 1
+        fromFirstFrame: true
         onShownChanged: if (!shown) pop.panels = []
     }
     // Popup coordinates are relative to this surface, which starts below the menu bar.

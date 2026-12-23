@@ -75,6 +75,7 @@ Window {
         inRole: "menuIn"
         outRole: "switcherOut"
         scaleFrom: 1
+        fromFirstFrame: true
         passInput: false   // input and keyboard follow switcherOpen (above), not the delayed reveal
     }
 

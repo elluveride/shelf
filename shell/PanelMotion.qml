@@ -24,6 +24,14 @@ QtObject {
     property bool passInput: true
     property string keyboard: "exclusive"
 
+    // Start the clock with the first frame on screen. A panel that is built anew needs 50-100 ms until then; the fade had
+    // run half its way by that time and the panel popped up. Off unless asked for.
+    property bool fromFirstFrame: false
+    property bool waiting: false
+    function begin() { if (waiting) { waiting = false; limit.stop(); openAnim.restart() } }
+    property Connections _frames: Connections { target: m.window; enabled: m.waiting; function onFrameSwapped() { m.begin() } }
+    property Timer limit: Timer { interval: 150; onTriggered: m.begin() }   // no frame at all: never stay invisible
+
     // Gesture tracking (Apps pinch): while `tracking`, opacity/zoom follow trackProgress (0 closed .. 1 open) 1:1 with
     // no animation; when it ends the open/close motion continues from wherever the fingers left it.
     property bool tracking: false
@@ -38,7 +46,7 @@ QtObject {
         zoom = scaleFrom + (1 - scaleFrom) * trackProgress
     }
     readonly property bool shown: open || closeAnim.running || tracking
-    readonly property bool settled: open && !openAnim.running
+    readonly property bool settled: open && !openAnim.running && !waiting
     property real opacity: open ? 1 : 0
     property real zoom: 1
 
@@ -64,10 +72,14 @@ QtObject {
         }
         if (open) {
             closeAnim.stop()
-            if (opacity <= 0) { opacity = 0; zoom = scaleFrom }   // from closed; a reopen mid-fade continues
-            push()                                                // before the surface maps
-            openAnim.restart()
+            const closed = opacity <= 0
+            if (closed) { opacity = 0; zoom = scaleFrom }   // from closed; a reopen mid-fade continues
+            if (closed && fromFirstFrame) { opacity = 0.01; waiting = true; limit.restart() }   // not 0: that would leave the drawing for later
+            push()                                          // before the surface maps
+            if (!waiting) openAnim.restart()
         } else {
+            waiting = false
+            limit.stop()
             openAnim.stop()
             closeAnim.restart()
         }

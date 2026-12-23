@@ -33,7 +33,7 @@ Window {
     PanelMotion {
         id: motion
         window: tm; target: panel; open: tm.open
-        inRole: "menuIn"; outRole: "menuOut"; scaleFrom: 1
+        inRole: "menuIn"; outRole: "menuOut"; scaleFrom: 1; fromFirstFrame: true
         keyboard: ""
     }
     onVisibleChanged: if (visible) syncGlass()

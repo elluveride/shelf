@@ -118,6 +118,30 @@ FocusScope {
     }
 
 
+    // The menu bar and what lies on the desktop (widgets, icons) fade with the way there and back. Without this they were
+    // gone in the first frame and popped up again after the last one.
+    Repeater {
+        model: KWin.WindowModel {}
+        delegate: KWin.WindowThumbnail {
+            id: shellSurface
+            required property QtObject window
+            property string part: ""
+            Component.onCompleted: if (window.resourceClass === "shelf-shell" && window.output === view.output) {
+                const g = view.output.geometry
+                if (window.layer === 0 && window.height >= g.height) part = "desktop"
+                else if (window.layer === 3 && window.height < g.height / 4 && window.width >= g.width && Math.abs(window.y - g.y) < 2) part = "bar"
+            }
+            visible: part !== "" && opacity > 0
+            opacity: part === "bar" ? Math.max(0, 1 - 2 * view.t) : 1 - view.t
+            wId: part !== "" ? window.internalId : ""
+            x: window.x - (window.output ? window.output.geometry.x : 0)
+            y: window.y - (window.output ? window.output.geometry.y : 0)
+            width: window.width
+            height: window.height
+            z: part === "bar" ? 4000 : 0
+        }
+    }
+
     // The Dock stays on screen in Mission Control (ref 08): show shelf-shell's live Dock surface in place.
     Repeater {
         model: KWin.WindowModel {}
