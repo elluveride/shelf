@@ -36,7 +36,11 @@ Window {
         }
     }
     Connections { target: LayerShell; function onPopupsMoving() { if (!ShellState.notificationCenterOpen) slideOut.complete() } }
+    // headers and small buttons stand on whatever is behind: on the wallpaper as they are, over a window on glass
+    property bool overWindow: false
     onVisibleChanged: {
+        if (visible) overWindow = WindowTracker.windowUnder(Qt.rect((screen ? screen.virtualX : 0) + nc.width - Tokens.bannerWidth, (screen ? screen.virtualY : 0) + Tokens.menuBarHeight,
+                                                                    Tokens.bannerWidth, nc.height))
         if (visible) { keys.forceActiveFocus(); slide.from = Tokens.reduceMotion ? slide.to : nc.width; slide.restart(); Qt.callLater(syncBlur) }
         else {
             // stacks start collapsed again next time (macOS)
@@ -151,7 +155,7 @@ Window {
             Repeater {
                 id: firstGroup
                 model: NotificationsModel.groups.slice(0, 1)
-                NotificationGroup { required property var modelData; group: modelData; onMoved: Qt.callLater(nc.syncBlur) }
+                NotificationGroup { overWindow: nc.overWindow; required property var modelData; group: modelData; onMoved: Qt.callLater(nc.syncBlur) }
             }
             Item {   // 37pt tall with its centre line 26pt down: ref 09 gaps (card->title 34, title->card 19)
                 width: Tokens.bannerWidth
@@ -160,29 +164,29 @@ Window {
                                         : Tokens.notificationCenterHeaderHeight
                 opacity: 1 - nc.clearing
                 visible: NotificationsModel.count > 0
-                Text {
-                    anchors { left: parent.left; leftMargin: 2; verticalCenter: parent.verticalCenter
+                HeaderText {
+                    onGlass: nc.overWindow
+                    anchors { left: parent.left; leftMargin: nc.overWindow ? Tokens.notificationCenterClearPadding : 2; verticalCenter: parent.verticalCenter
                               verticalCenterOffset: Tokens.notificationCenterHeaderOffset }
                     text: qsTr("Notification Center")
                     // ref 09: 158pt wide = title2 size at semibold (SF Pro Text 17/600 measures 158.6)
                     font.family: Tokens.title2StyleFont.family
                     font.pixelSize: Tokens.title2StyleFont.pixelSize
                     font.letterSpacing: Tokens.title2StyleFont.letterSpacing
-                    font.weight: Font.DemiBold
-                    color: Tokens.notificationHeaderInk
-                    style: Text.Raised; styleColor: Tokens.notificationHeaderShadow
                 }
                 ClearButton {   // clear all: ⊗, "Clear All" while hovered
                     objectName: "clearAll"
                     anchors { right: parent.right; rightMargin: 2; verticalCenter: parent.verticalCenter
                               verticalCenterOffset: Tokens.notificationCenterHeaderOffset }
+                    isTile: nc.overWindow
                     onClicked: nc.clearAllAnimated()
+                    onWidthChanged: Qt.callLater(nc.syncBlur)
                 }
             }
             Repeater {
                 id: otherGroups
                 model: NotificationsModel.groups.slice(1)
-                NotificationGroup { required property var modelData; group: modelData; onMoved: Qt.callLater(nc.syncBlur) }
+                NotificationGroup { overWindow: nc.overWindow; required property var modelData; group: modelData; onMoved: Qt.callLater(nc.syncBlur) }
             }
             Item { width: 1; height: 8 }
             // Widgets from WidgetsModel in NC order: smalls pair up, medium/large take the full 344 pt width.
@@ -274,6 +278,7 @@ Window {
                 width: Tokens.bannerWidth
                 height: Tokens.widgetsNcButtonHeight + Tokens.widgetsNcButtonGap
                 Rectangle {
+                    readonly property bool isTile: nc.overWindow   // glass of its own over a window
                     anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom }
                     width: Math.max(Tokens.widgetsNcButtonWidth, editLabel.implicitWidth + 2 * Tokens.widgetsNcButtonHeight / 2)
                     height: Tokens.widgetsNcButtonHeight; radius: height / 2

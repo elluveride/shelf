@@ -540,6 +540,12 @@ void FileOps::makeRoom(KJob *job, const QUrl &src, const QUrl &dest, bool merge,
     });
 }
 
+bool FileOps::merges(KJob *job, const QUrl &src) const
+{
+    const auto it = m_aside.constFind(job);
+    return it != m_aside.constEnd() && it->merged.contains(src.adjusted(QUrl::StripTrailingSlash));
+}
+
 QList<QPair<QString, QString>> FileOps::settle(KJob *job)
 {
     QList<QPair<QString, QString>> kept, back;

@@ -37,6 +37,9 @@ if BACK == "white":
     ui.check("page is up", ui.window("White page"))
     time.sleep(1)
 name = f"{MODE}-{BACK}"
+if "plain" in sys.argv:   # without the dimming, to compare
+    subprocess.run(["gdbus", "call", "--session", "--dest", "org.kde.KWin", "--object-path", "/ShelfGlass", "--method", "org.shelf.Glass.SetDark", "false"], check=True)
+    name += "-plain"
 notify("Coach", "Tempo run moved to 6:15 AM tomorrow.")
 time.sleep(1.2)
 p = ui.capture(f"{name}-banner")

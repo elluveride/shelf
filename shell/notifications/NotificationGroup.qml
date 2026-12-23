@@ -21,6 +21,7 @@ Item {
     readonly property var items: group.items || []
     readonly property real gap: Tokens.notificationCenterGroupGap
     width: Tokens.bannerWidth
+    property bool overWindow: false   // text and buttons outside the cards need glass (NotificationCenter)
     signal moved()   // geometry changed mid-animation: the Notification Center re-syncs its blur rects
 
     // 1 = laid out, 0 = gathered into the collapsed stack (expanded groups only)
@@ -85,16 +86,14 @@ Item {
             opacity: grp.reveal * (1 - grp.headerOut)
             width: grp.width
             height: Tokens.notificationCenterGroupHeaderHeight
-            Text {
-                anchors { left: parent.left; leftMargin: 2; right: headerButtons.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+            HeaderText {
+                onGlass: grp.overWindow
+                anchors { left: parent.left; leftMargin: grp.overWindow ? Tokens.notificationCenterClearPadding : 2; right: headerButtons.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                 text: grp.group.appName || ""
                 elide: Text.ElideRight
                 font.family: Tokens.title3StyleEmphasizedFont.family
                 font.pixelSize: Tokens.title3StyleEmphasizedFont.pixelSize
                 font.letterSpacing: Tokens.title3StyleEmphasizedFont.letterSpacing
-                font.weight: Font.DemiBold
-                color: Tokens.notificationHeaderInk
-                style: Text.Raised; styleColor: Tokens.notificationHeaderShadow
             }
             Row {
                 id: headerButtons
@@ -103,9 +102,12 @@ Item {
                 layoutDirection: Qt.RightToLeft   // the clear button keeps its right edge while it widens
                 ClearButton {
                     anchors.verticalCenter: parent.verticalCenter
+                    isTile: grp.overWindow
                     onClicked: grp.clearOut(true)
+                    onWidthChanged: grp.moved()
                 }
                 Rectangle {   // Show Less
+                    readonly property bool isTile: grp.overWindow
                     objectName: "showLess"
                     anchors.verticalCenter: parent.verticalCenter
                     height: Tokens.notificationCenterClearButton

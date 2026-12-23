@@ -373,14 +373,25 @@ private Q_SLOTS:
             return all;
         };
         const auto infos = [&] { return QDir(trash + QStringLiteral("info")).entryList(QDir::Files).size(); };
-        QDir(trash).removeRecursively();
+        const auto clear = [&] {   // the directories stay: the running trash worker needs them
+            for (const char *d : {"files", "info"}) {
+                QDirIterator it(trash + QLatin1String(d), QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+                while (it.hasNext()) {
+                    const QFileInfo fi = it.nextFileInfo();
+                    fi.isDir() ? QDir(fi.filePath()).removeRecursively() : QFile::remove(fi.filePath());
+                }
+            }
+        };
+        clear();
         FileOps ops;
         QSignalSpy failed(&ops, &FileOps::failed);
         QStringList answers;   // one per question; the last one repeats
         bool all = false;
         int asked = 0;
+        QStringList titles;
         connect(&ops, &FileOps::askUser, this, [&](const QVariantMap &q) {
             ++asked;
+            titles << q.value(QStringLiteral("title")).toString() + u' ' + q.value(QStringLiteral("info")).toString();
             const QString a = answers.size() > 1 ? answers.takeFirst() : answers.first();
             QTimer::singleShot(0, &ops, [&ops, &all, q, a] { ops.answer(q.value(QStringLiteral("id")).toInt(), a, all); });
         });
@@ -409,7 +420,7 @@ private Q_SLOTS:
         QVERIFY(waitFor([&] { return read("b/f.txt") == "old" && read("a/f.txt") == "new"; }, 15000));
 
         // several with Apply to All: asked once, every old one kept
-        QDir(trash).removeRecursively();
+        clear();
         write("m/1", "new1"); write("m/2", "new2"); write("m/3", "new3"); write("n/1", "old1"); write("n/2", "old2"); write("n/3", "old3");
         asked = 0; all = true;
         ops.drop({url("m/1"), url("m/2"), url("m/3")}, url("n"), 0);
@@ -422,17 +433,17 @@ private Q_SLOTS:
 
         // merge: KIO overwrites inside a merged folder without asking; only the common files make room, undo leaves the rest
         for (const bool move : {false, true}) {
-            QDir(trash).removeRecursively();
+            clear();
             QDir(p("s")).removeRecursively(); QDir(p("d")).removeRecursively();
             write("s/dir/both", "new"); write("s/dir/sub/both", "newsub"); write("s/dir/sub/only-new", "x"); write("s/dir/fresh/y", "y");
             write("s/dir/.hidden", "newh"); write("s/dir/kind", "file");
             write("d/dir/both", "old"); write("d/dir/sub/both", "oldsub"); write("d/dir/mine", "mine"); write("d/dir/.hidden", "oldh");
             write("d/dir/kind/inside", "wasfolder");
-            asked = 0; all = false;
+            asked = 0; all = false; titles.clear();
             ops.drop({url("s/dir")}, url("d"), move ? 0 : int(Qt::AltModifier));
             QVERIFY(idle());
             QCOMPARE(failed.count(), 0);
-            QCOMPARE(asked, 1);
+            QVERIFY2(asked == 1, qPrintable(titles.join(u'\n')));
             QCOMPARE(read("d/dir/both"), QByteArray("new"));
             QCOMPARE(read("d/dir/sub/both"), QByteArray("newsub"));
             QCOMPARE(read("d/dir/kind"), QByteArray("file"));
@@ -450,7 +461,7 @@ private Q_SLOTS:
         }
 
         // Stop at the second conflict: the first is replaced (old one in the Trash), the second untouched
-        QDir(trash).removeRecursively();
+        clear();
         write("m/1", "new1"); write("m/2", "new2"); write("n/1", "old1"); write("n/2", "old2");
         answers = {QStringLiteral("replace"), QStringLiteral("stop")};
         ops.drop({url("m/1"), url("m/2")}, url("n"), Qt::AltModifier);
@@ -460,7 +471,7 @@ private Q_SLOTS:
 
         // the copy fails (unreadable source): the old file is back in its place
         if (::geteuid() != 0) {
-            QDir(trash).removeRecursively();
+            clear();
             write("q/f", "new"); write("r/f", "old");
             QVERIFY(QFile::setPermissions(p("q/f"), {}));
             answers = {QStringLiteral("replace"), QStringLiteral("stop")};

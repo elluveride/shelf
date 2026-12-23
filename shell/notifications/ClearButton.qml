@@ -7,6 +7,7 @@ Item {
     id: cb
     property string label: qsTr("Clear All")
     signal clicked()
+    property bool isTile: false   // glass of its own (NotificationCenter.syncBlur)
     readonly property bool hovered: hh.hovered
     height: Tokens.notificationCenterClearButton
     width: hh.hovered ? Math.max(height, lbl.implicitWidth + 2 * Tokens.notificationCenterClearPadding) : height

@@ -71,7 +71,7 @@ qt_add_qml_module(shelf-shell
         controlcenter/CCCircle.qml controlcenter/CCSlider.qml controlcenter/NowPlaying.qml
         controlcenter/CCControl.qml controlcenter/CCGallery.qml controlcenter/CCDetail.qml controlcenter/WifiPasswordForm.qml
         notifications/NotificationCard.qml notifications/Banners.qml notifications/NotificationCenter.qml
-        notifications/NotificationGroup.qml notifications/ClearButton.qml
+        notifications/NotificationGroup.qml notifications/ClearButton.qml notifications/HeaderText.qml
         hud/Hud.qml
         switcher/Switcher.qml
         apps/AppsView.qml apps/AppCell.qml

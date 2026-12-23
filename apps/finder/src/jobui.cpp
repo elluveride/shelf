@@ -30,7 +30,10 @@ void FinderAskUser::askUserRename(KJob *job, const QString &, const QUrl &src, c
                                   const QDateTime &)
 {
     QPointer<KJob> j(job);
-    const bool dirs = (options & KIO::RenameDialog_DestIsDirectory) && (options & KIO::RenameDialog_SourceIsDirectory);
+    // (for a move on one volume KIO says nothing about folders)
+    const auto folder = [](const QUrl &u) { const QFileInfo fi(u.toLocalFile()); return u.isLocalFile() && fi.isDir(); };
+    const bool dirs = ((options & KIO::RenameDialog_DestIsDirectory) && (options & KIO::RenameDialog_SourceIsDirectory))
+        || (folder(src) && !QFileInfo(src.toLocalFile()).isSymLink() && folder(dest));
     auto reply = [this, j, src, dest, dirs](const QString &choice, bool all) {
         if (!j)
             return;
@@ -59,6 +62,10 @@ void FinderAskUser::askUserRename(KJob *job, const QString &, const QUrl &src, c
     };
     if (!m_ops) {
         reply(u"stop"_s, false);
+        return;
+    }
+    if (dirs && m_ops->merges(job, src)) {   // KIO asks again for every folder inside
+        Q_EMIT askUserRenameResult(KIO::Result_Overwrite, {}, job);
         return;
     }
     const bool itself = options & KIO::RenameDialog_OverwriteItself;

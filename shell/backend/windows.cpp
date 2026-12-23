@@ -519,6 +519,14 @@ void WindowTracker::windowMoved(PlasmaWindow *w)
     Q_EMIT windowScreensChanged();
 }
 
+bool WindowTracker::windowUnder(const QRectF &rect) const
+{
+    return std::any_of(m_windows.cbegin(), m_windows.cend(), [&](const PlasmaWindow *w) {
+        return !w->isMinimized() && rect.intersects(w->geometry)
+            && (!m_active || w->desktops.isEmpty() || m_active->desktops.isEmpty() || w->desktops.intersects(m_active->desktops));
+    });
+}
+
 void WindowTracker::setMinimizedGeometry(const QString &uuid, QWindow *panel, const QRectF &rect)
 {
     if (!panel)

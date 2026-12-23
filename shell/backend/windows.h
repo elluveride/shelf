@@ -85,6 +85,8 @@ public:
     Q_INVOKABLE bool cycleAppWindows(bool reverse = false);
     Q_INVOKABLE QVariantList windowsOf(const QString &appId) const;
     QVariantList minimizedWindows() const;
+    // an app window under this rect (global coordinates) in the front app's Space? Text without glass asks before it opens.
+    Q_INVOKABLE bool windowUnder(const QRectF &rect) const;
     // Every window (minimized or not) of every app: {uuid, appId, title, minimized, screen}; screen = the output most
     // of it is on ("" until KWin has said where it is)
     Q_INVOKABLE QVariantList allWindows() const;
@@ -151,6 +153,7 @@ public:
     QPointer<QWindow> minimizedPanel;
     QRect geometry;                     // frame, global logical coordinates
     QString screen;
+    QSet<QString> desktops;             // virtual desktops it is on, none = all
 
 protected:
     void org_kde_plasma_window_title_changed(const QString &title) override;
@@ -161,6 +164,8 @@ protected:
     void org_kde_plasma_window_initial_state() override;
     void org_kde_plasma_window_unmapped() override;
     void org_kde_plasma_window_geometry(int32_t x, int32_t y, uint32_t width, uint32_t height) override;
+    void org_kde_plasma_window_virtual_desktop_entered(const QString &id) override { desktops.insert(id); }
+    void org_kde_plasma_window_virtual_desktop_left(const QString &id) override { desktops.remove(id); }
 
 private:
     WindowTracker *m_tracker;

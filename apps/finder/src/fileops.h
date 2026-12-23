@@ -159,6 +159,7 @@ public:
     // so nothing is ever overwritten. merge: `src` and `dest` are folders; only the items both have (and that aren't
     // folders in both) make room. done(false): something couldn't be moved, the job must stop. Whatever the job then
     // doesn't replace (Stop, an error, no space left) is put back when it ends.
+    bool merges(KJob *job, const QUrl &src) const;   // a folder inside one the user already chose to merge
     void makeRoom(KJob *job, const QUrl &src, const QUrl &dest, bool merge, std::function<void(bool ok)> done);
     // Attaches Finder's alerts to a job: called for every job FileOps starts; public for the portal's views
     static void attachUi(KJob *job, FileOps *ops);
