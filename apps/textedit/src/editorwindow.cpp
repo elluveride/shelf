@@ -126,8 +126,12 @@ void EditorWindow::setDocument(Document *doc)
     doc->setParent(nullptr);
     m_editor->setDocument(doc);
     connect(doc, &Document::stateChanged, this, &EditorWindow::refresh);
+    connect(doc, &Document::aboutToReload, this, [this] { m_caret = m_editor->cursor().position(); });
     connect(doc, &Document::reloaded, this, [this] {
         m_editor->setDocument(m_doc.get());
+        QTextCursor c(m_doc->text());
+        c.setPosition(std::min(m_caret, m_doc->text()->characterCount() - 1));
+        m_editor->setCursor(c);
         refresh();
         syncFormat();
     });

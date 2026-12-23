@@ -119,7 +119,7 @@ void Editor::setDocument(Document *doc)
 {
     m_doc = doc;
     m_isRich = doc->kind() == Document::Kind::Rich;
-    doc->text()->setDocumentMargin(t::textedit_textInset);
+    const bool edited = doc->text()->isModified();
     if (m_isRich) {
         m_rich->setDocument(doc->text());
         if (doc->isEmpty()) {
@@ -136,6 +136,7 @@ void Editor::setDocument(Document *doc)
     setFocusProxy(area());
     setWrap(m_wrap);
     applyTheme();
+    if (doc->text()->isModified() != edited) doc->text()->setModified(edited);   // showing it is not editing it
 }
 
 QAbstractScrollArea *Editor::area() const { return m_isRich ? static_cast<QAbstractScrollArea *>(m_rich) : m_plain; }

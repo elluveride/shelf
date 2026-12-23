@@ -74,11 +74,13 @@ public:
 
     static qreal pointScale();                     // Qt points per RTF point (1 pt = 1 logical px)
     static constexpr qint64 kLargeFile = 32 << 20; // bigger ones aren't rewritten at every pause
+    static constexpr qreal kMargin = 5;             // around the text, as in the reference
     static constexpr qint64 kSliced = 2 << 20;      // characters; Qt needs about 0.2 s per MB
     static constexpr qint64 kMaxFile = 512ll << 20;
 
 Q_SIGNALS:
     void stateChanged();                           // name, edited, locked, path
+    void aboutToReload();
     void reloaded();
     void loaded();                                 // the last slice of a big file is in
     void needsAttention(Document::Saved why);      // an autosave that couldn't: ask the user

@@ -68,5 +68,6 @@ private:
     QAction *m_saveAction = nullptr, *m_revert = nullptr, *m_undo = nullptr, *m_redo = nullptr, *m_convert = nullptr, *m_wrap = nullptr;
     QMenu *m_fontMenu = nullptr, *m_textMenu = nullptr;
     QList<QAction *> m_plainOnly;
+    int m_caret = 0;
     bool m_closing = false, m_asking = false;
 };

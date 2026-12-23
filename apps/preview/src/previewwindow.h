@@ -30,6 +30,7 @@ public:
     const Document &document() const { return doc; }
     void applyAdjustSize(const SizeModel &model);
     bool markupToolbarVisible() const;
+    void showMarkup();
     int selectedAnnotation() const;
 
 private Q_SLOTS:

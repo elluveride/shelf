@@ -62,6 +62,12 @@ Document::Document(Kind kind, QObject *parent)
     : QObject(parent), m_kind(kind), m_text(new QTextDocument(this)), m_watcher(new QFileSystemWatcher(this))
 {
     if (kind == Kind::Plain) m_text->setDocumentLayout(new QPlainTextDocumentLayout(m_text));
+    // Here and not when a window shows it: Qt counts the margin as an edit, and a document that was only looked at
+    // must never be saved over its file
+    m_text->setUndoRedoEnabled(false);
+    m_text->setDocumentMargin(kMargin);
+    m_text->setUndoRedoEnabled(true);
+    m_text->setModified(false);
     m_pause.setSingleShot(true);
     m_pause.setInterval(2000);
     m_limit.setSingleShot(true);
@@ -213,6 +219,7 @@ bool Document::open(const QString &path, QString *error)
     QByteArray bytes;
     SafeSave::Stamp st;
     if (!readFile(file, &bytes, &st, error)) return false;
+    Q_EMIT aboutToReload();
     if (!take(bytes, true, true)) {
         *error = tr("The rich text in it is damaged.");
         return false;
@@ -239,6 +246,7 @@ bool Document::reload(QString *error, bool keepEdits)
             return false;
         }
     }
+    Q_EMIT aboutToReload();
     if (!take(bytes, true, true)) {
         *error = tr("The rich text in it is damaged.");
         return false;

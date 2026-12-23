@@ -719,6 +719,7 @@ void PreviewWindow::search()
 
 // ---------------------------------------------------------------- chrome state
 bool PreviewWindow::markupToolbarVisible() const { return !markupBar->isHidden(); }
+void PreviewWindow::showMarkup() { markupAction->setChecked(true); }
 int PreviewWindow::selectedAnnotation() const { return canvas->selectedAnnotation(); }
 
 void PreviewWindow::setMarkupToolbarVisible(bool visible)
