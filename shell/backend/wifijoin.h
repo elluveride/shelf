@@ -44,10 +44,10 @@ public:
 
     struct Result {
         QString code;      // "activating" | "no-device" | "not-found" | "needs-password" | "enterprise" | "failed"
-        QString message;   // D-Bus error text for "failed"
-        QString activeConnection;
-        QString device;
-        QString createdConnection;   // the profile AddAndActivateConnection made ("" for a saved network)
+        QString message = {};   // D-Bus error text for "failed"
+        QString activeConnection = {};
+        QString device = {};
+        QString createdConnection = {};   // the profile AddAndActivateConnection made ("" for a saved network)
     };
     // the whole sequence, blocking (worker thread; tests)
     static Result joinBlocking(const QDBusConnection &bus, const QString &ssid, const QString &password);

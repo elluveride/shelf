@@ -32,6 +32,7 @@ APS = [
     ("Brookwood", 82, 1, 0, 0x188),
     ("Brookwood-5G", 64, 1, 0, 0x488),
     ("Cafe Guest", 55, 0, 0, 0),
+    ("Studio", 52, 1, 0, 0x188),
     ("Campus", 40, 1, 0, 0x288),
     ("Old Router", 30, 1, 0, 0),
 ]

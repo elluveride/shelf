@@ -103,7 +103,7 @@ private Q_SLOTS:
         WifiJoin j;
         QSignalSpy ended(&j, &WifiJoin::ended);
         j.setInlineRetry(true);
-        j.join(u"Brookwood-5G"_s, u"wrongpass"_s);
+        j.join(u"Studio"_s, u"wrongpass"_s);
         QVERIFY(ended.wait(10000));
         QCOMPARE(ended.first().at(1).toString(), u"wrong-password"_s);
         QTRY_COMPARE(netmock::calls(NM, u"Delete"_s).size(), deletes + 1);   // the profile just created
@@ -111,7 +111,7 @@ private Q_SLOTS:
         QVERIFY(path != u"/org/freedesktop/NetworkManager/Settings/1"_s);     // never a saved one
         QVERIFY(path != u"/org/freedesktop/NetworkManager/Settings/2"_s);
         ended.clear();
-        j.join(u"Brookwood-5G"_s, u"right123"_s);   // the retry goes through as a new network, not the bad profile
+        j.join(u"Studio"_s, u"right123"_s);   // the retry goes through as a new network, not the bad profile
         QVERIFY(ended.wait(10000));
         QCOMPARE(ended.first().at(1).toString(), u"connected"_s);
         QCOMPARE(lastAdd()[u"body"][0][u"802-11-wireless-security"][u"psk"].toString(), u"right123"_s);

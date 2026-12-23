@@ -265,7 +265,7 @@ void WifiJoin::poll()
     }
     QDBusMessage m = QDBusMessage::createMethodCall(kNM, m_attempt.activeConnection,
                                                     u"org.freedesktop.DBus.Properties"_s, u"Get"_s);
-    m.setArguments({kNM + u".Connection.Active"_s, u"State"_s});
+    m.setArguments({QString(kNM + u".Connection.Active"_s), u"State"_s});
     auto *w = new QDBusPendingCallWatcher(m_bus.asyncCall(m, kTimeoutMs), this);
     connect(w, &QDBusPendingCallWatcher::finished, this, [this, w, generation = m_generation] {
         w->deleteLater();
