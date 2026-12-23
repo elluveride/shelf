@@ -39,6 +39,8 @@ rm -rf "$OUT/config/shelf"; mkdir -p "$OUT/config/shelf"
 [ -n "${SHOT_SHELLCONF:-}" ] && printf "$SHOT_SHELLCONF\n" > "$OUT/config/shelf/shell.conf"
 # SHOT_WIDGETS='{"version":1,"widgets":[...]}' seeds ~/.config/shelf/widgets.json (layouts beyond the defaults)
 [ -n "${SHOT_WIDGETS:-}" ] && printf '%s\n' "$SHOT_WIDGETS" > "$OUT/config/shelf/widgets.json"
+# SHOT_CC='{"version":1,"items":[{"id":"wifi","col":0,"row":0},...]}' seeds Control Center's layout
+[ -n "${SHOT_CC:-}" ] && printf '%s\n' "$SHOT_CC" > "$OUT/config/shelf/controlcenter.json"
 # Apple menu > Recent Items reads/writes files under OUT, never the developer's real launch history or
 # recently-used.xbel; SHOT_RECENT=1 seeds a demo history (tools/dev/shot-recent.sh)
 mkdir -p "$OUT/data"
@@ -85,9 +87,10 @@ for sc in "${SCEN[@]}"; do
     OUT=$0; SRC=$1; BUILD=$2; NAME=$3; W=$4; H=$5; APP=$6; NOTIFY=$7; KATE=$8; RUNAPP=$9; shift 9
     [ -n "${SHOT_SCHEME:-}" ] && QT_QPA_PLATFORM=offscreen plasma-apply-colorscheme "$SHOT_SCHEME" > "$OUT/scheme-$NAME.txt" 2>&1
     # --no-lockscreen: KWin 6.8 locked the fresh nested session at start (every capture showed the lock screen)
+    # (SHOT_LOCKER=1 keeps the locker: only for tools/dev/unlock-anim.sh, which puts a stand-in in place of the greeter)
     # SHELF_DEV_INPUT: shelf-glass exports org.shelf.DevInput (touchpad gesture injection, tools/dev/gesture.py)
     # kwin_scripting logging: KWin script print() lands in kwin-<scenario>.log (tools/dev/kwin-js.sh reads it back)
-    QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="kwin_scripting=true" SHELF_DEV_INPUT=1 kwin_wayland --virtual --no-lockscreen --width $W --height $H ${SHOT_KWIN_ARGS:-} --socket shot > "$OUT/kwin-$NAME.log" 2>&1 &
+    QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="kwin_scripting=true" SHELF_DEV_INPUT=1 kwin_wayland --virtual $([ "${SHOT_LOCKER:-0}" = 1 ] || echo --no-lockscreen) --width $W --height $H ${SHOT_KWIN_ARGS:-} --socket shot > "$OUT/kwin-$NAME.log" 2>&1 &
     KP=$!
     for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/shot" ] && break; sleep 0.1; done; sleep 2
     export WAYLAND_DISPLAY=shot QT_QPA_PLATFORM=wayland

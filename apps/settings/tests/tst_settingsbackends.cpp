@@ -700,11 +700,18 @@ private Q_SLOTS:
         u.check();
         QVERIFY(u.checked() && !u.checking() && u.problem().isEmpty());
         QCOMPARE(u.packages().size(), 2);
+        QCOMPARE(u.rebuildFor(), u"Qt 6.12.2"_s);
+        QCOMPARE(SoftwareUpdate::rebuildFor(SoftwareUpdate::parsePackages(u"kwin 6.8.4-1 -> 6.8.5-1\nqt6-base 6.12.1-1 -> 6.13.0-2\nkwin-x11 1-1 -> 2-1\n"_s)),
+                 u"KWin 6.8.5 and Qt 6.13.0"_s);
+        QVERIFY(SoftwareUpdate::rebuildFor(SoftwareUpdate::parsePackages(u"linux 7.3.7-1 -> 7.3.8-1\nqt6-svg 1-1 -> 2-1\n"_s)).isEmpty());
+        QCOMPARE(SoftwareUpdate::installCommand(false).last(), u"-Syu"_s);
+        QVERIFY(SoftwareUpdate::installCommand(true).last().startsWith(u"shelf-update;"_s));
         QCOMPARE(u.packages().at(0).toMap().value(u"to"_s).toString(), u"7.3.8-1"_s);
         QCOMPARE(u.flatpaks().at(0).toMap().value(u"name"_s).toString(), u"Zen"_s);
         r.answers[u"checkupdates --nocolor"_s] = {2, {}};   // none
         u.check();
         QVERIFY(u.packages().isEmpty() && u.problem().isEmpty());
+        QVERIFY(u.rebuildFor().isEmpty());
         r.answers[u"checkupdates --nocolor"_s] = {1, {}};   // no network
         u.check();
         QVERIFY(!u.problem().isEmpty());
@@ -714,6 +721,24 @@ private Q_SLOTS:
         QVERIFY(u.problem().isEmpty());
         for (const QString &c : std::as_const(r.calls))
             QVERIFY(!c.contains(u"-S"_s));   // checking never installs or syncs
+    }
+    void appTheme()
+    {
+        FakeRunner r;
+        QVERIFY(!AppTheme(&r, nullptr).available());
+        r.programs = {u"shelf-app-theme"_s};
+        r.answers[u"shelf-app-theme status"_s] = {0, u"{\"enabled\": false, \"backup\": \"\", \"kvantum\": true, \"flatpak\": false}"_s};
+        AppTheme t(&r, nullptr);
+        QVERIFY(t.available() && !t.enabled() && t.kvantum() && !t.flatpak());
+        QCOMPARE(r.calls, QStringList{u"shelf-app-theme status"_s});   // looking changes nothing
+        r.answers[u"shelf-app-theme enable"_s] = {1, {}};
+        t.setEnabled(true);
+        QVERIFY(!t.busy() && !t.enabled() && !t.problem().isEmpty());
+        r.answers[u"shelf-app-theme enable"_s] = {0, {}};
+        r.answers[u"shelf-app-theme status"_s] = {0, u"{\"enabled\": true, \"backup\": \"/b\"}"_s};
+        t.setEnabled(true);
+        QVERIFY(t.enabled() && t.problem().isEmpty());
+        QCOMPARE(t.backup(), u"/b"_s);
     }
     void printersSharingBoot()
     {

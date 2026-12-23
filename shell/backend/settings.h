@@ -27,6 +27,13 @@ class ShellSettings : public QObject
     // section (None = 0, 5, 10, 15, 20, 30, 50; macOS default 10)
     Q_PROPERTY(int recentItemsCount READ recentItemsCount WRITE setRecentItemsCount NOTIFY changed)
     Q_PROPERTY(bool batteryPercentage READ batteryPercentage WRITE setBatteryPercentage NOTIFY changed)
+    // Settings > Menu Bar > Clock Options…: the date, the day of the week, AM/PM and the seconds in the menu bar.
+    // clock24h (also General > Date & Time) holds for the shell's other times as well.
+    Q_PROPERTY(bool clock24h READ clock24h WRITE setClock24h NOTIFY changed)
+    Q_PROPERTY(bool clockDate READ clockDate WRITE setClockDate NOTIFY changed)
+    Q_PROPERTY(bool clockDay READ clockDay WRITE setClockDay NOTIFY changed)
+    Q_PROPERTY(bool clockAmPm READ clockAmPm WRITE setClockAmPm NOTIFY changed)
+    Q_PROPERTY(bool clockSeconds READ clockSeconds WRITE setClockSeconds NOTIFY changed)
     // "dark" (Shelf's default), "light", or "auto" (Light by day, Dark at night; see darkAt)
     Q_PROPERTY(QString appearance READ appearance WRITE setAppearance NOTIFY changed)
     // The appearance in effect right now (resolves "auto")
@@ -139,6 +146,16 @@ public:
     bool batteryPercentage() const;
     void setBatteryPercentage(bool on);
     void setMenuBarBackground(bool on);
+    bool clock24h() const;
+    void setClock24h(bool on);
+    bool clockDate() const;
+    void setClockDate(bool on);
+    bool clockDay() const;
+    void setClockDay(bool on);
+    bool clockAmPm() const;
+    void setClockAmPm(bool on);
+    bool clockSeconds() const;
+    void setClockSeconds(bool on);
     QString appearance() const;
     void setAppearance(const QString &mode);
     bool darkNow() const { return darkAt(appearance(), QTime::currentTime()); }

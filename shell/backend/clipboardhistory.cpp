@@ -39,6 +39,12 @@ ClipboardHistory *ClipboardHistory::create(QQmlEngine *, QJSEngine *)
     return instance;
 }
 
+QString ClipboardHistory::selectedText()
+{
+    const QMimeData *mime = KSystemClipboard::instance()->mimeData(QClipboard::Selection);
+    return mime && !isSecret(mime) ? mime->text() : QString();
+}
+
 void ClipboardHistory::setEnabled(bool on)
 {
     if (on == m_enabled)

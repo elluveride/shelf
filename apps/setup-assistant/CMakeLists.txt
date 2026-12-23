@@ -33,6 +33,7 @@ qt_add_qml_module(shelfsetup
         src/setupassistant.h src/setupassistant.cpp
         src/networksetup.h src/networksetup.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/settings.h ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp
+        ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.h ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.cpp
 )
 target_include_directories(shelfsetup PUBLIC src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
 target_link_libraries(shelfsetup PUBLIC Qt6::Quick Qt6::QuickControls2 shelfkit)

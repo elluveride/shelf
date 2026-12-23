@@ -70,6 +70,8 @@ public Q_SLOTS:
     // Two-finger scroll: `steps` finger-axis events of (dx, dy)/steps every intervalMs (natural = the touchpad scrolls
     // naturally), then the zero event libinput sends when the fingers lift.
     void Scroll(double dx, double dy, int steps, int intervalMs, bool natural);
+    // The desktop's entrance after the lock screen, without locking anything (unlockanimation.h)
+    void PlayUnlock();
     // Log of the events sent so far: "t_ms kind value" lines (cleared by SwipeBegin/PinchBegin).
     QString Log();
 

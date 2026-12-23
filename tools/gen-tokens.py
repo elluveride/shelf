@@ -7,9 +7,9 @@ Outputs (under --out, default build/generated):
   cpp/shelf_tokens.h           constexpr values for shelf-glass / shelf-decoration
   kwin/shelf-glass.conf        KConfig defaults for the KWin effect
   kwin/kwinrc-motion           window open/close + genie settings for KWin's stock effects
-  gtk3/gtk.css                 GTK 3 colour definitions
-  gtk4/gtk.css                 libadwaita colour overrides (~/.config/gtk-4.0/gtk.css)
-  kvantum/Shelf/Shelf.kvconfig Kvantum colours for third-party Qt apps (+ ShelfDark)
+  gtk3/Shelf[-Dark]/gtk.css    GTK 3 themes
+  gtk4/gtk[-dark].css          libadwaita colour overrides (shelf-app-theme puts them into ~/.config/gtk-4.0/gtk.css)
+  kvantum/Shelf/Shelf.{kvconfig,svg}  Kvantum theme for third-party Qt apps (+ ShelfDark)
   colorschemes/ShelfLight.colors, ShelfDark.colors  Plasma colour schemes
 
 Nothing outside this script may hard-code a token value. Stdlib only.
@@ -434,6 +434,9 @@ def gen_cpp(t: dict, colors: dict) -> str:
           f"inline constexpr float motionDesktopRevealPeek = {cf(t['motion']['desktopRevealPeek'])};",
           f"inline constexpr int motionQuicklookInMs = {int(t['motion']['quicklookInMs'])};",
           f"inline constexpr int motionQuicklookOutMs = {int(t['motion']['quicklookOutMs'])};",
+          f"inline constexpr int motionUnlockMs = {int(t['motion']['unlockMs'])};",
+          f"inline constexpr float motionUnlockScaleFrom = {cf(t['motion']['unlockScaleFrom'])};",
+          f"inline constexpr float motionUnlockDim = {cf(t['motion']['unlockDim'])};",
           f"inline constexpr float motionQuicklookFade = {cf(t['motion']['quicklookFade'])};",
           f"inline constexpr const char *fontFamilyText = \"{t['typography'].get('familyText', t['typography']['family'])}\";",
           ""]
@@ -489,66 +492,241 @@ def gtk_defs(colors: dict, mode: str, accent) -> dict[str, tuple]:
     }
 
 
-def gen_gtk3(t: dict, colors: dict) -> str:
-    out = [f"/* {HEADER} */"]
-    for mode in MODES:
-        acc = parse_color(t["color"]["accent"]["presets"][t["color"]["accent"]["default"]][mode])
-        d = gtk_defs(colors, mode, acc)
-        out.append(f"/* {mode} — Shelf GTK3 theme imports the file for the active mode */")
-        pre = "shelf_" + mode + "_"
-        out += [f"@define-color {pre}accent {css_rgba(d['accent'])};",
-                f"@define-color {pre}bg {css_rgba(d['bg'])};",
-                f"@define-color {pre}fg {css_rgba(d['fg_flat'])};",
-                f"@define-color {pre}fg_secondary {css_rgba(d['fg_secondary'])};",
-                f"@define-color {pre}separator {css_rgba(d['sep'])};"]
-    out += ["", "/* active aliases (light by default; gtk-application-prefer-dark-theme swaps the import) */",
-            "@define-color theme_selected_bg_color @shelf_light_accent;",
-            "@define-color theme_bg_color @shelf_light_bg;",
-            "@define-color theme_fg_color @shelf_light_fg;",
-            "@define-color borders @shelf_light_separator;"]
-    return "\n".join(out) + "\n"
+def gen_gtk3(t: dict, colors: dict, mode: str) -> str:
+    """A complete GTK 3 theme: GTK's own Adwaita with Shelf's colours, radii and accent on top. (A theme that only
+    defines colours leaves GTK 3 apps with no buttons at all.)"""
+    acc = parse_color(t["color"]["accent"]["presets"][t["color"]["accent"]["default"]][mode])
+    d = gtk_defs(colors, mode, acc)
+    bg, fg, fg2, sep, accent = (css_rgba(d[k]) for k in ("bg", "fg_flat", "fg_secondary", "sep", "accent"))
+    dark = mode == "dark"
+    control = css_rgba((255, 255, 255, 0.10) if dark else (255, 255, 255, 1.0))
+    hover = css_rgba((255, 255, 255, 0.15) if dark else (0, 0, 0, 0.04))
+    down = css_rgba((255, 255, 255, 0.22) if dark else (0, 0, 0, 0.10))
+    field = css_rgba((255, 255, 255, 0.06) if dark else (255, 255, 255, 1.0))
+    r = t["shape"]["controlRadius"]
+    return "\n".join([
+        f"/* {HEADER} */",
+        f'@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained{"-dark" if dark else ""}.css");',
+        f"@define-color accent_color {accent};", f"@define-color theme_selected_bg_color {accent};",
+        "@define-color theme_selected_fg_color #ffffff;", f"@define-color theme_bg_color {bg};",
+        f"@define-color theme_fg_color {fg};", f"@define-color theme_text_color {fg};", f"@define-color theme_base_color {bg};",
+        f"@define-color borders {sep};",
+        f"window.background, .background, dialog, notebook > stack, actionbar > revealer > box {{ background-color: {bg}; color: {fg}; }}",
+        f".view, iconview, treeview.view, textview text {{ background-color: {bg}; color: {fg}; }}",
+        f"headerbar, .titlebar, toolbar, menubar {{ background-image: none; background-color: {bg}; border-color: {sep}; box-shadow: none; color: {fg}; }}",
+        f"headerbar .subtitle, .dim-label {{ color: {fg2}; }}",
+        f".sidebar, placessidebar list {{ background-color: transparent; border-color: {sep}; }}",
+        f"button {{ background-image: none; background-color: {control}; border: 1px solid {sep}; border-radius: {r}px; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; color: {fg}; }}",
+        f"button:hover {{ background-color: {hover}; }}", f"button:active, button:checked {{ background-color: {down}; }}",
+        f"button:disabled {{ color: {css_rgba(d['fg_tertiary'])}; }}",
+        "button.flat:not(:hover):not(:active):not(:checked), headerbar button:not(:hover):not(:active):not(:checked):not(.suggested-action):not(.destructive-action) { background-color: transparent; border-color: transparent; }",
+        f"button.suggested-action, button.suggested-action:hover, button.suggested-action:active {{ background-color: {accent}; border-color: transparent; color: #ffffff; }}",
+        f"entry, spinbutton {{ background-image: none; background-color: {field}; border: 1px solid {sep}; border-radius: {r}px; box-shadow: none; color: {fg}; }}",
+        f"entry:focus, spinbutton:focus {{ border-color: {accent}; box-shadow: inset 0 0 0 1px {accent}; }}",
+        "spinbutton button { border-radius: 0; border-color: transparent; }",
+        "*:selected, selection, row:selected, treeview.view:selected, menuitem:hover, menu menuitem:hover, .menu menuitem:hover, modelbutton:hover, entry selection, textview text selection"
+        f" {{ background-image: none; background-color: {accent}; color: #ffffff; }}",
+        f"check:checked, radio:checked, check:indeterminate, radio:indeterminate, switch:checked {{ background-image: none; background-color: {accent}; border-color: {accent}; color: #ffffff; box-shadow: none; }}",
+        f"scale highlight, progressbar progress, levelbar block.filled {{ background-image: none; background-color: {accent}; border-color: {accent}; }}",
+        f"notebook > header {{ background-color: {bg}; border-color: {sep}; }}", f"notebook > header tab:checked {{ color: {fg}; box-shadow: inset 0 -2px {accent}; }}",
+        f"menu, .menu, .context-menu, popover.background {{ background-color: {bg}; border: 1px solid {sep}; color: {fg}; }}",
+        f"menu menuitem, .menu menuitem {{ border-radius: {r}px; }}",
+        f"separator {{ background-color: {sep}; }}", "scrollbar, scrollbar trough { background-color: transparent; border-color: transparent; }",
+        f"decoration {{ border-radius: {t['shape']['windowRadius']}px; }}"]) + "\n"
 
 
-def gen_gtk4(t: dict, colors: dict) -> str:
-    out = [f"/* {HEADER} */", "/* libadwaita overrides for ~/.config/gtk-4.0/gtk.css */"]
-    acc_l = parse_color(t["color"]["accent"]["presets"][t["color"]["accent"]["default"]]["light"])
-    acc_d = parse_color(t["color"]["accent"]["presets"][t["color"]["accent"]["default"]]["dark"])
-    def block(mode, acc):
-        d = gtk_defs(colors, mode, acc)
-        return [f"@define-color accent_bg_color {css_rgba(d['accent'])};",
-                f"@define-color accent_color {css_rgba(d['accent'])};",
-                f"@define-color window_bg_color {css_rgba(d['bg'])};",
-                f"@define-color window_fg_color {css_rgba(d['fg_flat'])};",
-                f"@define-color view_bg_color {css_rgba(d['bg'])};",
-                f"@define-color headerbar_bg_color {css_rgba(d['bg'])};",
-                f"@define-color borders {css_rgba(d['sep'])};"]
-    out += block("light", acc_l)
-    out += ["", "/* Dark: written to gtk-dark.css by shelf-firstrun */"]
-    out += ["/* " + l + " */" for l in block("dark", acc_d)]
-    out += ["", f"window, .background {{ border-radius: {t['shape']['windowRadius']}px; }}"]
-    return "\n".join(out) + "\n"
+def gen_gtk4(t: dict, colors: dict, mode: str) -> str:
+    """libadwaita's named colours; shelf-app-theme puts them into ~/.config/gtk-4.0/gtk.css."""
+    acc = parse_color(t["color"]["accent"]["presets"][t["color"]["accent"]["default"]][mode])
+    d = gtk_defs(colors, mode, acc)
+    bg, fg = css_rgba(d["bg"]), css_rgba(d["fg_flat"])
+    out = [f"/* {HEADER} */", f"@define-color accent_bg_color {css_rgba(d['accent'])};", "@define-color accent_fg_color #ffffff;",
+           f"@define-color accent_color {css_rgba(d['accent'])};"]
+    for part in ("window", "view", "headerbar", "sidebar", "secondary_sidebar", "dialog", "popover"):
+        out += [f"@define-color {part}_bg_color {bg};", f"@define-color {part}_fg_color {fg};"]
+    return "\n".join(out + [f"@define-color borders {css_rgba(d['sep'])};"]) + "\n"
 
 
-def gen_kvantum(t: dict, colors: dict, mode: str) -> str:
+def kvantum_palette(t: dict, colors: dict, mode: str) -> dict:
+    """Opaque colours of the Kvantum theme: the same buttons, fields and lines as the GTK 3 one."""
     c = {k: v[mode] for k, v in colors.items()}
     bg = c["window.background"]
     acc = parse_color(t["color"]["accent"]["presets"][t["color"]["accent"]["default"]][mode])
-    fg = (*flatten_over(c["label.primary"], bg), 1.0)
-    fg2 = (*flatten_over(c["label.secondary"], bg), 1.0)
-    fg3 = (*flatten_over(c["label.tertiary"], bg), 1.0)
-    hx = lambda x: css_rgba((x[0], x[1], x[2], 1.0))
-    return "\n".join([
-        f"# {HEADER}", "[%General]", "author=Shelf", "comment=Generated Shelf Kvantum theme",
-        f"composite=true", "translucent_windows=false", f"menu_shadow_depth=7",
-        f"spread_menuitems=true", f"button_contents_shift=false", "",
-        "[GeneralColors]",
-        f"window.color={hx(bg)}", f"base.color={hx(bg)}", f"alt.base.color={hx(bg)}",
-        f"button.color={hx(bg)}", f"light.color={hx(bg)}",
-        f"text.color={hx(fg)}", f"window.text.color={hx(fg)}", f"button.text.color={hx(fg)}",
-        f"disabled.text.color={hx(fg3)}", f"tooltip.text.color={hx(fg)}",
-        f"highlight.color={hx(acc)}", f"highlight.text.color=#ffffff",
-        f"link.color={hx(acc)}", f"link.visited.color={hx(acc)}",
-        f"inactive.highlight.color={hx(fg2)}", ""])
+    dark = mode == "dark"
+    ink = 255 if dark else 0
+    hx = lambda rgb: css_rgba((*rgb[:3], 1.0))
+    over = lambda al, base=bg, i=ink: hx(flatten_over((i, i, i, al), base))
+    button = (255, 255, 255, 0.10) if dark else (255, 255, 255, 1.0)
+    raised = (*flatten_over(button, bg), 1.0)
+    return {"bg": hx(bg), "fg": hx(flatten_over(c["label.primary"], bg)), "fg2": hx(flatten_over(c["label.secondary"], bg)),
+            "fg3": hx(flatten_over(c["label.tertiary"], bg)), "accent": hx(acc), "line": over(0.16), "button": hx(raised),
+            "hover": over(0.05, raised), "down": over(0.12, raised), "field": over(0.06) if dark else "#ffffff", "track": over(0.14),
+            "bar": over(0.30), "bar2": over(0.45), "knob": "#ffffff"}
+
+
+def gen_kvantum(t: dict, colors: dict, mode: str) -> str:
+    p = kvantum_palette(t, colors, mode)
+    r = t["shape"]["controlRadius"]
+    L = [f"# {HEADER}", "[%General]", "author=Shelf", "comment=Generated Shelf Kvantum theme", "composite=true", "translucent_windows=false",
+         "menu_shadow_depth=0", "tooltip_shadow_depth=0", "spread_menuitems=true", "spread_progressbar=true", "progressbar_thickness=6",
+         "left_tabs=false", "attach_active_tab=false", "combo_as_lineedit=false", "inline_spin_indicators=true", "scroll_arrows=false",
+         "scroll_width=12", "scroll_min_extent=40", "transient_scrollbar=false", "slider_width=4", "slider_handle_width=16",
+         "slider_handle_length=16", "check_size=14", "splitter_width=5", "button_contents_shift=false", "animate_states=false", "",
+         "[GeneralColors]"]
+    for key, col in (("window", "bg"), ("base", "field" if mode == "dark" else "bg"), ("alt.base", "bg"), ("button", "button"), ("light", "hover"),
+                     ("mid.light", "button"), ("dark", "line"), ("mid", "track"), ("highlight", "accent"), ("inactive.highlight", "track"),
+                     ("text", "fg"), ("window.text", "fg"), ("button.text", "fg"), ("disabled.text", "fg3"), ("tooltip.text", "fg"),
+                     ("link", "accent"), ("link.visited", "accent")):
+        L.append(f"{key}.color={p[col]}")
+    L += ["highlight.text.color=#ffffff", "", "[Hacks]", "respect_darkness=true", "transparent_ktitle_label=true", ""]
+
+    def section(name, element=None, frame=0, interior=True, margin=None, text=None, inherits="PanelButtonCommand", **more):
+        out = [f"[{name}]"] + ([f"inherits={inherits}"] if inherits else [])
+        out += [f"frame={'true' if frame else 'false'}", f"interior={'true' if interior else 'false'}"]
+        if element:
+            out += [f"frame.element={element}", f"interior.element={element}"]
+        if frame:
+            out += [f"frame.{side}={frame}" for side in ("top", "bottom", "left", "right")]
+        if margin is not None:
+            out += [f"text.margin.{side}={m}" for side, m in zip(("top", "bottom", "left", "right"), (margin[0], margin[0], margin[1], margin[1]))]
+        for state, col in (text or {}).items():
+            out.append(f"text.{state}.color={p.get(col, col)}")
+        L.extend(out + [f"{k.replace('__', '.')}={v}" for k, v in more.items()] + [""])
+
+    plain = {"normal": "fg", "focus": "fg", "press": "fg", "toggle": "fg"}
+    onacc = {"normal": "fg", "focus": "#ffffff", "press": "#ffffff", "toggle": "#ffffff"}
+    section("PanelButtonCommand", "button", r, margin=(1, 4), text=plain, inherits=None, text__shadow=0, text__iconspacing=5,
+            indicator__element="arrow", indicator__size=8)
+    section("PanelButtonTool", "tbutton", r, margin=(0, 1))
+    section("Dock", interior=False)
+    section("DockTitle", interior=False, text__bold="true")
+    section("IndicatorSpinBox", "spin", 2, indicator__element="arrow", indicator__size=8)
+    section("RadioButton", interior__element="radio")
+    section("CheckBox", interior__element="checkbox")
+    section("GenericFrame", "common", 2, interior=False)
+    section("LineEdit", "lineedit", r, margin=(0, 1))
+    section("DropDownButton", "spin", 2, indicator__element="arrow-down")
+    section("IndicatorArrow", interior=False, indicator__element="arrow", indicator__size=8)
+    section("ToolboxTab", "button", r)
+    section("Tab", "tab", r, margin=(2, 8), min_height="+0.3font")
+    section("TabFrame", "tabframe", 2, interior=False)
+    section("TabBarFrame", interior=False)
+    section("TreeExpander", interior=False, indicator__element="arrow", indicator__size=8)
+    section("HeaderSection", "header", 1, margin=(2, 4), text={k: "fg2" for k in plain})
+    section("SizeGrip", interior=False, indicator__element="resize-grip", indicator__size=10)
+    section("Toolbar", interior=False, indicator__element="toolbar", indicator__size=5)
+    section("MenuBar", interior=False)
+    section("StatusBar", interior=False)
+    section("Slider", "slider", 2)
+    section("SliderCursor", interior__element="slidercursor")
+    section("Dial", interior__element="dial")
+    section("Progressbar", "progress", 3, margin=(0, 0))
+    section("ProgressbarContents", "progress-pattern", 3, margin=(0, 0))
+    section("ItemView", "itemview", 3, margin=(1, 2), text={"normal": "fg", "focus": "fg", "press": "#ffffff", "toggle": "#ffffff"})
+    section("Splitter", interior=False, indicator__element="splitter-grip", indicator__size=12)
+    section("Scrollbar", interior=False, indicator__size=0)
+    section("ScrollbarSlider", "scrollbarslider", 3, indicator__element="grip", indicator__size=0)
+    section("ScrollbarGroove", interior=False)
+    section("MenuItem", "menuitem", 4, margin=(1, 6), text=onacc, indicator__element="menuitem")
+    section("MenuBarItem", "menubaritem", 4, margin=(1, 6))
+    section("Menu", "menu", 4)
+    section("ComboBox", "button", r, margin=(0, 4))
+    section("GroupBox", "group", 4, interior=False)
+    section("ToolTip", "tooltip", 3)
+    section("TitleBar", interior=False, text__bold="true")
+    section("Window", interior=False)
+    return "\n".join(L)
+
+
+def gen_kvantum_svg(t: dict, colors: dict, mode: str) -> str:
+    """The pictures Kvantum draws every widget with. Without them it takes its built-in dark ones, whatever the colours say."""
+    p = kvantum_palette(t, colors, mode)
+    r = t["shape"]["controlRadius"]
+    out, cell = [], 48
+    place = lambda: ((len(out) % 16) * cell + 8, (len(out) // 16) * cell + 8)
+
+    def framed(name, size, fill, line=None):
+        """interior + the eight frame pieces of a rounded box; fill None = nothing inside"""
+        x, y = place()
+        f, w = size, 16
+        inner = fill or p["bg"]
+        op = "" if fill else ' fill-opacity="0"'
+        g = [f'<rect id="{name}" x="{x + f}" y="{y + f}" width="{w}" height="{w}" fill="{inner}"{op}/>']
+        far = f + w
+        for side, (rx, ry, rw, rh), (lx, ly, lw, lh) in (("top", (f, 0, w, f), (f, 0, w, 1)), ("bottom", (f, far, w, f), (f, far + f - 1, w, 1)),
+                                                         ("left", (0, f, f, w), (0, f, 1, w)), ("right", (far, f, f, w), (far + f - 1, f, 1, w))):
+            edge = f'<rect x="{x + lx}" y="{y + ly}" width="{lw}" height="{lh}" fill="{line}"/>' if line else ""
+            g.append(f'<g id="{name}-{side}"><rect x="{x + rx}" y="{y + ry}" width="{rw}" height="{rh}" fill="{inner}"{op}/>{edge}</g>')
+        for corner, cx, cy, sx, sy in (("topleft", f, f, -1, -1), ("topright", far, f, 1, -1), ("bottomleft", f, far, -1, 1), ("bottomright", far, far, 1, 1)):
+            cx, cy = x + cx, y + cy
+            sweep = 1 if sx == sy else 0
+            pie = f"M{cx} {cy}L{cx + sx * f} {cy}A{f} {f} 0 0 {sweep} {cx} {cy + sy * f}Z"
+            i = f - 1
+            ring = (f'<path d="M{cx + sx * f} {cy}A{f} {f} 0 0 {sweep} {cx} {cy + sy * f}L{cx} {cy + sy * i}'
+                    f'A{max(i, 0.01)} {max(i, 0.01)} 0 0 {1 - sweep} {cx + sx * i} {cy}Z" fill="{line}"/>') if line else ""
+            g.append(f'<g id="{name}-{corner}"><path d="{pie}" fill="{inner}"{op}/>{ring}</g>')
+        out.append("".join(g))
+
+    def single(name, body, size=16):
+        """one picture; the clear rect gives it its full size"""
+        x, y = place()
+        out.append(f'<g id="{name}" transform="translate({x} {y})"><rect width="{size}" height="{size}" fill="#000000" fill-opacity="0"/>{body}</g>')
+
+    def states(name, size, **by_state):
+        for state, look in by_state.items():
+            framed(f"{name}-{state}", size, *look)
+
+    line = p["line"]
+    states("button", r, normal=(p["button"], line), focused=(p["hover"], line), pressed=(p["down"], line), toggled=(p["down"], line))
+    states("tbutton", r, normal=(p["button"], line), focused=(p["hover"], line), pressed=(p["down"], line), toggled=(p["down"], line))
+    states("spin", 2, normal=(None,), focused=(None,), pressed=(None,), toggled=(None,))
+    states("lineedit", r, normal=(p["field"], line), focused=(p["field"], p["accent"]), pressed=(p["field"], p["accent"]))
+    states("common", 2, normal=(None, line), focused=(None, p["accent"]))
+    states("tab", r, normal=(None,), focused=(p["hover"],), pressed=(p["down"],), toggled=(p["down"],))
+    states("tabframe", 2, normal=(None, line))
+    states("group", 4, normal=(None, line))
+    states("header", 1, normal=(p["bg"], line), focused=(p["hover"], line), pressed=(p["down"], line), toggled=(p["bg"], line))
+    states("menu", 4, normal=(p["bg"], line))
+    states("tooltip", 3, normal=(p["bg"], line))
+    states("menuitem", 4, normal=(None,), focused=(p["accent"],), pressed=(p["accent"],), toggled=(p["accent"],))
+    states("menubaritem", 4, normal=(None,), focused=(p["track"],), pressed=(p["track"],), toggled=(p["track"],))
+    states("itemview", 3, normal=(None,), focused=(p["hover"],), pressed=(p["accent"],), toggled=(p["accent"],))
+    states("progress", 3, normal=(p["track"],))
+    states("progress-pattern", 3, normal=(p["accent"],), disabled=(p["bar"],))
+    states("slider", 2, normal=(p["track"],), toggled=(p["accent"],))
+    states("scrollbarslider", 3, normal=(p["bar"],), focused=(p["bar2"],), pressed=(p["bar2"],))
+    for state, stroke in (("normal", line), ("focused", p["bar"]), ("pressed", p["bar"]), ("toggled", p["bar"]), ("disabled", line)):
+        single(f"slidercursor-{state}", f'<circle cx="8" cy="8" r="7.5" fill="{p["knob"]}" stroke="{stroke}"/>')
+    single("dial", f'<circle cx="8" cy="8" r="7.5" fill="{p["button"]}" stroke="{line}"/>')
+    single("dial-handle", f'<circle cx="8" cy="8" r="7" fill="{p["accent"]}"/>')
+    single("dial-notches", "")
+    for state in ("normal", "focused", "pressed"):
+        stroke = line if state == "normal" else p["bar"]
+        box = f'<rect x="0.5" y="0.5" width="15" height="15" rx="4" fill="{p["field"]}" stroke="{stroke}"/>'
+        full = f'<rect width="16" height="16" rx="4.5" fill="{p["accent"]}"/>'
+        white = 'fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'
+        single(f"checkbox-{state}", box)
+        single(f"checkbox-checked-{state}", full + f'<path d="M4.3 8.4L7 11L11.7 5.2" {white}/>')
+        single(f"checkbox-tristate-{state}", full + f'<path d="M4.5 8L11.5 8" {white}/>')
+        single(f"radio-{state}", f'<circle cx="8" cy="8" r="7.5" fill="{p["field"]}" stroke="{stroke}"/>')
+        single(f"radio-checked-{state}", f'<circle cx="8" cy="8" r="8" fill="{p["accent"]}"/><circle cx="8" cy="8" r="3" fill="#ffffff"/>')
+    shapes = {"down": "M3 5.5L8 10.5L13 5.5", "up": "M3 10.5L8 5.5L13 10.5", "left": "M10.5 3L5.5 8L10.5 13", "right": "M5.5 3L10.5 8L5.5 13",
+              "plus": "M8 3L8 13M3 8L13 8", "minus": "M3 8L13 8"}
+    for state in ("normal", "focused", "pressed", "toggled", "disabled"):
+        for way, d in shapes.items():
+            single(f"arrow-{way}-{state}", f'<path d="{d}" fill="none" stroke="{p["fg3" if state == "disabled" else "fg2"]}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>')
+        for way in ("left", "right"):   # submenus: white on the selected item
+            col = "#ffffff" if state in ("focused", "pressed", "toggled") else p["fg2"]
+            single(f"menuitem-{way}-{state}", f'<path d="{shapes[way]}" fill="none" stroke="{col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>')
+        single(f"splitter-grip-{state}", "")
+        single(f"grip-{state}", "")
+        single(f"resize-grip-{state}", "")
+    single("toolbar-handle", "")
+    single("toolbar-separator", f'<rect x="7.5" width="1" height="16" fill="{line}"/>')
+    single("header-separator", f'<rect x="7.5" width="1" height="16" fill="{line}"/>')
+    height = (len(out) // 16 + 1) * cell
+    return (f'<!-- {HEADER} -->\n<svg xmlns="http://www.w3.org/2000/svg" width="{16 * cell}" height="{height}" viewBox="0 0 {16 * cell} {height}">\n'
+            + "\n".join(out) + "\n</svg>\n")
 
 
 def gen_colorscheme(t: dict, colors: dict, mode: str) -> str:
@@ -641,10 +819,14 @@ def main(argv=None) -> int:
         "cpp/shelf_tokens.h": gen_cpp(t, colors),
         "kwin/shelf-glass.conf": gen_kwin_conf(t),
         "kwin/kwinrc-motion": gen_kwin_motion(t),
-        "gtk3/gtk.css": gen_gtk3(t, colors),
-        "gtk4/gtk.css": gen_gtk4(t, colors),
+        "gtk3/Shelf/gtk.css": gen_gtk3(t, colors, "light"),
+        "gtk3/Shelf-Dark/gtk.css": gen_gtk3(t, colors, "dark"),
+        "gtk4/gtk.css": gen_gtk4(t, colors, "light"),
+        "gtk4/gtk-dark.css": gen_gtk4(t, colors, "dark"),
         "kvantum/Shelf/Shelf.kvconfig": gen_kvantum(t, colors, "light"),
         "kvantum/ShelfDark/ShelfDark.kvconfig": gen_kvantum(t, colors, "dark"),
+        "kvantum/Shelf/Shelf.svg": gen_kvantum_svg(t, colors, "light"),
+        "kvantum/ShelfDark/ShelfDark.svg": gen_kvantum_svg(t, colors, "dark"),
         "colorschemes/ShelfLight.colors": gen_colorscheme(t, colors, "light"),
         "colorschemes/ShelfDark.colors": gen_colorscheme(t, colors, "dark"),
     }

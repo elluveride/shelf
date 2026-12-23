@@ -37,6 +37,7 @@ class GLRenderTimeQuery;
 class ShelfGlassEffect;
 class SourceZoom;
 class SurfaceInterface;
+class UnlockAnimation;
 
 struct GlassRenderData
 {
@@ -203,6 +204,7 @@ public:
     void setDark(bool dark);
     DesktopReveal *desktopReveal() const;
     SourceZoom *sourceZoom() const;
+    UnlockAnimation *unlockAnimation() const { return m_unlock; }
     void setMinimizedInstantly(const QStringList &uuids, bool minimized);
 
 private Q_SLOTS:
@@ -353,6 +355,7 @@ private:
     std::unordered_map<EffectWindow *, bool> m_cornerManaged; // radius we set ourselves (so we may reset it)
     // layer-shell namespace of Shelf surfaces, recorded as they are created (LayerShellV1Window isn't exported)
     class HotCorners *m_hotCorners = nullptr;
+    UnlockAnimation *m_unlock = nullptr;
     QHash<SurfaceInterface *, QString> m_shelfScopes;
     QHash<QString, SurfaceMotion> m_motion;
     const SurfaceMotion *motionFor(const EffectWindow *w) const;

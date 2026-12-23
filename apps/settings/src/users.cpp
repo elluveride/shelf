@@ -1,9 +1,12 @@
 #include "users.h"
+#include "userpicture.h"
 
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusObjectPath>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QDBusVariant>
 #include <QDir>
 #include <QFile>
@@ -49,6 +52,7 @@ static QVariantList accountsServiceUsers()
         if (props.value(u"SystemAccount"_s).toBool())
             continue;
         out << QVariantMap{{u"login"_s, props.value(u"UserName"_s)},
+                           {u"path"_s, p.path()},
                            {u"name"_s, props.value(u"RealName"_s)},
                            {u"admin"_s, props.value(u"AccountType"_s).toInt() == 1},
                            {u"icon"_s, iconUrl(props.value(u"IconFile"_s).toString())},
@@ -140,9 +144,12 @@ void UsersBackend::refresh()
         users = m_passwd ? m_passwd() : QVariantList();
         m_source = u"passwd"_s;
     }
+    m_path.clear();
     for (QVariant &v : users) {
         QVariantMap m = v.toMap();
         m[u"current"_s] = m.value(u"uid"_s).toUInt() == m_uid;
+        if (m[u"current"_s].toBool())
+            m_path = m.value(u"path"_s).toString();
         if (m.value(u"name"_s).toString().isEmpty())
             m[u"name"_s] = m.value(u"login"_s);
         v = m;
@@ -159,4 +166,53 @@ void UsersBackend::refresh()
         texts << readText(f);
     m_autoLogin = parseSddmAutologin(texts);
     Q_EMIT changed();
+}
+
+QString UsersBackend::nameProblem(const QString &name)
+{
+    const QString n = name.trimmed();
+    if (n.isEmpty())
+        return tr("Enter a name.");
+    if (n.toUtf8().size() > 200)
+        return tr("This name is too long.");
+    for (const QChar c : n)
+        if (c == u':' || c == u',' || c == u'=' || c.category() == QChar::Other_Control)
+            return tr("A name can\u2019t contain a colon, a comma or an equals sign.");
+    return {};
+}
+
+void UsersBackend::setRealName(const QString &name)
+{
+    if (nameProblem(name).isEmpty())
+        change(u"SetRealName"_s, name.trimmed());
+}
+
+QVariantList UsersBackend::pictures() const { return UserPicture::available(); }
+
+void UsersBackend::setPicture(const QUrl &image)
+{
+    if (!canEdit())
+        return;
+    if (!UserPicture::save(image)) {
+        m_problem = tr("This picture couldn\u2019t be used.");
+        Q_EMIT changed();
+        return;
+    }
+    ++m_revision;
+    change(u"SetIconFile"_s, QDir::homePath() + u"/.face.icon"_s);   // AccountsService keeps a copy of its own
+}
+
+void UsersBackend::change(const QString &method, const QString &value)
+{
+    if (!canEdit())
+        return;
+    auto m = QDBusMessage::createMethodCall(u"org.freedesktop.Accounts"_s, m_path, u"org.freedesktop.Accounts.User"_s, method);
+    m << value;
+    auto *w = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(m, 20000), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
+        w->deleteLater();
+        const QDBusPendingReply<> r = *w;
+        m_problem = r.isError() ? tr("The change couldn\u2019t be saved: %1").arg(r.error().message()) : QString();
+        refresh();
+    });
 }

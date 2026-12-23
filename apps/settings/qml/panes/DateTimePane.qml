@@ -18,10 +18,10 @@ Column {
     Group {
         SettingRow { label: qsTr("Date and time"); Text { text: pane.now.toLocaleString(Qt.locale(), Locale.LongFormat); font: Tokens.bodyFont; color: Tokens.labelSecondary } }
         SettingRow { label: qsTr("Time zone"); Text { text: SystemInfo.timeZone; font: Tokens.bodyFont; color: Tokens.labelSecondary } }
-        TipRow {
+        SettingRow {
             label: qsTr("24-hour time")
-            reason: qsTr("The time format follows the system locale (Language & Region).")
-            Switch { checked: SystemInfo.locale().timeFormat === "24-hour" }
+            detail: qsTr("In the menu bar and Notification Center. Other apps follow Language & Region.")
+            Switch { checked: ShellSettings.clock24h; onToggled: (v) => ShellSettings.clock24h = v }
         }
         TipRow {
             label: qsTr("Set time and date automatically")

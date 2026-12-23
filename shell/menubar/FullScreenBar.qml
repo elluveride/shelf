@@ -32,6 +32,13 @@ QtObject {
         function onFullScreenEdgeGone(screen) { if (screen === fsb.screenName) fsb.hide() }
     }
     onBusyChanged: if (!busy) leave.restart()
+    // Ctrl+F2 over a full-screen app: the keyboard goes to the main display's bar, so that is the one that slides in
+    property Connections keyboard: Connections {
+        target: ShellState
+        function onMenuBarFocusRequested() {
+            if (fsb.screenName === (LayerShell.popupScreen || MainScreen.name) && GlassLink.fullScreenScreens.includes(fsb.screenName)) fsb.show()
+        }
+    }
     // a moment's grace: a click on a menu title moves the pointer out of the bar before the menu counts as open
     property Timer leave: Timer { interval: Tokens.tileMenuGraceMs; onTriggered: if (!fsb.inside && !fsb.busy) fsb.hide() }
 

@@ -55,6 +55,7 @@ public:
     QString activeTitle() const;
     // {uuid, appId, title, pid} of the window the user is looking at; {} when it is the desktop or a minimized window
     QVariantMap frontWindow() const;
+    Q_INVOKABLE QString frontWindowId() const { return frontWindow().value(QStringLiteral("uuid")).toString(); }
     QString activeMenuService() const;
     QString activeMenuPath() const;
     QString activeMenuKind() const;

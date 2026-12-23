@@ -49,7 +49,7 @@ class GenTokens(unittest.TestCase):
             self.assertEqual(self.gt.main(["--out", td]), 0)
             out = Path(td)
             for rel in ("qml/ShelfKit/Tokens.qml", "cpp/shelf_tokens.h", "kwin/shelf-glass.conf",
-                        "gtk3/gtk.css", "gtk4/gtk.css", "kvantum/Shelf/Shelf.kvconfig",
+                        "gtk3/Shelf/gtk.css", "gtk3/Shelf-Dark/gtk.css", "gtk4/gtk.css", "gtk4/gtk-dark.css", "kvantum/Shelf/Shelf.kvconfig", "kvantum/Shelf/Shelf.svg", "kvantum/ShelfDark/ShelfDark.svg",
                         "colorschemes/ShelfLight.colors", "colorschemes/ShelfDark.colors"):
                 self.assertTrue((out / rel).stat().st_size > 50, rel)
             qml = (out / "qml/ShelfKit/Tokens.qml").read_text()

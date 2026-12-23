@@ -162,6 +162,7 @@ else
   echo "$SRC_ID" > "$BUILT_ID_FILE"
   sudo mkdir -p /var/lib/shelf
   pacman -Q kwin | cut -d' ' -f2 | sudo tee /var/lib/shelf/kwin-built-against >/dev/null
+  pacman -Q qt6-base | sed 's/^[^ ]* //; s/-[^-]*$//' | sudo tee /var/lib/shelf/qt-built-against >/dev/null
 fi
 
 # ---------------------------------------------------------------------------------------------------------------

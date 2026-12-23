@@ -22,17 +22,20 @@ Item {
     // the search field has focus when the gallery opens (ref: caret in "Search Controls")
     onVisibleChanged: if (visible) search.forceActiveFocus(); else { query = ""; search.text = ""; category = "All Controls" }
 
+    // what this computer can't do isn't offered
+    function offered(ids) { return ids.filter((id) => id !== "battery" || SystemStatus.hasBattery || ShellState.demo) }
+    readonly property var categories: CCLayout.categories().filter((c, i) => i === 0 || offered(CCLayout.inCategory(c.name)).length > 0)
     // [{title, ids}] for the current category / search
     readonly property var sections: {
         const q = query.trim().toLowerCase()
         if (q.length) {
-            const hits = CCLayout.catalog().filter((c) => c.label.toLowerCase().indexOf(q) >= 0 || c.title.toLowerCase().indexOf(q) >= 0)
+            const hits = CCLayout.catalog().filter((c) => offered([c.id]).length && (c.label.toLowerCase().indexOf(q) >= 0 || c.title.toLowerCase().indexOf(q) >= 0))
             return [{ title: hits.length ? "Results" : "No Results", ids: hits.map((c) => c.id) }]
         }
-        if (category !== "All Controls") return [{ title: category, ids: CCLayout.inCategory(category) }]
+        if (category !== "All Controls") return [{ title: category, ids: offered(CCLayout.inCategory(category)) }]
         // Settings > Menu Bar > "Show suggestions in Control Gallery"
         const out = ShellSettings.controlGallerySuggestions ? [{ title: "Suggestions", ids: CCLayout.suggestions() }] : []
-        for (const c of CCLayout.categories().slice(1)) out.push({ title: c.name, ids: CCLayout.inCategory(c.name) })
+        for (const c of categories.slice(1)) out.push({ title: c.name, ids: offered(CCLayout.inCategory(c.name)) })
         return out
     }
     function tileRadius(cols, rows, h) {
@@ -111,7 +114,7 @@ Item {
         Column {
             id: cats
             Repeater {
-                model: CCLayout.categories()
+                model: g.categories
                 Item {
                     id: catRow
                     required property var modelData

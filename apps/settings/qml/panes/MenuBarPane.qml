@@ -11,6 +11,39 @@ Column {
     signal navigate(string target)
     spacing: Tokens.settingsGroupGap
 
+    // macOS's Clock Options… sheet; "24-hour time" is also in General > Date & Time
+    PaneSheet {
+        id: clockOptions
+        title: qsTr("Clock Options")
+        cancelText: ""
+        onAccepted: open = false
+        Group {
+            SettingRow {
+                label: qsTr("Show date")
+                Switch { objectName: "clockDate"; checked: ShellSettings.clockDate; onToggled: (v) => ShellSettings.clockDate = v }
+            }
+            SettingRow {
+                label: qsTr("Show the day of the week")
+                Switch { objectName: "clockDay"; checked: ShellSettings.clockDay; onToggled: (v) => ShellSettings.clockDay = v }
+            }
+        }
+        Group {
+            SettingRow {
+                label: qsTr("Use a 24-hour clock")
+                Switch { objectName: "clock24h"; checked: ShellSettings.clock24h; onToggled: (v) => ShellSettings.clock24h = v }
+            }
+            SettingRow {
+                label: qsTr("Show AM/PM")
+                enabled: !ShellSettings.clock24h
+                Switch { objectName: "clockAmPm"; checked: ShellSettings.clockAmPm; onToggled: (v) => ShellSettings.clockAmPm = v }
+            }
+            SettingRow {
+                label: qsTr("Display the time with seconds")
+                Switch { objectName: "clockSeconds"; checked: ShellSettings.clockSeconds; onToggled: (v) => ShellSettings.clockSeconds = v }
+            }
+        }
+    }
+
     Group {
         TipRow {
             label: qsTr("Automatically hide and show the menu bar")
@@ -47,7 +80,7 @@ Column {
         SettingRow {
             checkHidden: true; minHeight: Tokens.settingsControlsRowHeight
             label: qsTr("Clock"); icon: "clock"; iconColor: "grey"; iconSizeOverride: Tokens.settingsIconSize
-            PushButton { text: qsTr("Clock Options…"); onClicked: pane.navigate("wallpaper/clock") }
+            PushButton { text: qsTr("Clock Options…"); onClicked: clockOptions.open = true }
         }
         Repeater {
             model: [
