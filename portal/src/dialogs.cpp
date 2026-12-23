@@ -1,4 +1,5 @@
 #include "dialogs.h"
+#include "icons.h"
 
 #include <KService>
 #include <QDBusConnection>
@@ -71,8 +72,7 @@ QString appDisplayName(const QString &appId)
 QString appIconName(const QString &appId)
 {
     if (const auto s = serviceFor(appId))
-        if (!s->icon().isEmpty())
-            return s->icon();
+        return ShelfKit::Icons::forApp(appId, s->icon());
     return appId.isEmpty() ? u"finder"_s : appId;
 }
 
@@ -83,7 +83,7 @@ QVariantList appEntries(const QStringList &desktopIds)
         const auto s = serviceFor(id);
         out.append(QVariantMap{{u"id"_s, id},
                                {u"name"_s, s ? s->name() : id.section(u'.', -1)},
-                               {u"icon"_s, s && !s->icon().isEmpty() ? s->icon() : id}});
+                               {u"icon"_s, ShelfKit::Icons::forApp(id, s ? s->icon() : QString())}});
     }
     return out;
 }

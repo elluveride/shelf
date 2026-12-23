@@ -90,6 +90,8 @@ FocusScope {
             required property string path
             required property string mime
             required property string appIcon
+            required property string iconName
+            required property bool isLink
             required property string targetUrl
             required property string modifiedText
             required property string sizeText
@@ -136,7 +138,7 @@ FocusScope {
                 x: row.nameX + 14; anchors.verticalCenter: parent.verticalCenter
                 size: Tokens.finderListIcon
                 dpr: list.dpr
-                url: row.url; name: row.name; path: row.path; mime: row.mime; appIcon: row.appIcon
+                url: row.url; name: row.name; path: row.path; mime: row.mime; appIcon: row.appIcon; iconName: row.iconName; isLink: row.isLink
                 isDir: row.isDir; thumbable: row.thumbable
             }
             Text {
@@ -187,7 +189,7 @@ FocusScope {
                 drag.target: lv.browser.scheme === "applications" || row.editing ? null : dragProxy
                 drag.threshold: 6
                 visible: !lv.browser.dragging   // lets go of the press (enabled: false doesn't)
-                drag.onActiveChanged: if (drag.active) lv.browser.startDrag(lv.browser.dragUris(row.url), lv.browser.dragImage(row.name, row.isDir, row.appIcon))
+                drag.onActiveChanged: if (drag.active) lv.browser.startDrag(lv.browser.dragUris(row.url), lv.browser.dragImage(row.name, row.isDir, row.appIcon, row.path, row.mime))
                 property bool collapse: false
                 onPressed: (m) => {
                     list.forceActiveFocus()

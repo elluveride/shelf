@@ -23,12 +23,22 @@ qt_add_qml_module(shelfkit
     SOURCES
         src/assetpaths.h src/assetpaths.cpp
         src/providers.h src/providers.cpp
+        src/icons.h src/icons.cpp
+        src/filethumb.h src/filethumb.cpp
         src/motion.h src/motion.cpp
         src/tilemenutrigger.h src/tilemenutrigger.cpp
 )
 # Shelf's own SF Symbol stand-ins, compiled in (the asset pack's real symbols take precedence at runtime)
 file(GLOB SHELFKIT_SYMBOLS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} symbols/*.svg)
 qt_add_resources(shelfkit "shelfkit_symbols" PREFIX /shelfkit FILES ${SHELFKIT_SYMBOLS})
+# Apple's own symbols (apple-assets/symbols, private repo) go before the stand-ins when the checkout has them
+file(GLOB SHELFKIT_SF CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/apple-assets/symbols/*.svg)
+if(SHELFKIT_SF)
+    qt_add_resources(shelfkit "shelfkit_sf" PREFIX /shelfkit/sf BASE ${CMAKE_SOURCE_DIR}/apple-assets/symbols FILES ${SHELFKIT_SF})
+endif()
+# which icon every app, folder and file type gets (docs/icons.md)
+file(GLOB SHELFKIT_ICON_DATA CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} icons/*.json icons/logos/*.svg)
+qt_add_resources(shelfkit "shelfkit_icons" PREFIX /shelfkit FILES ${SHELFKIT_ICON_DATA})
 find_package(Qt6 REQUIRED COMPONENTS ShaderTools)
 qt_add_shaders(shelfkit "shelfkit_shaders" PREFIX "/shelfkit" FILES shaders/glassrim.frag)
 add_dependencies(shelfkit shelf_tokens)

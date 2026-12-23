@@ -4,9 +4,9 @@
 `../collected`. `shelfkit/icons/icon-map.json` says which desktop ids, icon names and WM classes use which file; the build scales them
 to /usr/share/shelf/icons (tools/build-icons.py). Apple artwork and community icons: private repo only. No logins were used.
 
-- Alacritty | macosicons.com "Alacritty" by Michael Harding (id UcDQMJkqVL)
 - airport-utility | github zagnut531/macOS-27-Icons "Beta 5/Utilities/AirPort Utility.png" (genuine macOS 27 export)
 - airport-utility-dark | drawn from airport-utility.png by tools/dev/darken-icon.py
+- Alacritty | macosicons.com "Alacritty" by Michael Harding (id UcDQMJkqVL)
 - app.zen_browser.zen | macosicons.com "Zen Browser White" by randomchicken55 (id 4arSLPo8F9)
 - app.zen_browser.zen-dark | macosicons.com "Zen Browser" by thopas (id m4Jdjjujy7)
 - archive-utility-dark | drawn from archive-utility.png by tools/dev/darken-icon.py --swap
@@ -23,6 +23,7 @@ to /usr/share/shelf/icons (tools/build-icons.py). Apple artwork and community ic
 - books-dark | drawn from books.png by tools/dev/darken-icon.py --swap
 - brave-browser | macosicons.com "Brave Browser (Light v1) - macOS 27" by divisionseven (id eOTmhqPCTy)
 - brave-browser-dark | macosicons.com "Brave Browser (ClearDark v1) - macOS 27" by divisionseven (id BdEFySGdIf)
+- calculator-dark | drawn from ../collected/calculator.png by tools/dev/darken-icon.py, background deepened
 - calendar | github zagnut531/macOS-27-Icons "Beta 5/Calendar.png" (genuine macOS 27 export)
 - calendar-dark | macosicons.com "Calendar (Pure Dark)" by Justanotherguy (id moUYh2LcOG)
 - calibre-gui | macosicons.com "Calibre (Liquid Glass)" by crowmium (id sYU2kdL7yE)
@@ -51,7 +52,7 @@ to /usr/share/shelf/icons (tools/build-icons.py). Apple artwork and community ic
 - com.slack.Slack-dark | macosicons.com "Slack" by florix (id WvK9Bjlerh)
 - computer | macosicons.com "iMac" by efcjimbo (id CU2Ej3RGBr)
 - contacts | github zagnut531/macOS-27-Icons "Beta 5/Contacts.png" (genuine macOS 27 export)
-- contacts-dark | drawn from contacts.png by tools/dev/darken-icon.py
+- contacts-dark | drawn from contacts.png by tools/dev/darken-icon.py --outer
 - control-center | github zagnut531/macOS-27-Icons "Beta 3/CoreServices/Control Center.png" (genuine macOS 27 export)
 - control-center-dark | drawn from control-center.png by tools/dev/darken-icon.py
 - cursor | macosicons.com "Cursor" by macOSicons (id OQmvaUoteM) (scaled 0.80 onto the icon grid)
@@ -135,7 +136,7 @@ to /usr/share/shelf/icons (tools/build-icons.py). Apple artwork and community ic
 - microsoft-edge | macosicons.com "Microsoft Edge" by Vsecc (id NqCVr1XBGo)
 - microsoft-edge-dark | macosicons.com "Microsoft Edge" by alireza (id gaIwmlpo17)
 - migration-assistant | github zagnut531/macOS-27-Icons "Beta 5/Utilities/Migration Assistant.png" (genuine macOS 27 export)
-- migration-assistant-dark | drawn from migration-assistant.png by tools/dev/darken-icon.py
+- migration-assistant-dark | drawn from migration-assistant.png by tools/dev/darken-icon.py --outer
 - minecraft-launcher | macosicons.com "Minecraft" by iigiovanni (id CJGEMKuuSM)
 - minecraft-launcher-dark | macosicons.com "Minecraft (Dark)" by bobjoerules (id gZVG5yQzPh)
 - mission-control | github zagnut531/macOS-27-Icons "Beta 5/Mission Control.png" (genuine macOS 27 export)
@@ -197,12 +198,12 @@ to /usr/share/shelf/icons (tools/build-icons.py). Apple artwork and community ic
 - safari | github zagnut531/macOS-27-Icons "Beta 5/Safari.png" (genuine macOS 27 export)
 - safari-dark | drawn from safari.png by tools/dev/darken-icon.py
 - screen-sharing | github zagnut531/macOS-27-Icons "Beta 5/Utilities/Screen Sharing.png" (genuine macOS 27 export)
-- screenshot-dark | macosicons.com "Screenshot (MacOS Tahoe)" by w1xced (id vWeX2PJQOl)
+- screenshot-dark | drawn from ../collected/screenshot.png by tools/dev/darken-icon.py
 - script-editor | github zagnut531/macOS-27-Icons "Beta 5/Utilities/Script Editor.png" (genuine macOS 27 export)
 - script-editor-dark | drawn from script-editor.png by tools/dev/darken-icon.py
 - sd-card | macosicons.com "SD Card" by gotnorhythm91 (id jEkL2TvoXI)
 - setup-assistant | github zagnut531/macOS-27-Icons "Beta 5/CoreServices/Setup Assistant.png" (genuine macOS 27 export)
-- setup-assistant-dark | drawn from setup-assistant.png by tools/dev/darken-icon.py
+- setup-assistant-dark | drawn from setup-assistant.png by tools/dev/darken-icon.py --outer
 - sf-symbols | github zagnut531/macOS-27-Icons "Beta 1/Xcode/SF Symbols.png" (genuine macOS 27 export)
 - shortcuts | github zagnut531/macOS-27-Icons "Beta 5/Shortcuts.png" (genuine macOS 27 export)
 - spotlight | github zagnut531/macOS-27-Icons "Beta 5/CoreServices/Spotlight.png" (genuine macOS 27 export)
@@ -213,9 +214,11 @@ to /usr/share/shelf/icons (tools/build-icons.py). Apple artwork and community ic
 - sublime-text | macosicons.com "Sublime Text (Liquid Glass) (Light)" by infloat (id VnqgUyAGLI)
 - sublime-text-dark | macosicons.com "Sublime Text (Liquid Glass - Dark)" by jordan (id gTLGmg3HKH)
 - system-information-dark | drawn from system-information.png by tools/dev/darken-icon.py
+- system-settings-dark | drawn from ../collected/system-settings.png: the genuine gear, light, on the dark background
+- terminal-dark | macosicons.com "Terminal (MacOS Tahoe)" by w1xced (id yqUGh6O6LH)
 - textedit-dark | macosicons.com "Textedit (Pure Dark)" by Browser War Vet (id ylBAX8wxML)
 - time-machine | github zagnut531/macOS-27-Icons "Beta 5/Time Machine.png" (genuine macOS 27 export)
-- time-machine-dark | drawn from time-machine.png by tools/dev/darken-icon.py
+- time-machine-dark | drawn from time-machine.png by tools/dev/darken-icon.py --outer
 - tips | github zagnut531/macOS-27-Icons "Beta 5/Tips.png" (genuine macOS 27 export)
 - tips-dark | drawn from tips.png by tools/dev/darken-icon.py --swap
 - transmission | macosicons.com "Transmission (Liquid Glass)" by e536h (id f6SriWRZ4P)

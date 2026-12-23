@@ -19,6 +19,7 @@ Item {
             size: Tokens.finderPreviewImage
             url: pp.entry ? pp.entry.url : ""; name: pp.entry ? pp.entry.name : ""; path: pp.entry ? pp.entry.path : ""
             mime: pp.entry ? pp.entry.mime : ""; appIcon: pp.entry ? pp.entry.appIcon : ""
+            iconName: pp.entry ? pp.entry.iconName : ""; isLink: pp.entry ? pp.entry.isLink : false
             isDir: pp.entry ? pp.entry.isDir : false; thumbable: pp.entry ? pp.entry.thumbable : false
         }
         Item { width: 1; height: 6 }

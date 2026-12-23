@@ -1,4 +1,5 @@
 #include "statusitems.h"
+#include "icons.h"
 
 #include <QCoreApplication>
 #include <QDBusArgument>
@@ -233,6 +234,8 @@ void StatusItems::refresh(const QString &key)
             icon = themeIcon(p.value(u"IconName"_s).toString(), themePath);
         if (icon.isNull())
             icon = largestPixmap(p.value(u"IconPixmap"_s));
+        if (icon.isNull() && !i->id.isEmpty())   // an item without a picture: its app's icon
+            icon = ShelfKit::Icons::render(ShelfKit::Icons::forApp(i->id, p.value(u"IconName"_s).toString()), kIconPx);
         i->icon = icon;
         i->ready = true;
         ++i->rev;

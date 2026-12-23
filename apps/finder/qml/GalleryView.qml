@@ -30,6 +30,7 @@ FocusScope {
             visible: !!gv.entry
             url: gv.entry ? gv.entry.url : ""; name: gv.entry ? gv.entry.name : ""; path: gv.entry ? gv.entry.path : ""
             mime: gv.entry ? gv.entry.mime : ""; appIcon: gv.entry ? gv.entry.appIcon : ""
+            iconName: gv.entry ? gv.entry.iconName : ""; isLink: gv.entry ? gv.entry.isLink : false
             isDir: gv.entry ? gv.entry.isDir : false; thumbable: gv.entry ? gv.entry.thumbable : false
         }
         EmptyState { browser: gv.browser; model: gv.model }
@@ -59,6 +60,8 @@ FocusScope {
             required property string path
             required property string mime
             required property string appIcon
+            required property string iconName
+            required property bool isLink
             required property bool isDir
             required property bool thumbable
             width: Tokens.finderGalleryThumb + 8; height: strip.height
@@ -76,7 +79,7 @@ FocusScope {
                 anchors.centerIn: parent
                 size: Tokens.finderGalleryThumb
                 dpr: strip.dpr
-                url: d.url; name: d.name; path: d.path; mime: d.mime; appIcon: d.appIcon; isDir: d.isDir; thumbable: d.thumbable
+                url: d.url; name: d.name; path: d.path; mime: d.mime; appIcon: d.appIcon; iconName: d.iconName; isLink: d.isLink; isDir: d.isDir; thumbable: d.thumbable
             }
             TapHandler {
                 onTapped: (pt) => gv.browser.select(d.url, pt.modifiers)

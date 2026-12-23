@@ -1,12 +1,12 @@
 {
  "$comment": "Document icons: a file is matched by full name, then extension, then MIME type (exact, then family), then the text/plain or generic sheet. See docs/icons.md.",
  "types": [
-  {"id": "pdf", "symbol": "text.page", "tint": "#e5342b", "ext": ["pdf"], "mime": ["application/pdf"]},
-  {"id": "postscript", "symbol": "text.page", "tint": "#b0532a", "ext": ["ps", "eps", "ps.gz"], "mime": ["application/postscript", "image/x-eps"]},
+  {"id": "pdf", "symbol": "richtext.lines", "tint": "#e5342b", "ext": ["pdf"], "mime": ["application/pdf"]},
+  {"id": "postscript", "symbol": "richtext.lines", "tint": "#b0532a", "ext": ["ps", "eps", "ps.gz"], "mime": ["application/postscript", "image/x-eps"]},
   {"id": "text", "symbol": "text.alignleft", "tint": "#8e8e93", "ext": ["txt", "text", "log", "out", "nfo", "asc", "me"], "mime": ["text/plain", "text/x-log", "text/x-readme", "text/x-copying", "text/x-authors", "text/x-install", "text/x-changelog"]},
-  {"id": "richtext", "symbol": "text.page", "tint": "#8e8e93", "ext": ["rtf", "rtfd"], "mime": ["application/rtf", "text/rtf"]},
-  {"id": "markdown", "symbol": "text.page", "tint": "#5b6b7c", "ext": ["md", "markdown", "mdown", "mkd", "rst", "adoc", "asciidoc", "org", "textile"], "mime": ["text/markdown", "text/x-rst", "text/asciidoc"]},
-  {"id": "word", "symbol": "text.page", "tint": "#2b7cd3", "ext": ["doc", "docx", "dot", "dotx", "docm", "odt", "ott", "fodt", "pages", "wpd", "wps", "abw"], "mime": ["application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.oasis.opendocument.text", "application/vnd.apple.pages"]},
+  {"id": "richtext", "symbol": "richtext.lines", "tint": "#8e8e93", "ext": ["rtf", "rtfd"], "mime": ["application/rtf", "text/rtf"]},
+  {"id": "markdown", "symbol": "richtext.lines", "tint": "#5b6b7c", "ext": ["md", "markdown", "mdown", "mkd", "rst", "adoc", "asciidoc", "org", "textile"], "mime": ["text/markdown", "text/x-rst", "text/asciidoc"]},
+  {"id": "word", "symbol": "richtext.lines", "tint": "#2b7cd3", "ext": ["doc", "docx", "dot", "dotx", "docm", "odt", "ott", "fodt", "pages", "wpd", "wps", "abw"], "mime": ["application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.oasis.opendocument.text", "application/vnd.apple.pages"]},
   {"id": "sheet", "symbol": "tablecells", "tint": "#1f9d55", "ext": ["xls", "xlsx", "xlsm", "xlsb", "ods", "ots", "fods", "numbers"], "mime": ["application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.oasis.opendocument.spreadsheet", "application/vnd.apple.numbers"]},
   {"id": "table", "symbol": "tablecells", "tint": "#1f9d55", "ext": ["csv", "tsv"], "mime": ["text/csv", "text/tab-separated-values"]},
   {"id": "slides", "symbol": "rectangle.on.rectangle.angled", "tint": "#e8702a", "ext": ["ppt", "pptx", "pps", "ppsx", "pptm", "odp", "otp", "fodp", "key"], "mime": ["application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/vnd.oasis.opendocument.presentation", "application/vnd.apple.keynote"]},

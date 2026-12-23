@@ -1,19 +1,23 @@
 import QtQuick
 import ShelfKit
 
-// App icon from the catalog (local cached PNG or a remote URL, loaded asynchronously). Falls back to the shell's
-// icon provider by app id: installed Flatpaks export their icon into the theme, anything else gets the generic icon.
+// App icon from the catalog. An app Shelf has its own icon for shows that one, a cached catalog PNG goes through the
+// icon provider, which fits it to the macOS shape; only an icon still on the web is shown as it comes.
 Item {
     id: root
     property string appId
     property string source
     property real size: Tokens.appStoreAppRowIcon
     width: size; height: size
+    readonly property string localFile: source.startsWith("file://") ? decodeURIComponent(source.slice(7)) : source.startsWith("/") ? source : ""
+    readonly property string icon: AssetPaths.appIcon(appId, localFile)     // the file itself for an app Shelf doesn't know
+    readonly property bool remote: source !== "" && localFile === "" && icon === appId && !AssetPaths.hasIcon(appId)
 
     Image {
         id: img
-        anchors.fill: parent
-        source: root.source
+        anchors.centerIn: parent
+        width: root.size * 824 / 1024; height: width     // the icon grid's body, like its neighbours
+        source: root.remote ? root.source : ""
         visible: status === Image.Ready
         sourceSize: Qt.size(root.size * 2, root.size * 2)
         fillMode: Image.PreserveAspectFit
@@ -23,8 +27,8 @@ Item {
     }
     AppIcon {
         anchors.fill: parent
-        visible: img.status !== Image.Ready && img.status !== Image.Loading
-        name: visible ? root.appId : ""
+        visible: !root.remote || img.status === Image.Error
+        name: visible ? root.icon : ""
         size: root.size
     }
 }

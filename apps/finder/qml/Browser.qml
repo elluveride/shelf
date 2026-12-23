@@ -339,11 +339,10 @@ Item {
         }
     }
     // the drag image: the item's own icon (folder / app / document sheet with its extension), like Finder
-    function dragImage(name, isDir, appIcon) {
-        if (appIcon) return "image://appicon/" + appIcon
-        if (isDir) return "image://appicon/folder?full=1"
-        const i = name.lastIndexOf(".")
-        return "image://docicon/" + encodeURIComponent(i > 0 && i < name.length - 1 ? name.slice(i + 1).toUpperCase().slice(0, 5) : "")
+    function dragImage(name, isDir, appIcon, path, mime) {
+        if (appIcon) return AssetPaths.icon(appIcon, Tokens.darkIcons)
+        if (isDir) return AssetPaths.icon(AssetPaths.folderIcon(path || "", ""), Tokens.darkIcons, true)
+        return AssetPaths.docIcon(name, mime || "")
     }
     function dragUris(url) {
         return activeModel.dragUris(isSelected(url) ? selectedUrls() : [url])

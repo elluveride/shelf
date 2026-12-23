@@ -1,4 +1,5 @@
 #include "hungapp.h"
+#include "icons.h"
 
 #include <KDesktopFile>
 
@@ -21,8 +22,7 @@ HungApp::HungApp(qint64 pid, const QString &appId, QObject *parent)
         const KDesktopFile d(file);
         if (!d.readName().isEmpty())
             name = d.readName();
-        if (!d.readIcon().isEmpty())
-            icon = d.readIcon();
+        icon = ShelfKit::Icons::forApp(appId, d.readIcon());
     } else if (appId.contains(u'.')) {
         name = appId.section(u'.', -1);
     }

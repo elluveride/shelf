@@ -11,7 +11,8 @@ function recentItems(recent) {
     const out = [{ text: "Applications", disabled: true }]
     for (const a of apps) out.push({ text: a.name, appIcon: a.icon || a.appId, action: "launch:" + a.appId })
     out.push({ separator: true }, { text: "Documents", disabled: true })
-    for (const d of docs) out.push({ text: d.name, icon: d.icon || "doc", action: "openfile:" + d.url })
+    for (const d of docs) out.push(Object.assign({ text: d.name, action: "openfile:" + d.url },
+                                              d.docIcon ? { appIcon: d.docIcon } : { icon: d.icon || "doc" }))
     out.push({ separator: true }, { text: "Clear Menu", action: "recent:clear", disabled: !apps.length && !docs.length })
     return out
 }

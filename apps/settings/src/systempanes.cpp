@@ -1,4 +1,5 @@
 #include "systempanes.h"
+#include "icons.h"
 #include "apps.h"
 #include "commandrunner.h"
 
@@ -47,7 +48,7 @@ void LoginItems::refresh()
                         icon = QString::fromUtf8(line.mid(5)).trimmed();
                 }
         }
-        m_items << QVariantMap{{u"id"_s, id}, {u"name"_s, name.isEmpty() ? id : name}, {u"icon"_s, icon},
+        m_items << QVariantMap{{u"id"_s, id}, {u"name"_s, name.isEmpty() ? id : name}, {u"icon"_s, ShelfKit::Icons::forApp(id, icon)},
                                {u"enabled"_s, AppsModel::autostartEnabled(m_dir, id)}};
     }
     Q_EMIT changed();

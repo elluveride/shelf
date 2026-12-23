@@ -17,7 +17,7 @@ static QByteArray symbolSvg(const QString &name)
     const QString pack = env.isEmpty()
         ? QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/shelf/apple-assets"_s
         : QString::fromLocal8Bit(env);
-    const QStringList candidates{pack + u"/symbols/"_s + name + u".svg"_s, u":/shelfkit/symbols/"_s + name + u".svg"_s};
+    const QStringList candidates{pack + u"/symbols/"_s + name + u".svg"_s, u":/shelfkit/sf/"_s + name + u".svg"_s, u":/shelfkit/symbols/"_s + name + u".svg"_s};
     for (const QString &path : candidates) {
         QFile f(path);
         if (f.open(QIODevice::ReadOnly))

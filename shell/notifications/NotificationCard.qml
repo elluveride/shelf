@@ -84,8 +84,8 @@ Item {
         spacing: 10
         AppIcon {
             id: icon
-            // apps send an icon name, a path, or (often) their desktop id; resolve ids through the apps model
-            name: { const a = AppsModel.get(card.appIcon); return a.icon || card.appIcon || "jarvis" }
+            // apps send an icon name, a path, their desktop id or nothing at all: the apps model finds the sender's icon
+            name: AppsModel.count >= 0 ? AppsModel.senderIcon(card.appIcon, card.appName) : ""
             size: 34
         }
         Column {

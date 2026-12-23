@@ -1,4 +1,5 @@
 #include "fileops.h"
+#include "icons.h"
 #include "apps.h"
 #include "finderutil.h"
 #include "foldermodel.h"
@@ -792,7 +793,7 @@ QVariantList FileOps::openWithApps(const QString &mime) const
             continue;
         seen.append(id);
         out.append(QVariantMap{{QStringLiteral("id"), s->storageId()}, {QStringLiteral("name"), s->name()},
-                               {QStringLiteral("icon"), s->icon()}, {QStringLiteral("isDefault"), out.isEmpty()}});
+                               {QStringLiteral("icon"), ShelfKit::Icons::forApp(id, s->icon())}, {QStringLiteral("isDefault"), out.isEmpty()}});
     }
     return out;
 }
@@ -837,6 +838,9 @@ QVariantMap FileOps::info(const QString &url) const
     m.insert(QStringLiteral("kind"), it.isDir() ? QStringLiteral("Folder") : it.mimeComment());
     m.insert(QStringLiteral("mime"), it.mimetype());
     m.insert(QStringLiteral("iconName"), it.iconName());
+    m.insert(QStringLiteral("isLink"), it.isLink());
+    if (u.isLocalFile() && !it.isDir() && it.text().endsWith(u".desktop"))
+        m.insert(QStringLiteral("appIcon"), ShelfKit::Icons::forDesktopFile(u.toLocalFile()));
     m.insert(QStringLiteral("bytes"), qint64(it.size()));
     m.insert(QStringLiteral("sizeText"), it.isDir() ? QString()
              : QStringLiteral("%1 bytes (%2 on disk)").arg(QLocale(QLocale::English).toString(qint64(it.size())), FinderUtil::formatSize(qint64(it.size()))));

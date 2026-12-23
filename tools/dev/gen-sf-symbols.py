@@ -64,7 +64,9 @@ def data_names() -> set[str]:
             for v in x:
                 walk(v)
     for f in ICON_DATA.glob("*.json"):
-        walk(json.loads(f.read_text(encoding="utf-8")))
+        data = json.loads(f.read_text(encoding="utf-8"))
+        walk(data)
+        names |= set(data.get("folders", {}).values())
     return names
 
 

@@ -65,6 +65,7 @@ Window {
                 anchors.verticalCenter: parent.verticalCenter
                 size: 16
                 url: w.url; name: w.info.name || ""; mime: w.info.mime || ""; isDir: !!w.info.isDir; appIcon: w.info.appIcon || ""
+                iconName: w.info.iconName || ""; isLink: !!w.info.isLink
                 path: w.url.startsWith("file://") ? w.url.slice(7) : ""
             }
             Text {
@@ -95,6 +96,7 @@ Window {
                         x: 12; anchors.verticalCenter: parent.verticalCenter
                         size: Tokens.finderInfoIcon
                         url: w.url; name: w.info.name || ""; mime: w.info.mime || ""; isDir: !!w.info.isDir
+                        iconName: w.info.iconName || ""; isLink: !!w.info.isLink
                         appIcon: w.info.appIcon || ""; thumbable: !!w.info.thumbable
                         path: w.url.startsWith("file://") ? decodeURIComponent(w.url.slice(7)) : ""
                     }

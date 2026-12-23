@@ -25,7 +25,6 @@ public:
     // XDG user folders: "desktop" | "documents" | "downloads" | "music" | "pictures" | "videos" | "public"
     Q_INVOKABLE QString folder(const QString &which) const;
     // SF Symbol stand-in drawn on a folder icon for well-known folders (Desktop, Documents, ...); "" otherwise
-    Q_INVOKABLE QString folderGlyph(const QString &path) const;
     Q_INVOKABLE void eject(const QString &udi);
     Q_INVOKABLE void mount(const QString &udi);
     QString networkUrl() const;

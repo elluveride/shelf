@@ -2,7 +2,7 @@
 # Split package for the Shelf desktop. Built from the local checkout (private repo, never published).
 # Packages: toolkit, shell/session/themes/kwin, first-party apps, tools, keyd + meta shelf-desktop.
 pkgbase=shelf
-pkgname=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-not-responding shelf-quicklook shelf-screenshot shelf-preview shelf-activity-monitor shelf-appstore shelf-tools shelf-keyd shelf-desktop)
+pkgname=(shelfkit shelf-icons shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-not-responding shelf-quicklook shelf-screenshot shelf-preview shelf-activity-monitor shelf-appstore shelf-tools shelf-keyd shelf-desktop)
 pkgver=0.1.0
 pkgrel=1
 arch=(x86_64)
@@ -55,9 +55,17 @@ _assert_all_taken() {  # every installed file must land in some package; a new a
 
 package_shelfkit() {
   pkgdesc="Shelf UI toolkit (QML + C++)"
-  depends=(qt6-base qt6-declarative qt6-svg)
+  depends=(qt6-base qt6-declarative qt6-svg shelf-icons)
+  optdepends=('ffmpeg: video thumbnails on the desktop, in stacks and Finder' 'poppler: PDF thumbnails on the desktop and in stacks')
   _install_component
   _take /usr/lib/libshelfkit.so /usr/lib/qt6/qml/ShelfKit
+}
+
+package_shelf-icons() {   # tools/build-icons.py's output; empty in a checkout without apple-assets/
+  pkgdesc="macOS-style icons for apps, folders, drives and files in Shelf"
+  arch=(any)
+  _install_component
+  _take /usr/share/shelf/icons
 }
 
 package_shelf-shell() {

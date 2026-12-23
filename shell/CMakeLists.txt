@@ -63,7 +63,7 @@ qt_add_qml_module(shelf-shell
         menubar/MenuBar.qml menubar/MenuTitle.qml menubar/StatusButton.qml menubar/StatusItem.qml menubar/BatteryGlyph.qml
         menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js menubar/FullScreenBar.qml menubar/BarOrder.js menubar/Overflow.js menubar/DragGhost.qml
         windows/TileMenu.qml windows/TileGlyph.qml
-        dock/Dock.qml dock/DockItem.qml dock/FileIcon.qml dock/DocIcon.qml dock/StackPile.qml dock/StackPopup.qml dock/DockSeparator.qml dock/DockExtras.qml
+        dock/Dock.qml dock/DockItem.qml dock/FileIcon.qml dock/StackPile.qml dock/StackPopup.qml dock/DockSeparator.qml dock/DockExtras.qml
         spotlight/Spotlight.qml spotlight/SearchPill.qml spotlight/GlassPanel.qml spotlight/Calculator.js
         spotlight/Conversions.js spotlight/AnswerCard.qml spotlight/SiriRim.qml
         spotlight/Actions.js spotlight/SystemActions.qml ../apps/settings/qml/Panes.js ../apps/settings/qml/SearchIndex.js
@@ -130,7 +130,7 @@ if(BUILD_TESTING)
     target_include_directories(tst_appinfo PRIVATE backend)
     set_target_properties(tst_appinfo PROPERTIES AUTOMOC ON)
     target_compile_definitions(tst_appinfo PRIVATE SHELF_VERSION="${PROJECT_VERSION}")
-    target_link_libraries(tst_appinfo PRIVATE Qt6::Test Qt6::Qml Qt6::Quick KF6::WindowSystem)
+    target_link_libraries(tst_appinfo PRIVATE shelfkit Qt6::Test Qt6::Qml Qt6::Quick KF6::WindowSystem)
     add_test(NAME shell-appinfo COMMAND tst_appinfo)
     set_tests_properties(shell-appinfo PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_executable(tst_filesearch tests/tst_filesearch.cpp backend/filesearch.cpp)
@@ -261,7 +261,7 @@ if(BUILD_TESTING)
                    backend/menukind.cpp)
     target_include_directories(tst_statusitems PRIVATE backend)
     set_target_properties(tst_statusitems PROPERTIES AUTOMOC ON)
-    target_link_libraries(tst_statusitems PRIVATE Qt6::Test Qt6::Qml Qt6::Quick Qt6::DBus)
+    target_link_libraries(tst_statusitems PRIVATE shelfkit Qt6::Test Qt6::Qml Qt6::Quick Qt6::DBus)
     target_compile_definitions(tst_statusitems PRIVATE SHELF_FAKE_ITEM="${CMAKE_CURRENT_SOURCE_DIR}/tests/fake-statusitem.py")
     if(DBUS_RUN_SESSION)
         add_test(NAME shell-statusitems COMMAND ${DBUS_RUN_SESSION} -- env SHELF_PRIVATE_BUS=1 QT_QPA_PLATFORM=offscreen
@@ -269,7 +269,7 @@ if(BUILD_TESTING)
     endif()
     target_include_directories(tst_apps PRIVATE backend)
     set_target_properties(tst_apps PROPERTIES AUTOMOC ON)
-    target_link_libraries(tst_apps PRIVATE Qt6::Test Qt6::Qml Qt6::Gui KF6::WindowSystem)
+    target_link_libraries(tst_apps PRIVATE shelfkit Qt6::Test Qt6::Qml Qt6::Gui KF6::WindowSystem)
     add_test(NAME shell-apps COMMAND tst_apps)
     add_test(NAME shell-qml-smoke COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/qml-smoke.sh $<TARGET_FILE:shelf-shell>)
     if(DBUS_RUN_SESSION)   # one shell per session: a second one steps aside, --replace takes over (private bus)

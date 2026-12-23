@@ -153,6 +153,8 @@ FocusScope {
                     required property string path
                     required property string mime
                     required property string appIcon
+                    required property string iconName
+                    required property bool isLink
                     required property string targetUrl
                     required property bool isDir
                     required property bool thumbable
@@ -179,7 +181,7 @@ FocusScope {
                         x: Tokens.finderColumnRowInset + 6; anchors.verticalCenter: parent.verticalCenter
                         size: Tokens.finderColumnIcon
                         dpr: rows.dpr
-                        url: r.url; name: r.name; path: r.path; mime: r.mime; appIcon: r.appIcon
+                        url: r.url; name: r.name; path: r.path; mime: r.mime; appIcon: r.appIcon; iconName: r.iconName; isLink: r.isLink
                         isDir: r.isDir; thumbable: r.thumbable
                     }
                     Text {
@@ -222,7 +224,7 @@ FocusScope {
                         drag.target: cv.browser.scheme === "applications" || r.editing ? null : dragProxy
                         drag.threshold: 6
                         visible: !cv.browser.dragging   // lets go of the press (enabled: false doesn't)
-                        drag.onActiveChanged: if (drag.active) cv.browser.startDrag(cv.browser.dragUris(r.url), cv.browser.dragImage(r.name, r.isDir, r.appIcon))
+                        drag.onActiveChanged: if (drag.active) cv.browser.startDrag(cv.browser.dragUris(r.url), cv.browser.dragImage(r.name, r.isDir, r.appIcon, r.path, r.mime))
                         property bool collapse: false   // one of several selected items: all of them can be dragged from it
                         onPressed: (m) => {
                             collapse = column.index === cv.activeColumn && cv.browser.selectionCount > 1 && cv.browser.isSelected(r.url)

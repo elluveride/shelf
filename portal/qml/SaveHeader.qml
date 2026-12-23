@@ -92,15 +92,16 @@ Rectangle {
         x: header.fieldX
         y: header.rowY + Tokens.filePanelFieldHeight + Tokens.filePanelGap + 4
         width: Tokens.filePanelSaveFieldWidth
-        iconSource: "image://appicon/folder?full=1" + (Tokens.darkIcons ? "&dark=1" : "")
+        function folderArt(url) { return AssetPaths.icon(AssetPaths.folderIcon(decodeURIComponent(String(url).replace(/^file:\/\//, ""))), Tokens.darkIcons, true) }
+        iconSource: folderArt(value)
         value: header.panel.browser ? header.panel.browser.location : ""
         options: {
             const fav = [["Desktop", "desktop"], ["Documents", "documents"], ["Downloads", "downloads"]]
-            const out = fav.map(f => ({ value: "file://" + Places.folder(f[1]), text: f[0], icon: "image://appicon/folder?full=1" }))
-            out.push({ value: "file://" + Places.home, text: Places.userName, icon: "image://appicon/folder?full=1" })
+            const out = fav.map(f => ({ value: "file://" + Places.folder(f[1]), text: f[0], icon: folderArt(Places.folder(f[1])) }))
+            out.push({ value: "file://" + Places.home, text: Places.userName, icon: folderArt(Places.home) })
             const cur = header.panel.browser ? header.panel.browser.location : ""
             if (cur !== "" && !out.some(o => o.value === cur))
-                out.unshift({ value: cur, text: FileOps.displayName(cur), icon: "image://appicon/folder?full=1" })
+                out.unshift({ value: cur, text: FileOps.displayName(cur), icon: folderArt(cur) })
             return out
         }
         onActivated: (v) => header.panel.browser.go(v)

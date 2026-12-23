@@ -53,6 +53,9 @@ public:
     // The same for showing a window's app (menu bar, Dock, Cmd+Tab): also knows NoDisplay entries, which Spotlight and
     // the Apps view leave out ("KFontView", not "Kfontview"). Those carry no "appId": they can't be pinned.
     Q_INVOKABLE QVariantMap windowApp(const QString &appId) const;
+    // The icon for a notification or status item: the sending app's, found by the icon it names, its desktop id or its
+    // name; the icon itself when the app is unknown.
+    Q_INVOKABLE QString senderIcon(const QString &icon, const QString &name) const;
     // the .desktop file behind a window's app id ("" = none), NoDisplay entries included
     Q_INVOKABLE QString desktopFileForAppId(const QString &appId) const;
     static const AppEntry *matchAppId(const QList<AppEntry> &apps, const QString &appId);

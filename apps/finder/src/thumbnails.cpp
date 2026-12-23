@@ -1,4 +1,5 @@
 #include "thumbnails.h"
+#include "filethumb.h"
 
 #include <KFileItem>
 #include <KIO/PreviewJob>
@@ -72,6 +73,21 @@ void ThumbnailManager::enqueue(ThumbResponse *r, const QUrl &url, const QString 
             return;
         }
 #endif
+        // no KIO thumbnailer for videos on a stock Shelf either (ffmpegthumbs isn't pulled in)
+        if (mime.startsWith(u"video/") && url.isLocalFile()) {
+            static QThreadPool pool;
+            pool.setMaxThreadCount(2);   // each one is an ffmpeg process
+            pool.start([this, p, url, mime, size] {
+                const QImage img = ShelfKit::FileThumb::image(url.toLocalFile(), mime, size);
+                QMetaObject::invokeMethod(this, [this, p, url, size, img] {
+                    if (!img.isNull())
+                        m_cache.insert(cacheKey(url, size), new QImage(img), int(img.sizeInBytes()));
+                    if (p)
+                        p->finish(img);
+                }, Qt::QueuedConnection);
+            });
+            return;
+        }
         m_queue.append({p, url, mime, size});
         process();
     }, Qt::QueuedConnection);

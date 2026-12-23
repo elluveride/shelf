@@ -1,0 +1,1025 @@
+#include "icons.h"
+#include "assetpaths.h"
+#include "providers.h"
+#include "shelf_tokens.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QFileSystemWatcher>
+#include <QFont>
+#include <QHash>
+#include <QIcon>
+#include <QImageReader>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLinearGradient>
+#include <QMimeDatabase>
+#include <QMutex>
+#include <QSet>
+#include <QPainter>
+#include <QPainterPath>
+#include <QStandardPaths>
+#include <QSvgRenderer>
+#include <QTimer>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <optional>
+
+using namespace Qt::StringLiterals;
+
+namespace ShelfKit
+{
+namespace
+{
+namespace tk = shelf::tokens;
+
+// ---------------------------------------------------------------- data (shelfkit/icons/*.json, compiled in)
+struct Tile {
+    QString symbol, art;
+    QColor top, bottom, darkInk;
+    double scale = 0;
+    bool keepDark = false;
+};
+
+struct Map {
+    QHash<QString, QString> names;     // lower-case id / icon name / WM class -> Shelf name
+    QHash<QString, Tile> tiles;
+    QHash<QString, QString> folders;   // folder-<x> -> symbol
+    QHash<QString, Icons::DocType> docs;
+    QHash<QString, QString> docExt, docMime, docName;
+};
+
+QJsonObject readJson(const QString &file)
+{
+    QFile f(file);
+    return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject();
+}
+
+const Map &map()
+{
+    static const Map m = [] {
+        Map out;
+        const QJsonObject j = readJson(u":/shelfkit/icons/icon-map.json"_s);
+        const QJsonObject colors = j[u"colors"_s].toObject();
+        const QJsonObject names = j[u"names"_s].toObject();
+        for (auto it = names.begin(); it != names.end(); ++it)
+            out.names.insert(it.key(), it.value().toString());
+        const QJsonObject tiles = j[u"tiles"_s].toObject();
+        for (auto it = tiles.begin(); it != tiles.end(); ++it) {
+            const QJsonObject o = it.value().toObject();
+            const QJsonArray bg = o[u"bg"_s].isString() ? colors[o[u"bg"_s].toString()].toArray() : o[u"bg"_s].toArray();
+            Tile t{o[u"symbol"_s].toString(), o[u"art"_s].toString(), QColor(bg.at(0).toString()), QColor(bg.at(1).toString()),
+                   QColor(o[u"darkInk"_s].toString()), o[u"scale"_s].toDouble(tk::appIcon_tileSymbol), o[u"keepDark"_s].toBool()};
+            out.tiles.insert(it.key(), t);
+        }
+        const QJsonObject folders = j[u"folders"_s].toObject();
+        for (auto it = folders.begin(); it != folders.end(); ++it)
+            out.folders.insert(it.key(), it.value().toString());
+        const QJsonObject d = readJson(u":/shelfkit/icons/doc-types.json"_s);
+        for (const QJsonValue &v : d[u"types"_s].toArray()) {
+            const QJsonObject o = v.toObject();
+            Icons::DocType t;
+            t.id = o[u"id"_s].toString();
+            t.symbol = o[u"symbol"_s].toString();
+            t.art = o[u"art"_s].toString();
+            t.sheet = o[u"sheet"_s].toString();
+            t.tint = QColor(o[u"tint"_s].toString());
+            t.bare = o[u"bare"_s].toBool();
+            t.known = true;
+            out.docs.insert(t.id, t);
+            for (const QJsonValue &e : o[u"ext"_s].toArray())
+                if (!out.docExt.contains(e.toString()))
+                    out.docExt.insert(e.toString(), t.id);
+            for (const QJsonValue &e : o[u"mime"_s].toArray())
+                if (!out.docMime.contains(e.toString()))
+                    out.docMime.insert(e.toString(), t.id);
+        }
+        const QJsonObject dn = d[u"names"_s].toObject();
+        for (auto it = dn.begin(); it != dn.end(); ++it)
+            out.docName.insert(it.key(), it.value().toString());
+        return out;
+    }();
+    return m;
+}
+
+// ---------------------------------------------------------------- what is on disk (rescan() forgets it)
+struct Plan {                          // how a foreign icon is fitted to the macOS shape
+    enum Kind { Keep, Mask, Extend, Tint } kind = Keep;
+    QRectF art;                        // the drawn part, as fractions of the image
+    QColor top, bottom, darkTop, darkBottom;
+    bool invertDark = false;           // black glyph: drawn light on the dark background
+    double scale = 1;                  // of the body
+};
+
+struct Disk {
+    QHash<QString, QString> pack;                      // lower-case name -> <dir>/%1/<Name>.png
+    QHash<QString, QString> overrides;                 // the user's own <name>.png / .svg
+    QHash<QString, QStringList> themeDirs;             // theme -> its folders, largest first
+    QHash<QString, QString> themeFiles;                // icon name -> file ("" = none)
+    QHash<QString, Plan> plans;
+};
+QMutex s_mutex;                                        // guards s_disk
+std::optional<Disk> s_disk;
+
+const std::array<int, 7> kSizes{16, 32, 64, 128, 256, 512, 1024};
+
+QStringList packDirs()
+{
+    QStringList dirs;
+    if (const QString env = qEnvironmentVariable("SHELF_ICONS"); !env.isEmpty())
+        dirs << env;
+    if (QCoreApplication::instance())                  // a build tree or a private prefix: <bin>/../share
+        dirs << QDir::cleanPath(QCoreApplication::applicationDirPath() + u"/../share/shelf/icons"_s);
+    for (const QString &d : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation).mid(1))
+        dirs << d + u"/shelf/icons"_s;
+    dirs.removeDuplicates();
+    return dirs;
+}
+
+QString overrideDir()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/shelf/icons"_s;
+}
+
+Disk &disk()   // s_mutex held
+{
+    if (s_disk)
+        return *s_disk;
+    s_disk.emplace();
+    for (const QString &dir : packDirs()) {
+        const QStringList files = QDir(dir + u"/16"_s).entryList({u"*.png"_s}, QDir::Files);
+        for (const QString &f : files) {
+            const QString key = f.chopped(4).toLower();
+            if (!s_disk->pack.contains(key))
+                s_disk->pack.insert(key, dir + u"/%1/"_s + f);
+        }
+    }
+    const QSet<QString> shipped(s_disk->pack.keyBegin(), s_disk->pack.keyEnd());
+    // icons imported with shelf-assets into the user's Shelf theme, for a build without the pack
+    const QString theme = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/icons/Shelf/"_s;
+    for (const QString &f : QDir(theme + u"1024x1024/apps"_s).entryList({u"shelf-*.png"_s}, QDir::Files))
+        // (its Dark art only for icons the pack doesn't have: the two sets don't match)
+        if (const QString key = f.sliced(6).chopped(4).toLower(), light = key.endsWith(u"-dark") ? key.chopped(5) : key;
+            !shipped.contains(light) && !s_disk->pack.contains(key))
+            s_disk->pack.insert(key, theme + u"%1x%1/apps/"_s + f);
+    const QString drawn = AssetPaths::placeholdersDir() + u"/icons/"_s;   // tools/placeholders.py
+    for (const QString &f : QDir(drawn).entryList({u"*.png"_s}, QDir::Files))
+        if (const QString key = f.chopped(4).toLower(); !s_disk->pack.contains(key))
+            s_disk->pack.insert(key, drawn + f);
+    const QDir own(overrideDir());
+    for (const QString &f : own.entryList({u"*.png"_s, u"*.svg"_s}, QDir::Files))
+        s_disk->overrides.insert(f.chopped(4).toLower(), own.filePath(f));
+    return *s_disk;
+}
+
+QString packFile(const QString &name, int px)          // smallest size that is big enough
+{
+    QString pattern;
+    {
+        QMutexLocker lock(&s_mutex);
+        const Disk &d = disk();
+        if (const QString f = d.overrides.value(name.toLower()); !f.isEmpty())
+            return f;
+        pattern = d.pack.value(name.toLower());
+    }
+    if (pattern.isEmpty())
+        return {};
+    if (!pattern.contains(u"%1"))
+        return pattern;
+    QString best;                                      // small art isn't enlarged into the big folders
+    for (const int s : kSizes) {
+        const QString f = pattern.arg(s);
+        if (!QFileInfo::exists(f))
+            break;
+        best = f;
+        if (s >= px)
+            break;
+    }
+    return best;
+}
+
+bool shelfHas(const QString &name)
+{
+    if (map().tiles.contains(name) || map().folders.contains(name))
+        return true;
+    QMutexLocker lock(&s_mutex);
+    const Disk &d = disk();
+    return d.pack.contains(name.toLower()) || d.overrides.contains(name.toLower());
+}
+
+int sizeOf(const QString &dir)   // ".../128x128@2/apps" -> 256, scalable -> 1024
+{
+    int best = 0;
+    for (const QString &part : dir.split(u'/')) {
+        if (part.startsWith(u"scalable"))
+            best = std::max(best, 1024);
+        const QString digits = part.section(u'@', 0, 0).section(u'x', 0, 0);
+        bool ok = false;
+        const int n = digits.toInt(&ok);
+        if (ok)
+            best = std::max(best, n * std::max(1, part.section(u'@', 1, 1).section(u'x', 0, 0).toInt()));
+    }
+    return best;
+}
+
+// The folders of a theme in every data directory, biggest icons first.
+QStringList themeDirsOf(Disk &d, const QString &theme)
+{
+    auto it = d.themeDirs.constFind(theme);
+    if (it != d.themeDirs.constEnd())
+        return *it;
+    static const QSet<QString> contexts{u"apps"_s, u"devices"_s, u"places"_s, u"categories"_s, u"preferences"_s, u"status"_s,
+                                        u"mimetypes"_s, u"applets"_s, u"legacy"_s, u"emblems"_s};
+    QList<QPair<int, QString>> found;
+    for (const QString &base : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation)) {
+        const QString root = base + u"/icons/"_s + theme;
+        if (!QFileInfo::exists(root))
+            continue;
+        for (const QString &a : QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+            for (const QString &b : QDir(root + u'/' + a).entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+                if (contexts.contains(a) || contexts.contains(b))
+                    found.append({sizeOf(a + u'/' + b), root + u'/' + a + u'/' + b + u'/'});
+    }
+    std::stable_sort(found.begin(), found.end(), [](const auto &x, const auto &y) { return x.first > y.first; });
+    QStringList dirs;
+    for (const auto &[size, dir] : std::as_const(found))
+        if (!dir.contains(u"symbolic"_s))
+            dirs << dir;
+    d.themeDirs.insert(theme, dirs);
+    return dirs;
+}
+
+// The app's own art first (hicolor, pixmaps): the current theme's (Breeze's) drawing of it only if there is none.
+QString themeFile(const QString &name)
+{
+    if (name.isEmpty())
+        return {};
+    if (QFileInfo(name).isAbsolute())
+        return QFileInfo::exists(name) ? name : QString();
+    if (name.contains(u'/'))
+        return {};
+    QMutexLocker lock(&s_mutex);
+    Disk &d = disk();
+    if (auto it = d.themeFiles.constFind(name); it != d.themeFiles.constEnd())
+        return *it;
+    QString hit;
+    const auto search = [&](const QString &theme) {
+        QString png;
+        int pngSize = 0;
+        for (const QString &dir : themeDirsOf(d, theme)) {
+            if (pngSize >= 512)
+                break;
+            if (const QString svg = dir + name + u".svg"_s; QFileInfo::exists(svg) && QSvgRenderer(svg).isValid())
+                return svg;                            // vector: crisp at every size
+            if (const QString f = dir + name + u".png"_s; png.isEmpty() && QFileInfo::exists(f)) {
+                png = f;
+                pngSize = QImageReader(f).size().width();
+            }
+        }
+        return png;
+    };
+    hit = search(u"hicolor"_s);
+    if (hit.isEmpty())
+        for (const QString &base : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation))
+            for (const QLatin1String ext : {".svg"_L1, ".png"_L1, ".xpm"_L1, ""_L1})
+                if (const QString f = base + u"/pixmaps/"_s + name + ext; hit.isEmpty() && QFileInfo(f).isFile())
+                    hit = f;
+    for (const QString &theme : {QIcon::themeName(), u"breeze"_s, u"Adwaita"_s, u"AdwaitaLegacy"_s})
+        if (hit.isEmpty() && !theme.isEmpty() && theme != u"hicolor")
+            hit = search(theme);
+    d.themeFiles.insert(name, hit);
+    return hit;
+}
+
+// ---------------------------------------------------------------- drawing
+// macOS icon grid (1024): the body is 824 x 824 at an inset of 100.
+QRectF bodyRect(double s) { return QRectF(s * 100 / 1024, s * 100 / 1024, s * 824 / 1024, s * 824 / 1024); }
+
+// Apple's continuous corner, fitted to the outline macOS 27's own icons share.
+QPainterPath squircle(const QRectF &r)
+{
+    const double k = r.width() * tk::appIcon_corner;
+    const auto corner = [&](QPainterPath &p, QPointF o, QPointF u, QPointF v) {   // o: corner, u/v: unit vectors along the edges
+        const auto at = [&](double a, double b) { return o + u * (a * k) + v * (b * k); };
+        p.lineTo(at(0, 1.528665));
+        p.cubicTo(at(0, 1.088493), at(0, 0.868407), at(0.074911, 0.631494));
+        p.cubicTo(at(0.169060, 0.372824), at(0.372824, 0.169060), at(0.631494, 0.074911));
+        p.cubicTo(at(0.868407, 0), at(1.088493, 0), at(1.528665, 0));
+    };
+    QPainterPath p;
+    p.moveTo(r.left(), r.center().y());
+    corner(p, r.topLeft(), {1, 0}, {0, 1});
+    corner(p, r.topRight(), {0, 1}, {-1, 0});
+    corner(p, r.bottomRight(), {-1, 0}, {0, -1});
+    corner(p, r.bottomLeft(), {0, -1}, {1, 0});
+    p.closeSubpath();
+    return p;
+}
+
+QImage blank(int px)
+{
+    QImage img(px, px, QImage::Format_ARGB32_Premultiplied);
+    img.fill(Qt::transparent);
+    return img;
+}
+
+constexpr QPainter::RenderHints kSmooth = QPainter::Antialiasing | QPainter::SmoothPixmapTransform;
+
+// The soft drop shadow and the light rim of a macOS 27 icon around `paint`, which fills the body.
+template<typename F>
+QImage plate(int px, bool dark, F paint)
+{
+    QImage out = blank(px);
+    QPainter p(&out);
+    p.setRenderHints(kSmooth);
+    const QRectF body = bodyRect(px);
+    const double u = px / 1024.0;
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(0, 0, 0, 5));
+    for (double d = 22; d > 0; d -= 2.75)              // 86..953 px: Apple's shadow, 8 px down
+        p.drawPath(squircle(body.adjusted(-d * u, (8 - d) * u, d * u, (8 + d) * u)));
+    // the content is painted on its own layer and cut to the shape with an antialiased edge
+    QImage face = blank(px);
+    {
+        QPainter f(&face);
+        f.setRenderHints(kSmooth);
+        paint(f, body);
+        const double w = std::max(0.75, 7 * u);
+        QLinearGradient rim(body.topLeft(), body.bottomLeft());
+        const double a = dark ? 0.34 : 0.62;
+        rim.setColorAt(0, QColor::fromRgbF(1, 1, 1, float(a)));
+        rim.setColorAt(0.25, QColor::fromRgbF(1, 1, 1, float(a * 0.28)));
+        rim.setColorAt(0.75, QColor::fromRgbF(1, 1, 1, float(a * 0.22)));
+        rim.setColorAt(1, QColor::fromRgbF(1, 1, 1, float(a * 0.62)));
+        f.setCompositionMode(QPainter::CompositionMode_SourceAtop);
+        f.setBrush(Qt::NoBrush);
+        f.setPen(QPen(QBrush(rim), w));
+        f.drawPath(squircle(body));
+        QImage mask = blank(px);
+        {
+            QPainter m(&mask);
+            m.setRenderHints(kSmooth);
+            m.fillPath(squircle(body), Qt::black);
+        }
+        f.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+        f.drawImage(0, 0, mask);
+    }
+    p.drawImage(0, 0, face);
+    return out;
+}
+
+void fillBody(QPainter &p, const QRectF &body, const QColor &top, const QColor &bottom)
+{
+    QLinearGradient g(body.topLeft(), body.bottomLeft());
+    g.setColorAt(0, top);
+    g.setColorAt(1, bottom);
+    p.fillRect(body.adjusted(-2, -2, 2, 2), g);
+}
+
+const QColor kDarkTop(0x31, 0x31, 0x34), kDarkBottom(0x15, 0x15, 0x17);   // Apple's Dark icon style background
+
+// An SVG drawn into `where` (aspect kept); `currentColor` takes the ink.
+void drawSvg(QPainter &p, QByteArray svg, const QRectF &where, const QColor &ink)
+{
+    svg.replace("accent2Color", "currentColor").replace("accentColor", "currentColor");
+    svg.replace("currentColor", ink.name(QColor::HexRgb).toLatin1());
+    QSvgRenderer r(svg);
+    const QSizeF vb = r.viewBoxF().size();
+    if (vb.isEmpty())
+        return;
+    const QSizeF s = vb.scaled(where.size(), Qt::KeepAspectRatio);
+    p.save();
+    p.setOpacity(p.opacity() * ink.alphaF());
+    r.render(&p, QRectF(where.center() - QPointF(s.width() / 2, s.height() / 2), s));
+    p.restore();
+}
+
+QRectF centred(const QRectF &in, double fraction)
+{
+    const QSizeF s = in.size() * fraction;
+    return QRectF(in.center() - QPointF(s.width() / 2, s.height() / 2), s);
+}
+
+QImage drawTile(const Tile &t, int px, bool dark)
+{
+    const bool night = dark && !t.keepDark;
+    QByteArray svg;
+    if (t.art.isEmpty()) {
+        svg = SymbolProvider::symbolSvg(t.symbol);
+    } else {
+        QFile f(u":/shelfkit/icons/logos/"_s + t.art + u".svg"_s);
+        if (f.open(QIODevice::ReadOnly))
+            svg = f.readAll();
+    }
+    // Dark style: a white glyph on a colour becomes a coloured glyph on black. A glyph on black stays white.
+    QColor ink = Qt::white;
+    if (night)
+        ink = t.darkInk.isValid() ? t.darkInk : t.top.hsvSaturationF() > 0.25 ? t.top : QColor(0xf2, 0xf2, 0xf4);
+    return plate(px, dark, [&](QPainter &p, const QRectF &body) {
+        fillBody(p, body, night ? kDarkTop : t.top, night ? kDarkBottom : t.bottom);
+        drawSvg(p, svg, centred(body, t.scale), ink);
+    });
+}
+
+QImage drawLetter(const QString &name, int px, bool dark)
+{
+    // the last part of a reverse-DNS id, first letter
+    const QString tail = name.section(u'.', -1).isEmpty() ? name : name.section(u'.', -1);
+    QChar letter = u'?';
+    for (const QChar c : tail)
+        if (c.isLetterOrNumber()) { letter = c.toUpper(); break; }
+    uint h = 5381;   // not qHash: the colour must not change between runs
+    for (const QChar c : name.toLower())
+        h = h * 33 + c.unicode();
+    const QColor base = QColor::fromHsvF(float(h % 360) / 360.0f, 0.62f, 0.93f);
+    const QColor low = QColor::fromHsvF(base.hsvHueF(), 0.80f, 0.72f);
+    return plate(px, dark, [&](QPainter &p, const QRectF &body) {
+        fillBody(p, body, dark ? kDarkTop : base, dark ? kDarkBottom : low);
+        QFont f(u"SF Pro Rounded"_s);
+        f.setWeight(QFont::Bold);
+        f.setPixelSize(std::max(6, int(body.height() * 0.58)));
+        QPainterPath glyph;
+        glyph.addText(0, 0, f, QString(letter));
+        const QRectF b = glyph.boundingRect();
+        glyph.translate(body.center() - b.center());
+        p.fillPath(glyph, dark ? base : QColor(Qt::white));
+    });
+}
+
+QImage readImage(const QString &file, int px)
+{
+    if (file.endsWith(u".svg"_s, Qt::CaseInsensitive) || file.endsWith(u".svgz"_s, Qt::CaseInsensitive)) {
+        QSvgRenderer r(file);
+        QImage img = blank(px);
+        const QSizeF size = r.viewBoxF().isEmpty() ? QSizeF(r.defaultSize()) : r.viewBoxF().size();
+        if (!r.isValid() || size.isEmpty())
+            return {};
+        const QSizeF s = size.scaled(QSizeF(px, px), Qt::KeepAspectRatio);
+        QPainter p(&img);
+        p.setRenderHints(kSmooth);
+        r.render(&p, QRectF((px - s.width()) / 2, (px - s.height()) / 2, s.width(), s.height()));
+        return img;
+    }
+    QImageReader reader(file);
+    const QSize real = reader.size();
+    if (real.isValid() && std::max(real.width(), real.height()) > px)
+        reader.setScaledSize(real.scaled(px, px, Qt::KeepAspectRatio));
+    return reader.read().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+}
+
+struct Pixel { double r, g, b, a, lum, chroma; };
+Pixel pixel(const QImage &img, int x, int y)
+{
+    const QRgb c = qUnpremultiply(reinterpret_cast<const QRgb *>(img.constScanLine(y))[x]);
+    const double r = qRed(c) / 255.0, g = qGreen(c) / 255.0, b = qBlue(c) / 255.0;
+    return {r, g, b, qAlpha(c) / 255.0, 0.2126 * r + 0.7152 * g + 0.0722 * b, std::max({r, g, b}) - std::min({r, g, b})};
+}
+
+QColor mix(const QColor &a, const QColor &b, double t)
+{
+    return QColor::fromRgbF(float(a.redF() * (1 - t) + b.redF() * t), float(a.greenF() * (1 - t) + b.greenF() * t),
+                            float(a.blueF() * (1 - t) + b.blueF() * t));
+}
+
+// How to make an app's own icon a macOS one, from a look at its pixels.
+Plan planFor(const QString &file)
+{
+    const QImage img = readImage(file, 256);
+    Plan plan;
+    if (img.isNull())
+        return plan;
+    const int W = img.width(), H = img.height();
+    int x0 = W, y0 = H, x1 = -1, y1 = -1, solid = 0;
+    double lum = 0, chroma = 0, lumSq = 0;
+    std::array<double, 24> hues{};
+    double hueSum = 0;
+    for (int y = 0; y < H; ++y)
+        for (int x = 0; x < W; ++x) {
+            const Pixel q = pixel(img, x, y);
+            if (q.a <= 0.5)
+                continue;
+            x0 = std::min(x0, x); x1 = std::max(x1, x);
+            y0 = std::min(y0, y); y1 = std::max(y1, y);
+            ++solid;
+            lum += q.lum; lumSq += q.lum * q.lum; chroma += q.chroma;
+            if (q.chroma > 0.12) {
+                const float hue = QColor::fromRgbF(float(q.r), float(q.g), float(q.b)).hsvHueF();
+                hues[std::size_t(std::clamp(int(hue * 24), 0, 23))] += q.chroma;
+                hueSum += q.chroma;
+            }
+        }
+    if (solid < 16)
+        return plan;
+    lum /= solid;
+    chroma /= solid;
+    const double w = x1 - x0 + 1, h = y1 - y0 + 1;
+    plan.art = QRectF(double(x0) / W, double(y0) / H, w / W, h / H);
+    const double fill = solid / (w * h);
+    const bool square = std::abs(w - h) <= std::max(w, h) * 0.07;
+    const auto at = [&](double fx, double fy) {
+        return pixel(img, std::clamp(int(x0 + fx * (w - 1) + 0.5), 0, W - 1), std::clamp(int(y0 + fy * (h - 1) + 0.5), 0, H - 1));
+    };
+    const auto corners = [&](double d) { return std::array<double, 4>{at(d, d).a, at(1 - d, d).a, at(d, 1 - d).a, at(1 - d, 1 - d).a}; };
+    const auto all = [](const std::array<double, 4> &v, auto test) { return std::all_of(v.begin(), v.end(), test); };
+    const bool edges = at(0.5, 0.03).a > 0.8 && at(0.5, 0.97).a > 0.8 && at(0.03, 0.5).a > 0.8 && at(0.97, 0.5).a > 0.8;
+
+    // already a macOS shape: round corners like Apple's, filled up to the arc (a circle isn't)
+    if (square && edges && all(corners(0.04), [](double a) { return a < 0.4; }) && all(corners(0.12), [](double a) { return a > 0.8; })) {
+        plan.kind = Plan::Keep;
+        return plan;
+    }
+    // a square or a rounded rectangle: it becomes the body itself
+    if (square && fill > 0.90 && edges) {
+        plan.kind = Plan::Mask;
+        return plan;
+    }
+    // a disc or another solid badge with an even rim: the rim's colour carries on to the edge of the icon
+    if (square && fill > 0.74 && edges) {
+        double r = 0, g = 0, b = 0, rr = 0, n = 0;
+        std::array<double, 3> up{}, down{};
+        double nu = 0, nd = 0;
+        for (int i = 0; i < 72; ++i) {
+            const double a = i * M_PI / 36, c = std::cos(a), s = std::sin(a);
+            double t = 0.5;   // walk in from the outside to the first solid pixel, then a little further
+            while (t > 0.2 && at(0.5 + c * t, 0.5 + s * t).a < 0.95)
+                t -= 0.005;
+            const Pixel q = at(0.5 + c * (t - 0.035), 0.5 + s * (t - 0.035));
+            r += q.r; g += q.g; b += q.b; rr += q.r * q.r + q.g * q.g + q.b * q.b; ++n;
+            auto &side = s < 0 ? up : down;
+            (s < 0 ? nu : nd) += 1;
+            side[0] += q.r; side[1] += q.g; side[2] += q.b;
+        }
+        const double spread = std::sqrt(std::max(0.0, rr / n - (r * r + g * g + b * b) / (n * n)));
+        if (spread < 0.16) {
+            plan.kind = Plan::Extend;
+            plan.top = QColor::fromRgbF(float(up[0] / nu), float(up[1] / nu), float(up[2] / nu));
+            plan.bottom = QColor::fromRgbF(float(down[0] / nd), float(down[1] / nd), float(down[2] / nd));
+            plan.darkTop = plan.top;
+            plan.darkBottom = plan.bottom;
+            plan.scale = 0.96;
+            return plan;
+        }
+    }
+    // a free-standing logo: a background made from its main colour, light or dark, whichever it shows up on
+    plan.kind = Plan::Tint;
+    plan.scale = tk::appIcon_autoArt;
+    const double spreadLum = std::sqrt(std::max(0.0, lumSq / solid - lum * lum));
+    const bool grey = chroma < 0.09;
+    const auto peak = std::size_t(std::max_element(hues.begin(), hues.end()) - hues.begin());
+    const double share = hueSum > 0 ? (hues[peak] + hues[(peak + 1) % 24] + hues[(peak + 23) % 24]) / hueSum : 0;
+    if (grey || share < 0.45) {                        // black, white, metal or many colours: neutral
+        const bool light = lum > 0.72 && spreadLum < 0.22;
+        plan.top = light ? QColor(0x5a, 0x62, 0x6e) : QColor(0xff, 0xff, 0xff);
+        plan.bottom = light ? QColor(0x2c, 0x31, 0x3a) : QColor(0xe9, 0xe9, 0xee);
+        plan.darkTop = kDarkTop;
+        plan.darkBottom = kDarkBottom;
+        plan.invertDark = grey && lum < 0.35;
+        return plan;
+    }
+    const float hue = float((double(peak) + 0.5) / 24);
+    const QColor main = QColor::fromHsvF(hue, 0.75f, 0.90f);
+    const bool bright = lum > 0.68;                    // yellow, mint: only shows up on a deep background
+    plan.top = bright ? QColor::fromHsvF(hue, 0.55f, 0.46f) : mix(main, Qt::white, 0.92);
+    plan.bottom = bright ? QColor::fromHsvF(hue, 0.65f, 0.26f) : mix(main, Qt::white, 0.72);
+    plan.darkTop = mix(kDarkTop, main, 0.10);
+    plan.darkBottom = mix(kDarkBottom, main, 0.06);
+    return plan;
+}
+
+QImage lightened(QImage img)   // a black glyph for the dark background
+{
+    for (int y = 0; y < img.height(); ++y) {
+        QRgb *line = reinterpret_cast<QRgb *>(img.scanLine(y));
+        for (int x = 0; x < img.width(); ++x) {
+            const int a = qAlpha(line[x]);
+            line[x] = qRgba(a - qRed(line[x]) * 9 / 10, a - qGreen(line[x]) * 9 / 10, a - qBlue(line[x]) * 9 / 10, a);
+        }
+    }
+    return img;
+}
+
+QImage drawForeign(const QString &file, const Plan &plan, int px, bool dark)
+{
+    if (plan.art.isEmpty())
+        return {};
+    const double body = 824.0 / 1024 * px;
+    const double want = plan.scale * body;             // the drawn part's longer side, in pixels
+    const double part = std::max(plan.art.width(), plan.art.height());
+    QImage src = readImage(file, std::clamp(int(std::ceil(want / part)), 16, 2048));
+    if (src.isNull())
+        return {};
+    const QRectF art(plan.art.x() * src.width(), plan.art.y() * src.height(), plan.art.width() * src.width(),
+                     plan.art.height() * src.height());
+    if (plan.kind == Plan::Keep) {                     // onto the icon grid if it isn't there yet
+        if (std::abs(plan.art.width() - 824.0 / 1024) < 0.03 && src.width() == px && src.height() == px)
+            return src;
+        QImage out = blank(px);
+        QPainter p(&out);
+        p.setRenderHints(kSmooth);
+        p.drawImage(bodyRect(px), src, art);
+        return out;
+    }
+    if (dark && plan.invertDark)
+        src = lightened(src);
+    return plate(px, dark, [&](QPainter &p, const QRectF &b) {
+        if (plan.kind == Plan::Mask) {                 // enlarged copy below: its colours fill the corners it lacks
+            p.drawImage(centred(b, 1.35), src, art);
+            p.drawImage(centred(b, 1.02), src, art);
+            return;
+        }
+        fillBody(p, b, dark ? plan.darkTop : plan.top, dark ? plan.darkBottom : plan.bottom);
+        const QSizeF s = art.size().scaled(b.size() * plan.scale, Qt::KeepAspectRatio);
+        p.drawImage(QRectF(b.center() - QPointF(s.width() / 2, s.height() / 2), s), src, art);
+    });
+}
+
+Plan cachedPlan(const QString &file)
+{
+    {
+        QMutexLocker lock(&s_mutex);
+        if (auto it = disk().plans.constFind(file); it != disk().plans.constEnd())
+            return *it;
+    }
+    const Plan p = planFor(file);
+    QMutexLocker lock(&s_mutex);
+    disk().plans.insert(file, p);
+    return p;
+}
+
+// Pack art cropped to its edges: macOS draws a folder inset on the icon canvas, like the Trash.
+bool isEdgeToEdge(const QString &name) { return name == u"folder" || name.startsWith(u"folder-") || name == u"downloads-stack"; }
+
+QImage inset(const QImage &img, int px, double fraction)
+{
+    QImage out = blank(px);
+    QPainter p(&out);
+    p.setRenderHints(kSmooth);
+    const QSizeF s = QSizeF(img.size()).scaled(QSizeF(px, px) * fraction, Qt::KeepAspectRatio);
+    p.drawImage(QRectF((px - s.width()) / 2, (px - s.height()) / 2, s.width(), s.height()), img);
+    return out;
+}
+
+QImage squareImage(const QImage &img, int px)
+{
+    return img.isNull() || (img.width() == px && img.height() == px) ? img : inset(img, px, 1);
+}
+
+// A symbol pressed into the folder's front, like macOS's Documents or Downloads folder.
+QImage drawFolder(const QString &symbol, int px, bool dark)
+{
+    QImage out = squareImage(readImage(packFile(dark && !packFile(u"folder-dark"_s, px).isEmpty() ? u"folder-dark"_s : u"folder"_s, px), px), px);
+    if (out.isNull())
+        return out;
+    const QByteArray svg = SymbolProvider::symbolSvg(symbol);
+    const double s = px * tk::appIcon_folderSymbol * 1.25;   // symbols fill 1 / 1.25 of their box
+    const QRectF where((px - s) / 2, px * (0.5 + tk::appIcon_folderSymbolDrop) - s / 2, s, s);
+    QPainter p(&out);
+    p.setRenderHints(kSmooth);
+    const double lip = std::max(0.5, px / 256.0);
+    if (px >= 48)
+        drawSvg(p, svg, where.translated(0, lip), QColor(255, 255, 255, 80));
+    drawSvg(p, svg, where, QColor(0x0b, 0x5c, 0x8e, 128));
+    return out;
+}
+} // namespace
+
+// ---------------------------------------------------------------- names
+QString Icons::canonical(const QString &name)
+{
+    QString n = name;
+    if (n.endsWith(u".desktop"_s))
+        n.chop(8);
+    return map().names.value(n.toLower(), n);
+}
+
+QString Icons::forApp(const QString &desktopId, const QString &icon, const QString &wmClass)
+{
+    const auto known = [](const QString &n) -> QString {
+        if (n.isEmpty() || n.startsWith(u'/'))
+            return {};
+        const QString c = canonical(n);
+        return shelfHas(c) ? c : QString();
+    };
+    for (const QString &n : {desktopId, icon, wmClass})
+        if (const QString c = known(n); !c.isEmpty())
+            return c;
+    return icon.isEmpty() ? desktopId : icon;
+}
+
+QString Icons::forDesktopFile(const QString &path)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+        return {};
+    QString icon, wmClass;
+    bool entry = false;
+    while (!f.atEnd()) {
+        const QString line = QString::fromUtf8(f.readLine(4096)).trimmed();
+        if (line.startsWith(u'['))
+            entry = line == u"[Desktop Entry]";
+        else if (entry && line.startsWith(u"Icon="))
+            icon = line.sliced(5).trimmed();
+        else if (entry && line.startsWith(u"StartupWMClass="))
+            wmClass = line.sliced(15).trimmed();
+    }
+    return forApp(QFileInfo(path).completeBaseName(), icon, wmClass);
+}
+
+QString Icons::forFolder(const QString &path, const QString &iconName)
+{
+    static const QHash<QString, QString> places = [] {
+        QHash<QString, QString> t;
+        const auto add = [&t](const QString &p, const QString &icon) {
+            const QString c = QDir::cleanPath(p);
+            if (!p.isEmpty() && !t.contains(c))
+                t.insert(c, icon);
+        };
+        const QString home = QDir::homePath();
+        add(home, u"folder-home"_s);
+        const std::pair<QStandardPaths::StandardLocation, QString> user[] = {
+            {QStandardPaths::DesktopLocation, u"folder-desktop"_s}, {QStandardPaths::DocumentsLocation, u"folder-documents"_s},
+            {QStandardPaths::DownloadLocation, u"folder-downloads"_s}, {QStandardPaths::MusicLocation, u"folder-music"_s},
+            {QStandardPaths::PicturesLocation, u"folder-pictures"_s}, {QStandardPaths::MoviesLocation, u"folder-videos"_s},
+            {QStandardPaths::PublicShareLocation, u"folder-public"_s}, {QStandardPaths::TemplatesLocation, u"folder-templates"_s}};
+        for (const auto &[where, icon] : user)
+            add(QStandardPaths::writableLocation(where), icon);
+        add(QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) + u"/Screenshots"_s, u"folder-screenshots"_s);
+        for (const QString &d : QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation))
+            add(d, u"folder-applications"_s);
+        const std::pair<const char *, const char *> rest[] = {
+            {"~/Applications", "applications"}, {"~/Games", "games"}, {"~/Projects", "projects"}, {"~/Developer", "projects"},
+            {"~/.config", "system"}, {"~/.local/share", "library"}, {"~/.local", "library"}, {"~/.local/bin", "programs"},
+            {"~/bin", "programs"}, {"~/.local/share/fonts", "fonts"}, {"~/.fonts", "fonts"}, {"~/.local/share/Trash/files", "trash"},
+            {"~/.cache", "temporary"}, {"/home", "users"}, {"/etc", "system"}, {"/boot", "system"}, {"/efi", "system"}, {"/sys", "system"},
+            {"/proc", "system"}, {"/dev", "drives"}, {"/usr", "library"}, {"/usr/lib", "library"}, {"/lib", "library"}, {"/lib64", "library"},
+            {"/var", "library"}, {"/usr/share", "library"}, {"/usr/bin", "programs"}, {"/bin", "programs"}, {"/sbin", "programs"},
+            {"/usr/local/bin", "programs"}, {"/usr/share/fonts", "fonts"}, {"/opt", "applications"}, {"/tmp", "temporary"},
+            {"/var/tmp", "temporary"}, {"/var/log", "logs"}, {"/mnt", "drives"}, {"/media", "drives"}, {"/run/media", "drives"},
+            {"/root", "locked"}, {"/srv", "network"}};
+        for (const auto &[p, icon] : rest)
+            add(QString::fromLatin1(p).replace(u'~', home), u"folder-"_s + QString::fromLatin1(icon));
+        t.insert(u"/"_s, u"drive-internal"_s);
+        return t;
+    }();
+    if (!path.isEmpty()) {
+        const QString p = QDir::cleanPath(path);
+        if (const QString hit = places.value(p); !hit.isEmpty())
+            return hit;
+        if (p.startsWith(u"/run/media/"_s) && p.count(u'/') == 4)   // /run/media/<user>/<disk>
+            return u"drive-external"_s;
+    }
+    if (!iconName.isEmpty())
+        if (const QString c = canonical(iconName); shelfHas(c))
+            return c;
+    return u"folder"_s;
+}
+
+Icons::Look Icons::look(const QString &name, bool dark)
+{
+    const QString c = canonical(name);
+    Look l;
+    l.name = c;
+    QString file = dark ? packFile(c + u"-dark"_s, 1024) : QString();
+    if (file.isEmpty())
+        file = packFile(c, 1024);
+    if (!file.isEmpty()) {
+        l.source = Source::Pack;
+        l.file = file;
+        l.pixels = file.endsWith(u".svg") ? 0 : QImageReader(file).size().width();
+        return l;
+    }
+    if (const auto t = map().tiles.constFind(c); t != map().tiles.constEnd()) {
+        const bool there = t->art.isEmpty() ? !SymbolProvider::symbolSvg(t->symbol).isEmpty() : QFile::exists(u":/shelfkit/icons/logos/"_s + t->art + u".svg"_s);
+        l.source = there ? Source::Tile : Source::Letter;
+        return l;
+    }
+    if (const auto f = map().folders.constFind(c); f != map().folders.constEnd()) {
+        l.source = SymbolProvider::symbolSvg(*f).isEmpty() ? Source::Letter : Source::Folder;
+        return l;
+    }
+    file = themeFile(c);
+    if (file.isEmpty())
+        return l;
+    l.source = Source::Theme;
+    l.file = file;
+    const Plan plan = cachedPlan(file);
+    static const char *const names[] = {"kept", "masked", "extended", "tinted"};
+    l.treatment = QString::fromLatin1(names[plan.kind]);
+    if (!file.endsWith(u".svg"))
+        l.pixels = QImageReader(file).size().width();
+    return l;
+}
+
+QImage Icons::render(const QString &name, int px, bool dark, bool fullCell)
+{
+    if (name.startsWith(u"document:"))                 // AssetPaths.docIconName()
+        return renderDoc(name.sliced(9), px);
+    const QString c = canonical(name);
+    QString file = dark ? packFile(c + u"-dark"_s, px) : QString();
+    if (file.isEmpty())
+        file = packFile(c, px);
+    QImage img;
+    if (!file.isEmpty()) {
+        img = readImage(file, px);
+        if (!img.isNull() && !fullCell && isEdgeToEdge(c))
+            img = inset(img, px, tk::appIcon_fullBleedArt);
+    } else if (const auto t = map().tiles.constFind(c); t != map().tiles.constEnd()) {
+        img = drawTile(*t, px, dark);
+    } else if (const auto f = map().folders.constFind(c); f != map().folders.constEnd()) {
+        img = drawFolder(*f, px, dark);
+        if (!img.isNull() && !fullCell)
+            img = inset(img, px, tk::appIcon_fullBleedArt);
+    }
+    if (img.isNull())
+        if (file = themeFile(c); !file.isEmpty())
+            img = drawForeign(file, cachedPlan(file), px, dark);
+    if (img.isNull())
+        img = drawLetter(QFileInfo(c).isAbsolute() ? QFileInfo(c).completeBaseName() : c, px, dark);
+    return squareImage(img, px).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+}
+
+void Icons::rescan()
+{
+    QMutexLocker lock(&s_mutex);
+    s_disk.reset();
+}
+
+// ---------------------------------------------------------------- documents
+Icons::DocType Icons::docType(const QString &fileName, const QString &mime)
+{
+    const Map &m = map();
+    const QString name = fileName.section(u'/', -1).toLower();
+    if (const QString t = m.docName.value(name); !t.isEmpty())
+        return m.docs.value(t);
+    // "backup.tar.gz": the longest ending that is known
+    for (qsizetype dot = name.indexOf(u'.', 1); dot > 0; dot = name.indexOf(u'.', dot + 1))
+        if (const QString t = m.docExt.value(name.mid(dot + 1)); !t.isEmpty())
+            return m.docs.value(t);
+    const auto byMime = [&](const QString &x) {
+        QString t = m.docMime.value(x);
+        return t.isEmpty() ? m.docMime.value(x.section(u'/', 0, 0) + u"/*"_s) : t;
+    };
+    if (!mime.isEmpty() && mime != u"application/octet-stream") {
+        if (const QString t = byMime(mime); !t.isEmpty())
+            return m.docs.value(t);
+        static const QMimeDatabase db;
+        const QMimeType type = db.mimeTypeForName(mime);
+        for (const QString &parent : type.allAncestors())
+            if (const QString t = parent == u"application/octet-stream" ? QString() : byMime(parent); !t.isEmpty())
+                return m.docs.value(t);
+        if (mime.startsWith(u"text/"))
+            return m.docs.value(u"text"_s);
+    }
+    DocType generic = m.docs.value(u"empty"_s);
+    generic.known = false;
+    return generic;
+}
+
+QString Icons::docLabel(const QString &fileName, const DocType &type)
+{
+    if (type.bare)
+        return {};
+    const QString name = fileName.section(u'/', -1);
+    const qsizetype dot = name.lastIndexOf(u'.');
+    if (dot <= 0 || dot == name.size() - 1 || name.size() - dot > 9)
+        return {};
+    const QString ext = name.mid(dot + 1);
+    return std::all_of(ext.begin(), ext.end(), [](QChar c) { return c.isLetterOrNumber(); }) ? ext.toUpper().left(8) : QString();
+}
+
+QString Icons::docKey(const QString &fileName, const QString &mime, bool label)
+{
+    const DocType t = docType(fileName, mime);
+    return t.id + u'/' + (label ? docLabel(fileName, t) : QString());
+}
+
+QImage Icons::renderDoc(const QString &key, int px)
+{
+    const DocType t = map().docs.value(key.section(u'/', 0, 0), map().docs.value(u"empty"_s));
+    const QString label = key.section(u'/', 1);
+    if (t.bare)
+        return render(t.art, px);
+    QImage img = blank(px);
+    QPainter p(&img);
+    p.setRenderHints(kSmooth);
+    const double s = px, h = s * tk::docIcon_height, w = h * tk::docIcon_aspect, f = w * tk::docIcon_fold, r = w * tk::docIcon_corner;
+    const QRectF box((s - w) / 2, (s - h) / 2, w, h);
+    const bool night = t.sheet == u"dark";
+    QPainterPath sheet;
+    sheet.moveTo(box.left() + r, box.top());
+    sheet.lineTo(box.right() - f, box.top());
+    sheet.lineTo(box.right(), box.top() + f);
+    sheet.lineTo(box.right(), box.bottom() - r);
+    sheet.quadTo(box.right(), box.bottom(), box.right() - r, box.bottom());
+    sheet.lineTo(box.left() + r, box.bottom());
+    sheet.quadTo(box.left(), box.bottom(), box.left(), box.bottom() - r);
+    sheet.lineTo(box.left(), box.top() + r);
+    sheet.quadTo(box.left(), box.top(), box.left() + r, box.top());
+    sheet.closeSubpath();
+    const double u = s / 1024;
+    if (px >= 32)
+        for (double d = 18; d > 0; d -= 4.5) {         // soft shadow: a wider outline per step, lower
+            QPen pen(QColor(0, 0, 0, 10), 2 * d * u, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+            p.strokePath(sheet.translated(0, 7 * u), pen);
+        }
+    QLinearGradient g(box.topLeft(), box.bottomLeft());
+    g.setColorAt(0, night ? QColor(0x46, 0x46, 0x4a) : QColor(0xff, 0xff, 0xff));
+    g.setColorAt(1, night ? QColor(0x1f, 0x1f, 0x22) : QColor(0xee, 0xee, 0xf0));
+    p.setBrush(g);
+    p.setPen(QPen(night ? QColor(0, 0, 0, 90) : QColor(0, 0, 0, 46), std::max(0.6, 5 * u)));
+    p.drawPath(sheet);
+    // the turned-down corner, with the shadow it throws on the sheet
+    QPainterPath fold;
+    fold.moveTo(box.right() - f, box.top());
+    fold.lineTo(box.right() - f, box.top() + f - r);
+    fold.quadTo(box.right() - f, box.top() + f, box.right() - f + r, box.top() + f);
+    fold.lineTo(box.right(), box.top() + f);
+    fold.closeSubpath();
+    QLinearGradient fg(QPointF(box.right() - f, box.top() + f), QPointF(box.right() - f / 2, box.top() + f / 2));
+    fg.setColorAt(0, night ? QColor(0x78, 0x78, 0x7e) : QColor(0xff, 0xff, 0xff));
+    fg.setColorAt(1, night ? QColor(0x55, 0x55, 0x5a) : QColor(0xe2, 0xe2, 0xe6));
+    if (px >= 32) {
+        p.save();
+        p.setClipPath(sheet);
+        p.fillPath(fold.translated(-8 * u, 12 * u), QColor(0, 0, 0, 22));
+        p.restore();
+    }
+    p.setBrush(fg);
+    p.drawPath(fold);
+    // the type: its symbol (or a picture, e.g. the disk of a disk image), then the extension
+    const bool named = !label.isEmpty();
+    const double size = w * (t.art.isEmpty() ? tk::docIcon_symbol : tk::docIcon_art) * 1.25;
+    const QPointF c(box.center().x(), box.top() + h * (named ? tk::docIcon_symbolY : tk::docIcon_symbolYAlone));
+    const QRectF where(c.x() - size / 2, c.y() - size / 2, size, size);
+    if (t.art.isEmpty())
+        drawSvg(p, SymbolProvider::symbolSvg(t.symbol), where, t.tint);
+    else
+        p.drawImage(where, render(t.art, std::max(16, int(std::ceil(size)))));
+    if (named) {
+        QFont font(u"SF Pro Text"_s);
+        font.setWeight(QFont::Bold);
+        const double full = h * tk::docIcon_label;
+        font.setPixelSize(100);
+        QPainterPath text;
+        text.addText(0, 0, font, label);
+        const QRectF tb = text.boundingRect();
+        const double k = std::min(full / 71.0, w * 0.80 / std::max(1.0, tb.width()));   // cap height 0.71 em
+        QTransform m;
+        m.translate(box.center().x() - tb.center().x() * k, box.top() + h * tk::docIcon_labelY);
+        m.scale(k, k);
+        p.fillPath(m.map(text), night ? QColor(0xd0, 0xd0, 0xd4) : mix(t.tint, QColor(0x3c, 0x3c, 0x43), 0.18));
+    }
+    return img;
+}
+
+// ---------------------------------------------------------------- live updates
+IconWatcher *IconWatcher::instance()
+{
+    static IconWatcher *w = [] {
+        auto *x = new IconWatcher(nullptr);
+        if (QCoreApplication::instance() && x->thread() != QCoreApplication::instance()->thread())
+            x->moveToThread(QCoreApplication::instance()->thread());
+        return x;
+    }();
+    return w;
+}
+
+IconWatcher::IconWatcher(QObject *parent)
+    : QObject(parent), m_watch(new QFileSystemWatcher(this)), m_settle(new QTimer(this))
+{
+    m_settle->setSingleShot(true);
+    m_settle->setInterval(1500);                       // after AppsModel's own second: a package's files are all there
+    connect(m_watch, &QFileSystemWatcher::directoryChanged, m_settle, qOverload<>(&QTimer::start));
+    connect(m_settle, &QTimer::timeout, this, [this] {
+        follow();
+        Icons::rescan();
+        ++m_revision;
+        Q_EMIT changed();
+    });
+    follow();
+}
+
+void IconWatcher::touch()
+{
+    m_settle->start();
+}
+
+void IconWatcher::follow()
+{
+    QStringList dirs = packDirs();
+    dirs << overrideDir() << QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);
+    for (const QString &d : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation))
+        dirs << d + u"/icons/hicolor"_s << d + u"/icons/hicolor/scalable/apps"_s << d + u"/icons/hicolor/256x256/apps"_s
+             << d + u"/icons/hicolor/128x128/apps"_s << d + u"/icons/hicolor/48x48/apps"_s << d + u"/pixmaps"_s;
+    const QStringList now = m_watch->directories();
+    for (const QString &d : std::as_const(dirs))
+        if (QFileInfo::exists(d) && !now.contains(d))
+            m_watch->addPath(d);
+}
+
+} // namespace ShelfKit

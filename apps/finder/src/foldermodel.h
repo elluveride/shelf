@@ -37,7 +37,7 @@ public:
     enum Role {
         NameRole = Qt::UserRole + 1, UrlRole, PathRole, IsDirRole, SizeRole, SizeTextRole, ModifiedRole,
         ModifiedTextRole, KindRole, MimeRole, IconNameRole, ThumbableRole, DepthRole, ExpandedRole, AppIdRole,
-        AppIconRole, HiddenRole, ExtensionRole, TargetUrlRole
+        AppIconRole, HiddenRole, ExtensionRole, TargetUrlRole, IsLinkRole
     };
     Q_ENUM(Role)
 
@@ -104,7 +104,8 @@ private:
         std::optional<QCollatorSortKey> key;
         int depth = 0;
         bool expanded = false;
-        QString appId, appIcon;   // applications:/ entries
+        QString appId;             // applications:/ entries
+        mutable QString appIcon;   // their icon; for a .desktop file its app's, read when first shown
         mutable QString kind;     // lazily filled
     };
     Entry makeEntry(const KFileItem &item, int depth) const;
