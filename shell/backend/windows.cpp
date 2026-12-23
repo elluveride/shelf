@@ -4,6 +4,7 @@
 #include "menukind.h"
 #include "windoworder.h"
 
+#include <QScreen>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
@@ -84,6 +85,11 @@ void PlasmaWindow::org_kde_plasma_window_initial_state()
 {
     ready = true;
     m_tracker->windowChanged(this);
+}
+void PlasmaWindow::org_kde_plasma_window_geometry(int32_t x, int32_t y, uint32_t width, uint32_t height)
+{
+    geometry = QRect(x, y, int(width), int(height));
+    m_tracker->windowMoved(this);
 }
 void PlasmaWindow::org_kde_plasma_window_unmapped()
 {
@@ -487,8 +493,27 @@ QVariantList WindowTracker::allWindows() const
     QVariantList out;
     for (PlasmaWindow *w : m_windows)
         out << QVariantMap{{QStringLiteral("uuid"), w->uuid}, {QStringLiteral("appId"), w->appId},
-                           {QStringLiteral("title"), w->title}, {QStringLiteral("minimized"), w->isMinimized()}};
+                           {QStringLiteral("title"), w->title}, {QStringLiteral("minimized"), w->isMinimized()},
+                           {QStringLiteral("screen"), w->screen}};
     return out;
+}
+
+void WindowTracker::windowMoved(PlasmaWindow *w)
+{
+    QString best;
+    qint64 most = 0;
+    const auto screens = QGuiApplication::screens();
+    for (const QScreen *s : screens) {
+        const QRect r = s->geometry() & w->geometry;
+        if (const qint64 area = r.isEmpty() ? 0 : qint64(r.width()) * r.height(); area > most) {
+            most = area;
+            best = s->name();
+        }
+    }
+    if (best.isEmpty() || best == w->screen)
+        return;
+    w->screen = best;
+    Q_EMIT windowScreensChanged();
 }
 
 void WindowTracker::setMinimizedGeometry(const QString &uuid, QWindow *panel, const QRectF &rect)
@@ -505,6 +530,12 @@ void WindowTracker::setMinimizedGeometry(const QString &uuid, QWindow *panel, co
             continue;
         if (w->minimizedGeometry == r && w->minimizedSurface == surface)
             return;
+        if (w->minimizedPanel && w->minimizedPanel != panel) {   // the window changed screens: the other Dock lets go
+            auto *old = w->minimizedPanel->nativeInterface<QNativeInterface::Private::QWaylandWindow>();
+            if (::wl_surface *s = old ? old->surface() : nullptr)
+                w->unset_minimized_geometry(s);
+        }
+        w->minimizedPanel = panel;
         w->minimizedGeometry = r;
         w->minimizedSurface = surface;
         if (r.isEmpty())
