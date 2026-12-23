@@ -45,6 +45,7 @@ qt_add_qml_module(shelf-shell
         backend/launcherentries.h backend/launcherentries.cpp
         backend/desktopfiles.h backend/desktopfiles.cpp
         backend/surfacememory.h backend/surfacememory.cpp
+        backend/sharedfonts.h backend/sharedfonts.cpp backend/glcontexts.h backend/glcontexts.cpp
         backend/wallpaperprovider.h backend/wallpaperprovider.cpp
         backend/minuteclock.h backend/minuteclock.cpp
         backend/nightlight.h backend/nightlight.cpp
@@ -85,6 +86,12 @@ qt_add_qml_module(shelf-shell
 set_source_files_properties(tests/data/open-meteo-forecast-phoenix.json PROPERTIES QT_RESOURCE_ALIAS weather-demo.json)
 qt_add_resources(shelf-shell weather_demo PREFIX /shelf FILES tests/data/open-meteo-forecast-phoenix.json)
 target_link_libraries(shelf-shell PRIVATE KF6::GuiAddons)
+# sharedfonts.cpp and glcontexts.cpp stand in front of these two: the libraries Qt uses must find them in the executable
+find_package(Freetype REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(EGL REQUIRED IMPORTED_TARGET egl)
+target_link_libraries(shelf-shell PRIVATE Freetype::Freetype PkgConfig::EGL ${CMAKE_DL_LIBS})
+target_link_options(shelf-shell PRIVATE LINKER:--export-dynamic-symbol=FT_New_Face LINKER:--export-dynamic-symbol=eglCreateContext)
 enable_language(C)   # wayland-scanner's private-code is C
 find_package(Qt6 REQUIRED COMPONENTS WaylandClient WaylandClientPrivate)
 find_package(PlasmaWaylandProtocols REQUIRED)
@@ -110,6 +117,11 @@ install(FILES org.shelf.shell.desktop DESTINATION ${KDE_INSTALL_APPDIR})
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     add_executable(tst_apps tests/tst_apps.cpp backend/apps.cpp)
+    add_executable(tst_sharedfonts tests/tst_sharedfonts.cpp backend/sharedfonts.cpp)
+    target_include_directories(tst_sharedfonts PRIVATE backend)
+    set_target_properties(tst_sharedfonts PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_sharedfonts PRIVATE Qt6::Test Freetype::Freetype ${CMAKE_DL_LIBS})
+    add_test(NAME shell-sharedfonts COMMAND tst_sharedfonts)
     add_executable(tst_controldetails tests/tst_controldetails.cpp backend/controldetails.cpp backend/wifijoin.cpp
                    backend/bluetooth.cpp)
     target_include_directories(tst_controldetails PRIVATE backend ${SHELF_GEN_DIR}/cpp)

@@ -24,6 +24,13 @@ unset WAYLAND_DISPLAY DISPLAY
 [ -d "$HOME/.config/fontconfig" ] && cp -r "$HOME/.config/fontconfig" "$OUT/config/"
 . "$(dirname "$(realpath "$0")")/own-home.sh"   # HOME and XDG dirs under OUT
 printf 'XDG_DESKTOP_DIR="%s"\n' "$OUT/desktop" > "$OUT/config/user-dirs.dirs"
+if [ "${PERF_REAL:-0}" = 1 ]; then   # the developer's own desktop: settings, widgets, wallpaper, desktop files (copies)
+  cp "$SHELF_REAL_HOME"/.config/shelf/{shell.conf,widgets.json,desktop-icons.json,weather.json} "$OUT/config/shelf/" 2>/dev/null
+  mkdir -p "$OUT/cache/shelf" && cp "$SHELF_REAL_HOME/.cache/shelf/weather.json" "$OUT/cache/shelf/" 2>/dev/null
+  export SHELF_ASSETS="${SHELF_ASSETS:-$SHELF_REAL_HOME/.local/share/shelf/apple-assets}" SHELF_SESSION=1
+  _desk=$(HOME=$SHELF_REAL_HOME XDG_CONFIG_HOME=$SHELF_REAL_HOME/.config xdg-user-dir DESKTOP 2>/dev/null)
+  [ -d "$_desk" ] && find "$_desk" -maxdepth 1 -type f -size -20M -exec cp {} "$OUT/desktop/" \;
+fi
 [ -n "${PERF_CONFIG:-}" ] && cp "$PERF_CONFIG"/{shell.conf,widgets.json} "$OUT/config/shelf/" 2>/dev/null
 printf '[Plugins]\nblurEnabled=false\nshelf-glassEnabled=true\noverviewEnabled=false\n' > "$OUT/config/kwinrc"
 export KWIN_EFFECTS_FORCE_ANIMATIONS=1 SHELF_DEV_INPUT=1

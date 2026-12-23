@@ -12,6 +12,7 @@ PANELS = {"spotlight": "shelf-spotlight", "spotlight:cal": "shelf-spotlight", "c
           "stack:downloads": "shelf-stack", "hud": "shelf-hud", "write:Hello": "shelf-write",
           "widgets-edit": "shelf-wgallery", "widgets-config:weather": "shelf-weditor", "forcequit": "shelf-session",
           "about:org.shelf.finder": "About", "empty-trash": "shelf-session", "select": "shelf-screenshot", "notify": "shelf-banner"}
+LIGHT = ["menu:apple", "spotlight", "cc"]
 bus = Gio.bus_get_sync(Gio.BusType.SESSION)
 loop = GLib.MainContext.default()
 seen = []   # (monotonic time, title) of every window KWin added
@@ -45,13 +46,16 @@ def watch_windows():
     call("org.kde.KWin", f"/Scripting/Script{n}", "org.kde.kwin.Script", "run")
 
 
-GROUPS = [("heap", lambda n: n == "[heap]" or n.startswith("[anon") or n == ""), ("QML/JS heap", lambda n: "QtQml" in n),
+GROUPS = [("brk heap", lambda n: n == "[heap]"), ("anon", lambda n: n.startswith("[anon") or n == ""), ("QML/JS heap", lambda n: "QtQml" in n),
           ("GPU driver", lambda n: "gallium" in n or "LLVM" in n or "vulkan" in n or "/dev/dri" in n or "libdrm" in n),
           ("fonts", lambda n: n.endswith((".otf", ".ttf", ".ttc", ".woff2", ".pfb"))),
           ("shelf code", lambda n: "shelf" in n), ("Qt/KDE code", lambda n: "Qt6" in n or "KF6" in n or "/qt6/" in n)]
 
 
-def memory():
+def memory(tag=None):
+    if tag:   # kept for smaps-diff.py
+        open(f"{OUT}/smaps-{tag}", "w").write(open(f"/proc/{PID}/smaps").read())
+    names = collections.Counter(n for n, _, _ in tasks().values())
     roll = {k: int(v) for k, v in re.findall(r"^(\w+):\s+(\d+) kB", open(f"/proc/{PID}/smaps_rollup").read(), re.M)}
     by, cur = collections.Counter(), "other"
     for line in open(f"/proc/{PID}/smaps"):
@@ -76,6 +80,7 @@ def memory():
     mb = lambda kb: round(kb / 1024, 1)
     return {"rss": mb(roll["Rss"]), "pss": mb(roll["Pss"]), "private_dirty": mb(roll["Private_Dirty"]),
             "anon_huge": mb(roll["AnonHugePages"]), "shared_clean": mb(roll["Shared_Clean"]), "gpu": mb(gpu), "threads": threads,
+            "render_threads": names["QSGRenderThread"], "gl_contexts": names["shelf-sh:gdrv0"], "glthreads": names["shelf-shel:gl0"],
             "malloc_used": mb((st["used"] + st["mmapped"]) / 1024), "malloc_free": mb(st["free"] / 1024),
             "windows": st["windows"], "items": st["items"], "objects": st["objects"], **{f"pss {k}": mb(v) for k, v in by.items()}}
 
@@ -134,12 +139,19 @@ def main():
             time.sleep(0.1)
     watch_windows()
     if "mem" in MODES:   # just the fresh desktop, for quick A/B runs
-        spin(15)
-        res["fresh"] = memory()
-        open(f"{OUT}/smaps", "w").write(open(f"/proc/{PID}/smaps").read())
-    if "idle" in MODES:
+        spin(20)
+        res["fresh"] = memory("fresh")
+        for w in LIGHT:   # what somebody has opened a few minutes after logging in
+            open_panel(w)
+        spin(20)
+        res["light"] = memory("light")
+        for w in PANELS:
+            open_panel(w)
+        spin(5)
+        res["used"] = memory("used")
+    if "idle" in MODES and "mem" not in MODES:
         spin(25)
-        res["fresh"] = memory()
+        res["fresh"] = memory("fresh")
         res["idle"] = wakeups(IDLE_S)
     if "prof" in MODES:   # with a sampling profiler preloaded (PERF_SHELL_ENV): dump fresh, after idling, after every panel
         spin(20); os.kill(PID, 12); spin(3); spin(IDLE_S); os.kill(PID, 12); spin(3)
@@ -165,18 +177,18 @@ def main():
     if "idle" in MODES or "open" in MODES:
         first = {w: open_panel(w) for w in PANELS}
         spin(2)
-        res["used"] = memory()
+        res["used"] = memory("used")
         if "open" in MODES:
             again = {w: [open_panel(w) for _ in range(5)] for w in PANELS}
             spin(75)   # past the time a closed panel is kept
             cold = {w: open_panel(w) for w in PANELS}
             res["open"] = {w: {"first": first[w], "again": statistics.median([x for x in again[w] if x is not None] or [-1]), "cold": cold[w]} for w in PANELS}
         spin(75)
-        res["settled"] = memory()
+        res["settled"] = memory("settled")
         res["idle_settled"] = wakeups(IDLE_S)
         if "rest" in MODES:   # past SurfaceMemory::goneMs (10 min): contexts and rare panels are gone too
             spin(max(0, 640 - 75 - IDLE_S))
-            res["rested"] = memory()
+            res["rested"] = memory("rested")
             res["cold_rested"] = {w: open_panel(w) for w in PANELS}
     for m in MODES:
         if m.startswith("leak"):

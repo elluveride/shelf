@@ -23,8 +23,8 @@ public:
     static int goneMs();
     static int rareMs() { return qMin(60'000, goneMs()); }
 
-    // Call first in main(): allocator settings (big buffers go back to the system when freed, few arenas), no Mesa
-    // command thread per context (a shell's few draw calls gain nothing from it)
+    // Call first in main(): allocator settings (big buffers go back to the system when freed, few arenas).
+    // Fonts and OpenGL contexts are made cheaper in sharedfonts.cpp and glcontexts.cpp
     static void configureProcess();
 
     explicit SurfaceMemory(QObject *parent = nullptr);
