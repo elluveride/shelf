@@ -105,6 +105,7 @@ if(QMLTESTRUNNER_EXECUTABLE)
 endif()
 add_test(NAME tools-unittests
          COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_SOURCE_DIR}/tools/tests)
+set_tests_properties(tools-unittests PROPERTIES ENVIRONMENT "SHELF_BUILD_DIR=${CMAKE_BINARY_DIR}")   # test_icons.py
 find_program(KEYD_EXECUTABLE keyd)
 if(KEYD_EXECUTABLE)
     # Check each layout from an installed-like dir (alone in "/etc/keyd", includes resolved from a "shelf/" subdir the

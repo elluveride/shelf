@@ -234,8 +234,11 @@ void StatusItems::refresh(const QString &key)
             icon = themeIcon(p.value(u"IconName"_s).toString(), themePath);
         if (icon.isNull())
             icon = largestPixmap(p.value(u"IconPixmap"_s));
-        if (icon.isNull() && !i->id.isEmpty())   // an item without a picture: its app's icon
-            icon = ShelfKit::Icons::render(ShelfKit::Icons::forApp(i->id, p.value(u"IconName"_s).toString()), kIconPx);
+        if (icon.isNull() && !i->id.isEmpty()) {   // no usable picture: its app's icon, if Shelf knows the app
+            const QString app = ShelfKit::Icons::forApp(i->id, p.value(u"IconName"_s).toString());
+            if (ShelfKit::Icons::look(app).source != ShelfKit::Icons::Source::Letter)
+                icon = ShelfKit::Icons::render(app, kIconPx);
+        }
         i->icon = icon;
         i->ready = true;
         ++i->rev;
