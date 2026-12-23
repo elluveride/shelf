@@ -66,6 +66,16 @@ Item {
         onShutdownRequested: sddm.powerOff()
         Component.onCompleted: if (main.primary) focusField()
     }
+    // Type right away, no click first. SDDM asks for the keyboard once, while its windows are still being mapped, and on
+    // its X server (no window manager) that request gets lost with two monitors: nobody has the keyboard then. Ask until
+    // this window has it, and again whenever another monitor's window took it (tools/dev/login-focus.py).
+    Timer {
+        interval: 100
+        repeat: true
+        triggeredOnStart: true
+        running: main.primary && main.Window.window !== null && !main.Window.active
+        onTriggered: main.Window.window.requestActivate()
+    }
     Connections {
         target: sddm
         function onLoginFailed() { ui.busy = false; ui.message = ""; ui.failed() }
