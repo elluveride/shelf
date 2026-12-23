@@ -15,6 +15,11 @@ Restart=on-failure
 RestartSec=1
 Slice=session.slice
 TimeoutStopSec=5sec
+# Stopping, crashing or restarting the shell must not take apps with it: AppsModel gives each app its own scope, and
+# whatever else still runs in this cgroup (files opened through xdg-open) is left alone too. An app killed for memory
+# doesn't stop the shell either.
+KillMode=process
+OOMPolicy=continue
 
 [Install]
 WantedBy=plasma-workspace.target

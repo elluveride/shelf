@@ -54,6 +54,11 @@ class SessionDefaultsTest(unittest.TestCase):
                 after = " ".join(re.findall(r"^After=(.*)$", text, re.M))
                 self.assertNotIn("graphical-session.target", after, unit.name)
 
+    def test_restarting_the_shell_keeps_apps(self):
+        # the default KillMode=control-group killed every app opened from the Dock with the shell
+        text = (REPO / "session" / "systemd" / "shelf-shell.service").read_text(encoding="utf-8")
+        self.assertRegex(text, r"(?m)^KillMode=process$")
+
     def test_splash_is_shelfs_own(self):
         # Plasma's LnF manager always writes Engine=KSplashQML; Theme must name a package that has a splash, or
         # ksplashqml falls back to Breeze's KDE splash (seen on the owner's first real login).

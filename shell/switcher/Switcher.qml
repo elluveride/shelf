@@ -18,7 +18,7 @@ Window {
         // Finder is always present, like macOS
         const out = []
         for (const wl of WindowTracker.appsByRecency) {
-            const a = AppsModel.forAppId(wl)
+            const a = AppsModel.windowApp(wl)
             out.push({ wlId: wl, name: a.name || wl, icon: a.icon || wl })
         }
         if (!out.some((a) => a.name === "Finder")) out.push({ wlId: "", name: "Finder", icon: "finder" })

@@ -48,6 +48,9 @@ public:
     // Desktop entry for a Wayland app_id / X11 class: exact id, case-insensitive id, reverse-DNS suffix
     // (app_id "firefox" -> "org.mozilla.firefox"), StartupWMClass, then Exec basename. Empty map if none.
     Q_INVOKABLE QVariantMap forAppId(const QString &appId) const;
+    // The same for showing a window's app (menu bar, Dock, Cmd+Tab): also knows NoDisplay entries, which Spotlight and
+    // the Apps view leave out ("KFontView", not "Kfontview"). Those carry no "appId": they can't be pinned.
+    Q_INVOKABLE QVariantMap windowApp(const QString &appId) const;
     static const AppEntry *matchAppId(const QList<AppEntry> &apps, const QString &appId);
     // Starts the app with an xdg-activation token (XDG_ACTIVATION_TOKEN) from the shell window the user just
     // clicked or typed in, so KWin lets the new window (or a running instance's) take focus over the app that was
@@ -66,8 +69,11 @@ public:
     // the environment a launch hands the app: XDG_ACTIVATION_TOKEN set (empty token: none), the rest inherited
     static QProcessEnvironment launchEnvironment(const QProcessEnvironment &base, const QString &token);
 
+    // argv that runs a program in its own systemd scope, app-shelf-<program>-<unique>.scope
+    static QStringList scopedCommand(const QString &program, const QStringList &args, const QString &unique);
+
     // Parsing helpers, public for unit tests.
-    static std::optional<AppEntry> parseDesktopFile(const QString &path, const QString &id);
+    static std::optional<AppEntry> parseDesktopFile(const QString &path, const QString &id, bool hidden = false);   // hidden: only NoDisplay=true entries
     static QStringList execArgs(const QString &exec);  // field codes stripped, quoting honoured
     static int score(const AppEntry &e, const QString &q);
     // QStandardPaths::findExecutable stats every PATH entry; memoised per process (PATH doesn't change under us).
@@ -82,6 +88,6 @@ protected:
 
 private:
     void start(const QString &program, const QStringList &args, const QString &token);
-    QList<AppEntry> m_apps;
+    QList<AppEntry> m_apps, m_hiddenApps;   // hidden: NoDisplay=true, only for windowApp()
     QPointer<QWindow> m_inputWindow;   // the shell window that got the last press / key (token surface + serial)
 };

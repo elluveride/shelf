@@ -153,7 +153,7 @@ Window {
         AppsModel.count
         const out = [{ appId: "org.shelf.finder", wlId: "" }]
         for (const wl of WindowTracker.runningAppIds) {
-            const a = AppsModel.forAppId(wl)
+            const a = AppsModel.windowApp(wl)
             out.push({ appId: a.appId || wl, wlId: wl, name: a.name || wl, icon: a.icon || wl })
         }
         return out
@@ -206,7 +206,7 @@ Window {
         AppsModel.count
         const out = []
         for (const w of WindowTracker.minimizedWindows) {
-            const a = AppsModel.forAppId(w.appId)
+            const a = AppsModel.windowApp(w.appId)
             out.push({ appId: "window:" + w.uuid, name: w.title || a.name || w.appId, icon: a.icon || w.appId, window: w })
         }
         return out

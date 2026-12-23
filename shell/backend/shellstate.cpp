@@ -211,6 +211,12 @@ void ShellState::registerShortcuts()
              auto *s = ShellSettings::create(nullptr, nullptr);
              s->setDockAutohide(!s->dockAutohide());
          }},
+        // the same physical keys through a keyd layout older than its [cmd+opt] section (/etc/keyd/shelf.conf is a copy
+        // that package updates don't touch): Cmd+D is sent as Ctrl+D there, so Opt+Cmd+D arrives as Ctrl+Alt+D
+        {"dock-autohide-ctrl", "Turn Dock Hiding On/Off (older keyboard layout)", QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_D), [] {
+             auto *s = ShellSettings::create(nullptr, nullptr);
+             s->setDockAutohide(!s->dockAutohide());
+         }},
     };
     // KWin's own task switcher ("Walk Through Windows", KDE's Alt+Tab screen) also binds Meta+Tab, Meta+Shift+Tab and
     // Meta+`/~ by default, and kglobalaccel hands a doubly bound key to KWin, so Cmd+Tab (physical Alt+Tab through

@@ -68,7 +68,7 @@ static QString localized(const QMap<QString, QString> &g, const QString &key)
     return {};
 }
 
-std::optional<AppEntry> AppsModel::parseDesktopFile(const QString &path, const QString &id)
+std::optional<AppEntry> AppsModel::parseDesktopFile(const QString &path, const QString &id, bool hidden)
 {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
@@ -88,7 +88,7 @@ std::optional<AppEntry> AppsModel::parseDesktopFile(const QString &path, const Q
         if (eq > 0)
             g.insert(line.left(eq).trimmed(), line.mid(eq + 1).trimmed());
     }
-    if (g.value(QStringLiteral("Type")) != u"Application" || g.value(QStringLiteral("NoDisplay")) == u"true"
+    if (g.value(QStringLiteral("Type")) != u"Application" || (g.value(QStringLiteral("NoDisplay")) == u"true") != hidden
         || g.value(QStringLiteral("Hidden")) == u"true" || g.value(QStringLiteral("Exec")).isEmpty())
         return std::nullopt;
     // OnlyShowIn/NotShowIn: we present as KDE to apps (startshelf), so honour that.
@@ -148,6 +148,7 @@ void AppsModel::reload()
 {
     beginResetModel();
     m_apps = kShelfApps;
+    m_hiddenApps.clear();
     QSet<QString> seen;
     for (const auto &a : kShelfApps)
         seen.insert(a.id);
@@ -164,6 +165,8 @@ void AppsModel::reload()
             seen.insert(id);
             if (auto e = parseDesktopFile(path, id))
                 m_apps << *e;
+            else if (auto h = parseDesktopFile(path, id, true))
+                m_hiddenApps << *h;
         }
     }
     std::sort(m_apps.begin(), m_apps.end(), [](const AppEntry &a, const AppEntry &b) {
@@ -334,6 +337,15 @@ QVariantMap AppsModel::forAppId(const QString &appId) const
     return {};
 }
 
+QVariantMap AppsModel::windowApp(const QString &appId) const
+{
+    if (const QVariantMap m = forAppId(appId); !m.isEmpty())
+        return m;
+    if (const AppEntry *e = matchAppId(m_hiddenApps, appId))
+        return {{QStringLiteral("name"), e->name}, {QStringLiteral("icon"), e->icon}};
+    return {};
+}
+
 bool AppsModel::launch(const QString &id, const QStringList &extraArgs)
 {
     for (const AppEntry &e : std::as_const(m_apps)) {
@@ -453,12 +465,38 @@ QProcessEnvironment AppsModel::launchEnvironment(const QProcessEnvironment &base
     return env;
 }
 
+// Only the session's shell unit (shelf-shell.service, shelf-shell-dev.service): test shells on a private bus have no
+// user manager to ask.
+static bool runsAsShellService()
+{
+    QFile f(QStringLiteral("/proc/self/cgroup"));
+    return f.open(QIODevice::ReadOnly) && f.readAll().contains("/shelf-shell");
+}
+
+QStringList AppsModel::scopedCommand(const QString &program, const QStringList &args, const QString &unique)
+{
+    QString name = QFileInfo(program).fileName();
+    for (QChar &c : name)
+        if (!(c.unicode() < 128 && (c.isLetterOrNumber() || c == u'_' || c == u'.')))
+            c = u'_';
+    // --scope: systemd-run execs the program itself (same pid, environment and activation token)
+    return QStringList{QStringLiteral("systemd-run"), QStringLiteral("--user"), QStringLiteral("--scope"), QStringLiteral("--quiet"),
+                       QStringLiteral("--collect"), QStringLiteral("--slice=app.slice"),
+                       QStringLiteral("--unit=app-shelf-%1-%2.scope").arg(name, unique), QStringLiteral("--"), program} + args;
+}
+
 void AppsModel::start(const QString &program, const QStringList &args, const QString &token)
 {
-    // systemd-run --user --scope would give each app its own cgroup (as Plasma does); fine for M2.
+    // Each app gets its own systemd scope (as Plasma does). Left in shelf-shell.service's cgroup, systemd killed it
+    // with the shell: every shell restart or crash took down the apps opened from the Dock and Spotlight.
+    static const bool inShellService = runsAsShellService();
+    static int launches = 0;
+    const QStringList scoped = inShellService && hasExecutable(QStringLiteral("systemd-run"))
+        ? scopedCommand(program, args, QStringLiteral("%1-%2").arg(QCoreApplication::applicationPid()).arg(++launches))
+        : QStringList();
     QProcess p;
-    p.setProgram(program);
-    p.setArguments(args);
+    p.setProgram(scoped.isEmpty() ? program : scoped.first());
+    p.setArguments(scoped.isEmpty() ? args : scoped.mid(1));
     p.setWorkingDirectory(QDir::homePath());
     p.setProcessEnvironment(launchEnvironment(QProcessEnvironment::systemEnvironment(), token));
     p.setStandardInputFile(QProcess::nullDevice());

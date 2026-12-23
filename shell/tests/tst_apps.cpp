@@ -127,6 +127,25 @@ private Q_SLOTS:
         other.close();
         QVERIFY(!AppsModel::autostartEnabled(dir, u"org.other"_qs));
     }
+    void hiddenEntries()
+    {
+        QTemporaryDir d;
+        QFile f(d.filePath(QStringLiteral("x.desktop")));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("[Desktop Entry]\nType=Application\nName=KFontView\nIcon=kfontview\nExec=kfontview %U\nNoDisplay=true\n");
+        f.close();
+        QVERIFY(!AppsModel::parseDesktopFile(f.fileName(), QStringLiteral("org.kde.kfontview")));
+        const auto e = AppsModel::parseDesktopFile(f.fileName(), QStringLiteral("org.kde.kfontview"), true);
+        QVERIFY(e);
+        QCOMPARE(e->name, QStringLiteral("KFontView"));
+    }
+    void scopedCommand()
+    {
+        const QStringList c = AppsModel::scopedCommand(QStringLiteral("/opt/My App/run-it"), {QStringLiteral("--x"), QStringLiteral("a b")}, QStringLiteral("9-1"));
+        QCOMPARE(c.first(), QStringLiteral("systemd-run"));
+        QVERIFY(c.contains(QStringLiteral("--unit=app-shelf-run_it-9-1.scope")));
+        QCOMPARE(c.mid(c.indexOf(QStringLiteral("--")) + 1), (QStringList{QStringLiteral("/opt/My App/run-it"), QStringLiteral("--x"), QStringLiteral("a b")}));
+    }
     void launchEnvironment()
     {
         QProcessEnvironment base;

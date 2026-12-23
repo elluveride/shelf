@@ -27,7 +27,7 @@ Window {
         ShellState.CloseAll()
         const out = []
         for (const id of WindowTracker.appsByRecency) {
-            const a = AppsModel.forAppId(id)
+            const a = AppsModel.windowApp(id)
             out.push({ appId: id, name: (a && a.name) || id, icon: (a && a.icon) || id })
         }
         apps = out

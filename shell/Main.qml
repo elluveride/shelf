@@ -38,7 +38,7 @@ QtObject {
     }
 
     // Frontmost app -> menu bar name + global menu address (IDEA.md 5.1). No toplevel focused = Finder.
-    readonly property var frontApp: AppsModel.forAppId(WindowTracker.activeAppId)
+    readonly property var frontApp: AppsModel.windowApp(WindowTracker.activeAppId)
     property Binding activeAppBinding: Binding {
         target: ShellState; property: "activeApp"
         value: WindowTracker.activeAppId === "" ? "Finder"
