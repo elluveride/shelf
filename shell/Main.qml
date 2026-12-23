@@ -231,6 +231,7 @@ QtObject {
             ShellState.ShowHud("brightness", SystemStatus.brightness)
         }
         function onControlCenterOpenChanged() { SystemStatus.setWatched(ShellState.controlCenterOpen) }
+        function onSpotlightOpenChanged() { if (ShellState.spotlightOpen) SystemStatus.refresh() }   // its actions show Mute/Wi-Fi/Bluetooth as on or off
     }
     property Connections volumeKeys: Connections {
         target: SystemStatus

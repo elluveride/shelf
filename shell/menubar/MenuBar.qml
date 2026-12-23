@@ -91,14 +91,16 @@ Window {
                 source: AssetPaths.branding("apple-logo")
                 visible: status === Image.Ready
             }
-            Text {  // SF Pro carries the logo at U+F8FF; only used with the owner's fonts installed
+            Loader {  // SF Pro carries the logo at U+F8FF; only used with the owner's fonts installed
                 anchors.centerIn: parent
                 anchors.verticalCenterOffset: -1
-                visible: !logoImg.visible && bar.sfPro
-                text: "\uF8FF"
-                font.family: Tokens.fontFamily
-                font.pixelSize: Tokens.menuBarLogoSize
-                color: bar.ink
+                active: logoImg.status !== Image.Ready && logoImg.status !== Image.Loading && bar.sfPro
+                sourceComponent: Text {
+                    text: "\uF8FF"
+                    font.family: Tokens.fontFamily
+                    font.pixelSize: Tokens.menuBarLogoSize
+                    color: bar.ink
+                }
             }
             Rectangle {  // FOSS stand-in
                 anchors.centerIn: parent

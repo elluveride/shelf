@@ -24,6 +24,15 @@ void SurfaceMemory::configureProcess()
     }
 }
 
+int SurfaceMemory::keepMs()
+{
+    static const int ms = [] {
+        const int v = qEnvironmentVariableIntValue("SHELF_DEV_INPUT") == 1 ? qEnvironmentVariableIntValue("SHELF_PANEL_KEEP_MS") : 0;
+        return v > 0 ? v : 30'000;
+    }();
+    return ms;
+}
+
 SurfaceMemory::SurfaceMemory(QObject *parent)
     : QObject(parent)
 {
@@ -39,7 +48,7 @@ void SurfaceMemory::watch(QQuickWindow *w)
     m_surfaces.insert(w);
     auto *release = new QTimer(w);
     release->setSingleShot(true);
-    release->setInterval(keepMs);
+    release->setInterval(keepMs());
     connect(release, &QTimer::timeout, this, [this, w] { releaseGraphics(w); });
     connect(w, &QWindow::visibleChanged, release, [release](bool visible) { visible ? release->stop() : release->start(); });
     connect(w, &QQuickWindow::frameSwapped, this, &SurfaceMemory::onFrame, Qt::QueuedConnection);

@@ -8,7 +8,8 @@
 #   open  time from the D-Bus call to the panel's surface being mapped in KWin: first and later openings
 #   leak  opens and closes every panel <cycles> (100) times, heap and memory every tenth of the way
 # PERF_CONFIG=<dir>: shell.conf / widgets.json to start from (copied). PERF_IDLE_S: seconds of idle sampling (60).
-# PERF_SHELL_ENV="A=1 B=2": extra environment of the shell. Results: <out-dir>/result.json and the table on stdout.
+# PERF_SHELL_ENV="A=1 B=2": extra environment of the shell (SHELF_PANEL_KEEP_MS=50: closed panels go at once, so that
+# leak tests freeing and rebuilding them). Results: <out-dir>/result.json and the table on stdout.
 set -u
 PREFIX=$(realpath "${1:?prefix}"); OUT=$(realpath -m "${2:?out}"); shift 2
 SRC=$(cd "$(dirname "$0")/../.." && pwd)

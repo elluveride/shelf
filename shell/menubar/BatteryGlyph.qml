@@ -21,14 +21,16 @@ Item {
             radius: 2.5
             color: b.percent <= 20 && !b.charging ? "#ff453a" : b.ink
         }
-        Text {
-            visible: b.showPercent
+        Loader {   // a hidden Text would still load its font for every menu bar
+            active: b.showPercent
             anchors.centerIn: parent
-            text: b.percent
-            font.family: Tokens.fontFamily
-            font.pixelSize: 10
-            font.weight: Font.Bold
-            color: Qt.rgba(1 - b.ink.r, 1 - b.ink.g, 1 - b.ink.b, 0.9)
+            sourceComponent: Text {
+                text: b.percent
+                font.family: Tokens.fontFamily
+                font.pixelSize: 10
+                font.weight: Font.Bold
+                color: Qt.rgba(1 - b.ink.r, 1 - b.ink.g, 1 - b.ink.b, 0.9)
+            }
         }
     }
     Rectangle {

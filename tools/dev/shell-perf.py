@@ -39,7 +39,7 @@ def watch_windows():
         inv.return_value(None)
     bus.register_object("/Perf", Gio.DBusNodeInfo.new_for_xml(xml).interfaces[0], on_call, None, None)
     js = f"{OUT}/watch.js"
-    open(js, "w").write('workspace.windowAdded.connect((w) => callDBus("%s", "/Perf", "org.shelf.Perf", "Added", String(w.caption)));'
+    open(js, "w").write('workspace.windowAdded.connect((w) => callDBus("%s", "/Perf", "org.shelf.Perf", "Added", String(w.resourceName) + "|" + String(w.caption)));'
                         % bus.get_unique_name())
     n = call("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting", "loadScript", "(ss)", js, "perf").unpack()[0]
     call("org.kde.KWin", f"/Scripting/Script{n}", "org.kde.kwin.Script", "run")
@@ -108,15 +108,17 @@ def wakeups(secs):
 
 
 def open_panel(what, hold=0.6):
+    # KWin gives layer surfaces no caption: the shell's next untitled window is the panel (one opens at a time)
     title, n = PANELS[what], len(seen)
+    is_panel = lambda s: s == "shelf-shell|" + ("About Finder" if title == "About" else "")
     t = time.monotonic()
     if what == "notify":
         call("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify", "(susssasa{sv}i)",
              "Perf", 0, "", "Title", "Body text", [], {}, 700)
     else:
         dev("Open", what)
-    spin(3, lambda: any(title in s for _, s in seen[n:]))
-    hit = next((at for at, s in seen[n:] if title in s), None)
+    spin(3, lambda: any(is_panel(s) for _, s in seen[n:]))
+    hit = next((at for at, s in seen[n:] if is_panel(s)), None)
     spin(hold)
     dev("Close")
     spin({"hud": 1.9, "notify": 1.4}.get(what, 0.45))
@@ -134,6 +136,7 @@ def main():
     if "mem" in MODES:   # just the fresh desktop, for quick A/B runs
         spin(15)
         res["fresh"] = memory()
+        open(f"{OUT}/smaps", "w").write(open(f"/proc/{PID}/smaps").read())
     if "idle" in MODES:
         spin(25)
         res["fresh"] = memory()

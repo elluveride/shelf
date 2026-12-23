@@ -14,7 +14,8 @@ class SurfaceMemory : public QObject
 {
     Q_OBJECT
 public:
-    static constexpr int keepMs = 30'000;
+    // 30 s; the harness (SHELF_DEV_INPUT=1) can shorten it with SHELF_PANEL_KEEP_MS
+    static int keepMs();
 
     // Call first in main(): allocator settings (big buffers go back to the system when freed, few arenas), no Mesa
     // command thread per context (a shell's few draw calls gain nothing from it)
