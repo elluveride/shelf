@@ -160,6 +160,7 @@ Rectangle {
                 anchors.fill: parent
                 enabled: row.modelData.kind === "item" && (String(row.modelData.url).startsWith("file:") || row.modelData.url === "trash:/")
                 keys: ["text/uri-list"]
+                onContainsDragChanged: sidebar.browser.springOver(dropArea, row.modelData.url === "trash:/" ? "" : row.modelData.url)
                 onDropped: (drop) => sidebar.browser.dropOnto(drop, row.modelData.url)
             }
         }

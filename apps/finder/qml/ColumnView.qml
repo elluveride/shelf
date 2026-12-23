@@ -208,16 +208,7 @@ FocusScope {
                         name: "chevron.right"; pointSize: 8
                         color: r.strong ? "white" : Tokens.labelSecondary
                     }
-                    Item {
-                        id: dragProxy
-                        Drag.active: ma.drag.active
-                        Drag.dragType: Drag.Automatic
-                        Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
-                        Drag.proposedAction: Qt.MoveAction
-                        Drag.mimeData: ({ "text/uri-list": r.targetUrl || r.url })
-                        Drag.imageSource: cv.browser.dragImage(r.name, r.isDir, r.appIcon)
-                        Drag.imageSourceSize: Qt.size(Tokens.finderIconSize, Tokens.finderIconSize)
-                    }
+                    Item { id: dragProxy }   // the drag itself is browser.startDrag(): a folder springing open destroys this row
                     MouseArea {
                         id: ma
                         anchors.fill: parent
@@ -226,7 +217,16 @@ FocusScope {
                         preventStealing: true
                         drag.target: cv.browser.scheme === "applications" || r.editing ? null : dragProxy
                         drag.threshold: 6
-                        onPressed: (m) => cv.clickRow(column.index, column.url, r.url, r.isDir, m)
+                        visible: !cv.browser.dragging   // lets go of the press (enabled: false doesn't)
+                        drag.onActiveChanged: if (drag.active) cv.browser.startDrag(cv.browser.dragUris(r.url), cv.browser.dragImage(r.name, r.isDir, r.appIcon))
+                        property bool collapse: false   // one of several selected items: all of them can be dragged from it
+                        onPressed: (m) => {
+                            collapse = column.index === cv.activeColumn && cv.browser.selectionCount > 1 && cv.browser.isSelected(r.url)
+                                       && !(m.modifiers & (Qt.ShiftModifier | Qt.ControlModifier | Qt.MetaModifier))
+                            if (!collapse) cv.clickRow(column.index, column.url, r.url, r.isDir, m)
+                            else if (m.button === Qt.RightButton) { const p = mapToItem(cv.browser, m.x, m.y); cv.browser.showMenu(p.x, p.y, "item") }
+                        }
+                        onClicked: (m) => { if (collapse && m.button === Qt.LeftButton) cv.clickRow(column.index, column.url, r.url, r.isDir, m) }
                         onReleased: dragProxy.x = dragProxy.y = 0
                         onDoubleClicked: (m) => { if (!r.isDir && m.button === Qt.LeftButton) cv.browser.openEntry(fm.get(r.index)) }
                     }
@@ -235,6 +235,7 @@ FocusScope {
                         anchors.fill: parent
                         enabled: r.isDir
                         keys: ["text/uri-list"]
+                        onContainsDragChanged: cv.browser.springOver(drop, r.targetUrl || r.url)
                         onDropped: (d) => cv.browser.dropOnto(d, r.targetUrl || r.url)
                     }
                 }
@@ -256,10 +257,12 @@ FocusScope {
                     }
                 }
                 DropArea {
+                    id: columnDrop
                     parent: rows
                     anchors.fill: parent
                     z: -2
                     keys: ["text/uri-list"]
+                    onContainsDragChanged: cv.browser.springOver(columnDrop, "")
                     onDropped: (d) => cv.browser.dropOnto(d, column.url.startsWith("file:") ? column.url : "")
                 }
             }

@@ -64,6 +64,13 @@ public Q_SLOTS:
         if (root)
             QMetaObject::invokeMethod(root, "showItem", Q_ARG(QVariant, url));
     }
+    // Get Info windows only (the desktop's icons)
+    Q_SCRIPTABLE void GetInfo(const QStringList &urls)
+    {
+        for (const QString &u : urls)
+            if (root)
+                QMetaObject::invokeMethod(root, "getInfo", Q_ARG(QVariant, u));
+    }
 };
 
 // org.freedesktop.FileManager1: "Show in folder" from other apps (and the Dock stack's Show in Finder) lands here.
@@ -125,6 +132,8 @@ int main(int argc, char *argv[])
     p.addHelpOption();
     QCommandLineOption view(u"view"_s, u"View for the window: icons, list, columns or gallery"_s, u"view"_s);
     QCommandLineOption select(u"select"_s, u"Show the given item selected in its folder (Show in Finder)"_s);
+    QCommandLineOption info(u"info"_s, u"Show Get Info for the given items, without a Finder window"_s);
+    p.addOption(info);
     p.addOption(view);
     p.addOption(select);
     p.addPositionalArgument(u"location"_s, u"Folder path or URL (file, trash:/, applications:/, ...)"_s);
@@ -133,10 +142,17 @@ int main(int argc, char *argv[])
     const QString initialView = p.value(view);
     const bool showItem = p.isSet(select) && !location.isEmpty();
 
+    QStringList infoUrls;
+    if (p.isSet(info))
+        for (const QString &a : p.positionalArguments())
+            infoUrls << normalise(a);
+
     auto bus = QDBusConnection::sessionBus();
     auto *service = new FinderService(&app);
     if (bus.isConnected() && !bus.registerService(u"org.shelf.Finder"_s)) {
-        auto msg = showItem
+        auto msg = !infoUrls.isEmpty()
+            ? QDBusMessage::createMethodCall(u"org.shelf.Finder"_s, u"/Finder"_s, u"org.shelf.Finder"_s, u"GetInfo"_s) << infoUrls
+            : showItem
             ? QDBusMessage::createMethodCall(u"org.shelf.Finder"_s, u"/Finder"_s, u"org.shelf.Finder"_s, u"ShowItem"_s) << location
             : QDBusMessage::createMethodCall(u"org.shelf.Finder"_s, u"/Finder"_s, u"org.shelf.Finder"_s, u"OpenActivated"_s)
                   << location << initialView << qEnvironmentVariable("XDG_ACTIVATION_TOKEN");
@@ -160,6 +176,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(u"initialLocation"_s, location);
     engine.rootContext()->setContextProperty(u"initialView"_s, initialView);
     engine.rootContext()->setContextProperty(u"initialSelect"_s, showItem);
+    engine.rootContext()->setContextProperty(u"initialInfo"_s, infoUrls);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule(u"ShelfFinder"_s, u"Main"_s);

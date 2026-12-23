@@ -387,7 +387,81 @@ Item {
         ignoreUnknownSignals: true
         function onContentYChanged() { Qt.callLater(browser.sendZoomSource) }
     }
+    // ---- dragging: the drag belongs to the tab, not to the row it began on (that row is gone once a folder opens)
+    function startDrag(uris, image) {
+        if (uris === "") return
+        dragSource.uris = uris
+        dragSource.Drag.imageSource = image
+        Qt.callLater(dragSource.begin)   // the drag runs a nested event loop: not inside the row's own handler
+    }
+    // rows take no presses meanwhile: the compositor keeps the button's release, and a row still waiting for it would
+    // ignore the next click
+    property bool dragging: false
+    Item {
+        id: dragSource
+        property string uris
+        Drag.dragType: Drag.Automatic
+        Drag.mimeData: ({ "text/uri-list": uris })
+        Drag.imageSourceSize: Qt.size(Tokens.finderIconSize, Tokens.finderIconSize)
+        Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
+        Drag.proposedAction: Qt.MoveAction
+        Drag.onDragFinished: {
+            Drag.active = false
+            browser.dragging = false
+            browser.springBack()   // let go outside, or Esc (a drop has cleared springHome already)
+        }
+        function begin() {
+            browser.dragging = true
+            Drag.active = true   // the drag starts with the next turn of the event loop
+        }
+    }
+
+    // ---- spring-loaded folders: files held over a folder (or a sidebar item, or a tab) open it, so they can be dropped
+    // deeper inside. Taking them out of the window again goes back to where it began.
+    property var springArea: null      // the DropArea under the drag; null as soon as it is destroyed
+    property string springUrl: ""
+    property var springHome: null      // { url, view, history, index, root }
+    function springOver(area, url) {
+        if (area.containsDrag) {
+            springArea = area
+            springUrl = url
+            springLeave.stop()
+            if (url !== "" && url !== location && !panel) springTimer.restart(); else springTimer.stop()
+        } else if (springArea === area) {
+            springArea = null
+            springTimer.stop()
+            if (springHome) springLeave.restart()
+        }
+    }
+    Timer {
+        id: springTimer
+        interval: Tokens.finderSpringDelayMs
+        onTriggered: {
+            if (!browser.springHome)
+                browser.springHome = { url: browser.location, view: browser.view, history: browser.history, index: browser.historyIndex, root: browser.columnRoot }
+            browser.go(browser.springUrl, "", browser.view === "columns")
+        }
+    }
+    Timer {   // out of every drop target; the next one normally follows at once
+        id: springLeave
+        interval: Tokens.finderSpringLeaveMs
+        onTriggered: if (!browser.springArea) browser.springBack()
+    }
+    function springBack() {
+        const h = springHome
+        springHome = null
+        springTimer.stop()
+        springLeave.stop()
+        if (!h || location === h.url) return
+        history = h.history
+        historyIndex = h.index
+        enter(h.url, h.view, h.view === "columns")
+        columnRoot = h.root
+    }
     function dropOnto(drop, dest) {
+        springHome = null   // dropped: the folder that opened stays
+        springTimer.stop()
+        springLeave.stop()
         if (!drop.hasUrls || dest === "") return
         const urls = []
         for (let i = 0; i < drop.urls.length; ++i) urls.push(String(drop.urls[i]))
