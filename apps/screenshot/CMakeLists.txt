@@ -1,8 +1,12 @@
 # shelf-screenshot: the Cmd+Shift+5 capture toolbar (IDEA.md 5.12). Shares the capture backend with shelf-shell.
 find_package(KF6WindowSystem REQUIRED)
 find_package(LayerShellQt 6.0 REQUIRED)
+find_package(KPipeWire 6.8 REQUIRED)   # screen recording: PipeWireRecord encodes KWin's stream
+find_package(Qt6 REQUIRED COMPONENTS WaylandClient WaylandClientPrivate)
+find_package(PlasmaWaylandProtocols REQUIRED)
+enable_language(C)   # wayland-scanner's private code
 
-qt_add_executable(shelf-screenshot src/main.cpp src/surface.h src/surface.cpp
+qt_add_executable(shelf-screenshot src/main.cpp src/surface.h src/surface.cpp src/recorder.h src/recorder.cpp
     ${CMAKE_SOURCE_DIR}/shell/backend/screenshots.h ${CMAKE_SOURCE_DIR}/shell/backend/screenshots.cpp
     ${CMAKE_SOURCE_DIR}/shell/backend/settings.h ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp)
 qt_add_qml_module(shelf-screenshot
@@ -10,8 +14,10 @@ qt_add_qml_module(shelf-screenshot
     VERSION 1.0
     QML_FILES Main.qml RegionSelector.qml RegionGeometry.js
 )
+qt6_generate_wayland_protocol_client_sources(shelf-screenshot FILES ${PLASMA_WAYLAND_PROTOCOLS_DIR}/screencast.xml)
 target_include_directories(shelf-screenshot PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
-target_link_libraries(shelf-screenshot PRIVATE Qt6::Quick Qt6::DBus shelfkit KF6::WindowSystem LayerShellQt::Interface)
+target_link_libraries(shelf-screenshot PRIVATE Qt6::Quick Qt6::DBus shelfkit KF6::WindowSystem LayerShellQt::Interface
+                      K::KPipeWireRecord Qt6::WaylandClient Qt6::WaylandClientPrivate)
 # libshelfkit exports PROTECTED symbols (Qt reduce-relocations); consumers must not use direct extern access
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(shelf-screenshot PRIVATE -mno-direct-extern-access)

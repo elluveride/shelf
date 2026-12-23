@@ -30,10 +30,30 @@ Q_SIGNALS:
     void failed(const QString &reason);
 };
 
+class RecordStub : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool available MEMBER available CONSTANT)
+    Q_PROPERTY(bool microphone MEMBER microphone NOTIFY optionsChanged)
+    Q_PROPERTY(bool systemAudio MEMBER systemAudio NOTIFY optionsChanged)
+    Q_PROPERTY(bool showPointer MEMBER showPointer NOTIFY optionsChanged)
+public:
+    Q_INVOKABLE void recordScreen(QWindow *) { calls << QStringLiteral("screen"); }
+    Q_INVOKABLE void recordWindow() { calls << QStringLiteral("window"); }
+    Q_INVOKABLE void recordArea(qreal x, qreal y, qreal w, qreal h) { calls << QStringLiteral("area %1,%2 %3x%4").arg(x).arg(y).arg(w).arg(h); }
+    bool available = true, microphone = false, systemAudio = false, showPointer = true;
+    QStringList calls;
+Q_SIGNALS:
+    void optionsChanged();
+    void saved(const QUrl &file);
+    void failed(const QString &reason);
+};
+
 class ScreenshotQmlTest : public QObject
 {
     Q_OBJECT
     CaptureStub *stub = nullptr;
+    RecordStub record;
     QQmlEngine *engine = nullptr;
     QQuickWindow *win = nullptr;
 
@@ -60,7 +80,11 @@ private Q_SLOTS:
     void init()
     {
         stub = new CaptureStub;
+        record.calls.clear();
+        record.microphone = false;
+        record.available = !QByteArray(QTest::currentTestFunction()).contains("Disabled") && qstrcmp(QTest::currentTestFunction(), "recordingDoesNothing") != 0;
         engine = new QQmlEngine;
+        engine->rootContext()->setContextProperty(QStringLiteral("RecordBackend"), &record);
         engine->addImportPath(QString::fromLocal8Bit(qgetenv("QML_IMPORT_PATH")));
         engine->rootContext()->setContextProperty(QStringLiteral("CaptureBackend"), stub);
         ShelfKit::registerImageProviders(engine);
@@ -82,7 +106,7 @@ private Q_SLOTS:
 
     void layoutOrderAndDisabledRecording()
     {
-        const char *order[] = {"closeButton", "modeScreen", "modeWindow", "modePortion", "recordScreen", "recordPortion",
+        const char *order[] = {"closeButton", "modeScreen", "modeWindow", "modePortion", "recordScreen", "recordWindow", "recordPortion",
                                "optionsButton", "captureButton"};
         qreal lastX = -1;
         for (const char *n : order) {
@@ -150,6 +174,39 @@ private Q_SLOTS:
         QVERIFY(QMetaObject::invokeMethod(win, "selectMode", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QStringLiteral("recordScreen"))));
         QCOMPARE(ok.toBool(), false);
         QVERIFY(stub->calls.isEmpty());
+    }
+
+    void recording_data()
+    {
+        QTest::addColumn<QString>("button");
+        QTest::addColumn<QString>("call");
+        QTest::newRow("screen") << "recordScreen" << "screen";
+        QTest::newRow("window") << "recordWindow" << "window";
+        QTest::newRow("portion") << "recordPortion" << "area 20,30 70x80";
+    }
+    void recording()
+    {
+        QFETCH(QString, button);
+        QFETCH(QString, call);
+        QSignalSpy quit(engine, &QQmlEngine::quit);
+        win->setProperty("thumbnailMs", 60);
+        QVERIFY(QMetaObject::invokeMethod(win, "setSelection", Q_ARG(QVariant, 20), Q_ARG(QVariant, 30), Q_ARG(QVariant, 70), Q_ARG(QVariant, 80)));
+        QVERIFY(click(button.toLatin1().constData()));
+        QVERIFY(click("optionsButton"));
+        QTest::qWait(50);   // the menu lays itself out
+        QVERIFY(click("menuMicrophone"));
+        QVERIFY(record.microphone);
+        QVERIFY(click("captureButton"));
+        QVERIFY(!win->isVisible());   // the toolbar isn't in the picture
+        QTRY_COMPARE(record.calls, QStringList{call});
+        QVERIFY(stub->calls.isEmpty());
+        Q_EMIT record.failed(QStringLiteral("x"));
+        QVERIFY(win->isVisible() && item("toolbar")->isVisible() && item("errorLabel")->isVisible());
+        QVERIFY(click("captureButton"));
+        QTRY_COMPARE(record.calls.size(), 2);
+        Q_EMIT record.saved(QUrl::fromLocalFile(QStringLiteral("/tmp/Screen Recording.mp4")));
+        QVERIFY(win->isVisible() && item("thumbnail")->isVisible());
+        QTRY_COMPARE_WITH_TIMEOUT(quit.count(), 1, 2000);
     }
 
     void optionsTimerDelaysCapture()

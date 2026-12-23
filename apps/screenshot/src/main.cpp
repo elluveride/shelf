@@ -5,14 +5,21 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
+#include <QSocketNotifier>
 #include <QTimer>
 
+#include <csignal>
 #include <cstdio>
+#include <sys/eventfd.h>
+#include <unistd.h>
 
 #include "providers.h"
+#include "recorder.h"
 #include "screenshots.h"
 #include "settings.h"
 #include "surface.h"
+
+static int s_signal = -1;
 
 // shelf-screenshot: the Cmd+Shift+5 capture toolbar (Main.qml). KWin only serves ScreenShot2 to processes whose
 // desktop file lists it in X-KDE-DBUS-Restricted-Interfaces (org.shelf.screenshot.desktop).
@@ -36,7 +43,29 @@ int main(int argc, char **argv)
     QObject::connect(&screenshots, &Screenshots::failed, &app, [](const QString &reason) {
         std::fprintf(stderr, "shelf-screenshot: capture failed: %s\n", qPrintable(reason));
     });
+    Recorder recorder;
+    QObject::connect(&recorder, &Recorder::started, &app, [] { std::fprintf(stderr, "shelf-screenshot: recording\n"); });
+    QObject::connect(&recorder, &Recorder::saved, &app, [](const QUrl &file) {
+        std::fprintf(stderr, "shelf-screenshot: saved %s\n", qPrintable(file.toLocalFile()));
+    });
+    QObject::connect(&recorder, &Recorder::failed, &app, [](const QString &reason) {
+        std::fprintf(stderr, "shelf-screenshot: recording failed: %s\n", qPrintable(reason));
+    });
+    // logging out while recording: finish the file first
+    s_signal = ::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+    QSocketNotifier terminated(s_signal, QSocketNotifier::Read);
+    QObject::connect(&terminated, &QSocketNotifier::activated, &app, [&] {
+        terminated.setEnabled(false);
+        if (!recorder.recording())
+            return app.quit();
+        QObject::connect(&recorder, &Recorder::saved, &app, &QGuiApplication::quit);
+        QObject::connect(&recorder, &Recorder::failed, &app, &QGuiApplication::quit);
+        recorder.stop();
+    });
+    for (const int sig : {SIGTERM, SIGINT, SIGHUP})
+        std::signal(sig, [](int) { const eventfd_t one = 1; (void)!::write(s_signal, &one, sizeof one); });
     ScreenshotSurface surface;
+    engine.rootContext()->setContextProperty(QStringLiteral("RecordBackend"), &recorder);
     engine.rootContext()->setContextProperty(QStringLiteral("CaptureBackend"), &screenshots);
     engine.rootContext()->setContextProperty(QStringLiteral("ShelfAppearance"), ShellSettings::create(nullptr, nullptr));
     engine.rootContext()->setContextProperty(QStringLiteral("ScreenshotSurface"), &surface);
@@ -45,7 +74,7 @@ int main(int argc, char **argv)
         return 1;
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
 
-    // Harness hooks. SHELF_SCREENSHOT_MODE=screen|window|portion preselects a mode; SHELF_SCREENSHOT_AUTOCAPTURE=1
+    // Harness hooks. SHELF_SCREENSHOT_MODE=screen|window|portion|recordScreen|recordWindow|recordPortion preselects a mode; SHELF_SCREENSHOT_AUTOCAPTURE=1
     // presses Capture once the toolbar is up (same path as the button).
     const QString mode = qEnvironmentVariable("SHELF_SCREENSHOT_MODE");
     if (window && !mode.isEmpty())
