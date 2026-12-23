@@ -25,7 +25,7 @@ NetRequest *NetRequest::wifi(const QString &ssid, const QString &security, bool 
     r->m_showToggle = true;
     r->m_acceptLabel = tr("Join");
     if (retry)
-        r->m_error = tr("The password you entered is incorrect.");
+        r->m_error = tr("The password for this network is incorrect.");   // typed or saved: NM doesn't say which
     return r;
 }
 

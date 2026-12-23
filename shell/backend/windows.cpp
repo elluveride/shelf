@@ -159,11 +159,22 @@ void WindowTracker::windowGone(PlasmaWindow *w)
     recompute();
 }
 
+// Agent processes whose windows never become "the app" (macOS LSUIElement agents such as SecurityAgent, which draws
+// the authentication prompt): while one is focused the menu bar keeps the app that asked, and they get no Dock tile
+// or Cmd+Tab entry. The menu bar used to read "Polkitagent" while the password prompt was up.
+bool WindowTracker::isAgentApp(const QString &appId)
+{
+    return appId == u"org.shelf.polkitagent" || appId == u"shelf-polkit-agent"
+        || appId == u"org.shelf.netagent" || appId == u"shelf-net-agent";   // Wi-Fi / Bluetooth / server alerts
+}
+
 void WindowTracker::recompute()
 {
     PlasmaWindow *active = nullptr;
     QStringList running;
     for (PlasmaWindow *w : std::as_const(m_windows)) {
+        if (isAgentApp(w->appId))
+            continue;
         if (w->isActive())
             active = w;
         if (!w->appId.isEmpty() && !running.contains(w->appId))

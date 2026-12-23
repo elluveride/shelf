@@ -13,7 +13,7 @@ Item {
     readonly property bool joining: ControlDetails.joiningSsid !== ""
     readonly property bool canJoin: input.text !== "" && !joining
     signal closed()   // the keyboard goes back to Control Center
-    height: col.height + Tokens.ccDetailJoinBottom
+    height: col.y + col.height + Tokens.ccDetailJoinBottom
 
     function join() { if (canJoin) ControlDetails.joinWifi(ssid, input.text) }
     function cancel() { ControlDetails.passwordSsid = "" }
@@ -24,6 +24,7 @@ Item {
     Column {
         id: col
         x: Tokens.ccDetailRowIcon + Tokens.ccDetailRowGap
+        y: Tokens.ccDetailFieldGap
         width: parent.width - x
         spacing: Tokens.ccDetailFieldGap
         Rectangle {
