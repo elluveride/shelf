@@ -49,12 +49,13 @@ inline void stop(QProcess *p)
     delete p;
 }
 
-inline QJsonValue control(const QString &service, const QString &method, const QVariantList &args = {})
+inline QJsonValue control(const QString &service, const QString &method, const QVariantList &args = {},
+                          QDBusConnection bus = QDBusConnection::systemBus())
 {
     QDBusMessage m = QDBusMessage::createMethodCall(service, QStringLiteral("/org/shelf/NetMock"),
                                                     QStringLiteral("org.shelf.NetMock"), method);
     m.setArguments(args);
-    const QDBusMessage r = QDBusConnection::systemBus().call(m, QDBus::Block, 60000);
+    const QDBusMessage r = bus.call(m, QDBus::Block, 60000);
     if (r.type() != QDBusMessage::ReplyMessage || r.arguments().isEmpty())
         return {};
     const QJsonDocument d = QJsonDocument::fromJson(r.arguments().first().toString().toUtf8());
@@ -62,10 +63,11 @@ inline QJsonValue control(const QString &service, const QString &method, const Q
 }
 
 // the calls the mock received with this member name, oldest first
-inline QJsonArray calls(const QString &service, const QString &member)
+inline QJsonArray calls(const QString &service, const QString &member,
+                        QDBusConnection bus = QDBusConnection::systemBus())
 {
     QJsonArray out;
-    for (const QJsonValue &c : control(service, QStringLiteral("Calls")).toArray())
+    for (const QJsonValue &c : control(service, QStringLiteral("Calls"), {}, bus).toArray())
         if (c[u"member"].toString() == member)
             out << c;
     return out;
