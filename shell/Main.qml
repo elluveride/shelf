@@ -134,6 +134,15 @@ QtObject {
     property Switcher switcher: Switcher { screen: shell.mainScreen }
     property AppsView appsView: AppsView { screen: shell.mainScreen }
     property SessionDialog sessionDialog: SessionDialog { screen: shell.mainScreen }
+    property ShellAlert shellAlert: ShellAlert { screen: shell.mainScreen }
+    property Connections trashSound: Connections {
+        target: DesktopFiles
+        function onTrashed() { ShellState.playSound("trash") }
+    }
+    property Connections uninstalled: Connections {
+        target: AppRemover
+        function onRemoved(appId) { ShellSettings.unpin(appId); AppsModel.reload(); ShellState.playSound("trash") }
+    }
     property ForceQuit forceQuit: ForceQuit { screen: shell.mainScreen }
     property AboutPanel aboutPanel: AboutPanel { screen: shell.mainScreen }
     // one per screen: with a selector on the main screen only, a drag on the other display clicked through to the

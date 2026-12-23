@@ -56,7 +56,7 @@ Item {
         onEntered: (d) => d.accepted = d.hasUrls
         onDropped: (d) => {
             const urls = d.urls.map((u) => u.toString())
-            if (ex.appId === "trash") ShellState.trashFiles(urls)
+            if (ex.appId === "trash") DesktopFiles.trash(urls)
             else AppsModel.openFiles(ex.appId, urls)
             // never "move": the source app would delete files the target only opened
             d.accept(Qt.CopyAction)

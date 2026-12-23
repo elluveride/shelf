@@ -316,22 +316,6 @@ void ShellState::sendKeys(const QString &chord)
     });
 }
 
-void ShellState::trashFiles(const QStringList &urls)
-{
-    bool any = false;
-    for (const QString &u : urls) {
-        const QString file = QUrl(u).toLocalFile();
-        if (file.isEmpty())
-            continue;
-        if (QFile::moveToTrash(file))
-            any = true;
-        else
-            qWarning("could not move %s to the Trash", qPrintable(file));
-    }
-    if (any)
-        playSound(QStringLiteral("trash"));
-}
-
 void ShellState::setKeyboardApp(const QString &appId)
 {
     // only the session's own shell: keyd is system-wide, so a nested or test shell would change the live keyboard

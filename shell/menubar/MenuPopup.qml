@@ -139,14 +139,18 @@ Window {
         }
         else if (it.action.startsWith("widget-remove:")) WidgetsModel.requestRemove(parseInt(arg))
         else if (it.action.startsWith("widgets-edit:")) WidgetsModel.openEditor(arg)
-        else if (it.action.startsWith("launch:")) AppsModel.launch(arg)
+        else if (it.action.startsWith("launch:")) { AppsModel.launch(arg); ShellState.appsOpen = false }
         else if (it.action.startsWith("settings:")) AppsModel.launch("org.shelf.settings", ["--pane", arg])
         else if (it.action.startsWith("desk:")) DesktopFiles.menuAction(arg)   // the desktop's icons
         else if (it.action.startsWith("openfile:")) Qt.openUrlExternally(arg)   // Recent Items documents
         else if (it.action === "recent:clear") RecentItems.clear()
         else if (it.action.startsWith("login-on:")) AppsModel.setOpenAtLogin(arg, true)
         else if (it.action.startsWith("login-off:")) AppsModel.setOpenAtLogin(arg, false)
-        else if (it.action.startsWith("reveal-app:")) ShellState.revealFile("file://" + AppsModel.desktopFilePath(arg))
+        else if (it.action.startsWith("reveal-app:")) { ShellState.revealFile("file://" + AppsModel.desktopFilePath(arg)); ShellState.appsOpen = false }
+        else if (it.action.startsWith("uninstall:")) {
+            const a = AppsModel.get(arg)
+            AppRemover.ask(arg, a.name, a.icon, AppsModel.desktopFilePath(arg), WindowTracker.windowsOf(arg).length > 0)
+        }
         else if (it.action.startsWith("pin:")) ShellSettings.pin(arg)
         else if (it.action.startsWith("unpin:")) ShellSettings.unpin(arg)
         else if (it.action.startsWith("quit-app:")) WindowTracker.closeApp(arg)

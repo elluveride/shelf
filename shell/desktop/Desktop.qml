@@ -69,10 +69,21 @@ Window {
             band.visible = band.width > 3 || band.height > 3
             if (band.visible) iconsLayer.item.selectBand(Qt.rect(band.x, band.y, band.width, band.height))
         }
-        onReleased: band.visible = false
+        property bool endedRename: false
+        onReleased: (m) => {
+            const dragged = band.visible
+            band.visible = false
+            // Click wallpaper to reveal desktop: windows move out of the way; another click brings them back. On release
+            // and not after a drag, or drawing a selection on the revealed desktop would bring the windows back over it
+            if (m.button === Qt.LeftButton && !dragged && !endedRename && !endedEditing && ShellSettings.clickWallpaperReveal === "always")
+                ShellState.setDesktopRevealed(!ShellState.desktopRevealed)
+        }
+        property bool endedEditing: false
         onCanceled: band.visible = false
         onPressed: (mouse) => {
             from = Qt.point(mouse.x, mouse.y)
+            endedRename = iconsLayer.active && iconsLayer.item.renaming !== ""
+            endedEditing = WidgetsModel.editing
             if (iconsLayer.active) { iconsLayer.item.clear(); iconsLayer.item.forceActiveFocus() }
             if (mouse.button === Qt.RightButton) {
                 ShellState.openContextMenu(W.desktopItems(iconsLayer.active ? iconsLayer.item.sortBy : ""), mouse.x, mouse.y, false)
@@ -81,13 +92,12 @@ Window {
             ShellState.CloseAll()
             WindowTracker.focusDesktop()
             if (WidgetsModel.editing) WidgetsModel.editing = false   // click the wallpaper = Done
-            // Click wallpaper to reveal desktop: windows move out of the way; another click brings them back
-            else if (ShellSettings.clickWallpaperReveal === "always") ShellState.setDesktopRevealed(!ShellState.desktopRevealed)
         }
     }
 
     // ---- ~/Desktop (Settings > Desktop & Dock > Show items: On Desktop)
     property var widgetRects: []
+    property bool widgetsRead: false
     function readWidgetRects() {
         const out = []
         for (let i = 0; i < widgetRep.count; ++i) {
@@ -95,6 +105,7 @@ Window {
             if (w && w.place === "desktop") out.push(Qt.rect(w.x, w.y, w.width, w.height))
         }
         widgetRects = out
+        widgetsRead = true
     }
     Connections {
         target: WidgetsModel
@@ -110,8 +121,17 @@ Window {
         anchors.fill: parent
         active: desk.primary && ShellSettings.desktopItems
         focus: true
-        sourceComponent: DesktopIcons { blocked: desk.widgetRects }
+        sourceComponent: DesktopIcons { blocked: desk.widgetRects; ready: desk.widgetsRead }
         onLoaded: Qt.callLater(desk.readWidgetRects)
+    }
+    DropArea {   // a screen without the icons takes files for ~/Desktop as well
+        anchors.fill: parent
+        enabled: !iconsLayer.active
+        onEntered: (d) => d.accepted = d.hasUrls && DesktopFiles.canBring(d.urls.map((u) => u.toString()))
+        onDropped: (d) => {
+            DesktopFiles.bring(d.urls.map((u) => u.toString()), d.proposedAction === Qt.CopyAction)
+            d.accept(Qt.CopyAction)
+        }
     }
     Rectangle {
         id: band

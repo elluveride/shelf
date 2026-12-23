@@ -155,6 +155,13 @@ Window {
             model: more.visible && !more.expanded ? StatusItems.items.slice(0, Tokens.menuBarStatusItemsMax) : StatusItems.items
             StatusItem { host: bar }
         }
+        StatusButton {   // a screen recording is running (Cmd+Shift+5): stop it
+            objectName: "stopRecording"
+            host: bar
+            visible: Recording.active
+            onClicked: Recording.stop()
+            SFSymbol { anchors.centerIn: parent; name: "stop.circle"; color: bar.ink; pointSize: 14 }
+        }
         StatusButton {   // Focus: shown while Do Not Disturb is on ("Show When Active")
             host: bar
             visible: ShellSettings.doNotDisturbActive && !ShellSettings.menuBarHidden.includes("focus")

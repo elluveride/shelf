@@ -5,6 +5,7 @@ find_package(KF6GuiAddons REQUIRED)   # KSystemClipboard: Spotlight's clipboard 
 set_source_files_properties(spotlight/SystemActions.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 # System Settings' pane table, for Spotlight's results (one source: the Settings app's own)
 set_source_files_properties(../apps/settings/qml/Panes.js PROPERTIES QT_RESOURCE_ALIAS spotlight/SettingsPanes.js)
+set_source_files_properties(../apps/settings/qml/SearchIndex.js PROPERTIES QT_RESOURCE_ALIAS spotlight/SettingsIndex.js)
 qt_add_qml_module(shelf-shell
     URI ShelfShell
     VERSION 1.0
@@ -43,6 +44,9 @@ qt_add_qml_module(shelf-shell
         backend/statusitems.h backend/statusitems.cpp
         backend/launcherentries.h backend/launcherentries.cpp
         backend/desktopfiles.h backend/desktopfiles.cpp
+        backend/alerts.h backend/alerts.cpp
+        backend/appremover.h backend/appremover.cpp
+        backend/recording.h
     QML_FILES
         Main.qml PanelMotion.qml HoverIntent.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
@@ -55,7 +59,7 @@ qt_add_qml_module(shelf-shell
         dock/Dock.qml dock/DockItem.qml dock/FileIcon.qml dock/DocIcon.qml dock/StackPile.qml dock/StackPopup.qml dock/DockSeparator.qml dock/DockExtras.qml
         spotlight/Spotlight.qml spotlight/SearchPill.qml spotlight/GlassPanel.qml spotlight/Calculator.js
         spotlight/Conversions.js spotlight/AnswerCard.qml spotlight/SiriRim.qml
-        spotlight/Actions.js spotlight/SystemActions.qml ../apps/settings/qml/Panes.js
+        spotlight/Actions.js spotlight/SystemActions.qml ../apps/settings/qml/Panes.js ../apps/settings/qml/SearchIndex.js
         voice/VoicePill.qml jarvis/WritePanel.qml
         controlcenter/ControlCenter.qml controlcenter/CCTile.qml controlcenter/CCWide.qml
         controlcenter/CCCircle.qml controlcenter/CCSlider.qml controlcenter/NowPlaying.qml
@@ -66,7 +70,7 @@ qt_add_qml_module(shelf-shell
         switcher/Switcher.qml
         apps/AppsView.qml apps/AppCell.qml
         screenshot/RegionSelector.qml screenshot/Thumbnail.qml
-        session/SessionDialog.qml session/ForceQuit.qml
+        session/SessionDialog.qml session/ShellAlert.qml session/ForceQuit.qml
         about/AboutPanel.qml
 )
 # --demo Weather data (a recorded Open-Meteo response; WeatherService::useDemoData)
@@ -136,11 +140,16 @@ if(BUILD_TESTING)
     target_link_libraries(tst_clipboardhistory PRIVATE Qt6::Test Qt6::Qml Qt6::Gui KF6::GuiAddons)
     add_test(NAME shell-clipboardhistory COMMAND tst_clipboardhistory)
     set_tests_properties(shell-clipboardhistory PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-    add_executable(tst_desktopfiles tests/tst_desktopfiles.cpp backend/desktopfiles.cpp)
+    add_executable(tst_desktopfiles tests/tst_desktopfiles.cpp backend/desktopfiles.cpp backend/alerts.cpp)
     target_include_directories(tst_desktopfiles PRIVATE backend)
     set_target_properties(tst_desktopfiles PROPERTIES AUTOMOC ON)
-    target_link_libraries(tst_desktopfiles PRIVATE Qt6::Test Qt6::Qml Qt6::DBus)
-    add_test(NAME shell-desktopfiles COMMAND tst_desktopfiles)
+    target_link_libraries(tst_desktopfiles PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus)
+    add_test(NAME shell-desktopfiles COMMAND tst_desktopfiles)   # its temp dir (and Trash) is in the build tree: one volume
+    add_executable(tst_appremover tests/tst_appremover.cpp backend/appremover.cpp backend/alerts.cpp)
+    target_include_directories(tst_appremover PRIVATE backend)
+    set_target_properties(tst_appremover PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_appremover PRIVATE Qt6::Test Qt6::Qml)
+    add_test(NAME shell-appremover COMMAND tst_appremover)
     add_executable(tst_brightness tests/tst_brightness.cpp backend/brightness.cpp)
     target_include_directories(tst_brightness PRIVATE backend)
     set_target_properties(tst_brightness PROPERTIES AUTOMOC ON)

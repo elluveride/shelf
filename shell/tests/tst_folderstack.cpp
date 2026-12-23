@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QAbstractItemModelTester>
 #include <QTest>
 #include <QThread>
 
@@ -88,6 +89,47 @@ private Q_SLOTS:
         QCOMPARE(arrived.first().first().toString(), dir.filePath(QStringLiteral("one-more")));
         QCOMPARE(s.count(), FolderStack::FanLimit + 1);
         QCOMPARE(s.effectiveView(), QStringLiteral("grid"));
+    }
+    void rowsComeAndGoWithoutAReset()   // a reset would end a rename or a drag on the desktop
+    {
+        QTemporaryDir conf, dir;
+        FolderStack s(conf.filePath(QStringLiteral("c.conf")), nullptr);
+        s.setStackId(QStringLiteral("desktop"));
+        QCOMPARE(s.sortBy(), QStringLiteral("none"));
+        for (const char *n : {"c", "a", "b"}) {
+            touch(dir.filePath(QString::fromLatin1(n)));
+            QTest::qWait(20);
+        }
+        QVERIFY(QFile::link(QStringLiteral("/nonexistent"), dir.filePath(QStringLiteral("dangling"))));
+        s.setPath(dir.path());
+        const auto names = [&] { QStringList l; for (int i = 0; i < s.count(); ++i) l << s.get(i).value(QStringLiteral("name")).toString(); return l.join(u','); };
+        QCOMPARE(names(), QStringLiteral("c,a,b,dangling"));   // oldest first, broken links too
+        QAbstractItemModelTester tester(&s, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        QSignalSpy reset(&s, &QAbstractItemModel::modelReset);
+        QTest::qWait(20);
+        touch(dir.filePath(QStringLiteral("0new")));
+        QFile::remove(dir.filePath(QStringLiteral("a")));
+        QVERIFY(QFile::rename(dir.filePath(QStringLiteral("c")), dir.filePath(QStringLiteral("z"))));
+        QTRY_COMPARE(names(), QStringLiteral("z,b,dangling,0new"));
+        QCOMPARE(reset.count(), 0);
+        s.setSortBy(QStringLiteral("name"));
+        touch(dir.filePath(QStringLiteral("c")));
+        QTRY_COMPARE(names(), QStringLiteral("0new,b,c,dangling,z"));
+    }
+    void theFolderComesBack()
+    {
+        QTemporaryDir conf, dir;
+        const QString path = dir.filePath(QStringLiteral("Desktop"));
+        FolderStack s(conf.filePath(QStringLiteral("c.conf")), nullptr);
+        s.setPath(path);
+        QDir().mkpath(path);
+        touch(path + QStringLiteral("/a"));
+        QTRY_COMPARE_WITH_TIMEOUT(s.count(), 1, 6000);
+        QDir(path).removeRecursively();
+        QTRY_COMPARE_WITH_TIMEOUT(s.count(), 0, 6000);
+        QDir().mkpath(path);
+        touch(path + QStringLiteral("/b"));
+        QTRY_COMPARE_WITH_TIMEOUT(s.count(), 1, 6000);
     }
 };
 
