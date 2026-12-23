@@ -10,7 +10,9 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/shelf-shell
+# --replace: the session's own shell always wins. Without it, a shell left over from elsewhere (a dev build that outlived a
+# logout, one that hangs) kept org.shelf.Shell, this one stepped aside with exit 0, and the login had no menu bar or Dock
+ExecStart=/usr/bin/shelf-shell --replace
 Restart=on-failure
 RestartSec=1
 Slice=session.slice

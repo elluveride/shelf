@@ -305,6 +305,8 @@ bool claimShell(bool replace)
         QThread::msleep(100);
         if (tryClaim())
             return true;
+        if (i == 55 && pid > 1 && pid != uint(QCoreApplication::applicationPid()) && iface->servicePid(name).value() == pid)
+            ::kill(pid_t(pid), SIGKILL);   // it hangs: better none of it than a login without a menu bar and Dock
     }
     fprintf(stderr, "shelf-shell: --replace: pid %u still owns org.shelf.Shell; giving up\n", pid);
     return false;
@@ -455,7 +457,7 @@ int main(int argc, char *argv[])
     // Real surfaces need org.shelf.Shell. Development runs (--windowed, --grab: CTest's qml-smoke, visual grabs) may
     // run next to the live shell; they never own its name or shortcuts (ShellState).
     if (!p.isSet(windowed) && !p.isSet(grab) && !claimShell(p.isSet(replace)))
-        return 0;   // 0: systemd's Restart=on-failure must not retry a shell that stepped aside
+        return p.isSet(replace) ? 1 : 0;   // 0: systemd's Restart=on-failure must not retry a shell that stepped aside
 
     ShellState::setDemoMode(p.isSet(demo));
     // Qt/KDE apps only export a global menu when an AppMenu registrar is on the bus (see appmenu.h).
