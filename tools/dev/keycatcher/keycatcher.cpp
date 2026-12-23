@@ -14,7 +14,7 @@
 class Catcher : public QRasterWindow
 {
     static void say(const QString &s) { std::printf("%s\n", qPrintable(s)); std::fflush(stdout); }
-    QString m_last;
+    QString m_last, m_state = QStringLiteral("normal");
 
 protected:
     void paintEvent(QPaintEvent *) override
@@ -41,11 +41,15 @@ protected:
         }
         if (e->type() == QEvent::FocusIn || e->type() == QEvent::FocusOut)
             say(e->type() == QEvent::FocusIn ? QStringLiteral("focus in") : QStringLiteral("focus out"));
-        if (e->type() == QEvent::WindowStateChange)
-            say(QStringLiteral("state ") + (windowStates() & Qt::WindowMinimized    ? QStringLiteral("minimized")
-                                            : windowStates() & Qt::WindowFullScreen ? QStringLiteral("fullscreen")
-                                            : windowStates() & Qt::WindowMaximized  ? QStringLiteral("maximized")
-                                                                                    : QStringLiteral("normal")));
+        if (e->type() == QEvent::WindowStateChange) {   // also sent when only the activation changed
+            const QString now = windowStates() & Qt::WindowMinimized  ? QStringLiteral("minimized")
+                              : windowStates() & Qt::WindowFullScreen ? QStringLiteral("fullscreen")
+                              : windowStates() & Qt::WindowMaximized  ? QStringLiteral("maximized")
+                                                                      : QStringLiteral("normal");
+            if (now != m_state)
+                say(QStringLiteral("state ") + now);
+            m_state = now;
+        }
         return QRasterWindow::event(e);
     }
 };
