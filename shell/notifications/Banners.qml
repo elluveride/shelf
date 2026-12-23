@@ -7,7 +7,7 @@ import ShelfShell
 // the stack, so clicks outside it reach the desktop.
 Window {
     id: win
-    width: Tokens.bannerWidth + 16
+    width: Tokens.bannerWidth + 22   // to the screen edge: a banner slides off the screen, not off its surface
     height: Math.max(1, heldHeight + 12)
     // Grows at once but keeps its size until the last banner is gone: the banners below still have to slide up inside
     // it, and a resize under visible banners squashed them for a frame. Input is cut to the stack instead.
@@ -22,7 +22,7 @@ Window {
 
     Component.onCompleted: {
         LayerShell.configure(win, "shelf-banner", ["top", "right"], -1, "overlay", "none",
-                             { top: Tokens.menuBarHeight + Tokens.bannerTopGap - 6, right: 6 })
+                             { top: Tokens.menuBarHeight + Tokens.bannerTopGap - 6, right: 0 })
         visible = Qt.binding(() => (NotificationsModel.bannerCount > 0 || win.leaving > 0) && !ShellState.notificationCenterOpen)
     }
     property int leaving: 0   // banners still sliding out

@@ -19,6 +19,8 @@ ButtonsOnLeft=XIA
 ButtonsOnRight=
 BorderSize=None
 BorderSizeAuto=false
+# macOS has none on the lights, and KWin's "Maximize" lay over the green button's tile menu
+ShowToolTips=false
 
 [Effect-shelf-glass]
 Quality=auto
