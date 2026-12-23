@@ -3,8 +3,8 @@
 Audit of every requirement in IDEA.md (M0..M6) on branch `gg-spec`, read from the code, not from older notes.
 Status: **done**, **partial**, **missing**, **dropped** (deliberately, with the reason). "Owner" = needs hardware,
 sudo, an account or a decision. Line numbers are those of the audited commit (4059de2); items finished on this branch
-name their test. gg-apps3 owns Settings > Wi-Fi, the About panels and the fallback menus; gg-motion5 owns Genie, Dock,
-window, Mission Control, sheet and Quick Look motion: those are only recorded here.
+name their test. A second pass (branch `gg-spec2`) closed the rows that name tools/dev/menu-keys.py, cc-tiles.py or
+unlock-anim.sh; everything it tried ran in the nested harness, not on the live session.
 
 ## Milestone gates
 
@@ -28,7 +28,7 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | Active / inactive shadows | done | decoration/shelfdecoration.cpp:78 | |
 | Unified toolbars, sidebars | done | apps/finder/qml/Toolbar.qml, apps/settings/qml/Toolbar.qml (per app, not one shared component) | |
 | Menu glyph allowlist | done | shell/menubar/Menus.js:2 | |
-| Wallpaper animates on unlock | missing | no unlock animation in themes/lockscreen | 5.9 |
+| Wallpaper animates on unlock | done | kwin/effects/glass/unlockanimation.cpp, see 5.9 | |
 | Wallpaper screen saver | dropped | Settings says the lock screen is the screen saver (apps/settings/qml/panes/LockScreenPane.qml:35) | |
 | HDR highlights (stretch) | missing | apps/settings/qml/panes/DisplaysPane.qml:364 | HDR display |
 
@@ -49,24 +49,24 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | shelf-assets import / check, SHA-256 manifest, fallbacks | done | tools/shelf_assets.py, tools/tests/test_tools.py | |
 | Fonts, cursors, symbols, icons, wallpapers, sounds | done | shelfkit/src/assetpaths.cpp | |
 | tokens.json is the only source | done | tools/gen-tokens.py `--check`, tools/tests/test_motion.py | |
-| GTK 3 theme, libadwaita colours, Kvantum theme | partial | generated and installed (themes/CMakeLists.txt:3) but nothing selects them | opt-in apply step; owner OK, it edits ~/.config |
-| Flatpak overrides so apps see the theme | missing | no `flatpak override` in the repo | same step |
+| GTK 3 theme, libadwaita colours, Kvantum theme | done, off by default | tools/shelf-app-theme, Settings > Appearance > Other Apps; tools/tests/test_app_theme.py (undo restores every byte), a GTK 3 and a Kvantum window looked at in the harness | libadwaita: only the written colours are checked, no such app is installed |
+| Flatpak overrides so apps see the theme | partial | read access to the theme folders, set and undone by the same switch | not tried with a Flatpak app |
 
 ## 5.1 Menu bar
 
 | Requirement | Status | Evidence | Needed |
 |---|---|---|---|
 | Apple menu, app menu, real menus, fallbacks | done | shell/menubar/Menus.js, shell/backend/appmenu.cpp | |
-| App menu > About | missing | falls through to "not wired yet" (shell/menubar/MenuPopup.qml:161) | gg-apps3 |
-| Services submenu | missing | shell/menubar/Menus.js:49 is always disabled | |
+| App menu > About | done | shell/backend/appinfo.cpp, shell/tests/tst_appinfo.cpp | |
+| Services submenu | done | shell/menubar/Menus.js `services`: web search or open link, Spotlight, Ask and Write with Jarvis on the selected text; tools/tests/menus.test.mjs, tools/dev/menu-keys.py | other apps can't add their own; an app may leave an old selection behind |
 | Help search | done | shell/menubar/MenuPanel.qml:17 | exported menus only |
 | Status-item (tray) icons | done | shell/tests/tst_statusitems.cpp; menu opened in the nested harness |  |
-| Clock options | partial | fixed format (shell/menubar/MenuBar.qml:218) | 24 h, date, seconds |
+| Clock options | done | Settings > Menu Bar > Clock Options…: 24 h, AM/PM, date, day, seconds; tools/tests/clock-format.test.mjs, shell/tests/tst_minuteclock.cpp (no wakeups while seconds are off) | the login and lock screen clocks keep their own format |
 | Cmd+drag reorder and remove | done | shell/menubar/BarOrder.js, DragGhost.qml; tools/tests/menubar-order.test.mjs, tools/dev/menubar-drag.py | the clock and Control Center can't be removed; not tried on the live session |
 | Overflow chevron | done | shell/menubar/Overflow.js: status items fold behind a chevron, menus that still don't fit into a >> menu, then the app name is cut; tools/tests/menubar-overflow.test.mjs, tools/dev/menubar-overflow.py (1024 wide, 8 extra items, long menus) | sizes are estimates (macOS has no chevron); not tried on the live session |
 | Shown over full-screen apps at the top edge | done | kwin/effects/glass/fullscreenbar.cpp, shell/menubar/FullScreenBar.qml; tools/dev/fullscreen-bar.py (also: never while a game locks the pointer) | not tried on the live session |
 | On every display | done | shell/Main.qml:91 | |
-| Ctrl+F2 keyboard access | partial | menus walk with arrows; no Ctrl+F2 shortcut is registered | |
+| Ctrl+F2 keyboard access | done | shell/backend/shellstate.cpp `FocusMenuBar`; tools/dev/menu-keys.py | takes Ctrl+F2 from KWin's Switch to Desktop 2 (Meta+F2 stays); no Ctrl+F3 for the Dock |
 
 ## 5.2 Dock
 
@@ -74,7 +74,7 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 |---|---|---|---|
 | Position, magnification, sections, recents, stacks, Trash, auto-hide | done | shell/dock/Dock.qml, shell/tests/tst_docklayout.cpp | |
 | Launch / attention bounce, minimized tiles | done | shell/dock/DockItem.qml:101 | gg-motion5 |
-| Context menu | partial | shell/dock/Dock.qml:296; no Option = Force Quit | |
+| Context menu | done | Option: Hide Others and Force Quit; tools/dev/menu-keys.py | |
 | Drop a file on an app or on the Trash | done | shell/dock/DockExtras.qml; desktop to Trash dragged in the harness; Exec handling in shell/tests/tst_apps.cpp | drop on an app: only its command line is tested |
 | Badges and progress (LauncherEntry) | done | shell/tests/tst_statusitems.cpp |  |
 | 200 fps magnification | done | measured live at 200 Hz | |
@@ -110,8 +110,8 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 |---|---|---|---|
 | Grid, Edit Controls, Wi-Fi join, Bluetooth, outputs, Now Playing | done | shell/tests/tst_cclayout.cpp, tst_netmock.cpp | |
 | Display brightness | done | shell/backend/brightness.h:6 | DDC access is KWin's |
-| Inert tiles | partial | shell/controlcenter/CCControl.qml: hidedock, screenshot and lockscreen now act (not clicked in a test) | mirroring and the others still only draw |
-| AirDrop (KDE Connect) | dropped | shell/controlcenter/CCControl.qml:64 is decoration; Continuity is a non-goal | |
+| No inert tiles | done | every control acts, clicked one by one in tools/dev/cc-tiles.py; tst_cclayout `noDeadControl`. Night Shift, Mission Control, Show Desktop, Mute, Sleep and Screen Recording are new | AirDrop, Stage Manager, Screen Mirroring, Home, timers, Shortcuts, Quick Note, Voice Memo and Recognize Music are gone |
+| AirDrop (KDE Connect) | dropped | Continuity is a non-goal; saved layouts get Tile Windows in its place | |
 
 ## 5.6 Notifications and widgets
 
@@ -138,7 +138,7 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 |---|---|---|---|
 | Plymouth, SDDM and lock themes | done | themes/, CTest lock-screen-unlock-flow | |
 | Now Playing on the lock screen, notification previews | done | shell/backend/lockfeed.cpp, LockFeed.qml of the lock screen; tst_lockfeed (C++ and QML), tools/dev/lock-feed.py in the greeter's test mode | not tried with a real lock |
-| Unlock animation | missing | | |
+| Unlock animation | done | kwin/effects/glass/unlockanimation.cpp plays after KWin has unlocked, the greeter is untouched; tools/dev/unlock-anim.sh (real lock and unlock of a nested KWin with a stand-in greeter) | not seen after a real password |
 | Fingerprint | partial | greeter accepts non-interactive authenticators | reader (owner) |
 
 ## 5.10 Keyboard, 5.11 pointer
@@ -167,7 +167,7 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | Finder: four views, tabs, tags, Get Info, Go to Folder, Trash, Applications | done | apps/finder/tests/tst_finder.cpp | |
 | Finder: Connect to Server (Cmd+K) | partial | apps/finder/qml/ConnectServer.qml; sheet and error page in the harness | a real server |
 | Finder: spring-loaded folders, dragging tabs | done | apps/finder/qml/Browser.qml (springOver), TabBar.qml; dragged in the harness | |
-| Settings panes | partial | apps/settings/qml/Panes.js:4 | Users is read-only; Startup Disk only shows; Software Update installs in Terminal |
+| Settings panes | partial | apps/settings/qml/Panes.js:4; own name and picture in Users (apps/settings/tests/tst_users.cpp), Software Update runs shelf-update when KWin or Qt is among the updates (tools/tests/test_shelf_update.py) | adding users and passwords need a polkit flow; Startup Disk only shows |
 | Settings: x-shelf-settings:// links, search of every label | done | tools/gen-settings-index.py, tools/tests/spotlight-actions.test.mjs | |
 | Quick Look | partial | apps/quicklook/tests/tst_quicklook.cpp | no Office files, no Space in Open/Save panels |
 | Preview | partial | rotate, crop, resize, export, markup in apps/preview/src | signatures (apps/preview/src/previewwindow.cpp:243), PDF page editing, forms |
@@ -188,7 +188,7 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | Wake word | missing | docs/wake-word.md: packages, CPU, privacy | owner decides |
 | Screen awareness | done (mock), off by default | agent/shelf_agent/screen.py, agent/tests/test_screen.py; GTK and Qt windows with and without a password field in the harness | not tried with the real model, on a locked screen, or with Firefox/Chromium windows |
 | Failure messages, guided setup | done (mock) | agent/tests/test_failures.py, apps/settings/tests/tst_jarvissettings.cpp (setup, closedTerminal) | the real installer and browser sign-in: owner |
-| Ask Jarvis on selected text and images | partial | Write with Jarvis everywhere; Ask only on Finder files | |
+| Ask Jarvis on selected text and images | partial | Write with Jarvis everywhere; Ask on selected text from App menu > Services and on Finder files | images |
 
 ## 8, 9, 11 GPU, packaging, budgets
 

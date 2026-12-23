@@ -38,7 +38,7 @@ Column {
         }
         SettingRow {
             visible: SoftwareUpdate.rebuildFor !== ""
-            label: qsTr("Shelf needs a rebuild"); detail: qsTr("%1 is among the updates. Shelf\u2019s glass, title bars and Mission Control are built for the version you have.").arg(SoftwareUpdate.rebuildFor)
+            label: qsTr("Shelf needs a rebuild"); detail: qsTr("The updates bring %1. Shelf\u2019s glass, title bars and Mission Control are built for the version you have.").arg(SoftwareUpdate.rebuildFor)
         }
         Repeater {
             model: pane.details ? SoftwareUpdate.packages : []

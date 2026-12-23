@@ -35,6 +35,8 @@ set(SHELF_TOKEN_OUTPUTS
     ${SHELF_GEN_DIR}/gtk4/gtk-dark.css
     ${SHELF_GEN_DIR}/kvantum/Shelf/Shelf.kvconfig
     ${SHELF_GEN_DIR}/kvantum/ShelfDark/ShelfDark.kvconfig
+    ${SHELF_GEN_DIR}/kvantum/Shelf/Shelf.svg
+    ${SHELF_GEN_DIR}/kvantum/ShelfDark/ShelfDark.svg
     ${SHELF_GEN_DIR}/colorschemes/ShelfLight.colors
     ${SHELF_GEN_DIR}/colorschemes/ShelfDark.colors)
 add_custom_command(
