@@ -1,0 +1,3 @@
+#!/bin/sh
+[ "$1" = show ] || exit 1   # a test never switches a service
+printf "Id=smb.service\nLoadState=not-found\nActiveState=inactive\n\nId=sshd.service\nLoadState=loaded\nActiveState=inactive\n"

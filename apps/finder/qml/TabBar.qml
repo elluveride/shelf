@@ -35,11 +35,15 @@ Item {
                 DragHandler {
                     id: drag
                     target: null
-                    onActiveTranslationChanged: if (active) tab.shift = Math.max(-tab.home, Math.min(track.width - tab.width - tab.home, activeTranslation.x))
+                    property bool out: false   // activeTranslation is zero again once the drag has ended
+                    onActiveTranslationChanged: if (active) {
+                        tab.shift = Math.max(-tab.home, Math.min(track.width - tab.width - tab.home, activeTranslation.x))
+                        out = Math.abs(activeTranslation.y) > Tokens.finderTabTear
+                    }
                     onActiveChanged: {
-                        if (active) { tb.window.currentTab = tab.index; return }
+                        if (active) { out = false; tb.window.currentTab = tab.index; return }
                         const to = Math.max(0, Math.min(tb.window.tabs.length - 1, Math.round((tab.home + tab.shift) / tab.width)))
-                        const i = tab.index, out = Math.abs(activeTranslation.y) > Tokens.finderTabTear
+                        const i = tab.index
                         tab.shift = 0
                         if (out) Qt.callLater(tb.window.tearOff, i)
                         else if (to !== i) tb.window.moveTab(i, to)

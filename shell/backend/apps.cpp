@@ -2,10 +2,11 @@
 #include <KWaylandExtras>
 #include <QEvent>
 #include <QGuiApplication>
-#include <QTimer>
 
 #include <QDir>
 #include <QDirIterator>
+#include <QFileSystemWatcher>
+#include <QTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QLocale>
@@ -37,6 +38,21 @@ static const QList<AppEntry> kShelfApps = {
 AppsModel::AppsModel(QObject *parent)
     : QAbstractListModel(parent)
 {
+    // apps installed or removed while the shell runs (pacman, Flatpak, the App Store)
+    auto *watch = new QFileSystemWatcher(this);
+    auto *settle = new QTimer(this);
+    settle->setSingleShot(true);
+    settle->setInterval(1000);
+    const auto follow = [watch] {
+        for (const QString &dir : QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation)) {
+            const QString real = QFileInfo::exists(dir) ? dir : QFileInfo(dir).absolutePath();   // not there yet: its parent
+            if (QFileInfo::exists(real) && !watch->directories().contains(real))
+                watch->addPath(real);
+        }
+    };
+    follow();
+    connect(watch, &QFileSystemWatcher::directoryChanged, settle, qOverload<>(&QTimer::start));
+    connect(settle, &QTimer::timeout, this, [this, follow] { follow(); reload(); });
     reload();
     if (qobject_cast<QGuiApplication *>(QCoreApplication::instance()))
         qApp->installEventFilter(this);

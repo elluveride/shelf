@@ -160,7 +160,7 @@ void Recorder::follow(ScreencastStream *stream)
     m_stream.reset(stream);
     m_watchdog.start();
     connect(stream, &ScreencastStream::ready, this, &Recorder::encode);
-    connect(stream, &ScreencastStream::broken, this, &Recorder::fail, Qt::QueuedConnection);
+    connect(stream, &ScreencastStream::broken, this, [this](const QString &e) { m_state == Running ? stop() : fail(e); }, Qt::QueuedConnection);   // keep what was recorded
     connect(stream, &ScreencastStream::ended, this, [this] {   // the window was closed, the display unplugged
         m_state == Running ? stop() : fail(tr("the picture went away"));
     }, Qt::QueuedConnection);

@@ -98,7 +98,7 @@ QVariantMap AppRemover::promptFor(const Plan &p)
         break;
     case Plan::Pacman:
         info = p.targets.size() == 1 ? tr("The package \u201c%1\u201d will be uninstalled for all users.").arg(p.targets.first())
-             : tr("The package \u201c%1\u201d will be uninstalled for all users, with %n package(s) only it needs: %2.", nullptr, int(p.targets.size() - 1))
+             : tr("The package \u201c%1\u201d will be uninstalled for all users, along with what only it needs: %2.")
                    .arg(p.targets.first(), p.targets.mid(1, 8).join(u", "_s) + (p.targets.size() > 9 ? u" \u2026"_s : QString()));
         break;
     default:

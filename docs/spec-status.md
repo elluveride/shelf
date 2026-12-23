@@ -127,7 +127,7 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | Requirement | Status | Evidence | Needed |
 |---|---|---|---|
 | Apps view, categories | done | shell/apps/AppsView.qml | F4 left to apps on purpose |
-| Move to Trash (uninstall) | missing | | PackageKit (owner) |
+| Move to Trash (uninstall) | partial | shell/tests/tst_appremover.cpp; menu, alert and a fake helper clicked in the harness | the step that removes the package: PackageKit or a polkit helper (owner) |
 | Mission Control, Exposé, Spaces, full-screen Spaces | done | kwin/effects/missioncontrol | |
 | Displays have separate Spaces | done | session/xdg/kwinrc:30 (KWin 6.8 made it possible) | |
 
@@ -154,9 +154,9 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | Requirement | Status | Evidence | Needed |
 |---|---|---|---|
 | Cmd+Shift+3 / 4 / 5, names, sound, thumbnail | done | shell/tests/tst_screenshots.cpp | |
-| Screen recording | missing | apps/screenshot/Main.qml:311 | PipeWire capture + encoder |
+| Screen recording | done | apps/screenshot/src/recorder.cpp; screen, window and area recorded in the harness | microphone and system audio not recorded in a test yet |
 | Thumbnail click = Markup, drag = drop anywhere | partial | shell/screenshot/Thumbnail.qml:61 opens the default app (Zen on the owner's PC) | |
-| Files on the desktop | done | shell/tests/tst_desktopfiles.cpp, tools/tests/desktop-layout.test.mjs; select, menu, rename and drag in the harness | no Use Stacks, no free placement |
+| Files on the desktop | done | shell/tests/tst_desktopfiles.cpp, tools/tests/desktop-layout.test.mjs; select, menu, rename, drag to and from Finder, conflicts, undo and Trash in the harness | no Use Stacks; places snap to a grid |
 | Hot corners, HUDs | done | kwin/effects/glass/hotcorners.cpp, shell/hud/Hud.qml | no Quick Note |
 
 ## 6 Apps
@@ -164,10 +164,10 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | Requirement | Status | Evidence | Needed |
 |---|---|---|---|
 | Finder: four views, tabs, tags, Get Info, Go to Folder, Trash, Applications | done | apps/finder/tests/tst_finder.cpp | |
-| Finder: Connect to Server (Cmd+K) | missing | no such command in apps/finder | |
-| Finder: spring-loaded folders | missing | DropAreas only highlight (apps/finder/qml/IconView.qml:141) | |
-| Settings panes | partial | apps/settings/qml/Panes.js:4 | missing: Software Update, Login Items, Sharing, Startup Disk, Printers; Users is read-only |
-| Settings: x-shelf-settings:// links, search of every label | missing | search covers titles and keywords (apps/settings/qml/Panes.js:70) | |
+| Finder: Connect to Server (Cmd+K) | partial | apps/finder/qml/ConnectServer.qml; sheet and error page in the harness | a real server |
+| Finder: spring-loaded folders, dragging tabs | done | apps/finder/qml/Browser.qml (springOver), TabBar.qml; dragged in the harness | |
+| Settings panes | partial | apps/settings/qml/Panes.js:4 | Users is read-only; Startup Disk only shows; Software Update installs in Terminal |
+| Settings: x-shelf-settings:// links, search of every label | done | tools/gen-settings-index.py, tools/tests/spotlight-actions.test.mjs | |
 | Quick Look | partial | apps/quicklook/tests/tst_quicklook.cpp | no Office files, no Space in Open/Save panels |
 | Preview | partial | rotate, crop, resize, export, markup in apps/preview/src | signatures (apps/preview/src/previewwindow.cpp:243), PDF page editing, forms |
 | Open / Save panels | done | portal/tests/tst_portal.cpp | |
@@ -206,11 +206,9 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 3. Swipe a banner away (5.6).
 4. Green button's tile menu (5.3); the tiling keys now exist to hang it on.
 5. Now Playing and notifications on the lock screen (5.9).
-6. Finder: Connect to Server and spring-loaded folders (6).
-7. Uninstall from the Apps view (5.7), Settings links and full label search (6).
-8. Screen recording (5.12).
-9. KWin's "not responding" dialog and the KWallet prompt, the last KDE windows (M4).
-10. Jarvis: screen awareness and wake word (7). Custom Focus modes (5.6). Cmd+drag reorder in the menu bar (5.1).
+6. The last step of uninstalling from the Apps view (5.7).
+7. KWin's "not responding" dialog and the KWallet prompt, the last KDE windows (M4).
+8. Jarvis: screen awareness and wake word (7). Custom Focus modes (5.6). Cmd+drag reorder in the menu bar (5.1).
 
 ## Needs the owner
 

@@ -1,0 +1,2 @@
+#!/bin/sh
+printf "Office_Laser\nPhoto_Printer\nsystem default destination: Office_Laser\n"
