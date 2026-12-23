@@ -33,8 +33,10 @@ GlassPanel {
     }
     MouseArea { anchors.fill: parent }   // clicks on the card don't fall through and close Spotlight
 
+    property real contentOpacity: 1   // fades in when the card takes over from Spotlight's results
     Column {
         id: col
+        opacity: card.contentOpacity
         x: Tokens.jarvisCardPadding; y: Tokens.jarvisCardPadding
         width: card.width - 2 * Tokens.jarvisCardPadding
         spacing: Tokens.jarvisSectionGap

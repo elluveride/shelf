@@ -58,7 +58,17 @@ Window {
     }
     // typed state: per-scope chips at the top of the panel (no chips once a scope is chosen: it's the pill token)
     readonly property bool showChips: typed && category === ""
-    onResultsChanged: current = 0
+    onResultsChanged: if (!asking) { shownResults = results; current = 0 }
+    onShowChipsChanged: if (!asking) morphChips = showChips
+    onTypedChanged: if (!asking) morphTyped = typed
+    // what the results panel last showed: its rows fade out inside the answer card while that takes over
+    property var shownResults: []
+    property bool morphChips: false
+    property bool morphTyped: false
+    property real morphTop: Tokens.spotlightPanelPadding
+    property real lastPanelHeight: 0
+    MotionAnimation { id: rowsFade; target: rows; property: "opacity"; from: 1; to: 0; role: "dismiss"; curve: "easeOut" }
+    MotionAnimation { id: cardFade; target: card; property: "contentOpacity"; from: 0; to: 1; role: "fade"; curve: "easeInOut" }
     HoverIntent { id: hoverIntent }
 
     // macOS 27: Spotlight zooms in from the pill with the spring while fading in, and fades out quickly; its glass
@@ -73,6 +83,7 @@ Window {
     Component.onCompleted: {
         LayerShell.configure(sp, "shelf-spotlight", ["top", "bottom", "left", "right"], -1, "overlay", "exclusive")
         visible = Qt.binding(() => motion.shown)
+        if (!asking) shownResults = results
         if (ShellState.spotlightOpen) opened()
     }
     function opened() {
@@ -122,7 +133,9 @@ Window {
         cardGrow.restart()
     }
     onAskingChanged: {
-        if (asking && motion.settled && panel.height > 0) cardHeight = panel.height   // morph from the results
+        const morph = asking && motion.settled && lastPanelHeight > 0
+        if (morph) { cardHeight = lastPanelHeight; rowsFade.restart(); cardFade.restart() }   // morph from the results
+        else { rowsFade.stop(); cardFade.stop(); rows.opacity = asking ? 0 : 1; card.contentOpacity = 1; if (!asking) shownResults = results }
         fitCard()
         syncBlur()
     }
@@ -222,128 +235,137 @@ Window {
         // the results area grows/shrinks smoothly as results arrive and collapses when they go (not during the open
         // zoom: it opens at size; not when Ask's card replaces it)
         Behavior on height { enabled: motion.settled && !sp.asking; MotionAnimation { role: "panel" } }
-        onHeightChanged: sp.syncBlurLater()
+        onHeightChanged: { if (!sp.asking) sp.lastPanelHeight = height; sp.syncBlurLater() }
+        onRowsTopChanged: if (!sp.asking) sp.morphTop = rowsTop
         onVisibleChanged: sp.syncBlur()
         MouseArea { anchors.fill: parent }
 
-        Row {   // scope chips (typed state)
-            id: chips
-            visible: sp.showChips
-            x: Tokens.spotlightChipInset; y: Tokens.spotlightChipTop
-            spacing: Tokens.spotlightChipGap
-            Repeater {
-                model: sp.scopes
-                Rectangle {
-                    required property var modelData
-                    width: chipText.implicitWidth + 2 * Tokens.spotlightChipPadding
-                    height: Tokens.spotlightChipHeight
-                    radius: height / 2
-                    color: Qt.rgba(1, 1, 1, chipMa.pressed ? Tokens.spotlightChipFillAlpha + Tokens.spotlightChipPressedExtraAlpha : Tokens.spotlightChipFillAlpha)
-                    Text {
-                        id: chipText
-                        anchors.centerIn: parent
-                        text: parent.modelData.name
-                        font: Tokens.title3StyleFont
-                        color: Qt.rgba(1, 1, 1, Tokens.spotlightChipTextAlpha)
+        // Tab to Ask: the rows move into the answer card and fade out there while its own content fades in
+        Item {
+            id: rows
+            parent: sp.asking ? card : panel
+            width: panel.width; height: parent.height
+            enabled: !sp.asking
+            visible: opacity > 0
+            Row {   // scope chips (typed state)
+                id: chips
+                visible: sp.asking ? sp.morphChips : sp.showChips
+                x: Tokens.spotlightChipInset; y: Tokens.spotlightChipTop
+                spacing: Tokens.spotlightChipGap
+                Repeater {
+                    model: sp.scopes
+                    Rectangle {
+                        required property var modelData
+                        width: chipText.implicitWidth + 2 * Tokens.spotlightChipPadding
+                        height: Tokens.spotlightChipHeight
+                        radius: height / 2
+                        color: Qt.rgba(1, 1, 1, chipMa.pressed ? Tokens.spotlightChipFillAlpha + Tokens.spotlightChipPressedExtraAlpha : Tokens.spotlightChipFillAlpha)
+                        Text {
+                            id: chipText
+                            anchors.centerIn: parent
+                            text: parent.modelData.name
+                            font: Tokens.title3StyleFont
+                            color: Qt.rgba(1, 1, 1, Tokens.spotlightChipTextAlpha)
+                        }
+                        MouseArea { id: chipMa; anchors.fill: parent; onClicked: { sp.category = parent.modelData.cat; pill.field.forceActiveFocus() } }
                     }
-                    MouseArea { id: chipMa; anchors.fill: parent; onClicked: { sp.category = parent.modelData.cat; pill.field.forceActiveFocus() } }
                 }
             }
-        }
 
-        ListView {
-            id: list
-            anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: panel.rowsTop
-                      bottom: parent.bottom; bottomMargin: Tokens.spotlightPanelPadding }
-            interactive: contentHeight > height
-            clip: true
-            spacing: sp.typed ? Tokens.spotlightRowPitch - Tokens.spotlightRowHeight : 0
-            model: sp.results
-            currentIndex: sp.current
-            delegate: Item {
-                id: r
-                required property var modelData
-                required property int index
-                width: list.width
-                height: modelData.kind === "category" ? Tokens.spotlightScopeRowHeight : Tokens.spotlightRowHeight
-                readonly property bool hot: sp.current === index && modelData.kind !== "category"
-                readonly property bool twoLine: !!modelData.detail
-                Rectangle {
-                    anchors { fill: parent; leftMargin: Tokens.spotlightPanelPadding; rightMargin: Tokens.spotlightPanelPadding }
-                    radius: Tokens.spotlightHighlightRadius
-                    color: r.hot ? Qt.rgba(1, 1, 1, Tokens.spotlightHighlightAlpha) : "transparent"
-                }
-                Item {   // 36pt icon-art slot, 26pt from the panel edge
-                    id: lead
-                    x: Tokens.spotlightRowIconX
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Tokens.spotlightRowIconArt; height: width
-                    AppIcon {
-                        anchors.centerIn: parent
-                        visible: r.modelData.kind === "app"
-                        name: r.modelData.kind === "app" ? r.modelData.icon : ""
-                        size: Tokens.spotlightRowIcon
+            ListView {
+                id: list
+                anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: sp.asking ? sp.morphTop : panel.rowsTop
+                          bottom: parent.bottom; bottomMargin: Tokens.spotlightPanelPadding }
+                interactive: contentHeight > height
+                clip: true
+                spacing: (sp.asking ? sp.morphTyped : sp.typed) ? Tokens.spotlightRowPitch - Tokens.spotlightRowHeight : 0
+                model: sp.shownResults
+                currentIndex: sp.current
+                delegate: Item {
+                    id: r
+                    required property var modelData
+                    required property int index
+                    width: list.width
+                    height: modelData.kind === "category" ? Tokens.spotlightScopeRowHeight : Tokens.spotlightRowHeight
+                    readonly property bool hot: sp.current === index && modelData.kind !== "category"
+                    readonly property bool twoLine: !!modelData.detail
+                    Rectangle {
+                        anchors { fill: parent; leftMargin: Tokens.spotlightPanelPadding; rightMargin: Tokens.spotlightPanelPadding }
+                        radius: Tokens.spotlightHighlightRadius
+                        color: r.hot ? Qt.rgba(1, 1, 1, Tokens.spotlightHighlightAlpha) : "transparent"
                     }
-                    Loader {   // files: folder icon, image thumbnail or document sheet, as Finder draws them
-                        anchors.centerIn: parent
-                        active: r.modelData.kind === "file"
-                        sourceComponent: FileIcon {
-                            url: r.modelData.url
-                            iconName: r.modelData.folder ? "folder" : ""
-                            isImage: !!r.modelData.isImage
-                            fileName: r.modelData.name
+                    Item {   // 36pt icon-art slot, 26pt from the panel edge
+                        id: lead
+                        x: Tokens.spotlightRowIconX
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Tokens.spotlightRowIconArt; height: width
+                        AppIcon {
+                            anchors.centerIn: parent
+                            visible: r.modelData.kind === "app"
+                            name: r.modelData.kind === "app" ? r.modelData.icon : ""
                             size: Tokens.spotlightRowIcon
                         }
+                        Loader {   // files: folder icon, image thumbnail or document sheet, as Finder draws them
+                            anchors.centerIn: parent
+                            active: r.modelData.kind === "file"
+                            sourceComponent: FileIcon {
+                                url: r.modelData.url
+                                iconName: r.modelData.folder ? "folder" : ""
+                                isImage: !!r.modelData.isImage
+                                fileName: r.modelData.name
+                                size: Tokens.spotlightRowIcon
+                            }
+                        }
+                        SFSymbol {
+                            anchors.centerIn: parent
+                            visible: r.modelData.kind === "category" || r.modelData.kind === "ask" || r.modelData.kind === "web"
+                            name: r.modelData.kind === "ask" ? "jarvis" : r.modelData.kind === "web" ? "globe" : (r.modelData.symbol || "")
+                            color: r.modelData.kind === "ask" ? "white" : sp.ink2
+                            pointSize: r.modelData.kind === "ask" ? Tokens.spotlightAskGlyphSize : Tokens.spotlightRowGlyphSize
+                        }
+                        Text {
+                            anchors.centerIn: parent
+                            visible: r.modelData.kind === "calc"
+                            text: "="; font: Tokens.title1StyleFont; color: sp.ink2
+                        }
                     }
-                    SFSymbol {
-                        anchors.centerIn: parent
-                        visible: r.modelData.kind === "category" || r.modelData.kind === "ask" || r.modelData.kind === "web"
-                        name: r.modelData.kind === "ask" ? "jarvis" : r.modelData.kind === "web" ? "globe" : (r.modelData.symbol || "")
-                        color: r.modelData.kind === "ask" ? "white" : sp.ink2
-                        pointSize: r.modelData.kind === "ask" ? Tokens.spotlightAskGlyphSize : Tokens.spotlightRowGlyphSize
+                    FontMetrics { id: tfm; font: Tokens.title2StyleFont }
+                    Text {   // title: cap top 14pt below the row top (two-line), centred otherwise
+                        id: title
+                        x: Tokens.spotlightRowTitleX
+                        y: Math.ceil(r.twoLine ? Tokens.spotlightTitleCapTop - (tfm.ascent - 0.705 * Tokens.title2StyleFont.pixelSize) : (r.height - height) / 2)
+                        width: (key.visible ? key.x - Tokens.spotlightKeyGap : r.width - Tokens.spotlightRowIconX) - x
+                        elide: Text.ElideRight
+                        text: r.modelData.name
+                        font: Tokens.title2StyleFont
+                        color: "white"
+                    }
+                    FontMetrics { id: sfm; font: Tokens.title3StyleFont }
+                    Text {   // subtitle: baseline 22pt below the title baseline
+                        visible: r.twoLine
+                        x: title.x
+                        y: title.y + tfm.ascent + Tokens.spotlightSubtitleBaselineGap - sfm.ascent
+                        width: title.width
+                        elide: Text.ElideRight
+                        text: r.modelData.detail || ""
+                        font: Tokens.title3StyleFont
+                        color: sp.ink2
                     }
                     Text {
-                        anchors.centerIn: parent
-                        visible: r.modelData.kind === "calc"
-                        text: "="; font: Tokens.title1StyleFont; color: sp.ink2
+                        id: key
+                        visible: !!r.modelData.key
+                        anchors { right: parent.right; rightMargin: Tokens.spotlightRowIconX; verticalCenter: parent.verticalCenter }
+                        text: r.modelData.key || ""
+                        font: Tokens.title3StyleFont; color: sp.ink2
                     }
-                }
-                FontMetrics { id: tfm; font: Tokens.title2StyleFont }
-                Text {   // title: cap top 14pt below the row top (two-line), centred otherwise
-                    id: title
-                    x: Tokens.spotlightRowTitleX
-                    y: Math.ceil(r.twoLine ? Tokens.spotlightTitleCapTop - (tfm.ascent - 0.705 * Tokens.title2StyleFont.pixelSize) : (r.height - height) / 2)
-                    width: (key.visible ? key.x - Tokens.spotlightKeyGap : r.width - Tokens.spotlightRowIconX) - x
-                    elide: Text.ElideRight
-                    text: r.modelData.name
-                    font: Tokens.title2StyleFont
-                    color: "white"
-                }
-                FontMetrics { id: sfm; font: Tokens.title3StyleFont }
-                Text {   // subtitle: baseline 22pt below the title baseline
-                    visible: r.twoLine
-                    x: title.x
-                    y: title.y + tfm.ascent + Tokens.spotlightSubtitleBaselineGap - sfm.ascent
-                    width: title.width
-                    elide: Text.ElideRight
-                    text: r.modelData.detail || ""
-                    font: Tokens.title3StyleFont
-                    color: sp.ink2
-                }
-                Text {
-                    id: key
-                    visible: !!r.modelData.key
-                    anchors { right: parent.right; rightMargin: Tokens.spotlightRowIconX; verticalCenter: parent.verticalCenter }
-                    text: r.modelData.key || ""
-                    font: Tokens.title3StyleFont; color: sp.ink2
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    id: rowMouse
-                    hoverEnabled: true
-                    onEntered: if (hoverIntent.moved(rowMouse)) sp.current = r.index
-                    onPositionChanged: if (hoverIntent.moved(rowMouse)) sp.current = r.index
-                    onClicked: sp.activate(r.index)
+                    MouseArea {
+                        anchors.fill: parent
+                        id: rowMouse
+                        hoverEnabled: true
+                        onEntered: if (hoverIntent.moved(rowMouse)) sp.current = r.index
+                        onPositionChanged: if (hoverIntent.moved(rowMouse)) sp.current = r.index
+                        onClicked: sp.activate(r.index)
+                    }
                 }
             }
         }

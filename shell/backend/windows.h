@@ -122,7 +122,7 @@ private:
     QSet<QString> m_hidden;         // uuids minimized by Hide
     void recompute();
 public:
-    static bool isAgentApp(const QString &appId);   // polkit prompt etc.: never the menu bar's app (recompute)
+    static bool isAgentApp(const QString &appId);   // polkit prompt, Quick Look etc.: no Dock tile, never the menu bar's app (recompute)
 private:
     void unhide(const QStringList &uuids);   // brings them back (last = front) and activates the last
 };
