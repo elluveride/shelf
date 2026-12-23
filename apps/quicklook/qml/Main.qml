@@ -22,6 +22,7 @@ Window {
     onClosing: (close) => { close.accepted = false; quickLook.hide() }
 
     Binding { target: Tokens; property: "dark"; value: forcedMode ? forcedMode === "dark" : ShellSettings.darkNow }
+    Binding { target: Tokens; property: "reduceMotion"; value: ShellSettings.reduceMotion }
     Binding {
         target: Tokens; property: "accentName"
         value: Tokens.accentPresets[ShellSettings.accentColor] ? ShellSettings.accentColor : "blue"

@@ -38,6 +38,7 @@ Window {
 
     // the card follows the shell's appearance live, exactly like System Settings
     Binding { target: Tokens; property: "dark"; value: ShellSettings.darkNow }
+    Binding { target: Tokens; property: "reduceMotion"; value: ShellSettings.reduceMotion }
     Binding {
         target: Tokens; property: "darkIcons"
         value: ShellSettings.iconStyle === "dark-always" || (ShellSettings.iconStyle === "dark-auto" && ShellSettings.darkNow)

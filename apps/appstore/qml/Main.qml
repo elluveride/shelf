@@ -24,6 +24,7 @@ Window {
     readonly property var topLevel: ["discover", "create", "work", "play", "develop", "categories", "updates"]
 
     Binding { target: Tokens; property: "dark"; value: forcedAppearance === "" ? ShellSettings.darkNow : forcedAppearance === "dark" }
+    Binding { target: Tokens; property: "reduceMotion"; value: ShellSettings.reduceMotion }
     Binding {
         target: Tokens; property: "darkIcons"
         value: ShellSettings.iconStyle === "dark-always" || (ShellSettings.iconStyle === "dark-auto" && Tokens.dark)

@@ -11,6 +11,7 @@ QtObject {
     readonly property string homeUrl: "file://" + Places.home
 
     property Binding darkBinding: Binding { target: Tokens; property: "dark"; value: ShellSettings.darkNow }
+    property Binding motionBinding: Binding { target: Tokens; property: "reduceMotion"; value: ShellSettings.reduceMotion }
     property Binding iconBinding: Binding {
         target: Tokens; property: "darkIcons"
         value: ShellSettings.iconStyle === "dark-always" || (ShellSettings.iconStyle === "dark-auto" && ShellSettings.darkNow)

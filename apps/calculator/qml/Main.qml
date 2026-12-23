@@ -17,6 +17,7 @@ Window {
     title: qsTr("Calculator")
 
     Binding { target: Tokens; property: "dark"; value: ShellSettings.darkNow }
+    Binding { target: Tokens; property: "reduceMotion"; value: ShellSettings.reduceMotion }
     Binding {
         target: Tokens; property: "accentName"
         value: Tokens.accentPresets[ShellSettings.accentColor] ? ShellSettings.accentColor : "blue"

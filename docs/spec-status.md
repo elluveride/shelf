@@ -62,7 +62,8 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | Help search | done | shell/menubar/MenuPanel.qml:17 | exported menus only |
 | Status-item (tray) icons | done | shell/tests/tst_statusitems.cpp; menu opened in the nested harness |  |
 | Clock options | partial | fixed format (shell/menubar/MenuBar.qml:218) | 24 h, date, seconds |
-| Cmd+drag reorder, overflow chevron | missing | shell/menubar/MenuBar.qml:139 is a fixed row | |
+| Cmd+drag reorder and remove | done | shell/menubar/BarOrder.js, DragGhost.qml; tools/tests/menubar-order.test.mjs, tools/dev/menubar-drag.py | the clock and Control Center can't be removed; not tried on the live session |
+| Overflow chevron | missing | shell/menubar/MenuBar.qml | |
 | Shown over full-screen apps at the top edge | done | kwin/effects/glass/fullscreenbar.cpp, shell/menubar/FullScreenBar.qml; tools/dev/fullscreen-bar.py (also: never while a game locks the pointer) | not tried on the live session |
 | On every display | done | shell/Main.qml:91 | |
 | Ctrl+F2 keyboard access | partial | menus walk with arrows; no Ctrl+F2 shortcut is registered | |
@@ -204,9 +205,7 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 1. Shell memory: 289 MB RSS fresh and 368 MB after use in the nested harness against a budget of 250 (11); measure it live after the next install.
 2. The last step of uninstalling from the Apps view (5.7): the owner decides how packages are removed.
 3. The KWallet prompt, the last KDE window (M4).
-4. Dark Control Center over bright windows: white labels on light glass are hard to read (5.5).
-5. Finder's Replace deletes the old file for good; on the desktop it goes to the Trash.
-6. Jarvis: screen awareness and wake word (7). Custom Focus modes (5.6). Cmd+drag reorder in the menu bar (5.1).
+4. Jarvis: screen awareness and wake word (7). Custom Focus modes (5.6). Menu bar overflow chevron (5.1).
 
 ## Needs the owner
 
