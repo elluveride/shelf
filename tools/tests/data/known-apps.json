@@ -96,6 +96,6 @@
 {"label": "Qt V4L2 video capture utility", "id": "qvidcap", "icon": "qvidcap", "wm": "", "visible": true},
 {"label": "Print Settings", "id": "system-config-printer", "icon": "printer", "wm": "", "visible": true},
 {"label": "wheelmap.org", "id": "wheelmap-geo-handler", "icon": "map-globe", "wm": "", "visible": false},
-{"label": "Preview", "id": "org.shelf.archiveutility", "icon": "shelf-archive-utility", "wm": "org.shelf.archiveutility", "visible": true},
-{"label": "Preview", "id": "org.shelf.textedit", "icon": "shelf-textedit", "wm": "org.shelf.textedit", "visible": true}
+{"label": "Archive Utility", "id": "org.shelf.archiveutility", "icon": "shelf-archive-utility", "wm": "org.shelf.archiveutility", "visible": true},
+{"label": "TextEdit", "id": "org.shelf.textedit", "icon": "shelf-textedit", "wm": "org.shelf.textedit", "visible": true}
 ]
