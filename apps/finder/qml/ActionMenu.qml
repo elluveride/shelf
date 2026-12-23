@@ -138,6 +138,9 @@ C.Popup {
         subMenu.open()
     }
     onClosed: subMenu.close()
+    // a click in another window or on the desktop closes a menu (macOS); this one is part of the window, so nothing else tells it
+    readonly property bool windowActive: browser ? browser.Window.active : false
+    onWindowActiveChanged: if (!windowActive) close()
 
     background: Rectangle {
         radius: 10

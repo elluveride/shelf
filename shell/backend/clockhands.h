@@ -2,6 +2,7 @@
 #include <QColor>
 #include <QQuickItem>
 #include <QTimeZone>
+#include <QTimer>
 
 class QBackingStore;
 class HandsWindow;
@@ -9,8 +10,9 @@ class HandsWindow;
 // A clock's hands on a small surface of their own (a subsurface of the desktop), painted once a second without the scene
 // graph. A tick in the scene wakes the GUI, render, driver and Wayland threads about 25 times and re-commits the whole
 // desktop with its wallpaper; here it is one timer and one small shared-memory buffer.
-// The next tick waits for the compositor to have shown the last one, so nothing runs while the desktop is covered, the
-// display is off or another Space is in front; it catches up with the first frame that is shown again.
+// shelf-glass says when a window covers the clock, the display is off or the session is locked (AreaSeen, areawatch.h):
+// nothing runs until it can be seen again. Without the effect it just keeps ticking. Every fifth tick also waits for the
+// compositor's frame callback, for a surface that isn't shown at all.
 //   ClockHands { id: hands; anchors.fill: face; live: ...; inkColor: ...; ... }
 //   Item { visible: !hands.shown; /* the same hands in QML: while something moves or fades, and off Wayland */ }
 class ClockHands : public QQuickItem
@@ -40,6 +42,9 @@ Q_SIGNALS:
     void changed();
     void shownChanged();
 
+private Q_SLOTS:
+    void onAreaSeen(const QString &id, bool seen);
+
 protected:
     void itemChange(ItemChange change, const ItemChangeData &data) override;
     void geometryChange(const QRectF &now, const QRectF &old) override;
@@ -48,10 +53,16 @@ private:
     friend class HandsWindow;
     void update_();
     void setShown(bool shown);
+    void watchArea(const QRectF &area);   // scene coordinates of the desktop surface; empty = no longer
+    void watchGlobal(const QRectF &area);
+    void setSeen(bool seen);
     bool m_live = false, m_shown = false;
     QString m_zone;
     QTimeZone m_tz{QTimeZone::LocalTime};
     QColor m_ink = Qt::black, m_second = Qt::red;
     qreal m_hourWidth = 3.5, m_minuteWidth = 2.5, m_capSize = 5;
     HandsWindow *m_window = nullptr;
+    QRectF m_area;          // what shelf-glass watches, global
+    bool m_seen = true, m_listening = false;
+    QTimer m_again;         // while out of sight: ask again now and then, KWin or the effect may have restarted
 };

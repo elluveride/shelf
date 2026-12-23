@@ -13,7 +13,7 @@ import ShelfShell
 Window {
     id: dock
     property bool covered: false   // a full-screen app is in front (Main.qml): draw nothing
-    onCoveredChanged: { dock.contentItem.visible = !covered; applyRegions() }
+    onCoveredChanged: { dock.contentItem.opacity = covered ? 0 : 1; applyRegions() }
     // System Settings > Desktop & Dock > Position on screen
     readonly property string edge: ShellSettings.dockPosition
     readonly property bool vertical: edge !== "bottom"

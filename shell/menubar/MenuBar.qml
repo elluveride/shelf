@@ -14,7 +14,8 @@ Window {
     property bool overlay: false
     property bool tinted: overlay
     property bool covered: false      // a full-screen app is in front (Main.qml): draw nothing
-    onCoveredChanged: bar.contentItem.visible = !covered
+    // opacity, not visible: a window's root item never becomes visible again once it was hidden (it has no parent)
+    onCoveredChanged: bar.contentItem.opacity = covered ? 0 : 1
     property bool down: true          // overlay: slid into view
     property real p: overlay ? 0 : 1  // 0 above the screen .. 1 in place
     onDownChanged: if (overlay) { slide.to = down ? 1 : 0; slide.restart() }

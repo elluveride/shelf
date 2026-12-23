@@ -26,6 +26,7 @@
 #include "shellgestures.h"
 #include "sourcezoom.h"
 #include "tilemenu.h"
+#include "areawatch.h"
 
 #include "shelf_tokens.h"
 
@@ -766,6 +767,7 @@ GlassDBus::GlassDBus(ShelfGlassEffect *effect)
     , m_reveal(new DesktopReveal(this))
     , m_zoom(new SourceZoom(this))
     , m_tileMenu(new TileMenu(this, this))
+    , m_areas(new AreaWatch(this, this))
 {
     connect(m_reveal, &DesktopReveal::revealedChanged, this, &GlassDBus::DesktopRevealedChanged);
     // a shell that crashes mid-fade must not leave its scopes' glass invisible
@@ -776,6 +778,8 @@ GlassDBus::GlassDBus(ShelfGlassEffect *effect)
         m_motionClients->removeWatchedService(service);
         if (service == m_darkClient)
             m_effect->setDark(false);
+        if (service == m_areaClient)
+            m_areas->clear();
         m_effect->clearSurfaceMotion();
     });
 }
@@ -799,6 +803,16 @@ void GlassDBus::SetSurfaceMotion(const QString &scope, double opacity, double sc
     m.scale = std::clamp(scale, 0.05, 2.0);
     m.origin = QPointF(originX, originY);
     m_effect->setSurfaceMotion(scope, m);
+}
+
+void GlassDBus::WatchArea(const QString &id, double x, double y, double width, double height)
+{
+    if (calledFromDBus()) {
+        m_areaClient = message().service();
+        if (!m_motionClients->watchedServices().contains(m_areaClient))
+            m_motionClients->addWatchedService(m_areaClient);
+    }
+    m_areas->watch(id, RectF(x, y, width, height));
 }
 
 void GlassDBus::SetDark(bool dark)

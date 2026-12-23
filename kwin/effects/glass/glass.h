@@ -32,6 +32,7 @@ namespace KWin
 class BackgroundEffectItem;
 class DesktopReveal;
 class TileMenu;
+class AreaWatch;
 class GLRenderTimeQuery;
 class ShelfGlassEffect;
 class SourceZoom;
@@ -110,6 +111,9 @@ public Q_SLOTS:
     // Dark Mode is on: Shelf's surfaces have white labels, so bright windows behind them are dimmed (tokens
     // glass.darkDim). Ends when the caller leaves the bus.
     void SetDark(bool dark);
+    // Tells (AreaSeen, at once and on every change) whether this rect of the screen can be seen: areawatch.h. Global
+    // coordinates; an empty rect ends it, as does the caller leaving the bus.
+    void WatchArea(const QString &id, double x, double y, double width, double height);
     // Hide / unhide (Cmd+H, Hide Others, IDEA.md 5.3): macOS hides an app's windows at once, without the Genie, and
     // brings them back the same way. KWin keeps them as minimized windows (so every KWin path still restores them),
     // but this minimizes/unminimizes them without letting the minimize effects (shelf-genie, magiclamp, squash) see it. `uuids`
@@ -138,17 +142,20 @@ Q_SIGNALS:
     void TileMenuRequested(const QString &uuid, const QString &screen, double x, double y, bool tileable,
                            bool fullScreenable, int windows, const QStringList &otherScreens);
     void TileMenuLeft(bool now);
+    void AreaSeen(const QString &id, bool seen);
 
 private:
     friend class ShelfGlassEffect;
     friend class FullScreenBar;
+    friend class AreaWatch;
     ShelfGlassEffect *m_effect;
     QStringList m_fullScreen;
     DesktopReveal *m_reveal;
     SourceZoom *m_zoom;
     TileMenu *m_tileMenu;
     QDBusServiceWatcher *m_motionClients = nullptr;
-    QString m_darkClient;
+    QString m_darkClient, m_areaClient;
+    AreaWatch *m_areas;
     int m_quality = 2;
 };
 

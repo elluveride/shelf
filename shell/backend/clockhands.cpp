@@ -1,10 +1,14 @@
 #include "clockhands.h"
 
 #include <QBackingStore>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
 #include <QGuiApplication>
 #include <QPainter>
 #include <QPointer>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QTimer>
 #include <qpa/qplatformwindow_p.h>
 
@@ -60,7 +64,7 @@ public:
     // false: the last tick hasn't been on screen yet; the next one is drawn when it has
     bool draw()
     {
-        if (!isExposed() || !m_hands)
+        if (!isExposed() || !m_hands || !m_hands->m_seen)
             return false;
         if (m_frame) {
             m_behind = true;
@@ -83,8 +87,10 @@ public:
         auto *wl = nativeInterface<QNativeInterface::Private::QWaylandWindow>();
         if (::wl_surface *s = wl ? wl->surface() : nullptr) {
             static const wl_callback_listener listener{&HandsWindow::frameShown};
-            m_frame = wl_surface_frame(s);
-            wl_callback_add_listener(m_frame, &listener, this);
+            if (m_ticks++ % 5 == 0) {   // seen? asking costs a few wakeups itself, so not every second
+                m_frame = wl_surface_frame(s);
+                wl_callback_add_listener(m_frame, &listener, this);
+            }
         }
         m_store->flush(all);
         m_hands->setShown(true);
@@ -96,6 +102,7 @@ public:
             wl_callback_destroy(m_frame);
         m_frame = nullptr;
         m_behind = false;
+        m_ticks = 0;
     }
 
 protected:
@@ -114,6 +121,7 @@ private:
         auto *w = static_cast<HandsWindow *>(data);
         wl_callback_destroy(std::exchange(w->m_frame, nullptr));
         if (std::exchange(w->m_behind, false)) {   // was out of sight for a while
+            w->m_ticks = 0;
             w->draw();
             Ticker::self().arm();
         }
@@ -122,6 +130,7 @@ private:
     std::unique_ptr<QBackingStore> m_store;
     wl_callback *m_frame = nullptr;
     bool m_behind = false;
+    unsigned m_ticks = 0;
 };
 
 void Ticker::tick()
@@ -138,9 +147,72 @@ ClockHands::ClockHands(QQuickItem *parent)
     : QQuickItem(parent)
 {
     connect(this, &ClockHands::changed, this, &ClockHands::update_);
+    m_again.setInterval(60000);
+    connect(&m_again, &QTimer::timeout, this, [this] {
+        const QRectF area = std::exchange(m_area, QRectF());
+        m_again.stop();
+        watchGlobal(area);
+    });
 }
 
-ClockHands::~ClockHands() { delete m_window; }
+ClockHands::~ClockHands()
+{
+    watchGlobal({});
+    delete m_window;
+}
+
+static QString areaId(const ClockHands *h) { return QStringLiteral("clock-%1").arg(quintptr(h), 0, 16); }
+
+void ClockHands::watchArea(const QRectF &area)
+{
+    const QScreen *s = window() ? window()->screen() : nullptr;   // the desktop surface fills its display
+    watchGlobal(area.isEmpty() || !s ? QRectF() : area.translated(s->geometry().topLeft()));
+}
+
+void ClockHands::watchGlobal(const QRectF &area)
+{
+    if (area == m_area)
+        return;
+    auto bus = QDBusConnection::sessionBus();
+    const QString service = QStringLiteral("org.kde.KWin"), path = QStringLiteral("/ShelfGlass"), iface = QStringLiteral("org.shelf.Glass");
+    if (!m_listening)
+        m_listening = bus.connect(service, path, iface, QStringLiteral("AreaSeen"), this, SLOT(onAreaSeen(QString,bool)));
+    m_area = area;
+    QDBusMessage m = QDBusMessage::createMethodCall(service, path, iface, QStringLiteral("WatchArea"));
+    m << areaId(this) << area.x() << area.y() << area.width() << area.height();
+    m.setAutoStartService(false);
+    if (area.isEmpty()) {
+        m_again.stop();
+        m_seen = true;
+        bus.call(m, QDBus::NoBlock);
+        return;
+    }
+    auto *w = new QDBusPendingCallWatcher(bus.asyncCall(m, 2000), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
+        w->deleteLater();
+        if (w->isError())   // no effect to ask
+            setSeen(true);
+    });
+}
+
+void ClockHands::onAreaSeen(const QString &id, bool seen)
+{
+    if (id == areaId(this) && !m_area.isEmpty())
+        setSeen(seen);
+}
+
+void ClockHands::setSeen(bool seen)
+{
+    seen ? m_again.stop() : m_again.start();
+    if (seen == m_seen)
+        return;
+    m_seen = seen;
+    if (seen && m_window) {
+        m_window->forgetFrame();
+        m_window->draw();
+        Ticker::self().arm();
+    }
+}
 
 ClockHands::Angles ClockHands::anglesAt(const QTime &t)
 {
@@ -171,6 +243,7 @@ void ClockHands::itemChange(ItemChange change, const ItemChangeData &data)
 {
     QQuickItem::itemChange(change, data);
     if (change == ItemSceneChange) {   // the parent surface is another one (or none)
+        watchGlobal({});
         delete std::exchange(m_window, nullptr);
         setShown(false);
     }
@@ -199,6 +272,7 @@ void ClockHands::update_()
     if (!m_tz.isValid())
         m_tz = QTimeZone(QTimeZone::LocalTime);
     if (!wayland || !m_live || !isVisible() || !window() || !window()->isVisible() || width() < 1) {
+        watchArea({});
         if (m_window) {   // the QML hands are back in the desktop's next frame: go after that, without a gap
             setShown(false);
             HandsWindow *old = std::exchange(m_window, nullptr);
@@ -208,6 +282,7 @@ void ClockHands::update_()
     }
     const QPointF at = mapToScene(QPointF());
     const QRect r(at.toPoint(), QSize(qCeil(width()), qCeil(width())));
+    watchArea(r);
     if (!m_window) {
         m_window = new HandsWindow(this, window());
         m_window->setGeometry(r);
