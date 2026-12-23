@@ -71,7 +71,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
             text: !Agent.daemonRunning
-                  ? qsTr("Jarvis starts when you ask. If nothing happens, run systemctl --user start shelf-agent.")
+                  ? qsTr("Jarvis starts when you ask. If no answer comes, check Jarvis in System Settings.")
                   : Agent.attachments.length
                     ? qsTr("Their contents go to Jarvis with your question. Anything Jarvis then wants to change still asks you first.")
                     : qsTr("Quick ones run on this computer: timers, volume, Dark Mode, opening apps. Anything that changes files or runs commands asks you first. Hold ⌥Space to talk.")

@@ -13,7 +13,8 @@ int main(int argc, char **argv)
     QApplication::setApplicationDisplayName(u"Preview"_s);
     QGuiApplication::setDesktopFileName(u"org.shelf.preview"_s);
     PreviewWindow window;
-    window.show();
-    openFromArguments(window, QCoreApplication::arguments());
+    // like macOS: a file that can't be opened brings only the alert (the app quits with it), not an empty window
+    if (openFromArguments(window, QCoreApplication::arguments()))
+        window.show();
     return app.exec();
 }

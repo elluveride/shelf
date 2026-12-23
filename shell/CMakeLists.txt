@@ -45,6 +45,7 @@ qt_add_qml_module(shelf-shell
         backend/launcherentries.h backend/launcherentries.cpp
         backend/desktopfiles.h backend/desktopfiles.cpp
         backend/surfacememory.h backend/surfacememory.cpp
+        backend/wallpaperprovider.h backend/wallpaperprovider.cpp
         backend/minuteclock.h backend/minuteclock.cpp
         backend/clockhands.h backend/clockhands.cpp
         backend/glasslink.h backend/glasslink.cpp
@@ -60,7 +61,7 @@ qt_add_qml_module(shelf-shell
         desktop/WidgetEditor.qml desktop/AnalogClock.qml desktop/WorldClockWidget.qml desktop/NowPlayingWidget.qml
         desktop/Widgets.js desktop/DesktopIcons.qml desktop/DesktopLayout.js
         menubar/MenuBar.qml menubar/MenuTitle.qml menubar/StatusButton.qml menubar/StatusItem.qml menubar/BatteryGlyph.qml
-        menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js menubar/FullScreenBar.qml menubar/BarOrder.js menubar/DragGhost.qml
+        menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js menubar/FullScreenBar.qml menubar/BarOrder.js menubar/Overflow.js menubar/DragGhost.qml
         windows/TileMenu.qml windows/TileGlyph.qml
         dock/Dock.qml dock/DockItem.qml dock/FileIcon.qml dock/DocIcon.qml dock/StackPile.qml dock/StackPopup.qml dock/DockSeparator.qml dock/DockExtras.qml
         spotlight/Spotlight.qml spotlight/SearchPill.qml spotlight/GlassPanel.qml spotlight/Calculator.js
@@ -272,7 +273,8 @@ if(BUILD_TESTING)
     add_test(NAME shell-apps COMMAND tst_apps)
     add_test(NAME shell-qml-smoke COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/qml-smoke.sh $<TARGET_FILE:shelf-shell>)
     if(DBUS_RUN_SESSION)   # one shell per session: a second one steps aside, --replace takes over (private bus)
-        add_test(NAME shell-single-instance COMMAND ${DBUS_RUN_SESSION} -- bash
+        add_test(NAME shell-single-instance COMMAND ${DBUS_RUN_SESSION}
+                 --config-file=${CMAKE_CURRENT_SOURCE_DIR}/tests/private-bus.conf -- bash
                  ${CMAKE_CURRENT_SOURCE_DIR}/tests/single-instance.sh $<TARGET_FILE:shelf-shell>)
     endif()
 endif()

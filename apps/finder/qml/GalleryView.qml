@@ -32,6 +32,7 @@ FocusScope {
             mime: gv.entry ? gv.entry.mime : ""; appIcon: gv.entry ? gv.entry.appIcon : ""
             isDir: gv.entry ? gv.entry.isDir : false; thumbable: gv.entry ? gv.entry.thumbable : false
         }
+        EmptyState { browser: gv.browser; model: gv.model }
         TapHandler { onDoubleTapped: gv.browser.openSelection() }
     }
     Rectangle { y: stage.height; width: parent.width; height: 1; color: Tokens.finderDivider }

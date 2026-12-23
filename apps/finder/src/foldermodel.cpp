@@ -4,6 +4,7 @@
 
 #include <KCoreDirLister>
 #include <KIO/ListJob>
+#include <QDir>
 #include <QCollator>
 #include <QDateTime>
 #include <QMimeDatabase>
@@ -410,7 +411,7 @@ void FolderModel::startListing()
         connect(m_lister, &KCoreDirLister::jobError, this, [this](KIO::Job *job) {
             if (m_url.scheme() == u"tags")   // Baloo's tags:/ fails for a tag nothing carries yet: show it empty
                 return;
-            m_error = job->errorString();
+            m_error = FinderUtil::folderErrorText(job->error(), m_url, FinderUtil::displayName(m_url, QDir::homePath()), job->errorString());
             Q_EMIT errorChanged();
         });
     }

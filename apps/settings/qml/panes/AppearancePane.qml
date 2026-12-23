@@ -154,7 +154,7 @@ Column {
         }
         TipRow {
             label: qsTr("Text highlight color")
-            reason: qsTr("Text selection follows the theme colour; Qt and KDE apps have no separate highlight colour.")
+            reason: qsTr("Text selection follows the theme color; Qt and KDE apps have no separate highlight color.")
             PopupButton { value: qsTr("Automatic"); swatch: Qt.alpha(Tokens.accent, 0.5) }
         }
     }
@@ -208,7 +208,7 @@ Column {
         }
         TipRow {
             label: qsTr("Folder color")
-            reason: qsTr("Folder icons come from the asset pack in one colour; Shelf can't tint them yet.")
+            reason: qsTr("Folder icons come from the asset pack in one color; Shelf can't tint them yet.")
             PopupButton { value: qsTr("Automatic"); swatch: Tokens.accentPresets.blue.light }
         }
     }

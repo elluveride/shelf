@@ -197,10 +197,10 @@ var rows = [
     {"pane": "mouse/advanced", "label": "Pointer acceleration", "section": "", "words": "The pointer moves farther when you move the mouse faster. Turn off for 1:1 movement (flat profile)."},
     {"pane": "mouse/advanced", "label": "Scrolling speed", "section": "", "words": ""},
     {"pane": "mouse/advanced", "label": "Double-click speed", "section": "", "words": ""},
-    {"pane": "displays/nightshift", "label": "Night Shift", "section": "", "words": "Night Shift automatically shifts the colours of your display to the warmer end of the colour spectrum after dark. This may help you get a better night's sleep."},
+    {"pane": "displays/nightshift", "label": "Night Shift", "section": "", "words": "Night Shift automatically shifts the colors of your display to the warmer end of the color spectrum after dark. This may help you get a better night's sleep."},
     {"pane": "displays/nightshift", "label": "Schedule", "section": "", "words": ""},
     {"pane": "displays/nightshift", "label": "From", "section": "", "words": ""},
     {"pane": "displays/nightshift", "label": "To", "section": "", "words": ""},
     {"pane": "displays/nightshift", "label": "Turn on until tomorrow", "section": "", "words": ""},
-    {"pane": "displays/nightshift", "label": "Colour temperature", "section": "", "words": ""}
+    {"pane": "displays/nightshift", "label": "Color temperature", "section": "", "words": ""}
 ]

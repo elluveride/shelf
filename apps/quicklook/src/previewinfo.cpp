@@ -182,6 +182,8 @@ QString detailText(const Info &info)
 {
     if (info.kind == Kind::Folder)
         return info.itemCount == 1 ? u"Folder \u2013 1 item"_s : u"Folder \u2013 %1 items"_s.arg(info.itemCount);
+    if (!info.exists && info.url.isLocalFile())
+        return u"The file can’t be found."_s;
     const QString size = sizeText(info.size);
     return size.isEmpty() ? info.kindText : info.kindText + u" \u2013 "_s + size;
 }

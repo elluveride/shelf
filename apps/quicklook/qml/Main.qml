@@ -12,6 +12,8 @@ Window {
     readonly property real inset: Tokens.quicklookContentInset
     readonly property real barH: Tokens.quicklookTitleBarHeight
     readonly property string kind: quickLook.kind
+    // the viewer can't read the file: the panel shrinks to its icon and details, like macOS
+    readonly property bool broken: !!preview.item && preview.item.broken === true
     property int rotationSteps: 0   // Rotate tool: quarter turns to the left (images)
     readonly property bool sideways: rotationSteps % 2 !== 0
 
@@ -43,6 +45,8 @@ Window {
         const n = sideways ? Qt.size(known.height, known.width) : known
         if ((kind === "image" || kind === "video") && n.width > 0 && n.height > 0)
             return fit(n.width, n.height)
+        if (broken)
+            return Qt.size(Tokens.quicklookGenericWidth, Tokens.quicklookGenericHeight)
         if (kind === "pdf")
             return fit(maxH * 0.773, maxH)   // US Letter aspect, full height
         if (kind === "text" || kind === "markdown")
@@ -53,6 +57,19 @@ Window {
     }
     width: visibility === Window.FullScreen ? Screen.width : wanted.width
     height: visibility === Window.FullScreen ? Screen.height : wanted.height
+    // On a busy machine a size that changes while the window is still being mapped (a video found broken) can lose
+    // against the compositor's first configure: ask again
+    onWantedChanged: resize.restart()
+    Timer {
+        id: resize
+        interval: 250
+        onTriggered: {
+            if (win.visibility !== Window.Windowed || (win.width === win.wanted.width && win.height === win.wanted.height))
+                return
+            win.width = Qt.binding(() => win.visibility === Window.FullScreen ? Screen.width : win.wanted.width)
+            win.height = Qt.binding(() => win.visibility === Window.FullScreen ? Screen.height : win.wanted.height)
+        }
+    }
 
     Connections {
         target: quickLook

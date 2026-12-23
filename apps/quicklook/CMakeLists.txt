@@ -54,9 +54,10 @@ qt_add_qml_module(shelf-quicklook
     SOURCES
         src/quicklook.h src/quicklook.cpp
         src/previewinfo.h src/previewinfo.cpp
+        ${CMAKE_SOURCE_DIR}/apps/finder/src/docicon.h ${CMAKE_SOURCE_DIR}/apps/finder/src/docicon.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/settings.h ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp
 )
-target_include_directories(shelf-quicklook PRIVATE src ${CMAKE_SOURCE_DIR}/apps/common ${CMAKE_SOURCE_DIR}/shell/backend
+target_include_directories(shelf-quicklook PRIVATE src ${CMAKE_SOURCE_DIR}/apps/common ${CMAKE_SOURCE_DIR}/apps/finder/src ${CMAKE_SOURCE_DIR}/shell/backend
                            ${CMAKE_SOURCE_DIR}/shelfkit/src)
 target_compile_definitions(shelf-quicklook PRIVATE ${QL_DEFS})
 target_link_libraries(shelf-quicklook PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::DBus shelfkit KF6::WindowSystem ${QL_LIBS})

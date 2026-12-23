@@ -11,6 +11,12 @@
 
 using namespace Qt::StringLiterals;
 
+// what macOS says for any file it can't make sense of
+static bool failed(QString *error) {
+    if (error) *error = u"It may be damaged or use a file format that Preview doesn’t recognize."_s;
+    return false;
+}
+
 bool Document::open(const QString &path, QString *error) {
     if (error) error->clear();
     QVector<QImage> loaded;
@@ -18,7 +24,8 @@ bool Document::open(const QString &path, QString *error) {
     if (QFileInfo(path).suffix().compare(u"pdf"_s, Qt::CaseInsensitive) == 0) {
 #ifdef SHELF_HAVE_POPPLER
         std::unique_ptr<Poppler::Document> pdf(Poppler::Document::load(path));
-        if (!pdf || pdf->isLocked()) { if (error) *error = u"Unable to open or unlock PDF"_s; return false; }
+        if (!pdf) return failed(error);
+        if (pdf->isLocked()) { if (error) *error = u"It’s protected with a password, which Preview can’t ask for yet."_s; return false; }
         pdf->setRenderHint(Poppler::Document::Antialiasing);
         pdf->setRenderHint(Poppler::Document::TextAntialiasing);
         for (int i = 0; i < pdf->numPages(); ++i) {
@@ -34,11 +41,11 @@ bool Document::open(const QString &path, QString *error) {
     } else {
         QImageReader reader(path); reader.setAutoTransform(true);
         QImage image = reader.read();
-        if (image.isNull()) { if (error) *error = reader.errorString(); return false; }
+        if (image.isNull()) return failed(error);
         loaded.push_back(image);
         loadedText.push_back(QString());
     }
-    if (loaded.isEmpty()) { if (error) *error = u"Document has no renderable pages"_s; return false; }
+    if (loaded.isEmpty()) { return failed(error); }
     pages = std::move(loaded);
     texts = std::move(loadedText);
     notes = QVector<QVector<Annotation>>(pages.size());

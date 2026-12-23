@@ -82,11 +82,14 @@ if not set -q SHELF_NO_FASTFETCH
     and command -q fastfetch
     and test -r $__shelf_ff/config.jsonc
     set -l __shelf_logo --logo $__shelf_ff/apple.txt
+    set -l __shelf_look
     if test "$TERM_PROGRAM" = Shelf_Terminal
         # Light appearance: the block art in the text colour too (config.jsonc's bright white is for dark backgrounds)
         if string match -qr '^#[0-9a-fA-F]{6}$' -- "$SHELF_TERM_LOGO_COLOR"; and test "$SHELF_TERM_LOGO_COLOR" != '#ffffff'
             set -l rgb (string sub -s 2 -- $SHELF_TERM_LOGO_COLOR | string match -ra '..')
-            set -a __shelf_logo --logo-color-1 "38;2;"(math 0x$rgb[1])";"(math 0x$rgb[2])";"(math 0x$rgb[3])
+            set -a __shelf_look --logo-color-1 "38;2;"(math 0x$rgb[1])";"(math 0x$rgb[2])";"(math 0x$rgb[3])
+            # and the values: config.jsonc's whites can't be read on a light background, so the default text colour
+            set -a __shelf_look --color-output 39
         end
         set -l img (__shelf_ff_image_logo | string split ' ')
         if test (count $img) = 2
@@ -95,7 +98,7 @@ if not set -q SHELF_NO_FASTFETCH
                 --logo-padding-top 0 --logo-padding-left 2 --logo-padding-right 2
         end
     end
-    fastfetch -c $__shelf_ff/config.jsonc $__shelf_logo
+    fastfetch -c $__shelf_ff/config.jsonc $__shelf_logo $__shelf_look
 end
 functions -e __shelf_ff_image_logo
 

@@ -8,6 +8,8 @@ Column {
     property string title: ""
     property string subtitle: ""
     property bool busy: false
+    property string action: ""      // a button under the text
+    signal actionClicked()
     spacing: Tokens.appStoreHeroTitleGap
 
     SFSymbol {
@@ -39,5 +41,12 @@ Column {
         font: Tokens.bodyStyleFont
         color: Tokens.labelSecondary
         wrapMode: Text.Wrap
+    }
+    GetButton {
+        visible: empty.action !== "" && !empty.busy
+        anchors.horizontalCenter: parent.horizontalCenter
+        large: true
+        label: empty.action
+        onClicked: empty.actionClicked()
     }
 }

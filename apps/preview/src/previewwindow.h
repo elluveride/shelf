@@ -63,11 +63,14 @@ private:
     void search();
     void applyTheme();
     void syncCropActions();
+    void syncDocumentActions();
+    QWidget *buildEmptyState();
 
     Document doc;
     PageCanvas *canvas = nullptr;
     QListWidget *pages = nullptr;
     QScrollArea *scroll = nullptr;
+    QWidget *empty = nullptr;   // "Open an image or PDF" while there is no document
     QWidget *sidebar = nullptr, *sidebarHeader = nullptr, *leading = nullptr, *toolbar = nullptr, *markupBar = nullptr;
     TitleBlock *titleBlock = nullptr;
     QLineEdit *searchField = nullptr;

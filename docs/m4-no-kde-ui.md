@@ -13,7 +13,7 @@ and apps/finder/ tests. Status: **fixed** = a Golden Gate surface replaces it; *
 | Logout / Restart / Shut Down (ksmserver-logout-greeter via org.kde.LogoutPrompt: power button, Ctrl+Alt+Del, Plasma SessionManagement) | fixed | the shell owns `org.kde.LogoutPrompt` `/LogoutPrompt` and shows its session alert: "Are you sure you want to shut down your computer now?", 60 s countdown, "Reopen windows when logging back in" (ksmserverrc `loginMode`), Cancel / Shut Down | shell/backend/shellstate.cpp, shell/session/SessionDialog.qml |
 | Finder KIO conflicts (RenameDialog), skip/error (SkipDialog), worker message boxes, SSL, delete confirmation, "Open With" for unknown types | fixed | Finder's own KJobUiDelegate (AskUserActionInterface + OpenWithHandlerInterface): "An item named “X” already exists in this location." Replace / Keep Both / (Skip) / Stop + Apply to All; Merge for folder-onto-folder; "There is no application set to open the document “X”." Finder never links KIOWidgets, so KDE's delegate can't load | apps/finder/src/jobui.*, qml/JobAlert.qml |
 | KIO password requests (kpasswdserver: KPasswordDialog for smb/sftp/webdav logins) | fixed | shelf-net-agent owns `org.kde.kpasswdserver6`: "Enter your name and password for the server “X”.", "Remember this password in my keychain" (org.freedesktop.secrets, only when it is running and unlocked) | apps/net-agent/src/passwdserver.*, secretstore.* |
-| KWallet / ksecretd unlock and "new wallet" prompts (also reached through the Secret portal, `Secret=kwallet`) | documented | ksecretd draws its own KPasswordDialog/KMessageBox; there is no external prompt hook. Fix: kwallet-pam (optdepend of shelf-session) + wallet password = login password: SDDM's PAM (already `-auth optional pam_kwallet5.so`) opens the wallet at login, so the prompt never appears | packaging/arch/shelf/PKGBUILD |
+| KWallet / ksecretd unlock and "new wallet" prompts (also reached through the Secret portal, `Secret=kwallet`) | open, KDE's window stays | no clean way to replace it; kwallet-pam keeps it from appearing. See "The KWallet prompt" below | tools/dev/kwallet-pam.py, packaging/arch/shelf/PKGBUILD |
 | Wi-Fi / 802.1X / VPN password (plasma-nm kded secret agent) | fixed | Control Center's Wi-Fi detail joins new networks with an inline password (NetworkManager D-Bus; a refused password is asked again and its profile removed); shelf-net-agent is the NM secret agent for everything NM itself asks (saved network with a stale password, VPN). plasma-nm isn't installed; a test fails if a Shelf package pulls it in. Settings > Wi-Fi joins (new 802.1X networks too: PEAP/TTLS with MSCHAPv2, the server certificate is checked only when a server name is given), forgets and shows details. Not covered: networks that need client certificates, hidden networks, changing Auto-Join | shell/backend/wifijoin.*, apps/settings/src/wifi.*, shell/controlcenter/WifiPasswordForm.qml, apps/net-agent/src/nmsecretagent.* |
 | Bluetooth pairing (bluedevil kded agent, PIN dialogs) | fixed | Settings > Bluetooth (Connect / Disconnect / Forget, Nearby Devices) over BlueZ D-Bus; shelf-net-agent is the default `org.bluez.Agent1`: "Is this code shown on “X”?", PIN entry, code to type, service authorisation. bluedevil isn't installed | shell/backend/bluetooth.*, apps/settings/qml/panes/BluetoothPane.qml, apps/net-agent/src/bluezagent.* |
 | KWin "Window is not responding" kill dialog (kwin_killer_helper) | replaced | KWin looks for `kwin_killer_helper` next to its own binary before `/usr/lib` (killprompt.cpp): `/usr/bin/kwin_killer_helper` (apps/not-responding) shows Shelf's alert in Shelf sessions and hands over to KDE's helper in others, for remote X clients and when the alert can't load. No KWin file is changed | tools/dev/not-responding.py: the nested KWin starts it, takes it back, Force Quit works |
@@ -24,6 +24,34 @@ and apps/finder/ tests. Status: **fixed** = a Golden Gate surface replaces it; *
 | "Settings" links: Jarvis "open settings" / "system preferences" | fixed | resolves to `org.shelf.settings`, never KDE's same-named systemsettings | agent/shelf_agent/system.py |
 | Settings / Dock / Spotlight links into systemsettings, kcmshell, Discover | n/a | none found (grep of shell/, apps/, session/, portal/); App Store is Shelf's own | — |
 | Terminal service (KDE "open terminal here") | fixed | `TerminalService=org.shelf.terminal.desktop` | session/xdg/kdeglobals-lnf |
+
+## The KWallet prompt
+
+**How it is shown.** `ksecretd` (package kwallet 6.32) owns the wallet and org.freedesktop.secrets. When an app saves or
+asks for a secret and the wallet is closed, ksecretd itself builds the window: KDE's password dialog, the "new wallet"
+assistant, or a message box (ksecretd.cpp, knewwalletdialog.cpp). They are compiled in: there is no helper program,
+D-Bus agent or plugin that could be swapped, as there is for polkit, the portals or KWin's kill dialog.
+
+**Why Shelf has no prompt of its own.** The ways left are all worse than the window:
+
+- patch or replace ksecretd: a fork of the program that holds every saved password, to be updated with each KDE release;
+- ask in a Shelf window and pass the password on: the only door ksecretd has is the one made for PAM (a hash derived from
+  the password, handed over at start). Shelf would read and handle the wallet password itself, and would have to restart
+  ksecretd to use it;
+- another secret service (gnome-keyring): it has its own GTK prompt, and the passwords saved so far would have to move.
+
+**What kwallet-pam does.** SDDM's PAM files already call `pam_kwallet5.so` as optional; the package only adds the module.
+At login it derives the wallet's key from the typed password and hands it to ksecretd, so the wallet is open before any
+app asks. `tools/dev/kwallet-pam.py` plays PAM's part with a made-up password, a throwaway home and a private bus:
+
+- without it, the first app that saves a password brings up KDE's window;
+- with it, saving works with no window, and after the next login the secret is there, again with no window;
+- if the wallet's password isn't the login password (an older wallet, or the login password was changed later), KDE's
+  window comes back.
+
+**For the owner:** `kwallet-pam` is not installed. Installing it is his decision, as it is part of the login; it stays an
+optional dependency. An existing wallet needs the login password as its password (KWalletManager > Change Password). It
+needs a login with the password: autologin has none to pass on. Not tried on his real login.
 
 ## Fail-safes (never leave the owner without a working prompt)
 

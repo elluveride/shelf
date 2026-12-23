@@ -35,14 +35,7 @@ Page {
         }
     }
 
-    EmptyState {
-        visible: page.heroes.length === 0 && page.shelves.length === 0
-        width: page.columnWidth
-        busy: store.loading || store.refreshing
-        symbol: "app.store"
-        title: busy ? qsTr("Loading Apps…") : qsTr("No Apps Available")
-        subtitle: busy ? "" : qsTr("Flathub's app catalog hasn't been downloaded yet. Connect to the internet and reopen App Store.")
-    }
+    NoCatalog { width: page.columnWidth }
 
     Item {
         width: page.columnWidth

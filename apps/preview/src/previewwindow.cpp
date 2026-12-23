@@ -1,5 +1,6 @@
 #include "previewwindow.h"
 #include "adjustsize.h"
+#include "alert.h"
 #include "chrome.h"
 #include "pagecanvas.h"
 #include "symbols.h"
@@ -12,14 +13,15 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFileDialog>
+#include <QDir>
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
 #include <QMenu>
 #include <QMenuBar>
-#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -155,6 +157,8 @@ PreviewWindow::PreviewWindow()
     scroll->setStyleSheet(u"QScrollArea { background: transparent; border: none; }"_s);
     scroll->viewport()->setAutoFillBackground(false);
     column->addWidget(scroll, 1);
+    empty = buildEmptyState();
+    column->addWidget(empty, 1);
 
     root->addWidget(sidebar);
     root->addWidget(content, 1);
@@ -176,6 +180,7 @@ PreviewWindow::PreviewWindow()
     qApp->installEventFilter(this);
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] { applyTheme(); });
     syncCropActions();
+    syncDocumentActions();
     refreshTitle();
 }
 
@@ -474,7 +479,7 @@ void PreviewWindow::openFile()
     if (p.isEmpty()) return;
     QString error;
     if (!loadDocument(p, &error))
-        QMessageBox::warning(this, tr("Preview"), tr("The file “%1” couldn’t be opened.").arg(QFileInfo(p).fileName()) + u"\n"_s + error);
+        Alert::show(this, tr("The file “%1” couldn’t be opened.").arg(QFileInfo(p).fileName()), error);
 }
 
 bool PreviewWindow::loadDocument(const QString &path, QString *error)
@@ -494,7 +499,7 @@ bool PreviewWindow::loadDocument(const QString &path, QString *error)
     pages->setCurrentRow(0);
     pages->blockSignals(false);
     refreshThumbnails();
-    searchField->setEnabled(!doc.pageText(0).isEmpty() || doc.pageCount() > 1);
+    syncDocumentActions();
     refreshTitle();
     fitMode = true;
     fit();
@@ -581,7 +586,9 @@ void PreviewWindow::saveAs()
     if (doc.pageCount() == 0) return;
     const QString p = QFileDialog::getSaveFileName(this, tr("Export As"), QFileInfo(doc.path()).completeBaseName(),
                                                    tr("PNG (*.png);;JPEG (*.jpg);;TIFF (*.tif);;BMP (*.bmp)"));
-    if (!p.isEmpty() && !exportImage(p)) QMessageBox::warning(this, tr("Preview"), tr("Could not save image."));
+    if (!p.isEmpty() && !exportImage(p))
+        Alert::show(this, tr("The document “%1” couldn’t be exported.").arg(QFileInfo(p).fileName()),
+                    tr("Check that you can write to “%1” and that the disk isn’t full.").arg(QFileInfo(p).dir().dirName()));
 }
 
 // ---------------------------------------------------------------- crop / size / inspector / search
@@ -590,6 +597,52 @@ void PreviewWindow::syncCropActions()
     const bool has = canvas->hasSelection();
     applyCropAction->setEnabled(has);
     cancelCropAction->setEnabled(has);
+}
+
+// Without a document only Open…, Close and the sidebar do anything (macOS dims the rest)
+void PreviewWindow::syncDocumentActions()
+{
+    const bool has = doc.pageCount() > 0;
+    for (QAction *a : {exportAction, fitAction, zoomFitAction, actualSizeAction, zoomInAction, zoomOutAction, markupAction,
+                       rotateAction, rotateLeftAction, rotateRightAction, cropAction, adjustSizeAction, inspectorAction})
+        a->setEnabled(has);
+    tools->setEnabled(has);
+    for (ToolbarButton *b : toolbar->findChildren<ToolbarButton *>())
+        if (!b->defaultAction()) b->setEnabled(has);   // Share, highlight colours
+    searchField->setEnabled(has && (!doc.pageText(0).isEmpty() || doc.pageCount() > 1));
+    scroll->setVisible(has);
+    empty->setVisible(!has);
+}
+
+QWidget *PreviewWindow::buildEmptyState()
+{
+    // paints with the current theme each time, so a switch of appearance needs no bookkeeping
+    class Art : public QWidget {
+    public:
+        using QWidget::QWidget;
+        QSize sizeHint() const override { return {int(t::preview_searchWidth), int(t::preview_emptySymbol + t::preview_emptyGap + 1.5 * t::preview_emptyTitleSize)}; }
+        void paintEvent(QPaintEvent *) override
+        {
+            const int side = int(t::preview_emptySymbol);
+            QPainter p(this);
+            p.drawPixmap(QPointF((width() - side) / 2.0, 0), symbolPixmap(u"photo"_s, theme().tertiaryLabel, side, devicePixelRatioF()));
+            p.setFont(uiFont(t::preview_emptyTitleSize, QFont::DemiBold));
+            p.setPen(theme().secondaryLabel);
+            p.drawText(rect().adjusted(0, side + int(t::preview_emptyGap), 0, 0), Qt::AlignHCenter | Qt::AlignTop, tr("No Document"));
+        }
+    };
+    auto *w = transparent(new QWidget);
+    w->setObjectName(u"emptyState"_s);
+    auto *l = new QVBoxLayout(w);
+    l->setSpacing(int(t::preview_emptyGap));
+    l->addStretch(1);
+    l->addWidget(new Art, 0, Qt::AlignHCenter);
+    auto *open = new CapsuleButton(tr("Open…"), false);
+    open->setObjectName(u"emptyOpen"_s);
+    connect(open, &QAbstractButton::clicked, this, &PreviewWindow::openFile);
+    l->addWidget(open, 0, Qt::AlignHCenter);
+    l->addStretch(1);
+    return w;
 }
 
 void PreviewWindow::cropOrSelect()

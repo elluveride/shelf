@@ -18,6 +18,15 @@ class TestSystemInfo : public QObject
         f.write("x");
     }
 private Q_SLOTS:
+    void vendorNames()
+    {
+        QCOMPARE(SystemInfo::shortVendor(QStringLiteral("Gigabyte Technology Co., Ltd.")), QStringLiteral("Gigabyte"));
+        QCOMPARE(SystemInfo::shortVendor(QStringLiteral("ASUSTeK COMPUTER INC.")), QStringLiteral("ASUSTeK"));
+        QCOMPARE(SystemInfo::shortVendor(QStringLiteral("Micro-Star International Co., Ltd.")), QStringLiteral("Micro-Star"));
+        QCOMPARE(SystemInfo::shortVendor(QStringLiteral("LENOVO")), QStringLiteral("LENOVO"));
+        QCOMPARE(SystemInfo::shortVendor(QStringLiteral("Dell Inc.")), QStringLiteral("Dell"));
+        QCOMPARE(SystemInfo::shortVendor(QStringLiteral("Limited")), QStringLiteral("Limited"));
+    }
     void osRelease()
     {
         const QString arch = QStringLiteral("NAME=\"Arch Linux\"\nPRETTY_NAME=\"Arch Linux\"\nID=arch\nBUILD_ID=rolling\n");

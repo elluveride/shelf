@@ -12,7 +12,7 @@ if(NOT FLATPAK_FOUND)
 endif()
 
 set(APPSTORE_QML
-    Main Sidebar Toolbar Page PageTitle SectionHeader DiscoverPage SectionPage CategoriesPage UpdatesPage
+    Main Sidebar Toolbar Page PageTitle SectionHeader NoCatalog DiscoverPage SectionPage CategoriesPage UpdatesPage
     ProductPage HeroCard StoryCard AppRow AppGrid AppIconImage GetButton ScreenshotCarousel InfoItem EmptyState
     StoreScrollBar
 )

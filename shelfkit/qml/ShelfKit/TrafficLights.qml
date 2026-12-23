@@ -64,6 +64,8 @@ Item {
                 x: cell.centerX - cell.x - root.d / 2
                 y: root.topReach
                 width: root.d; height: root.d; radius: root.d / 2
+                border.width: disabled && Tokens.trafficGlassDisabledRim.a > 0 ? 1 : 0   // Light: the fill alone vanishes on the window
+                border.color: Tokens.trafficGlassDisabledRim
                 scale: tap.containsMouse && !light.disabled ? Tokens.trafficLightHoverScale : 1
                 Behavior on scale { MotionAnimation { duration: tap.containsMouse ? Tokens.trafficLightHoverInMs : Tokens.trafficLightHoverOutMs; curve: "easeOut" } }
                 gradient: Gradient {

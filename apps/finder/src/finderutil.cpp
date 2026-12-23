@@ -1,5 +1,7 @@
 #include "finderutil.h"
 
+#include <KIO/Global>
+
 #include <QHash>
 #include <QCollator>
 #include <QDir>
@@ -177,6 +179,28 @@ QString displayName(const QUrl &url, const QString &home)
     }
     const QString f = url.fileName();
     return f.isEmpty() ? url.host().isEmpty() ? url.toDisplayString() : url.host() : f;
+}
+
+QString folderErrorText(int error, const QUrl &url, const QString &name, const QString &fallback)
+{
+    switch (error) {
+    case KIO::ERR_ACCESS_DENIED:
+    case KIO::ERR_CANNOT_ENTER_DIRECTORY:
+    case KIO::ERR_CANNOT_OPEN_FOR_READING:
+        return QStringLiteral("The folder “%1” can’t be opened because you don’t have permission to see its contents.").arg(name);
+    case KIO::ERR_DOES_NOT_EXIST:
+        return QStringLiteral("The folder “%1” can’t be found.").arg(name);
+    case KIO::ERR_CANNOT_CONNECT:
+    case KIO::ERR_CONNECTION_BROKEN:
+    case KIO::ERR_SERVER_TIMEOUT:
+    case KIO::ERR_UNKNOWN_HOST:
+        if (!url.host().isEmpty())
+            return QStringLiteral("There was a problem connecting to the server “%1”. Check the server name or IP address and your network connection, then try again.").arg(url.host());
+        break;
+    default:
+        break;
+    }
+    return fallback;
 }
 
 QList<QUrl> pathChain(const QUrl &url)

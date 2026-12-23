@@ -8,6 +8,7 @@ Item {
     id: root
     property var window
     readonly property bool audio: quickLook.kind === "audio"
+    readonly property bool broken: player.error !== MediaPlayer.NoError
 
     MediaPlayer {
         id: player
@@ -23,19 +24,20 @@ Item {
     }
     RoundedClip {
         anchors.fill: parent
-        visible: !root.audio
+        visible: !root.audio && !root.broken
         Rectangle { anchors.fill: parent; color: "black" }
         VideoOutput { id: video; anchors.fill: parent }
     }
     GenericPreview {
         anchors.fill: parent
-        anchors.bottomMargin: controls.height
-        visible: root.audio
+        anchors.bottomMargin: root.broken ? 0 : controls.height
+        visible: root.audio || root.broken
     }
     TapHandler { onTapped: player.playing ? player.pause() : player.play() }
 
     Rectangle {
         id: controls
+        visible: !root.broken
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Tokens.quicklookContentInset * 2

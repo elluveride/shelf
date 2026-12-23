@@ -59,6 +59,8 @@ Window {
     readonly property bool statusMenu: menu.startsWith("status:")   // another app's menu bar extra (StatusItems)
     function rootItems(m) {
         if (m.startsWith("status:")) return StatusItems.openMenu(m.slice(7))
+        if (m.startsWith("fold:"))   // the menus that don't fit in the bar (MenuBar.qml foldTitle)
+            return JSON.parse(m.slice(5)).map((t) => ({ text: t.label, submenu: true, menu: t.menu }))
         if (m.startsWith("dbus:")) {
             const id = parseInt(m.slice(5))
             const top = AppMenu.topLevel.find((t) => t.id === id)
@@ -80,7 +82,7 @@ Window {
         return { apps: apps, docs: RecentItems.documents(n) }
     }
     function childItems(it) {
-        return !it.dbus ? (it.children || []) : statusMenu ? StatusItems.menuItems(it.id) : AppMenu.items(it.id)
+        return it.menu ? rootItems(it.menu) : !it.dbus ? (it.children || []) : statusMenu ? StatusItems.menuItems(it.id) : AppMenu.items(it.id)
     }
 
     function syncBlur() {
@@ -103,9 +105,8 @@ Window {
         if (it && it.submenu && !it.disabled) {
             const kids = childItems(it)
             if (kids.length) {
-                let x = panelItem.x + panelItem.width - 4
-                if (x + 240 > pop.width - 6) x = panelItem.x - 240 + 4   // flip left at the screen edge
-                ps.push({ items: kids, x: x, y: panelItem.y + rowY - Tokens.menuPadding, current: -1 })
+                // flipX: where its right edge goes when there is no room on the right (the width is known once it exists)
+                ps.push({ items: kids, x: panelItem.x + panelItem.width - 4, flipX: panelItem.x + 4, y: panelItem.y + rowY - Tokens.menuPadding, current: -1 })
             }
         }
         panels = ps
@@ -191,10 +192,7 @@ Window {
     Item {
         id: keys
         focus: true
-        Keys.onEscapePressed: {
-            if (pop.panels.length > 1) pop.panels = pop.panels.slice(0, -1)
-            else ShellState.openMenu = ""
-        }
+        Keys.onEscapePressed: ShellState.openMenu = ""   // the whole menu, as on macOS; Left closes just a submenu
         Keys.onUpPressed: pop.step(-1)
         Keys.onDownPressed: pop.step(1)
         Keys.onLeftPressed: {
@@ -223,8 +221,9 @@ Window {
                 required property int index
                 level: index
                 panelData: pop.panels[index]
+                readonly property bool flipped: panelData.flipX !== undefined && panelData.x + width > pop.width - 6
                 readonly property string side: index === 0 ? (panelData.side || "") : ""
-                x: Math.max(6, Math.min(side === "left" ? panelData.x - width
+                x: Math.max(6, Math.min(flipped ? panelData.flipX - width : side === "left" ? panelData.x - width
                                         : panelData.up && index === 0 ? panelData.x - width / 2 : panelData.x, pop.width - width - 6))
                 y: Math.max(0, Math.min(side !== "" ? panelData.y - height / 2
                                         : panelData.up && index === 0 ? panelData.y - height : panelData.y, pop.height - height - 6))

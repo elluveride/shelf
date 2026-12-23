@@ -42,8 +42,23 @@ Rectangle {
         const i = indexOf(selectedId)
         const n = i < 0 ? (delta > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, i + delta))
         open(rows[n].id)
-        list.positionViewAtIndex(n, ListView.Contain)
+        reveal()
     }
+    // the selected row, clear of the search band and the bottom margin (a pane opened by a link can be far down)
+    function reveal() {
+        const i = indexOf(selectedId)
+        if (i < 0)
+            return
+        if (!list.itemAtIndex(i))
+            list.positionViewAtIndex(i, ListView.Center)
+        const it = list.itemAtIndex(i)
+        if (!it || list.height <= 0)
+            return
+        const below = it.y + it.height + list.bottomMargin - list.height
+        if (list.contentY < below) list.contentY = below
+        else if (list.contentY > it.y - bandHeight) list.contentY = it.y - bandHeight
+    }
+    onSelectedIdChanged: Qt.callLater(reveal)
 
     ListView {
         id: list
@@ -56,6 +71,7 @@ Rectangle {
         boundsBehavior: Flickable.StopAtBounds
         reuseItems: true
         model: sidebar.rows
+        Component.onCompleted: Qt.callLater(sidebar.reveal)
         Keys.onUpPressed: sidebar.step(-1)
         Keys.onDownPressed: sidebar.step(1)
         header: Item {   // the local user (Shelf has no cloud account); scrolls away with the list
@@ -137,6 +153,16 @@ Rectangle {
                 }
             }
         }
+    }
+
+    Text {
+        visible: sidebar.rows.length === 0
+        y: sidebar.bandHeight + Tokens.settingsRowHeight
+        width: parent.width
+        horizontalAlignment: Text.AlignHCenter
+        text: qsTr("No Results")
+        font: Tokens.bodyFont
+        color: Tokens.labelSecondary
     }
 
     // Translucent band behind the traffic lights and the search field; the list slides under it.

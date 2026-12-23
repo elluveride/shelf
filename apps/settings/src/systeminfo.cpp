@@ -45,7 +45,7 @@ SystemInfo::SystemInfo(QObject *parent)
     m_memory = formatMemory(parseMemTotal(readFile(QStringLiteral("/proc/meminfo"))));
     // DMI: "Gawfolk GF240A"; blank or "To Be Filled By O.E.M." boards fall back to the vendor only
     const QString dmi = QStringLiteral("/sys/devices/virtual/dmi/id/");
-    const QString vendor = readFile(dmi + QStringLiteral("sys_vendor")).trimmed();
+    const QString vendor = shortVendor(readFile(dmi + QStringLiteral("sys_vendor")).trimmed());
     const QString product = readFile(dmi + QStringLiteral("product_name")).trimmed();
     const auto junk = [](const QString &s) { return s.isEmpty() || s.contains(u"O.E.M", Qt::CaseInsensitive) || s == u"System Product Name"; };
     m_model = junk(product) ? (junk(vendor) ? QString() : vendor) : (junk(vendor) || product.startsWith(vendor) ? product : vendor + u' ' + product);
@@ -87,6 +87,16 @@ QString SystemInfo::parseCpuModel(const QString &cpuinfo)
     if (model.isEmpty())
         return {};
     return threads > 1 ? QStringLiteral("%1 (%2 threads)").arg(model).arg(threads) : model;
+}
+
+QString SystemInfo::shortVendor(const QString &vendor)
+{
+    static const QRegularExpression legal(QStringLiteral("[\\s,]*\\b(Technology|Computer|International|Co|Ltd|Inc|Corp|Corporation|Limited|GmbH)\\b[.,]*$"),
+                                          QRegularExpression::CaseInsensitiveOption);
+    QString s = vendor;
+    for (auto m = legal.match(s); m.hasMatch() && m.capturedStart() > 0; m = legal.match(s))
+        s.truncate(m.capturedStart());
+    return s;
 }
 
 qint64 SystemInfo::parseMemTotal(const QString &meminfo)
