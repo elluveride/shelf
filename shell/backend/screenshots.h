@@ -44,6 +44,7 @@ public:
     static QString fileNameFor(const QDateTime &t);
     static QString uniquePath(const QString &dir, const QString &fileName);
     static QImage imageFromRaw(const QByteArray &data, const QVariantMap &meta);
+    QString write(const QImage &img, const QString &fileName);   // on the Desktop; "" = failed (reported)
 
 Q_SIGNALS:
     void selectingChanged();
@@ -56,7 +57,6 @@ private:
     void call(const QString &method, const QList<QVariant> &leadingArgs, const QVariantMap &options,
               std::function<void(const QImage &)> then = {});
     void save(const QImage &img);
-    QString write(const QImage &img, const QString &fileName);
     bool m_selecting = false;
     bool m_hideCaller = false;
     QUrl m_last;

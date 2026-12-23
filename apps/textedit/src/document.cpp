@@ -323,9 +323,11 @@ QString Document::keepAside(const QByteArray &bytes)
     const QString key = QString::fromLatin1(QCryptographicHash::hash(m_path.toUtf8(), QCryptographicHash::Sha1).toHex().first(16));
     const QString dir = privateDir(u"versions/"_s + key);
     QFile::setPermissions(stateDir() + u"/versions"_s, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    QString name = QFileInfo(m_path).fileName();   // with the time in front it must still be a name the disk takes
+    while (QFile::encodeName(name).size() > 200) name.remove(0, name.at(0).isHighSurrogate() ? 2 : 1);
     QString file;
     for (qint64 t = QDateTime::currentMSecsSinceEpoch();; ++t) {
-        file = dir + u'/' + QString::number(t) + u'-' + QFileInfo(m_path).fileName().right(120);
+        file = dir + u'/' + QString::number(t) + u'-' + name;
         if (!QFileInfo::exists(file)) break;
     }
     if (!writePrivate(file, bytes)) return {};

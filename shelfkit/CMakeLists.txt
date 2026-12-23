@@ -44,7 +44,8 @@ qt_add_shaders(shelfkit "shelfkit_shaders" PREFIX "/shelfkit" FILES shaders/glas
 add_dependencies(shelfkit shelf_tokens)
 target_include_directories(shelfkit PUBLIC ${SHELF_GEN_DIR}/cpp ${CMAKE_CURRENT_SOURCE_DIR}/src)
 find_package(Qt6 REQUIRED COMPONENTS Svg DBus)
-target_link_libraries(shelfkit PUBLIC Qt6::Quick Qt6::Qml PRIVATE Qt6::Svg Qt6::DBus)
+find_package(ZLIB REQUIRED)
+target_link_libraries(shelfkit PUBLIC Qt6::Quick Qt6::Qml PRIVATE Qt6::Svg Qt6::DBus ZLIB::ZLIB)
 install(TARGETS shelfkit ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
 install(DIRECTORY ${QT_QML_OUTPUT_DIRECTORY}/ShelfKit/ DESTINATION ${KDE_INSTALL_QMLDIR}/ShelfKit
         FILES_MATCHING PATTERN "qmldir" PATTERN "*.qmltypes")

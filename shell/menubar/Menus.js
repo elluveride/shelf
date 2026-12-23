@@ -40,14 +40,16 @@ function appleMenu(user, recent) {
 // App menu > Services: what can be done with the text selected in the front app (Wayland's primary selection, read when
 // the submenu opens). The search names the text, because an app may leave an older selection behind.
 function services(selection) {
-    const text = String(selection || "").trim()
+    // half an emoji (cut here, or by the app itself) would make encodeURIComponent throw
+    const whole = (s) => s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "$1")
+    const text = whole(String(selection || "")).trim()
     if (!text) return [{ text: "No Services Apply", disabled: true }]
     const line = text.replace(/\s+/g, " ")
-    const name = "\u201c" + (line.length > 24 ? line.slice(0, 23).trim() + "\u2026" : line) + "\u201d"
+    const name = "\u201c" + (line.length > 24 ? whole(line.slice(0, 23)).trim() + "\u2026" : line) + "\u201d"
     const link = /^https?:\/\/\S+$/i.test(text)
     return [link ? { text: "Open " + name, action: "service:open", selection: text }
-                 : { text: "Search the Web for " + name, action: "service:open", selection: "https://www.google.com/search?q=" + encodeURIComponent(line.slice(0, 500)) },
-            { text: "Search in Spotlight", action: "service:spotlight", selection: line.slice(0, 200) },
+                 : { text: "Search the Web for " + name, action: "service:open", selection: "https://www.google.com/search?q=" + encodeURIComponent(whole(line.slice(0, 500))) },
+            { text: "Search in Spotlight", action: "service:spotlight", selection: whole(line.slice(0, 200)) },
             { separator: true },
             { text: "Ask Jarvis\u2026", action: "service:ask", selection: line },
             { text: "Write with Jarvis\u2026", action: "service:write", selection: text }]

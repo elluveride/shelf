@@ -87,6 +87,7 @@ bool Document::open(const QString &path, QString *error, const QString &password
         if (!QFileInfo(path).isFile() || f.size() > kMaxPdf || !f.open(QIODevice::ReadOnly)) return failed(error);
         pdf = std::make_unique<Pdf>();
         pdf->bytes = f.readAll();
+        if (f.error() != QFileDevice::NoError || pdf->bytes.size() != f.size()) return failed(error);   // half of it would be repaired, and saved
         // newer files want UTF-8, older ones Latin-1
         for (QByteArray key : {password.toUtf8(), password.toLatin1()}) {
             pdf->doc = Pdf::load(pdf->bytes, key);
@@ -144,7 +145,11 @@ bool Document::open(const QString &path, QString *error, const QString &password
 
 bool Document::saveImage(const QString &path, const QByteArray &format) const {
     if (m_now.pages.isEmpty()) return false;
-    return flattenedPage(m_now.page).save(path, format.isEmpty() ? nullptr : format.constData());
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    if (!buffer.open(QIODevice::WriteOnly) || !flattenedPage(m_now.page).save(&buffer, format.isEmpty() ? "PNG" : format.constData())) return false;
+    // the picture that is replaced (the panel has asked) stays whole if the disk is full
+    return bool(SafeSave::write(path, bytes, SafeSave::stamp(path), QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + u"/shelf/preview/versions"_s));
 }
 
 void Document::setCurrentPage(int value) { if (pageCount()) m_now.page = qBound(0, value, pageCount() - 1); }

@@ -9,6 +9,7 @@
 #include <QFileInfo>
 #include <QDir>
 #include <QLoggingCategory>
+#include <QSaveFile>
 #include <QStandardPaths>
 #include <QUrl>
 #include <fcntl.h>
@@ -111,7 +112,8 @@ private:
             const QImage img = ScreenshotPortal::imageFrom(meta, m_data);
             const QString path = ScreenshotPortal::targetPath(QDateTime::currentDateTime());
             QDir().mkpath(QFileInfo(path).absolutePath());
-            if (img.isNull() || !img.save(path, "PNG")) {
+            QSaveFile file(path);   // a full disk leaves no half picture
+            if (img.isNull() || !file.open(QIODevice::WriteOnly) || !img.save(&file, "PNG") || !file.commit()) {
                 qCWarning(lcShot) << "no image" << meta << m_data.size();
                 Portal::reply(m_call, 2, {});
             } else {

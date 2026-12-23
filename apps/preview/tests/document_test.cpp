@@ -1,8 +1,12 @@
 #include "../src/annotation.h"
 #include "../src/document.h"
 #include <QImage>
+#include <QRandomGenerator>
 #include <QTemporaryDir>
 #include <QtTest>
+
+#include <csignal>
+#include <sys/resource.h>
 
 class DocumentTest : public QObject {
     Q_OBJECT
@@ -17,7 +21,32 @@ private Q_SLOTS:
     void exportFlattensAnnotations();
     void annotationsFollowRotateAndCrop();
     void removeAnnotation();
+    void exportOnAFullDiskKeepsTheOldPicture();
 };
+
+void DocumentTest::exportOnAFullDiskKeepsTheOldPicture() {
+    QTemporaryDir dir;
+    qputenv("XDG_STATE_HOME", dir.filePath(QStringLiteral("state")).toUtf8());
+    QImage noise(400, 400, QImage::Format_RGB32);
+    for (int y = 0; y < 400; ++y)
+        for (int x = 0; x < 400; ++x) noise.setPixel(x, y, QRandomGenerator::global()->generate());
+    const QString in = dir.filePath(QStringLiteral("in.png")), out = dir.filePath(QStringLiteral("out.png"));
+    QVERIFY(noise.save(in));
+    QVERIFY(QImage(9, 9, QImage::Format_RGB32).save(out));
+    Document doc;
+    QVERIFY(doc.open(in));
+    std::signal(SIGXFSZ, SIG_IGN);
+    rlimit old;
+    ::getrlimit(RLIMIT_FSIZE, &old);
+    const rlimit small{65536, old.rlim_max};
+    ::setrlimit(RLIMIT_FSIZE, &small);
+    const bool ok = doc.saveImage(out, "png");
+    ::setrlimit(RLIMIT_FSIZE, &old);
+    QVERIFY(!ok);
+    QCOMPARE(QImage(out).size(), QSize(9, 9));
+    QVERIFY(doc.saveImage(out, "png"));
+    QCOMPARE(QImage(out).size(), QSize(400, 400));
+}
 
 void DocumentTest::openPageRotateExport() {
     QTemporaryDir dir;

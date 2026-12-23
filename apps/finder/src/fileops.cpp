@@ -28,6 +28,11 @@
 #include <QDBusPendingCall>
 #include <QDir>
 #include <QDragMoveEvent>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTimer>
+#include <QUuid>
+#include <QWindow>
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
@@ -44,7 +49,9 @@
 #include <cerrno>
 #include <cstdio>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <sys/xattr.h>
+#include <unistd.h>
 
 static QString trashFilesDir()
 {
@@ -69,10 +76,139 @@ static bool untrash(const QString &trashed, const QString &to)
     return true;
 }
 
+// ---------------------------------------------------------------- the journal of "Replace"
+// Between "the old one is in the Trash" and "the new one is there" only Finder knows that they belong together. If it is
+// ended in between (logout, crash), the next Finder reads here what to put back. One file per makeRoom(), locked as long as
+// its process lives: first what is going to be moved, then where each item went.
+class ReplaceJournal
+{
+public:
+    static QString dir() { return QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + QStringLiteral("/shelf/finder-replace"); }
+    explicit ReplaceJournal(const QStringList &paths)
+    {
+        QDir().mkpath(dir());
+        const QString name = dir() + u'/' + QUuid::createUuid().toString(QUuid::WithoutBraces);
+        m_file.setFileName(name + QStringLiteral(".new"));
+        if (!m_file.open(QIODevice::WriteOnly | QIODevice::NewOnly, QFile::ReadOwner | QFile::WriteOwner))
+            return;
+        ::flock(m_file.handle(), LOCK_EX | LOCK_NB);
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        for (const QString &p : paths)
+            write({{QStringLiteral("path"), p}, {QStringLiteral("since"), now}});
+        m_file.flush();
+        ::fsync(m_file.handle());
+        m_file.rename(name + QStringLiteral(".json"));
+    }
+    void moved(const QString &path, const QString &trashed)
+    {
+        write({{QStringLiteral("path"), path}, {QStringLiteral("trash"), trashed}});
+        m_file.flush();
+    }
+    void done() { m_file.remove(); }
+
+private:
+    void write(const QJsonObject &o)
+    {
+        if (m_file.isOpen())
+            m_file.write(QJsonDocument(o).toJson(QJsonDocument::Compact) + '\n');
+    }
+    QFile m_file;
+};
+
+// Where in the Trash (this home's or the disk's own) the item is that was at `path` until `since`.
+static QString findInTrash(const QString &path, qint64 since)
+{
+    const QString mount = QStorageInfo(QFileInfo(path).absolutePath()).rootPath(), uid = QString::number(::getuid());
+    const QString top = mount.endsWith(u'/') ? mount : mount + u'/';
+    const QString home = QFileInfo(trashFilesDir()).absolutePath();
+    for (const QString &trash : QStringList{home, top + QStringLiteral(".Trash-") + uid, top + QStringLiteral(".Trash/") + uid}) {
+        for (const QFileInfo &info : QDir(trash + QStringLiteral("/info")).entryInfoList({QStringLiteral("*.trashinfo")}, QDir::Files | QDir::Hidden, QDir::Time)) {
+            if (info.lastModified().toMSecsSinceEpoch() < since - 2000)
+                break;   // newest first
+            QFile f(info.filePath());
+            if (!f.open(QIODevice::ReadOnly))
+                continue;
+            for (const QByteArray &line : f.readAll().split('\n')) {
+                if (!line.startsWith("Path="))
+                    continue;
+                QString was = QFile::decodeName(QByteArray::fromPercentEncoding(line.mid(5)));
+                if (!was.startsWith(u'/'))
+                    was.prepend(top);
+                const QString item = trash + QStringLiteral("/files/") + info.completeBaseName();
+                if (was == path && present(item))
+                    return item;
+            }
+        }
+    }
+    return {};
+}
+
+void FileOps::recoverInterrupted()
+{
+    QStringList back;
+    for (const QFileInfo &fi : QDir(ReplaceJournal::dir()).entryInfoList({QStringLiteral("*.json")}, QDir::Files)) {
+        QFile f(fi.filePath());
+        if (!f.open(QIODevice::ReadOnly) || ::flock(f.handle(), LOCK_EX | LOCK_NB) != 0)
+            continue;   // a running copy's
+        QList<QPair<QString, qint64>> planned;
+        QHash<QString, QString> moved;
+        for (const QByteArray &line : f.readAll().split('\n')) {
+            const QJsonObject o = QJsonDocument::fromJson(line).object();
+            const QString path = o.value(QStringLiteral("path")).toString();
+            if (path.isEmpty())
+                continue;
+            if (o.contains(QStringLiteral("trash")))
+                moved.insert(path, o.value(QStringLiteral("trash")).toString());
+            else
+                planned.append({path, qint64(o.value(QStringLiteral("since")).toDouble())});
+        }
+        bool later = false;
+        for (const auto &[path, since] : std::as_const(planned)) {
+            if (present(path))   // never touched, or the new one is there
+                continue;
+            const QString trashed = moved.contains(path) ? moved.value(path) : findInTrash(path, since);
+            if (trashed.isEmpty())
+                continue;
+            if (!QFileInfo::exists(QFileInfo(trashed).absolutePath())) {
+                later = true;    // that disk isn't connected
+                continue;
+            }
+            QDir().mkpath(QFileInfo(path).absolutePath());
+            if (untrash(trashed, path))
+                back.append(QFileInfo(path).fileName());
+        }
+        if (!later || fi.lastModified().daysTo(QDateTime::currentDateTime()) > 30)
+            f.remove();
+    }
+    if (back.isEmpty())
+        return;
+    Q_EMIT trashChanged();
+    Q_EMIT failed(back.size() == 1
+                      ? QStringLiteral("Finder was closed while \u201c%1\u201d was being replaced. The old item is back in its place.").arg(back.constFirst())
+                      : QStringLiteral("Finder was closed while %1 items were being replaced. The old items are back in their places.").arg(back.size()));
+}
+
+// Quit waits for what is being copied, moved or replaced. (Archive Utility goes on by itself.)
+void FileOps::leaveWhenDone()
+{
+    if (!m_quitLater || m_busy > m_tools)
+        return;
+    QTimer::singleShot(0, this, [this] {
+        if (!m_quitLater || m_busy > m_tools)
+            return;
+        m_quitLater = false;
+        for (const QWindow *w : QGuiApplication::topLevelWindows())
+            if (w->isVisible())
+                return;   // an alert says what went wrong: closing it ends Finder
+        QCoreApplication::quit();
+    });
+}
+
 FileOps::FileOps(QObject *parent)
     : QObject(parent)
 {
-    qApp->installEventFilter(this);   // repeatDragMove()
+    qApp->installEventFilter(this);   // repeatDragMove(), Quit
+    connect(this, &FileOps::busyChanged, this, &FileOps::leaveWhenDone);
     auto *w = new QFileSystemWatcher(this);
     const QString base = QFileInfo(trashFilesDir()).absolutePath();
     QDir().mkpath(trashFilesDir());
@@ -335,6 +471,14 @@ bool FileOps::dropCopies(int proposedAction, const QStringList &formats) const
 
 bool FileOps::eventFilter(QObject *o, QEvent *e)
 {
+    if (e->type() == QEvent::Quit && o == qApp && m_busy > m_tools) {
+        e->ignore();
+        if (!m_quitLater) {
+            m_quitLater = true;
+            Q_EMIT quitDelayed();
+        }
+        return true;
+    }
     if (!m_repeating && o->isWindowType()) {
         if (e->type() == QEvent::DragEnter || e->type() == QEvent::DragMove) {
             auto *d = static_cast<QDragMoveEvent *>(e);
@@ -482,6 +626,12 @@ void FileOps::makeRoom(KJob *job, const QUrl &src, const QUrl &dest, bool merge,
         QThreadPool::globalInstance()->start([this, j, from, to, done, items] {   // thousands of items in a big merge
             Aside aside;
             QString stuck;
+            QStringList leaving;
+            for (const Item &it : items)
+                if (const QString path = it.path.isEmpty() ? to : to + u'/' + it.path; present(path) && !(it.folder && QFileInfo(path).isDir()))
+                    leaving.append(path);
+            if (!leaving.isEmpty())
+                aside.journals.append(std::make_shared<ReplaceJournal>(leaving));
             const QString source = from.isLocalFile() ? QFileInfo(from.toLocalFile()).canonicalFilePath() : QString();
             for (const Item &it : items) {
                 const QString path = it.path.isEmpty() ? to : to + u'/' + it.path;
@@ -510,16 +660,21 @@ void FileOps::makeRoom(KJob *job, const QUrl &src, const QUrl &dest, bool merge,
                     break;
                 }
                 aside.replaced.append({path, inTrash});
+                if (!aside.journals.isEmpty())
+                    aside.journals.constFirst()->moved(path, inTrash);
             }
             QMetaObject::invokeMethod(this, [this, j, done, aside, stuck] {
                 Q_EMIT trashChanged();
                 if (!j) {   // cancelled meanwhile
                     putBackReplaced(aside.replaced);
+                    for (const auto &journal : aside.journals)
+                        journal->done();
                     return;
                 }
                 Aside &a = m_aside[j.data()];
                 a.replaced += aside.replaced;
                 a.merged += aside.merged;
+                a.journals += aside.journals;
                 if (!stuck.isEmpty())
                     Q_EMIT failed(QStringLiteral("\u201c%1\u201d couldn\u2019t be replaced. The existing item can\u2019t be moved to the Trash.").arg(stuck));
                 done(stuck.isEmpty());
@@ -562,6 +717,8 @@ QList<QPair<QString, QString>> FileOps::settle(KJob *job)
     for (const auto &r : aside.replaced)
         (present(r.first) ? kept : back).append(r);
     putBackReplaced(back);
+    for (const auto &journal : aside.journals)
+        journal->done();
     return kept;
 }
 
@@ -683,6 +840,7 @@ bool FileOps::archiveUtility(const QStringList &args, const QString &what, const
         if (!self)
             return;
         --self->m_busy;
+        --self->m_tools;
         Q_EMIT self->busyChanged();
         QString last;
         auto op = self->newOp(UndoOp::Copy, undo, 0);
@@ -702,11 +860,13 @@ bool FileOps::archiveUtility(const QStringList &args, const QString &what, const
         p->deleteLater();
         if (self) {
             --self->m_busy;
+            --self->m_tools;
             Q_EMIT self->busyChanged();
             Q_EMIT self->failed(QStringLiteral("Archive Utility couldn\u2019t be opened."));
         }
     });
     ++m_busy;
+    ++m_tools;
     Q_EMIT busyChanged();
     p->start(tool, args);
     return true;
@@ -733,8 +893,14 @@ QString FileOps::compress(const QStringList &urls, const QString &dir)
         {
             KZip zip(part);
             ok = zip.open(QIODevice::WriteOnly);
-            for (const QString &p : paths)
-                ok = ok && addToArchive(zip, p, QFileInfo(p).fileName());
+            QStringList names;
+            for (const QString &p : paths) {   // items from different folders can have the same name
+                QString name = QFileInfo(p).fileName();
+                if (names.contains(name))
+                    name = FinderUtil::keepBothName(name, names);
+                names.append(name);
+                ok = ok && addToArchive(zip, p, name);
+            }
             ok = zip.close() && ok;
         }
         ok = ok && QFile::rename(part, target);

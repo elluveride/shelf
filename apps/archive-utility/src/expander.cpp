@@ -5,7 +5,9 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QProcess>
+#include <QSet>
 #include <QStandardPaths>
 
 #include <archive.h>
@@ -126,6 +128,33 @@ static QByteArray utf8(const char *raw)
     ::iconv_close(cd);
     if (!ok) return QString::fromLatin1(in).toUtf8();
     out.truncate(out.size() - qsizetype(b));
+    return out;
+}
+
+// "a/x.txt" -> "a/x 2.txt"
+static QByteArray numbered(const QByteArray &name, int n)
+{
+    const qsizetype slash = name.lastIndexOf('/'), dot = name.lastIndexOf('.');
+    const qsizetype at = dot > slash + 1 ? dot : name.size();
+    return name.left(at) + ' ' + QByteArray::number(n) + name.mid(at);
+}
+
+// Names on an old disk that aren't UTF-8 (a zip can't hold them): read as Latin-1, which keeps different names different.
+// `dir` is the folder on disk; a name another item there has already gets a number.
+static QByteArray zipName(const QByteArray &dir, const QByteArray &name)
+{
+    QByteArray out, real = dir;
+    for (const QByteArray &part : name.split('/')) {
+        QByteArray p = part;
+        if (!p.isValidUtf8()) {
+            const QByteArray wanted = QString::fromLatin1(part).toUtf8();
+            p = wanted;
+            struct stat st;
+            for (int n = 2; ::lstat(QByteArray(real + p).constData(), &st) == 0; ++n) p = numbered(wanted, n);
+        }
+        real += part + '/';
+        out += (out.isEmpty() ? QByteArray() : QByteArray("/")) + p;
+    }
     return out;
 }
 
@@ -252,6 +281,7 @@ static Result expandHere(const QString &path, const QByteArray &password, const 
     };
     if (!go(true)) return {Result::Cancelled, {}, {}};
     archive_entry *e = nullptr;
+    QHash<QByteArray, int> files;   // of a zip: how often each name came
     for (;;) {
         const int r = archive_read_next_header(a, &e);
         if (r == ARCHIVE_EOF) break;
@@ -279,6 +309,15 @@ static Result expandHere(const QString &path, const QByteArray &password, const 
         if (name.isEmpty()) continue;
         const mode_t type = archive_entry_filetype(e);
         if (type != AE_IFREG && type != AE_IFDIR && type != AE_IFLNK && !archive_entry_hardlink(e)) continue;   // devices, pipes
+        // two files of one name are two files in a zip (in a tar the later one is a newer version): none may vanish
+        if (type == AE_IFREG && (archive_format(a) & ARCHIVE_FORMAT_BASE_MASK) == ARCHIVE_FORMAT_ZIP) {
+            const QByteArray first = name;
+            while (const int n = files.value(name)) {
+                files[name] = n + 1;
+                name = numbered(first, n + 1);
+            }
+            files.insert(name, 1);
+        }
         if (type == AE_IFLNK) archive_entry_set_symlink(e, utf8(archive_entry_symlink(e)).constData());
         archive_entry_set_pathname(e, name.constData());
         archive_entry_set_perm(e, (archive_entry_perm(e) & 0777) | (type == AE_IFDIR ? 0700 : 0400));   // no setuid; ours to read
@@ -337,8 +376,10 @@ Result expand(const QString &path, const QByteArray &password, const Report &rep
 }
 
 // ---------------------------------------------------------------- compressing
-Result compress(const QStringList &paths, const QString &dir, const Report &report)
+Result compress(const QStringList &items, const QString &dir, const Report &report)
 {
+    QStringList paths = items;
+    paths.removeDuplicates();
     if (paths.isEmpty()) return fail(tr("There is nothing to compress."));
     Progress progress;
     // how much there is, for the bar
@@ -371,8 +412,15 @@ Result compress(const QStringList &paths, const QString &dir, const Report &repo
         return report(progress);
     };
     if (!go(true)) return {Result::Cancelled, {}, {}};
-    for (const QString &p : paths) {
+    bool any = false;
+    QSet<QByteArray> names;
+    for (const QString &p : std::as_const(paths)) {
         const QFileInfo top(p);
+        // items from different folders can have the same name
+        const QByteArray own = QFile::encodeName(top.fileName());
+        QByteArray called = own;
+        for (int n = 2; names.contains(called); ++n) called = numbered(own, n);
+        names.insert(called);
         const QByteArray prefix = QFile::encodeName(top.absolutePath() == u"/" ? u"/"_s : top.absolutePath() + u'/');
         std::unique_ptr<archive, decltype(closeRead)> disk(archive_read_disk_new(), closeRead);
         archive *r = disk.get();
@@ -390,7 +438,11 @@ Result compress(const QStringList &paths, const QString &dir, const Report &repo
             archive_read_disk_descend(r);
             const mode_t type = archive_entry_filetype(e.get());
             if (type != AE_IFREG && type != AE_IFDIR && type != AE_IFLNK) continue;
-            archive_entry_copy_pathname(e.get(), full.startsWith(prefix) ? full.constData() + prefix.size() : full.constData());
+            any = true;
+            QByteArray inZip = full.startsWith(prefix) ? full.mid(prefix.size()) : full;
+            if (called != own && (inZip == own || inZip.startsWith(QByteArray(own + '/')))) inZip.replace(0, own.size(), called);
+            if (!inZip.isValidUtf8()) inZip = zipName(prefix, inZip);
+            archive_entry_copy_pathname(e.get(), inZip.constData());
             progress.item = shown;
             const qint64 size = type == AE_IFREG ? archive_entry_size(e.get()) : 0;
             if (archive_write_header(z, e.get()) < ARCHIVE_WARN) return fail(archive_errno(z) == ENOSPC ? why(ENOSPC, dir) : tr("\u201c%1\u201d couldn\u2019t be added.").arg(shown));
@@ -415,6 +467,7 @@ Result compress(const QStringList &paths, const QString &dir, const Report &repo
             if (archive_write_finish_entry(z) < ARCHIVE_WARN) return fail(why(archive_errno(z) ? archive_errno(z) : ENOSPC, dir));
         }
     }
+    if (!any) return fail(tr("There is nothing to compress."));
     if (archive_write_close(z) != ARCHIVE_OK || ::fsync(fd) != 0) return fail(why(archive_errno(z) ? archive_errno(z) : errno, dir));
     const mode_t mask = ::umask(022);
     ::umask(mask);

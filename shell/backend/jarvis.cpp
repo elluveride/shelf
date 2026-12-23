@@ -17,6 +17,7 @@
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMimeData>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QThreadPool>
@@ -530,7 +531,11 @@ void Jarvis::openWrite(const QString &text)
         for (const QStringList &args : {QStringList{u"--primary"_s, u"--no-newline"_s}, QStringList{u"--no-newline"_s}}) {
             if (QStandardPaths::findExecutable(u"wl-paste"_s).isEmpty())
                 break;
+            // a password copied from a password manager is marked: never shown here, never sent
             QProcess p;
+            p.start(u"wl-paste"_s, QStringList{u"--list-types"_s} + args.mid(0, args.size() - 1));
+            if (!p.waitForFinished(800) || p.readAllStandardOutput().contains("x-kde-passwordManagerHint"))
+                continue;
             p.start(u"wl-paste"_s, args);
             if (p.waitForFinished(800) && p.exitCode() == 0)
                 m_writeSource = QString::fromUtf8(p.readAllStandardOutput());
@@ -538,7 +543,7 @@ void Jarvis::openWrite(const QString &text)
                 break;
         }
         if (m_writeSource.trimmed().isEmpty())
-            if (auto *cb = QGuiApplication::clipboard())
+            if (auto *cb = QGuiApplication::clipboard(); cb && cb->mimeData() && !cb->mimeData()->hasFormat(u"x-kde-passwordManagerHint"_s))
                 m_writeSource = cb->text();
     }
     m_writeOpen = true;

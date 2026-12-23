@@ -1,5 +1,7 @@
 #include "screenshots.h"
+#include "safesave.h"
 
+#include <QBuffer>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
@@ -151,12 +153,24 @@ QString Screenshots::write(const QImage &img, const QString &fileName)
     QString dir = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
     if (dir.isEmpty() || !QDir().mkpath(dir))
         dir = QDir::homePath();
-    const QString path = uniquePath(dir, fileName);
-    if (!img.save(path, "PNG")) {
-        Q_EMIT failed(QStringLiteral("could not write %1").arg(path));
+    QByteArray png;
+    QBuffer buffer(&png);
+    if (!buffer.open(QIODevice::WriteOnly) || !img.save(&buffer, "PNG")) {
+        Q_EMIT failed(QStringLiteral("could not make a PNG of it"));
         return {};
     }
-    return path;
+    // complete or not at all (a full disk), and never over another picture
+    SafeSave::Outcome o;
+    for (int tries = 0; tries < 20; ++tries) {
+        const QString path = uniquePath(dir, fileName);
+        o = SafeSave::write(path, png, SafeSave::Stamp{}, {});
+        if (o)
+            return path;
+        if (o.result != SafeSave::Result::Conflict)   // else the name was taken in this moment
+            break;
+    }
+    Q_EMIT failed(QStringLiteral("could not write to %1. %2").arg(dir, o.reason));
+    return {};
 }
 
 void Screenshots::captureScreen(const QString &main)

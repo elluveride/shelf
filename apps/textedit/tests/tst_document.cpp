@@ -310,6 +310,45 @@ private Q_SLOTS:
         QCOMPARE(d.save(), Saved::Conflict);
         QCOMPARE(get(p), QByteArray("elsewhere\n"));
     }
+    // dotfiles: ~/cfg is a link to data/dot/cfg, and the file in it is a link to ../real, which is data/dot/real
+    void relativeLinkInALinkedFolder()
+    {
+        const QString p = file("old\n", u"decoy"_s), dir = QFileInfo(p).path();   // <dir>/real is another file
+        QVERIFY(QFile::rename(p, dir + u"/real"_s));
+        QVERIFY(QDir(dir).mkpath(u"data/dot/cfg"_s));
+        put(dir + u"/data/dot/real"_s, "right\n");
+        QVERIFY(::symlink("data/dot/cfg", QFile::encodeName(dir + u"/cfg"_s).constData()) == 0);
+        QVERIFY(::symlink("../real", QFile::encodeName(dir + u"/data/dot/cfg/f"_s).constData()) == 0);
+        Document d(Document::Kind::Plain);
+        QString error;
+        QVERIFY(d.open(dir + u"/cfg/f"_s, &error));
+        type(d, u"more\n"_s);
+        QCOMPARE(d.save(), Saved::Ok);
+        QCOMPARE(get(dir + u"/data/dot/real"_s), QByteArray("right\nmore\n"));
+        QCOMPARE(get(dir + u"/real"_s), QByteArray("old\n"));
+        // the target is gone: written where the link points, not beside it
+        QVERIFY(QFile::remove(dir + u"/data/dot/real"_s) && QFile::remove(dir + u"/real"_s));
+        QCOMPARE(d.save(true), Saved::Ok);
+        QVERIFY(QFile::exists(dir + u"/data/dot/real"_s) && !QFile::exists(dir + u"/real"_s));
+    }
+    void longNames()   // names as long as the disk allows, also in the folders where old contents are kept
+    {
+        for (const QString &name : QStringList{QString(251, u'n') + u".txt"_s, QString(83, QChar(0x6F22)) + u".txt"_s, QString(62, u'x').replace(u'x', u"\U0001F600"_s) + u".txt"_s}) {
+            const QString p = file("old\n", name);
+            QVERIFY(::link(QFile::encodeName(p).constData(), QFile::encodeName(QFileInfo(p).path() + u"/l"_s).constData()) == 0);
+            Document d(Document::Kind::Plain);
+            QString error;
+            QVERIFY(d.open(p, &error));
+            type(d, u"x"_s);
+            QCOMPARE(d.save(), Saved::Ok);
+            QVERIFY(d.canRevert());
+            put(p, "theirs, longer\n");
+            type(d, u"y"_s);
+            QCOMPARE(d.save(), Saved::Conflict);
+            QCOMPARE(d.save(true), Saved::Ok);
+            QVERIFY(d.reload(&error, true));
+        }
+    }
     void danglingLink()
     {
         const QString p = file("x", u"other.txt"_s);

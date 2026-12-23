@@ -12,6 +12,8 @@
 #include <QTimer>
 #include <QUrlQuery>
 #include <KRecentDocument>
+#include <QProcess>
+#include <csignal>
 #include <unistd.h>
 
 #include "fileops.h"
@@ -32,9 +34,12 @@ class TestFinder : public QObject
 public:
     static void initMain()
     {
+        if (qEnvironmentVariableIsSet("SHELF_REPLACE_CHILD"))
+            return;   // in replaceInterrupted()'s home
         // KIO's trash worker runs out of process: point every process at a private data dir
         static QTemporaryDir data;
         qputenv("XDG_DATA_HOME", data.path().toUtf8());
+        qputenv("XDG_STATE_HOME", (data.path() + QStringLiteral("/state")).toUtf8());
         qputenv("XDG_CONFIG_HOME", (data.path() + QStringLiteral("/config")).toUtf8());
         // KIO trash requires both directories to exist, including its metadata destination.
         QDir().mkpath(data.path() + QStringLiteral("/Trash/files"));
@@ -498,6 +503,74 @@ private Q_SLOTS:
         QVERIFY(QFile::setPermissions(p("u"), QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
         QCOMPARE(read("u/f"), QByteArray("old"));
         QCOMPARE(read("t/f"), QByteArray("new"));
+    }
+    // run by replaceInterrupted(): replaces b/f with a/f and is killed once the old one is in the Trash
+    void replaceChild()
+    {
+        const QString dir = qEnvironmentVariable("SHELF_REPLACE_CHILD");
+        if (dir.isEmpty())
+            QSKIP("only as a child process");
+        FileOps ops;
+        connect(&ops, &FileOps::askUser, this, [&](const QVariantMap &q) {
+            QTimer::singleShot(0, &ops, [&ops, q] { ops.answer(q.value(QStringLiteral("id")).toInt(), QStringLiteral("replace")); });
+        });
+        connect(&ops, &FileOps::trashChanged, this, [dir] {
+            if (!QFile::exists(dir + QStringLiteral("/b/f")))
+                ::kill(::getpid(), SIGKILL);
+        });
+        ops.drop({QUrl::fromLocalFile(dir + QStringLiteral("/a/f")).toString()}, QUrl::fromLocalFile(dir + QStringLiteral("/b")).toString(), Qt::AltModifier);
+        waitFor([&] { return !ops.busy(); });
+        QFAIL("wasn't killed");
+    }
+    // Finder is killed (logout, crash) between "the old one is in the Trash" and "the new one is there"
+    void replaceInterrupted()
+    {
+        QTemporaryDir root;
+        QDir(root.path()).mkpath(QStringLiteral("a"));
+        QDir(root.path()).mkpath(QStringLiteral("b"));
+        const auto write = [&](const char *n, const QByteArray &data) { QFile f(root.filePath(QString::fromLatin1(n))); QVERIFY(f.open(QIODevice::WriteOnly)); f.write(data); };
+        const auto read = [&](const char *n) { QFile f(root.filePath(QString::fromLatin1(n))); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("-"); };
+        write("a/f", "new");
+        write("b/f", "old");
+        QProcess child;
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("SHELF_REPLACE_CHILD"), root.path());
+        child.setProcessEnvironment(env);
+        child.start(QCoreApplication::applicationFilePath(), {QStringLiteral("replaceChild")});
+        QVERIFY(child.waitForFinished(20000));
+        QCOMPARE(child.exitStatus(), QProcess::CrashExit);
+        QCOMPARE(read("b/f"), QByteArray("-"));
+        FileOps ops;
+        QSignalSpy failed(&ops, &FileOps::failed);
+        QMetaObject::invokeMethod(&ops, "recoverInterrupted");
+        QVERIFY(waitFor([&] { return read("b/f") == "old"; }));
+        QTRY_COMPARE(failed.count(), 1);
+        QVERIFY2(failed.at(0).at(0).toString().contains(u"\u201cf\u201d"), qPrintable(failed.at(0).at(0).toString()));
+    }
+    // Cmd+Q while something is being replaced: Finder goes when the job is done, not in the middle of it
+    void quitWaitsForJobs()
+    {
+        QTemporaryDir root;
+        QDir(root.path()).mkpath(QStringLiteral("a"));
+        QDir(root.path()).mkpath(QStringLiteral("b"));
+        for (const char *n : {"a/f", "b/f"}) {
+            QFile f(root.filePath(QString::fromLatin1(n)));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(n);
+        }
+        FileOps ops;
+        connect(&ops, &FileOps::askUser, this, [&](const QVariantMap &q) {
+            QTimer::singleShot(0, &ops, [&ops, q] { ops.answer(q.value(QStringLiteral("id")).toInt(), QStringLiteral("replace")); });
+        });
+        ops.drop({QUrl::fromLocalFile(root.filePath(QStringLiteral("a/f"))).toString()}, QUrl::fromLocalFile(root.filePath(QStringLiteral("b"))).toString(), Qt::AltModifier);
+        QVERIFY(ops.busy());
+        QEvent quit(QEvent::Quit);
+        QCoreApplication::sendEvent(qApp, &quit);
+        QVERIFY(!quit.isAccepted());
+        QVERIFY(waitFor([&] { return !ops.busy(); }));
+        QFile f(root.filePath(QStringLiteral("b/f")));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), QByteArray("a/f"));
     }
     // the same folder under two names (a linked folder): never moved into itself, never merged with itself
     void linkedFolders()

@@ -28,6 +28,7 @@ QtObject {
     property var activeWindow: null   // the Finder window the menu bar acts on (the last one that was active)
 
     function newWindow(url, view, select) {
+        FileOps.stay()
         const w = windowComponent.createObject(null, { app: app, startUrl: url || homeUrl, startView: view || "",
                                                        startSelect: select || "" })
         windows = windows.concat([w])
@@ -79,6 +80,7 @@ QtObject {
     property Connections failures: Connections {
         target: FileOps
         function onFailed(message) { app.alert(message) }
+        function onQuitDelayed() { for (const w of app.windows.slice()) w.close() }
         // a KIO job asks (name conflict, unreadable item, worker question): a Golden Gate alert, never KDE's dialogs
         function onAskUser(prompt) {
             const w = jobAlertComponent.createObject(null, { prompt: prompt })
@@ -228,5 +230,6 @@ QtObject {
             showItem(initialLocation)
         else
             newWindow(initialLocation, initialView, "")
+        FileOps.recoverInterrupted()
     }
 }

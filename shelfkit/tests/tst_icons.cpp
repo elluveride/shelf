@@ -1,13 +1,18 @@
 // The automatic part of docs/icons.md: an app Shelf has never heard of, installed while the process runs.
 #include "icons.h"
 
+#include <QBuffer>
 #include <QDir>
+#include <QElapsedTimer>
+#include <QProcess>
 #include <QFile>
 #include <QPainter>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+
+#include <sys/stat.h>
 
 using namespace Qt::StringLiterals;
 using ShelfKit::Icons;
@@ -74,6 +79,62 @@ private Q_SLOTS:
                 if (px >= 128)
                     QVERIFY2(back.red() > back.blue(), "the background takes the logo's hue, no grey plate");
             }
+    }
+
+    // whatever an app names as its icon: always a picture of the right size, soon, and no other icon waits for it
+    void hostileIcons()
+    {
+        const auto file = [&](const char *name, const QByteArray &data) {
+            const QString path = m_data.path() + u'/' + QString::fromLatin1(name);
+            QFile f(path);
+            if (f.open(QIODevice::WriteOnly)) f.write(data);
+            return path;
+        };
+        const QByteArray head = "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 64 64\">";
+        QByteArray bomb = head + "<defs><rect id=\"a0\" width=\"9\" height=\"9\"/>";
+        for (int i = 1; i < 26; ++i)
+            bomb += "<g id=\"a" + QByteArray::number(i) + "\">" + QByteArray("<use xlink:href=\"#a" + QByteArray::number(i - 1) + "\"/>").repeated(2) + "</g>";
+        bomb += "</defs><use xlink:href=\"#a25\"/></svg>";
+        const QString pipe = m_data.path() + u"/pipe.png"_s, linked = m_data.path() + u"/linked.svg"_s, broken = m_data.path() + u"/broken.png"_s;
+        QCOMPARE(::mkfifo(QFile::encodeName(pipe).constData(), 0600), 0);
+        QVERIFY(QFile::link(pipe, linked) && QFile::link(u"/nowhere"_s, broken));
+        QImage line(1, 20000, QImage::Format_ARGB32);
+        line.fill(Qt::red);
+        const QString thin = m_data.path() + u"/thin.png"_s;
+        QVERIFY(line.save(thin));
+        QFile sparse(m_data.path() + u"/sparse.svg"_s);
+        QVERIFY(sparse.open(QIODevice::WriteOnly) && sparse.resize(qint64(1) << 40));
+        QByteArray png;
+        QBuffer b(&png);
+        QVERIFY(b.open(QIODevice::WriteOnly) && disc(Qt::blue).save(&b, "PNG"));
+        const QStringList icons{file("bomb.svg", bomb), pipe, linked, broken, thin, sparse.fileName(), u"/dev/zero"_s, u"/dev/stdin"_s, m_data.path(), u"/"_s,
+                                file("cut.png", png.left(png.size() / 2)), file("text.png", "hello"), file("empty.svg", ""), file("junk.svgz", "\x1f\x8b nothing"),
+                                file("nan.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 nan inf\"><rect width=\"1e308\" height=\"1e308\"/></svg>"),
+                                file("flat.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1e30 1e-30\"><circle r=\"1e30\"/></svg>"),
+                                file("deep.svg", head + QByteArray("<g>").repeated(100000)),
+                                file("circle.svg", head + "<g id=\"a\"><use xlink:href=\"#b\"/></g><g id=\"b\"><use xlink:href=\"#a\"/></g></svg>"),
+                                file("other.svg", head + "<image width=\"64\" height=\"64\" xlink:href=\"" + pipe.toUtf8() + "\"/></svg>"),
+                                u"../../../../etc/passwd"_s, u"a/b"_s, QString(5000, u'x'), QString(), u"%1%2%n"_s, u"\n\t"_s};
+        QElapsedTimer t;
+        for (const QString &icon : icons)
+            for (const int px : {16, 256}) {
+                t.start();
+                QCOMPARE(Icons::render(icon, px).size(), QSize(px, px));
+                (void)Icons::look(icon);
+                QVERIFY2(t.elapsed() < 2000, qPrintable(icon.left(200)));
+            }
+    }
+    void ordinarySvg()   // one that reuses its parts, plain and packed
+    {
+        const QByteArray svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 64 64\"><defs><linearGradient id=\"g\"><stop stop-color=\"#f00\"/></linearGradient>"
+                               "<rect id=\"r\" width=\"64\" height=\"30\" fill=\"url(#g)\"/></defs><use xlink:href=\"#r\"/><use xlink:href=\"#r\" y=\"34\"/></svg>";
+        QFile f(m_data.path() + u"/fine.svg"_s);
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write(svg) == svg.size());
+        f.close();
+        QCOMPARE(Icons::look(f.fileName()).source, Icons::Source::Theme);
+        QVERIFY(Icons::render(f.fileName(), 128).pixelColor(64, 40).red() > 200);
+        QVERIFY(QProcess::execute(u"gzip"_s, {u"-kS"_s, u"z"_s, f.fileName()}) == 0);
+        QCOMPARE(Icons::render(f.fileName() + u'z', 128), Icons::render(f.fileName(), 128));
     }
 
     void shelfArtWinsOverAForeignIcon()   // found by desktop id, icon name and window class

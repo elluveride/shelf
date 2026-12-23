@@ -1,8 +1,14 @@
 // Screenshot naming (macOS convention) and raw-buffer decoding.
 #include "screenshots.h"
 
+#include <QRandomGenerator>
+#include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+
+#include <csignal>
+#include <sys/resource.h>
 
 class TestScreenshots : public QObject
 {
@@ -22,6 +28,35 @@ private Q_SLOTS:
         QCOMPARE(Screenshots::uniquePath(d.path(), name), d.filePath(name));
         QFile(d.filePath(name)).open(QIODevice::WriteOnly);
         QCOMPARE(Screenshots::uniquePath(d.path(), name), d.filePath(QStringLiteral("Screenshot x (2).png")));
+    }
+    void fullDisk()   // no half picture on the Desktop, and the ones there stay
+    {
+        QTemporaryDir home;
+        qputenv("HOME", home.path().toUtf8());
+        qputenv("XDG_CONFIG_HOME", home.path().toUtf8());
+        const QDir desktop(QStandardPaths::writableLocation(QStandardPaths::DesktopLocation));
+        QVERIFY(desktop.path().startsWith(home.path()));
+        QImage noise(400, 400, QImage::Format_RGB32);
+        for (int y = 0; y < 400; ++y)
+            for (int x = 0; x < 400; ++x)
+                noise.setPixel(x, y, QRandomGenerator::global()->generate());
+        Screenshots s;
+        QSignalSpy failed(&s, &Screenshots::failed);
+        const QString first = s.write(noise, QStringLiteral("Screenshot x.png"));
+        QCOMPARE(first, desktop.filePath(QStringLiteral("Screenshot x.png")));
+        QCOMPARE(QImage(first).size(), noise.size());
+        std::signal(SIGXFSZ, SIG_IGN);
+        rlimit old, small{65536, RLIM_INFINITY};
+        ::getrlimit(RLIMIT_FSIZE, &old);
+        small.rlim_max = old.rlim_max;
+        ::setrlimit(RLIMIT_FSIZE, &small);
+        const QString second = s.write(noise, QStringLiteral("Screenshot x.png"));
+        ::setrlimit(RLIMIT_FSIZE, &old);
+        QCOMPARE(second, QString());
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(desktop.entryList(QDir::Files | QDir::Hidden), QStringList{QStringLiteral("Screenshot x.png")});
+        QCOMPARE(QImage(first).size(), noise.size());
+        QCOMPARE(s.write(noise, QStringLiteral("Screenshot x.png")), desktop.filePath(QStringLiteral("Screenshot x (2).png")));
     }
     void raw()
     {

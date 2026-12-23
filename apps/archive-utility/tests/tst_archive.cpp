@@ -299,6 +299,60 @@ private Q_SLOTS:
         QCOMPARE(QProcess::execute(u"bsdtar"_s, {u"-tf"_s, two.path}), 0);
         QVERIFY(!here().join(u' ').contains(u".zip-"_s));
     }
+    // items picked from several folders (a search, an open tree): none may hide another in the zip
+    void compressSameNames()
+    {
+        put(path(u"a/x.txt"_s), "from a");
+        put(path(u"b/x.txt"_s), "from b");
+        put(path(u"c/x 2.txt"_s), "from c");
+        put(path(u"d/pack/x"_s), "one");
+        put(path(u"e/pack/x"_s), "two");
+        put(path(u"e/pack/deep/y"_s), "three");
+        const Result z = Archive::compress({path(u"a/x.txt"_s), path(u"b/x.txt"_s), path(u"c/x 2.txt"_s), path(u"d/pack"_s), path(u"e/pack"_s)}, m_dir, kGo);
+        QVERIFY2(z.status == Result::Ok, qPrintable(z.reason));
+        const Result r = Archive::expand(z.path, {}, kGo);
+        QVERIFY2(r.status == Result::Ok, qPrintable(r.reason));
+        QByteArrayList all;
+        QDirIterator it(r.path, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) all << get(it.next());
+        std::sort(all.begin(), all.end());
+        QCOMPARE(all, QByteArrayList({"from a", "from b", "from c", "one", "three", "two"}));
+        QCOMPARE(get(r.path + u"/x.txt"_s), "from a");
+        QCOMPARE(get(r.path + u"/pack 2/deep/y"_s), "three");
+    }
+    void zipThatHoldsANameTwice()   // made by others, or by Shelf before it knew better
+    {
+        const Result r = Archive::expand(make(u"twice.zip"_s, {{"x.txt", "1"}, {"x.txt", "2"}, {"x.txt", "3"}}), {}, kGo);
+        QVERIFY2(r.status == Result::Ok, qPrintable(r.reason));
+        QCOMPARE(get(r.path + u"/x.txt"_s), "1");
+        QCOMPARE(get(r.path + u"/x 2.txt"_s), "2");
+        QCOMPARE(get(r.path + u"/x 3.txt"_s), "3");
+        // in a tar the later one is an update of the first ("tar -r")
+        const Result t = Archive::expand(make(u"twice.tar"_s, {{"y.txt", "1"}, {"y.txt", "2"}, {"z", "0"}}), {}, kGo);
+        QCOMPARE(get(t.path + u"/y.txt"_s), "2");
+    }
+    void namesThatArentUtf8()   // from an old disk or zip: kept apart and readable
+    {
+        QDir().mkpath(path(u"old"_s));
+        const QByteArray d = QFile::encodeName(path(u"old/"_s));
+        for (const char *n : {"caf\xe9", "caf\xe8", "caf\xc3\xa9"}) {
+            FILE *f = std::fopen(QByteArray(d + n).constData(), "w");
+            QVERIFY(f);
+            std::fputs(n, f);
+            std::fclose(f);
+        }
+        const Result z = Archive::compress({path(u"old"_s)}, m_dir, kGo);
+        QVERIFY2(z.status == Result::Ok, qPrintable(z.reason));
+        const Result r = Archive::expand(z.path, {}, kGo);
+        QCOMPARE(QDir(r.path).entryList(QDir::Files).size(), 3);
+        QCOMPARE(get(r.path + u"/caf\u00e8"_s), "caf\xe8");
+    }
+    void compressNothing()   // a socket or pipe alone: no empty zip that looks like a success
+    {
+        QCOMPARE(::mkfifo(QFile::encodeName(path(u"p"_s)).constData(), 0600), 0);
+        QCOMPARE(Archive::compress({path(u"p"_s)}, m_dir, kGo).status, Result::Failed);
+        QCOMPARE(here(), QStringList{u"p"_s});
+    }
     void compressUnreadable()
     {
         put(path(u"d/ok"_s), "1");
