@@ -22,4 +22,6 @@ shelf-assets symbols        # SF Symbol names the code uses (export these as SVG
 | Logo | `apple-logo.svg` or `.png` (menu bar, boot) | none |
 
 Each file's SHA-256 is recorded in `manifest.toml`. If a re-import finds a changed file with the same name it refuses unless you pass `--replace`.
+App icons and symbols also come with the `shelf-icons` and `shelfkit` packages (docs/icons.md), which go before imported ones.
+
 Anything missing falls back to a FOSS placeholder (Inter, JetBrains Mono, Breeze cursors, freedesktop icons).

@@ -103,13 +103,18 @@ def desktop_entries() -> list[dict]:
 
 def kwin_windows() -> list[dict]:
     """App ids of the windows open right now (read-only: KWin's own window list)."""
+    def kwin(path: str, method: str, arg: str) -> str:
+        return subprocess.run(["gdbus", "call", "--session", "--dest", "org.kde.KWin", "--object-path", path, "--method", method, arg],
+                              capture_output=True, text=True, timeout=5).stdout
+    ids = set()
     try:
-        text = subprocess.run(["gdbus", "call", "--session", "--dest", "org.kde.KWin", "--object-path", "/WindowsRunner",
-                               "--method", "org.kde.krunner1.Match", ""], capture_output=True, text=True, timeout=5).stdout
+        for uuid in re.findall(r"'\d+_(\{[0-9a-f-]+\})'", kwin("/WindowsRunner", "org.kde.krunner1.Match", "")):
+            info = kwin("/KWin", "org.kde.KWin.getWindowInfo", uuid)
+            found = {k: v for k, v in re.findall(r"'(desktopFile|resourceClass)': <'([^']*)'>", info)}
+            ids.add(found.get("desktopFile") or found.get("resourceClass") or "")
     except (OSError, subprocess.TimeoutExpired):
-        return []
-    ids = set(re.findall(r"\('[^']*', '[^']*', '([^']+)', \d+", text))
-    return [{"kind": "app", "label": "window " + i, "id": i, "icon": i, "wm": i, "visible": True, "window": True} for i in sorted(ids)]
+        pass
+    return [{"kind": "app", "label": "window " + i, "id": i, "icon": i, "wm": i, "visible": True, "window": True} for i in sorted(ids - {""})]
 
 
 def files() -> list[dict]:
