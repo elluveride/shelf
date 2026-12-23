@@ -88,13 +88,13 @@ Window {
                 anchors.centerIn: parent
                 height: 15; fillMode: Image.PreserveAspectFit
                 sourceSize.height: height * Screen.devicePixelRatio * 2   // the SVG's own size is 814 x 1000 (3 MB per bar)
-                source: AssetPaths.branding("apple-logo")
+                source: bar.sfPro ? "" : AssetPaths.branding("apple-logo")   // a black SVG: no match for light labels
                 visible: status === Image.Ready
             }
-            Loader {  // SF Pro carries the logo at U+F8FF; only used with the owner's fonts installed
+            Loader {  // SF Pro carries the logo at U+F8FF: drawn in the labels' colour
                 anchors.centerIn: parent
                 anchors.verticalCenterOffset: -1
-                active: logoImg.status !== Image.Ready && logoImg.status !== Image.Loading && bar.sfPro
+                active: bar.sfPro
                 sourceComponent: Text {
                     text: "\uF8FF"
                     font.family: Tokens.fontFamily
