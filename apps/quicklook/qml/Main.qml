@@ -49,7 +49,9 @@ Window {
             return Qt.size(Tokens.quicklookGenericWidth, Tokens.quicklookGenericHeight)
         if (kind === "pdf")
             return fit(maxH * 0.773, maxH)   // US Letter aspect, full height
-        if (kind === "text" || kind === "markdown")
+        if (kind === "office" && quickLook.officeState === "sheets" || kind === "office" && quickLook.officeState === "slides")
+            return Qt.size(Math.min(maxW, Tokens.quicklookSheetWidth), Math.min(maxH, Tokens.quicklookSheetHeight))
+        if (kind === "text" || kind === "markdown" || kind === "office")
             return Qt.size(Math.min(maxW, Tokens.quicklookTextWidth), Math.min(maxH, Tokens.quicklookTextHeight))
         if (kind === "video")
             return Qt.size(Tokens.quicklookMediaWidth, Tokens.quicklookMediaHeight)
@@ -116,6 +118,7 @@ Window {
                     if (k === "image") return "ImagePreview.qml"
                     if (k === "text") return "TextPreview.qml"
                     if (k === "markdown") return "MarkdownPreview.qml"
+                    if (k === "office") return "OfficePreview.qml"
                     if (k === "pdf") return quickLook.hasPdf ? "PdfPreview.qml" : quickLook.hasThumbnailer ? "ThumbPreview.qml" : "GenericPreview.qml"
                     if ((k === "video" || k === "audio") && quickLook.hasMultimedia) return "MediaPreview.qml"
                     return "GenericPreview.qml"

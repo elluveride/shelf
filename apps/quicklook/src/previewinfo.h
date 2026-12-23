@@ -9,7 +9,7 @@
 namespace QuickLookInfo
 {
 
-enum class Kind { Image, Pdf, Text, Markdown, Video, Audio, Folder, Generic };
+enum class Kind { Image, Pdf, Text, Markdown, Office, Video, Audio, Folder, Generic };
 
 struct Info {
     QUrl url;
@@ -25,7 +25,7 @@ struct Info {
     bool exists = false;
 };
 
-QString kindName(Kind k);   // "image", "pdf", "text", "markdown", "video", "audio", "folder", "generic"
+QString kindName(Kind k);   // "image", "pdf", "text", "markdown", "office", "video", "audio", "folder", "generic"
 QUrl toUrl(const QString &uriOrPath);   // file:// URLs, absolute or relative paths
 Info inspect(const QUrl &url);
 // Finder's size text: "Zero bytes", "1 byte", "512 bytes", "12 KB", "1.2 MB", "3.45 GB" (decimal units).

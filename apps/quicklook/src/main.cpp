@@ -23,6 +23,7 @@
 #endif
 
 #include "providers.h"
+#include "officereader.h"
 #include "quicklook.h"
 #include "windowshadow.h"
 
@@ -78,6 +79,10 @@ void updateBlur(QWindow *w, qreal radius)
 
 int main(int argc, char *argv[])
 {
+    if (argc == 3 && qstrcmp(argv[1], "--office") == 0) {   // the reader of Office files: no window, no display, little memory
+        QCoreApplication core(argc, argv);
+        return Office::runHelper(core.arguments().at(2));
+    }
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(u"shelf-quicklook"_s);
     QGuiApplication::setApplicationDisplayName(u"Quick Look"_s);

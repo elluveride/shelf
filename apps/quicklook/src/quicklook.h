@@ -11,6 +11,13 @@
 #include <QtQml/qqmlregistration.h>
 
 #include "previewinfo.h"
+#include "sheetmodel.h"
+
+#include <QJsonObject>
+#include <QPointer>
+#include <QVariantList>
+
+class QProcess;
 
 class QuickLook : public QObject
 {
@@ -34,6 +41,14 @@ class QuickLook : public QObject
     // size instead of resizing once the picture has been decoded. Empty = unknown.
     Q_PROPERTY(QSize imageSize READ imageSize NOTIFY currentChanged)
     Q_PROPERTY(bool truncated READ truncated NOTIFY currentChanged)
+    // Office files, read by a process of their own (officereader.h): "" | "loading" | "document" | "sheets" | "slides" |
+    // "error" (officeError says why)
+    Q_PROPERTY(QString officeState READ officeState NOTIFY officeChanged)
+    Q_PROPERTY(QString officeError READ officeError NOTIFY officeChanged)
+    Q_PROPERTY(QString officeHtml READ officeHtml NOTIFY officeChanged)
+    Q_PROPERTY(QVariantList slides READ slides NOTIFY officeChanged)       // [{title, html}]
+    Q_PROPERTY(QStringList sheetNames READ sheetNames NOTIFY officeChanged)
+    Q_PROPERTY(bool officeCut READ officeCut NOTIFY officeChanged)         // there is more than what is shown
     Q_PROPERTY(bool hasPdf READ hasPdf CONSTANT)
     Q_PROPERTY(bool hasMultimedia READ hasMultimedia CONSTANT)
     Q_PROPERTY(bool hasThumbnailer READ hasThumbnailer CONSTANT)
@@ -41,6 +56,7 @@ class QuickLook : public QObject
 
 public:
     explicit QuickLook(QObject *parent = nullptr);
+    ~QuickLook() override;
 
     bool isVisible() const { return m_visible; }
     int count() const { return int(m_urls.size()); }
@@ -64,6 +80,14 @@ public:
     static bool hasMultimedia();
     static bool hasThumbnailer();
     static bool hasHighlighter();
+    QString officeState() const { return m_officeState; }
+    QString officeError() const { return m_officeError; }
+    QString officeHtml() const { return m_office.value(u"html").toString(); }
+    QVariantList slides() const;
+    QStringList sheetNames() const;
+    bool officeCut() const;
+    Q_INVOKABLE SheetModel *sheet(int index);   // stays until the next file
+    void setHelper(const QString &program) { m_helper = program; }
     void setTextLimit(qint64 bytes) { m_textLimit = bytes; }
 
 public Q_SLOTS:
@@ -81,9 +105,17 @@ Q_SIGNALS:
     void visibleChanged();
     void itemsChanged();
     void currentChanged();
+    void officeChanged();
 
 private:
     void load();
+    void readOffice();
+    void stopHelper();
+    QString m_helper;              // empty = this program
+    QPointer<QProcess> m_process;
+    QString m_officeState, m_officeError;
+    QJsonObject m_office;
+    QList<SheetModel *> m_sheets;
     QList<QUrl> m_urls;
     int m_index = -1;
     bool m_visible = false;

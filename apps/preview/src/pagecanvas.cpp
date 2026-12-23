@@ -174,13 +174,14 @@ void PageCanvas::addSignature(const Signature &signature)
     if (page.isEmpty() || signature.strokes.isEmpty()) return;
     setTool(Select);
     clearSelection();
-    const double aspect = signature.aspect(), width = std::min(page.width() * t::preview_signaturePage, page.height() * 0.3 * aspect), height = width / aspect;
+    const double aspect = signature.aspect();
+    const double width = std::min(double(page.width() * t::preview_signaturePage), page.height() * 0.3 * aspect), height = width / aspect;
     const QPointF centre = toImage(visibleRegion().isEmpty() ? QRectF(rect()).center() : QRectF(visibleRegion().boundingRect()).center());
     Annotation a;
     a.kind = Annotation::Signature;
     a.stroke = Qt::black;
     a.lineWidth = height * t::preview_signatureInk;
-    a.start = {std::clamp(centre.x() - width / 2, 0.0, std::max(0.0, page.width() - width)), std::clamp(centre.y() - height / 2, 0.0, std::max(0.0, page.height() - height))};
+    a.start = QPointF(std::clamp(centre.x() - width / 2, 0.0, std::max(0.0, page.width() - width)), std::clamp(centre.y() - height / 2, 0.0, std::max(0.0, page.height() - height)));
     a.end = a.start + QPointF(width, height);
     for (const QPolygonF &s : signature.strokes) {
         QPolygonF q;

@@ -7,13 +7,14 @@
 #   kimageformats (runtime only)   HEIC/AVIF/JXL images
 find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 DBus)
 find_package(KF6WindowSystem REQUIRED)
+find_package(LibArchive REQUIRED)   # Office files are zips
 find_package(Qt6 QUIET OPTIONAL_COMPONENTS Pdf PdfQuick Multimedia MultimediaQuick)
 find_package(KF6SyntaxHighlighting QUIET)
 find_package(KF6KIO QUIET)
 find_package(KF6Service QUIET)
 
 qt_add_executable(shelf-quicklook src/main.cpp)
-set(QL_QML Main TitleBar DiscButton ToolIcon RoundedClip ImagePreview TextPreview MarkdownPreview GenericPreview ThumbPreview)
+set(QL_QML Main TitleBar DiscButton ToolIcon RoundedClip ImagePreview TextPreview MarkdownPreview GenericPreview ThumbPreview OfficePreview)
 set(QL_DEFS)
 set(QL_LIBS)
 if(TARGET Qt6::PdfQuick)
@@ -54,12 +55,16 @@ qt_add_qml_module(shelf-quicklook
     SOURCES
         src/quicklook.h src/quicklook.cpp
         src/previewinfo.h src/previewinfo.cpp
+        src/sheetmodel.h src/sheetmodel.cpp
+        src/officereader.h src/officereader.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/settings.h ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp
 )
 target_include_directories(shelf-quicklook PRIVATE src ${CMAKE_SOURCE_DIR}/apps/common ${CMAKE_SOURCE_DIR}/apps/finder/src ${CMAKE_SOURCE_DIR}/shell/backend
                            ${CMAKE_SOURCE_DIR}/shelfkit/src)
 target_compile_definitions(shelf-quicklook PRIVATE ${QL_DEFS})
-target_link_libraries(shelf-quicklook PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::DBus shelfkit KF6::WindowSystem ${QL_LIBS})
+target_link_libraries(shelf-quicklook PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::DBus shelfkit KF6::WindowSystem LibArchive::LibArchive ${QL_LIBS})
+# officereader.cpp unwinds out of nested readers with exceptions
+set_source_files_properties(src/officereader.cpp PROPERTIES COMPILE_OPTIONS -fexceptions)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(shelf-quicklook PRIVATE -mno-direct-extern-access)
 endif()
@@ -70,11 +75,14 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/org.shelf.QuickLook1.service DESTINATI
 
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
-    add_executable(tst_quicklook tests/tst_quicklook.cpp src/quicklook.cpp src/quicklook.h src/previewinfo.cpp src/previewinfo.h)
+    add_executable(tst_quicklook tests/tst_quicklook.cpp src/quicklook.cpp src/quicklook.h src/previewinfo.cpp src/previewinfo.h
+        src/sheetmodel.cpp src/sheetmodel.h src/officereader.cpp src/officereader.h)
     target_include_directories(tst_quicklook PRIVATE src)
     set_target_properties(tst_quicklook PROPERTIES AUTOMOC ON)
     target_compile_definitions(tst_quicklook PRIVATE ${QL_DEFS})
-    target_link_libraries(tst_quicklook PRIVATE Qt6::Test Qt6::Gui Qt6::Quick Qt6::DBus ${QL_LIBS})
+    target_link_libraries(tst_quicklook PRIVATE Qt6::Test Qt6::Gui Qt6::Quick Qt6::DBus LibArchive::LibArchive ${QL_LIBS})
+    add_dependencies(tst_quicklook shelf-quicklook)
+    target_compile_definitions(tst_quicklook PRIVATE SHELF_QUICKLOOK="$<TARGET_FILE:shelf-quicklook>")
     # a private session bus, so the D-Bus API test runs instead of skipping
     find_program(DBUS_RUN_SESSION dbus-run-session)
     if(DBUS_RUN_SESSION)

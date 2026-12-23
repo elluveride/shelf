@@ -7,6 +7,7 @@ import ShelfKit
 Item {
     id: root
     property var window
+    property string note: ""   // why there is no preview
     Row {
         anchors.centerIn: parent
         spacing: Tokens.quicklookGenericGap
@@ -42,6 +43,14 @@ Item {
             Text {
                 visible: quickLook.modifiedText !== ""
                 text: qsTr("Modified: %1").arg(quickLook.modifiedText)
+                font: Tokens.bodyFont
+                color: Tokens.quicklookSecondaryText
+            }
+            Text {
+                visible: root.note !== ""
+                width: parent.width
+                text: root.note
+                wrapMode: Text.Wrap
                 font: Tokens.bodyFont
                 color: Tokens.quicklookSecondaryText
             }
