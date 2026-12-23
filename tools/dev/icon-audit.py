@@ -41,6 +41,7 @@ EXPECTED = {
     "org.shelf.preview": "preview", "org.shelf.activitymonitor": "activity-monitor", "org.shelf.appstore": "app-store",
     "org.shelf.calculator": "calculator", "org.shelf.screenshot": "screenshot", "org.shelf.jarvis": "jarvis",
     "org.shelf.setupassistant": "setup-assistant",
+    "org.shelf.textedit": "textedit", "org.shelf.archiveutility": "archive-utility",
 }
 # Only exists at 216 px (Dark style): sharp in the Dock up to 108 pt on a 2x display and 216 pt on a 1x one
 SMALL_ART = {"trash-empty", "trash-full"}
