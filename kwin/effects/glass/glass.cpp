@@ -21,9 +21,11 @@
 #include "glass.h"
 #include "desktopreveal.h"
 #include "devinput.h"
+#include "fullscreenbar.h"
 #include "hotcorners.h"
 #include "shellgestures.h"
 #include "sourcezoom.h"
+#include "tilemenu.h"
 
 #include "shelf_tokens.h"
 
@@ -160,6 +162,7 @@ ShelfGlassEffect::ShelfGlassEffect()
                                                  QDBusConnection::ExportAllSlots);
     m_hotCorners = new HotCorners(this, m_dbus->m_reveal);
     new ShellGestures(m_dbus, this);
+    new FullScreenBar(m_dbus, this);
     if (DevInputDBus::enabled())
         QDBusConnection::sessionBus().registerObject(QStringLiteral("/ShelfDevInput"), new DevInputDBus(this),
                                                      QDBusConnection::ExportAllSlots);
@@ -759,6 +762,7 @@ GlassDBus::GlassDBus(ShelfGlassEffect *effect)
     , m_effect(effect)
     , m_reveal(new DesktopReveal(this))
     , m_zoom(new SourceZoom(this))
+    , m_tileMenu(new TileMenu(this, this))
 {
     connect(m_reveal, &DesktopReveal::revealedChanged, this, &GlassDBus::DesktopRevealedChanged);
     // a shell that crashes mid-fade must not leave its scopes' glass invisible
@@ -769,6 +773,16 @@ GlassDBus::GlassDBus(ShelfGlassEffect *effect)
         m_motionClients->removeWatchedService(service);
         m_effect->clearSurfaceMotion();
     });
+}
+
+void GlassDBus::RequestTileMenu(double x, double y)
+{
+    m_tileMenu->request(x, y);
+}
+
+bool GlassDBus::TileWindow(const QString &uuid, const QString &action)
+{
+    return m_tileMenu->apply(uuid, action);
 }
 
 void GlassDBus::SetSurfaceMotion(const QString &scope, double opacity, double scale, double originX, double originY)

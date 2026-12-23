@@ -1,0 +1,9 @@
+#!/bin/sh
+# KWin runs this when a window doesn't answer a close request (it looks next to kwin_wayland before /usr/lib).
+# Shelf sessions get Shelf's alert, every other session KDE's. exec: KWin ends the process by its pid when the app
+# answers after all. shelf-not-responding itself runs KDE's helper when it can't show its alert.
+alert=${SHELF_NOT_RESPONDING:-/usr/lib/shelf-not-responding}
+if [ "$SHELF_SESSION" = 1 ] && [ -x "$alert" ]; then
+    exec "$alert" "$@"
+fi
+exec "${SHELF_KDE_KILLER:-/usr/lib/kwin_killer_helper}" "$@"

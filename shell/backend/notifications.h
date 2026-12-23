@@ -98,6 +98,7 @@ Q_SIGNALS:
     void doNotDisturbChanged();
     void groupsChanged();
     void notificationClosed(uint id, uint reason);
+    void arrived(uint id, bool quiet);   // a new or updated notification; quiet = no banner (Do Not Disturb, "None")
     void actionInvoked(uint id, const QString &actionKey);
     void replied(uint id, const QString &text);
     // A banner wants a sound: a Shelf sound id ("notification") or an absolute file from the sound-file hint

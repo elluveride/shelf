@@ -73,6 +73,32 @@ Item {
         onSubmitted: (pw) => unlock.submit(pw)
     }
 
+    // Now Playing and notifications (LockFeed.qml). Fail-safe: it is loaded only once the password UI is on screen, a
+    // file that doesn't load or throws leaves an empty Loader, and nothing below waits for it. Should it ever take the
+    // whole greeter down, the greeter that kscreenlocker starts next counts its starts (guard.ini, cleared by
+    // shelf-shell on unlock) and leaves the feed out before kscreenlocker gives up restarting it.
+    property url feedSource: Qt.resolvedUrl("LockFeed.qml")
+    readonly property string feedDirectory: StandardPaths.writableLocation(StandardPaths.RuntimeLocation) + "/shelf-lock"
+    Settings { id: guard; category: "Lock"; location: root.feedDirectory + "/guard.ini" }
+    function feedAllowed() {   // one start = one screen's view; two whole greeters may have shown it before
+        try {
+            const starts = Number(guard.value("starts", 0)) || 0
+            guard.setValue("starts", starts + 1)
+            guard.sync()
+            return starts < 2 * Math.max(1, Qt.application.screens.length)
+        } catch (e) {
+            return false
+        }
+    }
+    Loader {
+        id: feedLoader
+        objectName: "lockFeedLoader"
+        anchors.fill: parent
+        asynchronous: true
+        focus: false
+    }
+    Timer { interval: 0; running: root.viewVisible; onTriggered: if (root.feedAllowed()) feedLoader.setSource(root.feedSource, { directory: root.feedDirectory }) }
+
     // any input focuses the pill; the screen itself keeps the account cluster visible
     MouseArea { anchors.fill: parent; z: -1; onPressed: root.reveal() }
     Keys.onPressed: (e) => { root.reveal(); e.accepted = false }

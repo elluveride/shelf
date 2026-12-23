@@ -14,7 +14,7 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | M1 a full working day with third-party apps | partial | Owner sign-off. The audit's blockers (Cmd+C in terminals, status items, Dock badges and drops) are built on this branch; the keyd part still needs a try with the real keyd |
 | M2 side-by-side eye test of menu bar, Dock, Control Center, Spotlight | partial | Owner's eye test. Spotlight's Actions and Clipboard scopes were empty and are filled on this branch |
 | M3 all gestures 1:1 at 200 Hz | partial | Code is there and driven by injected gestures (tools/dev/gesture.py:13); needs a touchpad (owner) |
-| M4 no KDE UI from any Shelf surface | partial | docs/m4-no-kde-ui.md: open are KWin's "not responding" dialog and the KWallet prompt; several Settings panes missing |
+| M4 no KDE UI from any Shelf surface | partial | docs/m4-no-kde-ui.md: open is the KWallet prompt; several Settings panes missing |
 | M5 Jarvis does 20 scripted tasks with correct confirmations | done (mock) | 42 scripted tasks pass against the mock API and the fake CLI (agent/tests/test_tasks.py:233). Never run against the real model (owner's account) |
 | M6 daily-use bar: 14 days, zero shell crashes | missing | Needs the 14 days. Shell RAM (RSS) is still over budget, see "Shell idle RAM" |
 
@@ -63,7 +63,7 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | Status-item (tray) icons | done | shell/tests/tst_statusitems.cpp; menu opened in the nested harness |  |
 | Clock options | partial | fixed format (shell/menubar/MenuBar.qml:218) | 24 h, date, seconds |
 | Cmd+drag reorder, overflow chevron | missing | shell/menubar/MenuBar.qml:139 is a fixed row | |
-| Shown over full-screen apps at the top edge | missing | the bar stays on the `top` layer, under full-screen windows | |
+| Shown over full-screen apps at the top edge | done | kwin/effects/glass/fullscreenbar.cpp, shell/menubar/FullScreenBar.qml; tools/dev/fullscreen-bar.py (also: never while a game locks the pointer) | not tried on the live session |
 | On every display | done | shell/Main.qml:91 | |
 | Ctrl+F2 keyboard access | partial | menus walk with arrows; no Ctrl+F2 shortcut is registered | |
 
@@ -84,7 +84,7 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 |---|---|---|---|
 | Traffic lights, title band, corners | done | decoration/shelfdecoration.cpp | |
 | Green button: full-screen Space | done | kwin/effects/missioncontrol/package/contents/ui/main.qml:126 | |
-| Green button: hover tile menu | missing | no tile code in decoration/ | |
+| Green button: hover tile menu | done | shell/windows/TileMenu.qml, kwin/effects/glass/tilemenu.cpp; tools/dev/tile-menu.py (decorated window and Finder) | Move to <display> not tried with two screens |
 | Cmd+Tab with Q / H; Cmd+` | done | shell/backend/shellstate.cpp:178 | Down = that app's windows is missing |
 | Hide, Hide Others | done | shell/backend/windows.h:80 | |
 | Drag to edges with a glass preview | done | kwin/outline/outline.qml, dragged in the harness | translucent pane, no blur behind it |
@@ -118,7 +118,7 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 |---|---|---|---|
 | Server, banners, grouping, actions, per-app options | done | shell/tests/tst_notifications.cpp | |
 | Inline reply | done | shell/tests/tst_notifications.cpp; typed and sent in the harness |  |
-| Swipe a banner away | missing | no DragHandler in shell/notifications/ | |
+| Swipe a banner away | done | shell/notifications/Banners.qml; tools/dev/banner-swipe.py | thresholds are estimates; not tried on a real touchpad |
 | Widgets and gallery | done | shell/tests/tst_widgets.cpp | no to-do widget |
 | Custom Focus modes | missing | apps/settings/qml/panes/FocusPane.qml:27 | |
 
@@ -136,7 +136,7 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | Requirement | Status | Evidence | Needed |
 |---|---|---|---|
 | Plymouth, SDDM and lock themes | done | themes/, CTest lock-screen-unlock-flow | |
-| Now Playing on the lock screen, notification previews | missing | no MPRIS in themes/ | |
+| Now Playing on the lock screen, notification previews | done | shell/backend/lockfeed.cpp, LockFeed.qml of the lock screen; tst_lockfeed (C++ and QML), tools/dev/lock-feed.py in the greeter's test mode | not tried with a real lock |
 | Unlock animation | missing | | |
 | Fingerprint | partial | greeter accepts non-interactive authenticators | reader (owner) |
 
@@ -201,16 +201,13 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 
 ## What is left, most valuable first
 
-1. Menu bar over full-screen apps at the top edge (5.1): in full screen there is no clock, menu or Control Center.
-2. Shell memory: 289 MB RSS fresh and 368 MB after use in the nested harness against a budget of 250 (11); measure it live after the next install.
-3. Swipe a banner away (5.6).
-4. Green button's tile menu (5.3); the tiling keys now exist to hang it on.
-5. Now Playing and notifications on the lock screen (5.9).
-6. Finder: Connect to Server and spring-loaded folders (6).
-7. Uninstall from the Apps view (5.7), Settings links and full label search (6).
-8. Screen recording (5.12).
-9. KWin's "not responding" dialog and the KWallet prompt, the last KDE windows (M4).
-10. Jarvis: screen awareness and wake word (7). Custom Focus modes (5.6). Cmd+drag reorder in the menu bar (5.1).
+1. Shell memory: 289 MB RSS fresh and 368 MB after use in the nested harness against a budget of 250 (11); measure it live after the next install.
+2. Finder: Connect to Server and spring-loaded folders (6).
+3. Uninstall from the Apps view (5.7), Settings links and full label search (6).
+4. Screen recording (5.12).
+5. The KWallet prompt, the last KDE window (M4).
+6. Dark Control Center over bright windows: white labels on light glass are hard to read (5.5).
+7. Jarvis: screen awareness and wake word (7). Custom Focus modes (5.6). Cmd+drag reorder in the menu bar (5.1).
 
 ## Needs the owner
 

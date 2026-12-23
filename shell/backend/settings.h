@@ -96,6 +96,8 @@ class ShellSettings : public QObject
     // only the title for "never"). notificationApps: every app that has notified ({key, name, icon, allow, style,
     // sound, center, previews}), recorded by the shell's notification server; per-app options are honoured there.
     Q_PROPERTY(QString notificationPreviews READ notificationPreviews WRITE setNotificationPreviews NOTIFY changed)
+    // "Show Notifications: when screen is locked" (lockfeed.h); "unlocked" previews show only the app there
+    Q_PROPERTY(bool notificationsWhenLocked READ notificationsWhenLocked WRITE setNotificationsWhenLocked NOTIFY changed)
     Q_PROPERTY(QVariantList notificationApps READ notificationApps NOTIFY notificationAppsChanged)
 
 public:
@@ -220,6 +222,8 @@ public:
     // ---- Notifications
     QString notificationPreviews() const;
     void setNotificationPreviews(const QString &mode);
+    bool notificationsWhenLocked() const;
+    void setNotificationsWhenLocked(bool on);
     QVariantList notificationApps() const;
     // the shell records each app that notifies; returns true when the list changed (new app, new name/icon)
     Q_INVOKABLE bool noteNotificationApp(const QString &key, const QString &name, const QString &icon);

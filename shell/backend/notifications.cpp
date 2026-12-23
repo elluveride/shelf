@@ -193,6 +193,7 @@ uint NotificationsModel::notify(const QString &appName, uint replacesId, const Q
     }
     Q_EMIT bannersChanged();
     Q_EMIT groupsChanged();
+    Q_EMIT arrived(n.id, !n.banner);
     // Sound: macOS plays the alert sound with a banner; Shelf does too unless the app asks for silence, it's an
     // in-place update of the same notification, or Do Not Disturb hid the banner. sound-file is honoured.
     const bool replaced = replacesId && n.id == replacesId;

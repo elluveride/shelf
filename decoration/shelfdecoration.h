@@ -7,9 +7,13 @@
 #include <KDecoration3/DecorationButton>
 #include <KDecoration3/DecorationShadow>
 
+#include "tilemenubutton.h"
+
 #include <QColor>
 #include <QVariantAnimation>
 #include <QVariantList>
+
+#include <memory>
 
 namespace KDecoration3 { class DecorationButtonGroup; }
 
@@ -53,9 +57,12 @@ public:
 
 protected:
     void mousePressEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
 
 private:
     bool m_optionPress = false;   // Option (Alt) held when the green light was pressed: zoom instead of full screen
+    std::unique_ptr<TileMenuButton> m_tileMenu;   // green light only
+    bool m_menuHeld = false;
     // Hover grows only the pointed light (hoverScale, ~130 ms in / 100 ms out); all three show glyphs.
     QVariantAnimation *m_scaleAnim = nullptr;
     qreal m_scale = 1.0;

@@ -146,6 +146,7 @@ void paintCapsule(QPainter &p, const QRectF &r)
 // ---------------------------------------------------------------- TrafficLights
 TrafficLights::TrafficLights(QWidget *parent)
     : QWidget(parent)
+    , m_tileMenu(this, [this] { return QPointF(mapTo(window(), centre(2).toPoint())) + QPointF(0, t::trafficDiameter / 2); })
 {
     setAttribute(Qt::WA_Hover);
     setMouseTracking(true);
@@ -202,15 +203,24 @@ void TrafficLights::enterEvent(QEnterEvent *)
     update();
 }
 
+void TrafficLights::mouseMoveEvent(QMouseEvent *e)
+{
+    m_tileMenu.hover(lightAt(e->position()) == 2);
+    update();
+}
+
 void TrafficLights::leaveEvent(QEvent *)
 {
     m_hover = false;
+    m_tileMenu.hover(false);
     update();
 }
 
 void TrafficLights::mousePressEvent(QMouseEvent *e)
 {
     m_pressed = lightAt(e->position());
+    if (m_pressed == 2)
+        m_tileMenu.press();
     update();
 }
 
@@ -219,6 +229,8 @@ void TrafficLights::mouseReleaseEvent(QMouseEvent *e)
     const int light = lightAt(e->position());
     const int pressed = std::exchange(m_pressed, -1);
     update();
+    if (pressed == 2 && m_tileMenu.release())   // the press opened the tile menu
+        return;
     if (light < 0 || light != pressed)
         return;
     QWidget *w = window();

@@ -45,6 +45,8 @@ qt_add_qml_module(shelf-shell
         backend/desktopfiles.h backend/desktopfiles.cpp
         backend/surfacememory.h backend/surfacememory.cpp
         backend/minuteclock.h backend/minuteclock.cpp
+        backend/glasslink.h backend/glasslink.cpp
+        backend/lockfeed.h backend/lockfeed.cpp
     QML_FILES
         Main.qml OnDemand.qml PanelMotion.qml HoverIntent.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
@@ -53,7 +55,8 @@ qt_add_qml_module(shelf-shell
         desktop/WidgetEditor.qml desktop/AnalogClock.qml desktop/WorldClockWidget.qml desktop/NowPlayingWidget.qml
         desktop/Widgets.js desktop/DesktopIcons.qml desktop/DesktopLayout.js
         menubar/MenuBar.qml menubar/MenuTitle.qml menubar/StatusButton.qml menubar/StatusItem.qml menubar/BatteryGlyph.qml
-        menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js
+        menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js menubar/FullScreenBar.qml
+        windows/TileMenu.qml windows/TileGlyph.qml
         dock/Dock.qml dock/DockItem.qml dock/FileIcon.qml dock/DocIcon.qml dock/StackPile.qml dock/StackPopup.qml dock/DockSeparator.qml dock/DockExtras.qml
         spotlight/Spotlight.qml spotlight/SearchPill.qml spotlight/GlassPanel.qml spotlight/Calculator.js
         spotlight/Conversions.js spotlight/AnswerCard.qml spotlight/SiriRim.qml
@@ -234,6 +237,14 @@ if(BUILD_TESTING)
     find_program(DBUS_RUN_SESSION dbus-run-session)
     if(DBUS_RUN_SESSION)
         add_test(NAME shell-nowplaying COMMAND ${DBUS_RUN_SESSION} -- env SHELF_PRIVATE_BUS=1 $<TARGET_FILE:tst_nowplaying>)
+    endif()
+    add_executable(tst_lockfeed tests/tst_lockfeed.cpp backend/lockfeed.cpp backend/notifications.cpp backend/nowplaying.cpp)
+    target_include_directories(tst_lockfeed PRIVATE backend)
+    set_target_properties(tst_lockfeed PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_lockfeed PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus Qt6::Network)
+    target_compile_definitions(tst_lockfeed PRIVATE SHELF_FAKE_MPRIS="${CMAKE_CURRENT_SOURCE_DIR}/tests/fake-mpris.py")
+    if(DBUS_RUN_SESSION)
+        add_test(NAME shell-lockfeed COMMAND ${DBUS_RUN_SESSION} -- env SHELF_PRIVATE_BUS=1 $<TARGET_FILE:tst_lockfeed>)
     endif()
     add_executable(tst_statusitems tests/tst_statusitems.cpp backend/statusitems.cpp backend/launcherentries.cpp backend/appmenu.cpp
                    backend/menukind.cpp)

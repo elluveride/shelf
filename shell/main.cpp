@@ -33,7 +33,9 @@
 #include "backend/recentitems.h"
 #include "backend/cclayout.h"
 #include "backend/controldetails.h"
+#include "backend/lockfeed.h"
 #include "backend/mainscreen.h"
+#include "backend/nowplaying.h"
 #include "backend/screenmodel.h"
 #include "backend/jarvis.h"
 #include "backend/notifications.h"
@@ -502,6 +504,23 @@ int main(int argc, char *argv[])
             settings->noteNotificationApp(key, name, icon);
             return settings->notificationPolicy(key);
         });
+    }
+    // Lock screen: Now Playing and what arrives while the screen is locked (lockfeed.h; the greeter reads a file)
+    if (!p.isSet(grab)) {
+        auto *settings = ShellSettings::create(nullptr, nullptr);
+        auto *apps = engine.singletonInstance<AppsModel *>(u"ShelfShell"_s, u"AppsModel"_s);
+        auto icon = [&engine, apps](const QString &appIcon) -> QImage {
+            const QString name = apps ? apps->get(appIcon).value(u"icon"_s).toString() : QString();
+            auto *provider = static_cast<QQuickImageProvider *>(engine.imageProvider(u"appicon"_s));
+            return provider ? provider->requestImage(name.isEmpty() ? appIcon : name, nullptr, QSize(96, 96)) : QImage();
+        };
+        auto prefs = [settings, state] {
+            return QVariantMap{{u"dark"_s, state->dark()}, {u"show"_s, settings->notificationsWhenLocked()}, {u"previews"_s, settings->notificationPreviews()}};
+        };
+        auto *feed = new LockFeed(engine.singletonInstance<NotificationsModel *>(u"ShelfShell"_s, u"NotificationsModel"_s),
+                                  engine.singletonInstance<NowPlaying *>(u"ShelfShell"_s, u"Media"_s), prefs, icon,
+                                  LockFeed::defaultDir(), &app);
+        feed->watchScreenSaver();
     }
     // Apple menu > Recent Items: every app Shelf launches (Dock, Spotlight, Apps, menus) joins the history
     if (auto *apps = engine.singletonInstance<AppsModel *>(u"ShelfShell"_s, u"AppsModel"_s)) {

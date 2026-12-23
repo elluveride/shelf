@@ -7,7 +7,7 @@ import ShelfShell
 // the stack, so clicks outside it reach the desktop.
 Window {
     id: win
-    width: Tokens.bannerWidth + 16
+    width: Tokens.bannerWidth + 22   // to the screen edge: a banner slides off the screen, not off its surface
     height: Math.max(1, heldHeight + 12)
     // Grows at once but keeps its size until the last banner is gone: the banners below still have to slide up inside
     // it, and a resize under visible banners squashed them for a frame. Input is cut to the stack instead.
@@ -22,7 +22,7 @@ Window {
 
     Component.onCompleted: {
         LayerShell.configure(win, "shelf-banner", ["top", "right"], -1, "overlay", "none",
-                             { top: Tokens.menuBarHeight + Tokens.bannerTopGap - 6, right: 6 })
+                             { top: Tokens.menuBarHeight + Tokens.bannerTopGap - 6, right: 0 })
         visible = Qt.binding(() => (NotificationsModel.bannerCount > 0 || win.leaving > 0) && !ShellState.notificationCenterOpen)
     }
     property int leaving: 0   // banners still sliding out
@@ -54,7 +54,7 @@ Window {
                 const b = banners.itemAt(i)
                 if (!b || !b.banner || b.p <= 0) continue
                 ghost.createObject(ghosts, { notificationId: b.notificationId, index: b.index, appName: b.appName, appIcon: b.appIcon,
-                    summary: b.summary, body: b.body, actions: b.actions, image: b.image, time: b.time, banner: true, preview: b.preview,
+                    summary: b.summary, body: b.body, actions: b.actions, image: b.image, time: b.time, banner: true, preview: b.preview, replyPlaceholder: b.replyPlaceholder,
                     x: b.x, y: b.y, p: b.p })
             }
         }
@@ -101,12 +101,71 @@ Window {
                 isBanner: true
                 visible: banner || out.running
                 property real p: 0      // 0 off screen .. 1 in place
-                readonly property real slide: Tokens.reduceMotion ? 0 : (1 - p) * (win.width - x)
+                readonly property real slide: (Tokens.reduceMotion ? 0 : (1 - p) * (win.width - x)) + swiped
                 opacity: Tokens.reduceMotion ? p : 1
                 transform: Translate { x: b.slide }
                 onSlideChanged: Qt.callLater(win.syncBlur)
                 onYChanged: Qt.callLater(win.syncBlur)
-                onBannerChanged: banner ? (out.stop(), arrive.restart()) : (arrive.stop(), out.restart())
+                onBannerChanged: {
+                    if (banner) { out.stop(); back.stop(); swiped = 0; gone = false; arrive.restart() }
+                    else { arrive.stop(); if (!gone) out.restart() }   // swiped away: it is off screen already
+                }
+
+                // Swipe to the right (macOS): dragged with the mouse, or two fingers on a touchpad. The banner follows
+                // 1:1 and leaves when it was flicked or let go far enough out, else it springs back. It goes to
+                // Notification Center, like a banner that timed out.
+                property real swiped: 0
+                property bool gone: false
+                property var samples: []   // [ms, x] of the last moments, for the flick
+                held: swipe.active || wheelEnd.running || swipeOut.running
+                function follow(x) {
+                    back.stop()
+                    swiped = x >= 0 ? x : Math.max(-col.x + 2, x * Tokens.notificationCenterSwipeResist)
+                    const now = Date.now()
+                    samples = samples.filter((s) => now - s[0] < 80).concat([[now, x]])
+                }
+                function letGo() {
+                    // speed of the last moments of movement, 0 when it rested before letting go; a burst of events
+                    // delivered together is not a flick
+                    const s = samples, last = s.length ? s[s.length - 1] : [0, 0]
+                    const speed = s.length > 1 && Date.now() - last[0] < 120
+                        ? (last[1] - s[0][1]) * 1000 / Math.max(16, last[0] - s[0][0]) : 0   // px/s
+                    samples = []
+                    if (swiped > 0 && speed > -Tokens.notificationCenterSwipeVelocity
+                        && (speed > Tokens.notificationCenterSwipeVelocity || swiped > Tokens.notificationCenterSwipeDismiss * width)) swipeOut.restart()
+                    else back.restart()
+                }
+                MotionAnimation { id: back; target: b; property: "swiped"; to: 0; role: "panel" }
+                MotionAnimation {
+                    id: swipeOut; target: b; property: "swiped"; to: win.width - b.x; role: "dismiss"; curve: "easeOut"
+                    onFinished: { b.gone = true; NotificationsModel.hideBanner(b.notificationId) }
+                }
+                DragHandler {
+                    id: swipe
+                    target: null
+                    enabled: !b.replying && !swipeOut.running
+                    yAxis.enabled: false
+                    dragThreshold: Tokens.notificationCenterSwipeStart
+                    onActiveChanged: if (!active) b.letGo()
+                    onActiveTranslationChanged: if (active) b.follow(activeTranslation.x)
+                }
+                WheelHandler {   // continuous scrolling only: a mouse wheel has no pixelDelta
+                    target: null
+                    orientation: Qt.Horizontal
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    enabled: swipe.enabled
+                    property real sum: 0
+                    onWheel: (e) => {
+                        if (e.pixelDelta.x === 0) return
+                        if (!wheelEnd.running) sum = 0
+                        // the way the fingers went, whatever "Natural scrolling" says
+                        sum += e.inverted ? e.pixelDelta.x : -e.pixelDelta.x
+                        b.follow(sum)
+                        wheelEnd.restart()
+                    }
+                }
+                // the fingers lifted (Wayland's end-of-scroll event carries no distance and doesn't get here)
+                Timer { id: wheelEnd; interval: 90; onTriggered: b.letGo() }
                 Component.onCompleted: if (banner) arrive.restart()
                 MotionAnimation { id: arrive; target: b; property: "p"; to: 1; role: "panel" }
                 MotionAnimation {

@@ -24,6 +24,9 @@ Item {
     width: Tokens.trafficLightFirstCenterX + 2 * Tokens.trafficLightSpacing + d / 2
     height: d
 
+    // resting on the green light, or holding it, opens the tile menu (Move & Resize, Fill & Arrange, Full Screen)
+    TileMenuTrigger { id: tileMenu }
+
     // group hover (glyphs on all three lights) covers the hit cells, not just the discs
     HoverHandler { id: hover; margin: 4 }
 
@@ -101,8 +104,14 @@ Item {
                 anchors.fill: parent
                 hoverEnabled: true
                 enabled: !cell.disabled
-                onPressed: (m) => m.accepted = true
+                function anchorMenu() { tileMenu.anchor = light.mapToItem(null, light.width / 2, light.height) }
+                onContainsMouseChanged: if (cell.modelData.act === 2) { anchorMenu(); tileMenu.hover(containsMouse) }
+                property bool swallow: false   // the press opened the tile menu: letting go isn't a click
+                onPressed: (m) => { m.accepted = true; swallow = false; if (cell.modelData.act === 2) { anchorMenu(); tileMenu.press() } }
+                onReleased: if (cell.modelData.act === 2) swallow = tileMenu.release()
+                onCanceled: if (cell.modelData.act === 2) tileMenu.release()
                 onClicked: (m) => {
+                    if (swallow) return
                     if (cell.modelData.act === 0) root.closeClicked()
                     else if (cell.modelData.act === 1) root.minimizeClicked()
                     else root.zoomClicked(m.modifiers & Qt.AltModifier)

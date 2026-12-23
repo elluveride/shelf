@@ -7,6 +7,7 @@ frame timing works on any KWin running the shelf-glass from this tree (so on the
     gesture.py swipe FINGERS DX DY [--steps N] [--interval MS] [--hold]     whole gesture on KWin's clock
     gesture.py begin FINGERS | update DX DY | end | cancel                  one event each
     gesture.py pinch FINGERS SCALE [--steps N] [--interval MS] [--hold] | pinch-update SCALE | pinch-end
+    gesture.py scroll DX DY [--steps N] [--interval MS] [--traditional]     two-finger scroll, finger direction
     gesture.py log                                                         events sent (ms since begin)
     gesture.py frames-start | frames-stop [--json FILE]                     KWin presentation intervals per output
 """
@@ -56,6 +57,8 @@ def main() -> int:
     s.add_argument("--steps", type=int, default=40); s.add_argument("--interval", type=int, default=5); s.add_argument("--hold", action="store_true")
     p = sub.add_parser("pinch"); p.add_argument("fingers", type=int); p.add_argument("scale", type=float)
     p.add_argument("--steps", type=int, default=40); p.add_argument("--interval", type=int, default=5); p.add_argument("--hold", action="store_true")
+    sc = sub.add_parser("scroll"); sc.add_argument("dx", type=float); sc.add_argument("dy", type=float)
+    sc.add_argument("--steps", type=int, default=20); sc.add_argument("--interval", type=int, default=8); sc.add_argument("--traditional", action="store_true")
     b = sub.add_parser("begin"); b.add_argument("fingers", type=int)
     u = sub.add_parser("update"); u.add_argument("dx", type=float); u.add_argument("dy", type=float)
     pu = sub.add_parser("pinch-update"); pu.add_argument("scale", type=float)
@@ -68,6 +71,8 @@ def main() -> int:
         dev().Swipe(a.fingers, a.dx, a.dy, a.steps, a.interval, not a.hold)
     elif a.cmd == "pinch":
         dev().Pinch(a.fingers, a.scale, a.steps, a.interval, not a.hold)
+    elif a.cmd == "scroll":
+        dev().Scroll(a.dx, a.dy, a.steps, a.interval, not a.traditional)
     elif a.cmd == "begin":
         dev().SwipeBegin(a.fingers)
     elif a.cmd == "update":

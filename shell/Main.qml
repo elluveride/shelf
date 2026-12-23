@@ -94,13 +94,38 @@ QtObject {
         model: ScreenModel
         delegate: Desktop { required property string screenName; screen: shell.screenNamed(screenName); wallpaper: shell.wallpaper }
     }
+    // Over a full-screen app nothing of the desktop shows. KWin keeps it above the bar and the Dock only while it is the
+    // active window, so with a menu, Control Center or Spotlight open they would pop up over it: blank them until the
+    // app has the focus again. Never without a full-screen window and an open surface.
+    readonly property bool surfaceOpen: ShellState.openMenu !== "" || ShellState.controlCenterOpen || ShellState.spotlightOpen
+        || ShellState.notificationCenterOpen || ShellState.switcherOpen || ShellState.confirmSession !== ""
+    onSurfaceOpenChanged: if (!surfaceOpen) refocused.restart()
+    property Timer refocused: Timer { interval: 700 }   // the fade-out, then KWin raises the app again
+    readonly property bool blankCovered: surfaceOpen || refocused.running
+    function covered(name) { return blankCovered && GlassLink.fullScreenScreens.includes(name) }
+
     property Instantiator menuBars: Instantiator {
         model: ScreenModel
-        delegate: MenuBar { required property string screenName; screen: shell.screenNamed(screenName); wallpaper: shell.wallpaper }
+        delegate: MenuBar {
+            id: menuBar
+            required property string screenName
+            required property int index
+            screen: shell.screenNamed(screenName); wallpaper: shell.wallpaper
+            readonly property var over: shell.fullScreenBars.count > index ? shell.fullScreenBars.objectAt(index) : null
+            answersKeys: !(over && over.shown)
+            covered: shell.covered(screenName)
+        }
     }
+    // the bar that slides over a full-screen app at the top edge
+    property Instantiator fullScreenBars: Instantiator {
+        model: ScreenModel
+        delegate: FullScreenBar { screen: shell.screenNamed(screenName); wallpaper: shell.wallpaper }
+    }
+    // the green button's menu: Move & Resize, Fill & Arrange, Full Screen
+    property TileMenu tileMenu: TileMenu { screenFor: (name) => shell.screenNamed(name) }
     property Instantiator docks: Instantiator {
         model: ScreenModel
-        delegate: Dock { required property string screenName; screen: shell.screenNamed(screenName); downloads: shell.downloads }
+        delegate: Dock { required property string screenName; covered: shell.covered(screenName); screen: shell.screenNamed(screenName); downloads: shell.downloads }
     }
 
     // Dock Stacks (5.2): Downloads, live; its options come from its Dock menu

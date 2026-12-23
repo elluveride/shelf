@@ -67,6 +67,9 @@ public Q_SLOTS:
     void Swipe(int fingers, double dx, double dy, int steps, int intervalMs, bool end);
     // Pinch from scale 1 to `scale` (< 1 = pinch in) in `steps` updates.
     void Pinch(int fingers, double scale, int steps, int intervalMs, bool end);
+    // Two-finger scroll: `steps` finger-axis events of (dx, dy)/steps every intervalMs (natural = the touchpad scrolls
+    // naturally), then the zero event libinput sends when the fingers lift.
+    void Scroll(double dx, double dy, int steps, int intervalMs, bool natural);
     // Log of the events sent so far: "t_ms kind value" lines (cleared by SwipeBegin/PinchBegin).
     QString Log();
 
@@ -75,10 +78,12 @@ private:
     QTimer m_timer;
     QElapsedTimer m_clock;
     QStringList m_log;
-    enum class Kind { None, Swipe, Pinch } m_kind = Kind::None;
+    enum class Kind { None, Swipe, Pinch, Scroll } m_kind = Kind::None;
     QPointF m_delta;
     double m_scaleFrom = 1, m_scaleTo = 1, m_scale = 1;
     int m_steps = 0, m_done = 0;
     bool m_end = true;
+    bool m_natural = true;
+    void axis(double dx, double dy);
 };
 }
