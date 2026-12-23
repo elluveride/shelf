@@ -60,8 +60,23 @@ QQuickItem *visibleButton(QQuickWindow *w, const QString &name)
 
 void click(QQuickWindow *w, QQuickItem *it)
 {
-    QQuickTest::qWaitForPolish(w);
-    const QPointF c = it->mapToScene(QPointF(it->width() / 2, it->height() / 2));
+    // The transcript scrolls to its end while the sheet zooms in, and a new transcript rebuilds its rows: click once the
+    // button has stopped moving (a click within milliseconds hit where it had been).
+    const QString name = it->objectName();
+    QPointF c, last(-1, -1);
+    for (int still = 0, tries = 0; still < 5 && tries < 100; ++tries) {
+        QQuickTest::qWaitForPolish(w);
+        QTest::qWait(20);
+        it = visibleButton(w, name);
+        if (!it) {
+            still = 0;
+            continue;
+        }
+        c = it->mapToScene(QPointF(it->width() / 2, it->height() / 2));
+        still = c == last ? still + 1 : 0;
+        last = c;
+    }
+    QVERIFY2(it, qPrintable(name + QStringLiteral(" went away")));
     QTest::mouseClick(w, Qt::LeftButton, {}, c.toPoint());
 }
 }
