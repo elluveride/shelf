@@ -3,6 +3,9 @@
 #include <QFile>
 #include <QQuickWindow>
 
+#include <chrono>
+#include <utility>
+
 #include <malloc.h>
 #include <sys/mman.h>
 
@@ -11,6 +14,12 @@ constexpr int kTrimMs = 3'000;
 constexpr qint64 kQuietMs = 500;        // no frame for this long: nothing is animating
 constexpr const char *kGlThread = "mesa_glthread";
 bool s_glThreadSet = false;
+
+qint64 nowMs()
+{
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
 }
 
 void SurfaceMemory::configureProcess()
@@ -51,20 +60,21 @@ void SurfaceMemory::watch(QQuickWindow *w)
     release->setInterval(keepMs());
     connect(release, &QTimer::timeout, this, [this, w] { releaseGraphics(w); });
     connect(w, &QWindow::visibleChanged, release, [release](bool visible) { visible ? release->stop() : release->start(); });
-    connect(w, &QQuickWindow::frameSwapped, this, &SurfaceMemory::onFrame, Qt::QueuedConnection);
+    connect(w, &QQuickWindow::frameSwapped, this, [this] { m_lastFrame.store(nowMs(), std::memory_order_relaxed); }, Qt::DirectConnection);
+    if (s_glThreadSet)   // once Mesa has read it: the apps the shell starts must not inherit it
+        connect(w, &QQuickWindow::frameSwapped, this, [] {
+            if (std::exchange(s_glThreadSet, false))
+                qunsetenv(kGlThread);
+        }, Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
     connect(w, &QObject::destroyed, this, [this, w] {
         m_surfaces.remove(w);
         trimSoon();
     });
 }
 
-void SurfaceMemory::onFrame()
+bool SurfaceMemory::animating() const
 {
-    if (s_glThreadSet) {   // Mesa has read it; the apps the shell starts must not inherit it
-        s_glThreadSet = false;
-        qunsetenv(kGlThread);
-    }
-    m_lastFrame.start();
+    return nowMs() - m_lastFrame.load(std::memory_order_relaxed) < kQuietMs;
 }
 
 void SurfaceMemory::releaseGraphics(QQuickWindow *w)
@@ -88,7 +98,7 @@ void SurfaceMemory::trimSoon()
 
 void SurfaceMemory::trim()
 {
-    if (m_lastFrame.isValid() && m_lastFrame.elapsed() < kQuietMs) {
+    if (animating()) {
         m_trim.start(int(kQuietMs));
         return;
     }

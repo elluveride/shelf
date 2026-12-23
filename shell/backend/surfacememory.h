@@ -1,8 +1,9 @@
 #pragma once
-#include <QElapsedTimer>
 #include <QObject>
 #include <QSet>
 #include <QTimer>
+
+#include <atomic>
 
 class QQuickWindow;
 
@@ -27,10 +28,11 @@ public:
     void trimSoon();
 
 private:
-    void onFrame();
     void releaseGraphics(QQuickWindow *w);
     void trim();
     QSet<QQuickWindow *> m_surfaces;
-    QElapsedTimer m_lastFrame;   // of any surface
+    bool animating() const;
+    // steady-clock ms of the last frame of any surface; written by the render threads, so a frame costs no extra wakeup
+    std::atomic<qint64> m_lastFrame{0};
     QTimer m_trim;
 };
