@@ -9,6 +9,8 @@ Window {
     id: th
     property url file
     property bool shown: false
+    readonly property real rightInset: 16
+    readonly property real bottomInset: Tokens.dockIconSize + 2 * Tokens.dockPadding + Tokens.dockBottomMargin + 16
     width: 200
     height: 140
     color: "transparent"
@@ -17,7 +19,7 @@ Window {
 
     Component.onCompleted: {
         LayerShell.configure(th, "shelf-screenshot-thumb", ["bottom", "right"], -1, "overlay", "none",
-                             { right: 16, bottom: Tokens.dockIconSize + 2 * Tokens.dockPadding + Tokens.dockBottomMargin + 16 })
+                             { right: rightInset, bottom: bottomInset })
         visible = Qt.binding(() => th.shown)
     }
     function present(f) {   // Main.qml, on Screenshots.captured
@@ -31,6 +33,21 @@ Window {
     Connections {
         target: Screenshots
         function onAboutToCapture() { th.shown = false }
+    }
+    // it stays while its menu is open
+    readonly property bool menuOpen: ShellState.openMenu === "context" && ShellState.contextItems.some((i) => i.thumb === true)
+    onMenuOpenChanged: menuOpen ? hide.stop() : hide.restart()
+    function showMenu(x, y) {
+        const f = file.toString()
+        ShellState.openContextMenu([{ text: qsTr("Markup"), action: "thumb-markup:" + f, thumb: true },
+                                    { text: qsTr("Show in Finder"), action: "reveal-file:" + f },
+                                    { separator: true },
+                                    { text: qsTr("Ask Jarvis"), action: "ask-file:" + f }],
+                                   screen.width - rightInset - width + x, screen.height - bottomInset - height + y, false)
+    }
+    Connections {
+        target: ShellState
+        function onThumbnailUsed() { th.shown = false }
     }
     Timer { id: hide; interval: 5000; onTriggered: th.shown = false }
 
@@ -60,7 +77,8 @@ Window {
             anchors.fill: parent
             picture: card
             file: th.file
-            onBusyChanged: busy ? hide.stop() : hide.restart()   // dropped nowhere: it stays a while
+            onMenuRequested: (x, y) => th.showMenu(x, y)
+            onBusyChanged: busy || th.menuOpen ? hide.stop() : hide.restart()   // dropped nowhere: it stays a while
             onOpened: {
                 if (!AppsModel.launch("org.shelf.preview", ["--markup", th.file.toString()])) Qt.openUrlExternally(th.file)
                 th.shown = false

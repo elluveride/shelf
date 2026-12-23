@@ -28,6 +28,7 @@ public:
     void clearSelection();
     void reset();             // page changed / reloaded: drop all interaction state
     void deleteSelected();
+    void addSignature(const struct Signature &signature);   // in the middle of what shows, selected
     void commit();            // text still being typed goes into the document (before saving)
 
     QColor strokeColor() const { return m_stroke; }
@@ -59,6 +60,8 @@ private:
     QPointF toImage(const QPointF &pos) const;
     QPoint clamp(const QPoint &pos) const;
     qreal markupUnit() const;                   // image px per markup point (thicker lines on big images)
+    int handleAt(const QPointF &pos) const;     // of the selected annotation, -1 = none
+    void showCursor(const QPointF &pos);
     int annotationAt(const QPointF &imagePos) const;
     void updateDrag(const QPoint &pos);
     void finishDrawing();
@@ -69,10 +72,12 @@ private:
     Document &m_doc;
     Tool m_tool = Select;
     int m_selected = -1;
-    enum Drag { None, RectSelect, Moving, Drawing } m_drag = None;
+    enum Drag { None, RectSelect, Moving, Resizing, Drawing } m_drag = None;
     QPoint m_selectionOrigin;
     QRect m_selection;            // widget coordinates
     QPointF m_pressImage;
+    int m_handle = -1;            // Resizing: 0 top left, 1 top right, 2 bottom left, 3 bottom right
+    bool m_moved = false;
     Annotation m_original, m_draft;
     QColor m_stroke, m_fill, m_highlight;
     qreal m_lineWidth = 3, m_fontSize = 24;

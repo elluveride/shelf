@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cerrno>
 #include <numeric>
+#include <optional>
 #ifdef SHELF_HAVE_POPPLER
 #include <poppler/qt6/poppler-converter.h>
 #include <poppler/qt6/poppler-form.h>
@@ -47,10 +48,26 @@ struct Document::Pdf {
 #ifdef SHELF_HAVE_POPPLER
     std::unique_ptr<Poppler::Document> doc;
     std::vector<std::unique_ptr<Poppler::Page>> pages;
-    std::vector<std::vector<std::unique_ptr<Poppler::FormField>>> fields;
+    struct Extras {                                // read when first needed
+        std::optional<std::vector<std::unique_ptr<Poppler::FormField>>> fields;
+        std::optional<QString> text;
+    };
+    std::vector<Extras> extras;
     QMap<FieldKey, QString> originals;             // values as the file has them, once changed here
     bool isSigned = false;
 
+    std::vector<std::unique_ptr<Poppler::FormField>> &fields(int source)
+    {
+        auto &f = extras.at(source).fields;
+        if (!f) f = pages.at(source)->formFields();
+        return *f;
+    }
+    const QString &text(int source)
+    {
+        auto &t = extras.at(source).text;
+        if (!t) t = pages.at(source)->text(QRectF());
+        return *t;
+    }
     static std::unique_ptr<Poppler::Document> load(const QByteArray &data, const QByteArray &password)
     {
         auto d = Poppler::Document::loadFromData(data, password, password);
@@ -107,16 +124,17 @@ bool Document::open(const QString &path, QString *error, const QString &password
             if (!p) return failed(error);          // a page we can't read must not vanish from the file later
             Page page;
             page.source = i;
-            page.image = p->renderToImage(kDpi, kDpi);
-            page.text = p->text(QRectF());
+            const QSizeF points = p->pageSizeF();
+            page.size = QSize(int(points.width() * kDpi / 72 + 0.5), int(points.height() * kDpi / 72 + 0.5)).expandedTo({1, 1});   // as Splash rounds
+            page.drawn = ++m_ids;
             loaded.pages.push_back(page);
-            pdf->fields.push_back(p->formFields());
             pdf->pages.push_back(std::move(p));
         }
 #else
         if (error) *error = u"PDF support requires poppler-qt6"_s;
         return false;
 #endif
+        if (pdf) pdf->extras.resize(pdf->pages.size());
     } else {
         QImageReader reader(path); reader.setAutoTransform(true);
         reader.setDecideFormatFromContent(true);
@@ -125,9 +143,14 @@ bool Document::open(const QString &path, QString *error, const QString &password
         Page page;
         page.image = reader.read();
         if (page.image.isNull()) return failed(error);
+        page.size = page.image.size();
+        page.drawn = ++m_ids;
         loaded.pages.push_back(page);
     }
     if (loaded.pages.isEmpty()) return failed(error);
+    m_pictures.clear();
+    m_last = {};
+    m_lastDrawn = 0;
     m_pdf = std::move(pdf);
     m_now = std::move(loaded);
     m_undo.clear();
@@ -148,11 +171,76 @@ bool Document::saveImage(const QString &path, const QByteArray &format) const {
 }
 
 void Document::setCurrentPage(int value) { if (pageCount()) m_now.page = qBound(0, value, pageCount() - 1); }
-QImage Document::renderedPage(int index) const { return index >= 0 && index < pageCount() ? m_now.pages.at(index).image : QImage{}; }
-QImage Document::flattenedPage(int index) const {
-    return index >= 0 && index < pageCount() ? flattenAnnotations(m_now.pages.at(index).image, m_now.pages.at(index).notes) : QImage{};
+QSize Document::pageSize(int index) const { return index >= 0 && index < pageCount() ? m_now.pages.at(index).size : QSize(); }
+QPair<quint64, quint64> Document::look(int index) const
+{
+    return index >= 0 && index < pageCount() ? qMakePair(m_now.pages.at(index).drawn, m_now.pages.at(index).noted) : QPair<quint64, quint64>();
 }
-QString Document::pageText(int index) const { return index >= 0 && index < pageCount() ? m_now.pages.at(index).text : QString(); }
+
+QImage Document::renderedPage(int index) const
+{
+    if (index < 0 || index >= pageCount()) return {};
+    const Page &p = m_now.pages.at(index);
+    if (!p.image.isNull()) return p.image;
+    if (m_lastDrawn != p.drawn || m_last.isNull()) {
+        if (const QImage *kept = m_pictures.object(p.drawn)) m_last = *kept;
+        else {
+            m_last = renderSource(p.source, p.rotation, kDpi);
+            if (!m_last.isNull() && m_last.size() != p.size) {   // an odd page box: positions count in p.size
+                const int dpm = m_last.dotsPerMeterX();
+                m_last = m_last.scaled(p.size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+                m_last.setDotsPerMeterX(dpm);
+                m_last.setDotsPerMeterY(dpm);
+            }
+            m_pictures.insert(p.drawn, new QImage(m_last), std::max<qsizetype>(1, m_last.sizeInBytes() / 1024));
+        }
+        m_lastDrawn = p.drawn;
+    }
+    return m_last;
+}
+
+QImage Document::flattenedPage(int index) const
+{
+    return index >= 0 && index < pageCount() ? flattenAnnotations(renderedPage(index), m_now.pages.at(index).notes) : QImage{};
+}
+
+QImage Document::lowRes(int index, double dpi) const
+{
+    const Page &p = m_now.pages.at(index);
+    QImage image = renderSource(p.source, p.rotation, dpi);
+    if (image.isNull() || p.notes.isEmpty()) return image;
+    image = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    QPainter painter(&image);
+    painter.scale(double(image.width()) / p.size.width(), double(image.height()) / p.size.height());
+    for (const Annotation &a : p.notes) a.paint(painter);
+    return image;
+}
+
+QImage Document::smallPage(int index, const QSize &box) const
+{
+    if (index < 0 || index >= pageCount()) return {};
+    const Page &p = m_now.pages.at(index);
+    // twice as fine as needed, then scaled down: hairlines and small text keep their weight
+    const double dpi = 2 * kDpi * std::min(double(box.width()) / p.size.width(), double(box.height()) / p.size.height());
+    const QImage from = p.image.isNull() && !m_pictures.contains(p.drawn) && dpi < kDpi ? lowRes(index, dpi) : flattenedPage(index);
+    return from.isNull() ? QImage() : from.scaled(box, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+}
+
+QString Document::pageText(int index) const
+{
+#ifdef SHELF_HAVE_POPPLER
+    if (isPdf() && index >= 0 && index < pageCount()) return m_pdf->text(m_now.pages.at(index).source);
+#endif
+    Q_UNUSED(index)
+    return {};
+}
+
+QImage &Document::materialize(Page &p)
+{
+    if (p.image.isNull()) p.image = renderedPage(int(&p - m_now.pages.constData()));
+    p.pixels = true;
+    return p.image;
+}
 
 // ---------------------------------------------------------------- undo
 void Document::step()
@@ -182,6 +270,7 @@ void Document::transformAnnotations(Page &p, const QTransform &matrix, qreal met
         a.transform(matrix);
         if (metricScale != 1) a.scaleMetrics(metricScale);
     }
+    p.drawn = ++m_ids;
 }
 
 void Document::rotatePages(const QList<int> &pages, int degrees) {
@@ -192,8 +281,9 @@ void Document::rotatePages(const QList<int> &pages, int degrees) {
         if (i < 0 || i >= pageCount()) continue;
         Page &p = m_now.pages[i];
         // QImage::transformed moves the result to the origin; trueMatrix is that same mapping for the annotations.
-        transformAnnotations(p, QImage::trueMatrix(t, p.image.width(), p.image.height()));
-        p.image = p.image.transformed(t, Qt::SmoothTransformation);
+        transformAnnotations(p, QImage::trueMatrix(t, p.size.width(), p.size.height()));
+        if (!p.image.isNull()) p.image = p.image.transformed(t, Qt::SmoothTransformation);
+        if (degrees % 180) p.size.transpose();
         p.rotation = ((p.rotation + degrees) % 360 + 360) % 360;
     }
     touch();
@@ -252,12 +342,13 @@ QString Document::pagesLocked() const
 bool Document::cropCurrentPage(const QRect &rect) {
     if (!pageCount() || !rect.isValid()) return false;
     const Page &now = m_now.pages.at(m_now.page);
-    if (!QRect(QPoint(0, 0), now.image.size()).contains(rect)) return false;
-    const QImage cropped = now.image.copy(rect);
+    if (!QRect(QPoint(0, 0), now.size).contains(rect)) return false;
+    const QImage cropped = renderedPage(m_now.page).copy(rect);
     if (cropped.isNull()) return false;
     step();
     Page &p = m_now.pages[m_now.page];
     p.image = cropped;
+    p.size = cropped.size();
     p.pixels = true;
     transformAnnotations(p, QTransform::fromTranslate(-rect.x(), -rect.y()));
     touch();
@@ -266,7 +357,7 @@ bool Document::cropCurrentPage(const QRect &rect) {
 
 bool Document::resizeCurrentPage(const QSize &size) {
     if (!pageCount() || size.width() < 1 || size.height() < 1) return false;
-    const QImage src = m_now.pages.at(m_now.page).image;
+    const QImage src = renderedPage(m_now.page);
     QImage scaled = src.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     if (scaled.isNull()) return false;
     scaled.setDotsPerMeterX(src.dotsPerMeterX());
@@ -275,6 +366,7 @@ bool Document::resizeCurrentPage(const QSize &size) {
     step();
     Page &p = m_now.pages[m_now.page];
     p.image = scaled;
+    p.size = size;
     p.pixels = true;
     transformAnnotations(p, QTransform::fromScale(sx, sy), std::sqrt(sx * sy));
     touch();
@@ -282,18 +374,17 @@ bool Document::resizeCurrentPage(const QSize &size) {
 }
 
 double Document::resolution() const {
-    return pageCount() ? m_now.pages.at(m_now.page).image.dotsPerMeterX() * 0.0254 : 72.0;
+    return pageCount() ? renderedPage(m_now.page).dotsPerMeterX() * 0.0254 : 72.0;
 }
 
 void Document::setResolution(double ppi) {
     if (!pageCount() || ppi <= 0) return;
     const int dpm = qRound(ppi / 0.0254);
-    if (m_now.pages.at(m_now.page).image.dotsPerMeterX() == dpm) return;
+    if (renderedPage(m_now.page).dotsPerMeterX() == dpm) return;
     step();
-    Page &p = m_now.pages[m_now.page];
-    p.image.setDotsPerMeterX(dpm);
-    p.image.setDotsPerMeterY(dpm);
-    p.pixels = true;
+    QImage &image = materialize(m_now.pages[m_now.page]);
+    image.setDotsPerMeterX(dpm);
+    image.setDotsPerMeterY(dpm);
     touch();
 }
 
@@ -306,6 +397,7 @@ int Document::addAnnotation(const Annotation &annotation) {
     if (!pageCount()) return -1;
     step();
     m_now.pages[m_now.page].notes.append(annotation);
+    noted(m_now.pages[m_now.page]);
     touch();
     return m_now.pages.at(m_now.page).notes.size() - 1;
 }
@@ -313,6 +405,7 @@ int Document::addAnnotation(const Annotation &annotation) {
 bool Document::replaceAnnotation(int index, const Annotation &annotation) {
     if (!pageCount() || index < 0 || index >= m_now.pages.at(m_now.page).notes.size()) return false;
     m_now.pages[m_now.page].notes[index] = annotation;
+    noted(m_now.pages[m_now.page]);
     touch();
     return true;
 }
@@ -321,6 +414,7 @@ bool Document::removeAnnotation(int index) {
     if (!pageCount() || index < 0 || index >= m_now.pages.at(m_now.page).notes.size()) return false;
     step();
     m_now.pages[m_now.page].notes.removeAt(index);
+    noted(m_now.pages[m_now.page]);
     touch();
     return true;
 }
@@ -372,11 +466,11 @@ QVector<Document::Field> Document::fields(int index) const
     const Page &page = m_now.pages.at(index);
     if (page.pixels) return out;
     const bool locked = m_pdf->isSigned || (!m_pdf->doc->okToFillForm() && !m_pdf->doc->okToChange());
-    QSizeF upright = page.image.size();            // before it was turned here
+    QSizeF upright = page.size;                    // before it was turned here
     if (page.rotation % 180) upright.transpose();
     QTransform turn; turn.rotate(page.rotation);
     turn = QImage::trueMatrix(turn, qRound(upright.width()), qRound(upright.height()));
-    for (const auto &f : m_pdf->fields.at(page.source)) {
+    for (const auto &f : m_pdf->fields(page.source)) {
         Field o;
         const QRectF r = f->rect().normalized();   // 0..1 of the page as the file shows it
         o.rect = turn.mapRect(QRectF(r.x() * upright.width(), r.y() * upright.height(), r.width() * upright.width(), r.height() * upright.height()));
@@ -426,21 +520,21 @@ bool Document::setField(int index, int field, const QString &value)
     step();
     auto note = [&](int s, int i) {
         const FieldKey key(s, i);
-        if (!m_pdf->originals.contains(key)) m_pdf->originals.insert(key, valueOf(m_pdf->fields[s][i].get()));
+        if (!m_pdf->originals.contains(key)) m_pdf->originals.insert(key, valueOf(m_pdf->fields(s)[i].get()));
     };
     // a radio button switches its group's others off, on other pages too: all of them are written down
     const bool radio = all.at(field).kind == Field::Radio;
     const auto eachRadio = [&](auto &&f) {
-        for (int s = 0; s < int(m_pdf->fields.size()); ++s)
-            for (int i = 0; i < int(m_pdf->fields[s].size()); ++i)
-                if (isRadio(m_pdf->fields[s][i].get())) f(s, i);
+        for (int s = 0; s < int(m_pdf->pages.size()); ++s)
+            for (int i = 0; i < int(m_pdf->fields(s).size()); ++i)
+                if (isRadio(m_pdf->fields(s)[i].get())) f(s, i);
     };
     if (radio) eachRadio(note);
     note(source, field);
-    setValue(m_pdf->fields[source][field].get(), value);
-    m_now.values.insert({source, field}, valueOf(m_pdf->fields[source][field].get()));
+    setValue(m_pdf->fields(source)[field].get(), value);
+    m_now.values.insert({source, field}, valueOf(m_pdf->fields(source)[field].get()));
     QSet<int> touched{source};
-    if (radio) eachRadio([&](int s, int i) { m_now.values.insert({s, i}, valueOf(m_pdf->fields[s][i].get())); touched.insert(s); });
+    if (radio) eachRadio([&](int s, int i) { m_now.values.insert({s, i}, valueOf(m_pdf->fields(s)[i].get())); touched.insert(s); });
     for (int s : std::as_const(touched)) refreshSource(s);
     touch();
     return true;
@@ -456,22 +550,22 @@ void Document::restore(State to)
     if (m_pdf) {   // Poppler holds the fields' values: take them along. Off before on, for radio groups
         for (const bool on : {false, true})
             for (auto it = m_pdf->originals.cbegin(); it != m_pdf->originals.cend(); ++it) {
-                Poppler::FormField *f = m_pdf->fields[it.key().first][it.key().second].get();
+                Poppler::FormField *f = m_pdf->fields(it.key().first)[it.key().second].get();
                 const QString v = to.values.value(it.key(), it.value());
                 if (v.isEmpty() != on && valueOf(f) != v) setValue(f, v);
             }
     }
 #endif
-    m_now = std::move(to);   // its pictures were made with these values
+    m_now = std::move(to);   // pictures still kept under its pages' names were made with these values
 }
 
-QImage Document::renderSource(int source, int rotation) const
+QImage Document::renderSource(int source, int rotation, double dpi) const
 {
 #ifdef SHELF_HAVE_POPPLER
-    const QImage image = m_pdf->pages.at(source)->renderToImage(kDpi, kDpi);
+    const QImage image = m_pdf->pages.at(source)->renderToImage(dpi, dpi);
     return rotation ? image.transformed(QTransform().rotate(rotation), Qt::SmoothTransformation) : image;
 #else
-    Q_UNUSED(source) Q_UNUSED(rotation)
+    Q_UNUSED(source) Q_UNUSED(rotation) Q_UNUSED(dpi)
     return {};
 #endif
 }
@@ -479,7 +573,7 @@ QImage Document::renderSource(int source, int rotation) const
 void Document::refreshSource(int source)
 {
     for (Page &p : m_now.pages)
-        if (p.source == source && !p.pixels) p.image = renderSource(source, p.rotation);
+        if (p.source == source && !p.pixels) p.drawn = ++m_ids;
 }
 
 // ---------------------------------------------------------------- saving
@@ -581,7 +675,7 @@ bool Document::buildPdf(QByteArray *out)
         QPainter painter;
         for (int n = 0; n < noted.size(); ++n) {
             const Page &p = m_now.pages.at(noted.at(n));
-            pdf.setPageLayout(QPageLayout(QPageSize(QSizeF(p.image.size()) * 72 / kDpi, QPageSize::Point, {}, QPageSize::ExactMatch), QPageLayout::Portrait, QMarginsF()));
+            pdf.setPageLayout(QPageLayout(QPageSize(QSizeF(p.size) * 72 / kDpi, QPageSize::Point, {}, QPageSize::ExactMatch), QPageLayout::Portrait, QMarginsF()));
             if (n == 0 ? !painter.begin(&pdf) : !pdf.newPage()) return false;
             painter.setRenderHint(QPainter::Antialiasing);
             for (const Annotation &a : p.notes) a.paint(painter);
@@ -623,8 +717,9 @@ bool Document::matches(const QByteArray &bytes)
         const auto page = doc->page(i);
         if (!page) return false;
         const double dpi = 36;
-        const QImage got = page->renderToImage(dpi, dpi), want = flattenedPage(i);
-        if (qAbs(got.width() * kDpi / dpi - want.width()) > 8 || qAbs(got.height() * kDpi / dpi - want.height()) > 8) return false;
+        const QSize size = pageSize(i);
+        const QImage got = page->renderToImage(dpi, dpi), want = lowRes(i, dpi);   // cantSave(): no page is just pixels here
+        if (qAbs(got.width() * kDpi / dpi - size.width()) > 8 || qAbs(got.height() * kDpi / dpi - size.height()) > 8 || want.isNull()) return false;
         const QImage a = got.scaled(small, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_Grayscale8);
         const QImage b = want.scaled(small, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_Grayscale8);
         qint64 off = 0;

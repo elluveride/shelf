@@ -14,6 +14,7 @@
 #include <QtQml/QQmlExtensionPlugin>
 
 #include "agent.h"
+#include "picture.h"
 #include "providers.h"
 #include "windowshadow.h"
 
@@ -60,6 +61,11 @@ public Q_SLOTS:
 
 int main(int argc, char *argv[])
 {
+    if (argc == 3 && qstrcmp(argv[1], "--picture") == 0) {   // the daemon's helper: no window, no display
+        QCoreApplication core(argc, argv);
+        const QByteArray data = pictureForJarvis(core.arguments().at(2));
+        return !data.isEmpty() && fwrite(data.constData(), 1, size_t(data.size()), stdout) == size_t(data.size()) && fflush(stdout) == 0 ? 0 : 1;
+    }
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(u"shelf-jarvis"_s);
     QGuiApplication::setApplicationDisplayName(u"Jarvis"_s);

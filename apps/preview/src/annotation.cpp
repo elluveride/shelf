@@ -1,4 +1,5 @@
 #include "annotation.h"
+#include "signature.h"
 #include "theme.h"
 
 #include <QFontMetricsF>
@@ -17,7 +18,7 @@ using namespace Qt::StringLiterals;
 QColor Annotation::defaultStroke() { return shelfui::qc(shelf::tokens::accent_presets_red_light); }
 QColor Annotation::defaultHighlight() { return shelfui::qc(shelf::tokens::accent_presets_yellow_light); }
 
-QRectF Annotation::rect() const { return QRectF(start, end).normalized(); }
+QRectF Annotation::rect() const { return kind == Sketch ? points.boundingRect() : QRectF(start, end).normalized(); }
 
 QFont Annotation::font() const
 {
@@ -41,6 +42,7 @@ QRectF Annotation::bounds() const
     case Text:
         return QRectF(start, textSize(*this));
     case Highlight:
+    case Signature:
         return rect();
     case Sketch:
         return points.boundingRect().adjusted(-lineWidth, -lineWidth, lineWidth, lineWidth);
@@ -91,6 +93,7 @@ bool Annotation::hitTest(const QPointF &p, qreal tolerance) const
         return false;
     case Text:
     case Highlight:
+    case Signature:
         return bounds().adjusted(-tolerance, -tolerance, tolerance, tolerance).contains(p);
     }
     return false;
@@ -101,6 +104,21 @@ void Annotation::translate(const QPointF &delta)
     start += delta;
     end += delta;
     points.translate(delta);
+    for (QPolygonF &s : strokes) s.translate(delta);
+}
+
+void Annotation::resizeTo(const QRectF &box)
+{
+    const QRectF from = kind == Text ? bounds() : rect();
+    if (from.isEmpty() && kind != Line && kind != Arrow) return;
+    const qreal sx = from.width() > 0 ? box.width() / from.width() : 1, sy = from.height() > 0 ? box.height() / from.height() : 1;
+    if (kind == Text) {
+        fontSize = std::max(1.0, fontSize * sy);
+        start = box.topLeft();
+        return;
+    }
+    transform(QTransform::fromTranslate(-from.x(), -from.y()) * QTransform::fromScale(sx, sy) * QTransform::fromTranslate(box.x(), box.y()));
+    if (kind == Signature) lineWidth *= std::sqrt(sx * sy);
 }
 
 void Annotation::transform(const QTransform &matrix)
@@ -108,6 +126,7 @@ void Annotation::transform(const QTransform &matrix)
     start = matrix.map(start);
     end = matrix.map(end);
     points = matrix.map(points);
+    for (QPolygonF &s : strokes) s = matrix.map(s);
 }
 
 void Annotation::scaleMetrics(qreal factor)
@@ -165,6 +184,9 @@ void Annotation::paint(QPainter &p) const
     case Sketch:
         p.setPen(pen);
         p.drawPolyline(points);
+        break;
+    case Signature:
+        paintInk(p, strokes, stroke, lineWidth);
         break;
     }
     p.restore();

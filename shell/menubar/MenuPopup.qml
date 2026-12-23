@@ -46,7 +46,22 @@ Window {
             panels = [{ items: ShellState.contextItems, x: ShellState.contextPos.x, current: -1,
                         y: ShellState.contextPos.y - Tokens.menuBarHeight, up: ShellState.contextUp,
                         side: ShellState.contextSide }]
-        else panels = [{ items: rootItems(menu), x: ShellState.menuX - Tokens.menuLeftOfTitle, y: Tokens.menuTop - Tokens.menuBarHeight, current: -1 }]
+        else {
+            const rows = rootItems(menu)
+            // another app's menu that isn't on the bus yet: nothing to draw until it arrives, and not for long
+            panels = statusMenu && !rows.length ? [] : [rootPanel(rows)]
+            if (statusMenu && !rows.length) lateMenu.restart()
+        }
+    }
+    function rootPanel(rows) { return { items: rows, x: ShellState.menuX - Tokens.menuLeftOfTitle, y: Tokens.menuTop - Tokens.menuBarHeight, current: -1 } }
+    Timer { id: lateMenu; interval: Tokens.menuBarLateMenuMs; onTriggered: if (pop.statusMenu && !pop.panels.length) ShellState.openMenu = "" }
+    Connections {
+        target: StatusItems
+        function onMenuArrived() {
+            if (!pop.statusMenu || pop.panels.length) return
+            const rows = StatusItems.menuItems(0)
+            if (rows.length) pop.panels = [pop.rootPanel(rows)]
+        }
     }
     onVisibleChanged: if (visible) keys.forceActiveFocus()
     // Option turns some items into others while it is held (Quit: Force Quit), as `alt: { text, action }`
@@ -163,6 +178,17 @@ Window {
         else if (it.action.startsWith("login-on:")) AppsModel.setOpenAtLogin(arg, true)
         else if (it.action.startsWith("login-off:")) AppsModel.setOpenAtLogin(arg, false)
         else if (it.action.startsWith("reveal-app:")) { ShellState.revealFile("file://" + AppsModel.desktopFilePath(arg)); ShellState.appsOpen = false }
+        // a screenshot's floating thumbnail. Ask Jarvis opens the Jarvis app with the picture attached: nothing is sent
+        // before the question is sent there
+        else if (it.action.startsWith("ask-file:")) {
+            AppsModel.launch("org.shelf.jarvis", ["--ask-files", arg])
+            ShellState.thumbnailUsed()
+        }
+        else if (it.action.startsWith("reveal-file:")) { ShellState.revealFile(arg); ShellState.thumbnailUsed() }
+        else if (it.action.startsWith("thumb-markup:")) {
+            if (!AppsModel.launch("org.shelf.preview", ["--markup", arg])) Qt.openUrlExternally(arg)
+            ShellState.thumbnailUsed()
+        }
         else if (it.action.startsWith("uninstall:")) {
             const a = AppsModel.get(arg)
             AppRemover.ask(arg, a.name, a.icon, AppsModel.desktopFilePath(arg), WindowTracker.windowsOf(arg).length > 0)

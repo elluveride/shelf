@@ -1,5 +1,6 @@
 #include "pagecanvas.h"
 #include "document.h"
+#include "signature.h"
 #include "theme.h"
 
 #include <QKeyEvent>
@@ -11,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 using namespace shelfui;
@@ -22,13 +24,13 @@ PageCanvas::PageCanvas(Document &doc, QWidget *parent)
     setObjectName(u"canvas"_s);
     setAlignment(Qt::AlignCenter);
     setFocusPolicy(Qt::ClickFocus);
-    setMouseTracking(false);
+    setMouseTracking(true);       // the pointer's shape over a corner handle
 }
 
 double PageCanvas::scale() const
 {
-    const QImage &img = m_doc.renderedPage(m_doc.currentPage());
-    return img.isNull() || img.width() == 0 ? 1.0 : double(width()) / img.width();
+    const QSize page = m_doc.pageSize(m_doc.currentPage());
+    return page.isEmpty() ? 1.0 : double(width()) / page.width();
 }
 
 QPointF PageCanvas::toImage(const QPointF &pos) const { return pos / scale(); }
@@ -40,8 +42,8 @@ QPoint PageCanvas::clamp(const QPoint &pos) const
 
 qreal PageCanvas::markupUnit() const
 {
-    const QImage img = m_doc.renderedPage(m_doc.currentPage());
-    return std::max(1.0, std::max(img.width(), img.height()) / 1000.0);
+    const QSize page = m_doc.pageSize(m_doc.currentPage());
+    return std::max(1.0, std::max(page.width(), page.height()) / 1000.0);
 }
 
 void PageCanvas::setTool(Tool tool)
@@ -64,14 +66,14 @@ void PageCanvas::selectAnnotation(int index)
 
 QRect PageCanvas::selectionImageRect() const
 {
-    const QImage image = m_doc.renderedPage(m_doc.currentPage());
-    if (image.isNull() || m_selection.width() < 2 || m_selection.height() < 2 || width() <= 0 || height() <= 0) return {};
+    const QSize image = m_doc.pageSize(m_doc.currentPage());
+    if (image.isEmpty() || m_selection.width() < 2 || m_selection.height() < 2 || width() <= 0 || height() <= 0) return {};
     const double sx = double(image.width()) / width(), sy = double(image.height()) / height();
     // snap each selection edge to the nearest pixel edge of the page
     const QPoint topLeft(qRound(m_selection.left() * sx), qRound(m_selection.top() * sy));
     const QPoint bottomRight(qRound((m_selection.left() + m_selection.width()) * sx) - 1,
                              qRound((m_selection.top() + m_selection.height()) * sy) - 1);
-    return QRect(topLeft, bottomRight).intersected(QRect(QPoint(0, 0), image.size()));
+    return QRect(topLeft, bottomRight).intersected(QRect(QPoint(0, 0), image));
 }
 
 void PageCanvas::clearSelection()
@@ -146,6 +148,51 @@ void PageCanvas::setFontSize(qreal points)
     applyToSelected([px](Annotation &a) { if (a.kind == Annotation::Text) a.fontSize = px; });
 }
 
+int PageCanvas::handleAt(const QPointF &pos) const
+{
+    const auto &list = m_doc.annotations(m_doc.currentPage());
+    if (m_tool != Select || m_selected < 0 || m_selected >= list.size() || m_selected == m_editing) return -1;
+    const QRectF b = list.at(m_selected).bounds();
+    const QPointF corners[] = {b.topLeft(), b.topRight(), b.bottomLeft(), b.bottomRight()};
+    int best = -1;
+    double nearest = t::preview_handleSize + 1;            // easier to hit than it is to see
+    for (int i = 0; i < 4; ++i)
+        if (const double d = QLineF(corners[i] * scale(), pos).length(); d < nearest) { nearest = d; best = i; }
+    return best;
+}
+
+void PageCanvas::showCursor(const QPointF &pos)
+{
+    if (m_tool != Select || m_drag == RectSelect || cursor().shape() == Qt::CrossCursor) return;
+    const int h = m_drag == Resizing ? m_handle : handleAt(pos);
+    setCursor(h < 0 ? Qt::ArrowCursor : h == 0 || h == 3 ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor);
+}
+
+void PageCanvas::addSignature(const Signature &signature)
+{
+    const QSize page = m_doc.pageSize(m_doc.currentPage());
+    if (page.isEmpty() || signature.strokes.isEmpty()) return;
+    setTool(Select);
+    clearSelection();
+    const double aspect = signature.aspect(), width = std::min(page.width() * t::preview_signaturePage, page.height() * 0.3 * aspect), height = width / aspect;
+    const QPointF centre = toImage(visibleRegion().isEmpty() ? QRectF(rect()).center() : QRectF(visibleRegion().boundingRect()).center());
+    Annotation a;
+    a.kind = Annotation::Signature;
+    a.stroke = Qt::black;
+    a.lineWidth = height * t::preview_signatureInk;
+    a.start = {std::clamp(centre.x() - width / 2, 0.0, std::max(0.0, page.width() - width)), std::clamp(centre.y() - height / 2, 0.0, std::max(0.0, page.height() - height))};
+    a.end = a.start + QPointF(width, height);
+    for (const QPolygonF &s : signature.strokes) {
+        QPolygonF q;
+        for (const QPointF &p : s) q.append(a.start + p * height);
+        a.strokes.append(q);
+    }
+    const int index = m_doc.addAnnotation(a);
+    setFocus();
+    selectAnnotation(index);
+    Q_EMIT annotationsChanged();
+}
+
 int PageCanvas::annotationAt(const QPointF &imagePos) const
 {
     const auto &list = m_doc.annotations(m_doc.currentPage());
@@ -162,7 +209,14 @@ void PageCanvas::mousePressEvent(QMouseEvent *e)
     const QPoint pos = clamp(e->position().toPoint());
     const QPointF img = toImage(pos);
     m_pressImage = img;
+    m_moved = false;
     if (m_tool == Select) {
+        if (const int handle = handleAt(e->position()); handle >= 0) {
+            m_original = m_doc.annotations(m_doc.currentPage()).at(m_selected);
+            m_handle = handle;
+            m_drag = Resizing;
+            return;
+        }
         const int hit = annotationAt(img);
         if (hit >= 0) {
             clearSelection();
@@ -223,9 +277,26 @@ void PageCanvas::updateDrag(const QPoint &rawPos)
         m_selection = QRect(m_selectionOrigin, pos).normalized();
         Q_EMIT selectionChanged();
         break;
-    case Moving: {
+    case Moving:
+    case Resizing: {
+        if (img == m_pressImage && !m_moved) return;
+        if (!std::exchange(m_moved, true)) m_doc.rememberForUndo();
         Annotation a = m_original;
-        a.translate(img - m_pressImage);
+        if (m_drag == Moving) a.translate(img - m_pressImage);
+        else {
+            // the opposite corner stays; a signature and text keep their shape, lines never turn inside out
+            const QRectF from = a.kind == Annotation::Text ? a.bounds() : a.rect();
+            const bool left = m_handle == 0 || m_handle == 2, top = m_handle < 2;
+            const QPointF by = img - m_pressImage;
+            const double least = 6 / scale();
+            double w = std::max(least, from.width() + (left ? -by.x() : by.x())), h = std::max(least, from.height() + (top ? -by.y() : by.y()));
+            if ((a.kind == Annotation::Text || a.kind == Annotation::Signature) && !from.isEmpty()) {
+                const double f = std::max({w / from.width(), h / from.height(), least / std::min(from.width(), from.height())});
+                w = from.width() * f;
+                h = from.height() * f;
+            }
+            a.resizeTo(QRectF(left ? from.right() - w : from.left(), top ? from.bottom() - h : from.top(), w, h));
+        }
         m_doc.replaceAnnotation(m_selected, a);
         break;
     }
@@ -239,7 +310,11 @@ void PageCanvas::updateDrag(const QPoint &rawPos)
     update();
 }
 
-void PageCanvas::mouseMoveEvent(QMouseEvent *e) { updateDrag(e->position().toPoint()); }
+void PageCanvas::mouseMoveEvent(QMouseEvent *e)
+{
+    showCursor(e->position());
+    updateDrag(e->position().toPoint());
+}
 
 void PageCanvas::mouseReleaseEvent(QMouseEvent *e)
 {
@@ -248,7 +323,7 @@ void PageCanvas::mouseReleaseEvent(QMouseEvent *e)
     const Drag finished = m_drag;
     m_drag = None;
     if (finished == Drawing) finishDrawing();
-    else if (finished == Moving) Q_EMIT annotationsChanged();
+    else if ((finished == Moving || finished == Resizing) && m_moved) Q_EMIT annotationsChanged();
     else if (finished == RectSelect && !hasSelection()) clearSelection();
     update();
 }
@@ -337,9 +412,12 @@ void PageCanvas::commitTextEdit()
 
 void PageCanvas::paintEvent(QPaintEvent *event)
 {
-    QLabel::paintEvent(event);
     if (m_doc.pageCount() == 0 || pixmap().isNull()) return;
     QPainter p(this);
+    p.setClipRect(event->rect());
+    // zoomed in, the picture is smaller than the widget: only what shows is scaled up, here
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    p.drawPixmap(rect(), pixmap());
     p.setRenderHint(QPainter::Antialiasing);
     const double s = scale();
     if (m_doc.isPdf() && m_tool == Select) {   // where one can write

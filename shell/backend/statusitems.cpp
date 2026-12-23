@@ -81,6 +81,7 @@ StatusItems::StatusItems(QObject *parent)
     : QObject(parent), m_menu(new AppMenu(this))
 {
     s_instance = this;
+    connect(m_menu, &AppMenu::changed, this, [this] { if (m_menu->valid()) Q_EMIT menuArrived(); });
     auto bus = QDBusConnection::sessionBus();
     if (!bus.isConnected())
         return;
@@ -239,6 +240,8 @@ void StatusItems::refresh(const QString &key)
             if (ShelfKit::Icons::look(app).source != ShelfKit::Icons::Source::Letter)
                 icon = ShelfKit::Icons::render(app, kIconPx);
         }
+        if (key == m_open && !i->menu.isEmpty())   // its menu moved to another object while it is open
+            m_menu->setAddress(i->service, i->menu);
         i->icon = icon;
         i->ready = true;
         ++i->rev;
@@ -270,8 +273,12 @@ QVariantList StatusItems::openMenu(const QString &key)
     const Item *i = find(key);
     if (!i || i->menu.isEmpty())
         return {};
+    m_open = key;
     m_menu->setAddress(i->service, i->menu);
-    return m_menu->items(0);
+    const QVariantList rows = m_menu->items(0);
+    if (rows.isEmpty())
+        refresh(key);   // maybe the app exports it somewhere else by now; menuArrived() follows
+    return rows;
 }
 
 QVariantList StatusItems::menuItems(int id) { return m_menu->items(id); }

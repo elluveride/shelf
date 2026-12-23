@@ -2,9 +2,11 @@
 #include "document.h"
 
 #include <QAction>
+#include <QCache>
 #include <QListWidget>
 #include <QMainWindow>
 #include <QScrollArea>
+#include <QSet>
 
 #include <functional>
 
@@ -14,6 +16,7 @@ class PageCanvas;
 class PageList;
 class QActionGroup;
 class QLineEdit;
+class QTimer;
 class QMenu;
 class SizeModel;
 class TitleBlock;
@@ -55,10 +58,13 @@ private:
     void buildMenus();
     QWidget *buildToolbar();
     QWidget *buildMarkupBar();
+    void fillSignatureMenu(QMenu *menu, bool rows);   // rows: with their pictures (a menu of the window's own)
+    void createSignature();
     QMenu *colorMenu(const QString &title, bool allowNone, const std::function<void(const QColor &)> &apply);
     void setZoom(double value);
     void render();
-    void refreshThumbnails(int only = -1);
+    void refreshThumbnails();    // those in sight and a few around them are drawn, one per turn of the event loop
+    void drawNextThumbnail();
     void refreshTitle();
     void refreshPages(const QList<int> &select = {});   // after pages were moved, removed or brought back
     void save(std::function<void(bool saved)> then = {});
@@ -88,9 +94,14 @@ private:
     QWidget *sidebar = nullptr, *sidebarHeader = nullptr, *leading = nullptr, *toolbar = nullptr, *markupBar = nullptr;
     TitleBlock *titleBlock = nullptr;
     QLineEdit *searchField = nullptr;
-    ToolbarButton *borderButton = nullptr, *fillButton = nullptr, *shapesButton = nullptr;
+    ToolbarButton *borderButton = nullptr, *fillButton = nullptr, *shapesButton = nullptr, *signButton = nullptr;
     bool leaving = false, asking = false;
     double factor = 1.0;
+    QTimer *thumbTimer = nullptr, *aheadTimer = nullptr;
+    QCache<QPair<quint64, quint64>, QPixmap> thumbs{120};   // by Document::look(), so moved pages and undo find theirs
+    QPair<quint64, quint64> shown;   // the page and size on the canvas now
+    QSize shownSize;
+    QSet<int> pagesWithThumbs;
     bool fitMode = true;
 
     QAction *openAction = nullptr, *exportAction = nullptr, *closeAction = nullptr, *deleteAction = nullptr;
@@ -99,7 +110,7 @@ private:
     QAction *sidebarAction = nullptr, *markupAction = nullptr;
     QAction *rotateAction = nullptr, *rotateLeftAction = nullptr, *rotateRightAction = nullptr;
     QAction *cropAction = nullptr, *applyCropAction = nullptr, *cancelCropAction = nullptr;
-    QAction *adjustSizeAction = nullptr, *inspectorAction = nullptr, *signAction = nullptr;
+    QAction *adjustSizeAction = nullptr, *inspectorAction = nullptr;
     QAction *selectTool = nullptr, *sketchTool = nullptr, *lineTool = nullptr, *arrowTool = nullptr;
     QAction *rectangleTool = nullptr, *ovalTool = nullptr, *textTool = nullptr, *highlightTool = nullptr;
     QActionGroup *tools = nullptr;

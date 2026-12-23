@@ -19,6 +19,7 @@ qt_add_qml_module(shelfjarvis
     QML_FILES ${JARVIS_QML_FILES}
     SOURCES
         src/agent.h src/agent.cpp
+        src/picture.h src/picture.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/settings.h ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp
 )
 target_include_directories(shelfjarvis PUBLIC src ${CMAKE_SOURCE_DIR}/apps/common ${CMAKE_SOURCE_DIR}/shell/backend

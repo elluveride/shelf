@@ -36,14 +36,26 @@ Item {
                     required property int index
                     objectName: "attachment-" + index
                     width: chipRow.implicitWidth + 2 * Tokens.jarvisAppChipPadX
-                    height: Tokens.jarvisAppChipHeight
-                    radius: height / 2
+                    readonly property bool picture: Agent.isPicture(modelData)
+                    height: picture ? Tokens.jarvisAppChipPictureHeight : Tokens.jarvisAppChipHeight
+                    radius: picture ? Tokens.controlRadius : height / 2
                     color: Tokens.jarvisAppChip
                     Row {
                         id: chipRow
                         anchors.centerIn: parent
                         spacing: Tokens.jarvisAppNoticeGap
-                        SFSymbol { anchors.verticalCenter: parent.verticalCenter; name: "doc"; color: Tokens.labelSecondary; pointSize: Tokens.jarvisAppPinGlyph + 2 }
+                        Image {
+                            objectName: "attachmentPicture"
+                            visible: picture
+                            anchors.verticalCenter: parent.verticalCenter
+                            height: Tokens.jarvisAppChipPictureHeight - Tokens.jarvisAppChipPadX; width: height
+                            source: picture ? "file://" + encodeURI(modelData).replace(/#/g, "%23").replace(/\?/g, "%3F") : ""
+                            sourceSize: Qt.size(2 * width, 2 * height)
+                            fillMode: Image.PreserveAspectCrop
+                            autoTransform: true
+                            asynchronous: true
+                        }
+                        SFSymbol { visible: !picture; anchors.verticalCenter: parent.verticalCenter; name: "doc"; color: Tokens.labelSecondary; pointSize: Tokens.jarvisAppPinGlyph + 2 }
                         Text { anchors.verticalCenter: parent.verticalCenter; text: modelData.split("/").pop(); font: Tokens.subheadlineStyleFont; color: Tokens.labelPrimary }
                         SFSymbol {
                             anchors.verticalCenter: parent.verticalCenter
@@ -90,7 +102,8 @@ Item {
                     }
                     Text {
                         visible: field.text === ""
-                        text: Agent.attachments.length ? qsTr("Ask about these files…")
+                        text: Agent.attachments.length === 1 ? (Agent.isPicture(Agent.attachments[0]) ? qsTr("Ask about this picture…") : qsTr("Ask about this file…"))
+                              : Agent.attachments.length ? qsTr("Ask about these files…")
                               : Agent.currentId ? qsTr("Ask a follow-up") : qsTr("Ask Jarvis")
                         font: field.font
                         color: Tokens.labelTertiary

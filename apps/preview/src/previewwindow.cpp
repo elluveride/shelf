@@ -4,6 +4,7 @@
 #include "chrome.h"
 #include "pagecanvas.h"
 #include "pagelist.h"
+#include "signature.h"
 #include "symbols.h"
 #include "theme.h"
 #include "framelessshadow.h"
@@ -33,6 +34,7 @@
 #include <QStyleHints>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QWidgetAction>
 #include <QWindow>
 
 #include <algorithm>
@@ -123,6 +125,21 @@ PreviewWindow::PreviewWindow()
     side->addSpacing(int(t::preview_thumbTop - t::preview_toolbarHeight));
 
     pages = new PageList;
+    thumbTimer = new QTimer(this);
+    thumbTimer->setSingleShot(true);
+    connect(thumbTimer, &QTimer::timeout, this, &PreviewWindow::drawNextThumbnail);
+    connect(pages->verticalScrollBar(), &QScrollBar::valueChanged, this, &PreviewWindow::refreshThumbnails);
+    connect(pages->verticalScrollBar(), &QScrollBar::rangeChanged, this, &PreviewWindow::refreshThumbnails);
+    // the pages before and after this one, so turning to them doesn't wait
+    aheadTimer = new QTimer(this);
+    aheadTimer->setSingleShot(true);
+    connect(aheadTimer, &QTimer::timeout, this, [this] {
+        if (!doc.isPdf()) return;
+        for (int step : {1, -1}) {
+            const QSize size = doc.pageSize(doc.currentPage() + step);
+            if (qint64(size.width()) * size.height() < 6'000'000) doc.renderedPage(doc.currentPage() + step);   // a poster would push this page out
+        }
+    });
     side->addWidget(pages, 1);
     connect(pages, &QListWidget::currentRowChanged, this, &PreviewWindow::updatePage);
     connect(pages, &PageList::removeRequested, this, &PreviewWindow::removePages);
@@ -170,7 +187,7 @@ PreviewWindow::PreviewWindow()
     setCentralWidget(frame);
 
     connect(canvas, &PageCanvas::selectionChanged, this, &PreviewWindow::syncCropActions);
-    connect(canvas, &PageCanvas::annotationsChanged, this, [this] { refreshThumbnails(doc.currentPage()); refreshTitle(); });
+    connect(canvas, &PageCanvas::annotationsChanged, this, [this] { refreshThumbnails(); refreshTitle(); });
     connect(canvas, &PageCanvas::fieldChanged, this, [this] { render(); refreshThumbnails(); refreshTitle(); });
     connect(canvas, &PageCanvas::annotationSelected, this, [this](int i) { deleteAction->setEnabled(i >= 0); });
     connect(canvas, &PageCanvas::toolChanged, this, [this](int tool) {
@@ -257,9 +274,6 @@ void PreviewWindow::buildActions()
     inspectorAction = make(tr("Show Inspector"), QKeySequence(u"Ctrl+I"_s));
     inspectorAction->setToolTip(tr("Info"));
     connect(inspectorAction, &QAction::triggered, this, &PreviewWindow::showInspector);
-    signAction = make(tr("Sign"));
-    signAction->setToolTip(tr("Signatures aren’t available yet"));
-    signAction->setEnabled(false);
 
     tools = new QActionGroup(this);
     tools->setExclusive(true);
@@ -324,6 +338,10 @@ void PreviewWindow::buildMenus()
     toolsMenu->addAction(cropAction);
     QMenu *annotate = toolsMenu->addMenu(tr("Annotate"));
     for (QAction *a : {rectangleTool, ovalTool, lineTool, arrowTool, textTool, highlightTool, sketchTool}) annotate->addAction(a);
+    QMenu *signature = annotate->addMenu(tr("Signature"));
+    signature->setObjectName(u"signatureSubmenu"_s);
+    fillSignatureMenu(signature, false);
+    connect(signature, &QMenu::aboutToShow, this, [this, signature] { fillSignatureMenu(signature, false); });
     // Shelf's menu bar shows it globally (AppMenu); without a global menu it would sit inside the window
     if (!menuBar()->isNativeMenuBar()) menuBar()->hide();
 }
@@ -353,6 +371,46 @@ QMenu *PreviewWindow::colorMenu(const QString &title, bool allowNone, const std:
         if (c.isValid()) apply(c);
     });
     return menu;
+}
+
+// ---------------------------------------------------------------- signatures
+void PreviewWindow::fillSignatureMenu(QMenu *menu, bool rows)
+{
+    menu->clear();
+    const QList<Signature> all = SignatureStore::load();
+    for (int i = 0; i < all.size(); ++i) {
+        const Signature &s = all.at(i);
+        const auto place = [this, s] { if (doc.pageCount()) { showMarkup(); canvas->addSignature(s); } };
+        if (!rows) {
+            connect(menu->addAction(tr("Signature %1").arg(i + 1)), &QAction::triggered, this, place);
+            continue;
+        }
+        auto *row = new SignatureRow(s);
+        auto *a = new QWidgetAction(menu);
+        a->setDefaultWidget(row);
+        menu->addAction(a);
+        connect(row, &SignatureRow::chosen, this, [menu, place] { menu->close(); place(); });
+        connect(row, &SignatureRow::deleteRequested, this, [this, menu, id = s.id] {
+            menu->close();
+            QString error;
+            if (!SignatureStore::remove(id, &error)) Alert::show(this, tr("The signature couldn’t be deleted."), error);
+        });
+    }
+    if (!all.isEmpty()) menu->addSeparator();
+    connect(menu->addAction(tr("Create Signature…")), &QAction::triggered, this, &PreviewWindow::createSignature);
+}
+
+void PreviewWindow::createSignature()
+{
+    auto *d = new SignatureDialog(this);
+    d->setAttribute(Qt::WA_DeleteOnClose);
+    connect(d, &QDialog::accepted, this, [this, d] {
+        const Signature s = d->signature();
+        QString error;
+        if (!SignatureStore::add(s, &error)) Alert::show(this, tr("The signature couldn’t be kept for next time."), error);
+        if (doc.pageCount()) { showMarkup(); canvas->addSignature(s); }
+    });
+    d->open();
 }
 
 // ---------------------------------------------------------------- toolbar rows
@@ -460,7 +518,10 @@ QWidget *PreviewWindow::buildMarkupBar()
     shapesButton = menuButton(u"square.on.circle"_s, tr("Shapes"), shapes);
     shapesButton->setCheckable(true);
     button(u"character.textbox"_s, textTool);
-    button(u"signature"_s, signAction);
+    auto *signatures = newMenu(this);
+    signatures->setObjectName(u"signatureMenu"_s);
+    connect(signatures, &QMenu::aboutToShow, this, [this, signatures] { fillSignatureMenu(signatures, true); });
+    signButton = menuButton(u"signature"_s, tr("Sign"), signatures);
     button(u"arrow.up.left.and.arrow.down.right"_s, adjustSizeAction);
     gap();
 
@@ -573,16 +634,48 @@ void PreviewWindow::refreshTitle()
     titleBlock->setText(doc.title(), sub.join(u" — "_s));
 }
 
-void PreviewWindow::refreshThumbnails(int only)
+void PreviewWindow::refreshThumbnails() { thumbTimer->start(0); }
+
+// Only what the sidebar shows, and a screenful around it, has pictures; pages scrolled far away give theirs back.
+void PreviewWindow::drawNextThumbnail()
 {
+    const int count = std::min(doc.pageCount(), pages->count());
+    if (!count) return;
+    const int pitch = ThumbnailDelegate::cellSize().height();
+    const int first = std::clamp(-pages->visualItemRect(pages->item(0)).top() / pitch, 0, count - 1);
+    const int fits = pages->viewport()->height() / pitch + 2;
     const qreal dpr = devicePixelRatioF();
-    const QSize box = ThumbnailDelegate::thumbnailSize();
-    for (int i = 0; i < doc.pageCount() && i < pages->count(); ++i) {
-        if (only >= 0 && i != only) continue;
-        QPixmap pm = QPixmap::fromImage(doc.flattenedPage(i).scaled(box * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-        pm.setDevicePixelRatio(dpr);
-        pages->item(i)->setData(Qt::UserRole, pm);
-        pages->item(i)->setIcon(QIcon(pm));
+    const int from = std::max(0, first - fits), to = std::min(count, first + 2 * fits);
+    // in sight first, then below, then above
+    QList<int> order;
+    for (int i = first; i < to; ++i) order.append(i);
+    for (int i = first - 1; i >= from; --i) order.append(i);
+    bool drew = false;
+    for (int i : std::as_const(order)) {
+        QListWidgetItem *item = pages->item(i);
+        const auto look = doc.look(i);
+        if (item->data(Qt::UserRole + 1).toULongLong() == look.first && item->data(Qt::UserRole + 2).toULongLong() == look.second
+            && item->data(Qt::UserRole + 3).toReal() == dpr) continue;
+        QPixmap pm;
+        if (const QPixmap *kept = thumbs.object(look); kept && kept->devicePixelRatio() == dpr) pm = *kept;
+        else if (drew) { thumbTimer->start(0); return; }   // one drawing per turn: scrolling and typing go on
+        else {
+            pm = QPixmap::fromImage(doc.smallPage(i, ThumbnailDelegate::thumbnailSize() * dpr));
+            pm.setDevicePixelRatio(dpr);
+            thumbs.insert(look, new QPixmap(pm));
+            drew = true;
+        }
+        item->setData(Qt::UserRole, pm);
+        item->setData(Qt::UserRole + 1, look.first);
+        item->setData(Qt::UserRole + 2, look.second);
+        item->setData(Qt::UserRole + 3, dpr);
+        pagesWithThumbs.insert(i);
+    }
+    for (auto it = pagesWithThumbs.begin(); it != pagesWithThumbs.end();) {
+        if (*it >= from - 2 * fits && *it < to + 2 * fits) { ++it; continue; }
+        if (QListWidgetItem *item = pages->item(*it))
+            for (int role : {0, 1, 2, 3}) item->setData(Qt::UserRole + role, {});
+        it = pagesWithThumbs.erase(it);
     }
 }
 
@@ -599,8 +692,8 @@ void PreviewWindow::updatePage(int row)
 
 void PreviewWindow::fit()
 {
-    const QImage im = doc.renderedPage(doc.currentPage());
-    if (im.isNull()) return;
+    const QSize im = doc.pageSize(doc.currentPage());
+    if (im.isEmpty()) return;
     const QSize a = scroll->viewport()->size();
     fitMode = true;
     factor = std::max(0.01, std::min(double(a.width()) / im.width(), double(a.height()) / im.height()));
@@ -621,14 +714,23 @@ void PreviewWindow::rotate()
 
 void PreviewWindow::render()
 {
-    const QImage im = doc.renderedPage(doc.currentPage());
-    if (im.isNull()) return;
-    const QSize size = (QSizeF(im.size()) * factor).toSize().expandedTo(QSize(1, 1));
+    const QSize full = doc.pageSize(doc.currentPage());
+    if (full.isEmpty()) return;
+    const QSize size = (QSizeF(full) * factor).toSize().expandedTo(QSize(1, 1));
     const qreal dpr = devicePixelRatioF();
-    QPixmap p = QPixmap::fromImage(im.scaled(size * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-    p.setDevicePixelRatio(dpr);
-    canvas->setPixmap(p);
+    // never more pixels than the page picture has: at 16x that would be gigabytes (the canvas scales up what shows)
+    const QSize wanted = (size * dpr).boundedTo(full);
+    if (doc.look(doc.currentPage()).first != shown.first || shownSize != wanted || canvas->pixmap().isNull()) {
+        const QImage im = doc.renderedPage(doc.currentPage());
+        if (im.isNull()) return;
+        QPixmap p = QPixmap::fromImage(im.size() == wanted ? im : im.scaled(wanted, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+        p.setDevicePixelRatio(dpr);
+        canvas->setPixmap(p);
+        shown = doc.look(doc.currentPage());
+        shownSize = wanted;
+    }
     canvas->resize(size);
+    aheadTimer->start(60);
 }
 
 void PreviewWindow::saveAs()
@@ -647,6 +749,7 @@ void PreviewWindow::refreshPages(const QList<int> &select)
     canvas->reset();
     pages->blockSignals(true);
     pages->clear();
+    pagesWithThumbs.clear();
     for (int i = 0; i < doc.pageCount(); ++i) pages->addItem(new QListWidgetItem(tr("Page %1").arg(i + 1)));
     pages->setCurrentRow(doc.currentPage());
     for (int i : select)
@@ -675,7 +778,7 @@ void PreviewWindow::turnPages(int degrees)
     const QList<int> rows = doc.isPdf() && pages->selectedRows().size() > 1 ? pages->selectedRows() : QList<int>{doc.currentPage()};
     doc.rotatePages(rows, degrees);
     canvas->reset();
-    for (int r : rows) refreshThumbnails(r);
+    refreshThumbnails();
     refreshTitle();
     fit();
 }
@@ -782,7 +885,7 @@ void PreviewWindow::syncDocumentActions()
         for (QAction *a : {rotateAction, rotateLeftAction, rotateRightAction}) a->setEnabled(arrange);
     for (ToolbarButton *b : toolbar->findChildren<ToolbarButton *>())
         if (!b->defaultAction()) b->setEnabled(has);   // Share, highlight colours
-    searchField->setEnabled(has && (!doc.pageText(0).isEmpty() || doc.pageCount() > 1));
+    searchField->setEnabled(has && (doc.pageCount() > 1 || !doc.pageText(0).isEmpty()));
     scroll->setVisible(has);
     empty->setVisible(!has);
 }
@@ -845,7 +948,7 @@ void PreviewWindow::applyCrop()
 void PreviewWindow::applyAdjustSize(const SizeModel &model)
 {
     if (doc.pageCount() == 0) return;
-    if (model.resample() && model.pixelSize() != doc.renderedPage(doc.currentPage()).size())
+    if (model.resample() && model.pixelSize() != doc.pageSize(doc.currentPage()))
         doc.resizeCurrentPage(model.pixelSize());
     doc.setResolution(model.resolution());
     refreshTitle();
@@ -857,7 +960,7 @@ void PreviewWindow::applyAdjustSize(const SizeModel &model)
 void PreviewWindow::showAdjustSize()
 {
     if (doc.pageCount() == 0) return;
-    AdjustSizeDialog dialog(doc.renderedPage(doc.currentPage()).size(), doc.resolution(), this);
+    AdjustSizeDialog dialog(doc.pageSize(doc.currentPage()), doc.resolution(), this);
     if (dialog.exec() == QDialog::Accepted) applyAdjustSize(dialog.model());
 }
 
@@ -868,7 +971,7 @@ void PreviewWindow::showInspector()
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle(tr("%1 Info").arg(doc.title()));
     auto *form = new QFormLayout(dialog);
-    const QImage im = doc.renderedPage(doc.currentPage());
+    const QSize im = doc.pageSize(doc.currentPage());
     const QFileInfo fi(doc.path());
     auto field = [](const QString &text) { auto *e = new QLineEdit(text); e->setReadOnly(true); e->setFrame(false); return e; };
     form->addRow(tr("Name:"), field(doc.title()));
@@ -968,6 +1071,7 @@ void PreviewWindow::changeEvent(QEvent *event)
 
 bool PreviewWindow::eventFilter(QObject *watched, QEvent *event)
 {
+    if (pages && watched == pages->viewport() && event->type() == QEvent::Resize) refreshThumbnails();
     if (watched == scroll->viewport() && event->type() == QEvent::Resize && fitMode) {
         fit();
         return false;

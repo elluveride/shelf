@@ -11,6 +11,7 @@ qt_add_library(preview-core STATIC
     src/annotation.h src/annotation.cpp
     src/adjustsize.h src/adjustsize.cpp
     src/chrome.h src/chrome.cpp
+    src/signature.h src/signature.cpp
     src/pagelist.h src/pagelist.cpp
     src/pagecanvas.h src/pagecanvas.cpp
     src/previewwindow.h src/previewwindow.cpp
@@ -29,7 +30,7 @@ target_link_libraries(shelf-preview PRIVATE preview-core)
 
 include(CTest)
 if(BUILD_TESTING)
-    foreach(test document pdf pdfwindow adjustsize integration)
+    foreach(test document pdf pdfwindow bigpdf signature adjustsize integration)
         set(src ${test})
         if(test STREQUAL "integration")
             set(src preview_integration)

@@ -1,4 +1,5 @@
 #include "agent.h"
+#include "picture.h"
 
 #include <QProcess>
 #include <QDBusConnection>
@@ -387,3 +388,5 @@ void Agent::clearAttachments()
     m_attachments.clear();
     Q_EMIT attachmentsChanged();
 }
+
+bool Agent::isPicture(const QString &path) const { return ::isPicture(path); }
