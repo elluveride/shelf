@@ -146,6 +146,22 @@ def main():
         for w in PANELS:
             open_panel(w)
         os.kill(PID, 12); spin(3)
+    if "profleak" in MODES:   # like prof: dumps before and after 40 openings each of three panels
+        for n in (5, 40):
+            for w in ("hud", "cc", "menu:apple"):
+                for _ in range(n):
+                    open_panel(w, 0.25)
+            spin(6); os.kill(PID, 12); spin(4)
+    if "leakby" in MODES:   # heap growth per opening, panel by panel (after 5 to warm up); with SHELF_PANEL_KEEP_MS=50
+        res["leakby"] = {}
+        for w in PANELS:
+            for n in (5, 20):
+                before = memory()["malloc_used"]
+                for _ in range(n):
+                    open_panel(w, 0.25)
+                spin(5)
+            res["leakby"][w] = round((memory()["malloc_used"] - before) / 20, 3)
+            print("MB per opening", w, res["leakby"][w], flush=True)
     if "idle" in MODES or "open" in MODES:
         first = {w: open_panel(w) for w in PANELS}
         spin(2)
@@ -158,6 +174,10 @@ def main():
         spin(75)
         res["settled"] = memory()
         res["idle_settled"] = wakeups(IDLE_S)
+        if "rest" in MODES:   # past SurfaceMemory::goneMs (10 min): contexts and rare panels are gone too
+            spin(max(0, 640 - 75 - IDLE_S))
+            res["rested"] = memory()
+            res["cold_rested"] = {w: open_panel(w) for w in PANELS}
     for m in MODES:
         if m.startswith("leak"):
             cycles = int((m + ":100").split(":")[1])
