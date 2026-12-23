@@ -26,6 +26,7 @@
 #include "shellgestures.h"
 #include "sourcezoom.h"
 #include "tilemenu.h"
+#include "unlockanimation.h"
 #include "areawatch.h"
 
 #include "shelf_tokens.h"
@@ -165,6 +166,7 @@ ShelfGlassEffect::ShelfGlassEffect()
     QDBusConnection::sessionBus().registerObject(QStringLiteral("/ShelfFrames"), new FramesDBus(this),
                                                  QDBusConnection::ExportAllSlots);
     m_hotCorners = new HotCorners(this, m_dbus->m_reveal);
+    m_unlock = new UnlockAnimation(this);
     new ShellGestures(m_dbus, this);
     new FullScreenBar(m_dbus, this);
     if (DevInputDBus::enabled())
@@ -530,6 +532,10 @@ void ShelfGlassEffect::prePaintScreen(ScreenPrePaintData &data)
         z->advance();
         data.mask |= PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS;
     }
+    if (m_unlock && m_unlock->animating()) {
+        m_unlock->advance();
+        data.mask |= PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS;
+    }
     if (m_cache) {
         ViewFrame &f = m_frames[data.view];
         f.previous.clear();
@@ -568,6 +574,12 @@ void ShelfGlassEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowP
             data.setTransformed();
             data.setTranslucent();
         }
+    }
+    if (m_unlock && m_unlock->animating()) {
+        if (shelfScope(w) == u"shelf-desktop")
+            data.setTransformed();
+        else
+            data.setTranslucent();
     }
     effects->prePaintWindow(view, w, data); // the rest of the chain first: its masks and repaints count too
     if (!m_cache)
@@ -625,6 +637,8 @@ void ShelfGlassEffect::postPaintScreen()
         effects->addRepaintFull();
     if (SourceZoom *z = sourceZoom(); z && z->animating())
         z->finishFrame();
+    if (m_unlock)
+        m_unlock->finishFrame();
     if (!m_legacyTiming)
         pollTimers();
     else
@@ -984,6 +998,18 @@ bool ShelfGlassEffect::paintWindow(const RenderTarget &renderTarget, const Rende
             data.setYScale(data.yScale() * p.scale);
             data.multiplyOpacity(p.opacity);
         }
+    }
+    if (m_unlock && m_unlock->animating()) {
+        const bool wallpaper = shelfScope(w) == u"shelf-desktop";
+        // larger than its display for a moment: never onto the one beside it
+        if (wallpaper && !viewport.renderRect().contains(w->frameGeometry().center()))
+            return true;
+        const UnlockAnimation::Paint p = m_unlock->paint(w, wallpaper);
+        data += p.offset;
+        data.setXScale(data.xScale() * p.scale);
+        data.setYScale(data.yScale() * p.scale);
+        data.multiplyOpacity(p.opacity);
+        data.multiplyBrightness(p.brightness);
     }
     return effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
 }

@@ -1,4 +1,6 @@
 #include "devinput.h"
+#include "glass.h"
+#include "unlockanimation.h"
 
 #include "core/backendoutput.h"
 #include "core/output.h"
@@ -224,6 +226,12 @@ void DevInputDBus::step()
         else
             PinchEnd();
     }
+}
+
+void DevInputDBus::PlayUnlock()
+{
+    if (auto *glass = qobject_cast<ShelfGlassEffect *>(parent()); glass && glass->unlockAnimation())
+        glass->unlockAnimation()->play();
 }
 
 QString DevInputDBus::Log()
