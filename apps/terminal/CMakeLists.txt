@@ -22,26 +22,38 @@ string(JSON SHELF_TERM_UI GET "${_tokens}" typography familyText)
 string(JSON SHELF_TERM_UI_FALLBACK GET "${_tokens}" typography fallback family)
 string(JSON SHELF_TERM_CAPTION_PX GET "${_tokens}" typography roles caption size)
 
-qt_add_executable(shelf-terminal
-    src/main.cpp
+qt_add_library(terminal-core STATIC
     src/profile.h src/profile.cpp
     src/terminalview.h src/terminalview.cpp
     src/tabbar.h src/tabbar.cpp
+    src/splitview.h src/splitview.cpp
+    src/settingswindow.h src/settingswindow.cpp
     src/terminalwindow.h src/terminalwindow.cpp
 )
-add_dependencies(shelf-terminal shelf_tokens)
-target_include_directories(shelf-terminal PRIVATE ${SHELF_GEN_DIR}/cpp)
-target_compile_definitions(shelf-terminal PRIVATE
+target_include_directories(terminal-core PUBLIC src)
+qt_add_executable(shelf-terminal src/main.cpp)
+target_link_libraries(shelf-terminal PRIVATE terminal-core)
+add_dependencies(terminal-core shelf_tokens)
+target_include_directories(terminal-core PUBLIC ${SHELF_GEN_DIR}/cpp)
+target_compile_definitions(terminal-core PUBLIC
     SHELF_TERM_MONO="${SHELF_TERM_MONO}"
     SHELF_TERM_MONO_FALLBACK="${SHELF_TERM_MONO_FALLBACK}"
     SHELF_TERM_UI="${SHELF_TERM_UI}"
     SHELF_TERM_UI_FALLBACK="${SHELF_TERM_UI_FALLBACK}"
     SHELF_TERM_CAPTION_PX=${SHELF_TERM_CAPTION_PX}
     SHELF_VERSION="${PROJECT_VERSION}")
-target_link_libraries(shelf-terminal PRIVATE Qt6::Widgets KF6::Parts KF6::ConfigCore KF6::CoreAddons)
+target_link_libraries(terminal-core PUBLIC Qt6::Widgets KF6::Parts KF6::ConfigCore KF6::CoreAddons shelfwidgets)
 
 # Block and sextant characters (fastfetch's text logo, TUI bars) need no font: Konsole draws them itself,
 # cell-filling and seamless (profile UseFontLineChararacters=false). tools/gen-blockfont.py is no longer built.
+
+if(BUILD_TESTING)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    qt_add_executable(tst_terminal tests/tst_terminal.cpp)
+    target_link_libraries(tst_terminal PRIVATE terminal-core Qt6::Test)
+    add_test(NAME terminal-profiles-splits COMMAND tst_terminal WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(terminal-profiles-splits PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
 
 install(TARGETS shelf-terminal ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
 install(FILES org.shelf.terminal.desktop DESTINATION ${KDE_INSTALL_APPDIR})

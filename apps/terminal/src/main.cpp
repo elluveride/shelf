@@ -34,11 +34,13 @@ int main(int argc, char **argv)
     parser.addVersionOption();
     QCommandLineOption workdir({QStringLiteral("w"), QStringLiteral("workdir")}, QStringLiteral("Start in DIR."), QStringLiteral("DIR"));
     parser.addOption(workdir);
+    QCommandLineOption profile({QStringLiteral("p"), QStringLiteral("profile")}, QStringLiteral("Use the profile NAME."), QStringLiteral("NAME"));
+    parser.addOption(profile);
     parser.addOption(QCommandLineOption({QStringLiteral("e"), QStringLiteral("execute")}, QStringLiteral("Run COMMAND [ARGS...] instead of the shell (must be last).")));
     parser.process(app);
 
     Profile::instance();
-    TerminalWindow *w = TerminalWindow::open(parser.value(workdir), command);
+    TerminalWindow *w = TerminalWindow::open(parser.value(workdir), command, parser.value(profile));
     if (!w->current() || !w->current()->isValid())
         return 1;   // no konsolepart: TerminalView already said so on stderr
     return app.exec();

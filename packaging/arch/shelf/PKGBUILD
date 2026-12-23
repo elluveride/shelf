@@ -2,7 +2,7 @@
 # Split package for the Shelf desktop. Built from the local checkout (private repo, never published).
 # Packages: toolkit, shell/session/themes/kwin, first-party apps, tools, keyd + meta shelf-desktop.
 pkgbase=shelf
-pkgname=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-not-responding shelf-quicklook shelf-screenshot shelf-preview shelf-textedit shelf-activity-monitor shelf-appstore shelf-tools shelf-keyd shelf-desktop)
+pkgname=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-not-responding shelf-quicklook shelf-screenshot shelf-preview shelf-textedit shelf-archive-utility shelf-activity-monitor shelf-appstore shelf-tools shelf-keyd shelf-desktop)
 pkgver=0.1.0
 pkgrel=1
 arch=(x86_64)
@@ -10,7 +10,7 @@ url="https://example.invalid/shelf"   # private
 license=(custom:private)
 makedepends=(cmake extra-cmake-modules ninja python python-pillow qt6-base qt6-declarative qt6-tools qt6-svg qt6-wayland qt6-shadertools
              plasma-wayland-protocols layer-shell-qt kwin kdecoration kglobalaccel kwindowsystem kguiaddons libkscreen vulkan-headers
-             kparts konsole kio solid karchive kpipewire python-fonttools
+             kparts konsole kio solid karchive libarchive kpipewire python-fonttools
              poppler-qt6 qt6-multimedia qt6-webengine syntax-highlighting kservice polkit-qt6
              flatpak)   # optional features some apps compile in (flatpak: shelf-appstore is skipped without libflatpak)
 checkdepends=(keyd nodejs python-dbus-next flatpak qpdf)   # python-dbus-next: agent-dbus-e2e; flatpak: App Store transaction test (temporary installation only)
@@ -256,6 +256,14 @@ package_shelf-textedit() {
   _take /usr/bin/shelf-textedit /usr/share/applications/org.shelf.textedit.desktop
 }
 
+package_shelf-archive-utility() {
+  pkgdesc="Shelf Archive Utility (expands and makes archives)"
+  depends=(qt6-base qt6-svg kwindowsystem libarchive)
+  optdepends=('7zip: 7z and rar archives with a password')
+  _install_component
+  _take /usr/bin/shelf-archive-utility /usr/share/applications/org.shelf.archiveutility.desktop
+}
+
 package_shelf-activity-monitor() {
   pkgdesc="Shelf Activity Monitor"
   depends=(qt6-base kwindowsystem)
@@ -299,7 +307,7 @@ package_shelf-keyd() {
 package_shelf-desktop() {
   pkgdesc="Shelf desktop meta-package"
   depends=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-not-responding shelf-quicklook
-           shelf-screenshot shelf-preview shelf-textedit shelf-activity-monitor shelf-appstore shelf-tools shelf-keyd fish fastfetch
+           shelf-screenshot shelf-preview shelf-textedit shelf-archive-utility shelf-activity-monitor shelf-appstore shelf-tools shelf-keyd fish fastfetch
            kwin plasma-workspace kscreenlocker sddm xdg-desktop-portal-kde polkit-kde-agent
            networkmanager-qt bluez-qt pulseaudio-qt powerdevil kscreen baloo kio-extras
            flatpak poppler-qt6 libheif keyd ddcutil kvantum mesa

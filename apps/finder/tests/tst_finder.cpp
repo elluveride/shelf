@@ -588,6 +588,7 @@ private Q_SLOTS:
         QDir(dir.path()).mkdir(QStringLiteral("pack"));
         touch(dir.filePath(QStringLiteral("pack/inner.txt")), 7);
         QSignalSpy finished(&ops, &FileOps::finished);
+        ops.setArchiveTool(QStringLiteral(""));
         const QString zip = ops.compress({url(QStringLiteral("pack"))}, d);
         QCOMPARE(zip, url(QStringLiteral("pack.zip")));
         QVERIFY(waitFor([&] { return finished.count() > 0 && finished.last().at(0).toString() == u"compress"; }));
@@ -599,6 +600,19 @@ private Q_SLOTS:
         QFile inner(dir.filePath(QStringLiteral("pack 2/inner.txt")));
         QVERIFY(inner.open(QIODevice::ReadOnly));
         QCOMPARE(inner.readAll().size(), 7);
+        // the same through Archive Utility: the names it chose come back, and Undo knows them
+        if (const QString tool = QCoreApplication::applicationDirPath() + QStringLiteral("/shelf-archive-utility"); QFile::exists(tool)) {
+            ops.setArchiveTool(tool);
+            finished.clear();
+            ops.compress({url(QStringLiteral("pack"))}, d);
+            QVERIFY(waitFor([&] { return finished.count() == 1; }));
+            QCOMPARE(finished.last().at(1).toString(), url(QStringLiteral("pack 2.zip")));
+            ops.extract(url(QStringLiteral("pack 2.zip")));
+            QVERIFY(waitFor([&] { return finished.count() == 2; }));
+            QCOMPARE(finished.last().at(0).toString(), QStringLiteral("extract"));
+            QCOMPARE(finished.last().at(1).toString(), url(QStringLiteral("pack 3")));
+            QCOMPARE(QFileInfo(dir.filePath(QStringLiteral("pack 3/inner.txt"))).size(), 7);
+        }
         QCOMPARE(FileOps::archiveStem(QStringLiteral("x.tar.gz")), QStringLiteral("x"));
         QCOMPARE(FileOps::archiveStem(QStringLiteral(".zip")), QStringLiteral(".zip"));
         // opening a file from Finder adds it to Recents (the XBEL history recentlyused:/ reads)

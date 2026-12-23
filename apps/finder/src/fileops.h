@@ -119,6 +119,7 @@ public:
 
     // move (true) or copy for a drop of `src` into `destDir` (macOS rules, see class comment); public for tests
     static bool dropMoves(const QUrl &src, const QUrl &destDir, int modifiers);
+    void setArchiveTool(const QString &program) { m_archiveTool = program; }   // tests; empty = Finder's own simple version
     // archive base name rules, public for tests: "a.tar.gz" -> "a", "b.zip" -> "b"
     static QString archiveStem(const QString &fileName);
 
@@ -185,6 +186,8 @@ private:
     // records the top-level (from, to) pairs a copy/move/trash job reports into `op`; pushed once all its jobs end
     void record(KIO::CopyJob *job, const std::shared_ptr<UndoOp> &op);
     void push(const std::shared_ptr<UndoOp> &op);
+    bool archiveUtility(const QStringList &args, const QString &what, const QString &undo);
+    QString m_archiveTool;   // null = the installed one
     // a running job's items in the Trash, and the source folders it merges into existing ones
     struct Aside {
         QList<QPair<QString, QString>> replaced;

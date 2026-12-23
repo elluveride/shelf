@@ -11,6 +11,22 @@
 #include <QFileSystemWatcher>
 #include <QFont>
 #include <QObject>
+#include <QSet>
+
+// One Terminal profile: Terminal.app's own set, plus what the user makes (~/.config/shelf/terminal.conf).
+// The colours are profile data, not design tokens.
+struct TermProfile {
+    QString name;
+    bool builtIn = false;
+    bool followsAppearance = false;                // Basic: Shelf's window and label colours, light or dark
+    QColor text, background, cursor;
+    QString family;                                // empty = SF Mono
+    int size = 11;
+    int cursorShape = 0;                           // Konsole's: 0 block, 1 vertical bar, 2 underline
+    bool blink = false;
+    int columns = 80, lines = 24;
+    bool operator==(const TermProfile &) const = default;
+};
 
 class Profile : public QObject
 {
@@ -19,8 +35,16 @@ public:
     static Profile *instance();
 
     bool dark() const { return m_dark; }
-    QString konsoleProfile() const;  // absolute path of the Konsole .profile for the current appearance
-    QFont terminalFont() const;      // SF Mono 11 (token familyMono, fallback when missing)
+    QList<TermProfile> profiles() const;                     // Terminal.app's first, then the user's
+    TermProfile profile(const QString &name) const;          // resolved (colours filled in); unknown = the default
+    QString defaultName() const;
+    void setDefault(const QString &name);
+    void save(const TermProfile &p);                         // new, or changed
+    void remove(const QString &name);                        // the user's: gone; a built-in one: as it was
+    QString unusedName(const QString &base) const;
+    // absolute path of the Konsole .profile for this one, written when it isn't there. Another look is another path.
+    QString konsoleProfile(const QString &name);
+    static QFont terminalFont(const TermProfile &p);         // SF Mono 11 (token familyMono, fallback when missing)
     QFont tabFont() const;           // tab titles: caption role in the text family
 
     // Chrome colours (tab bar), all derived from tokens for the current appearance
@@ -44,10 +68,15 @@ Q_SIGNALS:
 private:
     Profile();
     void readAppearance();
-    void writeKonsoleFiles();
+    void prepareDirs();
+    QString configFile() const;                    // terminal.conf
+    void load();
 
     bool m_dark = true;
     QString m_configFile;
     QString m_dir;        // ~/.cache/shelf/terminal
+    QString m_origDataDirs;
+    QList<TermProfile> m_saved;                    // new and changed ones
+    QString m_default;
     QFileSystemWatcher m_watcher;
 };

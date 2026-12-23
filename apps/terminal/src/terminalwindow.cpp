@@ -1,31 +1,32 @@
 #include "terminalwindow.h"
 
 #include "profile.h"
+#include "settingswindow.h"
+#include "splitview.h"
 #include "tabbar.h"
 #include "terminalview.h"
+#include "theme.h"
 
 #include <QAction>
 #include <QApplication>
 #include <QDir>
 #include <QHBoxLayout>
+#include <QMenu>
+#include <QMenuBar>
 #include <QStackedWidget>
 #include <QTimer>
 #include <QVBoxLayout>
 
-namespace {
-constexpr int kColumns = 80;   // Basic profile window size
-constexpr int kLines = 24;
-}
-
-TerminalWindow *TerminalWindow::open(const QString &workDir, const QStringList &command)
+TerminalWindow *TerminalWindow::open(const QString &workDir, const QStringList &command, const QString &profile)
 {
-    auto *w = new TerminalWindow(workDir, command);
+    auto *w = new TerminalWindow(workDir, command, profile);
     w->show();   // lays the terminal out, so its real grid is known now
-    w->correctGrid(kColumns, kLines);
+    const TermProfile p = Profile::instance()->profile(profile);
+    w->correctGrid(p.columns, p.lines);
     return w;
 }
 
-TerminalWindow::TerminalWindow(const QString &workDir, const QStringList &command)
+TerminalWindow::TerminalWindow(const QString &workDir, const QStringList &command, const QString &profile)
 {
     setAttribute(Qt::WA_DeleteOnClose);
     setAutoFillBackground(true);
@@ -56,80 +57,140 @@ TerminalWindow::TerminalWindow(const QString &workDir, const QStringList &comman
     connect(m_plus, &QAbstractButton::clicked, this, [this] { newTab(current() ? current()->currentDir() : QString()); });
     connect(Profile::instance(), &Profile::changed, this, &TerminalWindow::applyProfile);
 
+    buildMenus();
+    newTab(workDir, command, profile);
+    const TermProfile p = Profile::instance()->profile(profile);
+    sizeToGrid(p.columns, p.lines);
+    applyProfile();
+}
+
+void TerminalWindow::buildMenus()
+{
     // Cmd arrives as Meta (keyd passes it through for org-shelf-terminal); Ctrl+Shift is the Linux-terminal
     // equivalent. Plain Ctrl chords always go to the shell (Ctrl+C = SIGINT, Ctrl+W = delete word, ...).
     using QKS = QKeySequence;
-    addShortcut(tr("New Window"), {QKS(Qt::META | Qt::Key_N), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_N)}, [] { TerminalWindow::open(); });
-    addShortcut(tr("New Tab"), {QKS(Qt::META | Qt::Key_T), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_T)},
-                [this] { newTab(current() ? current()->currentDir() : QString()); });
-    addShortcut(tr("Close Tab"), {QKS(Qt::META | Qt::Key_W), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_W)},
-                [this] { closeTab(m_tabBar->currentIndex()); });
-    addShortcut(tr("Copy"), {QKS(Qt::META | Qt::Key_C), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_C), QKS(Qt::CTRL | Qt::Key_Insert)},
-                [this] { if (auto *v = current()) v->copyClipboard(); });
-    addShortcut(tr("Paste"), {QKS(Qt::META | Qt::Key_V), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_V), QKS(Qt::SHIFT | Qt::Key_Insert)},
-                [this] { if (auto *v = current()) v->pasteClipboard(); });
-    addShortcut(tr("Clear to Start"), {QKS(Qt::META | Qt::Key_K), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_K)},
-                [this] { if (auto *v = current()) v->clear(); });
-    addShortcut(tr("Find"), {QKS(Qt::META | Qt::Key_F), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_F)},
-                [this] { if (auto *v = current()) v->toggleShowSearchBar(); });
-    addShortcut(tr("Bigger"), {QKS(Qt::META | Qt::Key_Equal), QKS(Qt::META | Qt::Key_Plus), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_Plus)},
-                [this] { if (auto *v = current()) v->zoomIn(); });
-    addShortcut(tr("Smaller"), {QKS(Qt::META | Qt::Key_Minus), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_Underscore)},
-                [this] { if (auto *v = current()) v->zoomOut(); });
-    addShortcut(tr("Default Font Size"), {QKS(Qt::META | Qt::Key_0), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_ParenRight)},
-                [this] { if (auto *v = current()) v->resetZoom(); });
-    addShortcut(tr("Show Next Tab"), {QKS(Qt::META | Qt::SHIFT | Qt::Key_BraceRight), QKS(Qt::META | Qt::SHIFT | Qt::Key_BracketRight),
-                                       QKS(Qt::CTRL | Qt::Key_Tab), QKS(Qt::CTRL | Qt::Key_PageDown)},
-                [this] { if (m_tabBar->count() > 1) m_tabBar->setCurrentIndex((m_tabBar->currentIndex() + 1) % m_tabBar->count()); });
-    addShortcut(tr("Show Previous Tab"), {QKS(Qt::META | Qt::SHIFT | Qt::Key_BraceLeft), QKS(Qt::META | Qt::SHIFT | Qt::Key_BracketLeft),
-                                           QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_Backtab), QKS(Qt::CTRL | Qt::Key_PageUp)},
-                [this] { if (m_tabBar->count() > 1) m_tabBar->setCurrentIndex((m_tabBar->currentIndex() + m_tabBar->count() - 1) % m_tabBar->count()); });
+    m_menuBar = new QMenuBar(this);
+    const auto here = [this] { return current() ? current()->currentDir() : QString(); };
+    const auto look = [this] { return current() ? current()->profileName() : QString(); };
+
+    QMenu *shell = m_menuBar->addMenu(tr("Shell"));
+    shell->addAction(addShortcut(tr("New Window"), {QKS(Qt::META | Qt::Key_N), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_N)}, [] { TerminalWindow::open(); }));
+    m_newWindowMenu = shell->addMenu(tr("New Window with Profile"));
+    shell->addAction(addShortcut(tr("New Tab"), {QKS(Qt::META | Qt::Key_T), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_T)}, [this, here, look] { newTab(here(), {}, look()); }));
+    m_newTabMenu = shell->addMenu(tr("New Tab with Profile"));
+    shell->addSeparator();
+    shell->addAction(addShortcut(tr("Split Pane Right"), {QKS(Qt::META | Qt::Key_D), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_D)}, [this] { splitPane(Qt::Horizontal); }));
+    shell->addAction(addShortcut(tr("Split Pane Down"), {QKS(Qt::META | Qt::SHIFT | Qt::Key_D), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_E)}, [this] { splitPane(Qt::Vertical); }));
+    shell->addSeparator();
+    shell->addAction(addShortcut(tr("Close"), {QKS(Qt::META | Qt::Key_W), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_W)}, [this] { closePane(); }));
+    shell->addAction(addShortcut(tr("Close Window"), {QKS(Qt::META | Qt::SHIFT | Qt::Key_W)}, [this] { close(); }));
+
+    QMenu *edit = m_menuBar->addMenu(tr("Edit"));
+    edit->addAction(addShortcut(tr("Copy"), {QKS(Qt::META | Qt::Key_C), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_C), QKS(Qt::CTRL | Qt::Key_Insert)},
+                                [this] { if (auto *v = current()) v->copyClipboard(); }));
+    edit->addAction(addShortcut(tr("Paste"), {QKS(Qt::META | Qt::Key_V), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_V), QKS(Qt::SHIFT | Qt::Key_Insert)},
+                                [this] { if (auto *v = current()) v->pasteClipboard(); }));
+    edit->addSeparator();
+    edit->addAction(addShortcut(tr("Clear to Start"), {QKS(Qt::META | Qt::Key_K), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_K)}, [this] { if (auto *v = current()) v->clear(); }));
+    edit->addAction(addShortcut(tr("Find\u2026"), {QKS(Qt::META | Qt::Key_F), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_F)}, [this] { if (auto *v = current()) v->toggleShowSearchBar(); }));
+
+    QMenu *view = m_menuBar->addMenu(tr("View"));
+    m_profileMenu = view->addMenu(tr("Profile"));
+    view->addSeparator();
+    view->addAction(addShortcut(tr("Default Font Size"), {QKS(Qt::META | Qt::Key_0), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_ParenRight)}, [this] { if (auto *v = current()) v->resetZoom(); }));
+    view->addAction(addShortcut(tr("Bigger"), {QKS(Qt::META | Qt::Key_Equal), QKS(Qt::META | Qt::Key_Plus), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_Plus)}, [this] { if (auto *v = current()) v->zoomIn(); }));
+    view->addAction(addShortcut(tr("Smaller"), {QKS(Qt::META | Qt::Key_Minus), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_Underscore)}, [this] { if (auto *v = current()) v->zoomOut(); }));
+
+    QMenu *window = m_menuBar->addMenu(tr("Window"));
+    window->addAction(addShortcut(tr("Minimize"), {}, [this] { showMinimized(); }));
+    window->addAction(addShortcut(tr("Zoom"), {}, [this] { isMaximized() ? showNormal() : showMaximized(); }));
+    window->addSeparator();
+    window->addAction(addShortcut(tr("Show Previous Tab"), {QKS(Qt::META | Qt::SHIFT | Qt::Key_BraceLeft), QKS(Qt::META | Qt::SHIFT | Qt::Key_BracketLeft),
+                                                            QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_Backtab), QKS(Qt::CTRL | Qt::Key_PageUp)},
+                                  [this] { if (tabCount() > 1) m_tabBar->setCurrentIndex((currentIndex() + tabCount() - 1) % tabCount()); }));
+    window->addAction(addShortcut(tr("Show Next Tab"), {QKS(Qt::META | Qt::SHIFT | Qt::Key_BraceRight), QKS(Qt::META | Qt::SHIFT | Qt::Key_BracketRight),
+                                                        QKS(Qt::CTRL | Qt::Key_Tab), QKS(Qt::CTRL | Qt::Key_PageDown)},
+                                  [this] { if (tabCount() > 1) m_tabBar->setCurrentIndex((currentIndex() + 1) % tabCount()); }));
+    window->addSeparator();
+    window->addAction(addShortcut(tr("Select Previous Pane"), {QKS(Qt::META | Qt::Key_BracketLeft), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_Left)}, [this] { if (auto *t = currentTab()) t->step(-1); }));
+    window->addAction(addShortcut(tr("Select Next Pane"), {QKS(Qt::META | Qt::Key_BracketRight), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_Right)}, [this] { if (auto *t = currentTab()) t->step(1); }));
+
+    addShortcut(tr("Settings\u2026"), {QKS(Qt::META | Qt::Key_Comma)}, [this] { SettingsWindow::open(this); });   // Shelf's app menu presses it
     for (int n = 1; n <= 9; ++n)
         addShortcut(tr("Select Tab %1").arg(n), {QKS(Qt::META | Qt::Key(Qt::Key_0 + n))},
-                    [this, n] { if (n <= m_tabBar->count()) m_tabBar->setCurrentIndex(n == 9 ? m_tabBar->count() - 1 : n - 1); });
+                    [this, n] { if (n <= tabCount()) m_tabBar->setCurrentIndex(n == 9 ? tabCount() - 1 : n - 1); });
+    fillProfileMenus();
+    // Shelf's menu bar shows it (AppMenu); without a global menu it would sit inside the window
+    if (!m_menuBar->isNativeMenuBar())
+        m_menuBar->hide();
+}
 
-    applyProfile();
-    newTab(workDir, command);
-    sizeToGrid(kColumns, kLines);
+void TerminalWindow::fillProfileMenus()
+{
+    for (QMenu *m : {m_newWindowMenu, m_newTabMenu, m_profileMenu})
+        m->clear();
+    const QString now = Profile::instance()->profile(current() ? current()->profileName() : QString()).name;
+    for (const TermProfile &p : Profile::instance()->profiles()) {
+        const QString name = p.name;
+        const QString text = QString(name).replace(u'&', QStringLiteral("&&"));
+        connect(m_newWindowMenu->addAction(text), &QAction::triggered, this, [name] { TerminalWindow::open({}, {}, name); });
+        connect(m_newTabMenu->addAction(text), &QAction::triggered, this, [this, name] { newTab(current() ? current()->currentDir() : QString(), {}, name); });
+        QAction *a = m_profileMenu->addAction(text);
+        a->setCheckable(true);
+        a->setChecked(name == now);
+        connect(a, &QAction::triggered, this, [this, name] {
+            if (TerminalView *v = current())
+                v->setProfile(name);
+            applyProfile();
+        }, Qt::QueuedConnection);   // this menu is filled anew
+    }
 }
 
 template<typename F>
-void TerminalWindow::addShortcut(const QString &name, const QList<QKeySequence> &keys, F &&slot)
+QAction *TerminalWindow::addShortcut(const QString &name, const QList<QKeySequence> &keys, F &&slot)
 {
     auto *a = new QAction(name, this);
     a->setShortcuts(keys);
     a->setShortcutContext(Qt::WindowShortcut);
     connect(a, &QAction::triggered, this, std::forward<F>(slot));
     addAction(a);
+    return a;
 }
 
-TerminalView *TerminalWindow::viewAt(int index) const
-{
-    return index < 0 || index >= m_tabBar->count() ? nullptr : qobject_cast<TerminalView *>(m_tabBar->tabData(index).value<QObject *>());
-}
+int TerminalWindow::tabCount() const { return m_tabBar->count(); }
+int TerminalWindow::currentIndex() const { return m_tabBar->currentIndex(); }
 
-int TerminalWindow::indexOf(TerminalView *view) const
+SplitView *TerminalWindow::tabAt(int index) const
 {
-    for (int i = 0; i < m_tabBar->count(); ++i)
-        if (viewAt(i) == view)
-            return i;
-    return -1;
+    return index < 0 || index >= m_tabBar->count() ? nullptr : qobject_cast<SplitView *>(m_tabBar->tabData(index).value<QObject *>());
 }
 
 TerminalView *TerminalWindow::current() const
 {
-    return viewAt(m_tabBar->currentIndex());
+    SplitView *t = currentTab();
+    return t ? t->current() : nullptr;
 }
 
-TerminalView *TerminalWindow::newTab(const QString &workDir, const QStringList &command)
+TerminalView *TerminalWindow::makeView(const QString &workDir, const QStringList &command, const QString &profile)
 {
-    auto *view = new TerminalView(workDir, command, m_stack);
-    m_stack->addWidget(view);
-    const int index = m_tabBar->addTab(QString());
-    m_tabBar->setTabData(index, QVariant::fromValue<QObject *>(view));
-    m_tabBar->addCloseButton(index);
+    auto *view = new TerminalView(workDir, command, profile);
     connect(view, &TerminalView::titleInfoChanged, this, &TerminalWindow::updateTitles);
-    connect(view, &TerminalView::finished, this, [this, view] { closeTab(indexOf(view)); }, Qt::QueuedConnection);
+    connect(view, &TerminalView::finished, this, [this, view = QPointer<TerminalView>(view)] { if (view) ended(view); }, Qt::QueuedConnection);
+    return view;
+}
+
+TerminalView *TerminalWindow::newTab(const QString &workDir, const QStringList &command, const QString &profile)
+{
+    TerminalView *view = makeView(workDir, command, profile);
+    auto *tab = new SplitView(view, m_stack);
+    connect(tab, &SplitView::currentChanged, this, [this] {
+        updateTitles();
+        applyProfile();
+    });
+    m_stack->addWidget(tab);
+    const int index = m_tabBar->addTab(QString());
+    m_tabBar->setTabData(index, QVariant::fromValue<QObject *>(tab));
+    m_tabBar->addCloseButton(index);
     m_tabBar->setCurrentIndex(index);
     selectTab(index);
     updateTabRow();
@@ -137,18 +198,55 @@ TerminalView *TerminalWindow::newTab(const QString &workDir, const QStringList &
     return view;
 }
 
+TerminalView *TerminalWindow::splitPane(Qt::Orientation direction)
+{
+    SplitView *tab = currentTab();
+    if (!tab || !current())
+        return nullptr;
+    // the new one starts where this one is, and looks like it. No fastfetch greeting: half a window is too narrow for it
+    TerminalView *view = makeView(current()->currentDir(), {QStringLiteral("/usr/bin/env"), QStringLiteral("SHELF_NO_FASTFETCH=1"), Profile::preferredShell(), QStringLiteral("-l")},
+                                  current()->profileName());
+    tab->split(view, direction);
+    updateTitles();
+    return view;
+}
+
+void TerminalWindow::closePane()
+{
+    if (TerminalView *v = current())
+        ended(v);
+}
+
+void TerminalWindow::ended(TerminalView *view)
+{
+    for (int i = 0; i < m_tabBar->count(); ++i) {
+        SplitView *tab = tabAt(i);
+        const QList<TerminalView *> all = tab->views();
+        if (!all.contains(view))
+            continue;
+        if (all.size() == 1) {
+            closeTab(i);
+            return;
+        }
+        tab->take(view);
+        view->deleteLater();
+        updateTitles();
+        return;
+    }
+}
+
 void TerminalWindow::closeTab(int index)
 {
-    TerminalView *view = viewAt(index);
-    if (!view)
+    SplitView *tab = tabAt(index);
+    if (!tab)
         return;
     if (m_tabBar->count() == 1) {
         close();
         return;
     }
     m_tabBar->removeTab(index);
-    m_stack->removeWidget(view);
-    view->deleteLater();
+    m_stack->removeWidget(tab);
+    tab->deleteLater();
     selectTab(m_tabBar->currentIndex());
     updateTabRow();
     updateTitles();
@@ -156,9 +254,11 @@ void TerminalWindow::closeTab(int index)
 
 void TerminalWindow::selectTab(int index)
 {
-    if (TerminalView *v = viewAt(index)) {
-        m_stack->setCurrentWidget(v);
-        v->setFocus();
+    if (SplitView *t = tabAt(index)) {
+        m_stack->setCurrentWidget(t);
+        if (t->current())
+            t->current()->setFocus();
+        applyProfile();
     }
     updateTitles();
 }
@@ -171,8 +271,8 @@ void TerminalWindow::updateTabRow()
 void TerminalWindow::updateTitles()
 {
     for (int i = 0; i < m_tabBar->count(); ++i)
-        if (TerminalView *v = viewAt(i))
-            m_tabBar->setTabText(i, v->tabTitle());
+        if (SplitView *t = tabAt(i); t && t->current())
+            m_tabBar->setTabText(i, t->current()->tabTitle());
     if (TerminalView *v = current())
         setWindowTitle(v->fullTitle());
 }
@@ -180,19 +280,23 @@ void TerminalWindow::updateTitles()
 void TerminalWindow::applyProfile()
 {
     Profile *p = Profile::instance();
+    const TermProfile look = p->profile(current() ? current()->profileName() : QString());
     QPalette pal = palette();
-    pal.setColor(QPalette::Window, p->background());
-    pal.setColor(QPalette::WindowText, p->label());
-    pal.setColor(QPalette::Base, p->background());
-    pal.setColor(QPalette::Text, p->label());
+    pal.setColor(QPalette::Window, look.background);
+    pal.setColor(QPalette::WindowText, look.text);
+    pal.setColor(QPalette::Base, look.background);
+    pal.setColor(QPalette::Text, look.text);
     setPalette(pal);
     QPalette plusPal = pal;
     plusPal.setColor(QPalette::Window, p->inactiveTab());
     m_plus->setPalette(plusPal);
     m_tabBar->applyProfile();
     for (int i = 0; i < m_tabBar->count(); ++i)
-        if (TerminalView *v = viewAt(i))
-            v->applyProfile();
+        if (SplitView *t = tabAt(i))
+            for (TerminalView *v : t->views())
+                v->applyProfile();
+    shelfui::setDarkTheme(p->dark());
+    fillProfileMenus();
     update();
 }
 
@@ -203,7 +307,7 @@ void TerminalWindow::sizeToGrid(int columns, int lines)
         return;
     // Estimate from Konsole's cell size (the view's sizeHint() is not reliable before it is shown), then
     // correct once the terminal has laid itself out and reports its real grid.
-    const QSize cell = Profile::cellSize(Profile::instance()->terminalFont());
+    const QSize cell = Profile::cellSize(Profile::terminalFont(Profile::instance()->profile(v->profileName())));
     const QSize chrome = v->chromeSize();
     const int tabs = m_tabRow->isVisibleTo(this) ? m_tabRow->sizeHint().height() : 0;
     resize(columns * cell.width() + chrome.width(), lines * cell.height() + chrome.height() + tabs);

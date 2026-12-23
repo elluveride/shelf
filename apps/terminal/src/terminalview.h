@@ -16,7 +16,7 @@ class TerminalView : public QWidget
     Q_OBJECT
 public:
     // command empty = the user's shell (fish preferred). workDir empty = home.
-    TerminalView(const QString &workDir, const QStringList &command, QWidget *parent = nullptr);
+    TerminalView(const QString &workDir, const QStringList &command, const QString &profile = {}, QWidget *parent = nullptr);
     ~TerminalView() override;
 
     bool isValid() const { return m_part; }
@@ -25,6 +25,8 @@ public:
     QString fullTitle() const;       // "tanner — fish — 80×24"
     QSize grid() const { return m_grid; }
     void applyProfile();
+    QString profileName() const { return m_profile; }        // empty = the default one, whichever that is
+    void setProfile(const QString &name) { m_profile = name; applyProfile(); }
     QSize chromeSize() const;        // pixels around the character grid (margins, scroll bar)
     QSize displayDelta(int columns, int lines) const;   // size change that gives the display this grid
 
@@ -63,6 +65,7 @@ private:
     TerminalInterface *m_term = nullptr;
     QTimer m_poll;
     QTimer m_soon;
+    QString m_profile, m_applied;
     QString m_dirName;
     QString m_process;
     QSize m_grid;

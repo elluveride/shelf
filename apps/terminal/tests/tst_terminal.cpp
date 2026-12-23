@@ -1,0 +1,171 @@
+// Profiles (kept in terminal.conf, applied to running terminals) and split panes, with real shells in Konsole's part.
+#include "profile.h"
+#include "settingswindow.h"
+#include "splitview.h"
+#include "terminalview.h"
+#include "terminalwindow.h"
+
+#include <QAction>
+#include <QDir>
+#include <QFile>
+#include <QListWidget>
+#include <QPointer>
+#include <QSpinBox>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QtTest>
+
+using namespace Qt::StringLiterals;
+
+class TerminalTest : public QObject
+{
+    Q_OBJECT
+    QTemporaryDir m_dir{QDir::currentPath() + u"/terminal-XXXXXX"_s};
+    static QAction *action(TerminalWindow *w, const QString &text)
+    {
+        for (QAction *a : w->findChildren<QAction *>()) if (a->text() == text) return a;
+        return nullptr;
+    }
+
+private Q_SLOTS:
+    void initTestCase()
+    {
+        for (const char *v : {"HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"}) {
+            const QString d = m_dir.path() + u'/' + QString::fromLatin1(v);
+            QDir().mkpath(d);
+            qputenv(v, QFile::encodeName(d));
+        }
+        qputenv("SHELF_TERMINAL_APPEARANCE", "dark");
+        QApplication::setQuitOnLastWindowClosed(false);
+    }
+
+    void builtInProfiles()
+    {
+        Profile *p = Profile::instance();
+        QCOMPARE(p->defaultName(), u"Basic"_s);
+        QCOMPARE(p->profiles().size(), 9);
+        QCOMPARE(p->profile(u"Homebrew"_s).background, QColor(Qt::black));
+        QCOMPARE(p->profile(u"no such"_s).name, u"Basic"_s);
+        QVERIFY(p->profile({}).background.isValid());
+        const QString basic = p->konsoleProfile(u"Basic"_s), grass = p->konsoleProfile(u"Grass"_s);
+        QVERIFY(basic != grass && QFile::exists(basic) && QFile::exists(grass));
+        QCOMPARE(p->konsoleProfile(u"Grass"_s), grass);
+    }
+    void ownProfilesAreKept()
+    {
+        Profile *p = Profile::instance();
+        QSignalSpy changed(p, &Profile::changed);
+        TermProfile mine = p->profile(u"Ocean"_s);
+        mine.name = p->unusedName(u"Ocean"_s);
+        QCOMPARE(mine.name, u"Ocean 2"_s);
+        mine.builtIn = false;
+        mine.size = 15;
+        mine.background = QColor(1, 2, 3);
+        const QString ocean = p->konsoleProfile(u"Ocean"_s);
+        p->save(mine);
+        p->setDefault(mine.name);
+        QCOMPARE(changed.size(), 2);
+        QVERIFY(p->konsoleProfile(mine.name) != ocean);
+        QCOMPARE(p->konsoleProfile({}), p->konsoleProfile(mine.name));
+        QSettings file(qEnvironmentVariable("XDG_CONFIG_HOME") + u"/shelf/terminal.conf"_s, QSettings::IniFormat);
+        QCOMPARE(file.value(u"default"_s).toString(), mine.name);
+        QCOMPARE(file.value(u"profiles/1/background"_s).toString(), u"#010203"_s);
+        // a changed built-in one comes back as it was
+        TermProfile grass = p->profile(u"Grass"_s);
+        grass.size = 20;
+        p->save(grass);
+        QCOMPARE(p->profile(u"Grass"_s).size, 20);
+        QVERIFY(p->profile(u"Grass"_s).builtIn);
+        p->remove(u"Grass"_s);
+        QCOMPARE(p->profile(u"Grass"_s).size, 11);
+        p->remove(mine.name);
+        QCOMPARE(p->defaultName(), u"Basic"_s);
+        QCOMPARE(p->profiles().size(), 9);
+    }
+    void splitPanes()
+    {
+        QPointer<TerminalWindow> w = TerminalWindow::open(m_dir.path(), {u"/bin/sh"_s});
+        if (!w->current() || !w->current()->isValid()) QSKIP("no konsolepart");
+        QVERIFY(QTest::qWaitForWindowExposed(w));
+        TerminalView *a = w->current();
+        TerminalView *b = w->splitPane(Qt::Horizontal);
+        QCOMPARE(w->current(), b);
+        TerminalView *c = w->splitPane(Qt::Vertical);               // b above c, both right of a
+        SplitView *tab = w->currentTab();
+        QCOMPARE(tab->views(), (QList<TerminalView *>{a, b, c}));
+        QTRY_VERIFY(a->width() > 100 && qAbs(a->width() - b->width()) < 12);
+        QVERIFY(qAbs(b->height() - c->height()) < 12);
+        QCOMPARE(b->width(), c->width());
+        QVERIFY(a->height() > b->height() + c->height() - 2);
+        tab->step(1);
+        QCOMPARE(w->current(), a);
+        tab->step(-1);
+        QCOMPARE(w->current(), c);
+        tab->setCurrent(b);
+        QPointer<TerminalView> gone = b;
+        action(w, u"Close"_s)->trigger();
+        QTRY_VERIFY(!gone);
+        QCOMPARE(tab->views(), (QList<TerminalView *>{a, c}));
+        QTRY_VERIFY(qAbs(c->height() - a->height()) < 3);           // it got the room
+        TerminalView *d = w->splitPane(Qt::Vertical);
+        QCOMPARE(tab->views().size(), 3);
+        action(w, u"New Tab"_s)->trigger();
+        QCOMPARE(w->tabCount(), 2);
+        QVERIFY(w->currentTab() != tab);
+        action(w, u"Close"_s)->trigger();                           // the only terminal: the tab goes
+        QTRY_COMPARE(w->tabCount(), 1);
+        QCOMPARE(w->currentTab(), tab);
+        Q_UNUSED(d)
+        while (tab->views().size() > 1) action(w, u"Close"_s)->trigger();
+        QVERIFY(w->isVisible());
+        action(w, u"Close"_s)->trigger();
+        QTRY_VERIFY(!w);
+    }
+    void shellEndsInOnePane()
+    {
+        QPointer<TerminalWindow> w = TerminalWindow::open(m_dir.path(), {u"/bin/sh"_s, u"-c"_s, u"sleep 1"_s});
+        if (!w->current() || !w->current()->isValid()) QSKIP("no konsolepart");
+        QPointer<TerminalView> a = w->current();
+        TerminalView *b = w->splitPane(Qt::Horizontal);
+        QTRY_VERIFY_WITH_TIMEOUT(!a, 8000);
+        QVERIFY(w && w->isVisible());
+        QCOMPARE(w->currentTab()->views(), QList<TerminalView *>{b});
+        w->close();
+    }
+    void profileOfOnePane()
+    {
+        QPointer<TerminalWindow> w = TerminalWindow::open(m_dir.path(), {u"/bin/sh"_s}, u"Novel"_s);
+        if (!w->current() || !w->current()->isValid()) QSKIP("no konsolepart");
+        QCOMPARE(w->palette().color(QPalette::Window), QColor(0xdf, 0xdb, 0xc3));
+        TerminalView *a = w->current();
+        TerminalView *b = w->splitPane(Qt::Horizontal);
+        QCOMPARE(b->profileName(), u"Novel"_s);                     // like the one it came from
+        b->setProfile(u"Pro"_s);
+        QCOMPARE(a->profileName(), u"Novel"_s);
+        w->close();
+    }
+    void settings()
+    {
+        SettingsWindow s;
+        s.show();
+        auto *list = s.findChild<QListWidget *>(u"profiles"_s);
+        QCOMPARE(list->count(), 9);
+        list->setCurrentRow(2);                                     // Homebrew
+        s.findChild<QAbstractButton *>(u"add"_s)->click();
+        QCOMPARE(list->count(), 10);
+        QCOMPARE(list->currentItem()->text(), u"Homebrew copy"_s);
+        s.findChild<QSpinBox *>(u"size"_s)->setValue(18);
+        QCOMPARE(Profile::instance()->profile(u"Homebrew copy"_s).size, 18);
+        QCOMPARE(Profile::instance()->profile(u"Homebrew"_s).size, 11);
+        list->currentItem()->setText(u"Night"_s);
+        QCOMPARE(list->currentItem()->text(), u"Night"_s);
+        s.findChild<QAbstractButton *>(u"default"_s)->click();
+        QCOMPARE(Profile::instance()->defaultName(), u"Night"_s);
+        s.findChild<QAbstractButton *>(u"remove"_s)->click();
+        QCOMPARE(list->count(), 9);
+        QCOMPARE(Profile::instance()->defaultName(), u"Basic"_s);
+    }
+};
+
+QTEST_MAIN(TerminalTest)
+#include "tst_terminal.moc"
