@@ -5,10 +5,6 @@
 blurEnabled=false
 contrastEnabled=false
 shelf-glassEnabled=true
-# Minimise: the macOS Genie (Settings > Desktop & Dock switches it to Scale); KWin's own two would play as well
-shelf-genieEnabled=true
-magiclampEnabled=false
-squashEnabled=false
 # Mission Control / App Exposé / Spaces are Shelf's; KWin's Overview and Window View would be KDE UI (M4 gate)
 org.shelf.missioncontrolEnabled=true
 overviewEnabled=false
