@@ -272,6 +272,7 @@ package_shelf-desktop() {
            kwin plasma-workspace kscreenlocker sddm xdg-desktop-portal-kde polkit-kde-agent
            networkmanager-qt bluez-qt pulseaudio-qt powerdevil kscreen baloo kio-extras
            flatpak poppler-qt6 libheif keyd ddcutil kvantum mesa
-           qt6-multimedia qt6-webengine syntax-highlighting kservice)
+           qt6-multimedia qt6-webengine syntax-highlighting kservice
+           appmenu-gtk-module libdbusmenu-gtk3)   # GTK 3 apps export their menu bar to the global menu (Wayland)
   _assert_all_taken
 }
