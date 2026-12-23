@@ -255,6 +255,8 @@ private:
         std::unique_ptr<GLShader> shader;
         int mvpMatrixLocation = -1;
         int noiseTextureSizeLocation = -1;
+        int boxLocation = -1;
+        int cornerRadiusLocation = -1;
         std::unique_ptr<GLTexture> noiseTexture;
         qreal noiseTextureScale = 1.0;
         int noiseTextureStrength = 0;

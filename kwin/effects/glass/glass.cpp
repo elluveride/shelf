@@ -129,7 +129,7 @@ ShelfGlassEffect::ShelfGlassEffect()
     o.textureSizeLocation = o.shader->uniformLocation("textureSize");
     o.dimLocation = o.shader->uniformLocation("dim");
 
-    m_noisePass.shader = sm->generateShaderFromFile(ShaderTrait::MapTexture, vert,
+    m_noisePass.shader = sm->generateShaderFromFile(ShaderTrait::MapTexture, QStringLiteral(":/effects/shelf-glass/shaders/onscreen.vert"),
                                                     QStringLiteral(":/effects/shelf-glass/shaders/noise.frag"));
     if (!m_noisePass.shader) {
         qCWarning(SHELF_GLASS) << "failed to load noise shader";
@@ -137,6 +137,8 @@ ShelfGlassEffect::ShelfGlassEffect()
     }
     m_noisePass.mvpMatrixLocation = m_noisePass.shader->uniformLocation("modelViewProjectionMatrix");
     m_noisePass.noiseTextureSizeLocation = m_noisePass.shader->uniformLocation("noiseTextureSize");
+    m_noisePass.boxLocation = m_noisePass.shader->uniformLocation("box");
+    m_noisePass.cornerRadiusLocation = m_noisePass.shader->uniformLocation("cornerRadius");
 
     // Same strength table as KWin's blur: {minOffset, maxOffset, expandSize} per downsample level.
     m_blurOffsets = {{1.0, 2.0, 10}, {2.0, 3.0, 20}, {2.0, 5.0, 50}, {3.0, 8.0, 150}};
@@ -1308,6 +1310,26 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         GLFramebuffer::popFramebuffer(); // back to the render target
     }
 
+    // Draws every tile with its rounded box set. Each pass that touches the screen goes through this: the grain once drew
+    // the plain rects and left a speckled square around every rounded corner.
+    auto drawTiles = [&](GLShader *shader, int boxLocation, int cornerRadiusLocation) {
+        int first = 6;
+        for (qsizetype t = 0; t < tiles.size(); ++t) {
+            const int count = int(tileShapes[t].size()) * 6;
+            if (count == 0)
+                continue;
+            const RectF nativeBox = tiles[t].scaled(viewport.scale()).rounded().translated(-scaledBackgroundRect.topLeft());
+            const qreal zoom = tileRadii[t] < 0 ? -tileRadii[t] - 1 : 1;   // -1 - zoom: window radius times zoom
+            const BorderRadius nativeRadius = (tileRadii[t] < 0 ? w->window()->borderRadius().scaled(zoom) : BorderRadius(tileRadii[t]))
+                                                  .scaled(viewport.scale()).rounded();
+            shader->setUniform(boxLocation, QVector4D(nativeBox.horizontalCenter(), nativeBox.verticalCenter(),
+                                                      nativeBox.width() * 0.5, nativeBox.height() * 0.5));
+            shader->setUniform(cornerRadiusLocation, nativeRadius.toVector());
+            vbo->draw(GL_TRIANGLES, first, count);
+            first += count;
+        }
+    };
+
     timerMark(2);
     // On-screen: final upsample + saturation + SDF shape mask + edge lens (Shelf surfaces, Full quality only)
     {
@@ -1333,21 +1355,7 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         read->colorAttachment()->bind();
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-        int first = 6;
-        for (qsizetype t = 0; t < tiles.size(); ++t) {
-            const int count = int(tileShapes[t].size()) * 6;
-            if (count == 0)
-                continue;
-            const RectF nativeBox = tiles[t].scaled(viewport.scale()).rounded().translated(-scaledBackgroundRect.topLeft());
-            const qreal zoom = tileRadii[t] < 0 ? -tileRadii[t] - 1 : 1;   // -1 - zoom: window radius times zoom
-            const BorderRadius nativeRadius = (tileRadii[t] < 0 ? w->window()->borderRadius().scaled(zoom) : BorderRadius(tileRadii[t]))
-                                                  .scaled(viewport.scale()).rounded();
-            o.shader->setUniform(o.boxLocation, QVector4D(nativeBox.horizontalCenter(), nativeBox.verticalCenter(),
-                                                          nativeBox.width() * 0.5, nativeBox.height() * 0.5));
-            o.shader->setUniform(o.cornerRadiusLocation, nativeRadius.toVector());
-            vbo->draw(GL_TRIANGLES, first, count);
-            first += count;
-        }
+        drawTiles(o.shader.get(), o.boxLocation, o.cornerRadiusLocation);
         glDisable(GL_BLEND);
         ShaderManager::instance()->popShader();
     }
@@ -1364,7 +1372,7 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
             m_noisePass.shader->setUniform(m_noisePass.mvpMatrixLocation, projection);
             m_noisePass.shader->setUniform(m_noisePass.noiseTextureSizeLocation, QVector2D(noise->width(), noise->height()));
             noise->bind();
-            vbo->draw(GL_TRIANGLES, 6, vertexCount);
+            drawTiles(m_noisePass.shader.get(), m_noisePass.boxLocation, m_noisePass.cornerRadiusLocation);
             ShaderManager::instance()->popShader();
             glDisable(GL_BLEND);
         }
