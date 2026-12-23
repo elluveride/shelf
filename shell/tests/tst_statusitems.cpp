@@ -117,7 +117,7 @@ private Q_SLOTS:
         const bool came = arrived.size() > early || arrived.wait(4000);
         const qsizetype rows = s.menuItems(0).size();
         tell(u"menu-off"_s);
-        s.menuItems(0);
+        const bool stale = !s.openMenu(key).isEmpty();
         QTest::qWait(300);
         tell(u"menu-on"_s);
         const bool back = QTest::qWaitFor([&] { return s.openMenu(key).size() == 3; }, 4000);
@@ -129,6 +129,7 @@ private Q_SLOTS:
         QCOMPARE(early, 0);
         QVERIFY(came);
         QCOMPARE(rows, 3);
+        QVERIFY(!stale);
         QVERIFY(back);
         QCOMPARE(warnings, 0);
     }

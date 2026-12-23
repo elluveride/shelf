@@ -276,8 +276,10 @@ QVariantList StatusItems::openMenu(const QString &key)
     m_open = key;
     m_menu->setAddress(i->service, i->menu);
     const QVariantList rows = m_menu->items(0);
-    if (rows.isEmpty())
+    if (rows.isEmpty() || !m_menu->answered()) {   // rows of a menu that has gone would do nothing when clicked
         refresh(key);   // maybe the app exports it somewhere else by now; menuArrived() follows
+        return {};
+    }
     return rows;
 }
 

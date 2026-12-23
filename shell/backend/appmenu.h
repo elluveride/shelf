@@ -31,6 +31,7 @@ public:
     explicit AppMenu(QObject *parent = nullptr);
     static AppMenu *create(QQmlEngine *, QJSEngine *);
 
+    bool answered() const { return m_answered; }   // did the app answer the last items()
     bool valid() const { return !m_service.isEmpty() && !m_root.children.isEmpty(); }
     QVariantList topLevel() const;
 
@@ -66,7 +67,7 @@ private:
     QString m_service, m_path;
     QTimer m_timer;           // the one pending look at the menu
     int m_failures = 0;       // in a row; the address can arrive before the app registers the object
-    bool m_gone = false, m_warned = false;
+    bool m_gone = false, m_warned = false, m_answered = false;
     DBusMenuLayoutItem m_root;
 };
 

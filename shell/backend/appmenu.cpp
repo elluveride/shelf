@@ -283,7 +283,8 @@ QVariantList AppMenu::items(int id)
     // AboutToShow returns needUpdate; refresh the subtree either way (cheap, and apps lie).
     Q_UNUSED(r)
     DBusMenuLayoutItem sub;
-    if (fetch(id, &sub)) {
+    m_answered = fetch(id, &sub);
+    if (m_answered) {
         if (DBusMenuLayoutItem *node = find(m_root, id))
             node->children = sub.children;
         else if (id == 0)

@@ -49,8 +49,10 @@ Window {
         else {
             const rows = rootItems(menu)
             // another app's menu that isn't on the bus yet: nothing to draw until it arrives, and not for long
-            panels = statusMenu && !rows.length ? [] : [rootPanel(rows)]
-            if (statusMenu && !rows.length) lateMenu.restart()
+            // (asks `menu`: the statusMenu binding is a step behind here)
+            const late = menu.startsWith("status:") && !rows.length
+            panels = late ? [] : [rootPanel(rows)]
+            if (late) lateMenu.restart()
         }
     }
     function rootPanel(rows) { return { items: rows, x: ShellState.menuX - Tokens.menuLeftOfTitle, y: Tokens.menuTop - Tokens.menuBarHeight, current: -1 } }
