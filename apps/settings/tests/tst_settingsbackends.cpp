@@ -14,6 +14,7 @@
 #include "kdeconfig.h"
 #include "privacy.h"
 #include "spotlightindex.h"
+#include "systempanes.h"
 #include "users.h"
 
 #include <QDBusConnection>
@@ -659,6 +660,92 @@ private Q_SLOTS:
         QCOMPARE(w.titlebarDoubleClick(), u"none"_s);
         w.setTitlebarDoubleClick(u"shade"_s);   // not offered
         QCOMPARE(w.titlebarDoubleClick(), u"none"_s);
+    }
+
+    void loginItems()
+    {
+        QTemporaryDir t{QDir::currentPath() + u"/shelf-login-XXXXXX"_s};
+        qputenv("XDG_DATA_HOME", t.filePath(u"data"_s).toUtf8());
+        const QString dir = t.filePath(u"autostart"_s), apps = t.filePath(u"apps"_s);
+        QDir().mkpath(apps);
+        QDir().mkpath(t.filePath(u"data"_s));
+        const auto put = [](const QString &p, const QByteArray &b) { QFile f(p); QVERIFY(f.open(QIODevice::WriteOnly)); f.write(b); };
+        const auto get = [](const QString &p) { QFile f(p); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray(); };
+        put(apps + u"/calc.desktop"_s, "[Desktop Entry]\nType=Application\nName=Calc\nExec=true\n[Desktop Action x]\nName=X\nExec=true\n");
+        LoginItems l(dir, {apps}, nullptr);
+        QVERIFY(l.items().isEmpty());
+        QCOMPARE(l.apps().size(), 1);
+        QVERIFY(l.add(u"calc"_s));
+        QCOMPARE(l.items().size(), 1);
+        QVERIFY(l.apps().isEmpty());
+        QVERIFY(l.setEnabled(u"calc"_s, false));
+        QCOMPARE(l.items().at(0).toMap().value(u"enabled"_s).toBool(), false);
+        QCOMPARE(l.items().at(0).toMap().value(u"name"_s).toString(), u"Calc"_s);
+        QVERIFY(get(dir + u"/calc.desktop"_s).contains("[Desktop Action x]\nName=X\nExec=true"));   // the rest is untouched
+        QVERIFY(l.setEnabled(u"calc"_s, true));
+        QVERIFY(!get(dir + u"/calc.desktop"_s).contains("Hidden="));
+        QVERIFY(l.remove(u"calc"_s));
+        QVERIFY(l.items().isEmpty());
+        QVERIFY(QFile::exists(t.filePath(u"data/Trash/files/calc.desktop"_s)));
+        QVERIFY(QFile::exists(apps + u"/calc.desktop"_s));
+        QVERIFY(!l.remove(u"../apps/calc"_s));
+    }
+    void softwareUpdate()
+    {
+        FakeRunner r;
+        r.programs = {u"checkupdates"_s, u"pacman"_s, u"flatpak"_s};
+        r.answers[u"checkupdates --nocolor"_s] = {0, u"linux 7.3.7-1 -> 7.3.8-1\nqt6-base 6.12.1-1 -> 6.12.2-1\nold 1-1 -> 2-1 [ignored]\n"_s};
+        r.answers[u"flatpak remote-ls --updates --columns=name,version"_s] = {0, u"Zen\t1.26\n"_s};
+        SoftwareUpdate u(&r, nullptr);
+        u.check();
+        QVERIFY(u.checked() && !u.checking() && u.problem().isEmpty());
+        QCOMPARE(u.packages().size(), 2);
+        QCOMPARE(u.packages().at(0).toMap().value(u"to"_s).toString(), u"7.3.8-1"_s);
+        QCOMPARE(u.flatpaks().at(0).toMap().value(u"name"_s).toString(), u"Zen"_s);
+        r.answers[u"checkupdates --nocolor"_s] = {2, {}};   // none
+        u.check();
+        QVERIFY(u.packages().isEmpty() && u.problem().isEmpty());
+        r.answers[u"checkupdates --nocolor"_s] = {1, {}};   // no network
+        u.check();
+        QVERIFY(!u.problem().isEmpty());
+        r.programs = {u"pacman"_s};
+        r.answers[u"pacman -Qu"_s] = {1, {}};
+        u.check();
+        QVERIFY(u.problem().isEmpty());
+        for (const QString &c : std::as_const(r.calls))
+            QVERIFY(!c.contains(u"-S"_s));   // checking never installs or syncs
+    }
+    void printersSharingBoot()
+    {
+        FakeRunner r;
+        r.programs = {u"lpstat"_s, u"systemctl"_s, u"efibootmgr"_s};
+        r.answers[u"lpstat -e -d"_s] = {0, u"Office_Laser\nPhoto\nsystem default destination: Photo\n"_s};
+        Printers p(&r, nullptr);
+        p.refresh();
+        QCOMPARE(p.printers().size(), 2);
+        QCOMPARE(p.defaultPrinter(), u"Photo"_s);
+        QCOMPARE(p.printers().at(0).toMap().value(u"title"_s).toString(), u"Office Laser"_s);
+        r.answers[u"lpstat -e -d"_s] = {0, u"no system default destination\n"_s};
+        p.setDefault(u"Office_Laser"_s);
+        QVERIFY(r.calls.contains(u"lpoptions -d Office_Laser"_s));
+        QVERIFY(p.printers().isEmpty() && p.defaultPrinter().isEmpty());
+
+        r.answers[u"systemctl show --property=Id,LoadState,ActiveState smb.service sshd.service"_s] =
+            {0, u"Id=smb.service\nLoadState=not-found\nActiveState=inactive\n\nId=sshd.service\nLoadState=loaded\nActiveState=active\n"_s};
+        Sharing s(&r, nullptr);
+        s.refresh();
+        QCOMPARE(s.services().at(0).toMap().value(u"installed"_s).toBool(), false);
+        QCOMPARE(s.services().at(1).toMap().value(u"on"_s).toBool(), true);
+        r.calls.clear();
+        s.setService(u"sshd.service"_s, false);
+        QCOMPARE(r.calls.first(), u"systemctl disable --now sshd.service"_s);
+        r.calls.clear();
+        s.setService(u"dbus.service"_s, false);   // not one of ours
+        QVERIFY(r.calls.isEmpty());
+        const auto boot = Sharing::parseBoot(u"BootCurrent: 0002\nBootOrder: 0002,0000\nBoot0000* Windows Boot Manager\tHD(3)\nBoot0002* rEFInd\tHD(1)\nBoot0003  Old disk\tBBS\n"_s);
+        QCOMPARE(boot.size(), 2);
+        QCOMPARE(boot.at(1).toMap().value(u"name"_s).toString(), u"rEFInd"_s);
+        QVERIFY(boot.at(1).toMap().value(u"current"_s).toBool() && !boot.at(0).toMap().value(u"current"_s).toBool());
     }
 };
 

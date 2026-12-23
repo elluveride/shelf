@@ -82,17 +82,20 @@ int main(int argc, char *argv[])
     p.addOption(pane);
     QCommandLineOption tour(u"tour"_s, u"Smoke test: open every pane once, then quit; exit 3 on any QML warning."_s);
     p.addOption(tour);
+    p.addPositionalArgument(u"link"_s, u"x-shelf-settings://<pane>[#<setting>]"_s, u"[link]"_s);
     p.process(app);
+    const QString link = p.positionalArguments().value(0);
+    const bool asked = p.isSet(pane) || !link.isEmpty();
     const bool touring = p.isSet(tour);
     if (touring)
         s_previousHandler = qInstallMessageHandler(countWarnings);
-    const QString initialPane = p.isSet(pane) ? p.value(pane) : u"appearance"_s;
+    const QString initialPane = p.isSet(pane) ? p.value(pane) : !link.isEmpty() ? link : u"appearance"_s;
 
     auto bus = QDBusConnection::sessionBus();
     auto *service = new SettingsService(&app);
     if (!touring && bus.isConnected() && !bus.registerService(u"org.shelf.Settings"_s)) {
         auto msg = QDBusMessage::createMethodCall(u"org.shelf.Settings"_s, u"/Settings"_s, u"org.shelf.Settings"_s, u"ShowPane"_s);
-        msg << (p.isSet(pane) ? initialPane : QString());
+        msg << (asked ? initialPane : QString());
         bus.call(msg, QDBus::Block, 2000);
         return 0;
     }

@@ -6,7 +6,7 @@ var panes = [
     { id: "bluetooth", title: "Bluetooth", icon: "bluetooth", tint: "blue", section: 0, file: "BluetoothPane.qml", keywords: "devices headphones keyboard mouse pair" },
     { id: "network", title: "Network", icon: "globe", tint: "blue", section: 0, file: "NetworkPane.qml", keywords: "ethernet ip address firewall vpn internet" },
     { id: "battery", title: "Battery", icon: "battery.100", tint: "green", section: 0, file: "BatteryPane.qml", keywords: "power energy charge", needsBattery: true },
-    { id: "general", title: "General", icon: "gearshape", tint: "grey", section: 1, file: "GeneralPane.qml", hero: true, keywords: "about software update storage date time language region login items" },
+    { id: "general", title: "General", icon: "gearshape", tint: "grey", section: 1, file: "GeneralPane.qml", hero: true, keywords: "about software update sharing startup disk storage date time language region login items" },
     { id: "accessibility", title: "Accessibility", icon: "accessibility", tint: "blue", section: 1, file: "AccessibilityPane.qml", keywords: "zoom voiceover reduce motion transparency contrast pointer cursor size" },
     { id: "appearance", title: "Appearance", icon: "circle.lefthalf.filled", tint: "black", section: 1, file: "AppearancePane.qml", keywords: "dark light mode auto accent colour color theme liquid glass icon widget style highlight" },
     { id: "jarvis", title: "Jarvis", icon: "jarvis", tint: "indigo", section: 1, file: "JarvisPane.qml", keywords: "siri assistant ai claude opus api key spend cap personality ask" },
@@ -23,6 +23,7 @@ var panes = [
     { id: "users", title: "Users & Groups", icon: "person.2.fill", tint: "blue", section: 3, file: "UsersPane.qml", keywords: "account login password admin automatic" },
     { id: "keyboard", title: "Keyboard", icon: "keyboard", tint: "grey", section: 4, file: "KeyboardPane.qml", keywords: "shortcuts key repeat layout input sources typing" },
     { id: "mouse", title: "Mouse", icon: "computermouse.fill", tint: "grey", section: 4, file: "MousePane.qml", keywords: "tracking speed natural scrolling secondary click double-click pointer acceleration" },
+    { id: "printers", title: "Printers & Scanners", icon: "printer.fill", tint: "grey", section: 4, file: "PrintersPane.qml", keywords: "print scan cups queue default printer" },
     { id: "trackpad", title: "Trackpad", icon: "rectangle.and.hand.point.up.left.fill", tint: "grey", section: 4, file: "TrackpadPane.qml", keywords: "tap to click gestures tracking scrolling touchpad", needsTouchpad: true }
 ]
 
@@ -32,6 +33,10 @@ var subpanes = {
     "general/storage": { title: "Storage", file: "StoragePane.qml", parent: "general" },
     "general/datetime": { title: "Date & Time", file: "DateTimePane.qml", parent: "general" },
     "general/language": { title: "Language & Region", file: "LanguagePane.qml", parent: "general" },
+    "general/update": { title: "Software Update", file: "SoftwareUpdatePane.qml", parent: "general" },
+    "general/login": { title: "Login Items & Extensions", file: "LoginItemsPane.qml", parent: "general" },
+    "general/sharing": { title: "Sharing", file: "SharingPane.qml", parent: "general" },
+    "general/startup": { title: "Startup Disk", file: "StartupDiskPane.qml", parent: "general" },
     "wallpaper/clock": { title: "Clock Appearance", file: "ClockAppearancePane.qml", parent: "wallpaper" },
     "accessibility/display": { title: "Display", file: "AccessibilityDisplayPane.qml", parent: "accessibility" },
     "accessibility/motion": { title: "Motion", file: "AccessibilityMotionPane.qml", parent: "accessibility" },
@@ -66,22 +71,79 @@ function find(id) {
     return null
 }
 
-// Sidebar rows for a search query; gap marks the first row of a new block.
-function filter(query, hasBattery, hasTouchpad) {
+// Sidebar rows for a search query: the matching panes, then the settings inside panes (sub: true) under the pane they are
+// in. gap marks the first row of a new block.
+function filter(query, hasBattery, hasTouchpad, index) {
     var q = (query || "").trim().toLowerCase()
     var out = []
     var lastSection = -1
+    var hits = index ? settings(index, q, hasBattery, hasTouchpad, 40) : []
     for (var i = 0; i < panes.length; ++i) {
         var p = panes[i]
         if ((p.needsBattery && !hasBattery) || (p.needsTouchpad && !hasTouchpad))
             continue
-        if (q !== "" && p.title.toLowerCase().indexOf(q) < 0 && p.keywords.indexOf(q) < 0)
+        var inside = hits.filter(function (h) { return h.pane.split("/")[0] === p.id })
+        if (q !== "" && !inside.length && p.title.toLowerCase().indexOf(q) < 0 && p.keywords.indexOf(q) < 0)
             continue
-        out.push({ id: p.id, title: p.title, icon: p.icon, tint: p.tint,
-                   gap: q === "" && lastSection >= 0 && p.section !== lastSection })
+        var own = q === "" ? 0 : 10 * score(p.title, q)
+        var best = inside.reduce(function (m, h) { return Math.max(m, h.score) }, own)
+        out.push({ order: best, rows: [{ id: p.id, title: p.title, icon: p.icon, tint: p.tint, sub: false,
+                   gap: q === "" && lastSection >= 0 && p.section !== lastSection }].concat(inside.map(function (h) {
+                   return { id: h.id, title: h.label, icon: "", tint: "", sub: true, gap: false } })) })
         lastSection = p.section
     }
-    return out
+    if (q !== "")
+        out.sort(function (a, b) { return b.order - a.order })
+    return out.reduce(function (l, g) { return l.concat(g.rows) }, [])
+}
+
+// "pane#Label": a setting inside a pane (search results, deep links)
+function split(id) {
+    id = String(id).replace(/^x-shelf-settings:(\/\/)?/, "").replace(/\/$/, "")
+    var i = id.indexOf("#")
+    var label = i < 0 ? "" : id.slice(i + 1)
+    try { label = decodeURIComponent(label) } catch (e) { }   // a label with a bare % in it
+    return { pane: i < 0 ? id : id.slice(0, i), label: label }
+}
+
+// 3 = the text starts with the query, 2 = every word of the query starts a word in it, 1 = it is somewhere inside, 0 = no
+function score(text, q) {
+    text = text.toLowerCase()
+    if (text.indexOf(q) === 0) return 3
+    var words = text.split(/[^a-z0-9\u00c0-\uffff]+/)
+    if (q.split(/\s+/).every(function (p) { return words.some(function (w) { return w.indexOf(p) === 0 }) })) return 2
+    return text.indexOf(q) >= 0 ? 1 : 0
+}
+
+function shown(paneId, hasBattery, hasTouchpad) {
+    var top = paneId.split("/")[0]
+    for (var i = 0; i < panes.length; ++i)
+        if (panes[i].id === top)
+            return !(panes[i].needsBattery && !hasBattery) && !(panes[i].needsTouchpad && !hasTouchpad)
+    return false
+}
+
+// Settings (rows is SearchIndex.js's list) and sub-panes that match, best first: { id: "pane#Label", pane, label, where }
+function settings(rows, query, hasBattery, hasTouchpad, limit) {
+    var q = (query || "").trim().toLowerCase(), out = []
+    if (q.length < 2)
+        return out
+    for (var id in subpanes) {
+        var t = score(subpanes[id].title, q)
+        if (t && shown(id, hasBattery, hasTouchpad))
+            out.push({ id: id, pane: id, label: subpanes[id].title, where: find(subpanes[id].parent).title, score: 10 * t + 1 })
+    }
+    for (var i = 0; i < rows.length; ++i) {
+        var r = rows[i]
+        var s = 10 * score(r.label, q) || (score(r.words, q) >= 2 || score(r.section, q) >= 2 ? 1 : 0)
+        if (!s || !shown(r.pane, hasBattery, hasTouchpad))
+            continue
+        if (out.some(function (o) { return o.label === r.label && find(o.pane).parent === r.pane }))
+            continue   // the row that only opens a sub-pane already listed
+        out.push({ id: r.pane + "#" + r.label, pane: r.pane, label: r.label.replace(/:$/, ""), where: find(r.pane).title, score: s })
+    }
+    out.sort(function (a, b) { return b.score - a.score })
+    return out.slice(0, limit)
 }
 
 // Every pane and sub-pane id (the --tour smoke test opens each one)
