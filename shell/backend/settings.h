@@ -80,6 +80,8 @@ class ShellSettings : public QObject
     Q_PROPERTY(bool uiSounds READ uiSounds WRITE setUiSounds NOTIFY changed)
     Q_PROPERTY(bool volumeFeedback READ volumeFeedback WRITE setVolumeFeedback NOTIFY changed)
     // Settings > Desktop & Dock: running-app dots and the launch bounce
+    // Settings > Desktop & Dock > Show items: On Desktop (the files in ~/Desktop, shell/desktop/DesktopIcons.qml)
+    Q_PROPERTY(bool desktopItems READ desktopItems WRITE setDesktopItems NOTIFY changed)
     Q_PROPERTY(bool dockIndicators READ dockIndicators WRITE setDockIndicators NOTIFY changed)
     Q_PROPERTY(bool dockLaunchAnimation READ dockLaunchAnimation WRITE setDockLaunchAnimation NOTIFY changed)
     // Settings > Desktop & Dock: "bottom" (default) | "left" | "right"; auto-hide; minimized windows fold into the
@@ -198,6 +200,8 @@ public:
     static QStringList playerArguments(const QString &player, const QString &file, qreal volume, const QString &device);
 
     // ---- Dock
+    bool desktopItems() const;
+    void setDesktopItems(bool on);
     bool dockIndicators() const;
     void setDockIndicators(bool on);
     bool dockLaunchAnimation() const;

@@ -17,6 +17,7 @@ Item {
     property alias field: input
     property alias text: input.text
     signal keyPressed(var event)
+    signal micClicked()
 
     readonly property real textX: glyph ? Tokens.spotlightGlyphInset + Tokens.spotlightGlyphWidth + Tokens.spotlightGlyphTextGap
                                         : Tokens.spotlightTextInset
@@ -115,6 +116,7 @@ Item {
             visible: pill.trailing === "mic" && !input.text && pill.token === ""
             name: "mic"; pointSize: Tokens.spotlightMicSize
             color: Qt.rgba(1, 1, 1, Tokens.spotlightMicAlpha)
+            MouseArea { anchors { fill: parent; margins: -10 } onClicked: pill.micClicked() }
         }
         SFSymbol {
             anchors.centerIn: parent

@@ -95,9 +95,13 @@ public:
     void setReopenWindows(bool on) { if (on != m_reopenWindows) { m_reopenWindows = on; Q_EMIT reopenWindowsChanged(); } }
     bool trashFull() const { return m_trashFull; }
     Q_INVOKABLE void openTrash() const;
+    Q_INVOKABLE void trashFiles(const QStringList &urls);   // dropped on the Dock Trash
     Q_INVOKABLE void showForceQuit() { Q_EMIT forceQuitRequested(); }   // Apple menu > Force Quit…
     // Fallback menu items ("key:ctrl+c"): send the chord to the front app once the menu has let go of the keyboard
     Q_INVOKABLE void sendKeys(const QString &chord);
+    // Per-app Cmd keys (IDEA.md 5.10): reports the app that gets the keyboard to shelf-keyd-appd, which loads
+    // keyd/apps.conf's overrides for it. "" = the plain layout.
+    Q_INVOKABLE void setKeyboardApp(const QString &appId);
     // Runs one of KWin's global shortcuts by name (Mission Control / App Exposé live in the KWin effect)
     Q_INVOKABLE void kwinShortcut(const QString &name) const;
     // A folder/URL in Shelf's Finder (shelf-finder <url>), falling back to xdg-open (Go menu, Trash)
@@ -242,6 +246,9 @@ private:
     void watchGlass();
     void setGlassQuality(int q);
     bool m_glassOff = false;
+    QString m_keyboardApp;
+    bool m_keydAppsMissing = false;
+    int m_keydAppsErrors = 0;
     bool m_desktopRevealed = false;
     void registerShortcuts();
     bool m_spotlight = false;

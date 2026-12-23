@@ -1,0 +1,123 @@
+// Menu bar extras and Dock badges against fake apps (fake-statusitem.py) on a private bus.
+#include "launcherentries.h"
+#include "statusitems.h"
+
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QProcess>
+#include <QTest>
+
+using namespace Qt::StringLiterals;
+
+class TestStatusItems : public QObject
+{
+    Q_OBJECT
+    static bool privateBus() { return qEnvironmentVariableIntValue("SHELF_PRIVATE_BUS") == 1; }
+    static bool start(QProcess &p, const QStringList &args)
+    {
+        p.start(u"python3"_s, QStringList{QStringLiteral(SHELF_FAKE_ITEM)} + args);
+        return p.waitForStarted() && QTest::qWaitFor([&p, seen = QByteArray()]() mutable {
+            seen += p.peek(4096);
+            return seen.contains("READY");
+        }, 8000);
+    }
+
+private Q_SLOTS:
+    void addresses()
+    {
+        using P = QPair<QString, QString>;
+        QCOMPARE(StatusItems::splitAddress(u":1.5"_s), (P{u":1.5"_s, u"/StatusNotifierItem"_s}));
+        QCOMPARE(StatusItems::splitAddress(u":1.5/org/ayatana/x"_s), (P{u":1.5"_s, u"/org/ayatana/x"_s}));
+        QVERIFY(!StatusItems::keyFor(u":1.5"_s, u"/a/b"_s).contains(u'/'));
+    }
+
+    void templates()
+    {
+        QImage flat(8, 8, QImage::Format_ARGB32);
+        flat.fill(qRgba(20, 20, 20, 255));
+        flat.setPixel(0, 0, 0);
+        const QImage t = StatusItems::templated(flat, QColor(255, 255, 255));
+        QCOMPARE(t.pixel(4, 4), qRgba(255, 255, 255, 255));   // black art turns into the bar's ink
+        QCOMPARE(qAlpha(t.pixel(0, 0)), 0);
+        QImage art(8, 8, QImage::Format_ARGB32);
+        art.fill(qRgb(88, 101, 242));
+        for (int y = 0; y < 8; ++y)
+            for (int x = 0; x < 4; ++x)
+                art.setPixel(x, y, qRgb(255, 255, 255));
+        const QImage g = StatusItems::templated(art, QColor(255, 255, 255));
+        QCOMPARE(qRed(g.pixel(6, 2)), qBlue(g.pixel(6, 2)));   // grey, and the two parts still differ
+        QVERIFY(qRed(g.pixel(1, 2)) - qRed(g.pixel(6, 2)) > 60);
+    }
+
+    void itemsFromTheWatcher()
+    {
+        if (!privateBus())
+            QSKIP("needs dbus-run-session");
+        QProcess app;
+        QVERIFY(start(app, {u"--watcher"_s, u"--item"_s, u"Chat:colour"_s, u"--item"_s, u"Sync"_s}));
+        StatusItems s;
+        QTRY_COMPARE(s.items().size(), 2);
+        const QVariantMap chat = s.items().first().toMap();
+        const QString key = chat.value(u"key"_s).toString();
+        QCOMPARE(chat.value(u"title"_s).toString(), u"Chat"_s);
+        QVERIFY(chat.value(u"hasMenu"_s).toBool());
+        QCOMPARE(s.iconFor(key).size(), QSize(32, 32));
+        // network byte order: the disc's side is blue, not red
+        QVERIFY(qBlue(s.iconFor(key).pixel(4, 16)) > qRed(s.iconFor(key).pixel(4, 16)));
+
+        const QVariantList menu = s.openMenu(key);
+        QCOMPARE(menu.size(), 3);
+        QCOMPARE(menu.first().toMap().value(u"text"_s).toString(), u"Open Chat"_s);
+        s.activateMenu(1);
+        s.activate(key, 1, 2);
+        QByteArray log;
+        QTRY_VERIFY((log += app.readAll(), log.contains("CALL Chat menu 1 clicked") && log.contains("CALL Chat Activate")));
+        QVERIFY(log.contains("CALL watcher RegisterStatusNotifierHost"));
+
+        // hidden while passive, marked while it wants attention
+        const auto status = [&](const QString &v) {
+            const auto names = QDBusConnection::sessionBus().call(QDBusMessage::createMethodCall(u"org.freedesktop.DBus"_s, u"/"_s, u"org.freedesktop.DBus"_s, u"GetNameOwner"_s)
+                                                                  << u"org.kde.StatusNotifierWatcher"_s).arguments();
+            QDBusConnection::sessionBus().call(QDBusMessage::createMethodCall(names.value(0).toString(), u"/item0"_s, u"org.kde.StatusNotifierItem"_s, u"SetStatus"_s) << v);
+        };
+        status(u"Passive"_s);
+        QTRY_COMPARE(s.items().size(), 1);
+        status(u"NeedsAttention"_s);
+        QTRY_VERIFY(s.items().first().toMap().value(u"attention"_s).toBool());
+
+        app.kill();   // a crash takes its items with it
+        QTRY_VERIFY(s.items().isEmpty());
+    }
+
+    void badgeState()
+    {
+        QCOMPARE(LauncherEntries::idFromUri(u"application://org.mozilla.firefox.desktop"_s), u"org.mozilla.firefox"_s);
+        LauncherEntries e;
+        e.apply(u":1.7"_s, u"application://a.desktop"_s, {{u"count"_s, 3}, {u"count-visible"_s, true}});
+        QCOMPARE(e.badge(u"a"_s), u"3"_s);
+        QCOMPARE(e.progress(u"a"_s), -1.0);
+        const int rev = e.revision();
+        e.apply(u":1.7"_s, u"application://a.desktop"_s, {{u"count"_s, 3}});
+        QCOMPARE(e.revision(), rev);   // nothing changed
+        e.apply(u":1.7"_s, u"application://a.desktop"_s, {{u"progress"_s, 0.4}, {u"progress-visible"_s, true}, {u"count"_s, 250}});
+        QCOMPARE(e.badge(u"a"_s), u"99+"_s);
+        QCOMPARE(e.progress(u"a"_s), 0.4);
+        e.forget(u":1.7"_s);
+        QVERIFY(e.badge(u"a"_s).isEmpty());
+    }
+
+    void badgeFromTheBus()
+    {
+        if (!privateBus())
+            QSKIP("needs dbus-run-session");
+        LauncherEntries e;
+        QProcess app;
+        QVERIFY(start(app, {u"--badge"_s, u"org.mozilla.firefox:2:0.5"_s}));
+        QTRY_COMPARE(e.badge(u"org.mozilla.firefox"_s), u"2"_s);
+        app.kill();
+        QTRY_VERIFY(e.badge(u"org.mozilla.firefox"_s).isEmpty());
+    }
+};
+
+QTEST_MAIN(TestStatusItems)
+#include "tst_statusitems.moc"

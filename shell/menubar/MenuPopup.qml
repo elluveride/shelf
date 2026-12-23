@@ -56,7 +56,9 @@ Window {
         }
     }
 
+    readonly property bool statusMenu: menu.startsWith("status:")   // another app's menu bar extra (StatusItems)
     function rootItems(m) {
+        if (m.startsWith("status:")) return StatusItems.openMenu(m.slice(7))
         if (m.startsWith("dbus:")) {
             const id = parseInt(m.slice(5))
             const top = AppMenu.topLevel.find((t) => t.id === id)
@@ -77,7 +79,9 @@ Window {
         }
         return { apps: apps, docs: RecentItems.documents(n) }
     }
-    function childItems(it) { return it.dbus ? AppMenu.items(it.id) : (it.children || []) }
+    function childItems(it) {
+        return !it.dbus ? (it.children || []) : statusMenu ? StatusItems.menuItems(it.id) : AppMenu.items(it.id)
+    }
 
     function syncBlur() {
         const rects = []
@@ -110,8 +114,9 @@ Window {
         if (level < 0) return
         const it = panels[level].items[i]
         if (!it || it.separator || it.disabled || it.search || it.submenu) return
+        const status = statusMenu
         ShellState.openMenu = ""
-        if (it.dbus) { AppMenu.activate(it.id); return }
+        if (it.dbus) { if (status) StatusItems.activateMenu(it.id); else AppMenu.activate(it.id); return }
         if (!it.action) return
         const arg = it.action.slice(it.action.indexOf(":") + 1)
         if (it.action.startsWith("stack:")) {   // stack:<id>:<sort|display|view|open>:<value>
@@ -135,6 +140,8 @@ Window {
         else if (it.action.startsWith("widget-remove:")) WidgetsModel.remove(parseInt(arg))
         else if (it.action.startsWith("widgets-edit:")) WidgetsModel.openEditor(arg)
         else if (it.action.startsWith("launch:")) AppsModel.launch(arg)
+        else if (it.action.startsWith("settings:")) AppsModel.launch("org.shelf.settings", ["--pane", arg])
+        else if (it.action.startsWith("desk:")) DesktopFiles.menuAction(arg)   // the desktop's icons
         else if (it.action.startsWith("openfile:")) Qt.openUrlExternally(arg)   // Recent Items documents
         else if (it.action === "recent:clear") RecentItems.clear()
         else if (it.action.startsWith("login-on:")) AppsModel.setOpenAtLogin(arg, true)

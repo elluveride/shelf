@@ -152,10 +152,10 @@ Column {
 
     SectionHeader { text: qsTr("Desktop & Stage Manager") }
     Group {
-        TipRow {
+        SettingRow {
             label: qsTr("Show items")
-            reason: qsTr("Shelf's desktop shows widgets, not files.")
-            PopupButton { value: qsTr("On Desktop") }
+            detail: qsTr("On Desktop")
+            Switch { checked: ShellSettings.desktopItems; onToggled: (v) => ShellSettings.desktopItems = v }
         }
         SettingRow {
             alignTop: true

@@ -9,7 +9,7 @@ arch=(x86_64)
 url="https://example.invalid/shelf"   # private
 license=(custom:private)
 makedepends=(cmake extra-cmake-modules ninja python python-pillow qt6-base qt6-declarative qt6-tools qt6-svg qt6-wayland qt6-shadertools
-             plasma-wayland-protocols layer-shell-qt kwin kdecoration kglobalaccel kwindowsystem libkscreen vulkan-headers
+             plasma-wayland-protocols layer-shell-qt kwin kdecoration kglobalaccel kwindowsystem kguiaddons libkscreen vulkan-headers
              kparts konsole kio solid karchive python-fonttools
              poppler-qt6 qt6-multimedia qt6-webengine syntax-highlighting kservice polkit-qt6
              flatpak)   # optional features some apps compile in (flatpak: shelf-appstore is skipped without libflatpak)
@@ -62,7 +62,7 @@ package_shelfkit() {
 
 package_shelf-shell() {
   pkgdesc="Shelf shell: menu bar, Dock, Spotlight, Control Center, notifications"
-  depends=(shelfkit layer-shell-qt kwin qt6-wayland kglobalaccel kwindowsystem libkscreen kconfig)
+  depends=(shelfkit layer-shell-qt kwin qt6-wayland kglobalaccel kwindowsystem kguiaddons libkscreen kconfig)
   optdepends=('networkmanager: Wi-Fi status and toggle' 'bluez-utils: Bluetooth toggle'
               'wireplumber: volume (wpctl)' 'brightnessctl: built-in display brightness'
               'pipewire: sounds (pw-play)' 'plasma-integration: global menu export for Qt apps')
@@ -97,7 +97,7 @@ package_shelf-kwin() {
   _install_component
   _take /usr/lib/qt6/plugins/kwin/effects/plugins/shelf-glass.so /usr/lib/qt6/plugins/kwin/effects/plugins/shelf-genie.so /usr/lib/qt6/plugins/org.kde.kdecoration3/org.shelf.decoration.so \
         /usr/share/licenses/shelf-kwin/LICENSE.springboard \
-        /usr/share/kwin/effects/org.shelf.missioncontrol
+        /usr/share/kwin/effects/org.shelf.missioncontrol /usr/share/kwin/outline/shelf
   install -Dm644 "$_src/packaging/arch/shelf/shelf-kwin-rebuild.hook" "$pkgdir/usr/share/libalpm/hooks/shelf-kwin-rebuild.hook"
 }
 
@@ -268,7 +268,11 @@ package_shelf-tools() {
 
 package_shelf-keyd() {
   pkgdesc="Shelf Cmd-key semantics for keyd"
-  depends=(keyd)
+  depends=(keyd qt6-base)   # qt6-base: shelf-keyd-appd (per-app Cmd keys)
+  _install_component
+  # D-Bus activated, so nothing has to be enabled
+  _take /usr/lib/shelf/shelf-keyd-appd /usr/lib/systemd/system/shelf-keyd-appd.service \
+        /usr/share/dbus-1/system.d/org.shelf.KeydApps1.conf /usr/share/dbus-1/system-services/org.shelf.KeydApps1.service
   install -Dm644 "$_src/keyd/base.conf" "$pkgdir/usr/share/shelf/keyd/base.conf"
   install -Dm644 "$_src/keyd/mac-layout.conf" "$pkgdir/usr/share/shelf/keyd/mac-layout.conf"
   install -Dm644 "$_src/keyd/base.conf" "$pkgdir/usr/share/keyd/shelf/base.conf"   # mac-layout.conf's include target

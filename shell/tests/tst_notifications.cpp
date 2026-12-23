@@ -145,6 +145,27 @@ private Q_SLOTS:
         m.clearAll();
         QCOMPARE(m.groups().size(), 0);
     }
+
+    void inlineReply()
+    {
+        NotificationsModel m(false, nullptr);
+        QSignalSpy replied(&m, &NotificationsModel::replied);
+        const QStringList actions{QStringLiteral("inline-reply"), QStringLiteral("Reply")};
+        const uint a = m.notify(QStringLiteral("Chat"), 0, QString(), QStringLiteral("Sam"), QStringLiteral("Practice at 6?"), actions,
+                                {{QStringLiteral("x-kde-reply-placeholder-text"), QStringLiteral("Message Sam")}}, -1);
+        QCOMPARE(m.data(m.index(0), NotificationsModel::ReplyPlaceholderRole).toString(), QStringLiteral("Message Sam"));
+        QVERIFY(!m.reply(a, QStringLiteral("  ")));   // nothing typed: nothing sent
+        QCOMPARE(replied.count(), 0);
+        QVERIFY(m.reply(a, QStringLiteral("On my way")));
+        QCOMPARE(replied.count(), 1);
+        QCOMPARE(replied[0][0].toUInt(), a);
+        QCOMPARE(replied[0][1].toString(), QStringLiteral("On my way"));
+        const uint b = m.notify(QStringLiteral("Chat"), 0, QString(), QStringLiteral("Sam"), QString(), actions,
+                                {{QStringLiteral("resident"), true}}, -1);
+        QVERIFY(!m.reply(b, QStringLiteral("ok")));   // resident: stays
+        QCOMPARE(replied.count(), 2);
+        QVERIFY(!m.reply(9999, QStringLiteral("ok")));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestNotifications)

@@ -37,6 +37,7 @@
 #include "backend/shellstate.h"
 #include "backend/widgets.h"
 #include "backend/windowthumbs.h"
+#include "backend/statusitems.h"
 #include "providers.h"
 
 using namespace Qt::StringLiterals;
@@ -310,6 +311,7 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     ShelfKit::registerImageProviders(&engine);
     engine.addImageProvider(u"windowthumb"_s, new WindowThumbProvider);   // Dock minimized-window tiles
+    engine.addImageProvider(u"statusitem"_s, new StatusItemIconProvider);   // other apps' menu bar extras
     auto *cfg = new LayerConfigurator(p.isSet(windowed), &app);
     engine.rootContext()->setContextProperty(u"LayerShell"_s, cfg);
     engine.rootContext()->setContextProperty(u"shellWindowed"_s, p.isSet(windowed));

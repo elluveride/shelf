@@ -26,6 +26,13 @@ Window {
         visible = Qt.binding(() => (NotificationsModel.bannerCount > 0 || win.leaving > 0) && !ShellState.notificationCenterOpen)
     }
     property int leaving: 0   // banners still sliding out
+    // a banner's reply field has the keyboard while it is open; the front window gets it back afterwards
+    property int replying: 0
+    onReplyingChanged: {
+        LayerShell.setKeyboard(win, replying > 0 ? "exclusive" : "none")
+        if (replying === 0) refocus.restart()
+    }
+    Timer { id: refocus; interval: 50; onTriggered: WindowTracker.refocusActive() }
     function syncBlur() {
         const rects = []
         for (let i = 0; i < col.children.length; ++i) {
@@ -66,7 +73,9 @@ Window {
                     onRunningChanged: if (running !== b.counted) { b.counted = running; win.leaving += running ? 1 : -1 }
                 }
                 property bool counted: false
-                Component.onDestruction: if (counted) win.leaving -= 1
+                property bool repliesHere: false
+                onReplyingChanged: if (replying !== repliesHere) { repliesHere = replying; win.replying += replying ? 1 : -1 }
+                Component.onDestruction: { if (counted) win.leaving -= 1; if (repliesHere) win.replying -= 1 }
             }
         }
     }

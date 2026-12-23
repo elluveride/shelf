@@ -167,6 +167,7 @@ Item {
                         time: slot.modelData.time
                         banner: false
                         preview: slot.modelData.preview
+                        replyPlaceholder: slot.modelData.replyPlaceholder
                         onHeightChanged: if (slot.index === 0) grp.topHeight = height
                         readonly property real g: grp.expanded ? 1 - grp.reveal : 0   // 1 = gathered
                         opacity: (1 - g + g * slot.edgeFade) * (1 - slot.leave)
@@ -227,6 +228,7 @@ Item {
                 time: newest.time || new Date()
                 banner: false
                 preview: newest.preview !== false
+                replyPlaceholder: newest.replyPlaceholder || ""
                 onStackClicked: NotificationsModel.setGroupExpanded(grp.group.key, true)
                 onStackCleared: grp.clearOut(true)
             }

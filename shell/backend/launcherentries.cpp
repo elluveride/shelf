@@ -1,0 +1,88 @@
+#include "launcherentries.h"
+
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusServiceWatcher>
+
+#include <algorithm>
+
+using namespace Qt::StringLiterals;
+
+LauncherEntries::LauncherEntries(QObject *parent)
+    : QObject(parent), m_watch(new QDBusServiceWatcher(this))
+{
+    auto bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected())
+        return;
+    m_watch->setConnection(bus);
+    m_watch->setWatchMode(QDBusServiceWatcher::WatchForUnregistration);
+    connect(m_watch, &QDBusServiceWatcher::serviceUnregistered, this, &LauncherEntries::forget);   // the app quit
+    bus.registerService(u"com.canonical.Unity"_s);
+    bus.connect(QString(), QString(), u"com.canonical.Unity.LauncherEntry"_s, u"Update"_s, this,
+                SLOT(onUpdate(QString, QVariantMap)));
+}
+
+LauncherEntries *LauncherEntries::create(QQmlEngine *, QJSEngine *)
+{
+    static auto *instance = new LauncherEntries;
+    QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
+    return instance;
+}
+
+QString LauncherEntries::idFromUri(const QString &uri)
+{
+    QString id = uri;
+    if (id.startsWith(u"application://"_s))
+        id.remove(0, 14);
+    if (id.endsWith(u".desktop"_s))
+        id.chop(8);
+    return id;
+}
+
+void LauncherEntries::onUpdate(const QString &appUri, const QVariantMap &changes)
+{
+    const QString sender = calledFromDBus() ? message().service() : QString();
+    if (!sender.isEmpty())
+        m_watch->addWatchedService(sender);
+    apply(sender, appUri, changes);
+}
+
+void LauncherEntries::apply(const QString &sender, const QString &appUri, const QVariantMap &changes)
+{
+    const QString id = idFromUri(appUri);
+    if (id.isEmpty())
+        return;
+    Entry &e = m_entries[id];
+    const QVariantMap before = e.state;
+    e.sender = sender;
+    for (auto it = changes.cbegin(); it != changes.cend(); ++it)   // only what changed is sent
+        e.state.insert(it.key(), it.value());
+    if (e.state == before)
+        return;
+    ++m_revision;
+    Q_EMIT changed();
+}
+
+void LauncherEntries::forget(const QString &sender)
+{
+    m_watch->removeWatchedService(sender);
+    if (m_entries.removeIf([&](auto it) { return it.value().sender == sender; })) {
+        ++m_revision;
+        Q_EMIT changed();
+    }
+}
+
+QString LauncherEntries::badge(const QString &appId) const
+{
+    const QVariantMap s = m_entries.value(appId).state;
+    const qlonglong n = s.value(u"count"_s).toLongLong();
+    if (!s.value(u"count-visible"_s).toBool() || n <= 0)
+        return {};
+    return n > 99 ? u"99+"_s : QString::number(n);
+}
+
+qreal LauncherEntries::progress(const QString &appId) const
+{
+    const QVariantMap s = m_entries.value(appId).state;
+    return s.value(u"progress-visible"_s).toBool() ? std::clamp(s.value(u"progress"_s).toDouble(), 0.0, 1.0) : -1.0;
+}

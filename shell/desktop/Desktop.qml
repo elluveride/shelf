@@ -57,11 +57,25 @@ Window {
         Behavior on opacity { MotionAnimation { role: "fade"; curve: "easeInOut" } }
     }
     MouseArea {
+        id: wall
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.RightButton
+        property point from
+        // a drag on the wallpaper: the selection rectangle over the desktop's icons
+        onPositionChanged: (m) => {
+            if (!(m.buttons & Qt.LeftButton) || !iconsLayer.active) return
+            band.x = Math.min(from.x, m.x); band.y = Math.min(from.y, m.y)
+            band.width = Math.abs(m.x - from.x); band.height = Math.abs(m.y - from.y)
+            band.visible = band.width > 3 || band.height > 3
+            if (band.visible) iconsLayer.item.selectBand(Qt.rect(band.x, band.y, band.width, band.height))
+        }
+        onReleased: band.visible = false
+        onCanceled: band.visible = false
         onPressed: (mouse) => {
+            from = Qt.point(mouse.x, mouse.y)
+            if (iconsLayer.active) { iconsLayer.item.clear(); iconsLayer.item.forceActiveFocus() }
             if (mouse.button === Qt.RightButton) {
-                ShellState.openContextMenu(W.desktopItems(), mouse.x, mouse.y, false)
+                ShellState.openContextMenu(W.desktopItems(iconsLayer.active ? iconsLayer.item.sortBy : ""), mouse.x, mouse.y, false)
                 return
             }
             ShellState.CloseAll()
@@ -70,6 +84,40 @@ Window {
             // Click wallpaper to reveal desktop: windows move out of the way; another click brings them back
             else if (ShellSettings.clickWallpaperReveal === "always") ShellState.setDesktopRevealed(!ShellState.desktopRevealed)
         }
+    }
+
+    // ---- ~/Desktop (Settings > Desktop & Dock > Show items: On Desktop)
+    property var widgetRects: []
+    function readWidgetRects() {
+        const out = []
+        for (let i = 0; i < widgetRep.count; ++i) {
+            const w = widgetRep.itemAt(i)
+            if (w && w.place === "desktop") out.push(Qt.rect(w.x, w.y, w.width, w.height))
+        }
+        widgetRects = out
+    }
+    Connections {
+        target: WidgetsModel
+        enabled: desk.primary
+        function onDataChanged() { Qt.callLater(desk.readWidgetRects) }
+        function onRowsInserted() { Qt.callLater(desk.readWidgetRects) }
+        function onRowsRemoved() { Qt.callLater(desk.readWidgetRects) }
+        function onModelReset() { Qt.callLater(desk.readWidgetRects) }
+    }
+    onWidthChanged: Qt.callLater(readWidgetRects)
+    Loader {
+        id: iconsLayer
+        anchors.fill: parent
+        active: desk.primary && ShellSettings.desktopItems
+        focus: true
+        sourceComponent: DesktopIcons { blocked: desk.widgetRects }
+        onLoaded: Qt.callLater(desk.readWidgetRects)
+    }
+    Rectangle {
+        id: band
+        visible: false
+        color: Tokens.desktopIconsBand
+        border.width: 1; border.color: Tokens.desktopIconsBandRim
     }
 
     Rectangle {   // where a dragged widget will land
@@ -83,6 +131,7 @@ Window {
     }
 
     Repeater {
+        id: widgetRep
         model: desk.primary ? WidgetsModel : 0
         delegate: Item {
             id: d

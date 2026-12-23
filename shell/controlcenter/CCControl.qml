@@ -100,7 +100,17 @@ Item {
     }
     Component {
         id: circle
-        CCCircle { symbol: m.info.symbol || ""; ink: m.ink }
+        CCCircle {
+            // controls with something to run (SystemActions): the rest are drawn, as macOS draws unavailable ones
+            readonly property string action: ({ hidedock: "hidedock", screenshot: "screenshot-tools", lockscreen: "lock" })[m.controlId] || ""
+            symbol: m.info.symbol || ""; ink: m.ink
+            on: action !== "" && !!SystemActions.states[action]
+            onToggled: {
+                if (action === "") return
+                if (action !== "hidedock") ShellState.controlCenterOpen = false
+                SystemActions.run(action)
+            }
+        }
     }
     Component {
         id: wide

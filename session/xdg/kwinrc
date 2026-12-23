@@ -33,3 +33,7 @@ PerOutputVirtualDesktops=true
 # KWin's window-operations menu (KDE UI, M4 gate) on a title-bar right-click: macOS has no such menu
 CommandActiveTitlebar3=Nothing
 CommandInactiveTitlebar3=Nothing
+
+[Outline]
+# the drag-to-edge tile preview: Shelf's glass pane instead of Plasma's frame (KDE UI, M4 gate)
+QmlPath=kwin/outline/shelf/outline.qml
