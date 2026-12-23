@@ -41,22 +41,28 @@ private:
     struct Animation {
         EffectWindowVisibleRef visibleRef;
         TimeLine timeLine;
+        // Latched when the animation starts: the Dock re-lays itself out (and re-sends every tile's rect) as soon as
+        // the window's tile comes or goes, which would bend the funnel elsewhere mid-flight.
+        shelf::genie::Rect slot;
+        shelf::genie::Edge edge = shelf::genie::Edge::Bottom;
     };
     enum class Mode { Genie, Scale };
 
     void windowAdded(EffectWindow *w);
     void start(EffectWindow *w, bool minimize);
-    // The Dock tile (iconGeometry) and the screen edge the funnel points at. No tile: the bottom centre of the
+    void stop(EffectWindow *w);
+    // The Dock slot the window goes into and the screen edge the funnel points at. No tile: the bottom centre of the
     // window's screen.
-    void target(EffectWindow *w, shelf::genie::Rect &icon, shelf::genie::Edge &edge) const;
-    void applyGenie(EffectWindow *w, qreal progress, WindowQuadList &quads) const;
-    void applyScale(EffectWindow *w, qreal progress, WindowQuadList &quads) const;
+    void target(EffectWindow *w, shelf::genie::Rect &slot, shelf::genie::Edge &edge) const;
+    void applyGenie(EffectWindow *w, const Animation &a, WindowQuadList &quads) const;
+    void applyScale(EffectWindow *w, const Animation &a, WindowQuadList &quads) const;
 
     QHash<EffectWindow *, Animation> m_animations;
     Mode m_mode = Mode::Genie;
     std::chrono::milliseconds m_duration{500};
     std::chrono::milliseconds m_scaleDuration{300};
     double m_slowMotion = 10;
+    double m_slotFraction = 0.79;   // slot width / Dock tile (35 pt on a 45 pt tile in the reference recording)
     int m_columns = 8;      // per mesh strip: KWin draws quads as two triangles, so split them to approach the
     int m_subRows = 4;      // bilinear fill the window server uses (Salaja: triangles were 4 px off)
     Qt::KeyboardModifiers m_modifiers;

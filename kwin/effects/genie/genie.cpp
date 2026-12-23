@@ -43,6 +43,7 @@ void ShelfGenieEffect::reconfigure(ReconfigureFlags)
     m_duration = animationTime(std::chrono::milliseconds(cfg.readEntry("Duration", 500)));
     m_scaleDuration = animationTime(std::chrono::milliseconds(cfg.readEntry("ScaleDuration", 300)));
     m_slowMotion = std::max(1.0, cfg.readEntry("SlowMotionFactor", 10.0));
+    m_slotFraction = std::clamp(cfg.readEntry("SlotFraction", 0.79), 0.05, 1.0);
     m_columns = std::clamp(cfg.readEntry("Columns", 8), 1, 64);
     m_subRows = std::clamp(cfg.readEntry("SubRows", 4), 1, 32);
 }
@@ -58,12 +59,15 @@ void ShelfGenieEffect::start(EffectWindow *w, bool minimize)
 {
     // shelf-glass minimises windows "instantly" (Mission Control, reveal) by claiming the full-screen role around
     // the state change, like KWin's own minimise effects expect.
-    if (effects->activeFullScreenEffect())
+    if (effects->activeFullScreenEffect()) {
+        stop(w);
         return;
+    }
     Animation &a = m_animations[w];
     if (a.timeLine.running()) {
         a.timeLine.toggleDirection();
     } else {
+        target(w, a.slot, a.edge);
         a.visibleRef = EffectWindowVisibleRef(w, EffectWindow::PAINT_DISABLED_BY_MINIMIZE);
         a.timeLine.setDirection(minimize ? TimeLine::Forward : TimeLine::Backward);
         const auto base = m_mode == Mode::Scale ? m_scaleDuration : m_duration;
@@ -73,6 +77,15 @@ void ShelfGenieEffect::start(EffectWindow *w, bool minimize)
     }
     redirect(w);
     effects->addRepaintFull();
+}
+
+void ShelfGenieEffect::stop(EffectWindow *w)
+{
+    if (m_animations.contains(w)) {
+        unredirect(w);
+        m_animations.remove(w);
+        effects->addRepaintFull();
+    }
 }
 
 void ShelfGenieEffect::prePaintScreen(ScreenPrePaintData &data)
@@ -110,9 +123,9 @@ bool ShelfGenieEffect::isActive() const
     return !m_animations.isEmpty();
 }
 
-void ShelfGenieEffect::target(EffectWindow *w, G::Rect &icon, G::Edge &edge) const
+void ShelfGenieEffect::target(EffectWindow *w, G::Rect &slot, G::Edge &edge) const
 {
-    RectF ig = w->iconGeometry();
+    const RectF ig = w->iconGeometry();
     // Dev hook (tools/dev genie comparison): force the tile, e.g. the one in the macOS reference recording.
     static const QList<double> forced = [] {
         QList<double> v;
@@ -120,16 +133,14 @@ void ShelfGenieEffect::target(EffectWindow *w, G::Rect &icon, G::Edge &edge) con
             v << p.toDouble();
         return v.size() == 4 ? v : QList<double>{};
     }();
-    if (!forced.isEmpty())
-        ig = RectF(QRectF(forced[0], forced[1], forced[2], forced[3]));
     QPointF c;
     if (ig.isValid() && ig.width() > 0 && ig.height() > 0) {
-        icon = {ig.x(), ig.y(), ig.width(), ig.height()};
+        slot = {ig.x(), ig.y(), ig.width(), ig.height()};
         c = ig.center();
     } else {
         const RectF s = effects->clientArea(ScreenArea, w);
-        icon = {s.x() + s.width() / 2 - 24, s.y() + s.height() - 52, 48, 48};
-        c = QPointF(icon.x + 24, icon.y + 24);
+        slot = {s.x() + s.width() / 2 - 24, s.y() + s.height() - 52, 48, 48};
+        c = QPointF(slot.x + 24, slot.y + 24);
     }
     // The tile sits on the Dock's screen edge: point the funnel at the nearest one.
     const RectF s = effects->clientArea(ScreenArea, c.toPoint());
@@ -140,6 +151,28 @@ void ShelfGenieEffect::target(EffectWindow *w, G::Rect &icon, G::Edge &edge) con
     if (dl < best) { best = dl; edge = G::Edge::Left; }
     if (dr < best) { best = dr; edge = G::Edge::Right; }
     if (dt < best) { edge = G::Edge::Top; }
+    if (m_mode == Mode::Scale)
+        return;   // shrinks into the tile itself
+
+    // The slot isn't the whole tile: it is as wide as the icon art and runs from the tile's inner side to the screen
+    // edge (35 x 55 pt, ending exactly at the bottom of the screen, in Salaja's recording), so the window disappears
+    // behind the Dock instead of stopping in the middle of it.
+    const double right = s.x() + s.width(), bottom = s.y() + s.height();
+    if (edge == G::Edge::Bottom || edge == G::Edge::Top) {
+        slot.x += slot.width * (1 - m_slotFraction) / 2;
+        slot.width *= m_slotFraction;
+        const double inner = edge == G::Edge::Top ? slot.y + slot.height : slot.y;
+        slot.y = edge == G::Edge::Top ? s.y() : inner;
+        slot.height = std::max(1.0, edge == G::Edge::Top ? inner - s.y() : bottom - inner);
+    } else {
+        slot.y += slot.height * (1 - m_slotFraction) / 2;
+        slot.height *= m_slotFraction;
+        const double inner = edge == G::Edge::Left ? slot.x + slot.width : slot.x;
+        slot.x = edge == G::Edge::Left ? s.x() : inner;
+        slot.width = std::max(1.0, edge == G::Edge::Left ? inner - s.x() : right - inner);
+    }
+    if (!forced.isEmpty())
+        slot = {forced[0], forced[1], forced[2], forced[3]};
 }
 
 void ShelfGenieEffect::apply(EffectWindow *w, int, WindowPaintData &, WindowQuadList &quads)
@@ -147,11 +180,10 @@ void ShelfGenieEffect::apply(EffectWindow *w, int, WindowPaintData &, WindowQuad
     const auto it = m_animations.constFind(w);
     if (it == m_animations.constEnd())
         return;
-    const qreal progress = it->timeLine.value();   // 0 = open window, 1 = inside the tile
     if (m_mode == Mode::Scale)
-        applyScale(w, progress, quads);
+        applyScale(w, *it, quads);
     else
-        applyGenie(w, progress, quads);
+        applyGenie(w, *it, quads);
 }
 
 namespace
@@ -168,20 +200,17 @@ struct Mapping {
 };
 } // namespace
 
-void ShelfGenieEffect::applyGenie(EffectWindow *w, qreal progress, WindowQuadList &quads) const
+void ShelfGenieEffect::applyGenie(EffectWindow *w, const Animation &a, WindowQuadList &quads) const
 {
     const Mapping m{w->frameGeometry(), w->expandedGeometry()};
     if (m.frame.width() < 1 || m.frame.height() < 1 || m.expanded.width() < 1 || m.expanded.height() < 1)
         return;
-    G::Rect icon;
-    G::Edge edge;
-    target(w, icon, edge);
     const G::Rect win{m.frame.x(), m.frame.y(), m.frame.width(), m.frame.height()};
-    const std::vector<G::Row> rows = G::mesh(progress, win, icon, edge);
+    const std::vector<G::Row> rows = G::mesh(a.timeLine.value(), win, a.slot, a.edge);   // 0 = open window, 1 = in the slot
     if (rows.size() < 2)
         return;
 
-    const bool vertical = edge == G::Edge::Bottom || edge == G::Edge::Top;
+    const bool vertical = a.edge == G::Edge::Bottom || a.edge == G::Edge::Top;
     const double breadth = vertical ? win.width : win.height;
     // A point of the mesh: `s` 0..1 across the window, `r` a (sub-)row.
     auto vert = [&](const G::Row &r, double s) {
@@ -200,21 +229,21 @@ void ShelfGenieEffect::applyGenie(EffectWindow *w, qreal progress, WindowQuadLis
         if (rows[k + 1].local - rows[k].local < 1e-3)
             continue;   // a row clamped onto the previous one (inside the slot)
         for (int j = 0; j < m_subRows; ++j) {
-            const G::Row a = lerp(rows[k], rows[k + 1], double(j) / m_subRows);
-            const G::Row b = lerp(rows[k], rows[k + 1], double(j + 1) / m_subRows);
+            const G::Row r0 = lerp(rows[k], rows[k + 1], double(j) / m_subRows);
+            const G::Row r1 = lerp(rows[k], rows[k + 1], double(j + 1) / m_subRows);
             for (int c = 0; c < m_columns; ++c) {
                 const double s0 = double(c) / m_columns, s1 = double(c + 1) / m_columns;
                 WindowQuad q;
                 if (vertical) {   // clockwise from the window's top-left
-                    q[0] = vert(a, s0);
-                    q[1] = vert(a, s1);
-                    q[2] = vert(b, s1);
-                    q[3] = vert(b, s0);
+                    q[0] = vert(r0, s0);
+                    q[1] = vert(r0, s1);
+                    q[2] = vert(r1, s1);
+                    q[3] = vert(r1, s0);
                 } else {
-                    q[0] = vert(a, s0);
-                    q[1] = vert(b, s0);
-                    q[2] = vert(b, s1);
-                    q[3] = vert(a, s1);
+                    q[0] = vert(r0, s0);
+                    q[1] = vert(r1, s0);
+                    q[2] = vert(r1, s1);
+                    q[3] = vert(r0, s1);
                 }
                 out.append(q);
             }
@@ -223,19 +252,17 @@ void ShelfGenieEffect::applyGenie(EffectWindow *w, qreal progress, WindowQuadLis
     quads = out;
 }
 
-void ShelfGenieEffect::applyScale(EffectWindow *w, qreal progress, WindowQuadList &quads) const
+void ShelfGenieEffect::applyScale(EffectWindow *w, const Animation &a, WindowQuadList &quads) const
 {
     const Mapping m{w->frameGeometry(), w->expandedGeometry()};
     if (m.frame.width() < 1 || m.frame.height() < 1 || m.expanded.width() < 1 || m.expanded.height() < 1)
         return;
-    G::Rect icon;
-    G::Edge edge;
-    target(w, icon, edge);
+    const G::Rect &icon = a.slot;
     // The window shrinks into its tile, aspect kept, centred in it.
     const double fit = std::min(icon.width / m.frame.width(), icon.height / m.frame.height());
     const double tw = m.frame.width() * fit, th = m.frame.height() * fit;
     const double tx = icon.x + (icon.width - tw) / 2, ty = icon.y + (icon.height - th) / 2;
-    const double t = 0.5 - 0.5 * std::cos(M_PI * progress);
+    const double t = 0.5 - 0.5 * std::cos(M_PI * a.timeLine.value());
     const double x = m.frame.x() + (tx - m.frame.x()) * t, y = m.frame.y() + (ty - m.frame.y()) * t;
     const double wd = m.frame.width() + (tw - m.frame.width()) * t, ht = m.frame.height() + (th - m.frame.height()) * t;
     WindowQuad q;

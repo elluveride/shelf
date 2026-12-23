@@ -208,7 +208,6 @@ def gen_qml(t: dict, colors: dict) -> str:
           f"    readonly property int switcherOutDuration: {m['switcherOutMs']}",
           f"    readonly property var dockBounceLaunch: {json.dumps(m['dockBounce']['launch'])}",
           f"    readonly property var dockBounceAttention: {json.dumps(m['dockBounce']['attention'])}",
-          f"    readonly property int dockBounceAttentionHops: {m['dockBounce']['attentionHops']}",
           f"    readonly property var dockBounceDownload: {json.dumps(m['dockBounce']['download'])}",
           f"    readonly property int dockBounceLaunchMaxMs: {m['dockBounce']['launchMaxMs']}",
           "    // MotionAnimation { role: ...; curve: ... }: role picks the duration, curve the easing",
@@ -468,7 +467,7 @@ def gen_kwin_motion(t: dict) -> str:
         "startupfeedbackEnabled=false", "dialogparentEnabled=false", "dimscreenEnabled=false", "",
         "[Effect-scale]", f"Duration={m['windowOpenMs']}", f"InScale={m['windowScaleFrom']}", f"OutScale={m['windowCloseScale']}", "",
         "[Effect-shelf-genie]", "Mode=genie", f"Duration={m['genieMs']}", f"ScaleDuration={m['genieScaleMs']}",
-        f"SlowMotionFactor={m['genieSlowMotion']}", ""])
+        f"SlowMotionFactor={m['genieSlowMotion']}", f"SlotFraction={m['genieSlotFraction']}", ""])
 
 
 def gtk_defs(colors: dict, mode: str, accent) -> dict[str, tuple]:

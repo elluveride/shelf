@@ -8,6 +8,8 @@ add_library(shelf-genie MODULE main.cpp genie.cpp)
 target_link_libraries(shelf-genie PRIVATE KWin::kwin KF6::ConfigCore)
 set_target_properties(shelf-genie PROPERTIES OUTPUT_NAME shelf-genie PREFIX "")
 install(TARGETS shelf-genie DESTINATION ${KDE_INSTALL_PLUGINDIR}/kwin/effects/plugins)
+# geniemesh.h is a port of MIT code: its notice ships with the plugin
+install(FILES LICENSE.springboard DESTINATION ${KDE_INSTALL_DATADIR}/licenses/shelf-kwin)
 
 # The mesh against fixtures generated from the reference TypeScript port (tests/README.md).
 add_executable(tst_geniemesh tests/tst_geniemesh.cpp)

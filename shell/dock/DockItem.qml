@@ -27,7 +27,7 @@ Item {
     // macOS bounces the Downloads stack once when a download finishes (com.apple.DownloadFileFinished)
     Connections {
         target: it.stack
-        function onItemArrived() { it.bounce(Tokens.dockBounceDownload[0], 1, false) }
+        function onItemArrived() { it.bounce(Tokens.dockBounceDownload, false) }
     }
     property Item bubbleParent
     // The Dock window (its hoverX = pointer x, -1 when the pointer isn't over the Dock). The name bubble follows it
@@ -62,30 +62,45 @@ Item {
     }
     // launch / attention bounce: distance from the resting place, away from the screen edge
     property real lift: 0
-    // One hop (up + down, ballistic) repeated: launch hops until the app has a window (or dockBounceLaunchMaxMs),
-    // attention hops a fixed number of times. A new request while hopping takes over after the current hop.
-    property real hopHeight: 0          // fraction of the icon size
-    property int hopMs: 0               // rise time (the fall takes as long)
-    property int hopsLeft: 0
+    // A list of hops [height as a fraction of the icon size, rise ms], each up + down on a parabola, played one after
+    // the other: attention = three shrinking hops, launch = the same hop again until the app has a window (or
+    // dockBounceLaunchMaxMs). Asking again for hops already playing changes nothing; a different request (attention
+    // while launching) takes over when the icon lands.
+    property var hops: []
+    property int hopIndex: 0
     property bool hopUntilRunning: false
+    property bool hopFromHidden: false
     property double hopDeadline: 0
-    function bounce(spec, hops, untilRunning) {
-        hopHeight = spec[0]; hopMs = spec[1]; hopsLeft = hops; hopUntilRunning = untilRunning
+    readonly property var hopSpec: hopIndex < hops.length ? hops[hopIndex] : [0, 0]
+    readonly property real hopLift: size * hopSpec[0]
+        // A hidden Dock's icon hops all the way into view (and half, a quarter of the way after that)
+        * (hopFromHidden && host && host.hideTravel > 0 ? host.hideTravel / (size * hops[0][0]) : 1)
+    function bounce(specs, untilRunning) {
+        if (hop.running && hops === specs && untilRunning) { hopDeadline = Date.now() + Tokens.dockBounceLaunchMaxMs; return }
+        hopUntilRunning = untilRunning
         hopDeadline = Date.now() + Tokens.dockBounceLaunchMaxMs
-        if (!hop.running) hop.restart()
+        if (hop.running) { queued = specs; return }
+        start(specs)
+    }
+    property var queued: null
+    function start(specs) {
+        queued = null
+        hops = specs; hopIndex = 0
+        hopFromHidden = !hopUntilRunning && !!host && host.autohide && !host.revealed
+        hop.restart()
     }
     function nextHop() {
+        if (queued) { start(queued); return }
         if (hopUntilRunning) {
-            if (!isRunning && Date.now() < hopDeadline) { hop.restart(); return }
-            hopUntilRunning = false
+            if (!isRunning && Date.now() < hopDeadline) hop.restart()
             return
         }
-        if (--hopsLeft > 0) hop.restart()
+        if (hopIndex + 1 < hops.length) { ++hopIndex; hop.restart() }
     }
     // a window of this app demands attention (WindowTracker.attentionAppIds)
     readonly property bool wantsAttention: running !== null && !!running.wlId
                                            && WindowTracker.attentionAppIds.indexOf(running.wlId) >= 0
-    onWantsAttentionChanged: if (wantsAttention) bounce(Tokens.dockBounceAttention[0], Tokens.dockBounceAttentionHops, false)
+    onWantsAttentionChanged: if (wantsAttention) bounce(Tokens.dockBounceAttention, false)
 
     Rectangle {   // an open stack's tile: a glass square with a chevron pointing down at it (refs stacks-*-open)
         visible: it.stackOpen
@@ -108,7 +123,16 @@ Item {
         id: winTile
         visible: it.window !== null
         width: it.size; height: it.size
-        opacity: icon.opacity
+        // the slot stays empty until the window has poured into it (shelf-genie, motion.genieMs)
+        property bool arrived: false
+        Timer {
+            // the Dock knows since when the window is down here: tiles are rebuilt whenever another one comes or goes
+            interval: it.window && it.host ? Math.max(1, it.host.slotOpenedAt(it.window.uuid) + Tokens.genieDuration - Date.now()) : 1
+            running: it.window !== null
+            triggeredOnStart: interval <= 1
+            onTriggered: winTile.arrived = true
+        }
+        opacity: arrived ? icon.opacity : 0
         transform: Translate { x: it.outX * it.lift; y: it.outY * it.lift }
         readonly property real inset: it.size * Tokens.dockMinimizedThumbInset
         Image {
@@ -144,10 +168,10 @@ Item {
         maxSize: it.maxSize
         opacity: it.dragging ? 0 : ma.pressed ? 0.7 : 1   // the Dock draws a ghost while dragging
         transform: Translate { x: it.outX * it.lift; y: it.outY * it.lift }
-        SequentialAnimation {   // one hop; DockItem.bounce() repeats it
+        SequentialAnimation {   // one hop; DockItem.nextHop() plays the next one
             id: hop
-            MotionAnimation { target: it; property: "lift"; to: it.size * it.hopHeight; duration: it.hopMs; curve: "ballisticUp" }
-            MotionAnimation { target: it; property: "lift"; to: 0; duration: it.hopMs; curve: "ballisticDown" }
+            MotionAnimation { target: it; property: "lift"; to: it.hopLift; duration: it.hopSpec[1]; curve: "ballisticUp" }
+            MotionAnimation { target: it; property: "lift"; to: 0; duration: it.hopSpec[1]; curve: "ballisticDown" }
             onFinished: it.nextHop()
         }
     }
@@ -226,7 +250,7 @@ Item {
             }
             // Finder is always "running" (it owns the desktop) but may have no window: like macOS, open one.
             // Settings > Desktop & Dock > Animate opening applications
-            if (AppsModel.launch(id) && ShellSettings.dockLaunchAnimation) it.bounce(Tokens.dockBounceLaunch[0], 1, true)
+            if (AppsModel.launch(id) && ShellSettings.dockLaunchAnimation) it.bounce(Tokens.dockBounceLaunch, true)
         }
     }
 }

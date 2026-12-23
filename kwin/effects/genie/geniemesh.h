@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: MIT (LICENSE.springboard)
 // The macOS Dock's Genie mesh, ported from Raphael Salaja's MIT-licensed TypeScript port of the Dock's own function
 // (macOS 27.0.1 Dock, FUN_100071d38 / FUN_1000726dc; @web-kits/springboard src/genie/mesh.ts,
 // https://www.raphaelsalaja.com/work/genie). Salaja checked the port bit for bit against the Dock's machine code in
