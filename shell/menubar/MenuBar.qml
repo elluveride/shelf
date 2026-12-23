@@ -12,6 +12,8 @@ Window {
     // the bar over a full-screen app (FullScreenBar.qml): glass behind it, above everything, slides in and out
     property bool overlay: false
     property bool tinted: overlay
+    property bool covered: false      // a full-screen app is in front (Main.qml): draw nothing
+    onCoveredChanged: bar.contentItem.visible = !covered
     property bool down: true          // overlay: slid into view
     property real p: overlay ? 0 : 1  // 0 above the screen .. 1 in place
     onDownChanged: if (overlay) { slide.to = down ? 1 : 0; slide.restart() }

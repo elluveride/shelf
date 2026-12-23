@@ -12,6 +12,8 @@ import ShelfShell
 // surface (the surface itself touches the edge, so an auto-hidden Dock can watch the edge pixels).
 Window {
     id: dock
+    property bool covered: false   // a full-screen app is in front (Main.qml): draw nothing
+    onCoveredChanged: { dock.contentItem.visible = !covered; applyRegions() }
     // System Settings > Desktop & Dock > Position on screen
     readonly property string edge: ShellSettings.dockPosition
     readonly property bool vertical: edge !== "bottom"
@@ -447,7 +449,7 @@ Window {
     function applyRegions() {
         // Hidden: no glass. An empty region would mean "the whole surface" to shelf-glass (Shelf surfaces without a
         // region are glass all over), so keep one pixel in the corner on the screen edge instead.
-        if (shownT <= 0) LayerShell.setBlurRect(dock, edge === "right" ? width - 1 : 0, height - 1, 1, 1)
+        if (shownT <= 0 || covered) LayerShell.setBlurRect(dock, edge === "right" ? width - 1 : 0, height - 1, 1, 1)
         else LayerShell.setBlurRect(dock, shelf.x, shelf.y, shelf.width, shelf.height)
         const t = Tokens.dockAutohideTrigger
         if (!revealed && shownT <= 0) {

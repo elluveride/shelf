@@ -78,6 +78,7 @@ class GlassDBus : public QObject, protected QDBusContext
     // Reveal desktop (desktopreveal.h): app windows hidden, Shelf's surfaces stay. Ends by itself when an app window
     // comes forward; DesktopRevealedChanged tells the shell.
     Q_PROPERTY(bool DesktopRevealed READ desktopRevealed)
+    Q_PROPERTY(QStringList FullScreen MEMBER m_fullScreen)   // see FullScreenScreens
 
 public:
     explicit GlassDBus(ShelfGlassEffect *effect);
@@ -127,6 +128,8 @@ Q_SIGNALS:
     // (fullscreenbar.h); Gone = the app isn't full screen any more, the bar over it has nothing to cover
     void FullScreenEdge(const QString &screen, bool inside);
     void FullScreenEdgeGone(const QString &screen);
+    // screens whose front window is full screen, whenever that changes
+    void FullScreenScreens(const QStringList &screens);
     // x, y: where the menu hangs from, in the screen's coordinates; windows = how many others it can be arranged with
     void TileMenuRequested(const QString &uuid, const QString &screen, double x, double y, bool tileable,
                            bool fullScreenable, int windows, const QStringList &otherScreens);
@@ -134,7 +137,9 @@ Q_SIGNALS:
 
 private:
     friend class ShelfGlassEffect;
+    friend class FullScreenBar;
     ShelfGlassEffect *m_effect;
+    QStringList m_fullScreen;
     DesktopReveal *m_reveal;
     SourceZoom *m_zoom;
     TileMenu *m_tileMenu;

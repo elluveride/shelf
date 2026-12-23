@@ -126,6 +126,14 @@ void FullScreenBar::setInside(const QString &screen)
 
 void FullScreenBar::recheck()
 {
+    QStringList screens;
+    for (const LogicalOutput *o : workspace()->outputs())
+        if (covered(o))
+            screens << o->name();
+    if (screens != m_dbus->m_fullScreen) {
+        m_dbus->m_fullScreen = screens;
+        Q_EMIT m_dbus->FullScreenScreens(screens);
+    }
     if (m_inside.isEmpty())
         return;
     const LogicalOutput *o = outputNamed(m_inside);
