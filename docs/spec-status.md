@@ -11,8 +11,8 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | Gate | Status | What is left |
 |---|---|---|
 | M0 nouveau+NVK at 200 Hz, tokens, importer, empty session, Hyprland still works | partial | Works on the owner's PC (KWin on NVK, 200 Hz). CI state not checked here; its "no Apple assets" step contradicts the tracked asset folders (.github/workflows/ci.yml:25). There is no Hyprland session on the current install to re-check |
-| M1 a full working day with third-party apps | partial | Owner sign-off. Found by this audit: Cmd shortcuts in terminals sent Ctrl+C (5.10), no status-item icons (5.1), no Dock badges or file drops (5.2) |
-| M2 side-by-side eye test of menu bar, Dock, Control Center, Spotlight | partial | Owner's eye test. Two of Spotlight's four scopes (Actions, Clipboard) were empty |
+| M1 a full working day with third-party apps | partial | Owner sign-off. The audit's blockers (Cmd+C in terminals, status items, Dock badges and drops) are built on this branch; the keyd part still needs a try with the real keyd |
+| M2 side-by-side eye test of menu bar, Dock, Control Center, Spotlight | partial | Owner's eye test. Spotlight's Actions and Clipboard scopes were empty and are filled on this branch |
 | M3 all gestures 1:1 at 200 Hz | partial | Code is there and driven by injected gestures (tools/dev/gesture.py:13); needs a touchpad (owner) |
 | M4 no KDE UI from any Shelf surface | partial | docs/m4-no-kde-ui.md: open are KWin's "not responding" dialog and the KWallet prompt; several Settings panes missing |
 | M5 Jarvis does 20 scripted tasks with correct confirmations | done (mock) | 42 scripted tasks pass against the mock API and the fake CLI (agent/tests/test_tasks.py:233). Never run against the real model (owner's account) |
@@ -60,7 +60,7 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | App menu > About | missing | falls through to "not wired yet" (shell/menubar/MenuPopup.qml:161) | gg-apps3 |
 | Services submenu | missing | shell/menubar/Menus.js:49 is always disabled | |
 | Help search | done | shell/menubar/MenuPanel.qml:17 | exported menus only |
-| Status-item (tray) icons | missing | no StatusNotifier code | **this branch** |
+| Status-item (tray) icons | done | shell/tests/tst_statusitems.cpp; menu opened in the nested harness |  |
 | Clock options | partial | fixed format (shell/menubar/MenuBar.qml:218) | 24 h, date, seconds |
 | Cmd+drag reorder, overflow chevron | missing | shell/menubar/MenuBar.qml:139 is a fixed row | |
 | Shown over full-screen apps at the top edge | missing | the bar stays on the `top` layer, under full-screen windows | |
@@ -74,8 +74,8 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | Position, magnification, sections, recents, stacks, Trash, auto-hide | done | shell/dock/Dock.qml, shell/tests/tst_docklayout.cpp | |
 | Launch / attention bounce, minimized tiles | done | shell/dock/DockItem.qml:101 | gg-motion5 |
 | Context menu | partial | shell/dock/Dock.qml:296; no Option = Force Quit | |
-| Drop a file on an app or on the Trash | missing | no DropArea in shell/ | **this branch** |
-| Badges and progress (LauncherEntry) | missing | no com.canonical.Unity code | **this branch** |
+| Drop a file on an app or on the Trash | done | shell/dock/DockExtras.qml; desktop to Trash dragged in the harness; Exec handling in shell/tests/tst_apps.cpp | drop on an app: only its command line is tested |
+| Badges and progress (LauncherEntry) | done | shell/tests/tst_statusitems.cpp |  |
 | 200 fps magnification | done | measured live at 200 Hz | |
 
 ## 5.3 Windows and switching
@@ -87,20 +87,20 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | Green button: hover tile menu | missing | no tile code in decoration/ | |
 | Cmd+Tab with Q / H; Cmd+` | done | shell/backend/shellstate.cpp:178 | Down = that app's windows is missing |
 | Hide, Hide Others | done | shell/backend/windows.h:80 | |
-| Drag to edges with a glass preview | partial | KWin tiles, but the preview is Plasma's outline (KDE UI) | **this branch** |
-| Ctrl+Opt+arrows tile | missing | KWin's tiling keys are Meta+arrows, which keyd turns into Home/End | **this branch** |
+| Drag to edges with a glass preview | done | kwin/outline/outline.qml, dragged in the harness | translucent pane, no blur behind it |
+| Ctrl+Opt+arrows tile | done | shell/backend/shellstate.cpp (tile-left ...); Ctrl+Opt+Left pressed in the harness | owner: refresh /etc/keyd/shelf.conf |
 
 ## 5.4 Spotlight
 
 | Requirement | Status | Evidence | Needed |
 |---|---|---|---|
 | Pill, apps, files, calculator, conversions, web, Ask | done | shell/spotlight/Spotlight.qml | |
-| Actions scope | missing | shell/spotlight/Spotlight.qml:24 yields no rows | **this branch** |
-| Clipboard scope | missing | shell/spotlight/Spotlight.qml:25 yields no rows | **this branch** |
-| System Settings results | missing | only `apps`, `files`, `calc`, `web`, `ask` kinds | **this branch** |
-| Ranking by usage | missing | AppsModel::score has no usage term | **this branch** |
-| Cmd+C copies, Cmd+Up/Down jumps sections | missing | shell/spotlight/Spotlight.qml:152 | **this branch** |
-| Mic button starts dictation | missing | shell/spotlight/Spotlight.qml:149 | **this branch** |
+| Actions scope | done | tools/tests/spotlight-actions.test.mjs |  |
+| Clipboard scope | done | shell/tests/tst_clipboardhistory.cpp; copied and listed in the harness | memory only, 8 hours |
+| System Settings results | done | tools/tests/spotlight-actions.test.mjs |  |
+| Ranking by usage | done | shell/tests/tst_apps.cpp |  |
+| Cmd+C copies, Cmd+Up/Down jumps sections | partial | shell/spotlight/Spotlight.qml | written, keys not pressed in a test |
+| Mic button starts dictation | partial | shell/spotlight/SearchPill.qml | wired, not tried with a microphone |
 | Definition card, file preview pane | missing | | a dictionary package |
 
 ## 5.5 Control Center
@@ -109,7 +109,7 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 |---|---|---|---|
 | Grid, Edit Controls, Wi-Fi join, Bluetooth, outputs, Now Playing | done | shell/tests/tst_cclayout.cpp, tst_netmock.cpp | |
 | Display brightness | done | shell/backend/brightness.h:6 | DDC access is KWin's |
-| Inert tiles | partial | hidedock, mirroring, screenshot, lockscreen and others draw but do nothing (shell/controlcenter/CCControl.qml:102) | **this branch** for those with a real action |
+| Inert tiles | partial | shell/controlcenter/CCControl.qml: hidedock, screenshot and lockscreen now act (not clicked in a test) | mirroring and the others still only draw |
 | AirDrop (KDE Connect) | dropped | shell/controlcenter/CCControl.qml:64 is decoration; Continuity is a non-goal | |
 
 ## 5.6 Notifications and widgets
@@ -117,7 +117,7 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | Requirement | Status | Evidence | Needed |
 |---|---|---|---|
 | Server, banners, grouping, actions, per-app options | done | shell/tests/tst_notifications.cpp | |
-| Inline reply | missing | advertised but not implemented (shell/backend/notifications.cpp:31): apps offer a Reply that can't work | **this branch** |
+| Inline reply | done | shell/tests/tst_notifications.cpp; typed and sent in the harness |  |
 | Swipe a banner away | missing | no DragHandler in shell/notifications/ | |
 | Widgets and gallery | done | shell/tests/tst_widgets.cpp | no to-do widget |
 | Custom Focus modes | missing | apps/settings/qml/panes/FocusPane.qml:27 | |
@@ -145,8 +145,8 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | Requirement | Status | Evidence | Needed |
 |---|---|---|---|
 | Cmd layer | done | keyd/base.conf, CTest keyd-base | owner's /etc copy is older |
-| Terminals: Cmd+C is copy, not SIGINT | missing | keyd/apps.conf was never loaded: nothing starts a mapper, and keyd's socket is closed to the user | **this branch** |
-| Browser and game exceptions | missing | same | **this branch** |
+| Terminals: Cmd+C is copy, not SIGINT | partial | keyd/tests/tst_keydapps.cpp, with a fake keyd | try with the real keyd after an install (owner) |
+| Browser and game exceptions | partial | keyd/tests/tst_keydapps.cpp, with a fake keyd | same |
 | Gestures | done | kwin/effects/glass/shellgestures.h:2; no right-edge swipe for Notification Center | touchpad (owner) |
 
 ## 5.12 Screenshots, 5.13 desktop and HUDs
@@ -156,7 +156,7 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | Cmd+Shift+3 / 4 / 5, names, sound, thumbnail | done | shell/tests/tst_screenshots.cpp | |
 | Screen recording | missing | apps/screenshot/Main.qml:311 | PipeWire capture + encoder |
 | Thumbnail click = Markup, drag = drop anywhere | partial | shell/screenshot/Thumbnail.qml:61 opens the default app (Zen on the owner's PC) | |
-| Files on the desktop | missing | shell/desktop/Desktop.qml:7; screenshots land in ~/Desktop, where nothing shows them | **this branch** |
+| Files on the desktop | done | shell/tests/tst_desktopfiles.cpp, tools/tests/desktop-layout.test.mjs; select, menu, rename and drag in the harness | no Use Stacks, no free placement |
 | Hot corners, HUDs | done | kwin/effects/glass/hotcorners.cpp, shell/hud/Hud.qml | no Quick Note |
 
 ## 6 Apps
@@ -198,3 +198,27 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | shelf-firstrun writes settings | dropped | only reports; the Setup Assistant asks instead | |
 | Shell idle RAM 250 MB | missing | 394 MB RSS measured live | profile images and per-screen surfaces |
 | Overlay compare tool (50% over the live surface) | partial | tools/dev/compare.py compares images side by side | |
+
+## What is left, most valuable first
+
+1. Menu bar over full-screen apps at the top edge (5.1): in full screen there is no clock, menu or Control Center.
+2. Shell memory: 394 MB RSS measured live against a budget of 250 (11).
+3. Swipe a banner away (5.6).
+4. Green button's tile menu (5.3); the tiling keys now exist to hang it on.
+5. Now Playing and notifications on the lock screen (5.9).
+6. Finder: Connect to Server and spring-loaded folders (6).
+7. Uninstall from the Apps view (5.7), Settings links and full label search (6).
+8. Screen recording (5.12).
+9. KWin's "not responding" dialog and the KWallet prompt, the last KDE windows (M4).
+10. Jarvis: screen awareness and wake word (7). Custom Focus modes (5.6). Cmd+drag reorder in the menu bar (5.1).
+
+## Needs the owner
+
+- Install the packages (sudo), then replace /etc/keyd/shelf.conf with the current layout: the copy there is older than
+  keyd/base.conf, so newer chords (Ctrl+Opt+arrows among them) don't arrive.
+- After that: Cmd+C in a terminal and Cmd+[ in the browser, with the real keyd.
+- Eye test for M2; a normal working day for M1; 14 days without a shell crash for M6.
+- A touchpad for the 1:1 gestures (M3); an HDR display for HDR.
+- Jarvis against the real model on his account (M5).
+- Decisions: CI (its "no Apple assets" step contradicts the tracked asset folders, and rebuilds on each Plasma release
+  cost Actions minutes); PackageKit for uninstalling system packages; a dictionary package for Spotlight definitions.
