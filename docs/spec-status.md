@@ -16,7 +16,7 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | M3 all gestures 1:1 at 200 Hz | partial | Code is there and driven by injected gestures (tools/dev/gesture.py:13); needs a touchpad (owner) |
 | M4 no KDE UI from any Shelf surface | partial | docs/m4-no-kde-ui.md: open are KWin's "not responding" dialog and the KWallet prompt; several Settings panes missing |
 | M5 Jarvis does 20 scripted tasks with correct confirmations | done (mock) | 42 scripted tasks pass against the mock API and the fake CLI (agent/tests/test_tasks.py:233). Never run against the real model (owner's account) |
-| M6 daily-use bar: 14 days, zero shell crashes | missing | Needs the 14 days. Shell RAM is over budget (394 MB measured live, budget 250) |
+| M6 daily-use bar: 14 days, zero shell crashes | missing | Needs the 14 days. Shell RAM (RSS) is still over budget, see "Shell idle RAM" |
 
 ## 2 Design target
 
@@ -196,13 +196,13 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | Glass quality levels, auto | done | kwin/effects/glass/glass.cpp:829 and `Quality=auto` | |
 | Packages, rebuild hook, install.sh, VM harness | done | packaging/arch/shelf/PKGBUILD, tools/vm/ | |
 | shelf-firstrun writes settings | dropped | only reports; the Setup Assistant asks instead | |
-| Shell idle RAM 250 MB | missing | 394 MB RSS measured live | profile images and per-screen surfaces |
+| Shell idle RAM 250 MB | partial | Nested, two 1080p outputs (tools/dev/shell-perf.sh), before -> after: fresh 370 -> 289 MB RSS (private 205 -> 139); 12 min after every panel was used 608 -> 368 (private 378 -> 203). Not yet measured live | RSS still over 250; about 140-150 MB of it is shared library and font pages |
 | Overlay compare tool (50% over the live surface) | partial | tools/dev/compare.py compares images side by side | |
 
 ## What is left, most valuable first
 
 1. Menu bar over full-screen apps at the top edge (5.1): in full screen there is no clock, menu or Control Center.
-2. Shell memory: 394 MB RSS measured live against a budget of 250 (11).
+2. Shell memory: 289 MB RSS fresh and 368 MB after use in the nested harness against a budget of 250 (11); measure it live after the next install.
 3. Swipe a banner away (5.6).
 4. Green button's tile menu (5.3); the tiling keys now exist to hang it on.
 5. Now Playing and notifications on the lock screen (5.9).
