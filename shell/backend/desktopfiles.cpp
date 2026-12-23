@@ -470,3 +470,16 @@ void DesktopFiles::getInfo(const QStringList &urls) const
     // a running Finder takes it over D-Bus; otherwise this one shows only the info windows
     QProcess::startDetached(u"shelf-finder"_s, QStringList{u"--info"_s} + urls);
 }
+
+QVariantMap DesktopFiles::dragData(const QStringList &urls) const
+{
+    QVariantMap data{{QStringLiteral("text/uri-list"), QString(urls.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n"))}};
+    if (!(QGuiApplication::keyboardModifiers() & (Qt::AltModifier | Qt::ControlModifier)))
+        data.insert(QStringLiteral("application/x-shelf-move"), QStringLiteral("1"));
+    return data;
+}
+
+bool DesktopFiles::dropCopies(int proposedAction, const QStringList &formats) const
+{
+    return m_dragging ? proposedAction == Qt::CopyAction : !formats.contains(QStringLiteral("application/x-shelf-move"));
+}

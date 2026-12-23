@@ -209,7 +209,7 @@ FocusScope {
             DropArea {
                 id: drop
                 anchors.fill: parent
-                enabled: row.isDir && !row.selected
+                enabled: row.isDir && !(row.selected && lv.browser.dragging)
                 keys: ["text/uri-list"]
                 onContainsDragChanged: lv.browser.springOver(drop, row.targetUrl || row.url)
                 onDropped: (d) => lv.browser.dropOnto(d, row.targetUrl || row.url)

@@ -129,7 +129,7 @@ Window {
         enabled: !iconsLayer.active
         onEntered: (d) => d.accepted = d.hasUrls && DesktopFiles.canBring(d.urls.map((u) => u.toString()))
         onDropped: (d) => {
-            DesktopFiles.bring(d.urls.map((u) => u.toString()), d.proposedAction === Qt.CopyAction)
+            DesktopFiles.bring(d.urls.map((u) => u.toString()), DesktopFiles.dropCopies(d.proposedAction, d.formats))
             d.accept(Qt.CopyAction)
         }
     }

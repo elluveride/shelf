@@ -136,7 +136,7 @@ GridView {
         DropArea {
             id: drop
             anchors.fill: tile
-            enabled: cell.isDir && !cell.selected
+            enabled: cell.isDir && !(cell.selected && grid.browser.dragging)   // not into itself
             keys: ["text/uri-list"]
             onContainsDragChanged: grid.browser.springOver(drop, cell.targetUrl || cell.url)
             onDropped: (d) => grid.browser.dropOnto(d, cell.targetUrl || cell.url)

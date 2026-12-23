@@ -92,18 +92,21 @@ Item {
         DesktopFiles.setSpots(out)
     }
 
-    // two lines hold about this much; longer names lose their middle, not the end that tells them apart (macOS)
+    // two lines; a longer name loses the middle of its second one, not the end that tells it apart (macOS)
     FontMetrics { id: labelMetrics; font: Tokens.subheadlineStyleEmphasizedFont }
     function shorten(name) {
-        const room = 1.7 * (cellSize.width - 4)
-        if (labelMetrics.advanceWidth(name) <= room) return name
-        const tail = name.slice(-Tokens.desktopIconsNameTail)
-        let lo = 1, hi = name.length
-        while (lo < hi) {   // the longest start that still fits
-            const mid = (lo + hi + 1) >> 1
-            if (labelMetrics.advanceWidth(name.slice(0, mid) + "\u2026" + tail) <= room) lo = mid; else hi = mid - 1
-        }
-        return name.slice(0, lo).replace(/\s+$/, "") + "\u2026" + tail
+        const room = cellSize.width - 8, fits = (t) => labelMetrics.advanceWidth(t) <= room
+        name = name.replace(/[\n\r\t]/g, " ")
+        if (fits(name)) return name
+        let n = name.length
+        while (n > 1 && !fits(name.slice(0, n))) --n
+        const space = name.lastIndexOf(" ", n)
+        const first = name.slice(0, space > 0 ? space : n), rest = name.slice(first.length).trim()
+        if (fits(rest)) return first + "\n" + rest
+        const tail = rest.slice(-Tokens.desktopIconsNameTail)
+        let k = Math.min(rest.length - tail.length, n)
+        while (k > 0 && !fits(rest.slice(0, k) + "\u2026" + tail)) --k
+        return first + "\n" + rest.slice(0, k) + "\u2026" + tail
     }
 
     // ---- selection (only what is on screen: Cmd+A, Cmd+Delete must not touch files nobody sees)
@@ -214,7 +217,7 @@ Item {
     }
 
     function dropped(d, into, x, y) {
-        const u = d.urls.map((v) => v.toString()), copy = d.proposedAction === Qt.CopyAction
+        const u = d.urls.map((v) => v.toString()), copy = DesktopFiles.dropCopies(d.proposedAction, d.formats)
         d.accept(Qt.CopyAction)   // the files are moved here, not by the source app
         const cell = Layout.cellAt(area, cellSize, x, y)
         if (into === "" && !copy && DesktopFiles.allHere(u)) {   // moved about on the desktop
@@ -230,7 +233,7 @@ Item {
     property string dragPath: ""   // the icon under the pointer when the drag began
     // One drag source for all icons: a row may go away during its drag. While files are dragged the icons take no presses:
     // the compositor keeps the button's release for itself, and an icon still waiting for it would ignore the next click.
-    property bool dragging: false
+    readonly property bool dragging: DesktopFiles.dragging
     property var dragImage: null
     function startDrag() { Qt.callLater(dragSource.begin) }
     Item {
@@ -239,12 +242,12 @@ Item {
         Drag.hotSpot: Qt.point(Tokens.desktopIconsSize / 2, Tokens.desktopIconsSize / 2)
         Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
         Drag.proposedAction: Qt.MoveAction
-        Drag.onDragFinished: { Drag.active = false; icons.dragging = false }
+        Drag.onDragFinished: { Drag.active = false; DesktopFiles.dragging = false }
         function begin() {
             const u = icons.urls()
-            icons.dragging = true
-            if (!u.length) { icons.dragging = false; return }
-            Drag.mimeData = { "text/uri-list": u.join("\r\n") + "\r\n" }
+            DesktopFiles.dragging = true
+            if (!u.length) { DesktopFiles.dragging = false; return }
+            Drag.mimeData = DesktopFiles.dragData(u)
             Drag.active = true   // the drag starts with the next turn of the event loop
         }
     }

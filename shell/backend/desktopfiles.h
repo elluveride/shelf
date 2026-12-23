@@ -17,6 +17,10 @@ class DesktopFiles : public QObject
     // file name -> { col, row }: where the icons sit (columns counted from the right), ~/.config/shelf/desktop-icons.json
     Q_PROPERTY(QVariantMap spots READ spots NOTIFY spotsChanged)
     Q_PROPERTY(QString undoText READ undoText NOTIFY undoChanged)   // "" = nothing to undo
+    // Files dragged from Finder to the desktop or back: Qt proposes Copy for every drag that comes from another process, so
+    // Shelf's own drags say in their data whether they move. `dragging` = this process has a drag of its own running, whose
+    // proposed action follows the Option key.
+    Q_PROPERTY(bool dragging MEMBER m_dragging NOTIFY draggingChanged)
 public:
     using Reply = std::function<void(const QString &choice, bool applyToAll)>;
     using Asker = std::function<void(const QVariantMap &prompt, Reply reply)>;
@@ -27,6 +31,8 @@ public:
     void setAsker(Asker a) { m_ask = std::move(a); }
     void setSpotsFile(const QString &path);
 
+    Q_INVOKABLE QVariantMap dragData(const QStringList &urls) const;                        // for Drag.mimeData
+    Q_INVOKABLE bool dropCopies(int proposedAction, const QStringList &formats) const;
     Q_INVOKABLE QString newFolder();                                     // "untitled folder[ 2]"; returns its path
     // the new path, or "" (with an alert) when the name is invalid or taken
     Q_INVOKABLE QString rename(const QString &path, const QString &name);
@@ -54,6 +60,7 @@ Q_SIGNALS:
     void trashed();
     void spotsChanged();
     void undoChanged();
+    void draggingChanged();
 
 private:
     struct Batch;
@@ -63,6 +70,7 @@ private:
     void finish(const std::shared_ptr<Batch> &b);
     void message(const QString &title, const QString &info = {});
     void push(const UndoOp &op);
+    bool m_dragging = false;
     QString m_dir, m_spotsFile;
     QVariantMap m_spots;
     QList<UndoOp> m_undo;

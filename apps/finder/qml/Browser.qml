@@ -401,17 +401,17 @@ Item {
         id: dragSource
         property string uris
         Drag.dragType: Drag.Automatic
-        Drag.mimeData: ({ "text/uri-list": uris })
         Drag.imageSourceSize: Qt.size(Tokens.finderIconSize, Tokens.finderIconSize)
         Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
         Drag.proposedAction: Qt.MoveAction
         Drag.onDragFinished: {
             Drag.active = false
-            browser.dragging = false
+            browser.dragging = false; FileOps.dragging = false
             browser.springBack()   // let go outside, or Esc (a drop has cleared springHome already)
         }
         function begin() {
-            browser.dragging = true
+            browser.dragging = true; FileOps.dragging = true
+            Drag.mimeData = FileOps.dragData(uris.trim().split("\r\n"))
             Drag.active = true   // the drag starts with the next turn of the event loop
         }
     }
@@ -442,6 +442,7 @@ Item {
             browser.go(browser.springUrl, "", browser.view === "columns")
         }
     }
+    Timer { interval: Tokens.finderSpringLeaveMs / 2; repeat: true; running: browser.springHome !== null; onTriggered: FileOps.repeatDragMove() }
     Timer {   // out of every drop target; the next one normally follows at once
         id: springLeave
         interval: Tokens.finderSpringLeaveMs
@@ -465,9 +466,9 @@ Item {
         if (!drop.hasUrls || dest === "") return
         const urls = []
         for (let i = 0; i < drop.urls.length; ++i) urls.push(String(drop.urls[i]))
-        // Qt proposes Copy for Ctrl/Option-drags; otherwise FileOps applies the macOS same-volume rule
+        // Option copies; otherwise FileOps applies the macOS same-volume rule
         dropTarget = dest
-        FileOps.drop(urls, dest, drop.proposedAction === Qt.CopyAction ? Qt.AltModifier : 0)
+        FileOps.drop(urls, dest, FileOps.dropCopies(drop.proposedAction, drop.formats) ? Qt.AltModifier : 0)
         drop.accept(Qt.CopyAction)
     }
     // a drop onto a folder reports the folder: don't select it (only items that arrived in this folder)
