@@ -15,7 +15,7 @@ FORCE=0; [ "${1:-}" = --rebuild ] && FORCE=1
 qt_version() { pacman -Q qt6-base | sed 's/^[^ ]* //; s/-[^-]*$//'; }   # without the package release
 qt_before=$(qt_version)
 echo "==> System update"
-sudo pacman -Syu
+sudo pacman -Syu || { echo "!! The system update didn't finish (see above). Shelf was not touched."; exit 1; }
 command -v flatpak >/dev/null && { echo "==> Flatpak update"; flatpak update -y --noninteractive || true; }
 
 now=$(pacman -Q kwin | cut -d' ' -f2)
@@ -31,7 +31,12 @@ if [ $FORCE = 1 ] || [ "$now" != "$built" ] || [ "$qt_now" != "$qt_built" ]; the
   # The source folder can be older than what is installed (another branch checked out): building that would quietly take
   # Shelf back. Then the installed commit is built, in a worktree of its own.
   sha=$(pacman -Q shelf-shell 2>/dev/null | sed -nE 's/.*\.r[0-9]+\.([0-9a-f]{7,40})-[^-]*$/\1/p' || true)
-  if [ -n "$sha" ] && git -C "$SRC" rev-parse HEAD >/dev/null 2>&1 && ! git -C "$SRC" merge-base --is-ancestor "$sha" HEAD 2>/dev/null; then
+  if [ -n "$sha" ] && ! git -C "$SRC" rev-parse HEAD >/dev/null 2>&1; then
+    echo "!! Shelf $sha is installed, but git can't read the history of $SRC, so it could be an older version. Nothing was built."
+    echo "   Check it with:  git -C $SRC log -1"
+    exit 1
+  fi
+  if [ -n "$sha" ] && ! git -C "$SRC" merge-base --is-ancestor "$sha" HEAD 2>/dev/null; then
     git -C "$SRC" cat-file -e "$sha^{commit}" 2>/dev/null || {
       echo "!! Shelf $sha is installed, but $SRC doesn't have that version. Nothing was built; update the source folder, then run shelf-update again."; exit 1; }
     echo "==> $SRC is not at the installed version: building $sha itself"
@@ -40,7 +45,12 @@ if [ $FORCE = 1 ] || [ "$now" != "$built" ] || [ "$qt_now" != "$qt_built" ]; the
     git -C "$REPO" worktree add -q --detach "$TREE/src" "$sha"
     SRC=$TREE/src
   fi
-  ( cd "$SRC/packaging/arch/shelf" && makepkg -sfi --cleanbuild --noconfirm --nocheck )
+  # makepkg installs all packages in one pacman transaction, after all of them are built
+  ( cd "$SRC/packaging/arch/shelf" && makepkg -sfi --cleanbuild --noconfirm --nocheck ) || {
+    echo "!! Shelf couldn't be rebuilt (see above). The version you had is still installed."
+    echo "   Until it is rebuilt, windows may have no glass and plain title bars; everything else keeps working."
+    echo "   Try again with:  shelf-update --rebuild"
+    exit 1; }
   echo "$now" | sudo tee "$STAMP" >/dev/null
   echo "$qt_now" | sudo tee "$QT_STAMP" >/dev/null
   echo "==> Done. Log out and back in (or reboot) to load the rebuilt plugins."

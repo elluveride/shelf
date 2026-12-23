@@ -134,6 +134,73 @@ class AppTheme(unittest.TestCase):
         self.run_("enable", ok=False)
         self.assertEqual(self.tree(), before)
 
+    def test_files_that_cant_be_read_as_text(self):
+        """A gtk.css in another encoding: it must not leave the setting half on with no way to turn it off."""
+        css = self.put(".config/gtk-4.0/gtk.css", "")
+        css.write_bytes(b"/* caf\xe9 */\nlabel { color: red; }\n")
+        ini = self.put(".config/gtk-3.0/settings.ini", "")
+        ini.write_bytes(b"[Settings]\r\n# \xe9\r\ngtk-theme-name=Mine\r\n")
+        self.run_("enable")
+        self.assertIn(b"caf\xe9", css.read_bytes())
+        self.run_("disable")
+        self.assertEqual(css.read_bytes(), b"/* caf\xe9 */\nlabel { color: red; }\n")
+        self.assertEqual(ini.read_bytes(), b"[Settings]\r\n# \xe9\r\ngtk-theme-name=Mine\r\n")
+        self.assertFalse(json.loads(self.run_("status"))["enabled"])
+
+    def test_locked_config(self):
+        """Dotfiles that are links into a folder that can't be written (home-manager, a read-only mount)."""
+        locked = self.home / "store"
+        real = self.put("store/kdeglobals", "[KDE]\nSingleClick=true\n")
+        (self.config / "kdeglobals").symlink_to(real)
+        self.put(".config/gtk-3.0/settings.ini", "[Settings]\ngtk-theme-name=Mine\n")
+        before = self.tree()
+        locked.chmod(0o555)
+        try:
+            self.run_("enable", ok=False)
+            self.assertEqual(self.tree(), before)
+            self.assertFalse(json.loads(self.run_("status"))["enabled"])
+        finally:
+            locked.chmod(0o755)
+
+    def test_one_file_that_fails_does_not_stop_the_undo(self):
+        self.put(".config/kdeglobals", "[KDE]\nwidgetStyle=Breeze\n")
+        self.put(".config/gtk-3.0/settings.ini", "[Settings]\ngtk-theme-name=Mine\n")
+        before = self.tree()
+        self.run_("enable")
+        folder = self.config / "gtk-3.0"
+        folder.chmod(0o555)
+        try:
+            self.run_("disable", ok=False)
+            self.assertEqual((self.config / "kdeglobals").read_text(), "[KDE]\nwidgetStyle=Breeze\n")   # the others are undone
+            self.assertFalse((self.config / "gtk-4.0").exists())
+            self.assertFalse((self.data / "themes").exists())
+            self.assertTrue(json.loads(self.run_("status"))["enabled"])   # and this one isn't forgotten
+        finally:
+            folder.chmod(0o755)
+        self.run_("disable")
+        self.assertEqual(self.tree(), before)
+
+    def test_deleted_or_dangling_meanwhile(self):
+        self.put(".config/kdeglobals", "[KDE]\nwidgetStyle=Breeze\n")
+        self.run_("enable")
+        (self.config / "kdeglobals").unlink()
+        (self.config / "kdeglobals").symlink_to(self.home / "gone")
+        (self.config / "gtk-4.0/gtk.css").unlink()
+        self.run_("sync", "light")
+        self.assertFalse((self.config / "gtk-4.0/gtk.css").exists())
+        self.run_("disable")
+        self.assertFalse((self.home / "gone").exists())
+
+    def test_damaged_journal(self):
+        self.put(".config/kdeglobals", "[KDE]\nwidgetStyle=Breeze\n")
+        self.run_("enable")
+        journal = self.data / "shelf/app-theme.json"
+        journal.write_text("")
+        r = subprocess.run([sys.executable, TOOL, "disable"], env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("shelf/backup", r.stderr)   # says where the old files are
+
     def test_failure_rolls_back(self):
         self.put(".config/kdeglobals", "[KDE]\nSingleClick=true\n")
         (self.config / "Kvantum").mkdir()

@@ -39,7 +39,8 @@ class ShelfUpdate(unittest.TestCase):
     def update(self, *args, ok=True):
         env = {**os.environ, "T": str(self.t), "PATH": f"{self.t}/bin:/usr/bin:/bin", "HOME": str(self.t), "SHELF_SRC": str(self.t / "src"), "SHELF_STAMP_DIR": str(self.t / "stamps")}
         r = subprocess.run(["bash", TOOL, *args], env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
-        self.assertEqual(r.returncode == 0, ok, r.stdout + r.stderr)
+        self.said = r.stdout + r.stderr
+        self.assertEqual(r.returncode == 0, ok, self.said)
         builds = self.t / "builds"
         return builds.read_text().count("built") if builds.exists() else 0
 
@@ -98,6 +99,27 @@ class ShelfUpdate(unittest.TestCase):
         self.versions("new", "6.8.5-1", "6.12.1-1")
         (self.t / "now/shelf-shell").write_text("0.1.0.r9.abcdef0-1")
         self.assertEqual(self.update(ok=False), 0)
+
+    def test_source_without_history_never_replaces_a_known_version(self):
+        """No .git (a copy, or git refuses the folder): nobody can tell if it is older than what is installed."""
+        self.versions("new", "6.8.5-1", "6.12.1-1")
+        (self.t / "now/shelf-shell").write_text("0.1.0.r355.72b9ffc-1")
+        self.assertEqual(self.update(ok=False), 0)
+        self.assertIn("Nothing was built", self.said)
+
+    def test_failure_says_what_to_do(self):
+        self.versions("new", "6.8.5-1", "6.12.1-1")
+        (self.t / "rc").write_text("4")
+        self.assertEqual(self.update(ok=False), 1)
+        self.assertIn("couldn't be rebuilt", self.said)
+        self.assertIn("shelf-update --rebuild", self.said)
+        self.assertEqual((self.t / "stamps/kwin-built-against").read_text().strip(), "6.8.4-1")
+
+    def test_system_update_that_fails_builds_nothing(self):
+        (self.t / "bin/pacman").write_text('#!/bin/sh\ncase "$1" in -Syu) exit 1;; -Q) echo "$2 $(cat "$T/now/$2")";; esac\n')
+        self.versions("now", "6.8.5-1", "6.12.1-1")
+        self.assertEqual(self.update(ok=False), 0)
+        self.assertIn("Shelf was not touched", self.said)
 
     def test_failed_build_is_tried_again(self):
         self.versions("new", "6.8.4-1", "6.12.2-1")
