@@ -17,12 +17,17 @@ Item {
     readonly property bool showThumb: fi.isImage && thumb.status === Image.Ready
     readonly property real radius: Math.max(2, fi.size * 0.07)
 
+    // a picture that is still being written (a new screenshot, a copy) can't be decoded yet: look again
+    property double stamp: 0        // its modification time
+    onStampChanged: if (isImage) { again.tries = 0; again.restart() }
+    Timer { id: again; property int tries: 0; interval: 400 }
     Image {
         id: thumb
         visible: false                       // drawn through the rounded mask below
         anchors.centerIn: parent
         width: fi.size; height: fi.size
-        source: fi.isImage ? fi.url : ""
+        source: fi.isImage && !again.running ? fi.url : ""
+        onStatusChanged: if (status === Image.Error && again.tries < 5) { ++again.tries; again.restart() }
         sourceSize: Qt.size(Math.max(fi.size, fi.maxSize) * 2, Math.max(fi.size, fi.maxSize) * 2)
         fillMode: Image.PreserveAspectFit
         asynchronous: true

@@ -61,7 +61,7 @@ C.Popup {
             { text: "Duplicate", enabled: b.canModify, run: () => b.duplicate() },
             { text: "Quick Look", enabled: hasSel, run: () => b.quickLook() },
             { sep: true },
-            { text: "Ask Jarvis", enabled: hasSel && b.selectedTargets()[0].startsWith("file:"), run: () => FileOps.askJarvis(b.selectedTargets()) },
+            { text: "Ask Jarvis", enabled: hasSel && (b.selectedTargets()[0] || "").startsWith("file:"), run: () => FileOps.askJarvis(b.selectedTargets()) },
             { sep: true },
             { text: "Copy" + b.app.quoted(b), enabled: hasSel, run: () => b.copySelection() },
             { text: "Copy as Pathname", enabled: hasSel, run: () => b.copyPaths() }]

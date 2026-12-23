@@ -1,0 +1,3 @@
+#!/bin/sh
+echo "linux 7.3.7.arch1-1 -> 7.3.8.arch1-1"
+echo "qt6-base 6.12.1-1 -> 6.12.2-1"

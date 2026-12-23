@@ -43,8 +43,34 @@ Window {
         }
         const b = tabs[i]
         tabs = tabs.filter((x, k) => k !== i)
-        currentTab = Math.min(currentTab, tabs.length - 1)
+        currentTab = Math.min(i < currentTab ? currentTab - 1 : currentTab, tabs.length - 1)
         b.destroy()
+    }
+    function moveTab(from, to) {
+        const t = tabs.slice(), keep = tabs[currentTab]
+        t.splice(to, 0, t.splice(from, 1)[0])
+        tabs = t
+        currentTab = t.indexOf(keep)
+    }
+    // a tab becomes a window of its own (dragged out of the bar, Window > Move Tab to New Window), with its history
+    function tearOff(i) {
+        if (tabs.length < 2) return
+        const w = win.app.newWindow(tabs[i].location, tabs[i].view, "")
+        w.adopt(tabs[i], w.browser)
+        closeTab(i)
+    }
+    function adopt(from, b) {
+        b.history = from.history
+        b.historyIndex = from.historyIndex
+        b.selection = from.selection
+        b.anchorUrl = from.anchorUrl
+        b.cursorUrl = from.cursorUrl
+    }
+    function mergeAll() {   // Window > Merge All Windows
+        for (const w of win.app.windows.filter((x) => x !== win)) {
+            for (const t of w.tabs) adopt(t, newTab(t.location, t.view, ""))
+            w.close()
+        }
     }
     onCurrentTabChanged: if (browser) browser.focusView()
     Component.onCompleted: newTab(startUrl, startView, startSelect)
@@ -163,6 +189,8 @@ Window {
         case "minimize": win.showMinimized(); break
         case "zoom": win.visibility === Window.Maximized ? win.showNormal() : win.showMaximized(); break
         case "nextTab": currentTab = (currentTab + 1) % tabs.length; break
+        case "tearOff": tearOff(currentTab); break
+        case "mergeAll": mergeAll(); break
         case "prevTab": currentTab = (currentTab + tabs.length - 1) % tabs.length; break
         case "tab": currentTab = Math.min(tabs.length - 1, parseInt(arg)); break
         }

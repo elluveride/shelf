@@ -25,6 +25,7 @@
 #include <QDBusMessage>
 #include <QDBusPendingCall>
 #include <QDir>
+#include <QDragMoveEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
@@ -47,6 +48,7 @@ static QString trashFilesDir()
 FileOps::FileOps(QObject *parent)
     : QObject(parent)
 {
+    qApp->installEventFilter(this);   // repeatDragMove()
     auto *w = new QFileSystemWatcher(this);
     const QString base = QFileInfo(trashFilesDir()).absolutePath();
     QDir().mkpath(trashFilesDir());
@@ -291,6 +293,42 @@ bool FileOps::dropMoves(const QUrl &src, const QUrl &destDir, int modifiers)
         return a.rootPath() == b.rootPath();
     }
     return src.scheme() == destDir.scheme() && src.host() == destDir.host();
+}
+
+QVariantMap FileOps::dragData(const QStringList &urls) const
+{
+    QVariantMap data{{QStringLiteral("text/uri-list"), QString(urls.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n"))}};
+    if (!(QGuiApplication::keyboardModifiers() & (Qt::AltModifier | Qt::ControlModifier)))
+        data.insert(QStringLiteral("application/x-shelf-move"), QStringLiteral("1"));
+    return data;
+}
+
+bool FileOps::dropCopies(int proposedAction, const QStringList &formats) const
+{
+    return m_dragging ? proposedAction == Qt::CopyAction : !formats.contains(QStringLiteral("application/x-shelf-move"));
+}
+
+bool FileOps::eventFilter(QObject *o, QEvent *e)
+{
+    if (!m_repeating && o->isWindowType()) {
+        if (e->type() == QEvent::DragEnter || e->type() == QEvent::DragMove) {
+            auto *d = static_cast<QDragMoveEvent *>(e);
+            m_drag = {o, d->position().toPoint(), d->possibleActions(), d->mimeData(), d->modifiers()};
+        } else if (e->type() == QEvent::DragLeave || e->type() == QEvent::Drop) {
+            m_drag = {};
+        }
+    }
+    return QObject::eventFilter(o, e);
+}
+
+void FileOps::repeatDragMove()
+{
+    if (!m_drag.window || !m_drag.data)
+        return;
+    m_repeating = true;
+    QDragMoveEvent move(m_drag.pos, m_drag.actions, m_drag.data, Qt::LeftButton, m_drag.modifiers);
+    QCoreApplication::sendEvent(m_drag.window, &move);
+    m_repeating = false;
 }
 
 void FileOps::drop(const QStringList &urls, const QString &dir, int modifiers)

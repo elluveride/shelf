@@ -188,6 +188,8 @@ QtObject {
                 sep,
                 it("Show Previous Tab", "prevTab", "\u2303\u21E7\u21E5", tabs > 1),
                 it("Show Next Tab", "nextTab", "\u2303\u21E5", tabs > 1),
+                it("Move Tab to New Window", "tearOff", "", tabs > 1),
+                it("Merge All Windows", "mergeAll", "", windows.length > 1),
                 sep ].concat(winItems) },
             { text: "Help", children: [ it("Finder Help", "help", "", false) ] }
         ]
@@ -219,7 +221,9 @@ QtObject {
 
     Component.onCompleted: {
         MenuExport.menu = buildMenu()
-        if (initialSelect)
+        if (initialInfo.length)
+            for (const u of initialInfo) getInfo(u)
+        else if (initialSelect)
             showItem(initialLocation)
         else
             newWindow(initialLocation, initialView, "")

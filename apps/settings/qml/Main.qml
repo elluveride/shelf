@@ -46,15 +46,51 @@ Window {
     Binding { target: Tokens; property: "reduceTransparency"; value: ShellSettings.reduceTransparency || ShellSettings.increaseContrast }
     Binding { target: Tokens; property: "increaseContrast"; value: ShellSettings.increaseContrast }
 
+    // "sound", "general/about", "sound#Alert volume" (the row is scrolled to and lit up for a moment), and the same as an
+    // x-shelf-settings:// link
     function openPane(id) {
-        id = String(id)
-        if (!Panes.find(id) || id === pane)
+        const to = Panes.split(id)
+        id = to.pane
+        if (!Panes.find(id))
+            return
+        wantedRow = to.label
+        if (wantedRow !== "")
+            rowTimer.restart()
+        if (id === pane)
             return
         const h = history.slice(0, historyIndex + 1)
         h.push(id)
         history = h
         historyIndex = h.length - 1
         pane = id
+    }
+    property string wantedRow: ""
+    Timer {   // once the pane's rows have their places (and lists their first answer)
+        id: rowTimer
+        interval: Tokens.settingsRowJumpDelayMs
+        onTriggered: win.showRow(win.wantedRow)
+    }
+    function rowItem(item, label) {
+        const same = (t) => typeof t === "string" && t.replace(/[:.\u2026 ]+$/, "") === label.replace(/[:.\u2026 ]+$/, "")
+        for (let i = 0; i < item.children.length; ++i) {
+            const c = item.children[i]
+            if (!c.visible) continue
+            if (same(c.label) || same(c.title)) return c
+            if (same(c.text)) return c
+            const inner = rowItem(c, label)
+            if (inner) return inner
+        }
+        return null
+    }
+    function showRow(label) {
+        const row = loader.item ? rowItem(loader.item, label) : null
+        lit.visible = false
+        if (!row) return   // not on this computer right now (no such device): the pane is all there is
+        const p = row.mapToItem(flick.contentItem, 0, 0)
+        const max = Math.max(0, flick.contentHeight - flick.height)
+        flick.contentY = Math.max(0, Math.min(max, p.y + row.height / 2 - flick.height / 2))
+        lit.x = p.x; lit.y = p.y; lit.width = row.width; lit.height = row.height
+        lit.show()
     }
     function back() {
         if (historyIndex > 0) {
@@ -74,11 +110,12 @@ Window {
         // read the table directly: the `current` binding may not have re-evaluated yet inside this handler
         const p = Panes.find(pane)
         flick.contentY = 0
+        lit.visible = false
         if (p)
             loader.setSource(Qt.resolvedUrl(p.file), { paneId: pane })
     }
     Component.onCompleted: {
-        openPane(Panes.find(initialPane) ? initialPane : "appearance")
+        openPane(Panes.find(Panes.split(initialPane).pane) ? initialPane : "appearance")
         if (tour) tourTimer.start()
     }
     // --tour (CTest settings-qml-smoke): open every pane and sub-pane once, then quit; main.cpp fails the run on any
@@ -130,6 +167,17 @@ Window {
                     y: Tokens.settingsContentTop
                     width: flick.width - 2 * Tokens.settingsContentMargin
                     asynchronous: false
+                }
+                Rectangle {   // the row a search result or link points at
+                    id: lit
+                    objectName: "litRow"
+                    visible: false
+                    radius: Tokens.settingsGroupRadius
+                    color: "transparent"
+                    border.width: 2; border.color: Tokens.accent
+                    function show() { visible = true; opacity = 1; hold.restart() }
+                    Timer { id: hold; interval: Tokens.settingsRowLitMs; onTriggered: { fade.restart() } }
+                    MotionAnimation { id: fade; target: lit; property: "opacity"; to: 0; role: "fade"; curve: "easeInOut"; onFinished: lit.visible = false }
                 }
                 Connections {
                     target: loader.item

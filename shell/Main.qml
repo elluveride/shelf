@@ -181,6 +181,19 @@ QtObject {
         target: AppInfo
         function onShown() { shell.aboutPanel.need().present() }
     }
+    property OnDemand shellAlert: OnDemand {
+        id: alertHost
+        wanted: (Alerts.current.buttons || []).length > 0
+        ShellAlert { live: alertHost.live; screen: shell.mainScreen }
+    }
+    property Connections trashSound: Connections {
+        target: DesktopFiles
+        function onTrashed() { ShellState.playSound("trash") }
+    }
+    property Connections uninstalled: Connections {
+        target: AppRemover
+        function onRemoved(appId) { ShellSettings.unpin(appId); AppsModel.reload(); ShellState.playSound("trash") }
+    }
     // one per screen: with a selector on the main screen only, a drag on the other display clicked through to the
     // desktop, took the keyboard with it, and Esc no longer cancelled
     property OnDemand regionSelectors: OnDemand {

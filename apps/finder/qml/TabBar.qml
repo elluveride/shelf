@@ -24,13 +24,45 @@ Item {
                 required property int index
                 readonly property bool active: index === tb.window.currentTab
                 readonly property var b: tb.window.tabs[index]
-                x: index * track.width / tb.window.tabs.length
+                readonly property real home: index * track.width / tb.window.tabs.length
+                x: home
+                z: drag.active ? 1 : 0
+                // dragged along the bar it takes another place; dragged out of the bar it becomes a window
+                property real shift: 0
+                readonly property bool torn: drag.active && Math.abs(drag.activeTranslation.y) > Tokens.finderTabTear
+                opacity: torn ? Tokens.settingsDisabledOpacity : 1
+                transform: Translate { x: tab.shift }
+                DragHandler {
+                    id: drag
+                    target: null
+                    property bool out: false   // activeTranslation is zero again once the drag has ended
+                    onActiveTranslationChanged: if (active) {
+                        tab.shift = Math.max(-tab.home, Math.min(track.width - tab.width - tab.home, activeTranslation.x))
+                        out = Math.abs(activeTranslation.y) > Tokens.finderTabTear
+                    }
+                    onActiveChanged: {
+                        if (active) { out = false; tb.window.currentTab = tab.index; return }
+                        const to = Math.max(0, Math.min(tb.window.tabs.length - 1, Math.round((tab.home + tab.shift) / tab.width)))
+                        const i = tab.index
+                        tab.shift = 0
+                        if (out) Qt.callLater(tb.window.tearOff, i)
+                        else if (to !== i) tb.window.moveTab(i, to)
+                    }
+                }
+                DropArea {   // files over a tab: it comes forward; dropped on it, they go to its folder
+                    id: tabDrop
+                    anchors.fill: parent
+                    keys: ["text/uri-list"]
+                    onContainsDragChanged: if (containsDrag && !tab.active) spring.restart(); else spring.stop()
+                    onDropped: (d) => { if (tab.b) tab.b.dropOnto(d, tab.b.writable ? tab.b.location : "") }
+                    Timer { id: spring; interval: Tokens.finderSpringDelayMs; onTriggered: tb.window.currentTab = tab.index }
+                }
                 width: track.width / tb.window.tabs.length; height: track.height
                 Rectangle {
-                    visible: tab.active
+                    visible: tab.active || tabDrop.containsDrag
                     anchors.fill: parent; anchors.margins: 1
                     radius: height / 2
-                    color: Tokens.finderTabActive
+                    color: tabDrop.containsDrag ? Tokens.finderDropTarget : Tokens.finderTabActive
                 }
                 Text {
                     anchors.centerIn: parent

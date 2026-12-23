@@ -49,9 +49,8 @@ GridView {
         readonly property bool editing: grid.browser.renaming === url
         readonly property Item icon: cellIcon
         opacity: grid.browser.panel && !isDir && !grid.browser.allows(name, mime, false) ? Tokens.filePanelDimmedOpacity : 1   // Open/Save panel filters
-        property string uris: ""   // text/uri-list, computed when a press may start a drag
         width: grid.cellWidth; height: grid.cellHeight
-        GridView.onReused: { uris = ""; dragProxy.x = 0; dragProxy.y = 0 }
+        GridView.onReused: { dragProxy.x = 0; dragProxy.y = 0 }
 
         Rectangle {   // icon tile behind the selected icon (and drop target highlight)
             id: tile
@@ -105,16 +104,7 @@ GridView {
             }
         }
 
-        Item {
-            id: dragProxy
-            Drag.active: ma.drag.active
-            Drag.dragType: Drag.Automatic
-            Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
-            Drag.proposedAction: Qt.MoveAction
-            Drag.mimeData: ({ "text/uri-list": cell.uris })
-            Drag.imageSource: grid.browser.dragImage(cell.name, cell.isDir, cell.appIcon)
-            Drag.imageSourceSize: Qt.size(Tokens.finderIconSize, Tokens.finderIconSize)
-        }
+        Item { id: dragProxy }   // the drag itself is browser.startDrag(): a folder springing open destroys this row
         MouseArea {
             id: ma
             x: (parent.width - Tokens.finderIconCellWidth) / 2
@@ -123,6 +113,8 @@ GridView {
             preventStealing: true
             drag.target: grid.browser.scheme === "applications" || cell.editing ? null : dragProxy
             drag.threshold: 6
+            visible: !grid.browser.dragging   // lets go of the press (enabled: false doesn't)
+            drag.onActiveChanged: if (drag.active) grid.browser.startDrag(grid.browser.dragUris(cell.url), grid.browser.dragImage(cell.name, cell.isDir, cell.appIcon))
             property bool collapse: false   // plain click on an already selected item: select just it on release
             onPressed: (m) => {
                 grid.forceActiveFocus()
@@ -132,7 +124,6 @@ GridView {
                     grid.browser.select(cell.url, m.modifiers)
                 else
                     grid.browser.cursorUrl = cell.url
-                cell.uris = grid.browser.dragUris(cell.url)
                 if (m.button === Qt.RightButton) {
                     const p = mapToItem(grid.browser, m.x, m.y)
                     grid.browser.showMenu(p.x, p.y, "item")
@@ -145,8 +136,9 @@ GridView {
         DropArea {
             id: drop
             anchors.fill: tile
-            enabled: cell.isDir && !cell.selected
+            enabled: cell.isDir && !(cell.selected && grid.browser.dragging)   // not into itself
             keys: ["text/uri-list"]
+            onContainsDragChanged: grid.browser.springOver(drop, cell.targetUrl || cell.url)
             onDropped: (d) => grid.browser.dropOnto(d, cell.targetUrl || cell.url)
         }
     }
@@ -230,10 +222,12 @@ GridView {
         border.color: Qt.rgba(0.5, 0.5, 0.5, 0.5)
     }
     DropArea {
+        id: gridDrop
         parent: grid
         anchors.fill: parent
         z: -2
         keys: ["text/uri-list"]
+        onContainsDragChanged: grid.browser.springOver(gridDrop, "")
         onDropped: (d) => grid.browser.dropOnto(d, grid.browser.writable ? grid.browser.location : "")
     }
     EmptyState { parent: grid; browser: grid.browser; model: grid.model }

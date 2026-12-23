@@ -18,14 +18,14 @@ class FolderStack : public QAbstractListModel
     Q_PROPERTY(QString path READ path WRITE setPath NOTIFY pathChanged)
     Q_PROPERTY(QString title READ title NOTIFY pathChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
-    Q_PROPERTY(QString sortBy READ sortBy WRITE setSortBy NOTIFY optionsChanged)       // name|added|modified|created|kind
+    Q_PROPERTY(QString sortBy READ sortBy WRITE setSortBy NOTIFY optionsChanged)       // none|name|added|modified|created|kind
     Q_PROPERTY(QString displayAs READ displayAs WRITE setDisplayAs NOTIFY optionsChanged) // stack|folder
     Q_PROPERTY(QString viewAs READ viewAs WRITE setViewAs NOTIFY optionsChanged)       // automatic|fan|grid|list
     Q_PROPERTY(QString effectiveView READ effectiveView NOTIFY optionsChanged)
     Q_PROPERTY(int fanLimit READ fanLimit CONSTANT)
 
 public:
-    enum Roles { NameRole = Qt::UserRole + 1, FilePathRole, UrlRole, IconNameRole, IsDirRole, IsImageRole, DateRole, KindRole };
+    enum Roles { NameRole = Qt::UserRole + 1, FilePathRole, UrlRole, IconNameRole, IsDirRole, IsImageRole, DateRole, KindRole, ModifiedRole };
     Q_ENUM(Roles)
 
     explicit FolderStack(QObject *parent = nullptr);
@@ -71,14 +71,18 @@ Q_SIGNALS:
     void itemArrived(const QString &path);
 
 private:
-    struct Item { QString name, path, icon, kind; bool dir = false, image = false; QDateTime added, modified, created; };
+    struct Item { QString name, path, icon, kind; bool dir = false, image = false; QDateTime added, modified, created;
+                  bool operator==(const Item &) const = default; };
     void loadOptions();
     void saveOption(const QString &key, const QString &value);
     void sortItems();
+    void update(const QList<Item> &items);
+    void watch();
+    QString defaultSort() const;
     QString m_id, m_path, m_sort = QStringLiteral("added"), m_display = QStringLiteral("stack"), m_view = QStringLiteral("automatic");
     QList<Item> m_items;
     QSettings m_s;
     QFileSystemWatcher m_watch;
-    QTimer m_debounce;
+    QTimer m_debounce, m_rewatch;
     bool m_loaded = false;
 };

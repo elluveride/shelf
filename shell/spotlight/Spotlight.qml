@@ -6,6 +6,7 @@ import "Calculator.js" as Calc
 import "Conversions.js" as Conv
 import "Actions.js" as Actions
 import "SettingsPanes.js" as SettingsPanes
+import "SettingsIndex.js" as SettingsIndex
 
 // Spotlight, "Search or Ask" (IDEA.md 5.4), Golden Gate layout (SPEC-spotlight-apps.md 1): a near-black search
 // pill and, 11pt below it, a separate medium-tint results panel (r36) that is only there when it has content.
@@ -52,8 +53,8 @@ Window {
                            detail: ["Application", a.category, a.comment].filter((s) => !!s).join(" \u00b7 ") })
         if (category === "") {
             if (!off.includes("settings"))
-                for (const s of Actions.settings(query, SettingsPanes.panes, SettingsPanes.subpanes, 3))
-                    out.push({ kind: "setting", name: s.name, id: s.id, icon: "system-settings", detail: "System Settings" })
+                for (const s of Actions.settings(query, SettingsPanes, SettingsIndex.rows, 4))
+                    out.push({ kind: "setting", name: s.name, id: s.id, icon: "system-settings", detail: ["System Settings", s.where].filter((w) => !!w).join(" \u00b7 ") })
             if (query.trim().length > 1) for (const a of actionRows(query, 3)) out.push(a)
         }
         // Baloo file hits answer an older query for a moment while typing: only show the ones for this text

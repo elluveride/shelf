@@ -95,7 +95,6 @@ public:
     void setReopenWindows(bool on) { if (on != m_reopenWindows) { m_reopenWindows = on; Q_EMIT reopenWindowsChanged(); } }
     bool trashFull() const { return m_trashFull; }
     Q_INVOKABLE void openTrash() const;
-    Q_INVOKABLE void trashFiles(const QStringList &urls);   // dropped on the Dock Trash
     Q_INVOKABLE void showForceQuit() { Q_EMIT forceQuitRequested(); }   // Apple menu > Force Quit…
     // Fallback menu items ("key:ctrl+c"): send the chord to the front app once the menu has let go of the keyboard
     Q_INVOKABLE void sendKeys(const QString &chord);
@@ -160,7 +159,7 @@ public Q_SLOTS:
     void showContextMenu(const QVariantList &items, qreal x, qreal y, bool up, bool keepNc, const QString &side)
     {
         const bool keep = keepNc && m_nc;
-        if (keep) { setOpenMenu({}); closeStack(); }
+        if (keep || (keepNc && m_apps)) { setOpenMenu({}); closeStack(); }   // the panel (or the Apps view) stays under it
         else CloseAll();
         m_menuKeepsNc = keep;
         m_contextItems = items;

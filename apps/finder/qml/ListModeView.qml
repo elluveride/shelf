@@ -104,10 +104,9 @@ FocusScope {
             opacity: lv.browser.panel && !isDir && !lv.browser.allows(name, mime, false) ? Tokens.filePanelDimmedOpacity : 1
             readonly property color ink: selected && lv.focused ? "white" : Tokens.labelPrimary
             readonly property color ink2: selected && lv.focused ? "white" : Tokens.labelSecondary
-            property string uris: ""
             property bool animateChevron: false
             width: list.width; height: Tokens.finderListRowHeight
-            ListView.onReused: { uris = ""; animateChevron = false; dragProxy.x = 0; dragProxy.y = 0 }
+            ListView.onReused: { animateChevron = false; dragProxy.x = 0; dragProxy.y = 0 }
 
             Rectangle {
                 visible: index % 2 === 1 && !row.selected
@@ -178,16 +177,7 @@ FocusScope {
                 anchors.verticalCenter: parent.verticalCenter
                 text: row.kind; font: Tokens.bodyFont; color: row.ink2; elide: Text.ElideRight
             }
-            Item {
-                id: dragProxy
-                Drag.active: ma.drag.active
-                Drag.dragType: Drag.Automatic
-                Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
-                Drag.proposedAction: Qt.MoveAction
-                Drag.mimeData: ({ "text/uri-list": row.uris })
-                Drag.imageSource: lv.browser.dragImage(row.name, row.isDir, row.appIcon)
-                Drag.imageSourceSize: Qt.size(Tokens.finderIconSize, Tokens.finderIconSize)
-            }
+            Item { id: dragProxy }   // the drag itself is browser.startDrag(): a folder springing open destroys this row
             MouseArea {
                 id: ma
                 anchors.fill: parent
@@ -196,6 +186,8 @@ FocusScope {
                 preventStealing: true
                 drag.target: lv.browser.scheme === "applications" || row.editing ? null : dragProxy
                 drag.threshold: 6
+                visible: !lv.browser.dragging   // lets go of the press (enabled: false doesn't)
+                drag.onActiveChanged: if (drag.active) lv.browser.startDrag(lv.browser.dragUris(row.url), lv.browser.dragImage(row.name, row.isDir, row.appIcon))
                 property bool collapse: false
                 onPressed: (m) => {
                     list.forceActiveFocus()
@@ -205,7 +197,6 @@ FocusScope {
                         lv.browser.select(row.url, m.modifiers)
                     else
                         lv.browser.cursorUrl = row.url
-                    row.uris = lv.browser.dragUris(row.url)
                     if (m.button === Qt.RightButton) {
                         const p = mapToItem(lv.browser, m.x, m.y)
                         lv.browser.showMenu(p.x, p.y, "item")
@@ -218,8 +209,9 @@ FocusScope {
             DropArea {
                 id: drop
                 anchors.fill: parent
-                enabled: row.isDir && !row.selected
+                enabled: row.isDir && !(row.selected && lv.browser.dragging)
                 keys: ["text/uri-list"]
+                onContainsDragChanged: lv.browser.springOver(drop, row.targetUrl || row.url)
                 onDropped: (d) => lv.browser.dropOnto(d, row.targetUrl || row.url)
             }
         }
@@ -239,10 +231,12 @@ FocusScope {
             }
         }
         DropArea {
+            id: listDrop
             parent: list
             anchors.fill: parent
             z: -2
             keys: ["text/uri-list"]
+            onContainsDragChanged: lv.browser.springOver(listDrop, "")
             onDropped: (d) => lv.browser.dropOnto(d, lv.browser.writable ? lv.browser.location : "")
         }
         EmptyState { parent: list; browser: lv.browser; model: lv.model }

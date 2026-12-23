@@ -98,6 +98,17 @@ Window {
     // launch first: the activation token asks with this surface, which closing would unmap
     function launch(id) { AppsModel.launch(id); ShellState.appsOpen = false }
 
+    function appMenu(app, x, y) {
+        const pinned = ShellSettings.isPinned(app.appId)
+        ShellState.openContextMenu([
+            { text: "Open", action: "launch:" + app.appId },
+            { separator: true },
+            { text: pinned ? "Remove from Dock" : "Keep in Dock", action: (pinned ? "unpin:" : "pin:") + app.appId },
+            { text: "Show in Finder", action: "reveal-app:" + app.appId },
+            { separator: true },
+            { text: "Move to Trash", action: "uninstall:" + app.appId } ], x, y, false, true)
+    }
+
     MouseArea { anchors.fill: parent; onClicked: ShellState.appsOpen = false }
 
     Item {
@@ -192,6 +203,7 @@ Window {
                         x: grid.cellX(index)
                         y: Tokens.appsFirstIconTop - grid.artInset
                         onActivated: av.launch(modelData.appId)
+                        onMenuRequested: (mx, my) => av.appMenu(modelData, mx, my)
                     }
                 }
                 Rectangle {
@@ -210,6 +222,7 @@ Window {
                         y: (av.filtered ? Tokens.appsCategoryIconTop : Tokens.appsSecondIconTop) - grid.artInset
                            + Math.floor(index / Tokens.appsColumns) * Tokens.appsRowPitch
                         onActivated: av.launch(modelData.appId)
+                        onMenuRequested: (mx, my) => av.appMenu(modelData, mx, my)
                     }
                 }
             }

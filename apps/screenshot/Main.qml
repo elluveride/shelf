@@ -6,7 +6,9 @@ import "RegionGeometry.js" as Geometry
 // Screenshot (IDEA.md 5.12): the macOS Cmd+Shift+5 capture toolbar. One full-screen transparent window (a Wayland
 // client can't place a toplevel at bottom-centre): the glass toolbar floats near the bottom, the selected-portion
 // overlay and the post-capture thumbnail draw in the same window, and input/blur regions follow what's visible.
-// Capture goes through CaptureBackend (KWin ScreenShot2, shell/backend/screenshots.cpp); recording isn't built yet.
+// Capture goes through CaptureBackend (KWin ScreenShot2, shell/backend/screenshots.cpp); recording
+// through RecordBackend (src/recorder.cpp): the window hides, the menu bar shows a stop button, and the finished file's
+// thumbnail appears like a screenshot's.
 Window {
     id: win
     objectName: "screenshotToolbar"
@@ -24,6 +26,11 @@ Window {
     height: Screen.height
 
     readonly property var backend: typeof CaptureBackend !== "undefined" ? CaptureBackend : null
+    readonly property var recorder: typeof RecordBackend !== "undefined" ? RecordBackend : null
+    readonly property bool canRecord: !!recorder && recorder.available
+    readonly property bool recordMode: mode.startsWith("record")
+    readonly property bool portionMode: mode === "portion" || mode === "recordPortion"
+    readonly property bool windowMode: mode === "window" || mode === "recordWindow"
     // Dark/Light follows shell.conf (ShellSettings) when main.cpp provides it; Shelf defaults to Dark.
     Binding { target: Tokens; property: "dark"; value: typeof ShelfAppearance !== "undefined" ? ShelfAppearance.darkNow : true }
 
@@ -42,8 +49,8 @@ Window {
     property var selection: Geometry.centred(width, height, Tokens.screenshotDefaultSelectionFraction)
 
     function selectMode(m) {
-        if (["screen", "window", "portion"].indexOf(m) < 0)
-            return false   // recording modes: PipeWire recording isn't implemented
+        if (["screen", "window", "portion"].indexOf(m) < 0 && !(canRecord && ["recordScreen", "recordWindow", "recordPortion"].indexOf(m) >= 0))
+            return false
         mode = m
         error = ""
         menuOpen = false
@@ -54,7 +61,7 @@ Window {
         if (phase !== "toolbar")
             return
         menuOpen = false
-        if (mode === "portion" && !Geometry.canApply(selection))
+        if (portionMode && !Geometry.canApply(selection))
             return
         if (timerSeconds > 0) {
             countdown = timerSeconds
@@ -65,8 +72,14 @@ Window {
         fire()
     }
     function fire() {
-        phase = "capturing"
         error = ""
+        if (recordMode) {
+            phase = "recording"
+            win.visible = false   // out of the picture; the stream starts once KWin has drawn a frame without it
+            recordTimer.restart()
+            return
+        }
+        phase = "capturing"
         if (!backend)
             return
         if (mode === "screen") {
@@ -106,6 +119,31 @@ Window {
         }
     }
     Timer {
+        id: recordTimer
+        interval: 250
+        onTriggered: {
+            if (win.mode === "recordScreen") win.recorder.recordScreen(win)
+            else if (win.mode === "recordWindow") win.recorder.recordWindow()
+            else win.recorder.recordArea(win.originX + win.selection.x, win.originY + win.selection.y, win.selection.width, win.selection.height)
+        }
+    }
+    Connections {
+        target: win.recorder
+        ignoreUnknownSignals: true
+        function onSaved(file) {
+            win.lastFile = file
+            if (!win.showThumbnail) { win.close(); return }
+            win.phase = "thumbnail"
+            win.visible = true
+            thumbTimer.restart()
+        }
+        function onFailed(reason) {
+            win.error = reason
+            win.phase = "toolbar"
+            win.visible = true
+        }
+    }
+    Timer {
         id: tick
         interval: win.timerUnitMs
         repeat: true
@@ -132,7 +170,7 @@ Window {
             blur.push(rectOf(toolbar))
             if (menuOpen) blur.push(rectOf(optionsMenu))
             // entire screen / portion: the pointer acts on the whole screen (click to capture / draw a selection)
-            input = mode === "window" ? blur.slice() : []
+            input = windowMode ? blur.slice() : []
         } else if (phase === "countdown") {
             blur.push(rectOf(countdownPill))
             input = blur.slice()
@@ -243,13 +281,13 @@ Window {
         // Capture Entire Screen: clicking anywhere takes the shot (like macOS' camera pointer)
         MouseArea {
             anchors.fill: parent
-            enabled: win.phase === "toolbar" && win.mode === "screen"
+            enabled: win.phase === "toolbar" && (win.mode === "screen" || win.mode === "recordScreen")
             onClicked: { if (win.menuOpen) win.menuOpen = false; else win.capture() }
         }
 
         RegionSelector {
             anchors.fill: parent
-            visible: win.phase === "toolbar" && win.mode === "portion"
+            visible: win.phase === "toolbar" && win.portionMode
             selection: win.selection
             onEdited: r => { win.menuOpen = false; win.selection = r }
             onApplyRequested: win.capture()
@@ -308,13 +346,18 @@ Window {
                 Separator {}
                 ModeButton {
                     objectName: "recordScreen"; symbol: "rectangle.inset.filled.badge.record"
-                    label: qsTr("Record Entire Screen (not available yet)"); enabled: false
-                    onActivated: win.selectMode("recordScreen")
+                    label: qsTr("Record Entire Screen"); enabled: win.canRecord
+                    selected: win.mode === "recordScreen"; onActivated: win.selectMode("recordScreen")
+                }
+                ModeButton {
+                    objectName: "recordWindow"; symbol: "macwindow.badge.record"
+                    label: qsTr("Record Selected Window"); enabled: win.canRecord
+                    selected: win.mode === "recordWindow"; onActivated: win.selectMode("recordWindow")
                 }
                 ModeButton {
                     objectName: "recordPortion"; symbol: "rectangle.dashed.badge.record"
-                    label: qsTr("Record Selected Portion (not available yet)"); enabled: false
-                    onActivated: win.selectMode("recordPortion")
+                    label: qsTr("Record Selected Portion"); enabled: win.canRecord
+                    selected: win.mode === "recordPortion"; onActivated: win.selectMode("recordPortion")
                 }
                 Separator {}
                 TextButton {
@@ -325,7 +368,7 @@ Window {
                 }
                 TextButton {
                     objectName: "captureButton"
-                    text: qsTr("Capture"); selected: true
+                    text: win.recordMode ? qsTr("Record") : qsTr("Capture"); selected: true
                     onActivated: win.capture()
                 }
             }
@@ -336,7 +379,7 @@ Window {
             objectName: "errorLabel"
             visible: win.phase === "toolbar" && win.error.length > 0
             anchors { horizontalCenter: toolbar.horizontalCenter; top: toolbar.bottom; topMargin: Tokens.screenshotMenuGap }
-            text: qsTr("Couldn't take the screenshot: %1").arg(win.error)
+            text: (win.recordMode ? qsTr("Couldn't record: %1") : qsTr("Couldn't take the screenshot: %1")).arg(win.error)
             font: Tokens.footnoteStyleFont
             color: Tokens.labelPrimary
             style: Text.Outline
@@ -368,7 +411,20 @@ Window {
                 Choice { objectName: "menuTimerNone"; text: qsTr("None"); checked: win.timerSeconds === 0; onActivated: { win.timerSeconds = 0; win.menuOpen = false } }
                 Choice { objectName: "menuTimer5"; text: qsTr("5 Seconds"); checked: win.timerSeconds === 5; onActivated: { win.timerSeconds = 5; win.menuOpen = false } }
                 Choice { objectName: "menuTimer10"; text: qsTr("10 Seconds"); checked: win.timerSeconds === 10; onActivated: { win.timerSeconds = 10; win.menuOpen = false } }
+                Header { visible: win.recordMode; text: qsTr("Audio") }
+                Choice {
+                    objectName: "menuMicrophone"; visible: win.recordMode; text: qsTr("Microphone"); checked: !!win.recorder && win.recorder.microphone
+                    onActivated: { win.recorder.microphone = !win.recorder.microphone; win.menuOpen = false }
+                }
+                Choice {
+                    objectName: "menuSystemAudio"; visible: win.recordMode; text: qsTr("Computer Audio"); checked: !!win.recorder && win.recorder.systemAudio
+                    onActivated: { win.recorder.systemAudio = !win.recorder.systemAudio; win.menuOpen = false }
+                }
                 Header { text: qsTr("Options") }
+                Choice {
+                    objectName: "menuPointer"; visible: win.recordMode; text: qsTr("Show Mouse Pointer"); checked: !!win.recorder && win.recorder.showPointer
+                    onActivated: { win.recorder.showPointer = !win.recorder.showPointer; win.menuOpen = false }
+                }
                 Choice {
                     objectName: "menuThumbnail"; text: qsTr("Show Floating Thumbnail"); checked: win.showThumbnail
                     onActivated: { win.showThumbnail = !win.showThumbnail; win.menuOpen = false }
@@ -407,11 +463,19 @@ Window {
             border.color: Tokens.screenshotToolbarOutline
             Image {
                 anchors { fill: parent; margins: Tokens.screenshotThumbnailBorder }
-                source: win.phase === "thumbnail" ? win.lastFile : ""
+                visible: !win.recordMode
+                source: win.phase === "thumbnail" && !win.recordMode ? win.lastFile : ""
                 fillMode: Image.PreserveAspectCrop
                 sourceSize: Qt.size(Tokens.screenshotThumbnailWidth * 2, Tokens.screenshotThumbnailHeight * 2)
                 asynchronous: true
                 cache: false
+            }
+            Rectangle {   // a recording: no still to show, a play glyph like a movie's
+                visible: win.recordMode
+                anchors { fill: parent; margins: Tokens.screenshotThumbnailBorder }
+                radius: parent.radius - Tokens.screenshotThumbnailBorder
+                color: "black"
+                SFSymbol { anchors.centerIn: parent; name: "play.circle.fill"; pointSize: Tokens.screenshotToolbarHeight * 0.6; color: "white" }
             }
             // click = open the file (Markup isn't built), swipe right = done now
             MouseArea {

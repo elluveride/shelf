@@ -3,6 +3,8 @@
 #include <QHash>
 #include <QPointer>
 #include <QObject>
+#include <QPoint>
+#include <QPointer>
 #include <QQmlEngine>
 #include <QRectF>
 #include <QUrl>
@@ -15,11 +17,16 @@ namespace KIO { class CopyJob; }
 // Finder's file operations, all through KIO jobs (IDEA.md 6.1): open with the default app, rename, move to
 // Trash, empty Trash, new folder, copy/paste through the clipboard (text/uri-list), drag and drop (move on the same
 // volume, copy across volumes; Option copies, Command moves), Get Info data and folder sizes.
+class QMimeData;
 class FileOps : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
+    // Files dragged from Finder to the desktop or back: Qt proposes Copy for every drag that comes from another process, so
+    // Shelf's own drags say in their data whether they move. `dragging` = this process has a drag of its own running, whose
+    // proposed action follows the Option key.
+    Q_PROPERTY(bool dragging MEMBER m_dragging NOTIFY draggingChanged)
     Q_PROPERTY(int busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(bool trashFull READ trashFull NOTIFY trashChanged)
     Q_PROPERTY(bool canPaste READ canPaste NOTIFY clipboardChanged)
@@ -48,6 +55,11 @@ public:
     // Pastes the clipboard's URLs into `dir`; same-folder copies get "name copy" names. move = Cmd+Option+V.
     Q_INVOKABLE void paste(const QString &dir, const QStringList &existingNames, bool move = false);
     // Drag and drop into `dir`. modifiers: Qt.KeyboardModifiers of the drop.
+    Q_INVOKABLE QVariantMap dragData(const QStringList &urls) const;                        // for Drag.mimeData
+    Q_INVOKABLE bool dropCopies(int proposedAction, const QStringList &formats) const;
+    // the last drag move once more: Qt looks for drop areas only when the pointer moves, and a folder that sprang open
+    // under a resting pointer has new ones
+    Q_INVOKABLE void repeatDragMove();
     Q_INVOKABLE void drop(const QStringList &urls, const QString &dir, int modifiers);
     // File > Duplicate (Cmd+D): "name copy.ext" next to each item; returns the new URLs.
     Q_INVOKABLE QStringList duplicate(const QStringList &urls, const QStringList &existingNames);
@@ -120,6 +132,7 @@ Q_SIGNALS:
     void tagsChanged();
     void finished(const QString &what, const QString &url);   // "rename" | "mkdir" | "trash" | "copy" | "move" | ...
     void undoChanged();
+    void draggingChanged();
     // A question for the user ({id, kind, title, info, icon, buttons: [{id, text, default, cancel}], applyToAll});
     // QML shows a Golden Gate alert and calls answer(). kind: conflict | skip | delete | message | ssl
     void askUser(const QVariantMap &prompt);
@@ -146,7 +159,12 @@ public:
 private Q_SLOTS:
     void onQuickLookCurrent(const QString &uri, int) { Q_EMIT quickLookMoved(uri); }
 
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override;
+
 private:
+    bool m_dragging = false, m_repeating = false;
+    struct { QPointer<QObject> window; QPoint pos; Qt::DropActions actions; const QMimeData *data = nullptr; Qt::KeyboardModifiers modifiers; } m_drag;
     struct Pending {
         QPointer<KJob> job;
         QString kind;

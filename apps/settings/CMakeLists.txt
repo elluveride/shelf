@@ -13,9 +13,10 @@ set(SETTINGS_BACKENDS
     src/privacy.h src/privacy.cpp src/users.h src/users.cpp src/inputdevices.h src/inputdevices.cpp
     src/audio.h src/audio.cpp src/keyboard.h src/keyboard.cpp src/nightshift.h src/nightshift.cpp
     src/power.h src/power.cpp src/windowmanager.h src/windowmanager.cpp
+    src/systempanes.h src/systempanes.cpp ${CMAKE_SOURCE_DIR}/shell/backend/apps.h ${CMAKE_SOURCE_DIR}/shell/backend/apps.cpp
 )
 set(SETTINGS_QML
-    Main Sidebar Toolbar Panes.js DisplayLayout.js
+    Main Sidebar Toolbar Panes.js SearchIndex.js DisplayLayout.js
     controls/Group controls/SettingRow controls/SectionHeader controls/Switch controls/Slider controls/PopupButton
     controls/PaneIcon controls/LinkRow controls/ChoiceTile controls/ColorDot controls/PushButton controls/StaticPane controls/ModeArt
     controls/FocusRing controls/HeroBox controls/SegmentedControl controls/HelpButton
@@ -28,6 +29,7 @@ set(SETTINGS_QML
     panes/AccessibilityPane panes/AccessibilityDisplayPane panes/AccessibilityMotionPane panes/AccessibilityZoomPane
     panes/SpotlightPane panes/FocusPane panes/FocusDndPane panes/PrivacyPane panes/PrivacyListPane panes/UsersPane
     panes/MousePane panes/MouseAdvancedPane panes/TrackpadPane
+    panes/LoginItemsPane panes/SoftwareUpdatePane panes/SharingPane panes/StartupDiskPane panes/PrintersPane
     panes/KeyboardShortcutsPane panes/NightShiftPane panes/NotificationAppPane panes/WifiJoinSheet panes/WifiDetailsSheet
 )
 set(SETTINGS_QML_FILES)
@@ -81,7 +83,7 @@ if(BUILD_TESTING)
     target_sources(tst_settingsbackends PRIVATE ${SETTINGS_BACKENDS} ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp)
     target_include_directories(tst_settingsbackends PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend)
     set_target_properties(tst_settingsbackends PROPERTIES AUTOMOC ON)
-    target_link_libraries(tst_settingsbackends PRIVATE Qt6::Test Qt6::Qml Qt6::DBus KF6::ConfigCore)
+    target_link_libraries(tst_settingsbackends PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus KF6::ConfigCore KF6::WindowSystem)
     add_test(NAME settings-backends COMMAND tst_settingsbackends)
     add_executable(tst_jarvissettings tests/tst_jarvissettings.cpp src/jarvissettings.cpp src/jarvissettings.h)
     target_include_directories(tst_jarvissettings PRIVATE src)

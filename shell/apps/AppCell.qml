@@ -8,6 +8,7 @@ Item {
     id: c
     property var app
     signal activated()
+    signal menuRequested(real x, real y)
     width: Tokens.appsColumnPitch
     height: Tokens.appsRowPitch
     readonly property real artInset: (Tokens.appsIcon - Tokens.appsIconArt) / 2
@@ -31,5 +32,11 @@ Item {
         font: Tokens.bodyStyleFont
         color: "white"
     }
-    MouseArea { id: ma; anchors.fill: parent; onClicked: c.activated() }
+    MouseArea {
+        id: ma
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onClicked: (m) => { if (m.button === Qt.LeftButton) c.activated() }
+        onPressed: (m) => { if (m.button === Qt.RightButton) { const p = mapToItem(null, m.x, m.y); c.menuRequested(p.x, p.y) } }
+    }
 }

@@ -2,6 +2,7 @@ import QtQuick
 import ShelfKit
 import ShelfSettings
 import "Panes.js" as Panes
+import "SearchIndex.js" as SearchIndex
 
 // Golden Gate sidebar: edge to edge under the traffic lights, search field, account row, pane list in blocks.
 // The account row scrolls with the list, and the list slides under the (translucent) search band like macOS.
@@ -13,8 +14,11 @@ Rectangle {
     color: Tokens.settingsSidebar
     topLeftRadius: Tokens.windowRadius
     bottomLeftRadius: Tokens.windowRadius
-    readonly property string selectedId: window.current ? (window.current.parent || window.current.id) : ""
-    readonly property var rows: Panes.filter(window.query, SystemInfo.hasBattery, InputDevices.hasTouchpad)
+    readonly property string selectedId: window.query !== "" && indexOf(chosen) >= 0 ? chosen
+                                         : window.current ? (window.current.parent || window.current.id) : ""
+    function open(id) { chosen = id; window.openPane(id) }
+    readonly property var rows: Panes.filter(window.query, SystemInfo.hasBattery, InputDevices.hasTouchpad, SearchIndex.rows)
+    property string chosen: ""   // the search result opened last (several can lead to one pane)
     readonly property real bandHeight: Tokens.settingsSearchTop + Tokens.settingsSearchHeight
 
     function focusSearch() {
@@ -27,12 +31,17 @@ Rectangle {
                 return i
         return -1
     }
+    // Return opens the setting itself when the query names it better than its pane
+    function bestIsInside() {
+        const q = window.query.trim().toLowerCase()
+        return Panes.score(rows[1].title, q) > Panes.score(rows[0].title, q)
+    }
     function step(delta) {
         if (!rows.length)
             return
         const i = indexOf(selectedId)
         const n = i < 0 ? (delta > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, i + delta))
-        window.openPane(rows[n].id)
+        open(rows[n].id)
         list.positionViewAtIndex(n, ListView.Contain)
     }
 
@@ -105,6 +114,7 @@ Rectangle {
                 color: sidebar.window.active ? Qt.tint(Tokens.accent, Tokens.settingsSidebarSelectionShade) : Tokens.settingsSidebarSelectionInactive
             }
             PaneIcon {
+                visible: !rowItem.modelData.sub
                 x: Tokens.settingsIconX
                 y: parent.height - Tokens.settingsRowHeight + (Tokens.settingsRowHeight - height) / 2
                 symbol: rowItem.modelData.icon
@@ -114,6 +124,7 @@ Rectangle {
                 x: Tokens.settingsLabelX
                 y: parent.height - Tokens.settingsRowHeight + (Tokens.settingsRowHeight - height) / 2
                 width: parent.width - x - Tokens.settingsRowInset
+                objectName: "sidebarRow-" + rowItem.modelData.id
                 text: rowItem.modelData.title
                 font: rowItem.selected ? Tokens.emphasizedFont : Tokens.bodyFont
                 color: rowItem.selected && sidebar.window.active ? Tokens.settingsLabelOnAccent : Tokens.settingsSidebarLabel
@@ -122,7 +133,7 @@ Rectangle {
             TapHandler {
                 onTapped: {
                     list.forceActiveFocus()
-                    sidebar.window.openPane(rowItem.modelData.id)
+                    sidebar.open(rowItem.modelData.id)
                 }
             }
         }
@@ -188,7 +199,7 @@ Rectangle {
             Keys.onDownPressed: list.forceActiveFocus()
             Keys.onReturnPressed: {
                 if (sidebar.rows.length)
-                    sidebar.window.openPane(sidebar.rows[0].id)
+                    sidebar.open(sidebar.rows[sidebar.rows[0].sub === false && sidebar.rows.length > 1 && sidebar.bestIsInside() ? 1 : 0].id)
                 list.forceActiveFocus()
             }
             Text {

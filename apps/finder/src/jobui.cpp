@@ -59,9 +59,9 @@ void FinderAskUser::askUserRename(KJob *job, const QString &, const QUrl &, cons
     const bool moving = qobject_cast<KIO::CopyJob *>(job) && static_cast<KIO::CopyJob *>(job)->operationMode() == KIO::CopyJob::Move;
     QVariantList buttons;
     if (canReplace)
-        buttons.append(QVariantMap{{u"id"_s, u"replace"_s}, {u"text"_s, dirs ? u"Merge"_s : u"Replace"_s}, {u"default"_s, true}});
+        buttons.append(QVariantMap{{u"id"_s, u"replace"_s}, {u"text"_s, dirs ? u"Merge"_s : u"Replace"_s}});
     if (!(options & KIO::RenameDialog_NoRename))
-        buttons.append(QVariantMap{{u"id"_s, u"keepBoth"_s}, {u"text"_s, u"Keep Both"_s}, {u"default"_s, !canReplace}});
+        buttons.append(QVariantMap{{u"id"_s, u"keepBoth"_s}, {u"text"_s, u"Keep Both"_s}, {u"default"_s, true}});   // Return never replaces a file
     if (options & KIO::RenameDialog_Skip)
         buttons.append(QVariantMap{{u"id"_s, u"skip"_s}, {u"text"_s, u"Skip"_s}});
     buttons.append(QVariantMap{{u"id"_s, u"stop"_s}, {u"text"_s, u"Stop"_s}, {u"cancel"_s, true}});

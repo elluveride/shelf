@@ -10,7 +10,7 @@ url="https://example.invalid/shelf"   # private
 license=(custom:private)
 makedepends=(cmake extra-cmake-modules ninja python python-pillow qt6-base qt6-declarative qt6-tools qt6-svg qt6-wayland qt6-shadertools
              plasma-wayland-protocols layer-shell-qt kwin kdecoration kglobalaccel kwindowsystem kguiaddons libkscreen vulkan-headers
-             kparts konsole kio solid karchive python-fonttools
+             kparts konsole kio solid karchive kpipewire python-fonttools
              poppler-qt6 qt6-multimedia qt6-webengine syntax-highlighting kservice polkit-qt6
              flatpak)   # optional features some apps compile in (flatpak: shelf-appstore is skipped without libflatpak)
 checkdepends=(keyd nodejs python-dbus-next flatpak)   # python-dbus-next: agent-dbus-e2e; flatpak: App Store transaction test (temporary installation only)
@@ -143,6 +143,8 @@ package_shelf-terminal() {
 package_shelf-settings() {
   pkgdesc="Shelf System Settings (macOS 27 Golden Gate layout)"
   depends=(shelfkit qt6-declarative kwindowsystem)
+  optdepends=('pacman-contrib: Software Update looks for new Arch packages (checkupdates)' 'cups: Printers & Scanners'
+              'openssh: Remote Login' 'samba: File Sharing' 'efibootmgr: Startup Disk')
   _install_component
   _take /usr/bin/shelf-settings /usr/share/applications/org.shelf.settings.desktop
 }
@@ -234,7 +236,7 @@ package_shelf-quicklook() {
 
 package_shelf-screenshot() {
   pkgdesc="Shelf Screenshot (Cmd+Shift+5 capture toolbar)"
-  depends=(shelfkit qt6-declarative kwindowsystem kwin layer-shell-qt)
+  depends=(shelfkit qt6-declarative qt6-wayland kwindowsystem kwin layer-shell-qt kpipewire)   # kpipewire: screen recording
   _install_component
   _take /usr/bin/shelf-screenshot /usr/share/applications/org.shelf.screenshot.desktop
 }

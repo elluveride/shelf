@@ -6,6 +6,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUrl>
+#include <unistd.h>
 
 using namespace Qt::StringLiterals;
 
@@ -24,48 +25,267 @@ class TestDesktopFiles : public QObject
         return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
     }
 
+    static QString url(const QString &p) { return QUrl::fromLocalFile(p).toString(); }
+    static bool link(const QString &p) { return QFileInfo(p).isSymLink(); }
+    QTemporaryDir m_home{QDir::currentPath() + u"/shelf-desk-XXXXXX"_s};   // one volume for files and Trash
+    QStringList m_asked, m_answers;
+    bool m_all = false;
+    void answers(DesktopFiles &d, const QStringList &a, bool all = false)
+    {
+        m_asked.clear();
+        m_answers = a;
+        m_all = all;
+        d.setAsker([this](const QVariantMap &p, DesktopFiles::Reply reply) {
+            m_asked << p.value(u"title"_s).toString();
+            QStringList ids;
+            for (const QVariant &b : p.value(u"buttons"_s).toList())
+                ids << b.toMap().value(u"id"_s).toString();
+            const QString a = ids == QStringList{u"ok"_s} ? u"ok"_s : m_answers.isEmpty() ? u"stop"_s : m_answers.takeFirst();
+            QVERIFY2(ids.contains(a), qPrintable(a + u" not in "_s + ids.join(u',')));
+            reply(a, m_all);
+        });
+    }
+    QString dir(const char *name)
+    {
+        const QString p = m_home.filePath(QString::fromLatin1(name));
+        QDir().mkpath(p);
+        return p;
+    }
+    static QStringList files(const QString &d)
+    {
+        return QDir(d).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System, QDir::Name);
+    }
+
 private Q_SLOTS:
+    void initTestCase()
+    {
+        QVERIFY(m_home.isValid());
+        qputenv("HOME", m_home.path().toUtf8());
+        qputenv("XDG_DATA_HOME", dir("data").toUtf8());   // the test's own Trash
+    }
+    void init()
+    {
+        for (const char *n : {"desk", "src", "data/Trash"})
+            QDir(m_home.filePath(QString::fromLatin1(n))).removeRecursively();
+        dir("desk"), dir("src"), dir("data/Trash/files"), dir("data/Trash/info");
+    }
     void foldersAndNames()
     {
-        QTemporaryDir t;
-        DesktopFiles d(t.path(), nullptr);
+        const QString desk = dir("desk");
+        DesktopFiles d(desk, nullptr);
+        answers(d, {});
+        d.setSpotsFile(m_home.filePath(u"spots.json"_s));
         const QString a = d.newFolder(), b = d.newFolder();
         QVERIFY(QFileInfo(a).isDir());
         QVERIFY(a != b && QFileInfo(b).isDir());
-        QVERIFY(d.rename(a, u"Track"_s));
+        d.setSpots({{QFileInfo(a).fileName(), QVariantMap{{u"col"_s, 3}, {u"row"_s, 1}}}});
+        QCOMPARE(d.rename(a, u" Track "_s), desk + u"/Track"_s);
         QVERIFY(!QFileInfo::exists(a));
-        QVERIFY(!d.rename(b, u"Track"_s));   // taken
-        QVERIFY(!d.rename(b, u"x/y"_s));
-        QVERIFY(!d.rename(b, u" "_s));
+        QCOMPARE(d.spots().value(u"Track"_s).toMap().value(u"col"_s).toInt(), 3);   // stays in its place
+        for (const QString &bad : {u"Track"_s, u"x/y"_s, u".."_s, u".hidden"_s, QString(300, u'n')}) {
+            m_asked.clear();
+            QCOMPARE(d.rename(b, bad), QString());
+            QCOMPARE(m_asked.size(), 1);   // said so
+        }
+        QCOMPARE(d.rename(b, u" "_s), b);
         QVERIFY(QFileInfo::exists(b));
+        DesktopFiles again(desk, nullptr);
+        again.setSpotsFile(m_home.filePath(u"spots.json"_s));
+        QCOMPARE(again.spots(), d.spots());
     }
-    void dropsNeverReplace()
+    void renameKeepsADanglingLinkInTheWay()
     {
-        QTemporaryDir t, src;
-        DesktopFiles d(t.path(), nullptr);
+        const QString desk = dir("desk");
+        DesktopFiles d(desk, nullptr);
+        answers(d, {});
+        touch(desk + u"/a"_s);
+        QVERIFY(QFile::link(u"/nonexistent"_s, desk + u"/link"_s));
+        QCOMPARE(d.rename(desk + u"/a"_s, u"link"_s), QString());
+        QVERIFY(link(desk + u"/link"_s) && QFile::exists(desk + u"/a"_s));
+        QCOMPARE(d.rename(desk + u"/link"_s, u"link2"_s), desk + u"/link2"_s);   // the link itself can be renamed
+    }
+    void dropMovesAndCopies()
+    {
+        const QString desk = dir("desk"), src = dir("src");
+        DesktopFiles d(desk, nullptr);
+        answers(d, {});
         QSignalSpy done(&d, &DesktopFiles::brought);
-        const auto url = [&](const char *n) { return QUrl::fromLocalFile(src.filePath(QString::fromLatin1(n))).toString(); };
-        touch(src.filePath(u"-odd name.txt"_s));
-        touch(src.filePath(u"keep.txt"_s), "new");
-        touch(t.filePath(u"keep.txt"_s), "old");
-        d.bring({url("-odd name.txt"), url("keep.txt")}, false);
+        touch(src + u"/-odd \u201cname\u201d #1%.txt"_s, "odd");
+        d.bring({url(src + u"/-odd \u201cname\u201d #1%.txt"_s)}, false);
         QTRY_COMPARE(done.count(), 1);
-        QVERIFY(QFile::exists(t.filePath(u"-odd name.txt"_s)));
-        QVERIFY(!QFile::exists(src.filePath(u"-odd name.txt"_s)));
-        QCOMPARE(read(t.filePath(u"keep.txt"_s)), QByteArray("old"));
-        QCOMPARE(read(src.filePath(u"keep.txt"_s)), QByteArray("new"));   // nothing lost
-        touch(src.filePath(u"copy.txt"_s));
-        d.bring({url("copy.txt")}, true);
+        QCOMPARE(read(desk + u"/-odd \u201cname\u201d #1%.txt"_s), QByteArray("odd"));
+        QVERIFY(files(src).isEmpty());
+        QDir().mkpath(src + u"/dir/sub"_s);
+        touch(src + u"/dir/sub/f"_s, "deep");
+        d.bring({url(src + u"/dir"_s)}, true);
         QTRY_COMPARE(done.count(), 2);
-        QVERIFY(QFile::exists(src.filePath(u"copy.txt"_s)) && QFile::exists(t.filePath(u"copy.txt"_s)));
+        QCOMPARE(read(desk + u"/dir/sub/f"_s), QByteArray("deep"));
+        QCOMPARE(read(src + u"/dir/sub/f"_s), QByteArray("deep"));
+        QCOMPARE(files(desk).size(), 2);   // no .shelf-copy- leftovers
+        d.undo();   // the copy goes to the Trash
+        QVERIFY(!QFile::exists(desk + u"/dir"_s));
+        d.undo();   // the move goes back
+        QCOMPARE(files(src).size(), 2);
+        QVERIFY(m_asked.isEmpty());
     }
-    void nothingToDo()
+    void conflictsAsk()
     {
-        QTemporaryDir t;
-        touch(t.filePath(u"a"_s));
-        QVERIFY(DesktopFiles::bringCommand({QUrl::fromLocalFile(t.filePath(u"a"_s)).toString()}, false, t.path()).isEmpty());
-        QVERIFY(DesktopFiles::bringCommand({QUrl::fromLocalFile(t.path()).toString()}, false, t.path()).isEmpty());
-        QVERIFY(DesktopFiles::bringCommand({u"https://example.com/a"_s}, false, t.path()).isEmpty());
+        const QString desk = dir("desk"), src = dir("src");
+        DesktopFiles d(desk, nullptr);
+        QSignalSpy done(&d, &DesktopFiles::brought);
+        touch(desk + u"/a.txt"_s, "old");
+        touch(src + u"/a.txt"_s, "new");
+        answers(d, {u"stop"_s});
+        d.bring({url(src + u"/a.txt"_s)}, false);
+        QTRY_COMPARE(done.count(), 1);
+        QCOMPARE(m_asked.size(), 1);
+        QCOMPARE(read(desk + u"/a.txt"_s), QByteArray("old"));
+        QCOMPARE(read(src + u"/a.txt"_s), QByteArray("new"));
+        answers(d, {u"keepBoth"_s});
+        d.bring({url(src + u"/a.txt"_s)}, false);
+        QTRY_COMPARE(done.count(), 2);
+        QCOMPARE(read(desk + u"/a.txt"_s), QByteArray("old"));
+        QCOMPARE(read(desk + u"/a 2.txt"_s), QByteArray("new"));
+        // Replace: the old one is in the Trash, and undo brings both back
+        touch(src + u"/a.txt"_s, "newer");
+        answers(d, {u"replace"_s});
+        d.bring({url(src + u"/a.txt"_s)}, false);
+        QTRY_COMPARE(done.count(), 3);
+        QCOMPARE(read(desk + u"/a.txt"_s), QByteArray("newer"));
+        QCOMPARE(read(m_home.filePath(u"data/Trash/files/a.txt"_s)), QByteArray("old"));
+        d.undo();
+        QCOMPARE(read(desk + u"/a.txt"_s), QByteArray("old"));
+        QCOMPARE(read(src + u"/a.txt"_s), QByteArray("newer"));
+        QVERIFY(files(m_home.filePath(u"data/Trash/info"_s)).isEmpty());
+        // the same with a copy
+        answers(d, {u"replace"_s});
+        d.bring({url(src + u"/a.txt"_s)}, true);
+        QTRY_COMPARE(done.count(), 4);
+        QCOMPARE(read(desk + u"/a.txt"_s), QByteArray("newer"));
+        d.undo();
+        d.undo();
+        QCOMPARE(read(desk + u"/a.txt"_s), QByteArray("old"));
+    }
+    void applyToAll()
+    {
+        const QString desk = dir("desk"), src = dir("src");
+        DesktopFiles d(desk, nullptr);
+        QSignalSpy done(&d, &DesktopFiles::brought);
+        QStringList urls;
+        for (int i = 0; i < 5; ++i) {
+            const QString n = u"/f%1"_s.arg(i);
+            touch(desk + n, "old");
+            touch(src + n, "new");
+            urls << url(src + n);
+        }
+        answers(d, {u"keepBoth"_s}, true);
+        d.bring(urls, false);
+        QTRY_COMPARE(done.count(), 1);
+        QCOMPARE(m_asked.size(), 1);
+        QCOMPARE(files(desk).size(), 10);
+        for (int i = 0; i < 5; ++i)
+            QCOMPARE(read(desk + u"/f%1"_s.arg(i)), QByteArray("old"));
+        // two items of one name from different folders in one drop
+        QDir().mkpath(src + u"/x"_s), QDir().mkpath(src + u"/y"_s);
+        touch(src + u"/x/n"_s, "x"), touch(src + u"/y/n"_s, "y");
+        answers(d, {u"keepBoth"_s});
+        d.bring({url(src + u"/x/n"_s), url(src + u"/y/n"_s)}, false);
+        QTRY_COMPARE(done.count(), 2);
+        QCOMPARE(read(desk + u"/n"_s), QByteArray("x"));
+        QCOMPARE(read(desk + u"/n 2"_s), QByteArray("y"));
+    }
+    void aFolderIsNeverReplacedByItsOwnContent()
+    {
+        const QString desk = dir("desk");
+        DesktopFiles d(desk, nullptr);
+        QSignalSpy done(&d, &DesktopFiles::brought);
+        QDir().mkpath(desk + u"/foo/foo"_s);
+        touch(desk + u"/foo/keep"_s), touch(desk + u"/foo/foo/inner"_s);
+        answers(d, {u"keepBoth"_s});   // the asker fails the test if Replace were the only way
+        d.bring({url(desk + u"/foo/foo"_s)}, false);
+        QTRY_COMPARE(done.count(), 1);
+        QVERIFY(QFile::exists(desk + u"/foo/keep"_s) && QFile::exists(desk + u"/foo 2/inner"_s));
+    }
+    void intoFoldersAndItself()
+    {
+        const QString desk = dir("desk");
+        DesktopFiles d(desk, nullptr);
+        answers(d, {});
+        QSignalSpy done(&d, &DesktopFiles::brought);
+        QDir().mkpath(desk + u"/Box/in"_s);
+        touch(desk + u"/a"_s);
+        d.bring({url(desk + u"/a"_s)}, false, desk + u"/Box"_s);
+        QTRY_COMPARE(done.count(), 1);
+        QVERIFY(QFile::exists(desk + u"/Box/a"_s) && !QFile::exists(desk + u"/a"_s));
+        d.bring({url(desk + u"/Box"_s)}, false, desk + u"/Box/in"_s);   // into itself
+        d.bring({url(desk + u"/Box"_s)}, true, desk + u"/Box/in"_s);
+        QCOMPARE(m_asked.size(), 2);
+        QVERIFY(QFile::exists(desk + u"/Box/a"_s));
+        d.bring({url(m_home.path())}, false);   // the folder that holds the desktop
+        d.bring({url(desk + u"/Box"_s)}, false);   // already here
+        d.bring({u"https://example.com/a"_s, url(desk + u"/gone"_s)}, true);
+        QTRY_COMPARE(done.count(), 2);
+        QCOMPARE(files(desk), QStringList{u"Box"_s});
+    }
+    void duplicate()
+    {
+        const QString desk = dir("desk");
+        DesktopFiles d(desk, nullptr);
+        answers(d, {});
+        QSignalSpy done(&d, &DesktopFiles::brought);
+        touch(desk + u"/a.txt"_s, "a");
+        d.bring({url(desk + u"/a.txt"_s)}, true);
+        QTRY_COMPARE(done.count(), 1);
+        d.bring({url(desk + u"/a copy.txt"_s)}, true);
+        QTRY_COMPARE(done.count(), 2);
+        QCOMPARE(files(desk), (QStringList{u"a copy 2.txt"_s, u"a copy.txt"_s, u"a.txt"_s}));
+    }
+    void trashAndBack()
+    {
+        const QString desk = dir("desk"), trash = m_home.filePath(u"data/Trash"_s);
+        DesktopFiles d(desk, nullptr);
+        answers(d, {});
+        QSignalSpy done(&d, &DesktopFiles::brought);
+        touch(desk + u"/a.txt"_s, "one");
+        d.trash({url(desk + u"/a.txt"_s)});
+        touch(desk + u"/a.txt"_s, "two");
+        d.trash({url(desk + u"/a.txt"_s)});
+        QCOMPARE(files(trash + u"/files"_s).size(), 2);
+        QCOMPARE(files(trash + u"/info"_s).size(), 2);
+        d.undo();
+        QCOMPARE(read(desk + u"/a.txt"_s), QByteArray("two"));
+        QCOMPARE(files(trash + u"/info"_s).size(), 1);
+        d.undo();   // its old name is taken now: nothing is overwritten
+        QCOMPARE(read(desk + u"/a.txt"_s), QByteArray("two"));
+        QCOMPARE(m_asked.size(), 1);
+        // dragged out of the Trash: no ghost entry stays behind, and it has its own name again
+        QFile::remove(desk + u"/a.txt"_s);
+        const QString item = files(trash + u"/files"_s).constFirst();
+        d.trash({url(trash + u"/files/"_s + item)});   // it is in there already
+        QCOMPARE(files(trash + u"/files"_s).size(), 1);
+        d.bring({url(trash + u"/files/"_s + item)}, false);
+        QTRY_COMPARE(done.count(), 1);
+        QCOMPARE(read(desk + u"/a.txt"_s), QByteArray("one"));
+        QVERIFY(files(trash + u"/files"_s).isEmpty() && files(trash + u"/info"_s).isEmpty());
+    }
+    void failuresAreSaid()
+    {
+        if (geteuid() == 0)
+            QSKIP("root writes everywhere");
+        const QString desk = dir("desk"), src = dir("src");
+        DesktopFiles d(desk, nullptr);
+        QSignalSpy done(&d, &DesktopFiles::brought);
+        touch(src + u"/a"_s, "a");
+        QDir().mkpath(desk + u"/locked"_s);
+        QFile::setPermissions(desk + u"/locked"_s, QFileDevice::ReadOwner | QFileDevice::ExeOwner);
+        answers(d, {});
+        d.bring({url(src + u"/a"_s)}, false, desk + u"/locked"_s);
+        d.bring({url(src + u"/a"_s)}, true, desk + u"/locked"_s);
+        QTRY_COMPARE(done.count(), 2);
+        QCOMPARE(m_asked.size(), 2);
+        QCOMPARE(read(src + u"/a"_s), QByteArray("a"));
+        QFile::setPermissions(desk + u"/locked"_s, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        QVERIFY(files(desk + u"/locked"_s).isEmpty());
     }
 };
 
