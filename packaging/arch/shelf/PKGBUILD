@@ -13,7 +13,7 @@ makedepends=(cmake extra-cmake-modules ninja python python-pillow qt6-base qt6-d
              kparts konsole kio solid karchive kpipewire python-fonttools
              poppler-qt6 qt6-multimedia qt6-webengine syntax-highlighting kservice polkit-qt6
              flatpak)   # optional features some apps compile in (flatpak: shelf-appstore is skipped without libflatpak)
-checkdepends=(keyd nodejs python-dbus-next flatpak)   # python-dbus-next: agent-dbus-e2e; flatpak: App Store transaction test (temporary installation only)
+checkdepends=(keyd nodejs python-dbus-next flatpak qpdf)   # python-dbus-next: agent-dbus-e2e; flatpak: App Store transaction test (temporary installation only)
 source=()
 _src="$(git -C "$startdir" rev-parse --show-toplevel 2>/dev/null || realpath "$startdir/../../..")"
 
@@ -244,8 +244,7 @@ package_shelf-screenshot() {
 
 package_shelf-preview() {
   pkgdesc="Shelf Preview (images and PDFs, markup)"
-  depends=(qt6-base qt6-svg kwindowsystem)
-  optdepends=('poppler-qt6: PDF documents')
+  depends=(qt6-base qt6-svg kwindowsystem poppler-qt6 qpdf)   # qpdf: moving, deleting and turning PDF pages without loss
   _install_component
   _take /usr/bin/shelf-preview /usr/share/applications/org.shelf.preview.desktop
 }

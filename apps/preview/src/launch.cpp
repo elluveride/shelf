@@ -29,6 +29,10 @@ bool openFromArguments(PreviewWindow &window, const QStringList &arguments, QStr
         if (markup) window.showMarkup();
         return true;
     }
+    if (window.needsPassword()) {   // the question alone, the window comes with the document
+        window.openInteractively(path, markup, u" "_s);
+        return false;
+    }
     const QString name = QFileInfo(path).fileName();
     const QString text = QObject::tr("The file “%1” couldn’t be opened.").arg(name);
     if (error)
