@@ -28,6 +28,18 @@ if [ $FORCE = 1 ] || [ "$now" != "$built" ] || [ "$qt_now" != "$qt_built" ]; the
   sudo mkdir -p "$(dirname "$QT_STAMP")"
   echo "$qt_built" | sudo tee "$QT_STAMP" >/dev/null
   [ -f "$SRC/packaging/arch/shelf/PKGBUILD" ] || { echo "!! Shelf source not found at $SRC (set SHELF_SRC=/path)."; exit 1; }
+  # The source folder can be older than what is installed (another branch checked out): building that would quietly take
+  # Shelf back. Then the installed commit is built, in a worktree of its own.
+  sha=$(pacman -Q shelf-shell 2>/dev/null | sed -nE 's/.*\.r[0-9]+\.([0-9a-f]{7,40})-[^-]*$/\1/p' || true)
+  if [ -n "$sha" ] && git -C "$SRC" rev-parse HEAD >/dev/null 2>&1 && ! git -C "$SRC" merge-base --is-ancestor "$sha" HEAD 2>/dev/null; then
+    git -C "$SRC" cat-file -e "$sha^{commit}" 2>/dev/null || {
+      echo "!! Shelf $sha is installed, but $SRC doesn't have that version. Nothing was built; update the source folder, then run shelf-update again."; exit 1; }
+    echo "==> $SRC is not at the installed version: building $sha itself"
+    REPO=$SRC; mkdir -p "$HOME/.cache"; TREE=$(mktemp -d "$HOME/.cache/shelf-update.XXXXXX")
+    trap 'git -C "$REPO" worktree remove --force "$TREE/src" 2>/dev/null; rm -rf "$TREE"' EXIT
+    git -C "$REPO" worktree add -q --detach "$TREE/src" "$sha"
+    SRC=$TREE/src
+  fi
   ( cd "$SRC/packaging/arch/shelf" && makepkg -sfi --cleanbuild --noconfirm --nocheck )
   echo "$now" | sudo tee "$STAMP" >/dev/null
   echo "$qt_now" | sudo tee "$QT_STAMP" >/dev/null

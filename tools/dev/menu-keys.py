@@ -86,7 +86,16 @@ text = subprocess.Popen(["/usr/lib/qt6/bin/qml", f"{ui.HERE}/text-window.qml"], 
 x, y, w, h = ui.window("Text window", 15)
 ui.click(x + w / 2, y + h / 2)
 chord(CTRL, 30)   # select all
-services("services-2-text")
+listed = services("services-2-text")
+ui.key(ui.DOWN)
+ui.key(ui.RETURN, 1.5)
+ui.check("Services > Search in Spotlight opens it with the text", differs(listed, shot("services-3-spotlight"), (W // 4, 100, W * 3 // 4, 330)) > 3000)
+ui.key(ui.ESC, 0.8)
+services("services-4-again")
+for _ in range(3):
+    ui.key(ui.DOWN)
+ui.key(ui.RETURN, 1.5)
+shot("services-5-write")
 ui.key(ui.ESC, 0.8)
 os.killpg(text.pid, 15)
 time.sleep(1)
