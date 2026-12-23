@@ -1149,7 +1149,9 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         render.textures.clear();
         glClearColor(0, 0, 0, 0);
         for (size_t i = 0; i <= m_iterationCount; ++i) {
-            auto texture = GLTexture::allocate(textureFormat, backgroundRect.size() / (1 << i));
+            // at least 1x1: a surface a few pixels wide (first frames of a scale-in) halved down to an empty texture,
+            // whose framebuffer is invalid, and was drawn without its glass
+            auto texture = GLTexture::allocate(textureFormat, (backgroundRect.size() / (1 << i)).expandedTo(QSize(1, 1)));
             if (!texture) {
                 qCWarning(SHELF_GLASS) << "failed to allocate offscreen texture";
                 return;

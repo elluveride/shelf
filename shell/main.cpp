@@ -58,7 +58,7 @@ class LayerConfigurator : public QObject
     // how long a closed panel stays ready before it is taken down (OnDemand.qml, SurfaceMemory)
     Q_PROPERTY(int panelKeepMs READ panelKeepMs CONSTANT)
 public:
-    int panelKeepMs() const { return SurfaceMemory::goneMs(); }
+    int panelKeepMs() const { return SurfaceMemory::rareMs(); }
     explicit LayerConfigurator(bool windowed, QObject *parent = nullptr)
         : QObject(parent), m_windowed(windowed)
     {

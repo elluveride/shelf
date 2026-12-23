@@ -55,6 +55,13 @@ static FileChooser::Request demoRequest(const QString &kind, const QString &fold
 
 int main(int argc, char *argv[])
 {
+    // D-Bus also starts the backend on buses without a display (a test's dbus-run-session, an SSH login). Qt aborts there,
+    // one core dump per caller.
+    if (!qEnvironmentVariableIsSet("WAYLAND_DISPLAY") && !qEnvironmentVariableIsSet("WAYLAND_SOCKET")
+        && !qEnvironmentVariableIsSet("DISPLAY") && !qEnvironmentVariableIsSet("QT_QPA_PLATFORM")) {
+        qWarning("xdg-desktop-portal-shelf: no display, not starting");
+        return 1;
+    }
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(u"xdg-desktop-portal-shelf"_s);
     QGuiApplication::setApplicationDisplayName(u"Shelf"_s);
