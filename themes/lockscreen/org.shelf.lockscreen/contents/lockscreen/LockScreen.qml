@@ -96,9 +96,8 @@ Item {
         anchors.fill: parent
         asynchronous: true
         focus: false
-        onLoaded: item.directory = root.feedDirectory
     }
-    Timer { interval: 0; running: root.viewVisible; onTriggered: if (root.feedAllowed()) feedLoader.source = root.feedSource }
+    Timer { interval: 0; running: root.viewVisible; onTriggered: if (root.feedAllowed()) feedLoader.setSource(root.feedSource, { directory: root.feedDirectory }) }
 
     // any input focuses the pill; the screen itself keeps the account cluster visible
     MouseArea { anchors.fill: parent; z: -1; onPressed: root.reveal() }

@@ -128,6 +128,17 @@ class Replacements(unittest.TestCase):
         src = (REPO / "apps" / "net-agent" / "src" / "passwdserver.cpp").read_text(encoding="utf-8")
         self.assertIn("QueueService", src)
 
+    def test_not_responding_alert_never_strands_the_user(self):
+        # /usr/bin/kwin_killer_helper is Shelf's (KWin looks next to kwin_wayland first); KWin's own file stays
+        d = REPO / "apps" / "not-responding"
+        wrapper = (d / "kwin_killer_helper").read_text(encoding="utf-8")
+        self.assertIn("/usr/lib/kwin_killer_helper", wrapper)   # other sessions, missing alert
+        self.assertIn('"$SHELF_SESSION" = 1', wrapper)
+        self.assertGreaterEqual((d / "src" / "main.cpp").read_text(encoding="utf-8").count("kdeHelper(original.data())"), 2)
+        self.assertIn("DESTINATION ${KDE_INSTALL_BINDIR}", (d / "CMakeLists.txt").read_text(encoding="utf-8"))
+        pkg = (REPO / "packaging" / "arch" / "shelf" / "PKGBUILD").read_text(encoding="utf-8")
+        self.assertIn("_take /usr/lib/shelf-not-responding /usr/bin/kwin_killer_helper", pkg)
+
     def test_kscreen_osd_skips_shelf_sessions(self):
         drop = ini(REPO / "session" / "systemd" / "plasma-kscreen-osd.service.d" / "shelf.conf")
         self.assertEqual(drop["Unit"]["ConditionEnvironment"], "!SHELF_SESSION=1")

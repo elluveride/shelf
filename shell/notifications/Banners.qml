@@ -54,7 +54,7 @@ Window {
                 const b = banners.itemAt(i)
                 if (!b || !b.banner || b.p <= 0) continue
                 ghost.createObject(ghosts, { notificationId: b.notificationId, index: b.index, appName: b.appName, appIcon: b.appIcon,
-                    summary: b.summary, body: b.body, actions: b.actions, image: b.image, time: b.time, banner: true, preview: b.preview,
+                    summary: b.summary, body: b.body, actions: b.actions, image: b.image, time: b.time, banner: true, preview: b.preview, replyPlaceholder: b.replyPlaceholder,
                     x: b.x, y: b.y, p: b.p })
             }
         }

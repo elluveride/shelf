@@ -2,7 +2,7 @@
 # Split package for the Shelf desktop. Built from the local checkout (private repo, never published).
 # Packages: toolkit, shell/session/themes/kwin, first-party apps, tools, keyd + meta shelf-desktop.
 pkgbase=shelf
-pkgname=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-quicklook shelf-screenshot shelf-preview shelf-activity-monitor shelf-appstore shelf-tools shelf-keyd shelf-desktop)
+pkgname=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-not-responding shelf-quicklook shelf-screenshot shelf-preview shelf-activity-monitor shelf-appstore shelf-tools shelf-keyd shelf-desktop)
 pkgver=0.1.0
 pkgrel=1
 arch=(x86_64)
@@ -194,6 +194,13 @@ package_shelf-portal() {
         /usr/share/xdg-desktop-portal/portals/shelf.portal /etc/xdg/shelf/xdg-desktop-portal
 }
 
+package_shelf-not-responding() {
+  pkgdesc="Shelf's alert for apps that stop responding (KWin finds /usr/bin/kwin_killer_helper before its own; KDE's dialog in other sessions)"
+  depends=(shelfkit qt6-declarative kwindowsystem kconfig kwin)
+  _install_component
+  _take /usr/lib/shelf-not-responding /usr/bin/kwin_killer_helper
+}
+
 package_shelf-polkit-agent() {
   pkgdesc="Shelf polkit authentication agent (Golden Gate password alert; replaces plasma-polkit-agent in Shelf sessions)"
   depends=(shelfkit polkit-qt6 qt6-declarative kwindowsystem polkit-kde-agent)   # polkit-kde-agent: the fail-safe agent
@@ -282,7 +289,7 @@ package_shelf-keyd() {
 
 package_shelf-desktop() {
   pkgdesc="Shelf desktop meta-package"
-  depends=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-quicklook
+  depends=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-not-responding shelf-quicklook
            shelf-screenshot shelf-preview shelf-activity-monitor shelf-appstore shelf-tools shelf-keyd fish fastfetch
            kwin plasma-workspace kscreenlocker sddm xdg-desktop-portal-kde polkit-kde-agent
            networkmanager-qt bluez-qt pulseaudio-qt powerdevil kscreen baloo kio-extras

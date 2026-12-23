@@ -34,7 +34,7 @@ Item {
         let f = {}
         try { f = JSON.parse(s) || {} } catch (e) { f = {} }   // half-written or empty: show nothing
         player = f.player && typeof f.player === "object" ? f.player : null
-        notifications = Array.isArray(f.notifications) ? f.notifications.slice(0, 6) : []
+        notifications = Array.isArray(f.notifications) ? f.notifications.filter((n) => n && typeof n === "object").slice(0, 6) : []
         dark = f.dark !== false
     }
     Timer { interval: 1000; running: true; repeat: true; triggeredOnStart: true; onTriggered: feed.read() }

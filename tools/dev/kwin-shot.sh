@@ -90,6 +90,8 @@ for sc in "${SCEN[@]}"; do
     KP=$!
     for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/shot" ] && break; sleep 0.1; done; sleep 2
     export WAYLAND_DISPLAY=shot QT_QPA_PLATFORM=wayland
+    # only a Shelf session takes Cmd+Tab off the KWin task switcher
+    case $NAME in *switcher*) export SHELF_SESSION=1;; esac
     ${SHELL_WRAP:-} "$OUT/prefix/bin/shelf-shell" "$@" > "$OUT/shell-$NAME.log" 2>&1 &
     SP=$!
     # SHOT_PRE_CMD: a helper started inside the private bus of this scenario once the shell runs (own process group, killed
@@ -151,7 +153,12 @@ for sc in "${SCEN[@]}"; do
       HK=volume; HV=0.4375; case $NAME in *brightness*) HK=brightness;; *muted*) HV=0.0;; esac
       gdbus call --session --dest org.shelf.Shell --object-path /Shell --method org.shelf.Shell.ShowHud "$HK" "$HV" > "$OUT/hud-$NAME.txt" 2>&1
       sleep 0.5;; esac
-    case $NAME in *switcher*) gdbus call --session --dest org.shelf.Shell --object-path /Shell --method org.shelf.Shell.SwitcherNext >/dev/null; sleep 1;; esac
+    # The real chord, held during the capture: SwitcherNext over D-Bus leaves Cmd up, and the switcher then commits at
+    # once (its release poll reads no Cmd), so only the stand-in windows were left in the shot
+    case $NAME in *switcher*)
+      [ -x "$BUILD/bin/shelf-fakeinput" ] || bash "$SRC/tools/dev/fakeinput/build.sh" "$BUILD/bin/shelf-fakeinput" >/dev/null
+      "$BUILD/bin/shelf-fakeinput" keydown 125 wait 100 key 15 wait 6000 keyup 125 > "$OUT/input-$NAME.txt" 2>&1 &
+      SWP=$!; sleep 1.5;; esac
     # SHOT_INPUT="move 400 300 click ..." drives the real pointer/keyboard first (tools/dev/fakeinput);
     # SHOT_INPUT_<scenario> (non-alphanumerics as _, e.g. SHOT_INPUT_light_widgets_edit) overrides it per scenario
     IV="SHOT_INPUT_${NAME//[^A-Za-z0-9_]/_}"; SHOT_INPUT="${!IV:-${SHOT_INPUT:-}}"
@@ -170,6 +177,7 @@ for sc in "${SCEN[@]}"; do
     fi
     python3 "$SRC/tools/dev/kwin-capture.py" "$OUT/$NAME.png" > "$OUT/cap-$NAME.txt" 2>&1
     [ -n "${FIP:-}" ] && wait "$FIP" 2>/dev/null
+    [ -n "${SWP:-}" ] && wait "$SWP" 2>/dev/null
     if ! kill -0 $SP 2>/dev/null; then wait $SP; echo "SHELL DIED (exit $?)" >> "$OUT/cap-$NAME.txt"; fi
     [ -n "${RAP:-}" ] && { kill -- -$RAP 2>/dev/null; sleep 0.5; kill -9 -- -$RAP 2>/dev/null; }
     [ -n "${PCP:-}" ] && { kill -- -$PCP 2>/dev/null; sleep 0.3; kill -9 -- -$PCP 2>/dev/null; }
