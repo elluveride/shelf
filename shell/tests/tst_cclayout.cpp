@@ -40,23 +40,23 @@ private Q_SLOTS:
         QTemporaryDir d;
         CCLayout l(d.filePath(QStringLiteral("cc.json")), nullptr);
         QSignalSpy spy(&l, &CCLayout::itemsChanged);
-        QVERIFY(l.remove(QStringLiteral("airdrop")));
-        QVERIFY(!l.contains(QStringLiteral("airdrop")));
-        QVERIFY(!l.remove(QStringLiteral("airdrop")));                  // already gone
+        QVERIFY(l.remove(QStringLiteral("tilewindows")));
+        QVERIFY(!l.contains(QStringLiteral("tilewindows")));
+        QVERIFY(!l.remove(QStringLiteral("tilewindows")));                  // already gone
         QCOMPARE(l.freeCells(6).size(), 2);                              // its 2x1 hole
         QCOMPARE(spy.count(), 1);
         // a 1x1 added without a position takes the first free cell in reading order
-        QVERIFY(l.add(QStringLiteral("alarm")));
-        QCOMPARE(at(l, QStringLiteral("alarm")), QPoint(0, 2));
-        QVERIFY(!l.add(QStringLiteral("alarm")));                        // controls are unique
+        QVERIFY(l.add(QStringLiteral("mute")));
+        QCOMPARE(at(l, QStringLiteral("mute")), QPoint(0, 2));
+        QVERIFY(!l.add(QStringLiteral("mute")));                        // controls are unique
         QVERIFY(!l.add(QStringLiteral("no-such-control")));
-        // a 2x2 doesn't fit the remaining 1x1 hole: it goes below the grid
-        QVERIFY(l.add(QStringLiteral("scene")));
-        QCOMPARE(at(l, QStringLiteral("scene")), QPoint(0, 6));
-        QCOMPARE(l.usedRows(), 8);
+        // a 2x1 doesn't fit the remaining 1x1 hole: it goes below the grid
+        QVERIFY(l.add(QStringLiteral("battery")));
+        QCOMPARE(at(l, QStringLiteral("battery")), QPoint(0, 6));
+        QCOMPARE(l.usedRows(), 7);
         // dropped onto an occupied cell, an add snaps to the nearest free spot
-        QVERIFY(l.add(QStringLiteral("stopwatch"), 0, 2));
-        QCOMPARE(at(l, QStringLiteral("stopwatch")), QPoint(1, 2));
+        QVERIFY(l.add(QStringLiteral("sleep"), 0, 2));
+        QCOMPARE(at(l, QStringLiteral("sleep")), QPoint(1, 2));
     }
 
     void moveSnapsAndSwaps()
@@ -72,9 +72,9 @@ private Q_SLOTS:
         QVERIFY(l.move(QStringLiteral("darkmode"), 3, 7));
         QCOMPARE(at(l, QStringLiteral("darkmode")), QPoint(3, 7));
         // onto a differently sized tile: snaps to the nearest free spot instead of overlapping
-        QVERIFY(l.move(QStringLiteral("mirroring"), 1, 4));
-        const QPoint m = at(l, QStringLiteral("mirroring"));
-        QVERIFY(l.canPlace(QStringLiteral("mirroring"), m.x(), m.y()));
+        QVERIFY(l.move(QStringLiteral("recording"), 1, 4));
+        const QPoint m = at(l, QStringLiteral("recording"));
+        QVERIFY(l.canPlace(QStringLiteral("recording"), m.x(), m.y()));
         QCOMPARE(m, QPoint(0, 3));                                       // the cell Dark Mode left
         // out of the grid: clamped (a 4x1 slider can only sit in column 0)
         QVERIFY(l.move(QStringLiteral("sound"), 3, 9));
@@ -125,13 +125,42 @@ private Q_SLOTS:
         // unknown ids, duplicates, overlaps and out-of-grid entries are dropped; the rest survive
         write(R"({"version":1,"items":[{"id":"wifi","col":0,"row":0},{"id":"bogus","col":2,"row":0},
                  {"id":"wifi","col":0,"row":3},{"id":"bluetooth","col":1,"row":0},{"id":"sound","col":1,"row":2},
-                 {"id":"alarm","col":3,"row":4}]})");
+                 {"id":"mute","col":3,"row":4}]})");
         CCLayout l(f, nullptr);
         QCOMPARE(l.layout().size(), 2);
         QCOMPARE(at(l, QStringLiteral("wifi")), QPoint(0, 0));
-        QCOMPARE(at(l, QStringLiteral("alarm")), QPoint(3, 4));
+        QCOMPARE(at(l, QStringLiteral("mute")), QPoint(3, 4));
         write(R"({"version":1,"items":[]})");                             // emptied by the user: stays empty
         QCOMPARE(CCLayout(f, nullptr).layout().size(), 0);
+    }
+
+    // a layout saved when Control Center still had tiles that did nothing
+    void replacesDeadControls()
+    {
+        QTemporaryDir d;
+        const QString f = d.filePath(QStringLiteral("cc.json"));
+        QFile out(f);
+        QVERIFY(out.open(QIODevice::WriteOnly));
+        out.write(R"({"version":1,"items":[{"id":"airdrop","col":0,"row":2},{"id":"stagemanager","col":2,"row":2},
+                      {"id":"mirroring","col":3,"row":2},{"id":"recognizemusic","col":0,"row":3},{"id":"wifi","col":0,"row":0}]})");
+        out.close();
+        CCLayout l(f, nullptr);
+        QCOMPARE(l.layout().size(), 4);
+        QCOMPARE(at(l, QStringLiteral("tilewindows")), QPoint(0, 2));
+        QCOMPARE(at(l, QStringLiteral("nightshift")), QPoint(2, 2));
+        QCOMPARE(at(l, QStringLiteral("recording")), QPoint(3, 2));
+    }
+
+    // CCControl.qml has something to do for every control in the catalog
+    void noDeadControl()
+    {
+        QFile f(QStringLiteral(SHELF_CCCONTROL_QML));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QString qml = QString::fromUtf8(f.readAll());
+        for (const QVariant &c : CCLayout::catalog()) {
+            const QString id = c.toMap().value(QStringLiteral("id")).toString();
+            QVERIFY2(qml.contains(QStringLiteral("case \"%1\":").arg(id)) || qml.contains(QStringLiteral("        %1: { ").arg(id)), qPrintable(id));
+        }
     }
 
     void galleryPacking()
@@ -145,14 +174,12 @@ private Q_SLOTS:
                     return QPoint(v.toMap().value(QStringLiteral("col")).toInt(), v.toMap().value(QStringLiteral("row")).toInt());
             return QPoint(-1, -1);
         };
-        QCOMPARE(pos(QStringLiteral("scene")), QPoint(0, 0));        // 2x2
-        QCOMPARE(pos(QStringLiteral("alarm")), QPoint(2, 0));
-        QCOMPARE(pos(QStringLiteral("tilewindows")), QPoint(4, 0));
-        QCOMPARE(pos(QStringLiteral("shortcut")), QPoint(2, 1));
-        QCOMPARE(pos(QStringLiteral("screensaver")), QPoint(4, 1));  // 2x2
-        QCOMPARE(pos(QStringLiteral("voicememo")), QPoint(0, 2));
-        QCOMPARE(pos(QStringLiteral("recognizemusic")), QPoint(2, 2));
-        QVERIFY(CCLayout::inCategory(QStringLiteral("Clock")).contains(QStringLiteral("stopwatch")));
+        QCOMPARE(pos(QStringLiteral("tilewindows")), QPoint(0, 0));   // 2x1
+        QCOMPARE(pos(QStringLiteral("nightshift")), QPoint(2, 0));
+        QCOMPARE(pos(QStringLiteral("recording")), QPoint(5, 0));
+        QCOMPARE(pos(QStringLiteral("screenshot")), QPoint(0, 1));
+        QCOMPARE(pos(QStringLiteral("mute")), QPoint(2, 1));
+        QVERIFY(CCLayout::inCategory(QStringLiteral("Screen Capture")).contains(QStringLiteral("recording")));
         // every sidebar category except "All Controls" has controls
         for (const QVariant &c : CCLayout::categories().mid(1))
             QVERIFY2(!CCLayout::inCategory(c.toMap().value(QStringLiteral("name")).toString()).isEmpty(),

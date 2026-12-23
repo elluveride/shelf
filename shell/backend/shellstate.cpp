@@ -141,6 +141,9 @@ void ShellState::applySystemAppearance()
     QProcess::startDetached(QStringLiteral("gsettings"),
                             {QStringLiteral("set"), QStringLiteral("org.gnome.desktop.interface"), QStringLiteral("color-scheme"),
                              m_dark ? QStringLiteral("prefer-dark") : QStringLiteral("default")});
+    // Settings > Appearance > Other Apps (off unless turned on there): the GTK and Kvantum themes follow
+    if (QFile::exists(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/shelf/app-theme.json")))
+        QProcess::startDetached(QStringLiteral("shelf-app-theme"), {QStringLiteral("sync"), m_dark ? QStringLiteral("dark") : QStringLiteral("light")});
 }
 
 void ShellState::setDemoMode(bool on) { s_demo = on; }
@@ -208,6 +211,7 @@ void ShellState::registerShortcuts()
         {"tile-top", "Tile window to the top", QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Up), [this] { kwinShortcut(QStringLiteral("Window Quick Tile Top")); }},
         {"tile-bottom", "Tile window to the bottom", QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Down), [this] { kwinShortcut(QStringLiteral("Window Quick Tile Bottom")); }},
         {"tile-fill", "Fill the screen with the window", QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Return), [this] { kwinShortcut(QStringLiteral("Window Maximize")); }},
+        {"menu-bar", "Move focus to the menu bar", QKeySequence(Qt::CTRL | Qt::Key_F2), [this] { FocusMenuBar(); }},
         {"volume-up", "Volume Up", QKeySequence(Qt::Key_VolumeUp), [this] { Q_EMIT mediaKey(QStringLiteral("volume-up")); }},
         {"volume-down", "Volume Down", QKeySequence(Qt::Key_VolumeDown), [this] { Q_EMIT mediaKey(QStringLiteral("volume-down")); }},
         {"volume-mute", "Mute", QKeySequence(Qt::Key_VolumeMute), [this] { Q_EMIT mediaKey(QStringLiteral("volume-mute")); }},
@@ -239,7 +243,8 @@ void ShellState::registerShortcuts()
     // as "none", so these actions are re-bound to their defaults whenever their key is free.
     const QList<QKeySequence> switchKeys = {QKeySequence(Qt::META | Qt::Key_Tab), QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Backtab),
                                             QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Tab), QKeySequence(Qt::META | Qt::Key_QuoteLeft),
-                                            QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_AsciiTilde), QKeySequence(Qt::META | Qt::Key_AsciiTilde)};
+                                            QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_AsciiTilde), QKeySequence(Qt::META | Qt::Key_AsciiTilde),
+                                            QKeySequence(Qt::CTRL | Qt::Key_F2)};   // KWin: Switch to Desktop 2 (keeps Meta+F2)
     const bool shelfSession = qEnvironmentVariableIntValue("SHELF_SESSION") == 1;
     if (shelfSession) {
         for (const QKeySequence &k : switchKeys) {
@@ -384,6 +389,22 @@ void ShellState::SwitcherCancel()
     m_switcher = false;
     Q_EMIT switcherChanged();
 }
+void ShellState::FocusMenuBar()
+{
+    const bool again = m_menuFocus;
+    CloseAll();
+    if (again)
+        return;
+    setMenuBarFocused(true);
+    Q_EMIT menuBarFocusRequested();
+    Q_EMIT menuAtRequested(0);
+    if (m_menu.isEmpty())   // no bar answered
+        setMenuBarFocused(false);
+}
+bool ShellState::optionHeld() const
+{
+    return QGuiApplication::queryKeyboardModifiers() & Qt::AltModifier;
+}
 bool ShellState::cmdHeld() const
 {
     return QGuiApplication::queryKeyboardModifiers() & Qt::MetaModifier;
@@ -399,9 +420,10 @@ void ShellState::setOpenMenu(const QString &m)
 {
     if (m_menu == m) return;
     m_menu = m;
-    if (m.isEmpty())
+    if (m.isEmpty()) {
         m_menuKeepsNc = false;
-    else {
+        setMenuBarFocused(false);
+    } else {
         setSpotlightOpen(false);
         setControlCenterOpen(false);
         if (!m_menuKeepsNc)

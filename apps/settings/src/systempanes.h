@@ -47,6 +47,7 @@ class SoftwareUpdate : public QObject
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
     Q_PROPERTY(QVariantList packages READ packages NOTIFY changed)   // [{ name, from, to }]
     Q_PROPERTY(QVariantList flatpaks READ flatpaks NOTIFY changed)   // [{ name, to }]
+    Q_PROPERTY(QString rebuildFor READ rebuildFor NOTIFY changed)
 public:
     explicit SoftwareUpdate(QObject *parent = nullptr);
     SoftwareUpdate(CommandRunner *runner, QObject *parent);
@@ -57,7 +58,13 @@ public:
     QVariantList packages() const { return m_packages; }
     QVariantList flatpaks() const { return m_flatpaks; }
     Q_INVOKABLE void check();
-    Q_INVOKABLE bool install() const;   // Terminal: sudo pacman -Syu
+    // The version KWin or Qt goes to with these updates ("KWin 6.8.5"), "" = neither. Shelf's glass, title bars and
+    // Mission Control are built for one KWin and one Qt.
+    QString rebuildFor() const { return rebuildFor(m_packages); }
+    static QString rebuildFor(const QVariantList &packages);
+    // Terminal: shelf-update (updates, then rebuilds Shelf if it has to) or a plain sudo pacman -Syu
+    Q_INVOKABLE bool install(bool rebuild) const;
+    static QStringList installCommand(bool rebuild);
     static QVariantList parsePackages(const QString &out);
 
 Q_SIGNALS:
@@ -70,6 +77,43 @@ private:
     bool m_checked = false;
     QString m_problem;
     QVariantList m_packages, m_flatpaks;
+};
+
+// Appearance > Other Apps: Shelf's colours in GTK, libadwaita and Kvantum apps. tools/shelf-app-theme does the work and
+// keeps the backup; this only asks it. Off until the user turns it on.
+class AppTheme : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+    Q_PROPERTY(bool available READ available CONSTANT)
+    Q_PROPERTY(bool enabled READ enabled NOTIFY changed)
+    Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(bool kvantum READ kvantum NOTIFY changed)
+    Q_PROPERTY(bool flatpak READ flatpak NOTIFY changed)
+    Q_PROPERTY(QString backup READ backup NOTIFY changed)
+    Q_PROPERTY(QString problem READ problem NOTIFY changed)
+public:
+    explicit AppTheme(QObject *parent = nullptr);
+    AppTheme(CommandRunner *runner, QObject *parent);
+    bool available() const;
+    bool enabled() const { return m_status.value(QStringLiteral("enabled")).toBool(); }
+    bool kvantum() const { return m_status.value(QStringLiteral("kvantum")).toBool(); }
+    bool flatpak() const { return m_status.value(QStringLiteral("flatpak")).toBool(); }
+    QString backup() const { return m_status.value(QStringLiteral("backup")).toString(); }
+    bool busy() const { return m_busy; }
+    QString problem() const { return m_problem; }
+    Q_INVOKABLE void refresh();
+    Q_INVOKABLE void setEnabled(bool on);
+
+Q_SIGNALS:
+    void changed();
+
+private:
+    CommandRunner *m_runner;
+    QVariantMap m_status;
+    bool m_busy = false;
+    QString m_problem;
 };
 
 // Printers & Scanners: CUPS queues through lpstat; the default printer is the user's own choice (lpoptions).

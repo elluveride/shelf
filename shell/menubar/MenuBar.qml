@@ -5,6 +5,7 @@ import ShelfShell
 import "Menus.js" as Menus
 import "BarOrder.js" as BarOrder
 import "Overflow.js" as Overflow
+import "ClockFormat.js" as ClockFormat
 
 // Menu bar (IDEA.md 5.1). Golden Gate default: no background; labels go dark or light by the wallpaper luminance
 // under the bar (ref 01, 03, 07). Optional tinted bar = "shelf-menubar-tinted" glass scope.
@@ -360,9 +361,14 @@ Window {
             Text {
                 id: clock
                 anchors.centerIn: parent
-                font: Tokens.bodyFont
+                readonly property bool seconds: ShellSettings.clockSeconds
+                readonly property date now: seconds ? SecondClock.now : MinuteClock.now   // SecondClock runs only then (Main.qml)
+                readonly property string dateFormat: ClockFormat.dateFormat(ShellSettings)
+                font.family: Tokens.bodyFont.family; font.pixelSize: Tokens.bodyFont.pixelSize
+                font.features: seconds ? { "tnum": 1 } : ({})   // digits of one width, or the bar would shift every second
                 color: bar.ink
-                text: Qt.formatDateTime(MinuteClock.now, "ddd MMM d") + "  " + Qt.formatTime(MinuteClock.now, "h:mm AP")
+                text: ClockFormat.text(dateFormat ? Qt.formatDateTime(now, dateFormat) : "",
+                                       now.getHours(), now.getMinutes(), now.getSeconds(), ShellSettings)
             }
             implicitWidth: clock.implicitWidth + 12
         }

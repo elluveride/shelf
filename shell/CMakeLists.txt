@@ -47,6 +47,7 @@ qt_add_qml_module(shelf-shell
         backend/surfacememory.h backend/surfacememory.cpp
         backend/wallpaperprovider.h backend/wallpaperprovider.cpp
         backend/minuteclock.h backend/minuteclock.cpp
+        backend/nightlight.h backend/nightlight.cpp
         backend/clockhands.h backend/clockhands.cpp
         backend/glasslink.h backend/glasslink.cpp
         backend/lockfeed.h backend/lockfeed.cpp
@@ -61,7 +62,7 @@ qt_add_qml_module(shelf-shell
         desktop/WidgetEditor.qml desktop/AnalogClock.qml desktop/WorldClockWidget.qml desktop/NowPlayingWidget.qml
         desktop/Widgets.js desktop/DesktopIcons.qml desktop/DesktopLayout.js
         menubar/MenuBar.qml menubar/MenuTitle.qml menubar/StatusButton.qml menubar/StatusItem.qml menubar/BatteryGlyph.qml
-        menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js menubar/FullScreenBar.qml menubar/BarOrder.js menubar/Overflow.js menubar/DragGhost.qml
+        menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js menubar/FullScreenBar.qml menubar/BarOrder.js menubar/Overflow.js menubar/ClockFormat.js menubar/DragGhost.qml
         windows/TileMenu.qml windows/TileGlyph.qml
         dock/Dock.qml dock/DockItem.qml dock/FileIcon.qml dock/DocIcon.qml dock/StackPile.qml dock/StackPopup.qml dock/DockSeparator.qml dock/DockExtras.qml
         spotlight/Spotlight.qml spotlight/SearchPill.qml spotlight/GlassPanel.qml spotlight/Calculator.js
@@ -168,6 +169,11 @@ if(BUILD_TESTING)
     target_link_libraries(tst_keychord PRIVATE Qt6::Test)
     add_test(NAME shell-keychord COMMAND tst_keychord)
 
+    add_executable(tst_nightlight tests/tst_nightlight.cpp backend/nightlight.h backend/nightlight.cpp)
+    target_include_directories(tst_nightlight PRIVATE backend)
+    set_target_properties(tst_nightlight PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_nightlight PRIVATE Qt6::Test Qt6::Qml Qt6::DBus KF6::ConfigCore)
+    add_test(NAME shell-nightlight COMMAND tst_nightlight)
     qt_add_executable(tst_minuteclock tests/tst_minuteclock.cpp backend/minuteclock.h backend/minuteclock.cpp)
     target_link_libraries(tst_minuteclock PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
     add_test(NAME shell-minuteclock COMMAND tst_minuteclock)
@@ -211,6 +217,7 @@ if(BUILD_TESTING)
     add_test(NAME shell-folderstack COMMAND tst_folderstack)
     add_executable(tst_cclayout tests/tst_cclayout.cpp backend/cclayout.cpp)
     target_include_directories(tst_cclayout PRIVATE backend)
+    target_compile_definitions(tst_cclayout PRIVATE SHELF_CCCONTROL_QML="${CMAKE_CURRENT_SOURCE_DIR}/controlcenter/CCControl.qml")
     set_target_properties(tst_cclayout PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_cclayout PRIVATE Qt6::Test Qt6::Qml)
     add_test(NAME shell-cclayout COMMAND tst_cclayout)

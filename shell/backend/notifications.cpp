@@ -414,7 +414,7 @@ QString NotificationsModel::relativeTime(const QDateTime &t) const
     if (s < 3600)
         return QStringLiteral("%1m ago").arg(s / 60);
     if (t.date() == QDate::currentDate())
-        return QLocale().toString(t.time(), QStringLiteral("h:mm AP"));
+        return QLocale().toString(t.time(), m_clock24h ? QStringLiteral("HH:mm") : QStringLiteral("h:mm AP"));
     return QLocale().toString(t.date(), QStringLiteral("ddd"));
 }
 

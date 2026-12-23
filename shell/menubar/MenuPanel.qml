@@ -14,6 +14,8 @@ Item {
     property var panelData
     readonly property var items: helpQuery.length ? searchResults : panelData.items
     property string helpQuery: ""
+    property bool option: false      // the Option key is held: items show their `alt`
+    signal stepRequested(int delta)  // Up/Down in Help's search field
     readonly property var searchResults: {
         const hits = AppMenu.searchAll(helpQuery)
         const out = [panelData.items[0], { separator: true }]
@@ -51,6 +53,7 @@ Item {
         if (it.separator) return 0
         if (it.search) return 220
         return textX(it) + (it.header ? fmHeader : fmBody).advanceWidth(it.text || "") + rightPart(it)
+                         + (it.alt ? Math.max(0, fmBody.advanceWidth(it.alt.text) - fmBody.advanceWidth(it.text)) : 0)   // no jump on Option
     }
     width: Math.ceil(items.reduce((w, it) => Math.max(w, rowWidth(it)), 0))
     height: col.implicitHeight + 2 * Tokens.menuPadding
@@ -150,7 +153,7 @@ Item {
                     visible: !row.modelData.separator && !row.isSearch
                     x: row.tx
                     anchors.verticalCenter: parent.verticalCenter
-                    text: row.modelData.text || ""
+                    text: (panel.option && row.modelData.alt ? row.modelData.alt.text : row.modelData.text) || ""
                     // {header:true}: a section title (Dock stack menus: "Sort by", "Display as", ...)
                     font: row.modelData.header ? Tokens.subheadlineStyleEmphasizedFont : Tokens.bodyFont
                     color: row.ink
@@ -204,6 +207,10 @@ Item {
                         onTextChanged: panel.helpQuery = text
                         Component.onCompleted: if (row.isSearch) forceActiveFocus()
                         Keys.onEscapePressed: ShellState.openMenu = ""
+                        Keys.onLeftPressed: (e) => { if (text === "") ShellState.menuStep(-1); else e.accepted = false }
+                        Keys.onRightPressed: (e) => { if (text === "") ShellState.menuStep(1); else e.accepted = false }
+                        Keys.onUpPressed: panel.stepRequested(-1)
+                        Keys.onDownPressed: panel.stepRequested(1)
                         Keys.onReturnPressed: if (panel.searchResults.length > 2 && panel.searchResults[2].id !== undefined) panel.clicked(2)
                     }
                 }

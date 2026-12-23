@@ -42,6 +42,7 @@ class NotificationsModel : public QAbstractListModel
     Q_PROPERTY(bool doNotDisturb READ doNotDisturb WRITE setDoNotDisturb NOTIFY doNotDisturbChanged)
     // apps (desktop entry or name) whose banners still show while doNotDisturb is on: the active Focus's allowed apps
     Q_PROPERTY(QStringList focusAllowed READ focusAllowed WRITE setFocusAllowed NOTIFY focusAllowedChanged)
+    Q_PROPERTY(bool clock24h MEMBER m_clock24h NOTIFY groupsChanged)   // times as 17:48 (Settings > Date & Time)
     Q_PROPERTY(bool serverActive READ serverActive CONSTANT)
     // Notification Center stacks (macOS): [{key, appName, appIcon, count, expanded, items: [{notificationId, appName,
     // appIcon, summary, body, actions, image, time, banner, preview}]}], groups by their newest notification, items
@@ -122,6 +123,7 @@ private:
     QHash<QString, qint64> m_toggledAt;   // last expand/collapse per group key (ms since epoch)
     uint m_nextId = 1;
     bool m_dnd = false;
+    bool m_clock24h = false;
     QStringList m_focusAllowed;
     bool m_serverActive = false;
     Policy m_policy;

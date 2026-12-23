@@ -44,8 +44,9 @@ Item {
         function openHere() {
             ShellState.menuX = t.mapToItem(null, 0, 0).x
             ShellState.openMenu = t.menu
+            ShellState.menuBarFocused = false
         }
-        onPressed: t.open ? (ShellState.openMenu = "") : openHere()
-        onEntered: if (t.host.popups && ShellState.openMenu !== "" && !t.open) openHere()
+        onPressed: t.open && !ShellState.menuBarFocused ? (ShellState.openMenu = "") : openHere()
+        onEntered: if (t.host.popups && ShellState.openMenu !== "" && !ShellState.menuBarFocused && !t.open) openHere()
     }
 }

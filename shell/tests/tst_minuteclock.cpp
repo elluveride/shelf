@@ -32,6 +32,19 @@ private Q_SLOTS:
         QVERIFY(c.now() > before);
         QCOMPARE(spy.count(), 1);
     }
+    // seconds in the menu bar: silent until asked for, silent again afterwards
+    void secondsOnlyWhileRunning()
+    {
+        SecondClock c;
+        QSignalSpy spy(&c, &SecondClock::nowChanged);
+        QVERIFY(!c.running());
+        QVERIFY(!spy.wait(2'300));
+        c.setRunning(true);
+        QTRY_VERIFY_WITH_TIMEOUT(spy.count() >= 3, 4'000);   // at once, then every second
+        c.setRunning(false);
+        spy.clear();
+        QVERIFY(!spy.wait(2'300));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestMinuteClock)

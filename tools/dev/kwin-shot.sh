@@ -39,6 +39,8 @@ rm -rf "$OUT/config/shelf"; mkdir -p "$OUT/config/shelf"
 [ -n "${SHOT_SHELLCONF:-}" ] && printf "$SHOT_SHELLCONF\n" > "$OUT/config/shelf/shell.conf"
 # SHOT_WIDGETS='{"version":1,"widgets":[...]}' seeds ~/.config/shelf/widgets.json (layouts beyond the defaults)
 [ -n "${SHOT_WIDGETS:-}" ] && printf '%s\n' "$SHOT_WIDGETS" > "$OUT/config/shelf/widgets.json"
+# SHOT_CC='{"version":1,"items":[{"id":"wifi","col":0,"row":0},...]}' seeds Control Center's layout
+[ -n "${SHOT_CC:-}" ] && printf '%s\n' "$SHOT_CC" > "$OUT/config/shelf/controlcenter.json"
 # Apple menu > Recent Items reads/writes files under OUT, never the developer's real launch history or
 # recently-used.xbel; SHOT_RECENT=1 seeds a demo history (tools/dev/shot-recent.sh)
 mkdir -p "$OUT/data"

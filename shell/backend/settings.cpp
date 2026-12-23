@@ -215,6 +215,16 @@ bool ShellSettings::batteryPercentage() const { return m_s.value(QStringLiteral(
 void ShellSettings::setBatteryPercentage(bool on) { put(QStringLiteral("MenuBar/batteryPercentage"), on); }
 bool ShellSettings::menuBarBackground() const { return m_s.value(QStringLiteral("MenuBar/background"), false).toBool(); }
 void ShellSettings::setMenuBarBackground(bool on) { put(QStringLiteral("MenuBar/background"), on); }
+bool ShellSettings::clock24h() const { return m_s.value(QStringLiteral("MenuBar/clock24h"), false).toBool(); }
+void ShellSettings::setClock24h(bool on) { put(QStringLiteral("MenuBar/clock24h"), on); }
+bool ShellSettings::clockDate() const { return m_s.value(QStringLiteral("MenuBar/clockDate"), true).toBool(); }
+void ShellSettings::setClockDate(bool on) { put(QStringLiteral("MenuBar/clockDate"), on); }
+bool ShellSettings::clockDay() const { return m_s.value(QStringLiteral("MenuBar/clockDay"), true).toBool(); }
+void ShellSettings::setClockDay(bool on) { put(QStringLiteral("MenuBar/clockDay"), on); }
+bool ShellSettings::clockAmPm() const { return m_s.value(QStringLiteral("MenuBar/clockAmPm"), true).toBool(); }
+void ShellSettings::setClockAmPm(bool on) { put(QStringLiteral("MenuBar/clockAmPm"), on); }
+bool ShellSettings::clockSeconds() const { return m_s.value(QStringLiteral("MenuBar/clockSeconds"), false).toBool(); }
+void ShellSettings::setClockSeconds(bool on) { put(QStringLiteral("MenuBar/clockSeconds"), on); }
 int ShellSettings::recentItemsCount() const
 {
     bool ok = false;

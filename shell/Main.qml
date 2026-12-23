@@ -36,8 +36,11 @@ QtObject {
     property Binding focusAppsBinding: Binding {
         target: NotificationsModel; property: "focusAllowed"; value: ShellSettings.focusAllowedApps
     }
+    property Binding notificationTimes: Binding { target: NotificationsModel; property: "clock24h"; value: ShellSettings.clock24h }
     // Settings > Spotlight > Clipboard off: nothing is kept
     property Binding clipboardBinding: Binding { target: ClipboardHistory; property: "enabled"; value: !ShellSettings.spotlightDisabled.includes("clipboard") }
+    // Settings > Menu Bar > Clock Options… > seconds: the only thing that wakes the shell every second, and only then
+    property Binding secondsBinding: Binding { target: SecondClock; property: "running"; value: ShellSettings.clockSeconds }
     property Binding glassBinding: Binding {
         target: Tokens; property: "glassOpacity"; when: ShellSettings.glassOpacity >= 0
         value: ShellSettings.glassOpacity

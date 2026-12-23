@@ -213,6 +213,24 @@ Column {
         }
     }
 
+    // GTK, libadwaita and Kvantum apps in Shelf's colours; every file it touches is backed up and put back (shelf-app-theme)
+    SectionHeader { text: qsTr("Other Apps") }
+    Group {
+        SettingRow {
+            label: qsTr("Use Shelf\u2019s colors in other apps")
+            detail: !AppTheme.available ? qsTr("shelf-app-theme isn\u2019t installed.")
+                  : AppTheme.problem !== "" ? AppTheme.problem
+                  : AppTheme.enabled ? qsTr("Apps show it when they are opened again. Turning this off restores your own settings.")
+                  : qsTr("For GTK%1 apps%2. Your own theme settings are backed up first.").arg(AppTheme.kvantum ? qsTr(" and Qt") : "").arg(AppTheme.flatpak ? qsTr(", Flatpak apps included") : "")
+            Switch {
+                objectName: "appTheme"
+                enabled: AppTheme.available && !AppTheme.busy
+                checked: AppTheme.enabled
+                onToggled: (v) => AppTheme.setEnabled(v)
+            }
+        }
+    }
+
     SectionHeader { text: qsTr("Windows") }
     Group {
         TipRow {

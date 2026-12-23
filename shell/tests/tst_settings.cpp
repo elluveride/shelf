@@ -42,6 +42,21 @@ private Q_SLOTS:
         QVERIFY(!again.isPinned(QStringLiteral("apps")));
     }
 
+    void menuBarClock()
+    {
+        QTemporaryDir d;
+        const QString f = d.filePath(QStringLiteral("shell.conf"));
+        ShellSettings s(f, nullptr);
+        QVERIFY(!s.clock24h() && s.clockDate() && s.clockDay() && s.clockAmPm() && !s.clockSeconds());   // macOS's defaults
+        QSignalSpy spy(&s, &ShellSettings::changed);
+        s.setClock24h(true);
+        s.setClockSeconds(true);
+        s.setClockDate(false);
+        QCOMPARE(spy.count(), 3);
+        ShellSettings again(f, nullptr);
+        QVERIFY(again.clock24h() && again.clockSeconds() && !again.clockDate() && again.clockDay());
+    }
+
     void appearanceAndNewKeys()
     {
         QTemporaryDir d;

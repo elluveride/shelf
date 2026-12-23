@@ -42,6 +42,8 @@ public:
     Q_INVOKABLE QVariantList search(const QString &query, int limit) const;
     Q_INVOKABLE bool use(int id);      // back onto the clipboard, ready to paste
     Q_INVOKABLE void clear();
+    // the text selected in some app (the primary selection), for App menu > Services; read now and never kept
+    Q_INVOKABLE static QString selectedText();
 
     void take(const QMimeData *mime, const QDateTime &now);
     void expire(const QDateTime &now);

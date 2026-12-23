@@ -319,8 +319,9 @@ Window {
         items.push({ separator: true })
         if (run && run.wlId) {
             items.push({ text: "Show All Windows", action: "activate-app:" + run.wlId })
-            items.push({ text: "Hide", action: "hide-app:" + run.wlId })
-            items.push({ text: "Quit", action: "quit-app:" + run.wlId })
+            // with Option held: Hide Others and Force Quit, as on macOS
+            items.push({ text: "Hide", action: "hide-app:" + run.wlId, alt: { text: "Hide Others", action: "hide-others-of:" + run.wlId } })
+            items.push({ text: "Quit", action: "quit-app:" + run.wlId, alt: { text: "Force Quit", action: "force-quit-app:" + run.wlId } })
         } else if (!run) {
             items.push({ text: "Open", action: "launch:" + a.appId })
         }

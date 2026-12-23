@@ -2,6 +2,8 @@
 #include "apps.h"
 #include "commandrunner.h"
 
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -180,9 +182,56 @@ void SoftwareUpdate::done()
     Q_EMIT changed();
 }
 
-bool SoftwareUpdate::install() const
+QString SoftwareUpdate::rebuildFor(const QVariantList &packages)
 {
-    return QProcess::startDetached(u"shelf-terminal"_s, {u"-e"_s, u"sudo"_s, u"pacman"_s, u"-Syu"_s});
+    QStringList out;
+    const QList<std::pair<QString, QString>> built{{u"kwin"_s, u"KWin"_s}, {u"qt6-base"_s, u"Qt"_s}};
+    for (const auto &[package, name] : built)
+        for (const QVariant &v : packages)
+            if (const QVariantMap p = v.toMap(); p.value(u"name"_s) == package)
+                out << name + u' ' + p.value(u"to"_s).toString().section(u'-', 0, 0).section(u':', -1);
+    return out.join(tr(" and "));
+}
+
+QStringList SoftwareUpdate::installCommand(bool rebuild)
+{
+    if (!rebuild)
+        return {u"-e"_s, u"sudo"_s, u"pacman"_s, u"-Syu"_s};
+    // Terminal closes with its command: what shelf-update says at the end has to be readable
+    return {u"-e"_s, u"bash"_s, u"-c"_s, u"shelf-update; echo; read -rp 'Press Return to close this window.'"_s};
+}
+
+bool SoftwareUpdate::install(bool rebuild) const { return QProcess::startDetached(u"shelf-terminal"_s, installCommand(rebuild)); }
+
+// ---------------------------------------------------------------- Appearance > Other Apps
+AppTheme::AppTheme(QObject *parent) : AppTheme(CommandRunner::system(), parent) {}
+AppTheme::AppTheme(CommandRunner *runner, QObject *parent) : QObject(parent), m_runner(runner) { refresh(); }
+bool AppTheme::available() const { return m_runner->hasProgram(u"shelf-app-theme"_s); }
+
+void AppTheme::refresh()
+{
+    if (!available())
+        return;
+    m_runner->run(u"shelf-app-theme"_s, {u"status"_s}, 15000, this, [this](int code, const QString &out) {
+        m_busy = false;
+        if (code == 0)
+            m_status = QJsonDocument::fromJson(out.toUtf8()).object().toVariantMap();
+        Q_EMIT changed();
+    });
+}
+
+void AppTheme::setEnabled(bool on)
+{
+    if (m_busy || !available() || on == enabled())
+        return;
+    m_busy = true;
+    m_problem.clear();
+    Q_EMIT changed();
+    m_runner->run(u"shelf-app-theme"_s, {on ? u"enable"_s : u"disable"_s}, 60000, this, [this, on](int code, const QString &) {
+        if (code != 0)
+            m_problem = on ? tr("The colors couldn\u2019t be applied. Nothing was changed.") : tr("The colors couldn\u2019t be removed completely.");
+        refresh();
+    });
 }
 
 // ---------------------------------------------------------------- Printers

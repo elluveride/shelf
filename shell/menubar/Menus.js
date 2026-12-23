@@ -36,6 +36,22 @@ function appleMenu(user, recent) {
     ]
 }
 
+// App menu > Services: what can be done with the text selected in the front app (Wayland's primary selection, read when
+// the submenu opens). The search names the text, because an app may leave an older selection behind.
+function services(selection) {
+    const text = String(selection || "").trim()
+    if (!text) return [{ text: "No Services Apply", disabled: true }]
+    const line = text.replace(/\s+/g, " ")
+    const name = "\u201c" + (line.length > 24 ? line.slice(0, 23).trim() + "\u2026" : line) + "\u201d"
+    const link = /^https?:\/\/\S+$/i.test(text)
+    return [link ? { text: "Open " + name, action: "service:open", selection: text }
+                 : { text: "Search the Web for " + name, action: "service:open", selection: "https://www.google.com/search?q=" + encodeURIComponent(line.slice(0, 500)) },
+            { text: "Search in Spotlight", action: "service:spotlight", selection: line.slice(0, 200) },
+            { separator: true },
+            { text: "Ask Jarvis\u2026", action: "service:ask", selection: line },
+            { text: "Write with Jarvis\u2026", action: "service:write", selection: text }]
+}
+
 // Synthesized app-name menu for every app (IDEA.md 5.1). Finder's has Empty Trash… and no Quit (macOS).
 function appMenu(app) {
     const finder = app === "Finder"
@@ -46,7 +62,7 @@ function appMenu(app) {
     ]
     if (finder) out.push({ separator: true }, { text: "Empty Trash…", shortcut: "⇧⌘⌫", action: "trash:empty", icon: "trash" })
     out.push({ separator: true },
-             { text: "Services", submenu: true, disabled: true },
+             { text: "Services", submenu: true, services: true },
              { separator: true },
              { text: "Hide " + app, shortcut: "⌘H", action: "hide" },
              { text: "Hide Others", shortcut: "⌥⌘H", action: "hide-others" },

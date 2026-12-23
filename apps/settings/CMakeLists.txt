@@ -13,6 +13,7 @@ set(SETTINGS_BACKENDS
     src/privacy.h src/privacy.cpp src/users.h src/users.cpp src/inputdevices.h src/inputdevices.cpp
     src/audio.h src/audio.cpp src/keyboard.h src/keyboard.cpp src/nightshift.h src/nightshift.cpp
     src/power.h src/power.cpp src/windowmanager.h src/windowmanager.cpp
+    ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.h ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.cpp
     src/systempanes.h src/systempanes.cpp ${CMAKE_SOURCE_DIR}/shell/backend/apps.h ${CMAKE_SOURCE_DIR}/shell/backend/apps.cpp
 )
 set(SETTINGS_QML
@@ -113,6 +114,14 @@ if(BUILD_TESTING)
     target_link_libraries(tst_wifi PRIVATE Qt6::Test Qt6::Qml Qt6::DBus)
     add_test(NAME settings-wifi COMMAND ${CMAKE_SOURCE_DIR}/tools/dev/netmock/private-system-bus.sh $<TARGET_FILE:tst_wifi>)
     set_tests_properties(settings-wifi PROPERTIES ENVIRONMENT "NETMOCK_DIR=${CMAKE_SOURCE_DIR}/tools/dev/netmock" TIMEOUT 90)
+    # Users & Groups against mock-accounts.py, never the real AccountsService
+    add_executable(tst_users tests/tst_users.cpp src/users.h src/users.cpp
+                   ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.h ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.cpp)
+    target_include_directories(tst_users PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shell/tests)
+    set_target_properties(tst_users PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_users PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus)
+    add_test(NAME settings-users COMMAND ${CMAKE_SOURCE_DIR}/tools/dev/netmock/private-system-bus.sh $<TARGET_FILE:tst_users>)
+    set_tests_properties(settings-users PROPERTIES ENVIRONMENT "NETMOCK_DIR=${CMAKE_SOURCE_DIR}/tools/dev/netmock;QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
     # every pane and sub-pane, dark and light, with and without a mouse+touchpad fixture: zero QML warnings
     add_test(NAME settings-qml-smoke COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/settings-smoke.sh
              $<TARGET_FILE:shelf-settings> ${CMAKE_CURRENT_SOURCE_DIR}/tests/input-fixture.json

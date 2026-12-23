@@ -27,34 +27,33 @@ struct Control {
     int rows;
 };
 
+// Every control here does something when it is clicked (CCControl.qml); nothing is listed for its looks.
 // Sizes follow the Golden Gate CC and its controls gallery (27-Golden-Gate-Finder-Control-Center-Edit.png).
 const Control kControls[] = {
     {"wifi", "Wi-Fi", "Wi-Fi", "wifi", "Connectivity", "wide", 2, 1},
     {"bluetooth", "Bluetooth", "Bluetooth", "bluetooth", "Connectivity", "wide", 2, 1},
-    {"airdrop", "AirDrop", "AirDrop", "airdrop", "Connectivity", "wide", 2, 1},
     {"nowplaying", "Now Playing", "Now Playing", "play.fill", "Now Playing", "nowplaying", 2, 2},
-    {"stagemanager", "Stage Manager", "Stage Manager", "squares.leading.rectangle", "Desktop & Finder", "circle", 1, 1},
-    {"mirroring", "Screen Mirroring", "Screen Mirroring", "rectangle.on.rectangle", "Display & Brightness", "circle", 1, 1},
+    {"nightshift", "Night Shift", "Night Shift", "moon.stars.fill", "Display & Brightness", "circle", 1, 1},
+    {"recording", "Screen Recording", "Screen Recording", "rectangle.inset.filled.badge.record", "Screen Capture", "circle", 1, 1},
     {"darkmode", "Dark Mode", "Dark Mode", "circle.lefthalf.filled", "Display & Brightness", "circle", 1, 1},
     {"hidedock", "Hide Dock", "Automatically Hide Dock", "menubar.dock.rectangle", "Desktop & Finder", "circle", 1, 1},
     {"focus", "Focus", "Focus", "moon.fill", "Focus", "wide", 2, 1},
     {"display", "Display", "Display", "sun.max", "Display & Brightness", "slider", 4, 1},
     {"sound", "Sound", "Sound", "speaker.wave.3.fill", "Sounds", "slider", 4, 1},
-    {"scene", "Scene or Accessory", "Scene or Accessory", "lightbulb.fill", "Home", "big", 2, 2},
-    {"alarm", "Alarm", "Alarm", "alarm", "Clock", "circle", 1, 1},
-    {"stopwatch", "Stopwatch", "Stopwatch", "stopwatch", "Clock", "circle", 1, 1},
-    {"timer", "Timer", "Timer", "timer", "Clock", "circle", 1, 1},
     {"tilewindows", "Left & Right", "Tile Windows Left & Right", "rectangle.split.2x1", "Desktop & Finder", "wide", 2, 1},
-    {"shortcut", "Shortcut", "Run Shortcut", "square.stack.3d.up", "Shortcuts", "wide", 2, 1},
-    {"screensaver", "Start Screen Saver", "Start Screen Saver", "sparkles", "Desktop & Finder", "big", 2, 2},
-    {"voicememo", "Voice Memo", "Voice Memo", "waveform", "Sounds", "circle", 1, 1},
-    {"quicknote", "Quick Note", "Quick Note", "note.text", "Notes", "circle", 1, 1},
-    {"recognizemusic", "Recognize Music", "Recognize Music", "shazam.logo", "Sounds", "wide", 2, 1},
-    {"battery", "100%", "Battery", "battery.100", "Battery", "battery", 2, 1},
-    {"screenshot", "Screenshot", "Screenshot", "camera.viewfinder", "Screenshot", "circle", 1, 1},
+    {"missioncontrol", "Mission Control", "Mission Control", "rectangle.on.rectangle", "Desktop & Finder", "circle", 1, 1},
+    {"showdesktop", "Show Desktop", "Show Desktop", "macwindow.on.rectangle", "Desktop & Finder", "circle", 1, 1},
+    {"mute", "Mute", "Mute", "speaker.slash.fill", "Sounds", "circle", 1, 1},
+    {"battery", "Battery", "Battery", "battery.100", "Battery", "battery", 2, 1},
+    {"screenshot", "Screenshot", "Screenshot", "camera.viewfinder", "Screen Capture", "circle", 1, 1},
     {"lockscreen", "Lock Screen", "Lock Screen", "lock.fill", "Lock Screen", "circle", 1, 1},
-    {"fastuser", "Fast User Switching", "Fast User Switching", "person.crop.circle.fill", "Fast User Switching", "circle", 1, 1},
-    {"keyboard", "Keyboard Brightness", "Keyboard Brightness", "keyboard", "Display & Brightness", "circle", 1, 1},
+    {"sleep", "Sleep", "Sleep", "bed.double.fill", "Lock Screen", "circle", 1, 1},
+};
+
+// Controls earlier versions offered that did nothing here (no AirDrop, Stage Manager or screen mirroring on Linux). A saved
+// layout gets the control that took their place; other unknown ids are dropped.
+const struct { const char *old; const char *now; } kReplaced[] = {
+    {"airdrop", "tilewindows"}, {"stagemanager", "nightshift"}, {"mirroring", "recording"},
 };
 
 struct Category {
@@ -67,18 +66,13 @@ struct Category {
 const Category kCategories[] = {
     {"All Controls", "square.grid.2x2.fill", ""},
     {"Battery", "battery.100", "green"},
-    {"Clock", "clock", "graphite"},
     {"Connectivity", "wifi", "blue"},
     {"Desktop & Finder", "menubar.dock.rectangle", "graphite"},
     {"Display & Brightness", "sun.max", "blue"},
-    {"Fast User Switching", "person.crop.circle.fill", "graphite"},
     {"Focus", "moon.fill", "purple"},
-    {"Home", "house", "orange"},
     {"Lock Screen", "lock.fill", "graphite"},
-    {"Notes", "note.text", "yellow"},
     {"Now Playing", "waveform", "pink"},
-    {"Screenshot", "camera.viewfinder", "graphite"},
-    {"Shortcuts", "square.stack.3d.up", "purple"},
+    {"Screen Capture", "camera.viewfinder", "graphite"},
     {"Sounds", "speaker.wave.3.fill", "red"},
 };
 
@@ -117,10 +111,11 @@ CCLayout *CCLayout::create(QQmlEngine *, QJSEngine *)
 
 QVector<CCLayout::Item> CCLayout::defaultLayout()
 {
-    // 27-Golden-Gate-Finder-Control-Center.png
+    // 27-Golden-Gate-Finder-Control-Center.png, with controls that exist here where it has AirDrop, Stage Manager and
+    // Screen Mirroring
     return {{QStringLiteral("wifi"), 0, 0},         {QStringLiteral("nowplaying"), 2, 0},
-            {QStringLiteral("bluetooth"), 0, 1},    {QStringLiteral("airdrop"), 0, 2},
-            {QStringLiteral("stagemanager"), 2, 2}, {QStringLiteral("mirroring"), 3, 2},
+            {QStringLiteral("bluetooth"), 0, 1},    {QStringLiteral("tilewindows"), 0, 2},
+            {QStringLiteral("nightshift"), 2, 2},   {QStringLiteral("recording"), 3, 2},
             {QStringLiteral("darkmode"), 0, 3},     {QStringLiteral("hidedock"), 1, 3},
             {QStringLiteral("focus"), 2, 3},        {QStringLiteral("display"), 0, 4},
             {QStringLiteral("sound"), 0, 5}};
@@ -161,9 +156,8 @@ QVariantList CCLayout::categories()
 
 QStringList CCLayout::suggestions()
 {
-    return {QStringLiteral("scene"),       QStringLiteral("alarm"),       QStringLiteral("stopwatch"),
-            QStringLiteral("tilewindows"), QStringLiteral("shortcut"),    QStringLiteral("screensaver"),
-            QStringLiteral("voicememo"),   QStringLiteral("quicknote"),   QStringLiteral("recognizemusic")};
+    return {QStringLiteral("tilewindows"), QStringLiteral("nightshift"), QStringLiteral("missioncontrol"), QStringLiteral("showdesktop"),
+            QStringLiteral("recording"),   QStringLiteral("screenshot"), QStringLiteral("lockscreen"),     QStringLiteral("mute")};
 }
 
 QStringList CCLayout::inCategory(const QString &category)
@@ -399,7 +393,10 @@ bool CCLayout::load()
     m_items.clear();
     for (const QJsonValue &v : arr) {
         const QJsonObject o = v.toObject();
-        const QString id = o.value(QStringLiteral("id")).toString();
+        QString id = o.value(QStringLiteral("id")).toString();
+        for (const auto &r : kReplaced)
+            if (id == QLatin1String(r.old))
+                id = QLatin1String(r.now);
         const int c = o.value(QStringLiteral("col")).toInt(-1), r = o.value(QStringLiteral("row")).toInt(-1);
         // unknown ids, duplicates and overlapping/out-of-grid entries are dropped, the rest kept
         if (!findControl(id) || contains(id) || !fits(id, c, r, {}))

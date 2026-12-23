@@ -36,8 +36,12 @@ Window {
         onShownChanged: if (!shown) pop.panels = []
     }
     // Popup coordinates are relative to this surface, which starts below the menu bar.
-    onMenuChanged: {
+    onMenuChanged: build()
+    function build() {
         if (menu === "") return   // keep the panels for the fade-out (cleared once it is hidden)
+        keys.forceActiveFocus()   // Help's search field had it (and takes it again when Help is the menu that opens)
+        option = ShellState.optionHeld()
+        if (ShellState.menuBarFocused) panels = []   // Ctrl+F2: only the title is selected yet
         else if (menu === "context")
             panels = [{ items: ShellState.contextItems, x: ShellState.contextPos.x, current: -1,
                         y: ShellState.contextPos.y - Tokens.menuBarHeight, up: ShellState.contextUp,
@@ -45,9 +49,13 @@ Window {
         else panels = [{ items: rootItems(menu), x: ShellState.menuX - Tokens.menuLeftOfTitle, y: Tokens.menuTop - Tokens.menuBarHeight, current: -1 }]
     }
     onVisibleChanged: if (visible) keys.forceActiveFocus()
+    // Option turns some items into others while it is held (Quit: Force Quit), as `alt: { text, action }`
+    property bool option: false
+    onActiveChanged: option = active && ShellState.optionHeld()
     // A keyboard/D-Bus open sets menuX from MenuTitle.onOpenChanged, i.e. after onMenuChanged built the panel.
     Connections {
         target: ShellState
+        function onMenuBarFocusedChanged() { if (pop.menu !== "") pop.build() }
         function onMenuXChanged() {
             if (pop.menu === "" || pop.menu === "context" || !pop.panels.length) return
             const ps = pop.panels.slice()
@@ -82,6 +90,7 @@ Window {
         return { apps: apps, docs: RecentItems.documents(n) }
     }
     function childItems(it) {
+        if (it.services) return Menus.services(ClipboardHistory.selectedText())
         return it.menu ? rootItems(it.menu) : !it.dbus ? (it.children || []) : statusMenu ? StatusItems.menuItems(it.id) : AppMenu.items(it.id)
     }
 
@@ -91,7 +100,8 @@ Window {
             const p = stack.children[i]
             if (p.isTile && p.visible) rects.push(Qt.rect(p.x, p.y, p.width, p.height))
         }
-        LayerShell.setBlurRects(pop, rects)
+        // no panel (Ctrl+F2 on a title): one pixel, because a Shelf surface without a region is glass all over
+        LayerShell.setBlurRects(pop, rects.length ? rects : [Qt.rect(0, 0, 1, 1)])
     }
     function setCurrent(level, i) {
         const ps = panels.slice(0, level + 1)
@@ -113,8 +123,9 @@ Window {
     }
     function activate(level, i) {
         if (level < 0) return
-        const it = panels[level].items[i]
-        if (!it || it.separator || it.disabled || it.search || it.submenu) return
+        const shown = panels[level].items[i]
+        if (!shown || shown.separator || shown.disabled || shown.search || shown.submenu) return
+        const it = option && shown.alt ? Object.assign({}, shown, shown.alt) : shown
         const status = statusMenu
         ShellState.openMenu = ""
         if (it.dbus) { if (status) StatusItems.activateMenu(it.id); else AppMenu.activate(it.id); return }
@@ -128,6 +139,10 @@ Window {
             ShellState.openLocation(arg.startsWith("~") ? "file://" + StandardPaths.writableLocation(StandardPaths.HomeLocation)
                                                        .toString().replace(/^file:\/\//, "") + arg.slice(1) : arg)
         else if (it.action === "jarvis:write") ShellState.WriteWithJarvis("")
+        else if (it.action === "service:write") ShellState.WriteWithJarvis(it.selection)
+        else if (it.action === "service:ask") { Jarvis.openCard(); ShellState.ShowSpotlight(it.selection) }   // Return sends it
+        else if (it.action === "service:spotlight") ShellState.ShowSpotlight(it.selection)
+        else if (it.action === "service:open") Qt.openUrlExternally(it.selection)
         else if (it.action === "trash:open") ShellState.openTrash()
         else if (it.action === "trash:empty") ShellState.emptyTrash()
         else if (it.action.startsWith("widget-size:")) {   // widget-size:<uid>:<size>
@@ -155,6 +170,8 @@ Window {
         else if (it.action.startsWith("pin:")) ShellSettings.pin(arg)
         else if (it.action.startsWith("unpin:")) ShellSettings.unpin(arg)
         else if (it.action.startsWith("quit-app:")) WindowTracker.closeApp(arg)
+        else if (it.action.startsWith("force-quit-app:")) WindowTracker.forceQuitApp(arg)
+        else if (it.action.startsWith("hide-others-of:")) WindowTracker.hideOthers(arg)
         else if (it.action.startsWith("hide-app:")) WindowTracker.hideApp(arg)
         else if (it.action.startsWith("activate-app:")) WindowTracker.activateApp(arg)
         else if (it.action.startsWith("activate-window:")) WindowTracker.activateWindow(arg)
@@ -187,28 +204,54 @@ Window {
         }
     }
 
+    // Down, Up, Return or Space on a title reached with Ctrl+F2: its menu opens with the first item selected
+    function openFocused() { ShellState.menuBarFocused = false; if (menu !== "") step(1) }
+    function choose() {
+        if (ShellState.menuBarFocused) { openFocused(); return }
+        const level = panels.length - 1
+        if (level < 0) return
+        const cur = panels[level].current, it = panels[level].items[cur], p = stack.children[level]
+        if (it && it.submenu) { openSub(level, cur, p.rowY(cur), p); step(1) }
+        else activate(level, cur)
+    }
+    // typing a letter selects the next item that starts with it
+    function jump(letter) {
+        const level = panels.length - 1
+        if (level < 0) return false
+        const items = panels[level].items
+        for (let n = 1; n <= items.length; ++n) {
+            const i = (Math.max(0, panels[level].current) + n - (panels[level].current < 0 ? 1 : 0)) % items.length, it = items[i]
+            if (!it.separator && !it.disabled && !it.search && String(it.text).replace(/&/g, "").toLowerCase().startsWith(letter)) { setCurrent(level, i); return true }
+        }
+        return false
+    }
+
     MouseArea { anchors.fill: parent; onPressed: ShellState.openMenu = "" }
 
     Item {
         id: keys
         focus: true
         Keys.onEscapePressed: ShellState.openMenu = ""   // the whole menu, as on macOS; Left closes just a submenu
-        Keys.onUpPressed: pop.step(-1)
-        Keys.onDownPressed: pop.step(1)
+        Keys.onPressed: (e) => {
+            if (e.key === Qt.Key_Alt) pop.option = true
+            else if (/^[^\s\x00-\x1f]$/.test(e.text) && !(e.modifiers & (Qt.ControlModifier | Qt.MetaModifier))) e.accepted = pop.jump(e.text.toLowerCase())
+        }
+        Keys.onReleased: (e) => { if (e.key === Qt.Key_Alt) pop.option = false }
+        Keys.onUpPressed: ShellState.menuBarFocused ? pop.openFocused() : pop.step(-1)
+        Keys.onDownPressed: ShellState.menuBarFocused ? pop.openFocused() : pop.step(1)
+        Keys.onSpacePressed: pop.choose()
         Keys.onLeftPressed: {
             if (pop.panels.length > 1) pop.panels = pop.panels.slice(0, -1)
             else ShellState.menuStep(-1)
         }
         Keys.onRightPressed: {
             const level = pop.panels.length - 1
-            const cur = pop.panels[level].current
-            const it = pop.panels[level].items[cur]
-            const p = stack.children[level]
-            if (it && it.submenu) pop.openSub(level, cur, p.rowY(cur), p)
+            const it = level >= 0 ? pop.panels[level].items[pop.panels[level].current] : null
+            if (it && it.submenu && !it.disabled) pop.choose()
             else ShellState.menuStep(1)
         }
-        Keys.onReturnPressed: pop.activate(pop.panels.length - 1, pop.panels[pop.panels.length - 1].current)
-        Keys.onEnterPressed: pop.activate(pop.panels.length - 1, pop.panels[pop.panels.length - 1].current)
+        Keys.onReturnPressed: pop.choose()
+        Keys.onEnterPressed: pop.choose()
     }
 
     Item {
@@ -221,6 +264,8 @@ Window {
                 required property int index
                 level: index
                 panelData: pop.panels[index]
+                option: pop.option
+                onStepRequested: (d) => pop.step(d)
                 readonly property bool flipped: panelData.flipX !== undefined && panelData.x + width > pop.width - 6
                 readonly property string side: index === 0 ? (panelData.side || "") : ""
                 x: Math.max(6, Math.min(flipped ? panelData.flipX - width : side === "left" ? panelData.x - width

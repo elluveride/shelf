@@ -35,6 +35,8 @@ class ShellState : public QObject
     Q_PROPERTY(qreal hudValue READ hudValue NOTIFY hudChanged)
     Q_PROPERTY(int hudSerial READ hudSerial NOTIFY hudChanged)
     Q_PROPERTY(QString openMenu READ openMenu WRITE setOpenMenu NOTIFY openMenuChanged)
+    // Ctrl+F2: openMenu's title has the keyboard but its menu is still closed (Left/Right walk, Down or Return opens it)
+    Q_PROPERTY(bool menuBarFocused READ menuBarFocused WRITE setMenuBarFocused NOTIFY menuBarFocusedChanged)
     Q_PROPERTY(qreal menuX MEMBER m_menuX NOTIFY menuXChanged)
     Q_PROPERTY(QString confirmSession READ confirmSession NOTIFY confirmSessionChanged)
     // the session alert's "Reopen windows when logging back in" (ksmserverrc [General] loginMode; written on commit)
@@ -90,6 +92,9 @@ public:
     qreal hudValue() const { return m_hudValue; }
     int hudSerial() const { return m_hudSerial; }
     QString openMenu() const { return m_menu; }
+    bool menuBarFocused() const { return m_menuFocus; }
+    void setMenuBarFocused(bool on) { if (on != m_menuFocus) { m_menuFocus = on; Q_EMIT menuBarFocusedChanged(); } }
+    Q_INVOKABLE bool optionHeld() const;   // only while one of the shell's surfaces has the keyboard
     QString confirmSession() const { return m_confirm; }
     bool reopenWindows() const { return m_reopenWindows; }
     void setReopenWindows(bool on) { if (on != m_reopenWindows) { m_reopenWindows = on; Q_EMIT reopenWindowsChanged(); } }
@@ -191,6 +196,7 @@ public Q_SLOTS:
     // Write with Jarvis: "" = take the selection (primary selection, then the clipboard)
     Q_SCRIPTABLE void WriteWithJarvis(const QString &text) { Q_EMIT writeRequested(text); }
     Q_SCRIPTABLE void OpenMenu(const QString &menu);
+    Q_SCRIPTABLE void FocusMenuBar();   // Ctrl+F2; again = back to the app
     Q_SCRIPTABLE void OpenMenuAt(int index) { Q_EMIT menuAtRequested(index); }  // 0 = Apple menu (tests, keyboard Ctrl+F2)
 
 Q_SIGNALS:
@@ -218,6 +224,8 @@ Q_SIGNALS:
     void appsGestureChanged();
     void switcherCommitted(int index);   // QML maps the index to an app and activates it
     void menuAtRequested(int index);
+    void menuBarFocusRequested();       // before menuAtRequested: a full-screen app's hidden bar slides in
+    void menuBarFocusedChanged();
     // Media keys (registered with KGlobalAccel; QML applies them to SystemStatus and shows the HUD)
     void mediaKey(const QString &key);
     void openMenuChanged();
@@ -250,6 +258,7 @@ private:
     int m_keydAppsErrors = 0;
     bool m_desktopRevealed = false;
     void registerShortcuts();
+    bool m_menuFocus = false;
     bool m_spotlight = false;
     class QAction *m_voiceAction = nullptr;   // Opt+Space (press/release via KGlobalAccel)
     bool m_cc = false;
@@ -302,6 +311,7 @@ class SystemStatus : public QObject
     Q_PROPERTY(bool wifiAvailable READ wifiAvailable NOTIFY changed)
     Q_PROPERTY(qreal volume READ volume NOTIFY changed)
     Q_PROPERTY(qreal brightness READ brightness NOTIFY changed)
+    Q_PROPERTY(bool canDim READ canDim NOTIFY changed)   // a display or backlight whose brightness can be set
 
 public:
     explicit SystemStatus(QObject *parent = nullptr);
@@ -316,6 +326,7 @@ public:
     bool wifiAvailable() const { return m_wifiAvailable; }
     qreal volume() const { return m_volume; }
     qreal brightness() const { return m_brightness; }
+    bool canDim() const { return m_demo || !m_dimOutputs.isEmpty() || m_backlight; }
 
     Q_INVOKABLE void setWifiEnabled(bool on);
     // --demo (screenshots, no NetworkManager): seed a connected Wi-Fi once; toggles then behave normally and
