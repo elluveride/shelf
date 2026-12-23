@@ -7,6 +7,9 @@ lets a test act as NetworkManager asking the registered agent for a secret:
   AskSecrets(s ssid, s setting, as hints, u flags) -> s   JSON {"ok": bool, "secrets"|"error": ...}
   CancelSecrets(s ssid, s setting)
   Agent() -> s  the registered agent's {"sender", "identifier"} or {}
+A new network whose psk is WRONG_PSK ("wrongpass") and the saved network "Old Home" (its stored password no longer
+fits) go to NEED_AUTH like the real daemon: the registered agent is asked (REQUEST_NEW); its answer, if it isn't
+WRONG_PSK, connects, and a refusal / no agent fails the activation.
 State for the fake nmcli (harness) is written to $NETMOCK_STATE/nm.json when NETMOCK_STATE is set.
 Usage: mock-nm.py [--ready FILE]
 """
@@ -15,13 +18,14 @@ import asyncio
 import json
 import os
 
-from dbus_next import Variant
+from dbus_next import Message, Variant
 
 from netmock import Mock, MockError, plain
 
 NM = "org.freedesktop.NetworkManager"
 BASE = "/org/freedesktop/NetworkManager"
 DEV = BASE + "/Devices/1"
+AGENT_PATH = "/org/freedesktop/NetworkManager/SecretAgent"
 
 # ssid, strength, Flags, WpaFlags, RsnFlags (NM80211Ap*): WPA2-PSK, WPA3-SAE, open, enterprise, WEP
 APS = [
@@ -31,7 +35,9 @@ APS = [
     ("Campus", 40, 1, 0, 0x288),
     ("Old Router", 30, 1, 0, 0),
 ]
-SAVED = {"Home": ("wpa-psk", 0)}   # a saved profile whose AP is "in range" as well
+SAVED = {"Home": ("wpa-psk", 0), "Old Home": ("wpa-psk", 0)}   # saved profiles whose APs are "in range" as well
+WRONG_PSK = "wrongpass"
+ACTIVE = NM + ".Connection.Active"
 
 
 class NetworkManager(Mock):
@@ -40,13 +46,15 @@ class NetworkManager(Mock):
         self.agent = {}
         self.active_ssid = ""
         self.conn_seq = 0
+        self.active_seq = 0
+        self.asking = None    # connection path the agent is being asked about
         self.add(BASE, {NM: {"WirelessEnabled": ("b", True), "Version": ("s", "1.58.1-mock")}}, signal=False)
-        self.add(DEV, {NM + ".Device": {"DeviceType": ("u", 2), "Interface": ("s", "wlan0")},
+        self.add(DEV, {NM + ".Device": {"DeviceType": ("u", 2), "Interface": ("s", "wlan0"), "State": ("u", 30)},
                        NM + ".Device.Wireless": {}}, signal=False)
         self.add(BASE + "/Devices/2", {NM + ".Device": {"DeviceType": ("u", 1), "Interface": ("s", "eth0")}},
                  signal=False)
         self.aps = []
-        for i, (ssid, strength, f, w, r) in enumerate(APS + [("Home", 70, 1, 0, 0x188)]):
+        for i, (ssid, strength, f, w, r) in enumerate(APS + [("Home", 70, 1, 0, 0x188), ("Old Home", 48, 1, 0, 0x188)]):
             path = f"{BASE}/AccessPoint/{i + 1}"
             self.aps.append(path)
             self.add(path, {NM + ".AccessPoint": {"Ssid": ("ay", ssid.encode()), "Strength": ("y", strength),
@@ -65,6 +73,7 @@ class NetworkManager(Mock):
         self.method(NM + ".Device.Wireless", "GetAccessPoints", self.get_aps)
         self.method(NM + ".Settings", "ListConnections", self.list_connections)
         self.method(NM + ".Settings.Connection", "GetSettings", self.get_settings)
+        self.method(NM + ".Settings.Connection", "Delete", self.delete_connection)
         self.method(NM + ".AgentManager", "Register", self.register)
         self.method(NM + ".AgentManager", "RegisterWithCapabilities", self.register)
         self.method(NM + ".AgentManager", "Unregister", self.unregister)
@@ -111,25 +120,69 @@ class NetworkManager(Mock):
             raise MockError("org.freedesktop.NetworkManager.Settings.Connection.Error", "unknown")
         return "a{sa{sv}}", [self.connections[msg.path]]
 
-    async def _activate_later(self, ssid):
-        await asyncio.sleep(0.5)
+    def device_state(self, new, reason=0):
+        old = self.get(DEV, NM + ".Device", "State")
+        self.set(DEV, NM + ".Device", "State", new)
+        self.bus.send(Message.new_signal(DEV, NM + ".Device", "StateChanged", "uuu", [new, old, reason]))
+
+    def start_activation(self, conn):
+        self.active_seq += 1
+        active = f"{BASE}/ActiveConnection/{self.active_seq}"
+        self.add(active, {ACTIVE: {"State": ("u", 1), "Connection": ("o", conn)}}, signal=False)
+        asyncio.ensure_future(self._activate_later(conn, active))
+        return active
+
+    async def _activate_later(self, conn, active):
+        self.device_state(50)
+        await asyncio.sleep(float(os.environ.get("NETMOCK_JOIN_SECONDS", "0.5")))
+        settings = self.connections.get(conn, {})
+        ssid = self.ssid_of(settings)
+        psk = plain(settings.get("802-11-wireless-security", {}).get("psk", ""))
+        if psk == WRONG_PSK or ssid == "Old Home":
+            self.device_state(60, 8)   # NEED_AUTH, supplicant disconnected
+            ok = False
+            if self.agent:
+                self.asking = conn
+                ok, body = await self.call(self.agent["sender"], AGENT_PATH, NM + ".SecretAgent", "GetSecrets",
+                                           "a{sa{sv}}osasu", [settings, conn, "802-11-wireless-security", [], 3])
+                self.asking = None
+                ok = ok and plain(body[0])["802-11-wireless-security"]["psk"] != WRONG_PSK
+            if not ok or conn not in self.connections:
+                self.device_state(120, 7)   # FAILED, no secrets
+                self.objects.pop(active, None)
+                self.device_state(30)
+                return
+        if conn not in self.connections:
+            self.objects.pop(active, None)
+            return
         self.active_ssid = ssid
+        self.device_state(100)
+        self.set(active, ACTIVE, "State", 2)
         self.write_state()
+
+    async def delete_connection(self, msg):
+        if msg.path not in self.connections:
+            raise MockError("org.freedesktop.NetworkManager.Settings.InvalidConnection", msg.path)
+        self.connections.pop(msg.path)
+        self.objects.pop(msg.path, None)
+        self.write_state()
+        if self.asking == msg.path and self.agent:
+            await self.call(self.agent["sender"], AGENT_PATH, NM + ".SecretAgent", "CancelGetSecrets", "os",
+                            [msg.path, "802-11-wireless-security"])
+        return "", []
 
     async def activate(self, msg):
         conn, dev, ap = msg.body
         if conn not in self.connections:
             raise MockError("org.freedesktop.NetworkManager.UnknownConnection", conn)
-        asyncio.ensure_future(self._activate_later(self.ssid_of(self.connections[conn])))
-        return "o", [BASE + "/ActiveConnection/1"]
+        return "o", [self.start_activation(conn)]
 
     async def add_and_activate(self, msg):
         settings, dev, ap = msg.body
         if dev != DEV:
             raise MockError("org.freedesktop.NetworkManager.UnknownDevice", dev)
         path = self._new_connection(settings)
-        asyncio.ensure_future(self._activate_later(self.ssid_of(settings)))
-        return "oo", [path, BASE + "/ActiveConnection/1"]
+        return "oo", [path, self.start_activation(path)]
 
     async def register(self, msg):
         self.agent = {"sender": msg.sender, "identifier": msg.body[0]}

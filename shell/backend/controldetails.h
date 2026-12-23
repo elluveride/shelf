@@ -24,7 +24,8 @@ class ControlDetails : public QObject
     // the secured network whose inline password field is open ("" = none); cleared when the detail closes
     Q_PROPERTY(QString passwordSsid READ passwordSsid WRITE setPasswordSsid NOTIFY joinChanged)
     Q_PROPERTY(QString joiningSsid READ joiningSsid NOTIFY joinChanged)   // join sent, not connected yet
-    Q_PROPERTY(QString joinError READ joinError NOTIFY joinChanged)       // last join's problem, for passwordSsid
+    Q_PROPERTY(QString joinError READ joinError NOTIFY joinChanged)       // the last join's problem ("" = none)
+    Q_PROPERTY(QString joinErrorSsid READ joinErrorSsid NOTIFY joinChanged)   // ... and the network it is about
     Q_PROPERTY(QVariantList audioOutputs READ audioOutputs NOTIFY listsChanged)       // [{name, description, isDefault, kind}]
     Q_PROPERTY(bool loading READ loading NOTIFY listsChanged)
 
@@ -37,6 +38,7 @@ public:
     void setPasswordSsid(const QString &ssid);
     QString joiningSsid() const { return m_joiningSsid; }
     QString joinError() const { return m_joinError; }
+    QString joinErrorSsid() const { return m_joinErrorSsid; }
     QVariantList audioOutputs() const { return m_outputs; }
     bool loading() const { return m_loading; }
 
@@ -46,6 +48,11 @@ public:
     Q_INVOKABLE void joinWifi(const QString &ssid, const QString &password);
     // WifiJoin's result code -> the line under the password field ("" = nothing to say)
     static QString joinErrorText(const QString &code, const QString &message);
+
+    // Bluetooth can be used at all: an adapter in /sys/class/bluetooth and bluetoothd (org.bluez) running on the
+    // system bus. Checked before any bluetoothctl call: without bluetoothd it waits for the daemon until killed
+    // (5 s per poll). SHELF_BLUETOOTH_SYSFS overrides the sysfs dir (tests).
+    static bool bluetoothPresent();
 
     // parsers, public for tests
     // `nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list` (':' escaped as "\:"), known = saved connection names:
@@ -60,6 +67,8 @@ Q_SIGNALS:
     void openChanged();
     void listsChanged();
     void joinChanged();
+    // NetworkManager asks for a saved network's password: Control Center must get out of the alert's way
+    void passwordAlertExpected();
 
 private:
     void refresh();
@@ -70,6 +79,5 @@ private:
     QVariantList m_wifi, m_outputs;
     bool m_loading = false;
     WifiJoin *m_join = nullptr;
-    QTimer m_joinTimeout;
-    QString m_passwordSsid, m_joiningSsid, m_joinError;
+    QString m_passwordSsid, m_joiningSsid, m_joinError, m_joinErrorSsid;
 };

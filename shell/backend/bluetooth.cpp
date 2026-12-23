@@ -87,6 +87,7 @@ void Bluetooth::ownerChanged()
 {
     const bool owned = m_bus.isConnected() && m_bus.interface()
                        && m_bus.interface()->isServiceRegistered(kService).value();
+    m_serviceRunning = owned;
     if (!owned) {   // bluetooth.service stopped: never activate it from here
         apply(State{});
         m_loading = false;
@@ -107,11 +108,13 @@ void Bluetooth::refresh()
     if (m_fetching || !m_bus.isConnected())
         return;
     if (!m_bus.interface() || !m_bus.interface()->isServiceRegistered(kService).value()) {
+        m_serviceRunning = false;
         apply(State{});
         m_loading = false;
         Q_EMIT changed();
         return;
     }
+    m_serviceRunning = true;
     m_fetching = true;
     QDBusMessage msg = QDBusMessage::createMethodCall(kService, u"/"_s, u"org.freedesktop.DBus.ObjectManager"_s,
                                                       u"GetManagedObjects"_s);
@@ -194,10 +197,35 @@ void Bluetooth::apply(const State &s)
     Q_EMIT changed();
 }
 
-void Bluetooth::setError(const QString &e)
+void Bluetooth::setError(const QString &e, const QString &path)
 {
     m_error = e;
+    m_errorDevice.clear();
+    for (const QVariantList &list : {m_devices, m_nearby})
+        for (const QVariant &v : list)
+            if (!path.isEmpty() && v.toMap().value(u"path"_s).toString() == path)
+                m_errorDevice = v.toMap().value(u"name"_s).toString();
     Q_EMIT changed();
+}
+
+QString Bluetooth::errorTextFor(const QString &error, const QString &device)
+{
+    // Cancel on the pairing alert, or on the device: nothing to explain
+    if (error.isEmpty() || error.contains(u"AuthenticationCanceled"_s) || error.contains(u"AuthenticationRejected"_s))
+        return {};
+    const QString name = device.isEmpty() ? tr("the device") : u"\u201c"_s + device + u"\u201d"_s;
+    if (error.contains(u"Authentication"_s))
+        return tr("Couldn\u2019t pair with %1. Check the code and try again.").arg(name);
+    if (error.contains(u"NotReady"_s) || error.contains(u"Blocked"_s) || device.isEmpty())
+        return tr("Bluetooth couldn\u2019t do that. Turn it off and on, then try again.");
+    return tr("Couldn\u2019t connect to %1. Make sure it\u2019s turned on and in range.").arg(name);
+}
+
+void Bluetooth::begin(const QString &path)
+{
+    m_error.clear();
+    m_errorDevice.clear();
+    setBusy(path, true);
 }
 
 void Bluetooth::call(const QString &path, const QString &iface, const QString &method, const QVariantList &args,
@@ -264,33 +292,33 @@ void Bluetooth::setDiscovering(bool on)
 
 void Bluetooth::connectDevice(const QString &path)
 {
-    setBusy(path, true);
+    begin(path);
     call(path, kDevice, u"Connect"_s, {}, kConnectTimeoutMs, [this, path](bool ok, const QString &e) {
         setBusy(path, false);
         if (!ok)
-            setError(e);
+            setError(e, path);
         refresh();
     });
 }
 
 void Bluetooth::disconnectDevice(const QString &path)
 {
-    setBusy(path, true);
+    begin(path);
     call(path, kDevice, u"Disconnect"_s, {}, kConnectTimeoutMs, [this, path](bool ok, const QString &e) {
         setBusy(path, false);
         if (!ok)
-            setError(e);
+            setError(e, path);
         refresh();
     });
 }
 
 void Bluetooth::pairDevice(const QString &path)
 {
-    setBusy(path, true);
+    begin(path);
     call(path, kDevice, u"Pair"_s, {}, kPairTimeoutMs, [this, path](bool ok, const QString &e) {
         if (!ok) {   // Canceled / Rejected / AuthenticationFailed: the agent's alert said so already
             setBusy(path, false);
-            setError(e);
+            setError(e, path);
             refresh();
             return;
         }
@@ -299,7 +327,7 @@ void Bluetooth::pairDevice(const QString &path)
             call(path, kDevice, u"Connect"_s, {}, kConnectTimeoutMs, [this, path](bool ok2, const QString &e2) {
                 setBusy(path, false);
                 if (!ok2)
-                    setError(e2);
+                    setError(e2, path);
                 refresh();
             });
         });
@@ -308,12 +336,12 @@ void Bluetooth::pairDevice(const QString &path)
 
 void Bluetooth::forgetDevice(const QString &path)
 {
-    setBusy(path, true);
+    begin(path);
     call(m_adapterPath, kAdapter, u"RemoveDevice"_s, {QVariant::fromValue(QDBusObjectPath(path))}, 10000,
          [this, path](bool ok, const QString &e) {
              setBusy(path, false);
              if (!ok)
-                 setError(e);
+                 setError(e, path);
              refresh();
          });
 }

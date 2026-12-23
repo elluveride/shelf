@@ -43,18 +43,20 @@ Item {
         id: wifi
         CCWide {
             symbol: SystemStatus.wifiEnabled ? "wifi" : "wifi.slash"; title: "Wi-Fi"
-            subtitle: SystemStatus.wifiSsid || (SystemStatus.wifiEnabled ? "Not Connected" : "Off")
-            on: SystemStatus.wifiEnabled; ink: m.ink; ink2: m.ink2
-            onToggled: SystemStatus.setWifiEnabled(!SystemStatus.wifiEnabled)
+            subtitle: !SystemStatus.wifiAvailable ? qsTr("Not Available")
+                      : SystemStatus.wifiSsid || (SystemStatus.wifiEnabled ? qsTr("Not Connected") : qsTr("Off"))
+            on: SystemStatus.wifiAvailable && SystemStatus.wifiEnabled; ink: m.ink; ink2: m.ink2
+            onToggled: if (SystemStatus.wifiAvailable) SystemStatus.setWifiEnabled(!SystemStatus.wifiEnabled)
             hasDetail: !m.preview; onDetailRequested: m.detailRequested("wifi")
         }
     }
     Component {
         id: bluetooth
         CCWide {
-            symbol: "bluetooth"; title: "Bluetooth"; subtitle: SystemStatus.bluetoothOn ? "On" : "Off"
-            on: SystemStatus.bluetoothOn; ink: m.ink; ink2: m.ink2
-            onToggled: SystemStatus.setBluetoothOn(!SystemStatus.bluetoothOn)
+            symbol: "bluetooth"; title: "Bluetooth"
+            subtitle: !SystemStatus.bluetoothAvailable ? qsTr("Not Available") : SystemStatus.bluetoothOn ? qsTr("On") : qsTr("Off")
+            on: SystemStatus.bluetoothAvailable && SystemStatus.bluetoothOn; ink: m.ink; ink2: m.ink2
+            onToggled: if (SystemStatus.bluetoothAvailable) SystemStatus.setBluetoothOn(!SystemStatus.bluetoothOn)
             hasDetail: !m.preview; onDetailRequested: m.detailRequested("bluetooth")
         }
     }

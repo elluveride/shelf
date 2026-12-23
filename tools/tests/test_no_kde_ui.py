@@ -102,14 +102,40 @@ class Replacements(unittest.TestCase):
         self.assertEqual(body.count("startSession()"), 1, "only the submit handler may start PAM")
         self.assertIn("if (!m_session)\n            startSession();", body)
 
+    def test_net_agent_runs_in_shelf_sessions_only(self):
+        # NM secret agent + BlueZ pairing agent + KIO's password server (apps/net-agent)
+        unit = ini(REPO / "session" / "systemd" / "shelf-net-agent.service")
+        self.assertEqual(unit["Unit"]["ConditionEnvironment"], "SHELF_SESSION=1")
+        self.assertEqual(unit["Service"]["ExecStart"], "/usr/lib/shelf-net-agent")
+        self.assertEqual(unit["Service"]["Restart"], "on-failure")
+        self.assertEqual(unit["Service"]["RestartPreventExitStatus"], "3")
+        self.assertIn("kExitCantShowAlert = 3", (REPO / "apps" / "net-agent" / "src" / "main.cpp").read_text(encoding="utf-8"))
+        cmake = (REPO / "session" / "CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertRegex(cmake, r"foreach\(_unit [^)]*shelf-net-agent\.service")   # enabled like the shell
+        pkg = (REPO / "packaging" / "arch" / "shelf" / "PKGBUILD").read_text(encoding="utf-8")
+        self.assertIn("package_shelf-net-agent()", pkg)
+        self.assertIn("/plasma-workspace.target.wants/shelf-net-agent.service", pkg)
+
+    def test_kdes_password_server_stays_the_fallback(self):
+        # our name is only taken while the agent runs; nothing may ship a D-Bus activation file or mask for it, or
+        # KIO logins would fail instead of activating kiod6 when the agent is gone
+        for f in REPO.glob("*/**/*.service*"):
+            if "build" in f.relative_to(REPO).parts[0]:
+                continue
+            self.assertNotIn("kpasswdserver", f.name)
+            if f.is_file():
+                self.assertNotRegex(f.read_text(encoding="utf-8"), r"(?m)^(Name|BusName)=org\.kde\.kpasswdserver", str(f))
+        src = (REPO / "apps" / "net-agent" / "src" / "passwdserver.cpp").read_text(encoding="utf-8")
+        self.assertIn("QueueService", src)
+
     def test_kscreen_osd_skips_shelf_sessions(self):
         drop = ini(REPO / "session" / "systemd" / "plasma-kscreen-osd.service.d" / "shelf.conf")
         self.assertEqual(drop["Unit"]["ConditionEnvironment"], "!SHELF_SESSION=1")
         self.assertIn("plasma-kscreen-osd.service.d", (REPO / "session" / "CMakeLists.txt").read_text(encoding="utf-8"))
 
     def test_no_kde_prompt_daemons_pulled_in(self):
-        # plasma-nm (Wi-Fi password dialog) and bluedevil (pairing dialogs) bring KDE prompts: Shelf joins Wi-Fi
-        # with nmcli and an inline password, so no Shelf package may depend on them
+        # plasma-nm (Wi-Fi password dialog) and bluedevil (pairing dialogs) bring KDE prompts: shelf-net-agent and
+        # Control Center replace them, so no Shelf package may depend on them
         pkg = (REPO / "packaging" / "arch" / "shelf" / "PKGBUILD").read_text(encoding="utf-8")
         deps = " ".join(l for l in pkg.splitlines() if l.strip().startswith(("depends=", "depends+=")))
         for p in ("plasma-nm", "bluedevil", "kwallet-pam", "ksshaskpass", "discover", "systemsettings"):

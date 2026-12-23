@@ -33,6 +33,7 @@
 #include <QStandardPaths>
 
 #include "apps.h"
+#include "controldetails.h"
 #include "settings.h"
 #include "windows.h"
 #include "gesturesettle.h"
@@ -378,6 +379,12 @@ void ShellState::setDark(bool d)
 void ShellState::ToggleSpotlight() { setSpotlightOpen(!m_spotlight); }
 void ShellState::ShowSpotlight(const QString &query) { setSpotlightQuery(query); setSpotlightOpen(true); }
 void ShellState::ToggleControlCenter() { setControlCenterOpen(!m_cc); }
+void ShellState::Quit()
+{
+    qInfo("asked to quit over D-Bus (a new shelf-shell --replace takes over)");
+    QTimer::singleShot(0, qApp, &QCoreApplication::quit);
+}
+
 void ShellState::CloseAll()
 {
     setSpotlightOpen(false);
@@ -596,8 +603,10 @@ void SystemStatus::refresh()
                                        QStringLiteral("device")}, [this](const QString &out) {
         m_ssid.clear();
         m_ethernet = false;
+        m_wifiAvailable = false;
         for (const QString &line : out.split(u'\n', Qt::SkipEmptyParts)) {
             const QStringList f = line.split(u':');
+            if (f.size() >= 2 && f[0] == u"wifi" && f[1] != u"unavailable") m_wifiAvailable = true;
             if (f.size() < 3 || f[1] != u"connected") continue;
             if (f[0] == u"wifi") m_ssid = f[2];
             if (f[0] == u"ethernet") m_ethernet = true;
@@ -614,10 +623,14 @@ void SystemStatus::refresh()
         m_volume = out.section(u' ', 1, 1).toDouble();
         Q_EMIT changed();
     });
-    runAsync(QStringLiteral("bluetoothctl"), {QStringLiteral("show")}, [this](const QString &out) {
-        m_bt = out.contains(QStringLiteral("Powered: yes"));
-        Q_EMIT changed();
-    });
+    m_btAvailable = ControlDetails::bluetoothPresent();
+    if (!m_btAvailable)
+        m_bt = false;   // and no bluetoothctl: without bluetoothd it hangs until the watchdog kills it
+    else
+        runAsync(QStringLiteral("bluetoothctl"), {QStringLiteral("show")}, [this](const QString &out) {
+            m_bt = out.contains(QStringLiteral("Powered: yes"));
+            Q_EMIT changed();
+        });
     Q_EMIT changed();
 }
 
@@ -625,6 +638,7 @@ void SystemStatus::applyDemo()
 {
     m_demo = true;
     m_wifiOn = true;
+    m_wifiAvailable = true;
     m_ssid = QStringLiteral("Campbell-5G");
     Q_EMIT changed();
 }

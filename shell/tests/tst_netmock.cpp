@@ -86,6 +86,48 @@ private Q_SLOTS:
         QCOMPARE(WifiJoin::joinBlocking(bus, u"Campus"_s, u"x"_s).code, u"enterprise"_s);
         QCOMPARE(WifiJoin::joinBlocking(bus, u"Nowhere"_s, u"x"_s).code, u"not-found"_s);
     }
+    // the attempt's end, as Control Center shows it
+    void joinEndsConnected()
+    {
+        WifiJoin j;
+        QSignalSpy ended(&j, &WifiJoin::ended);
+        j.setInlineRetry(true);
+        j.join(u"Brookwood"_s, u"hunter22"_s);
+        QVERIFY(ended.wait(10000));
+        QCOMPARE(ended.first().at(0).toString(), u"Brookwood"_s);
+        QCOMPARE(ended.first().at(1).toString(), u"connected"_s);
+    }
+    void wrongPasswordAsksAgainAndCleansUp()
+    {
+        const int deletes = netmock::calls(NM, u"Delete"_s).size();
+        WifiJoin j;
+        QSignalSpy ended(&j, &WifiJoin::ended);
+        j.setInlineRetry(true);
+        j.join(u"Brookwood-5G"_s, u"wrongpass"_s);
+        QVERIFY(ended.wait(10000));
+        QCOMPARE(ended.first().at(1).toString(), u"wrong-password"_s);
+        QTRY_COMPARE(netmock::calls(NM, u"Delete"_s).size(), deletes + 1);   // the profile just created
+        const QString path = netmock::calls(NM, u"Delete"_s).last()[u"path"].toString();
+        QVERIFY(path != u"/org/freedesktop/NetworkManager/Settings/1"_s);     // never a saved one
+        QVERIFY(path != u"/org/freedesktop/NetworkManager/Settings/2"_s);
+        ended.clear();
+        j.join(u"Brookwood-5G"_s, u"right123"_s);   // the retry goes through as a new network, not the bad profile
+        QVERIFY(ended.wait(10000));
+        QCOMPARE(ended.first().at(1).toString(), u"connected"_s);
+        QCOMPARE(lastAdd()[u"body"][0][u"802-11-wireless-security"][u"psk"].toString(), u"right123"_s);
+    }
+    void savedNetworkGoesToTheAgent()
+    {
+        const int deletes = netmock::calls(NM, u"Delete"_s).size();
+        WifiJoin j;
+        QSignalSpy ended(&j, &WifiJoin::ended);
+        j.setInlineRetry(true);
+        j.join(u"Old Home"_s, {});
+        QTRY_COMPARE(ended.size(), 2);   // nobody registered an agent here, so NetworkManager gives up afterwards
+        QCOMPARE(ended.at(0).at(1).toString(), u"agent"_s);
+        QCOMPARE(ended.at(1).at(1).toString(), u"failed"_s);
+        QCOMPARE(netmock::calls(NM, u"Delete"_s).size(), deletes);
+    }
     void joinAsync()
     {
         WifiJoin j;
@@ -140,6 +182,7 @@ private Q_SLOTS:
         b.pairDevice(find(b.nearby(), u"Bose QC45"_s)[u"path"_s].toString());
         QTRY_VERIFY(!b.lastError().isEmpty());
         QVERIFY(b.lastError().contains(u"AuthenticationFailed"_s));
+        QVERIFY(b.errorText().contains(u"Bose QC45"_s));
         b.setActive(false);   // leaving the list stops discovery
         QTRY_VERIFY(!netmock::calls(u"org.bluez"_s, u"StopDiscovery"_s).isEmpty());
     }
@@ -151,9 +194,11 @@ private Q_SLOTS:
         netmock::stop(m_bluez);   // bluetooth.service stopped
         m_bluez = nullptr;
         QTRY_VERIFY(!b.available());
+        QVERIFY(!b.serviceRunning());
         QVERIFY(b.devices().isEmpty());
         m_bluez = netmock::start(u"mock-bluez.py"_s, {u"--no-adapter"_s});   // bluetoothd without a controller
         b.refresh();
+        QTRY_VERIFY(b.serviceRunning());   // the reason the pane gives differs
         QTest::qWait(300);
         QVERIFY(!b.available());
         // an idle (inactive) instance never touches the bus

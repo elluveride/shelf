@@ -9,10 +9,12 @@
 #include "nmsecretagent.h"
 #include "passwdserver.h"
 #include "secretstore.h"
+#include "wifijoin.h"
 
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QPointer>
+#include <QSignalSpy>
 #include <QTimer>
 #include <kio/global.h>
 
@@ -143,6 +145,35 @@ private Q_SLOTS:
         c->deleteLater();
         QCOMPARE(result(w)[u"error"].toString(), u"org.freedesktop.NetworkManager.SecretAgent.AgentCanceled"_s);
         QTRY_VERIFY(!req || req->answered());   // the alert went away without answering
+    }
+
+    // a saved network whose password no longer fits: Control Center's join -> NM -> this agent's alert -> connected
+    void nmJoinSavedWithStalePassword()
+    {
+        WifiJoin j;
+        QSignalSpy ended(&j, &WifiJoin::ended);
+        j.setInlineRetry(true);
+        j.join(u"Old Home"_s, {});
+        QTRY_VERIFY(m_last);
+        QCOMPARE(m_last->title(), u"The Wi-Fi network \u201cOld Home\u201d requires a WPA2 password."_s);
+        QVERIFY(!m_last->error().isEmpty());
+        QTRY_COMPARE(ended.size(), 1);
+        QCOMPARE(ended.at(0).at(1).toString(), u"agent"_s);   // Control Center closes, the alert is visible
+        m_last->accept({}, u"newpass99"_s, false);
+        QTRY_COMPARE(ended.size(), 2);
+        QCOMPARE(ended.at(1).at(1).toString(), u"connected"_s);
+    }
+    // a new network's wrong password while Control Center shows its own field: the agent's alert goes away by itself
+    void nmInlineRetryDismissesTheAlert()
+    {
+        WifiJoin j;
+        QSignalSpy ended(&j, &WifiJoin::ended);
+        j.setInlineRetry(true);
+        j.join(u"Brookwood"_s, u"wrongpass"_s);
+        QTRY_COMPARE(ended.size(), 1);
+        QCOMPARE(ended.at(0).at(1).toString(), u"wrong-password"_s);
+        QTRY_VERIFY(!netmock::calls(NM, u"Delete"_s).isEmpty());
+        QTRY_VERIFY(!m_last || m_last->answered());
     }
 
     // ---- BlueZ

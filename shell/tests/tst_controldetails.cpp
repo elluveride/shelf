@@ -78,6 +78,13 @@ private Q_SLOTS:
         QVERIFY(ControlDetails::joinErrorText(u"activating"_s, {}).isEmpty());
         QVERIFY(!ControlDetails::joinErrorText(u"failed"_s, u"x"_s).isEmpty());
     }
+    void bluetoothErrors()
+    {
+        QVERIFY(Bluetooth::errorTextFor(u"org.bluez.Error.AuthenticationCanceled: x"_s, u"Mouse"_s).isEmpty());
+        QVERIFY(Bluetooth::errorTextFor(u"org.bluez.Error.AuthenticationRejected: x"_s, u"Mouse"_s).isEmpty());
+        QVERIFY(Bluetooth::errorTextFor(u"org.bluez.Error.AuthenticationFailed: x"_s, u"Mouse"_s).contains(u"Mouse"_s));
+        QVERIFY(Bluetooth::errorTextFor(u"org.bluez.Error.Failed: br-connection-page-timeout"_s, u"Mouse"_s).contains(u"in range"_s));
+    }
     void sinks()
     {
         const QByteArray json = R"([

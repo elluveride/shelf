@@ -25,13 +25,15 @@ class Bluetooth : public QObject
     QML_SINGLETON
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
     Q_PROPERTY(bool available READ available NOTIFY changed)
+    Q_PROPERTY(bool serviceRunning READ serviceRunning NOTIFY changed)   // bluetoothd is on the bus (maybe no adapter)
     Q_PROPERTY(bool loading READ loading NOTIFY changed)
     Q_PROPERTY(bool powered READ powered NOTIFY changed)
     Q_PROPERTY(bool discovering READ discovering NOTIFY changed)
     Q_PROPERTY(QString adapterName READ adapterName NOTIFY changed)
     Q_PROPERTY(QVariantList devices READ devices NOTIFY changed)   // paired: [{path,name,address,icon,connected,busy}]
     Q_PROPERTY(QVariantList nearby READ nearby NOTIFY changed)     // discovered, not paired, named: same keys
-    Q_PROPERTY(QString lastError READ lastError NOTIFY changed)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY changed)    // raw BlueZ error of the last action, "" = fine
+    Q_PROPERTY(QString errorText READ errorText NOTIFY changed)    // ... for people; "" when they cancelled it themselves
 
 public:
     using Interfaces = QMap<QString, QVariantMap>;
@@ -44,6 +46,7 @@ public:
     bool active() const { return m_active; }
     void setActive(bool a);
     bool available() const { return m_available; }
+    bool serviceRunning() const { return m_serviceRunning; }
     bool loading() const { return m_loading; }
     bool powered() const { return m_powered; }
     bool discovering() const { return m_discovering; }
@@ -51,6 +54,8 @@ public:
     QVariantList devices() const { return m_devices; }
     QVariantList nearby() const { return m_nearby; }
     QString lastError() const { return m_error; }
+    QString errorText() const { return errorTextFor(m_error, m_errorDevice); }
+    static QString errorTextFor(const QString &error, const QString &device);
 
     Q_INVOKABLE void setPowered(bool on);
     Q_INVOKABLE void setDiscovering(bool on);
@@ -86,7 +91,8 @@ private:
                      std::function<void(bool, const QString &)> done = {});
     void setBusy(const QString &path, bool b);
     void apply(const State &s);
-    void setError(const QString &e);
+    void setError(const QString &e, const QString &path = {});
+    void begin(const QString &path);   // an action starts: busy, and the previous error is over
 
     QDBusConnection m_bus;
     QDBusServiceWatcher *m_watcher = nullptr;
@@ -95,11 +101,12 @@ private:
     bool m_subscribed = false;
     bool m_fetching = false;
     bool m_available = false;
+    bool m_serviceRunning = false;
     bool m_loading = false;
     bool m_powered = false;
     bool m_discovering = false;
     bool m_wantDiscovery = false;
-    QString m_adapterPath, m_adapterName, m_error;
+    QString m_adapterPath, m_adapterName, m_error, m_errorDevice;
     QVariantList m_devices, m_nearby;
     QSet<QString> m_busy;
 };

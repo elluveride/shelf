@@ -6,6 +6,8 @@
 #include <QDBusMessage>
 #include <QDBusMetaType>
 #include <QDBusObjectPath>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QDBusVariant>
 #include <QPointer>
 #include <QRegularExpression>
@@ -23,6 +25,12 @@ constexpr uint kApPrivacy = 0x1;
 constexpr uint kKeyMgmtPsk = 0x100, kKeyMgmt8021x = 0x200, kKeyMgmtSae = 0x400, kKeyMgmtOwe = 0x800;
 constexpr uint kKeyMgmtEap192 = 0x2000;
 constexpr uint kDeviceTypeWifi = 2;
+// NMDeviceState / NMDeviceStateReason / NMActiveConnectionState
+constexpr uint kDeviceNeedAuth = 60;
+constexpr uint kReasonNoSecrets = 7;
+constexpr uint kActiveActivated = 2, kActiveDeactivated = 4;
+constexpr int kFollowPollMs = 400;
+constexpr int kFollowTimeoutMs = 60000;   // NM's own association + DHCP timeouts end an attempt before this
 
 QDBusMessage callBlocking(const QDBusConnection &bus, const QString &path, const QString &iface, const QString &method,
                           const QVariantList &args = {})
@@ -59,9 +67,17 @@ QString errorText(const QDBusMessage &r)
 }
 
 WifiJoin::WifiJoin(QObject *parent)
+    : WifiJoin(QDBusConnection::systemBus(), parent)
+{
+}
+
+WifiJoin::WifiJoin(const QDBusConnection &bus, QObject *parent)
     : QObject(parent)
+    , m_bus(bus)
 {
     qDBusRegisterMetaType<Settings>();
+    m_poll.setInterval(kFollowPollMs);
+    connect(&m_poll, &QTimer::timeout, this, &WifiJoin::poll);
 }
 
 QString WifiJoin::securityFor(uint flags, uint wpaFlags, uint rsnFlags)
@@ -164,7 +180,7 @@ WifiJoin::Result WifiJoin::joinBlocking(const QDBusConnection &bus, const QStrin
                                                QVariant::fromValue(QDBusObjectPath(ap.isEmpty() ? u"/"_s : ap))});
         if (act.type() != QDBusMessage::ReplyMessage)
             return {u"failed"_s, errorText(act), {}};
-        return {u"activating"_s, {}, act.arguments().value(0).value<QDBusObjectPath>().path()};
+        return {u"activating"_s, {}, act.arguments().value(0).value<QDBusObjectPath>().path(), device, {}};
     }
 
     if (ap.isEmpty())
@@ -180,7 +196,8 @@ WifiJoin::Result WifiJoin::joinBlocking(const QDBusConnection &bus, const QStrin
                                            QVariant::fromValue(QDBusObjectPath(ap))});
     if (add.type() != QDBusMessage::ReplyMessage)
         return {u"failed"_s, errorText(add), {}};
-    return {u"activating"_s, {}, add.arguments().value(1).value<QDBusObjectPath>().path()};
+    return {u"activating"_s, {}, add.arguments().value(1).value<QDBusObjectPath>().path(), device,
+            add.arguments().value(0).value<QDBusObjectPath>().path()};
 }
 
 void WifiJoin::join(const QString &ssid, const QString &password)
@@ -188,16 +205,88 @@ void WifiJoin::join(const QString &ssid, const QString &password)
     if (m_busy)
         return;
     m_busy = true;
+    if (m_following) {   // the newer choice wins
+        m_following = false;
+        ++m_generation;
+        m_poll.stop();
+    }
     QPointer<WifiJoin> self(this);
-    QThread *t = QThread::create([self, ssid, password] {
-        const Result r = joinBlocking(QDBusConnection::systemBus(), ssid, password);
+    QThread *t = QThread::create([self, bus = m_bus, ssid, password] {
+        const Result r = joinBlocking(bus, ssid, password);
         QMetaObject::invokeMethod(qApp, [self, ssid, r] {
             if (!self)
                 return;
             self->m_busy = false;
+            if (r.code == u"activating")
+                self->follow(ssid, r);
             Q_EMIT self->finished(ssid, r.code, r.message);
         });
     });
     connect(t, &QThread::finished, t, &QObject::deleteLater);
     t->start();
+}
+
+void WifiJoin::follow(const QString &ssid, const Result &r)
+{
+    if (!m_attempt.device.isEmpty())
+        m_bus.disconnect(kNM, m_attempt.device, kNM + u".Device"_s, u"StateChanged"_s, this,
+                         SLOT(deviceStateChanged(uint, uint, uint)));
+    m_ssid = ssid;
+    m_attempt = r;
+    m_following = true;
+    m_agentAsked = false;
+    ++m_generation;
+    m_bus.connect(kNM, r.device, kNM + u".Device"_s, u"StateChanged"_s, this,
+                  SLOT(deviceStateChanged(uint, uint, uint)));
+    m_elapsed.start();
+    m_poll.start();
+}
+
+void WifiJoin::deviceStateChanged(uint state, uint, uint reason)
+{
+    if (!m_following || (state != kDeviceNeedAuth && reason != kReasonNoSecrets))
+        return;
+    if (!m_attempt.createdConnection.isEmpty() && m_inlineRetry && !m_agentAsked) {
+        end(u"wrong-password"_s);   // it had a password and NM wants another one
+    } else if (state == kDeviceNeedAuth && !m_agentAsked) {
+        m_agentAsked = true;        // keep following: the alert's answer may still connect it
+        m_elapsed.restart();
+        Q_EMIT ended(m_ssid, u"agent"_s);
+    }
+}
+
+void WifiJoin::poll()
+{
+    if (!m_following)
+        return;
+    if (m_elapsed.elapsed() > kFollowTimeoutMs) {
+        end(u"failed"_s);
+        return;
+    }
+    QDBusMessage m = QDBusMessage::createMethodCall(kNM, m_attempt.activeConnection,
+                                                    u"org.freedesktop.DBus.Properties"_s, u"Get"_s);
+    m.setArguments({kNM + u".Connection.Active"_s, u"State"_s});
+    auto *w = new QDBusPendingCallWatcher(m_bus.asyncCall(m, kTimeoutMs), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w, generation = m_generation] {
+        w->deleteLater();
+        if (!m_following || generation != m_generation)
+            return;
+        const QDBusPendingReply<QDBusVariant> r = *w;
+        const uint state = r.isValid() ? r.value().variant().toUInt() : kActiveDeactivated;   // gone = over
+        if (state == kActiveActivated)
+            end(u"connected"_s);
+        else if (state == kActiveDeactivated)
+            end(u"failed"_s);
+    });
+}
+
+void WifiJoin::end(const QString &code)
+{
+    m_following = false;
+    ++m_generation;
+    m_poll.stop();
+    if (code == u"wrong-password")   // deleting the profile also stops the attempt (and NM's question to the agent)
+        m_bus.asyncCall(QDBusMessage::createMethodCall(kNM, m_attempt.createdConnection,
+                                                       kNM + u".Settings.Connection"_s, u"Delete"_s));
+    Q_EMIT ended(m_ssid, code);
 }

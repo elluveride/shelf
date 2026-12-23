@@ -47,7 +47,7 @@ qt_add_qml_module(shelf-shell
         voice/VoicePill.qml jarvis/WritePanel.qml
         controlcenter/ControlCenter.qml controlcenter/CCTile.qml controlcenter/CCWide.qml
         controlcenter/CCCircle.qml controlcenter/CCSlider.qml controlcenter/NowPlaying.qml
-        controlcenter/CCControl.qml controlcenter/CCGallery.qml controlcenter/CCDetail.qml
+        controlcenter/CCControl.qml controlcenter/CCGallery.qml controlcenter/CCDetail.qml controlcenter/WifiPasswordForm.qml
         notifications/NotificationCard.qml notifications/Banners.qml notifications/NotificationCenter.qml
         notifications/NotificationGroup.qml notifications/ClearButton.qml
         hud/Hud.qml
@@ -199,4 +199,8 @@ if(BUILD_TESTING)
     target_link_libraries(tst_apps PRIVATE Qt6::Test Qt6::Qml Qt6::Gui KF6::WindowSystem)
     add_test(NAME shell-apps COMMAND tst_apps)
     add_test(NAME shell-qml-smoke COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/qml-smoke.sh $<TARGET_FILE:shelf-shell>)
+    if(DBUS_RUN_SESSION)   # one shell per session: a second one steps aside, --replace takes over (private bus)
+        add_test(NAME shell-single-instance COMMAND ${DBUS_RUN_SESSION} -- bash
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/single-instance.sh $<TARGET_FILE:shelf-shell>)
+    endif()
 endif()

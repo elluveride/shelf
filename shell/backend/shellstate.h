@@ -133,6 +133,7 @@ public Q_SLOTS:
     // Settings > Menu Bar > "Add Controls…": Control Center opens in edit mode with the controls gallery
     Q_SCRIPTABLE void EditControlCenter() { setControlCenterOpen(true); Q_EMIT controlCenterEditRequested(); }
     Q_SCRIPTABLE void CloseAll();
+    Q_SCRIPTABLE void Quit();   // shelf-shell --replace: step aside for a new shell
     QString openStack() const { return m_openStack; }
     Q_INVOKABLE void openStackAt(const QString &id, qreal x, qreal y);
     Q_INVOKABLE void closeStack() { if (!m_openStack.isEmpty()) { m_openStack.clear(); Q_EMIT openStackChanged(); } }
@@ -289,6 +290,10 @@ class SystemStatus : public QObject
     Q_PROPERTY(QString wifiSsid READ wifiSsid NOTIFY changed)
     Q_PROPERTY(bool ethernet READ ethernet NOTIFY changed)
     Q_PROPERTY(bool bluetoothOn READ bluetoothOn NOTIFY changed)
+    // false: no adapter, or bluetoothd (bluetooth.service) isn't running -> "Not Available", no toggle
+    Q_PROPERTY(bool bluetoothAvailable READ bluetoothAvailable NOTIFY changed)
+    // false: NetworkManager reports no Wi-Fi device (or isn't running)
+    Q_PROPERTY(bool wifiAvailable READ wifiAvailable NOTIFY changed)
     Q_PROPERTY(qreal volume READ volume NOTIFY changed)
     Q_PROPERTY(qreal brightness READ brightness NOTIFY changed)
 
@@ -301,6 +306,8 @@ public:
     QString wifiSsid() const { return m_ssid; }
     bool ethernet() const { return m_ethernet; }
     bool bluetoothOn() const { return m_bt; }
+    bool bluetoothAvailable() const { return m_btAvailable; }
+    bool wifiAvailable() const { return m_wifiAvailable; }
     qreal volume() const { return m_volume; }
     qreal brightness() const { return m_brightness; }
 
@@ -322,6 +329,7 @@ private:
     QTimer m_timer;
     QSet<QString> m_running;   // command lines of polls still running (runAsync)
     bool m_batteryPresent = false, m_charging = false, m_wifiOn = false, m_ethernet = false, m_bt = false;
+    bool m_btAvailable = true, m_wifiAvailable = true;   // until the first poll says otherwise
     int m_battery = 0;
     QString m_ssid;
     bool m_demo = false;

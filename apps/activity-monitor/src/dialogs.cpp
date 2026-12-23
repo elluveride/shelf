@@ -50,10 +50,9 @@ private:
 };
 } // namespace
 
-QuitDialog::QuitDialog(const QString &processName, QWidget *parent)
+AlertDialog::AlertDialog(const QString &titleText, const QString &infoText, const QList<Button> &buttons, QWidget *parent)
     : QDialog(parent)
 {
-    setWindowTitle(QStringLiteral("Quit Process"));
     setWindowFlag(Qt::FramelessWindowHint);
     setAttribute(Qt::WA_TranslucentBackground);
     setModal(true);
@@ -64,13 +63,13 @@ QuitDialog::QuitDialog(const QString &processName, QWidget *parent)
     col->setContentsMargins(pad, pad, pad, pad);
     col->setSpacing(qRound(m::capsuleGap / 2));
 
-    auto *title = new QLabel(QStringLiteral("Are you sure you want to quit this process?"), this);
+    auto *title = new QLabel(titleText, this);
     title->setFont(Theme::instance()->font(m::titleSize, QFont::Bold));
     title->setWordWrap(true);
     title->setAlignment(Qt::AlignCenter);
     col->addWidget(title);
 
-    auto *info = new QLabel(QStringLiteral("Do you really want to quit \u201C%1\u201D?").arg(processName), this);
+    auto *info = new QLabel(infoText, this);
     info->setFont(Theme::instance()->font(m::textSize));
     info->setWordWrap(true);
     info->setAlignment(Qt::AlignCenter);
@@ -78,20 +77,23 @@ QuitDialog::QuitDialog(const QString &processName, QWidget *parent)
     col->addSpacing(qRound(m::capsuleGap / 4));
 
     // Golden Gate alerts stack their buttons full width, default on top
-    struct Spec { Choice choice; const char *name, *text; bool primary; };
-    for (const Spec &s : {Spec{Quit, "quit", "Quit", true}, Spec{ForceQuit, "forceQuit", "Force Quit", false},
-                          Spec{Cancel, "cancel", "Cancel", false}}) {
+    bool haveDefault = false;
+    for (const Button &s : buttons) {
         auto *b = new AlertButton(QString::fromLatin1(s.text), s.primary, this);
         b->setObjectName(QString::fromLatin1(s.name));
-        const Choice choice = s.choice;
-        connect(b, &QPushButton::clicked, this, [this, choice] {
-            m_choice = choice;
-            choice == Cancel ? reject() : accept();
+        const int id = s.id;
+        const bool cancel = qstrcmp(s.name, "cancel") == 0;
+        connect(b, &QPushButton::clicked, this, [this, id, cancel] {
+            m_choice = id;
+            cancel ? reject() : accept();
         });
-        m_buttons.insert(s.choice, b);
+        if (s.primary && !haveDefault) {
+            b->setDefault(true);
+            haveDefault = true;
+        }
+        m_buttons.insert(s.id, b);
         col->addWidget(b);
     }
-    m_buttons.value(Quit)->setDefault(true);
     // a narrow alert, as on macOS; word-wrapped labels need their height for that width
     const int alertWidth = qRound(m::columnName + 2 * m::cellPadding);
     setFixedWidth(alertWidth);
@@ -100,12 +102,27 @@ QuitDialog::QuitDialog(const QString &processName, QWidget *parent)
     adjustSize();
 }
 
-QPushButton *QuitDialog::button(Choice c) const
+QPushButton *AlertDialog::button(int id) const
 {
-    return m_buttons.value(c);
+    return m_buttons.value(id);
 }
 
-void QuitDialog::paintEvent(QPaintEvent *)
+QuitDialog::QuitDialog(const QString &processName, QWidget *parent)
+    : AlertDialog(QStringLiteral("Are you sure you want to quit this process?"),
+                  QStringLiteral("Do you really want to quit \u201C%1\u201D?").arg(processName),
+                  {{Quit, "quit", "Quit", true}, {ForceQuit, "forceQuit", "Force Quit", false}, {Cancel, "cancel", "Cancel", false}},
+                  parent)
+{
+    setWindowTitle(QStringLiteral("Quit Process"));
+}
+
+MessageAlert::MessageAlert(const QString &title, const QString &info, QWidget *parent)
+    : AlertDialog(title, info, {{0, "ok", "OK", true}}, parent)
+{
+    setWindowTitle(QStringLiteral("Activity Monitor"));
+}
+
+void AlertDialog::paintEvent(QPaintEvent *)
 {
     const Colors &c = Theme::instance()->colors();
     QPainter p(this);

@@ -2,54 +2,139 @@ import QtQuick
 import ShelfKit
 import ShelfSettings
 
-// Bluetooth through BlueZ (bluetoothctl): the power switch is real; paired devices are listed read-only.
+// Bluetooth through BlueZ over D-Bus (shell/backend/bluetooth.h): power, My Devices (Connect / Disconnect, the info
+// button opens Forget This Device) and Nearby Devices, searched for only while this pane is open, like macOS.
+// Pairing codes are asked by shelf-net-agent's alerts. bluetoothd stopped / no adapter: unavailable, with the reason.
+// Layout: 27-Golden-Gate-Settings-Bluetooth.png.
 Column {
     id: pane
     property string paneId
     signal navigate(string target)
     spacing: Tokens.settingsGroupGap
-    readonly property bool hasBt: SystemInfo.hasProgram("bluetoothctl")
-    property bool available: false
-    property bool on: false
-    property var devices: []
-    function refresh() {
-        if (!hasBt) return
-        SystemInfo.run("bluetoothctl", ["show"], (code, out) => {
-            pane.available = code === 0 && out.indexOf("Controller") >= 0
-            pane.on = /Powered:\s*yes/.test(out)
-        })
-        SystemInfo.run("bluetoothctl", ["devices", "Paired"], (code, out) => {
-            const list = []
-            for (const line of out.split("\n")) {
-                const m = /^Device\s+(\S+)\s+(.+)$/.exec(line.trim())
-                if (m) list.push({ mac: m[1], name: m[2] })
-            }
-            pane.devices = list
-        })
+    property string infoPath: ""      // the device whose info row is open
+    property bool confirming: false   // ... and asked to be forgotten
+    readonly property bool usable: Bluetooth.available && Bluetooth.powered
+    onUsableChanged: Bluetooth.setDiscovering(usable)
+    Component.onCompleted: Bluetooth.active = true
+    Component.onDestruction: Bluetooth.active = false   // stops the search too
+
+    function symbolFor(icon) {   // BlueZ's Icon (freedesktop icon names)
+        return icon.startsWith("audio-head") ? "headphones" : icon.startsWith("audio") ? "hifispeaker"
+             : icon === "input-keyboard" ? "keyboard" : icon === "input-mouse" ? "computermouse"
+             : icon === "phone" ? "iphone" : "bluetooth"
     }
-    Component.onCompleted: refresh()
 
     Group {
         SettingRow {
             header: true
             label: qsTr("Bluetooth")
             icon: "bluetooth"; iconColor: "blue"
-            enabled: pane.available
-            detail: pane.available ? qsTr("Connect to accessories you can use for activities such as streaming music, typing, and gaming.")
-                                   : qsTr("No Bluetooth controller found (BlueZ isn't running or bluetoothctl isn't installed).")
+            enabled: Bluetooth.available
+            detail: Bluetooth.available || Bluetooth.loading
+                    ? qsTr("Connect to accessories you can use for activities such as streaming music, typing, and gaming.")
+                    : Bluetooth.serviceRunning ? qsTr("Bluetooth is unavailable: this computer has no Bluetooth adapter, or it\u2019s switched off.")
+                                               : qsTr("Bluetooth is unavailable: the Bluetooth service (bluetooth.service) isn\u2019t running.")
             Switch {
+                objectName: "bluetoothPower"
                 large: true
-                checked: pane.on
-                onToggled: (v) => SystemInfo.run("bluetoothctl", ["power", v ? "on" : "off"], () => pane.refresh())
+                checked: Bluetooth.powered
+                onToggled: (v) => Bluetooth.setPowered(v)
             }
         }
     }
-    SectionHeader { visible: pane.devices.length > 0; text: qsTr("My Devices") }
+    Text {
+        visible: Bluetooth.errorText !== ""
+        x: Tokens.settingsGroupPadding; width: parent.width - 2 * x
+        text: Bluetooth.errorText
+        font: Tokens.subheadlineStyleFont
+        color: Tokens.portalDialogError
+        wrapMode: Text.WordWrap
+    }
+
+    SectionHeader { visible: myDevices.visible; text: qsTr("My Devices") }
     Group {
-        visible: pane.devices.length > 0
+        id: myDevices
+        visible: pane.usable && Bluetooth.devices.length > 0
         Repeater {
-            model: pane.devices
-            SettingRow { required property var modelData; label: modelData.name; Text { text: modelData.mac; font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary } }
+            model: Bluetooth.devices
+            SettingRow {
+                required property var modelData
+                label: modelData.name
+                icon: pane.symbolFor(modelData.icon); iconColor: "grey"
+                status: modelData.busy ? (modelData.connected ? qsTr("Disconnecting\u2026") : qsTr("Connecting\u2026"))
+                                       : modelData.connected ? qsTr("Connected") : qsTr("Not Connected")
+                statusColor: modelData.connected ? Tokens.settingsStatusOn : Tokens.settingsStatusOff
+                PushButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    enabled: !modelData.busy
+                    text: modelData.connected ? qsTr("Disconnect") : qsTr("Connect")
+                    onClicked: modelData.connected ? Bluetooth.disconnectDevice(modelData.path) : Bluetooth.connectDevice(modelData.path)
+                }
+                SFSymbol {
+                    objectName: "bluetoothInfo"
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "info.circle"; pointSize: Tokens.settingsInfoGlyph; color: Tokens.labelSecondary
+                    TapHandler {
+                        onTapped: {
+                            pane.confirming = false
+                            pane.infoPath = pane.infoPath === modelData.path ? "" : modelData.path
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Group {   // the info button's details: address and Forget This Device, which asks once more
+        id: info
+        readonly property var device: Bluetooth.devices.find((d) => d.path === pane.infoPath) || null
+        visible: myDevices.visible && device !== null
+        SettingRow {
+            label: info.device ? info.device.name : ""
+            detail: pane.confirming ? qsTr("Forget this device? You\u2019ll have to pair it again to use it.")
+                                    : info.device ? info.device.address : ""
+            PushButton {
+                visible: !pane.confirming
+                text: qsTr("Forget This Device\u2026")
+                onClicked: pane.confirming = true
+            }
+            PushButton { visible: pane.confirming; text: qsTr("Cancel"); onClicked: pane.confirming = false }
+            PushButton {
+                visible: pane.confirming
+                text: qsTr("Forget Device")
+                onClicked: {
+                    const path = pane.infoPath
+                    pane.confirming = false
+                    pane.infoPath = ""
+                    Bluetooth.forgetDevice(path)
+                }
+            }
+        }
+    }
+
+    SectionHeader { visible: pane.usable; text: qsTr("Nearby Devices") }
+    Group {
+        visible: pane.usable
+        Repeater {
+            model: Bluetooth.nearby
+            SettingRow {
+                required property var modelData
+                label: modelData.name
+                icon: pane.symbolFor(modelData.icon); iconColor: "grey"
+                PushButton {
+                    enabled: !modelData.busy
+                    text: modelData.busy ? qsTr("Connecting\u2026") : qsTr("Connect")
+                    onClicked: Bluetooth.pairDevice(modelData.path)
+                }
+            }
+        }
+        Item {
+            property bool topSeparator: false
+            visible: Bluetooth.nearby.length === 0
+            width: parent.width; height: Tokens.settingsItemHeight
+            Text {
+                anchors.centerIn: parent
+                text: qsTr("Searching\u2026"); font: Tokens.bodyFont; color: Tokens.labelSecondary
+            }
         }
     }
 }

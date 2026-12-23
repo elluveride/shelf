@@ -13,7 +13,6 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
-#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -269,18 +268,27 @@ void MainWindow::quitPid(qint64 pid)
 {
     const auto row = m_sampler->process(pid);
     QuitDialog dialog(row ? row->name : QString::number(pid), this);
+    runAlert(dialog);
+    if (dialog.choice() == QuitDialog::Cancel)
+        return;
+    QString error;
+    if (!quitProcess(pid, dialog.choice() == QuitDialog::ForceQuit ? QuitMode::ForceQuit : QuitMode::Quit, &error)) {
+        MessageAlert failed(QStringLiteral("The process \u201C%1\u201D could not be quit.").arg(row ? row->name : QString::number(pid)),
+                            error, this);
+        failed.setObjectName(QStringLiteral("quitFailedAlert"));
+        runAlert(failed);
+    }
+    m_sampler->sample();
+}
+
+int MainWindow::runAlert(AlertDialog &dialog)
+{
     dialog.winId();
     installWindowShadow(dialog.windowHandle(), shelf::tokens::windowRadius);
     // shown like a sheet: centred under the toolbar
     dialog.move(mapToGlobal(QPoint((width() - dialog.width()) / 2, m_toolbar->height() + int(m::headerHeight))));
     dialog.exec();
-    if (dialog.choice() == QuitDialog::Cancel)
-        return;
-    QString error;
-    if (!quitProcess(pid, dialog.choice() == QuitDialog::ForceQuit ? QuitMode::ForceQuit : QuitMode::Quit, &error))
-        QMessageBox::warning(this, QStringLiteral("Activity Monitor"),
-                             QStringLiteral("The process \u201C%1\u201D could not be quit.\n%2").arg(row ? row->name : QString::number(pid), error));
-    m_sampler->sample();
+    return dialog.choice();
 }
 
 InspectorWindow *MainWindow::inspectSelected()
