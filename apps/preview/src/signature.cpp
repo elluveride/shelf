@@ -15,6 +15,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QStandardPaths>
+#include <QShortcut>
 #include <QUuid>
 #include <QVBoxLayout>
 #include <QWindow>
@@ -277,6 +278,11 @@ SignatureDialog::SignatureDialog(QWidget *parent) : QDialog(parent), m_pad(new S
     connect(clear, &QAbstractButton::clicked, m_pad, &SignaturePad::clear);
     connect(cancel, &QAbstractButton::clicked, this, &QDialog::reject);
     connect(done, &QAbstractButton::clicked, this, [this] { if (Signature::fromDrawing(m_pad->strokes(), &m_result)) accept(); });
+    // Return means Done while one signs: the keyboard stays with the pad, not with the first button that can take it
+    m_pad->setFocusPolicy(Qt::StrongFocus);
+    m_pad->setFocus();
+    for (const auto key : {Qt::Key_Return, Qt::Key_Enter})
+        connect(new QShortcut(key, m_pad, nullptr, nullptr, Qt::WidgetShortcut), &QShortcut::activated, done, [done] { done->click(); });
     m_pad->setFixedSize(m_pad->sizeHint());
     setFixedSize(sizeHint());
 }
