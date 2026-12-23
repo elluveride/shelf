@@ -50,6 +50,9 @@ rest = Image.open(ui.capture(f"{TAG}-0-rest")).convert("RGB")
 frames = burst("play", "--call", "org.kde.KWin /ShelfDevInput org.shelf.DevInput.PlayUnlock", "--duration", "1.2")
 bar = (0, 0, rest.width, 28)
 ui.check("the first frame is not the desktop at rest", differ(rest, frames[0]) > 5000, int(differ(rest, frames[0])))
+black = [i for i, f in enumerate(frames) for x, y in ((0, 450), (1, 450), (900, 0), (900, 1), (rest.width - 1, 450), (900, rest.height - 1))
+         if max(f.getpixel((x, y))) < 8 <= max(rest.getpixel((x, y)))]
+ui.check("no black edge while the wallpaper is enlarged", not black, black)
 ui.check("the last one is", differ(rest, frames[-1]) < 400, int(differ(rest, frames[-1])))
 ui.check("menu bar text fades in", differ(rest, frames[0], bar) > 200, int(differ(rest, frames[0], bar)))
 

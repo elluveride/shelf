@@ -1010,6 +1010,10 @@ bool ShelfGlassEffect::paintWindow(const RenderTarget &renderTarget, const Rende
         data.setYScale(data.yScale() * p.scale);
         data.multiplyOpacity(p.opacity);
         data.multiplyBrightness(p.brightness);
+        // With an infinite region KWin 6.8 cuts the quads to the screen itself and forgets the scale (clipQuads in
+        // itemrenderer_opengl.cpp): a black line at the left and top edge. A finite one makes it use the scissor.
+        if (wallpaper)
+            return effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion & renderTarget.transformedRect(), data);
     }
     return effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
 }
