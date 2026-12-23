@@ -1104,7 +1104,11 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         tiles.append(RectF{shapeRect.x() + data.xTranslation(), shapeRect.y() + data.yTranslation(),
                            shapeRect.width() * data.xScale(), shapeRect.height() * data.yScale()});
         const qreal zoom = motionScale * data.xScale();
-        tileRadii.append(zoom != 1.0 ? -zoom - 1 : -1); // the window's border radius (times the zoom)
+        if (info.shelfSurface) // the token radius: KWin's border radius of a layer surface can read back as 0, which
+                               // left square glass outside the Dock's rounded corners
+            tileRadii.append(std::min(info.tileRadius * zoom, std::min(tiles.last().width(), tiles.last().height()) / 2.0));
+        else
+            tileRadii.append(zoom != 1.0 ? -zoom - 1 : -1); // the window's border radius (times the zoom)
     }
 
     // Per tile: the blur-shape rects inside it, clipped to the repaint region, in device coords of the background.
