@@ -49,11 +49,25 @@ Q_SIGNALS:
     void failed(const QString &reason);
 };
 
+class SurfaceStub : public QObject
+{
+    Q_OBJECT
+public:
+    Q_INVOKABLE bool makeOverlay(QWindow *) { return false; }
+    Q_INVOKABLE void setInputRects(QWindow *, const QVariantList &) {}
+    Q_INVOKABLE void setBlurRects(QWindow *, const QVariantList &, qreal) {}
+    Q_INVOKABLE bool openMarkup(QWindow *, const QUrl &file) { marked << file; return true; }
+    QList<QUrl> marked;
+Q_SIGNALS:
+    void opened();
+};
+
 class ScreenshotQmlTest : public QObject
 {
     Q_OBJECT
     CaptureStub *stub = nullptr;
     RecordStub record;
+    SurfaceStub surface;
     QQmlEngine *engine = nullptr;
     QQuickWindow *win = nullptr;
 
@@ -85,6 +99,8 @@ private Q_SLOTS:
         record.available = !QByteArray(QTest::currentTestFunction()).contains("Disabled") && qstrcmp(QTest::currentTestFunction(), "recordingDoesNothing") != 0;
         engine = new QQmlEngine;
         engine->rootContext()->setContextProperty(QStringLiteral("RecordBackend"), &record);
+        engine->rootContext()->setContextProperty(QStringLiteral("ScreenshotSurface"), &surface);
+        surface.marked.clear();
         engine->addImportPath(QString::fromLocal8Bit(qgetenv("QML_IMPORT_PATH")));
         engine->rootContext()->setContextProperty(QStringLiteral("CaptureBackend"), stub);
         ShelfKit::registerImageProviders(engine);
@@ -235,6 +251,34 @@ private Q_SLOTS:
         QVERIFY(item("thumbnail")->isVisible());
         QVERIFY(!item("toolbar")->isVisible());
         QTRY_COMPARE_WITH_TIMEOUT(quit.count(), 1, 2000);
+    }
+
+    void thumbnailClickOpensMarkup()
+    {
+        QSignalSpy quit(engine, &QQmlEngine::quit);
+        const QUrl file = QUrl::fromLocalFile(QStringLiteral("/tmp/Screenshot.png"));
+        QVERIFY(click("captureButton"));
+        Q_EMIT stub->captured(file);
+        QVERIFY(click("thumbnail"));
+        QCOMPARE(surface.marked, QList<QUrl>{file});
+        QCOMPARE(quit.count(), 0);   // Preview gets its activation token from this window: it stays until then
+        Q_EMIT surface.opened();
+        QCOMPARE(quit.count(), 1);
+    }
+
+    void thumbnailSwipePutsItAway()
+    {
+        QSignalSpy quit(engine, &QQmlEngine::quit);
+        QVERIFY(click("captureButton"));
+        Q_EMIT stub->captured(QUrl::fromLocalFile(QStringLiteral("/tmp/Screenshot.png")));
+        QQuickItem *t = item("thumbnail");
+        const QPoint c = t->mapToScene(QPointF(20, 20)).toPoint();
+        QTest::mousePress(win, Qt::LeftButton, {}, c);
+        for (int dx = 10; dx <= 60; dx += 10) QTest::mouseMove(win, c + QPoint(dx, 0));
+        QCOMPARE(item("thumbnailGestures")->property("swipe").toReal(), 60.0);
+        QTest::mouseRelease(win, Qt::LeftButton, {}, c + QPoint(60, 0));
+        QCOMPARE(quit.count(), 1);
+        QVERIFY(surface.marked.isEmpty());
     }
 
     void noThumbnailQuitsRightAway()

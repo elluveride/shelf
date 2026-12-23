@@ -50,7 +50,7 @@ GridView {
         readonly property bool selected: grid.browser.selection[url] === true
         readonly property bool editing: grid.browser.renaming === url
         readonly property Item icon: cellIcon
-        opacity: grid.browser.panel && !isDir && !grid.browser.allows(name, mime, false) ? Tokens.filePanelDimmedOpacity : 1   // Open/Save panel filters
+        opacity: grid.browser.itemOpacity(url, name, mime, isDir)   // Open/Save panel filters
         width: grid.cellWidth; height: grid.cellHeight
         GridView.onReused: { dragProxy.x = 0; dragProxy.y = 0 }
 

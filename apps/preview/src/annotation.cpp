@@ -14,14 +14,14 @@
 
 using namespace Qt::StringLiterals;
 
-QColor Annotation::defaultStroke() { return preview::qc(shelf::tokens::accent_presets_red_light); }
-QColor Annotation::defaultHighlight() { return preview::qc(shelf::tokens::accent_presets_yellow_light); }
+QColor Annotation::defaultStroke() { return shelfui::qc(shelf::tokens::accent_presets_red_light); }
+QColor Annotation::defaultHighlight() { return shelfui::qc(shelf::tokens::accent_presets_yellow_light); }
 
 QRectF Annotation::rect() const { return QRectF(start, end).normalized(); }
 
 QFont Annotation::font() const
 {
-    QFont f = preview::uiFont(fontSize, QFont::Normal);
+    QFont f = shelfui::uiFont(fontSize, QFont::Normal);
     f.setPixelSize(std::max(1, qRound(fontSize)));
     return f;
 }

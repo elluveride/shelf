@@ -3,8 +3,8 @@ import QtQuick.Window
 import ShelfKit
 import ShelfShell
 
-// Floating thumbnail bottom-right for 5 s after a capture (5.12): click opens the file (Markup in Preview later),
-// swipe/drag right dismisses it immediately (the file is already saved).
+// Floating thumbnail bottom-right for 5 s after a capture (5.12): click opens it in Preview with Markup,
+// a swipe right puts it away (the file is already saved), any other drag carries the file.
 Window {
     id: th
     property url file
@@ -22,6 +22,7 @@ Window {
     }
     function present(f) {   // Main.qml, on Screenshots.captured
         file = f
+        gestures.swipe = 0
         shown = true
         slideIn.restart()
         hide.restart()
@@ -36,6 +37,7 @@ Window {
     Item {
         id: card
         width: parent.width; height: parent.height
+        transform: Translate { x: gestures.swipe }   // x itself belongs to slideIn
         MotionAnimation on x { id: slideIn; running: false; from: Tokens.reduceMotion ? 0 : th.width; to: 0; role: "panel" }
         Rectangle {
             anchors.fill: parent
@@ -52,11 +54,19 @@ Window {
                 cache: false
             }
         }
-        DragHandler {
-            xAxis.minimum: 0
-            yAxis.enabled: false
-            onActiveChanged: if (!active) { if (card.x > 40) th.shown = false; else card.x = 0 }
+        opacity: gestures.carrying ? 0 : 1
+        ThumbnailGestures {
+            id: gestures
+            anchors.fill: parent
+            picture: card
+            file: th.file
+            onBusyChanged: busy ? hide.stop() : hide.restart()   // dropped nowhere: it stays a while
+            onOpened: {
+                if (!AppsModel.launch("org.shelf.preview", ["--markup", th.file.toString()])) Qt.openUrlExternally(th.file)
+                th.shown = false
+            }
+            onPutAway: th.shown = false
+            onDelivered: th.shown = false
         }
-        TapHandler { onTapped: { Qt.openUrlExternally(th.file); th.shown = false } }
     }
 }

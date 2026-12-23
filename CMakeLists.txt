@@ -64,7 +64,10 @@ install(FILES ${SHELF_GEN_DIR}/kwin/missioncontrol/MCTokens.qml
 # The drag-to-edge tile preview (session/xdg/kwinrc [Outline] QmlPath), with the same token object beside it
 install(FILES kwin/outline/outline.qml ${SHELF_GEN_DIR}/kwin/missioncontrol/MCTokens.qml
         DESTINATION ${KDE_INSTALL_DATADIR}/kwin/outline/shelf)
+add_subdirectory(apps/common/widgets)
 add_subdirectory(apps/terminal)
+add_subdirectory(apps/textedit)
+add_subdirectory(apps/archive-utility)
 add_subdirectory(apps/settings)
 add_subdirectory(apps/finder)
 add_subdirectory(apps/calculator)

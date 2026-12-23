@@ -1,6 +1,7 @@
 #pragma once
 #include <QObject>
 #include <QRectF>
+#include <QUrl>
 #include <QVariantList>
 
 class QWindow;
@@ -19,4 +20,9 @@ public:
     Q_INVOKABLE void setInputRects(QWindow *window, const QVariantList &rects);
     // Rounded-rect blur regions; radius < 0 = capsule.
     Q_INVOKABLE void setBlurRects(QWindow *window, const QVariantList &rects, qreal radius);
+    // Opens the picture in Preview with the Markup toolbar up. False when Preview isn't installed.
+    // `opened` comes once it was started: until then this window has to stay, the activation token hangs on it.
+    Q_INVOKABLE bool openMarkup(QWindow *window, const QUrl &file);
+Q_SIGNALS:
+    void opened();
 };

@@ -41,6 +41,12 @@ Item {
     property var panelAllows: null
     signal panelChose(var entry)     // double-click / Return on an item the panel accepts
     signal panelDefault()            // Return with nothing to open: the panel's default button
+    // the dimmed file clicked last: it can't be chosen, but Quick Look shows it
+    property string peekUrl: ""
+    function itemOpacity(url, name, mime, isDir) {
+        return !panel || isDir || allows(name, mime, false) ? 1 : url === peekUrl ? (1 + Tokens.filePanelDimmedOpacity) / 2 : Tokens.filePanelDimmedOpacity
+    }
+    Component.onDestruction: if (panel && quickLookUrl !== "") FileOps.hideQuickLook()
     function allows(name, mime, isDir) { return !panel || !panelAllows || panelAllows(name, mime, isDir) }
 
     readonly property bool searching: search !== ""
@@ -185,7 +191,13 @@ Item {
             const row = activeModel.indexOfUrl(url)
             if (row >= 0 && !activeModel.isDirAt(row)) {
                 const e = activeModel.get(row)
-                if (!allows(e.name, e.mime, false)) return
+                if (!allows(e.name, e.mime, false)) {   // ... only looked at (Space)
+                    if (modifiers) return
+                    selection = {}
+                    anchorUrl = peekUrl = url
+                    cursorUrl = ""
+                    return
+                }
             }
         }
         if (modifiers & (Qt.MetaModifier | Qt.ControlModifier)) {
@@ -209,6 +221,7 @@ Item {
         const s = {}
         if (url) s[url] = true
         selection = s
+        peekUrl = ""
         anchorUrl = url || ""
         cursorUrl = url || ""
     }
@@ -349,7 +362,8 @@ Item {
     }
     // Space: Quick Look the selection (org.shelf.QuickLook1, toggles the panel like Finder)
     function quickLook() {
-        const urls = selectedUrls()
+        let urls = selectedUrls()
+        if (urls.length === 0 && peekUrl !== "" && activeModel.indexOfUrl(peekUrl) >= 0) urls = [peekUrl]
         if (urls.length === 0) return
         const mapped = activeModel.dragUris(urls).split("\r\n")
         const cur = Math.max(0, cursorUrl !== "" ? urls.indexOf(cursorUrl) : 0)

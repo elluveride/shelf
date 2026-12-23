@@ -166,7 +166,7 @@ FocusScope {
                     readonly property bool strong: selected && cv.focused && (column.index === cv.activeColumn || (inPath && column.index === cv.activeColumn - 1 && Object.keys(cv.browser.selection).length === 0))
                     readonly property bool editing: cv.browser.renaming === url
                     readonly property Item iconArt: ic
-                    opacity: cv.browser.panel && !isDir && !cv.browser.allows(name, mime, false) ? Tokens.filePanelDimmedOpacity : 1
+                    opacity: cv.browser.itemOpacity(url, name, mime, isDir)
                     width: rows.width; height: Tokens.finderColumnRowHeight
                     Rectangle {
                         id: hl

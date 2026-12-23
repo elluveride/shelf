@@ -1,4 +1,4 @@
-#include "windowshadow.h"
+#include "framelessshadow.h"
 
 #include <QGuiApplication>
 #include <QWindow>
@@ -67,7 +67,7 @@ private:
         m_active = active;
         const auto &s = active ? t::shadow_active : t::shadow_inactive;
         const int pad = int(std::ceil(3 * s.sigma + std::abs(s.y)));
-        const bool dark = preview::theme().dark;
+        const bool dark = shelfui::theme().dark;
         const int c = int(std::ceil(t::windowRadius)) + 2, inner = 2 * c + 1;
         QImage img(inner + 2 * pad, inner + 2 * pad, QImage::Format_ARGB32_Premultiplied);
         img.fill(Qt::transparent);
@@ -116,7 +116,7 @@ private:
 } // namespace
 #endif
 
-namespace preview {
+namespace shelfui {
 void attachWindowShadow(QWindow *window)
 {
 #ifdef SHELF_HAVE_KWINDOWSHADOW
@@ -127,4 +127,4 @@ void attachWindowShadow(QWindow *window)
     Q_UNUSED(window)
 #endif
 }
-} // namespace preview
+} // namespace shelfui

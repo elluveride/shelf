@@ -19,6 +19,7 @@ add_custom_command(
 add_custom_target(shelf-session-kdeglobals ALL DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/kdeglobals)
 add_dependencies(shelf-session-kdeglobals shelf_tokens)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kdeglobals DESTINATION ${KDE_INSTALL_SYSCONFDIR}/xdg/shelf)
+install(FILES xdg/mimeapps.list DESTINATION ${KDE_INSTALL_SYSCONFDIR}/xdg/shelf)   # default apps
 install(FILES xdg/kded6rc DESTINATION ${KDE_INSTALL_SYSCONFDIR}/xdg/shelf)
 install(FILES shelf.desktop DESTINATION ${KDE_INSTALL_DATADIR}/wayland-sessions)
 # Portal routing for Shelf logins only (/etc/xdg/shelf is on XDG_CONFIG_DIRS in startshelf alone): dialogs go to

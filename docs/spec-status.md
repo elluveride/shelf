@@ -156,7 +156,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 |---|---|---|---|
 | Cmd+Shift+3 / 4 / 5, names, sound, thumbnail | done | shell/tests/tst_screenshots.cpp | |
 | Screen recording | done | apps/screenshot/src/recorder.cpp; screen, window and area recorded in the harness | microphone and system audio not recorded in a test yet |
-| Thumbnail click = Markup, drag = drop anywhere | partial | shell/screenshot/Thumbnail.qml:61 opens the default app (Zen on the owner's PC) | |
+| Thumbnail click = Markup, drag = drop anywhere | done | shelfkit/qml/ShelfKit/ThumbnailGestures.qml, used by shell/screenshot/Thumbnail.qml and apps/screenshot/Main.qml; tools/dev/textedit-e2e.py clicks it and drags it into Finder | dropping on a third-party app not tried; the Cmd+Shift+5 one tested with a stub only |
 | Files on the desktop | done | shell/tests/tst_desktopfiles.cpp, tools/tests/desktop-layout.test.mjs; select, menu, rename, drag to and from Finder, conflicts, undo and Trash in the harness | no Use Stacks; places snap to a grid |
 | Hot corners, HUDs | done | kwin/effects/glass/hotcorners.cpp, shell/hud/Hud.qml | no Quick Note |
 
@@ -169,13 +169,14 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Finder: spring-loaded folders, dragging tabs | done | apps/finder/qml/Browser.qml (springOver), TabBar.qml; dragged in the harness | |
 | Settings panes | partial | apps/settings/qml/Panes.js:4; own name and picture in Users (apps/settings/tests/tst_users.cpp), Software Update runs shelf-update when KWin or Qt is among the updates (tools/tests/test_shelf_update.py) | adding users and passwords need a polkit flow; Startup Disk only shows |
 | Settings: x-shelf-settings:// links, search of every label | done | tools/gen-settings-index.py, tools/tests/spotlight-actions.test.mjs | |
-| Quick Look | partial | apps/quicklook/tests/tst_quicklook.cpp | no Office files, no Space in Open/Save panels |
-| Preview | partial | rotate, crop, resize, export, markup in apps/preview/src | signatures (apps/preview/src/previewwindow.cpp:243), PDF page editing, forms |
+| Quick Look | partial | apps/quicklook/tests/tst_quicklook.cpp; Space and Cmd+Y in the Open/Save panels: tools/dev/panel-quicklook-e2e.py | no Office files |
+| Preview | partial | rotate, crop, resize, export, markup, Save, undo; PDF passwords, page order / delete / rotate through qpdf, forms (apps/preview/tests/pdf_test.cpp, pdfwindow_test.cpp, tools/dev/preview-e2e.py) | signatures; every page of a PDF is drawn when it opens (slow and big for hundreds of pages); multi-select lists, scripts and push buttons in forms |
 | Open / Save panels | done | portal/tests/tst_portal.cpp | |
-| Terminal | partial | konsolepart instead of libvterm (dropped: no gain); tabs | profiles, split panes |
+| Terminal | done | konsolepart instead of libvterm (dropped: no gain); tabs, split panes, profiles with settings (apps/terminal/tests/tst_terminal.cpp, tools/dev/terminal-e2e.py) | Cmd+D needs KWin's Peek at Desktop off Meta+D (`shelf-firstrun` prints the command) |
 | Activity Monitor | partial | apps/activity-monitor | GPU history and energy have no data source |
 | App Store | partial | Flathub works; apps/appstore/src/packagekitbackend.cpp:15 | PackageKit (owner) |
-| TextEdit, Archive Utility | missing (1.1) | Finder opens archives itself; plain text opens in the browser | |
+| TextEdit | done | apps/textedit (tests/tst_document.cpp: the file safety, tst_window.cpp, tools/dev/textedit-e2e.py); default for text through session/xdg/mimeapps.list, below the user's own choice | rich text without pictures and tables (such a file is never saved over by itself); windows, no tabs; no printing, no spelling |
+| Archive Utility | done | apps/archive-utility (tests/tst_archive.cpp, tools/dev/archive-e2e.py); Finder's double-click and Compress run it | locked 7z and rar need the package 7zip; rar not tried |
 | Calculator | done (Basic, 1.1) | apps/calculator/tests/tst_calcengine.cpp | |
 
 ## 7 Jarvis
@@ -236,4 +237,4 @@ Today: 150 fresh, 226 after use. `private_dirty` (119 / 189) is the stricter rea
 and takes a picture of each. Fixed with it: Preview without a document and its alerts, Quick Look for files it can't
 read, the App Store without a catalog, Finder's reasons for a folder it can't show (also in column and gallery view),
 Settings' sidebar (no results, selected row out of view), About and Jarvis headers, the terminal greeting's white text in
-Light, and the disabled zoom button in Light. Open: Preview can't ask for a PDF's password; it says so.
+Light, and the disabled zoom button in Light. Preview asks for a PDF's password since the apps round.

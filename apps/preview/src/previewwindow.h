@@ -11,6 +11,7 @@
 class AdjustSizeDialog;
 class Capsule;
 class PageCanvas;
+class PageList;
 class QActionGroup;
 class QLineEdit;
 class QMenu;
@@ -25,11 +26,15 @@ class PreviewWindow : public QMainWindow {
     Q_OBJECT
 public:
     PreviewWindow();
-    bool loadDocument(const QString &path, QString *error = nullptr);
+    bool loadDocument(const QString &path, QString *error = nullptr, const QString &password = {});
+    // Opens it, asking for a password as often as it takes, and says so when it can't
+    void openInteractively(const QString &path, bool markup = false, const QString &complaint = {});
     bool exportImage(const QString &path) const;
     const Document &document() const { return doc; }
     void applyAdjustSize(const SizeModel &model);
     bool markupToolbarVisible() const;
+    void showMarkup();
+    bool needsPassword() const { return doc.needsPassword(); }
     int selectedAnnotation() const;
 
 private Q_SLOTS:
@@ -42,6 +47,7 @@ private Q_SLOTS:
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void showEvent(QShowEvent *event) override;
+    void closeEvent(QCloseEvent *event) override;
     void changeEvent(QEvent *event) override;
 
 private:
@@ -52,8 +58,16 @@ private:
     QMenu *colorMenu(const QString &title, bool allowNone, const std::function<void(const QColor &)> &apply);
     void setZoom(double value);
     void render();
-    void refreshThumbnails();
+    void refreshThumbnails(int only = -1);
     void refreshTitle();
+    void refreshPages(const QList<int> &select = {});   // after pages were moved, removed or brought back
+    void save(std::function<void(bool saved)> then = {});
+    void savePdfAs(std::function<void(bool saved)> then = {});
+    void handleSave(int result, std::function<void(bool saved)> then);
+    void beforeLeaving(std::function<void()> go);       // asks about unsaved changes
+    void removePages(const QList<int> &rows);
+    void turnPages(int degrees);
+    void stepHistory(bool back);
     void setSidebarVisible(bool visible);
     void setMarkupToolbarVisible(bool visible);
     void cropOrSelect();
@@ -68,17 +82,19 @@ private:
 
     Document doc;
     PageCanvas *canvas = nullptr;
-    QListWidget *pages = nullptr;
+    PageList *pages = nullptr;
     QScrollArea *scroll = nullptr;
     QWidget *empty = nullptr;   // "Open an image or PDF" while there is no document
     QWidget *sidebar = nullptr, *sidebarHeader = nullptr, *leading = nullptr, *toolbar = nullptr, *markupBar = nullptr;
     TitleBlock *titleBlock = nullptr;
     QLineEdit *searchField = nullptr;
     ToolbarButton *borderButton = nullptr, *fillButton = nullptr, *shapesButton = nullptr;
+    bool leaving = false, asking = false;
     double factor = 1.0;
     bool fitMode = true;
 
     QAction *openAction = nullptr, *exportAction = nullptr, *closeAction = nullptr, *deleteAction = nullptr;
+    QAction *saveAction = nullptr, *saveAsAction = nullptr, *undoAction = nullptr, *redoAction = nullptr, *deletePageAction = nullptr;
     QAction *fitAction = nullptr, *zoomFitAction = nullptr, *actualSizeAction = nullptr, *zoomInAction = nullptr, *zoomOutAction = nullptr;
     QAction *sidebarAction = nullptr, *markupAction = nullptr;
     QAction *rotateAction = nullptr, *rotateLeftAction = nullptr, *rotateRightAction = nullptr;

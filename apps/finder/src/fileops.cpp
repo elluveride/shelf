@@ -38,6 +38,7 @@
 #include <QProcess>
 #include <QStandardPaths>
 #include <QStorageInfo>
+#include <QPointer>
 #include <QThreadPool>
 #include <algorithm>
 #include <cerrno>
@@ -667,6 +668,50 @@ static bool addToArchive(KArchive &ar, const QString &path, const QString &name)
     return ar.addLocalFile(path, name);
 }
 
+// Archive Utility does the work, with a progress window, passwords and its own alerts. Without it (Finder alone is installed)
+// the simple versions below do.
+bool FileOps::archiveUtility(const QStringList &args, const QString &what, const QString &undo)
+{
+    const QString tool = m_archiveTool.isNull() ? QStandardPaths::findExecutable(QStringLiteral("shelf-archive-utility")) : m_archiveTool;
+    if (tool.isEmpty())
+        return false;
+    auto *p = new QProcess;   // no parent: closing Finder doesn't stop it
+    p->setProcessChannelMode(QProcess::ForwardedErrorChannel);
+    const QPointer<FileOps> self(this);
+    connect(p, &QProcess::finished, p, [self, p, what, undo] {
+        p->deleteLater();
+        if (!self)
+            return;
+        --self->m_busy;
+        Q_EMIT self->busyChanged();
+        QString last;
+        auto op = self->newOp(UndoOp::Copy, undo, 0);
+        for (const QByteArray &line : p->readAllStandardOutput().split('\n'))
+            if (line.startsWith("made\t")) {
+                last = QUrl::fromEncoded(line.mid(5)).toString();
+                op->pairs.append({QUrl(), QUrl(last)});
+            }
+        if (last.isEmpty())
+            return;   // cancelled, or it has said what was wrong
+        self->push(op);
+        Q_EMIT self->finished(what, last);
+    });
+    connect(p, &QProcess::errorOccurred, p, [self, p](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart)
+            return;
+        p->deleteLater();
+        if (self) {
+            --self->m_busy;
+            Q_EMIT self->busyChanged();
+            Q_EMIT self->failed(QStringLiteral("Archive Utility couldn\u2019t be opened."));
+        }
+    });
+    ++m_busy;
+    Q_EMIT busyChanged();
+    p->start(tool, args);
+    return true;
+}
+
 QString FileOps::compress(const QStringList &urls, const QString &dir)
 {
     QStringList paths;
@@ -678,6 +723,8 @@ QString FileOps::compress(const QStringList &urls, const QString &dir)
         return {};
     const QString stem = paths.size() == 1 ? QFileInfo(paths.first()).fileName() : QStringLiteral("Archive");
     const QString target = freeName(d, stem, QStringLiteral(".zip"));
+    if (archiveUtility(QStringList{QStringLiteral("--compress"), QStringLiteral("--dir"), d, QStringLiteral("--")} + paths, QStringLiteral("compress"), QStringLiteral("Undo Compress")))
+        return QUrl::fromLocalFile(target).toString();
     const QString part = target + QStringLiteral(".part");
     ++m_busy;
     Q_EMIT busyChanged();
@@ -712,10 +759,16 @@ QString FileOps::compress(const QStringList &urls, const QString &dir)
 
 static const QStringList &archiveMimes()
 {
-    static const QStringList m{QStringLiteral("application/zip"), QStringLiteral("application/x-tar"),
-                               QStringLiteral("application/x-compressed-tar"), QStringLiteral("application/x-bzip-compressed-tar"),
-                               QStringLiteral("application/x-xz-compressed-tar"), QStringLiteral("application/x-zstd-compressed-tar"),
-                               QStringLiteral("application/x-7z-compressed")};
+    static const QStringList simple{QStringLiteral("application/zip"), QStringLiteral("application/x-tar"),
+                                    QStringLiteral("application/x-compressed-tar"), QStringLiteral("application/x-bzip-compressed-tar"),
+                                    QStringLiteral("application/x-xz-compressed-tar"), QStringLiteral("application/x-zstd-compressed-tar"),
+                                    QStringLiteral("application/x-7z-compressed")};
+    // Archive Utility knows more (its desktop file's MimeType)
+    static const QStringList m = QStandardPaths::findExecutable(QStringLiteral("shelf-archive-utility")).isEmpty() ? simple : simple + QStringList{
+        QStringLiteral("application/x-bzip2-compressed-tar"), QStringLiteral("application/x-lz4-compressed-tar"), QStringLiteral("application/x-lzma-compressed-tar"),
+        QStringLiteral("application/vnd.rar"), QStringLiteral("application/x-rar"), QStringLiteral("application/x-cpio"), QStringLiteral("application/x-xar"),
+        QStringLiteral("application/vnd.ms-cab-compressed"), QStringLiteral("application/x-lha"), QStringLiteral("application/gzip"), QStringLiteral("application/x-bzip"),
+        QStringLiteral("application/x-bzip2"), QStringLiteral("application/x-xz"), QStringLiteral("application/zstd"), QStringLiteral("application/x-lz4"), QStringLiteral("application/x-lzma")};
     return m;
 }
 
@@ -743,6 +796,8 @@ QString FileOps::extract(const QString &url)
     const QString path = u.toLocalFile();
     const QFileInfo fi(path);
     const QString target = freeName(fi.absolutePath(), archiveStem(fi.fileName()), QString());
+    if (archiveUtility({QStringLiteral("--"), path}, QStringLiteral("extract"), QStringLiteral("Undo Expand")))
+        return QUrl::fromLocalFile(target).toString();
     ++m_busy;
     Q_EMIT busyChanged();
     QThreadPool::globalInstance()->start([this, path, target] {
@@ -968,6 +1023,14 @@ void FileOps::quickLook(const QStringList &urls, int index)
     auto msg = QDBusMessage::createMethodCall(QStringLiteral("org.shelf.QuickLook1"), QStringLiteral("/QuickLook"),
                                               QStringLiteral("org.shelf.QuickLook1"), QStringLiteral("Toggle"));
     msg << urls << std::clamp(index, 0, int(urls.size()) - 1);
+    QDBusConnection::sessionBus().asyncCall(msg);
+}
+
+void FileOps::hideQuickLook()
+{
+    auto msg = QDBusMessage::createMethodCall(QStringLiteral("org.shelf.QuickLook1"), QStringLiteral("/QuickLook"),
+                                              QStringLiteral("org.shelf.QuickLook1"), QStringLiteral("Hide"));
+    msg.setAutoStartService(false);
     QDBusConnection::sessionBus().asyncCall(msg);
 }
 

@@ -103,7 +103,7 @@ FocusScope {
             readonly property bool selected: lv.browser.selection[url] === true
             readonly property bool editing: lv.browser.renaming === url
             readonly property Item iconArt: icon
-            opacity: lv.browser.panel && !isDir && !lv.browser.allows(name, mime, false) ? Tokens.filePanelDimmedOpacity : 1
+            opacity: lv.browser.itemOpacity(url, name, mime, isDir)
             readonly property color ink: selected && lv.focused ? "white" : Tokens.labelPrimary
             readonly property color ink2: selected && lv.focused ? "white" : Tokens.labelSecondary
             property bool animateChevron: false

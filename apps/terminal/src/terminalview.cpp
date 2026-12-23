@@ -44,8 +44,9 @@ QString TerminalView::preferredShell()
     return Profile::preferredShell();
 }
 
-TerminalView::TerminalView(const QString &workDir, const QStringList &command, QWidget *parent)
+TerminalView::TerminalView(const QString &workDir, const QStringList &command, const QString &profile, QWidget *parent)
     : QWidget(parent)
+    , m_profile(profile)
 {
     auto *box = new QVBoxLayout(this);
     box->setContentsMargins(0, 0, 0, 0);
@@ -64,7 +65,8 @@ TerminalView::TerminalView(const QString &workDir, const QStringList &command, Q
     connect(m_part, &QObject::destroyed, this, &TerminalView::finished);
 
     // Shelf's profile (Profile::konsoleProfile) by absolute path, before anything runs.
-    m_term->setCurrentProfile(Profile::instance()->konsoleProfile());
+    m_applied = Profile::instance()->konsoleProfile(m_profile);
+    m_term->setCurrentProfile(m_applied);
     stripPartShortcuts();
     connect(m_part, SIGNAL(overrideShortcut(QKeyEvent *, bool &)), this, SLOT(overrideShortcut(QKeyEvent *, bool &)));
     if (QWidget *d = display()) {
@@ -209,10 +211,14 @@ void TerminalView::applyProfile()
     if (!m_part)
         return;
     Profile *p = Profile::instance();
-    m_term->setCurrentProfile(p->konsoleProfile());
+    const TermProfile look = p->profile(m_profile);
+    if (const QString path = p->konsoleProfile(m_profile); path != m_applied) {   // the same again would undo Bigger/Smaller
+        m_applied = path;
+        m_term->setCurrentProfile(path);
+    }
     stripPartShortcuts();
     // Thin overlay-style scroll bar in the label colours
-    QColor handle = p->label();
+    QColor handle = look.text;
     handle.setAlphaF(0.35);
     m_part->widget()->setStyleSheet(QStringLiteral(
         "QScrollBar:vertical { background: %1; width: %3px; margin: 0; border: none; }"
@@ -220,7 +226,7 @@ void TerminalView::applyProfile()
         "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; border: none; background: none; }"
         "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }"
         "QScrollBar[idle=\"true\"]::handle:vertical { background: transparent; }")
-        .arg(p->background().name(), handle.name(QColor::HexArgb)).arg(Profile::kScrollBarWidth));
+        .arg(look.background.name(), handle.name(QColor::HexArgb)).arg(Profile::kScrollBarWidth));
 }
 
 int TerminalView::shellPid() const

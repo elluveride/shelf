@@ -2,8 +2,13 @@
 
 #include <KWindowEffects>
 #include <LayerShellQt/window.h>
+#include <KWaylandExtras>
+#include <QFutureWatcher>
 #include <QGuiApplication>
+#include <QProcess>
 #include <QRegion>
+#include <QStandardPaths>
+#include <QTimer>
 #include <QWindow>
 
 static QRegion roundedRegion(const QRect &r, int radius)
@@ -59,4 +64,33 @@ void ScreenshotSurface::setBlurRects(QWindow *window, const QVariantList &rects,
         region += roundedRegion(r, radius < 0 ? qMin(r.width(), r.height()) / 2 : qRound(radius));
     }
     KWindowEffects::enableBlurBehind(window, !region.isEmpty(), region);
+}
+
+bool ScreenshotSurface::openMarkup(QWindow *window, const QUrl &file)
+{
+    const QString program = QStandardPaths::findExecutable(QStringLiteral("shelf-preview"));
+    if (program.isEmpty() || !file.isLocalFile())
+        return false;
+    const auto start = [this, program, path = file.toLocalFile(), done = std::make_shared<bool>(false)](const QString &token) {
+        if (std::exchange(*done, true))
+            return;
+        QProcess p;
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.remove(QStringLiteral("XDG_ACTIVATION_TOKEN"));
+        if (!token.isEmpty())
+            env.insert(QStringLiteral("XDG_ACTIVATION_TOKEN"), token);
+        p.setProcessEnvironment(env);
+        p.setProgram(program);
+        p.setArguments({QStringLiteral("--markup"), path});
+        p.startDetached();
+        Q_EMIT opened();
+    };
+    if (window && QGuiApplication::platformName() == u"wayland") {
+        KWaylandExtras::xdgActivationToken(window, KWaylandExtras::lastInputSerial(window), QStringLiteral("org.shelf.preview"))
+            .then(this, start);
+        QTimer::singleShot(500, this, [start] { start({}); });   // a compositor that never answers
+    } else {
+        QTimer::singleShot(0, this, [start] { start({}); });
+    }
+    return true;
 }

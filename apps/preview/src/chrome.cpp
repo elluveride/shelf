@@ -14,7 +14,7 @@
 #include <cmath>
 
 using namespace Qt::StringLiterals;
-using namespace preview;
+using namespace shelfui;
 
 // ---------------------------------------------------------------- traffic lights (port of shelf-decoration's)
 namespace {

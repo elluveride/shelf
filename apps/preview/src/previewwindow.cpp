@@ -3,12 +3,14 @@
 #include "alert.h"
 #include "chrome.h"
 #include "pagecanvas.h"
+#include "pagelist.h"
 #include "symbols.h"
 #include "theme.h"
-#include "windowshadow.h"
+#include "framelessshadow.h"
 
 #include <QActionGroup>
 #include <QApplication>
+#include <QCloseEvent>
 #include <QColorDialog>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -27,14 +29,16 @@
 #include <QPainterPath>
 #include <QPixmap>
 #include <QScrollBar>
+#include <QStandardPaths>
 #include <QStyleHints>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QWindow>
 
 #include <algorithm>
 
 using namespace Qt::StringLiterals;
-using namespace preview;
+using namespace shelfui;
 
 namespace {
 // Paints every background itself (the window is translucent and frameless): sidebar, toolbar band, Markup row,
@@ -118,22 +122,20 @@ PreviewWindow::PreviewWindow()
     side->addWidget(sidebarHeader);
     side->addSpacing(int(t::preview_thumbTop - t::preview_toolbarHeight));
 
-    pages = new QListWidget;
-    pages->setViewMode(QListView::IconMode);
-    pages->setFlow(QListView::TopToBottom);
-    pages->setWrapping(false);
-    pages->setMovement(QListView::Static);
-    pages->setResizeMode(QListView::Adjust);
-    pages->setIconSize(ThumbnailDelegate::thumbnailSize());
-    pages->setGridSize(ThumbnailDelegate::cellSize());
-    pages->setTextElideMode(Qt::ElideNone);
-    pages->setFrameShape(QFrame::NoFrame);
-    pages->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    pages->setItemDelegate(new ThumbnailDelegate(pages));
-    pages->setStyleSheet(u"QListWidget { background: transparent; border: none; }"_s);
-    pages->viewport()->setAutoFillBackground(false);
+    pages = new PageList;
     side->addWidget(pages, 1);
     connect(pages, &QListWidget::currentRowChanged, this, &PreviewWindow::updatePage);
+    connect(pages, &PageList::removeRequested, this, &PreviewWindow::removePages);
+    connect(pages, &PageList::moveRequested, this, [this](const QList<int> &rows, int before) {
+        canvas->commit();
+        if (!doc.movePages(rows, before)) return;
+        int first = before;
+        for (int r : rows) if (r < before) --first;
+        QList<int> now;
+        for (int i = 0; i < rows.size(); ++i) now.append(first + i);
+        doc.setCurrentPage(now.first());           // the moved page is the one looked at
+        refreshPages(now);
+    });
 
     // content: unified toolbar, Markup row, page
     auto *content = transparent(new QWidget);
@@ -168,7 +170,8 @@ PreviewWindow::PreviewWindow()
     setCentralWidget(frame);
 
     connect(canvas, &PageCanvas::selectionChanged, this, &PreviewWindow::syncCropActions);
-    connect(canvas, &PageCanvas::annotationsChanged, this, &PreviewWindow::refreshThumbnails);
+    connect(canvas, &PageCanvas::annotationsChanged, this, [this] { refreshThumbnails(doc.currentPage()); refreshTitle(); });
+    connect(canvas, &PageCanvas::fieldChanged, this, [this] { render(); refreshThumbnails(); refreshTitle(); });
     connect(canvas, &PageCanvas::annotationSelected, this, [this](int i) { deleteAction->setEnabled(i >= 0); });
     connect(canvas, &PageCanvas::toolChanged, this, [this](int tool) {
         const QList<QAction *> list = tools->actions();
@@ -199,6 +202,16 @@ void PreviewWindow::buildActions()
     connect(exportAction, &QAction::triggered, this, &PreviewWindow::saveAs);
     closeAction = make(tr("Close"), QKeySequence::Close);
     connect(closeAction, &QAction::triggered, this, &QWidget::close);
+    saveAction = make(tr("Save"), QKeySequence::Save);
+    connect(saveAction, &QAction::triggered, this, [this] { save(); });
+    saveAsAction = make(tr("Save As…"), QKeySequence(u"Ctrl+Alt+Shift+S"_s));
+    connect(saveAsAction, &QAction::triggered, this, [this] { savePdfAs(); });
+    undoAction = make(tr("Undo"), QKeySequence::Undo);
+    connect(undoAction, &QAction::triggered, this, [this] { stepHistory(true); });
+    redoAction = make(tr("Redo"), QKeySequence(u"Ctrl+Shift+Z"_s));
+    connect(redoAction, &QAction::triggered, this, [this] { stepHistory(false); });
+    deletePageAction = make(tr("Delete Page"));
+    connect(deletePageAction, &QAction::triggered, this, [this] { removePages(pages->selectedRows()); });
     deleteAction = make(tr("Delete"));
     connect(deleteAction, &QAction::triggered, this, [this] { canvas->deleteSelected(); });
     deleteAction->setEnabled(false);
@@ -229,7 +242,7 @@ void PreviewWindow::buildActions()
     rotateLeftAction = make(tr("Rotate Left"), QKeySequence(u"Ctrl+L"_s));
     connect(rotateLeftAction, &QAction::triggered, this, &PreviewWindow::rotate);
     rotateRightAction = make(tr("Rotate Right"), QKeySequence(u"Ctrl+R"_s));
-    connect(rotateRightAction, &QAction::triggered, this, [this] { doc.rotate(90); canvas->reset(); refreshThumbnails(); fit(); });
+    connect(rotateRightAction, &QAction::triggered, this, [this] { turnPages(90); });
 
     cropAction = make(u"Crop"_s, QKeySequence(u"Ctrl+K"_s));
     cropAction->setToolTip(tr("Crop to the rectangular selection"));
@@ -284,9 +297,15 @@ void PreviewWindow::buildMenus()
     file->addAction(openAction);
     file->addSeparator();
     file->addAction(closeAction);
+    file->addAction(saveAction);
+    file->addAction(saveAsAction);
     file->addAction(exportAction);
     QMenu *edit = menuBar()->addMenu(tr("Edit"));
+    edit->addAction(undoAction);
+    edit->addAction(redoAction);
+    edit->addSeparator();
     edit->addAction(deleteAction);
+    edit->addAction(deletePageAction);
     QMenu *view = menuBar()->addMenu(tr("View"));
     view->addAction(sidebarAction);
     view->addAction(markupAction);
@@ -476,29 +495,55 @@ void PreviewWindow::openFile()
 {
     const QString p = QFileDialog::getOpenFileName(this, tr("Open"), {},
         tr("Images and PDF (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.tif *.tiff *.pdf);;All files (*)"));
-    if (p.isEmpty()) return;
-    QString error;
-    if (!loadDocument(p, &error))
-        Alert::show(this, tr("The file “%1” couldn’t be opened.").arg(QFileInfo(p).fileName()), error);
+    if (!p.isEmpty()) beforeLeaving([this, p] { openInteractively(p); });
 }
 
-bool PreviewWindow::loadDocument(const QString &path, QString *error)
+void PreviewWindow::openInteractively(const QString &path, bool markup, const QString &complaint)
+{
+    const QString name = QFileInfo(path).fileName();
+    const auto opened = [this, markup] {
+        if (markup) showMarkup();
+        if (!isVisible()) show();   // started with a locked file: only the question was there
+    };
+    QString error;
+    if (complaint.isEmpty()) {
+        if (loadDocument(path, &error)) { opened(); return; }
+        if (!doc.needsPassword()) {
+            Alert::show(this, tr("The file “%1” couldn’t be opened.").arg(name), error);
+            return;
+        }
+    }
+    // between two questions no window is open, and the app must not take that for the end
+    QGuiApplication::setQuitOnLastWindowClosed(false);
+    const auto settled = [] { QGuiApplication::setQuitOnLastWindowClosed(true); };
+    asking = true;
+    Alert::ask(this, {tr("“%1” is protected with a password.").arg(name), tr("Enter the password to open this document."),
+                      {{u"cancel"_s, tr("Cancel"), AlertButton::Cancel}, {u"open"_s, tr("Open"), AlertButton::Default}}, true, complaint == u" " ? QString() : complaint},
+               [this, path, markup, name, opened, settled](const QString &id, const QString &typed) {
+                   asking = false;
+                   if (id != u"open") {
+                       settled();
+                       if (doc.pageCount() == 0 && !isVisible()) QTimer::singleShot(0, qApp, &QCoreApplication::quit);
+                       return;
+                   }
+                   QString error, password(typed.constData(), typed.size());
+                   const bool ok = loadDocument(path, &error, password);
+                   password.fill(u'\0');
+                   if (ok) { opened(); settled(); }
+                   else if (doc.needsPassword()) QTimer::singleShot(0, this, [this, path, markup, error] { openInteractively(path, markup, error); });
+                   else { Alert::show(this, tr("The file “%1” couldn’t be opened.").arg(name), error); settled(); }
+               });
+}
+
+bool PreviewWindow::loadDocument(const QString &path, QString *error, const QString &password)
 {
     QString e;
-    if (!doc.open(path, &e)) {
+    if (!doc.open(path, &e, password)) {
         if (error) *error = e;
         return false;
     }
     canvas->reset();
-    pages->blockSignals(true);
-    pages->clear();
-    for (int i = 0; i < doc.pageCount(); ++i) {
-        auto *item = new QListWidgetItem(tr("Page %1").arg(i + 1));
-        pages->addItem(item);
-    }
-    pages->setCurrentRow(0);
-    pages->blockSignals(false);
-    refreshThumbnails();
+    refreshPages();
     syncDocumentActions();
     refreshTitle();
     fitMode = true;
@@ -513,20 +558,27 @@ bool PreviewWindow::exportImage(const QString &path) const
 
 void PreviewWindow::refreshTitle()
 {
+    undoAction->setEnabled(doc.canUndo());
+    redoAction->setEnabled(doc.canRedo());
+    saveAction->setEnabled(doc.edited());
     if (doc.pageCount() == 0) {
         titleBlock->setText(tr("Preview"), QString());
         setWindowTitle(tr("Preview"));
         return;
     }
-    setWindowTitle(doc.title());
-    titleBlock->setText(doc.title(), doc.pageCount() > 1 ? tr("Page %1 of %2").arg(doc.currentPage() + 1).arg(doc.pageCount()) : QString());
+    setWindowTitle(doc.edited() ? tr("%1 — Edited").arg(doc.title()) : doc.title());
+    QStringList sub;
+    if (doc.pageCount() > 1) sub << tr("Page %1 of %2").arg(doc.currentPage() + 1).arg(doc.pageCount());
+    if (doc.edited()) sub << tr("Edited");
+    titleBlock->setText(doc.title(), sub.join(u" — "_s));
 }
 
-void PreviewWindow::refreshThumbnails()
+void PreviewWindow::refreshThumbnails(int only)
 {
     const qreal dpr = devicePixelRatioF();
     const QSize box = ThumbnailDelegate::thumbnailSize();
     for (int i = 0; i < doc.pageCount() && i < pages->count(); ++i) {
+        if (only >= 0 && i != only) continue;
         QPixmap pm = QPixmap::fromImage(doc.flattenedPage(i).scaled(box * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation));
         pm.setDevicePixelRatio(dpr);
         pages->item(i)->setData(Qt::UserRole, pm);
@@ -537,6 +589,7 @@ void PreviewWindow::refreshThumbnails()
 void PreviewWindow::updatePage(int row)
 {
     if (row < 0) return;
+    canvas->commit();
     doc.setCurrentPage(row);
     canvas->reset();
     refreshTitle();
@@ -563,10 +616,7 @@ void PreviewWindow::setZoom(double value)
 
 void PreviewWindow::rotate()
 {
-    doc.rotate(-90);   // the toolbar button rotates left, like Preview's
-    canvas->reset();
-    refreshThumbnails();
-    fit();
+    turnPages(-90);   // the toolbar button rotates left, like Preview's
 }
 
 void PreviewWindow::render()
@@ -591,6 +641,123 @@ void PreviewWindow::saveAs()
                     tr("Check that you can write to “%1” and that the disk isn’t full.").arg(QFileInfo(p).dir().dirName()));
 }
 
+// ---------------------------------------------------------------- pages of a PDF
+void PreviewWindow::refreshPages(const QList<int> &select)
+{
+    canvas->reset();
+    pages->blockSignals(true);
+    pages->clear();
+    for (int i = 0; i < doc.pageCount(); ++i) pages->addItem(new QListWidgetItem(tr("Page %1").arg(i + 1)));
+    pages->setCurrentRow(doc.currentPage());
+    for (int i : select)
+        if (i >= 0 && i < pages->count()) pages->item(i)->setSelected(true);
+    pages->blockSignals(false);
+    refreshThumbnails();
+    syncDocumentActions();
+    refreshTitle();
+    fit();
+}
+
+void PreviewWindow::removePages(const QList<int> &rows)
+{
+    if (rows.isEmpty() || !doc.isPdf()) return;
+    canvas->commit();
+    if (rows.size() >= doc.pageCount()) {
+        Alert::show(this, tr("A PDF needs at least one page."), tr("Keep one page, or move the whole file to the Trash in Finder."));
+        return;
+    }
+    if (doc.removePages(rows)) refreshPages();
+}
+
+void PreviewWindow::turnPages(int degrees)
+{
+    canvas->commit();
+    const QList<int> rows = doc.isPdf() && pages->selectedRows().size() > 1 ? pages->selectedRows() : QList<int>{doc.currentPage()};
+    doc.rotatePages(rows, degrees);
+    canvas->reset();
+    for (int r : rows) refreshThumbnails(r);
+    refreshTitle();
+    fit();
+}
+
+void PreviewWindow::stepHistory(bool back)
+{
+    canvas->commit();
+    back ? doc.undo() : doc.redo();
+    refreshPages();
+}
+
+// ---------------------------------------------------------------- saving
+void PreviewWindow::save(std::function<void(bool)> then)
+{
+    canvas->commit();
+    if (!doc.edited()) { if (then) then(true); return; }
+    handleSave(int(doc.save()), std::move(then));
+}
+
+void PreviewWindow::handleSave(int result, std::function<void(bool)> then)
+{
+    refreshTitle();
+    const auto done = [then](bool saved) { if (then) then(saved); };
+    if (Document::Saved(result) == Document::Saved::Ok) { done(true); return; }
+    const bool conflict = Document::Saved(result) == Document::Saved::Conflict;
+    AlertSpec spec{tr("The document “%1” could not be saved.").arg(doc.title()),
+                   conflict ? tr("The file has been changed by another application. Save Anyway replaces that version with yours.") : doc.reason(),
+                   {{u"as"_s, tr("Save As…"), AlertButton::Normal}, {u"cancel"_s, tr("Cancel"), AlertButton::Default}}, false, {}};
+    if (conflict) spec.buttons.prepend({u"anyway"_s, tr("Save Anyway"), AlertButton::Destructive});
+    if (!conflict && !doc.cantSave().isEmpty()) spec.buttons[0] = {u"export"_s, tr("Export…"), AlertButton::Normal};
+    asking = true;
+    Alert::ask(this, spec, [this, then, done](const QString &id, const QString &) {
+        asking = false;
+        if (id == u"anyway") handleSave(int(doc.save(true)), then);
+        else if (id == u"as") savePdfAs(then);
+        else { if (id == u"export") saveAs(); done(false); }
+    });
+}
+
+void PreviewWindow::savePdfAs(std::function<void(bool)> then)
+{
+    canvas->commit();
+    const QString why = doc.cantSave();
+    if (!why.isEmpty()) { handleSave(int(doc.save()), std::move(then)); return; }
+    const QFileInfo fi(doc.path());
+    const QString p = QFileDialog::getSaveFileName(this, tr("Save"), fi.filePath(), tr("%1 (*.%2)").arg(fi.suffix().toUpper(), fi.suffix()));
+    if (p.isEmpty()) { if (then) then(false); return; }
+    QString target = p;
+    if (QFileInfo(p).suffix().compare(fi.suffix(), Qt::CaseInsensitive) != 0) {   // the contents are this kind, whatever it is called
+        target += u'.' + fi.suffix();
+        if (QFileInfo::exists(target)) {
+            Alert::show(this, tr("The document couldn’t be saved."), tr("“%1” already exists. Choose another name.").arg(QFileInfo(target).fileName()));
+            if (then) then(false);
+            return;
+        }
+    }
+    handleSave(int(doc.saveTo(target)), std::move(then));
+}
+
+void PreviewWindow::beforeLeaving(std::function<void()> go)
+{
+    canvas->commit();
+    if (!doc.edited()) { go(); return; }
+    if (asking) return;
+    asking = true;
+    Alert::ask(this, {tr("Do you want to save the changes you made in the document “%1”?").arg(doc.title()), tr("Your changes will be lost if you don’t save them."),
+                      {{u"save"_s, tr("Save"), AlertButton::Default}, {u"delete"_s, tr("Don’t Save"), AlertButton::Destructive}, {u"cancel"_s, tr("Cancel"), AlertButton::Cancel}}, false, {}},
+               [this, go](const QString &id, const QString &) {
+                   asking = false;
+                   if (id == u"save") save([this, go](bool saved) { if (saved) QTimer::singleShot(0, this, go); });
+                   else if (id == u"delete") QTimer::singleShot(0, this, go);
+               });
+}
+
+void PreviewWindow::closeEvent(QCloseEvent *event)
+{
+    canvas->commit();
+    if (leaving || !doc.edited()) { event->accept(); return; }
+    event->ignore();
+    beforeLeaving([this] { leaving = true; close(); });
+}
+
 // ---------------------------------------------------------------- crop / size / inspector / search
 void PreviewWindow::syncCropActions()
 {
@@ -603,10 +770,16 @@ void PreviewWindow::syncCropActions()
 void PreviewWindow::syncDocumentActions()
 {
     const bool has = doc.pageCount() > 0;
-    for (QAction *a : {exportAction, fitAction, zoomFitAction, actualSizeAction, zoomInAction, zoomOutAction, markupAction,
+    for (QAction *a : {exportAction, saveAsAction, fitAction, zoomFitAction, actualSizeAction, zoomInAction, zoomOutAction, markupAction,
                        rotateAction, rotateLeftAction, rotateRightAction, cropAction, adjustSizeAction, inspectorAction})
         a->setEnabled(has);
     tools->setEnabled(has);
+    const bool arrange = has && doc.isPdf() && doc.pagesLocked().isEmpty();
+    pages->setArrangeable(arrange);
+    pages->setToolTip(has && doc.isPdf() && !arrange ? doc.pagesLocked() : QString());
+    deletePageAction->setEnabled(arrange && doc.pageCount() > 1);
+    if (has && doc.isPdf())
+        for (QAction *a : {rotateAction, rotateLeftAction, rotateRightAction}) a->setEnabled(arrange);
     for (ToolbarButton *b : toolbar->findChildren<ToolbarButton *>())
         if (!b->defaultAction()) b->setEnabled(has);   // Share, highlight colours
     searchField->setEnabled(has && (!doc.pageText(0).isEmpty() || doc.pageCount() > 1));
@@ -662,6 +835,7 @@ void PreviewWindow::applyCrop()
 {
     const QRect r = canvas->selectionImageRect();
     if (!r.isValid() || !doc.cropCurrentPage(r)) return;
+    refreshTitle();
     canvas->reset();
     canvas->setTool(PageCanvas::Select);
     refreshThumbnails();
@@ -674,6 +848,7 @@ void PreviewWindow::applyAdjustSize(const SizeModel &model)
     if (model.resample() && model.pixelSize() != doc.renderedPage(doc.currentPage()).size())
         doc.resizeCurrentPage(model.pixelSize());
     doc.setResolution(model.resolution());
+    refreshTitle();
     canvas->reset();
     refreshThumbnails();
     fitMode ? fit() : render();
@@ -711,7 +886,7 @@ void PreviewWindow::search()
     for (int step = 1; step <= doc.pageCount(); ++step) {
         const int i = (doc.currentPage() + step) % doc.pageCount();
         if (doc.pageText(i).contains(query, Qt::CaseInsensitive)) {
-            pages->setCurrentRow(i);
+            pages->setCurrentRow(i, QItemSelectionModel::ClearAndSelect);
             return;
         }
     }
@@ -719,6 +894,7 @@ void PreviewWindow::search()
 
 // ---------------------------------------------------------------- chrome state
 bool PreviewWindow::markupToolbarVisible() const { return !markupBar->isHidden(); }
+void PreviewWindow::showMarkup() { markupAction->setChecked(true); }
 int PreviewWindow::selectedAnnotation() const { return canvas->selectedAnnotation(); }
 
 void PreviewWindow::setMarkupToolbarVisible(bool visible)

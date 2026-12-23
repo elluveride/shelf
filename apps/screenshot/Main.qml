@@ -97,6 +97,19 @@ Window {
         Qt.quit()
     }
 
+    function openThumbnail() {
+        // a movie has no Markup: its own app
+        if (recordMode || typeof ScreenshotSurface === "undefined" || !ScreenshotSurface.openMarkup(win, lastFile)) {
+            Qt.openUrlExternally(lastFile)
+            close()
+        }
+    }
+    Connections {
+        target: typeof ScreenshotSurface === "undefined" ? null : ScreenshotSurface
+        ignoreUnknownSignals: true
+        function onOpened() { win.close() }
+    }
+
     Connections {
         target: win.backend
         ignoreUnknownSignals: true
@@ -455,7 +468,7 @@ Window {
             visible: win.phase === "thumbnail"
             width: Tokens.screenshotThumbnailWidth
             height: Tokens.screenshotThumbnailHeight
-            x: parent.width - width - Tokens.screenshotThumbnailInset
+            x: parent.width - width - Tokens.screenshotThumbnailInset + thumbArea.swipe
             y: parent.height - height - Tokens.screenshotThumbnailInset
             radius: Tokens.screenshotThumbnailRadius
             color: Tokens.screenshotHandleFill
@@ -477,15 +490,16 @@ Window {
                 color: "black"
                 SFSymbol { anchors.centerIn: parent; name: "play.circle.fill"; pointSize: Tokens.screenshotToolbarHeight * 0.6; color: "white" }
             }
-            // click = open the file (Markup isn't built), swipe right = done now
-            MouseArea {
+            opacity: thumbArea.carrying ? 0 : 1
+            ThumbnailGestures {
+                id: thumbArea
+                objectName: "thumbnailGestures"
                 anchors.fill: parent
-                onClicked: { Qt.openUrlExternally(win.lastFile); win.close() }
-            }
-            DragHandler {
-                xAxis.minimum: thumbnail.parent.width - thumbnail.width - Tokens.screenshotThumbnailInset
-                yAxis.enabled: false
-                onActiveChanged: if (!active) win.close()
+                file: win.lastFile
+                onBusyChanged: busy ? thumbTimer.stop() : thumbTimer.restart()   // dropped nowhere: it stays a while
+                onOpened: win.openThumbnail()
+                onPutAway: win.close()
+                onDelivered: win.close()
             }
         }
     }

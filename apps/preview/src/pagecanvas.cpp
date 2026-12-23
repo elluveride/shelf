@@ -4,14 +4,16 @@
 
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPlainTextEdit>
 
 #include <algorithm>
 #include <cmath>
 
 using namespace Qt::StringLiterals;
-using namespace preview;
+using namespace shelfui;
 
 PageCanvas::PageCanvas(Document &doc, QWidget *parent)
     : QLabel(parent), m_doc(doc), m_stroke(Annotation::defaultStroke()), m_fill(Qt::transparent),
@@ -44,7 +46,7 @@ qreal PageCanvas::markupUnit() const
 
 void PageCanvas::setTool(Tool tool)
 {
-    if (m_editing >= 0) commitTextEdit();
+    commit();
     m_tool = tool;
     if (tool != Select) clearSelection();
     setCursor(tool == Select ? Qt::ArrowCursor : tool == Text ? Qt::IBeamCursor : Qt::CrossCursor);
@@ -84,6 +86,8 @@ void PageCanvas::clearSelection()
 void PageCanvas::reset()
 {
     if (m_editor) { m_editor->deleteLater(); m_editor = nullptr; }
+    if (m_fieldEditor) { m_fieldEditor->removeEventFilter(this); m_fieldEditor->deleteLater(); m_fieldEditor = nullptr; }
+    m_field = -1;
     m_editing = -1;
     m_drag = None;
     m_selection = {};
@@ -154,7 +158,7 @@ int PageCanvas::annotationAt(const QPointF &imagePos) const
 void PageCanvas::mousePressEvent(QMouseEvent *e)
 {
     if (e->button() != Qt::LeftButton || m_doc.pageCount() == 0) return;
-    if (m_editing >= 0) commitTextEdit();
+    commit();
     const QPoint pos = clamp(e->position().toPoint());
     const QPointF img = toImage(pos);
     m_pressImage = img;
@@ -168,6 +172,11 @@ void PageCanvas::mousePressEvent(QMouseEvent *e)
             return;
         }
         selectAnnotation(-1);
+        if (const int field = fieldAt(img); field >= 0) {
+            clearSelection();
+            editField(field);
+            return;
+        }
         m_drag = RectSelect;
         m_selectionOrigin = pos;
         m_selection = QRect(pos, QSize(1, 1));
@@ -333,6 +342,12 @@ void PageCanvas::paintEvent(QPaintEvent *event)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     const double s = scale();
+    if (m_doc.isPdf() && m_tool == Select) {   // where one can write
+        QColor tint = theme().accent;
+        tint.setAlphaF(0.10f);
+        for (const Document::Field &f : m_doc.fields(m_doc.currentPage()))
+            if (!f.readOnly) p.fillRect(QRectF(f.rect.topLeft() * s, f.rect.size() * s), tint);
+    }
     p.save();
     p.scale(s, s);
     const auto &list = m_doc.annotations(m_doc.currentPage());
@@ -362,4 +377,117 @@ void PageCanvas::paintEvent(QPaintEvent *event)
         p.setPen(dash);
         p.drawRect(QRectF(m_selection).adjusted(0.5, 0.5, -0.5, -0.5));
     }
+}
+
+// ---------------------------------------------------------------- PDF forms
+void PageCanvas::commit()
+{
+    if (m_editing >= 0) commitTextEdit();
+    commitField();
+}
+
+int PageCanvas::fieldAt(const QPointF &pos) const
+{
+    const auto list = m_doc.fields(m_doc.currentPage());
+    for (int i = list.size() - 1; i >= 0; --i)
+        if (!list.at(i).readOnly && list.at(i).rect.contains(pos)) return i;
+    return -1;
+}
+
+void PageCanvas::editField(int index)
+{
+    commit();
+    const int page = m_doc.currentPage();
+    const auto list = m_doc.fields(page);
+    if (index < 0 || index >= list.size()) return;
+    const Document::Field f = list.at(index);
+    const auto set = [this, page, index](const QString &v) {
+        if (m_doc.setField(page, index, v)) Q_EMIT fieldChanged();
+    };
+    const QRect box = QRectF(f.rect.topLeft() * scale(), f.rect.size() * scale()).toAlignedRect();
+    switch (f.kind) {
+    case Document::Field::Check: set(f.value.isEmpty() ? u"1"_s : QString()); return;
+    case Document::Field::Radio: set(u"1"_s); return;
+    case Document::Field::Choice: {
+        QMenu *menu = newMenu(this);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        for (const QString &c : f.choices) {
+            QAction *a = menu->addAction(QString(c).replace(u'&', u"&&"_s), this, [set, c] { set(c); });
+            a->setCheckable(true);
+            a->setChecked(c == f.value);
+        }
+        menu->popup(mapToGlobal(box.bottomLeft()));
+        return;
+    }
+    case Document::Field::Text: break;
+    }
+    // black on white in Dark Mode too: it is the paper that is written on
+    QFont font = uiFont(12, QFont::Normal);
+    const double px = f.fontSize > 0 ? f.fontSize * scale() : std::min(box.height() * 0.7, 12.0 * 2 * scale());
+    font.setPixelSize(std::max(6, qRound(px)));
+    const QString css = u"background: white; color: black; border: none; padding: 0; selection-background-color: %1;"_s.arg(theme().accent.name());
+    if (f.multiline) {
+        auto *e = new QPlainTextEdit(f.value, this);
+        e->setFrameShape(QFrame::NoFrame);
+        e->setTabChangesFocus(true);
+        e->moveCursor(QTextCursor::End);
+        m_fieldEditor = e;
+    } else {
+        auto *e = new QLineEdit(f.value, this);
+        e->setFrame(false);
+        if (f.maxLength > 0) e->setMaxLength(f.maxLength);
+        if (f.password) e->setEchoMode(QLineEdit::Password);
+        e->selectAll();
+        connect(e, &QLineEdit::returnPressed, this, [this] { commitField(); setFocus(); });
+        m_fieldEditor = e;
+    }
+    m_field = index;
+    m_fieldPage = page;
+    m_fieldEditor->setObjectName(u"fieldEditor"_s);
+    m_fieldEditor->setFont(font);
+    m_fieldEditor->setStyleSheet(css);
+    m_fieldEditor->setGeometry(box.adjusted(1, 1, -1, -1));
+    m_fieldEditor->installEventFilter(this);
+    m_fieldEditor->show();
+    m_fieldEditor->setFocus();
+}
+
+void PageCanvas::commitField()
+{
+    if (!m_fieldEditor || m_field < 0) return;
+    const auto *line = qobject_cast<QLineEdit *>(m_fieldEditor.data());
+    const QString text = line ? line->text() : static_cast<QPlainTextEdit *>(m_fieldEditor.data())->toPlainText();
+    const int field = std::exchange(m_field, -1);
+    m_fieldEditor->removeEventFilter(this);
+    m_fieldEditor->deleteLater();
+    m_fieldEditor = nullptr;
+    if (m_doc.setField(m_fieldPage, field, text)) Q_EMIT fieldChanged();
+}
+
+bool PageCanvas::eventFilter(QObject *o, QEvent *e)
+{
+    if (o == m_fieldEditor && m_field >= 0) {
+        if (e->type() == QEvent::FocusOut && static_cast<QFocusEvent *>(e)->reason() != Qt::PopupFocusReason) {
+            QMetaObject::invokeMethod(this, &PageCanvas::commitField, Qt::QueuedConnection);
+        } else if (e->type() == QEvent::KeyPress) {
+            const int key = static_cast<QKeyEvent *>(e)->key();
+            if (key == Qt::Key_Escape) {           // as it was
+                m_field = -1;
+                m_fieldEditor->removeEventFilter(this);
+                m_fieldEditor->deleteLater();
+                m_fieldEditor = nullptr;
+                setFocus();
+                return true;
+            }
+            if (key == Qt::Key_Tab || key == Qt::Key_Backtab) {
+                const auto list = m_doc.fields(m_doc.currentPage());
+                const int from = m_field, step = key == Qt::Key_Tab ? 1 : list.size() - 1;
+                commitField();
+                for (int i = (from + step) % list.size(); i != from; i = (i + step) % list.size())
+                    if (list.at(i).kind == Document::Field::Text && !list.at(i).readOnly) { editField(i); break; }
+                return true;
+            }
+        }
+    }
+    return QLabel::eventFilter(o, e);
 }

@@ -28,6 +28,7 @@ public:
     void clearSelection();
     void reset();             // page changed / reloaded: drop all interaction state
     void deleteSelected();
+    void commit();            // text still being typed goes into the document (before saving)
 
     QColor strokeColor() const { return m_stroke; }
     QColor fillColor() const { return m_fill; }
@@ -43,6 +44,7 @@ Q_SIGNALS:
     void selectionChanged();
     void annotationSelected(int index);
     void toolChanged(int tool);
+    void fieldChanged();      // a form field: the page looks different now
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -76,4 +78,12 @@ private:
     qreal m_lineWidth = 3, m_fontSize = 24;
     QPointer<QLineEdit> m_editor;
     int m_editing = -1;
+
+    // PDF forms
+    int fieldAt(const QPointF &imagePos) const;
+    void editField(int index);
+    void commitField();
+    bool eventFilter(QObject *o, QEvent *e) override;
+    QPointer<QWidget> m_fieldEditor;
+    int m_field = -1, m_fieldPage = -1;
 };
