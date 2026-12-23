@@ -47,15 +47,18 @@ Window {
         if (category === "" && calc !== null && !off.includes("calculator")) out.push({ kind: "calc", name: Calc.format(calc), detail: "Calculator \u00b7 " + query.trim() + " =" })
         if (category === "" && conversion && !off.includes("calculator"))
             out.push({ kind: "calc", name: conversion.text, detail: conversion.detail })
-        if ((category === "" || category === "apps") && !off.includes("apps"))
-            for (const a of AppsModel.search(query, category === "apps" ? 12 : 6, RecentItems.applications(Tokens.spotlightUsageDepth)))
-                out.push({ kind: "app", name: a.name, icon: a.icon, appId: a.appId,
-                           detail: ["Application", a.category, a.comment].filter((s) => !!s).join(" \u00b7 ") })
+        // apps and actions by how well they match, then the front app's menu commands, then System Settings
+        const apps = (category === "" || category === "apps") && !off.includes("apps")
+            ? AppsModel.search(query, category === "apps" ? 12 : 6, RecentItems.applications(Tokens.spotlightUsageDepth)).map((a) => (
+                { kind: "app", name: a.name, icon: a.icon, appId: a.appId, score: a.score,
+                  detail: ["Application", a.category, a.comment].filter((s) => !!s).join(" \u00b7 ") })) : []
+        const actions = category === "" && query.trim().length > 1 ? actionRows(query, 3) : []
+        for (const r of Actions.rank(apps, actions.filter((a) => a.kind === "action"))) out.push(r)
         if (category === "") {
+            for (const m of actions) if (m.kind === "menu") out.push(m)
             if (!off.includes("settings"))
                 for (const s of Actions.settings(query, SettingsPanes, SettingsIndex.rows, 4))
                     out.push({ kind: "setting", name: s.name, id: s.id, icon: "system-settings", detail: ["System Settings", s.where].filter((w) => !!w).join(" \u00b7 ") })
-            if (query.trim().length > 1) for (const a of actionRows(query, 3)) out.push(a)
         }
         // Baloo file hits answer an older query for a moment while typing: only show the ones for this text
         if ((category === "" || category === "files") && !off.includes("files") && FileSearch.query === query.trim())
@@ -70,7 +73,7 @@ Window {
     function actionRows(q, limit) {
         const out = []
         if (off.includes("actions")) return out
-        for (const a of SystemActions.search(q)) out.push({ kind: "action", name: a.name, id: a.id, symbol: a.symbol, detail: a.detail })
+        for (const a of SystemActions.search(q)) out.push({ kind: "action", name: a.name, id: a.id, symbol: a.symbol, detail: a.detail, score: a.score })
         // the front app's own menu commands (macOS 26), below the system's
         if (q.trim().length > 1)
             for (const m of AppMenu.searchAll(q)) out.push({ kind: "menu", name: m.text, id: m.id, symbol: "app.connected",

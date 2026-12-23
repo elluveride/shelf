@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 
 const load = (path, names) => new Function(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8")
   .replace(".pragma library", "") + `\nreturn { ${names} };`)();
-const A = load("../../shell/spotlight/Actions.js", "catalog, search, settings, sectionStep");
+const A = load("../../shell/spotlight/Actions.js", "catalog, search, rank, settings, sectionStep");
 const P = load("../../apps/settings/qml/Panes.js", "panes, subpanes, settings, filter, split, find");
 const R = load("../../apps/settings/qml/SearchIndex.js", "rows").rows;
 const ids = (q, states, hidden) => A.search(q, states, hidden).map((a) => a.id);
@@ -15,7 +15,10 @@ assert.equal(ids("dark")[0], "darkmode");
 assert.equal(A.search("dark", { darkmode: true })[0].name, "Turn Off Dark Mode");
 assert.equal(ids("restart")[0], "restart");
 assert.equal(ids("reboot")[0], "restart");
-assert.equal(ids("screenshot")[0], "screenshot-area");   // the name starts with it
+assert.equal(ids("screenshot")[0], "screenshot");
+assert.equal(ids("wifi")[0], "wifi");
+assert.equal(ids("dark mode")[0], "darkmode");
+assert.equal(ids("lock")[0], "lock");
 assert.ok(!ids("bluetooth", {}, ["bluetooth"]).includes("bluetooth"));
 assert.deepEqual(ids("zzz"), []);
 assert.equal(new Set(A.catalog.map((a) => a.id)).size, A.catalog.length);
@@ -33,6 +36,24 @@ assert.equal(pane("night shift")[0], "displays/nightshift");
 assert.ok(pane("resolution").includes("displays"));
 assert.deepEqual(pane("d"), []);
 assert.ok(pane("alert volume").includes("sound#Alert volume"));
+
+// Apps and actions together: AppsModel's scores are 1000 same name, ~890 prefix, ~690 a word, 500 inside, 100 comment
+const top = (q, ...apps) => A.rank(apps.map(([name, score]) => ({ name, score })), A.search(q, {}, [])).map((r) => r.name);
+assert.equal(top("lock", ["Clocks", 500], ["Some App", 100])[0], "Lock Screen");
+assert.equal(top("restart", ["Restarter", 891])[0], "Restart\u2026");
+assert.equal(top("dark mode", ["Darktable", 100])[0], "Turn On Dark Mode");
+assert.equal(top("wifi", ["Wifi Analyzer", 887])[0], "Turn On Wi-Fi");
+assert.equal(top("sleep", ["Sleepy", 894])[0], "Sleep");
+assert.equal(top("screenshot", ["Screenshot", 1000])[0], "Screenshot");   // an app of that very name
+assert.equal(top("sc", ["Screenshot", 890])[0], "Screenshot");
+assert.equal(top("mis", ["Missive", 893])[0], "Missive");
+// every setting once
+for (const q of ["lock", "lock screen", "wi-fi", "wifi", "night shift", "display", "sound", "clock"]) {
+  const names = A.settings(q, P, R, 8).map((s) => s.name.toLowerCase().replace(/[^a-z0-9]/g, ""));
+  assert.equal(new Set(names).size, names.length, q + ": " + names);
+}
+assert.deepEqual(pane("lock")[0], "lock-screen");
+assert.equal(pane("wifi")[0], "wifi");
 
 // System Settings' own search: a setting is listed under its pane and leads to the row
 const side = (q, bat, pad) => P.filter(q, bat, pad, R);

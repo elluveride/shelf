@@ -27,10 +27,16 @@ var catalog = [
 
 function title(a, on) { return on && a.off ? a.off : a.name }
 
+// letters and digits only: "wifi" is "Wi-Fi"
+function squash(s) { return s.toLowerCase().replace(/[^a-z0-9\u00c0-\u1fff\u3040-\ud7ff]+/g, "") }
+
+// the thing an action is about: "dark mode" is all of "Turn On Dark Mode", "restart" all of "Restart…"
+function subject(name) { return squash(name.replace(/^(Turn On|Turn Off|Take|Show|Open|Mute|Unmute|Empty) /, "")) }
+
 // how well `text` answers `q`: 3 starts with it, 2 a word starts with it, 1 every query word starts a word, 0 no
 function match(text, q) {
-    const t = text.toLowerCase()
-    if (t.startsWith(q)) return 3
+    const t = text.toLowerCase(), sq = squash(q)
+    if (t.startsWith(q) || (sq.length > 1 && squash(text).startsWith(sq))) return 3
     const words = t.split(/[^a-z0-9]+/)
     if (words.some((w) => w.startsWith(q))) return 2
     const parts = q.split(/\s+/).filter((p) => p)
@@ -43,13 +49,25 @@ function search(query, states, hidden) {
     for (const a of catalog) {
         if (hidden && hidden.includes(a.id)) continue
         const name = title(a, !!(states && states[a.id]))
-        const s = q === "" ? 1 : 10 * match(name, q) || match(a.words, q)
+        const sq = squash(q)
+        const exact = sq !== "" && (squash(name) === sq || subject(name) === sq)
+        const s = q === "" ? 1 : exact ? 40 : 10 * match(name, q) || match(a.words, q)
         if (s > 0) out.push({ id: a.id, name: name, symbol: a.symbol, detail: a.detail, score: s })
     }
     return out.sort((x, y) => y.score - x.score)   // stable: the catalog's order within a score
 }
 
-// System Settings panes and the settings in them as results: P is apps/settings/qml/Panes.js, rows SearchIndex.js's list
+// Apps (AppsModel.search, `score` from AppsModel::score) and actions in one list, best first. An action whose name is what
+// was typed comes before anything but an app of that very name; at equal quality the app goes first.
+function rank(apps, actions) {
+    const tier = (s) => s >= 1000 ? 8 : s >= 800 ? 6 : s >= 650 ? 4 : s >= 500 ? 2 : 0
+    const all = apps.map((a) => ({ row: a, t: tier(a.score) }))
+        .concat(actions.map((a) => ({ row: a, t: a.score >= 40 ? 7 : a.score >= 30 ? 5 : a.score >= 10 ? 3 : 1 })))
+    return all.sort((x, y) => y.t - x.t).map((r) => r.row)   // stable
+}
+
+// System Settings panes and the settings in them as results: P is apps/settings/qml/Panes.js, rows SearchIndex.js's list.
+// Both know a pane's title (the pane itself, its heading, the row that leads to it): each name is listed once.
 function settings(query, P, rows, limit) {
     const q = query.trim().toLowerCase(), out = []
     if (q.length < 2) return out
@@ -61,7 +79,8 @@ function settings(query, P, rows, limit) {
     // only what the words of a label start with: typing an app's name shouldn't fill up with settings
     for (const s of P.settings(rows, q, false, false, 20)) if (s.score >= 20) out.push({ id: s.id, name: s.label, where: s.where, score: s.score / 10 * 9 })
     out.sort((x, y) => y.score - x.score)
-    return out.slice(0, limit)
+    const seen = {}
+    return out.filter((s) => { const n = squash(s.name); if (seen[n]) return false; seen[n] = true; return true }).slice(0, limit)
 }
 
 // index of the first row of the next (d = 1) / previous (d = -1) kind of result
