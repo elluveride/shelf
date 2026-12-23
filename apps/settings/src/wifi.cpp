@@ -360,7 +360,7 @@ void Wifi::forget(const QString &ssid)
 
 void Wifi::join(const QString &ssid, const QString &password, const QString &user, const QString &domain)
 {
-    if (ssid.isEmpty() || !m_joining.isEmpty())
+    if (ssid.isEmpty() || (m_join && m_join->busy()))   // an attempt still running gives way to the newer choice
         return;
     if (!m_join) {
         m_join = new WifiJoin(m_bus, this);

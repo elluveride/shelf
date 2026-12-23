@@ -30,6 +30,7 @@ Column {
     Connections {
         target: Wifi
         function onPasswordNeeded(ssid) {
+            if (joinSheet.dismissed === ssid) { joinSheet.dismissed = ""; return }   // cancelled: the row says why
             const n = pane.find(ssid)
             joinSheet.ask(ssid, n.security || "", !!n.enterprise)
         }
@@ -65,7 +66,6 @@ Column {
         PushButton {
             objectName: "wifiConnect"
             visible: hover.hovered && !net.joining && !net.modelData.active && !!net.modelData.inRange
-            enabled: Wifi.joiningSsid === ""
             anchors.verticalCenter: parent.verticalCenter
             text: qsTr("Connect")
             onClicked: pane.connect(net.modelData)

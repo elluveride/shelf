@@ -223,6 +223,7 @@ private:
         const bool animating = w->isExposed() && swap != m_lastSwap.cend() && swap->isValid() && swap->elapsed() < 40;
         if (animating) {
             m_pendingBlur.insert(w, region);
+            w->update();   // the animation may have just drawn its last frame: without another one the old glass stayed
             return;
         }
         m_pendingBlur.remove(w);

@@ -28,6 +28,10 @@ private Q_SLOTS:
         QCOMPARE(nets[2].toMap()[u"signal"_s].toInt(), 100);
         QCOMPARE(nets[3].toMap()[u"ssid"_s].toString(), u"Cafe:Guest"_s);
         QVERIFY(!nets[3].toMap()[u"secure"_s].toBool());
+        QVERIFY(!nets[2].toMap()[u"enterprise"_s].toBool());
+        // 802.1X needs a user name: Control Center points to Settings instead of asking for a password only
+        QVERIFY(ControlDetails::parseWifi(u" :Campus:40:WPA2 802.1X\n"_s, {})[0].toMap()[u"enterprise"_s].toBool());
+        QVERIFY(ControlDetails::joinErrorText(u"enterprise"_s, {}).contains(u"Settings"_s));
     }
     void bluetooth()
     {

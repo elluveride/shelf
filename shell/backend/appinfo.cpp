@@ -5,7 +5,7 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QProcessEnvironment>
-#include <QQuickWindow>
+#include <QWindow>
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTimer>
@@ -222,7 +222,7 @@ void AppInfo::close()
     Q_EMIT changed();
 }
 
-void AppInfo::addShadow(QQuickWindow *w)
+void AppInfo::addShadow(QWindow *w)
 {
 #ifdef SHELF_ABOUT_SHADOW
     if (w)

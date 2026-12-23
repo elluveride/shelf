@@ -9,7 +9,8 @@ AlertSheet {
     property string ssid
     property string security
     property bool enterprise: false
-    readonly property bool joining: Wifi.joiningSsid !== ""
+    readonly property bool joining: Wifi.joiningSsid !== "" && Wifi.joiningSsid === ssid
+    property string dismissed   // cancelled while NetworkManager was still trying
     symbol: "wifi"
     title: enterprise ? qsTr("The Wi-Fi network \u201c%1\u201d requires a user name and password.").arg(ssid)
                       : qsTr("The Wi-Fi network \u201c%1\u201d requires a %2 password.").arg(ssid).arg(security || "WPA2")
@@ -17,7 +18,7 @@ AlertSheet {
     acceptText: joining ? qsTr("Joining\u2026") : qsTr("Join")
     acceptEnabled: !joining && password.text !== "" && (!enterprise || user.text !== "")
     onAccepted: Wifi.join(ssid, password.text, enterprise ? user.text.trim() : "", enterprise ? domain.text.trim() : "")
-    onCanceled: { open = false; Wifi.clearError() }
+    onCanceled: { dismissed = joining ? ssid : ""; open = false; Wifi.clearError() }
     onCancelClicked: canceled()
 
     function ask(name, sec, eap) {
@@ -25,6 +26,7 @@ AlertSheet {
             password.text = user.text = domain.text = ""
             show.checked = false
         }
+        dismissed = ""
         ssid = name; security = sec; enterprise = eap
         open = true
         if (enterprise && user.text === "") user.focusInput()

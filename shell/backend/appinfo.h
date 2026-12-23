@@ -2,10 +2,10 @@
 #include <QObject>
 #include <QQmlEngine>
 #include <QStringList>
+#include <QWindow>
 
 #include <functional>
 
-class QQuickWindow;
 
 // The app menu's "About <app>" panel (about/AboutPanel.qml): icon, name, version, copyright. Version and licence come
 // from what is installed: the package that owns the app's desktop file (pacman), `flatpak info`, the AppImage key,
@@ -37,7 +37,7 @@ public:
     Q_INVOKABLE void show(const QString &appId, const QString &desktopFile, const QString &name, const QString &icon);
     Q_INVOKABLE void close();
     // the same drop shadow as Shelf's app windows (the panel is an ordinary window, not a layer surface)
-    Q_INVOKABLE void addShadow(QQuickWindow *w);
+    Q_INVOKABLE void addShadow(QWindow *w);
 
     struct Facts {
         QString version, developer, license;
