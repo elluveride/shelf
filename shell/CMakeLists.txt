@@ -273,7 +273,8 @@ if(BUILD_TESTING)
     add_test(NAME shell-apps COMMAND tst_apps)
     add_test(NAME shell-qml-smoke COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/qml-smoke.sh $<TARGET_FILE:shelf-shell>)
     if(DBUS_RUN_SESSION)   # one shell per session: a second one steps aside, --replace takes over (private bus)
-        add_test(NAME shell-single-instance COMMAND ${DBUS_RUN_SESSION} -- bash
+        add_test(NAME shell-single-instance COMMAND ${DBUS_RUN_SESSION}
+                 --config-file=${CMAKE_CURRENT_SOURCE_DIR}/tests/private-bus.conf -- bash
                  ${CMAKE_CURRENT_SOURCE_DIR}/tests/single-instance.sh $<TARGET_FILE:shelf-shell>)
     endif()
 endif()

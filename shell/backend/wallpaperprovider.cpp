@@ -8,7 +8,6 @@
 #include <QTimer>
 #include <QUrl>
 
-#include <cmath>
 #include <memory>
 
 namespace {
@@ -60,7 +59,7 @@ QImage WallpaperProvider::decode(const QString &file, const QSize &cover)
     if (!cover.isEmpty() && !full.isEmpty()) {
         const double k = std::max(double(cover.width()) / full.width(), double(cover.height()) / full.height());
         if (k < 1)
-            reader.setScaledSize({int(std::ceil(full.width() * k)), int(std::ceil(full.height() * k))});
+            reader.setScaledSize({qRound(full.width() * k), qRound(full.height() * k)});   // rounded like Image does
     }
     return reader.read();
 }

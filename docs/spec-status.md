@@ -14,7 +14,7 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | M1 a full working day with third-party apps | partial | Owner sign-off. The audit's blockers (Cmd+C in terminals, status items, Dock badges and drops) are built on this branch; the keyd part still needs a try with the real keyd |
 | M2 side-by-side eye test of menu bar, Dock, Control Center, Spotlight | partial | Owner's eye test. Spotlight's Actions and Clipboard scopes were empty and are filled on this branch |
 | M3 all gestures 1:1 at 200 Hz | partial | Code is there and driven by injected gestures (tools/dev/gesture.py:13); needs a touchpad (owner) |
-| M4 no KDE UI from any Shelf surface | partial | docs/m4-no-kde-ui.md: open is the KWallet prompt; several Settings panes missing |
+| M4 no KDE UI from any Shelf surface | partial | docs/m4-no-kde-ui.md: open is the KWallet prompt, which Shelf can't replace cleanly; kwallet-pam (owner installs) keeps it from appearing. Preview's alerts are Shelf's own now; its Open panel comes from the portal. Several Settings panes missing |
 | M5 Jarvis does 20 scripted tasks with correct confirmations | done (mock) | 42 scripted tasks pass against the mock API and the fake CLI (agent/tests/test_tasks.py:233). Never run against the real model (owner's account) |
 | M6 daily-use bar: 14 days, zero shell crashes | missing | Needs the 14 days. Shell RAM (RSS) is still over budget, see "Shell idle RAM" |
 
@@ -63,7 +63,7 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | Status-item (tray) icons | done | shell/tests/tst_statusitems.cpp; menu opened in the nested harness |  |
 | Clock options | partial | fixed format (shell/menubar/MenuBar.qml:218) | 24 h, date, seconds |
 | Cmd+drag reorder and remove | done | shell/menubar/BarOrder.js, DragGhost.qml; tools/tests/menubar-order.test.mjs, tools/dev/menubar-drag.py | the clock and Control Center can't be removed; not tried on the live session |
-| Overflow chevron | missing | shell/menubar/MenuBar.qml | |
+| Overflow chevron | done | shell/menubar/Overflow.js: status items fold behind a chevron, menus that still don't fit into a >> menu, then the app name is cut; tools/tests/menubar-overflow.test.mjs, tools/dev/menubar-overflow.py (1024 wide, 8 extra items, long menus) | sizes are estimates (macOS has no chevron); not tried on the live session |
 | Shown over full-screen apps at the top edge | done | kwin/effects/glass/fullscreenbar.cpp, shell/menubar/FullScreenBar.qml; tools/dev/fullscreen-bar.py (also: never while a game locks the pointer) | not tried on the live session |
 | On every display | done | shell/Main.qml:91 | |
 | Ctrl+F2 keyboard access | partial | menus walk with arrows; no Ctrl+F2 shortcut is registered | |
@@ -198,16 +198,15 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | Glass quality levels, auto | done | kwin/effects/glass/glass.cpp:829 and `Quality=auto` | |
 | Packages, rebuild hook, install.sh, VM harness | done | packaging/arch/shelf/PKGBUILD, tools/vm/ | |
 | shelf-firstrun writes settings | dropped | only reports; the Setup Assistant asks instead | |
-| Shell idle RAM 250 MB | partial | Nested, two 1080p outputs (tools/dev/shell-perf.sh), before -> after: fresh 370 -> 289 MB RSS (private 205 -> 139); 12 min after every panel was used 608 -> 368 (private 378 -> 203). Not yet measured live | RSS still over 250; about 140-150 MB of it is shared library and font pages |
+| Shell idle RAM 250 MB | partial | Nested, two 1080p outputs (tools/dev/shell-perf.sh): fresh 370 -> 289 -> 260 MB RSS (private 119, PSS 150); after every panel was used and 12 min rest 608 -> 368 -> 351 (private 189, PSS 226). Not yet measured live | See "Shell memory: what to measure" |
 | Overlay compare tool (50% over the live surface) | partial | tools/dev/compare.py compares images side by side | |
 
 ## What is left, most valuable first
 
-1. Shell memory: 289 MB RSS fresh and 368 MB after use in the nested harness against a budget of 250 (11); measure it live after the next install.
+1. Shell memory (11): 260 MB RSS fresh against 250. The owner decides on the metric (below); measure it live after the next install.
 2. The last step of uninstalling from the Apps view (5.7): the owner decides how packages are removed.
-3. The KWallet prompt, the last KDE window (M4).
-4. Menu bar overflow chevron (5.1).
-5. Jarvis: wake word, if the owner wants it (docs/wake-word.md).
+3. The KWallet prompt, the last KDE window (M4): the owner decides on installing kwallet-pam (docs/m4-no-kde-ui.md).
+4. Jarvis: wake word, if the owner wants it (docs/wake-word.md).
 
 ## Needs the owner
 
@@ -219,3 +218,22 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 - Jarvis against the real model on his account (M5): Settings > Jarvis, Install…, Sign In…, then one question; and one with Screen turned on.
 - Decisions: CI (its "no Apple assets" step contradicts the tracked asset folders, and rebuilds on each Plasma release
   cost Actions minutes); PackageKit for uninstalling system packages; a dictionary package for Spotlight definitions.
+
+## Shell memory: what to measure (proposal, the owner decides)
+
+RSS counts every shared page in full: of the 260 MB, about 140 are library code and font files that the other Qt apps
+and KWin have in memory anyway. Closing the shell would not give them back. The 119 MB that are its own are mostly
+outside Shelf's code: Mesa's OpenGL contexts and shaders (one context per window), each render thread's copy of the font
+tables, and Qt's QML objects. What Shelf itself wasted is gone: the wallpaper stayed in main memory after it was on the
+GPU (9 MB for 1080p, about 32 for a 4K display) and Dock icons were held twice.
+
+Proposal: keep 250 MB, but as **PSS** (shared pages split among the programs using them), after use instead of fresh.
+Today: 150 fresh, 226 after use. `private_dirty` (119 / 189) is the stricter reading: what closing the shell would free.
+
+## First launch, empty, error and offline states
+
+`tools/dev/app-states.py` starts every app in these states in a nested session with a throwaway home, light and dark,
+and takes a picture of each. Fixed with it: Preview without a document and its alerts, Quick Look for files it can't
+read, the App Store without a catalog, Finder's reasons for a folder it can't show (also in column and gallery view),
+Settings' sidebar (no results, selected row out of view), About and Jarvis headers, the terminal greeting's white text in
+Light, and the disabled zoom button in Light. Open: Preview can't ask for a PDF's password; it says so.

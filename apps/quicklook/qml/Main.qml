@@ -57,6 +57,19 @@ Window {
     }
     width: visibility === Window.FullScreen ? Screen.width : wanted.width
     height: visibility === Window.FullScreen ? Screen.height : wanted.height
+    // On a busy machine a size that changes while the window is still being mapped (a video found broken) can lose
+    // against the compositor's first configure: ask again
+    onWantedChanged: resize.restart()
+    Timer {
+        id: resize
+        interval: 250
+        onTriggered: {
+            if (win.visibility !== Window.Windowed || (win.width === win.wanted.width && win.height === win.wanted.height))
+                return
+            win.width = Qt.binding(() => win.visibility === Window.FullScreen ? Screen.width : win.wanted.width)
+            win.height = Qt.binding(() => win.visibility === Window.FullScreen ? Screen.height : win.wanted.height)
+        }
+    }
 
     Connections {
         target: quickLook

@@ -44,6 +44,10 @@ b = spans(ui.capture("2-long-menus"))
 print("long menus", b, flush=True)
 ui.move(W // 2, 400)
 
+def near(x, y):   # the same items; the clock's text may have changed width by a few points in between
+    return len(x) == len(y) and all(abs(p - q) <= 6 for s, t in zip(x, y) for p, q in zip(s, t))
+
+
 left = os.environ.get("MENUBAR_CHEVRON")   # centres measured from the captures: chevron, >> menu
 if left:
     chevron, fold = [int(v) for v in left.split(",")]
@@ -57,6 +61,6 @@ if left:
     print("open", spans(ui.capture("5-chevron-open")), flush=True)
     ui.move(W // 2, 400, settle=2.6)
     c = spans(ui.capture("6-closed-again"))
-    ui.check("the open chevron closes when the pointer has left", c == b, c)
+    ui.check("the open chevron closes when the pointer has left", near(c, b), c)
 app.kill()
 ui.finish()
