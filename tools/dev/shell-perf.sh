@@ -2,11 +2,17 @@
 # Shell memory, panel opening time and idle wakeups, measured the same way for any build, in a nested KWin (--virtual,
 # two 1920x1080 outputs like the owner's desk). Nothing touches the live session.
 #   tools/dev/shell-perf.sh <prefix> <out-dir> [idle] [open] [leak[:cycles]]      (default: idle open)
+# Every memory snapshot also keeps the smaps (<out-dir>/smaps-<state>); tools/dev/smaps-diff.py compares two of them.
 # <prefix>: `cmake --install build --prefix <dir>`. Keep one prefix per build to compare them.
 #   idle  memory breakdown (smaps, glibc heap, GPU buffers) and wakeups of the untouched desktop, then the same after
 #         every panel has been opened and closed once ("used"), and again once closed panels had time to go ("settled")
 #   open  time from the D-Bus call to the panel's surface being mapped in KWin: first and later openings
+#   mem   quick (3 min): fresh, after three panels ("light", like minutes after a login), after every panel ("used")
+#   desk  15 min: apps running and a few panels used, then the same after 11 min of rest; with PERF_REAL=1 this is the
+#         state to compare with the smaps of the installed shell
+#   speed 3 min: opening times (first, again), and CPU time and frame times of the open and close animations
 #   leak  opens and closes every panel <cycles> (100) times, heap and memory every tenth of the way
+# PERF_REAL=1: the settings, widgets, wallpaper and desktop files of the developer (copies), as the live shell has them.
 # PERF_CONFIG=<dir>: shell.conf / widgets.json to start from (copied). PERF_IDLE_S: seconds of idle sampling (60).
 # PERF_SHELL_ENV="A=1 B=2": extra environment of the shell (SHELF_PANEL_KEEP_MS=50: closed panels go at once, so that
 # leak tests freeing and rebuilding them). Results: <out-dir>/result.json and the table on stdout.
@@ -39,7 +45,8 @@ dbus-run-session -- bash -c '
   QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="kwin_scripting=true" kwin_wayland --virtual --no-lockscreen --width 1920 --height 1080 \
     --output-count 2 --socket perf > "$OUT/kwin.log" 2>&1 & KP=$!
   for i in $(seq 100); do [ -S "$XDG_RUNTIME_DIR/perf" ] && break; sleep 0.1; done; sleep 2
-  export WAYLAND_DISPLAY=perf QT_QPA_PLATFORM=wayland
+  export WAYLAND_DISPLAY=perf QT_QPA_PLATFORM=wayland PREFIX
+  case " $* " in *" speed "*) export SHELF_FRAME_PROBE="$OUT/frames";; esac
   env QT_FORCE_STDERR_LOGGING=1 ${PERF_SHELL_ENV:-} "$PREFIX/bin/shelf-shell" --dark > "$OUT/shell.log" 2>&1 & SP=$!
   python3 "$SRC/tools/dev/shell-perf.py" $SP "$OUT" "$@"; RC=$?
   kill $SP 2>/dev/null; sleep 1; kill $KP 2>/dev/null; exit $RC

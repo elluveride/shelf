@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Driver of shell-perf.sh: runs inside the nested session, talks to shelf-shell over D-Bus (org.shelf.ShellDev)."""
-import collections, json, os, re, statistics, sys, time
+import collections, json, os, re, statistics, subprocess, sys, time
 import gi
 from gi.repository import Gio, GLib
 
@@ -138,7 +138,7 @@ def main():
         except GLib.Error:
             time.sleep(0.1)
     watch_windows()
-    if "mem" in MODES:   # just the fresh desktop, for quick A/B runs
+    if "mem" in MODES:   # quick A/B runs of the memory alone (3 min)
         spin(20)
         res["fresh"] = memory("fresh")
         for w in LIGHT:   # what somebody has opened a few minutes after logging in
@@ -149,7 +149,19 @@ def main():
             open_panel(w)
         spin(5)
         res["used"] = memory("used")
-    if "idle" in MODES and "mem" not in MODES:
+    if "desk" in MODES:   # a desk somebody works at: apps running, a few panels and Dock sweeps; then left alone
+        apps = [subprocess.Popen([f"{os.environ['PREFIX']}/bin/{a}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                for a in ("shelf-finder", "shelf-calculator", "shelf-textedit", "shelf-terminal") if os.path.exists(f"{os.environ['PREFIX']}/bin/{a}")]
+        spin(12)
+        for w in LIGHT + ["menu:File", "notify", "hud"]:
+            open_panel(w)
+        spin(20)
+        res["desk"] = memory("desk")
+        spin(640)   # past SurfaceMemory::goneMs
+        res["desk_rested"] = memory("desk_rested")
+        for a in apps:
+            a.terminate()
+    if "idle" in MODES:
         spin(25)
         res["fresh"] = memory("fresh")
         res["idle"] = wakeups(IDLE_S)
@@ -174,6 +186,29 @@ def main():
                 spin(5)
             res["leakby"][w] = round((memory()["malloc_used"] - before) / 20, 3)
             print("MB per opening", w, res["leakby"][w], flush=True)
+    if "speed" in MODES:   # 3 min: opening times, then what the open and close animations cost (needs SHELF_FRAME_PROBE)
+        spin(10)
+        first = {w: open_panel(w) for w in PANELS}
+        again = {w: [open_panel(w) for _ in range(4)] for w in PANELS}
+        res["speed"] = {w: {"first": first[w], "again": statistics.median([x for x in again[w] if x is not None] or [-1])} for w in PANELS}
+        res["anim"] = {}
+        probe = f"{OUT}/frames"
+        for w in ("spotlight", "cc", "nc", "apps", "menu:apple"):
+            spin(1)
+            mark, a = os.path.getsize(probe) if os.path.exists(probe) else 0, tasks()
+            for _ in range(10):
+                open_panel(w, 0.7)
+            spin(0.5)
+            cpu = sum(v[2] - a.get(t, (0, 0, 0))[2] for t, v in tasks().items()) / 1e6
+            runs = []
+            if os.path.exists(probe):
+                with open(probe) as f:
+                    f.seek(mark)
+                    runs = [{k: float(v) for k, v in re.findall(r"(\w+)=([\d.]+)", l)} for l in f if "frames=" in l]
+            n = sum(r["frames"] for r in runs) or 1
+            res["anim"][w] = {"cpu_ms_per_cycle": round(cpu / 10, 2), "frames": n, "cpu_ms_per_frame": round(cpu / n, 2),
+                              "p50": statistics.median([r["p50"] for r in runs] or [0]), "p95": statistics.median([r["p95"] for r in runs] or [0]),
+                              "late_pct": round(100 * sum(r["late"] for r in runs) / n, 1)}
     if "idle" in MODES or "open" in MODES:
         first = {w: open_panel(w) for w in PANELS}
         spin(2)
