@@ -60,7 +60,7 @@ qt_add_qml_module(shelf-shell
         desktop/WidgetEditor.qml desktop/AnalogClock.qml desktop/WorldClockWidget.qml desktop/NowPlayingWidget.qml
         desktop/Widgets.js desktop/DesktopIcons.qml desktop/DesktopLayout.js
         menubar/MenuBar.qml menubar/MenuTitle.qml menubar/StatusButton.qml menubar/StatusItem.qml menubar/BatteryGlyph.qml
-        menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js menubar/FullScreenBar.qml menubar/BarOrder.js menubar/DragGhost.qml
+        menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js menubar/FullScreenBar.qml menubar/BarOrder.js menubar/Overflow.js menubar/DragGhost.qml
         windows/TileMenu.qml windows/TileGlyph.qml
         dock/Dock.qml dock/DockItem.qml dock/FileIcon.qml dock/DocIcon.qml dock/StackPile.qml dock/StackPopup.qml dock/DockSeparator.qml dock/DockExtras.qml
         spotlight/Spotlight.qml spotlight/SearchPill.qml spotlight/GlassPanel.qml spotlight/Calculator.js

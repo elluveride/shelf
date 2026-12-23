@@ -8,7 +8,10 @@ Item {
     required property var host
     required property var modelData
     readonly property string itemId: "tray:" + modelData.id
-    onVisibleChanged: host.arrange()
+    readonly property bool wanted: true
+    property bool folded: false      // behind the chevron (Overflow.js)
+    visible: !folded
+    Component.onCompleted: host.arrange()
     onItemIdChanged: host.arrange()
     Behavior on x { enabled: s.host.arranging && s.host.dragItem !== s; MotionAnimation { role: "reorder"; curve: "easeOut" } }
     readonly property string menu: "status:" + modelData.key

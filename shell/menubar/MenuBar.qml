@@ -4,6 +4,7 @@ import ShelfKit
 import ShelfShell
 import "Menus.js" as Menus
 import "BarOrder.js" as BarOrder
+import "Overflow.js" as Overflow
 
 // Menu bar (IDEA.md 5.1). Golden Gate default: no background; labels go dark or light by the wallpaper luminance
 // under the bar (ref 01, 03, 07). Optional tinted bar = "shelf-menubar-tinted" glass scope.
@@ -80,15 +81,13 @@ Window {
             return titles
         }
         function onMenuAtRequested(i) {
-            const t = titleItems()[i]
+            const t = titleItems()[i] || (foldTitle.visible ? foldTitle : null)
             if (!t) return
             ShellState.menuX = t.mapToItem(null, 0, 0).x
             ShellState.openMenu = t.menu
         }
         function onMenuStepRequested(d) {
-            const titles = []
-            for (let i = 0; i < left.children.length; ++i)
-                if (left.children[i].menu !== undefined && left.children[i].visible) titles.push(left.children[i])
+            const titles = titleItems()
             const cur = titles.findIndex((t) => t.open)
             if (cur < 0) return
             const next = titles[(cur + d + titles.length) % titles.length]
@@ -108,7 +107,7 @@ Window {
     Row {
         id: left
         anchors { left: parent.left; leftMargin: Tokens.menuBarSideMargin; top: parent.top; bottom: parent.bottom }
-        spacing: Tokens.menuBarItemSpacing - 16
+        spacing: bar.sideGap
 
         MenuTitle {
             id: logo
@@ -141,14 +140,33 @@ Window {
             }
             implicitWidth: Tokens.menuBarLogoItemWidth
         }
-        MenuTitle { menu: "app"; host: bar; label: ShellState.activeApp; bold: true }
+        MenuTitle { id: appTitle; menu: "app"; host: bar; label: ShellState.activeApp; bold: true }
         Repeater {
+            id: titles
             // Real menus when the frontmost app exports one (DBusMenu via KWin appmenu), else the fallbacks (5.1).
             // The app's own first menu usually duplicates our synthesized app-name menu; Golden Gate shows it once.
             model: AppMenu.valid
                    ? AppMenu.topLevel.filter((m) => !m.separator && m.text).map((m) => ({ menu: "dbus:" + m.id, label: m.text }))
                    : Menus.titlesFor(ShellState.activeApp, WindowTracker.activeMenuKind).map((t) => ({ menu: t, label: t }))
-            MenuTitle { required property var modelData; menu: modelData.menu; host: bar; label: modelData.label }
+            onItemAdded: bar.arrange()
+            onItemRemoved: bar.arrange()
+            MenuTitle {
+                required property var modelData
+                required property int index
+                menu: modelData.menu; host: bar; label: modelData.label
+                visible: index < bar.titlesShown
+            }
+        }
+        MenuTitle {   // the menus there was no room for, each a submenu (MenuPopup reads the names from `menu`)
+            id: foldTitle
+            objectName: "foldedMenus"
+            host: bar
+            visible: bar.titlesShown < titles.count
+            readonly property var names: visible ? titles.model.slice(bar.titlesShown) : []
+            menu: "fold:" + JSON.stringify(names)
+            holdsOpen: names.some((t) => t.menu === ShellState.openMenu)
+            implicitWidth: Tokens.menuBarStatusItemWidth
+            SFSymbol { anchors.centerIn: parent; name: "chevron.right.2"; color: bar.ink; pointSize: 11 }
         }
     }
 
@@ -184,13 +202,45 @@ Window {
         for (let i = 0; i < status.children.length; ++i) if (status.children[i].itemId) ids.push(status.children[i].itemId)
         return ids
     }
+    // What there is no room for (Overflow.js): status items behind the chevron, the last menus in the >> menu
+    property int titlesShown: 99
+    readonly property real sideGap: Tokens.menuBarItemSpacing - 16
+    onHudShownChanged: placeItems()
+    function fold(ids) {
+        const items = [], widths = [], at = {}
+        for (let i = 0; i < status.children.length; ++i) {
+            const c = status.children[i]
+            if (c.itemId && c.wanted && c !== more) at[c.itemId] = c
+        }
+        for (const id of ids) if (at[id]) items.push({ id: id, w: at[id].implicitWidth })
+        for (let i = 0; i < titles.count; ++i) if (titles.itemAt(i)) widths.push(titles.itemAt(i).implicitWidth)
+        const fit = Overflow.fit({ width: status.width - left.x, logo: logo.implicitWidth, app: appTitle.implicitWidth,
+            appMin: Tokens.menuBarAppNameMin, titles: widths, titleGap: sideGap, fold: foldTitle.implicitWidth, items: items,
+            itemGap: status.spacing, chevron: more.implicitWidth, gap: Tokens.menuBarOverflowGap,
+            reserve: hudShown === "volume" ? soundItem.implicitWidth + status.spacing : 0,
+            max: Tokens.menuBarStatusItemsMax, expanded: more.expanded })
+        if (!fit.chevron) more.expanded = false
+        titlesShown = fit.titles === widths.length ? 99 : fit.titles
+        appTitle.room = fit.app
+        more.wanted = fit.chevron
+        for (const id in at) at[id].folded = fit.hidden.includes(id)
+    }
+    // An open chevron that took the menus' room gives it back: soon after the pointer left the bar, or with another app
+    readonly property bool menusFolded: more.expanded && titlesShown < 99
+    readonly property bool inUse: hover.hovered || dragItem !== null
+                                  || popups && (ShellState.openMenu !== "" || ShellState.controlCenterOpen || ShellState.notificationCenterOpen || ShellState.spotlightOpen)
+    function foldAgain() { more.expanded = false; placeItems() }
+    HoverHandler { id: hover; parent: bar.contentItem }
+    Timer { interval: Tokens.menuBarRehideMs; running: bar.menusFolded && !bar.inUse; onTriggered: bar.foldAgain() }
+    Connections { target: ShellState; function onActiveAppChanged() { if (bar.menusFolded) bar.foldAgain() } }
     function placeItems() {
         const rows = []
         const ids = BarOrder.order(ShellSettings.menuBarOrder, statusIds())
+        if (!dragItem) fold(ids)
         for (const id of ids)
             for (let i = 0; i < status.children.length; ++i) {
                 const c = status.children[i]
-                if (c.itemId === id && c.visible && c !== dragItem) rows.push(c)
+                if (c.itemId === id && c.wanted && !c.folded && c !== dragItem) rows.push(c)
             }
         let at = -1
         if (dragItem && !dragOut) {   // against the others' places without it, so that making room doesn't move the target
@@ -221,38 +271,39 @@ Window {
         onWidthChanged: bar.placeItems()
 
         // Settings > Menu Bar > Menu Bar Controls: unticked items are in ShellSettings.menuBarHidden
-        // other apps' menu bar extras (StatusNotifierItem), left of Shelf's own; past the limit they fold behind a chevron
+        // Everything that doesn't fit folds behind the chevron (Overflow.js); so do other apps' extras past the limit
         StatusButton {
             id: more
+            objectName: "overflowChevron"
             host: bar; itemId: "more"
             property bool expanded: false
-            visible: StatusItems.items.length > Tokens.menuBarStatusItemsMax
+            wanted: false
             implicitWidth: Tokens.menuBarStatusItemWidth
-            onClicked: expanded = !expanded
+            onClicked: { expanded = !expanded; bar.placeItems() }
             SFSymbol { anchors.centerIn: parent; name: more.expanded ? "chevron.right" : "chevron.left"; color: bar.ink; pointSize: 11 }
         }
-        Repeater {
-            model: more.visible && !more.expanded ? StatusItems.items.slice(0, Tokens.menuBarStatusItemsMax) : StatusItems.items
+        Repeater {   // other apps' menu bar extras (StatusNotifierItem), left of Shelf's own
+            model: StatusItems.items
             StatusItem { host: bar }
         }
         StatusButton {   // a screen recording is running (Cmd+Shift+5): stop it
             objectName: "stopRecording"
             host: bar; itemId: "recording"
-            visible: Recording.active
+            wanted: Recording.active
             onClicked: Recording.stop()
             SFSymbol { anchors.centerIn: parent; name: "stop.circle"; color: bar.ink; pointSize: 14 }
         }
         StatusButton {   // Focus: the glyph of the mode that is on ("Show When Active"); opens the list of modes
             objectName: "focusItem"
             host: bar; itemId: "focus"
-            visible: ShellSettings.activeFocusId !== "" && !ShellSettings.menuBarHidden.includes("focus")
+            wanted: ShellSettings.activeFocusId !== "" && !ShellSettings.menuBarHidden.includes("focus")
             active: bar.popups && ShellState.controlCenterOpen && ControlDetails.open === "focus"
             onClicked: bar.openModule("focus")
             SFSymbol { anchors.centerIn: parent; name: ShellSettings.activeFocus.icon || "moon.fill"; color: bar.ink; pointSize: 13 }
         }
         StatusButton {
             host: bar; itemId: "battery"
-            visible: (SystemStatus.hasBattery || ShellState.demo) && !ShellSettings.menuBarHidden.includes("battery")
+            wanted: (SystemStatus.hasBattery || ShellState.demo) && !ShellSettings.menuBarHidden.includes("battery")
             BatteryGlyph {
                 anchors.centerIn: parent
                 percent: SystemStatus.hasBattery ? SystemStatus.batteryPercent : 69
@@ -264,7 +315,7 @@ Window {
         }
         StatusButton {
             host: bar; itemId: "wifi"
-            visible: !ShellSettings.menuBarHidden.includes("wifi")
+            wanted: !ShellSettings.menuBarHidden.includes("wifi")
             // macOS: the Wi-Fi menu (networks + Wi-Fi Settings…) = Control Center's Wi-Fi module opened up
             active: bar.popups && ShellState.controlCenterOpen && ControlDetails.open === "wifi"
             onClicked: bar.openModule("wifi")
@@ -277,7 +328,7 @@ Window {
         }
         StatusButton {
             host: bar; itemId: "spotlight"
-            visible: !ShellSettings.menuBarHidden.includes("spotlight")
+            wanted: !ShellSettings.menuBarHidden.includes("spotlight")
             onClicked: ShellState.ToggleSpotlight()
             active: bar.popups && ShellState.spotlightOpen
             SFSymbol { anchors.centerIn: parent; name: "magnifyingglass"; color: bar.ink; pointSize: 12.5 }
@@ -293,7 +344,7 @@ Window {
         }
         StatusButton {   // Jarvis (Siri's spot): the answer card under the Spotlight pill, in Ask mode
             host: bar; itemId: "jarvis"
-            visible: !ShellSettings.menuBarHidden.includes("jarvis")
+            wanted: !ShellSettings.menuBarHidden.includes("jarvis")
             onClicked: {
                 if (Jarvis.cardOpen && ShellState.spotlightOpen) { ShellState.spotlightOpen = false; return }
                 Jarvis.openCard()

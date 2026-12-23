@@ -59,6 +59,8 @@ Window {
     readonly property bool statusMenu: menu.startsWith("status:")   // another app's menu bar extra (StatusItems)
     function rootItems(m) {
         if (m.startsWith("status:")) return StatusItems.openMenu(m.slice(7))
+        if (m.startsWith("fold:"))   // the menus that don't fit in the bar (MenuBar.qml foldTitle)
+            return JSON.parse(m.slice(5)).map((t) => ({ text: t.label, submenu: true, menu: t.menu }))
         if (m.startsWith("dbus:")) {
             const id = parseInt(m.slice(5))
             const top = AppMenu.topLevel.find((t) => t.id === id)
@@ -80,7 +82,7 @@ Window {
         return { apps: apps, docs: RecentItems.documents(n) }
     }
     function childItems(it) {
-        return !it.dbus ? (it.children || []) : statusMenu ? StatusItems.menuItems(it.id) : AppMenu.items(it.id)
+        return it.menu ? rootItems(it.menu) : !it.dbus ? (it.children || []) : statusMenu ? StatusItems.menuItems(it.id) : AppMenu.items(it.id)
     }
 
     function syncBlur() {
