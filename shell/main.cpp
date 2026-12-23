@@ -25,6 +25,7 @@
 #include <cstdio>
 
 #include "backend/appmenu.h"
+#include "backend/appinfo.h"
 #include "backend/apps.h"
 #include "backend/recentitems.h"
 #include "backend/cclayout.h"
@@ -292,7 +293,7 @@ int main(int argc, char *argv[])
     QCommandLineOption windowed(u"windowed"_s, u"Run surfaces as normal windows (development)."_s);
     QCommandLineOption grab(u"grab"_s, u"Save every surface as PNG into <dir> after 1.5 s, then exit (dev/visual tests)."_s, u"dir"_s);
     QCommandLineOption demo(u"demo"_s, u"Demo content (sample Now Playing etc.) for visual tests."_s);
-    QCommandLineOption open(u"open"_s, u"Open a surface at start: spotlight[:query] | jarvis[:question] | write:<text> | voice | apps[:category] | cc | cc-edit | nc | hud | menu:<name> | widgets-edit[:<kind>] | widgets-nc | widgets-config:<kind>."_s, u"what"_s);
+    QCommandLineOption open(u"open"_s, u"Open a surface at start: spotlight[:query] | jarvis[:question] | write:<text> | voice | apps[:category] | cc | cc-edit | nc | hud | menu:<name> | about:<app id> | widgets-edit[:<kind>] | widgets-nc | widgets-config:<kind>."_s, u"what"_s);
     QCommandLineOption dark(u"dark"_s, u"Switch to Dark Mode (the default)."_s);
     QCommandLineOption light(u"light"_s, u"Switch to Light Mode."_s);
     QCommandLineOption replace(u"replace"_s, u"Ask the running shell to quit and take over its surfaces."_s);
@@ -393,7 +394,9 @@ int main(int argc, char *argv[])
         auto *ccLayout = engine.singletonInstance<CCLayout *>(u"ShelfShell"_s, u"CCLayout"_s);
         auto *widgets = engine.singletonInstance<WidgetsModel *>(u"ShelfShell"_s, u"WidgetsModel"_s);
         auto *engineDetails = engine.singletonInstance<ControlDetails *>(u"ShelfShell"_s, u"ControlDetails"_s);
-        QTimer::singleShot(300, state, [state, what, ccLayout, widgets, engineDetails] {
+        auto *info = engine.singletonInstance<AppInfo *>(u"ShelfShell"_s, u"AppInfo"_s);
+        auto *appsModel = engine.singletonInstance<AppsModel *>(u"ShelfShell"_s, u"AppsModel"_s);
+        QTimer::singleShot(300, state, [state, what, ccLayout, widgets, engineDetails, info, appsModel] {
             if (what.startsWith(u"spotlight"_s)) state->ShowSpotlight(what.section(u':', 1));
             else if (what.startsWith(u"jarvis"_s)) state->ShowJarvis(what.section(u':', 1));
             else if (what.startsWith(u"write:"_s)) state->WriteWithJarvis(what.section(u':', 1));
@@ -404,6 +407,11 @@ int main(int argc, char *argv[])
                 if (engineDetails) engineDetails->setOpen(what.section(u':', 1));
             }
             else if (what == u"cc-edit"_s) { state->setControlCenterOpen(true); if (ccLayout) ccLayout->setEditing(true); }
+            else if (what.startsWith(u"about:"_s) && info && appsModel) {
+                const QString id = what.section(u':', 1);
+                const QVariantMap a = appsModel->windowApp(id);
+                info->show(id, appsModel->desktopFileForAppId(id), a.value(u"name"_s, id).toString(), a.value(u"icon"_s, id).toString());
+            }
             else if (what == u"nc"_s) state->setNotificationCenterOpen(true);
             else if (what == u"hud"_s) state->ShowHud(u"volume"_s, 0.62);
             else if (what.startsWith(u"apps"_s)) { state->setAppsCategory(what.section(u':', 1)); state->setAppsOpen(true); }

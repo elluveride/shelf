@@ -11,6 +11,7 @@ A new network whose psk is WRONG_PSK ("wrongpass") and the saved network "Old Ho
 fits) go to NEED_AUTH like the real daemon: the registered agent is asked (REQUEST_NEW); its answer, if it isn't
 WRONG_PSK, connects, and a refusal / no agent fails the activation.
 State for the fake nmcli (harness) is written to $NETMOCK_STATE/nm.json when NETMOCK_STATE is set.
+NETMOCK_NO_WIFI=1: a computer without Wi-Fi hardware.
 Usage: mock-nm.py [--ready FILE]
 """
 import argparse
@@ -53,7 +54,7 @@ class NetworkManager(Mock):
         self.active_seq = 0
         self.asking = None    # connection path the agent is being asked about
         self.add(BASE, {NM: {"WirelessEnabled": ("b", True), "Version": ("s", "1.58.1-mock")}}, signal=False)
-        self.add(DEV, {NM + ".Device": {"DeviceType": ("u", 2), "Interface": ("s", "wlan0"), "State": ("u", 30),
+        self.add(DEV, {NM + ".Device": {"DeviceType": ("u", 1 if os.environ.get("NETMOCK_NO_WIFI") else 2), "Interface": ("s", "wlan0"), "State": ("u", 30),
                                          "ActiveConnection": ("o", "/"), "Ip4Config": ("o", "/"),
                                          "HwAddress": ("s", "02:00:5E:10:00:01")},
                        NM + ".Device.Wireless": {"ActiveAccessPoint": ("o", "/"), "Bitrate": ("u", 0)}}, signal=False)
