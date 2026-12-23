@@ -84,6 +84,14 @@ class SessionDefaultsTest(unittest.TestCase):
             self.assertEqual(fr.refresh_kdedefaults(cfg, [lnf]), "not shelf")
             self.assertTrue(marker.exists())
 
+    def test_num_lock_on_at_login_screen_and_desktop(self):
+        self.assertEqual(lnf_defaults()[("kcminputrc", "Keyboard")]["NumLock"], "0")   # KWin: 0 = on
+        cp = configparser.RawConfigParser(interpolation=None)
+        cp.optionxform = str
+        cp.read(REPO / "session" / "sddm" / "shelf.conf", encoding="utf-8")
+        self.assertEqual(cp.get("General", "Numlock"), "on")
+        self.assertEqual(cp.get("Theme", "Current"), "shelf")
+
     def test_session_selects_the_package(self):
         # session/xdg/kdeglobals-lnf is appended to the generated /etc/xdg/shelf/kdeglobals at build time
         cp = configparser.RawConfigParser(strict=False, interpolation=None)
