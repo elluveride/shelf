@@ -646,6 +646,13 @@ void PreviewWindow::drawNextThumbnail()
     const int fits = pages->viewport()->height() / pitch + 2;
     const qreal dpr = devicePixelRatioF();
     const int from = std::max(0, first - fits), to = std::min(count, first + 2 * fits);
+    // before the drawing, which may stop halfway: scrolling without a pause must not collect pictures
+    for (auto it = pagesWithThumbs.begin(); it != pagesWithThumbs.end();) {
+        if (*it >= from - 2 * fits && *it < to + 2 * fits) { ++it; continue; }
+        if (QListWidgetItem *item = pages->item(*it))
+            for (int role : {0, 1, 2, 3}) item->setData(Qt::UserRole + role, {});
+        it = pagesWithThumbs.erase(it);
+    }
     // in sight first, then below, then above
     QList<int> order;
     for (int i = first; i < to; ++i) order.append(i);
@@ -670,12 +677,6 @@ void PreviewWindow::drawNextThumbnail()
         item->setData(Qt::UserRole + 2, look.second);
         item->setData(Qt::UserRole + 3, dpr);
         pagesWithThumbs.insert(i);
-    }
-    for (auto it = pagesWithThumbs.begin(); it != pagesWithThumbs.end();) {
-        if (*it >= from - 2 * fits && *it < to + 2 * fits) { ++it; continue; }
-        if (QListWidgetItem *item = pages->item(*it))
-            for (int role : {0, 1, 2, 3}) item->setData(Qt::UserRole + role, {});
-        it = pagesWithThumbs.erase(it);
     }
 }
 

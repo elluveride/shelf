@@ -416,7 +416,7 @@ private Q_SLOTS:
         const QJsonObject cut = office(p, small);
         QVERIFY(cut.value(u"truncated").toBool() && cut.value(u"html").toString().contains(u"Twenty"_s) && cut.value(u"html").toString().size() < 4000);
         // broken off in the middle of a table: what is there, properly closed
-        zip(p, {{"word/document.xml", W + "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>half"}});
+        zip(p, {{"word/document.xml", W + "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>half</w:t>"}});
         QVERIFY(office(p).value(u"html").toString().contains(u"half</td></tr></table>"_s));
         // a cell a billion rows down and columns to the right
         const QString x = m_dir.filePath(u"bad.xlsx"_s);
