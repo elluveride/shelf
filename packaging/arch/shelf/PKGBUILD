@@ -216,7 +216,7 @@ package_shelf-quicklook() {
 
 package_shelf-screenshot() {
   pkgdesc="Shelf Screenshot (Cmd+Shift+5 capture toolbar)"
-  depends=(shelfkit qt6-declarative kwindowsystem kwin)
+  depends=(shelfkit qt6-declarative kwindowsystem kwin layer-shell-qt)
   _install_component
   _take /usr/bin/shelf-screenshot /usr/share/applications/org.shelf.screenshot.desktop
 }

@@ -13,6 +13,8 @@ class ScreenshotSurface : public QObject
     Q_OBJECT
 public:
     using QObject::QObject;
+    // Wayland: turns the (not yet shown) window into an overlay layer surface over the active display. False elsewhere.
+    Q_INVOKABLE bool makeOverlay(QWindow *window);
     // rects: list of QRectF (window coordinates). Empty list = whole window takes input.
     Q_INVOKABLE void setInputRects(QWindow *window, const QVariantList &rects);
     // Rounded-rect blur regions; radius < 0 = capsule.

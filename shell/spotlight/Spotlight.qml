@@ -59,6 +59,7 @@ Window {
     // typed state: per-scope chips at the top of the panel (no chips once a scope is chosen: it's the pill token)
     readonly property bool showChips: typed && category === ""
     onResultsChanged: current = 0
+    HoverIntent { id: hoverIntent }
 
     // macOS 27: Spotlight zooms in from the pill with the spring while fading in, and fades out quickly; its glass
     // (drawn by shelf-glass) follows through PanelMotion. The surface stays mapped until the fade-out has finished.
@@ -75,6 +76,7 @@ Window {
         if (ShellState.spotlightOpen) opened()
     }
     function opened() {
+        hoverIntent.last = null
         pill.text = ShellState.spotlightQuery
         category = ""
         pill.field.forceActiveFocus()
@@ -337,8 +339,10 @@ Window {
                 }
                 MouseArea {
                     anchors.fill: parent
+                    id: rowMouse
                     hoverEnabled: true
-                    onEntered: sp.current = r.index
+                    onEntered: if (hoverIntent.moved(rowMouse)) sp.current = r.index
+                    onPositionChanged: if (hoverIntent.moved(rowMouse)) sp.current = r.index
                     onClicked: sp.activate(r.index)
                 }
             }

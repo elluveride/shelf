@@ -129,7 +129,18 @@ QtObject {
     property AppsView appsView: AppsView { screen: shell.mainScreen }
     property SessionDialog sessionDialog: SessionDialog { screen: shell.mainScreen }
     property ForceQuit forceQuit: ForceQuit { screen: shell.mainScreen }
-    property RegionSelector regionSelector: RegionSelector { screen: shell.mainScreen }
+    // one per screen: with a selector on the main screen only, a drag on the other display clicked through to the
+    // desktop, took the keyboard with it, and Esc no longer cancelled
+    property Instantiator regionSelectors: Instantiator {
+        model: ScreenModel
+        delegate: RegionSelector { required property string screenName; screen: shell.screenNamed(screenName) }
+    }
+    // typing goes on in the front window after Cmd+Shift+4 (KWin leaves no window active when the selectors unmap)
+    property Timer refocusTimer: Timer { interval: 50; onTriggered: WindowTracker.refocusActive() }
+    property Connections selectionDone: Connections {
+        target: Screenshots
+        function onSelectingChanged() { if (!Screenshots.selecting) shell.refocusTimer.restart() }
+    }
     property Thumbnail screenshotThumb: Thumbnail { screen: shell.mainScreen }
     property Connections screenshotKeys: Connections {
         target: ShellState

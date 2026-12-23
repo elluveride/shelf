@@ -158,7 +158,9 @@ QString ShellState::userName() const
 void ShellState::registerShortcuts()
 {
     // Cmd is physical Alt remapped to Meta by keyd (IDEA.md 5.10), so Cmd+Space arrives as Meta+Space.
-    struct S { const char *name; const char *text; QKeySequence key; std::function<void()> fn; };
+    // `typed`: the key as KWin reports it when Shift changes the symbol. KWin drops a Shift that the layout consumed for
+    // anything but letters, so Cmd+Shift+3 arrives as Meta+# (US; £ UK, § German) and never matched "Meta+Shift+3".
+    struct S { const char *name; const char *text; QKeySequence key; std::function<void()> fn; QList<QKeySequence> typed = {}; };
     const QList<S> list = {
         {"spotlight", "Spotlight (Search or Ask)", QKeySequence(Qt::META | Qt::Key_Space), [this] { ToggleSpotlight(); }},
         {"control-center", "Control Center", QKeySequence(), [this] { ToggleControlCenter(); }},
@@ -166,14 +168,16 @@ void ShellState::registerShortcuts()
         {"apps", "Apps", QKeySequence(Qt::Key_LaunchB), [this] { ToggleApps(); }},   // Launchpad key; F4 per spec is opt-in (steals F4 from apps)
         {"lock-screen", "Lock Screen", QKeySequence(Qt::META | Qt::CTRL | Qt::Key_Q), [this] { sessionAction(QStringLiteral("lock")); }},
         {"log-out", "Log Out", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Q), [this] { sessionAction(QStringLiteral("logout")); }},
-        {"screenshot-screen", "Save picture of screen", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_3), [this] { Q_EMIT screenshotRequested(3); }},
-        {"screenshot-area", "Save picture of selected area", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_4), [this] { Q_EMIT screenshotRequested(4); }},
+        {"screenshot-screen", "Save picture of screen", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_3), [this] { Q_EMIT screenshotRequested(3); },
+            {QKeySequence(Qt::META | Qt::Key_NumberSign), QKeySequence(Qt::META | Qt::Key_sterling), QKeySequence(Qt::META | Qt::Key_section)}},
+        {"screenshot-area", "Save picture of selected area", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_4), [this] { Q_EMIT screenshotRequested(4); }, {QKeySequence(Qt::META | Qt::Key_Dollar)}},
         {"screenshot-print", "Screenshot (Print key)", QKeySequence(Qt::Key_Print), [this] { Q_EMIT screenshotRequested(3); }},
         {"switcher-next", "Application Switcher", QKeySequence(Qt::META | Qt::Key_Tab), [this] { SwitcherNext(); }},
         {"switcher-prev", "Application Switcher (reverse)", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Backtab), [this] { SwitcherPrev(); }},
         // 5.3: Cmd+` walks the front app's windows; Cmd+H hides it; Opt+Cmd+H hides every other app
         {"cycle-windows", "Move focus to next window", QKeySequence(Qt::META | Qt::Key_QuoteLeft), [] { WindowTracker::create(nullptr, nullptr)->cycleAppWindows(false); }},
-        {"cycle-windows-reverse", "Move focus to previous window", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_AsciiTilde), [] { WindowTracker::create(nullptr, nullptr)->cycleAppWindows(true); }},
+        {"cycle-windows-reverse", "Move focus to previous window", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_AsciiTilde), [] { WindowTracker::create(nullptr, nullptr)->cycleAppWindows(true); },
+            {QKeySequence(Qt::META | Qt::Key_AsciiTilde)}},
         {"hide-app", "Hide the front app", QKeySequence(Qt::META | Qt::Key_H), [this] {
              if (m_switcher) { Q_EMIT switcherAppKey(QStringLiteral("h")); return; }   // Cmd+Tab, then H: that app
              auto *t = WindowTracker::create(nullptr, nullptr);
@@ -195,7 +199,7 @@ void ShellState::registerShortcuts()
         {"force-quit", "Force Quit Applications", QKeySequence(Qt::META | Qt::ALT | Qt::Key_Escape), [this] { Q_EMIT forceQuitRequested(); }},
         {"screenshot-toolbar", "Screenshot and recording options", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_5), [this] {
              Q_EMIT launchRequested(QStringLiteral("org.shelf.screenshot"));
-         }},
+         }, {QKeySequence(Qt::META | Qt::Key_Percent)}},
         {"hide-others", "Hide Others", QKeySequence(Qt::META | Qt::ALT | Qt::Key_H), [] { WindowTracker::create(nullptr, nullptr)->hideOthers(); }},
         {"volume-up", "Volume Up", QKeySequence(Qt::Key_VolumeUp), [this] { Q_EMIT mediaKey(QStringLiteral("volume-up")); }},
         {"volume-down", "Volume Down", QKeySequence(Qt::Key_VolumeDown), [this] { Q_EMIT mediaKey(QStringLiteral("volume-down")); }},
@@ -245,11 +249,15 @@ void ShellState::registerShortcuts()
         a->setObjectName(QString::fromLatin1(s.name));
         a->setProperty("componentName", QStringLiteral("shelf-shell"));
         a->setProperty("componentDisplayName", QStringLiteral("Shelf"));
-        KGlobalAccel::self()->setDefaultShortcut(a, {s.key});
-        KGlobalAccel::self()->setShortcut(a, {s.key});
+        const QList<QKeySequence> keys = QList<QKeySequence>{s.key} + s.typed;
+        KGlobalAccel::self()->setDefaultShortcut(a, keys);
+        KGlobalAccel::self()->setShortcut(a, keys);
+        // saved by a version that only knew the unshifted form: add the rest (a key the user picked is kept)
+        if (!s.typed.isEmpty() && KGlobalAccel::self()->shortcut(a) == QList<QKeySequence>{s.key})
+            KGlobalAccel::self()->setShortcut(a, keys, KGlobalAccel::NoAutoloading);
         if (shelfSession && switchKeys.contains(s.key) && KGlobalAccel::self()->shortcut(a).isEmpty()
             && KGlobalAccel::globalShortcutsByKey(s.key).isEmpty())
-            KGlobalAccel::self()->setShortcut(a, {s.key}, KGlobalAccel::NoAutoloading);
+            KGlobalAccel::self()->setShortcut(a, keys, KGlobalAccel::NoAutoloading);
         connect(a, &QAction::triggered, this, s.fn);
         if (qstrcmp(s.name, "jarvis-voice") == 0)
             m_voiceAction = a;

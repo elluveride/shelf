@@ -1,5 +1,6 @@
 # shelf-screenshot: the Cmd+Shift+5 capture toolbar (IDEA.md 5.12). Shares the capture backend with shelf-shell.
 find_package(KF6WindowSystem REQUIRED)
+find_package(LayerShellQt 6.0 REQUIRED)
 
 qt_add_executable(shelf-screenshot src/main.cpp src/surface.h src/surface.cpp
     ${CMAKE_SOURCE_DIR}/shell/backend/screenshots.h ${CMAKE_SOURCE_DIR}/shell/backend/screenshots.cpp
@@ -10,7 +11,7 @@ qt_add_qml_module(shelf-screenshot
     QML_FILES Main.qml RegionSelector.qml RegionGeometry.js
 )
 target_include_directories(shelf-screenshot PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
-target_link_libraries(shelf-screenshot PRIVATE Qt6::Quick Qt6::DBus shelfkit KF6::WindowSystem)
+target_link_libraries(shelf-screenshot PRIVATE Qt6::Quick Qt6::DBus shelfkit KF6::WindowSystem LayerShellQt::Interface)
 # libshelfkit exports PROTECTED symbols (Qt reduce-relocations); consumers must not use direct extern access
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(shelf-screenshot PRIVATE -mno-direct-extern-access)

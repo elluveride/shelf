@@ -32,7 +32,7 @@ qt_add_qml_module(shelf-shell
         backend/filesearch.h backend/filesearch.cpp
         backend/controldetails.h backend/controldetails.cpp
     QML_FILES
-        Main.qml PanelMotion.qml
+        Main.qml PanelMotion.qml HoverIntent.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
         desktop/ClockWidget.qml desktop/SystemWidget.qml desktop/RemoveBadge.qml desktop/WidgetGallery.qml
         desktop/BatteriesWidget.qml desktop/NotesWidget.qml desktop/PhotosWidget.qml desktop/WeatherGlyph.qml

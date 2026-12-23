@@ -13,8 +13,13 @@ Window {
     title: qsTr("Screenshot")
     color: "transparent"
     flags: Qt.FramelessWindowHint
-    visible: true
-    visibility: Window.FullScreen
+    visible: false
+    // An overlay layer surface: as a full-screen app window it got a Space of its own (Mission Control's full-screen
+    // Spaces), so Cmd+Shift+5 slid every window away and captured the empty desktop. Offscreen (tests): full screen.
+    Component.onCompleted: {
+        if (typeof ScreenshotSurface !== "undefined" && ScreenshotSurface.makeOverlay(win)) visible = true
+        else showFullScreen()
+    }
     width: Screen.width
     height: Screen.height
 

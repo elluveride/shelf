@@ -36,6 +36,7 @@ Window {
     // Cmd go up; the panel itself only fades in once Cmd+Tab has been held for switcherShowDelay. A quick tap switches
     // to the previous app with no panel flashing, like macOS. On release it vanishes at once (no fade, no zoom).
     property bool revealed: false
+    HoverIntent { id: hoverIntent }
     Timer {
         id: revealDelay
         interval: Tokens.switcherShowDelay
@@ -50,6 +51,7 @@ Window {
                 LayerShell.setKeyboard(sw, open ? "exclusive" : "none")
             }
             if (open) {
+                hoverIntent.last = null
                 motion.push()   // glass at the current (closed) opacity before the surface maps
                 keys.forceActiveFocus()
                 release.start()
@@ -171,8 +173,10 @@ Window {
                 }
                 MouseArea {
                     x: selection.x; y: selection.y; width: selection.width; height: selection.height
+                    id: rowMouse
                     hoverEnabled: true
-                    onEntered: ShellState.switcherIndex = cell.index
+                    onEntered: if (hoverIntent.moved(rowMouse)) ShellState.switcherIndex = cell.index
+                    onPositionChanged: if (hoverIntent.moved(rowMouse)) ShellState.switcherIndex = cell.index
                     onClicked: { ShellState.switcherIndex = cell.index; ShellState.SwitcherCommit() }
                 }
             }

@@ -31,6 +31,7 @@ Window {
         Keys.onSpacePressed: if (!sel.dragging) Screenshots.captureWindowUnderCursor()
     }
     MouseArea {
+        id: mouse
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.CrossCursor
@@ -53,6 +54,7 @@ Window {
     }
     // size readout next to the pointer
     Rectangle {
+        visible: mouse.containsMouse || sel.dragging   // only on the display the pointer is on
         x: sel.cur.x + 12; y: sel.cur.y + 12
         width: readout.implicitWidth + 10; height: readout.implicitHeight + 4
         radius: 4
