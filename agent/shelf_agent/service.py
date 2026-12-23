@@ -11,6 +11,9 @@ Methods
     AskWithFiles(s conversation_id, s text, as paths) -> s   Finder's Ask Jarvis: the files' contents go along as
                                                             data and mark the conversation as holding outside content
     AskSpoken(s conversation_id, s text) -> s               like Ask; the answer is also spoken (TTS) if available
+    AskWithScreen(s conversation_id, s text, s window_json, ay picture) -> s    like Ask, with the front window {app, appId,
+                                                            title, pid} and its PNG/JPEG (screen.py); without the setting
+                                                            the window is ignored. Notice kind "screen" says what was used
     Rewrite(s mode, s text) -> s conversation_id            Write with Jarvis (rewrite|proofread|summarize|friendly|
                                                             professional|concise); the result streams as Delta
     ListConversations() -> s                                JSON [{id, title, kind, updated, pinned, tainted, snippet, busy}]
@@ -21,6 +24,7 @@ Methods
     GetMcpStatus() -> s / ReloadMcp() -> s                  JSON [{name, transport, readOnly, enabled, state, error, tools}]
     GetVoiceStatus() -> s                                   JSON {available, stt, tts, recorder, hint, ttsHint, speaks}
     StartListening(s conversation_id) -> b / StopListening(b submit) -> b    push-to-talk
+    StopListeningWithScreen(s window_json, ay picture) -> b  submit, with the front window as in AskWithScreen
     GetUsage() -> s                                         JSON {month, requests, *_tokens, cost_usd, cap_usd, over_cap}
     GetStatus() -> s                                        JSON {enabled, has_key, model, over_cap, cap_usd, spent_usd,
                                                             auth_mode (apiKey|claude), auth_setting (auto|claude|apiKey),
@@ -45,6 +49,15 @@ from dbus_next.aio import MessageBus
 from dbus_next.service import ServiceInterface, method, signal
 
 from . import DBUS_INTERFACE, DBUS_NAME, DBUS_PATH
+from .screen import Window
+
+
+def parse_window(info: str, picture: bytes) -> Window | None:
+    try:
+        d = json.loads(info)
+    except ValueError:
+        return None
+    return Window.parse(d, picture) if isinstance(d, dict) else None
 
 
 class AgentInterface(ServiceInterface):
@@ -106,6 +119,10 @@ class AgentInterface(ServiceInterface):
         return self.engine.start_ask(conversation_id, text, speak=True)
 
     @method()
+    def AskWithScreen(self, conversation_id: "s", text: "s", window: "s", picture: "ay") -> "s":  # noqa: F821
+        return self.engine.start_ask(conversation_id, text, window=parse_window(window, picture))
+
+    @method()
     def Rewrite(self, mode: "s", text: "s") -> "s":  # noqa: F821
         return self.engine.start_rewrite(mode, text)
 
@@ -160,10 +177,18 @@ class AgentInterface(ServiceInterface):
 
     @method()
     def StopListening(self, submit: "b") -> "b":  # noqa: F821
+        return self._stop_listening(submit)
+
+    @method()
+    def StopListeningWithScreen(self, window: "s", picture: "ay") -> "b":  # noqa: F821
+        return self._stop_listening(True, parse_window(window, picture))
+
+    def _stop_listening(self, submit, window=None) -> bool:
         if self.engine.recorder is None:
             return False
+
         async def stop():
-            cid = await self.engine.stop_listening(submit)
+            cid = await self.engine.stop_listening(submit, window)
             if cid:
                 self.ConversationStarted(cid, "voice")
         asyncio.ensure_future(stop())
@@ -231,6 +256,8 @@ async def serve(make_engine) -> int:
         return 1
     print(f"shelf-agent: serving {DBUS_NAME} at {DBUS_PATH}", flush=True)
     asyncio.ensure_future(iface._refresh_status())
+    if iface.engine.load_settings().screenAwareness:
+        asyncio.ensure_future(iface.engine.screen.prepare())
     try:
         await bus.wait_for_disconnect()
     finally:

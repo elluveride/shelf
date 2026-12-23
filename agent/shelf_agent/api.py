@@ -33,8 +33,13 @@ class ApiError(Exception):
             return "Jarvis is being rate limited by Anthropic. Try again in a moment."
         if self.status in (529,) or self.kind == "overloaded_error":
             return "Anthropic's servers are busy. Try again in a moment."
+        if self.kind == "timeout":
+            return "Claude stopped answering, so Jarvis stopped waiting. Try again."
+        if self.kind == "cut":
+            return "The connection dropped before the answer was complete. Try again."
         if self.status == 0:
-            return f"Jarvis couldn't reach Anthropic ({self}). Check your internet connection."
+            return ("Jarvis can't reach Claude. Check your internet connection, then try again. Timers, volume and "
+                    "opening apps still work.")
         return f"Anthropic API error {self.status}: {self}"
 
 
@@ -145,10 +150,12 @@ class Accumulator:
 
 
 class MessagesClient:
-    def __init__(self, base_url: str = DEFAULT_BASE, timeout: float = 600.0, retries: int = 2,
-                 retry_delay: float = 1.0):
+    def __init__(self, base_url: str = DEFAULT_BASE, timeout: float = 120.0, retries: int = 2,
+                 retry_delay: float = 1.0, connect_timeout: float = 15.0):
+        """timeout: the longest silence while an answer streams (the API sends pings in between)."""
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        self.connect_timeout = connect_timeout
         self.retries = retries
         self.retry_delay = retry_delay
 
@@ -182,11 +189,14 @@ class MessagesClient:
                     pass
             try:
                 if u.scheme == "https":
-                    conn = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=self.timeout,
+                    conn = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=self.connect_timeout,
                                                        context=ssl.create_default_context())
                 else:
-                    conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=self.timeout)
+                    conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=self.connect_timeout)
                 state["conn"] = conn
+                conn.connect()
+                conn.sock.settimeout(self.timeout)
+                state["connected"] = True
                 conn.request("POST", (u.path or "") + "/v1/messages", body=payload, headers={
                     "x-api-key": api_key, "anthropic-version": API_VERSION, "content-type": "application/json",
                     "accept": "text/event-stream"})
@@ -199,6 +209,7 @@ class MessagesClient:
                         err = {"message": raw[:300] or resp.reason}
                     put(("error", ApiError(err.get("message", resp.reason), resp.status, err.get("type", ""))))
                     return
+                state["answering"] = True
                 parser = SSEParser()
                 while True:
                     line = resp.readline()
@@ -215,7 +226,9 @@ class MessagesClient:
                 if state["cancelled"]:
                     put(("end", None))
                 else:
-                    put(("error", ApiError(str(e) or e.__class__.__name__, 0)))
+                    late = isinstance(e, TimeoutError) and state.get("connected")
+                    kind = "timeout" if late else "cut" if state.get("answering") else ""
+                    put(("error", ApiError(str(e) or e.__class__.__name__, 0, kind)))
             finally:
                 try:
                     if state["conn"]:
@@ -277,5 +290,5 @@ class MessagesClient:
                     pass
         msg = acc.result()
         if msg.stop_reason is None:
-            raise ApiError("the response stream ended early", 0)
+            raise ApiError("the response stream ended early", 0, "cut")
         return msg

@@ -194,7 +194,7 @@ class Client(unittest.TestCase):
     def test_unreachable(self):
         with self.assertRaises(ApiError) as cm:
             run(MessagesClient("http://127.0.0.1:9", retries=0).stream("k", {"messages": []}))
-        self.assertIn("couldn't reach", cm.exception.user_message())
+        self.assertIn("can't reach Claude", cm.exception.user_message())
 
     def test_cancel_stops_the_stream(self):
         from shelf_agent.api import Cancelled

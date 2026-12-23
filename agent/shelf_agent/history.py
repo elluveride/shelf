@@ -54,7 +54,7 @@ class HistoryStore:
             "kind=excluded.kind, updated=excluded.updated, pinned=excluded.pinned, tainted=excluded.tainted, "
             "messages=excluded.messages, transcript=excluded.transcript, claude_session=excluded.claude_session",
             (conv.id, conv.title, conv.kind, conv.created, conv.updated, int(conv.pinned), int(conv.tainted),
-             json.dumps(conv.messages), json.dumps(conv.transcript), getattr(conv, "claude_session", "") or ""))
+             json.dumps(conv.saved_messages()), json.dumps(conv.transcript), getattr(conv, "claude_session", "") or ""))
 
     def load(self, cid: str) -> dict | None:
         r = self.db.execute("SELECT id, title, kind, created, updated, pinned, tainted, messages, transcript, "

@@ -9,9 +9,11 @@ System Settings > Jarvis configures it (`apps/settings/src/jarvissettings.*`).
 Jarvis can run on the owner's Claude Pro/Max plan instead of a paid API key, through the official Claude Code CLI
 (Anthropic: "Use the Claude Agent SDK with your Claude plan", support.claude.com/en/articles/15036540: `claude -p`
 and Agent SDK use draw from the plan's limits). The daemon never reads or stores Claude credentials; `claude` owns the
-login. Setup: install Claude Code (`curl -fsSL https://claude.ai/install.sh | bash`, code.claude.com/docs/en/setup, or
-the AUR package `claude-code`), then System Settings > Jarvis > Claude Account > Sign In… (opens Terminal on
-`claude auth login`; the browser sign-in is yours). Status comes from `claude auth status` (JSON, exit 0 = signed in).
+login. Setup: System Settings > Jarvis shows two steps, Install… (Terminal runs Anthropic's installer, `curl -fsSL
+https://claude.ai/install.sh | bash`, after a sheet that shows the command; the AUR package `claude-code` works too) and
+Sign In… (Terminal runs `claude auth login`; the browser sign-in is yours). Each step reports how it ended: cancelled,
+closed, failed, too old (Update… runs `claude update`). Status comes from `claude --version` (at least 2.1.257, the version that
+brought `--system-prompt-snapshot`) and `claude auth status` (JSON, exit 0 = signed in).
 
 `authMode` in agent.json: `auto` (default: the API key if one is saved, else the Claude account), `claude`, `apiKey`;
 `claudePath` pins the binary (otherwise PATH, then `~/.local/bin/claude`), `claudeModel` overrides the model.
@@ -33,6 +35,41 @@ the CLI's environment so it can't override the plan login. Tests: `tests/fake_cl
 stream-json + MCP protocol), `tests/test_claude.py`, the task suite in both modes (`test_tasks.ClaudeTaskSuite`),
 `e2e_dbus.py --claude`; harness: `JARVIS_BACKEND=claude` in `tools/dev/jarvis-wrap.sh`.
 
+## When Claude can't answer
+Every failure ends the turn with one or two sentences: what happened and what to do next. Messages that name "Settings >
+Jarvis" get a link to it in the card. Nothing waits forever (`claude_cli.py`: `START_TIMEOUT` 45 s for the first line, `STALL_TIMEOUT`
+150 s of silence while no tool or confirmation sheet is open; API mode: 15 s to connect, 120 s of silence).
+
+| What | How it's noticed | What it says |
+|---|---|---|
+| Not installed / too old / won't start | no binary; unknown option or version; exit 126, 127 | Settings > Jarvis, with the matching button |
+| Not signed in, login expired | `authentication_failed`, "/login" | Sign In… |
+| Plan limit | `rate_limit` + `rate_limit_event` | when it resets, and what still works |
+| Offline | 3 `system/api_retry` events without an HTTP status, or a connection error | check the internet connection |
+| Servers busy | `overloaded`, 5xx | the CLI's retries run ("Claude is busy, trying again"), then: try again in a minute |
+| Hanging | the timeouts above; the process group is killed | try again |
+| Killed | exit by signal | try again |
+
+`FAKE_CLAUDE_FAIL` in `tests/fake_claude.py` plays each of them; `tests/test_failures.py`.
+
+## Screen awareness (off by default)
+`"screenAwareness": true` in agent.json (System Settings > Jarvis > Screen). Only then, and only when a question is asked from
+Spotlight, the menu bar or by voice, the shell takes one picture of the front window (KWin ScreenShot2.CaptureWindow, at most
+1568 px) and calls `AskWithScreen` / `StopListeningWithScreen`. `shelf_agent/screen.py` reads the window's text through AT-SPI and
+decides what goes along; the table at its top is the policy. In short: nothing when the screen is locked, for password managers, or
+when the window can't be checked; text without a picture when a password field is showing. The card says what was
+shared before anything is sent. Questions from the Jarvis app and Write with Jarvis never include a window.
+
+- Picture and text stay in memory. `history.sqlite3` gets a note instead, and they are dropped when the turn ends, so a follow-up
+  brings the window as it is then. Jarvis' answer is kept like any other and may describe what it saw.
+- What a window shows is outside content: actions proposed after it always need the sheet.
+- Claude account mode: the picture goes to `claude -p` on stdin as a base64 block, and that turn runs with
+  `--no-session-persistence` so the CLI keeps no transcript. Such a turn can't be resumed; the next one starts a new session with the
+  conversation so far as text. Whether the real CLI writes anything else (debug logs) was not checked.
+- Accessibility: apps only describe their windows while `org.a11y.Status.IsEnabled` is on. The daemon turns it on at login and Settings
+  when the switch is flipped, only with this feature. Apps that were already running may need a restart; until then nothing is shared.
+- A password field an app doesn't expose as one (a custom drawn field, a picture of one, a terminal) can't be recognized.
+
 ## Giving it a key
 System Settings > Jarvis > Use an API key instead > paste > Save. The key goes to the Secret Service (KWallet) via
 `secret-tool` and nowhere else; the daemon looks it up per request. Same thing by hand:
@@ -40,7 +77,7 @@ System Settings > Jarvis > Use an API key instead > paste > Save. The key goes t
     secret-tool store --label "Jarvis (Anthropic API key)" application shelf-agent type anthropic-api-key
 
 `~/.config/shelf/agent.json` holds `enabled`, `monthlyCapUsd`, `personality`, `webSearch`, `memory`, `historyDays`,
-`mcpServers` and `voice`; a key written there is ignored. Usage/spend: `~/.local/share/shelf/agent/usage.sqlite3`;
+`mcpServers`, `screenAwareness` and `voice`; a key written there is ignored. Usage/spend: `~/.local/share/shelf/agent/usage.sqlite3`;
 prices in `shelf_agent/pricing.py` (one table).
 
 ## Memory and history
@@ -99,5 +136,5 @@ Harness helpers: `JARVIS_AGENT_JSON='{...}'` seeds the scenario's agent.json (fa
 (SHOT_PRE_CMD) seeds memories; `--open voice` holds Opt+Space; `--open write:<text>` opens Write with Jarvis.
 
 ## Not built yet
-Wake word (openWakeWord), screen awareness, polkit for root actions, Ask Jarvis on selected text/images in other apps'
+Wake word (docs/wake-word.md: what it would take), polkit for root actions, Ask Jarvis on selected text/images in other apps'
 context menus (only Finder files so far), Replace-in-place for Write with Jarvis (it copies the result instead).
