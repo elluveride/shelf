@@ -45,6 +45,7 @@ qt_add_qml_module(shelf-shell
         backend/launcherentries.h backend/launcherentries.cpp
         backend/desktopfiles.h backend/desktopfiles.cpp
         backend/surfacememory.h backend/surfacememory.cpp
+        backend/wallpaperprovider.h backend/wallpaperprovider.cpp
         backend/minuteclock.h backend/minuteclock.cpp
         backend/clockhands.h backend/clockhands.cpp
         backend/glasslink.h backend/glasslink.cpp

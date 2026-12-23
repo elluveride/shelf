@@ -45,7 +45,7 @@ Window {
     Image {
         id: wp
         anchors.fill: parent
-        source: desk.wallpaper
+        source: desk.wallpaper.toString() !== "" ? "image://wallpaper/" + encodeURIComponent(desk.wallpaper.toString()) : ""
         fillMode: Image.PreserveAspectCrop
         sourceSize: Qt.size(desk.width * Screen.devicePixelRatio, desk.height * Screen.devicePixelRatio)
         asynchronous: true

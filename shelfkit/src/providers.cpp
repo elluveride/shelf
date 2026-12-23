@@ -322,6 +322,8 @@ QImage AppIconProvider::requestImage(const QString &id, QSize *size, const QSize
         img = genericAppIcon(out, dark);
     if (img.size() != out)
         img = img.scaled(out, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    // the format Qt Quick shares: of anything else it keeps a converted copy for as long as the icon is shown
+    img.convertTo(QImage::Format_ARGB32_Premultiplied);
     {
         QMutexLocker lock(&mutex);
         cache.insert(key, new QImage(img), std::max<qsizetype>(1, img.sizeInBytes() / 1024));

@@ -46,6 +46,7 @@
 #include "backend/windowthumbs.h"
 #include "backend/statusitems.h"
 #include "backend/surfacememory.h"
+#include "backend/wallpaperprovider.h"
 #include "providers.h"
 
 using namespace Qt::StringLiterals;
@@ -462,6 +463,7 @@ int main(int argc, char *argv[])
     new AppMenuRegistrar(&app);
     QQmlApplicationEngine engine;
     ShelfKit::registerImageProviders(&engine);
+    engine.addImageProvider(u"wallpaper"_s, new WallpaperProvider);
     engine.addImageProvider(u"windowthumb"_s, new WindowThumbProvider);   // Dock minimized-window tiles
     engine.addImageProvider(u"statusitem"_s, new StatusItemIconProvider);   // other apps' menu bar extras
     auto *cfg = new LayerConfigurator(p.isSet(windowed), &app);
