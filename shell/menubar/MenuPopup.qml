@@ -198,7 +198,7 @@ Window {
         const level = panels.length - 1
         if (level < 0) return
         const items = panels[level].items
-        for (let n = 0, i = panels[level].current; n < items.length; ++n) {
+        for (let n = 0, i = panels[level].current < 0 && d < 0 ? 0 : panels[level].current; n < items.length; ++n) {   // Up first: the last item
             i = (i + d + items.length) % items.length
             if (!items[i].separator && !items[i].disabled && !items[i].search) { setCurrent(level, i); return }
         }

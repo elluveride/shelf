@@ -2,7 +2,8 @@
 """Keyboard access to the menu bar (Ctrl+F2), Option in the Dock's menu, the clock options and Services, with real keys in the
 nested KWin:
   export UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<dir>
-  SHOT_APP_CMD='python3 tools/dev/menu-keys.py dark' SHOT_APP_WAIT=180 SHOT_APP_EXITS=1 tools/dev/kwin-shot.sh build OUT dark-run-menukeys"""
+  SHOT_APP_CMD='python3 tools/dev/menu-keys.py dark' SHOT_APP_WAIT=180 SHOT_APP_EXITS=1 tools/dev/kwin-shot.sh build OUT dark-run-menukeys-switcher
+("switcher" in the name: only a Shelf session takes Ctrl+F2 off KWin's Switch to Desktop 2)"""
 import configparser
 import json
 import os
@@ -39,11 +40,12 @@ def alive(p):
     return p.poll() is None
 
 
-BAR, PANEL = (0, 0, 520, 28), (0, 34, 520, 330)
+DOCKMENU = (440, H - 240, 626, H - 84)
+BAR, PANEL = (0, 0, 520, 28), (0, 34, 425, 330)
 time.sleep(5)
 ui.hold_pointer()
-app = subprocess.Popen([f"{ui.BUILD}/bin/shelf-textedit"], start_new_session=True)
-ui.window("textedit", 20)
+app = subprocess.Popen([f"{ui.BUILD}/bin/shelf-terminal"], start_new_session=True)
+ui.window("org.shelf.terminal", 20)
 time.sleep(2)
 idle = shot("menu-0-idle")
 chord(CTRL, F2)
@@ -65,41 +67,47 @@ ui.check("Escape closes it", differs(idle, closed, PANEL) < 200 and differs(idle
 chord(CTRL, F2)
 chord(CTRL, F2)
 ui.check("Ctrl+F2 twice gives the keyboard back", differs(idle, shot("menu-6-back"), BAR) < 100)
-ui.check("the app is active again", "textedit" in ui.active_window().lower() or "untitled" in ui.active_window().lower(), ui.active_window())
+ui.check("the app is active again", "org.shelf.terminal" in ui.active_window(), ui.active_window())
 
-# Services: nothing selected, then with text selected in TextEdit
+# Services: nothing selected, then with text selected
 def services(name):
     chord(CTRL, F2)
     ui.key(RIGHT)
     ui.key(ui.DOWN, 0.6)
-    ui.type_text("s")
+    ui.type_text("s")   # Settings...
+    ui.type_text("s")   # Services
     ui.key(ui.RETURN, 0.8)
     return shot(name)
 
 
 services("services-1-none")
 ui.key(ui.ESC, 0.8)
-ui.type_text("Golden Gate Bridge")
+text = subprocess.Popen(["/usr/lib/qt6/bin/qml", f"{ui.HERE}/text-window.qml"], start_new_session=True)
+x, y, w, h = ui.window("Text window", 15)
+ui.click(x + w / 2, y + h / 2)
 chord(CTRL, 30)   # select all
-chord(ui.META, 30)
 services("services-2-text")
 ui.key(ui.ESC, 0.8)
+os.killpg(text.pid, 15)
+time.sleep(1)
 
 # Dock menu, Option held
-subprocess.run(["true"])
-ui.shell("DockMenu", "org.shelf.textedit")
+ui.shell("DockMenu", "org.shelf.terminal")
 time.sleep(1)
 plain = shot("dock-1-plain")
 hold = subprocess.Popen([f"{ui.BUILD}/bin/shelf-fakeinput", "keydown", str(ALT), "wait", "2500", "keyup", str(ALT)])
 time.sleep(1.4)
 option = shot("dock-2-option")
-ui.check("Option changes the Dock menu", differs(plain, option, (0, H - 420, W, H - 90)) > 200, differs(plain, option, (0, H - 420, W, H - 90)))
+ui.check("Option changes the Dock menu", differs(plain, option, DOCKMENU) > 200, differs(plain, option, DOCKMENU))
 hold.wait()
 time.sleep(0.6)
-ui.check("...only while held", differs(plain, shot("dock-3-released"), (0, H - 420, W, H - 90)) < 100)
-ui.check("TextEdit still runs", alive(app))
+back = differs(plain, shot("dock-3-released"), DOCKMENU)
+ui.check("...only while held", back < 200, back)   # the text comes back with other antialiasing
+ui.check("Terminal still runs", alive(app))
 # Force Quit from the keyboard: last item, Option held
-ui.pointer("key", UP, "wait", 200, "keydown", ALT, "wait", 200, "key", ui.RETURN, "wait", 300, "keyup", ALT)
+ui.key(UP)
+shot("dock-4-up")
+ui.pointer("keydown", ALT, "wait", 200, "key", ui.RETURN, "wait", 300, "keyup", ALT)
 for _ in range(20):
     if not alive(app):
         break

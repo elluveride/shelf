@@ -8,6 +8,10 @@ import sys
 with open(os.path.join(os.environ["NETMOCK_STATE"], "nm.json"), encoding="utf-8") as f:
     s = json.load(f)
 a = " ".join(sys.argv[1:])
+if a.startswith("radio wifi o"):   # on/off: noted for the tests
+    with open(os.path.join(os.environ["NETMOCK_STATE"], "nmcli.log"), "a", encoding="utf-8") as f:
+        f.write(a + "\n")
+    sys.exit()
 if "radio wifi" in a:
     print("enabled" if s.get("enabled", True) else "disabled")
 elif "TYPE,STATE,CONNECTION" in a:

@@ -39,7 +39,7 @@ def conf():
 
 def cc(want=True):
     global opened
-    shown = bool(ui.kwin_js('for (const w of workspace.windowList()) if (!w.deleted && !w.hidden && w.resourceClass.includes("shelf") && w.caption === "shelf-cc") { print("yes"); break }'))
+    shown = bool(ui.kwin_js('for (const w of workspace.windowList()) if (!w.deleted && !w.hidden && w.resourceClass.includes("shelf") && w.layer >= 5 && w.frameGeometry.y === 28 && w.frameGeometry.width === ' + str(W) + ' && w.frameGeometry.height > 600) { print("yes"); break }'))
     if shown != want:
         ui.shell("ToggleControlCenter")
         time.sleep(0.9)
@@ -75,15 +75,14 @@ def differs(a, b, box):
 
 time.sleep(6)
 ui.hold_pointer()
-app = subprocess.Popen([f"{ui.BUILD}/bin/shelf-textedit"], start_new_session=True)
-ui.window("textedit", 20)
+app = subprocess.Popen([f"{ui.BUILD}/bin/shelf-terminal"], start_new_session=True)
+ui.window("org.shelf.terminal", 20)
 time.sleep(2)
 cc()
 before = ui.capture("cc-all")
 
 tap("wifi", -48)
-ui.check("wifi: the switch reaches NetworkManager", any("Enable" in c["member"] or "WirelessEnabled" in json.dumps(c["body"]) for c in ui.mock_calls("Set") + ui.mock_calls("Enable")) or
-         "off" in subprocess.run(["nmcli", "radio", "wifi"], capture_output=True, text=True).stdout.replace("disabled", "off"))
+ui.check("wifi: the switch reaches NetworkManager", "radio wifi off" in open(os.environ["NETMOCK_STATE"] + "/nmcli.log").read())
 tap("wifi", 30)
 shown = ui.capture("cc-wifi-detail")
 ui.check("wifi: the label opens the networks", differs(before, shown, (int(X0), Y0 + 160, W - 15, Y0 + 500)) > 3000)
@@ -91,8 +90,9 @@ ui.key(ui.ESC)
 tap("bluetooth", -48)
 ui.check("bluetooth: the switch reaches BlueZ", bool(ui.mock_calls("Set", "org.bluez")), len(ui.mock_calls("Set", "org.bluez")))
 tap("focus", -48)
-ui.check("focus", "dnd" in conf())
+ui.check("focus", "doNotDisturb=true" in conf())
 tap("focus", -48)
+ui.check("focus again", "doNotDisturb=true" not in conf())
 for i, key in (("darkmode", "mode=light"), ("hidedock", "utohide=true")):
     tap(i)
     ui.check(i, key in conf())
@@ -119,9 +119,9 @@ if "'available': <true>" in night:
 else:
     ui.check("nightshift: dimmed, writes nothing without a display that can", "Mode=Constant" not in kwinrc, night[:200])
 
-front = ui.window("textedit")
+front = ui.window("org.shelf.terminal")
 tap("tilewindows", settle=2)
-now = ui.window("textedit")
+now = ui.window("org.shelf.terminal")
 ui.check("tilewindows: the front window goes to one half", now != front and abs(now[2] - W / 2) < 30, (front, now))
 tap("missioncontrol", settle=2)
 ui.check("missioncontrol", "org.shelf.missioncontrol" in subprocess.run(["gdbus", "call", "--session", "--dest", "org.kde.KWin", "--object-path", "/Effects", "--method",
