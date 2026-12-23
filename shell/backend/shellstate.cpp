@@ -201,6 +201,13 @@ void ShellState::registerShortcuts()
              Q_EMIT launchRequested(QStringLiteral("org.shelf.screenshot"));
          }, {QKeySequence(Qt::META | Qt::Key_Percent)}},
         {"hide-others", "Hide Others", QKeySequence(Qt::META | Qt::ALT | Qt::Key_H), [] { WindowTracker::create(nullptr, nullptr)->hideOthers(); }},
+        // Tiling (IDEA.md 5.3): PC keyboards have no Globe key, so Ctrl+Opt+arrows; two in a row make a quarter. KWin's own
+        // Meta+arrows can't be typed (keyd sends Cmd+arrows as Home/End).
+        {"tile-left", "Tile window to the left", QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Left), [this] { kwinShortcut(QStringLiteral("Window Quick Tile Left")); }},
+        {"tile-right", "Tile window to the right", QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Right), [this] { kwinShortcut(QStringLiteral("Window Quick Tile Right")); }},
+        {"tile-top", "Tile window to the top", QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Up), [this] { kwinShortcut(QStringLiteral("Window Quick Tile Top")); }},
+        {"tile-bottom", "Tile window to the bottom", QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Down), [this] { kwinShortcut(QStringLiteral("Window Quick Tile Bottom")); }},
+        {"tile-fill", "Fill the screen with the window", QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Return), [this] { kwinShortcut(QStringLiteral("Window Maximize")); }},
         {"volume-up", "Volume Up", QKeySequence(Qt::Key_VolumeUp), [this] { Q_EMIT mediaKey(QStringLiteral("volume-up")); }},
         {"volume-down", "Volume Down", QKeySequence(Qt::Key_VolumeDown), [this] { Q_EMIT mediaKey(QStringLiteral("volume-down")); }},
         {"volume-mute", "Mute", QKeySequence(Qt::Key_VolumeMute), [this] { Q_EMIT mediaKey(QStringLiteral("volume-mute")); }},
@@ -306,6 +313,45 @@ void ShellState::sendKeys(const QString &chord)
     QTimer::singleShot(int(shelf::tokens::menuKeys_delayMs), this, [chord] {
         if (!sender->send(chord))
             qWarning("sendKeys: KWin offers no fake input; %s not sent", qPrintable(chord));
+    });
+}
+
+void ShellState::trashFiles(const QStringList &urls)
+{
+    bool any = false;
+    for (const QString &u : urls) {
+        const QString file = QUrl(u).toLocalFile();
+        if (file.isEmpty())
+            continue;
+        if (QFile::moveToTrash(file))
+            any = true;
+        else
+            qWarning("could not move %s to the Trash", qPrintable(file));
+    }
+    if (any)
+        playSound(QStringLiteral("trash"));
+}
+
+void ShellState::setKeyboardApp(const QString &appId)
+{
+    // only the session's own shell: keyd is system-wide, so a nested or test shell would change the live keyboard
+    static const bool live = AppsModel::runsAsShellService();
+    if (!live || m_keydAppsMissing || appId == m_keyboardApp)
+        return;
+    m_keyboardApp = appId;
+    const QString name = QStringLiteral("org.shelf.KeydApps1");
+    auto m = QDBusMessage::createMethodCall(name, QStringLiteral("/KeydApps1"), name, QStringLiteral("SetActiveApp"));
+    m << appId;
+    auto *w = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(m), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
+        w->deleteLater();
+        if (!w->isError())
+            return;
+        qWarning("per-app Cmd keys are off (shelf-keyd-appd: %s)", qPrintable(w->error().message()));
+        // shelf-keyd isn't installed, or keyd isn't running: don't ask on every app switch forever
+        if (w->error().type() == QDBusError::ServiceUnknown || ++m_keydAppsErrors >= 3)
+            m_keydAppsMissing = true;
+        m_keyboardApp = QStringLiteral("?");
     });
 }
 

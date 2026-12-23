@@ -57,6 +57,9 @@ install(DIRECTORY kwin/effects/missioncontrol/package/ DESTINATION ${KDE_INSTALL
 # its token object (the effect can't import ShelfKit) sits next to its QML
 install(FILES ${SHELF_GEN_DIR}/kwin/missioncontrol/MCTokens.qml
         DESTINATION ${KDE_INSTALL_DATADIR}/kwin/effects/org.shelf.missioncontrol/contents/ui)
+# The drag-to-edge tile preview (session/xdg/kwinrc [Outline] QmlPath), with the same token object beside it
+install(FILES kwin/outline/outline.qml ${SHELF_GEN_DIR}/kwin/missioncontrol/MCTokens.qml
+        DESTINATION ${KDE_INSTALL_DATADIR}/kwin/outline/shelf)
 add_subdirectory(apps/terminal)
 add_subdirectory(apps/settings)
 add_subdirectory(apps/finder)
@@ -72,6 +75,7 @@ add_subdirectory(apps/jarvis)
 add_subdirectory(portal)
 add_subdirectory(apps/polkit-agent)
 add_subdirectory(apps/net-agent)
+add_subdirectory(keyd)
 add_subdirectory(session)
 add_subdirectory(themes)
 add_subdirectory(tools)
@@ -112,6 +116,8 @@ find_program(NODE_EXECUTABLE node)
 if(NODE_EXECUTABLE)
     add_test(NAME spotlight-calculator COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/tests/calculator.test.mjs)
     add_test(NAME spotlight-conversions COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/tests/conversions.test.mjs)
+    add_test(NAME desktop-layout COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/tests/desktop-layout.test.mjs)
+    add_test(NAME spotlight-actions COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/tests/spotlight-actions.test.mjs)
     add_test(NAME screenshot-region-geometry COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/apps/screenshot/tests/region-geometry.test.mjs)
 endif()
 

@@ -20,6 +20,7 @@ struct Notification {
     int urgency = 1;      // 0 low, 1 normal, 2 critical
     int timeoutMs = -1;   // -1 server default, 0 never
     bool resident = false;
+    QString replyPlaceholder;   // the inline-reply field's hint ("Message")
     bool banner = true;   // currently shown as a banner
     bool keepInCenter = true;   // Settings > Notifications > app: "Show in Notification Center"
     bool preview = true;        // per-app "Show previews" (body shown)
@@ -47,7 +48,7 @@ class NotificationsModel : public QAbstractListModel
 
 public:
     enum Role { IdRole = Qt::UserRole + 1, AppNameRole, AppIconRole, SummaryRole, BodyRole, ActionsRole, ImageRole,
-                UrgencyRole, BannerRole, TimeRole, PreviewRole, GroupKeyRole };
+                UrgencyRole, BannerRole, TimeRole, PreviewRole, GroupKeyRole, ReplyPlaceholderRole };
     explicit NotificationsModel(QObject *parent = nullptr);
     // tests: exportOnBus=false never touches the session bus
     NotificationsModel(bool exportOnBus, QObject *parent);
@@ -81,6 +82,8 @@ public:
     // invoke() without the close: true when the notification should go now (not resident). Notification Center
     // runs the action at once and dismisses the card after its slide-out.
     Q_INVOKABLE bool trigger(uint id, const QString &action);
+    // the text typed into the card after its "inline-reply" action; returns like trigger()
+    Q_INVOKABLE bool reply(uint id, const QString &text);
     QVariantList groups() const;
     Q_INVOKABLE void clearGroup(const QString &key);
     Q_INVOKABLE void setGroupExpanded(const QString &key, bool expanded);
@@ -96,6 +99,7 @@ Q_SIGNALS:
     void groupsChanged();
     void notificationClosed(uint id, uint reason);
     void actionInvoked(uint id, const QString &actionKey);
+    void replied(uint id, const QString &text);
     // A banner wants a sound: a Shelf sound id ("notification") or an absolute file from the sound-file hint
     void soundRequested(const QString &idOrFile);
 

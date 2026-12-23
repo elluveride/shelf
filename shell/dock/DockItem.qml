@@ -166,7 +166,7 @@ Item {
         name: it.app.icon
         size: it.size
         maxSize: it.maxSize
-        opacity: it.dragging ? 0 : ma.pressed ? 0.7 : 1   // the Dock draws a ghost while dragging
+        opacity: it.dragging ? 0 : ma.pressed || extras.dropHover ? 0.7 : 1   // the Dock draws a ghost while dragging
         transform: Translate { x: it.outX * it.lift; y: it.outY * it.lift }
         SequentialAnimation {   // one hop; DockItem.nextHop() plays the next one
             id: hop
@@ -174,6 +174,13 @@ Item {
             MotionAnimation { target: it; property: "lift"; to: 0; duration: it.hopSpec[1]; curve: "ballisticDown" }
             onFinished: it.nextHop()
         }
+    }
+    DockExtras {   // badge, progress, dropped files
+        id: extras
+        item: it
+        z: 1
+        opacity: it.dragging ? 0 : 1
+        transform: Translate { x: it.outX * it.lift; y: it.outY * it.lift }
     }
     Rectangle {   // running indicator (Settings > Desktop & Dock > Show indicators for open applications)
         visible: it.isRunning && ShellSettings.dockIndicators && it.window === null

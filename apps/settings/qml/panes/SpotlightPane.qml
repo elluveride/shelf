@@ -33,6 +33,9 @@ Column {
                 { id: "apps", label: qsTr("Applications"), icon: "app.store", tint: "blue" },
                 { id: "calculator", label: qsTr("Calculator & Conversions"), icon: "calculator", tint: "grey" },
                 { id: "files", label: qsTr("Documents & Folders"), icon: "folder", tint: "blue" },
+                { id: "settings", label: qsTr("System Settings"), icon: "gearshape", tint: "grey" },
+                { id: "actions", label: qsTr("Actions"), icon: "square.stack.3d.up", tint: "indigo" },
+                { id: "clipboard", label: qsTr("Clipboard"), icon: "doc.on.clipboard", tint: "grey" },
                 { id: "web", label: qsTr("Search the Web"), icon: "globe", tint: "blue" },
                 { id: "jarvis", label: qsTr("Ask Jarvis"), icon: "jarvis", tint: "indigo" }
             ]

@@ -29,7 +29,7 @@ export QML_IMPORT_PATH=$(dirname "$(find "$OUT/prefix" -type d -name ShelfKit | 
 export LD_LIBRARY_PATH="$OUT/prefix/lib:${LD_LIBRARY_PATH:-}"
 export XDG_CONFIG_HOME="$OUT/config" XDG_RUNTIME_DIR="$OUT/runtime" LANG=C.UTF-8
 unset WAYLAND_DISPLAY DISPLAY
-printf '[Plugins]\nblurEnabled=false\nshelf-glassEnabled=true\norg.shelf.missioncontrolEnabled=true\noverviewEnabled=false\n\n[org.kde.kdecoration2]\nlibrary=org.shelf.decoration\ntheme=\n' > "$OUT/config/kwinrc"
+printf '[Plugins]\nblurEnabled=false\nshelf-glassEnabled=true\norg.shelf.missioncontrolEnabled=true\noverviewEnabled=false\n\n[org.kde.kdecoration2]\nlibrary=org.shelf.decoration\ntheme=\n\n[Outline]\nQmlPath=kwin/outline/shelf/outline.qml\n' > "$OUT/config/kwinrc"
 # shell settings start clean every run (pins/toggles from one scenario must not leak into the next);
 # SHOT_SHELLCONF="[Dock]\nmagnification=true" seeds ~/.config/shelf/shell.conf
 rm -rf "$OUT/config/shelf"; mkdir -p "$OUT/config/shelf"
@@ -41,6 +41,14 @@ rm -rf "$OUT/config/shelf"; mkdir -p "$OUT/config/shelf"
 # Apple menu > Recent Items reads/writes files under OUT, never the developer's real launch history or
 # recently-used.xbel; SHOT_RECENT=1 seeds a demo history (tools/dev/shot-recent.sh)
 mkdir -p "$OUT/data"
+# ~/Desktop is OUT/desktop: shots never show or change the developer's files; SHOT_DESKTOP=1 puts a few there
+mkdir -p "$OUT/desktop"
+printf 'XDG_DESKTOP_DIR="%s"\n' "$OUT/desktop" > "$OUT/config/user-dirs.dirs"
+if [ "${SHOT_DESKTOP:-0}" = 1 ]; then
+  mkdir -p "$OUT/desktop/Track Season"
+  echo "6 x 800" > "$OUT/desktop/Workout.txt"; echo x > "$OUT/desktop/Physics Lab Report Final Draft.pdf"
+  python3 -c "from PIL import Image; Image.radial_gradient('L').resize((640, 400)).save('$OUT/desktop/Screenshot 2026-12-23 at 9.41.00 AM.png')"
+fi
 export SHELF_RECENT_HISTORY="$OUT/data/recent-apps.json" SHELF_RECENT_XBEL="$OUT/data/recently-used.xbel"
 [ "${SHOT_RECENT:-0}" = 1 ] && bash "$(dirname "$0")/shot-recent.sh" "$OUT/data"
 # Like a Shelf session: the installed /etc/xdg/shelf defaults (kwinrc, kdeglobals = ShelfDark) are in XDG_CONFIG_DIRS

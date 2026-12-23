@@ -4,6 +4,8 @@ import ShelfKit
 import ShelfShell
 import "Calculator.js" as Calc
 import "Conversions.js" as Conv
+import "Actions.js" as Actions
+import "SettingsPanes.js" as SettingsPanes
 
 // Spotlight, "Search or Ask" (IDEA.md 5.4), Golden Gate layout (SPEC-spotlight-apps.md 1): a near-black search
 // pill and, 11pt below it, a separate medium-tint results panel (r36) that is only there when it has content.
@@ -37,15 +39,23 @@ Window {
     readonly property var off: ShellSettings.spotlightDisabled
     readonly property var results: {
         if (asking) return []
+        if (category === "actions") return actionRows(query, 40)
+        if (category === "clipboard") return clipboardRows(query, 40)
         if (!typed) return category ? [] : scopes
         const out = []
         if (category === "" && calc !== null && !off.includes("calculator")) out.push({ kind: "calc", name: Calc.format(calc), detail: "Calculator \u00b7 " + query.trim() + " =" })
         if (category === "" && conversion && !off.includes("calculator"))
             out.push({ kind: "calc", name: conversion.text, detail: conversion.detail })
         if ((category === "" || category === "apps") && !off.includes("apps"))
-            for (const a of AppsModel.search(query, category === "apps" ? 12 : 6))
+            for (const a of AppsModel.search(query, category === "apps" ? 12 : 6, RecentItems.applications(Tokens.spotlightUsageDepth)))
                 out.push({ kind: "app", name: a.name, icon: a.icon, appId: a.appId,
                            detail: ["Application", a.category, a.comment].filter((s) => !!s).join(" \u00b7 ") })
+        if (category === "") {
+            if (!off.includes("settings"))
+                for (const s of Actions.settings(query, SettingsPanes.panes, SettingsPanes.subpanes, 3))
+                    out.push({ kind: "setting", name: s.name, id: s.id, icon: "system-settings", detail: "System Settings" })
+            if (query.trim().length > 1) for (const a of actionRows(query, 3)) out.push(a)
+        }
         // Baloo file hits answer an older query for a moment while typing: only show the ones for this text
         if ((category === "" || category === "files") && !off.includes("files") && FileSearch.query === query.trim())
             for (const f of FileSearch.results)
@@ -55,6 +65,22 @@ Window {
         if (category === "" && !off.includes("jarvis"))
             out.push({ kind: "ask", name: query.trim(), detail: "Ask Jarvis" })
         return out
+    }
+    function actionRows(q, limit) {
+        const out = []
+        if (off.includes("actions")) return out
+        for (const a of SystemActions.search(q)) out.push({ kind: "action", name: a.name, id: a.id, symbol: a.symbol, detail: a.detail })
+        // the front app's own menu commands (macOS 26), below the system's
+        if (q.trim().length > 1)
+            for (const m of AppMenu.searchAll(q)) out.push({ kind: "menu", name: m.text, id: m.id, symbol: "app.connected",
+                                                             detail: ShellState.activeApp + " \u00b7 " + m.path })
+        return out.slice(0, limit)
+    }
+    function clipboardRows(q, limit) {
+        if (ClipboardHistory.revision < 0 || off.includes("clipboard")) return []   // (reads revision: re-run on new copies)
+        if (q.trim() === "" && ClipboardHistory.search("", 1).length === 0)
+            return [{ kind: "note", name: qsTr("Nothing copied yet"), symbol: "doc.on.clipboard", detail: qsTr("Text, links, files and images you copy appear here for 8 hours") }]
+        return ClipboardHistory.search(q, limit).map((c) => ({ kind: "clip", name: c.name, id: c.id, symbol: c.symbol, detail: c.detail }))
     }
     // typed state: per-scope chips at the top of the panel (no chips once a scope is chosen: it's the pill token)
     readonly property bool showChips: typed && category === ""
@@ -103,15 +129,29 @@ Window {
 
     function activate(i) {
         const r = results[i]
-        if (!r) return
+        if (!r || r.kind === "note") return
         if (r.kind === "category") { category = r.cat; return }
         if (r.kind === "app") AppsModel.launch(r.appId)
         else if (r.kind === "calc") { clip.text = r.name; clip.selectAll(); clip.copy() }
         else if (r.kind === "file") FileSearch.open(r.url)
         else if (r.kind === "web") Qt.openUrlExternally("https://www.google.com/search?q=" + encodeURIComponent(r.name))   // Safari's default engine
+        else if (r.kind === "setting") AppsModel.launch("org.shelf.settings", ["--pane", r.id])
+        else if (r.kind === "clip") ClipboardHistory.use(r.id)
+        else if (r.kind === "menu") AppMenu.activate(r.id)
+        else if (r.kind === "action") { ShellState.spotlightOpen = false; SystemActions.run(r.id); return }
         else if (r.kind === "ask") { askJarvis(r.name); return }
         ShellState.spotlightOpen = false
     }
+
+    // Cmd+C with nothing selected in the pill: the selected result (macOS)
+    function copyResult(r) {
+        if (!r) return
+        if (r.kind === "clip") { ClipboardHistory.use(r.id); return }
+        const text = r.kind === "file" ? decodeURIComponent(r.url.replace(/^file:\/\//, "")) : r.kind === "category" ? "" : r.name
+        if (text === "") return
+        clip.text = text; clip.selectAll(); clip.copy()
+    }
+    function selectRow(i) { current = i; list.positionViewAtIndex(i, ListView.Contain) }
 
     property real cardHeight: 0
     MotionAnimation { id: cardGrow; target: sp; property: "cardHeight"; role: "panel" }
@@ -146,10 +186,14 @@ Window {
         // centred: pill top at topFraction of the screen height, the panel grows downward from it
         y: Math.round(sp.height * Tokens.spotlightTopFraction)
         token: { const m = { apps: "Applications", files: "Files", actions: "Actions", clipboard: "Clipboard" }; return m[sp.category] || "" }
-        trailing: "mic"   // TODO(M5 voice): the mic starts whisper.cpp dictation into Ask mode (IDEA.md 7.2)
+        trailing: "mic"
+        // the mic is a tap of Opt+Space: Jarvis listens in the voice pill, the answer comes back here (IDEA.md 7.2)
+        onMicClicked: { ShellState.spotlightOpen = false; Jarvis.voicePress(); Jarvis.voiceRelease() }
         glyph: sp.asking ? "jarvis" : ""
         placeholder: !sp.asking ? qsTr("Search or Ask") : Jarvis.phase === "idle" ? qsTr("Ask Jarvis") : qsTr("Ask a follow-up")
         onKeyPressed: (e) => {
+            // Cmd reaches the pill as Ctrl for the keys keyd's cmd layer rewrites (C, 1, 2, Return, arrows as Home/End)
+            const cmd = e.modifiers & (Qt.MetaModifier | Qt.ControlModifier)
             if (sp.asking) {
                 if (e.key === Qt.Key_Escape) {
                     if (pill.text) pill.text = ""
@@ -174,9 +218,15 @@ Window {
                 else if (sp.category) sp.category = ""
                 else ShellState.spotlightOpen = false
                 e.accepted = true
+            } else if (cmd && (e.key === Qt.Key_Up || e.key === Qt.Key_Home)) {
+                sp.selectRow(Actions.sectionStep(sp.results, sp.current, -1)); e.accepted = true
+            } else if (cmd && (e.key === Qt.Key_Down || e.key === Qt.Key_End)) {
+                sp.selectRow(Actions.sectionStep(sp.results, sp.current, 1)); e.accepted = true
+            } else if (cmd && e.key === Qt.Key_C && pill.field.selectedText === "") {
+                sp.copyResult(sp.results[sp.current]); e.accepted = true
             } else if (e.key === Qt.Key_Up) { sp.current = Math.max(0, sp.current - 1); e.accepted = true }
             else if (e.key === Qt.Key_Down) { sp.current = Math.min(sp.results.length - 1, sp.current + 1); e.accepted = true }
-            else if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && (e.modifiers & Qt.MetaModifier)
+            else if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && cmd
                      && sp.results[sp.current] && sp.results[sp.current].kind === "file") {   // Cmd+Return: Show in Finder
                 FileSearch.reveal(sp.results[sp.current].url)
                 ShellState.spotlightOpen = false
@@ -184,7 +234,7 @@ Window {
             }
             else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { sp.activate(sp.current); e.accepted = true }
             else if (e.key === Qt.Key_Backspace && !pill.text && sp.category) { sp.category = ""; e.accepted = true }
-            else if ((e.modifiers & Qt.MetaModifier) && e.key >= Qt.Key_1 && e.key <= Qt.Key_4) {
+            else if (cmd && e.key >= Qt.Key_1 && e.key <= Qt.Key_4) {
                 sp.category = ["apps", "files", "actions", "clipboard"][e.key - Qt.Key_1]
                 e.accepted = true
             }
@@ -280,8 +330,8 @@ Window {
                     width: Tokens.spotlightRowIconArt; height: width
                     AppIcon {
                         anchors.centerIn: parent
-                        visible: r.modelData.kind === "app"
-                        name: r.modelData.kind === "app" ? r.modelData.icon : ""
+                        visible: r.modelData.kind === "app" || r.modelData.kind === "setting"
+                        name: visible ? r.modelData.icon : ""
                         size: Tokens.spotlightRowIcon
                     }
                     Loader {   // files: folder icon, image thumbnail or document sheet, as Finder draws them
@@ -297,7 +347,7 @@ Window {
                     }
                     SFSymbol {
                         anchors.centerIn: parent
-                        visible: r.modelData.kind === "category" || r.modelData.kind === "ask" || r.modelData.kind === "web"
+                        visible: r.modelData.kind === "ask" || r.modelData.kind === "web" || !!r.modelData.symbol
                         name: r.modelData.kind === "ask" ? "jarvis" : r.modelData.kind === "web" ? "globe" : (r.modelData.symbol || "")
                         color: r.modelData.kind === "ask" ? "white" : sp.ink2
                         pointSize: r.modelData.kind === "ask" ? Tokens.spotlightAskGlyphSize : Tokens.spotlightRowGlyphSize

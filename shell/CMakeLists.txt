@@ -1,6 +1,10 @@
 find_package(LayerShellQt 6.0 REQUIRED)
 
 qt_add_executable(shelf-shell main.cpp)
+find_package(KF6GuiAddons REQUIRED)   # KSystemClipboard: Spotlight's clipboard history
+set_source_files_properties(spotlight/SystemActions.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+# System Settings' pane table, for Spotlight's results (one source: the Settings app's own)
+set_source_files_properties(../apps/settings/qml/Panes.js PROPERTIES QT_RESOURCE_ALIAS spotlight/SettingsPanes.js)
 qt_add_qml_module(shelf-shell
     URI ShelfShell
     VERSION 1.0
@@ -33,18 +37,23 @@ qt_add_qml_module(shelf-shell
         backend/controldetails.h backend/controldetails.cpp
         backend/wifijoin.h backend/wifijoin.cpp
         backend/bluetooth.h backend/bluetooth.cpp
+        backend/clipboardhistory.h backend/clipboardhistory.cpp
+        backend/statusitems.h backend/statusitems.cpp
+        backend/launcherentries.h backend/launcherentries.cpp
+        backend/desktopfiles.h backend/desktopfiles.cpp
     QML_FILES
         Main.qml PanelMotion.qml HoverIntent.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
         desktop/ClockWidget.qml desktop/SystemWidget.qml desktop/RemoveBadge.qml desktop/WidgetGallery.qml
         desktop/BatteriesWidget.qml desktop/NotesWidget.qml desktop/PhotosWidget.qml desktop/WeatherGlyph.qml
         desktop/WidgetEditor.qml desktop/AnalogClock.qml desktop/WorldClockWidget.qml desktop/NowPlayingWidget.qml
-        desktop/Widgets.js
-        menubar/MenuBar.qml menubar/MenuTitle.qml menubar/StatusButton.qml menubar/BatteryGlyph.qml
+        desktop/Widgets.js desktop/DesktopIcons.qml desktop/DesktopLayout.js
+        menubar/MenuBar.qml menubar/MenuTitle.qml menubar/StatusButton.qml menubar/StatusItem.qml menubar/BatteryGlyph.qml
         menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js
-        dock/Dock.qml dock/DockItem.qml dock/FileIcon.qml dock/DocIcon.qml dock/StackPile.qml dock/StackPopup.qml dock/DockSeparator.qml
+        dock/Dock.qml dock/DockItem.qml dock/FileIcon.qml dock/DocIcon.qml dock/StackPile.qml dock/StackPopup.qml dock/DockSeparator.qml dock/DockExtras.qml
         spotlight/Spotlight.qml spotlight/SearchPill.qml spotlight/GlassPanel.qml spotlight/Calculator.js
         spotlight/Conversions.js spotlight/AnswerCard.qml spotlight/SiriRim.qml
+        spotlight/Actions.js spotlight/SystemActions.qml ../apps/settings/qml/Panes.js
         voice/VoicePill.qml jarvis/WritePanel.qml
         controlcenter/ControlCenter.qml controlcenter/CCTile.qml controlcenter/CCWide.qml
         controlcenter/CCCircle.qml controlcenter/CCSlider.qml controlcenter/NowPlaying.qml
@@ -60,6 +69,7 @@ qt_add_qml_module(shelf-shell
 # --demo Weather data (a recorded Open-Meteo response; WeatherService::useDemoData)
 set_source_files_properties(tests/data/open-meteo-forecast-phoenix.json PROPERTIES QT_RESOURCE_ALIAS weather-demo.json)
 qt_add_resources(shelf-shell weather_demo PREFIX /shelf FILES tests/data/open-meteo-forecast-phoenix.json)
+target_link_libraries(shelf-shell PRIVATE KF6::GuiAddons)
 enable_language(C)   # wayland-scanner's private-code is C
 find_package(Qt6 REQUIRED COMPONENTS WaylandClient WaylandClientPrivate)
 find_package(PlasmaWaylandProtocols REQUIRED)
@@ -108,6 +118,18 @@ if(BUILD_TESTING)
     add_dependencies(tst_filesearch shelf_tokens)
     target_link_libraries(tst_filesearch PRIVATE Qt6::Test Qt6::Qml)
     add_test(NAME shell-filesearch COMMAND tst_filesearch)
+    add_executable(tst_clipboardhistory tests/tst_clipboardhistory.cpp backend/clipboardhistory.cpp)
+    target_include_directories(tst_clipboardhistory PRIVATE backend ${SHELF_GEN_DIR}/cpp)
+    add_dependencies(tst_clipboardhistory shelf_tokens)
+    set_target_properties(tst_clipboardhistory PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_clipboardhistory PRIVATE Qt6::Test Qt6::Qml Qt6::Gui KF6::GuiAddons)
+    add_test(NAME shell-clipboardhistory COMMAND tst_clipboardhistory)
+    set_tests_properties(shell-clipboardhistory PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_executable(tst_desktopfiles tests/tst_desktopfiles.cpp backend/desktopfiles.cpp)
+    target_include_directories(tst_desktopfiles PRIVATE backend)
+    set_target_properties(tst_desktopfiles PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_desktopfiles PRIVATE Qt6::Test Qt6::Qml Qt6::DBus)
+    add_test(NAME shell-desktopfiles COMMAND tst_desktopfiles)
     add_executable(tst_brightness tests/tst_brightness.cpp backend/brightness.cpp)
     target_include_directories(tst_brightness PRIVATE backend)
     set_target_properties(tst_brightness PROPERTIES AUTOMOC ON)
@@ -195,6 +217,16 @@ if(BUILD_TESTING)
     find_program(DBUS_RUN_SESSION dbus-run-session)
     if(DBUS_RUN_SESSION)
         add_test(NAME shell-nowplaying COMMAND ${DBUS_RUN_SESSION} -- env SHELF_PRIVATE_BUS=1 $<TARGET_FILE:tst_nowplaying>)
+    endif()
+    add_executable(tst_statusitems tests/tst_statusitems.cpp backend/statusitems.cpp backend/launcherentries.cpp backend/appmenu.cpp
+                   backend/menukind.cpp)
+    target_include_directories(tst_statusitems PRIVATE backend)
+    set_target_properties(tst_statusitems PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_statusitems PRIVATE Qt6::Test Qt6::Qml Qt6::Quick Qt6::DBus)
+    target_compile_definitions(tst_statusitems PRIVATE SHELF_FAKE_ITEM="${CMAKE_CURRENT_SOURCE_DIR}/tests/fake-statusitem.py")
+    if(DBUS_RUN_SESSION)
+        add_test(NAME shell-statusitems COMMAND ${DBUS_RUN_SESSION} -- env SHELF_PRIVATE_BUS=1 QT_QPA_PLATFORM=offscreen
+                 $<TARGET_FILE:tst_statusitems>)
     endif()
     target_include_directories(tst_apps PRIVATE backend)
     set_target_properties(tst_apps PROPERTIES AUTOMOC ON)

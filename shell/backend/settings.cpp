@@ -546,6 +546,8 @@ QStringList ShellSettings::playerArguments(const QString &player, const QString 
 }
 
 // ---------------------------------------------------------------- Dock
+bool ShellSettings::desktopItems() const { return m_s.value(QStringLiteral("Desktop/showItems"), true).toBool(); }
+void ShellSettings::setDesktopItems(bool on) { put(QStringLiteral("Desktop/showItems"), on); }
 bool ShellSettings::dockIndicators() const { return m_s.value(QStringLiteral("Dock/indicators"), true).toBool(); }
 void ShellSettings::setDockIndicators(bool on) { put(QStringLiteral("Dock/indicators"), on); }
 bool ShellSettings::dockLaunchAnimation() const { return m_s.value(QStringLiteral("Dock/launchAnimation"), true).toBool(); }

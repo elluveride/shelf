@@ -32,6 +32,8 @@ QtObject {
     property Binding dndBinding: Binding {
         target: NotificationsModel; property: "doNotDisturb"; value: ShellSettings.doNotDisturbActive
     }
+    // Settings > Spotlight > Clipboard off: nothing is kept
+    property Binding clipboardBinding: Binding { target: ClipboardHistory; property: "enabled"; value: !ShellSettings.spotlightDisabled.includes("clipboard") }
     property Binding glassBinding: Binding {
         target: Tokens; property: "glassOpacity"; when: ShellSettings.glassOpacity >= 0
         value: ShellSettings.glassOpacity
@@ -44,6 +46,10 @@ QtObject {
         value: WindowTracker.activeAppId === "" ? "Finder"
                : (shell.frontApp.name || shell.prettyAppId(WindowTracker.activeAppId))
     }
+    // The app the keyboard types into, for the per-app Cmd keys: Shelf's own keyboard surfaces use the plain layout.
+    readonly property string keyboardApp: ShellState.spotlightOpen || ShellState.appsOpen || ShellState.controlCenterOpen
+        || ShellState.notificationCenterOpen || ShellState.openMenu !== "" ? "" : WindowTracker.activeAppId
+    onKeyboardAppChanged: ShellState.setKeyboardApp(keyboardApp)
     function prettyAppId(id) {
         const last = id.split(".").pop()
         return last.charAt(0).toUpperCase() + last.slice(1)

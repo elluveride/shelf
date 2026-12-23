@@ -26,6 +26,25 @@ private Q_SLOTS:
         QCOMPARE(AppsModel::execArgs(exec), args);
     }
 
+    void filesOnADockTile()
+    {
+        using L = QList<QStringList>;
+        const QStringList two{QStringLiteral("file:///tmp/a%20b.txt"), QStringLiteral("file:///tmp/c.txt")};
+        const auto q = [](std::initializer_list<const char *> l) { QStringList o; for (auto *c : l) o << QString::fromLatin1(c); return o; };
+        QCOMPARE(AppsModel::execWithFiles(QStringLiteral("gimp %F"), two), (L{q({"gimp", "/tmp/a b.txt", "/tmp/c.txt"})}));
+        QCOMPARE(AppsModel::execWithFiles(QStringLiteral("ff %U --x"), two), (L{q({"ff", "file:///tmp/a%20b.txt", "file:///tmp/c.txt", "--x"})}));
+        QCOMPARE(AppsModel::execWithFiles(QStringLiteral("view --file=%f"), two), (L{q({"view", "--file=/tmp/a b.txt"}), q({"view", "--file=/tmp/c.txt"})}));
+        QCOMPARE(AppsModel::execWithFiles(QStringLiteral("plain %i"), {two[1]}), (L{q({"plain", "/tmp/c.txt"})}));
+        QVERIFY(AppsModel::execWithFiles(QStringLiteral("x %f"), {}).isEmpty());
+    }
+    void usageNeverBeatsABetterMatch()
+    {
+        QCOMPARE(AppsModel::usageBoost(-1), 0);
+        QVERIFY(AppsModel::usageBoost(0) > AppsModel::usageBoost(5));
+        QVERIFY(AppsModel::usageBoost(19) > 0);
+        QVERIFY(AppsModel::usageBoost(0) < 100);   // the match bands are 100+ apart
+    }
+
     void parseDesktop()
     {
         QTemporaryDir dir;

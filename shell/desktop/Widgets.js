@@ -36,19 +36,19 @@ function contextItems(uid, size, sizes, place, editName, at) {
     return items
 }
 
-// Finder's desktop (wallpaper) menu; only Edit Widgets… and Change Wallpaper… do something in Shelf so far.
-function desktopItems() {
+// Finder's desktop (wallpaper) menu. sortBy = how ~/Desktop is sorted, "" when its items aren't shown.
+function desktopItems(sortBy) {
+    var off = !sortBy
+    var sorts = [["name", "Name"], ["kind", "Kind"], ["added", "Date Added"], ["modified", "Date Modified"], ["created", "Date Created"]]
     return [
-        { text: "New Folder", disabled: true },
+        { text: "New Folder", action: "desk:newfolder", disabled: off },
         { separator: true },
-        { text: "Get Info", disabled: true },
-        { separator: true },
-        { text: "Change Wallpaper\u2026", action: "launch:org.shelf.settings" },
+        { text: "Change Wallpaper\u2026", action: "settings:wallpaper" },
         { text: "Edit Widgets\u2026", action: "widgets-edit:desktop" },
         { separator: true },
         { text: "Use Stacks", disabled: true },
-        { text: "Sort By", disabled: true },
-        { text: "Clean Up", disabled: true },
+        { text: "Sort By", submenu: true, disabled: off, children: sorts.map(function (s) {
+            return { text: s[1], checked: sortBy === s[0], action: "desk:sort:" + s[0] } }) },
         { text: "Show View Options", disabled: true }
     ]
 }

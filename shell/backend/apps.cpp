@@ -225,13 +225,18 @@ int AppsModel::score(const AppEntry &e, const QString &q)
     return 0;
 }
 
-QVariantList AppsModel::search(const QString &query, int limit) const
+int AppsModel::usageBoost(qsizetype i)
+{
+    return i < 0 ? 0 : std::max(10, 90 - 8 * int(i));
+}
+
+QVariantList AppsModel::search(const QString &query, int limit, const QStringList &recent) const
 {
     const QString q = query.trimmed().toLower();
     QList<QPair<int, const AppEntry *>> hits;
     for (const AppEntry &e : m_apps)
         if (int s = score(e, q); s > 0)
-            hits.append({s, &e});
+            hits.append({s + usageBoost(recent.indexOf(e.id)), &e});
     std::stable_sort(hits.begin(), hits.end(), [](auto &a, auto &b) { return a.first > b.first; });
     QVariantList out;
     for (const auto &[s, e] : hits) {
@@ -354,6 +359,69 @@ bool AppsModel::launch(const QString &id, const QStringList &extraArgs)
         QStringList args = execArgs(e.exec);
         if (!args.isEmpty())
             args += extraArgs;
+        return launchEntry(e, args);
+    }
+    return false;
+}
+
+QList<QStringList> AppsModel::execWithFiles(const QString &exec, const QStringList &urls)
+{
+    // hide the file codes from execArgs, which drops every field code
+    QString marked = exec;
+    for (const QChar c : {u'f', u'F', u'u', u'U'})
+        marked.replace(QStringLiteral("%") + c, QChar(1) + QString(c));
+    const QStringList args = execArgs(marked);
+    if (args.isEmpty() || urls.isEmpty())
+        return {};
+    const auto shown = [](const QString &url, QChar code) {
+        const QUrl u(url);
+        return code.toLower() == u'f' && u.isLocalFile() ? u.toLocalFile() : url;
+    };
+    int at = -1;
+    qsizetype pos = -1;
+    for (int i = 0; i < args.size() && at < 0; ++i)
+        if (pos = args[i].indexOf(QChar(1)); pos >= 0 && pos + 1 < args[i].size())
+            at = i;
+    if (at < 0) {   // the entry takes no files: hand them over anyway, as most programs accept paths
+        QStringList all = args;
+        for (const QString &u : urls)
+            all << shown(u, u'F');
+        return {all};
+    }
+    const QChar code = args[at][pos + 1];
+    QList<QStringList> runs;
+    if (code.isUpper() && args[at].size() == 2) {   // %F / %U: every file in one run
+        QStringList run = args.mid(0, at);
+        for (const QString &u : urls)
+            run << shown(u, code);
+        runs << run + args.mid(at + 1);
+    } else {   // %f / %u: one run per file
+        for (const QString &u : urls) {
+            QStringList run = args;
+            run[at].replace(pos, 2, shown(u, code));
+            runs << run;
+        }
+    }
+    return runs;
+}
+
+bool AppsModel::openFiles(const QString &id, const QStringList &urls)
+{
+    for (const AppEntry &e : std::as_const(m_apps)) {
+        if (e.id != id)
+            continue;
+        bool ok = false;
+        for (const QStringList &args : execWithFiles(e.exec, urls))
+            ok = launchEntry(e, args) || ok;
+        return ok;
+    }
+    return false;
+}
+
+bool AppsModel::launchEntry(const AppEntry &e, QStringList args)
+{
+    const QString id = e.id;
+    {
         if (args.isEmpty())
             return false;
         if (!hasExecutable(args.first())) {
@@ -387,7 +455,6 @@ bool AppsModel::launch(const QString &id, const QStringList &extraArgs)
         QTimer::singleShot(500, this, [go] { go({}); });   // no answer from the compositor: launch anyway
         return true;
     }
-    return false;
 }
 
 static QString autostartDir()
@@ -467,7 +534,7 @@ QProcessEnvironment AppsModel::launchEnvironment(const QProcessEnvironment &base
 
 // Only the session's shell unit (shelf-shell.service, shelf-shell-dev.service): test shells on a private bus have no
 // user manager to ask.
-static bool runsAsShellService()
+bool AppsModel::runsAsShellService()
 {
     QFile f(QStringLiteral("/proc/self/cgroup"));
     return f.open(QIODevice::ReadOnly) && f.readAll().contains("/shelf-shell");

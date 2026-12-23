@@ -22,6 +22,7 @@ public:
     {
         connect(m, &NotificationsModel::notificationClosed, this, &NotificationsAdaptor::NotificationClosed);
         connect(m, &NotificationsModel::actionInvoked, this, &NotificationsAdaptor::ActionInvoked);
+        connect(m, &NotificationsModel::replied, this, &NotificationsAdaptor::NotificationReplied);
     }
 
 public Q_SLOTS:
@@ -47,6 +48,7 @@ public Q_SLOTS:
 Q_SIGNALS:
     void NotificationClosed(uint id, uint reason);
     void ActionInvoked(uint id, const QString &action_key);
+    void NotificationReplied(uint id, const QString &text);   // KDE's inline-reply extension
 
 private:
     NotificationsModel *m_model;
@@ -150,6 +152,7 @@ uint NotificationsModel::notify(const QString &appName, uint replacesId, const Q
     n.actions = actions;
     n.urgency = hints.value(QStringLiteral("urgency"), 1).toInt();
     n.resident = hints.value(QStringLiteral("resident")).toBool();
+    n.replyPlaceholder = hints.value(QStringLiteral("x-kde-reply-placeholder-text")).toString();
     n.timeoutMs = expireTimeout;
     n.image = imageFromHints(n.id, hints);
     n.time = QDateTime::currentDateTime();
@@ -278,6 +281,16 @@ void NotificationsModel::invoke(uint id, const QString &action)
         close(id, 2);
 }
 
+bool NotificationsModel::reply(uint id, const QString &text)
+{
+    const int i = indexOf(id);
+    if (i < 0 || text.trimmed().isEmpty())
+        return false;
+    const bool resident = m_items[i].resident;
+    Q_EMIT replied(id, text);
+    return !resident;
+}
+
 bool NotificationsModel::trigger(uint id, const QString &action)
 {
     const int i = indexOf(id);
@@ -302,7 +315,7 @@ QVariantMap NotificationsModel::itemMap(const Notification &n) const
             {QStringLiteral("appIcon"), n.appIcon}, {QStringLiteral("summary"), n.summary},
             {QStringLiteral("body"), n.body}, {QStringLiteral("actions"), data(ix, ActionsRole)},
             {QStringLiteral("image"), n.image}, {QStringLiteral("time"), n.time}, {QStringLiteral("banner"), n.banner},
-            {QStringLiteral("preview"), n.preview}};
+            {QStringLiteral("preview"), n.preview}, {QStringLiteral("replyPlaceholder"), n.replyPlaceholder}};
 }
 
 QVariantList NotificationsModel::groups() const
@@ -403,6 +416,7 @@ QVariant NotificationsModel::data(const QModelIndex &index, int role) const
     case BannerRole: return n.banner;
     case TimeRole: return n.time;
     case PreviewRole: return n.preview;
+    case ReplyPlaceholderRole: return n.replyPlaceholder;
     case GroupKeyRole: return n.groupKey;
     }
     return {};
@@ -412,7 +426,7 @@ QHash<int, QByteArray> NotificationsModel::roleNames() const
 {
     return {{IdRole, "notificationId"}, {AppNameRole, "appName"}, {AppIconRole, "appIcon"}, {SummaryRole, "summary"},
             {BodyRole, "body"}, {ActionsRole, "actions"}, {ImageRole, "image"}, {UrgencyRole, "urgency"},
-            {BannerRole, "banner"}, {TimeRole, "time"}, {PreviewRole, "preview"},
+            {BannerRole, "banner"}, {TimeRole, "time"}, {PreviewRole, "preview"}, {ReplyPlaceholderRole, "replyPlaceholder"},
             {GroupKeyRole, "groupKey"}};
 }
 

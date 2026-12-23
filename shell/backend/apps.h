@@ -38,7 +38,9 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     // Ranked search: prefix of name > word prefix > substring > keyword/generic/comment. Max `limit` results.
-    Q_INVOKABLE QVariantList search(const QString &query, int limit = 8) const;
+    // `recent` (app ids, last used first) lifts the apps in use within a match band: never a word match over a prefix.
+    Q_INVOKABLE QVariantList search(const QString &query, int limit = 8, const QStringList &recent = {}) const;
+    static int usageBoost(qsizetype recentIndex);
     Q_INVOKABLE QVariantMap get(const QString &id) const;
     // Apps view (5.7): every app as {appId, name, icon, category}, sorted by name. Shelf placeholders that have no
     // binary yet are left out so the grid only shows things that launch.
@@ -57,6 +59,9 @@ public:
     // active (focus stealing prevention). Returns false when the app can't start.
     // extraArgs go after the Exec= arguments (Apple menu > About This Computer: Settings --pane general/about)
     Q_INVOKABLE bool launch(const QString &id, const QStringList &extraArgs = {});
+    // Files dropped on the app's Dock tile: Exec's %f %F %u %U filled in (one run per file for %f / %u)
+    Q_INVOKABLE bool openFiles(const QString &id, const QStringList &urls);
+    static QList<QStringList> execWithFiles(const QString &exec, const QStringList &urls);
     Q_INVOKABLE void reload();
     // Dock > Options > Open at Login: an XDG autostart entry (~/.config/autostart/<id>.desktop, a copy of the app's
     // desktop file marked X-Shelf-OpenAtLogin so turning it off only ever removes entries Shelf wrote).
@@ -68,6 +73,9 @@ public:
     static bool writeAutostart(const QString &autostartDir, const QString &id, const QString &desktopFile, bool on);
     // the environment a launch hands the app: XDG_ACTIVATION_TOKEN set (empty token: none), the rest inherited
     static QProcessEnvironment launchEnvironment(const QProcessEnvironment &base, const QString &token);
+
+    // this process is the login session's shell unit (not a test, --windowed or nested-harness shell)
+    static bool runsAsShellService();
 
     // argv that runs a program in its own systemd scope, app-shelf-<program>-<unique>.scope
     static QStringList scopedCommand(const QString &program, const QStringList &args, const QString &unique);
@@ -87,6 +95,7 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    bool launchEntry(const AppEntry &e, QStringList args);
     void start(const QString &program, const QStringList &args, const QString &token);
     QList<AppEntry> m_apps, m_hiddenApps;   // hidden: NoDisplay=true, only for windowApp()
     QPointer<QWindow> m_inputWindow;   // the shell window that got the last press / key (token surface + serial)

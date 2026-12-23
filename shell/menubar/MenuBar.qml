@@ -141,6 +141,20 @@ Window {
         spacing: Tokens.menuBarStatusSpacing - 12
 
         // Settings > Menu Bar > Menu Bar Controls: unticked items are in ShellSettings.menuBarHidden
+        // other apps' menu bar extras (StatusNotifierItem), left of Shelf's own; past the limit they fold behind a chevron
+        StatusButton {
+            id: more
+            host: bar
+            property bool expanded: false
+            visible: StatusItems.items.length > Tokens.menuBarStatusItemsMax
+            implicitWidth: Tokens.menuBarStatusItemWidth
+            onClicked: expanded = !expanded
+            SFSymbol { anchors.centerIn: parent; name: more.expanded ? "chevron.right" : "chevron.left"; color: bar.ink; pointSize: 11 }
+        }
+        Repeater {
+            model: more.visible && !more.expanded ? StatusItems.items.slice(0, Tokens.menuBarStatusItemsMax) : StatusItems.items
+            StatusItem { host: bar }
+        }
         StatusButton {   // Focus: shown while Do Not Disturb is on ("Show When Active")
             host: bar
             visible: ShellSettings.doNotDisturbActive && !ShellSettings.menuBarHidden.includes("focus")
