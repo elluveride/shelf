@@ -101,6 +101,7 @@ public:
     // Quick Look (Space): toggles shelf-quicklook's panel on `urls`, starting at `index` (async D-Bus call;
     // org.shelf.QuickLook1 is D-Bus activated)
     Q_INVOKABLE void quickLook(const QStringList &urls, int index);
+    Q_INVOKABLE void hideQuickLook();
     // a server address as typed -> url to open, "" = none (FinderUtil::serverUrl)
     Q_INVOKABLE QString serverUrl(const QString &text) const;
     // Where the Quick Look panel zooms out of and back into: the previewed item's icon, in window coordinates

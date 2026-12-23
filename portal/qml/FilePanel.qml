@@ -105,6 +105,7 @@ Window {
     Shortcut { sequences: ["Escape", "Ctrl+."]; enabled: !alert.visible; onActivated: panel.request.cancel() }
     Shortcut { sequences: ["Ctrl+Shift+N"]; enabled: browserItem.writable; onActivated: browserItem.newFolder() }
     Shortcut { sequences: ["Ctrl+F"]; enabled: panel.expanded; onActivated: toolbar.searchField.forceActiveFocus() }
+    Shortcut { sequences: ["Meta+Y", "Ctrl+Y"]; enabled: panel.expanded && !header.field.activeFocus; onActivated: browserItem.quickLook() }
     Shortcut { sequences: ["Ctrl+Up"]; onActivated: browserItem.up() }
     Shortcut { sequences: ["Ctrl+["]; onActivated: browserItem.back() }
     Shortcut { sequences: ["Ctrl+]"]; onActivated: browserItem.forward() }

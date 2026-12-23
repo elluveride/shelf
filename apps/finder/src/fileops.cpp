@@ -1022,6 +1022,14 @@ void FileOps::quickLook(const QStringList &urls, int index)
     QDBusConnection::sessionBus().asyncCall(msg);
 }
 
+void FileOps::hideQuickLook()
+{
+    auto msg = QDBusMessage::createMethodCall(QStringLiteral("org.shelf.QuickLook1"), QStringLiteral("/QuickLook"),
+                                              QStringLiteral("org.shelf.QuickLook1"), QStringLiteral("Hide"));
+    msg.setAutoStartService(false);
+    QDBusConnection::sessionBus().asyncCall(msg);
+}
+
 QString FileOps::serverUrl(const QString &text) const
 {
     return FinderUtil::serverUrl(text).toString();
