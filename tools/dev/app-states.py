@@ -68,15 +68,15 @@ STATES = {
     "terminal-badcommand": ("shelf-terminal -e /nonexistent/program", "org.shelf.terminal"),
     **{f"appstore-{p}": (f"shelf-appstore --standalone --page {a}", "org.shelf.appstore") for p, a in
        {"first": "discover", "create": "create", "categories": "categories", "updates": "updates", "search": f"search:{SEARCH}", "app": "app:org.example.Gone"}.items()},
-    "activity-first": ("shelf-activity-monitor", "org.shelf.activity-monitor"),
-    "activity-noresults": ("shelf-activity-monitor", "org.shelf.activity-monitor", lambda w: (ui.pointer("keydown", 29, "key", 33, "keyup", 29), time.sleep(.5), ui.type_text(SEARCH), time.sleep(1.5))),
+    "activity-first": ("shelf-activity-monitor", "org.shelf.activitymonitor"),
+    "activity-noresults": ("shelf-activity-monitor", "org.shelf.activitymonitor", lambda w: (ui.pointer("keydown", 29, "key", 33, "keyup", 29), time.sleep(.5), ui.type_text(SEARCH), time.sleep(1.5))),
     **{f"settings-{p.replace('/', '-')}": (f"shelf-settings --pane {p}", "org.shelf.settings") for p in
        ("wifi", "bluetooth", "network", "battery", "general", "general/about", "general/storage", "general/datetime", "general/language", "general/update",
         "general/login", "general/sharing", "general/startup", "accessibility", "jarvis", "displays", "menubar", "spotlight", "notifications", "sound",
         "focus", "lock-screen", "privacy", "privacy/camera", "users", "keyboard", "keyboard/shortcuts", "mouse", "printers", "trackpad", "displays/nightshift")},
-    "settings-noresults": ("shelf-settings", "org.shelf.settings", lambda w: (ui.click(w[0] + 110, w[1] + 62), ui.type_text(SEARCH), time.sleep(.8))),
+    "settings-noresults": ("shelf-settings", "org.shelf.settings", lambda w: (ui.click(w[0] + 110, w[1] + 74), ui.type_text(SEARCH), time.sleep(.8))),
     "jarvis-first": ("shelf-jarvis", "org.shelf.jarvis"),
-    "jarvis-noresults": ("shelf-jarvis", "org.shelf.jarvis", lambda w: (ui.click(w[0] + 110, w[1] + 62), ui.type_text(SEARCH), time.sleep(.8))),
+    "jarvis-noresults": ("shelf-jarvis", "org.shelf.jarvis", lambda w: (ui.click(w[0] + 110, w[1] + 74), ui.type_text(SEARCH), time.sleep(.8))),
     "jarvis-asked": ("shelf-jarvis --ask 'What is on my calendar?'", "org.shelf.jarvis", lambda w: time.sleep(3)),
     "screenshot-first": ("shelf-screenshot", ""),
 }

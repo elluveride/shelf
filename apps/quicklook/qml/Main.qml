@@ -12,6 +12,8 @@ Window {
     readonly property real inset: Tokens.quicklookContentInset
     readonly property real barH: Tokens.quicklookTitleBarHeight
     readonly property string kind: quickLook.kind
+    // the viewer can't read the file: the panel shrinks to its icon and details, like macOS
+    readonly property bool broken: !!preview.item && preview.item.broken === true
     property int rotationSteps: 0   // Rotate tool: quarter turns to the left (images)
     readonly property bool sideways: rotationSteps % 2 !== 0
 
@@ -43,6 +45,8 @@ Window {
         const n = sideways ? Qt.size(known.height, known.width) : known
         if ((kind === "image" || kind === "video") && n.width > 0 && n.height > 0)
             return fit(n.width, n.height)
+        if (broken)
+            return Qt.size(Tokens.quicklookGenericWidth, Tokens.quicklookGenericHeight)
         if (kind === "pdf")
             return fit(maxH * 0.773, maxH)   // US Letter aspect, full height
         if (kind === "text" || kind === "markdown")

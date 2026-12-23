@@ -127,6 +127,10 @@ FocusScope {
                 onCompleted: { if (column.index === cv.activeColumn) cv.updateActiveModel(); cv.browser.applyPending() }
             }
             Component.onCompleted: cv.updateActiveModel()
+            Item {
+                width: Tokens.finderColumnWidth; height: parent.height
+                EmptyState { browser: cv.browser; model: fm }
+            }
             Rectangle { x: Tokens.finderColumnWidth; width: 1; height: parent.height; color: Tokens.finderDivider }
             ListView {
                 id: rows

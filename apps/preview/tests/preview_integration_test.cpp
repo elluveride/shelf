@@ -1,9 +1,9 @@
 #include "../src/adjustsize.h"
+#include "../src/alert.h"
 #include "../src/launch.h"
 #include "../src/previewwindow.h"
 #include <QDoubleSpinBox>
 #include <QFileDialog>
-#include <QMessageBox>
 #include <QToolButton>
 #include <QAction>
 #include <QImage>
@@ -184,13 +184,13 @@ void PreviewIntegrationTest::badArgumentShowsErrorNotDialog() {
     QVERIFY(!openFromArguments(window, {QStringLiteral("shelf-preview"), missing}, &error));
     QVERIFY(error.contains(QStringLiteral("shelf-preview-missing.png")));
     QCoreApplication::processEvents();
-    QMessageBox *box = nullptr;
+    preview::Alert *box = nullptr;
     for (QWidget *w : QApplication::topLevelWidgets()) {
         QVERIFY2(!qobject_cast<QFileDialog *>(w), "a bad path must not open the file dialog");
-        if (auto *b = qobject_cast<QMessageBox *>(w); b && b->isVisible()) box = b;
+        if (auto *b = qobject_cast<preview::Alert *>(w); b && b->isVisible()) box = b;
     }
     QVERIFY2(box, "a bad path must be reported");
-    QVERIFY(box->text().contains(QStringLiteral("shelf-preview-missing.png")));
+    QVERIFY(box->title().contains(QStringLiteral("shelf-preview-missing.png")));
     box->close();
 }
 

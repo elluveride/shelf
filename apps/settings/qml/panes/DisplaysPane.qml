@@ -361,7 +361,7 @@ Column {
     }
     FooterButtons {
         Tip {
-            reason: qsTr("KWin's advanced display options (HDR, colour profiles, adaptive sync) aren't in Shelf's Settings yet.")
+            reason: qsTr("KWin's advanced display options (HDR, color profiles, adaptive sync) aren't in Shelf's Settings yet.")
             PushButton { text: qsTr("Advanced…") }
         }
         PushButton { text: qsTr("Night Shift…"); onClicked: pane.navigate("displays/nightshift") }

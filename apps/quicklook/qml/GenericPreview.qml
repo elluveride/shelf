@@ -15,7 +15,18 @@ Item {
             width: Tokens.quicklookGenericIcon
             height: width
             anchors.verticalCenter: parent.verticalCenter
-            source: "image://qlicon/" + (quickLook.iconName || "unknown")
+            // the same icons as Finder: the folder, or a sheet with the file's extension
+            readonly property string ext: {
+                const n = quickLook.fileName, i = n.lastIndexOf(".")
+                return i > 0 && i < n.length - 1 ? n.slice(i + 1).toUpperCase().slice(0, 5) : ""
+            }
+            source: quickLook.kind === "folder" ? "image://appicon/folder?full=1" + (Tokens.darkIcons ? "&dark=1" : "")
+                    : "image://docicon/" + encodeURIComponent(ext) + "?label=1"
+                      + "&sheet=" + encodeURIComponent(String(Tokens.finderDocSheet))
+                      + "&fold=" + encodeURIComponent(String(Tokens.finderDocFold))
+                      + "&stroke=" + encodeURIComponent(String(Tokens.finderDocStroke))
+                      + "&text=" + encodeURIComponent(String(Tokens.finderDocText))
+                      + "&font=" + encodeURIComponent(Tokens.fontFamilyText)
             sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
             smooth: true
         }

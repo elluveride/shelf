@@ -13,6 +13,7 @@ qt_add_library(preview-core STATIC
     src/theme.h src/theme.cpp
     src/symbols.h src/symbols.cpp
     src/chrome.h src/chrome.cpp
+    src/alert.h src/alert.cpp
     src/pagecanvas.h src/pagecanvas.cpp
     src/windowshadow.h src/windowshadow.cpp
     src/previewwindow.h src/previewwindow.cpp

@@ -37,6 +37,7 @@ public:
     // Parsers (pure, unit-tested)
     static QString parseOsRelease(const QString &text, const QString &key);   // value of KEY=, unquoted
     static QString parseCpuModel(const QString &cpuinfo);                      // "<model name> (<n> threads)"
+    static QString shortVendor(const QString &vendor);   // "Gigabyte Technology Co., Ltd." -> "Gigabyte"
     static qint64 parseMemTotal(const QString &meminfo);                       // bytes
     static QString parseGraphics(const QString &lspciMm);                      // first VGA/3D/Display device
     static QString formatBytes(qint64 bytes);                                  // "16 GB", "512 MB", "1.5 TB"

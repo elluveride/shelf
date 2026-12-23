@@ -28,6 +28,8 @@ QUrl resolveGoTo(const QString &text, const QUrl &cwd, const QString &home);
 QUrl serverUrl(const QString &text);
 // Window/tab title and path-bar label for a location: home dir -> user name, "/" -> "Computer", trash:/ -> "Trash".
 QString displayName(const QUrl &url, const QString &home);
+// Why a folder can't be shown, in macOS's words; `error` is a KIO::Error, `fallback` KIO's own text for the rest.
+QString folderErrorText(int error, const QUrl &url, const QString &name, const QString &fallback);
 // The breadcrumb chain shown by the path bar, root first (for local paths under home it starts at home's parent's
 // children like macOS: "/", "home", "<user>", ...).
 QList<QUrl> pathChain(const QUrl &url);

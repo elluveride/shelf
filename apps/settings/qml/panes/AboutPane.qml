@@ -17,7 +17,10 @@ Column {
             PaneIcon { anchors.horizontalCenter: parent.horizontalCenter; size: 64; symbol: "desktopcomputer"; tint: "grey" }
             Item { width: 1; height: 6 }
             Text {
-                anchors.horizontalCenter: parent.horizontalCenter
+                x: Tokens.settingsGroupPadding
+                width: parent.width - 2 * x
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
                 text: SystemInfo.model !== "" ? SystemInfo.model : SystemInfo.hostName
                 font: Tokens.title1StyleEmphasizedFont; color: Tokens.labelPrimary
             }

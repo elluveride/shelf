@@ -54,13 +54,13 @@ GridView {
             width: parent.width
             text: page.info.kind === "section" ? qsTr("Top Apps") : ""
         }
+        NoCatalog { id: noCatalog; width: parent.width }
         EmptyState {
-            visible: page.apps.length === 0
+            visible: page.apps.length === 0 && !noCatalog.needed
             width: parent.width
-            busy: store.loading
             symbol: "magnifyingglass"
-            title: store.loading ? qsTr("Loading Apps…") : page.searching ? qsTr("No Results") : qsTr("No Apps")
-            subtitle: page.searching && !store.loading ? qsTr("Try a new search.") : ""
+            title: page.searching ? qsTr("No Results") : qsTr("No Apps")
+            subtitle: page.searching ? qsTr("Try a new search.") : ""
         }
     }
 

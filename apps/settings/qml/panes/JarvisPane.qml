@@ -18,24 +18,10 @@ Column {
 
     Component.onCompleted: JarvisSettings.refresh()
 
-    Item {   // hero: glyph tile + blurb
-        width: parent.width
-        height: heroIcon.height
-        PaneIcon { id: heroIcon; size: Tokens.settingsHeroIcon; symbol: "jarvis"; tint: "indigo" }
-        Column {
-            x: heroIcon.width + Tokens.settingsGroupPadding
-            width: parent.width - x
-            anchors.verticalCenter: heroIcon.verticalCenter
-            spacing: Tokens.jarvisChipGap
-            Text { text: "Jarvis"; font: Tokens.title2StyleEmphasizedFont; color: Tokens.labelPrimary }
-            Text {
-                width: parent.width
-                wrapMode: Text.WordWrap
-                text: qsTr("Ask in Spotlight or with the menu bar button. Volume, brightness, timers, Dark Mode, Wi-Fi, Bluetooth and opening apps run on this computer; everything else goes to Claude Opus 5.5.")
-                font: Tokens.subheadlineStyleFont
-                color: Tokens.labelSecondary
-            }
-        }
+    HeroCard {
+        symbol: "jarvis"; tint: "indigo"
+        title: qsTr("Jarvis")
+        text: qsTr("Ask in Spotlight or with the menu bar button. Volume, brightness, timers, Dark Mode, Wi-Fi, Bluetooth and opening apps run on this computer; everything else goes to Claude Opus 5.5.")
     }
 
     Group {

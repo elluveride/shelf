@@ -6,11 +6,17 @@ import ShelfKit
 RoundedClip {
     id: root
     property var window
+    readonly property bool broken: doc.status === PdfDocument.Error
     PdfMultiPageView {
         id: view
         anchors.fill: parent
-        document: PdfDocument { id: doc; source: quickLook.url }
+        visible: !root.broken
+        document: PdfDocument {
+            id: doc
+            source: quickLook.url
+        }
         Component.onCompleted: view.scaleToWidth(root.width, root.height)
         onWidthChanged: view.scaleToWidth(root.width, root.height)
     }
+    GenericPreview { anchors.fill: parent; visible: root.broken }
 }

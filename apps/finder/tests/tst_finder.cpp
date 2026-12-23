@@ -87,6 +87,14 @@ private Q_SLOTS:
         QCOMPARE(formatDate(QDateTime(QDate(2018, 7, 14), QTime(18, 52)), now), QStringLiteral("14 Jul 2018 at 6:52 PM"));
         QCOMPARE(formatLongDate(QDateTime(QDate(2018, 7, 14), QTime(18, 52))), QStringLiteral("Saturday, 14 July 2018 at 6:52 PM"));
     }
+    void folderErrors()
+    {
+        const QUrl root(QStringLiteral("file:///root")), nas(QStringLiteral("smb://nas/share"));
+        QVERIFY(folderErrorText(KIO::ERR_CANNOT_ENTER_DIRECTORY, root, QStringLiteral("root"), QString()).contains(u"“root” can’t be opened"));
+        QVERIFY(folderErrorText(KIO::ERR_DOES_NOT_EXIST, root, QStringLiteral("root"), QString()).contains(u"can’t be found"));
+        QVERIFY(folderErrorText(KIO::ERR_CANNOT_CONNECT, nas, QStringLiteral("share"), QString()).contains(u"server “nas”"));
+        QCOMPARE(folderErrorText(KIO::ERR_INTERNAL, root, QStringLiteral("root"), QStringLiteral("other")), QStringLiteral("other"));
+    }
     void names()
     {
         QCOMPARE(copyName(QStringLiteral("a.txt"), {QStringLiteral("a.txt")}), QStringLiteral("a copy.txt"));

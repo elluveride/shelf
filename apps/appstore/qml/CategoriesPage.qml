@@ -15,7 +15,9 @@ Page {
         "Blue": Tokens.appStoreCategoryBlue, "Green": Tokens.appStoreCategoryGreen, "Grey": Tokens.appStoreCategoryGrey
     })
 
+    NoCatalog { id: noCatalog; width: page.columnWidth }
     Grid {
+        visible: !noCatalog.needed
         width: page.columnWidth
         columns: page.cols
         columnSpacing: Tokens.appStoreAppRowColumnGap

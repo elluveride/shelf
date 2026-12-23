@@ -29,14 +29,14 @@ Column {
         SettingRow {
             alignTop: true
             label: qsTr("Night Shift")
-            detail: qsTr("Night Shift automatically shifts the colours of your display to the warmer end of the colour spectrum after dark. This may help you get a better night's sleep.")
+            detail: qsTr("Night Shift automatically shifts the colors of your display to the warmer end of the color spectrum after dark. This may help you get a better night's sleep.")
         }
     }
     Group {
         SettingRow {
             label: qsTr("Schedule")
             enabled: NightShift.available
-            detail: NightShift.available ? "" : qsTr("KWin reports that these displays can't change colour temperature.")
+            detail: NightShift.available ? "" : qsTr("KWin reports that these displays can't change color temperature.")
             PopupButton {
                 options: [{ value: "off", text: qsTr("Off") }, { value: "custom", text: qsTr("Custom") },
                           { value: "sunset", text: qsTr("Sunset to Sunrise") }, { value: "always", text: qsTr("Always On") }]
@@ -62,7 +62,7 @@ Column {
             Switch { checked: false }
         }
         SettingRow {
-            label: qsTr("Colour temperature")
+            label: qsTr("Color temperature")
             enabled: NightShift.available
             Slider {
                 id: warmth

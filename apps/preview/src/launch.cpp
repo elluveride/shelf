@@ -1,8 +1,8 @@
 #include "launch.h"
+#include "alert.h"
 #include "previewwindow.h"
 
 #include <QFileInfo>
-#include <QMessageBox>
 #include <QUrl>
 
 using namespace Qt::StringLiterals;
@@ -29,9 +29,6 @@ bool openFromArguments(PreviewWindow &window, const QStringList &arguments, QStr
     const QString text = QObject::tr("The file “%1” couldn’t be opened.").arg(name);
     if (error)
         *error = text + u' ' + reason;
-    auto *box = new QMessageBox(QMessageBox::Warning, QObject::tr("Preview"), text, QMessageBox::Ok, &window);
-    box->setInformativeText(QFileInfo::exists(path) ? reason : QObject::tr("It doesn’t exist."));
-    box->setAttribute(Qt::WA_DeleteOnClose);
-    box->open();
+    preview::Alert::show(&window, text, QFileInfo::exists(path) ? reason : QObject::tr("It doesn’t exist."));
     return false;
 }

@@ -15,8 +15,20 @@ Page {
     onAppIdChanged: confirmUninstall = false
     Timer { running: page.confirmUninstall; interval: Tokens.appStoreConfirmMs; onTriggered: page.confirmUninstall = false }
 
+    // an id the catalog doesn't have (an old link, a removed app)
+    readonly property bool known: !!app.name || st !== "unavailable"
+    NoCatalog { id: noCatalog; width: page.columnWidth; visible: needed && !page.known }
+    EmptyState {
+        visible: !page.known && !noCatalog.needed
+        width: page.columnWidth
+        symbol: "app.store"
+        title: qsTr("App Not Available")
+        subtitle: qsTr("This app is no longer in the App Store.")
+    }
+
     // header
     Item {
+        visible: page.known
         width: page.columnWidth
         height: Tokens.appStoreProductIcon
         AppIconImage {
@@ -84,7 +96,7 @@ Page {
         }
     }
 
-    Rectangle { width: page.columnWidth; height: Tokens.appStoreHairline; color: Tokens.separator }
+    Rectangle { visible: page.known; width: page.columnWidth; height: Tokens.appStoreHairline; color: Tokens.separator }
 
     ScreenshotCarousel {
         width: page.width - Tokens.appStoreContentMargin   // runs to the window edge
@@ -135,6 +147,7 @@ Page {
     }
 
     Column {
+        visible: page.known
         width: page.columnWidth
         spacing: Tokens.appStoreSectionTitleGap
         SectionHeader { width: parent.width; text: qsTr("Information") }

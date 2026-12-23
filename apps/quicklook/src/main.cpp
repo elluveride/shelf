@@ -22,6 +22,7 @@
 #include <KIO/PreviewJob>
 #endif
 
+#include "docicon.h"
 #include "providers.h"
 #include "quicklook.h"
 #include "windowshadow.h"
@@ -30,29 +31,6 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-
-// image://qlicon/<icon-name>: the file type's theme icon, big (the generic preview).
-class FileIconProvider : public QQuickImageProvider
-{
-public:
-    FileIconProvider()
-        : QQuickImageProvider(QQuickImageProvider::Image)
-    {
-    }
-    QImage requestImage(const QString &id, QSize *size, const QSize &requested) override
-    {
-        const QSize out = requested.isValid() && !requested.isEmpty() ? requested : QSize(256, 256);
-        QIcon icon = QIcon::fromTheme(id);
-        if (icon.isNull())
-            icon = QIcon::fromTheme(u"unknown"_s, QIcon::fromTheme(u"text-x-generic"_s));
-        QImage img = icon.pixmap(out).toImage();
-        if (!img.isNull() && img.size() != out)
-            img = img.scaled(out, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-        if (size)
-            *size = img.size();
-        return img;
-    }
-};
 
 #ifdef SHELF_QL_HAVE_KIO
 // image://qlthumb/<url>: a KIO thumbnail (first PDF page, video frame, ...) when no in-process viewer exists.
@@ -108,8 +86,6 @@ int main(int argc, char *argv[])
     QGuiApplication::setDesktopFileName(u"org.shelf.quicklook"_s);
     QGuiApplication::setQuitOnLastWindowClosed(false);
     QQuickStyle::setStyle(u"Basic"_s);
-    if (QIcon::themeName().isEmpty() || QIcon::themeName() == u"hicolor")
-        QIcon::setThemeName(u"breeze"_s);
 
     QCommandLineParser p;
     p.setApplicationDescription(u"Shelf Quick Look: preview files (D-Bus service org.shelf.QuickLook1)"_s);
@@ -145,7 +121,7 @@ int main(int argc, char *argv[])
 
     QQmlApplicationEngine engine;
     ShelfKit::registerImageProviders(&engine);
-    engine.addImageProvider(u"qlicon"_s, new FileIconProvider);
+    engine.addImageProvider(u"docicon"_s, new DocIconProvider);   // Finder's document icon
 #ifdef SHELF_QL_HAVE_KIO
     engine.addImageProvider(u"qlthumb"_s, new ThumbProvider);
 #endif
