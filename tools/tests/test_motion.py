@@ -114,6 +114,26 @@ class GlassPanelsMove(unittest.TestCase):
         self.assertIn('u"SetSurfaceMotion"_s', main)
 
 
+class SelfContainedThemes(unittest.TestCase):
+    """The login/lock layout and the splash can't import ShelfKit, so they repeat the token values."""
+
+    def setUp(self):
+        self.m = json.loads((REPO / "design/tokens.json").read_text())["motion"]
+
+    def test_login_matches_tokens(self):
+        src = strip_comments((REPO / "themes/login/LoginScreen.qml").read_text(encoding="utf-8"))
+        for name in ("fadeMs", "controlMs", "springSettleMs", "shakeLegMs"):
+            self.assertEqual(int(re.search(rf"property int {name}: (\d+)", src).group(1)), self.m[name], name)
+        for prop, curve in (("curveSpring", "spring"), ("curveEaseInOut", "easeInOut")):
+            v = json.loads(re.search(rf"property var {prop}: (\[[^\]]*\])", src).group(1))
+            self.assertEqual(v, self.m["curves"][curve] + [1, 1], prop)
+        self.assertEqual(re.findall(r"NumberAnimation \{[^}]*duration: \d+[^}]*\}", re.sub(r"RotationAnimation[^}]*\}", "", src)), [])
+
+    def test_splash_matches_tokens(self):
+        src = (REPO / "themes/lookandfeel/org.shelf.desktop/contents/splash/Splash.qml").read_text(encoding="utf-8")
+        self.assertEqual([int(x) for x in re.findall(r"duration: (\d+)", strip_comments(src))], [self.m["fadeMs"]])
+
+
 class QmlUsesMotionTokens(unittest.TestCase):
     def test_no_literal_durations(self):
         bad = []

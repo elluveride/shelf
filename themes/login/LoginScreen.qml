@@ -44,6 +44,15 @@ Item {
     // Golden Gate login (ref 10): several users -> a list first; picking one shows the password field
     readonly property bool picking: showPower && users.length > 1 && !chosen
 
+    // Motion: this file can't import ShelfKit, so these repeat design/tokens.json motion.* (tools/tests/test_motion.py
+    // fails when they drift)
+    readonly property int fadeMs: 200
+    readonly property int controlMs: 160
+    readonly property int springSettleMs: 370
+    readonly property int shakeLegMs: 75
+    readonly property var curveSpring: [0.23, 0.19, 0.21, 0.99, 1, 1]
+    readonly property var curveEaseInOut: [0.42, 0, 0.58, 1, 1, 1]
+
     function failed() { shake.restart(); field.text = ""; field.forceActiveFocus() }
     function focusField() { field.forceActiveFocus() }
 
@@ -168,10 +177,10 @@ Item {
         id: who
         visible: !root.picking
         opacity: root.revealed ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 200 } }
+        Behavior on opacity { NumberAnimation { duration: root.fadeMs } }
         width: root.width
         y: root.height - (root.fieldShown ? 203 : 165.5)
-        Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+        Behavior on y { NumberAnimation { duration: root.springSettleMs; easing.type: Easing.BezierSpline; easing.bezierCurve: root.curveSpring } }
 
         Avatar {
             id: whoFace
@@ -191,7 +200,7 @@ Item {
         Text {   // lock, no field yet
             anchors { horizontalCenter: parent.horizontalCenter; top: nameText.bottom; topMargin: 12 }
             opacity: root.fieldShown ? 0 : 1
-            Behavior on opacity { NumberAnimation { duration: 150 } }
+            Behavior on opacity { NumberAnimation { duration: root.controlMs } }
             text: "Enter Password"
             font { family: root.textFamily; pixelSize: 12; weight: Font.DemiBold }
             color: Qt.rgba(1, 1, 1, 0.70)
@@ -203,17 +212,16 @@ Item {
             y: 102
             width: 160; height: 28; radius: 14
             opacity: root.fieldShown ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 150 } }
+            Behavior on opacity { NumberAnimation { duration: root.controlMs } }
             color: Qt.rgba(1, 1, 1, 0.30)
             SequentialAnimation on x {   // wrong password: macOS shake
                 id: shake
                 running: false
                 loops: 1
-                NumberAnimation { to: pill.baseX - 10; duration: 55 }
-                NumberAnimation { to: pill.baseX + 9; duration: 75 }
-                NumberAnimation { to: pill.baseX - 6; duration: 75 }
-                NumberAnimation { to: pill.baseX + 3; duration: 65 }
-                NumberAnimation { to: pill.baseX; duration: 55 }
+                NumberAnimation { to: pill.baseX - 10; duration: root.shakeLegMs; easing.type: Easing.BezierSpline; easing.bezierCurve: root.curveEaseInOut }
+                NumberAnimation { to: pill.baseX + 10; duration: root.shakeLegMs; easing.type: Easing.BezierSpline; easing.bezierCurve: root.curveEaseInOut }
+                NumberAnimation { to: pill.baseX - 5; duration: root.shakeLegMs; easing.type: Easing.BezierSpline; easing.bezierCurve: root.curveEaseInOut }
+                NumberAnimation { to: pill.baseX; duration: root.shakeLegMs; easing.type: Easing.BezierSpline; easing.bezierCurve: root.curveEaseInOut }
             }
             readonly property real baseX: (parent.width - width) / 2
             TextInput {

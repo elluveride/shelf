@@ -76,7 +76,7 @@ Window {
     Shortcut { sequences: ["Meta+Alt+V", "Ctrl+Alt+V"]; onActivated: browser.paste(true) }
     Shortcut { sequences: ["Meta+A", "Ctrl+A"]; onActivated: browser.selectAll() }
     Shortcut { sequences: ["Meta+I", "Ctrl+I"]; onActivated: browser.getInfo() }
-    Shortcut { sequences: ["Meta+Shift+G", "Ctrl+Shift+G", "Ctrl+L"]; onActivated: goTo.open() }
+    Shortcut { sequences: ["Meta+Shift+G", "Ctrl+Shift+G", "Ctrl+L"]; onActivated: goTo.present() }
     Shortcut { sequences: ["Meta+Shift+.", "Meta+>", "Ctrl+Shift+.", "Ctrl+>", "Ctrl+H"]; onActivated: FinderConfig.showHidden = !FinderConfig.showHidden }
     Shortcut { sequences: ["Meta+Alt+P", "Ctrl+Alt+P"]; onActivated: FinderConfig.showPathBar = !FinderConfig.showPathBar }
     Shortcut { sequences: ["Meta+/", "Ctrl+/"]; onActivated: FinderConfig.showStatusBar = !FinderConfig.showStatusBar }
@@ -157,7 +157,7 @@ Window {
         case "forward": b.forward(); break
         case "up": b.up(); break
         case "go": b.go(arg); break
-        case "goTo": goTo.open(); break
+        case "goTo": goTo.present(); break
         case "minimize": win.showMinimized(); break
         case "zoom": win.visibility === Window.Maximized ? win.showNormal() : win.showMaximized(); break
         case "nextTab": currentTab = (currentTab + 1) % tabs.length; break

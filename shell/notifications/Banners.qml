@@ -8,7 +8,11 @@ import ShelfShell
 Window {
     id: win
     width: Tokens.bannerWidth + 16
-    height: Math.max(1, col.height + 12)
+    height: Math.max(1, heldHeight + 12)
+    // Grows at once, shrinks after the banners below have moved up (they'd be cut off at the new bottom edge)
+    property real heldHeight: 0
+    function holdHeight() { if (col.height >= heldHeight) { shrink.stop(); heldHeight = col.height } else shrink.restart() }
+    Timer { id: shrink; interval: Tokens.panelDuration; onTriggered: win.heldHeight = col.height }
     color: "transparent"
     title: "shelf-banner"
     visible: false
@@ -33,7 +37,9 @@ Window {
         id: col
         x: 10; y: 6
         spacing: 8
-        onHeightChanged: Qt.callLater(win.syncBlur)
+        onHeightChanged: { win.holdHeight(); Qt.callLater(win.syncBlur) }
+        // a banner that comes or goes: the others slide to their new places with the spring
+        move: Transition { MotionAnimation { properties: "y"; role: "panel" } }
         Repeater {
             model: NotificationsModel
             // macOS: a banner slides in from the right screen edge with the spring and slides back out when it
@@ -48,6 +54,7 @@ Window {
                 opacity: Tokens.reduceMotion ? p : 1
                 transform: Translate { x: b.slide }
                 onSlideChanged: Qt.callLater(win.syncBlur)
+                onYChanged: Qt.callLater(win.syncBlur)
                 onBannerChanged: banner ? (out.stop(), arrive.restart()) : (arrive.stop(), out.restart())
                 Component.onCompleted: if (banner) arrive.restart()
                 MotionAnimation { id: arrive; target: b; property: "p"; to: 1; role: "panel" }
