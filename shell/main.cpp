@@ -16,10 +16,13 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QPointer>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
 #include <QThread>
 #include <QTimer>
+
+#include <malloc.h>
 
 #include <csignal>
 #include <cstdio>
@@ -32,7 +35,9 @@
 #include "backend/controldetails.h"
 #include "backend/mainscreen.h"
 #include "backend/screenmodel.h"
+#include "backend/jarvis.h"
 #include "backend/notifications.h"
+#include "backend/screenshots.h"
 #include "backend/settings.h"
 #include "backend/shellstate.h"
 #include "backend/widgets.h"
@@ -277,6 +282,124 @@ bool claimShell(bool replace)
     return false;
 }
 
+// --open <what> and org.shelf.ShellDev.Open: show one surface by name (harness)
+void openSurface(QQmlEngine *engine, const QString &what)
+{
+    auto *state = engine->singletonInstance<ShellState *>(u"ShelfShell"_s, u"ShellState"_s);
+    if (!state)
+        return;
+    auto *ccLayout = engine->singletonInstance<CCLayout *>(u"ShelfShell"_s, u"CCLayout"_s);
+    auto *widgets = engine->singletonInstance<WidgetsModel *>(u"ShelfShell"_s, u"WidgetsModel"_s);
+    auto *engineDetails = engine->singletonInstance<ControlDetails *>(u"ShelfShell"_s, u"ControlDetails"_s);
+    auto *info = engine->singletonInstance<AppInfo *>(u"ShelfShell"_s, u"AppInfo"_s);
+    auto *appsModel = engine->singletonInstance<AppsModel *>(u"ShelfShell"_s, u"AppsModel"_s);
+    if (what.startsWith(u"spotlight"_s)) state->ShowSpotlight(what.section(u':', 1));
+    else if (what.startsWith(u"jarvis"_s)) state->ShowJarvis(what.section(u':', 1));
+    else if (what.startsWith(u"write:"_s)) state->WriteWithJarvis(what.section(u':', 1));
+    else if (what == u"voice"_s) state->VoiceKey(true);   // push-to-talk held (needs the daemon)
+    else if (what == u"cc"_s) state->setControlCenterOpen(true);
+    else if (what.startsWith(u"cc:"_s)) {   // a module's detail: cc:wifi, cc:bluetooth, cc:focus, cc:sound
+        state->setControlCenterOpen(true);
+        if (engineDetails) engineDetails->setOpen(what.section(u':', 1));
+    }
+    else if (what == u"cc-edit"_s) { state->setControlCenterOpen(true); if (ccLayout) ccLayout->setEditing(true); }
+    else if (what.startsWith(u"about:"_s) && info && appsModel) {
+        const QString id = what.section(u':', 1);
+        const QVariantMap a = appsModel->windowApp(id);
+        info->show(id, appsModel->desktopFileForAppId(id), a.value(u"name"_s, id).toString(), a.value(u"icon"_s, id).toString());
+    }
+    else if (what == u"nc"_s) state->setNotificationCenterOpen(true);
+    else if (what == u"hud"_s) state->ShowHud(u"volume"_s, 0.62);
+    else if (what.startsWith(u"apps"_s)) { state->setAppsCategory(what.section(u':', 1)); state->setAppsOpen(true); }
+    else if (what.startsWith(u"menu:"_s)) state->setOpenMenu(what.section(u':', 1));
+    else if (what.startsWith(u"stack:"_s)) state->OpenStack(what.section(u':', 1));
+    else if (what.startsWith(u"stackmenu:"_s)) state->DockMenu(what.section(u':', 1));
+    else if (what == u"empty-trash"_s) state->emptyTrash();
+    else if (what == u"forcequit"_s) state->showForceQuit();
+    else if (what == u"empty-trash!"_s) { state->emptyTrash(); state->commitSession(); }   // harness: confirm too
+    // widget editing: widgets-edit / widgets-gallery[:<kind>] open the gallery for the desktop, widgets-nc
+    // from Notification Center; widgets-desktop just shows the (persisted) desktop
+    else if (what.startsWith(u"widgets-"_s) && widgets) {
+        if (what == u"widgets-nc"_s) { state->setNotificationCenterOpen(true); widgets->openEditor(u"nc"_s); }
+        else if (what.startsWith(u"widgets-config:"_s)) {   // Edit "<kind>" sheet of the first such widget
+            for (const auto &w : widgets->items())
+                if (w.kind == what.section(u':', 1)) { widgets->configure(w.uid, -1, -1); break; }
+        }
+        else if (what.startsWith(u"widgets-edit"_s) || what.startsWith(u"widgets-gallery"_s)) {
+            widgets->openEditor(u"desktop"_s);
+            widgets->setProperty("galleryCategory", what.section(u':', 1));
+        }
+    }
+}
+
+// org.shelf.ShellDev /Dev (only with SHELF_DEV_INPUT=1, in the nested harness): opens and closes any surface and
+// reports what the process holds, for tools/dev/shell-perf.sh.
+class DevControl : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.shelf.ShellDev")
+public:
+    DevControl(QQmlEngine *engine, QObject *parent) : QObject(parent), m_engine(engine) {}
+
+public Q_SLOTS:
+    Q_SCRIPTABLE void Open(const QString &what)
+    {
+        if (what == u"select"_s) {
+            if (auto *s = m_engine->singletonInstance<Screenshots *>(u"ShelfShell"_s, u"Screenshots"_s))
+                s->beginSelection();
+            return;
+        }
+        openSurface(m_engine, what);
+    }
+    Q_SCRIPTABLE void Close()
+    {
+        if (auto *s = m_engine->singletonInstance<ShellState *>(u"ShelfShell"_s, u"ShellState"_s)) {
+            s->CloseAll();
+            s->cancelSession();
+        }
+        if (auto *w = m_engine->singletonInstance<WidgetsModel *>(u"ShelfShell"_s, u"WidgetsModel"_s)) {
+            w->endConfigure();
+            w->setEditing(false);
+        }
+        if (auto *j = m_engine->singletonInstance<Jarvis *>(u"ShelfShell"_s, u"Jarvis"_s))
+            j->setWriteOpen(false);
+        if (auto *a = m_engine->singletonInstance<AppInfo *>(u"ShelfShell"_s, u"AppInfo"_s))
+            a->close();
+        if (auto *s = m_engine->singletonInstance<Screenshots *>(u"ShelfShell"_s, u"Screenshots"_s))
+            s->cancelSelection();
+        for (QWindow *w : QGuiApplication::topLevelWindows())   // Force Quit has no state outside its own window
+            if (w->metaObject()->indexOfMethod("close_()") >= 0)
+                QMetaObject::invokeMethod(w, "close_");
+    }
+    // {arena, used, free, mmapped (bytes, glibc), windows, shown, items, objects}; collects QML garbage first
+    Q_SCRIPTABLE QString Stats()
+    {
+        m_engine->collectGarbage();
+        const struct mallinfo2 m = mallinfo2();
+        int windows = 0, shown = 0;
+        qint64 items = 0, objects = 0;
+        for (QWindow *w : QGuiApplication::topLevelWindows()) {
+            ++windows;
+            shown += w->isVisible();
+            if (auto *q = qobject_cast<QQuickWindow *>(w))
+                items += countItems(q->contentItem());
+            objects += w->findChildren<QObject *>().size();
+        }
+        return QStringLiteral("{\"arena\":%1,\"used\":%2,\"free\":%3,\"mmapped\":%4,\"windows\":%5,\"shown\":%6,\"items\":%7,\"objects\":%8}")
+            .arg(m.arena).arg(m.uordblks).arg(m.fordblks).arg(m.hblkhd).arg(windows).arg(shown).arg(items).arg(objects);
+    }
+
+private:
+    static qint64 countItems(QQuickItem *i)
+    {
+        qint64 n = 1;
+        for (QQuickItem *c : i->childItems())
+            n += countItems(c);
+        return n;
+    }
+    QQmlEngine *m_engine;
+};
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -391,53 +514,11 @@ int main(int argc, char *argv[])
         state->setDark(true);
     if (p.isSet(light))
         state->setDark(false);
-    if (p.isSet(open)) {
-        const QString what = p.value(open);
-        auto *ccLayout = engine.singletonInstance<CCLayout *>(u"ShelfShell"_s, u"CCLayout"_s);
-        auto *widgets = engine.singletonInstance<WidgetsModel *>(u"ShelfShell"_s, u"WidgetsModel"_s);
-        auto *engineDetails = engine.singletonInstance<ControlDetails *>(u"ShelfShell"_s, u"ControlDetails"_s);
-        auto *info = engine.singletonInstance<AppInfo *>(u"ShelfShell"_s, u"AppInfo"_s);
-        auto *appsModel = engine.singletonInstance<AppsModel *>(u"ShelfShell"_s, u"AppsModel"_s);
-        QTimer::singleShot(300, state, [state, what, ccLayout, widgets, engineDetails, info, appsModel] {
-            if (what.startsWith(u"spotlight"_s)) state->ShowSpotlight(what.section(u':', 1));
-            else if (what.startsWith(u"jarvis"_s)) state->ShowJarvis(what.section(u':', 1));
-            else if (what.startsWith(u"write:"_s)) state->WriteWithJarvis(what.section(u':', 1));
-            else if (what == u"voice"_s) state->VoiceKey(true);   // push-to-talk held (needs the daemon)
-            else if (what == u"cc"_s) state->setControlCenterOpen(true);
-            else if (what.startsWith(u"cc:"_s)) {   // a module's detail: cc:wifi, cc:bluetooth, cc:focus, cc:sound
-                state->setControlCenterOpen(true);
-                if (engineDetails) engineDetails->setOpen(what.section(u':', 1));
-            }
-            else if (what == u"cc-edit"_s) { state->setControlCenterOpen(true); if (ccLayout) ccLayout->setEditing(true); }
-            else if (what.startsWith(u"about:"_s) && info && appsModel) {
-                const QString id = what.section(u':', 1);
-                const QVariantMap a = appsModel->windowApp(id);
-                info->show(id, appsModel->desktopFileForAppId(id), a.value(u"name"_s, id).toString(), a.value(u"icon"_s, id).toString());
-            }
-            else if (what == u"nc"_s) state->setNotificationCenterOpen(true);
-            else if (what == u"hud"_s) state->ShowHud(u"volume"_s, 0.62);
-            else if (what.startsWith(u"apps"_s)) { state->setAppsCategory(what.section(u':', 1)); state->setAppsOpen(true); }
-            else if (what.startsWith(u"menu:"_s)) state->setOpenMenu(what.section(u':', 1));
-            else if (what.startsWith(u"stack:"_s)) state->OpenStack(what.section(u':', 1));
-            else if (what.startsWith(u"stackmenu:"_s)) state->DockMenu(what.section(u':', 1));
-            else if (what == u"empty-trash"_s) state->emptyTrash();
-            else if (what == u"forcequit"_s) state->showForceQuit();
-            else if (what == u"empty-trash!"_s) { state->emptyTrash(); state->commitSession(); }   // harness: confirm too
-            // widget editing: widgets-edit / widgets-gallery[:<kind>] open the gallery for the desktop, widgets-nc
-            // from Notification Center; widgets-desktop just shows the (persisted) desktop
-            else if (what.startsWith(u"widgets-"_s) && widgets) {
-                if (what == u"widgets-nc"_s) { state->setNotificationCenterOpen(true); widgets->openEditor(u"nc"_s); }
-                else if (what.startsWith(u"widgets-config:"_s)) {   // Edit "<kind>" sheet of the first such widget
-                    for (const auto &w : widgets->items())
-                        if (w.kind == what.section(u':', 1)) { widgets->configure(w.uid, -1, -1); break; }
-                }
-                else if (what.startsWith(u"widgets-edit"_s) || what.startsWith(u"widgets-gallery"_s)) {
-                    widgets->openEditor(u"desktop"_s);
-                    widgets->setProperty("galleryCategory", what.section(u':', 1));
-                }
-            }
-        });
-    }
+    if (p.isSet(open))
+        QTimer::singleShot(300, state, [eng = &engine, what = p.value(open)] { openSurface(eng, what); });
+    // tools/dev/shell-perf.sh drives every surface and reads the heap through this; a session never sets the variable
+    if (qEnvironmentVariableIntValue("SHELF_DEV_INPUT") == 1)
+        QDBusConnection::sessionBus().registerObject(u"/Dev"_s, new DevControl(&engine, &app), QDBusConnection::ExportScriptableSlots);
 
     if (p.isSet(grab)) {
         const QString dir = p.value(grab);
