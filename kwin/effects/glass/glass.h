@@ -102,7 +102,7 @@ public Q_SLOTS:
     void SetSurfaceMotion(const QString &scope, double opacity, double scale, double originX, double originY);
     // Hide / unhide (Cmd+H, Hide Others, IDEA.md 5.3): macOS hides an app's windows at once, without the Genie, and
     // brings them back the same way. KWin keeps them as minimized windows (so every KWin path still restores them),
-    // but this minimizes/unminimizes them without letting the minimize effects (magiclamp, squash) see it. `uuids`
+    // but this minimizes/unminimizes them without letting the minimize effects (shelf-genie, magiclamp, squash) see it. `uuids`
     // are KWin internal ids (= org_kde_plasma_window uuids); UnhideWindows activates the last one.
     void HideWindows(const QStringList &uuids);
     void UnhideWindows(const QStringList &uuids);

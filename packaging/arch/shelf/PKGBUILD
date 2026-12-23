@@ -90,12 +90,13 @@ package_shelf-agent() {
 }
 
 package_shelf-kwin() {
-  pkgdesc="Shelf KWin plugins: shelf-glass effect, shelf-decoration, Mission Control (rebuild on every kwin update)"
+  pkgdesc="Shelf KWin plugins: shelf-glass + shelf-genie effects, shelf-decoration, Mission Control (rebuild on every kwin update)"
   # Built against one KWin; an exact '=' pin would make every 'pacman -Syu' with a new KWin fail on a dependency
   # conflict. Minimum pin instead: the alpm hook flags the mismatch and shelf-update rebuilds (KWin skips stale plugins).
   depends=("kwin>=$(pacman -Q kwin | cut -d' ' -f2 | cut -d- -f1)" "kdecoration>=$(pacman -Q kdecoration | cut -d' ' -f2 | cut -d- -f1)")
   _install_component
-  _take /usr/lib/qt6/plugins/kwin/effects/plugins/shelf-glass.so /usr/lib/qt6/plugins/org.kde.kdecoration3/org.shelf.decoration.so \
+  _take /usr/lib/qt6/plugins/kwin/effects/plugins/shelf-glass.so /usr/lib/qt6/plugins/kwin/effects/plugins/shelf-genie.so /usr/lib/qt6/plugins/org.kde.kdecoration3/org.shelf.decoration.so \
+        /usr/share/licenses/shelf-kwin/LICENSE.springboard \
         /usr/share/kwin/effects/org.shelf.missioncontrol
   install -Dm644 "$_src/packaging/arch/shelf/shelf-kwin-rebuild.hook" "$pkgdir/usr/share/libalpm/hooks/shelf-kwin-rebuild.hook"
 }

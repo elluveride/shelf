@@ -8,7 +8,14 @@ import ShelfShell
 Window {
     id: win
     width: Tokens.bannerWidth + 16
-    height: Math.max(1, col.height + 12)
+    height: Math.max(1, heldHeight + 12)
+    // Grows at once but keeps its size until the last banner is gone: the banners below still have to slide up inside
+    // it, and a resize under visible banners squashed them for a frame. Input is cut to the stack instead.
+    property real heldHeight: 0
+    function holdHeight() {
+        heldHeight = col.height > 0 ? Math.max(heldHeight, col.height) : 0
+        if (visible) LayerShell.setInputRect(win, 0, 0, width, col.height + 12)
+    }
     color: "transparent"
     title: "shelf-banner"
     visible: false
@@ -27,13 +34,15 @@ Window {
         }
         LayerShell.setBlurRects(win, rects)
     }
-    onVisibleChanged: if (visible) Qt.callLater(syncBlur)
+    onVisibleChanged: if (visible) { holdHeight(); Qt.callLater(syncBlur) }
 
     Column {
         id: col
         x: 10; y: 6
         spacing: 8
-        onHeightChanged: Qt.callLater(win.syncBlur)
+        onHeightChanged: { win.holdHeight(); Qt.callLater(win.syncBlur) }
+        // a banner that comes or goes: the others slide to their new places with the spring
+        move: Transition { MotionAnimation { properties: "y"; role: "panel" } }
         Repeater {
             model: NotificationsModel
             // macOS: a banner slides in from the right screen edge with the spring and slides back out when it
@@ -48,6 +57,7 @@ Window {
                 opacity: Tokens.reduceMotion ? p : 1
                 transform: Translate { x: b.slide }
                 onSlideChanged: Qt.callLater(win.syncBlur)
+                onYChanged: Qt.callLater(win.syncBlur)
                 onBannerChanged: banner ? (out.stop(), arrive.restart()) : (arrive.stop(), out.restart())
                 Component.onCompleted: if (banner) arrive.restart()
                 MotionAnimation { id: arrive; target: b; property: "p"; to: 1; role: "panel" }

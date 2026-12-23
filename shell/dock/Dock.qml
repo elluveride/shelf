@@ -212,6 +212,15 @@ Window {
         return out
     }
 
+    // When each minimized window's slot opened (ms): its thumbnail appears once the window has poured into it.
+    property var slotTimes: ({})
+    function slotOpenedAt(uuid) {
+        const now = Date.now(), keep = {}
+        for (const w of WindowTracker.minimizedWindows) keep[w.uuid] = slotTimes[w.uuid] || now
+        slotTimes = keep
+        return keep[uuid] || now
+    }
+
     // ---- recent apps: the main-screen Dock records launches of unpinned apps (ShellSettings.dockRecents)
     property var lastRunning: []
     // deferred: runningIds is first evaluated inside the recentIds binding, and writing dockRecents from its change
@@ -238,6 +247,8 @@ Window {
     property real shownT: revealed ? 1 : 0   // 1 = on screen, 0 = slid off the edge
     Behavior on shownT { MotionAnimation { duration: Tokens.reduceMotion ? 0 : Tokens.dockAutohideSlideMs; curve: "easeInOut" } }
     onShownTChanged: syncBlur()
+    // how far the shelf slides to hide; an attention hop lifts a hidden icon by as much
+    readonly property real hideTravel: iconSize + Tokens.dockPadding * 2 + gap + Tokens.dockRunningDot
     onPointerInChanged: {
         if (pointerIn) hideTimer.stop()
         else { revealTimer.stop(); if (pointerRevealed) hideTimer.restart() }
@@ -398,6 +409,10 @@ Window {
                 if (ai >= 0) rect = tileRect(tileCount, ai, 0)
                 else if (ri >= 0) rect = tileRect(tileCount, a + ri, 1)
             }
+            // a hidden Dock has its slots just off the edge: the window pours into the edge itself
+            if (rect && autohide && !revealed)
+                rect = edge === "left" ? Qt.rect(0, rect.y, 1, rect.height) : edge === "right" ? Qt.rect(width - 1, rect.y, 1, rect.height)
+                     : Qt.rect(rect.x, height - 1, rect.width, 1)
             if (rect) WindowTracker.setMinimizedGeometry(w.uuid, dock, rect)
         }
     }
@@ -462,7 +477,7 @@ Window {
     // extra input depth beyond the shelf while magnified icons stick out of it
     readonly property real magnifyBand: magnify && (hoverX >= 0 || magnifyAmount > 0) ? magnifiedMax - iconSize : 0
     onMagnifyBandChanged: syncBlur()
-    onRevealedChanged: syncBlur()
+    onRevealedChanged: { syncBlur(); scheduleMinimizeTargets() }
 
     // hidden Dock: the edge strip that brings it back
     Item {
@@ -484,7 +499,7 @@ Window {
         // shrinks while an icon is dragged out
         readonly property real length: (dock.vertical ? grid.height : grid.width) + Tokens.dockPadding * 2 - (dock.dragOut ? dock.pitch : 0)
         // how far it has slid towards (past) its edge while auto-hiding
-        readonly property real hideOffset: (1 - dock.shownT) * (thickness + dock.gap + Tokens.dockRunningDot)
+        readonly property real hideOffset: (1 - dock.shownT) * dock.hideTravel
         width: dock.vertical ? thickness : length
         height: dock.vertical ? length : thickness
         x: dock.edge === "left" ? dock.gap - hideOffset

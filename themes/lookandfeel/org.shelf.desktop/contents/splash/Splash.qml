@@ -18,6 +18,6 @@ Rectangle {
         sourceSize: Qt.size(root.width * Screen.devicePixelRatio, root.height * Screen.devicePixelRatio)
         asynchronous: true
         opacity: status === Image.Ready ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 250 } }
+        Behavior on opacity { NumberAnimation { duration: 200 }   // motion.fadeMs (test_motion.py) }
     }
 }

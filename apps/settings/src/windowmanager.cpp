@@ -40,7 +40,10 @@ WindowManagerBackend *WindowManagerBackend::create(QQmlEngine *, QJSEngine *)
 
 QString WindowManagerBackend::minimizeEffect() const
 {
-    // KWin's defaults: Squash on, Magic Lamp off
+    // Shelf's own effect (kwin/effects/genie: the Dock's Genie mesh, or Scale); the Shelf session kwinrc enables it.
+    if (KdeConfig::read(u"kwinrc"_s, u"Plugins"_s, u"shelf-genieEnabled"_s, u"false"_s) == u"true")
+        return KdeConfig::read(u"kwinrc"_s, u"Effect-shelf-genie"_s, u"Mode"_s, u"genie"_s) == u"scale" ? u"scale"_s : u"genie"_s;
+    // Outside it, KWin's defaults: Squash on, Magic Lamp off
     if (KdeConfig::read(u"kwinrc"_s, u"Plugins"_s, u"magiclampEnabled"_s, u"false"_s) == u"true")
         return u"genie"_s;
     if (KdeConfig::read(u"kwinrc"_s, u"Plugins"_s, u"squashEnabled"_s, u"true"_s) == u"true")
@@ -52,16 +55,23 @@ void WindowManagerBackend::setMinimizeEffect(const QString &effect)
 {
     if (!(effect == u"genie" || effect == u"scale" || effect == u"none") || effect == minimizeEffect())
         return;
-    const bool lamp = effect == u"genie", squash = effect == u"scale";
-    KdeConfig::write(u"kwinrc"_s, u"Plugins"_s, u"magiclampEnabled"_s, lamp, m_notify);
-    KdeConfig::write(u"kwinrc"_s, u"Plugins"_s, u"squashEnabled"_s, squash, m_notify);
+    const bool on = effect != u"none";
+    // Both macOS animations are modes of shelf-genie; KWin's magiclamp/squash stay off so two minimise
+    // animations never fight over the window.
+    KdeConfig::write(u"kwinrc"_s, u"Plugins"_s, u"shelf-genieEnabled"_s, on, m_notify);
+    if (on)
+        KdeConfig::write(u"kwinrc"_s, u"Effect-shelf-genie"_s, u"Mode"_s, effect, m_notify);
+    KdeConfig::write(u"kwinrc"_s, u"Plugins"_s, u"magiclampEnabled"_s, false, m_notify);
+    KdeConfig::write(u"kwinrc"_s, u"Plugins"_s, u"squashEnabled"_s, false, m_notify);
     if (m_kwin) {
-        // unload first: two minimize animations at once fight over the window
-        m_kwin(u"unloadEffect"_s, lamp ? u"squash"_s : u"magiclamp"_s);
-        if (!lamp && !squash)
-            m_kwin(u"unloadEffect"_s, u"squash"_s);
-        if (lamp || squash)
-            m_kwin(u"loadEffect"_s, lamp ? u"magiclamp"_s : u"squash"_s);
+        m_kwin(u"unloadEffect"_s, u"magiclamp"_s);
+        m_kwin(u"unloadEffect"_s, u"squash"_s);
+        if (on) {
+            m_kwin(u"loadEffect"_s, u"shelf-genie"_s);
+            m_kwin(u"reconfigureEffect"_s, u"shelf-genie"_s);   // already loaded: re-read Mode
+        } else {
+            m_kwin(u"unloadEffect"_s, u"shelf-genie"_s);
+        }
     }
     Q_EMIT changed();
 }

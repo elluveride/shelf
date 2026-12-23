@@ -87,7 +87,7 @@ def main() -> int:
         if crop:
             img = img.crop((crop[0], crop[1], crop[0] + crop[2], crop[1] + crop[3]))
         name = f"{a.prefix}-{i:02d}-{int(t * 1000):04d}ms.png"
-        img.save(name)
+        img.save(name, compress_level=1)   # many full-screen frames: speed over size
         imgs.append((t, img))
         print(f"{int(t * 1000):5d} ms  {os.path.basename(name)}  {' '.join(stats)}")
     if imgs:

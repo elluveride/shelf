@@ -13,6 +13,13 @@ Rectangle {
     signal allow()
     signal deny()
 
+    // comes in like every other sheet (Sheet.qml); a transcript record is just there
+    property real p: 1
+    opacity: p
+    scale: Tokens.reduceMotion ? 1 : Tokens.appearScaleFrom + (1 - Tokens.appearScaleFrom) * p
+    Component.onCompleted: if (answered === "") { p = 0; into.restart() }
+    MotionAnimation { id: into; target: sheet; property: "p"; to: 1; role: "appear" }
+
     readonly property color ink2: Qt.rgba(1, 1, 1, Tokens.spotlightSubtitleAlpha)
     readonly property bool shell: request.tool === "run_shell_command"
     readonly property bool mcp: (request.tool || "").startsWith("mcp__")

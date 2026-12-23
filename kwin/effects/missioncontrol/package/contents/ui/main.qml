@@ -63,13 +63,23 @@ KWin.SceneEffect {
     }
 
     function open(m) {
+        const fresh = !visible
         mode = m
         closing = false
         visible = true
-        settle(1)
+        // Building the views and drawing them the first time takes 45-60 ms on the 200 Hz screen; started right away,
+        // the spring had already run through its first fifth when the first frame showed. Start once they're drawn.
+        if (fresh && progress === 0) { firstFrames.n = 0; firstFrames.restart() }
+        else settle(1)
+    }
+    FrameAnimation {
+        id: firstFrames
+        property int n: 0
+        onTriggered: if (++n >= 2) { stop(); effect.settle(1) }
     }
     function close(w) {
         if (!visible) return
+        firstFrames.stop()
         target = w || null
         if (target) KWin.Workspace.activeWindow = target   // activate now so it animates to the top of the stack
         closing = true
@@ -231,6 +241,7 @@ KWin.SceneEffect {
             if (!gestureRole) return
             if (!open) { mode = dir === "up" ? "all" : "app"; closing = false; visible = true; target = null }
             anim.stop()
+            firstFrames.stop()
             tracking = true
             gestureStart = progress
             gestureSamples = []

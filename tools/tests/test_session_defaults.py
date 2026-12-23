@@ -98,6 +98,14 @@ class SessionDefaultsTest(unittest.TestCase):
             self.assertEqual(fr.refresh_kdedefaults(cfg, [lnf]), "not shelf")
             self.assertTrue(marker.exists())
 
+    def test_session_minimises_with_the_genie_only(self):
+        cp = configparser.RawConfigParser(strict=False, interpolation=None)
+        cp.optionxform = str
+        cp.read(REPO / "session" / "xdg" / "kwinrc", encoding="utf-8")
+        plugins = dict(cp.items("Plugins"))
+        self.assertEqual([plugins.get(k) for k in ("shelf-genieEnabled", "magiclampEnabled", "squashEnabled")],
+                         ["true", "false", "false"])
+
     def test_num_lock_on_at_login_screen_and_desktop(self):
         self.assertEqual(lnf_defaults()[("kcminputrc", "Keyboard")]["NumLock"], "0")   # KWin: 0 = on
         cp = configparser.RawConfigParser(interpolation=None)
