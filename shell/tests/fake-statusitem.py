@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fake StatusNotifierWatcher and/or tray app for tests and harness screenshots. Run it on a private bus only.
 
-  fake-statusitem.py [--watcher] [--item NAME[:light|colour|none]]... [--badge DESKTOP_ID:COUNT[:PROGRESS]]
+  fake-statusitem.py [--watcher] [--item NAME[:light|colour|none|broken]]... [--badge DESKTOP_ID:COUNT[:PROGRESS]]
 
 --watcher owns org.kde.StatusNotifierWatcher (kded6's job in a session). Each --item is a StatusNotifierItem with a
 drawn pixmap and a small DBusMenu ("Open NAME", a separator, "Quit"). Calls print as "CALL <item> <what>"; "READY" once
@@ -73,14 +73,15 @@ class Item:
         self.name, _, kind = spec.partition(":")
         self.kind, self.status = kind or "light", "Active"
         self.path, self.menu = f"/item{n}", f"/menu{n}"
-        export(self.path, ITEM, self.call, self.props)
+        # broken: the pictures have another type than the protocol says
+        export(self.path, ITEM.replace("a(iiay)", "a(s)") if kind == "broken" else ITEM, self.call, self.props)
         export(self.menu, MENU, self.menu_call)
 
     def props(self):
         art = [] if self.kind == "none" else [pixmap(self.kind)]
         return {"Id": GLib.Variant("s", self.name.lower()), "Title": GLib.Variant("s", self.name),
                 "Status": GLib.Variant("s", self.status), "IconName": GLib.Variant("s", ""),
-                "IconPixmap": GLib.Variant("a(iiay)", art), "Menu": GLib.Variant("o", self.menu),
+                "IconPixmap": GLib.Variant("a(s)", [("x",)]) if self.kind == "broken" else GLib.Variant("a(iiay)", art), "Menu": GLib.Variant("o", self.menu),
                 "ItemIsMenu": GLib.Variant("b", False)}
 
     def call(self, _c, _s, _p, _i, method, args, inv):

@@ -89,6 +89,18 @@ private Q_SLOTS:
         QTRY_VERIFY(s.items().isEmpty());
     }
 
+    void aBrokenPictureIsLeftOut()
+    {
+        if (!privateBus())
+            QSKIP("needs dbus-run-session");
+        QProcess app;
+        QVERIFY(start(app, {u"--watcher"_s, u"--item"_s, u"Odd:broken"_s, u"--item"_s, u"Sync"_s}));
+        StatusItems s;
+        QTRY_COMPARE(s.items().size(), 2);
+        QVERIFY(!s.items().first().toMap().value(u"hasIcon"_s).toBool());
+        QVERIFY(s.items().last().toMap().value(u"hasIcon"_s).toBool());
+    }
+
     void badgeState()
     {
         QCOMPARE(LauncherEntries::idFromUri(u"application://org.mozilla.firefox.desktop"_s), u"org.mozilla.firefox"_s);

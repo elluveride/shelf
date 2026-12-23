@@ -1,4 +1,5 @@
 #include "appmenu.h"
+#include "dbusarg.h"
 
 #include <QDBusArgument>
 #include <QDBusConnection>
@@ -33,6 +34,8 @@ const QDBusArgument &operator>>(const QDBusArgument &arg, DBusMenuLayoutItem &it
         QDBusVariant v;
         arg >> v;
         DBusMenuLayoutItem child;
+        if (!dbusHolds(v.variant(), QLatin1StringView("(ia{sv}av)")))
+            continue;
         v.variant().value<QDBusArgument>() >> child;
         item.children.append(child);
     }
@@ -108,6 +111,8 @@ bool AppMenu::fetch(int parentId, DBusMenuLayoutItem *out)
                      qPrintable(reply.errorMessage()));
         return false;
     }
+    if (!dbusHolds(reply.arguments().at(1), QLatin1StringView("(ia{sv}av)")))
+        return false;
     reply.arguments().at(1).value<QDBusArgument>() >> *out;
     return true;
 }
@@ -143,7 +148,7 @@ QString AppMenu::shortcutText(const QVariant &shortcut)
 {
     // aas: we show only the first chord. Cmd is physical Alt remapped to emit Ctrl (5.10), so Ctrl reads as ⌘.
     QList<QStringList> chords;
-    if (shortcut.canConvert<QDBusArgument>()) {
+    if (dbusHolds(shortcut, QLatin1StringView("aas"))) {
         const QDBusArgument arg = shortcut.value<QDBusArgument>();
         arg >> chords;
     } else {

@@ -570,9 +570,10 @@ QStringList AppsModel::scopedCommand(const QString &program, const QStringList &
     for (QChar &c : name)
         if (!(c.unicode() < 128 && (c.isLetterOrNumber() || c == u'_' || c == u'.')))
             c = u'_';
-    // --scope: systemd-run execs the program itself (same pid, environment and activation token)
+    // --scope: systemd-run execs the program itself (same pid, environment and activation token); left alone it also fills
+    // in $NAME and $$ in the arguments, so a file called "Budget $$5" would open as another one
     return QStringList{QStringLiteral("systemd-run"), QStringLiteral("--user"), QStringLiteral("--scope"), QStringLiteral("--quiet"),
-                       QStringLiteral("--collect"), QStringLiteral("--slice=app.slice"),
+                       QStringLiteral("--collect"), QStringLiteral("--expand-environment=no"), QStringLiteral("--slice=app.slice"),
                        QStringLiteral("--unit=app-shelf-%1-%2.scope").arg(name, unique), QStringLiteral("--"), program} + args;
 }
 

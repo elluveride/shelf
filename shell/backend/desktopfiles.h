@@ -66,7 +66,8 @@ private:
     struct Batch;
     struct UndoOp { QString label; bool created = false; QList<QPair<QString, QString>> pairs; };   // (from, to)
     void step(const std::shared_ptr<Batch> &b);
-    void place(const std::shared_ptr<Batch> &b, const QString &from, const QString &to);
+    void next(const std::shared_ptr<Batch> &b);
+    void place(const std::shared_ptr<Batch> &b, const QString &from, const QString &to, const QString &replaced = {});
     void finish(const std::shared_ptr<Batch> &b);
     void message(const QString &title, const QString &info = {});
     void push(const UndoOp &op);

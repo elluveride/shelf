@@ -6,6 +6,7 @@
 #include <QDBusMessage>
 #include <QDBusPendingCall>
 #include <QDir>
+#include <QSet>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -86,7 +87,8 @@ QString originalName(const QString &path)   // trashed as "a.2.txt" because of a
     if (!info.isEmpty() && f.open(QIODevice::ReadOnly)) {
         for (const QByteArray &line : f.readAll().split('\n'))
             if (line.startsWith("Path="))
-                return QUrl::fromPercentEncoding(line.mid(5)).section(u'/', -1);
+                if (const QString n = QUrl::fromPercentEncoding(line.mid(5)).section(u'/', -1); !n.isEmpty() && n != u"." && n != u"..")
+                    return n;
     }
     return QFileInfo(path).fileName();
 }
@@ -97,6 +99,7 @@ struct DesktopFiles::Batch {
     QString dir, always;   // the "Apply to All" answer
     bool copy = false, ok = true;
     UndoOp moved, copied;
+    QList<QPair<QString, QString>> failed;   // title, reason
 };
 
 DesktopFiles::DesktopFiles(QObject *parent)
@@ -207,6 +210,7 @@ void DesktopFiles::bring(const QStringList &urls, bool copy, const QString &into
     b->dir = into.isEmpty() ? m_dir : QDir::cleanPath(into);
     b->copy = copy;
     const QString dest = QFileInfo(b->dir).canonicalFilePath().isEmpty() ? b->dir : QFileInfo(b->dir).canonicalFilePath();
+    QSet<QString> seen;
     for (const QString &u : urls) {
         const QString f = QUrl(u).toLocalFile();
         if (f.isEmpty())
@@ -220,8 +224,10 @@ void DesktopFiles::bring(const QStringList &urls, bool copy, const QString &into
                 message(tr("The item \u201c%1\u201d can\u2019t be put inside itself.").arg(fi.fileName()));
             continue;
         }
-        if (!b->files.contains(path))
+        if (!seen.contains(path)) {
+            seen.insert(path);
             b->files << path;
+        }
     }
     if (b->files.isEmpty())
         return;
@@ -235,7 +241,14 @@ void DesktopFiles::bring(const QStringList &urls, bool copy, const QString &into
     step(b);
 }
 
+// One item per turn of the event loop: called from each other, step() and place() used up the stack after a few
+// thousand files, and the desktop stood still meanwhile.
 void DesktopFiles::step(const std::shared_ptr<Batch> &b)
+{
+    QMetaObject::invokeMethod(this, [this, b] { next(b); }, Qt::QueuedConnection);
+}
+
+void DesktopFiles::next(const std::shared_ptr<Batch> &b)
 {
     if (b->files.isEmpty())
         return finish(b);
@@ -243,7 +256,7 @@ void DesktopFiles::step(const std::shared_ptr<Batch> &b)
     const QFileInfo src(from);
     if (!present(from)) {
         b->ok = false;
-        message(tr("The item \u201c%1\u201d can\u2019t be found.").arg(src.fileName()));
+        b->failed.append({tr("The item \u201c%1\u201d can\u2019t be found.").arg(src.fileName()), QString()});
         return step(b);
     }
     if (QDir::cleanPath(src.absolutePath()) == b->dir)   // Option-drag in place: a duplicate
@@ -253,7 +266,8 @@ void DesktopFiles::step(const std::shared_ptr<Batch> &b)
         return place(b, from, to);
 
     // the item in the way holds the one being dropped: replacing it would throw both away
-    const bool holdsSource = QFileInfo(from).canonicalFilePath().startsWith(QFileInfo(to).canonicalFilePath() + u'/');
+    const bool holdsSource = src.canonicalFilePath().startsWith(QFileInfo(to).canonicalFilePath() + u'/')
+        || (!QFileInfo(to).isSymLink() && src.canonicalFilePath() == QFileInfo(to).canonicalFilePath());   // or is that very item, by way of a link
     auto decide = [this, b, from, to, name, holdsSource](const QString &choice) {
         if (choice == u"keepBoth")
             place(b, from, b->dir + u'/' + freeName(b->dir, name, QString()));
@@ -265,8 +279,7 @@ void DesktopFiles::step(const std::shared_ptr<Batch> &b)
                 return finish(b);
             }
             Q_EMIT trashed();
-            b->moved.pairs.append({to, inTrash});
-            place(b, from, to);
+            place(b, from, to, inTrash);
         } else if (choice == u"skip")
             step(b);
         else {   // Stop
@@ -299,13 +312,23 @@ void DesktopFiles::step(const std::shared_ptr<Batch> &b)
           });
 }
 
-void DesktopFiles::place(const std::shared_ptr<Batch> &b, const QString &from, const QString &to)
+// `replaced`: where the item that was at `to` is in the Trash. It goes back when the new one can't take its place.
+void DesktopFiles::place(const std::shared_ptr<Batch> &b, const QString &from, const QString &to, const QString &replaced)
 {
+    auto putBack = [replaced, to] {
+        if (replaced.isEmpty())
+            return;
+        const QString info = trashInfoOf(replaced);
+        if (!moveNoReplace(replaced, to) && !info.isEmpty())
+            QFile::remove(info);
+    };
     const QString name = QFileInfo(from).fileName();
     if (!b->copy) {
         const QString info = trashInfoOf(from);
         const int err = moveNoReplace(from, to);
         if (!err) {
+            if (!replaced.isEmpty())
+                b->moved.pairs.append({to, replaced});
             if (!info.isEmpty())
                 QFile::remove(info);   // it left the Trash
             else
@@ -315,7 +338,8 @@ void DesktopFiles::place(const std::shared_ptr<Batch> &b, const QString &from, c
         }
         if (err != EXDEV) {
             b->ok = false;
-            message(tr("\u201c%1\u201d couldn\u2019t be moved.").arg(name), why(err));
+            putBack();
+            b->failed.append({tr("\u201c%1\u201d couldn\u2019t be moved.").arg(name), why(err)});
             return step(b);
         }
     }
@@ -323,7 +347,7 @@ void DesktopFiles::place(const std::shared_ptr<Batch> &b, const QString &from, c
     const QString part = QFileInfo(to).absolutePath() + u"/.shelf-copy-"_s + QUuid::createUuid().toString(QUuid::Id128);
     auto *p = new QProcess(this);
     p->setStandardInputFile(QProcess::nullDevice());
-    auto end = [this, b, p, part, to, name](bool ok) {
+    auto end = [this, b, p, part, to, name, replaced, putBack](bool ok) {
         p->deleteLater();
         QString error = QString::fromLocal8Bit(p->readAllStandardError()).trimmed().section(u'\n', -1);
         int err = 0;
@@ -332,13 +356,16 @@ void DesktopFiles::place(const std::shared_ptr<Batch> &b, const QString &from, c
             error = why(err);
         }
         if (ok) {
+            if (!replaced.isEmpty())
+                b->moved.pairs.append({to, replaced});
             b->copied.pairs.append({QString(), to});
             b->done << to;
         } else {
             b->ok = false;
             const QFileInfo fi(part);   // our own unfinished copy
             fi.isDir() && !fi.isSymLink() ? QDir(part).removeRecursively() : QFile::remove(part);
-            message(tr("\u201c%1\u201d couldn\u2019t be copied.").arg(name), error.section(u": "_s, -1));
+            putBack();
+            b->failed.append({tr("\u201c%1\u201d couldn\u2019t be copied.").arg(name), error.section(u": "_s, -1)});
         }
         step(b);
     };
@@ -351,6 +378,10 @@ void DesktopFiles::finish(const std::shared_ptr<Batch> &b)
 {
     push(b->moved);
     push(b->copied);   // undone first: a copy that replaced something makes room for it again
+    if (b->failed.size() == 1)
+        message(b->failed.first().first, b->failed.first().second);
+    else if (!b->failed.isEmpty())   // one alert, however many there are
+        message(tr("%1 items couldn\u2019t be moved or copied.").arg(b->failed.size()), b->failed.first().first + u' ' + b->failed.first().second);
     Q_EMIT brought(b->done, b->ok);
 }
 

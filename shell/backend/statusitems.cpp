@@ -17,6 +17,7 @@
 #include <cmath>
 
 #include "appmenu.h"
+#include "dbusarg.h"
 
 using namespace Qt::StringLiterals;
 
@@ -31,7 +32,7 @@ StatusItems *s_instance = nullptr;
 // a(iiay): ARGB32 in network byte order, several sizes; the largest that isn't absurd
 QImage largestPixmap(const QVariant &v)
 {
-    if (!v.canConvert<QDBusArgument>())
+    if (!dbusHolds(v, "a(iiay)"_L1))
         return {};
     const auto arg = v.value<QDBusArgument>();
     QImage best;

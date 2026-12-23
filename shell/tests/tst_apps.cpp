@@ -165,6 +165,13 @@ private Q_SLOTS:
         QVERIFY(c.contains(QStringLiteral("--unit=app-shelf-run_it-9-1.scope")));
         QCOMPARE(c.mid(c.indexOf(QStringLiteral("--")) + 1), (QStringList{QStringLiteral("/opt/My App/run-it"), QStringLiteral("--x"), QStringLiteral("a b")}));
     }
+    // systemd-run fills in $NAME and $$ in the command line by itself: "Budget $$5.txt" opened "Budget $5.txt"
+    void scopedCommandKeepsDollars()
+    {
+        const QStringList c = AppsModel::scopedCommand(QStringLiteral("printf"), {QStringLiteral("$HOME")}, QStringLiteral("9-1"));
+        const qsizetype end = c.indexOf(QStringLiteral("--"));
+        QVERIFY(c.mid(0, end).contains(QStringLiteral("--expand-environment=no")));
+    }
     void launchEnvironment()
     {
         QProcessEnvironment base;
