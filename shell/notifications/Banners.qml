@@ -9,10 +9,13 @@ Window {
     id: win
     width: Tokens.bannerWidth + 16
     height: Math.max(1, heldHeight + 12)
-    // Grows at once, shrinks after the banners below have moved up (they'd be cut off at the new bottom edge)
+    // Grows at once but keeps its size until the last banner is gone: the banners below still have to slide up inside
+    // it, and a resize under visible banners squashed them for a frame. Input is cut to the stack instead.
     property real heldHeight: 0
-    function holdHeight() { if (col.height >= heldHeight) { shrink.stop(); heldHeight = col.height } else shrink.restart() }
-    Timer { id: shrink; interval: Tokens.panelDuration; onTriggered: win.heldHeight = col.height }
+    function holdHeight() {
+        heldHeight = col.height > 0 ? Math.max(heldHeight, col.height) : 0
+        if (visible) LayerShell.setInputRect(win, 0, 0, width, col.height + 12)
+    }
     color: "transparent"
     title: "shelf-banner"
     visible: false
@@ -31,7 +34,7 @@ Window {
         }
         LayerShell.setBlurRects(win, rects)
     }
-    onVisibleChanged: if (visible) Qt.callLater(syncBlur)
+    onVisibleChanged: if (visible) { holdHeight(); Qt.callLater(syncBlur) }
 
     Column {
         id: col
