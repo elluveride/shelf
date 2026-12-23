@@ -55,7 +55,12 @@ QConicalGradient edgeGradient(const QColor &upper, const QColor &lower, bool sid
 }
 } // namespace
 
-TrafficLights::TrafficLights(QWidget *parent) : QWidget(parent)
+TrafficLights::TrafficLights(QWidget *parent)
+    : QWidget(parent)
+    , m_tileMenu(this, [this] {
+        const qreal c = t::preview_trafficCenter;
+        return QPointF(mapTo(window(), QPointF(c + 2 * t::trafficSpacing, c + t::trafficDiameter / 2).toPoint()));
+    })
 {
     setMouseTracking(true);
     setAttribute(Qt::WA_Hover);
@@ -92,18 +97,21 @@ void TrafficLights::mouseMoveEvent(QMouseEvent *e)
     const QRectF group(t::preview_trafficCenter - t::trafficDiameter, 0, 2 * t::trafficSpacing + 2 * t::trafficDiameter, height());
     const bool hover = group.contains(e->position());
     if (hover != m_hover) { m_hover = hover; update(); }
+    m_tileMenu.hover(lightAt(e->position()) == 2);
 }
 
-void TrafficLights::leaveEvent(QEvent *) { m_hover = false; update(); }
+void TrafficLights::leaveEvent(QEvent *) { m_hover = false; m_tileMenu.hover(false); update(); }
 void TrafficLights::mousePressEvent(QMouseEvent *e)
 {
     m_pressed = lightAt(e->position());
     if (m_pressed < 0 && window()->windowHandle()) window()->windowHandle()->startSystemMove();
+    if (m_pressed == 2) m_tileMenu.press();
     update();
 }
 void TrafficLights::mouseReleaseEvent(QMouseEvent *e)
 {
     const int hit = lightAt(e->position());
+    if (m_pressed == 2 && m_tileMenu.release()) m_pressed = -1;   // the press opened the tile menu, no click
     if (hit >= 0 && hit == m_pressed) {
         if (hit == 0) Q_EMIT closeClicked();
         else if (hit == 1) Q_EMIT minimizeClicked();

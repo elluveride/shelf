@@ -31,6 +31,7 @@ namespace KWin
 
 class BackgroundEffectItem;
 class DesktopReveal;
+class TileMenu;
 class GLRenderTimeQuery;
 class ShelfGlassEffect;
 class SourceZoom;
@@ -110,18 +111,33 @@ public Q_SLOTS:
     // are KWin internal ids (= org_kde_plasma_window uuids); UnhideWindows activates the last one.
     void HideWindows(const QStringList &uuids);
     void UnhideWindows(const QStringList &uuids);
+    // Green button (tilemenu.h): the pointer rests on / holds the green light of the window under it, whose bottom
+    // centre is at (x, y) in the window's frame coordinates; LeaveTileMenu when the pointer leaves the light (now =
+    // it was clicked: close at once). TileWindow carries out the choice.
+    void RequestTileMenu(double x, double y);
+    void LeaveTileMenu(bool now) { Q_EMIT TileMenuLeft(now); }
+    bool TileWindow(const QString &uuid, const QString &action);
 
 Q_SIGNALS:
     void QualityChanged(int quality);
     void DesktopRevealedChanged(bool revealed);
     // touchpad gesture the shell follows 1:1 (shellgestures.h): progress 0..1, ended = fingers lifted / cancelled
     void ShellGesture(const QString &kind, double progress, bool ended);
+    // pointer pushed against the top edge of a screen with a full-screen app / left the menu bar's strip again
+    // (fullscreenbar.h); Gone = the app isn't full screen any more, the bar over it has nothing to cover
+    void FullScreenEdge(const QString &screen, bool inside);
+    void FullScreenEdgeGone(const QString &screen);
+    // x, y: where the menu hangs from, in the screen's coordinates; windows = how many others it can be arranged with
+    void TileMenuRequested(const QString &uuid, const QString &screen, double x, double y, bool tileable,
+                           bool fullScreenable, int windows, const QStringList &otherScreens);
+    void TileMenuLeft(bool now);
 
 private:
     friend class ShelfGlassEffect;
     ShelfGlassEffect *m_effect;
     DesktopReveal *m_reveal;
     SourceZoom *m_zoom;
+    TileMenu *m_tileMenu;
     QDBusServiceWatcher *m_motionClients = nullptr;
     int m_quality = 2;
 };

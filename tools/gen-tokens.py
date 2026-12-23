@@ -413,6 +413,7 @@ def gen_cpp(t: dict, colors: dict) -> str:
           f"inline constexpr float trafficGlyphMinusStroke = {cf(gl['minusStroke'])};",
           f"inline constexpr float trafficGlyphZoomCorner = {cf(gl['zoomCorner'])};",
           f"inline constexpr float trafficGlyphZoomLeg = {cf(gl['zoomLeg'])};",
+          f"inline constexpr float menuBarHeight = {cf(t['metrics']['menuBarHeight'])};",
           f"inline constexpr float titleBandPlain = {cf(t['metrics']['titleBandPlain'])};",
           f"inline constexpr float titleBandToolbar = {cf(t['metrics']['titleBandToolbar'])};",
           f"inline constexpr float titleTextX = {cf(tt['x'])};",

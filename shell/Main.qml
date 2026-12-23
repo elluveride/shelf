@@ -96,8 +96,22 @@ QtObject {
     }
     property Instantiator menuBars: Instantiator {
         model: ScreenModel
-        delegate: MenuBar { required property string screenName; screen: shell.screenNamed(screenName); wallpaper: shell.wallpaper }
+        delegate: MenuBar {
+            id: menuBar
+            required property string screenName
+            required property int index
+            screen: shell.screenNamed(screenName); wallpaper: shell.wallpaper
+            readonly property var over: shell.fullScreenBars.count > index ? shell.fullScreenBars.objectAt(index) : null
+            answersKeys: !(over && over.shown)
+        }
     }
+    // the bar that slides over a full-screen app at the top edge
+    property Instantiator fullScreenBars: Instantiator {
+        model: ScreenModel
+        delegate: FullScreenBar { screen: shell.screenNamed(screenName); wallpaper: shell.wallpaper }
+    }
+    // the green button's menu: Move & Resize, Fill & Arrange, Full Screen
+    property TileMenu tileMenu: TileMenu { screenFor: (name) => shell.screenNamed(name) }
     property Instantiator docks: Instantiator {
         model: ScreenModel
         delegate: Dock { required property string screenName; screen: shell.screenNamed(screenName); downloads: shell.downloads }

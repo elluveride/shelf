@@ -588,6 +588,16 @@ void ShellSettings::setNotificationPreviews(const QString &mode)
     put(QStringLiteral("Notifications/previews"), mode == u"always" || mode == u"never" ? mode : QStringLiteral("unlocked"));
 }
 
+bool ShellSettings::notificationsWhenLocked() const
+{
+    return m_s.value(QStringLiteral("Notifications/whenLocked"), true).toBool();
+}
+
+void ShellSettings::setNotificationsWhenLocked(bool on)
+{
+    put(QStringLiteral("Notifications/whenLocked"), on);
+}
+
 QString ShellSettings::notificationAppKey(const QString &raw)
 {
     QString k = raw.trimmed();

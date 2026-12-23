@@ -101,12 +101,69 @@ Window {
                 isBanner: true
                 visible: banner || out.running
                 property real p: 0      // 0 off screen .. 1 in place
-                readonly property real slide: Tokens.reduceMotion ? 0 : (1 - p) * (win.width - x)
+                readonly property real slide: (Tokens.reduceMotion ? 0 : (1 - p) * (win.width - x)) + swiped
                 opacity: Tokens.reduceMotion ? p : 1
                 transform: Translate { x: b.slide }
                 onSlideChanged: Qt.callLater(win.syncBlur)
                 onYChanged: Qt.callLater(win.syncBlur)
-                onBannerChanged: banner ? (out.stop(), arrive.restart()) : (arrive.stop(), out.restart())
+                onBannerChanged: {
+                    if (banner) { out.stop(); back.stop(); swiped = 0; gone = false; arrive.restart() }
+                    else { arrive.stop(); if (!gone) out.restart() }   // swiped away: it is off screen already
+                }
+
+                // Swipe to the right (macOS): dragged with the mouse, or two fingers on a touchpad. The banner follows
+                // 1:1 and leaves when it was flicked or let go far enough out, else it springs back. It goes to
+                // Notification Center, like a banner that timed out.
+                property real swiped: 0
+                property bool gone: false
+                property var samples: []   // [ms, x] of the last moments, for the flick
+                held: swipe.active || wheelEnd.running || swipeOut.running
+                function follow(x) {
+                    back.stop()
+                    swiped = x >= 0 ? x : Math.max(-col.x + 2, x * Tokens.notificationCenterSwipeResist)
+                    const now = Date.now()
+                    samples = samples.filter((s) => now - s[0] < 80).concat([[now, x]])
+                }
+                function letGo() {
+                    const now = Date.now(), s = samples.filter((e) => now - e[0] < 100)
+                    const ms = s.length > 1 ? s[s.length - 1][0] - s[0][0] : 0
+                    const speed = ms > 0 ? (s[s.length - 1][1] - s[0][1]) * 1000 / ms : 0   // px/s
+                    samples = []
+                    if (swiped > 0 && speed > -Tokens.notificationCenterSwipeVelocity
+                        && (speed > Tokens.notificationCenterSwipeVelocity || swiped > Tokens.notificationCenterSwipeDismiss * width)) swipeOut.restart()
+                    else back.restart()
+                }
+                MotionAnimation { id: back; target: b; property: "swiped"; to: 0; role: "panel" }
+                MotionAnimation {
+                    id: swipeOut; target: b; property: "swiped"; to: win.width - b.x; role: "dismiss"; curve: "easeOut"
+                    onFinished: { b.gone = true; NotificationsModel.hideBanner(b.notificationId) }
+                }
+                DragHandler {
+                    id: swipe
+                    target: null
+                    enabled: !b.replying && !swipeOut.running
+                    yAxis.enabled: false
+                    dragThreshold: Tokens.notificationCenterSwipeStart
+                    onActiveChanged: if (!active) b.letGo()
+                    onActiveTranslationChanged: if (active) b.follow(activeTranslation.x)
+                }
+                WheelHandler {   // continuous scrolling only: a mouse wheel has no pixelDelta
+                    target: null
+                    orientation: Qt.Horizontal
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    enabled: swipe.enabled
+                    property real sum: 0
+                    onWheel: (e) => {
+                        if (e.pixelDelta.x === 0) return
+                        if (!wheelEnd.running) sum = 0
+                        // the way the fingers went, whatever "Natural scrolling" says
+                        sum += e.inverted ? e.pixelDelta.x : -e.pixelDelta.x
+                        b.follow(sum)
+                        wheelEnd.restart()
+                    }
+                }
+                // the fingers lifted (Wayland's end-of-scroll event carries no distance and doesn't get here)
+                Timer { id: wheelEnd; interval: 90; onTriggered: b.letGo() }
                 Component.onCompleted: if (banner) arrive.restart()
                 MotionAnimation { id: arrive; target: b; property: "p"; to: 1; role: "panel" }
                 MotionAnimation {

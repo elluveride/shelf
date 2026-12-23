@@ -3,6 +3,8 @@
 #include <QToolButton>
 #include <QWidget>
 
+#include "tilemenubutton.h"
+
 // Golden Gate window chrome drawn by Preview itself: the window is frameless (sidebar and unified toolbar run up to
 // the top edge under the traffic lights, like System Settings), so it paints its own lights and toolbar controls.
 
@@ -26,6 +28,7 @@ private:
     int lightAt(const QPointF &pos) const;
     bool m_hover = false;
     int m_pressed = -1;
+    TileMenuButton m_tileMenu;
 };
 
 // One segment of a toolbar capsule (or a plain markup-bar button): an SF Symbol, optional dropdown chevron,

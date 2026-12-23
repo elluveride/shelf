@@ -171,6 +171,31 @@ void DevInputDBus::Pinch(int fingers, double scale, int steps, int intervalMs, b
     m_timer.start(std::max(1, intervalMs));
 }
 
+// dx, dy: the way the fingers move; natural scrolling reports the opposite axis direction (the content follows)
+void DevInputDBus::axis(double dx, double dy)
+{
+    auto *p = pointer();
+    if (!p)
+        return;
+    const double sign = m_natural ? -1 : 1;
+    if (m_delta.x() != 0)
+        p->processAxis(PointerAxis::Horizontal, sign * dx, 0, PointerAxisSource::Finger, m_natural, false, nowUs());
+    if (m_delta.y() != 0)
+        p->processAxis(PointerAxis::Vertical, sign * dy, 0, PointerAxisSource::Finger, m_natural, false, nowUs());
+    p->processFrame();
+}
+
+void DevInputDBus::Scroll(double dx, double dy, int steps, int intervalMs, bool natural)
+{
+    m_timer.stop();
+    m_kind = Kind::Scroll;
+    m_natural = natural;
+    m_steps = std::max(1, steps);
+    m_done = 0;
+    m_delta = QPointF(dx, dy) / m_steps;
+    m_timer.start(std::max(1, intervalMs));
+}
+
 void DevInputDBus::step()
 {
     if (m_kind == Kind::None) {
@@ -180,6 +205,8 @@ void DevInputDBus::step()
     ++m_done;
     if (m_kind == Kind::Swipe)
         SwipeUpdate(m_delta.x(), m_delta.y());
+    else if (m_kind == Kind::Scroll)
+        axis(m_delta.x(), m_delta.y());
     else
         PinchUpdate(m_scaleFrom + (m_scaleTo - m_scaleFrom) * m_done / m_steps);
     if (m_done < m_steps)
@@ -187,6 +214,10 @@ void DevInputDBus::step()
     m_timer.stop();
     const Kind k = m_kind;
     m_kind = Kind::None;
+    if (k == Kind::Scroll) {
+        axis(0, 0);
+        return;
+    }
     if (m_end) {
         if (k == Kind::Swipe)
             SwipeEnd();

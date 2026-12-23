@@ -324,6 +324,8 @@ Button::Button(DecorationButtonType type, Decoration *decoration, QObject *paren
         // vertical/horizontal maximize.
         disconnect(this, &KDecoration3::DecorationButton::clicked, decoration, &KDecoration3::Decoration::requestToggleMaximization);
         connect(this, &KDecoration3::DecorationButton::clicked, decoration, [this, decoration](Qt::MouseButton b) {
+            if (m_menuHeld)   // the press opened the tile menu
+                return;
             if (b != Qt::LeftButton || m_optionPress) {
                 decoration->requestToggleMaximization(b);
                 return;
@@ -333,6 +335,14 @@ Button::Button(DecorationButtonType type, Decoration *decoration, QObject *paren
             m << QStringLiteral("Shelf Toggle Full Screen");
             QDBusConnection::sessionBus().asyncCall(m);
         }, Qt::QueuedConnection);
+        // resting on the light or holding it: the tile menu, below the light
+        m_tileMenu = std::make_unique<TileMenuButton>(this, [this] {
+            return QPointF(geometry().right() - kLightCell / 2, geometry().top() + t::trafficCenterY + t::trafficDiameter / 2);
+        });
+        connect(this, &KDecoration3::DecorationButton::hoveredChanged, this, [this](bool hovered) {
+            if (isEnabled() || !hovered)
+                m_tileMenu->hover(hovered);
+        });
     }
     m_scaleAnim = new QVariantAnimation(this);
     m_scaleAnim->setEasingCurve(QEasingCurve::OutCubic);
@@ -355,7 +365,17 @@ Button::Button(DecorationButtonType type, Decoration *decoration, QObject *paren
 void Button::mousePressEvent(QMouseEvent *event)
 {
     m_optionPress = event->modifiers() & Qt::AltModifier;
+    m_menuHeld = false;
+    if (m_tileMenu && isEnabled() && event->button() == Qt::LeftButton)
+        m_tileMenu->press();
     KDecoration3::DecorationButton::mousePressEvent(event);
+}
+
+void Button::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (m_tileMenu && event->button() == Qt::LeftButton)
+        m_menuHeld = m_tileMenu->release();
+    KDecoration3::DecorationButton::mouseReleaseEvent(event);
 }
 
 Button::Button(QObject *parent, const QVariantList &args)

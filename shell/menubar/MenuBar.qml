@@ -9,7 +9,18 @@ import "Menus.js" as Menus
 Window {
     id: bar
     property url wallpaper
-    property bool tinted: false
+    // the bar over a full-screen app (FullScreenBar.qml): glass behind it, above everything, slides in and out
+    property bool overlay: false
+    property bool tinted: overlay
+    property bool down: true          // overlay: slid into view
+    property real p: overlay ? 0 : 1  // 0 above the screen .. 1 in place
+    onDownChanged: if (overlay) { slide.to = down ? 1 : 0; slide.restart() }
+    onPChanged: if (overlay) placeGlass()
+    function placeGlass() {   // never an empty rect: a glass surface without one is glass all over
+        LayerShell.setBlurRect(bar, 0, 0, bar.width, Math.max(1, Math.round(bar.p * bar.height)))
+    }
+    MotionAnimation { id: slide; target: bar; property: "p"; role: bar.down ? "panel" : "appear"; curve: bar.down ? "spring" : "easeIn" }
+    Translate { id: slideOffset; y: (bar.p - 1) * bar.height }
     width: screen ? screen.width : 1440
     height: Tokens.menuBarHeight
     color: "transparent"
@@ -23,11 +34,16 @@ Window {
     readonly property bool sfPro: Tokens.fontFamily.indexOf("SF Pro") === 0
 
     Component.onCompleted: {
-        LayerShell.configure(bar, tinted ? "shelf-menubar-tinted" : "shelf-menubar", ["top", "left", "right"], height, "top", "none")
-        visible = true
+        LayerShell.configure(bar, tinted ? "shelf-menubar-tinted" : "shelf-menubar", ["top", "left", "right"],
+                             overlay ? -1 : height, overlay ? "overlay" : "top", "none")
+        if (overlay) {
+            bar.contentItem.transform = [slideOffset]
+            placeGlass()
+            visible = Qt.binding(() => bar.down || bar.p > 0)
+        } else visible = true
     }
 
-    Rectangle { anchors.fill: parent; visible: bar.tinted; color: Tokens.glassTint }
+    Rectangle { anchors.fill: parent; visible: bar.tinted; color: Tokens.reduceTransparency ? Tokens.menuReducedFill : Tokens.dark ? Tokens.menuVeil : Tokens.glassTint }
 
     // Volume/brightness HUD (SPEC-dark.md 4): while it shows, its source item gets a white pill. Volume hangs under
     // the Sound item (shown only while active, like macOS's "Show When Active"); brightness has no item, so a
@@ -40,6 +56,8 @@ Window {
     }
     Timer { id: hudTimer; interval: Tokens.hudDurationMs; onTriggered: bar.hudKind = "" }
     // screen x of the item the HUD centres under (the bar spans the screen from x 0)
+    // of the two bars a screen can have, the one in view walks the menus
+    property bool answersKeys: true
     function hudAnchorX(kind) {
         const it = kind === "brightness" ? ccItem : soundItem
         return it.mapToItem(null, it.width / 2, 0).x
@@ -48,7 +66,7 @@ Window {
     // Left/Right in an open menu walks the titles (5.1 keyboard navigation); only the primary screen's bar answers.
     Connections {
         target: ShellState
-        enabled: !!bar.screen && bar.screen.name === MainScreen.name
+        enabled: !!bar.screen && bar.screen.name === MainScreen.name && bar.answersKeys
         function titleItems() {
             const titles = []
             for (let i = 0; i < left.children.length; ++i)

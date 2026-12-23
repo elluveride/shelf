@@ -23,7 +23,7 @@ Item {
     // Reply (the "inline-reply" action) opens a text field in the card; the surface gives it the keyboard meanwhile
     property bool replying: false
     onReplyingChanged: {
-        if (isBanner) NotificationsModel.pauseTimeout(notificationId, replying || hovered)
+        if (isBanner) NotificationsModel.pauseTimeout(notificationId, replying || hovered || held)
         if (replying) replyField.forceActiveFocus()
     }
     function sendReply() {
@@ -36,6 +36,8 @@ Item {
         else NotificationsModel.dismiss(notificationId)
     }
     property bool isBanner: false
+    property bool held: false   // a banner being swiped doesn't time out under the finger
+    onHeldChanged: if (isBanner) NotificationsModel.pauseTimeout(notificationId, held || replying || hovered)
     property bool stackTop: false
     signal stackClicked()
     signal stackCleared()
@@ -59,7 +61,7 @@ Item {
     Capsule { anchors.fill: parent; radius: Tokens.notificationCenterCardRadius; tint: Tokens.dark ? Tokens.menuVeil : Tokens.glassTint }
     HoverHandler {
         id: hover
-        onHoveredChanged: if (card.isBanner) NotificationsModel.pauseTimeout(card.notificationId, hovered || card.replying)
+        onHoveredChanged: if (card.isBanner) NotificationsModel.pauseTimeout(card.notificationId, hovered || card.replying || card.held)
     }
     TapHandler {
         // TapHandlers only grab passively: a click on the close or an action button reaches this one too, and the

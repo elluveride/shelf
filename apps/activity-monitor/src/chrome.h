@@ -8,6 +8,8 @@
 #include <QStringList>
 #include <QWidget>
 
+#include "tilemenubutton.h"
+
 namespace am {
 
 class TrafficLights : public QWidget
@@ -22,7 +24,7 @@ protected:
     void enterEvent(QEnterEvent *) override;
     void leaveEvent(QEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
-    void mouseMoveEvent(QMouseEvent *) override { update(); }
+    void mouseMoveEvent(QMouseEvent *e) override;
     void mouseReleaseEvent(QMouseEvent *) override;
 
 private:
@@ -31,6 +33,7 @@ private:
 
     bool m_hover = false;
     int m_pressed = -1;
+    TileMenuButton m_tileMenu;
 };
 
 // A circled glyph inside a toolbar capsule (stop, info, more).

@@ -47,10 +47,14 @@ Column {
             reason: qsTr("Shelf's banners only draw while the display is on.")
             Switch { checked: false }
         }
-        TipRow {
+        SettingRow {
             indent: 1; label: qsTr("when screen is locked")
-            reason: qsTr("The lock screen (kscreenlocker) runs apart from the shell and can't show notifications; they wait in Notification Center.")
-            Switch { checked: false }
+            detail: ShellSettings.notificationsWhenLocked && ShellSettings.notificationPreviews !== "always"
+                    ? qsTr("Only the app's name shows there (Show previews).") : ""
+            Switch {
+                checked: ShellSettings.notificationsWhenLocked
+                onToggled: (v) => ShellSettings.notificationsWhenLocked = v
+            }
         }
         TipRow {
             indent: 1; label: qsTr("when mirroring or sharing the display")
