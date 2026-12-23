@@ -38,6 +38,7 @@ def scroll(*args):
     subprocess.run([sys.executable, f"{ui.HERE}/gesture.py", "scroll", *map(str, args)], check=True)
 
 
+ui.hold_pointer()
 ui.move(300, 500)
 notify("Spring back")
 ui.check("banner is up", banner())

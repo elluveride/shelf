@@ -61,6 +61,7 @@ int main(int argc, char **argv)
     org_kde_kwin_fake_input_authenticate(fake, "shelf-fakeinput", "Shelf UI tests");
 
     auto flush = [&] { wl_display_roundtrip(dpy); };
+    flush();   // the device exists from here on, also when the first command is a wait
     auto sleepMs = [](int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); };
     auto move = [&](double x, double y) {
         org_kde_kwin_fake_input_pointer_motion_absolute(fake, wl_fixed_from_double(x), wl_fixed_from_double(y));

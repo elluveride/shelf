@@ -55,6 +55,7 @@ def near(a, b):
 kc = f"{ui.BUILD}/bin/shelf-keycatcher"
 if not os.access(kc, os.X_OK):
     subprocess.run(["bash", f"{ui.HERE}/keycatcher/build.sh", kc], check=True, stdout=subprocess.DEVNULL)
+ui.hold_pointer()
 start(kc, "--app-id", "zen", "--title", "Decorated")
 start(f"{ui.BUILD}/bin/shelf-finder")
 ui.check("windows are up", ui.window("Decorated") and ui.window("inder", 20))

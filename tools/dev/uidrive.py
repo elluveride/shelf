@@ -1,6 +1,7 @@
 """Helpers for click-level checks inside a kwin-shot.sh scenario (SHOT_PRE_CMD / SHOT_APP_CMD scripts): real pointer and
 keyboard through tools/dev/fakeinput, captures through kwin-capture.py, and what netmock's mocks were called with.
 Needs UIDRIVE_BUILD (build dir) and UIDRIVE_OUT (captures go there)."""
+import atexit
 import glob
 import json
 import os
@@ -20,6 +21,14 @@ failures = []
 
 def pointer(*cmd):
     subprocess.run([f"{BUILD}/bin/shelf-fakeinput", *map(str, cmd)], check=True)
+
+
+def hold_pointer():
+    """Keep a fake pointer plugged in for the whole script. The nested KWin has one only while fakeinput runs, and a
+    pointer that vanishes sends no leave events: hover handlers stay stuck, pointer locks and scrolls end."""
+    p = subprocess.Popen([f"{BUILD}/bin/shelf-fakeinput", "wait", "3600000"])
+    atexit.register(p.kill)
+    time.sleep(0.2)
 
 
 def move(x, y, settle=0.25):

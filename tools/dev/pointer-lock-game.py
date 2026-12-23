@@ -1,6 +1,6 @@
 """A full-screen "game" that locks the pointer through SDL's relative mouse mode, for fullscreen-bar.py:
-FSBAR_LOCK_CMD='uv run --with pygame-ce python tools/dev/pointer-lock-game.py'. It locks on the first pointer motion:
-the nested KWin has a pointer only while fakeinput runs."""
+FSBAR_LOCK_CMD='uv run --with pygame-ce python tools/dev/pointer-lock-game.py'. It locks on the first pointer motion
+(the nested KWin has a pointer only while fakeinput runs)."""
 import os
 import sys
 
@@ -16,6 +16,7 @@ while True:
         if e.type == pygame.QUIT:
             sys.exit()
         if e.type == pygame.MOUSEMOTION and not locked:
+            pygame.mouse.set_relative_mode(False)
             pygame.mouse.set_relative_mode(True)
             locked = True
     screen.fill((20, 60, 20))

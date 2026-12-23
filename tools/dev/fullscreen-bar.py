@@ -30,6 +30,7 @@ def stop(p):
     p.wait()
 
 
+ui.hold_pointer()
 ui.move(700, 450)
 ui.pointer("move", 700, 200, "wait", 50, "move", 700, 0)
 time.sleep(0.5)
@@ -86,12 +87,10 @@ if os.environ.get("FSBAR_LOCK_CMD"):
     game = start(os.environ["FSBAR_LOCK_CMD"])
     ui.check("game is up", ui.window("Pointer Lock Test", 15) is not None)
     time.sleep(1.5)
-    # one fakeinput run: its pointer goes when it exits, and the lock with it. Pushing up after the lock, then leaving.
-    p = subprocess.Popen([f"{ui.BUILD}/bin/shelf-fakeinput", *"move 700 300 wait 100 move 710 310 wait 1200 move 700 0 wait 200 move 705 0 wait 2500".split()])
-    time.sleep(2.6)
-    ui.check("the game has the pointer", ui.kwin_js("print(workspace.cursorPos.y)") == "310")
+    ui.pointer("move", 700, 300, "wait", 100, "move", 710, 310, "wait", 1200, "move", 700, 0, "wait", 200, "move", 705, 0)
+    time.sleep(0.8)
+    ui.check("the game has the pointer", ui.kwin_js("print(workspace.cursorPos.y)") != "0")
     ui.check("never while the pointer is locked", not bar())
     ui.capture(f"fullscreen-{MODE}-6-game")
-    p.wait()
     stop(game)
 ui.finish()

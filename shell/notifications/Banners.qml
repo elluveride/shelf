@@ -125,9 +125,11 @@ Window {
                     samples = samples.filter((s) => now - s[0] < 80).concat([[now, x]])
                 }
                 function letGo() {
-                    const now = Date.now(), s = samples.filter((e) => now - e[0] < 100)
-                    const ms = s.length > 1 ? s[s.length - 1][0] - s[0][0] : 0
-                    const speed = ms > 0 ? (s[s.length - 1][1] - s[0][1]) * 1000 / ms : 0   // px/s
+                    // speed of the last moments of movement, 0 when it rested before letting go; a burst of events
+                    // delivered together is not a flick
+                    const s = samples, last = s.length ? s[s.length - 1] : [0, 0]
+                    const speed = s.length > 1 && Date.now() - last[0] < 120
+                        ? (last[1] - s[0][1]) * 1000 / Math.max(16, last[0] - s[0][0]) : 0   // px/s
                     samples = []
                     if (swiped > 0 && speed > -Tokens.notificationCenterSwipeVelocity
                         && (speed > Tokens.notificationCenterSwipeVelocity || swiped > Tokens.notificationCenterSwipeDismiss * width)) swipeOut.restart()
