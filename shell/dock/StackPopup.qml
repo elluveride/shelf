@@ -51,6 +51,7 @@ Window {
         id: closeAnim; target: pop; property: "t"; to: 0; role: "dismiss"; curve: "easeOut"
         onFinished: if (!pop.wanted) pop.stack = null
     }
+    Connections { target: LayerShell; function onPopupsMoving() { if (!pop.wanted) { closeAnim.stop(); pop.t = 0; pop.stack = null } } }
     // the Grid/List glass (compositor-side) fades and zooms with its panel
     onTChanged: Qt.callLater(pushGlass)
     function pushGlass() {

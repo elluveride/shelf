@@ -7,6 +7,7 @@
 #include <QPointer>
 #include <QQmlEngine>
 #include <QRectF>
+#include <QSet>
 #include <QUrl>
 #include <QVariantMap>
 #include <memory>
@@ -145,6 +146,7 @@ public:
         QString label;
         QList<QPair<QUrl, QUrl>> pairs;
         int pending = 0;   // jobs still running for this command
+        QList<QPair<QString, QString>> replaced;   // what "Replace" put in the Trash: (where it was, where it is now)
     };
 
 public:
@@ -153,6 +155,11 @@ public:
     using Reply = std::function<void(const QString &choice, bool applyToAll)>;
     void ask(KJob *job, const QString &kind, QVariantMap prompt, Reply reply);
     void noApplication(const QString &name);
+    // "Replace" / "Merge" in the conflict alert: moves what is in the way at `dest` (local) to the Trash before `job` goes on,
+    // so nothing is ever overwritten. merge: `src` and `dest` are folders; only the items both have (and that aren't
+    // folders in both) make room. done(false): something couldn't be moved, the job must stop. Whatever the job then
+    // doesn't replace (Stop, an error, no space left) is put back when it ends.
+    void makeRoom(KJob *job, const QUrl &src, const QUrl &dest, bool merge, std::function<void(bool ok)> done);
     // Attaches Finder's alerts to a job: called for every job FileOps starts; public for the portal's views
     static void attachUi(KJob *job, FileOps *ops);
 
@@ -177,6 +184,14 @@ private:
     // records the top-level (from, to) pairs a copy/move/trash job reports into `op`; pushed once all its jobs end
     void record(KIO::CopyJob *job, const std::shared_ptr<UndoOp> &op);
     void push(const std::shared_ptr<UndoOp> &op);
+    // a running job's items in the Trash, and the source folders it merges into existing ones
+    struct Aside {
+        QList<QPair<QString, QString>> replaced;
+        QSet<QUrl> merged;
+    };
+    QHash<KJob *, Aside> m_aside;
+    QList<QPair<QString, QString>> settle(KJob *job);   // the job ended: puts back what it didn't replace, returns the rest
+    void putBackReplaced(const QList<QPair<QString, QString>> &replaced);
     std::shared_ptr<UndoOp> newOp(UndoOp::Kind kind, const QString &label, int jobs);
     QList<std::shared_ptr<UndoOp>> m_undo;
     int m_busy = 0;

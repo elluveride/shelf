@@ -244,7 +244,7 @@ QVariantList StatusItems::items() const
     QVariantList out;
     for (const Item &i : m_items)
         if (i.ready && i.status != u"Passive")
-            out << QVariantMap{{u"key"_s, i.key}, {u"title"_s, i.title.isEmpty() ? i.id : i.title},
+            out << QVariantMap{{u"key"_s, i.key}, {u"id"_s, i.id.isEmpty() ? i.title : i.id}, {u"title"_s, i.title.isEmpty() ? i.id : i.title},
                                {u"attention"_s, i.status == u"NeedsAttention"}, {u"hasMenu"_s, !i.menu.isEmpty()},
                                {u"hasIcon"_s, !i.icon.isNull()}, {u"rev"_s, i.rev}};
     return out;

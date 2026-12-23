@@ -2,6 +2,7 @@
 #include <QDateTime>
 #include <QImage>
 #include <QObject>
+#include <functional>
 #include <QQmlEngine>
 #include <QRect>
 #include <QUrl>
@@ -24,8 +25,9 @@ public:
     bool selecting() const { return m_selecting; }
     QUrl lastFile() const { return m_last; }
 
-    // Cmd+Shift+3: the whole workspace (all screens)
-    Q_INVOKABLE void captureScreen();
+    // Cmd+Shift+3: every display, one file each (macOS); captured() is sent for the main one, `main`
+    // (an output name)
+    Q_INVOKABLE void captureScreen(const QString &main = {});
     // Cmd+Shift+4: show the region selector; captureArea() is called by it with the chosen rect (logical px)
     Q_INVOKABLE void beginSelection();
     Q_INVOKABLE void cancelSelection();
@@ -50,8 +52,11 @@ Q_SIGNALS:
     void failed(const QString &reason);
 
 private:
-    void call(const QString &method, const QList<QVariant> &leadingArgs, const QVariantMap &options);
+    // `then` gets the picture (null = failed, already reported); without it the picture is saved
+    void call(const QString &method, const QList<QVariant> &leadingArgs, const QVariantMap &options,
+              std::function<void(const QImage &)> then = {});
     void save(const QImage &img);
+    QString write(const QImage &img, const QString &fileName);
     bool m_selecting = false;
     bool m_hideCaller = false;
     QUrl m_last;

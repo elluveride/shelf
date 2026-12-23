@@ -7,8 +7,12 @@ Item {
     id: s
     required property var host
     required property var modelData
+    readonly property string itemId: "tray:" + modelData.id
+    onVisibleChanged: host.arrange()
+    onItemIdChanged: host.arrange()
+    Behavior on x { enabled: s.host.arranging && s.host.dragItem !== s; MotionAnimation { role: "reorder"; curve: "easeOut" } }
     readonly property string menu: "status:" + modelData.key
-    readonly property bool open: ShellState.openMenu === menu
+    readonly property bool open: host.popups && ShellState.openMenu === menu
     implicitWidth: Tokens.menuBarStatusItemWidth
     height: parent ? parent.height : Tokens.menuBarHeight
     function hex(v) { return ("0" + Math.round(v * 255).toString(16)).slice(-2) }
@@ -50,7 +54,7 @@ Item {
             ShellState.menuX = s.mapToItem(null, 0, 0).x
             ShellState.openMenu = s.menu
         }
-        onEntered: if (ShellState.openMenu !== "" && ShellState.openMenu !== "context" && !s.open && s.modelData.hasMenu) openHere()
+        onEntered: if (s.host.popups && ShellState.openMenu !== "" && ShellState.openMenu !== "context" && !s.open && s.modelData.hasMenu) openHere()
         onPressed: (m) => {
             const p = s.mapToItem(null, m.x, m.y)
             if (m.button === Qt.MiddleButton) StatusItems.secondaryActivate(s.modelData.key, p.x, p.y)

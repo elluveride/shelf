@@ -362,21 +362,33 @@ Window {
         landing.visible = false
     }
 
-    // a scaled-down widget in the gallery: click adds it, drag places it
+    // a scaled-down widget in the gallery: click adds it, drag places it. The cards are built after the sheet is on
+    // screen, a few per frame while it rises, and those further down only when they are scrolled near: all of them at
+    // once kept the sheet waiting for 0.2 s.
     component Preview: Item {
         id: pv
         property string kind
         property string size
-        width: card.width * Tokens.widgetsPreviewScale
-        height: card.height * Tokens.widgetsPreviewScale
+        readonly property real fullWidth: W.span(W.cols(size), Tokens.widgetsSmall, Tokens.widgetsGap)
+        readonly property real fullHeight: W.span(W.rows(size), Tokens.widgetsSmall, Tokens.widgetsGap)
+        width: fullWidth * Tokens.widgetsPreviewScale
+        height: fullHeight * Tokens.widgetsPreviewScale
+        property bool near: false
+        function look() { if (!near) near = mapToItem(content, 0, 0).y < content.height + Tokens.widgetsSmall }
+        Component.onCompleted: Qt.callLater(look)
+        Connections { target: content; enabled: !pv.near; function onContentYChanged() { pv.look() } }
+        Connections { target: gal; enabled: !pv.near; function onVisibleChanged() { Qt.callLater(pv.look) } }
         opacity: drag.active ? 0.4 : 1
         scale: tap.pressed && !drag.active ? 0.96 : 1
-        WidgetCard {
-            id: card
-            kind: pv.kind; size: pv.size
-            preview: true
+        Loader {
+            id: slot
+            asynchronous: true
+            active: pv.near && gal.visible
             scale: Tokens.widgetsPreviewScale
             transformOrigin: Item.TopLeft
+            opacity: status === Loader.Ready ? 1 : 0
+            Behavior on opacity { MotionAnimation { role: "fade"; curve: "easeOut" } }
+            sourceComponent: WidgetCard { kind: pv.kind; size: pv.size; preview: true }
         }
         TapHandler { id: tap; onTapped: gal.addWidget(pv.kind, pv.size) }
         DragHandler {

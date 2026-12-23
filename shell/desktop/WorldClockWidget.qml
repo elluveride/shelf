@@ -14,9 +14,12 @@ Item {
     property QtObject look   // WidgetCard's colours
     property var config: ({})
     readonly property var cities: WorldClock.citiesFrom(config ? config.cities : undefined)
+    property bool live: false        // at rest on the desktop: ClockHands draws the hands
+    property int dialsLive: 0        // how many do; the rest of the widget changes once a minute
     property int tick: 0
-    Timer { interval: 1000; running: wc.Window.visibility !== Window.Hidden; repeat: true; triggeredOnStart: true; onTriggered: wc.tick++ }
-    readonly property var infos: { wc.tick; return wc.cities.map((c) => Object.assign({ name: c.name }, WorldClock.info(c.zone))) }
+    Timer { interval: 1000; running: wc.Window.visibility !== Window.Hidden && wc.size !== "large"
+                                   && wc.dialsLive < (wc.size === "small" ? 1 : Math.min(4, wc.cities.length)); repeat: true; triggeredOnStart: true; onTriggered: wc.tick++ }
+    readonly property var infos: { const t = [wc.tick, MinuteClock.now]; return wc.cities.map((c) => Object.assign({ name: c.name, zone: c.zone, at: t }, WorldClock.info(c.zone))) }
 
     function code(name) { return (name || "").replace(/[^A-Za-zÀ-ÿ]/g, "").slice(0, 3).toUpperCase() }
     function faceFor(i) { return wc.look.dimmed ? Tokens.widgetDimRingTrack : i.daytime ? Tokens.widgetClockDayFace : Tokens.widgetClockNightFace }
@@ -36,6 +39,8 @@ Item {
             hours: parent.info.hours || 0; minutes: parent.info.minutes || 0; seconds: parent.info.seconds || 0
             faceColor: wc.faceFor(parent.info); inkColor: wc.inkFor(parent.info); secondColor: wc.secondFor(parent.info)
             label: wc.code(parent.info.name)
+            live: wc.live && wc.size === "small"; zone: parent.info.zone || ""
+            onHandsShownChanged: wc.dialsLive += handsShown ? 1 : -1
         }
         Text {
             id: cityLine
@@ -74,6 +79,9 @@ Item {
                     width: Tokens.widgetsWorldClockMediumFace
                     hours: modelData.hours || 0; minutes: modelData.minutes || 0; seconds: modelData.seconds || 0
                     faceColor: wc.faceFor(modelData); inkColor: wc.inkFor(modelData); secondColor: wc.secondFor(modelData)
+                    live: wc.live; zone: modelData.zone || ""
+                    onHandsShownChanged: wc.dialsLive += handsShown ? 1 : -1
+                    Component.onDestruction: if (handsShown) wc.dialsLive -= 1
                 }
                 Item { width: 1; height: Tokens.widgetsWeatherLineGap * 4 }
                 Text {

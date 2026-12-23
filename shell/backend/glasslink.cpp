@@ -38,6 +38,14 @@ void GlassLink::onFullScreenScreens(const QStringList &screens)
     Q_EMIT fullScreenScreensChanged();
 }
 
+void GlassLink::setDark(bool dark)
+{
+    QDBusMessage m = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/ShelfGlass"_s, u"org.shelf.Glass"_s, u"SetDark"_s);
+    m << dark;
+    m.setAutoStartService(false);
+    QDBusConnection::sessionBus().call(m, QDBus::NoBlock);
+}
+
 void GlassLink::tileWindow(const QString &uuid, const QString &action)
 {
     QDBusMessage m = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/ShelfGlass"_s, u"org.shelf.Glass"_s, u"TileWindow"_s);

@@ -80,6 +80,8 @@ QtObject {
         push()
     }
 
+    property Connections _moving: Connections { target: LayerShell; function onPopupsMoving() { if (!m.open) m.closeAnim.complete() } }
+
     // window coordinates of the zoom centre (the surface's blur rects are in window coordinates)
     function push() {
         if (!glass || !window || !target) return

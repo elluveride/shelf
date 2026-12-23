@@ -19,6 +19,9 @@ public:
     // left | right | top | bottom | fill | left-right | left-quarters | quarters | fullscreen | screen:<name>
     Q_INVOKABLE void tileWindow(const QString &uuid, const QString &action);
 
+    // Dark Mode: shelf-glass dims bright windows behind the shell's white labels
+    Q_INVOKABLE void setDark(bool dark);
+
     QStringList fullScreenScreens() const { return m_fullScreen; }
 
 Q_SIGNALS:

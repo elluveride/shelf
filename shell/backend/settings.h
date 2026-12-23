@@ -66,6 +66,8 @@ class ShellSettings : public QObject
     Q_PROPERTY(bool doNotDisturbActive READ doNotDisturbActive NOTIFY changed)
     // Settings > Menu Bar > Menu Bar Controls: status items the user unticked (battery, wifi, spotlight, focus, jarvis)
     Q_PROPERTY(QStringList menuBarHidden READ menuBarHidden NOTIFY changed)
+    // left to right, as arranged with Cmd+drag (shell/menubar/BarOrder.js); empty = the usual order
+    Q_PROPERTY(QStringList menuBarOrder READ menuBarOrder WRITE setMenuBarOrder NOTIFY changed)
     // Settings > Menu Bar: "Show suggestions in Control Gallery"
     Q_PROPERTY(bool controlGallerySuggestions READ controlGallerySuggestions WRITE setControlGallerySuggestions NOTIFY changed)
     // Settings > Spotlight > Results: result kinds switched off (apps, calculator, jarvis)
@@ -175,6 +177,8 @@ public:
     QStringList menuBarHidden() const;
     Q_INVOKABLE bool menuBarShows(const QString &id) const { return !menuBarHidden().contains(id); }
     Q_INVOKABLE void setMenuBarShown(const QString &id, bool shown);
+    QStringList menuBarOrder() const;
+    void setMenuBarOrder(const QStringList &ids);
     bool controlGallerySuggestions() const;
     void setControlGallerySuggestions(bool on);
     QStringList spotlightDisabled() const;

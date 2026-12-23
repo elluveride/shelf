@@ -7,8 +7,10 @@
 #include <QDBusUnixFileDescriptor>
 #include <QDir>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QLocale>
 #include <QSocketNotifier>
+#include <QScreen>
 #include <QStandardPaths>
 #include <QTimer>
 
@@ -63,11 +65,14 @@ QImage Screenshots::imageFromRaw(const QByteArray &data, const QVariantMap &meta
     return out;
 }
 
-void Screenshots::call(const QString &method, const QList<QVariant> &leadingArgs, const QVariantMap &options)
+void Screenshots::call(const QString &method, const QList<QVariant> &leadingArgs, const QVariantMap &options,
+                       std::function<void(const QImage &)> then)
 {
     int fds[2];
     if (pipe2(fds, O_CLOEXEC) != 0) {
         Q_EMIT failed(QStringLiteral("pipe failed"));
+        if (then)
+            then({});
         return;
     }
     QDBusMessage msg = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/org/kde/KWin/ScreenShot2"),
@@ -85,7 +90,7 @@ void Screenshots::call(const QString &method, const QList<QVariant> &leadingArgs
     auto *buffer = new QByteArray;
     auto *meta = new QVariantMap;
     auto *done = new int(0);   // bit 1 = data finished, bit 2 = reply arrived
-    auto finish = [this, buffer, meta, done] {
+    auto finish = [this, buffer, meta, done, then] {
         if (*done != 3)
             return;
         const bool replyFailed = meta->contains(QStringLiteral("shelf-error"));   // already reported
@@ -94,11 +99,11 @@ void Screenshots::call(const QString &method, const QList<QVariant> &leadingArgs
         delete buffer;
         delete meta;
         delete done;
-        if (replyFailed)
-            return;
-        if (img.isNull())
+        if (!replyFailed && img.isNull())
             Q_EMIT failed(QStringLiteral("KWin returned no image"));
-        else
+        if (then)
+            then(img);
+        else if (!img.isNull())
             save(img);
     };
     const int rfd = fds[0];
@@ -134,23 +139,54 @@ void Screenshots::call(const QString &method, const QList<QVariant> &leadingArgs
 
 void Screenshots::save(const QImage &img)
 {
-    QString dir = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
-    if (dir.isEmpty() || !QDir().mkpath(dir))
-        dir = QDir::homePath();
-    const QString path = uniquePath(dir, fileNameFor(QDateTime::currentDateTime()));
-    if (!img.save(path, "PNG")) {
-        Q_EMIT failed(QStringLiteral("could not write %1").arg(path));
+    const QString path = write(img, fileNameFor(QDateTime::currentDateTime()));
+    if (path.isEmpty())
         return;
-    }
     m_last = QUrl::fromLocalFile(path);
     Q_EMIT captured(m_last);
 }
 
-void Screenshots::captureScreen()
+QString Screenshots::write(const QImage &img, const QString &fileName)
+{
+    QString dir = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
+    if (dir.isEmpty() || !QDir().mkpath(dir))
+        dir = QDir::homePath();
+    const QString path = uniquePath(dir, fileName);
+    if (!img.save(path, "PNG")) {
+        Q_EMIT failed(QStringLiteral("could not write %1").arg(path));
+        return {};
+    }
+    return path;
+}
+
+void Screenshots::captureScreen(const QString &main)
 {
     Q_EMIT aboutToCapture();
-    QTimer::singleShot(80, this, [this] {  // one or two frames for the thumbnail / popups to unmap
-        call(QStringLiteral("CaptureWorkspace"), {}, {{QStringLiteral("native-resolution"), true}});
+    QTimer::singleShot(80, this, [this, main] {  // one or two frames for the thumbnail / popups to unmap
+        QStringList names;
+        for (const QScreen *s : QGuiApplication::screens())
+            s->name() == main ? names.prepend(s->name()) : names.append(s->name());
+        // all pictures first (one moment), then the files, the main display's with the plain name
+        auto shots = std::make_shared<QList<QImage>>(names.size());
+        auto left = std::make_shared<qsizetype>(names.size());
+        const QString name = fileNameFor(QDateTime::currentDateTime());
+        for (qsizetype i = 0; i < names.size(); ++i)
+            call(QStringLiteral("CaptureScreen"), {names[i]}, {{QStringLiteral("native-resolution"), true}},
+                 [this, shots, left, name, i](const QImage &img) {
+                     (*shots)[i] = img;
+                     if (--*left > 0)
+                         return;
+                     QString first;
+                     for (const QImage &shot : std::as_const(*shots)) {
+                         const QString path = shot.isNull() ? QString() : write(shot, name);
+                         if (first.isEmpty())
+                             first = path;
+                     }
+                     if (first.isEmpty())
+                         return;
+                     m_last = QUrl::fromLocalFile(first);
+                     Q_EMIT captured(m_last);
+                 });
     });
 }
 

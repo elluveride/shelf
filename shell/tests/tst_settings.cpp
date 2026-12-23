@@ -130,6 +130,8 @@ private Q_SLOTS:
         QVERIFY(s.doNotDisturbActive());
         s.setMenuBarShown(QStringLiteral("wifi"), false);
         s.setMenuBarShown(QStringLiteral("wifi"), false);   // no duplicates
+        QVERIFY(s.menuBarOrder().isEmpty());
+        s.setMenuBarOrder({QStringLiteral("wifi"), QStringLiteral("tray:a, b"), QStringLiteral("battery")});
         s.setSpotlightResultsShown(QStringLiteral("calculator"), false);
         s.setFocusScheduleFrom(QStringLiteral("bogus"));      // rejected
         s.setFocusScheduleFrom(QStringLiteral("21:30"));
@@ -138,6 +140,7 @@ private Q_SLOTS:
         QVERIFY(again.reduceMotion() && again.increaseContrast() && !again.reduceTransparency());
         QVERIFY(again.doNotDisturb());
         QCOMPARE(again.menuBarHidden(), QStringList{QStringLiteral("wifi")});
+        QCOMPARE(again.menuBarOrder(), (QStringList{QStringLiteral("wifi"), QStringLiteral("tray:a, b"), QStringLiteral("battery")}));
         QVERIFY(!again.menuBarShows(QStringLiteral("wifi")) && again.menuBarShows(QStringLiteral("battery")));
         QCOMPARE(again.spotlightDisabled(), QStringList{QStringLiteral("calculator")});
         QCOMPARE(again.focusScheduleFrom(), QStringLiteral("21:30"));

@@ -9,11 +9,12 @@ Item {
     property string size: "small"
     property QtObject look   // WidgetCard's colours
     property date now: new Date()
+    property bool live: false        // at rest on the desktop: ClockHands draws the hands
     // dimmed desktop widgets are monochrome: a faint face and white hands, like the rest of the tinted glass
     readonly property color faceColor: look.dimmed ? Tokens.widgetDimRingTrack : Tokens.widgetClockFace
     readonly property color handColor: look.dimmed ? look.ink : Tokens.widgetClockInk
     readonly property color secondColor: look.dimmed ? look.ink : Tokens.widgetClockSecond
-    Timer { interval: 1000; running: clk.Window.visibility !== Window.Hidden; repeat: true; triggeredOnStart: true; onTriggered: clk.now = new Date() }
+    Timer { interval: 1000; running: clk.Window.visibility !== Window.Hidden && !hands.shown; repeat: true; triggeredOnStart: true; onTriggered: clk.now = new Date() }
 
     Item {
         id: face
@@ -49,6 +50,14 @@ Item {
                 y: face.r - Math.cos(a) * face.r * 0.7 - height / 2
             }
         }
+        ClockHands {
+            id: hands
+            anchors.fill: parent
+            live: clk.live
+            inkColor: clk.handColor; secondColor: clk.secondColor
+        }
+        Item {
+        visible: !hands.shown
         Rectangle {   // hour hand
             width: 3.5; height: face.r * 0.55; radius: width / 2
             color: clk.handColor
@@ -70,6 +79,7 @@ Item {
             transform: Rotation { origin.x: 0.5; origin.y: face.r * 0.9 - face.r * 0.12; angle: clk.now.getSeconds() * 6 }
         }
         Rectangle { width: 5; height: 5; radius: 2.5; color: clk.secondColor; x: face.r - 2.5; y: face.r - 2.5 }
+        }
     }
 
     Column {   // medium: zone, digital time, date

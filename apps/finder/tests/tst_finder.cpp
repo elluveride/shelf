@@ -1,6 +1,7 @@
 // Finder core logic: naming/formatting rules, per-folder view memory, the KIO folder model (sorting, hidden files,
 // disclosure expansion, a 10,000-file listing) and real file operations through KIO (mkdir, rename, trash, copy).
 #include <QDir>
+#include <QDirIterator>
 #include <QElapsedTimer>
 #include <QClipboard>
 #include <QFile>
@@ -11,6 +12,7 @@
 #include <QTimer>
 #include <QUrlQuery>
 #include <KRecentDocument>
+#include <unistd.h>
 
 #include "fileops.h"
 #include "finderconfig.h"
@@ -316,7 +318,7 @@ private Q_SLOTS:
         QCOMPARE(prompt.value(QStringLiteral("title")).toString(),
                  QStringLiteral("An item named \u201cnotes.txt\u201d already exists in this location."));
         QCOMPARE(prompt.value(QStringLiteral("info")).toString(),
-                 QStringLiteral("Do you want to replace it with the one you\u2019re copying?"));
+                 QStringLiteral("Do you want to replace it with the one you\u2019re copying? The older one goes to the Trash."));
         QStringList ids;
         for (const QVariant &b : prompt.value(QStringLiteral("buttons")).toList())
             ids << b.toMap().value(QStringLiteral("id")).toString();
@@ -330,7 +332,7 @@ private Q_SLOTS:
         QVERIFY(waitFor([&] { return QFile::exists(dst.filePath(QStringLiteral("notes 2.txt"))); }));
         QCOMPARE(read(dst.filePath(QStringLiteral("notes 2.txt"))), QByteArray("new"));
         QCOMPARE(read(dst.filePath(QStringLiteral("notes.txt"))), QByteArray("old"));
-        // Replace: overwritten
+        // Replace: the old one goes to the Trash
         prompt.clear();
         choice = QStringLiteral("replace");
         ops.drop({from}, into, Qt::AltModifier);
@@ -343,6 +345,140 @@ private Q_SLOTS:
         ops.paste(into, {QStringLiteral("notes.txt"), QStringLiteral("notes 2.txt")});
         QVERIFY(waitFor([&] { return !prompt.isEmpty() && !ops.busy(); }));
         QCOMPARE(prompt.value(QStringLiteral("kind")).toString(), QStringLiteral("conflict"));
+    }
+    // "Replace" never deletes: the old item is in the Trash, undo brings it back, and a job that stops or fails halfway
+    // leaves it where it was
+    void replaceKeepsTheOld()
+    {
+        QTemporaryDir root;
+        const auto p = [&](const char *n) { return root.filePath(QString::fromLatin1(n)); };
+        const auto url = [&](const char *n) { return QUrl::fromLocalFile(p(n)).toString(); };
+        const auto write = [&](const char *n, const QByteArray &data) {
+            QDir().mkpath(QFileInfo(p(n)).absolutePath());
+            QFile f(p(n));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(data);
+        };
+        const auto read = [&](const char *n) { QFile f(p(n)); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("-"); };
+        const QString trash = qEnvironmentVariable("XDG_DATA_HOME") + QStringLiteral("/Trash/");
+        const auto trashed = [&] {
+            QStringList all;
+            QDirIterator it(trash + QStringLiteral("files"), QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+            while (it.hasNext()) {
+                QFile f(it.next());
+                if (f.open(QIODevice::ReadOnly))
+                    all << QString::fromLatin1(f.readAll());
+            }
+            all.sort();
+            return all;
+        };
+        const auto infos = [&] { return QDir(trash + QStringLiteral("info")).entryList(QDir::Files).size(); };
+        QDir(trash).removeRecursively();
+        FileOps ops;
+        QSignalSpy failed(&ops, &FileOps::failed);
+        QStringList answers;   // one per question; the last one repeats
+        bool all = false;
+        int asked = 0;
+        connect(&ops, &FileOps::askUser, this, [&](const QVariantMap &q) {
+            ++asked;
+            const QString a = answers.size() > 1 ? answers.takeFirst() : answers.first();
+            QTimer::singleShot(0, &ops, [&ops, &all, q, a] { ops.answer(q.value(QStringLiteral("id")).toInt(), a, all); });
+        });
+        const auto idle = [&] { return waitFor([&] { return !ops.busy(); }, 15000); };
+
+        // copy over a file, undo
+        write("a/f.txt", "new"); write("b/f.txt", "old");
+        answers = {QStringLiteral("replace")};
+        ops.drop({url("a/f.txt")}, url("b"), Qt::AltModifier);
+        QVERIFY(idle());
+        QCOMPARE(read("b/f.txt"), QByteArray("new"));
+        QCOMPARE(trashed(), QStringList{QStringLiteral("old")});
+        ops.undo();
+        QVERIFY(waitFor([&] { return read("b/f.txt") == "old"; }, 15000));
+        QCOMPARE(read("a/f.txt"), QByteArray("new"));
+        QCOMPARE(trashed(), QStringList{QStringLiteral("new")});   // the undone copy
+        QCOMPARE(infos(), 1);
+
+        // move over a file, undo
+        ops.drop({url("a/f.txt")}, url("b"), 0);
+        QVERIFY(idle());
+        QCOMPARE(read("b/f.txt"), QByteArray("new"));
+        QCOMPARE(read("a/f.txt"), QByteArray("-"));
+        QVERIFY(trashed().contains(QStringLiteral("old")));
+        ops.undo();
+        QVERIFY(waitFor([&] { return read("b/f.txt") == "old" && read("a/f.txt") == "new"; }, 15000));
+
+        // several with Apply to All: asked once, every old one kept
+        QDir(trash).removeRecursively();
+        write("m/1", "new1"); write("m/2", "new2"); write("m/3", "new3"); write("n/1", "old1"); write("n/2", "old2"); write("n/3", "old3");
+        asked = 0; all = true;
+        ops.drop({url("m/1"), url("m/2"), url("m/3")}, url("n"), 0);
+        QVERIFY(idle());
+        QCOMPARE(asked, 1);
+        QCOMPARE(read("n/3"), QByteArray("new3"));
+        QCOMPARE(trashed(), (QStringList{QStringLiteral("old1"), QStringLiteral("old2"), QStringLiteral("old3")}));
+        ops.undo();
+        QVERIFY(waitFor([&] { return read("n/1") == "old1" && read("n/2") == "old2" && read("n/3") == "old3" && read("m/2") == "new2"; }, 15000));
+
+        // merge: KIO overwrites inside a merged folder without asking; only the common files make room, undo leaves the rest
+        for (const bool move : {false, true}) {
+            QDir(trash).removeRecursively();
+            QDir(p("s")).removeRecursively(); QDir(p("d")).removeRecursively();
+            write("s/dir/both", "new"); write("s/dir/sub/both", "newsub"); write("s/dir/sub/only-new", "x"); write("s/dir/fresh/y", "y");
+            write("s/dir/.hidden", "newh"); write("s/dir/kind", "file");
+            write("d/dir/both", "old"); write("d/dir/sub/both", "oldsub"); write("d/dir/mine", "mine"); write("d/dir/.hidden", "oldh");
+            write("d/dir/kind/inside", "wasfolder");
+            asked = 0; all = false;
+            ops.drop({url("s/dir")}, url("d"), move ? 0 : int(Qt::AltModifier));
+            QVERIFY(idle());
+            QCOMPARE(failed.count(), 0);
+            QCOMPARE(asked, 1);
+            QCOMPARE(read("d/dir/both"), QByteArray("new"));
+            QCOMPARE(read("d/dir/sub/both"), QByteArray("newsub"));
+            QCOMPARE(read("d/dir/kind"), QByteArray("file"));
+            QCOMPARE(read("d/dir/mine"), QByteArray("mine"));
+            QCOMPARE(read("s/dir/both"), move ? QByteArray("-") : QByteArray("new"));
+            QCOMPARE(trashed(), (QStringList{QStringLiteral("old"), QStringLiteral("oldh"), QStringLiteral("oldsub"), QStringLiteral("wasfolder")}));
+            ops.undo();
+            QVERIFY(waitFor([&] { return read("d/dir/both") == "old" && read("d/dir/sub/both") == "oldsub" && read("d/dir/.hidden") == "oldh"
+                                         && read("d/dir/kind/inside") == "wasfolder"; }, 15000));
+            QCOMPARE(read("d/dir/mine"), QByteArray("mine"));
+            QCOMPARE(read("d/dir/fresh/y"), QByteArray("-"));
+            QCOMPARE(read("d/dir/sub/only-new"), QByteArray("-"));
+            QCOMPARE(read("s/dir/both"), QByteArray("new"));
+            QCOMPARE(read("s/dir/sub/only-new"), QByteArray("x"));
+        }
+
+        // Stop at the second conflict: the first is replaced (old one in the Trash), the second untouched
+        QDir(trash).removeRecursively();
+        write("m/1", "new1"); write("m/2", "new2"); write("n/1", "old1"); write("n/2", "old2");
+        answers = {QStringLiteral("replace"), QStringLiteral("stop")};
+        ops.drop({url("m/1"), url("m/2")}, url("n"), Qt::AltModifier);
+        QVERIFY(idle());
+        QCOMPARE(read("n/2"), QByteArray("old2"));
+        QVERIFY(read("n/1") == "old1" || trashed() == QStringList{QStringLiteral("old1")});
+
+        // the copy fails (unreadable source): the old file is back in its place
+        if (::geteuid() != 0) {
+            QDir(trash).removeRecursively();
+            write("q/f", "new"); write("r/f", "old");
+            QVERIFY(QFile::setPermissions(p("q/f"), {}));
+            answers = {QStringLiteral("replace"), QStringLiteral("stop")};
+            ops.drop({url("q/f")}, url("r"), Qt::AltModifier);
+            QVERIFY(idle());
+            QCOMPARE(read("r/f"), QByteArray("old"));
+            QVERIFY(trashed().isEmpty());
+        }
+        // the Trash can't take it: nothing happens
+        failed.clear();
+        write("t/f", "new"); write("u/f", "old");
+        QVERIFY(QFile::setPermissions(p("u"), QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        answers = {QStringLiteral("replace"), QStringLiteral("stop")};
+        ops.drop({url("t/f")}, url("u"), 0);
+        QVERIFY(idle());
+        QVERIFY(QFile::setPermissions(p("u"), QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        QCOMPARE(read("u/f"), QByteArray("old"));
+        QCOMPARE(read("t/f"), QByteArray("new"));
     }
     void undoAndArchives()
     {

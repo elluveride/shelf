@@ -12,7 +12,7 @@ Item {
     default property alias extra: holder.data
     implicitWidth: (label ? txt.implicitWidth : 0) + 16
     height: parent ? parent.height : Tokens.menuBarHeight
-    readonly property bool open: ShellState.openMenu === menu
+    readonly property bool open: host.popups && ShellState.openMenu === menu
     onOpenChanged: if (open) ShellState.menuX = t.mapToItem(null, 0, 0).x  // also for keyboard/D-Bus opens
 
     Rectangle {
@@ -40,6 +40,6 @@ Item {
             ShellState.openMenu = t.menu
         }
         onPressed: t.open ? (ShellState.openMenu = "") : openHere()
-        onEntered: if (ShellState.openMenu !== "" && !t.open) openHere()
+        onEntered: if (t.host.popups && ShellState.openMenu !== "" && !t.open) openHere()
     }
 }

@@ -374,6 +374,10 @@ def gen_cpp(t: dict, colors: dict) -> str:
           "inline constexpr GlassSurface glassSurfaces[] = {"]
     L += [f'    {{"{k}", {cf(float(v))}}},' for k, v in g["surfaces"].items()]
     L += ["};", ""]
+    dim = g["darkDim"]
+    L += [f"inline constexpr float glassDarkDimFrom = {cf(dim['from'])};",
+          f"inline constexpr float glassDarkDimCeiling = {cf(dim['ceiling'])};",
+          "inline constexpr const char *glassDarkDimSurfaces[] = {" + ", ".join(f'"{s}"' for s in dim["surfaces"]) + "};", ""]
     tiled = g.get("tiledSurfaces", [])
     L += ["inline constexpr const char *glassTiledSurfaces[] = {" + ", ".join(f'"{s}"' for s in tiled) + "};", ""]
     # per-tile radius rules: first size match wins (0 = any); k-th matched tile top to bottom -> radii[k]

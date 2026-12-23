@@ -7,6 +7,10 @@ Item {
     property bool active: false
     property color fill: s.host.highlight   // the HUD's source item uses Tokens.hudMenuPill
     signal clicked()
+    property string itemId: ""       // its place in the bar's right side (BarOrder.js); "" = placed by hand
+    onVisibleChanged: if (itemId) host.arrange()
+    onWidthChanged: if (itemId) host.arrange()
+    Behavior on x { enabled: s.itemId !== "" && s.host.arranging && s.host.dragItem !== s; MotionAnimation { role: "reorder"; curve: "easeOut" } }
     implicitWidth: 28
     height: parent ? parent.height : Tokens.menuBarHeight
     Rectangle {

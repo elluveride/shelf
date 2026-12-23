@@ -11,6 +11,7 @@ uniform float opacity;
 uniform float lensBand;      // px from the edge where the lens acts
 uniform float lensStrength;  // max inward displacement in px; 0 disables
 uniform vec2 textureSize;    // background rect size in device px
+uniform vec2 dim;            // white ink: brightness where dimming starts, brightness it never passes; y 0 = off
 
 in vec2 uv;
 in vec2 vertex;
@@ -62,7 +63,14 @@ void main(void)
         }
     }
 
-    fragColor = sampleBlur(sampleUv) * colorMatrix * opacity;
+    vec4 glass = sampleBlur(sampleUv) * colorMatrix;
+    if (dim.y > 0.0) {   // white labels: bright backdrops are dimmed, dark ones stay as they are
+        glass.rgb = clamp(glass.rgb, 0.0, 1.0);
+        float lum = dot(glass.rgb, vec3(0.2126, 0.7152, 0.0722));
+        if (lum > dim.x)
+            glass.rgb *= (dim.x + (dim.y - dim.x) * (1.0 - exp((dim.x - lum) / (dim.y - dim.x)))) / lum;
+    }
+    fragColor = glass * opacity;
     float df = fwidth(f);
     fragColor *= 1.0 - clamp(0.5 + f / max(df, 1e-4), 0.0, 1.0);
 }

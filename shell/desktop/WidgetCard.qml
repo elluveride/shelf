@@ -34,6 +34,8 @@ Item {
         snap.scheduleUpdate(); snapFallback.restart()
     }
     property bool editing: false
+    property bool atRest: false        // on the desktop, not moving or fading: its clocks tick outside the scene (ClockHands)
+    readonly property bool ticksOutside: atRest && !editing && !preview && !snap.visible && dimNow === dimmed
     signal removeClicked()
 
     width: W.span(W.cols(size), Tokens.widgetsSmall, Tokens.widgetsGap)
@@ -102,12 +104,12 @@ Item {
                            : card.kind === "nowplaying" ? nowplaying : null
         }
         Component { id: calendar; CalendarWidget { size: card.size; look: card.look } }
-        Component { id: clock; ClockWidget { size: card.size; look: card.look } }
+        Component { id: clock; ClockWidget { size: card.size; look: card.look; live: card.ticksOutside } }
         Component { id: system; SystemWidget { size: card.size; look: card.look } }
         Component { id: weather; WeatherWidget { size: card.size; look: card.look; preview: card.preview } }
         Component { id: batteries; BatteriesWidget { size: card.size; look: card.look; preview: card.preview } }
         Component { id: notes; NotesWidget { size: card.size; look: card.look; text: card.config ? card.config.text || "" : "" } }
-        Component { id: worldclock; WorldClockWidget { size: card.size; look: card.look; config: card.config || ({}) } }
+        Component { id: worldclock; WorldClockWidget { size: card.size; look: card.look; config: card.config || ({}); live: card.ticksOutside } }
         Component { id: nowplaying; NowPlayingWidget { size: card.size; look: card.look; preview: card.preview } }
         Component { id: photos; PhotosWidget { size: card.size; look: card.look; slot: card.uid; preview: card.preview } }
 

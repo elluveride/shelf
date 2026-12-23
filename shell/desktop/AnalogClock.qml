@@ -15,6 +15,9 @@ Item {
     property bool numerals: width >= Tokens.widgetsWorldClockMediumFace
     property bool secondHand: true
     property string label: ""
+    property bool live: false           // at rest on the desktop: ClockHands draws the hands of `zone`
+    property string zone: ""
+    readonly property bool handsShown: hands.shown
     height: width
     readonly property real r: width / 2
 
@@ -57,6 +60,16 @@ Item {
         color: dial.inkColor
         opacity: 0.8
     }
+    ClockHands {
+        id: hands
+        anchors.fill: parent
+        live: dial.live && dial.secondHand   // without a second hand the scene changes once a minute
+        zone: dial.zone
+        inkColor: dial.inkColor; secondColor: dial.secondColor
+        hourWidth: hourHand.width; minuteWidth: minuteHand.width; capSize: cap.width
+    }
+    Item {
+    visible: !hands.shown
     // Hands pivot on the dial centre. (Inside a transform, a bare `width` is the dial's, not the hand's: qualify.)
     Rectangle {   // hour hand
         id: hourHand
@@ -83,8 +96,10 @@ Item {
         transform: Rotation { origin.x: secondHand.width / 2; origin.y: secondHand.height - dial.r * 0.12; angle: dial.seconds * 6 }
     }
     Rectangle {
+        id: cap
         width: Math.max(3, dial.r * 0.09); height: width; radius: width / 2
         color: dial.secondHand ? dial.secondColor : dial.inkColor
         x: dial.r - width / 2; y: dial.r - height / 2
+    }
     }
 }

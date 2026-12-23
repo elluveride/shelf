@@ -3,6 +3,7 @@ import QtQuick.Window
 import ShelfKit
 import ShelfShell
 import "Menus.js" as Menus
+import "BarOrder.js" as BarOrder
 
 // Menu bar (IDEA.md 5.1). Golden Gate default: no background; labels go dark or light by the wallpaper luminance
 // under the bar (ref 01, 03, 07). Optional tinted bar = "shelf-menubar-tinted" glass scope.
@@ -60,15 +61,17 @@ Window {
     // screen x of the item the HUD centres under (the bar spans the screen from x 0)
     // of the two bars a screen can have, the one in view walks the menus
     property bool answersKeys: true
+    // the display whose bar was clicked shows the menus and panels, and its bar the highlights
+    readonly property bool popups: !screen || screen.name === (LayerShell.popupScreen || MainScreen.name)
     function hudAnchorX(kind) {
         const it = kind === "brightness" ? ccItem : soundItem
         return it.mapToItem(null, it.width / 2, 0).x
     }
 
-    // Left/Right in an open menu walks the titles (5.1 keyboard navigation); only the primary screen's bar answers.
+    // Left/Right in an open menu walks the titles (5.1 keyboard navigation); only the bar of the screen the menu is on answers.
     Connections {
         target: ShellState
-        enabled: !!bar.screen && bar.screen.name === MainScreen.name && bar.answersKeys
+        enabled: bar.popups && bar.answersKeys
         function titleItems() {
             const titles = []
             for (let i = 0; i < left.children.length; ++i)
@@ -145,7 +148,8 @@ Window {
     StatusButton {   // Sound: anchored (not in the Row) so its position is valid before it becomes visible
         id: soundItem
         host: bar
-        anchors { right: status.left; rightMargin: status.spacing; top: parent.top; bottom: parent.bottom }
+        anchors { top: parent.top; bottom: parent.bottom }
+        x: status.edge - status.spacing - width
         implicitWidth: Tokens.hudMenuItemWidth
         visible: bar.hudShown === "volume"
         active: visible
@@ -158,16 +162,61 @@ Window {
                   : ShellState.hudValue <= 2 / 3 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
         }
     }
-    Row {
+    // Cmd+drag moves an item, or takes it off the bar (macOS); Settings > Menu Bar brings it back
+    property Item dragItem: null
+    property real dragAt: 0            // where its centre is wanted
+    property bool dragOut: false       // off the bar
+    property string dragBefore: ""     // the item it would be put in front of
+    readonly property bool arranging: dragItem !== null || settling.running
+    Timer { id: settling; interval: Tokens.motionDuration("reorder") + 50 }
+    Connections { target: ShellSettings; function onChanged() { bar.arrange() } }
+    function arrange() { Qt.callLater(placeItems) }
+    function statusIds() {
+        const ids = []
+        for (let i = 0; i < status.children.length; ++i) if (status.children[i].itemId) ids.push(status.children[i].itemId)
+        return ids
+    }
+    function placeItems() {
+        const rows = []
+        const ids = BarOrder.order(ShellSettings.menuBarOrder, statusIds())
+        for (const id of ids)
+            for (let i = 0; i < status.children.length; ++i) {
+                const c = status.children[i]
+                if (c.itemId === id && c.visible && c !== dragItem) rows.push(c)
+            }
+        let at = -1
+        if (dragItem && !dragOut) {   // against the others' places without it, so that making room doesn't move the target
+            at = rows.length
+            let x = status.width
+            for (let i = rows.length - 1; i >= 0; --i) {
+                if (!BarOrder.movable(rows[i].itemId)) { if (rows[i].itemId === "clock") at = i }
+                else if (x - rows[i].width / 2 > dragAt) at = i
+                x -= rows[i].width + status.spacing
+            }
+            if (at === 0 && rows.length && rows[0].itemId === "more") at = 1
+            dragBefore = at < rows.length ? rows[at].itemId : ""
+        }
+        let x = status.width
+        for (let i = rows.length; i >= 0; --i) {
+            if (i < rows.length) { x -= rows[i].width; rows[i].x = x; x -= status.spacing }
+            if (i === at) x -= dragItem.width + status.spacing
+        }
+        status.edge = x + status.spacing
+        if (dragItem) dragItem.x = Math.max(0, Math.min(status.width - dragItem.width, dragAt - dragItem.width / 2))
+    }
+    Item {
         id: status
-        anchors { right: parent.right; rightMargin: Tokens.menuBarSideMargin - 6; top: parent.top; bottom: parent.bottom }
-        spacing: Tokens.menuBarStatusSpacing - 12
+        anchors { left: parent.left; right: parent.right; rightMargin: Tokens.menuBarSideMargin - 6; top: parent.top; bottom: parent.bottom }
+        readonly property real spacing: Tokens.menuBarStatusSpacing - 12
+        property real edge: width      // left end of the leftmost item
+        onChildrenChanged: bar.arrange()
+        onWidthChanged: bar.placeItems()
 
         // Settings > Menu Bar > Menu Bar Controls: unticked items are in ShellSettings.menuBarHidden
         // other apps' menu bar extras (StatusNotifierItem), left of Shelf's own; past the limit they fold behind a chevron
         StatusButton {
             id: more
-            host: bar
+            host: bar; itemId: "more"
             property bool expanded: false
             visible: StatusItems.items.length > Tokens.menuBarStatusItemsMax
             implicitWidth: Tokens.menuBarStatusItemWidth
@@ -180,19 +229,19 @@ Window {
         }
         StatusButton {   // a screen recording is running (Cmd+Shift+5): stop it
             objectName: "stopRecording"
-            host: bar
+            host: bar; itemId: "recording"
             visible: Recording.active
             onClicked: Recording.stop()
             SFSymbol { anchors.centerIn: parent; name: "stop.circle"; color: bar.ink; pointSize: 14 }
         }
         StatusButton {   // Focus: shown while Do Not Disturb is on ("Show When Active")
-            host: bar
+            host: bar; itemId: "focus"
             visible: ShellSettings.doNotDisturbActive && !ShellSettings.menuBarHidden.includes("focus")
             onClicked: ShellState.ToggleControlCenter()
             SFSymbol { anchors.centerIn: parent; name: "moon.fill"; color: bar.ink; pointSize: 13 }
         }
         StatusButton {
-            host: bar
+            host: bar; itemId: "battery"
             visible: (SystemStatus.hasBattery || ShellState.demo) && !ShellSettings.menuBarHidden.includes("battery")
             BatteryGlyph {
                 anchors.centerIn: parent
@@ -204,10 +253,10 @@ Window {
             implicitWidth: 27 + 12
         }
         StatusButton {
-            host: bar
+            host: bar; itemId: "wifi"
             visible: !ShellSettings.menuBarHidden.includes("wifi")
             // macOS: the Wi-Fi menu (networks + Wi-Fi Settings…) = Control Center's Wi-Fi module opened up
-            active: ShellState.controlCenterOpen && ControlDetails.open === "wifi"
+            active: bar.popups && ShellState.controlCenterOpen && ControlDetails.open === "wifi"
             onClicked: {
                 if (ShellState.controlCenterOpen && ControlDetails.open === "wifi") { ShellState.controlCenterOpen = false; return }
                 ShellState.CloseAll()
@@ -222,36 +271,36 @@ Window {
             }
         }
         StatusButton {
-            host: bar
+            host: bar; itemId: "spotlight"
             visible: !ShellSettings.menuBarHidden.includes("spotlight")
             onClicked: ShellState.ToggleSpotlight()
-            active: ShellState.spotlightOpen
+            active: bar.popups && ShellState.spotlightOpen
             SFSymbol { anchors.centerIn: parent; name: "magnifyingglass"; color: bar.ink; pointSize: 12.5 }
         }
         StatusButton {
             id: ccItem
-            host: bar
+            host: bar; itemId: "controlcenter"
             readonly property bool display: bar.hudShown === "brightness"
             onClicked: ShellState.ToggleControlCenter()
-            active: ShellState.controlCenterOpen || display
+            active: bar.popups && ShellState.controlCenterOpen || display
             fill: display ? Tokens.hudMenuPill : bar.highlight
             SFSymbol { anchors.centerIn: parent; name: ccItem.display ? "display" : "switch.2"; color: bar.ink; pointSize: 13 }
         }
         StatusButton {   // Jarvis (Siri's spot): the answer card under the Spotlight pill, in Ask mode
-            host: bar
+            host: bar; itemId: "jarvis"
             visible: !ShellSettings.menuBarHidden.includes("jarvis")
             onClicked: {
                 if (Jarvis.cardOpen && ShellState.spotlightOpen) { ShellState.spotlightOpen = false; return }
                 Jarvis.openCard()
                 ShellState.ShowSpotlight("")
             }
-            active: Jarvis.cardOpen && ShellState.spotlightOpen
+            active: bar.popups && Jarvis.cardOpen && ShellState.spotlightOpen
             SFSymbol { anchors.centerIn: parent; name: "jarvis"; color: bar.ink; pointSize: 13 }
         }
         StatusButton {
-            host: bar
+            host: bar; itemId: "clock"
             onClicked: ShellState.ToggleNotificationCenter()
-            active: ShellState.notificationCenterOpen
+            active: bar.popups && ShellState.notificationCenterOpen
             Text {
                 id: clock
                 anchors.centerIn: parent
@@ -262,4 +311,61 @@ Window {
             implicitWidth: clock.implicitWidth + 12
         }
     }
+    MouseArea {   // Cmd+drag; every other press goes to the items below
+        id: arrangeArea
+        x: status.edge; width: status.width - x; height: parent.height
+        property point from
+        property var ghost: null
+        onPressed: (m) => {
+            const at = mapToItem(status, m.x, m.y)
+            const c = m.modifiers & Qt.MetaModifier ? status.childAt(at.x, at.y) : null
+            if (!c || !c.itemId || !BarOrder.movable(c.itemId)) { m.accepted = false; return }
+            from = at
+            pressed_ = c
+        }
+        property Item pressed_: null
+        onPositionChanged: (m) => {
+            if (!pressed_) return
+            const at = mapToItem(status, m.x, m.y)
+            if (!bar.dragItem) {
+                if (Math.hypot(at.x - from.x, at.y - from.y) < 4) return
+                ShellState.CloseAll()
+                bar.dragAt = pressed_.x + pressed_.width / 2
+                bar.dragItem = pressed_
+                pressed_.z = 1
+                ghost = ghostComponent.createObject(null, { screen: bar.screen, itemSize: Qt.size(pressed_.width, pressed_.height),
+                                                            removes: BarOrder.removable(pressed_.itemId) })
+                const g = ghost
+                pressed_.grabToImage((r) => { if (g) { g.shot = r; g.picture = r.url } })
+            }
+            bar.dragAt = at.x
+            bar.dragOut = at.y > status.height + Tokens.menuBarDragOff
+            bar.dragItem.opacity = bar.dragOut ? 0 : 1
+            const s = mapToItem(null, m.x, m.y)
+            ghost.at = Qt.point(s.x, s.y); ghost.out = bar.dragOut
+            bar.placeItems()
+        }
+        onReleased: end(true)
+        onCanceled: end(false)
+        function end(drop) {
+            const it = bar.dragItem, id = it ? it.itemId : ""
+            pressed_ = null
+            if (!it) return
+            const off = bar.dragOut, g = ghost
+            ghost = null
+            settling.restart()
+            bar.dragItem = null; bar.dragOut = false
+            it.z = 0; it.opacity = 1
+            if (drop && off && BarOrder.removable(id)) {
+                g.finished.connect(() => g.destroy())
+                g.vanish()
+                ShellSettings.setMenuBarShown(id, false)
+            } else {
+                g.destroy()
+                if (drop && !off) ShellSettings.menuBarOrder = BarOrder.moved(ShellSettings.menuBarOrder, bar.statusIds(), id, bar.dragBefore)
+            }
+            bar.placeItems()
+        }
+    }
+    Component { id: ghostComponent; DragGhost { property var shot } }   // shot: keeps the grabbed picture alive
 }

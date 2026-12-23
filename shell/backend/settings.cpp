@@ -446,6 +446,15 @@ QStringList ShellSettings::menuBarHidden() const
 
 void ShellSettings::setMenuBarShown(const QString &id, bool shown) { putList(QStringLiteral("MenuBar/hidden"), id, shown); }
 
+QStringList ShellSettings::menuBarOrder() const
+{
+    QStringList l = m_s.value(QStringLiteral("MenuBar/order")).toStringList();
+    l.removeAll(QString());
+    return l;
+}
+
+void ShellSettings::setMenuBarOrder(const QStringList &ids) { put(QStringLiteral("MenuBar/order"), ids); }
+
 bool ShellSettings::controlGallerySuggestions() const
 {
     return m_s.value(QStringLiteral("ControlCenter/gallerySuggestions"), true).toBool();

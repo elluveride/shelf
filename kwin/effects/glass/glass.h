@@ -55,6 +55,7 @@ struct GlassWindowData
     std::optional<RegionF> content;
     std::optional<RegionF> frame;
     bool shelfSurface = false;   // shelf-shell layer surface: full glass (edge lens) applies
+    bool whiteInk = false;       // white labels on it in Dark Mode (tokens glass.darkDim): bright backdrops are dimmed
     bool tiled = false;          // one rounded glass tile per touching group of region rects (Control Center)
     qreal tileRadius = 0;
     // Per-tile radius rules (tokens glass.tileRadii): first rule whose size matches (0 = any) wins; the k-th tile
@@ -106,6 +107,9 @@ public Q_SLOTS:
     // `scale` around (originX, originY) in surface coordinates (negative: the centre of its glass region), so the
     // blur fades/zooms together with the panel's content. (1, 1) ends it. Values reset when the caller leaves the bus.
     void SetSurfaceMotion(const QString &scope, double opacity, double scale, double originX, double originY);
+    // Dark Mode is on: Shelf's surfaces have white labels, so bright windows behind them are dimmed (tokens
+    // glass.darkDim). Ends when the caller leaves the bus.
+    void SetDark(bool dark);
     // Hide / unhide (Cmd+H, Hide Others, IDEA.md 5.3): macOS hides an app's windows at once, without the Genie, and
     // brings them back the same way. KWin keeps them as minimized windows (so every KWin path still restores them),
     // but this minimizes/unminimizes them without letting the minimize effects (shelf-genie, magiclamp, squash) see it. `uuids`
@@ -144,6 +148,7 @@ private:
     SourceZoom *m_zoom;
     TileMenu *m_tileMenu;
     QDBusServiceWatcher *m_motionClients = nullptr;
+    QString m_darkClient;
     int m_quality = 2;
 };
 
@@ -188,6 +193,7 @@ public:
     };
     void setSurfaceMotion(const QString &scope, const SurfaceMotion &m);
     void clearSurfaceMotion();
+    void setDark(bool dark);
     DesktopReveal *desktopReveal() const;
     SourceZoom *sourceZoom() const;
     void setMinimizedInstantly(const QStringList &uuids, bool minimized);
@@ -235,6 +241,7 @@ private:
         int lensBandLocation = -1;
         int lensStrengthLocation = -1;
         int textureSizeLocation = -1;
+        int dimLocation = -1;
     } m_onscreenPass;
 
     struct {
@@ -247,6 +254,7 @@ private:
     } m_noisePass;
 
     bool m_valid = false;
+    bool m_dark = false;
     RenderView *m_currentView = nullptr;
 
     // configuration (kwinrc [Effect-shelf-glass], defaults from design tokens)

@@ -35,6 +35,7 @@ Window {
             else { slide.stop(); if (!Tokens.reduceMotion) slideOut.restart() }   // Reduce motion: just goes
         }
     }
+    Connections { target: LayerShell; function onPopupsMoving() { if (!ShellState.notificationCenterOpen) slideOut.complete() } }
     onVisibleChanged: {
         if (visible) { keys.forceActiveFocus(); slide.from = Tokens.reduceMotion ? slide.to : nc.width; slide.restart(); Qt.callLater(syncBlur) }
         else {

@@ -59,6 +59,8 @@ class LayerConfigurator : public QObject
     Q_OBJECT
     // how long a closed panel stays ready before it is taken down (OnDemand.qml, SurfaceMemory)
     Q_PROPERTY(int panelKeepMs READ panelKeepMs CONSTANT)
+    // The display that was clicked last (its bar, Dock or desktop): what that click opens opens there. "" = the main one.
+    Q_PROPERTY(QString popupScreen MEMBER m_popupScreen NOTIFY popupScreenChanged)
 public:
     int panelKeepMs() const { return SurfaceMemory::rareMs(); }
     explicit LayerConfigurator(bool windowed, QObject *parent = nullptr)
@@ -72,6 +74,14 @@ public:
                 if (w && w->screen() == gone)
                     w->hide();
         });
+    }
+
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        if (e->type() == QEvent::MouseButtonPress)   // before the window's own items see it
+            if (auto *w = qobject_cast<QQuickWindow *>(o); w && w->screen())
+                Q_EMIT pressedOn(w->screen()->name());
+        return QObject::eventFilter(o, e);
     }
 
     Q_INVOKABLE void configure(QQuickWindow *w, const QString &scope, const QStringList &edges, int exclusiveZone,
@@ -99,6 +109,8 @@ public:
         if (!w->property("_shelfScreenPinned").toBool()) {
             w->setProperty("_shelfScreenPinned", true);
             m_windows.append(w);
+            if (scope.startsWith(u"shelf-menubar") || scope == u"shelf-dock" || scope == u"shelf-desktop")
+                w->installEventFilter(this);
             connect(w, &QWindow::screenChanged, lw, [w, pin](QScreen *s) {
                 if (!w->isVisible())
                     pin(s);
@@ -208,7 +220,14 @@ public:
         QDBusConnection::sessionBus().call(call, QDBus::NoBlock);   // older shelf-glass: ignored error reply
     }
 
+Q_SIGNALS:
+    void pressedOn(const QString &screen);
+    void popupScreenChanged();
+    // popups are about to change displays: a mapped surface can't, so those still fading out go at once
+    void popupsMoving();
+
 private:
+    QString m_popupScreen;
     // The blur region is double-buffered surface state: it lands with the next wl_surface.commit. While a window
     // animates, the frame in flight on the render thread still holds the PREVIOUS animation state (ShelfKit's driver
     // advances right after a frame starts), so a region set at once arrived one frame before its content: sliding

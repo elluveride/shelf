@@ -4,7 +4,7 @@ import QtQuick.Window
 import ShelfKit
 import ShelfShell
 
-// Root of shelf-shell: per-screen desktop, menu bar and Dock; single popups on the primary screen.
+// Root of shelf-shell: per-screen desktop, menu bar and Dock; single popups.
 QtObject {
     id: shell
 
@@ -72,7 +72,9 @@ QtObject {
     readonly property url wallpaper: AssetPaths.wallpaper(ShellSettings.wallpaper,
         ShellSettings.wallpaperVariant === "auto" ? Tokens.dark : ShellSettings.wallpaperVariant === "dark")
     onWallpaperChanged: ShellState.publishWallpaper(wallpaper)
-    Component.onCompleted: { ShellState.publishWallpaper(wallpaper); if (ShellState.demo) SystemStatus.applyDemo() }
+    readonly property bool dark: ShellState.dark
+    onDarkChanged: GlassLink.setDark(dark)
+    Component.onCompleted: { GlassLink.setDark(dark); ShellState.publishWallpaper(wallpaper); if (ShellState.demo) SystemStatus.applyDemo() }
 
     // macOS "Main display" = KDE output priority 1 (MainScreen, libkscreen). Popups live there; Qt's first screen is
     // only the order outputs appeared in.
@@ -89,6 +91,20 @@ QtObject {
             if (ss[i].name === MainScreen.name)
                 return ss[i]
         return ss[0]
+    }
+    // What a click on a display's menu bar, Dock or desktop opens belongs on that display; the keyboard's (Spotlight,
+    // Cmd+Tab) on the main one.
+    readonly property var popupScreen: LayerShell.popupScreen !== "" && screenNamed(LayerShell.popupScreen) || mainScreen
+    property Connections presses: Connections {
+        target: LayerShell
+        function onPressedOn(name) {
+            if (name !== shell.popupScreen.name) { ShellState.CloseAll(); LayerShell.popupsMoving(); LayerShell.popupScreen = name === shell.mainScreen.name ? "" : name }
+            shell.popupReset.restart()
+        }
+    }
+    property Timer popupReset: Timer {
+        interval: 1500
+        onTriggered: if (shell.surfaceOpen || ShellState.openStack !== "" || ShellState.appsOpen) restart(); else LayerShell.popupScreen = ""
     }
     property Instantiator desktops: Instantiator {
         model: ScreenModel
@@ -138,7 +154,7 @@ QtObject {
     property OnDemand stackPopup: OnDemand {
         id: stackHost
         wanted: ShellState.openStack !== ""
-        StackPopup { live: stackHost.live; screen: shell.mainScreen; stacks: ({ downloads: shell.downloads }) }
+        StackPopup { live: stackHost.live; screen: shell.popupScreen; stacks: ({ downloads: shell.downloads }) }
     }
     property Connections stackActions: Connections {
         target: ShellState
@@ -152,11 +168,11 @@ QtObject {
         }
     }
 
-    property MenuPopup menuPopup: MenuPopup { screen: shell.mainScreen }
-    property Spotlight spotlight: Spotlight { screen: shell.mainScreen }
-    property ControlCenter controlCenter: ControlCenter { screen: shell.mainScreen }
+    property MenuPopup menuPopup: MenuPopup { screen: shell.popupScreen }
+    property Spotlight spotlight: Spotlight { screen: shell.popupScreen }
+    property ControlCenter controlCenter: ControlCenter { screen: shell.popupScreen }
     property Banners banners: Banners { screen: shell.mainScreen }
-    property NotificationCenter notificationCenter: NotificationCenter { screen: shell.mainScreen; wallpaper: shell.wallpaper }
+    property NotificationCenter notificationCenter: NotificationCenter { screen: shell.popupScreen; wallpaper: shell.wallpaper }
     property OnDemand widgetGallery: OnDemand { wanted: WidgetsModel.editing; WidgetGallery { screen: shell.mainScreen } }
     property OnDemand widgetEditor: OnDemand { wanted: WidgetsModel.configuring >= 0; WidgetEditor { screen: shell.mainScreen } }
     property Hud hud: Hud { screen: shell.mainScreen; menuBars: shell.menuBars }
@@ -164,7 +180,7 @@ QtObject {
     property OnDemand appsView: OnDemand {
         id: appsHost
         wanted: ShellState.appsOpen || ShellState.appsTracking
-        AppsView { live: appsHost.live; screen: shell.mainScreen }
+        AppsView { live: appsHost.live; screen: shell.popupScreen }
     }
     property OnDemand sessionDialog: OnDemand {
         id: sessionHost
@@ -219,7 +235,7 @@ QtObject {
         function onScreenshotRequested(kind) {
             ShellState.CloseAll()
             if (kind === 4) Screenshots.beginSelection()
-            else Screenshots.captureScreen()
+            else Screenshots.captureScreen(MainScreen.name)
         }
         function onLaunchRequested(appId) { AppsModel.launch(appId) }
     }

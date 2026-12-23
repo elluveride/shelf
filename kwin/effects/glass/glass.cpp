@@ -126,6 +126,7 @@ ShelfGlassEffect::ShelfGlassEffect()
     o.lensBandLocation = o.shader->uniformLocation("lensBand");
     o.lensStrengthLocation = o.shader->uniformLocation("lensStrength");
     o.textureSizeLocation = o.shader->uniformLocation("textureSize");
+    o.dimLocation = o.shader->uniformLocation("dim");
 
     m_noisePass.shader = sm->generateShaderFromFile(ShaderTrait::MapTexture, vert,
                                                     QStringLiteral(":/effects/shelf-glass/shaders/noise.frag"));
@@ -379,6 +380,8 @@ void ShelfGlassEffect::updateBlurRegion(EffectWindow *w)
         data.content = content;
         data.frame = frame;
         data.shelfSurface = shelf;
+        data.whiteInk = shelf && std::any_of(std::begin(shelf::tokens::glassDarkDimSurfaces), std::end(shelf::tokens::glassDarkDimSurfaces),
+                                             [&](const char *s) { return scope.startsWith(QLatin1String(s)); });
         data.tiled = shelf && isTiledScope(scope);
         data.tileRadius = 0;
         for (const auto &s : shelf::tokens::glassSurfaces)
@@ -771,6 +774,8 @@ GlassDBus::GlassDBus(ShelfGlassEffect *effect)
     m_motionClients->setWatchMode(QDBusServiceWatcher::WatchForUnregistration);
     connect(m_motionClients, &QDBusServiceWatcher::serviceUnregistered, this, [this](const QString &service) {
         m_motionClients->removeWatchedService(service);
+        if (service == m_darkClient)
+            m_effect->setDark(false);
         m_effect->clearSurfaceMotion();
     });
 }
@@ -794,6 +799,24 @@ void GlassDBus::SetSurfaceMotion(const QString &scope, double opacity, double sc
     m.scale = std::clamp(scale, 0.05, 2.0);
     m.origin = QPointF(originX, originY);
     m_effect->setSurfaceMotion(scope, m);
+}
+
+void GlassDBus::SetDark(bool dark)
+{
+    if (calledFromDBus()) {
+        m_darkClient = message().service();
+        if (!m_motionClients->watchedServices().contains(m_darkClient))
+            m_motionClients->addWatchedService(m_darkClient);
+    }
+    m_effect->setDark(dark);
+}
+
+void ShelfGlassEffect::setDark(bool dark)
+{
+    if (dark == m_dark)
+        return;
+    m_dark = dark;
+    effects->addRepaintFull();
 }
 
 DesktopReveal *ShelfGlassEffect::desktopReveal() const
@@ -1289,6 +1312,8 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         o.shader->setUniform(o.opacityLocation, glassOpacity);
         o.shader->setUniform(o.lensBandLocation, float(m_lensBand * viewport.scale()));
         o.shader->setUniform(o.lensStrengthLocation, lens ? float(m_lensStrength * viewport.scale()) : 0.0f);
+        o.shader->setUniform(o.dimLocation, m_dark && info.whiteInk
+                                 ? QVector2D(shelf::tokens::glassDarkDimFrom, shelf::tokens::glassDarkDimCeiling) : QVector2D());
         o.shader->setUniform(o.textureSizeLocation, QVector2D(scaledBackgroundRect.width(), scaledBackgroundRect.height()));
 
         read->colorAttachment()->bind();

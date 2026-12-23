@@ -16,6 +16,7 @@
 #include <KZip>
 #include <KIO/DirectorySizeJob>
 #include <KIO/EmptyTrashJob>
+#include <KIO/ListJob>
 #include <KIO/MkdirJob>
 #include <KIO/OpenUrlJob>
 #include <KIO/Global>
@@ -38,11 +39,32 @@
 #include <QStorageInfo>
 #include <QThreadPool>
 #include <algorithm>
+#include <cerrno>
+#include <cstdio>
+#include <fcntl.h>
 #include <sys/xattr.h>
 
 static QString trashFilesDir()
 {
     return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/Trash/files");
+}
+
+static bool present(const QString &path)   // a dangling link is a file too
+{
+    const QFileInfo fi(path);
+    return fi.exists() || fi.isSymLink();
+}
+
+// out of the Trash (any volume's: <trash>/files/x + <trash>/info/x.trashinfo) to where it was, never over something else
+static bool untrash(const QString &trashed, const QString &to)
+{
+    const QByteArray a = QFile::encodeName(trashed), b = QFile::encodeName(to);
+    if (::renameat2(AT_FDCWD, a.constData(), AT_FDCWD, b.constData(), RENAME_NOREPLACE) != 0
+        && !((errno == EINVAL || errno == ENOSYS) && !present(to) && ::rename(a.constData(), b.constData()) == 0))
+        return false;
+    const QFileInfo fi(trashed);
+    QFile::remove(QFileInfo(fi.absolutePath()).absolutePath() + QStringLiteral("/info/") + fi.fileName() + QStringLiteral(".trashinfo"));
+    return true;
 }
 
 FileOps::FileOps(QObject *parent)
@@ -131,6 +153,7 @@ void FileOps::track(KJob *job, const QString &what, const QString &url)
     ++m_busy;
     Q_EMIT busyChanged();
     connect(job, &KJob::result, this, [this, what, url](KJob *j) {
+        settle(j);   // a job without an undo entry (record() has done it for the others)
         --m_busy;
         Q_EMIT busyChanged();
         if (j->error() == KIO::ERR_USER_CANCELED || j->error() == KJob::KilledJobError) {
@@ -377,7 +400,7 @@ std::shared_ptr<FileOps::UndoOp> FileOps::newOp(UndoOp::Kind kind, const QString
 
 void FileOps::push(const std::shared_ptr<UndoOp> &op)
 {
-    if (op->pairs.isEmpty())
+    if (op->pairs.isEmpty() && op->replaced.isEmpty())
         return;
     m_undo.append(op);
     while (m_undo.size() > 50)
@@ -387,17 +410,22 @@ void FileOps::push(const std::shared_ptr<UndoOp> &op)
 
 void FileOps::record(KIO::CopyJob *job, const std::shared_ptr<UndoOp> &op)
 {
-    // Only the items the user acted on: a recursive copy also reports every file inside a copied folder.
+    // Only the items the user acted on: a recursive copy also reports every file inside a copied folder. In a folder that
+    // was merged into an existing one those are the items put into it, not the folder: undo must leave the others there.
     const QList<QUrl> top = job->srcUrls();
-    auto add = [op, top](const QUrl &from, const QUrl &to) {
-        if (top.contains(from))
+    auto add = [this, job, op, top](const QUrl &from, const QUrl &to) {
+        const auto aside = m_aside.constFind(job);
+        const bool merges = aside != m_aside.constEnd() && !aside->merged.isEmpty();
+        const auto isMerged = [&](const QUrl &u) { return merges && aside->merged.contains(u.adjusted(QUrl::StripTrailingSlash)); };
+        if ((top.contains(from) || isMerged(from.adjusted(QUrl::RemoveFilename))) && !isMerged(from))
             op->pairs.append({from, to});
     };
     connect(job, &KIO::CopyJob::copyingDone, this,
             [add](KIO::Job *, const QUrl &from, const QUrl &to, const QDateTime &, bool, bool) { add(from, to); });
     connect(job, &KIO::CopyJob::copyingLinkDone, this,
             [add](KIO::Job *, const QUrl &from, const QString &, const QUrl &to) { add(from, to); });
-    connect(job, &KJob::result, this, [this, op] {
+    connect(job, &KJob::result, this, [this, op](KJob *j) {
+        op->replaced += settle(j);
         if (--op->pending <= 0)
             push(op);
     });
@@ -410,12 +438,24 @@ void FileOps::undo()
     const std::shared_ptr<UndoOp> op = m_undo.takeLast();
     Q_EMIT undoChanged();
     QList<QUrl> created;
+    // what had been replaced comes back once its place is free again
+    auto left = std::make_shared<int>(0);
+    const auto run = [this, op, left](KJob *job, const QString &what, const QString &url) {
+        ++*left;
+        connect(job, &KJob::result, this, [this, op, left] {
+            if (--*left == 0)
+                putBackReplaced(op->replaced);
+        });
+        track(job, what, url);
+    };
     for (const auto &[before, after] : std::as_const(op->pairs)) {
         switch (op->kind) {
         case UndoOp::Trash:    // back from trash:/ to where it was
         case UndoOp::Rename:
         case UndoOp::Move:
-            track(KIO::moveAs(after, before, KIO::HideProgressInfo), QStringLiteral("undo"), before.toString());
+            if (op->kind == UndoOp::Move && before.isLocalFile())   // a merged folder is gone from where it was
+                QDir().mkpath(QFileInfo(before.toLocalFile()).absolutePath());
+            run(KIO::moveAs(after, before, KIO::HideProgressInfo), QStringLiteral("undo"), before.toString());
             break;
         case UndoOp::Mkdir:
         case UndoOp::Copy:     // macOS moves what the command created to the Trash
@@ -424,7 +464,103 @@ void FileOps::undo()
         }
     }
     if (!created.isEmpty())
-        track(KIO::trash(created, KIO::HideProgressInfo), QStringLiteral("trash"), created.constFirst().toString());
+        run(KIO::trash(created, KIO::HideProgressInfo), QStringLiteral("trash"), created.constFirst().toString());
+    if (*left == 0)
+        putBackReplaced(op->replaced);
+}
+
+// ---------------------------------------------------------------- replace
+void FileOps::makeRoom(KJob *job, const QUrl &src, const QUrl &dest, bool merge, std::function<void(bool)> done)
+{
+    struct Item { QString path; bool folder; };   // relative to both folders; "" = the item itself
+    QPointer<KJob> j(job);
+    const QString to = QDir::cleanPath(dest.toLocalFile());
+    const QUrl from = src.adjusted(QUrl::StripTrailingSlash);
+    auto trashAll = [this, j, from, to, done](const QList<Item> &items) {
+        QThreadPool::globalInstance()->start([this, j, from, to, done, items] {   // thousands of items in a big merge
+            Aside aside;
+            QString stuck;
+            const QString source = from.isLocalFile() ? QFileInfo(from.toLocalFile()).canonicalFilePath() : QString();
+            for (const Item &it : items) {
+                const QString path = it.path.isEmpty() ? to : to + u'/' + it.path;
+                if (!present(path))
+                    continue;
+                if (it.folder && QFileInfo(path).isDir()) {
+                    QUrl u = from;
+                    if (!it.path.isEmpty())
+                        u.setPath(u.path() + u'/' + it.path);
+                    aside.merged.insert(u);
+                    continue;
+                }
+                const QString real = QFileInfo(path).isSymLink() ? path : QFileInfo(path).canonicalFilePath();
+                QString inTrash;
+                // an item that is, or holds, what is being moved would go to the Trash together with it
+                if ((!source.isEmpty() && (source == real || source.startsWith(real + u'/'))) || !QFile::moveToTrash(path, &inTrash)
+                    || inTrash.isEmpty()) {
+                    stuck = QFileInfo(path).fileName();
+                    break;
+                }
+                aside.replaced.append({path, inTrash});
+            }
+            QMetaObject::invokeMethod(this, [this, j, done, aside, stuck] {
+                Q_EMIT trashChanged();
+                if (!j) {   // cancelled meanwhile
+                    putBackReplaced(aside.replaced);
+                    return;
+                }
+                Aside &a = m_aside[j.data()];
+                a.replaced += aside.replaced;
+                a.merged += aside.merged;
+                if (!stuck.isEmpty())
+                    Q_EMIT failed(QStringLiteral("\u201c%1\u201d couldn\u2019t be replaced. The existing item can\u2019t be moved to the Trash.").arg(stuck));
+                done(stuck.isEmpty());
+            }, Qt::QueuedConnection);
+        });
+    };
+    if (!merge) {
+        trashAll({{QString(), false}});
+        return;
+    }
+    auto items = std::make_shared<QList<Item>>(QList<Item>{{QString(), true}});
+    auto *list = KIO::listRecursive(from, KIO::HideProgressInfo, KIO::ListJob::ListFlag::IncludeHidden);
+    connect(list, &KIO::ListJob::entries, this, [items](KIO::Job *, const KIO::UDSEntryList &entries) {
+        for (const KIO::UDSEntry &e : entries) {
+            const QString name = e.stringValue(KIO::UDSEntry::UDS_NAME);
+            if (name != u"." && name != u".." && !name.endsWith(u"/.") && !name.endsWith(u"/.."))
+                items->append({name, e.isDir() && !e.isLink()});
+        }
+    });
+    connect(list, &KJob::result, this, [this, items, trashAll, done](KJob *l) {
+        if (l->error()) {
+            Q_EMIT failed(l->errorString());
+            done(false);
+            return;
+        }
+        trashAll(*items);
+    });
+}
+
+QList<QPair<QString, QString>> FileOps::settle(KJob *job)
+{
+    QList<QPair<QString, QString>> kept, back;
+    const Aside aside = m_aside.take(job);
+    for (const auto &r : aside.replaced)
+        (present(r.first) ? kept : back).append(r);
+    putBackReplaced(back);
+    return kept;
+}
+
+void FileOps::putBackReplaced(const QList<QPair<QString, QString>> &replaced)
+{
+    if (replaced.isEmpty())
+        return;
+    QString lost;
+    for (auto it = replaced.crbegin(); it != replaced.crend(); ++it)
+        if (!untrash(it->second, it->first))
+            lost = QFileInfo(it->first).fileName();
+    Q_EMIT trashChanged();
+    if (!lost.isEmpty())
+        Q_EMIT failed(QStringLiteral("\u201c%1\u201d couldn\u2019t be put back. Another item has its name now, or it is no longer in the Trash.").arg(lost));
 }
 
 // ---------------------------------------------------------------- duplicate, put back, paths

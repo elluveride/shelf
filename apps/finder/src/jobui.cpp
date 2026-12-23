@@ -22,14 +22,16 @@ FinderAskUser::FinderAskUser(FileOps *ops, QObject *parent)
 }
 
 // "An item named “X” already exists in this location. Do you want to replace it with the one you're moving?"
-// Keep Both / Stop / Replace (Merge for a folder onto a folder: KIO writes into it, nothing is deleted);
+// Keep Both / Stop / Replace (Merge for a folder onto a folder). KIO would overwrite the old item for good, and in a merged
+// folder without asking again: on this computer FileOps::makeRoom puts what is in the way in the Trash first;
 // Skip and Apply to All for multi-item jobs. The choice with Apply to All is remembered for the rest of the job.
-void FinderAskUser::askUserRename(KJob *job, const QString &, const QUrl &, const QUrl &dest, KIO::RenameDialog_Options options,
+void FinderAskUser::askUserRename(KJob *job, const QString &, const QUrl &src, const QUrl &dest, KIO::RenameDialog_Options options,
                                   KIO::filesize_t, KIO::filesize_t, const QDateTime &, const QDateTime &, const QDateTime &,
                                   const QDateTime &)
 {
     QPointer<KJob> j(job);
-    auto reply = [this, j, dest](const QString &choice, bool all) {
+    const bool dirs = (options & KIO::RenameDialog_DestIsDirectory) && (options & KIO::RenameDialog_SourceIsDirectory);
+    auto reply = [this, j, src, dest, dirs](const QString &choice, bool all) {
         if (!j)
             return;
         if (choice == u"keepBoth") {
@@ -41,6 +43,12 @@ void FinderAskUser::askUserRename(KJob *job, const QString &, const QUrl &, cons
             QUrl to = dir;
             to.setPath(to.path() + u'/' + FinderUtil::keepBothName(dest.fileName(), existing));
             Q_EMIT askUserRenameResult(KIO::Result_Rename, to, j);
+        } else if (choice == u"replace" && dest.isLocalFile() && m_ops) {
+            // never OverwriteAll: every conflict has to come through here ("Apply to All" is remembered in FileOps)
+            m_ops->makeRoom(j, src, dest, dirs, [this, j](bool ok) {
+                if (j)
+                    Q_EMIT askUserRenameResult(ok ? KIO::Result_Overwrite : KIO::Result_Cancel, {}, j);
+            });
         } else if (choice == u"replace") {
             Q_EMIT askUserRenameResult(all ? KIO::Result_OverwriteAll : KIO::Result_Overwrite, {}, j);
         } else if (choice == u"skip") {
@@ -53,7 +61,6 @@ void FinderAskUser::askUserRename(KJob *job, const QString &, const QUrl &, cons
         reply(u"stop"_s, false);
         return;
     }
-    const bool dirs = (options & KIO::RenameDialog_DestIsDirectory) && (options & KIO::RenameDialog_SourceIsDirectory);
     const bool itself = options & KIO::RenameDialog_OverwriteItself;
     const bool canReplace = (options & (KIO::RenameDialog_Overwrite | KIO::RenameDialog_OverwriteItself)) && !itself;
     const bool moving = qobject_cast<KIO::CopyJob *>(job) && static_cast<KIO::CopyJob *>(job)->operationMode() == KIO::CopyJob::Move;
@@ -72,6 +79,9 @@ void FinderAskUser::askUserRename(KJob *job, const QString &, const QUrl &, cons
     if (dirs)
         info = moving ? u"Do you want to merge it with the folder you\u2019re moving? Items with the same name are replaced."_s
                       : u"Do you want to merge it with the folder you\u2019re copying? Items with the same name are replaced."_s;
+    if (canReplace)
+        info += !dest.isLocalFile() ? (dirs ? u" The older ones are deleted immediately."_s : u" The older one is deleted immediately."_s)
+                                    : (dirs ? u" The older ones go to the Trash."_s : u" The older one goes to the Trash."_s);
     m_ops->ask(job, u"conflict"_s,
                QVariantMap{{u"title"_s, u"An item named %1 already exists in this location."_s.arg(quoted(name))},
                            {u"info"_s, info},

@@ -195,6 +195,7 @@ Window {
                 screenSize: Qt.size(desk.width, desk.height)
                 screenPos: Qt.point(d.x, d.y)
                 editing: WidgetsModel.editing
+                atRest: d.visible && !drag.active && !settle.running && !appearAnim.running && !removeAnim.running && scale === 1
                 // macOS "Dim widgets on desktop: Automatically": monochrome while an app window is active
                 // (activeAppId is "" while the desktop has focus, WindowTracker.desktopFocused)
                 dimmed: WindowTracker.activeAppId !== "" && !WidgetsModel.editing && WidgetsModel.configuring !== d.uid
