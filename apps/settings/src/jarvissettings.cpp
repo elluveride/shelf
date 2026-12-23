@@ -334,7 +334,8 @@ void JarvisSettings::setScreenAwareness(bool on)
     connect(w, &QDBusPendingCallWatcher::finished, this, [this, w, status, on] {
         QDBusPendingReply<QDBusVariant> r = *w;
         w->deleteLater();
-        if (r.isError() || on != m_screenAwareness || (!on && r.value().variant().toBool()))
+        // an error is the usual answer without a screen reader: at-spi2-core then has no such property
+        if (on != m_screenAwareness || (!on && !r.isError() && r.value().variant().toBool()))
             return;
         auto *set = status(u"Set"_s, {u"org.a11y.Status"_s, u"IsEnabled"_s, QVariant::fromValue(QDBusVariant(on))});
         connect(set, &QDBusPendingCallWatcher::finished, set, &QObject::deleteLater);

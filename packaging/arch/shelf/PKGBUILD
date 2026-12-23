@@ -81,6 +81,7 @@ package_shelf-agent() {
               'wl-clipboard: Jarvis can read the clipboard when asked'
               'wireplumber: volume commands' 'brightnessctl: brightness commands'
               'networkmanager: Wi-Fi commands' 'bluez-utils: Bluetooth commands' 'xdg-utils: opening files and links'
+              'at-spi2-core: screen awareness (off by default; without it no window is ever shared)'
               'pipewire: push-to-talk recording (pw-record)' 'whisper.cpp: speech-to-text for Opt+Space (AUR, plus a ggml model)'
               'piper-tts: spoken answers (AUR, plus a voice)'
               'claude-code: sign in with your Claude plan instead of an API key (AUR, or the native installer)')

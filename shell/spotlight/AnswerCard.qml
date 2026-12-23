@@ -88,15 +88,15 @@ GlassPanel {
             width: parent.width
             visible: sharing.text !== ""
             spacing: Tokens.jarvisHeaderGap
-            SFSymbol { anchors.verticalCenter: parent.verticalCenter; name: "macwindow.on.rectangle"; color: card.ink2; pointSize: Tokens.subheadlineStyleFont.pixelSize }
+            SFSymbol { anchors.verticalCenter: parent.verticalCenter; name: "macwindow.on.rectangle"; color: "white"; pointSize: Tokens.subheadlineStyleFont.pixelSize }
             Text {
                 id: sharing
                 objectName: "jarvisShared"
                 width: parent.width - parent.children[0].width - parent.spacing
                 text: Jarvis.phase === "idle" ? (Jarvis.sharingApp ? qsTr("Your question will include the %1 window.").arg(Jarvis.sharingApp) : "") : card.shared
                 wrapMode: Text.WordWrap
-                font: Tokens.subheadlineStyleFont
-                color: card.ink2
+                font: Tokens.subheadlineStyleEmphasizedFont
+                color: "white"   // full ink: this line has to be readable over any window
             }
         }
 

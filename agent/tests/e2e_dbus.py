@@ -170,6 +170,26 @@ async def main() -> int:
         said = spoken.read_text().splitlines() if spoken.exists() else []
         check(len([l for l in said if l.strip()]) >= 3 and "Easy jog" in " ".join(said),
               f"answer spoken sentence by sentence ({len(said)} lines)")
+
+        # screen awareness: off, a window that is sent anyway is ignored; on, a password app is refused by name
+        window, picture = json.dumps({"app": "KeePassXC", "appId": "org.keepassxc.KeePassXC", "title": "Vault", "pid": 1}), b"\x89PNG vault"
+        question = "What's a good warm-up before a 5K?"
+        cid6 = await call("AskWithScreen", "sssay", "", question, window, picture)
+        await wait_for(lambda e: e[0] == "Done" and e[1] == cid6)
+        check(not [e for e in events if e[0] == "Notice" and e[1] == cid6 and e[2] == "screen"], "screen awareness is off by default")
+        cfg = Path(tmp.name) / "config/shelf/agent.json"
+        cfg.write_text(json.dumps(json.loads(cfg.read_text()) | {"screenAwareness": True}))
+        cid7 = await call("AskWithScreen", "sssay", "", question, window, picture)
+        seen = await wait_for(lambda e: e[0] == "Notice" and e[1] == cid7 and e[2] == "screen")
+        check("password apps" in seen[3], f"on: {seen[3]!r}")
+        await wait_for(lambda e: e[0] == "Done" and e[1] == cid7)
+        await call("StartListening", "s", "")
+        await asyncio.sleep(0.3)
+        check(await call("StopListeningWithScreen", "say", window, picture) is True, "StopListeningWithScreen")
+        spoken_ask = await wait_for(lambda e: e[0] == "Transcript" and e[1] != tr[1])
+        await wait_for(lambda e: e[0] == "Notice" and e[1] == spoken_ask[1] and e[2] == "screen")
+        await wait_for(lambda e: e[0] == "Done" and e[1] == spoken_ask[1])
+        check("Vault" not in json.dumps([r["body"] for r in api.requests]), "nothing of the window reached the API")
         return 0
     finally:
         daemon.terminate()
