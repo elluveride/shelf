@@ -50,7 +50,7 @@ Column {
         checkHidden: true
         label: modelData.ssid
         detail: Wifi.errorSsid === modelData.ssid && !joinSheet.open ? Wifi.error
-              : modelData.inRange ? "" : qsTr("Not in range")
+              : modelData.inRange || !pane.usable ? "" : qsTr("Not in range")
         SFSymbol {   // the connected network's check, in the leading column
             parent: net
             visible: !!net.modelData.active

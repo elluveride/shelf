@@ -13,7 +13,7 @@ status=0
 for kind in "$@"; do
     export FBM_KIND=$kind FBM_BUILD=$build FBM_OUT=$out/$kind
     SHOT_APP_CMD="python3 '$here/fallback-menus.py'" SHOT_APP_WAIT="${FBM_WAIT:-150}" \
-        "$here/kwin-shot.sh" "$build" "$out/$kind" "dark-run-$kind" > "$out-$kind.txt" 2>&1 || true
+        bash "$here/kwin-shot.sh" "$build" "$out/$kind" "dark-run-$kind" > "$out-$kind.txt" 2>&1 || true
     cat "$out/$kind/run-dark-run-$kind.log"
     grep -q '^RESULT ok' "$out/$kind/run-dark-run-$kind.log" || status=1
 done

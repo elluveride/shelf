@@ -24,6 +24,7 @@ Sheet {
     anchors.fill: parent
     z: 100
     panelWidth: Tokens.settingsWifiSheetWidth
+    color: Qt.rgba(Tokens.finderSheet.r, Tokens.finderSheet.g, Tokens.finderSheet.b, 1)   // no blur in here: list text shone through
     panelHeight: col.height + 2 * Tokens.settingsWifiSheetPadding
     function accept() { if (open && acceptEnabled) accepted() }
     onOpenChanged: if (open) keys.forceActiveFocus()

@@ -13,16 +13,24 @@ Window {
     title: qsTr("About %1").arg(AppInfo.name)
     color: "transparent"
     width: Tokens.aboutWidth
-    height: Math.ceil(col.y + col.height + Tokens.aboutBottom)
     minimumWidth: width; maximumWidth: width
-    minimumHeight: height; maximumHeight: height
     visible: false
+
+    // as tall as its text; set by hand because the Column of a hidden window has no height yet when the panel is mapped
+    function fit() {
+        col.forceLayout()
+        const h = Math.ceil(col.y + col.height + Tokens.aboutBottom)
+        minimumHeight = 0
+        maximumHeight = h
+        height = h
+        minimumHeight = h
+    }
 
     Component.onCompleted: AppInfo.addShadow(about)
     onClosing: AppInfo.close()
     Connections {
         target: AppInfo
-        function onShown() { about.visible = false; about.visible = true; about.requestActivate() }   // mapped anew = in front
+        function onShown() { about.visible = false; about.fit(); about.visible = true; about.requestActivate() }   // mapped anew = in front
         function onChanged() { if (!AppInfo.open) about.visible = false }
     }
     Shortcut { sequences: [StandardKey.Close, "Meta+W", "Escape"]; onActivated: AppInfo.close() }
@@ -45,6 +53,7 @@ Window {
             id: col
             x: Tokens.aboutSidePadding; y: Tokens.aboutIconTop
             width: parent.width - 2 * x
+            onHeightChanged: if (about.visible) about.fit()   // the version came in
             component Line: Text {
                 width: col.width
                 horizontalAlignment: Text.AlignHCenter
