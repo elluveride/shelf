@@ -528,6 +528,13 @@ private Q_SLOTS:
             ops.drop({url("real/foo")}, url("alias"), modifiers);
             QVERIFY(idle());
             QVERIFY2(intact(), modifiers ? "copy onto itself" : "move onto itself");
+            // a folder elsewhere whose "sub" is a link to the one inside the source: the merge stops there
+            QDir(p("other")).removeRecursively();
+            QDir().mkpath(p("other/foo"));
+            QVERIFY(QFile::link(p("real/foo/sub"), p("other/foo/sub")));
+            ops.drop({url("real/foo")}, url("other"), modifiers);
+            QVERIFY(idle());
+            QVERIFY2(intact(), modifiers ? "copy over a link to itself" : "move over a link to itself");
         }
     }
     void undoAndArchives()

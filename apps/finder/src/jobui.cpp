@@ -68,7 +68,11 @@ void FinderAskUser::askUserRename(KJob *job, const QString &, const QUrl &src, c
         Q_EMIT askUserRenameResult(KIO::Result_Overwrite, {}, job);
         return;
     }
-    const bool itself = options & KIO::RenameDialog_OverwriteItself;
+    // KIO compares the addresses only: through a linked folder one item has two
+    const QFileInfo from(src.toLocalFile()), to(dest.toLocalFile());
+    const bool same = src.isLocalFile() && dest.isLocalFile() && !from.isSymLink() && !to.isSymLink() && from.exists()
+        && from.canonicalFilePath() == to.canonicalFilePath();
+    const bool itself = same || (options & KIO::RenameDialog_OverwriteItself);
     const bool canReplace = (options & (KIO::RenameDialog_Overwrite | KIO::RenameDialog_OverwriteItself)) && !itself;
     const bool moving = qobject_cast<KIO::CopyJob *>(job) && static_cast<KIO::CopyJob *>(job)->operationMode() == KIO::CopyJob::Move;
     QVariantList buttons;

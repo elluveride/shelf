@@ -485,6 +485,13 @@ void FileOps::makeRoom(KJob *job, const QUrl &src, const QUrl &dest, bool merge,
                 const QString path = it.path.isEmpty() ? to : to + u'/' + it.path;
                 if (!present(path))
                     continue;
+                // the way to it leads (through a linked folder) back into what is being copied or moved: "the existing item"
+                // is the source's own, and a merge of a folder with itself would throw all of it away
+                const QString where = QFileInfo(path).canonicalFilePath();
+                if (!source.isEmpty() && !QFileInfo(path).isSymLink() && (where == source || where.startsWith(source + u'/'))) {
+                    stuck = QFileInfo(path).fileName();
+                    break;
+                }
                 if (it.folder && QFileInfo(path).isDir()) {
                     QUrl u = from;
                     if (!it.path.isEmpty())
@@ -561,9 +568,11 @@ void FileOps::putBackReplaced(const QList<QPair<QString, QString>> &replaced)
     if (replaced.isEmpty())
         return;
     QString lost;
-    for (auto it = replaced.crbegin(); it != replaced.crend(); ++it)
+    for (auto it = replaced.crbegin(); it != replaced.crend(); ++it) {
+        QDir().mkpath(QFileInfo(it->first).absolutePath());   // its folder may be gone by now
         if (!untrash(it->second, it->first))
             lost = QFileInfo(it->first).fileName();
+    }
     Q_EMIT trashChanged();
     if (!lost.isEmpty())
         Q_EMIT failed(QStringLiteral("\u201c%1\u201d couldn\u2019t be put back. Another item has its name now, or it is no longer in the Trash.").arg(lost));
