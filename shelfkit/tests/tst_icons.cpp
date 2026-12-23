@@ -113,6 +113,8 @@ private Q_SLOTS:
                                 file("flat.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1e30 1e-30\"><circle r=\"1e30\"/></svg>"),
                                 file("deep.svg", head + QByteArray("<g>").repeated(100000)),
                                 file("circle.svg", head + "<g id=\"a\"><use xlink:href=\"#b\"/></g><g id=\"b\"><use xlink:href=\"#a\"/></g></svg>"),
+                                file("patterns.svg", head + "<pattern id=\"a\" width=\"9\" height=\"9\"><rect width=\"9\" height=\"9\" fill=\"url(#b)\"/></pattern><pattern id=\"b\" width=\"9\" height=\"9\">"
+                                                                 "<rect width=\"9\" height=\"9\" fill=\"url(#a)\"/></pattern><rect width=\"64\" height=\"64\" fill=\"url(#a)\"/></svg>"),
                                 file("other.svg", head + "<image width=\"64\" height=\"64\" xlink:href=\"" + pipe.toUtf8() + "\"/></svg>"),
                                 u"../../../../etc/passwd"_s, u"a/b"_s, QString(5000, u'x'), QString(), u"%1%2%n"_s, u"\n\t"_s};
         QElapsedTimer t;
@@ -127,7 +129,8 @@ private Q_SLOTS:
     void ordinarySvg()   // one that reuses its parts, plain and packed
     {
         const QByteArray svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 64 64\"><defs><linearGradient id=\"g\"><stop stop-color=\"#f00\"/></linearGradient>"
-                               "<rect id=\"r\" width=\"64\" height=\"30\" fill=\"url(#g)\"/></defs><use xlink:href=\"#r\"/><use xlink:href=\"#r\" y=\"34\"/></svg>";
+                               "<rect id=\"r\" width=\"64\" height=\"30\" fill=\"url(#g)\"/></defs><use xlink:href=\"#r\"/><use xlink:href=\"#r\" y=\"34\"/>"
+                               "<linearGradient id=\"same\"><stop stop-color=\"#f00\"/></linearGradient><path id=\"same\" fill=\"url(#same)\" d=\"M0 0h9v9z\"/></svg>";
         QFile f(m_data.path() + u"/fine.svg"_s);
         QVERIFY(f.open(QIODevice::WriteOnly) && f.write(svg) == svg.size());
         f.close();

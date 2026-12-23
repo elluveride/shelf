@@ -230,7 +230,8 @@ bool usable(const QString &file)
 bool harmless(const QByteArray &svg)
 {
     constexpr double kMost = 200000;
-    struct Part { double shapes = 0; QSet<QString> seen; QHash<QString, int> uses; double total = -1; bool open = false; };
+    constexpr QChar kPaint(1);                         // marks a reference to a gradient, pattern, mask, ...
+    struct Part { double shapes = 0; QHash<QString, int> uses; double total = -1; bool open = false; };
     QHash<QString, Part> parts;                        // by id; "" = the whole
     QStringList within{QString()};                     // the parts around the current element
     QList<bool> named;
@@ -255,7 +256,7 @@ bool harmless(const QByteArray &svg)
                         return false;                  // a file of its choice
                 } else if (a.value().contains("url("_L1)) {
                     for (auto it = url.globalMatchView(a.value()); it.hasNext();)
-                        uses << it.next().captured(1);
+                        uses << kPaint + it.next().captured(1);
                 }
             }
             for (const QString &w : std::as_const(within)) {
@@ -269,12 +270,16 @@ bool harmless(const QByteArray &svg)
                 within.removeLast();
         }
     }
-    const auto total = [&parts](auto &&self, const QString &id, int depth) -> double {
+    const auto total = [&parts](auto &&self, const QString &ref, int depth) -> double {
+        const bool paint = ref.startsWith(kPaint);
+        const QString id = paint ? ref.sliced(1) : ref;
         const auto it = parts.find(id);
         if (it == parts.end())
             return 0;
         if (it->total >= 0)
             return it->total;
+        if (it->open && paint)
+            return 0;                                  // Breeze gives a gradient and the shape it fills the same id
         if (it->open || depth > 64)
             return 2 * kMost;
         it->open = true;
