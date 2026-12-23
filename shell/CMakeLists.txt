@@ -6,6 +6,8 @@ qt_add_qml_module(shelf-shell
     VERSION 1.0
     SOURCES
         backend/apps.h backend/apps.cpp
+        backend/appinfo.h backend/appinfo.cpp
+        ${CMAKE_SOURCE_DIR}/shelfkit/src/windowshadow.h ${CMAKE_SOURCE_DIR}/shelfkit/src/windowshadow.cpp
         backend/shellstate.h backend/shellstate.cpp
         backend/notifications.h backend/notifications.cpp
         backend/windows.h backend/windows.cpp
@@ -56,6 +58,7 @@ qt_add_qml_module(shelf-shell
         apps/AppsView.qml apps/AppCell.qml
         screenshot/RegionSelector.qml screenshot/Thumbnail.qml
         session/SessionDialog.qml session/ForceQuit.qml
+        about/AboutPanel.qml
 )
 # --demo Weather data (a recorded Open-Meteo response; WeatherService::useDemoData)
 set_source_files_properties(tests/data/open-meteo-forecast-phoenix.json PROPERTIES QT_RESOURCE_ALIAS weather-demo.json)
@@ -73,6 +76,7 @@ find_package(Qt6 REQUIRED COMPONENTS Network)
 target_include_directories(shelf-shell PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
 target_link_libraries(shelf-shell PRIVATE Qt6::Quick Qt6::Qml Qt6::DBus Qt6::Network LayerShellQt::Interface shelfkit Qt6::WaylandClient Qt6::WaylandClientPrivate
                       KF6::GlobalAccel KF6::WindowSystem KF6::Screen KF6::ConfigCore)
+target_compile_definitions(shelf-shell PRIVATE SHELF_VERSION="${PROJECT_VERSION}" SHELF_ABOUT_SHADOW)
 # libshelfkit exports PROTECTED symbols (Qt reduce-relocations); consumers must not use direct extern access
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(shelf-shell PRIVATE -mno-direct-extern-access)
@@ -101,6 +105,13 @@ if(BUILD_TESTING)
              $<TARGET_FILE:tst_netmock>)
     set_tests_properties(shell-netmock PROPERTIES ENVIRONMENT "NETMOCK_DIR=${CMAKE_SOURCE_DIR}/tools/dev/netmock"
                          TIMEOUT 90)
+    add_executable(tst_appinfo tests/tst_appinfo.cpp backend/appinfo.h backend/appinfo.cpp backend/apps.h backend/apps.cpp)
+    target_include_directories(tst_appinfo PRIVATE backend)
+    set_target_properties(tst_appinfo PROPERTIES AUTOMOC ON)
+    target_compile_definitions(tst_appinfo PRIVATE SHELF_VERSION="${PROJECT_VERSION}")
+    target_link_libraries(tst_appinfo PRIVATE Qt6::Test Qt6::Qml Qt6::Quick KF6::WindowSystem)
+    add_test(NAME shell-appinfo COMMAND tst_appinfo)
+    set_tests_properties(shell-appinfo PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_executable(tst_filesearch tests/tst_filesearch.cpp backend/filesearch.cpp)
     target_include_directories(tst_filesearch PRIVATE backend)
     set_target_properties(tst_filesearch PROPERTIES AUTOMOC ON)

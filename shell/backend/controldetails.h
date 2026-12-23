@@ -20,7 +20,7 @@ class ControlDetails : public QObject
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(QString open READ open WRITE setOpen NOTIFY openChanged)   // "", "wifi", "bluetooth", "sound"
-    Q_PROPERTY(QVariantList wifiNetworks READ wifiNetworks NOTIFY listsChanged)       // [{ssid, signal, secure, active, known}]
+    Q_PROPERTY(QVariantList wifiNetworks READ wifiNetworks NOTIFY listsChanged)       // [{ssid, signal, secure, active, known, enterprise}]
     // the secured network whose inline password field is open ("" = none); cleared when the detail closes
     Q_PROPERTY(QString passwordSsid READ passwordSsid WRITE setPasswordSsid NOTIFY joinChanged)
     Q_PROPERTY(QString joiningSsid READ joiningSsid NOTIFY joinChanged)   // join sent, not connected yet

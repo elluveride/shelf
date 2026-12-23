@@ -1,16 +1,18 @@
 import QtQuick
 import ShelfKit
 
-// Rounded push button ("Screen Saver…", "Details…").
+// Rounded push button ("Screen Saver…", "Details…"); `primary` = a sheet's default button (accent fill).
 Rectangle {
     id: b
     property string text
+    property bool primary: false
+    readonly property color fill: primary ? Tokens.accent : Tokens.settingsControl
     signal clicked()
     implicitWidth: label.implicitWidth + 2 * Tokens.settingsButtonPadding
     implicitHeight: Tokens.settingsButtonHeight
     width: implicitWidth; height: implicitHeight
     radius: Tokens.controlRadius
-    color: tap.pressed ? Qt.darker(Tokens.settingsControl, Tokens.settingsPressedDarken) : Tokens.settingsControl
+    color: tap.pressed ? Qt.darker(fill, Tokens.settingsPressedDarken) : fill
     opacity: enabled ? 1 : Tokens.settingsDisabledOpacity
     activeFocusOnTab: enabled
     Keys.onSpacePressed: b.clicked()
@@ -20,7 +22,7 @@ Rectangle {
         anchors.centerIn: parent
         text: b.text
         font: Tokens.bodyFont
-        color: Tokens.labelPrimary
+        color: b.primary ? Tokens.settingsLabelOnAccent : Tokens.labelPrimary
     }
     TapHandler { id: tap; enabled: b.enabled; onTapped: b.clicked() }
 }

@@ -8,8 +8,8 @@
 #include <QTimer>
 #include <QVariantMap>
 
-// Joins a Wi-Fi network through NetworkManager's D-Bus API (Control Center's Wi-Fi module, macOS-style inline
-// password). Saved networks are activated as they are (if their secret is wrong, NM asks the secret agent,
+// Joins a Wi-Fi network through NetworkManager's D-Bus API (Control Center's Wi-Fi module and System Settings > Wi-Fi,
+// macOS-style password). Saved networks are activated as they are (if their secret is wrong, NM asks the secret agent,
 // shelf-net-agent, which shows the Golden Gate password alert); new ones go through AddAndActivateConnection with
 // the key management the access point advertises, so NM stores the password the system way (like nmcli).
 // The blocking D-Bus round trips run on a worker thread; finished() comes back on the caller's thread. After
@@ -33,24 +33,30 @@ public:
     // NM's NM80211ApFlags / NM80211ApSecurityFlags -> "" (open), "wpa-psk", "sae", "owe", "wep", "8021x"
     static QString securityFor(uint flags, uint wpaFlags, uint rsnFlags);
     // the settings for AddAndActivateConnection of a new network
-    static Settings newConnection(const QByteArray &ssid, const QString &security, const QString &password);
+    // 8021x: PEAP / TTLS with MSCHAPv2 and `user`. With a `domain` the server's certificate must be from a system CA
+    // and carry that name; without one it isn't checked (the caller says so to the user).
+    static Settings newConnection(const QByteArray &ssid, const QString &security, const QString &password,
+                                  const QString &user = {}, const QString &domain = {});
     // "WPA2", "WPA3", "WEP" for the alert text ("requires a WPA2 password")
     static QString securityLabel(const QString &security);
 
     // async; one join at a time (a new join stops following the previous one)
-    void join(const QString &ssid, const QString &password);
+    // user (and domain): 802.1X networks only; one without a user or password ends in "enterprise"
+    void join(const QString &ssid, const QString &password, const QString &user = {}, const QString &domain = {});
     bool busy() const { return m_busy; }
     void setInlineRetry(bool on) { m_inlineRetry = on; }
 
     struct Result {
-        QString code;      // "activating" | "no-device" | "not-found" | "needs-password" | "enterprise" | "failed"
+        QString code;      // "activating" | "no-device" | "not-found" | "needs-password" | "enterprise" |
+                           // "enterprise-certificate" (192-bit mode: client certificates only) | "failed"
         QString message = {};   // D-Bus error text for "failed"
         QString activeConnection = {};
         QString device = {};
         QString createdConnection = {};   // the profile AddAndActivateConnection made ("" for a saved network)
     };
     // the whole sequence, blocking (worker thread; tests)
-    static Result joinBlocking(const QDBusConnection &bus, const QString &ssid, const QString &password);
+    static Result joinBlocking(const QDBusConnection &bus, const QString &ssid, const QString &password,
+                               const QString &user = {}, const QString &domain = {});
 
 Q_SIGNALS:
     void finished(const QString &ssid, const QString &code, const QString &message);

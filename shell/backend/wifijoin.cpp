@@ -107,13 +107,23 @@ QString WifiJoin::securityLabel(const QString &security)
     return u"WPA2"_s;
 }
 
-WifiJoin::Settings WifiJoin::newConnection(const QByteArray &ssid, const QString &security, const QString &password)
+WifiJoin::Settings WifiJoin::newConnection(const QByteArray &ssid, const QString &security, const QString &password,
+                                           const QString &user, const QString &domain)
 {
     Settings s;
     s[u"connection"_s] = QVariantMap{{u"id"_s, QString::fromUtf8(ssid)}, {u"type"_s, u"802-11-wireless"_s}};
     s[u"802-11-wireless"_s] = QVariantMap{{u"ssid"_s, ssid}, {u"mode"_s, u"infrastructure"_s}};
     if (security == u"wpa-psk" || security == u"sae") {
         s[u"802-11-wireless-security"_s] = QVariantMap{{u"key-mgmt"_s, security}, {u"psk"_s, password}};
+    } else if (security == u"8021x") {
+        s[u"802-11-wireless-security"_s] = QVariantMap{{u"key-mgmt"_s, u"wpa-eap"_s}};
+        QVariantMap eap{{u"eap"_s, QStringList{u"peap"_s, u"ttls"_s}}, {u"phase2-auth"_s, u"mschapv2"_s},
+                        {u"identity"_s, user}, {u"password"_s, password}};
+        if (!domain.isEmpty()) {
+            eap[u"system-ca-certs"_s] = true;
+            eap[u"domain-suffix-match"_s] = domain;
+        }
+        s[u"802-1x"_s] = eap;
     } else if (security == u"owe") {
         s[u"802-11-wireless-security"_s] = QVariantMap{{u"key-mgmt"_s, u"owe"_s}};
     } else if (security == u"wep") {
@@ -129,7 +139,8 @@ WifiJoin::Settings WifiJoin::newConnection(const QByteArray &ssid, const QString
     return s;
 }
 
-WifiJoin::Result WifiJoin::joinBlocking(const QDBusConnection &bus, const QString &ssidText, const QString &password)
+WifiJoin::Result WifiJoin::joinBlocking(const QDBusConnection &bus, const QString &ssidText, const QString &password,
+                                        const QString &user, const QString &domain)
 {
     qDBusRegisterMetaType<Settings>();
     const QByteArray ssid = ssidText.toUtf8();
@@ -186,11 +197,15 @@ WifiJoin::Result WifiJoin::joinBlocking(const QDBusConnection &bus, const QStrin
     if (ap.isEmpty())
         return {u"not-found"_s, {}, {}};
     const QString security = securityFor(flags, wpa, rsn);
-    if (security == u"8021x")
-        return {u"enterprise"_s, {}, {}};
+    if (security == u"8021x") {
+        if (!((wpa | rsn) & kKeyMgmt8021x))
+            return {u"enterprise-certificate"_s, {}, {}};
+        if (user.isEmpty() || password.isEmpty())
+            return {u"enterprise"_s, {}, {}};
+    }
     if ((security == u"wpa-psk" || security == u"sae" || security == u"wep") && password.isEmpty())
         return {u"needs-password"_s, {}, {}};
-    const Settings settings = newConnection(ssid, security, password);
+    const Settings settings = newConnection(ssid, security, password, user, domain);
     const QDBusMessage add = callBlocking(bus, kNMPath, kNM, u"AddAndActivateConnection"_s,
                                           {QVariant::fromValue(settings), QVariant::fromValue(QDBusObjectPath(device)),
                                            QVariant::fromValue(QDBusObjectPath(ap))});
@@ -200,7 +215,7 @@ WifiJoin::Result WifiJoin::joinBlocking(const QDBusConnection &bus, const QStrin
             add.arguments().value(0).value<QDBusObjectPath>().path()};
 }
 
-void WifiJoin::join(const QString &ssid, const QString &password)
+void WifiJoin::join(const QString &ssid, const QString &password, const QString &user, const QString &domain)
 {
     if (m_busy)
         return;
@@ -211,8 +226,8 @@ void WifiJoin::join(const QString &ssid, const QString &password)
         m_poll.stop();
     }
     QPointer<WifiJoin> self(this);
-    QThread *t = QThread::create([self, bus = m_bus, ssid, password] {
-        const Result r = joinBlocking(bus, ssid, password);
+    QThread *t = QThread::create([self, bus = m_bus, ssid, password, user, domain] {
+        const Result r = joinBlocking(bus, ssid, password, user, domain);
         QMetaObject::invokeMethod(qApp, [self, ssid, r] {
             if (!self)
                 return;

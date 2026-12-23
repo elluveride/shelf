@@ -166,7 +166,8 @@ void WindowTracker::windowGone(PlasmaWindow *w)
 bool WindowTracker::isAgentApp(const QString &appId)
 {
     return appId == u"org.shelf.polkitagent" || appId == u"shelf-polkit-agent"
-        || appId == u"org.shelf.netagent" || appId == u"shelf-net-agent";   // Wi-Fi / Bluetooth / server alerts
+        || appId == u"org.shelf.netagent" || appId == u"shelf-net-agent"   // Wi-Fi / Bluetooth / server alerts
+        || appId == u"org.shelf.shell" || appId == u"shelf-shell";      // the About panel belongs to the app it is about
 }
 
 void WindowTracker::recompute()

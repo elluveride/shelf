@@ -8,6 +8,7 @@ Item {
     id: root
     property bool active: true
     property bool zoomEnabled: true   // fixed-size windows (Calculator) grey out the zoom light (trafficGlass.disabled)
+    property bool minimizeEnabled: true   // panels that only close (About)
     signal closeClicked()
     signal minimizeClicked()
     signal zoomClicked(bool option)
@@ -42,7 +43,7 @@ Item {
             id: cell
             required property var modelData
             required property int index
-            readonly property bool disabled: modelData.act === 2 && !root.zoomEnabled
+            readonly property bool disabled: (modelData.act === 2 && !root.zoomEnabled) || (modelData.act === 1 && !root.minimizeEnabled)
             readonly property real centerX: Tokens.trafficLightFirstCenterX + index * Tokens.trafficLightSpacing
             readonly property real lead: index === 0 ? root.leadingReach : 0
             x: centerX - Tokens.trafficLightSpacing / 2 - lead

@@ -51,6 +51,8 @@ public:
     // The same for showing a window's app (menu bar, Dock, Cmd+Tab): also knows NoDisplay entries, which Spotlight and
     // the Apps view leave out ("KFontView", not "Kfontview"). Those carry no "appId": they can't be pinned.
     Q_INVOKABLE QVariantMap windowApp(const QString &appId) const;
+    // the .desktop file behind a window's app id ("" = none), NoDisplay entries included
+    Q_INVOKABLE QString desktopFileForAppId(const QString &appId) const;
     static const AppEntry *matchAppId(const QList<AppEntry> &apps, const QString &appId);
     // Starts the app with an xdg-activation token (XDG_ACTIVATION_TOKEN) from the shell window the user just
     // clicked or typed in, so KWin lets the new window (or a running instance's) take focus over the app that was

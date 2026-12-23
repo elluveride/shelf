@@ -37,6 +37,7 @@ APS = [
     ("Old Router", 30, 1, 0, 0),
 ]
 SAVED = {"Home": ("wpa-psk", 0), "Old Home": ("wpa-psk", 0)}   # saved profiles whose APs are "in range" as well
+FAR = {"Cabin": ("wpa-psk", 0)}   # saved, not in range
 WRONG_PSK = "wrongpass"
 ACTIVE = NM + ".Connection.Active"
 
@@ -44,25 +45,34 @@ ACTIVE = NM + ".Connection.Active"
 class NetworkManager(Mock):
     def __init__(self):
         super().__init__(NM)
+        self.om_root = "/org/freedesktop"
         self.agent = {}
         self.active_ssid = ""
+        self.active_path = ""
         self.conn_seq = 0
         self.active_seq = 0
         self.asking = None    # connection path the agent is being asked about
         self.add(BASE, {NM: {"WirelessEnabled": ("b", True), "Version": ("s", "1.58.1-mock")}}, signal=False)
-        self.add(DEV, {NM + ".Device": {"DeviceType": ("u", 2), "Interface": ("s", "wlan0"), "State": ("u", 30)},
-                       NM + ".Device.Wireless": {}}, signal=False)
+        self.add(DEV, {NM + ".Device": {"DeviceType": ("u", 2), "Interface": ("s", "wlan0"), "State": ("u", 30),
+                                         "ActiveConnection": ("o", "/"), "Ip4Config": ("o", "/"),
+                                         "HwAddress": ("s", "02:00:5E:10:00:01")},
+                       NM + ".Device.Wireless": {"ActiveAccessPoint": ("o", "/"), "Bitrate": ("u", 0)}}, signal=False)
+        self.add(BASE + "/IP4Config/1", {NM + ".IP4Config": {
+            "AddressData": ("aa{sv}", [{"address": Variant("s", "192.168.1.42"), "prefix": Variant("u", 24)}]),
+            "Gateway": ("s", "192.168.1.1"),
+            "NameserverData": ("aa{sv}", [{"address": Variant("s", "192.168.1.1")},
+                                          {"address": Variant("s", "9.9.9.9")}])}}, signal=False)
         self.add(BASE + "/Devices/2", {NM + ".Device": {"DeviceType": ("u", 1), "Interface": ("s", "eth0")}},
                  signal=False)
         self.aps = []
         for i, (ssid, strength, f, w, r) in enumerate(APS + [("Home", 70, 1, 0, 0x188), ("Old Home", 48, 1, 0, 0x188)]):
             path = f"{BASE}/AccessPoint/{i + 1}"
             self.aps.append(path)
-            self.add(path, {NM + ".AccessPoint": {"Ssid": ("ay", ssid.encode()), "Strength": ("y", strength),
+            self.add(path, {NM + ".AccessPoint": {"Ssid": ("ay", ssid.encode()), "Strength": ("y", strength), "Frequency": ("u", 5180),
                                                   "Flags": ("u", f), "WpaFlags": ("u", w), "RsnFlags": ("u", r)}},
                      signal=False)
         self.connections = {}
-        for ssid, (km, _) in SAVED.items():
+        for ssid, (km, _) in {**SAVED, **FAR}.items():
             self._new_connection({"connection": {"id": Variant("s", ssid), "type": Variant("s", "802-11-wireless")},
                                   "802-11-wireless": {"ssid": Variant("ay", ssid.encode())},
                                   "802-11-wireless-security": {"key-mgmt": Variant("s", km)}})
@@ -72,6 +82,9 @@ class NetworkManager(Mock):
         self.method(NM, "AddAndActivateConnection", self.add_and_activate)
         self.method(NM + ".Device.Wireless", "GetAllAccessPoints", self.get_aps)
         self.method(NM + ".Device.Wireless", "GetAccessPoints", self.get_aps)
+        self.method(NM + ".Device.Wireless", "RequestScan", self.request_scan)
+        self.method(NM + ".Device", "Disconnect", self.disconnect)
+        self.method(NM, "Set:WirelessEnabled", self.wireless_enabled)
         self.method(NM + ".Settings", "ListConnections", self.list_connections)
         self.method(NM + ".Settings.Connection", "GetSettings", self.get_settings)
         self.method(NM + ".Settings.Connection", "Delete", self.delete_connection)
@@ -87,7 +100,7 @@ class NetworkManager(Mock):
         self.conn_seq += 1
         path = f"{BASE}/Settings/{self.conn_seq}"
         self.connections[path] = settings
-        self.add(path, {NM + ".Settings.Connection": {}}, signal=False)
+        self.add(path, {NM + ".Settings.Connection": {}})
         return path
 
     def ssid_of(self, settings):
@@ -99,10 +112,12 @@ class NetworkManager(Mock):
             return
         aps = [{"ssid": plain(self.get(p, NM + ".AccessPoint", "Ssid")),
                 "signal": self.get(p, NM + ".AccessPoint", "Strength"),
-                "secure": bool(self.get(p, NM + ".AccessPoint", "Flags"))} for p in self.aps]
+                "secure": bool(self.get(p, NM + ".AccessPoint", "Flags")),
+                "enterprise": bool(self.get(p, NM + ".AccessPoint", "RsnFlags") & 0x200)} for p in self.aps]
         saved = [plain(s["connection"]["id"]) for s in self.connections.values()]
         with open(os.path.join(d, "nm.json.tmp"), "w") as f:
-            json.dump({"aps": aps, "saved": saved, "active": self.active_ssid}, f)
+            json.dump({"aps": aps, "saved": saved, "active": self.active_ssid,
+                       "enabled": self.get(BASE, NM, "WirelessEnabled")}, f)
         os.replace(os.path.join(d, "nm.json.tmp"), os.path.join(d, "nm.json"))
 
     async def get_devices(self, msg):
@@ -112,6 +127,30 @@ class NetworkManager(Mock):
         if msg.path != DEV:
             raise MockError("org.freedesktop.DBus.Error.UnknownObject", msg.path)
         return "ao", [self.aps]
+
+    async def request_scan(self, msg):
+        return "", []
+
+    def go_down(self):
+        self.active_ssid = ""
+        self.remove(self.active_path)
+        self.active_path = ""
+        for iface, prop in ((".Device", "ActiveConnection"), (".Device", "Ip4Config"),
+                            (".Device.Wireless", "ActiveAccessPoint")):
+            self.set(DEV, NM + iface, prop, "/")
+        self.device_state(30)
+        self.write_state()
+
+    async def disconnect(self, msg):
+        if not self.active_path:
+            raise MockError(NM + ".Device.NotActive", "This device is not active")
+        self.go_down()
+        return "", []
+
+    async def wireless_enabled(self, msg):
+        if self.active_path and not self.get(BASE, NM, "WirelessEnabled"):
+            self.go_down()
+        self.write_state()
 
     async def list_connections(self, msg):
         return "ao", [list(self.connections)]
@@ -130,6 +169,7 @@ class NetworkManager(Mock):
         self.active_seq += 1
         active = f"{BASE}/ActiveConnection/{self.active_seq}"
         self.add(active, {ACTIVE: {"State": ("u", 1), "Connection": ("o", conn)}}, signal=False)
+        self.set(DEV, NM + ".Device", "ActiveConnection", active)
         asyncio.ensure_future(self._activate_later(conn, active))
         return active
 
@@ -138,16 +178,19 @@ class NetworkManager(Mock):
         await asyncio.sleep(float(os.environ.get("NETMOCK_JOIN_SECONDS", "0.5")))
         settings = self.connections.get(conn, {})
         ssid = self.ssid_of(settings)
-        psk = plain(settings.get("802-11-wireless-security", {}).get("psk", ""))
+        psk = plain(settings.get("802-11-wireless-security", {}).get("psk", "")) \
+            or plain(settings.get("802-1x", {}).get("password", ""))
+        setting = "802-1x" if "802-1x" in settings else "802-11-wireless-security"
+        key = "password" if setting == "802-1x" else "psk"
         if psk == WRONG_PSK or ssid == "Old Home":
             self.device_state(60, 8)   # NEED_AUTH, supplicant disconnected
             ok = False
             if self.agent:
                 self.asking = conn
                 ok, body = await self.call(self.agent["sender"], AGENT_PATH, NM + ".SecretAgent", "GetSecrets",
-                                           "a{sa{sv}}osasu", [settings, conn, "802-11-wireless-security", [], 3])
+                                           "a{sa{sv}}osasu", [settings, conn, setting, [], 3])
                 self.asking = None
-                ok = ok and plain(body[0])["802-11-wireless-security"]["psk"] != WRONG_PSK
+                ok = ok and plain(body[0])[setting][key] != WRONG_PSK
             if not ok or conn not in self.connections:
                 self.device_state(120, 7)   # FAILED, no secrets
                 self.objects.pop(active, None)
@@ -157,6 +200,12 @@ class NetworkManager(Mock):
             self.objects.pop(active, None)
             return
         self.active_ssid = ssid
+        self.active_path = active
+        self.set(DEV, NM + ".Device", "Ip4Config", BASE + "/IP4Config/1")
+        self.set(DEV, NM + ".Device.Wireless", "Bitrate", 866000)
+        for p in self.aps:
+            if plain(self.get(p, NM + ".AccessPoint", "Ssid")) == ssid:
+                self.set(DEV, NM + ".Device.Wireless", "ActiveAccessPoint", p)
         self.device_state(100)
         self.set(active, ACTIVE, "State", 2)
         self.write_state()
@@ -164,12 +213,14 @@ class NetworkManager(Mock):
     async def delete_connection(self, msg):
         if msg.path not in self.connections:
             raise MockError("org.freedesktop.NetworkManager.Settings.InvalidConnection", msg.path)
-        self.connections.pop(msg.path)
-        self.objects.pop(msg.path, None)
+        gone = self.connections.pop(msg.path)
+        self.remove(msg.path)
+        if self.active_path and self.active_ssid == self.ssid_of(gone):
+            self.go_down()
         self.write_state()
         if self.asking == msg.path and self.agent:
             await self.call(self.agent["sender"], AGENT_PATH, NM + ".SecretAgent", "CancelGetSecrets", "os",
-                            [msg.path, "802-11-wireless-security"])
+                            [msg.path, "802-1x" if "802-1x" in gone else "802-11-wireless-security"])
         return "", []
 
     async def activate(self, msg):

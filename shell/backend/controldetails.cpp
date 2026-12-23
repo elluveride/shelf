@@ -146,13 +146,13 @@ static QStringList splitTerse(const QString &line)
 
 QVariantList ControlDetails::parseWifi(const QString &nmcli, const QStringList &known)
 {
-    struct Net { QString ssid; int signal; bool secure; bool active; };
+    struct Net { QString ssid; int signal; bool secure; bool active; bool enterprise; };
     QList<Net> nets;
     for (const QString &line : nmcli.split(u'\n', Qt::SkipEmptyParts)) {
         const QStringList f = splitTerse(line);
         if (f.size() < 4 || f[1].isEmpty())
             continue;   // hidden networks have no name to show
-        Net n{f[1], f[2].toInt(), !f[3].isEmpty() && f[3] != u"--", f[0].trimmed() == u"*"};
+        Net n{f[1], f[2].toInt(), !f[3].isEmpty() && f[3] != u"--", f[0].trimmed() == u"*", f[3].contains(u"802.1X")};
         auto it = std::find_if(nets.begin(), nets.end(), [&](const Net &o) { return o.ssid == n.ssid; });
         if (it == nets.end())
             nets << n;
@@ -160,6 +160,7 @@ QVariantList ControlDetails::parseWifi(const QString &nmcli, const QStringList &
             it->signal = std::max(it->signal, n.signal);
             it->active = it->active || n.active;
             it->secure = it->secure || n.secure;
+            it->enterprise = it->enterprise || n.enterprise;
         }
     }
     std::stable_sort(nets.begin(), nets.end(), [&](const Net &a, const Net &b) {
@@ -173,7 +174,8 @@ QVariantList ControlDetails::parseWifi(const QString &nmcli, const QStringList &
     QVariantList out;
     for (const Net &n : std::as_const(nets))
         out << QVariantMap{{u"ssid"_s, n.ssid}, {u"signal"_s, n.signal}, {u"secure"_s, n.secure},
-                           {u"active"_s, n.active}, {u"known"_s, known.contains(n.ssid)}};
+                           {u"active"_s, n.active}, {u"known"_s, known.contains(n.ssid)},
+                           {u"enterprise"_s, n.enterprise}};
     return out;
 }
 
@@ -218,6 +220,13 @@ void ControlDetails::chooseWifi(const QString &ssid)
             continue;
         if (n.value(u"active"_s).toBool())
             return;
+        if (n.value(u"enterprise"_s).toBool() && !n.value(u"known"_s).toBool()) {
+            setPasswordSsid({});   // needs a user name too: Settings > Wi-Fi has the form
+            m_joinError = joinErrorText(u"enterprise"_s, {});
+            m_joinErrorSsid = ssid;
+            Q_EMIT joinChanged();
+            return;
+        }
         if (n.value(u"secure"_s).toBool() && !n.value(u"known"_s).toBool()) {
             setPasswordSsid(m_passwordSsid == ssid ? QString() : ssid);   // a second click folds it again
             return;
@@ -291,7 +300,9 @@ QString ControlDetails::joinErrorText(const QString &code, const QString &messag
     if (code == u"wrong-password")
         return tr("The password you entered is incorrect.");
     if (code == u"enterprise")
-        return tr("This network needs a user name as well, which Shelf can\u2019t set up yet.");
+        return tr("This network needs a user name as well. Join it in Wi-Fi Settings.");
+    if (code == u"enterprise-certificate")
+        return tr("This network needs a certificate, which Shelf can\u2019t set up yet.");
     if (message.contains(u"ServiceUnknown"_s) || message.contains(u"was not provided by any"_s))
         return tr("NetworkManager isn\u2019t running.");
     return tr("Couldn\u2019t join the network.");

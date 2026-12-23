@@ -24,11 +24,11 @@ set(SETTINGS_QML
     panes/StoragePane panes/DateTimePane panes/LanguagePane panes/DisplaysPane panes/SoundPane panes/WifiPane
     panes/BluetoothPane panes/NetworkPane panes/NotificationsPane panes/KeyboardPane panes/MenuBarPane
     panes/BatteryPane panes/ClockAppearancePane panes/LockScreenPane panes/JarvisPane
-    controls/Tip controls/TipBubble controls/TipRow controls/CheckBox controls/Segmented controls/HeroCard controls/DeviceArt controls/ValueLinkRow
+    controls/Tip controls/TipBubble controls/TipRow controls/ActionMenu controls/AlertSheet controls/SheetField controls/Segmented controls/HeroCard controls/DeviceArt controls/ValueLinkRow
     panes/AccessibilityPane panes/AccessibilityDisplayPane panes/AccessibilityMotionPane panes/AccessibilityZoomPane
     panes/SpotlightPane panes/FocusPane panes/FocusDndPane panes/PrivacyPane panes/PrivacyListPane panes/UsersPane
     panes/MousePane panes/MouseAdvancedPane panes/TrackpadPane
-    panes/KeyboardShortcutsPane panes/NightShiftPane panes/NotificationAppPane
+    panes/KeyboardShortcutsPane panes/NightShiftPane panes/NotificationAppPane panes/WifiJoinSheet panes/WifiDetailsSheet
 )
 set(SETTINGS_QML_FILES)
 foreach(f ${SETTINGS_QML})
@@ -52,6 +52,8 @@ qt_add_qml_module(shelf-settings
         ${SETTINGS_BACKENDS}
         ${CMAKE_SOURCE_DIR}/shell/backend/settings.h ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/bluetooth.h ${CMAKE_SOURCE_DIR}/shell/backend/bluetooth.cpp
+        ${CMAKE_SOURCE_DIR}/shell/backend/wifijoin.h ${CMAKE_SOURCE_DIR}/shell/backend/wifijoin.cpp
+        src/wifi.h src/wifi.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.h ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.cpp
 )
 target_include_directories(shelf-settings PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
@@ -100,6 +102,15 @@ if(BUILD_TESTING)
                  COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:tst_settingsbackends> realPermissionStoreOnPrivateBus)
         set_tests_properties(settings-permission-store PROPERTIES ENVIRONMENT "SHELF_TEST_PRIVATE_BUS=1")
     endif()
+    # Settings > Wi-Fi against mock-nm.py on a private stand-in system bus; never the real NetworkManager
+    add_executable(tst_wifi tests/tst_wifi.cpp src/wifi.h src/wifi.cpp
+                   ${CMAKE_SOURCE_DIR}/shell/backend/wifijoin.h ${CMAKE_SOURCE_DIR}/shell/backend/wifijoin.cpp
+                   ${CMAKE_SOURCE_DIR}/shell/backend/bluetooth.h ${CMAKE_SOURCE_DIR}/shell/backend/bluetooth.cpp)
+    target_include_directories(tst_wifi PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shell/tests)
+    set_target_properties(tst_wifi PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_wifi PRIVATE Qt6::Test Qt6::Qml Qt6::DBus)
+    add_test(NAME settings-wifi COMMAND ${CMAKE_SOURCE_DIR}/tools/dev/netmock/private-system-bus.sh $<TARGET_FILE:tst_wifi>)
+    set_tests_properties(settings-wifi PROPERTIES ENVIRONMENT "NETMOCK_DIR=${CMAKE_SOURCE_DIR}/tools/dev/netmock" TIMEOUT 90)
     # every pane and sub-pane, dark and light, with and without a mouse+touchpad fixture: zero QML warnings
     add_test(NAME settings-qml-smoke COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/settings-smoke.sh
              $<TARGET_FILE:shelf-settings> ${CMAKE_CURRENT_SOURCE_DIR}/tests/input-fixture.json

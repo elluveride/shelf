@@ -157,6 +157,11 @@ Window {
         else if (it.action === "fullscreen") WindowTracker.toggleActiveState("fullscreen")
         else if (it.action === "zoom") WindowTracker.toggleActiveState("maximized")
         else if (it.action === "about") AppsModel.launch("org.shelf.settings", ["--pane", "general/about"])
+        else if (it.action === "about-app") {
+            const id = WindowTracker.activeAppId   // "" = the desktop, i.e. Finder
+            const a = id === "" ? AppsModel.get("org.shelf.finder") : AppsModel.windowApp(id)
+            AppInfo.show(id, AppsModel.desktopFileForAppId(id), ShellState.activeApp, a.icon || id)
+        }
         else if (["lock", "sleep", "restart", "shutdown", "logout"].indexOf(it.action) >= 0) ShellState.sessionAction(it.action)
         else console.info("menu action not wired yet:", it.action)  // session actions land with startshelf
     }

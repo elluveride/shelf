@@ -346,6 +346,14 @@ QVariantMap AppsModel::windowApp(const QString &appId) const
     return {};
 }
 
+QString AppsModel::desktopFileForAppId(const QString &appId) const
+{
+    const AppEntry *e = matchAppId(m_apps, appId);
+    if (!e)
+        e = matchAppId(m_hiddenApps, appId);
+    return e ? desktopFilePath(e->id) : QString();
+}
+
 bool AppsModel::launch(const QString &id, const QStringList &extraArgs)
 {
     for (const AppEntry &e : std::as_const(m_apps)) {

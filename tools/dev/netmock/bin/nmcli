@@ -9,11 +9,11 @@ with open(os.path.join(os.environ["NETMOCK_STATE"], "nm.json"), encoding="utf-8"
     s = json.load(f)
 a = " ".join(sys.argv[1:])
 if "radio wifi" in a:
-    print("enabled")
+    print("enabled" if s.get("enabled", True) else "disabled")
 elif "TYPE,STATE,CONNECTION" in a:
     print(f"wifi:connected:{s['active']}" if s["active"] else "wifi:disconnected:")
 elif "NAME,TYPE" in a:
     print("\n".join(f"{n}:802-11-wireless" for n in s["saved"]))
 elif "wifi list" in a:
     for p in s["aps"]:
-        print(f"{'*' if p['ssid'] == s['active'] else ' '}:{p['ssid']}:{p['signal']}:{'WPA2' if p['secure'] else ''}")
+        print(f"{'*' if p['ssid'] == s['active'] else ' '}:{p['ssid']}:{p['signal']}:{'WPA2 802.1X' if p.get('enterprise') else 'WPA2' if p['secure'] else ''}")
