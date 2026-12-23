@@ -25,9 +25,9 @@ set(SETTINGS_QML
     panes/StoragePane panes/DateTimePane panes/LanguagePane panes/DisplaysPane panes/SoundPane panes/WifiPane
     panes/BluetoothPane panes/NetworkPane panes/NotificationsPane panes/KeyboardPane panes/MenuBarPane
     panes/BatteryPane panes/ClockAppearancePane panes/LockScreenPane panes/JarvisPane
-    controls/Tip controls/TipBubble controls/TipRow controls/ActionMenu controls/AlertSheet controls/SheetField controls/Segmented controls/HeroCard controls/DeviceArt controls/ValueLinkRow
+    controls/Tip controls/TipBubble controls/TipRow controls/ActionMenu controls/AlertSheet controls/SheetField controls/Segmented controls/HeroCard controls/DeviceArt controls/ValueLinkRow controls/FocusLook controls/FocusApps
     panes/AccessibilityPane panes/AccessibilityDisplayPane panes/AccessibilityMotionPane panes/AccessibilityZoomPane
-    panes/SpotlightPane panes/FocusPane panes/FocusDndPane panes/PrivacyPane panes/PrivacyListPane panes/UsersPane
+    panes/SpotlightPane panes/FocusPane panes/FocusDndPane panes/FocusModePane panes/PrivacyPane panes/PrivacyListPane panes/UsersPane
     panes/MousePane panes/MouseAdvancedPane panes/TrackpadPane
     panes/LoginItemsPane panes/SoftwareUpdatePane panes/SharingPane panes/StartupDiskPane panes/PrintersPane
     panes/KeyboardShortcutsPane panes/NightShiftPane panes/NotificationAppPane panes/WifiJoinSheet panes/WifiDetailsSheet

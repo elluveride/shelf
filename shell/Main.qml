@@ -28,9 +28,13 @@ QtObject {
     }
     property Binding reduceMotionBinding: Binding { target: Tokens; property: "reduceMotion"; value: ShellSettings.reduceMotion }
     property Binding increaseContrastBinding: Binding { target: Tokens; property: "increaseContrast"; value: ShellSettings.increaseContrast }
-    // Settings > Focus / Control Center Focus: banners stay quiet while Do Not Disturb (manual or scheduled) is on
+    // Settings > Focus / Control Center Focus: banners stay quiet while a Focus (by hand or by schedule) is on, except
+    // those of the apps it allows
     property Binding dndBinding: Binding {
-        target: NotificationsModel; property: "doNotDisturb"; value: ShellSettings.doNotDisturbActive
+        target: NotificationsModel; property: "doNotDisturb"; value: ShellSettings.activeFocusId !== ""
+    }
+    property Binding focusAppsBinding: Binding {
+        target: NotificationsModel; property: "focusAllowed"; value: ShellSettings.focusAllowedApps
     }
     // Settings > Spotlight > Clipboard off: nothing is kept
     property Binding clipboardBinding: Binding { target: ClipboardHistory; property: "enabled"; value: !ShellSettings.spotlightDisabled.includes("clipboard") }
@@ -240,6 +244,7 @@ QtObject {
         function onLaunchRequested(appId) { AppsModel.launch(appId) }
     }
 
+    property Binding jarvisFrontApp: Binding { target: Jarvis; property: "frontAppName"; value: shell.frontApp.name || "" }
     // Jarvis hand-off from D-Bus (ShellState.ShowJarvis, harness --open jarvis:<question>)
     property Connections jarvisRequests: Connections {
         target: ShellState

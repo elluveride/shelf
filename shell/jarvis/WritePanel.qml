@@ -168,6 +168,16 @@ Window {
                     }
                 }
 
+                Text {   // not signed in, usage limit, ...: the message names the pane
+                    objectName: "writeOpenSettings"
+                    visible: Jarvis.writePhase === "error" && Jarvis.writeError.includes("Settings > Jarvis")
+                    text: qsTr("Open Jarvis Settings…")
+                    font: Tokens.bodyStyleFont
+                    color: Tokens.accent
+                    TapHandler { onTapped: { Jarvis.writeOpen = false; Jarvis.openSettings() } }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                }
+
                 Item {   // Done / Copy
                     width: parent.width
                     height: Tokens.jarvisButtonHeight

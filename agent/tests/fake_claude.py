@@ -24,6 +24,11 @@ Environment:
                         (Bash, WebSearch, ...) are Claude Code built-ins. Without a script: mock_api.demo_turn replies.
     FAKE_CLAUDE_LOG     JSONL: one {"argv", "pid", "body": {model, system, tools, messages}} per model round
     FAKE_CLAUDE_DELAY   seconds between streamed text pieces (default 0)
+    FAKE_CLAUDE_FAIL    how to go wrong (or the same word in the file FAKE_CLAUDE_HOME/fail, which can change meanwhile):
+                        old (2.1.90: unknown flags, `claude update` cures it), hang (never says a word), hang-later (after
+                        init), hang-status (`auth status` and --version), offline (retries without an answer), offline-end
+                        (gives up at once), busy (retries on 529, then answers), limit (session limit), killed (SIGKILL
+                        mid-answer), broken (exit 127)
 """
 import json
 import os
@@ -45,6 +50,13 @@ def home() -> Path:
     h = Path(os.environ.get("FAKE_CLAUDE_HOME") or Path.home() / ".cache/fake-claude")
     h.mkdir(parents=True, exist_ok=True)
     return h
+
+
+def failure() -> str:
+    try:
+        return os.environ.get("FAKE_CLAUDE_FAIL") or (home() / "fail").read_text().strip()
+    except OSError:
+        return ""
 
 
 def out(ev: dict):
@@ -84,7 +96,9 @@ def cmd_auth(args) -> int:
         print("If it doesn't open, visit: https://claude.ai/oauth/authorize?fake=1")
         if "--yes" not in args:
             print("Press Enter once you've signed in in the browser.", flush=True)
-            sys.stdin.readline()
+            if not sys.stdin.readline():   # Ctrl+D, or nobody there
+                print("Login cancelled.")
+                return 1
         (home() / "auth.json").write_text(json.dumps({"email": os.environ.get("FAKE_CLAUDE_EMAIL", "tanner@example.com"),
                                                       "subscriptionType": "max"}))
         print("Login successful.")
@@ -167,6 +181,11 @@ def claude_name(name: str) -> str:
     return "mcp__jarvis__" + name
 
 
+def unknown(flag):
+    print(f"error: unknown option '{flag}'", file=sys.stderr)
+    sys.exit(1)
+
+
 def parse(argv):
     opts = {"tools": None, "disallowed": [], "allowed": [], "mcp": "", "resume": "", "model": "claude-sonnet-4-5",
             "system": None, "max_turns": 0, "partial": False, "verbose": False, "in": "text", "out": "text",
@@ -178,6 +197,8 @@ def parse(argv):
     multi = {"--disallowedTools", "--disallowed-tools", "--allowedTools", "--allowed-tools"}
     while i < len(argv):
         a = argv[i]
+        if a == "--system-prompt-snapshot" and failure() == "old":
+            unknown(a)
         if a in value_flags:
             v = argv[i + 1]
             i += 2
@@ -208,8 +229,7 @@ def parse(argv):
         elif a in ("--disable-slash-commands", "--dangerously-skip-permissions"):
             pass
         elif a.startswith("-"):
-            print(f"error: unknown option '{a}'", file=sys.stderr)
-            sys.exit(2)
+            unknown(a)
         else:
             opts["positional"].append(a)
         i += 1
@@ -223,8 +243,23 @@ def allowed(name: str, rules: list[str]) -> bool:
     return False
 
 
+def retry(sid, n, status, error):
+    out({"type": "system", "subtype": "api_retry", "session_id": sid, "uuid": str(uuid.uuid4()), "attempt": n,
+         "max_retries": 10, "retry_delay_ms": 50, "error_status": status, "error": error})
+    time.sleep(0.05)
+
+
+def failed_result(sid, error, text, usage=None):
+    out({"type": "assistant", "session_id": sid, "parent_tool_use_id": None, "error": error,
+         "message": {"role": "assistant", "content": [{"type": "text", "text": text}], "model": "<synthetic>"}})
+    out({"type": "result", "subtype": "success", "is_error": True, "result": text, "session_id": sid, "num_turns": 1,
+         "total_cost_usd": 0, "usage": usage or {}})
+
+
 def print_mode(argv) -> int:
     o = parse(argv)
+    if failure() == "hang":
+        time.sleep(3600)
     if o["out"] == "stream-json" and not o["verbose"]:
         print("Error: When using --print, --output-format=stream-json requires --verbose", file=sys.stderr)
         return 1
@@ -273,6 +308,28 @@ def print_mode(argv) -> int:
                 out({"type": "result", "subtype": "success", "is_error": True, "result": "Not logged in · Please run /login",
                      "session_id": sid, "num_turns": 0, "total_cost_usd": 0, "usage": {}, "duration_ms": 1})
                 continue
+            fail = failure()
+            if fail == "hang-later":
+                time.sleep(3600)
+            if fail == "offline":
+                for n in range(1, 11):
+                    retry(sid, n, None, "unknown")
+            if fail.startswith("offline"):
+                failed_result(sid, "unknown", "Can't reach the API server — check your internet or DNS (ENOTFOUND)")
+                continue
+            if fail == "busy":
+                for n in range(1, 6):
+                    retry(sid, n, 529, "overloaded")
+            if fail == "limit":
+                out({"type": "rate_limit_event", "session_id": sid, "uuid": str(uuid.uuid4()),
+                     "rate_limit_info": {"status": "rejected", "resetsAt": int(time.time()) + 3600}})
+                failed_result(sid, "rate_limit", "You've hit your session limit · resets 3:45pm")
+                continue
+            if fail == "killed":
+                for piece in ("A good ", "warm-up "):
+                    out({"type": "stream_event", "session_id": sid, "parent_tool_use_id": None,
+                         "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": piece}}})
+                os.kill(os.getpid(), 9)
             rounds, final = 0, ""
             usage = {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0}
             while True:
@@ -385,8 +442,18 @@ def print_mode(argv) -> int:
 
 
 def main(argv) -> int:
+    fail = failure()
+    if fail == "broken":
+        print("claude: not found", file=sys.stderr)
+        return 127
+    if fail == "hang-status" and argv[:1] in (["--version"], ["auth"]):
+        time.sleep(3600)
     if argv[:1] in (["--version"], ["-v"]):
-        print(VERSION)
+        print("2.1.90 (Claude Code)" if fail == "old" else VERSION)
+        return 0
+    if argv[:1] == ["update"]:
+        (home() / "fail").unlink(missing_ok=True)
+        print(f"Successfully updated to {VERSION}")
         return 0
     if argv[:1] == ["auth"]:
         return cmd_auth(argv[1:])

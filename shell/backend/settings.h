@@ -1,4 +1,5 @@
 #pragma once
+#include <QDateTime>
 #include <QFileSystemWatcher>
 #include <QObject>
 #include <QQmlEngine>
@@ -64,6 +65,13 @@ class ShellSettings : public QObject
     Q_PROPERTY(QString focusScheduleFrom READ focusScheduleFrom WRITE setFocusScheduleFrom NOTIFY changed)
     Q_PROPERTY(QString focusScheduleTo READ focusScheduleTo WRITE setFocusScheduleTo NOTIFY changed)
     Q_PROPERTY(bool doNotDisturbActive READ doNotDisturbActive NOTIFY changed)
+    // Custom Focus modes (Settings > Focus > Add Focus…), stored under FocusModes/<id>/; Do Not Disturb is the built-in
+    // mode "dnd" and keeps its own Focus/ keys. One mode is on at a time: the one turned on by hand (Focus/active or
+    // Focus/doNotDisturb), else the first whose schedule is running. focusModes: the custom ones, each a focusMode().
+    Q_PROPERTY(QVariantList focusModes READ focusModes NOTIFY changed)
+    Q_PROPERTY(QString activeFocusId READ activeFocusId NOTIFY changed)   // "" = no Focus
+    Q_PROPERTY(QVariantMap activeFocus READ activeFocus NOTIFY changed)   // focusMode(activeFocusId), {} = no Focus
+    Q_PROPERTY(QStringList focusAllowedApps READ focusAllowedApps NOTIFY changed)   // let through by the active mode
     // Settings > Menu Bar > Menu Bar Controls: status items the user unticked (battery, wifi, spotlight, focus, jarvis)
     Q_PROPERTY(QStringList menuBarHidden READ menuBarHidden NOTIFY changed)
     // left to right, as arranged with Cmd+drag (shell/menubar/BarOrder.js); empty = the usual order
@@ -172,6 +180,23 @@ public:
     QString focusScheduleTo() const;
     void setFocusScheduleTo(const QString &hhmm);
     bool doNotDisturbActive() const;
+    QVariantList focusModes() const;
+    // {id, name, icon, color, apps: [{key, name}], scheduleEnabled, from, to, days: "1234567" (Monday = 1)}; {} = unknown
+    Q_INVOKABLE QVariantMap focusMode(const QString &id) const;
+    QString activeFocusId() const { return focusAt(QDateTime::currentDateTime()); }
+    QString focusAt(const QDateTime &now) const;
+    QVariantMap activeFocus() const { return focusMode(activeFocusId()); }
+    QStringList focusAllowedApps() const;
+    // Turns a mode on, or with "" every one off. Turning off a mode its schedule started keeps it off until that
+    // stretch of the schedule is over, as on macOS; the next one starts it again.
+    Q_INVOKABLE void setActiveFocus(const QString &id);
+    Q_INVOKABLE QString addFocus(const QString &name, const QString &icon, const QString &color);   // its id; "" = no name
+    // option: name, icon, color, scheduleEnabled, from, to ("HH:mm"), days (custom modes only)
+    Q_INVOKABLE void setFocusOption(const QString &id, const QString &option, const QVariant &value);
+    Q_INVOKABLE void removeFocus(const QString &id);
+    Q_INVOKABLE void setFocusApp(const QString &id, const QString &key, const QString &name, bool allowed);   // "dnd" too
+    // when the running stretch of a schedule ends; an invalid date = it isn't running. `days` counts the day it started
+    static QDateTime scheduleEnd(const QString &from, const QString &to, const QString &days, const QDateTime &now);
     // is `time` inside the daily window [from, to)? Wraps midnight; from == to or a bad time = never
     static bool inSchedule(const QString &from, const QString &to, QTime time);
     QStringList menuBarHidden() const;
@@ -257,7 +282,10 @@ private:
     QTimer m_debounce;
     QTimer m_autoTimer;   // re-evaluates darkNow (appearance "auto") and the Focus schedule every minute
     bool m_lastDark = true;
-    bool m_lastDnd = false;
+    QString m_lastFocus;
+    void putAll(const QVariantMap &values);
+    bool anyFocusSchedule() const;
+    QStringList focusIds() const;
     void putList(const QString &key, const QString &id, bool remove);
     QVariantMap m_snapshot;
 };

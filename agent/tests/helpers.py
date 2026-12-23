@@ -192,7 +192,7 @@ class FakeClaude:
                "FAKE_CLAUDE_DELAY": str(self.delay)}
         if not self.demo:
             env["FAKE_CLAUDE_SCRIPT"] = str(self.script)
-        for k in ("FAKE_CLAUDE_HOME", "FAKE_CLAUDE_LOG", "FAKE_CLAUDE_DELAY", "FAKE_CLAUDE_SCRIPT"):
+        for k in ("FAKE_CLAUDE_HOME", "FAKE_CLAUDE_LOG", "FAKE_CLAUDE_DELAY", "FAKE_CLAUDE_SCRIPT", "FAKE_CLAUDE_FAIL"):
             self._saved[k] = os.environ.pop(k, None)
         os.environ.update(env)
         return self
@@ -204,6 +204,10 @@ class FakeClaude:
             else:
                 os.environ[k] = v
         self.tmp.cleanup()
+
+    def fail(self, how: str):
+        """One of fake_claude.py's FAKE_CLAUDE_FAIL words, "" = work again."""
+        (self.home / "fail").write_text(how)
 
     def set_script(self, script):
         self.script.write_text(json.dumps(list(script)))

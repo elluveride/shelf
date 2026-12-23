@@ -158,6 +158,112 @@ private Q_SLOTS:
         QVERIFY(!ShellSettings::inSchedule(QStringLiteral("x"), QStringLiteral("09:00"), QTime(8, 0)));
     }
 
+    void focusModes()
+    {
+        QTemporaryDir d;
+        const QString f = d.filePath(QStringLiteral("shell.conf"));
+        {   // settings from before custom modes: Do Not Disturb and its schedule work as they did
+            QSettings old(f, QSettings::IniFormat);
+            old.setValue(QStringLiteral("Focus/doNotDisturb"), true);
+            old.setValue(QStringLiteral("Focus/scheduleFrom"), QStringLiteral("21:30"));
+        }
+        ShellSettings s(f, nullptr);
+        QCOMPARE(s.activeFocusId(), QStringLiteral("dnd"));
+        QVERIFY(s.focusModes().isEmpty() && s.focusAllowedApps().isEmpty());
+        QCOMPARE(s.focusScheduleFrom(), QStringLiteral("21:30"));
+
+        QVERIFY(s.addFocus(QStringLiteral("  "), QStringLiteral("star"), QStringLiteral("blue")).isEmpty());
+        const QString work = s.addFocus(QStringLiteral("Work"), QStringLiteral("briefcase.fill"), QStringLiteral("cyan"));
+        const QString again = s.addFocus(QStringLiteral("Work"), QStringLiteral("star"), QStringLiteral("blue"));
+        const QString odd = s.addFocus(QStringLiteral("\u7720\u308a"), QStringLiteral("star"), QStringLiteral("blue"));
+        const QString clash = s.addFocus(QStringLiteral("DND"), QStringLiteral("star"), QStringLiteral("blue"));
+        QCOMPARE(work, QStringLiteral("work"));
+        QCOMPARE(QSet<QString>({work, again, odd, clash, QStringLiteral("dnd")}).size(), 5);
+        QCOMPARE(s.focusModes().size(), 4);
+        QCOMPARE(s.focusModes().first().toMap().value(QStringLiteral("id")).toString(), work);   // in the order added
+        for (const QString &id : {again, odd, clash})
+            s.removeFocus(id);
+        QCOMPARE(s.focusModes().size(), 1);
+
+        // one at a time
+        QSignalSpy spy(&s, &ShellSettings::changed);
+        s.setActiveFocus(work);
+        QCOMPARE(spy.count(), 1);   // one change, never "nothing on" in between
+        QCOMPARE(s.activeFocusId(), work);
+        QVERIFY(!s.doNotDisturb() && !s.doNotDisturbActive());
+        s.setActiveFocus(QStringLiteral("nonsense"));
+        QCOMPARE(s.activeFocusId(), work);
+        s.setDoNotDisturb(true);
+        QCOMPARE(s.activeFocusId(), QStringLiteral("dnd"));
+        s.setActiveFocus(work);
+
+        s.setFocusApp(work, QStringLiteral("org.mozilla.firefox.desktop"), QStringLiteral("Firefox, the browser"), true);
+        s.setFocusApp(work, QStringLiteral("org.kde.kate"), QStringLiteral("Kate"), true);
+        s.setFocusApp(work, QStringLiteral("org.kde.kate"), QStringLiteral("Kate"), true);   // no duplicates
+        ShellSettings other(f, nullptr);   // Settings writes, the shell reads
+        QCOMPARE(other.activeFocusId(), work);
+        QCOMPARE(other.focusAllowedApps(), (QStringList{QStringLiteral("org.mozilla.firefox"), QStringLiteral("Firefox, the browser"),
+                                                        QStringLiteral("org.kde.kate"), QStringLiteral("Kate")}));
+        s.setFocusApp(work, QStringLiteral("org.kde.kate"), {}, false);
+        QCOMPARE(s.focusMode(work).value(QStringLiteral("apps")).toList().size(), 1);
+        s.setFocusApp(QStringLiteral("dnd"), QStringLiteral("org.kde.kate"), QStringLiteral("Kate"), true);
+        QCOMPARE(s.focusMode(QStringLiteral("dnd")).value(QStringLiteral("apps")).toList().size(), 1);
+        s.setActiveFocus({});
+        QVERIFY(s.activeFocusId().isEmpty() && s.activeFocus().isEmpty() && s.focusAllowedApps().isEmpty());
+
+        // schedule: weekdays 9 to 17 (2026-12-23 is a Wednesday)
+        s.setFocusOption(work, QStringLiteral("scheduleEnabled"), true);
+        s.setFocusOption(work, QStringLiteral("days"), QStringLiteral("54321x"));
+        s.setFocusOption(work, QStringLiteral("from"), QStringLiteral("25:00"));   // refused
+        s.setFocusOption(work, QStringLiteral("days"), QString());                 // refused: it would never run
+        QCOMPARE(s.focusMode(work).value(QStringLiteral("days")).toString(), QStringLiteral("12345"));
+        const QDate wed(2026, 12, 23);
+        QCOMPARE(s.focusAt(QDateTime(wed, QTime(9, 0))), work);
+        QVERIFY(s.focusAt(QDateTime(wed, QTime(17, 0))).isEmpty());
+        QVERIFY(s.focusAt(QDateTime(wed.addDays(3), QTime(12, 0))).isEmpty());   // Saturday
+
+        // Do Not Disturb by schedule as well: a custom mode's schedule goes first
+        s.setFocusScheduleFrom(QStringLiteral("16:00"));
+        s.setFocusScheduleTo(QStringLiteral("07:00"));
+        s.setFocusScheduleEnabled(true);
+        QCOMPARE(s.focusAt(QDateTime(wed, QTime(16, 30))), work);
+        QCOMPARE(s.focusAt(QDateTime(wed, QTime(17, 30))), QStringLiteral("dnd"));
+        s.removeFocus(work);
+        QVERIFY(s.focusModes().isEmpty());
+        QVERIFY(!QSettings(f, QSettings::IniFormat).allKeys().join(u' ').contains(QStringLiteral("FocusModes")));
+    }
+
+    void focusTurnedOffDuringItsSchedule()
+    {
+        const auto end = [](const char *from, const char *to, const char *days, QDate d, QTime t) {
+            return ShellSettings::scheduleEnd(QLatin1String(from), QLatin1String(to), QLatin1String(days), QDateTime(d, t));
+        };
+        const QDate wed(2026, 12, 23);
+        QCOMPARE(end("09:00", "17:00", "", wed, QTime(10, 0)), QDateTime(wed, QTime(17, 0)));
+        QCOMPARE(end("22:00", "07:00", "3", wed, QTime(23, 0)), QDateTime(wed.addDays(1), QTime(7, 0)));
+        QCOMPARE(end("22:00", "07:00", "3", wed.addDays(1), QTime(6, 0)), QDateTime(wed.addDays(1), QTime(7, 0)));   // began Wednesday
+        QVERIFY(!end("22:00", "07:00", "3", wed, QTime(6, 0)).isValid());   // that night began on Tuesday
+
+        // a window around the current time, so "off" can be checked for real; away from midnight it never wraps
+        QTemporaryDir d;
+        ShellSettings s(d.filePath(QStringLiteral("shell.conf")), nullptr);
+        const QDateTime now = QDateTime::currentDateTime();
+        const QString id = s.addFocus(QStringLiteral("Study"), QStringLiteral("graduationcap"), QStringLiteral("orange"));
+        s.setFocusOption(id, QStringLiteral("from"), now.addSecs(-3600).time().toString(QStringLiteral("HH:mm")));
+        s.setFocusOption(id, QStringLiteral("to"), now.addSecs(3600).time().toString(QStringLiteral("HH:mm")));
+        s.setFocusOption(id, QStringLiteral("scheduleEnabled"), true);
+        QCOMPARE(s.activeFocusId(), id);
+        s.setActiveFocus({});
+        QVERIFY(s.activeFocusId().isEmpty());                                // stays off for this stretch
+        QCOMPARE(s.focusAt(QDateTime::currentDateTime().addDays(1)), id);    // and is back tomorrow
+        s.setActiveFocus(QStringLiteral("dnd"));
+        s.setActiveFocus({});
+        QVERIFY(s.activeFocusId().isEmpty());
+        s.setFocusOption(id, QStringLiteral("scheduleEnabled"), false);      // touching the schedule starts it again
+        s.setFocusOption(id, QStringLiteral("scheduleEnabled"), true);
+        QCOMPARE(s.activeFocusId(), id);
+    }
+
     void recentItemsCount()
     {
         QTemporaryDir d;

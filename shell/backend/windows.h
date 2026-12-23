@@ -42,6 +42,7 @@ public:
     explicit WindowTracker(QObject *parent = nullptr);
     ~WindowTracker() override;
     static WindowTracker *create(QQmlEngine *, QJSEngine *);
+    static WindowTracker *instance();   // nullptr until QML has made it
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -52,6 +53,8 @@ public:
     bool desktopFocused() const { return m_desktopFocused; }
     Q_INVOKABLE void focusDesktop();
     QString activeTitle() const;
+    // {uuid, appId, title, pid} of the window the user is looking at; {} when it is the desktop or a minimized window
+    QVariantMap frontWindow() const;
     QString activeMenuService() const;
     QString activeMenuPath() const;
     QString activeMenuKind() const;

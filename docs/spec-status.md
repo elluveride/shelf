@@ -121,7 +121,7 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | Inline reply | done | shell/tests/tst_notifications.cpp; typed and sent in the harness |  |
 | Swipe a banner away | done | shell/notifications/Banners.qml; tools/dev/banner-swipe.py | thresholds are estimates; not tried on a real touchpad |
 | Widgets and gallery | done | shell/tests/tst_widgets.cpp | no to-do widget |
-| Custom Focus modes | missing | apps/settings/qml/panes/FocusPane.qml:27 | |
+| Custom Focus modes | done | shell/tests/tst_settings.cpp, tst_notifications.cpp; adding one and switching from Control Center clicked in the harness | allowed people and Focus filters are not offered |
 
 ## 5.7 Apps, 5.8 Mission Control
 
@@ -185,8 +185,9 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 | Daemon, streaming, spend cap, fast path, tiers, undo, MCP, memory, history | done | agent/tests/ | |
 | anthropic SDK | dropped | stdlib HTTPS; a Claude plan through the official CLI is the default | |
 | Voice | partial | agent/shelf_agent/voice.py:6, push-to-talk | whisper.cpp, piper and models (owner installs) |
-| Wake word | missing | agent/README.md "Not built yet" | |
-| Screen awareness | missing | agent/shelf_agent/engine.py:241 | |
+| Wake word | missing | docs/wake-word.md: packages, CPU, privacy | owner decides |
+| Screen awareness | done (mock), off by default | agent/shelf_agent/screen.py, agent/tests/test_screen.py; GTK and Qt windows with and without a password field in the harness | not tried with the real model, on a locked screen, or with Firefox/Chromium windows |
+| Failure messages, guided setup | done (mock) | agent/tests/test_failures.py, apps/settings/tests/tst_jarvissettings.cpp (setup, closedTerminal) | the real installer and browser sign-in: owner |
 | Ask Jarvis on selected text and images | partial | Write with Jarvis everywhere; Ask only on Finder files | |
 
 ## 8, 9, 11 GPU, packaging, budgets
@@ -205,7 +206,8 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 1. Shell memory: 289 MB RSS fresh and 368 MB after use in the nested harness against a budget of 250 (11); measure it live after the next install.
 2. The last step of uninstalling from the Apps view (5.7): the owner decides how packages are removed.
 3. The KWallet prompt, the last KDE window (M4).
-4. Jarvis: screen awareness and wake word (7). Custom Focus modes (5.6). Menu bar overflow chevron (5.1).
+4. Menu bar overflow chevron (5.1).
+5. Jarvis: wake word, if the owner wants it (docs/wake-word.md).
 
 ## Needs the owner
 
@@ -214,6 +216,6 @@ window, Mission Control, sheet and Quick Look motion: those are only recorded he
 - After that: Cmd+C in a terminal and Cmd+[ in the browser, with the real keyd.
 - Eye test for M2; a normal working day for M1; 14 days without a shell crash for M6.
 - A touchpad for the 1:1 gestures (M3); an HDR display for HDR.
-- Jarvis against the real model on his account (M5).
+- Jarvis against the real model on his account (M5): Settings > Jarvis, Install…, Sign In…, then one question; and one with Screen turned on.
 - Decisions: CI (its "no Apple assets" step contradicts the tracked asset folders, and rebuilds on each Plasma release
   cost Actions minutes); PackageKit for uninstalling system packages; a dictionary package for Spotlight definitions.

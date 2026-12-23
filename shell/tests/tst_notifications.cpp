@@ -85,6 +85,35 @@ private Q_SLOTS:
         QCOMPARE(s.notificationApps().size(), 2);
     }
 
+    // Focus (Settings > Focus): quiet for everyone but the allowed apps and critical notifications
+    void focusAllowedApps()
+    {
+        NotificationsModel m(false, nullptr);
+        QSignalSpy sound(&m, &NotificationsModel::soundRequested);
+        m.setDoNotDisturb(true);
+        m.setFocusAllowed({QStringLiteral("org.mozilla.firefox"), QStringLiteral("Firefox Web Browser"), QStringLiteral("Signal")});
+        const auto banner = [&m](const QString &app, const QString &entry, int urgency = 1) {
+            QVariantMap hints{{QStringLiteral("urgency"), urgency}};
+            if (!entry.isEmpty())
+                hints.insert(QStringLiteral("desktop-entry"), entry);
+            m.notify(app, 0, QString(), QStringLiteral("x"), QString(), {}, hints, -1);
+            return m.data(m.index(0), NotificationsModel::BannerRole).toBool();
+        };
+        QVERIFY(banner(QStringLiteral("Firefox"), QStringLiteral("org.mozilla.Firefox.desktop")));
+        QVERIFY(banner(QStringLiteral("Firefox Web Browser"), QString()));   // no desktop entry: by its name
+        QVERIFY(banner(QStringLiteral("signal"), QStringLiteral("some-wrapper")));
+        QCOMPARE(sound.count(), 3);
+        QVERIFY(!banner(QStringLiteral("Kate"), QStringLiteral("org.kde.kate")));
+        QVERIFY(!banner(QString(), QString()));
+        QCOMPARE(sound.count(), 3);
+        QVERIFY(banner(QStringLiteral("Power"), QString(), 2));
+        QCOMPARE(m.rowCount(), 6);   // the quiet ones wait in Notification Center
+        m.setFocusAllowed({});       // Do Not Disturb without exceptions, as before
+        QVERIFY(!banner(QStringLiteral("Signal"), QString()));
+        m.setDoNotDisturb(false);
+        QVERIFY(banner(QStringLiteral("Kate"), QStringLiteral("org.kde.kate")));
+    }
+
     // Notification Center stacks (macOS): one group per app (desktop-entry hint, else the app name), groups ordered
     // by their newest notification, items newest first; expand / collapse / clear one group.
     void groupsByApp()

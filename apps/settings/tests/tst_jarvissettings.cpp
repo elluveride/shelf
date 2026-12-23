@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QScopeGuard>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QTemporaryDir>
@@ -164,6 +165,131 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(s.claudeState(), u"signedOut"_s, 10000);
         QVERIFY(!QFile::exists(m_data.path() + u"/fake-claude/auth.json"_s));
         QVERIFY(s.claudeEmail().isEmpty());
+    }
+
+    // The setup path: install, update and sign in through a stand-in Terminal, and every way they can end
+    void setup()
+    {
+        const QString bin = m_data.path() + u"/setup-bin"_s, claude = bin + u"/claude"_s, fail = m_data.path() + u"/fake-claude/fail"_s;
+        QDir().mkpath(bin);
+        QDir().mkpath(m_data.path() + u"/fake-claude"_s);
+        const auto script = [](const QString &path, const QByteArray &body) {
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write("#!/bin/bash\n" + body);
+            f.close();
+            QVERIFY(f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        };
+        const QByteArray b = bin.toLocal8Bit();
+        const QByteArray launcher = "exec " SHELF_TEST_PYTHON " " SHELF_FAKE_CLAUDE " \"$@\"\n";
+        // Terminal: runs what comes after -e with stdin from the file "typed"; curl: never the network, an installer that
+        // puts the fake CLI in place (or fails while "offline" exists)
+        script(bin + u"/shelf-terminal"_s, "echo \"$@\" >> " + b + "/terminal.log\nshift\nPATH=" + b + ":/usr/bin exec \"$@\" < " + b + "/typed > "
+                                               + b + "/terminal.out 2>&1\n");
+        script(bin + u"/curl"_s, "[ -e " + b + "/offline ] && { echo 'curl: (6) Could not resolve host' >&2; exit 6; }\ncp "
+                                     + b + "/claude.new " + b + "/claude; echo true\n");
+        script(bin + u"/claude.new"_s, launcher);
+        const auto put = [](const QString &path, const QByteArray &text) {
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write(text);
+        };
+        put(bin + u"/typed"_s, "");
+        QJsonObject o = config();
+        o[u"claudePath"_s] = claude;
+        put(JarvisSettings::configPath(), QJsonDocument(o).toJson());
+        const QByteArray path = qgetenv("PATH");
+        qputenv("XDG_RUNTIME_DIR", b);
+        const auto restore = qScopeGuard([&] { qputenv("PATH", path); });
+
+        JarvisSettings s;
+        QCOMPARE(s.claudeState(), u"notInstalled"_s);
+        s.installClaude();   // no Terminal at all
+        QVERIFY(s.accountStep().isEmpty());
+        QVERIFY(s.claudeMessage().contains(u"Terminal"_s));
+        qputenv("PATH", b);
+
+        put(bin + u"/offline"_s, "");
+        s.installClaude();
+        QCOMPARE(s.accountStep(), u"install"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(s.accountStep(), QString(), 15000);
+        QCOMPARE(s.claudeState(), u"notInstalled"_s);
+        QVERIFY(s.claudeMessage().contains(u"internet connection"_s));
+
+        QFile::remove(bin + u"/offline"_s);
+        put(fail, "old");
+        s.installClaude();
+        QTRY_COMPARE_WITH_TIMEOUT(s.claudeState(), u"outdated"_s, 15000);
+        QCOMPARE(s.claudeVersion(), u"2.1.90"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(s.accountStep(), QString(), 15000);
+        s.updateClaude();    // the fake's `claude update` cures it
+        QTRY_COMPARE_WITH_TIMEOUT(s.claudeState(), u"signedOut"_s, 15000);
+        QVERIFY(!JarvisSettings::outdated(s.claudeVersion()));
+        QTRY_COMPARE_WITH_TIMEOUT(s.accountStep(), QString(), 15000);
+        QVERIFY2(s.claudeMessage().isEmpty(), qPrintable(s.claudeMessage()));
+
+        s.signIn();          // nobody at the keyboard: cancelled
+        QCOMPARE(s.accountStep(), u"signIn"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(s.accountStep(), QString(), 15000);
+        QCOMPARE(s.claudeState(), u"signedOut"_s);
+        QVERIFY(s.claudeMessage().contains(u"cancelled"_s) && s.claudeMessage().contains(u"Sign In"_s));
+
+        put(bin + u"/typed"_s, "\n");
+        s.setAuthMode(u"apiKey"_s);
+        s.signIn();          // signing in means using the plan
+        QVERIFY(s.usingClaude());
+        QTRY_COMPARE_WITH_TIMEOUT(s.claudeState(), u"signedIn"_s, 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(s.accountStep(), QString(), 15000);
+        QVERIFY(s.claudeMessage().isEmpty());
+
+        put(fail, "broken");
+        s.checkClaude();
+        QTRY_COMPARE_WITH_TIMEOUT(s.claudeState(), u"error"_s, 15000);
+        QVERIFY(s.claudeMessage().contains(u"Install it again"_s));
+        QFile::remove(fail);
+        QVERIFY(QDir(bin).entryList({u"shelf-jarvis-step-*"_s}).isEmpty());   // no leftovers
+        s.setAuthMode(u"auto"_s);
+        s.signOut();
+        QTRY_COMPARE_WITH_TIMEOUT(s.claudeState(), u"signedOut"_s, 15000);
+    }
+
+    // Closing the Terminal window counts as cancelled
+    void closedTerminal()
+    {
+        const QString bin = m_data.path() + u"/setup-bin"_s;
+        QFile t(bin + u"/shelf-terminal"_s);
+        QVERIFY(t.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        t.write("#!/bin/bash\nshift\nPATH=/usr/bin\nsetsid \"$@\" < <(sleep 30) > /dev/null 2>&1 &\nsleep 1.5; kill -HUP -- -$!\n");
+        t.close();
+        const QByteArray path = qgetenv("PATH");
+        qputenv("PATH", bin.toLocal8Bit());
+        const auto restore = qScopeGuard([&] { qputenv("PATH", path); });
+        JarvisSettings s;
+        QTRY_COMPARE_WITH_TIMEOUT(s.claudeState(), u"signedOut"_s, 15000);
+        s.signIn();
+        QCOMPARE(s.accountStep(), u"signIn"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(s.accountStep(), QString(), 15000);
+        QVERIFY(s.claudeMessage().contains(u"cancelled"_s));
+    }
+
+    void screenAwareness()
+    {
+        JarvisSettings s;
+        QVERIFY(!s.screenAwareness());   // off until turned on
+        s.setScreenAwareness(true);
+        QCOMPARE(config().value(u"screenAwareness"_s), QJsonValue(true));
+        QVERIFY(JarvisSettings().screenAwareness());
+        s.setScreenAwareness(false);
+        QVERIFY(!config().contains(u"screenAwareness"_s));
+        QJsonObject o = config();
+        o[u"screenAwareness"_s] = u"yes"_s;   // only a plain true counts, as in the daemon
+        QFile f(JarvisSettings::configPath());
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QJsonDocument(o).toJson());
+        f.close();
+        QVERIFY(!JarvisSettings().screenAwareness());
+        s.setScreenAwareness(true);
+        s.setScreenAwareness(false);
     }
 
     // Model picker: per mode, its own agent.json key; "" (default) removes the key

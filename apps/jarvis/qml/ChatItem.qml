@@ -102,7 +102,7 @@ Item {
     Component {
         id: noticeC
         Item {
-            readonly property bool status: ci.item.kind === "status"
+            readonly property bool status: ci.item.kind === "status" || ci.item.kind === "screen"
             readonly property bool chip: ci.item.kind === "action" || ci.item.kind === "declined" || ci.item.kind === "undone"
             implicitHeight: status ? statusText.implicitHeight : Tokens.jarvisChipHeight
             Text {

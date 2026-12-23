@@ -36,11 +36,11 @@ Item {
     }
     readonly property bool switchOn: kind === "wifi" ? wifiOn
                                    : kind === "bluetooth" ? btOn
-                                   : kind === "focus" ? ShellSettings.doNotDisturbActive : false
+                                   : kind === "focus" ? ShellSettings.activeFocusId !== "" : false
     function toggle() {
         if (kind === "wifi") SystemStatus.setWifiEnabled(!SystemStatus.wifiEnabled)
         else if (kind === "bluetooth") SystemStatus.setBluetoothOn(!btOn)
-        else if (kind === "focus") ShellSettings.doNotDisturb = !ShellSettings.doNotDisturb
+        else if (kind === "focus") ShellSettings.setActiveFocus(switchOn ? "" : "dnd")
     }
     readonly property string pane: ({ wifi: "wifi", bluetooth: "bluetooth", focus: "focus", sound: "sound" })[kind] || ""
     function openSettings(p) {
@@ -48,7 +48,7 @@ Item {
         ShellState.controlCenterOpen = false
     }
 
-    // rows: [{ section }] headers and [{ text, symbol, trailing, checked, dim, action, busy, ssid }]
+    // rows: [{ section }] headers and [{ text, symbol, tint, trailing, checked, dim, action, busy, ssid }]
     readonly property var rows: {
         const out = []
         if (kind === "wifi") {
@@ -76,7 +76,9 @@ Item {
             if (!Bluetooth.devices.length) out.push({ text: qsTr("No devices"), dim: true })
             if (Bluetooth.errorText !== "") out.push({ error: Bluetooth.errorText })
         } else if (kind === "focus") {
-            out.push({ text: qsTr("Do Not Disturb"), symbol: "moon.fill", checked: ShellSettings.doNotDisturbActive, action: "dnd" })
+            const on = ShellSettings.activeFocusId
+            for (const f of [ShellSettings.focusMode("dnd")].concat(ShellSettings.focusModes))
+                out.push({ text: f.name, symbol: f.icon, tint: f.color, checked: f.id === on, action: "focus:" + f.id })
         } else if (kind === "sound") {
             out.push({ section: qsTr("Output") })
             for (const o of ControlDetails.audioOutputs)
@@ -84,6 +86,9 @@ Item {
                            checked: o.isDefault, action: "sink:" + o.name })
         }
         return out
+    }
+    function tint(name) {   // a Focus's colour: the pane icon colours, like its icon in System Settings
+        return Tokens["settingsIcon" + name.charAt(0).toUpperCase() + name.slice(1)] || Tokens.accent
     }
     function btSymbol(icon) {   // BlueZ's Icon (freedesktop icon names)
         return icon.startsWith("audio-head") ? "headphones" : icon.startsWith("audio") ? "hifispeaker"
@@ -95,7 +100,7 @@ Item {
         if (r.action === "join") ControlDetails.chooseWifi(r.ssid)
         else if (r.action.startsWith("bton:")) Bluetooth.connectDevice(r.action.slice(5))
         else if (r.action.startsWith("btoff:")) Bluetooth.disconnectDevice(r.action.slice(6))
-        else if (r.action === "dnd") ShellSettings.doNotDisturb = !ShellSettings.doNotDisturb
+        else if (r.action.startsWith("focus:")) ShellSettings.setActiveFocus(r.checked ? "" : r.action.slice(6))
         else if (r.action.startsWith("sink:")) ControlDetails.setDefaultOutput(r.action.slice(5))
     }
 
@@ -166,7 +171,7 @@ Item {
                     visible: row.modelData.section === undefined && !!row.modelData.symbol
                     anchors { left: parent.left; leftMargin: 2; verticalCenter: parent.verticalCenter }
                     width: Tokens.ccDetailRowIcon; height: width; radius: width / 2
-                    color: row.modelData.checked ? Tokens.accent : Tokens.ccOffCircle
+                    color: !row.modelData.checked ? Tokens.ccOffCircle : row.modelData.tint ? d.tint(row.modelData.tint) : Tokens.accent
                     SFSymbol { anchors.centerIn: parent; name: row.modelData.symbol || ""; pointSize: Tokens.ccDetailRowGlyph; color: "white" }
                 }
                 Text {

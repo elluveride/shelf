@@ -175,7 +175,7 @@ class ClaudeMode(unittest.TestCase):
             run(eng.ask("", "hello"))
             msg = sink.of("error")[0][2]
             self.assertIn("usage limit", msg)
-            self.assertIn("resets 5pm", msg)
+            self.assertIn("resets at 5pm", msg)
 
     def test_signed_in_status_and_plan_usage(self):
         with FakeClaude([{"text": "Hi."}]) as fc:

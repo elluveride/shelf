@@ -124,6 +124,15 @@ WindowTracker *WindowTracker::create(QQmlEngine *, QJSEngine *)
     return s_tracker;
 }
 
+WindowTracker *WindowTracker::instance() { return s_tracker; }
+
+QVariantMap WindowTracker::frontWindow() const
+{
+    if (!m_active || m_desktopFocused || m_active->isMinimized())
+        return {};
+    return {{QStringLiteral("uuid"), m_active->uuid}, {QStringLiteral("appId"), m_active->appId}, {QStringLiteral("title"), m_active->title}, {QStringLiteral("pid"), int(m_active->pid)}};
+}
+
 bool WindowTracker::available() const { return m_manager && m_manager->isActive(); }
 
 void WindowTracker::windowChanged(PlasmaWindow *w)

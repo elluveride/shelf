@@ -17,7 +17,7 @@ var panes = [
     { id: "wallpaper", title: "Wallpaper", icon: "camera.macro", tint: "cyan", section: 1, file: "WallpaperPane.qml", keywords: "background desktop picture photo dynamic" },
     { id: "notifications", title: "Notifications", icon: "bell.badge.fill", tint: "red", section: 2, file: "NotificationsPane.qml", keywords: "alerts banners badges previews" },
     { id: "sound", title: "Sound", icon: "speaker.wave.3.fill", tint: "pink", section: 2, file: "SoundPane.qml", keywords: "volume output input alert mute speakers" },
-    { id: "focus", title: "Focus", icon: "moon.fill", tint: "indigo", section: 2, file: "FocusPane.qml", keywords: "do not disturb sleep schedule" },
+    { id: "focus", title: "Focus", icon: "moon.fill", tint: "indigo", section: 2, file: "FocusPane.qml", keywords: "do not disturb sleep schedule work study allowed apps mode" },
     { id: "lock-screen", title: "Lock Screen", icon: "lock.fill", tint: "black", section: 3, file: "LockScreenPane.qml", keywords: "screen saver password sleep login window message clock" },
     { id: "privacy", title: "Privacy & Security", icon: "hand.raised.fill", tint: "blue", section: 3, file: "PrivacyPane.qml", keywords: "permissions location camera microphone firewall encryption filevault luks screen recording" },
     { id: "users", title: "Users & Groups", icon: "person.2.fill", tint: "blue", section: 3, file: "UsersPane.qml", keywords: "account login password admin automatic" },
@@ -56,6 +56,19 @@ var subpanes = {
 // name here before opening it (the title bar shows it)
 var appTitles = {}
 var appPrefix = "notifications/app/"
+// Settings > Focus > <custom mode>: "focus/mode/<id>", titled like the apps above
+var focusTitles = {}
+var focusPrefix = "focus/mode/"
+
+// PopupButton options for the full hours, plus `also` when it was set to something in between
+function hours(also, format) {
+    var out = []
+    for (var h = 0; h < 24; ++h)
+        out.push({ value: (h < 10 ? "0" : "") + h + ":00", text: Qt.formatTime(new Date(2000, 0, 1, h, 0), format) })
+    if (also && !out.some(function (o) { return o.value === also }))
+        out.push({ value: also, text: also })
+    return out
+}
 
 function find(id) {
     for (var i = 0; i < panes.length; ++i)
@@ -68,6 +81,8 @@ function find(id) {
         var key = id.slice(appPrefix.length)
         return { id: id, title: appTitles[key] || key, file: "NotificationAppPane.qml", parent: "notifications", hero: false }
     }
+    if (id.indexOf(focusPrefix) === 0 && id.length > focusPrefix.length)
+        return { id: id, title: focusTitles[id.slice(focusPrefix.length)] || "Focus", file: "FocusModePane.qml", parent: "focus", hero: false }
     return null
 }
 
@@ -152,5 +167,6 @@ function allIds() {
     for (const k in subpanes)
         ids.push(k)
     ids.push(appPrefix + "org.shelf.finder")   // an app that never notified: defaults
+    ids.push(focusPrefix + "work", focusPrefix + "gone")   // settings-smoke.sh seeds "work"; the other doesn't exist
     return ids
 }

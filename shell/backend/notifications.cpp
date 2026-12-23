@@ -108,6 +108,33 @@ void NotificationsModel::setDoNotDisturb(bool on)
     Q_EMIT doNotDisturbChanged();
 }
 
+void NotificationsModel::setFocusAllowed(const QStringList &apps)
+{
+    if (m_focusAllowed == apps)
+        return;
+    m_focusAllowed = apps;
+    Q_EMIT focusAllowedChanged();
+}
+
+bool NotificationsModel::focusLetsThrough(const QStringList &allowed, const QString &desktopEntry, const QString &appName)
+{
+    // Settings stores ids like ShellSettings::notificationAppKey does: no ".desktop", spaces and slashes as '_'
+    const auto fold = [](QString s) {
+        s = s.trimmed().toLower();
+        if (s.endsWith(QStringLiteral(".desktop")))
+            s.chop(8);
+        for (QChar &c : s)
+            if (c.isSpace() || c == u'/' || c == u'\\')
+                c = u'_';
+        return s;
+    };
+    const QString entry = fold(desktopEntry), name = fold(appName);
+    return std::any_of(allowed.cbegin(), allowed.cend(), [&](const QString &a) {
+        const QString k = fold(a);
+        return !k.isEmpty() && (k == entry || k == name);
+    });
+}
+
 QUrl NotificationsModel::imageFromHints(uint id, const QVariantMap &hints) const
 {
     for (const char *key : {"image-path", "image_path"}) {
@@ -159,8 +186,8 @@ uint NotificationsModel::notify(const QString &appName, uint replacesId, const Q
     n.groupKey = hints.value(QStringLiteral("desktop-entry")).toString();
     if (n.groupKey.isEmpty())
         n.groupKey = n.appName;
-    // Do Not Disturb: goes straight to Notification Center, except critical ones.
-    n.banner = !m_dnd || n.urgency == 2;
+    // A Focus (Do Not Disturb or a custom one): straight to Notification Center, except critical ones and its allowed apps
+    n.banner = !m_dnd || n.urgency == 2 || focusLetsThrough(m_focusAllowed, hints.value(QStringLiteral("desktop-entry")).toString(), appName);
     // Settings > Notifications > <app>: off = dropped (the id is still returned, as the spec requires); "None" = no
     // banner; "Alerts" = the banner stays; sound / Notification Center / previews per app
     bool soundAllowed = true;
