@@ -265,6 +265,14 @@ int WidgetsModel::add(const QString &kind, const QString &sizeIn, const QString 
     return w.uid;
 }
 
+void WidgetsModel::requestRemove(int uid)
+{
+    if (indexOf(uid) < 0)
+        return;
+    QTimer::singleShot(1000, this, [this, uid] { remove(uid); });
+    Q_EMIT removeRequested(uid);
+}
+
 bool WidgetsModel::remove(int uid)
 {
     const int i = indexOf(uid);

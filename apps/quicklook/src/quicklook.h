@@ -5,6 +5,7 @@
 #include <QDBusAbstractAdaptor>
 #include <QObject>
 #include <QQuickTextDocument>
+#include <QSize>
 #include <QStringList>
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
@@ -29,6 +30,9 @@ class QuickLook : public QObject
     Q_PROPERTY(QString iconName READ iconName NOTIFY currentChanged)
     Q_PROPERTY(QString appName READ appName NOTIFY currentChanged)
     Q_PROPERTY(QString text READ text NOTIFY currentChanged)
+    // an image's size in pixels as shown (EXIF rotation applied), read from its header: the panel opens at its final
+    // size instead of resizing once the picture has been decoded. Empty = unknown.
+    Q_PROPERTY(QSize imageSize READ imageSize NOTIFY currentChanged)
     Q_PROPERTY(bool truncated READ truncated NOTIFY currentChanged)
     Q_PROPERTY(bool hasPdf READ hasPdf CONSTANT)
     Q_PROPERTY(bool hasMultimedia READ hasMultimedia CONSTANT)
@@ -53,6 +57,7 @@ public:
     QString appName() const { return m_appName; }
     QString text() const { return m_text; }
     bool truncated() const { return m_truncated; }
+    QSize imageSize() const { return m_imageSize; }
     QStringList uris() const;
     QString currentUri() const { return m_info.url.toString(); }
     static bool hasPdf();
@@ -86,6 +91,7 @@ private:
     QString m_appName;
     QString m_text;
     bool m_truncated = false;
+    QSize m_imageSize;
     qint64 m_textLimit = 1 << 20;
 };
 

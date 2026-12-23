@@ -23,6 +23,7 @@
 #include "devinput.h"
 #include "hotcorners.h"
 #include "shellgestures.h"
+#include "sourcezoom.h"
 
 #include "shelf_tokens.h"
 
@@ -516,6 +517,10 @@ void ShelfGlassEffect::prePaintScreen(ScreenPrePaintData &data)
     m_drewThisFrame = false;
     if (DesktopReveal *r = desktopReveal())
         r->advance();
+    if (SourceZoom *z = sourceZoom(); z && z->animating()) {
+        z->advance();
+        data.mask |= PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS;
+    }
     if (m_cache) {
         ViewFrame &f = m_frames[data.view];
         f.previous.clear();
@@ -546,6 +551,13 @@ void ShelfGlassEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowP
             data.setTransformed();
             if (opacity < 1)
                 data.setTranslucent();
+        }
+    }
+    if (SourceZoom *z = sourceZoom()) {
+        SourceZoom::Paint p;
+        if (z->transform(w, &p)) {
+            data.setTransformed();
+            data.setTranslucent();
         }
     }
     effects->prePaintWindow(view, w, data); // the rest of the chain first: its masks and repaints count too
@@ -602,6 +614,8 @@ void ShelfGlassEffect::postPaintScreen()
         ++m_stats.frames;
     if (DesktopReveal *r = desktopReveal(); r && r->animating())
         effects->addRepaintFull();
+    if (SourceZoom *z = sourceZoom(); z && z->animating())
+        z->finishFrame();
     if (!m_legacyTiming)
         pollTimers();
     else
@@ -744,6 +758,7 @@ GlassDBus::GlassDBus(ShelfGlassEffect *effect)
     : QObject(effect)
     , m_effect(effect)
     , m_reveal(new DesktopReveal(this))
+    , m_zoom(new SourceZoom(this))
 {
     connect(m_reveal, &DesktopReveal::revealedChanged, this, &GlassDBus::DesktopRevealedChanged);
     // a shell that crashes mid-fade must not leave its scopes' glass invisible
@@ -770,6 +785,16 @@ void GlassDBus::SetSurfaceMotion(const QString &scope, double opacity, double sc
 DesktopReveal *ShelfGlassEffect::desktopReveal() const
 {
     return m_dbus ? m_dbus->m_reveal : nullptr;
+}
+
+SourceZoom *ShelfGlassEffect::sourceZoom() const
+{
+    return m_dbus ? m_dbus->m_zoom : nullptr;
+}
+
+void GlassDBus::SetZoomSource(const QString &app, int pid, double x, double y, double width, double height)
+{
+    m_zoom->setSource(app, pid, RectF(x, y, std::max(0.0, width), std::max(0.0, height)));
 }
 
 void ShelfGlassEffect::setSurfaceMotion(const QString &scope, const SurfaceMotion &m)
@@ -896,6 +921,15 @@ bool ShelfGlassEffect::paintWindow(const RenderTarget &renderTarget, const Rende
         if (r->transform(w, &offset, &opacity)) {
             data += offset;
             data.multiplyOpacity(opacity);
+        }
+    }
+    if (SourceZoom *z = sourceZoom()) {
+        SourceZoom::Paint p;
+        if (z->transform(w, &p)) {
+            data += p.offset;
+            data.setXScale(data.xScale() * p.scale);
+            data.setYScale(data.yScale() * p.scale);
+            data.multiplyOpacity(p.opacity);
         }
     }
     return effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
@@ -1069,7 +1103,8 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
             shapeRect = aboutOrigin(shapeRect.translated(-w->pos())).translated(w->pos());
         tiles.append(RectF{shapeRect.x() + data.xTranslation(), shapeRect.y() + data.yTranslation(),
                            shapeRect.width() * data.xScale(), shapeRect.height() * data.yScale()});
-        tileRadii.append(motionScale != 1.0 ? -motionScale - 1 : -1); // the window's border radius (times the zoom)
+        const qreal zoom = motionScale * data.xScale();
+        tileRadii.append(zoom != 1.0 ? -zoom - 1 : -1); // the window's border radius (times the zoom)
     }
 
     // Per tile: the blur-shape rects inside it, clipped to the repaint region, in device coords of the background.

@@ -18,6 +18,8 @@ FocusScope {
         { key: "kind", title: "Kind", x: Tokens.finderListInset + nameWidth + Tokens.finderListDateWidth + Tokens.finderListSizeWidth, w: Tokens.finderListKindWidth }
     ]
     function revealRow(row) { list.positionViewAtIndex(row, ListView.Contain) }
+    readonly property Flickable scroller: list
+    function iconItem(url) { const r = list.itemAtIndex(lv.model.indexOfUrl(url)); return r ? r.iconArt : null }
     onActiveFocusChanged: if (activeFocus) list.forceActiveFocus()
 
     // header
@@ -98,6 +100,7 @@ FocusScope {
             required property int depth
             readonly property bool selected: lv.browser.selection[url] === true
             readonly property bool editing: lv.browser.renaming === url
+            readonly property Item iconArt: icon
             opacity: lv.browser.panel && !isDir && !lv.browser.allows(name, mime, false) ? Tokens.filePanelDimmedOpacity : 1
             readonly property color ink: selected && lv.focused ? "white" : Tokens.labelPrimary
             readonly property color ink2: selected && lv.focused ? "white" : Tokens.labelSecondary

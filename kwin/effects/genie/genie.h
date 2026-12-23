@@ -11,9 +11,11 @@
 
 #include <effect/effectwindow.h>
 #include <effect/offscreeneffect.h>
-#include <effect/timeline.h>
 
 #include <QHash>
+
+#include <chrono>
+#include <optional>
 
 namespace KWin
 {
@@ -40,7 +42,18 @@ protected:
 private:
     struct Animation {
         EffectWindowVisibleRef visibleRef;
-        TimeLine timeLine;
+        EffectWindowDeletedRef deletedRef;   // closed on its way into the Dock: it still finishes the trip
+        // Progress 0 (open window) .. 1 (in the slot), on our own nanosecond clock. KWin's TimeLine counts whole
+        // milliseconds and drops the rest of every frame: at 200 Hz (5 ms) a vblank 30 us early counts as 4 ms, which
+        // stretched the 500 ms Genie to 555 ms (583 ms at 144 Hz).
+        double progress = 0;
+        int direction = 1;                   // 1 = into the Dock, -1 = out of it
+        std::chrono::nanoseconds duration{0};
+        std::optional<std::chrono::nanoseconds> last;       // presentation time of the last step
+        std::chrono::steady_clock::time_point lastPainted;  // watchdog: a window nobody paints never finishes
+        RectF bounds;                        // everything the flight can touch (window, slot)
+        bool done() const { return direction > 0 ? progress >= 1 : progress <= 0; }
+        void advance(std::chrono::nanoseconds presentation);
         // Latched when the animation starts: the Dock re-lays itself out (and re-sends every tile's rect) as soon as
         // the window's tile comes or goes, which would bend the funnel elsewhere mid-flight.
         shelf::genie::Rect slot;
@@ -50,6 +63,7 @@ private:
 
     void windowAdded(EffectWindow *w);
     void start(EffectWindow *w, bool minimize);
+    void windowClosed(EffectWindow *w);
     void stop(EffectWindow *w);
     // The Dock slot the window goes into and the screen edge the funnel points at. No tile: the bottom centre of the
     // window's screen.

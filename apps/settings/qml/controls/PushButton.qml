@@ -5,12 +5,14 @@ import ShelfKit
 Rectangle {
     id: b
     property string text
+    property bool prominent: false   // the default button: accent fill
     signal clicked()
     implicitWidth: label.implicitWidth + 2 * Tokens.settingsButtonPadding
     implicitHeight: Tokens.settingsButtonHeight
     width: implicitWidth; height: implicitHeight
     radius: Tokens.controlRadius
-    color: tap.pressed ? Qt.darker(Tokens.settingsControl, Tokens.settingsPressedDarken) : Tokens.settingsControl
+    readonly property color fill: prominent ? Tokens.accent : Tokens.settingsControl
+    color: tap.pressed ? Qt.darker(fill, Tokens.settingsPressedDarken) : fill
     opacity: enabled ? 1 : Tokens.settingsDisabledOpacity
     activeFocusOnTab: enabled
     Keys.onSpacePressed: b.clicked()
@@ -20,7 +22,7 @@ Rectangle {
         anchors.centerIn: parent
         text: b.text
         font: Tokens.bodyFont
-        color: Tokens.labelPrimary
+        color: b.prominent ? "white" : Tokens.labelPrimary
     }
     TapHandler { id: tap; enabled: b.enabled; onTapped: b.clicked() }
 }

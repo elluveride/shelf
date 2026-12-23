@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "genie.h"
 
+#include <core/output.h>
 #include <effect/effecthandler.h>
+#include <scene/scene.h>
 
 #include <KConfigGroup>
 
@@ -11,10 +13,22 @@ namespace G = shelf::genie;
 namespace KWin
 {
 
+// Two outputs repaint the same flight on their own clocks: time only ever moves forward.
+void ShelfGenieEffect::Animation::advance(std::chrono::nanoseconds presentation)
+{
+    lastPainted = std::chrono::steady_clock::now();
+    if (last && presentation <= *last)
+        return;
+    if (last && duration.count() > 0)
+        progress = std::clamp(progress + direction * double((presentation - *last).count()) / double(duration.count()), 0.0, 1.0);
+    last = presentation;
+}
+
 ShelfGenieEffect::ShelfGenieEffect()
 {
     reconfigure(ReconfigureAll);
     connect(effects, &EffectsHandler::windowAdded, this, &ShelfGenieEffect::windowAdded);
+    connect(effects, &EffectsHandler::windowClosed, this, &ShelfGenieEffect::windowClosed);
     connect(effects, &EffectsHandler::windowDeleted, this, [this](EffectWindow *w) {
         m_animations.remove(w);
     });
@@ -59,38 +73,70 @@ void ShelfGenieEffect::start(EffectWindow *w, bool minimize)
 {
     // shelf-glass minimises windows "instantly" (Mission Control, reveal) by claiming the full-screen role around
     // the state change, like KWin's own minimise effects expect.
-    if (effects->activeFullScreenEffect()) {
+    // A window on another Space isn't painted, so its flight would never advance or end.
+    if (effects->activeFullScreenEffect() || w->isDeleted() || !w->isOnCurrentDesktop() || !w->isOnCurrentActivity()) {
         stop(w);
         return;
     }
-    Animation &a = m_animations[w];
-    if (a.timeLine.running()) {
-        a.timeLine.toggleDirection();
+    if (auto it = m_animations.find(w); it != m_animations.end()) {
+        // Turn around where it is, back along the same funnel. (Before its first frame that is the very start, so a
+        // minimise undone at once shows nothing instead of jumping into the Dock and coming back out.)
+        it->direction = minimize ? 1 : -1;
     } else {
+        Animation &a = m_animations[w];
         target(w, a.slot, a.edge);
         a.visibleRef = EffectWindowVisibleRef(w, EffectWindow::PAINT_DISABLED_BY_MINIMIZE);
-        a.timeLine.setDirection(minimize ? TimeLine::Forward : TimeLine::Backward);
+        a.direction = minimize ? 1 : -1;
+        a.progress = minimize ? 0 : 1;
         const auto base = m_mode == Mode::Scale ? m_scaleDuration : m_duration;
         const bool slow = m_modifiers & Qt::ShiftModifier;
-        a.timeLine.setDuration(slow ? std::chrono::milliseconds(qint64(base.count() * m_slowMotion)) : base);
-        a.timeLine.setEasingCurve(QEasingCurve::Linear);   // the Dock plays the mesh at a constant rate
+        a.duration = std::chrono::milliseconds(slow ? qint64(base.count() * m_slowMotion) : base.count());
+        a.lastPainted = std::chrono::steady_clock::now();
+        a.bounds = w->expandedGeometry().united(RectF(a.slot.x, a.slot.y, a.slot.width, a.slot.height)).adjusted(-2, -2, 2, 2);
+        redirect(w);
     }
-    redirect(w);
-    effects->addRepaintFull();
+    // KWin's scale effect must not play its close zoom on top if the window is closed on the way into the Dock.
+    w->setData(WindowClosedGrabRole, minimize ? QVariant::fromValue(static_cast<void *>(this)) : QVariant());
+    effects->addRepaint(m_animations[w].bounds);
+}
+
+// Closed mid-flight: on the way into the Dock it finishes the trip (its last contents stay); on the way out the
+// flight ends and the normal close animation takes over.
+void ShelfGenieEffect::windowClosed(EffectWindow *w)
+{
+    const auto it = m_animations.find(w);
+    if (it == m_animations.end())
+        return;
+    if (it->direction > 0)
+        it->deletedRef = EffectWindowDeletedRef(w);
+    else
+        stop(w);
 }
 
 void ShelfGenieEffect::stop(EffectWindow *w)
 {
-    if (m_animations.contains(w)) {
-        unredirect(w);
-        m_animations.remove(w);
-        effects->addRepaintFull();
-    }
+    const auto it = m_animations.find(w);
+    if (it == m_animations.end())
+        return;
+    // Out of the hash first: dropping the last reference to a closed window deletes it (-> windowDeleted).
+    const Animation a = *it;
+    m_animations.erase(it);
+    unredirect(w);
+    if (!w->isDeleted())
+        w->setData(WindowClosedGrabRole, QVariant());
+    effects->addRepaint(a.bounds);
 }
 
 void ShelfGenieEffect::prePaintScreen(ScreenPrePaintData &data)
 {
-    data.mask |= PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS;
+    // Only on screens the flight touches: the mask makes KWin (and shelf-glass's backdrop cache) redo the whole screen.
+    const RectF screen = data.screen ? RectF(data.screen->geometry()) : RectF();
+    for (const Animation &a : std::as_const(m_animations)) {
+        if (screen.isEmpty() || a.bounds.intersects(screen)) {
+            data.mask |= PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS;
+            break;
+        }
+    }
     effects->prePaintScreen(data);
 }
 
@@ -98,7 +144,7 @@ void ShelfGenieEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowP
 {
     auto it = m_animations.find(w);
     if (it != m_animations.end()) {
-        it->timeLine.advance(view);
+        it->advance(view->nextPresentationTimestamp());
         data.setTransformed();
     }
     effects->prePaintWindow(view, w, data);
@@ -106,15 +152,18 @@ void ShelfGenieEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowP
 
 void ShelfGenieEffect::postPaintScreen()
 {
-    for (auto it = m_animations.begin(); it != m_animations.end();) {
-        if (it->timeLine.done()) {
-            unredirect(it.key());
-            it = m_animations.erase(it);
-        } else {
-            ++it;
-        }
+    const auto now = std::chrono::steady_clock::now();
+    QList<EffectWindow *> ended;
+    for (auto it = m_animations.cbegin(); it != m_animations.cend(); ++it) {
+        // also ends a flight nobody paints any more (its Space was left, its screen went away): it would hold the
+        // effect active, repainting forever
+        if (it->done() || !it.key()->isOnCurrentDesktop() || now - it->lastPainted > 1s)
+            ended.append(it.key());
+        else
+            effects->addRepaint(it->bounds);
     }
-    effects->addRepaintFull();
+    for (EffectWindow *w : std::as_const(ended))
+        stop(w);
     effects->postPaintScreen();
 }
 
@@ -206,7 +255,7 @@ void ShelfGenieEffect::applyGenie(EffectWindow *w, const Animation &a, WindowQua
     if (m.frame.width() < 1 || m.frame.height() < 1 || m.expanded.width() < 1 || m.expanded.height() < 1)
         return;
     const G::Rect win{m.frame.x(), m.frame.y(), m.frame.width(), m.frame.height()};
-    const std::vector<G::Row> rows = G::mesh(a.timeLine.value(), win, a.slot, a.edge);   // 0 = open window, 1 = in the slot
+    const std::vector<G::Row> rows = G::mesh(a.progress, win, a.slot, a.edge);   // 0 = open window, 1 = in the slot
     if (rows.size() < 2)
         return;
 
@@ -262,7 +311,7 @@ void ShelfGenieEffect::applyScale(EffectWindow *w, const Animation &a, WindowQua
     const double fit = std::min(icon.width / m.frame.width(), icon.height / m.frame.height());
     const double tw = m.frame.width() * fit, th = m.frame.height() * fit;
     const double tx = icon.x + (icon.width - tw) / 2, ty = icon.y + (icon.height - th) / 2;
-    const double t = 0.5 - 0.5 * std::cos(M_PI * a.timeLine.value());
+    const double t = 0.5 - 0.5 * std::cos(M_PI * a.progress);
     const double x = m.frame.x() + (tx - m.frame.x()) * t, y = m.frame.y() + (ty - m.frame.y()) * t;
     const double wd = m.frame.width() + (tw - m.frame.width()) * t, ht = m.frame.height() + (th - m.frame.height()) * t;
     WindowQuad q;

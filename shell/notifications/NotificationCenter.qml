@@ -17,6 +17,7 @@ Window {
     property url wallpaper
 
     Component.onCompleted: {
+        syncWidgets()
         LayerShell.configure(nc, "shelf-nc", ["top", "bottom", "left", "right"], 0, "overlay", "exclusive")
         visible = Qt.binding(() => ShellState.notificationCenterOpen || slideOut.running)
     }
@@ -66,6 +67,25 @@ Window {
         }
         return best
     }
+    // The widgets as a model that changes in place (uid = identity), so a card that stays keeps its delegate and the
+    // others can glide to their new places; ncWidgets() itself is a fresh list on every change.
+    ListModel { id: ncList }
+    function syncWidgets() {
+        const want = WidgetsModel.ncWidgets()
+        for (let i = ncList.count - 1; i >= 0; --i)
+            if (!want.some((w) => w.uid === ncList.get(i).wuid)) ncList.remove(i)
+        for (let i = 0; i < want.length; ++i) {
+            const w = want[i]
+            const row = { wuid: w.uid, wkind: w.kind, wsize: w.size, wconfig: JSON.stringify(w.config || {}) }
+            let at = i
+            while (at < ncList.count && ncList.get(at).wuid !== w.uid) ++at
+            if (at >= ncList.count) { ncList.insert(i, row); continue }
+            if (at !== i) ncList.move(at, i, 1)
+            const old = ncList.get(i)
+            if (old.wkind !== row.wkind || old.wsize !== row.wsize || old.wconfig !== row.wconfig) ncList.set(i, row)
+        }
+    }
+    Connections { target: WidgetsModel; function onChanged() { nc.syncWidgets() } }
     // Clear All (macOS): every group slides out to the right while the column closes up, then the model clears
     property real clearing: 0
     onClearingChanged: Qt.callLater(syncBlur)
@@ -165,23 +185,53 @@ Window {
             }
             Item { width: 1; height: 8 }
             // Widgets from WidgetsModel in NC order: smalls pair up, medium/large take the full 344 pt width.
+            // What stays glides to its new place when a widget is added, removed or reordered, and the room below
+            // follows (Edit Widgets moves up with it).
+            Item {
+                width: Tokens.bannerWidth
+                height: widgetFlow.height
+                Behavior on height { enabled: nc.visible && !slide.running; MotionAnimation { role: "panel" } }
             Flow {
                 id: widgetFlow
                 width: Tokens.bannerWidth
                 spacing: Tokens.widgetsGap
+                move: Transition { enabled: nc.visible && !slide.running; MotionAnimation { properties: "x,y"; role: "panel" } }
                 Repeater {
                     id: ncWidgetRep
-                    model: { WidgetsModel.revision; return WidgetsModel.ncWidgets() }
+                    model: ncList
                     WidgetCard {
                         id: ncCard
-                        required property var modelData
+                        required property int wuid
+                        required property string wkind
+                        required property string wsize
+                        required property string wconfig
                         required property int index
-                        kind: modelData.kind; size: modelData.size
-                        uid: modelData.uid; config: modelData.config || ({})
+                        kind: wkind; size: wsize
+                        uid: wuid; config: JSON.parse(wconfig)
+                        // removed / added: like the desktop's widgets (Desktop.qml)
+                        property real gone: 0
+                        property real appear: 1
+                        opacity: appear * (1 - gone)
+                        Component.onCompleted: if (nc.visible && WidgetsModel.editing && !Tokens.reduceMotion) { appear = 0; appearAnim.restart() }
+                        MotionAnimation { id: appearAnim; target: ncCard; property: "appear"; to: 1; role: "appear" }
+                        MotionAnimation { id: removeAnim; target: ncCard; property: "gone"; to: 1; role: "dismiss"; curve: "easeIn"
+                                          onFinished: WidgetsModel.remove(ncCard.wuid) }
                         z: reorderDrag.active ? 2 : 1
                         scale: reorderDrag.active ? Tokens.widgetsDragScale : 1
                         Behavior on scale { MotionAnimation { role: "popover"; curve: "easeOut" } }
-                        transform: Translate { id: reorderShift }
+                        transform: [
+                            Scale {
+                                origin.x: ncCard.width / 2; origin.y: ncCard.height / 2
+                                xScale: (Tokens.appearScaleFrom + (1 - Tokens.appearScaleFrom) * ncCard.appear) * (1 - 0.15 * ncCard.gone)
+                                yScale: xScale
+                            },
+                            Translate { id: reorderShift }
+                        ]
+                        ParallelAnimation {   // dropped: glides from the pointer into its (new) place
+                            id: settle
+                            MotionAnimation { target: reorderShift; property: "x"; to: 0; role: "panel" }
+                            MotionAnimation { target: reorderShift; property: "y"; to: 0; role: "panel" }
+                        }
                         DragHandler {
                             id: reorderDrag
                             target: null
@@ -189,10 +239,10 @@ Window {
                             grabPermissions: PointerHandler.CanTakeOverFromAnything
                             onActiveChanged: {
                                 nc.reordering = active
-                                if (active) return
+                                if (active) { settle.stop(); return }
                                 const to = nc.reorderTarget(ncCard, reorderShift.x, reorderShift.y)
-                                reorderShift.x = 0; reorderShift.y = 0
-                                if (to !== ncCard.index) WidgetsModel.reorder(ncCard.modelData.uid, to)
+                                settle.restart()
+                                if (to !== ncCard.index) WidgetsModel.reorder(ncCard.wuid, to)
                                 Qt.callLater(nc.syncBlur)
                             }
                             onTranslationChanged: if (active) { reorderShift.x = translation.x; reorderShift.y = translation.y }
@@ -202,19 +252,22 @@ Window {
                         // a wallpaper tint for where the card sits (NC opens at the right edge; position is static)
                         screenPos: Qt.point(nc.width - Tokens.bannerWidth - 17 + x, Tokens.menuBarHeight + 200 + y)
                         editing: WidgetsModel.editing
-                        onRemoveClicked: WidgetsModel.remove(modelData.uid)
+                        onRemoveClicked: removeAnimated()
+                        function removeAnimated() { if (Tokens.reduceMotion) WidgetsModel.remove(wuid); else if (!removeAnim.running) removeAnim.restart() }
+                        Connections { target: WidgetsModel; function onRemoveRequested(uid) { if (uid === ncCard.wuid) ncCard.removeAnimated() } }
                         TapHandler {
                             acceptedButtons: Qt.RightButton
                             onTapped: (pt) => {
                                 const p = parent.mapToItem(nc.contentItem, pt.position.x, pt.position.y)
                                 const at = ncCard.mapToItem(nc.contentItem, 0, 0)
-                                ShellState.openContextMenu(W.contextItems(modelData.uid, modelData.size,
-                                    WidgetsModel.sizesFor(modelData.kind), "nc", W.editName(WidgetsModel.kinds(), modelData.kind),
+                                ShellState.openContextMenu(W.contextItems(ncCard.wuid, ncCard.wsize,
+                                    WidgetsModel.sizesFor(ncCard.wkind), "nc", W.editName(WidgetsModel.kinds(), ncCard.wkind),
                                     Qt.point(at.x, at.y + Tokens.menuBarHeight)), p.x, p.y + Tokens.menuBarHeight, false, true)
                             }
                         }
                     }
                 }
+            }
             }
             Item {   // "Edit Widgets" capsule centred under the widgets (ref 09)
                 width: Tokens.bannerWidth

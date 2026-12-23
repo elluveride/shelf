@@ -353,8 +353,39 @@ Item {
         const urls = selectedUrls()
         if (urls.length === 0) return
         const mapped = activeModel.dragUris(urls).split("\r\n")
-        const cur = cursorUrl !== "" ? urls.indexOf(cursorUrl) : 0
-        FileOps.quickLook(mapped, Math.max(0, cur))
+        const cur = Math.max(0, cursorUrl !== "" ? urls.indexOf(cursorUrl) : 0)
+        const m = {}
+        for (let i = 0; i < mapped.length && i < urls.length; ++i) m[mapped[i]] = urls[i]
+        quickLooked = m
+        quickLookUrl = urls[cur]
+        sendZoomSource()
+        FileOps.quickLook(mapped, cur)
+    }
+    // The panel zooms out of the previewed item's icon and back into it: keep the compositor told where that is
+    // while the panel is up (its arrow keys, scrolling here; it follows window moves itself).
+    property var quickLooked: ({})        // uri handed to Quick Look -> item url
+    property string quickLookUrl: ""      // the item it shows ("" = not up, or not opened from this tab)
+    function sendZoomSource() {
+        if (quickLookUrl !== "") FileOps.quickLookFrom(iconRect(quickLookUrl))
+    }
+    function iconRect(url) {
+        const it = currentView && currentView.iconItem ? currentView.iconItem(url) : null
+        if (!it) return Qt.rect(0, 0, 0, 0)
+        const r = it.mapToItem(null, 0, 0, it.width, it.height)
+        const v = viewLoader.mapToItem(null, 0, 0, viewLoader.width, viewLoader.height)
+        const cx = r.x + r.width / 2, cy = r.y + r.height / 2
+        return cx > v.x && cx < v.x + v.width && cy > v.y && cy < v.y + v.height ? r : Qt.rect(0, 0, 0, 0)
+    }
+    Connections {
+        target: FileOps
+        enabled: browser.quickLookUrl !== ""
+        function onQuickLookMoved(uri) { const u = browser.quickLooked[uri]; if (u) { browser.quickLookUrl = u; browser.sendZoomSource() } }
+        function onQuickLookVisible(visible) { if (!visible) browser.quickLookUrl = "" }
+    }
+    Connections {
+        target: browser.quickLookUrl !== "" && browser.currentView ? browser.currentView.scroller : null
+        ignoreUnknownSignals: true
+        function onContentYChanged() { Qt.callLater(browser.sendZoomSource) }
     }
     function dropOnto(drop, dest) {
         if (!drop.hasUrls || dest === "") return

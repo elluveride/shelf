@@ -80,6 +80,9 @@ public:
     // reading order. Returns the new uid, or -1 (unknown kind, unsupported size, desktop full).
     Q_INVOKABLE int add(const QString &kind, const QString &size, const QString &place, int col = -1, int row = -1);
     Q_INVOKABLE bool remove(int uid);
+    // Remove Widget from a menu: the view showing it plays its removal (removeRequested) and then calls remove();
+    // if nothing does, it goes a second later anyway.
+    Q_INVOKABLE void requestRemove(int uid);
     // New size; on the desktop it keeps its cell if the bigger rect fits, else moves to the nearest free spot.
     Q_INVOKABLE bool resize(int uid, const QString &size);
     // Desktop: move to the nearest free spot to (col, row).
@@ -107,6 +110,7 @@ public:
 
 Q_SIGNALS:
     void editingChanged();
+    void removeRequested(int uid);
     void configuringChanged();
     void galleryCategoryChanged();
     void gridChanged();

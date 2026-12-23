@@ -2,6 +2,7 @@
 #include <QHash>
 #include <QObject>
 #include <QQmlEngine>
+#include <QStringList>
 #include <QTimer>
 #include <QUrl>
 
@@ -15,6 +16,9 @@ class FinderConfig : public QObject
     Q_PROPERTY(bool showPathBar READ showPathBar WRITE setShowPathBar NOTIFY changed)
     Q_PROPERTY(bool showStatusBar READ showStatusBar WRITE setShowStatusBar NOTIFY changed)
     Q_PROPERTY(bool showHidden READ showHidden WRITE setShowHidden NOTIFY changed)
+    // Go > Connect to Server: favourites and the last address connected to
+    Q_PROPERTY(QStringList servers READ servers NOTIFY changed)
+    Q_PROPERTY(QString lastServer READ lastServer WRITE setLastServer NOTIFY changed)
     Q_PROPERTY(QString defaultView READ defaultView WRITE setDefaultView NOTIFY changed)
 
 public:
@@ -37,6 +41,12 @@ public:
     void setShowHidden(bool v);
     void setDefaultView(const QString &v);
 
+    QStringList servers() const { return m_servers; }
+    Q_INVOKABLE void addServer(const QString &url);
+    Q_INVOKABLE void removeServer(const QString &url);
+    QString lastServer() const { return m_lastServer; }
+    void setLastServer(const QString &url);
+
     Q_INVOKABLE void save();   // flush now (also on destruction)
 
 Q_SIGNALS:
@@ -48,6 +58,8 @@ private:
     static QString key(const QUrl &url);
     QString m_file;
     QHash<QString, QString> m_views;
+    QStringList m_servers;
+    QString m_lastServer;
     bool m_pathBar = false;
     bool m_statusBar = false;
     bool m_hidden = false;

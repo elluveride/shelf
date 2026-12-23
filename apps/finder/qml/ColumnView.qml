@@ -70,6 +70,10 @@ FocusScope {
         const m = columnModel(activeColumn)
         if (m && m !== activeModel) activeModel = m
     }
+    function iconItem(url) {
+        const it = strip.itemAtIndex(activeColumn)
+        return it ? it.iconItem(url) : null
+    }
     function revealRow(row) {
         const it = strip.itemAtIndex(activeColumn)
         if (it) it.reveal(row)
@@ -114,6 +118,7 @@ FocusScope {
             width: Tokens.finderColumnWidth + 1
             height: strip.height
             function reveal(row) { rows.positionViewAtIndex(row, ListView.Contain) }
+            function iconItem(url) { const r = rows.itemAtIndex(fm.indexOfUrl(url)); return r ? r.iconArt : null }
 
             FolderModel {
                 id: fm
@@ -154,6 +159,7 @@ FocusScope {
                     readonly property bool selected: (column.index === cv.activeColumn && cv.browser.selection[url] === true) || inPath
                     readonly property bool strong: selected && cv.focused && (column.index === cv.activeColumn || (inPath && column.index === cv.activeColumn - 1 && Object.keys(cv.browser.selection).length === 0))
                     readonly property bool editing: cv.browser.renaming === url
+                    readonly property Item iconArt: ic
                     opacity: cv.browser.panel && !isDir && !cv.browser.allows(name, mime, false) ? Tokens.filePanelDimmedOpacity : 1
                     width: rows.width; height: Tokens.finderColumnRowHeight
                     Rectangle {

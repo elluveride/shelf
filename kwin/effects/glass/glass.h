@@ -33,6 +33,7 @@ class BackgroundEffectItem;
 class DesktopReveal;
 class GLRenderTimeQuery;
 class ShelfGlassEffect;
+class SourceZoom;
 class SurfaceInterface;
 
 struct GlassRenderData
@@ -95,6 +96,9 @@ public Q_SLOTS:
     QString Stats();
     void ResetStats();
     void SetDesktopRevealed(bool revealed);
+    // The next window of `app` (desktop file name) zooms out of this rect of the caller's window (frame coordinates;
+    // pid = the caller's) and closes back into it: Finder's icon -> Quick Look (sourcezoom.h). Empty rect: it fades.
+    void SetZoomSource(const QString &app, int pid, double x, double y, double width, double height);
     // Open/close motion of a Shelf surface's glass (the compositor draws the blur, so QML opacity/scale can't reach
     // it): every surface with layer-shell namespace `scope` gets its glass drawn at `opacity` (0..1) and scaled by
     // `scale` around (originX, originY) in surface coordinates (negative: the centre of its glass region), so the
@@ -117,6 +121,7 @@ private:
     friend class ShelfGlassEffect;
     ShelfGlassEffect *m_effect;
     DesktopReveal *m_reveal;
+    SourceZoom *m_zoom;
     QDBusServiceWatcher *m_motionClients = nullptr;
     int m_quality = 2;
 };
@@ -163,6 +168,7 @@ public:
     void setSurfaceMotion(const QString &scope, const SurfaceMotion &m);
     void clearSurfaceMotion();
     DesktopReveal *desktopReveal() const;
+    SourceZoom *sourceZoom() const;
     void setMinimizedInstantly(const QStringList &uuids, bool minimized);
 
 private Q_SLOTS:

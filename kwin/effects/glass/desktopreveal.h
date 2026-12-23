@@ -52,6 +52,7 @@ public:
     // windows the reveal hides: app toplevels and their dialogs; never layer surfaces (any client's), docks,
     // desktops, notifications, OSDs, popups, input methods or the lock screen
     static bool hides(const Window *w);
+    static bool reduceMotion();   // the shell's setting (shell.conf Accessibility), read on every call
 
     // painting (called by ShelfGlassEffect every frame)
     bool animating() const { return m_animating; }

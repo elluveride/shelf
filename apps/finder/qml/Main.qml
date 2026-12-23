@@ -180,7 +180,8 @@ QtObject {
                 it("Applications", "go:applications:/", "\u21E7\u2318A"),
                 it("Trash", "go:trash:/"),
                 sep,
-                it("Go to Folder\u2026", "goTo", "\u21E7\u2318G") ] },
+                it("Go to Folder\u2026", "goTo", "\u21E7\u2318G"),
+                it("Connect to Server\u2026", "connect", "\u2318K") ] },
             { text: "Window", children: [
                 it("Minimize", "minimize", "\u2318M"),
                 it("Zoom", "zoom"),

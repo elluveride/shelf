@@ -1,5 +1,6 @@
 #include "finderutil.h"
 
+#include <QHash>
 #include <QCollator>
 #include <QDir>
 #include <QFileInfo>
@@ -120,6 +121,35 @@ QUrl resolveGoTo(const QString &text, const QUrl &cwd, const QString &home)
     }
     QString clean = QDir::cleanPath(t);
     return QUrl::fromLocalFile(clean);
+}
+
+QUrl serverUrl(const QString &text)
+{
+    QString t = text.trimmed();
+    if (t.isEmpty() || t.contains(u' ') || t.startsWith(u'/') || t.startsWith(u'~'))
+        return {};
+    t.replace(u'\\', u'/');
+    if (t.startsWith(QStringLiteral("//")))
+        t = t.mid(2);
+    if (!t.contains(QStringLiteral("://")))
+        t.prepend(QStringLiteral("smb://"));
+    QUrl u(t, QUrl::StrictMode);
+    static const QHash<QString, QString> schemes{
+        {QStringLiteral("smb"), QStringLiteral("smb")},       {QStringLiteral("cifs"), QStringLiteral("smb")},
+        {QStringLiteral("sftp"), QStringLiteral("sftp")},     {QStringLiteral("ssh"), QStringLiteral("sftp")},
+        {QStringLiteral("ftp"), QStringLiteral("ftp")},       {QStringLiteral("ftps"), QStringLiteral("ftps")},
+        {QStringLiteral("nfs"), QStringLiteral("nfs")},       {QStringLiteral("webdav"), QStringLiteral("webdav")},
+        {QStringLiteral("webdavs"), QStringLiteral("webdavs")}, {QStringLiteral("http"), QStringLiteral("webdav")},
+        {QStringLiteral("https"), QStringLiteral("webdavs")},
+    };
+    const QString scheme = schemes.value(u.scheme());
+    if (!u.isValid() || u.host().isEmpty() || scheme.isEmpty())
+        return {};
+    u.setScheme(scheme);
+    u.setPassword(QString());
+    if (u.path().isEmpty())
+        u.setPath(QStringLiteral("/"));
+    return u;
 }
 
 QString displayName(const QUrl &url, const QString &home)

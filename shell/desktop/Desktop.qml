@@ -117,6 +117,7 @@ Window {
             MotionAnimation { id: appearAnim; target: d; property: "appear"; to: 1; role: "appear"; curve: "spring" }
             MotionAnimation { id: removeAnim; target: d; property: "gone"; to: 1; role: "dismiss"; curve: "easeIn"
                               onFinished: WidgetsModel.remove(d.uid) }
+            Connections { target: WidgetsModel; function onRemoveRequested(uid) { if (uid === d.uid && d.visible) d.removeAnimated() } }
             function removeAnimated() { if (Tokens.reduceMotion) WidgetsModel.remove(d.uid); else removeAnim.restart() }
             WidgetCard {
                 id: card
