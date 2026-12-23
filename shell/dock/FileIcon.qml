@@ -29,30 +29,36 @@ Item {
         retainWhileLoading: true
         cache: false
     }
-    Item {
-        id: mask
-        visible: false
-        layer.enabled: true
-        width: thumb.width; height: thumb.height
-        Rectangle {
-            anchors.centerIn: parent
-            width: thumb.paintedWidth; height: thumb.paintedHeight
-            radius: fi.radius
-            color: "black"
+    Loader {   // the mask and the shadow are offscreen layers: only for a thumbnail that is there
+        active: fi.showThumb
+        anchors.fill: parent
+        sourceComponent: masked
+    }
+    Component { id: masked; Item {
+        Item {
+            id: mask
+            visible: false
+            layer.enabled: true
+            width: thumb.width; height: thumb.height
+            Rectangle {
+                anchors.centerIn: parent
+                width: thumb.paintedWidth; height: thumb.paintedHeight
+                radius: fi.radius
+                color: "black"
+            }
         }
-    }
-    MultiEffect {
-        visible: fi.showThumb
-        anchors.centerIn: parent
-        width: thumb.width; height: thumb.height
-        source: thumb
-        maskEnabled: true
-        maskSource: mask
-        shadowEnabled: true
-        shadowOpacity: 0.35
-        shadowBlur: 0.4
-        shadowVerticalOffset: 1
-    }
+        MultiEffect {
+            anchors.centerIn: parent
+            width: thumb.width; height: thumb.height
+            source: thumb
+            maskEnabled: true
+            maskSource: mask
+            shadowEnabled: true
+            shadowOpacity: 0.35
+            shadowBlur: 0.4
+            shadowVerticalOffset: 1
+        }
+    } }
     Rectangle {   // the light rim
         visible: fi.showThumb
         anchors.centerIn: parent

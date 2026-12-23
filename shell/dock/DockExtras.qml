@@ -16,12 +16,13 @@ Item {
     readonly property real progress: isApp && LauncherEntries.revision >= 0 ? LauncherEntries.progress(appId) : -1
     width: size; height: size
 
-    Rectangle {
-        visible: ex.badge !== ""
+    // Built only for an app that has one: Qt lays out hidden texts too, and each font face costs every Dock ~3 MB
+    Loader { active: ex.badge !== ""; sourceComponent: badgePill }
+    Component { id: badgePill; Rectangle {
         height: Math.round(ex.size * Tokens.dockBadgeSize)
         width: Math.max(height, label.implicitWidth + height * 0.55)
         radius: height / 2
-        x: parent.width - width + ex.size * Tokens.dockBadgeOverhang
+        x: ex.width - width + ex.size * Tokens.dockBadgeOverhang
         y: -ex.size * Tokens.dockBadgeOverhang
         color: Tokens.dockBadge
         Text {
@@ -33,7 +34,7 @@ Item {
             font.pixelSize: Math.max(8, Math.round(ex.size * Tokens.dockBadgeText))
             font.weight: Font.Medium
         }
-    }
+    } }
     Rectangle {
         visible: ex.progress >= 0
         width: Math.round(ex.size * Tokens.dockProgressWidth); height: Math.max(4, Math.round(ex.size * Tokens.dockProgressHeight))

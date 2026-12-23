@@ -31,7 +31,7 @@ dbus-run-session -- bash -c '
     --output-count 2 --socket perf > "$OUT/kwin.log" 2>&1 & KP=$!
   for i in $(seq 100); do [ -S "$XDG_RUNTIME_DIR/perf" ] && break; sleep 0.1; done; sleep 2
   export WAYLAND_DISPLAY=perf QT_QPA_PLATFORM=wayland
-  env QT_FORCE_STDERR_LOGGING=1 SHELF_FRAME_PROBE="$OUT/frames.log" ${PERF_SHELL_ENV:-} "$PREFIX/bin/shelf-shell" --dark > "$OUT/shell.log" 2>&1 & SP=$!
+  env QT_FORCE_STDERR_LOGGING=1 ${PERF_SHELL_ENV:-} "$PREFIX/bin/shelf-shell" --dark > "$OUT/shell.log" 2>&1 & SP=$!
   python3 "$SRC/tools/dev/shell-perf.py" $SP "$OUT" "$@"; RC=$?
   kill $SP 2>/dev/null; sleep 1; kill $KP 2>/dev/null; exit $RC
 ' "$OUT" "$SRC" "$PREFIX" "$@"

@@ -215,9 +215,15 @@ Item {
         color: Tokens.dark ? Qt.rgba(0.16, 0.16, 0.17, 0.92) : Qt.rgba(0.97, 0.97, 0.97, 0.92)
         border.width: 1
         border.color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.10)
-        Text { id: name; anchors.centerIn: parent; text: it.window ? (it.window.title || it.app.name) : it.app.name
-               font: Tokens.bodyFont; color: Tokens.labelPrimary; elide: Text.ElideRight
-               width: Math.min(implicitWidth, 320) }
+        Loader {   // no text (and its font, per Dock) until a name shows
+            id: name
+            anchors.centerIn: parent
+            active: bubble.visible
+            onLoaded: bubble.place()
+            sourceComponent: Text { text: it.window ? (it.window.title || it.app.name) : it.app.name
+                                    font: Tokens.bodyFont; color: Tokens.labelPrimary; elide: Text.ElideRight
+                                    width: Math.min(implicitWidth, 320) }
+        }
     }
 
     MouseArea {

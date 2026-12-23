@@ -20,16 +20,15 @@ Window {
                              { right: 16, bottom: Tokens.dockIconSize + 2 * Tokens.dockPadding + Tokens.dockBottomMargin + 16 })
         visible = Qt.binding(() => th.shown)
     }
+    function present(f) {   // Main.qml, on Screenshots.captured
+        file = f
+        shown = true
+        slideIn.restart()
+        hide.restart()
+        ShellState.playSound("screenshot")
+    }
     Connections {
         target: Screenshots
-        function onCaptured(f) {
-            th.file = f
-            th.shown = true
-            slideIn.restart()
-            hide.restart()
-            ShellState.playSound("screenshot")
-        }
-        function onFailed(reason) { console.warn("screenshot failed:", reason) }
         function onAboutToCapture() { th.shown = false }
     }
     Timer { id: hide; interval: 5000; onTriggered: th.shown = false }

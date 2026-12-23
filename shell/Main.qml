@@ -110,7 +110,11 @@ QtObject {
         target: ShellSettings
         function onChanged() { shell.downloads.reloadOptions() }
     }
-    property StackPopup stackPopup: StackPopup { screen: shell.mainScreen; stacks: ({ downloads: shell.downloads }) }
+    property OnDemand stackPopup: OnDemand {
+        id: stackHost
+        wanted: ShellState.openStack !== ""
+        StackPopup { live: stackHost.live; screen: shell.mainScreen; stacks: ({ downloads: shell.downloads }) }
+    }
     property Connections stackActions: Connections {
         target: ShellState
         function onStackAction(id, key, value) {
@@ -128,19 +132,37 @@ QtObject {
     property ControlCenter controlCenter: ControlCenter { screen: shell.mainScreen }
     property Banners banners: Banners { screen: shell.mainScreen }
     property NotificationCenter notificationCenter: NotificationCenter { screen: shell.mainScreen; wallpaper: shell.wallpaper }
-    property WidgetGallery widgetGallery: WidgetGallery { screen: shell.mainScreen }
-    property WidgetEditor widgetEditor: WidgetEditor { screen: shell.mainScreen }
+    property OnDemand widgetGallery: OnDemand { wanted: WidgetsModel.editing; WidgetGallery { screen: shell.mainScreen } }
+    property OnDemand widgetEditor: OnDemand { wanted: WidgetsModel.configuring >= 0; WidgetEditor { screen: shell.mainScreen } }
     property Hud hud: Hud { screen: shell.mainScreen; menuBars: shell.menuBars }
     property Switcher switcher: Switcher { screen: shell.mainScreen }
-    property AppsView appsView: AppsView { screen: shell.mainScreen }
-    property SessionDialog sessionDialog: SessionDialog { screen: shell.mainScreen }
-    property ForceQuit forceQuit: ForceQuit { screen: shell.mainScreen }
-    property AboutPanel aboutPanel: AboutPanel { screen: shell.mainScreen }
+    property OnDemand appsView: OnDemand {
+        id: appsHost
+        wanted: ShellState.appsOpen || ShellState.appsTracking
+        AppsView { live: appsHost.live; screen: shell.mainScreen }
+    }
+    property OnDemand sessionDialog: OnDemand {
+        id: sessionHost
+        wanted: ShellState.confirmSession !== ""
+        SessionDialog { live: sessionHost.live; screen: shell.mainScreen }
+    }
+    property OnDemand forceQuit: OnDemand { ForceQuit { screen: shell.mainScreen } }
+    property Connections forceQuitRequests: Connections {
+        target: ShellState
+        function onForceQuitRequested() { shell.forceQuit.need().show_() }
+    }
+    property OnDemand aboutPanel: OnDemand { AboutPanel { screen: shell.mainScreen } }
+    property Connections aboutRequests: Connections {
+        target: AppInfo
+        function onShown() { shell.aboutPanel.need().present() }
+    }
     // one per screen: with a selector on the main screen only, a drag on the other display clicked through to the
     // desktop, took the keyboard with it, and Esc no longer cancelled
-    property Instantiator regionSelectors: Instantiator {
+    property OnDemand regionSelectors: OnDemand {
+        id: selectorHost
+        wanted: Screenshots.selecting
         model: ScreenModel
-        delegate: RegionSelector { required property string screenName; screen: shell.screenNamed(screenName) }
+        delegate: RegionSelector { required property string screenName; live: selectorHost.live; screen: shell.screenNamed(screenName) }
     }
     // typing goes on in the front window after Cmd+Shift+4 (KWin leaves no window active when the selectors unmap)
     property Timer refocusTimer: Timer { interval: 50; onTriggered: WindowTracker.refocusActive() }
@@ -148,7 +170,12 @@ QtObject {
         target: Screenshots
         function onSelectingChanged() { if (!Screenshots.selecting) shell.refocusTimer.restart() }
     }
-    property Thumbnail screenshotThumb: Thumbnail { screen: shell.mainScreen }
+    property OnDemand screenshotThumb: OnDemand { Thumbnail { screen: shell.mainScreen } }
+    property Connections screenshotResults: Connections {
+        target: Screenshots
+        function onCaptured(f) { shell.screenshotThumb.need().present(f) }
+        function onFailed(reason) { console.warn("screenshot failed:", reason) }
+    }
     property Connections screenshotKeys: Connections {
         target: ShellState
         function onScreenshotRequested(kind) {
@@ -180,21 +207,33 @@ QtObject {
         target: Jarvis
         function onVoiceAsked() { if (!ShellState.spotlightOpen) ShellState.ShowSpotlight("") }
     }
-    property VoicePill voicePill: VoicePill { screen: shell.mainScreen }
-    property WritePanel writePanel: WritePanel { screen: shell.mainScreen }
+    property OnDemand voicePill: OnDemand {
+        id: voiceHost
+        wanted: Jarvis.voiceState !== "idle"
+        VoicePill { live: voiceHost.live; screen: shell.mainScreen }
+    }
+    property OnDemand writePanel: OnDemand {
+        id: writeHost
+        wanted: Jarvis.writeOpen
+        WritePanel { live: writeHost.live; screen: shell.mainScreen }
+    }
 
     // Media keys: 16 steps like macOS; the HUD shows the new value.
     property Connections keys: Connections {
         target: ShellState
         function onMediaKey(key) {
             const step = 1 / Tokens.hudSteps
-            if (key === "volume-up") SystemStatus.setVolume(SystemStatus.volume + step)
-            else if (key === "volume-down") SystemStatus.setVolume(SystemStatus.volume - step)
-            else if (key === "volume-mute") SystemStatus.setVolume(SystemStatus.volume > 0 ? 0 : 0.5)
-            else if (key === "brightness-up") SystemStatus.setBrightness(SystemStatus.brightness + step)
+            if (key === "volume-up") return SystemStatus.stepVolume(step)   // the HUD follows in onVolumeStepped
+            if (key === "volume-down") return SystemStatus.stepVolume(-step)
+            if (key === "volume-mute") return SystemStatus.stepVolume(0)
+            if (key === "brightness-up") SystemStatus.setBrightness(SystemStatus.brightness + step)
             else if (key === "brightness-down") SystemStatus.setBrightness(SystemStatus.brightness - step)
-            const vol = key.startsWith("volume")
-            ShellState.ShowHud(vol ? "volume" : "brightness", vol ? SystemStatus.volume : SystemStatus.brightness)
+            ShellState.ShowHud("brightness", SystemStatus.brightness)
         }
+        function onControlCenterOpenChanged() { SystemStatus.setWatched(ShellState.controlCenterOpen) }
+    }
+    property Connections volumeKeys: Connections {
+        target: SystemStatus
+        function onVolumeStepped() { ShellState.ShowHud("volume", SystemStatus.volume) }
     }
 }

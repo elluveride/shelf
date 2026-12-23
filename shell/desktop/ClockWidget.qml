@@ -1,5 +1,7 @@
 import QtQuick
+import QtQuick.Window
 import ShelfKit
+import ShelfShell
 
 // Clock widget: an analog face showing local time. medium adds the time zone, digital time and date.
 Item {
@@ -11,7 +13,7 @@ Item {
     readonly property color faceColor: look.dimmed ? Tokens.widgetDimRingTrack : Tokens.widgetClockFace
     readonly property color handColor: look.dimmed ? look.ink : Tokens.widgetClockInk
     readonly property color secondColor: look.dimmed ? look.ink : Tokens.widgetClockSecond
-    Timer { interval: 1000; running: true; repeat: true; triggeredOnStart: true; onTriggered: clk.now = new Date() }
+    Timer { interval: 1000; running: clk.Window.visibility !== Window.Hidden; repeat: true; triggeredOnStart: true; onTriggered: clk.now = new Date() }
 
     Item {
         id: face
@@ -74,12 +76,12 @@ Item {
         visible: clk.size === "medium"
         anchors { left: face.right; leftMargin: Tokens.widgetsPadding; right: parent.right; verticalCenter: parent.verticalCenter }
         spacing: 2
-        Text { text: Qt.formatDateTime(clk.now, "t") || "Local"; font: Tokens.headlineStyleFont; color: clk.look.ink }
+        Text { text: Qt.formatDateTime(MinuteClock.now, "t") || "Local"; font: Tokens.headlineStyleFont; color: clk.look.ink }
         Text {
-            text: Qt.formatTime(clk.now, Qt.locale().timeFormat(Locale.ShortFormat))
+            text: Qt.formatTime(MinuteClock.now, Qt.locale().timeFormat(Locale.ShortFormat))
             font: Tokens.widgetBigNumberFont
             color: clk.look.ink
         }
-        Text { text: Qt.formatDate(clk.now, "dddd, MMMM d"); font: Tokens.caption1StyleEmphasizedFont; color: clk.look.inkSecondary }
+        Text { text: Qt.formatDate(MinuteClock.now, "dddd, MMMM d"); font: Tokens.caption1StyleEmphasizedFont; color: clk.look.inkSecondary }
     }
 }

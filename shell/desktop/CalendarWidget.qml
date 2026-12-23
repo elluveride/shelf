@@ -8,8 +8,7 @@ Item {
     id: cal
     property string size: "small"
     property QtObject look   // WidgetCard's colours
-    property date today: new Date()
-    Timer { interval: 60000; running: true; repeat: true; onTriggered: cal.today = new Date() }
+    readonly property date today: MinuteClock.now
     readonly property var cells: {
         const y = today.getFullYear(), m = today.getMonth()
         const first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate()

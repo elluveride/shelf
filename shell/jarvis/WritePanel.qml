@@ -9,6 +9,7 @@ import ShelfShell
 // copies it back to the clipboard. Spotlight's glass and white ink; Esc or a click outside closes it.
 Window {
     id: wp
+    property bool live: true   // OnDemand: complete and allowed to open
     width: screen ? screen.width : 1440
     height: screen ? screen.height : 900
     color: "transparent"
@@ -26,7 +27,7 @@ Window {
         id: motion
         window: wp
         target: stage
-        open: Jarvis.writeOpen
+        open: wp.live && Jarvis.writeOpen
         origin: Qt.point(panel.x + panel.width / 2, panel.y)
     }
     Component.onCompleted: {

@@ -19,11 +19,7 @@ Window {
     property bool confirming: false
 
     Component.onCompleted: LayerShell.configure(fq, "shelf-session", ["top", "bottom", "left", "right"], -1, "overlay", "exclusive")
-    Connections {
-        target: ShellState
-        function onForceQuitRequested() { fq.show_() }
-    }
-    function show_() {
+    function show_() {   // Main.qml, on ShellState.forceQuitRequested
         ShellState.CloseAll()
         const out = []
         for (const id of WindowTracker.appsByRecency) {

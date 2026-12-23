@@ -43,6 +43,7 @@
 #include "backend/widgets.h"
 #include "backend/windowthumbs.h"
 #include "backend/statusitems.h"
+#include "backend/surfacememory.h"
 #include "providers.h"
 
 using namespace Qt::StringLiterals;
@@ -54,7 +55,10 @@ namespace {
 class LayerConfigurator : public QObject
 {
     Q_OBJECT
+    // how long a closed panel stays ready before it is taken down (OnDemand.qml, SurfaceMemory)
+    Q_PROPERTY(int panelKeepMs READ panelKeepMs CONSTANT)
 public:
+    int panelKeepMs() const { return SurfaceMemory::keepMs; }
     explicit LayerConfigurator(bool windowed, QObject *parent = nullptr)
         : QObject(parent), m_windowed(windowed)
     {
@@ -71,6 +75,8 @@ public:
     Q_INVOKABLE void configure(QQuickWindow *w, const QString &scope, const QStringList &edges, int exclusiveZone,
                                const QString &layer, const QString &keyboard, const QVariantMap &margins = {})
     {
+        if (w)
+            m_memory.watch(w);
         if (!w || m_windowed)
             return; // --windowed: plain toplevels for development under any compositor
         auto *lw = LayerShellQt::Window::get(w);
@@ -240,6 +246,7 @@ private:
     QHash<QQuickWindow *, QElapsedTimer> m_lastSwap;
 
     bool m_windowed;
+    SurfaceMemory m_memory;
     QList<QPointer<QQuickWindow>> m_windows;   // every configured surface, for screenRemoved
     QHash<QString, QList<qreal>> m_lastMotion; // per scope: last SetSurfaceMotion sent
 };
@@ -406,6 +413,7 @@ int main(int argc, char *argv[])
 {
     QElapsedTimer startup;
     startup.start();
+    SurfaceMemory::configureProcess();
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(u"shelf-shell"_s);
     QGuiApplication::setOrganizationDomain(u"shelf.org"_s);

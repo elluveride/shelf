@@ -49,13 +49,15 @@ Item {
             PathLine { x: doc.x0 + doc.w - doc.fold; y: doc.y0 }
         }
     }
-    Text {
-        visible: doc.ext !== "" && doc.size >= 24
+    Loader {
+        active: doc.visible && doc.ext !== "" && doc.size >= 24
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: doc.y0 + doc.h * 0.12 }
-        text: doc.ext
-        font.family: Tokens.fontFamilyText
-        font.pixelSize: Math.max(6, doc.size * 0.13)
-        font.weight: Font.DemiBold
-        color: "#8e8e93"
+        sourceComponent: Text {
+            text: doc.ext
+            font.family: Tokens.fontFamilyText
+            font.pixelSize: Math.max(6, doc.size * 0.13)
+            font.weight: Font.DemiBold
+            color: "#8e8e93"
+        }
     }
 }

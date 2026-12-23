@@ -648,15 +648,14 @@ Window {
         opacity: dock.removeArmed ? 0.6 : 1
         z: 100
     }
-    Rectangle {
-        visible: dock.removeArmed
+    Loader { z: 101; active: dock.removeArmed; sourceComponent: removeLabel }
+    Component { id: removeLabel; Rectangle {
         x: ghost.x + (ghost.width - width) / 2
         y: ghost.y - height - 6
         width: rm.implicitWidth + 16; height: 22; radius: 6
         color: Qt.rgba(0.12, 0.12, 0.13, 0.85)
-        z: 101
         Text { id: rm; anchors.centerIn: parent; text: "Remove"; color: "white"; font: Tokens.bodyFont }
-    }
+    } }
     // the "poof": a few puffs expanding and fading where the icon was dropped
     Item {
         id: puff

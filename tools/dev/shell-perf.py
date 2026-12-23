@@ -131,10 +131,18 @@ def main():
         except GLib.Error:
             time.sleep(0.1)
     watch_windows()
+    if "mem" in MODES:   # just the fresh desktop, for quick A/B runs
+        spin(15)
+        res["fresh"] = memory()
     if "idle" in MODES:
         spin(25)
         res["fresh"] = memory()
         res["idle"] = wakeups(IDLE_S)
+    if "prof" in MODES:   # with a sampling profiler preloaded (PERF_SHELL_ENV): dump fresh, after idling, after every panel
+        spin(20); os.kill(PID, 12); spin(3); spin(IDLE_S); os.kill(PID, 12); spin(3)
+        for w in PANELS:
+            open_panel(w)
+        os.kill(PID, 12); spin(3)
     if "idle" in MODES or "open" in MODES:
         first = {w: open_panel(w) for w in PANELS}
         spin(2)

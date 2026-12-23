@@ -9,6 +9,7 @@ import ShelfShell
 // 7-column grid. Opening a category turns it into a token in the pill; typing filters into the same grid.
 Window {
     id: av
+    property bool live: true   // OnDemand: complete and allowed to open
     width: screen ? screen.width : 1440
     height: screen ? screen.height : 900
     color: "transparent"
@@ -61,11 +62,11 @@ Window {
         id: motion
         window: av
         target: content
-        open: ShellState.appsOpen
+        open: av.live && ShellState.appsOpen
         inRole: "panel"
         scaleFrom: Tokens.reduceMotion ? 1 : 0.98
         origin: Qt.point(av.width / 2, av.blockTop)
-        tracking: ShellState.appsTracking          // thumb + three fingers pinch, 1:1 (IDEA.md 5.11)
+        tracking: av.live && ShellState.appsTracking          // thumb + three fingers pinch, 1:1 (IDEA.md 5.11)
         trackProgress: ShellState.appsProgress
         onOpenChanged: if (open) av.opened()
     }

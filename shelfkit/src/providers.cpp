@@ -2,6 +2,7 @@
 #include "assetpaths.h"
 #include "shelf_tokens.h"
 
+#include <QCache>
 #include <QFile>
 #include <QFileInfo>
 #include <QIcon>
@@ -277,16 +278,17 @@ QImage AppIconProvider::requestImage(const QString &id, QSize *size, const QSize
     const QString name = parseId(id, &q);
     // Decoded icons are cached per name+size: the Dock, switcher, Spotlight and Apps view ask for the same ones.
     static QMutex mutex;
-    static QHash<QString, QImage> cache;
+    // 16 MB is every app at the Apps view's size; without a limit each size of each icon ever shown stayed for good.
+    static QCache<QString, QImage> cache(16 * 1024);   // cost: KB
     const bool dark = q.queryItemValue(QStringLiteral("dark")) == u"1";
     const bool full = q.queryItemValue(QStringLiteral("full")) == u"1";
     const QString key = name + u'@' + QString::number(out.width()) + (dark ? u"d" : u"") + (full ? u"f" : u"");
     {
         QMutexLocker lock(&mutex);
-        if (auto it = cache.constFind(key); it != cache.constEnd()) {
+        if (const QImage *hit = cache.object(key)) {
             if (size)
-                *size = it->size();
-            return *it;
+                *size = hit->size();
+            return *hit;
         }
     }
     AssetPaths paths;
@@ -322,7 +324,7 @@ QImage AppIconProvider::requestImage(const QString &id, QSize *size, const QSize
         img = img.scaled(out, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     {
         QMutexLocker lock(&mutex);
-        cache.insert(key, img);
+        cache.insert(key, new QImage(img), std::max<qsizetype>(1, img.sizeInBytes() / 1024));
     }
     if (size)
         *size = img.size();

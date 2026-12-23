@@ -43,8 +43,10 @@ qt_add_qml_module(shelf-shell
         backend/statusitems.h backend/statusitems.cpp
         backend/launcherentries.h backend/launcherentries.cpp
         backend/desktopfiles.h backend/desktopfiles.cpp
+        backend/surfacememory.h backend/surfacememory.cpp
+        backend/minuteclock.h backend/minuteclock.cpp
     QML_FILES
-        Main.qml PanelMotion.qml HoverIntent.qml
+        Main.qml OnDemand.qml PanelMotion.qml HoverIntent.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
         desktop/ClockWidget.qml desktop/SystemWidget.qml desktop/RemoveBadge.qml desktop/WidgetGallery.qml
         desktop/BatteriesWidget.qml desktop/NotesWidget.qml desktop/PhotosWidget.qml desktop/WeatherGlyph.qml

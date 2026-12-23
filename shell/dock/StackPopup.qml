@@ -7,8 +7,9 @@ import ShelfShell
 // outside close it; Grid and List panels are glass tiles ("shelf-stack" is a tiled glass scope).
 Window {
     id: pop
+    property bool live: true   // OnDemand: complete and allowed to open
     property var stacks: ({})                       // stack id -> FolderStack
-    readonly property FolderStack wanted: ShellState.openStack !== "" ? (stacks[ShellState.openStack] || null) : null
+    readonly property FolderStack wanted: live && ShellState.openStack !== "" ? (stacks[ShellState.openStack] || null) : null
     // the stack on screen: follows `wanted`, but stays through the close animation (t back to 0)
     property FolderStack stack: null
     // Side Docks (Settings > Desktop & Dock > Position): no Fan (it rises from a bottom Dock), the panels open beside

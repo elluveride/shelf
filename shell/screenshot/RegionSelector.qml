@@ -7,6 +7,7 @@ import ShelfShell
 // window capture (KWin highlights windows, click one), Esc cancels. No dimming: macOS leaves the screen as is.
 Window {
     id: sel
+    property bool live: true   // OnDemand: complete and allowed to open
     width: screen ? screen.width : 1440
     height: screen ? screen.height : 900
     color: "transparent"
@@ -18,7 +19,7 @@ Window {
 
     Component.onCompleted: {
         LayerShell.configure(sel, "shelf-screenshot", ["top", "bottom", "left", "right"], -1, "overlay", "exclusive")
-        visible = Qt.binding(() => Screenshots.selecting)
+        visible = Qt.binding(() => sel.live && Screenshots.selecting)
     }
     onVisibleChanged: if (visible) { dragging = false; keys.forceActiveFocus() }
 

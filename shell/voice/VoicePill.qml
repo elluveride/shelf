@@ -10,6 +10,7 @@ import ShelfShell
 // The surface is a fixed size (no configure round trip per state); blur and input follow the pill.
 Window {
     id: pillWin
+    property bool live: true   // OnDemand: complete and allowed to open
     readonly property real maxHeight: Tokens.voicePillMinHeight * 3
     width: Tokens.voicePillWidth
     height: maxHeight
@@ -18,7 +19,7 @@ Window {
     visible: false
 
     readonly property string vstate: Jarvis.voiceState
-    readonly property bool open: vstate !== "idle"
+    readonly property bool open: live && vstate !== "idle"
     readonly property bool listening: vstate === "listening"
     readonly property bool problem: vstate === "unavailable" || vstate === "error"
 

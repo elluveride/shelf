@@ -28,9 +28,9 @@ Window {
 
     Component.onCompleted: AppInfo.addShadow(about)
     onClosing: AppInfo.close()
+    function present() { visible = false; fit(); visible = true; requestActivate() }   // mapped anew = in front
     Connections {
         target: AppInfo
-        function onShown() { about.visible = false; about.fit(); about.visible = true; about.requestActivate() }   // mapped anew = in front
         function onChanged() { if (!AppInfo.open) about.visible = false }
     }
     Shortcut { sequences: [StandardKey.Close, "Meta+W", "Escape"]; onActivated: AppInfo.close() }

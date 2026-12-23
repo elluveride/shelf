@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import ShelfKit
 import ShelfShell
 
@@ -14,7 +15,7 @@ Item {
     property var config: ({})
     readonly property var cities: WorldClock.citiesFrom(config ? config.cities : undefined)
     property int tick: 0
-    Timer { interval: 1000; running: true; repeat: true; onTriggered: wc.tick++ }
+    Timer { interval: 1000; running: wc.Window.visibility !== Window.Hidden; repeat: true; triggeredOnStart: true; onTriggered: wc.tick++ }
     readonly property var infos: { wc.tick; return wc.cities.map((c) => Object.assign({ name: c.name }, WorldClock.info(c.zone))) }
 
     function code(name) { return (name || "").replace(/[^A-Za-zÀ-ÿ]/g, "").slice(0, 3).toUpperCase() }
@@ -60,9 +61,11 @@ Item {
         visible: wc.size === "medium"
         anchors.fill: parent
         Repeater {
-            model: wc.size === "medium" ? wc.infos.slice(0, 4) : []
+            // by index: a list model would rebuild every dial each second
+            model: wc.size === "medium" ? Math.min(4, wc.cities.length) : 0
             Column {
-                required property var modelData
+                required property int index
+                readonly property var modelData: wc.infos[index] || ({ name: "" })
                 width: wc.width / Math.max(1, Math.min(4, wc.infos.length))
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Tokens.widgetsWeatherLineGap * 2
@@ -97,11 +100,11 @@ Item {
         visible: wc.size === "large"
         anchors.fill: parent
         Repeater {
-            model: wc.size === "large" ? wc.infos : []
+            model: wc.size === "large" ? wc.cities.length : 0
             Item {
                 id: row
-                required property var modelData
                 required property int index
+                readonly property var modelData: wc.infos[index] || ({ name: "" })
                 width: wc.width
                 height: Tokens.widgetsWorldClockRow
                 Rectangle {   // hairline between rows

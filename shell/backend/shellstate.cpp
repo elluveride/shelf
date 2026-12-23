@@ -569,12 +569,79 @@ SystemStatus::SystemStatus(QObject *parent)
 {
     m_timer.setInterval(10000);
     connect(&m_timer, &QTimer::timeout, this, &SystemStatus::refresh);
-    m_timer.start();
+    m_soon.setSingleShot(true);
+    m_soon.setInterval(300);
+    connect(&m_soon, &QTimer::timeout, this, &SystemStatus::refresh);
+    QTimer::singleShot(0, this, &SystemStatus::watchServices);
     QTimer::singleShot(0, this, &SystemStatus::refresh);  // off the startup path (PATH lookups + process spawns)
     m_dimApply.setSingleShot(true);
     m_dimApply.setInterval(60);
     connect(&m_dimApply, &QTimer::timeout, this, &SystemStatus::applyBrightness);
     QTimer::singleShot(0, this, &SystemStatus::probeBrightness);
+}
+
+// Polling nmcli and wpctl every 10 s cost 18 processes a minute with nobody looking. NetworkManager and BlueZ say when
+// something changed; a battery has no such signal here and keeps a slow timer.
+void SystemStatus::watchServices()
+{
+    readBattery();
+    if (m_batteryPresent) {
+        auto *t = new QTimer(this);
+        connect(t, &QTimer::timeout, this, [this] { readBattery(); Q_EMIT changed(); });
+        t->start(30000);
+    }
+    auto bus = QDBusConnection::systemBus();
+    if (!bus.isConnected())
+        return;
+    const QString nm = QStringLiteral("org.freedesktop.NetworkManager"), bluez = QStringLiteral("org.bluez");
+    const QString props = QStringLiteral("org.freedesktop.DBus.Properties"), changed = QStringLiteral("PropertiesChanged");
+    const QString objects = QStringLiteral("org.freedesktop.DBus.ObjectManager");
+    bus.connect(nm, QStringLiteral("/org/freedesktop/NetworkManager"), props, changed, this, SLOT(refreshSoon()));
+    bus.connect(bluez, QString(), props, changed, {QStringLiteral("org.bluez.Adapter1")}, QString(), this, SLOT(refreshSoon()));
+    bus.connect(bluez, QStringLiteral("/"), objects, QStringLiteral("InterfacesAdded"), this, SLOT(refreshSoon()));
+    bus.connect(bluez, QStringLiteral("/"), objects, QStringLiteral("InterfacesRemoved"), this, SLOT(refreshSoon()));
+    auto *owners = new QDBusServiceWatcher(this);
+    owners->setConnection(bus);
+    owners->setWatchMode(QDBusServiceWatcher::WatchForOwnerChange);
+    owners->addWatchedService(nm);
+    owners->addWatchedService(bluez);
+    connect(owners, &QDBusServiceWatcher::serviceOwnerChanged, this, &SystemStatus::refreshSoon);
+}
+
+void SystemStatus::setWatched(bool on)
+{
+    if (on) {
+        refresh();
+        m_timer.start();
+    } else {
+        m_timer.stop();
+    }
+}
+
+void SystemStatus::readVolume(std::function<void()> then)
+{
+    runAsync(QStringLiteral("wpctl"), {QStringLiteral("get-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@")}, [this](const QString &out) {
+        // "Volume: 0.45 [MUTED]"
+        m_volume = out.section(u' ', 1, 1).toDouble();
+        m_volumeRead.start();
+        Q_EMIT changed();
+    }, std::move(then));
+}
+
+void SystemStatus::stepVolume(qreal delta)
+{
+    m_volumeSteps.append(delta);
+    if (m_volumeSteps.size() > 1)
+        return;   // the read under way applies it
+    const auto apply = [this] {
+        for (const qreal d : std::exchange(m_volumeSteps, {}))
+            setVolume(d != 0 ? m_volume + d : m_volume > 0 ? 0 : 0.5);
+        Q_EMIT volumeStepped();
+    };
+    if (m_volumeRead.isValid() && m_volumeRead.elapsed() < 2000)
+        apply();   // key repeat: our own value is current
+    else
+        readVolume(apply);
 }
 
 void SystemStatus::probeBrightness()
@@ -607,16 +674,23 @@ void SystemStatus::applyBrightness()
                                                    QString::number(int(m_brightness * 100)) + u'%'}, nullptr);
 }
 
-void SystemStatus::runAsync(const QString &program, const QStringList &args, std::function<void(const QString &)> done)
+void SystemStatus::runAsync(const QString &program, const QStringList &args, std::function<void(const QString &)> done,
+                            std::function<void()> then)
 {
-    if (!AppsModel::hasExecutable(program))
+    if (!AppsModel::hasExecutable(program)) {
+        if (then)
+            then();
         return;
+    }
     // One poll per command line at a time: a status tool that hangs must not pile up a new process every 10 s.
     // (bluetoothctl with no controller/bluetoothd waited forever on its open stdin pipe; after an hour the shell ran
     // out of file descriptors and Wayland killed it.)
     const QString key = program + u' ' + args.join(u' ');
-    if (m_running.contains(key))
+    if (m_running.contains(key)) {
+        if (then)
+            then();
         return;
+    }
     m_running.insert(key);
     auto *p = new QProcess(this);
     p->setStandardInputFile(QProcess::nullDevice());   // interactive CLIs (bluetoothctl) exit on EOF instead of waiting
@@ -624,15 +698,19 @@ void SystemStatus::runAsync(const QString &program, const QStringList &args, std
     watchdog->setSingleShot(true);
     connect(watchdog, &QTimer::timeout, p, [p] { p->kill(); });
     watchdog->start(5000);
-    connect(p, &QProcess::finished, this, [this, p, done, key](int code, QProcess::ExitStatus status) {
+    connect(p, &QProcess::finished, this, [this, p, done, then, key](int code, QProcess::ExitStatus status) {
         m_running.remove(key);
         if (status == QProcess::NormalExit && code == 0 && done)
             done(QString::fromUtf8(p->readAllStandardOutput()));
+        if (then)
+            then();
         p->deleteLater();
     });
-    connect(p, &QProcess::errorOccurred, this, [this, p, key](QProcess::ProcessError e) {
+    connect(p, &QProcess::errorOccurred, this, [this, p, then, key](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart) {
             m_running.remove(key);
+            if (then)
+                then();
             p->deleteLater();
         }
     });
@@ -678,11 +756,7 @@ void SystemStatus::refresh()
         Q_EMIT changed();
     });
     }
-    runAsync(QStringLiteral("wpctl"), {QStringLiteral("get-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@")}, [this](const QString &out) {
-        // "Volume: 0.45 [MUTED]"
-        m_volume = out.section(u' ', 1, 1).toDouble();
-        Q_EMIT changed();
-    });
+    readVolume();
     m_btAvailable = ControlDetails::bluetoothPresent();
     if (!m_btAvailable)
         m_bt = false;   // and no bluetoothctl: without bluetoothd it hangs until the watchdog kills it
@@ -722,6 +796,7 @@ void SystemStatus::setBluetoothOn(bool on)
 void SystemStatus::setVolume(qreal v)
 {
     m_volume = std::clamp(v, 0.0, 1.0);
+    m_volumeRead.start();
     Q_EMIT changed();
     runAsync(QStringLiteral("wpctl"), {QStringLiteral("set-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@"), QString::number(m_volume, 'f', 2)}, nullptr);
 }

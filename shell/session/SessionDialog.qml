@@ -11,12 +11,13 @@ import ShelfShell
 // for the Dock's Empty Trash (no timer, no check box).
 Window {
     id: dlg
+    property bool live: true   // OnDemand: complete and allowed to open
     width: screen ? screen.width : 1440
     height: screen ? screen.height : 900
     color: "transparent"
     title: "shelf-session"
     visible: false
-    readonly property string action: ShellState.confirmSession
+    readonly property string action: live ? ShellState.confirmSession : ""
     property int remaining: 60
     readonly property var copy: ({
         restart: { q: "Are you sure you want to restart your computer now?", verb: "restart", button: "Restart" },

@@ -326,14 +326,30 @@ public:
     Q_INVOKABLE void setVolume(qreal v);
     Q_INVOKABLE void setBrightness(qreal v);
     Q_INVOKABLE void refresh();
+    // While Control Center is open its values are re-read every few seconds; otherwise only when NetworkManager or
+    // BlueZ report a change (nothing in the menu bar shows the volume).
+    Q_INVOKABLE void setWatched(bool on);
+    // Volume keys: one step up/down (0 = mute on/off) from the volume the sink has now, then volumeStepped()
+    Q_INVOKABLE void stepVolume(qreal delta);
 
 Q_SIGNALS:
     void changed();
+    void volumeStepped();
+
+private Q_SLOTS:
+    void refreshSoon() { m_soon.start(); }
 
 private:
     void readBattery();
-    void runAsync(const QString &program, const QStringList &args, std::function<void(const QString &)> done);
+    void readVolume(std::function<void()> then = nullptr);
+    void watchServices();
+    // done: its output, if it succeeded; then: always, once it is over (or can't be started)
+    void runAsync(const QString &program, const QStringList &args, std::function<void(const QString &)> done,
+                  std::function<void()> then = nullptr);
     QTimer m_timer;
+    QTimer m_soon;   // one refresh per burst of change signals
+    QElapsedTimer m_volumeRead;
+    QList<qreal> m_volumeSteps;   // keys pressed while the volume is being read
     QSet<QString> m_running;   // command lines of polls still running (runAsync)
     bool m_batteryPresent = false, m_charging = false, m_wifiOn = false, m_ethernet = false, m_bt = false;
     bool m_btAvailable = true, m_wifiAvailable = true;   // until the first poll says otherwise

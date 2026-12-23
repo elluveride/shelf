@@ -87,6 +87,7 @@ Window {
                 id: logoImg
                 anchors.centerIn: parent
                 height: 15; fillMode: Image.PreserveAspectFit
+                sourceSize.height: height * Screen.devicePixelRatio * 2   // the SVG's own size is 814 x 1000 (3 MB per bar)
                 source: AssetPaths.branding("apple-logo")
                 visible: status === Image.Ready
             }
@@ -227,11 +228,7 @@ Window {
                 anchors.centerIn: parent
                 font: Tokens.bodyFont
                 color: bar.ink
-                function refresh() {
-                    const d = new Date()
-                    text = Qt.formatDateTime(d, "ddd MMM d") + "  " + Qt.formatTime(d, "h:mm AP")
-                }
-                Timer { interval: 1000; running: true; repeat: true; triggeredOnStart: true; onTriggered: clock.refresh() }
+                text: Qt.formatDateTime(MinuteClock.now, "ddd MMM d") + "  " + Qt.formatTime(MinuteClock.now, "h:mm AP")
             }
             implicitWidth: clock.implicitWidth + 12
         }
