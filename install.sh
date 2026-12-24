@@ -158,11 +158,13 @@ else
   mapfile -t pkgs < <(find "$PKGOUT" -name '*.pkg.tar.zst' ! -name '*-debug-*' | sort)
   [ ${#pkgs[@]} -gt 0 ] || die "makepkg produced no packages (see the log)."
   sudo pacman -U --needed --noconfirm "${pkgs[@]}"
-  rm -rf "$PKGOUT"
   echo "$SRC_ID" > "$BUILT_ID_FILE"
   sudo mkdir -p /var/lib/shelf
   pacman -Q kwin | cut -d' ' -f2 | sudo tee /var/lib/shelf/kwin-built-against >/dev/null
   pacman -Q qt6-base | sed 's/^[^ ]* //; s/-[^-]*$//' | sudo tee /var/lib/shelf/qt-built-against >/dev/null
+  # the packages stay in ~/.local/share/shelf/packages, so that a later version can be rolled back (shelf-update --rollback)
+  bash "$DEST/tools/shelf-update" --keep "$PKGOUT" || warn "The packages couldn't be kept; shelf-update --rollback won't know this version."
+  rm -rf "$PKGOUT"
 fi
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -356,6 +358,7 @@ cat <<EOF
       - First login: pick your account on the Shelf login screen. The Setup Assistant walks you through
         appearance, accent colour, wallpaper, Dock, keyboard and your account picture.
       - Keep it updated with:  shelf-update   (system update + rebuilds Shelf's KWin plugins when KWin changes)
+      - Something wrong?       shelf-update --rollback   (the version before), and docs/rollback.md
       - Undo everything:       docs/rollback.md   (backups in $BACKUP)
       - Log:                   $LOG
 EOF
