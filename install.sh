@@ -341,9 +341,13 @@ if [ "${SHELF_SKIP_PLYMOUTH:-0}" != 1 ] && [ "$VIRT" != wsl ] && command -v mkin
     done
     [ $cmdline_done = 1 ] || warn "Bootloader not recognised: add 'quiet splash' to your kernel command line for the boot splash."
     if ! sudo mkinitcpio -P; then
-      warn "mkinitcpio failed with the plymouth hook; restoring the previous initramfs configuration."
-      sudo cp -a "$BACKUP$hooks_file" "$hooks_file"
-      sudo mkinitcpio -P
+      if sudo test -e "$BACKUP$hooks_file"; then   # (not there: an earlier run had added the hook)
+        warn "mkinitcpio failed with the plymouth hook; restoring the previous initramfs configuration."
+        sudo cp -a "$BACKUP$hooks_file" "$hooks_file"
+        sudo mkinitcpio -P
+      else
+        die "mkinitcpio failed (see above). Don't restart before this works:  sudo mkinitcpio -P"
+      fi
     fi
   else
     warn "Could not place the plymouth hook in mkinitcpio HOOKS; boot splash skipped."

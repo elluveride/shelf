@@ -1,0 +1,320 @@
+#!/usr/bin/env python3
+"""The parts of budgets.sh (see there): budgets.py nested|live|jarvis <result.json>, quiet <seconds>, table <dir>."""
+import json
+import os
+import re
+import statistics
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+# key -> (what, budget, unit, where it is measured)
+BUDGETS = {
+    "dock_frame": ("Frame time, 10 windows, Dock magnification (p95)", 5.0, "ms", "nested"),
+    "dock_dropped": ("  dropped frames", 0.0, "%", "nested"),
+    "mc_frame": ("Frame time, 10 windows, Mission Control (p95)", 5.0, "ms", "nested"),
+    "mc_dropped": ("  dropped frames", 0.0, "%", "nested"),
+    "spaces_frame": ("Frame time, 10 windows, Spaces (p95)", 5.0, "ms", "nested"),
+    "spaces_dropped": ("  dropped frames", 0.0, "%", "nested"),
+    "glass": ("Glass, GPU time per frame (worst surface)", 1.5, "ms", "nested"),
+    "shell_mem": ("shelf-shell idle memory (PSS)", 250, "MB", "nested"),
+    "shell_cpu": ("shelf-shell idle CPU", 1.0, "%", "nested"),
+    "spotlight": ("Spotlight on screen after Cmd+Space (median)", 80, "ms", "nested"),
+    "shell_mem_live": ("shelf-shell memory in use (PSS)", 250, "MB", "live"),
+    "shell_cpu_live": ("shelf-shell CPU over the whole session", 1.0, "%", "live"),
+    "session_mem": ("Whole Shelf session (PSS)", 1434, "MB", "live"),
+    "login": ("Login to usable desktop (median)", 3.0, "s", "live"),
+    "fastpath": ("Jarvis fast path, answer", 300, "ms", "mock"),
+    "first_word": ("Jarvis first word, own share", 1500, "ms", "mock"),
+}
+
+
+def pct(values, p):
+    s = sorted(values)
+    return s[min(len(s) - 1, int(len(s) * p))]
+
+
+def frames(stats: dict) -> dict:
+    """{p95, dropped %, frames} of the busiest output. KWin draws only when something changes: a gap over 100 ms is a pause. A frame
+    is dropped when it comes more than half a refresh late."""
+    best = max(stats["outputs"], key=lambda o: o["frames"])
+    period = 1000 / best["refreshHz"]
+    busy = [d for d in best["intervalsMs"] if d <= 100]
+    if len(busy) < 50:
+        return {}
+    return {"p95": pct(busy, 0.95), "median": statistics.median(busy), "max": max(busy), "frames": len(busy), "refreshHz": best["refreshHz"],
+            "dropped": 100 * sum(round(d / period) - 1 for d in busy if d > 1.5 * period) / len(busy)}
+
+
+def pss(pid) -> int:
+    """kB. KWin may raise its priority, so the kernel keeps its Pss from other programs: its Rss counts then, which is too high
+    rather than too low (code shared with other programs counts in full). 0 if the process is gone."""
+    for f, key in (("smaps_rollup", "Pss"), ("status", "VmRSS")):
+        try:
+            return int(re.search(rf"^{key}:\s+(\d+)", Path(f"/proc/{pid}/{f}").read_text(), re.M)[1])
+        except (OSError, TypeError):
+            pass
+    return 0
+
+
+def gpu(pid) -> float:
+    total, seen = 0.0, set()
+    for f in Path(f"/proc/{pid}/fdinfo").iterdir():
+        try:
+            t = f.read_text()
+        except OSError:
+            continue
+        c = re.search(r"drm-client-id:\s+(\d+)", t)
+        if c and c[1] not in seen:
+            seen.add(c[1])
+            total += sum(int(v) * {"": 1 / 1024, "KiB": 1, "MiB": 1024}[u or ""] for v, u in re.findall(r"drm-total-\w+:\s+(\d+)(?: (KiB|MiB))?", t))
+    return total
+
+
+def cpu(pid) -> float:
+    f = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+    return (int(f[11]) + int(f[12])) / os.sysconf("SC_CLK_TCK")
+
+
+# ------------------------------------------------------------------ live (reads only)
+# What a Shelf session starts by itself. Everything in session.slice and background.slice belongs to it, and the daemons that sit in
+# app.slice; apps, and what other programs brought along, don't.
+APP_SLICE = re.compile(r"^(shelf-agent|dconf|dbus-.*(kded|kglobalaccel|KSplash|atspi|kwalletd|ksecretd|shelf|kactivitymanager)|app-org\.kde\.\w+@autostart|gvfs-.*|plasma-.*|xdg-.*)")
+
+
+def belongs(cgroup: str) -> bool:
+    if re.search(r"/session-\w+\.scope$", cgroup):   # startplasma and the login itself
+        return True
+    m = re.search(r"/user@\d+\.service/(session|background|app)\.slice/(.*)$", cgroup)
+    if not m:
+        return False
+    return m[1] != "app" or bool(APP_SLICE.match(m[2].split("/")[-1]))
+
+
+def live(out):
+    rows = []
+    for d in Path("/proc").glob("[0-9]*"):
+        try:
+            if d.stat().st_uid == os.getuid() and belongs((d / "cgroup").read_text().strip()):
+                rows.append((pss(d.name), (d / "comm").read_text().strip(), int(d.name)))
+        except OSError:
+            pass
+    rows.sort(reverse=True)
+    r = {"session_mem": sum(m for m, _, _ in rows) / 1024, "session_processes": [[c, round(m / 1024, 1)] for m, c, _ in rows]}
+    for m, name, pid in rows:
+        if name == "shelf-shell":
+            up = time.clock_gettime(time.CLOCK_BOOTTIME) - int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]) / os.sysconf("SC_CLK_TCK")
+            r |= {"shell_mem_live": m / 1024, "shell_cpu_live": 100 * cpu(pid) / up, "shell_up_h": up / 3600}
+    r["logins"] = logins(journal())
+    if r["logins"]:
+        r["login"] = statistics.median(s for _, s in r["logins"][-5:])
+    Path(out).write_text(json.dumps(r, indent=1))
+
+
+def journal() -> list[dict]:
+    p = subprocess.run(["journalctl", "-o", "json", "--no-pager", "--since", "-30 days", "--output-fields=MESSAGE,SYSLOG_IDENTIFIER,USER_UNIT,_COMM",
+                        "SYSLOG_IDENTIFIER=sddm", "+", "USER_UNIT=plasma-ksplash.service"], capture_output=True, text=True)
+    return [json.loads(line) for line in p.stdout.splitlines()]
+
+
+def logins(entries) -> list:
+    """[date, seconds] from the password (sddm gets it from the greeter) to the end of the splash. shelf-shell ends the splash 0.4 s after menu
+    bar, Dock and desktop have drawn (main.cpp), so this includes that pause; a splash that ended by its 30 s limit is no login time."""
+    r, start = [], None
+    for e in entries:
+        t, msg = int(e["__REALTIME_TIMESTAMP"]) / 1e6, str(e.get("MESSAGE", ""))
+        if e.get("SYSLOG_IDENTIFIER") == "sddm" and "greeter: Login" in msg:
+            start = t
+        elif start and e.get("USER_UNIT") == "plasma-ksplash.service" and re.search(r"Deactivated|Finished|Stopped|Consumed", msg):
+            if t - start < 25:
+                r.append([time.strftime("%Y-%m-%d %H:%M", time.localtime(start)), round(t - start, 2)])
+            start = None
+    return r
+
+
+# ------------------------------------------------------------------ jarvis (mock)
+def jarvis(out):
+    import helpers
+    from mock_api import MockApi
+
+    def ask(text, script, n=9):
+        first, spent = [], []
+        with MockApi(script=[dict(t) for _ in range(n + 1) for t in script]) as api:
+            eng, sink, _ex, timeline = helpers.make_engine(api.base_url)
+
+            async def go():
+                for _ in range(n + 1):
+                    del timeline[:]
+                    sink.done_event.clear()
+                    marks, plain = [], sink.delta
+                    sink.delta = lambda c, t: (marks.append(time.perf_counter()), plain(c, t))
+                    t0 = time.perf_counter()
+                    await eng.ask("", text)
+                    await sink.done_event.wait()
+                    sink.delta = plain
+                    spent.append((time.perf_counter() - t0) * 1000)
+                    first.append((marks[0] - t0) * 1000 if marks else spent[-1])
+            helpers.run(go())
+            used = len(api.requests)
+        helpers.cleanup_all()
+        return statistics.median(first[1:]), statistics.median(spent[1:]), used
+    fast = ask("set a timer for 5 minutes", [{"text": "unused"}])
+    word = ask("why is the sky blue", [{"text": "Because blue light scatters more. That is all."}])
+    assert fast[2] == 0, "the fast path asked the model"
+    Path(out).write_text(json.dumps({"fastpath": fast[1], "first_word": word[0]}, indent=1))
+
+
+# ------------------------------------------------------------------ nested (inside kwin-shot.sh)
+def nested(out):
+    import dbus
+    import dbus.mainloop.glib
+    import dbus.service
+    from gi.repository import GLib
+    dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+    sys.path.insert(0, str(HERE))
+    import uidrive as ui
+    bus = dbus.SessionBus()
+    kwin = lambda path, i: dbus.Interface(bus.get_object("org.kde.KWin", path), i)  # noqa: E731
+    fr, glass = kwin("/ShelfFrames", "org.shelf.Frames"), kwin("/ShelfGlass", "org.shelf.Glass")
+    shell_pid = int(bus.get_object("org.freedesktop.DBus", "/").GetConnectionUnixProcessID("org.shelf.Shell", dbus_interface="org.freedesktop.DBus"))
+    W, H = 2560, 1440
+    r = {}
+
+    def save():
+        Path(out).write_text(json.dumps(r, indent=1))
+
+    subprocess.run(f"kscreen-doctor output.1.addCustomMode.{W}.{H}.200000.reduced; sleep 1; kscreen-doctor output.1.mode.2", shell=True, stdout=subprocess.DEVNULL)
+    # idle first: nothing opened, no windows, as after a login
+    time.sleep(25)
+    a, t0 = cpu(shell_pid), time.monotonic()
+    time.sleep(40)
+    r["shell_cpu"] = 100 * (cpu(shell_pid) - a) / (time.monotonic() - t0)
+    r["shell_pss"], r["shell_gpu"] = pss(shell_pid) / 1024, gpu(shell_pid) / 1024
+    r["shell_mem"] = r["shell_pss"]   # graphics memory is on the card, listed next to it
+    save()
+    # ten windows with something in them
+    qml = Path(out).with_suffix(".qml")
+    qml.write_text("import QtQuick\nimport QtQuick.Window\nItem { Repeater { model: 10; Item { required property int index; Window { visible: true; width: 900; height: 620;"
+                   " title: 'budget ' + index; color: Qt.hsla(index / 10, 0.45, 0.6, 1); Grid { anchors.fill: parent; anchors.margins: 40; columns: 12; spacing: 12;"
+                   " Repeater { model: 96; Text { required property int index; text: 'Shelf ' + index; font.pixelSize: 15 } } } } } } }\n")
+    apps = subprocess.Popen(["/usr/lib/qt6/bin/qml", str(qml)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(5)
+    n = ui.kwin_js("let n = 0; for (const w of workspace.windowList()) if (w.caption.startsWith('budget')) "
+                   "{ w.frameGeometry = {x: 60 + (n % 5) * 380, y: 60 + Math.floor(n / 5) * 520 + (n % 5) * 25, width: 900, height: 620}; ++n } print(n)")
+    assert n.splitlines()[-1].strip().endswith("10"), f"windows: {n}"
+    ui.hold_pointer()
+    time.sleep(2)
+
+    def timed(name, act, reps=3):
+        act()   # once unmeasured: shaders and textures are made on first use
+        time.sleep(1.5)
+        glass.ResetStats()
+        fr.Start()
+        for _ in range(reps):
+            act()
+            time.sleep(0.5)
+        f = frames(json.loads(str(fr.Stop())))
+        g = json.loads(str(glass.Stats()))
+        r[f"{name}_detail"] = f | {"glassGpuMs": g.get("gpuMsPerFrame")}
+        if f:
+            r[f"{name}_frame"], r[f"{name}_dropped"] = f["p95"], f["dropped"]
+        save()
+
+    def sweep():
+        cmd = []
+        for x in [*range(W // 2 - 420, W // 2 + 420, 7), *range(W // 2 + 420, W // 2 - 420, -7)]:
+            cmd += ["move", x, H - 40, "wait", 5]
+        ui.pointer(*cmd, "move", W // 2, H // 2)
+
+    accel = dbus.Interface(bus.get_object("org.kde.kglobalaccel", "/component/kwin"), "org.kde.kglobalaccel.Component")
+
+    def mission_control():
+        accel.invokeShortcut("Shelf Mission Control")
+        time.sleep(0.9)
+        accel.invokeShortcut("Shelf Mission Control")
+        time.sleep(0.9)
+
+    desks = kwin("/VirtualDesktopManager", "org.kde.KWin.VirtualDesktopManager")
+
+    def spaces():
+        for s in ("Switch One Desktop to the Right", "Switch One Desktop to the Left"):
+            accel.invokeShortcut(s)
+            time.sleep(0.9)
+    timed("dock", sweep)
+    timed("mc", mission_control)
+    desks.createDesktop(1, "Desktop 2")
+    time.sleep(0.5)
+    timed("spaces", spaces)
+    # Spotlight: from the Space key of a real Cmd+Space to KWin showing its window, plus the one refresh until it is on the screen.
+    # The first opening, which builds the panel, is listed but doesn't count.
+    mapped = []
+
+    class Perf(dbus.service.Object):
+        @dbus.service.method("org.shelf.Perf", in_signature="s")
+        def Added(self, name):
+            mapped.append((time.clock_gettime(time.CLOCK_MONOTONIC) * 1000, str(name)))
+    perf = Perf(bus, "/Perf")   # noqa: F841 (has to stay)
+    js = Path(out).with_suffix(".js")
+    js.write_text(f'workspace.windowAdded.connect((w) => callDBus("{bus.get_unique_name()}", "/Perf", "org.shelf.Perf", "Added", String(w.resourceName)));')
+    n = kwin("/Scripting", "org.kde.kwin.Scripting").loadScript(str(js), "budgets")
+    kwin(f"/Scripting/Script{n}", "org.kde.kwin.Script").run()
+    sh = dbus.Interface(bus.get_object("org.shelf.Shell", "/Shell"), "org.shelf.Shell")
+    ctx, times = GLib.MainContext.default(), []
+
+    def spin(secs):
+        end = time.monotonic() + secs
+        while time.monotonic() < end:
+            if not ctx.iteration(False):
+                time.sleep(0.0005)
+    for _ in range(10):
+        del mapped[:]
+        p = subprocess.Popen([f"{ui.BUILD}/bin/shelf-fakeinput", "keydown", "125", "wait", "120", "stamp", "key", "57", "wait", "60", "keyup", "125"], stdout=subprocess.PIPE, text=True)
+        spin(1.2)
+        pressed = float(p.communicate()[0])
+        hit = [t for t, name in mapped if name == "shelf-shell" and t >= pressed]
+        if hit:
+            times.append(hit[0] - pressed + 5)
+        sh.CloseAll()
+        spin(0.8)
+    assert len(times) > 5, f"Cmd+Space opened nothing: {times}"
+    r["spotlight_times"], r["spotlight"] = times, statistics.median(times[1:])
+    save()
+    apps.terminate()
+
+
+def quiet(limit):
+    end = time.monotonic() + limit
+    while True:
+        a = [int(x) for x in Path("/proc/stat").read_text().split("\n")[0].split()[1:]]
+        time.sleep(5)
+        b = [int(x) for x in Path("/proc/stat").read_text().split("\n")[0].split()[1:]]
+        idle = (b[3] + b[4] - a[3] - a[4]) / max(1, sum(b[:8]) - sum(a[:8]))
+        if idle > 0.85:
+            return 0
+        if time.monotonic() > end:
+            return 1
+
+
+def table(folder) -> int:
+    got = {}
+    for p in Path(folder).glob("part-*.json"):
+        got |= json.loads(p.read_text())
+    bad, rows = 0, []
+    for key, (what, budget, unit, where) in BUDGETS.items():
+        v = got.get(key)
+        ok = None if v is None else round(v, 1 if budget else 0) <= budget
+        bad += ok is False
+        rows.append((what, f"{budget:g} {unit}", "not measured" if v is None else f"{v:.2f} {unit}" if v < 10 else f"{v:.0f} {unit}",
+                     where, {None: "-", True: "pass", False: "FAIL"}[ok]))
+    print(f"{'':52s} {'budget':>9s}  {'measured':>12s}  where")
+    for w, b, v, where, ok in rows:
+        print(f"{w:52s} {b:>9s}  {v:>12s}  {where:7s} {ok}")
+    Path(folder, "budgets.json").write_text(json.dumps({"rows": rows, **got}, indent=1))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    cmd, arg = sys.argv[1:3]
+    sys.exit({"nested": nested, "live": live, "jarvis": jarvis, "quiet": lambda s: quiet(int(s)), "table": table}[cmd](arg) or 0)
