@@ -4,6 +4,7 @@
 #include "pagelist.h"
 #include "previewwindow.h"
 
+#include <QAbstractButton>
 #include <QAction>
 #include <QLabel>
 #include <QLineEdit>
@@ -139,8 +140,53 @@ private Q_SLOTS:
         field->setText(u"the needle"_s);
         t.restart();
         QTest::keyClick(field, Qt::Key_Return);
-        std::fprintf(stderr, "bigpdf: first search %lld ms\n", static_cast<long long>(t.elapsed()));
+        const qint64 blocked = t.elapsed();
+        // the window stays alive meanwhile: the longest pause between two turns of its event loop
+        qint64 pause = 0;
+        QElapsedTimer beat;
+        beat.start();
+        while (w.document().currentPage() != 432 && t.elapsed() < 20000) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+            pause = std::max(pause, beat.restart());
+        }
+        std::fprintf(stderr, "bigpdf: first search %lld ms in the background, Return took %lld ms, longest pause %lld ms\n", static_cast<long long>(t.elapsed()), static_cast<long long>(blocked), static_cast<long long>(pause));
         QCOMPARE(w.document().currentPage(), 432);
+        auto *results = w.findChild<QListWidget *>(u"searchResults"_s);
+        QTRY_COMPARE(w.findChild<QLabel *>(u"searchFound"_s)->text(), u"Found on 1 page"_s);
+        QCOMPARE(results->count(), 1);
+        // a word on every page: results come in one after the other, the second search is quick
+        field->setText(u"long document"_s);
+        t.restart();
+        QTest::keyClick(field, Qt::Key_Return);
+        QTRY_VERIFY(results->count() > 0);
+        std::fprintf(stderr, "bigpdf: second search, first result %lld ms\n", static_cast<long long>(t.elapsed()));
+        QCOMPARE(w.document().currentPage(), 432);   // the page one is on has it
+        QTRY_COMPARE_WITH_TIMEOUT(w.findChild<QLabel *>(u"searchFound"_s)->text(), u"Found on 500 pages"_s, 30000);
+        w.findChild<QAbstractButton *>(u"sortOrder"_s)->click();
+        action(w, u"Find Next"_s)->trigger();
+        QCOMPARE(w.document().currentPage(), 433);
+        action(w, u"Find Previous"_s)->trigger();
+        // marks where the words are: line 0 is at 120 pt from the top
+        QTRY_VERIFY(w.document().pictureReady(432));
+        const QImage marked = canvas->grab().toImage();
+        const double k = double(marked.width()) / 612;
+        bool green = false;
+        for (int x = int(60 * k); x < int(300 * k); ++x) { const QColor c = marked.pixelColor(x, int(128 * k)); green |= c.green() > 180 && c.blue() < 80; }
+        QVERIFY(green);
+        w.findChild<QAbstractButton *>(u"searchDone"_s)->click();
+        QVERIFY(results->isHidden() && !list->isHidden());
+        // reading on: the next page is there before it is asked for
+        QTest::qWait(600);
+        qint64 next = 0;
+        for (int i = 0; i < 12; ++i) {
+            t.restart();
+            action(w, u"Previous Page"_s)->trigger();
+            canvas->grab();
+            next = std::max(next, t.elapsed());
+            QVERIFY(QTest::qWaitFor([&] { return w.document().pictureReady(w.document().currentPage() - 1); }, 5000));
+        }
+        std::fprintf(stderr, "bigpdf: turning to the page before, 12 times: longest %lld ms\n", static_cast<long long>(next));
+        list->setCurrentRow(432, QItemSelectionModel::ClearAndSelect);
 
         if (QStandardPaths::findExecutable(u"qpdf"_s).isEmpty()) QSKIP("no qpdf");
         // pages moved, turned and removed far apart, undone and saved

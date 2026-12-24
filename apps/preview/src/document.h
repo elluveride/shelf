@@ -1,5 +1,6 @@
 #pragma once
 #include "annotation.h"
+#include "pdfworker.h"
 #include "safesave.h"
 
 #include <QCache>
@@ -41,6 +42,20 @@ public:
     QPair<quint64, quint64> look(int index) const;
     QImage flattenedPage(int index) const;         // page pixels with annotations painted in
     QString pageText(int index) const;             // PDF text layer (empty for images)
+
+    // ---- for drawing and searching on another thread (pdfworker.h)
+    PdfWorker *makeWorker(QObject *parent) const;  // null for pictures
+    bool pictureReady(int index) const;            // renderedPage() won't have to draw
+    bool drawnByFile(int index, PdfWorker::Drawing *how) const;   // is it just the file's page? Then: how to draw it
+    void keepPicture(quint64 name, const QImage &image);          // drawn elsewhere; one no page has any more is dropped
+    int sourceOf(int index) const { return index >= 0 && index < pageCount() ? m_now.pages.at(index).source : -1; }
+    int pageOfSource(int source) const;            // -1 = removed
+    QRectF fromPoints(int index, const QRectF &points) const;     // on the page as the file shows it -> image pixels here
+
+    // ---- printing
+    bool mayPrint() const;                         // the PDF's own permission
+    bool printsAsItIs() const;                     // printable() works; else the pages are printed as pictures
+    bool printable(const QString &path, QString *error);          // the PDF as it looks now, without its password
     QString title() const { return m_name; }
     QString path() const { return m_file; }
     bool isPdf() const { return m_pdf != nullptr; }

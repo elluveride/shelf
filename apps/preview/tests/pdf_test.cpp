@@ -267,6 +267,34 @@ private Q_SLOTS:
     }
 
     // ---- what goes wrong
+    // what goes to the printer: the PDF as it looks here, open to a service that has no password; the file isn't touched
+    void printing()
+    {
+        for (const bool secret : {false, true}) {
+            const QString p = secret ? encrypted(formPdf()) : file(formPdf()), out = p + u".print.pdf"_s;
+            const QByteArray before = get(p);
+            Document d;
+            QVERIFY(d.open(p, nullptr, secret ? u"Zugspitze"_s : QString()));
+            QVERIFY(d.mayPrint() && d.printsAsItIs());
+            PdfWorker::Drawing how;
+            QVERIFY(d.drawnByFile(0, &how));
+            QVERIFY(d.setField(0, 0, u"Filled in"_s));
+            QVERIFY(!d.drawnByFile(0, &how));     // the worker's own copy of the PDF doesn't know that
+            d.rotatePages({0}, 90);
+            QString error;
+            QVERIFY2(d.printable(out, &error), qPrintable(error));
+            QVERIFY(d.edited());
+            QCOMPARE(get(p), before);
+            Document sent;
+            QVERIFY2(sent.open(out, &error), qPrintable(error));     // without the password
+            QCOMPARE(sent.fields(0).at(0).value, u"Filled in"_s);
+            QCOMPARE(sent.pageSize(0), d.pageSize(0));
+            QVERIFY(!d.printable(u"/nonexistent/x.pdf"_s, &error) && !error.isEmpty());
+            QVERIFY(d.cropCurrentPage(QRect(0, 0, 100, 100)));
+            QVERIFY(!d.printsAsItIs());           // then the pictures are printed
+        }
+    }
+
     void brokenTool_data()
     {
         QTest::addColumn<QByteArray>("script");
