@@ -129,7 +129,6 @@ ShelfGlassEffect::ShelfGlassEffect()
     o.lensStrengthLocation = o.shader->uniformLocation("lensStrength");
     o.textureSizeLocation = o.shader->uniformLocation("textureSize");
     o.dimLocation = o.shader->uniformLocation("dim");
-    o.liftLocation = o.shader->uniformLocation("lift");
 
     m_noisePass.shader = sm->generateShaderFromFile(ShaderTrait::MapTexture, QStringLiteral(":/effects/shelf-glass/shaders/onscreen.vert"),
                                                     QStringLiteral(":/effects/shelf-glass/shaders/noise.frag"));
@@ -404,8 +403,6 @@ void ShelfGlassEffect::updateBlurRegion(EffectWindow *w)
                                                    [&](const char *s) { return scope.startsWith(QLatin1String(s)); });
         data.clearDim = shelf && std::any_of(std::begin(shelf::tokens::glassClearDimSurfaces), std::end(shelf::tokens::glassClearDimSurfaces),
                                              [&](const char *s) { return scope.startsWith(QLatin1String(s)); });
-        data.darkInk = shelf && std::any_of(std::begin(shelf::tokens::glassInkLiftSurfaces), std::end(shelf::tokens::glassInkLiftSurfaces),
-                                            [&](const char *s) { return scope.startsWith(QLatin1String(s)); });
         data.centerBlur = shelf && std::any_of(std::begin(shelf::tokens::glassCenterBlurSurfaces), std::end(shelf::tokens::glassCenterBlurSurfaces),
                                                [&](const char *s) { return scope.startsWith(QLatin1String(s)); });
         data.clearBlur = shelf && std::any_of(std::begin(shelf::tokens::glassClearBlurSurfaces), std::end(shelf::tokens::glassClearBlurSurfaces),
@@ -1440,7 +1437,6 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         o.shader->setUniform(o.offsetLocation, blurOffset);
         o.shader->setUniform(o.lensBandLocation, float(m_lensBand * viewport.scale()));
         o.shader->setUniform(o.lensStrengthLocation, lens ? float(m_lensStrength * viewport.scale()) : 0.0f);
-        o.shader->setUniform(o.liftLocation, !m_dark && info.darkInk ? QVector2D(shelf::tokens::glassInkLiftFrom, shelf::tokens::glassInkLiftFloor) : QVector2D());
         o.shader->setUniform(o.dimLocation, info.clearDim
                                  ? (m_dark ? QVector2D(shelf::tokens::glassClearDimDarkFrom, shelf::tokens::glassClearDimDarkCeiling)
                                            : QVector2D(shelf::tokens::glassClearDimLightFrom, shelf::tokens::glassClearDimLightCeiling))
