@@ -252,6 +252,63 @@ private Q_SLOTS:
         QVERIFY(waitFor([&] { return !QFileInfo(dir.filePath("a alias")).isSymLink() && !QFile::exists(dir.filePath("b")); }));
     }
 
+    // What can lose files: Delete Immediately on aliases, and commands that only get half way
+    void deleteAndHalfDone()
+    {
+        QTemporaryDir dir;
+        const auto at = [&](const QString &n) { return dir.filePath(n); };
+        const auto url = [&](const QString &n) { return QUrl::fromLocalFile(at(n)).toString(); };
+        QVERIFY(QDir(dir.path()).mkpath("real/deep") && QDir(dir.path()).mkpath("full/sub"));
+        touch(at("real/deep/keep"), 10); touch(at("real/keep"), 10); touch(at("other"), 10);
+        FileOps ops;
+        QSignalSpy failed(&ops, &FileOps::failed);
+        // the alias goes, what it stands for stays; also inside a deleted folder, also when it points nowhere
+        QVERIFY(QFile::link(at("real"), at("alias")) && QFile::link(at("real"), at("full/sub/alias")) && QFile::link(at("nowhere"), at("broken")));
+        ops.deleteNow({url("alias"), url("full"), url("broken")});
+        QVERIFY(waitFor([&] { return !QFileInfo(at("alias")).isSymLink() && !QFile::exists(at("full")); }));
+        QTest::qWait(300);
+        QVERIFY(QFile::exists(at("real/deep/keep")) && QFile::exists(at("real/keep")) && QFile::exists(at("other")));
+        // names with characters of URLs
+        touch(at("a#b?c%20d"), 10); touch(at("a"), 10);
+        ops.deleteNow({url("a#b?c%20d")});
+        QVERIFY(waitFor([&] { return !QFile::exists(at("a#b?c%20d")); }));
+        QVERIFY(QFile::exists(at("a")));
+        // a folder that can't be written to: nothing goes, it is said
+        failed.clear();
+        QFile::setPermissions(at("real"), QFile::ReadOwner | QFile::ExeOwner);
+        ops.deleteNow({url("real/keep")});
+        const bool said = waitFor([&] { return failed.size() > 0; });
+        const bool kept = QFile::exists(at("real/keep"));
+        const QStringList none = ops.makeAlias({url("real/keep")});
+        const QString noFolder = ops.newFolderWith({url("other")}, url("real"));
+        QFile::setPermissions(at("real"), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        QVERIFY(said && kept);
+        QVERIFY(none.isEmpty() && noFolder.isEmpty() && QFile::exists(at("other")));
+        QVERIFY(ops.undoText().isEmpty());
+        // New Folder with Selection, one of two is gone: the other isn't lost and comes back with Undo
+        ops.newFolderWith({url("other"), url("vanished")}, QUrl::fromLocalFile(dir.path()).toString());
+        QTest::qWait(1500);
+        QVERIFY(QFile::exists(at("other")) || QFile::exists(at("New Folder With Items/other")));
+        if (!QFile::exists(at("other"))) {
+            QVERIFY(!ops.undoText().isEmpty());
+            ops.undo();
+            QVERIFY(waitFor([&] { return QFile::exists(at("other")); }));
+        }
+        // an alias in the selection moves as an alias
+        QVERIFY(QFile::link(at("real"), at("alias")));
+        const QString made = ops.newFolderWith({url("alias")}, QUrl::fromLocalFile(dir.path()).toString());
+        QVERIFY(!made.isEmpty());
+        QVERIFY(waitFor([&] { return QFileInfo(QUrl(made).toLocalFile() + "/alias").isSymLink(); }));
+        QVERIFY(QFile::exists(at("real/keep")));
+        // a name of 255 bytes has no room for " alias"
+        const QString longName(255, u'x');
+        touch(at(longName), 1);
+        failed.clear();
+        QVERIFY(ops.makeAlias({url(longName)}).isEmpty());
+        QCOMPARE(failed.size(), 1);
+        QVERIFY(QFile::exists(at(longName)));
+    }
+
     void groupsTagsAndSizes()
     {
         const QDateTime now(QDate(2026, 12, 23), QTime(12, 0));
