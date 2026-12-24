@@ -4,6 +4,8 @@
 #include "theme.h"
 
 #include <QClipboard>
+#include <QFile>
+#include <QFileInfo>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QKeyEvent>
@@ -13,10 +15,12 @@
 #include <QStackedLayout>
 #include <QTextBlock>
 #include <QTextDocumentFragment>
+#include <QUrl>
 
 using namespace Qt::StringLiterals;
 using namespace shelfui;
 
+static constexpr qint64 kLargestPicture = 64 << 20;
 static const QString kRtfMime = u"text/rtf"_s, kRtfMime2 = u"application/rtf"_s;
 
 void PlainEdit::keyPressEvent(QKeyEvent *e)
@@ -32,12 +36,34 @@ void PlainEdit::keyPressEvent(QKeyEvent *e)
 
 bool RichEdit::canInsertFromMimeData(const QMimeData *source) const
 {
-    return source->hasText() || source->hasHtml() || source->hasFormat(kRtfMime) || source->hasFormat(kRtfMime2);
+    return source->hasImage() || source->hasText() || source->hasHtml() || source->hasFormat(kRtfMime) || source->hasFormat(kRtfMime2);
 }
 
 void RichEdit::insertFromMimeData(const QMimeData *source)
 {
     if (isReadOnly()) return;
+    // picture files, dropped or copied in Finder; a copied picture that comes without words
+    QList<QTextImageFormat> pictures;
+    const QList<QUrl> urls = source->urls();
+    for (const QUrl &u : urls) {
+        const QFileInfo fi(u.toLocalFile());
+        QFile f(fi.filePath());
+        if (!u.isLocalFile() || !fi.isFile() || fi.size() > kLargestPicture || !f.open(QIODevice::ReadOnly)) break;
+        const QTextImageFormat p = Rtf::picture(f.readAll(), widestPicture());
+        if (!p.isValid() || p.name().isEmpty()) break;
+        pictures.append(p);
+    }
+    if (pictures.size() != urls.size()) pictures.clear();
+    if (urls.isEmpty() && source->hasImage() && !source->hasFormat(kRtfMime) && !source->hasFormat(kRtfMime2) && source->text().trimmed().isEmpty()) {
+        QTextImageFormat p;
+        if (source->hasFormat(u"image/png"_s)) p = Rtf::picture(source->data(u"image/png"_s), widestPicture());
+        if (p.name().isEmpty()) p = Rtf::picture(qvariant_cast<QImage>(source->imageData()), widestPicture());
+        if (!p.name().isEmpty()) pictures.append(p);
+    }
+    if (!pictures.isEmpty()) {
+        for (const QTextImageFormat &p : std::as_const(pictures)) insertPicture(p);
+        return;
+    }
     QTextDocument in;
     const qreal scale = Document::pointScale();
     QByteArray rtf = source->data(source->hasFormat(kRtfMime) ? kRtfMime : kRtfMime2);
@@ -58,6 +84,21 @@ void RichEdit::insertFromMimeData(const QMimeData *source)
         c.insertText(source->text(), c.charFormat());
     }
     setTextCursor(c);
+    ensureCursorVisible();
+}
+
+// what a page is wide between one-inch margins, so a photo isn't cut off in print
+qreal RichEdit::widestPicture() { return 468; }
+
+void RichEdit::insertPicture(const QTextImageFormat &f)
+{
+    QTextCursor c = textCursor();
+    const QTextCharFormat text = c.charFormat().isImageFormat() ? QTextCharFormat() : c.charFormat();
+    c.beginEditBlock();
+    c.insertText(QString(QChar::ObjectReplacementCharacter), f);
+    c.endEditBlock();
+    setTextCursor(c);
+    if (text.isValid()) setCurrentCharFormat(text);   // typing goes on as text, not as part of the picture
     ensureCursorVisible();
 }
 

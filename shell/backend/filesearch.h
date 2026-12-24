@@ -1,4 +1,5 @@
 #pragma once
+#include <QDateTime>
 #include <QObject>
 #include <QPointer>
 #include <QQmlEngine>
@@ -16,7 +17,7 @@ class FileSearch : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    Q_PROPERTY(QVariantList results READ results NOTIFY resultsChanged)   // [{url, path, name, folder, isImage, detail}]
+    Q_PROPERTY(QVariantList results READ results NOTIFY resultsChanged)   // [{url, path, name, folder, isImage, detail, where}]
     Q_PROPERTY(QString query READ query NOTIFY resultsChanged)            // the query `results` answer
     Q_PROPERTY(bool available READ available CONSTANT)
 
@@ -33,6 +34,7 @@ public:
     // Pure ranking for tests: higher is better; < 0 means "don't show".
     static int score(const QString &path, const QString &query, const QString &home);
     static QStringList rank(const QStringList &paths, const QString &query, const QString &home, int limit);
+    static QVariantMap row(const QString &path, const QString &home, const QDateTime &now);
 
 Q_SIGNALS:
     void resultsChanged();

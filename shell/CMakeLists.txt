@@ -38,6 +38,7 @@ qt_add_qml_module(shelf-shell
         backend/keysender.h backend/keysender.cpp backend/keychord.h backend/keychord.cpp
         backend/brightness.h backend/brightness.cpp
         backend/filesearch.h backend/filesearch.cpp
+        backend/filepreview.h backend/filepreview.cpp ../apps/quicklook/src/previewinfo.h ../apps/quicklook/src/previewinfo.cpp
         backend/controldetails.h backend/controldetails.cpp
         backend/wifijoin.h backend/wifijoin.cpp
         backend/bluetooth.h backend/bluetooth.cpp
@@ -68,7 +69,7 @@ qt_add_qml_module(shelf-shell
         windows/TileMenu.qml windows/TileGlyph.qml
         dock/Dock.qml dock/DockItem.qml dock/FileIcon.qml dock/StackPile.qml dock/StackPopup.qml dock/DockSeparator.qml dock/DockExtras.qml
         spotlight/Spotlight.qml spotlight/SearchPill.qml spotlight/GlassPanel.qml spotlight/Calculator.js
-        spotlight/Conversions.js spotlight/AnswerCard.qml spotlight/GrowPanel.qml
+        spotlight/Conversions.js spotlight/AnswerCard.qml spotlight/GrowPanel.qml spotlight/FilePreviewPane.qml
         spotlight/Actions.js spotlight/SystemActions.qml ../apps/settings/qml/Panes.js ../apps/settings/qml/SearchIndex.js
         voice/VoicePill.qml jarvis/WritePanel.qml
         controlcenter/ControlCenter.qml controlcenter/CCTile.qml controlcenter/CCWide.qml
@@ -149,13 +150,20 @@ if(BUILD_TESTING)
     target_link_libraries(tst_appinfo PRIVATE shelfkit Qt6::Test Qt6::Qml Qt6::Quick KF6::WindowSystem)
     add_test(NAME shell-appinfo COMMAND tst_appinfo)
     set_tests_properties(shell-appinfo PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-    add_executable(tst_filesearch tests/tst_filesearch.cpp backend/filesearch.cpp)
+    add_executable(tst_filesearch tests/tst_filesearch.cpp backend/filesearch.cpp ../apps/quicklook/src/previewinfo.cpp)
     target_include_directories(tst_filesearch PRIVATE backend)
     set_target_properties(tst_filesearch PROPERTIES AUTOMOC ON)
     target_include_directories(tst_filesearch PRIVATE ${SHELF_GEN_DIR}/cpp)
     add_dependencies(tst_filesearch shelf_tokens)
-    target_link_libraries(tst_filesearch PRIVATE Qt6::Test Qt6::Qml)
+    target_link_libraries(tst_filesearch PRIVATE Qt6::Test Qt6::Qml Qt6::Gui)
     add_test(NAME shell-filesearch COMMAND tst_filesearch)
+    add_executable(tst_filepreview tests/tst_filepreview.cpp backend/filepreview.cpp ../apps/quicklook/src/previewinfo.cpp)
+    target_include_directories(tst_filepreview PRIVATE backend ${CMAKE_SOURCE_DIR}/shelfkit/src ${SHELF_GEN_DIR}/cpp)
+    set_target_properties(tst_filepreview PROPERTIES AUTOMOC ON)
+    add_dependencies(tst_filepreview shelf_tokens)
+    target_link_libraries(tst_filepreview PRIVATE shelfkit Qt6::Test Qt6::Qml Qt6::Quick)
+    add_test(NAME shell-filepreview COMMAND tst_filepreview)
+    set_tests_properties(shell-filepreview PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_executable(tst_clipboardhistory tests/tst_clipboardhistory.cpp backend/clipboardhistory.cpp)
     target_include_directories(tst_clipboardhistory PRIVATE backend ${SHELF_GEN_DIR}/cpp)
     add_dependencies(tst_clipboardhistory shelf_tokens)

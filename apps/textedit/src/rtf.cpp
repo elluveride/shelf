@@ -1,6 +1,11 @@
 #include "rtf.h"
 
+#include <QBuffer>
+#include <QCryptographicHash>
 #include <QHash>
+#include <QImageReader>
+#include <QMutex>
+#include <QPainter>
 #include <QSet>
 #include <QStack>
 #include <QStringDecoder>
@@ -8,6 +13,7 @@
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QTextFragment>
+#include <QUrl>
 
 #include <algorithm>
 #include <cmath>
@@ -66,12 +72,150 @@ const QSet<QByteArray> &harmlessGroups()
     return s;
 }
 
+// ---- pictures: name -> the group it came from. For the life of the program: undo, the clipboard and other windows may
+// still hold the name of one that is no longer in any document.
+constexpr QLatin1String kScheme("shelf-picture:");
+
+struct Blip {
+    QByteArray source;         // the RTF group(s), as in the file
+    QByteArray data;           // the PNG or JPEG in it; empty = a kind this editor can't show (WMF, EMF, PICT)
+    QSizeF size;               // points
+};
+
+QMutex s_lock;
+QHash<QString, Blip> &blips()
+{
+    static QHash<QString, Blip> h;
+    return h;
+}
+
+QImage standIn(const QSizeF &size)   // for a kind that can't be shown: a crossed box in its place
+{
+    QImage img(size.toSize().expandedTo({24, 24}).boundedTo({2000, 2000}), QImage::Format_ARGB32_Premultiplied);
+    img.fill(QColor(128, 128, 128, 40));
+    QPainter p(&img);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QColor(128, 128, 128));
+    p.drawRect(img.rect().adjusted(0, 0, -1, -1));
+    p.drawLine(0, 0, img.width(), img.height());
+    p.drawLine(img.width(), 0, 0, img.height());
+    return img;
+}
+
+QVariant provide(const QUrl &url)
+{
+    if (!url.toString().startsWith(kScheme)) return {};
+    Blip b;
+    {
+        QMutexLocker l(&s_lock);
+        b = blips().value(url.toString());
+    }
+    if (b.source.isEmpty()) return {};
+    QImage img = QImage::fromData(b.data);
+    return img.isNull() ? standIn(b.size) : img;
+}
+
+QTextImageFormat keep(const Blip &b)
+{
+    static const bool once = [] { QTextDocument::setDefaultResourceProvider(provide); return true; }();
+    Q_UNUSED(once)
+    const QString name = kScheme + QString::fromLatin1(QCryptographicHash::hash(b.source, QCryptographicHash::Sha256).toHex());
+    {
+        QMutexLocker l(&s_lock);
+        blips().insert(name, b);
+    }
+    QTextImageFormat f;
+    f.setName(name);
+    f.setWidth(b.size.width());
+    f.setHeight(b.size.height());
+    return f;
+}
+
+// Where the group beginning at `open` ends (behind its '}'), minding escapes and \\bin data; -1 = it doesn't
+qsizetype groupEnd(const QByteArray &b, qsizetype open)
+{
+    int depth = 0;
+    for (qsizetype i = open; i < b.size(); ++i) {
+        const char c = b.at(i);
+        if (c == '{') ++depth;
+        else if (c == '}') { if (--depth == 0) return i + 1; }
+        else if (c == '\\') {
+            if (b.mid(i, 4) == "\\bin" && i + 4 < b.size() && b.at(i + 4) >= '0' && b.at(i + 4) <= '9') {
+                qsizetype k = i + 4;
+                while (k < b.size() && b.at(k) >= '0' && b.at(k) <= '9') ++k;
+                const qsizetype n = b.mid(i + 4, k - i - 4).toLongLong();
+                if (k < b.size() && b.at(k) == ' ') ++k;
+                if (n > b.size() - k) return -1;
+                i = k + n - 1;
+            } else {
+                ++i;
+            }
+        }
+    }
+    return -1;
+}
+
+// what is in a {\\pict ...} group
+Blip parsePicture(const QByteArray &source)
+{
+    Blip out;
+    out.source = source;
+    const qsizetype at = source.indexOf("\\pict");
+    int depth = 0, w = 0, h = 0, goalW = 0, goalH = 0, scaleX = 100, scaleY = 100, cropX = 0, cropY = 0;
+    bool shown = false;
+    QByteArray hex;
+    // the braces before \\pict don't count: depth 0 is the inside of its own group
+    for (qsizetype i = at + 5; i < source.size(); ++i) {
+        const char c = source.at(i);
+        if (c == '{') { ++depth; continue; }
+        if (c == '}') { if (--depth < 0) break; continue; }
+        if (c != '\\') { if (depth == 0 && uchar(c) > ' ') hex += c; continue; }
+        qsizetype j = i + 1;
+        while (j < source.size() && ((source.at(j) >= 'a' && source.at(j) <= 'z') || (source.at(j) >= 'A' && source.at(j) <= 'Z'))) ++j;
+        if (j == i + 1) { ++i; continue; }
+        const QByteArray word = source.mid(i + 1, j - i - 1);
+        qsizetype k = j;
+        if (k < source.size() && source.at(k) == '-') ++k;
+        while (k < source.size() && source.at(k) >= '0' && source.at(k) <= '9') ++k;
+        const int v = source.mid(j, k - j).toInt();
+        i = k < source.size() && source.at(k) == ' ' ? k : k - 1;
+        if (word == "bin") {
+            if (depth == 0) out.data = source.mid(i + 1, v);
+            i += v;
+            continue;
+        }
+        if (depth) continue;
+        if (word == "pngblip" || word == "jpegblip") shown = true;
+        else if (word == "picw") w = v;
+        else if (word == "pich") h = v;
+        else if (word == "picwgoal") goalW = v;
+        else if (word == "pichgoal") goalH = v;
+        else if (word == "picscalex") scaleX = v;
+        else if (word == "picscaley") scaleY = v;
+        else if (word == "piccropl" || word == "piccropr") cropX += v;
+        else if (word == "piccropt" || word == "piccropb") cropY += v;
+    }
+    if (out.data.isEmpty()) out.data = QByteArray::fromHex(hex);
+    if (!shown) out.data.clear();
+    QSizeF size(goalW / kTwips, goalH / kTwips);
+    if (size.isEmpty() && !out.data.isEmpty()) {
+        QBuffer buf(&out.data);
+        size = QImageReader(&buf).size();
+    }
+    if (size.isEmpty()) size = {w / kTwips, h / kTwips};
+    size -= QSizeF(cropX / kTwips, cropY / kTwips);
+    size = {size.width() * (scaleX > 0 ? scaleX : 100) / 100, size.height() * (scaleY > 0 ? scaleY : 100) / 100};
+    if (size.isEmpty()) size = {72, 72};
+    out.size = size.boundedTo({4000, 4000});
+    return out;
+}
+
 const QHash<QByteArray, QString> &losses()
 {
     static const QString pictures = u"pictures"_s, tables = u"tables"_s, lists = u"lists"_s, headers = u"headers and footers"_s, notes = u"notes"_s,
                          layout = u"page layout"_s, other = u"other formatting"_s;
     static const QHash<QByteArray, QString> h{
-        {"pict", pictures}, {"shppict", pictures}, {"nonshppict", pictures}, {"shp", pictures}, {"shpinst", pictures}, {"object", pictures},
+        {"pict", pictures}, {"shp", pictures}, {"shpinst", pictures}, {"object", pictures},
         {"NeXTGraphic", pictures}, {"do", pictures}, {"background", pictures},
         {"trowd", tables}, {"intbl", tables}, {"cell", tables}, {"row", tables}, {"nesttableprops", tables}, {"nestcell", tables}, {"nestrow", tables},
         {"ls", lists}, {"listtext", lists}, {"pn", lists}, {"pntext", lists}, {"pnseclvl", lists},
@@ -110,6 +254,8 @@ public:
             const char c = m_b.at(m_i++);
             if (c == '{') {
                 bytesDone();
+                if (m_s.dest == State::Body && takePicture()) continue;
+                m_afterWrapped = {};
                 if (m_stack.size() > 2000) return {};   // nobody nests like that
                 m_stack.push(m_s);
                 m_s.starred = false;
@@ -136,6 +282,7 @@ public:
             }
             m_groupStart = false;
             if (c == '\r' || c == '\n') continue;
+            m_afterWrapped = {};
             byte(c);
         }
         bytesDone();
@@ -151,8 +298,47 @@ public:
 private:
     void lose(const QString &what) { if (!m_lost.contains(what)) m_lost.append(what); }
 
+    // m_i is behind a '{': is this a picture's group? Takes all of it in, and Word's fallback for old programs, which
+    // follows its picture, along with it.
+    bool takePicture()
+    {
+        const auto begins = [this](const char *w) {
+            const qsizetype n = qsizetype(qstrlen(w));
+            const char next = m_i + n < m_b.size() ? m_b.at(m_i + n) : '}';
+            return m_b.mid(m_i, n) == w && !((next >= 'a' && next <= 'z') || (next >= 'A' && next <= 'Z'));
+        };
+        const bool wrapped = begins("\\*\\shppict"), fallback = begins("\\nonshppict");
+        if (!wrapped && !fallback && !begins("\\pict")) return false;
+        const qsizetype open = m_i - 1, end = groupEnd(m_b, open);
+        if (end < 0) return false;                       // cut off: the reader finds that out itself
+        QByteArray source = m_b.mid(open, end - open);
+        if (source.indexOf("\\pict") < 0) return false;
+        flush();
+        if (fallback && !m_afterWrapped.source.isEmpty()) {
+            m_afterWrapped.source += source;              // same picture, second form
+            m_cursor.movePosition(QTextCursor::PreviousCharacter, QTextCursor::KeepAnchor);
+            m_cursor.removeSelectedText();
+            insert(std::exchange(m_afterWrapped, {}));
+        } else {
+            const Blip b = parsePicture(source);
+            insert(b);
+            m_afterWrapped = wrapped ? b : Blip{};
+        }
+        m_i = end;
+        m_groupStart = false;
+        return true;
+    }
+
+    void insert(const Blip &b)
+    {
+        QTextImageFormat f = keep(b);
+        if (!m_s.link.isEmpty()) { f.setAnchor(true); f.setAnchorHref(m_s.link); }
+        m_cursor.insertText(QString(QChar::ObjectReplacementCharacter), f);
+    }
+
     void control()
     {
+        m_afterWrapped = {};
         if (m_i >= m_b.size()) return;
         const char c = m_b.at(m_i);
         if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))) {
@@ -414,6 +600,7 @@ private:
     QList<QColor> m_colors;
     QColor m_rgb;
     QStringList m_lost;
+    Blip m_afterWrapped;       // a \\shppict just read, whose \\nonshppict may follow
 };
 
 QByteArray escaped(const QString &s)
@@ -426,7 +613,7 @@ QByteArray escaped(const QString &s)
         else if (c == 0x2028) out += "\\line ";
         else if (c == 0xA0) out += "\\~";
         else if (c == 0xAD) out += "\\-";
-        else if (c == 0xFFFC) continue;   // a picture's place; the editor takes none in
+        else if (c == 0xFFFC) continue;   // the place of something that isn't in the file; pictures are written by write()
         else if (c < 0x20) out += "\\'" + QByteArray::number(c, 16).rightJustified(2, '0');
         else if (c < 0x80) out += char(c);
         else out += "\\u" + QByteArray::number(c > 32767 ? int(c) - 65536 : int(c)) + "?";
@@ -480,6 +667,16 @@ QByteArray write(const QTextDocument *doc, qreal pointScale)
             const QTextFragment frag = it.fragment();
             if (!frag.isValid()) continue;
             const QTextCharFormat f = frag.charFormat();
+            if (f.isImageFormat()) {
+                QMutexLocker l(&s_lock);
+                const QByteArray group = blips().value(f.toImageFormat().name()).source;
+                const bool link = f.isAnchor() && !f.anchorHref().isEmpty();
+                for (qsizetype i = frag.text().count(QChar::ObjectReplacementCharacter); i > 0 && !group.isEmpty(); --i) {
+                    if (link) body += "{\\field{\\*\\fldinst{HYPERLINK \"" + escaped(f.anchorHref().remove(u'"')) + "\"}}{\\fldrslt " + group + "}}";
+                    else body += group;
+                }
+                continue;
+            }
             const QStringList families = f.fontFamilies().toStringList();
             qreal size = f.fontPointSize() / pointScale;
             if (size <= 0) size = f.hasProperty(QTextFormat::FontPixelSize) ? f.intProperty(QTextFormat::FontPixelSize) : doc->defaultFont().pointSizeF() / pointScale;
@@ -515,6 +712,49 @@ QByteArray write(const QTextDocument *doc, qreal pointScale)
     for (const QRgb c : std::as_const(colors))
         out += "\\red" + QByteArray::number(qRed(c)) + "\\green" + QByteArray::number(qGreen(c)) + "\\blue" + QByteArray::number(qBlue(c)) + ';';
     return out + "}\n" + body + "}\n";
+}
+
+QTextImageFormat picture(const QByteArray &file, qreal widest)
+{
+    QByteArray data = file;
+    QBuffer in(&data);
+    QImageReader reader(&in);
+    const QByteArray kind = reader.format();
+    const QImage img = reader.read();
+    if (img.isNull()) return {};
+    if (kind != "png" && kind != "jpeg") return picture(img, widest);
+    Blip b;
+    b.data = file;
+    b.size = img.size();
+    if (b.size.width() > widest) b.size *= widest / b.size.width();
+    const auto n = [](qreal v) { return QByteArray::number(qRound(v)); };
+    QByteArray hex = file.toHex();
+    b.source = "{\\pict" + QByteArray(kind == "png" ? "\\pngblip" : "\\jpegblip") + "\\picw" + n(img.width()) + "\\pich" + n(img.height())
+        + "\\picwgoal" + n(b.size.width() * kTwips) + "\\pichgoal" + n(b.size.height() * kTwips) + '\n';
+    b.source.reserve(b.source.size() + hex.size() + hex.size() / 128 + 2);
+    for (qsizetype i = 0; i < hex.size(); i += 128) b.source += QByteArrayView(hex).sliced(i, std::min<qsizetype>(128, hex.size() - i)).toByteArray() + '\n';
+    b.source += '}';
+    return keep(b);
+}
+
+QTextImageFormat picture(const QImage &image, qreal widest)
+{
+    QByteArray png;
+    QBuffer out(&png);
+    if (image.isNull() || !out.open(QIODevice::WriteOnly) || !image.save(&out, "PNG")) return {};
+    return picture(png, widest);
+}
+
+QStringList pictures(const QTextDocument *doc)
+{
+    QStringList out;
+    for (QTextBlock b = doc->begin(); b.isValid(); b = b.next())
+        for (auto it = b.begin(); !it.atEnd(); ++it)
+            if (const QTextFragment f = it.fragment(); f.charFormat().isImageFormat()) {
+                const QString name = f.charFormat().toImageFormat().name();
+                if (name.startsWith(kScheme)) out += QStringList(f.text().count(QChar::ObjectReplacementCharacter), name);
+            }
+    return out;
 }
 
 } // namespace Rtf

@@ -2,13 +2,14 @@
 
 #include <QDir>
 #include <QFileInfo>
-#include <QMimeDatabase>
+#include <QLocale>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QUrl>
 
 #include <algorithm>
 
+#include "../../apps/quicklook/src/previewinfo.h"
 #include "shelf_tokens.h"
 
 using namespace Qt::StringLiterals;
@@ -120,6 +121,24 @@ QStringList FileSearch::rank(const QStringList &paths, const QString &query, con
     return out;
 }
 
+// "JPEG image · 3.4 MB · Yesterday, 6:27 PM" and the folder it is in, as macOS 27 words it (Spotlight-Search-v2)
+QVariantMap FileSearch::row(const QString &path, const QString &home, const QDateTime &now)
+{
+    const QFileInfo fi(path);
+    const QuickLookInfo::Info i = QuickLookInfo::inspect(QUrl::fromLocalFile(path));
+    const QLocale en(QLocale::English, QLocale::UnitedStates);
+    const qint64 days = i.modified.date().daysTo(now.date());
+    const QString day = days == 0 ? u"Today"_s : days == 1 ? u"Yesterday"_s : en.toString(i.modified.date(), u"M/d/yy"_s);
+    QStringList detail{i.kindText};
+    if (!fi.isDir())
+        detail << QuickLookInfo::sizeText(i.size);
+    detail << day + u", "_s + en.toString(i.modified.time(), u"h:mm AP"_s);
+    const QString dir = fi.absolutePath();
+    return {{u"url"_s, QUrl::fromLocalFile(path).toString()}, {u"path"_s, path}, {u"name"_s, fi.fileName()}, {u"folder"_s, fi.isDir()},
+            {u"isImage"_s, i.mimeType.startsWith(u"image/"_s)}, {u"detail"_s, detail.join(u" \u00b7 "_s)},
+            {u"where"_s, dir == home ? u"Home"_s : dir.startsWith(home + u'/') ? dir.mid(home.size() + 1) : dir}};
+}
+
 void FileSearch::run()
 {
     if (baloo().isEmpty())
@@ -150,17 +169,12 @@ void FileSearch::run()
             if (line.startsWith(u'/'))
                 paths << line;
         const QString home = QDir::homePath();
-        static const QMimeDatabase mimes;
         QVariantList out;
         for (const QString &path : rank(paths, q, home, int(shelf::tokens::fileSearch_shown))) {
             const QFileInfo fi(path);
             if (!fi.exists())
                 continue;   // the index lags behind deletes
-            const QString where = fi.absolutePath() == home ? u"Home"_s : fi.absolutePath().mid(home.size() + 1);
-            out << QVariantMap{{u"url"_s, QUrl::fromLocalFile(path).toString()}, {u"path"_s, path},
-                               {u"name"_s, fi.fileName()}, {u"folder"_s, fi.isDir()},
-                               {u"isImage"_s, mimes.mimeTypeForFile(fi).name().startsWith(u"image/"_s)},
-                               {u"detail"_s, QString((fi.isDir() ? u"Folder"_s : u"Document"_s) + u" \u00b7 "_s + where)}};
+            out << row(path, home, QDateTime::currentDateTime());
         }
         m_results = out;
         m_resultsQuery = q;
