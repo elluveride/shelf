@@ -231,7 +231,9 @@ const find = { text: "Find", shortcut: "⌘F", action: "key:ctrl+f" }
 var own = {
     "Finder": {
         "File": [{ text: "New Finder Window", shortcut: "⌘N", action: "open:~" }],
-        "Edit": generic["Edit"],
+        // what the desktop's icons answer to
+        "Edit": [{ text: "Undo", shortcut: "⌘Z", action: "key:ctrl+z" }, { separator: true }, { text: "Copy", shortcut: "⌘C", action: "key:ctrl+c" },
+                 { text: "Paste", shortcut: "⌘V", action: "key:ctrl+v" }, { text: "Select All", shortcut: "⌘A", action: "key:ctrl+a" }],
         "Go": generic["Go"].filter((i) => i.separator || !i.disabled).filter((i, n, all) => !i.separator || (n + 1 < all.length && !all[n + 1].separator))
     },
     "Calculator": {

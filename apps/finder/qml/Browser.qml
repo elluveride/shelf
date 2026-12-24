@@ -38,6 +38,7 @@ Item {
     property bool folderSizes: false
     readonly property real iconCellWidth: Math.max(Tokens.finderIconCellWidth, iconSize + Tokens.finderIconCellWidth - Tokens.finderIconSize)
     function loadOptions(url) {
+        places = panel ? {} : FinderConfig.places(url)
         const o = FinderConfig.options(url)
         sortRole = o.sortRole; sortAscending = o.sortAscending; groupBy = panel ? "" : o.groupBy
         iconSize = panel ? Tokens.finderIconSize : o.iconSize; folderSizes = !panel && o.folderSizes
@@ -46,7 +47,37 @@ Item {
         browser[key] = value
         if (!panel) FinderConfig.setOption(location, key, value)
     }
+    // Icons moved by hand (icon view, no groups): where each one is, by the last part of its URL. Sorting or Clean Up By puts them
+    // back in order.
+    property var places: ({})
+    readonly property bool placed: view === "icons" && groupBy === "" && writable && Object.keys(places).length > 0
+    readonly property int freeIconsMax: 1000   // all of them are built at once: larger folders stay in order
+    function placeKey(url) { return url.replace(/\/+$/, "").replace(/^.*\//, "") }
+    function setPlaces(p) { places = p; FinderConfig.setPlaces(location, p) }
+    // the dragged icons let go at (x, y) of the view's content; at(row): where the icons are now. false: not ours
+    function moveIcons(drop, x, y, at) {
+        if (!dragging || !writable || searching || panel || dragUrl === "" || FileOps.dropCopies(drop.proposedAction, drop.formats) || folder.count > freeIconsMax) return false
+        const p = {}, from = folder.indexOfUrl(dragUrl)
+        if (from < 0) return false   // it comes from another folder
+        for (let i = 0; i < folder.count; ++i) { const q = at(i); p[placeKey(folder.urlAt(i))] = [Math.round(q.x), Math.round(q.y)] }
+        const was = p[placeKey(dragUrl)]   // the drag image hangs from the pointer by its corner
+        const dx = x - (iconCellWidth - iconSize) / 2 - was[0], dy = y - (Tokens.finderIconTileHeight - Tokens.finderIconSize) / 2 - was[1]
+        for (const u of isSelected(dragUrl) ? selectedUrls() : [dragUrl]) {
+            const k = placeKey(u)
+            if (p[k]) p[k] = [Math.max(0, Math.round(p[k][0] + dx)), Math.max(0, Math.round(p[k][1] + dy))]
+        }
+        springHome = null
+        setPlaces(p)
+        drop.accept(Qt.CopyAction)
+        return true
+    }
+    function cleanUp() { if (placed && currentView && currentView.cleanUp) currentView.cleanUp() }
+    function cleanUpBy(role) {
+        setPlaces({})
+        setSort(role)
+    }
     function setSort(role) {   // names from A, dates and sizes from the newest and largest
+        setPlaces({})
         if (role === sortRole) return
         setOption("sortAscending", role === "name" || role === "kind" || role === "tags")
         setOption("sortRole", role)
@@ -70,7 +101,7 @@ Item {
     function allows(name, mime, isDir) { return !panel || !panelAllows || panelAllows(name, mime, isDir) }
 
     readonly property bool searching: search !== ""
-    readonly property string effectiveView: searching && view === "columns" ? "list" : view
+    readonly property string effectiveView: (searching || scheme === "smart") && view === "columns" ? "list" : view
     readonly property int selectionCount: Object.keys(selection).length
     readonly property string scheme: location.split(":")[0]
     readonly property bool writable: scheme === "file" && !searching
@@ -313,7 +344,11 @@ Item {
     function commitRename(url, text) {
         renaming = ""
         const dest = FileOps.rename(url, text)
-        if (dest !== "") pendingSelect = dest
+        if (dest !== "") {
+            pendingSelect = dest
+            const p = Object.assign({}, places), k = placeKey(url)
+            if (p[k]) { p[placeKey(dest)] = p[k]; delete p[k]; setPlaces(p) }
+        }
         Qt.callLater(focusView)   // once the field is gone
     }
     function cancelRename() {
@@ -401,7 +436,7 @@ Item {
     function getInfo() {
         const urls = selectedUrls()
         if (urls.length > 10) { summaryInfo(); return }   // Finder: one window for all of them
-        if (urls.length === 0) app.getInfo(location)
+        if (urls.length === 0 && scheme !== "smart") app.getInfo(location)
         for (const u of urls) {
             const e = entryFor(u)
             app.getInfo(e && e.targetUrl ? e.targetUrl : u)
@@ -461,8 +496,10 @@ Item {
         function onContentYChanged() { Qt.callLater(browser.sendZoomSource) }
     }
     // ---- dragging: the drag belongs to the tab, not to the row it began on (that row is gone once a folder opens)
-    function startDrag(uris, image) {
+    property string dragUrl: ""   // the icon the drag began on (icon view)
+    function startDrag(uris, image, url) {
         if (uris === "") return
+        dragUrl = url || ""
         dragSource.uris = uris
         dragSource.Drag.imageSource = image
         Qt.callLater(dragSource.begin)   // the drag runs a nested event loop: not inside the row's own handler
@@ -616,6 +653,18 @@ Item {
                 }
             }
         }
+        Rectangle {   // keeps the search as a smart folder in the sidebar
+            objectName: "saveSearch"
+            visible: browser.searching && !browser.panel
+            anchors.right: parent.right; anchors.rightMargin: Tokens.finderScopePillPadX * 1.5
+            anchors.verticalCenter: parent.verticalCenter
+            width: saveLabel.implicitWidth + 4 * Tokens.finderScopePillPadX
+            height: saveLabel.implicitHeight + 2 * Tokens.finderScopePillPadY
+            radius: height / 2
+            color: Tokens.settingsControl
+            Text { id: saveLabel; anchors.centerIn: parent; text: "Save"; font: Tokens.subheadlineStyleFont; color: Tokens.labelPrimary }
+            TapHandler { onTapped: browser.window.saveSearch() }
+        }
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Tokens.separator }
     }
     readonly property bool previewShown: FinderConfig.showPreview && !panel && effectiveView !== "columns"   // columns have their own
@@ -642,7 +691,7 @@ Item {
         height: parent.height - browser.barsHeight - scopeBar.height
         sourceComponent: browser.effectiveView === "list" ? listComp
                        : browser.effectiveView === "columns" ? columnsComp
-                       : browser.effectiveView === "gallery" ? galleryComp : browser.groupBy !== "" ? groupedComp : iconsComp
+                       : browser.effectiveView === "gallery" ? galleryComp : browser.groupBy !== "" ? groupedComp : browser.placed ? freeComp : iconsComp
         onLoaded: {
             browser.activeModel = browser.effectiveView === "columns" ? item.activeModel : folder
             if (browser.visible) item.forceActiveFocus()
@@ -659,6 +708,7 @@ Item {
     readonly property Item browserTab: browser
     readonly property var folderModel: folder
     Component { id: iconsComp; IconView { browser: browserTab; model: folder } }
+    Component { id: freeComp; FreeIcons { browser: browserTab; folder: browserTab.folderModel } }
     Component { id: groupedComp; GroupedIcons { browser: browserTab; folder: browserTab.folderModel } }
     Component { id: listComp; ListModeView { browser: browserTab; model: folder } }
     Component { id: columnsComp; ColumnView { browser: browserTab } }
@@ -680,6 +730,11 @@ Item {
         id: menu
         active: !browser.panel
         sourceComponent: Component { ActionMenu { browser: browserTab } }
+    }
+    property string smartUrl: ""   // the smart folder in the sidebar the menu is for
+    function deleteSmartFolder() {
+        FinderConfig.removeSmartFolder(smartUrl)
+        if (location === smartUrl) go(app.homeUrl)
     }
     function showMenu(x, y, item) { if (menu.item) menu.item.popupAt(x, y, item) }
 }

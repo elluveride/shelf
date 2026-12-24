@@ -8,7 +8,7 @@ Rectangle {
     id: pb
     required property var browser
     height: Tokens.finderPathBarHeight
-    color: Tokens.finderContent
+    color: "transparent"   // the window is this colour, with round corners
     readonly property var crumbs: {
         const c = FileOps.pathChain(browser.location)
         // like Finder, start at the home folder when inside it

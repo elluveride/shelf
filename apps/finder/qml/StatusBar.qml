@@ -7,7 +7,7 @@ Rectangle {
     id: sb
     required property var browser
     height: Tokens.finderStatusBarHeight
-    color: Tokens.finderContent
+    color: "transparent"   // the window is this colour, with round corners
     readonly property int count: browser.activeModel ? browser.activeModel.count : 0
     readonly property string avail: FileOps.availableText(browser.location)
     Rectangle { width: parent.width; height: 1; color: Tokens.finderDivider }

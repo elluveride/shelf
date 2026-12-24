@@ -25,6 +25,13 @@ Window {
     property int currentTab: 0
     readonly property var browser: tabs.length > currentTab ? tabs[currentTab] : null
     readonly property bool showTabBar: tabs.length > 1
+    readonly property real sideWidth: FinderConfig.showSidebar ? Tokens.finderSidebarWidth : 0
+    function endSearch() { toolbar.endSearch() }
+    function saveSearch() { if (browser.search !== "") smartSheet.present() }
+    function newSmartFolder() {   // a search first, which Save keeps
+        browser.searchEverywhere = true
+        if (browser.searching) saveSearch(); else toolbar.startSearch()
+    }
     readonly property real contentTop: Tokens.finderToolbarHeight + (showTabBar ? Tokens.finderTabBarHeight : 0)
 
     property Component browserComponent: Component { Browser {} }
@@ -95,6 +102,10 @@ Window {
     Shortcut { sequences: ["Meta+Alt+C", "Ctrl+Alt+C"]; onActivated: browser.copyPaths() }
     Shortcut { sequences: ["Meta+D", "Ctrl+D"]; onActivated: browser.duplicate() }
     Shortcut { sequences: ["Meta+Z", "Ctrl+Z"]; onActivated: FileOps.undo() }
+    Shortcut { sequences: ["Meta+Shift+Z", "Ctrl+Shift+Z"]; onActivated: FileOps.redo() }
+    Shortcut { sequences: ["Meta+Ctrl+S", "Ctrl+Alt+S"]; onActivated: FinderConfig.showSidebar = !FinderConfig.showSidebar }
+    Shortcut { sequences: ["Meta+Alt+N", "Ctrl+Alt+N"]; onActivated: win.newSmartFolder() }
+    Shortcut { sequences: ["Meta+?", "Ctrl+?", "Meta+Shift+/", "Ctrl+Shift+/"]; onActivated: win.app.help() }
     Shortcut { sequences: ["Meta+Y", "Ctrl+Y"]; onActivated: browser.quickLook() }
     Shortcut { sequences: ["Meta+J", "Ctrl+J"]; onActivated: win.app.viewOptions(win) }
     Shortcut { sequences: ["Meta+M", "Ctrl+M"]; onActivated: win.showMinimized() }
@@ -195,6 +206,11 @@ Window {
         case "emptyTrash": app.confirmEmptyTrash(); break
         case "find": toolbar.startSearch(); break
         case "undo": FileOps.undo(); break
+        case "redo": FileOps.redo(); break
+        case "sidebar": FinderConfig.showSidebar = !FinderConfig.showSidebar; break
+        case "smartFolder": newSmartFolder(); break
+        case "cleanUp": b.cleanUp(); break
+        case "cleanUpBy": b.cleanUpBy(arg); break
         case "copy": b.copySelection(); break
         case "copyPaths": b.copyPaths(); break
         case "paste": b.paste(false); break
@@ -244,12 +260,13 @@ Window {
         Sidebar {
             id: sidebar
             window: win
+            visible: FinderConfig.showSidebar
             width: Tokens.finderSidebarWidth
             height: parent.height
         }
         Item {
             id: contentHolder
-            x: Tokens.finderSidebarWidth
+            x: win.sideWidth
             y: win.contentTop
             width: parent.width - x
             height: parent.height - y
@@ -258,15 +275,30 @@ Window {
         TabBar {
             visible: win.showTabBar
             window: win
-            x: Tokens.finderSidebarWidth
+            x: win.sideWidth
             y: Tokens.finderToolbarHeight
             width: parent.width - x
         }
         Toolbar {
             id: toolbar
             window: win
-            x: Tokens.finderSidebarWidth
+            x: win.sideWidth
             width: parent.width - x
+        }
+        TrafficLights {   // the sidebar has its own
+            visible: !FinderConfig.showSidebar
+            x: Tokens.finderTrafficCenter - Tokens.trafficLightFirstCenterX
+            y: Tokens.finderTrafficCenter - Tokens.trafficLightDiameter / 2
+            active: win.active
+            onCloseClicked: win.close()
+            onMinimizeClicked: win.showMinimized()
+            onZoomClicked: (option) => option ? (win.visibility === Window.Maximized ? win.showNormal() : win.showMaximized())
+                                              : (win.visibility === Window.FullScreen ? win.showNormal() : win.showFullScreen())
+        }
+        SmartFolderSheet {
+            id: smartSheet
+            window: win
+            anchors.fill: parent
         }
         GoToFolder {
             id: goTo

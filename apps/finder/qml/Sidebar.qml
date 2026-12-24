@@ -29,6 +29,9 @@ Rectangle {
             { kind: "item", title: Places.userName, url: home, symbol: "house" },
             { kind: "header", title: "Locations" }
         ]
+        if (!panel && FinderConfig.smartFolders.length)
+            r.splice(r.length - 1, 0, { kind: "header", title: "Smart Folders" },
+                     ...FinderConfig.smartFolders.map(f => ({ kind: "item", title: f.name, url: f.url, symbol: "gearshape", smart: true })))
         for (const v of Places.volumes)
             r.push({ kind: "item", title: v.title, url: v.url, symbol: v.symbol, udi: v.udi, ejectable: v.ejectable, mounted: v.mounted })
         if (Places.networkUrl !== "")   // kio-extras' network:/ isn't always installed; remote:/ is the fallback
@@ -142,6 +145,15 @@ Rectangle {
                 name: "eject"; pointSize: 10
                 color: Tokens.labelSecondary
                 TapHandler { onTapped: Places.eject(row.modelData.udi) }
+            }
+            TapHandler {   // a smart folder's own menu
+                enabled: !!row.modelData.smart
+                acceptedButtons: Qt.RightButton
+                onTapped: (p) => {
+                    const at = row.mapToItem(sidebar.browser, p.position.x, p.position.y)
+                    sidebar.browser.smartUrl = row.modelData.url
+                    sidebar.browser.showMenu(at.x, at.y, "smart")
+                }
             }
             TapHandler {
                 enabled: row.modelData.kind === "item" || row.modelData.kind === "tag"

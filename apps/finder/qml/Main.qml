@@ -26,6 +26,18 @@ QtObject {
     property Component multiInfoComponent: Component { MultiInfoWindow {} }
     readonly property var sortKeys: [["name", "Name"], ["kind", "Kind"], ["modified", "Date Modified"], ["created", "Date Created"], ["size", "Size"], ["tags", "Tags"]]
     property Component alertComponent: Component { EmptyTrashAlert {} }
+    property Component helpComponent: Component { HelpWindow {} }
+    property var helpWindow: null
+    function help() {
+        if (!helpWindow) {
+            helpWindow = helpComponent.createObject(null, {})
+            helpWindow.closing.connect(() => { const h = helpWindow; helpWindow = null; h.destroy(1) })
+            Shadow.attach(helpWindow)
+            helpWindow.show()
+        }
+        helpWindow.raise()
+        helpWindow.requestActivate()
+    }
     property Component optionsComponent: Component { ViewOptions {} }
     property var activeWindow: null   // the Finder window the menu bar acts on (the last one that was active)
 
@@ -139,7 +151,7 @@ QtObject {
         const view = has ? b.view : "icons"
         const tabs = w ? w.tabs.length : 0
         const sep = { separator: true }
-        const it = (text, command, shortcut, enabled) => ({ text: text, command: command, shortcut: shortcut || "", enabled: enabled !== false && (has || command === "newWindow") })
+        const it = (text, command, shortcut, enabled) => ({ text: text, command: command, shortcut: shortcut || "", enabled: enabled !== false && (has || command === "newWindow" || command === "help") })
         const radio = (text, command, shortcut, on) => Object.assign(it(text, command, shortcut), { radio: true, checked: on })
         const check = (text, command, on) => Object.assign(it(text, command), { checked: on })
         const winItems = windows.map((x, i) => ({ text: x.title, command: "window:" + i, checked: x === w }))
@@ -147,6 +159,7 @@ QtObject {
             { text: "File", children: [
                 it("New Finder Window", "newWindow", "\u2318N"),
                 it("New Folder", "newFolder", "\u21E7\u2318N", has && b.writable),
+                it("New Smart Folder", "smartFolder", "\u2325\u2318N"),
                 it("New Tab", "newTab", "\u2318T"),
                 it("New Folder with Selection" + (sel > 1 ? " (" + sel + " Items)" : ""), "folderWith", "\u2303\u2318N", mod && b.writable),
                 it("Open", "open", "\u2318O", sel > 0),
@@ -175,9 +188,8 @@ QtObject {
                 it("Find", "find", "\u2318F") ] },
             { text: "Edit", children: [
                 it(FileOps.undoText || "Undo", "undo", "\u2318Z", FileOps.undoText !== ""),
-                it("Redo", "redo", "\u21E7\u2318Z", false),
+                it(FileOps.redoText || "Redo", "redo", "\u21E7\u2318Z", FileOps.redoText !== ""),
                 sep,
-                it("Cut", "cut", "\u2318X", false),
                 it("Copy" + quoted(b), "copy", "\u2318C", sel > 0),
                 it("Paste Item", "paste", "\u2318V", has && b.writable && FileOps.canPaste),
                 it("Move Item Here", "moveHere", "\u2325\u2318V", has && b.writable && FileOps.canPaste),
@@ -193,8 +205,11 @@ QtObject {
                 sep,
                 Object.assign(it("Use Groups", "useGroups", "\u2303\u23180"), { checked: groupBy !== "" }),
                 { text: "Group By", enabled: has, children: [["", "None"]].concat(sortKeys).map(k => radio(k[1], "group:" + k[0], "", groupBy === k[0])) },
-                { text: "Sort By", enabled: has, children: sortKeys.map(k => radio(k[1], "sort:" + k[0], "", sortRole === k[0])) },
+                { text: "Sort By", enabled: has, children: sortKeys.map(k => radio(k[1], "sort:" + k[0], "", sortRole === k[0] && !b.placed)) },
+                it(sel > 0 ? "Clean Up Selection" : "Clean Up", "cleanUp", "", has && b.placed),
+                { text: "Clean Up By", enabled: has && view === "icons" && b.writable && groupBy === "", children: sortKeys.map(k => it(k[1], "cleanUpBy:" + k[0])) },
                 sep,
+                it(FinderConfig.showSidebar ? "Hide Sidebar" : "Show Sidebar", "sidebar", "\u2303\u2318S"),
                 it(FinderConfig.showPathBar ? "Hide Path Bar" : "Show Path Bar", "pathBar", "\u2325\u2318P"),
                 it(FinderConfig.showStatusBar ? "Hide Status Bar" : "Show Status Bar", "statusBar", "\u2318/"),
                 it(FinderConfig.showPreview ? "Hide Preview" : "Show Preview", "preview", "\u21E7\u2318P"),
@@ -229,11 +244,12 @@ QtObject {
                 it("Move Tab to New Window", "tearOff", "", tabs > 1),
                 it("Merge All Windows", "mergeAll", "", windows.length > 1),
                 sep ].concat(winItems) },
-            { text: "Help", children: [ it("Finder Help", "help", "", false) ] }
+            { text: "Help", children: [ it("Finder Help", "help", "\u2318?") ] }
         ]
     }
     function runMenu(cmd) {
         if (cmd === "newWindow" && !activeWindow) { newWindow("", "", ""); return }
+        if (cmd === "help") { help(); return }
         if (cmd.startsWith("window:")) {
             const x = windows[parseInt(cmd.slice(7))]
             if (x) { x.show(); x.raise(); x.requestActivate() }

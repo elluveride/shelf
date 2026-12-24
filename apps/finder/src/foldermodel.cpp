@@ -619,6 +619,11 @@ void FolderModel::startListing()
     QUrl target = m_url;
     if (!m_search.isEmpty())
         target = searchUrl(m_url, m_search, m_searchEverywhere);
+    else if (m_url.scheme() == u"smart") {   // a saved search (FinderConfig::addSmartFolder)
+        const QUrlQuery q(m_url);
+        const QString in = q.queryItemValue(QStringLiteral("in"), QUrl::FullyDecoded);
+        target = searchUrl(QUrl(in), q.queryItemValue(QStringLiteral("q"), QUrl::FullyDecoded), in.isEmpty());
+    }
     setLoading(true);
     // Navigation uses KCoreDirLister's cache (kept current by KDirWatch), so going back/forward or reopening a
     // folder doesn't wait for a fresh KIO listing; reload() and searches always list again.

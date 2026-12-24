@@ -18,6 +18,9 @@ class FinderConfig : public QObject
     Q_PROPERTY(bool showStatusBar READ showStatusBar WRITE setShowStatusBar NOTIFY changed)
     Q_PROPERTY(bool showHidden READ showHidden WRITE setShowHidden NOTIFY changed)
     Q_PROPERTY(bool showPreview READ showPreview WRITE setShowPreview NOTIFY changed)
+    Q_PROPERTY(bool showSidebar READ showSidebar WRITE setShowSidebar NOTIFY changed)
+    // saved searches, in the sidebar: [{name, url}]; the URL holds the search (smart:/Name?q=words&in=folder)
+    Q_PROPERTY(QVariantList smartFolders READ smartFolders NOTIFY smartFoldersChanged)
     Q_PROPERTY(QStringList recentFolders READ recentFolders NOTIFY changed)
     // Go > Connect to Server: favourites and the last address connected to
     Q_PROPERTY(QStringList servers READ servers NOTIFY changed)
@@ -40,6 +43,9 @@ public:
     Q_INVOKABLE QVariantMap options(const QUrl &url) const;
     Q_INVOKABLE void setOption(const QUrl &url, const QString &key, const QVariant &value);
     Q_INVOKABLE void useAsDefaults(const QUrl &url);
+    // Icons that were moved by hand (icon view): {last part of the item's URL: [x, y]}; empty = the folder is in order
+    Q_INVOKABLE QVariantMap places(const QUrl &url) const { return m_places.value(key(url)); }
+    Q_INVOKABLE void setPlaces(const QUrl &url, const QVariantMap &places);
     static bool validOption(const QString &key, const QVariant &value);
 
     bool showPreview() const { return m_preview; }
@@ -48,6 +54,11 @@ public:
     Q_INVOKABLE void addRecentFolder(const QString &url);
     Q_INVOKABLE void clearRecentFolders();
 
+    bool showSidebar() const { return m_sidebar; }
+    void setShowSidebar(bool v);
+    QVariantList smartFolders() const;
+    Q_INVOKABLE QString addSmartFolder(const QString &name, const QString &query, const QString &folder);   // its URL; folder "" = This Mac
+    Q_INVOKABLE void removeSmartFolder(const QString &url);
     bool showPathBar() const { return m_pathBar; }
     bool showStatusBar() const { return m_statusBar; }
     bool showHidden() const { return m_hidden; }
@@ -67,6 +78,7 @@ public:
 
 Q_SIGNALS:
     void changed();
+    void smartFoldersChanged();
 
 private:
     void load();
@@ -78,6 +90,9 @@ private:
     QVariantMap m_defaults;
     QStringList m_recentFolders;
     bool m_preview = false;
+    bool m_sidebar = true;
+    QStringList m_smart;
+    QHash<QString, QVariantMap> m_places;
     QStringList m_servers;
     QString m_lastServer;
     bool m_pathBar = false;

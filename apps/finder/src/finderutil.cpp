@@ -171,6 +171,8 @@ QString displayName(const QUrl &url, const QString &home)
         return QStringLiteral("Network");
     if (scheme == u"tags" && url.path().size() > 1)
         return url.path().mid(1);   // a tag smart folder: "Red"
+    if (scheme == u"smart")
+        return url.path().mid(1);   // a saved search
     if (scheme == u"filenamesearch")
         return QStringLiteral("Searching");
     if (url.isLocalFile()) {

@@ -129,7 +129,11 @@ GridView {
         z: -2
         keys: ["text/uri-list"]
         onContainsDragChanged: grid.browser.springOver(gridDrop, "")
-        onDropped: (d) => grid.browser.dropOnto(d, grid.browser.writable ? grid.browser.location : "")
+        onDropped: (d) => {   // an icon let go in its own folder stays where it was let go; from here on FreeIcons shows them
+            if (!grid.browser.moveIcons(d, d.x + grid.contentX, d.y + grid.contentY, (row) =>
+                    Qt.point(grid.side + (row % grid.cols) * grid.cellWidth + (grid.cellWidth - grid.browser.iconCellWidth) / 2, Math.floor(row / grid.cols) * grid.cellHeight)))
+                grid.browser.dropOnto(d, grid.browser.writable ? grid.browser.location : "")
+        }
     }
     EmptyState { parent: grid; browser: grid.browser; model: grid.model }
 
