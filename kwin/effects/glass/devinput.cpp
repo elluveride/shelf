@@ -5,8 +5,10 @@
 #include "core/backendoutput.h"
 #include "core/output.h"
 #include "core/renderloop.h"
+#include "core/session.h"
 #include "effect/effecthandler.h"
 #include "input.h"
+#include "main.h"
 #include "pointer_input.h"
 
 #include <QJsonArray>
@@ -232,6 +234,11 @@ void DevInputDBus::PlayUnlock()
 {
     if (auto *glass = qobject_cast<ShelfGlassEffect *>(parent()); glass && glass->unlockAnimation())
         glass->unlockAnimation()->play();
+}
+
+void DevInputDBus::Wake()
+{
+    Q_EMIT kwinApp()->session()->awoke();
 }
 
 QString DevInputDBus::Log()

@@ -15,8 +15,8 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | M2 side-by-side eye test of menu bar, Dock, Control Center, Spotlight | partial | Owner's eye test. Spotlight's Actions and Clipboard scopes were empty and are filled on this branch |
 | M3 all gestures 1:1 at 200 Hz | partial | Code is there and driven by injected gestures (tools/dev/gesture.py:13); needs a touchpad (owner) |
 | M4 no KDE UI from any Shelf surface | partial | docs/m4-no-kde-ui.md: open is the KWallet prompt, which Shelf can't replace cleanly; kwallet-pam (owner installs) keeps it from appearing. Preview's alerts are Shelf's own now; its Open panel comes from the portal. Several Settings panes missing |
-| M5 Jarvis does 20 scripted tasks with correct confirmations | done (mock) | 42 scripted tasks pass against the mock API and the fake CLI (agent/tests/test_tasks.py:233). Never run against the real model (owner's account) |
-| M6 daily-use bar: 14 days, zero shell crashes | missing | Needs the 14 days. Shell RAM (RSS) is still over budget, see "Shell idle RAM" |
+| M5 Jarvis does 20 scripted tasks with correct confirmations | done (mock) | agent/tests/test_tasks.py: every consequential tool allowed at least once and refused at least once, refused ones change no byte in the home folder, and the suite fails when the gate is taken out. Never run against the real model (owner's account) |
+| M6 daily-use bar: 14 days, zero shell crashes | running | `shelf-record` counts from the journal (also Settings > General > About): 2 of 14 days on 24 December. Budgets: `tools/dev/budgets.sh`, see "Performance budgets" |
 
 ## 2 Design target
 
@@ -206,14 +206,18 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 |---|---|---|---|
 | GPU switch, verify, rollback | done | tools/gpu/, docs/rollback.md | |
 | Glass quality levels, auto | done | kwin/effects/glass/glass.cpp:829 and `Quality=auto` | |
-| Packages, rebuild hook, install.sh, VM harness | done | packaging/arch/shelf/PKGBUILD, tools/vm/ | |
+| Packages, rebuild hook, install.sh | done | packaging/arch/shelf/PKGBUILD; tools/tests/test_install.py runs all of install.sh in a bubblewrap root with fake pacman and systemctl. The VM (tools/vm) was not used: qemu isn't installed | a real fresh install |
+| Rollback | done (fakes) | `shelf-update --rollback`, `--status`, `--install`, `--keep` (tools/tests/test_shelf_update.py), docs/rollback.md (commands checked by test_rollback_doc.py) | one try on the real PC |
+| CI | written, never run | .github/workflows/ci.yml, tools/check-assets.sh; the weekly run is commented out | owner: Actions minutes |
+| After sleep | done (nested) | shell/backend/wakewatch.h, glass redraws on KWin's `awoke`, Jarvis timers on the boot clock; tools/dev/resume-check.py | real sleep: the one try in the journal (8 December) never woke up |
+| User switching | missing | no "Switch User" anywhere; a second user can only log in after logging out | |
 | shelf-firstrun writes settings | dropped | only reports; the Setup Assistant asks instead | |
 | Shell idle RAM 250 MB | partial | Like the owner's desk (tools/dev/shell-perf.sh, PERF_REAL=1): a few minutes after login 365 -> 282 MB RSS, after a rest 354 -> 290 (his r355 measured live: 370 and 358) | Not yet measured live with this build. See "Shell memory" |
 | Overlay compare tool (50% over the live surface) | partial | tools/dev/compare.py compares images side by side | |
 
 ## What is left, most valuable first
 
-1. Shell memory (11): measure it live after the next install (below: how). The owner decides on the metric, and whether to try Vulkan.
+1. Login to usable desktop (11.1): measure it after the next install, `tools/dev/budgets.sh build <dir> live`.
 2. The last step of uninstalling from the Apps view (5.7): the owner decides how packages are removed.
 3. The KWallet prompt, the last KDE window (M4): the owner decides on installing kwallet-pam (docs/m4-no-kde-ui.md).
 4. Jarvis: wake word, if the owner wants it (docs/wake-word.md).
@@ -228,6 +232,39 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 - Jarvis against the real model on his account (M5): Settings > Jarvis, Install…, Sign In…, then one question; and one with Screen turned on.
 - Decisions: CI (its "no Apple assets" step contradicts the tracked asset folders, and rebuilds on each Plasma release
   cost Actions minutes); PackageKit for uninstalling system packages; a dictionary package for Spotlight definitions.
+
+## Performance budgets
+
+`tools/dev/budgets.sh <build> <out>`, 24 December. Nested = a private KWin on the RTX 3060, 2560x1440 at 200 Hz, virtual output.
+Live = read from the owner's running session and journal, which is still r396. Mock = without model and network.
+
+| Budget (11.1) | Limit | r396 | this branch | Where |
+|---|---|---|---|---|
+| Frame time, 10 windows, Dock magnification (p95) | 5 ms | 5.0 ms | 5.0 ms | nested |
+| dropped frames | 0 % | 0.4 % | 0.0 % | nested |
+| Frame time, 10 windows, Mission Control (p95) | 5 ms | 5.0 ms | 5.0 ms | nested |
+| dropped frames, once it moves | 0 % | 0.7 % | 0.0 % | nested |
+| first frame: view built, nothing moves yet |  | 15 ms | 15 ms | nested |
+| Frame time, 10 windows, Spaces (p95) | 5 ms | 5.0 ms | 5.0 ms | nested |
+| dropped frames | 0 % | 0.0 % | 0.0 % | nested |
+| Glass, GPU time per frame (worst surface) | 1.5 ms | 0.5 ms | 0.3 ms | nested |
+| shelf-shell idle memory (PSS) | 250 MB | 114 MB | 115 MB | nested |
+| shelf-shell idle CPU | 1 % | 0.0 % | 0.0 % | nested |
+| Spotlight on screen after Cmd+Space (median) | 80 ms | 11 ms | 12 ms | nested |
+| shelf-shell memory in use (PSS) | 250 MB | 172 MB | after the next install | live |
+| shelf-shell CPU over the whole session | 1 % | 0.3 % | after the next install | live |
+| Whole Shelf session (PSS) | 1434 MB | 697 MB | after the next install | live |
+| Login to usable desktop (median) | 3 s | 3.5 s | after the next install | live |
+| Jarvis fast path, answer | 300 ms | 2.7 ms | 2.7 ms | mock |
+| Jarvis first word, own share | 1500 ms | 2.5 ms | 2.5 ms | mock |
+
+- **Login.** The splash waited a fixed 0.4 s for the wallpaper; it now goes when the picture is drawn. `shelf-firstrun` runs beside
+  the start-up instead of before it. Without an asset pack it held up the first login for 74 s (PNG "optimize"). Expected about
+  3.1 s; not measured, because that takes a real login. Of the rest, KWin's own start is 0.7 s nested (Shelf's plugins 0.06 of it) and the shell 0.6 s.
+- **Mission Control.** The Spaces bar was built in the first frame that moves. The first frame of all, which builds the view
+  while nothing moves yet, takes 15 ms and has its own line.
+- Other programs on the graphics card spoil the frame figures (up to 100 % dropped was seen), so each is the median of seven rounds.
+- KWin's memory is its RSS, because the kernel hides the rest: the session's real figure is lower.
 
 ## Shell memory: what to measure, and what costs it
 

@@ -347,6 +347,15 @@ Q_SIGNALS:
     void changed();
     void volumeStepped();
 
+public:
+    // after the computer slept: another network, another battery level, perhaps another monitor to dim
+    void woke()
+    {
+        readBattery();
+        refreshSoon();
+        probeBrightness();
+    }
+
 private Q_SLOTS:
     void refreshSoon() { m_soon.start(); }
 

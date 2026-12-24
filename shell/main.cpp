@@ -47,7 +47,10 @@
 #include "backend/windowthumbs.h"
 #include "backend/statusitems.h"
 #include "backend/surfacememory.h"
+#include "backend/wakewatch.h"
 #include "backend/wallpaperprovider.h"
+#include "backend/weather.h"
+#include "backend/clipboardhistory.h"
 #include "providers.h"
 
 using namespace Qt::StringLiterals;
@@ -587,8 +590,22 @@ int main(int argc, char *argv[])
             *conn = QObject::connect(qw, &QQuickWindow::frameSwapped, &app, [qw, conn, pending, sendDesktopStage] {
                 QObject::disconnect(*conn);
                 pending->remove(qw->title());
-                if (pending->isEmpty())   // a moment for the asynchronously decoded wallpaper to land
-                    QTimer::singleShot(400, qApp, sendDesktopStage);
+                if (!pending->isEmpty())
+                    return;
+                // the wallpaper is decoded in the background: wait for it and for the frame that shows it, 400 ms at most
+                auto *poll = new QTimer(qApp);
+                poll->setInterval(10);
+                QObject::connect(poll, &QTimer::timeout, qApp, [poll, sendDesktopStage, ticks = 0]() mutable {
+                    bool ready = true;
+                    for (QWindow *w : QGuiApplication::topLevelWindows())
+                        ready &= w->title() != u"shelf-desktop"_s || w->property("wallpaperReady").toBool();
+                    if (!ready && ++ticks < 40)
+                        return;
+                    poll->deleteLater();
+                    poll->stop();
+                    QTimer::singleShot(ready ? 40 : 0, qApp, sendDesktopStage);
+                });
+                poll->start();
             });
         }
     }
@@ -621,6 +638,21 @@ int main(int argc, char *argv[])
                                   engine.singletonInstance<NowPlaying *>(u"ShelfShell"_s, u"Media"_s), prefs, icon,
                                   LockFeed::defaultDir(), &app);
         feed->watchScreenSaver();
+    }
+    // Back from sleep: timers stood still meanwhile (wakewatch.h)
+    if (!p.isSet(grab)) {
+        auto *wake = new WakeWatch(QDBusConnection::systemBus(), &app);
+        QObject::connect(wake, &WakeWatch::woke, &app, [&engine] {
+            ShellSettings::create(nullptr, nullptr)->checkSchedules();
+            ClipboardHistory::create(nullptr, nullptr)->expire(QDateTime::currentDateTime());
+            if (auto *status = engine.singletonInstance<SystemStatus *>(u"ShelfShell"_s, u"SystemStatus"_s))
+                status->woke();
+            // the network needs a moment longer; a forecast that fails is tried again by itself
+            QTimer::singleShot(8000, qApp, [] {
+                if (auto *w = WeatherService::running())
+                    w->schedule();
+            });
+        });
     }
     // Apple menu > Recent Items: every app Shelf launches (Dock, Spotlight, Apps, menus) joins the history
     if (auto *apps = engine.singletonInstance<AppsModel *>(u"ShelfShell"_s, u"AppsModel"_s)) {

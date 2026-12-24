@@ -50,6 +50,8 @@ Window {
         return Qt.point(Math.max(0, Math.round((px - originX) / pitch)), Math.max(0, Math.round((py - originY) / pitch)))
     }
 
+    // the login splash stays until the picture is there (main.cpp)
+    readonly property bool wallpaperReady: wp.status !== Image.Loading
     Image {
         id: wp
         anchors.fill: parent

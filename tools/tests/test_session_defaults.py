@@ -78,6 +78,35 @@ class SessionDefaultsTest(unittest.TestCase):
         self.assertIn('u"org.kde.KSplash"_s', main)
         self.assertIn('u"desktop"_s', main)
 
+    def test_login_waits_for_the_checks_only_when_it_has_to(self):
+        """a slow shelf-firstrun holds up startplasma the first time and after an update of the look, and not otherwise"""
+        import os, subprocess, tempfile, time  # noqa: E401
+        with tempfile.TemporaryDirectory() as d:
+            t = Path(d)
+            for name, body in (("firstrun", "for i in 1 2 3 4 5 6 7 8 9 10; do grep -qs plasma \"$HOME/log\" && break; sleep 0.1; done; echo checks >> \"$HOME/log\""), ("plasma", "echo plasma >> \"$HOME/log\""),
+                               ("bin/systemctl", ""), ("bin/dbus-update-activation-environment", "")):
+                (t / name).parent.mkdir(exist_ok=True)
+                (t / name).write_text(f"#!/bin/sh\n{body}\n")
+                (t / name).chmod(0o755)
+            env = {"HOME": d, "PATH": f"{d}/bin:/usr/bin", "SHELF_FIRSTRUN": f"{d}/firstrun", "SHELF_STARTPLASMA": f"{d}/plasma"}
+
+            def login():
+                (t / "log").unlink(missing_ok=True)
+                subprocess.run(["sh", str(REPO / "session/startshelf")], env=env, check=True, stdout=subprocess.DEVNULL)
+                end = time.monotonic() + 20
+                while len(said := (t / "log").read_text().split() if (t / "log").exists() else []) < 2 and time.monotonic() < end:
+                    time.sleep(0.05)
+                return said
+            self.assertEqual(login(), ["checks", "plasma"])
+            (t / ".local/share/shelf").mkdir(parents=True)
+            (t / ".local/share/shelf/firstrun.done").touch()
+            (t / ".config/kdedefaults").mkdir(parents=True)
+            (t / ".config/kdedefaults/package").touch()   # newer than any installed look
+            self.assertEqual(login(), ["plasma", "checks"])
+            if Path("/usr/share/plasma/look-and-feel/org.shelf.desktop/contents/defaults").exists():
+                os.utime(t / ".config/kdedefaults/package", (1, 1))
+                self.assertEqual(login(), ["checks", "plasma"])
+
     def test_firstrun_refreshes_stale_kdedefaults(self):
         import importlib.machinery, importlib.util, os, tempfile, time
         loader = importlib.machinery.SourceFileLoader("shelf_firstrun", str(REPO / "session" / "shelf-firstrun"))

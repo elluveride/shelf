@@ -16,7 +16,7 @@ owner's Arch machine; no milestone gate has been formally signed off by the owne
 | **M3** Spaces and motion | Mostly done: Mission Control + App Exposé + Spaces bar (KWin QML effect with 1:1 swipe handlers), Cmd+Tab switcher (quit/hide), Apps view, window open/close scale, Genie minimise. Not done: fullscreen Spaces; gestures untested on a touchpad (owner's box has none). |
 | **M4** Finder and Settings | Mostly done: Finder (icon/list/column/gallery, sidebar, tabs, Get Info, Go to Folder, Quick Look), System Settings app (Appearance, Wallpaper, Desktop & Dock, Displays via kscreen-doctor, Lock Screen, Menu Bar, ...; several panes are still placeholders), Terminal (Konsole KPart). Not done: Open/Save portal; some KDE dialogs are still reachable. |
 | **M5** Jarvis and apps | In progress: Preview, Activity Monitor, Calculator done. shelf-agent (Jarvis) and the App Store are being built on their own branches; Spotlight only shows an "Ask Jarvis" row so far. |
-| **M6** Dogfood to 1.0 | In progress: `install.sh` (unattended), Setup Assistant (first login), split Arch packages, a pacman hook that flags KWin upgrades (`shelf-update` rebuilds), QEMU install harness (`tools/vm/`). The owner is dogfooding on his machine. Rollback docs and the performance pass are open. |
+| **M6** Dogfood to 1.0 | In progress: `install.sh` (unattended), Setup Assistant (first login), split Arch packages, a pacman hook that flags KWin upgrades (`shelf-update` rebuilds), QEMU install harness (`tools/vm/`), rollback (`shelf-update --rollback`, `docs/rollback.md`), budgets (`tools/dev/budgets.sh`), days without a crash (`shelf-record`). Open: the 14 days. |
 
 ## Layout
 

@@ -17,6 +17,7 @@ import asyncio
 import json
 import os
 import re
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Awaitable, Callable
@@ -486,6 +487,22 @@ def definitions(web_search: bool = True, extra: list[dict] | None = None, memory
     return defs
 
 
+async def wait_through_sleep(seconds: float):
+    """asyncio.sleep stands still while the computer sleeps: a timer would ring late by the length of the nap. The boot clock
+    goes on, and what ran out meanwhile rings when the computer wakes."""
+    if not hasattr(os, "timerfd_create"):   # Python before 3.13
+        return await asyncio.sleep(seconds)
+    loop, done = asyncio.get_running_loop(), asyncio.get_running_loop().create_future()
+    fd = os.timerfd_create(time.CLOCK_BOOTTIME, flags=os.TFD_NONBLOCK | os.TFD_CLOEXEC)
+    try:
+        os.timerfd_settime(fd, initial=max(seconds, 1e-6))
+        loop.add_reader(fd, lambda: done.done() or done.set_result(None))
+        await done
+    finally:
+        loop.remove_reader(fd)
+        os.close(fd)
+
+
 class Timers:
     """Countdown timers owned by the daemon; fire a notification through the shell's notification server."""
 
@@ -499,7 +516,7 @@ class Timers:
         tid = f"timer-{self._n}"
 
         async def fire():
-            await asyncio.sleep(seconds)
+            await wait_through_sleep(seconds)
             self.tasks.pop(tid, None)
             await self.executor.notify("Timer", (label + " — " if label else "") + f"{format_duration(seconds)} is up")
         self.tasks[tid] = asyncio.ensure_future(fire())

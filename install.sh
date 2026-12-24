@@ -158,11 +158,13 @@ else
   mapfile -t pkgs < <(find "$PKGOUT" -name '*.pkg.tar.zst' ! -name '*-debug-*' | sort)
   [ ${#pkgs[@]} -gt 0 ] || die "makepkg produced no packages (see the log)."
   sudo pacman -U --needed --noconfirm "${pkgs[@]}"
-  rm -rf "$PKGOUT"
   echo "$SRC_ID" > "$BUILT_ID_FILE"
   sudo mkdir -p /var/lib/shelf
   pacman -Q kwin | cut -d' ' -f2 | sudo tee /var/lib/shelf/kwin-built-against >/dev/null
   pacman -Q qt6-base | sed 's/^[^ ]* //; s/-[^-]*$//' | sudo tee /var/lib/shelf/qt-built-against >/dev/null
+  # the packages stay in ~/.local/share/shelf/packages, so that a later version can be rolled back (shelf-update --rollback)
+  bash "$DEST/tools/shelf-update" --keep "$PKGOUT" || warn "The packages couldn't be kept; shelf-update --rollback won't know this version."
+  rm -rf "$PKGOUT"
 fi
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -177,6 +179,7 @@ if [ -n "$ASSETS" ]; then
   shelf-assets import "$HOME/apple-assets" || warn "Asset import reported problems (see the log). Shelf uses placeholders for anything missing."
 else
   warn "No asset pack found. Shelf will use FOSS placeholders. Import later: shelf-assets import <folder>"
+  [ -d "$HOME/.local/share/shelf/placeholders/wallpapers" ] || python3 /usr/lib/shelf/placeholders.py >/dev/null || warn "The placeholder pictures couldn't be drawn; the first login tries again."
 fi
 if [ "${SHELF_SKIP_FONTS:-0}" != 1 ]; then
   info "Downloading SF Pro / SF Compact / SF Mono / New York from Apple's developer site"
@@ -339,9 +342,13 @@ if [ "${SHELF_SKIP_PLYMOUTH:-0}" != 1 ] && [ "$VIRT" != wsl ] && command -v mkin
     done
     [ $cmdline_done = 1 ] || warn "Bootloader not recognised: add 'quiet splash' to your kernel command line for the boot splash."
     if ! sudo mkinitcpio -P; then
-      warn "mkinitcpio failed with the plymouth hook; restoring the previous initramfs configuration."
-      sudo cp -a "$BACKUP$hooks_file" "$hooks_file"
-      sudo mkinitcpio -P
+      if sudo test -e "$BACKUP$hooks_file"; then   # (not there: an earlier run had added the hook)
+        warn "mkinitcpio failed with the plymouth hook; restoring the previous initramfs configuration."
+        sudo cp -a "$BACKUP$hooks_file" "$hooks_file"
+        sudo mkinitcpio -P
+      else
+        die "mkinitcpio failed (see above). Don't restart before this works:  sudo mkinitcpio -P"
+      fi
     fi
   else
     warn "Could not place the plymouth hook in mkinitcpio HOOKS; boot splash skipped."
@@ -356,6 +363,7 @@ cat <<EOF
       - First login: pick your account on the Shelf login screen. The Setup Assistant walks you through
         appearance, accent colour, wallpaper, Dock, keyboard and your account picture.
       - Keep it updated with:  shelf-update   (system update + rebuilds Shelf's KWin plugins when KWin changes)
+      - Something wrong?       shelf-update --rollback   (the version before), and docs/rollback.md
       - Undo everything:       docs/rollback.md   (backups in $BACKUP)
       - Log:                   $LOG
 EOF

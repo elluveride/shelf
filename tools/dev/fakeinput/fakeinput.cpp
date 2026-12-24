@@ -7,6 +7,7 @@
 //     click [BTN]
 //     drag X1 Y1 X2 Y2 [STEPS]   press at 1, move in steps, release at 2
 //     wait MS
+//     stamp               prints CLOCK_MONOTONIC in ms (when the next event is sent)
 //     key CODE            evdev keycode press+release (e.g. 1 = Esc)
 //     keydown CODE / keyup CODE   hold/release a key (modifier chords: keydown 125 key 108 keyup 125)
 //     wheel DY [N [MS]]   N vertical wheel events of DY (15 per notch; negative scrolls up), MS apart
@@ -17,6 +18,7 @@
 #include <wayland-client.h>
 
 #include <cstdio>
+#include <ctime>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -85,6 +87,12 @@ int main(int argc, char **argv)
         else if (c == "up") btn(button(opt()), false);
         else if (c == "click") { uint32_t b = button(opt()); btn(b, true); sleepMs(40); btn(b, false); }
         else if (c == "wait") sleepMs(int(num(100)));
+        else if (c == "stamp") {
+            timespec t{};
+            clock_gettime(CLOCK_MONOTONIC, &t);
+            std::printf("%.3f\n", t.tv_sec * 1e3 + t.tv_nsec / 1e6);
+            std::fflush(stdout);
+        }
         else if (c == "key") {
             if (fakeVersion < 4) { std::fprintf(stderr, "key needs fake_input v4\n"); return 1; }
             uint32_t k = uint32_t(num());

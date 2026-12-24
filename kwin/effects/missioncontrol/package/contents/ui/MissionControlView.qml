@@ -113,7 +113,7 @@ FocusScope {
         screenW: view.width
         screenH: view.height
         visible: mc.mode === "all"
-        opacity: view.t
+        opacity: Math.max(0.004, view.t)   // never 0: built with the first frames, while it is still above the screen, not in the first one that moves
         y: -height * (1 - view.t)                    // slides down from the top edge
     }
 

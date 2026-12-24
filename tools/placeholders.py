@@ -15,6 +15,7 @@ import math
 import os
 import shutil
 import subprocess
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -259,6 +260,21 @@ SOUNDS = {  # id -> ffmpeg lavfi tone spec
 }
 
 
+def _wallpaper(p, w, h, dark):
+    wallpaper(w, h, dark).save(p)
+    return p
+
+
+def _icon(p, name):
+    draw_icon(name).save(p)
+    return p
+
+
+def _sound(p, spec):
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", spec, "-c:a", "libvorbis", str(p)], check=True)
+    return p
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=Path, default=OUT)
@@ -266,25 +282,21 @@ def main(argv=None) -> int:
     ap.add_argument("--only", choices=["wallpapers", "icons", "sounds"])
     a = ap.parse_args(argv)
     w, h = map(int, a.size.split("x"))
+    jobs = []
     if a.only in (None, "wallpapers"):
         (a.out / "wallpapers").mkdir(parents=True, exist_ok=True)
-        for dark in (False, True):
-            p = a.out / "wallpapers" / f"golden-gate-placeholder-{'dark' if dark else 'light'}.png"
-            wallpaper(w, h, dark).save(p, optimize=True)
-            print(p)
+        jobs += [(_wallpaper, a.out / "wallpapers" / f"golden-gate-placeholder-{'dark' if dark else 'light'}.png", w, h, dark) for dark in (False, True)]
     if a.only in (None, "icons"):
         (a.out / "icons").mkdir(parents=True, exist_ok=True)
-        for name in ICONS:
-            p = a.out / "icons" / f"{name}.png"
-            draw_icon(name).save(p, optimize=True)
-            print(p)
+        jobs += [(_icon, a.out / "icons" / f"{name}.png", name) for name in ICONS]
     if a.only in (None, "sounds") and shutil.which("ffmpeg"):
         (a.out / "sounds").mkdir(parents=True, exist_ok=True)
-        for sid, spec in SOUNDS.items():
-            p = a.out / "sounds" / f"{sid}.oga"
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", spec, "-c:a", "libvorbis", str(p)],
-                           check=True)
-            print(p)
+        jobs += [(_sound, a.out / "sounds" / f"{sid}.oga", spec) for sid, spec in SOUNDS.items()]
+    # Somebody may be waiting for his first login: all at once (one after the other takes half a minute), and without PNG's
+    # "optimize", which took 24 s per wallpaper to save 7 %.
+    with ProcessPoolExecutor() as pool:
+        for done in [pool.submit(*job) for job in jobs]:
+            print(done.result())
     return 0
 
 

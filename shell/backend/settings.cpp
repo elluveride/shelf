@@ -42,14 +42,17 @@ ShellSettings::ShellSettings(const QString &file, QObject *parent)
     connect(&m_watch, &QFileSystemWatcher::directoryChanged, &m_debounce, qOverload<>(&QTimer::start));
     watch();
     m_autoTimer.setInterval(60 * 1000);
-    connect(&m_autoTimer, &QTimer::timeout, this, [this] {
-        if (darkNow() != m_lastDark || activeFocusId() != m_lastFocus) {
-            m_lastDark = darkNow();
-            m_lastFocus = activeFocusId();
-            Q_EMIT changed();
-        }
-    });
+    connect(&m_autoTimer, &QTimer::timeout, this, &ShellSettings::checkSchedules);
     updateAutoTimer();
+}
+
+void ShellSettings::checkSchedules()
+{
+    if (darkNow() != m_lastDark || activeFocusId() != m_lastFocus) {
+        m_lastDark = darkNow();
+        m_lastFocus = activeFocusId();
+        Q_EMIT changed();
+    }
 }
 
 ShellSettings *ShellSettings::create(QQmlEngine *, QJSEngine *)
