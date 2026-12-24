@@ -60,7 +60,7 @@ def shot(d, root):
     return Image.frombuffer("RGB", (2 * W, H), C.string_at(i.data, i.bpl * i.h), "raw", "BGRX", i.bpl, 1).copy()
 
 
-def run(pointer, click=None):
+def run(pointer, click=None, plugged=()):
     server = subprocess.Popen(["Xwayland", DISPLAY, "-geometry", f"{2 * W}x{H}", "-ac", "-noreset"], env={**os.environ, "WAYLAND_DISPLAY": "wl-login"},
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     greeter = None
@@ -80,6 +80,15 @@ def run(pointer, click=None):
         greeter = subprocess.Popen(["sddm-greeter-qt6", "--test-mode", "--theme", THEME], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
                                    env={**os.environ, "DISPLAY": DISPLAY, "QT_QPA_PLATFORM": "xcb", "QT_QUICK_BACKEND": "software"})
         time.sleep(3)
+        for names in plugged:   # one after the other: which monitors are connected (the first one is the main one)
+            for n, x in ((b"HDMI-1", 0), (b"DP-1", W)):
+                atom = X.XInternAtom(d, n, 0)
+                if n in names:
+                    m = Monitor(atom, 0, 0, int(n == names[0]), x, 0, W, H, 530, 300, C.cast(res.outputs, C.c_void_p))
+                    XR.XRRSetMonitor(d, root, C.byref(m))
+                else:
+                    XR.XRRDeleteMonitor(d, root, C.c_ulong(atom))
+            X.XSync(d, 0); time.sleep(1.5)
         if click:   # e.g. on the other monitor: the field must keep the keyboard, or get it back
             XT.XTestFakeMotionEvent(d, -1, *click, 0); XT.XTestFakeButtonEvent(d, 1, 1, 0); XT.XTestFakeButtonEvent(d, 1, 0, 0); X.XSync(d, 0)
             time.sleep(0.6)
@@ -113,5 +122,10 @@ for i in range(RUNS):
     got = run(pointer, click)
     bad += not got
     print("ok  " if got else "FAIL", f"pointer at x={pointer}{', clicked the other monitor' if click else ''}: typing reached", got or "nothing", flush=True)
+A, B = b"HDMI-1", b"DP-1"
+for what, plugged in (("second monitor unplugged", [[A]]), ("main monitor unplugged", [[B]]), ("second out and in again", [[A], [A, B]]), ("main out and in again", [[B], [A, B]])):
+    got = run(W, None, plugged)
+    bad += not got
+    print("ok  " if got else "FAIL", f"{what}: typing reached", got or "nothing", flush=True)
 print("RESULT", "FAILED" if bad else "ok", flush=True)
 sys.exit(bool(bad))

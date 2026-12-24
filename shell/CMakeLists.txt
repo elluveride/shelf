@@ -22,6 +22,7 @@ qt_add_qml_module(shelf-shell
         backend/appmenu.h backend/appmenu.cpp
         backend/menukind.h backend/menukind.cpp
         backend/screenshots.h backend/screenshots.cpp
+        ${CMAKE_SOURCE_DIR}/apps/common/safesave.h ${CMAKE_SOURCE_DIR}/apps/common/safesave.cpp
         backend/settings.h backend/settings.cpp
         backend/folderstack.h backend/folderstack.cpp
         backend/cclayout.h backend/cclayout.cpp
@@ -95,7 +96,7 @@ find_package(KF6WindowSystem REQUIRED)
 find_package(KF6Screen REQUIRED)
 find_package(KF6Config REQUIRED)   # ksmserverrc: the session alert's "Reopen windows" check box
 find_package(Qt6 REQUIRED COMPONENTS Network)
-target_include_directories(shelf-shell PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
+target_include_directories(shelf-shell PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/backend ${CMAKE_SOURCE_DIR}/shelfkit/src ${CMAKE_SOURCE_DIR}/apps/common)
 target_link_libraries(shelf-shell PRIVATE Qt6::Quick Qt6::Qml Qt6::DBus Qt6::Network LayerShellQt::Interface shelfkit Qt6::WaylandClient Qt6::WaylandClientPrivate
                       KF6::GlobalAccel KF6::WindowSystem KF6::Screen KF6::ConfigCore)
 target_compile_definitions(shelf-shell PRIVATE SHELF_VERSION="${PROJECT_VERSION}" SHELF_ABOUT_SHADOW)
@@ -183,11 +184,18 @@ if(BUILD_TESTING)
     set_target_properties(tst_appmenu PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_appmenu PRIVATE Qt6::Test Qt6::Qml Qt6::DBus)
     add_test(NAME shell-appmenu COMMAND tst_appmenu)
-    add_executable(tst_screenshots tests/tst_screenshots.cpp backend/screenshots.cpp)
-    target_include_directories(tst_screenshots PRIVATE backend)
+    add_executable(tst_screenshots tests/tst_screenshots.cpp backend/screenshots.cpp ${CMAKE_SOURCE_DIR}/apps/common/safesave.h ${CMAKE_SOURCE_DIR}/apps/common/safesave.cpp)
+    target_include_directories(tst_screenshots PRIVATE backend ${CMAKE_SOURCE_DIR}/apps/common)
     set_target_properties(tst_screenshots PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_screenshots PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus)
     add_test(NAME shell-screenshots COMMAND tst_screenshots)
+    add_executable(tst_writesource tests/tst_writesource.cpp backend/jarvis.cpp)
+    target_include_directories(tst_writesource PRIVATE backend ${SHELF_GEN_DIR}/cpp)
+    add_dependencies(tst_writesource shelf_tokens)
+    set_target_properties(tst_writesource PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_writesource PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus)
+    add_test(NAME shell-writesource COMMAND tst_writesource)
+    set_tests_properties(shell-writesource PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_executable(tst_settings tests/tst_settings.cpp backend/settings.cpp)
     target_include_directories(tst_settings PRIVATE backend)
     set_target_properties(tst_settings PROPERTIES AUTOMOC ON)

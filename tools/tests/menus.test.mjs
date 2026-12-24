@@ -15,6 +15,14 @@ assert.equal(M.services("https://example.org/a?b=1")[0].selection, "https://exam
 assert.ok(M.services("javascript:alert(1)")[0].selection.startsWith("https://www.google.com/"));   // only http links open
 assert.ok(M.services("file:///etc/passwd")[0].selection.startsWith("https://www.google.com/"));
 
+// an emoji where the text is cut
+for (const n of [22, 199, 499]) {
+    const t = M.services("a".repeat(n) + "\u{1F600}b");
+    assert.ok(t[0].selection.endsWith("a") || t[0].selection.includes("%F0%9F%98%80"));
+    for (const i of t) assert.ok(!i.text || i.text.isWellFormed());
+}
+assert.ok(M.services("\uDE00x\uD83D")[0].selection.endsWith("q=x"));
+
 // no dead entry: every service has an action MenuPopup.qml carries out
 const popup = read("menubar/MenuPopup.qml");
 for (const i of s.concat(M.services("https://a.b"))) if (!i.separator) assert.ok(popup.includes(`"${i.action}"`), i.action);

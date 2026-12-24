@@ -7,6 +7,7 @@
 #include <QUuid>
 
 #include <cerrno>
+#include <climits>
 #include <cstdio>
 #include <cstdlib>
 #include <fcntl.h>
@@ -113,7 +114,9 @@ Outcome writeInPlace(const QString &path, const Producer &produce, const Stamp &
     QDir().mkpath(backupDir);
     QFile::setPermissions(backupDir, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     const QString id = backupDir + u'/' + QUuid::createUuid().toString(QUuid::WithoutBraces);
-    const QString next = id + u".new"_s, old = id + u'-' + QFileInfo(path).fileName();
+    QString name = QFileInfo(path).fileName();   // with the id in front it must still be a name the disk takes
+    while (QFile::encodeName(name).size() > 200) name.remove(0, name.at(0).isHighSurrogate() ? 2 : 1);
+    const QString next = id + u".new"_s, old = id + u'-' + name;
     const auto keepPrivate = QFile::ReadOwner | QFile::WriteOwner;
     {
         QFile f(next);
@@ -175,15 +178,28 @@ Stamp stamp(const QString &path)
 
 QString resolve(const QString &path)
 {
-    QString p = QFileInfo(path).absoluteFilePath();
+    QByteArray p = QFile::encodeName(QFileInfo(path).absoluteFilePath());
     for (int i = 0; i < 40; ++i) {
-        const QFileInfo fi(p);
-        if (!fi.isSymLink()) break;
-        p = QDir::cleanPath(QDir(fi.absolutePath()).absoluteFilePath(fi.readSymLink()));
+        // the folder first: a link's "../x" counts from where the link really is, not from the linked folder it was reached through
+        const qsizetype slash = p.lastIndexOf('/');
+        char *folder = ::realpath(slash > 0 ? p.left(slash).constData() : "/", nullptr);
+        if (!folder) break;
+        const QByteArray dir = qstrcmp(folder, "/") ? QByteArray(folder) + '/' : QByteArray("/"), name = p.mid(slash + 1);
+        ::free(folder);
+        if (name.isEmpty() || name == "." || name == "..") {   // a link to a folder
+            char *whole = ::realpath(p.constData(), nullptr);
+            const QByteArray w = whole ? QByteArray(whole) : p;
+            ::free(whole);
+            return QFile::decodeName(w);
+        }
+        p = dir + name;
+        QByteArray target(PATH_MAX, Qt::Uninitialized);
+        const ssize_t n = ::readlink(p.constData(), target.data(), size_t(target.size()));
+        if (n <= 0) break;                                     // not a link
+        target.truncate(n);
+        p = target.startsWith('/') ? target : dir + target;
     }
-    const QFileInfo fi(p);
-    const QString dir = QFileInfo(fi.absolutePath()).canonicalFilePath();
-    return dir.isEmpty() ? p : (dir == u"/" ? dir : dir + u'/') + fi.fileName();
+    return QFile::decodeName(p);
 }
 
 bool writable(const QString &path)

@@ -14,6 +14,7 @@
 
 #include <KJob>
 namespace KIO { class CopyJob; }
+class ReplaceJournal;
 
 // Finder's file operations, all through KIO jobs (IDEA.md 6.1): open with the default app, rename, move to
 // Trash, empty Trash, new folder, copy/paste through the clipboard (text/uri-list), drag and drop (move on the same
@@ -118,6 +119,10 @@ public:
     // prompt's button ids; applyToAll repeats the choice for the rest of that job without asking again.
     Q_INVOKABLE void answer(int id, const QString &choice, bool applyToAll = false);
 
+    // Called once at the start: items a Finder that was ended in the middle of a "Replace" left in the Trash go back.
+    Q_INVOKABLE void recoverInterrupted();
+    Q_INVOKABLE void stay() { m_quitLater = false; }   // a new window while Finder was only waiting to quit
+
     // move (true) or copy for a drop of `src` into `destDir` (macOS rules, see class comment); public for tests
     static bool dropMoves(const QUrl &src, const QUrl &destDir, int modifiers);
     void setArchiveTool(const QString &program) { m_archiveTool = program; }   // tests; empty = Finder's own simple version
@@ -136,6 +141,7 @@ Q_SIGNALS:
     void finished(const QString &what, const QString &url);   // "rename" | "mkdir" | "trash" | "copy" | "move" | ...
     void undoChanged();
     void draggingChanged();
+    void quitDelayed();       // Quit was asked for, but something is still being copied: it follows by itself
     // A question for the user ({id, kind, title, info, icon, buttons: [{id, text, default, cancel}], applyToAll});
     // QML shows a Golden Gate alert and calls answer(). kind: conflict | skip | delete | message | ssl
     void askUser(const QVariantMap &prompt);
@@ -193,11 +199,15 @@ private:
     struct Aside {
         QList<QPair<QString, QString>> replaced;
         QSet<QUrl> merged;
+        QList<std::shared_ptr<ReplaceJournal>> journals;
     };
     QHash<KJob *, Aside> m_aside;
     QList<QPair<QString, QString>> settle(KJob *job);   // the job ended: puts back what it didn't replace, returns the rest
     void putBackReplaced(const QList<QPair<QString, QString>> &replaced);
     std::shared_ptr<UndoOp> newOp(UndoOp::Kind kind, const QString &label, int jobs);
     QList<std::shared_ptr<UndoOp>> m_undo;
+    void leaveWhenDone();
     int m_busy = 0;
+    int m_tools = 0;          // of these, Archive Utility's: they go on without Finder
+    bool m_quitLater = false;
 };

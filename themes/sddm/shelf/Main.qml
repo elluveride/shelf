@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtQml
 
 // Shelf login (SDDM, Theme-API 2, Qt 6). The layout lives in LoginScreen.qml (shared with the lock screen).
@@ -7,7 +8,11 @@ Item {
     id: main
     width: 1440
     height: 900
-    readonly property bool primary: typeof primaryScreen === "undefined" || primaryScreen
+    // The first display. SDDM's own `primaryScreen` is set once per view and never again: with that monitor unplugged or
+    // switched off, no other one would offer a password field. All views look at the same list, so it is always exactly one.
+    readonly property var displays: Application.screens
+    readonly property bool primary: displays.length < 2 || Screen.name === displays[0].name
+    onPrimaryChanged: if (primary) ui.focusField()
     property var users: []
     property int current: Math.max(0, userModel.lastIndex)
     property int sessionIndex: sessionModel.lastIndex >= 0 ? sessionModel.lastIndex : 0

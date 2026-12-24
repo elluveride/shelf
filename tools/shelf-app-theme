@@ -51,8 +51,9 @@ def mode_now():
 
 # ---------------------------------------------------------------- files
 def read(path):
+    """The text as it is: bytes that aren't UTF-8 and line endings come back unchanged from write()."""
     try:
-        return path.read_text(encoding="utf-8")
+        return path.read_bytes().decode("utf-8", "surrogateescape")
     except FileNotFoundError:
         return None
 
@@ -62,10 +63,23 @@ def write(path, text):
     path = pathlib.Path(os.path.realpath(path))
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".shelf-new")
-    tmp.write_text(text, encoding="utf-8")
-    if path.exists():
-        shutil.copymode(path, tmp)
-    os.replace(tmp, path)
+    try:
+        with open(tmp, "wb") as f:
+            f.write(text.encode("utf-8", "surrogateescape"))
+            f.flush()
+            os.fsync(f.fileno())
+        if path.exists():
+            shutil.copymode(path, tmp)
+        os.replace(tmp, path)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def lines_of(text):
+    """Split at \\n only (splitlines() also splits at form feeds and the like); a \\r stays at the end of its line."""
+    lines = (text or "").split("\n")
+    return lines[:-1] if not lines[-1] else lines
 
 
 def find_key(lines, group, key):
@@ -85,28 +99,36 @@ def find_key(lines, group, key):
 
 
 def get_key(text, group, key):
-    lines = (text or "").splitlines()
+    lines = lines_of(text)
     i, _ = find_key(lines, group, key)
     return None if i is None else lines[i].split("=", 1)[1].strip() if "=" in lines[i] else ""
 
 
-def set_key(text, group, key, value):
-    """The text with key=value in [group] (None removes it); every other line stays as it is."""
-    lines = (text or "").splitlines()
+def get_line(text, group, key):
+    lines = lines_of(text)
+    i, _ = find_key(lines, group, key)
+    return None if i is None else lines[i]
+
+
+def set_key(text, group, key, value, line=None):
+    """The text with key=value in [group] (None removes it); every other line stays as it is. `line`: the whole line."""
+    lines = lines_of(text)
+    cr = "\r" if lines and lines[0].endswith("\r") else ""
+    line = line or f"{key}={value}{cr}"
     i, at = find_key(lines, group, key)
     if value is None:
         if i is not None:
             del lines[i]
-            if lines[i - 1:i] == [f"[{group}]"] and (i >= len(lines) or not lines[i].strip() or lines[i].startswith("[")):
+            if [x.strip() for x in lines[i - 1:i]] == [f"[{group}]"] and (i >= len(lines) or not lines[i].strip() or lines[i].startswith("[")):
                 del lines[i - 1]
                 if i - 1 < len(lines) and not lines[i - 1].strip():
                     del lines[i - 1]
     elif i is not None:
-        lines[i] = f"{key}={value}"
+        lines[i] = line
     elif at is not None:
-        lines.insert(at, f"{key}={value}")
+        lines.insert(at, line)
     else:
-        lines += ([""] if lines and lines[-1].strip() else []) + [f"[{group}]", f"{key}={value}"]
+        lines += ([""] if lines and lines[-1].strip() else []) + [f"[{group}]{cr}", line]
     while lines and not lines[-1].strip():
         lines.pop()
     return "\n".join(lines) + "\n" if lines else ""
@@ -135,7 +157,13 @@ def gsettings(*args):
 class Journal:
     def __init__(self):
         text = read(STATE)
-        self.data = json.loads(text) if text else None
+        try:
+            self.data = None if text is None else json.loads(text)
+            if self.data is not None:
+                self.data["backup"], self.data["changes"]
+        except (ValueError, KeyError, TypeError):
+            raise SystemExit(f"{STATE} is damaged, so the changes can't be taken out one by one. Your files as they were before are "
+                             f"in {DATA}/shelf/backup/app-theme-*. Copy back what you need, then delete {STATE}.")
 
     @property
     def on(self):
@@ -223,7 +251,7 @@ def enable():
         for path, group, key, value in key_files():
             text = read(path)
             j.backup(path)
-            j.add(kind="key", path=str(path), group=group, key=key, before=get_key(text, group, key),
+            j.add(kind="key", path=str(path), group=group, key=key, before=get_key(text, group, key), line=get_line(text, group, key),
                   ours=sorted(set(value.values())), existed=text is not None)
             write(path, set_key(text, group, key, value[mode]))
         before = gsettings("get", *GSETTING)
@@ -279,35 +307,48 @@ def remove_empty(folder):
         pass
 
 
+def undo(c):
+    """Takes one change back; returns what the user has changed since then, which stays."""
+    path = pathlib.Path(c.get("path", "/"))
+    text = read(path) if c["kind"] in ("block", "key", "list") else None
+    if c["kind"] == "dir":
+        if (path / MARK).exists():
+            shutil.rmtree(path)
+            remove_empty(path.parent)
+    elif c["kind"] == "gsetting":
+        if gsettings("get", *GSETTING) not in c["ours"]:
+            return "GTK theme"
+        gsettings("set", *GSETTING, c["before"])
+    elif text is None:
+        pass   # deleted meanwhile
+    elif c["kind"] == "block":
+        if BEGIN in text:
+            leave(path, without_block(text), c["existed"])
+    elif c["kind"] == "key":
+        if get_key(text, c["group"], c["key"]) not in c["ours"]:
+            return f"{path}: {c['key']}"
+        leave(path, set_key(text, c["group"], c["key"], c["before"], c.get("line")), c["existed"])
+    elif c["kind"] == "list":
+        left = [f for f in (get_key(text, c["group"], c["key"]) or "").split(";") if f and f not in c["added"]]
+        leave(path, set_key(text, c["group"], c["key"], ";".join(left) + ";" if left else None), c["existed"])
+
+
 def disable():
     j = Journal()
     if not j.on:
         return []
-    kept = []
+    kept, failed, why = [], [], []
     for c in reversed(j.data["changes"]):
-        path = pathlib.Path(c.get("path", "/"))
-        text = read(path) if c["kind"] in ("block", "key", "list") else None
-        if c["kind"] == "dir":
-            if (path / MARK).exists():
-                shutil.rmtree(path)
-                remove_empty(path.parent)
-        elif c["kind"] == "gsetting":
-            if gsettings("get", *GSETTING) in c["ours"]:
-                gsettings("set", *GSETTING, c["before"])
-            else:
-                kept.append("GTK theme")
-        elif text is None:
-            continue   # deleted meanwhile
-        elif c["kind"] == "block":
-            leave(path, without_block(text), c["existed"])
-        elif c["kind"] == "key":
-            if get_key(text, c["group"], c["key"]) in c["ours"]:
-                leave(path, set_key(text, c["group"], c["key"], c["before"]), c["existed"])
-            else:
-                kept.append(f"{path}: {c['key']}")
-        elif c["kind"] == "list":
-            left = [f for f in (get_key(text, c["group"], c["key"]) or "").split(";") if f and f not in c["added"]]
-            leave(path, set_key(text, c["group"], c["key"], ";".join(left) + ";" if left else None), c["existed"])
+        try:   # one file that can't be written doesn't keep the others from being put back
+            if k := undo(c):
+                kept.append(k)
+        except OSError as e:
+            failed.insert(0, c)
+            why.append(f"{c.get('path')}: {e.strerror}")
+    if failed:
+        j.data["changes"] = failed   # the next "disable" tries these again
+        j.save()
+        raise SystemExit("These couldn't be put back; turn it off again when they can be written:\n" + "\n".join(why))
     STATE.unlink(missing_ok=True)
     return kept
 

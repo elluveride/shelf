@@ -18,17 +18,21 @@
 #include <QLinearGradient>
 #include <QMimeDatabase>
 #include <QMutex>
+#include <QRegularExpression>
 #include <QSet>
 #include <QPainter>
 #include <QPainterPath>
 #include <QStandardPaths>
 #include <QSvgRenderer>
 #include <QTimer>
+#include <QXmlStreamReader>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <optional>
+
+#include <zlib.h>
 
 using namespace Qt::StringLiterals;
 
@@ -212,6 +216,111 @@ bool shelfHas(const QString &name)
     return d.pack.contains(name.toLower()) || d.overrides.contains(name.toLower());
 }
 
+// ---------------------------------------------------------------- files from anywhere
+// Any app can name any file as its icon. A pipe or device would block the thread that draws every icon, a huge file fill
+// the memory.
+bool usable(const QString &file)
+{
+    const QFileInfo fi(file);
+    return fi.isFile() && fi.size() > 0 && fi.size() <= 32 * 1024 * 1024;
+}
+
+// How many shapes drawing an SVG means. Elements that use others, which use others, turn 2 KB into billions of shapes, and
+// QtSvg draws them all. false = too many, in a circle or too deep.
+bool harmless(const QByteArray &svg)
+{
+    constexpr double kMost = 200000;
+    constexpr QChar kPaint(1);                         // marks a reference to a gradient, pattern, mask, ...
+    struct Part { double shapes = 0; QHash<QString, int> uses; double total = -1; bool open = false; };
+    QHash<QString, Part> parts;                        // by id; "" = the whole
+    QStringList within{QString()};                     // the parts around the current element
+    QList<bool> named;
+    static const QRegularExpression url(u"url\\(\\s*['\"]?#([^)'\"]+)"_s);
+    QXmlStreamReader xml(svg);
+    while (!xml.atEnd()) {
+        const auto token = xml.readNext();
+        if (token == QXmlStreamReader::StartElement) {
+            const QXmlStreamAttributes attributes = xml.attributes();
+            const QString id = attributes.value("id"_L1).toString();
+            named.append(!id.isEmpty());
+            if (!id.isEmpty())
+                within.append(id);
+            if (named.size() > 256 || within.size() > 64)
+                return false;
+            QStringList uses;
+            for (const QXmlStreamAttribute &a : attributes) {
+                if (a.name() == "href"_L1) {
+                    if (a.value().startsWith(u'#'))
+                        uses << a.value().sliced(1).toString();
+                    else if (xml.name() == "image"_L1 && !a.value().startsWith("data:"_L1))
+                        return false;                  // a file of its choice
+                } else if (a.value().contains("url("_L1)) {
+                    for (auto it = url.globalMatchView(a.value()); it.hasNext();)
+                        uses << kPaint + it.next().captured(1);
+                }
+            }
+            for (const QString &w : std::as_const(within)) {
+                Part &p = parts[w];
+                ++p.shapes;
+                for (const QString &u : std::as_const(uses))
+                    ++p.uses[u];
+            }
+        } else if (token == QXmlStreamReader::EndElement) {
+            if (named.takeLast())
+                within.removeLast();
+        }
+    }
+    const auto total = [&parts](auto &&self, const QString &ref, int depth) -> double {
+        const bool paint = ref.startsWith(kPaint);
+        const QString id = paint ? ref.sliced(1) : ref;
+        const auto it = parts.find(id);
+        if (it == parts.end())
+            return 0;
+        if (it->total >= 0)
+            return it->total;
+        if (it->open && paint)
+            return 0;                                  // Breeze gives a gradient and the shape it fills the same id
+        if (it->open || depth > 64)
+            return 2 * kMost;
+        it->open = true;
+        double n = it->shapes;
+        const QHash<QString, int> uses = it->uses;
+        for (auto u = uses.begin(); u != uses.end() && n <= kMost; ++u)
+            n += u.value() * self(self, u.key(), depth + 1);
+        Part &p = parts[id];
+        p.open = false;
+        return p.total = n;
+    };
+    return total(total, QString(), 0) <= kMost;
+}
+
+// The SVG in `file`, unpacked (.svgz); empty = not one to draw.
+QByteArray readSvg(const QString &file)
+{
+    QFile f(file);
+    if (!usable(file) || !f.open(QIODevice::ReadOnly))
+        return {};
+    QByteArray data = f.readAll();
+    if (data.startsWith("\x1f\x8b")) {
+        QByteArray out(16 * 1024 * 1024, Qt::Uninitialized);
+        z_stream z{};
+        z.next_in = reinterpret_cast<Bytef *>(data.data());
+        z.avail_in = uInt(data.size());
+        z.next_out = reinterpret_cast<Bytef *>(out.data());
+        z.avail_out = uInt(out.size());
+        if (inflateInit2(&z, 16 + MAX_WBITS) != Z_OK)
+            return {};
+        const int r = inflate(&z, Z_FINISH);
+        inflateEnd(&z);
+        if (r != Z_STREAM_END)
+            return {};
+        out.truncate(qsizetype(z.total_out));
+        out.squeeze();
+        data = out;
+    }
+    return harmless(data) ? data : QByteArray();
+}
+
 int sizeOf(const QString &dir)   // ".../128x128@2/apps" -> 256, scalable -> 1024
 {
     int best = 0;
@@ -260,7 +369,7 @@ QString themeFile(const QString &name)
     if (name.isEmpty())
         return {};
     if (QFileInfo(name).isAbsolute())
-        return QFileInfo::exists(name) ? name : QString();
+        return usable(name) ? name : QString();
     if (name.contains(u'/'))
         return {};
     QMutexLocker lock(&s_mutex);
@@ -274,9 +383,9 @@ QString themeFile(const QString &name)
         for (const QString &dir : themeDirsOf(d, theme)) {
             if (pngSize >= 512)
                 break;
-            if (const QString svg = dir + name + u".svg"_s; QFileInfo::exists(svg) && QSvgRenderer(svg).isValid())
+            if (const QString svg = dir + name + u".svg"_s; QFileInfo::exists(svg) && QSvgRenderer(readSvg(svg)).isValid())
                 return svg;                            // vector: crisp at every size
-            if (const QString f = dir + name + u".png"_s; png.isEmpty() && QFileInfo::exists(f)) {
+            if (const QString f = dir + name + u".png"_s; png.isEmpty() && usable(f)) {
                 png = f;
                 pngSize = QImageReader(f).size().width();
             }
@@ -287,7 +396,7 @@ QString themeFile(const QString &name)
     if (hit.isEmpty())
         for (const QString &base : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation))
             for (const QLatin1String ext : {".svg"_L1, ".png"_L1, ".xpm"_L1, ""_L1})
-                if (const QString f = base + u"/pixmaps/"_s + name + ext; hit.isEmpty() && QFileInfo(f).isFile())
+                if (const QString f = base + u"/pixmaps/"_s + name + ext; hit.isEmpty() && usable(f))
                     hit = f;
     for (const QString &theme : {QIcon::themeName(), u"breeze"_s, u"Adwaita"_s, u"AdwaitaLegacy"_s})
         if (hit.isEmpty() && !theme.isEmpty() && theme != u"hicolor")
@@ -454,7 +563,7 @@ QImage drawLetter(const QString &name, int px, bool dark)
 QImage readImage(const QString &file, int px)
 {
     if (file.endsWith(u".svg"_s, Qt::CaseInsensitive) || file.endsWith(u".svgz"_s, Qt::CaseInsensitive)) {
-        QSvgRenderer r(file);
+        QSvgRenderer r(readSvg(file));
         QImage img = blank(px);
         const QSizeF size = r.viewBoxF().isEmpty() ? QSizeF(r.defaultSize()) : r.viewBoxF().size();
         if (!r.isValid() || size.isEmpty())
@@ -465,10 +574,12 @@ QImage readImage(const QString &file, int px)
         r.render(&p, QRectF((px - s.width()) / 2, (px - s.height()) / 2, s.width(), s.height()));
         return img;
     }
+    if (!usable(file))
+        return {};
     QImageReader reader(file);
     const QSize real = reader.size();
     if (real.isValid() && std::max(real.width(), real.height()) > px)
-        reader.setScaledSize(real.scaled(px, px, Qt::KeepAspectRatio));
+        reader.setScaledSize(real.scaled(px, px, Qt::KeepAspectRatio).expandedTo(QSize(1, 1)));
     return reader.read().convertToFormat(QImage::Format_ARGB32_Premultiplied);
 }
 
