@@ -41,6 +41,7 @@ Column {
         readonly property string st: JarvisSettings.claudeState
         readonly property string step: JarvisSettings.accountStep
         readonly property bool setup: JarvisSettings.usingClaude && st !== "signedIn" && st !== "checking"
+        property bool looked: false   // Check Again found nothing: say so, or the button seems dead
         readonly property bool installed: st === "signedOut" || st === "signedIn"
         SettingRow {
             id: installRow
@@ -53,6 +54,7 @@ Column {
                   : account.installed ? qsTr("Version %1").arg(JarvisSettings.claudeVersion)
                   : JarvisSettings.claudeMessage !== "" ? JarvisSettings.claudeMessage
                   : account.st === "outdated" ? qsTr("Version %1 is too old for Jarvis. Updating takes about a minute.").arg(JarvisSettings.claudeVersion)
+                  : account.looked && account.st === "notInstalled" ? qsTr("Claude Code still isn't on this computer.")
                   : qsTr("Anthropic's free app that connects Jarvis to your Claude plan. It takes about a minute, no password needed.")
             icon: account.installed ? "checkmark" : "arrow.down.circle"
             iconColor: account.installed ? "green" : "orange"
@@ -60,7 +62,7 @@ Column {
                 objectName: "jarvisCheckAgain"
                 visible: !account.installed && account.step === ""
                 text: qsTr("Check Again")
-                onClicked: JarvisSettings.checkClaude()
+                onClicked: { account.looked = true; JarvisSettings.checkClaude() }
             }
             PushButton {
                 objectName: "jarvisInstall"

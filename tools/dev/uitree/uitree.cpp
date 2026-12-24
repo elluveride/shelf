@@ -58,6 +58,7 @@ public Q_SLOTS:
                 const double low = axis == QLatin1StringView("contentY") ? p->property("originY").toDouble() - p->property("topMargin").toDouble() : 0;
                 p->setProperty(axis, std::clamp(p->property(axis).toDouble() + pos - size / 2, low, std::max(low, total - size + p->property("bottomMargin").toDouble())));
             }
+            QMetaObject::invokeMethod(p, "returnToBounds");
         }
         return true;
     }
@@ -132,6 +133,8 @@ private:
             any = true;
             kinds << u"field"_s;
         }
+        if (typeOf(it).startsWith(u"WindowDragArea"_s))
+            any = false;   // the empty title bar
         if (any && it->width() > 1 && it->height() > 1) {
             QQuickItem *named = it->inherits("QQuickMouseArea") && it->parentItem() ? it->parentItem() : it;
             const QRectF r = it->mapRectToScene(QRectF(0, 0, it->width(), it->height()));

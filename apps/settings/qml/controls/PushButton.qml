@@ -24,5 +24,5 @@ Rectangle {
         font: Tokens.bodyFont
         color: b.primary ? Tokens.settingsLabelOnAccent : Tokens.labelPrimary
     }
-    TapHandler { id: tap; enabled: b.enabled; onTapped: b.clicked() }
+    TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; id: tap; enabled: b.enabled; onTapped: b.clicked() }
 }

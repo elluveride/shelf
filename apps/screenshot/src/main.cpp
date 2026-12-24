@@ -27,6 +27,7 @@ int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(QStringLiteral("Screenshot"));
+    QGuiApplication::setOrganizationName(QStringLiteral("shelf"));   // ~/.config/shelf/Screenshot.conf
     QGuiApplication::setDesktopFileName(QStringLiteral("org.shelf.screenshot"));
     // the toolbar window hides itself while KWin's window picker runs; quitting is explicit (Qt.quit)
     QGuiApplication::setQuitOnLastWindowClosed(false);

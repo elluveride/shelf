@@ -24,7 +24,7 @@ Item {
         SFSymbol { anchors.centerIn: parent; name: "ellipsis"; pointSize: Tokens.settingsWifiMenuGlyph; color: Tokens.labelSecondary }
     }
     FocusRing { target: am }
-    TapHandler { id: tap; onTapped: am.popup() }
+    TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; id: tap; onTapped: am.popup() }
     B.Popup {
         id: menu
         objectName: "actionMenu"

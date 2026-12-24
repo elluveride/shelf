@@ -21,5 +21,6 @@ Rectangle {
         name: "checkmark"; pointSize: Tokens.settingsCheckboxGlyph
         color: Tokens.settingsLabelOnAccent
     }
-    TapHandler { enabled: box.enabled; onTapped: box.toggled(!box.checked) }
+    // takes the press: a clickable row under it would switch it back (the same in the other controls)
+    TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; enabled: box.enabled; onTapped: box.toggled(!box.checked) }
 }

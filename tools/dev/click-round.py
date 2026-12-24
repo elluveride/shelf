@@ -239,7 +239,7 @@ def follow(page, path):
         if not c:
             return app, None
         app.call("Reveal", "i", c["id"])
-        time.sleep(0.12)
+        time.sleep(0.25)
         c = controls(app.dump()).get(key)
         if not c:
             return app, None
@@ -262,6 +262,7 @@ def explore(page, path, known, depth):
         first = texts(app.dump())
         time.sleep(0.25)
         before, f0, l0, w0, m0 = app.dump(), files(), len(lines(LOG)), windows(), mocks()
+        c = controls(before).get(path[-1], c)   # a list may have settled elsewhere since
         moving = set((first - texts(before)) + (texts(before) - first))
         since = os.path.getsize(bus.name)
         press(app, c)

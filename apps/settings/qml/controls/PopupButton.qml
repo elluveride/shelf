@@ -46,6 +46,7 @@ Item {
         }
     }
     TapHandler {
+        gesturePolicy: TapHandler.ReleaseWithinBounds
         enabled: pb.enabled && pb.options.length > 0
         onTapped: menu.open()
     }

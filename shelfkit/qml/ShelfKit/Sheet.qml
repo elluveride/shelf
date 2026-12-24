@@ -28,31 +28,8 @@ Item {
     property real zoom: 1
     property real drop: 0                  // how far above its place the panel still is
     visible: shown
-    onOpenChanged: { shield(open); if (open) enter(); else { into.stop(); out.restart() } }
-    Component.onCompleted: if (open) { shield(true); enter() }
-    Component.onDestruction: shield(false)
-
-    // A TapHandler hears every press at its place, also one that something above it has taken: a click on a row of the sheet
-    // chose the sidebar's row under it, too. While the sheet is open, the pointer finds nothing in what lies behind.
-    property var shielded: []
-    readonly property QtObject nowhere: QtObject { function contains(point: point): bool { return false } }
-    function shield(on) {
-        for (const s of shielded) if (s.item) { s.item.clip = s.clip; s.item.containmentMask = null }
-        const behind = []
-        if (on && parent) {
-            const all = parent.children
-            let above = false
-            for (let i = 0; i < all.length; ++i) {
-                const c = all[i]
-                if (c === sheet) { above = true; continue }
-                if (c.z > sheet.z || (above && c.z === sheet.z) || c.containmentMask) continue
-                behind.push({ item: c, clip: c.clip })
-                c.clip = true
-                c.containmentMask = nowhere
-            }
-        }
-        shielded = behind
-    }
+    onOpenChanged: { if (open) enter(); else { into.stop(); out.restart() } }
+    Component.onCompleted: if (open) enter()
     function enter() {
         out.stop()
         if (p <= 0) {
@@ -84,6 +61,9 @@ Item {
         opacity: sheet.p
         scale: sheet.zoom
         MouseArea { anchors.fill: parent }   // clicks on the panel stay on it
+        // and so do the ones a TapHandler on the panel takes: it only watches the press, which went on to the row of the window
+        // under the sheet as well. This grabs it.
+        TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds }
         Rectangle { anchors { fill: parent; margins: -2; topMargin: 8 } radius: panel.radius + 2
                     color: Qt.rgba(0, 0, 0, Tokens.dark ? Tokens.sheetShadowDark : Tokens.sheetShadowLight) }
         Rectangle {
