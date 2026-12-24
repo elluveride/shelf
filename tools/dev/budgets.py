@@ -59,18 +59,8 @@ def pss(pid) -> int:
     return 0
 
 
-def gpu(pid) -> float:
-    total, seen = 0.0, set()
-    for f in Path(f"/proc/{pid}/fdinfo").iterdir():
-        try:
-            t = f.read_text()
-        except OSError:
-            continue
-        c = re.search(r"drm-client-id:\s+(\d+)", t)
-        if c and c[1] not in seen:
-            seen.add(c[1])
-            total += sum(int(v) * {"": 1 / 1024, "KiB": 1, "MiB": 1024}[u or ""] for v, u in re.findall(r"drm-total-\w+:\s+(\d+)(?: (KiB|MiB))?", t))
-    return total
+def rss(pid) -> int:
+    return int(re.search(r"^VmRSS:\s+(\d+)", Path(f"/proc/{pid}/status").read_text(), re.M)[1])
 
 
 def cpu(pid) -> float:
@@ -106,7 +96,7 @@ def live(out):
     for m, name, pid in rows:
         if name == "shelf-shell":
             up = time.clock_gettime(time.CLOCK_BOOTTIME) - int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]) / os.sysconf("SC_CLK_TCK")
-            r |= {"shell_mem_live": m / 1024, "shell_cpu_live": 100 * cpu(pid) / up, "shell_up_h": up / 3600}
+            r |= {"shell_mem_live": m / 1024, "shell_rss_live": rss(pid) / 1024, "shell_cpu_live": 100 * cpu(pid) / up, "shell_up_h": up / 3600}
     r["logins"] = logins(journal())
     if r["logins"]:
         r["login"] = statistics.median(s for _, s in r["logins"][-5:])
@@ -191,8 +181,7 @@ def nested(out):
     a, t0 = cpu(shell_pid), time.monotonic()
     time.sleep(40)
     r["shell_cpu"] = 100 * (cpu(shell_pid) - a) / (time.monotonic() - t0)
-    r["shell_pss"], r["shell_gpu"] = pss(shell_pid) / 1024, gpu(shell_pid) / 1024
-    r["shell_mem"] = r["shell_pss"]   # graphics memory is on the card, listed next to it
+    r["shell_mem"], r["shell_rss"] = pss(shell_pid) / 1024, rss(shell_pid) / 1024
     save()
     # ten windows with something in them
     qml = Path(out).with_suffix(".qml")
@@ -215,9 +204,11 @@ def nested(out):
         for _ in range(reps):
             act()
             time.sleep(0.5)
-        f = frames(json.loads(str(fr.Stop())))
+        raw = json.loads(str(fr.Stop()))
+        f = frames(raw)
+        late = [(i, round(d, 1)) for i, d in enumerate(max(raw["outputs"], key=lambda o: o["frames"])["intervalsMs"]) if d > 7.5]
         g = json.loads(str(glass.Stats()))
-        r[f"{name}_detail"] = f | {"glassGpuMs": g.get("gpuMsPerFrame")}
+        r[f"{name}_detail"] = f | {"glassGpuMs": g.get("gpuMsPerFrame"), "gapsAt": late}
         if f:
             r[f"{name}_frame"], r[f"{name}_dropped"] = f["p95"], f["dropped"]
         save()
@@ -258,7 +249,7 @@ def nested(out):
     perf = Perf(bus, "/Perf")   # noqa: F841 (has to stay)
     js = Path(out).with_suffix(".js")
     js.write_text(f'workspace.windowAdded.connect((w) => callDBus("{bus.get_unique_name()}", "/Perf", "org.shelf.Perf", "Added", String(w.resourceName)));')
-    n = kwin("/Scripting", "org.kde.kwin.Scripting").loadScript(str(js), "budgets")
+    n = kwin("/Scripting", "org.kde.kwin.Scripting").loadScript(str(js), "budgets", signature="ss")
     kwin(f"/Scripting/Script{n}", "org.kde.kwin.Script").run()
     sh = dbus.Interface(bus.get_object("org.shelf.Shell", "/Shell"), "org.shelf.Shell")
     ctx, times = GLib.MainContext.default(), []
@@ -291,7 +282,7 @@ def quiet(limit):
         time.sleep(5)
         b = [int(x) for x in Path("/proc/stat").read_text().split("\n")[0].split()[1:]]
         idle = (b[3] + b[4] - a[3] - a[4]) / max(1, sum(b[:8]) - sum(a[:8]))
-        if idle > 0.85:
+        if idle > 0.75:
             return 0
         if time.monotonic() > end:
             return 1
@@ -301,6 +292,12 @@ def table(folder) -> int:
     got = {}
     for p in Path(folder).glob("part-*.json"):
         got |= json.loads(p.read_text())
+    try:   # glass-bench.sh: something that moves on the whole screen behind one surface, so its glass is blurred anew every frame
+        bench = {k: v.get("gpuMsPerFrame") for k, v in json.loads(Path(folder, "glass/results.json").read_text()).items()}
+        got["glass_surfaces"] = bench
+        got["glass"] = max(v for v in bench.values() if v is not None)
+    except (OSError, ValueError, AttributeError):
+        pass
     bad, rows = 0, []
     for key, (what, budget, unit, where) in BUDGETS.items():
         v = got.get(key)
