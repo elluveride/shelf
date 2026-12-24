@@ -13,6 +13,7 @@
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QTest>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QTreeView>
 
@@ -327,6 +328,26 @@ private Q_SLOTS:
         QVERIFY(w.selectPid(pid));
         am::InspectorWindow *fromWindow = w.inspectSelected();
         QVERIFY(fromWindow && fromWindow->pid() == pid);
+    }
+
+    // real numbers or none: what the driver says when it is asked directly, never anything on a made-up /proc
+    void gpuMemory()
+    {
+        GpuMemory gpu;
+        const auto now = gpu.read();
+        if (now)
+            QVERIFY(now->used <= now->total && now->total > (1u << 26));
+        Sampler sampler;
+        sampler.sample();
+        QCOMPARE(sampler.system().gpuMemory.has_value(), now.has_value());
+        QCOMPARE(sampler.history(Sampler::Series::GpuMemory).values().size(), size_t(now ? 1 : 0));
+        am::GpuHistoryWindow w(&sampler);
+        const QString note = w.findChild<QLabel *>(u"gpuNote"_s)->text();
+        QCOMPARE(note.contains(u"unavailable"_s), !now.has_value());
+        QTemporaryDir empty;
+        Sampler other(empty.path());
+        other.sample();
+        QVERIFY(!other.system().gpuMemory);
     }
 };
 

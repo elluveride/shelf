@@ -23,6 +23,8 @@ QtObject {
 
     property Component windowComponent: Component { FinderWindow {} }
     property Component infoComponent: Component { GetInfoWindow {} }
+    property Component multiInfoComponent: Component { MultiInfoWindow {} }
+    readonly property var sortKeys: [["name", "Name"], ["kind", "Kind"], ["modified", "Date Modified"], ["created", "Date Created"], ["size", "Size"], ["tags", "Tags"]]
     property Component alertComponent: Component { EmptyTrashAlert {} }
     property Component optionsComponent: Component { ViewOptions {} }
     property var activeWindow: null   // the Finder window the menu bar acts on (the last one that was active)
@@ -70,6 +72,22 @@ QtObject {
         w.show()
         return w
     }
+    function getInfoOfAll(urls) {
+        const w = multiInfoComponent.createObject(null, { urls: urls })
+        w.closing.connect(() => w.destroy(1))
+        Shadow.attach(w)
+        w.show()
+        return w
+    }
+    function confirmDelete(urls, what) {
+        const w = alertComponent.createObject(null, { message: "Are you sure you want to delete " + what + "?",
+            info: (urls.length === 1 ? "This item" : "These items") + " will be deleted immediately. You can\u2019t undo this action.", okText: "Delete",
+            action: () => FileOps.deleteNow(urls) })
+        w.closing.connect(() => w.destroy(1))
+        Shadow.attach(w)
+        w.show()
+        w.requestActivate()
+    }
     function alert(message) {
         const w = alertComponent.createObject(null, { message: message, info: "", okText: "OK", cancelText: "", action: null })
         w.closing.connect(() => w.destroy(1))
@@ -114,7 +132,10 @@ QtObject {
         const sel = has ? b.selectionCount : 0
         const mod = has && b.canModify
         const apps = has ? b.openWithApps() : []
-        const sortRole = has && b.activeModel ? b.activeModel.sortRole : "name"
+        const sortRole = has ? b.sortRole : "name", groupBy = has ? b.groupBy : ""
+        const chosen = has && sel === 1 ? b.entryFor(b.selectedUrls()[0]) : null
+        const local = has && mod && (b.selectedTargets()[0] || "").startsWith("file:")
+        const targets = local ? b.selectedTargets() : []
         const view = has ? b.view : "icons"
         const tabs = w ? w.tabs.length : 0
         const sep = { separator: true }
@@ -127,19 +148,29 @@ QtObject {
                 it("New Finder Window", "newWindow", "\u2318N"),
                 it("New Folder", "newFolder", "\u21E7\u2318N", has && b.writable),
                 it("New Tab", "newTab", "\u2318T"),
+                it("New Folder with Selection" + (sel > 1 ? " (" + sel + " Items)" : ""), "folderWith", "\u2303\u2318N", mod && b.writable),
                 it("Open", "open", "\u2318O", sel > 0),
+                it("Open in New Tab", "openInTab", "\u2303\u2318O", !!chosen && chosen.isDir),
                 { text: "Open With", enabled: apps.length > 0,
                   children: apps.map(a => ({ text: a.name + (a.isDefault ? " (default)" : ""), command: "openWith:" + a.id })) },
                 it(tabs > 1 ? "Close Tab" : "Close Window", "closeTab", "\u2318W"),
                 sep,
                 it("Get Info", "getInfo", "\u2318I"),
-                it("Rename", "rename", "", sel === 1 && has && b.writable),
+                it("Get Summary Info", "summaryInfo", "\u2303\u2318I", sel > 1),
+                it(sel > 1 ? "Rename " + sel + " Items\u2026" : "Rename", "rename", "", sel > 0 && b.writable),
                 sep,
                 it("Compress" + quoted(b), "compress", "", mod && b.writable),
                 it("Duplicate", "duplicate", "\u2318D", mod),
+                it("Make Alias", "alias", "\u2303\u2318A", mod && b.writable),
+                it("Show Original", "original", "\u2318R", has && b.aliasSelected),
                 it("Quick Look" + quoted(b), "quickLook", "\u2318Y", sel > 0),
                 sep,
                 has && b.inTrash ? it("Put Back", "putBack", "", sel > 0) : it("Move to Trash", "trash", "\u2318\u232B", mod),
+                it("Delete Immediately\u2026", "deleteNow", "\u2325\u2318\u232B", mod || (has && b.inTrash && sel > 0)),
+                it("Eject", "eject", "\u2318E", has && w.ejectable() !== ""),
+                sep,
+                { text: "Tags", enabled: local, children: ["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Gray"].map(t =>
+                    check(t, "tag:" + t, targets.length > 0 && targets.every(u => FileOps.tags(u).indexOf(t) >= 0))) },
                 sep,
                 it("Find", "find", "\u2318F") ] },
             { text: "Edit", children: [
@@ -151,6 +182,7 @@ QtObject {
                 it("Paste Item", "paste", "\u2318V", has && b.writable && FileOps.canPaste),
                 it("Move Item Here", "moveHere", "\u2325\u2318V", has && b.writable && FileOps.canPaste),
                 it("Select All", "selectAll", "\u2318A"),
+                it("Deselect All", "selectNone", "\u2325\u2318A", sel > 0),
                 sep,
                 it("Copy as Pathname", "copyPaths", "\u2325\u2318C", sel > 0) ] },
             { text: "View", children: [
@@ -159,12 +191,13 @@ QtObject {
                 radio("as Columns", "view:columns", "\u23183", view === "columns"),
                 radio("as Gallery", "view:gallery", "\u23184", view === "gallery"),
                 sep,
-                { text: "Sort By", enabled: has, children: [
-                    radio("Name", "sort:name", "", sortRole === "name"), radio("Kind", "sort:kind", "", sortRole === "kind"),
-                    radio("Date Modified", "sort:modified", "", sortRole === "modified"), radio("Size", "sort:size", "", sortRole === "size")] },
+                Object.assign(it("Use Groups", "useGroups", "\u2303\u23180"), { checked: groupBy !== "" }),
+                { text: "Group By", enabled: has, children: [["", "None"]].concat(sortKeys).map(k => radio(k[1], "group:" + k[0], "", groupBy === k[0])) },
+                { text: "Sort By", enabled: has, children: sortKeys.map(k => radio(k[1], "sort:" + k[0], "", sortRole === k[0])) },
                 sep,
                 it(FinderConfig.showPathBar ? "Hide Path Bar" : "Show Path Bar", "pathBar", "\u2325\u2318P"),
                 it(FinderConfig.showStatusBar ? "Hide Status Bar" : "Show Status Bar", "statusBar", "\u2318/"),
+                it(FinderConfig.showPreview ? "Hide Preview" : "Show Preview", "preview", "\u21E7\u2318P"),
                 it(FinderConfig.showHidden ? "Hide Hidden Files" : "Show Hidden Files", "hidden", "\u21E7\u2318."),
                 sep,
                 it(optionsWindow ? "Hide View Options" : "Show View Options", "viewOptions", "\u2318J") ] },
@@ -183,6 +216,8 @@ QtObject {
                 it("Applications", "go:applications:/", "\u21E7\u2318A"),
                 it("Trash", "go:trash:/"),
                 sep,
+                { text: "Recent Folders", enabled: has && FinderConfig.recentFolders.length > 0, children: FinderConfig.recentFolders
+                    .map(u => it(FileOps.displayName(u), "go:" + u)).concat([sep, it("Clear Menu", "clearRecents")]) },
                 it("Go to Folder\u2026", "goTo", "\u21E7\u2318G"),
                 it("Connect to Server\u2026", "connect", "\u2318K") ] },
             { text: "Window", children: [

@@ -1,5 +1,7 @@
 // Finder core logic: naming/formatting rules, per-folder view memory, the KIO folder model (sorting, hidden files,
 // disclosure expansion, a 10,000-file listing) and real file operations through KIO (mkdir, rename, trash, copy).
+#undef QT_NO_CAST_FROM_ASCII   // plain literals in the tables below
+#undef QT_RESTRICTED_CAST_FROM_ASCII
 #include <QDir>
 #include <QDirIterator>
 #include <QElapsedTimer>
@@ -147,6 +149,199 @@ private Q_SLOTS:
         QCOMPARE(chain.first(), QUrl::fromLocalFile(QStringLiteral("/")));
         QCOMPARE(chain.last(), QUrl::fromLocalFile(QStringLiteral("/home/u/Documents")));
     }
+    void batchNaming()
+    {
+        const QStringList names{QStringLiteral("trip 1.tar.gz"), QStringLiteral("trip.old"), QStringLiteral("trip.d")};
+        const QList<bool> folders{false, false, true};
+        const auto made = [&](const QVariantMap &o) { return batchNames(names, folders, o, QDateTime(QDate(2026, 12, 23), QTime(19, 3, 32))); };
+        QCOMPARE(made({{"mode", "replace"}, {"find", "trip"}, {"with", "Paris"}}), QStringList({"Paris 1.tar.gz", "Paris.old", "Paris.d"}));
+        QCOMPARE(made({{"mode", "replace"}, {"find", "tar"}, {"with", "x"}}), names);   // the extension isn't part of it
+        QCOMPARE(made({{"mode", "replace"}, {"find", ""}, {"with", "x"}}), names);
+        QCOMPARE(made({{"mode", "add"}, {"text", " new"}, {"before", false}}), QStringList({"trip 1 new.tar.gz", "trip new.old", "trip.d new"}));
+        QCOMPARE(made({{"mode", "format"}, {"style", "index"}, {"base", "P "}, {"start", 9}}), QStringList({"P 9.tar.gz", "P 10.old", "P 11"}));
+        QCOMPARE(made({{"mode", "format"}, {"style", "counter"}, {"base", " P"}, {"start", 1}, {"before", true}}).constFirst(), QStringLiteral("00001 P.tar.gz"));
+        const QStringList dated = batchNames({"a.txt", "b.txt"}, {false, false}, {{"mode", "format"}, {"style", "date"}, {"base", "P"}}, QDateTime(QDate(2026, 12, 23), QTime(19, 3, 32)));
+        QCOMPARE(dated, QStringList({"P 2026-12-23 at 7.03.32 PM.txt", "P 2026-12-23 at 7.03.32 PM 2.txt"}));
+    }
+
+    static QByteArray content(const QString &path) { QFile f(path); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("(none)"); }
+
+    void batchRenaming()
+    {
+        QTemporaryDir dir;
+        const auto at = [&](const QString &n) { return dir.filePath(n); };
+        const auto url = [&](const QString &n) { return QUrl::fromLocalFile(at(n)).toString(); };
+        const auto put = [&](const QString &n) { QFile f(at(n)); QVERIFY(f.open(QIODevice::WriteOnly)); f.write(n.toUtf8()); };
+        for (const char *n : {"a", "b", "c", "other"}) put(QString::fromLatin1(n));
+        const auto now = [&] { return QDir(dir.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name); };
+        FileOps ops;
+        // a chain and a circle: each one's content follows its name
+        QCOMPARE(ops.batchRename({url("a"), url("b"), url("c")}, {"b", "c", "d"}), QString());
+        QCOMPARE(content(at("b")) + content(at("c")) + content(at("d")), QByteArray("abc"));
+        ops.undo();
+        QCOMPARE(content(at("a")) + content(at("b")) + content(at("c")), QByteArray("abc"));
+        QCOMPARE(ops.batchRename({url("a"), url("b"), url("c")}, {"b", "c", "a"}), QString());
+        QCOMPARE(content(at("a")) + content(at("b")) + content(at("c")), QByteArray("cab"));
+        QCOMPARE(now(), QStringList({"a", "b", "c", "other"}));
+        ops.undo();
+        QCOMPARE(content(at("a")) + content(at("b")) + content(at("c")), QByteArray("abc"));
+        // refused before anything happens: a name in use, twice the same, not a name
+        for (const QStringList &bad : {QStringList{"x", "other", "z"}, QStringList{"x", "x", "z"}, QStringList{"x", "y/z", "z"}, QStringList{"x", " ", "z"}}) {
+            QVERIFY(!ops.batchRename({url("a"), url("b"), url("c")}, bad).isEmpty());
+            QCOMPARE(now(), QStringList({"a", "b", "c", "other"}));
+        }
+        // fails in the middle (a name that is too long): what was done is undone
+        QVERIFY(ops.batchRename({url("a"), url("b"), url("c")}, {"x", QString(300, u'n'), "z"}).contains(QStringLiteral("No item was renamed")));
+        QCOMPARE(now(), QStringList({"a", "b", "c", "other"}));
+        QCOMPARE(content(at("a")), QByteArray("a"));
+        // one of them was deleted meanwhile; a folder that can't be written to
+        QVERIFY(!ops.batchRename({url("a"), url("gone")}, {"x", "y"}).isEmpty());
+        QFile::setPermissions(dir.path(), QFile::ReadOwner | QFile::ExeOwner);
+        QVERIFY(!ops.batchRename({url("a"), url("b")}, {"x", "y"}).isEmpty());
+        QFile::setPermissions(dir.path(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        QCOMPARE(now(), QStringList({"a", "b", "c", "other"}));
+        QCOMPARE(ops.undoText(), QString());
+        // undo when somebody took the old name meanwhile: nothing is overwritten
+        QCOMPARE(ops.batchRename({url("a"), url("b")}, {"x", "y"}), QString());
+        put("a");
+        QSignalSpy failed(&ops, &FileOps::failed);
+        ops.undo();
+        QCOMPARE(failed.size(), 1);
+        QCOMPARE(now(), QStringList({"a", "c", "other", "x", "y"}));
+    }
+
+    void selectionFolderAndAliases()
+    {
+        QTemporaryDir dir;
+        const auto url = [&](const QString &n) { return QUrl::fromLocalFile(dir.filePath(n)).toString(); };
+        for (const char *n : {"a", "b"}) touch(dir.filePath(QString::fromLatin1(n)), 10);
+        FileOps ops;
+        const QString made = ops.newFolderWith({url("a"), url("b")}, QUrl::fromLocalFile(dir.path()).toString());
+        QCOMPARE(made, url("New Folder With Items"));
+        QVERIFY(waitFor([&] { return QFile::exists(dir.filePath("New Folder With Items/b")) && !ops.undoText().isEmpty(); }));
+        QVERIFY(!QFile::exists(dir.filePath("a")));
+        ops.undo();
+        QVERIFY(waitFor([&] { return QFile::exists(dir.filePath("a")) && QFile::exists(dir.filePath("b")) && !QFile::exists(dir.filePath("New Folder With Items")); }));
+        // the items can't leave: the folder made for them goes again
+        QVERIFY(QDir(dir.path()).mkdir("sub"));
+        QSignalSpy failed(&ops, &FileOps::failed);
+        ops.newFolderWith({url("gone")}, url("sub"));
+        QVERIFY(waitFor([&] { return QDir(dir.filePath("sub")).isEmpty(); }));
+
+        const QStringList alias = ops.makeAlias({url("a"), url("a")});
+        QCOMPARE(alias, QStringList({url("a alias"), url("a alias 2")}));
+        QCOMPARE(ops.original(alias.constFirst()), url("a"));
+        QFile::remove(dir.filePath("a"));
+        QCOMPARE(ops.original(alias.constFirst()), QString());
+        ops.deleteNow({url("a alias"), url("b")});
+        QVERIFY(waitFor([&] { return !QFileInfo(dir.filePath("a alias")).isSymLink() && !QFile::exists(dir.filePath("b")); }));
+    }
+
+    void groupsTagsAndSizes()
+    {
+        const QDateTime now(QDate(2026, 12, 23), QTime(12, 0));
+        QCOMPARE(dateGroup(now.addDays(-1), now).title, QStringLiteral("Yesterday"));
+        QCOMPARE(dateGroup(now.addDays(-7), now).title, QStringLiteral("Previous 7 Days"));
+        QCOMPARE(dateGroup(now.addDays(-60), now).title, QStringLiteral("October"));
+        QCOMPARE(dateGroup(now.addYears(-2), now).title, QStringLiteral("2024"));
+        QVERIFY(dateGroup(now.addMonths(-3), now).rank < dateGroup(now.addMonths(-5), now).rank && dateGroup(now.addYears(-1), now).rank < dateGroup(now.addYears(-2), now).rank);
+        QCOMPARE(nameGroup(QStringLiteral("élan")).title, QStringLiteral("E"));
+        QCOMPARE(sizeGroup(0).title, QStringLiteral("Zero Bytes"));
+
+        QTemporaryDir dir;
+        touch(dir.filePath("b.txt"), 10); touch(dir.filePath("a.png"), 3000); touch(dir.filePath("c.txt"), 200);
+        QVERIFY(QDir(dir.path()).mkpath("big/deep") && QDir(dir.path()).mkdir("small"));
+        touch(dir.filePath("big/deep/x"), 50000); touch(dir.filePath("small/y"), 100);
+        QVERIFY(::link(qPrintable(dir.filePath("big/deep/x")), qPrintable(dir.filePath("big/again"))) == 0);   // counts once
+        QVERIFY(QFile::link("/usr", dir.filePath("big/link")));                                                // isn't followed
+        FileOps ops;
+        const QString b = QUrl::fromLocalFile(dir.filePath("b.txt")).toString();
+        ops.setTag({b}, QStringLiteral("Red"), true);
+        FolderModel m;
+        QSignalSpy done(&m, &FolderModel::completed);
+        m.setGroupBy(QStringLiteral("kind"));
+        m.setUrl(QUrl::fromLocalFile(dir.path()));
+        QVERIFY(done.wait());
+        QCOMPARE(rowNames(m), QStringList({"big", "small", "b.txt", "c.txt", "a.png"}));
+        const QVariantList g = m.groups();
+        QCOMPARE(g.size(), 3);
+        QCOMPARE(g.at(1).toMap().value("title").toString(), QStringLiteral("Documents"));
+        QCOMPARE(g.at(1).toMap().value("first").toInt(), 2);
+        QCOMPARE(g.at(1).toMap().value("count").toInt(), 2);
+        m.setSortAscending(false);   // the headings stay where they are
+        QCOMPARE(rowNames(m), QStringList({"small", "big", "c.txt", "b.txt", "a.png"}));
+        // an opened folder's contents belong to its heading
+        m.toggleExpanded(1);
+        QVERIFY(waitFor([&] { return m.rowCount() == 8; }));
+        QCOMPARE(m.groups().size(), 3);
+        m.toggleExpanded(1);
+        const bool xattrs = ops.tags(b) == QStringList("Red");   // not every file system has them
+        if (xattrs) {
+            m.setGroupBy(QStringLiteral("tags"));
+            QCOMPARE(rowNames(m).constFirst(), QStringLiteral("b.txt"));
+            QCOMPARE(m.get(0).value("tags").toStringList(), QStringList("Red"));
+            ops.setTag({b}, QStringLiteral("Red"), false);
+            m.refreshTags();
+            QCOMPARE(m.groups().size(), 1);
+        }
+        m.setGroupBy({});
+        m.setSortRole(QStringLiteral("size"));
+        QCOMPARE(m.get(m.indexOfName("big")).value("sizeText").toString(), QStringLiteral("--"));
+        m.setFolderSizes(true);
+        QVERIFY(waitFor([&] { return rowNames(m).constFirst() == u"big"; }));
+        const qint64 big = m.get(0).value("size").toLongLong();
+        QCOMPARE(big, 50000 + 4);   // and the link itself
+        QVERIFY(waitFor([&] { return m.get(m.indexOfName("small")).value("size").toLongLong() == 100; }));
+        // gone in the middle of adding up
+        for (int i = 0; i < 20; ++i) {
+            auto *gone = new FolderModel;
+            gone->setFolderSizes(true);
+            gone->setUrl(QUrl::fromLocalFile(QStringLiteral("/usr/share")));
+            QTest::qWait(i * 5);
+            delete gone;
+        }
+        // created: a real order, newest last
+        m.setSortRole(QStringLiteral("created"));
+        m.setSortAscending(true);
+        QVERIFY(m.indexOfName("b.txt") < m.indexOfName("small"));
+    }
+
+    void folderOptions()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.filePath("finder.json");
+        const QUrl one = QUrl::fromLocalFile("/one"), two = QUrl::fromLocalFile("/two");
+        {
+            FinderConfig c(file);
+            c.setOption(one, "groupBy", "kind");
+            c.setOption(one, "iconSize", 96);
+            c.setOption(one, "sortRole", "nonsense");
+            c.addRecentFolder("file:///one");
+            c.addRecentFolder("trash:/");
+            QCOMPARE(c.options(two).value("groupBy").toString(), QString());
+        }
+        {
+            FinderConfig c(file);
+            QCOMPARE(c.options(one).value("groupBy").toString(), QStringLiteral("kind"));
+            QCOMPARE(c.options(one).value("iconSize").toInt(), 96);
+            QCOMPARE(c.options(one).value("sortRole").toString(), QStringLiteral("name"));
+            QCOMPARE(c.recentFolders(), QStringList("file:///one"));
+            c.useAsDefaults(one);
+        }
+        FinderConfig c(file);
+        QCOMPARE(c.options(two).value("groupBy").toString(), QStringLiteral("kind"));
+        // a file written by hand, with wrong values
+        QFile f(file);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("{\"options\":{\"file:///one\":{\"iconSize\":\"big\",\"groupBy\":5,\"sortAscending\":false}},\"recentFolders\":[1,\"http://x\"]}");
+        f.close();
+        FinderConfig odd(file);
+        QCOMPARE(odd.options(one).value("iconSize").toInt(), 64);
+        QCOMPARE(odd.options(one).value("groupBy").toString(), QString());
+        QCOMPARE(odd.options(one).value("sortAscending").toBool(), false);
+        QVERIFY(odd.recentFolders().isEmpty());
+    }
+
     void config()
     {
         QTemporaryDir dir;

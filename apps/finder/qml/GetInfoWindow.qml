@@ -118,24 +118,11 @@ Window {
                         font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary
                     }
                 }
-                Row {   // tags: click a colour to add/remove it (xattr user.xdg.tags, like the toolbar Tags menu)
-                    x: 12; height: 28; spacing: 8
+                TagRow {   // click a colour to add or remove it
+                    x: 12
                     visible: w.url.startsWith("file:")
-                    Repeater {
-                        model: [["Red", Tokens.finderTagRed], ["Orange", Tokens.finderTagOrange], ["Yellow", Tokens.finderTagYellow],
-                                ["Green", Tokens.finderTagGreen], ["Blue", Tokens.finderTagBlue], ["Purple", Tokens.finderTagPurple],
-                                ["Gray", Tokens.finderTagGray]]
-                        Rectangle {
-                            required property var modelData
-                            readonly property bool on: w.tags.indexOf(modelData[0]) >= 0
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: Tokens.finderTagDot + 6; height: width; radius: width / 2
-                            color: on ? modelData[1] : "transparent"
-                            border.width: 2; border.color: modelData[1]
-                            SFSymbol { visible: parent.on; anchors.centerIn: parent; name: "checkmark"; pointSize: 7; color: "white" }
-                            TapHandler { onTapped: FileOps.setTag([w.url], parent.modelData[0], !parent.on) }
-                        }
-                    }
+                    tags: w.tags
+                    onPicked: (tag, on) => FileOps.setTag([w.url], tag, on)
                 }
                 Item { width: 1; height: 4 }
                 InfoSection {

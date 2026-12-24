@@ -18,6 +18,7 @@
 #include <QList>
 #include <QObject>
 #include <QString>
+#include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
 class CalcEngine : public QObject
@@ -28,6 +29,8 @@ class CalcEngine : public QObject
     Q_PROPERTY(bool canBackspace READ canBackspace NOTIFY changed)
     Q_PROPERTY(QString activeOperator READ activeOperator NOTIFY changed)
     Q_PROPERTY(bool error READ error NOTIFY changed)
+    // finished calculations, the latest first: [{expression, result}]
+    Q_PROPERTY(QVariantList history READ history NOTIFY historyChanged)
     Q_PROPERTY(QString groupSeparator READ groupSeparator WRITE setGroupSeparator NOTIFY changed)
     Q_PROPERTY(QString decimalPoint READ decimalPoint WRITE setDecimalPoint NOTIFY changed)
 
@@ -40,6 +43,9 @@ public:
     bool canBackspace() const;
     QString activeOperator() const;
     bool error() const { return m_error; }
+    QVariantList history() const { return m_history; }
+    Q_INVOKABLE void useResult(int row);      // an earlier result becomes the entry
+    Q_INVOKABLE void clearHistory();
     QString groupSeparator() const { return m_group; }
     void setGroupSeparator(const QString &s);
     QString decimalPoint() const { return m_point; }
@@ -70,8 +76,10 @@ public Q_SLOTS:
 
 Q_SIGNALS:
     void changed();
+    void historyChanged();
 
 private:
+    void note(const QString &expression);     // with the result that is on display now
     enum class State { None, Typing, Value };
     double current() const;
     void setValue(double v);
@@ -94,6 +102,8 @@ private:
     bool m_hasRepeat = false;
     QChar m_repeatOp;
     double m_repeatOperand = 0;
+    QString m_typed;         // what has been entered up to the last operator: "2 + 3 \u00d7 "
+    QVariantList m_history;
     QString m_group = QStringLiteral(",");
     QString m_point = QStringLiteral(".");
 };

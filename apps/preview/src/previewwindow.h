@@ -14,6 +14,8 @@ class AdjustSizeDialog;
 class Capsule;
 class PageCanvas;
 class PageList;
+class ResultBar;
+class ResultList;
 class QActionGroup;
 class QLineEdit;
 class QTimer;
@@ -80,7 +82,15 @@ private:
     void applyCrop();
     void showAdjustSize();
     void showInspector();
-    void search();
+    void searchTyped();
+    void searchNext(int step);       // Return and Cmd+G: the next page with it
+    void startSearch();
+    void endSearch();
+    void takeHit(const QString &query, const PdfWorker::Hit &hit);
+    void refillResults();            // after pages were moved or removed
+    void showMatches();
+    void drawAhead();
+    void printDocument();
     void applyTheme();
     void syncCropActions();
     void syncDocumentActions();
@@ -97,13 +107,20 @@ private:
     ToolbarButton *borderButton = nullptr, *fillButton = nullptr, *shapesButton = nullptr, *signButton = nullptr;
     bool leaving = false, asking = false;
     double factor = 1.0;
-    QTimer *thumbTimer = nullptr, *aheadTimer = nullptr;
+    QTimer *thumbTimer = nullptr, *aheadTimer = nullptr, *searchTimer = nullptr;
+    PdfWorker *worker = nullptr;     // of the PDF that is open
+    ResultList *results = nullptr;
+    ResultBar *resultBar = nullptr;
+    QList<PdfWorker::Hit> hits;
+    QString searchingFor;            // empty: no search is shown
+    bool searchRunning = false, jumpToFirst = false, sketchy = false;   // sketchy: the canvas shows a stand-in until the page is drawn
     QCache<QPair<quint64, quint64>, QPixmap> thumbs{120};   // by Document::look(), so moved pages and undo find theirs
     QPair<quint64, quint64> shown;   // the page and size on the canvas now
     QSize shownSize;
     QSet<int> pagesWithThumbs;
     bool fitMode = true;
 
+    QAction *printAction = nullptr, *findAction = nullptr, *findNextAction = nullptr, *findPreviousAction = nullptr, *nextPageAction = nullptr, *previousPageAction = nullptr;
     QAction *openAction = nullptr, *exportAction = nullptr, *closeAction = nullptr, *deleteAction = nullptr;
     QAction *saveAction = nullptr, *saveAsAction = nullptr, *undoAction = nullptr, *redoAction = nullptr, *deletePageAction = nullptr;
     QAction *fitAction = nullptr, *zoomFitAction = nullptr, *actualSizeAction = nullptr, *zoomInAction = nullptr, *zoomOutAction = nullptr;

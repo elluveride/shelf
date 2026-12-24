@@ -119,6 +119,32 @@ Window {
     Shortcut { sequences: ["Meta+Shift+]", "Ctrl+Tab"]; onActivated: win.currentTab = (win.currentTab + 1) % win.tabs.length }
     Shortcut { sequences: ["Meta+Shift+[", "Ctrl+Shift+Tab"]; onActivated: win.currentTab = (win.currentTab + win.tabs.length - 1) % win.tabs.length }
 
+    Shortcut { sequences: ["Meta+Ctrl+N"]; onActivated: browser.newFolderWith() }
+    Shortcut { sequences: ["Meta+Ctrl+O"]; onActivated: browser.openInTab() }
+    Shortcut { sequences: ["Meta+Ctrl+I"]; onActivated: browser.summaryInfo() }
+    Shortcut { sequences: ["Meta+Ctrl+A"]; onActivated: browser.makeAlias() }
+    Shortcut { sequences: ["Meta+Ctrl+0"]; onActivated: win.toggleGroups() }
+    Shortcut { sequences: ["Meta+R", "Ctrl+R"]; onActivated: browser.showOriginal() }
+    Shortcut { sequences: ["Meta+E", "Ctrl+E"]; onActivated: win.eject() }
+    Shortcut { sequences: ["Meta+Alt+A", "Ctrl+Alt+A"]; onActivated: browser.selectOnly("") }
+    Shortcut { sequences: ["Meta+Shift+P", "Ctrl+Shift+P"]; onActivated: FinderConfig.showPreview = !FinderConfig.showPreview }
+    Shortcut { sequences: ["Meta+Alt+Backspace", "Meta+Alt+Delete"]; onActivated: browser.deleteNow() }
+
+    function renameItems(b) { renameSheet.present(b) }
+    property string lastGroup: "kind"
+    function toggleGroups() {
+        if (browser.groupBy !== "") lastGroup = browser.groupBy
+        browser.setOption("groupBy", browser.groupBy !== "" ? "" : lastGroup)
+    }
+    // the volume that is selected, or that the window shows: its udi, "" = none that can be ejected
+    function ejectable() {
+        const at = browser ? browser.selectedUrls().concat([browser.location]) : []
+        for (const v of Places.volumes)
+            if (v.ejectable && v.url && at.some(u => u === v.url || u.startsWith(v.url.replace(/\/$/, "") + "/"))) return v.udi
+        return ""
+    }
+    function eject() { const udi = ejectable(); if (udi !== "") Places.eject(udi) }
+
     // keyd's Cmd layer (keyd/base.conf) rewrites some Cmd chords before Qt sees them: Cmd+Up/Down arrive as
     // Ctrl+Home/End (bound above), Cmd+Backspace as Shift+Home then Backspace (its "delete to line start" macro) and
     // Cmd+Delete as Shift+End then Delete. Text fields still take those as editing keys (they accept the
@@ -175,7 +201,20 @@ Window {
         case "moveHere": b.paste(true); break
         case "selectAll": b.selectAll(); break
         case "view": b.setView(arg); break
-        case "sort": b.activeModel.sortRole = arg; break
+        case "sort": b.setSort(arg); break
+        case "group": b.setOption("groupBy", arg); break
+        case "useGroups": toggleGroups(); break
+        case "folderWith": b.newFolderWith(); break
+        case "openInTab": b.openInTab(); break
+        case "summaryInfo": b.summaryInfo(); break
+        case "alias": b.makeAlias(); break
+        case "original": b.showOriginal(); break
+        case "deleteNow": b.deleteNow(); break
+        case "eject": eject(); break
+        case "tag": b.invertTag(arg); break
+        case "selectNone": b.selectOnly(""); break
+        case "preview": FinderConfig.showPreview = !FinderConfig.showPreview; break
+        case "clearRecents": FinderConfig.clearRecentFolders(); break
         case "pathBar": FinderConfig.showPathBar = !FinderConfig.showPathBar; break
         case "statusBar": FinderConfig.showStatusBar = !FinderConfig.showStatusBar; break
         case "hidden": FinderConfig.showHidden = !FinderConfig.showHidden; break
@@ -231,6 +270,11 @@ Window {
         }
         GoToFolder {
             id: goTo
+            window: win
+            anchors.fill: parent
+        }
+        RenameItems {
+            id: renameSheet
             window: win
             anchors.fill: parent
         }

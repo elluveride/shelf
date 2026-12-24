@@ -103,6 +103,9 @@ MainWindow::MainWindow(Sampler *sampler, QWidget *parent)
     shortcut({QKeySequence(Qt::META | Qt::Key_I), QKeySequence(Qt::CTRL | Qt::Key_I)}, [this] { inspectSelected(); });
     shortcut({QKeySequence(Qt::META | Qt::Key_F), QKeySequence(Qt::CTRL | Qt::Key_F)}, [this] { m_search->setFocus(); });
 
+    shortcut({QKeySequence(Qt::META | Qt::Key_W), QKeySequence(Qt::CTRL | Qt::Key_W), QKeySequence(Qt::META | Qt::Key_Q), QKeySequence(Qt::CTRL | Qt::Key_Q)}, [this] { close(); });
+    shortcut({QKeySequence(Qt::META | Qt::Key_4), QKeySequence(Qt::CTRL | Qt::Key_4)}, [this] { showGpuHistory(); });   // macOS: Cmd-4
+
     qApp->installEventFilter(this);   // window move / resize from any non-interactive spot
     applyTheme();
     m_tabs->setCurrentIndex(idx(Tab::Cpu));   // opens on CPU, as Activity Monitor does
@@ -305,7 +308,7 @@ InspectorWindow *MainWindow::inspectSelected()
 void MainWindow::showGpuHistory()
 {
     if (!m_gpuWindow)
-        m_gpuWindow = new GpuHistoryWindow(this);
+        m_gpuWindow = new GpuHistoryWindow(m_sampler, this);
     m_gpuWindow->show();
     m_gpuWindow->raise();
 }

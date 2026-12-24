@@ -35,6 +35,7 @@ inline constexpr const char *fontFallback = \"${_font_fallback}\";
 
 add_library(activity-monitor-core STATIC
     src/proc_metrics.h src/format.h
+    src/gpumemory.h src/gpumemory.cpp
     src/sampler.h src/sampler.cpp
     src/processmodel.h src/processmodel.cpp
     src/processcontrol.h src/processcontrol.cpp

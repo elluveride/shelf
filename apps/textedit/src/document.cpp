@@ -308,9 +308,10 @@ QByteArray Document::contents(Saved *problem)
     // read it back before it replaces anything
     QTextDocument check;
     const Rtf::Read r = Rtf::read(bytes, &check, pointScale());
-    QString want = m_text->toRawText();
+    QString want = m_text->toRawText(), got = check.toRawText();
     want.remove(QChar(0xFFFC));
-    if (!r.ok || check.toRawText() != want) {
+    got.remove(QChar(0xFFFC));
+    if (!r.ok || got != want || Rtf::pictures(&check) != Rtf::pictures(m_text)) {
         m_reason = tr("The text couldn\u2019t be turned into a rich text file without changing it.");
         *problem = Saved::Failed;
     }

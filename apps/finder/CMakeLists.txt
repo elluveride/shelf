@@ -12,6 +12,7 @@ set(FINDER_QML
     Main FinderWindow Browser Sidebar Toolbar ToolCapsule ToolButton TabBar FileIcon IconView ListModeView ColumnView
     GalleryView PreviewPane PathBar StatusBar ActionMenu GoToFolder ConnectServer GetInfoWindow InfoSection EmptyTrashAlert
     RenameField EmptyState TypeSelect FinderScrollBar SmoothWheel ViewOptions JobAlert
+    IconCell GroupedIcons GroupHeader TagDots TagRow RenameItems MultiInfoWindow
 )
 set(FINDER_QML_FILES)
 foreach(f ${FINDER_QML})

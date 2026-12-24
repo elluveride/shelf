@@ -5,12 +5,15 @@
 #include "document.h"
 #include "editor.h"
 #include "editorwindow.h"
+#include "printsheet.h"
+#include "rtf.h"
 
 #include <QAction>
 #include <QClipboard>
 #include <QFileDialog>
 #include <QLineEdit>
 #include <QMimeData>
+#include <QPainter>
 #include <QPointer>
 #include <QTemporaryDir>
 #include <QTextBlock>
@@ -65,7 +68,7 @@ private Q_SLOTS:
     }
     void cleanup()
     {
-        for (EditorWindow *w : m_app->windows()) { w->document()->text()->setModified(false); w->close(); }
+        for (EditorWindow *w : m_app->windows()) { for (Document *d : w->documents()) d->text()->setModified(false); w->close(); }
         if (Alert *a = alert()) a->choose(u"cancel"_s);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QCOMPARE(m_app->windows().size(), 0);
@@ -325,6 +328,221 @@ private Q_SLOTS:
         alert()->choose(u"delete"_s);
         QTRY_COMPARE(m_app->windows().size(), 0);
         QVERIFY(Document::recoverable().isEmpty());
+    }
+
+    // ---- tabs
+    void tabsKeepTheirText()
+    {
+        EditorWindow *w = m_app->newWindow();
+        QVERIFY(w->findChild<QWidget *>(u"tabRow"_s)->isHidden());
+        type(w, u"one"_s);
+        action(w, u"New Tab"_s)->trigger();
+        QCOMPARE(w->tabCount(), 2);
+        QCOMPARE(m_app->windows().size(), 1);
+        QVERIFY(!w->findChild<QWidget *>(u"tabRow"_s)->isHidden());
+        type(w, u"two"_s);
+        QCOMPARE(w->document()->text()->toPlainText(), u"two"_s);
+        action(w, u"Show Previous Tab"_s)->trigger();
+        QCOMPARE(w->document()->text()->toPlainText(), u"one"_s);
+        w->editor()->undo();
+        QVERIFY(w->document()->text()->toPlainText() != u"one"_s);
+        action(w, u"Show Next Tab"_s)->trigger();
+        QCOMPARE(w->document()->text()->toPlainText(), u"two"_s);
+        for (Document *d : w->documents()) d->text()->setModified(false);
+    }
+    void closingATabAsksAboutThatText()
+    {
+        EditorWindow *w = m_app->newWindow();
+        type(w, u"keep"_s);
+        w->addTab(new Document(Document::Kind::Plain));
+        type(w, u"draft"_s);
+        w->closeTab(1);
+        QVERIFY(alert());
+        QCOMPARE(w->tabCount(), 2);
+        alert()->choose(u"cancel"_s);
+        QCOMPARE(w->tabCount(), 2);
+        w->setCurrentTab(0);
+        w->closeTab(1);                       // the one behind comes to the front with its question
+        QCOMPARE(w->currentTab(), 1);
+        alert()->choose(u"delete"_s);
+        QCOMPARE(w->tabCount(), 1);
+        QCOMPARE(w->document()->text()->toPlainText(), u"keep"_s);
+        // the deleted draft is gone for good, not a "recovered" one at the next start
+        for (const QString &id : Document::recoverable()) {
+            const std::unique_ptr<Document> d(Document::recover(id));
+            QVERIFY(d->text()->toPlainText() != u"draft"_s);
+        }
+        w->document()->text()->setModified(false);
+    }
+    void closingTheWindowAsksForEveryTab()
+    {
+        const QString path = file("disk");
+        EditorWindow *w = open(path);
+        type(w, u"named "_s);
+        for (const QString &t : {u"first"_s, u"second"_s}) {
+            w->addTab(new Document(Document::Kind::Plain));
+            type(w, t);
+        }
+        w->close();
+        QTRY_VERIFY(alert());
+        QCOMPARE(w->document()->text()->toPlainText(), u"first"_s);
+        alert()->choose(u"delete"_s);
+        QTRY_VERIFY(alert() && w->document()->text()->toPlainText() == u"second"_s);
+        alert()->choose(u"cancel"_s);         // now nothing goes, not even the first
+        QTest::qWait(50);
+        QCOMPARE(w->tabCount(), 3);
+        QCOMPARE(w->documents().at(1)->text()->toPlainText(), u"first"_s);
+        QCOMPARE(get(path), QByteArray("named disk"));
+        w->close();
+        QTRY_VERIFY(alert());
+        alert()->choose(u"delete"_s);
+        QTRY_VERIFY(alert());
+        alert()->choose(u"delete"_s);
+        QTRY_COMPARE(m_app->windows().size(), 0);
+    }
+    void backgroundTabConflictComesForward()
+    {
+        const QString path = file("one");
+        EditorWindow *w = open(path);
+        type(w, u"mine "_s);
+        w->document()->autosave();
+        type(w, u"more "_s);
+        w->addTab(new Document(Document::Kind::Plain));   // leaving the tab saves it
+        QCOMPARE(get(path), QByteArray("mine more one"));
+        QCOMPARE(w->currentTab(), 1);
+        QTextCursor(w->documents().at(0)->text()).insertText(u"again "_s);
+        QTest::qWait(20);
+        { QFile f(path); QVERIFY(f.open(QIODevice::WriteOnly)); f.write("other program"); }
+        QTRY_VERIFY(alert());
+        QCOMPARE(w->currentTab(), 0);
+        const int before = w->currentTab();
+        w->setCurrentTab(1);                  // not while the question is open
+        QCOMPARE(w->currentTab(), before);
+        alert()->choose(u"cancel"_s);
+        QCOMPARE(get(path), QByteArray("other program"));
+        for (Document *d : w->documents()) d->text()->setModified(false);
+    }
+    void tabsMoveBetweenWindows()
+    {
+        const QString path = file("file text");
+        EditorWindow *w = open(path);
+        EditorWindow *x = m_app->newWindow();
+        type(x, u"untitled"_s);
+        action(w, u"Merge All Windows"_s)->trigger();
+        QTRY_COMPARE(m_app->windows().size(), 1);
+        QCOMPARE(w->tabCount(), 2);
+        QCOMPARE(w->documents().at(1)->text()->toPlainText(), u"untitled"_s);
+        m_app->openPath(path);                // brings its tab forward, no second copy
+        QCOMPARE(w->tabCount(), 2);
+        QCOMPARE(w->currentTab(), 0);
+        w->setCurrentTab(1);
+        action(w, u"Move Tab to New Window"_s)->trigger();
+        QCOMPARE(m_app->windows().size(), 2);
+        QCOMPARE(w->tabCount(), 1);
+        EditorWindow *y = m_app->windows().last();
+        QCOMPARE(y->document()->text()->toPlainText(), u"untitled"_s);
+        type(y, u"!"_s);
+        QVERIFY(y->document()->text()->toPlainText().contains(u'!'));
+        QVERIFY(!w->document()->edited());
+        y->document()->text()->setModified(false);
+    }
+
+    // ---- pictures
+    void pastedPictureIsSaved()
+    {
+        const QString path = file("{\\rtf1\\ansi Before after}", u"p.rtf"_s);
+        EditorWindow *w = open(path);
+        QImage img(40, 30, QImage::Format_RGB32);
+        img.fill(Qt::darkGreen);
+        QApplication::clipboard()->setImage(img);
+        QTextCursor c(w->document()->text());
+        c.setPosition(7);
+        w->editor()->setCursor(c);
+        action(w, u"Paste"_s)->trigger();
+        type(w, u"x"_s);                      // typing goes on as text
+        QCOMPARE(Rtf::pictures(w->document()->text()).size(), 1);
+        QVERIFY(w->document()->text()->toRawText().contains(u"\uFFFCx"_s));
+        QCOMPARE(w->document()->save(), Document::Saved::Ok);
+        Document again(Document::Kind::Rich);
+        QString error;
+        QVERIFY(again.open(path, &error));
+        QCOMPARE(Rtf::pictures(again.text()), Rtf::pictures(w->document()->text()));
+        QVERIFY(again.lost().isEmpty());
+        const QImage back = again.text()->resource(QTextDocument::ImageResource, QUrl(Rtf::pictures(again.text()).first())).value<QImage>();
+        QCOMPARE(back.convertToFormat(QImage::Format_RGB32), img);
+    }
+
+    // ---- printing: fakes stand in for lp and lpstat, no printer is ever reached
+    void printSheet()
+    {
+        const QString tools = m_dir.path() + u"/tools"_s;
+        QDir().mkpath(tools);
+        const auto tool = [&](const QString &name, const QByteArray &body) {
+            QFile f(tools + u'/' + name);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("#!/bin/sh\n" + body);
+            f.close();
+            f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        };
+        const QByteArray out = QFile::encodeName(m_dir.path());
+        tool(u"lpstat"_s, "[ \"$1\" = -e ] && printf 'Office_Laser\\nPhoto\\n' || echo 'system default destination: Photo'\n");
+        tool(u"lpoptions"_s, "printf 'PageSize/Media Size: Letter *A4 A5\\nDuplex/2-Sided: *None DuplexNoTumble DuplexTumble\\n'\n");
+        tool(u"lp"_s, "[ -e '" + out + "/refuse' ] && { echo 'lp: The printer is off.' >&2; exit 1; }\nprintf '%s\\n' \"$@\" > '" + out + "/args'\nfor f; do :; done\ncp \"$f\" '" + out + "/sent.pdf'\n");
+        qputenv("SHELF_PRINT_TOOL_DIR", QFile::encodeName(tools));
+        EditorWindow *w = open(file("line\n"_ba.repeated(200)));
+        action(w, u"Print\u2026"_s)->trigger();
+        auto *sheet = w->findChild<shelfui::PrintSheet *>();
+        QVERIFY(sheet);
+        QTRY_VERIFY(sheet->ready());
+        QVERIFY(sheet->pages() > 2);
+        const auto button = [&](const QString &n) { return sheet->findChild<QAbstractButton *>(n); };
+        QCOMPARE(button(u"printPrinter"_s)->text(), u"Photo"_s);      // the default one
+        QCOMPARE(button(u"printPaper"_s)->text(), u"A4"_s);
+        const int upright = sheet->pages();
+        button(u"printLandscape"_s)->click();
+        QVERIFY(sheet->pages() > upright);
+        button(u"printPortrait"_s)->click();
+        // a range that isn't one can't be printed
+        auto *from = sheet->findChild<QLineEdit *>(u"printFrom"_s), *to = sheet->findChild<QLineEdit *>(u"printTo"_s);
+        from->selectAll(); QTest::keyClicks(from, u"3"_s);
+        to->selectAll(); QTest::keyClicks(to, u"2"_s);
+        QVERIFY(button(u"printRange"_s)->isChecked() && !button(u"printPrint"_s)->isEnabled());
+        from->selectAll(); QTest::keyClicks(from, u"2"_s);
+        QVERIFY(button(u"printPrint"_s)->isEnabled());
+        // the service refuses: the sheet stays, and says why
+        { QFile f(m_dir.path() + u"/refuse"_s); QVERIFY(f.open(QIODevice::WriteOnly)); }
+        button(u"printPrint"_s)->click();
+        QTRY_VERIFY(alert());
+        QVERIFY(alert()->info().contains(u"The printer is off."_s));
+        alert()->choose({});
+        QVERIFY(sheet->isVisible());
+        QFile::remove(m_dir.path() + u"/refuse"_s);
+        const QPointer<shelfui::PrintSheet> gone(sheet);
+        button(u"printPrint"_s)->click();
+        QTRY_VERIFY(!gone);
+        const QStringList args = QString::fromUtf8(get(m_dir.path() + u"/args"_s)).split(u'\n');
+        QCOMPARE(args.mid(0, 4), (QStringList{u"-d"_s, u"Photo"_s, u"-n"_s, u"1"_s}));
+        QVERIFY(args.contains(u"media=A4"_s) && args.contains(u"sides=one-sided"_s));
+        QVERIFY(get(m_dir.path() + u"/sent.pdf"_s).startsWith("%PDF"));
+        QVERIFY(!w->asking());
+        qunsetenv("SHELF_PRINT_TOOL_DIR");
+    }
+    void pdfIsWholeOrNotThere()
+    {
+        shelfui::PrintSource src;
+        src.title = u"t"_s;
+        src.layOut = [](const shelfui::PrintLayout &) { return 2; };
+        src.draw = [](QPainter &p, int i) { p.drawText(QPointF(72, 72), QString::number(i)); };
+        QString error;
+        const QString good = m_dir.path() + u"/good.pdf"_s;
+        QVERIFY2(shelfui::PrintSheet::savePdfTo(src, shelfui::PrintSheet::defaultLayout(), good, 0, 0, &error), qPrintable(error));
+        QVERIFY(get(good).startsWith("%PDF") && get(good).trimmed().endsWith("%%EOF"));
+        // a folder one can't write to, and a full disk
+        QVERIFY(!shelfui::PrintSheet::savePdfTo(src, shelfui::PrintSheet::defaultLayout(), u"/proc/nope.pdf"_s, 0, 0, &error));
+        QVERIFY(!error.isEmpty());
+        error.clear();
+        QVERIFY(!shelfui::PrintSheet::writePdf(src, shelfui::PrintSheet::defaultLayout(), u"/dev/full"_s, 0, 0, &error));
+        QVERIFY(!error.isEmpty());
     }
 };
 

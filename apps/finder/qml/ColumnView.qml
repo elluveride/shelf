@@ -124,6 +124,7 @@ FocusScope {
                 id: fm
                 url: column.url
                 showHidden: FinderConfig.showHidden
+                sortRole: cv.browser.sortRole; sortAscending: cv.browser.sortAscending; groupBy: cv.browser.groupBy
                 onCompleted: { if (column.index === cv.activeColumn) cv.updateActiveModel(); cv.browser.applyPending() }
             }
             Component.onCompleted: cv.updateActiveModel()
@@ -140,6 +141,8 @@ FocusScope {
                 boundsBehavior: Flickable.StopAtBounds
                 model: fm
                 reuseItems: true
+                section.property: cv.browser.groupBy !== "" ? "group" : ""
+                section.delegate: GroupHeader { required property string section; width: rows.width; title: section }
                 property string nextUrl: column.nextUrl
                 cacheBuffer: Tokens.finderColumnRowHeight * 20
                 readonly property real dpr: Screen.devicePixelRatio
@@ -158,6 +161,7 @@ FocusScope {
                     required property string targetUrl
                     required property bool isDir
                     required property bool thumbable
+                    required property var tags
                     // the folder leading to the next column keeps a grey pill. (This used to be a property named
                     // `onPath`, which QML parses as a signal handler name, so it never updated.)
                     readonly property string next: ListView.view ? ListView.view.nextUrl : ""
@@ -187,7 +191,7 @@ FocusScope {
                     Text {
                         visible: !r.editing
                         x: ic.x + ic.width + 6
-                        width: parent.width - x - Tokens.finderColumnRowInset - 18
+                        width: parent.width - x - Tokens.finderColumnRowInset - 18 - (r.tags.length ? Tokens.finderTagDotSmall * 2 + 4 : 0)
                         anchors.verticalCenter: parent.verticalCenter
                         text: r.name; font: Tokens.bodyFont
                         color: r.strong ? "white" : Tokens.labelPrimary
@@ -206,6 +210,12 @@ FocusScope {
                             onCommitted: (text) => cv.browser.commitRename(r.url, text)
                             onCanceled: cv.browser.cancelRename()
                         }
+                    }
+                    TagDots {
+                        visible: !r.editing && shown.length > 0
+                        tags: r.tags
+                        anchors.right: parent.right; anchors.rightMargin: Tokens.finderColumnRowInset + 18
+                        anchors.verticalCenter: parent.verticalCenter
                     }
                     SFSymbol {
                         visible: r.isDir

@@ -10,6 +10,10 @@
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
+#include <QBuffer>
+#include <QImage>
+#include <QTextDocumentFragment>
+#include <QUrl>
 #include <QtTest>
 
 #include <csignal>
@@ -632,7 +636,7 @@ private Q_SLOTS:
         Document d(Document::Kind::Rich);
         QString error;
         QVERIFY(d.open(p, &error));
-        QCOMPARE(d.lost(), (QStringList{u"pictures"_s, u"tables"_s}));
+        QCOMPARE(d.lost(), QStringList{u"tables"_s});   // the picture stays, even one that can't be drawn
         QVERIFY(!d.savesInPlace());
         type(d, u"x"_s);
         d.autosave();
@@ -660,6 +664,59 @@ private Q_SLOTS:
         QString error;
         QVERIFY(!d.open(p, &error));
         QCOMPARE(get(p), bytes);
+    }
+
+    // ---- pictures in rich text: whatever the file has comes back byte for byte
+    void picturesSurvive_data()
+    {
+        QTest::addColumn<QByteArray>("group");
+        QTest::addColumn<int>("count");
+        QByteArray png;
+        QBuffer b(&png);
+        QImage img(20, 10, QImage::Format_ARGB32);
+        img.fill(QColor(200, 30, 30, 128));
+        QVERIFY(img.save(&b, "PNG"));
+        const QByteArray hex = png.toHex();
+        QTest::newRow("png") << "{\\pict\\pngblip\\picw20\\pich10\\picwgoal400\\pichgoal200\n" + hex + "}" << 1;
+        QTest::newRow("cropped, scaled, with properties") << "{\\pict{\\*\\picprop{\\sp{\\sn wzDescription}{\\sv A \\} red box}}}\\picscalex50\\picscaley50\\piccropl20\\pngblip\\picwgoal400\\pichgoal200 " + hex + "}" << 1;
+        QTest::newRow("word: with the old programs' copy") << "{\\*\\shppict{\\pict\\pngblip\\picwgoal400\\pichgoal200 " + hex + "}}{\\nonshppict{\\pict\\wmetafile8\\picw10\\pich10 0100}}" << 1;
+        QTest::newRow("binary, braces in it") << "{\\pict\\pngblip\\picwgoal400\\pichgoal200\\bin" + QByteArray::number(png.size() + 3) + ' ' + png + "}{\\}" << 1;
+        QTest::newRow("a kind that can't be shown") << QByteArray("{\\pict\\wmetafile8\\picwgoal400\\pichgoal200 010009000003}") << 1;
+        QTest::newRow("two, one after the other") << "{\\pict\\pngblip " + hex + "}{\\pict\\pngblip " + hex + "}" << 2;
+    }
+    void picturesSurvive()
+    {
+        QFETCH(QByteArray, group);
+        QFETCH(int, count);
+        QTextDocument doc;
+        const Rtf::Read r = Rtf::read("{\\rtf1\\ansi Before " + group + " after}", &doc, 1);
+        QVERIFY(r.ok);
+        QVERIFY2(r.lost.isEmpty(), qPrintable(r.lost.join(u',')));
+        QCOMPARE(Rtf::pictures(&doc).size(), count);
+        QString text = doc.toPlainText();
+        QVERIFY2(text.startsWith(u"Before"_s) && text.endsWith(u"after"_s), qPrintable(text));
+        const QImage shown = doc.resource(QTextDocument::ImageResource, QUrl(Rtf::pictures(&doc).first())).value<QImage>();
+        QVERIFY(!shown.isNull());
+        const QByteArray out = Rtf::write(&doc, 1);
+        QVERIFY(out.contains(group));
+        QTextDocument again;
+        QVERIFY(Rtf::read(out, &again, 1).ok);
+        QCOMPARE(Rtf::pictures(&again), Rtf::pictures(&doc));
+        QCOMPARE(Rtf::write(&again, 1), out);
+        // copied and pasted, as the editor does it
+        QTextDocument pasted;
+        QTextCursor all(&doc);
+        all.select(QTextCursor::Document);
+        QTextCursor(&pasted).insertFragment(all.selection());
+        QCOMPARE(Rtf::pictures(&pasted), Rtf::pictures(&doc));
+    }
+    void brokenPictures()
+    {
+        for (const QByteArray &rtf : {QByteArray("{\\rtf1 a{\\pict\\pngblip 8950"), QByteArray("{\\rtf1 a{\\pict\\pngblip\\bin99999999 x}}"), QByteArray("{\\rtf1 a{\\pict}b}"), QByteArray("{\\rtf1 a{\\pict\\pngblip zz\\picwgoal-5}b}")}) {
+            QTextDocument doc;
+            if (Rtf::read(rtf, &doc, 1).ok) QVERIFY(!Rtf::write(&doc, 1).isEmpty());
+        }
+        QVERIFY(Rtf::picture(QByteArray("not a picture"), 400).name().isEmpty());
     }
 };
 

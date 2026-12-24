@@ -3,17 +3,24 @@
 #include "app.h"
 #include "bars.h"
 #include "editor.h"
+#include "doctabs.h"
+#include "printsheet.h"
+#include "rtf.h"
 #include "theme.h"
 
+#include <QAbstractTextDocumentLayout>
 #include <QActionGroup>
 #include <QCloseEvent>
+#include <QDateTime>
+#include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QHBoxLayout>
 #include <QInputDialog>
 #include <QMenuBar>
 #include <QPainter>
-#include <QPdfWriter>
-#include <QSaveFile>
+#include <QPointer>
+#include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStyleHints>
 #include <QTextBlock>
@@ -25,7 +32,8 @@ using namespace Qt::StringLiterals;
 using namespace shelfui;
 using Saved = Document::Saved;
 
-EditorWindow::EditorWindow(Document *doc) : m_editor(new Editor), m_format(new FormatBar), m_find(new FindBar)
+EditorWindow::EditorWindow(Document *doc)
+    : m_stack(new QStackedWidget), m_tabRow(new QWidget), m_tabs(new DocTabs), m_format(new FormatBar), m_find(new FindBar)
 {
     setAttribute(Qt::WA_DeleteOnClose);
     resize(int(t::textedit_windowWidth), int(t::textedit_windowHeight));
@@ -34,15 +42,31 @@ EditorWindow::EditorWindow(Document *doc) : m_editor(new Editor), m_format(new F
     auto *l = new QVBoxLayout(w);
     l->setContentsMargins(0, 0, 0, 0);
     l->setSpacing(0);
+    auto *tabs = new QHBoxLayout(m_tabRow);
+    tabs->setContentsMargins(0, 0, 0, 0);
+    tabs->setSpacing(0);
+    tabs->addWidget(m_tabs, 1);
+    auto *plus = new TabGlyph(TabGlyph::Plus);
+    plus->setObjectName(u"newTab"_s);
+    connect(plus, &QAbstractButton::clicked, this, &EditorWindow::newTabRequested);
+    tabs->addWidget(plus);
+    m_tabRow->setFixedHeight(m_tabs->height());
+    m_tabRow->hide();
+    m_tabRow->setObjectName(u"tabRow"_s);
+    l->addWidget(m_tabRow);
     l->addWidget(m_format);
     l->addWidget(m_find);
-    l->addWidget(m_editor, 1);
+    l->addWidget(m_stack, 1);
     m_find->hide();
     setCentralWidget(w);
     buildMenus();
-
-    connect(m_editor, &Editor::cursorMoved, this, &EditorWindow::syncFormat);
-    connect(m_editor, &Editor::editRefused, this, &EditorWindow::explainLock);
+    connect(m_tabs, &QTabBar::currentChanged, this, [this](int i) { if (!m_syncing) setCurrentTab(i); });
+    connect(m_tabs, &DocTabs::closeClicked, this, &EditorWindow::closeTab);
+    connect(m_tabs, &QTabBar::tabMoved, this, [this](int from, int to) {
+        auto page = std::move(m_pages[from]);
+        m_pages.erase(m_pages.begin() + from);
+        m_pages.insert(m_pages.begin() + to, std::move(page));
+    });
     connect(m_format, &FormatBar::changeText, this, &EditorWindow::mergeFormat);
     connect(m_format, &FormatBar::changeSize, this, [this](qreal s) { changeSizes([s](qreal) { return s; }); });
     connect(m_format, &FormatBar::clearText, this, [this](int property) {
@@ -115,42 +139,211 @@ EditorWindow::EditorWindow(Document *doc) : m_editor(new Editor), m_format(new F
         setDarkTheme(systemPrefersDark());
         applyTheme();
     });
-    setDocument(doc);
+    addTab(doc);
     applyTheme();
 }
 
-void EditorWindow::setDocument(Document *doc)
+EditorWindow::~EditorWindow()
 {
-    std::unique_ptr<Document> old = std::move(m_doc);
-    m_doc.reset(doc);
+    // the editors are children and outlive this body: they must not hold documents that are already gone
+    for (const auto &page : m_pages) page->doc->disconnect(this);
+    for (const auto &page : m_pages) delete page->editor;
+}
+
+// ---------------------------------------------------------------- tabs
+EditorWindow::Page *EditorWindow::makePage(Document *doc)
+{
+    auto page = std::make_unique<Page>();
+    page->editor = new Editor;
+    Page *p = page.get();
+    connect(p->editor, &Editor::cursorMoved, this, [this, p] { if (p->editor == m_editor) syncFormat(); });
+    connect(p->editor, &Editor::editRefused, this, [this, p] { if (p->editor == m_editor) explainLock(); });
+    m_stack->addWidget(p->editor);
+    m_pages.push_back(std::move(page));
+    attach(p, doc);
+    return p;
+}
+
+// from here on `doc` is this tab's document; the one before it goes
+void EditorWindow::attach(Page *page, Document *doc)
+{
+    std::unique_ptr<Document> old = std::move(page->doc);
+    page->doc.reset(doc);
+    page->settled = false;
     doc->setParent(nullptr);
-    m_editor->setDocument(doc);
+    page->editor->setWrap(m_wrap->isChecked());
+    page->editor->setDocument(doc);
+    page->editor->setReadOnly(doc->locked() || doc->loading());
     connect(doc, &Document::stateChanged, this, &EditorWindow::refresh);
-    connect(doc, &Document::aboutToReload, this, [this] { m_caret = m_editor->cursor().position(); });
-    connect(doc, &Document::reloaded, this, [this] {
-        m_editor->setDocument(m_doc.get());
-        QTextCursor c(m_doc->text());
-        c.setPosition(std::min(m_caret, m_doc->text()->characterCount() - 1));
-        m_editor->setCursor(c);
+    connect(doc, &Document::aboutToReload, this, [page] { page->caret = page->editor->cursor().position(); });
+    connect(doc, &Document::reloaded, this, [this, page] {
+        page->editor->setDocument(page->doc.get());
+        QTextCursor c(page->doc->text());
+        c.setPosition(std::min(page->caret, page->doc->text()->characterCount() - 1));
+        page->editor->setCursor(c);
         refresh();
         syncFormat();
     });
-    connect(doc, &Document::needsAttention, this, [this](Saved why) { if (!m_asking) handle(why, {}); });
-    connect(doc, &Document::recoveryFailed, this, [this](const QString &reason) {
+    // a question comes with the text it is about in front; while another one is open it waits for the next save
+    connect(doc, &Document::needsAttention, this, [this, page](Saved why) {
         if (m_asking) return;
+        activate(page);
+        handle(why, {});
+    });
+    connect(doc, &Document::recoveryFailed, this, [this, page](const QString &reason) {
+        if (m_asking) return;
+        activate(page);
         m_asking = true;
         Alert::ask(this, {tr("Your changes to \u201c%1\u201d can\u2019t be saved automatically.").arg(m_doc->name()), reason + u' ' + tr("Save the document yourself."), {}, false, {}},
                    [this](const QString &, const QString &) { m_asking = false; });
     });
-    connect(doc->text(), &QTextDocument::undoAvailable, m_undo, &QAction::setEnabled);
-    connect(doc->text(), &QTextDocument::redoAvailable, m_redo, &QAction::setEnabled);
-    m_undo->setEnabled(doc->text()->isUndoAvailable());
-    m_redo->setEnabled(doc->text()->isRedoAvailable());
-    if (old) old->disconnect(this);
-    old.reset();
+    const auto front = [this, page](QAction *a) { return [this, page, a](bool on) { if (page->doc.get() == m_doc) a->setEnabled(on); }; };
+    connect(doc->text(), &QTextDocument::undoAvailable, this, front(m_undo));
+    connect(doc->text(), &QTextDocument::redoAvailable, this, front(m_redo));
+    if (old) {
+        old->disconnect(this);
+        old->text()->disconnect(this);
+        if (m_doc == old.get()) m_doc = nullptr;
+    }
+}
+
+void EditorWindow::activate(Page *page)
+{
+    if (m_doc && m_doc != page->doc.get()) {
+        m_editor->setHighlighted({}, 0);
+        if (m_find->isVisible()) m_find->hide();
+        if (const Page *was = front(); was && !m_closing && !was->settled) m_doc->autosave();   // like a window that loses the focus
+    }
+    m_doc = page->doc.get();
+    m_editor = page->editor;
+    m_stack->setCurrentWidget(m_editor);
+    m_undo->setEnabled(m_doc->text()->isUndoAvailable());
+    m_redo->setEnabled(m_doc->text()->isRedoAvailable());
+    syncTabs();
     refresh();
     syncFormat();
     m_editor->setFocus();
+}
+
+EditorWindow::Page *EditorWindow::front() const { return pageOf(m_doc); }
+
+EditorWindow::Page *EditorWindow::pageOf(const Document *doc) const
+{
+    for (const auto &p : m_pages) if (p->doc.get() == doc) return p.get();
+    return nullptr;
+}
+
+QList<Document *> EditorWindow::documents() const
+{
+    QList<Document *> out;
+    for (const auto &p : m_pages) out.append(p->doc.get());
+    return out;
+}
+
+int EditorWindow::currentTab() const
+{
+    for (size_t i = 0; i < m_pages.size(); ++i) if (m_pages[i]->doc.get() == m_doc) return int(i);
+    return -1;
+}
+
+void EditorWindow::setCurrentTab(int i)
+{
+    if (i < 0 || i >= tabCount() || i == currentTab() || m_asking) { syncTabs(); return; }
+    activate(m_pages[i].get());
+}
+
+void EditorWindow::stepTab(int by) { setCurrentTab((currentTab() + by + tabCount()) % tabCount()); }
+
+void EditorWindow::addTab(Document *doc, bool front)
+{
+    Page *p = makePage(doc);
+    p->editor->applyTheme();
+    if (!m_doc || (front && !m_asking)) activate(p);
+    else syncTabs();
+}
+
+void EditorWindow::setDocument(Document *doc)
+{
+    Page *p = front();
+    attach(p, doc);
+    activate(p);
+}
+
+// the tab bar follows the pages
+void EditorWindow::syncTabs()
+{
+    m_syncing = true;
+    while (m_tabs->count() > tabCount()) m_tabs->removeTab(m_tabs->count() - 1);
+    while (m_tabs->count() < tabCount()) m_tabs->add({});
+    for (int i = 0; i < tabCount(); ++i) {
+        const Document *d = m_pages[i]->doc.get();
+        const QString text = (d->edited() && !d->isEmpty() ? u"\u2022 "_s : QString()) + d->name();
+        if (m_tabs->tabText(i) != text) m_tabs->setTabText(i, text);
+        m_tabs->setTabToolTip(i, d->path());
+    }
+    m_tabs->setCurrentIndex(currentTab());
+    m_tabRow->setVisible(tabCount() > 1);
+    for (QAction *a : std::as_const(m_tabActions)) a->setEnabled(tabCount() > 1);
+    m_closeWindow->setVisible(tabCount() > 1);
+    m_syncing = false;
+}
+
+void EditorWindow::drop(Page *page)
+{
+    const int i = int(std::find_if(m_pages.begin(), m_pages.end(), [page](const auto &p) { return p.get() == page; }) - m_pages.begin());
+    if (i >= tabCount() || tabCount() == 1) return;
+    page->settled = true;                              // no more autosaves: a deleted draft must not come back
+    if (page->doc.get() == m_doc) activate(m_pages[i + 1 < tabCount() ? i + 1 : i - 1].get());
+    const std::unique_ptr<Page> gone = std::move(m_pages[i]);
+    m_pages.erase(m_pages.begin() + i);
+    gone->doc->disconnect(this);
+    m_stack->removeWidget(gone->editor);
+    delete gone->editor;
+    m_syncing = true;
+    m_tabs->removeTab(i);
+    m_syncing = false;
+    syncTabs();
+}
+
+void EditorWindow::closeTab(int i)
+{
+    if (m_asking || i < 0 || i >= tabCount()) return;
+    if (tabCount() == 1) { close(); return; }
+    Page *p = m_pages[i].get();
+    settle(p, [this, p](bool ok) {
+        if (!ok) return;
+        p->doc->discardRecovery();
+        drop(p);
+    });
+}
+
+Document *EditorWindow::takeDocument(int i)
+{
+    Page *p = m_pages[i].get();
+    Document *d = p->doc.release();
+    d->disconnect(this);
+    d->text()->disconnect(this);
+    p->doc = std::make_unique<Document>(d->kind());   // an empty one in its place until the tab is gone
+    p->editor->setDocument(p->doc.get());
+    if (m_doc == d) m_doc = p->doc.get();
+    drop(p);
+    return d;
+}
+
+void EditorWindow::moveTabsTo(EditorWindow *other)
+{
+    const bool empty = isUntouched() && tabCount() == 1;
+    while (tabCount() > 1) other->addTab(takeDocument(0), false);
+    if (!empty) {
+        Document *d = m_pages.front()->doc.release();
+        d->disconnect(this);
+        d->text()->disconnect(this);
+        m_pages.front()->doc = std::make_unique<Document>(d->kind());
+        m_doc = m_pages.front()->doc.get();
+        m_editor->setDocument(m_doc);
+        other->addTab(d, false);
+    }
+    close();
 }
 
 bool EditorWindow::isUntouched() const { return m_doc->path().isEmpty() && m_doc->isEmpty() && !m_doc->edited() && m_doc->suggestedName().isEmpty(); }
@@ -167,19 +360,23 @@ void EditorWindow::buildMenus()
     };
     QMenu *file = menuBar()->addMenu(tr("File"));
     add(file, tr("New"), cmd(u"N"_s), &EditorWindow::newRequested);
+    add(file, tr("New Tab"), cmd(u"T"_s), &EditorWindow::newTabRequested);
     add(file, tr("Open\u2026"), cmd(u"O"_s), &EditorWindow::openRequested);
     m_recent = file->addMenu(tr("Open Recent"));
     connect(m_recent, &QMenu::aboutToShow, this, &EditorWindow::fillRecent);
     connect(App::instance(), &App::recentChanged, this, &EditorWindow::fillRecent);
     fillRecent();   // the global menu bar reads it before it is ever shown here
     file->addSeparator();
-    add(file, tr("Close"), cmd(u"W"_s), [this] { close(); });
+    add(file, tr("Close"), cmd(u"W"_s), [this] { closeTab(currentTab()); });
+    m_closeWindow = add(file, tr("Close Window"), cmd(u"Shift+W"_s), [this] { close(); });
     m_saveAction = add(file, tr("Save"), cmd(u"S"_s), [this] { save(); });
     add(file, tr("Duplicate"), cmd(u"Shift+S"_s), &EditorWindow::duplicate);
     add(file, tr("Save As\u2026"), cmd(u"Alt+Shift+S"_s), [this] { saveAs(); });
     add(file, tr("Export as PDF\u2026"), {}, &EditorWindow::exportPdf);
     QMenu *revert = file->addMenu(tr("Revert To"));
     m_revert = add(revert, tr("Last Opened"), {}, [this] { m_doc->revertToOpened(); });
+    file->addSeparator();
+    add(file, tr("Print\u2026"), cmd(u"P"_s), &EditorWindow::printDocument);
 
     QMenu *edit = menuBar()->addMenu(tr("Edit"));
     m_undo = add(edit, tr("Undo"), cmd(u"Z"_s), [this] { m_editor->undo(); });
@@ -190,6 +387,7 @@ void EditorWindow::buildMenus()
     add(edit, tr("Paste"), cmd(u"V"_s), [this] { m_editor->paste(); });
     add(edit, tr("Paste and Match Style"), cmd(u"Alt+Shift+V"_s), [this] { m_editor->pasteMatchingStyle(); });
     add(edit, tr("Select All"), cmd(u"A"_s), [this] { m_editor->selectAll(); });
+    m_picture = add(edit, tr("Insert Picture\u2026"), cmd(u"Shift+A"_s), &EditorWindow::insertPicture);
     edit->addSeparator();
     QMenu *find = edit->addMenu(tr("Find"));
     add(find, tr("Find\u2026"), cmd(u"F"_s), [this] { openFind(false); });
@@ -230,7 +428,7 @@ void EditorWindow::buildMenus()
     align(tr("Align Right"), u"}"_s, Qt::AlignRight);
     format->addSeparator();
     m_convert = add(format, tr("Make Plain Text"), cmd(u"Shift+T"_s), &EditorWindow::convert);
-    m_wrap = add(format, tr("Wrap Lines"), {}, [this] { m_editor->setWrap(m_wrap->isChecked()); });
+    m_wrap = add(format, tr("Wrap Lines"), {}, [this] { for (const auto &p : m_pages) p->editor->setWrap(m_wrap->isChecked()); });
     m_wrap->setCheckable(true);
     m_wrap->setChecked(true);
 
@@ -242,6 +440,13 @@ void EditorWindow::buildMenus()
     QMenu *window = menuBar()->addMenu(tr("Window"));
     add(window, tr("Minimize"), {}, [this] { showMinimized(); });
     add(window, tr("Zoom"), {}, [this] { isMaximized() ? showNormal() : showMaximized(); });
+
+    window->addSeparator();
+    const auto tabAction = [&](const QString &text, const QList<QKeySequence> &keys, auto &&slot) { m_tabActions << add(window, text, keys, slot); };
+    tabAction(tr("Show Previous Tab"), {QKeySequence(u"Ctrl+Shift+Tab"_s), QKeySequence(u"Ctrl+Shift+["_s), QKeySequence(u"Meta+Shift+["_s), QKeySequence(u"Ctrl+{"_s), QKeySequence(u"Meta+{"_s)}, [this] { stepTab(-1); });
+    tabAction(tr("Show Next Tab"), {QKeySequence(u"Ctrl+Tab"_s), QKeySequence(u"Ctrl+Shift+]"_s), QKeySequence(u"Meta+Shift+]"_s), QKeySequence(u"Ctrl+}"_s), QKeySequence(u"Meta+}"_s)}, [this] { stepTab(1); });
+    tabAction(tr("Move Tab to New Window"), {}, [this] { if (!m_asking && tabCount() > 1) Q_EMIT tabToNewWindow(takeDocument(currentTab())); });
+    add(window, tr("Merge All Windows"), {}, &EditorWindow::mergeRequested);
 
     auto *settings = new QAction(tr("Settings\u2026"), this);   // Shelf's app menu presses its chord
     settings->setShortcuts(cmd(u","_s));
@@ -263,13 +468,15 @@ void EditorWindow::fillRecent()
 
 void EditorWindow::refresh()
 {
+    if (!m_doc) return;
+    for (const auto &p : m_pages) p->editor->setReadOnly(p->doc->locked() || p->doc->loading());
+    syncTabs();
     const bool edited = m_doc->edited(), rich = m_doc->kind() == Document::Kind::Rich;
     QString title = m_doc->name();
     if (m_doc->loading()) title += tr(" \u2014 Opening\u2026");
     else if (m_doc->locked()) title += tr(" \u2014 Locked");
     else if (edited && !isUntouched()) title += tr(" \u2014 Edited");
     setWindowTitle(title);
-    m_editor->setReadOnly(m_doc->locked() || m_doc->loading());
     m_format->setVisible(rich);
     m_format->setEnabled(!m_doc->locked());
     m_fontMenu->setEnabled(rich && !m_doc->locked());
@@ -277,6 +484,7 @@ void EditorWindow::refresh()
     for (QAction *a : std::as_const(m_plainOnly)) a->setEnabled(!rich);
     m_convert->setText(rich ? tr("Make Plain Text") : tr("Make Rich Text"));
     m_convert->setEnabled(!m_doc->loading());
+    m_picture->setEnabled(rich && !m_doc->locked());
     m_saveAction->setText(m_doc->path().isEmpty() ? tr("Save\u2026") : tr("Save"));
     m_revert->setEnabled(m_doc->canRevert() && !m_doc->locked());
 }
@@ -287,8 +495,9 @@ void EditorWindow::applyTheme()
     p.setColor(QPalette::Window, qc(theme().dark ? t::textedit_page_dark : t::textedit_page_light));
     p.setColor(QPalette::WindowText, theme().label);
     setPalette(p);
-    m_editor->applyTheme();
+    for (const auto &page : m_pages) page->editor->applyTheme();
     m_find->applyTheme();
+    m_tabs->applyTheme();
     for (QWidget *w : findChildren<QWidget *>()) w->update();
 }
 
@@ -297,12 +506,13 @@ void EditorWindow::paintEvent(QPaintEvent *) { QPainter(this).fillRect(rect(), p
 void EditorWindow::changeEvent(QEvent *e)
 {
     QMainWindow::changeEvent(e);
-    if (e->type() == QEvent::ActivationChange && !isActiveWindow() && !m_asking && !m_closing) m_doc->autosave();
+    if (e->type() == QEvent::ActivationChange && !isActiveWindow() && !m_asking && !m_closing) for (const auto &p : m_pages) p->doc->autosave();
 }
 
 // ---------------------------------------------------------------- format
 void EditorWindow::syncFormat()
 {
+    if (!m_editor || !m_doc) return;
     if (RichEdit *r = m_editor->rich()) {
         const QTextCharFormat f = r->currentCharFormat();
         const qreal points = f.fontPointSize() > 0 ? f.fontPointSize() / Document::pointScale() : t::textedit_richSize;
@@ -583,63 +793,138 @@ void EditorWindow::duplicate()
     Q_EMIT openDocument(d);
 }
 
+// The text as pages. Laid out in points (1 point = 1 logical pixel on the screen), so 12 point text is 12 points on paper.
+PrintSource EditorWindow::printSource() const
+{
+    struct Pages {
+        std::unique_ptr<QTextDocument> doc;
+        PrintLayout layout;
+        int count = 1;
+        QString title, date;
+    };
+    constexpr qreal kInch = 72;
+    auto st = std::make_shared<Pages>();
+    st->doc.reset(m_doc->text()->clone());
+    st->doc->setDocumentLayout(nullptr);           // plain text has one that knows no pages
+    st->doc->setUseDesignMetrics(true);
+    st->doc->setDocumentMargin(0);
+    st->title = m_doc->name();
+    st->date = QLocale::system().toString(QDateTime::currentDateTime(), QLocale::ShortFormat);
+    PrintSource src;
+    src.title = m_doc->name();
+    src.app = tr("TextEdit");
+    if (!m_doc->path().isEmpty()) src.folder = QFileInfo(m_doc->path()).absolutePath();
+    src.layOut = [st](const PrintLayout &l) {
+        st->layout = l;
+        st->doc->setPageSize(l.page - QSizeF(2 * kInch, 2 * kInch));
+        return st->count = std::max(1, st->doc->pageCount());
+    };
+    src.draw = [st](QPainter &p, int page) {
+        const QSizeF area = st->doc->pageSize();
+        p.save();
+        p.translate(kInch, kInch - page * area.height());
+        const QRectF part(0, page * area.height(), area.width(), area.height());
+        p.setClipRect(part);
+        QAbstractTextDocumentLayout::PaintContext ctx;
+        ctx.clip = part;
+        ctx.palette.setColor(QPalette::Text, Qt::black);   // also in Dark Mode
+        st->doc->documentLayout()->draw(&p, ctx);
+        p.restore();
+        if (!st->layout.headerFooter) return;
+        p.setPen(Qt::black);
+        p.setFont(uiFont(t::printSheet_noteSize, QFont::Normal));
+        const QRectF head(kInch, kInch / 2, area.width(), kInch / 4), foot(kInch, st->layout.page.height() - 0.75 * kInch, area.width(), kInch / 4);
+        p.drawText(head, Qt::AlignLeft | Qt::AlignVCenter, st->title);
+        p.drawText(head, Qt::AlignRight | Qt::AlignVCenter, st->date);
+        p.drawText(foot, Qt::AlignHCenter | Qt::AlignVCenter, tr("Page %1 of %2").arg(page + 1).arg(st->count));
+    };
+    return src;
+}
+
+void EditorWindow::printDocument()
+{
+    if (m_doc->loading() || m_asking) return;
+    m_asking = true;
+    connect(PrintSheet::open(printSource(), this), &QDialog::finished, this, [this] { m_asking = false; });
+}
+
+void EditorWindow::insertPicture()
+{
+    if (!m_editor->rich() || m_asking) return;
+    if (m_doc->locked()) { explainLock(); return; }
+    m_asking = true;
+    const QPointer<EditorWindow> self(this);
+    const QString path = QFileDialog::getOpenFileName(this, tr("Insert Picture"), QStandardPaths::writableLocation(QStandardPaths::PicturesLocation),
+                                                      tr("Pictures (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.tif *.tiff *.heic *.avif *.svg)"));
+    if (!self) return;
+    m_asking = false;
+    if (path.isEmpty()) return;
+    QFile f(path);
+    const bool read = QFileInfo(path).isFile() && f.open(QIODevice::ReadOnly);
+    const QTextImageFormat picture = read ? Rtf::picture(f.readAll(), RichEdit::widestPicture()) : QTextImageFormat();
+    if (picture.name().isEmpty())
+        Alert::show(this, tr("The picture \u201c%1\u201d couldn\u2019t be inserted.").arg(QFileInfo(path).fileName()), read ? tr("It isn\u2019t a kind of picture TextEdit knows.") : f.errorString());
+    else m_editor->rich()->insertPicture(picture);
+}
+
 void EditorWindow::exportPdf()
 {
-    if (m_doc->loading()) return;
+    if (m_doc->loading() || m_asking) return;
+    m_asking = true;
     const QString base = QFileInfo(m_doc->name()).completeBaseName();
+    const QPointer<EditorWindow> self(this);
     const QString path = QFileDialog::getSaveFileName(this, tr("Export as PDF"),
                                                       (m_doc->path().isEmpty() ? QDir::homePath() : QFileInfo(m_doc->path()).absolutePath()) + u'/' + base + u".pdf"_s, tr("PDF (*.pdf)"));
+    if (!self) return;
+    m_asking = false;
     if (path.isEmpty()) return;
-    QSaveFile file(path);
-    bool ok = file.open(QIODevice::WriteOnly);
-    if (ok) {
-        QPdfWriter pdf(&file);
-        pdf.setPageSize(QPageSize(QLocale().measurementSystem() == QLocale::MetricSystem ? QPageSize::A4 : QPageSize::Letter));
-        pdf.setPageMargins(QMarginsF(72, 72, 72, 72), QPageLayout::Point);
-        pdf.setTitle(base);
-        std::unique_ptr<QTextDocument> copy(m_doc->text()->clone());
-        copy->setDocumentLayout(nullptr);
-        copy->print(&pdf);
-        ok = file.commit();
-    }
-    if (!ok) Alert::show(this, tr("The PDF couldn\u2019t be exported."), file.errorString());
+    QString error;
+    if (!PrintSheet::savePdfTo(printSource(), PrintSheet::defaultLayout(), path, 0, 0, &error)) Alert::show(this, tr("The PDF couldn\u2019t be exported."), error);
 }
 
 // ---------------------------------------------------------------- closing
-void EditorWindow::closeEvent(QCloseEvent *e)
+void EditorWindow::settle(Page *page, std::function<void(bool)> then)
 {
-    const auto leave = [this] {
-        m_closing = true;
-        m_doc->discardRecovery();
-        Q_EMIT gone(this);
-    };
-    if (m_closing || !m_doc->edited() || (m_doc->path().isEmpty() && m_doc->isEmpty())) {
-        leave();
-        e->accept();
-        return;
-    }
-    e->ignore();
-    if (m_asking) return;
-    if (m_doc->savesInPlace()) {
-        save([this](bool saved) { if (saved) QTimer::singleShot(0, this, &QWidget::close); });
-        return;
-    }
-    const bool untitled = m_doc->path().isEmpty();
+    Document *d = page->doc.get();
+    if (!d->edited() || (d->path().isEmpty() && d->isEmpty())) { then(true); return; }
+    if (d != m_doc) activate(page);
+    if (d->savesInPlace()) { save(then); return; }
+    const bool untitled = d->path().isEmpty();
     m_asking = true;
     Alert::ask(this,
-               {untitled ? tr("Do you want to keep this new document \u201c%1\u201d?").arg(m_doc->name())
-                         : tr("Do you want to save the changes you made in the document \u201c%1\u201d?").arg(m_doc->name()),
+               {untitled ? tr("Do you want to keep this new document \u201c%1\u201d?").arg(d->name())
+                         : tr("Do you want to save the changes you made in the document \u201c%1\u201d?").arg(d->name()),
                 untitled ? tr("You can choose to save your changes, or delete this document immediately. You can\u2019t undo this action.")
                          : tr("Your changes will be lost if you don\u2019t save them."),
                 {{u"save"_s, untitled ? tr("Save\u2026") : tr("Save"), AlertButton::Default}, {u"delete"_s, untitled ? tr("Delete") : tr("Don\u2019t Save"), AlertButton::Destructive},
                  {u"cancel"_s, tr("Cancel"), AlertButton::Cancel}}, false, {}},
-               [this, leave](const QString &id, const QString &) {
+               [this, then](const QString &id, const QString &) {
                    m_asking = false;
-                   if (id == u"save") {
-                       save([this](bool saved) { if (saved) QTimer::singleShot(0, this, &QWidget::close); });
-                   } else if (id == u"delete") {
-                       m_closing = true;
-                       QTimer::singleShot(0, this, &QWidget::close);
-                   }
+                   if (id == u"save") save(then);
+                   else then(id == u"delete");
                });
+}
+
+// Every tab is settled before the first one goes: Cancel at the third question leaves all of them open
+void EditorWindow::closeEvent(QCloseEvent *e)
+{
+    if (!m_closing) {
+        for (const auto &p : m_pages) {
+            if (p->settled) continue;
+            Page *page = p.get();
+            if (!page->doc->edited() || (page->doc->path().isEmpty() && page->doc->isEmpty())) continue;
+            e->ignore();
+            if (m_asking) return;
+            settle(page, [this, page](bool ok) {
+                if (!ok) { for (const auto &q : m_pages) q->settled = false; return; }
+                page->settled = true;
+                QTimer::singleShot(0, this, &QWidget::close);
+            });
+            return;
+        }
+    }
+    m_closing = true;
+    for (const auto &p : m_pages) p->doc->discardRecovery();
+    Q_EMIT gone(this);
+    e->accept();
 }

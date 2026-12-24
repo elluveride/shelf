@@ -11,7 +11,7 @@ Sampler::Sampler(const QString &procRoot, QObject *parent)
     , m_root(procRoot)
     , m_pageSize(quint64(sysconf(_SC_PAGESIZE)))
 {
-    for (int i = 0; i <= int(Series::NetOut); ++i)
+    for (int i = 0; i <= int(Series::GpuMemory); ++i)
         m_history.emplace_back(kHistory);
     connect(&m_timer, &QTimer::timeout, this, &Sampler::sample);
     m_clock.start();
@@ -141,6 +141,11 @@ void Sampler::sampleSystem(double seconds)
     m_system.memoryPressure = parsePressure(readFile(QStringLiteral("pressure/memory")));
     if (m_system.memoryPressure)
         h[size_t(Series::MemoryPressure)].push(*m_system.memoryPressure);
+
+    if (m_root == u"/proc")   // a test's own /proc has no graphics card
+        m_system.gpuMemory = m_gpu.read();
+    if (m_system.gpuMemory)
+        h[size_t(Series::GpuMemory)].push(100.0 * double(m_system.gpuMemory->used) / double(m_system.gpuMemory->total));
 
     const QByteArray diskText = readFile(QStringLiteral("diskstats"));
     m_system.diskAvailable = !diskText.isEmpty();

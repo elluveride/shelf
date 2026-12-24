@@ -15,13 +15,15 @@ protected:
     void keyPressEvent(QKeyEvent *e) override;
 };
 
-// Takes in only what TextEdit can save: no pictures, no tables
+// Takes in only what TextEdit can save: text with its styles and pictures, no tables
 class RichEdit : public QTextEdit
 {
     Q_OBJECT
 public:
     using QTextEdit::QTextEdit;
     void pasteMatchingStyle();
+    void insertPicture(const QTextImageFormat &f);     // in place of the selection
+    static qreal widestPicture();
 protected:
     bool canInsertFromMimeData(const QMimeData *source) const override;
     void insertFromMimeData(const QMimeData *source) override;

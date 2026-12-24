@@ -12,7 +12,7 @@ class QLineEdit;
 // The page view: shows the current page and draws its Markup annotations on top (not baked in until export).
 // Select tool: click an annotation to select/move it (Delete removes it); drag on the page for a rectangular
 // selection (Tools > Crop crops to it). Drawing tools drag out a new annotation, which stays selected.
-// Kept a QLabel (pixmap = page image) and the only QLabel in the window, so tests find it as before.
+// A QLabel (pixmap = page image) named "canvas".
 class PageCanvas : public QLabel {
     Q_OBJECT
 public:
@@ -23,6 +23,7 @@ public:
     void setTool(Tool tool);
     int selectedAnnotation() const { return m_selected; }
     void selectAnnotation(int index);
+    void setMatches(const QList<QRectF> &rects) { m_matches = rects; update(); }   // found words, image pixels
     bool hasSelection() const { return selectionImageRect().isValid(); }
     QRect selectionImageRect() const;
     void clearSelection();
@@ -82,6 +83,7 @@ private:
     QColor m_stroke, m_fill, m_highlight;
     qreal m_lineWidth = 3, m_fontSize = 24;
     QPointer<QLineEdit> m_editor;
+    QList<QRectF> m_matches;
     int m_editing = -1;
 
     // PDF forms

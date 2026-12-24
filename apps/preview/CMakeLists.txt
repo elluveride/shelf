@@ -7,6 +7,7 @@ endif()
 
 qt_add_library(preview-core STATIC
     ${CMAKE_SOURCE_DIR}/apps/common/safesave.h ${CMAKE_SOURCE_DIR}/apps/common/safesave.cpp
+    src/pdfworker.h src/pdfworker.cpp src/searchresults.h src/searchresults.cpp
     src/document.h src/document.cpp
     src/annotation.h src/annotation.cpp
     src/adjustsize.h src/adjustsize.cpp

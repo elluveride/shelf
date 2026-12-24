@@ -90,6 +90,12 @@ EditorWindow *App::show(Document *doc)
     connect(w, &EditorWindow::gone, this, [this](EditorWindow *g) { m_windows.removeAll(g); });
     connect(w, &EditorWindow::newRequested, this, &App::newWindow);
     connect(w, &EditorWindow::openDocument, this, [this](Document *d) { show(d); });
+    connect(w, &EditorWindow::newTabRequested, this, [this, w] { w->addTab(new Document(newIsPlain() ? Document::Kind::Plain : Document::Kind::Rich)); });
+    connect(w, &EditorWindow::tabToNewWindow, this, [this](Document *d) { show(d); });
+    connect(w, &EditorWindow::mergeRequested, this, [this, w] {
+        for (EditorWindow *o : windows())
+            if (o != w && !o->asking()) o->moveTabsTo(w);
+    });
     connect(w, &EditorWindow::openPath, this, [this, w](const QString &p) { openPath(p, w); });
     connect(w, &EditorWindow::savedTo, this, &App::noteRecent);
     connect(w, &EditorWindow::settingsRequested, this, [this, w] { showSettings(w); });
@@ -108,11 +114,15 @@ EditorWindow *App::newWindow() { return show(new Document(newIsPlain() ? Documen
 bool App::openPath(const QString &path, QWidget *from)
 {
     const QString real = SafeSave::resolve(path);
-    for (EditorWindow *w : windows())
-        if (!w->document()->path().isEmpty() && SafeSave::resolve(w->document()->path()) == real) {
-            raise(w);
-            return true;
-        }
+    for (EditorWindow *w : windows()) {
+        const QList<Document *> docs = w->documents();
+        for (int i = 0; i < docs.size(); ++i)
+            if (!docs.at(i)->path().isEmpty() && SafeSave::resolve(docs.at(i)->path()) == real) {
+                w->setCurrentTab(i);
+                raise(w);
+                return true;
+            }
+    }
     // rich text by what is inside; an empty .rtf is a new one
     QFile f(path);
     const bool regular = QFileInfo(path).isFile();   // opening a FIFO to look would hang
@@ -130,12 +140,19 @@ bool App::openPath(const QString &path, QWidget *from)
     }
     noteRecent(doc->path());
     for (EditorWindow *w : windows())
-        if (w->isUntouched()) {
+        if (w->isUntouched() && !w->asking()) {
             w->setDocument(doc.release());
             raise(w);
             return true;
         }
-    show(doc.release());
+    auto *in = qobject_cast<EditorWindow *>(from);
+    if (!in) in = windows().value(windows().size() - 1);
+    if (in && settings().value(u"openInTabs"_s, false).toBool()) {
+        in->addTab(doc.release());
+        raise(in);
+    } else {
+        show(doc.release());
+    }
     return true;
 }
 
@@ -181,6 +198,7 @@ void App::showSettings(QWidget *from)
         l->addWidget(b);
     };
     box(tr("New documents are plain text"), u"newDocumentsArePlain"_s, false, [](bool) {});
+    box(tr("Open documents in tabs"), u"openInTabs"_s, false, [](bool) {});
     box(tr("Ask to keep changes when closing documents"), u"askToKeepChanges"_s, false, [](bool on) { Document::setAutosaveInPlace(!on); });
     d->setFixedSize(std::max(int(t::textedit_settingsWidth), d->sizeHint().width()), d->sizeHint().height());
     d->show();

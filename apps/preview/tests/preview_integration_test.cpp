@@ -38,7 +38,7 @@ void PreviewIntegrationTest::loadFitRotateExportAndRender() {
     QVERIFY(QTest::qWaitForWindowExposed(&window) || window.isVisible());
     QVERIFY2(window.loadDocument(sample), "sample image failed to load");
     QCoreApplication::processEvents();
-    auto *thumbnails = window.findChild<QListWidget *>();
+    auto *thumbnails = window.findChild<QListWidget *>(QStringLiteral("pages"));
     QVERIFY(thumbnails);
     QCOMPARE(thumbnails->viewMode(), QListView::IconMode);
     QCOMPARE(thumbnails->count(), 1);
@@ -46,7 +46,7 @@ void PreviewIntegrationTest::loadFitRotateExportAndRender() {
     QCOMPARE(thumbnails->textElideMode(), Qt::ElideNone);
     QVERIFY(thumbnails->gridSize().height() > thumbnails->iconSize().height());
 
-    auto *canvas = window.findChild<QLabel *>();
+    auto *canvas = window.findChild<QLabel *>(QStringLiteral("canvas"));
     QVERIFY(canvas);
     QVERIFY(!canvas->pixmap().isNull());
     const QSize fitSize = canvas->pixmap().size();
@@ -107,7 +107,7 @@ void PreviewIntegrationTest::cropSelectionApplyAndCancel() {
     window.show();
     QVERIFY(window.loadDocument(sample));
     QCoreApplication::processEvents();
-    auto *canvas = window.findChild<QLabel *>();
+    auto *canvas = window.findChild<QLabel *>(QStringLiteral("canvas"));
     QVERIFY(canvas);
     auto actionByText = [&window](const QString &label) {
         for (QAction *action : window.findChildren<QAction *>())
@@ -231,7 +231,7 @@ void PreviewIntegrationTest::markupDrawMoveDeleteAndExport() {
     auto *rectangle = actionNamed(window, QStringLiteral("Rectangle"));
     QVERIFY(rectangle);
     rectangle->trigger();
-    auto *canvas = window.findChild<QLabel *>();
+    auto *canvas = window.findChild<QLabel *>(QStringLiteral("canvas"));
     QVERIFY(canvas);
     const double s = double(canvas->width()) / 400.0;   // widget px per image px
     auto toWidget = [s](double x, double y) { return QPoint(qRound(x * s), qRound(y * s)); };

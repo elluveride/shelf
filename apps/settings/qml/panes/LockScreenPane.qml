@@ -62,7 +62,7 @@ Column {
     Group {
         SettingRow {
             label: qsTr("Show message when locked")
-            detail: qsTr("Show a short message to people trying to log in while your Mac is locked.")
+            detail: qsTr("Show a short message to people trying to log in while this computer is locked.")
             Switch {
                 checked: ShellSettings.lockScreenMessageEnabled
                 onToggled: (value) => ShellSettings.lockScreenMessageEnabled = value

@@ -24,15 +24,21 @@ Rectangle {
     // Start once the field is in the scene (and again whenever it is re-activated).
     function begin() {
         done = false
+        touched = false
         input.text = original
         const dot = original.lastIndexOf(".")
         input.select(0, dot > 0 ? dot : original.length)
         Qt.callLater(() => { if (rf.active && !rf.done) input.forceActiveFocus() })
     }
+    // A view that reuses its rows can create the field before the row has its new name: the old one would be typed into it,
+    // and Return would give the item another item's name.
+    property bool touched: false
+    onOriginalChanged: if (active && !done && !touched && Window.window) begin()
     onActiveChanged: if (active && Window.window) begin()
     Component.onCompleted: if (active) begin()
     TextInput {
         id: input
+        onTextEdited: rf.touched = true
         anchors.fill: parent
         anchors.margins: 2
         font: rf.font

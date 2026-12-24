@@ -30,7 +30,27 @@ Item {
     property string columnRoot: ""    // column view: the left-most column's folder
     property var activeModel: folder  // the column view points this at the focused column's model
     property var currentView: viewLoader.item
+    // how this folder is shown (View Options), kept per folder in FinderConfig
+    property string sortRole: "name"
+    property bool sortAscending: true
+    property string groupBy: ""
     property real iconSize: Tokens.finderIconSize
+    property bool folderSizes: false
+    readonly property real iconCellWidth: Math.max(Tokens.finderIconCellWidth, iconSize + Tokens.finderIconCellWidth - Tokens.finderIconSize)
+    function loadOptions(url) {
+        const o = FinderConfig.options(url)
+        sortRole = o.sortRole; sortAscending = o.sortAscending; groupBy = panel ? "" : o.groupBy
+        iconSize = panel ? Tokens.finderIconSize : o.iconSize; folderSizes = !panel && o.folderSizes
+    }
+    function setOption(key, value) {
+        browser[key] = value
+        if (!panel) FinderConfig.setOption(location, key, value)
+    }
+    function setSort(role) {   // names from A, dates and sizes from the newest and largest
+        if (role === sortRole) return
+        setOption("sortAscending", role === "name" || role === "kind" || role === "tags")
+        setOption("sortRole", role)
+    }
 
     // ---- Open/Save panel mode (portal/qml/FilePanel.qml hosts this same browser): files open nothing, Return and
     // double-click hand the item to the panel, no rename/context menu, and the panel's view choice stays out of
@@ -65,6 +85,8 @@ Item {
         showHidden: FinderConfig.showHidden
         search: browser.search
         searchEverywhere: browser.searchEverywhere
+        sortRole: browser.sortRole; sortAscending: browser.sortAscending; groupBy: browser.groupBy
+        folderSizes: browser.folderSizes && browser.effectiveView === "list"
         onCompleted: browser.applyPending()
         onCountChanged: browser.applyPending()
     }
@@ -103,8 +125,10 @@ Item {
         renaming = ""
         if (v === "columns" && (!fromColumns || columnRoot === "" || !url.startsWith(columnRoot)))
             columnRoot = url
+        loadOptions(url)
         location = url
         view = v
+        if (!panel) Qt.callLater(FinderConfig.addRecentFolder, url)
         focusView()
     }
     function back() {
@@ -152,7 +176,7 @@ Item {
 
     // ---- items
     function entryFor(url) {
-        const r = activeModel.indexOfUrl(url)
+        const r = activeModel ? activeModel.indexOfUrl(url) : -1   // columns have none for a moment while they change
         return r >= 0 ? activeModel.get(r) : null
     }
     function openEntry(e) {
@@ -184,6 +208,9 @@ Item {
         }
     }
     function selectedUrls() { return Object.keys(selection) }
+    function selectedInOrder() {   // as they stand in the view
+        return selectedUrls().map(u => [activeModel.indexOfUrl(u), u]).filter(p => p[0] >= 0).sort((a, b) => a[0] - b[0]).map(p => p[1])
+    }
     function isSelected(url) { return selection[url] === true }
     function select(url, modifiers) {
         modifiers = panel && !panelMultiple ? 0 : (modifiers || 0)
@@ -281,6 +308,7 @@ Item {
         }
         const urls = selectedUrls()
         if (urls.length === 1 && writable) renaming = urls[0]
+        else if (urls.length > 1 && writable) window.renameItems(browser)
     }
     function commitRename(url, text) {
         renaming = ""
@@ -312,6 +340,33 @@ Item {
     function compress() {
         if (!canModify || !writable) return
         pendingSelect = FileOps.compress(selectedTargets(), location)
+    }
+    function newFolderWith() {
+        if (!canModify || !writable) return
+        pendingSelect = FileOps.newFolderWith(selectedTargets(), location)
+        pendingRename = pendingSelect !== ""
+        applyPending()
+    }
+    function makeAlias() {
+        if (!canModify || !writable) return
+        const made = FileOps.makeAlias(selectedTargets())
+        if (made.length) { pendingSelect = made[0]; applyPending() }
+    }
+    readonly property bool aliasSelected: { const u = selectedUrls(); const e = u.length === 1 ? entryFor(u[0]) : null; return !!e && e.isLink }
+    function showOriginal() {
+        const to = aliasSelected ? FileOps.original(selectedUrls()[0]) : ""
+        if (to !== "") app.showItem(to)
+        else if (aliasSelected) app.alert("The original item can\u2019t be found.")
+    }
+    function openInTab() {
+        for (const u of selectedUrls()) { const e = entryFor(u); if (e && e.isDir) window.newTab(e.targetUrl || e.url, "", "") }
+    }
+    function deleteNow() {
+        if (canModify || (inTrash && selectionCount > 0)) app.confirmDelete(inTrash ? selectedUrls() : selectedTargets(), app.quoted(browser).trim())
+    }
+    function invertTag(tag) {   // on for all of them, unless all have it already
+        const urls = selectedTargets().filter(u => u.startsWith("file:"))
+        FileOps.setTag(urls, tag, !urls.every(u => FileOps.tags(u).indexOf(tag) >= 0))
     }
     function putBack() {
         if (inTrash && selectionCount > 0) FileOps.putBack(selectedUrls())
@@ -345,11 +400,16 @@ Item {
     }
     function getInfo() {
         const urls = selectedUrls()
+        if (urls.length > 10) { summaryInfo(); return }   // Finder: one window for all of them
         if (urls.length === 0) app.getInfo(location)
         for (const u of urls) {
             const e = entryFor(u)
             app.getInfo(e && e.targetUrl ? e.targetUrl : u)
         }
+    }
+    function summaryInfo() {
+        const urls = selectedTargets()
+        if (urls.length > 1) app.getInfoOfAll(urls); else getInfo()
     }
     // the drag image: the item's own icon (folder / app / document sheet with its extension), like Finder
     function dragImage(name, isDir, appIcon, path, mime) {
@@ -489,6 +549,7 @@ Item {
     function isDirTarget(url) { return url === dropTarget }
     Connections {
         target: FileOps
+        function onTagsChanged() { if (browser.activeModel) browser.activeModel.refreshTags() }
         function onFinished(what, url) {
             const inHere = url.startsWith(browser.location + "/") && url.slice(browser.location.length + 1).indexOf("/") < 0
             if ((what === "copy" || what === "move" || what === "compress" || what === "extract" || what === "undo" || what === "putback") && inHere
@@ -557,14 +618,31 @@ Item {
         }
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Tokens.separator }
     }
+    readonly property bool previewShown: FinderConfig.showPreview && !panel && effectiveView !== "columns"   // columns have their own
+    Loader {
+        active: browser.previewShown
+        x: viewLoader.width; y: scopeBar.height
+        width: Tokens.finderPreviewWidth; height: viewLoader.height
+        sourceComponent: Item {
+            readonly property var chosen: { const u = Object.keys(browser.selection); return u.length === 1 && folder.count >= 0 ? browser.entryFor(u[0]) : null }
+            Rectangle { width: 1; height: parent.height; color: Tokens.finderDivider }
+            PreviewPane { anchors.fill: parent; visible: !!parent.chosen; entry: parent.chosen }
+            Text {
+                visible: !parent.chosen
+                anchors.centerIn: parent
+                text: browser.selectionCount > 1 ? browser.selectionCount + " items" : "No Selection"
+                font: Tokens.title3StyleFont; color: Tokens.labelTertiary
+            }
+        }
+    }
     Loader {
         id: viewLoader
         y: scopeBar.height
-        width: parent.width
+        width: parent.width - (browser.previewShown ? Tokens.finderPreviewWidth : 0)
         height: parent.height - browser.barsHeight - scopeBar.height
         sourceComponent: browser.effectiveView === "list" ? listComp
                        : browser.effectiveView === "columns" ? columnsComp
-                       : browser.effectiveView === "gallery" ? galleryComp : iconsComp
+                       : browser.effectiveView === "gallery" ? galleryComp : browser.groupBy !== "" ? groupedComp : iconsComp
         onLoaded: {
             browser.activeModel = browser.effectiveView === "columns" ? item.activeModel : folder
             if (browser.visible) item.forceActiveFocus()
@@ -579,7 +657,9 @@ Item {
     // (still unset) property, not this item's id, so every view, the path/status bars and the context menu used to
     // get `undefined` and clicks, double-clicks, keys and menus silently did nothing.
     readonly property Item browserTab: browser
+    readonly property var folderModel: folder
     Component { id: iconsComp; IconView { browser: browserTab; model: folder } }
+    Component { id: groupedComp; GroupedIcons { browser: browserTab; folder: browserTab.folderModel } }
     Component { id: listComp; ListModeView { browser: browserTab; model: folder } }
     Component { id: columnsComp; ColumnView { browser: browserTab } }
     Component { id: galleryComp; GalleryView { browser: browserTab; model: folder } }

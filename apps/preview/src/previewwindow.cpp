@@ -4,6 +4,8 @@
 #include "chrome.h"
 #include "pagecanvas.h"
 #include "pagelist.h"
+#include "printsheet.h"
+#include "searchresults.h"
 #include "signature.h"
 #include "symbols.h"
 #include "theme.h"
@@ -125,6 +127,7 @@ PreviewWindow::PreviewWindow()
     side->addSpacing(int(t::preview_thumbTop - t::preview_toolbarHeight));
 
     pages = new PageList;
+    pages->setObjectName(u"pages"_s);
     thumbTimer = new QTimer(this);
     thumbTimer->setSingleShot(true);
     connect(thumbTimer, &QTimer::timeout, this, &PreviewWindow::drawNextThumbnail);
@@ -133,13 +136,15 @@ PreviewWindow::PreviewWindow()
     // the pages before and after this one, so turning to them doesn't wait
     aheadTimer = new QTimer(this);
     aheadTimer->setSingleShot(true);
-    connect(aheadTimer, &QTimer::timeout, this, [this] {
-        if (!doc.isPdf()) return;
-        for (int step : {1, -1}) {
-            const QSize size = doc.pageSize(doc.currentPage() + step);
-            if (qint64(size.width()) * size.height() < 6'000'000) doc.renderedPage(doc.currentPage() + step);   // a poster would push this page out
-        }
-    });
+    connect(aheadTimer, &QTimer::timeout, this, &PreviewWindow::drawAhead);
+    searchTimer = new QTimer(this);
+    searchTimer->setSingleShot(true);
+    searchTimer->setInterval(200);
+    connect(searchTimer, &QTimer::timeout, this, &PreviewWindow::startSearch);
+    results = new ResultList;
+    results->hide();
+    side->addWidget(results, 1);
+    connect(results, &ResultList::pageChosen, this, [this](int page) { pages->setCurrentRow(page, QItemSelectionModel::ClearAndSelect); });
     side->addWidget(pages, 1);
     connect(pages, &QListWidget::currentRowChanged, this, &PreviewWindow::updatePage);
     connect(pages, &PageList::removeRequested, this, &PreviewWindow::removePages);
@@ -164,6 +169,12 @@ PreviewWindow::PreviewWindow()
     markupBar->hide();
     column->addWidget(toolbar);
     column->addWidget(markupBar);
+    resultBar = new ResultBar;
+    resultBar->hide();
+    column->addWidget(resultBar);
+    connect(resultBar, &ResultBar::sortChanged, this, [this](bool rank) { results->sort(rank); });
+    connect(resultBar, &ResultBar::step, this, &PreviewWindow::searchNext);
+    connect(resultBar, &ResultBar::done, this, [this] { searchField->clear(); endSearch(); canvas->setFocus(); });
     column->addSpacing(1);   // separator line
 
     canvas = new PageCanvas(doc);
@@ -219,6 +230,18 @@ void PreviewWindow::buildActions()
     connect(exportAction, &QAction::triggered, this, &PreviewWindow::saveAs);
     closeAction = make(tr("Close"), QKeySequence::Close);
     connect(closeAction, &QAction::triggered, this, &QWidget::close);
+    printAction = make(tr("Print…"), QKeySequence::Print);
+    connect(printAction, &QAction::triggered, this, &PreviewWindow::printDocument);
+    findAction = make(tr("Find…"), QKeySequence::Find);
+    connect(findAction, &QAction::triggered, this, [this] { searchField->setFocus(); searchField->selectAll(); });
+    findNextAction = make(tr("Find Next"), QKeySequence(u"Ctrl+G"_s));
+    connect(findNextAction, &QAction::triggered, this, [this] { searchNext(1); });
+    findPreviousAction = make(tr("Find Previous"), QKeySequence(u"Ctrl+Shift+G"_s));
+    connect(findPreviousAction, &QAction::triggered, this, [this] { searchNext(-1); });
+    nextPageAction = make(tr("Next Page"), QKeySequence(u"Alt+Down"_s));
+    connect(nextPageAction, &QAction::triggered, this, [this] { pages->setCurrentRow(std::min(doc.pageCount() - 1, doc.currentPage() + 1), QItemSelectionModel::ClearAndSelect); });
+    previousPageAction = make(tr("Previous Page"), QKeySequence(u"Alt+Up"_s));
+    connect(previousPageAction, &QAction::triggered, this, [this] { pages->setCurrentRow(std::max(0, doc.currentPage() - 1), QItemSelectionModel::ClearAndSelect); });
     saveAction = make(tr("Save"), QKeySequence::Save);
     connect(saveAction, &QAction::triggered, this, [this] { save(); });
     saveAsAction = make(tr("Save As…"), QKeySequence(u"Ctrl+Alt+Shift+S"_s));
@@ -314,12 +337,17 @@ void PreviewWindow::buildMenus()
     file->addAction(saveAction);
     file->addAction(saveAsAction);
     file->addAction(exportAction);
+    file->addSeparator();
+    file->addAction(printAction);
     QMenu *edit = menuBar()->addMenu(tr("Edit"));
     edit->addAction(undoAction);
     edit->addAction(redoAction);
     edit->addSeparator();
     edit->addAction(deleteAction);
     edit->addAction(deletePageAction);
+    edit->addSeparator();
+    QMenu *find = edit->addMenu(tr("Find"));
+    for (QAction *a : {findAction, findNextAction, findPreviousAction}) find->addAction(a);
     QMenu *view = menuBar()->addMenu(tr("View"));
     view->addAction(sidebarAction);
     view->addAction(markupAction);
@@ -328,6 +356,9 @@ void PreviewWindow::buildMenus()
     view->addAction(zoomFitAction);
     view->addAction(zoomInAction);
     view->addAction(zoomOutAction);
+    QMenu *go = menuBar()->addMenu(tr("Go"));
+    go->addAction(previousPageAction);
+    go->addAction(nextPageAction);
     QMenu *toolsMenu = menuBar()->addMenu(tr("Tools"));
     toolsMenu->addAction(inspectorAction);
     toolsMenu->addSeparator();
@@ -480,7 +511,8 @@ QWidget *PreviewWindow::buildToolbar()
     searchField->setFixedSize(int(t::preview_searchWidth), int(t::preview_capsuleHeight));
     searchField->setFont(uiFont(13, QFont::Normal));
     searchField->setClearButtonEnabled(true);
-    connect(searchField, &QLineEdit::returnPressed, this, &PreviewWindow::search);
+    connect(searchField, &QLineEdit::textChanged, this, &PreviewWindow::searchTyped);
+    connect(searchField, &QLineEdit::returnPressed, this, [this] { searchNext(QGuiApplication::keyboardModifiers() & Qt::ShiftModifier ? -1 : 1); });
     l->addWidget(searchField, 0, Qt::AlignVCenter);
     return bar;
 }
@@ -603,6 +635,23 @@ bool PreviewWindow::loadDocument(const QString &path, QString *error, const QStr
         if (error) *error = e;
         return false;
     }
+    searchField->clear();
+    endSearch();
+    delete worker;                                 // waits for the page it is drawing
+    worker = doc.makeWorker(this);
+    if (worker) {
+        connect(worker, &PdfWorker::found, this, &PreviewWindow::takeHit);
+        connect(worker, &PdfWorker::searched, this, [this](const QString &query) {
+            if (query != searchingFor) return;
+            searchRunning = false;
+            resultBar->setFound(results->count(), false);
+        });
+        connect(worker, &PdfWorker::drawn, this, [this](quint64 name, const QImage &image) {
+            doc.keepPicture(name, image);
+            if (sketchy && doc.look(doc.currentPage()).first == name) render();
+        });
+        worker->start(QThread::LowPriority);
+    }
     canvas->reset();
     refreshPages();
     syncDocumentActions();
@@ -687,6 +736,8 @@ void PreviewWindow::updatePage(int row)
     doc.setCurrentPage(row);
     canvas->reset();
     refreshTitle();
+    if (!searchingFor.isEmpty()) results->selectPage(row);
+    showMatches();
     fitMode = true;
     fit();
 }
@@ -722,16 +773,27 @@ void PreviewWindow::render()
     // never more pixels than the page picture has: at 16x that would be gigabytes (the canvas scales up what shows)
     const QSize wanted = (size * dpr).boundedTo(full);
     if (doc.look(doc.currentPage()).first != shown.first || shownSize != wanted || canvas->pixmap().isNull()) {
-        const QImage im = doc.renderedPage(doc.currentPage());
+        // A page that isn't drawn yet: its thumbnail, enlarged, until the worker has it. Turning never waits.
+        QImage im;
+        PdfWorker::Drawing how;
+        const auto look = doc.look(doc.currentPage());
+        sketchy = worker && worker->isRunning() && !doc.pictureReady(doc.currentPage()) && doc.drawnByFile(doc.currentPage(), &how);
+        if (sketchy) {
+            if (const QPixmap *thumb = thumbs.object({look.first, 0})) im = thumb->toImage();
+            else { im = QImage(8, 8, QImage::Format_RGB32); im.fill(Qt::white); }
+        } else {
+            im = doc.renderedPage(doc.currentPage());
+        }
         if (im.isNull()) return;
         QPixmap p = QPixmap::fromImage(im.size() == wanted ? im : im.scaled(wanted, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
         p.setDevicePixelRatio(dpr);
         canvas->setPixmap(p);
-        shown = doc.look(doc.currentPage());
+        shown = sketchy ? QPair<quint64, quint64>() : look;
         shownSize = wanted;
     }
     canvas->resize(size);
-    aheadTimer->start(60);
+    if (sketchy) drawAhead();
+    else aheadTimer->start(0);
 }
 
 void PreviewWindow::saveAs()
@@ -757,6 +819,8 @@ void PreviewWindow::refreshPages(const QList<int> &select)
         if (i >= 0 && i < pages->count()) pages->item(i)->setSelected(true);
     pages->blockSignals(false);
     refreshThumbnails();
+    refillResults();
+    showMatches();
     syncDocumentActions();
     refreshTitle();
     fit();
@@ -779,6 +843,7 @@ void PreviewWindow::turnPages(int degrees)
     const QList<int> rows = doc.isPdf() && pages->selectedRows().size() > 1 ? pages->selectedRows() : QList<int>{doc.currentPage()};
     doc.rotatePages(rows, degrees);
     canvas->reset();
+    showMatches();
     refreshThumbnails();
     refreshTitle();
     fit();
@@ -875,8 +940,9 @@ void PreviewWindow::syncDocumentActions()
 {
     const bool has = doc.pageCount() > 0;
     for (QAction *a : {exportAction, saveAsAction, fitAction, zoomFitAction, actualSizeAction, zoomInAction, zoomOutAction, markupAction,
-                       rotateAction, rotateLeftAction, rotateRightAction, cropAction, adjustSizeAction, inspectorAction})
+                       rotateAction, rotateLeftAction, rotateRightAction, cropAction, adjustSizeAction, inspectorAction, printAction})
         a->setEnabled(has);
+    for (QAction *a : {nextPageAction, previousPageAction}) a->setEnabled(doc.pageCount() > 1);
     tools->setEnabled(has);
     const bool arrange = has && doc.isPdf() && doc.pagesLocked().isEmpty();
     pages->setArrangeable(arrange);
@@ -887,6 +953,7 @@ void PreviewWindow::syncDocumentActions()
     for (ToolbarButton *b : toolbar->findChildren<ToolbarButton *>())
         if (!b->defaultAction()) b->setEnabled(has);   // Share, highlight colours
     searchField->setEnabled(has && (doc.pageCount() > 1 || !doc.pageText(0).isEmpty()));
+    for (QAction *a : {findAction, findNextAction, findPreviousAction}) a->setEnabled(searchField->isEnabled());
     scroll->setVisible(has);
     empty->setVisible(!has);
 }
@@ -983,17 +1050,137 @@ void PreviewWindow::showInspector()
     dialog->show();
 }
 
-void PreviewWindow::search()
+// ---------------------------------------------------------------- search: the worker looks, pages come in as they are found
+void PreviewWindow::searchTyped()
 {
-    const QString query = searchField->text().trimmed();
-    if (query.isEmpty() || doc.pageCount() == 0) return;
-    for (int step = 1; step <= doc.pageCount(); ++step) {
-        const int i = (doc.currentPage() + step) % doc.pageCount();
-        if (doc.pageText(i).contains(query, Qt::CaseInsensitive)) {
-            pages->setCurrentRow(i, QItemSelectionModel::ClearAndSelect);
-            return;
-        }
+    const QString q = searchField->text().simplified();
+    if (q.isEmpty()) { endSearch(); return; }
+    if (q.size() > 1) searchTimer->start();        // one letter is on every page; Return still looks for it
+}
+
+void PreviewWindow::startSearch()
+{
+    searchTimer->stop();
+    const QString q = searchField->text().simplified();
+    if (q.isEmpty() || !worker) return;
+    searchingFor = q;
+    hits.clear();
+    results->clearHits();
+    searchRunning = jumpToFirst = true;
+    // from the page one is on to the end, then from the start: the first one found is the nearest
+    QList<int> order;
+    for (int i = 0; i < doc.pageCount(); ++i) order.append(doc.sourceOf((doc.currentPage() + i) % doc.pageCount()));
+    worker->search(q, order);
+    pages->hide();
+    results->show();
+    resultBar->show();
+    resultBar->setFound(0, true);
+    showMatches();
+}
+
+void PreviewWindow::endSearch()
+{
+    searchTimer->stop();
+    if (searchingFor.isEmpty()) return;
+    searchingFor.clear();
+    searchRunning = false;
+    if (worker) worker->stopSearch();
+    hits.clear();
+    results->clearHits();
+    results->hide();
+    resultBar->hide();
+    pages->show();
+    refreshThumbnails();
+    showMatches();
+}
+
+void PreviewWindow::takeHit(const QString &query, const PdfWorker::Hit &hit)
+{
+    if (query != searchingFor) return;             // on its way when the search was changed
+    hits.append(hit);
+    const int page = doc.pageOfSource(hit.source);
+    if (page < 0) return;
+    results->add(hit, page, resultBar->byRank());
+    resultBar->setFound(results->count(), searchRunning);
+    if (std::exchange(jumpToFirst, false) && page != doc.currentPage()) pages->setCurrentRow(page, QItemSelectionModel::ClearAndSelect);
+    if (page == doc.currentPage()) {
+        results->selectPage(page);
+        showMatches();
     }
+}
+
+void PreviewWindow::refillResults()
+{
+    if (searchingFor.isEmpty()) return;
+    results->clearHits();
+    for (const PdfWorker::Hit &h : std::as_const(hits))
+        if (const int page = doc.pageOfSource(h.source); page >= 0) results->add(h, page, resultBar->byRank());
+    results->selectPage(doc.currentPage());
+    resultBar->setFound(results->count(), searchRunning);
+}
+
+void PreviewWindow::showMatches()
+{
+    QList<QRectF> rects;
+    for (const PdfWorker::Hit &h : std::as_const(hits))
+        if (h.source == doc.sourceOf(doc.currentPage()))
+            for (const QRectF &r : h.rects) rects.append(doc.fromPoints(doc.currentPage(), r));
+    canvas->setMatches(rects);
+}
+
+void PreviewWindow::searchNext(int step)
+{
+    if (searchField->text().simplified() != searchingFor) { startSearch(); return; }
+    if (const int page = results->pageAfter(doc.currentPage(), step); page >= 0) pages->setCurrentRow(page, QItemSelectionModel::ClearAndSelect);
+}
+
+// ---------------------------------------------------------------- pages ahead, printing
+void PreviewWindow::drawAhead()
+{
+    if (!worker) return;
+    QList<PdfWorker::Drawing> list;
+    const int now = doc.currentPage();
+    // this page if it is still a stand-in; then the way one reads, and one back
+    for (int i : {now, now + 1, now - 1, now + 2, now + 3}) {
+        PdfWorker::Drawing d;
+        if (doc.pictureReady(i) || !doc.drawnByFile(i, &d)) continue;
+        if (i != now && qint64(d.size.width()) * d.size.height() >= 6'000'000) continue;   // a poster would push this page out
+        list.append(d);
+    }
+    worker->draw(list);
+}
+
+void PreviewWindow::printDocument()
+{
+    if (!doc.pageCount() || asking) return;
+    canvas->commit();
+    if (!doc.mayPrint()) {
+        Alert::show(this, tr("“%1” can’t be printed.").arg(doc.title()), tr("Its author doesn’t allow printing."));
+        return;
+    }
+    constexpr double kMargin = 18;                 // what printers can't reach
+    PrintSource src;
+    src.title = doc.title();
+    src.folder = QFileInfo(doc.path()).absolutePath();
+    auto layout = std::make_shared<PrintLayout>();
+    src.layOut = [this, layout](const PrintLayout &l) { *layout = l; return doc.pageCount(); };
+    const bool asIs = doc.printsAsItIs();
+    src.draw = [this, layout, asIs](QPainter &p, int page) {
+        const QSizeF size = doc.pageSize(page);
+        const double m = doc.isPdf() ? 0 : kMargin;
+        const QSizeF room = layout->page - QSizeF(2 * m, 2 * m);
+        // a small picture keeps its own size (72 pixels to the inch), like everything else is made to fit
+        QSizeF fit = size.scaled(room, Qt::KeepAspectRatio);
+        if (!doc.isPdf() && size.width() < fit.width()) fit = size;
+        const QRectF at(QPointF((layout->page.width() - fit.width()) / 2, (layout->page.height() - fit.height()) / 2), fit);
+        const QTransform t = p.transform();
+        const QSize dots = QSizeF(fit.width() * t.m11() * p.device()->devicePixelRatio(), fit.height() * t.m22() * p.device()->devicePixelRatio()).toSize();
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        p.drawImage(at, asIs ? doc.smallPage(page, dots.expandedTo({1, 1})) : doc.flattenedPage(page));
+    };
+    if (asIs) src.original = [this](const QString &path, QString *error) { return doc.printable(path, error); };
+    asking = true;
+    connect(PrintSheet::open(src, this), &QDialog::finished, this, [this] { asking = false; });
 }
 
 // ---------------------------------------------------------------- chrome state
@@ -1042,6 +1229,7 @@ void PreviewWindow::applyTheme()
                             .arg(int(t::preview_capsuleHeight / 2))
                             .arg(th.label.name(QColor::HexArgb), th.accent.name(QColor::HexArgb));
     searchField->setStyleSheet(css);
+    resultBar->applyTheme();
     if (searchField->actions().isEmpty())
         searchField->addAction(QIcon(symbolPixmap(u"magnifyingglass"_s, th.secondaryLabel, 14, devicePixelRatioF())), QLineEdit::LeadingPosition);
     QPalette pal = palette();

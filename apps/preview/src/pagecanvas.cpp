@@ -427,6 +427,11 @@ void PageCanvas::paintEvent(QPaintEvent *event)
         for (const Document::Field &f : m_doc.fields(m_doc.currentPage()))
             if (!f.readOnly) p.fillRect(QRectF(f.rect.topLeft() * s, f.rect.size() * s), tint);
     }
+    if (!m_matches.isEmpty()) {   // like a marker: the ink under it stays readable
+        p.setCompositionMode(QPainter::CompositionMode_Multiply);
+        for (const QRectF &r : std::as_const(m_matches)) p.fillRect(QRectF(r.topLeft() * s, r.size() * s), qc(t::preview_match_light));
+        p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+    }
     p.save();
     p.scale(s, s);
     const auto &list = m_doc.annotations(m_doc.currentPage());

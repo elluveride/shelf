@@ -240,6 +240,111 @@ QString Document::pageText(int index) const
     return {};
 }
 
+PdfWorker *Document::makeWorker(QObject *parent) const
+{
+#ifdef SHELF_HAVE_POPPLER
+    if (m_pdf) return new PdfWorker(m_pdf->bytes, m_pdf->password, parent);
+#endif
+    Q_UNUSED(parent)
+    return nullptr;
+}
+
+bool Document::pictureReady(int index) const
+{
+    if (index < 0 || index >= pageCount()) return false;
+    const Page &p = m_now.pages.at(index);
+    return !p.image.isNull() || (m_lastDrawn == p.drawn && !m_last.isNull()) || m_pictures.contains(p.drawn);
+}
+
+bool Document::drawnByFile(int index, PdfWorker::Drawing *how) const
+{
+    if (!isPdf() || index < 0 || index >= pageCount()) return false;
+    const Page &p = m_now.pages.at(index);
+    if (!p.image.isNull() || p.pixels) return false;
+#ifdef SHELF_HAVE_POPPLER
+    for (auto it = m_pdf->originals.cbegin(); it != m_pdf->originals.cend(); ++it)
+        if (it.key().first == p.source) return false;     // filled in here: the file doesn't know
+#endif
+    *how = {p.drawn, p.source, p.rotation, p.size, kDpi};
+    return true;
+}
+
+void Document::keepPicture(quint64 name, const QImage &image)
+{
+    if (image.isNull() || m_pictures.contains(name)) return;
+    const auto &pages = m_now.pages;
+    if (std::none_of(pages.cbegin(), pages.cend(), [name](const Page &p) { return p.drawn == name; })) return;
+    m_pictures.insert(name, new QImage(image), std::max<qsizetype>(1, image.sizeInBytes() / 1024));
+}
+
+int Document::pageOfSource(int source) const
+{
+    if (source >= 0 && source < pageCount() && m_now.pages.at(source).source == source) return source;
+    for (int i = 0; i < pageCount(); ++i) if (m_now.pages.at(i).source == source) return i;
+    return -1;
+}
+
+QRectF Document::fromPoints(int index, const QRectF &points) const
+{
+    if (index < 0 || index >= pageCount()) return {};
+    const Page &page = m_now.pages.at(index);
+    if (page.pixels) return {};                    // cropped or resized: the file's places mean nothing here
+    QSizeF upright = page.size;
+    if (page.rotation % 180) upright.transpose();
+    QTransform turn;
+    turn.rotate(page.rotation);
+    turn = QImage::trueMatrix(turn, qRound(upright.width()), qRound(upright.height()));
+    constexpr double k = kDpi / 72;
+    return turn.mapRect(QRectF(points.topLeft() * k, points.size() * k));
+}
+
+// ---------------------------------------------------------------- printing
+bool Document::mayPrint() const
+{
+#ifdef SHELF_HAVE_POPPLER
+    if (m_pdf) return m_pdf->doc->okToPrint();
+#endif
+    return pageCount() > 0;
+}
+
+bool Document::printsAsItIs() const
+{
+    return isPdf() && std::none_of(m_now.pages.cbegin(), m_now.pages.cend(), [](const Page &p) { return p.pixels; }) && (cantSave().isEmpty());
+}
+
+bool Document::printable(const QString &path, QString *error)
+{
+    const auto fail = [error](const QString &why) { *error = why; return false; };
+#ifdef SHELF_HAVE_POPPLER
+    QByteArray bytes;
+    const QString before = m_reason;
+    const bool built = m_pdf && buildPdf(&bytes);
+    const QString why = std::exchange(m_reason, before);
+    if (!built) return fail(why);
+    const bool locked = m_pdf->doc->isEncrypted();   // a print service has no password to open it with
+    const QString first = locked ? path + u".locked"_s : path;
+    {
+        QFile f(first);
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) || !f.setPermissions(QFile::ReadOwner | QFile::WriteOwner)
+            || f.write(bytes) != bytes.size() || !f.flush()) return fail(f.errorString());
+    }
+    if (!locked) return true;
+    QProcess q;
+    q.setStandardOutputFile(QProcess::nullDevice());
+    q.start(u"qpdf"_s, {u"--password-file=-"_s, u"--decrypt"_s, first, path});
+    if (!q.waitForStarted()) { QFile::remove(first); return fail(tr("Printing a protected PDF needs the package “qpdf”.")); }
+    q.write(m_pdf->password);
+    q.write("\n");
+    q.closeWriteChannel();
+    const bool ok = q.waitForFinished(60000) && q.exitStatus() == QProcess::NormalExit && (q.exitCode() == 0 || q.exitCode() == 3);
+    QFile::remove(first);
+    return ok || fail(tr("The PDF’s protection couldn’t be taken off for the printer."));
+#else
+    Q_UNUSED(path)
+    return fail({});
+#endif
+}
+
 QImage &Document::materialize(Page &p)
 {
     if (p.image.isNull()) p.image = renderedPage(int(&p - m_now.pages.constData()));

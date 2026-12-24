@@ -60,9 +60,8 @@ function appMenu(app) {
     const finder = app === "Finder"
     const out = [
         { text: "About " + app, action: "about-app" },
-        { separator: true },
-        { text: "Settings…", shortcut: "⌘,", action: "key:ctrl+comma", icon: "gearshape" }
     ]
+    if (shelfApps.indexOf(app) < 0) out.push({ separator: true }, { text: "Settings…", shortcut: "⌘,", action: "key:ctrl+comma", icon: "gearshape" })
     if (finder) out.push({ separator: true }, { text: "Empty Trash…", shortcut: "⇧⌘⌫", action: "trash:empty", icon: "trash" })
     out.push({ separator: true },
              { text: "Services", submenu: true, services: true },
@@ -97,9 +96,7 @@ var generic = {
         { separator: true },
         { text: "Find", shortcut: "⌘F", action: "key:ctrl+f" },
         { separator: true },
-        { text: "Write with Jarvis…", shortcut: "⌥⌘J", action: "jarvis:write", icon: "sparkles" },
-        { separator: true },
-        { text: "Emoji & Symbols", shortcut: "fn E", disabled: true }
+        { text: "Write with Jarvis…", shortcut: "⌥⌘J", action: "jarvis:write", icon: "sparkles" }
     ],
     "View": [
         { text: "Show Sidebar", shortcut: "⌃⌘S", disabled: true },
@@ -217,11 +214,64 @@ var electron = {
 }
 var kinds = { firefox: browserMenus(true), chromium: browserMenus(false), electron: electron }
 
+// Shelf's own apps that have no menu bar of their own: only what each of them does (tools/tests/menus.test.mjs holds every
+// chord against the app's source). Finder's is the desktop's: its windows export theirs.
+const closeWindow = { text: "Close Window", shortcut: "⌘W", action: "close-window" }
+const windowMenu = [{ text: "Minimize", shortcut: "⌘M", action: "minimize" }, { text: "Zoom", action: "zoom" }]
+const textEdit = [
+    { text: "Undo", shortcut: "⌘Z", action: "key:ctrl+z" },
+    { text: "Redo", shortcut: "⇧⌘Z", action: "key:ctrl+shift+z" },
+    { separator: true },
+    { text: "Cut", shortcut: "⌘X", action: "key:ctrl+x" },
+    { text: "Copy", shortcut: "⌘C", action: "key:ctrl+c" },
+    { text: "Paste", shortcut: "⌘V", action: "key:ctrl+v" },
+    { text: "Select All", shortcut: "⌘A", action: "key:ctrl+a" }
+]
+const find = { text: "Find", shortcut: "⌘F", action: "key:ctrl+f" }
+var own = {
+    "Finder": {
+        "File": [{ text: "New Finder Window", shortcut: "⌘N", action: "open:~" }],
+        "Edit": generic["Edit"],
+        "Go": generic["Go"].filter((i) => i.separator || !i.disabled).filter((i, n, all) => !i.separator || (n + 1 < all.length && !all[n + 1].separator))
+    },
+    "Calculator": {
+        "File": [closeWindow],
+        "Edit": [{ text: "Copy", shortcut: "⌘C", action: "key:ctrl+c" }, { text: "Paste", shortcut: "⌘V", action: "key:ctrl+v" }],
+        "View": [{ text: "History", shortcut: "⌃⌘S", action: "key:ctrl+alt+s" }],
+        "Window": [windowMenu[0]]
+    },
+    "Activity Monitor": {
+        "File": [closeWindow],
+        "Edit": textEdit.concat([{ separator: true }, find]),
+        "View": [{ text: "Inspect Process", shortcut: "⌘I", action: "key:ctrl+i" }, { text: "Quit Process…", shortcut: "⌥⌘Q", action: "key:ctrl+alt+q" }],
+        "Window": windowMenu.concat([{ separator: true }, { text: "GPU History", shortcut: "⌘4", action: "key:ctrl+4" }])
+    },
+    "App Store": {
+        "File": [closeWindow],
+        "Edit": textEdit.concat([{ separator: true }, find]),
+        "Store": [{ text: "Reload Page", shortcut: "⌘R", action: "key:ctrl+r" }, { separator: true }, { text: "Back", shortcut: "⌘[", action: "key:alt+left" }],
+        "Window": windowMenu
+    },
+    "System Settings": {
+        "File": [closeWindow],
+        "Edit": textEdit,
+        "View": [{ text: "Back", shortcut: "⌘[", action: "key:alt+left" }, { text: "Forward", shortcut: "⌘]", action: "key:alt+right" },
+                 { separator: true }, { text: "Search", shortcut: "⌘F", action: "key:ctrl+f" }],
+        "Window": windowMenu
+    },
+    "Jarvis": {
+        "File": [{ text: "New Conversation", shortcut: "⌘N", action: "key:ctrl+n" }, { separator: true }, closeWindow],
+        "Edit": textEdit.concat([{ separator: true }, find]),
+        "Window": windowMenu
+    }
+}
+// without a Settings window of their own (Terminal and TextEdit have one)
+const shelfApps = Object.keys(own).concat(["Preview", "Archive Utility", "Screenshot", "Quick Look", "Setup Assistant"])
+
 // kind: WindowTracker.activeMenuKind ("" = generic)
 function titlesFor(app, kind) {
     if (kinds[kind]) return Object.keys(kinds[kind])
-    return app === "Finder" ? ["File", "Edit", "View", "Go", "Window", "Help"]
-                            : ["File", "Edit", "View", "Window", "Help"]
+    return own[app] ? Object.keys(own[app]) : ["File", "Edit", "View", "Window", "Help"]
 }
 
 // Appended to an app's own (DBusMenu) Edit menu: Write with Jarvis works on any app's selection (IDEA.md 7.3).
@@ -234,5 +284,5 @@ var jarvisEditItems = [
 function items(menu, app, user, recent, kind) {
     if (menu === "apple") return appleMenu(user, recent)
     if (menu === "app") return appMenu(app)
-    return (kinds[kind] || generic)[menu] || []
+    return (kinds[kind] || own[app] || generic)[menu] || []
 }

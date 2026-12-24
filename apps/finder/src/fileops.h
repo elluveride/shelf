@@ -49,6 +49,19 @@ public:
     static void noteRecent(const QUrl &url, const QString &appDesktopName = {});
     // Returns the destination URL ("" if the name is invalid, unchanged or taken).
     Q_INVOKABLE QString rename(const QString &url, const QString &newName);
+    // File > Rename Items: urls[i] becomes names[i], all of them or none; never over another file. "" or why not.
+    Q_INVOKABLE QString batchRename(const QStringList &urls, const QStringList &names);
+    Q_INVOKABLE QStringList batchNames(const QStringList &names, const QVariantList &folders, const QVariantMap &options) const;
+    // File > New Folder with Selection: the items move into a new folder beside them; returns its URL
+    Q_INVOKABLE QString newFolderWith(const QStringList &urls, const QString &dir);
+    // File > Make Alias: "x alias" beside each item; returns the new URLs
+    Q_INVOKABLE QStringList makeAlias(const QStringList &urls);
+    // File > Show Original: where an alias leads ("" = nowhere any more)
+    Q_INVOKABLE QString original(const QString &url) const;
+    // File > Delete Immediately, once the user has said yes: there is no way back
+    Q_INVOKABLE void deleteNow(const QStringList &urls);
+    // what several items take up together -> folderSizeReady(key, ...)
+    Q_INVOKABLE void sizeOfAll(const QStringList &urls, const QString &key);
     Q_INVOKABLE void trash(const QStringList &urls);
     Q_INVOKABLE void emptyTrash();
     // Creates the first free "untitled folder" in `dir`; returns its URL (the view selects it and starts a rename).
@@ -149,10 +162,11 @@ Q_SIGNALS:
 public:
     // One undoable command: what it did as (before, after) URL pairs.
     struct UndoOp {
-        enum Kind { Trash, Rename, Mkdir, Copy, Move };
+        enum Kind { Trash, Rename, Mkdir, Copy, Move, BatchRename };
         Kind kind;
         QString label;
         QList<QPair<QUrl, QUrl>> pairs;
+        QString madeFolder;   // New Folder with Selection: removed again once it is empty
         int pending = 0;   // jobs still running for this command
         QList<QPair<QString, QString>> replaced;   // what "Replace" put in the Trash: (where it was, where it is now)
     };

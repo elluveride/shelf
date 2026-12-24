@@ -29,6 +29,11 @@ Window {
         { kind: "category", name: "Clipboard", symbol: "doc.on.clipboard", key: "⌘4", cat: "clipboard" }]
     property string category: ""
     property int current: 0
+    // The selected file's preview, beside the results. Space opens it once the arrow keys have chosen a row (before that a
+    // space belongs to the query), Cmd+Y at any time; typing on closes it.
+    property bool walked: false
+    property bool previewOpen: false
+    readonly property var currentFile: { const r = results[current]; return r && r.kind === "file" ? r : null }
     readonly property string query: pill.text
     readonly property bool typed: query.trim() !== ""
     // Ask mode (IDEA.md 5.4): the Ask row, Tab or the menu bar's Jarvis button hand off to the agent and the panel
@@ -53,7 +58,7 @@ Window {
     property var pointerFrom: null
     readonly property var calc: Calc.evaluate(query)
     readonly property var conversion: calc === null ? Conv.convert(query) : null
-    onQueryChanged: FileSearch.search(off.includes("files") || asking ? "" : query)
+    onQueryChanged: { previewOpen = false; walked = false; FileSearch.search(off.includes("files") || asking ? "" : query) }
     // Settings > Spotlight > Search results: kinds the user switched off (apps, calculator, jarvis)
     readonly property var off: ShellSettings.spotlightDisabled
     readonly property var results: {
@@ -81,7 +86,7 @@ Window {
         // Baloo file hits answer an older query for a moment while typing: only show the ones for this text
         if ((category === "" || category === "files") && !off.includes("files") && FileSearch.query === query.trim())
             for (const f of FileSearch.results)
-                out.push({ kind: "file", name: f.name, url: f.url, folder: f.folder, isImage: f.isImage, detail: f.detail })
+                out.push({ kind: "file", name: f.name, url: f.url, folder: f.folder, isImage: f.isImage, detail: f.detail, where: f.where })
         if (category === "" && !off.includes("web"))
             out.push({ kind: "web", name: query.trim(), detail: qsTr("Search the Web") })
         if (category === "" && !off.includes("jarvis"))
@@ -111,8 +116,13 @@ Window {
     property bool shownChips: false
     property bool shownTyped: false
     onResultsChanged: takeResults()
+    property string takenFor: ""
     function takeResults() {
-        current = 0
+        // file results come a moment after the others: a row chosen meanwhile stays chosen
+        const key = category + "\n" + query, was = walked && key === takenFor ? shownResults[current] : null
+        const at = was ? results.findIndex((r) => r.kind === was.kind && r.name === was.name && r.url === was.url && r.id === was.id && r.appId === was.appId) : -1
+        takenFor = key
+        current = Math.max(0, at)
         if (results.length === 0) return
         shownChips = showChips
         shownTyped = typed
@@ -144,6 +154,8 @@ Window {
         scopesShown = false
         pill.text = ShellState.spotlightQuery
         category = ""
+        previewOpen = false
+        walked = false
         card.field.text = ""
         if (askMode === "card" || askMode === "capsule") card.field.forceActiveFocus()
         else pill.field.forceActiveFocus()
@@ -170,6 +182,9 @@ Window {
         LayerShell.setGlassTileOpacity(sp, 1, p.strength)
         // (a card growing over a panel that is still fading would make one tile of the two)
         if (p.strength > 0 && box.height > 0 && top.y + top.height < p.y) r.push(Qt.rect(p.x + box.x, p.y + box.y, box.width, box.height))
+        LayerShell.setGlassTileOpacity(sp, 2, preview.strength)
+        const pv = preview.rect
+        if (r.length === 2 && preview.strength > 0 && pv.height > 0) r.push(Qt.rect(preview.x + pv.x, preview.y + pv.y, pv.width, pv.height))
         LayerShell.setBlurRects(sp, r)
     }
     onWidthChanged: syncBlur()
@@ -217,7 +232,7 @@ Window {
         if (text === "") return
         clip.text = text; clip.selectAll(); clip.copy()
     }
-    function selectRow(i) { current = i; list.positionViewAtIndex(i, ListView.Contain) }
+    function selectRow(i) { current = i; walked = true; list.positionViewAtIndex(i, ListView.Contain) }
 
     function askJarvis(field) {
         if (!field.text.trim() || (Jarvis.busy && !card.hasSheet)) return   // (typed ahead: kept for when the answer is in)
@@ -262,8 +277,12 @@ Window {
             if (e.key === Qt.Key_Tab && sp.typed) {   // Tab on a query hands it to Jarvis
                 sp.askJarvis(pill.field)
                 e.accepted = true
+            } else if (sp.currentFile && ((cmd && e.key === Qt.Key_Y) || (e.key === Qt.Key_Space && !cmd && (sp.walked || sp.previewOpen)))) {
+                sp.previewOpen = !sp.previewOpen
+                e.accepted = true
             } else if (e.key === Qt.Key_Escape) {
-                if (pill.text) pill.text = ""
+                if (sp.previewOpen) sp.previewOpen = false
+                else if (pill.text) pill.text = ""
                 else if (sp.category) sp.category = ""
                 else ShellState.spotlightOpen = false
                 e.accepted = true
@@ -276,8 +295,8 @@ Window {
                 sp.selectRow(Actions.sectionStep(sp.results, sp.current, 1)); e.accepted = true
             } else if (cmd && e.key === Qt.Key_C && pill.field.selectedText === "") {
                 sp.copyResult(sp.results[sp.current]); e.accepted = true
-            } else if (e.key === Qt.Key_Up) { sp.current = Math.max(0, sp.current - 1); e.accepted = true }
-            else if (e.key === Qt.Key_Down) { sp.current = Math.min(sp.results.length - 1, sp.current + 1); e.accepted = true }
+            } else if (e.key === Qt.Key_Up) { sp.selectRow(Math.max(0, sp.current - 1)); e.accepted = true }
+            else if (e.key === Qt.Key_Down) { if (sp.results.length > 0) sp.selectRow(Math.min(sp.results.length - 1, sp.current + 1)); e.accepted = true }
             else if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && cmd
                      && sp.results[sp.current] && sp.results[sp.current].kind === "file") {   // Cmd+Return: Show in Finder
                 FileSearch.reveal(sp.results[sp.current].url)
@@ -349,6 +368,22 @@ Window {
         onCloseRequested: ShellState.spotlightOpen = false
         onAppRequested: { Jarvis.openInApp(); ShellState.spotlightOpen = false }
         onMicClicked: { ShellState.spotlightOpen = false; Jarvis.voicePress(); Jarvis.voiceRelease() }
+    }
+
+    FilePreviewPane {
+        id: preview
+        objectName: "filePreview"
+        z: -1
+        readonly property real room: sp.width - x - Tokens.spotlightPreviewScreenMargin
+        x: panel.x + panel.width + Tokens.spotlightPanelGap
+        y: panel.y
+        width: Math.round(Math.max(Tokens.spotlightPreviewMinWidth, Math.min(Tokens.spotlightPreviewWidth, room)))
+        row: sp.previewOpen && panel.wanted ? sp.currentFile : null
+        mapped: motion.shown
+        extraSoft: motion.soft
+        onRectChanged: sp.syncBlurLater()
+        onStrengthChanged: sp.syncBlurLater()
+        onOpenRequested: sp.activate(sp.current)
     }
 
     GrowPanel {
@@ -475,9 +510,29 @@ Window {
                         visible: r.twoLine
                         x: title.x
                         y: title.y + tfm.ascent + Tokens.spotlightSubtitleBaselineGap - sfm.ascent
-                        width: title.width
+                        id: subtitle
+                        width: r.modelData.where ? Math.min(implicitWidth, title.width) : title.width
                         elide: Text.ElideRight
-                        text: r.modelData.detail || ""
+                        text: (r.modelData.detail || "") + (r.modelData.where ? " \u00b7" : "")
+                        font: Tokens.title3StyleFont
+                        color: sp.ink2
+                    }
+                    SFSymbol {
+                        id: whereGlyph
+                        visible: where.visible
+                        x: subtitle.x + subtitle.width + Tokens.spotlightWhereGap
+                        anchors.verticalCenter: subtitle.verticalCenter
+                        name: "folder"; pointSize: Tokens.spotlightWhereGlyphSize
+                        color: sp.ink2
+                    }
+                    Text {   // the folder a file is in
+                        id: where
+                        visible: !!r.modelData.where
+                        x: whereGlyph.x + whereGlyph.width + Tokens.spotlightWhereGap
+                        y: subtitle.y
+                        width: Math.max(0, title.x + title.width - x)
+                        elide: Text.ElideMiddle
+                        text: r.modelData.where || ""
                         font: Tokens.title3StyleFont
                         color: sp.ink2
                     }
