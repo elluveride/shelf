@@ -1,4 +1,5 @@
 #include "apps.h"
+#include "glcontexts.h"
 #include "icons.h"
 #include <KWaylandExtras>
 #include <QEvent>
@@ -579,6 +580,7 @@ QProcessEnvironment AppsModel::launchEnvironment(const QProcessEnvironment &base
     QProcessEnvironment env = base;
     env.remove(QStringLiteral("XDG_ACTIVATION_TOKEN"));   // the shell's own (from its launcher) is long spent
     env.remove(QStringLiteral("DESKTOP_STARTUP_ID"));
+    GlContexts::cleanForApps(env);
     if (!token.isEmpty())
         env.insert(QStringLiteral("XDG_ACTIVATION_TOKEN"), token);
     return env;

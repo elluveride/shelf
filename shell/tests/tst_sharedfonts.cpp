@@ -196,6 +196,20 @@ private Q_SLOTS:
         FT_Done_FreeType(l);
     }
 
+    // run with SHELF_MEMORY_SAVERS=0 (shell-sharedfonts-off): every face is FreeType's own
+    void switchedOff()
+    {
+        if (m_fonts.isEmpty())
+            QSKIP("no San Francisco fonts here");
+        FT_Library l;
+        QCOMPARE(FT_Init_FreeType(&l), 0);
+        FT_Face f;
+        QCOMPARE(FT_New_Face(l, m_fonts.constFirst().toUtf8().constData(), 0, &f), 0);
+        QCOMPARE(bool(f->face_flags & FT_FACE_FLAG_EXTERNAL_STREAM), qgetenv("SHELF_MEMORY_SAVERS") != "0");
+        FT_Done_Face(f);
+        FT_Done_FreeType(l);
+    }
+
     void manyThreads()
     {
         if (m_fonts.isEmpty())

@@ -151,7 +151,10 @@ bool SharedFonts::dropGlyphNames(unsigned char *font, std::size_t size, int fd)
 extern "C" __attribute__((visibility("default"))) FT_Error FT_New_Face(FT_Library library, const char *path, FT_Long index, FT_Face *face)
 {
     static const auto original = reinterpret_cast<FT_Error (*)(FT_Library, const char *, FT_Long, FT_Face *)>(dlsym(RTLD_NEXT, "FT_New_Face"));
-    static const bool off = [] { const char *v = std::getenv("SHELF_SHARED_FONTS"); return v && *v == '0'; }();
+    static const bool off = [] {
+        const auto zero = [](const char *name) { const char *v = std::getenv(name); return v && *v == '0'; };
+        return zero("SHELF_SHARED_FONTS") || zero("SHELF_MEMORY_SAVERS");
+    }();
     if (auto font = library && path && face && !off ? mapFont(path) : nullptr) {
         auto *s = new FontStream;
         s->font = std::move(font);

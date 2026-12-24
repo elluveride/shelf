@@ -48,6 +48,7 @@ QtObject {
     function follow() {
         opacity = trackProgress
         zoom = scaleFrom + (1 - scaleFrom) * trackProgress
+        soft = Math.min(soft, 1 - trackProgress)   // taken up in the middle of closing: it sharpens again
     }
     readonly property bool shown: open || closeAnim.running || tracking
     readonly property bool settled: open && !openAnim.running && !waiting

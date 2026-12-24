@@ -6,7 +6,7 @@
 // panel was open. Shelf never looks a glyph up by name. So sharedfonts.cpp puts its own FT_New_Face in front of
 // FreeType's (the executable's symbol wins): one mapping of the file for all threads, in which the table of names is
 // empty. Outlines, metrics and tables stay what they were (tst_sharedfonts compares them); a file it doesn't
-// understand goes to FreeType's own FT_New_Face.
+// understand goes to FreeType's own FT_New_Face, and SHELF_SHARED_FONTS=0 (or SHELF_MEMORY_SAVERS=0) sends all of them there.
 namespace SharedFonts
 {
 // Empties the CFF string INDEX of an OpenType font that is mapped at `font` (private, writable, whole file `fd`), in place

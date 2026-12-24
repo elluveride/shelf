@@ -48,6 +48,10 @@ Item {
                 liveHeight = fullHeight
                 grow = 0
                 soft = Tokens.reduceMotion ? 0 : 1
+            } else if (liveHeight !== fullHeight && !(resize.running && resize.to === fullHeight)) {
+                // still fading out, and the new content's height came before `wanted` did
+                resize.to = fullHeight
+                resize.restart()
             }
             comeIn.restart()
         } else {
