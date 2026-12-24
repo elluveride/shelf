@@ -20,7 +20,7 @@ Column {
         }
         TipRow {
             label: qsTr("Use trackpad gesture to zoom")
-            reason: qsTr("KWin's zoom has no trackpad gesture.")
+            reason: qsTr("Shelf can't zoom with a trackpad gesture yet.")
             Switch { checked: false }
         }
         TipRow {

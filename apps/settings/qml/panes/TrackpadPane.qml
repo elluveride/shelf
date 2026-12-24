@@ -15,10 +15,18 @@ Column {
     readonly property bool usable: InputDevices.hasTouchpad
     Component.onCompleted: InputDevices.refresh()
 
+    Group {
+        visible: !pane.usable
+        SettingRow {
+            objectName: "noTrackpad"
+            label: InputDevices.available ? qsTr("No Trackpad") : qsTr("Trackpad settings can't be read right now.")
+            detail: InputDevices.available ? qsTr("No trackpad is connected. These settings work once there is one.") : ""
+        }
+    }
     DeviceArt { kind: "trackpad" }
     Segmented {
         segments: [{ value: "point", text: qsTr("Point & Click") }, { value: "scroll", text: qsTr("Scroll & Zoom") },
-                   { value: "gestures", text: qsTr("More Gestures"), reason: qsTr("KWin's own touchpad gestures (Overview, desktops) aren't configurable here yet.") }]
+                   { value: "gestures", text: qsTr("More Gestures"), reason: qsTr("The gestures for Mission Control and Spaces always work; they can't be changed here yet.") }]
         value: pane.tab
         onActivated: (v) => pane.tab = v
     }
@@ -78,7 +86,7 @@ Column {
         TipRow {
             label: qsTr("Smart zoom")
             detail: qsTr("Double-tap with two fingers")
-            reason: qsTr("KWin has no smart-zoom gesture.")
+            reason: qsTr("Shelf has no smart zoom gesture yet.")
             Switch { checked: false }
         }
     }

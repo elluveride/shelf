@@ -330,8 +330,9 @@ Window {
                 y: win.keysTop + modelData.r * win.pitch
                 readonly property string g: win.second ? modelData.g2 : modelData.g
                 objectName: "key " + g
-                glyph: g === "del" && !win.eng.canBackspace ? "AC" : g
-                label: g === "angle" ? (calc.degrees ? "Rad" : "Deg") : win.second ? modelData.t2 : g.length > 1 && !modelData.t && ["del", "neg"].indexOf(g) < 0 ? g : modelData.t
+                readonly property string says: win.second ? modelData.t2 : modelData.t
+                glyph: g === "del" && !win.eng.canBackspace ? "AC" : g === "clear" ? "C" : g
+                label: g === "angle" ? (calc.degrees ? "Rad" : "Deg") : says === "" && g.length > 1 && ["del", "neg", "clear"].indexOf(g) < 0 ? g : says
                 kind: modelData.k
                 span: modelData.w
                 usable: !win.programmer || !/^[0-9A-F]+$/.test(g) || (prog.base, prog.digitWorks(g))

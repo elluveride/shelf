@@ -10,7 +10,7 @@ C.Popup {
     required property var browser
     property string kind: "item"
     padding: 5
-    modal: false
+    modal: true; dim: false   // a click on an entry must not also press the row under the menu (its TapHandler hears every press)
     focus: true
     closePolicy: C.Popup.CloseOnEscape | C.Popup.CloseOnPressOutside
     enter: MenuEnter {}

@@ -15,7 +15,7 @@ Column {
     spacing: Tokens.settingsGroupGap
     Component.onCompleted: Users.refresh()
 
-    readonly property string adminReason: qsTr("Needs administrator rights through polkit, which Shelf's settings can't request yet. Use a terminal (useradd, passwd).")
+    readonly property string adminReason: qsTr("Needs administrator rights, which Settings can't ask for yet. In Terminal, use useradd or passwd.")
 
     // a picture cut to a circle (`clip` only cuts to the rectangle)
     component Round: Item {
@@ -100,7 +100,7 @@ Column {
     FileDialog {
         id: dialog
         title: qsTr("Choose a Picture")
-        nameFilters: [qsTr("Images (*.png *.jpg *.jpeg *.tif *.tiff *.webp *.bmp)")]
+        nameFilters: [qsTr("Images (*.png *.jpg *.jpeg *.tif *.tiff *.bmp)")]
         onAccepted: edit.picture = selectedFile
     }
 

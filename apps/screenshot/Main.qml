@@ -1,3 +1,4 @@
+import QtCore
 import QtQuick
 import QtQuick.Window
 import ShelfKit
@@ -18,7 +19,29 @@ Window {
     visible: false
     // An overlay layer surface: as a full-screen app window it got a Space of its own (Mission Control's full-screen
     // Spaces), so Cmd+Shift+5 slid every window away and captured the empty desktop. Offscreen (tests): full screen.
+    // The mode, the timer and the thumbnail are as they were left, like macOS. Not in tests, which have no ScreenshotSurface.
+    property var saved: null
+    Component {
+        id: savedOptions
+        Settings {
+            category: "Toolbar"
+            property string mode: "screen"
+            property int timer: 0
+            property bool thumbnail: true
+        }
+    }
+    onModeChanged: if (saved) saved.mode = mode
+    onTimerSecondsChanged: if (saved) saved.timer = timerSeconds
+    onShowThumbnailChanged: if (saved) saved.thumbnail = showThumbnail
+    function recall() {
+        const s = savedOptions.createObject(win)
+        selectMode(s.mode)
+        timerSeconds = [5, 10].indexOf(s.timer) >= 0 ? s.timer : 0
+        showThumbnail = s.thumbnail
+        saved = s
+    }
     Component.onCompleted: {
+        if (typeof ScreenshotSurface !== "undefined") recall()
         if (typeof ScreenshotSurface !== "undefined" && ScreenshotSurface.makeOverlay(win)) visible = true
         else showFullScreen()
     }

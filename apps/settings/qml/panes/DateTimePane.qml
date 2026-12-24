@@ -25,7 +25,7 @@ Column {
         }
         TipRow {
             label: qsTr("Set time and date automatically")
-            detail: pane.ntp === "" ? "" : pane.ntp === "yes" ? qsTr("On (systemd-timesyncd)") : qsTr("Off")
+            detail: pane.ntp === "" ? "" : pane.ntp === "yes" ? qsTr("On") : qsTr("Off")
             reason: qsTr("Turning network time on or off (timedatectl set-ntp) needs administrator rights.")
             Switch { checked: pane.ntp !== "no" }
         }

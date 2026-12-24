@@ -13,7 +13,10 @@
 #include <cmath>
 #include <cstdio>
 
+#include <KWindowEffects>
 #include <KWindowShadow>
+#include <QPainterPath>
+#include <QRegion>
 
 #include "providers.h"
 #include "windowshadow.h"
@@ -23,6 +26,35 @@ namespace t = shelf::tokens;
 
 namespace
 {
+
+// KWin blurs what is behind the sidebar while it lets a little of it through (Sidebar.qml); its left corners are round.
+class SidebarBlur : public QObject
+{
+    Q_OBJECT
+public:
+    explicit SidebarBlur(QWindow *w)
+        : QObject(w), m_window(w)
+    {
+        connect(w, SIGNAL(sidebarGlassChanged()), this, SLOT(update()));
+        connect(w, &QWindow::heightChanged, this, &SidebarBlur::update);
+        connect(w, &QWindow::visibleChanged, this, &SidebarBlur::update);
+        update();
+    }
+private Q_SLOTS:
+    void update()
+    {
+        if (!m_window->isVisible())
+            return;
+        const qreal r = shelf::tokens::windowRadius, width = m_window->property("sidebarWidth").toReal();
+        QPainterPath path;
+        path.addRoundedRect(QRectF(0, 0, width + 2 * r, m_window->height()), r, r);
+        const QRegion shape = QRegion(path.toFillPolygon().toPolygon()) & QRect(0, 0, qRound(width), m_window->height());
+        KWindowEffects::enableBlurBehind(m_window, m_window->property("sidebarGlass").toBool(), shape);
+    }
+
+private:
+    QWindow *m_window;
+};
 
 // One System Settings window per session, like macOS: a second launch hands its --pane to the running one.
 class SettingsService : public QObject
@@ -111,8 +143,10 @@ int main(int argc, char *argv[])
     if (engine.rootObjects().isEmpty())
         return 1;
     service->root = engine.rootObjects().constFirst();
-    if (auto *w = qobject_cast<QWindow *>(service->root))
+    if (auto *w = qobject_cast<QWindow *>(service->root)) {
         new ShelfWindowShadow::WindowShadow(w);
+        new SidebarBlur(w);
+    }
     const int rc = app.exec();
     if (touring && s_warnings > 0) {
         fprintf(stderr, "shelf-settings --tour: %d warning(s)\n", s_warnings);

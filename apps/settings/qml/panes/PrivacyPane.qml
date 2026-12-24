@@ -48,7 +48,7 @@ Column {
         visible: !Privacy.storeAvailable
         x: Tokens.settingsGroupPadding
         width: parent.width - 2 * x
-        text: qsTr("xdg-desktop-portal's permission store isn't running, so no app permissions can be shown.")
+        text: qsTr("App permissions can't be read right now.")
         font: Tokens.subheadlineStyleFont
         color: Tokens.labelSecondary
         wrapMode: Text.WordWrap

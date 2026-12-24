@@ -3,6 +3,8 @@
 # A client of the shelf-agent daemon (org.shelf.Agent1); it follows the shell's appearance like System Settings.
 find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 DBus)
 find_package(KF6WindowSystem REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(WEBP REQUIRED IMPORTED_TARGET libwebp libwebpdemux)   # attached pictures (src/picture.cpp)
 
 set(JARVIS_QML Main.qml Sidebar.qml Transcript.qml Composer.qml ChatItem.qml)
 set(JARVIS_QML_FILES)
@@ -24,7 +26,7 @@ qt_add_qml_module(shelfjarvis
 )
 target_include_directories(shelfjarvis PUBLIC src ${CMAKE_SOURCE_DIR}/apps/common ${CMAKE_SOURCE_DIR}/shell/backend
                            ${CMAKE_SOURCE_DIR}/shelfkit/src)
-target_link_libraries(shelfjarvis PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::DBus shelfkit)
+target_link_libraries(shelfjarvis PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::DBus shelfkit PRIVATE PkgConfig::WEBP)
 
 qt_add_executable(shelf-jarvis src/main.cpp)
 target_link_libraries(shelf-jarvis PRIVATE shelfjarvis shelfjarvisplugin KF6::WindowSystem)

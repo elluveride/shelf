@@ -100,7 +100,7 @@ Column {
             detail: Wifi.available || Wifi.loading
                     ? qsTr("Set up Wi-Fi to wirelessly connect your computer to the internet. Turn on Wi-Fi, then choose a network to join.")
                     : Wifi.serviceRunning ? qsTr("Wi-Fi is unavailable: this computer has no Wi-Fi hardware.")
-                                          : qsTr("Wi-Fi is unavailable: NetworkManager isn\u2019t running.")
+                                          : qsTr("Wi-Fi is unavailable: the network service (NetworkManager) isn\u2019t running.")
             Switch {
                 objectName: "wifiPower"
                 large: true

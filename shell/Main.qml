@@ -161,6 +161,11 @@ QtObject {
         delegate: Dock { required property string screenName; covered: shell.covered(screenName); screen: shell.screenNamed(screenName); downloads: shell.downloads }
     }
 
+    function dockOn(name) {
+        for (let i = 0; i < docks.count; ++i) { const d = docks.objectAt(i); if (d && d.screenName === name) return d }
+        return null
+    }
+
     // Dock Stacks (5.2): Downloads, live; its options come from its Dock menu
     property FolderStack downloads: FolderStack { stackId: "downloads"; path: "downloads" }
     // System Settings > Desktop & Dock edits the stack options in shell.conf too
@@ -186,7 +191,7 @@ QtObject {
     }
 
     property MenuPopup menuPopup: MenuPopup { screen: shell.popupScreen }
-    property Spotlight spotlight: Spotlight { screen: shell.popupScreen }
+    property Spotlight spotlight: Spotlight { screen: shell.popupScreen; dock: shell.dockOn(shell.popupScreen.name) }
     property ControlCenter controlCenter: ControlCenter { screen: shell.popupScreen }
     property Banners banners: Banners { screen: shell.mainScreen }
     property NotificationCenter notificationCenter: NotificationCenter { screen: shell.popupScreen; wallpaper: shell.wallpaper }

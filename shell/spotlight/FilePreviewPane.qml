@@ -9,10 +9,11 @@ GrowPanel {
     property var row: null                // the selected file row; null hides the pane, which keeps its content meanwhile
     readonly property alias info: file.info
     readonly property real inset: Tokens.spotlightPreviewPadding
+    property real room: Tokens.spotlightPanelMaxHeight   // free height below its top edge
     signal openRequested()
 
     wanted: row !== null
-    fullHeight: Tokens.spotlightPanelMaxHeight
+    fullHeight: Math.round(Math.min(Tokens.spotlightPanelMaxHeight, room))
 
     FilePreview { id: file; url: pane.row ? pane.row.url : "" }
     MouseArea { anchors.fill: parent; onDoubleClicked: pane.openRequested() }

@@ -8,12 +8,21 @@ import "SearchIndex.js" as SearchIndex
 // The account row scrolls with the list, and the list slides under the (translucent) search band like macOS.
 // Keys: Up/Down walk the panes (and open them, as macOS does), Cmd+F focuses the search field, Down/Return in the
 // field moves into the results, Escape clears it.
-Rectangle {
+Item {
     id: sidebar
     required property var window
-    color: Tokens.settingsSidebar
-    topLeftRadius: Tokens.windowRadius
-    bottomLeftRadius: Tokens.windowRadius
+    // a little of the desktop comes through at the edges, blurred by KWin (main.cpp asks for it); not in the background and not
+    // with Reduce transparency or Increase contrast
+    property bool glass: false
+    ShaderEffect {
+        anchors.fill: parent
+        readonly property size itemSize: Qt.size(width, height)
+        readonly property real radius: Tokens.windowRadius
+        readonly property real through: sidebar.glass ? Tokens.settingsSidebarThrough[Tokens.dark ? 1 : 0] : 0
+        readonly property real fade: Tokens.settingsSidebarThroughFade
+        readonly property color color: Tokens.settingsSidebar
+        fragmentShader: "qrc:/shelfkit/shaders/sidebarglass.frag.qsb"
+    }
     readonly property string selectedId: window.query !== "" && indexOf(chosen) >= 0 ? chosen
                                          : window.current ? (window.current.parent || window.current.id) : ""
     function open(id) { chosen = id; window.openPane(id) }
@@ -169,6 +178,7 @@ Rectangle {
     Rectangle {
         width: parent.width; height: sidebar.bandHeight + Tokens.settingsSearchBandFade
         topLeftRadius: Tokens.windowRadius
+        opacity: sidebar.glass ? Math.max(0, Math.min(1, (list.contentY - list.originY + list.topMargin) / Tokens.settingsSearchBandFade)) : 1   // nothing under it yet
         gradient: Gradient {
             GradientStop { position: 0; color: Tokens.settingsSearchBand }
             GradientStop { position: sidebar.bandHeight / (sidebar.bandHeight + Tokens.settingsSearchBandFade); color: Tokens.settingsSearchBand }
@@ -186,6 +196,7 @@ Rectangle {
         active: sidebar.window.active
         onCloseClicked: sidebar.window.close()
         onMinimizeClicked: sidebar.window.showMinimized()
+        onZoomClicked: sidebar.window.zoom()
     }
 
     Rectangle {

@@ -36,7 +36,7 @@ Column {
         SettingRow {
             label: qsTr("Schedule")
             enabled: NightShift.available
-            detail: NightShift.available ? "" : qsTr("KWin reports that these displays can't change color temperature.")
+            detail: NightShift.available ? "" : qsTr("These displays can't change color temperature.")
             PopupButton {
                 options: [{ value: "off", text: qsTr("Off") }, { value: "custom", text: qsTr("Custom") },
                           { value: "sunset", text: qsTr("Sunset to Sunrise") }, { value: "always", text: qsTr("Always On") }]
@@ -58,7 +58,7 @@ Column {
         }
         TipRow {
             label: qsTr("Turn on until tomorrow")
-            reason: qsTr("KWin's Night Light can't be switched on until a set time; use Always On and switch it off later.")
+            reason: qsTr("Night Shift can't be switched on until a set time; use Always On and switch it off later.")
             Switch { checked: false }
         }
         SettingRow {

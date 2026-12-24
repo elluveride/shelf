@@ -199,6 +199,17 @@ def reset():
                 shutil.copy2(a, b, follow_symlinks=False)
 
 
+def restore_mocks():
+    """The mocks live on between clicks: radios that a click has switched off go on again."""
+    addr = os.environ.get("NETMOCK_PRIVATE_SYSTEM_BUS")
+    if APP != "settings" or not addr or BARE:
+        return
+    assert "/run/dbus/" not in addr
+    for args in (["org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager", "WirelessEnabled"],
+                 ["org.bluez", "/org/bluez/hci0", "org.bluez.Adapter1", "Powered"]):
+        subprocess.run(["busctl", f"--address={addr}", "set-property", *args, "b", "true"], stderr=subprocess.DEVNULL)
+
+
 def press(app, c):
     x, y = app.at[0] + c["x"], app.at[1] + c["y"]
     kind = c["type"].split("<")[0]
@@ -285,11 +296,15 @@ def explore(page, path, known, depth):
     ui.quit_apps(*["shelf-finder", "shelf-preview", "shelf-jarvis", "shelf-calculator"])
     ui.shell("CloseAll")
     reset()
+    restore_mocks()
     rows.append(row)
     out.write(json.dumps(row) + "\n")
     out.flush()
     print(("     " if row["effects"] else "DEAD ") + page + " / " + " / ".join(p[2] or p[1] or p[0] for p in row["path"]) + "  ->  " + " | ".join(row["effects"])[:300], flush=True)
-    if depth < 3 and fresh:
+    # an entry of a menu leads nowhere further, and the panes behind the rows are pages of their own
+    entry = c is not None and "PopupItem" in c["type"]
+    paged = APP == "settings" and any(e.startswith("window org.shelf.settings") for e in row["effects"])
+    if depth < 3 and fresh and not entry and not paged:
         items = [k for k, v in fresh.items() if v["enabled"]]
         menu = [k for k in items if "Popup" in fresh[k]["type"] or "Menu" in fresh[k]["type"] or fresh[k]["type"] == "" or re.match(r"(Popup|Overlay)", fresh[k]["type"])]
         if len(menu) > MENU_LIMIT + 1:

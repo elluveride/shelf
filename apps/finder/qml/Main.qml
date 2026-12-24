@@ -205,7 +205,7 @@ QtObject {
                 sep,
                 Object.assign(it("Use Groups", "useGroups", "\u2303\u23180"), { checked: groupBy !== "" }),
                 { text: "Group By", enabled: has, children: [["", "None"]].concat(sortKeys).map(k => radio(k[1], "group:" + k[0], "", groupBy === k[0])) },
-                { text: "Sort By", enabled: has, children: sortKeys.map(k => radio(k[1], "sort:" + k[0], "", sortRole === k[0] && !b.placed)) },
+                { text: "Sort By", enabled: has, children: sortKeys.map(k => radio(k[1], "sort:" + k[0], "", has && sortRole === k[0] && !b.placed)) },
                 it(sel > 0 ? "Clean Up Selection" : "Clean Up", "cleanUp", "", has && b.placed),
                 { text: "Clean Up By", enabled: has && view === "icons" && b.writable && groupBy === "", children: sortKeys.map(k => it(k[1], "cleanUpBy:" + k[0])) },
                 sep,

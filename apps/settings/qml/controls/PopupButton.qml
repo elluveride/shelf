@@ -52,6 +52,7 @@ Item {
     B.Popup {
         id: menu
         padding: 5
+        modal: true; dim: false   // a click on an entry must not also press the row under the menu (its TapHandler hears every press)
         enter: MenuEnter {}
         property bool chosen: false
         readonly property MenuBlink blink: MenuBlink {}

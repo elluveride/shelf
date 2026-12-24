@@ -27,6 +27,7 @@ Window {
         { kind: "category", name: "Files", symbol: "folder", key: "⌘2", cat: "files" },
         { kind: "category", name: "Actions", symbol: "square.stack.3d.up", key: "⌘3", cat: "actions" },
         { kind: "category", name: "Clipboard", symbol: "doc.on.clipboard", key: "⌘4", cat: "clipboard" }]
+    property var dock: null   // the Dock of the same display
     property string category: ""
     property int current: 0
     // The selected file's preview, beside the results. Space opens it once the arrow keys have chosen a row (before that a
@@ -374,10 +375,13 @@ Window {
         id: preview
         objectName: "filePreview"
         z: -1
-        readonly property real room: sp.width - x - Tokens.spotlightPreviewScreenMargin
+        // inside what the Dock leaves free (it lies over the Dock's layer); on a very low screen it begins higher up
+        readonly property real roomX: sp.width - x - (sp.dock && sp.dock.edge === "right" ? sp.dock.zone : 0) - Tokens.spotlightPreviewScreenMargin
+        readonly property real floor: sp.height - (sp.dock && sp.dock.edge === "bottom" ? sp.dock.zone : 0) - Tokens.spotlightPreviewScreenMargin
+        room: Math.max(Tokens.spotlightPreviewMinHeight, floor - panel.y)
         x: panel.x + panel.width + Tokens.spotlightPanelGap
-        y: panel.y
-        width: Math.round(Math.max(Tokens.spotlightPreviewMinWidth, Math.min(Tokens.spotlightPreviewWidth, room)))
+        y: Math.round(Math.min(panel.y, floor - room))
+        width: Math.round(Math.max(Tokens.spotlightPreviewMinWidth, Math.min(Tokens.spotlightPreviewWidth, roomX)))
         row: sp.previewOpen && panel.wanted ? sp.currentFile : null
         mapped: motion.shown
         extraSoft: motion.soft

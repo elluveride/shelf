@@ -122,7 +122,7 @@ SetupPage {
     FileDialog {
         id: dialog
         title: qsTr("Choose a Picture")
-        nameFilters: [qsTr("Images (*.png *.jpg *.jpeg *.tif *.tiff *.webp *.bmp)")]
+        nameFilters: [qsTr("Images (*.png *.jpg *.jpeg *.tif *.tiff *.bmp)")]
         onAccepted: if (SetupAssistant.setUserPicture(selectedFile)) page.chosen = ""
     }
 }

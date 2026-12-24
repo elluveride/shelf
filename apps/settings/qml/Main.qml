@@ -18,6 +18,18 @@ Window {
     visible: true
     title: current ? current.title : qsTr("System Settings")
 
+    readonly property real sidebarWidth: Tokens.settingsSidebarWidth
+    readonly property bool sidebarGlass: active && !Tokens.reduceTransparency   // main.cpp keeps the blur behind it
+    // the green light: as tall as the screen allows, then back
+    property real heightBefore: 0
+    function zoom() {
+        const dock = ShellSettings.dockPosition === "bottom" && !ShellSettings.dockAutohide
+                   ? ShellSettings.dockSize + 2 * Tokens.dockPadding + Tokens.dockBottomMargin : 0
+        const tall = Math.floor(Screen.height - Tokens.menuBarHeight - dock)
+        if (heightBefore > 0 && height >= tall - 1) { height = heightBefore; heightBefore = 0 }
+        else if (height < tall) { heightBefore = height; height = tall }
+    }
+
     property string pane: ""
     property var history: []
     property int historyIndex: -1
@@ -140,11 +152,17 @@ Window {
         id: body
         anchors.fill: parent
         radius: Tokens.windowRadius
-        color: Tokens.settingsContent
+        color: "transparent"
+        Rectangle {
+            x: sidebar.width; width: parent.width - x; height: parent.height
+            topRightRadius: Tokens.windowRadius; bottomRightRadius: Tokens.windowRadius
+            color: Tokens.settingsContent
+        }
 
         Sidebar {
             id: sidebar
             window: win
+            glass: win.sidebarGlass
             width: Tokens.settingsSidebarWidth
             height: parent.height
         }

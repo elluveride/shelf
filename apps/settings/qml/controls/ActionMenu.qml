@@ -28,6 +28,7 @@ Item {
     B.Popup {
         id: menu
         objectName: "actionMenu"
+        modal: true; dim: false   // a click on an entry must not also press the row under the menu (its TapHandler hears every press)
         padding: 5
         enter: MenuEnter {}
         property bool chosen: false

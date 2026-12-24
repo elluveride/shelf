@@ -24,7 +24,7 @@ const left = [
 const scientific = basic.map((row, i) => left[i].map((k) => Object.assign({ k: 3 }, k)).concat(row))
 
 const programmer = [
-    [{ g: "and", k: 3, t: "AND" }, { g: "or", k: 3, t: "OR" }, { g: "D" }, { g: "E" }, { g: "F" }, { g: "del", k: 1 }, { g: "clear", k: 1, t: "C" }],
+    [{ g: "and", k: 3, t: "AND" }, { g: "or", k: 3, t: "OR" }, { g: "D" }, { g: "E" }, { g: "F" }, { g: "del", k: 1 }, { g: "clear", k: 1 }],
     [{ g: "nor", k: 3, t: "NOR" }, { g: "xor", k: 3, t: "XOR" }, { g: "A" }, { g: "B" }, { g: "C" }, { g: "rol", k: 3, t: "RoL" }, { g: "ror", k: 3, t: "RoR" }],
     [{ g: "shl1", k: 3, t: "&lt;&lt;" }, { g: "shr1", k: 3, t: "&gt;&gt;" }, { g: "7" }, { g: "8" }, { g: "9" }, { g: "twos", k: 3, t: "2\u2019s" }, { g: "ones", k: 3, t: "1\u2019s" }],
     [{ g: "shl", k: 3, t: "X&lt;&lt;Y" }, { g: "shr", k: 3, t: "X&gt;&gt;Y" }, { g: "4" }, { g: "5" }, { g: "6" }, { g: "/", k: 2 }, { g: "-", k: 2 }],

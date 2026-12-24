@@ -520,12 +520,12 @@ private Q_SLOTS:
         QCOMPARE(k.inputSourcesText(), u"U.S."_s);
 
         const QString rc = u"[kwin]\n_k_friendly_name=KWin\nExpose=Ctrl+F9,Ctrl+F9,Toggle Present Windows (Current desktop)\n"
-                           u"view_zoom_in=Meta++\\tMeta+=,Meta++\\tMeta+=,Zoom In\nShow Desktop=none,Meta+D,Peek at Desktop\n"
+                           u"view_zoom_in=Meta++\\tMeta+=,Meta++\\tMeta+=,Zoom In\nShow Desktop=none,Meta+D,Peek at Desktop\nMoveZoomDown=Meta+Down,none,MoveZoomDown\n"
                            u"[shelf-shell]\nspotlight=Meta+Space,Meta+Space,Spotlight (Search, or Ask)\n"
                            u"[services][org.kde.konsole.desktop]\n_launch=Ctrl+Alt+T\n"_s;
         const QVariantList sc = KeyboardBackend::parseShortcuts(rc);
         QCOMPARE(sc.size(), 4);
-        QCOMPARE(sc[0].toMap()[u"componentName"_s].toString(), u"KWin"_s);
+        QCOMPARE(sc[0].toMap()[u"componentName"_s].toString(), u"Windows and Spaces"_s);
         QCOMPARE(sc[0].toMap()[u"shortcut"_s].toString(), u"⌃F9"_s);
         QCOMPARE(sc[1].toMap()[u"shortcut"_s].toString(), u"⌘+"_s);
         QCOMPARE(sc[2].toMap()[u"description"_s].toString(), u"Spotlight (Search, or Ask)"_s);

@@ -17,6 +17,7 @@ Window {
         { id: "programmer", text: qsTr("Programmer"), key: "\u23183" }
     ]
 
+    Shortcut { sequences: ["Escape"]; onActivated: menu.close() }
     function openAt(item) {
         const p = item.mapToGlobal(item.width / 2, item.height)
         x = p.x - width / 2 + Tokens.menuPadding * 4

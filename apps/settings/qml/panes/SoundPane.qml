@@ -98,7 +98,7 @@ Column {
         SettingRow {
             visible: !Audio.available || pane.devices.length === 0
             enabled: false
-            label: !Audio.available ? qsTr("PipeWire (pactl) isn't answering, so devices can't be changed here.")
+            label: !Audio.available ? qsTr("The sound system isn't answering, so devices can't be changed here.")
                  : pane.inputTab ? qsTr("No input devices found") : qsTr("No output devices found")
         }
         Repeater {

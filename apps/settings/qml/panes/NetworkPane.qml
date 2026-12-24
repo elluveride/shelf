@@ -52,7 +52,7 @@ Column {
     Group {
         TipRow {
             label: qsTr("VPN")
-            reason: qsTr("VPNs are NetworkManager connections (nmcli, nm-connection-editor); Shelf doesn't list them yet.")
+            reason: qsTr("Shelf doesn't show VPN connections yet.")
             PopupButton { value: qsTr("Not Configured") }
         }
     }

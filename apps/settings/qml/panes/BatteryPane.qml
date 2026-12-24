@@ -20,10 +20,18 @@ Column {
     })
 
     Group {
+        visible: !SystemInfo.hasBattery
+        SettingRow {
+            objectName: "noBattery"
+            label: qsTr("No Battery")
+            detail: qsTr("This computer has no battery. It runs on the power outlet.")
+        }
+    }
+    Group {
         SettingRow {
             label: qsTr("Low Power Mode")
             enabled: Power.hasPowerProfiles
-            detail: Power.hasPowerProfiles ? "" : qsTr("Needs power-profiles-daemon (powerprofilesctl).")
+            detail: Power.hasPowerProfiles ? "" : qsTr("Needs the power-profiles-daemon package.")
             // power-profiles-daemon has no "only on battery" rule, so Shelf offers Never / Always
             PopupButton {
                 options: [{ value: false, text: qsTr("Never") }, { value: true, text: qsTr("Always") }]
@@ -33,6 +41,7 @@ Column {
         }
     }
     Group {
+        visible: SystemInfo.hasBattery
         SettingRow {
             label: qsTr("Battery Health")
             detail: Power.maximumCapacity >= 0 ? qsTr("Maximum capacity %1%").arg(Power.maximumCapacity) : ""
@@ -49,6 +58,7 @@ Column {
         }
     }
     Group {
+        visible: SystemInfo.hasBattery
         Column {
             width: parent.width
             padding: Tokens.settingsGroupPadding
@@ -61,7 +71,8 @@ Column {
                 }
             }
             Text {
-                text: pane.subtitle !== "" ? pane.subtitle : qsTr("No battery found")
+                visible: text !== ""
+                text: pane.subtitle
                 font: Tokens.bodyFont; color: Tokens.labelPrimary
             }
             Text {
@@ -73,7 +84,7 @@ Column {
         }
     }
     FooterButtons {
-        Tip { reason: qsTr("Wake for network access and the other battery options have no KDE equivalent."); PushButton { text: qsTr("Options…") } }
+        Tip { reason: qsTr("Shelf has no wake for network access or other battery options yet."); PushButton { text: qsTr("Options…") } }
         Tip { reason: qsTr("Shelf has no help book."); HelpButton {} }
     }
 }

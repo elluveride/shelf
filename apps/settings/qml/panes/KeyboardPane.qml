@@ -62,7 +62,7 @@ Column {
         TipRow {
             label: qsTr("Keyboard navigation")
             detail: qsTr("Use keyboard navigation to move focus between controls. Press the Tab key to move focus forward and Shift Tab to move focus backward.")
-            reason: qsTr("Tab always moves focus between controls in Qt and GTK apps; there is no switch to limit it.")
+            reason: qsTr("Tab always moves focus between controls in apps on Linux; there is no switch to limit it.")
             Switch { checked: true }
         }
         SettingRow {
