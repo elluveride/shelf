@@ -90,14 +90,6 @@ Column {
             Switch { checked: false }
         }
     }
-    Text {
-        visible: !pane.usable
-        x: Tokens.settingsGroupPadding
-        width: parent.width - 2 * x
-        text: qsTr("No trackpad is connected.")
-        font: Tokens.subheadlineStyleFont
-        color: Tokens.labelSecondary
-    }
     Row {
         anchors.right: parent.right
         PushButton { text: qsTr("Set Up Bluetooth Trackpad…"); onClicked: pane.navigate("bluetooth") }
