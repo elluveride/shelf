@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+"""shelf-record: days Shelf was used, how long, and what crashed (the 1.0 bar: 14 days in a row without a crash).
+
+  shelf-record            the record as text
+  shelf-record --json     the same for System Settings > General > About
+  shelf-record --rescan   forget the kept record and read the whole journal again
+
+It reads this computer's own system journal, when you ask, and nothing runs in between. Kept in
+~/.local/share/shelf/record.json, because the journal throws old entries away: when a session started and how long it was
+open, and for a crash the time, the program and the signal. No window titles, file names, log texts or memory contents,
+and nothing is sent anywhere.
+
+What counts:
+  a session   the time KWin ran in a Shelf login (test copies in nested sessions don't count; time asleep doesn't either)
+  a day       at least 10 minutes of Shelf on it
+  a crash     Shelf's shell, another Shelf program, or KWin ended by itself. A program that KWin's crash took along, or that
+              tried again a moment later, is the same crash. Development builds outside /usr don't count.
+  in a row    calendar days, each of them used, none with a crash and none with another desktop; today may still come
+The computer going off without shutting down is listed on its own: the journal can't tell a freeze from a pulled plug.
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+GOAL, DAY_S, SAME_S, HUNG_S = 14, 600, 60, 600
+VERSION = 1
+KWIN, SHELL, PLASMA = "plasma-kwin_wayland.service", "shelf-shell.service", "plasma-plasmashell.service"
+# systemd's catalog ids (sd-messages.h)
+STARTED, STOPPED, STOPPING = "39f53479d3a045ac8e11786248231fbf", "9d1aaa27d60140bd96365438aad20286", "de5b426a63be47a7b6ac3eaac82e2f6f"
+EXITED, DUMP = "98e322203f7a4ed290d09fe03c09fe15", "fc2e22bc6ee647b6b90729ab34a250b1"
+SLEEP, WAKE = "6bbd95ee977941e497c48be27c254128", "8811e6df2a8e40f58a94cea26f8ebf14"
+LOGIN = "8d45620c1a4348dbb17410da57c60c66"
+FIELDS = ("MESSAGE", "MESSAGE_ID", "USER_UNIT", "EXIT_CODE", "EXIT_STATUS", "COREDUMP_EXE", "COREDUMP_CGROUP",
+          "COREDUMP_SIGNAL_NAME", "COREDUMP_SIGNAL", "USER_ID", "_UID", "_PID", "_COMM")
+NAMES = {"shelf-shell": "Shelf (menu bar, Dock, Spotlight)", "kwin_wayland": "KWin (windows)", "shelf-finder": "Finder",
+         "shelf-settings": "System Settings", "shelf-agent": "Jarvis", "shelf-jarvis": "Jarvis app", "shelf-terminal": "Terminal",
+         "shelf-preview": "Preview", "shelf-textedit": "TextEdit", "shelf-quicklook": "Quick Look", "shelf-calculator": "Calculator",
+         "shelf-appstore": "App Store", "shelf-activity-monitor": "Activity Monitor", "shelf-archive-utility": "Archive Utility",
+         "shelf-screenshot": "Screenshot", "shelf-polkit-agent": "Password alert", "shelf-net-agent": "Network alerts",
+         "shelf-portal": "Open and Save panels", "xdg-desktop-portal-shelf": "Open and Save panels"}
+# the units of a Shelf login a program of Shelf's can run in; anything else is a test (nested sessions, dev builds)
+OWN_UNIT = re.compile(r"^(shelf-(shell|agent|polkit-agent|net-agent)\.service|xdg-desktop-portal-shelf(-relay)?\.service|"
+                      r"plasma-kwin_wayland\.service|app-shelf-.*\.(scope|service)|app-org\.shelf\..*|dbus-.*org\.shelf\..*|run-.*\.(scope|service))$")
+
+
+def journal(*match, since=None, grep=None):
+    """Entries of the system journal as dicts, oldest first, with t (epoch s), mono (s since boot) and boot added."""
+    cmd = ["journalctl", "--no-pager", "-q", "-o", "json", "--output-fields=" + ",".join(FIELDS)]
+    if since:
+        cmd.append(f"--since=@{int(since)}")
+    if grep:
+        cmd.append("--grep=" + grep)
+    out = []
+    p = subprocess.Popen([*cmd, *match], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace")
+    for line in p.stdout:
+        try:
+            e = json.loads(line)
+            out.append({**e, "t": int(e["__REALTIME_TIMESTAMP"]) / 1e6, "mono": int(e["__MONOTONIC_TIMESTAMP"]) / 1e6, "boot": e["_BOOT_ID"]})
+        except (ValueError, KeyError):
+            pass
+    p.wait()
+    return out
+
+
+def started(e, unit):
+    """The unit really started: one that its conditions skipped is logged with the same id."""
+    return e.get("USER_UNIT") == unit and e.get("MESSAGE_ID") == STARTED and "unmet condition" not in text(e, "MESSAGE")
+
+
+def last_entry(boot):
+    p = subprocess.run(["journalctl", "--no-pager", "-q", "-o", "json", "--output-fields=_PID", "-n1", "-b", boot], capture_output=True, text=True)
+    try:
+        e = json.loads(p.stdout.splitlines()[-1])
+        return int(e["__REALTIME_TIMESTAMP"]) / 1e6, int(e["__MONOTONIC_TIMESTAMP"]) / 1e6
+    except (IndexError, ValueError, KeyError):
+        return None
+
+
+def text(e, key):
+    v = e.get(key)
+    return bytes(v).decode(errors="replace") if isinstance(v, list) and all(isinstance(b, int) for b in v) else str(v or "")
+
+
+def sessions(events, ends, this_boot, now):
+    """Every Shelf login: from KWin's start to its stop, or to the last sign of life of that boot."""
+    out, kwin = [], {}
+    for e in events:
+        unit, mid, boot = e.get("USER_UNIT"), e.get("MESSAGE_ID"), e["boot"]
+        if started(e, KWIN):
+            kwin[boot] = {"boot": boot[:12], "mono": round(e["mono"]), "start": e["t"], "shelf": False}
+        elif started(e, SHELL) and boot in kwin and not kwin[boot]["shelf"]:
+            kwin[boot]["shelf"] = True
+            out.append(kwin[boot])
+        elif unit == KWIN and mid == STOPPED and boot in kwin:
+            s = kwin.pop(boot)
+            s.update(end=e["t"], seconds=round(e["mono"] - s["mono"]), how="logout")
+    for boot, s in kwin.items():
+        t, mono = now if boot == this_boot else ends(boot) or (s["start"], s["mono"])
+        s.update(end=t, seconds=max(0, round(mono - s["mono"])), how="open" if boot == this_boot else "off")
+    for s in out:
+        s.pop("shelf")
+    return out
+
+
+def incidents(events, dumps, gpu, shelf):
+    """What ended by itself in one of the Shelf logins. One crash per minute: the rest is what it took along."""
+    def inside(e):
+        return any(s["boot"] == e["boot"][:12] and s["mono"] - 5 <= e["mono"] <= s["mono"] + s["seconds"] + SAME_S for s in shelf)
+    found, stopping, kwins = [], {}, set()
+    for e in events:
+        unit, mid = e.get("USER_UNIT") or "", e.get("MESSAGE_ID")
+        if e.get("_COMM") == "kwin_wayland":
+            kwins.add((e["boot"], e.get("_PID")))
+        if mid == STOPPING and unit in (KWIN, SHELL):
+            stopping[unit, e["boot"]] = e["mono"]
+        elif mid == EXITED and OWN_UNIT.match(unit) and unit.endswith(".service") and unit != KWIN and unit.startswith(("shelf-", "xdg-desktop-portal-shelf")):
+            # going down with the login isn't a crash; a failed start-up check (exit 3 of the agents) hands over on purpose
+            ended = any(m <= e["mono"] <= m + 15 for (u, b), m in stopping.items() if b == e["boot"] and u in (unit, KWIN))
+            code, status = str(e.get("EXIT_CODE") or ""), str(e.get("EXIT_STATUS") or "")
+            if not ended and (code, status) not in (("exited", "0"), ("exited", "3"), ("killed", "15"), ("killed", "TERM")):
+                found.append((e, unit.removesuffix(".service"), f"exit code {status}" if code == "exited" else f"signal {status}"))
+        elif unit == "" and "KWIN_RESTART_COUNT=" in text(e, "MESSAGE"):
+            found.append((e, "kwin_wayland", "restarted"))
+    for e in dumps:
+        exe = text(e, "COREDUMP_EXE").removesuffix(" (deleted)")
+        name, unit = os.path.basename(exe), text(e, "COREDUMP_CGROUP").rsplit("/", 1)[-1]
+        if exe.startswith("/usr/") and OWN_UNIT.match(unit) and (name.startswith("shelf-") or name in NAMES):
+            found.append((e, name, text(e, "COREDUMP_SIGNAL_NAME") or f"signal {e.get('COREDUMP_SIGNAL')}"))
+    for e in gpu:
+        m = re.search(r"kwin_wayland\[(\d+)\]", text(e, "MESSAGE"))
+        if m and (e["boot"], m[1]) in kwins:
+            found.append((e, "kwin_wayland", "graphics driver reset"))
+    out = []
+    # KWin first: whatever goes down while it hangs or restarts went because of it
+    for e, name, why in sorted((f for f in found if inside(f[0])), key=lambda f: (f[1] != "kwin_wayland", f[0]["boot"], f[0]["mono"])):
+        kwin = name == "kwin_wayland"
+        for i in out:
+            theirs = i["program"] == "kwin_wayland"
+            # a KWin whose graphics channel was killed can hang for minutes before it is restarted
+            wait = HUNG_S if kwin and i["why"] == "graphics driver reset" else SAME_S
+            if i["boot"] == e["boot"][:12] and i["mono"] - (0 if kwin or not theirs else 5) <= e["mono"] <= i["last"] + wait:
+                i["last"] = max(i["last"], round(e["mono"]))
+                if i["program"] == name and i["why"].startswith(("exit code", "restarted")):
+                    i["why"] = why   # the signal says more
+                break
+        else:
+            out.append({"boot": e["boot"][:12], "mono": round(e["mono"]), "last": round(e["mono"]), "time": e["t"], "program": name, "why": why})
+    return sorted(out, key=lambda i: i["time"])
+
+
+def others(events, logins, shelf):
+    """Dates with another desktop: Plasma's own shell, or a graphical login that never became a Shelf one."""
+    days = {day(e["t"]) for e in events if started(e, PLASMA)}
+    for e in logins:
+        if re.search(r"class 'user' and type '(wayland|x11)'", text(e, "MESSAGE")):
+            if not any(s["boot"] == e["boot"][:12] and -5 <= s["mono"] - e["mono"] <= 120 for s in shelf):
+                days.add(day(e["t"]))
+    return days
+
+
+def day(t):
+    return dt.datetime.fromtimestamp(t).date().isoformat()
+
+
+def per_day(all_sessions):
+    """seconds of Shelf on each date. A clock that was wrong at login (set later) is put right from the end of the session."""
+    days = {}
+    for s in all_sessions:
+        left, end = s["seconds"], s["end"]
+        start = s["start"] if not s.get("clock") else end - left
+        # time asleep is in end - start but not in seconds: spread what was used over the dates in between
+        share = left / max(1, end - start)
+        t = start
+        while t < end:
+            midnight = dt.datetime.combine(dt.datetime.fromtimestamp(t).date() + dt.timedelta(days=1), dt.time()).timestamp()
+            step = min(end, midnight) - t
+            days[day(t)] = days.get(day(t), 0) + step * min(1, share)
+            t += max(step, 1)
+    return days
+
+
+def gather(old, now, uid):
+    since = max(0, old.get("scanned", 0) - 86400) if old else 0
+    boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip().replace("-", "")
+    # sessions still open at the last look are read again from their start
+    for s in old.get("sessions", []):
+        if s["how"] == "open":
+            since = min(since, s["start"] - 60)
+    life = journal(f"USER_UNIT={KWIN}", f"USER_UNIT={SHELL}", f"USER_UNIT={PLASMA}", "+", f"MESSAGE_ID={EXITED}", "+", "_COMM=kwin_wayland", f"_SYSTEMD_USER_UNIT={KWIN}", since=since)
+    mine = [e for e in life if e.get("_UID") == str(uid)]
+    shelf = sessions(mine, last_entry, boot, now)
+    sleeps = journal(f"MESSAGE_ID={SLEEP}", "+", f"MESSAGE_ID={WAKE}", since=since)
+    asleep = {e["boot"][:12] for e in sleeps}
+    for s in shelf:   # KWin keeps running, the wall clock jumped: set after the login, not a sleep
+        if s["boot"] not in asleep and abs((s["end"] - s["start"]) - s["seconds"]) > 300:
+            s["clock"] = True
+    dumps = journal(f"MESSAGE_ID={DUMP}", since=since)
+    gpu = journal("_TRANSPORT=kernel", since=since, grep=r"kwin_wayland\[[0-9]+\]: channel [0-9]+ killed")
+    logins = [e for e in journal(f"MESSAGE_ID={LOGIN}", since=since) if e.get("USER_ID") == os.environ.get("USER", "")]
+    return {"sessions": shelf, "incidents": incidents(mine, dumps, gpu, shelf), "others": sorted(others(mine, logins, shelf)),
+            "sleeps": [{"boot": e["boot"][:12], "mono": round(e["mono"]), "time": e["t"], "woke": e["MESSAGE_ID"] == WAKE} for e in sleeps],
+            "from": min([e["t"] for e in life], default=now[0])}
+
+
+def merge(old, new, now):
+    """What was read now replaces what was kept about the same sessions; what the journal no longer has stays."""
+    if not old:
+        return {**new, "version": VERSION, "scanned": now[0]}
+    out = {"version": VERSION, "scanned": now[0], "from": min(old.get("from", now[0]), new["from"]),
+           "others": sorted(set(old.get("others", [])) | set(new["others"]))}
+    for key in ("sessions", "incidents", "sleeps"):
+        rows = {(r["boot"], r["mono"]): r for r in old.get(key, [])}
+        rows.update({(r["boot"], r["mono"]): r for r in new[key]})
+        out[key] = sorted(rows.values(), key=lambda r: (r.get("start") or r.get("time"), r["mono"]))
+    for s in out["sessions"]:   # open at the last look, and gone from the journal since
+        if s["how"] == "open" and not any((s["boot"], s["mono"]) == (n["boot"], n["mono"]) for n in new["sessions"]):
+            s["how"] = "off"
+    return out
+
+
+def summary(rec, today):
+    used = per_day(rec["sessions"])
+    bad = {}
+    for i in rec["incidents"]:
+        bad.setdefault(day(i["time"]), []).append(i)
+    other = set(rec["others"])
+    good = lambda d: used.get(d, 0) >= DAY_S and d not in bad and d not in other  # noqa: E731
+    iso = today.isoformat()
+    streak, d = 0, today
+    if iso not in bad and iso not in other and used.get(iso, 0) < DAY_S:
+        d -= dt.timedelta(days=1)   # today may still come
+    while good(d.isoformat()):
+        streak += 1
+        d -= dt.timedelta(days=1)
+    off = [s for s in rec["sessions"] if s["how"] == "off"]
+    tried = [s for s in rec["sleeps"] if not s["woke"]]
+    last_bad = max(bad, default="")
+    first = min(used, default=iso)
+    span = (today - dt.date.fromisoformat(min(first, last_bad or first))).days + 1
+    dates = [(today - dt.timedelta(days=n)).isoformat() for n in range(min(span, 60))]
+    return {"goal": GOAL, "streak": streak, "reached": streak >= GOAL,
+            "daysUsed": sum(s >= DAY_S for s in used.values()), "daysSinceCrash": sum(s >= DAY_S and x > last_bad for x, s in used.items()),
+            "seconds": round(sum(s["seconds"] for s in rec["sessions"])), "from": day(rec["from"]),
+            "days": [{"date": x, "seconds": round(used.get(x, 0)), "crashes": len(bad.get(x, [])), "otherDesktop": x in other,
+                      "wentOff": sum(day(s["end"]) == x for s in off)} for x in dates],
+            "crashes": [{"time": round(i["time"]), "program": i["program"], "name": NAMES.get(i["program"], i["program"]), "why": i["why"]}
+                        for i in reversed(rec["incidents"])],
+            "wentOff": [round(s["end"]) for s in reversed(off)],
+            "sleeps": len(tried), "woke": sum(any(w["woke"] and w["boot"] == s["boot"] and w["mono"] >= s["mono"] for w in rec["sleeps"]) for s in tried)}
+
+
+def hours(s):
+    return f"{s // 3600} h {s % 3600 // 60:02d} min" if s >= 3600 else f"{s // 60} min"
+
+
+def show(s):
+    print(f"{s['streak']} of {s['goal']} days in a row without a crash." + ("  That is the bar for 1.0." if s["reached"] else ""))
+    print(f"Used on {s['daysUsed']} days for {hours(s['seconds'])} since {s['from']}; {s['daysSinceCrash']} of those days since the last crash.\n")
+    for d in s["days"]:
+        note = [f"{d['crashes']} crash{'es' if d['crashes'] != 1 else ''}"] if d["crashes"] else []
+        note += ["another desktop too"] if d["otherDesktop"] else []
+        note += ["went off without shutting down"] if d["wentOff"] else []
+        print(f"  {d['date']}  {hours(d['seconds']) if d['seconds'] else '-':>12}  {', '.join(note)}".rstrip())
+    when = lambda t: dt.datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M")  # noqa: E731
+    if s["crashes"]:
+        print("\nCrashes")
+        for c in s["crashes"]:
+            print(f"  {when(c['time'])}  {c['name']}: {c['why']}")
+    if s["wentOff"]:
+        print("\nThe computer went off without shutting down (a freeze, or the power; not counted as a crash)")
+        for t in s["wentOff"]:
+            print(f"  {when(t)}")
+    if s["sleeps"]:
+        print(f"\nSleep: tried {s['sleeps']} times, woke up {s['woke']} times.")
+    print("\nFrom this computer's journal. Nothing is sent anywhere.")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--rescan", action="store_true")
+    a = ap.parse_args()
+    path = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "shelf/record.json"
+    old = {}
+    try:
+        old = json.loads(path.read_text())
+        if a.rescan or old.get("version") != VERSION:
+            old = {}
+    except (OSError, ValueError):
+        pass
+    import time
+    now = (time.time(), time.clock_gettime(time.CLOCK_MONOTONIC))
+    try:
+        rec = merge(old, gather(old, now, os.getuid()), now)
+    except FileNotFoundError:
+        print("shelf-record: journalctl is missing", file=sys.stderr)
+        return 1
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", dir=path.parent, prefix=".record-", delete=False) as f:
+            json.dump(rec, f, indent=1)
+        os.chmod(f.name, 0o600)
+        os.replace(f.name, path)
+    except OSError as e:   # a full disk: the answer is still right
+        print(f"shelf-record: couldn't keep the record: {e}", file=sys.stderr)
+    s = summary(rec, dt.date.fromtimestamp(now[0]))
+    print(json.dumps(s)) if a.json else show(s)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

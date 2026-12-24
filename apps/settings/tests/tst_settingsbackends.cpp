@@ -772,6 +772,24 @@ private Q_SLOTS:
         QCOMPARE(boot.at(1).toMap().value(u"name"_s).toString(), u"rEFInd"_s);
         QVERIFY(boot.at(1).toMap().value(u"current"_s).toBool() && !boot.at(0).toMap().value(u"current"_s).toBool());
     }
+
+    void usageRecord()
+    {
+        FakeRunner r;
+        UsageRecord u(&r, nullptr);
+        QVERIFY(!u.available());
+        u.refresh();
+        QVERIFY(r.calls.isEmpty());
+        r.programs = {u"shelf-record"_s};
+        r.answers[u"shelf-record --json"_s] = {0, u"{\"streak\": 3, \"goal\": 14}"_s};
+        u.refresh();
+        QCOMPARE(u.summary().value(u"streak"_s).toInt(), 3);
+        QVERIFY(!u.failed());
+        r.answers[u"shelf-record --json"_s] = {1, QString()};
+        u.refresh();
+        QVERIFY(u.failed());
+        QCOMPARE(u.summary().value(u"streak"_s).toInt(), 3);   // the last answer stays
+    }
 };
 
 QTEST_GUILESS_MAIN(TestSettingsBackends)

@@ -116,6 +116,33 @@ private:
     QString m_problem;
 };
 
+// General > About: how many days in a row Shelf ran without a crash. tools/shelf-record reads the journal when the pane is
+// opened; nothing of it runs or is kept in memory otherwise.
+class UsageRecord : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+    Q_PROPERTY(bool available READ available CONSTANT)
+    Q_PROPERTY(QVariantMap summary READ summary NOTIFY changed)   // shelf-record --json, empty until it has answered
+    Q_PROPERTY(bool failed READ failed NOTIFY changed)
+public:
+    explicit UsageRecord(QObject *parent = nullptr);
+    UsageRecord(CommandRunner *runner, QObject *parent);
+    bool available() const;
+    QVariantMap summary() const { return m_summary; }
+    bool failed() const { return m_failed; }
+    Q_INVOKABLE void refresh();
+
+Q_SIGNALS:
+    void changed();
+
+private:
+    CommandRunner *m_runner;
+    QVariantMap m_summary;
+    bool m_failed = false;
+};
+
 // Printers & Scanners: CUPS queues through lpstat; the default printer is the user's own choice (lpoptions).
 class Printers : public QObject
 {

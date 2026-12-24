@@ -235,6 +235,24 @@ void AppTheme::setEnabled(bool on)
     });
 }
 
+// ---------------------------------------------------------------- About > Shelf without a crash
+UsageRecord::UsageRecord(QObject *parent) : UsageRecord(CommandRunner::system(), parent) {}
+UsageRecord::UsageRecord(CommandRunner *runner, QObject *parent) : QObject(parent), m_runner(runner) {}
+bool UsageRecord::available() const { return m_runner->hasProgram(u"shelf-record"_s); }
+
+void UsageRecord::refresh()
+{
+    if (!available())
+        return;
+    m_runner->run(u"shelf-record"_s, {u"--json"_s}, 60000, this, [this](int code, const QString &out) {
+        const QVariantMap got = code == 0 ? QJsonDocument::fromJson(out.toUtf8()).object().toVariantMap() : QVariantMap();
+        m_failed = !got.contains(u"streak"_s);
+        if (!m_failed)
+            m_summary = got;
+        Q_EMIT changed();
+    });
+}
+
 // ---------------------------------------------------------------- Printers
 Printers::Printers(QObject *parent) : Printers(CommandRunner::system(), parent) {}
 Printers::Printers(CommandRunner *runner, QObject *parent) : QObject(parent), m_runner(runner) {}

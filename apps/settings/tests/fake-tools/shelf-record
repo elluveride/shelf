@@ -1,0 +1,2 @@
+#!/bin/sh
+echo '{"goal": 14, "streak": 5, "reached": false, "daysUsed": 9, "daysSinceCrash": 5, "seconds": 310000, "from": "2026-12-08", "days": [], "crashes": [{"time": 1797479926, "program": "shelf-finder", "name": "Finder", "why": "SIGSEGV"}], "wentOff": [1798087456], "sleeps": 0, "woke": 0}'
