@@ -3,6 +3,7 @@
 // short histories the summary graphs draw. Nothing here is estimated: a value that cannot be read is absent.
 #pragma once
 
+#include "gpumemory.h"
 #include "proc_metrics.h"
 
 #include <QElapsedTimer>
@@ -44,13 +45,14 @@ struct SystemSnapshot {
     bool netAvailable = false;
     IoCounters net;                         // all interfaces except loopback since boot
     std::optional<IoRates> netRate;
+    std::optional<GpuMemory::Reading> gpuMemory;
 };
 
 class Sampler : public QObject
 {
     Q_OBJECT
 public:
-    enum class Series { CpuSystem, CpuUser, MemoryPressure, DiskRead, DiskWrite, NetIn, NetOut };
+    enum class Series { CpuSystem, CpuUser, MemoryPressure, DiskRead, DiskWrite, NetIn, NetOut, GpuMemory };
     static constexpr int kHistory = 120;
 
     explicit Sampler(const QString &procRoot = QStringLiteral("/proc"), QObject *parent = nullptr);
@@ -88,6 +90,7 @@ private:
     std::vector<ProcessRow> m_rows;
     std::vector<InterfaceRow> m_interfaces;
     SystemSnapshot m_system;
+    GpuMemory m_gpu;
     std::vector<History> m_history;
     mutable QHash<quint32, QString> m_users;
 };

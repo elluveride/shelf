@@ -421,6 +421,32 @@ private Q_SLOTS:
         QCOMPARE(e.display(), u"8"_s);
     }
 
+    void history()
+    {
+        CalcEngine e;
+        const auto last = [&] { const QVariantMap m = e.history().value(0).toMap(); return m.value(u"expression"_s).toString() + u" = "_s + m.value(u"result"_s).toString(); };
+        e.input(u"2+3*4="_s);
+        QCOMPARE(last(), u"2 + 3 \u00d7 4 = 14"_s);
+        e.input(u"="_s);                       // repeats x 4
+        QCOMPARE(last(), u"14 \u00d7 4 = 56"_s);
+        e.input(u"-+1000="_s);                 // the second operator replaces the first
+        QCOMPARE(last(), u"56 + 1,000 = 1,056"_s);
+        e.input(u"9+a5="_s);                   // cleared: no calculation
+        e.input(u"5/0="_s);                    // no result
+        QCOMPARE(e.history().size(), 3);
+        QVERIFY(e.error());
+        e.useResult(2);
+        QCOMPARE(e.display(), u"14"_s);
+        e.input(u"+1="_s);
+        QCOMPARE(last(), u"14 + 1 = 15"_s);
+        e.input(u"20-"_s);
+        e.useResult(0);                        // as an operand
+        e.input(u"="_s);
+        QCOMPARE(last(), u"20 \u2212 15 = 5"_s);
+        e.clearHistory();
+        QVERIFY(e.history().isEmpty());
+    }
+
     void changedSignal()
     {
         CalcEngine e;

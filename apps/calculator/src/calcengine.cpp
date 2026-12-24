@@ -5,6 +5,7 @@
 #include <QRegularExpression>
 
 #include <cmath>
+#include <utility>
 
 CalcEngine::CalcEngine(QObject *parent)
     : QObject(parent)
@@ -164,6 +165,7 @@ void CalcEngine::fail()
 {
     m_vals.clear();
     m_ops.clear();
+    m_typed.clear();
     m_hasRepeat = false;
     m_state = State::None;
     m_shown = 0;
@@ -239,6 +241,35 @@ void CalcEngine::point()
     Q_EMIT changed();
 }
 
+static QString sign(QChar o)
+{
+    return o == u'*' ? QStringLiteral("\u00d7") : o == u'/' ? QStringLiteral("\u00f7") : o == u'-' ? QStringLiteral("\u2212") : QString(o);
+}
+
+void CalcEngine::note(const QString &expression)
+{
+    m_history.prepend(QVariantMap{{QStringLiteral("expression"), expression}, {QStringLiteral("result"), display()}, {QStringLiteral("value"), m_value}});
+    while (m_history.size() > 100)
+        m_history.removeLast();
+    Q_EMIT historyChanged();
+}
+
+void CalcEngine::useResult(int row)
+{
+    if (row < 0 || row >= m_history.size())
+        return;
+    if (m_error)
+        allClear();
+    setValue(m_history.at(row).toMap().value(QStringLiteral("value")).toDouble());
+    Q_EMIT changed();
+}
+
+void CalcEngine::clearHistory()
+{
+    m_history.clear();
+    Q_EMIT historyChanged();
+}
+
 void CalcEngine::op(const QString &o)
 {
     if (m_error || o.isEmpty())
@@ -253,6 +284,9 @@ void CalcEngine::op(const QString &o)
     if (c != u'+' && c != u'-' && c != u'*' && c != u'/')
         return;
     m_hasRepeat = false;
+    if (m_state == State::None && !m_ops.isEmpty()) m_typed.chop(3);
+    else m_typed += format(current());
+    m_typed += u' ' + sign(c) + u' ';
     if (m_state == State::None && !m_ops.isEmpty()) {   // operator right after an operator: replace it
         m_ops.removeLast();
         const double x = m_vals.takeLast();
@@ -272,6 +306,7 @@ void CalcEngine::equals()
         m_repeatOp = m_ops.last();
         m_repeatOperand = x;
         m_hasRepeat = true;
+        const QString expression = std::exchange(m_typed, {}) + format(x);
         m_vals.append(x);
         while (!m_ops.isEmpty())
             if (!reduceTop()) {
@@ -281,8 +316,12 @@ void CalcEngine::equals()
         const double r = m_vals.takeLast();
         m_vals.clear();
         setValue(r);
+        note(expression);
     } else if (m_hasRepeat) {
+        const QString expression = format(current()) + u' ' + sign(m_repeatOp) + u' ' + format(m_repeatOperand);
         setValue(apply(current(), m_repeatOp, m_repeatOperand));
+        if (!m_error)
+            note(expression);
     } else if (m_state == State::Typing) {
         setValue(current());   // "5." -> 5
     }
@@ -349,6 +388,7 @@ void CalcEngine::allClear()
 {
     m_vals.clear();
     m_ops.clear();
+    m_typed.clear();
     m_state = State::None;
     m_text.clear();
     m_value = m_shown = 0;

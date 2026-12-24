@@ -19,7 +19,7 @@ Column {
         LinkRow { label: qsTr("Storage"); icon: "internaldrive"; iconColor: "grey"; target: "general/storage"; onOpen: (t) => pane.navigate(t) }
     }
     Group {
-        LinkRow { label: qsTr("AirDrop & Continuity"); icon: "airdrop"; iconColor: "blue"; target: "" }
+        TipRow { label: qsTr("AirDrop & Continuity"); icon: "airdrop"; iconColor: "blue"; reason: qsTr("AirDrop and Continuity only work between Apple devices.") }
     }
     Group {
         LinkRow { label: qsTr("Date & Time"); icon: "calendar"; iconColor: "blue"; target: "general/datetime"; onOpen: (t) => pane.navigate(t) }

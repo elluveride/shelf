@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const read = (f) => readFileSync(new URL("../../shell/" + f, import.meta.url), "utf8");
-const M = new Function(read("menubar/Menus.js").replace(".pragma library", "") + "; return { services, appMenu }")();
+const M = new Function(read("menubar/Menus.js").replace(".pragma library", "") + "; return { services, appMenu, own, items, titlesFor }")();
 
 const none = [{ text: "No Services Apply", disabled: true }];
 for (const s of ["", "  \n", undefined, null]) assert.deepEqual(M.services(s), none);
@@ -27,4 +27,26 @@ assert.ok(M.services("\uDE00x\uD83D")[0].selection.endsWith("q=x"));
 const popup = read("menubar/MenuPopup.qml");
 for (const i of s.concat(M.services("https://a.b"))) if (!i.separator) assert.ok(popup.includes(`"${i.action}"`), i.action);
 assert.ok(M.appMenu("Kate").some((i) => i.text === "Services" && i.submenu && !i.disabled));
+
+// Shelf's own apps: nothing greyed out, and every chord is one the app listens to
+const dir = { "Finder": null, "Calculator": "calculator/qml/Main.qml", "Activity Monitor": "activity-monitor/src/mainwindow.cpp", "App Store": "appstore/qml/Main.qml",
+              "System Settings": "settings/qml/Main.qml", "Jarvis": "jarvis/qml/Main.qml" };
+const field = /^ctrl\+(shift\+)?[zxcva]$/;   // text fields know these themselves
+const named = { "ctrl+f": /StandardKey\.Find/, "ctrl+n": /StandardKey\.New/, "ctrl+r": /StandardKey\.Refresh/, "ctrl+c": /StandardKey\.Copy/, "ctrl+v": /StandardKey\.Paste/ };
+for (const [app, menus] of Object.entries(M.own)) {
+    assert.ok(app in dir, app);
+    assert.deepEqual(M.titlesFor(app, ""), Object.keys(menus));
+    const source = dir[app] ? readFileSync(new URL("../../apps/" + dir[app], import.meta.url), "utf8") : "";
+    for (const i of Object.values(menus).flat()) {
+        if (i.separator) continue;
+        assert.ok(!i.disabled && i.action, app + ": " + i.text);
+        const kind = i.action.split(":")[0];
+        assert.ok(popup.includes(`"${i.action}"`) || popup.includes(`startsWith("${kind}:")`), i.action);
+        if (kind !== "key" || !source) continue;
+        const chord = i.action.slice(4), qml = chord.split("+").map((k) => k[0].toUpperCase() + k.slice(1)).join("+");
+        const cpp = chord.split("+").map((k) => k === "ctrl" ? "Qt::CTRL" : k === "alt" ? "Qt::ALT" : "Qt::Key_" + k.toUpperCase()).join(" | ");
+        assert.ok(field.test(chord) || source.includes(`"${qml}"`) || source.includes(cpp) || (named[chord] && named[chord].test(source)), app + ": " + chord);
+    }
+    assert.ok(!M.appMenu(app).some((i) => i.text === "Settings\u2026"), app);
+}
 console.log("menus ok");

@@ -7,7 +7,9 @@ import ShelfCalculator
 // button and the mode button in the top band, then the 4 x 5 keypad of round keys. Fixed size, like macOS.
 Window {
     id: win
-    width: Tokens.calculatorWindowWidth
+    width: Tokens.calculatorWindowWidth + side
+    property bool historyShown: false
+    readonly property real side: historyShown ? Tokens.calculatorHistoryWidth : 0
     height: Tokens.calculatorWindowHeight
     minimumWidth: width; maximumWidth: width
     minimumHeight: height; maximumHeight: height
@@ -64,6 +66,7 @@ Window {
     Shortcut { sequences: ["Meta+C", StandardKey.Copy]; onActivated: calc.copyToClipboard() }
     Shortcut { sequences: ["Meta+V", StandardKey.Paste]; onActivated: calc.pasteFromClipboard() }
     Shortcut { sequences: ["Meta+1"]; onActivated: modeMenu.mode = "basic" }
+    Shortcut { sequences: ["Meta+Ctrl+S", "Ctrl+Alt+S"]; onActivated: win.historyShown = !win.historyShown }
 
     Rectangle {
         id: body
@@ -98,6 +101,67 @@ Window {
             width: parent.width; height: win.keysTop
         }
 
+        Rectangle {   // earlier calculations; a click takes the result
+            visible: win.historyShown
+            width: win.side; height: parent.height
+            topLeftRadius: Tokens.windowRadius; bottomLeftRadius: Tokens.windowRadius
+            color: Tokens.calculatorToolButton
+            WindowDragArea { window: win; zoomOnDoubleClick: false; width: parent.width; height: Tokens.calculatorHistoryTop }
+            Text {
+                visible: calc.history.length === 0
+                anchors.centerIn: parent
+                text: qsTr("No History")
+                font: Tokens.bodyFont
+                color: Tokens.labelTertiary
+            }
+            ListView {
+                objectName: "history"
+                y: Tokens.calculatorHistoryTop
+                width: parent.width
+                height: parent.height - y - clearButton.height - 2 * Tokens.calculatorKeyGap
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                model: calc.history
+                delegate: Item {
+                    id: past
+                    required property var modelData
+                    required property int index
+                    width: ListView.view.width; height: Tokens.calculatorHistoryRow
+                    Rectangle {
+                        visible: hover.hovered
+                        anchors.fill: parent; anchors.leftMargin: Tokens.calculatorKeyGap; anchors.rightMargin: Tokens.calculatorKeyGap
+                        radius: Tokens.menuHighlightRadius
+                        color: Tokens.calculatorKeyPressed
+                    }
+                    Text {
+                        x: Tokens.calculatorDisplayInset; y: 5; width: parent.width - 2 * x
+                        horizontalAlignment: Text.AlignRight
+                        elide: Text.ElideLeft
+                        text: past.modelData.expression
+                        font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary
+                    }
+                    Text {
+                        x: Tokens.calculatorDisplayInset; y: 20; width: parent.width - 2 * x
+                        horizontalAlignment: Text.AlignRight
+                        elide: Text.ElideLeft
+                        text: past.modelData.result
+                        font: Tokens.title3StyleFont; color: Tokens.calculatorDisplayText
+                    }
+                    HoverHandler { id: hover }
+                    TapHandler { onTapped: calc.useResult(past.index) }
+                }
+            }
+            Text {
+                id: clearButton
+                x: Tokens.calculatorDisplayInset
+                anchors.bottom: parent.bottom; anchors.bottomMargin: Tokens.calculatorKeyBottom
+                text: qsTr("Clear")
+                font: Tokens.bodyFont
+                color: calc.history.length ? Tokens.labelPrimary : Tokens.labelTertiary
+                TapHandler { enabled: calc.history.length > 0; onTapped: calc.clearHistory() }
+            }
+        }
+
         TrafficLights {
             x: Tokens.calculatorTrafficCenter - Tokens.trafficLightFirstCenterX
             y: Tokens.calculatorTrafficCenter - Tokens.trafficLightDiameter / 2
@@ -107,7 +171,8 @@ Window {
             onMinimizeClicked: win.showMinimized()
         }
         ToolButton {
-            x: Tokens.calculatorSidebarButtonCenterX - width / 2
+            x: (win.historyShown ? win.side - Tokens.calculatorModeButtonRightCenter : Tokens.calculatorSidebarButtonCenterX) - width / 2
+            onClicked: win.historyShown = !win.historyShown
             y: Tokens.calculatorTrafficCenter - height / 2
             symbol: "sidebar.left"
             symbolSize: Tokens.calculatorToolGlyphSize
@@ -125,7 +190,7 @@ Window {
             id: display
             anchors.right: parent.right
             anchors.rightMargin: Tokens.calculatorDisplayInset
-            width: parent.width - 2 * Tokens.calculatorDisplayInset
+            width: parent.width - win.side - 2 * Tokens.calculatorDisplayInset
             height: Tokens.calculatorDisplayFontSize * 1.25
             y: win.keysTop - Tokens.calculatorDisplayBaselineGap - height
             horizontalAlignment: Text.AlignRight
@@ -148,7 +213,7 @@ Window {
             delegate: CalcKey {
                 required property var modelData
                 required property int index
-                x: Tokens.calculatorKeySide + (index % 4) * (Tokens.calculatorKeySize + Tokens.calculatorKeyGap)
+                x: win.side + Tokens.calculatorKeySide + (index % 4) * (Tokens.calculatorKeySize + Tokens.calculatorKeyGap)
                 y: win.keysTop + Math.floor(index / 4) * (Tokens.calculatorKeySize + Tokens.calculatorKeyGap)
                 glyph: modelData.g === "del" && !calc.canBackspace ? "AC" : modelData.g
                 kind: modelData.k

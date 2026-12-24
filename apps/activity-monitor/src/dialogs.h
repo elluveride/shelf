@@ -10,6 +10,7 @@ class QPushButton;
 class Sampler;
 
 namespace am {
+class SummaryPanel;
 
 // A Golden Gate alert: narrow rounded panel, bold title, informative text, full-width capsule buttons stacked with
 // the default on top. Every message the app shows goes through this (no QMessageBox: it draws KDE's dialog).
@@ -72,12 +73,17 @@ private:
     QHash<QString, QLabel *> m_values;
 };
 
-// Window > GPU History: there is no GPU telemetry source here, so it says so instead of drawing a fake graph.
+// Window > GPU History: the graphics memory in use (GpuMemory). What the driver doesn't tell, it says so.
 class GpuHistoryWindow : public QWidget
 {
     Q_OBJECT
 public:
-    explicit GpuHistoryWindow(QWidget *parent = nullptr);
+    explicit GpuHistoryWindow(Sampler *sampler, QWidget *parent = nullptr);
+    void refresh();
+private:
+    Sampler *m_sampler;
+    SummaryPanel *m_panel;
+    QLabel *m_note;
 };
 
 } // namespace am

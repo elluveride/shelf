@@ -1,4 +1,6 @@
 #include "dialogs.h"
+#include <QShortcut>
+#include "summarypanel.h"
 
 #include "chrome.h"
 #include "format.h"
@@ -227,22 +229,46 @@ void InspectorWindow::refresh()
 }
 
 // ---------------------------------------------------------------- GpuHistoryWindow
-GpuHistoryWindow::GpuHistoryWindow(QWidget *parent)
+GpuHistoryWindow::GpuHistoryWindow(Sampler *sampler, QWidget *parent)
     : QWidget(parent, Qt::Window)
+    , m_sampler(sampler)
 {
     setWindowTitle(QStringLiteral("GPU History"));
     setAttribute(Qt::WA_DeleteOnClose);
     setPalette(Theme::instance()->palette());
     setAutoFillBackground(true);
     auto *col = new QVBoxLayout(this);
-    auto *label = new QLabel(QStringLiteral("GPU history is unavailable.\nShelf has no GPU usage source on this system."), this);
-    label->setFont(Theme::instance()->font(m::textSize));
-    label->setAlignment(Qt::AlignCenter);
-    QPalette pal = label->palette();
+    m_panel = new SummaryPanel(this);
+    col->addWidget(m_panel);
+    m_note = new QLabel(this);
+    m_note->setObjectName(QStringLiteral("gpuNote"));
+    m_note->setFont(Theme::instance()->font(m::textSize));
+    m_note->setAlignment(Qt::AlignCenter);
+    m_note->setWordWrap(true);
+    QPalette pal = m_note->palette();
     pal.setColor(QPalette::WindowText, flatten(Theme::instance()->colors().secondaryLabel, Theme::instance()->colors().content));
-    label->setPalette(pal);
-    col->addWidget(label);
-    resize(qRound(m::columnName * 1.6), qRound(m::panelHeight * 1.6));
+    m_note->setPalette(pal);
+    col->addWidget(m_note);
+    for (const auto &keys : {QKeySequence(Qt::CTRL | Qt::Key_W), QKeySequence(Qt::META | Qt::Key_W)})
+        connect(new QShortcut(keys, this), &QShortcut::activated, this, &QWidget::close);
+    connect(m_sampler, &Sampler::updated, this, &GpuHistoryWindow::refresh);
+    refresh();
+    resize(qRound(m::panelWidth + 4 * m::cellPadding), qRound(m::panelHeight * 1.9));
+}
+
+void GpuHistoryWindow::refresh()
+{
+    const auto &gpu = m_sampler->system().gpuMemory;
+    m_panel->setVisible(gpu.has_value());
+    if (!gpu) {
+        m_note->setText(QStringLiteral("GPU history is unavailable.\nThis graphics driver doesn\u2019t report how much of the GPU is in use."));
+        return;
+    }
+    const Colors &c = Theme::instance()->colors();
+    m_panel->setStats(0, {{QStringLiteral("Memory Used:"), formatBytes(gpu->used)}, {QStringLiteral("Memory Free:"), formatBytes(gpu->total - gpu->used)}});
+    m_panel->setGraph(1, QStringLiteral("GPU MEMORY"), {{&m_sampler->history(Sampler::Series::GpuMemory), c.dataIn}}, false, 100.0);
+    m_panel->setStats(2, {{QStringLiteral("Total Memory:"), formatBytes(gpu->total)}, {QStringLiteral("In use:"), formatPercent(100.0 * double(gpu->used) / double(gpu->total))}});
+    m_note->setText(QStringLiteral("The nouveau driver doesn\u2019t report how busy the GPU is, or what each process uses."));
 }
 
 } // namespace am

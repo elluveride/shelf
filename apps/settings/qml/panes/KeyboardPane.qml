@@ -56,7 +56,7 @@ Column {
     Group {
         TipRow {
             label: qsTr("Press Globe key to")
-            reason: qsTr("PC keyboards have no Globe (fn) key that reaches the desktop; Emoji & Symbols is in the Edit menu.")
+            reason: qsTr("PC keyboards have no Globe (fn) key that reaches the desktop.")
             PopupButton { value: qsTr("Show Emoji & Symbols") }
         }
         TipRow {
