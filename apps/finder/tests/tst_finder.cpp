@@ -32,6 +32,8 @@
 
 using namespace FinderUtil;
 
+using namespace Qt::StringLiterals;
+
 class TestFinder : public QObject
 {
     Q_OBJECT
@@ -983,6 +985,141 @@ private Q_SLOTS:
         // copy paths
         ops.copyPaths({url(QStringLiteral("a.txt")), url(QStringLiteral("pack"))});
         QCOMPARE(QGuiApplication::clipboard()->text(), dir.filePath(QStringLiteral("a.txt")) + u'\n' + dir.filePath(QStringLiteral("pack")));
+    }
+    // Redo, and what neither Undo nor Redo may do: write over a file somebody else put there, or lose one
+    void redo()
+    {
+        QTemporaryDir dir;
+        const auto path = [&](const QString &n) { return dir.filePath(n); };
+        const auto url = [&](const QString &n) { return QUrl::fromLocalFile(dir.filePath(n)).toString(); };
+        const auto size = [&](const QString &n) { const QFileInfo fi(dir.filePath(n)); return fi.exists() ? fi.size() : -1; };
+        FileOps ops;
+        QSignalSpy finished(&ops, &FileOps::finished);
+        const auto undone = [&](const QString &redo) { return waitFor([&] { return ops.redoText() == redo && ops.busy() == 0; }, 15000); };
+        const auto done = [&](const QString &undo) { return waitFor([&] { return ops.undoText() == undo && ops.busy() == 0; }, 15000); };
+        const QString d = QUrl::fromLocalFile(dir.path()).toString();
+        QVERIFY(ops.redoText().isEmpty());
+        ops.redo();                                    // nothing to redo
+
+        // rename: there and back, twice
+        touch(path(u"a"_s), 3);
+        ops.rename(url(u"a"_s), u"b"_s);
+        QVERIFY(done(u"Undo Rename"_s));
+        for (int i = 0; i < 2; ++i) {
+            ops.undo();
+            QVERIFY(undone(u"Redo Rename"_s));
+            QCOMPARE(size(u"a"_s), 3);
+            QCOMPARE(size(u"b"_s), -1);
+            QVERIFY(ops.undoText().isEmpty());
+            ops.redo();
+            QVERIFY(done(u"Undo Rename"_s));
+            QCOMPARE(size(u"b"_s), 3);
+            QCOMPARE(size(u"a"_s), -1);
+            QVERIFY(ops.redoText().isEmpty());
+        }
+        // the name has gone to another file meanwhile: Undo leaves both alone and can be tried again
+        touch(path(u"a"_s), 5);
+        ops.undo();                                    // nobody answers here: Stop
+        QVERIFY(waitFor([&] { return ops.busy() == 0 && !ops.undoText().isEmpty(); }, 15000));
+        QCOMPARE(size(u"a"_s), 5);
+        QCOMPARE(size(u"b"_s), 3);
+        QFile::remove(path(u"a"_s));
+        ops.undo();
+        QVERIFY(undone(u"Redo Rename"_s));
+        QCOMPARE(size(u"a"_s), 3);
+        // the same for Redo
+        touch(path(u"b"_s), 9);
+        ops.redo();
+        QVERIFY(undone(u"Redo Rename"_s));
+        QCOMPARE(size(u"a"_s), 3);
+        QCOMPARE(size(u"b"_s), 9);
+        QFile::remove(path(u"b"_s));
+
+        // a new command empties Redo
+        ops.newFolder(d, {});
+        QVERIFY(done(u"Undo New Folder"_s));
+        QVERIFY(ops.redoText().isEmpty());
+        // something put into the new folder goes to the Trash and comes back with it
+        touch(path(u"untitled folder/inside"_s), 4);
+        ops.undo();
+        QVERIFY(undone(u"Redo New Folder"_s));
+        QVERIFY(!QFileInfo::exists(path(u"untitled folder"_s)));
+        ops.redo();
+        QVERIFY(done(u"Undo New Folder"_s));
+        QCOMPARE(size(u"untitled folder/inside"_s), 4);
+
+        // duplicate: the copy, edited before it was undone, comes back as it was
+        ops.duplicate({url(u"a"_s)}, {u"a"_s});
+        QVERIFY(done(u"Undo Duplicate"_s));
+        touch(path(u"a copy"_s), 77);
+        ops.undo();
+        QVERIFY(undone(u"Redo Duplicate"_s));
+        QCOMPARE(size(u"a copy"_s), -1);
+        ops.redo();
+        QVERIFY(done(u"Undo Duplicate"_s));
+        QCOMPARE(size(u"a copy"_s), 77);
+
+        // Move to Trash
+        ops.trash({url(u"a"_s), url(u"a copy"_s)});
+        QVERIFY(done(u"Undo Move to Trash"_s));
+        ops.undo();
+        QVERIFY(undone(u"Redo Move to Trash"_s));
+        QCOMPARE(size(u"a copy"_s), 77);
+        ops.redo();
+        QVERIFY(done(u"Undo Move to Trash"_s));
+        QCOMPARE(size(u"a"_s), -1);
+        ops.undo();
+        QVERIFY(undone(u"Redo Move to Trash"_s));
+        QCOMPARE(size(u"a"_s), 3);
+
+        // move into a folder; New Folder with Selection
+        ops.drop({url(u"a"_s)}, url(u"untitled folder"_s), 0);
+        QVERIFY(done(u"Undo Move"_s));
+        ops.undo();
+        QVERIFY(undone(u"Redo Move"_s));
+        QCOMPARE(size(u"a"_s), 3);
+        ops.redo();
+        QVERIFY(done(u"Undo Move"_s));
+        QCOMPARE(size(u"untitled folder/a"_s), 3);
+        ops.undo();
+        QVERIFY(undone(u"Redo Move"_s));
+        ops.newFolderWith({url(u"a"_s), url(u"a copy"_s)}, d);
+        QVERIFY(done(u"Undo New Folder with Selection"_s));
+        ops.undo();
+        QVERIFY(undone(u"Redo New Folder with Selection"_s));
+        QVERIFY(!QFileInfo::exists(path(u"New Folder With Items"_s)));
+        ops.redo();
+        QVERIFY(done(u"Undo New Folder with Selection"_s));
+        QCOMPARE(size(u"New Folder With Items/a copy"_s), 77);
+        ops.undo();
+        QVERIFY(undone(u"Redo New Folder with Selection"_s));
+
+        // Rename Items
+        QCOMPARE(ops.batchRename({url(u"a"_s), url(u"a copy"_s)}, {u"a copy"_s, u"a"_s}), QString());   // they swap
+        ops.undo();
+        QVERIFY(undone(u"Redo Rename of 2 Items"_s));
+        QCOMPARE(size(u"a"_s), 3);
+        ops.redo();
+        QCOMPARE(size(u"a"_s), 77);
+        ops.undo();
+        QCOMPARE(size(u"a"_s), 3);
+
+        // Cmd+Z pressed three times at once: one after the other, not on top of each other
+        for (const QString &n : {u"b"_s, u"c"_s, u"d"_s}) {
+            const QString from = n == u"b" ? u"a"_s : n == u"c" ? u"b"_s : u"c"_s;
+            ops.rename(url(from), n);
+            QVERIFY(waitFor([&] { return size(n) == 3 && ops.busy() == 0 && ops.undoText() == u"Undo Rename"; }, 15000));
+        }
+        ops.undo(); ops.undo(); ops.undo();
+        QVERIFY(waitFor([&] { return size(u"a"_s) == 3 && ops.busy() == 0; }, 15000));
+        ops.redo(); ops.redo(); ops.redo();
+        QVERIFY(waitFor([&] { return size(u"d"_s) == 3 && ops.busy() == 0; }, 15000));
+        // what to redo is gone by itself: nothing happens, nothing hangs
+        ops.undo();
+        QVERIFY(waitFor([&] { return size(u"c"_s) == 3 && ops.busy() == 0 && !ops.redoText().isEmpty(); }, 15000));
+        QFile::remove(path(u"c"_s));
+        ops.redo();
+        QVERIFY(waitFor([&] { return ops.busy() == 0 && ops.redoText().isEmpty(); }, 15000));
     }
     void menuExport()
     {

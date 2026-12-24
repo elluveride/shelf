@@ -1,19 +1,31 @@
+import QtCore
 import QtQuick
 import QtQuick.Window
 import ShelfKit
 import ShelfCalculator
+import "Keys.js" as Pads
 
-// Calculator window (macOS 27 Golden Gate, Basic mode): no title bar, traffic lights over the display, a sidebar
-// button and the mode button in the top band, then the 4 x 5 keypad of round keys. Fixed size, like macOS.
+// Calculator window (macOS 27 Golden Gate: Basic, Scientific, Programmer): no title bar, traffic lights over the display, a sidebar
+// button and the mode button in the top band, then the keypad of round keys. Fixed size, like macOS.
 Window {
     id: win
+    property string mode: "basic"
+    readonly property bool programmer: mode === "programmer"
+    readonly property var eng: programmer ? prog : calc
+    readonly property real pitch: Tokens.calculatorKeySize + Tokens.calculatorKeyGap
+    readonly property int columns: programmer ? Tokens.calculatorProgrammerColumns : mode === "scientific" ? 4 + Tokens.calculatorScientificColumns : 4
+    readonly property int keyRows: programmer ? Tokens.calculatorProgrammerRows : 5
+    readonly property real bodyWidth: Tokens.calculatorWindowWidth + (columns - 4) * pitch
+    readonly property real bodyHeight: Tokens.calculatorWindowHeight + (keyRows - 5) * pitch + (programmer ? Tokens.calculatorProgrammerPanel : 0)
     width: Tokens.calculatorWindowWidth
     property bool historyShown: false
     readonly property real side: historyShown ? Tokens.calculatorHistoryWidth : 0
     height: Tokens.calculatorWindowHeight
-    minimumWidth: Tokens.calculatorWindowWidth + side; maximumWidth: minimumWidth
-    onSideChanged: Qt.callLater(() => { win.width = win.minimumWidth })   // once both limits have moved
-    minimumHeight: height; maximumHeight: height
+    minimumWidth: bodyWidth + side; maximumWidth: minimumWidth
+    minimumHeight: bodyHeight; maximumHeight: bodyHeight
+    onSideChanged: Qt.callLater(fit)   // once both limits have moved
+    onModeChanged: Qt.callLater(fit)
+    function fit() { width = minimumWidth; height = minimumHeight }
     flags: Qt.Window | Qt.FramelessWindowHint
     color: "transparent"
     visible: true
@@ -31,27 +43,65 @@ Window {
         groupSeparator: localeGroup
         decimalPoint: localeDecimal
     }
-    Component.onCompleted: if (initialInput) calc.input(initialInput)
+    ProgEngine { id: prog; groupSeparator: localeGroup }
+    Settings {
+        id: saved
+        property string mode: "basic"
+        property bool degrees: true
+        property int base: 10
+        property bool unicode: false
+    }
+    Component.onCompleted: {
+        calc.degrees = saved.degrees
+        prog.base = saved.base
+        prog.unicode = saved.unicode
+        setMode(initialMode || saved.mode)
+        fit()
+        if (initialInput) eng.input(initialInput)
+    }
+    // The number goes along when the other calculator can hold it; coming back from Programmer without having changed
+    // anything leaves what was there (12.5 is still 12.5).
+    property string handed: ""
+    function setMode(m) {
+        if (m === mode || !Pads.pads[m]) return
+        const was = programmer
+        second = false
+        calc.scientific = m === "scientific"
+        if (m === "programmer") { prog.takeValue(calc.wholeValue()); handed = prog.wholeValue() }
+        else if (was && prog.wholeValue() !== handed) calc.takeValue(prog.wholeValue())
+        mode = m
+        if (!initialMode) saved.mode = m
+    }
+    property bool second: false   // the 2nd key
 
-    readonly property real keysTop: height - Tokens.calculatorKeyBottom - 5 * Tokens.calculatorKeySize - 4 * Tokens.calculatorKeyGap
-    // glyph: digits, ".", "%", "C", "del" (Delete / AC), "neg" (+/-), and the operators + - * / =
-    readonly property var keys: [
-        { g: "del", k: 1 }, { g: "C", k: 1 }, { g: "%", k: 1 }, { g: "/", k: 2 },
-        { g: "7", k: 0 }, { g: "8", k: 0 }, { g: "9", k: 0 }, { g: "*", k: 2 },
-        { g: "4", k: 0 }, { g: "5", k: 0 }, { g: "6", k: 0 }, { g: "-", k: 2 },
-        { g: "1", k: 0 }, { g: "2", k: 0 }, { g: "3", k: 0 }, { g: "+", k: 2 },
-        { g: "neg", k: 0 }, { g: "0", k: 0 }, { g: ".", k: 0 }, { g: "=", k: 2 }
-    ]
+    readonly property real keysTop: height - Tokens.calculatorKeyBottom - keyRows * pitch + Tokens.calculatorKeyGap
+    readonly property real panelTop: keysTop - (programmer ? Tokens.calculatorProgrammerPanel : 0)
+    readonly property var keys: Pads.pads[mode]
 
     function press(g) {
-        if (g >= "0" && g <= "9" && g.length === 1) calc.digit(Number(g))
+        if (g === "del") eng.deleteOrClear()
+        else if (g === "C" && !programmer || g === "clear") eng.clearEntry()
+        else if (g === "=") eng.equals()
+        else if (g === "neg") eng.negate()
+        else if (programmer) {
+            if (/^[0-9A-F]+$/.test(g)) prog.digit(g)
+            else if (["+", "-", "*", "/", "and", "or", "xor", "nor", "shl", "shr"].indexOf(g) >= 0) prog.op(g)
+            else prog.fn(g)
+        }
+        else if (/^[0-9]$/.test(g)) calc.digit(Number(g))
         else if (g === ".") calc.point()
         else if (g === "%") calc.percent()
-        else if (g === "C") calc.clearEntry()
-        else if (g === "del") calc.deleteOrClear()
-        else if (g === "neg") calc.negate()
-        else if (g === "=") calc.equals()
-        else calc.op(g)
+        else if (g === "(") calc.openParen()
+        else if (g === ")") calc.closeParen()
+        else if (g === "2nd") second = !second
+        else if (g === "angle") calc.degrees = saved.degrees = !calc.degrees
+        else if (g === "ee") calc.ee()
+        else if (g === "mc") calc.memoryClear()
+        else if (g === "m+") calc.memoryAdd()
+        else if (g === "m-") calc.memorySubtract()
+        else if (g === "mr") calc.memoryRecall()
+        else if (["+", "-", "*", "/", "^", "root", "logy", "ypow"].indexOf(g) >= 0) calc.op(g)
+        else calc.fn(g)
     }
     function flash(g) {
         for (let i = 0; i < keypad.count; ++i)
@@ -64,9 +114,11 @@ Window {
     }
 
     Shortcut { sequences: [StandardKey.Close, "Ctrl+Q", "Meta+Q", "Meta+W"]; onActivated: win.close() }
-    Shortcut { sequences: ["Meta+C", StandardKey.Copy]; onActivated: calc.copyToClipboard() }
-    Shortcut { sequences: ["Meta+V", StandardKey.Paste]; onActivated: calc.pasteFromClipboard() }
-    Shortcut { sequences: ["Meta+1"]; onActivated: modeMenu.mode = "basic" }
+    Shortcut { sequences: ["Meta+C", StandardKey.Copy]; onActivated: win.eng.copyToClipboard() }
+    Shortcut { sequences: ["Meta+V", StandardKey.Paste]; onActivated: win.eng.pasteFromClipboard() }
+    Shortcut { sequences: ["Meta+1", "Ctrl+1"]; onActivated: win.setMode("basic") }
+    Shortcut { sequences: ["Meta+2", "Ctrl+2"]; onActivated: win.setMode("scientific") }
+    Shortcut { sequences: ["Meta+3", "Ctrl+3"]; onActivated: win.setMode("programmer") }
     Shortcut { sequences: ["Meta+Ctrl+S", "Ctrl+Alt+S"]; onActivated: win.historyShown = !win.historyShown }
 
     Rectangle {
@@ -81,16 +133,20 @@ Window {
                 return   // shortcuts above
             const t = event.text
             if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || t === "=") win.pressFromKeyboard("=")
-            else if (event.key === Qt.Key_Escape) { calc.escape(); win.flash(calc.canBackspace ? "C" : "del") }
-            else if (event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete) { calc.backspace(); win.flash("del") }
+            else if (event.key === Qt.Key_Escape) { win.eng.escape(); win.flash(win.programmer ? "clear" : win.eng.canBackspace ? "C" : "del") }
+            else if (event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete) { win.eng.backspace(); win.flash("del") }
+            else if (win.programmer && Pads.typed.programmer[t.toUpperCase()]) win.pressFromKeyboard(Pads.typed.programmer[t.toUpperCase()])
+            else if (win.programmer && prog.base === 16 && /^[a-fA-F]$/.test(t)) win.pressFromKeyboard(t.toUpperCase())
+            else if (win.mode === "scientific" && Pads.typed.scientific[t]) win.pressFromKeyboard(Pads.typed.scientific[t])
             else if (t.length === 1 && t >= "0" && t <= "9") win.pressFromKeyboard(t)
+            else if (win.programmer && (t === "." || t === "," || t === "%")) return   // whole numbers
             else if (t === "." || t === ",") win.pressFromKeyboard(".")
             else if (t === "+" || t === "-" || t === "*" || t === "/") win.pressFromKeyboard(t)
             else if (t === "x" || t === "X" || t === "\u00d7") win.pressFromKeyboard("*")
             else if (t === "\u00f7") win.pressFromKeyboard("/")
             else if (t === "%") win.pressFromKeyboard("%")
             else if ((event.modifiers & Qt.AltModifier) && event.key === Qt.Key_Minus) win.pressFromKeyboard("neg")
-            else if (t === "c" || t === "C") win.pressFromKeyboard("C")
+            else if (t === "c" || t === "C") win.pressFromKeyboard(win.programmer ? "clear" : "C")
             else return
             event.accepted = true
         }
@@ -99,7 +155,7 @@ Window {
         WindowDragArea {
             window: win
             zoomOnDoubleClick: false   // fixed size
-            width: parent.width; height: win.keysTop
+            width: parent.width; height: win.panelTop
         }
 
         Rectangle {   // earlier calculations; a click takes the result
@@ -109,7 +165,7 @@ Window {
             color: Tokens.calculatorToolButton
             WindowDragArea { window: win; zoomOnDoubleClick: false; width: parent.width; height: Tokens.calculatorHistoryTop }
             Text {
-                visible: calc.history.length === 0
+                visible: win.eng.history.length === 0
                 anchors.centerIn: parent
                 text: qsTr("No History")
                 font: Tokens.bodyFont
@@ -122,7 +178,7 @@ Window {
                 height: parent.height - y - clearButton.height - 2 * Tokens.calculatorKeyGap
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
-                model: calc.history
+                model: win.eng.history
                 delegate: Item {
                     id: past
                     required property var modelData
@@ -149,7 +205,7 @@ Window {
                         font: Tokens.title3StyleFont; color: Tokens.calculatorDisplayText
                     }
                     HoverHandler { id: hover }
-                    TapHandler { onTapped: calc.useResult(past.index) }
+                    TapHandler { onTapped: win.eng.useResult(past.index) }
                 }
             }
             Text {
@@ -158,8 +214,8 @@ Window {
                 anchors.bottom: parent.bottom; anchors.bottomMargin: Tokens.calculatorKeyBottom
                 text: qsTr("Clear")
                 font: Tokens.bodyFont
-                color: calc.history.length ? Tokens.labelPrimary : Tokens.labelTertiary
-                TapHandler { enabled: calc.history.length > 0; onTapped: calc.clearHistory() }
+                color: win.eng.history.length ? Tokens.labelPrimary : Tokens.labelTertiary
+                TapHandler { enabled: win.eng.history.length > 0; onTapped: win.eng.clearHistory() }
             }
         }
 
@@ -193,10 +249,10 @@ Window {
             anchors.rightMargin: Tokens.calculatorDisplayInset
             width: parent.width - win.side - 2 * Tokens.calculatorDisplayInset
             height: Tokens.calculatorDisplayFontSize * 1.25
-            y: win.keysTop - Tokens.calculatorDisplayBaselineGap - height
+            y: win.panelTop - Tokens.calculatorDisplayBaselineGap - height
             horizontalAlignment: Text.AlignRight
             verticalAlignment: Text.AlignBottom
-            text: calc.display
+            text: win.eng.display
             color: Tokens.calculatorDisplayText
             font.family: Tokens.fontFamilyDisplay
             font.pixelSize: Tokens.calculatorDisplayFontSize
@@ -208,18 +264,79 @@ Window {
             maximumLineCount: 1
         }
 
+        Text {   // what is being worked out
+            objectName: "expression"
+            anchors { right: display.right; bottom: display.top; bottomMargin: Tokens.calculatorExpressionGap }
+            visible: win.mode !== "basic"
+            width: Math.min(implicitWidth, display.width - status.width)
+            elide: Text.ElideLeft
+            text: win.eng.expression
+            font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary
+        }
+        Text {
+            id: status
+            objectName: "status"
+            anchors { left: display.left; bottom: display.bottom; bottomMargin: Tokens.calculatorDisplayBaselineGap }
+            visible: win.mode === "scientific"
+            text: [calc.degrees ? "" : qsTr("Rad"), calc.hasMemory ? "M" : "", "(".repeat(calc.openParens)].filter((s) => s !== "").join("  ")
+            font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary
+        }
+
+        Item {   // Programmer: characters, base, bits
+            visible: win.programmer
+            x: win.side + Tokens.calculatorKeySide; y: win.panelTop
+            width: win.bodyWidth - 2 * Tokens.calculatorKeySide; height: Tokens.calculatorProgrammerPanel
+            Picker {
+                objectName: "encoding"
+                y: Tokens.calculatorBasePickerTop
+                labels: ["ASCII", "Unicode"]
+                current: prog.unicode ? 1 : 0
+                onPicked: (i) => { prog.unicode = saved.unicode = i === 1 }
+            }
+            Text {   // the value as text
+                objectName: "character"
+                anchors.centerIn: parent
+                anchors.verticalCenterOffset: Tokens.calculatorBasePickerTop + (Tokens.calculatorBasePickerHeight - parent.height) / 2
+                width: parent.width - 2 * Tokens.calculatorBasePickerWidth
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
+                text: prog.character
+                font: Tokens.bodyFont; color: Tokens.calculatorDisplayText
+            }
+            Picker {
+                objectName: "base"
+                anchors.right: parent.right
+                y: Tokens.calculatorBasePickerTop
+                labels: ["8", "10", "16"]
+                current: prog.base === 8 ? 0 : prog.base === 10 ? 1 : 2
+                onPicked: (i) => { prog.base = saved.base = [8, 10, 16][i] }
+            }
+            BitView {
+                y: Tokens.calculatorBitsTop
+                width: parent.width
+                bits: prog.bits
+                onToggled: (b) => prog.toggleBit(b)
+            }
+        }
+
         Repeater {
             id: keypad
             model: win.keys
             delegate: CalcKey {
                 required property var modelData
                 required property int index
-                x: win.side + Tokens.calculatorKeySide + (index % 4) * (Tokens.calculatorKeySize + Tokens.calculatorKeyGap)
-                y: win.keysTop + Math.floor(index / 4) * (Tokens.calculatorKeySize + Tokens.calculatorKeyGap)
-                glyph: modelData.g === "del" && !calc.canBackspace ? "AC" : modelData.g
+                x: win.side + Tokens.calculatorKeySide + modelData.c * win.pitch
+                y: win.keysTop + modelData.r * win.pitch
+                readonly property string g: win.second ? modelData.g2 : modelData.g
+                objectName: "key " + g
+                glyph: g === "del" && !win.eng.canBackspace ? "AC" : g
+                label: g === "angle" ? (calc.degrees ? "Rad" : "Deg") : win.second ? modelData.t2 : g.length > 1 && !modelData.t && ["del", "neg"].indexOf(g) < 0 ? g : modelData.t
                 kind: modelData.k
-                selected: kind === 2 && calc.activeOperator === modelData.g
-                onActivated: win.press(modelData.g)
+                span: modelData.w
+                usable: !win.programmer || !/^[0-9A-F]+$/.test(g) || (prog.base, prog.digitWorks(g))
+                selected: (kind >= 2 && win.eng.activeOperator === g) || (g === "2nd" && win.second) || (g === "mr" && calc.hasMemory)
+                onActivated: win.press(g)
             }
         }
 
@@ -235,6 +352,8 @@ Window {
 
     ModeMenu {
         id: modeMenu
+        mode: win.mode
+        onPicked: (m) => win.setMode(m)
         transientParent: win
     }
 }

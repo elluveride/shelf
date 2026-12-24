@@ -6,10 +6,11 @@ import ShelfKit
 Item {
     id: g
     property string glyph
+    property string label   // rich text ("x<sup>2</sup>"), smaller than a digit
     property color color: "white"
     readonly property real s: Tokens.calculatorOperatorStroke
     readonly property real len: Tokens.calculatorPlusLength
-    readonly property bool isText: ["+", "-", "*", "/", "=", "neg", "del"].indexOf(glyph) < 0
+    readonly property bool isText: label === "" && ["+", "-", "*", "/", "=", "neg", "del"].indexOf(glyph) < 0
     width: Tokens.calculatorKeySize
     height: Tokens.calculatorKeySize
 
@@ -21,6 +22,16 @@ Item {
         font.family: Tokens.fontFamilyDisplay
         font.pixelSize: g.glyph === "AC" ? Math.round(Tokens.calculatorKeyFontSize * 0.86) : Tokens.calculatorKeyFontSize
         font.weight: Tokens.calculatorKeyFontWeight
+    }
+
+    Text {
+        anchors.centerIn: parent
+        visible: g.label !== ""
+        textFormat: Text.RichText
+        text: g.label
+        color: g.color
+        font.family: Tokens.fontFamilyDisplay
+        font.pixelSize: g.label.replace(/<[^>]*>|&[lg]t;/g, "").length > 3 ? Tokens.calculatorWordFontSize : Tokens.calculatorLabelFontSize
     }
 
     // horizontal bar: minus, divide, plus, times

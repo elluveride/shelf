@@ -6,7 +6,7 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(CALC_MATH REQUIRED IMPORTED_TARGET gmpxx gmp mpfr)
 
 qt_add_executable(shelf-calculator src/main.cpp)
-set(CALC_QML Main CalcKey KeyGlyph ToolButton ModeMenu BitView Keys.js)
+set(CALC_QML Main CalcKey KeyGlyph ToolButton ModeMenu BitView Picker Keys.js)
 set(CALC_QML_FILES)
 foreach(f ${CALC_QML})
     if(f MATCHES "\\.js$")
@@ -30,6 +30,7 @@ qt_add_qml_module(shelf-calculator
 target_include_directories(shelf-calculator PRIVATE src ${CMAKE_SOURCE_DIR}/apps/common ${CMAKE_SOURCE_DIR}/shell/backend
                            ${CMAKE_SOURCE_DIR}/shelfkit/src)
 target_link_libraries(shelf-calculator PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::DBus shelfkit KF6::WindowSystem PkgConfig::CALC_MATH)
+target_compile_options(shelf-calculator PRIVATE -fexceptions)   # gmpxx.h has a throw
 # libshelfkit exports PROTECTED symbols (Qt reduce-relocations); consumers must not use direct extern access
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(shelf-calculator PRIVATE -mno-direct-extern-access)
@@ -44,6 +45,7 @@ if(BUILD_TESTING)
         add_executable(tst_${t} tests/tst_${t}.cpp src/calcengine.cpp src/calcengine.h src/progengine.cpp src/progengine.h src/number.cpp src/number.h)
         target_include_directories(tst_${t} PRIVATE src)
         set_target_properties(tst_${t} PROPERTIES AUTOMOC ON)
+        target_compile_options(tst_${t} PRIVATE -fexceptions)
         target_link_libraries(tst_${t} PRIVATE Qt6::Test Qt6::Gui Qt6::Qml PkgConfig::CALC_MATH)
     endforeach()
     add_test(NAME calculator-engine COMMAND tst_calcengine)

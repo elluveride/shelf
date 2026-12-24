@@ -762,6 +762,11 @@ QString FileOps::undoText() const
     return m_undo.isEmpty() ? QString() : m_undo.constLast()->label;
 }
 
+QString FileOps::redoText() const
+{
+    return m_redo.isEmpty() ? QString() : QStringLiteral("Redo") + m_redo.constLast()->label.mid(4);   // "Undo Rename"
+}
+
 std::shared_ptr<FileOps::UndoOp> FileOps::newOp(UndoOp::Kind kind, const QString &label, int jobs)
 {
     auto op = std::make_shared<UndoOp>();
@@ -775,6 +780,10 @@ void FileOps::push(const std::shared_ptr<UndoOp> &op)
 {
     if (op->pairs.isEmpty() && op->replaced.isEmpty())
         return;
+    if (!op->again) {
+        ++m_commands;
+        m_redo.clear();
+    }
     m_undo.append(op);
     while (m_undo.size() > 50)
         m_undo.removeFirst();
@@ -806,53 +815,207 @@ void FileOps::record(KIO::CopyJob *job, const std::shared_ptr<UndoOp> &op)
 
 void FileOps::undo()
 {
-    if (m_undo.isEmpty())
+    step(true);
+}
+
+void FileOps::redo()
+{
+    step(false);
+}
+
+void FileOps::step(bool undo)
+{
+    if (m_stepping) {
+        m_waiting.append(undo);
         return;
-    const std::shared_ptr<UndoOp> op = m_undo.takeLast();
+    }
+    auto &from = undo ? m_undo : m_redo;
+    if (from.isEmpty())
+        return;
+    const std::shared_ptr<UndoOp> op = from.takeLast();
+    m_stepping = true;
     Q_EMIT undoChanged();
+    undo ? stepUndo(op) : stepRedo(op);
+}
+
+void FileOps::stepped()
+{
+    m_stepping = false;
+    Q_EMIT undoChanged();
+    if (!m_waiting.isEmpty())
+        QTimer::singleShot(0, this, [this] {
+            if (!m_stepping && !m_waiting.isEmpty())
+                step(m_waiting.takeFirst());
+        });
+}
+
+void FileOps::moveEach(const QList<QPair<QUrl, QUrl>> &moves, std::function<void(int, const QUrl &)> landed, std::function<void(const QList<int> &)> done)
+{
+    struct State { int left; QList<int> stayed; };
+    auto state = std::make_shared<State>(State{int(moves.size()), {}});
+    for (int i = 0; i < moves.size(); ++i) {
+        const auto &[from, to] = moves.at(i);
+        KIO::CopyJob *job = KIO::moveAs(from, to, KIO::HideProgressInfo);
+        auto where = std::make_shared<QUrl>(to);   // "Keep Both" gives it another name
+        const auto arrived = [where, from](const QUrl &f, const QUrl &t) { if (f == from) *where = t; };
+        connect(job, &KIO::CopyJob::copyingDone, this, [arrived](KIO::Job *, const QUrl &f, const QUrl &t, const QDateTime &, bool, bool) { arrived(f, t); });
+        connect(job, &KIO::CopyJob::copyingLinkDone, this, [arrived](KIO::Job *, const QUrl &f, const QString &, const QUrl &t) { arrived(f, t); });
+        connect(job, &KJob::result, this, [state, i, from, where, landed, done](KJob *j) {
+            if (!j->error())
+                landed(i, *where);
+            else if (from.isLocalFile() ? present(from.toLocalFile()) : j->error() != KIO::ERR_DOES_NOT_EXIST)
+                state->stayed.append(i);
+            if (--state->left == 0)
+                done(state->stayed);
+        });
+        track(job, QStringLiteral("undo"), to.toString());
+    }
+    if (moves.isEmpty())
+        done({});
+}
+
+void FileOps::stepUndo(const std::shared_ptr<UndoOp> &op)
+{
+    const int commands = m_commands;
+    auto back = std::make_shared<UndoOp>(*op);   // for Redo: only what is really undone
+    back->pairs.clear();
+    back->inTrash.clear();
+    back->again = true;
+    const auto finish = [this, back, commands] {
+        if (!back->pairs.isEmpty() && commands == m_commands)
+            m_redo.append(back);
+        stepped();
+    };
     if (op->kind == UndoOp::BatchRename) {
-        QList<QPair<QString, QString>> back;
+        QList<QPair<QString, QString>> names;
         for (const auto &[before, after] : std::as_const(op->pairs))
-            back.append({after.toLocalFile(), before.toLocalFile()});
-        if (const QString why = renameAll(back); !why.isEmpty())
+            names.append({after.toLocalFile(), before.toLocalFile()});
+        if (const QString why = renameAll(names); !why.isEmpty())
             Q_EMIT failed(why);
+        else
+            back->pairs = op->pairs;
+        finish();
         return;
     }
-    QList<QUrl> created;
-    // what had been replaced comes back once its place is free again
-    auto left = std::make_shared<int>(0);
-    const auto run = [this, op, left](KJob *job, const QString &what, const QString &url) {
-        ++*left;
-        connect(job, &KJob::result, this, [this, op, left] {
-            if (--*left == 0) {
-                putBackReplaced(op->replaced);
-                if (!op->madeFolder.isEmpty())
-                    QDir().rmdir(op->madeFolder);
-            }
-        });
-        track(job, what, url);
-    };
-    for (const auto &[before, after] : std::as_const(op->pairs)) {
-        switch (op->kind) {
-        case UndoOp::Trash:    // back from trash:/ to where it was
-        case UndoOp::Rename:
-        case UndoOp::Move:
-            if (op->kind == UndoOp::Move && before.isLocalFile())   // a merged folder is gone from where it was
-                QDir().mkpath(QFileInfo(before.toLocalFile()).absolutePath());
-            run(KIO::moveAs(after, before, KIO::HideProgressInfo), QStringLiteral("undo"), before.toString());
-            break;
-        case UndoOp::BatchRename:
-            break;
-        case UndoOp::Mkdir:
-        case UndoOp::Copy:     // macOS moves what the command created to the Trash
-            created.append(after);
-            break;
+    const auto end = [this, op, finish](const QList<QPair<QUrl, QUrl>> &stayed) {
+        // what had been replaced comes back once its place is free again; while the new one is still there it waits
+        QList<QPair<QString, QString>> free, waits;
+        for (const auto &r : std::as_const(op->replaced))
+            (!stayed.isEmpty() && present(r.first) ? waits : free).append(r);
+        putBackReplaced(free);
+        if (!op->madeFolder.isEmpty())
+            QDir().rmdir(op->madeFolder);
+        if (!stayed.isEmpty()) {
+            auto rest = std::make_shared<UndoOp>(*op);
+            rest->pairs = stayed;
+            rest->replaced = waits;
+            m_undo.append(rest);
         }
+        finish();
+    };
+    if (op->kind == UndoOp::Mkdir || op->kind == UndoOp::Copy) {   // macOS moves what the command created to the Trash
+        QList<QUrl> created;
+        for (const auto &p : std::as_const(op->pairs))
+            if (!p.second.isLocalFile() || present(p.second.toLocalFile()))
+                created.append(p.second);
+        if (created.isEmpty()) {
+            end({});
+            return;
+        }
+        KIO::CopyJob *job = KIO::trash(created, KIO::HideProgressInfo);
+        const auto gone = [back, op](const QUrl &from, const QUrl &to) {
+            for (const auto &p : std::as_const(op->pairs))
+                if (p.second == from) {
+                    back->pairs.append(p);
+                    back->inTrash.insert(from, to);
+                }
+        };
+        connect(job, &KIO::CopyJob::copyingDone, this, [gone](KIO::Job *, const QUrl &from, const QUrl &to, const QDateTime &, bool, bool) { gone(from, to); });
+        connect(job, &KIO::CopyJob::copyingLinkDone, this, [gone](KIO::Job *, const QUrl &from, const QString &, const QUrl &to) { gone(from, to); });
+        connect(job, &KJob::result, this, [op, back, end] {
+            QList<QPair<QUrl, QUrl>> stayed;
+            for (const auto &p : std::as_const(op->pairs))
+                if (!back->inTrash.contains(p.second) && p.second.isLocalFile() && present(p.second.toLocalFile()))
+                    stayed.append(p);
+            end(stayed);
+        });
+        track(job, QStringLiteral("trash"), created.constFirst().toString());
+        return;
     }
-    if (!created.isEmpty())
-        run(KIO::trash(created, KIO::HideProgressInfo), QStringLiteral("trash"), created.constFirst().toString());
-    if (*left == 0)
-        putBackReplaced(op->replaced);
+    QList<QPair<QUrl, QUrl>> moves;
+    for (const auto &[before, after] : std::as_const(op->pairs)) {
+        if (op->kind == UndoOp::Move && before.isLocalFile())   // a merged folder is gone from where it was
+            QDir().mkpath(QFileInfo(before.toLocalFile()).absolutePath());
+        moves.append({after, before});
+    }
+    moveEach(moves, [op, back](int i, const QUrl &where) { back->pairs.append({where, op->pairs.at(i).second}); },
+             [op, end](const QList<int> &stayed) {
+                 QList<QPair<QUrl, QUrl>> rest;
+                 for (int i : stayed)
+                     rest.append(op->pairs.at(i));
+                 end(rest);
+             });
+}
+
+// `op`: (where it is now, where the command had put it), or for copies where each is in the Trash.
+void FileOps::stepRedo(const std::shared_ptr<UndoOp> &op)
+{
+    auto again = newOp(op->kind, op->label, 0);
+    again->again = true;
+    again->madeFolder = op->madeFolder;
+    if (op->kind == UndoOp::BatchRename) {
+        QList<QPair<QString, QString>> names;
+        for (const auto &[before, after] : std::as_const(op->pairs))
+            names.append({before.toLocalFile(), after.toLocalFile()});
+        if (const QString why = renameAll(names); !why.isEmpty()) {
+            Q_EMIT failed(why);
+        } else {
+            again->pairs = op->pairs;
+            push(again);
+        }
+        stepped();
+        return;
+    }
+    if (op->kind == UndoOp::Trash) {
+        QList<QUrl> list;
+        for (const auto &p : std::as_const(op->pairs))
+            if (!p.first.isLocalFile() || present(p.first.toLocalFile()))
+                list.append(p.first);
+        if (list.isEmpty()) {
+            stepped();
+            return;
+        }
+        KIO::CopyJob *job = KIO::trash(list, KIO::HideProgressInfo);
+        again->pending = 1;
+        record(job, again);
+        connect(job, &KJob::result, this, &FileOps::stepped);
+        track(job, QStringLiteral("trash"), list.constFirst().toString());
+        return;
+    }
+    const bool made = op->kind == UndoOp::Copy || op->kind == UndoOp::Mkdir;
+    if (!op->madeFolder.isEmpty())
+        QDir().mkdir(op->madeFolder);
+    QList<QPair<QUrl, QUrl>> moves;
+    for (const auto &[before, after] : std::as_const(op->pairs)) {
+        if (op->kind == UndoOp::Move && after.isLocalFile())
+            QDir().mkpath(QFileInfo(after.toLocalFile()).absolutePath());
+        moves.append({made ? op->inTrash.value(after) : before, after});
+    }
+    const int commands = m_commands;
+    moveEach(moves, [op, again](int i, const QUrl &where) { again->pairs.append({op->pairs.at(i).first, where}); },
+             [this, op, again, commands](const QList<int> &stayed) {
+                 push(again);
+                 if (!op->madeFolder.isEmpty())
+                     QDir().rmdir(op->madeFolder);   // nothing got there
+                 if (!stayed.isEmpty() && commands == m_commands) {
+                     auto rest = std::make_shared<UndoOp>(*op);
+                     rest->pairs.clear();
+                     for (int i : stayed)
+                         rest->pairs.append(op->pairs.at(i));
+                     m_redo.append(rest);
+                 }
+                 stepped();
+             });
 }
 
 // ---------------------------------------------------------------- replace

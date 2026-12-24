@@ -237,7 +237,8 @@ var own = {
     "Calculator": {
         "File": [closeWindow],
         "Edit": [{ text: "Copy", shortcut: "⌘C", action: "key:ctrl+c" }, { text: "Paste", shortcut: "⌘V", action: "key:ctrl+v" }],
-        "View": [{ text: "History", shortcut: "⌃⌘S", action: "key:ctrl+alt+s" }],
+        "View": [{ text: "Basic", shortcut: "⌘1", action: "key:ctrl+1" }, { text: "Scientific", shortcut: "⌘2", action: "key:ctrl+2" },
+                 { text: "Programmer", shortcut: "⌘3", action: "key:ctrl+3" }, { separator: true }, { text: "History", shortcut: "⌃⌘S", action: "key:ctrl+alt+s" }],
         "Window": [windowMenu[0]]
     },
     "Activity Monitor": {
