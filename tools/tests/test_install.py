@@ -146,6 +146,7 @@ class Install(unittest.TestCase):
         self.assertNotIn("plymouth", self.read("etc/mkinitcpio.conf"))
         # with the hook there from an earlier run there is nothing to put back: it says so and stops before a restart
         self.write("etc/mkinitcpio.conf", "HOOKS=(base udev plymouth block)\n")
+        subprocess.run(["sleep", "1.1"], check=True)   # another backup folder (they are named by the second)
         self.install(ok=False)
         self.assertIn("Don't restart before this works", self.said)
 

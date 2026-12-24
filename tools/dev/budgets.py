@@ -308,7 +308,7 @@ def table(folder) -> int:
     bad, rows = 0, []
     for key, (what, budget, unit, where) in BUDGETS.items():
         v = got.get(key)
-        ok = None if v is None or budget is None else round(v, 1 if budget else 0) <= budget
+        ok = None if v is None or budget is None else round(v, 1) <= budget
         bad += ok is False
         rows.append((what, "" if budget is None else f"{budget:g} {unit}", "not measured" if v is None else f"{v:.2f} {unit}" if v < 10 else f"{v:.0f} {unit}",
                      where, {None: "-", True: "pass", False: "FAIL"}[ok]))
