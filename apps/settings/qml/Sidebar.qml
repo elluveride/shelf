@@ -14,6 +14,7 @@ Item {
     // a little of the desktop comes through at the edges, blurred by KWin (main.cpp asks for it); not in the background and not
     // with Reduce transparency or Increase contrast
     property bool glass: false
+    readonly property color secondary: Tokens.increaseContrast ? Tokens.labelSecondary : Tokens.settingsSidebarSecondary
     ShaderEffect {
         anchors.fill: parent
         readonly property size itemSize: Qt.size(width, height)
@@ -119,7 +120,7 @@ Item {
                 anchors.verticalCenter: avatar.verticalCenter
                 width: parent.width - x - Tokens.settingsRowInset
                 Text { width: parent.width; text: SystemInfo.userName; font: Tokens.emphasizedFont; color: Tokens.labelPrimary; elide: Text.ElideRight }
-                Text { width: parent.width; text: qsTr("Local Account"); font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary }
+                Text { width: parent.width; text: qsTr("Local Account"); font: Tokens.subheadlineStyleFont; color: sidebar.secondary }
             }
         }
         delegate: Item {
@@ -171,7 +172,7 @@ Item {
         horizontalAlignment: Text.AlignHCenter
         text: qsTr("No Results")
         font: Tokens.bodyFont
-        color: Tokens.labelSecondary
+        color: sidebar.secondary
     }
 
     // Translucent band behind the traffic lights and the search field; the list slides under it.
@@ -218,7 +219,7 @@ Item {
         SFSymbol {
             id: glass
             x: Tokens.settingsSearchGlyphX; anchors.verticalCenter: parent.verticalCenter
-            name: "magnifyingglass"; pointSize: Tokens.settingsSearchGlyph; color: Tokens.labelSecondary
+            name: "magnifyingglass"; pointSize: Tokens.settingsSearchGlyph; color: sidebar.secondary
         }
         TextInput {
             id: field
@@ -243,7 +244,7 @@ Item {
                 visible: field.text === ""
                 text: qsTr("Search")
                 font: Tokens.bodyFont
-                color: Tokens.labelSecondary
+                color: sidebar.secondary
             }
         }
     }

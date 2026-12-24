@@ -9,6 +9,7 @@
 #include <QImageWriter>
 #include <QMimeDatabase>
 #include <QPainter>
+#include <QUrl>
 
 #include <algorithm>
 
@@ -63,7 +64,7 @@ static QImage webp(const QString &path, int longest)
     return image;
 }
 
-QByteArray pictureForJarvis(const QString &path, int longest)
+static QImage readPicture(const QString &path, int longest)
 {
     QImageReader::setAllocationLimit(600);         // MB: a 150 megapixel photo; a bomb claiming more is refused unread
     QImageReader reader(path);
@@ -74,8 +75,21 @@ QByteArray pictureForJarvis(const QString &path, int longest)
         reader.setScaledSize(size.scaled(2 * longest, 2 * longest, Qt::KeepAspectRatio).boundedTo(size));
     QImage image = reader.read();
     if (image.isNull()) image = webp(path, longest);
-    if (image.isNull()) return {};
     if (std::max(image.width(), image.height()) > longest) image = image.scaled(longest, longest, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    return image;
+}
+
+QImage AttachedPictures::requestImage(const QString &id, QSize *size, const QSize &wanted)
+{
+    const QImage image = readPicture(QUrl::fromPercentEncoding(id.toUtf8()), std::clamp(2 * std::max(wanted.width(), wanted.height()), 64, 1024));
+    *size = image.size();
+    return image;
+}
+
+QByteArray pictureForJarvis(const QString &path, int longest)
+{
+    const QImage image = readPicture(path, longest);
+    if (image.isNull()) return {};
     // painted into a fresh image: pixels only
     const bool clear = image.hasAlphaChannel();
     QImage plain(image.size(), clear ? QImage::Format_ARGB32 : QImage::Format_RGB32);

@@ -98,12 +98,14 @@ private:
     static QString shownState(QQuickItem *it)
     {
         QStringList out;
-        for (const char *k : {"checked", "selected", "value", "currentIndex", "on", "open", "active", "text"})
+        for (const char *k : {"checked", "selected", "chosen", "primary", "value", "currentIndex", "on", "open", "active", "text"})
             if (it->metaObject()->indexOfProperty(k) >= 0) {
                 const QVariant v = it->property(k);
                 if (v.canConvert<QString>())
                     out << QLatin1StringView(k) + u"="_s + v.toString().left(60);
             }
+        if (it->inherits("QQuickTextInput") || it->inherits("QQuickTextEdit"))
+            out << (it->hasActiveFocus() ? u"has the cursor"_s : u"no cursor"_s);
         return out.join(u' ');
     }
 

@@ -10,7 +10,7 @@ build=$(realpath "$1"); out=$(realpath -m "$2"); app=$3; shift 3
 here=$(cd "$(dirname "$0")" && pwd); src=$(cd "$here/../.." && pwd)
 mkdir -p "$out"
 [ -x "$build/bin/shelf-fakeinput" ] || bash "$here/fakeinput/build.sh" "$build/bin/shelf-fakeinput" > /dev/null
-[ -e "$build/uitree/plugins/generic/uitree.so" ] || bash "$here/uitree/build.sh" "$build/uitree" > /dev/null
+(flock 9; bash "$here/uitree/build.sh" "$build/uitree" > /dev/null) 9> "$build/uitree.lock"
 work=$(mktemp -d /var/tmp/shelf-clicks.XXXXXX); trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin" "$work/tmp" "$work/shots"
 printf '#!/bin/sh\nn=$(basename "$0")\nprintf "%%s\\n" "$n $*" >> "$CLICK_LOG"\n[ -n "${CLICK_BARE:-}" ] && exit 1\nr="%s/apps/settings/tests/fake-tools/$n"\n[ -x "$r" ] && exec "$r" "$@"\nexit 0\n' "$src" > "$work/bin/.log"

@@ -460,6 +460,8 @@ def through():
     ui.key(ui.RETURN, 1.2)
     chord(35, CTRL, SHIFT, settle=1.2)                 # home, so that opening something else would show
     at = ui.window("shelf-finder") or ui.window("org.shelf.finder")
+    folders = lambda: (Path(os.environ["XDG_CONFIG_HOME"]) / "shelf/finder.json").read_text().count("smart:/")
+    had = folders()
     c = find("gearshape")
     ui.check("in the sidebar", c is not None, c)
     ui.pointer("move", g[0] + 90, g[1] + c["y"] + 14, "wait", 80, "click", "right")
@@ -469,7 +471,7 @@ def through():
     ui.check("its menu", c is not None, c)
     if c:
         ui.click(g[0] + c["x"] + 40, g[1] + c["y"] + c["height"] / 2, 1.2)
-    ui.check("deleted, and nothing else opened", find("gearshape") is None and ui.window("home", 1) is not None, at)
+    ui.check("deleted, and nothing else opened", folders() < had and ui.window("home", 1) is not None, at)
     stop(p)
     del os.environ["QT_QPA_GENERIC_PLUGINS"]
 

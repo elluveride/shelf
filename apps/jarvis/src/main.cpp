@@ -109,6 +109,7 @@ int main(int argc, char *argv[])
 
     QQmlApplicationEngine engine;
     ShelfKit::registerImageProviders(&engine);
+    engine.addImageProvider(QStringLiteral("attached"), new AttachedPictures);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule(u"ShelfJarvis"_s, u"Main"_s);

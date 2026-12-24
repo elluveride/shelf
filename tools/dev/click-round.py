@@ -282,7 +282,10 @@ def explore(page, path, known, depth):
                 fx.append("hides " + ", ".join(repr(t[:40]) for t in minus[:3]))
             diff = [f"{json.loads(k)[2][-40:]}: {sa[k]} -> {sb[k]}" for k in sa if k in sb and sa[k] != sb[k]]
             fx += [d[:150] for d in diff[:2]]
-            fresh = {k: v for k, v in controls(after).items() if k not in known and k not in controls(before)}
+            was = controls(before)
+            fresh = {k: v for k, v in controls(after).items() if k not in known and k not in was}
+            if not fx:
+                fx += ["now there: " + (v["name"] or v["object"] or v["type"])[-40:] for k, v in controls(after).items() if k not in was][:2]
         fx += changed(f0, files())[:3]
         fx += [x[:140] for x in lines(LOG)[l0:] if not READS.match(x)][:3]
         fx += list(dict.fromkeys(bus_calls(since)))[:3]
@@ -325,6 +328,7 @@ os.makedirs(KEEP)
 shutil.copytree(CONF, f"{KEEP}/conf", symlinks=True)
 shutil.copytree(HOME, f"{KEEP}/home", symlinks=True)
 sidebar_done = False
+tried = set()
 for page in PAGES:
     if WANT and page not in WANT and not (page == "wifi" and "sidebar" in WANT):
         continue
@@ -336,6 +340,10 @@ for page in PAGES:
     for k, c in found.items():
         if c.get("zone") == "sidebar" and (sidebar_done or (WANT and "sidebar" not in WANT)):
             continue
+        if APP == "appstore" and c["type"].startswith(("Sidebar", "TextInput<Sidebar", "TrafficLights")):   # the same on every page
+            if k in tried:
+                continue
+            tried.add(k)
         if not c["enabled"]:
             row = {"app": APP, "page": page, "path": [json.loads(k)], "enabled": False, "name": c["name"], "type": c["type"].split("<")[0], "effects": ["dimmed"]}
             rows.append(row)
