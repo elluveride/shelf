@@ -114,7 +114,7 @@ Item {
                 readonly property real tx: panel.textX(modelData) - col.x   // row coordinates
                 height: modelData.separator ? Tokens.menuSeparatorHeight : isSearch ? 30 : Tokens.menuItemHeight
                 readonly property bool hot: panel.highlight && panel.panelData.current === index && !modelData.separator && !modelData.disabled && !isSearch
-                readonly property color ink: hot ? "white" : modelData.header ? Tokens.labelSecondary
+                readonly property color ink: hot ? "white" : modelData.header ? Tokens.glassSecondary
                                              : modelData.disabled ? Tokens.labelTertiary : Tokens.labelPrimary
 
                 Rectangle {

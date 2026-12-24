@@ -201,7 +201,7 @@ Window {
             anchors { top: parent.top; topMargin: 13; horizontalCenter: parent.horizontalCenter }
             text: pop.stack ? pop.stack.title : ""
             font: Tokens.bodyFont
-            color: Tokens.labelSecondary
+            color: Tokens.glassSecondary
         }
         GridView {
             id: gv
@@ -298,7 +298,7 @@ Window {
                     visible: lrow.isDir
                     anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     text: "\u203A"; font: Tokens.title3StyleFont
-                    color: lma.containsMouse ? "white" : Tokens.labelSecondary
+                    color: lma.containsMouse ? "white" : Tokens.glassSecondary
                 }
                 MouseArea { id: lma; anchors.fill: parent; hoverEnabled: true; onClicked: pop.openItem(lrow.index) }
             }

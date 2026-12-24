@@ -39,7 +39,7 @@ Window {
     // Popup coordinates are relative to this surface, which starts below the menu bar.
     onMenuChanged: {
         blink.stop()   // closed or swapped meanwhile: nothing was chosen
-        if (menu !== "") { chosen = false; over = WindowTracker.frontWindowId() }
+        if (menu !== "") { chosen = false; blink.ready(); over = WindowTracker.frontWindowId() }
         build()
     }
     // An app's menu acts on the window it was opened over. That one can go (it crashes, it was closing) while the menu is

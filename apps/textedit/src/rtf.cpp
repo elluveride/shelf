@@ -734,6 +734,7 @@ QTextImageFormat picture(const QByteArray &file, qreal widest)
     QBuffer in(&data);
     QImageReader reader(&in);
     const QByteArray kind = reader.format();
+    if (kind.startsWith("svg")) return {};   // a few of them take for ever to draw; the caller says it can't be inserted
     const QImage img = reader.read();
     if (img.isNull()) return {};
     if (kind != "png" && kind != "jpeg") return picture(img, widest);

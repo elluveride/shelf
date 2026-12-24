@@ -79,7 +79,7 @@ Window {
         height: Tokens.tileMenuHeaderHeight
         verticalAlignment: Text.AlignVCenter
         font: Tokens.subheadlineStyleEmphasizedFont
-        color: Tokens.labelSecondary
+        color: Tokens.glassSecondary
     }
     component Choices: Row {
         id: choices

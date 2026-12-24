@@ -860,7 +860,7 @@ void EditorWindow::insertPicture()
     m_asking = true;
     const QPointer<EditorWindow> self(this);
     const QString path = QFileDialog::getOpenFileName(this, tr("Insert Picture"), QStandardPaths::writableLocation(QStandardPaths::PicturesLocation),
-                                                      tr("Pictures (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.tif *.tiff *.heic *.avif *.svg)"));
+                                                      tr("Pictures (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.tif *.tiff *.heic *.avif)"));
     if (!self) return;
     m_asking = false;
     if (path.isEmpty()) return;

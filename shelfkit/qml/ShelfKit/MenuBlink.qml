@@ -7,7 +7,11 @@ QtObject {
     property bool lit: true
     readonly property bool running: anim.running   // other rows don't react meanwhile
     property var then: null
-    function choose(f) { if (!anim.running) { then = f; anim.start() } }
+    // One choice per opening: the menu still takes clicks while it fades, and the second half of a double click ran the
+    // command once more. Call ready() when the menu opens.
+    property bool used: false
+    function ready() { used = false }
+    function choose(f) { if (!used) { used = true; then = f; anim.start() } }
     function stop() { then = null; anim.stop(); lit = true }     // the menu went away: nothing was chosen
     property SequentialAnimation anim: SequentialAnimation {
         PropertyAction { target: b; property: "lit"; value: false }

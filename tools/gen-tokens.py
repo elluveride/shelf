@@ -437,6 +437,11 @@ def gen_cpp(t: dict, colors: dict) -> str:
     L += [f"inline constexpr float glassDarkDimFrom = {cf(dim['from'])};",
           f"inline constexpr float glassDarkDimCeiling = {cf(dim['ceiling'])};",
           "inline constexpr const char *glassDarkDimSurfaces[] = {" + ", ".join(f'"{s}"' for s in dim["surfaces"]) + "};", ""]
+    cd, il = g["clearDim"], g["inkLift"]
+    L += [f"inline constexpr float glassClearDim{m.capitalize()}{k.capitalize()} = {cf(cd[m][k])};" for m in ("light", "dark") for k in ("from", "ceiling")]
+    L += ["inline constexpr const char *glassClearDimSurfaces[] = {" + ", ".join(f'"{s}"' for s in cd["surfaces"]) + "};",
+          f"inline constexpr float glassInkLiftFrom = {cf(il['from'])};", f"inline constexpr float glassInkLiftFloor = {cf(il['floor'])};",
+          "inline constexpr const char *glassInkLiftSurfaces[] = {" + ", ".join(f'"{s}"' for s in il["surfaces"]) + "};", ""]
     cl = g["clearBlur"]
     L += [f"inline constexpr float glassClearBlurRadius = {cf(cl['radius'])};",
           f"inline constexpr float glassClearSaturation = {cf(cl['saturation'])};",

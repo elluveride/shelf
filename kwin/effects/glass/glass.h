@@ -59,6 +59,8 @@ struct GlassWindowData
     bool shelfSurface = false;   // shelf-shell layer surface: full glass (edge lens) applies
     bool whiteInk = false;       // white labels on it in Dark Mode (tokens glass.darkDim): bright backdrops are dimmed
     bool alwaysWhiteInk = false; // white labels in Light Mode too (tokens glass.lightDim)
+    bool clearDim = false;       // white labels over clear glass: limits of their own (tokens glass.clearDim)
+    bool darkInk = false;        // black labels in Light Mode: dark backdrops are brought up (tokens glass.inkLift)
     bool centerBlur = false;     // a centre panel: its own, lighter blur (tokens glass.centerBlur)
     bool clearBlur = false;      // Control Center, Dock: hardly blurred (tokens glass.clearBlur)
     bool tiled = false;          // one rounded glass tile per touching group of region rects (Control Center)
@@ -258,6 +260,7 @@ private:
         int lensStrengthLocation = -1;
         int textureSizeLocation = -1;
         int dimLocation = -1;
+        int liftLocation = -1;
     } m_onscreenPass;
 
     struct {

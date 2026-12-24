@@ -16,7 +16,7 @@ C.Popup {
     enter: MenuEnter {}
     property bool chosen: false
     readonly property MenuBlink blink: MenuBlink {}
-    onAboutToShow: chosen = false
+    onAboutToShow: { chosen = false; blink.ready() }
     onAboutToHide: blink.stop()
     exit: MenuExit { chosen: menu.chosen }
     function choose(run) { blink.choose(() => { chosen = true; subMenu.close(); close(); run() }) }

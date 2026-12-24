@@ -55,7 +55,7 @@ Item {
         enter: MenuEnter {}
         property bool chosen: false
         readonly property MenuBlink blink: MenuBlink {}
-        onAboutToShow: chosen = false
+        onAboutToShow: { chosen = false; blink.ready() }
         onAboutToHide: blink.stop()
         exit: MenuExit { chosen: menu.chosen }
         x: -8

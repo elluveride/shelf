@@ -106,7 +106,7 @@ Item {
                     anchors { right: parent.right; baseline: title.baseline }
                     text: NotificationsModel.relativeTime(card.time)
                     font: Tokens.footnoteStyleFont
-                    color: Tokens.labelSecondary
+                    color: Tokens.glassSecondary
                 }
             }
             Text {
