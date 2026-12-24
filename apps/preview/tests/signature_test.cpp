@@ -13,6 +13,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <cmath>
 #include <sys/stat.h>
 
 using namespace Qt::StringLiterals;
@@ -100,6 +101,22 @@ private Q_SLOTS:
             f.close();
             QVERIFY(SignatureStore::load().isEmpty());
         }
+        // keeping a new one doesn't write over a file this can't read (damaged, or of a later version)
+        { QFile f(file); QVERIFY(f.open(QIODevice::WriteOnly)); f.write("{\"signatures\": [ cut off"); }
+        QVERIFY(SignatureStore::add(s));
+        QCOMPARE(SignatureStore::load().size(), 1);
+        const QStringList aside = QDir(dir).entryList({u"*.damaged-*"_s}, QDir::Files);
+        QCOMPARE(aside.size(), 1);
+        { QFile f(dir + u'/' + aside.at(0)); QVERIFY(f.open(QIODevice::ReadOnly)); QCOMPARE(f.readAll(), QByteArray("{\"signatures\": [ cut off")); }
+        QVERIFY(QFile::remove(dir + u'/' + aside.at(0)));
+        // many large ones: the file stays one that can be read back, the oldest go
+        QPolygonF scrawl;
+        for (int i = 0; i < 19000; ++i) scrawl.append({200 + 100 * std::sin(i * 0.7123), 90 + 80 * std::cos(i * 1.317)});
+        Signature large;
+        QVERIFY(Signature::fromDrawing({scrawl}, &large));
+        for (int i = 0; i < 20; ++i) { large.id = QString::number(i); QVERIFY(SignatureStore::add(large)); }
+        QVERIFY(SignatureStore::load().size() >= 5);
+        QCOMPARE(SignatureStore::load().last().id, u"19"_s);
         QVERIFY(QFile::remove(file));
         // a folder that can't be written to: said, not swallowed
         ::chmod(QFile::encodeName(dir).constData(), 0500);

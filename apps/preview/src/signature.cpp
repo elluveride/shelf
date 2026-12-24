@@ -26,6 +26,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 using namespace shelfui;
@@ -89,12 +90,15 @@ QString SignatureStore::path()
     return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/shelf/preview/signatures.json"_s;
 }
 
-QList<Signature> SignatureStore::load()
+QList<Signature> SignatureStore::load(bool *readable)
 {
     QList<Signature> out;
     QFile f(path());
+    if (readable) *readable = !QFileInfo::exists(f.fileName());
     if (f.size() > kMostBytes || !f.open(QIODevice::ReadOnly)) return out;
-    const QJsonArray all = QJsonDocument::fromJson(f.readAll()).object().value(u"signatures"_s).toArray();
+    const QJsonValue list = QJsonDocument::fromJson(f.readAll()).object().value(u"signatures"_s);
+    if (readable) *readable = list.isArray();
+    const QJsonArray all = list.toArray();
     for (const QJsonValue &v : all) {
         Signature s;
         s.id = v.toObject().value(u"id"_s).toString();
@@ -127,7 +131,9 @@ bool SignatureStore::write(const QList<Signature> &all, QString *error)
         }
         list.append(QJsonObject{{u"id"_s, s.id}, {u"strokes"_s, strokes}});
     }
-    const QByteArray data = QJsonDocument(QJsonObject{{u"version"_s, 1}, {u"signatures"_s, list}}).toJson(QJsonDocument::Compact);
+    const auto encoded = [&list] { return QJsonDocument(QJsonObject{{u"version"_s, 1}, {u"signatures"_s, list}}).toJson(QJsonDocument::Compact); };
+    QByteArray data = encoded();
+    while (data.size() > kMostBytes && list.size() > 1) { list.removeFirst(); data = encoded(); }   // load() wouldn't take it back
     const QString to = path(), dir = QFileInfo(to).path();
     const auto failed = [&](int e) { if (error) *error = SafeSave::reasonFor(e, to); return false; };
     if (!QDir().mkpath(dir)) return failed(errno ? errno : EACCES);
@@ -153,7 +159,13 @@ bool SignatureStore::write(const QList<Signature> &all, QString *error)
 
 bool SignatureStore::add(Signature signature, QString *error)
 {
-    QList<Signature> all = load();
+    // a file this can't read is moved aside, never written over
+    bool readable = false;
+    QList<Signature> all = load(&readable);
+    if (!readable) {
+        const QByteArray now = QFile::encodeName(path()), aside = now + ".damaged-" + QUuid::createUuid().toByteArray(QUuid::WithoutBraces).left(8);
+        if (::rename(now.constData(), aside.constData()) != 0) { if (error) *error = SafeSave::reasonFor(errno, path()); return false; }
+    }
     if (signature.id.isEmpty()) signature.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     all.append(signature);
     while (all.size() > kMostSignatures) all.removeFirst();
@@ -188,6 +200,7 @@ void SignaturePad::clear()
 void SignaturePad::mousePressEvent(QMouseEvent *e)
 {
     if (e->button() != Qt::LeftButton) return;
+    if (m_strokes.size() >= 1000) return;
     m_down = true;
     m_strokes.append(QPolygonF{e->position()});
     update();
@@ -199,7 +212,9 @@ void SignaturePad::mouseMoveEvent(QMouseEvent *e)
     const QPointF p(std::clamp(e->position().x(), 0.0, double(width())), std::clamp(e->position().y(), 0.0, double(height())));
     QPolygonF &s = m_strokes.last();
     // closer points only record the hand's (or the sensor's) tremble
-    if (QLineF(s.last(), p).length() < 1.5 || s.size() > kMostPoints / 10) return;
+    qsizetype points = 0;
+    for (const QPolygonF &q : std::as_const(m_strokes)) points += q.size();
+    if (QLineF(s.last(), p).length() < 1.5 || points >= kMostPoints - 1000) return;   // (load() takes no more)
     s.append(p);
     update();
 }

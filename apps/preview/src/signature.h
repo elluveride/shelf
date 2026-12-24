@@ -24,7 +24,7 @@ void paintInk(QPainter &p, const QList<QPolygonF> &strokes, const QColor &color,
 class SignatureStore {
 public:
     static QString path();                      // ~/.local/share/shelf/preview/signatures.json, 0600 in a 0700 folder
-    static QList<Signature> load();
+    static QList<Signature> load(bool *readable = nullptr);   // false: there is a file, but not one this can read
     static bool add(Signature signature, QString *error = nullptr);
     static bool remove(const QString &id, QString *error = nullptr);
 private:

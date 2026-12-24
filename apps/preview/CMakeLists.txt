@@ -30,7 +30,7 @@ target_link_libraries(shelf-preview PRIVATE preview-core)
 
 include(CTest)
 if(BUILD_TESTING)
-    foreach(test document pdf pdfwindow bigpdf signature adjustsize integration)
+    foreach(test document pdf pdfwindow bigpdf pagemix signature adjustsize integration)
         set(src ${test})
         if(test STREQUAL "integration")
             set(src preview_integration)
