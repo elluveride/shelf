@@ -80,7 +80,10 @@ Window {
         anchors.fill: parent
         opacity: hud.shown ? 1 : 0
         onOpacityChanged: Qt.callLater(hud.pushGlass)
-        Behavior on opacity { MotionAnimation { role: "popover"; curve: "easeOut" } }
+        // macOS 27.2: comes in slowly, in place, and leaves quicker (SPEC-desktop-motion.md 4)
+        Behavior on opacity {
+            MotionAnimation { role: hud.shown ? "hudIn" : Tokens.reduceMotion ? "fade" : "glassFade"; curve: hud.shown ? "easeInOut" : "glassFade" }
+        }
 
         // drop shadow, cut out under the capsule so it doesn't darken the glass
         Item {

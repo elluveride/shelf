@@ -30,7 +30,11 @@ Item {
         objectName: "actionMenu"
         padding: 5
         enter: MenuEnter {}
-        exit: MenuExit {}
+        property bool chosen: false
+        readonly property MenuBlink blink: MenuBlink {}
+        onAboutToShow: chosen = false
+        onAboutToHide: blink.stop()
+        exit: MenuExit { chosen: menu.chosen }
         x: am.width - width
         y: am.height + 2
         background: Rectangle {
@@ -48,20 +52,19 @@ Item {
                     width: Math.max(Tokens.settingsWifiMenuMinWidth, label.implicitWidth + 24)
                     height: Tokens.settingsMenuItemHeight
                     radius: Tokens.menuRadius - 3
-                    color: hover.hovered ? Tokens.accent : "transparent"
+                    color: hover.hovered && menu.blink.lit ? Tokens.accent : "transparent"
                     Text {
                         id: label
                         x: 12; anchors.verticalCenter: parent.verticalCenter
                         text: item.modelData.text
                         font: Tokens.bodyFont
-                        color: hover.hovered ? "white" : Tokens.labelPrimary
+                        color: hover.hovered && menu.blink.lit ? "white" : Tokens.labelPrimary
                     }
                     HoverHandler { id: hover }
                     TapHandler {
                         onTapped: {
                             const v = item.modelData.value
-                            menu.close()
-                            am.activated(v)
+                            menu.blink.choose(() => { menu.chosen = true; menu.close(); am.activated(v) })
                         }
                     }
                 }

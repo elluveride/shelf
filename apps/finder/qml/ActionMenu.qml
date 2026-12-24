@@ -14,7 +14,12 @@ C.Popup {
     focus: true
     closePolicy: C.Popup.CloseOnEscape | C.Popup.CloseOnPressOutside
     enter: MenuEnter {}
-    exit: MenuExit {}
+    property bool chosen: false
+    readonly property MenuBlink blink: MenuBlink {}
+    onAboutToShow: chosen = false
+    onAboutToHide: blink.stop()
+    exit: MenuExit { chosen: menu.chosen }
+    function choose(run) { blink.choose(() => { chosen = true; subMenu.close(); close(); run() }) }
 
     function popupAt(px, py, k) {
         kind = k
@@ -101,7 +106,7 @@ C.Popup {
         padding: 5
         closePolicy: C.Popup.CloseOnEscape | C.Popup.CloseOnPressOutsideParent
         enter: MenuEnter {}
-        exit: MenuExit {}
+        exit: MenuExit { chosen: menu.chosen }
         background: Rectangle { radius: 10; color: Tokens.settingsMenu; border.width: 1; border.color: Tokens.settingsMenuStroke }
         contentItem: Column {
             width: 220
@@ -111,20 +116,20 @@ C.Popup {
                     id: sit
                     required property var modelData
                     width: 220; height: Tokens.settingsMenuItemHeight
-                    Rectangle { visible: shover.hovered; anchors.fill: parent; radius: 5; color: Tokens.accent }
+                    Rectangle { visible: shover.hovered && menu.blink.lit; anchors.fill: parent; radius: 5; color: Tokens.accent }
                     SFSymbol {
                         visible: !!sit.modelData.checked
                         x: 6; anchors.verticalCenter: parent.verticalCenter
                         name: "checkmark"; pointSize: 10
-                        color: shover.hovered ? "white" : Tokens.labelPrimary
+                        color: shover.hovered && menu.blink.lit ? "white" : Tokens.labelPrimary
                     }
                     Text {
                         x: 22; width: parent.width - 30; anchors.verticalCenter: parent.verticalCenter
                         text: sit.modelData.text; font: Tokens.bodyFont; elide: Text.ElideRight
-                        color: shover.hovered ? "white" : Tokens.labelPrimary
+                        color: shover.hovered && menu.blink.lit ? "white" : Tokens.labelPrimary
                     }
                     HoverHandler { id: shover }
-                    TapHandler { onTapped: { subMenu.close(); menu.close(); sit.modelData.run() } }
+                    TapHandler { onTapped: menu.choose(sit.modelData.run) }
                 }
             }
         }
@@ -165,7 +170,7 @@ C.Popup {
                     color: Tokens.separator
                 }
                 Rectangle {
-                    visible: !it.modelData.sep && hover.hovered && it.ok
+                    visible: !it.modelData.sep && hover.hovered && it.ok && menu.blink.lit
                     anchors.fill: parent
                     radius: 5
                     color: Tokens.accent
@@ -180,25 +185,25 @@ C.Popup {
                     visible: !!it.modelData.checked
                     x: 6; anchors.verticalCenter: parent.verticalCenter
                     name: "checkmark"; pointSize: 10
-                    color: hover.hovered ? "white" : Tokens.labelPrimary
+                    color: hover.hovered && menu.blink.lit ? "white" : Tokens.labelPrimary
                 }
                 Text {
                     visible: !it.modelData.sep
                     x: it.modelData.dot ? 30 + Tokens.finderTagDot + 8 : 22; anchors.verticalCenter: parent.verticalCenter
                     text: it.modelData.text || ""
                     font: Tokens.bodyFont
-                    color: !it.ok ? Tokens.labelTertiary : hover.hovered ? "white" : Tokens.labelPrimary
+                    color: !it.ok ? Tokens.labelTertiary : hover.hovered && menu.blink.lit ? "white" : Tokens.labelPrimary
                 }
                 SFSymbol {
                     visible: !!it.modelData.sub
                     anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
                     name: "chevron.right"; pointSize: 9
-                    color: !it.ok ? Tokens.labelTertiary : hover.hovered ? "white" : Tokens.labelSecondary
+                    color: !it.ok ? Tokens.labelTertiary : hover.hovered && menu.blink.lit ? "white" : Tokens.labelSecondary
                 }
                 HoverHandler {
                     id: hover; enabled: !it.modelData.sep
                     onHoveredChanged: {
-                        if (!hovered) return
+                        if (!hovered || menu.blink.running) return
                         if (it.modelData.sub && it.ok) menu.openSub(it, it.modelData.sub)
                         else subMenu.close()
                     }
@@ -207,7 +212,7 @@ C.Popup {
                     enabled: !it.modelData.sep && it.ok
                     onTapped: {
                         if (it.modelData.sub) { menu.openSub(it, it.modelData.sub); return }
-                        menu.close(); it.modelData.run()
+                        menu.choose(it.modelData.run)
                     }
                 }
             }

@@ -60,13 +60,15 @@ export SHELF_RECENT_HISTORY="$OUT/data/recent-apps.json" SHELF_RECENT_XBEL="$OUT
 # Like a Shelf session: the installed /etc/xdg/shelf defaults (kwinrc, kdeglobals = ShelfDark) are in XDG_CONFIG_DIRS
 # (KDE installs SYSCONFDIR files to the absolute /etc for any prefix, so on the test box they land in /etc/xdg/shelf)
 for d in "$OUT/prefix/etc/xdg/shelf" /etc/xdg/shelf; do [ -d "$d" ] && { export XDG_CONFIG_DIRS="$d:${XDG_CONFIG_DIRS:-/etc/xdg}"; break; }; done
-[ -f "$BUILD/generated/kwin/kwinrc-motion" ] && { echo; cat "$BUILD/generated/kwin/kwinrc-motion"; } >> "$OUT/config/kwinrc"
+[ -z "${SHOT_PREFIX:-}" ] && [ -f "$BUILD/generated/kwin/kwinrc-motion" ] && { echo; cat "$BUILD/generated/kwin/kwinrc-motion"; } >> "$OUT/config/kwinrc"
 # SHOT_KWINRC='[Effect-shelf-glass]\nQuality=off' appends to the nested kwinrc (e.g. to shoot the no-blur fallback)
 [ -n "${SHOT_KWINRC:-}" ] && printf "\n$SHOT_KWINRC\n" >> "$OUT/config/kwinrc"
 # QML effects are looked up in XDG data dirs: expose the source package without installing it
 mkdir -p "$OUT/data/kwin/effects"; rm -rf "$OUT/data/kwin/effects/org.shelf.missioncontrol"
-cp -r "$SRC/kwin/effects/missioncontrol/package" "$OUT/data/kwin/effects/org.shelf.missioncontrol"
-cp "$BUILD/generated/kwin/missioncontrol/MCTokens.qml" "$OUT/data/kwin/effects/org.shelf.missioncontrol/contents/ui/"
+if [ -z "${SHOT_PREFIX:-}" ]; then   # an older build brings its own effects and motion settings
+  cp -r "$SRC/kwin/effects/missioncontrol/package" "$OUT/data/kwin/effects/org.shelf.missioncontrol"
+  cp "$BUILD/generated/kwin/missioncontrol/MCTokens.qml" "$OUT/data/kwin/effects/org.shelf.missioncontrol/contents/ui/"
+fi
 # vgem looks like a software renderer to KWin, which then refuses every animation effect (scale, magiclamp,
 # Mission Control's springs still run). Real GPUs don't need this.
 export KWIN_EFFECTS_FORCE_ANIMATIONS=1

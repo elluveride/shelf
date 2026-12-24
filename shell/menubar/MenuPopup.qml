@@ -23,21 +23,27 @@ Window {
         LayerShell.configure(pop, "shelf-dropdown", ["top", "bottom", "left", "right"], 0, "overlay", "exclusive")
         visible = Qt.binding(() => motion.shown)
     }
-    // macOS menus and context menus fade in quickly without zooming and fade out a little slower; switching between
-    // menu titles while one is open swaps the panels without a fade. The panels stay during the fade-out.
+    // macOS 27 menus are there at once and gone at once (Esc, a click beside them, another title). Only choosing an item
+    // takes time: its highlight blinks, then the menu fades (SPEC-desktop-motion.md 2). The panels stay for that fade.
     PanelMotion {
         id: motion
         window: pop
         target: stack
         open: pop.menu !== ""
         inRole: "menuIn"
-        outRole: "menuOut"
+        outRole: pop.chosen ? "menuOut" : "menuDismiss"
+        outCurve: "ballisticUp"
         scaleFrom: 1
-        fromFirstFrame: true
         onShownChanged: if (!shown) pop.panels = []
     }
     // Popup coordinates are relative to this surface, which starts below the menu bar.
-    onMenuChanged: build()
+    onMenuChanged: {
+        blink.stop()   // closed or swapped meanwhile: nothing was chosen
+        if (menu !== "") chosen = false
+        build()
+    }
+    property bool chosen: false      // closing because an item was chosen
+    MenuBlink { id: blink }
     function build() {
         if (menu === "") return   // keep the panels for the fade-out (cleared once it is hidden)
         keys.forceActiveFocus()   // Help's search field had it (and takes it again when Help is the menu that opens)
@@ -122,11 +128,13 @@ Window {
         LayerShell.setBlurRects(pop, rects.length ? rects : [Qt.rect(0, 0, 1, 1)])
     }
     function setCurrent(level, i) {
+        if (blink.running) return
         const ps = panels.slice(0, level + 1)
         ps[level] = Object.assign({}, ps[level], { current: i })
         panels = ps
     }
     function openSub(level, i, rowY, panelItem) {
+        if (blink.running) return
         const it = panels[level].items[i]
         const ps = panels.slice(0, level + 1)
         ps[level] = Object.assign({}, ps[level], { current: i })
@@ -144,8 +152,12 @@ Window {
         const shown = panels[level].items[i]
         if (!shown || shown.separator || shown.disabled || shown.search || shown.submenu) return
         const it = option && shown.alt ? Object.assign({}, shown, shown.alt) : shown
+        if (blink.running) return
+        setCurrent(level, i)
         const status = statusMenu
-        ShellState.openMenu = ""
+        blink.choose(() => { chosen = true; ShellState.openMenu = ""; perform(it, status) })
+    }
+    function perform(it, status) {
         if (it.dbus) { if (status) StatusItems.activateMenu(it.id); else AppMenu.activate(it.id); return }
         if (!it.action) return
         const arg = it.action.slice(it.action.indexOf(":") + 1)
@@ -294,6 +306,7 @@ Window {
                 level: index
                 panelData: pop.panels[index]
                 option: pop.option
+                highlight: blink.lit
                 onStepRequested: (d) => pop.step(d)
                 readonly property bool flipped: panelData.flipX !== undefined && panelData.x + width > pop.width - 6
                 readonly property string side: index === 0 ? (panelData.side || "") : ""

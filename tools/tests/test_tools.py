@@ -100,9 +100,12 @@ class GenTokens(unittest.TestCase):
         cp = configparser.RawConfigParser()
         cp.optionxform = str
         cp.read_string(self.gt.gen_kwin_motion(self.tokens))
-        self.assertEqual(cp.get("Effect-scale", "Duration"), str(m["windowOpenMs"]))
-        self.assertEqual(float(cp.get("Effect-scale", "InScale")), m["windowScaleFrom"])
-        self.assertEqual(float(cp.get("Effect-scale", "OutScale")), m["windowCloseScale"])
+        wm = "Effect-org.shelf.windowmotion"
+        self.assertEqual(cp.get("Plugins", "org.shelf.windowmotionEnabled"), "true")
+        self.assertEqual(cp.get("Plugins", "scaleEnabled"), "false")       # windowmotion replaces it
+        for key, token in (("OpenDuration", "windowOpenMs"), ("OpenFadeDuration", "windowOpenFadeMs"), ("CloseDuration", "windowCloseMs"),
+                           ("InScale", "windowScaleFrom"), ("OutScale", "windowCloseScale")):
+            self.assertEqual(float(cp.get(wm, key)), m[token])
         self.assertEqual(cp.get("Effect-shelf-genie", "Duration"), str(m["genieMs"]))
         self.assertEqual(cp.get("Effect-shelf-genie", "ScaleDuration"), str(m["genieScaleMs"]))
         self.assertEqual(cp.get("Plugins", "shelf-genieEnabled"), "true")

@@ -176,6 +176,35 @@ for _ in range(0 if os.environ.get("SHELF_PANEL_KEEP_MS") else 2):          # ev
     shell.CloseAll()
     time.sleep(0.6)
 measure("menu", call("OpenMenu", "apple"), call("CloseAll"), (0, 0, 480, 420), 0.25, 0.35, 0.05)
+# choosing an item: Return on Apple menu > the first item after About (blink, then the fade); the menu alone is in the box
+def choose_open():
+    shell.OpenMenu("apple")
+    time.sleep(0.4)
+    ui.pointer("move", 90, 45, "wait", 60, "move", 92, 47)
+    time.sleep(0.2)
+
+
+def choose():
+    """About This Mac chosen by a click: blink (highlight off, on), then the fade; frames only, no single progress"""
+    if only and "choose" not in only:
+        return
+    choose_open()
+    box = (0, 24, 300, 200)
+    before = grab(box)
+    frames = record(lambda: subprocess.Popen([f"{ui.BUILD}/bin/shelf-fakeinput", "click"]), box, 0.6)
+    after = frames[-1][1]
+    va, d = small(before), small(after) - small(before)
+    n = max(float(d @ d), 1)
+    pts = [(round(t * 1000), round(float((small(f) - va) @ d) / n, 3)) for t, f in frames]
+    results["choose"] = dict(points=pts)
+    print("menu item chosen      ", pts, flush=True)
+    sheet("choose", frames, 24)
+    subprocess.run(["pkill", "-f", "shelf-about"])
+    ui.pointer("move", 700, 500)
+    time.sleep(0.8)
+
+
+choose()
 measure("cc", call("ToggleControlCenter"), call("ToggleControlCenter"), (960, 0, 480, 560), 0.35, 0.35, 0.06)
 measure("nc", call("ToggleNotificationCenter"), call("ToggleNotificationCenter"), (960, 0, 480, 900), 0.55, 0.45, 0.1)
 measure("stack", call("OpenStack", "downloads"), call("CloseAll"), (720, 300, 720, 600), 0.5, 0.35, 0.08)
@@ -244,6 +273,26 @@ def script(code):
         dbus.Interface(bus.get_object("org.kde.KWin", f"/Scripting/Script{i}", introspect=False), "org.kde.kwin.Script").run(ignore_reply=True)
     return run
 
+
+# a window shown and hidden by F5 (its app is running, so nothing but the window's own way in and out is timed)
+if not only or any(n.startswith("window") for n in only):
+    (bins / "blinkapp.qml").write_text("""import QtQuick
+import QtQuick.Window
+QtObject {
+    property Window two: Window { width: 560; height: 420; x: 440; y: 220; color: "#f4f4f4"; title: "Two"
+        Rectangle { width: 120; height: 80; color: "#3060d0" }
+        Shortcut { sequence: "F5"; onActivated: two.visible = false } }
+    property Window one: Window { width: 220; height: 120; x: 60; y: 700; visible: true; color: "#444"; title: "One"
+        Shortcut { sequence: "F5"; onActivated: two.visible = true } }
+}""")
+    shutil.copy("/usr/lib/qt6/bin/qml", bins / "blinkapp")
+    blink = subprocess.Popen([bins / "blinkapp", bins / "blinkapp.qml"], start_new_session=True)
+    ui.window("blinkapp", 20)
+    time.sleep(1)
+    f5 = lambda: subprocess.Popen([f"{ui.BUILD}/bin/shelf-fakeinput", "key", "63"])  # noqa: E731
+    measure("window", f5, f5, (400, 180, 640, 520), 0.5, 0.35)
+    blink.kill()
+    time.sleep(0.5)
 
 mini = "for (const w of workspace.windowList()) if (w.caption == 'Track A') { w.minimized = %s; if (!%s) workspace.activeWindow = w }"
 full = (0, 0, W, H)

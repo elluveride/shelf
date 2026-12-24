@@ -53,7 +53,11 @@ Item {
         id: menu
         padding: 5
         enter: MenuEnter {}
-        exit: MenuExit {}
+        property bool chosen: false
+        readonly property MenuBlink blink: MenuBlink {}
+        onAboutToShow: chosen = false
+        onAboutToHide: blink.stop()
+        exit: MenuExit { chosen: menu.chosen }
         x: -8
         y: {
             let i = 0
@@ -76,26 +80,25 @@ Item {
                     width: Math.max(pb.width + 16, label.implicitWidth + 40)
                     height: Tokens.settingsMenuItemHeight
                     radius: Tokens.menuRadius - 3
-                    color: hover.hovered ? Tokens.accent : "transparent"
+                    color: hover.hovered && menu.blink.lit ? Tokens.accent : "transparent"
                     SFSymbol {
                         visible: item.modelData.value === pb.value
                         x: 6; anchors.verticalCenter: parent.verticalCenter
                         name: "checkmark"; pointSize: 10
-                        color: hover.hovered ? "white" : Tokens.labelPrimary
+                        color: hover.hovered && menu.blink.lit ? "white" : Tokens.labelPrimary
                     }
                     Text {
                         id: label
                         x: 24; anchors.verticalCenter: parent.verticalCenter
                         text: item.modelData.text
                         font: Tokens.bodyFont
-                        color: hover.hovered ? "white" : Tokens.labelPrimary
+                        color: hover.hovered && menu.blink.lit ? "white" : Tokens.labelPrimary
                     }
                     HoverHandler { id: hover }
                     TapHandler {
                         onTapped: {
-                            menu.close()
-                            if (item.modelData.value !== pb.value)
-                                pb.activated(item.modelData.value)
+                            const v = item.modelData.value
+                            menu.blink.choose(() => { menu.chosen = true; menu.close(); if (v !== pb.value) pb.activated(v) })
                         }
                     }
                 }

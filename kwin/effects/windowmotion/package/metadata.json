@@ -1,0 +1,21 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Vlad Zahorodnii (KWin's scale effect)"
+            },
+            {
+                "Name": "Shelf"
+            }
+        ],
+        "Category": "Window Open/Close Animation",
+        "Description": "Windows open and close like in macOS 27",
+        "EnabledByDefault": false,
+        "Id": "org.shelf.windowmotion",
+        "License": "GPL",
+        "Name": "Shelf Window Motion"
+    },
+    "X-KDE-Ordering": 60,
+    "X-Plasma-API": "javascript"
+}

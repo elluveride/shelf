@@ -100,6 +100,7 @@ Column {
     PaneSheet {
         id: forget
         objectName: "forgetSheet"
+        alert: true
         property string path: ""
         property string name: ""
         title: qsTr("Forget \u201c%1\u201d?").arg(name)
