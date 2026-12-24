@@ -44,12 +44,18 @@ def demo_turn(body: dict) -> dict:
     if results:
         if any(r.get("is_error") for r in results):
             return {"text": "Okay, I've left everything as it is."}
+        if any("saved memory" in str(r.get("content")) for r in results):
+            return {"text": "Noted."}
         return {"text": "Done. Those old screenshots are gone, and your Desktop is tidy again."}
     text = " ".join(b.get("text", "") for b in blocks if b.get("type") == "text").lower()
     if re.search(r"\b(clean|delete|remove|tidy|clear)\b", text):
         return {"text": "I can clear out screenshots older than 30 days from your Desktop. This is the command I'd run:",
                 "tool_uses": [{"name": "run_shell_command",
                                "input": {"command": "find ~/Desktop -maxdepth 1 -name 'Screenshot*.png' -mtime +30 -print -delete"}}]}
+    if re.search(r"\bremember\b", text):   # reversible -> a notice with Undo
+        return {"text": "I'll keep that in mind.", "tool_uses": [{"name": "remember", "input": {"text": "Tea, not coffee"}}]}
+    if "overloaded" in str(blocks[-1].get("text", "") if blocks else "").lower():   # (a failed question stays in the history)
+        return {"status": 400, "error_type": "invalid_request_error", "message": "mock error"}
     if re.search(r"\b(warm ?up|5k|run|race)\b", text):
         return {"text": "A good 5K warm-up takes about 15 minutes:\n\n"
                         "1. **Easy jog**, 8–10 minutes at conversation pace.\n"
