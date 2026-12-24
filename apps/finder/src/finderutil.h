@@ -5,6 +5,7 @@
 #include <QString>
 #include <QStringList>
 #include <QUrl>
+#include <QVariantMap>
 
 namespace FinderUtil
 {
@@ -40,5 +41,25 @@ bool naturalLess(const QString &a, const QString &b);
 // QCollator for Finder name order ("file 2" < "file 10", case-insensitive). In the C/POSIX locale (cron, ssh, makepkg
 // under sudo) Qt's collator ignores numeric mode, so that falls back to English collation.
 QCollator nameCollator();
+
+// Finder tags of a local file (xattr user.xdg.tags, comma separated: KDE's and Baloo's key).
+QStringList readTags(const QString &path);
+
+// View > Use Groups: which heading an item is under. Headings are shown by rank, then by title.
+struct Group {
+    int rank = 0;
+    QString title;
+    bool operator==(const Group &) const = default;
+};
+Group dateGroup(const QDateTime &when, const QDateTime &now = QDateTime::currentDateTime());
+Group sizeGroup(qint64 bytes);                     // < 0 = not known (folders)
+Group kindGroup(const QString &mime, bool folder);
+Group tagGroup(const QStringList &tags);
+Group nameGroup(const QString &name);
+
+// File > Rename Items: the new names, in the order of `names`; extensions stay. `folders` says which ones have none.
+// options: mode "replace" {find, with} | "add" {text, before} | "format" {style "index"|"counter"|"date", base, start, before}
+QStringList batchNames(const QStringList &names, const QList<bool> &folders, const QVariantMap &options,
+                       const QDateTime &now = QDateTime::currentDateTime());
 
 } // namespace FinderUtil

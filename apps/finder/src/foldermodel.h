@@ -5,7 +5,10 @@
 #include <QQmlEngine>
 #include <QTimer>
 #include <QUrl>
+#include <memory>
 #include <optional>
+
+#include "finderutil.h"
 
 class KCoreDirLister;
 class AppsModel;
@@ -28,6 +31,10 @@ class FolderModel : public QAbstractListModel
     Q_PROPERTY(bool showHidden READ showHidden WRITE setShowHidden NOTIFY showHiddenChanged)
     Q_PROPERTY(QString sortRole READ sortRole WRITE setSortRole NOTIFY sortChanged)
     Q_PROPERTY(bool sortAscending READ sortAscending WRITE setSortAscending NOTIFY sortChanged)
+    // "" | name | kind | modified | created | size | tags: items come under headings (role "group")
+    Q_PROPERTY(QString groupBy READ groupBy WRITE setGroupBy NOTIFY sortChanged)
+    // add up what is in each folder, in the background (View Options > Calculate all sizes)
+    Q_PROPERTY(bool folderSizes READ folderSizes WRITE setFolderSizes NOTIFY folderSizesChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
@@ -37,7 +44,7 @@ public:
     enum Role {
         NameRole = Qt::UserRole + 1, UrlRole, PathRole, IsDirRole, SizeRole, SizeTextRole, ModifiedRole,
         ModifiedTextRole, KindRole, MimeRole, IconNameRole, ThumbableRole, DepthRole, ExpandedRole, AppIdRole,
-        AppIconRole, HiddenRole, ExtensionRole, TargetUrlRole, IsLinkRole
+        AppIconRole, HiddenRole, ExtensionRole, TargetUrlRole, IsLinkRole, TagsRole, GroupRole
     };
     Q_ENUM(Role)
 
@@ -62,6 +69,13 @@ public:
     void setSortRole(const QString &r);
     bool sortAscending() const { return m_ascending; }
     void setSortAscending(bool a);
+    QString groupBy() const { return m_groupBy; }
+    void setGroupBy(const QString &g);
+    bool folderSizes() const { return m_folderSizes; }
+    void setFolderSizes(bool on);
+    // the headings, for a view that lays them out itself: [{title, first, count}]
+    Q_INVOKABLE QVariantList groups() const;
+    Q_INVOKABLE void refreshTags();
     bool loading() const { return m_loading; }
     QString error() const { return m_error; }
     qint64 listMs() const { return m_listMs; }
@@ -92,6 +106,7 @@ Q_SIGNALS:
     void searchChanged();
     void showHiddenChanged();
     void sortChanged();
+    void folderSizesChanged();
     void loadingChanged();
     void countChanged();
     void errorChanged();
@@ -107,6 +122,8 @@ private:
         QString appId;             // applications:/ entries
         mutable QString appIcon;   // their icon; for a .desktop file its app's, read when first shown
         mutable QString kind;     // lazily filled
+        mutable std::optional<QStringList> tags;
+        FinderUtil::Group group;  // what is in an opened folder has that folder's
     };
     Entry makeEntry(const KFileItem &item, int depth) const;
     bool lessThan(const Entry &a, const Entry &b) const;
@@ -119,6 +136,12 @@ private:
     void onRefreshItems(const QList<QPair<KFileItem, KFileItem>> &items);
     void onCompleted();
     void setLoading(bool l);
+    const QStringList &tagsOf(const Entry &e) const;
+    qint64 sizeOf(const Entry &e) const;   // -1 = not known
+    FinderUtil::Group groupOf(const Entry &e) const;
+    void addUp(const QList<Entry> &entries);
+    void stopAddingUp();
+    void sizeArrived(const QString &path, qint64 bytes);
     int insertPos(const Entry &e, int from, int to, int depth) const;   // sorted slot among `depth` siblings
     int subtreeEnd(int row) const;                                       // one past the last descendant
     QString urlOf(const Entry &e) const;
@@ -135,6 +158,12 @@ private:
     bool m_showHidden = false;
     QString m_sortRole = QStringLiteral("name");
     bool m_ascending = true;
+    QString m_groupBy;
+    bool m_folderSizes = false;
+    QHash<QString, qint64> m_sizes;        // local path -> bytes
+    struct SizeRun;                        // shared with the thread that adds up
+    std::shared_ptr<SizeRun> m_sizeRun;
+    QTimer m_resortSizes;
     bool m_loading = false;
     bool m_forceReload = false;
     QString m_error;

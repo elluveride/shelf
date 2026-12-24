@@ -58,8 +58,8 @@ FocusScope {
                 }
                 TapHandler {
                     onTapped: {
-                        if (parent.sorted) lv.model.sortAscending = !lv.model.sortAscending
-                        else { lv.model.sortRole = parent.modelData.key; lv.model.sortAscending = parent.modelData.key === "name" || parent.modelData.key === "kind" }
+                        if (parent.sorted) lv.browser.setOption("sortAscending", !lv.browser.sortAscending)
+                        else lv.browser.setSort(parent.modelData.key)
                     }
                 }
             }
@@ -78,6 +78,8 @@ FocusScope {
         keyNavigationEnabled: false
         model: lv.model
         reuseItems: true
+        section.property: lv.browser.groupBy !== "" ? "group" : ""
+        section.delegate: GroupHeader { required property string section; width: list.width; title: section }
         cacheBuffer: Tokens.finderListRowHeight * 20
         readonly property real dpr: Screen.devicePixelRatio
         C.ScrollBar.vertical: FinderScrollBar {}
@@ -100,6 +102,7 @@ FocusScope {
             required property bool thumbable
             required property bool expanded
             required property int depth
+            required property var tags
             readonly property bool selected: lv.browser.selection[url] === true
             readonly property bool editing: lv.browser.renaming === url
             readonly property Item iconArt: icon
@@ -141,10 +144,16 @@ FocusScope {
                 url: row.url; name: row.name; path: row.path; mime: row.mime; appIcon: row.appIcon; iconName: row.iconName; isLink: row.isLink
                 isDir: row.isDir; thumbable: row.thumbable
             }
+            TagDots {
+                visible: !row.editing && shown.length > 0
+                tags: row.tags
+                x: lv.nameWidth + Tokens.finderListInset - width - 8
+                anchors.verticalCenter: parent.verticalCenter
+            }
             Text {
                 visible: !row.editing
                 x: icon.x + icon.width + 6
-                width: lv.nameWidth + Tokens.finderListInset - x - 8
+                width: lv.nameWidth + Tokens.finderListInset - x - 8 - (row.tags.length ? Tokens.finderTagDotSmall * 2 + 6 : 0)
                 anchors.verticalCenter: parent.verticalCenter
                 text: row.name; font: Tokens.bodyFont; color: row.ink
                 elide: Text.ElideMiddle

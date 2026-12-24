@@ -62,6 +62,74 @@ void FinderConfig::setView(const QUrl &url, const QString &view)
     Q_EMIT changed();
 }
 
+bool FinderConfig::validOption(const QString &key, const QVariant &value)
+{
+    static const QStringList roles{QStringLiteral("name"), QStringLiteral("kind"), QStringLiteral("modified"),
+                                   QStringLiteral("created"), QStringLiteral("size"), QStringLiteral("tags")};
+    if (key == u"sortRole")
+        return roles.contains(value.toString());
+    if (key == u"groupBy")
+        return value.typeId() == QMetaType::QString && (value.toString().isEmpty() || roles.contains(value.toString()));
+    if (key == u"sortAscending" || key == u"folderSizes")
+        return value.typeId() == QMetaType::Bool;
+    if (key == u"iconSize")
+        return value.toDouble() >= 16 && value.toDouble() <= 256;
+    return false;
+}
+
+QVariantMap FinderConfig::options(const QUrl &url) const
+{
+    QVariantMap o{{QStringLiteral("sortRole"), QStringLiteral("name")}, {QStringLiteral("sortAscending"), true},
+                  {QStringLiteral("groupBy"), QString()}, {QStringLiteral("iconSize"), 64}, {QStringLiteral("folderSizes"), false}};
+    o.insert(m_defaults);
+    o.insert(m_options.value(key(url)));
+    return o;
+}
+
+void FinderConfig::setOption(const QUrl &url, const QString &name, const QVariant &value)
+{
+    if (!validOption(name, value) || options(url).value(name) == value)
+        return;
+    m_options[key(url)].insert(name, value);
+    scheduleSave();
+}
+
+void FinderConfig::useAsDefaults(const QUrl &url)
+{
+    m_defaults = options(url);
+    m_defaultView = viewFor(url);
+    scheduleSave();
+    Q_EMIT changed();
+}
+
+void FinderConfig::setShowPreview(bool v)
+{
+    if (v == m_preview)
+        return;
+    m_preview = v;
+    scheduleSave();
+    Q_EMIT changed();
+}
+
+void FinderConfig::addRecentFolder(const QString &url)
+{
+    if (!url.startsWith(u"file:") || (!m_recentFolders.isEmpty() && m_recentFolders.constFirst() == url))
+        return;
+    m_recentFolders.removeAll(url);
+    m_recentFolders.prepend(url);
+    while (m_recentFolders.size() > 10)
+        m_recentFolders.removeLast();
+    scheduleSave();
+    Q_EMIT changed();
+}
+
+void FinderConfig::clearRecentFolders()
+{
+    m_recentFolders.clear();
+    scheduleSave();
+    Q_EMIT changed();
+}
+
 void FinderConfig::setShowPathBar(bool v)
 {
     if (v == m_pathBar)
@@ -114,6 +182,22 @@ void FinderConfig::load()
     const QString dv = o.value(QStringLiteral("defaultView")).toString();
     if (validView(dv))
         m_defaultView = dv;
+    m_preview = o.value(QStringLiteral("showPreview")).toBool(m_preview);
+    for (const QJsonValue &v : o.value(QStringLiteral("recentFolders")).toArray())
+        if (v.toString().startsWith(u"file:") && m_recentFolders.size() < 10)
+            m_recentFolders.append(v.toString());
+    const auto valid = [](const QJsonObject &from) {
+        QVariantMap m;
+        for (auto it = from.begin(); it != from.end(); ++it)
+            if (validOption(it.key(), it.value().toVariant()))
+                m.insert(it.key(), it.value().toVariant());
+        return m;
+    };
+    m_defaults = valid(o.value(QStringLiteral("defaultOptions")).toObject());
+    const QJsonObject options = o.value(QStringLiteral("options")).toObject();
+    for (auto it = options.begin(); it != options.end(); ++it)
+        if (const QVariantMap m = valid(it.value().toObject()); !m.isEmpty())
+            m_options.insert(it.key(), m);
     const QJsonObject views = o.value(QStringLiteral("views")).toObject();
     for (auto it = views.begin(); it != views.end(); ++it)
         if (validView(it.value().toString()))
@@ -159,7 +243,14 @@ void FinderConfig::save()
     QJsonObject views;
     for (auto it = m_views.cbegin(); it != m_views.cend(); ++it)
         views.insert(it.key(), it.value());
-    QJsonObject o{{QStringLiteral("showPathBar"), m_pathBar},
+    QJsonObject options;
+    for (auto it = m_options.cbegin(); it != m_options.cend(); ++it)
+        options.insert(it.key(), QJsonObject::fromVariantMap(it.value()));
+    QJsonObject o{{QStringLiteral("showPreview"), m_preview},
+                  {QStringLiteral("recentFolders"), QJsonArray::fromStringList(m_recentFolders)},
+                  {QStringLiteral("defaultOptions"), QJsonObject::fromVariantMap(m_defaults)},
+                  {QStringLiteral("options"), options},
+                  {QStringLiteral("showPathBar"), m_pathBar},
                   {QStringLiteral("showStatusBar"), m_statusBar},
                   {QStringLiteral("showHidden"), m_hidden},
                   {QStringLiteral("defaultView"), m_defaultView},

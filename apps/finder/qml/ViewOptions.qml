@@ -4,13 +4,15 @@ import ShelfKit
 import ShelfFinder
 
 // View Options (Cmd+J): a small floating panel titled with the front window's folder, for what Finder's panel
-// offers that Shelf's views support: sort key and order, and the path bar / status bar / hidden files toggles.
+// offers that Shelf's views support. Grouping, sorting, icon size and folder sizes belong to the folder (FinderConfig).
 // Acts on whichever Finder window is frontmost, like Finder's.
 Window {
     id: w
     required property var finderWindow
     readonly property var browser: finderWindow ? finderWindow.browser : null
-    readonly property var model: browser ? browser.activeModel : null
+    readonly property var app: finderWindow ? finderWindow.app : null
+    readonly property bool icons: !!browser && browser.effectiveView === "icons"
+    readonly property bool list: !!browser && browser.effectiveView === "list"
     width: Tokens.finderInfoWidth
     height: col.implicitHeight + Tokens.titleBandPlain + 12
     flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
@@ -29,7 +31,7 @@ Window {
         property bool on: false
         property bool round: true
         signal picked()
-        width: col.width; height: Tokens.finderInfoRowHeight + 4
+        width: parent ? parent.width : 0; height: Tokens.finderInfoRowHeight + 4
         Rectangle {
             id: box
             x: 16; anchors.verticalCenter: parent.verticalCenter
@@ -82,23 +84,71 @@ Window {
             id: col
             y: Tokens.titleBandPlain + 4
             width: parent.width
-            Header { text: "Sort By" }
-            Repeater {
-                model: [["name", "Name"], ["kind", "Kind"], ["modified", "Date Modified"], ["size", "Size"]]
-                Choice {
-                    required property var modelData
-                    text: modelData[1]
-                    on: !!w.model && w.model.sortRole === modelData[0]
-                    onPicked: if (w.model) w.model.sortRole = modelData[0]
+            Row {
+                width: parent.width
+                Column {
+                    width: parent.width / 2
+                    Header { text: "Group By" }
+                    Repeater {
+                        model: w.app ? [["", "None"]].concat(w.app.sortKeys) : []
+                        Choice {
+                            required property var modelData
+                            text: modelData[1]
+                            on: !!w.browser && w.browser.groupBy === modelData[0]
+                            onPicked: if (w.browser) w.browser.setOption("groupBy", modelData[0])
+                        }
+                    }
+                }
+                Column {
+                    width: parent.width / 2
+                    Header { text: "Sort By" }
+                    Repeater {
+                        model: w.app ? w.app.sortKeys : []
+                        Choice {
+                            required property var modelData
+                            text: modelData[1]
+                            on: !!w.browser && w.browser.sortRole === modelData[0]
+                            onPicked: if (w.browser) w.browser.setSort(modelData[0])
+                        }
+                    }
                 }
             }
             Header { text: "Order" }
-            Choice { text: "Ascending"; on: !!w.model && w.model.sortAscending; onPicked: if (w.model) w.model.sortAscending = true }
-            Choice { text: "Descending"; on: !!w.model && !w.model.sortAscending; onPicked: if (w.model) w.model.sortAscending = false }
+            Choice { text: "Ascending"; on: !!w.browser && w.browser.sortAscending; onPicked: if (w.browser) w.browser.setOption("sortAscending", true) }
+            Choice { text: "Descending"; on: !!w.browser && !w.browser.sortAscending; onPicked: if (w.browser) w.browser.setOption("sortAscending", false) }
+            Header { visible: w.icons; text: "Icon size: " + (w.browser ? Math.round(w.browser.iconSize) + " \u00d7 " + Math.round(w.browser.iconSize) : "") }
+            Item {
+                id: slider
+                visible: w.icons
+                x: 16; width: parent.width - 32; height: 24
+                readonly property real knob: Tokens.finderTagDot + 4
+                readonly property real value: w.browser ? (w.browser.iconSize - Tokens.finderIconSizeMin) / (Tokens.finderIconSizeMax - Tokens.finderIconSizeMin) : 0
+                function pick(x) {
+                    const f = Math.max(0, Math.min(1, (x - knob / 2) / (width - knob)))
+                    if (w.browser) w.browser.setOption("iconSize", Math.round((Tokens.finderIconSizeMin + f * (Tokens.finderIconSizeMax - Tokens.finderIconSizeMin)) / 4) * 4)
+                }
+                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 4; radius: 2; color: Tokens.separator }
+                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: knobItem.x + slider.knob / 2; height: 4; radius: 2; color: Tokens.accent }
+                Rectangle { id: knobItem; x: slider.value * (slider.width - width); anchors.verticalCenter: parent.verticalCenter; width: slider.knob; height: width; radius: width / 2; color: "white"; border.width: 1; border.color: Tokens.separator }
+                MouseArea { anchors.fill: parent; preventStealing: true; onPressed: (m) => slider.pick(m.x); onPositionChanged: (m) => slider.pick(m.x) }
+            }
+            Header { visible: w.list; text: "List" }
+            Choice { visible: w.list; round: false; text: "Calculate all sizes"; on: !!w.browser && w.browser.folderSizes; onPicked: w.browser.setOption("folderSizes", !w.browser.folderSizes) }
             Header { text: "Show" }
             Choice { round: false; text: "Path Bar"; on: FinderConfig.showPathBar; onPicked: FinderConfig.showPathBar = !FinderConfig.showPathBar }
             Choice { round: false; text: "Status Bar"; on: FinderConfig.showStatusBar; onPicked: FinderConfig.showStatusBar = !FinderConfig.showStatusBar }
             Choice { round: false; text: "Hidden Files"; on: FinderConfig.showHidden; onPicked: FinderConfig.showHidden = !FinderConfig.showHidden }
+            Choice { round: false; text: "Preview"; on: FinderConfig.showPreview; onPicked: FinderConfig.showPreview = !FinderConfig.showPreview }
+            Item {
+                width: parent.width; height: Tokens.finderAlertButtonHeight + 12
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: defaults.implicitWidth + 28; height: Tokens.finderAlertButtonHeight; radius: height / 2
+                    color: defaultsTap.pressed ? Tokens.finderViewPill : Tokens.settingsControl
+                    Text { id: defaults; anchors.centerIn: parent; text: "Use as Defaults"; font: Tokens.bodyFont; color: Tokens.labelPrimary }
+                    TapHandler { id: defaultsTap; onTapped: if (w.browser) FinderConfig.useAsDefaults(w.browser.location) }
+                }
+            }
         }
     }
 }

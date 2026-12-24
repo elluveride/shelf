@@ -18,12 +18,13 @@ GridView {
     keyNavigationEnabled: false
     reuseItems: true
     readonly property real side: Tokens.finderGridSide
-    readonly property int cols: Math.max(1, Math.floor((width - 2 * side) / Tokens.finderIconCellWidth))
+    readonly property int cols: Math.max(1, Math.floor((width - 2 * side) / browser.iconCellWidth))
     leftMargin: side; rightMargin: side
     topMargin: Tokens.finderGridTop; bottomMargin: Tokens.finderGridTop
     cellWidth: Math.floor((width - 2 * side) / cols)
-    cellHeight: Tokens.finderIconCellHeight
+    cellHeight: Tokens.finderIconCellHeight + browser.iconSize - Tokens.finderIconSize
     cacheBuffer: cellHeight * 2
+    readonly property real tileWidth: Tokens.finderIconTileWidth + browser.iconSize - Tokens.finderIconSize
     readonly property real dpr: Screen.devicePixelRatio
     readonly property bool focused: activeFocus && !!browser && browser.window.active
     readonly property color pillColor: focused ? (Tokens.accentName === "blue" ? Tokens.finderSelection : Tokens.accent) : Tokens.finderLabelInactive
@@ -34,115 +35,13 @@ GridView {
     readonly property Flickable scroller: grid
     function iconItem(url) { const c = itemAtIndex(grid.model.indexOfUrl(url)); return c ? c.icon : null }
 
-    delegate: Item {
-        id: cell
+    delegate: IconCell {
         required property int index
-        required property string url
-        required property string name
-        required property string path
-        required property string mime
-        required property string appIcon
-        required property string iconName
-        required property bool isLink
-        required property string targetUrl
-        required property bool isDir
-        required property bool thumbable
-        readonly property bool selected: grid.browser.selection[url] === true
-        readonly property bool editing: grid.browser.renaming === url
-        readonly property Item icon: cellIcon
-        opacity: grid.browser.itemOpacity(url, name, mime, isDir)   // Open/Save panel filters
+        view: grid
+        browser: grid.browser
+        row: index
         width: grid.cellWidth; height: grid.cellHeight
-        GridView.onReused: { dragProxy.x = 0; dragProxy.y = 0 }
-
-        Rectangle {   // icon tile behind the selected icon (and drop target highlight)
-            id: tile
-            visible: cell.selected || (drop.enabled && drop.containsDrag)
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: Tokens.finderIconTileWidth; height: Tokens.finderIconTileHeight
-            radius: Tokens.finderIconTileRadius
-            color: drop.containsDrag ? Tokens.finderDropTarget : Tokens.finderIconTile
-        }
-        FileIcon {
-            id: cellIcon
-            anchors.centerIn: tile
-            size: grid.browser.iconSize
-            dpr: grid.dpr
-            url: cell.url; name: cell.name; path: cell.path; mime: cell.mime; appIcon: cell.appIcon; iconName: cell.iconName; isLink: cell.isLink
-            isDir: cell.isDir; thumbable: cell.thumbable
-        }
-        Rectangle {   // selection pill behind the name
-            visible: cell.selected && !cell.editing
-            x: label.x + (label.width - label.contentWidth) / 2 - Tokens.finderIconLabelPadding
-            y: label.y - 1
-            width: label.contentWidth + 2 * Tokens.finderIconLabelPadding
-            height: label.contentHeight + 2
-            radius: Tokens.finderLabelPillRadius
-            color: grid.pillColor
-        }
-        Text {
-            id: label
-            visible: !cell.editing
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: tile.height + Tokens.finderIconLabelGap
-            width: Tokens.finderIconLabelWidth
-            text: cell.name
-            font: Tokens.finderLabelFont
-            color: cell.selected && grid.focused ? "white" : Tokens.labelPrimary
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-            maximumLineCount: 2
-            elide: Text.ElideMiddle
-        }
-        Loader {   // the rename field only exists while renaming
-            active: cell.editing
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: label.y - 2
-            width: Tokens.finderIconLabelWidth + 8
-            sourceComponent: RenameField {
-                active: true
-                original: cell.name
-                onCommitted: (text) => grid.browser.commitRename(cell.url, text)
-                onCanceled: grid.browser.cancelRename()
-            }
-        }
-
-        Item { id: dragProxy }   // the drag itself is browser.startDrag(): a folder springing open destroys this row
-        MouseArea {
-            id: ma
-            x: (parent.width - Tokens.finderIconCellWidth) / 2
-            width: Tokens.finderIconCellWidth; height: parent.height
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-            preventStealing: true
-            drag.target: grid.browser.scheme === "applications" || cell.editing ? null : dragProxy
-            drag.threshold: 6
-            visible: !grid.browser.dragging   // lets go of the press (enabled: false doesn't)
-            drag.onActiveChanged: if (drag.active) grid.browser.startDrag(grid.browser.dragUris(cell.url), grid.browser.dragImage(cell.name, cell.isDir, cell.appIcon, cell.path, cell.mime))
-            property bool collapse: false   // plain click on an already selected item: select just it on release
-            onPressed: (m) => {
-                grid.forceActiveFocus()
-                const mods = m.modifiers & (Qt.ShiftModifier | Qt.ControlModifier | Qt.MetaModifier)
-                collapse = cell.selected && !mods && m.button === Qt.LeftButton
-                if (!cell.selected || mods)
-                    grid.browser.select(cell.url, m.modifiers)
-                else
-                    grid.browser.cursorUrl = cell.url
-                if (m.button === Qt.RightButton) {
-                    const p = mapToItem(grid.browser, m.x, m.y)
-                    grid.browser.showMenu(p.x, p.y, "item")
-                }
-            }
-            onClicked: if (collapse && grid.browser.selectionCount > 1) grid.browser.selectOnly(cell.url)
-            onReleased: { dragProxy.x = 0; dragProxy.y = 0 }
-            onDoubleClicked: (m) => { if (m.button === Qt.LeftButton) grid.browser.openEntry(grid.model.get(cell.index)) }
-        }
-        DropArea {
-            id: drop
-            anchors.fill: tile
-            enabled: cell.isDir && !(cell.selected && grid.browser.dragging)   // not into itself
-            keys: ["text/uri-list"]
-            onContainsDragChanged: grid.browser.springOver(drop, cell.targetUrl || cell.url)
-            onDropped: (d) => grid.browser.dropOnto(d, cell.targetUrl || cell.url)
-        }
+        GridView.onReused: resetDrag()
     }
 
     // ---- background: deselect, rubber band, context menu, drop into this folder.
@@ -189,10 +88,10 @@ GridView {
             // content coordinates: cells sit at originX/Y + col/row * cell size (margins only offset contentX/Y)
             const top = grid.originY
             const left = grid.originX
-            const inset = (grid.cellWidth - Tokens.finderIconTileWidth) / 2
+            const inset = (grid.cellWidth - grid.tileWidth) / 2
             const r0 = Math.max(0, Math.floor((r.y - top - grid.cellHeight + 10) / grid.cellHeight) + 1)
             const r1 = Math.floor((r.y + r.height - top) / grid.cellHeight)
-            const c0 = Math.max(0, Math.floor((r.x - left - inset - Tokens.finderIconTileWidth) / grid.cellWidth) + 1)
+            const c0 = Math.max(0, Math.floor((r.x - left - inset - grid.tileWidth) / grid.cellWidth) + 1)
             const c1 = Math.min(grid.cols - 1, Math.floor((r.x + r.width - left - inset) / grid.cellWidth))
             for (let row = r0; row <= r1; ++row) {
                 for (let col = c0; col <= c1; ++col) {

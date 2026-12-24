@@ -1,4 +1,8 @@
 #include "finderutil.h"
+#include <QFile>
+#include <QMimeDatabase>
+#include <sys/xattr.h>
+#include <algorithm>
 
 #include <KIO/Global>
 
@@ -243,6 +247,142 @@ bool naturalLess(const QString &a, const QString &b)
     static thread_local QCollator c = nameCollator();
     const int r = c.compare(a, b);
     return r != 0 ? r < 0 : a < b;
+}
+
+QStringList readTags(const QString &path)
+{
+    if (path.isEmpty())
+        return {};
+    char buf[4096];
+    const ssize_t n = getxattr(QFile::encodeName(path).constData(), "user.xdg.tags", buf, sizeof buf);
+    return n <= 0 ? QStringList() : QString::fromUtf8(buf, n).split(u',', Qt::SkipEmptyParts);
+}
+
+Group dateGroup(const QDateTime &when, const QDateTime &now)
+{
+    if (!when.isValid())
+        return {100000, QStringLiteral("No Date")};
+    const QDate d = when.date(), today = now.date();
+    const qint64 days = d.daysTo(today);
+    if (days <= 0)
+        return {0, QStringLiteral("Today")};
+    if (days == 1)
+        return {1, QStringLiteral("Yesterday")};
+    if (days <= 7)
+        return {2, QStringLiteral("Previous 7 Days")};
+    if (days <= 30)
+        return {3, QStringLiteral("Previous 30 Days")};
+    if (d.year() == today.year())
+        return {20 - d.month(), QLocale(QLocale::English).standaloneMonthName(d.month())};
+    return {50000 - d.year(), QString::number(d.year())};
+}
+
+Group sizeGroup(qint64 bytes)
+{
+    if (bytes < 0)
+        return {100, QStringLiteral("No Size")};
+    static const struct { qint64 from; const char *title; } steps[] = {
+        {1'000'000'000, "1 GB or More"}, {100'000'000, "100 MB to 1 GB"}, {10'000'000, "10 MB to 100 MB"},
+        {1'000'000, "1 MB to 10 MB"}, {100'000, "100 KB to 1 MB"}, {1, "Under 100 KB"}, {0, "Zero Bytes"}};
+    int rank = 0;
+    for (const auto &s : steps) {
+        if (bytes >= s.from)
+            return {rank, QString::fromLatin1(s.title)};
+        ++rank;
+    }
+    return {};
+}
+
+Group kindGroup(const QString &mime, bool folder)
+{
+    if (folder)
+        return {0, QStringLiteral("Folders")};
+    if (mime == u"application/x-desktop")
+        return {1, QStringLiteral("Applications")};
+    if (mime.startsWith(u"image/"))
+        return {3, QStringLiteral("Images")};
+    if (mime == u"application/pdf")
+        return {4, QStringLiteral("PDF Documents")};
+    if (mime.startsWith(u"video/"))
+        return {5, QStringLiteral("Movies")};
+    if (mime.startsWith(u"audio/"))
+        return {6, QStringLiteral("Music")};
+    const QMimeType type = QMimeDatabase().mimeTypeForName(mime);
+    static const QStringList archives{QStringLiteral("application/zip"), QStringLiteral("application/x-tar"), QStringLiteral("application/gzip"),
+                                      QStringLiteral("application/x-7z-compressed"), QStringLiteral("application/vnd.rar"), QStringLiteral("application/x-xz"),
+                                      QStringLiteral("application/zstd"), QStringLiteral("application/x-bzip2"), QStringLiteral("application/x-compressed-tar")};
+    if (archives.contains(mime) || mime.endsWith(u"-compressed-tar"))
+        return {7, QStringLiteral("Archives")};
+    if (mime.contains(u"document") || mime.contains(u"msword") || mime.contains(u"ms-excel") || mime.contains(u"ms-powerpoint")
+        || mime.contains(u"rtf") || type.inherits(QStringLiteral("text/plain")))
+        return {2, QStringLiteral("Documents")};
+    return {8, QStringLiteral("Other")};
+}
+
+Group tagGroup(const QStringList &tags)
+{
+    static const QStringList known{QStringLiteral("Red"), QStringLiteral("Orange"), QStringLiteral("Yellow"), QStringLiteral("Green"),
+                                   QStringLiteral("Blue"), QStringLiteral("Purple"), QStringLiteral("Gray")};
+    if (tags.isEmpty())
+        return {100, QStringLiteral("No Tags")};
+    const qsizetype i = known.indexOf(tags.constFirst());
+    return {i < 0 ? 50 : int(i), tags.constFirst()};
+}
+
+Group nameGroup(const QString &name)
+{
+    for (const QChar c : name.normalized(QString::NormalizationForm_D)) {
+        if (c.isLetter())
+            return {1, QString(c.toUpper())};
+        if (c.isDigit())
+            break;
+    }
+    return {0, QStringLiteral("#")};
+}
+
+static qsizetype stemLength(const QString &name, bool folder)
+{
+    if (folder)
+        return name.size();
+    const QString known = QMimeDatabase().suffixForFileName(name);   // "tar.gz"
+    qsizetype dot = known.isEmpty() ? name.lastIndexOf(u'.') : name.size() - known.size() - 1;
+    return dot > 0 ? dot : name.size();
+}
+
+QStringList batchNames(const QStringList &names, const QList<bool> &folders, const QVariantMap &o, const QDateTime &now)
+{
+    const auto text = [&o](const char *key) { return o.value(QLatin1StringView(key)).toString(); };
+    const QString mode = text("mode"), style = text("style");
+    const bool before = o.value(QStringLiteral("before")).toBool();
+    QStringList out;
+    qint64 number = std::max<qint64>(0, o.value(QStringLiteral("start"), 1).toLongLong());
+    for (qsizetype i = 0; i < names.size(); ++i) {
+        const QString &name = names.at(i);
+        const qsizetype cut = stemLength(name, folders.value(i));
+        QString stem = name.left(cut);
+        const QString ext = name.mid(cut);
+        if (mode == u"replace") {
+            if (const QString find = text("find"); !find.isEmpty())
+                stem.replace(find, text("with"));
+        } else if (mode == u"add") {
+            stem = before ? QString(text("text") + stem) : QString(stem + text("text"));
+        } else if (mode == u"format") {
+            const QString base = text("base");
+            if (style == u"date") {   // the same for all of them: the second one gets a number
+                const QString when = QLocale(QLocale::English).toString(now, QStringLiteral("yyyy-MM-dd 'at' h.mm.ss AP"));
+                const QString one = base.isEmpty() ? when : before ? QString(when + u' ' + base) : QString(base + u' ' + when);
+                stem = one;
+                for (int n = 2; out.contains(stem + ext); ++n)
+                    stem = one + u' ' + QString::number(n);
+            } else {
+                const QString n = style == u"counter" ? QStringLiteral("%1").arg(number, 5, 10, QLatin1Char('0')) : QString::number(number);
+                stem = before ? QString(n + base) : QString(base + n);
+                ++number;
+            }
+        }
+        out.append(stem + ext);
+    }
+    return out;
 }
 
 } // namespace FinderUtil

@@ -10,6 +10,7 @@
 #include <KFileItem>
 #include <KIO/ApplicationLauncherJob>
 #include <KIO/CopyJob>
+#include <KIO/DeleteJob>
 #include <KIO/SimpleJob>
 #include <KRecentDocument>
 #include <KService>
@@ -48,6 +49,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
+#include <cstring>
 #include <fcntl.h>
 #include <sys/file.h>
 #include <sys/xattr.h>
@@ -353,6 +355,186 @@ QString FileOps::rename(const QString &url, const QString &newName)
     return dest.toString();
 }
 
+static bool renameFresh(const QString &from, const QString &to)   // never over something that is there
+{
+    const QByteArray a = QFile::encodeName(from), b = QFile::encodeName(to);
+    return ::renameat2(AT_FDCWD, a.constData(), AT_FDCWD, b.constData(), RENAME_NOREPLACE) == 0
+        || ((errno == EINVAL || errno == ENOSYS) && !present(to) && ::rename(a.constData(), b.constData()) == 0);
+}
+
+// All or nothing. Items whose new name another one of them still has wait for that one; only names that go round in a circle
+// need a step in between, and that step keeps the old name readable should Finder be ended right there.
+static QString renameAll(const QList<QPair<QString, QString>> &wanted)
+{
+    const auto taken = [](const QString &path) {
+        return QStringLiteral("The name \u201c%1\u201d is already taken. Please choose a different name.").arg(QFileInfo(path).fileName());
+    };
+    QList<QPair<QString, QString>> left;
+    QSet<QString> from, to;
+    for (const auto &[a, b] : wanted) {
+        from.insert(a);
+        if (to.contains(b))
+            return taken(b);
+        to.insert(b);
+        if (a != b)
+            left.append({a, b});
+    }
+    for (const auto &[a, b] : std::as_const(left))
+        if (!from.contains(b) && present(b))
+            return taken(b);
+    QList<QPair<QString, QString>> done;
+    const auto step = [&done](const QString &a, const QString &b) {
+        if (!renameFresh(a, b))
+            return false;
+        done.append({a, b});
+        return true;
+    };
+    const auto undoAll = [&done](const QString &name, int error) {
+        QString why = QStringLiteral("\u201c%1\u201d couldn\u2019t be renamed: %2. No item was renamed.").arg(name, QString::fromLocal8Bit(std::strerror(error)));
+        for (auto it = done.crbegin(); it != done.crend(); ++it)
+            if (!renameFresh(it->second, it->first))
+                why = QStringLiteral("\u201c%1\u201d couldn\u2019t be renamed, and \u201c%2\u201d couldn\u2019t get its old name back.").arg(name, QFileInfo(it->second).fileName());
+        return why;
+    };
+    while (!left.isEmpty()) {
+        QSet<QString> held;
+        for (const auto &p : std::as_const(left))
+            held.insert(p.first);
+        const qsizetype before = left.size();
+        for (qsizetype i = 0; i < left.size();) {
+            const auto [a, b] = left.at(i);
+            if (held.contains(b)) {
+                ++i;
+                continue;
+            }
+            if (!step(a, b))
+                return undoAll(QFileInfo(a).fileName(), errno);
+            held.remove(a);
+            left.removeAt(i);
+        }
+        if (left.size() == before) {   // a circle: one steps aside
+            QString aside = left.constFirst().first + QStringLiteral(" (renaming)");
+            for (int n = 2; present(aside); ++n)
+                aside = left.constFirst().first + QStringLiteral(" (renaming %1)").arg(n);
+            if (!step(left.constFirst().first, aside))
+                return undoAll(QFileInfo(left.constFirst().first).fileName(), errno);
+            left.first().first = aside;
+        }
+    }
+    return {};
+}
+
+QStringList FileOps::batchNames(const QStringList &names, const QVariantList &folders, const QVariantMap &options) const
+{
+    QList<bool> dirs;
+    for (const QVariant &v : folders)
+        dirs.append(v.toBool());
+    return FinderUtil::batchNames(names, dirs, options);
+}
+
+QString FileOps::batchRename(const QStringList &urls, const QStringList &names)
+{
+    if (urls.size() != names.size() || urls.isEmpty())
+        return QStringLiteral("There is nothing to rename.");
+    auto op = newOp(UndoOp::BatchRename, QStringLiteral("Undo Rename of %1 Items").arg(urls.size()), 0);
+    QList<QPair<QString, QString>> wanted;
+    for (qsizetype i = 0; i < urls.size(); ++i) {
+        const QUrl u = QUrl(urls.at(i)).adjusted(QUrl::StripTrailingSlash);
+        if (!u.isLocalFile())
+            return QStringLiteral("Only items on this computer can be renamed together.");
+        const QString name = names.at(i).trimmed();
+        if (!FinderUtil::validFileName(name))
+            return name.isEmpty() ? QStringLiteral("A name can\u2019t be empty.") : QStringLiteral("The name \u201c%1\u201d can\u2019t be used.").arg(name);
+        const QString a = u.toLocalFile(), b = QFileInfo(a).absolutePath() + (QFileInfo(a).absolutePath().endsWith(u'/') ? u"" : u"/") + name;
+        wanted.append({a, b});
+        if (a != b)
+            op->pairs.append({u, QUrl::fromLocalFile(b)});
+    }
+    if (const QString why = renameAll(wanted); !why.isEmpty())
+        return why;
+    push(op);
+    if (!op->pairs.isEmpty())
+        Q_EMIT finished(QStringLiteral("rename"), op->pairs.constFirst().second.toString());
+    return {};
+}
+
+QString FileOps::newFolderWith(const QStringList &urls, const QString &dir)
+{
+    const QUrl d(dir);
+    if (!d.isLocalFile() || urls.isEmpty())
+        return {};
+    const QString stem = d.toLocalFile() + QStringLiteral("/New Folder With Items");
+    QString path = stem;
+    for (int n = 2; present(path); ++n)
+        path = stem + u' ' + QString::number(n);
+    if (!QDir().mkdir(path)) {
+        Q_EMIT failed(QStringLiteral("A folder couldn\u2019t be made in \u201c%1\u201d.").arg(displayName(dir)));
+        return {};
+    }
+    QList<QUrl> list;
+    for (const QString &s : urls)
+        list.append(QUrl(s));
+    const QUrl dest = QUrl::fromLocalFile(path);
+    auto *job = KIO::move(list, dest, KIO::HideProgressInfo);
+    auto op = newOp(UndoOp::Move, QStringLiteral("Undo New Folder with Selection"), 1);
+    op->madeFolder = path;
+    record(job, op);
+    connect(job, &KJob::result, this, [path](KJob *j) { if (j->error()) QDir().rmdir(path); });   // only if nothing got there
+    track(job, QStringLiteral("folderwith"), dest.toString());
+    return dest.toString();
+}
+
+QStringList FileOps::makeAlias(const QStringList &urls)
+{
+    QStringList out;
+    auto op = newOp(UndoOp::Copy, QStringLiteral("Undo Make Alias"), 0);
+    for (const QString &s : urls) {
+        const QUrl u = QUrl(s).adjusted(QUrl::StripTrailingSlash);
+        if (!u.isLocalFile())
+            continue;
+        const QString stem = u.toLocalFile() + QStringLiteral(" alias");
+        QString path = stem;
+        for (int n = 2; present(path); ++n)
+            path = stem + u' ' + QString::number(n);
+        if (!QFile::link(u.toLocalFile(), path)) {
+            Q_EMIT failed(QStringLiteral("An alias of \u201c%1\u201d couldn\u2019t be made here.").arg(u.fileName()));
+            break;
+        }
+        op->pairs.append({u, QUrl::fromLocalFile(path)});
+        out.append(op->pairs.constLast().second.toString());
+    }
+    push(op);
+    return out;
+}
+
+QString FileOps::original(const QString &url) const
+{
+    const QUrl u(url);
+    const QString to = u.isLocalFile() ? QFileInfo(u.toLocalFile()).canonicalFilePath() : QString();
+    return to.isEmpty() ? QString() : QUrl::fromLocalFile(to).toString();
+}
+
+void FileOps::deleteNow(const QStringList &urls)
+{
+    QList<QUrl> list;
+    for (const QString &s : urls)
+        list.append(QUrl(s));
+    if (!list.isEmpty())
+        track(KIO::del(list, KIO::HideProgressInfo), QStringLiteral("delete"), urls.constFirst());
+}
+
+void FileOps::sizeOfAll(const QStringList &urls, const QString &key)
+{
+    KFileItemList items;
+    for (const QString &s : urls)
+        items.append(KFileItem(QUrl(s)));
+    auto *job = KIO::directorySize(items);
+    connect(job, &KJob::result, this, [this, job, key] {
+        if (!job->error())
+            Q_EMIT folderSizeReady(key, qint64(job->totalSize()), qint64(job->totalFiles()));
+    });
+}
+
 void FileOps::trash(const QStringList &urls)
 {
     QList<QUrl> list;
@@ -583,14 +765,25 @@ void FileOps::undo()
         return;
     const std::shared_ptr<UndoOp> op = m_undo.takeLast();
     Q_EMIT undoChanged();
+    if (op->kind == UndoOp::BatchRename) {
+        QList<QPair<QString, QString>> back;
+        for (const auto &[before, after] : std::as_const(op->pairs))
+            back.append({after.toLocalFile(), before.toLocalFile()});
+        if (const QString why = renameAll(back); !why.isEmpty())
+            Q_EMIT failed(why);
+        return;
+    }
     QList<QUrl> created;
     // what had been replaced comes back once its place is free again
     auto left = std::make_shared<int>(0);
     const auto run = [this, op, left](KJob *job, const QString &what, const QString &url) {
         ++*left;
         connect(job, &KJob::result, this, [this, op, left] {
-            if (--*left == 0)
+            if (--*left == 0) {
                 putBackReplaced(op->replaced);
+                if (!op->madeFolder.isEmpty())
+                    QDir().rmdir(op->madeFolder);
+            }
         });
         track(job, what, url);
     };
@@ -602,6 +795,8 @@ void FileOps::undo()
             if (op->kind == UndoOp::Move && before.isLocalFile())   // a merged folder is gone from where it was
                 QDir().mkpath(QFileInfo(before.toLocalFile()).absolutePath());
             run(KIO::moveAs(after, before, KIO::HideProgressInfo), QStringLiteral("undo"), before.toString());
+            break;
+        case UndoOp::BatchRename:
             break;
         case UndoOp::Mkdir:
         case UndoOp::Copy:     // macOS moves what the command created to the Trash
@@ -1268,12 +1463,7 @@ QStringList FileOps::tags(const QString &url) const
     const QUrl u(url);
     if (!u.isLocalFile())
         return {};
-    const QByteArray path = QFile::encodeName(u.toLocalFile());
-    char buf[4096];
-    const ssize_t n = getxattr(path.constData(), kTagsAttr, buf, sizeof buf);
-    if (n <= 0)
-        return {};
-    return QString::fromUtf8(buf, n).split(u',', Qt::SkipEmptyParts);
+    return FinderUtil::readTags(u.toLocalFile());
 }
 
 void FileOps::setTag(const QStringList &urls, const QString &tag, bool on)

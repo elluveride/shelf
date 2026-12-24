@@ -28,19 +28,23 @@ C.Popup {
                                       ["Gray", Tokens.finderTagGray]]
     readonly property bool hasSel: b.selectionCount > 0
     readonly property var entries: {
-        const sortItem = (key, title) => ({ text: title, checked: b.activeModel && b.activeModel.sortRole === key,
-                                            run: () => { b.activeModel.sortRole = key } })
-        if (kind === "sort")
-            return [sortItem("name", "Name"), sortItem("kind", "Kind"), sortItem("modified", "Date Modified"), sortItem("size", "Size"),
-                    { sep: true },
-                    { text: "Ascending", checked: b.activeModel && b.activeModel.sortAscending, run: () => { b.activeModel.sortAscending = true } },
-                    { text: "Descending", checked: b.activeModel && !b.activeModel.sortAscending, run: () => { b.activeModel.sortAscending = false } }]
+        const by = b.app.sortKeys
+        const sortMenu = by.map(k => ({ text: k[1], checked: b.sortRole === k[0], run: () => b.setSort(k[0]) }))
+            .concat([{ sep: true },
+                     { text: "Ascending", checked: b.sortAscending, run: () => b.setOption("sortAscending", true) },
+                     { text: "Descending", checked: !b.sortAscending, run: () => b.setOption("sortAscending", false) }])
+        const groupMenu = [["", "None"]].concat(by).map(k => ({ text: k[1], checked: b.groupBy === k[0], run: () => b.setOption("groupBy", k[0]) }))
+        if (kind === "sort") return groupMenu.concat([{ sep: true }, { text: "Sort By", sub: sortMenu }])
+        const tagUrls = b.selectedTargets()
+        const tagMenu = kind !== "background" ? menu.tagColors.map(t => ({ text: t[0], dot: t[1], enabled: hasSel && (tagUrls[0] || "").startsWith("file:"),
+            checked: tagUrls.length > 0 && tagUrls.every(u => FileOps.tags(u).indexOf(t[0]) >= 0), run: () => b.invertTag(t[0]) })) : []
+        if (kind === "tags") return tagMenu
         const view = [
             { text: FinderConfig.showPathBar ? "Hide Path Bar" : "Show Path Bar", run: () => { FinderConfig.showPathBar = !FinderConfig.showPathBar } },
             { text: FinderConfig.showStatusBar ? "Hide Status Bar" : "Show Status Bar", run: () => { FinderConfig.showStatusBar = !FinderConfig.showStatusBar } },
             { text: FinderConfig.showHidden ? "Hide Hidden Files" : "Show Hidden Files", run: () => { FinderConfig.showHidden = !FinderConfig.showHidden } }]
         const one = b.selectionCount === 1
-        const sortMenu = [sortItem("name", "Name"), sortItem("kind", "Kind"), sortItem("modified", "Date Modified"), sortItem("size", "Size")]
+        const oneEntry = one ? b.entryFor(b.selectedUrls()[0]) : null
         const apps = kind === "item" ? b.openWithApps() : []
         const itemCmds = b.inTrash ? [
             { text: "Put Back", enabled: hasSel, run: () => b.putBack() },
@@ -50,21 +54,25 @@ C.Popup {
             { sep: true },
             { text: "Empty Trash", enabled: FileOps.trashFull, run: () => b.app.confirmEmptyTrash() }] : [
             { text: "Open", enabled: hasSel, run: () => b.openSelection() },
+        ].concat(oneEntry && oneEntry.isDir ? [{ text: "Open in New Tab", run: () => b.openInTab() }] : [], b.aliasSelected ? [{ text: "Show Original", run: () => b.showOriginal() }] : [], [
             { text: "Open With", enabled: apps.length > 0,
               sub: apps.map(a => ({ text: a.name + (a.isDefault ? " (default)" : ""), run: () => b.openWith(a.id) })) },
             { sep: true },
             { text: "Move to Trash", enabled: b.canModify, run: () => b.trashSelection() },
             { sep: true },
             { text: "Get Info", run: () => b.getInfo() },
-            { text: "Rename", enabled: one && b.writable, run: () => b.startRename() },
+            { text: one || !hasSel ? "Rename" : "Rename " + b.selectionCount + " Items\u2026", enabled: hasSel && b.writable, run: () => b.startRename() },
+            { text: "New Folder with Selection", enabled: b.canModify && b.writable, run: () => b.newFolderWith() },
             { text: "Compress" + b.app.quoted(b), enabled: b.canModify && b.writable, run: () => b.compress() },
             { text: "Duplicate", enabled: b.canModify, run: () => b.duplicate() },
+            { text: "Make Alias", enabled: b.canModify && b.writable, run: () => b.makeAlias() },
             { text: "Quick Look", enabled: hasSel, run: () => b.quickLook() },
             { sep: true },
+            { text: "Tags", enabled: b.canModify, sub: tagMenu },
             { text: "Ask Jarvis", enabled: hasSel && (b.selectedTargets()[0] || "").startsWith("file:"), run: () => FileOps.askJarvis(b.selectedTargets()) },
             { sep: true },
             { text: "Copy" + b.app.quoted(b), enabled: hasSel, run: () => b.copySelection() },
-            { text: "Copy as Pathname", enabled: hasSel, run: () => b.copyPaths() }]
+            { text: "Copy as Pathname", enabled: hasSel, run: () => b.copyPaths() }])
         const bgCmds = [
             { text: "New Folder", enabled: b.writable, run: () => b.newFolder() },
             { sep: true },
@@ -72,6 +80,7 @@ C.Popup {
             { sep: true },
             { text: "Paste Item", enabled: b.writable && FileOps.canPaste, run: () => b.paste(false) },
             { sep: true },
+            { text: "Group By", sub: groupMenu },
             { text: "Sort By", sub: sortMenu },
             { text: "Show View Options", run: () => b.app.viewOptions(b.window) }]
         if (b.inTrash)
@@ -81,12 +90,6 @@ C.Popup {
                     { text: "Open", enabled: hasSel, run: () => b.openSelection() },
                     { text: "Copy", enabled: hasSel, run: () => b.copySelection() },
                     { text: "Copy as Pathname", enabled: hasSel, run: () => b.copyPaths() }]
-        if (kind === "tags") {   // toggles a Finder tag on every selected item (xattr user.xdg.tags)
-            const urls = b.selectedTargets()
-            const first = urls.length > 0 ? FileOps.tags(urls[0]) : []
-            return menu.tagColors.map(t => ({ text: t[0], dot: t[1], checked: first.indexOf(t[0]) >= 0, enabled: hasSel && urls[0].startsWith("file:"),
-                                              run: () => FileOps.setTag(urls, t[0], first.indexOf(t[0]) < 0) }))
-        }
         if (kind === "item") return itemCmds
         if (kind === "background") return bgCmds.concat([{ sep: true }], view)
         // toolbar "…" (actions): what the selection allows, then the view toggles
@@ -110,8 +113,16 @@ C.Popup {
                 Item {
                     id: sit
                     required property var modelData
-                    width: 220; height: Tokens.settingsMenuItemHeight
-                    Rectangle { visible: shover.hovered; anchors.fill: parent; radius: 5; color: Tokens.accent }
+                    width: 220; height: modelData.sep ? 11 : Tokens.settingsMenuItemHeight
+                    enabled: !modelData.sep
+                    Rectangle { visible: !!sit.modelData.sep; anchors.centerIn: parent; width: parent.width - 20; height: 1; color: Tokens.separator }
+                    Rectangle {
+                        visible: !!sit.modelData.dot
+                        x: 26; anchors.verticalCenter: parent.verticalCenter
+                        width: Tokens.finderTagDot; height: width; radius: width / 2
+                        color: sit.modelData.dot || "transparent"
+                    }
+                    Rectangle { z: -1; visible: shover.hovered && !sit.modelData.sep; anchors.fill: parent; radius: 5; color: Tokens.accent }
                     SFSymbol {
                         visible: !!sit.modelData.checked
                         x: 6; anchors.verticalCenter: parent.verticalCenter
@@ -119,8 +130,8 @@ C.Popup {
                         color: shover.hovered ? "white" : Tokens.labelPrimary
                     }
                     Text {
-                        x: 22; width: parent.width - 30; anchors.verticalCenter: parent.verticalCenter
-                        text: sit.modelData.text; font: Tokens.bodyFont; elide: Text.ElideRight
+                        x: sit.modelData.dot ? 26 + Tokens.finderTagDot + 8 : 22; width: parent.width - x - 8; anchors.verticalCenter: parent.verticalCenter
+                        text: sit.modelData.text || ""; font: Tokens.bodyFont; elide: Text.ElideRight
                         color: shover.hovered ? "white" : Tokens.labelPrimary
                     }
                     HoverHandler { id: shover }

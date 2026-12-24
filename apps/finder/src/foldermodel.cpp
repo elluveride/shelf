@@ -11,7 +11,13 @@
 #include <QMimeDatabase>
 #include <QUrlQuery>
 #include <algorithm>
+#include <atomic>
+#include <fts.h>
 #include <functional>
+#include <QFile>
+#include <QMutex>
+#include <QSet>
+#include <QThreadPool>
 
 static QCollator &collator()
 {
@@ -31,6 +37,9 @@ FolderModel::FolderModel(QObject *parent)
     m_flush.setSingleShot(true);
     m_flush.setInterval(120);
     connect(&m_flush, &QTimer::timeout, this, &FolderModel::flushPending);
+    m_resortSizes.setSingleShot(true);
+    m_resortSizes.setInterval(700);
+    connect(&m_resortSizes, &QTimer::timeout, this, &FolderModel::resort);
     // every structural change (and refreshItems' in-place swaps) invalidates the url -> row index
     const auto inval = [this] { invalidateIndex(); };
     connect(this, &QAbstractItemModel::modelReset, this, inval);
@@ -45,7 +54,175 @@ FolderModel::~FolderModel()
 {
     for (auto *j : std::as_const(m_childJobs))
         j->kill();
+    stopAddingUp();
     delete m_lister;
+}
+
+const QStringList &FolderModel::tagsOf(const Entry &e) const
+{
+    if (!e.tags)
+        e.tags = e.item.isNull() ? QStringList() : FinderUtil::readTags(e.item.mostLocalUrl().toLocalFile());
+    return *e.tags;
+}
+
+void FolderModel::refreshTags()
+{
+    if (m_rows.isEmpty())
+        return;
+    for (Entry &e : m_rows)
+        e.tags.reset();
+    Q_EMIT dataChanged(index(0), index(int(m_rows.size()) - 1), {TagsRole});
+    if (m_sortRole == u"tags" || m_groupBy == u"tags")
+        resort();
+}
+
+qint64 FolderModel::sizeOf(const Entry &e) const
+{
+    if (e.item.isNull())
+        return -1;
+    return e.item.isDir() ? m_sizes.value(e.item.localPath(), -1) : qint64(e.item.size());
+}
+
+FinderUtil::Group FolderModel::groupOf(const Entry &e) const
+{
+    if (m_groupBy.isEmpty())
+        return {};
+    const bool app = !e.appId.isEmpty();
+    if (m_groupBy == u"name")
+        return FinderUtil::nameGroup(e.name);
+    if (m_groupBy == u"kind")
+        return FinderUtil::kindGroup(app ? QStringLiteral("application/x-desktop") : e.item.currentMimeType().name(), !app && e.item.isDir());
+    if (m_groupBy == u"size")
+        return FinderUtil::sizeGroup(sizeOf(e));
+    if (m_groupBy == u"tags")
+        return FinderUtil::tagGroup(tagsOf(e));
+    return FinderUtil::dateGroup(app ? QDateTime() : e.item.time(m_groupBy == u"created" ? KFileItem::CreationTime : KFileItem::ModificationTime));
+}
+
+QVariantList FolderModel::groups() const
+{
+    QVariantList out;
+    int first = 0;
+    for (int i = 1; i <= m_rows.size(); ++i) {
+        if (i < m_rows.size() && m_rows.at(i).group == m_rows.at(first).group)
+            continue;
+        out.append(QVariantMap{{QStringLiteral("title"), m_rows.at(first).group.title}, {QStringLiteral("first"), first}, {QStringLiteral("count"), i - first}});
+        first = i;
+    }
+    return out;
+}
+
+void FolderModel::setGroupBy(const QString &g)
+{
+    if (g == m_groupBy)
+        return;
+    m_groupBy = g;
+    Q_EMIT sortChanged();
+    resort();
+}
+
+// ---------------------------------------------------------------- folder sizes
+// One thread adds up folder after folder; links aren't followed and other file systems (a mounted drive, the network)
+// aren't entered. The run outlives the model if need be: `model` is taken away under the lock.
+struct FolderModel::SizeRun {
+    QMutex lock;
+    FolderModel *model = nullptr;
+    std::atomic_bool stop = false;
+};
+
+static qint64 addUpFolder(const QByteArray &path, const std::atomic_bool &stop)
+{
+    char *paths[] = {const_cast<char *>(path.constData()), nullptr};
+    FTS *tree = fts_open(paths, FTS_PHYSICAL | FTS_XDEV | FTS_NOCHDIR, nullptr);
+    if (!tree)
+        return -1;
+    qint64 sum = 0;
+    QSet<QPair<dev_t, ino_t>> twice;   // hard links count once
+    while (FTSENT *e = fts_read(tree)) {
+        if (stop) {
+            sum = -1;
+            break;
+        }
+        if (e->fts_info != FTS_F && e->fts_info != FTS_SL && e->fts_info != FTS_SLNONE)
+            continue;
+        if (e->fts_statp->st_nlink > 1) {
+            const QPair<dev_t, ino_t> id{e->fts_statp->st_dev, e->fts_statp->st_ino};
+            if (twice.contains(id))
+                continue;
+            twice.insert(id);
+        }
+        sum += e->fts_statp->st_size;
+    }
+    fts_close(tree);
+    return sum;
+}
+
+void FolderModel::stopAddingUp()
+{
+    if (!m_sizeRun)
+        return;
+    m_sizeRun->stop = true;
+    QMutexLocker l(&m_sizeRun->lock);
+    m_sizeRun->model = nullptr;
+    l.unlock();
+    m_sizeRun.reset();
+}
+
+void FolderModel::addUp(const QList<Entry> &entries)
+{
+    if (!m_folderSizes)
+        return;
+    QStringList folders;
+    for (const Entry &e : entries)
+        if (!e.item.isNull() && e.item.isDir() && !e.item.isLink() && e.item.isLocalFile() && !e.item.isSlow())
+            folders.append(e.item.localPath());
+    if (folders.isEmpty())
+        return;
+    if (!m_sizeRun) {
+        m_sizeRun = std::make_shared<SizeRun>();
+        m_sizeRun->model = this;
+    }
+    static QThreadPool pool;
+    pool.setMaxThreadCount(2);
+    pool.setThreadPriority(QThread::LowPriority);
+    pool.start([run = m_sizeRun, folders] {
+        for (const QString &path : folders) {
+            const qint64 bytes = addUpFolder(QFile::encodeName(path), run->stop);
+            QMutexLocker l(&run->lock);
+            if (!run->model)
+                return;
+            if (bytes >= 0)
+                QMetaObject::invokeMethod(run->model, [run, path, bytes] { if (!run->stop) run->model->sizeArrived(path, bytes); }, Qt::QueuedConnection);
+        }
+    });
+}
+
+void FolderModel::sizeArrived(const QString &path, qint64 bytes)
+{
+    if (m_sizes.value(path, -1) == bytes)
+        return;
+    m_sizes.insert(path, bytes);
+    if (const int row = indexOfUrl(QUrl::fromLocalFile(path).toString()); row >= 0)
+        Q_EMIT dataChanged(index(row), index(row), {SizeRole, SizeTextRole});
+    if ((m_sortRole == u"size" || m_groupBy == u"size") && !m_resortSizes.isActive())
+        m_resortSizes.start();
+}
+
+void FolderModel::setFolderSizes(bool on)
+{
+    if (on == m_folderSizes)
+        return;
+    m_folderSizes = on;
+    Q_EMIT folderSizesChanged();
+    stopAddingUp();
+    m_sizes.clear();
+    if (on)
+        addUp(m_rows);
+    if (m_rows.isEmpty())
+        return;
+    Q_EMIT dataChanged(index(0), index(int(m_rows.size()) - 1), {SizeRole, SizeTextRole});
+    if (m_sortRole == u"size" || m_groupBy == u"size")
+        resort();
 }
 
 int FolderModel::rowCount(const QModelIndex &parent) const
@@ -59,7 +236,7 @@ QHash<int, QByteArray> FolderModel::roleNames() const
             {SizeTextRole, "sizeText"}, {ModifiedRole, "modified"}, {ModifiedTextRole, "modifiedText"},
             {KindRole, "kind"}, {MimeRole, "mime"}, {IconNameRole, "iconName"}, {ThumbableRole, "thumbable"},
             {DepthRole, "depth"}, {ExpandedRole, "expanded"}, {AppIdRole, "appId"}, {AppIconRole, "appIcon"}, {IsLinkRole, "isLink"},
-            {HiddenRole, "hidden"}, {ExtensionRole, "extension"}, {TargetUrlRole, "targetUrl"}};
+            {HiddenRole, "hidden"}, {TagsRole, "tags"}, {GroupRole, "group"}, {ExtensionRole, "extension"}, {TargetUrlRole, "targetUrl"}};
 }
 
 static bool thumbable(const QString &mime)
@@ -88,9 +265,15 @@ QVariant FolderModel::data(const QModelIndex &index, int role) const
     case IsDirRole:
         return !app && it.isDir();
     case SizeRole:
-        return app || it.isDir() ? qint64(-1) : qint64(it.size());
-    case SizeTextRole:
-        return app || it.isDir() ? QStringLiteral("--") : FinderUtil::formatSize(qint64(it.size()));
+        return sizeOf(e);
+    case SizeTextRole: {
+        const qint64 bytes = sizeOf(e);
+        return bytes < 0 ? QStringLiteral("--") : FinderUtil::formatSize(bytes);
+    }
+    case TagsRole:
+        return tagsOf(e);
+    case GroupRole:
+        return e.group.title;
     case ModifiedRole:
         return app ? QDateTime() : it.time(KFileItem::ModificationTime);
     case ModifiedTextRole:
@@ -343,6 +526,8 @@ FolderModel::Entry FolderModel::makeEntry(const KFileItem &item, int depth) cons
     e.name = item.text();
     e.key = collator().sortKey(e.name);
     e.depth = depth;
+    if (depth == 0)
+        e.group = groupOf(e);
     return e;
 }
 
@@ -357,15 +542,20 @@ bool FolderModel::lessThan(const Entry &a, const Entry &b) const
         }
         return x.name < y.name;
     };
+    if (a.group != b.group && a.depth == 0 && b.depth == 0)   // headings keep their order whichever way items are sorted
+        return a.group.rank != b.group.rank ? a.group.rank < b.group.rank : a.group.title < b.group.title;
     int c = 0;
-    if (m_sortRole == u"modified") {
-        const QDateTime ta = a.item.isNull() ? QDateTime() : a.item.time(KFileItem::ModificationTime);
-        const QDateTime tb = b.item.isNull() ? QDateTime() : b.item.time(KFileItem::ModificationTime);
+    if (m_sortRole == u"modified" || m_sortRole == u"created") {
+        const auto which = m_sortRole == u"created" ? KFileItem::CreationTime : KFileItem::ModificationTime;
+        const QDateTime ta = a.item.isNull() ? QDateTime() : a.item.time(which);
+        const QDateTime tb = b.item.isNull() ? QDateTime() : b.item.time(which);
         c = ta < tb ? -1 : (tb < ta ? 1 : 0);
     } else if (m_sortRole == u"size") {
-        const qint64 sa = a.item.isNull() || a.item.isDir() ? -1 : qint64(a.item.size());
-        const qint64 sb = b.item.isNull() || b.item.isDir() ? -1 : qint64(b.item.size());
+        const qint64 sa = sizeOf(a), sb = sizeOf(b);
         c = sa < sb ? -1 : (sb < sa ? 1 : 0);
+    } else if (m_sortRole == u"tags") {
+        const FinderUtil::Group ta = FinderUtil::tagGroup(tagsOf(a)), tb = FinderUtil::tagGroup(tagsOf(b));
+        c = ta.rank != tb.rank ? (ta.rank < tb.rank ? -1 : 1) : ta.title.compare(tb.title);
     } else if (m_sortRole == u"kind") {
         auto kind = [](const Entry &x) {
             if (!x.appId.isEmpty())
@@ -387,6 +577,9 @@ void FolderModel::startListing()
         j->kill();
     m_childJobs.clear();
     m_flush.stop();
+    m_resortSizes.stop();
+    stopAddingUp();
+    m_sizes.clear();
     m_pending.clear();
     beginResetModel();
     m_rows.clear();
@@ -448,6 +641,7 @@ void FolderModel::listApplications()
         e.appId = m.value(QStringLiteral("appId")).toString();
         e.appIcon = m.value(QStringLiteral("icon")).toString();
         e.key = collator().sortKey(e.name);
+        e.group = groupOf(e);
         rows.append(e);
     }
     std::stable_sort(rows.begin(), rows.end(), [this](const Entry &a, const Entry &b) { return lessThan(a, b); });
@@ -476,6 +670,7 @@ void FolderModel::onItemsAdded(const QUrl &, const KFileItemList &items)
         beginInsertRows({}, pos, pos);
         m_rows.insert(pos, e);
         endInsertRows();
+        addUp({e});
     }
     Q_EMIT countChanged();
 }
@@ -500,6 +695,7 @@ void FolderModel::onCompleted()
     flushPending();
     m_listMs = QDateTime::currentMSecsSinceEpoch() - m_listStart;
     setLoading(false);
+    addUp(m_rows);
     Q_EMIT completed();
 }
 
@@ -530,7 +726,10 @@ void FolderModel::onRefreshItems(const QList<QPair<KFileItem, KFileItem>> &items
             const bool expanded = m_rows.at(i).expanded;
             Entry e = makeEntry(p.second, depth);
             e.expanded = expanded;
-            if (e.name == m_rows.at(i).name || depth > 0) {
+            if (depth > 0)
+                e.group = m_rows.at(i).group;
+            addUp({e});
+            if ((e.name == m_rows.at(i).name && e.group == m_rows.at(i).group) || depth > 0) {
                 m_rows[i] = e;
                 Q_EMIT dataChanged(index(i), index(i));
             } else {   // renamed: move to its new sorted slot (children go with it)
@@ -580,7 +779,11 @@ void FolderModel::resort()
     QList<Node> nodes;
     nodes.reserve(m_rows.size());
     QList<int> roots, stack;
-    for (const Entry &e : std::as_const(m_rows)) {
+    FinderUtil::Group group;
+    for (Entry &e : m_rows) {
+        if (e.depth == 0)
+            group = groupOf(e);
+        e.group = group;
         nodes.append({e, {}});
         const int idx = int(nodes.size()) - 1;
         while (!stack.isEmpty() && nodes.at(stack.last()).e.depth >= e.depth)
@@ -653,6 +856,9 @@ void FolderModel::toggleExpanded(int row)
                 break;
             }
         if (prow >= 0 && !batch->isEmpty() && subtreeEnd(prow) == prow + 1) {
+            for (Entry &e : *batch)
+                e.group = m_rows.at(prow).group;
+            addUp(*batch);
             beginInsertRows({}, prow + 1, prow + int(batch->size()));
             for (int k = 0; k < batch->size(); ++k)
                 m_rows.insert(prow + 1 + k, batch->at(k));
