@@ -122,6 +122,8 @@ if(BUILD_TESTING)
     set_target_properties(tst_sharedfonts PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_sharedfonts PRIVATE Qt6::Test Freetype::Freetype ${CMAKE_DL_LIBS})
     add_test(NAME shell-sharedfonts COMMAND tst_sharedfonts)
+    # without these two in its dynamic symbols the shell quietly needs 80 MB more
+    add_test(NAME shell-own-symbols COMMAND sh -c "nm -D --defined-only $<TARGET_FILE:shelf-shell> | grep -cE ' T (FT_New_Face|eglCreateContext)$' | grep -qx 2")
     add_executable(tst_controldetails tests/tst_controldetails.cpp backend/controldetails.cpp backend/wifijoin.cpp
                    backend/bluetooth.cpp)
     target_include_directories(tst_controldetails PRIVATE backend ${SHELF_GEN_DIR}/cpp)

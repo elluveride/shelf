@@ -13,7 +13,8 @@ class QQuickWindow;
 // - texturesMs after hiding, a surface gives up its textures, glyphs and scene graph;
 // - rareMs after closing, OnDemand.qml destroys the panels that are rarely used, which frees the most;
 // - goneMs after hiding, the everyday ones (Spotlight, Control Center, menus) give up context and thread too. Not
-//   sooner: Mesa (zink on NVK, 26.3) loses 0.1-0.4 MB with every context destroyed.
+//   sooner: Mesa (zink on NVK, 26.3) loses 0.1-0.2 MB with every context destroyed while another one draws text and
+//   pictures too (the desktop always does); docs/spec-status.md has what was tried.
 class SurfaceMemory : public QObject
 {
     Q_OBJECT
