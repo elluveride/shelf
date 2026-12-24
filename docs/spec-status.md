@@ -95,6 +95,8 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 
 | Requirement | Status | Evidence | Needed |
 |---|---|---|---|
+| Centre panels move like macOS 27 (open, results, close, thinking capsule, answer card, Apps) | done | tools/dev/center-motion.py against design/reference-pack/web/27/SPEC-center-panel-motion.md: scale rms 0.2-1.8 %, capsule to card 3-4 % | the card's first 100 ms are up to 37 ms off; not tried on a 200 Hz screen |
+| Centre panels look like macOS 27 (tint, blur, rim, shadow) | done (light) | tools/dev/center-shading.py on the desktop of Apple's stills: mean difference 3.7 of 255 levels, shadow within 1 % | dark mode has no Apple still to measure; bright streaks behind a panel are held back for readable text |
 | Pill, apps, files, calculator, conversions, web, Ask | done | shell/spotlight/Spotlight.qml | |
 | Actions scope | done | tools/tests/spotlight-actions.test.mjs |  |
 | Clipboard scope | done | shell/tests/tst_clipboardhistory.cpp; copied and listed in the harness | memory only, 8 hours |

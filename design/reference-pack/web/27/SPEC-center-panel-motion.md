@@ -43,5 +43,8 @@ Content and glass blur and fade in place, no visible zoom. Strength per frame: .
 ## 5. Shading
 - Pill, thinking capsule and answer card: vertical gradient, near-black at the top, clearing to blurred glass at the bottom. On the tall card the
   top third is near-black and the bottom third is almost only blur.
-- All of them cast a soft shadow, stronger below (see B; also 27-Golden-Gate-Apps.png and -Spotlight-Search-v2.png). Shelf draws none.
+- All of them cast a soft shadow, stronger below (see B; also 27-Golden-Gate-Apps.png and -Spotlight-Search-v2.png).
 - Results and Apps panels: medium tint, wallpaper clearly visible and strongly blurred; hairline rim, lighter at the bottom corners.
+- Measured on the stills against the clean desktop (clean-desktop.png): blur sigma about 8-14 pt (shapes of the wallpaper stay visible), chroma
+  about 0.8 of the desktop's, no refraction. Shadow: -31 % right below a panel, -18 % at its sides, -6 % above.
+- Compare with tools/dev/center-shading.py. Its backdrop must be aligned to the pixel: 28 px off already looked like a wrong tint.
