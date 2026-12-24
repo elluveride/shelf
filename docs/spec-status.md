@@ -63,7 +63,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Status-item (tray) icons | done | shell/tests/tst_statusitems.cpp; menu opened in the nested harness |  |
 | Clock options | done | Settings > Menu Bar > Clock Options…: 24 h, AM/PM, date, day, seconds; tools/tests/clock-format.test.mjs, shell/tests/tst_minuteclock.cpp (no wakeups while seconds are off) | the login and lock screen clocks keep their own format |
 | Cmd+drag reorder and remove | done | shell/menubar/BarOrder.js, DragGhost.qml; tools/tests/menubar-order.test.mjs, tools/dev/menubar-drag.py | the clock and Control Center can't be removed; not tried on the live session |
-| Overflow chevron | done | shell/menubar/Overflow.js: status items fold behind a chevron, menus that still don't fit into a >> menu, then the app name is cut; tools/tests/menubar-overflow.test.mjs, tools/dev/menubar-overflow.py (1024 wide, 8 extra items, long menus) | sizes are estimates (macOS has no chevron); not tried on the live session |
+| Overflow chevron | done | shell/menubar/Overflow.js: status items fold behind a chevron, menus that still don't fit into a >> menu, then the app name is cut; an extra whose menu comes late on the bus opens when it arrives (shell/tests/tst_statusitems.cpp); tools/tests/menubar-overflow.test.mjs, tools/dev/menubar-overflow.py (1024 wide, 8 extra items, long menus) | sizes are estimates (macOS has no chevron); not tried on the live session |
 | Shown over full-screen apps at the top edge | done | kwin/effects/glass/fullscreenbar.cpp, shell/menubar/FullScreenBar.qml; tools/dev/fullscreen-bar.py (also: never while a game locks the pointer) | not tried on the live session |
 | On every display | done | shell/Main.qml:91 | |
 | Ctrl+F2 keyboard access | done | shell/backend/shellstate.cpp `FocusMenuBar`; tools/dev/menu-keys.py | takes Ctrl+F2 from KWin's Switch to Desktop 2 (Meta+F2 stays); no Ctrl+F3 for the Dock |
@@ -73,6 +73,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Requirement | Status | Evidence | Needed |
 |---|---|---|---|
 | Position, magnification, sections, recents, stacks, Trash, auto-hide | done | shell/dock/Dock.qml, shell/tests/tst_docklayout.cpp | |
+| Curves and durations measured on composited frames at 200 Hz | done | tools/dev/motion-check.py: menus, Control Center, Notification Center, stacks, HUD, banners, bounce, Genie, Mission Control, Exposé, magnification, also turned round halfway | Spotlight, Jarvis panel and Apps view are measured separately; most durations are estimates, Apple publishes none |
 | Launch / attention bounce, minimized tiles | done | shell/dock/DockItem.qml:101 | gg-motion5 |
 | Context menu | done | Option: Hide Others and Force Quit; tools/dev/menu-keys.py | |
 | Drop a file on an app or on the Trash | done | shell/dock/DockExtras.qml; desktop to Trash dragged in the harness; Exec handling in shell/tests/tst_apps.cpp | drop on an app: only its command line is tested |
@@ -86,7 +87,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Traffic lights, title band, corners | done | decoration/shelfdecoration.cpp | |
 | Green button: full-screen Space | done | kwin/effects/missioncontrol/package/contents/ui/main.qml:126 | |
 | Green button: hover tile menu | done | shell/windows/TileMenu.qml, kwin/effects/glass/tilemenu.cpp; tools/dev/tile-menu.py (decorated window and Finder) | Move to <display> not tried with two screens |
-| Cmd+Tab with Q / H; Cmd+` | done | shell/backend/shellstate.cpp:178 | Down = that app's windows is missing |
+| Cmd+Tab with Q / H; Cmd+` | done | shell/backend/shellstate.cpp:178; Down shows that app's windows, minimized ones in a row below, arrows and Return pick one: shell/switcher/Switcher.qml, real keys as keyd sends them in tools/dev/shell-keys-e2e.py | |
 | Hide, Hide Others | done | shell/backend/windows.h:80 | |
 | Drag to edges with a glass preview | done | kwin/outline/outline.qml, dragged in the harness | translucent pane, no blur behind it |
 | Ctrl+Opt+arrows tile | done | shell/backend/shellstate.cpp (tile-left ...); Ctrl+Opt+Left pressed in the harness | owner: refresh /etc/keyd/shelf.conf |
@@ -100,7 +101,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Clipboard scope | done | shell/tests/tst_clipboardhistory.cpp; copied and listed in the harness | memory only, 8 hours |
 | System Settings results | done | tools/tests/spotlight-actions.test.mjs |  |
 | Ranking by usage | done | shell/tests/tst_apps.cpp |  |
-| Cmd+C copies, Cmd+Up/Down jumps sections | partial | shell/spotlight/Spotlight.qml | written, keys not pressed in a test |
+| Cmd+C copies, Cmd+Up/Down jumps sections | done | shell/spotlight/Spotlight.qml; keys pressed as keyd sends them: tools/dev/shell-keys-e2e.py | without keyd, KWin keeps Meta+Up/Down for tiling |
 | Mic button starts dictation | partial | shell/spotlight/SearchPill.qml | wired, not tried with a microphone |
 | Definition card, file preview pane | missing | | a dictionary package |
 
@@ -169,10 +170,10 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Finder: spring-loaded folders, dragging tabs | done | apps/finder/qml/Browser.qml (springOver), TabBar.qml; dragged in the harness | |
 | Settings panes | partial | apps/settings/qml/Panes.js:4; own name and picture in Users (apps/settings/tests/tst_users.cpp), Software Update runs shelf-update when KWin or Qt is among the updates (tools/tests/test_shelf_update.py) | adding users and passwords need a polkit flow; Startup Disk only shows |
 | Settings: x-shelf-settings:// links, search of every label | done | tools/gen-settings-index.py, tools/tests/spotlight-actions.test.mjs | |
-| Quick Look | partial | apps/quicklook/tests/tst_quicklook.cpp; Space and Cmd+Y in the Open/Save panels: tools/dev/panel-quicklook-e2e.py | no Office files |
-| Preview | partial | rotate, crop, resize, export, markup, Save, undo; PDF passwords, page order / delete / rotate through qpdf, forms (apps/preview/tests/pdf_test.cpp, pdfwindow_test.cpp, tools/dev/preview-e2e.py) | signatures; every page of a PDF is drawn when it opens (slow and big for hundreds of pages); multi-select lists, scripts and push buttons in forms |
+| Quick Look | done | apps/quicklook/tests/tst_quicklook.cpp; Space and Cmd+Y in the Open/Save panels: tools/dev/panel-quicklook-e2e.py; Word, Excel and PowerPoint as text, tables and slides, read by a process of its own with limits on memory, time and size (apps/quicklook/src/officereader.h, tools/dev/quicklook-office-e2e.py) | Office pictures, charts, page layout and the old .doc/.xls/.ppt aren't shown |
+| Preview | partial | rotate, crop, resize, export, markup, Save, undo; PDF passwords, page order / delete / rotate through qpdf, forms (apps/preview/tests/pdf_test.cpp, pdfwindow_test.cpp, tools/dev/preview-e2e.py); signatures drawn, kept privately, placed (tools/dev/signature-e2e.py); only the pages in sight are drawn: 500 pages open in 0.13 s and 30 MB, were 18 s and 3.7 GB (apps/preview/tests/bigpdf_test.cpp) | the first search in 500 pages takes about a second; multi-select lists, scripts and push buttons in forms |
 | Open / Save panels | done | portal/tests/tst_portal.cpp | |
-| Terminal | done | konsolepart instead of libvterm (dropped: no gain); tabs, split panes, profiles with settings (apps/terminal/tests/tst_terminal.cpp, tools/dev/terminal-e2e.py) | Cmd+D needs KWin's Peek at Desktop off Meta+D (`shelf-firstrun` prints the command) |
+| Terminal | done | konsolepart instead of libvterm (dropped: no gain); tabs, split panes, profiles with settings (apps/terminal/tests/tst_terminal.cpp, tools/dev/terminal-e2e.py) | Cmd+D needs KWin's Peek at Desktop off Meta+D (`shelf-firstrun` prints the command). A system default can't do it: tried with /etc/xdg-style kglobalshortcutsrc, KWin ignores it and writes Meta+D into the user's file |
 | Activity Monitor | partial | apps/activity-monitor | GPU history and energy have no data source |
 | App Store | partial | Flathub works; apps/appstore/src/packagekitbackend.cpp:15 | PackageKit (owner) |
 | TextEdit | done | apps/textedit (tests/tst_document.cpp: the file safety, tst_window.cpp, tools/dev/textedit-e2e.py); default for text through session/xdg/mimeapps.list, below the user's own choice | rich text without pictures and tables (such a file is never saved over by itself); windows, no tabs; no printing, no spelling |
@@ -189,7 +190,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Wake word | missing | docs/wake-word.md: packages, CPU, privacy | owner decides |
 | Screen awareness | done (mock), off by default | agent/shelf_agent/screen.py, agent/tests/test_screen.py; GTK and Qt windows with and without a password field in the harness | not tried with the real model, on a locked screen, or with Firefox/Chromium windows |
 | Failure messages, guided setup | done (mock) | agent/tests/test_failures.py, apps/settings/tests/tst_jarvissettings.cpp (setup, closedTerminal) | the real installer and browser sign-in: owner |
-| Ask Jarvis on selected text and images | partial | Write with Jarvis everywhere; Ask on selected text from App menu > Services and on Finder files | images |
+| Ask Jarvis on selected text and images | done (mock) | Write with Jarvis everywhere; Ask on selected text from App menu > Services and on Finder files; pictures from Finder and from the screenshot thumbnail's menu, sent only with the question (agent/shelf_agent/pictures.py, tools/dev/jarvis-picture-e2e.py) | the real model hasn't been shown one |
 
 ## 8, 9, 11 GPU, packaging, budgets
 
@@ -211,8 +212,8 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 
 ## Needs the owner
 
-- Install the packages (sudo), then replace /etc/keyd/shelf.conf with the current layout: the copy there is older than
-  keyd/base.conf, so newer chords (Ctrl+Opt+arrows among them) don't arrive.
+- Install the packages (sudo). /etc/keyd/shelf.conf already matches keyd/base.conf (compared 23 December).
+- Cmd+D in Terminal: one line in his own kglobalshortcutsrc; `shelf-firstrun` prints it.
 - After that: Cmd+C in a terminal and Cmd+[ in the browser, with the real keyd.
 - Eye test for M2; a normal working day for M1; 14 days without a shell crash for M6.
 - A touchpad for the 1:1 gestures (M3); an HDR display for HDR.
