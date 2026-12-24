@@ -73,34 +73,52 @@ Item {
             border.width: 1
             border.color: Tokens.settingsMenuStroke
         }
-        contentItem: Column {
-            Repeater {
-                model: pb.options
-                Rectangle {
-                    id: item
-                    required property var modelData
-                    width: Math.max(pb.width + 16, label.implicitWidth + 40)
-                    height: Tokens.settingsMenuItemHeight
-                    radius: Tokens.menuRadius - 3
-                    color: hover.hovered && menu.blink.lit ? Tokens.accent : "transparent"
-                    SFSymbol {
-                        visible: item.modelData.value === pb.value
-                        x: 6; anchors.verticalCenter: parent.verticalCenter
-                        name: "checkmark"; pointSize: 10
-                        color: hover.hovered && menu.blink.lit ? "white" : Tokens.labelPrimary
-                    }
-                    Text {
-                        id: label
-                        x: 24; anchors.verticalCenter: parent.verticalCenter
-                        text: item.modelData.text
-                        font: Tokens.bodyFont
-                        color: hover.hovered && menu.blink.lit ? "white" : Tokens.labelPrimary
-                    }
-                    HoverHandler { id: hover }
-                    TapHandler {
-                        onTapped: {
-                            const v = item.modelData.value
-                            menu.blink.choose(() => { menu.chosen = true; menu.close(); if (v !== pb.value) pb.activated(v) })
+        // inside the window; what doesn't fit scrolls (Login Items' Add... lists every app)
+        margins: Tokens.settingsMenuMargin
+        readonly property real roomy: (pb.Window.window ? pb.Window.window.height : 10000) - 2 * (margins + padding)
+        onOpened: {
+            const i = pb.options.findIndex((o) => o.value === pb.value)
+            view.contentY = Math.max(0, Math.min(view.contentHeight - view.height, (i + 0.5) * Tokens.settingsMenuItemHeight - view.height / 2))
+        }
+        contentItem: Flickable {
+            id: view
+            implicitWidth: entries.width; implicitHeight: Math.min(entries.height, menu.roomy)
+            contentWidth: entries.width; contentHeight: entries.height
+            interactive: contentHeight > height
+            clip: interactive
+            boundsBehavior: Flickable.StopAtBounds
+            Column {
+                id: entries
+                property real widest: 0   // the highlight spans the menu
+                Repeater {
+                    model: pb.options
+                    Rectangle {
+                        id: item
+                        required property var modelData
+                        width: Math.max(pb.width + 16, entries.widest + 40)
+                        height: Tokens.settingsMenuItemHeight
+                        radius: Tokens.menuRadius - 3
+                        color: hover.hovered && menu.blink.lit ? Tokens.accent : "transparent"
+                        SFSymbol {
+                            visible: item.modelData.value === pb.value
+                            x: 6; anchors.verticalCenter: parent.verticalCenter
+                            name: "checkmark"; pointSize: 10
+                            color: hover.hovered && menu.blink.lit ? "white" : Tokens.labelPrimary
+                        }
+                        Text {
+                            id: label
+                            onImplicitWidthChanged: entries.widest = Math.max(entries.widest, implicitWidth)
+                            x: 24; anchors.verticalCenter: parent.verticalCenter
+                            text: item.modelData.text
+                            font: Tokens.bodyFont
+                            color: hover.hovered && menu.blink.lit ? "white" : Tokens.labelPrimary
+                        }
+                        HoverHandler { id: hover }
+                        TapHandler {
+                            onTapped: {
+                                const v = item.modelData.value
+                                menu.blink.choose(() => { menu.chosen = true; menu.close(); if (v !== pb.value) pb.activated(v) })
+                            }
                         }
                     }
                 }

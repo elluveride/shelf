@@ -180,6 +180,8 @@ QVariantList KeyboardBackend::parseShortcuts(const QString &text)
             flush();
             component = line.mid(1, line.size() - 2);
             componentName.clear();
+            if (component.contains(u"][$"_s))   // KWin 6.8's own table of opposite actions ("[kwin][$InverseAction]"), no shortcuts
+                component.clear();
             if (component.startsWith(u"services]["_s))   // per-desktop-file launch shortcuts: [services][app.desktop]
                 component = component.mid(10);
             continue;

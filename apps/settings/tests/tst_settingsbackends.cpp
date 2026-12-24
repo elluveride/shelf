@@ -521,6 +521,7 @@ private Q_SLOTS:
 
         const QString rc = u"[kwin]\n_k_friendly_name=KWin\nExpose=Ctrl+F9,Ctrl+F9,Toggle Present Windows (Current desktop)\n"
                            u"view_zoom_in=Meta++\\tMeta+=,Meta++\\tMeta+=,Zoom In\nShow Desktop=none,Meta+D,Peek at Desktop\nMoveZoomDown=Meta+Down,none,MoveZoomDown\n"
+            "[kwin][$InverseAction]\nSwitch One Desktop Up=Switch One Desktop Down\nview_zoom_in=view_zoom_out\n"
                            u"[shelf-shell]\nspotlight=Meta+Space,Meta+Space,Spotlight (Search, or Ask)\n"
                            u"[services][org.kde.konsole.desktop]\n_launch=Ctrl+Alt+T\n"_s;
         const QVariantList sc = KeyboardBackend::parseShortcuts(rc);
