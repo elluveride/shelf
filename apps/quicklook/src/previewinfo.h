@@ -27,7 +27,7 @@ struct Info {
 
 QString kindName(Kind k);   // "image", "pdf", "text", "markdown", "office", "video", "audio", "folder", "generic"
 QUrl toUrl(const QString &uriOrPath);   // file:// URLs, absolute or relative paths
-Info inspect(const QUrl &url);
+Info inspect(const QUrl &url, bool countItems = true);   // counting reads the whole folder
 // Finder's size text: "Zero bytes", "1 byte", "512 bytes", "12 KB", "1.2 MB", "3.45 GB" (decimal units).
 QString sizeText(qint64 bytes);
 // "Today at 8:23 PM", "Yesterday at 9:05 AM", "September 9, 2026 at 8:23 PM"

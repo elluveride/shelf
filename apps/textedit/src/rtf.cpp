@@ -102,6 +102,18 @@ QImage standIn(const QSizeF &size)   // for a kind that can't be shown: a crosse
     return img;
 }
 
+// Only what the group may hold. Qt would go by the contents, and an SVG that calls itself a PNG can take for ever to draw.
+QImage decode(QByteArray data, QSize *sizeOnly = nullptr)
+{
+    const bool png = data.startsWith("\x89PNG"), jpeg = data.startsWith("\xff\xd8");
+    if (!png && !jpeg) return {};
+    QBuffer in(&data);
+    QImageReader r(&in, png ? "png" : "jpeg");
+    r.setAutoDetectImageFormat(false);
+    if (sizeOnly) { *sizeOnly = r.size(); return {}; }
+    return r.read();
+}
+
 QVariant provide(const QUrl &url)
 {
     if (!url.toString().startsWith(kScheme)) return {};
@@ -111,7 +123,7 @@ QVariant provide(const QUrl &url)
         b = blips().value(url.toString());
     }
     if (b.source.isEmpty()) return {};
-    QImage img = QImage::fromData(b.data);
+    const QImage img = decode(b.data);
     return img.isNull() ? standIn(b.size) : img;
 }
 
@@ -180,8 +192,9 @@ Blip parsePicture(const QByteArray &source)
         const int v = source.mid(j, k - j).toInt();
         i = k < source.size() && source.at(k) == ' ' ? k : k - 1;
         if (word == "bin") {
-            if (depth == 0) out.data = source.mid(i + 1, v);
-            i += v;
+            const qsizetype n = std::clamp<qsizetype>(v, 0, source.size() - i - 1);   // below zero: over the same bytes for ever
+            if (depth == 0) out.data = source.mid(i + 1, n);
+            i += n;
             continue;
         }
         if (depth) continue;
@@ -199,8 +212,9 @@ Blip parsePicture(const QByteArray &source)
     if (!shown) out.data.clear();
     QSizeF size(goalW / kTwips, goalH / kTwips);
     if (size.isEmpty() && !out.data.isEmpty()) {
-        QBuffer buf(&out.data);
-        size = QImageReader(&buf).size();
+        QSize pixels;
+        decode(out.data, &pixels);
+        size = pixels;
     }
     if (size.isEmpty()) size = {w / kTwips, h / kTwips};
     size -= QSizeF(cropX / kTwips, cropY / kTwips);

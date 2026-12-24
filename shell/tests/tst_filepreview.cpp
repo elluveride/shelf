@@ -62,6 +62,22 @@ private Q_SLOTS:
         QCOMPARE(read(p)[u"kind"_s], u"icon"_s);
         QVERIFY(t.elapsed() < 1000);
     }
+    // 2 KB that mean a billion shapes. Handed to an Image it would stop every picture of the shell, whatever its name is.
+    void anEndlessDrawingIsNotAPicture()
+    {
+        QByteArray svg = "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='9' height='9'><defs><path id='a0' d='M0 0h9v9z'/>";
+        for (int i = 1; i < 31; ++i) {
+            const QByteArray use = "<use xlink:href='#a" + QByteArray::number(i - 1) + "'/>";
+            svg += "<g id='a" + QByteArray::number(i) + "'>" + use + use + "</g>";
+        }
+        svg += "</defs><use xlink:href='#a30'/></svg>";
+        QElapsedTimer t;
+        t.start();
+        for (const QString &n : {u"bomb.svg"_s, u"bomb.png"_s})
+            QVERIFY2(read(write(n, svg))[u"kind"_s] != u"image"_s, qPrintable(n));
+        QVERIFY(t.elapsed() < 2000);
+        QCOMPARE(read(write(u"ok.svg"_s, "<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'><path d='M0 0h9v9z'/></svg>"))[u"kind"_s], u"image"_s);
+    }
     // arrowing quickly through rows: setting the file costs nothing, and only the last one arrives
     void onlyTheLastArrives()
     {

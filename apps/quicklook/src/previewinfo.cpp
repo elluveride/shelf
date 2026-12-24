@@ -86,7 +86,7 @@ static bool isTextMime(const QMimeType &m)
     return false;
 }
 
-Info inspect(const QUrl &url)
+Info inspect(const QUrl &url, bool countItems)
 {
     static QMimeDatabase db;
     Info info;
@@ -110,7 +110,8 @@ Info inspect(const QUrl &url)
         info.mimeType = u"inode/directory"_s;
         info.kindText = u"Folder"_s;
         info.iconName = u"folder"_s;
-        info.itemCount = int(QDir(info.path).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).size());
+        if (countItems)
+            info.itemCount = int(QDir(info.path).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).size());
         return info;
     }
     info.size = info.exists ? fi.size() : -1;

@@ -1,6 +1,7 @@
 #include "filesearch.h"
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -36,6 +37,22 @@ private Q_SLOTS:
                 > FileSearch::score(u"/home/u/Documents/splitscreen-notes.txt"_s, u"splits"_s, home));
         QVERIFY(FileSearch::score(u"/etc/passwd"_s, u"passwd"_s, home) < 0);   // outside home: not ours to show
         QVERIFY(FileSearch::score(u"/home/u/a.txt"_s, u""_s, home) < 0);
+    }
+    // a row says "Folder" and when it changed: that must not cost a look at everything in it
+    void aFullFolderCostsNothing()
+    {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath(u"many"_s);
+        for (int i = 0; i < 60000; ++i) {
+            QFile f(dir.filePath(u"many/a rather usual file name %1.txt"_s.arg(i)));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+        }
+        QElapsedTimer t;
+        t.start();
+        const QVariantList r = FileSearch::rows({dir.filePath(u"many"_s), dir.filePath(u"many gone"_s)}, u"many"_s, dir.path());
+        qInfo("%lld ms", static_cast<long long>(t.elapsed()));
+        QCOMPARE(r.size(), 1);
+        QVERIFY2(t.elapsed() < 40, qPrintable(QString::number(t.elapsed())));
     }
     // "JPEG image · 3.4 MB · Yesterday, 6:27 PM · Downloads"
     void rowDetail()

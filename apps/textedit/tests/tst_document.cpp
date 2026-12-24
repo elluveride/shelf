@@ -716,6 +716,29 @@ private Q_SLOTS:
             QTextDocument doc;
             if (Rtf::read(rtf, &doc, 1).ok) QVERIFY(!Rtf::write(&doc, 1).isEmpty());
         }
+        // a count below zero once sent the reader back over the same bytes for ever
+        for (const QByteArray &n : {QByteArray("-4"), QByteArray("-9"), QByteArray("-2147483648"), QByteArray("0")}) {
+            QTextDocument doc;
+            QElapsedTimer t;
+            t.start();
+            (void)Rtf::read("{\\rtf1 a{\\pict\\pngblip\\bin" + n + " 8950}b}", &doc, 1);
+            QVERIFY(t.elapsed() < 1000);
+        }
+        // what calls itself PNG and is a drawing that takes for ever isn't drawn
+        QByteArray svg = "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='9' height='9'><defs><path id='a0' d='M0 0h9v9z'/>";
+        for (int i = 1; i < 30; ++i) {
+            const QByteArray use = "<use xlink:href='#a" + QByteArray::number(i - 1) + "'/>";
+            svg += "<g id='a" + QByteArray::number(i) + "'>" + use + use + "</g>";
+        }
+        svg += "</defs><use xlink:href='#a29'/></svg>";
+        QTextDocument doc;
+        QElapsedTimer t;
+        t.start();
+        QVERIFY(Rtf::read("{\\rtf1 a{\\pict\\pngblip " + svg.toHex() + "}b}", &doc, 1).ok);
+        QCOMPARE(Rtf::pictures(&doc).size(), 1);
+        QVERIFY(!doc.resource(QTextDocument::ImageResource, QUrl(Rtf::pictures(&doc).first())).value<QImage>().isNull());   // the crossed box
+        QVERIFY(Rtf::picture(svg, 400).name().isEmpty());
+        QVERIFY(t.elapsed() < 2000);
         QVERIFY(Rtf::picture(QByteArray("not a picture"), 400).name().isEmpty());
     }
 };

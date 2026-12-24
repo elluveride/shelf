@@ -201,6 +201,21 @@ private Q_SLOTS:
         QFile::setPermissions(dir.path(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
         QCOMPARE(now(), QStringList({"a", "b", "c", "other"}));
         QCOMPARE(ops.undoText(), QString());
+        // an item whose name stays keeps it to the letter, also the spaces around it
+        put(" kept ");
+        QCOMPARE(ops.batchRename({url("a"), url(" kept ")}, {"x", " kept "}), QString());
+        QVERIFY(now().contains(QStringLiteral(" kept ")) && now().contains(QStringLiteral("x")));
+        ops.undo();
+        QFile::remove(at(" kept "));
+        QCOMPARE(now(), QStringList({"a", "b", "c", "other"}));
+        // what is in a folder and the folder itself (search results): undo goes the way back
+        QVERIFY(QDir(dir.path()).mkdir("in"));
+        put("in/deep");
+        QCOMPARE(ops.batchRename({url("in/deep"), url("in")}, {"deeper", "out"}), QString());
+        QVERIFY(QFile::exists(at("out/deeper")));
+        ops.undo();
+        QVERIFY2(QFile::exists(at("in/deep")), qPrintable(now().join(u' ')));
+        QDir(at("in")).removeRecursively();
         // undo when somebody took the old name meanwhile: nothing is overwritten
         QCOMPARE(ops.batchRename({url("a"), url("b")}, {"x", "y"}), QString());
         put("a");

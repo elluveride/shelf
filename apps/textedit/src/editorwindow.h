@@ -69,7 +69,7 @@ private:
     };
     Page *makePage(Document *doc);
     void attach(Page *page, Document *doc);
-    void activate(Page *page);
+    bool activate(Page *page);
     Page *front() const;
     Page *pageOf(const Document *doc) const;
     void drop(Page *page);

@@ -954,6 +954,18 @@ QImage Icons::render(const QString &name, int px, bool dark, bool fullCell)
     return squareImage(img, px).convertToFormat(QImage::Format_ARGB32_Premultiplied);
 }
 
+bool Icons::safePicture(const QString &path)
+{
+    QFile f(path);
+    if (!QFileInfo(path).isFile() || !f.open(QIODevice::ReadOnly))
+        return false;
+    const QByteArray head = f.peek(4096);
+    // QtSvg takes gzip, "<?xml" and "<svg"; other plugins don't start with '<'
+    const bool svg = head.startsWith("\x1f\x8b") || head.trimmed().startsWith('<') || head.startsWith("\xef\xbb\xbf")
+        || path.endsWith(u".svg"_s, Qt::CaseInsensitive) || path.endsWith(u".svgz"_s, Qt::CaseInsensitive);
+    return !svg || !readSvg(path).isEmpty();
+}
+
 void Icons::rescan()
 {
     QMutexLocker lock(&s_mutex);

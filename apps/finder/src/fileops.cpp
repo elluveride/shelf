@@ -487,8 +487,9 @@ QString FileOps::batchRename(const QStringList &urls, const QStringList &names)
         const QUrl u = QUrl(urls.at(i)).adjusted(QUrl::StripTrailingSlash);
         if (!u.isLocalFile())
             return QStringLiteral("Only items on this computer can be renamed together.");
-        const QString name = names.at(i).trimmed();
-        if (!FinderUtil::validFileName(name))
+        const bool same = names.at(i) == u.fileName();   // stays to the letter, spaces around it included
+        const QString name = same ? names.at(i) : names.at(i).trimmed();
+        if (!same && !FinderUtil::validFileName(name))
             return name.isEmpty() ? QStringLiteral("A name can\u2019t be empty.") : QStringLiteral("The name \u201c%1\u201d can\u2019t be used.").arg(name);
         const QString a = u.toLocalFile(), b = QFileInfo(a).absolutePath() + (QFileInfo(a).absolutePath().endsWith(u'/') ? u"" : u"/") + name;
         wanted.append({a, b});
@@ -813,7 +814,7 @@ void FileOps::undo()
     if (op->kind == UndoOp::BatchRename) {
         QList<QPair<QString, QString>> back;
         for (const auto &[before, after] : std::as_const(op->pairs))
-            back.append({after.toLocalFile(), before.toLocalFile()});
+            back.prepend({after.toLocalFile(), before.toLocalFile()});   // the last first: a folder before what is in it
         if (const QString why = renameAll(back); !why.isEmpty())
             Q_EMIT failed(why);
         return;

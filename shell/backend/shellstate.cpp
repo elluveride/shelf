@@ -244,7 +244,8 @@ void ShellState::registerShortcuts()
     const QList<QKeySequence> switchKeys = {QKeySequence(Qt::META | Qt::Key_Tab), QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Backtab),
                                             QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Tab), QKeySequence(Qt::META | Qt::Key_QuoteLeft),
                                             QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_AsciiTilde), QKeySequence(Qt::META | Qt::Key_AsciiTilde),
-                                            QKeySequence(Qt::CTRL | Qt::Key_F2)};   // KWin: Switch to Desktop 2 (keeps Meta+F2)
+                                            QKeySequence(Qt::CTRL | Qt::Key_F2),    // KWin: Switch to Desktop 2 (keeps Meta+F2)
+                                            QKeySequence(Qt::META | Qt::CTRL | Qt::Key_A)};   // KWin: Activate Window Demanding Attention; Finder: Make Alias
     const bool shelfSession = qEnvironmentVariableIntValue("SHELF_SESSION") == 1;
     if (shelfSession) {
         for (const QKeySequence &k : switchKeys) {

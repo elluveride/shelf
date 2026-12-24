@@ -10,6 +10,7 @@
 
 #include "../../apps/quicklook/src/previewinfo.h"
 #include "filethumb.h"
+#include "icons.h"
 #include "shelf_tokens.h"
 
 using namespace Qt::StringLiterals;
@@ -73,7 +74,7 @@ void FilePreview::load()
 QVariantMap FilePreview::read(const QUrl &url)
 {
     using namespace QuickLookInfo;
-    const Info i = inspect(url);
+    const Info i = inspect(url, false);
     QVariantMap out{{u"url"_s, url.toString()}, {u"name"_s, i.fileName}, {u"kindText"_s, i.kindText},
                     {u"where"_s, homely(QFileInfo(i.path).absolutePath())}, {u"modified"_s, modifiedText(i.modified)},
                     {u"size"_s, sizeText(i.size)}, {u"kind"_s, u"icon"_s}};
@@ -105,6 +106,8 @@ QVariantMap FilePreview::read(const QUrl &url)
     }
     if (!QFileInfo(i.path).isFile())
         return out;   // a pipe or a device: reading it could wait forever
+    if (i.kind == Kind::Image && !ShelfKit::Icons::safePicture(i.path))
+        return out;   // every picture of the shell is read by one thread: this one would keep it for ever
     if (i.kind == Kind::Image) {
         const QSize s = QImageReader(i.path).size();
         if (s.isValid())

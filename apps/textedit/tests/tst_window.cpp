@@ -422,6 +422,41 @@ private Q_SLOTS:
         QCOMPARE(get(path), QByteArray("other program"));
         for (Document *d : w->documents()) d->text()->setModified(false);
     }
+    // Leaving a tab saves it. When that save has a question, the answer must reach that text and not the tab one was going to:
+    // "Save as UTF-8" once rewrote the other document, and "Revert" would have thrown its changes away.
+    void aQuestionOnTheWayOutStaysWithItsTab_data()
+    {
+        QTest::addColumn<int>("way");
+        QTest::newRow("another tab") << 0;
+        QTest::newRow("a new tab") << 1;
+        QTest::newRow("closing the other tab") << 2;
+    }
+    void aQuestionOnTheWayOutStaysWithItsTab()
+    {
+        QFETCH(int, way);
+        const QByteArray other = "na\xefve\n";
+        const QString a = file("caf\xe9\n"), b = file(other, u"other.txt"_s);
+        EditorWindow *w = open(a);
+        auto *second = new Document(Document::Kind::Plain);
+        QString error;
+        QVERIFY(second->open(b, &error));
+        w->addTab(second, false);
+        QTextCursor(w->document()->text()).insertText(u"\u4f60 "_s);   // not in Latin-1
+        if (way == 0) w->setCurrentTab(1);
+        else if (way == 1) w->addTab(new Document(Document::Kind::Plain));
+        else { QTextCursor(second->text()).insertText(u"x"_s); w->closeTab(1); }
+        QVERIFY(alert());
+        QVERIFY2(alert()->title().contains(u"note.txt"_s), qPrintable(alert()->title()));
+        QCOMPARE(w->currentTab(), 0);
+        QCOMPARE(w->tabCount(), way == 1 ? 3 : 2);
+        alert()->choose(u"utf8"_s);
+        QCOMPARE(get(a), QByteArray("\xe4\xbd\xa0 caf\xc3\xa9\n"));
+        QCOMPARE(get(b), other);
+        QVERIFY(!alert());
+        w->setCurrentTab(1);
+        QCOMPARE(w->currentTab(), 1);
+        for (Document *d : w->documents()) d->text()->setModified(false);
+    }
     void tabsMoveBetweenWindows()
     {
         const QString path = file("file text");

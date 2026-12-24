@@ -34,6 +34,7 @@ public:
     // Pure ranking for tests: higher is better; < 0 means "don't show".
     static int score(const QString &path, const QString &query, const QString &home);
     static QStringList rank(const QStringList &paths, const QString &query, const QString &home, int limit);
+    static QVariantList rows(const QStringList &paths, const QString &query, const QString &home);   // reads the disk
     static QVariantMap row(const QString &path, const QString &home, const QDateTime &now);
 
 Q_SIGNALS:

@@ -39,8 +39,16 @@ Window {
     // Popup coordinates are relative to this surface, which starts below the menu bar.
     onMenuChanged: {
         blink.stop()   // closed or swapped meanwhile: nothing was chosen
-        if (menu !== "") chosen = false
+        if (menu !== "") { chosen = false; over = WindowTracker.frontWindowId() }
         build()
+    }
+    // An app's menu acts on the window it was opened over. That one can go (it crashes, it was closing) while the menu is
+    // open or the chosen item blinks, and "Close Window" or item 12 of its menu would then reach whatever is in front now.
+    property string over: ""
+    readonly property bool ofTheApp: menu !== "" && menu !== "apple" && menu !== "context" && !statusMenu
+    Connections {
+        target: WindowTracker
+        function onActiveChanged() { if (pop.ofTheApp && WindowTracker.frontWindowId() !== pop.over) ShellState.openMenu = "" }
     }
     property bool chosen: false      // closing because an item was chosen
     MenuBlink { id: blink }
@@ -148,7 +156,7 @@ Window {
         panels = ps
     }
     function activate(level, i) {
-        if (level < 0) return
+        if (level < 0 || menu === "") return   // "": it is fading out, and an item of it has been chosen already
         const shown = panels[level].items[i]
         if (!shown || shown.separator || shown.disabled || shown.search || shown.submenu) return
         const it = option && shown.alt ? Object.assign({}, shown, shown.alt) : shown

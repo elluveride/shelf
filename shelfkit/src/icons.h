@@ -52,6 +52,10 @@ public:
     static QString docKey(const QString &fileName, const QString &mime, bool label);
     static QImage renderDoc(const QString &key, int px);
 
+    // false: an SVG that would take for ever to draw. Ask this before a file of the user's goes to QImageReader or an Image;
+    // the contents count, not the name. Reads the file: not on the thread that draws.
+    static bool safePicture(const QString &path);
+
     static void rescan();    // forget what was found on disk (new icons, new packs)
 };
 

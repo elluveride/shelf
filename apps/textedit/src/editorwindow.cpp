@@ -186,13 +186,11 @@ void EditorWindow::attach(Page *page, Document *doc)
     });
     // a question comes with the text it is about in front; while another one is open it waits for the next save
     connect(doc, &Document::needsAttention, this, [this, page](Saved why) {
-        if (m_asking) return;
-        activate(page);
+        if (m_asking || !activate(page)) return;
         handle(why, {});
     });
     connect(doc, &Document::recoveryFailed, this, [this, page](const QString &reason) {
-        if (m_asking) return;
-        activate(page);
+        if (m_asking || !activate(page)) return;
         m_asking = true;
         Alert::ask(this, {tr("Your changes to \u201c%1\u201d can\u2019t be saved automatically.").arg(m_doc->name()), reason + u' ' + tr("Save the document yourself."), {}, false, {}},
                    [this](const QString &, const QString &) { m_asking = false; });
@@ -207,12 +205,18 @@ void EditorWindow::attach(Page *page, Document *doc)
     }
 }
 
-void EditorWindow::activate(Page *page)
+// false: the tab in front stays there, with a question
+bool EditorWindow::activate(Page *page)
 {
     if (m_doc && m_doc != page->doc.get()) {
+        const Page *was = front();
+        if (m_asking && was && !was->settled) return false;
+        if (was && !m_closing && !was->settled) {
+            m_doc->autosave();                         // like a window that loses the focus
+            if (m_asking) { syncTabs(); return false; }   // the answer goes to m_doc: it must be the one that was asked about
+        }
         m_editor->setHighlighted({}, 0);
         if (m_find->isVisible()) m_find->hide();
-        if (const Page *was = front(); was && !m_closing && !was->settled) m_doc->autosave();   // like a window that loses the focus
     }
     m_doc = page->doc.get();
     m_editor = page->editor;
@@ -223,6 +227,7 @@ void EditorWindow::activate(Page *page)
     refresh();
     syncFormat();
     m_editor->setFocus();
+    return true;
 }
 
 EditorWindow::Page *EditorWindow::front() const { return pageOf(m_doc); }
@@ -887,7 +892,7 @@ void EditorWindow::settle(Page *page, std::function<void(bool)> then)
 {
     Document *d = page->doc.get();
     if (!d->edited() || (d->path().isEmpty() && d->isEmpty())) { then(true); return; }
-    if (d != m_doc) activate(page);
+    if (d != m_doc && !activate(page)) { then(false); return; }   // the one in front has a question of its own
     if (d->savesInPlace()) { save(then); return; }
     const bool untitled = d->path().isEmpty();
     m_asking = true;

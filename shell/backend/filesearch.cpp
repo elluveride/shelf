@@ -1,15 +1,18 @@
 #include "filesearch.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QLocale>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QThreadPool>
 #include <QUrl>
 
 #include <algorithm>
 
 #include "../../apps/quicklook/src/previewinfo.h"
+#include "icons.h"
 #include "shelf_tokens.h"
 
 using namespace Qt::StringLiterals;
@@ -125,7 +128,7 @@ QStringList FileSearch::rank(const QStringList &paths, const QString &query, con
 QVariantMap FileSearch::row(const QString &path, const QString &home, const QDateTime &now)
 {
     const QFileInfo fi(path);
-    const QuickLookInfo::Info i = QuickLookInfo::inspect(QUrl::fromLocalFile(path));
+    const QuickLookInfo::Info i = QuickLookInfo::inspect(QUrl::fromLocalFile(path), false);
     const QLocale en(QLocale::English, QLocale::UnitedStates);
     const qint64 days = i.modified.date().daysTo(now.date());
     const QString day = days == 0 ? u"Today"_s : days == 1 ? u"Yesterday"_s : en.toString(i.modified.date(), u"M/d/yy"_s);
@@ -135,8 +138,17 @@ QVariantMap FileSearch::row(const QString &path, const QString &home, const QDat
     detail << day + u", "_s + en.toString(i.modified.time(), u"h:mm AP"_s);
     const QString dir = fi.absolutePath();
     return {{u"url"_s, QUrl::fromLocalFile(path).toString()}, {u"path"_s, path}, {u"name"_s, fi.fileName()}, {u"folder"_s, fi.isDir()},
-            {u"isImage"_s, i.mimeType.startsWith(u"image/"_s)}, {u"detail"_s, detail.join(u" \u00b7 "_s)},
+            {u"isImage"_s, i.mimeType.startsWith(u"image/"_s) && ShelfKit::Icons::safePicture(path)}, {u"detail"_s, detail.join(u" \u00b7 "_s)},
             {u"where"_s, dir == home ? u"Home"_s : dir.startsWith(home + u'/') ? dir.mid(home.size() + 1) : dir}};
+}
+
+QVariantList FileSearch::rows(const QStringList &paths, const QString &query, const QString &home)
+{
+    QVariantList out;
+    for (const QString &path : rank(paths, query, home, int(shelf::tokens::fileSearch_shown)))
+        if (QFileInfo::exists(path))   // the index lags behind deletes
+            out << row(path, home, QDateTime::currentDateTime());
+    return out;
 }
 
 void FileSearch::run()
@@ -168,17 +180,17 @@ void FileSearch::run()
         for (const QString &line : QString::fromUtf8(p->readAllStandardOutput()).split(u'\n', Qt::SkipEmptyParts))
             if (line.startsWith(u'/'))
                 paths << line;
-        const QString home = QDir::homePath();
-        QVariantList out;
-        for (const QString &path : rank(paths, q, home, int(shelf::tokens::fileSearch_shown))) {
-            const QFileInfo fi(path);
-            if (!fi.exists())
-                continue;   // the index lags behind deletes
-            out << row(path, home, QDateTime::currentDateTime());
-        }
-        m_results = out;
-        m_resultsQuery = q;
-        Q_EMIT resultsChanged();
+        // what each file is comes from the disk, which may be asleep or on the network: typing doesn't wait for it
+        QThreadPool::globalInstance()->start([self = QPointer<FileSearch>(this), paths, q] {
+            const QVariantList out = rows(paths, q, QDir::homePath());
+            QMetaObject::invokeMethod(qApp, [self, out, q] {
+                if (!self || q != self->m_pending)
+                    return;
+                self->m_results = out;
+                self->m_resultsQuery = q;
+                Q_EMIT self->resultsChanged();
+            }, Qt::QueuedConnection);
+        });
     });
     p->start();
 }
