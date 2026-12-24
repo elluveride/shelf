@@ -62,7 +62,7 @@ class Menu:
             for path in ("/MenuBar",):
                 try:
                     self.api = dbus.Interface(bus.get_object(owner, path), "com.canonical.dbusmenu")
-                    self.api.GetLayout(0, 1, [])
+                    self.api.GetLayout(0, 1, dbus.Array([], signature="s"))   # a test plugin has a connection of its own, without a menu
                     return
                 except dbus.DBusException:
                     pass
