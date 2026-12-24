@@ -108,6 +108,16 @@ QtObject {
             if (name !== shell.popupScreen.name) { ShellState.CloseAll(); LayerShell.popupsMoving(); LayerShell.popupScreen = name === shell.mainScreen.name ? "" : name }
             shell.popupReset.restart()
         }
+        // Without this it stayed "open" where nobody could see it: the next press of its key closed it instead of showing it
+        function onPopupLost() {
+            const front = WindowTracker.frontWindowId()
+            ShellState.CloseAll()
+            ShellState.SwitcherCancel()
+            ShellState.cancelSession()
+            Jarvis.writeOpen = false
+            LayerShell.popupsMoving()
+            if (front !== "") WindowTracker.activateWindow(front)   // KWin gives the keyboard to nobody
+        }
     }
     property Timer popupReset: Timer {
         interval: 1500

@@ -72,17 +72,26 @@ public:
         // (Qt emits screenRemoved first for exactly this). Re-pinning a still-mapped layer surface to another output
         // while its QScreen is being torn down crashed the shell (double free) when a monitor was unplugged.
         connect(qGuiApp, &QGuiApplication::screenRemoved, this, [this](QScreen *gone) {
-            for (const QPointer<QQuickWindow> &w : std::as_const(m_windows))
-                if (w && w->screen() == gone)
-                    w->hide();
+            bool lost = false;
+            for (const QPointer<QQuickWindow> &w : std::as_const(m_windows)) {
+                if (!w || w->screen() != gone)
+                    continue;
+                lost = lost || (w->isVisible() && !w->property("_shelfPerScreen").toBool());
+                w->hide();
+            }
+            if (lost)   // once the screen is gone for good
+                QMetaObject::invokeMethod(this, &LayerConfigurator::popupLost, Qt::QueuedConnection);
         });
     }
 
     bool eventFilter(QObject *o, QEvent *e) override
     {
-        if (e->type() == QEvent::MouseButtonPress)   // before the window's own items see it
+        if (e->type() == QEvent::MouseButtonPress && o->property("_shelfPerScreen").toBool())   // before the window's own items see it
             if (auto *w = qobject_cast<QQuickWindow *>(o); w && w->screen())
                 Q_EMIT pressedOn(w->screen()->name());
+        // KWin closes the surfaces of a display that goes, now and then before Qt says that the display is gone
+        if (e->type() == QEvent::Close && !o->property("_shelfPerScreen").toBool())
+            QMetaObject::invokeMethod(this, &LayerConfigurator::popupLost, Qt::QueuedConnection);
         return QObject::eventFilter(o, e);
     }
 
@@ -111,8 +120,8 @@ public:
         if (!w->property("_shelfScreenPinned").toBool()) {
             w->setProperty("_shelfScreenPinned", true);
             m_windows.append(w);
-            if (scope.startsWith(u"shelf-menubar") || scope == u"shelf-dock" || scope == u"shelf-desktop")
-                w->installEventFilter(this);
+            w->installEventFilter(this);
+            w->setProperty("_shelfPerScreen", scope.startsWith(u"shelf-menubar") || scope == u"shelf-dock" || scope == u"shelf-desktop");
             connect(w, &QWindow::screenChanged, lw, [w, pin](QScreen *s) {
                 if (!w->isVisible())
                     pin(s);
@@ -233,6 +242,8 @@ Q_SIGNALS:
     void popupScreenChanged();
     // popups are about to change displays: a mapped surface can't, so those still fading out go at once
     void popupsMoving();
+    // the display of an open panel is gone and the panel with it, but not what says that it is open
+    void popupLost();
 
 private:
     QString m_popupScreen;

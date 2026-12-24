@@ -24,9 +24,17 @@ Window {
     Component.onCompleted: {
         // on-demand keyboard: a click on the desktop takes focus from the active window, like clicking the
         // desktop on macOS makes Finder frontmost (WindowTracker.focusDesktop: menu bar = Finder, full-colour widgets)
-        LayerShell.configure(desk, "shelf-desktop", ["top", "bottom", "left", "right"], -1, "background", "ondemand")
+        // Only once it is up: KWin gives the keyboard to a surface that appears ready for it, so a monitor that was
+        // plugged in or woke up took it away from the app someone was typing in.
+        LayerShell.configure(desk, "shelf-desktop", ["top", "bottom", "left", "right"], -1, "background", "none")
         visible = true
         if (ShellState.demo && primary) Weather.useDemoData()   // --demo screenshots: a recorded forecast
+    }
+    property bool takesKeys: false
+    onFrameSwapped: if (!takesKeys) {
+        takesKeys = true
+        LayerShell.setKeyboard(desk, "ondemand")
+        desk.update()   // it counts from the next frame on, and a desktop where nothing moves has none
     }
     Binding {
         when: desk.primary

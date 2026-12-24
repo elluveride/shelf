@@ -58,6 +58,14 @@ QQuickItem *visibleButton(QQuickWindow *w, const QString &name)
     return nullptr;
 }
 
+bool armed(QQuickItem *button)   // the sheet it is on takes Allow by now
+{
+    for (QQuickItem *i = button; i; i = i->parentItem())
+        if (const QVariant v = i->property("armed"); v.isValid())
+            return v.toBool();
+    return false;
+}
+
 void click(QQuickWindow *w, QQuickItem *it)
 {
     // The transcript scrolls to its end while the sheet zooms in, and a new transcript rebuilds its rows: click once the
@@ -130,6 +138,7 @@ private Q_SLOTS:
         m_agent->send(QStringLiteral("Please delete the old screenshots"));
         QTRY_COMPARE_WITH_TIMEOUT(requests(m_agent).size(), 2, 10000);
         QTRY_VERIFY_WITH_TIMEOUT(visibleButton(m_win, QStringLiteral("jarvisAllow")), 5000);
+        QTRY_VERIFY(armed(visibleButton(m_win, QStringLiteral("jarvisAllow"))));   // it takes no press at once
         click(m_win, visibleButton(m_win, QStringLiteral("jarvisAllow")));
         QTRY_COMPARE_WITH_TIMEOUT(dryRuns(), 1, 10000);
         QTRY_VERIFY_WITH_TIMEOUT(finished.size() >= 2, 10000);
