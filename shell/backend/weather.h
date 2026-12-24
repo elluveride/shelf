@@ -119,11 +119,16 @@ Q_SIGNALS:
     void loadingChanged();
     void resultsChanged();
 
+public:
+    // looks again at when the next forecast is due, by the time of day (after the computer slept)
+    void schedule();
+    // the shell's own, if something shows the weather; nullptr otherwise
+    static WeatherService *running();
+
 private:
     void loadLocation();
     void saveLocation() const;
     void reparse();
-    void schedule();
     QNetworkAccessManager *net();
     QString m_configFile, m_cacheFile;
     Location m_loc;

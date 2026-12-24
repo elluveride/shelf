@@ -33,7 +33,15 @@ systemctl --user import-environment SHELF_SESSION XDG_CONFIG_DIRS XCURSOR_THEME 
     PLASMA_INTEGRATION_USE_PORTAL GTK_USE_PORTAL GDK_DEBUG 2>/dev/null
 dbus-update-activation-environment --systemd SHELF_SESSION 2>/dev/null
 
-# First run (asset import, config backup + Shelf-owned keys). Idempotent; exits fast once done.
-[ -x /usr/bin/shelf-firstrun ] && /usr/bin/shelf-firstrun --session-start || true
+# Checks at login. They only have to be over before Plasma's start-up the first time (stand-in pictures) and after an update
+# of Shelf's look (shelf-firstrun then drops an old copy of its defaults); otherwise the login doesn't wait for them.
+if [ -x "${SHELF_FIRSTRUN:=/usr/bin/shelf-firstrun}" ]; then
+    if [ -f "${XDG_DATA_HOME:-$HOME/.local/share}/shelf/firstrun.done" ] &&
+       ! [ /usr/share/plasma/look-and-feel/org.shelf.desktop/contents/defaults -nt "${XDG_CONFIG_HOME:-$HOME/.config}/kdedefaults/package" ]; then
+        "$SHELF_FIRSTRUN" --session-start &
+    else
+        "$SHELF_FIRSTRUN" --session-start || true
+    fi
+fi
 
-exec /usr/bin/startplasma-wayland "$@"
+exec "${SHELF_STARTPLASMA:-/usr/bin/startplasma-wayland}" "$@"

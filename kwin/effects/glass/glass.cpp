@@ -33,6 +33,8 @@
 
 #include "core/rendertarget.h"
 #include "core/renderviewport.h"
+#include "core/session.h"
+#include "main.h"
 #include "effect/effecthandler.h"
 #include "effect/effectwindow.h"
 #include "opengl/eglcontext.h"
@@ -179,6 +181,12 @@ ShelfGlassEffect::ShelfGlassEffect()
     connect(effects, &EffectsHandler::windowAdded, this, &ShelfGlassEffect::slotWindowAdded);
     connect(effects, &EffectsHandler::windowDeleted, this, &ShelfGlassEffect::slotWindowDeleted);
     connect(effects, &EffectsHandler::viewRemoved, this, &ShelfGlassEffect::slotViewRemoved);
+    // Sleep can empty the graphics memory: blur again instead of showing a kept texture (contents unknown after waking)
+    connect(kwinApp()->session(), &Session::awoke, this, [this] {
+        for (auto &[w, data] : m_windows)
+            data.render.clear();
+        effects->addRepaintFull();
+    });
     for (EffectWindow *w : effects->stackingOrder())
         slotWindowAdded(w);
 

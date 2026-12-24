@@ -283,6 +283,7 @@ public:
 
     // Re-reads the file (another process wrote it); emits changed()/dockPinsChanged() only if something differs.
     Q_INVOKABLE void reload();
+    void checkSchedules();   // what the appearance "auto" and the Focus schedule say now
 
 Q_SIGNALS:
     void dockPinsChanged();

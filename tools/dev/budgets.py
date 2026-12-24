@@ -196,21 +196,25 @@ def nested(out):
     ui.hold_pointer()
     time.sleep(2)
 
-    def timed(name, act, reps=3):
+    def timed(name, act, rounds=7):
+        """The median of the rounds counts: one round in which another program had the graphics card says nothing about Shelf."""
         act()   # once unmeasured: shaders and textures are made on first use
         time.sleep(1.5)
         glass.ResetStats()
-        fr.Start()
-        for _ in range(reps):
+        got = []
+        for _ in range(rounds):
+            fr.Start()
             act()
+            raw = json.loads(str(fr.Stop()))
+            f = frames(raw)
+            if f:
+                iv = max(raw["outputs"], key=lambda o: o["frames"])["intervalsMs"]
+                got.append(f | {"gapsAt": [(i, round(d, 1)) for i, d in enumerate(iv) if d > 7.5]})
             time.sleep(0.5)
-        raw = json.loads(str(fr.Stop()))
-        f = frames(raw)
-        late = [(i, round(d, 1)) for i, d in enumerate(max(raw["outputs"], key=lambda o: o["frames"])["intervalsMs"]) if d > 7.5]
-        g = json.loads(str(glass.Stats()))
-        r[f"{name}_detail"] = f | {"glassGpuMs": g.get("gpuMsPerFrame"), "gapsAt": late}
-        if f:
-            r[f"{name}_frame"], r[f"{name}_dropped"] = f["p95"], f["dropped"]
+        r[f"{name}_rounds"], r[f"{name}_glassGpuMs"] = got, json.loads(str(glass.Stats())).get("gpuMsPerFrame")
+        if got:
+            r[f"{name}_frame"], r[f"{name}_dropped"] = (statistics.median(f[k] for f in got) for k in ("p95", "dropped"))
+            r[f"{name}_dropped_best"] = min(f["dropped"] for f in got)
         save()
 
     def sweep():

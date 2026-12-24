@@ -51,6 +51,7 @@ qt_add_qml_module(shelf-shell
         backend/wallpaperprovider.h backend/wallpaperprovider.cpp
         backend/minuteclock.h backend/minuteclock.cpp
         backend/nightlight.h backend/nightlight.cpp
+        backend/wakewatch.h
         backend/clockhands.h backend/clockhands.cpp
         backend/glasslink.h backend/glasslink.cpp
         backend/lockfeed.h backend/lockfeed.cpp
@@ -209,6 +210,10 @@ if(BUILD_TESTING)
     set_target_properties(tst_nightlight PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_nightlight PRIVATE Qt6::Test Qt6::Qml Qt6::DBus KF6::ConfigCore)
     add_test(NAME shell-nightlight COMMAND tst_nightlight)
+    qt_add_executable(tst_wakewatch tests/tst_wakewatch.cpp backend/wakewatch.h)
+    target_include_directories(tst_wakewatch PRIVATE backend)
+    target_link_libraries(tst_wakewatch PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
+    add_test(NAME shell-wakewatch COMMAND ${CMAKE_SOURCE_DIR}/tools/dev/netmock/private-system-bus.sh $<TARGET_FILE:tst_wakewatch>)
     qt_add_executable(tst_minuteclock tests/tst_minuteclock.cpp backend/minuteclock.h backend/minuteclock.cpp)
     target_link_libraries(tst_minuteclock PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
     add_test(NAME shell-minuteclock COMMAND tst_minuteclock)

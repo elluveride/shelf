@@ -179,6 +179,7 @@ if [ -n "$ASSETS" ]; then
   shelf-assets import "$HOME/apple-assets" || warn "Asset import reported problems (see the log). Shelf uses placeholders for anything missing."
 else
   warn "No asset pack found. Shelf will use FOSS placeholders. Import later: shelf-assets import <folder>"
+  [ -d "$HOME/.local/share/shelf/placeholders/wallpapers" ] || python3 /usr/lib/shelf/placeholders.py >/dev/null || warn "The placeholder pictures couldn't be drawn; the first login tries again."
 fi
 if [ "${SHELF_SKIP_FONTS:-0}" != 1 ]; then
   info "Downloading SF Pro / SF Compact / SF Mono / New York from Apple's developer site"
