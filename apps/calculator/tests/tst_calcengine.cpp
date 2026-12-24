@@ -1,8 +1,10 @@
-// Calculator engine: macOS 27 Calculator Basic-mode behaviour (see calcengine.h for the rules).
+// Calculator engine: macOS 27 Calculator, Basic and Scientific (see calcengine.h for the rules).
+#include <QSet>
 #include <QSignalSpy>
 #include <QTest>
 
 #include "calcengine.h"
+#include "oracle.inc"
 
 using namespace Qt::StringLiterals;
 
@@ -445,6 +447,203 @@ private Q_SLOTS:
         QCOMPARE(last(), u"20 \u2212 15 = 5"_s);
         e.clearHistory();
         QVERIFY(e.history().isEmpty());
+    }
+
+    // the display of a sequence with `digits` digits, on a fresh engine
+    static QString calc(const char *keys, int digits)
+    {
+        CalcEngine e;
+        e.setScientific(digits == CalcEngine::ScientificDigits);
+        e.input(QString::fromUtf8(keys));
+        return e.display();
+    }
+
+    void againstMpmath_data()
+    {
+        QTest::addColumn<int>("row");
+        for (int i = 0; i < int(std::size(scientificRows)); ++i)
+            QTest::newRow(scientificRows[i].keys) << i;
+    }
+    void againstMpmath()
+    {
+        QFETCH(int, row);
+        QCOMPARE(calc(scientificRows[row].keys, 15), QString::fromUtf8(scientificRows[row].display));
+    }
+
+    // + - x / against fractions: no binary floating point in decimal arithmetic
+    void againstFractions_data()
+    {
+        QTest::addColumn<int>("row");
+        for (int i = 0; i < int(std::size(decimalRows)); ++i)
+            QTest::addRow("%s (%d)", decimalRows[i].keys, decimalRows[i].digits) << i;
+    }
+    void againstFractions()
+    {
+        QFETCH(int, row);
+        const DecimalRow &r = decimalRows[row];
+        QCOMPARE(calc(r.keys, r.digits), QString::fromUtf8(r.display));
+    }
+
+    void scientific_data()
+    {
+        QTest::addColumn<QString>("keys");
+        QTest::addColumn<QString>("display");
+        const auto row = [](const char *keys, const char *display) { QTest::newRow(keys) << QString::fromUtf8(keys) << QString::fromUtf8(display); };
+        // round answers stay round
+        row("30[sin]", "0.5"); row("60[cos]", "0.5"); row("45[tan]", "1"); row("180[sin]", "0"); row("90[cos]", "0"); row("360[tan]", "0");
+        row("270[sin]", "-1"); row("180[cos]", "-1"); row("90n[sin]", "-1"); row("30n[sin]", "-0.5"); row("36000000030[sin]", "0.5"); row("150[sin]", "0.5");
+        row("0.5[asin]", "30"); row("1n[acos]", "180"); row("1[atan]", "45"); row("0.5[acos]", "60");
+        row("90[tan]", "Error"); row("270[tan]", "Error"); row("2[asin]", "Error"); row("1.1n[acos]", "Error"); row("1[atanh]", "Error"); row("0.5[acosh]", "Error");
+        row("2[sqrt][sq]", "2"); row("2[sqrt][sq]-2=", "0"); row("3[cbrt][cube]", "3"); row("5[ln][exp]", "5"); row("7[exp][ln]", "7"); row("2[log10][exp10]", "2");
+        row("[e][ln]", "1"); row("1[exp]", "2.71828182845905"); row("1000[log10]", "3"); row("1024[log2]", "10"); row("0.001[log10]", "-3"); row("8[logy]2=", "3");
+        row("20[sin][sq]+20[cos][sq]=", "1"); row("[pi]-[pi]=", "0"); row("[pi]/[pi]=", "1"); row("2[sqrt]*8[sqrt]=", "4"); row("1/3[sqrt]*3[sqrt]=", "1");
+        // powers and roots
+        row("2^10=", "1,024"); row("2^3^2=", "512"); row("2*3^2=", "18"); row("2^3*2=", "16"); row("1+2^3=", "9"); row("8^(1/3)=", "2"); row("8n^(1/3)=", "-2"); row("8n^(2/3)=", "4");
+        row("4n^0.5=", "Error"); row("4n[sqrt]", "Error"); row("27n[cbrt]", "-3"); row("27[root]3=", "3"); row("32n[root]5=", "-2"); row("16n[root]4=", "Error"); row("0.04[sqrt]", "0.2");
+        row("0^0=", "1"); row("0^2=", "0"); row("0^2n=", "Error"); row("0[root]0=", "Error"); row("5[root]0=", "Error"); row("1^999999999=", "1"); row("1n^999999999=", "-1"); row("2^1000=", "1.0715086072e301");
+        row("2^1100=", "Error"); row("10^308=", "1e308"); row("10^309=", "Error"); row("0.5^1100=", "7.362151829e-332"); row("2^10000000000=", "Error"); row("0.5^10000000000=", "0"); row("3[ypow]2=", "8");
+        row("1.5^2=", "2.25"); row("0.1^2=", "0.01"); row("1.1[sq]", "1.21"); row("1.1[cube]", "1.331"); row("8[inv]", "0.125"); row("0[inv]", "Error"); row("3[inv]*3=", "1");
+        // factorial
+        row("5[fact]", "120"); row("0[fact]", "1"); row("3n[fact]", "Error"); row("171[fact]", "Error"); row("1000000[fact]", "Error"); row("[ln]", "Error"); row("0.5[fact][sq]*4/[pi]=", "1");
+        // parentheses
+        row("2*(3+4)=", "14"); row("(2+3)*(4+5)=", "45"); row("((2+3)*2)^2=", "100"); row("2(3+4)=", "14"); row("(1+2)3=", "9"); row("(1+2)(3+4)=", "21"); row("2*(3+4=", "14"); row("(((5=", "5");
+        row("(2+3", "3"); row("(2+3)", "5"); row(")", "0"); row("5)", "5"); row("()", "0"); row("(5+)", "10"); row("10-(2+3)=", "5"); row("10-(2+3)==", "0"); row("2+3=(4+5)=", "9"); row("(1/0)", "Error"); row("(1/0)+", "Error");
+        row("2^(1/2)^2=", "1.18920711500272"); row("(3-5)[sq]", "4"); row("100-(50+10%)=", "45"); row("2[pi]", "3.14159265358979"); row("2+3[pi]=", "11.4247779607694"); row("[pi]2=", "6.28318530717959");
+        // exponent entry
+        row("1.5[ee]3", "1.5e3"); row("1.5[ee]", "1.5e0"); row("1.5[ee]3=", "1,500"); row("1.5[ee]3n=", "0.0015"); row("2[ee]3n4", "2e-34"); row("2[ee]34b", "2e3"); row("2[ee]3bb", "2"); row("[ee]6=", "1,000,000");
+        row("2[ee]1234=", "2e123"); row("5[ee]999=", "Error"); row("5[ee]999+", "Error"); row("2[ee]05=", "200,000"); row("2[ee].5=", "200,000"); row("2+3=[ee]2", "5e2"); row("1[ee]400n+1=", "1");
+        // memory
+        row("5[m+]3[m+]a[mr]", "8"); row("5[m+]3[m-]a[mr]", "2"); row("5[m+][mc][mr]", "0"); row("5[m+]2*[mr]=", "10"); row("0.1[m+]0.2[m+]a[mr]-0.3=", "0"); row("5/0=[m+]a[mr]", "0");
+        // long entries and results
+        row("1234567890123456", "123,456,789,012,345"); row("999999999999999+1=", "1e15"); row("1/3=", "0.33333333333333"); row("2/3=", "0.66666666666667"); row("123456789*1000=", "123,456,789,000");
+        row("2+3=[sin]=", "0.08715574274766"); row("5[xyz]", "5");
+    }
+    void scientific()
+    {
+        QFETCH(QString, keys);
+        QFETCH(QString, display);
+        QCOMPARE(calc(keys.toUtf8().constData(), 15), display);
+    }
+
+    void radians()
+    {
+        CalcEngine e;
+        e.setScientific(true);
+        e.setDegrees(false);
+        const auto run = [&e](const char *keys) { e.allClear(); e.input(QString::fromUtf8(keys)); return e.display(); };
+        QCOMPARE(run("[pi][sin]"), u"0"_s);
+        QCOMPARE(run("[pi][cos]"), u"-1"_s);
+        QCOMPARE(run("[pi]/2=[sin]"), u"1"_s);
+        QCOMPARE(run("[pi]/2=[cos]"), u"0"_s);
+        QCOMPARE(run("[pi]/2=[tan]"), u"Error"_s);
+        QCOMPARE(run("[pi]/6=[sin]"), u"0.5"_s);
+        QCOMPARE(run("1[sin]"), u"0.8414709848079"_s);
+        QCOMPARE(run("1[atan]*4-[pi]="), u"0"_s);
+        QCOMPARE(run("100[sin]"), u"-0.50636564110976"_s);
+        QCOMPARE(run("2[sinh]"), u"3.62686040784702"_s);   // no angle: the same in both
+        QCOMPARE(run("1[ee]100[sin]"), u"Error"_s);
+    }
+
+    void randomNumbers()
+    {
+        CalcEngine e;
+        e.setScientific(true);
+        QSet<QString> seen;
+        for (int i = 0; i < 50; ++i) {
+            e.input(u"[rand]"_s);
+            const double v = e.copyText().toDouble();
+            QVERIFY(v >= 0 && v <= 1);
+            seen << e.display();
+        }
+        QVERIFY(seen.size() > 45);
+    }
+
+    void scientificHistory()
+    {
+        CalcEngine e;
+        e.setScientific(true);
+        const auto last = [&e](const char *keys) {
+            e.allClear();
+            e.input(QString::fromUtf8(keys));
+            return e.history().value(0).toMap().value(u"expression"_s).toString();
+        };
+        QCOMPARE(last("2*(3+4)="), u"2 \u00d7 (3 + 4)"_s);
+        QCOMPARE(last("30[sin]="), u"sin(30\u00b0)"_s);
+        QCOMPARE(last("30[sin]*2="), u"sin(30\u00b0) \u00d7 2"_s);
+        QCOMPARE(last("(2+3)="), u"2 + 3"_s);
+        QCOMPARE(last("5n[sq]="), u"(-5)\u00b2"_s);
+        QCOMPARE(last("(2+3)[sqrt]="), u"\u221a(2 + 3)"_s);
+        QCOMPARE(last("2[pi]="), u"2 \u00d7 \u03c0"_s);
+        QCOMPARE(last("27[root]3="), u"27 \u02b8\u221a 3"_s);
+        e.allClear();
+        e.input(u"2*(3+4"_s);
+        QCOMPARE(e.expression(), u"2 \u00d7 (3 +"_s);
+        QCOMPARE(e.openParens(), 1);
+        e.input(u")"_s);
+        QCOMPARE(e.expression(), u"2 \u00d7 (3 + 4)"_s);
+        for (int i = 0; i < 120; ++i)
+            e.input(u"1+1="_s);
+        QCOMPARE(e.history().size(), CalcEngine::HistoryLength);
+        e.input(u"a2/3="_s);
+        e.input(u"a"_s);
+        e.useResult(0);                        // unrounded
+        e.input(u"*3="_s);
+        QCOMPARE(e.display(), u"2"_s);
+    }
+
+    void switchingModes()
+    {
+        CalcEngine e;
+        e.setScientific(true);
+        e.input(u"123456789012"_s);
+        e.setScientific(false);                // more digits than Basic shows: kept, rounded on display
+        QCOMPARE(e.display(), u"1.23457e11"_s);
+        e.setScientific(true);
+        QCOMPARE(e.display(), u"123,456,789,012"_s);
+        QCOMPARE(e.wholeValue(), u"123456789012"_s);
+        e.input(u"/7="_s);
+        QCOMPARE(e.wholeValue(), QString());
+        e.takeValue(u"-5"_s);
+        QCOMPARE(e.display(), u"-5"_s);
+        e.input(u"+7="_s);
+        QCOMPARE(e.display(), u"2"_s);
+    }
+
+    void pasteLimits()
+    {
+        CalcEngine e;
+        QVERIFY(!e.paste(u"1e999999999"_s));
+        QVERIFY(!e.paste(u"1e99999"_s));
+        QVERIFY(!e.paste(u"\u0661\u0662"_s));   // other digits
+        QVERIFY(!e.paste(u"1.2.3"_s));
+        QVERIFY(!e.paste(QString(5000, u'9')));
+        QVERIFY(!e.paste(u"."_s));
+        QVERIFY(e.paste(u"0.1"_s));
+        e.input(u"*3-0.3="_s);
+        QCOMPARE(e.display(), u"0"_s);
+        QVERIFY(e.paste(u"3.14159265358979323846"_s));   // more than is shown, not lost
+        e.input(u"-3.14159265="_s);
+        QCOMPARE(e.display(), u"3.589793e-9"_s);
+    }
+
+    // long chains neither slow down nor grow without end
+    void longChains()
+    {
+        CalcEngine e;
+        e.setScientific(true);
+        e.input(u"1.000001"_s);
+        for (int i = 0; i < 400; ++i)
+            e.fn(i % 2 ? u"cbrt"_s : u"cube"_s);
+        QVERIFY(!e.error());
+        for (int i = 0; i < 400; ++i)
+            e.fn(i % 2 ? u"atan"_s : u"sqrt"_s);
+        QVERIFY(!e.error());
+        e.input(u"a3"_s);
+        for (int i = 0; i < 2000; ++i)
+            e.input(u"/7*6.9+0.1="_s);
+        QVERIFY(!e.error());
+        e.input(u"a"_s + QString(200, u'(') + u"5="_s);
+        QCOMPARE(e.display(), u"5"_s);
     }
 
     void changedSignal()

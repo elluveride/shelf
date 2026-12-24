@@ -49,7 +49,7 @@ Item {
                             visible: picture
                             anchors.verticalCenter: parent.verticalCenter
                             height: Tokens.jarvisAppChipPictureHeight - Tokens.jarvisAppChipPadX; width: height
-                            source: picture ? "file://" + encodeURI(modelData).replace(/#/g, "%23").replace(/\?/g, "%3F") : ""
+                            source: picture ? "image://attached/" + encodeURIComponent(modelData) : ""
                             sourceSize: Qt.size(2 * width, 2 * height)
                             fillMode: Image.PreserveAspectCrop
                             autoTransform: true

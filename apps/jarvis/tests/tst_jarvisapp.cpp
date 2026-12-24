@@ -6,11 +6,13 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QtQml/QQmlExtensionPlugin>
 #include <QtQuickTest/QtQuickTest>
 
 #include "agent.h"
+#include "picture.h"
 #include "providers.h"
 
 Q_IMPORT_QML_PLUGIN(ShelfJarvisPlugin)
@@ -102,6 +104,7 @@ private Q_SLOTS:
         QVERIFY2(!qEnvironmentVariable("JARVIS_FLOW_LOG").isEmpty(), "run through tests/app-flow.sh");
         m_engine = new QQmlApplicationEngine(this);
         ShelfKit::registerImageProviders(m_engine);
+        m_engine->addImageProvider(QStringLiteral("attached"), new AttachedPictures);
         m_engine->loadFromModule(QStringLiteral("ShelfJarvis"), QStringLiteral("Main"));
         QVERIFY(!m_engine->rootObjects().isEmpty());
         m_win = qobject_cast<QQuickWindow *>(m_engine->rootObjects().constFirst());
@@ -171,6 +174,28 @@ private Q_SLOTS:
     {
         QSignalSpy finished(m_agent, &Agent::finished);
         m_agent->newConversation();
+        // a WebP (4 x 3, lossless): Qt has no decoder for it here, the thumbnail and what Jarvis gets come from libwebp
+        QTemporaryDir dir;
+        const QString webp = dir.filePath(QStringLiteral("a #1 50%?.webp"));
+        const QByteArray bytes = QByteArray::fromBase64("UklGRh4AAABXRUJQVlA4TBEAAAAvA4AAAAdQjyLXo/+BiOh/AAA=");
+        QFile file(webp);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size());
+        file.close();
+        QVERIFY(isPicture(webp));
+        const QImage sent = QImage::fromData(pictureForJarvis(webp));
+        QCOMPARE(sent.size(), QSize(4, 3));
+        QCOMPARE(sent.pixelColor(1, 1), QColor(200, 30, 30));
+        m_agent->attach({webp});
+        QCOMPARE(m_agent->attachments().size(), 1);
+        QList<QQuickItem *> thumb;
+        QTRY_VERIFY((thumb.clear(), collect(m_win->contentItem(), QStringLiteral("attachmentPicture"), thumb), !thumb.isEmpty()));
+        QTRY_COMPARE(thumb.first()->property("status").toInt(), 1);   // Image.Ready
+        m_agent->removeAttachment(0);
+        QFile half(dir.filePath(QStringLiteral("half.webp")));
+        QVERIFY(half.open(QIODevice::WriteOnly) && half.write(bytes.first(24)) == 24);
+        half.close();
+        QVERIFY(pictureForJarvis(half.fileName()).isEmpty());
+
         m_agent->attach({qEnvironmentVariable("JARVIS_FLOW_FILE")});
         QCOMPARE(m_agent->attachments().size(), 1);
         QTRY_VERIFY_WITH_TIMEOUT(visibleButton(m_win, QStringLiteral("attachment-0")), 3000);

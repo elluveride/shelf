@@ -35,6 +35,7 @@ Item {
         Behavior on x { MotionAnimation { role: "control"; curve: "easeOut" } }
     }
     TapHandler {
+        gesturePolicy: TapHandler.ReleaseWithinBounds
         enabled: sw.enabled
         onTapped: sw.toggled(!sw.checked)
     }

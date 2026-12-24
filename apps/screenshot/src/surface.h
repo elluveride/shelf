@@ -1,4 +1,5 @@
 #pragma once
+#include <QGuiApplication>
 #include <QObject>
 #include <QRectF>
 #include <QUrl>
@@ -12,8 +13,11 @@ class QWindow;
 class ScreenshotSurface : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(bool remembers READ remembers CONSTANT)
 public:
     using QObject::QObject;
+    // The toolbar's mode and options are kept between starts; not when it only renders for a test
+    bool remembers() const { return QGuiApplication::platformName().startsWith(QLatin1String("wayland")); }
     // Wayland: turns the (not yet shown) window into an overlay layer surface over the active display. False elsewhere.
     Q_INVOKABLE bool makeOverlay(QWindow *window);
     // rects: list of QRectF (window coordinates). Empty list = whole window takes input.

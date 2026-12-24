@@ -34,6 +34,7 @@ class FileOps : public QObject
     Q_PROPERTY(bool canPaste READ canPaste NOTIFY clipboardChanged)
     // Edit > Undo: "Undo Move to Trash", "Undo Rename", ... ("" = nothing to undo)
     Q_PROPERTY(QString undoText READ undoText NOTIFY undoChanged)
+    Q_PROPERTY(QString redoText READ redoText NOTIFY undoChanged)   // "Redo Rename"; a new command empties it
 
 public:
     explicit FileOps(QObject *parent = nullptr);
@@ -42,6 +43,7 @@ public:
     bool trashFull() const;
     bool canPaste() const;
     QString undoText() const;
+    QString redoText() const;
 
     // Files open in their default app (KIO OpenUrlJob); "applications:/<id>" launches the app.
     Q_INVOKABLE void open(const QString &url);
@@ -80,7 +82,11 @@ public:
     Q_INVOKABLE QStringList duplicate(const QStringList &urls, const QStringList &existingNames);
     // Edit > Undo (Cmd+Z): reverts the last trash/rename/new folder/copy/move/duplicate Finder did (macOS puts
     // undone copies and new folders in the Trash rather than deleting them).
+    // Edit > Redo (Shift+Cmd+Z): does it again; copies and new folders come back out of the Trash. Neither ever overwrites:
+    // a name that is taken by now asks like any copy does, and what couldn't be done stays to be undone (or done) again.
+    // One at a time: a second Cmd+Z waits for the first.
     Q_INVOKABLE void undo();
+    Q_INVOKABLE void redo();
     // Trash > Put Back: returns trash:/ items to where they were deleted from.
     Q_INVOKABLE void putBack(const QStringList &trashUrls);
     // Option+Cmd+C: the items' paths as text, one per line.
@@ -168,6 +174,8 @@ public:
         QList<QPair<QUrl, QUrl>> pairs;
         QString madeFolder;   // New Folder with Selection: removed again once it is empty
         int pending = 0;   // jobs still running for this command
+        QHash<QUrl, QUrl> inTrash;   // undone copies and new folders: where each went, for Redo
+        bool again = false;          // done by Redo: the other commands to redo stay
         QList<QPair<QString, QString>> replaced;   // what "Replace" put in the Trash: (where it was, where it is now)
     };
 
@@ -219,7 +227,16 @@ private:
     QList<QPair<QString, QString>> settle(KJob *job);   // the job ended: puts back what it didn't replace, returns the rest
     void putBackReplaced(const QList<QPair<QString, QString>> &replaced);
     std::shared_ptr<UndoOp> newOp(UndoOp::Kind kind, const QString &label, int jobs);
-    QList<std::shared_ptr<UndoOp>> m_undo;
+    QList<std::shared_ptr<UndoOp>> m_undo, m_redo;
+    QList<bool> m_waiting;    // Cmd+Z (true) and Shift+Cmd+Z pressed while one was still at work
+    bool m_stepping = false;
+    int m_commands = 0;       // counts new commands: one given while something was being undone empties Redo too
+    void step(bool undo);
+    void stepUndo(const std::shared_ptr<UndoOp> &op);
+    void stepRedo(const std::shared_ptr<UndoOp> &op);
+    void stepped();
+    // moves each (from, to); landed(i, where) for each that arrived, then done(those that are still where they were)
+    void moveEach(const QList<QPair<QUrl, QUrl>> &moves, std::function<void(int, const QUrl &)> landed, std::function<void(const QList<int> &)> done);
     void leaveWhenDone();
     int m_busy = 0;
     int m_tools = 0;          // of these, Archive Utility's: they go on without Finder

@@ -10,7 +10,7 @@ C.Popup {
     required property var browser
     property string kind: "item"
     padding: 5
-    modal: false
+    modal: true; dim: false   // a click on an entry must not also press the row under the menu (its TapHandler hears every press)
     focus: true
     closePolicy: C.Popup.CloseOnEscape | C.Popup.CloseOnPressOutside
     enter: MenuEnter {}
@@ -34,11 +34,15 @@ C.Popup {
     readonly property bool hasSel: b.selectionCount > 0
     readonly property var entries: {
         const by = b.app.sortKeys
-        const sortMenu = by.map(k => ({ text: k[1], checked: b.sortRole === k[0], run: () => b.setSort(k[0]) }))
+        const sortMenu = by.map(k => ({ text: k[1], checked: b.sortRole === k[0] && !b.placed, run: () => b.setSort(k[0]) }))
             .concat([{ sep: true },
                      { text: "Ascending", checked: b.sortAscending, run: () => b.setOption("sortAscending", true) },
                      { text: "Descending", checked: !b.sortAscending, run: () => b.setOption("sortAscending", false) }])
         const groupMenu = [["", "None"]].concat(by).map(k => ({ text: k[1], checked: b.groupBy === k[0], run: () => b.setOption("groupBy", k[0]) }))
+        const arrange = b.view === "icons" && b.writable && b.groupBy === "" ? [
+            { text: hasSel ? "Clean Up Selection" : "Clean Up", enabled: b.placed, run: () => b.cleanUp() },
+            { text: "Clean Up By", sub: by.map(k => ({ text: k[1], run: () => b.cleanUpBy(k[0]) })) }] : []
+        if (kind === "smart") return [{ text: "Open", run: () => b.go(b.smartUrl) }, { sep: true }, { text: "Delete Smart Folder", run: () => b.deleteSmartFolder() }]
         if (kind === "sort") return groupMenu.concat([{ sep: true }, { text: "Sort By", sub: sortMenu }])
         const tagUrls = b.selectedTargets()
         const tagMenu = kind !== "background" ? menu.tagColors.map(t => ({ text: t[0], dot: t[1], enabled: hasSel && (tagUrls[0] || "").startsWith("file:"),
@@ -87,7 +91,8 @@ C.Popup {
             { sep: true },
             { text: "Group By", sub: groupMenu },
             { text: "Sort By", sub: sortMenu },
-            { text: "Show View Options", run: () => b.app.viewOptions(b.window) }]
+        ].concat(arrange, [
+            { text: "Show View Options", run: () => b.app.viewOptions(b.window) }])
         if (b.inTrash)
             bgCmds.push({ sep: true }, { text: "Empty Trash", enabled: FileOps.trashFull, run: () => b.app.confirmEmptyTrash() })
         if (kind === "share")   // no share sheet on Linux: the useful hand-offs for the selection

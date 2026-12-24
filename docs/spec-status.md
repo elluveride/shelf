@@ -75,7 +75,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Position, magnification, sections, recents, stacks, Trash, auto-hide | done | shell/dock/Dock.qml, shell/tests/tst_docklayout.cpp | |
 | Curves and durations measured on composited frames at 200 Hz | done | tools/dev/motion-check.py: menus, Control Center, Notification Center, stacks, HUD, banners, bounce, Genie, Mission Control, Exposé, magnification, also turned round halfway | Spotlight, Jarvis panel and Apps view are measured separately; most durations are estimates, Apple publishes none |
 | Menus, Control Center, Notification Center, HUD, windows, sheets and bounce move like macOS 27 | partial | measured from recordings: design/reference-pack/web/27/SPEC-desktop-motion.md; windows: kwin/effects/windowmotion; Shelf's side tools/dev/motion-check.py | no usable recording: banners, Notification Center closing, Mission Control opening, Cmd+Tab, stacks, magnification, zoom, full screen, Dock hiding, tile expansion |
-| Menus, Control Center, banners, Dock and window shadows are shaded like macOS 27 | done (light), menus also dark | tools/dev/desktop-shading.py: mean difference 1 to 4 of 255 levels, shadow below a window within 0.4 % | no usable dark still of Control Center, banner or Dock; Settings' sidebar is opaque, Apple's lets a little through |
+| Menus, Control Center, banners, Dock and window shadows are shaded like macOS 27 | done (light), menus also dark | tools/dev/desktop-shading.py: mean difference 1 to 4 of 255 levels, shadow below a window within 0.4 % | no usable dark still of Control Center, banner or Dock; Settings' sidebar lets the desktop through at its edge as measured in light (`settings.sidebarThrough`), the dark amount is an estimate |
 | Launch / attention bounce, minimized tiles | done | shell/dock/DockItem.qml:101 | gg-motion5 |
 | Context menu | done | Option: Hide Others and Force Quit; tools/dev/menu-keys.py | |
 | Drop a file on an app or on the Trash | done | shell/dock/DockExtras.qml; desktop to Trash dragged in the harness; Exec handling in shell/tests/tst_apps.cpp | drop on an app: only its command line is tested |
@@ -107,7 +107,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Ranking by usage | done | shell/tests/tst_apps.cpp |  |
 | Cmd+C copies, Cmd+Up/Down jumps sections | done | shell/spotlight/Spotlight.qml; keys pressed as keyd sends them: tools/dev/shell-keys-e2e.py | without keyd, KWin keeps Meta+Up/Down for tiling |
 | Mic button starts dictation | partial | shell/spotlight/SearchPill.qml | wired, not tried with a microphone |
-| File preview beside the results (Space, Cmd+Y) | done | shell/spotlight/FilePreviewPane.qml, shell/tests/tst_filepreview.cpp (read on its own thread; only the last answer is shown), tools/dev/apps-round-e2e.py | on a small screen a tall preview reaches over the Dock |
+| File preview beside the results (Space, Cmd+Y) | done | shell/spotlight/FilePreviewPane.qml, shell/tests/tst_filepreview.cpp (read on its own thread; only the last answer is shown), tools/dev/apps-round-e2e.py; stays above the Dock at 1440x900, 1280x720 and 1024x600 | at 1024x600 the result list itself still lies over the Dock |
 | Definition card | missing | | the Arch repos have dictionary readers (dictd, sdcv) but no dictionary |
 
 ## 5.5 Control Center
@@ -160,7 +160,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 
 | Requirement | Status | Evidence | Needed |
 |---|---|---|---|
-| Cmd+Shift+3 / 4 / 5, names, sound, thumbnail | done | shell/tests/tst_screenshots.cpp | |
+| Cmd+Shift+3 / 4 / 5, names, sound, thumbnail | done | shell/tests/tst_screenshots.cpp; tools/dev/screenshot-e2e.py: every mode, frame, handle and option of the toolbar by real clicks; mode, timer and thumbnail are kept | |
 | Screen recording | done | apps/screenshot/src/recorder.cpp; screen, window and area recorded in the harness | microphone and system audio not recorded in a test yet |
 | Thumbnail click = Markup, drag = drop anywhere | done | shelfkit/qml/ShelfKit/ThumbnailGestures.qml, used by shell/screenshot/Thumbnail.qml and apps/screenshot/Main.qml; tools/dev/textedit-e2e.py clicks it and drags it into Finder | dropping on a third-party app not tried; the Cmd+Shift+5 one tested with a stub only |
 | Files on the desktop | done | shell/tests/tst_desktopfiles.cpp, tools/tests/desktop-layout.test.mjs; select, menu, rename, drag to and from Finder, conflicts, undo and Trash in the harness | no Use Stacks; places snap to a grid |
@@ -172,10 +172,11 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 |---|---|---|---|
 | Finder: four views, tabs, tags, Get Info, Go to Folder, Trash, Applications | done | apps/finder/tests/tst_finder.cpp | |
 | Finder: Connect to Server (Cmd+K) | partial | apps/finder/qml/ConnectServer.qml; sheet and error page in the harness | a real server |
-| Finder: groups, sort, icon size and folder sizes per folder, tags in every view, Rename Items, New Folder with Selection, aliases, Delete Immediately, Get Summary Info, preview pane, Recent Folders | done | apps/finder/tests/tst_finder.cpp (batchRenaming: all or none, never over a file), tools/dev/apps-round-e2e.py | no Redo, Hide Sidebar, Smart Folders or Clean Up; tags have the seven colours only; changes deep inside a folder don't update its size until it is opened again |
+| Finder: groups, sort, icon size and folder sizes per folder, tags in every view, Rename Items, New Folder with Selection, aliases, Delete Immediately, Get Summary Info, preview pane, Recent Folders, Redo, Clean Up (By), Hide Sidebar, Smart Folders, Finder Help | done | apps/finder/tests/tst_finder.cpp (batchRenaming: all or none, never over a file; redo: a taken name is never overwritten, undone copies come back from the Trash), tools/dev/apps-round-e2e.py | tags have the seven colours only; changes deep inside a folder don't update its size until it is opened again |
 | Finder: spring-loaded folders, dragging tabs | done | apps/finder/qml/Browser.qml (springOver), TabBar.qml; dragged in the harness | |
 | Settings panes | partial | apps/settings/qml/Panes.js:4; own name and picture in Users (apps/settings/tests/tst_users.cpp), Software Update runs shelf-update when KWin or Qt is among the updates (tools/tests/test_shelf_update.py) | adding users and passwords need a polkit flow; Startup Disk only shows |
 | Settings: x-shelf-settings:// links, search of every label | done | tools/gen-settings-index.py, tools/tests/spotlight-actions.test.mjs | |
+| Every control in Settings, App Store and Screenshot does something or says why not | done | tools/dev/click-round.sh clicks each one with a real pointer in the harness and notes texts, files, D-Bus calls and commands that changed; CLICK_BARE=1 is a PC without Wi-Fi, Bluetooth and battery | the App Store against real Flathub and PackageKit; what a command does after it was started |
 | Quick Look | done | apps/quicklook/tests/tst_quicklook.cpp; Space and Cmd+Y in the Open/Save panels: tools/dev/panel-quicklook-e2e.py; Word, Excel and PowerPoint as text, tables and slides, read by a process of its own with limits on memory, time and size (apps/quicklook/src/officereader.h, tools/dev/quicklook-office-e2e.py) | Office pictures, charts, page layout and the old .doc/.xls/.ppt aren't shown |
 | Preview | partial | rotate, crop, resize, export, markup, Save, undo; PDF passwords, page order / delete / rotate through qpdf, forms (apps/preview/tests/pdf_test.cpp, pdfwindow_test.cpp, tools/dev/preview-e2e.py); signatures drawn, kept privately, placed (tools/dev/signature-e2e.py); only the pages in sight are drawn: 500 pages open in 0.13 s and 30 MB, were 18 s and 3.7 GB; pages ahead are drawn and words looked for on a thread of their own (src/pdfworker.h): a page turn takes 5 ms, results come in while one reads; printing with the shared print sheet (apps/preview/tests/bigpdf_test.cpp, pdf_test.cpp `printing`) | nothing printed on a real printer yet; multi-select lists, scripts and push buttons in forms |
 | Open / Save panels | done | portal/tests/tst_portal.cpp | |
@@ -184,7 +185,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | App Store | partial | Flathub works; apps/appstore/src/packagekitbackend.cpp:15 | PackageKit (owner) |
 | TextEdit | done | apps/textedit (tests/tst_document.cpp: the file safety, tst_window.cpp, tools/dev/textedit-e2e.py); default for text through session/xdg/mimeapps.list, below the user's own choice | rich text without tables (such a file is never saved over by itself); pictures are kept byte for byte, kinds that can't be drawn (WMF) too; tabs and a print sheet with PDF (apps/common/widgets/doctabs.h, printsheet.h), not tried with a real printer; no spelling |
 | Archive Utility | done | apps/archive-utility (tests/tst_archive.cpp, tools/dev/archive-e2e.py); Finder's double-click and Compress run it | locked 7z and rar need the package 7zip; rar not tried |
-| Calculator | done (Basic, 1.1) | apps/calculator/tests/tst_calcengine.cpp; the sidebar button shows earlier calculations | Scientific and Programmer are greyed out |
+| Calculator: Basic, Scientific, Programmer | done | apps/calculator/tests: tst_calcengine.cpp and tst_progengine.cpp against values from mpmath and Python fractions (oracle.py); decimals are exact fractions, functions 256-bit; tools/dev/apps-round-e2e.py | Math Notes and Convert; layout compared with stills only |
 | Menus of the apps without a menu bar of their own | done | shell/menubar/Menus.js `own`: only what the app does, each chord held against its source (tools/tests/menus.test.mjs) | |
 
 ## 7 Jarvis
@@ -197,7 +198,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Wake word | missing | docs/wake-word.md: packages, CPU, privacy | owner decides |
 | Screen awareness | done (mock), off by default | agent/shelf_agent/screen.py, agent/tests/test_screen.py; GTK and Qt windows with and without a password field in the harness | not tried with the real model, on a locked screen, or with Firefox/Chromium windows |
 | Failure messages, guided setup | done (mock) | agent/tests/test_failures.py, apps/settings/tests/tst_jarvissettings.cpp (setup, closedTerminal) | the real installer and browser sign-in: owner |
-| Ask Jarvis on selected text and images | done (mock) | Write with Jarvis everywhere; Ask on selected text from App menu > Services and on Finder files; pictures from Finder and from the screenshot thumbnail's menu, sent only with the question (agent/shelf_agent/pictures.py, tools/dev/jarvis-picture-e2e.py) | the real model hasn't been shown one |
+| Ask Jarvis on selected text and images | done (mock) | Write with Jarvis everywhere; Ask on selected text from App menu > Services and on Finder files; pictures from Finder and from the screenshot thumbnail's menu, sent only with the question (agent/shelf_agent/pictures.py, tools/dev/jarvis-picture-e2e.py); WebP too, through libwebp (jarvis-app-flow) | the real model hasn't been shown one |
 
 ## 8, 9, 11 GPU, packaging, budgets
 

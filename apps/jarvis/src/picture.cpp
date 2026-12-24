@@ -1,10 +1,15 @@
 #include "picture.h"
 
+#include <webp/decode.h>
+#include <webp/demux.h>
+
 #include <QBuffer>
+#include <QFile>
 #include <QImageReader>
 #include <QImageWriter>
 #include <QMimeDatabase>
 #include <QPainter>
+#include <QUrl>
 
 #include <algorithm>
 
@@ -20,7 +25,46 @@ static QByteArray encoded(const QImage &image, const char *format, int quality)
     return writer.write(image) ? out : QByteArray();
 }
 
-QByteArray pictureForJarvis(const QString &path, int longest)
+// Qt reads WebP only with qt6-imageformats, which Shelf doesn't need for anything else: libwebp itself, the first picture of an
+// animation. Null = no WebP, or a broken one.
+static QImage webp(const QString &path, int longest)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) return {};
+    const QByteArray head = f.peek(12);
+    if (!head.startsWith("RIFF") || head.mid(8, 4) != "WEBP") return {};
+    const QByteArray data = f.read(200'000'000);
+    const WebPData whole{reinterpret_cast<const uint8_t *>(data.constData()), size_t(data.size())};
+    WebPDemuxer *demux = WebPDemux(&whole);
+    if (!demux) return {};
+    QImage image;
+    WebPIterator frame;
+    if (WebPDemuxGetFrame(demux, 1, &frame)) {
+        WebPDecoderConfig config;
+        if (WebPInitDecoderConfig(&config) && WebPGetFeatures(frame.fragment.bytes, frame.fragment.size, &config.input) == VP8_STATUS_OK) {
+            QSize size(config.input.width, config.input.height);
+            if (std::max(size.width(), size.height()) > longest) {   // decoded straight to size
+                size = size.scaled(longest, longest, Qt::KeepAspectRatio).expandedTo({1, 1});
+                config.options.use_scaling = 1;
+                config.options.scaled_width = size.width();
+                config.options.scaled_height = size.height();
+            }
+            image = QImage(size, QImage::Format_RGBA8888);
+            if (!image.isNull()) {
+                config.output.colorspace = MODE_RGBA;
+                config.output.is_external_memory = 1;
+                config.output.u.RGBA = {image.bits(), int(image.bytesPerLine()), size_t(image.sizeInBytes())};
+                if (WebPDecode(frame.fragment.bytes, frame.fragment.size, &config) != VP8_STATUS_OK) image = {};
+                else if (!config.input.has_alpha) image = image.convertToFormat(QImage::Format_RGB32);
+            }
+        }
+        WebPDemuxReleaseIterator(&frame);
+    }
+    WebPDemuxDelete(demux);
+    return image;
+}
+
+static QImage readPicture(const QString &path, int longest)
 {
     QImageReader::setAllocationLimit(600);         // MB: a 150 megapixel photo; a bomb claiming more is refused unread
     QImageReader reader(path);
@@ -30,8 +74,22 @@ QByteArray pictureForJarvis(const QString &path, int longest)
     if (size.isValid() && std::max(size.width(), size.height()) > longest)   // JPEG decodes straight to about this size
         reader.setScaledSize(size.scaled(2 * longest, 2 * longest, Qt::KeepAspectRatio).boundedTo(size));
     QImage image = reader.read();
-    if (image.isNull()) return {};
+    if (image.isNull()) image = webp(path, longest);
     if (std::max(image.width(), image.height()) > longest) image = image.scaled(longest, longest, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    return image;
+}
+
+QImage AttachedPictures::requestImage(const QString &id, QSize *size, const QSize &wanted)
+{
+    const QImage image = readPicture(QUrl::fromPercentEncoding(id.toUtf8()), std::clamp(2 * std::max(wanted.width(), wanted.height()), 64, 1024));
+    *size = image.size();
+    return image;
+}
+
+QByteArray pictureForJarvis(const QString &path, int longest)
+{
+    const QImage image = readPicture(path, longest);
+    if (image.isNull()) return {};
     // painted into a fresh image: pixels only
     const bool clear = image.hasAlphaChannel();
     QImage plain(image.size(), clear ? QImage::Format_ARGB32 : QImage::Format_RGB32);
@@ -60,5 +118,5 @@ bool isPicture(const QString &path)
 {
     static const QMimeDatabase db;
     const QString mime = db.mimeTypeForFile(path, QMimeDatabase::MatchExtension).name();
-    return mime.startsWith(u"image/") && !mime.contains(u"svg") && QImageReader::supportedMimeTypes().contains(mime.toLatin1());
+    return mime.startsWith(u"image/") && !mime.contains(u"svg") && (mime == u"image/webp" || QImageReader::supportedMimeTypes().contains(mime.toLatin1()));
 }

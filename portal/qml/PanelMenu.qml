@@ -11,7 +11,7 @@ B.Popup {
     property Item control
     signal picked(var value)
     padding: Tokens.filePanelMenuPadding
-    modal: false
+    modal: true; dim: false   // a click on an entry must not also press the row under the menu (its TapHandler hears every press)
     focus: true
     closePolicy: B.Popup.CloseOnEscape | B.Popup.CloseOnPressOutside
     enter: MenuEnter {}

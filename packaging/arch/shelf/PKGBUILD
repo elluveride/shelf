@@ -10,7 +10,7 @@ url="https://example.invalid/shelf"   # private
 license=(custom:private)
 makedepends=(cmake extra-cmake-modules ninja python python-pillow qt6-base qt6-declarative qt6-tools qt6-svg qt6-wayland qt6-shadertools
              plasma-wayland-protocols layer-shell-qt kwin kdecoration kglobalaccel kwindowsystem kguiaddons libkscreen vulkan-headers
-             kparts konsole kio solid karchive libarchive kpipewire python-fonttools
+             gmp mpfr libwebp kparts konsole kio solid karchive libarchive kpipewire python-fonttools
              poppler-qt6 qt6-multimedia qt6-webengine syntax-highlighting kservice polkit-qt6
              flatpak)   # optional features some apps compile in (flatpak: shelf-appstore is skipped without libflatpak)
 checkdepends=(keyd nodejs python-dbus-next flatpak qpdf)   # python-dbus-next: agent-dbus-e2e; flatpak: App Store transaction test (temporary installation only)
@@ -180,15 +180,15 @@ package_shelf-finder() {
 }
 
 package_shelf-calculator() {
-  pkgdesc="Shelf Calculator (macOS 27 Basic calculator)"
-  depends=(shelfkit qt6-declarative kwindowsystem)
+  pkgdesc="Shelf Calculator (macOS 27: Basic, Scientific, Programmer)"
+  depends=(shelfkit qt6-declarative kwindowsystem gmp mpfr)
   _install_component
   _take /usr/bin/shelf-calculator /usr/share/applications/org.shelf.calculator.desktop
 }
 
 package_shelf-jarvis() {
   pkgdesc="Jarvis app: conversation history, search, pins and Ask about files (client of shelf-agent)"
-  depends=(shelfkit shelf-agent qt6-declarative kwindowsystem)
+  depends=(shelfkit shelf-agent qt6-declarative kwindowsystem libwebp)
   _install_component
   _take /usr/bin/shelf-jarvis /usr/share/applications/org.shelf.jarvis.desktop
 }

@@ -94,6 +94,14 @@ QString prettyShortcut(const QString &kde)
         k = QStringLiteral("⌫");
     else if (k == u"Esc")
         k = QStringLiteral("⎋");
+    else if (k == u"Up")
+        k = QStringLiteral("↑");
+    else if (k == u"Down")
+        k = QStringLiteral("↓");
+    else if (k == u"Left")
+        k = QStringLiteral("←");
+    else if (k == u"Right")
+        k = QStringLiteral("→");
     return mods + (k == u"Space" && !mods.isEmpty() ? QStringLiteral(" Space") : k);
 }
 

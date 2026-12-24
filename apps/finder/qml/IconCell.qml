@@ -95,7 +95,7 @@ Item {
         drag.target: cell.browser.scheme === "applications" || cell.editing ? null : dragProxy
         drag.threshold: 6
         visible: !cell.browser.dragging   // lets go of the press (enabled: false doesn't)
-        drag.onActiveChanged: if (drag.active) cell.browser.startDrag(cell.browser.dragUris(cell.url), cell.browser.dragImage(cell.name, cell.isDir, cell.appIcon, cell.path, cell.mime))
+        drag.onActiveChanged: if (drag.active) cell.browser.startDrag(cell.browser.dragUris(cell.url), cell.browser.dragImage(cell.name, cell.isDir, cell.appIcon, cell.path, cell.mime), cell.url)
         property bool collapse: false   // plain click on an already selected item: select just it on release
         onPressed: (m) => {
             cell.view.forceActiveFocus()

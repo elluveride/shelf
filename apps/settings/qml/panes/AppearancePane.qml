@@ -154,7 +154,7 @@ Column {
         }
         TipRow {
             label: qsTr("Text highlight color")
-            reason: qsTr("Text selection follows the theme color; Qt and KDE apps have no separate highlight color.")
+            reason: qsTr("Text selection follows the theme color; apps on Linux have no separate highlight color.")
             PopupButton { value: qsTr("Automatic"); swatch: Qt.alpha(Tokens.accent, 0.5) }
         }
     }

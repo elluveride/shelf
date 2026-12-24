@@ -1,4 +1,4 @@
-// shelf-calculator: Shelf's Calculator (macOS 27 Golden Gate, Basic mode). Engine in calcengine.*, UI in qml/.
+// shelf-calculator: Shelf's Calculator (macOS 27 Golden Gate). Engines in calcengine.* and progengine.*, UI in qml/.
 #include <QCommandLineParser>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -51,10 +51,12 @@ int main(int argc, char *argv[])
     p.setApplicationDescription(u"Shelf Calculator"_s);
     p.addHelpOption();
     QCommandLineOption input(u"input"_s,
-                             u"Type a key sequence at startup (testing): digits . + - * / = % n(egate) c(lear) a(ll clear) b(ackspace)"_s,
+                             u"Type a key sequence at startup (testing): see CalcEngine::input and ProgEngine::input"_s,
                              u"keys"_s);
     QCommandLineOption cLocale(u"c-locale"_s, u"Use 1,234.5 separators instead of the system locale's"_s);
+    QCommandLineOption mode(u"mode"_s, u"Start as basic, scientific or programmer and don't remember it (testing)"_s, u"mode"_s);
     p.addOption(input);
+    p.addOption(mode);
     p.addOption(cLocale);
     p.process(app);
 
@@ -76,6 +78,7 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     ShelfKit::registerImageProviders(&engine);
     engine.rootContext()->setContextProperty(u"initialInput"_s, p.value(input));
+    engine.rootContext()->setContextProperty(u"initialMode"_s, p.value(mode));
     engine.rootContext()->setContextProperty(u"localeGroup"_s, groupSep);
     engine.rootContext()->setContextProperty(u"localeDecimal"_s, decimal);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,

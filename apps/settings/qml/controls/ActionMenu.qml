@@ -24,10 +24,11 @@ Item {
         SFSymbol { anchors.centerIn: parent; name: "ellipsis"; pointSize: Tokens.settingsWifiMenuGlyph; color: Tokens.labelSecondary }
     }
     FocusRing { target: am }
-    TapHandler { id: tap; onTapped: am.popup() }
+    TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; id: tap; onTapped: am.popup() }
     B.Popup {
         id: menu
         objectName: "actionMenu"
+        modal: true; dim: false   // a click on an entry must not also press the row under the menu (its TapHandler hears every press)
         padding: 5
         enter: MenuEnter {}
         property bool chosen: false
@@ -44,17 +45,20 @@ Item {
             border.color: Tokens.settingsMenuStroke
         }
         contentItem: Column {
+            id: entries
+            property real widest: 0   // the highlight spans the menu
             Repeater {
                 model: am.actions
                 Rectangle {
                     id: item
                     required property var modelData
-                    width: Math.max(Tokens.settingsWifiMenuMinWidth, label.implicitWidth + 24)
+                    width: Math.max(Tokens.settingsWifiMenuMinWidth, entries.widest + 24)
                     height: Tokens.settingsMenuItemHeight
                     radius: Tokens.menuRadius - 3
                     color: hover.hovered && menu.blink.lit ? Tokens.accent : "transparent"
                     Text {
                         id: label
+                        onImplicitWidthChanged: entries.widest = Math.max(entries.widest, implicitWidth)
                         x: 12; anchors.verticalCenter: parent.verticalCenter
                         text: item.modelData.text
                         font: Tokens.bodyFont

@@ -231,13 +231,16 @@ const find = { text: "Find", shortcut: "⌘F", action: "key:ctrl+f" }
 var own = {
     "Finder": {
         "File": [{ text: "New Finder Window", shortcut: "⌘N", action: "open:~" }],
-        "Edit": generic["Edit"],
+        // what the desktop's icons answer to
+        "Edit": [{ text: "Undo", shortcut: "⌘Z", action: "key:ctrl+z" }, { separator: true }, { text: "Copy", shortcut: "⌘C", action: "key:ctrl+c" },
+                 { text: "Paste", shortcut: "⌘V", action: "key:ctrl+v" }, { text: "Select All", shortcut: "⌘A", action: "key:ctrl+a" }],
         "Go": generic["Go"].filter((i) => i.separator || !i.disabled).filter((i, n, all) => !i.separator || (n + 1 < all.length && !all[n + 1].separator))
     },
     "Calculator": {
         "File": [closeWindow],
         "Edit": [{ text: "Copy", shortcut: "⌘C", action: "key:ctrl+c" }, { text: "Paste", shortcut: "⌘V", action: "key:ctrl+v" }],
-        "View": [{ text: "History", shortcut: "⌃⌘S", action: "key:ctrl+alt+s" }],
+        "View": [{ text: "Basic", shortcut: "⌘1", action: "key:ctrl+1" }, { text: "Scientific", shortcut: "⌘2", action: "key:ctrl+2" },
+                 { text: "Programmer", shortcut: "⌘3", action: "key:ctrl+3" }, { separator: true }, { text: "History", shortcut: "⌃⌘S", action: "key:ctrl+alt+s" }],
         "Window": [windowMenu[0]]
     },
     "Activity Monitor": {

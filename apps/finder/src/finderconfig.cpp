@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QUrlQuery>
 
 FinderConfig::FinderConfig(QObject *parent)
     : FinderConfig(defaultFile(), parent)
@@ -111,6 +112,66 @@ void FinderConfig::setShowPreview(bool v)
     Q_EMIT changed();
 }
 
+void FinderConfig::setShowSidebar(bool v)
+{
+    if (v == m_sidebar)
+        return;
+    m_sidebar = v;
+    scheduleSave();
+    Q_EMIT changed();
+}
+
+void FinderConfig::setPlaces(const QUrl &url, const QVariantMap &places)
+{
+    if (places.isEmpty() ? m_places.remove(key(url)) == 0 : m_places.value(key(url)) == places)
+        return;
+    if (!places.isEmpty())
+        m_places.insert(key(url), places);
+    scheduleSave();
+}
+
+QVariantList FinderConfig::smartFolders() const
+{
+    QVariantList out;
+    for (const QString &url : m_smart)
+        out.append(QVariantMap{{QStringLiteral("name"), QUrl(url).path().mid(1)}, {QStringLiteral("url"), url}});
+    return out;
+}
+
+QString FinderConfig::addSmartFolder(const QString &name, const QString &query, const QString &folder)
+{
+    QString stem = name.simplified();
+    stem.replace(u'/', u':');
+    if (stem.isEmpty() || query.trimmed().isEmpty())
+        return {};
+    const auto taken = [this](const QString &n) {
+        return std::any_of(m_smart.cbegin(), m_smart.cend(), [&n](const QString &u) { return QUrl(u).path().mid(1).compare(n, Qt::CaseInsensitive) == 0; });
+    };
+    QString free = stem;
+    for (int n = 2; taken(free); ++n)
+        free = stem + u' ' + QString::number(n);
+    QUrlQuery q;
+    q.addQueryItem(QStringLiteral("q"), QString::fromLatin1(QUrl::toPercentEncoding(query.trimmed())));
+    if (!folder.isEmpty())
+        q.addQueryItem(QStringLiteral("in"), QString::fromLatin1(QUrl::toPercentEncoding(folder)));
+    QUrl u;
+    u.setScheme(QStringLiteral("smart"));
+    u.setPath(u'/' + free);
+    u.setQuery(q);
+    m_smart.append(u.toString(QUrl::FullyEncoded));
+    scheduleSave();
+    Q_EMIT smartFoldersChanged();
+    return m_smart.constLast();
+}
+
+void FinderConfig::removeSmartFolder(const QString &url)
+{
+    if (m_smart.removeAll(url) == 0)
+        return;
+    scheduleSave();
+    Q_EMIT smartFoldersChanged();
+}
+
 void FinderConfig::addRecentFolder(const QString &url)
 {
     if (!url.startsWith(u"file:") || (!m_recentFolders.isEmpty() && m_recentFolders.constFirst() == url))
@@ -183,6 +244,20 @@ void FinderConfig::load()
     if (validView(dv))
         m_defaultView = dv;
     m_preview = o.value(QStringLiteral("showPreview")).toBool(m_preview);
+    m_sidebar = o.value(QStringLiteral("showSidebar")).toBool(m_sidebar);
+    for (const QJsonValue &v : o.value(QStringLiteral("smartFolders")).toArray())
+        if (v.toString().startsWith(u"smart:/"))
+            m_smart.append(v.toString());
+    const QJsonObject places = o.value(QStringLiteral("places")).toObject();
+    for (auto it = places.begin(); it != places.end(); ++it) {
+        QVariantMap m;
+        const QJsonObject items = it.value().toObject();
+        for (auto i = items.begin(); i != items.end(); ++i)
+            if (const QJsonArray at = i.value().toArray(); at.size() == 2 && at.at(0).isDouble() && at.at(1).isDouble())
+                m.insert(i.key(), at.toVariantList());
+        if (!m.isEmpty())
+            m_places.insert(it.key(), m);
+    }
     for (const QJsonValue &v : o.value(QStringLiteral("recentFolders")).toArray())
         if (v.toString().startsWith(u"file:") && m_recentFolders.size() < 10)
             m_recentFolders.append(v.toString());
@@ -246,7 +321,13 @@ void FinderConfig::save()
     QJsonObject options;
     for (auto it = m_options.cbegin(); it != m_options.cend(); ++it)
         options.insert(it.key(), QJsonObject::fromVariantMap(it.value()));
+    QJsonObject places;
+    for (auto it = m_places.cbegin(); it != m_places.cend(); ++it)
+        places.insert(it.key(), QJsonObject::fromVariantMap(it.value()));
     QJsonObject o{{QStringLiteral("showPreview"), m_preview},
+                  {QStringLiteral("showSidebar"), m_sidebar},
+                  {QStringLiteral("smartFolders"), QJsonArray::fromStringList(m_smart)},
+                  {QStringLiteral("places"), places},
                   {QStringLiteral("recentFolders"), QJsonArray::fromStringList(m_recentFolders)},
                   {QStringLiteral("defaultOptions"), QJsonObject::fromVariantMap(m_defaults)},
                   {QStringLiteral("options"), options},

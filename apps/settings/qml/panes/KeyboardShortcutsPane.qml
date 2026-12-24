@@ -25,7 +25,7 @@ Column {
         visible: pane.groups.length === 0
         x: Tokens.settingsGroupPadding
         width: parent.width - 2 * x
-        text: qsTr("No global shortcuts are set (kglobalshortcutsrc is empty).")
+        text: qsTr("No keyboard shortcuts are set.")
         font: Tokens.bodyFont; color: Tokens.labelSecondary
         wrapMode: Text.WordWrap
     }
@@ -60,7 +60,7 @@ Column {
     Text {
         x: Tokens.settingsGroupPadding
         width: parent.width - 2 * x
-        text: qsTr("Shortcuts are owned by KDE's global shortcut service; Shelf shows them here but doesn't change them.")
+        text: qsTr("These are the shortcuts that work everywhere. They can't be changed here yet.")
         font: Tokens.subheadlineStyleFont; color: Tokens.labelTertiary
         wrapMode: Text.WordWrap
     }

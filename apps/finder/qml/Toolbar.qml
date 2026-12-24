@@ -11,6 +11,9 @@ Rectangle {
     readonly property var browser: window.browser
     color: Tokens.finderContent
     topRightRadius: Tokens.windowRadius
+    // without the sidebar the traffic lights stand here
+    readonly property real lead: window.sideWidth > 0 ? 0 : Tokens.finderTrafficCenter + 2 * Tokens.trafficLightSpacing + Tokens.trafficLightDiameter / 2
+    topLeftRadius: lead > 0 ? Tokens.windowRadius : 0
     height: Tokens.finderToolbarHeight
     property bool searchOpen: false
 
@@ -38,7 +41,7 @@ Rectangle {
     // ---- back / forward
     ToolCapsule {
         id: nav
-        x: Tokens.finderNavX - Tokens.finderSidebarWidth
+        x: Tokens.finderNavX - Tokens.finderSidebarWidth + bar.lead
         y: (bar.height - height) / 2
         width: Tokens.finderNavWidth
         Rectangle { anchors.centerIn: parent; width: 1; height: parent.height - 18; color: Tokens.separator }
@@ -49,7 +52,7 @@ Rectangle {
         }
     }
     Text {
-        x: Tokens.finderTitleX - Tokens.finderSidebarWidth
+        x: Tokens.finderTitleX - Tokens.finderSidebarWidth + bar.lead
         anchors.verticalCenter: nav.verticalCenter
         width: Math.max(0, right.x - x - Tokens.finderToolbarGap)   // viewGroup.x is Row-relative (was always 0: no title)
         text: bar.browser ? bar.browser.title : ""

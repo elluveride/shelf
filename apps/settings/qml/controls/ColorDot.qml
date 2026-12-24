@@ -46,5 +46,5 @@ Item {
             PathAngleArc { centerX: dot.width / 2; centerY: dot.height / 2; radiusX: dot.width / 2; radiusY: dot.height / 2; startAngle: 0; sweepAngle: 360 }
         }
     }
-    TapHandler { onTapped: dot.clicked() }
+    TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: dot.clicked() }
 }

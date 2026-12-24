@@ -168,7 +168,8 @@ QVariantList KeyboardBackend::parseShortcuts(const QString &text)
     auto flush = [&] {
         for (QVariant &v : pending) {
             QVariantMap m = v.toMap();
-            m[u"componentName"_s] = componentName.isEmpty() ? component : componentName;
+            m[u"componentName"_s] = component == u"kwin" ? tr("Windows and Spaces") : component == u"shelf-shell" ? tr("Shelf")
+                                    : component.contains(u"Keyboard Layout") ? tr("Input Sources") : componentName.isEmpty() ? component : componentName;
             out << m;
         }
         pending.clear();
@@ -179,6 +180,8 @@ QVariantList KeyboardBackend::parseShortcuts(const QString &text)
             flush();
             component = line.mid(1, line.size() - 2);
             componentName.clear();
+            if (component.contains(u"][$"_s))   // KWin 6.8's own table of opposite actions ("[kwin][$InverseAction]"), no shortcuts
+                component.clear();
             if (component.startsWith(u"services]["_s))   // per-desktop-file launch shortcuts: [services][app.desktop]
                 component = component.mid(10);
             continue;
@@ -199,6 +202,12 @@ QVariantList KeyboardBackend::parseShortcuts(const QString &text)
         QString desc = value.section(u',', 2, -1);
         if (desc.isEmpty())
             desc = key;
+        // no description at all, only what the program calls it ("MoveZoomDown", "view_zoom_out"): nothing a person can use
+        static const QRegularExpression internal(u"^[A-Za-z]+(_[a-z]+)+$|^[A-Z][a-z]+([A-Z][a-z]+)+$"_s);
+        if (component == u"kwin" && internal.match(desc).hasMatch())
+            continue;
+        if (component == u"kwin" && !desc.startsWith(u"Peek"))   // the desktops are Spaces here
+            desc.replace(u"Desktop"_s, u"Space"_s).replace(u"Current desktop"_s, u"This Space"_s);
         pending << QVariantMap{{u"component"_s, component}, {u"action"_s, key}, {u"description"_s, desc}, {u"shortcut"_s, pretty}};
     }
     flush();

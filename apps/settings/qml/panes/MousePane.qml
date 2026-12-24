@@ -53,7 +53,7 @@ Column {
         TipRow {
             label: qsTr("Smart zoom")
             detail: qsTr("Double-tap with One Finger")
-            reason: qsTr("Needs a touch-surface mouse (Magic Mouse); libinput reports none.")
+            reason: qsTr("Needs a touch-surface mouse (Magic Mouse); none is connected.")
             Switch { checked: false }
         }
     }
@@ -61,7 +61,7 @@ Column {
         visible: !pane.usable
         x: Tokens.settingsGroupPadding
         width: parent.width - 2 * x
-        text: InputDevices.available ? qsTr("No mouse is connected.") : qsTr("KWin isn't answering, so mouse settings can't be read.")
+        text: InputDevices.available ? qsTr("No mouse is connected.") : qsTr("Mouse settings can't be read right now.")
         font: Tokens.subheadlineStyleFont
         color: Tokens.labelSecondary
         wrapMode: Text.WordWrap

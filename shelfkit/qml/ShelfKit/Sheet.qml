@@ -61,6 +61,9 @@ Item {
         opacity: sheet.p
         scale: sheet.zoom
         MouseArea { anchors.fill: parent }   // clicks on the panel stay on it
+        // and so do the ones a TapHandler on the panel takes: it only watches the press, which went on to the row of the window
+        // under the sheet as well. This grabs it.
+        TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds }
         Rectangle { anchors { fill: parent; margins: -2; topMargin: 8 } radius: panel.radius + 2
                     color: Qt.rgba(0, 0, 0, Tokens.dark ? Tokens.sheetShadowDark : Tokens.sheetShadowLight) }
         Rectangle {

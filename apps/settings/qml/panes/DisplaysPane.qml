@@ -323,8 +323,8 @@ Column {
             SettingRow {
                 required property var modelData
                 label: qsTr("Resolution (%1)").arg(modelData.name)
-                detail: pane.canArrange ? qsTr("kscreen-doctor reported no displays.")
-                                        : qsTr("Install kscreen-doctor (libkscreen) to change displays here.")
+                detail: pane.canArrange ? qsTr("This display can't be changed here.")
+                                        : qsTr("Needs the libkscreen package to change displays here.")
                 Text {
                     text: qsTr("%1 × %2 at %3×").arg(modelData.width).arg(modelData.height).arg(modelData.devicePixelRatio)
                     font: Tokens.bodyFont; color: Tokens.labelSecondary
@@ -361,7 +361,7 @@ Column {
     }
     FooterButtons {
         Tip {
-            reason: qsTr("KWin's advanced display options (HDR, color profiles, adaptive sync) aren't in Shelf's Settings yet.")
+            reason: qsTr("HDR, color profiles and adaptive sync aren't in Shelf's Settings yet.")
             PushButton { text: qsTr("Advanced…") }
         }
         PushButton { text: qsTr("Night Shift…"); onClicked: pane.navigate("displays/nightshift") }
