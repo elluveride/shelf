@@ -83,7 +83,7 @@ class SessionDefaultsTest(unittest.TestCase):
         import os, subprocess, tempfile, time  # noqa: E401
         with tempfile.TemporaryDirectory() as d:
             t = Path(d)
-            for name, body in (("firstrun", "sleep 0.8; echo checks >> \"$HOME/log\""), ("plasma", "echo plasma >> \"$HOME/log\""),
+            for name, body in (("firstrun", "for i in 1 2 3 4 5 6 7 8 9 10; do grep -qs plasma \"$HOME/log\" && break; sleep 0.1; done; echo checks >> \"$HOME/log\""), ("plasma", "echo plasma >> \"$HOME/log\""),
                                ("bin/systemctl", ""), ("bin/dbus-update-activation-environment", "")):
                 (t / name).parent.mkdir(exist_ok=True)
                 (t / name).write_text(f"#!/bin/sh\n{body}\n")
@@ -93,8 +93,10 @@ class SessionDefaultsTest(unittest.TestCase):
             def login():
                 (t / "log").unlink(missing_ok=True)
                 subprocess.run(["sh", str(REPO / "session/startshelf")], env=env, check=True, stdout=subprocess.DEVNULL)
-                time.sleep(1.2)
-                return (t / "log").read_text().split()
+                end = time.monotonic() + 20
+                while len(said := (t / "log").read_text().split() if (t / "log").exists() else []) < 2 and time.monotonic() < end:
+                    time.sleep(0.05)
+                return said
             self.assertEqual(login(), ["checks", "plasma"])
             (t / ".local/share/shelf").mkdir(parents=True)
             (t / ".local/share/shelf/firstrun.done").touch()
