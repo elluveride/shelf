@@ -13,6 +13,15 @@ Rectangle {
     signal allow()
     signal deny()
 
+    // Allow only takes a press that began when this very request had been in sight for a moment: the second click of a
+    // double click on the last sheet's Allow, or one that was meant for what stood here before, must not approve it.
+    readonly property string requestId: (request || {}).requestId || ""
+    property bool armed: false
+    function arm() { armed = false; arming.restart() }
+    onRequestIdChanged: arm()
+    onVisibleChanged: if (visible) arm()
+    Timer { id: arming; interval: Tokens.jarvisSheetArmMs; running: true; onTriggered: sheet.armed = true }
+
     // comes in like every other sheet (Sheet.qml); a transcript record is just there
     property real p: 1
     opacity: p
@@ -158,7 +167,9 @@ Rectangle {
                         MouseArea {
                             id: ma
                             anchors.fill: parent
-                            onClicked: parent.modelData.allow ? sheet.allow() : sheet.deny()
+                            property bool meant: false
+                            onPressed: meant = sheet.armed
+                            onClicked: if (!parent.modelData.allow) sheet.deny(); else if (meant && sheet.armed) sheet.allow()
                         }
                     }
                 }

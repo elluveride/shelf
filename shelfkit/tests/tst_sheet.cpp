@@ -5,6 +5,10 @@
 #include <QQuickWindow>
 #include <QTest>
 
+#include <functional>
+
+#include "providers.h"
+
 class TestSheet : public QObject
 {
     Q_OBJECT
@@ -36,6 +40,45 @@ private Q_SLOTS:
         QTRY_COMPARE(frame->scale(), 1.0);
         QCOMPARE(turn(false), 0.0);
         QTRY_VERIFY(!sheet->property("shown").toBool());
+    }
+
+    // Two requests in a row in the same place: the second click of a double click on the first Allow doesn't approve the
+    // second, which nobody has read yet
+    void allowTakesOneRequestAtATime()
+    {
+        QQmlEngine engine;
+        ShelfKit::registerImageProviders(&engine);
+        QQmlComponent c(&engine);
+        c.setData("import QtQuick\nimport ShelfKit\nWindow { id: w; visible: true; width: 500; height: 400\n"
+                  " property int allowed: 0; property int denied: 0; property int n: 1; property alias sheet: s\n"
+                  " ConfirmSheet { id: s; width: 460; height: implicitHeight; request: ({ requestId: \"r\" + w.n, tool: \"run_shell_command\", command: \"echo \" + w.n })\n"
+                  "  onAllow: { w.allowed++; w.n++ } onDeny: { w.denied++; w.n++ } } }", QUrl());
+        QScopedPointer<QObject> object(c.create());
+        QVERIFY2(object, qPrintable(c.errorString()));
+        auto *win = qobject_cast<QQuickWindow *>(object.get());
+        QVERIFY(QTest::qWaitForWindowExposed(win));
+        const std::function<QQuickItem *(QQuickItem *, const QString &)> find = [&](QQuickItem *from, const QString &name) -> QQuickItem * {
+            for (QQuickItem *i : from->childItems()) {
+                if (i->objectName() == name) return i;
+                if (QQuickItem *f = find(i, name)) return f;
+            }
+            return nullptr;
+        };
+        const auto at = [&](const char *name) { auto *b = find(win->contentItem(), QString::fromLatin1(name)); return b->mapToScene(QPointF(b->width() / 2, b->height() / 2)).toPoint(); };
+        const auto ready = [&] { return win->property("sheet").value<QQuickItem *>()->property("armed").toBool(); };
+        QTest::mouseClick(win, Qt::LeftButton, {}, at("jarvisAllow"));   // at once: too early
+        QCOMPARE(win->property("allowed").toInt(), 0);
+        QTRY_VERIFY(ready());
+        QTest::qWait(50);
+        const QPoint allow = at("jarvisAllow");
+        QTest::mouseClick(win, Qt::LeftButton, {}, allow);
+        QTest::mouseClick(win, Qt::LeftButton, {}, allow, 50);
+        QCOMPARE(win->property("allowed").toInt(), 1);
+        QTRY_VERIFY(ready());
+        QTest::mouseClick(win, Qt::LeftButton, {}, allow);
+        QCOMPARE(win->property("allowed").toInt(), 2);
+        QTest::mouseClick(win, Qt::LeftButton, {}, at("jarvisDeny"));    // no is always taken
+        QCOMPARE(win->property("denied").toInt(), 1);
     }
 };
 QTEST_MAIN(TestSheet)
