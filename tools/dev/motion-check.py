@@ -177,6 +177,16 @@ for _ in range(0 if os.environ.get("SHELF_PANEL_KEEP_MS") else 2):          # ev
     time.sleep(0.6)
 measure("menu", call("OpenMenu", "apple"), call("CloseAll"), (0, 0, 480, 420), 0.25, 0.35, 0.05)
 # choosing an item: Return on Apple menu > the first item after About (blink, then the fade); the menu alone is in the box
+def end_app(name):
+    """ends the nested session's own process only: the live session may run the same app"""
+    for p in Path("/proc").glob("[0-9]*"):
+        try:
+            if (p / "comm").read_text().strip() == name[:15] and f"XDG_RUNTIME_DIR={os.environ['XDG_RUNTIME_DIR']}\0" in (p / "environ").read_text():
+                os.kill(int(p.name), 15)
+        except (OSError, UnicodeDecodeError):
+            pass
+
+
 def choose_open():
     shell.OpenMenu("apple")
     time.sleep(0.4)
@@ -199,7 +209,7 @@ def choose():
     results["choose"] = dict(points=pts)
     print("menu item chosen      ", pts, flush=True)
     sheet("choose", frames, 24)
-    subprocess.run(["pkill", "-f", "shelf-about"])
+    end_app("shelf-settings")   # About This Computer
     ui.pointer("move", 700, 500)
     time.sleep(0.8)
 

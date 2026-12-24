@@ -87,7 +87,7 @@ class MotionTokens(unittest.TestCase):
             self.assertIn(f"property var curve{name[0].upper() + name[1:]}: [", qml)
         self.assertIn(f"panelDuration: reduceMotion ? {self.m['reduceMotionCrossfadeMs']} : {self.m['springSettleMs']}", qml)
         self.assertIn("function motionDuration(role)", qml)
-        for role in ("appear", "dismiss", "menuIn", "menuOut"):
+        for role in ("appear", "dismiss", "menuIn", "menuOut", "menuDismiss", "hudIn", "sheetIn", "sheetFade", "sheetScrim", "alertFade"):
             self.assertIn(f'case "{role}": return {role}Duration', qml)
         mc = gt.gen_mc_qml(t, gt.collect_colors(t))
         self.assertIn("curveSpring", mc)

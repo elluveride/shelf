@@ -21,6 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REF = os.path.join(HERE, "../../design/reference-pack/web/27")
 W, H, BAR = 1408, 881, 28      # the stills are 2816 x 1762 at 2x; KWin keeps the backdrop below the menu bar
 CC_UP = 27                     # Apple's tiles start lower in the still: a "Screenshot recently" pill stands above them
+WINDOW = (412, 56, 740, 690)   # System Settings in 27-Golden-Gate-Apperance-Style-Dark.png (light appearance), pt
 LUM = np.array([.2126, .7152, .0722], np.float32)
 STILL = {"cc": "Finder-Control-Center", "menu": "About-This-Mac-Menu", "banner": "Finder-Eject-Warning", "dock": "Finder-Eject-Warning",
          "dark-menu": "Apperance-Dark-Automatic", "dark-dock": "Apperance-Dark-Automatic"}
@@ -49,7 +50,7 @@ def backdrops(dark):
     else:
         menu = still("Finder-Control-Center")              # the same evening widgets, no menu
         menu[:, 900:] = clean[:, 900:]
-    return {"cc": np.roll(still("About-This-Mac-Menu"), -CC_UP, 0), "banner": clean, "menu": menu, "dock": no_dock}
+    return {"cc": np.roll(still("About-This-Mac-Menu"), -CC_UP, 0), "banner": clean, "window": still("About-This-Mac-Menu"), "menu": menu, "dock": no_dock}
 
 
 def run(a):
@@ -72,6 +73,13 @@ def run(a):
                 f"'{sys.executable}' '{HERE}/kwin-capture.py' '{out}/{mode}-{back}.png'; {sh}.CloseAll; sleep 0.6; kill $Q; sleep 0.5; ")
 
     cmd = scene("dock", "") + scene("menu", f"{sh}.OpenMenu apple;") + scene("cc", f"{sh}.ToggleControlCenter;")
+    # Settings where it stands in the still (WINDOW); its own scene, because CloseAll leaves windows alone
+    with open(f"{out}/place.js", "w") as f:
+        f.write('for (const w of workspace.windowList()) if (String(w.desktopFileName).includes("shelf.settings") || String(w.resourceClass).includes("settings")) '
+                '{ w.frameGeometry = {x: %d, y: %d, width: %d, height: %d}; workspace.activeWindow = w; }' % WINDOW)
+    cmd += scene("window", f"'{os.path.realpath(a.build)}/bin/shelf-settings' --pane appearance & A=$!; sleep 3; "
+                 f"ID=$({kwin} /Scripting --method org.kde.kwin.Scripting.loadScript '{out}/place.js' p$RANDOM | tr -dc 0-9); "
+                 f"{kwin} /Scripting/Script$ID --method org.kde.kwin.Script.run; sleep 1; ") + "kill $A; sleep 1; "   # by PID: a name would also match the live session's window
     cmd += scene("banner", "notify-send -a Finder -i org.shelf.finder 'Disk Not Ejected Properly' 'Eject “Time Machine” before disconnecting or turning it off.';")
     env = dict(os.environ, SHOT_W=str(W), SHOT_H=str(H), SHOT_APP_CMD=cmd, SHOT_APP_WAIT="60", SHOT_APP_EXITS="1")
     env.setdefault("SHELF_ASSETS", os.path.expanduser("~/.local/share/shelf/apple-assets"))
