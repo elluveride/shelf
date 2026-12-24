@@ -137,6 +137,7 @@ class Turn:
         self.speaker = None
         self.speak = speak
         self.runner = None          # Claude account mode: the running `claude -p` (claude_cli.Runner)
+        self.asking = asyncio.Lock()   # one confirmation sheet at a time: Claude Code may call several tools at once
 
 
 class ToolContext:
@@ -782,6 +783,12 @@ class Engine:
         return result(out.content, out.is_error)
 
     async def _consequential(self, turn: Turn, tool, inp: dict, ctx=None):
+        async with turn.asking:   # the interface shows one; a second would hide the first until it timed out
+            if turn.cancel_event.is_set():
+                return tools.Outcome("This request was cancelled.", is_error=True)
+            return await self._ask_and_run(turn, tool, inp, ctx)
+
+    async def _ask_and_run(self, turn: Turn, tool, inp: dict, ctx=None):
         cid = turn.conv.id
         ctx = ctx or self.ctx
         command, detail = tool.describe(ctx, inp)

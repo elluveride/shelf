@@ -9,6 +9,7 @@ from pathlib import Path
 
 from helpers import FakeClaude, assert_no_unconfirmed, cleanup_all, make_engine, run
 from shelf_agent import claude_cli, config
+from shelf_agent.engine import Conversation, Turn, _ClaudeTools
 from shelf_agent.keyring import NO_KEY_MESSAGE
 
 
@@ -284,6 +285,31 @@ class AuthModes(unittest.TestCase):
         self.assertTrue(claude_cli.parse_status(0, '{"authMethod": "claude.ai"}')["logged_in"])
         self.assertFalse(claude_cli.parse_status(0, '{"authMethod": "none"}')["logged_in"])
         self.assertFalse(claude_cli.parse_status(1, "garbage")["logged_in"])
+
+
+class OneSheetAtATimeTest(unittest.TestCase):
+    def test_tools_called_together(self):
+        """Claude Code may call several tools at once; every one gets its own sheet, one after the other."""
+        async def go():
+            eng, sink, _, _ = make_engine(None, policy=lambda *a: None)
+            turn = Turn(Conversation("c1"))
+            eng.turns["c1"] = turn
+            tools = _ClaudeTools(eng, turn)
+            calls = [asyncio.ensure_future(tools.call_tool("run_shell_command", {"command": f"echo {i}"})) for i in range(3)]
+            asked = []
+            for approve in (True, False):
+                await asyncio.sleep(0.05)
+                self.assertEqual(len(eng.pending), 1)
+                rid = next(iter(eng.pending))
+                asked.append(rid)
+                self.assertEqual(sink.of("tool_request")[-1][2], rid)   # the one on screen is the one that waits
+                eng.confirm(rid, approve)
+            await asyncio.sleep(0.05)
+            eng.cancel("c1")   # the third never runs, and nothing else is asked
+            out = [await c for c in calls]
+            self.assertEqual([bad for _, bad in out], [False, True, True])
+            self.assertEqual(len(sink.of("tool_request")), 3)
+        run(go())
 
 
 if __name__ == "__main__":
