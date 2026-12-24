@@ -74,6 +74,8 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 |---|---|---|---|
 | Position, magnification, sections, recents, stacks, Trash, auto-hide | done | shell/dock/Dock.qml, shell/tests/tst_docklayout.cpp | |
 | Curves and durations measured on composited frames at 200 Hz | done | tools/dev/motion-check.py: menus, Control Center, Notification Center, stacks, HUD, banners, bounce, Genie, Mission Control, Exposé, magnification, also turned round halfway | Spotlight, Jarvis panel and Apps view are measured separately; most durations are estimates, Apple publishes none |
+| Menus, Control Center, Notification Center, HUD, windows, sheets and bounce move like macOS 27 | partial | measured from recordings: design/reference-pack/web/27/SPEC-desktop-motion.md; windows: kwin/effects/windowmotion; Shelf's side tools/dev/motion-check.py | no usable recording: banners, Notification Center closing, Mission Control opening, Cmd+Tab, stacks, magnification, zoom, full screen, Dock hiding, tile expansion |
+| Menus, Control Center, banners, Dock and window shadows are shaded like macOS 27 | done (light), menus also dark | tools/dev/desktop-shading.py: mean difference 1 to 4 of 255 levels, shadow below a window within 0.4 % | no usable dark still of Control Center, banner or Dock; Settings' sidebar is opaque, Apple's lets a little through |
 | Launch / attention bounce, minimized tiles | done | shell/dock/DockItem.qml:101 | gg-motion5 |
 | Context menu | done | Option: Hide Others and Force Quit; tools/dev/menu-keys.py | |
 | Drop a file on an app or on the Trash | done | shell/dock/DockExtras.qml; desktop to Trash dragged in the harness; Exec handling in shell/tests/tst_apps.cpp | drop on an app: only its command line is tested |

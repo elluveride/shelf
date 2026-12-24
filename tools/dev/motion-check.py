@@ -96,6 +96,19 @@ def sheet(name, frames, n=16):
     im.save(out / f"{name}-{mode}.png")
 
 
+AT = (0, 17, 33, 50, 67, 100, 133, 167, 200, 250, 300, 400)   # ms after the first change
+
+
+def keep(name, frames, first):
+    """MOTION_STRIPS=1: the frames at fixed times, to put beside a recording's (OUT/motion/strips/NAME/MS.png)"""
+    if os.environ.get("MOTION_STRIPS"):
+        d = out / "strips" / name
+        d.mkdir(parents=True, exist_ok=True)
+        for ms in AT:
+            f = min(frames, key=lambda q: abs(q[0] * 1000 - first - ms))[1]
+            Image.fromarray(np.ascontiguousarray(f)).save(d / f"{ms:03d}.png")
+
+
 results = {}
 
 
@@ -127,6 +140,8 @@ def measure(name, act, undo, box, seconds, back_seconds=None, turn_at=None):
                 continue
             p = [(t * 1000, float((small(f) - va) @ d) / n) for t, f in frames]
             pts += p
+            if not marks:
+                keep(f"{name}-{way}", frames, next((t for t, x in p if x >= 0.02), 0))
             marks.append(p)
         if not marks:
             print(f"{name}-{way}: nothing changed", flush=True)
@@ -209,6 +224,7 @@ def choose():
     results["choose"] = dict(points=pts)
     print("menu item chosen      ", pts, flush=True)
     sheet("choose", frames, 24)
+    keep("choose", frames, next((t for t, x in pts if x >= 0.02), 0))
     end_app("shelf-settings")   # About This Computer
     ui.pointer("move", 700, 500)
     time.sleep(0.8)
@@ -302,6 +318,26 @@ QtObject {
     f5 = lambda: subprocess.Popen([f"{ui.BUILD}/bin/shelf-fakeinput", "key", "63"])  # noqa: E731
     measure("window", f5, f5, (400, 180, 640, 520), 0.5, 0.35)
     blink.kill()
+    time.sleep(0.5)
+
+# a real sheet: Settings > Desktop & Dock > Hot Corners… (opened by a click, closed by Esc), and a pop-up menu above it
+if not only or any(n in ("sheet", "popup") for n in only):
+    settings = subprocess.Popen([f"{ui.BUILD}/bin/shelf-settings", "--pane", "desktop-dock"], start_new_session=True)
+    time.sleep(3.5)
+    ui.move(830, 500)
+    ui.pointer("wheel", 15, 80, 8)      # to the end of the pane
+    time.sleep(1)
+    window = (350, 80, 740, 690)
+    ui.move(1015, 729)
+    measure("sheet", lambda: subprocess.Popen([*[f"{ui.BUILD}/bin/shelf-fakeinput"], "click"]),
+            lambda: subprocess.Popen([f"{ui.BUILD}/bin/shelf-fakeinput", "key", "1"]), window, 0.5, 0.45, 0.1)
+    if not only or "popup" in only:
+        ui.click(1049, 298)
+        ui.move(1000, 320, 0.4)
+        ui.capture("popup-open")
+        frames = record(lambda: subprocess.Popen([f"{ui.BUILD}/bin/shelf-fakeinput", "click"]), (860, 200, 230, 220), 0.6)
+        sheet("popup-choose", frames, 24)
+    settings.kill()
     time.sleep(0.5)
 
 mini = "for (const w of workspace.windowList()) if (w.caption == 'Track A') { w.minimized = %s; if (!%s) workspace.activeWindow = w }"
