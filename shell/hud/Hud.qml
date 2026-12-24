@@ -38,6 +38,8 @@ Window {
         visible = Qt.binding(() => (hud.shown || content.opacity > 0) && !ShellState.controlCenterOpen)
     }
     onVisibleChanged: if (visible) syncRegions()
+    // the glass (compositor-side) fades with the capsule; it used to be there at once, before anything on it
+    function pushGlass() { LayerShell.setGlassMotion(hud, content.opacity, 1, hud.width / 2, hud.height / 2) }
     onCapXChanged: syncRegions()
     function syncRegions() {
         LayerShell.setBlurRects(hud, [Qt.rect(capX, capY, Tokens.hudWidth, Tokens.hudHeight)])
@@ -65,6 +67,7 @@ Window {
             const mb = hud.menuBars ? hud.menuBars.objectAt(0) : null
             const cx = mb ? mb.hudAnchorX(hud.volume ? "volume" : "brightness") : -1
             LayerShell.setMargins(hud, hud.marginsFor(cx))
+            hud.pushGlass()   // before the surface maps
             hud.shown = true
             hide.restart()
             if (hud.volume) ShellState.playSound("volume-tick")
@@ -76,6 +79,7 @@ Window {
         id: content
         anchors.fill: parent
         opacity: hud.shown ? 1 : 0
+        onOpacityChanged: Qt.callLater(hud.pushGlass)
         Behavior on opacity { MotionAnimation { role: "popover"; curve: "easeOut" } }
 
         // drop shadow, cut out under the capsule so it doesn't darken the glass
