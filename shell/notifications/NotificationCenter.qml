@@ -131,7 +131,7 @@ Window {
     Flickable {
         id: flick
         x: nc.width - width - 11       // cards end 17pt from the screen edge (ref 09)
-        y: Tokens.bannerTopGap - 6
+        y: Tokens.notificationCenterTopGap - 6
         width: Tokens.bannerWidth + 16
         height: nc.height - y
         contentHeight: column.height + 20

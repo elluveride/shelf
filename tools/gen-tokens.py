@@ -366,6 +366,7 @@ def gen_mc_qml(t: dict, colors: dict) -> str:
           f"    readonly property var curveSpring: [{', '.join(str(float(x)) for x in m['curves']['spring'])}, 1, 1]",
           f"    readonly property var curveEaseOut: [{', '.join(str(float(x)) for x in m['curves']['easeOut'])}, 1, 1]",
           f"    readonly property int springSettleMs: {m['springSettleMs']}",
+          f"    readonly property int closeSettleMs: {m['missionControlCloseMs']}",
           f"    readonly property int minSettleMs: {m['popoverMs']}"]
     L.append("}")
     return "\n".join(L) + "\n"
@@ -436,6 +437,10 @@ def gen_cpp(t: dict, colors: dict) -> str:
     L += [f"inline constexpr float glassDarkDimFrom = {cf(dim['from'])};",
           f"inline constexpr float glassDarkDimCeiling = {cf(dim['ceiling'])};",
           "inline constexpr const char *glassDarkDimSurfaces[] = {" + ", ".join(f'"{s}"' for s in dim["surfaces"]) + "};", ""]
+    cl = g["clearBlur"]
+    L += [f"inline constexpr float glassClearBlurRadius = {cf(cl['radius'])};",
+          f"inline constexpr float glassClearSaturation = {cf(cl['saturation'])};",
+          "inline constexpr const char *glassClearBlurSurfaces[] = {" + ", ".join(f'"{s}"' for s in cl["surfaces"]) + "};"]
     cb = g["centerBlur"]
     L += [f"inline constexpr float glassCenterBlurRadius = {cf(cb['radius'])};",
           f"inline constexpr float glassCenterSaturation = {cf(cb['saturation'])};",

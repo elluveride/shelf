@@ -82,7 +82,9 @@ Window {
         onOpacityChanged: Qt.callLater(hud.pushGlass)
         // macOS 27.2: comes in slowly, in place, and leaves quicker (SPEC-desktop-motion.md 4)
         Behavior on opacity {
-            MotionAnimation { role: hud.shown ? "hudIn" : Tokens.reduceMotion ? "fade" : "glassFade"; curve: hud.shown ? "easeInOut" : "glassFade" }
+            id: fading   // asks where it is going: hud.shown's other bindings may not have followed yet when this starts
+            readonly property bool coming: targetValue > 0
+            MotionAnimation { role: fading.coming ? "hudIn" : Tokens.reduceMotion ? "fade" : "glassFade"; curve: fading.coming ? "easeInOut" : "glassFade" }
         }
 
         // drop shadow, cut out under the capsule so it doesn't darken the glass

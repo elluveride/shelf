@@ -98,7 +98,7 @@ KWin.SceneEffect {
         anim.from = progress
         anim.to = to
         // springs (IDEA.md 6): critically damped spring settle time for full travel, shorter for partial travel
-        anim.duration = Math.max(motion.minSettleMs, motion.springSettleMs * Math.abs(to - progress))
+        anim.duration = Math.max(motion.minSettleMs, (to > 0 ? motion.springSettleMs : motion.closeSettleMs) * Math.abs(to - progress))
         // From rest (0 or 1) the spring starts at zero velocity like a CASpringAnimation; mid-way (a released
         // gesture, a reversed toggle) the motion is already moving, so continue it decelerating instead of stalling.
         anim.easing.bezierCurve = (progress === 0 || progress === 1) ? motion.curveSpring : motion.curveEaseOut

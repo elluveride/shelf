@@ -222,6 +222,9 @@ void ShelfGlassEffect::reconfigure(ReconfigureFlags)
     m_blurStrength = std::clamp(int(std::lround(radius * 12.0 / 40.0)), 1, 15);
     const double centerRadius = cfg.readEntry("CenterBlurRadius", double(shelf::tokens::glassCenterBlurRadius));
     m_centerStrength = std::clamp(int(std::lround(centerRadius * 12.0 / 40.0)), 1, 15);
+    const double clearRadius = cfg.readEntry("ClearBlurRadius", double(shelf::tokens::glassClearBlurRadius));
+    m_clearStrength = std::clamp(int(std::lround(clearRadius * 12.0 / 40.0)), 1, 15);
+    m_clearColorMatrix = saturationMatrix(cfg.readEntry("ClearSaturation", double(shelf::tokens::glassClearSaturation)));
     m_colorMatrix = saturationMatrix(cfg.readEntry("Saturation", double(shelf::tokens::glassSaturation)));
     m_centerColorMatrix = saturationMatrix(cfg.readEntry("CenterSaturation", double(shelf::tokens::glassCenterSaturation)));
     m_noiseStrength = std::clamp(int(std::lround(cfg.readEntry("Noise", double(shelf::tokens::glassNoise)) * 255)), 0, 14);
@@ -258,7 +261,7 @@ void ShelfGlassEffect::applyQuality()
 {
     int strength = m_blurStrength;
     if (m_quality == Quality::Reduced) // drop to the top of the previous downsample level
-        strength = std::max(1, strength - 5);
+        strength = std::max(std::min(strength, 3), strength - 5);   // never so sharp that text behind a menu can be read
     const auto &v = m_blurStrengthValues[strength - 1];
     m_iterationCount = v.iteration;
     m_offset = v.offset;
@@ -266,6 +269,9 @@ void ShelfGlassEffect::applyQuality()
     const auto &c = m_blurStrengthValues[std::min(strength, m_centerStrength) - 1];
     m_centerIterations = c.iteration;
     m_centerOffset = c.offset;
+    const auto &clear = m_blurStrengthValues[std::min(strength, m_clearStrength) - 1];
+    m_clearIterations = clear.iteration;
+    m_clearOffset = clear.offset;
     for (auto &[w, data] : m_windows) {
         if (data.blurItem)
             data.blurItem->setPixelsToExpandRepaintsBelowOpaqueRegions(m_expandSize);
@@ -396,6 +402,8 @@ void ShelfGlassEffect::updateBlurRegion(EffectWindow *w)
         data.alwaysWhiteInk = shelf && std::any_of(std::begin(shelf::tokens::glassLightDimSurfaces), std::end(shelf::tokens::glassLightDimSurfaces),
                                                    [&](const char *s) { return scope.startsWith(QLatin1String(s)); });
         data.centerBlur = shelf && std::any_of(std::begin(shelf::tokens::glassCenterBlurSurfaces), std::end(shelf::tokens::glassCenterBlurSurfaces),
+                                               [&](const char *s) { return scope.startsWith(QLatin1String(s)); });
+        data.clearBlur = shelf && std::any_of(std::begin(shelf::tokens::glassClearBlurSurfaces), std::end(shelf::tokens::glassClearBlurSurfaces),
                                                [&](const char *s) { return scope.startsWith(QLatin1String(s)); });
         data.tiled = shelf && isTiledScope(scope);
         data.tileRadius = 0;
@@ -1265,8 +1273,8 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
 
     // The blurred chain from an earlier frame is still right if nothing under the backdrop rect changed since
     // (prePaintWindow proved it this frame) and that blur saw the whole rect.
-    const size_t iterations = info.centerBlur ? m_centerIterations : m_iterationCount;
-    const float blurOffset = info.centerBlur ? m_centerOffset : m_offset;
+    const size_t iterations = info.centerBlur ? m_centerIterations : info.clearBlur ? m_clearIterations : m_iterationCount;
+    const float blurOffset = info.centerBlur ? m_centerOffset : info.clearBlur ? m_clearOffset : m_offset;
     const bool backdropClean = std::exchange(render.backdropClean, false);
     if (render.framebuffers.size() != (iterations + 1) || render.textures[0]->size() != backgroundRect.size()
         || render.textures[0]->internalFormat() != textureFormat) {
@@ -1422,7 +1430,7 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         const bool lens = info.shelfSurface && m_quality == Quality::Full;
 
         o.shader->setUniform(o.mvpMatrixLocation, projection);
-        o.shader->setUniform(o.colorMatrixLocation, info.centerBlur ? m_centerColorMatrix : m_colorMatrix);
+        o.shader->setUniform(o.colorMatrixLocation, info.centerBlur ? m_centerColorMatrix : info.clearBlur ? m_clearColorMatrix : m_colorMatrix);
         o.shader->setUniform(o.halfpixelLocation, QVector2D(0.5 / read->colorAttachment()->width(), 0.5 / read->colorAttachment()->height()));
         o.shader->setUniform(o.offsetLocation, blurOffset);
         o.shader->setUniform(o.lensBandLocation, float(m_lensBand * viewport.scale()));
