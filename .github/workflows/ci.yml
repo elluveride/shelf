@@ -1,26 +1,55 @@
 name: ci
-on: [push, pull_request]
+# Every run costs Actions minutes of the owner's account (private repository): one build with tests is about 1700 compile steps
+# on a small runner. So: only main, pull requests, and by hand (Actions > ci > Run workflow).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # OFF until the owner wants it. It would find out within a day that a new KWin or Qt in Arch breaks Shelf, before
+  # `shelf-update` meets it on his computer. Once a week is about four runs a month; daily is about thirty.
+  # GitHub only runs it from the main branch.
+  # schedule:
+  #   - cron: "17 9 * * 6"     # Saturdays, 09:17 UTC
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     container: archlinux:latest
     steps:
-      - name: deps
-        run: |
-          pacman -Syu --noconfirm --needed git base-devel cmake extra-cmake-modules ninja python \
-            qt6-base qt6-declarative qt6-tools layer-shell-qt kwin kdecoration vulkan-headers ffmpeg
+      - name: git
+        run: pacman -Syu --noconfirm --needed git base-devel
       - uses: actions/checkout@v4
-      - name: tokens
-        run: python tools/gen-tokens.py --check
-      - name: configure
-        run: cmake -S . -B build -G Ninja -DBUILD_TESTING=ON -DSHELF_BUILD_KWIN=ON
-      - name: build
-        run: cmake --build build
-      - name: test
-        run: ctest --test-dir build --output-on-failure
-      - name: shell scripts
-        run: for f in session/startshelf tools/gpu/*; do bash -n "$f"; done
-      - name: no Apple assets committed
+      - name: Apple material only where it belongs
+        env:
+          REPO_PRIVATE: ${{ github.event.repository.private }}
         run: |
-          if git ls-files | grep -iE '\.(dmg|icns|heic|otf|ttf|aiff|caf)$|reference-pack/'; then
-            echo "Apple assets must never be committed"; exit 1; fi
+          git config --global --add safe.directory "$PWD"
+          bash tools/check-assets.sh
+      # the list the packages are built with, so it can't fall behind
+      - name: build and test dependencies
+        run: |
+          set -- $(startdir="$PWD/packaging/arch/shelf" bash -c '. packaging/arch/shelf/PKGBUILD; echo "${makedepends[@]}" "${checkdepends[@]}"')
+          pacman -S --noconfirm --needed "$@" dbus fish libdbusmenu-gtk3
+          pacman -Q kwin kdecoration qt6-base mesa
+      # not as root: tests check what happens when a file may not be read or written
+      - name: a normal user
+        run: |
+          useradd -m ci
+          chown -R ci "$PWD"
+          runuser -u ci -- git config --global --add safe.directory "$PWD"
+      - name: tokens
+        run: runuser -u ci -- python tools/gen-tokens.py --check
+      - name: shell scripts
+        run: for f in install.sh session/startshelf tools/shelf-update tools/gpu/* tools/dev/*.sh packaging/arch/*.sh; do bash -n "$f"; done
+      - name: configure
+        run: runuser -u ci -- cmake -S . -B build -G Ninja -DBUILD_TESTING=ON -DSHELF_BUILD_KWIN=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo -DKDE_INSTALL_SYSCONFDIR=etc
+      - name: build
+        run: runuser -u ci -- cmake --build build
+      - name: test
+        run: runuser -u ci -- ctest --test-dir build --output-on-failure --timeout 180
