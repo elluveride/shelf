@@ -8,8 +8,11 @@
 #include <QDBusMessage>
 #include <QDBusMetaType>
 #include <QDBusObjectPath>
+#include <QDBusPendingCallWatcher>
 #include <QDateTime>
-#include <QTimer>
+
+#include <algorithm>
+#include <functional>
 
 // ---------------------------------------------------------------- marshalling (ia{sv}av)
 QDBusArgument &operator<<(QDBusArgument &arg, const DBusMenuLayoutItem &item)
@@ -46,10 +49,21 @@ const QDBusArgument &operator>>(const QDBusArgument &arg, DBusMenuLayoutItem &it
 
 static const QString kIface = QStringLiteral("com.canonical.dbusmenu");
 
+// How often a menu that isn't there is asked for again: quickly at first (KWin forwards the address before the app has
+// exported the object), then every two seconds for half a minute.
+static int retryDelay(int failures) { return failures <= 8 ? 50 * (1 << std::min(failures - 1, 4)) : failures <= 20 ? 2000 : -1; }
+
+static bool isMissing(QDBusError::ErrorType e)
+{
+    return e == QDBusError::UnknownObject || e == QDBusError::UnknownInterface || e == QDBusError::UnknownMethod || e == QDBusError::ServiceUnknown;
+}
+
 AppMenu::AppMenu(QObject *parent)
     : QObject(parent)
 {
     qDBusRegisterMetaType<DBusMenuLayoutItem>();
+    m_timer.setSingleShot(true);
+    connect(&m_timer, &QTimer::timeout, this, &AppMenu::reload);
 }
 
 AppMenu *AppMenu::create(QQmlEngine *, QJSEngine *)
@@ -61,60 +75,98 @@ AppMenu *AppMenu::create(QQmlEngine *, QJSEngine *)
 
 void AppMenu::setAddress(const QString &service, const QString &path)
 {
-    if (service == m_service && path == m_path)
+    if (service == m_service && path == m_path) {
+        if (!m_service.isEmpty() && !valid() && !m_timer.isActive())   // given up on; its window is in front again
+            m_timer.start(0);
         return;
+    }
     auto bus = QDBusConnection::sessionBus();
     if (!m_service.isEmpty()) {
-        bus.disconnect(m_service, m_path, kIface, QStringLiteral("LayoutUpdated"), this, SLOT(reload()));
-        bus.disconnect(m_service, m_path, kIface, QStringLiteral("ItemsPropertiesUpdated"), this, SLOT(reload()));
+        bus.disconnect(m_service, m_path, kIface, QStringLiteral("LayoutUpdated"), this, SLOT(layoutUpdated()));
+        bus.disconnect(m_service, m_path, kIface, QStringLiteral("ItemsPropertiesUpdated"), this, SLOT(layoutUpdated()));
     }
+    m_timer.stop();
     m_service = service;
     m_path = path;
     m_root = {};
-    m_retries = 0;
+    m_failures = 0;
+    m_warned = false;
     if (!m_service.isEmpty()) {
-        bus.connect(m_service, m_path, kIface, QStringLiteral("LayoutUpdated"), this, SLOT(reload()));
-        bus.connect(m_service, m_path, kIface, QStringLiteral("ItemsPropertiesUpdated"), this, SLOT(reload()));
-        reload();
+        bus.connect(m_service, m_path, kIface, QStringLiteral("LayoutUpdated"), this, SLOT(layoutUpdated()));
+        bus.connect(m_service, m_path, kIface, QStringLiteral("ItemsPropertiesUpdated"), this, SLOT(layoutUpdated()));
+        // the first look waits for the answer, so switching apps doesn't flash the fallback menus
+        DBusMenuLayoutItem root;
+        if (fetch(0, &root)) m_root = root;
+        else failed();
     }
     Q_EMIT changed();
 }
 
+// Qt sends LayoutUpdated in bursts, and also for a menu bar whose object it has taken off the bus (a window without a
+// menu bar of its own): one look per burst, never a chain of retries per signal.
+void AppMenu::layoutUpdated()
+{
+    const int soon = m_failures ? 50 : 0;
+    if (!m_timer.isActive() || m_timer.remainingTime() > soon) m_timer.start(soon);
+}
+
 void AppMenu::reload()
 {
-    DBusMenuLayoutItem root;
-    if (fetch(0, &root)) {
-        m_retries = 0;
-        m_root = root;
+    if (m_service.isEmpty()) return;
+    auto *w = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(layoutCall(0), 2000), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w, service = m_service, path = m_path] {
+        w->deleteLater();
+        if (service != m_service || path != m_path) return;
+        DBusMenuLayoutItem root;
+        if (read(w->reply(), 0, &root)) {
+            m_failures = 0;
+            m_root = root;
+            Q_EMIT changed();
+        } else failed();
+    });
+}
+
+void AppMenu::failed()
+{
+    const int delay = m_gone ? -1 : retryDelay(++m_failures);
+    if (delay >= 0) {
+        if (!m_timer.isActive()) m_timer.start(delay);
+    } else if (!m_root.children.isEmpty()) {   // it went away for good: back to the fallback menus
+        m_root = {};
         Q_EMIT changed();
-    } else if (m_retries < 12) {
-        // KWin forwards the appmenu address as soon as the client sets it, which is often before the app has
-        // exported the object. Retry with backoff (~4 s total) for the same address.
-        const QString service = m_service, path = m_path;
-        QTimer::singleShot(50 * (1 << std::min(m_retries++, 4)), this, [this, service, path] {
-            if (service == m_service && path == m_path)
-                reload();
-        });
     }
 }
 
-bool AppMenu::fetch(int parentId, DBusMenuLayoutItem *out)
+QDBusMessage AppMenu::layoutCall(int parentId) const
 {
-    if (m_service.isEmpty())
-        return false;
     QDBusMessage call = QDBusMessage::createMethodCall(m_service, m_path, kIface, QStringLiteral("GetLayout"));
     call << parentId << -1 << QStringList();
-    const QDBusMessage reply = QDBusConnection::sessionBus().call(call, QDBus::Block, 500);
+    return call;
+}
+
+bool AppMenu::read(const QDBusMessage &reply, int parentId, DBusMenuLayoutItem *out)
+{
+    m_gone = false;
     if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().size() < 2) {
-        if (m_retries >= 11)
+        const QDBusError::ErrorType e = QDBusError(reply).type();
+        m_gone = e == QDBusError::ServiceUnknown && m_service.startsWith(u':');   // such a name never comes back
+        // a menu that isn't there (yet, or any more) is normal; anything else is worth one line per menu
+        if (!isMissing(e) && m_failures >= 8 && !m_warned) {
+            m_warned = true;
             qWarning("dbusmenu GetLayout(%d) on %s%s failed: %s", parentId, qPrintable(m_service), qPrintable(m_path),
                      qPrintable(reply.errorMessage()));
+        }
         return false;
     }
     if (!dbusHolds(reply.arguments().at(1), QLatin1StringView("(ia{sv}av)")))
         return false;
     reply.arguments().at(1).value<QDBusArgument>() >> *out;
     return true;
+}
+
+bool AppMenu::fetch(int parentId, DBusMenuLayoutItem *out)
+{
+    return !m_service.isEmpty() && read(QDBusConnection::sessionBus().call(layoutCall(parentId), QDBus::Block, 500), parentId, out);
 }
 
 const DBusMenuLayoutItem *AppMenu::find(const DBusMenuLayoutItem &from, int id) const
@@ -231,9 +283,14 @@ QVariantList AppMenu::items(int id)
     // AboutToShow returns needUpdate; refresh the subtree either way (cheap, and apps lie).
     Q_UNUSED(r)
     DBusMenuLayoutItem sub;
-    if (fetch(id, &sub)) {
+    m_answered = fetch(id, &sub);
+    if (m_answered) {
         if (DBusMenuLayoutItem *node = find(m_root, id))
             node->children = sub.children;
+        else if (id == 0)
+            m_root = sub;
+    } else {
+        layoutUpdated();   // gone, or not there yet: look again (changed() says when it is)
     }
     QVariantList out;
     if (const DBusMenuLayoutItem *node = find(m_root, id))

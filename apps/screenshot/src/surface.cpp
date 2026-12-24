@@ -68,10 +68,25 @@ void ScreenshotSurface::setBlurRects(QWindow *window, const QVariantList &rects,
 
 bool ScreenshotSurface::openMarkup(QWindow *window, const QUrl &file)
 {
-    const QString program = QStandardPaths::findExecutable(QStringLiteral("shelf-preview"));
+    return openWith(window, file, QStringLiteral("shelf-preview"), QStringLiteral("org.shelf.preview"), QStringLiteral("--markup"));
+}
+
+bool ScreenshotSurface::askJarvis(QWindow *window, const QUrl &file)
+{
+    return openWith(window, file, QStringLiteral("shelf-jarvis"), QStringLiteral("org.shelf.jarvis"), QStringLiteral("--ask-files"));
+}
+
+bool ScreenshotSurface::reveal(QWindow *window, const QUrl &file)
+{
+    return openWith(window, file, QStringLiteral("shelf-finder"), QStringLiteral("org.shelf.finder"), QStringLiteral("--select"));
+}
+
+bool ScreenshotSurface::openWith(QWindow *window, const QUrl &file, const QString &name, const QString &appId, const QString &option)
+{
+    const QString program = QStandardPaths::findExecutable(name);
     if (program.isEmpty() || !file.isLocalFile())
         return false;
-    const auto start = [this, program, path = file.toLocalFile(), done = std::make_shared<bool>(false)](const QString &token) {
+    const auto start = [this, program, option, path = file.toLocalFile(), done = std::make_shared<bool>(false)](const QString &token) {
         if (std::exchange(*done, true))
             return;
         QProcess p;
@@ -81,12 +96,12 @@ bool ScreenshotSurface::openMarkup(QWindow *window, const QUrl &file)
             env.insert(QStringLiteral("XDG_ACTIVATION_TOKEN"), token);
         p.setProcessEnvironment(env);
         p.setProgram(program);
-        p.setArguments({QStringLiteral("--markup"), path});
+        p.setArguments({option, path});
         p.startDetached();
         Q_EMIT opened();
     };
     if (window && QGuiApplication::platformName() == u"wayland") {
-        KWaylandExtras::xdgActivationToken(window, KWaylandExtras::lastInputSerial(window), QStringLiteral("org.shelf.preview"))
+        KWaylandExtras::xdgActivationToken(window, KWaylandExtras::lastInputSerial(window), appId)
             .then(this, start);
         QTimer::singleShot(500, this, [start] { start({}); });   // a compositor that never answers
     } else {

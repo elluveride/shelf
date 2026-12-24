@@ -43,6 +43,7 @@ Window {
         open: ShellState.controlCenterOpen
         inRole: "popover"
         scaleFrom: Tokens.popoverScaleFrom
+        fromFirstFrame: true
         origin: Qt.point(grid.width, 0)
         onOpenChanged: if (open) keys.forceActiveFocus(); else { CCLayout.editing = false; ControlDetails.open = "" }
     }

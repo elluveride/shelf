@@ -12,10 +12,13 @@ MouseArea {
     signal opened()
     signal putAway()
     signal delivered()                 // dropped on something that took it
+    signal menuRequested(real x, real y)   // the secondary button, in this item's coordinates
+    acceptedButtons: Qt.LeftButton | Qt.RightButton
 
     property point from
     property string gesture: ""        // "" (a click so far) | swipe | file
     onPressed: mouse => {
+        if (mouse.button === Qt.RightButton) { gesture = "menu"; menuRequested(mouse.x, mouse.y); return }
         gesture = ""
         swipe = 0
         from = mapToItem(null, mouse.x, mouse.y)

@@ -5,10 +5,14 @@
 #include <QFile>
 #include <QGuiApplication>
 #include <QImageReader>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QMimeData>
+#include <QProcess>
 #include <QQuickTextDocument>
 #include <QStringDecoder>
 #include <QTextDocument>
+#include <QTimer>
 
 #include <algorithm>
 
@@ -29,6 +33,8 @@ QuickLook::QuickLook(QObject *parent)
     : QObject(parent)
 {
 }
+
+QuickLook::~QuickLook() { stopHelper(); }
 
 bool QuickLook::hasPdf()
 {
@@ -100,7 +106,7 @@ void QuickLook::show(const QStringList &uris, int index)
     if (!sameList)
         Q_EMIT itemsChanged();
     const int i = std::clamp(index, 0, int(m_urls.size()) - 1);
-    if (!sameList || i != m_index) {
+    if (!sameList || i != m_index || m_officeState == u"stopped") {
         m_index = i;
         load();
     }
@@ -114,6 +120,7 @@ void QuickLook::hide()
 {
     if (m_visible) {
         m_visible = false;
+        stopHelper();
         Q_EMIT visibleChanged();
     }
 }
@@ -142,6 +149,7 @@ void QuickLook::load()
     m_text.clear();
     m_truncated = false;
     m_imageSize = {};
+    readOffice();
     using K = QuickLookInfo::Kind;
     if (m_info.kind == K::Image && !m_info.path.isEmpty()) {
         QImageReader r(m_info.path);
@@ -173,6 +181,70 @@ void QuickLook::load()
             m_appName = svc->name();
 #endif
     Q_EMIT currentChanged();
+}
+
+// ---------------------------------------------------------------- Office files
+void QuickLook::stopHelper()
+{
+    if (!m_process) return;
+    m_process->disconnect(this);
+    m_process->kill();
+    connect(m_process, &QProcess::finished, m_process, &QObject::deleteLater);
+    m_process = nullptr;
+    m_officeState = u"stopped"_s;
+}
+
+void QuickLook::readOffice()
+{
+    stopHelper();
+    for (SheetModel *s : std::as_const(m_sheets)) if (s) s->deleteLater();
+    m_sheets.clear();
+    m_office = {};
+    m_officeError.clear();
+    m_officeState.clear();
+    if (m_info.kind == QuickLookInfo::Kind::Office) {
+        m_officeState = u"loading"_s;
+        auto *p = new QProcess;
+        m_process = p;
+        const auto done = [this, p](bool ok) {
+            if (m_process != p) return;
+            m_process = nullptr;
+            p->deleteLater();
+            m_office = ok ? QJsonDocument::fromJson(p->readAllStandardOutput()).object() : QJsonObject();
+            m_officeState = m_office.value(u"format").toString();
+            m_officeError = m_office.value(u"error").toString();
+            if (m_officeState.isEmpty()) {
+                m_officeState = u"error"_s;
+                if (m_officeError.isEmpty()) m_officeError = u"It may be damaged or too large."_s;   // killed by its limits
+            }
+            m_sheets.resize(sheetNames().size());
+            Q_EMIT officeChanged();
+        };
+        connect(p, &QProcess::finished, this, [done](int code, QProcess::ExitStatus status) { done(status == QProcess::NormalExit && code == 0); });
+        connect(p, &QProcess::errorOccurred, this, [done](QProcess::ProcessError e) { if (e == QProcess::FailedToStart) done(false); });
+        QTimer::singleShot(15000, p, &QProcess::kill);           // its processor time is limited; this is for a file that never answers
+        p->setStandardErrorFile(QProcess::nullDevice());
+        p->start(m_helper.isEmpty() ? QCoreApplication::applicationFilePath() : m_helper, {u"--office"_s, m_info.path});
+    }
+    Q_EMIT officeChanged();
+}
+
+QVariantList QuickLook::slides() const { return m_office.value(u"slides").toArray().toVariantList(); }
+
+QStringList QuickLook::sheetNames() const
+{
+    QStringList out;
+    for (const QJsonValue &s : m_office.value(u"sheets").toArray()) out << s.toObject().value(u"name").toString();
+    return out;
+}
+
+bool QuickLook::officeCut() const { return m_office.value(u"truncated").toBool(); }
+
+SheetModel *QuickLook::sheet(int i)
+{
+    if (i < 0 || i >= m_sheets.size()) return nullptr;
+    if (!m_sheets.at(i)) m_sheets[i] = new SheetModel(m_office.value(u"sheets").toArray().at(i).toObject(), this);
+    return m_sheets.at(i);
 }
 
 void QuickLook::openDefault()

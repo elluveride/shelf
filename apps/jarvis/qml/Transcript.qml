@@ -61,7 +61,8 @@ Item {
         Text {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
-            text: Agent.attachments.length ? qsTr("Ask about %n file(s)", "", Agent.attachments.length) : qsTr("Ask Jarvis anything")
+            text: Agent.attachments.length ? Agent.attachments.length === 1 ? (Agent.isPicture(Agent.attachments[0]) ? qsTr("Ask about this picture") : qsTr("Ask about this file"))
+                  : qsTr("Ask about %1 files").arg(Agent.attachments.length) : qsTr("Ask Jarvis anything")
             font: Tokens.title2StyleEmphasizedFont
             color: Tokens.labelPrimary
         }
@@ -73,7 +74,7 @@ Item {
             text: !Agent.daemonRunning
                   ? qsTr("Jarvis starts when you ask. If no answer comes, check Jarvis in System Settings.")
                   : Agent.attachments.length
-                    ? qsTr("Their contents go to Jarvis with your question. Anything Jarvis then wants to change still asks you first.")
+                    ? qsTr("Nothing is sent until you send your question. The contents go along with it. Anything Jarvis then wants to change still asks you first.")
                     : qsTr("Quick ones run on this computer: timers, volume, Dark Mode, opening apps. Anything that changes files or runs commands asks you first. Hold ⌥Space to talk.")
             font: Tokens.subheadlineStyleFont
             color: Tokens.labelSecondary

@@ -20,6 +20,7 @@ QString kindName(Kind k)
     case Kind::Pdf: return u"pdf"_s;
     case Kind::Text: return u"text"_s;
     case Kind::Markdown: return u"markdown"_s;
+    case Kind::Office: return u"office"_s;
     case Kind::Video: return u"video"_s;
     case Kind::Audio: return u"audio"_s;
     case Kind::Folder: return u"folder"_s;
@@ -60,6 +61,15 @@ bool looksLikeText(const QString &path)
             return false;
     }
     return true;
+}
+
+// Word, Excel and PowerPoint since 2007, their macro and template variants included (nothing of a macro is ever run)
+static bool isOffice(const QMimeType &m, const QString &suffix)
+{
+    if (m.name().startsWith(u"application/vnd.openxmlformats-officedocument."_s)) return true;
+    static const QStringList names = {u"docx"_s, u"docm"_s, u"dotx"_s, u"dotm"_s, u"xlsx"_s, u"xlsm"_s, u"xltx"_s, u"xltm"_s,
+                                      u"pptx"_s, u"pptm"_s, u"potx"_s, u"potm"_s, u"ppsx"_s, u"ppsm"_s};
+    return names.contains(suffix);
 }
 
 static bool isTextMime(const QMimeType &m)
@@ -115,6 +125,8 @@ Info inspect(const QUrl &url)
         info.kind = Kind::Generic;
     } else if (m.inherits(u"text/markdown"_s) || suffix == u"md" || suffix == u"markdown") {
         info.kind = Kind::Markdown;
+    } else if (isOffice(m, suffix)) {
+        info.kind = Kind::Office;
     } else if (m.name() == u"application/pdf") {
         info.kind = Kind::Pdf;
     } else if (m.name().startsWith(u"image/"_s)) {

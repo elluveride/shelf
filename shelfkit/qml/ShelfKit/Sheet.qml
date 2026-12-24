@@ -22,9 +22,19 @@ Item {
 
     property real p: 0
     visible: shown
-    onOpenChanged: { if (open) { out.stop(); into.restart() } else { into.stop(); out.restart() } }
-    Component.onCompleted: if (open) into.restart()
-    MotionAnimation { id: into; target: sheet; property: "p"; to: 1; role: "appear" }
+    property real zoom: 1                  // of its own: closed while it still opens, the panel fades at the size it has
+    onOpenChanged: { if (open) enter(); else { into.stop(); out.restart() } }
+    Component.onCompleted: if (open) enter()
+    function enter() {
+        out.stop()
+        if (p <= 0) zoom = Tokens.reduceMotion ? 1 : Tokens.appearScaleFrom
+        into.restart()
+    }
+    ParallelAnimation {
+        id: into
+        MotionAnimation { target: sheet; property: "p"; to: 1; role: "appear" }
+        MotionAnimation { target: sheet; property: "zoom"; to: 1; role: "appear" }
+    }
     MotionAnimation { id: out; target: sheet; property: "p"; to: 0; role: "dismiss"; curve: "easeIn" }
 
     Rectangle { anchors.fill: parent; visible: sheet.scrim > 0; color: "black"; opacity: sheet.scrim * sheet.p }
@@ -36,7 +46,7 @@ Item {
         width: sheet.panelWidth; height: sheet.panelHeight
         opacity: sheet.p
         // closing only fades (macOS); reduce motion fades both ways
-        scale: sheet.open && !Tokens.reduceMotion ? Tokens.appearScaleFrom + (1 - Tokens.appearScaleFrom) * sheet.p : 1
+        scale: sheet.zoom
         MouseArea { anchors.fill: parent }   // clicks on the panel stay on it
         Rectangle { anchors { fill: parent; margins: -2; topMargin: 8 } radius: panel.radius + 2
                     color: Qt.rgba(0, 0, 0, Tokens.dark ? Tokens.sheetShadowDark : Tokens.sheetShadowLight) }

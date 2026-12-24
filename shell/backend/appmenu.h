@@ -1,8 +1,10 @@
 #pragma once
+#include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QDBusVariant>
 #include <QObject>
 #include <QQmlEngine>
+#include <QTimer>
 #include <QVariantMap>
 
 // One node of a com.canonical.dbusmenu layout: (ia{sv}av)
@@ -29,6 +31,7 @@ public:
     explicit AppMenu(QObject *parent = nullptr);
     static AppMenu *create(QQmlEngine *, QJSEngine *);
 
+    bool answered() const { return m_answered; }   // did the app answer the last items()
     bool valid() const { return !m_service.isEmpty() && !m_root.children.isEmpty(); }
     QVariantList topLevel() const;
 
@@ -50,15 +53,21 @@ Q_SIGNALS:
     void changed();
 
 private Q_SLOTS:
+    void layoutUpdated();
     void reload();
 
 private:
     bool fetch(int parentId, DBusMenuLayoutItem *out);
+    bool read(const QDBusMessage &reply, int parentId, DBusMenuLayoutItem *out);
+    QDBusMessage layoutCall(int parentId) const;
+    void failed();
     const DBusMenuLayoutItem *find(const DBusMenuLayoutItem &from, int id) const;
     DBusMenuLayoutItem *find(DBusMenuLayoutItem &from, int id);
 
     QString m_service, m_path;
-    int m_retries = 0;   // the address can arrive before the app registers the object
+    QTimer m_timer;           // the one pending look at the menu
+    int m_failures = 0;       // in a row; the address can arrive before the app registers the object
+    bool m_gone = false, m_warned = false, m_answered = false;
     DBusMenuLayoutItem m_root;
 };
 

@@ -17,7 +17,10 @@ KWin.SceneEffect {
     property var target: null            // window to activate once the close animation ends
     property bool showSpaces: false      // Spaces bar expanded to thumbnails without hovering it
     readonly property MCTokens motion: MCTokens {}   // spring curve + settle time (design/tokens.json motion.*)
-    readonly property string activeClass: KWin.Workspace.activeWindow ? KWin.Workspace.activeWindow.resourceClass : ""
+    // App Exposé's app: the one in front when it opened. Following the active window meanwhile would swap the windows
+    // in the middle of the animation.
+    property string activeClass: ""
+    function takeActive() { activeClass = KWin.Workspace.activeWindow ? KWin.Workspace.activeWindow.resourceClass : "" }
 
     // Shelf's wallpaper (shelf-shell publishes the current file here). The views draw it at three sizes per screen
     // (full screen, the Spaces band's tiny blur decode, the Space thumbnails); preloads below keep those decoded in
@@ -64,6 +67,7 @@ KWin.SceneEffect {
 
     function open(m) {
         const fresh = !visible
+        if (fresh || mode !== m) takeActive()
         mode = m
         closing = false
         visible = true
@@ -239,7 +243,7 @@ KWin.SceneEffect {
             else if ((mode === "all" && dir === "down") || (mode === "app" && dir === "up")) gestureRole = "close"
             else gestureRole = ""
             if (!gestureRole) return
-            if (!open) { mode = dir === "up" ? "all" : "app"; closing = false; visible = true; target = null }
+            if (!open) { takeActive(); mode = dir === "up" ? "all" : "app"; closing = false; visible = true; target = null }
             anim.stop()
             firstFrames.stop()
             tracking = true

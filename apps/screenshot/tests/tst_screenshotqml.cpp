@@ -57,7 +57,9 @@ public:
     Q_INVOKABLE void setInputRects(QWindow *, const QVariantList &) {}
     Q_INVOKABLE void setBlurRects(QWindow *, const QVariantList &, qreal) {}
     Q_INVOKABLE bool openMarkup(QWindow *, const QUrl &file) { marked << file; return true; }
-    QList<QUrl> marked;
+    Q_INVOKABLE bool askJarvis(QWindow *, const QUrl &file) { asked << file; return true; }
+    Q_INVOKABLE bool reveal(QWindow *, const QUrl &) { return true; }
+    QList<QUrl> marked, asked;
 Q_SIGNALS:
     void opened();
 };
@@ -279,6 +281,21 @@ private Q_SLOTS:
         QTest::mouseRelease(win, Qt::LeftButton, {}, c + QPoint(60, 0));
         QCOMPARE(quit.count(), 1);
         QVERIFY(surface.marked.isEmpty());
+    }
+
+    void thumbnailMenuAsksJarvis()
+    {
+        QVERIFY(click("captureButton"));
+        const QUrl shot = QUrl::fromLocalFile(QStringLiteral("/tmp/Screenshot.png"));
+        Q_EMIT stub->captured(shot);
+        QQuickItem *t = item("thumbnail");
+        QVERIFY(t && t->isVisible());
+        QTest::mouseClick(win, Qt::RightButton, {}, t->mapToScene(QPointF(20, 20)).toPoint());
+        QVERIFY(win->property("thumbMenuOpen").toBool());
+        QVERIFY(surface.asked.isEmpty() && surface.marked.isEmpty());   // the menu alone does nothing
+        QVERIFY(click("thumbJarvis"));
+        QCOMPARE(surface.asked, QList<QUrl>{shot});
+        QVERIFY(!win->property("thumbMenuOpen").toBool());
     }
 
     void noThumbnailQuitsRightAway()

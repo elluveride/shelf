@@ -169,9 +169,15 @@ Window {
         }
     }
     Timer { id: thumbTimer; interval: win.thumbnailMs; onTriggered: win.close() }
+    property bool thumbMenuOpen: false
+    onThumbMenuOpenChanged: thumbMenuOpen ? thumbTimer.stop() : thumbTimer.restart()
+    function useThumbnail(how) {
+        thumbMenuOpen = false
+        if (typeof ScreenshotSurface === "undefined" || !ScreenshotSurface[how](win, lastFile)) { Qt.openUrlExternally(lastFile); close() }
+    }
 
     // ---- input + blur regions (window coordinates)
-    readonly property string surfaceKey: [phase, mode, menuOpen, toolbar.x, toolbar.y, toolbar.width, toolbar.height,
+    readonly property string surfaceKey: [phase, mode, menuOpen, thumbMenuOpen, toolbar.x, toolbar.y, toolbar.width, toolbar.height,
                                           optionsMenu.height, width, height, visible].join(",")
     onSurfaceKeyChanged: Qt.callLater(updateSurface)
     function rectOf(i) { const p = i.mapToItem(null, 0, 0); return Qt.rect(p.x, p.y, i.width, i.height) }
@@ -189,6 +195,7 @@ Window {
             input = blur.slice()
         } else if (phase === "thumbnail") {
             input = [rectOf(thumbnail)]
+            if (thumbMenuOpen) { blur.push(rectOf(thumbMenu)); input = [] }   // a click anywhere closes the menu
         } else {
             input = [Qt.rect(0, 0, 1, 1)]
         }
@@ -287,7 +294,7 @@ Window {
         id: root
         anchors.fill: parent
         focus: true
-        Keys.onEscapePressed: { if (win.menuOpen) win.menuOpen = false; else win.close() }
+        Keys.onEscapePressed: { if (win.menuOpen) win.menuOpen = false; else if (win.thumbMenuOpen) win.thumbMenuOpen = false; else win.close() }
         Keys.onReturnPressed: win.capture()
         Keys.onEnterPressed: win.capture()
 
@@ -461,6 +468,36 @@ Window {
             MouseArea { anchors.fill: parent; onClicked: { tick.stop(); win.phase = "toolbar" } }   // click = cancel
         }
 
+        // ---------------------------------------------------------------- the thumbnail's menu (secondary button)
+        MouseArea {
+            anchors.fill: parent
+            visible: win.thumbMenuOpen
+            acceptedButtons: Qt.AllButtons
+            onPressed: win.thumbMenuOpen = false
+        }
+        Rectangle {
+            id: thumbMenu
+            objectName: "thumbMenu"
+            visible: win.phase === "thumbnail" && win.thumbMenuOpen
+            width: Tokens.screenshotMenuWidth
+            height: thumbMenuCol.implicitHeight + 2 * Tokens.screenshotMenuPadding
+            x: parent.width - width - Tokens.screenshotThumbnailInset
+            y: thumbnail.y - height - Tokens.screenshotMenuGap
+            radius: Tokens.menuRadius
+            color: Tokens.menuVeil
+            border.width: 1
+            border.color: Tokens.menuOutline
+            Column {
+                id: thumbMenuCol
+                x: Tokens.screenshotMenuPadding
+                y: Tokens.screenshotMenuPadding
+                width: parent.width - 2 * Tokens.screenshotMenuPadding
+                Choice { objectName: "thumbMarkup"; visible: !win.recordMode; text: qsTr("Markup"); onActivated: win.useThumbnail("openMarkup") }
+                Choice { objectName: "thumbReveal"; text: qsTr("Show in Finder"); onActivated: win.useThumbnail("reveal") }
+                Choice { objectName: "thumbJarvis"; visible: !win.recordMode; text: qsTr("Ask Jarvis"); onActivated: win.useThumbnail("askJarvis") }
+            }
+        }
+
         // ---------------------------------------------------------------- floating thumbnail (5 s)
         Rectangle {
             id: thumbnail
@@ -496,7 +533,8 @@ Window {
                 objectName: "thumbnailGestures"
                 anchors.fill: parent
                 file: win.lastFile
-                onBusyChanged: busy ? thumbTimer.stop() : thumbTimer.restart()   // dropped nowhere: it stays a while
+                onBusyChanged: busy || win.thumbMenuOpen ? thumbTimer.stop() : thumbTimer.restart()   // dropped nowhere: it stays a while
+                onMenuRequested: win.thumbMenuOpen = true
                 onOpened: win.openThumbnail()
                 onPutAway: win.close()
                 onDelivered: win.close()

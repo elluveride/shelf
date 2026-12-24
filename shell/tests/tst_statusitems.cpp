@@ -5,6 +5,7 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QProcess>
+#include <QSignalSpy>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -87,6 +88,50 @@ private Q_SLOTS:
 
         app.kill();   // a crash takes its items with it
         QTRY_VERIFY(s.items().isEmpty());
+    }
+
+    // a menu that comes on the bus after the click, goes away and comes back; and no line in the log about any of it
+    void lateAndVanishingMenu()
+    {
+        if (!privateBus())
+            QSKIP("needs dbus-run-session");
+        QProcess app;
+        QVERIFY(start(app, {u"--watcher"_s, u"--item"_s, u"Chat:late"_s}));
+        StatusItems s;
+        QTRY_COMPARE(s.items().size(), 1);
+        const QString key = s.items().first().toMap().value(u"key"_s).toString();
+        const QString owner = QDBusConnection::sessionBus().call(QDBusMessage::createMethodCall(u"org.freedesktop.DBus"_s, u"/"_s, u"org.freedesktop.DBus"_s, u"GetNameOwner"_s)
+                                                                 << u"org.kde.StatusNotifierWatcher"_s).arguments().value(0).toString();
+        const auto tell = [&](const QString &what) {
+            QDBusConnection::sessionBus().call(QDBusMessage::createMethodCall(owner, u"/item0"_s, u"org.kde.StatusNotifierItem"_s, u"SetStatus"_s) << what);
+        };
+        static int warnings;
+        warnings = 0;
+        const auto before = qInstallMessageHandler([](QtMsgType t, const QMessageLogContext &, const QString &) { warnings += t != QtDebugMsg; });
+        QSignalSpy arrived(&s, &StatusItems::menuArrived);
+        const QVariantList none = s.openMenu(key);
+        for (int i = 0; i < 20; ++i) { tell(u"burst"_s); QTest::qWait(20); }
+        QTest::qWait(2500);                                    // past the quick retries
+        const int early = arrived.size();
+        tell(u"menu-on"_s);
+        const bool came = arrived.size() > early || arrived.wait(4000);
+        const qsizetype rows = s.menuItems(0).size();
+        tell(u"menu-off"_s);
+        const bool stale = !s.openMenu(key).isEmpty();
+        QTest::qWait(300);
+        tell(u"menu-on"_s);
+        const bool back = QTest::qWaitFor([&] { return s.openMenu(key).size() == 3; }, 4000);
+        app.kill();
+        app.waitForFinished();
+        QTest::qWait(1500);
+        qInstallMessageHandler(before);
+        QVERIFY(none.isEmpty());
+        QCOMPARE(early, 0);
+        QVERIFY(came);
+        QCOMPARE(rows, 3);
+        QVERIFY(!stale);
+        QVERIFY(back);
+        QCOMPARE(warnings, 0);
     }
 
     void aBrokenPictureIsLeftOut()

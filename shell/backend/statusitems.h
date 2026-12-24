@@ -56,6 +56,7 @@ public:
 
 Q_SIGNALS:
     void changed();
+    void menuArrived();   // the selected item's menu has rows, possibly some time after openMenu() found none
 
 private Q_SLOTS:
     void registerHost();
@@ -69,6 +70,7 @@ private:
     Item *find(const QString &key);
     QList<Item> m_items;
     AppMenu *m_menu = nullptr;
+    QString m_open;       // the item m_menu belongs to
     QDBusServiceWatcher *m_watch = nullptr;
     QDBusServiceWatcher *m_owners = nullptr;
 };

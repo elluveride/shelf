@@ -220,6 +220,7 @@ Q_SIGNALS:
     void dockMenuRequested(const QString &appId);
     void stackRequested(const QString &id);
     void switcherChanged();
+    void thumbnailUsed();   // something was chosen from the screenshot thumbnail's menu: it goes away
     void appsOpenChanged();
     void appsGestureChanged();
     void switcherCommitted(int index);   // QML maps the index to an app and activates it

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Fake StatusNotifierWatcher and/or tray app for tests and harness screenshots. Run it on a private bus only.
 
-  fake-statusitem.py [--watcher] [--item NAME[:light|colour|none|broken]]... [--badge DESKTOP_ID:COUNT[:PROGRESS]]
+  fake-statusitem.py [--watcher] [--item NAME[:light|colour|none|broken|late]]... [--badge DESKTOP_ID:COUNT[:PROGRESS]]
 
 --watcher owns org.kde.StatusNotifierWatcher (kded6's job in a session). Each --item is a StatusNotifierItem with a
-drawn pixmap and a small DBusMenu ("Open NAME", a separator, "Quit"). Calls print as "CALL <item> <what>"; "READY" once
+drawn pixmap and a small DBusMenu ("Open NAME", a separator, "Quit"). A "late" item has no menu object
+until SetStatus is called with "menu-on" ("menu-off" takes it away, "burst" sends ten LayoutUpdated). Calls print as "CALL <item> <what>"; "READY" once
 everything is registered.
 """
 import argparse
@@ -65,7 +66,7 @@ def pixmap(kind, size=32):
 
 def export(path, xml, call, props=None):
     info = Gio.DBusNodeInfo.new_for_xml(xml).interfaces[0]
-    bus.register_object(path, info, call, (lambda c, s, p, i, name: props()[name]) if props else None, None)
+    return bus.register_object(path, info, call, (lambda c, s, p, i, name: props()[name]) if props else None, None)
 
 
 class Item:
@@ -75,7 +76,7 @@ class Item:
         self.path, self.menu = f"/item{n}", f"/menu{n}"
         # broken: the pictures have another type than the protocol says
         export(self.path, ITEM.replace("a(iiay)", "a(s)") if kind == "broken" else ITEM, self.call, self.props)
-        export(self.menu, MENU, self.menu_call)
+        self.menu_id = 0 if kind == "late" else export(self.menu, MENU, self.menu_call)
 
     def props(self):
         art = [] if self.kind == "none" else [pixmap(self.kind)]
@@ -85,7 +86,16 @@ class Item:
                 "ItemIsMenu": GLib.Variant("b", False)}
 
     def call(self, _c, _s, _p, _i, method, args, inv):
-        if method == "SetStatus":
+        what = args.unpack()[0] if method == "SetStatus" else ""
+        if what == "menu-on":
+            self.menu_id = self.menu_id or export(self.menu, MENU, self.menu_call)
+        elif what == "menu-off":
+            bus.unregister_object(self.menu_id)
+            self.menu_id = 0
+        elif what == "burst":
+            for n in range(10):
+                bus.emit_signal(None, self.menu, "com.canonical.dbusmenu", "LayoutUpdated", GLib.Variant("(ui)", (n, 0)))
+        elif what:
             self.status = args.unpack()[0]
             bus.emit_signal(None, self.path, "org.kde.StatusNotifierItem", "NewStatus", GLib.Variant("(s)", (self.status,)))
         say("CALL", self.name, method)

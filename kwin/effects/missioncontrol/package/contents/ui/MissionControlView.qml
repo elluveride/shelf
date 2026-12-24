@@ -53,7 +53,41 @@ FocusScope {
     MCTokens { id: tk; dark: view.dark }
 
     Keys.onEscapePressed: mc.close()
-    Keys.onReturnPressed: { const c = cells.itemAt(view.hovered); mc.close(c ? c.window : null) }
+    Keys.onReturnPressed: choose()
+    Keys.onEnterPressed: choose()
+    Keys.onLeftPressed: step(-1, 0)
+    Keys.onRightPressed: step(1, 0)
+    Keys.onUpPressed: step(0, -1)
+    Keys.onDownPressed: step(0, 1)
+    function choose() {
+        const c = view.hoveredMinimized ? null : cells.itemAt(view.hovered)
+        mc.close(view.hoveredMinimized || (c ? c.window : null))
+    }
+    property QtObject hoveredMinimized: null   // App Exposé's bottom row
+    // The arrow keys select the nearest window in that direction (the minimized ones below included); the first press
+    // selects the front window
+    function step(dx, dy) {
+        const all = []
+        for (let i = 0; i < cells.count; ++i) {
+            const c = cells.itemAt(i)
+            if (c && c.shown && c.contentItem) all.push({ index: i, window: null, order: c.window.stackingOrder,
+                x: expo.x + c.contentItem.x + c.contentItem.width / 2, y: expo.y + c.contentItem.y + c.contentItem.height / 2 })
+        }
+        for (let i = 0; i < minimizedRow.children.length; ++i) {
+            const c = minimizedRow.children[i]
+            if (c.window && c.visible) all.push({ index: -1, window: c.window, order: -1, x: minimizedRow.x + c.x + c.width / 2, y: minimizedRow.y + c.y + c.height / 2 })
+        }
+        const now = all.find((a) => view.hoveredMinimized ? a.window === view.hoveredMinimized : a.index >= 0 && a.index === view.hovered)
+        let best = null, least = Infinity
+        for (const a of all) {
+            if (!now) { if (-a.order < least) { least = -a.order; best = a } continue }
+            const ahead = (a.x - now.x) * dx + (a.y - now.y) * dy, aside = Math.abs((a.x - now.x) * dy) + Math.abs((a.y - now.y) * dx)
+            if (a !== now && ahead > 1 && ahead + 2 * aside < least) { least = ahead + 2 * aside; best = a }
+        }
+        if (!best) return
+        view.hovered = best.index
+        view.hoveredMinimized = best.window
+    }
 
     // Shelf's wallpaper is a shelf-shell layer surface, not a Plasma wallpaper (DesktopBackground would be black);
     // the shell publishes the current file at ~/.cache/shelf/lock-wallpaper.
@@ -83,6 +117,30 @@ FocusScope {
         y: -height * (1 - view.t)                    // slides down from the top edge
     }
 
+
+    // The menu bar and what lies on the desktop (widgets, icons) fade with the way there and back. Without this they were
+    // gone in the first frame and popped up again after the last one.
+    Repeater {
+        model: KWin.WindowModel {}
+        delegate: KWin.WindowThumbnail {
+            id: shellSurface
+            required property QtObject window
+            property string part: ""
+            Component.onCompleted: if (window.resourceClass === "shelf-shell" && window.output === view.output) {
+                const g = view.output.geometry
+                if (window.layer === 0 && window.height >= g.height) part = "desktop"
+                else if (window.layer === 3 && window.height < g.height / 4 && window.width >= g.width && Math.abs(window.y - g.y) < 2) part = "bar"
+            }
+            visible: part !== "" && opacity > 0
+            opacity: part === "bar" ? Math.max(0, 1 - 2 * view.t) : 1 - view.t
+            wId: part !== "" ? window.internalId : ""
+            x: window.x - (window.output ? window.output.geometry.x : 0)
+            y: window.y - (window.output ? window.output.geometry.y : 0)
+            width: window.width
+            height: window.height
+            z: part === "bar" ? 4000 : 0
+        }
+    }
 
     // The Dock stays on screen in Mission Control (ref 08): show shelf-shell's live Dock surface in place.
     Repeater {
@@ -133,12 +191,54 @@ FocusScope {
         opacity: 0.9
     }
 
+    // App Exposé: the app's minimized windows, small, in a row under the others
+    Row {
+        id: minimizedRow
+        readonly property int count: { let n = 0; for (let i = 0; i < children.length; ++i) if (children[i].window && children[i].visible) ++n; return n }
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: parent.height - height - 110
+        height: tk.minimizedHeight
+        spacing: 24
+        opacity: view.t
+        Repeater {
+            model: KWin.WindowFilterModel {
+                windowModel: KWin.WindowModel {}
+                screenName: view.output.name
+                windowType: KWin.WindowFilterModel.Normal | KWin.WindowFilterModel.Dialog
+            }
+            delegate: Item {
+                id: small
+                required property QtObject window
+                visible: mc.mode === "app" && window.minimized && !window.skipSwitcher && window.resourceClass === mc.activeClass
+                height: tk.minimizedHeight
+                width: window.height > 0 ? Math.min(2.4 * height, height * window.width / window.height) : 0
+                KWin.WindowThumbnail { anchors.fill: parent; wId: small.visible ? small.window.internalId : "" }
+                Rectangle {
+                    anchors { fill: parent; margins: -4 }
+                    radius: 8
+                    color: "transparent"
+                    border.width: 3
+                    border.color: "#0a84ff"
+                    visible: view.hoveredMinimized === small.window && view.t > 0.9
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    enabled: view.t > 0.5
+                    onEntered: { view.hoveredMinimized = small.window; view.hovered = -1 }
+                    onExited: if (view.hoveredMinimized === small.window) view.hoveredMinimized = null
+                    onClicked: mc.close(small.window)
+                }
+            }
+        }
+    }
+
     ExpoLayout {
         id: expo
         x: 48
         y: mc.mode === "all" ? bar.height + 30 : 48
         width: parent.width - 96
-        height: parent.height - y - 110      // the Dock stays visible below (ref 08)
+        height: parent.height - y - 110 - (minimizedRow.count > 0 ? minimizedRow.height + 26 : 0)   // the Dock stays visible below (ref 08)
         placementMode: width >= height ? ExpoLayout.Rows : ExpoLayout.Columns
         maxScale: 1
         Repeater {
@@ -210,7 +310,7 @@ FocusScope {
                         hoverEnabled: true
                         enabled: view.t > 0.5 && cell.shown
                         property point pressAt
-                        onEntered: view.hovered = cell.index
+                        onEntered: { view.hovered = cell.index; view.hoveredMinimized = null }
                         onExited: if (view.hovered === cell.index) view.hovered = -1
                         onPressed: (m) => pressAt = Qt.point(m.x, m.y)
                         onPositionChanged: (m) => {

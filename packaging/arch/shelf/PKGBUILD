@@ -235,7 +235,7 @@ package_shelf-net-agent() {
 
 package_shelf-quicklook() {
   pkgdesc="Shelf Quick Look preview service"
-  depends=(shelfkit qt6-declarative kwindowsystem)
+  depends=(shelfkit qt6-declarative kwindowsystem libarchive)
   optdepends=('qt6-webengine: PDF preview support' 'qt6-multimedia: video and audio previews'
               'syntax-highlighting: code syntax highlighting' 'kio: thumbnail previews and file metadata'
               'kimageformats: HEIC/AVIF/JXL image previews')

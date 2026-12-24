@@ -2,6 +2,7 @@
 #include "annotation.h"
 #include "safesave.h"
 
+#include <QCache>
 #include <QImage>
 #include <QMap>
 #include <QRect>
@@ -32,7 +33,12 @@ public:
     int pageCount() const { return m_now.pages.size(); }
     int currentPage() const { return m_now.page; }
     void setCurrentPage(int value);
-    QImage renderedPage(int index) const;          // page pixels without annotations
+    QSize pageSize(int index) const;               // of that picture; nothing is drawn for it
+    QImage renderedPage(int index) const;          // page pixels without annotations. PDF: drawn when asked for, the last few kept
+    // the page with its annotations, no larger than `box`: thumbnails
+    QImage smallPage(int index, const QSize &box) const;
+    // changes whenever the page looks different (and comes back with undo), so pictures of it can be kept by this name
+    QPair<quint64, quint64> look(int index) const;
     QImage flattenedPage(int index) const;         // page pixels with annotations painted in
     QString pageText(int index) const;             // PDF text layer (empty for images)
     QString title() const { return m_name; }
@@ -54,6 +60,7 @@ public:
     int addAnnotation(const Annotation &annotation);              // to the current page; returns its index
     bool replaceAnnotation(int index, const Annotation &annotation);   // no undo step of its own (called while dragging)
     bool removeAnnotation(int index);
+    void rememberForUndo() { step(); }                           // before a drag that calls replaceAnnotation
 
     bool canUndo() const { return !m_undo.isEmpty(); }
     bool canRedo() const { return !m_redo.isEmpty(); }
@@ -84,9 +91,10 @@ public:
 
 private:
     struct Page {
-        QImage image;
+        QImage image;              // null while a PDF page is just what the file has: renderedPage() draws it
+        QSize size;                // image pixels
         QVector<Annotation> notes;
-        QString text;
+        quint64 drawn = 0, noted = 0;   // names of the picture and of its annotations
         int source = 0;            // PDF: page number in the file
         int rotation = 0;          // PDF: turned by this much here
         bool pixels = false;       // cropped or resampled: only the picture knows
@@ -104,7 +112,10 @@ private:
     void touch() { m_now.id = ++m_ids; }
     void restore(State to);
     void transformAnnotations(Page &p, const QTransform &matrix, qreal metricScale = 1);
-    QImage renderSource(int source, int rotation) const;
+    QImage renderSource(int source, int rotation, double dpi) const;
+    QImage lowRes(int index, double dpi) const;    // with annotations
+    QImage &materialize(Page &p);                  // from here on the picture itself is what counts
+    void noted(Page &p) { p.noted = ++m_ids; }
     void refreshSource(int source);
     bool encodeImage(QByteArray *out);
     bool buildPdf(QByteArray *out);
@@ -120,4 +131,8 @@ private:
     int m_frames = 1;
     SafeSave::Stamp m_stamp;
     bool m_needsPassword = false;
+    // PDF pages as pictures, by Page::drawn; the last one asked for stays even if it is too big for the cache
+    mutable QCache<quint64, QImage> m_pictures{96 * 1024};   // KB: about 12 letter pages
+    mutable quint64 m_lastDrawn = 0;
+    mutable QImage m_last;
 };
