@@ -26,7 +26,7 @@ bwrap --dev-bind / / --ro-bind "$HOME" "$HOME" --bind "$src" "$src" --bind "$bui
   --setenv UIDRIVE_BUILD "$build" --setenv UIDRIVE_OUT "$out" --setenv CLICK_BARE "${CLICK_BARE:-}" --setenv SHELF_ASSETS "${SHELF_ASSETS:-$HOME/.local/share/shelf/apple-assets}" \
   --setenv SHOT_APP_CMD "python3 '$here/click-round.py' $app $*" --setenv SHOT_APP_EXITS 1 --setenv SHOT_APP_WAIT "${CLICK_LIMIT:-3000}" \
   --setenv SHOT_SHELLCONF "${CLICK_SHELLCONF:-[NotificationApps]\nFirefox\\\\\\\\name=Firefox\n[FocusModes]\nwork\\\\\\\\name=Work\nwork\\\\\\\\icon=briefcase.fill\nwork\\\\\\\\scheduleEnabled=true}" \
-  --setenv NETMOCK_BLUEZ "$([ -n "${CLICK_BARE:-}" ] && echo no-adapter || echo on)" \
+  --setenv NETMOCK_NO_WIFI "${CLICK_BARE:-}" --setenv NETMOCK_BLUEZ "$([ -n "${CLICK_BARE:-}" ] && echo no-adapter || echo on)" \
   "$here/netmock/shots.sh" "$build" "$work/shots" "${CLICK_MODE:-dark}-run-clicks" || true
 cp "$work"/shots/run-*.log "$out/driver.log" 2>/dev/null || true
 tail -3 "$out/driver.log"
