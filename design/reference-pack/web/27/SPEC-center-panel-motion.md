@@ -36,6 +36,8 @@ Content and glass blur and fade in place, no visible zoom. Strength per frame: .
 2. Thinking: a small near-black capsule: dot ring + grey status text ("Working", then "Searching for ..."). The text slides in under a soft
    edge and the capsule's width springs to fit it (about 250 ms), up to a maximum; longer text scrolls and fades at both ends.
 3. Answer: the capsule grows downward and outward into the card in about 270 ms (top edge fixed), content blurred at first, then sharp;
+   Growth as a share of the way from capsule to card, B and the MacMost recording (30 fps) agree: 0.61-0.67 after 100 ms, 0.85-0.88 after
+   167 ms, 0.96-0.98 after 217 ms. Springs from one common start: width response 0.40, damping 0.82; height 0.44, 0.85. Compare growth, not size: B's capsule starts much wider.
    the text appears line by line, each new line fading in from a blur.
 4. Card: close (x) button top left, expand button top right (opens the app), the question faint at the top, "Ask Siri" field with + and mic
    at the bottom. No coloured rim anywhere: Shelf's rainbow edge (SiriRim.qml) has no counterpart in macOS 27.
