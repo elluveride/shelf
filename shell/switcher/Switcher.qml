@@ -72,7 +72,7 @@ Window {
         window: sw
         target: content
         open: ShellState.switcherOpen && sw.revealed
-        inRole: "menuIn"
+        inRole: "switcherIn"
         outRole: "switcherOut"
         scaleFrom: 1
         fromFirstFrame: true

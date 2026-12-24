@@ -78,20 +78,23 @@ void ShelfWindowShadow::update()
     const auto &s = active ? t::shadow_active : t::shadow_inactive;
     const int pad = int(std::ceil(3 * s.sigma + std::abs(s.y)));
     const bool dark = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
-    const int c = int(std::ceil(t::windowRadius)) + 2;   // corner tile reaches this far inside the window
+    // The corner tile reaches this far inside the window: the arc plus the whole falloff, as in shelf-decoration. A box
+    // narrower than about 6 sigma blurs to a fraction of its alpha (with radius + 2 the shadow had half its strength).
+    const int c = int(std::ceil(t::windowRadius + 3 * s.sigma + std::abs(s.y)));
     const int inner = 2 * c + 1;                           // 1 px middle row/column for the edge tiles
-    QImage img(inner + 2 * pad, inner + 2 * pad, QImage::Format_ARGB32_Premultiplied);
-    img.fill(Qt::transparent);
-    {
+    static QImage images[4];   // every window of the app gets the same ones, at every change of focus
+    QImage &img = images[(active ? 1 : 0) | (dark ? 2 : 0)];
+    if (img.isNull()) {
+        img = QImage(inner + 2 * pad, inner + 2 * pad, QImage::Format_ARGB32_Premultiplied);
+        img.fill(Qt::transparent);
         QPainter p(&img);
         p.setRenderHint(QPainter::Antialiasing);
         p.setPen(Qt::NoPen);
         p.setBrush(QColor::fromRgbF(0, 0, 0, dark ? s.alphaDark : s.alphaLight));
         p.drawRoundedRect(QRectF(pad, pad + s.y, inner, inner), t::windowRadius, t::windowRadius);
-    }
-    blurAlpha(img, s.sigma);
-    {
-        QPainter p(&img);   // never show the shadow through the window's own (rounded) area
+        p.end();
+        blurAlpha(img, s.sigma);
+        p.begin(&img);   // never show the shadow through the window's own (rounded) area
         p.setRenderHint(QPainter::Antialiasing);
         p.setCompositionMode(QPainter::CompositionMode_DestinationOut);
         p.setPen(Qt::NoPen);

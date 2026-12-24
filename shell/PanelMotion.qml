@@ -15,6 +15,9 @@ QtObject {
     property bool open: false
     property string inRole: "appear"        // MotionAnimation roles (Tokens.motionDuration)
     property string outRole: "dismiss"
+    property string fadeCurve: "easeOut"    // curves of the ways in and out (a role that is a spring has a curve of its name)
+    property string zoomCurve: "spring"
+    property string outCurve: "easeOut"
     // Centre panels (Spotlight, Jarvis, Apps, voice pill, Write with Jarvis; motion.$center): they appear slightly too
     // large and settle down to size, and blur away in place. Bind the content's SoftBlur to `soft`.
     property bool center: false
@@ -61,12 +64,12 @@ QtObject {
     property Binding _opacity: Binding { target: m.target; property: "opacity"; value: m.opacity }
 
     property ParallelAnimation openAnim: ParallelAnimation {
-        MotionAnimation { target: m; property: "opacity"; to: 1; role: m.center ? "centerFade" : m.inRole; curve: "easeOut" }
-        MotionAnimation { target: m; property: "zoom"; to: 1; role: m.center ? "centerIn" : m.inRole; curve: m.center ? "ballisticUp" : "spring" }
+        MotionAnimation { target: m; property: "opacity"; to: 1; role: m.center ? "centerFade" : m.inRole; curve: m.center ? "easeOut" : m.fadeCurve }
+        MotionAnimation { target: m; property: "zoom"; to: 1; role: m.center ? "centerIn" : m.inRole; curve: m.center ? "ballisticUp" : m.zoomCurve }
         MotionAnimation { target: m; property: "soft"; to: 0; role: "centerFade"; curve: "easeOut" }
     }
     property ParallelAnimation closeAnim: ParallelAnimation {
-        MotionAnimation { target: m; property: "opacity"; to: 0; role: m.center ? "centerOut" : m.outRole; curve: m.center ? "ballisticUp" : "easeOut" }
+        MotionAnimation { target: m; property: "opacity"; to: 0; role: m.center ? "centerOut" : m.outRole; curve: m.center ? "ballisticUp" : m.outCurve }
         MotionAnimation { target: m; property: "zoom"; to: m.scaleOut; role: m.center ? "centerOut" : m.outRole; curve: "easeOut" }
         MotionAnimation { target: m; property: "soft"; to: m.center && !Tokens.reduceMotion ? 1 : 0; role: "centerOut"; curve: "easeOut" }
     }

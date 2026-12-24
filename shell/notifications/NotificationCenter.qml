@@ -131,7 +131,7 @@ Window {
     Flickable {
         id: flick
         x: nc.width - width - 11       // cards end 17pt from the screen edge (ref 09)
-        y: Tokens.bannerTopGap - 6
+        y: Tokens.notificationCenterTopGap - 6
         width: Tokens.bannerWidth + 16
         height: nc.height - y
         contentHeight: column.height + 20
@@ -139,7 +139,7 @@ Window {
         boundsBehavior: Flickable.DragOverBounds
         interactive: !nc.reordering     // a widget drag must not scroll the column
         onContentYChanged: nc.syncBlur()
-        MotionAnimation on x { id: slide; running: false; from: Tokens.reduceMotion ? to : nc.width; to: nc.width - flick.width - 11; role: "panel" }
+        MotionAnimation on x { id: slide; running: false; from: Tokens.reduceMotion ? to : nc.width; to: nc.width - flick.width - 11; role: "notificationSlide"; curve: "notificationSlide" }
         MotionAnimation { id: slideOut; target: flick; property: "x"; to: nc.width; role: "appear"; curve: "easeIn" }
         onXChanged: nc.syncBlur()
 

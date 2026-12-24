@@ -60,6 +60,7 @@ struct GlassWindowData
     bool whiteInk = false;       // white labels on it in Dark Mode (tokens glass.darkDim): bright backdrops are dimmed
     bool alwaysWhiteInk = false; // white labels in Light Mode too (tokens glass.lightDim)
     bool centerBlur = false;     // a centre panel: its own, lighter blur (tokens glass.centerBlur)
+    bool clearBlur = false;      // Control Center, Dock: hardly blurred (tokens glass.clearBlur)
     bool tiled = false;          // one rounded glass tile per touching group of region rects (Control Center)
     qreal tileRadius = 0;
     // Per-tile radius rules (tokens glass.tileRadii): first rule whose size matches (0 = any) wins; the k-th tile
@@ -277,10 +278,14 @@ private:
     // configuration (kwinrc [Effect-shelf-glass], defaults from design tokens)
     QMatrix4x4 m_colorMatrix;
     QMatrix4x4 m_centerColorMatrix;
+    QMatrix4x4 m_clearColorMatrix;
     int m_blurStrength = 12;          // 1..15, KWin's scale; derived from BlurRadius
     int m_centerStrength = 8;         // the same for the centre panels (CenterBlurRadius)
     size_t m_centerIterations = 3;
     float m_centerOffset = 3;
+    int m_clearStrength = 2;          // and for the clear glass (ClearBlurRadius)
+    size_t m_clearIterations = 2;
+    float m_clearOffset = 2;
     size_t m_iterationCount = 1;
     float m_offset = 1;
     int m_expandSize = 10;

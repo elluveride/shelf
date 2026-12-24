@@ -313,7 +313,7 @@ for part in (finder, preview, textedit, spotlight, activity, calculator, menus):
     except Exception as e:  # noqa: BLE001: the next part still tells something
         ui.check(part.__name__, False, repr(e))
         shot(f"broken-{part.__name__}")
-        subprocess.run(["pkill", "-x", "shelf-finder|shelf-preview|shelf-textedit|shelf-calculator"], check=False)
+        ui.quit_apps("shelf-finder", "shelf-preview", "shelf-textedit", "shelf-calculator")
 for name, path in logs.items():
     bad = sorted({line for line in open(path, encoding="utf-8", errors="replace") if any(w in line for w in ("TypeError", "ReferenceError", "Unable to assign", "is not a type", "Cannot assign", "Binding loop"))})
     ui.check(f"{name}: no QML errors", not bad, "".join(bad)[:900])

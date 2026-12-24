@@ -33,7 +33,7 @@ Window {
     PanelMotion {
         id: motion
         window: tm; target: panel; open: tm.open
-        inRole: "menuIn"; outRole: "menuOut"; scaleFrom: 1; fromFirstFrame: true
+        inRole: "menuIn"; outRole: tm.chosen ? "menuOut" : "menuDismiss"; outCurve: "ballisticUp"; scaleFrom: 1
         keyboard: ""
     }
     onVisibleChanged: if (visible) syncGlass()
@@ -61,7 +61,9 @@ Window {
         }
         function onTileMenuLeft(now) { tm.overButton = false; if (now) tm.open = false }
     }
-    function choose(action) { open = false; overButton = false; GlassLink.tileWindow(uuid, action) }
+    property bool chosen: false      // closing because a tile was chosen
+    onOpenChanged: if (open) chosen = false
+    function choose(action) { chosen = true; open = false; overButton = false; GlassLink.tileWindow(uuid, action) }
 
     readonly property var moveChoices: [
         { action: "left", tiles: [[0, 0, 0.5, 1]], name: qsTr("Left") }, { action: "right", tiles: [[0.5, 0, 0.5, 1]], name: qsTr("Right") },

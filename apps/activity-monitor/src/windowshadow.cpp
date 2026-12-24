@@ -79,7 +79,8 @@ private:
         m_active = active;
         const auto &s = active ? t::shadow_active : t::shadow_inactive;
         const int pad = int(std::ceil(3 * s.sigma + std::abs(s.y)));
-        const int c = int(std::ceil(m_radius)) + 2;
+        // arc plus the whole falloff: a narrower box blurs to a fraction of its alpha (shelfkit/src/windowshadow.cpp)
+        const int c = int(std::ceil(m_radius + 3 * s.sigma + std::abs(s.y)));
         const int inner = 2 * c + 1;
         QImage img(inner + 2 * pad, inner + 2 * pad, QImage::Format_ARGB32_Premultiplied);
         img.fill(Qt::transparent);

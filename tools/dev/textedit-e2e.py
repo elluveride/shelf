@@ -100,7 +100,7 @@ ui.check("a click opens Preview", p is not None, p)
 time.sleep(2)
 ui.check("Preview in front", "preview" in ui.active_window(), ui.active_window())
 ui.capture(f"thumbnail-markup-{mode}")
-subprocess.run(["pkill", "-x", "shelf-preview"])
+ui.quit_apps("shelf-preview")
 time.sleep(1)
 
 # dragging it onto a Finder window moves the file there

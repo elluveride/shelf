@@ -45,17 +45,19 @@ Item {
         anchors.fill: parent
         radius: tile.radius
         color: Tokens.reduceTransparency ? Tokens.ccReducedFill : Tokens.ccVeil
+        border.width: Tokens.reduceTransparency ? 0 : 1
+        border.color: Tokens.ccTileOutline
     }
-    GlassRim {   // 0.5 pt specular line along the top and bottom edges (ref: L 196 against an interior of 83)
+    GlassRim {   // bright line along the top and bottom edges with a soft glow under it
         anchors.fill: parent
         radius: tile.radius
         lightX: 0; lightY: -1
         rimWidth: Tokens.controlCenterRimWidth * 2
-        glowWidth: 1
+        glowWidth: Tokens.controlCenterRimGlowWidth
         base: 0.0
         strength: 1.0
-        glow: 0.0
-        color: Tokens.ccRim
+        glow: Tokens.controlCenterRimGlow
+        color: Tokens.ccTileRim
     }
     MouseArea { anchors.fill: parent }   // swallow clicks so the background catcher doesn't close CC
     Item { id: body; anchors.fill: parent; visible: !tile.hollow; enabled: !tile.editing }

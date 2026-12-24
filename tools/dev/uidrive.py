@@ -73,6 +73,17 @@ def kwin_js(code):
     return subprocess.run(["bash", f"{HERE}/kwin-js.sh", log, code], check=True, capture_output=True, text=True).stdout.strip()
 
 
+def quit_apps(*names):
+    """Ends the apps of THIS nested session only. Never pkill by name: the developer's own Finder or TextEdit has the same."""
+    mine = b"XDG_RUNTIME_DIR=" + os.environ["XDG_RUNTIME_DIR"].encode()
+    for d in glob.glob("/proc/[0-9]*"):
+        try:
+            if os.path.basename(os.readlink(d + "/exe")) in names and mine in open(d + "/environ", "rb").read().split(b"\0"):
+                os.kill(int(d[6:]), 15)
+        except OSError:
+            pass   # gone, or not ours to read
+
+
 def window(match, wait=10):
     """[x, y, w, h] of the window whose app id or title contains `match`, or None."""
     code = ('for (const w of workspace.windowList()) if (!w.deleted && (w.resourceClass + " " + w.caption).includes(%s)) '

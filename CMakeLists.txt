@@ -57,6 +57,7 @@ if(SHELF_BUILD_KWIN)
     add_subdirectory(decoration)
 endif()
 # Mission Control is a declarative (QML) KWin effect: no build step, just the package (IDEA.md 5.8)
+install(DIRECTORY kwin/effects/windowmotion/package/ DESTINATION ${KDE_INSTALL_DATADIR}/kwin/effects/org.shelf.windowmotion)
 install(DIRECTORY kwin/effects/missioncontrol/package/ DESTINATION ${KDE_INSTALL_DATADIR}/kwin/effects/org.shelf.missioncontrol)
 # its token object (the effect can't import ShelfKit) sits next to its QML
 install(FILES ${SHELF_GEN_DIR}/kwin/missioncontrol/MCTokens.qml

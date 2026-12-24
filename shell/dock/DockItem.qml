@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import ShelfKit
 import ShelfShell
 
@@ -166,7 +167,10 @@ Item {
         name: it.app.icon
         size: it.size
         maxSize: it.maxSize
-        opacity: it.dragging ? 0 : ma.pressed || extras.dropHover ? 0.7 : 1   // the Dock draws a ghost while dragging
+        opacity: it.dragging ? 0 : 1   // the Dock draws a ghost while dragging
+        // pressed: darkened, not see-through (macOS 27, SPEC-desktop-motion.md 7)
+        layer.enabled: ma.pressed || extras.dropHover
+        layer.effect: MultiEffect { colorizationColor: "black"; colorization: Tokens.dockPressDim }
         transform: Translate { x: it.outX * it.lift; y: it.outY * it.lift }
         SequentialAnimation {   // one hop; DockItem.nextHop() plays the next one
             id: hop

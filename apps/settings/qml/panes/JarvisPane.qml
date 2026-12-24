@@ -581,6 +581,7 @@ Column {
     PaneSheet {   // "are you sure" for Remove… and Delete All
         id: confirm
         objectName: "confirmSheet"
+        alert: true
         property var action: null
         function ask(t, m, ok, run) { title = t; message = m; acceptText = ok; action = run; open = true }
         onAccepted: { open = false; if (action) action() }

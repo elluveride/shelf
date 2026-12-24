@@ -106,7 +106,7 @@ package_shelf-kwin() {
   _install_component
   _take /usr/lib/qt6/plugins/kwin/effects/plugins/shelf-glass.so /usr/lib/qt6/plugins/kwin/effects/plugins/shelf-genie.so /usr/lib/qt6/plugins/org.kde.kdecoration3/org.shelf.decoration.so \
         /usr/share/licenses/shelf-kwin/LICENSE.springboard \
-        /usr/share/kwin/effects/org.shelf.missioncontrol /usr/share/kwin/outline/shelf
+        /usr/share/kwin/effects/org.shelf.missioncontrol /usr/share/kwin/effects/org.shelf.windowmotion /usr/share/kwin/outline/shelf
   install -Dm644 "$_src/packaging/arch/shelf/shelf-kwin-rebuild.hook" "$pkgdir/usr/share/libalpm/hooks/shelf-kwin-rebuild.hook"
 }
 

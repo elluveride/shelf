@@ -15,6 +15,7 @@ Item {
     readonly property var items: helpQuery.length ? searchResults : panelData.items
     property string helpQuery: ""
     property bool option: false      // the Option key is held: items show their `alt`
+    property bool highlight: true   // off while the chosen item blinks
     signal stepRequested(int delta)  // Up/Down in Help's search field
     readonly property var searchResults: {
         const hits = AppMenu.searchAll(helpQuery)
@@ -112,7 +113,7 @@ Item {
                 readonly property var sc: panel.splitShortcut(modelData.shortcut)
                 readonly property real tx: panel.textX(modelData) - col.x   // row coordinates
                 height: modelData.separator ? Tokens.menuSeparatorHeight : isSearch ? 30 : Tokens.menuItemHeight
-                readonly property bool hot: panel.panelData.current === index && !modelData.separator && !modelData.disabled && !isSearch
+                readonly property bool hot: panel.highlight && panel.panelData.current === index && !modelData.separator && !modelData.disabled && !isSearch
                 readonly property color ink: hot ? "white" : modelData.header ? Tokens.labelSecondary
                                              : modelData.disabled ? Tokens.labelTertiary : Tokens.labelPrimary
 

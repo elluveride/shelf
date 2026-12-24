@@ -34,17 +34,18 @@ Window {
         LayerShell.configure(cc, "shelf-cc", ["top", "bottom", "left", "right"], 0, "overlay", "exclusive")
         visible = Qt.binding(() => motion.shown)
     }
-    // opens like a popover from its menu bar button (top right): fade + slight zoom; fades out. The tiles' glass
-    // (shelf-glass) fades and zooms with them (PanelMotion -> SetSurfaceMotion).
+    // macOS 27 (SPEC-desktop-motion.md 3): the tiles arrive a touch too large, all together about their middle, and settle
+    // while they fade in; they fade out in place. Their glass follows (PanelMotion -> SetSurfaceMotion).
     PanelMotion {
         id: motion
         window: cc
         target: grid
         open: ShellState.controlCenterOpen
-        inRole: "popover"
-        scaleFrom: Tokens.popoverScaleFrom
+        inRole: Tokens.reduceMotion ? "fade" : "glassFade"
+        fadeCurve: "glassFade"; zoomCurve: "glassFade"
+        outRole: inRole; outCurve: "glassFade"
+        scaleFrom: Tokens.ccScaleFrom
         fromFirstFrame: true
-        origin: Qt.point(grid.width, 0)
         onOpenChanged: if (open) keys.forceActiveFocus(); else { CCLayout.editing = false; ControlDetails.open = "" }
     }
     onVisibleChanged: if (visible) { syncBlur(); keys.forceActiveFocus() }

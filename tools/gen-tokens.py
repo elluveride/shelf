@@ -6,7 +6,7 @@ Outputs (under --out, default build/generated):
   qml/ShelfKit/qmldir          singleton registration
   cpp/shelf_tokens.h           constexpr values for shelf-glass / shelf-decoration
   kwin/shelf-glass.conf        KConfig defaults for the KWin effect
-  kwin/kwinrc-motion           window open/close + genie settings for KWin's stock effects
+  kwin/kwinrc-motion           window open/close + genie settings for Shelf's effects
   gtk3/Shelf[-Dark]/gtk.css    GTK 3 themes
   gtk4/gtk[-dark].css          libadwaita colour overrides (shelf-app-theme puts them into ~/.config/gtk-4.0/gtk.css)
   kvantum/Shelf/Shelf.{kvconfig,svg}  Kvantum theme for third-party Qt apps (+ ShelfDark)
@@ -208,6 +208,9 @@ def gen_qml(t: dict, colors: dict) -> str:
           f"    readonly property int popoverDuration: reduceMotion ? {m['reduceMotionCrossfadeMs']} : {m['popoverMs']}",
           f"    readonly property real popoverScaleFrom: reduceMotion ? 1 : {m['popoverScaleFrom']}",
           f"    readonly property int windowOpenDuration: reduceMotion ? {m['reduceMotionCrossfadeMs']} : {m['windowOpenMs']}",
+          f"    readonly property real ccScaleFrom: reduceMotion ? 1 : {m['ccScaleFrom']}",
+          f"    readonly property real alertScaleFrom: reduceMotion ? 1 : {m['alertScaleFrom']}",
+          f"    readonly property real sheetDrop: reduceMotion ? 0 : {m['sheetDrop']}",
           f"    readonly property real windowScaleFrom: reduceMotion ? 1 : {m['windowScaleFrom']}",
           f"    readonly property int genieDuration: {m['genieMs']}",
           f"    readonly property real appearScaleFrom: reduceMotion ? 1 : {m['appearScaleFrom']}",
@@ -248,7 +251,17 @@ def gen_qml(t: dict, colors: dict) -> str:
           f"    readonly property int dismissDuration: {m['dismissMs']}",
           f"    readonly property int menuInDuration: {m['menuInMs']}",
           f"    readonly property int menuOutDuration: {m['menuOutMs']}",
+          f"    readonly property int menuDismissDuration: {m['menuDismissMs']}",
+          f"    readonly property int menuBlinkOff: {m['menuBlinkOffMs']}",
+          f"    readonly property int menuBlinkOn: {m['menuBlinkOnMs']}",
+          f"    readonly property int switcherInDuration: {m['switcherInMs']}",
+          f"    readonly property int hudInDuration: reduceMotion ? {rm} : {m['hudInMs']}",
+          f"    readonly property int sheetInDuration: reduceMotion ? 0 : {m['sheetInMs']}",
+          f"    readonly property int sheetFadeDuration: {m['sheetFadeMs']}",
+          f"    readonly property int sheetScrimDuration: {m['sheetScrimMs']}",
+          f"    readonly property int alertFadeDuration: {m['alertFadeMs']}",
           f"    readonly property int switcherOutDuration: {m['switcherOutMs']}",
+          f"    readonly property real dockPressDim: {m['dockPressDim']}",
           f"    readonly property var dockBounceLaunch: {json.dumps(m['dockBounce']['launch'])}",
           f"    readonly property var dockBounceAttention: {json.dumps(m['dockBounce']['attention'])}",
           f"    readonly property var dockBounceDownload: {json.dumps(m['dockBounce']['download'])}",
@@ -272,7 +285,7 @@ def gen_qml(t: dict, colors: dict) -> str:
           "        case \"shake\": return shakeDuration",
           "        case \"notificationClear\": return notificationClearDuration",
           *[f"        case \"{n}\": return {n}Duration" for n in
-            ["centerIn", "centerFade", "centerOut", "centerSharpen", "askContent", "askLine", *springs]],
+            ["menuDismiss", "switcherIn", "hudIn", "sheetIn", "sheetFade", "sheetScrim", "alertFade", "centerIn", "centerFade", "centerOut", "centerSharpen", "askContent", "askLine", *springs]],
           "        default: return controlDuration",
           "        }",
           "    }",
@@ -353,6 +366,7 @@ def gen_mc_qml(t: dict, colors: dict) -> str:
           f"    readonly property var curveSpring: [{', '.join(str(float(x)) for x in m['curves']['spring'])}, 1, 1]",
           f"    readonly property var curveEaseOut: [{', '.join(str(float(x)) for x in m['curves']['easeOut'])}, 1, 1]",
           f"    readonly property int springSettleMs: {m['springSettleMs']}",
+          f"    readonly property int closeSettleMs: {m['missionControlCloseMs']}",
           f"    readonly property int minSettleMs: {m['popoverMs']}"]
     L.append("}")
     return "\n".join(L) + "\n"
@@ -423,6 +437,10 @@ def gen_cpp(t: dict, colors: dict) -> str:
     L += [f"inline constexpr float glassDarkDimFrom = {cf(dim['from'])};",
           f"inline constexpr float glassDarkDimCeiling = {cf(dim['ceiling'])};",
           "inline constexpr const char *glassDarkDimSurfaces[] = {" + ", ".join(f'"{s}"' for s in dim["surfaces"]) + "};", ""]
+    cl = g["clearBlur"]
+    L += [f"inline constexpr float glassClearBlurRadius = {cf(cl['radius'])};",
+          f"inline constexpr float glassClearSaturation = {cf(cl['saturation'])};",
+          "inline constexpr const char *glassClearBlurSurfaces[] = {" + ", ".join(f'"{s}"' for s in cl["surfaces"]) + "};"]
     cb = g["centerBlur"]
     L += [f"inline constexpr float glassCenterBlurRadius = {cf(cb['radius'])};",
           f"inline constexpr float glassCenterSaturation = {cf(cb['saturation'])};",
@@ -521,18 +539,19 @@ def gen_kwin_conf(t: dict) -> str:
 
 
 def gen_kwin_motion(t: dict) -> str:
-    """kwinrc fragment for KWin's stock window-motion effects, appended to the Shelf session kwinrc (IDEA.md 4.2):
-    windows scale windowScaleFrom->1 over windowOpenMs (scale effect); minimise is Shelf's own shelf-genie (the Dock's
+    """kwinrc fragment for the window-motion effects, appended to the Shelf session kwinrc (IDEA.md 4.2): opening
+    and closing is kwin/effects/windowmotion (KWin's scale effect has one duration for both); minimise is Shelf's own shelf-genie (the Dock's
     Genie mesh over genieMs, or the Scale effect over genieScaleMs), replacing KWin's magiclamp/squash."""
     m = t["motion"]
     return "\n".join([
         f"# {HEADER}",
-        "[Plugins]", "scaleEnabled=true", "fadeEnabled=false", "shelf-genieEnabled=true", "magiclampEnabled=false",
+        "[Plugins]", "scaleEnabled=false", "org.shelf.windowmotionEnabled=true", "fadeEnabled=false", "shelf-genieEnabled=true", "magiclampEnabled=false",
         "squashEnabled=false",
         # Not macOS: KDE's bouncing launch cursor (the Dock bounces instead), dimming a parent window behind its
         # dialog (macOS sheets don't dim) and dimming the whole screen behind authentication prompts.
         "startupfeedbackEnabled=false", "dialogparentEnabled=false", "dimscreenEnabled=false", "",
-        "[Effect-scale]", f"Duration={m['windowOpenMs']}", f"InScale={m['windowScaleFrom']}", f"OutScale={m['windowCloseScale']}", "",
+        "[Effect-org.shelf.windowmotion]", f"OpenDuration={m['windowOpenMs']}", f"OpenFadeDuration={m['windowOpenFadeMs']}",
+        f"CloseDuration={m['windowCloseMs']}", f"InScale={m['windowScaleFrom']}", f"OutScale={m['windowCloseScale']}", "",
         "[Effect-shelf-genie]", "Mode=genie", f"Duration={m['genieMs']}", f"ScaleDuration={m['genieScaleMs']}",
         f"SlowMotionFactor={m['genieSlowMotion']}", f"SlotFraction={m['genieSlotFraction']}", ""])
 
