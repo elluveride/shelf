@@ -247,8 +247,8 @@ def spotlight():
     shot("spotlight-results")
     chord(21, CTRL, settle=1.2)                        # Cmd+Y
     shot("spotlight-preview")
-    ui.key(ui.ESC)
-    ui.key(ui.ESC)
+    ui.shell("CloseAll")
+    time.sleep(0.8)
 
 
 def activity():

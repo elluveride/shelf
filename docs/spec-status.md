@@ -105,7 +105,8 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Ranking by usage | done | shell/tests/tst_apps.cpp |  |
 | Cmd+C copies, Cmd+Up/Down jumps sections | done | shell/spotlight/Spotlight.qml; keys pressed as keyd sends them: tools/dev/shell-keys-e2e.py | without keyd, KWin keeps Meta+Up/Down for tiling |
 | Mic button starts dictation | partial | shell/spotlight/SearchPill.qml | wired, not tried with a microphone |
-| Definition card, file preview pane | missing | | a dictionary package |
+| File preview beside the results (Space, Cmd+Y) | done | shell/spotlight/FilePreviewPane.qml, shell/tests/tst_filepreview.cpp (read on its own thread; only the last answer is shown), tools/dev/apps-round-e2e.py | on a small screen a tall preview reaches over the Dock |
+| Definition card | missing | | the Arch repos have dictionary readers (dictd, sdcv) but no dictionary |
 
 ## 5.5 Control Center
 
@@ -169,18 +170,20 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 |---|---|---|---|
 | Finder: four views, tabs, tags, Get Info, Go to Folder, Trash, Applications | done | apps/finder/tests/tst_finder.cpp | |
 | Finder: Connect to Server (Cmd+K) | partial | apps/finder/qml/ConnectServer.qml; sheet and error page in the harness | a real server |
+| Finder: groups, sort, icon size and folder sizes per folder, tags in every view, Rename Items, New Folder with Selection, aliases, Delete Immediately, Get Summary Info, preview pane, Recent Folders | done | apps/finder/tests/tst_finder.cpp (batchRenaming: all or none, never over a file), tools/dev/apps-round-e2e.py | no Redo, Hide Sidebar, Smart Folders or Clean Up; tags have the seven colours only; changes deep inside a folder don't update its size until it is opened again |
 | Finder: spring-loaded folders, dragging tabs | done | apps/finder/qml/Browser.qml (springOver), TabBar.qml; dragged in the harness | |
 | Settings panes | partial | apps/settings/qml/Panes.js:4; own name and picture in Users (apps/settings/tests/tst_users.cpp), Software Update runs shelf-update when KWin or Qt is among the updates (tools/tests/test_shelf_update.py) | adding users and passwords need a polkit flow; Startup Disk only shows |
 | Settings: x-shelf-settings:// links, search of every label | done | tools/gen-settings-index.py, tools/tests/spotlight-actions.test.mjs | |
 | Quick Look | done | apps/quicklook/tests/tst_quicklook.cpp; Space and Cmd+Y in the Open/Save panels: tools/dev/panel-quicklook-e2e.py; Word, Excel and PowerPoint as text, tables and slides, read by a process of its own with limits on memory, time and size (apps/quicklook/src/officereader.h, tools/dev/quicklook-office-e2e.py) | Office pictures, charts, page layout and the old .doc/.xls/.ppt aren't shown |
-| Preview | partial | rotate, crop, resize, export, markup, Save, undo; PDF passwords, page order / delete / rotate through qpdf, forms (apps/preview/tests/pdf_test.cpp, pdfwindow_test.cpp, tools/dev/preview-e2e.py); signatures drawn, kept privately, placed (tools/dev/signature-e2e.py); only the pages in sight are drawn: 500 pages open in 0.13 s and 30 MB, were 18 s and 3.7 GB (apps/preview/tests/bigpdf_test.cpp) | the first search in 500 pages takes about a second; multi-select lists, scripts and push buttons in forms |
+| Preview | partial | rotate, crop, resize, export, markup, Save, undo; PDF passwords, page order / delete / rotate through qpdf, forms (apps/preview/tests/pdf_test.cpp, pdfwindow_test.cpp, tools/dev/preview-e2e.py); signatures drawn, kept privately, placed (tools/dev/signature-e2e.py); only the pages in sight are drawn: 500 pages open in 0.13 s and 30 MB, were 18 s and 3.7 GB; pages ahead are drawn and words looked for on a thread of their own (src/pdfworker.h): a page turn takes 5 ms, results come in while one reads; printing with the shared print sheet (apps/preview/tests/bigpdf_test.cpp, pdf_test.cpp `printing`) | nothing printed on a real printer yet; multi-select lists, scripts and push buttons in forms |
 | Open / Save panels | done | portal/tests/tst_portal.cpp | |
 | Terminal | done | konsolepart instead of libvterm (dropped: no gain); tabs, split panes, profiles with settings (apps/terminal/tests/tst_terminal.cpp, tools/dev/terminal-e2e.py) | Cmd+D needs KWin's Peek at Desktop off Meta+D (`shelf-firstrun` prints the command). A system default can't do it: tried with /etc/xdg-style kglobalshortcutsrc, KWin ignores it and writes Meta+D into the user's file |
-| Activity Monitor | partial | apps/activity-monitor | GPU history and energy have no data source |
+| Activity Monitor | partial | apps/activity-monitor; GPU History shows the graphics memory in use, asked from nouveau (src/gpumemory.h) | nouveau tells neither how busy the GPU is nor what a process uses; energy has no data source |
 | App Store | partial | Flathub works; apps/appstore/src/packagekitbackend.cpp:15 | PackageKit (owner) |
-| TextEdit | done | apps/textedit (tests/tst_document.cpp: the file safety, tst_window.cpp, tools/dev/textedit-e2e.py); default for text through session/xdg/mimeapps.list, below the user's own choice | rich text without pictures and tables (such a file is never saved over by itself); windows, no tabs; no printing, no spelling |
+| TextEdit | done | apps/textedit (tests/tst_document.cpp: the file safety, tst_window.cpp, tools/dev/textedit-e2e.py); default for text through session/xdg/mimeapps.list, below the user's own choice | rich text without tables (such a file is never saved over by itself); pictures are kept byte for byte, kinds that can't be drawn (WMF) too; tabs and a print sheet with PDF (apps/common/widgets/doctabs.h, printsheet.h), not tried with a real printer; no spelling |
 | Archive Utility | done | apps/archive-utility (tests/tst_archive.cpp, tools/dev/archive-e2e.py); Finder's double-click and Compress run it | locked 7z and rar need the package 7zip; rar not tried |
-| Calculator | done (Basic, 1.1) | apps/calculator/tests/tst_calcengine.cpp | |
+| Calculator | done (Basic, 1.1) | apps/calculator/tests/tst_calcengine.cpp; the sidebar button shows earlier calculations | Scientific and Programmer are greyed out |
+| Menus of the apps without a menu bar of their own | done | shell/menubar/Menus.js `own`: only what the app does, each chord held against its source (tools/tests/menus.test.mjs) | |
 
 ## 7 Jarvis
 
