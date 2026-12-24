@@ -1,11 +1,11 @@
 #include "surfacememory.h"
+#include "glcontexts.h"
 
 #include <QFile>
 #include <QQuickWindow>
 
 #include <algorithm>
 #include <chrono>
-#include <utility>
 
 #include <malloc.h>
 #include <sys/mman.h>
@@ -13,8 +13,6 @@
 namespace {
 constexpr int kTrimMs = 3'000;
 constexpr qint64 kQuietMs = 500;        // no frame for this long: nothing is animating
-constexpr const char *kGlThread = "mesa_glthread";
-bool s_glThreadSet = false;
 
 qint64 nowMs()
 {
@@ -28,10 +26,7 @@ void SurfaceMemory::configureProcess()
     mallopt(M_MMAP_THRESHOLD, 256 * 1024);   // fixed: glibc otherwise raises it to 32 MB after the first 4K wallpaper
     mallopt(M_TRIM_THRESHOLD, 1024 * 1024);
     mallopt(M_ARENA_MAX, 2);                 // one more for the ~10 render/driver threads, not one each
-    if (!qEnvironmentVariableIsSet(kGlThread)) {
-        qputenv(kGlThread, "false");
-        s_glThreadSet = true;                // for this process only, see onFrame()
-    }
+    GlContexts::silenceDecorationWarning();
 }
 
 int SurfaceMemory::goneMs()
@@ -64,11 +59,6 @@ void SurfaceMemory::watch(QQuickWindow *w)
         connect(w, &QWindow::visibleChanged, t, [t](bool visible) { visible ? t->stop() : t->start(); });
     }
     connect(w, &QQuickWindow::frameSwapped, this, [this] { m_lastFrame.store(nowMs(), std::memory_order_relaxed); }, Qt::DirectConnection);
-    if (s_glThreadSet)   // once Mesa has read it: the apps the shell starts must not inherit it
-        connect(w, &QQuickWindow::frameSwapped, this, [] {
-            if (std::exchange(s_glThreadSet, false))
-                qunsetenv(kGlThread);
-        }, Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
     connect(w, &QObject::destroyed, this, [this, w] {
         m_surfaces.remove(w);
         trimSoon();

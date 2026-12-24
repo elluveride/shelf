@@ -202,12 +202,12 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Glass quality levels, auto | done | kwin/effects/glass/glass.cpp:829 and `Quality=auto` | |
 | Packages, rebuild hook, install.sh, VM harness | done | packaging/arch/shelf/PKGBUILD, tools/vm/ | |
 | shelf-firstrun writes settings | dropped | only reports; the Setup Assistant asks instead | |
-| Shell idle RAM 250 MB | partial | Nested, two 1080p outputs (tools/dev/shell-perf.sh): fresh 370 -> 289 -> 260 MB RSS (private 119, PSS 150); after every panel was used and 12 min rest 608 -> 368 -> 351 (private 189, PSS 226). Not yet measured live | See "Shell memory: what to measure" |
+| Shell idle RAM 250 MB | partial | Like the owner's desk (tools/dev/shell-perf.sh, PERF_REAL=1): a few minutes after login 365 -> 282 MB RSS, after a rest 354 -> 290 (his r355 measured live: 370 and 358) | Not yet measured live with this build. See "Shell memory" |
 | Overlay compare tool (50% over the live surface) | partial | tools/dev/compare.py compares images side by side | |
 
 ## What is left, most valuable first
 
-1. Shell memory (11): 260 MB RSS fresh against 250. The owner decides on the metric (below); measure it live after the next install.
+1. Shell memory (11): measure it live after the next install (below: how). The owner decides on the metric, and whether to try Vulkan.
 2. The last step of uninstalling from the Apps view (5.7): the owner decides how packages are removed.
 3. The KWallet prompt, the last KDE window (M4): the owner decides on installing kwallet-pam (docs/m4-no-kde-ui.md).
 4. Jarvis: wake word, if the owner wants it (docs/wake-word.md).
@@ -223,16 +223,50 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 - Decisions: CI (its "no Apple assets" step contradicts the tracked asset folders, and rebuilds on each Plasma release
   cost Actions minutes); PackageKit for uninstalling system packages; a dictionary package for Spotlight definitions.
 
-## Shell memory: what to measure (proposal, the owner decides)
+## Shell memory: what to measure, and what costs it
 
-RSS counts every shared page in full: of the 260 MB, about 140 are library code and font files that the other Qt apps
-and KWin have in memory anyway. Closing the shell would not give them back. The 119 MB that are its own are mostly
-outside Shelf's code: Mesa's OpenGL contexts and shaders (one context per window), each render thread's copy of the font
-tables, and Qt's QML objects. What Shelf itself wasted is gone: the wallpaper stayed in main memory after it was on the
-GPU (9 MB for 1080p, about 32 for a 4K display) and Dock icons were held twice.
+MB, two 1080p outputs, the owner's settings, widgets and wallpaper, one shell at a time, same command for both builds:
 
-Proposal: keep 250 MB, but as **PSS** (shared pages split among the programs using them), after use instead of fresh.
-Today: 150 fresh, 226 after use. `private_dirty` (119 / 189) is the stricter reading: what closing the shell would free.
+| State | RSS | PSS | private dirty |
+|---|---|---|---|
+| fresh, nothing opened | 290 -> 243 | 168 -> 133 | 132 -> 107 |
+| apps running, six panels used (minutes after a login) | 365 -> 282 | 217 -> 166 | 187 -> 143 |
+| the same 11 min later | 307 -> 257 | 172 -> 145 | 146 -> 118 |
+| every panel opened once, all still kept | 575 -> 378 | 375 -> 266 | 334 -> 236 |
+| the same 12 min later | 354 -> 290 | 214 -> 184 | 181 -> 148 |
+
+The installed r355 on the real desktop: 370 / 235 / 189 two minutes after login, 358 / 210 / 178 three hours later. The
+harness said 260 because it only measured a desktop nobody had touched: a panel that was opened stays ready for ten
+minutes with its render thread, OpenGL context, shaders and fonts. The real wallpaper, icons and settings add about 20.
+`PERF_REAL=1 tools/dev/shell-perf.sh <prefix> <out> desk` is the comparable run; `tools/dev/smaps-diff.py` compares its
+snapshots with /proc/<pid>/smaps of the installed shell.
+
+What took it (heap profile, every panel open: 282 MB) and what was done:
+
+- **Font faces, 90.** Every render thread opens the SF Pro faces it draws, and FreeType copied 36,000 glyph names into each:
+  1.7 MB per face, 50 faces. shell/backend/sharedfonts.cpp opens fonts instead: one mapping for all threads, no names,
+  0.7 MB. tst_sharedfonts compares every glyph's outline with FreeType's own.
+- **OpenGL contexts, 106.** Qt Wayland makes a second context per window for title bars Shelf doesn't have (1.5 MB each),
+  and Mesa's helper threads came back for every panel opened after the first frame, because the variable that turns them
+  off was removed too early. shell/backend/glcontexts.cpp refuses the first and turns off the others per context.
+- Not worth more code: Dock icons kept in main memory (about 4), the cache of decoded icons (at most 16).
+
+Speed, medians of 3 alternating runs: first opening of the 18 panels 738 -> 618 ms in total, later openings 120 -> 118;
+CPU per animation frame 1.4-2.1 ms before and after, p95 frame time 17 ms at the harness's 60 Hz.
+
+Growth: 50 rounds of all 18 panels stay level while panels are kept (212 -> 220 MB heap, partly the 50 notifications).
+**Left: a leak in Mesa** (zink on NVK, 26.3.1). A context that is destroyed while another one draws text and pictures
+too leaves 0.15-0.2 MB behind, in shader programs; Shelf destroys one when a rare panel has been closed for a minute or an
+everyday one for ten. Same amount before this work. Not from Shelf's code: tools/dev/gl-context-leak.cpp shows it with plain Qt, and with Vulkan the growth is a tenth.
+Tried without effect: ZINK_DEBUG=noshobj, noopt, nobgc, nopc and noreorder, ZINK_DESCRIPTORS=lazy, no shader caches,
+glFinish before destroying, different shader source per context.
+
+**Vulkan instead of OpenGL** (`QSG_RHI_BACKEND=vulkan`, no code needed) would take another 65-75 MB off: 206 RSS in the
+second row, 190 in the third. Not switched on: every opening takes 10-15 ms longer and the first one of a panel twice as
+long, and it was only tried in the nested session.
+
+RSS counts shared pages in full: about 130 of the 243 fresh are library code and fonts that KWin and the other Qt apps have
+in memory anyway. Proposal, the owner decides: keep 250 MB, as **PSS**, after use.
 
 ## First launch, empty, error and offline states
 
