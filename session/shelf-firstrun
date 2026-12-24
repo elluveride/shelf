@@ -32,6 +32,7 @@ SHELF_KWIN = {
     ("Plugins", "blurEnabled"): "false",
     ("org.kde.kdecoration2", "library"): "org.shelf.decoration",
     ("Plugins", "org.shelf.missioncontrolEnabled"): "true",
+    ("Plugins", "scaleEnabled"): "false",   # it would run on top of org.shelf.windowmotion
 }
 
 

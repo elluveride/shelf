@@ -155,7 +155,12 @@ ui.check("reduced motion, closed: nothing left", differs(empty, shot("wm-after")
 # the way back: Shelf's effect off, KWin's on, without a new login
 for k, v in (("scaleEnabled", "true"), (f"{EFFECT}Enabled", "false")):
     subprocess.run(["kwriteconfig6", "--file", KWINRC, "--group", "Plugins", "--key", k, v], check=True)
-bus.get_object("org.kde.KWin", "/KWin", introspect=False).reconfigure(dbus_interface="org.kde.KWin")
-time.sleep(1.5)
+effects.unloadEffect(EFFECT)   # KWin reads [Plugins] at its start only; a running one is told over D-Bus
+effects.loadEffect("scale")
+time.sleep(0.5)
 ui.check("switched back to KWin's effect while it runs", "scale" in loaded() and EFFECT not in loaded(), [e for e in loaded() if "scale" in e or "motion" in e])
+w = Window(); time.sleep(1)
+ui.check("a window opens with KWin's effect", differs(empty, shot("wm-scale")) > 1000)
+w.end(); time.sleep(0.8)
+ui.check("and closes: nothing left", differs(empty, shot("wm-after")) == 0)
 ui.finish()
