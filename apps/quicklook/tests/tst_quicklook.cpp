@@ -418,6 +418,27 @@ private Q_SLOTS:
         // broken off in the middle of a table: what is there, properly closed
         zip(p, {{"word/document.xml", W + "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>half</w:t>"}});
         QVERIFY(office(p).value(u"html").toString().contains(u"half</td></tr></table>"_s));
+        // small files that would be laid out for minutes: a row of a million cells, wide cells, a look for every letter, a
+        // line without an end. The table's grid and the pieces of text stay few
+        const auto html = [&] { return office(p).value(u"html").toString(); };
+        zip(p, {{"word/document.xml", W + "<w:tbl><w:tr>" + QByteArray("<w:tc></w:tc>").repeated(1000000) + "</w:tr></w:tbl>" + WE}});
+        QVERIFY(QFileInfo(p).size() < 200000);
+        QCOMPARE(html().count(u"<td"_s), 63);
+        zip(p, {{"word/document.xml", W + "<w:tbl>" + QByteArray("<w:tr>" + QByteArray("<w:tc><w:tcPr><w:gridSpan w:val=\"100\"/></w:tcPr></w:tc>").repeated(63) + "</w:tr>").repeated(5000) + "</w:tbl>" + WE}});
+        QVERIFY(html().count(u"<tr>"_s) < 400);
+        const QByteArray bold = "<w:r><w:rPr><w:b/></w:rPr><w:t>a</w:t></w:r>";
+        zip(p, {{"word/document.xml", W + "<w:p>" + QByteArray(bold + "<w:r><w:t>b</w:t></w:r>").repeated(150000) + "</w:p>" + WE}});
+        QVERIFY(html().count(u"<b>"_s) < 25000);
+        zip(p, {{"word/document.xml", W + "<w:p>" + bold.repeated(25000) + "</w:p>" + WE}});
+        QCOMPARE(html(), u"<p><b>"_s + QString(10000, u'a') + u"</b></p>\n<p><b>"_s + QString(10000, u'a') + u"</b></p>\n<p><b>"_s + QString(5000, u'a') + u"</b></p>\n"_s);
+        // one long string in every cell of every sheet
+        const QString same = m_dir.filePath(u"same.xlsx"_s);
+        zip(same, {{"xl/workbook.xml", "<workbook" + R + "><sheets>" + QByteArray("<sheet name=\"a\" r:id=\"r0\"/>").repeated(8) + "</sheets></workbook>"},
+                   {"xl/_rels/workbook.xml.rels", rels({"s.xml"})},
+                   {"xl/s.xml", "<worksheet>" + QByteArray("<row>" + QByteArray("<c t=\"s\"><v>0</v></c>").repeated(60) + "</row>").repeated(500) + "</worksheet>"},
+                   {"xl/sharedStrings.xml", "<sst><si><t>" + QByteArray(500, 'W') + "</t></si></sst>"}});
+        QVERIFY(Office::read(same).size() < 4'000'000);
+        QVERIFY(office(same).value(u"sheets").toArray().at(7).toObject().value(u"truncated").toBool());
         // a cell a billion rows down and columns to the right
         const QString x = m_dir.filePath(u"bad.xlsx"_s);
         zip(x, {{"xl/workbook.xml", "<workbook" + R + "><sheets><sheet name=\"a\" r:id=\"r0\"/><sheet name=\"b\" r:id=\"r9\"/></sheets></workbook>"},

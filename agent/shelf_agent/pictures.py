@@ -16,6 +16,7 @@ HELPER = "shelf-jarvis"
 TIMEOUT = 20               # seconds for one picture
 MAX_FILE = 200_000_000
 MAX_PICTURE = 3_700_000    # bytes; base64 makes it 4.9 MB, the Messages API's limit is 5
+MAX_MEMORY = 3 << 30      # of the helper's address space
 MAX_PICTURES = 8           # per question
 
 
@@ -37,7 +38,10 @@ def load(path: Path) -> dict | None:
     try:
         if exe is None or path.stat().st_size > MAX_FILE:
             return None
-        p = subprocess.run([exe, "--picture", str(path)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        # decoders for unusual kinds have bugs of their own: bounded memory as well as time (prlimit, not preexec_fn: this
+        # runs in a thread of the daemon)
+        p = subprocess.run(["prlimit", f"--as={MAX_MEMORY}", "--core=0", "--", exe, "--picture", str(path)],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                            stderr=subprocess.DEVNULL, timeout=TIMEOUT, check=False)
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -46,6 +50,12 @@ def load(path: Path) -> dict | None:
     if p.returncode != 0 or not kind or len(data) > MAX_PICTURE:
         return None
     return {"type": "image", "source": {"type": "base64", "media_type": kind, "data": base64.b64encode(data).decode()}}
+
+
+def of(messages: list) -> list:
+    """The picture blocks in these messages."""
+    return [b for m in messages if isinstance(m["content"], list) for b in m["content"]
+            if isinstance(b, dict) and b.get("type") == "image"]
 
 
 def without(messages: list) -> list:

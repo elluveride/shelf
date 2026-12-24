@@ -871,8 +871,10 @@ class Engine:
             said["round"] = False
 
         # A turn that shows the front window leaves no transcript in ~/.claude, so it can't be resumed either: it and the
-        # next one bring the earlier exchange along as text.
-        keep = not conv.window
+        # next one bring the earlier exchange along as text. The same with attached pictures ("It isn't kept"): as long as
+        # this conversation still has them in memory, they go along again, and the CLI writes nothing down.
+        shown = pictures.of(conv.messages[:-1])
+        keep = not conv.window and not pictures.of(conv.messages)
 
         def on_session(sid):
             if keep and sid != conv.claude_session:
@@ -888,7 +890,7 @@ class Engine:
         model = self._claude_model(settings)
         if not keep:
             conv.claude_session = ""
-        content = ([] if conv.claude_session else _recap(conv._without_window()[:-1])) + list(user)
+        content = ([] if conv.claude_session else _recap(conv._without_window()[:-1]) + shown) + list(user)
         waiting = set()
 
         def on_wait(t):

@@ -22,6 +22,7 @@
 #include <memory>
 #include <new>
 #include <sys/resource.h>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -153,15 +154,34 @@ public:
     {
         m_chars += s.size();
         if (m_chars > m_limits.text) { full = true; return false; }
-        const char *tags[] = {bold ? "b" : nullptr, italic ? "i" : nullptr, underline ? "u" : nullptr, strike ? "s" : nullptr};
-        for (const char *t : tags) if (t) m_paragraph += u'<' + QLatin1StringView(t) + u'>';
-        m_paragraph += s.toHtmlEscaped().replace(u'\n', u"<br/>"_s).replace(u'\t', u"&nbsp;&nbsp;&nbsp;&nbsp;"_s);
-        for (int i = 3; i >= 0; --i) if (tags[i]) m_paragraph += u"</"_s + QLatin1StringView(tags[i]) + u'>';
+        // Tags only where the look changes, and each change counts as text: Word splits a line into many runs, and laying
+        // out hundreds of thousands of pieces would hold up Quick Look itself for half a minute.
+        if (const int look = bold | italic << 1 | underline << 2 | strike << 3; look != m_look) {
+            setLook(look);
+            m_chars += 10;
+        }
+        for (qsizetype at = 0; at < s.size();) {
+            // one endless line takes many times longer to lay out than the same text in pieces
+            if (m_length >= kLine && !m_cells) {
+                const int now = m_look;
+                setLook(0);
+                out += u"<p>"_s + std::exchange(m_paragraph, {}) + u"</p>\n"_s;
+                setLook(now);
+                m_length = 0;
+                if (++m_blocks > m_limits.blocks) { full = true; return false; }
+            }
+            const QString piece = s.mid(at, m_cells ? s.size() : kLine - m_length);
+            m_paragraph += piece.toHtmlEscaped().replace(u'\n', u"<br/>"_s).replace(u'\t', u"&nbsp;&nbsp;&nbsp;&nbsp;"_s);
+            m_length += int(piece.size());
+            at += piece.size();
+        }
         return true;
     }
     // tag: "p", "h1".."h4", "title", "li"
     void endParagraph(QString tag, int indent = 0)
     {
+        setLook(0);
+        m_length = 0;
         if (++m_blocks > m_limits.blocks) full = true;
         if (tag == u"li") {
             m_paragraph = QString(4 * std::clamp(indent, 0, 8), QChar(0xa0)) + u"•&nbsp;&nbsp;"_s + m_paragraph;
@@ -179,14 +199,21 @@ public:
         if (++m_tables == 1) out += u"<table border=\"1\" cellspacing=\"0\" cellpadding=\"5\" style=\"border-collapse: collapse\">\n"_s;
     }
     void endTable() { if (m_tables > 0 && --m_tables == 0) out += u"</table><p></p>\n"_s; }
-    void beginRow() { if (m_tables == 1) out += u"<tr>"_s; }
+    void beginRow() { if (m_tables == 1) { out += u"<tr>"_s; m_columns = 0; } }
     void endRow() { if (m_tables == 1) out += u"</tr>\n"_s; if (++m_blocks > m_limits.blocks) full = true; }
     void beginCell() { if (++m_cells == 1) { m_cell.clear(); m_span = 1; } }   // a table in a cell: its text stays in that cell
-    void span(int n) { if (m_cells == 1) m_span = std::clamp(n, 1, 100); }
+    void span(int n) { if (m_cells == 1) m_span = std::clamp(n, 1, kColumns); }
     void endCell()
     {
-        if (m_cells > 0 && --m_cells == 0)
+        if (m_cells > 0 && --m_cells == 0) {
+            // no wider than Word makes them; the table's grid is what costs time, however little is in it
+            m_span = std::min(m_span, kColumns - m_columns);
+            m_total += std::max(1, m_span);
+            if (m_total > m_limits.cells) full = true;
+            if (m_span < 1) return;
+            m_columns += m_span;
             out += (m_span > 1 ? u"<td colspan=\"%1\">"_s.arg(m_span) : u"<td>"_s) + (m_cell.isEmpty() ? u"&nbsp;"_s : m_cell) + u"</td>"_s;
+        }
     }
     // after a limit or broken XML: what is open gets closed
     void close()
@@ -197,8 +224,17 @@ public:
     }
 
 private:
+    void setLook(int look)
+    {
+        static constexpr const char *tags[] = {"b", "i", "u", "s"};
+        for (int i = 3; i >= 0; --i) if (m_look >> i & 1) m_paragraph += u"</"_s + QLatin1StringView(tags[i]) + u'>';
+        for (int i = 0; i < 4; ++i) if (look >> i & 1) m_paragraph += u'<' + QLatin1StringView(tags[i]) + u'>';
+        m_look = look;
+    }
+    static constexpr int kColumns = 63, kLine = 10000;
     const Limits &m_limits;
     QString m_paragraph, m_cell;
+    int m_look = 0, m_length = 0, m_columns = 0, m_total = 0;
     qint64 m_chars = 0;
     int m_blocks = 0, m_tables = 0, m_cells = 0, m_span = 1;
 };
@@ -460,10 +496,13 @@ QJsonObject readSheets(Package &zip, const Limits &limits)
     for (int i = 0; i < all.size(); ++i) {
         QJsonArray rows, numbers;
         for (const auto &cells : std::as_const(all.at(i).rows)) {
+            if (chars > 4 * limits.text) { all[i].cut = true; break; }   // one long string can stand in every cell
             QJsonArray row, right;
             for (int c = 0; c < cells.size(); ++c) {
                 const Cell &cell = cells.at(c);
-                row.append(cell.shared >= 0 ? shared.value(cell.shared) : cell.text);
+                const QString text = cell.shared >= 0 ? shared.value(cell.shared) : cell.text;
+                if (cell.shared >= 0) chars += text.size();
+                row.append(text);
                 if (cell.number) right.append(c);
             }
             rows.append(row);

@@ -18,6 +18,7 @@ struct Limits {
     qint64 unpacked = 256 << 20;       // bytes unpacked over the whole reading
     qint64 text = 400000;              // characters shown
     int blocks = 6000;                 // paragraphs and table rows
+    int cells = 12000;                 // of tables, a wide one counted by the columns it spans
     int sheets = 30, rows = 500, columns = 60, cellText = 500;
     int slides = 200;
 };

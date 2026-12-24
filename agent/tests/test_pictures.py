@@ -72,6 +72,22 @@ class PictureTest(unittest.TestCase):
             run(eng.ask(cid, "What colour?"))
             self.assertEqual(len(images(api.requests[1]["body"]["messages"])), 1)
 
+    def test_claude_account_keeps_no_copy(self):
+        """Claude Code writes its sessions to ~/.claude, pictures included: not these. Follow-ups bring them along again."""
+        shot = base64.b64encode(SMALL).decode()
+        with FakeClaude([{"text": "Hello."}, {"text": "A cat."}, {"text": "Black."}]) as fc:
+            eng, _, ex, _ = make_engine(None, claude=fc)
+            cid = run(eng.ask("", "Hi"))
+            run(eng.ask(cid, "What is this?", files=[str(self.picture(ex))]))
+            run(eng.ask(cid, "What colour?"))
+            for r in fc.requests[1:]:
+                self.assertIn("--no-session-persistence", r["argv"])
+                self.assertNotIn("--resume", r["argv"])
+                self.assertEqual(len(images(r["body"]["messages"])), 1)
+            self.assertIn("A cat.", json.dumps(fc.requests[2]["body"]["messages"]))
+            kept = [p for p in fc.home.rglob("*") if p.is_file() and shot in p.read_text(errors="replace")]
+            self.assertEqual(kept, [])
+
     def test_when_it_cannot_be_read(self):
         for body in ("exit 1", "echo not a picture", "head -c 4000000 /dev/zero"):
             self.helper(body)
