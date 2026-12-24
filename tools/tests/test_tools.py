@@ -54,7 +54,8 @@ class GenTokens(unittest.TestCase):
                 self.assertTrue((out / rel).stat().st_size > 50, rel)
             qml = (out / "qml/ShelfKit/Tokens.qml").read_text()
             self.assertIn('"#d9000000"', qml)              # label.primary light = black @ .85
-            self.assertIn("0.35 + 0.55 * glassOpacity", qml)
+            g = json.loads((REPO / "design/tokens.json").read_text())["glass"]
+            self.assertIn(f"{g['tintAlphaBase']} + {g['tintAlphaRange']} * glassOpacity", qml)
             radius = json.loads((REPO / "design" / "tokens.json").read_text(encoding="utf-8"))["shape"]["windowRadius"]
             self.assertIn(f"readonly property real windowRadius: {radius}", qml)
             self.assertIn(f"WindowRadius={radius}", (out / "kwin/shelf-glass.conf").read_text())
