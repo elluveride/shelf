@@ -7,11 +7,12 @@ import ShelfCalculator
 // button and the mode button in the top band, then the 4 x 5 keypad of round keys. Fixed size, like macOS.
 Window {
     id: win
-    width: Tokens.calculatorWindowWidth + side
+    width: Tokens.calculatorWindowWidth
     property bool historyShown: false
     readonly property real side: historyShown ? Tokens.calculatorHistoryWidth : 0
     height: Tokens.calculatorWindowHeight
-    minimumWidth: width; maximumWidth: width
+    minimumWidth: Tokens.calculatorWindowWidth + side; maximumWidth: minimumWidth
+    onSideChanged: Qt.callLater(() => { win.width = win.minimumWidth })   // once both limits have moved
     minimumHeight: height; maximumHeight: height
     flags: Qt.Window | Qt.FramelessWindowHint
     color: "transparent"

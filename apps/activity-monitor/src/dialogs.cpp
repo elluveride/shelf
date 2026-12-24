@@ -238,6 +238,7 @@ GpuHistoryWindow::GpuHistoryWindow(Sampler *sampler, QWidget *parent)
     setPalette(Theme::instance()->palette());
     setAutoFillBackground(true);
     auto *col = new QVBoxLayout(this);
+    col->setContentsMargins(0, 0, 0, qRound(m::cellPadding));   // the panel's top line is the title bar's
     m_panel = new SummaryPanel(this);
     col->addWidget(m_panel);
     m_note = new QLabel(this);

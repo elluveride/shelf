@@ -28,6 +28,8 @@ ListView {
     SmoothWheel { flick: grid }
 
     property var lines: []
+    property int revision: 0                    // an item changed in place (a tag, its size): the lines stay equal, the cells must not
+    readonly property real headHeight: Tokens.finderGroupHeader + Tokens.finderIconLabelGap
     model: lines
     function layOut() {
         const at = contentY, out = []
@@ -36,6 +38,7 @@ ListView {
             for (let i = 0; i < g.count; i += cols) out.push({ title: "", first: g.first + i, count: Math.min(cols, g.count - i) })
         }
         lines = out
+        ++revision
         contentY = Math.min(at, Math.max(originY, contentHeight + originY - height))
     }
     onColsChanged: Qt.callLater(layOut)
@@ -59,7 +62,7 @@ ListView {
         id: line
         required property var modelData
         width: grid.width
-        height: modelData.count ? grid.cellHeight : header.height
+        height: modelData.count ? grid.cellHeight : grid.headHeight
         function cellAt(i) { return row.itemAt(i) }
         GroupHeader { id: header; visible: !line.modelData.count; width: parent.width; title: line.modelData.title }
         Repeater {
@@ -67,7 +70,7 @@ ListView {
             model: line.modelData.count
             Loader {
                 required property int index
-                readonly property var entry: grid.folder.get(line.modelData.first + index)
+                readonly property var entry: grid.revision < 0 ? ({}) : grid.folder.get(line.modelData.first + index)
                 readonly property Item icon: item ? item.icon : null
                 x: grid.side + index * grid.cellWidth
                 active: !!entry.url
@@ -121,7 +124,7 @@ ListView {
             const c0 = Math.max(0, Math.floor((x0 - grid.side) / grid.cellWidth)), c1 = Math.floor((x1 - grid.side) / grid.cellWidth)
             let top = grid.originY
             for (const l of grid.lines) {
-                const h = l.count ? grid.cellHeight : Tokens.finderGroupHeader
+                const h = l.count ? grid.cellHeight : grid.headHeight
                 if (l.count && top < y1 && top + h > y0)
                     for (let c = c0; c <= c1 && c < l.count; ++c) s[grid.folder.urlAt(l.first + c)] = true
                 top += h

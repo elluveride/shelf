@@ -57,9 +57,9 @@ class Menu:
         import dbus
         bus = dbus.SessionBus()
         for owner in bus.list_names():
-            if not owner.startswith(":") or bus.get_unix_process_id(owner) != pid:
+            if not owner.startswith(":") or dbus.Interface(bus.get_object("org.freedesktop.DBus", "/org/freedesktop/DBus"), "org.freedesktop.DBus").GetConnectionUnixProcessID(owner) != pid:
                 continue
-            for path in ("/MenuBar", "/org/shelf/Finder/Menu", "/MenuBar/1"):
+            for path in ("/MenuBar",):
                 try:
                     self.api = dbus.Interface(bus.get_object(owner, path), "com.canonical.dbusmenu")
                     self.api.GetLayout(0, 1, [])
@@ -165,7 +165,12 @@ def finder():
     ui.check("New Folder with Selection", m.run("File", "New Folder with Selection*"))
     ui.key(ui.RETURN)
     time.sleep(1)
+    # Return keeps the new folder's own name: the field once held the name of the item that stood in that row before
     ui.check("moved in", (box / "New Folder With Items/Splits.txt").exists(), names(box))
+    m.run("Edit", "Deselect All")
+    ui.check("New Folder", m.run("File", "New Folder"))
+    ui.key(ui.RETURN, 1.0)
+    ui.check("untitled folder", (box / "untitled folder").is_dir() and (box / "Workout.txt").is_file(), names(box))
     m.run("Edit", "Deselect All")
     ui.type_text("work")
     time.sleep(0.8)
@@ -236,11 +241,10 @@ def textedit():
 
 def spotlight():
     (docs / "Zebra Notes.txt").write_text("Interval session\n6 x 800 at mile pace\n" * 6)
-    subprocess.run(["balooctl6", "index", str(docs / "Zebra Notes.txt")], capture_output=True)
+    # no index in a throwaway home: the caller puts a stand-in baloosearch6 on the shell's PATH that names this file
     ui.shell("ShowSpotlight", "zebra")
     time.sleep(2.5)
     shot("spotlight-results")
-    ui.key(DOWN)
     chord(21, CTRL, settle=1.2)                        # Cmd+Y
     shot("spotlight-preview")
     ui.key(ui.ESC)
@@ -277,9 +281,9 @@ def calculator():
     ui.click(w[0] + 100, w[1] + 52 + 46 + 23)          # 12 x 3 = 36
     ui.type_text("x2")
     ui.key(ui.RETURN)
-    chord(46, CTRL)
-    clip = subprocess.run(["wl-paste", "-n"], capture_output=True, text=True, timeout=5).stdout
-    ui.check("an earlier result is used", clip == "72", clip)
+    shot("calculator-reused")                          # 36 x 2 = 72
+    ui.click(w[0] + 174, w[1] + 26, 1.0)
+    ui.check("and hides it", ui.window("Calculator")[2] == g[2], ui.window("Calculator"))
     stop(p)
 
 

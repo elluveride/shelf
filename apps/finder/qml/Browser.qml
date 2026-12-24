@@ -176,7 +176,7 @@ Item {
 
     // ---- items
     function entryFor(url) {
-        const r = activeModel.indexOfUrl(url)
+        const r = activeModel ? activeModel.indexOfUrl(url) : -1   // columns have none for a moment while they change
         return r >= 0 ? activeModel.get(r) : null
     }
     function openEntry(e) {
