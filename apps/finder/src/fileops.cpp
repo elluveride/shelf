@@ -64,9 +64,44 @@ static bool present(const QString &path)   // a dangling link is a file too
     return fi.exists() || fi.isSymLink();
 }
 
-// out of the Trash (any volume's: <trash>/files/x + <trash>/info/x.trashinfo) to where it was, never over something else
+// Where the item came from that is in the Trash as `trashed` (<trash>/files/x), as its x.trashinfo has it; "" = unknown
+static QString trashedFrom(const QString &trashed)
+{
+    const QFileInfo item(trashed);
+    const QString trash = QFileInfo(item.absolutePath()).absolutePath();
+    QFile info(trash + QStringLiteral("/info/") + item.fileName() + QStringLiteral(".trashinfo"));
+    if (!info.open(QIODevice::ReadOnly))
+        return {};
+    for (const QByteArray &line : info.read(1 << 16).split('\n')) {
+        if (!line.startsWith("Path="))
+            continue;
+        const QString was = QFile::decodeName(QByteArray::fromPercentEncoding(line.mid(5)));
+        if (was.startsWith(u'/'))
+            return was;
+        QString top = QFileInfo(trash).absolutePath();   // <top>/.Trash-1000 or <top>/.Trash/1000: relative to <top>
+        if (QFileInfo(top).fileName() == u".Trash")
+            top = QFileInfo(top).absolutePath();
+        return QDir(top).filePath(was);
+    }
+    return {};
+}
+
+static bool samePlace(const QString &a, const QString &b)   // whatever links lead to the folder
+{
+    const auto real = [](const QString &path) {
+        const QFileInfo fi(QDir::cleanPath(path));
+        const QString dir = QFileInfo(fi.absolutePath()).canonicalFilePath();
+        return QDir(dir.isEmpty() ? fi.absolutePath() : dir).filePath(fi.fileName());
+    };
+    return a == b || real(a) == real(b);
+}
+
+// out of the Trash (any volume's: <trash>/files/x + <trash>/info/x.trashinfo) to where it was, never over something else.
+// The Trash may have been emptied since `trashed` was written down, and another item have got that name in it: that one stays.
 static bool untrash(const QString &trashed, const QString &to)
 {
+    if (const QString from = trashedFrom(trashed); from.isEmpty() || !samePlace(from, to))
+        return false;
     const QByteArray a = QFile::encodeName(trashed), b = QFile::encodeName(to);
     if (::renameat2(AT_FDCWD, a.constData(), AT_FDCWD, b.constData(), RENAME_NOREPLACE) != 0
         && !((errno == EINVAL || errno == ENOSYS) && !present(to) && ::rename(a.constData(), b.constData()) == 0))
@@ -88,7 +123,8 @@ public:
     {
         QDir().mkpath(dir());
         const QString name = dir() + u'/' + QUuid::createUuid().toString(QUuid::WithoutBraces);
-        m_file.setFileName(name + QStringLiteral(".new"));
+        m_name = name + QStringLiteral(".new");
+        m_file.setFileName(m_name);
         if (!m_file.open(QIODevice::WriteOnly | QIODevice::NewOnly, QFile::ReadOwner | QFile::WriteOwner))
             return;
         ::flock(m_file.handle(), LOCK_EX | LOCK_NB);
@@ -97,14 +133,21 @@ public:
             write({{QStringLiteral("path"), p}, {QStringLiteral("since"), now}});
         m_file.flush();
         ::fsync(m_file.handle());
-        m_file.rename(name + QStringLiteral(".json"));
+        // not QFile::rename(): that closes the file, and with it go the lock and everything moved() has to say
+        if (::rename(QFile::encodeName(m_name).constData(), QFile::encodeName(name + QStringLiteral(".json")).constData()) == 0)
+            m_name = name + QStringLiteral(".json");
     }
     void moved(const QString &path, const QString &trashed)
     {
         write({{QStringLiteral("path"), path}, {QStringLiteral("trash"), trashed}});
         m_file.flush();
     }
-    void done() { m_file.remove(); }
+    void done()
+    {
+        if (m_file.isOpen())
+            QFile::remove(m_name);
+        m_file.close();
+    }
 
 private:
     void write(const QJsonObject &o)
@@ -113,6 +156,7 @@ private:
             m_file.write(QJsonDocument(o).toJson(QJsonDocument::Compact) + '\n');
     }
     QFile m_file;
+    QString m_name;
 };
 
 // Where in the Trash (this home's or the disk's own) the item is that was at `path` until `since`.
@@ -125,19 +169,9 @@ static QString findInTrash(const QString &path, qint64 since)
         for (const QFileInfo &info : QDir(trash + QStringLiteral("/info")).entryInfoList({QStringLiteral("*.trashinfo")}, QDir::Files | QDir::Hidden, QDir::Time)) {
             if (info.lastModified().toMSecsSinceEpoch() < since - 2000)
                 break;   // newest first
-            QFile f(info.filePath());
-            if (!f.open(QIODevice::ReadOnly))
-                continue;
-            for (const QByteArray &line : f.readAll().split('\n')) {
-                if (!line.startsWith("Path="))
-                    continue;
-                QString was = QFile::decodeName(QByteArray::fromPercentEncoding(line.mid(5)));
-                if (!was.startsWith(u'/'))
-                    was.prepend(top);
-                const QString item = trash + QStringLiteral("/files/") + info.completeBaseName();
-                if (was == path && present(item))
-                    return item;
-            }
+            const QString item = trash + QStringLiteral("/files/") + info.completeBaseName();
+            if (const QString was = trashedFrom(item); !was.isEmpty() && samePlace(was, path) && present(item))
+                return item;
         }
     }
     return {};
@@ -146,6 +180,11 @@ static QString findInTrash(const QString &path, qint64 since)
 void FileOps::recoverInterrupted()
 {
     QStringList back;
+    for (const QFileInfo &fi : QDir(ReplaceJournal::dir()).entryInfoList({QStringLiteral("*.new")}, QDir::Files)) {
+        QFile f(fi.filePath());   // ended while it was written: nothing had been moved yet
+        if (f.open(QIODevice::ReadOnly) && ::flock(f.handle(), LOCK_EX | LOCK_NB) == 0)
+            f.remove();
+    }
     for (const QFileInfo &fi : QDir(ReplaceJournal::dir()).entryInfoList({QStringLiteral("*.json")}, QDir::Files)) {
         QFile f(fi.filePath());
         if (!f.open(QIODevice::ReadOnly) || ::flock(f.handle(), LOCK_EX | LOCK_NB) != 0)
@@ -162,11 +201,17 @@ void FileOps::recoverInterrupted()
             else
                 planned.append({path, qint64(o.value(QStringLiteral("since")).toDouble())});
         }
-        bool later = false;
+        bool later = false, last = false;
         for (const auto &[path, since] : std::as_const(planned)) {
+            // They go one after the other: the first without a note of where it went may just have been on its way, those
+            // after it were never touched (if one is gone, it was the user's doing).
+            const bool noted = moved.contains(path);
+            if (last && !noted)
+                continue;
+            last = last || !noted;
             if (present(path))   // never touched, or the new one is there
                 continue;
-            const QString trashed = moved.contains(path) ? moved.value(path) : findInTrash(path, since);
+            const QString trashed = noted ? moved.value(path) : findInTrash(path, since);
             if (trashed.isEmpty())
                 continue;
             if (!QFileInfo::exists(QFileInfo(trashed).absolutePath())) {

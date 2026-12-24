@@ -13,7 +13,9 @@
 #include <QUrlQuery>
 #include <KRecentDocument>
 #include <QProcess>
+#include <QStandardPaths>
 #include <csignal>
+#include <sys/file.h>
 #include <unistd.h>
 
 #include "fileops.h"
@@ -546,6 +548,95 @@ private Q_SLOTS:
         QVERIFY(waitFor([&] { return read("b/f") == "old"; }));
         QTRY_COMPARE(failed.count(), 1);
         QVERIFY2(failed.at(0).at(0).toString().contains(u"\u201cf\u201d"), qPrintable(failed.at(0).at(0).toString()));
+    }
+    // While a Replace runs its journal is locked, and it says where the old item went
+    void replaceJournalIsHeld()
+    {
+        QTemporaryDir root;
+        const auto write = [&](const QString &n, const QByteArray &data) { QDir().mkpath(QFileInfo(root.filePath(n)).path()); QFile f(root.filePath(n)); QVERIFY(f.open(QIODevice::WriteOnly)); f.write(data); };
+        write(QStringLiteral("a/f"), "new");
+        write(QStringLiteral("b/f"), "old");
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + QStringLiteral("/shelf/finder-replace");
+        QDir(dir).removeRecursively();
+        FileOps ops;
+        connect(&ops, &FileOps::askUser, this, [&](const QVariantMap &q) {
+            QTimer::singleShot(0, &ops, [&ops, q] { ops.answer(q.value(QStringLiteral("id")).toInt(), QStringLiteral("replace")); });
+        });
+        int seen = 0;
+        connect(&ops, &FileOps::trashChanged, this, [&] {
+            const QStringList names = QDir(dir).entryList(QDir::Files);
+            if (seen || names.isEmpty())
+                return;
+            ++seen;
+            QCOMPARE(names.size(), 1);
+            QVERIFY(names.constFirst().endsWith(u".json"));
+            QFile f(dir + u'/' + names.constFirst());
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            QVERIFY(::flock(f.handle(), LOCK_EX | LOCK_NB) != 0);
+            QVERIFY(f.readAll().contains("\"trash\":"));
+            FileOps other;                       // a second Finder leaves it alone
+            QSignalSpy failed(&other, &FileOps::failed);
+            other.recoverInterrupted();
+            QCOMPARE(failed.count(), 0);
+        });
+        ops.drop({QUrl::fromLocalFile(root.filePath(QStringLiteral("a/f"))).toString()}, QUrl::fromLocalFile(root.filePath(QStringLiteral("b"))).toString(), Qt::AltModifier);
+        QVERIFY(waitFor([&] { return !ops.busy(); }));
+        QCOMPARE(seen, 1);
+        QFile f(root.filePath(QStringLiteral("b/f")));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), QByteArray("new"));
+        QVERIFY(QDir(dir).isEmpty());
+    }
+    // The next start puts back what the journal means and nothing else
+    void recoverOnlyTheRightItem()
+    {
+        QTemporaryDir root;
+        const QString trash = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/Trash");
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + QStringLiteral("/shelf/finder-replace");
+        for (const QString &d : QStringList{trash + QStringLiteral("/files"), trash + QStringLiteral("/info"), dir, root.filePath(QStringLiteral("d"))})
+            QVERIFY(QDir().mkpath(d));
+        const auto put = [](const QString &path, const QByteArray &data) { QFile f(path); QVERIFY(f.open(QIODevice::WriteOnly)); f.write(data); };
+        const auto trashed = [&](const QString &name, const QString &from, const QByteArray &data) {
+            put(trash + QStringLiteral("/files/") + name, data);
+            put(trash + QStringLiteral("/info/") + name + QStringLiteral(".trashinfo"), "[Trash Info]\nPath=" + QUrl::toPercentEncoding(from, "/") + "\nDeletionDate=2026-12-23T10:00:00\n");
+        };
+        const auto journal = [&](const QByteArray &lines) { put(dir + QStringLiteral("/j.json"), lines); };
+        const QByteArray since = QByteArray::number(QDateTime::currentMSecsSinceEpoch() - 60000);
+        const QString x = root.filePath(QStringLiteral("d/recover-x")), y = root.filePath(QStringLiteral("d/recover-y")), z = root.filePath(QStringLiteral("d/recover-z"));
+        const QString xInTrash = trash + QStringLiteral("/files/recover-x");
+        const auto plan = [&](const QString &p) { return "{\"path\":\"" + p.toUtf8() + "\",\"since\":" + since + "}\n"; };
+        const auto went = [&](const QString &p, const QString &t) { return "{\"path\":\"" + p.toUtf8() + "\",\"trash\":\"" + t.toUtf8() + "\"}\n"; };
+        FileOps ops;
+
+        // the Trash was emptied since, and something else has the name in it now
+        trashed(QStringLiteral("recover-x"), QStringLiteral("/somewhere/else/recover-x"), "somebody else's");
+        journal(plan(x) + went(x, xInTrash));
+        ops.recoverInterrupted();
+        QVERIFY(!QFile::exists(x));
+        QVERIFY(QFile::exists(xInTrash));
+
+        // the right one goes back; the one after it was never touched by Finder: the user put it in the Trash himself
+        trashed(QStringLiteral("recover-x"), x, "x");
+        trashed(QStringLiteral("recover-z"), z, "z");
+        put(y, "y");
+        journal(plan(x) + plan(y) + plan(z) + went(x, xInTrash));
+        ops.recoverInterrupted();
+        QVERIFY(QFile::exists(x));
+        QVERIFY(!QFile::exists(xInTrash));
+        QVERIFY(!QFile::exists(z));
+
+        // never over something newer
+        put(x, "newer");
+        trashed(QStringLiteral("recover-x"), x, "old");
+        journal(plan(x) + went(x, xInTrash));
+        ops.recoverInterrupted();
+        QFile f(x);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), QByteArray("newer"));
+        QVERIFY(QFile::exists(xInTrash));
+        QVERIFY(QDir(dir).entryList(QDir::Files).isEmpty());
+        for (const char *n : {"files/recover-x", "info/recover-x.trashinfo", "files/recover-z", "info/recover-z.trashinfo"})
+            QFile::remove(trash + u'/' + QString::fromLatin1(n));
     }
     // Cmd+Q while something is being replaced: Finder goes when the job is done, not in the middle of it
     void quitWaitsForJobs()
