@@ -34,7 +34,7 @@ QtObject {
     property real trackProgress: 0
     onTrackProgressChanged: if (tracking) follow()
     onTrackingChanged: {
-        if (tracking) { openAnim.stop(); closeAnim.stop(); follow(); return }
+        if (tracking) { waiting = false; openAnim.stop(); closeAnim.stop(); follow(); return }
         if (open) openAnim.restart(); else closeAnim.restart()
     }
     function follow() {
@@ -42,7 +42,11 @@ QtObject {
         zoom = scaleFrom + (1 - scaleFrom) * trackProgress
     }
     readonly property bool shown: open || closeAnim.running || tracking
-    readonly property bool settled: open && !openAnim.running
+    readonly property bool settled: open && !openAnim.running && !waiting
+    property bool waiting: false
+    function begin() { if (waiting) { waiting = false; openAnim.restart() } }
+    property Connections _firstFrame: Connections { target: m.window; enabled: m.waiting; function onFrameSwapped() { m.begin() } }
+    property Timer late: Timer { interval: Tokens.dismissDuration; onTriggered: m.begin() }   // no frame came
     property real opacity: open ? 1 : 0
     property real zoom: 1
 
@@ -72,8 +76,12 @@ QtObject {
             closeAnim.stop()
             if (opacity <= 0) { opacity = 0; zoom = scaleFrom; soft = 0 }   // from closed; a reopen mid-fade continues
             push()                                                // before the surface maps
-            openAnim.restart()
+            // Centre panels start with the surface's first frame on screen: mapping it takes some frames, and the
+            // start of so short a motion was over before anything showed.
+            if (center && window && !window.visible && !shellWindowed) { waiting = true; late.restart() }
+            else openAnim.restart()
         } else {
+            waiting = false
             openAnim.stop()
             closeAnim.restart()
         }
@@ -92,6 +100,6 @@ QtObject {
     function push() {
         if (!glass || !window || !target) return
         const c = target.mapToItem(null, centre.x, centre.y)
-        LayerShell.setGlassMotion(window, opacity, zoom, c.x, c.y)
+        LayerShell.setGlassMotion(window, opacity, zoom, c.x, c.y, center)
     }
 }

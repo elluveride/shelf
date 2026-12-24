@@ -36,17 +36,21 @@ Window {
     readonly property bool asking: Jarvis.cardOpen || leavingAsk
     property bool leavingAsk: false       // the card stays what it is while the surface blurs away
     // what the pill has turned into: "" search, "prompt" the pill waiting for a question, "capsule" thinking, "card" the
-    // answer. A follow-up stays in the card, so `carded` remembers that there was one.
-    property bool carded: false
-    readonly property string askMode: !asking ? "" : Jarvis.phase === "idle" ? "prompt"
-                                      : carded || Jarvis.phase !== "thinking" ? "card" : "capsule"
-    onAskModeChanged: {
-        carded = askMode === "card"
-        if (askMode === "card" || askMode === "capsule") card.field.forceActiveFocus()
+    // answer. Once there is a card, follow-ups stay in it.
+    property string askMode: ""
+    readonly property string askState: asking ? Jarvis.phase : ""
+    onAskStateChanged: setAskMode()
+    function setAskMode() {
+        const mode = askState === "" ? "" : askState === "idle" ? "prompt"
+                   : askMode === "card" || askState !== "thinking" ? "card" : "capsule"
+        if (mode === askMode) return
+        askMode = mode
+        if (mode === "card" || mode === "capsule") card.field.forceActiveFocus()
         else pill.field.forceActiveFocus()
         syncBlur()
     }
     property bool scopesShown: false
+    property var pointerFrom: null
     readonly property var calc: Calc.evaluate(query)
     readonly property var conversion: calc === null ? Conv.convert(query) : null
     onQueryChanged: FileSearch.search(off.includes("files") || asking ? "" : query)
@@ -230,7 +234,6 @@ Window {
     anchors.fill: parent
 
     // the pointer has to move on purpose: the surface appearing under a resting one reports a position too
-    property var pointerFrom: null
     HoverHandler {
         onPointChanged: {
             const p = point.position

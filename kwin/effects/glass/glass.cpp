@@ -220,7 +220,10 @@ void ShelfGlassEffect::reconfigure(ReconfigureFlags)
     // BlurRadius (px, token default 40) -> KWin strength 1..15. 40 px ~ strength 12; calibrate in M2.
     const double radius = cfg.readEntry("BlurRadius", double(shelf::tokens::glassBlurRadius));
     m_blurStrength = std::clamp(int(std::lround(radius * 12.0 / 40.0)), 1, 15);
+    const double centerRadius = cfg.readEntry("CenterBlurRadius", double(shelf::tokens::glassCenterBlurRadius));
+    m_centerStrength = std::clamp(int(std::lround(centerRadius * 12.0 / 40.0)), 1, 15);
     m_colorMatrix = saturationMatrix(cfg.readEntry("Saturation", double(shelf::tokens::glassSaturation)));
+    m_centerColorMatrix = saturationMatrix(cfg.readEntry("CenterSaturation", double(shelf::tokens::glassCenterSaturation)));
     m_noiseStrength = std::clamp(int(std::lround(cfg.readEntry("Noise", double(shelf::tokens::glassNoise)) * 255)), 0, 14);
     m_lensBand = cfg.readEntry("LensBand", double(shelf::tokens::glassEdgeLensBand));
     m_lensStrength = cfg.readEntry("LensStrength", double(shelf::tokens::glassEdgeLensMax));
@@ -260,6 +263,9 @@ void ShelfGlassEffect::applyQuality()
     m_iterationCount = v.iteration;
     m_offset = v.offset;
     m_expandSize = m_blurOffsets[m_iterationCount - 1].expandSize;
+    const auto &c = m_blurStrengthValues[std::min(strength, m_centerStrength) - 1];
+    m_centerIterations = c.iteration;
+    m_centerOffset = c.offset;
     for (auto &[w, data] : m_windows) {
         if (data.blurItem)
             data.blurItem->setPixelsToExpandRepaintsBelowOpaqueRegions(m_expandSize);
@@ -389,6 +395,8 @@ void ShelfGlassEffect::updateBlurRegion(EffectWindow *w)
                                              [&](const char *s) { return scope.startsWith(QLatin1String(s)); });
         data.alwaysWhiteInk = shelf && std::any_of(std::begin(shelf::tokens::glassLightDimSurfaces), std::end(shelf::tokens::glassLightDimSurfaces),
                                                    [&](const char *s) { return scope.startsWith(QLatin1String(s)); });
+        data.centerBlur = shelf && std::any_of(std::begin(shelf::tokens::glassCenterBlurSurfaces), std::end(shelf::tokens::glassCenterBlurSurfaces),
+                                               [&](const char *s) { return scope.startsWith(QLatin1String(s)); });
         data.tiled = shelf && isTiledScope(scope);
         data.tileRadius = 0;
         for (const auto &s : shelf::tokens::glassSurfaces)
@@ -1257,14 +1265,16 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
 
     // The blurred chain from an earlier frame is still right if nothing under the backdrop rect changed since
     // (prePaintWindow proved it this frame) and that blur saw the whole rect.
+    const size_t iterations = info.centerBlur ? m_centerIterations : m_iterationCount;
+    const float blurOffset = info.centerBlur ? m_centerOffset : m_offset;
     const bool backdropClean = std::exchange(render.backdropClean, false);
-    if (render.framebuffers.size() != (m_iterationCount + 1) || render.textures[0]->size() != backgroundRect.size()
+    if (render.framebuffers.size() != (iterations + 1) || render.textures[0]->size() != backgroundRect.size()
         || render.textures[0]->internalFormat() != textureFormat) {
         render.cacheValid = false;
         render.framebuffers.clear();
         render.textures.clear();
         glClearColor(0, 0, 0, 0);
-        for (size_t i = 0; i <= m_iterationCount; ++i) {
+        for (size_t i = 0; i <= iterations; ++i) {
             // at least 1x1: a surface a few pixels wide (first frames of a scale-in) halved down to an empty texture,
             // whose framebuffer is invalid, and was drawn without its glass
             auto texture = GLTexture::allocate(textureFormat, (backgroundRect.size() / (1 << i)).expandedTo(QSize(1, 1)));
@@ -1345,7 +1355,7 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         // Dual Kawase downsample
         ShaderManager::instance()->pushShader(m_downsamplePass.shader.get());
         m_downsamplePass.shader->setUniform(m_downsamplePass.mvpMatrixLocation, offscreenProjection);
-        m_downsamplePass.shader->setUniform(m_downsamplePass.offsetLocation, m_offset);
+        m_downsamplePass.shader->setUniform(m_downsamplePass.offsetLocation, blurOffset);
         for (size_t i = 1; i < render.framebuffers.size(); ++i) {
             const auto &read = render.framebuffers[i - 1];
             const auto &draw = render.framebuffers[i];
@@ -1360,7 +1370,7 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         // Dual Kawase upsample (down to level 1; the final upsample happens on screen)
         ShaderManager::instance()->pushShader(m_upsamplePass.shader.get());
         m_upsamplePass.shader->setUniform(m_upsamplePass.mvpMatrixLocation, offscreenProjection);
-        m_upsamplePass.shader->setUniform(m_upsamplePass.offsetLocation, m_offset);
+        m_upsamplePass.shader->setUniform(m_upsamplePass.offsetLocation, blurOffset);
         for (size_t i = render.framebuffers.size() - 1; i > 1; --i) {
             GLFramebuffer::popFramebuffer();
             const auto &read = render.framebuffers[i];
@@ -1412,9 +1422,9 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         const bool lens = info.shelfSurface && m_quality == Quality::Full;
 
         o.shader->setUniform(o.mvpMatrixLocation, projection);
-        o.shader->setUniform(o.colorMatrixLocation, m_colorMatrix);
+        o.shader->setUniform(o.colorMatrixLocation, info.centerBlur ? m_centerColorMatrix : m_colorMatrix);
         o.shader->setUniform(o.halfpixelLocation, QVector2D(0.5 / read->colorAttachment()->width(), 0.5 / read->colorAttachment()->height()));
-        o.shader->setUniform(o.offsetLocation, m_offset);
+        o.shader->setUniform(o.offsetLocation, blurOffset);
         o.shader->setUniform(o.lensBandLocation, float(m_lensBand * viewport.scale()));
         o.shader->setUniform(o.lensStrengthLocation, lens ? float(m_lensStrength * viewport.scale()) : 0.0f);
         o.shader->setUniform(o.dimLocation, m_dark && info.whiteInk

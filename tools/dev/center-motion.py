@@ -130,29 +130,48 @@ def amp(img):   # contrast of the 1 px checkerboard, 0 where it is blurred away
     return np.apply_along_axis(lambda r: np.convolve(r, k, "same"), 1, d)
 
 
-def runs(ratio, inside_, outside=.8):
+def runs(ratio, inside_, outside):
     """First and last index of the stretch where the pattern is gone."""
     thr = (inside_ + outside) / 2
     hit = np.where(ratio < thr)[0]
-    return (int(hit[0]), int(hit[-1]) + 1) if len(hit) > 6 else None
+    return (int(hit[0]), int(hit[-1]) + 1) if len(hit) > 60 else None
 
 
 def outline(img, before, box):
     """(x0, x1, y1, strength) of the glass inside box = (x0, y0, x1, y1), whose top edge is fixed."""
     x0, y0, x1, y1 = box
-    a, b = amp(img[y0:y1, x0:x1]), amp(before[y0:y1, x0:x1])
-    base = max(float(np.median(b)), 1)
-    band = a[8:16].mean(0) / base
+    a = amp(img[y0:y1, x0:x1]) / np.maximum(amp(before[y0:y1, x0:x1]), 20)   # (other shadows cancel out)
+    # text and buttons have contrast of their own, but not everywhere: take the calmest pixels
+    band = np.percentile(a[8:20], 20, axis=0)
     c = (x1 - x0) // 2
     deep = float(np.median(band[c - 30:c + 30]))
-    r = runs(band, min(deep, .3)) if deep < .75 else None
+    outside = 1 - .2 * (1 - deep)   # the shadow takes a fifth of the contrast at the panel's sides
+    r = runs(band, deep, outside) if deep < .95 else None
     if not r:
         return None
-    col = a[:, r[0] + 12:r[0] + 22].mean(1) / base
-    v = np.where(col < (min(deep, .3) + .8) / 2)[0]
-    v = v[v >= 8]
-    end = int(v[-1]) + 1 if len(v) else None
+    col = np.percentile(a[:, r[0] + 8:r[1] - 8], 10, axis=1)
+    clear = col >= (deep + outside) / 2   # going down: where the pattern is back and stays (the Dock is glass too)
+    end = next((y for y in range(12, len(clear) - 4) if clear[y:y + 4].all()), None)
     return x0 + r[0], x0 + r[1], y0 + end if end else None
+
+
+def in_step(d, y, cx, half):
+    """Glass against content: the width of the blurred area and of the drawn (dark) body in the same capture, along the
+    middle of the pill. Returns [(ms, difference of the left edge, of the right edge)] in px against the end state."""
+    def edges(img):
+        a = amp(img[y - 3:y + 3, cx - half:cx + half]).mean(0) / 120
+        deep = float(np.median(a[half - 150:half - 120]))
+        if deep > .35:
+            return None
+        g = np.where(a < (deep + 1 - .2 * (1 - deep)) / 2)[0]
+        m = img[y - 3:y + 3, cx - half:cx + half].mean(0)
+        m = (m[1:] + m[:-1]) / 2
+        inner, outer = float(np.median(m[half - 150:half - 120])), float(min(m[2:8].mean(), m[-8:-2].mean()))
+        c = np.where(m < (inner + outer) / 2)[0]
+        return (g[0] - c[0], g[-1] - c[-1]) if len(g) and len(c) else None
+    end = edges(lum(f"{d}/final.png"))
+    rows = [(t, edges(lum(f))) for t, f in frames(d)]
+    return [(t, int(e[0] - end[0]), int(e[1] - end[1])) for t, e in rows if e]
 
 
 def frames(d):
@@ -160,8 +179,8 @@ def frames(d):
     return [(t / meta["slow"], f"{d}/{i:03d}.png") for i, t in enumerate(meta["ms"])]
 
 
-def track(d, box, probe):
-    before, final = lum(f"{d}/before.png"), lum(f"{d}/final.png")
+def track(d, box, probe, empty=None):
+    before, final = lum(f"{empty or d}/before.png"), lum(f"{d}/final.png")
     px0, py0, px1, py1 = probe
     base = before[py0:py1, px0:px1].mean()
     out = []
@@ -171,7 +190,7 @@ def track(d, box, probe):
         out.append({"t": round(t, 2), "w": o[1] - o[0] if o else None, "h": o[2] - box[1] if o and o[2] else None,
                     "mean": float(img[py0:py1, px0:px1].mean() - base)})
     f = outline(final, before, box)
-    return out, (f[1] - f[0], f[2] - box[1]) if f else None, float(final[py0:py1, px0:px1].mean() - base)
+    return out, (f[1] - f[0], (f[2] or box[3]) - box[1]) if f else None, float(final[py0:py1, px0:px1].mean() - base)
 
 
 def compare(name, ours, apple):
@@ -220,13 +239,17 @@ def report(out):
         box = (cx - 330, top - 4, cx + 330, top + 100)
         tr, fin, m = track(f"{out}/open", (box[0], top + 25, box[2], top + 60), (cx + 60, top + 20, cx + 160, top + 60))
         res["open"] = compare("Search or Ask opens", {"width": norm(tr, fin, "w", 0), "strength": [(x["t"], x["mean"] / m) for x in tr]}, APPLE["open"])
+        steps = in_step(f"{out}/open", top + 43, cx, 330)
+        late = [x for x in steps if max(abs(x[1]), abs(x[2])) > 1]
+        print(f"glass and content: {len(steps)} captures while it opens, {len(late)} with the edges more than 1 px apart"
+              + (f", worst {max(max(abs(x[1]), abs(x[2])) for x in steps)} px at {[x[0] for x in late][:4]}" if late else ""))
     if has("results"):
         ptop = top + 86 + 11
         box = (cx - 300, ptop, cx + 300, min(H - 90, ptop + 430))
         tr, fin, m = track(f"{out}/results", box, (cx - 40, ptop + 24, cx + 40, ptop + 60))
         res["results"] = compare("results panel grows", {"width": norm(tr, fin, "w", 0), "height": norm(tr, fin, "h", 1),
                                                          "strength": [(x["t"], x["mean"] / m) for x in tr]}, APPLE["results"])
-        tr, fin2, m = track(f"{out}/retype", box, (cx - 40, ptop + 24, cx + 40, ptop + 60))
+        tr, fin2, m = track(f"{out}/retype", box, (cx - 40, ptop + 24, cx + 40, ptop + 60), f"{out}/results")
         ws = [x["w"] for x in tr if x["w"]]
         print(f"\n== next key while the panel is up: width {min(ws)}..{max(ws)} px (must not move), height {tr[0]['h']} -> {fin2[1]} px, "
               f"seen in {sum(1 for x in tr if x['w'])} of {len(tr)} frames")
@@ -294,7 +317,7 @@ def run(a):
                SHELL_WRAP=f"bash {HERE}/jarvis-wrap.sh")
     if a.assets:
         env["SHELF_ASSETS"] = a.assets
-    subprocess.run(["bash", f"{HERE}/kwin-shot.sh", a.build, f"{out}/kwin", ("dark" if a.dark else "light") + "-run-center"], env=env, check=True)
+    subprocess.run(["bash", f"{HERE}/kwin-shot.sh", a.build, f"{out}/kwin", ("dark" if a.dark else "light") + "-run-center"], env=env)
     log = f"{out}/kwin/run-{'dark' if a.dark else 'light'}-run-center.log"
     print(open(log).read())
     if not a.picture:
@@ -313,7 +336,7 @@ def main():
         p.add_argument("--only", default="open,results,close,think,apps")
         p.add_argument("--picture")
         p.add_argument("--dark", action="store_true")
-        p.add_argument("--size", default="1408x881")
+        p.add_argument("--size", default="1408x1080")
         p.add_argument("--assets")
     sub.add_parser("report").add_argument("out")
     a = ap.parse_args()

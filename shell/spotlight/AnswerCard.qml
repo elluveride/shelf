@@ -179,7 +179,7 @@ Item {
                     text: card.statusText
                     font: Tokens.jarvisStatusFont
                     color: Qt.rgba(1, 1, 1, Tokens.jarvisCapsuleTextAlpha)
-                    onTextChanged: { scroll.stop(); x = Qt.binding(() => window.fade); if (text !== "" && card.mode === "capsule") { card.statusSoft = 1; sharpen.restart() } }
+                    onTextChanged: { scroll.stop(); x = Qt.binding(() => window.fade); if (status.text !== "" && card.mode === "capsule") { card.statusSoft = 1; sharpen.restart() } }
                     MotionAnimation {
                         id: scroll
                         target: status; property: "x"; from: window.fade; to: window.fade - Math.max(0, window.over)
@@ -262,7 +262,7 @@ Item {
                             text: Jarvis.answer
                             textFormat: Text.MarkdownText
                             wrapMode: Text.WordWrap
-                            lineHeight: Tokens.jarvisAnswerLineHeight
+                            lineHeight: Tokens.jarvisCardLineHeight
                             font: Tokens.title3StyleFont
                             color: "white"
                             linkColor: Tokens.accent

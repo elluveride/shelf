@@ -9,6 +9,7 @@
 #include <QDBusMessage>
 #include <QSet>
 #include <QElapsedTimer>
+#include <QMutex>
 #include <QDir>
 #include <QFile>
 #include <QStandardPaths>
@@ -203,22 +204,17 @@ public:
     // zoom of the panel would leave it behind at full strength. shelf-glass draws it at `opacity` and scaled by
     // `scale` around (originX, originY) in window coordinates (negative = centre of the glass region) until (1, 1).
     // Call once per animation frame (GlassMotion.qml coalesces); repeats of the last values are dropped.
-    Q_INVOKABLE void setGlassMotion(QQuickWindow *w, qreal opacity, qreal scale, qreal originX = -1, qreal originY = -1)
+    // withFrame: hand them over once the frame that draws the same values has been committed; at once, they arrive
+    // before it and the glass runs a frame ahead of the panel (18 px at the start of Spotlight's zoom).
+    Q_INVOKABLE void setGlassMotion(QQuickWindow *w, qreal opacity, qreal scale, qreal originX = -1, qreal originY = -1,
+                                    bool withFrame = false)
     {
         if (!w || m_windowed || !QDBusConnection::sessionBus().isConnected())
             return;
         const QString scope = LayerShellQt::Window::get(w)->scope();
         if (scope.isEmpty())
             return;
-        const QList<qreal> v{opacity, scale, originX, originY};
-        if (m_lastMotion.value(scope) == v)
-            return;
-        m_lastMotion.insert(scope, v);
-        QDBusMessage call = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/ShelfGlass"_s, u"org.shelf.Glass"_s,
-                                                           u"SetSurfaceMotion"_s);
-        call << scope << double(opacity) << double(scale) << double(originX) << double(originY);
-        call.setAutoStartService(false);
-        QDBusConnection::sessionBus().call(call, QDBus::NoBlock);   // older shelf-glass: ignored error reply
+        tellGlass(w, scope, u"SetSurfaceMotion"_s, {scope, double(opacity), double(scale), double(originX), double(originY)}, withFrame);
     }
 
     // Opacity of one glass tile of a tiled surface, counted from the top (Spotlight: 0 = pill, 1 = results panel): a
@@ -228,15 +224,8 @@ public:
     {
         if (!w || m_windowed || !QDBusConnection::sessionBus().isConnected())
             return;
-        const QString key = LayerShellQt::Window::get(w)->scope() + u'#' + QString::number(tile);
-        if (m_lastMotion.value(key) == QList<qreal>{opacity})
-            return;
-        m_lastMotion.insert(key, {opacity});
-        QDBusMessage call = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/ShelfGlass"_s, u"org.shelf.Glass"_s,
-                                                           u"SetTileOpacity"_s);
-        call << LayerShellQt::Window::get(w)->scope() << tile << double(opacity);
-        call.setAutoStartService(false);
-        QDBusConnection::sessionBus().call(call, QDBus::NoBlock);
+        const QString scope = LayerShellQt::Window::get(w)->scope();
+        tellGlass(w, scope + u'#' + QString::number(tile), u"SetTileOpacity"_s, {scope, tile, double(opacity)}, true);
     }
 
 Q_SIGNALS:
@@ -282,13 +271,72 @@ private:
         m_pendingBlur.remove(w);
         KWindowEffects::enableBlurBehind(w, !region.isEmpty(), region);
     }
+    // One call to shelf-glass per value (`key`); repeats of the last one are dropped.
+    struct GlassCall {
+        QString method;
+        QVariantList args;
+    };
+    using GlassCalls = QHash<QString, GlassCall>;
+    void tellGlass(QQuickWindow *w, const QString &key, const QString &method, const QVariantList &args, bool withFrame)
+    {
+        if (!withFrame || !w->isExposed()) {   // nothing on screen yet: it has to be there before the surface is
+            if (const auto it = m_glassNext.find(w); it != m_glassNext.end())
+                it->remove(key);
+            sendGlass(key, {method, args});
+            return;
+        }
+        if (!w->property("_shelfGlassHooked").toBool()) {
+            w->setProperty("_shelfGlassHooked", true);
+            // sync: the render thread takes over the item values, this thread waits: what is set now is what it draws
+            connect(w, &QQuickWindow::beforeSynchronizing, this, [this, w] {
+                GlassCalls next;
+                if (const auto it = m_glassNext.find(w); it != m_glassNext.end())
+                    next = std::exchange(*it, {});
+                const QMutexLocker lock(&m_glassMutex);
+                m_glassDrawn[w].insert(next);
+            }, Qt::DirectConnection);
+            connect(w, &QQuickWindow::frameSwapped, this, [this, w] {
+                GlassCalls drawn;
+                {
+                    const QMutexLocker lock(&m_glassMutex);
+                    if (const auto it = m_glassDrawn.find(w); it != m_glassDrawn.end())
+                        drawn = std::exchange(*it, {});
+                }
+                if (!drawn.isEmpty())
+                    QMetaObject::invokeMethod(this, [this, drawn] {
+                        for (const auto &[key, call] : drawn.asKeyValueRange())
+                            sendGlass(key, call);
+                    }, Qt::QueuedConnection);
+            }, Qt::DirectConnection);
+            connect(w, &QObject::destroyed, this, [this, w] {
+                m_glassNext.remove(w);
+                const QMutexLocker lock(&m_glassMutex);
+                m_glassDrawn.remove(w);
+            });
+        }
+        m_glassNext[w].insert(key, {method, args});
+        w->update();
+    }
+    void sendGlass(const QString &key, const GlassCall &c)
+    {
+        if (m_glassSent.value(key) == c.args)
+            return;
+        m_glassSent.insert(key, c.args);
+        QDBusMessage call = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/ShelfGlass"_s, u"org.shelf.Glass"_s, c.method);
+        call.setArguments(c.args);
+        call.setAutoStartService(false);
+        QDBusConnection::sessionBus().call(call, QDBus::NoBlock);   // older shelf-glass: ignored error reply
+    }
+    QHash<QQuickWindow *, GlassCalls> m_glassNext;    // set by QML, not drawn yet (GUI thread, or while it waits in sync)
+    QHash<QQuickWindow *, GlassCalls> m_glassDrawn;   // in the frame being rendered
+    QMutex m_glassMutex;
+    QHash<QString, QVariantList> m_glassSent;
     QHash<QQuickWindow *, QRegion> m_pendingBlur;
     QHash<QQuickWindow *, QElapsedTimer> m_lastSwap;
 
     bool m_windowed;
     SurfaceMemory m_memory;
     QList<QPointer<QQuickWindow>> m_windows;   // every configured surface, for screenRemoved
-    QHash<QString, QList<qreal>> m_lastMotion; // per scope: last SetSurfaceMotion sent
 };
 
 // One shell per session. A second shelf-shell (a dev build left running across a logout while the user manager
