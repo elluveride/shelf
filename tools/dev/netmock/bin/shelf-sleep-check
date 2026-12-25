@@ -1,3 +1,4 @@
 #!/bin/sh
 # Stand-in: the answer a test wrote, else "never slept" (the real one would tell about the developer's own computer)
+sleep "$(cat "$NETMOCK_STATE/sleep-check-takes" 2>/dev/null || echo 0)"
 cat "$NETMOCK_STATE/sleep.json" 2>/dev/null || echo '{"last": null}'

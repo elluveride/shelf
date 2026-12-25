@@ -70,6 +70,16 @@ class SleepCheck(unittest.TestCase):
                         (725.4, "PM: suspend exit")], stop(725.5, 0, "Failed to put system to sleep. System resumed again: Device or resource busy"))
         self.assertEqual((r["how"], r["why"]), ("refused", "a program didn't stop in time"))
 
+    def test_hibernation(self):   # the kernel says nothing about a "suspend entry" then; the boot goes on when it comes back
+        log = [(705.2, "PM: hibernation: hibernation entry"), (712.0, "PM: hibernation: hibernation exit")]
+        r = self.judge(log, stop(712.1, 3600, "System returned from sleep operation 'hibernate'."), boot="b")
+        self.assertEqual((r["how"], r["asleep"], r["fallback"]), ("woke", 3600, False))
+        r = self.judge(log, stop(712.1, 0, "Failed to put system to sleep. System resumed again: No space left on device"))
+        self.assertEqual(r["how"], "refused")
+        r = self.judge(log[:1])   # the picture on the disk was thrown away: what was open is gone
+        self.assertEqual(r["how"], "lost")
+        self.assertTrue(chk.words(r))
+
     def test_which_states_systemd_tries(self):
         self.assertEqual(chk.states("[Sleep]\n#SuspendState=mem standby freeze\n", "262.2"), ["mem", "standby", "freeze"])
         self.assertEqual(chk.states("", "262.3"), ["mem"])
