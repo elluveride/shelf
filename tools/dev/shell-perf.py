@@ -53,6 +53,9 @@ GROUPS = [("brk heap", lambda n: n == "[heap]"), ("anon", lambda n: n.startswith
 
 
 def memory(tag=None):
+    if tag and "PROF_OUT=" in os.environ.get("PERF_SHELL_ENV", ""):   # a heap profiler is preloaded: it writes a dump per snapshot
+        os.kill(PID, 12)
+        spin(4)
     if tag:   # kept for smaps-diff.py
         open(f"{OUT}/smaps-{tag}", "w").write(open(f"/proc/{PID}/smaps").read())
     names = collections.Counter(n for n, _, _ in tasks().values())
@@ -78,7 +81,7 @@ def memory(tag=None):
     threads = len(os.listdir(f"/proc/{PID}/task"))
     st = json.loads(dev("Stats").unpack()[0])
     mb = lambda kb: round(kb / 1024, 1)
-    return {"rss": mb(roll["Rss"]), "pss": mb(roll["Pss"]), "private_dirty": mb(roll["Private_Dirty"]),
+    return {"rss": mb(roll["Rss"]), "pss": mb(roll["Pss"]), "private_dirty": mb(roll["Private_Dirty"]), "swapped": mb(roll["Swap"]),
             "anon_huge": mb(roll["AnonHugePages"]), "shared_clean": mb(roll["Shared_Clean"]), "gpu": mb(gpu), "threads": threads,
             "render_threads": names["QSGRenderThread"], "gl_contexts": names["shelf-sh:gdrv0"], "glthreads": names["shelf-shel:gl0"],
             "malloc_used": mb((st["used"] + st["mmapped"]) / 1024), "malloc_free": mb(st["free"] / 1024),

@@ -504,6 +504,15 @@ public Q_SLOTS:
         return QStringLiteral("{\"arena\":%1,\"used\":%2,\"free\":%3,\"mmapped\":%4,\"windows\":%5,\"shown\":%6,\"items\":%7,\"objects\":%8}")
             .arg(m.arena).arg(m.uordblks).arg(m.fordblks).arg(m.hblkhd).arg(windows).arg(shown).arg(items).arg(objects);
     }
+    // "title items shown" per window: which panel keeps how much
+    Q_SCRIPTABLE QStringList Windows()
+    {
+        QStringList r;
+        for (QWindow *w : QGuiApplication::topLevelWindows())
+            if (auto *q = qobject_cast<QQuickWindow *>(w))
+                r << QStringLiteral("%1 %2 %3").arg(q->title()).arg(countItems(q->contentItem())).arg(q->isVisible());
+        return r;
+    }
 
 private:
     static qint64 countItems(QQuickItem *i)

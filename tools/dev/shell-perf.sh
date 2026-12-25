@@ -14,6 +14,7 @@
 #   leak  opens and closes every panel <cycles> (100) times, heap and memory every tenth of the way
 # PERF_REAL=1: the settings, widgets, wallpaper and desktop files of the developer (copies), as the live shell has them.
 # PERF_CONFIG=<dir>: shell.conf / widgets.json to start from (copied). PERF_IDLE_S: seconds of idle sampling (60).
+# PERF_CACHE=<dir>: caches (shaders, fonts, QML) that stay between runs, as on a used computer; empty ones cost memory and time.
 # PERF_SHELL_ENV="A=1 B=2": extra environment of the shell (SHELF_PANEL_KEEP_MS=50: closed panels go at once, so that
 # leak tests freeing and rebuilding them). Results: <out-dir>/result.json and the table on stdout.
 set -u
@@ -30,6 +31,7 @@ unset WAYLAND_DISPLAY DISPLAY
 [ -d "$HOME/.config/fontconfig" ] && cp -r "$HOME/.config/fontconfig" "$OUT/config/"
 . "$(dirname "$(realpath "$0")")/own-home.sh"   # HOME and XDG dirs under OUT
 printf 'XDG_DESKTOP_DIR="%s"\n' "$OUT/desktop" > "$OUT/config/user-dirs.dirs"
+if [ -n "${PERF_CACHE:-}" ]; then rm -rf "$OUT/cache"; mkdir -p "$PERF_CACHE"; ln -s "$(realpath "$PERF_CACHE")" "$OUT/cache"; fi
 if [ "${PERF_REAL:-0}" = 1 ]; then   # the developer's own desktop: settings, widgets, wallpaper, desktop files (copies)
   cp "$SHELF_REAL_HOME"/.config/shelf/{shell.conf,widgets.json,desktop-icons.json,weather.json} "$OUT/config/shelf/" 2>/dev/null
   mkdir -p "$OUT/cache/shelf" && cp "$SHELF_REAL_HOME/.cache/shelf/weather.json" "$OUT/cache/shelf/" 2>/dev/null

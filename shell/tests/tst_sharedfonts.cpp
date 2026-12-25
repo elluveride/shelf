@@ -1,7 +1,9 @@
 // sharedfonts.cpp: a face opened through Shelf's FT_New_Face draws exactly what FreeType's own opens, for less memory.
 #include "sharedfonts.h"
 
+#include <QDir>
 #include <QDirIterator>
+#include <QFileInfo>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
@@ -17,6 +19,7 @@
 #include <dlfcn.h>
 #include <malloc.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <thread>
 
 using namespace Qt::StringLiterals;
@@ -194,6 +197,57 @@ private Q_SLOTS:
         FT_Done_Face(y);
         FT_Done_Face(x);
         FT_Done_FreeType(l);
+    }
+
+    // equal tables are the same pages, a write stays in its own face, and with the last face they are gone
+    void oneSetOfTables()
+    {
+        const auto otf = std::find_if(m_fonts.cbegin(), m_fonts.cend(), [](const QString &f) { return f.endsWith(u"SF-Pro-Text-Regular.otf"); });
+        if (otf == m_fonts.cend())
+            QSKIP("no San Francisco fonts here");
+        struct Table { quintptr from, to; qint64 offset; };
+        const auto tables = [] {
+            QList<Table> r;
+            QFile maps(u"/proc/self/maps"_s);
+            if (maps.open(QIODevice::ReadOnly))
+                for (const QByteArray &line : maps.readAll().split('\n'))
+                    if (line.contains("shelf-font-tables")) {
+                        const auto f = line.simplified().split(' ');
+                        r.append({f[0].split('-')[0].toULongLong(nullptr, 16), f[0].split('-')[1].toULongLong(nullptr, 16), f[2].toLongLong(nullptr, 16)});
+                    }
+            return r;
+        };
+        const auto inUse = [] {   // bytes of the memory file
+            for (const QFileInfo &f : QDir(u"/proc/self/fd"_s).entryInfoList(QDir::Files | QDir::System))
+                if (struct stat st; f.symLinkTarget().contains(u"shelf-font-tables") && ::stat(qPrintable(f.filePath()), &st) == 0)
+                    return qint64(st.st_blocks) * 512;
+            return qint64(-1);
+        };
+        FT_Library l[2];
+        FT_Face f[2];
+        qint64 one = 0;
+        for (int i = 0; i < 2; ++i) {
+            QCOMPARE(FT_Init_FreeType(&l[i]), 0);
+            QCOMPARE(FT_New_Face(l[i], otf->toUtf8().constData(), 0, &f[i]), 0);
+            if (!i)
+                one = inUse();
+        }
+        QVERIFY2(one > 256 * 1024, qPrintable(QString::number(one)));
+        QCOMPARE(inUse(), one);
+        const QList<Table> all = tables();
+        const auto twin = std::find_if(all.cbegin() + 1, all.cend(), [&](const Table &t) { return t.offset == all.first().offset; });
+        QVERIFY(twin != all.cend());
+        auto *a = reinterpret_cast<uchar *>(all.first().from), *b = reinterpret_cast<uchar *>(twin->from);
+        const uchar was = b[100];
+        a[100] = uchar(was + 1);
+        QCOMPARE(b[100], was);
+        a[100] = was;
+        for (int i = 0; i < 2; ++i) {
+            FT_Done_Face(f[i]);
+            FT_Done_FreeType(l[i]);
+        }
+        QVERIFY(tables().isEmpty());
+        QCOMPARE(inUse(), 0);
     }
 
     // run with SHELF_MEMORY_SAVERS=0 (shell-sharedfonts-off): every face is FreeType's own
