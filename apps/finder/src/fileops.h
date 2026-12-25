@@ -174,6 +174,7 @@ public:
         QString label;
         QList<QPair<QUrl, QUrl>> pairs;
         QStringList made;     // folders made for it (New Folder with Selection, or one that was gone): undoing removes them once empty
+        QStringList merged;  // moved folders that went into others of their name: empty ones among them are in no pair
         int pending = 0;   // jobs still running for this command
         QHash<QUrl, QUrl> inTrash;   // undone copies and new folders: where each went, for Redo
         bool again = false;          // done by Redo: the other commands to redo stay

@@ -891,6 +891,10 @@ void FileOps::record(KIO::CopyJob *job, const std::shared_ptr<UndoOp> &op)
     connect(job, &KIO::CopyJob::copyingLinkDone, this,
             [add](KIO::Job *, const QUrl &from, const QString &, const QUrl &to) { add(from, to); });
     connect(job, &KJob::result, this, [this, op](KJob *j) {
+        if (op->kind == UndoOp::Move)
+            for (const QUrl &u : m_aside.value(j).merged)
+                if (u.isLocalFile() && !present(u.toLocalFile()))
+                    op->merged.append(u.toLocalFile());
         QStringList returned;   // the job reported these as done and put nothing there: they are the user's own again
         op->replaced += settle(j, &returned);
         if (!returned.isEmpty())
@@ -1127,6 +1131,9 @@ void FileOps::stepUndo(const std::shared_ptr<UndoOp> &op)
         for (auto it = m.landed.cbegin(); it != m.landed.cend(); ++it)
             back->pairs.append({it.value(), op->pairs.at(it.key()).second});
         back->made = m.made;
+        if (!back->pairs.isEmpty())
+            for (const QString &dir : std::as_const(op->merged))
+                back->made += makeFoldersFor(dir + u'/');
         back->replaced = m.replaced;
         QList<QPair<QUrl, QUrl>> stayed;
         for (int i : m.stayed)
@@ -1200,6 +1207,9 @@ void FileOps::stepRedo(const std::shared_ptr<UndoOp> &op)
         for (auto it = m.landed.cbegin(); it != m.landed.cend(); ++it)
             again->pairs.append({op->pairs.at(it.key()).first, it.value()});
         again->made = m.made;
+        again->merged = op->made;
+        removeEmpty(op->made);
+        again->merged.removeIf([](const QString &dir) { return present(dir); });
         again->replaced = m.replaced;
         push(again);
         QList<QPair<QUrl, QUrl>> stayed;
