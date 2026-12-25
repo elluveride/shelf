@@ -239,10 +239,20 @@ class Executor:
         return await self.run(self.SHELL_DBUS + ["org.shelf.Shell.Screenshot", "3"])
 
     async def notify(self, title: str, body: str) -> Result:
-        return await self.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications",
-                               "--object-path", "/org/freedesktop/Notifications", "--method",
-                               "org.freedesktop.Notifications.Notify", "Jarvis", "0", "jarvis", title, body,
-                               "[]", "{}", "0"])
+        """A timer that has run out. It must reach the user, and only once: while the shell restarts nobody takes notifications, so
+        this waits for it. A shell that is only slow (124) has the message already."""
+        while True:
+            r = await self.run(["gdbus", "wait", "--session", "--timeout", "60", "org.freedesktop.Notifications"], timeout=70)
+            if r.code not in (0, 1, 124):
+                return r   # no gdbus
+            if r.ok:
+                r = await self.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications",
+                                    "--object-path", "/org/freedesktop/Notifications", "--method",
+                                    "org.freedesktop.Notifications.Notify", "--", "Jarvis", "0", "jarvis", title, body,   # --: a label may start with a dash
+                                    "[]", "{}", "0"])
+                if r.ok or r.code == 124 or not re.search(r"ServiceUnknown|NameHasNoOwner|NoReply|UnknownObject|UnknownMethod|Disconnected|Spawn", r.err):
+                    return r
+            await asyncio.sleep(1)
 
     # -- read
     async def search_files(self, query: str, limit: int) -> list[str]:
