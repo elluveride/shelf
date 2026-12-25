@@ -7,6 +7,7 @@
 #include "editorwindow.h"
 #include "printsheet.h"
 #include "rtf.h"
+#include "theme.h"
 
 #include <QAction>
 #include <QClipboard>
@@ -100,6 +101,25 @@ private Q_SLOTS:
         QCOMPARE(after.st_ino, before.st_ino);
         QCOMPARE(after.st_mtim.tv_nsec, before.st_mtim.tv_nsec);
     }
+    void pageTurnsWithTheTheme()
+    {
+        // both ways and more than once: the page itself, not only the palette that was asked for
+        using namespace shelfui;
+        const bool was = theme().dark;
+        Editor e;
+        e.resize(300, 200);
+        e.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&e));
+        for (const bool dark : {true, false, true, false}) {
+            setDarkTheme(dark);
+            e.applyTheme();
+            QCoreApplication::processEvents();
+            const QColor page = e.grab().toImage().pixelColor(150, 150);
+            QVERIFY2((page.lightness() < 128) == dark, qPrintable(u"%1 %2"_s.arg(dark).arg(page.name())));
+        }
+        setDarkTheme(was);
+    }
+
     void emptyWindowJustCloses()
     {
         QPointer<EditorWindow> w = m_app->newWindow();

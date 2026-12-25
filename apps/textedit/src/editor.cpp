@@ -241,7 +241,9 @@ void Editor::applyTheme()
         p.setColor(QPalette::Accent, th.accent);
         p.setColor(QPalette::Link, th.accent);
         a->setPalette(p);
-        a->setStyleSheet(scrollBarCss());
+        // on the bars only: a new style sheet on the text view brings back an earlier palette, and the page stayed dark in Light Mode
+        a->verticalScrollBar()->setStyleSheet(scrollBarCss());
+        a->horizontalScrollBar()->setStyleSheet(scrollBarCss());
     }
     markMatches();
 }
