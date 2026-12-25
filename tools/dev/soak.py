@@ -2,8 +2,8 @@
 """A long day in half an hour: do memory, open files and frame times of the shell (and KWin's memory) level off?
 One round stands for ten minutes of use and rest: panels open and close, windows come, are minimized, restored and closed,
 notifications with pictures, a file on the desktop, an app installed, the wallpaper changes, a monitor is unplugged and plugged
-in, light and dark; then everybody rests until the closed panels have given up their graphics contexts. That takes ten minutes
-on a real desk; SHELF_PANEL_KEEP_MS shortens it, so that 48 rounds have the turnover of eight hours.
+in, light and dark; then everybody rests until closed panels have given up their textures and the rare ones are gone. That takes
+a minute on a real desk; SHELF_PANEL_KEEP_MS shortens it, so that 48 rounds have the turnover of eight hours.
 
   tools/dev/fakeinput/build.sh build/bin/shelf-fakeinput
   tools/dev/soak.sh <build-dir | installed prefix> <out-dir> [rounds, 96]
@@ -115,7 +115,7 @@ def round_(i):
     if i % 6 == 0:
         setting("Appearance", "mode", "light" if i % 12 else "dark")
         time.sleep(1)
-    time.sleep(KEEP + 1.5)   # every closed panel's context goes
+    time.sleep(KEEP + 1.5)   # what closed panels give up goes
 
 
 def sample(i, marks):

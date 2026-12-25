@@ -3,9 +3,16 @@
 Written to be sent upstream, not sent: that is the owner's decision (it needs an account at gitlab.freedesktop.org). Everything from
 "Title" on can be pasted as it is; attach `tools/dev/egl-context-leak.c`.
 
-What Shelf does about it meanwhile: `shell/backend/glcontexts.cpp` keeps up to ten contexts of closed windows and gives them to the
-next windows, so that hardly any are destroyed. When Mesa is fixed, `SHELF_GL_POOL=0` shows whether that is still needed
-(`tools/dev/soak.sh` with and without).
+What Shelf does about it meanwhile: it hardly destroys any context. A window keeps its own when it hides, and a rarely used panel
+stays for good once it has been built three times (`shell/backend/surfacememory.h`, `shell/OnDemand.qml`). `tools/dev/soak.sh` shows
+whether memory levels off.
+
+Tried and dropped: handing the context of a closed window on to the next window. It stops the leak, but KWin then ended the
+connection now and then ("wp_linux_drm_syncobj_surface_v1: error 1: Surface got destroyed already"): 1 of 60 runs of 300 windows with
+every core busy, even with extra drawing in between, against 0 of 40 without. A trace showed eglSwapBuffers of a new window sending
+its frame to the surface of one destroyed 25 ms earlier. Likely reason, from reading Mesa's source and not proven: zink finds its
+display target by the address of the wl_surface (`screen->dts` in zink_kopper.c), the kept context still holds the old window's, and
+a new wl_surface can get the same address.
 
 ---
 
@@ -54,4 +61,4 @@ NVK (`libvulkan_nouveau.so` +432ba9, +151bb9). The names are guesses from the co
 **Tried without effect:** ZINK_DEBUG=noshobj, noopt, nobgc, nopc, noreorder; ZINK_DESCRIPTORS=lazy; no shader caches; glFinish before
 eglDestroyContext; different shader sources per context.
 
-**Avoids it:** using the context again instead of destroying it (0.2 KB per window).
+**Avoids it:** not destroying contexts.

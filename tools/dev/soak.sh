@@ -1,7 +1,7 @@
 #!/bin/bash
 # Eight hours of use in about half an hour, in a nested session of its own (soak.py says what a round is).
 #   tools/dev/soak.sh <build-dir | installed prefix> <out-dir> [rounds]
-# SOAK_KEEP_MS (3000): how long a closed panel stays ready, ten minutes on a real desk.
+# SOAK_KEEP_MS (3000): how long a closed panel stays ready, a minute on a real desk.
 set -u
 FROM=$(realpath "${1:?build dir or prefix}"); OUT=$(realpath -m "${2:?out dir}"); ROUNDS=${3:-96}
 SRC=$(cd "$(dirname "$0")/../.." && pwd)

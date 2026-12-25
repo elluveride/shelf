@@ -13,8 +13,8 @@ class QQuickWindow;
 // - texturesMs after hiding, a surface gives up its textures, glyphs and scene graph;
 // - rareMs after closing, OnDemand.qml destroys the panels that are rarely used, which frees the most.
 // The OpenGL context (2 MB) and the thread stay with the window. They used to go ten minutes after hiding, but Mesa (zink on NVK,
-// 26.3) loses 0.15-0.2 MB with every context destroyed while another one draws: in the turnover of eight hours that made
-// 230 MB of 380 (tools/dev/soak.sh, docs/mesa-context-leak.md). For the same reason OnDemand.qml keeps a panel for
+// 26.3) loses 0.15-0.2 MB with every context destroyed while another one draws: about 100 MB in eight hours of use
+// (tools/dev/soak.sh, docs/mesa-context-leak.md). For the same reason OnDemand.qml keeps a panel for
 // good once it has been built three times. Do not hand contexts on from a closed window to the next instead: it was tried, and
 // Mesa then showed the new window's frame on the old one's surface now and then, which ends the connection to KWin.
 class SurfaceMemory : public QObject

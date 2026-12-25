@@ -160,7 +160,7 @@ def main():
             open_panel(w)
         spin(20)
         res["desk"] = memory("desk")
-        spin(640)   # past SurfaceMemory::goneMs
+        spin(640)   # a long rest
         res["desk_rested"] = memory("desk_rested")
         for a in apps:
             a.terminate()
@@ -224,7 +224,7 @@ def main():
         spin(75)
         res["settled"] = memory("settled")
         res["idle_settled"] = wakeups(IDLE_S)
-        if "rest" in MODES:   # past SurfaceMemory::goneMs (10 min): contexts and rare panels are gone too
+        if "rest" in MODES:   # a long rest: textures and rare panels are gone
             spin(max(0, 640 - 75 - IDLE_S))
             res["rested"] = memory("rested")
             res["cold_rested"] = {w: open_panel(w) for w in PANELS}
