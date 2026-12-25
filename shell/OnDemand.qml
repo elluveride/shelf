@@ -1,7 +1,8 @@
 import QtQml
 
 // A panel that exists only while it is used: built the moment `wanted` turns true (or need() is called) and destroyed
-// LayerShell.panelKeepMs after it closed, so opening it again soon costs nothing.
+// LayerShell.panelKeepMs after it closed, so opening it again soon costs nothing. One that has been built three times isn't rare
+// for this user: it stays, because each time one goes the graphics driver keeps a little (backend/surfacememory.h).
 //
 //   OnDemand { id: host; wanted: Jarvis.writeOpen; WritePanel { live: host.live } }
 //
@@ -13,7 +14,9 @@ Instantiator {
     property bool live: false
     active: false
     asynchronous: false
+    property int built: 0
     function need() {
+        if (!active) ++built
         active = true
         live = true
         release.restart()
@@ -24,6 +27,7 @@ Instantiator {
     property Timer release: Timer {
         interval: LayerShell.panelKeepMs
         onTriggered: {
+            if (host.built >= 3) return
             if (host.wanted || (host.object && host.object.visible)) { restart(); return }
             host.live = false
             host.active = false

@@ -98,7 +98,7 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(EGL REQUIRED IMPORTED_TARGET egl)
 target_link_libraries(shelf-shell PRIVATE Freetype::Freetype Fontconfig::Fontconfig PkgConfig::EGL ${CMAKE_DL_LIBS})
 target_link_options(shelf-shell PRIVATE LINKER:--export-dynamic-symbol=FT_New_Face LINKER:--export-dynamic-symbol=FT_Init_FreeType
-    LINKER:--export-dynamic-symbol=eglCreateContext LINKER:--export-dynamic-symbol=eglDestroyContext)
+    LINKER:--export-dynamic-symbol=eglCreateContext)
 enable_language(C)   # wayland-scanner's private-code is C
 find_package(Qt6 REQUIRED COMPONENTS WaylandClient WaylandClientPrivate)
 find_package(PlasmaWaylandProtocols REQUIRED)
@@ -148,7 +148,7 @@ if(BUILD_TESTING)
     target_link_libraries(tst_surfacememory PRIVATE Qt6::Test Qt6::Quick PkgConfig::EGL ${CMAKE_DL_LIBS})
     add_test(NAME shell-surfacememory COMMAND tst_surfacememory)
     # without these in its dynamic symbols the shell quietly needs 80 MB more
-    add_test(NAME shell-own-symbols COMMAND sh -c "nm -D --defined-only $<TARGET_FILE:shelf-shell> | grep -cE ' T (FT_New_Face|FT_Init_FreeType|eglCreateContext|eglDestroyContext)$' | grep -qx 4")
+    add_test(NAME shell-own-symbols COMMAND sh -c "nm -D --defined-only $<TARGET_FILE:shelf-shell> | grep -cE ' T (FT_New_Face|FT_Init_FreeType|eglCreateContext)$' | grep -qx 3")
     add_executable(tst_controldetails tests/tst_controldetails.cpp backend/controldetails.cpp backend/wifijoin.cpp
                    backend/bluetooth.cpp)
     target_include_directories(tst_controldetails PRIVATE backend ${SHELF_GEN_DIR}/cpp)
