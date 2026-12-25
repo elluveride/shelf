@@ -316,13 +316,13 @@ def screenshot():
     shot("5-thumbnail")
     f = desk / new[0]
     was = f.read_bytes()
-    until("the index has the screenshot", lambda: indexed(f), 4)
     size = Image.open(f).size
     print("     screenshots:", new, size)
     # the thumbnail floats at the lower right of the display the pointer is on
     ui.click(1440 - 110, 900 - 160, 0)
     if not until("the thumbnail opens Markup", lambda: "review" in ui.active_window(), 8, 2):
         return
+    until("the index has the screenshot", lambda: indexed(f), 20)
     time.sleep(1.5)
     press("shelf-preview", PREVIEW, "Sketch", settle=0.5)
     g = ui.window(PREVIEW)

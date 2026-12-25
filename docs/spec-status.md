@@ -66,7 +66,8 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Overflow chevron | done | shell/menubar/Overflow.js: status items fold behind a chevron, menus that still don't fit into a >> menu, then the app name is cut; an extra whose menu comes late on the bus opens when it arrives (shell/tests/tst_statusitems.cpp); tools/tests/menubar-overflow.test.mjs, tools/dev/menubar-overflow.py (1024 wide, 8 extra items, long menus) | sizes are estimates (macOS has no chevron); not tried on the live session |
 | Shown over full-screen apps at the top edge | done | kwin/effects/glass/fullscreenbar.cpp, shell/menubar/FullScreenBar.qml; tools/dev/fullscreen-bar.py (also: never while a game locks the pointer) | not tried on the live session |
 | On every display | done | shell/Main.qml:91 | |
-| Ctrl+F2 keyboard access | done | shell/backend/shellstate.cpp `FocusMenuBar`; tools/dev/menu-keys.py | takes Ctrl+F2 from KWin's Switch to Desktop 2 (Meta+F2 stays); no Ctrl+F3 for the Dock |
+| Ctrl+F2 keyboard access | done | shell/backend/shellstate.cpp `FocusMenuBar`; tools/dev/menu-keys.py | takes Ctrl+F2 from KWin's Switch to Desktop 2 (Meta+F2 stays) |
+| Ctrl+F3 to the Dock | done | shell/dock/Dock.qml `focusKeys`; tools/dev/a11y-audit.py, day-e2e.py | takes Ctrl+F3 from KWin's Switch to Desktop 3; the arrow away from the edge opens a tile's menu |
 
 ## 5.2 Dock
 
@@ -100,7 +101,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 |---|---|---|---|
 | Centre panels move like macOS 27 (open, results, close, thinking capsule, answer card, Apps) | done | tools/dev/center-motion.py against design/reference-pack/web/27/SPEC-center-panel-motion.md: scale rms 0.2-1.8 %, capsule to card 3-4 % | the card's first 100 ms are up to 37 ms off; not tried on a 200 Hz screen |
 | Centre panels look like macOS 27 (tint, blur, rim, shadow) | done (light) | tools/dev/center-shading.py on the desktop of Apple's stills: mean difference 3.7 of 255 levels, shadow within 1 % | dark mode has no Apple still to measure; bright streaks behind a panel are held back for readable text |
-| Pill, apps, files, calculator, conversions, web, Ask | done | shell/spotlight/Spotlight.qml | |
+| Pill, apps, files, calculator, conversions, web, Ask | done | shell/spotlight/Spotlight.qml; files by name, then by the words in them (shell/tests/tst_filesearch.cpp, tools/dev/day-e2e.py) | words inside a file are found once Baloo has read it, which it does when the computer is idle |
 | Actions scope | done | tools/tests/spotlight-actions.test.mjs |  |
 | Clipboard scope | done | shell/tests/tst_clipboardhistory.cpp; copied and listed in the harness | memory only, 8 hours |
 | System Settings results | done | tools/tests/spotlight-actions.test.mjs |  |
@@ -186,6 +187,8 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | TextEdit | done | apps/textedit (tests/tst_document.cpp: the file safety, tst_window.cpp, tools/dev/textedit-e2e.py); default for text through session/xdg/mimeapps.list, below the user's own choice | rich text without tables (such a file is never saved over by itself); pictures are kept byte for byte, kinds that can't be drawn (WMF) too; tabs and a print sheet with PDF (apps/common/widgets/doctabs.h, printsheet.h), not tried with a real printer; no spelling |
 | Archive Utility | done | apps/archive-utility (tests/tst_archive.cpp, tools/dev/archive-e2e.py); Finder's double-click and Compress run it | locked 7z and rar need the package 7zip; rar not tried |
 | Calculator: Basic, Scientific, Programmer | done | apps/calculator/tests: tst_calcengine.cpp and tst_progengine.cpp against values from mpmath and Python fractions (oracle.py); decimals are exact fractions, functions 256-bit; tools/dev/apps-round-e2e.py | Math Notes and Convert; layout compared with stills only |
+| Calculator: Convert | done | apps/calculator/tests/tst_converter.cpp against convert_oracle.py; `apps-round-e2e.py convert` | 15 categories, exact fractions. Currency: daily rates of the European Central Bank, no key, fetched only when it is chosen; offline it says so and offers Try Again. Row sizes are estimates: the reference shows only the menu entry |
+| Calculator: Math Notes | missing | - | no reference shows how it looks |
 | Menus of the apps without a menu bar of their own | done | shell/menubar/Menus.js `own`: only what the app does, each chord held against its source (tools/tests/menus.test.mjs) | |
 
 ## 7 Jarvis
@@ -325,3 +328,34 @@ and takes a picture of each. Fixed with it: Preview without a document and its a
 read, the App Store without a catalog, Finder's reasons for a folder it can't show (also in column and gallery view),
 Settings' sidebar (no results, selected row out of view), About and Jarvis headers, the terminal greeting's white text in
 Light, and the disabled zoom button in Light. Preview asks for a PDF's password since the apps round.
+
+## Keyboard and screen reader
+
+Every Shelf app and panel can be used without a pointer, and its controls have names and roles. `tools/dev/a11y-audit.py` goes
+through all of them with Tab and reads them as a screen reader does (AT-SPI on the nested session's own bus).
+
+- Qt Quick: ShelfKit's `KeyboardAccess` does it for every control that takes a click, so new ones need nothing. Tab and
+  Shift+Tab, Space; a list is one stop, with the arrows inside; Escape and Return stay with the dialog. A symbol without
+  words gets its name from a table there; `accessibleName` overrides it, `keyboardSkip: true` leaves something out.
+- Qt Widgets (Preview, TextEdit, Terminal, Activity Monitor, Archive Utility): `apps/common/widgets/widgetaccess.h`. Where Tab
+  is typed into the document, Ctrl+F5 goes to the toolbar and Escape back.
+- Left: tried with AT-SPI queries, not with Orca speaking. The rows of a pop-up menu are announced as the highlight moves, but Qt
+  leaves pop-up windows out of the tree, so a reader can't browse them.
+
+## A working day
+
+`tools/dev/day-e2e.py` works through a day with real pointer and keys on two displays: a zip unpacked, files renamed and sorted, a
+text edited and saved as a PDF, a PDF signed, a screenshot drawn on, all of it found in Spotlight and looked at with Quick Look, moved
+about with five Undos and five Redos (compared byte by byte), two Spaces. Found and fixed with it:
+
+- A document saved in TextEdit or Preview vanished from Spotlight: Baloo took the atomic swap for a deletion (safesave.cpp).
+- Spotlight never looked inside files.
+- Finder went on showing a folder that had been deleted, renamed or undone; now it goes to the nearest one that is left.
+- Quick Look of one file: the arrows did nothing; now they go through the folder and the selection follows.
+- Finder's and the Open/Save panels' menus only worked with the pointer.
+- QML errors in the log each time a Save panel closed.
+
+`tools/dev/scale-walk.py` opens the apps at 100, 125 and 150 % and turns them between light and dark while open. Fixed with it: seams
+between Terminal's block characters where a cell doesn't end on a whole pixel (Konsole's smoothed edges; its lines are drawn to the
+pixel there, text stays smooth), TextEdit's page staying dark after a change to Light, TextEdit white on a dark desktop when started
+without the KDE platform theme, and Archive Utility taking a zip cut off between two files for a whole one.
