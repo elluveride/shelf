@@ -407,14 +407,17 @@ Window {
             else if (e.key === Qt.Key_Escape) dock.focusKeys(false)
             else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) { dock.focusKeys(false); t.open(e.modifiers) }
             else if (e.key === away) { dock.focusKeys(false); t.contextMenu(t) }
-            else if (e.text.length === 1 && e.text > " ") {   // the next one whose name begins with it
-                const list = dock.tiles(), i = list.indexOf(t), c = e.text.toLowerCase()
-                const next = list.slice(i + 1).concat(list.slice(0, i + 1)).find((x) => x.accessibleName.toLowerCase().startsWith(c))
+            else if (e.text.length === 1 && e.text > " ") {   // the one whose name begins with what was typed ("te", not only "t")
+                dock.typed = (typedAge.running ? dock.typed : "") + e.text.toLowerCase()
+                typedAge.restart()
+                const next = dock.tiles().find((x) => x.accessibleName.toLowerCase().startsWith(dock.typed))
                 if (next) dock.keyTile = next
             }
         }
     }
     onActiveChanged: if (!active && keyTile) keyLost.restart()
+    property string typed: ""
+    Timer { id: typedAge; interval: 1000 }
     Timer { id: keyLost; interval: 50; onTriggered: if (!dock.active) dock.focusKeys(false) }   // something else took the keyboard
     Connections {
         target: ShellState

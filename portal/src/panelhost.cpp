@@ -64,6 +64,10 @@ void QmlPanelHost::showFilePanel(PanelRequest *request, const QString &parentWin
         request->cancel();
         return;
     }
+    if (QObject *w = window.value<QObject *>()) {
+        request->setProperty("_shelfPanel", true);
+        connect(w, &QObject::destroyed, request, &QObject::deleteLater);
+    }
     present(window.value<QObject *>(), parentWindow, modal);
 }
 

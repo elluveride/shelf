@@ -4,6 +4,9 @@
 #include "finderutil.h"
 
 #include <KCoreDirLister>
+#include <KDirWatch>
+#include <QFileInfo>
+#include <QTimer>
 #include <KIO/ListJob>
 #include <QDir>
 #include <QCollator>
@@ -403,6 +406,14 @@ QString FolderModel::dragUris(const QStringList &urls) const
     return out.join(QStringLiteral("\r\n"));
 }
 
+QStringList FolderModel::localUrlsInRange(int from, int to) const
+{
+    QStringList out;
+    for (int r = std::max(0, std::min(from, to)); r <= std::max(from, to) && r < m_rows.size(); ++r)
+        out.append(m_rows.at(r).appId.isEmpty() ? m_rows.at(r).item.mostLocalUrl().toString() : urlAt(r));
+    return out;
+}
+
 int FolderModel::indexOfName(const QString &name) const
 {
     for (int i = 0; i < m_rows.size(); ++i)
@@ -625,6 +636,7 @@ void FolderModel::startListing()
         });
     }
     m_lister->setShowHiddenFiles(m_showHidden);
+    watchFolder();
     QUrl target = m_url;
     if (!m_search.isEmpty())
         target = searchUrl(m_url, m_search, m_searchEverywhere);
@@ -708,6 +720,27 @@ void FolderModel::onCompleted()
     setLoading(false);
     addUp(m_rows);
     Q_EMIT completed();
+}
+
+// The lister says nothing when the folder itself goes (deleted, renamed, moved to the Trash).
+void FolderModel::watchFolder()
+{
+    const QString path = m_url.isLocalFile() ? QDir::cleanPath(m_url.toLocalFile()) : QString();
+    if (path == m_watched)
+        return;
+    if (!m_watch) {
+        m_watch = new KDirWatch(this);
+        connect(m_watch, &KDirWatch::deleted, this, [this](const QString &gone) {
+            // not at once: some programs replace a folder by a new one of the same name
+            if (gone == m_watched)
+                QTimer::singleShot(200, this, [this, gone] { if (gone == m_watched && !QFileInfo::exists(gone)) Q_EMIT folderGone(); });
+        });
+    }
+    if (!m_watched.isEmpty())
+        m_watch->removeDir(m_watched);
+    m_watched = path;
+    if (!path.isEmpty())
+        m_watch->addDir(path);
 }
 
 void FolderModel::onItemsDeleted(const KFileItemList &items)

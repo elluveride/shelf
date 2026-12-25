@@ -317,6 +317,12 @@ Item {
         target: browser.activeModel
         ignoreUnknownSignals: true
         function onCountChanged() { Qt.callLater(browser.pruneSelection) }
+        // deleted, undone or moved away while it was open: an empty window with its name let one go on working nowhere
+        function onFolderGone() {
+            let p = browser.location
+            while (p !== "" && !FileOps.exists(p)) p = FileOps.parentUrl(p)
+            if (p !== "" && p !== browser.location) browser.go(p, "", browser.view === "columns")
+        }
     }
     function applyPending() {
         if (pendingSelect === "") return
@@ -461,7 +467,15 @@ Item {
         let urls = selectedUrls()
         if (urls.length === 0 && peekUrl !== "" && activeModel.indexOfUrl(peekUrl) >= 0) urls = [peekUrl]
         if (urls.length === 0) return
-        const mapped = activeModel.dragUris(urls).split("\r\n")
+        // One file: the arrows go on to its neighbours, and the selection goes along, as on macOS. (In a very big folder the
+        // nearest ones: every one of them is a string over D-Bus.)
+        let mapped = null
+        quickLookWalks = urls.length === 1
+        if (quickLookWalks) {
+            const row = activeModel.indexOfUrl(urls[0]), from = Math.max(0, row - 500), to = Math.min(activeModel.count - 1, row + 500)
+            if (row >= 0) { cursorUrl = urls[0]; urls = activeModel.urlsInRange(from, to); mapped = activeModel.localUrlsInRange(from, to) }
+        }
+        if (!mapped) mapped = activeModel.dragUris(urls).split("\r\n")
         const cur = Math.max(0, cursorUrl !== "" ? urls.indexOf(cursorUrl) : 0)
         const m = {}
         for (let i = 0; i < mapped.length && i < urls.length; ++i) m[mapped[i]] = urls[i]
@@ -473,6 +487,7 @@ Item {
     // The panel zooms out of the previewed item's icon and back into it: keep the compositor told where that is
     // while the panel is up (its arrow keys, scrolling here; it follows window moves itself).
     property var quickLooked: ({})        // uri handed to Quick Look -> item url
+    property bool quickLookWalks: false
     property string quickLookUrl: ""      // the item it shows ("" = not up, or not opened from this tab)
     function sendZoomSource() {
         if (quickLookUrl !== "") FileOps.quickLookFrom(iconRect(quickLookUrl))
@@ -488,7 +503,14 @@ Item {
     Connections {
         target: FileOps
         enabled: browser.quickLookUrl !== ""
-        function onQuickLookMoved(uri) { const u = browser.quickLooked[uri]; if (u) { browser.quickLookUrl = u; browser.sendZoomSource() } }
+        function onQuickLookMoved(uri) { const u = browser.quickLooked[uri]; if (!u) return
+            browser.quickLookUrl = u
+            if (browser.quickLookWalks && browser.activeModel && browser.activeModel.indexOfUrl(u) >= 0) {
+                browser.selectOnly(u)
+                if (browser.currentView && browser.currentView.revealRow) browser.currentView.revealRow(browser.activeModel.indexOfUrl(u))
+            }
+            browser.sendZoomSource()
+        }
         function onQuickLookVisible(visible) { if (!visible) browser.quickLookUrl = "" }
     }
     Connections {

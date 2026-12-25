@@ -1573,6 +1573,62 @@ private Q_SLOTS:
 
     // An Undo that can't be done says why, once, and can be left as it is: what was done before it can be undone then.
     // Whatever is answered, no file is lost.
+    // a morning's work and all of it back: copied, a folder made, moved into it, thrown away; four times Undo, four times Redo
+    void undoAcrossFolders()
+    {
+        clearTrash();
+        QTemporaryDir dir;
+        const QString root = QFileInfo(dir.path()).canonicalFilePath();
+        const auto url = [&](const QString &n) { return QUrl::fromLocalFile(root + u'/' + n).toString(); };
+        QVERIFY(QDir(root).mkpath(u"from"_s) && QDir(root).mkpath(u"docs"_s));
+        touch(root + u"/from/plan.txt"_s, 40);
+        FileOps ops;
+        QStringList said;
+        connect(&ops, &FileOps::failed, this, [&](const QString &m) { said << m; });
+        connect(&ops, &FileOps::askUser, this, [&](const QVariantMap &q) { said << q.value(u"kind"_s).toString(); });
+        QList<Tree> states{tree(root)};
+        const auto did = [&] { QVERIFY(settled(ops)); QTest::qWait(60); states << tree(root); QVERIFY(states.at(states.size() - 2) != states.constLast()); };
+        ops.copy({url(u"from/plan.txt"_s)});
+        ops.paste(url(u"docs"_s), {});
+        did();
+        ops.newFolder(url(u"docs"_s), {u"plan.txt"_s});
+        did();
+        ops.copy({url(u"docs/plan.txt"_s)});
+        ops.paste(url(u"docs/untitled folder"_s), {}, true);
+        did();
+        ops.trash({url(u"docs/untitled folder/plan.txt"_s)});
+        did();
+        for (int i = 3; i >= 0; --i) {
+            ops.undo();
+            QVERIFY(settled(ops));
+            QTest::qWait(60);
+            QVERIFY2(tree(root) == states.at(i), qPrintable(QString::number(i) + difference(states.at(i), tree(root)) + said.join(u'|')));
+        }
+        for (int i = 1; i <= 4; ++i) {
+            ops.redo();
+            QVERIFY(settled(ops));
+            QTest::qWait(60);
+            QVERIFY2(tree(root) == states.at(i), qPrintable(QString::number(i) + difference(states.at(i), tree(root)) + said.join(u'|')));
+        }
+        QVERIFY2(said.isEmpty(), qPrintable(said.join(u'|')));
+    }
+
+    void openFolderGoes()
+    {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath(u"a/b"_s));
+        touch(dir.filePath(u"a/b/x"_s), 5);
+        FolderModel m;
+        QSignalSpy done(&m, &FolderModel::completed), gone(&m, &FolderModel::folderGone);
+        m.setUrl(QUrl::fromLocalFile(dir.filePath(u"a/b"_s)));
+        QVERIFY(done.wait());
+        QVERIFY(QFile::remove(dir.filePath(u"a/b/x"_s)));
+        QVERIFY(waitFor([&] { return m.rowCount() == 0; }));
+        QCOMPARE(gone.size(), 0);          // empty isn't gone
+        QVERIFY(QDir(dir.path()).rmdir(u"a/b"_s));
+        QVERIFY(waitFor([&] { return gone.size() == 1; }));
+    }
+
     void undoThatCantBeDone()
     {
         clearTrash();

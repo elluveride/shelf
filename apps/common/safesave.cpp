@@ -298,6 +298,9 @@ Outcome write(const QString &path, const Producer &produce, const Stamp &expecte
             return conflict();
         }
         ::unlink(temp.constData());
+        // The file index (Baloo) takes the swap for "renamed to a hidden name, then deleted", and Spotlight lost every document that
+        // was saved. It looks again when a file open for writing is closed; that changes neither the file nor its date.
+        if (const int again = ::open(target.constData(), O_WRONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK); again >= 0) ::close(again);
     } else {
         int e = errno;
         if (e == EINVAL || e == ENOSYS) {
