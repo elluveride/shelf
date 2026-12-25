@@ -25,7 +25,7 @@ WindowThumbs::~WindowThumbs()
 WindowThumbs *WindowThumbs::instance()
 {
     if (!s_instance)
-        new WindowThumbs;
+        new WindowThumbs(nullptr);
     return s_instance;
 }
 

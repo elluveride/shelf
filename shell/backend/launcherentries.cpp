@@ -24,7 +24,7 @@ LauncherEntries::LauncherEntries(QObject *parent)
 
 LauncherEntries *LauncherEntries::create(QQmlEngine *, QJSEngine *)
 {
-    static auto *instance = new LauncherEntries;
+    static auto *instance = new LauncherEntries(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

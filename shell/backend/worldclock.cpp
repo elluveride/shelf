@@ -73,7 +73,7 @@ WorldClock::WorldClock(QObject *parent)
 
 WorldClock *WorldClock::create(QQmlEngine *, QJSEngine *)
 {
-    static WorldClock *instance = new WorldClock;
+    static WorldClock *instance = new WorldClock(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

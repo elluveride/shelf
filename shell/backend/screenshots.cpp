@@ -26,7 +26,7 @@ Screenshots::Screenshots(QObject *parent)
 
 Screenshots *Screenshots::create(QQmlEngine *, QJSEngine *)
 {
-    static Screenshots *instance = new Screenshots;
+    static Screenshots *instance = new Screenshots(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

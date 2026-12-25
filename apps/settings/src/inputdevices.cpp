@@ -114,7 +114,7 @@ InputDevices::~InputDevices() = default;
 
 InputDevices *InputDevices::create(QQmlEngine *, QJSEngine *)
 {
-    static auto *instance = new InputDevices;
+    static auto *instance = new InputDevices(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

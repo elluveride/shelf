@@ -56,7 +56,7 @@ public:
         double weekLow = 0, weekHigh = 0;
     };
 
-    explicit WeatherService(QObject *parent = nullptr);
+    explicit WeatherService(QObject *parent);
     // tests: explicit files, no network unless refresh() is called
     WeatherService(const QString &configFile, const QString &cacheFile, QObject *parent);
     static WeatherService *create(QQmlEngine *, QJSEngine *);

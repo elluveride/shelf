@@ -36,7 +36,7 @@ BatteryDevices::BatteryDevices(QObject *parent)
 
 BatteryDevices *BatteryDevices::create(QQmlEngine *, QJSEngine *)
 {
-    static BatteryDevices *instance = new BatteryDevices;
+    static BatteryDevices *instance = new BatteryDevices(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }
@@ -188,7 +188,7 @@ PhotoLibrary::PhotoLibrary(const QString &folder, QObject *parent)
 
 PhotoLibrary *PhotoLibrary::create(QQmlEngine *, QJSEngine *)
 {
-    static PhotoLibrary *instance = new PhotoLibrary;
+    static PhotoLibrary *instance = new PhotoLibrary(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

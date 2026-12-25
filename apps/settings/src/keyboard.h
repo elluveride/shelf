@@ -26,7 +26,7 @@ class KeyboardBackend : public QObject
 
 public:
     using Reconfigure = std::function<void()>;
-    explicit KeyboardBackend(QObject *parent = nullptr);
+    explicit KeyboardBackend(QObject *parent);
     KeyboardBackend(Reconfigure reconfigure, bool notify, const QString &xkbRules, QObject *parent);   // tests
     static KeyboardBackend *create(QQmlEngine *, QJSEngine *);
 

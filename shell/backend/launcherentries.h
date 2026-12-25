@@ -22,7 +22,7 @@ public:
         QString sender;
         QVariantMap state;
     };
-    explicit LauncherEntries(QObject *parent = nullptr);
+    explicit LauncherEntries(QObject *parent);
     static LauncherEntries *create(QQmlEngine *, QJSEngine *);
     int revision() const { return m_revision; }
     // what the Dock tile shows: badge text ("" = none; "99+" past 99) and progress 0..1 (-1 = none)

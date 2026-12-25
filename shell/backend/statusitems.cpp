@@ -117,7 +117,7 @@ StatusItems::~StatusItems()
 
 StatusItems *StatusItems::create(QQmlEngine *, QJSEngine *)
 {
-    static auto *instance = new StatusItems;
+    static auto *instance = new StatusItems(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

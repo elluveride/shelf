@@ -31,7 +31,7 @@ public:
         int rev = 0;
         bool ready = false;
     };
-    explicit StatusItems(QObject *parent = nullptr);
+    explicit StatusItems(QObject *parent);
     ~StatusItems() override;
     static StatusItems *create(QQmlEngine *, QJSEngine *);
 

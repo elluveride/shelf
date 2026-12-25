@@ -45,7 +45,7 @@ NightShiftBackend::NightShiftBackend(Call call, bool notify, QObject *parent)
 
 NightShiftBackend *NightShiftBackend::create(QQmlEngine *, QJSEngine *)
 {
-    static auto *instance = new NightShiftBackend;
+    static auto *instance = new NightShiftBackend(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

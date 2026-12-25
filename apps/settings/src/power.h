@@ -34,7 +34,7 @@ class PowerBackend : public QObject
 public:
     // notifyDaemon(which): "screensaver" | "powerdevil"
     using Notify = std::function<void(const QString &which)>;
-    explicit PowerBackend(QObject *parent = nullptr);
+    explicit PowerBackend(QObject *parent);
     PowerBackend(CommandRunner *runner, Notify notify, bool configNotify, const QString &powerSupplyDir, QObject *parent);
     static PowerBackend *create(QQmlEngine *, QJSEngine *);
 

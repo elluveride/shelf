@@ -32,7 +32,7 @@ public:
     };
     static constexpr int MaxRows = 12;
 
-    explicit CCLayout(QObject *parent = nullptr);
+    explicit CCLayout(QObject *parent);
     CCLayout(const QString &file, QObject *parent);   // tests point it at a temp file
     static CCLayout *create(QQmlEngine *, QJSEngine *);
 

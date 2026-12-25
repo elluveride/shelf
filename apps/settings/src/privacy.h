@@ -40,7 +40,7 @@ class PrivacyBackend : public QObject
     Q_PROPERTY(QString firewallTool READ firewallTool NOTIFY changed)
 
 public:
-    explicit PrivacyBackend(QObject *parent = nullptr);
+    explicit PrivacyBackend(QObject *parent);
     PrivacyBackend(std::unique_ptr<PermissionStoreClient> store, CommandRunner *runner, const QString &ufwConf,
                    QObject *parent);   // tests
     ~PrivacyBackend() override;

@@ -223,7 +223,7 @@ if(BUILD_TESTING)
     add_test(NAME shell-minuteclock COMMAND tst_minuteclock)
     # the same program with a wall clock of its own that can be set (tools/dev/clockshim)
     add_library(clockshim MODULE ${CMAKE_SOURCE_DIR}/tools/dev/clockshim/clockshim.c)
-    set_target_properties(clockshim PROPERTIES PREFIX "" AUTOMOC OFF)
+    set_target_properties(clockshim PROPERTIES PREFIX "" AUTOMOC OFF C_VISIBILITY_PRESET default)
     target_link_libraries(clockshim PRIVATE ${CMAKE_DL_LIBS})
     add_test(NAME shell-clockwatch COMMAND tst_minuteclock clockSet)
     set_tests_properties(shell-clockwatch PROPERTIES

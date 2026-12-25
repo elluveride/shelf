@@ -83,7 +83,7 @@ NotificationsModel::NotificationsModel(bool exportOnBus, QObject *parent)
 
 NotificationsModel *NotificationsModel::create(QQmlEngine *, QJSEngine *)
 {
-    static NotificationsModel *instance = new NotificationsModel;
+    static NotificationsModel *instance = new NotificationsModel(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

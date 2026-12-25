@@ -118,7 +118,7 @@ class ShellSettings : public QObject
     Q_PROPERTY(QVariantList notificationApps READ notificationApps NOTIFY notificationAppsChanged)
 
 public:
-    explicit ShellSettings(QObject *parent = nullptr);
+    explicit ShellSettings(QObject *parent);
     // tests point it at a temp file
     ShellSettings(const QString &file, QObject *parent);
     static ShellSettings *create(QQmlEngine *, QJSEngine *);

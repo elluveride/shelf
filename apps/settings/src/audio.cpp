@@ -116,7 +116,7 @@ AudioBackend::~AudioBackend()
 
 AudioBackend *AudioBackend::create(QQmlEngine *, QJSEngine *)
 {
-    static auto *instance = new AudioBackend;
+    static auto *instance = new AudioBackend(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

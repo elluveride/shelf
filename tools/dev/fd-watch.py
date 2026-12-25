@@ -93,7 +93,7 @@ def round_(i):
     p.wait()
     raw = dbus.Struct((2, 2, 8, True, 8, 4, dbus.ByteArray(bytes(16))), signature="iiibiiay")
     for hints in ({"image-data": raw}, {"image-path": str(pic)}):
-        notes.Notify("fd-watch", 0, "org.shelf.finder", f"Round {i}", "text", [], dbus.Dictionary(hints, signature="sv"), 400)
+        notes.Notify("fd-watch", dbus.UInt32(0), "org.shelf.finder", f"Round {i}", "text", dbus.Array([], signature="s"), dbus.Dictionary(hints, signature="sv"), 400)
     if str(desk).startswith(str(home)):
         (desk / "fd-watch.txt").write_text(str(i)) if i % 2 else (desk / "fd-watch.txt").unlink(missing_ok=True)
     (apps / "fd-watch.desktop").write_text(f"[Desktop Entry]\nType=Application\nName=Fd {i}\nExec=true\nIcon=org.shelf.finder\n")

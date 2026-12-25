@@ -119,7 +119,7 @@ WindowTracker::~WindowTracker()
 WindowTracker *WindowTracker::create(QQmlEngine *, QJSEngine *)
 {
     if (!s_tracker)
-        new WindowTracker;   // registers itself
+        new WindowTracker(nullptr);   // registers itself
     QJSEngine::setObjectOwnership(s_tracker, QJSEngine::CppOwnership);
     return s_tracker;
 }

@@ -31,7 +31,7 @@ AccessibilityBackend::AccessibilityBackend(EffectsCall effects, bool notify, QOb
 
 AccessibilityBackend *AccessibilityBackend::create(QQmlEngine *, QJSEngine *)
 {
-    static auto *instance = new AccessibilityBackend;
+    static auto *instance = new AccessibilityBackend(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

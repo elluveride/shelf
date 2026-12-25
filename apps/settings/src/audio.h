@@ -46,7 +46,7 @@ class AudioBackend : public QObject
     Q_PROPERTY(bool metering READ metering WRITE setMetering NOTIFY meteringChanged)
 
 public:
-    explicit AudioBackend(QObject *parent = nullptr);
+    explicit AudioBackend(QObject *parent);
     AudioBackend(CommandRunner *runner, std::unique_ptr<LevelSource> level, QObject *parent);   // tests
     ~AudioBackend() override;
     static AudioBackend *create(QQmlEngine *, QJSEngine *);

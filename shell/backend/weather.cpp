@@ -99,7 +99,7 @@ WeatherService *WeatherService::running() { return s_running; }
 
 WeatherService *WeatherService::create(QQmlEngine *, QJSEngine *)
 {
-    static WeatherService *instance = s_running = new WeatherService;
+    static WeatherService *instance = s_running = new WeatherService(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

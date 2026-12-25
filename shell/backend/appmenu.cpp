@@ -68,7 +68,7 @@ AppMenu::AppMenu(QObject *parent)
 
 AppMenu *AppMenu::create(QQmlEngine *, QJSEngine *)
 {
-    static AppMenu *instance = new AppMenu;
+    static AppMenu *instance = new AppMenu(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

@@ -18,7 +18,7 @@ class RecentItems : public QObject
     QML_SINGLETON
 
 public:
-    explicit RecentItems(QObject *parent = nullptr);
+    explicit RecentItems(QObject *parent);
     // tests: explicit files
     RecentItems(const QString &historyFile, const QString &xbelFile, QObject *parent);
     static RecentItems *create(QQmlEngine *, QJSEngine *);

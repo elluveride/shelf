@@ -42,7 +42,7 @@ RecentItems::RecentItems(const QString &historyFile, const QString &xbelFile, QO
 
 RecentItems *RecentItems::create(QQmlEngine *, QJSEngine *)
 {
-    static RecentItems *instance = new RecentItems;
+    static RecentItems *instance = new RecentItems(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

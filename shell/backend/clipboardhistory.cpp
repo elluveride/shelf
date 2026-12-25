@@ -34,7 +34,7 @@ ClipboardHistory::ClipboardHistory(bool follow, QObject *parent)
 
 ClipboardHistory *ClipboardHistory::create(QQmlEngine *, QJSEngine *)
 {
-    static auto *instance = new ClipboardHistory;
+    static auto *instance = new ClipboardHistory(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

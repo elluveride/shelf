@@ -36,7 +36,7 @@ class InputDevices : public QObject
     Q_PROPERTY(int doubleClickInterval READ doubleClickInterval NOTIFY changed)
 
 public:
-    explicit InputDevices(QObject *parent = nullptr);
+    explicit InputDevices(QObject *parent);
     InputDevices(std::unique_ptr<InputBus> bus, bool notify, QObject *parent);   // tests
     ~InputDevices() override;
     static InputDevices *create(QQmlEngine *, QJSEngine *);

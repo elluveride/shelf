@@ -57,7 +57,7 @@ void ShellSettings::checkSchedules()
 
 ShellSettings *ShellSettings::create(QQmlEngine *, QJSEngine *)
 {
-    static ShellSettings *instance = new ShellSettings;
+    static ShellSettings *instance = new ShellSettings(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

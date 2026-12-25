@@ -52,7 +52,7 @@ class NotificationsModel : public QAbstractListModel
 public:
     enum Role { IdRole = Qt::UserRole + 1, AppNameRole, AppIconRole, SummaryRole, BodyRole, ActionsRole, ImageRole,
                 UrgencyRole, BannerRole, TimeRole, PreviewRole, GroupKeyRole, ReplyPlaceholderRole };
-    explicit NotificationsModel(QObject *parent = nullptr);
+    explicit NotificationsModel(QObject *parent);
     // tests: exportOnBus=false never touches the session bus
     NotificationsModel(bool exportOnBus, QObject *parent);
 

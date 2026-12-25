@@ -19,7 +19,7 @@ SpotlightIndex::SpotlightIndex(CommandRunner *runner, QObject *parent)
 
 SpotlightIndex *SpotlightIndex::create(QQmlEngine *, QJSEngine *)
 {
-    static auto *instance = new SpotlightIndex;
+    static auto *instance = new SpotlightIndex(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

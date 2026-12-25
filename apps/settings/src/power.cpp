@@ -37,7 +37,7 @@ PowerBackend::PowerBackend(CommandRunner *runner, Notify notify, bool configNoti
 
 PowerBackend *PowerBackend::create(QQmlEngine *, QJSEngine *)
 {
-    static auto *instance = new PowerBackend;
+    static auto *instance = new PowerBackend(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

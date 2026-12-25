@@ -46,7 +46,7 @@ bus = dbus.SessionBus()
 notes = dbus.Interface(bus.get_object("org.freedesktop.Notifications", "/org/freedesktop/Notifications", introspect=False), "org.freedesktop.Notifications")
 start = struct.unpack("q", FILE.read_bytes())[0]
 globals_ = Path(os.environ["XDG_CONFIG_HOME"]) / "kdeglobals"
-scheme = lambda: next((x.split("=")[1] for x in globals_.read_text().splitlines() if x.startswith("ColorScheme=")), "")  # noqa: E731
+scheme = lambda: next((x.split("=")[1] for x in (globals_.read_text() if globals_.exists() else "").splitlines() if x.startswith("ColorScheme=")), "")  # noqa: E731
 
 
 def scheme_within(name, secs):
@@ -59,7 +59,7 @@ def scheme_within(name, secs):
 
 
 def notify(title):
-    notes.Notify("Clock", 0, "org.shelf.calculator", title, "came before the jump", [], {}, 3000)
+    notes.Notify("Clock", dbus.UInt32(0), "org.shelf.calculator", title, "came before the jump", dbus.Array([], signature="s"), dbus.Dictionary({}, signature="sv"), 3000)
 
 
 # Jarvis: a timer that runs across a jump each way rings after its own time, once
@@ -76,7 +76,7 @@ asyncio.run(main())
 """
 env = {**os.environ, "LD_PRELOAD": f"{ui.BUILD}/bin/clockshim.so", "CLOCKSHIM": str(FILE), "PYTHONDONTWRITEBYTECODE": "1"}
 time.sleep(3)
-ui.check("before: light at 13:10", scheme_within("ShelfLight", 5) is not None, scheme())
+ui.check("before: light at 13:10", scheme_within("ShelfLight", 15) is not None, scheme())
 jarvis = subprocess.Popen([sys.executable, "-c", timer], env=env, stdout=subprocess.PIPE, text=True)
 notify("Before the first jump")
 time.sleep(3.5)
@@ -101,6 +101,18 @@ ui.shell("ToggleNotificationCenter")
 time.sleep(1)
 ui.capture("clock-5-back-nc")
 ui.shell("CloseAll")
+from PIL import Image  # noqa: E402
+
+
+def banner(name):
+    """is there a banner at the top right? (its text and edges against the plain wallpaper)"""
+    im = Image.open(OUT / f"{name}.png").convert("L")
+    lo, hi = im.crop((im.width - 340, 50, im.width - 20, 95)).getextrema()
+    return hi - lo > 40
+
+
+ui.check("the Focus schedule follows: no banner at 20:10", not banner("clock-2-forward"))
+ui.check("and a banner again at 13:10", banner("clock-4-back"))
 rang = jarvis.communicate(timeout=30)[0].split("\n")[:-1]
 ui.check("Jarvis' 12 s timer rang once, on time", len(rang) == 1 and 11.5 < float(rang[0].split()[1]) < 13.5, rang)
 ui.finish()

@@ -20,7 +20,7 @@ class BatteryDevices : public QObject
     Q_PROPERTY(bool available READ available NOTIFY changed)   // UPower answered
 
 public:
-    explicit BatteryDevices(QObject *parent = nullptr);
+    explicit BatteryDevices(QObject *parent);
     static BatteryDevices *create(QQmlEngine *, QJSEngine *);
     // one UPower device's properties -> a widget row, or an empty map for devices the widget doesn't show
     // (line power, absent batteries, devices without a level)
@@ -62,7 +62,7 @@ class PhotoLibrary : public QObject
     Q_PROPERTY(int epoch READ epoch NOTIFY changed)
 
 public:
-    explicit PhotoLibrary(QObject *parent = nullptr);
+    explicit PhotoLibrary(QObject *parent);
     PhotoLibrary(const QString &folder, QObject *parent);
     static PhotoLibrary *create(QQmlEngine *, QJSEngine *);
     static QStringList scan(const QString &folder, int maxDepth = 4, int limit = 2000);   // maxDepth = folders below

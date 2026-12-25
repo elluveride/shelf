@@ -75,7 +75,7 @@ WidgetsModel::WidgetsModel(const QString &file, QObject *parent)
 
 WidgetsModel *WidgetsModel::create(QQmlEngine *, QJSEngine *)
 {
-    static WidgetsModel *instance = new WidgetsModel;
+    static WidgetsModel *instance = new WidgetsModel(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }
