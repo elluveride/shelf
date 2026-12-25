@@ -1,4 +1,5 @@
 #include "picture.h"
+#include "icons.h"
 
 #include <webp/decode.h>
 #include <webp/demux.h>
@@ -25,6 +26,9 @@ static QByteArray encoded(const QImage &image, const char *format, int quality)
     return writer.write(image) ? out : QByteArray();
 }
 
+static constexpr qint64 MaxDecoded = 600 << 20;    // a 150 megapixel photo; a bomb claiming more is refused unread
+static constexpr qint64 MaxFile = 100'000'000;     // a WebP with nothing but frames takes three times its size to look at
+
 // Qt reads WebP only with qt6-imageformats, which Shelf doesn't need for anything else: libwebp itself, the first picture of an
 // animation. Null = no WebP, or a broken one.
 static QImage webp(const QString &path, int longest)
@@ -33,7 +37,8 @@ static QImage webp(const QString &path, int longest)
     if (!f.open(QIODevice::ReadOnly)) return {};
     const QByteArray head = f.peek(12);
     if (!head.startsWith("RIFF") || head.mid(8, 4) != "WEBP") return {};
-    const QByteArray data = f.read(200'000'000);
+    if (f.size() > MaxFile) return {};
+    const QByteArray data = f.readAll();
     const WebPData whole{reinterpret_cast<const uint8_t *>(data.constData()), size_t(data.size())};
     WebPDemuxer *demux = WebPDemux(&whole);
     if (!demux) return {};
@@ -43,6 +48,11 @@ static QImage webp(const QString &path, int longest)
         WebPDecoderConfig config;
         if (WebPInitDecoderConfig(&config) && WebPGetFeatures(frame.fragment.bytes, frame.fragment.size, &config.input) == VP8_STATUS_OK) {
             QSize size(config.input.width, config.input.height);
+            if (qint64(size.width()) * size.height() * 4 > MaxDecoded) {   // a lossless one is decoded whole, whatever size it is for
+                WebPDemuxReleaseIterator(&frame);
+                WebPDemuxDelete(demux);
+                return {};
+            }
             if (std::max(size.width(), size.height()) > longest) {   // decoded straight to size
                 size = size.scaled(longest, longest, Qt::KeepAspectRatio).expandedTo({1, 1});
                 config.options.use_scaling = 1;
@@ -66,7 +76,8 @@ static QImage webp(const QString &path, int longest)
 
 static QImage readPicture(const QString &path, int longest)
 {
-    QImageReader::setAllocationLimit(600);         // MB: a 150 megapixel photo; a bomb claiming more is refused unread
+    if (!ShelfKit::Icons::safePicture(path)) return {};   // a pipe, or an SVG that is drawn for ever; it can be called .png
+    QImageReader::setAllocationLimit(MaxDecoded >> 20);
     QImageReader reader(path);
     reader.setAutoTransform(true);
     reader.setDecideFormatFromContent(true);

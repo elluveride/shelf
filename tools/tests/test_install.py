@@ -28,7 +28,7 @@ esac''',
     "makepkg": r'''
 if [ "$1" = --printsrcinfo ]; then printf '\tmakedepends = cmake\n\tdepends = kwin>=6.8\n\tdepends = qt6-base\n\tdepends = shelfkit\n'; exit 0; fi
 echo build >> /log/makepkg
-for p in shelf-shell shelfkit shelf-desktop shelf-debug; do echo pkg > "$PKGDEST/$p-VERSION-x86_64.pkg.tar.zst"; done'''.replace("VERSION", VERSION),
+for p in shelf-shell shelfkit shelf-desktop shelf-debug; do printf pkg | zstd -qc > "$PKGDEST/$p-VERSION-x86_64.pkg.tar.zst"; done'''.replace("VERSION", VERSION),
     "systemctl": r'''
 echo "$*" >> /log/systemctl
 if [ "$1" = is-enabled ]; then shift; [ "$1" = -q ] && shift; case $1 in iwd*|systemd-networkd.service|gdm) exit 0;; esac; exit 1; fi''',

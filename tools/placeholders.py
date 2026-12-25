@@ -260,14 +260,22 @@ SOUNDS = {  # id -> ffmpeg lavfi tone spec
 }
 
 
-def _wallpaper(p, w, h, dark):
-    wallpaper(w, h, dark).save(p)
+def _save(im, p):   # whole or not at all: a full disk must not leave half a wallpaper that nobody draws again
+    part = p.with_name(p.name + ".part")
+    try:
+        im.save(part, "PNG")
+        os.replace(part, p)
+    finally:
+        part.unlink(missing_ok=True)
     return p
+
+
+def _wallpaper(p, w, h, dark):
+    return _save(wallpaper(w, h, dark), p)
 
 
 def _icon(p, name):
-    draw_icon(name).save(p)
-    return p
+    return _save(draw_icon(name), p)
 
 
 def _sound(p, spec):

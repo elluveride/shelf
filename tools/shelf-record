@@ -154,6 +154,15 @@ def incidents(events, dumps, gpu, shelf):
     return sorted(out, key=lambda i: i["time"])
 
 
+def right_times(found, shelf):
+    """A crash before the clock was set (it can be hours off at login) belongs to the day its session really was on."""
+    for i in found:
+        for s in shelf:
+            if s.get("clock") and s["boot"] == i["boot"] and s["mono"] - 5 <= i["mono"] <= s["mono"] + s["seconds"] + SAME_S:
+                i["time"] = s["end"] - (s["mono"] + s["seconds"] - i["mono"])
+    return found
+
+
 def others(events, logins, shelf):
     """Dates with another desktop: Plasma's own shell, or a graphical login that never became a Shelf one."""
     days = {day(e["t"]) for e in events if started(e, PLASMA)}
@@ -203,7 +212,8 @@ def gather(old, now, uid):
     dumps = journal(f"MESSAGE_ID={DUMP}", since=since)
     gpu = journal("_TRANSPORT=kernel", since=since, grep=r"kwin_wayland\[[0-9]+\]: channel [0-9]+ killed")
     logins = [e for e in journal(f"MESSAGE_ID={LOGIN}", since=since) if e.get("USER_ID") == os.environ.get("USER", "")]
-    return {"sessions": shelf, "incidents": incidents(mine, dumps, gpu, shelf), "others": sorted(others(mine, logins, shelf)),
+    found = right_times(incidents(mine, dumps, gpu, shelf), shelf)
+    return {"sessions": shelf, "incidents": found, "others": sorted(others(mine, logins, shelf)),
             "sleeps": [{"boot": e["boot"][:12], "mono": round(e["mono"]), "time": e["t"], "woke": e["MESSAGE_ID"] == WAKE} for e in sleeps],
             "from": min([e["t"] for e in life], default=now[0])}
 
@@ -290,7 +300,7 @@ def main():
     old = {}
     try:
         old = json.loads(path.read_text())
-        if a.rescan or old.get("version") != VERSION:
+        if a.rescan or not isinstance(old, dict) or old.get("version") != VERSION:
             old = {}
     except (OSError, ValueError):
         pass
@@ -303,10 +313,14 @@ def main():
         return 1
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile("w", dir=path.parent, prefix=".record-", delete=False) as f:
-            json.dump(rec, f, indent=1)
-        os.chmod(f.name, 0o600)
-        os.replace(f.name, path)
+        with tempfile.NamedTemporaryFile("w", dir=path.parent, prefix=".record-", delete=False) as f:   # 0600
+            try:
+                json.dump(rec, f, indent=1)
+                f.close()
+                os.replace(f.name, path)
+            except OSError:
+                os.unlink(f.name)
+                raise
     except OSError as e:   # a full disk: the answer is still right
         print(f"shelf-record: couldn't keep the record: {e}", file=sys.stderr)
     s = summary(rec, dt.date.fromtimestamp(now[0]))

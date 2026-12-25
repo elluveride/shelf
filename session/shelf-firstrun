@@ -17,6 +17,7 @@ import configparser
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -43,7 +44,7 @@ def kwinrc_conflicts(path: Path) -> list[str]:
     cp.optionxform = str  # keys are case-sensitive in KConfig
     try:
         cp.read(path, encoding="utf-8")
-    except configparser.Error as e:
+    except (configparser.Error, ValueError) as e:   # ValueError: not UTF-8
         return [f"could not parse {path}: {e}"]
     out = []
     for (group, key), want in SHELF_KWIN.items():
@@ -60,7 +61,7 @@ def lockscreen_override(path: Path) -> str | None:
     cp.optionxform = str
     try:
         cp.read(path, encoding="utf-8")
-    except configparser.Error:
+    except (configparser.Error, ValueError):
         return None
     if cp.has_option("Shell", "ShellPackage") and cp.get("Shell", "ShellPackage").strip():
         return cp.get("Shell", "ShellPackage").strip()
@@ -78,7 +79,7 @@ def shortcut_conflicts(path: Path) -> list[str]:
     if path.exists():
         try:
             cp.read(path, encoding="utf-8")
-        except configparser.Error:
+        except (configparser.Error, ValueError):
             return []
     out = []
     for (group, action), (want, default, name) in SHORTCUT_MOVES.items():
@@ -100,8 +101,8 @@ def lnf_dirs() -> list[Path]:
 def refresh_kdedefaults(config: Path = CONFIG, lnf_candidates: list[Path] | None = None) -> str:
     """startplasma copies the active Look-and-Feel's defaults into ~/.config/kdedefaults only when the package NAME
     changes (kdedefaults/package). After a Shelf update ships new defaults (e.g. the login splash), the old copy would
-    stay forever. kdedefaults is startplasma's generated cache, not the owner's file: when Shelf's package is newer
-    than the copy, drop the marker so the startplasma that runs right after this regenerates it."""
+    stay forever. kdedefaults is startplasma's generated cache, not the owner's file: when Shelf's package was
+    installed (or built) after the copy was made, drop the marker so the startplasma that runs right after this regenerates it."""
     marker = config / "kdedefaults" / "package"
     try:
         if marker.read_text().strip() != LNF_ID:
@@ -111,9 +112,12 @@ def refresh_kdedefaults(config: Path = CONFIG, lnf_candidates: list[Path] | None
     for d in lnf_candidates if lnf_candidates is not None else lnf_dirs():
         src = d / "contents" / "defaults"
         if src.exists():
-            if src.stat().st_mtime > marker.stat().st_mtime:
-                marker.unlink()
-                return "refreshed"
+            try:
+                if max(src.stat().st_mtime, src.stat().st_ctime) > marker.stat().st_mtime:
+                    marker.unlink()
+                    return "refreshed"
+            except OSError as e:   # a home that can't be written to: the old copy still gives a desktop
+                return f"kept: {e}"
             return "current"
     return "package missing"
 
@@ -121,7 +125,23 @@ def refresh_kdedefaults(config: Path = CONFIG, lnf_candidates: list[Path] | None
 def placeholders_needed() -> bool:
     pack = Path(os.environ.get("SHELF_ASSETS", DATA / "shelf/apple-assets"))
     ph = Path(os.environ.get("SHELF_PLACEHOLDERS", DATA / "shelf/placeholders"))
-    return not (pack / "manifest.toml").exists() and not (ph / "wallpapers").exists()
+    # (the folder alone can be what a full disk left)
+    return not (pack / "manifest.toml").exists() and len(list((ph / "wallpapers").glob("*.png"))) < 2
+
+
+def generate(cmd: list[str], seconds: float = 90) -> str:
+    """Draws the stand-in pictures. The first login waits for this, so it ends in any case, with everything it started."""
+    try:
+        p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace", start_new_session=True)
+        try:
+            err = p.communicate(timeout=seconds)[1]
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            p.communicate()
+            return "failed: took too long"
+        return "generated" if p.returncode == 0 else f"failed: {err.strip()[-200:]}"
+    except OSError as e:
+        return f"failed: {e}"
 
 
 def main(argv: list[str]) -> int:
@@ -129,8 +149,7 @@ def main(argv: list[str]) -> int:
     if placeholders_needed():
         gen = shutil.which("shelf-placeholders") or "/usr/lib/shelf/placeholders.py"
         if Path(gen).exists() or shutil.which(gen):
-            r = subprocess.run([sys.executable, gen] if gen.endswith(".py") else [gen], capture_output=True, text=True)
-            report["placeholders"] = "generated" if r.returncode == 0 else f"failed: {r.stderr.strip()[-200:]}"
+            report["placeholders"] = generate([sys.executable, gen] if gen.endswith(".py") else [gen])
         else:
             report["placeholders"] = "missing generator"
     else:
@@ -159,8 +178,11 @@ def main(argv: list[str]) -> int:
         if report["lockscreen_override"]:
             print(f"shelf-firstrun: WARNING ~/.config/plasmashellrc [Shell] ShellPackage={report['lockscreen_override']} "
                   "replaces the Shelf lock screen")
-    STAMP.parent.mkdir(parents=True, exist_ok=True)
-    STAMP.write_text(json.dumps(report))
+    try:
+        STAMP.parent.mkdir(parents=True, exist_ok=True)
+        STAMP.write_text(json.dumps(report))
+    except OSError as e:   # a full disk: the next login does it all again
+        print(f"shelf-firstrun: couldn't write {STAMP}: {e}")
     return 0
 
 

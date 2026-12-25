@@ -103,9 +103,73 @@ class SessionDefaultsTest(unittest.TestCase):
             (t / ".config/kdedefaults").mkdir(parents=True)
             (t / ".config/kdedefaults/package").touch()   # newer than any installed look
             self.assertEqual(login(), ["plasma", "checks"])
-            if Path("/usr/share/plasma/look-and-feel/org.shelf.desktop/contents/defaults").exists():
-                os.utime(t / ".config/kdedefaults/package", (1, 1))
-                self.assertEqual(login(), ["checks", "plasma"])
+            # a look installed since the last login, whatever time its files carry (a rollback brings older ones)
+            look = t / "look/contents/defaults"
+            look.parent.mkdir(parents=True)
+            look.touch()
+            os.utime(look, (1, 1))
+            env["SHELF_LOOK"] = str(t / "look")
+            later = time.time() + 100
+            os.utime(t / ".config/kdedefaults/package", (later, later))
+            self.assertEqual(login(), ["plasma", "checks"])
+            os.utime(t / ".config/kdedefaults/package", (later - 1000, later - 1000))
+            self.assertEqual(login(), ["checks", "plasma"])
+            # nothing can be written, no checks, checks that crash: Plasma starts all the same
+            (t / "firstrun").write_text("#!/bin/sh\nexit 9\n")
+            subprocess.run(["sh", str(REPO / "session/startshelf")], env=env, check=True)
+            (t / "firstrun").unlink()
+            subprocess.run(["sh", str(REPO / "session/startshelf")], env=env, check=True)
+            self.assertEqual((t / "log").read_text().split()[-2:], ["plasma", "plasma"])
+
+    def test_firstrun_ends_whatever_happens(self):
+        """a generator that hangs with children holding its output, a full disk, a home that can't be written to"""
+        import importlib.machinery, importlib.util, os, subprocess, sys, tempfile, time  # noqa: E401
+        script = REPO / "session" / "shelf-firstrun"
+        spec = importlib.util.spec_from_loader("shelf_firstrun", importlib.machinery.SourceFileLoader("shelf_firstrun", str(script)))
+        fr = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fr)
+        start = time.monotonic()
+        self.assertEqual(fr.generate(["sh", "-c", "sleep 60 & sleep 60"], 0.3), "failed: took too long")
+        self.assertLess(time.monotonic() - start, 10)
+        self.assertEqual(fr.generate(["sh", "-c", "echo no space >&2; exit 1"]), "failed: no space")
+        self.assertIn("failed", fr.generate(["/nowhere/at/all"]))
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            (t / "bin").mkdir()
+            (t / "bin/shelf-placeholders").write_text("#!/bin/sh\nexit 1\n")
+            (t / "bin/shelf-placeholders").chmod(0o755)
+            home = t / "home"
+            (home / ".config/kdedefaults").mkdir(parents=True)
+            (home / ".config/kdedefaults/package").write_text("org.shelf.desktop")
+            (home / ".config/kwinrc").write_bytes(b"\xff\xfe[broken\n=\n")
+            (home / ".config/kglobalshortcutsrc").write_bytes(b"\xff")
+            (t / "share/plasma/look-and-feel/org.shelf.desktop/contents").mkdir(parents=True)
+            (t / "share/plasma/look-and-feel/org.shelf.desktop/contents/defaults").touch()
+            os.utime(home / ".config/kdedefaults/package", (1, 1))
+            env = {"HOME": str(home), "PATH": f"{t}/bin:/usr/bin", "XDG_DATA_DIRS": str(t / "share")}
+            for d in (home / ".config/kdedefaults", home):
+                d.chmod(0o500)
+            try:
+                r = subprocess.run([sys.executable, script, "--session-start"], env=env, capture_output=True, text=True)
+            finally:
+                for d in (home, home / ".config/kdedefaults"):
+                    d.chmod(0o700)
+            self.assertEqual((r.returncode, r.stderr), (0, ""))
+            self.assertIn("couldn't write", r.stdout)
+            subprocess.run([sys.executable, script, "--session-start"], env=env, check=True, capture_output=True)
+            self.assertFalse((home / ".config/kdedefaults/package").exists())
+            self.assertTrue((home / ".local/share/shelf/firstrun.done").exists())
+        # what a full disk left behind of the pictures is drawn again
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["SHELF_PLACEHOLDERS"], os.environ["SHELF_ASSETS"] = tmp, tmp + "/none"
+            try:
+                (Path(tmp) / "wallpapers").mkdir()
+                self.assertTrue(fr.placeholders_needed())
+                subprocess.run([sys.executable, REPO / "tools/placeholders.py", "--out", tmp, "--only", "wallpapers", "--size", "64x36"], check=True, capture_output=True)
+                self.assertFalse(fr.placeholders_needed())
+                self.assertEqual(len(list((Path(tmp) / "wallpapers").iterdir())), 2)   # no .part left
+            finally:
+                del os.environ["SHELF_PLACEHOLDERS"], os.environ["SHELF_ASSETS"]
 
     def test_firstrun_refreshes_stale_kdedefaults(self):
         import importlib.machinery, importlib.util, os, tempfile, time
@@ -126,7 +190,11 @@ class SessionDefaultsTest(unittest.TestCase):
             self.assertEqual(fr.refresh_kdedefaults(cfg, [lnf]), "refreshed")
             self.assertFalse(marker.exists())
             marker.write_text("org.shelf.desktop")          # regenerated by startplasma: newer than the package
+            os.utime(marker, (old + 200, old + 200))
             self.assertEqual(fr.refresh_kdedefaults(cfg, [lnf]), "current")
+            os.utime(marker, (old + 50, old + 50))          # a rollback after that login: built before it, installed after it
+            os.utime(src, (old, old))
+            self.assertEqual(fr.refresh_kdedefaults(cfg, [lnf]), "refreshed")
             marker.write_text("org.kde.breeze.desktop")      # a Plasma login's copy is never touched
             os.utime(marker, (old, old))
             self.assertEqual(fr.refresh_kdedefaults(cfg, [lnf]), "not shelf")

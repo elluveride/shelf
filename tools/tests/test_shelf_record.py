@@ -99,6 +99,32 @@ class Record(unittest.TestCase):
         s["seconds"] = 3600   # half of it asleep
         self.assertEqual(round(sum(rec.per_day([s]).values())), 3600)
 
+    def test_clock_set_after_login(self):
+        """This PC's clock is seven hours behind until the network sets it: 00:20 on the 21st starts out as 17:20 on the 20th."""
+        login_at = dt.datetime(2026, 12, 20, 17, 20).timestamp()
+        s = {"boot": BOOT[:12], "mono": 20, "start": login_at, "end": login_at + 7 * 3600 + 3600, "seconds": 3600, "how": "logout", "clock": True}
+        self.assertEqual({k: round(v) for k, v in rec.per_day([s]).items()}, {"2026-12-21": 3600})
+        early = {"boot": BOOT[:12], "mono": 30, "last": 30, "time": login_at + 10, "program": "shelf-shell", "why": "SIGSEGV"}
+        late = {**early, "mono": 3000, "time": login_at + 7 * 3600 + 2980}
+        self.assertEqual([rec.day(i["time"]) for i in rec.right_times([early, late], [s])], ["2026-12-21"] * 2)
+        self.assertEqual(round(early["time"] - login_at), 7 * 3600 + 10)
+        self.assertEqual(round(late["time"] - login_at), 7 * 3600 + 2980)
+        s.pop("clock")
+        self.assertEqual(rec.right_times([{**early, "time": 5}], [s])[0]["time"], 5)
+
+    def test_record_file_that_is_something_else(self):
+        for text in ("[]", "7", "null", '"x"', "{", '{"version": 0}'):
+            with tempfile.TemporaryDirectory() as d:
+                d = pathlib.Path(d)
+                (d / "journalctl").write_text("#!/bin/sh\n")
+                (d / "journalctl").chmod(0o755)
+                (d / "data/shelf").mkdir(parents=True)
+                (d / "data/shelf/record.json").write_text(text)
+                env = {**os.environ, "PATH": f"{d}:/usr/bin:/bin", "XDG_DATA_HOME": str(d / "data")}
+                r = subprocess.run([TOOL, "--json"], env=env, capture_output=True, text=True)
+                self.assertEqual((r.returncode, r.stderr), (0, ""), text)
+                self.assertEqual([f.name for f in (d / "data/shelf").iterdir()], ["record.json"])
+
     def summary(self, days, crash=(), other=(), today="2026-12-20"):
         noon = lambda d: dt.datetime.fromisoformat(d + "T12:00").timestamp()  # noqa: E731
         r = {"sessions": [{"boot": d, "mono": 0, "start": noon(d), "end": noon(d) + 3600, "seconds": 3600, "how": "logout"} for d in days],

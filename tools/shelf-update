@@ -6,7 +6,7 @@
 #   shelf-update                  update everything, rebuild if needed
 #   shelf-update --rebuild        only rebuild Shelf from the source folder, without the system update
 #   shelf-update --rollback       put the previous Shelf back (again: forward again); works from a text console, offline
-#   shelf-update --install <dir>  install Shelf packages that are built already
+#   shelf-update --install <dir>  install Shelf packages that are built already (a complete set, for the KWin and Qt you have)
 #   shelf-update --keep <dir>     keep the packages of the installed Shelf, so that there is a way back to it
 #   shelf-update --status         which versions are kept
 # The packages of the installed Shelf and of the one before it stay in ~/.local/share/shelf/packages (about 140 MB each):
@@ -21,7 +21,7 @@ case "${1:-}" in
   "") ;;
   --rebuild) FORCE=1 ;;
   --rollback) DO=rollback; [ "${2:-}" = --anyway ] && ANYWAY=1 ;;
-  --install|--keep) DO=${1#--}; DIR="${2:-}"; [ -d "$DIR" ] || { echo "Usage: shelf-update $1 <folder with the packages>"; exit 2; } ;;
+  --install|--keep) DO=${1#--}; DIR="${2:-}"; [ "${3:-}" = --anyway ] && ANYWAY=1; [ -d "$DIR" ] || { echo "Usage: shelf-update $1 <folder with the packages>"; exit 2; } ;;
   --status) DO=status ;;
   *) sed -n '2,/^set -/p' "$0" | sed -n 's/^#   //p'; [ "$1" = --help ] || exit 2; exit 0 ;;
 esac
@@ -32,7 +32,15 @@ esac
 installed() { pacman -Q shelf-shell 2>/dev/null | cut -d' ' -f2 || true; }
 version_of() { local f; for f in "$1"/shelf-shell-[0-9]*.pkg.tar.zst; do [ -e "$f" ] || continue; f=${f##*/shelf-shell-}; echo "${f%-*.pkg.tar.zst}"; return; done; }
 packages_in() { find "$1" -maxdepth 1 -name 'shelf*.pkg.tar.zst' ! -name '*-debug-*' | sort; }
-complete() { [ -s "$1/list" ] && ( cd "$1" && while IFS= read -r f; do [ -s "$f" ] || exit 1; done < list ); }
+complete() { [ -s "$1/list" ] && [ "$(wc -l < "$1/built-for" 2>/dev/null || echo 0)" = 2 ] && ( cd "$1" && while IFS= read -r f; do [ -s "$f" ] || exit 1; done < list ); }
+# <folder> <package>: the version of <package> that was there when these packages were built (makepkg writes it into each)
+built_with() {
+  local f; f=$(packages_in "$1" | sed -n 1p); [ -n "$f" ] || return 0
+  bsdtar -xOqf "$f" .BUILDINFO 2>/dev/null | sed -nE "s/^installed = $2-([0-9][^-]*-[^-]*)-[^-]*\$/\1/p" || true
+}
+same_release() { [ "${1%-*}" = "${2%-*}" ]; }   # 6.8.4-1 and 6.8.4-2: KWin takes the same plugins
+# Shelf packages that are installed and not in this folder: with the rest replaced they would run against another version's libraries
+left_out() { comm -23 <(pacman -Qq | grep -E '^shelf(kit$|-)' | grep -v -- '-debug$' | sort) <(packages_in "$1" | while IFS= read -r f; do f=${f##*/}; echo "${f%-*-*-*}"; done | sort) || true; }
 write_stamps() {   # <kwin> <qt>
   sudo mkdir -p "$(dirname "$STAMP")"
   echo "$1" | sudo tee "$STAMP" >/dev/null
@@ -42,32 +50,54 @@ collect() {   # <folder> <kwin> <qt>: its packages, complete with list and built
   rm -rf "$KEEP/new"; mkdir -p "$KEEP/new"
   local f n=0
   while IFS= read -r f; do
+    zstd -tq "$f" 2>/dev/null || { rm -rf "$KEEP/new"; echo "!! ${f##*/} is damaged."; return 1; }
     cp --reflink=auto "$f" "$KEEP/new/" || { rm -rf "$KEEP/new"; echo "!! The packages couldn't be copied to $KEEP."; return 1; }
     n=$((n + 1))
   done < <(packages_in "$1")
   [ $n -gt 0 ] && [ -n "$(version_of "$KEEP/new")" ] || { rm -rf "$KEEP/new"; echo "!! No Shelf packages in $1."; return 1; }
-  [ "$(cd "$KEEP/new" && ls shelf-shell-[0-9]*.pkg.tar.zst | wc -l)" = 1 ] || { rm -rf "$KEEP/new"; echo "!! $1 has packages of more than one version."; return 1; }
-  printf '%s\n%s\n' "$2" "$3" > "$KEEP/new/built-for"
-  ( cd "$KEEP/new" && ls -- *.pkg.tar.zst > list )
+  [ "$(packages_in "$KEEP/new" | sed -E 's/.*-([^-]+-[^-]+)-[^-]+$/\1/' | sort -u | wc -l)" = 1 ] || { rm -rf "$KEEP/new"; echo "!! $1 has packages of more than one version."; return 1; }
+  { printf '%s\n%s\n' "$2" "$3" > "$KEEP/new/built-for" && ( cd "$KEEP/new" && ls -- *.pkg.tar.zst > list ); } || {
+    rm -rf "$KEEP/new"; echo "!! The packages couldn't be copied to $KEEP."; return 1; }
 }
-rotate() {   # <version that was installed before>: new/ is installed now
-  # the same version built again (for a new KWin) doesn't push out the one before it
-  if complete "$KEEP/current" && [ "$(version_of "$KEEP/current")" = "$1" ] && [ "$(version_of "$KEEP/new")" != "$1" ]; then
+rotate() {   # new/ is installed now
+  # The same version built again (for a new KWin) doesn't push out the one before it. (current/ can be older than what was
+  # installed until now, when that came from plain pacman: still the nearest way back there is.)
+  if complete "$KEEP/current" && [ "$(version_of "$KEEP/current")" != "$(version_of "$KEEP/new")" ]; then
     rm -rf "$KEEP/previous"; mv "$KEEP/current" "$KEEP/previous"
   fi
   rm -rf "$KEEP/current"; mv "$KEEP/new" "$KEEP/current"
+}
+trade() { rm -rf "$KEEP/swap"; mv "$KEEP/current" "$KEEP/swap"; mv "$KEEP/previous" "$KEEP/current"; mv "$KEEP/swap" "$KEEP/previous"; }
+# A run that was ended between two steps (Ctrl+C, the power): the folders are put in order by what is really installed
+mend() {
+  local is; is=$(installed)
+  if [ -d "$KEEP/swap" ]; then
+    [ -e "$KEEP/current" ] || [ ! -e "$KEEP/previous" ] || mv "$KEEP/previous" "$KEEP/current"
+    [ -e "$KEEP/previous" ] || mv "$KEEP/swap" "$KEEP/previous" || return 0
+    rm -rf "$KEEP/swap"
+  fi
+  [ -n "$is" ] || return 0
+  if complete "$KEEP/new" && [ "$(version_of "$KEEP/new")" = "$is" ]; then rotate; fi
+  if complete "$KEEP/previous" && [ "$(version_of "$KEEP/previous")" = "$is" ] && complete "$KEEP/current" && [ "$(version_of "$KEEP/current")" != "$is" ]; then trade; fi
 }
 install_new() {   # what collect put into new/
   local before; before=$(installed)
   mapfile -t files < <(packages_in "$KEEP/new")
   sudo pacman -U --noconfirm "${files[@]}" || { rm -rf "$KEEP/new"; return 1; }
-  rotate "$before"
-  [ -n "$before" ] && ! complete "$KEEP/previous" && echo "   (No packages of Shelf $before are kept, so --rollback can't go back to it.)"
+  rotate
+  [ -n "$before" ] && [ "$before" != "$(installed)" ] && [ "$(version_of "$KEEP/previous")" != "$before" ] && echo "   (No packages of Shelf $before are kept, so --rollback can't go back to it.)"
   return 0
 }
 
 qt_version() { pacman -Q qt6-base | sed 's/^[^ ]* //; s/-[^-]*$//'; }   # without the package release
 kwin_version() { pacman -Q kwin | cut -d' ' -f2; }
+
+# one at a time (two would take each other's half built packages); without the lock when even that doesn't fit on the disk any more
+if [ $DO != status ]; then
+  mkdir -p "$KEEP" 2>/dev/null || true
+  if { exec 9> "$KEEP/.lock"; } 2>/dev/null; then flock -n 9 || { echo "!! shelf-update is already running."; exit 1; }; fi
+  mend || true
+fi
 
 case $DO in
   status)
@@ -79,15 +109,33 @@ case $DO in
     exit 0 ;;
   keep)
     [ "$(version_of "$DIR")" = "$(installed)" ] || { echo "!! $DIR has Shelf $(version_of "$DIR"), but $(installed) is installed. Nothing was kept."; exit 1; }
-    collect "$DIR" "$(cat "$STAMP" 2>/dev/null || kwin_version)" "$(cat "$QT_STAMP" 2>/dev/null || qt_version)"
-    rotate "$(installed)"
+    missing=$(left_out "$DIR")
+    [ -z "$missing" ] || { echo "!! $DIR is not complete, it lacks: ${missing//$'\n'/ }. Nothing was kept."; exit 1; }
+    kwin=$(built_with "$DIR" kwin); qt=$(built_with "$DIR" qt6-base)
+    collect "$DIR" "${kwin:-$(cat "$STAMP" 2>/dev/null || kwin_version)}" "$([ -n "$qt" ] && echo "${qt%-*}" || cat "$QT_STAMP" 2>/dev/null || qt_version)"
+    rotate
     echo "==> Kept Shelf $(installed)."
     exit 0 ;;
   install)
-    collect "$DIR" "$(kwin_version)" "$(qt_version)"
+    missing=$(left_out "$DIR")
+    kwin=$(built_with "$DIR" kwin); qt=$(built_with "$DIR" qt6-base); qt=${qt%-*}
+    if [ -z "$kwin" ] || same_release "$kwin" "$(kwin_version)"; then kwin=$(kwin_version); fi
+    qt=${qt:-$(qt_version)}
+    if [ $ANYWAY = 0 ] && [ -n "$missing" ]; then
+      echo "!! $DIR lacks packages that are installed: ${missing//$'\n'/ }"
+      echo "   Shelf's parts only work together in one version. Nothing was changed. Without them all the same:  shelf-update --install $DIR --anyway"
+      exit 1
+    fi
+    if [ $ANYWAY = 0 ] && { [ "$kwin" != "$(kwin_version)" ] || [ "$qt" != "$(qt_version)" ]; }; then
+      echo "!! These packages were built for KWin $kwin and Qt $qt; you have KWin $(kwin_version) and Qt $(qt_version)."
+      echo "   Windows would have no glass and plain title bars, and it might not start. Nothing was changed."
+      echo "   To install them all the same:  shelf-update --install $DIR --anyway"
+      exit 1
+    fi
+    collect "$DIR" "$kwin" "$qt"
     echo "==> Installing Shelf $(version_of "$KEEP/new") (now: $(installed))"
     install_new || { echo "!! Nothing was installed (see above)."; exit 1; }
-    write_stamps "$(kwin_version)" "$(qt_version)"
+    write_stamps "$kwin" "$qt"   # what they were built for: the next shelf-update rebuilds when that isn't what you have
     echo "==> Done. Log out and back in (or restart) to use it. The way back:  shelf-update --rollback"
     exit 0 ;;
   rollback)
@@ -95,8 +143,9 @@ case $DO in
     complete "$P" || { echo "!! There is no complete previous Shelf in $P, so there is nothing to go back to."
       echo "   Plasma is still there: pick \"Plasma (Wayland)\" on the login screen. See docs/rollback.md."; exit 1; }
     was=$(installed); to=$(version_of "$P"); for_kwin=$(sed -n 1p "$P/built-for"); for_qt=$(sed -n 2p "$P/built-for")
+    [ "$was" != "$to" ] || { echo "!! The only version kept besides is $to, the one you have. There is nothing to go back to."; exit 1; }
     echo "==> Shelf $was -> $to"
-    if [ $ANYWAY = 0 ] && { [ "$for_kwin" != "$(kwin_version)" ] || [ "$for_qt" != "$(qt_version)" ]; }; then
+    if [ $ANYWAY = 0 ] && { ! same_release "$for_kwin" "$(kwin_version)" || [ "$for_qt" != "$(qt_version)" ]; }; then
       echo "!! That version was built for KWin $for_kwin and Qt $for_qt; you have KWin $(kwin_version) and Qt $(qt_version)."
       echo "   Windows would have no glass and plain title bars, and it might not start. Nothing was changed."
       echo "   To rebuild the version you have instead:  shelf-update --rebuild"
@@ -109,7 +158,7 @@ case $DO in
     mapfile -t extra < <(comm -23 <(pacman -Qq | grep -E '^shelf(kit$|-)' | sort) <(for f in "${files[@]}"; do f=${f##*/}; echo "${f%-*-*-*}"; done | sort))
     [ ${#extra[@]} -eq 0 ] || sudo pacman -R --noconfirm "${extra[@]}" || echo "   (Left installed: ${extra[*]})"
     if complete "$KEEP/current" && [ "$(version_of "$KEEP/current")" = "$was" ]; then
-      rm -rf "$KEEP/swap"; mv "$KEEP/current" "$KEEP/swap"; mv "$P" "$KEEP/current"; mv "$KEEP/swap" "$P"
+      trade
       again="The same command again brings $was back."
     else
       rm -rf "$KEEP/current"; mv "$P" "$KEEP/current"; again=""

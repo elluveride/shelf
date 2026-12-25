@@ -10,6 +10,7 @@
 #include <QTest>
 #include <QtQml/QQmlExtensionPlugin>
 #include <QtQuickTest/QtQuickTest>
+#include <sys/stat.h>
 
 #include "agent.h"
 #include "picture.h"
@@ -195,6 +196,23 @@ private Q_SLOTS:
         QVERIFY(half.open(QIODevice::WriteOnly) && half.write(bytes.first(24)) == 24);
         half.close();
         QVERIFY(pictureForJarvis(half.fileName()).isEmpty());
+        // 16383 x 16383 in 38 bytes; an SVG that takes for ever, called .png; a pipe nobody writes to
+        QFile bomb(dir.filePath(QStringLiteral("bomb.webp")));
+        QVERIFY(bomb.open(QIODevice::WriteOnly));
+        bomb.write(QByteArray::fromBase64("UklGRh4AAABXRUJQVlA4TBEAAAAv/r//DwdQiirUo/+BiOh/AAA="));
+        bomb.close();
+        QVERIFY(pictureForJarvis(bomb.fileName()).isEmpty());
+        QFile svg(dir.filePath(QStringLiteral("svg.png")));
+        QVERIFY(svg.open(QIODevice::WriteOnly));
+        svg.write("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"9\" height=\"9\"><g id=\"a0\"><rect width=\"1\" height=\"1\"/></g>");
+        for (int i = 1; i < 40; ++i)
+            svg.write(QStringLiteral("<g id=\"a%1\"><use xlink:href=\"#a%2\"/><use xlink:href=\"#a%2\"/></g>").arg(i).arg(i - 1).toLatin1());
+        svg.write("<use xlink:href=\"#a39\"/></svg>");
+        svg.close();
+        QVERIFY(pictureForJarvis(svg.fileName()).isEmpty());
+        const QString pipe = dir.filePath(QStringLiteral("pipe.png"));
+        QCOMPARE(::mkfifo(qPrintable(pipe), 0600), 0);
+        QVERIFY(pictureForJarvis(pipe).isEmpty());
 
         m_agent->attach({qEnvironmentVariable("JARVIS_FLOW_FILE")});
         QCOMPARE(m_agent->attachments().size(), 1);

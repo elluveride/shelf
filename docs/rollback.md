@@ -64,6 +64,9 @@ shelf-update --keep ~/packages-of-the-installed-version     # refuses a folder w
 shelf-update --install ~/packages-of-the-new-version
 ```
 
+`--install` takes a complete set of one version that was built for the KWin and Qt you have. Anything else it refuses and says
+why; adding `--anyway` at the end overrules that, except for damaged packages.
+
 If it says that the previous version was built for another KWin, see section 4: that version would run without glass.
 
 ## 4. After a system update (KWin or Qt)

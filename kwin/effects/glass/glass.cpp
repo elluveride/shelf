@@ -182,11 +182,13 @@ ShelfGlassEffect::ShelfGlassEffect()
     connect(effects, &EffectsHandler::windowDeleted, this, &ShelfGlassEffect::slotWindowDeleted);
     connect(effects, &EffectsHandler::viewRemoved, this, &ShelfGlassEffect::slotViewRemoved);
     // Sleep can empty the graphics memory: blur again instead of showing a kept texture (contents unknown after waking)
-    connect(kwinApp()->session(), &Session::awoke, this, [this] {
-        for (auto &[w, data] : m_windows)
-            data.render.clear();
-        effects->addRepaintFull();
-    });
+    if (Session *session = kwinApp()->session())
+        connect(session, &Session::awoke, this, [this] {
+            effects->makeOpenGLContextCurrent();   // the textures go with their data
+            for (auto &[w, data] : m_windows)
+                data.render.clear();
+            effects->addRepaintFull();
+        });
     for (EffectWindow *w : effects->stackingOrder())
         slotWindowAdded(w);
 
@@ -280,6 +282,8 @@ void ShelfGlassEffect::applyQuality()
     const auto &clear = m_blurStrengthValues[std::min(strength, m_clearStrength) - 1];
     m_clearIterations = clear.iteration;
     m_clearOffset = clear.offset;
+    if (!m_windows.empty())
+        effects->makeOpenGLContextCurrent();
     for (auto &[w, data] : m_windows) {
         if (data.blurItem)
             data.blurItem->setPixelsToExpandRepaintsBelowOpaqueRegions(m_expandSize);

@@ -36,8 +36,10 @@ dbus-update-activation-environment --systemd SHELF_SESSION 2>/dev/null
 # Checks at login. They only have to be over before Plasma's start-up the first time (stand-in pictures) and after an update
 # of Shelf's look (shelf-firstrun then drops an old copy of its defaults); otherwise the login doesn't wait for them.
 if [ -x "${SHELF_FIRSTRUN:=/usr/bin/shelf-firstrun}" ]; then
-    if [ -f "${XDG_DATA_HOME:-$HOME/.local/share}/shelf/firstrun.done" ] &&
-       ! [ /usr/share/plasma/look-and-feel/org.shelf.desktop/contents/defaults -nt "${XDG_CONFIG_HOME:-$HOME/.config}/kdedefaults/package" ]; then
+    # (-cnewer: when it was installed. A package keeps the time it was built, which a rollback takes back before the last login.)
+    copied="${XDG_CONFIG_HOME:-$HOME/.config}/kdedefaults/package"
+    if [ -f "${XDG_DATA_HOME:-$HOME/.local/share}/shelf/firstrun.done" ] && [ -f "$copied" ] &&
+       [ -z "$(find "${SHELF_LOOK:-/usr/share/plasma/look-and-feel/org.shelf.desktop}/contents/defaults" -cnewer "$copied" 2>/dev/null)" ]; then
         "$SHELF_FIRSTRUN" --session-start &
     else
         "$SHELF_FIRSTRUN" --session-start || true
