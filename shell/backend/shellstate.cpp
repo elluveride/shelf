@@ -1,4 +1,5 @@
 #include "shellstate.h"
+#include "launch.h"
 #include <QDBusAbstractAdaptor>
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
@@ -138,14 +139,14 @@ void ShellState::applySystemAppearance()
 {
     if (qEnvironmentVariableIsSet("SHELF_NO_SYSTEM_APPEARANCE"))
         return;
-    QProcess::startDetached(QStringLiteral("plasma-apply-colorscheme"),
+    Launch::detached(QStringLiteral("plasma-apply-colorscheme"),
                             {m_dark ? QStringLiteral("ShelfDark") : QStringLiteral("ShelfLight")});
-    QProcess::startDetached(QStringLiteral("gsettings"),
+    Launch::detached(QStringLiteral("gsettings"),
                             {QStringLiteral("set"), QStringLiteral("org.gnome.desktop.interface"), QStringLiteral("color-scheme"),
                              m_dark ? QStringLiteral("prefer-dark") : QStringLiteral("default")});
     // Settings > Appearance > Other Apps (off unless turned on there): the GTK and Kvantum themes follow
     if (QFile::exists(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/shelf/app-theme.json")))
-        QProcess::startDetached(QStringLiteral("shelf-app-theme"), {QStringLiteral("sync"), m_dark ? QStringLiteral("dark") : QStringLiteral("light")});
+        Launch::detached(QStringLiteral("shelf-app-theme"), {QStringLiteral("sync"), m_dark ? QStringLiteral("dark") : QStringLiteral("light")});
 }
 
 void ShellState::setDemoMode(bool on) { s_demo = on; }
@@ -565,7 +566,7 @@ void ShellState::playSound(const QString &id) const
     const QStringList players{QStringLiteral("pw-play"), QStringLiteral("paplay")};
     for (const QString &player : players)
         if (AppsModel::hasExecutable(player)) {
-            QProcess::startDetached(player, ShellSettings::playerArguments(player, f.toLocalFile(),
+            Launch::detached(player, ShellSettings::playerArguments(player, f.toLocalFile(),
                                                                            plan.value(QStringLiteral("volume")).toReal(),
                                                                            plan.value(QStringLiteral("device")).toString()));
             return;
@@ -844,16 +845,21 @@ void ShellState::askAboutSleep(int limitMs, std::function<void(const QByteArray 
     auto *p = new QProcess(this);
     p->setStandardInputFile(QProcess::nullDevice());
     p->setStandardErrorFile(QProcess::nullDevice());
-    QTimer::singleShot(limitMs, p, [p] { p->kill(); });
-    connect(p, &QProcess::finished, this, [p, done](int code, QProcess::ExitStatus status) {
+    auto once = [done, answered = std::make_shared<bool>(false)](const QByteArray &json) {
+        if (!std::exchange(*answered, true))
+            done(json);
+    };
+    // the answer doesn't wait for the process to be gone: one that hangs in the kernel can't be killed
+    QTimer::singleShot(limitMs, p, [p, once] { p->kill(); once({}); });
+    connect(p, &QProcess::finished, this, [p, once](int code, QProcess::ExitStatus status) {
         p->deleteLater();
-        done(status == QProcess::NormalExit && code == 0 ? p->readAllStandardOutput() : QByteArray());
+        once(status == QProcess::NormalExit && code == 0 ? p->readAllStandardOutput() : QByteArray());
     });
-    connect(p, &QProcess::errorOccurred, this, [p, done](QProcess::ProcessError e) {
+    connect(p, &QProcess::errorOccurred, this, [p, once](QProcess::ProcessError e) {
         if (e != QProcess::FailedToStart)
             return;   // finished() follows
         p->deleteLater();
-        done({});
+        once({});
     });
     p->start(QStringLiteral("shelf-sleep-check"), {QStringLiteral("--json")});
 }
@@ -861,6 +867,7 @@ void ShellState::askAboutSleep(int limitMs, std::function<void(const QByteArray 
 void ShellState::sessionAction(const QString &action)
 {
     CloseAll();
+    const int asked = ++m_sessionAsked;
     if (action == QLatin1String("lock")) {
         // org.freedesktop.ScreenSaver is served by KWin's screen locker (ksld); kscreenlocker_greet shows our theme
         QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(
@@ -871,7 +878,11 @@ void ShellState::sessionAction(const QString &action)
             suspendNow();
             return;
         }
-        askAboutSleep(1500, [this](const QByteArray &json) {
+        askAboutSleep(1500, [this, asked](const QByteArray &json) {
+            // chosen again or something else meanwhile: only the last one counts. An older one could come through after
+            // the computer woke up and send it back to sleep, or take the place of the Shut Down dialog
+            if (asked != m_sessionAsked)
+                return;
             m_sleepWarning = SleepReport::warning(json);
             if (m_sleepWarning.isEmpty()) {
                 suspendNow();
@@ -941,16 +952,16 @@ void ShellState::openLocation(const QString &url) const
     // Shelf's Finder when installed (one instance: a running Finder opens a new window); else the desktop file
     // manager (Dolphin, Nautilus, ... all speak trash:/)
     if (!QStandardPaths::findExecutable(QStringLiteral("shelf-finder")).isEmpty()
-        && QProcess::startDetached(QStringLiteral("shelf-finder"), {url}))
+        && Launch::detached(QStringLiteral("shelf-finder"), {url}))
         return;
-    if (!QProcess::startDetached(QStringLiteral("xdg-open"), {url}))
-        QProcess::startDetached(QStringLiteral("gio"), {QStringLiteral("open"), url});
+    if (!Launch::detached(QStringLiteral("xdg-open"), {url}))
+        Launch::detached(QStringLiteral("gio"), {QStringLiteral("open"), url});
 }
 
 void ShellState::revealFile(const QString &url) const
 {
     if (!QStandardPaths::findExecutable(QStringLiteral("shelf-finder")).isEmpty()
-        && QProcess::startDetached(QStringLiteral("shelf-finder"), {QStringLiteral("--select"), url}))
+        && Launch::detached(QStringLiteral("shelf-finder"), {QStringLiteral("--select"), url}))
         return;
     openLocation(QUrl(url).adjusted(QUrl::RemoveFilename).toString());
 }

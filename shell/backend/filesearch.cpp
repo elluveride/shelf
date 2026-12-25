@@ -1,4 +1,5 @@
 #include "filesearch.h"
+#include "launch.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -199,16 +200,16 @@ void FileSearch::open(const QString &url) const
 {
     // folders open in Shelf's Finder (like the Go menu), files in their default app
     if (QFileInfo(QUrl(url).toLocalFile()).isDir() && !QStandardPaths::findExecutable(u"shelf-finder"_s).isEmpty()
-        && QProcess::startDetached(u"shelf-finder"_s, {url}))
+        && Launch::detached(u"shelf-finder"_s, {url}))
         return;
-    QProcess::startDetached(u"xdg-open"_s, {url});
+    Launch::detached(u"xdg-open"_s, {url});
 }
 
 void FileSearch::reveal(const QString &url) const
 {
     // Finder selects the item when given the file itself
     if (!QStandardPaths::findExecutable(u"shelf-finder"_s).isEmpty())
-        QProcess::startDetached(u"shelf-finder"_s, {u"--select"_s, url});
+        Launch::detached(u"shelf-finder"_s, {u"--select"_s, url});
     else
-        QProcess::startDetached(u"xdg-open"_s, {QUrl(url).adjusted(QUrl::RemoveFilename).toString()});
+        Launch::detached(u"xdg-open"_s, {QUrl(url).adjusted(QUrl::RemoveFilename).toString()});
 }

@@ -248,15 +248,18 @@ void Overlay::keepOnTop()
     QTemporaryFile f(QDir::tempPath() + u"/shelf-overlay-XXXXXX.js"_s);
     if (!f.open())
         return;
+    m_script = u"shelf-overlay-%1"_s.arg(QCoreApplication::applicationPid());
     f.write("const mine = (w) => w && w.pid == " + QByteArray::number(QCoreApplication::applicationPid()) + ";\n"
             "function up() { const l = workspace.windowList().filter(mine).sort((a, b) => b.width * b.height - a.width * a.height);\n"
             "  for (const w of l) workspace.raiseWindow(w); }\n"
             "workspace.windowAdded.connect((w) => { if (!mine(w)) up() });\n"
+            // a crash or Ctrl+C runs no destructor: the script takes itself out with the last window
+            "workspace.windowRemoved.connect((w) => { if (mine(w) && !workspace.windowList().some((o) => o !== w && mine(o)))\n"
+            "  callDBus('org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting', 'unloadScript', '" + m_script.toLatin1() + "') });\n"
             "up();\n");
     f.close();
     f.setAutoRemove(false);
     QDBusInterface scripting(u"org.kde.KWin"_s, u"/Scripting"_s, u"org.kde.kwin.Scripting"_s);
-    m_script = u"shelf-overlay-%1"_s.arg(QCoreApplication::applicationPid());
     const QDBusReply<int> id = scripting.call(u"loadScript"_s, f.fileName(), m_script);
     if (id.isValid() && id.value() >= 0)
         QDBusInterface(u"org.kde.KWin"_s, u"/Scripting/Script%1"_s.arg(id.value()), u"org.kde.kwin.Script"_s).call(u"run"_s);

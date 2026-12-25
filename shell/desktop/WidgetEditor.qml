@@ -50,15 +50,19 @@ Window {
     function sync() { if (live && WidgetsModel.configuring >= 0 && WidgetsModel.configuring !== uid) uid = WidgetsModel.configuring }
     onVisibleChanged: {
         if (!visible) { uid = -1; search.text = ""; Weather.search(""); citySearch.text = ""; return }
-        sync()
+        if (uid === WidgetsModel.configuring) fill()
+        else sync()   // -> onUidChanged
+    }
+    onUidChanged: if (visible && uid >= 0) fill()   // another widget while the popover still went: never the first one's text
+    function fill() {
         place()
+        search.text = ""; citySearch.text = ""
         noteEdit.text = WidgetsModel.config(uid, "text") || ""
         if (kind === "notes") noteEdit.forceActiveFocus()
         else if (kind === "worldclock") citySearch.forceActiveFocus()
         else search.forceActiveFocus()
         Qt.callLater(syncShape)
     }
-    onUidChanged: if (visible) { place(); Qt.callLater(syncShape) }
 
     // beside the widget: right of it when there's room, else left; top-aligned, kept on screen
     function place() {

@@ -69,6 +69,35 @@ private Q_SLOTS:
         set(0);
         QTRY_COMPARE_WITH_TIMEOUT(jumped.count(), 2, 1000);
     }
+    // Many jumps, small and large, both ways, some while the last one is still being handled: what is reported adds up to what
+    // the clock moved, and it is quiet when the clock is
+    void clockSetAgainAndAgain()
+    {
+        QFile shim(qEnvironmentVariable("CLOCKSHIM"));
+        if (!qEnvironmentVariable("LD_PRELOAD").contains(u"clockshim") || !shim.open(QIODevice::ReadWrite))
+            QSKIP("needs tools/dev/clockshim");
+        const auto set = [&shim](qint64 ms) { shim.seek(0); shim.write(reinterpret_cast<const char *>(&ms), sizeof ms); shim.flush(); };
+        set(0);
+        QTest::qWait(100);
+        ClockWatch w;
+        qint64 sum = 0, at = 0;
+        int events = 0;
+        connect(&w, &ClockWatch::jumped, this, [&](qint64 ms) { sum += ms; ++events; });
+        const qint64 steps[] = {900, 900, 900, -1500, 7 * 3600'000, -7 * 3600'000, 1999, 1, 2001, -365LL * 86400'000, 365LL * 86400'000, 50, 3000, -3000,
+                                40LL * 365 * 86400'000, -40LL * 365 * 86400'000};
+        for (int round = 0; round < 3; ++round)
+            for (const qint64 s : steps) {
+                set(at += s);
+                QTest::qWait(round * 25);
+                QVERIFY(events <= 200);
+            }
+        QTest::qWait(300);
+        QVERIFY2(qAbs(sum - at) < ClockWatch::SmallMs + 50, qPrintable(QStringLiteral("%1 reported, %2 moved").arg(sum).arg(at)));
+        const int then = events;
+        QTest::qWait(500);
+        QCOMPARE(events, then);
+        set(0);
+    }
     // seconds in the menu bar: silent until asked for, silent again afterwards
     void secondsOnlyWhileRunning()
     {

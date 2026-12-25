@@ -283,6 +283,7 @@ private:
     qreal m_menuX = 0;
     QString m_confirm;
     QString m_sleepWarning;
+    int m_sessionAsked = 0;   // counts sessionAction()
     bool m_reopenWindows = true;
     static bool readReopenWindows();
     static void writeReopenWindows(bool on);

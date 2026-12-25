@@ -409,9 +409,14 @@ Window {
         readonly property real rowGap: sp.shownTyped ? Tokens.spotlightRowPitch - Tokens.spotlightRowHeight : 0
         // worked out from the rows, not from the list view, which only knows its content after it has been laid out
         fullHeight: {
-            let h = rowsTop + Tokens.spotlightPanelPadding + rowGap * Math.max(0, sp.shownResults.length - 1)
-            for (const r of sp.shownResults) h += r.kind === "category" ? Tokens.spotlightScopeRowHeight : Tokens.spotlightRowHeight
-            return Math.min(Tokens.spotlightPanelMaxHeight, sp.floor - panel.y, h)
+            const room = sp.floor - panel.y
+            let h = rowsTop + Tokens.spotlightPanelPadding, whole = 0
+            for (const r of sp.shownResults) {
+                h += (whole ? rowGap : 0) + (r.kind === "category" ? Tokens.spotlightScopeRowHeight : Tokens.spotlightRowHeight)
+                if (h <= room) whole = h
+            }
+            // Where the Dock leaves less room than macOS' own height, it ends on a whole row
+            return Math.min(Tokens.spotlightPanelMaxHeight, room >= Tokens.spotlightPanelMaxHeight ? h : whole || room)
         }
         MouseArea { anchors.fill: parent }
 

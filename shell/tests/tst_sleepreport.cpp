@@ -23,13 +23,20 @@ private Q_SLOTS:
     {
         QFETCH(QByteArray, json);
         QTEST(!SleepReport::warning(json).isEmpty(), "warns");
-        QTEST(!SleepReport::refusal(json).isEmpty(), "refused");
+        QTEST(!SleepReport::refusal(json, QDateTime::fromSecsSinceEpoch(1796791470)).isEmpty(), "refused");
+    }
+    void anOldRefusalIsNoNews()
+    {
+        const QByteArray json = R"({"last":{"how":"refused","time":1796791458,"why":"a device refused to sleep"}})";
+        QVERIFY(!SleepReport::refusal(json, QDateTime::fromSecsSinceEpoch(1796791458 + 60)).isEmpty());
+        QVERIFY(SleepReport::refusal(json, QDateTime::fromSecsSinceEpoch(1796791458 + 3600)).isEmpty());
     }
     void words()
     {
         qputenv("TZ", "America/Phoenix");
         QVERIFY(SleepReport::warning(R"({"last":{"how":"lost","time":1796791458}})", QLocale(QLocale::English)).contains(u"December 8"));
-        QVERIFY(SleepReport::refusal(R"({"last":{"how":"refused","why":"something asked the computer to wake up while"}})").contains(u"woke it"));
+        QVERIFY(SleepReport::refusal(R"({"last":{"how":"refused","time":1796791458,"why":"something asked the computer to wake up while"}})",
+                                      QDateTime::fromSecsSinceEpoch(1796791470)).contains(u"woke it"));
     }
 };
 

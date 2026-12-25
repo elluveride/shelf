@@ -1,4 +1,5 @@
 #include "desktopfiles.h"
+#include "launch.h"
 #include "alerts.h"
 
 #include <QClipboard>
@@ -499,7 +500,7 @@ void DesktopFiles::quickLook(const QStringList &urls, int index) const
 void DesktopFiles::getInfo(const QStringList &urls) const
 {
     // a running Finder takes it over D-Bus; otherwise this one shows only the info windows
-    QProcess::startDetached(u"shelf-finder"_s, QStringList{u"--info"_s} + urls);
+    Launch::detached(u"shelf-finder"_s, QStringList{u"--info"_s} + urls);
 }
 
 QVariantMap DesktopFiles::dragData(const QStringList &urls) const

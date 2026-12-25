@@ -28,7 +28,7 @@ qt_add_qml_module(shelf-shell
         backend/cclayout.h backend/cclayout.cpp
         backend/widgets.h backend/widgets.cpp
         backend/weather.h backend/weather.cpp
-        backend/startup.h backend/prewarm.h backend/prewarm.cpp
+        backend/startup.h backend/startguard.h backend/launch.h backend/prewarm.h backend/prewarm.cpp
         backend/widgetsources.h backend/widgetsources.cpp
         backend/jarvis.h backend/jarvis.cpp
         backend/worldclock.h backend/worldclock.cpp
@@ -220,6 +220,10 @@ if(BUILD_TESTING)
     target_include_directories(tst_sleepreport PRIVATE backend)
     target_link_libraries(tst_sleepreport PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME shell-sleepreport COMMAND tst_sleepreport)
+    qt_add_executable(tst_startup tests/tst_startup.cpp backend/startguard.h backend/launch.h backend/startup.h)
+    target_include_directories(tst_startup PRIVATE backend)
+    target_link_libraries(tst_startup PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME shell-startup COMMAND tst_startup)
     qt_add_executable(tst_minuteclock tests/tst_minuteclock.cpp backend/minuteclock.h backend/minuteclock.cpp)
     target_link_libraries(tst_minuteclock PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
     add_test(NAME shell-minuteclock COMMAND tst_minuteclock)
@@ -227,7 +231,7 @@ if(BUILD_TESTING)
     add_library(clockshim MODULE ${CMAKE_SOURCE_DIR}/tools/dev/clockshim/clockshim.c)
     set_target_properties(clockshim PROPERTIES PREFIX "" AUTOMOC OFF C_VISIBILITY_PRESET default)
     target_link_libraries(clockshim PRIVATE ${CMAKE_DL_LIBS})
-    add_test(NAME shell-clockwatch COMMAND tst_minuteclock clockSet)
+    add_test(NAME shell-clockwatch COMMAND tst_minuteclock clockSet clockSetAgainAndAgain)
     set_tests_properties(shell-clockwatch PROPERTIES
         ENVIRONMENT "LD_PRELOAD=$<TARGET_FILE:clockshim>;CLOCKSHIM=${CMAKE_CURRENT_BINARY_DIR}/clockshim.offset")
     add_executable(tst_appmenu tests/tst_appmenu.cpp backend/appmenu.cpp backend/menukind.cpp backend/keychord.cpp)

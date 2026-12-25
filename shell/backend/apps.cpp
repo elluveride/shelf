@@ -1,4 +1,5 @@
 #include "apps.h"
+#include "launch.h"
 #include "glcontexts.h"
 #include "icons.h"
 #include <KWaylandExtras>
@@ -622,6 +623,7 @@ void AppsModel::start(const QString &program, const QStringList &args, const QSt
     p.setWorkingDirectory(QDir::homePath());
     p.setProcessEnvironment(launchEnvironment(QProcessEnvironment::systemEnvironment(), token));
     p.setStandardInputFile(QProcess::nullDevice());
+    p.setChildProcessModifier(Launch::usualLimits);
     if (!p.startDetached())
         qWarning("launch %s failed", qPrintable(program));
     else

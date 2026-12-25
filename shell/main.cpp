@@ -51,6 +51,7 @@
 #include "backend/surfacememory.h"
 #include "backend/sleepreport.h"
 #include "backend/prewarm.h"
+#include "backend/startguard.h"
 #include "backend/startup.h"
 #include "backend/wakewatch.h"
 #include "backend/wallpaperprovider.h"
@@ -524,9 +525,25 @@ int main(int argc, char *argv[])
     startup.start();
     SurfaceMemory::configureProcess();
     // The session's own start only (shelf-shell --replace): --help and the like end inside QCommandLineParser
-    if (argc == 2 && qstrcmp(argv[1], "--replace") == 0 && qEnvironmentVariable("SHELF_PREWARM") != u"0")   // 0: to compare
-        Prewarm::start();
+    const bool session = argc == 2 && qstrcmp(argv[1], "--replace") == 0;
+    StartGuard guard;
+    if (session) {
+        guard.begin();
+        if (guard.software()) {
+            qWarning("the last starts ended before the desktop was there: drawing without the graphics card");
+            QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+        } else if (!guard.careful() && qEnvironmentVariable("SHELF_PREWARM") != u"0") {   // 0: to compare
+            Prewarm::start();
+        }
+    }
     QGuiApplication app(argc, argv);
+    if (session)
+        guard.connected();
+    const auto leave = [&guard, session](int code) {   // a way out that isn't a crash
+        if (session)
+            guard.shown();
+        return Prewarm::finish(code);
+    };
     QGuiApplication::setApplicationName(u"shelf-shell"_s);
     QGuiApplication::setOrganizationDomain(u"shelf.org"_s);
     QGuiApplication::setDesktopFileName(u"org.shelf.shell"_s);
@@ -546,7 +563,7 @@ int main(int argc, char *argv[])
     // Real surfaces need org.shelf.Shell. Development runs (--windowed, --grab: CTest's qml-smoke, visual grabs) may
     // run next to the live shell; they never own its name or shortcuts (ShellState).
     if (!p.isSet(windowed) && !p.isSet(grab) && !claimShell(p.isSet(replace)))
-        return Prewarm::finish(p.isSet(replace) ? 1 : 0);   // 0: systemd's Restart=on-failure must not retry a shell that stepped aside
+        return leave(p.isSet(replace) ? 1 : 0);   // 0: systemd's Restart=on-failure must not retry a shell that stepped aside
 
     ShellState::setDemoMode(p.isSet(demo));
     // Qt/KDE apps only export a global menu when an AppMenu registrar is on the bus (see appmenu.h).
@@ -566,6 +583,8 @@ int main(int argc, char *argv[])
     const qint64 beforeLoad = startup.elapsed();
     if (!p.isSet(windowed) && !p.isSet(grab))
         Startup::expect(&app, 2000);
+    if (session)   // no screen that draws, but it runs
+        QTimer::singleShot(10'000, &app, [&guard] { guard.shown(); });
     engine.loadFromModule(u"ShelfShell"_s, u"Main"_s);
     // SHELF_TRACE_STARTUP=1: when each surface first reaches the screen (startup budget, IDEA.md 11.1)
     if (qEnvironmentVariableIsSet("SHELF_TRACE_STARTUP")) {
@@ -597,13 +616,15 @@ int main(int argc, char *argv[])
             if (!qw || !pending->contains(qw->title()))
                 continue;
             auto conn = std::make_shared<QMetaObject::Connection>();
-            *conn = QObject::connect(qw, &QQuickWindow::frameSwapped, &app, [qw, conn, pending, sendDesktopStage] {
+            *conn = QObject::connect(qw, &QQuickWindow::frameSwapped, &app, [qw, conn, pending, sendDesktopStage, &guard, session] {
                 QObject::disconnect(*conn);
                 pending->remove(qw->title());
                 if (!pending->isEmpty())
                     return;
                 Startup::shown();
                 Prewarm::release();
+                if (session)
+                    guard.shown();
                 // the wallpaper is decoded in the background: wait for it and for the frame that shows it, 400 ms at most
                 auto *poll = new QTimer(qApp);
                 poll->setInterval(10);
@@ -624,7 +645,7 @@ int main(int argc, char *argv[])
 
     auto *state = engine.singletonInstance<ShellState *>(u"ShelfShell"_s, u"ShellState"_s);
     if (!state)
-        return Prewarm::finish(1);
+        return leave(1);
     if (auto *notes = engine.singletonInstance<NotificationsModel *>(u"ShelfShell"_s, u"NotificationsModel"_s)) {
         QObject::connect(notes, &NotificationsModel::soundRequested, state, &ShellState::playSound);
         // Settings > Notifications: record each app that notifies, and apply its per-app options
@@ -735,7 +756,7 @@ int main(int argc, char *argv[])
     }
     if (Startup::traced())
         qInfo("startup: event loop %lld ms", startup.elapsed());
-    return Prewarm::finish(app.exec());
+    return leave(app.exec());
 }
 
 #include "main.moc"

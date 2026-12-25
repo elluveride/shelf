@@ -1,4 +1,5 @@
 #include "jarvis.h"
+#include "launch.h"
 
 #include "windows.h"
 #include "windowshot.h"
@@ -176,12 +177,12 @@ void Jarvis::setPhase(const QString &p)
 
 void Jarvis::openInApp()
 {
-    QProcess::startDetached(u"shelf-jarvis"_s, m_conversation.isEmpty() ? QStringList() : QStringList{u"--open"_s, m_conversation});
+    Launch::detached(u"shelf-jarvis"_s, m_conversation.isEmpty() ? QStringList() : QStringList{u"--open"_s, m_conversation});
 }
 
 void Jarvis::openSettings()
 {
-    QProcess::startDetached(u"shelf-settings"_s, {u"--pane"_s, u"jarvis"_s});
+    Launch::detached(u"shelf-settings"_s, {u"--pane"_s, u"jarvis"_s});
     setCardOpen(false);
 }
 
