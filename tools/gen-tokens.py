@@ -366,6 +366,7 @@ def gen_mc_qml(t: dict, colors: dict) -> str:
           f"    readonly property var curveSpring: [{', '.join(str(float(x)) for x in m['curves']['spring'])}, 1, 1]",
           f"    readonly property var curveEaseOut: [{', '.join(str(float(x)) for x in m['curves']['easeOut'])}, 1, 1]",
           f"    readonly property int springSettleMs: {m['springSettleMs']}",
+          f"    readonly property int openSettleMs: {m['missionControlOpenMs']}",
           f"    readonly property int closeSettleMs: {m['missionControlCloseMs']}",
           f"    readonly property int minSettleMs: {m['popoverMs']}"]
     L.append("}")

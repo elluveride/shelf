@@ -8,7 +8,8 @@ stills (one wallpaper, light and dark) is put behind Shelf's surface and empty p
 What was behind Apple's surface is known where another still shows the same place without it. Behind the Dock it is
 interpolated per column from just above and just below; behind the dark menu's lower half, a Notes window, it is
 continued from right beside the menu. The wallpaper changes with the time of day (by up to 27 levels between these
-stills): a backdrop must come from a still of the same evening. The dark Dock lies in the shadow of two windows. Dark: no still of Control Center or a banner exists, so only menu and Dock."""
+stills): a backdrop must come from a still of the same evening. The dark Dock is Style-Clear-Dark, not Dark-Automatic: there two windows
+cast their shadows behind it, which made Shelf look up to 31 levels too bright. Dark: no still of Control Center or a banner exists, so only menu and Dock."""
 import argparse
 import os
 import subprocess
@@ -24,7 +25,7 @@ CC_UP = 27                     # Apple's tiles start lower in the still: a "Scre
 WINDOW = (412, 56, 740, 690)   # System Settings in 27-Golden-Gate-Apperance-Style-Dark.png (light appearance), pt
 LUM = np.array([.2126, .7152, .0722], np.float32)
 STILL = {"cc": "Finder-Control-Center", "menu": "About-This-Mac-Menu", "banner": "Finder-Eject-Warning", "dock": "Finder-Eject-Warning",
-         "dark-menu": "Apperance-Dark-Automatic", "dark-dock": "Apperance-Dark-Automatic"}
+         "dark-menu": "Apperance-Dark-Automatic", "dark-dock": "Apperance-Style-Clear-Dark"}
 
 
 def rgb(path):
@@ -38,9 +39,9 @@ def still(name):
 
 def backdrops(dark):
     clean = rgb(f"{REF}/clean-desktop.png")
-    top, bottom = clean[796:801].mean(0), clean[879:881].mean(0)
+    no_dock = still("Apperance-Style-Clear-Dark") if dark else clean.copy()
+    top, bottom = no_dock[796:801].mean(0), no_dock[879:881].mean(0)
     k = np.linspace(0, 1, 78)[:, None, None]
-    no_dock = clean.copy()
     no_dock[801:879] = top * (1 - k) + bottom * k
     if dark:
         d, s = still("Apperance-Dark-Automatic"), still("Apperance-Style-Dark")
