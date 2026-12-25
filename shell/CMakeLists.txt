@@ -54,6 +54,7 @@ qt_add_qml_module(shelf-shell
         backend/nightlight.h backend/nightlight.cpp
         backend/wakewatch.h backend/sleepreport.h
         backend/clockhands.h backend/clockhands.cpp
+        backend/seenarea.h backend/seenarea.cpp
         backend/glasslink.h backend/glasslink.cpp
         backend/lockfeed.h backend/lockfeed.cpp
         backend/alerts.h backend/alerts.cpp

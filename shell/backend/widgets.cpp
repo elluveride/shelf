@@ -13,6 +13,7 @@
 #include <QStandardPaths>
 
 #include <algorithm>
+#include <array>
 #include <climits>
 
 using namespace Qt::StringLiterals;
@@ -585,7 +586,10 @@ void SystemStats::sample()
     m_mem = parseMem(readProc("/proc/meminfo"));
     m_load = readProc("/proc/loadavg").split(' ').value(0).toDouble();
     m_uptime = qint64(readProc("/proc/uptime").split(' ').value(0).toDouble());
-    Q_EMIT changed();
+    // As exact as the widget shows it: a change draws the whole desktop again
+    const std::array<qint64, 5> shown{qRound64(m_cpu * 100), qRound64(memory() * 100), qRound64(memUsedGB() * 10), qRound64(m_load * 100), m_uptime / 60};
+    if (std::exchange(m_shown, shown) != shown)
+        Q_EMIT changed();
 }
 
 void SystemStats::acquire()
@@ -593,6 +597,7 @@ void SystemStats::acquire()
     if (m_users++ == 0) {
         sample();
         m_timer.start();
+        QTimer::singleShot(300, this, [this] { if (m_users) sample(); });   // the first is the average since the last look
     }
 }
 

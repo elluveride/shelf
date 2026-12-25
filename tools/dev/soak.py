@@ -121,6 +121,9 @@ def round_(i):
 def sample(i, marks):
     time.sleep(4)   # the trim that follows
     st = json.loads(str(dev.Stats()))
+    if "PROF_OUT" in os.environ:   # a heap profiler is preloaded: it writes a dump per sample
+        os.kill(SHELL, 12)
+        time.sleep(4)
     roll = {k: int(v) / 1024 for k, v in re.findall(r"^(\w+):\s+(\d+) kB", Path(f"/proc/{SHELL}/smaps_rollup").read_text(), re.M)}
     kwin = int(re.search(r"^VmRSS:\s+(\d+)", Path(f"/proc/{KWIN}/status").read_text(), re.M)[1]) / 1024
     names = [Path(f"/proc/{SHELL}/task/{t}/comm").read_text().strip() for t in os.listdir(f"/proc/{SHELL}/task")]

@@ -19,6 +19,7 @@
 #include <cstdio>
 
 #include "bluezagent.h"
+#include "heap.h"
 #include "netrequest.h"
 #include "nmsecretagent.h"
 #include "passwdserver.h"
@@ -57,6 +58,7 @@ static NetRequest *demoRequest(const QString &kind, QObject *parent)
 
 int main(int argc, char *argv[])
 {
+    ShelfKit::Heap::configure();
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(u"shelf-net-agent"_s);
     QGuiApplication::setApplicationDisplayName(u"Shelf"_s);
@@ -92,6 +94,7 @@ int main(int argc, char *argv[])
             return;
         }
         new ShelfWindowShadow(qw);
+        ShelfKit::Heap::trimAfter(qw);
         QObject::connect(req, &NetRequest::closed, qw, [qw] { qw->deleteLater(); });
         qw->show();
         qw->requestActivate();

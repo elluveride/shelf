@@ -16,7 +16,7 @@
 // SHELF_GL_CONTEXTS=0 leaves all of it to EGL; SHELF_MEMORY_SAVERS=0 does so here and in sharedfonts.cpp.
 namespace GlContexts
 {
-inline constexpr std::size_t kKeep = 6;
+inline constexpr std::size_t kKeep = 10;
 inline constexpr char kNoThread[] = "f";   // GALLIUM_THREAD: Mesa's shortest "false", which nobody else writes
 
 void silenceDecorationWarning();

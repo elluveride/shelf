@@ -10,6 +10,7 @@
 #include <pwd.h>
 #include <unistd.h>
 
+#include "heap.h"
 #include "windowshadow.h"
 
 Q_LOGGING_CATEGORY(lcAgent, "shelf.polkit", QtInfoMsg)
@@ -171,6 +172,7 @@ void ShelfPolkitListener::initiateAuthentication(const QString &actionId, const 
     }
     if (auto *w = qobject_cast<QQuickWindow *>(m_window)) {
         new ShelfWindowShadow(w);
+        ShelfKit::Heap::trimAfter(w);
         w->show();
         w->raise();
         w->requestActivate();

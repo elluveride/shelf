@@ -17,6 +17,7 @@
 
 #include "dialogs.h"
 #include "filechooser.h"
+#include "heap.h"
 #include "panelhost.h"
 #include "panelrequest.h"
 
@@ -62,6 +63,7 @@ int main(int argc, char *argv[])
         qWarning("xdg-desktop-portal-shelf: no display, not starting");
         return 1;
     }
+    ShelfKit::Heap::configure();
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(u"xdg-desktop-portal-shelf"_s);
     QGuiApplication::setApplicationDisplayName(u"Shelf"_s);

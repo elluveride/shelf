@@ -86,6 +86,8 @@ bool usable(EGLDisplay display, EGLContext context, bool wash)
     GL(glBindFramebuffer); GL(glBindRenderbuffer); GL(glColorMask); GL(glDepthMask); GL(glStencilMask); GL(glClearColor);
     GL(glClearDepthf); GL(glClearStencil); GL(glBlendFunc); GL(glBlendEquation); GL(glDepthFunc); GL(glCullFace); GL(glFrontFace);
     GL(glPixelStorei); GL(glLineWidth); GL(glPolygonOffset); GL(glStencilFunc); GL(glStencilOp); GL(glFinish);
+    GL(glGenTextures); GL(glTexImage2D); GL(glGenFramebuffers); GL(glFramebufferTexture2D); GL(glClear); GL(glDeleteFramebuffers);
+    GL(glDeleteTextures);
 #undef GL
     static const auto resetStatus = reinterpret_cast<decltype(&::glGetGraphicsResetStatus)>(address("glGetGraphicsResetStatus"));
     if (resetStatus && resetStatus() != GL_NO_ERROR)
@@ -134,9 +136,24 @@ bool usable(EGLDisplay display, EGLContext context, bool wash)
                                       {GL_UNPACK_SKIP_PIXELS, 0}, {GL_PACK_ROW_LENGTH, 0}, {GL_PACK_SKIP_ROWS, 0}, {GL_PACK_SKIP_PIXELS, 0}})
         glPixelStorei(GLenum(name), value);
     while (glGetError() != GL_NO_ERROR) { }
-    // The driver shows the window's last frame from a thread of its own. Destroying a context waits for it, and Qt destroys
-    // the window next: a frame that comes after that ends the connection to KWin, and with it the shell.
-    glFinish();
+    // The driver shows a window's last frame from a thread of its own: a job that this thread's work before it queues. Destroying
+    // the context waits for that, and Qt destroys the window next: a frame that comes after ends the connection to KWin,
+    // and with it the shell. glFinish waits for work, not for frames; but what is drawn after a frame is done after it. The
+    // second time: the frame's job may only be queued when the first is under way.
+    GLuint texture = 0, target = 0;
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glGenFramebuffers(1, &target);
+    glBindFramebuffer(GL_FRAMEBUFFER, target);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+    for (int i = 0; i < 2; ++i) {
+        glClear(GL_COLOR_BUFFER_BIT);
+        glFinish();
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDeleteFramebuffers(1, &target);
+    glDeleteTextures(1, &texture);
     return true;
 }
 
