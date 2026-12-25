@@ -7,14 +7,14 @@ REPO = Path(__file__).resolve().parents[2]
 DOC = (REPO / "docs/rollback.md").read_text(encoding="utf-8")
 CODE = "\n".join(re.findall(r"```sh\n(.*?)```", DOC, re.S))
 PKGBUILD = (REPO / "packaging/arch/shelf/PKGBUILD").read_text(encoding="utf-8")
-SOURCES = {"shelf-update": "tools/shelf-update", "shelf-record": "tools/shelf-record", "shelf-app-theme": "tools/shelf-app-theme",
+SOURCES = {"shelf-update": "tools/shelf-update", "shelf-sleep-check": "tools/shelf-sleep-check", "shelf-record": "tools/shelf-record", "shelf-app-theme": "tools/shelf-app-theme",
            "shelf-zen": "tools/shelf_zen.py", "shelf-gpu-switch": "tools/gpu/shelf-gpu-switch",
            "shelf-firstrun": "session/shelf-firstrun", "startshelf": "session/startshelf"}
 
 
 class RollbackDoc(unittest.TestCase):
     def test_commands_and_options_exist(self):
-        used = set(re.findall(r"(?<![\w/.-])(shelf-(?:update|record|app-theme|zen|gpu-switch|firstrun)|startshelf)\b", DOC))
+        used = set(re.findall(r"(?<![\w/.-])(shelf-(?:update|record|sleep-check|app-theme|zen|gpu-switch|firstrun)|startshelf)\b", DOC))
         self.assertEqual(used, set(SOURCES))
         for name in used:
             self.assertTrue((REPO / SOURCES[name]).exists(), name)
