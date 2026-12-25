@@ -50,6 +50,7 @@
 #include "backend/statusitems.h"
 #include "backend/surfacememory.h"
 #include "backend/sleepreport.h"
+#include "backend/startup.h"
 #include "backend/wakewatch.h"
 #include "backend/wallpaperprovider.h"
 #include "backend/weather.h"
@@ -559,6 +560,8 @@ int main(int argc, char *argv[])
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     const qint64 beforeLoad = startup.elapsed();
+    if (!p.isSet(windowed) && !p.isSet(grab))
+        Startup::expect(&app, 2000);
     engine.loadFromModule(u"ShelfShell"_s, u"Main"_s);
     // SHELF_TRACE_STARTUP=1: when each surface first reaches the screen (startup budget, IDEA.md 11.1)
     if (qEnvironmentVariableIsSet("SHELF_TRACE_STARTUP")) {
@@ -595,6 +598,7 @@ int main(int argc, char *argv[])
                 pending->remove(qw->title());
                 if (!pending->isEmpty())
                     return;
+                Startup::shown();
                 // the wallpaper is decoded in the background: wait for it and for the frame that shows it, 400 ms at most
                 auto *poll = new QTimer(qApp);
                 poll->setInterval(10);
@@ -724,6 +728,8 @@ int main(int argc, char *argv[])
             QCoreApplication::exit(saved ? 0 : 3);
         });
     }
+    if (Startup::traced())
+        qInfo("startup: event loop %lld ms", startup.elapsed());
     return app.exec();
 }
 

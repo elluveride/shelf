@@ -49,7 +49,7 @@ class RollbackDoc(unittest.TestCase):
         slug = lambda h: re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-")  # noqa: E731
         heads = {slug(h) for h in re.findall(r"^## (.*)$", DOC, re.M)}
         links = set(re.findall(r"\]\(#([^)]+)\)", DOC))
-        self.assertEqual(len(links), 9)
+        self.assertEqual(len(links), 10)
         self.assertLessEqual(links, heads)
 
 

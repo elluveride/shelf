@@ -42,6 +42,7 @@
 #include "keychord.h"
 #include "keysender.h"
 #include "sleepreport.h"
+#include "startup.h"
 #include "shelf_tokens.h"
 
 static bool s_demo = false;
@@ -105,7 +106,7 @@ ShellState::ShellState(QObject *parent)
     }
     // KGlobalAccel talks to kglobalaccel synchronously over D-Bus; when the daemon has to be activated (or can't
     // be) each call can block for seconds. Register after the first frames are up so the shell never starts blank.
-    QTimer::singleShot(0, this, [this, owner] {
+    Startup::later(this, "shortcuts", [this, owner] {
         if (!owner)   // a second shell (tests, --grab) never touches the live session's shortcuts
             return;
         QElapsedTimer t;
@@ -126,9 +127,9 @@ ShellState::ShellState(QObject *parent)
         applySystemAppearance();
         Q_EMIT darkChanged();
     });
-    QTimer::singleShot(0, this, &ShellState::applySystemAppearance);
     QTimer::singleShot(0, this, &ShellState::watchTrash);
     QTimer::singleShot(0, this, &ShellState::watchGlass);
+    Startup::later(this, "system appearance", [this] { applySystemAppearance(); });
 }
 
 // Apps follow the shell: Qt/KDE apps through the Shelf colour scheme (which also drives the XDG portal's
@@ -585,7 +586,7 @@ SystemStatus::SystemStatus(QObject *parent)
     m_dimApply.setSingleShot(true);
     m_dimApply.setInterval(60);
     connect(&m_dimApply, &QTimer::timeout, this, &SystemStatus::applyBrightness);
-    QTimer::singleShot(0, this, &SystemStatus::probeBrightness);
+    Startup::later(this, "brightness", [this] { probeBrightness(); });
 }
 
 // Polling nmcli and wpctl every 10 s cost 18 processes a minute with nobody looking. NetworkManager and BlueZ say when
