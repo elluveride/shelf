@@ -1,4 +1,5 @@
 #include "surfacememory.h"
+#include "kwinwatch.h"
 #include "glcontexts.h"
 
 #include <QFile>
@@ -58,7 +59,7 @@ void SurfaceMemory::watch(QQuickWindow *w)
         connect(t, &QTimer::timeout, this, [this, w, context] { release(w, context); });
         connect(w, &QWindow::visibleChanged, t, [t](bool visible) { visible ? t->stop() : t->start(); });
     }
-    connect(w, &QQuickWindow::frameSwapped, this, [this] { m_lastFrame.store(nowMs(), std::memory_order_relaxed); }, Qt::DirectConnection);
+    connect(w, &QQuickWindow::frameSwapped, this, [this] { m_lastFrame.store(nowMs(), std::memory_order_relaxed); KWinWatch::drawn(); }, Qt::DirectConnection);
     connect(w, &QObject::destroyed, this, [this, w] {
         m_surfaces.remove(w);
         trimSoon();

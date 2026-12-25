@@ -28,7 +28,7 @@ qt_add_qml_module(shelf-shell
         backend/cclayout.h backend/cclayout.cpp
         backend/widgets.h backend/widgets.cpp
         backend/weather.h backend/weather.cpp
-        backend/startup.h backend/startguard.h backend/launch.h backend/prewarm.h backend/prewarm.cpp
+        backend/startup.h backend/startguard.h backend/kwinwatch.h backend/kwinwatch.cpp backend/launch.h backend/prewarm.h backend/prewarm.cpp
         backend/widgetsources.h backend/widgetsources.cpp
         backend/jarvis.h backend/jarvis.cpp
         backend/worldclock.h backend/worldclock.cpp
@@ -220,7 +220,7 @@ if(BUILD_TESTING)
     target_include_directories(tst_sleepreport PRIVATE backend)
     target_link_libraries(tst_sleepreport PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME shell-sleepreport COMMAND tst_sleepreport)
-    qt_add_executable(tst_startup tests/tst_startup.cpp backend/startguard.h backend/launch.h backend/startup.h)
+    qt_add_executable(tst_startup tests/tst_startup.cpp backend/kwinwatch.h backend/kwinwatch.cpp backend/startguard.h backend/launch.h backend/startup.h)
     target_include_directories(tst_startup PRIVATE backend)
     target_link_libraries(tst_startup PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME shell-startup COMMAND tst_startup)

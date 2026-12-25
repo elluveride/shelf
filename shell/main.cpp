@@ -51,6 +51,7 @@
 #include "backend/surfacememory.h"
 #include "backend/sleepreport.h"
 #include "backend/prewarm.h"
+#include "backend/kwinwatch.h"
 #include "backend/startguard.h"
 #include "backend/startup.h"
 #include "backend/wakewatch.h"
@@ -440,7 +441,7 @@ void openSurface(QQmlEngine *engine, const QString &what)
         if (what == u"widgets-nc"_s) { state->setNotificationCenterOpen(true); widgets->openEditor(u"nc"_s); }
         else if (what.startsWith(u"widgets-config:"_s)) {   // Edit "<kind>" sheet of the first such widget
             for (const auto &w : widgets->items())
-                if (w.kind == what.section(u':', 1)) { widgets->configure(w.uid, -1, -1); break; }
+                if (w.kind == what.section(u':', 1) || u'#' + QString::number(w.uid) == what.section(u':', 1)) { widgets->configure(w.uid, -1, -1); break; }
         }
         else if (what.startsWith(u"widgets-edit"_s) || what.startsWith(u"widgets-gallery"_s)) {
             widgets->openEditor(u"desktop"_s);
@@ -537,8 +538,10 @@ int main(int argc, char *argv[])
         }
     }
     QGuiApplication app(argc, argv);
-    if (session)
+    if (session) {
         guard.connected();
+        KWinWatch::install([] { StartGuard().shown(); });   // KWin's crash, not the driver's
+    }
     const auto leave = [&guard, session](int code) {   // a way out that isn't a crash
         if (session)
             guard.shown();
@@ -584,7 +587,10 @@ int main(int argc, char *argv[])
     if (!p.isSet(windowed) && !p.isSet(grab))
         Startup::expect(&app, 2000);
     if (session)   // no screen that draws, but it runs
-        QTimer::singleShot(10'000, &app, [&guard] { guard.shown(); });
+        QTimer::singleShot(10'000, &app, [&guard] {
+            guard.shown();
+            KWinWatch::settled();
+        });
     engine.loadFromModule(u"ShelfShell"_s, u"Main"_s);
     // SHELF_TRACE_STARTUP=1: when each surface first reaches the screen (startup budget, IDEA.md 11.1)
     if (qEnvironmentVariableIsSet("SHELF_TRACE_STARTUP")) {
@@ -623,8 +629,10 @@ int main(int argc, char *argv[])
                     return;
                 Startup::shown();
                 Prewarm::release();
-                if (session)
+                if (session) {
                     guard.shown();
+                    QTimer::singleShot(5000, qApp, &KWinWatch::settled);
+                }
                 // the wallpaper is decoded in the background: wait for it and for the frame that shows it, 400 ms at most
                 auto *poll = new QTimer(qApp);
                 poll->setInterval(10);

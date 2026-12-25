@@ -1,10 +1,13 @@
 // What a start may never do: leave the session without its shell, or hand the shell's own limits to every app.
+#include "kwinwatch.h"
 #include "launch.h"
 #include "startguard.h"
 #include "startup.h"
 
 #include <QTemporaryDir>
 #include <QTest>
+
+#include <unistd.h>
 
 class TestStartup : public QObject
 {
@@ -66,6 +69,27 @@ private Q_SLOTS:
         getrlimit(RLIMIT_NOFILE, &mine);
         QCOMPARE(mine.rlim_cur, rlim_t(4096));   // the shell keeps its own
         setrlimit(RLIMIT_NOFILE, &before);
+    }
+    // after a KWin crash the shell must draw again, or a signal ends it (tools/dev/start-stress.py has the real crashes)
+    void aLostKWinHasToComeBack()
+    {
+        KWinWatch::install(nullptr);
+        KWinWatch::settled();
+        QTest::ignoreMessage(QtWarningMsg, "The Wayland connection broke. Did the Wayland compositor die?");
+        QTest::ignoreMessage(QtWarningMsg, "Attempting wayland reconnect");
+        KWinWatch::drawn();
+        QCOMPARE(alarm(0), 0u);
+        qWarning("The Wayland connection broke. Did the Wayland compositor die?");
+        KWinWatch::drawn();   // one more frame on its way to the old one
+        const unsigned left = alarm(KWinWatch::BackSecs);
+        QVERIFY(left > 0);
+        qWarning("Attempting wayland reconnect");
+        KWinWatch::drawn();
+        QVERIFY(alarm(KWinWatch::BackSecs) > 0);
+        QCoreApplication::processEvents();
+        KWinWatch::drawn();
+        QCOMPARE(alarm(0), 0u);
+        qInstallMessageHandler(nullptr);
     }
     void whatWaitsForTheDesktopComesAnyway()
     {
