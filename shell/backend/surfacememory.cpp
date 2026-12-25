@@ -110,7 +110,11 @@ void SurfaceMemory::release(QQuickWindow *w, bool context)
 
 void SurfaceMemory::releaseCompiler()
 {
-    if (auto *c = QOpenGLContext::currentContext())
+    static const bool on = [] {
+        const auto zero = [](const char *name) { return qgetenv(name) == "0"; };
+        return !zero("SHELF_FREE_COMPILER") && !zero("SHELF_MEMORY_SAVERS");
+    }();
+    if (auto *c = on ? QOpenGLContext::currentContext() : nullptr)
         c->functions()->glReleaseShaderCompiler();
 }
 

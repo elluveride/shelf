@@ -199,6 +199,9 @@ def main():
             res["keepcost"][w] = {k: round(now[k] - before[k], 1) for k in ("rss", "pss", "malloc_used", "render_threads", "items")}
             print(w, res["keepcost"][w], flush=True)
             before = now
+    if "first" in MODES:   # 1 min: the first opening of every panel alone
+        spin(20)
+        res["first"] = {w: open_panel(w) for w in PANELS}
     if "speed" in MODES:   # 3 min: opening times, then what the open and close animations cost (needs SHELF_FRAME_PROBE)
         spin(10)
         first = {w: open_panel(w) for w in PANELS}
