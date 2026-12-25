@@ -69,10 +69,12 @@ class LayerConfigurator : public QObject
     Q_OBJECT
     // how long a closed panel stays ready before it is taken down (OnDemand.qml, SurfaceMemory)
     Q_PROPERTY(int panelKeepMs READ panelKeepMs CONSTANT)
+    Q_PROPERTY(int panelRebuilds READ panelRebuilds CONSTANT)   // and how often, before it stays for good
     // The display that was clicked last (its bar, Dock or desktop): what that click opens opens there. "" = the main one.
     Q_PROPERTY(QString popupScreen MEMBER m_popupScreen NOTIFY popupScreenChanged)
 public:
     int panelKeepMs() const { return SurfaceMemory::rareMs(); }
+    int panelRebuilds() const { return SurfaceMemory::lettingGo; }
     explicit LayerConfigurator(bool windowed, QObject *parent = nullptr)
         : QObject(parent), m_windowed(windowed)
     {

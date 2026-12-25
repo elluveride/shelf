@@ -3,8 +3,8 @@
 Written to be sent upstream, not sent: that is the owner's decision (it needs an account at gitlab.freedesktop.org). Everything from
 "Title" on can be pasted as it is; attach `tools/dev/egl-context-leak.c`.
 
-What Shelf does about it meanwhile: it hardly destroys any context. A window keeps its own when it hides, and a rarely used panel
-stays for good once it has been built three times (`shell/backend/surfacememory.h`, `shell/OnDemand.qml`). `tools/dev/soak.sh` shows
+What Shelf does about it meanwhile: each window gives up its context at most eight times, then it keeps it; a rarely used panel
+that has been taken down eight times stays for good (`shell/backend/surfacememory.h`, `shell/OnDemand.qml`). `tools/dev/soak.sh` shows
 whether memory levels off.
 
 Tried and dropped: handing the context of a closed window on to the next window. It stops the leak, but KWin then ended the

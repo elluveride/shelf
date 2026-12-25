@@ -43,11 +43,11 @@ void SurfaceMemory::configureProcess()
     GlContexts::silenceDecorationWarning();
 }
 
-int SurfaceMemory::rareMs()
+int SurfaceMemory::goneMs()
 {
     static const int ms = [] {
         const int v = qEnvironmentVariableIntValue("SHELF_DEV_INPUT") == 1 ? qEnvironmentVariableIntValue("SHELF_PANEL_KEEP_MS") : 0;
-        return v > 0 ? v : 60'000;
+        return v > 0 ? v : 600'000;
     }();
     return ms;
 }
@@ -65,11 +65,16 @@ void SurfaceMemory::watch(QQuickWindow *w)
     if (!w || m_surfaces.contains(w))
         return;
     m_surfaces.insert(w);
-    auto *t = new QTimer(w);
-    t->setSingleShot(true);
-    t->setInterval(std::min(texturesMs, rareMs()));
-    connect(t, &QTimer::timeout, this, [this, w] { release(w); });
-    connect(w, &QWindow::visibleChanged, t, [t](bool visible) { visible ? t->stop() : t->start(); });
+    for (const bool context : {false, true}) {
+        auto *t = new QTimer(w);
+        t->setSingleShot(true);
+        t->setInterval(context ? goneMs() : std::min(texturesMs, goneMs()));
+        connect(t, &QTimer::timeout, this, [this, w, context, left = lettingGo]() mutable {
+            if (!context || left-- > 0)
+                release(w, context);
+        });
+        connect(w, &QWindow::visibleChanged, t, [t](bool visible) { visible ? t->stop() : t->start(); });
+    }
     // On the render thread, its context current. Mesa keeps its table of GLSL's built-in functions (6 MB) until every context
     // has let go of the compiler; the next shader brings it back (3 ms). So after a trim, not while a panel opens.
     auto let = std::make_shared<std::atomic<int>>(m_trims.load());
@@ -90,13 +95,16 @@ bool SurfaceMemory::animating() const
     return nowMs() - m_lastFrame.load(std::memory_order_relaxed) < kQuietMs;
 }
 
-void SurfaceMemory::release(QQuickWindow *w)
+void SurfaceMemory::release(QQuickWindow *w, bool context)
 {
     if (w->isVisible())
         return;
     w->setPersistentSceneGraph(false);
+    w->setPersistentGraphics(!context);
     w->releaseResources();
-    w->setPersistentSceneGraph(true);   // the next hide starts over: everything stays until the timer runs out
+    // the next hide starts over: everything stays until the timers run out
+    w->setPersistentGraphics(true);
+    w->setPersistentSceneGraph(true);
     trimSoon();
 }
 

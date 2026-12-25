@@ -189,6 +189,16 @@ def main():
                 spin(5)
             res["leakby"][w] = round((memory()["malloc_used"] - before) / 20, 3)
             print("MB per opening", w, res["leakby"][w], flush=True)
+    if "keepcost" in MODES:   # 12 min: what each closed panel holds after giving up its textures; with SHELF_PANEL_KEEP_MS=3600000
+        spin(45)
+        res["keepcost"], before = {}, memory()
+        for w in PANELS:
+            open_panel(w)
+            spin(37)
+            now = memory()
+            res["keepcost"][w] = {k: round(now[k] - before[k], 1) for k in ("rss", "pss", "malloc_used", "render_threads", "items")}
+            print(w, res["keepcost"][w], flush=True)
+            before = now
     if "speed" in MODES:   # 3 min: opening times, then what the open and close animations cost (needs SHELF_FRAME_PROBE)
         spin(10)
         first = {w: open_panel(w) for w in PANELS}
