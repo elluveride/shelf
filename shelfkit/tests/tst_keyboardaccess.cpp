@@ -26,7 +26,7 @@ Window {
     Item { x: 110; y: 10; width: 24; height: 24; visible: false; TapHandler { onTapped: win.log += "hidden " } }
     Item { x: 140; y: 10; width: 24; height: 24; Text { text: "off" } TapHandler { enabled: false } }
     Item { x: 170; y: 10; width: 24; height: 24; Text { text: "right" } TapHandler { acceptedButtons: Qt.RightButton } }
-    TextInput { id: field; x: 10; y: 50; width: 100; height: 20; focus: true }
+    TextInput { id: field; x: 10; y: 50; width: 100; height: 20; focus: true; Keys.onEscapePressed: win.log += "cancel "; Keys.onReturnPressed: win.log += "default " }
     Item {   // a row that is a button and has one
         x: 10; y: 80; width: 200; height: 24
         Text { text: "Row" }
@@ -130,6 +130,16 @@ private Q_SLOTS:
         QTest::keyClick(m_win.data(), Qt::Key_Space);   // and Space is a space there
         QCOMPARE(field->property("text").toString(), u"a "_s);
         QCOMPARE(log(), QString());
+    }
+
+    void escapeAndReturnAreForTheWindow()   // a dialog's Cancel and default button, also after a Tab
+    {
+        for (const auto &[key, what] : {std::pair(Qt::Key_Escape, u"cancel "_s), std::pair(Qt::Key_Return, u"default "_s)}) {
+            QTest::keyClick(m_win.data(), Qt::Key_Tab);
+            QVERIFY(!m_win->activeFocusItem()->inherits("QQuickTextInput"));
+            QTest::keyClick(m_win.data(), key);
+            QCOMPARE(log(), what);
+        }
     }
 
     void arrows()

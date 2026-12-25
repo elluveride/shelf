@@ -18,6 +18,8 @@ mode = sys.argv[1] if len(sys.argv) > 1 else "light"
 want = os.environ.get("A11Y", "").split()
 home = Path(os.environ["HOME"])
 assert ".cache" in str(home) or "/tmp" in str(home), "only in the harness's throwaway home"
+# it opens the Restart question, which answers itself after a minute: without a system bus that can't reach the real logind
+assert "nonexistent" in os.environ.get("DBUS_SYSTEM_BUS_ADDRESS", ""), "start the whole harness with DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent"
 os.environ.update(QT_QPA_PLATFORMTHEME="kde", XDG_CURRENT_DESKTOP="KDE", QT_FORCE_STDERR_LOGGING="1", PATH=f"{ui.BUILD}/bin:" + os.environ["PATH"],
                   DBUS_SYSTEM_BUS_ADDRESS="unix:path=/nonexistent", SHELF_APPSTORE_OFFLINE="1")
 docs = home / "Documents"
@@ -46,7 +48,7 @@ def look(name, at, shot, stops=70, before=()):
     """at: the AT-SPI name of the application; before: what it showed already (the shell's other surfaces)"""
     lines = []
     all_ = [t for t in a11y.controls(at) if label(t) not in before]
-    nameless = [label(t) for t in all_ if not t[2].strip() and t[1] not in ("text", "entry", "editable text", "filler", "panel", "frame", "scroll pane", "list", "terminal", "table cell") and t[4][2] > 0]
+    nameless = [label(t) for t in all_ if not t[2].strip() and t[1] not in ("text", "entry", "editable text", "filler", "panel", "frame", "scroll pane", "list", "terminal", "table cell", "scroll bar") and t[4][2] > 0]
     lines += ["CONTROLS"] + [label(t) for t in all_]
     way, seen = [], []
     for i in range(stops):
@@ -63,7 +65,9 @@ def look(name, at, shot, stops=70, before=()):
     Path(f"{ui.OUT}/a11y-{name}.txt").write_text("\n".join(lines) + "\n")
     named = {w for w in way if w != "(nothing)"}
     dumb = [w for w in named if "''" in w]
-    can = {label(t) for t in all_ if t[1] in ("push button", "button", "check box", "push button menu", "slider", "combo box", "toggle button", "radio button")}
+    if name in ("textedit", "terminal"):     # Tab is typed there; Ctrl+F5 goes to the toolbar, where there is one
+        dumb = []
+    can = {label(t) for t in all_ if t[4][2] > 0 and t[3].contains(Atspi.StateType.ENABLED) and t[1] in ("push button", "button", "check box", "push button menu", "slider", "combo box", "toggle button", "radio button")}
     missed = sorted(w for w in can - named if not any(x in w for x in ("'Close'", "'Minimize'", "'Zoom'")))
     ui.check(f"{name}: every control has a name", not nameless, f"{len(all_)} controls; nameless: {nameless[:6]}")
     ui.check(f"{name}: Tab goes round", len(named) >= 1 and not dumb, f"{len(named)} stops, {len(missed)} buttons not reached {missed[:5]}; nameless stops {dumb[:5]}")
@@ -81,7 +85,7 @@ for name, (exe, args, app) in APPS.items():
         ui.check(f"{name} opens", g is not None, g)
     time.sleep(2.5)
     try:
-        look(name, exe, True)
+        look(name, "creenshot" if name == "screenshot" else exe, True)
     except Exception as e:  # noqa: BLE001: the next app still tells something
         ui.check(name, False, repr(e))
     p.terminate()
@@ -100,6 +104,10 @@ for name, call in PANELS.items():
         look(name, "shelf-shell", True, 70, before)
     except Exception as e:  # noqa: BLE001
         ui.check(name, False, repr(e))
+    if call[0] == "Session":
+        ui.key(ui.ESC, 1)
+        left = [label(t) for t in a11y.controls("shelf-shell") if t[2] in ("Restart", "Cancel")]
+        ui.check(f"{name}: Escape cancels", not left, left)
     ui.shell("CloseAll")
     time.sleep(0.8)
 if not want or "dock" in want:     # Ctrl+F3

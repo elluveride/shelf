@@ -2,8 +2,11 @@
 #include "shelf_tokens.h"
 
 #include <QAbstractButton>
+#include <QAbstractSpinBox>
 #include <QAccessible>
+#include <QAction>
 #include <QApplication>
+#include <QComboBox>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QPainter>
@@ -12,6 +15,7 @@
 #include <QToolButton>
 
 #include <algorithm>
+#include <iterator>
 
 using namespace Qt::StringLiterals;
 
@@ -56,8 +60,10 @@ protected:
         switch (e->type()) {
         case QEvent::ToolTipChange:
         case QEvent::Show:
-            if (auto *b = qobject_cast<QAbstractButton *>(o); b && b->text().isEmpty() && b->accessibleName().isEmpty() && !b->toolTip().isEmpty())
-                b->setAccessibleName(b->toolTip());
+            if (auto *b = qobject_cast<QAbstractButton *>(o); b && b->text().isEmpty() && b->accessibleName().isEmpty()) {
+                const auto *tool = qobject_cast<QToolButton *>(b);
+                b->setAccessibleName(!b->toolTip().isEmpty() ? b->toolTip() : tool && tool->defaultAction() ? tool->defaultAction()->text() : QString());
+            }
             return false;
         case QEvent::MouseButtonPress:
             if (o->isWidgetType()) {
@@ -91,27 +97,43 @@ private:
     }
     static bool ours(const QWidget *w) { return w && w->property("_shelfTabStop").toBool(); }
 
-    // The buttons that no key reached so far, in reading order
-    static QList<QWidget *> prepare(QWidget *window)
+    // The buttons that no key reached so far; Tab then goes through everything in the window in reading order
+    QList<QWidget *> prepare(QWidget *window)
     {
-        QList<QWidget *> buttons;
-        for (auto *b : window->findChildren<QAbstractButton *>()) {
-            if (b->window() != window || qobject_cast<QLineEdit *>(b->parentWidget()))
+        QList<QWidget *> stops;
+        bool any = false;
+        for (auto *w : window->findChildren<QWidget *>()) {
+            if (w->window() != window)
                 continue;
-            if (b->focusPolicy() == Qt::NoFocus) {
+            const QWidget *up = w->parentWidget();
+            auto *b = qobject_cast<QAbstractButton *>(w);
+            const bool part = qobject_cast<const QLineEdit *>(up) || qobject_cast<const QAbstractSpinBox *>(up) || qobject_cast<const QComboBox *>(up);
+            if (b && !part && b->focusPolicy() == Qt::NoFocus) {
                 b->setFocusPolicy(Qt::TabFocus);
                 b->setProperty("_shelfTabStop", true);
             }
-            if (ours(b) && b->isVisible() && b->isEnabled())
-                buttons << b;
+            if (part || !(w->focusPolicy() & Qt::TabFocus) || w->focusProxy() || !w->isVisible() || !w->isEnabled())
+                continue;
+            any = any || ours(w);
+            stops << w;
         }
+        if (!any)
+            return {};    // a dialog with its own order
         const auto at = [window](const QWidget *w) { return w->mapTo(window, w->rect().center()); };
-        std::sort(buttons.begin(), buttons.end(), [&](const QWidget *a, const QWidget *b) {
-            const QPoint p = at(a), q = at(b);
-            return std::abs(p.y() - q.y()) > 12 ? p.y() < q.y() : p.x() < q.x();
-        });
-        for (qsizetype i = 1; i < buttons.size(); ++i)
-            QWidget::setTabOrder(buttons.at(i - 1), buttons.at(i));
+        std::stable_sort(stops.begin(), stops.end(), [&](const QWidget *a, const QWidget *b) { return at(a).y() < at(b).y(); });
+        for (auto from = stops.begin(); from != stops.end();) {    // rows: centres within a few pixels of the first one's
+            const int y = at(*from).y();
+            const auto to = std::find_if(from, stops.end(), [&](const QWidget *w) { return at(w).y() > y + 12; });
+            std::stable_sort(from, to, [&](const QWidget *a, const QWidget *b) { return at(a).x() < at(b).x(); });
+            from = to;
+        }
+        if (stops != m_order) {
+            m_order = stops;    // only compared, never followed
+            for (qsizetype i = 1; i < stops.size(); ++i)
+                QWidget::setTabOrder(stops.at(i - 1), stops.at(i));
+        }
+        QList<QWidget *> buttons;
+        std::copy_if(stops.cbegin(), stops.cend(), std::back_inserter(buttons), ours);
         return buttons;
     }
 
@@ -176,6 +198,7 @@ private:
     }
 
     QPointer<QWidget> m_ring, m_on, m_back;
+    QList<QWidget *> m_order;
     bool m_keys = false;
 };
 

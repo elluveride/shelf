@@ -90,8 +90,7 @@ def find(name, text, role=None, wait=5):
 
 def focused(name):
     a = app(name)
-    last = None
-    for t in walk(a) if a else []:
-        if t[3].contains(Atspi.StateType.FOCUSED):
-            last = t
-    return last
+    on = [t for t in walk(a) if t[3].contains(Atspi.StateType.FOCUSED)] if a else []
+    # a list calls its current row focused all the time, and a scroll area's viewport repeats the area without its name
+    real = [t for t in on if t[1] not in ("list item", "table cell", "tree item") and t[2]]
+    return (real or on or [None])[-1]

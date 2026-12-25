@@ -180,6 +180,7 @@ PreviewWindow::PreviewWindow()
     canvas = new PageCanvas(doc);
     canvas->setAutoFillBackground(false);
     scroll = new QScrollArea;
+    scroll->setAccessibleName(tr("Document"));
     scroll->setWidget(canvas);
     scroll->setWidgetResizable(false);
     scroll->setAlignment(Qt::AlignCenter);
@@ -1232,7 +1233,7 @@ void PreviewWindow::applyTheme()
     searchField->setStyleSheet(css);
     resultBar->applyTheme();
     if (searchField->actions().isEmpty())
-        searchField->addAction(QIcon(symbolPixmap(u"magnifyingglass"_s, th.secondaryLabel, 14, devicePixelRatioF())), QLineEdit::LeadingPosition);
+        searchField->addAction(QIcon(symbolPixmap(u"magnifyingglass"_s, th.secondaryLabel, 14, devicePixelRatioF())), QLineEdit::LeadingPosition)->setText(tr("Search"));
     QPalette pal = palette();
     pal.setColor(QPalette::WindowText, th.label);
     pal.setColor(QPalette::Text, th.label);

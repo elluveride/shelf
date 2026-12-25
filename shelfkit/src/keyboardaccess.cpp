@@ -398,9 +398,11 @@ bool KeyboardAccess::eventFilter(QObject *o, QEvent *e)
             return arrow(on, key);
         return false;
     }
-    // typing goes on in the field Tab came from
-    if (type == QEvent::KeyPress && !k->text().isEmpty() && k->text().front().isPrint())
-        if (QQuickItem *back = m_before.value(w); back && isText(back))
+    // Typing goes on in the field Tab came from; Escape and Return are for the window, as on macOS (Cancel and the default
+    // button), so what had the keyboard before gets them: a dialog could no longer be cancelled after a Tab
+    const bool forWindow = k->key() == Qt::Key_Escape || k->key() == Qt::Key_Return || k->key() == Qt::Key_Enter;
+    if (type == QEvent::KeyPress && (forWindow || (!k->text().isEmpty() && k->text().front().isPrint())))
+        if (QQuickItem *back = m_before.value(w); back && back->isVisible() && back->isEnabled() && (forWindow || isText(back)))
             back->forceActiveFocus(Qt::OtherFocusReason);
     return false;
 }
@@ -501,6 +503,8 @@ void KeyboardAccess::describe()
             continue;
         for (const Control &c : controls(w)) {
             QQuickItem *i = c.item;
+            if (!c.own && !c.tab && nameOf(i).isEmpty())   // the ground under the files in Finder: not a button
+                continue;
             if (isText(i)) {
                 nameField(i);
                 continue;

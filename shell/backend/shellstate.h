@@ -202,7 +202,7 @@ public Q_SLOTS:
     // Write with Jarvis: "" = take the selection (primary selection, then the clipboard)
     Q_SCRIPTABLE void WriteWithJarvis(const QString &text) { Q_EMIT writeRequested(text); }
     Q_SCRIPTABLE void OpenMenu(const QString &menu);
-    Q_SCRIPTABLE void FocusDock() { CloseAll(); Q_EMIT dockFocusRequested(); }   // Ctrl+F3; again = back to the app
+    Q_SCRIPTABLE void FocusDock() { if (!m_confirm.isEmpty()) return; CloseAll(); Q_EMIT dockFocusRequested(); }   // Ctrl+F3; again = back to the app
     Q_SCRIPTABLE void FocusMenuBar();   // Ctrl+F2; again = back to the app
     Q_SCRIPTABLE void OpenMenuAt(int index) { Q_EMIT menuAtRequested(index); }  // 0 = Apple menu (tests, keyboard Ctrl+F2)
 
