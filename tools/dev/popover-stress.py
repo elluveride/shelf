@@ -42,12 +42,14 @@ def shot(name="now"):
     return Image.open(ui.capture(name)).convert("RGB")
 
 
-def changed(a, b, width):
-    """the box that differs, without the menu bar (its clock) and the typing window"""
+def changed(a, b):
+    """the box that differs, without the menu bar (its clock), the typing window and the widgets (they fade with the desktop)"""
     d = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > 14 else 0)
     d.paste(0, (0, 0, d.width, 50))
     d.paste(0, TYPED)
-    return d.getbbox()
+    d.paste(0, WIDGETS)
+    box = d.getbbox()
+    return None if box and box[2] - box[0] <= 3 else box   # a text cursor
 
 
 def title():
@@ -70,7 +72,7 @@ def still(limit=8):
     while time.monotonic() < end:
         time.sleep(0.4)
         b = shot()
-        if not changed(a, b, 0):
+        if not changed(a, b):
             return b
         a = b
     return a
@@ -94,9 +96,10 @@ for scale in (1, 1.25, 1.5):
         subprocess.run(["kscreen-doctor", *what], check=True, stdout=subprocess.DEVNULL, timeout=20)
         time.sleep(1)
     time.sleep(3)
-    ui.kwin_js("const w = workspace.windowList().find(w => w.caption.includes('TYPED:')); w.frameGeometry = {x: 420, y: 60, width: 300, height: 100}; workspace.activeWindow = w")
+    ui.kwin_js("const w = workspace.windowList().find(w => w.caption.includes('TYPED:')); w.frameGeometry = {x: 580, y: 60, width: 300, height: 100}; workspace.activeWindow = w")
     ui.move(int(W / 2), int(H / 2))
-    TYPED = tuple(round(v * scale) for v in (400, 40, 760, 200))
+    TYPED = tuple(round(v * scale) for v in (540, 40, 940, 240))   # with its shadow
+    WIDGETS = (0, 0, round(188 * scale), round(420 * scale))
     for kind, display in (("grid", 0), ("grid", 1), ("editor", 0)):
         what = f"{kind} on display {display + 1} at {scale:.0%}"
         here = lambda: ui.click(round(W * display + W / 2), round(H * 0.45), 0.2)   # noqa: E731  popups open on the display clicked last
@@ -104,17 +107,24 @@ for scale in (1, 1.25, 1.5):
         ui.kwin_js("workspace.activeWindow = workspace.windowList().find(w => w.caption.includes('TYPED:'))")
         base = still()
         here()
+        OPEN[kind]()   # once before: the very first drawing of a new popover has coloured edges on its text (Qt, r396 too)
+        time.sleep(1)
+        CLOSE[kind]()
+        time.sleep(0.5)
+        here()
         OPEN[kind]()
         time.sleep(1.5)
         whole = still()
         whole.save(f"{ui.OUT}/{kind}-{display + 1}-{scale}.png")
-        box = changed(base, whole, W)
+        box = changed(base, whole)
         ui.check(f"{what}: it shows", bool(box) and box[2] - box[0] > 200 * scale and box[3] - box[1] > 150 * scale, box)
+        above = (0, 0, 2 * PX, round(1080 - 110 * scale))   # the tile in the Dock lights up on both displays
+        box = changed(base.crop(above), whole.crop(above))
         if box:
             left = PX * display
             ui.check(f"{what}: inside its display", box[0] > left and box[2] < left + PX and box[3] <= 1080, box)
         CLOSE[kind]()
-        gone = changed(base, still(), W)
+        gone = changed(base, still())
         ui.check(f"{what}: closed, nothing is left", not gone, gone)
         keyboard_is_back(what)
         for round_ in range(4):
@@ -127,14 +137,14 @@ for scale in (1, 1.25, 1.5):
             if round_ % 2:
                 OPEN[kind]()
                 time.sleep(1.5)
-                d = changed(whole, still(), W)
+                d = changed(whole, still())
                 ui.check(f"{what}: opened in the middle of closing, it looks the same", not d, d)
                 ui.key(ui.ESC, 1)   # it has the keyboard
-                if (d := changed(base, still(), W)):
+                if (d := changed(base, still())):
                     ui.check(f"{what}: Escape closes it", False, d)
                     CLOSE[kind]()
         time.sleep(1)
-        gone = changed(base, still(), W)
+        gone = changed(base, still())
         ui.check(f"{what}: after all that nothing is left", not gone, gone)
         keyboard_is_back(what)
 
