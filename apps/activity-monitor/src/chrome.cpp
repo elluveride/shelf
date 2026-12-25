@@ -399,6 +399,7 @@ SearchField::SearchField(QWidget *parent)
 {
     setFrame(false);
     setPlaceholderText(QStringLiteral("Search"));
+    setAccessibleName(QStringLiteral("Search"));
     setClearButtonEnabled(true);
     setAttribute(Qt::WA_MacShowFocusRect, false);
     const int left = qRound(m::capsuleHeight * 0.9);

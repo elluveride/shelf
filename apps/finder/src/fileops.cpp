@@ -994,6 +994,10 @@ void FileOps::unfinished(const std::shared_ptr<UndoOp> &rest, bool undo)
         QVariantMap{{QStringLiteral("id"), QStringLiteral("leave")}, {QStringLiteral("text"), QStringLiteral("Leave As Is")}, {QStringLiteral("default"), true}},
         QVariantMap{{QStringLiteral("id"), QStringLiteral("retry")}, {QStringLiteral("text"), QStringLiteral("Try Again")}},
         QVariantMap{{QStringLiteral("id"), QStringLiteral("cancel")}, {QStringLiteral("text"), QStringLiteral("Cancel")}, {QStringLiteral("cancel"), true}}};
+    if (!isSignalConnected(QMetaMethod::fromSignal(&FileOps::askUser))) {
+        Q_EMIT failed(why.isEmpty() ? info : why);
+        return;
+    }
     m_asking = rest;
     ask(nullptr, undo ? QStringLiteral("undo") : QStringLiteral("redo"),
         QVariantMap{{QStringLiteral("title"), (undo ? QStringLiteral("Finder couldn\u2019t undo \u201c%1\u201d.") : QStringLiteral("Finder couldn\u2019t redo \u201c%1\u201d.")).arg(what)},

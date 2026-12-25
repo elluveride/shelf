@@ -3,7 +3,11 @@
 #include <QGuiApplication>
 #include <QMenu>
 #include <QPalette>
+#include <QSettings>
+#include <QStandardPaths>
 #include <QStyleHints>
+
+#include <optional>
 
 using namespace Qt::StringLiterals;
 
@@ -37,8 +41,25 @@ Theme makeTheme(bool dark)
 }
 #undef PV
 
+// Without the KDE platform theme (a shell or service with neither XDG_CURRENT_DESKTOP nor QT_QPA_PLATFORMTHEME) Qt says "light"
+// whatever the desktop looks like, and TextEdit showed a white page on a dark desktop. The colours are in kdeglobals then.
+static std::optional<bool> darkInSettings()
+{
+    const QString theme = qEnvironmentVariable("QT_QPA_PLATFORMTHEME");
+    if (theme == u"kde" || (theme.isEmpty() && qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(u':').contains(u"KDE"_s)))
+        return {};
+    for (const QString &file : QStandardPaths::locateAll(QStandardPaths::GenericConfigLocation, u"kdeglobals"_s)) {   // the user's first
+        const QStringList rgb = QSettings(file, QSettings::IniFormat).value(u"Colors:Window/BackgroundNormal"_s).toStringList();
+        if (rgb.size() >= 3)
+            return QColor(rgb.at(0).toInt(), rgb.at(1).toInt(), rgb.at(2).toInt()).lightness() < 128;
+    }
+    return {};
+}
+
 bool systemPrefersDark()
 {
+    if (const auto dark = darkInSettings())
+        return *dark;
     const auto scheme = QGuiApplication::styleHints()->colorScheme();
     if (scheme != Qt::ColorScheme::Unknown)
         return scheme == Qt::ColorScheme::Dark;

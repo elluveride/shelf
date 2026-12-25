@@ -221,6 +221,8 @@ private Q_SLOTS:
         QByteArray flipped = zip;
         flipped[zip.size() / 3] = char(flipped[zip.size() / 3] ^ 0x55);
         QTest::newRow("zip cut off") << u"z.zip"_s << zip.left(zip.size() / 2) << u"damaged"_s;
+        QTest::newRow("zip cut off after its first file") << u"z.zip"_s << zip.left(zip.indexOf("PK\3\4", 4)) << u"damaged"_s;
+        QTest::newRow("zip without its list") << u"z.zip"_s << zip.left(zip.indexOf("PK\1\2")) << u"damaged"_s;
         QTest::newRow("zip with a wrong byte") << u"z.zip"_s << flipped << u"damaged"_s;
         QTest::newRow("tgz cut off") << u"t.tar.gz"_s << tgz.left(tgz.size() / 2) << u"damaged"_s;
         QTest::newRow("text") << u"z.zip"_s << QByteArray("just some text, no archive\n") << u"isn\u2019t an archive"_s;

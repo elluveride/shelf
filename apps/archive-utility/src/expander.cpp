@@ -359,6 +359,14 @@ static Result expandHere(const QString &path, const QByteArray &password, const 
         && !fi.suffix().startsWith(u't', Qt::CaseInsensitive))
         return expandHere(path, password, report, true);
     if (archive_write_close(d) < ARCHIVE_WARN) return fail(why(archive_errno(d), fi.absolutePath()));
+    // A zip ends with its list of contents. libarchive also reads one without, file by file: a download cut off between two of
+    // them would look complete with some missing.
+    if ((archive_format(a) & ARCHIVE_FORMAT_BASE_MASK) == ARCHIVE_FORMAT_ZIP && archive_filter_code(a, 0) == ARCHIVE_FILTER_NONE) {
+        QFile zip(path);
+        constexpr qint64 kEnd = 22 + 65535;   // the end record and the longest comment after it
+        if (zip.open(QIODevice::ReadOnly) && zip.seek(std::max<qint64>(0, zip.size() - kEnd)) && !zip.readAll().contains("PK\5\6"))
+            return fail(tr("The archive is damaged or incomplete."));
+    }
     if (::chdir("/") != 0) return fail(why(errno, fi.absolutePath()));
     return finish(staging, path);
 }

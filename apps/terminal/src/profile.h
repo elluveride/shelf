@@ -43,7 +43,9 @@ public:
     void remove(const QString &name);                        // the user's: gone; a built-in one: as it was
     QString unusedName(const QString &base) const;
     // absolute path of the Konsole .profile for this one, written when it isn't there. Another look is another path.
-    QString konsoleProfile(const QString &name);
+    // smoothLines: Konsole smooths the edges of the block and box characters it draws. At 125 or 150 % a cell doesn't end on a
+    // whole pixel, and both neighbours' smoothed edges let the background through as a seam: false draws them to the pixel.
+    QString konsoleProfile(const QString &name, bool smoothLines = true);
     static QFont terminalFont(const TermProfile &p);         // SF Mono 11 (token familyMono, fallback when missing)
     QFont tabFont() const;           // tab titles: caption role in the text family
 

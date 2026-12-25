@@ -6,6 +6,7 @@ Item {
     id: m
     anchors.fill: parent
     property string symbol
+    property string accessibleName
     property bool on: false
     property color ink: Tokens.ccLabel
     signal toggled()

@@ -94,7 +94,7 @@ Item {
     }
     Component {
         id: darkMode
-        CCCircle { symbol: "circle.lefthalf.filled"; ink: m.ink; on: Tokens.dark; onToggled: ShellState.dark = !ShellState.dark }
+        CCCircle { accessibleName: m.info.title || ""; symbol: "circle.lefthalf.filled"; ink: m.ink; on: Tokens.dark; onToggled: ShellState.dark = !ShellState.dark }
     }
     Component {
         id: display
@@ -115,6 +115,7 @@ Item {
     Component {
         id: circle
         CCCircle {
+            accessibleName: m.info.title || ""
             symbol: m.info.symbol || ""; ink: m.ink
             on: !m.preview && !!m.action.on
             opacity: m.usable ? 1 : Tokens.settingsDisabledOpacity

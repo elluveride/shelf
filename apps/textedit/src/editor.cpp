@@ -136,6 +136,7 @@ Editor::Editor(QWidget *parent)
     m_rich->setCursorWidth(2);
     for (QAbstractScrollArea *a : {static_cast<QAbstractScrollArea *>(m_plain), static_cast<QAbstractScrollArea *>(m_rich)}) {
         a->installEventFilter(this);
+        a->setAccessibleName(tr("Document"));
         a->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(a, &QWidget::customContextMenuRequested, this, [this, a](const QPoint &pos) {
             QMenu menu(this);

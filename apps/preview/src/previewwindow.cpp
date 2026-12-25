@@ -506,6 +506,7 @@ QWidget *PreviewWindow::buildToolbar()
     l->addWidget(infoShare, 0, Qt::AlignVCenter);
 
     searchField = new QLineEdit;
+    searchField->setAccessibleName(tr("Search"));
     searchField->setObjectName(u"search"_s);
     searchField->setPlaceholderText(tr("Search"));
     searchField->setFixedSize(int(t::preview_searchWidth), int(t::preview_capsuleHeight));

@@ -1470,12 +1470,13 @@ private Q_SLOTS:
         const auto read = [&](const QString &n) { QFile f(root + u'/' + n); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("-"); };
         FileOps ops;
         QString choice = u"stop"_s;
-        int asked = 0;
+        int asked = 0, open = 0;
         connect(&ops, &FileOps::askUser, this, [&](const QVariantMap &q) {
             ++asked;
-            QTimer::singleShot(50, &ops, [&ops, &choice, q] { ops.answer(q.value(u"id"_s).toInt(), choice); });
+            ++open;
+            QTimer::singleShot(50, &ops, [&ops, &choice, &open, q] { --open; ops.answer(q.value(u"id"_s).toInt(), choice); });
         });
-        const auto step = [&](bool undo) { undo ? ops.undo() : ops.redo(); return settled(ops); };
+        const auto step = [&](bool undo) { undo ? ops.undo() : ops.redo(); return settled(ops) && QTest::qWaitFor([&] { return open == 0; }); };
 
         // two folders swap names and something in one of them gets another name: undo finds the right "b"
         write(u"x/a"_s, "xa"); write(u"x/c"_s, "xc"); write(u"y/b"_s, "yb");
@@ -1596,6 +1597,7 @@ private Q_SLOTS:
         connect(&ops, &FileOps::askUser, this, [&](const QVariantMap &q) {
             asked << q;
             const QString c = choices.isEmpty() ? u"cancel"_s : choices.takeFirst();
+            if (c == u"wait") return;
             QTimer::singleShot(20, &ops, [&ops, &lock, c, q] {
                 if (c == u"retry") lock(u"from"_s, false);   // the user has seen to it meanwhile
                 ops.answer(q.value(u"id"_s).toInt(), c);
@@ -1623,9 +1625,12 @@ private Q_SLOTS:
         QVERIFY(tree(root) == moved);
         // while its alert is open Cmd+Z does nothing
         asked.clear();
+        choices = {u"wait"_s};
         ops.undo(); QTRY_COMPARE(asked.size(), 1); ops.undo();
         QVERIFY(settled(ops)); QTest::qWait(100);
         QCOMPARE(asked.size(), 1);
+        ops.answer(asked.first().value(u"id"_s).toInt(), u"cancel"_s);
+        QVERIFY(tree(root) == moved);
         // Leave As Is: nothing moves, and the rename before it can be undone
         choices = {u"leave"_s};
         QVERIFY(undo());

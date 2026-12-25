@@ -20,14 +20,16 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-constexpr char kMark[] = "_shelfTabStop", kNamed[] = "_shelfNamed";
+constexpr char kMark[] = "_shelfTabStop", kNamed[] = "_shelfNamed", kHeld[] = "_shelfHeld";
 
 bool isText(const QObject *i) { return i->inherits("QQuickTextInput") || i->inherits("QQuickTextEdit"); }
 
 bool takesClicks(QQuickItem *i)
 {
-    if (i->inherits("QQuickMouseArea"))
-        return i->property("enabled").toBool() && i->property("acceptedButtons").toInt() & Qt::LeftButton;
+    if (i->inherits("QQuickMouseArea")) {
+        const int cursor = i->property("cursorShape").toInt();   // the edges that resize a window
+        return i->property("enabled").toBool() && i->property("acceptedButtons").toInt() & Qt::LeftButton && (cursor < Qt::SizeVerCursor || cursor > Qt::SizeAllCursor);
+    }
     for (const QObject *c : i->children())
         if (c->inherits("QQuickTapHandler") && c->property("enabled").toBool() && c->property("acceptedButtons").toInt() & Qt::LeftButton)
             return true;
@@ -46,14 +48,24 @@ QRectF seenOf(const QQuickItem *i)
     return r;
 }
 
+// "Bottom slider" pieces: what is dragged belongs to an item with a value from 0 to 1 and a signal moved(real)
+QQuickItem *sliderOf(QQuickItem *i)
+{
+    for (int n = 0; i && n < 3; ++n, i = i->parentItem())
+        if (const QMetaObject *m = i->metaObject(); m->indexOfProperty("value") >= 0 && m->indexOfSignal("moved(double)") >= 0)
+            return i;
+    return nullptr;
+}
+
 struct Found {
     QQuickItem *item;
     QRectF rect;
-    bool own, control;
+    bool own, control, tab;
+    QQuickItem *view;    // the list it is a row of
 };
 
 // In painting order: what comes later lies on top
-void walk(QQuickItem *i, const QRectF &window, bool skip, QList<Found> &out)
+void walk(QQuickItem *i, const QRectF &window, bool skip, QQuickItem *view, QList<Found> &out)
 {
     if (!i->isVisible() || !i->isEnabled() || i->opacity() < 0.02)
         return;
@@ -66,13 +78,16 @@ void walk(QQuickItem *i, const QRectF &window, bool skip, QList<Found> &out)
         const bool drag = QByteArrayView(i->metaObject()->className()).startsWith("WindowDragArea");
         const bool all = r.width() > window.width() * 0.9 && r.height() > window.height() * 0.9 && !own;   // "a click anywhere else closes this"
         if (r.width() >= 4 && r.height() >= 4 && !drag)
-            out.append({i, r, own, clicks && !skip && !all});
+            out.append({i, r, own, clicks && !all, !skip, view});
     }
     // the rows of a view that has the keyboard are the arrows' business
-    if (i->inherits("QQuickItemView") && (i->activeFocusOnTab() || i->hasActiveFocus() || i->hasFocus()))
-        skip = true;
+    if (i->inherits("QQuickItemView")) {
+        view = i;
+        if (i->activeFocusOnTab() || (i->hasFocus() && !i->property(kHeld).toBool()))
+            skip = true;
+    }
     for (QQuickItem *c : QQuickItemPrivate::get(i)->paintOrderChildItems())
-        walk(c, window, skip, out);
+        walk(c, window, skip, view, out);
 }
 
 bool within(const QQuickItem *i, const QQuickItem *outer)
@@ -159,25 +174,39 @@ QString KeyboardAccess::nameOf(QQuickItem *item)
     if (auto *a = qobject_cast<QQuickAccessibleAttached *>(qmlAttachedPropertiesObject<QQuickAccessibleAttached>(item, false)); a && !a->name().isEmpty())
         return a->name();
     QQuickItem *from = item->inherits("QQuickMouseArea") && item->childItems().isEmpty() && item->parentItem() ? item->parentItem() : item;
+    const auto asked = [](const QObject *i, const char *k) {
+        const QVariant v = i->property(k);
+        return v.typeId() == QMetaType::QString ? plain(v.toString()) : QString();
+    };
+    // the row it stands in: a switch or a pop-up button says little without
+    QString row;
+    const QQuickItem *up = from->parentItem();
+    for (int n = 0; up && n < 5 && row.isEmpty(); ++n, up = up->parentItem())
+        for (const char *k : {"label", "title"})
+            if (row.isEmpty() && up->implicitHeight() + up->height() < 200)
+                row = asked(up, k);
     for (const char *k : {"accessibleName", "toolTip", "tip"})
-        for (const QQuickItem *i : {item, from})
+        for (const QQuickItem *i : {item, from, item->inherits("QQuickMouseArea") ? item->parentItem() : item})
             if (const QVariant v = i->property(k); v.typeId() == QMetaType::QString && !v.toString().isEmpty())
                 return plain(v.toString());
     QString symbol;
     if (const QString t = plain(textIn(from, 0, symbol)); !t.isEmpty())
-        return t;
-    if (!symbol.isEmpty())
-        return symbolName(symbol);
-    for (const char *k : {"text", "label", "title", "caption", "symbol", "name"})
-        if (const QVariant v = from->property(k); v.typeId() == QMetaType::QString && !v.toString().isEmpty())
-            return QLatin1StringView(k) == "symbol"_L1 ? symbolName(v.toString()) : plain(v.toString());
-    return {};
+        return row.isEmpty() || t.startsWith(row) ? t : row + u", "_s + t;
+    for (const char *k : {"text", "label", "title", "caption"})
+        if (const QString t = asked(from, k); !t.isEmpty())
+            return t;
+    if (!row.isEmpty())
+        return row;
+    for (const char *k : {"symbol", "name"})
+        if (const QString t = asked(from, k); !t.isEmpty() && symbol.isEmpty())
+            symbol = t;
+    return symbol.isEmpty() ? QString() : symbolName(symbol);
 }
 
 QList<KeyboardAccess::Control> KeyboardAccess::controls(QQuickWindow *window)
 {
     QList<Found> found;
-    walk(window->contentItem(), QRectF(0, 0, window->width(), window->height()), false, found);
+    walk(window->contentItem(), QRectF(0, 0, window->width(), window->height()), false, nullptr, found);
     QList<Control> out;
     for (qsizetype n = 0; n < found.size(); ++n) {
         const Found &f = found.at(n);
@@ -186,13 +215,23 @@ QList<KeyboardAccess::Control> KeyboardAccess::controls(QQuickWindow *window)
         // under a sheet or a menu it can't be clicked, so it can't be reached either
         const QPointF middle = f.rect.center();
         bool under = false;
-        for (qsizetype m = n + 1; m < found.size() && !under; ++m)
-            under = found.at(m).rect.contains(middle) && !within(found.at(m).item, f.item) && found.at(m).rect.width() * found.at(m).rect.height() > f.rect.width() * f.rect.height() * 1.5;
-        // a MouseArea laid over the same control twice (hover and click) is one control
-        for (qsizetype m = 0; m < out.size() && !under; ++m)
-            under = !f.own && out.at(m).item->parentItem() == f.item && inScene(out.at(m).item) == f.rect;
-        if (!under)
-            out.append({f.item, nameOf(f.item), f.own});
+        int inside = 0;
+        for (qsizetype m = 0; m < found.size() && !under; ++m) {
+            const Found &g = found.at(m);
+            if (m == n)
+                continue;
+            const bool child = within(g.item, f.item);
+            under = m > n && g.rect.contains(middle) && !child && g.rect.width() * g.rect.height() > f.rect.width() * f.rect.height() * 1.5;
+            // what is round three controls is the ground they stand on; one in the same place is the same one
+            inside += g.control && g.item != f.item && f.rect.contains(g.rect.center()) && f.rect != g.rect;
+            under = under || (!f.own && g.control && g.rect == f.rect && (child || g.own) && !(g.item->property(kMark).toBool() && !child));
+        }
+        if (under || (!f.own && inside >= 3))
+            continue;
+        const QString name = nameOf(f.item);
+        if (name.isEmpty() && !f.own && f.rect.height() < 14)   // the line between two groups of a menu
+            continue;
+        out.append({f.item, name, f.own, f.tab, f.view});
     }
     return out;
 }
@@ -200,15 +239,24 @@ QList<KeyboardAccess::Control> KeyboardAccess::controls(QQuickWindow *window)
 void KeyboardAccess::prepare(QQuickWindow *window)
 {
     QSet<QQuickItem *> now;
-    const auto all = controls(window);
+    QHash<QQuickItem *, QQuickItem *> stop;   // of a list, one row is the stop: where it was left, the chosen one or the first
+    const QList<Control> all = controls(window);
     for (const Control &c : all)
-        if (!c.own) {
+        if (c.view && !c.own && c.tab) {
+            const bool chosen = c.item->hasActiveFocus() || (!stop.contains(c.view)) || (!stop.value(c.view)->hasActiveFocus() && !stop.value(c.view)->property("selected").toBool() && c.item->property("selected").toBool());
+            if (chosen && !(stop.contains(c.view) && stop.value(c.view)->hasActiveFocus()))
+                stop[c.view] = c.item;
+        }
+    for (const Control &c : all)
+        if (!c.own && c.tab && (!c.view || stop.value(c.view) == c.item || !(c.view->inherits("QQuickListView") || c.view->inherits("QQuickGridView")))) {
             now.insert(c.item);
             c.item->setProperty(kMark, true);
             c.item->setActiveFocusOnTab(true);
+            if (c.view)
+                c.view->setProperty(kHeld, true);   // it has the focus only because one of its rows gets it
         }
     const auto clear = [&](auto &&self, QQuickItem *i) -> void {
-        if (marked(i) && !now.contains(i)) {
+        if (marked(i) && !now.contains(i) && !i->hasActiveFocus()) {
             i->setProperty(kMark, false);
             i->setActiveFocusOnTab(false);
         }
@@ -216,6 +264,45 @@ void KeyboardAccess::prepare(QQuickWindow *window)
             self(self, c);
     };
     clear(clear, window->contentItem());
+}
+
+// The arrows: a slider's value, or the next control in that direction in the same list or row of buttons
+bool KeyboardAccess::arrow(QQuickItem *on, int key)
+{
+    const QPointF way(key == Qt::Key_Left ? -1 : key == Qt::Key_Right ? 1 : 0, key == Qt::Key_Up ? -1 : key == Qt::Key_Down ? 1 : 0);
+    if (QQuickItem *s = sliderOf(on)) {
+        const double was = s->property("value").toDouble(), v = std::clamp(was + (way.x() - way.y()) / 16, 0.0, 1.0);
+        if (v != was)
+            QMetaObject::invokeMethod(s, "moved", Q_ARG(double, v));
+        return true;
+    }
+    const auto all = controls(on->window());
+    QQuickItem *view = nullptr;
+    for (const Control &c : all)
+        if (c.item == on)
+            view = c.view;
+    const auto row = [](const QQuickItem *i) { return i->parentItem() && i->inherits("QQuickMouseArea") ? i->parentItem()->parentItem() : i->parentItem(); };
+    const QRectF from = inScene(on);
+    QQuickItem *best = nullptr;
+    qreal least = 1e9;
+    for (const Control &c : all) {
+        if (c.item == on || c.own || !c.tab || (view ? c.view != view : c.view || row(c.item) != row(on)))
+            continue;
+        const QPointF d = inScene(c.item).center() - from.center();
+        const qreal ahead = d.x() * way.x() + d.y() * way.y(), aside = std::abs(d.x() * way.y()) + std::abs(d.y() * way.x());
+        if (ahead < 2 || aside > ahead * 1.5 + std::max(from.width(), from.height()) / 2)
+            continue;
+        if (ahead + 2 * aside < least) {
+            least = ahead + 2 * aside;
+            best = c.item;
+        }
+    }
+    if (!best)
+        return view != nullptr;
+    best->setProperty(kMark, true);
+    best->setActiveFocusOnTab(true);
+    best->forceActiveFocus(Qt::TabFocusReason);
+    return true;
 }
 
 void KeyboardAccess::click(QQuickItem *item)
@@ -306,6 +393,11 @@ bool KeyboardAccess::eventFilter(QObject *o, QEvent *e)
         }
         return true;
     }
+    if (const int key = k->key(); key == Qt::Key_Up || key == Qt::Key_Down || key == Qt::Key_Left || key == Qt::Key_Right) {
+        if (type == QEvent::KeyPress)
+            return arrow(on, key);
+        return false;
+    }
     // typing goes on in the field Tab came from
     if (type == QEvent::KeyPress && !k->text().isEmpty() && k->text().front().isPrint())
         if (QQuickItem *back = m_before.value(w); back && isText(back))
@@ -326,11 +418,13 @@ void KeyboardAccess::focusMoved(QQuickWindow *window)
     for (QQuickItem *p = on->parentItem(); p; p = p->parentItem()) {
         if (!p->inherits("QQuickFlickable"))
             continue;
-        const QRectF at = on->mapRectToItem(p, QRectF(0, 0, on->width(), on->height()));
+        QRectF at = on->mapRectToItem(p, QRectF(0, 0, on->width(), on->height()));
+        if (at.height() * 3 < p->height())
+            at.adjust(0, -at.height(), 0, at.height());   // with its neighbours, or the arrows would end at the edge
         for (const auto &[pos, from, to, size, total] : {std::tuple{"contentY", at.top(), at.bottom(), p->height(), p->property("contentHeight").toDouble()},
                                                          std::tuple{"contentX", at.left(), at.right(), p->width(), p->property("contentWidth").toDouble()}})
             if (total > size && (from < 0 || to > size))
-                p->setProperty(pos, p->property(pos).toDouble() + (from < 0 ? from - 8 : to - size + 8));
+                p->setProperty(pos, p->property(pos).toDouble() + (from < 0 ? from - 8 : to - size + 8));   // returnToBounds() takes back what is too much
         QMetaObject::invokeMethod(p, "returnToBounds");
     }
     if (!m_ring || m_ring->window() != window) {
@@ -380,6 +474,25 @@ void KeyboardAccess::placeRing()
     m_ring->setProperty("radius", radius + b);
 }
 
+// A text field's name: the row it is in, or the text that stands in it while it is empty
+static void nameField(QQuickItem *field)
+{
+    auto *a = qobject_cast<QQuickAccessibleAttached *>(qmlAttachedPropertiesObject<QQuickAccessibleAttached>(field, true));
+    if (!a || !a->name().isEmpty())
+        return;
+    QString name;
+    for (QQuickItem *up = field, *p = nullptr; up && name.isEmpty() && (!p || up->height() < 120); p = up, up = up->parentItem()) {
+        for (const char *k : {"label", "placeholder", "placeholderText", "hint", "title"})
+            if (const QVariant v = up->property(k); name.isEmpty() && v.typeId() == QMetaType::QString)
+                name = plain(v.toString());
+        for (QQuickItem *c : up->childItems())
+            if (name.isEmpty() && c != p && c->inherits("QQuickText"))
+                name = plain(c->property("text").toString());
+    }
+    if (!name.isEmpty())
+        a->setName(name);
+}
+
 void KeyboardAccess::describe()
 {
     for (QWindow *t : QGuiApplication::topLevelWindows()) {
@@ -388,8 +501,10 @@ void KeyboardAccess::describe()
             continue;
         for (const Control &c : controls(w)) {
             QQuickItem *i = c.item;
-            if (isText(i))
+            if (isText(i)) {
+                nameField(i);
                 continue;
+            }
             auto *had = qobject_cast<QQuickAccessibleAttached *>(qmlAttachedPropertiesObject<QQuickAccessibleAttached>(i, false));
             const bool ours = i->property(kNamed).toBool();
             if (had && !ours && had->role() != QAccessible::NoRole && !had->name().isEmpty())
@@ -403,9 +518,12 @@ void KeyboardAccess::describe()
             } else {
                 a->setName({});   // asked anew: the text may have changed
             }
-            const QVariant on = i->property("checked");
+            QVariant on = i->property("checked");
+            for (const QQuickItem *at : {i, i->parentItem()})   // a switch by another name (Control Center's round buttons)
+                if (at && on.typeId() != QMetaType::Bool && at->property("on").typeId() == QMetaType::Bool)
+                    on = at->property("on");
             if (a->role() == QAccessible::NoRole)
-                a->setRole(on.typeId() == QMetaType::Bool ? QAccessible::CheckBox : QAccessible::Button);
+                a->setRole(sliderOf(i) ? QAccessible::Slider : on.typeId() == QMetaType::Bool ? QAccessible::CheckBox : QAccessible::Button);
             if (on.typeId() == QMetaType::Bool) {
                 a->set_checkable(true);
                 a->set_checked(on.toBool());

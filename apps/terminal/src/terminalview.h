@@ -47,6 +47,7 @@ Q_SIGNALS:
 
 protected:
     void resizeEvent(QResizeEvent *e) override;
+    bool eventFilter(QObject *o, QEvent *e) override;
 
 private Q_SLOTS:
     void overrideShortcut(QKeyEvent *event, bool &override);
@@ -54,6 +55,7 @@ private Q_SLOTS:
 
 private:
     void refresh();
+    bool wholeScale() const;         // 100 or 200 %, where cells end on whole pixels
     int shellPid() const;
     int foregroundPid() const;
     QSize readGrid() const;

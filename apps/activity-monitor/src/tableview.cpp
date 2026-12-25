@@ -116,6 +116,7 @@ TableView::TableView(QWidget *parent)
     : QTreeView(parent)
 {
     setHeader(new TableHeader(this));
+    setAccessibleName(QStringLiteral("Processes"));
     setItemDelegate(new CellDelegate(this));
     setRootIsDecorated(false);
     setIndentation(0);

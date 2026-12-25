@@ -1,6 +1,5 @@
 #include "converter.h"
 
-#include <QCoreApplication>
 #include <QDate>
 #include <QDateTime>
 #include <QDir>
@@ -215,8 +214,6 @@ Num zeroOf(const QString &id)
 {
     return id == u"C" ? Num::parse(u"273.15"_s) : id == u"F" ? Num::parse(u"459.67"_s) : Num(0);
 }
-
-QString tr(const char *s) { return QCoreApplication::translate("Converter", s); }
 }
 
 Converter::Converter(QObject *parent)
@@ -318,7 +315,7 @@ void Converter::setUnit(int row, const QString &unit)
     row == 0 ? restore(unit, other) : restore(other, unit);
 }
 
-void Converter::swap() { restore(m_unit[1], m_unit[0]); }
+void Converter::swap() { restore(QString(m_unit[1]), QString(m_unit[0])); }   // copies: restore() writes the members
 
 void Converter::setRow(int row)
 {

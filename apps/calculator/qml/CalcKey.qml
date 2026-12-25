@@ -9,6 +9,9 @@ Item {
     property string glyph
     property int kind: 0          // 0 digit, 1 function, 2 operator, 3 scientific and programmer keys
     property string label         // rich text; else the glyph itself
+    readonly property var spoken: ({ "+": qsTr("plus"), "-": qsTr("minus"), "*": qsTr("times"), "/": qsTr("divided by"), "=": qsTr("equals"), "neg": qsTr("plus or minus"),
+                                     "del": qsTr("delete"), "AC": qsTr("all clear"), "C": qsTr("clear"), "%": qsTr("percent"), ".": qsTr("point") })
+    readonly property string accessibleName: spoken[glyph] || label || glyph
     property int span: 1          // columns
     property bool usable: true    // 8 in octal isn't
     property bool selected: false

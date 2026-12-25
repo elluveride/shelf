@@ -9,6 +9,7 @@
 
 #include "calcengine.h"
 
+#include <QDate>
 #include <QHash>
 #include <QPointer>
 

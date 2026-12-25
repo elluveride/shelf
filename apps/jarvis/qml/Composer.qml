@@ -98,6 +98,10 @@ Item {
                         if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && !(e.modifiers & Qt.ShiftModifier)) {
                             comp.submit()
                             e.accepted = true
+                        } else if (e.key === Qt.Key_Tab || e.key === Qt.Key_Backtab) {   // on to the buttons; a question needs no tab
+                            const next = field.nextItemInFocusChain(e.key === Qt.Key_Tab)
+                            if (next) next.forceActiveFocus(Qt.TabFocusReason)
+                            e.accepted = true
                         }
                     }
                     Text {

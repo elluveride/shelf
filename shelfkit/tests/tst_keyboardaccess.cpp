@@ -61,7 +61,7 @@ class TestKeyboardAccess : public QObject
     QStringList names()
     {
         QStringList out;
-        for (const auto &c : KeyboardAccess::controls(m_win.data())) out << (c.own ? u"*"_s : c.name);
+        for (const auto &c : KeyboardAccess::controls(m_win.data())) if (c.tab) out << (c.own ? u"*"_s : c.name);
         return out;
     }
     QString log() { const QString s = m_win->property("log").toString(); m_win->setProperty("log", QString()); return s; }
@@ -130,6 +130,22 @@ private Q_SLOTS:
         QTest::keyClick(m_win.data(), Qt::Key_Space);   // and Space is a space there
         QCOMPARE(field->property("text").toString(), u"a "_s);
         QCOMPARE(log(), QString());
+    }
+
+    void arrows()
+    {
+        QTest::keyClick(m_win.data(), Qt::Key_Tab);
+        for (int i = 0; i < 12 && KeyboardAccess::nameOf(m_win->activeFocusItem()) != u"file0"; ++i) QTest::keyClick(m_win.data(), Qt::Key_Tab);
+        QTest::keyClick(m_win.data(), Qt::Key_Down);
+        QTest::keyClick(m_win.data(), Qt::Key_Down);
+        QTest::keyClick(m_win.data(), Qt::Key_Down);   // the last one: stays
+        QCOMPARE(KeyboardAccess::nameOf(m_win->activeFocusItem()), u"file2"_s);
+        QTest::keyClick(m_win.data(), Qt::Key_Up);
+        QCOMPARE(KeyboardAccess::nameOf(m_win->activeFocusItem()), u"file1"_s);
+        QTest::keyClick(m_win.data(), Qt::Key_Space);
+        QCOMPARE(log(), u"file "_s);
+        QTest::keyClick(m_win.data(), Qt::Key_Tab);     // the list is one stop
+        QVERIFY(!KeyboardAccess::nameOf(m_win->activeFocusItem()).startsWith(u"file"));
     }
 
     void backAndGone()

@@ -46,9 +46,10 @@ add_library(activity-monitor-core STATIC
     src/mainwindow.h src/mainwindow.cpp
     src/tableview.h src/tableview.cpp
     src/windowshadow.h src/windowshadow.cpp
+    ../common/widgets/widgetaccess.h ../common/widgets/widgetaccess.cpp
 )
 add_dependencies(activity-monitor-core shelf_tokens)
-target_include_directories(activity-monitor-core PUBLIC src ${SHELF_GEN_DIR}/cpp ${CMAKE_CURRENT_BINARY_DIR}/generated)
+target_include_directories(activity-monitor-core PUBLIC src ${CMAKE_SOURCE_DIR}/apps/common/widgets ${SHELF_GEN_DIR}/cpp ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(activity-monitor-core PUBLIC Qt6::Widgets Qt6::DBus)
 target_include_directories(activity-monitor-core PUBLIC ${CMAKE_SOURCE_DIR}/shelfkit/src)
 if(KF6WindowSystem_FOUND)

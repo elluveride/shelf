@@ -250,6 +250,7 @@ Window {
             onClicked: win.historyShown = !win.historyShown
             y: Tokens.calculatorTrafficCenter - height / 2
             symbol: "sidebar.left"
+            accessibleName: qsTr("History")
             symbolSize: Tokens.calculatorToolGlyphSize
         }
         ToolButton {
@@ -257,6 +258,7 @@ Window {
             x: parent.width - Tokens.calculatorModeButtonRightCenter - width / 2
             y: Tokens.calculatorTrafficCenter - height / 2
             symbol: "calculator"
+            accessibleName: qsTr("Mode")
             symbolSize: Tokens.calculatorToolGlyphSize
             onClicked: modeMenu.visible ? modeMenu.close() : modeMenu.openAt(modeButton)
         }
