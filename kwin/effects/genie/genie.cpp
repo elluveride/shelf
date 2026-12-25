@@ -80,9 +80,9 @@ void ShelfGenieEffect::start(EffectWindow *w, bool minimize)
     if (auto it = m_animations.find(w); it != m_animations.end()) {
         // Turn around where it is, back along the same funnel. (Before its first frame that is the very start, so a
         // minimise undone at once shows nothing instead of jumping into the Dock and coming back out.)
-        // Up to this moment it still went the old way: without this the time since the last frame, often several frames
-        // because the change of state itself keeps KWin busy, counted as time in the new direction and the window jumped.
-        it->advance(std::chrono::steady_clock::now().time_since_epoch());
+        // It goes on from the picture that is on the screen: the change of state itself keeps KWin busy for some frames, and
+        // counting that time (in either direction) made the window jump. The clock starts anew with the next frame.
+        it->last.reset();
         it->direction = minimize ? 1 : -1;
     } else {
         Animation &a = m_animations[w];

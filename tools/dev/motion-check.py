@@ -166,16 +166,18 @@ def measure(name, act, undo, box, seconds, back_seconds=None, turn_at=None):
         a, b, _ = runs["open"][0]
         va, d = small(a), small(b) - small(a)
         n = max(float(d @ d), 1)
-        worst = 0, 0
+        worst = -9, 0
         for _ in range(REPS):
             frames = record(act, box, turn_at + back_seconds, undo, turn_at)
             p = [(t * 1000, float((small(f) - va) @ d) / n) for t, f in frames]
-            worst = max(worst, max((abs(y1 - y0) - steepest * (x1 - x0), x0) for (x0, y0), (x1, y1) in zip(p, p[1:])))
+            here = max((abs(y1 - y0) - steepest * (x1 - x0), x0) for (x0, y0), (x1, y1) in zip(p, p[1:]))
+            if here >= worst[:2]:
+                worst, worst_points, worst_frames = here, p, frames
             time.sleep(0.5)
         left = float(np.abs(grab(box).astype(int) - a.astype(int)).mean())
-        results[f"{name}!"] = dict(step=worst[0], at=worst[1], top=max(y for _, y in p), left=left, points=[(round(t, 1), round(y, 4)) for t, y in p])
+        results[f"{name}!"] = dict(step=worst[0], at=worst[1], top=max(y for _, y in p), left=left, points=[(round(t, 1), round(y, 4)) for t, y in worst_points])
         print(f"{name + '!':22s} turned at {turn_at * 1000:.0f}: reached {max(y for _, y in p):.2f}, jump {max(0, worst[0]):.2f} @{worst[1]:.0f}, left over {left:.2f}", flush=True)
-        sheet(f"{name}-turned", frames)
+        sheet(f"{name}-turned", worst_frames)
 
 
 subprocess.run("kscreen-doctor output.1.addCustomMode.%d.%d.200000.reduced; sleep 1; kscreen-doctor output.1.mode.2" % (W, H), shell=True, stdout=subprocess.DEVNULL)
@@ -344,7 +346,8 @@ if not only or any(n in ("sheet", "popup") for n in only):
 
 mini = "for (const w of workspace.windowList()) if (w.caption == 'Track A') { w.minimized = %s; if (!%s) workspace.activeWindow = w }"
 full = (0, 0, W, H)
-measure("genie", script(mini % ("true", "true")), script(mini % ("false", "false")), full, 0.75, 0.75, 0.2)
+# without the Dock: it makes room for the tile at once, which is no jump of the window
+measure("genie", script(mini % ("true", "true")), script(mini % ("false", "false")), (0, 40, W, 760), 0.75, 0.75, 0.2)
 measure("mission", kwin("Shelf Mission Control"), kwin("Shelf Mission Control"), full, 0.6, 0.6, 0.12)
 measure("expose", kwin("Shelf App Expose"), kwin("Shelf App Expose"), full, 0.6, 0.6, 0.12)
 
