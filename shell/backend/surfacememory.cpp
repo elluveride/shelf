@@ -65,13 +65,16 @@ void SurfaceMemory::watch(QQuickWindow *w)
     if (!w || m_surfaces.contains(w))
         return;
     m_surfaces.insert(w);
+    const QByteArray kind = w->metaObject()->className();   // one QML type, however often it is built
     for (const bool context : {false, true}) {
         auto *t = new QTimer(w);
         t->setSingleShot(true);
         t->setInterval(context ? goneMs() : std::min(texturesMs, goneMs()));
-        connect(t, &QTimer::timeout, this, [this, w, context, left = lettingGo]() mutable {
-            if (!context || left-- > 0)
-                release(w, context);
+        connect(t, &QTimer::timeout, this, [this, w, context, kind] {
+            if (w->isVisible() || (context && m_gone.value(kind) >= lettingGo))
+                return;
+            m_gone[kind] += context;
+            release(w, context);
         });
         connect(w, &QWindow::visibleChanged, t, [t](bool visible) { visible ? t->stop() : t->start(); });
     }
@@ -84,8 +87,9 @@ void SurfaceMemory::watch(QQuickWindow *w)
             releaseCompiler();
     }, Qt::DirectConnection);
     connect(w, &QQuickWindow::sceneGraphInvalidated, this, &SurfaceMemory::releaseCompiler, Qt::DirectConnection);
-    connect(w, &QObject::destroyed, this, [this, w] {
+    connect(w, &QObject::destroyed, this, [this, w, kind] {
         m_surfaces.remove(w);
+        ++m_gone[kind];
         trimSoon();
     });
 }
