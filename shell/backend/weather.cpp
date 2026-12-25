@@ -1,4 +1,5 @@
 #include "weather.h"
+#include "startup.h"
 
 #include <QDir>
 #include <QFile>
@@ -412,7 +413,7 @@ void WeatherService::schedule()
         return;
     if (needsRefresh(m_fetched, now())) {
         if (!m_reply)
-            QTimer::singleShot(0, this, &WeatherService::refresh);
+            Startup::later(this, "weather", [this] { refresh(); });   // reads all certificates first: 40 ms
         return;
     }
     m_timer.start(int(std::max<qint64>(1000, (RefreshSecs - m_fetched.secsTo(now())) * 1000)));

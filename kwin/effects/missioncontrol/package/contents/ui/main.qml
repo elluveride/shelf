@@ -42,8 +42,13 @@ KWin.SceneEffect {
         onCountChanged: effect.wallpaperRev++
         onDataChanged: effect.wallpaperRev++
     }
+    // Not while KWin starts: no program gets an answer from KWin until its effects are loaded, and the decodes would run beside
+    // the shell's first frames
+    property bool preload: false
+    property Connections preloadOnOpen: Connections { target: effect; function onVisibleChanged() { effect.preload = true } }
+    property Timer preloadTimer: Timer { interval: 3000; running: true; onTriggered: effect.preload = true }
     property Instantiator wallpaperPreloads: Instantiator {
-        model: KWin.Workspace.screens
+        model: effect.preload ? KWin.Workspace.screens : []
         delegate: QtObject {
             required property QtObject modelData
             readonly property real w: modelData.geometry.width

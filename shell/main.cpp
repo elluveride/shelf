@@ -50,6 +50,7 @@
 #include "backend/statusitems.h"
 #include "backend/surfacememory.h"
 #include "backend/sleepreport.h"
+#include "backend/prewarm.h"
 #include "backend/startup.h"
 #include "backend/wakewatch.h"
 #include "backend/wallpaperprovider.h"
@@ -522,6 +523,8 @@ int main(int argc, char *argv[])
     QElapsedTimer startup;
     startup.start();
     SurfaceMemory::configureProcess();
+    if (qEnvironmentVariable("SHELF_PREWARM") != u"0")   // 0: to compare
+        Prewarm::start();
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(u"shelf-shell"_s);
     QGuiApplication::setOrganizationDomain(u"shelf.org"_s);
@@ -599,6 +602,7 @@ int main(int argc, char *argv[])
                 if (!pending->isEmpty())
                     return;
                 Startup::shown();
+                Prewarm::release();
                 // the wallpaper is decoded in the background: wait for it and for the frame that shows it, 400 ms at most
                 auto *poll = new QTimer(qApp);
                 poll->setInterval(10);

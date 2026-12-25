@@ -28,6 +28,7 @@ qt_add_qml_module(shelf-shell
         backend/cclayout.h backend/cclayout.cpp
         backend/widgets.h backend/widgets.cpp
         backend/weather.h backend/weather.cpp
+        backend/startup.h backend/prewarm.h backend/prewarm.cpp
         backend/widgetsources.h backend/widgetsources.cpp
         backend/jarvis.h backend/jarvis.cpp
         backend/worldclock.h backend/worldclock.cpp
@@ -91,9 +92,10 @@ qt_add_resources(shelf-shell weather_demo PREFIX /shelf FILES tests/data/open-me
 target_link_libraries(shelf-shell PRIVATE KF6::GuiAddons)
 # sharedfonts.cpp and glcontexts.cpp stand in front of these two: the libraries Qt uses must find them in the executable
 find_package(Freetype REQUIRED)
+find_package(Fontconfig REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(EGL REQUIRED IMPORTED_TARGET egl)
-target_link_libraries(shelf-shell PRIVATE Freetype::Freetype PkgConfig::EGL ${CMAKE_DL_LIBS})
+target_link_libraries(shelf-shell PRIVATE Freetype::Freetype Fontconfig::Fontconfig PkgConfig::EGL ${CMAKE_DL_LIBS})
 target_link_options(shelf-shell PRIVATE LINKER:--export-dynamic-symbol=FT_New_Face LINKER:--export-dynamic-symbol=eglCreateContext)
 enable_language(C)   # wayland-scanner's private-code is C
 find_package(Qt6 REQUIRED COMPONENTS WaylandClient WaylandClientPrivate)
