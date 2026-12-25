@@ -523,7 +523,8 @@ int main(int argc, char *argv[])
     QElapsedTimer startup;
     startup.start();
     SurfaceMemory::configureProcess();
-    if (qEnvironmentVariable("SHELF_PREWARM") != u"0")   // 0: to compare
+    // The session's own start only (shelf-shell --replace): --help and the like end inside QCommandLineParser
+    if (argc == 2 && qstrcmp(argv[1], "--replace") == 0 && qEnvironmentVariable("SHELF_PREWARM") != u"0")   // 0: to compare
         Prewarm::start();
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(u"shelf-shell"_s);
@@ -545,7 +546,7 @@ int main(int argc, char *argv[])
     // Real surfaces need org.shelf.Shell. Development runs (--windowed, --grab: CTest's qml-smoke, visual grabs) may
     // run next to the live shell; they never own its name or shortcuts (ShellState).
     if (!p.isSet(windowed) && !p.isSet(grab) && !claimShell(p.isSet(replace)))
-        return p.isSet(replace) ? 1 : 0;   // 0: systemd's Restart=on-failure must not retry a shell that stepped aside
+        return Prewarm::finish(p.isSet(replace) ? 1 : 0);   // 0: systemd's Restart=on-failure must not retry a shell that stepped aside
 
     ShellState::setDemoMode(p.isSet(demo));
     // Qt/KDE apps only export a global menu when an AppMenu registrar is on the bus (see appmenu.h).
@@ -623,7 +624,7 @@ int main(int argc, char *argv[])
 
     auto *state = engine.singletonInstance<ShellState *>(u"ShelfShell"_s, u"ShellState"_s);
     if (!state)
-        return 1;
+        return Prewarm::finish(1);
     if (auto *notes = engine.singletonInstance<NotificationsModel *>(u"ShelfShell"_s, u"NotificationsModel"_s)) {
         QObject::connect(notes, &NotificationsModel::soundRequested, state, &ShellState::playSound);
         // Settings > Notifications: record each app that notifies, and apply its per-app options
@@ -734,7 +735,7 @@ int main(int argc, char *argv[])
     }
     if (Startup::traced())
         qInfo("startup: event loop %lld ms", startup.elapsed());
-    return app.exec();
+    return Prewarm::finish(app.exec());
 }
 
 #include "main.moc"

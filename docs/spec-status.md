@@ -266,8 +266,8 @@ Live = read from the owner's running session and journal, which is still r396. M
 - **Login, second round.** The shell and KWin start together, and KWin answers no program for 0.7 s. The shell now loads the
   graphics driver and the fonts in that time (shell/backend/prewarm.cpp) instead of after it; shortcuts, colours, brightness and the
   weather's request (40 ms of certificates) wait for the first frames (startup.h); Mission Control decodes its pictures 3 s later.
-  Nested, from KWin's start to desktop, menu bar and Dock drawn (tools/dev/login-bench.sh, median of 7): r396 1737 ms, before this
-  round 1667, now 1367; KWin's part 747 -> 678 comes on top. Expected about 2.8 s at the real login; not measured there.
+  Nested, from KWin's start to desktop, menu bar and Dock drawn (tools/dev/login-bench.sh, median of 7): r396 1656 ms, before this
+  round 1699, now 1351; KWin's part 747 -> 678 comes on top. Expected about 2.8 s at the real login; not measured there.
 - **Mission Control.** The Spaces bar was built in the first frame that moves. The first frame of all, which builds the view
   while nothing moves yet, takes 15 ms and has its own line.
 - Other programs on the graphics card spoil the frame figures (up to 100 % dropped was seen), so each is the median of seven rounds.

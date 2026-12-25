@@ -6,4 +6,5 @@ namespace Prewarm
 {
 void start();     // before QGuiApplication
 void release();   // the shell has its own driver connection: give this one back
+int finish(int code);   // before every return from main(): leaving while the driver still loads in the thread crashes
 }
