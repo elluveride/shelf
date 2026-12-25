@@ -212,7 +212,7 @@ void ProgEngine::op(const QString &o)
 
 void ProgEngine::note(const QString &expression)
 {
-    m_history.prepend(QVariantMap{{u"expression"_s, expression}, {u"result"_s, display()}});
+    m_history.prepend(QVariantMap{{u"expression"_s, expression.right(300)}, {u"result"_s, display()}});
     m_results.prepend(m_x);
     while (m_history.size() > HistoryLength) {
         m_history.removeLast();

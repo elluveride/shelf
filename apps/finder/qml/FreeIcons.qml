@@ -35,7 +35,7 @@ Flickable {
         const out = [], later = []
         let next = 0, w = 0, h = 0
         for (let i = 0; i < folder.count; ++i) {
-            const p = browser.places[browser.placeKey(folder.urlAt(i))]
+            const p = browser.placeOf(folder.urlAt(i))
             if (p) out[i] = Qt.point(p[0], p[1]); else later.push(i)
         }
         const taken = out.filter(p => !!p)

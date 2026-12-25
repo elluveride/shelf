@@ -63,6 +63,7 @@ public:
     void setSearchEverywhere(bool v);
     // the URL a search lists (public for tests)
     static QUrl searchUrl(const QUrl &folder, const QString &text, bool everywhere);
+    static QUrl smartTarget(const QUrl &smart);   // what a saved search (smart:/Name?q=words&in=folder) lists
     bool showHidden() const { return m_showHidden; }
     void setShowHidden(bool v);
     QString sortRole() const { return m_sortRole; }

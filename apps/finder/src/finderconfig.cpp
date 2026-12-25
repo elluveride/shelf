@@ -254,7 +254,7 @@ void FinderConfig::load()
         const QJsonObject items = it.value().toObject();
         for (auto i = items.begin(); i != items.end(); ++i)
             if (const QJsonArray at = i.value().toArray(); at.size() == 2 && at.at(0).isDouble() && at.at(1).isDouble())
-                m.insert(i.key(), at.toVariantList());
+                m.insert(i.key(), QVariantList{qBound(0.0, at.at(0).toDouble(), 100000.0), qBound(0.0, at.at(1).toDouble(), 100000.0)});   // Clean Up counts the places up to there
         if (!m.isEmpty())
             m_places.insert(it.key(), m);
     }

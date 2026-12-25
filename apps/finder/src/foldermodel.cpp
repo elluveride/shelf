@@ -461,21 +461,30 @@ void FolderModel::setSearchEverywhere(bool v)
 
 QUrl FolderModel::searchUrl(const QUrl &folder, const QString &text, bool everywhere)
 {
+    // QUrlQuery takes what it is given as encoded already: "%41" in a name would be searched as "A"
+    const auto encoded = [](const QString &t) { return QString::fromLatin1(QUrl::toPercentEncoding(t)); };
     QUrlQuery q;
     if (everywhere || !folder.isLocalFile()) {
         // Baloo (baloosearch:/, its index of the home folder): names and contents, like Spotlight
-        q.addQueryItem(QStringLiteral("query"), text);
+        q.addQueryItem(QStringLiteral("query"), encoded(text));
         QUrl u(QStringLiteral("baloosearch:/"));
         u.setQuery(q);
         return u;
     }
     // KIO's filenamesearch worker (kio-extras): recursive name search below the current folder
-    q.addQueryItem(QStringLiteral("search"), text);
-    q.addQueryItem(QStringLiteral("url"), folder.toString());
+    q.addQueryItem(QStringLiteral("search"), encoded(text));
+    q.addQueryItem(QStringLiteral("url"), encoded(folder.toString(QUrl::FullyEncoded)));
     q.addQueryItem(QStringLiteral("checkContent"), QStringLiteral("no"));
     QUrl u(QStringLiteral("filenamesearch:"));
     u.setQuery(q);
     return u;
+}
+
+QUrl FolderModel::smartTarget(const QUrl &smart)
+{
+    const QUrlQuery q(smart);
+    const QString in = q.queryItemValue(QStringLiteral("in"), QUrl::FullyDecoded);
+    return searchUrl(QUrl(in), q.queryItemValue(QStringLiteral("q"), QUrl::FullyDecoded), in.isEmpty());
 }
 
 void FolderModel::setShowHidden(bool v)
@@ -619,11 +628,8 @@ void FolderModel::startListing()
     QUrl target = m_url;
     if (!m_search.isEmpty())
         target = searchUrl(m_url, m_search, m_searchEverywhere);
-    else if (m_url.scheme() == u"smart") {   // a saved search (FinderConfig::addSmartFolder)
-        const QUrlQuery q(m_url);
-        const QString in = q.queryItemValue(QStringLiteral("in"), QUrl::FullyDecoded);
-        target = searchUrl(QUrl(in), q.queryItemValue(QStringLiteral("q"), QUrl::FullyDecoded), in.isEmpty());
-    }
+    else if (m_url.scheme() == u"smart")   // a saved search (FinderConfig::addSmartFolder)
+        target = smartTarget(m_url);
     setLoading(true);
     // Navigation uses KCoreDirLister's cache (kept current by KDirWatch), so going back/forward or reopening a
     // folder doesn't wait for a fresh KIO listing; reload() and searches always list again.

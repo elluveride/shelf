@@ -597,16 +597,69 @@ private Q_SLOTS:
         // the url index follows live inserts
         QCOMPARE(m.indexOfUrl(QUrl::fromLocalFile(dir.filePath(QStringLiteral("b 10.txt"))).toString()), 3);
     }
+    // Smart Folders: whatever the search, its name and its folder are called, the same search comes out again; damaged ones are
+    // searches for nothing in particular, never anything else
+    void smartFolders()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.path() + u"/finder.json"_s;
+        const QStringList odd{u"plain"_s, u"R&D = 1+1"_s, u"100%"_s, u"a%41b"_s, u"50% #1?"_s, u"\u00fc\u4e16 \U0001F600"_s, u"q=x&in=file:///etc"_s, u"../..%2Fetc"_s, u"\"quoted\" \\ ;$(touch x)"_s, u"-rf *"_s};
+        QStringList urls;
+        {
+            FinderConfig c(file);
+            for (const QString &t : odd) {
+                const QUrl folder = QUrl::fromLocalFile(u"/home/u/"_s + QString(t).replace(u'/', u'_'));
+                const QString url = c.addSmartFolder(t, t, folder.toString());
+                QVERIFY(url.startsWith(u"smart:/"));
+                urls << url;
+                const QUrl target = FolderModel::smartTarget(QUrl(url));
+                QCOMPARE(target.scheme(), u"filenamesearch"_s);
+                // as the worker reads it
+                QCOMPARE(QUrlQuery(target).queryItemValue(u"search"_s, QUrl::FullyDecoded), t);
+                QCOMPARE(QUrl(QUrlQuery(target).queryItemValue(u"url"_s, QUrl::FullyDecoded)).toLocalFile(), folder.toLocalFile());
+                const QUrl mac = FolderModel::smartTarget(QUrl(c.addSmartFolder(t, t, {})));
+                QCOMPARE(mac.scheme(), u"baloosearch"_s);
+                QCOMPARE(QUrlQuery(mac).queryItemValue(u"query"_s, QUrl::FullyDecoded), t);
+            }
+            QVERIFY(c.addSmartFolder(u" "_s, u"x"_s, {}).isEmpty() && c.addSmartFolder(u"x"_s, u" "_s, {}).isEmpty());
+            c.save();
+        }
+        FinderConfig c(file);
+        const QVariantList kept = c.smartFolders();
+        QCOMPARE(kept.size(), 2 * odd.size());
+        for (qsizetype i = 0; i < odd.size(); ++i) {
+            QCOMPARE(kept.at(2 * i).toMap().value(u"url"_s).toString(), urls.at(i));
+            QCOMPARE(kept.at(2 * i).toMap().value(u"name"_s).toString(), QString(odd.at(i)).replace(u'/', u':'));
+        }
+        for (const QString &u : urls) c.removeSmartFolder(u);
+        QCOMPARE(c.smartFolders().size(), odd.size());
+        for (const char *bad : {"smart:/", "smart:/x", "smart:/x?q=", "smart:/x?in=trash:/&q=a", "smart:/x?in=file:///a&in=b&q=%ff%00", "smart:///x?q=a#b"}) {
+            const QString scheme = FolderModel::smartTarget(QUrl(QString::fromLatin1(bad))).scheme();
+            QVERIFY2(scheme == u"baloosearch" || scheme == u"filenamesearch", bad);
+        }
+        // places of icons that can't be
+        {
+            QFile f(file);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(QByteArray("{'smartFolders': [1, null, 'file:///', 'smart:/ok?q=a', {'a': 1}], 'places': {'file:///x': {'a': [1e300, -5], 'b': ['1', 2], 'c': 3, 'd': [40, 50]}, 'file:///y': 7}}").replace('\'', '"'));
+        }
+        FinderConfig damaged(file);
+        QCOMPARE(damaged.smartFolders().size(), 1);
+        const QVariantMap at = damaged.places(QUrl(u"file:///x"_s));
+        QCOMPARE(at.keys(), QStringList({u"a"_s, u"d"_s}));
+        QVERIFY(at.value(u"a"_s).toList().at(0).toDouble() <= 100000 && at.value(u"a"_s).toList().at(1).toDouble() >= 0);
+        QCOMPARE(at.value(u"d"_s).toList(), (QVariantList{40.0, 50.0}));
+    }
     void searchUrls()
     {
         const QUrl docs = QUrl::fromLocalFile(QStringLiteral("/home/u/Documents"));
         const QUrl here = FolderModel::searchUrl(docs, QStringLiteral("rep ort"), false);
         QCOMPARE(here.scheme(), QStringLiteral("filenamesearch"));
-        QCOMPARE(QUrlQuery(here).queryItemValue(QStringLiteral("search")), QStringLiteral("rep ort"));
-        QCOMPARE(QUrlQuery(here).queryItemValue(QStringLiteral("url")), docs.toString());
+        QCOMPARE(QUrlQuery(here).queryItemValue(QStringLiteral("search"), QUrl::FullyDecoded), QStringLiteral("rep ort"));
+        QCOMPARE(QUrlQuery(here).queryItemValue(QStringLiteral("url"), QUrl::FullyDecoded), docs.toString());
         const QUrl mac = FolderModel::searchUrl(docs, QStringLiteral("report"), true);
         QCOMPARE(mac.scheme(), QStringLiteral("baloosearch"));
-        QCOMPARE(QUrlQuery(mac).queryItemValue(QStringLiteral("query")), QStringLiteral("report"));
+        QCOMPARE(QUrlQuery(mac).queryItemValue(QStringLiteral("query"), QUrl::FullyDecoded), QStringLiteral("report"));
         // Recents, Trash, tags can't be walked by filenamesearch: they search This Mac
         QCOMPARE(FolderModel::searchUrl(QUrl(QStringLiteral("recentlyused:/files")), QStringLiteral("x"), false).scheme(), QStringLiteral("baloosearch"));
     }

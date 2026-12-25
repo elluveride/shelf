@@ -53,6 +53,7 @@ Item {
     readonly property bool placed: view === "icons" && groupBy === "" && writable && Object.keys(places).length > 0
     readonly property int freeIconsMax: 1000   // all of them are built at once: larger folders stay in order
     function placeKey(url) { return url.replace(/\/+$/, "").replace(/^.*\//, "") }
+    function placeOf(url) { const k = placeKey(url); return Object.prototype.hasOwnProperty.call(places, k) ? places[k] : null }   // a file can be called "constructor"
     function setPlaces(p) { places = p; FinderConfig.setPlaces(location, p) }
     // the dragged icons let go at (x, y) of the view's content; at(row): where the icons are now. false: not ours
     function moveIcons(drop, x, y, at) {
@@ -347,7 +348,7 @@ Item {
         if (dest !== "") {
             pendingSelect = dest
             const p = Object.assign({}, places), k = placeKey(url)
-            if (p[k]) { p[placeKey(dest)] = p[k]; delete p[k]; setPlaces(p) }
+            if (placeOf(url)) { p[placeKey(dest)] = p[k]; delete p[k]; setPlaces(p) }
         }
         Qt.callLater(focusView)   // once the field is gone
     }

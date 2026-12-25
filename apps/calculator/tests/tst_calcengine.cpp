@@ -1,6 +1,8 @@
 // Calculator engine: macOS 27 Calculator, Basic and Scientific (see calcengine.h for the rules).
 #include <QSet>
 #include <QSignalSpy>
+#include <QElapsedTimer>
+#include <QRandomGenerator>
 #include <QTest>
 
 #include "calcengine.h"
@@ -644,6 +646,58 @@ private Q_SLOTS:
         QVERIFY(!e.error());
         e.input(u"a"_s + QString(200, u'(') + u"5="_s);
         QCOMPARE(e.display(), u"5"_s);
+    }
+
+    // Whatever is typed or pasted is answered at once: huge powers, factorials, angles, text of any size
+    void neverHangs()
+    {
+        const QStringList numbers{u"0"_s, u"1"_s, u"2"_s, u"-1"_s, u"0.5"_s, u"3"_s, u"-0.5"_s, u"1.000000000000001"_s, u"0.999999999999999"_s, u"999999999999999"_s, u"-999999999999999.5"_s, u"-99999.5"_s,
+                                  u"1e308"_s, u"-1e308"_s, u"9.99e308"_s, u"1e-308"_s, u"1e-9999"_s, u"1.7e-9000"_s, u"-1.7e-9000"_s, u"1000"_s, u"999.5"_s, u"-1e15"_s, u"-123456789012.25"_s, u"123456789.123456789"_s,
+                                  u"1e-30"_s, u"179.999999999999"_s, u"1e30"_s, u"1234567e20"_s, u"-3"_s, u"0.333333333333333333333333333333333333333333333333333333333333"_s};
+        const QStringList fns{u"sq"_s, u"cube"_s, u"inv"_s, u"sqrt"_s, u"cbrt"_s, u"exp"_s, u"exp10"_s, u"exp2"_s, u"ln"_s, u"log10"_s, u"log2"_s, u"fact"_s, u"sin"_s, u"cos"_s, u"tan"_s,
+                              u"asin"_s, u"acos"_s, u"atan"_s, u"sinh"_s, u"cosh"_s, u"tanh"_s, u"asinh"_s, u"acosh"_s, u"atanh"_s};
+        QStringList slow;
+        QElapsedTimer t;
+        const auto timed = [&](const QString &what, const std::function<void()> &f) {
+            t.start();
+            f();
+            if (t.elapsed() > 300) slow << what + u' ' + QString::number(t.elapsed()) + u" ms"_s;
+        };
+        CalcEngine e;
+        e.setScientific(true);
+        for (const bool degrees : {true, false}) {
+            e.setDegrees(degrees);
+            for (const QString &n : numbers)
+                for (const QString &f : fns)
+                    timed(f + u' ' + n, [&] { e.allClear(); e.paste(n); e.fn(f); (void)e.display(); e.fn(f); (void)e.display(); (void)e.expression(); });
+        }
+        for (const QString &a : numbers)
+            for (const QString &b : numbers)
+                for (const QString &o : QStringList{u"+"_s, u"-"_s, u"*"_s, u"/"_s, u"^"_s, u"root"_s, u"logy"_s, u"ypow"_s})
+                    timed(a + o + b, [&] { e.allClear(); e.paste(a); e.op(o); e.paste(b); e.equals(); (void)e.display(); e.equals(); (void)e.display(); });
+        for (const QString &text : QStringList{QString(20'000'000, u'9'), QString(20'000'000, u' '), QString(20'000'000, u','), u"1."_s + QString(20'000'000, u'0') + u'x', QString(20'000'000, u'-'),
+                                    u"1e"_s + QString(20'000'000, u'9'), QString(1990, u'9') + u"e-19000"_s})
+            timed(u"paste "_s + text.left(3), [&] { e.allClear(); (void)e.paste(text); (void)e.display(); });
+        // the running text of a key held down stays short enough to draw
+        e.allClear();
+        e.input(u"1"_s);
+        for (int i = 0; i < 5000; ++i) e.fn(i % 2 ? u"sin"_s : u"atan"_s);
+        QVERIFY2(e.expression().size() < 2000, qPrintable(QString::number(e.expression().size())));
+        e.allClear();
+        for (int i = 0; i < 5000; ++i) e.input(u"1.5+"_s);
+        QVERIFY2(e.expression().size() < 2000, qPrintable(QString::number(e.expression().size())));
+        // random keys
+        QRandomGenerator rnd(5);
+        const QString keys = u"0123456789.+-*/^()=%nbc"_s;
+        QString typed;
+        for (int i = 0; i < 60'000; ++i) {
+            const int k = rnd.bounded(100);
+            const QString key = k < 80 ? QString(keys.at(rnd.bounded(keys.size()))) : k < 82 ? QString(u'a')
+                : u'[' + (k < 95 ? fns.at(rnd.bounded(fns.size())) : QStringList{u"ee"_s, u"m+"_s, u"m-"_s, u"mr"_s, u"root"_s, u"logy"_s, u"ypow"_s, u"pi"_s, u"e"_s}.at(rnd.bounded(9))) + u']';
+            typed = QString(typed + key).right(400);
+            timed(typed, [&] { e.input(key); (void)e.display(); (void)e.expression(); });
+        }
+        QVERIFY2(slow.isEmpty(), qPrintable(slow.join(u'\n')));
     }
 
     void changedSignal()

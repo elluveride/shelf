@@ -114,6 +114,13 @@ QString CalcEngine::display() const
     return format(m_shown);
 }
 
+// The end of a very long calculation: a key held down made it thousands of characters, laid out again with every press
+static QString shortened(const QString &s)
+{
+    constexpr int Most = 300;
+    return s.size() > Most ? u"\u2026"_s + s.right(Most) : s;
+}
+
 QString CalcEngine::expression() const
 {
     if (m_error)
@@ -124,7 +131,7 @@ QString CalcEngine::expression() const
     QString s = parts.join(QString());
     if (m_state == State::Value && !m_label.isEmpty())
         s += (s.isEmpty() || s.endsWith(u'(') ? QString() : u" "_s) + m_label;
-    return s;
+    return shortened(s);
 }
 
 bool CalcEngine::canBackspace() const
@@ -235,7 +242,7 @@ void CalcEngine::setValue(const Num &v, const QString &label)
     }
     m_state = State::Value;
     m_value = v;
-    m_label = label;
+    m_label = label.size() > 300 ? QString() : label;   // sin(sin(sin(...: from here on the number itself
     m_closed = m_finished = false;
 }
 
@@ -359,7 +366,7 @@ static QString sign(const QString &o)
 
 void CalcEngine::note(const QString &expression)
 {
-    m_history.prepend(QVariantMap{{u"expression"_s, expression}, {u"result"_s, display()}});
+    m_history.prepend(QVariantMap{{u"expression"_s, shortened(expression)}, {u"result"_s, display()}});
     m_results.prepend(m_value);
     while (m_history.size() > HistoryLength) {
         m_history.removeLast();

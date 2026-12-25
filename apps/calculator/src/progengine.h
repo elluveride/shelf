@@ -37,7 +37,7 @@ public:
     using QObject::QObject;
 
     QString display() const;
-    QString expression() const { return m_typed.join(u' '); }
+    QString expression() const { return m_typed.join(u' ').right(300); }   // the end of a very long one
     int base() const { return m_base; }
     void setBase(int b);
     QString bits() const;
