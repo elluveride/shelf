@@ -791,6 +791,27 @@ private Q_SLOTS:
         QVERIFY(u.failed());
         QCOMPARE(u.summary().value(u"streak"_s).toInt(), 3);   // the last answer stays
     }
+
+    void lastSleep()
+    {
+        FakeRunner r;
+        SleepRecord s(&r, nullptr);
+        s.refresh();
+        QVERIFY(!s.available() && r.calls.isEmpty() && s.result().isEmpty());
+        r.programs = {u"shelf-sleep-check"_s};
+        const auto say = [&](const QString &json, int code = 0) { r.answers[u"shelf-sleep-check --json"_s] = {code, json}; s.refresh(); };
+        say(u"{\"last\": null, \"setup\": {\"safe\": true}}"_s);
+        QCOMPARE(s.result(), u"Never"_s);
+        QVERIFY(s.detail().isEmpty() && s.advice().isEmpty());
+        say(u"{\"last\": {\"how\": \"lost\", \"time\": 1796791458, \"why\": \"something asked the computer to wake up\"}, \"setup\": {\"safe\": false}}"_s);
+        QCOMPARE(s.result(), u"Didn\u2019t wake up"_s);
+        QVERIFY(s.detail().contains(u"wake up"_s) && !s.advice().isEmpty());
+        say(u"{\"last\": {\"how\": \"woke\", \"time\": 1796791458, \"after\": [\"crashed: x\"]}, \"setup\": {\"safe\": true}}"_s);
+        QCOMPARE(s.result(), u"Woke up"_s);
+        QVERIFY(s.detail().contains(u"trouble"_s));
+        say(QString(), 1);
+        QVERIFY(s.result().contains(u"couldn"_s) && s.advice().isEmpty());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestSettingsBackends)

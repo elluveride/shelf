@@ -27,7 +27,7 @@ inline QString refusal(const QByteArray &json)
     if (last.value(QLatin1String("how")).toString() != QLatin1String("refused"))
         return {};
     return last.value(QLatin1String("why")).toString().contains(QLatin1String("wake up"))
-        ? tr("Something asked it to wake up while it was still going to sleep. Try again, or unplug game controllers first.")
+        ? tr("Something woke it on the way. Try again, or unplug game controllers first.")
         : tr("A device or a program didn’t stop in time.");
 }
 }

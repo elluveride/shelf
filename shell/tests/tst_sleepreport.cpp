@@ -29,7 +29,7 @@ private Q_SLOTS:
     {
         qputenv("TZ", "America/Phoenix");
         QVERIFY(SleepReport::warning(R"({"last":{"how":"lost","time":1796791458}})", QLocale(QLocale::English)).contains(u"December 8"));
-        QVERIFY(SleepReport::refusal(R"({"last":{"how":"refused","why":"something asked the computer to wake up while"}})").contains(u"wake up"));
+        QVERIFY(SleepReport::refusal(R"({"last":{"how":"refused","why":"something asked the computer to wake up while"}})").contains(u"woke it"));
     }
 };
 
