@@ -54,6 +54,19 @@ time.sleep(1.5)
 st = json.loads(str(glass.Stats()))
 ui.check("the glass is blurred anew, not taken from a kept texture", st["reblurs"] > 0, st)
 ui.check("the picture is the same", difference(a, ui.capture("resume-after")) < 1.5)
+# many wakes in a row, with the glass effect unloaded and loaded in between: its connection goes with it
+effects = kwin("/Effects", "org.kde.kwin.Effects")
+for i in range(6):
+    for _ in range(50):
+        kwin("/ShelfDevInput", "org.shelf.DevInput").Wake()
+        sleep_signal(False)
+    effects.unloadEffect("shelf-glass")
+    time.sleep(0.3)
+    sleep_signal(False)
+    effects.loadEffect("shelf-glass")
+    time.sleep(0.5)
+time.sleep(2)
+ui.check("300 wakes and six reloads of the glass later the picture is the same", difference(a, ui.capture("resume-many")) < 1.5)
 ui.shell("CloseAll")
 # a monitor that is gone for a moment
 for state in ("disable", "enable"):

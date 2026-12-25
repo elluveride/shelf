@@ -19,6 +19,12 @@ Item {
     implicitWidth: row.implicitWidth
     implicitHeight: Tokens.settingsPopupButton
     width: implicitWidth; height: implicitHeight
+    activeFocusOnTab: enabled && options.length > 0
+    function openByKey() { menu.byKey = true; menu.open() }
+    Keys.onSpacePressed: openByKey()
+    Keys.onUpPressed: openByKey()
+    Keys.onDownPressed: openByKey()
+    FocusRing { target: pb }
 
     Row {
         id: row
@@ -53,11 +59,24 @@ Item {
     B.Popup {
         id: menu
         padding: 5
+        focus: true   // Escape closes the menu, not the sheet it is on
         modal: true; dim: false   // a click on an entry must not also press the row under the menu (its TapHandler hears every press)
         enter: MenuEnter {}
         property bool chosen: false
         readonly property MenuBlink blink: MenuBlink {}
-        onAboutToShow: { chosen = false; blink.ready() }
+        property bool byKey: false
+        property int at: -1        // the entry the keyboard or the pointer is on
+        function pick(i) {
+            if (i < 0 || i >= pb.options.length) return
+            const v = pb.options[i].value
+            blink.choose(() => { menu.chosen = true; menu.close(); if (v !== pb.value) pb.activated(v) })
+        }
+        function step(by) {
+            at = Math.max(0, Math.min(pb.options.length - 1, at < 0 ? (by > 0 ? 0 : pb.options.length - 1) : at + by))
+            const y = at * Tokens.settingsMenuItemHeight
+            view.contentY = Math.max(Math.min(view.contentY, y), y + Tokens.settingsMenuItemHeight - view.height)
+        }
+        onAboutToShow: { chosen = false; at = -1; blink.ready() }
         onAboutToHide: blink.stop()
         exit: MenuExit { chosen: menu.chosen }
         x: -8
@@ -78,10 +97,17 @@ Item {
         readonly property real roomy: (pb.Window.window ? pb.Window.window.height : 10000) - 2 * (margins + padding)
         onOpened: {
             const i = pb.options.findIndex((o) => o.value === pb.value)
+            if (byKey) at = i; byKey = false   // opened with the keyboard: it starts at the current one
             view.contentY = Math.max(0, Math.min(view.contentHeight - view.height, (i + 0.5) * Tokens.settingsMenuItemHeight - view.height / 2))
         }
         contentItem: Flickable {
             id: view
+            focus: true
+            Keys.onUpPressed: menu.step(-1)
+            Keys.onDownPressed: menu.step(1)
+            Keys.onSpacePressed: menu.pick(menu.at)
+            Keys.onReturnPressed: menu.pick(menu.at)
+            Keys.onEnterPressed: menu.pick(menu.at)
             implicitWidth: entries.width; implicitHeight: Math.min(entries.height, menu.roomy)
             contentWidth: entries.width; contentHeight: entries.height
             interactive: contentHeight > height
@@ -95,15 +121,17 @@ Item {
                     Rectangle {
                         id: item
                         required property var modelData
+                        required property int index
+                        readonly property bool lit: menu.at === index && menu.blink.lit
                         width: Math.max(pb.width + 16, entries.widest + 40)
                         height: Tokens.settingsMenuItemHeight
                         radius: Tokens.menuRadius - 3
-                        color: hover.hovered && menu.blink.lit ? Tokens.accent : "transparent"
+                        color: item.lit ? Tokens.accent : "transparent"
                         SFSymbol {
                             visible: item.modelData.value === pb.value
                             x: 6; anchors.verticalCenter: parent.verticalCenter
                             name: "checkmark"; pointSize: 10
-                            color: hover.hovered && menu.blink.lit ? "white" : Tokens.labelPrimary
+                            color: item.lit ? "white" : Tokens.labelPrimary
                         }
                         Text {
                             id: label
@@ -111,15 +139,10 @@ Item {
                             x: 24; anchors.verticalCenter: parent.verticalCenter
                             text: item.modelData.text
                             font: Tokens.bodyFont
-                            color: hover.hovered && menu.blink.lit ? "white" : Tokens.labelPrimary
+                            color: item.lit ? "white" : Tokens.labelPrimary
                         }
-                        HoverHandler { id: hover }
-                        TapHandler {
-                            onTapped: {
-                                const v = item.modelData.value
-                                menu.blink.choose(() => { menu.chosen = true; menu.close(); if (v !== pb.value) pb.activated(v) })
-                            }
-                        }
+                        HoverHandler { onHoveredChanged: if (!menu.blink.running) { if (hovered) menu.at = item.index; else if (menu.at === item.index) menu.at = -1 } }
+                        TapHandler { onTapped: { menu.at = item.index; menu.pick(item.index) } }
                     }
                 }
             }
