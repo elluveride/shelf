@@ -48,9 +48,13 @@ void FinderAskUser::askUserRename(KJob *job, const QString &, const QUrl &src, c
             Q_EMIT askUserRenameResult(KIO::Result_Rename, to, j);
         } else if (choice == u"replace" && dest.isLocalFile() && m_ops) {
             // never OverwriteAll: every conflict has to come through here ("Apply to All" is remembered in FileOps)
-            m_ops->makeRoom(j, src, dest, dirs, [this, j](bool ok) {
+            // a folder in place of a file: told to overwrite, KIO takes the file for the folder and makes none. The name is free
+            // now, so it is told to use that.
+            const QFileInfo from(src.toLocalFile());
+            const bool fresh = !dirs && src.isLocalFile() && from.isDir() && !from.isSymLink();
+            m_ops->makeRoom(j, src, dest, dirs, [this, j, dest, fresh](bool ok) {
                 if (j)
-                    Q_EMIT askUserRenameResult(ok ? KIO::Result_Overwrite : KIO::Result_Cancel, {}, j);
+                    Q_EMIT askUserRenameResult(!ok ? KIO::Result_Cancel : fresh ? KIO::Result_Rename : KIO::Result_Overwrite, ok && fresh ? dest : QUrl(), j);
             });
         } else if (choice == u"replace") {
             Q_EMIT askUserRenameResult(all ? KIO::Result_OverwriteAll : KIO::Result_Overwrite, {}, j);

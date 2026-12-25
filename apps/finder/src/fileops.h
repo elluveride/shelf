@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include <QHash>
+#include <QMap>
 #include <QPointer>
 #include <QObject>
 #include <QPoint>
@@ -172,7 +173,7 @@ public:
         Kind kind;
         QString label;
         QList<QPair<QUrl, QUrl>> pairs;
-        QString madeFolder;   // New Folder with Selection: removed again once it is empty
+        QStringList made;     // folders made for it (New Folder with Selection, or one that was gone): undoing removes them once empty
         int pending = 0;   // jobs still running for this command
         QHash<QUrl, QUrl> inTrash;   // undone copies and new folders: where each went, for Redo
         bool again = false;          // done by Redo: the other commands to redo stay
@@ -224,7 +225,7 @@ private:
         QList<std::shared_ptr<ReplaceJournal>> journals;
     };
     QHash<KJob *, Aside> m_aside;
-    QList<QPair<QString, QString>> settle(KJob *job);   // the job ended: puts back what it didn't replace, returns the rest
+    QList<QPair<QString, QString>> settle(KJob *job, QStringList *returned = nullptr);   // the job ended: puts back what it didn't replace (`returned`), returns the rest
     void putBackReplaced(const QList<QPair<QString, QString>> &replaced);
     std::shared_ptr<UndoOp> newOp(UndoOp::Kind kind, const QString &label, int jobs);
     QList<std::shared_ptr<UndoOp>> m_undo, m_redo;
@@ -234,9 +235,22 @@ private:
     void step(bool undo);
     void stepUndo(const std::shared_ptr<UndoOp> &op);
     void stepRedo(const std::shared_ptr<UndoOp> &op);
-    void stepped();
-    // moves each (from, to); landed(i, where) for each that arrived, then done(those that are still where they were)
-    void moveEach(const QList<QPair<QUrl, QUrl>> &moves, std::function<void(int, const QUrl &)> landed, std::function<void(const QList<int> &)> done);
+    void stepped(bool complete);
+    struct Moves {
+        struct Item { int pair; QUrl from, to; };   // pair: which of the command's
+        std::shared_ptr<UndoOp> op;
+        QList<Item> list;
+        qsizetype next = 0;
+        bool stopped = false;       // "Stop": the rest stays where it is
+        QMap<int, QUrl> landed;     // pair -> where it went
+        QList<int> stayed;          // couldn't be moved
+        QStringList gone;           // names: no longer there at all
+        QStringList made;           // folders that had to be made for them
+        QList<QPair<QString, QString>> replaced;
+        std::function<void(const Moves &)> done;
+    };
+    void moveNext(const std::shared_ptr<Moves> &m);
+    QList<QPair<QString, QString>> giveBack(const QList<QPair<QString, QString>> &replaced, bool all);
     void leaveWhenDone();
     int m_busy = 0;
     int m_tools = 0;          // of these, Archive Utility's: they go on without Finder

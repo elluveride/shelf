@@ -16,6 +16,7 @@
 #include <KRecentDocument>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QStorageInfo>
 #include <csignal>
 #include <sys/file.h>
 #include <unistd.h>
@@ -28,6 +29,7 @@
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QRandomGenerator>
 #include <QDBusPendingCall>
 
 using namespace FinderUtil;
@@ -72,6 +74,113 @@ private:
         while (!cond() && t.elapsed() < ms)
             QTest::qWait(20);
         return cond();
+    }
+    using Tree = QMap<QString, QByteArray>;   // path -> "d", "f" + contents or "l" + where it leads
+    static Tree tree(const QString &root)
+    {
+        Tree t;
+        const std::function<void(const QString &)> walk = [&](const QString &dir) {
+            for (const QFileInfo &fi : QDir(root + dir).entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot)) {
+                const QString path = dir + u'/' + fi.fileName();
+                if (fi.isSymLink()) {
+                    t.insert(path, "l" + QFile::encodeName(fi.readSymLink()));
+                } else if (fi.isDir()) {
+                    t.insert(path, "d");
+                    walk(path);
+                } else {
+                    QFile f(fi.filePath());
+                    t.insert(path, f.open(QIODevice::ReadOnly) ? "f" + f.readAll() : QByteArray("?"));
+                }
+            }
+        };
+        walk({});
+        return t;
+    }
+    static QString difference(const Tree &want, const Tree &got)
+    {
+        QStringList out;
+        for (auto it = want.begin(); it != want.end(); ++it)
+            if (!got.contains(it.key())) out << u"- "_s + it.key() + u' ' + QString::fromUtf8(it.value());
+            else if (got.value(it.key()) != it.value()) out << u"! "_s + it.key() + u' ' + QString::fromUtf8(it.value()) + u" is "_s + QString::fromUtf8(got.value(it.key()));
+        for (auto it = got.begin(); it != got.end(); ++it)
+            if (!want.contains(it.key())) out << u"+ "_s + it.key() + u' ' + QString::fromUtf8(it.value());
+        return out.join(u'\n');
+    }
+    static QString trashDir() { return qEnvironmentVariable("XDG_DATA_HOME") + u"/Trash"_s; }
+    static void clearTrash()   // the two folders stay: the running trash worker needs them
+    {
+        for (const QString &d : QStringList{trashDir() + u"/files"_s, trashDir() + u"/info"_s})
+            for (const QFileInfo &fi : QDir(d).entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot))
+                fi.isDir() && !fi.isSymLink() ? QDir(fi.filePath()).removeRecursively() : QFile::remove(fi.filePath());
+    }
+    static bool settled(const FileOps &ops)   // also between two waiting steps
+    {
+        int quiet = 0;
+        return waitFor([&] { quiet = ops.busy() == 0 ? quiet + 1 : 0; return quiet > 1; }, 30000);
+    }
+    static void seeds(int rounds)
+    {
+        QTest::addColumn<int>("seed");
+        const int first = qEnvironmentVariableIntValue("SHELF_UNDO_SEED"), more = qEnvironmentVariableIntValue("SHELF_UNDO_ROUNDS");
+        for (int i = first; i < first + (more ? more : rounds); ++i)
+            QTest::addRow("%d", i) << i;
+    }
+    static void plant(const QString &root, QRandomGenerator &rnd, int &id)
+    {
+        QStringList dirs{QString()};
+        for (int i = 0; i < 14; ++i) {
+            const QString in = dirs.at(rnd.bounded(dirs.size())), path = in + u'/' + QChar(u'a' + rnd.bounded(6));
+            if (QFileInfo(root + path).exists() || in.count(u'/') > 2) continue;
+            if (rnd.bounded(5) < 2) {
+                QDir().mkdir(root + path);
+                dirs << path;
+            } else {
+                QFile f(root + path);
+                if (f.open(QIODevice::WriteOnly)) f.write("id" + QByteArray::number(++id));
+            }
+        }
+    }
+    // does something in the folder, as the menus would; what it was
+    static QString command(FileOps &ops, const QString &root, const Tree &t, QRandomGenerator &rnd)
+    {
+        const QStringList paths = t.keys();
+        if (paths.isEmpty()) return u"nothing left"_s;
+        const auto url = [&](const QString &p) { return QUrl::fromLocalFile(root + p).toString(); };
+        const auto some = [&](int most) {
+            QStringList out;
+            for (int i = 1 + rnd.bounded(most); i > 0; --i)
+                if (const QString p = paths.at(rnd.bounded(paths.size())); !out.contains(p)) out << p;
+            return out;
+        };
+        const auto urls = [&](const QStringList &l) { QStringList u; for (const QString &p : l) u << url(p); return u; };
+        QStringList dirs{QString()};
+        for (auto it = t.begin(); it != t.end(); ++it) if (it.value() == "d") dirs << it.key();
+        const QString into = dirs.at(rnd.bounded(dirs.size()));
+        const auto name = [&] { return QString(QChar(u'a' + rnd.bounded(7))); };
+        switch (const int what = rnd.bounded(12)) {
+        case 0: { const QString p = some(1).constFirst(), n = name(); ops.rename(url(p), n); return u"rename %1 to %2"_s.arg(p, n); }
+        case 1: case 2: case 3: {
+            const QStringList l = some(6);
+            QStringList names;
+            for (qsizetype i = 0; i < l.size(); ++i) names << name();
+            if (rnd.bounded(3) == 0 && l.size() > 1) {   // they pass their names round
+                names.clear();
+                for (qsizetype i = 0; i < l.size(); ++i) names << l.at((i + 1) % l.size()).section(u'/', -1);
+            }
+            const QString why = ops.batchRename(urls(l), names);
+            return u"rename %1 to %2 %3"_s.arg(l.join(u' '), names.join(u' '), why);
+        }
+        case 4: case 5: { const QStringList l = some(3); ops.trash(urls(l)); return u"trash "_s + l.join(u' '); }
+        case 6: { const QStringList l = some(2); ops.duplicate(urls(l), {}); return u"duplicate "_s + l.join(u' '); }
+        case 7: ops.newFolder(url(into), {}); return u"new folder in "_s + into;
+        case 8: { const QStringList l = some(3); ops.newFolderWith(urls(l), url(into)); return u"new folder in %1 with %2"_s.arg(into, l.join(u' ')); }
+        case 9: { const QStringList l = some(2); ops.makeAlias(urls(l)); return u"alias "_s + l.join(u' '); }
+        default: {
+            const QStringList l = some(3);
+            ops.drop(urls(l), url(into), what == 10 ? 0 : int(Qt::AltModifier));
+            return (what == 10 ? u"move %1 into %2"_s : u"copy %1 into %2"_s).arg(l.join(u' '), into);
+        }
+        }
     }
     static QStringList rowNames(const FolderModel &m)
     {
@@ -736,12 +845,33 @@ private Q_SLOTS:
             QCOMPARE(trashed(), (QStringList{QStringLiteral("old"), QStringLiteral("oldh"), QStringLiteral("oldsub"), QStringLiteral("wasfolder")}));
             ops.undo();
             QVERIFY(waitFor([&] { return read("d/dir/both") == "old" && read("d/dir/sub/both") == "oldsub" && read("d/dir/.hidden") == "oldh"
-                                         && read("d/dir/kind/inside") == "wasfolder"; }, 15000));
+                                         && read("d/dir/kind/inside") == "wasfolder" && !ops.busy(); }, 15000));
             QCOMPARE(read("d/dir/mine"), QByteArray("mine"));
             QCOMPARE(read("d/dir/fresh/y"), QByteArray("-"));
             QCOMPARE(read("d/dir/sub/only-new"), QByteArray("-"));
             QCOMPARE(read("s/dir/both"), QByteArray("new"));
             QCOMPARE(read("s/dir/sub/only-new"), QByteArray("x"));
+        }
+
+        // a folder in place of a file, empty or not: the file goes to the Trash, the folder is there, undo swaps them back
+        for (const bool move : {false, true}) {
+            for (const bool full : {false, true}) {
+                clear();
+                QDir(p("s")).removeRecursively(); QDir(p("d")).removeRecursively();
+                QVERIFY(QDir().mkpath(p("s/x")));
+                if (full) write("s/x/in", "in");
+                write("d/x", "file");
+                answers = {QStringLiteral("replace")}; all = false;
+                ops.drop({url("s/x")}, url("d"), move ? 0 : int(Qt::AltModifier));
+                QVERIFY(idle());
+                QVERIFY(QFileInfo(p("d/x")).isDir());
+                QCOMPARE(read("d/x/in"), full ? QByteArray("in") : QByteArray("-"));
+                QCOMPARE(QFileInfo(p("s/x")).isDir(), !move);
+                QCOMPARE(trashed(), QStringList{QStringLiteral("file")});
+                ops.undo();
+                QVERIFY(waitFor([&] { return read("d/x") == "file" && QFileInfo(p("s/x")).isDir() && !ops.busy(); }, 15000));
+                QCOMPARE(read("s/x/in"), full ? QByteArray("in") : QByteArray("-"));
+            }
         }
 
         // Stop at the second conflict: the first is replaced (old one in the Trash), the second untouched
@@ -1193,6 +1323,278 @@ private Q_SLOTS:
         ops.redo();
         QVERIFY(waitFor([&] { return ops.busy() == 0 && ops.redoText().isEmpty(); }, 15000));
     }
+    // ---- Undo and Redo against snapshots of the folder
+    void undoRedoCorners()
+    {
+        clearTrash();
+        QTemporaryDir dir;
+        const QString root = QFileInfo(dir.path()).canonicalFilePath();
+        const auto url = [&](const QString &n) { return QUrl::fromLocalFile(root + u'/' + n).toString(); };
+        const auto write = [&](const QString &n, const QByteArray &data) {
+            QDir().mkpath(QFileInfo(root + u'/' + n).absolutePath());
+            QFile f(root + u'/' + n);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(data);
+        };
+        const auto read = [&](const QString &n) { QFile f(root + u'/' + n); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("-"); };
+        FileOps ops;
+        QString choice = u"stop"_s;
+        int asked = 0;
+        connect(&ops, &FileOps::askUser, this, [&](const QVariantMap &q) {
+            ++asked;
+            QTimer::singleShot(50, &ops, [&ops, &choice, q] { ops.answer(q.value(u"id"_s).toInt(), choice); });
+        });
+        const auto step = [&](bool undo) { undo ? ops.undo() : ops.redo(); return settled(ops); };
+
+        // two folders swap names and something in one of them gets another name: undo finds the right "b"
+        write(u"x/a"_s, "xa"); write(u"x/c"_s, "xc"); write(u"y/b"_s, "yb");
+        const Tree swap = tree(root);
+        QCOMPARE(ops.batchRename({url(u"x"_s), url(u"y"_s), url(u"x/a"_s)}, {u"y"_s, u"x"_s, u"b"_s}), QString());
+        QCOMPARE(read(u"y/b"_s), QByteArray("xa"));
+        QCOMPARE(read(u"x/b"_s), QByteArray("yb"));
+        const Tree swapped = tree(root);
+        for (int i = 0; i < 2; ++i) {
+            QVERIFY(step(true));
+            QVERIFY2(tree(root) == swap, qPrintable(difference(swap, tree(root))));
+            QVERIFY(step(false));
+            QVERIFY2(tree(root) == swapped, qPrintable(difference(swapped, tree(root))));
+        }
+        // one of them is gone: the others get their names back all the same
+        QFile::remove(root + u"/y/b"_s);
+        QVERIFY(step(true));
+        QCOMPARE(read(u"x/c"_s), QByteArray("xc"));
+        QCOMPARE(read(u"y/b"_s), QByteArray("yb"));
+        // the name is taken: it can be tried again
+        QCOMPARE(ops.batchRename({url(u"x/c"_s), url(u"y/b"_s)}, {u"c2"_s, u"b2"_s}), QString());
+        write(u"y/b"_s, "other");
+        QVERIFY(step(true));
+        QCOMPARE(read(u"x/c2"_s), QByteArray("xc"));
+        QCOMPARE(ops.undoText(), u"Undo Rename of 2 Items"_s);
+        QFile::remove(root + u"/y/b"_s);
+        QVERIFY(step(true));
+        QCOMPARE(read(u"x/c"_s) + read(u"y/b"_s), QByteArray("xcyb"));
+
+        // Cmd+Z once too often, then Shift+Cmd+Z: nothing is left waiting for the next Cmd+Z
+        FileOps keys;
+        write(u"k"_s, "k");
+        keys.rename(url(u"k"_s), u"k2"_s);
+        QVERIFY(settled(keys));
+        keys.undo(); keys.undo(); keys.redo();
+        QVERIFY(settled(keys));
+        QTest::qWait(100);
+        QCOMPARE(read(u"k2"_s), QByteArray("k"));
+        // a question that comes back for every key pressed meanwhile would be asked five times
+        connect(&keys, &FileOps::askUser, this, [&](const QVariantMap &q) {
+            ++asked;
+            QTimer::singleShot(50, &keys, [&keys, q] { keys.answer(q.value(u"id"_s).toInt(), u"stop"_s); });
+        });
+        write(u"k"_s, "other");
+        asked = 0;
+        for (int i = 0; i < 5; ++i) keys.undo();
+        QVERIFY(settled(keys));
+        QCOMPARE(asked, 1);
+        QCOMPARE(read(u"k"_s) + read(u"k2"_s), QByteArray("otherk"));
+
+        // Undo of a rename replaces what has the name now; Redo brings that back
+        ops.rename(url(u"k2"_s), u"k3"_s);
+        QVERIFY(settled(ops));
+        write(u"k2"_s, "newer");
+        choice = u"replace"_s;
+        QVERIFY(step(true));
+        QCOMPARE(read(u"k2"_s), QByteArray("k"));
+        QVERIFY(step(false));
+        QCOMPARE(read(u"k3"_s) + read(u"k2"_s), QByteArray("knewer"));
+
+        // the Trash was emptied, and another "same" from elsewhere is in it now: neither Undo nor Redo takes that one
+        write(u"one/same"_s, "mine"); write(u"two/same"_s, "foreign");
+        ops.trash({url(u"one/same"_s)});
+        QVERIFY(settled(ops));
+        clearTrash();
+        QVERIFY(QFile::moveToTrash(root + u"/two/same"_s));
+        QVERIFY(step(true));
+        QCOMPARE(read(u"one/same"_s), QByteArray("-"));
+        QVERIFY(!tree(trashDir() + u"/files"_s).isEmpty());
+        // the folder it was in is gone: it is made again
+        write(u"gone/deep/f"_s, "f");
+        ops.trash({url(u"gone/deep/f"_s)});
+        QVERIFY(settled(ops));
+        QVERIFY(QDir(root + u"/gone"_s).removeRecursively());
+        QVERIFY(step(true));
+        QCOMPARE(read(u"gone/deep/f"_s), QByteArray("f"));
+        // a folder and what was in it, into the Trash one after the other
+        const Tree nested = tree(root);
+        ops.trash({url(u"gone/deep/f"_s), url(u"gone/deep"_s), url(u"gone"_s)});
+        QVERIFY(settled(ops));
+        QVERIFY(step(true));
+        QVERIFY2(tree(root) == nested, qPrintable(difference(nested, tree(root))));
+        // two of one name into one folder, the second in place of the first
+        write(u"p/n"_s, "pn"); write(u"q/n"_s, "qn"); QDir().mkpath(root + u"/into"_s);
+        const Tree apart = tree(root);
+        for (const int modifiers : {0, int(Qt::AltModifier)}) {
+            ops.drop({url(u"p/n"_s), url(u"q/n"_s)}, url(u"into"_s), modifiers);
+            QVERIFY(settled(ops));
+            QCOMPARE(read(u"into/n"_s), QByteArray("qn"));
+            QVERIFY(step(true));
+            QVERIFY2(tree(root) == apart, qPrintable(difference(apart, tree(root))));
+        }
+    }
+
+    // Another disk (the runtime folder is a tmpfs): what is moved is copied and deleted
+    void undoRedoAcrossDisks()
+    {
+        QTemporaryDir here, there(qEnvironmentVariable("XDG_RUNTIME_DIR") + u"/shelf-finder-XXXXXX"_s);
+        if (!there.isValid() || QStorageInfo(here.path()).device() == QStorageInfo(there.path()).device())
+            QSKIP("no second file system");
+        QVERIFY(QDir(here.path()).mkpath(u"f/sub"_s));
+        touch(here.filePath(u"f/sub/a"_s), 100000); touch(here.filePath(u"g"_s), 7);
+        QVERIFY(QFile::link(u"sub/a"_s, here.filePath(u"f/link"_s)));
+        const Tree a = tree(here.path()), b = tree(there.path());
+        FileOps ops;
+        ops.drop({QUrl::fromLocalFile(here.filePath(u"f"_s)).toString(), QUrl::fromLocalFile(here.filePath(u"g"_s)).toString()}, QUrl::fromLocalFile(there.path()).toString(), Qt::MetaModifier);
+        QVERIFY(settled(ops));
+        const Tree moved = tree(there.path());
+        QCOMPARE(moved.size(), a.size());
+        for (int i = 0; i < 2; ++i) {
+            ops.undo();
+            QVERIFY(settled(ops));
+            QVERIFY(tree(here.path()) == a && tree(there.path()) == b);
+            ops.redo();
+            QVERIFY(settled(ops));
+            QVERIFY(tree(here.path()).isEmpty() && tree(there.path()) == moved);
+        }
+        // no way back in: nothing is lost, and it can be tried again
+        QFile::setPermissions(here.path(), QFile::ReadOwner | QFile::ExeOwner);
+        ops.undo();
+        const bool ended = settled(ops);
+        QFile::setPermissions(here.path(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        QVERIFY(ended && tree(there.path()) == moved && !ops.undoText().isEmpty());
+        ops.undo();
+        QVERIFY(settled(ops));
+        QVERIFY(tree(here.path()) == a && tree(there.path()) == b);
+    }
+
+    // Random commands, then a random walk of Undo and Redo: every step has to give exactly the folder that was there.
+    // SHELF_UNDO_SEED and SHELF_UNDO_ROUNDS for longer runs.
+    void undoRedoRandom_data() { seeds(8); }
+    void undoRedoRandom()
+    {
+        QFETCH(int, seed);
+        QRandomGenerator rnd(seed);
+        clearTrash();
+        QTemporaryDir dir;
+        const QString root = QFileInfo(dir.path()).canonicalFilePath();
+        int id = 0;
+        plant(root, rnd, id);
+        FileOps ops;
+        QString choice = u"replace"_s;
+        QStringList questions, failures, log;
+        connect(&ops, &FileOps::askUser, this, [&](const QVariantMap &q) {
+            questions << q.value(u"title"_s).toString() + u' ' + q.value(u"info"_s).toString();
+            QTimer::singleShot(0, &ops, [&ops, &choice, q] { ops.answer(q.value(u"id"_s).toInt(), choice); });
+        });
+        connect(&ops, &FileOps::failed, this, [&](const QString &m) { failures << m; });
+        QList<Tree> states{tree(root)};
+        for (int n = 0; n < 7; ++n) {
+            const Tree before = states.constLast();
+            QSignalSpy pushed(&ops, &FileOps::undoChanged);
+            choice = QStringList{u"replace"_s, u"keepBoth"_s, u"stop"_s}.at(rnd.bounded(3));
+            log << command(ops, root, before, rnd) + u" ("_s + choice + u')';
+            QVERIFY2(settled(ops), qPrintable(log.join(u'\n')));
+            const Tree now = tree(root);
+            if (pushed.isEmpty() && now.size() < before.size() && !difference(before, now).contains(u'!') && now.values().count("d") + before.size() - now.size() == before.values().count("d"))
+                return;   // an empty folder merged into another one: there is nothing to bring back but the empty folder
+            if (pushed.isEmpty())
+                QVERIFY2(now == before, qPrintable(log.join(u'\n') + u"\nchanged without an Undo:\n"_s + difference(before, now)));
+            else
+                states << now;
+        }
+        choice = u"replace"_s;   // Redo of a command that replaced something asks again
+        int at = int(states.size()) - 1;
+        for (int n = 0; n < 30 && states.size() > 1; ++n) {
+            const bool undo = at == states.size() - 1 || (at > 0 && rnd.bounded(100) < (n < 15 ? 65 : 45));
+            questions.clear(); failures.clear();
+            undo ? ops.undo() : ops.redo();
+            at += undo ? -1 : 1;
+            log << (undo ? u"UNDO to %1"_s : u"REDO to %1"_s).arg(at);
+            QVERIFY2(settled(ops), qPrintable(log.join(u'\n')));
+            const Tree now = tree(root);
+            const QString what = log.join(u'\n') + u'\n' + difference(states.at(at), now) + u"\nasked: "_s + questions.join(u" | "_s) + u"\nfailed: "_s + failures.join(u" | "_s);
+            QVERIFY2(now == states.at(at), qPrintable(what));
+            QVERIFY2(!undo || questions.isEmpty(), qPrintable(what));
+            QCOMPARE(ops.undoText().isEmpty(), at == 0);
+            QCOMPARE(ops.redoText().isEmpty(), at == states.size() - 1);
+        }
+    }
+
+    // The same while others work in the folder too: files appear, change and go, the Trash is emptied, a folder can't be written
+    // to, the keys are pressed faster than the disk answers. Nothing that was there before a step may be gone after it.
+    void undoRedoDisturbed_data() { seeds(8); }
+    void undoRedoDisturbed()
+    {
+        QFETCH(int, seed);
+        QRandomGenerator rnd(seed + 7000);
+        clearTrash();
+        QTemporaryDir dir;
+        const QString root = QFileInfo(dir.path()).canonicalFilePath();
+        int id = 0;
+        plant(root, rnd, id);
+        FileOps ops;
+        QStringList log;
+        connect(&ops, &FileOps::askUser, this, [&](const QVariantMap &q) {
+            QStringList ids;
+            for (const QVariant &b : q.value(u"buttons"_s).toList()) ids << b.toMap().value(u"id"_s).toString();
+            const QString a = ids.at(rnd.bounded(ids.size()));
+            log << u"  asked: "_s + q.value(u"title"_s).toString() + u" -> "_s + a;
+            QTimer::singleShot(rnd.bounded(3), &ops, [&ops, q, a] { ops.answer(q.value(u"id"_s).toInt(), a == u"retry" ? u"stop"_s : a); });
+        });
+        connect(&ops, &FileOps::failed, this, [&](const QString &m) { log << u"  failed: "_s + m; });
+        const auto contents = [&] {
+            QSet<QByteArray> all;
+            for (const QString &d : QStringList{root, trashDir() + u"/files"_s})
+                for (const QByteArray &v : tree(d))
+                    if (v.startsWith('f')) all.insert(v);
+            return all;
+        };
+        for (int n = 0; n < 40; ++n) {
+            const Tree now = tree(root);
+            const QStringList paths = now.keys();
+            const QString some = paths.isEmpty() ? QString() : paths.at(rnd.bounded(paths.size()));
+            const auto write = [&](const QString &path) {
+                QFile f(root + path);
+                if (!QFileInfo(root + path).isSymLink() && f.open(QIODevice::WriteOnly)) f.write("other" + QByteArray::number(++id));
+                log << u"* writes "_s + path;
+            };
+            QString locked;
+            switch (rnd.bounded(9)) {   // somebody else
+            case 0: if (now.value(some).startsWith('f')) write(some); break;
+            case 1: write(u'/' + QString(QChar(u'a' + rnd.bounded(6)))); break;
+            case 2: if (now.value(some) == "d") write(some + u'/' + QChar(u'a' + rnd.bounded(6))); break;
+            case 3: if (now.value(some) != "d") { QFile::remove(root + some); log << u"* removes "_s + some; } break;
+            case 4: if (rnd.bounded(3) == 0) { clearTrash(); log << u"* empties the Trash"_s; } break;
+            case 5: if (now.value(some) == "d") { locked = root + some; QFile::setPermissions(locked, QFile::ReadOwner | QFile::ExeOwner); log << u"* locks "_s + some; } break;
+            case 6: if (!some.isEmpty()) { ::rename(qPrintable(root + some), qPrintable(root + some + u'~')); log << u"* renames "_s + some; } break;
+            default: break;
+            }
+            const QSet<QByteArray> had = contents();
+            const int what = rnd.bounded(10);
+            if (what < 3) {
+                log << command(ops, root, tree(root), rnd);
+            } else {
+                for (int k = rnd.bounded(4); k >= 0; --k) {
+                    const bool undo = rnd.bounded(100) < 60;
+                    log << (undo ? u"UNDO "_s + ops.undoText() : u"REDO "_s + ops.redoText());
+                    undo ? ops.undo() : ops.redo();
+                }
+            }
+            const bool ended = settled(ops);
+            if (!locked.isEmpty()) QFile::setPermissions(locked, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+            QVERIFY2(ended, qPrintable(log.join(u'\n')));
+            QSet<QByteArray> lost = had;
+            lost.subtract(contents());
+            QVERIFY2(lost.isEmpty(), qPrintable(log.join(u'\n') + u"\nLOST "_s + QString::fromUtf8(QByteArrayList(lost.begin(), lost.end()).join(' '))));
+        }
+    }
+
     void menuExport()
     {
         QCOMPARE(MenuExport::chord(QStringLiteral("\u21E7\u2318N")), (QStringList{QStringLiteral("Control"), QStringLiteral("Shift"), QStringLiteral("N")}));
