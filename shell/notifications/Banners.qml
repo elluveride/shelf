@@ -108,7 +108,7 @@ Window {
                 onYChanged: Qt.callLater(win.syncBlur)
                 onBannerChanged: {
                     if (banner) { out.stop(); back.stop(); swiped = 0; gone = false; arrive.restart() }
-                    else { arrive.stop(); if (!gone) out.restart() }   // swiped away: it is off screen already
+                    else { arrive.stop(); soft = 0; if (!gone) out.restart() }   // swiped away: it is off screen already
                 }
 
                 // Swipe to the right (macOS): dragged with the mouse, or two fingers on a touchpad. The banner follows
@@ -167,7 +167,11 @@ Window {
                 // the fingers lifted (Wayland's end-of-scroll event carries no distance and doesn't get here)
                 Timer { id: wheelEnd; interval: 90; onTriggered: b.letGo() }
                 Component.onCompleted: if (banner) arrive.restart()
-                MotionAnimation { id: arrive; target: b; property: "p"; to: 1; role: "panel" }
+                ParallelAnimation {
+                    id: arrive
+                    MotionAnimation { target: b; property: "p"; to: 1; role: "bannerSlide"; curve: "bannerSlide" }
+                    MotionAnimation { target: b; property: "soft"; from: Tokens.reduceMotion ? 0 : 1; to: 0; role: "bannerSharpen"; curve: "easeOut" }
+                }
                 MotionAnimation {
                     id: out; target: b; property: "p"; to: 0; role: "appear"; curve: "easeIn"
                     onRunningChanged: if (running !== b.counted) { b.counted = running; win.leaving += running ? 1 : -1 }

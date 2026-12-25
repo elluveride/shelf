@@ -161,6 +161,8 @@ def measure(name, act, undo, box, seconds, back_seconds=None, turn_at=None):
               f"  ({len(pts) / len(marks):.0f} frames)", flush=True)
         sheet(f"{name}-{way}", list_[0][2])
     if turn_at:
+        # what the animation itself does between two samples, taken from its plain runs, is no jump
+        steepest = max([(y1 - y0) / (x1 - x0) for way in runs for m in results.get(f"{name}-{way}", {}).get("runs", []) for (x0, y0), (x1, y1) in zip(m, m[1:]) if x1 - x0 > 4] + [0.001])
         a, b, _ = runs["open"][0]
         va, d = small(a), small(b) - small(a)
         n = max(float(d @ d), 1)
@@ -168,7 +170,7 @@ def measure(name, act, undo, box, seconds, back_seconds=None, turn_at=None):
         for _ in range(REPS):
             frames = record(act, box, turn_at + back_seconds, undo, turn_at)
             p = [(t * 1000, float((small(f) - va) @ d) / n) for t, f in frames]
-            worst = max(worst, max((abs(y1 - y0) - 3.2 * (x1 - x0) / (1000 * back_seconds), x0) for (x0, y0), (x1, y1) in zip(p, p[1:])))
+            worst = max(worst, max((abs(y1 - y0) - steepest * (x1 - x0), x0) for (x0, y0), (x1, y1) in zip(p, p[1:])))
             time.sleep(0.5)
         left = float(np.abs(grab(box).astype(int) - a.astype(int)).mean())
         results[f"{name}!"] = dict(step=worst[0], at=worst[1], top=max(y for _, y in p), left=left, points=[(round(t, 1), round(y, 4)) for t, y in p])

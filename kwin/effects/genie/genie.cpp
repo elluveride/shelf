@@ -16,7 +16,6 @@ namespace KWin
 // Two outputs repaint the same flight on their own clocks: time only ever moves forward.
 void ShelfGenieEffect::Animation::advance(std::chrono::nanoseconds presentation)
 {
-    lastPainted = std::chrono::steady_clock::now();
     if (last && presentation <= *last)
         return;
     if (last && duration.count() > 0)
@@ -81,6 +80,9 @@ void ShelfGenieEffect::start(EffectWindow *w, bool minimize)
     if (auto it = m_animations.find(w); it != m_animations.end()) {
         // Turn around where it is, back along the same funnel. (Before its first frame that is the very start, so a
         // minimise undone at once shows nothing instead of jumping into the Dock and coming back out.)
+        // Up to this moment it still went the old way: without this the time since the last frame, often several frames
+        // because the change of state itself keeps KWin busy, counted as time in the new direction and the window jumped.
+        it->advance(std::chrono::steady_clock::now().time_since_epoch());
         it->direction = minimize ? 1 : -1;
     } else {
         Animation &a = m_animations[w];
@@ -145,6 +147,7 @@ void ShelfGenieEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowP
     auto it = m_animations.find(w);
     if (it != m_animations.end()) {
         it->advance(view->nextPresentationTimestamp());
+        it->lastPainted = std::chrono::steady_clock::now();
         data.setTransformed();
     }
     effects->prePaintWindow(view, w, data);

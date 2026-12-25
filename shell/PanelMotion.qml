@@ -13,17 +13,20 @@ QtObject {
     property var window                     // the QQuickWindow (layer surface) holding the glass
     property Item target                    // the item that fades and zooms (gets opacity + transform)
     property bool open: false
-    property string inRole: "appear"        // MotionAnimation roles (Tokens.motionDuration)
-    property string outRole: "dismiss"
-    property string fadeCurve: "easeOut"    // curves of the ways in and out (a role that is a spring has a curve of its name)
-    property string zoomCurve: "spring"
-    property string outCurve: "easeOut"
+    property string inRole: popover ? "popoverFade" : "appear"        // MotionAnimation roles (Tokens.motionDuration)
+    property string zoomRole: popover ? "popoverGrow" : inRole
+    property string outRole: popover ? "popoverOut" : "dismiss"
+    property string fadeCurve: popover ? "easeInOut" : "easeOut"    // curves of the ways in and out (a role that is a spring has a curve of its name)
+    property string zoomCurve: popover ? "popoverGrow" : "spring"
+    property string outCurve: popover ? "ballisticDown" : "easeOut"
     // Centre panels (Spotlight, Jarvis, Apps, voice pill, Write with Jarvis; motion.$center): they appear slightly too
     // large and settle down to size, and blur away in place. Bind the content's SoftBlur to `soft`.
     property bool center: false
     property real soft: 0                   // 0 = sharp .. 1 = blurred
-    property real scaleFrom: center ? Tokens.centerScaleFrom : Tokens.appearScaleFrom   // 1: fade only (menus)
-    property real scaleOut: 1               // zoom at the end of the close (1: fade only)
+    // A popover grows out of the tip of its tail and shrinks back towards it (motion.$popover). `origin` = the tip.
+    property bool popover: false
+    property real scaleFrom: center ? Tokens.centerScaleFrom : popover ? Tokens.popoverScaleFrom : Tokens.appearScaleFrom   // 1: fade only (menus)
+    property real scaleOut: popover ? Tokens.popoverScaleOut : 1   // zoom at the end of the close (1: fade only)
     property point origin: Qt.point(-1, -1) // zoom centre in target coordinates; negative = target centre
     property bool glass: true               // push the motion to shelf-glass
     // While it fades out the surface is still mapped: let clicks and keys through to whatever is below (a click on
@@ -65,12 +68,12 @@ QtObject {
 
     property ParallelAnimation openAnim: ParallelAnimation {
         MotionAnimation { target: m; property: "opacity"; to: 1; role: m.center ? "centerFade" : m.inRole; curve: m.center ? "easeOut" : m.fadeCurve }
-        MotionAnimation { target: m; property: "zoom"; to: 1; role: m.center ? "centerIn" : m.inRole; curve: m.center ? "ballisticUp" : m.zoomCurve }
+        MotionAnimation { target: m; property: "zoom"; to: 1; role: m.center ? "centerIn" : m.zoomRole; curve: m.center ? "ballisticUp" : m.zoomCurve }
         MotionAnimation { target: m; property: "soft"; to: 0; role: "centerFade"; curve: "easeOut" }
     }
     property ParallelAnimation closeAnim: ParallelAnimation {
         MotionAnimation { target: m; property: "opacity"; to: 0; role: m.center ? "centerOut" : m.outRole; curve: m.center ? "ballisticUp" : m.outCurve }
-        MotionAnimation { target: m; property: "zoom"; to: m.scaleOut; role: m.center ? "centerOut" : m.outRole; curve: "easeOut" }
+        MotionAnimation { target: m; property: "zoom"; to: m.scaleOut; role: m.center ? "centerOut" : m.outRole; curve: m.popover ? m.outCurve : "easeOut" }
         MotionAnimation { target: m; property: "soft"; to: m.center && !Tokens.reduceMotion ? 1 : 0; role: "centerOut"; curve: "easeOut" }
     }
 

@@ -196,7 +196,7 @@ QtObject {
     property Banners banners: Banners { screen: shell.mainScreen }
     property NotificationCenter notificationCenter: NotificationCenter { screen: shell.popupScreen; wallpaper: shell.wallpaper }
     property OnDemand widgetGallery: OnDemand { wanted: WidgetsModel.editing; WidgetGallery { screen: shell.mainScreen } }
-    property OnDemand widgetEditor: OnDemand { wanted: WidgetsModel.configuring >= 0; WidgetEditor { screen: shell.mainScreen } }
+    property OnDemand widgetEditor: OnDemand { id: weditorHost; wanted: WidgetsModel.configuring >= 0; WidgetEditor { live: weditorHost.live; screen: shell.mainScreen } }
     property Hud hud: Hud { screen: shell.mainScreen; menuBars: shell.menuBars }
     property Switcher switcher: Switcher { screen: shell.mainScreen }
     property OnDemand appsView: OnDemand {

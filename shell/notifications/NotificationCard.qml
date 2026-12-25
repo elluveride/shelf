@@ -50,6 +50,7 @@ Item {
     }
     // the text/icons only (a card gathering into a stack keeps its glass at the stack edge's tint)
     property real contentOpacity: 1
+    property real soft: 0   // 1..0: a banner's content sharpens while it slides in (motion.springs.$bannerSlide)
     // Settings > Notifications: "Show previews: Never" (or off for this app) shows only the app and "Notification"
     readonly property bool showPreview: preview && ShellSettings.notificationPreviews !== "never"
     readonly property bool isTile: true      // glass rect for the tiled surface
@@ -79,7 +80,10 @@ Item {
     Row {
         id: content
         x: 12; y: 12
-        opacity: card.contentOpacity
+        opacity: card.contentOpacity * (1 - card.soft)
+        layer.enabled: card.soft > 0
+        layer.mipmap: true
+        layer.effect: SoftBlur { radius: card.soft * Tokens.centerPanelBlurRadius }
         width: parent.width - 24
         spacing: 10
         AppIcon {

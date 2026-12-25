@@ -5,6 +5,7 @@
 #include <QDBusInterface>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDBusReply>
 #include <QDBusUnixFileDescriptor>
 #include <QDir>
 #include <QDirIterator>
@@ -63,7 +64,7 @@ QStringList Overlay::folders()
 {
     if (const QString f = qEnvironmentVariable("SHELF_STILLS"); !f.isEmpty())
         return f.split(u':', Qt::SkipEmptyParts);
-    for (const QString &f : {QStringLiteral(SHELF_STILLS), QDir::homePath() + u"/shelf/design/reference-pack/web"_s})
+    for (const QString &f : QStringList{QStringLiteral(SHELF_STILLS), QDir::homePath() + u"/shelf/design/reference-pack/web"_s})
         if (QFileInfo(f).isDir())
             return {f};
     return {};
