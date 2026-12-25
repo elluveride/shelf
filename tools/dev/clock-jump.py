@@ -101,18 +101,18 @@ ui.shell("ToggleNotificationCenter")
 time.sleep(1)
 ui.capture("clock-5-back-nc")
 ui.shell("CloseAll")
-from PIL import Image  # noqa: E402
+from PIL import Image, ImageChops  # noqa: E402
 
 
-def banner(name):
-    """is there a banner at the top right? (its text and edges against the plain wallpaper)"""
+def corner(name):
     im = Image.open(OUT / f"{name}.png").convert("L")
-    lo, hi = im.crop((im.width - 340, 50, im.width - 20, 95)).getextrema()
-    return hi - lo > 40
+    return im.crop((im.width - 340, 50, im.width - 20, 95))
 
 
-ui.check("the Focus schedule follows: no banner at 20:10", not banner("clock-2-forward"))
-ui.check("and a banner again at 13:10", banner("clock-4-back"))
+# the wallpaper has bright lines there: dark, only a banner's text is brighter than 185; light, compare with the same place before
+ui.check("the Focus schedule follows: no banner at 20:10", corner("clock-2-forward").getextrema()[1] < 185, corner("clock-2-forward").getextrema())
+moved = sum(v > 25 for v in ImageChops.difference(corner("clock-1-before"), corner("clock-4-back")).get_flattened_data())
+ui.check("and a banner again at 13:10", moved > 1000, moved)
 rang = jarvis.communicate(timeout=30)[0].split("\n")[:-1]
 ui.check("Jarvis' 12 s timer rang once, on time", len(rang) == 1 and 11.5 < float(rang[0].split()[1]) < 13.5, rang)
 ui.finish()
