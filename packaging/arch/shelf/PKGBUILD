@@ -249,6 +249,7 @@ package_shelf-screenshot() {
   depends=(shelfkit qt6-declarative qt6-wayland kwindowsystem kwin layer-shell-qt kpipewire)   # kpipewire: screen recording
   _install_component
   _take /usr/bin/shelf-screenshot /usr/share/applications/org.shelf.screenshot.desktop
+  _take /usr/bin/shelf-overlay /usr/share/applications/org.shelf.overlay.desktop   # developer tool, not in any menu
 }
 
 package_shelf-preview() {

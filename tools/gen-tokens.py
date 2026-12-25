@@ -207,6 +207,10 @@ def gen_qml(t: dict, colors: dict) -> str:
           f"    readonly property real rubberbandConstant: {m['rubberbandConstant']}",
           f"    readonly property int popoverDuration: reduceMotion ? {m['reduceMotionCrossfadeMs']} : {m['popoverMs']}",
           f"    readonly property real popoverScaleFrom: reduceMotion ? 1 : {m['popoverScaleFrom']}",
+          f"    readonly property real popoverScaleOut: reduceMotion ? 1 : {m['popoverScaleOut']}",
+          f"    readonly property int popoverFadeDuration: reduceMotion ? {m['reduceMotionCrossfadeMs']} : {m['popoverFadeMs']}",
+          f"    readonly property int popoverOutDuration: {m['popoverOutMs']}",
+          f"    readonly property int bannerSharpenDuration: {m['bannerSharpenMs']}",
           f"    readonly property int windowOpenDuration: reduceMotion ? {m['reduceMotionCrossfadeMs']} : {m['windowOpenMs']}",
           f"    readonly property real ccScaleFrom: reduceMotion ? 1 : {m['ccScaleFrom']}",
           f"    readonly property real alertScaleFrom: reduceMotion ? 1 : {m['alertScaleFrom']}",
@@ -285,7 +289,7 @@ def gen_qml(t: dict, colors: dict) -> str:
           "        case \"shake\": return shakeDuration",
           "        case \"notificationClear\": return notificationClearDuration",
           *[f"        case \"{n}\": return {n}Duration" for n in
-            ["menuDismiss", "switcherIn", "hudIn", "sheetIn", "sheetFade", "sheetScrim", "alertFade", "centerIn", "centerFade", "centerOut", "centerSharpen", "askContent", "askLine", *springs]],
+            ["menuDismiss", "switcherIn", "hudIn", "sheetIn", "sheetFade", "sheetScrim", "alertFade", "popoverFade", "popoverOut", "bannerSharpen", "centerIn", "centerFade", "centerOut", "centerSharpen", "askContent", "askLine", *springs]],
           "        default: return controlDuration",
           "        }",
           "    }",
@@ -366,6 +370,7 @@ def gen_mc_qml(t: dict, colors: dict) -> str:
           f"    readonly property var curveSpring: [{', '.join(str(float(x)) for x in m['curves']['spring'])}, 1, 1]",
           f"    readonly property var curveEaseOut: [{', '.join(str(float(x)) for x in m['curves']['easeOut'])}, 1, 1]",
           f"    readonly property int springSettleMs: {m['springSettleMs']}",
+          f"    readonly property int openSettleMs: {m['missionControlOpenMs']}",
           f"    readonly property int closeSettleMs: {m['missionControlCloseMs']}",
           f"    readonly property int minSettleMs: {m['popoverMs']}"]
     L.append("}")

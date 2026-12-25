@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Shelf Overlay
+Comment=A macOS still over the live desktop (developer tool)
+Exec=shelf-overlay
+Icon=applets-screenshooter
+NoDisplay=true
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2

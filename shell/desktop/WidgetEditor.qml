@@ -16,7 +16,8 @@ Window {
     color: "transparent"
     title: "shelf-weditor"
     visible: false
-    readonly property int uid: WidgetsModel.configuring
+    property bool live: true   // OnDemand: complete and allowed to open
+    property int uid: -1       // the widget being edited; stays while the popover goes
     readonly property var widget: { WidgetsModel.revision; return uid >= 0 ? WidgetsModel.get(uid) : ({}) }
     readonly property string kind: widget.kind || ""
     readonly property real cardW: widget.size ? W.span(W.cols(widget.size), Tokens.widgetsSmall, Tokens.widgetsGap) : 0
@@ -29,16 +30,32 @@ Window {
 
     Component.onCompleted: {
         LayerShell.configure(ed, "shelf-popover-weditor", ["top", "bottom", "left", "right"], -1, "overlay", "ondemand")
-        visible = Qt.binding(() => WidgetsModel.configuring >= 0)
+        visible = Qt.binding(() => motion.shown)
     }
+    PanelMotion {
+        id: motion
+        popover: true
+        window: ed
+        target: panel
+        open: ed.live && WidgetsModel.configuring >= 0
+        keyboard: "ondemand"
+        fromFirstFrame: true
+        // the middle of the widget's edge: that is where it comes from
+        property real tipY: 0
+        property bool fromLeft: true
+        origin: Qt.point(fromLeft ? 0.01 : panel.width, tipY)
+    }
+    Connections { target: WidgetsModel; function onConfiguringChanged() { ed.sync() } }
+    onLiveChanged: sync()
+    function sync() { if (live && WidgetsModel.configuring >= 0 && WidgetsModel.configuring !== uid) uid = WidgetsModel.configuring }
     onVisibleChanged: {
-        if (!visible) { search.text = ""; Weather.search(""); citySearch.text = ""; return }
+        if (!visible) { uid = -1; search.text = ""; Weather.search(""); citySearch.text = ""; return }
+        sync()
         place()
         noteEdit.text = WidgetsModel.config(uid, "text") || ""
         if (kind === "notes") noteEdit.forceActiveFocus()
         else if (kind === "worldclock") citySearch.forceActiveFocus()
         else search.forceActiveFocus()
-        pop.restart()
         Qt.callLater(syncShape)
     }
     onUidChanged: if (visible) { place(); Qt.callLater(syncShape) }
@@ -50,9 +67,11 @@ Window {
             at = Qt.point(Tokens.widgetsMargin + widget.col * (Tokens.widgetsSmall + Tokens.widgetsGap),
                           Tokens.menuBarHeight + Tokens.widgetsTop + widget.row * (Tokens.widgetsSmall + Tokens.widgetsGap))
         const right = at.x + cardW + Tokens.widgetsEditorGap
+        motion.fromLeft = right + panel.width <= width - Tokens.widgetsMargin
         panel.x = right + panel.width <= width - Tokens.widgetsMargin ? right
                 : Math.max(Tokens.widgetsMargin, at.x - Tokens.widgetsEditorGap - panel.width)
         panel.y = Math.max(Tokens.menuBarHeight + Tokens.widgetsTop, Math.min(at.y, height - panel.height - Tokens.widgetsBottomReserve))
+        motion.tipY = Math.max(0.01, Math.min(panel.height, at.y + cardH / 2 - panel.y))
     }
     function syncShape() {
         LayerShell.setBlurRects(ed, [Qt.rect(panel.x, panel.y, panel.width, panel.height)])
@@ -87,13 +106,9 @@ Window {
         id: panel
         width: Tokens.widgetsEditorWidth
         height: Tokens.widgetsEditorHeight
-        scale: 1
-        transformOrigin: Item.Left
-        MotionAnimation { id: pop; target: panel; property: "scale"; from: Tokens.reduceMotion ? 1 : 0.94; to: 1
-                          role: "panel" }
         Keys.onEscapePressed: ed.done()
 
-        Glass { anchors.fill: parent; radius: Tokens.widgetsEditorRadius }
+        Capsule { anchors.fill: parent; radius: Tokens.widgetsEditorRadius }
         MouseArea { anchors.fill: parent }   // swallow clicks on the glass
 
         Text {

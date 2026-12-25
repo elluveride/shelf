@@ -19,7 +19,9 @@ Window {
     readonly property string view: !stack ? "" : side && stack.effectiveView === "fan" ? "grid" : stack.effectiveView
     // the tile's top centre in this surface's coordinates (it covers the whole screen)
     readonly property point anchor: Qt.point(ShellState.stackAnchor.x, ShellState.stackAnchor.y)
-    property real t: 0                               // open progress 0..1
+    property real t: 0                               // open progress 0..1 (fan; list: there or not)
+    property real fade: 0                            // the grid: a popover, it grows out of its tail (motion.$popover)
+    property real zoom: Tokens.popoverScaleFrom
     width: screen ? screen.width : 1440
     height: screen ? screen.height : 900
     color: "transparent"
@@ -40,27 +42,35 @@ Window {
         closeAnim.stop()
         const fresh = stack !== wanted
         stack = wanted
-        if (fresh) { t = 0; stack.reload() }
+        if (fresh || fade <= 0) zoom = Tokens.popoverScaleFrom
+        if (fresh) { t = 0; fade = 0; stack.reload() }
         openAnim.restart()
         keys.forceActiveFocus()
         Qt.callLater(syncBlur)
     }
-    // macOS: Fan/Grid/List rise out of the tile with the spring and sink back quickly when closed
-    MotionAnimation { id: openAnim; target: pop; property: "t"; from: Tokens.reduceMotion ? 1 : pop.t; to: 1; role: "panel" }
-    MotionAnimation {
-        id: closeAnim; target: pop; property: "t"; to: 0; role: "dismiss"; curve: "easeOut"
+    // The fan rises out of the tile with the spring and sinks back quickly; the grid is a popover, the list a menu
+    readonly property bool menuLike: view === "list"
+    ParallelAnimation {
+        id: openAnim
+        MotionAnimation { target: pop; property: "t"; from: Tokens.reduceMotion ? 1 : pop.t; to: 1; role: pop.menuLike ? "menuIn" : "panel" }
+        MotionAnimation { target: pop; property: "fade"; to: 1; role: "popoverFade"; curve: "easeInOut" }
+        MotionAnimation { target: pop; property: "zoom"; to: 1; role: "popoverGrow"; curve: "popoverGrow" }
+    }
+    ParallelAnimation {
+        id: closeAnim
+        MotionAnimation { target: pop; property: "t"; to: 0; role: pop.menuLike ? "menuDismiss" : pop.view === "grid" ? "popoverOut" : "dismiss"; curve: "easeOut" }
+        MotionAnimation { target: pop; property: "fade"; to: 0; role: "popoverOut"; curve: "ballisticDown" }
+        MotionAnimation { target: pop; property: "zoom"; to: Tokens.popoverScaleOut; role: "popoverOut"; curve: "ballisticDown" }
         onFinished: if (!pop.wanted) pop.stack = null
     }
-    Connections { target: LayerShell; function onPopupsMoving() { if (!pop.wanted) { closeAnim.stop(); pop.t = 0; pop.stack = null } } }
+    Connections { target: LayerShell; function onPopupsMoving() { if (!pop.wanted) { closeAnim.stop(); pop.t = 0; pop.fade = 0; pop.stack = null } } }
     // the Grid/List glass (compositor-side) fades and zooms with its panel
     onTChanged: Qt.callLater(pushGlass)
+    onFadeChanged: Qt.callLater(pushGlass)
+    onZoomChanged: Qt.callLater(pushGlass)
     function pushGlass() {
-        const p = view === "grid" ? grid : view === "list" ? list : null
-        if (!p) return
-        // the zoom origin (grid transformOrigin): bottom centre over a bottom Dock, the Dock-side edge otherwise
-        const o = !side ? p.mapToItem(null, p.width / 2, p.height)
-                        : p.mapToItem(null, dockEdge === "left" ? 0 : p.width, p.height / 2)
-        LayerShell.setGlassMotion(pop, t, p.scale, o.x, o.y)
+        if (view === "grid") LayerShell.setGlassMotion(pop, fade, zoom, grid.x + grid.tip.x, grid.y + grid.tip.y, true)
+        else if (view === "list") LayerShell.setGlassMotion(pop, t, 1)
     }
     onViewChanged: Qt.callLater(syncBlur)
 
@@ -173,11 +183,13 @@ Window {
         readonly property real bottomY: pop.anchor.y - Tokens.dockPadding - Tokens.stackGapAboveDock
         width: cols * cell + 24
         height: Math.min((pop.side ? pop.height : bottomY) - Tokens.menuBarHeight - 16, 40 + Math.min(rows, Tokens.stackGridMaxRows) * cell + 12)
-        x: pop.panelX(width) + (pop.side ? (pop.dockEdge === "left" ? -1 : 1) * (1 - pop.t) * 12 : 0)
-        y: pop.side ? pop.panelY(height) : bottomY - height + (1 - pop.t) * 12
-        opacity: pop.t
-        scale: 0.96 + 0.04 * pop.t
-        transformOrigin: pop.side ? (pop.dockEdge === "left" ? Item.Left : Item.Right) : Item.Bottom
+        x: pop.panelX(width)
+        y: pop.side ? pop.panelY(height) : bottomY - height
+        opacity: pop.fade
+        // the tip of the tail (beside a side Dock, which has none: the edge next to the tile)
+        readonly property point tip: pop.side ? Qt.point(pop.dockEdge === "left" ? 0 : width, Math.max(0, Math.min(height, pop.anchor.y - y)))
+                                              : Qt.point(gtail.tipX, height + Tokens.stackTailHeight)
+        transform: Scale { origin.x: grid.tip.x; origin.y: grid.tip.y; xScale: pop.zoom; yScale: pop.zoom }
         onXChanged: Qt.callLater(pop.syncBlur)
         onYChanged: Qt.callLater(pop.syncBlur)
         onHeightChanged: Qt.callLater(pop.syncBlur)

@@ -28,6 +28,8 @@ Window {
         { kind: "category", name: "Actions", symbol: "square.stack.3d.up", key: "⌘3", cat: "actions" },
         { kind: "category", name: "Clipboard", symbol: "doc.on.clipboard", key: "⌘4", cat: "clipboard" }]
     property var dock: null   // the Dock of the same display
+    // The lowest line the panels may reach: this surface lies over the Dock's layer, so what the Dock takes has to be left out.
+    readonly property real floor: height - (dock && dock.edge === "bottom" ? dock.zone : 0) - Tokens.spotlightPreviewScreenMargin
     property string category: ""
     property int current: 0
     // The selected file's preview, beside the results. Space opens it once the arrow keys have chosen a row (before that a
@@ -261,8 +263,10 @@ Window {
     SearchPill {
         id: pill
         x: Math.round((sp.width - width) / 2)
-        // centred: pill top at topFraction of the screen height, the panel grows downward from it
-        y: Math.round(sp.height * Tokens.spotlightTopFraction)
+        // centred: pill top at topFraction of the screen height, the panel grows downward from it. On a very low screen
+        // higher up, so that a few rows have room above the Dock.
+        y: Math.round(Math.max(Tokens.menuBarHeight + Tokens.spotlightPanelGap,
+                               Math.min(sp.height * Tokens.spotlightTopFraction, sp.floor - Tokens.spotlightPanelMinRoom - Tokens.spotlightPanelGap - height)))
         token: { const m = { apps: "Applications", files: "Files", actions: "Actions", clipboard: "Clipboard" }; return m[sp.category] || "" }
         trailing: "mic"
         visible: !card.visible
@@ -359,7 +363,7 @@ Window {
         mode: sp.askMode
         animated: motion.settled
         extraSoft: motion.soft
-        maxCardHeight: sp.height - y - Tokens.jarvisCardBottomGap
+        maxCardHeight: Math.min(sp.height - Tokens.jarvisCardBottomGap, sp.floor) - y
         onKeyPressed: (e) => sp.askKey(e, field)
         onWidthChanged: sp.syncBlurLater()
         onHeightChanged: sp.syncBlurLater()
@@ -377,10 +381,9 @@ Window {
         z: -1
         // inside what the Dock leaves free (it lies over the Dock's layer); on a very low screen it begins higher up
         readonly property real roomX: sp.width - x - (sp.dock && sp.dock.edge === "right" ? sp.dock.zone : 0) - Tokens.spotlightPreviewScreenMargin
-        readonly property real floor: sp.height - (sp.dock && sp.dock.edge === "bottom" ? sp.dock.zone : 0) - Tokens.spotlightPreviewScreenMargin
-        room: Math.max(Tokens.spotlightPreviewMinHeight, floor - panel.y)
+        room: Math.max(Tokens.spotlightPreviewMinHeight, sp.floor - panel.y)
         x: panel.x + panel.width + Tokens.spotlightPanelGap
-        y: Math.round(Math.min(panel.y, floor - room))
+        y: Math.round(Math.min(panel.y, sp.floor - room))
         width: Math.round(Math.max(Tokens.spotlightPreviewMinWidth, Math.min(Tokens.spotlightPreviewWidth, roomX)))
         row: sp.previewOpen && panel.wanted ? sp.currentFile : null
         mapped: motion.shown
@@ -408,7 +411,7 @@ Window {
         fullHeight: {
             let h = rowsTop + Tokens.spotlightPanelPadding + rowGap * Math.max(0, sp.shownResults.length - 1)
             for (const r of sp.shownResults) h += r.kind === "category" ? Tokens.spotlightScopeRowHeight : Tokens.spotlightRowHeight
-            return Math.min(Tokens.spotlightPanelMaxHeight, h)
+            return Math.min(Tokens.spotlightPanelMaxHeight, sp.floor - panel.y, h)
         }
         MouseArea { anchors.fill: parent }
 

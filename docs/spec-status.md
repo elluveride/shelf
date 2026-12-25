@@ -74,8 +74,8 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 |---|---|---|---|
 | Position, magnification, sections, recents, stacks, Trash, auto-hide | done | shell/dock/Dock.qml, shell/tests/tst_docklayout.cpp | |
 | Curves and durations measured on composited frames at 200 Hz | done | tools/dev/motion-check.py: menus, Control Center, Notification Center, stacks, HUD, banners, bounce, Genie, Mission Control, Exposé, magnification, also turned round halfway | Spotlight, Jarvis panel and Apps view are measured separately; most durations are estimates, Apple publishes none |
-| Menus, Control Center, Notification Center, HUD, windows, sheets and bounce move like macOS 27 | partial | measured from recordings: design/reference-pack/web/27/SPEC-desktop-motion.md; windows: kwin/effects/windowmotion; Shelf's side tools/dev/motion-check.py | no usable recording: banners, Notification Center closing, Mission Control opening, Cmd+Tab, stacks, magnification, zoom, full screen, Dock hiding, tile expansion |
-| Menus, Control Center, banners, Dock and window shadows are shaded like macOS 27 | done (light), menus also dark | tools/dev/desktop-shading.py: mean difference 1 to 4 of 255 levels, shadow below a window within 0.4 % | no usable dark still of Control Center, banner or Dock; Settings' sidebar lets the desktop through at its edge as measured in light (`settings.sidebarThrough`), the dark amount is an estimate |
+| Menus, Control Center, Notification Center, HUD, windows, sheets and bounce move like macOS 27 | partial | measured from recordings: design/reference-pack/web/27/SPEC-desktop-motion.md; windows: kwin/effects/windowmotion; Shelf's side tools/dev/motion-check.py | no usable recording: banners going away, Notification Center closing, expanding a Control Center tile, Cmd+Tab, stacks, magnification, hiding the menu bar, zoom, full screen |
+| Menus, Control Center, banners, Dock and window shadows are shaded like macOS 27 | done (light), menus and Dock also dark | tools/dev/desktop-shading.py: mean difference 1 to 4 of 255 levels, shadow below a window within 0.4 % | no usable dark still of Control Center or banner; Settings' sidebar lets the desktop through at its edge as measured in light (`settings.sidebarThrough`), the dark amount is an estimate |
 | Launch / attention bounce, minimized tiles | done | shell/dock/DockItem.qml:101 | gg-motion5 |
 | Context menu | done | Option: Hide Others and Force Quit; tools/dev/menu-keys.py | |
 | Drop a file on an app or on the Trash | done | shell/dock/DockExtras.qml; desktop to Trash dragged in the harness; Exec handling in shell/tests/tst_apps.cpp | drop on an app: only its command line is tested |
@@ -107,7 +107,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Ranking by usage | done | shell/tests/tst_apps.cpp |  |
 | Cmd+C copies, Cmd+Up/Down jumps sections | done | shell/spotlight/Spotlight.qml; keys pressed as keyd sends them: tools/dev/shell-keys-e2e.py | without keyd, KWin keeps Meta+Up/Down for tiling |
 | Mic button starts dictation | partial | shell/spotlight/SearchPill.qml | wired, not tried with a microphone |
-| File preview beside the results (Space, Cmd+Y) | done | shell/spotlight/FilePreviewPane.qml, shell/tests/tst_filepreview.cpp (read on its own thread; only the last answer is shown), tools/dev/apps-round-e2e.py; stays above the Dock at 1440x900, 1280x720 and 1024x600 | at 1024x600 the result list itself still lies over the Dock |
+| File preview beside the results (Space, Cmd+Y) | done | shell/spotlight/FilePreviewPane.qml, shell/tests/tst_filepreview.cpp (read on its own thread; only the last answer is shown), tools/dev/apps-round-e2e.py; stays above the Dock at 1440x900, 1280x720 and 1024x600 |  |
 | Definition card | missing | | the Arch repos have dictionary readers (dictd, sdcv) but no dictionary |
 
 ## 5.5 Control Center
@@ -215,7 +215,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | User switching | missing | no "Switch User" anywhere; a second user can only log in after logging out | |
 | shelf-firstrun writes settings | dropped | only reports; the Setup Assistant asks instead | |
 | Shell idle RAM 250 MB | partial | Like the owner's desk (tools/dev/shell-perf.sh, PERF_REAL=1): a few minutes after login 365 -> 282 MB RSS, after a rest 354 -> 290 (his r355 measured live: 370 and 358) | Not yet measured live with this build. See "Shell memory" |
-| Overlay compare tool (50% over the live surface) | partial | tools/dev/compare.py compares images side by side | |
+| Overlay compare tool (50% over the live surface) | done | tools/overlay (`shelf-overlay STILL`): opacity, nudge by device pixel, scale, difference with amplification and a figure, blink; takes neither pointer nor keyboard (its panel only with Keys on), stays above Shelf's panels; tst_overlay. Side by side: tools/dev/compare.py | difference mode needs KWin's screenshot permission (its installed .desktop file), else it shows live grey |
 
 ## What is left, most valuable first
 

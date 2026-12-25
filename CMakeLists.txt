@@ -88,6 +88,7 @@ add_subdirectory(keyd)
 add_subdirectory(session)
 add_subdirectory(themes)
 add_subdirectory(tools)
+add_subdirectory(tools/overlay)
 
 enable_testing()
 find_program(QMLTESTRUNNER_EXECUTABLE NAMES qmltestrunner qmltestrunner6 PATHS /usr/lib/qt6/bin)
