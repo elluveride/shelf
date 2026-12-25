@@ -107,8 +107,13 @@ private:
         return out.join(u'\n');
     }
     static QString trashDir() { return qEnvironmentVariable("XDG_DATA_HOME") + u"/Trash"_s; }
-    static void clearTrash()   // the two folders stay: the running trash worker needs them
+    // The two folders stay: the running trash worker needs them. Nothing may stay behind in them without its .trashinfo (a folder
+    // that can't be written to): KIO overwrites what it doesn't know there.
+    static void clearTrash()
     {
+        const Tree all = tree(trashDir() + u"/files"_s);
+        for (auto it = all.begin(); it != all.end(); ++it)
+            if (it.value() == "d") QFile::setPermissions(trashDir() + u"/files"_s + it.key(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
         for (const QString &d : QStringList{trashDir() + u"/files"_s, trashDir() + u"/info"_s})
             for (const QFileInfo &fi : QDir(d).entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot))
                 fi.isDir() && !fi.isSymLink() ? QDir(fi.filePath()).removeRecursively() : QFile::remove(fi.filePath());
@@ -1377,6 +1382,74 @@ private Q_SLOTS:
         QVERIFY(waitFor([&] { return ops.busy() == 0 && ops.redoText().isEmpty(); }, 15000));
     }
     // ---- Undo and Redo against snapshots of the folder
+    // Items of one name from different folders, "Replace" each time: KIO asked once and let the second overwrite the first for good
+    void sameNameTwice()
+    {
+        for (const int modifiers : {0, int(Qt::AltModifier)}) {
+            clearTrash();
+            QTemporaryDir dir;
+            const QString root = QFileInfo(dir.path()).canonicalFilePath();
+            const auto url = [&](const QString &n) { return QUrl::fromLocalFile(root + u'/' + n).toString(); };
+            const auto write = [&](const QString &n, const QByteArray &data) {
+                QDir().mkpath(QFileInfo(root + u'/' + n).absolutePath());
+                QFile f(root + u'/' + n);
+                QVERIFY(f.open(QIODevice::WriteOnly));
+                f.write(data);
+            };
+            const auto contents = [&] {
+                QSet<QByteArray> all;
+                for (const QString &d : QStringList{root, trashDir() + u"/files"_s})
+                    for (const QByteArray &v : tree(d))
+                        if (v.startsWith('f')) all.insert(v);
+                return all;
+            };
+            for (const QString &d : {u"1"_s, u"2"_s, u"3"_s}) {
+                write(d + u"/n"_s, "n" + d.toUtf8());
+                write(d + u"/n2"_s, "n2" + d.toUtf8());     // its path begins like the other's
+                write(d + u"/m/x"_s, "x" + d.toUtf8());     // and folders that are merged
+                write(d + u"/m/only"_s + d, "only" + d.toUtf8());
+            }
+            write(u"into/n"_s, "old"); write(u"into/n2"_s, "old2"); write(u"into/m/x"_s, "oldx");
+            const Tree before = tree(root);
+            const QSet<QByteArray> had = contents();
+            FileOps ops;
+            int asked = 0;
+            connect(&ops, &FileOps::askUser, this, [&](const QVariantMap &q) {
+                ++asked;
+                QTimer::singleShot(0, &ops, [&ops, q] { ops.answer(q.value(u"id"_s).toInt(), u"replace"_s, true); });
+            });
+            QStringList all;
+            for (const QString &n : {u"n"_s, u"n2"_s, u"m"_s})
+                for (const QString &d : {u"1"_s, u"2"_s, u"3"_s}) all << url(d + u'/' + n);
+            const auto whole = [&](const char *when) {
+                QSet<QByteArray> lost = had;
+                lost.subtract(contents());
+                if (!lost.isEmpty()) qWarning("%s: lost %s", when, QByteArrayList(lost.begin(), lost.end()).join(' ').constData());
+                return lost.isEmpty();
+            };
+            ops.drop(all, url(u"into"_s), modifiers);
+            QVERIFY(settled(ops));
+            QVERIFY(whole("drop"));
+            QCOMPARE(asked, 1);   // Apply to All
+            QCOMPARE(tree(root + u"/into"_s).value(u"/n"_s), QByteArray("fn3"));
+            ops.undo();
+            QVERIFY(settled(ops));
+            QVERIFY(whole("undo"));
+            QVERIFY2(tree(root) == before, qPrintable(difference(before, tree(root))));
+            if (modifiers) {
+                ops.copy(all);
+                ops.paste(url(u"into"_s), {}, true);   // Move Item Here
+            } else {
+                ops.newFolderWith(all, QUrl::fromLocalFile(root).toString());
+            }
+            QVERIFY(settled(ops));
+            QVERIFY(whole("second"));
+            ops.undo();
+            QVERIFY(settled(ops));
+            QVERIFY2(tree(root) == before, qPrintable(difference(before, tree(root))));
+        }
+    }
+
     void undoRedoCorners()
     {
         clearTrash();

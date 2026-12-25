@@ -216,6 +216,9 @@ private:
     // records the top-level (from, to) pairs a copy/move/trash job reports into `op`; pushed once all its jobs end
     void record(KIO::CopyJob *job, const std::shared_ptr<UndoOp> &op);
     void push(const std::shared_ptr<UndoOp> &op);
+    KJob *transfer(const QList<QUrl> &items, const QUrl &dest, bool move, const std::shared_ptr<UndoOp> &op, const QString &what, const QString &url,
+                   const std::function<void(KJob *)> &ended = {});
+    void remember(KJob *job, const QString &kind, const QString &choice);   // "Apply to All"
     bool archiveUtility(const QStringList &args, const QString &what, const QString &undo);
     QString m_archiveTool;   // null = the installed one
     // a running job's items in the Trash, and the source folders it merges into existing ones

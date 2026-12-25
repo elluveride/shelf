@@ -321,12 +321,16 @@ void FileOps::answer(int id, const QString &choice, bool applyToAll)
     if (!p.reply)
         return;
     if (applyToAll && p.job && choice != u"stop" && choice != u"cancel") {
-        KJob *job = p.job.data();
-        if (!m_applyAll.contains(job))
-            connect(job, &QObject::destroyed, this, [this, job] { m_applyAll.remove(job); });
-        m_applyAll[job].insert(p.kind, choice);
+        remember(p.job.data(), p.kind, choice);
     }
     p.reply(choice, applyToAll);
+}
+
+void FileOps::remember(KJob *job, const QString &kind, const QString &choice)
+{
+    if (!m_applyAll.contains(job))
+        connect(job, &QObject::destroyed, this, [this, job] { m_applyAll.remove(job); });
+    m_applyAll[job].insert(kind, choice);
 }
 
 void FileOps::noApplication(const QString &name)
@@ -545,12 +549,10 @@ QString FileOps::newFolderWith(const QStringList &urls, const QString &dir)
     for (const QString &s : urls)
         list.append(QUrl(s));
     const QUrl dest = QUrl::fromLocalFile(path);
-    auto *job = KIO::move(list, dest, KIO::HideProgressInfo);
-    auto op = newOp(UndoOp::Move, QStringLiteral("Undo New Folder with Selection"), 1);
+    auto op = newOp(UndoOp::Move, QStringLiteral("Undo New Folder with Selection"), 0);
     op->made = {path};
-    record(job, op);
-    connect(job, &KJob::result, this, [path](KJob *j) { if (j->error()) QDir().rmdir(path); });   // only if nothing got there
-    track(job, QStringLiteral("folderwith"), dest.toString());
+    transfer(list, dest, true, op, QStringLiteral("folderwith"), dest.toString(),
+             [path](KJob *j) { if (j->error()) QDir().rmdir(path); });   // only if nothing got there
     return dest.toString();
 }
 
@@ -685,15 +687,42 @@ void FileOps::paste(const QString &dir, const QStringList &existingNames, bool m
     if (!elsewhere.isEmpty()) {
         // a name already in the folder: KIO asks through src/jobui.cpp (An item named ... already exists,
         // Keep Both / Stop / Replace)
-        KIO::CopyJob *job = move ? KIO::move(elsewhere, d, KIO::HideProgressInfo) : KIO::copy(elsewhere, d, KIO::HideProgressInfo);
-        ++op->pending;
-        record(job, op);
         QUrl first = d;
         first.setPath(first.path() + u'/' + elsewhere.constFirst().fileName());
-        track(job, move ? QStringLiteral("move") : QStringLiteral("copy"), first.toString());
+        transfer(elsewhere, d, move, op, move ? QStringLiteral("move") : QStringLiteral("copy"), first.toString());
     }
 }
 
+
+// Copies or moves into `dest`. KIO remembers by its new path what was to be replaced and asks no second time: of two items
+// of one name (search results from different folders) the second went over the first, which had only just been moved there,
+// and that one was gone. So no job gets a name twice: the next one starts when the one before it is done.
+KJob *FileOps::transfer(const QList<QUrl> &items, const QUrl &dest, bool move, const std::shared_ptr<UndoOp> &op, const QString &what, const QString &url,
+                       const std::function<void(KJob *)> &ended)
+{
+    QList<QUrl> now, later;
+    QSet<QString> names;
+    for (const QUrl &u : items) {
+        const QString name = u.adjusted(QUrl::StripTrailingSlash).fileName().toCaseFolded();   // some disks take "A" for "a"
+        (names.contains(name) ? later : now).append(u);
+        names.insert(name);
+    }
+    KIO::CopyJob *job = move ? KIO::move(now, dest, KIO::HideProgressInfo) : KIO::copy(now, dest, KIO::HideProgressInfo);
+    ++op->pending;
+    connect(job, &KJob::result, this, [=, this](KJob *j) {   // before record() and track() are told: it is one command
+        if (!later.isEmpty() && !j->error()) {
+            const auto choices = m_applyAll.value(j);   // "Apply to All" was meant for all of them
+            KJob *next = transfer(later, dest, move, op, what, url, ended);
+            for (auto it = choices.cbegin(); it != choices.cend(); ++it)
+                remember(next, it.key(), it.value());
+        }
+        if (ended)
+            ended(j);
+    });
+    record(job, op);
+    track(job, what, url);
+    return job;
+}
 
 bool FileOps::dropMoves(const QUrl &src, const QUrl &destDir, int modifiers)
 {
@@ -770,14 +799,10 @@ void FileOps::drop(const QStringList &urls, const QString &dir, int modifiers)
         return;
     }
     if (!moves.isEmpty()) {
-        KIO::CopyJob *job = KIO::move(moves, d, KIO::HideProgressInfo);
-        record(job, newOp(UndoOp::Move, QStringLiteral("Undo Move"), 1));
-        track(job, QStringLiteral("move"), dir);
+        transfer(moves, d, true, newOp(UndoOp::Move, QStringLiteral("Undo Move"), 0), QStringLiteral("move"), dir);
     }
     if (!copies.isEmpty()) {
-        KIO::CopyJob *job = KIO::copy(copies, d, KIO::HideProgressInfo);
-        record(job, newOp(UndoOp::Copy, QStringLiteral("Undo Copy"), 1));
-        track(job, QStringLiteral("copy"), dir);
+        transfer(copies, d, false, newOp(UndoOp::Copy, QStringLiteral("Undo Copy"), 0), QStringLiteral("copy"), dir);
     }
 }
 
