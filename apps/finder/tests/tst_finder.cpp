@@ -107,13 +107,18 @@ private:
         return out.join(u'\n');
     }
     static QString trashDir() { return qEnvironmentVariable("XDG_DATA_HOME") + u"/Trash"_s; }
+    static void unlock(const QString &root)   // every folder can be written to again, or nobody can clear the test's files away
+    {
+        for (const QFileInfo &fi : QDir(root).entryInfoList(QDir::Dirs | QDir::Hidden | QDir::NoSymLinks | QDir::NoDotAndDotDot)) {
+            QFile::setPermissions(fi.filePath(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+            unlock(fi.filePath());
+        }
+    }
     // The two folders stay: the running trash worker needs them. Nothing may stay behind in them without its .trashinfo (a folder
     // that can't be written to): KIO overwrites what it doesn't know there.
     static void clearTrash()
     {
-        const Tree all = tree(trashDir() + u"/files"_s);
-        for (auto it = all.begin(); it != all.end(); ++it)
-            if (it.value() == "d") QFile::setPermissions(trashDir() + u"/files"_s + it.key(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        unlock(trashDir() + u"/files"_s);
         for (const QString &d : QStringList{trashDir() + u"/files"_s, trashDir() + u"/info"_s})
             for (const QFileInfo &fi : QDir(d).entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot))
                 fi.isDir() && !fi.isSymLink() ? QDir(fi.filePath()).removeRecursively() : QFile::remove(fi.filePath());
@@ -1713,7 +1718,10 @@ private Q_SLOTS:
                 }
             }
             const bool ended = settled(ops);
-            if (!locked.isEmpty()) QFile::setPermissions(locked, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+            if (!locked.isEmpty()) {   // wherever it is by now
+                unlock(root);
+                unlock(trashDir() + u"/files"_s);
+            }
             QVERIFY2(ended, qPrintable(log.join(u'\n')));
             QSet<QByteArray> lost = had;
             lost.subtract(contents());
