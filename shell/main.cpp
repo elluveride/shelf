@@ -291,6 +291,9 @@ private:
         }
         m_pendingBlur.remove(w);
         KWindowEffects::enableBlurBehind(w, !region.isEmpty(), region);
+        // It counts from the next commit, and a surface at rest makes none. Without one KWin knew no region and blurred the whole
+        // surface: everything above the Dock of a display that had come back, one time in ten.
+        w->update();
     }
     // One call to shelf-glass per value (`key`); repeats of the last one are dropped.
     struct GlassCall {

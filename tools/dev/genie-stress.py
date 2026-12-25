@@ -181,5 +181,57 @@ if want("screen2") and empty.width >= 2 * empty.height * 1.2:
     js("W(3).minimized = false;")
     check("window across both screens, restored", opened)
     kill(3)
+
+
+def display2(on):   # by name: kscreen-doctor's numbers aren't KWin's order
+    subprocess.run(["kscreen-doctor", "output.Virtual-1." + ("enable" if on else "disable")], check=True, stdout=subprocess.DEVNULL, timeout=20)
+    if on:
+        subprocess.run(["kscreen-doctor", "output.Virtual-0.position.0,0", f"output.Virtual-1.position.{empty.width // 2},0"], check=True, stdout=subprocess.DEVNULL, timeout=20)
+
+
+if want("turned"):   # closed after it turned round in the middle, once and three times
+    for turns in (1, 2, 3):
+        for after in (0, 0.08):
+            window(4, 300, 150)
+            for i in range(turns + 1):
+                js(f"W(4).minimized = {'true' if i % 2 == 0 else 'false'};"); time.sleep(0.15)
+            time.sleep(after); kill(4)
+            check(f"turned round {turns}x, closed {int(after * 1000)} ms later", empty)
+if want("unplugged") and empty.width >= 2 * empty.height * 1.2:   # its display goes in the middle of the flight, and comes back
+    for turned in (False, True):
+        window(5, empty.width // 2 + 200, 150)
+        js("W(5).minimized = true;"); time.sleep(0.12)
+        if turned:
+            js("W(5).minimized = false;"); time.sleep(0.05)
+        display2(False); time.sleep(1.5); display2(True); time.sleep(2.5)
+        kill(5)
+        check(f"display unplugged mid-flight{', after a turn' if turned else ''}", empty, settle=2)
+if want("mission"):   # Mission Control: windows close and a display goes while it opens and closes
+    accel = dbus.Interface(bus.get_object("org.kde.kglobalaccel", "/component/kwin"), "org.kde.kglobalaccel.Component")
+    toggle = lambda: accel.invokeShortcut("Shelf Mission Control")   # noqa: E731
+    for name, when in (("opens", (0, 0.05, 0.2)), ("closes", (0, 0.05, 0.15))):
+        for t in when:
+            for n in (6, 7, 8):
+                window(n, 100 + 260 * (n - 6), 120, 400, 300)
+            toggle()
+            if name == "closes":
+                time.sleep(1.5); toggle()
+            time.sleep(t)
+            kill(6); kill(7)
+            if name == "opens":
+                time.sleep(0.8); toggle()
+            time.sleep(1); kill(8)
+            check(f"windows close {int(t * 1000)} ms after Mission Control {name}", empty, settle=2)
+    if empty.width >= 2 * empty.height * 1.2:
+        for t in (0, 0.1, 0.8):
+            toggle(); time.sleep(t); display2(False); time.sleep(1.5); display2(True); time.sleep(2)
+            js("for (const s of workspace.screens) print(s.name)")
+            if diff(grab(), empty)[0]:   # still open: it closes like any other time
+                toggle()
+            check(f"display unplugged {int(t * 1000)} ms after Mission Control opens", empty, settle=2.5)
+if want("replug") and empty.width >= 2 * empty.height * 1.2:   # the shell's own glass on a display that comes back
+    for i in range(30):
+        display2(False); time.sleep((0, 0.05, 0.3, 1.5)[i % 4]); display2(True)
+        check(f"display 2 back, {i + 1}", empty, settle=3)
 bad = [k for k, v in results.items() if not v["ok"]]
 print(f"{len(results) - len(bad)} of {len(results)} ok" + (f"; failed: {', '.join(bad)}" if bad else ""))
