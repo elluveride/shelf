@@ -1,4 +1,5 @@
 #include "weather.h"
+#include "startup.h"
 
 #include <QDir>
 #include <QFile>
@@ -99,7 +100,7 @@ WeatherService *WeatherService::running() { return s_running; }
 
 WeatherService *WeatherService::create(QQmlEngine *, QJSEngine *)
 {
-    static WeatherService *instance = s_running = new WeatherService;
+    static WeatherService *instance = s_running = new WeatherService(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }
@@ -412,10 +413,18 @@ void WeatherService::schedule()
         return;
     if (needsRefresh(m_fetched, now())) {
         if (!m_reply)
-            QTimer::singleShot(0, this, &WeatherService::refresh);
+            Startup::later(this, "weather", [this] { refresh(); });   // reads all certificates first: 40 ms
         return;
     }
     m_timer.start(int(std::max<qint64>(1000, (RefreshSecs - m_fetched.secsTo(now())) * 1000)));
+}
+
+void WeatherService::clockJumped()
+{
+    if (!m_users)
+        return;
+    reparse();
+    schedule();
 }
 
 void WeatherService::refresh()

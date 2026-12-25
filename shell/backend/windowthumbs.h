@@ -18,7 +18,7 @@ class WindowThumbs : public QObject
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
 
 public:
-    explicit WindowThumbs(QObject *parent = nullptr);
+    explicit WindowThumbs(QObject *parent);
     ~WindowThumbs() override;
     static WindowThumbs *instance();
     static WindowThumbs *create(QQmlEngine *, QJSEngine *);

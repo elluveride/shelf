@@ -42,7 +42,7 @@ RecentItems::RecentItems(const QString &historyFile, const QString &xbelFile, QO
 
 RecentItems *RecentItems::create(QQmlEngine *, QJSEngine *)
 {
-    static RecentItems *instance = new RecentItems;
+    static RecentItems *instance = new RecentItems(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }
@@ -185,6 +185,17 @@ void RecentItems::clear()
 {
     History h;
     h.clearedAt = QDateTime::currentDateTimeUtc();
+    save(h);
+    m_clearedNow = true;
+    Q_EMIT changed();
+}
+
+void RecentItems::clockJumped(qint64 ms)
+{
+    History h = load();
+    if (!m_clearedNow || !h.clearedAt.isValid())
+        return;
+    h.clearedAt = h.clearedAt.addMSecs(ms);
     save(h);
     Q_EMIT changed();
 }

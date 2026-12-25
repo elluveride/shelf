@@ -39,7 +39,7 @@ class WindowTracker : public QAbstractListModel
 
 public:
     enum Role { UuidRole = Qt::UserRole + 1, TitleRole, AppIdRole, ActiveRole, MinimizedRole, PidRole };
-    explicit WindowTracker(QObject *parent = nullptr);
+    explicit WindowTracker(QObject *parent);
     ~WindowTracker() override;
     static WindowTracker *create(QQmlEngine *, QJSEngine *);
     static WindowTracker *instance();   // nullptr until QML has made it

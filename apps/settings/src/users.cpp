@@ -91,7 +91,7 @@ UsersBackend::UsersBackend(Source accounts, Source passwd, QStringList sddmConfi
 
 UsersBackend *UsersBackend::create(QQmlEngine *, QJSEngine *)
 {
-    static auto *instance = new UsersBackend;
+    static auto *instance = new UsersBackend(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

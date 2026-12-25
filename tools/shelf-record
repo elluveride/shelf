@@ -173,7 +173,7 @@ def per_day(all_sessions):
     days = {}
     for s in all_sessions:
         left, end = s["seconds"], s["end"]
-        start = s["start"] if not s.get("clock") else end - left
+        start = s["start"] if not s.get("clock") else end - left - s.get("slept", 0)
         # time asleep is in end - start but not in seconds: spread what was used over the dates in between
         share = left / max(1, end - start)
         t = start
@@ -183,6 +183,29 @@ def per_day(all_sessions):
             days[day(t)] = days.get(day(t), 0) + step * min(1, share)
             t += max(step, 1)
     return days
+
+
+def set_right(shelf, sleeps):
+    """The wall clock was set after the login (it can be hours off then). What it moved by is what the time asleep doesn't explain."""
+    for s in shelf:
+        slept, went = 0, None
+        for e in sorted((e for e in sleeps if e["boot"][:12] == s["boot"] and s["mono"] <= e["mono"] <= s["mono"] + s["seconds"] + 1), key=lambda e: e["mono"]):
+            if e["MESSAGE_ID"] == SLEEP:
+                went = e["t"] - e["mono"]
+            elif went is not None:
+                slept, went = slept + max(0, e["t"] - e["mono"] - went), None
+        if abs((s["end"] - s["start"]) - s["seconds"] - slept) > 300:
+            s.update(clock=True, slept=round(slept))
+
+
+def right_time(incidents_, shelf):
+    """A crash before the clock was set carries the wrong hour, maybe the wrong day: count back from the end of its session."""
+    for i in incidents_:
+        s = next((s for s in shelf if s.get("clock") and s["boot"] == i["boot"] and s["mono"] - 5 <= i["mono"] <= s["mono"] + s["seconds"] + SAME_S), None)
+        # after a sleep the count is off by the sleep, so only a login without one is put right
+        if s and not s.get("slept"):
+            i["time"] = s["end"] - (s["mono"] + s["seconds"] - i["mono"])
+    return incidents_
 
 
 def gather(old, now, uid):
@@ -196,14 +219,11 @@ def gather(old, now, uid):
     mine = [e for e in life if e.get("_UID") == str(uid)]
     shelf = sessions(mine, last_entry, boot, now)
     sleeps = journal(f"MESSAGE_ID={SLEEP}", "+", f"MESSAGE_ID={WAKE}", since=since)
-    asleep = {e["boot"][:12] for e in sleeps}
-    for s in shelf:   # KWin keeps running, the wall clock jumped: set after the login, not a sleep
-        if s["boot"] not in asleep and abs((s["end"] - s["start"]) - s["seconds"]) > 300:
-            s["clock"] = True
+    set_right(shelf, sleeps)
     dumps = journal(f"MESSAGE_ID={DUMP}", since=since)
     gpu = journal("_TRANSPORT=kernel", since=since, grep=r"kwin_wayland\[[0-9]+\]: channel [0-9]+ killed")
     logins = [e for e in journal(f"MESSAGE_ID={LOGIN}", since=since) if e.get("USER_ID") == os.environ.get("USER", "")]
-    return {"sessions": shelf, "incidents": incidents(mine, dumps, gpu, shelf), "others": sorted(others(mine, logins, shelf)),
+    return {"sessions": shelf, "incidents": right_time(incidents(mine, dumps, gpu, shelf), shelf), "others": sorted(others(mine, logins, shelf)),
             "sleeps": [{"boot": e["boot"][:12], "mono": round(e["mono"]), "time": e["t"], "woke": e["MESSAGE_ID"] == WAKE} for e in sleeps],
             "from": min([e["t"] for e in life], default=now[0])}
 

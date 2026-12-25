@@ -119,7 +119,7 @@ PrivacyBackend::~PrivacyBackend() = default;
 
 PrivacyBackend *PrivacyBackend::create(QQmlEngine *, QJSEngine *)
 {
-    static auto *instance = new PrivacyBackend;
+    static auto *instance = new PrivacyBackend(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

@@ -35,7 +35,7 @@ int main(int argc, char **argv)
     QQmlApplicationEngine engine;
     QObject::connect(&engine, &QQmlApplicationEngine::quit, &app, &QGuiApplication::quit, Qt::QueuedConnection);
     ShelfKit::registerImageProviders(&engine);
-    Screenshots screenshots;
+    Screenshots screenshots(nullptr);
     // The toolbar is ours: KWin leaves the caller's windows out of the picture (the shell keeps its own in).
     screenshots.setHideCallerWindows(true);
     QObject::connect(&screenshots, &Screenshots::captured, &app, [](const QUrl &file) {

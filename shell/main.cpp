@@ -39,7 +39,9 @@
 #include "backend/nowplaying.h"
 #include "backend/screenmodel.h"
 #include "backend/jarvis.h"
+#include "backend/minuteclock.h"
 #include "backend/notifications.h"
+#include "backend/recentitems.h"
 #include "backend/screenshots.h"
 #include "backend/settings.h"
 #include "backend/shellstate.h"
@@ -47,6 +49,9 @@
 #include "backend/windowthumbs.h"
 #include "backend/statusitems.h"
 #include "backend/surfacememory.h"
+#include "backend/sleepreport.h"
+#include "backend/prewarm.h"
+#include "backend/startup.h"
 #include "backend/wakewatch.h"
 #include "backend/wallpaperprovider.h"
 #include "backend/weather.h"
@@ -518,6 +523,9 @@ int main(int argc, char *argv[])
     QElapsedTimer startup;
     startup.start();
     SurfaceMemory::configureProcess();
+    // The session's own start only (shelf-shell --replace): --help and the like end inside QCommandLineParser
+    if (argc == 2 && qstrcmp(argv[1], "--replace") == 0 && qEnvironmentVariable("SHELF_PREWARM") != u"0")   // 0: to compare
+        Prewarm::start();
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(u"shelf-shell"_s);
     QGuiApplication::setOrganizationDomain(u"shelf.org"_s);
@@ -538,7 +546,7 @@ int main(int argc, char *argv[])
     // Real surfaces need org.shelf.Shell. Development runs (--windowed, --grab: CTest's qml-smoke, visual grabs) may
     // run next to the live shell; they never own its name or shortcuts (ShellState).
     if (!p.isSet(windowed) && !p.isSet(grab) && !claimShell(p.isSet(replace)))
-        return p.isSet(replace) ? 1 : 0;   // 0: systemd's Restart=on-failure must not retry a shell that stepped aside
+        return Prewarm::finish(p.isSet(replace) ? 1 : 0);   // 0: systemd's Restart=on-failure must not retry a shell that stepped aside
 
     ShellState::setDemoMode(p.isSet(demo));
     // Qt/KDE apps only export a global menu when an AppMenu registrar is on the bus (see appmenu.h).
@@ -556,6 +564,8 @@ int main(int argc, char *argv[])
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     const qint64 beforeLoad = startup.elapsed();
+    if (!p.isSet(windowed) && !p.isSet(grab))
+        Startup::expect(&app, 2000);
     engine.loadFromModule(u"ShelfShell"_s, u"Main"_s);
     // SHELF_TRACE_STARTUP=1: when each surface first reaches the screen (startup budget, IDEA.md 11.1)
     if (qEnvironmentVariableIsSet("SHELF_TRACE_STARTUP")) {
@@ -592,6 +602,8 @@ int main(int argc, char *argv[])
                 pending->remove(qw->title());
                 if (!pending->isEmpty())
                     return;
+                Startup::shown();
+                Prewarm::release();
                 // the wallpaper is decoded in the background: wait for it and for the frame that shows it, 400 ms at most
                 auto *poll = new QTimer(qApp);
                 poll->setInterval(10);
@@ -612,7 +624,7 @@ int main(int argc, char *argv[])
 
     auto *state = engine.singletonInstance<ShellState *>(u"ShelfShell"_s, u"ShellState"_s);
     if (!state)
-        return 1;
+        return Prewarm::finish(1);
     if (auto *notes = engine.singletonInstance<NotificationsModel *>(u"ShelfShell"_s, u"NotificationsModel"_s)) {
         QObject::connect(notes, &NotificationsModel::soundRequested, state, &ShellState::playSound);
         // Settings > Notifications: record each app that notifies, and apply its per-app options
@@ -652,6 +664,30 @@ int main(int argc, char *argv[])
                 if (auto *w = WeatherService::running())
                     w->schedule();
             });
+            // a sleep that was refused looks like nothing but a short dark screen: say what happened
+            auto *notes = engine.singletonInstance<NotificationsModel *>(u"ShelfShell"_s, u"NotificationsModel"_s);
+            auto *state = engine.singletonInstance<ShellState *>(u"ShelfShell"_s, u"ShellState"_s);
+            QTimer::singleShot(3000, state, [state, notes] {
+                state->askAboutSleep(10000, [notes](const QByteArray &json) {
+                    if (const QString why = SleepReport::refusal(json); !why.isEmpty())
+                        notes->notify(QCoreApplication::translate("SleepReport", "System Settings"), 0, u"org.shelf.settings"_s,
+                                      QCoreApplication::translate("SleepReport", "The computer didn’t go to sleep"), why, {},
+                                      {{u"desktop-entry"_s, u"org.shelf.settings"_s}}, -1);
+                });
+            });
+        });
+        // The clock was hours off at login and has been put right (or it was set by hand)
+        auto *clock = new ClockWatch(&app);
+        QObject::connect(clock, &ClockWatch::jumped, &app, [&engine](qint64 ms) {
+            qInfo("the clock was set by %lld s", ms / 1000);
+            if (auto *notes = engine.singletonInstance<NotificationsModel *>(u"ShelfShell"_s, u"NotificationsModel"_s))
+                notes->clockJumped(ms);
+            ClipboardHistory::create(nullptr, nullptr)->clockJumped(ms);
+            if (auto *recent = engine.singletonInstance<RecentItems *>(u"ShelfShell"_s, u"RecentItems"_s))
+                recent->clockJumped(ms);
+            ShellSettings::create(nullptr, nullptr)->checkSchedules();
+            if (auto *w = WeatherService::running())
+                w->clockJumped();
         });
     }
     // Apple menu > Recent Items: every app Shelf launches (Dock, Spotlight, Apps, menus) joins the history
@@ -697,7 +733,9 @@ int main(int argc, char *argv[])
             QCoreApplication::exit(saved ? 0 : 3);
         });
     }
-    return app.exec();
+    if (Startup::traced())
+        qInfo("startup: event loop %lld ms", startup.elapsed());
+    return Prewarm::finish(app.exec());
 }
 
 #include "main.moc"

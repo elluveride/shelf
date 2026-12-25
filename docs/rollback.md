@@ -14,6 +14,7 @@ desktop is stuck.
 | The login screen is broken | [7](#7-the-login-screen-is-broken) |
 | You want Shelf off the computer | [8](#8-remove-shelf) |
 | The graphics driver | [9](#9-back-to-the-proprietary-nvidia-driver) |
+| The computer doesn't wake up from sleep | [10](#10-sleep) |
 
 ## 1. The menu bar and Dock are gone
 
@@ -186,3 +187,18 @@ It only edits Limine's configuration. With another boot loader (rEFInd, systemd-
 
 **If you can't boot to a desktop:** add `nouveau.modeset=0` to the kernel options for one start, log in on the text console, and run
 the commands above. In rEFInd, select the entry and press F2, then F2 again on the first line to edit it. In Limine, press `e`.
+
+## 10. Sleep
+
+If the screens stay black and no key helps, hold the power button for five seconds; what wasn't saved is lost. After the start,
+`shelf-sleep-check` says what the journal knows about it. Don't use Sleep again before you have read [sleep.md](sleep.md), which has
+a setting against the hang of 8 December and a test.
+
+To take back what sleep.md had you set:
+
+```sh
+sudo rm -f /etc/systemd/sleep.conf.d/50-shelf-sleep.conf
+sudo rm -f /etc/udev/rules.d/90-shelf-wakeup.rules
+```
+
+The first counts from the next sleep, the second after a restart.

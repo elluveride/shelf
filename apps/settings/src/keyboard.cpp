@@ -30,7 +30,7 @@ KeyboardBackend::KeyboardBackend(Reconfigure reconfigure, bool notify, const QSt
 
 KeyboardBackend *KeyboardBackend::create(QQmlEngine *, QJSEngine *)
 {
-    static auto *instance = new KeyboardBackend;
+    static auto *instance = new KeyboardBackend(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

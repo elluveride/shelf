@@ -21,6 +21,9 @@ TimeoutStopSec=5sec
 # whatever else still runs in this cgroup (files opened through xdg-open) is left alone too. An app killed for memory
 # doesn't stop the shell either.
 KillMode=process
+# Windows, pictures and screens cost open files (120 at rest, about 220 with everything used). Running out ends the Wayland
+# connection, and with it the shell: room for four times the usual 1024.
+LimitNOFILE=4096:524288
 OOMPolicy=continue
 
 [Install]

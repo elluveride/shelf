@@ -18,7 +18,7 @@ class RecentItems : public QObject
     QML_SINGLETON
 
 public:
-    explicit RecentItems(QObject *parent = nullptr);
+    explicit RecentItems(QObject *parent);
     // tests: explicit files
     RecentItems(const QString &historyFile, const QString &xbelFile, QObject *parent);
     static RecentItems *create(QQmlEngine *, QJSEngine *);
@@ -39,6 +39,7 @@ public:
     // [{url, name, mimeType, icon}] newest first, existing local files only, used after the last Clear Menu
     Q_INVOKABLE QVariantList documents(int max) const;
     Q_INVOKABLE void clear();
+    void clockJumped(qint64 ms);   // the wall clock was set after Clear Menu: what was cleared stays so, new files show
     // SF symbol for a document row by its MIME type
     static QString symbolFor(const QString &mimeType);
 
@@ -54,6 +55,7 @@ private:
     };
     History load() const;
     void save(const History &h) const;
+    bool m_clearedNow = false;   // Clear Menu was used while this shell ran
     QString m_history;
     QString m_xbel;
 };

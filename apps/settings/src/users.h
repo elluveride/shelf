@@ -25,7 +25,7 @@ class UsersBackend : public QObject
 
 public:
     using Source = std::function<QVariantList()>;
-    explicit UsersBackend(QObject *parent = nullptr);
+    explicit UsersBackend(QObject *parent);
     UsersBackend(Source accounts, Source passwd, QStringList sddmConfigs, uint currentUid, QObject *parent);   // tests
     static UsersBackend *create(QQmlEngine *, QJSEngine *);
 

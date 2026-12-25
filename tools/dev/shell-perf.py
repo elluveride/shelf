@@ -82,7 +82,7 @@ def memory(tag=None):
             "anon_huge": mb(roll["AnonHugePages"]), "shared_clean": mb(roll["Shared_Clean"]), "gpu": mb(gpu), "threads": threads,
             "render_threads": names["QSGRenderThread"], "gl_contexts": names["shelf-sh:gdrv0"], "glthreads": names["shelf-shel:gl0"],
             "malloc_used": mb((st["used"] + st["mmapped"]) / 1024), "malloc_free": mb(st["free"] / 1024),
-            "windows": st["windows"], "items": st["items"], "objects": st["objects"], **{f"pss {k}": mb(v) for k, v in by.items()}}
+            "fds": len(os.listdir(f"/proc/{PID}/fd")), "windows": st["windows"], "items": st["items"], "objects": st["objects"], **{f"pss {k}": mb(v) for k, v in by.items()}}
 
 
 def tasks():

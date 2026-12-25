@@ -30,7 +30,7 @@ public:
     // call(method, args): org.kde.KWin /org/kde/KWin/NightLight; "GetAll" returns the property map; others return
     // {ok: bool}. Empty map = KWin didn't answer.
     using Call = std::function<QVariantMap(const QString &method, const QVariantList &args)>;
-    explicit NightShiftBackend(QObject *parent = nullptr);
+    explicit NightShiftBackend(QObject *parent);
     NightShiftBackend(Call call, bool notify, QObject *parent);   // tests
     static NightShiftBackend *create(QQmlEngine *, QJSEngine *);
 

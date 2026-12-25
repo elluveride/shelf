@@ -29,7 +29,7 @@ public:
         QByteArray png;
         QDateTime time;
     };
-    explicit ClipboardHistory(QObject *parent = nullptr);          // follows the clipboard
+    explicit ClipboardHistory(QObject *parent);          // follows the clipboard
     ClipboardHistory(bool follow, QObject *parent);                // tests: no clipboard
     static ClipboardHistory *create(QQmlEngine *, QJSEngine *);
 
@@ -47,6 +47,7 @@ public:
 
     void take(const QMimeData *mime, const QDateTime &now);
     void expire(const QDateTime &now);
+    void clockJumped(qint64 ms);   // the wall clock was set: nothing got older or younger by it
     static bool isSecret(const QMimeData *mime);
     static QMimeData *toMime(const Entry &e);
 

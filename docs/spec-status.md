@@ -209,7 +209,9 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Packages, rebuild hook, install.sh | done | packaging/arch/shelf/PKGBUILD; tools/tests/test_install.py runs all of install.sh in a bubblewrap root with fake pacman and systemctl. The VM (tools/vm) was not used: qemu isn't installed | a real fresh install |
 | Rollback | done (fakes) | `shelf-update --rollback`, `--status`, `--install`, `--keep` (tools/tests/test_shelf_update.py), docs/rollback.md (commands checked by test_rollback_doc.py) | one try on the real PC |
 | CI | written, never run | .github/workflows/ci.yml, tools/check-assets.sh; the weekly run is commented out | owner: Actions minutes |
-| After sleep | done (nested) | shell/backend/wakewatch.h, glass redraws on KWin's `awoke`, Jarvis timers on the boot clock; tools/dev/resume-check.py | real sleep: the one try in the journal (8 December) never woke up |
+| After sleep | done (nested) | shell/backend/wakewatch.h, glass redraws on KWin's `awoke`, Jarvis timers on the boot clock; tools/dev/resume-check.py. Sleep asks first after one that hung and tells about one that was refused: tools/dev/sleep-ui.py | real sleep: the one try in the journal (8 December) hung in systemd's second attempt, S3 itself was never reached. [sleep.md](sleep.md): the setting against that and a test, both the owner's |
+| The clock is set after login | done (nested) | `ClockWatch` in shell/backend/minuteclock.h; tools/dev/clock-jump.py: 7 h forward and back. Until this build QML and C++ each had their own `ShellSettings`, clipboard and weather, so the refresh after sleep missed what is on screen (tools/tests/test_singletons.py) | the cause, Windows' clock in local time: [clock.md](clock.md), owner's choice |
+| "Too many open files" (9 December) | done | `bluetoothctl` hung on its open input and a new one was started every 10 s; fixed the same day (747489c). tools/dev/fd-watch.py: 120 rounds in 22 minutes, 222 open files from the first to the last count | KWin's can't be counted without root |
 | User switching | missing | no "Switch User" anywhere; a second user can only log in after logging out | |
 | shelf-firstrun writes settings | dropped | only reports; the Setup Assistant asks instead | |
 | Shell idle RAM 250 MB | partial | Like the owner's desk (tools/dev/shell-perf.sh, PERF_REAL=1): a few minutes after login 365 -> 282 MB RSS, after a rest 354 -> 290 (his r355 measured live: 370 and 358) | Not yet measured live with this build. See "Shell memory" |
@@ -260,7 +262,12 @@ Live = read from the owner's running session and journal, which is still r396. M
 
 - **Login.** The splash waited a fixed 0.4 s for the wallpaper; it now goes when the picture is drawn. `shelf-firstrun` runs beside
   the start-up instead of before it. Without an asset pack it held up the first login for 74 s (PNG "optimize"). Expected about
-  3.1 s; not measured, because that takes a real login. Of the rest, KWin's own start is 0.7 s nested (Shelf's plugins 0.06 of it) and the shell 0.6 s.
+  3.1 s with that.
+- **Login, second round.** The shell and KWin start together, and KWin answers no program for 0.7 s. The shell now loads the
+  graphics driver and the fonts in that time (shell/backend/prewarm.cpp) instead of after it; shortcuts, colours, brightness and the
+  weather's request (40 ms of certificates) wait for the first frames (startup.h); Mission Control decodes its pictures 3 s later.
+  Nested, from KWin's start to desktop, menu bar and Dock drawn (tools/dev/login-bench.sh, median of 7): r396 1656 ms, before this
+  round 1699, now 1351; KWin's part 747 -> 678 comes on top. Expected about 2.8 s at the real login; not measured there.
 - **Mission Control.** The Spaces bar was built in the first frame that moves. The first frame of all, which builds the view
   while nothing moves yet, takes 15 ms and has its own line.
 - Other programs on the graphics card spoil the frame figures (up to 100 % dropped was seen), so each is the median of seven rounds.

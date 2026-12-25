@@ -40,6 +40,21 @@ private Q_SLOTS:
         h.take(&m, QDateTime::currentDateTime());
         QVERIFY(h.entries().isEmpty());
     }
+    void clockSetMeanwhile()
+    {
+        const qint64 h7 = 7 * 3600;
+        for (const qint64 jump : {h7, -h7}) {
+            ClipboardHistory h(false, nullptr);
+            const QDateTime now = QDateTime::currentDateTime();
+            copy(h, u"two hours ago"_s, now.addSecs(-2 * 3600));
+            copy(h, u"nearly gone"_s, now.addSecs(-7 * 3600 - 3000));
+            h.clockJumped(jump * 1000);
+            h.expire(now.addSecs(jump));
+            QCOMPARE(h.entries().size(), 2);   // nothing got older ...
+            h.expire(now.addSecs(jump + 900));
+            QCOMPARE(h.entries().size(), 1);   // ... or younger
+        }
+    }
     void expiresAndForgets()
     {
         ClipboardHistory h(false, nullptr);

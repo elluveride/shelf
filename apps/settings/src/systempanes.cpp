@@ -3,11 +3,14 @@
 #include "apps.h"
 #include "commandrunner.h"
 
+#include <QDateTime>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QLocale>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -249,6 +252,37 @@ void UsageRecord::refresh()
         m_failed = !got.contains(u"streak"_s);
         if (!m_failed)
             m_summary = got;
+        Q_EMIT changed();
+    });
+}
+
+// ---------------------------------------------------------------- About > Last sleep
+SleepRecord::SleepRecord(QObject *parent) : SleepRecord(CommandRunner::system(), parent) {}
+SleepRecord::SleepRecord(CommandRunner *runner, QObject *parent) : QObject(parent), m_runner(runner) {}
+bool SleepRecord::available() const { return m_runner->hasProgram(u"shelf-sleep-check"_s); }
+
+void SleepRecord::refresh()
+{
+    if (!available())
+        return;
+    m_runner->run(u"shelf-sleep-check"_s, {u"--json"_s}, 20000, this, [this](int code, const QString &out) {
+        const QJsonObject o = code == 0 ? QJsonDocument::fromJson(out.toUtf8()).object() : QJsonObject();
+        const QJsonObject last = o.value(u"last"_s).toObject();
+        const QString how = last.value(u"how"_s).toString();
+        m_result = o.isEmpty() ? tr("The journal couldn\u2019t be read") : how == u"woke" ? tr("Woke up") : how == u"refused" ? tr("Didn\u2019t go to sleep")
+            : how == u"lost" ? tr("Didn\u2019t wake up") : how == u"going" ? tr("Unknown") : tr("Never");
+        m_detail.clear();
+        if (!last.isEmpty()) {
+            m_detail = QLocale().toString(QDateTime::fromSecsSinceEpoch(qint64(last.value(u"time"_s).toDouble())), QLocale::ShortFormat);
+            if (how == u"refused" || how == u"lost")
+                m_detail += last.value(u"why"_s).toString().contains(u"wake up"_s) ? tr(". Something asked it to wake up while it was still going to sleep.") : tr(".");
+            const QJsonArray after = last.value(u"after"_s).toArray();
+            if (how == u"woke" && !after.isEmpty())
+                m_detail += tr(". There was trouble afterwards.");
+        }
+        const QJsonObject setup = o.value(u"setup"_s).toObject();
+        m_advice = !setup.isEmpty() && !setup.value(u"safe"_s).toBool()
+            ? tr("If sleep is refused, this computer tries a second kind of sleep that it may not wake up from. shelf-sleep-check in Terminal shows how to turn that off.") : QString();
         Q_EMIT changed();
     });
 }

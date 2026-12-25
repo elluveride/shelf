@@ -1,0 +1,4 @@
+# Only if `shelf-sleep-check` still says "did not go to sleep" with 50-shelf-sleep.conf in place (docs/sleep.md, step 3).
+# Gigabyte B550: the PCI port of the graphics card (GPP0 in /proc/acpi/wakeup) may no longer wake the computer. Keyboard and
+# power button still do. Not active here.
+ACTION=="add", SUBSYSTEM=="pci", KERNEL=="0000:00:01.1", ATTR{vendor}=="0x1022", ATTR{power/wakeup}="disabled"

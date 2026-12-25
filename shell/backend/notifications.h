@@ -52,7 +52,7 @@ class NotificationsModel : public QAbstractListModel
 public:
     enum Role { IdRole = Qt::UserRole + 1, AppNameRole, AppIconRole, SummaryRole, BodyRole, ActionsRole, ImageRole,
                 UrgencyRole, BannerRole, TimeRole, PreviewRole, GroupKeyRole, ReplyPlaceholderRole };
-    explicit NotificationsModel(QObject *parent = nullptr);
+    explicit NotificationsModel(QObject *parent);
     // tests: exportOnBus=false never touches the session bus
     NotificationsModel(bool exportOnBus, QObject *parent);
 
@@ -95,6 +95,7 @@ public:
     Q_INVOKABLE void setGroupExpanded(const QString &key, bool expanded);
     Q_INVOKABLE void collapseAll();   // Notification Center closed
     Q_INVOKABLE QString relativeTime(const QDateTime &t) const;
+    void clockJumped(qint64 ms);   // the wall clock was set: what arrived a minute ago still did
 
     static constexpr int kDefaultTimeoutMs = 5000;  // IDEA.md 5.6
 

@@ -83,7 +83,7 @@ NotificationsModel::NotificationsModel(bool exportOnBus, QObject *parent)
 
 NotificationsModel *NotificationsModel::create(QQmlEngine *, QJSEngine *)
 {
-    static NotificationsModel *instance = new NotificationsModel;
+    static NotificationsModel *instance = new NotificationsModel(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }
@@ -403,6 +403,16 @@ void NotificationsModel::collapseAll()
     if (m_expanded.isEmpty())
         return;
     m_expanded.clear();
+    Q_EMIT groupsChanged();
+}
+
+void NotificationsModel::clockJumped(qint64 ms)
+{
+    if (m_items.isEmpty())
+        return;
+    for (Notification &n : m_items)
+        n.time = n.time.addMSecs(ms);
+    Q_EMIT dataChanged(index(0), index(int(m_items.size()) - 1));
     Q_EMIT groupsChanged();
 }
 

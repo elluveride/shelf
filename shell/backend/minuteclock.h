@@ -32,6 +32,27 @@ private:
     QDateTime m_now;
 };
 
+// Tells when the wall clock was set: after a login the computer's clock can still be hours off (Windows keeps it in local
+// time), until the network puts it right. Whatever the shell stamped before is moved along, and schedules look again.
+// Sleep isn't a jump: the boot clock went on too.
+class ClockWatch : public QObject
+{
+    Q_OBJECT
+public:
+    explicit ClockWatch(QObject *parent = nullptr);
+    ~ClockWatch() override;
+    static constexpr qint64 SmallMs = 2000;   // the network's own fine tuning
+
+Q_SIGNALS:
+    void jumped(qint64 ms);   // > 0: the clock was behind
+
+private:
+    static qint64 offset();   // wall clock minus boot clock, ms
+    void arm();
+    int m_fd = -1;
+    qint64 m_offset = 0;
+};
+
 // The time for everything that shows no seconds (menu bar clock, calendars): `now` changes when the minute does. One
 // wakeup a minute for the whole shell instead of one a second per clock.
 class MinuteClock : public WallClock

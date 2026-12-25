@@ -19,7 +19,7 @@ class Screenshots : public QObject
     Q_PROPERTY(QUrl lastFile READ lastFile NOTIFY captured)
 
 public:
-    explicit Screenshots(QObject *parent = nullptr);
+    explicit Screenshots(QObject *parent);
     static Screenshots *create(QQmlEngine *, QJSEngine *);
 
     bool selecting() const { return m_selecting; }

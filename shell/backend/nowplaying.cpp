@@ -64,7 +64,7 @@ NowPlaying::NowPlaying(const QDBusConnection &bus, QObject *parent)
 
 NowPlaying *NowPlaying::create(QQmlEngine *, QJSEngine *)
 {
-    static NowPlaying *instance = new NowPlaying;
+    static NowPlaying *instance = new NowPlaying(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

@@ -116,6 +116,19 @@ private Q_SLOTS:
         f.write(xbel(bookmark(a, later.constData(), "text/plain")));
         f.close();
         QCOMPARE(r.documents(10).size(), 1);
+        // the clock was 7 h behind when the menu was cleared: what is older than that moment stays gone
+        r.clear();
+        const auto write = [&](qint64 secs) {
+            const QByteArray at = QDateTime::currentDateTimeUtc().addSecs(secs).toString(Qt::ISODate).toLatin1();
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(xbel(bookmark(a, at.constData(), "text/plain")));
+            f.close();
+        };
+        r.clockJumped(7 * 3600 * 1000);
+        write(6 * 3600);
+        QVERIFY(r.documents(10).isEmpty());
+        write(8 * 3600);
+        QCOMPARE(r.documents(10).size(), 1);
     }
 
     void symbols()

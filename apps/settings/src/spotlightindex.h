@@ -20,7 +20,7 @@ class SpotlightIndex : public QObject
     Q_PROPERTY(QString shortcut READ shortcut CONSTANT)
 
 public:
-    explicit SpotlightIndex(QObject *parent = nullptr);
+    explicit SpotlightIndex(QObject *parent);
     SpotlightIndex(CommandRunner *runner, QObject *parent);   // tests
     static SpotlightIndex *create(QQmlEngine *, QJSEngine *);
 

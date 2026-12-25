@@ -21,7 +21,7 @@ public:
     // kwin(method, arg): org.kde.kwin.Effects <method>(arg) for load/unload/isEffectLoaded, or "reconfigure" on /KWin.
     // Returns -1 when KWin didn't answer, else the bool reply (1 for void methods).
     using KWinCall = std::function<int(const QString &method, const QString &arg)>;
-    explicit WindowManagerBackend(QObject *parent = nullptr);
+    explicit WindowManagerBackend(QObject *parent);
     WindowManagerBackend(KWinCall kwin, bool notify, QObject *parent);   // tests
     static WindowManagerBackend *create(QQmlEngine *, QJSEngine *);
 

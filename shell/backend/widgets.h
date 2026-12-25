@@ -48,7 +48,7 @@ public:
         QVariantMap config;     // per-widget settings (Notes text, ...), saved as "config"
     };
 
-    explicit WidgetsModel(QObject *parent = nullptr);
+    explicit WidgetsModel(QObject *parent);
     // tests point it at a temp file
     WidgetsModel(const QString &file, QObject *parent);
     static WidgetsModel *create(QQmlEngine *, QJSEngine *);

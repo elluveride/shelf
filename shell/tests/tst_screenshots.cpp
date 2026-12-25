@@ -40,7 +40,7 @@ private Q_SLOTS:
         for (int y = 0; y < 400; ++y)
             for (int x = 0; x < 400; ++x)
                 noise.setPixel(x, y, QRandomGenerator::global()->generate());
-        Screenshots s;
+        Screenshots s(nullptr);
         QSignalSpy failed(&s, &Screenshots::failed);
         const QString first = s.write(noise, QStringLiteral("Screenshot x.png"));
         QCOMPARE(first, desktop.filePath(QStringLiteral("Screenshot x.png")));

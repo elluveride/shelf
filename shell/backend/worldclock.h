@@ -17,7 +17,7 @@ class WorldClock : public QObject
     Q_PROPERTY(int maxCities READ maxCities CONSTANT)
 
 public:
-    explicit WorldClock(QObject *parent = nullptr);
+    explicit WorldClock(QObject *parent);
     static WorldClock *create(QQmlEngine *, QJSEngine *);
 
     // the built-in city list: [{name, region, zone}] (cities whose name isn't the zone's own city, plus the big ones)

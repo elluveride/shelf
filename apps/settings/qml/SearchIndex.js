@@ -173,6 +173,8 @@ var rows = [
     {"pane": "general/about", "label": "Shelf used", "section": "Reliability", "words": ""},
     {"pane": "general/about", "label": "Last crash", "section": "Reliability", "words": ""},
     {"pane": "general/about", "label": "Went off without shutting down", "section": "Reliability", "words": "A freeze, or the power: the journal can\u2019t tell. Not counted as a crash."},
+    {"pane": "general/about", "label": "Last sleep", "section": "Reliability", "words": ""},
+    {"pane": "general/about", "label": "A refused sleep can hang", "section": "Reliability", "words": ""},
     {"pane": "general/about", "label": "Displays", "section": "", "words": ""},
     {"pane": "general/about", "label": "Storage", "section": "", "words": ""},
     {"pane": "general/about", "label": "Storage Settings\u2026", "section": "Storage", "words": ""},

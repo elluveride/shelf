@@ -26,7 +26,7 @@ public:
     // effects(method, effect): call org.kde.kwin.Effects.<method>(effect): -1 = KWin didn't answer, else the bool
     // reply (1 for void methods that succeeded)
     using EffectsCall = std::function<int(const QString &method, const QString &effect)>;
-    explicit AccessibilityBackend(QObject *parent = nullptr);
+    explicit AccessibilityBackend(QObject *parent);
     AccessibilityBackend(EffectsCall effects, bool notify, QObject *parent);   // tests
     static AccessibilityBackend *create(QQmlEngine *, QJSEngine *);
 

@@ -8,7 +8,7 @@ import ShelfShell
 // default on the right), the "Reopen windows when logging back in" check box, and the action runs by itself
 // after 60 s. Esc or Cancel aborts; ksmserver then asks apps to close. Also reached through org.kde.LogoutPrompt
 // (power button, Ctrl+Alt+Del: ShellState owns the name, so KDE's ksmserver-logout-greeter never shows), and
-// for the Dock's Empty Trash (no timer, no check box).
+// for the Dock's Empty Trash, and for Sleep if the computer never came back from the last one (no timer, no check box).
 Window {
     id: dlg
     property bool live: true   // OnDemand: complete and allowed to open
@@ -23,6 +23,7 @@ Window {
         restart: { q: "Are you sure you want to restart your computer now?", verb: "restart", button: "Restart" },
         shutdown: { q: "Are you sure you want to shut down your computer now?", verb: "shut down", button: "Shut Down" },
         logout: { q: "Are you sure you want to quit all applications and log out now?", verb: "log you out", button: "Log Out" },
+        sleep: { q: "Are you sure you want to put your computer to sleep?", button: "Sleep", info: ShellState.sleepWarning, noTimer: true },
         "empty-trash": { q: "Are you sure you want to permanently erase the items in the Trash?", button: "Empty Trash",
                          info: "You can\u2019t undo this action.", icon: "finder", noTimer: true }
     })

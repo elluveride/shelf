@@ -28,7 +28,7 @@ class AppMenu : public QObject
     Q_PROPERTY(QVariantList topLevel READ topLevel NOTIFY changed)
 
 public:
-    explicit AppMenu(QObject *parent = nullptr);
+    explicit AppMenu(QObject *parent);
     static AppMenu *create(QQmlEngine *, QJSEngine *);
 
     bool answered() const { return m_answered; }   // did the app answer the last items()

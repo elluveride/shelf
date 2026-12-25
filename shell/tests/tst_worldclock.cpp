@@ -86,7 +86,7 @@ private Q_SLOTS:
 
     void citiesFromConfig()
     {
-        WorldClock w;
+        WorldClock w(nullptr);
         QCOMPARE(w.citiesFrom(QVariant()).size(), 4);   // unset: Cupertino, Tokyo, Sydney, Paris
         QCOMPARE(w.citiesFrom(QVariant()).first().toMap().value(u"name"_s).toString(), u"Cupertino"_s);
         const QVariantList mine{QVariantMap{{u"name"_s, u"Phoenix"_s}, {u"zone"_s, u"America/Phoenix"_s}},
@@ -104,7 +104,7 @@ private Q_SLOTS:
 
     void search()
     {
-        WorldClock w;
+        WorldClock w(nullptr);
         QVariantList r = w.search(u"tok"_s);
         QVERIFY(!r.isEmpty());
         QCOMPARE(r[0].toMap().value(u"name"_s).toString(), u"Tokyo"_s);

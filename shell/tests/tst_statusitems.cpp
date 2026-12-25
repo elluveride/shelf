@@ -56,7 +56,7 @@ private Q_SLOTS:
             QSKIP("needs dbus-run-session");
         QProcess app;
         QVERIFY(start(app, {u"--watcher"_s, u"--item"_s, u"Chat:colour"_s, u"--item"_s, u"Sync"_s}));
-        StatusItems s;
+        StatusItems s(nullptr);
         QTRY_COMPARE(s.items().size(), 2);
         const QVariantMap chat = s.items().first().toMap();
         const QString key = chat.value(u"key"_s).toString();
@@ -97,7 +97,7 @@ private Q_SLOTS:
             QSKIP("needs dbus-run-session");
         QProcess app;
         QVERIFY(start(app, {u"--watcher"_s, u"--item"_s, u"Chat:late"_s}));
-        StatusItems s;
+        StatusItems s(nullptr);
         QTRY_COMPARE(s.items().size(), 1);
         const QString key = s.items().first().toMap().value(u"key"_s).toString();
         const QString owner = QDBusConnection::sessionBus().call(QDBusMessage::createMethodCall(u"org.freedesktop.DBus"_s, u"/"_s, u"org.freedesktop.DBus"_s, u"GetNameOwner"_s)
@@ -140,7 +140,7 @@ private Q_SLOTS:
             QSKIP("needs dbus-run-session");
         QProcess app;
         QVERIFY(start(app, {u"--watcher"_s, u"--item"_s, u"Odd:broken"_s, u"--item"_s, u"Sync"_s}));
-        StatusItems s;
+        StatusItems s(nullptr);
         QTRY_COMPARE(s.items().size(), 2);
         QVERIFY(!s.items().first().toMap().value(u"hasIcon"_s).toBool());
         QVERIFY(s.items().last().toMap().value(u"hasIcon"_s).toBool());
@@ -149,7 +149,7 @@ private Q_SLOTS:
     void badgeState()
     {
         QCOMPARE(LauncherEntries::idFromUri(u"application://org.mozilla.firefox.desktop"_s), u"org.mozilla.firefox"_s);
-        LauncherEntries e;
+        LauncherEntries e(nullptr);
         e.apply(u":1.7"_s, u"application://a.desktop"_s, {{u"count"_s, 3}, {u"count-visible"_s, true}});
         QCOMPARE(e.badge(u"a"_s), u"3"_s);
         QCOMPARE(e.progress(u"a"_s), -1.0);
@@ -167,7 +167,7 @@ private Q_SLOTS:
     {
         if (!privateBus())
             QSKIP("needs dbus-run-session");
-        LauncherEntries e;
+        LauncherEntries e(nullptr);
         QProcess app;
         QVERIFY(start(app, {u"--badge"_s, u"org.mozilla.firefox:2:0.5"_s}));
         QTRY_COMPARE(e.badge(u"org.mozilla.firefox"_s), u"2"_s);

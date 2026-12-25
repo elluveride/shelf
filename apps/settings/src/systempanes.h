@@ -143,6 +143,33 @@ private:
     bool m_failed = false;
 };
 
+// General > About: how the last sleep went (tools/shelf-sleep-check, which only reads the journal and /sys).
+class SleepRecord : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+    Q_PROPERTY(bool available READ available CONSTANT)
+    Q_PROPERTY(QString result READ result NOTIFY changed)   // "" until it has answered
+    Q_PROPERTY(QString detail READ detail NOTIFY changed)
+    Q_PROPERTY(QString advice READ advice NOTIFY changed)   // a refused sleep may hang this computer; "" = no
+public:
+    explicit SleepRecord(QObject *parent = nullptr);
+    SleepRecord(CommandRunner *runner, QObject *parent);
+    bool available() const;
+    QString result() const { return m_result; }
+    QString detail() const { return m_detail; }
+    QString advice() const { return m_advice; }
+    Q_INVOKABLE void refresh();
+
+Q_SIGNALS:
+    void changed();
+
+private:
+    CommandRunner *m_runner;
+    QString m_result, m_detail, m_advice;
+};
+
 // Printers & Scanners: CUPS queues through lpstat; the default printer is the user's own choice (lpoptions).
 class Printers : public QObject
 {

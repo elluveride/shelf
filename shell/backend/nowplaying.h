@@ -31,7 +31,7 @@ class NowPlaying : public QObject
     Q_PROPERTY(int playerCount READ playerCount NOTIFY changed)
 
 public:
-    explicit NowPlaying(QObject *parent = nullptr);
+    explicit NowPlaying(QObject *parent);
     // tests: a specific bus (a private dbus-run-session bus)
     NowPlaying(const QDBusConnection &bus, QObject *parent);
     static NowPlaying *create(QQmlEngine *, QJSEngine *);

@@ -49,6 +49,31 @@ class Record(unittest.TestCase):
         s, = rec.sessions(login() + logout(3619), None, "other", (0, 0))
         self.assertEqual((s["seconds"], s["how"]), (3600, "logout"))
 
+    def test_clock_set_after_login(self):
+        # the clock is 7 h behind at login (20:59 on the 19th) and right 25 s later; the shell crashes in between
+        hour = 3600
+        s = {"boot": BOOT[:12], "mono": 20, "start": T0 + 20 - 12 * hour, "end": T0 + 7220, "seconds": 7200, "how": "logout"}
+        crash = {"boot": BOOT[:12], "mono": 30, "time": T0 + 30 - 12 * hour, "program": "shelf-shell", "why": "SIGSEGV"}
+        rec.set_right([s], [])
+        self.assertTrue(s["clock"])
+        self.assertEqual(rec.per_day([s]), {"2026-12-20": 7200})
+        self.assertEqual(rec.right_time([crash], [s])[0]["time"], T0 + 30)
+
+    def test_clock_set_back_after_login(self):
+        s = {"boot": BOOT[:12], "mono": 20, "start": T0 + 20 + 25200, "end": T0 + 7220, "seconds": 7200, "how": "logout"}
+        rec.set_right([s], [])
+        self.assertEqual(rec.per_day([s]), {"2026-12-20": 7200})
+
+    def test_a_sleep_is_no_clock_change_but_both_can_happen(self):
+        nap = [ev(1000, mid=rec.SLEEP), {**ev(1002, mid=rec.WAKE), "t": T0 + 1002 + 5000}]
+        slept = {"boot": BOOT[:12], "mono": 20, "start": T0 + 20, "end": T0 + 7220 + 5000, "seconds": 7200, "how": "logout"}
+        both = {**slept, "start": T0 + 20 - 25200}
+        rec.set_right([slept, both], nap)
+        self.assertNotIn("clock", slept)
+        self.assertEqual((both["clock"], both["slept"]), (True, 5000))
+        self.assertAlmostEqual(sum(rec.per_day([both]).values()), 7200, delta=1)
+        self.assertEqual(set(rec.per_day([both])), {"2026-12-20"})
+
     def test_plasma_login_is_another_desktop(self):
         events = [ev(20, rec.KWIN, rec.STARTED), ev(21, rec.PLASMA, rec.STARTED, MESSAGE="Started KDE Plasma Workspace.")] + logout(100)
         self.assertEqual(rec.sessions(events, None, "other", (0, 0)), [])

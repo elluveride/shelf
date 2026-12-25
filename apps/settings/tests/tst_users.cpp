@@ -37,7 +37,7 @@ private Q_SLOTS:
     }
     void realName()
     {
-        UsersBackend u;
+        UsersBackend u(nullptr);
         QVERIFY(u.canEdit());
         QCOMPARE(u.source(), u"accountsservice"_s);
         QCOMPARE(me(u)[u"name"_s], me(u)[u"login"_s]);
@@ -51,7 +51,7 @@ private Q_SLOTS:
     }
     void picture()
     {
-        UsersBackend u;
+        UsersBackend u(nullptr);
         QVERIFY(me(u)[u"icon"_s].toString().isEmpty());
         QImage img(300, 200, QImage::Format_RGB32);
         img.fill(Qt::red);

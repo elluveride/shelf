@@ -34,7 +34,7 @@ ClipboardHistory::ClipboardHistory(bool follow, QObject *parent)
 
 ClipboardHistory *ClipboardHistory::create(QQmlEngine *, QJSEngine *)
 {
-    static auto *instance = new ClipboardHistory;
+    static auto *instance = new ClipboardHistory(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }
@@ -102,6 +102,14 @@ void ClipboardHistory::expire(const QDateTime &now)
     if (m_entries.isEmpty())
         m_expiry.stop();
     if (gone)
+        touch();
+}
+
+void ClipboardHistory::clockJumped(qint64 ms)
+{
+    for (Entry &e : m_entries)
+        e.time = e.time.addMSecs(ms);
+    if (!m_entries.isEmpty())
         touch();
 }
 

@@ -33,7 +33,7 @@ WindowManagerBackend::WindowManagerBackend(KWinCall kwin, bool notify, QObject *
 
 WindowManagerBackend *WindowManagerBackend::create(QQmlEngine *, QJSEngine *)
 {
-    static auto *instance = new WindowManagerBackend;
+    static auto *instance = new WindowManagerBackend(nullptr);
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }

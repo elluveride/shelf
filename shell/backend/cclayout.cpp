@@ -106,7 +106,7 @@ CCLayout::CCLayout(const QString &file, QObject *parent)
 
 CCLayout *CCLayout::create(QQmlEngine *, QJSEngine *)
 {
-    return new CCLayout;
+    return new CCLayout(nullptr);
 }
 
 QVector<CCLayout::Item> CCLayout::defaultLayout()
