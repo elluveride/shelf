@@ -452,7 +452,7 @@ class Engine:
     async def claude_status(self, max_age: float = 30.0) -> dict:
         s = self.load_settings()
         st = self._claude_status
-        if st is None or time.time() - st.checked > max_age or (st.path and st.path != claude_cli.find(s.claudePath)):
+        if st is None or time.monotonic() - st.checked > max_age or (st.path and st.path != claude_cli.find(s.claudePath)):
             st = self._claude_status = await claude_cli.auth_status(s.claudePath)
         return st.as_dict()
 

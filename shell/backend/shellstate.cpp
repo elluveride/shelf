@@ -41,6 +41,7 @@
 #include "brightness.h"
 #include "keychord.h"
 #include "keysender.h"
+#include "sleepreport.h"
 #include "shelf_tokens.h"
 
 static bool s_demo = false;
@@ -829,6 +830,33 @@ void ShellState::publishWallpaper(const QUrl &url)
     QFile::link(target, link);
 }
 
+static void suspendNow()
+{
+    auto m = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1"),
+                                            QStringLiteral("org.freedesktop.login1.Manager"), QStringLiteral("Suspend"));
+    m << false;   // not interactive: polkit decides, no auth prompt
+    QDBusConnection::systemBus().asyncCall(m);
+}
+
+void ShellState::askAboutSleep(int limitMs, std::function<void(const QByteArray &)> done)
+{
+    auto *p = new QProcess(this);
+    p->setStandardInputFile(QProcess::nullDevice());
+    p->setStandardErrorFile(QProcess::nullDevice());
+    QTimer::singleShot(limitMs, p, [p] { p->kill(); });
+    connect(p, &QProcess::finished, this, [p, done](int code, QProcess::ExitStatus status) {
+        p->deleteLater();
+        done(status == QProcess::NormalExit && code == 0 ? p->readAllStandardOutput() : QByteArray());
+    });
+    connect(p, &QProcess::errorOccurred, this, [p, done](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart)
+            return;   // finished() follows
+        p->deleteLater();
+        done({});
+    });
+    p->start(QStringLiteral("shelf-sleep-check"), {QStringLiteral("--json")});
+}
+
 void ShellState::sessionAction(const QString &action)
 {
     CloseAll();
@@ -838,10 +866,19 @@ void ShellState::sessionAction(const QString &action)
             QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("/ScreenSaver"),
             QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("Lock")));
     } else if (action == QLatin1String("sleep")) {
-        auto m = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1"),
-                                                QStringLiteral("org.freedesktop.login1.Manager"), QStringLiteral("Suspend"));
-        m << false;   // not interactive: polkit decides, no auth prompt
-        QDBusConnection::systemBus().asyncCall(m);
+        if (s_demo) {
+            suspendNow();
+            return;
+        }
+        askAboutSleep(1500, [this](const QByteArray &json) {
+            m_sleepWarning = SleepReport::warning(json);
+            if (m_sleepWarning.isEmpty()) {
+                suspendNow();
+                return;
+            }
+            m_confirm = QStringLiteral("sleep");
+            Q_EMIT confirmSessionChanged();
+        });
     } else if (action == QLatin1String("restart") || action == QLatin1String("shutdown") || action == QLatin1String("logout")) {
         setReopenWindows(readReopenWindows());   // the check box shows what the next login will do
         m_confirm = action;
@@ -942,6 +979,10 @@ void ShellState::commitSession()
         connect(p, &QProcess::finished, this, finish);
         connect(p, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError e) { if (e == QProcess::FailedToStart) finish(); });
         p->start(QStringLiteral("gio"), {QStringLiteral("trash"), QStringLiteral("--empty")});
+        return;
+    }
+    if (a == QLatin1String("sleep")) {
+        suspendNow();
         return;
     }
     // ksmserver closes apps (they may still cancel, e.g. unsaved documents) and then logs out / reboots / halts

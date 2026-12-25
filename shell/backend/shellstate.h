@@ -9,6 +9,8 @@
 #include <QUrl>
 #include <QColor>
 
+#include <functional>
+
 // Shell-wide UI state shared by every surface, exported on D-Bus as org.shelf.Shell /Shell so keyd bindings,
 // the agent and tests can drive it:  busctl --user call org.shelf.Shell /Shell org.shelf.Shell ToggleSpotlight
 class ShellState : public QObject
@@ -39,6 +41,7 @@ class ShellState : public QObject
     Q_PROPERTY(bool menuBarFocused READ menuBarFocused WRITE setMenuBarFocused NOTIFY menuBarFocusedChanged)
     Q_PROPERTY(qreal menuX MEMBER m_menuX NOTIFY menuXChanged)
     Q_PROPERTY(QString confirmSession READ confirmSession NOTIFY confirmSessionChanged)
+    Q_PROPERTY(QString sleepWarning READ sleepWarning NOTIFY confirmSessionChanged)
     // the session alert's "Reopen windows when logging back in" (ksmserverrc [General] loginMode; written on commit)
     Q_PROPERTY(bool reopenWindows READ reopenWindows WRITE setReopenWindows NOTIFY reopenWindowsChanged)
     // openMenu == "context": a context menu (Dock, desktop) with these items at contextPos (screen coords);
@@ -96,6 +99,9 @@ public:
     void setMenuBarFocused(bool on) { if (on != m_menuFocus) { m_menuFocus = on; Q_EMIT menuBarFocusedChanged(); } }
     Q_INVOKABLE bool optionHeld() const;   // only while one of the shell's surfaces has the keyboard
     QString confirmSession() const { return m_confirm; }
+    QString sleepWarning() const { return m_sleepWarning; }
+    // asks shelf-sleep-check how the last sleep went; `done` gets its JSON, or nothing (not installed, too slow)
+    void askAboutSleep(int limitMs, std::function<void(const QByteArray &)> done);
     bool reopenWindows() const { return m_reopenWindows; }
     void setReopenWindows(bool on) { if (on != m_reopenWindows) { m_reopenWindows = on; Q_EMIT reopenWindowsChanged(); } }
     bool trashFull() const { return m_trashFull; }
@@ -147,7 +153,7 @@ public Q_SLOTS:
     Q_INVOKABLE void closeStack() { if (!m_openStack.isEmpty()) { m_openStack.clear(); Q_EMIT openStackChanged(); } }
     // Points ~/.cache/shelf/lock-wallpaper at the current wallpaper (the lock screen can't load ShelfKit).
     Q_INVOKABLE void publishWallpaper(const QUrl &url);
-    // Apple-menu session actions (5.1). lock/sleep act at once; restart/shutdown/logout set confirmSession and the
+    // Apple-menu session actions (5.1). lock/sleep act at once (sleep asks first if the computer never came back from the last one); restart/shutdown/logout set confirmSession and the
     // confirmation dialog calls commitSession() (or the 60 s timer does, as on macOS).
     Q_INVOKABLE void sessionAction(const QString &action);
     Q_INVOKABLE void commitSession();
@@ -276,6 +282,7 @@ private:
     QString m_menu;
     qreal m_menuX = 0;
     QString m_confirm;
+    QString m_sleepWarning;
     bool m_reopenWindows = true;
     static bool readReopenWindows();
     static void writeReopenWindows(bool on);

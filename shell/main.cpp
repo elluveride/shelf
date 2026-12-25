@@ -39,7 +39,9 @@
 #include "backend/nowplaying.h"
 #include "backend/screenmodel.h"
 #include "backend/jarvis.h"
+#include "backend/minuteclock.h"
 #include "backend/notifications.h"
+#include "backend/recentitems.h"
 #include "backend/screenshots.h"
 #include "backend/settings.h"
 #include "backend/shellstate.h"
@@ -47,6 +49,7 @@
 #include "backend/windowthumbs.h"
 #include "backend/statusitems.h"
 #include "backend/surfacememory.h"
+#include "backend/sleepreport.h"
 #include "backend/wakewatch.h"
 #include "backend/wallpaperprovider.h"
 #include "backend/weather.h"
@@ -652,6 +655,30 @@ int main(int argc, char *argv[])
                 if (auto *w = WeatherService::running())
                     w->schedule();
             });
+            // a sleep that was refused looks like nothing but a short dark screen: say what happened
+            auto *notes = engine.singletonInstance<NotificationsModel *>(u"ShelfShell"_s, u"NotificationsModel"_s);
+            auto *state = engine.singletonInstance<ShellState *>(u"ShelfShell"_s, u"ShellState"_s);
+            QTimer::singleShot(3000, state, [state, notes] {
+                state->askAboutSleep(10000, [notes](const QByteArray &json) {
+                    if (const QString why = SleepReport::refusal(json); !why.isEmpty())
+                        notes->notify(QCoreApplication::translate("SleepReport", "System Settings"), 0, u"org.shelf.settings"_s,
+                                      QCoreApplication::translate("SleepReport", "The computer didn’t go to sleep"), why, {},
+                                      {{u"desktop-entry"_s, u"org.shelf.settings"_s}}, -1);
+                });
+            });
+        });
+        // The clock was hours off at login and has been put right (or it was set by hand)
+        auto *clock = new ClockWatch(&app);
+        QObject::connect(clock, &ClockWatch::jumped, &app, [&engine](qint64 ms) {
+            qInfo("the clock was set by %lld s", ms / 1000);
+            if (auto *notes = engine.singletonInstance<NotificationsModel *>(u"ShelfShell"_s, u"NotificationsModel"_s))
+                notes->clockJumped(ms);
+            ClipboardHistory::create(nullptr, nullptr)->clockJumped(ms);
+            if (auto *recent = engine.singletonInstance<RecentItems *>(u"ShelfShell"_s, u"RecentItems"_s))
+                recent->clockJumped(ms);
+            ShellSettings::create(nullptr, nullptr)->checkSchedules();
+            if (auto *w = WeatherService::running())
+                w->clockJumped();
         });
     }
     // Apple menu > Recent Items: every app Shelf launches (Dock, Spotlight, Apps, menus) joins the history

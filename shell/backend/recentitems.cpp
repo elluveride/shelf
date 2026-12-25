@@ -186,5 +186,16 @@ void RecentItems::clear()
     History h;
     h.clearedAt = QDateTime::currentDateTimeUtc();
     save(h);
+    m_clearedNow = true;
+    Q_EMIT changed();
+}
+
+void RecentItems::clockJumped(qint64 ms)
+{
+    History h = load();
+    if (!m_clearedNow || !h.clearedAt.isValid())
+        return;
+    h.clearedAt = h.clearedAt.addMSecs(ms);
+    save(h);
     Q_EMIT changed();
 }

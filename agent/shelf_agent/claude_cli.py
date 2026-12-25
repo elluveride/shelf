@@ -195,7 +195,7 @@ def parse_status(code: int, out: str) -> dict:
 
 
 async def auth_status(configured: str = "") -> AuthStatus:
-    st = AuthStatus(checked=time.time())
+    st = AuthStatus(checked=time.monotonic())
     exe = find(configured)
     if not exe:
         return st

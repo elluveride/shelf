@@ -176,6 +176,10 @@ void TestWeather::cacheAndStaleness()
     QVERIFY(!WeatherService::needsRefresh(t0, t0.addSecs(29 * 60)));
     QVERIFY(WeatherService::needsRefresh(t0, t0.addSecs(30 * 60)));
     QVERIFY(WeatherService::needsRefresh({}, t0));
+    // fetched with a clock that was 7 h ahead: that isn't fresh for the next 7 h
+    QVERIFY(WeatherService::needsRefresh(t0.addSecs(7 * 3600), t0));
+    QVERIFY(WeatherService::isStale(t0.addSecs(7 * 3600), t0));
+    QVERIFY(!WeatherService::needsRefresh(t0.addSecs(60), t0));
     QVERIFY(!WeatherService::isStale(t0, t0.addSecs(59 * 60)));
     QVERIFY(WeatherService::isStale(t0, t0.addSecs(61 * 60)));
 

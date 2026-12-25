@@ -45,6 +45,20 @@ class TestNotifications : public QObject
 {
     Q_OBJECT
 private Q_SLOTS:
+    // the clock was hours off at login: what came a moment ago is still "now" once it is right
+    void clockSetMeanwhile()
+    {
+        NotificationsModel m(false, nullptr);
+        m.notify(QStringLiteral("App"), 0, {}, QStringLiteral("Hello"), {}, {}, {}, 0);
+        const auto time = [&m] { return m.groups().first().toMap().value(QStringLiteral("items")).toList().first().toMap().value(QStringLiteral("time")).toDateTime(); };
+        const QDateTime before = time();
+        QVERIFY(before.isValid());
+        for (const qint64 ms : {qint64(7 * 3600'000), qint64(-14 * 3600'000)}) {
+            const QDateTime was = time();
+            m.clockJumped(ms);
+            QCOMPARE(was.msecsTo(time()), ms);
+        }
+    }
     // any program can send any picture: none of them may take the shell down
     void picturesFromTheBus()
     {

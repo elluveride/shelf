@@ -105,6 +105,14 @@ void ClipboardHistory::expire(const QDateTime &now)
         touch();
 }
 
+void ClipboardHistory::clockJumped(qint64 ms)
+{
+    for (Entry &e : m_entries)
+        e.time = e.time.addMSecs(ms);
+    if (!m_entries.isEmpty())
+        touch();
+}
+
 void ClipboardHistory::clear()
 {
     m_expiry.stop();

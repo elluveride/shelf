@@ -418,6 +418,14 @@ void WeatherService::schedule()
     m_timer.start(int(std::max<qint64>(1000, (RefreshSecs - m_fetched.secsTo(now())) * 1000)));
 }
 
+void WeatherService::clockJumped()
+{
+    if (!m_users)
+        return;
+    reparse();
+    schedule();
+}
+
 void WeatherService::refresh()
 {
     if (!m_loc.valid() || m_reply || m_demo)

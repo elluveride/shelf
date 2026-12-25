@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""shelf-sleep-check: what happened the last time this computer went to sleep, and what is set up for the next time.
+
+  shelf-sleep-check          in words
+  shelf-sleep-check --json   the same for Shelf's Sleep command and System Settings > Battery
+
+It only reads: the system journal, /sys and /proc. It never puts the computer to sleep and changes no setting. docs/sleep.md has
+the test, the setting that keeps a refused sleep from turning into a hang, and how to undo it.
+"""
+import argparse
+import datetime as dt
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+START, STOP = "6bbd95ee977941e497c48be27c254128", "8811e6df2a8e40f58a94cea26f8ebf14"   # sd-messages.h: SLEEP_START, SLEEP_STOP
+DUMP = "fc2e22bc6ee647b6b90729ab34a250b1"
+CONF, ACTIVE = "/usr/share/shelf/sleep/50-shelf-sleep.conf", "/etc/systemd/sleep.conf.d/50-shelf-sleep.conf"
+AFTER_S = 120   # trouble this long after waking belongs to the sleep
+REFUSED = (("Wakeup pending", "something asked the computer to wake up while it was still going to sleep"),
+           ("early wake event detected", "a device refused to sleep, or something asked the computer to wake up"),
+           ("late suspend of devices failed", "a device refused to sleep"),
+           ("noirq suspend of devices failed", "a device refused to sleep"))
+GPU_BAD = re.compile(r"(nouveau|amdgpu|i915|xe|nvidia|NVRM).*(mmu fault|channel \d+ killed|errored - disabling|timed? ?out|failed|\*ERROR\*)", re.I)
+
+
+def journal(*args):
+    """Entries as dicts with t (epoch s) and mono (s since boot, not counting sleep; the kernel's own stamp where it has one)."""
+    p = subprocess.run(["journalctl", "--no-pager", "-q", "-o", "json",
+                        "--output-fields=MESSAGE,MESSAGE_ID,_TRANSPORT,_SOURCE_MONOTONIC_TIMESTAMP,COREDUMP_EXE", *args],
+                       capture_output=True, text=True, errors="replace")
+    out = []
+    for line in p.stdout.splitlines():
+        try:
+            e = json.loads(line)
+            m = e.get("MESSAGE") or ""
+            mono = e.get("_SOURCE_MONOTONIC_TIMESTAMP") if e.get("_TRANSPORT") == "kernel" else None
+            out.append({"text": bytes(m).decode(errors="replace") if isinstance(m, list) else m, "id": e.get("MESSAGE_ID", ""),
+                        "kernel": e.get("_TRANSPORT") == "kernel", "exe": e.get("COREDUMP_EXE") or "", "boot": e["_BOOT_ID"],
+                        "t": int(e["__REALTIME_TIMESTAMP"]) / 1e6, "mono": int(mono or e["__MONOTONIC_TIMESTAMP"]) / 1e6})
+        except (ValueError, KeyError, TypeError):
+            pass
+    return out
+
+
+def tries(kernel):
+    """What the kernel did, one entry for each `PM: suspend entry`."""
+    out = []
+    for e in kernel:
+        m = re.match(r"PM: suspend entry \((\w+)\)", e["text"])
+        if m:
+            out.append({"state": m[1], "start": e["mono"], "end": None, "slept": False, "why": ""})
+        elif not out or out[-1]["end"] is not None:
+            continue
+        elif "PM: suspend exit" in e["text"]:
+            out[-1]["end"] = e["mono"]
+        elif "Low-level resume complete" in e["text"]:   # the firmware really had the computer (S3)
+            out[-1]["slept"] = True
+        elif not out[-1]["why"]:
+            stuck = re.search(r"Freezing (?:of )?(.*?) (aborted|failed) after", e["text"])
+            if stuck:
+                out[-1]["why"] = "a program didn't stop in time" if stuck[2] == "failed" else REFUSED[0][1]
+            for sign, why in REFUSED:
+                if sign in e["text"]:
+                    out[-1]["why"] = why
+    for t in out:
+        if t["state"] == "s2idle" and t["end"] is not None and not t["why"]:
+            t["slept"] = True   # nothing in the log marks the moment; it came back without an error
+    return out
+
+
+def judge(start, stop, kernel, dumps, this_boot):
+    """One attempt, from systemd's `Performing sleep operation`. how: woke, refused, lost (never came back) or going."""
+    done = tries(kernel)
+    r = {"time": round(start["t"]), "tries": [t["state"] for t in done], "why": next((t["why"] for t in done if t["why"]), ""), "asleep": 0, "after": []}
+    back = stop is not None or bool(done and done[-1]["end"] is not None)
+    if not back:
+        r["how"] = "going" if start["boot"] == this_boot else "lost"
+        # refused once, and the second try in the other kind of sleep is the last sign of life
+        r["fallback"] = len(done) > 1 and done[0]["end"] is not None and bool(done[0]["why"])
+        return r
+    failed = stop is not None and "Failed to put system to sleep" in stop["text"]
+    r["how"] = "refused" if failed or (done and not any(t["slept"] for t in done)) else "woke"
+    r["fallback"] = len(done) > 1
+    if stop is not None:   # the wall clock goes on while the computer sleeps, the monotonic one doesn't
+        r["asleep"] = max(0, round((stop["t"] - start["t"]) - (stop["mono"] - start["mono"])))
+    end = done[-1]["end"] if done and done[-1]["end"] is not None else stop["mono"]
+    if any(GPU_BAD.search(e["text"]) for e in kernel if end - 30 <= e["mono"] <= end + AFTER_S):
+        r["after"].append("the graphics driver reported errors")
+    crashed = sorted({Path(e["exe"].removesuffix(" (deleted)")).name for e in dumps if end <= e["mono"] <= end + AFTER_S})
+    if crashed:
+        r["after"].append("crashed: " + ", ".join(crashed))
+    return r
+
+
+def last():
+    marks = journal(f"MESSAGE_ID={START}", "+", f"MESSAGE_ID={STOP}")
+    starts = [e for e in marks if e["id"] == START]
+    if not starts:
+        return None
+    s = starts[-1]
+    stop = next((e for e in marks if e["id"] == STOP and e["boot"] == s["boot"] and e["mono"] >= s["mono"]), None)
+    kernel = [e for e in journal("-b", s["boot"], "-k") if e["mono"] >= s["mono"] - 0.5]
+    dumps = journal("-b", s["boot"], f"MESSAGE_ID={DUMP}") if stop else []
+    return judge(s, stop, kernel, dumps, read("/proc/sys/kernel/random/boot_id").replace("-", ""))
+
+
+# ---------------------------------------------------------------- what the next attempt will do
+def read(path):
+    try:
+        return Path(path).read_text().strip()
+    except OSError:
+        return ""
+
+
+def states(config, version):
+    """What systemd writes to /sys/power/state, in turn. It tried `standby` and `freeze` after a refused `mem` up to 262.2."""
+    found = re.findall(r"^\s*SuspendState\s*=[ \t]*(.*)$", config, re.M)
+    if found and found[-1].split():
+        return found[-1].split()
+    n = tuple(int(x) for x in re.findall(r"\d+", version)[:2])
+    return ["mem"] if n >= (262, 3) else ["mem", "standby", "freeze"]
+
+
+def out_of(*cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def wake_sources():
+    """USB devices and PCI ports that may wake the computer, with a name one can recognise."""
+    out = []
+    for f in sorted(Path("/sys/bus/usb/devices").glob("*/power/wakeup")):
+        d = f.parent.parent
+        if read(f) == "enabled" and not d.name.startswith("usb"):
+            out.append({"id": d.name, "name": read(d / "product") or "USB device", "kind": "usb"})
+    for line in read("/proc/acpi/wakeup").splitlines()[1:]:
+        m = re.match(r"(\w+)\s+S\d\s+\*enabled\s+pci:(\S+)", line)
+        if not m:
+            continue
+        behind = [read(d / "class") for d in Path("/sys/bus/pci/devices", m[2]).glob("0*:*:*.*")] + [read(f"/sys/bus/pci/devices/{m[2]}/class")]
+        kind = next((n for c, n in (("0x0300", "graphics card"), ("0x0c03", "USB controller"), ("0x0200", "network"), ("0x0108", "SSD"))
+                     if any(b.startswith(c) for b in behind)), "PCI bridge")
+        out.append({"id": m[1], "name": kind, "kind": "pci", "at": m[2]})
+    return out
+
+
+def setup():
+    version = re.search(r"\(([\d.]+)", out_of("systemctl", "--version"))
+    st = states(out_of("systemd-analyze", "cat-config", "systemd/sleep.conf"), version[1] if version else "0")
+    mode = re.search(r"\[(\w+)\]", read("/sys/power/mem_sleep"))
+    irq = read("/sys/power/pm_wakeup_irq")
+    line = next((x.split() for x in read("/proc/interrupts").splitlines() if irq and x.strip().startswith(irq + ":")), [])
+    return {"states": st, "safe": "freeze" not in st[1:], "mode": mode[1] if mode else "", "wake": wake_sources(),
+            "irq": irq, "irqName": " ".join(w for w in line[1:] if not w.isdigit())}
+
+
+def words(r):
+    when = dt.datetime.fromtimestamp(r["time"]).strftime("%B %-d, %H:%M")
+    out = {"woke": f"{when}: slept and woke up.", "refused": f"{when}: did not go to sleep. The computer stayed on.",
+           "going": f"{when}: started going to sleep; the journal has no end to it yet.",
+           "lost": f"{when}: never came back. The journal of that start ends there.\n  (If the power was cut while it slept, that looks the same.)"}[r["how"]]
+    lines = [out]
+    if r["how"] == "woke" and r["asleep"]:
+        lines.append(f"  Asleep for about {r['asleep']} s.")
+    if r["why"]:
+        lines.append(f"  Refused because {r['why']}.")
+    if r["fallback"]:
+        lines.append(f"  After the first try ({r['tries'][0]}) systemd tried another kind of sleep ({r['tries'][-1]})"
+                     + (", and that is the last thing in the journal." if r["how"] == "lost" else "."))
+    lines += [f"  After waking: {a}." for a in r["after"]]
+    return "\n".join(lines)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args()
+    try:
+        r, s = last(), setup()
+    except FileNotFoundError:
+        print("shelf-sleep-check: journalctl is missing", file=sys.stderr)
+        return 1
+    if a.json:
+        print(json.dumps({"last": r, "setup": s}))
+        return 0
+    print("Last sleep")
+    print("  none in the journal" if r is None else "  " + words(r).replace("\n", "\n  "))
+    print("\nNext sleep")
+    print(f"  Kind: {s['mode'] or 'unknown'} (deep = suspend to RAM)")
+    print("  If it is refused: " + ("the computer stays on." if s["safe"] else
+          "systemd tries a second kind of sleep (s2idle), and this computer may not wake up from that.\n"
+          "    To turn the second try off (and back on):\n"
+          f"      sudo install -Dm644 {CONF} {ACTIVE}\n"
+          f"      sudo rm {ACTIVE}"))
+    print("  May wake it: " + (", ".join(f"{w['name']} ({w['id']})" for w in s["wake"]) or "nothing listed"))
+    if s["irq"]:
+        print(f"  The last wake-up came from interrupt {s['irq']}" + (f" ({s['irqName']})" if s["irqName"] else "") + ".")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

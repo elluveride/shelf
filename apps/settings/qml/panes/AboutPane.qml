@@ -78,6 +78,21 @@ Column {
             detail: qsTr("A freeze, or the power: the journal can\u2019t tell. Not counted as a crash.")
             Text { text: pane.recorded ? pane.record.wentOff.length : ""; font: Tokens.bodyFont; color: Tokens.labelSecondary }
         }
+        SettingRow {
+            objectName: "lastSleep"
+            visible: SleepRecord.available
+            label: qsTr("Last sleep")
+            detail: SleepRecord.detail
+            Text {
+                text: SleepRecord.result !== "" ? SleepRecord.result : qsTr("Reading the journal\u2026")
+                font: Tokens.bodyFont; color: Tokens.labelSecondary
+            }
+        }
+        SettingRow {
+            visible: SleepRecord.available && SleepRecord.advice !== ""
+            label: qsTr("A refused sleep can hang")
+            detail: SleepRecord.advice
+        }
     }
     SectionHeader { text: qsTr("Displays") }
     Group {

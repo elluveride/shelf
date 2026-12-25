@@ -1,5 +1,6 @@
 #include "../backend/minuteclock.h"
 
+#include <QFile>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -31,6 +32,42 @@ private Q_SLOTS:
         QCOMPARE(c.now().time().second(), 0);
         QVERIFY(c.now() > before);
         QCOMPARE(spy.count(), 1);
+    }
+    // The clock is set by hours, both ways, with the stand-in clock of tools/dev/clockshim (CTest shell-clockwatch)
+    void clockSet_data()
+    {
+        QTest::addColumn<qint64>("ms");
+        QTest::newRow("7 h forward") << qint64(7 * 3600'000);
+        QTest::newRow("7 h back") << qint64(-7 * 3600'000);
+    }
+    void clockSet()
+    {
+        QFile shim(qEnvironmentVariable("CLOCKSHIM"));
+        if (!qEnvironmentVariable("LD_PRELOAD").contains(u"clockshim") || !shim.open(QIODevice::ReadWrite))
+            QSKIP("needs tools/dev/clockshim");
+        const auto set = [&shim](qint64 ms) {
+            QVERIFY(shim.seek(0));
+            QCOMPARE(shim.write(reinterpret_cast<const char *>(&ms), sizeof ms), qint64(sizeof ms));
+            QVERIFY(shim.flush());
+        };
+        QFETCH(qint64, ms);
+        set(0);
+        QTest::qWait(100);
+        MinuteClock c;
+        ClockWatch w;
+        QSignalSpy shown(&c, &MinuteClock::nowChanged), jumped(&w, &ClockWatch::jumped);
+        const QDateTime before = QDateTime::currentDateTime();
+        set(500);   // the network's fine tuning
+        QTest::qWait(200);
+        QCOMPARE(jumped.count(), 0);
+        shown.clear();
+        set(ms);
+        QTRY_COMPARE_WITH_TIMEOUT(jumped.count(), 1, 1000);
+        QVERIFY(qAbs(jumped.first().first().toLongLong() - ms) < 1000);
+        QVERIFY(shown.count() >= 1);   // the menu bar shows the new time at once
+        QVERIFY(qAbs(before.msecsTo(c.now()) - ms) < 3000);
+        set(0);
+        QTRY_COMPARE_WITH_TIMEOUT(jumped.count(), 2, 1000);
     }
     // seconds in the menu bar: silent until asked for, silent again afterwards
     void secondsOnlyWhileRunning()

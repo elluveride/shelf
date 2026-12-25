@@ -93,7 +93,8 @@ Item {
     function nextHop() {
         if (queued) { start(queued); return }
         if (hopUntilRunning) {
-            if (!isRunning && Date.now() < hopDeadline) hop.restart()
+            const left = hopDeadline - Date.now()   // more than the limit: the clock was set back
+            if (!isRunning && left > 0 && left <= Tokens.dockBounceLaunchMaxMs) hop.restart()
             return
         }
         if (hopIndex + 1 < hops.length) { ++hopIndex; hop.restart() }
@@ -128,7 +129,7 @@ Item {
         property bool arrived: false
         Timer {
             // the Dock knows since when the window is down here: tiles are rebuilt whenever another one comes or goes
-            interval: it.window && it.host ? Math.max(1, it.host.slotOpenedAt(it.window.uuid) + Tokens.genieDuration - Date.now()) : 1
+            interval: it.window && it.host ? Math.max(1, Math.min(Tokens.genieDuration, it.host.slotOpenedAt(it.window.uuid) + Tokens.genieDuration - Date.now())) : 1
             running: it.window !== null
             triggeredOnStart: interval <= 1
             onTriggered: winTile.arrived = true

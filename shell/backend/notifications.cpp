@@ -406,6 +406,16 @@ void NotificationsModel::collapseAll()
     Q_EMIT groupsChanged();
 }
 
+void NotificationsModel::clockJumped(qint64 ms)
+{
+    if (m_items.isEmpty())
+        return;
+    for (Notification &n : m_items)
+        n.time = n.time.addMSecs(ms);
+    Q_EMIT dataChanged(index(0), index(int(m_items.size()) - 1));
+    Q_EMIT groupsChanged();
+}
+
 QString NotificationsModel::relativeTime(const QDateTime &t) const
 {
     const qint64 s = t.secsTo(QDateTime::currentDateTime());

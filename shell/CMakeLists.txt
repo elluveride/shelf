@@ -51,7 +51,7 @@ qt_add_qml_module(shelf-shell
         backend/wallpaperprovider.h backend/wallpaperprovider.cpp
         backend/minuteclock.h backend/minuteclock.cpp
         backend/nightlight.h backend/nightlight.cpp
-        backend/wakewatch.h
+        backend/wakewatch.h backend/sleepreport.h
         backend/clockhands.h backend/clockhands.cpp
         backend/glasslink.h backend/glasslink.cpp
         backend/lockfeed.h backend/lockfeed.cpp
@@ -214,9 +214,20 @@ if(BUILD_TESTING)
     target_include_directories(tst_wakewatch PRIVATE backend)
     target_link_libraries(tst_wakewatch PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
     add_test(NAME shell-wakewatch COMMAND ${CMAKE_SOURCE_DIR}/tools/dev/netmock/private-system-bus.sh $<TARGET_FILE:tst_wakewatch>)
+    qt_add_executable(tst_sleepreport tests/tst_sleepreport.cpp backend/sleepreport.h)
+    target_include_directories(tst_sleepreport PRIVATE backend)
+    target_link_libraries(tst_sleepreport PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME shell-sleepreport COMMAND tst_sleepreport)
     qt_add_executable(tst_minuteclock tests/tst_minuteclock.cpp backend/minuteclock.h backend/minuteclock.cpp)
     target_link_libraries(tst_minuteclock PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
     add_test(NAME shell-minuteclock COMMAND tst_minuteclock)
+    # the same program with a wall clock of its own that can be set (tools/dev/clockshim)
+    add_library(clockshim MODULE ${CMAKE_SOURCE_DIR}/tools/dev/clockshim/clockshim.c)
+    set_target_properties(clockshim PROPERTIES PREFIX "" AUTOMOC OFF)
+    target_link_libraries(clockshim PRIVATE ${CMAKE_DL_LIBS})
+    add_test(NAME shell-clockwatch COMMAND tst_minuteclock clockSet)
+    set_tests_properties(shell-clockwatch PROPERTIES
+        ENVIRONMENT "LD_PRELOAD=$<TARGET_FILE:clockshim>;CLOCKSHIM=${CMAKE_CURRENT_BINARY_DIR}/clockshim.offset")
     add_executable(tst_appmenu tests/tst_appmenu.cpp backend/appmenu.cpp backend/menukind.cpp backend/keychord.cpp)
     target_include_directories(tst_appmenu PRIVATE backend)
     target_compile_definitions(tst_appmenu PRIVATE SHELF_MENUS_JS="${CMAKE_CURRENT_SOURCE_DIR}/menubar/Menus.js")

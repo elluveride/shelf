@@ -71,12 +71,13 @@ public:
     static QVariantList parseGeocoding(const QByteArray &json);
     static QUrl forecastUrl(const Location &loc, bool fahrenheit);
     static QUrl geocodingUrl(const QString &query);
-    static bool isStale(const QDateTime &fetched, const QDateTime &now) { return !fetched.isValid() || fetched.secsTo(now) > StaleSecs; }
-    static bool needsRefresh(const QDateTime &fetched, const QDateTime &now) { return !fetched.isValid() || fetched.secsTo(now) >= RefreshSecs; }
+    static bool isStale(const QDateTime &fetched, const QDateTime &now) { return !fetched.isValid() || fetched.secsTo(now) > StaleSecs || fetched.secsTo(now) < -AheadSecs; }
+    static bool needsRefresh(const QDateTime &fetched, const QDateTime &now) { return !fetched.isValid() || fetched.secsTo(now) >= RefreshSecs || fetched.secsTo(now) < -AheadSecs; }
     static bool localeUsesFahrenheit(const QLocale &l);
     static constexpr int RefreshSecs = 30 * 60;
     static constexpr int StaleSecs = 60 * 60;
     static constexpr int RetrySecs = 5 * 60;
+    static constexpr int AheadSecs = 5 * 60;   // fetched "later than now": the clock was wrong then, or is now
 
     bool hasLocation() const { return m_loc.valid(); }
     QString city() const { return m_loc.name; }
@@ -122,6 +123,7 @@ Q_SIGNALS:
 public:
     // looks again at when the next forecast is due, by the time of day (after the computer slept)
     void schedule();
+    void clockJumped();
     // the shell's own, if something shows the weather; nullptr otherwise
     static WeatherService *running();
 

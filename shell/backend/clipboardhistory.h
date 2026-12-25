@@ -47,6 +47,7 @@ public:
 
     void take(const QMimeData *mime, const QDateTime &now);
     void expire(const QDateTime &now);
+    void clockJumped(qint64 ms);   // the wall clock was set: nothing got older or younger by it
     static bool isSecret(const QMimeData *mime);
     static QMimeData *toMime(const Entry &e);
 
