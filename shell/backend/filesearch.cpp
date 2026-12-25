@@ -59,18 +59,20 @@ void FileSearch::search(const QString &query)
     m_debounce.start();
 }
 
+static constexpr int kNever = -1000;   // below any place in the user's folders
+
 int FileSearch::score(const QString &path, const QString &query, const QString &home)
 {
     const QString q = query.trimmed().toLower();
     if (q.isEmpty() || !path.startsWith(home + u'/'))
-        return -1;
+        return kNever;
     const QString rel = path.mid(home.size() + 1);
     const QStringList parts = rel.split(u'/', Qt::SkipEmptyParts);
     if (parts.isEmpty())
-        return -1;
+        return kNever;
     for (const QString &p : parts)
         if (p.startsWith(u'.'))
-            return -1;   // hidden trees (caches, dotfiles) never show
+            return kNever;   // hidden trees (caches, dotfiles) never show
     // package caches, build output and VCS internals: Spotlight shows what the user made, not what tools made
     static const QStringList noise = {u"node_modules"_s, u"__pycache__"_s, u"build"_s, u"pkg"_s, u"src"_s, u"target"_s,
                                       u"gopath"_s, u"yay"_s, u"vendor"_s, u"site-packages"_s, u"dist"_s, u"CMakeFiles"_s};
@@ -124,6 +126,22 @@ QStringList FileSearch::rank(const QStringList &paths, const QString &query, con
     return out;
 }
 
+QStringList FileSearch::rankContents(const QStringList &paths, const QStringList &named, const QString &query, const QString &home, int limit)
+{
+    QList<std::pair<int, QString>> scored;
+    for (const QString &p : paths) {
+        const int s = score(p, query, home);   // no word of the name in it: the place alone, build trees and caches below 0
+        if (s >= -10 && !named.contains(p))
+            scored.append({s, p});
+    }
+    std::stable_sort(scored.begin(), scored.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+    QStringList out;
+    for (qsizetype i = 0; i < scored.size() && out.size() < limit; ++i)
+        if (!out.contains(scored.at(i).second))
+            out << scored.at(i).second;
+    return out;
+}
+
 // "JPEG image · 3.4 MB · Yesterday, 6:27 PM" and the folder it is in, as macOS 27 words it (Spotlight-Search-v2)
 QVariantMap FileSearch::row(const QString &path, const QString &home, const QDateTime &now)
 {
@@ -142,11 +160,14 @@ QVariantMap FileSearch::row(const QString &path, const QString &home, const QDat
             {u"where"_s, dir == home ? u"Home"_s : dir.startsWith(home + u'/') ? dir.mid(home.size() + 1) : dir}};
 }
 
-QVariantList FileSearch::rows(const QStringList &paths, const QString &query, const QString &home)
+QVariantList FileSearch::rows(const QStringList &paths, const QString &query, const QString &home, const QStringList &contents)
 {
+    const int shown = int(shelf::tokens::fileSearch_shown);
+    QStringList all = rank(paths, query, home, shown);
+    all += rankContents(contents, all, query, home, shown);
     QVariantList out;
-    for (const QString &path : rank(paths, query, home, int(shelf::tokens::fileSearch_shown)))
-        if (QFileInfo::exists(path))   // the index lags behind deletes
+    for (const QString &path : std::as_const(all))
+        if (out.size() < shown && QFileInfo::exists(path))   // the index lags behind deletes
             out << row(path, home, QDateTime::currentDateTime());
     return out;
 }
@@ -155,22 +176,30 @@ void FileSearch::run()
 {
     if (baloo().isEmpty())
         return;
+    ask(m_pending, {}, false);
+}
+
+// First the names, shown at once; if they leave room, the same words in the contents of files (Baloo reads those too).
+void FileSearch::ask(const QString &q, const QStringList &named, bool contents)
+{
     if (m_proc) {
         m_proc->disconnect(this);
         m_proc->kill();
         m_proc->deleteLater();
     }
-    const QString q = m_pending;
     auto *p = new QProcess(this);
     m_proc = p;
     p->setStandardInputFile(QProcess::nullDevice());
     p->setProgram(baloo());
-    p->setArguments({u"--scope"_s, u"filename"_s, u"-l"_s, QString::number(int(shelf::tokens::fileSearch_fetch)), q});
+    QStringList args{u"-l"_s, QString::number(int(shelf::tokens::fileSearch_fetch)), u"--"_s, q};
+    if (!contents)
+        args = QStringList{u"--scope"_s, u"filename"_s} + args;
+    p->setArguments(args);
     auto *watchdog = new QTimer(p);
     watchdog->setSingleShot(true);
     connect(watchdog, &QTimer::timeout, p, [p] { p->kill(); });
     watchdog->start(3000);
-    connect(p, &QProcess::finished, this, [this, p, q](int code, QProcess::ExitStatus st) {
+    connect(p, &QProcess::finished, this, [this, p, q, named, contents](int code, QProcess::ExitStatus st) {
         p->deleteLater();
         if (m_proc == p)
             m_proc = nullptr;
@@ -181,14 +210,18 @@ void FileSearch::run()
             if (line.startsWith(u'/'))
                 paths << line;
         // what each file is comes from the disk, which may be asleep or on the network: typing doesn't wait for it
-        QThreadPool::globalInstance()->start([self = QPointer<FileSearch>(this), paths, q] {
-            const QVariantList out = rows(paths, q, QDir::homePath());
-            QMetaObject::invokeMethod(qApp, [self, out, q] {
+        QThreadPool::globalInstance()->start([self = QPointer<FileSearch>(this), paths, named, contents, q] {
+            const QVariantList out = contents ? rows(named, q, QDir::homePath(), paths) : rows(paths, q, QDir::homePath());
+            QMetaObject::invokeMethod(qApp, [self, out, paths, contents, q] {
                 if (!self || q != self->m_pending)
                     return;
-                self->m_results = out;
-                self->m_resultsQuery = q;
-                Q_EMIT self->resultsChanged();
+                if (out != self->m_results || q != self->m_resultsQuery) {
+                    self->m_results = out;
+                    self->m_resultsQuery = q;
+                    Q_EMIT self->resultsChanged();
+                }
+                if (!contents && q.size() > 2 && out.size() < int(shelf::tokens::fileSearch_shown))
+                    self->ask(q, paths, true);
             }, Qt::QueuedConnection);
         });
     });

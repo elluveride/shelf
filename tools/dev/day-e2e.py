@@ -3,11 +3,13 @@
 edit a text and print it to a PDF, sign a PDF, take a screenshot and draw on it, find it all in Spotlight, Quick Look it, move it
 about with Undo and Redo, two Spaces and two displays. Says how long each thing took. Run it like two-screens.py:
   export UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<dir> DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent
-  SHELL_WRAP='env SHELF_SESSION=1 QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1' SHOT_KWIN_ARGS='--output-count 2' SHOT_APP_WAIT=900 \
+  SHELL_WRAP="env PATH=$PWD/build/bin:$PATH SHELF_SESSION=1 QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1" SHOT_KWIN_ARGS='--output-count 2' SHOT_APP_WAIT=900 \
   SHOT_APP_EXITS=1 SHOT_APP_CMD='python3 tools/dev/day-e2e.py dark [part...]' tools/dev/kwin-shot.sh build OUT dark-run-day
+(without that PATH the shell starts the installed apps, not these)
 Controls are found by their names for a screen reader (a11y.py). Needs qpdf, pdftoppm, pdftotext and Baloo."""
 import math
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -298,6 +300,11 @@ def sign():
     ui.check("Cmd+Q quits Preview without a question", ui.window(PREVIEW, 0) is None, ui.active_window())
 
 
+def indexed(f):
+    """The file index has it: what Spotlight asks (and the only way a saved file can get lost there unseen)."""
+    return str(f) in subprocess.run(["baloosearch6", "-l", "50", f.stem], capture_output=True, text=True).stdout
+
+
 def screenshot():
     """Cmd+Shift+3, the thumbnail clicked, a stroke drawn on it, done."""
     before = set(names(desk))
@@ -309,6 +316,7 @@ def screenshot():
     shot("5-thumbnail")
     f = desk / new[0]
     was = f.read_bytes()
+    until("the index has the screenshot", lambda: indexed(f), 4)
     size = Image.open(f).size
     print("     screenshots:", new, size)
     # the thumbnail floats at the lower right of the display the pointer is on
@@ -324,9 +332,11 @@ def screenshot():
     shot("5-drawn")
     chord(S, CTRL, settle=0)
     until("the drawing is saved", lambda: f.read_bytes() != was, 6, 2)
+    until("the index still has it", lambda: indexed(f), 30)
     ui.check("same size, a whole picture", Image.open(f).size == size and Image.open(f).convert("RGB").getpixel((5, 5)) is not None)
     chord(ui.CODES["q"], META, settle=1.2)
     ui.check("Preview is gone", ui.window(PREVIEW, 0) is None, ui.active_window())
+    shutil.copy(f, docs)     # the harness's desktop isn't in its home, and Spotlight shows what is
 
 
 def spotlight():
@@ -471,7 +481,8 @@ def displays():
     n = ui.window(FINDER)
     ui.check("the window follows the pointer to the second display", abs(n[0] - g[0] - 1440) < 60, (g, n))
     ui.check("and keeps its size", n[2:] == g[2:], (g, n))
-    at = spot("Saturday Plan.txt") or spot("Meets")
+    at = spot("Meets")
+    ui.check("a file to look at", at is not None)
     if at:
         ui.click(*at)
         ui.key(SPACE, 1.4)

@@ -347,6 +347,54 @@ def modes():
     del os.environ["QT_QPA_GENERIC_PLUGINS"]
 
 
+def convert():
+    """Calculator's Convert by keyboard and pointer: miles to kilometres, the swap, the unit menu, a currency without a network."""
+    subprocess.run(["bash", str(Path(__file__).parent / "uitree/build.sh"), f"{ui.BUILD}/uitree"], check=True, stdout=subprocess.DEVNULL)
+    os.environ.update(QT_QPA_GENERIC_PLUGINS="uitree", QT_PLUGIN_PATH=f"{ui.BUILD}/uitree/plugins:" + os.environ.get("QT_PLUGIN_PATH", ""),
+                      https_proxy="http://127.0.0.1:9", http_proxy="http://127.0.0.1:9", QT_LINUX_ACCESSIBILITY_ALWAYS_ON="1")
+    import a11y
+    p, g = start("shelf-calculator", "--c-locale", match="Calculator")
+    time.sleep(1)
+
+    def texts():
+        r = subprocess.run(["busctl", "--user", "--json=short", "call", "org.shelf.UiTree.shelf_calculator", "/UiTree", "org.shelf.UiTree", "Dump"], capture_output=True, text=True)
+        return [x for w in json.loads(json.loads(r.stdout)["data"][0]) for x in w["texts"]]
+
+    def tap(name, settle=0.8):
+        b, w = a11y.find("shelf-calculator", name), ui.window("Calculator")
+        ui.check(f"{name!r} can be pressed", b is not None, b)
+        if b:
+            ui.click(w[0] + b[0] + b[2] / 2, w[1] + b[1] + b[3] / 2, settle)
+    tap("Mode")
+    shot("convert-menu")
+    for _ in range(4):                                 # past the separator; Convert is the last
+        ui.key(DOWN, 0.15)
+    ui.key(ui.RETURN, 1.2)
+    ui.type_text("26.2")
+    time.sleep(0.4)
+    shot("convert-length")
+    ui.check("26.2 mi in km", any(t.startswith("42.16") for t in texts()), texts())
+    tap("Swap units")
+    ui.check("26.2 km in mi", any(t.startswith("16.27") for t in texts()), texts())
+    tap("Kilometers")
+    shot("convert-units")
+    ui.type_text("met")                                # Meters
+    ui.key(ui.RETURN, 0.8)
+    ui.check("26.2 m in mi", any(t.startswith("0.0162") for t in texts()), texts())
+    tap("Meters")
+    ui.key(105, 0.2)                                   # to the categories
+    ui.type_text("cur")
+    time.sleep(1.5)
+    shot("convert-currency-menu")
+    ui.key(ui.RETURN, 0.4)
+    ui.key(ui.RETURN, 2.0)
+    shot("convert-currency-offline")
+    ui.check("says that it needs the internet", any("internet" in t.lower() for t in texts()), texts())
+    print("controls:", [(t[1], t[2]) for t in a11y.controls("shelf-calculator")][:40])
+    stop(p)
+    del os.environ["QT_QPA_GENERIC_PLUGINS"]
+
+
 def arrange():
     """Finder: icons moved by hand, Clean Up, Clean Up By, Redo, Hide Sidebar, Smart Folders, Help."""
     box = docs / "Desk"
@@ -494,7 +542,7 @@ def menus():
 
 ui.hold_pointer()
 time.sleep(3)
-for part in (finder, preview, textedit, spotlight, activity, calculator, modes, arrange, through, menus):
+for part in (finder, preview, textedit, spotlight, activity, calculator, modes, convert, arrange, through, menus):
     if parts and part.__name__ not in parts:
         continue
     try:

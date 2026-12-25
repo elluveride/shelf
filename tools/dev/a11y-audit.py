@@ -110,6 +110,27 @@ for name, call in PANELS.items():
         ui.check(f"{name}: Escape cancels", not left, left)
     ui.shell("CloseAll")
     time.sleep(0.8)
+if not want or "finder-menu" in want:   # the "…" menu of the toolbar without a pointer, and what a screen reader is told on the way
+    f = subprocess.Popen(["shelf-finder", str(docs)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    ui.window("org.shelf.finder", 12)
+    time.sleep(1.5)
+    ui.type_text("plan")
+    time.sleep(1.2)
+    for _ in range(20):
+        ui.key(ui.TAB, 0.12)
+        t = a11y.focused("shelf-finder")
+        if t and t[2] in ("Actions", "More", "Action"):
+            break
+    print("     focus on", label(t) if t else None)
+    ui.key(57, 0.8)
+    ui.type_text("dup")
+    ui.capture(f"a11y-finder-menu-{mode}")
+    t = a11y.focused("shelf-finder")
+    ui.check("finder-menu: the row is announced", t is not None and t[2] == "Duplicate", label(t) if t else None)
+    ui.key(ui.RETURN, 1.5)
+    ui.check("finder-menu: Return does it", (docs / "Plan copy.txt").exists(), sorted(x.name for x in docs.iterdir()))
+    f.terminate()
+    f.wait(5)
 if not want or "dock" in want:     # Ctrl+F3
     ui.pointer("keydown", 29, "key", 61, "keyup", 29)
     time.sleep(0.8)
