@@ -108,7 +108,7 @@ Window {
         height: Tokens.widgetsEditorHeight
         Keys.onEscapePressed: ed.done()
 
-        Glass { anchors.fill: parent; radius: Tokens.widgetsEditorRadius }
+        Capsule { anchors.fill: parent; radius: Tokens.widgetsEditorRadius }
         MouseArea { anchors.fill: parent }   // swallow clicks on the glass
 
         Text {

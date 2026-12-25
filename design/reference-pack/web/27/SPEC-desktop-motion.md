@@ -25,14 +25,17 @@ No recording shows an animation being interrupted, so Apple's behaviour there is
 - Control Center opens in place (C 80.95 and 250.70 s, D 378.05 s): fade with a spring 0.22-0.24 / 0.9-1.0 at 60 fps (D: 0.30 / 0.9). The tiles
   start about 1 % too large and settle together. Closing (C 92.2 s): fades in place, 0.26 / 0.9.
 - Notification Center (D 55.7 s): slides in from the right, spring 0.28 / 1.0 (rms 0.6 %). Closing: only cuts, not measured.
-- Expanding a tile, banners coming and going: no usable recording.
+- A banner coming in (C 1013.97 s, its left edge in 24 frames): slides in from the right, response 0.28-0.34 fits within 4 of 396 pt; Shelf 0.30 / 1.0. Text
+  and icon are blurred and faint at first and sharp after about 150 ms (read off the frames, not fitted). One recording. Going away: none found.
+- Expanding a tile: no usable recording.
 
 ## 4. Volume HUD (B 121.45, 130.4, 129.3, 132.1 s)
 The menu bar pill lights up at once. The HUD fades in place: in with an ease-in-out of 345-365 ms (rms 0.7-1.0 %), out with a spring 0.26 / 1.0.
 
 ## 5. Mission Control (C 1095.93 s)
 Closing: x and y of one window with one common start: spring 0.27 / 1.0, rms 2.8 % (Shelf's former 0.35: 5.4 %). One recording, a beta.
-Opening is cut away: not measured, Shelf keeps 0.35.
+Second recording (A_nN4v98-r0, October 2026, 1080p60): one window's outline in three openings and four closings, each group with one common response.
+Opening: 0.39 / 1.0, rms 1.7 % (the former 0.35: 2.5 %). Closing: 0.25 / 1.0, rms 2.0 %. Shelf: 0.39 and 0.25.
 
 ## 6. Sheets and alerts
 - Sheet (B 398.67 s): no zoom. Comes down about 30 pt over 295 ms (ease-in-out, rms 2.0 %) and is opaque after 135 ms (linear). The window behind darkens
@@ -43,7 +46,8 @@ Opening is cut away: not measured, Shelf keeps 0.35.
 ## 7. Dock
 - Launch bounce (A 218.9 and 124.6 s): one hop 0.69 s, height 0.26 x the tile.
 - A pressed icon drops to 0.45 of its brightness in one frame and stays opaque.
-- Magnification, stacks, hiding the Dock and the menu bar, Cmd+Tab: no usable recording.
+- Hiding (A_nN4v98-r0 27.4 and 28.3 s): ease-in-out, 230-250 ms away, 250-270 ms back. One pass each.
+- Magnification, stacks, hiding the menu bar, Cmd+Tab: no usable recording.
 
 ## 8. Shading
 Fitted on the 512 Pixels stills: what lies behind a surface is known from another still, so blur (Gaussian sigma, pt), saturation and tint can be
@@ -73,4 +77,12 @@ Difference to the stills (tools/dev/desktop-shading.py, mean of |difference|, le
 | banner, light | not comparable, it stood 10 pt higher | 1.6 |
 | window shadow, 2 pt below (light left, %) | 87.2 | 69.8 (macOS 69.6) |
 
-The dark Dock (8.2 before, 8.4 after) can't be judged: in the only still it lies in the shadow of two windows. No dark still of Control Center or a banner exists.
+The dark Dock was first judged on Dark-Automatic, where it lies in the shadow of two windows; that still made Shelf look up to 31 levels too bright. On
+Style-Clear-Dark nothing lies behind it. Fitted there against the desktop just above and below it (13 places above the icons): tint grey 10, 0.174, rms 0.8.
+Mean |difference| 4.3 before, 0.9 after, worst 8.5 and 1.8. No dark still of Control Center or a banner exists.
+Do not fit the dark Dock through the light one of Style-Dark: the desktops of the two stills differ by a tenth in brightness.
+
+## 9. Popovers (A 750.4, 782.6 and 752.4 s, Safari's page menu; C 836.3 and 833.5 s, Maps)
+They grow out of the tip of their tail. Safari, two openings: scale from 0.25 with a spring 0.30 / 0.8 (rms 0.7 and 1.1 %), fade 180 ms ease-in-out. Going: back
+towards the tip while fading, gone in about 85 ms; the last measurable scale was about 0.75. Maps opens the same way (outline only, not fitted); its closing
+shrinks further before it is gone.
