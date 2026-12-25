@@ -400,7 +400,11 @@ QString CalcEngine::wholeValue() const
 
 void CalcEngine::takeValue(const QString &plain)
 {
-    const Num v = Num::parse(plain);
+    take(Num::parse(plain));
+}
+
+void CalcEngine::take(const Num &v)
+{
     if (!v.ok())
         return;
     reset();

@@ -2,6 +2,7 @@
 #include "assetpaths.h"
 #include "filethumb.h"
 #include "icons.h"
+#include "keyboardaccess.h"
 
 #include <QCache>
 #include <QFile>
@@ -139,6 +140,7 @@ QImage DocIconProvider::requestImage(const QString &id, QSize *size, const QSize
 
 void registerImageProviders(QQmlEngine *engine)
 {
+    KeyboardAccess::install();
     (void)IconWatcher::instance();   // on the GUI thread, before the image threads ask for its revision
     engine->addImageProvider(QStringLiteral("symbol"), new SymbolProvider);
     engine->addImageProvider(QStringLiteral("appicon"), new AppIconProvider);

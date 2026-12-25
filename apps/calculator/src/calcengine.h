@@ -77,6 +77,9 @@ public:
     // for the switch to Programmer and back: whole numbers only
     Q_INVOKABLE QString wholeValue() const;   // "" when it isn't one
     Q_INVOKABLE void takeValue(const QString &plain);
+    // for Convert: the number on display, unrounded, and one from outside in its place
+    Num currentValue() const { return m_error ? Num::error() : current(); }
+    void take(const Num &v);
 
 public Q_SLOTS:
     void digit(int d);

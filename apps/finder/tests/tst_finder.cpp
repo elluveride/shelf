@@ -1570,6 +1570,148 @@ private Q_SLOTS:
         }
     }
 
+    // An Undo that can't be done says why, once, and can be left as it is: what was done before it can be undone then.
+    // Whatever is answered, no file is lost.
+    void undoThatCantBeDone()
+    {
+        clearTrash();
+        QTemporaryDir dir;
+        const QString root = QFileInfo(dir.path()).canonicalFilePath();
+        const auto url = [&](const QString &n) { return QUrl::fromLocalFile(root + u'/' + n).toString(); };
+        const auto write = [&](const QString &n, const QByteArray &data) {
+            QDir().mkpath(QFileInfo(root + u'/' + n).absolutePath());
+            QFile f(root + u'/' + n);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(data);
+        };
+        const auto read = [&](const QString &n) { QFile f(root + u'/' + n); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("-"); };
+        const auto lock = [&](const QString &n, bool on) {
+            QFile::setPermissions(root + u'/' + n, on ? QFile::ReadOwner | QFile::ExeOwner : QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        };
+        FileOps ops;
+        QStringList choices;
+        QList<QVariantMap> asked;
+        QStringList said;
+        connect(&ops, &FileOps::failed, this, [&](const QString &m) { said << m; });
+        connect(&ops, &FileOps::askUser, this, [&](const QVariantMap &q) {
+            asked << q;
+            const QString c = choices.isEmpty() ? u"cancel"_s : choices.takeFirst();
+            QTimer::singleShot(20, &ops, [&ops, &lock, c, q] {
+                if (c == u"retry") lock(u"from"_s, false);   // the user has seen to it meanwhile
+                ops.answer(q.value(u"id"_s).toInt(), c);
+            });
+        });
+        const auto undo = [&] { ops.undo(); const bool done = settled(ops); QTest::qWait(80); return done && settled(ops); };
+        write(u"from/a"_s, "a"); write(u"from/b"_s, "b"); write(u"to/z"_s, "z"); write(u"first"_s, "1");
+        ops.rename(url(u"first"_s), u"second"_s);
+        QVERIFY(settled(ops));
+        ops.drop({url(u"from/a"_s), url(u"from/b"_s)}, url(u"to"_s), Qt::MetaModifier);
+        QVERIFY(settled(ops));
+        QCOMPARE(read(u"to/a"_s) + read(u"to/b"_s), QByteArray("ab"));
+        lock(u"from"_s, true);
+        const Tree moved = tree(root);
+
+        // Cancel: it stays the next thing to undo
+        QVERIFY(undo());
+        QCOMPARE(asked.size(), 1);   // one alert for both items, and no second one from the job
+        QVERIFY2(said.isEmpty(), qPrintable(said.join(u'|')));
+        QCOMPARE(asked.first().value(u"kind"_s).toString(), u"undo"_s);
+        const QString info = asked.first().value(u"info"_s).toString();
+        QVERIFY2(!info.startsWith(u"2 items"), qPrintable(info));   // it begins with the reason
+        QVERIFY2(info.contains(u"2 items are still where they were"), qPrintable(info));
+        QCOMPARE(ops.undoText(), u"Undo Move"_s);
+        QVERIFY(tree(root) == moved);
+        // while its alert is open Cmd+Z does nothing
+        asked.clear();
+        ops.undo(); QTRY_COMPARE(asked.size(), 1); ops.undo();
+        QVERIFY(settled(ops)); QTest::qWait(100);
+        QCOMPARE(asked.size(), 1);
+        // Leave As Is: nothing moves, and the rename before it can be undone
+        choices = {u"leave"_s};
+        QVERIFY(undo());
+        QVERIFY(tree(root) == moved);
+        QCOMPARE(ops.undoText(), u"Undo Rename"_s);
+        QVERIFY(undo());
+        QCOMPARE(read(u"first"_s), QByteArray("1"));
+        QCOMPARE(read(u"to/a"_s) + read(u"to/b"_s), QByteArray("ab"));
+
+        // Try Again, after the reason is gone
+        lock(u"from"_s, false);
+        ops.drop({url(u"to/z"_s)}, url(u"from"_s), Qt::MetaModifier);
+        QVERIFY(settled(ops));
+        ops.undo();
+        QVERIFY(settled(ops));
+        ops.redo();
+        QVERIFY(settled(ops));
+        ops.undo();
+        QVERIFY(settled(ops));
+        write(u"from/c"_s, "c");
+        ops.drop({url(u"from/c"_s)}, url(u"to"_s), Qt::MetaModifier);
+        QVERIFY(settled(ops));
+        lock(u"from"_s, true);
+        choices = {u"retry"_s};
+        QVERIFY(undo());
+        QCOMPARE(read(u"from/c"_s), QByteArray("c"));
+        QVERIFY(ops.undoText() != u"Undo Move"_s);
+
+        // names back that are taken: all or none, and it doesn't block either
+        write(u"n/1"_s, "1"); write(u"n/2"_s, "2");
+        ops.trash({url(u"to/z"_s)});
+        QVERIFY(settled(ops));
+        QCOMPARE(ops.batchRename({url(u"n/1"_s), url(u"n/2"_s)}, {u"1x"_s, u"2x"_s}), QString());
+        write(u"n/2"_s, "other");
+        choices = {u"leave"_s};
+        asked.clear(); said.clear();
+        QVERIFY(undo());
+        QCOMPARE(asked.size(), 1);
+        QVERIFY(said.isEmpty());
+        QCOMPARE(read(u"n/1x"_s) + read(u"n/2x"_s) + read(u"n/2"_s), QByteArray("12other"));
+        QCOMPARE(ops.undoText(), u"Undo Move to Trash"_s);
+        QVERIFY(undo());
+        QCOMPARE(read(u"to/z"_s), QByteArray("z"));
+
+        // copies that can't be taken away, and a Redo that can't be done
+        write(u"c/one"_s, "one"); QDir().mkpath(root + u"/copies"_s);
+        ops.drop({url(u"c/one"_s)}, url(u"copies"_s), Qt::AltModifier);
+        QVERIFY(settled(ops));
+        QCOMPARE(read(u"copies/one"_s), QByteArray("one"));
+        lock(u"copies"_s, true);
+        choices = {u"leave"_s};
+        asked.clear();
+        QVERIFY(undo());
+        QCOMPARE(asked.size(), 1);
+        QVERIFY(ops.undoText() != u"Undo Copy"_s);
+        QCOMPARE(read(u"copies/one"_s), QByteArray("one"));
+        lock(u"copies"_s, false);
+        ops.rename(url(u"c/one"_s), u"uno"_s);
+        QVERIFY(settled(ops));
+        QVERIFY(undo());
+        lock(u"c"_s, true);
+        choices = {u"leave"_s};
+        asked.clear();
+        ops.redo();
+        QVERIFY(settled(ops));
+        QTRY_VERIFY(ops.redoText().isEmpty());
+        QCOMPARE(asked.size(), 1);
+        QCOMPARE(asked.first().value(u"kind"_s).toString(), u"redo"_s);
+        QCOMPARE(read(u"c/one"_s), QByteArray("one"));
+        lock(u"c"_s, false);
+
+        // Stop in the conflict alert: the user knows why, and is asked the second time
+        ops.rename(url(u"c/one"_s), u"uno"_s);
+        QVERIFY(settled(ops));
+        write(u"c/one"_s, "new");
+        choices = {u"stop"_s, u"stop"_s, u"leave"_s};
+        asked.clear();
+        QVERIFY(undo());
+        QCOMPARE(asked.size(), 1);
+        QVERIFY(undo());
+        QCOMPARE(asked.size(), 3);
+        QCOMPARE(asked.last().value(u"kind"_s).toString(), u"undo"_s);
+        QCOMPARE(read(u"c/one"_s) + read(u"c/uno"_s), QByteArray("newone"));
+        QVERIFY(ops.undoText() != u"Undo Rename"_s);
+    }
+
     // Another disk (the runtime folder is a tmpfs): what is moved is copied and deleted
     void undoRedoAcrossDisks()
     {
