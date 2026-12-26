@@ -154,7 +154,9 @@ class Login:
         return self
 
     def drawn(self):
-        return len(re.findall(r"startup: shelf-(?:desktop|menubar|dock) first frame", self.read("shell.log"))) >= 6
+        # Only what the present shell drew: one that loses KWin just then still reports its frames, and is gone a moment later
+        now = re.split(r"The Wayland connection broke|^killed the shell$", self.read("shell.log"), flags=re.M)[-1]
+        return len(re.findall(r"startup: shelf-(?:desktop|menubar|dock) first frame", now)) >= 6
 
     def desktop(self, secs=30):
         """waits until all is drawn, with the wallpaper (older builds: until the splash is gone). Returns whether that came."""
@@ -256,16 +258,30 @@ CASES = {
 }
 
 
+BACK = {}
+
+
 def case(out, prefix, name, c) -> str:
     kwin = "/usr/bin/kwin_wayland_wrapper --xwayland --virtual --no-lockscreen --width 1920 --height 1080 --output-count 2"
     drop = {"plasma-kwin_wayland.service": (FIRST % c["kwin"]).format(out=out, kwin=kwin)} if "kwin" in c else None
     x = Login(out, prefix, out.parent / "cache", c.get("env"), drop, c.get("locale", True), c.get("config"))
 
     def there(secs=40):
-        """what is wrong with the desktop"""
-        if not x.until(x.drawn, secs):
-            return "no desktop"
-        time.sleep(1)
+        """what is wrong with the desktop. It has to be there, drawn by the shell that runs now, for 3 s in a row: after a crash the
+        shell is started again a second later"""
+        begin = time.monotonic()
+        end, since, was = begin + secs, None, None
+        while time.monotonic() < end:
+            u = x.show("shelf-shell.service", "ActiveState", "MainPID")
+            here = u["MainPID"] if u.get("ActiveState") == "active" and x.drawn() else None
+            if here is None or here != was:
+                since, was = time.monotonic(), here
+            elif time.monotonic() - since > 3:
+                break
+            time.sleep(0.05)
+        else:
+            return f"no desktop that stays ({u})"
+        x.took = since - begin
         # up to r545 a logout was refused as long as the splash was up
         x.until(lambda: x.show("plasma-ksplash.service", "ActiveState")["ActiveState"] in ("inactive", "failed"), 35)
         if x.show("shelf-shell.service", "ActiveState")["ActiveState"] != "active":
@@ -305,10 +321,11 @@ def case(out, prefix, name, c) -> str:
                 if unit != "shelf-shell.service":   # KWin itself: its wrapper starts it again
                     pid = Path(f"/proc/{pid}/task/{pid}/children").read_text().split()[0]
                 os.kill(int(pid), signal.SIGKILL)
-                (out / "shell.log").open("a").write("killed\n")
+                (out / "shell.log").open("a").write("killed the shell\n" if unit == "shelf-shell.service" else "killed KWin\n")
             wrong = there(c.get("secs", 40))
             if wrong:
                 return wrong
+            BACK[name] = x.took
             before_plasma = "KWin first" in x.read("startshelf.log")
             if "early" in c and before_plasma != c["early"]:
                 return f"KWin was {'' if before_plasma else 'not '}started before Plasma"
@@ -328,10 +345,17 @@ def case(out, prefix, name, c) -> str:
 
 def cases(out, prefix, only=()) -> int:
     bad = 0
+    # "KWin crashes at 1.35 s", "the shell crashes at 2 s": any moment can be asked for
+    for name in only:
+        m = re.fullmatch(r"(KWin|the shell) crashes at ([\d.]+) s", name)
+        if m and name not in CASES:
+            CASES[name] = {"kill": ("plasma-kwin_wayland.service" if m[1] == "KWin" else "shelf-shell.service", float(m[2]))}
     for name, c in CASES.items():
         if only and name not in only:
             continue
         wrong = case(out / re.sub(r"\W+", "-", name), prefix, name, c)
+        if "kill" in c and name in BACK:
+            print(f"     desktop back {BACK[name]:.1f} s after the crash", flush=True)
         bad += bool(wrong)
         print(f"{'FAIL' if wrong else 'ok  '} {name}{': ' + wrong if wrong else ''}", flush=True)
     print(f"RESULT {'FAILED' if bad else 'ok'}")
