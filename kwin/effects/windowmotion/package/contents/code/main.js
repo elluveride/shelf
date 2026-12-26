@@ -324,7 +324,9 @@ class WindowZoom {
         const now = window.geometry;
         // the new size can come before this signal or after it
         const last = WindowZoom.sameSize(window.lastGeometry, now) ? window.olderGeometry : window.lastGeometry;
-        const from = WindowZoom.seen(window) || last;
+        const cut = window.zoomCut && Date.now() - window.zoomCut.at < 100 ? window.zoomCut.rect : null;
+        delete window.zoomCut;
+        const from = WindowZoom.seen(window) || cut || last;
         window.olderGeometry = window.lastGeometry;
         window.lastGeometry = WindowZoom.rect(now);
         if (!from) {
@@ -338,9 +340,11 @@ class WindowZoom {
 
     slotGeometryChanged(window, oldGeometry) {
         const now = window.geometry;
-        // resized by something else on its way: be where it really is
+        // resized by something else on its way: be where it really is. Leaving full screen half way in comes here first,
+        // so keep where it was seen for slotFullScreen.
         const m = window.zoomMotion;
         if (m && !WindowZoom.sameSize(now, oldGeometry) && !WindowZoom.sameSize(now, m.to)) {
+            window.zoomCut = { rect: WindowZoom.seen(window), at: Date.now() };
             this.stop(window);
         }
         window.olderGeometry = WindowZoom.rect(oldGeometry);

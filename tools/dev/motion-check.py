@@ -15,7 +15,8 @@ SHELF_PANEL_KEEP_MS=50 in the environment makes every opening a cold one (the sh
 "NAME!" plays it and turns it round halfway: progress then has to come back without a jump. Frames go to OUT/motion/.
 
 "NAME-way ~" lines hold one quantity (an edge, a size, a fade) against the curve measured on macOS (SPEC-desktop-motion.md 10-17):
-  rms    of the range at the measured duration, start free per run (IDEA2.0.md 12.2: at most 2 %)
+  rms    of the range at the measured duration, start free per run (IDEA2.0.md 12.2: at most 2 %). Wants a quiet machine:
+         with a load of 15 the shell's own frames come 15-30 ms apart and that alone is 2-4 %
   best   the duration that fits these frames best (12.2: within 8 ms of the measured one)
 Names: menu choose cc nc stack hud banner bounce window sheet popup genie mission expose dock, and with a curve: switcher
 ccexpand magnify zoom fullscreen menubar ncslide."""
@@ -94,7 +95,7 @@ def sheet(name, frames, n=16):
     pick = frames if len(frames) <= n else [frames[round(i * (len(frames) - 1) / (n - 1))] for i in range(n)]
     h, w = pick[0][1].shape[:2]
     s = min(1, 360 / w)
-    tw, th = round(w * s), round(h * s)
+    tw, th = max(1, round(w * s)), max(8, round(h * s))
     im = Image.new("RGB", (4 * tw, -(-len(pick) // 4) * (th + 14)), "white")
     for k, (t, f) in enumerate(pick):
         im.paste(Image.fromarray(np.ascontiguousarray(f)).resize((tw, th)), ((k % 4) * tw, (k // 4) * (th + 14) + 14))
@@ -148,15 +149,17 @@ def fit(runs, curve, ms):
     """rms of the range over the move itself, each run with its own start"""
     err, n = 0.0, 0
     for run in runs:
-        t, y = np.array(run).T
+        # a sample that shows the same as the one before was taken between two frames: only when a value first shows counts
+        t, y = np.array([p for k, p in enumerate(run) if k == 0 or abs(p[1] - run[k - 1][1]) > 1e-4 or k == len(run) - 1]).T
         moving = (t > np.interp(0.005, np.maximum.accumulate(y), t) - 30) & (t < t[np.argmax(y > 0.995)] + 60 if (y > 0.995).any() else True)
         t, y = t[moving], y[moving]
-        best = min(float(((curve(np.maximum(t - s, 0), ms) - y) ** 2).sum()) for s in np.arange(t[0] - 30, t[0] + 90, 0.5))
+        first = t[np.argmax(y > 0.005)]
+        best = min(float(((curve(np.maximum(t - s, 0), ms) - y) ** 2).sum()) for s in np.arange(first - 200, first + 10, 0.5))
         err, n = err + best, n + len(t)
     return (err / max(n, 1)) ** 0.5
 
 
-def held(name, act, undo, box, seconds, value, there, back, reps=REPS, turn_at=None):
+def held(name, act, undo, box, seconds, value, there, back, reps=REPS, turn_at=None, ends=None):
     """value(frame, before, after) -> number (or None). there, back: (curve, ms) measured on macOS, None = not measured.
     For a spring, ms is the response and curve is made of it: ("spring", ms, damping)."""
     if only and name not in only:
@@ -173,7 +176,7 @@ def held(name, act, undo, box, seconds, value, there, back, reps=REPS, turn_at=N
         time.sleep(0.5)
         c = grab(box)
         for way, frames, x, y in (("there", go, a, b), ("back", ret, b, c)):
-            lo, hi = value(x, a, b), value(y, a, b)
+            lo, hi = (ends if way == "there" else ends[::-1]) if ends else (value(x, a, b), value(y, a, b))
             pts = [(t * 1000, value(f, a, b)) for t, f in frames]
             pts = [(t, (v - lo) / (hi - lo)) for t, v in pts if v is not None] if None not in (lo, hi) and hi != lo else []
             if len(pts) > 4:
@@ -333,6 +336,22 @@ measure("cc", call("ToggleControlCenter"), call("ToggleControlCenter"), (960, 0,
 measure("nc", call("ToggleNotificationCenter"), call("ToggleNotificationCenter"), (960, 0, 480, 900), 0.55, 0.45, 0.1)
 
 
+SIZES = json.loads((Path(__file__).resolve().parents[2] / "design/tokens.json").read_text())["metrics"]
+
+
+def width_of(d):
+    if isinstance(d, dict):
+        for k, v in d.items():
+            if k == "bannerWidth":
+                return v
+            if (w := width_of(v)) is not None:
+                return w
+    return None
+
+
+TRAVEL = (width_of(SIZES) or 344) + 16 + 11     # NotificationCenter.qml: the column's width and its distance to the edge
+
+
 def shift(f, a, b):
     """how far to the right of its place the panel (what differs between a and b) stands, px"""
     global shift_for
@@ -342,9 +361,9 @@ def shift(f, a, b):
         shift_for = key, m
     m, best = shift_for[1], None
     x0 = int(np.argmax(m.any(0)))
-    full = f.shape[1] - x0
-    if np.abs(f.astype(int) - a.astype(int)).max(2)[m].mean() < 1:
-        return float(full)
+    full = f.shape[1] - x0 - 24          # less than that of it in the picture is too little to go by
+    if np.abs(f.astype(int) - a.astype(int))[:, x0:].max() < 24:
+        return None                        # off the screen: it starts further away than can be seen
     for s in list(range(0, full, 8)) + [None]:
         if s is None:
             s0 = best[1]
@@ -364,7 +383,7 @@ def shift(f, a, b):
 
 shift_for = None, None
 held("ncslide", call("ToggleNotificationCenter"), call("ToggleNotificationCenter"), (1040, 60, 400, 300), 0.6, shift,
-     ("spring", 300, 1.0), ("spring", 300, 1.0))
+     ("spring", 300, 1.0), ("spring", 300, 1.0), ends=(TRAVEL, 0))
 switch_fade = lambda f, a, b: float((small(f) - small(a)) @ (small(b) - small(a)))  # noqa: E731
 held("switcher", call("SwitcherNext"), call("SwitcherCancel"), (300, 300, 840, 300), 0.7, switch_fade, None, (EASE_IN_OUT, 240))
 measure("stack", call("OpenStack", "downloads"), call("CloseAll"), (720, 300, 720, 600), 0.5, 0.35, 0.08)
@@ -454,13 +473,13 @@ QtObject {
     blink.kill()
     time.sleep(0.5)
 
-# zoom, full screen and the menu bar over a full-screen app: the window's right and bottom edge (its colour), the bar's shift
+# zoom, full screen and the menu bar over a full-screen app: the window's right edge (its colour), the bar's shift
 win = "for (const w of workspace.windowList()) if (w.caption == 'Track A') { workspace.activeWindow = w; %s }"
 
 
 def purple(f, _a, _b):
-    """the bottom edge of Track A (its colour) in the column in the middle of the screen"""
-    c = f[:, 0].astype(int)
+    """the right edge of Track A (its colour) along a row nothing else crosses"""
+    c = f[0].astype(int)
     hit = np.abs(c - (0x8a, 0x2b, 0xe2)).max(1) < 14
     return float(np.flatnonzero(hit)[-1]) if hit.any() else None
 
@@ -483,14 +502,14 @@ def turned(name, act, undo, box, seconds, at):
     ui.check(f"{name}! turned at {at * 1000:.0f} ms: fastest {fastest(pts):.1f} px/ms, {fastest(plain):.1f} without turning", fastest(pts) <= 1.6 * fastest(plain))
 
 
-column = (500, 0, 2, H)
+row = (0, 480, W, 2)
 if not only or any(n in only for n in ("zoom", "fullscreen", "menubar")):
     zoom = script(win % "w.setMaximize(true, true)"), script(win % "w.setMaximize(false, false)")
     whole = script(win % "w.fullScreen = true"), script(win % "w.fullScreen = false")
-    held("zoom", *zoom, column, 0.5, purple, (OUT_CUBIC, 280), (OUT_CUBIC, 280))
-    turned("zoom", *zoom, column, 0.5, 0.09)
-    held("fullscreen", *whole, column, 0.9, purple, (OUT_EXPO, 680), (OUT_EXPO, 640))
-    turned("fullscreen", *whole, column, 0.9, 0.09)
+    held("zoom", *zoom, row, 0.5, purple, (OUT_CUBIC, 280), (OUT_CUBIC, 280))
+    turned("zoom", *zoom, row, 0.5, 0.09)
+    held("fullscreen", *whole, row, 0.9, purple, (OUT_EXPO, 680), (OUT_EXPO, 640))
+    turned("fullscreen", *whole, row, 0.9, 0.09)
     if not only or "menubar" in only:
         whole[0]()
         time.sleep(1.2)
@@ -543,18 +562,18 @@ def pointer(*cmd):
 measure("dock", pointer("move", 720, 860), pointer("move", 720, 500), dock, 0.4, 0.5, 0.08)
 
 
-def icon_top(f, a, _b):
-    """height of the icon under the pointer, from its upper edge (rows from the bottom of the box)"""
-    d = np.abs(f.astype(int) - icon_top.empty.astype(int)).max(2).mean(1) > 14
-    return float(len(d) - np.argmax(d)) if d.any() else None
+def finder_edge(f, _a, _b):
+    """left edge of the leftmost icon: the Dock grows about its middle, so it moves in step with the magnification"""
+    c = f.astype(float).mean(0)
+    v = c[:, 2] - c[:, 0]
+    k = int(np.argmax(v > 60))
+    return k - (v[k] - 60) / max(v[k] - v[k - 1], 1) if k else None
 
 
 if not only or "magnify" in only:
-    x = 706   # the Calculator, as in bounce()
-    ui.pointer("move", 700, 500)
+    ui.pointer("move", 636, 500)       # the Calculator
     time.sleep(0.6)
-    icon_top.empty = np.broadcast_to(grab((x - 6, 700, 12, 60)).mean((0, 1)), (180, 12, 3))   # the desktop above it
-    held("magnify", pointer("move", x, 862), pointer("move", x, 500), (x - 6, 700, 12, 180), 0.5, icon_top, (EASE_IN_OUT, 165), (EASE_IN_OUT, 150))
+    held("magnify", pointer("move", 636, 858), pointer("move", 636, 500), (180, 856, 190, 4), 0.5, finder_edge, (EASE_IN_OUT, 165), (EASE_IN_OUT, 150))
 
 # a Control Center tile opening up into its module: the others fade (their part of the picture), Esc is back in one frame
 if not only or "ccexpand" in only:

@@ -373,7 +373,8 @@ def gen_mc_qml(t: dict, colors: dict) -> str:
           f"    readonly property int springSettleMs: {m['springSettleMs']}",
           f"    readonly property int openSettleMs: {m['missionControlOpenMs']}",
           f"    readonly property int closeSettleMs: {m['missionControlCloseMs']}",
-          f"    readonly property int minSettleMs: {m['popoverMs']}"]
+          f"    readonly property int minSettleMs: {m['popoverMs']}",
+          f"    readonly property int fullScreenInMs: {m['fullScreenInMs']}"]
     L.append("}")
     return "\n".join(L) + "\n"
 

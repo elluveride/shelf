@@ -1125,6 +1125,10 @@ bool ShelfGlassEffect::drawWindow(const RenderTarget &renderTarget, const Render
                                   int mask, const Region &deviceRegion, WindowPaintData &data)
 {
     blur(renderTarget, viewport, w, mask, deviceRegion, data);
+    // clipQuads again (paintWindow above): a window growing into full screen while the desktop slides by lost its right and
+    // lower part, for the slide draws with an infinite region
+    if (deviceRegion == Region::infinite() && (data.xScale() != 1 || data.yScale() != 1))
+        return effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion & renderTarget.transformedRect(), data);
     return effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
 }
 
