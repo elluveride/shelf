@@ -7,8 +7,9 @@ another space, Mission Control, screens off, displays that move or go, the effec
   tools/dev/fakeinput/build.sh build/bin/shelf-fakeinput
   export UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<existing dir>
   SHOT_WIDGETS='{"version":1,"widgets":[{"kind":"system","size":"small","place":"desktop","col":0,"row":0},{"kind":"clock","size":"small","place":"desktop","col":0,"row":1}]}' \\
-  SHOT_KWIN_ARGS='--output-count 2' SHOT_APP_WAIT=400 SHOT_APP_EXITS=1 SHOT_APP_CMD='python3 tools/dev/seen-e2e.py' \\
+  SHELL_WRAP='python3 tools/dev/seen-e2e.py --wrap' SHOT_KWIN_ARGS='--output-count 2' SHOT_APP_WAIT=400 SHOT_APP_EXITS=1 SHOT_APP_CMD='python3 tools/dev/seen-e2e.py' \\
   tools/dev/kwin-shot.sh build OUT dark-run-seen"""
+import atexit
 import json
 import os
 import re
@@ -18,6 +19,12 @@ import threading
 import time
 
 import dbus
+
+LOG = os.path.join(os.environ["UIDRIVE_OUT"], "glass.log")
+if sys.argv[1:2] == ["--wrap"]:   # the shell with somebody listening from its first word on
+    subprocess.Popen(["stdbuf", "-oL", "dbus-monitor", "--session", "interface='org.shelf.Glass'"], stdout=open(LOG, "w"))
+    time.sleep(1)
+    os.execvpe(sys.argv[2], sys.argv[2:], {**os.environ, "SHELF_DEV_INPUT": "1"})
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import uidrive as ui  # noqa: E402
@@ -30,7 +37,8 @@ areas, says = {}, {}   # id -> what is watched, what shelf-glass said last
 
 def listen():
     """WatchArea calls and AreaSeen signals, as they pass on the bus"""
-    p = subprocess.Popen(["stdbuf", "-oL", "dbus-monitor", "--session", "interface='org.shelf.Glass'"], stdout=subprocess.PIPE, text=True)
+    p = subprocess.Popen(["tail", "-n", "+1", "-F", LOG], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    atexit.register(p.kill)
     member, args = "", []
 
     def done():
@@ -81,6 +89,7 @@ def main_at():
 def told(what, seen, wait=6):
     """both widgets, System and Clock"""
     kinds = {"seen": "System", "clock": "Clock"}
+    time.sleep(0.8)   # what was true before doesn't count
     end = time.time() + wait
     state = {}
     while time.time() < end:
@@ -107,18 +116,9 @@ ui.hold_pointer()
 app = subprocess.Popen(["/usr/lib/qt6/bin/qml", qml], start_new_session=True)
 ui.window("COVER", 20)
 cover("w.minimized = true")
-# widgets.json was read before this script listened: have both asked again
-effects.unloadEffect("shelf-glass")
-effects.loadEffect("shelf-glass")
-kscreen("output.Virtual-1.position.1500,0")
-kscreen(f"output.Virtual-1.position.{W},0")
-dev = dbus.Interface(bus.get_object("org.shelf.Shell", "/Dev", introspect=False), "org.shelf.ShellDev")
-dev.Open("widgets-edit")
-time.sleep(2)
-dev.Close()
 time.sleep(2)
 ui.check("both widgets are watched", set(place()) == {"seen", "clock"}, place())
-HOME = min(main_at(), key=lambda n: abs(main_at()[n][0] - place()["seen"][0] + 100) if main_at()[n][0] <= place()["seen"][0] else 1e9)
+HOME = next(n for n, (x, y) in main_at().items() if x <= place()["seen"][0] < x + W)
 hx, hy = main_at()[HOME]
 RIGHT = {k: [v[0] - hx, v[1] - hy] for k, v in place().items()}
 OTHER = next(n for n in main_at() if n != HOME)
@@ -128,7 +128,7 @@ told("at the start", True)
 
 def over(name):
     x, y = main_at()[name]
-    cover(f"w.minimized = false; w.frameGeometry = {{x: {x + 10}, y: {y + 40}, width: 900, height: 800}}; workspace.activeWindow = w")
+    cover(f"w.noBorder = true; w.minimized = false; w.frameGeometry = {{x: {x + 10}, y: {y + 34}, width: 900, height: 800}}; workspace.activeWindow = w")
 
 
 over(HOME)

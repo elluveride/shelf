@@ -8,6 +8,7 @@
 #         every panel has been opened and closed once ("used"), and again once closed panels had time to go ("settled")
 #   open  time from the D-Bus call to the panel's surface being mapped in KWin: first and later openings
 #   mem   quick (3 min): fresh, after three panels ("light", like minutes after a login), after every panel ("used")
+#   states  11 min: after the start, after every panel once, after ten minutes of rest (PERF_REST_S)
 #   desk  15 min: apps running and a few panels used, then the same after 11 min of rest; with PERF_REAL=1 this is the
 #         state to compare with the smaps of the installed shell
 #   speed 3 min: opening times (first, again), and CPU time and frame times of the open and close animations

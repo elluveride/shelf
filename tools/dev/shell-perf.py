@@ -152,6 +152,15 @@ def main():
             open_panel(w)
         spin(5)
         res["used"] = memory("used")
+    if "states" in MODES:   # the three figures to compare two builds by: after the start, after every panel once, ten minutes later
+        spin(25)
+        res["fresh"] = memory("fresh")
+        for w in PANELS:
+            open_panel(w)
+        spin(5)
+        res["used"] = memory("used")
+        spin(int(os.environ.get("PERF_REST_S", "600")))
+        res["rested"] = memory("rested")
     if "desk" in MODES:   # a desk somebody works at: apps running, a few panels and Dock sweeps; then left alone
         apps = [subprocess.Popen([f"{os.environ['PREFIX']}/bin/{a}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 for a in ("shelf-finder", "shelf-calculator", "shelf-textedit", "shelf-terminal") if os.path.exists(f"{os.environ['PREFIX']}/bin/{a}")]

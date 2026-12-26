@@ -77,6 +77,7 @@ class LayerConfigurator : public QObject
 public:
     int panelKeepMs() const { return SurfaceMemory::rareMs(); }
     int panelRebuilds() const { return SurfaceMemory::lettingGo; }
+    void renewSurfaces() { m_memory.renew(); }
     explicit LayerConfigurator(bool windowed, QObject *parent = nullptr)
         : QObject(parent), m_windowed(windowed)
     {
@@ -89,7 +90,10 @@ public:
                 if (!w || w->screen() != gone)
                     continue;
                 lost = lost || (w->isVisible() && !w->property("_shelfPerScreen").toBool());
-                w->hide();
+                if (KWinWatch::reconnecting())   // KWin is back and Qt's stand-in for a display goes: hiding now crashed in QWaylandWindow
+                    QMetaObject::invokeMethod(w.data(), &QWindow::hide, Qt::QueuedConnection);
+                else
+                    w->hide();
             }
             if (lost)   // once the screen is gone for good
                 QMetaObject::invokeMethod(this, &LayerConfigurator::popupLost, Qt::QueuedConnection);
@@ -591,6 +595,7 @@ int main(int argc, char *argv[])
     engine.addImageProvider(u"windowthumb"_s, new WindowThumbProvider);   // Dock minimized-window tiles
     engine.addImageProvider(u"statusitem"_s, new StatusItemIconProvider);   // other apps' menu bar extras
     auto *cfg = new LayerConfigurator(p.isSet(windowed), &app);
+    KWinWatch::whenBack([cfg] { cfg->renewSurfaces(); });
     engine.rootContext()->setContextProperty(u"LayerShell"_s, cfg);
     engine.rootContext()->setContextProperty(u"shellWindowed"_s, p.isSet(windowed));
     engine.rootContext()->setContextProperty(u"MainScreen"_s, new MainScreen(&app));

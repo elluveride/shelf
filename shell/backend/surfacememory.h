@@ -35,6 +35,8 @@ public:
 
     explicit SurfaceMemory(QObject *parent = nullptr);
     void watch(QQuickWindow *w);
+    // the connection to KWin is a new one: contexts of closed surfaces belong to the old one and must go, however often they went
+    void renew();
     // return free heap pages to the system once nothing is animating
     void trimSoon();
 

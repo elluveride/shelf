@@ -42,8 +42,8 @@ def kscreen(*what):
 
 def state():
     out = ui.kwin_js("print(JSON.stringify([workspace.screens.map(s => [s.geometry.x, s.geometry.y, s.geometry.width, s.geometry.height]),"
-                     " workspace.windowList().filter(w => !w.deleted && String(w.resourceClass).includes('shelf-shell'))"
-                     ".map(w => [String(w.internalId), w.frameGeometry.x, w.frameGeometry.y, w.frameGeometry.width, w.frameGeometry.height])]))")
+                     " workspace.windowList().filter(w => !w.deleted && w.pid === %d)"
+                     ".map(w => [String(w.internalId), w.frameGeometry.x, w.frameGeometry.y, w.frameGeometry.width, w.frameGeometry.height])]))" % SHELL)
     screens, windows = json.loads(out.splitlines()[-1])
     return screens, {w[0]: w[1:] for w in windows}
 

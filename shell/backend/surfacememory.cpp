@@ -86,6 +86,12 @@ void SurfaceMemory::watch(QQuickWindow *w)
     });
 }
 
+void SurfaceMemory::renew()
+{
+    for (QQuickWindow *w : std::as_const(m_surfaces))
+        release(w, true);   // only hidden ones; Qt sees to the others
+}
+
 bool SurfaceMemory::animating() const
 {
     return nowMs() - m_lastFrame.load(std::memory_order_relaxed) < kQuietMs;
