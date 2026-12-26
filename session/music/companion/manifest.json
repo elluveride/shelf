@@ -1,0 +1,14 @@
+{
+  "manifest_version": 2,
+  "name": "Shelf Music",
+  "description": "Makes this Zen profile behave as Shelf's Music app. Installed and updated by shelf-music.",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "music@shelf.invalid", "strict_min_version": "140.0" } },
+  "background": { "scripts": ["background.js"] },
+  "experiment_apis": {
+    "shelfMusic": {
+      "schema": "schema.json",
+      "parent": { "scopes": ["addon_parent"], "script": "api.js", "events": ["startup"], "paths": [["shelfMusic"]] }
+    }
+  }
+}

@@ -83,6 +83,7 @@
 {"label": "Calculator", "id": "org.shelf.calculator", "icon": "accessories-calculator", "wm": "org.shelf.calculator", "visible": true},
 {"label": "Finder", "id": "org.shelf.finder", "icon": "system-file-manager", "wm": "org.shelf.finder", "visible": true},
 {"label": "Jarvis", "id": "org.shelf.jarvis", "icon": "jarvis", "wm": "org.shelf.jarvis", "visible": true},
+{"label": "Music", "id": "org.shelf.music", "icon": "org.shelf.music", "wm": "app.zen_browser.zen.org.shelf.music", "visible": true},
 {"label": "Shelf Authentication", "id": "org.shelf.polkitagent", "icon": "system-settings", "wm": "", "visible": false},
 {"label": "Shelf Portal", "id": "org.shelf.portal", "icon": "finder", "wm": "", "visible": false},
 {"label": "Preview", "id": "org.shelf.preview", "icon": "org.shelf.preview", "wm": "", "visible": true},

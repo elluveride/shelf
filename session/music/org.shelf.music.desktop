@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=Music
+GenericName=Music Player
+Comment=Listen to YouTube Music, with lyrics
+Exec=shelf-music
+TryExec=shelf-music
+Icon=org.shelf.music
+Terminal=false
+StartupNotify=true
+StartupWMClass=app.zen_browser.zen.org.shelf.music
+Categories=AudioVideo;Audio;Player;
+Keywords=music;songs;player;lyrics;youtube;playlist;album;
+Actions=lyrics;
+
+[Desktop Action lyrics]
+Name=Lyrics Settings
+Exec=shelf-music --lyrics

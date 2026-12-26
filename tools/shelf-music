@@ -1,0 +1,336 @@
+#!/usr/bin/env python3
+"""shelf-music: Shelf's Music app, YouTube Music in a Zen Browser window without the browser (docs/music.md).
+
+  shelf-music            open Music, or bring its window forward
+  shelf-music --lyrics   Better Lyrics' settings and theme editor, in a small window
+  shelf-music --home     back to YouTube Music's first page, from wherever the window is
+  shelf-music --back     one page back
+  shelf-music --quit     quit Music
+
+Music has a Zen profile of its own; the normal Zen profiles are never read or changed. In it, this script writes only
+  user.js                      a marked block of preferences
+  chrome/shelf-music/          the look (all files)
+  chrome/userChrome.css, chrome/userContent.css   one @import line each
+  extensions/                  Better Lyrics (from addons.mozilla.org, once) and Shelf's companion extension
+"""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import zipfile
+from pathlib import Path
+
+APP_ID = "org.shelf.music"
+FLATPAK_APP_ID = "app.zen_browser.zen." + APP_ID   # KWin gives a Flatpak only window ids below its own
+ZEN = "app.zen_browser.zen"
+LYRICS_ID = "betterlyrics@boidu.dev"
+COMPANION_ID = "music@shelf.invalid"
+ADDON_API = "https://addons.mozilla.org/api/v5/addons/addon/better-lyrics/"
+ADDON_HOST = "https://addons.mozilla.org/"
+MAX_XPI = 40 * 1024 * 1024
+NET_TIMEOUT = 8          # seconds without an answer; Music opens without lyrics then
+START_TIMEOUT = 25
+QUIT_TIMEOUT = 15
+STATE = "shelf-music.json"
+BEGIN = "// >>> shelf-music: managed block, rewritten at every start (put your own lines outside it)"
+END = "// <<< shelf-music"
+# TMPDIR: album art for the media players (Now Playing) is written there, and has to be visible outside the sandbox.
+# MOZ_DESKTOP_FILE_NAME: the window's app id, so the Dock shows Music and not Zen Browser (--name only names X11 windows)
+IN_SANDBOX = (f'export TMPDIR="$XDG_CACHE_HOME/tmp" MOZ_DESKTOP_FILE_NAME={FLATPAK_APP_ID}; mkdir -p "$TMPDIR"; '
+              'exec /app/zen/zen --name ' + FLATPAK_APP_ID + ' --profile "$0" "$@"')
+
+
+def log(msg: str) -> None:
+    print(f"shelf-music: {msg}", file=sys.stderr)
+
+
+def source_dir() -> Path:
+    """session/music in a checkout, else the installed copy."""
+    env = os.environ.get("SHELF_MUSIC_DIR")
+    here = Path(__file__).resolve().parent
+    for c in ([Path(env)] if env else []) + [here.parent / "session/music", here.parent / "share/shelf/music",
+                                             Path("/usr/share/shelf/music")]:
+        if (c / "userChrome.css").is_file():
+            return c
+    raise SystemExit("shelf-music: can't find its files (share/shelf/music); set SHELF_MUSIC_DIR")
+
+
+# ---------------------------------------------------------------------------------------------- Zen
+
+class Zen:
+    """How to start Zen: the Flatpak, or a native package."""
+
+    def __init__(self, profile: Path, native: str | None = None):
+        self.profile, self.native = profile, native
+
+    def command(self, *args: str, env: dict[str, str] | None = None) -> list[str]:
+        if self.native:
+            return [self.native, "--name", APP_ID, "--profile", str(self.profile), *args]
+        return ["flatpak", "run", *(f"--env={k}={v}" for k, v in (env or {}).items()),
+                "--command=/usr/bin/bash", ZEN, "-c", IN_SANDBOX, str(self.profile), *args]
+
+
+def find_zen() -> Zen | None:
+    home = Path.home()
+    override = os.environ.get("SHELF_MUSIC_PROFILE")   # tests
+    if shutil.which("flatpak") and subprocess.run(["flatpak", "info", ZEN], stdout=subprocess.DEVNULL,
+                                                  stderr=subprocess.DEVNULL).returncode == 0:
+        return Zen(Path(override or home / ".var/app" / ZEN / "shelf-music"))
+    for name in ("zen-browser", "zen"):
+        if exe := shutil.which(name):
+            data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
+            return Zen(Path(override or data / "shelf/music"), exe)
+    return None
+
+
+def running(profile: Path) -> bool:
+    """Zen holds a lock on .parentlock while it runs; the file itself stays behind and proves nothing."""
+    try:
+        with open(profile / ".parentlock", "r+b") as f:
+            fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return False
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
+# ---------------------------------------------------------------------------------------------- the profile
+
+def write(path: Path, data: bytes) -> bool:
+    """Replace a file as a whole, only if it changes."""
+    if path.is_file() and path.read_bytes() == data:
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".shelf-tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
+    return True
+
+
+def with_block(text: str, prefs: str) -> str:
+    """Our block at the end of user.js; everything else stays as it is."""
+    out, skip = [], False
+    lines = text.splitlines(keepends=True)
+    closed = any(l.strip() == END for l in lines)
+    for line in lines:
+        if closed and line.startswith(BEGIN[:20]):
+            skip = True
+        elif skip and line.strip() == END:
+            skip = False
+        elif not skip and not line.startswith(BEGIN[:20]):
+            out.append(line)
+    base = "".join(out).rstrip("\n")
+    return (base + "\n\n" if base else "") + f"{BEGIN}\n{prefs.rstrip()}\n{END}\n"
+
+
+def with_import(css: str, name: str) -> str:
+    """One @import as the first rule (after @charset, where CSS wants it)."""
+    key = f'@import "shelf-music/{name}";'
+    if key in css:
+        return css
+    lines = css.splitlines(keepends=True)
+    at = 1 if lines and lines[0].lower().startswith("@charset") else 0
+    lines.insert(at, key + "  /* Shelf's look, updated by shelf-music. Your own rules go below. */\n")
+    return "".join(lines)
+
+
+def companion_xpi(src: Path) -> bytes:
+    """The companion extension as an .xpi; the same files always give the same bytes."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(src.iterdir()):
+            z.writestr(zipfile.ZipInfo(f.name, (2026, 1, 1, 0, 0, 0)), f.read_bytes())
+    return buf.getvalue()
+
+
+def prepare(profile: Path, src: Path) -> None:
+    profile.mkdir(parents=True, exist_ok=True, mode=0o700)
+    chrome = profile / "chrome"
+    user = profile / "user.js"
+    old = user.read_text(encoding="utf-8", errors="surrogateescape") if user.is_file() else ""
+    new = with_block(old, (src / "user.js").read_text(encoding="utf-8"))
+    write(user, new.encode("utf-8", "surrogateescape"))
+
+    zen_css = next((p for p in (src.parent / "zen/userChrome.css", Path("/usr/share/shelf/zen/userChrome.css")) if p.is_file()), None)
+    if zen_css:
+        write(chrome / "shelf-music/shelf-zen.css", zen_css.read_bytes())
+    for f in sorted(src.glob("*.css")):
+        write(chrome / "shelf-music" / f.name, f.read_bytes())
+    for name in ("userChrome.css", "userContent.css"):
+        if (src / name).is_file():
+            mine = chrome / name
+            css = mine.read_text(encoding="utf-8", errors="surrogateescape") if mine.is_file() else ""
+            write(mine, with_import(css, name).encode("utf-8", "surrogateescape"))
+    write(profile / "extensions" / f"{COMPANION_ID}.xpi", companion_xpi(src / "companion"))
+
+
+# ---------------------------------------------------------------------------------------------- Better Lyrics
+
+def fetch(url: str, limit: int) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "shelf-music"})
+    with urllib.request.urlopen(req, timeout=NET_TIMEOUT) as r:
+        data = r.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"{url} is too large")
+    return data
+
+
+def read_state(profile: Path) -> dict:
+    try:
+        state = json.loads((profile / STATE).read_text(encoding="utf-8"))
+        return state if isinstance(state, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def install_lyrics(profile: Path) -> bool:
+    """Better Lyrics, once: afterwards Zen updates it, and if he removes it, it stays removed."""
+    target = profile / "extensions" / f"{LYRICS_ID}.xpi"
+    state = read_state(profile)
+    if state.get("betterLyrics") or target.exists():
+        return True
+    try:
+        info = json.loads(fetch(ADDON_API, 4 * 1024 * 1024))
+        if info.get("guid") != LYRICS_ID:
+            raise ValueError("addons.mozilla.org answered with another add-on")
+        version = info["current_version"]
+        url, want = version["file"]["url"], version["file"]["hash"]
+        if not url.startswith(ADDON_HOST):
+            raise ValueError(f"unexpected download address {url}")
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", want):
+            raise ValueError("no usable checksum")
+        data = fetch(url, MAX_XPI)
+        if "sha256:" + hashlib.sha256(data).hexdigest() != want:
+            raise ValueError("the download doesn't match its checksum")
+        write(target, data)
+        state["betterLyrics"] = str(version.get("version", "?"))
+        write(profile / STATE, (json.dumps(state, indent=1) + "\n").encode())
+        return True
+    except (OSError, ValueError, KeyError, TypeError) as e:   # URLError and timeouts are OSErrors
+        log(f"Better Lyrics isn't installed yet ({e}); next start tries again")
+        return False
+
+
+# ---------------------------------------------------------------------------------------------- desktop
+
+def notify(title: str, text: str) -> None:
+    log(f"{title}: {text}")
+    subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path",
+                    "/org/freedesktop/Notifications", "--method", "org.freedesktop.Notifications.Notify", "Music", "0",
+                    APP_ID, title, text, "[]", f'{{"desktop-entry": <"{APP_ID}">}}', "0"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+
+RAISE_JS = """
+for (const w of workspace.windowList()) {
+    if (%s.includes(String(w.resourceClass)) && w.normalWindow) {
+        w.minimized = false;
+        workspace.activeWindow = w;
+    }
+}
+"""
+
+
+def raise_window() -> bool:
+    """Through a KWin script: a program that isn't in front may not raise another one's window by itself."""
+    def kwin(path: str, method: str, *args: str) -> str:
+        return subprocess.run(["gdbus", "call", "--session", "--dest", "org.kde.KWin", "--object-path", path, "--method",
+                               method, *args], capture_output=True, text=True, timeout=5, check=True).stdout
+    name = f"shelf-music-raise-{os.getpid()}"
+    with tempfile.NamedTemporaryFile("w", suffix=".js") as f:
+        f.write(RAISE_JS % json.dumps([FLATPAK_APP_ID, APP_ID]))
+        f.flush()
+        try:
+            found = re.search(r"\d+", kwin("/Scripting", "org.kde.kwin.Scripting.loadScript", f.name, name))
+            if not found:
+                return False
+            kwin(f"/Scripting/Script{found.group()}", "org.kde.kwin.Script.run")
+            kwin("/Scripting", "org.kde.kwin.Scripting.unloadScript", name)
+            return True
+        except (OSError, subprocess.SubprocessError) as e:
+            log(f"KWin didn't raise the window: {e}")
+            return False
+
+
+# ---------------------------------------------------------------------------------------------- commands
+
+def wait_for(test, seconds: float) -> bool:
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if test():
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def send(zen: Zen, command: str) -> int:
+    """To the running Music: a second Zen on the same profile hands its arguments to the first and ends."""
+    try:
+        return subprocess.run(zen.command("--shelf-music", command), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=START_TIMEOUT).returncode
+    except (OSError, subprocess.TimeoutExpired):
+        return 1
+
+
+def start(zen: Zen, command: str) -> int:
+    src = source_dir()
+    prepare(zen.profile, src)
+    install_lyrics(zen.profile)
+    env = {"SHELF_MUSIC_OPEN": command} if command != "show" else {}
+    with open(zen.profile / "zen.log", "wb") as out:
+        proc = subprocess.Popen(zen.command(env=env), env={**os.environ, **env, "MOZ_DESKTOP_FILE_NAME": APP_ID}, stdin=subprocess.DEVNULL, stdout=out,
+                                stderr=out, start_new_session=True, cwd=Path.home())
+    wait_for(lambda: running(zen.profile) or proc.poll() is not None, START_TIMEOUT)
+    if not running(zen.profile) and proc.poll() is not None:
+        notify("Music couldn’t open", f"Zen Browser stopped at once. Details: {zen.profile / 'zen.log'}")
+        return 1
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="shelf-music", description="Shelf's Music app: YouTube Music in its own window.")
+    group = ap.add_mutually_exclusive_group()
+    for name, text in (("lyrics", "open Better Lyrics' settings and theme editor"), ("home", "go back to YouTube Music"),
+                       ("back", "go one page back"), ("quit", "quit Music")):
+        group.add_argument(f"--{name}", dest="command", action="store_const", const=name, help=text)
+    command = ap.parse_args(argv).command or "show"
+
+    zen = find_zen()
+    if zen is None:
+        if command == "quit":
+            return 0
+        notify("Music needs Zen Browser", "Install Zen Browser from the App Store, then open Music again.")
+        return 1
+    if command == "quit":
+        if not running(zen.profile):
+            return 0
+        send(zen, "quit")
+        return 0 if wait_for(lambda: not running(zen.profile), QUIT_TIMEOUT) else 1
+
+    zen.profile.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with open(zen.profile / ".shelf-music.lock", "w") as lock:   # two quick clicks: the second finds Music running
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not running(zen.profile):
+            return start(zen, command)
+    if command == "show":
+        return 0 if raise_window() else send(zen, "show")
+    rc = send(zen, command)
+    if command == "home":
+        raise_window()
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
