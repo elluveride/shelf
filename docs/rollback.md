@@ -154,6 +154,14 @@ sudo systemctl restart sddm
 
 Delete that file to get Shelf's back. To start Shelf without a login screen, log in on a text console and type `startshelf`.
 
+**Only the monitors are wrong there** (black, wrong order): Shelf arranges them like your desktop before the login screen appears.
+To see what it does, `/usr/lib/shelf/login-displays --print` or `journalctl -b -u sddm | grep login-displays`. To switch it off:
+
+```sh
+sudo mkdir -p /etc/sddm.conf.d
+printf '[X11]\nDisplayCommand=/usr/share/sddm/scripts/Xsetup\n' | sudo tee /etc/sddm.conf.d/zz-monitors.conf
+```
+
 ## 8. Remove Shelf
 
 First make sure another desktop works (section 5). Then:

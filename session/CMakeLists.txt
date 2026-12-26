@@ -58,6 +58,7 @@ install(FILES systemd/plasma-kscreen-osd.service.d/shelf.conf
 # offered, not switched on: docs/sleep.md, shelf-sleep-check
 install(FILES sleep/50-shelf-sleep.conf sleep/90-shelf-wakeup.rules DESTINATION ${KDE_INSTALL_DATADIR}/shelf/sleep)
 install(FILES sddm/shelf.conf DESTINATION ${KDE_INSTALL_LIBDIR}/sddm/sddm.conf.d)
+install(PROGRAMS sddm/login-displays DESTINATION ${KDE_INSTALL_LIBDIR}/shelf)
 # Terminal look (session/fastfetch/README.md): fastfetch config + Apple logo, and a fish vendor conf.d snippet
 # that runs it in Shelf sessions only. Vendor dir keeps the user's ~/.config/fish untouched.
 install(FILES fastfetch/config.jsonc fastfetch/apple.txt DESTINATION ${KDE_INSTALL_DATADIR}/shelf/fastfetch)

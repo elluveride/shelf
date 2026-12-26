@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""The login screen's monitors as on the desktop. SDDM starts an X server of its own, which puts the monitors side by side in the
+order of their sockets and calls the first one the main one. This runs before the greeter (SDDM's DisplayCommand, as root),
+reads the layout KWin saved for the person who logged in last and hands it to xrandr: positions, main display (the password
+field goes there: Qt lists it first), rotation, resolution, switched off ones.
+
+Whatever is missing or odd, the X server's own layout stays: a login screen in the wrong order beats none. The file belongs to
+the user, so it is read with the user's rights, and only numbers and names of connected monitors get from it to xrandr.
+`login-displays --print` only shows the command."""
+import configparser
+import json
+import os
+import pwd
+import re
+import subprocess
+import sys
+
+ROOT = os.environ.get("SHELF_LOGIN_ROOT", "") if os.geteuid() else ""   # tests only, never as root
+ROTATE = {"Normal": "normal", "Rotated90": "left", "Rotated180": "inverted", "Rotated270": "right"}
+
+
+def last_user():
+    state = configparser.ConfigParser(interpolation=None)
+    state.read(ROOT + "/var/lib/sddm/state.conf")
+    user = pwd.getpwnam(state.get("Last", "User"))
+    if user.pw_uid < 1000:
+        raise ValueError("no ordinary user")
+    return user
+
+
+def saved_layout(user):
+    """KWin's file, opened with the user's rights: a link in the home folder must not make root read something else."""
+    root = os.geteuid() == 0
+    if root:
+        os.setegid(user.pw_gid)
+        os.seteuid(user.pw_uid)
+    try:
+        fd = os.open(ROOT + user.pw_dir + "/.config/kwinoutputconfig.json", os.O_RDONLY | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as f:
+            raw = f.read(4_000_001)
+    finally:
+        if root:
+            os.seteuid(0)
+            os.setegid(0)
+    if len(raw) > 4_000_000:
+        raise ValueError("layout file too big")
+    parts = {p["name"]: p["data"] for p in json.loads(raw)}
+    return parts["outputs"], parts["setups"]
+
+
+def edid_id(raw):
+    """As KWin writes it: maker, product, serial number, week, year."""
+    if len(raw) < 128:
+        return None
+    m = raw[8] << 8 | raw[9]
+    maker = "".join(chr(64 + (m >> s & 31)) for s in (10, 5, 0))
+    return [maker, str(raw[10] | raw[11] << 8), str(int.from_bytes(raw[12:16], "little")), str(raw[16]), str(raw[17] + 1990)]
+
+
+def connected():
+    """{kernel's name of the socket: EDID}; KWin uses the same names"""
+    found = {}
+    base = ROOT + "/sys/class/drm"
+    for d in sorted(os.listdir(base)):
+        m = re.fullmatch(r"card\d+-(.+)", d)
+        if m and open(f"{base}/{d}/status").read().strip() == "connected":
+            try:
+                found[m[1]] = edid_id(open(f"{base}/{d}/edid", "rb").read())
+            except OSError:
+                found[m[1]] = None
+    return found
+
+
+def x_outputs(text):
+    """{X's name: ({resolutions}, preferred one)} of the connected monitors in `xrandr --query`"""
+    outs, now = {}, None
+    for line in text.splitlines():
+        m = re.match(r"(\S+) (connected|disconnected)", line)
+        if m:
+            now = outs.setdefault(m[1], [set(), None]) if m[2] == "connected" else None
+            continue
+        m = re.match(r"\s+(\d+x\d+)\s(.*)", line)
+        if m and now is not None:
+            now[0].add(m[1])
+            if "+" in m[2] and now[1] is None:
+                now[1] = m[1]
+    return outs
+
+
+def x_name(kernel):
+    return re.sub(r"^(HDMI|DVI)-([ADI])-(\d+)$", lambda m: f"HDMI-{m[3]}" if m[1] == "HDMI" else f"DVI-{m[2]}-{m[3]}", kernel)
+
+
+def choose(outputs, setups, there):
+    """The saved setup for exactly these monitors: [(socket, output, its place)]"""
+    best = None
+    for setup in setups:
+        rows, score = [], 0
+        for place in setup["outputs"]:
+            out = outputs[place["outputIndex"]]
+            socket, known = out.get("connectorName"), str(out.get("edidIdentifier", "")).split()[:5]
+            same = [s for s, e in there.items() if e and e == known]
+            if len(same) == 1:   # the monitor itself, also after it moved to another socket
+                socket, score = same[0], score + 1
+            rows.append((socket, out, place))
+        if sorted(str(r[0]) for r in rows) == sorted(there) and not setup.get("lidClosed") and (best is None or score > best[0]):
+            best = (score, rows)
+    if best is None:
+        raise ValueError("no saved layout for these monitors")
+    return best[1]
+
+
+def pixels(rows):
+    """KWin counts in scaled points, X in pixels: neighbours stay neighbours, edge to edge."""
+    todo = [dict(r) for r in rows]
+    done = [todo.pop(0)]
+    done[0]["at"] = (0, 0)
+    while todo:
+        hit = None
+        for o in todo:
+            for n in done:
+                over_x = o["x"] < n["x"] + n["lw"] and n["x"] < o["x"] + o["lw"]
+                over_y = o["y"] < n["y"] + n["lh"] and n["y"] < o["y"] + o["lh"]
+                dx, dy = round((o["x"] - n["x"]) * n["scale"]), round((o["y"] - n["y"]) * n["scale"])
+                if over_x and over_y:
+                    hit = (o, n["at"])   # mirrored
+                elif over_y and abs(o["x"] - n["x"] - n["lw"]) < 2:
+                    hit = (o, (n["at"][0] + n["w"], n["at"][1] + dy))
+                elif over_y and abs(n["x"] - o["x"] - o["lw"]) < 2:
+                    hit = (o, (n["at"][0] - o["w"], n["at"][1] + dy))
+                elif over_x and abs(o["y"] - n["y"] - n["lh"]) < 2:
+                    hit = (o, (n["at"][0] + dx, n["at"][1] + n["h"]))
+                elif over_x and abs(n["y"] - o["y"] - o["lh"]) < 2:
+                    hit = (o, (n["at"][0] + dx, n["at"][1] - o["h"]))
+                if hit:
+                    break
+            if hit:
+                break
+        if not hit:
+            raise ValueError("monitors don't touch")
+        hit[0]["at"] = hit[1]
+        done.append(hit[0])
+        todo.remove(hit[0])
+    left, top = min(o["at"][0] for o in done), min(o["at"][1] for o in done)
+    for o in done:
+        o["at"] = (o["at"][0] - left, o["at"][1] - top)
+        if max(o["at"]) > 32767:
+            raise ValueError("layout too big")
+    return done
+
+
+def command(query):
+    there = connected()
+    outs = x_outputs(query)
+    rows = choose(*saved_layout(last_user()), there)
+    on, off = [], []
+    for socket, out, place in rows:
+        name = x_name(socket)
+        if name not in outs:
+            raise ValueError(f"X doesn't know {name}")
+        if not place["enabled"]:
+            off.append(name)
+            continue
+        modes, preferred = outs[name]
+        cvt = (out.get("mode") or {}).get("cvt") or {}
+        size = f"{int(cvt.get('hdisplay', 0))}x{int(cvt.get('vdisplay', 0))}"
+        if size not in modes:
+            size = preferred
+        if not size:
+            raise ValueError(f"no resolution for {name}")
+        w, h = map(int, size.split("x"))
+        turn = ROTATE[out.get("transform") or "Normal"]
+        if turn in ("left", "right"):
+            w, h = h, w
+        scale = float(out.get("scale") or 1)
+        if not 0.5 <= scale <= 4:
+            raise ValueError("odd scale")
+        on.append({"name": name, "mode": None if size == preferred else size, "turn": turn, "w": w, "h": h, "scale": scale,
+                   "lw": w / scale, "lh": h / scale, "x": int(place["position"]["x"]), "y": int(place["position"]["y"]),
+                   "rank": int(place["priority"])})
+    if not on:
+        raise ValueError("every monitor is off")
+    on.sort(key=lambda o: o["rank"])   # KWin's main display has the lowest number
+    cmd = ["xrandr"]
+    for i, o in enumerate(pixels(on)):
+        cmd += ["--output", o["name"], *(["--mode", o["mode"]] if o["mode"] else ["--auto"]),
+                "--pos", "%dx%d" % o["at"], "--rotate", o["turn"]]
+        if o["name"] == on[0]["name"]:
+            cmd.append("--primary")
+    for name in off:
+        cmd += ["--output", name, "--off"]
+    return cmd
+
+
+def main():
+    show = sys.argv[1:] == ["--print"]
+    own = "/usr/share/sddm/scripts/Xsetup"   # what SDDM would have run
+    if not show and not ROOT and os.access(own, os.X_OK):
+        try:
+            subprocess.run([own], timeout=10)
+        except (OSError, subprocess.SubprocessError) as e:
+            print(f"login-displays: {own}: {e}", file=sys.stderr)
+    try:
+        query = subprocess.run(["xrandr", "--query"], capture_output=True, text=True, timeout=5, check=True).stdout
+        cmd = command(query)
+        print("login-displays:", " ".join(cmd), file=sys.stdout if show else sys.stderr)
+        if not show:
+            subprocess.run(cmd, timeout=8, check=True)
+    except Exception as e:   # noqa: BLE001  never in the way of the login
+        print(f"login-displays: monitors left as they are: {type(e).__name__}: {e}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

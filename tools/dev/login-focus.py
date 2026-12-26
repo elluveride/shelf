@@ -60,7 +60,7 @@ def shot(d, root):
     return Image.frombuffer("RGB", (2 * W, H), C.string_at(i.data, i.bpl * i.h), "raw", "BGRX", i.bpl, 1).copy()
 
 
-def run(pointer, click=None, plugged=()):
+def run(pointer, click=None, plugged=(), main=None):
     server = subprocess.Popen(["Xwayland", DISPLAY, "-geometry", f"{2 * W}x{H}", "-ac", "-noreset"], env={**os.environ, "WAYLAND_DISPLAY": "wl-login"},
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     greeter = None
@@ -74,7 +74,7 @@ def run(pointer, click=None, plugged=()):
         d = C.c_void_p(d); root = C.c_ulong(X.XDefaultRootWindow(d))
         res = XR.XRRGetScreenResources(d, root).contents
         for n, x, outputs in ((b"HDMI-1", 0, 1), (b"DP-1", W, 0)):   # the first takes the real output, or its automatic monitor stays too
-            m = Monitor(X.XInternAtom(d, n, 0), 0, 0, outputs, x, 0, W, H, 530, 300, C.cast(res.outputs, C.c_void_p))
+            m = Monitor(X.XInternAtom(d, n, 0), int(n == main), 0, outputs, x, 0, W, H, 530, 300, C.cast(res.outputs, C.c_void_p))
             XR.XRRSetMonitor(d, root, C.byref(m))
         XT.XTestFakeMotionEvent(d, -1, pointer, H // 2, 0); X.XSync(d, 0)
         greeter = subprocess.Popen(["sddm-greeter-qt6", "--test-mode", "--theme", THEME], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
@@ -127,5 +127,9 @@ for what, plugged in (("second monitor unplugged", [[A]]), ("main monitor unplug
     got = run(W, None, plugged)
     bad += not got
     print("ok  " if got else "FAIL", f"{what}: typing reached", got or "nothing", flush=True)
+for name in (B, A):   # what session/sddm/login-displays asks for: the main display need not be the first socket
+    got = run(W, None, main=name)
+    bad += got != [name.decode()]
+    print("ok  " if got == [name.decode()] else "FAIL", f"{name.decode()} is the main display: the password field is on", got or "neither", flush=True)
 print("RESULT", "FAILED" if bad else "ok", flush=True)
 sys.exit(bool(bad))
