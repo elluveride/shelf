@@ -58,6 +58,9 @@ grew by about 100 MB in the equivalent of eight hours.
 So probably serialized shaders of programs that are made while drawing and aren't freed with their context. A smaller part comes from
 NVK (`libvulkan_nouveau.so` +432ba9, +151bb9). The names are guesses from the code's shape; the offsets are measured.
 
+From reading the source, not followed up: zink_context_destroy() hands the context's batch states to the screen's list of free ones,
+and create_gfx_program() serializes each stage into prog->blobs, freed only with the program.
+
 **Tried without effect:** ZINK_DEBUG=noshobj, noopt, nobgc, nopc, noreorder; ZINK_DESCRIPTORS=lazy; no shader caches; glFinish before
 eglDestroyContext; different shader sources per context.
 
