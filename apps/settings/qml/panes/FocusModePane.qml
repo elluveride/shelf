@@ -121,6 +121,7 @@ Column {
         title: qsTr("Delete \u201c%1\u201d?").arg(pane.mode.name || "")
         message: qsTr("Its schedule and allowed apps go with it.")
         acceptText: qsTr("Delete")
+        destructive: true
         onAccepted: { open = false; const id = pane.focusId; pane.navigate("focus"); ShellSettings.removeFocus(id) }
     }
 }

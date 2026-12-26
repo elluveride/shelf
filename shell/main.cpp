@@ -533,6 +533,7 @@ int main(int argc, char *argv[])
     StartGuard guard;
     if (session) {
         guard.begin();
+        guard.watch();
         if (guard.software()) {
             qWarning("the last starts ended before the desktop was there: drawing without the graphics card");
             QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);

@@ -83,7 +83,7 @@ class Relay(unittest.TestCase):
     def test_forwards_replies_errors_and_close(self):
         env = dict(os.environ, RELAY=str(RELAY))
         env.pop("DBUS_SESSION_BUS_ADDRESS", None)   # private bus only
-        out = subprocess.run(["dbus-run-session", "--", sys.executable, "-c", HELPER], env=env,
+        out = subprocess.run(["dbus-run-session", f"--config-file={Path(__file__).resolve().parents[1] / 'dev/bare-bus.conf'}", "--", sys.executable, "-c", HELPER], env=env,
                              capture_output=True, text=True, timeout=60)
         self.assertEqual(out.returncode, 0, out.stderr)
         lines = out.stdout.splitlines()

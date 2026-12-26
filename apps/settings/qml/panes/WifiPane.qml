@@ -158,6 +158,7 @@ Column {
         title: qsTr("Forget the Wi-Fi network \u201c%1\u201d?").arg(ssid)
         message: qsTr("Your computer will no longer join this network by itself, and its saved password is deleted.")
         acceptText: qsTr("Forget")
+        destructive: true
         onAccepted: { open = false; Wifi.forget(ssid) }
         onCanceled: open = false
         onCancelClicked: open = false

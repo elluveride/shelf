@@ -59,6 +59,16 @@ class SessionDefaultsTest(unittest.TestCase):
         text = (REPO / "session" / "systemd" / "shelf-shell.service").read_text(encoding="utf-8")
         self.assertRegex(text, r"(?m)^KillMode=process$")
 
+    def test_a_crash_loop_doesnt_end_without_a_shell(self):
+        shell = (REPO / "session/systemd/shelf-shell.service").read_text(encoding="utf-8")
+        self.assertRegex(shell, r"(?m)^OnFailure=shelf-shell-again\.service$")
+        self.assertRegex(shell, r"(?m)^RestartMode=direct$")   # else it is started at every restart
+        again = (REPO / "session/systemd/shelf-shell-again.service").read_text(encoding="utf-8")
+        self.assertRegex(again, r"(?m)^PartOf=graphical-session\.target$")   # never after the logout: the shell pulls KWin in
+        self.assertIn("is-active plasma-kwin_wayland.service", again)
+        for f in ("session/CMakeLists.txt", "packaging/arch/shelf/PKGBUILD"):
+            self.assertIn("shelf-shell-again.service", (REPO / f).read_text(encoding="utf-8"), f)
+
     def test_the_sessions_own_shell_wins(self):
         # a shell left over from before the login kept the name: this one stepped aside (exit 0), no menu bar or Dock
         text = (REPO / "session" / "systemd" / "shelf-shell.service").read_text(encoding="utf-8")

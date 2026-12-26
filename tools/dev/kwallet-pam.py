@@ -2,7 +2,7 @@
 """When KWallet asks for a password, and what kwallet-pam changes (docs/m4-no-kde-ui.md, "The KWallet prompt").
 Runs against a throwaway wallet only: refuses to start unless HOME and the session bus are the harness's own.
   export HOME=<empty dir> UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<shots>; unset XDG_DATA_HOME XDG_CACHE_HOME
-  SHOT_APP_CMD='python3 tools/dev/kwallet-pam.py' SHOT_APP_WAIT=120 SHOT_APP_EXITS=1 \\
+  SHELF_TEST_BUS=all SHOT_APP_CMD='python3 tools/dev/kwallet-pam.py' SHOT_APP_WAIT=120 SHOT_APP_EXITS=1 \\
       tools/dev/kwin-shot.sh build OUT dark-run-kwallet
 pam_kwallet's part is played by login(): the same salt file, hash, pipe and socket (kwallet-pam's pam_kwallet.c), with a
 made-up password."""

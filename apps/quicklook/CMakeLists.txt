@@ -86,7 +86,7 @@ if(BUILD_TESTING)
     # a private session bus, so the D-Bus API test runs instead of skipping
     find_program(DBUS_RUN_SESSION dbus-run-session)
     if(DBUS_RUN_SESSION)
-        add_test(NAME quicklook-model COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:tst_quicklook>)
+        add_test(NAME quicklook-model COMMAND ${DBUS_RUN_SESSION} --config-file=${CMAKE_SOURCE_DIR}/tools/dev/bare-bus.conf -- $<TARGET_FILE:tst_quicklook>)
     else()
         add_test(NAME quicklook-model COMMAND tst_quicklook)
     endif()

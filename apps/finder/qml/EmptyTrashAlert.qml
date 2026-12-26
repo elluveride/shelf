@@ -13,6 +13,7 @@ Window {
     property string okText: "Empty Trash"
     property string cancelText: "Cancel"
     property var action: () => FileOps.emptyTrash()
+    readonly property bool erases: cancelText !== ""   // then Return is Cancel: only a click or Space on the button deletes
     width: Tokens.finderAlertWidth
     height: body.implicitHeight
     flags: Qt.Dialog | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
@@ -26,7 +27,7 @@ Window {
         alert.close()
     }
     Shortcut { sequences: ["Escape", "Meta+."]; onActivated: alert.close() }
-    Shortcut { sequences: ["Return", "Enter"]; onActivated: alert.confirm() }
+    Shortcut { sequences: ["Return", "Enter"]; onActivated: alert.erases ? alert.close() : alert.confirm() }
 
     Rectangle {
         id: body
@@ -64,15 +65,15 @@ Window {
                     visible: alert.cancelText !== ""
                     width: (col.width - 8) / 2; height: Tokens.finderAlertButtonHeight
                     radius: height / 2
-                    color: Tokens.settingsControl
-                    Text { anchors.centerIn: parent; text: alert.cancelText; font: Tokens.bodyFont; color: Tokens.labelPrimary }
+                    color: Tokens.accent
+                    Text { anchors.centerIn: parent; text: alert.cancelText; font: Tokens.bodyFont; color: "white" }
                     TapHandler { onTapped: alert.close() }
                 }
                 Rectangle {
                     width: alert.cancelText !== "" ? (col.width - 8) / 2 : col.width; height: Tokens.finderAlertButtonHeight
                     radius: height / 2
-                    color: Tokens.accent
-                    Text { anchors.centerIn: parent; text: alert.okText; font: Tokens.bodyFont; color: "white" }
+                    color: alert.erases ? Tokens.settingsControl : Tokens.accent
+                    Text { anchors.centerIn: parent; text: alert.okText; font: Tokens.bodyFont; color: alert.erases ? Tokens.portalDialogError : "white" }
                     TapHandler { onTapped: alert.confirm() }
                 }
             }

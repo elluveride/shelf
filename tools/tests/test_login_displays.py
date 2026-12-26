@@ -1,11 +1,15 @@
 """session/sddm/login-displays: the login screen's monitors as KWin saved them, and hands off when anything is odd."""
+import importlib.machinery
+import importlib.util
 import json
 import os
 import pwd
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[2] / "session/sddm/login-displays"
 ME = pwd.getpwuid(os.getuid())
@@ -129,6 +133,27 @@ class LoginDisplays(unittest.TestCase):
                 spoil()
                 self.assertIsNone(self.run_it())
         self.assertIsNone(self.run_it())
+
+    def test_as_root_the_file_is_read_with_the_users_rights_alone(self):
+        """root's supplementary groups stay behind too: a link to a file only they may read must fail"""
+        loader = importlib.machinery.SourceFileLoader("login_displays", str(SCRIPT))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("login_displays", loader))
+        sys.dont_write_bytecode = True
+        loader.exec_module(mod)
+        calls, real = [], os.open
+        user = pwd.struct_passwd((ME.pw_name, "x", 1000, 1000, "", str(self.root), "/bin/sh"))
+        (self.root / ".config").mkdir()
+        (self.root / ".config/kwinoutputconfig.json").write_text('[{"name": "outputs", "data": []}, {"name": "setups", "data": []}]')
+        names = ("setegid", "seteuid", "setgroups", "initgroups")
+        fakes = [mock.patch.object(mod.os, n, lambda *a, n=n: calls.append((n, *a))) for n in names]
+        fakes += [mock.patch.object(mod.os, "geteuid", lambda: 0), mock.patch.object(mod.os, "getgroups", lambda: [0, 7]), mock.patch.object(mod, "ROOT", ""),
+                  mock.patch.object(mod.os, "open", lambda *a: calls.append(("open",)) or real(*a))]
+        for f in fakes:
+            f.start()
+            self.addCleanup(f.stop)
+        self.assertEqual(mod.saved_layout(user), ([], []))
+        self.assertEqual(calls, [("initgroups", ME.pw_name, 1000), ("setegid", 1000), ("seteuid", 1000), ("open",),
+                                 ("seteuid", 0), ("setegid", 0), ("setgroups", [0, 7])])
 
     def test_xrandr_fails(self):
         self.owner()

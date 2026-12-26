@@ -106,6 +106,7 @@ Column {
         title: qsTr("Forget \u201c%1\u201d?").arg(name)
         message: qsTr("You\u2019ll have to pair it again to use it.")
         acceptText: qsTr("Forget Device")
+        destructive: true
         onAccepted: { open = false; pane.infoPath = ""; Bluetooth.forgetDevice(path) }
     }
 

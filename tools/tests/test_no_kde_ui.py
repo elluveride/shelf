@@ -120,7 +120,7 @@ class Replacements(unittest.TestCase):
         # our name is only taken while the agent runs; nothing may ship a D-Bus activation file or mask for it, or
         # KIO logins would fail instead of activating kiod6 when the agent is gone
         for f in REPO.glob("*/**/*.service*"):
-            if "build" in f.relative_to(REPO).parts[0]:
+            if "build" in f.relative_to(REPO).parts[0] or f.parent.name == "test-bus-services":   # (the test harness's own bus)
                 continue
             self.assertNotIn("kpasswdserver", f.name)
             if f.is_file():

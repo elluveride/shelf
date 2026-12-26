@@ -25,6 +25,7 @@
 #include "finderconfig.h"
 #include "finderutil.h"
 #include "foldermodel.h"
+#include "jobui.h"
 #include "menuexport.h"
 #include <QDBusArgument>
 #include <QDBusConnection>
@@ -732,6 +733,32 @@ private Q_SLOTS:
         QCOMPARE(ops.parentUrl(QUrl::fromLocalFile(dir.filePath(QStringLiteral("untitled folder"))).toString()), d);
         QVERIFY(ops.parentUrl(QStringLiteral("file:///")).isEmpty());
         QVERIFY(ops.completions(dir.path() + QStringLiteral("/unt"), d).size() == 2);
+    }
+    // Return may not be what deletes, nor what waves a warning through (a server whose key has changed)
+    void returnNeverDeletes()
+    {
+        FileOps ops;
+        QVariantMap q;
+        connect(&ops, &FileOps::askUser, this, [&](const QVariantMap &p) { q = p; });
+        FinderAskUser ui(&ops, &ops);
+        const auto def = [&] {
+            for (const QVariant &b : q.value(QStringLiteral("buttons")).toList())
+                if (b.toMap().value(QStringLiteral("default")).toBool())
+                    return b.toMap();
+            return QVariantMap();
+        };
+        using U = KIO::AskUserActionInterface;
+        for (const auto type : {U::Delete, U::DeleteInsteadOfTrash, U::EmptyTrash}) {
+            ui.askUserDelete({QUrl(QStringLiteral("file:///x/a"))}, type, U::ForceConfirmation, nullptr);
+            QCOMPARE(def().value(QStringLiteral("id")).toString(), QStringLiteral("cancel"));
+        }
+        for (const auto type : {U::WarningTwoActions, U::WarningTwoActionsCancel, U::WarningContinueCancel}) {
+            q.clear();
+            ui.requestUserMessageBox(type, QStringLiteral("The host key has changed"), {}, QStringLiteral("Connect Anyway"), QStringLiteral("Cancel Connection"), {}, {}, {}, {}, nullptr);
+            QVERIFY(def().value(QStringLiteral("cancel")).toBool());
+        }
+        ui.requestUserMessageBox(U::QuestionTwoActions, QStringLiteral("Sure?"), {}, {}, {}, {}, {}, {}, {}, nullptr);
+        QCOMPARE(def().value(QStringLiteral("text")).toString(), QStringLiteral("Yes"));
     }
     // M4 "no KDE UI": a KIO name conflict comes back as FileOps::askUser (Finder's Golden Gate alert), never as
     // KDE's RenameDialog, and each answer does what the button says

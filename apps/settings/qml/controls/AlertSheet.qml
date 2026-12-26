@@ -3,7 +3,8 @@ import QtQuick.Window
 import ShelfKit
 
 // A sheet over the Settings window: pane icon, bold title, message, the caller's rows, then Cancel / the default
-// button (and an optional extra button at the left). Esc cancels, Return accepts. Belongs to the pane that declares it.
+// button (and an optional extra button at the left). Esc cancels, Return accepts (cancels too where
+// accepting deletes something: `destructive`). Belongs to the pane that declares it.
 Sheet {
     id: s
     property string symbol
@@ -11,6 +12,7 @@ Sheet {
     property string message
     property string acceptText
     property bool acceptEnabled: true
+    property bool destructive: false
     property string cancelText: qsTr("Cancel")   // "" = no cancel button
     property string extraText
     property Item host                            // the pane: the sheet covers its window
@@ -33,8 +35,8 @@ Sheet {
         id: keys
         anchors.fill: parent
         Keys.onEscapePressed: s.canceled()
-        Keys.onReturnPressed: s.accept()
-        Keys.onEnterPressed: s.accept()
+        Keys.onReturnPressed: s.destructive ? s.cancelClicked() : s.accept()
+        Keys.onEnterPressed: s.destructive ? s.cancelClicked() : s.accept()
 
         Column {
             id: col
@@ -67,8 +69,8 @@ Sheet {
                 Row {
                     anchors.right: parent.right
                     spacing: Tokens.settingsTrailSpacing
-                    PushButton { objectName: "sheetCancel"; visible: s.cancelText !== ""; text: s.cancelText; onClicked: s.cancelClicked() }
-                    PushButton { objectName: "sheetAccept"; primary: true; enabled: s.acceptEnabled; text: s.acceptText; onClicked: s.accept() }
+                    PushButton { objectName: "sheetCancel"; primary: s.destructive; visible: s.cancelText !== ""; text: s.cancelText; onClicked: s.cancelClicked() }
+                    PushButton { objectName: "sheetAccept"; primary: !s.destructive; destructive: s.destructive; enabled: s.acceptEnabled; text: s.acceptText; onClicked: s.accept() }
                 }
             }
         }

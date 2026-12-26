@@ -44,6 +44,30 @@ private Q_SLOTS:
         QCOMPARE(r.at(0).toMap().value(u"name"_s), u"spikes.txt"_s);
         QCOMPARE(r.at(1).toMap().value(u"name"_s), u"plan.txt"_s);
     }
+    // found by name, but not because of what is in them
+    void keysAndPasswordsStayOutOfContents()
+    {
+        const QString home = u"/home/u"_s;
+        const QStringList secret{u"/home/u/Documents/Passwords.txt"_s, u"/home/u/Desktop/server.pem"_s, u"/home/u/keys/id_rsa"_s, u"/home/u/keys/id_ed25519.pub"_s,
+                                 u"/home/u/vault.kdbx"_s, u"/home/u/prod.env"_s, u"/home/u/Downloads/client_secret_1.json"_s, u"/home/u/GitHub recovery codes.txt"_s,
+                                 u"/home/u/Documents/bank credentials.odt"_s, u"/home/u/school.ovpn"_s};
+        const QStringList fine{u"/home/u/Documents/Secretary.txt"_s, u"/home/u/Documents/Keynote ideas.txt"_s, u"/home/u/Documents/monkey.txt"_s};
+        QCOMPARE(FileSearch::rankContents(secret + fine, {}, u"hunter"_s, home, 20).size(), fine.size());
+        QCOMPARE(FileSearch::rank(secret, u"passwords"_s, home, 4).value(0), secret.at(0));
+    }
+    void theIndexIsForItsOwnerAlone()
+    {
+        QTemporaryDir dir;
+        const QString index = dir.filePath(u"baloo"_s);
+        QVERIFY(QDir().mkdir(index));
+        const auto own = QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner;
+        QVERIFY(QFile::setPermissions(index, own | QFile::ReadGroup | QFile::ExeGroup | QFile::ReadOther | QFile::ExeOther));
+        FileSearch::closeIndex(index);
+        QCOMPARE(QFileInfo(index).permissions() & (QFile::ReadGroup | QFile::ExeGroup | QFile::ReadOther | QFile::ExeOther), QFile::Permissions());
+        QVERIFY(QFileInfo(index).isWritable());
+        FileSearch::closeIndex(dir.filePath(u"none"_s));
+        QVERIFY(!QFileInfo::exists(dir.filePath(u"none"_s)));
+    }
     void exactNameWins()
     {
         const QString home = u"/home/u"_s;

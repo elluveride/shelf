@@ -25,10 +25,12 @@ Window {
         logout: { q: "Are you sure you want to quit all applications and log out now?", verb: "log you out", button: "Log Out" },
         sleep: { q: "Are you sure you want to put your computer to sleep?", button: "Sleep", info: ShellState.sleepWarning, noTimer: true },
         "empty-trash": { q: "Are you sure you want to permanently erase the items in the Trash?", button: "Empty Trash",
-                         info: "You can\u2019t undo this action.", icon: "finder", noTimer: true }
+                         info: "You can\u2019t undo this action.", icon: "finder", noTimer: true, erases: true }
     })
     readonly property var text: copy[action] || copy.restart
     readonly property bool session: !text.noTimer
+    readonly property bool erases: !!text.erases   // then Return is Cancel
+    function pressDefault() { if (erases) ShellState.cancelSession(); else ShellState.commitSession() }
 
     Component.onCompleted: {
         LayerShell.configure(dlg, "shelf-session", ["top", "bottom", "left", "right"], -1, "overlay", "exclusive")
@@ -51,8 +53,8 @@ Window {
         id: keys
         focus: true
         Keys.onEscapePressed: ShellState.cancelSession()
-        Keys.onReturnPressed: ShellState.commitSession()
-        Keys.onEnterPressed: ShellState.commitSession()
+        Keys.onReturnPressed: dlg.pressDefault()
+        Keys.onEnterPressed: dlg.pressDefault()
         Keys.onSpacePressed: if (dlg.session) ShellState.reopenWindows = !ShellState.reopenWindows
     }
 
@@ -147,16 +149,17 @@ Window {
                     model: [ { label: "Cancel", primary: false }, { label: dlg.text.button, primary: true } ]
                     delegate: Rectangle {
                         required property var modelData
+                        readonly property bool lit: modelData.primary !== dlg.erases
                         width: (col.width - Tokens.portalDialogButtonGap) / 2
                         height: Tokens.portalDialogButtonHeight
                         radius: height / 2
-                        color: modelData.primary ? (tap.pressed ? Qt.darker(Tokens.accent, Tokens.settingsPressedDarken) : Tokens.accent)
+                        color: lit ? (tap.pressed ? Qt.darker(Tokens.accent, Tokens.settingsPressedDarken) : Tokens.accent)
                                                  : (tap.pressed ? Tokens.portalDialogButtonPressed : Tokens.portalDialogButton)
                         Text {
                             anchors.centerIn: parent
                             text: modelData.label
                             font: Tokens.bodyFont
-                            color: modelData.primary ? "white" : Tokens.labelPrimary
+                            color: parent.lit ? "white" : modelData.primary ? Tokens.portalDialogError : Tokens.labelPrimary
                         }
                         TapHandler { id: tap; onTapped: modelData.primary ? ShellState.commitSession() : ShellState.cancelSession() }
                     }

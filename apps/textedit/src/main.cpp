@@ -3,6 +3,7 @@
 #include "alert.h"
 #include "app.h"
 #include "document.h"
+#include "safesave.h"
 #include "theme.h"
 #include "widgetaccess.h"
 
@@ -49,6 +50,7 @@ int main(int argc, char **argv)
     QDir().mkpath(Document::stateDir());
     QLockFile lock(Document::stateDir() + u"/lock"_s);
     lock.setStaleLockTime(0);
+    SafeSave::finishInterrupted(Document::stateDir() + u"/backup"_s);   // before anything opens the file
     if (lock.tryLock(0)) textedit.restore();
     for (const QString &f : std::as_const(files)) textedit.openPath(f);
     if (files.isEmpty() && textedit.windows().isEmpty()) textedit.newWindow();

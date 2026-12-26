@@ -165,8 +165,8 @@ void FinderAskUser::askUserDelete(const QList<QUrl> &urls, DeletionType type, Co
         info = u"You can\u2019t undo this action."_s;
     }
     const QVariantList buttons{QVariantMap{{u"id"_s, u"delete"_s}, {u"text"_s, type == EmptyTrash ? u"Empty Trash"_s : u"Delete"_s},
-                                           {u"default"_s, true}},
-                               QVariantMap{{u"id"_s, u"cancel"_s}, {u"text"_s, u"Cancel"_s}, {u"cancel"_s, true}}};
+                                           {u"destructive"_s, true}},
+                               QVariantMap{{u"id"_s, u"cancel"_s}, {u"text"_s, u"Cancel"_s}, {u"cancel"_s, true}, {u"default"_s, true}}};   // Return never deletes
     m_ops->ask(nullptr, u"delete"_s, QVariantMap{{u"title"_s, title}, {u"info"_s, info}, {u"icon"_s, u"finder"_s}, {u"buttons"_s, buttons}},
                [this, urls, type, parent](const QString &choice, bool) { Q_EMIT askUserDeleteResult(choice == u"delete", urls, type, parent); });
 }
@@ -181,21 +181,23 @@ void FinderAskUser::requestUserMessageBox(MessageDialogType type, const QString 
     const auto add = [&buttons](int code, const QString &label, bool def, bool cancel = false) {
         buttons.append(QVariantMap{{u"id"_s, QString::number(code)}, {u"text"_s, label}, {u"default"_s, def}, {u"cancel"_s, cancel}});
     };
+    // Return doesn't wave a warning through (a server whose key has changed)
+    const bool warning = type == WarningTwoActions || type == WarningTwoActionsCancel || type == WarningContinueCancel;
     switch (type) {
     case QuestionTwoActions:
     case WarningTwoActions:
-        add(WB::PrimaryAction, primaryActionText.isEmpty() ? u"Yes"_s : primaryActionText, true);
-        add(WB::SecondaryAction, secondaryActionText.isEmpty() ? u"No"_s : secondaryActionText, false, true);
+        add(WB::PrimaryAction, primaryActionText.isEmpty() ? u"Yes"_s : primaryActionText, !warning);
+        add(WB::SecondaryAction, secondaryActionText.isEmpty() ? u"No"_s : secondaryActionText, warning, true);
         break;
     case QuestionTwoActionsCancel:
     case WarningTwoActionsCancel:
-        add(WB::PrimaryAction, primaryActionText.isEmpty() ? u"Yes"_s : primaryActionText, true);
+        add(WB::PrimaryAction, primaryActionText.isEmpty() ? u"Yes"_s : primaryActionText, !warning);
         add(WB::SecondaryAction, secondaryActionText.isEmpty() ? u"No"_s : secondaryActionText, false);
-        add(WB::Cancel, u"Cancel"_s, false, true);
+        add(WB::Cancel, u"Cancel"_s, warning, true);
         break;
     case WarningContinueCancel:
-        add(WB::Continue, primaryActionText.isEmpty() ? u"Continue"_s : primaryActionText, true);
-        add(WB::Cancel, u"Cancel"_s, false, true);
+        add(WB::Continue, primaryActionText.isEmpty() ? u"Continue"_s : primaryActionText, false);
+        add(WB::Cancel, u"Cancel"_s, true, true);
         break;
     case Information:
     case Error:

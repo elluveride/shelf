@@ -102,7 +102,7 @@ if(BUILD_TESTING)
     find_program(DBUS_RUN_SESSION_EXECUTABLE dbus-run-session)
     if(DBUS_RUN_SESSION_EXECUTABLE AND EXISTS /usr/lib/xdg-permission-store)
         add_test(NAME settings-permission-store
-                 COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:tst_settingsbackends> realPermissionStoreOnPrivateBus)
+                 COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} --config-file=${CMAKE_SOURCE_DIR}/tools/dev/bare-bus.conf -- $<TARGET_FILE:tst_settingsbackends> realPermissionStoreOnPrivateBus)
         set_tests_properties(settings-permission-store PROPERTIES ENVIRONMENT "SHELF_TEST_PRIVATE_BUS=1")
     endif()
     # Settings > Wi-Fi against mock-nm.py on a private stand-in system bus; never the real NetworkManager

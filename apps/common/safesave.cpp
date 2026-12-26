@@ -6,11 +6,13 @@
 #include <QFileInfo>
 #include <QUuid>
 
+#include <algorithm>
 #include <cerrno>
 #include <climits>
 #include <cstdio>
 #include <cstdlib>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/xattr.h>
 #include <unistd.h>
@@ -116,7 +118,7 @@ Outcome writeInPlace(const QString &path, const Producer &produce, const Stamp &
     const QString id = backupDir + u'/' + QUuid::createUuid().toString(QUuid::WithoutBraces);
     QString name = QFileInfo(path).fileName();   // with the id in front it must still be a name the disk takes
     while (QFile::encodeName(name).size() > 200) name.remove(0, name.at(0).isHighSurrogate() ? 2 : 1);
-    const QString next = id + u".new"_s, old = id + u'-' + name;
+    const QString next = id + u".new"_s, old = id + u'-' + name, note = id + u".path"_s;
     const auto keepPrivate = QFile::ReadOwner | QFile::WriteOwner;
     {
         QFile f(next);
@@ -146,6 +148,14 @@ Outcome writeInPlace(const QString &path, const Producer &produce, const Stamp &
             return true;
         });
     }
+    // Ended in the middle of it (a crash, the power), the file is half new and half old: finishInterrupted() reads here which one
+    // and completes it. Locked as long as this process lives.
+    QFile noted(note);
+    if (!error) {
+        if (!noted.open(QIODevice::WriteOnly | QIODevice::NewOnly, keepPrivate) || ::flock(noted.handle(), LOCK_EX | LOCK_NB) != 0) error = EIO;
+        else error = fill(noted, [&](QIODevice &d) { const QByteArray b = QFile::encodeName(path) + '\0' + QFile::encodeName(old); return d.write(b) == b.size(); });
+        syncFolder(backupDir);
+    }
     struct stat st;
     if (error) {
         out = failure(error, path);
@@ -157,18 +167,74 @@ Outcome writeInPlace(const QString &path, const Producer &produce, const Stamp &
         out = failure(error, path);
         // half written: put the old contents back. They need no more room than they had.
         if (overwrite(old, fd) == 0) QFile::remove(old);
-        else out.backup = old;
+        else {
+            out.backup = old;
+            out.reason += u' ' + QCoreApplication::translate("SafeSave", "The file is damaged now; its previous contents are in \u201c%1\u201d.").arg(old);
+        }
     } else {
         out.result = Result::Ok;
         if (::fstat(fd, &st) == 0) out.stamp = fromStat(st);
         QFile::remove(old);
     }
     ::close(fd);
+    noted.remove();
     QFile::remove(next);
     return out;
 }
 
+// `now` is the beginning of `next` and then the rest of `old`: what overwrite() leaves when it is ended half way
+bool halfWritten(const QByteArray &now, const QByteArray &next, const QByteArray &old)
+{
+    if (now.size() < std::min(next.size(), old.size()) || now.size() > std::max(next.size(), old.size())) return false;
+    const auto same = std::mismatch(now.begin(), now.end(), next.begin(), next.end()).first - now.begin();
+    qsizetype tail = 0;   // how much of the end is `old`'s, place for place
+    if (now.size() == old.size())
+        while (tail < now.size() && now.at(now.size() - 1 - tail) == old.at(old.size() - 1 - tail)) ++tail;
+    return same + tail >= now.size();
+}
+
 } // namespace
+
+QStringList finishInterrupted(const QString &backupDir)
+{
+    QStringList done;
+    for (const QFileInfo &fi : QDir(backupDir).entryInfoList({u"*.path"_s}, QDir::Files)) {
+        QFile note(fi.filePath());
+        if (!note.open(QIODevice::ReadOnly) || ::flock(note.handle(), LOCK_EX | LOCK_NB) != 0) continue;   // being written right now
+        const QList<QByteArray> names = note.readAll().split('\0');
+        const QString path = names.size() == 2 ? QFile::decodeName(names.at(0)) : QString();
+        const QString oldPath = names.size() == 2 ? QFile::decodeName(names.at(1)) : QString();
+        const QString nextPath = fi.path() + u'/' + fi.completeBaseName() + u".new"_s;
+        QFile next(nextPath), old(oldPath), now(path);
+        if (path.isEmpty() || QFileInfo(oldPath).absolutePath() != fi.absolutePath() || !next.open(QIODevice::ReadOnly) || !old.open(QIODevice::ReadOnly)) {
+            note.remove();
+            QFile::remove(nextPath);
+            continue;
+        }
+        const int fd = ::open(QFile::encodeName(path).constData(), O_RDWR | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+        struct stat st;
+        if (fd < 0 || ::fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || !now.open(fd, QIODevice::ReadOnly, QFileDevice::DontCloseHandle)) {
+            if (fd >= 0) ::close(fd);
+            continue;   // a disk that isn't connected: the next time
+        }
+        const QByteArray is = now.readAll(), wanted = next.readAll(), was = old.readAll();
+        bool settled = is == wanted || is == was;
+        if (!settled && halfWritten(is, wanted, was)) {
+            settled = overwrite(nextPath, fd) == 0;
+            if (settled) done.append(path);
+        } else if (!settled) {   // somebody has written it since: theirs stays, and so do the old contents, but nothing asks again
+            note.remove();
+            QFile::remove(nextPath);
+        }
+        ::close(fd);
+        if (settled) {
+            old.remove();
+            next.remove();
+            note.remove();
+        }
+    }
+    return done;
+}
 
 Stamp stamp(const QString &path)
 {

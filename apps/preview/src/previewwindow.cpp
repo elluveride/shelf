@@ -903,7 +903,13 @@ void PreviewWindow::savePdfAs(std::function<void(bool)> then)
             return;
         }
     }
-    handleSave(int(doc.saveTo(target)), std::move(then));
+    const Document::Saved r = doc.saveTo(target);
+    if (r == Document::Saved::Conflict) {   // somebody wrote there in this very moment. (handleSave()'s Save Anyway means the document's own file)
+        Alert::show(this, tr("The document couldn’t be saved."), tr("“%1” was just changed by another application.").arg(QFileInfo(target).fileName()));
+        if (then) then(false);
+        return;
+    }
+    handleSave(int(r), std::move(then));
 }
 
 void PreviewWindow::beforeLeaving(std::function<void()> go)

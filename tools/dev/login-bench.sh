@@ -26,7 +26,7 @@ one() {   # <dir> <shell> <cache>
     fi
     export SHELF_SESSION=1 XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 SHELF_TRACE_STARTUP=1
     export XDG_CONFIG_DIRS="/etc/xdg/shelf:/etc/xdg" QT_FORCE_STDERR_LOGGING=1 QT_MESSAGE_PATTERN='%{time boot} %{message}'
-    timeout 40 dbus-run-session -- bash -c '
+    timeout 40 "$SRC/tools/dev/test-bus.sh" bash -c '
       python3 -c "import time; print(time.clock_gettime(time.CLOCK_MONOTONIC))" > "$0/t0"
       kwin_wayland_wrapper --virtual --no-lockscreen --width 1920 --height 1080 --output-count 2 > "$0/kwin.log" 2>&1 & KP=$!
       for i in $(seq 200); do s=$(ls "$XDG_RUNTIME_DIR" | grep -m1 "^wayland-[0-9]*$") && break; sleep 0.005; done

@@ -7,6 +7,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <csignal>
+#include <sys/wait.h>
 #include <unistd.h>
 
 class TestStartup : public QObject
@@ -38,6 +40,28 @@ private Q_SLOTS:
         QTemporaryDir d;
         for (int i = 0; i < 6; ++i)
             QVERIFY(!start(d, false).software());
+    }
+    void aStartThatHangsIsEnded()
+    {
+        QTemporaryDir d;
+        StartGuard g = start(d);
+        g.watch(50);
+        g.shown();
+        QCOMPARE(alarm(0), 0u);
+        alarm(40);   // KWinWatch's: the timer that says "it runs" comes a second time
+        g.shown();
+        QVERIFY(alarm(0) > 0);
+        const pid_t child = fork();
+        if (child == 0) {
+            StartGuard h = start(d);
+            h.watch(1);
+            for (;;)
+                pause();
+        }
+        int status = 0;
+        QCOMPARE(waitpid(child, &status, 0), child);
+        QVERIFY(WIFSIGNALED(status) && WTERMSIG(status) == SIGALRM);
+        QVERIFY(start(d).careful());
     }
     void withoutARuntimeDir()
     {
