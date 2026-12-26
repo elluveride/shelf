@@ -309,7 +309,8 @@ def screenshot():
     """Cmd+Shift+3, the thumbnail clicked, a stroke drawn on it, done."""
     before = set(names(desk))
     chord(THREE, META, SHIFT, settle=0)
-    new = until("a screenshot on the desktop", lambda: sorted(n for n in set(names(desk)) - before if n.endswith(".png")), 8, 2)
+    # one for each display, "... (2).png" the second one's: the thumbnail is the first one's
+    new = until("a screenshot on the desktop", lambda: sorted(n for n in set(names(desk)) - before if n.endswith(".png") and "(2)" not in n), 8, 2)
     if not new:
         return
     time.sleep(0.9)
@@ -351,6 +352,10 @@ def spotlight():
     print("     index:", subprocess.run(["balooctl6", "status"], capture_output=True, text=True).stdout.replace("\n", " | ")[:200])
     for q, want_ in (("saturday plan", "Saturday Plan"), ("permission", "Permission Slip"), ("img 2", "IMG_2"), ("screenshot", "Screenshot 20"), ("spikes", "Saturday Plan")):
         results(q)
+        if q == "screenshot":   # the app and its actions come first and fill the panel on this display: down to the file
+            time.sleep(1.5)
+            for _ in range(4):
+                ui.key(DOWN, 0.15)
         until(f"Spotlight finds {want_!r} for {q!r}", lambda: any(want_ in r for r in rows()), 25 if q != "spikes" else 45, 4 if q != "spikes" else 45)
         if q == "permission":
             shot("6-spotlight")
