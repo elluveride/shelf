@@ -57,6 +57,14 @@ can replace the companion, and one put into the folder runs for a moment at the 
 normal browser profile just as well. Web pages can't offer extensions here at all (`xpinstall.enabled`). Zen's block list,
 certificate lists and extension updates stay on.
 
+**Themes for the whole page.** `userContent.css` has two parts. *Places* (where things stand) counts under every theme, *Paint*
+(colours, corners, letters, blur, movement) is left out as a whole when the theme styles the whole page. New rules go into the part
+they belong to; a rule about looks in *Places* would beat themes again. The style sheet notices such a theme without a script: it lays the
+theme's text out in a font in which only the words `guide-` and `browse-` have a width, and an animation tied to scrolling sets
+`--m-theme: page` when six or more of them overflow the box. `tools/dev/music-theme-font.py` makes the font; with `--count <style.rics>` it says
+how often a theme has the words (whole page: 10 and more, others: 0 to 2). It needs scroll-driven animations and style queries, which
+Zen 1.28b has. Without them Shelf's paint stays on under every theme, as it was before.
+
 **What goes where.** Google sees what you play, as in any browser. Better Lyrics asks its own servers and those it works with
 (lyrics.api.dacubeking.com, unison.betterlyrics.org) for each song, with title, artist, album, length and video number; if you switch translations on,
 the lines go to translate.googleapis.com. Its theme store loads from themes.betterlyrics.org and GitHub. Shelf sends nothing.
@@ -72,4 +80,6 @@ Tests: `tools/tests/test_shelf_music.py`. What hostile pages can do, in real Zen
 out while it plays: `tools/dev/music-logout.py`. The whole app with a real song, steered from the shell: `tools/dev/music-real.sh`.
 It waits for the adverts, asks the page through `tools/dev/music-probe.js` (only in the test's copy) whether word-timed lyrics show,
 and needs about three minutes. Marionette won't do for lyrics: with it the lyrics servers don't answer.
-Whole-page themes from Better Lyrics' store: `MUSIC_SCRIPT=music-theme.py MUSIC_THEME=<style.rics> tools/dev/music-real.sh <out>`.
+Whole-page themes from Better Lyrics' store: `MUSIC_SCRIPT=music-theme.py MUSIC_THEME=<style.rics> tools/dev/music-real.sh <out>`
+compares every page with the theme alone; without `MUSIC_THEME` and with `MUSIC_BEFORE=<an older userContent.css>` it compares Shelf's own
+look with that file, pixel by pixel. (Keep `<out>` short: with a long path the Flatpak's sockets don't fit and Zen doesn't start.)
