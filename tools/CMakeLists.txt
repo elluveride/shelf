@@ -17,6 +17,8 @@ install(FILES shelf_assets.py DESTINATION ${KDE_INSTALL_BINDIR})
 # Opt-in Zen Browser look (session/zen); dry run unless --apply
 install(PROGRAMS shelf-zen DESTINATION ${KDE_INSTALL_BINDIR})
 install(FILES shelf_zen.py DESTINATION ${KDE_INSTALL_BINDIR})
+# Music app (session/music, docs/music.md)
+install(PROGRAMS shelf-music DESTINATION ${KDE_INSTALL_BINDIR})
 install(PROGRAMS gpu/shelf-gpu-verify DESTINATION ${KDE_INSTALL_BINDIR})
 install(PROGRAMS shelf-app-theme DESTINATION ${KDE_INSTALL_BINDIR})
 install(PROGRAMS shelf-update shelf-record shelf-sleep-check DESTINATION ${KDE_INSTALL_BINDIR})

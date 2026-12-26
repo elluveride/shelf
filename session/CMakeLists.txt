@@ -65,3 +65,8 @@ install(FILES fastfetch/config.jsonc fastfetch/apple.txt DESTINATION ${KDE_INSTA
 install(FILES fish/shelf.fish DESTINATION ${KDE_INSTALL_DATADIR}/fish/vendor_conf.d)
 # Zen Browser look (session/zen/README.md): copied into a profile only by the opt-in `shelf-zen install --apply`
 install(FILES zen/userChrome.css zen/user.js zen/README.md DESTINATION ${KDE_INSTALL_DATADIR}/shelf/zen)
+# Music app (docs/music.md): what `shelf-music` puts into the app's own Zen profile, page look included when it is there
+file(GLOB SHELF_MUSIC_CSS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/music/*.css)
+install(FILES music/user.js ${SHELF_MUSIC_CSS} DESTINATION ${KDE_INSTALL_DATADIR}/shelf/music)
+install(DIRECTORY music/companion DESTINATION ${KDE_INSTALL_DATADIR}/shelf/music)
+install(FILES music/org.shelf.music.desktop DESTINATION ${KDE_INSTALL_APPDIR})

@@ -1,0 +1,136 @@
+/* Shelf's Music app: hides every part of Zen, so only the page is left, with Shelf's traffic lights over its left column.
+ * `shelf-music` copies this to <profile>/chrome/shelf-music/ and imports it from chrome/userChrome.css; your own rules
+ * there stay. The lights themselves (discs, colours, hover glyphs, window outline) are session/zen/userChrome.css.
+ * The look of the page is userContent.css. Without the companion extension (companion/api.js) all of this still works;
+ * only the "Back to Music" bar needs it. */
+@import "shelf-zen.css";
+
+:root {
+  --shelf-light-nudge-y: 0px !important;       /* the row below is exactly the toolbar band */
+  --zen-toolbox-padding: 0px !important;
+  --zen-element-separation: 0px !important;
+  --shelf-music-bar: 52px;                     /* = the toolbar band, so the lights sit in the bar */
+}
+
+/* ---------- smallest size ---------- */
+/* YouTube Music drops its left column below about 940 px and gets hard to use below 700 */
+#main-window:not([popup-window]) {
+  min-width: 720px !important;
+  min-height: 540px !important;
+}
+
+/* ---------- no browser ---------- */
+/* Not display:none: Zen measures and focuses these, and the window's own buttons live inside */
+#navigator-toolbox, #nav-bar, #titlebar, #TabsToolbar, #PersonalToolbar, #toolbar-menubar, #zen-sidebar-top-buttons,
+#zen-appcontent-navbar-wrapper, #zen-sidebar-splitter, #sidebar-box, #sidebar-main, #sidebar-container,
+#sidebar-splitter, #urlbar, #zen-toast-container, #zen-media-controls-toolbar, #zen-watermark, #statuspanel,
+#zen-appcontent-navbar-container {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+#navigator-toolbox, #sidebar-box, #sidebar-main, #sidebar-container, #sidebar-splitter, #zen-sidebar-splitter,
+#zen-appcontent-navbar-wrapper {
+  position: fixed !important;
+  inset: 0 auto auto 0 !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  transform: none !important;
+  translate: none !important;
+  overflow: visible !important;
+}
+/* notices of the browser about itself; questions a site asks (panels) still show */
+.global-notificationbox, #zen-notifications-deck, #tab-notification-deck, #UITourTooltip, #zen-sidebar-notifications-container,
+#customization-container, #sidebar-panel-header, #zen-essentials-promo {
+  display: none !important;
+}
+
+/* ---------- the page fills the window ---------- */
+#browser, #zen-appcontent-wrapper, #zen-tabbox-wrapper, #tabbrowser-tabbox, #tabbrowser-tabpanels,
+.browserSidebarContainer, .browserContainer, .browserStack {
+  margin: 0 !important;
+  padding: 0 !important;
+}
+#tabbrowser-tabpanels .browserSidebarContainer {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+/* behind the page while it loads: the page look's background (--music-page in userContent.css) */
+#zen-main-app-wrapper, #zen-browser-background, #tabbrowser-tabpanels { background: light-dark(#ffffff, #1e1e1e) !important; }
+
+/* ---------- traffic lights ---------- */
+.titlebar-buttonbox-container {
+  display: flex !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  height: var(--shelf-toolbar-band) !important;
+  margin: 0 !important;
+  opacity: 1 !important;
+  z-index: 100 !important;
+}
+.titlebar-buttonbox-container * { visibility: visible !important; pointer-events: auto !important; }
+.titlebar-buttonbox { height: 100% !important; }
+/* a video or the lyrics in full screen: nothing but the page */
+:root[inDOMFullscreen] :is(.titlebar-buttonbox-container, #shelf-music-bar) { display: none !important; }
+
+/* ---------- the "Back to Music" bar: on every page that isn't YouTube Music (sign-in, lyrics themes) ---------- */
+#shelf-music-bar { display: none; }
+:root[shelf-music-away] #shelf-music-bar {
+  display: flex;
+  align-items: center;
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: var(--shelf-music-bar);
+  box-sizing: border-box;
+  padding: 0 16px 0 92px;
+  z-index: -1;                                 /* below the lights, in whose box it is */
+  -moz-window-dragging: drag;
+  font: 13px var(--shelf-ui-font);
+  color: light-dark(rgba(0, 0, 0, 0.85), rgba(255, 255, 255, 0.85));
+  background: light-dark(#F6F6F6, #1E1E1E);
+  border-bottom: 1px solid light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.1));
+}
+:root[shelf-music-away]:not([inDOMFullscreen]) #tabbrowser-tabbox { margin-top: var(--shelf-music-bar) !important; }
+.shelf-music-back {
+  -moz-window-dragging: no-drag;
+  appearance: none;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  font: 500 13px var(--shelf-ui-font);
+  color: inherit;
+  background: light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.12));
+}
+.shelf-music-back::before { content: "‹"; margin-inline-end: 6px; font-size: 16px; line-height: 0; }
+.shelf-music-back:hover { background: light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.18)); }
+.shelf-music-back:focus-visible { outline: 3px solid AccentColor; }
+/* the real address, so a sign-in page can be told from a fake one */
+.shelf-music-host {
+  position: absolute;
+  inset-inline: 220px;
+  text-align: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+/* ---------- Lyrics settings: a small window with Shelf's own title bar, so no lights of its own ---------- */
+:root[shelf-music="lyrics"] .titlebar-buttonbox-container { display: none !important; }
+:root[shelf-music="lyrics"] #zen-main-app-wrapper::after { box-shadow: none !important; }
+
+/* ---------- right-click ---------- */
+/* what makes sense for a page without a browser around it: text, links' addresses, back and reload */
+#contentAreaContextMenu > :not(#context-navigation, #context-undo, #context-redo, #context-cut, #context-copy, #context-paste,
+  #context-delete, #context-selectall, #context-copylink, #context-copyimage, #context-openlink, #context-media-playpause) {
+  display: none !important;
+}
+#context-bookmarkpage { display: none !important; }

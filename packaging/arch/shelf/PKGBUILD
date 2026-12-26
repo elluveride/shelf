@@ -2,7 +2,7 @@
 # Split package for the Shelf desktop. Built from the local checkout (private repo, never published).
 # Packages: toolkit, shell/session/themes/kwin, first-party apps, tools, keyd + meta shelf-desktop.
 pkgbase=shelf
-pkgname=(shelfkit shelf-icons shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-not-responding shelf-quicklook shelf-screenshot shelf-preview shelf-textedit shelf-archive-utility shelf-activity-monitor shelf-appstore shelf-tools shelf-keyd shelf-desktop)
+pkgname=(shelfkit shelf-icons shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-not-responding shelf-quicklook shelf-screenshot shelf-preview shelf-textedit shelf-archive-utility shelf-activity-monitor shelf-appstore shelf-music shelf-tools shelf-keyd shelf-desktop)
 pkgver=0.1.0
 pkgrel=1
 arch=(x86_64)
@@ -290,6 +290,15 @@ package_shelf-appstore() {
   _take /usr/bin/shelf-appstore /usr/share/applications/org.shelf.appstore.desktop
 }
 
+package_shelf-music() {
+  pkgdesc="Shelf Music: YouTube Music in a Zen Browser window of its own, with Better Lyrics"
+  arch=(any)
+  depends=(python glib2 shelf-icons shelf-tools)   # glib2: gdbus; shelf-tools: the traffic lights (share/shelf/zen)
+  optdepends=('flatpak: Zen Browser from Flathub (app.zen_browser.zen)')
+  _install_component
+  _take /usr/bin/shelf-music /usr/share/shelf/music /usr/share/applications/org.shelf.music.desktop
+}
+
 package_shelf-tools() {
   pkgdesc="shelf-assets importer, shelf-update and GPU switch helpers"
   depends=(python python-pillow python-numpy)   # placeholders.py draws the FOSS stand-in assets
@@ -318,7 +327,7 @@ package_shelf-keyd() {
 package_shelf-desktop() {
   pkgdesc="Shelf desktop meta-package"
   depends=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-not-responding shelf-quicklook
-           shelf-screenshot shelf-preview shelf-textedit shelf-archive-utility shelf-activity-monitor shelf-appstore shelf-tools shelf-keyd fish fastfetch
+           shelf-screenshot shelf-preview shelf-textedit shelf-archive-utility shelf-activity-monitor shelf-appstore shelf-music shelf-tools shelf-keyd fish fastfetch
            kwin plasma-workspace kscreenlocker sddm xdg-desktop-portal-kde polkit-kde-agent
            networkmanager-qt bluez-qt pulseaudio-qt powerdevil kscreen baloo kio-extras
            flatpak poppler-qt6 libheif keyd ddcutil kvantum mesa
