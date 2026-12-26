@@ -30,6 +30,20 @@ private Q_SLOTS:
         QVERIFY(!r.contains(u"/home/u/.cache/shelf/wallpaper.png"_s));       // hidden trees never show
         QVERIFY(r.indexOf(hits[1]) < 0 || r.indexOf(hits[1]) > 2);            // build output after the source
     }
+    void wordsInsideComeAfterNames()
+    {
+        const QString home = u"/home/u"_s, named = u"/home/u/Documents/spikes.txt"_s;
+        const QStringList hits{named, u"/home/u/shelf/node_modules/x/readme.md"_s, u"/home/u/.cache/a.txt"_s, u"/home/u/shelf/apps/a/src/b/c.cpp"_s,
+                               u"/home/u/notes.txt"_s, u"/home/u/Downloads/Meet/Plan.txt"_s, u"/etc/x"_s};
+        QCOMPARE(FileSearch::rankContents(hits, {named}, u"spikes"_s, home, 4), (QStringList{u"/home/u/notes.txt"_s, u"/home/u/Downloads/Meet/Plan.txt"_s}));
+        QCOMPARE(FileSearch::rankContents(hits, {named}, u"spikes"_s, home, 1).size(), 1);
+        QTemporaryDir dir;
+        for (const char *n : {"spikes.txt", "plan.txt"}) { QFile f(dir.filePath(QLatin1StringView(n))); QVERIFY(f.open(QIODevice::WriteOnly)); }
+        const QVariantList r = FileSearch::rows({dir.filePath(u"spikes.txt"_s)}, u"spikes"_s, dir.path(), {dir.filePath(u"plan.txt"_s), dir.filePath(u"spikes.txt"_s)});
+        QCOMPARE(r.size(), 2);
+        QCOMPARE(r.at(0).toMap().value(u"name"_s), u"spikes.txt"_s);
+        QCOMPARE(r.at(1).toMap().value(u"name"_s), u"plan.txt"_s);
+    }
     void exactNameWins()
     {
         const QString home = u"/home/u"_s;

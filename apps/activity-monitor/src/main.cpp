@@ -4,6 +4,7 @@
 #include "sampler.h"
 #include "theme.h"
 #include "windowshadow.h"
+#include "widgetaccess.h"
 
 #include <QApplication>
 #include <QWindow>
@@ -11,6 +12,7 @@
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
+    shelfui::installWidgetAccess();
     QApplication::setApplicationName(QStringLiteral("shelf-activity-monitor"));
     QGuiApplication::setDesktopFileName(QStringLiteral("org.shelf.activitymonitor"));
     QApplication::setStyle(QStringLiteral("Fusion"));   // neutral base; every visible control is drawn from tokens

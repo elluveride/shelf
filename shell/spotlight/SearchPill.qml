@@ -67,6 +67,7 @@ Item {
 
     TextInput {
         id: input
+        Accessible.name: "Spotlight Search"
         x: tok.visible ? tok.x + tok.width + Tokens.spotlightTokenCaretGap : pill.textX
         anchors.verticalCenter: parent.verticalCenter
         width: trail.x - x - Tokens.spotlightFieldTrailingGap

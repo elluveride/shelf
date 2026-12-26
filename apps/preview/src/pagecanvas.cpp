@@ -22,6 +22,7 @@ PageCanvas::PageCanvas(Document &doc, QWidget *parent)
       m_highlight(Annotation::defaultHighlight())
 {
     setObjectName(u"canvas"_s);
+    setAccessibleName(tr("Page"));
     setAlignment(Qt::AlignCenter);
     setFocusPolicy(Qt::ClickFocus);
     setMouseTracking(true);       // the pointer's shape over a corner handle

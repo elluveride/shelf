@@ -243,7 +243,7 @@ Window {
     property bool pointerRevealed: false
     property bool menuFromDock: false
     property bool stackFromDock: false
-    readonly property bool keepOut: dragId !== "" || menuFromDock || (stackFromDock && ShellState.openStack !== "")
+    readonly property bool keepOut: dragId !== "" || keyTile !== null || menuFromDock || (stackFromDock && ShellState.openStack !== "")
     readonly property bool revealed: !autohide || pointerRevealed || keepOut
     readonly property bool pointerIn: hoverZoneHandler.hovered || edgeHandler.hovered
     property real shownT: revealed ? 1 : 0   // 1 = on screen, 0 = slid off the edge
@@ -374,8 +374,54 @@ Window {
         items.push({ text: "Open \u201c" + s.title + "\u201d", action: "stack:" + id + ":open:" })
         showMenu(items, item)
     }
+    // ---- by keyboard (Ctrl+F3, as on macOS): the arrows along the edge go from tile to tile, Return or Space opens, the
+    // arrow away from the edge shows the menu, Escape or Ctrl+F3 again gives the keyboard back.
+    property Item keyTile: null
+    onKeyTileChanged: if (keyTile === null) LayerShell.setKeyboard(dock, "none")   // also when the tile itself went
+    function tiles() { return Array.from(grid.children).filter((c) => c.app !== undefined && c.visible) }
+    function focusKeys(on) {
+        if (on === (keyTile !== null)) return
+        const list = on ? tiles() : []
+        keyTile = list.find((t) => t.running && t.running.wlId === WindowTracker.activeAppId) || list[0] || null
+        LayerShell.setKeyboard(dock, keyTile ? "exclusive" : "none")
+        if (keyTile) { dock.requestActivate(); keyInput.forceActiveFocus() }
+    }
+    function stepKeys(by) {
+        const list = tiles(), i = list.indexOf(keyTile)
+        keyTile = list[(i + by + list.length) % list.length]
+    }
+    Item {
+        id: keyInput
+        Accessible.role: Accessible.ToolBar
+        Accessible.name: "Dock"
+        Keys.onPressed: (e) => {
+            const along_ = dock.vertical ? [Qt.Key_Up, Qt.Key_Down] : [Qt.Key_Left, Qt.Key_Right]
+            const away = dock.edge === "left" ? Qt.Key_Right : dock.edge === "right" ? Qt.Key_Left : Qt.Key_Up
+            const t = dock.keyTile
+            e.accepted = true
+            if (!t) return
+            if (e.key === along_[0] || e.key === Qt.Key_Backtab) dock.stepKeys(-1)
+            else if (e.key === along_[1] || e.key === Qt.Key_Tab) dock.stepKeys(1)
+            else if (e.key === Qt.Key_Home) dock.keyTile = dock.tiles()[0]
+            else if (e.key === Qt.Key_End) dock.keyTile = dock.tiles().slice(-1)[0]
+            else if (e.key === Qt.Key_Escape) dock.focusKeys(false)
+            else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) { dock.focusKeys(false); t.open(e.modifiers) }
+            else if (e.key === away) { dock.focusKeys(false); t.contextMenu(t) }
+            else if (e.text.length === 1 && e.text > " ") {   // the one whose name begins with what was typed ("te", not only "t")
+                dock.typed = (typedAge.running ? dock.typed : "") + e.text.toLowerCase()
+                typedAge.restart()
+                const next = dock.tiles().find((x) => x.accessibleName.toLowerCase().startsWith(dock.typed))
+                if (next) dock.keyTile = next
+            }
+        }
+    }
+    onActiveChanged: if (!active && keyTile) keyLost.restart()
+    property string typed: ""
+    Timer { id: typedAge; interval: 1000 }
+    Timer { id: keyLost; interval: 50; onTriggered: if (!dock.active) dock.focusKeys(false) }   // something else took the keyboard
     Connections {
         target: ShellState
+        function onDockFocusRequested() { dock.focusKeys(dock.primary && dock.keyTile === null) }
         function onStackRequested(id) {
             if (id === "downloads" && dock.primary) dock.openStack(id, downloadsTile)
         }

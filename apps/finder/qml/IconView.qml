@@ -50,6 +50,7 @@ GridView {
     Component.onCompleted: contentItem.z = 1
     MouseArea {
         id: bg
+        readonly property bool keyboardSkip: true   // the ground: nothing to press
         parent: grid
         anchors.fill: parent
         z: 0

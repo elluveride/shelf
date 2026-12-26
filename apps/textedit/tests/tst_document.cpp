@@ -18,6 +18,7 @@
 
 #include <csignal>
 #include <fcntl.h>
+#include <sys/inotify.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/xattr.h>
@@ -66,6 +67,27 @@ class TestDocument : public QObject
     }
 
 private Q_SLOTS:
+    // Baloo takes the atomic swap for a deletion; only the end of a write on the document's own name brings it back into Spotlight
+    void savedFileIsAnnounced()
+    {
+        const QString p = m_dir.filePath(u"announced.txt"_s);
+        put(p, "one");
+        const int fd = ::inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+        QVERIFY(::inotify_add_watch(fd, QFile::encodeName(m_dir.path()).constData(), IN_CLOSE_WRITE | IN_MOVED_FROM | IN_DELETE) >= 0);
+        const auto o = SafeSave::write(p, "two", SafeSave::stamp(p), m_dir.path());
+        QCOMPARE(o.result, SafeSave::Result::Ok);
+        QCOMPARE(SafeSave::stamp(p), o.stamp);       // same file, same date: no "changed by another application"
+        alignas(inotify_event) char buf[8192];
+        QStringList last;
+        for (ssize_t n; (n = ::read(fd, buf, sizeof buf)) > 0;)
+            for (char *at = buf; at < buf + n; at += sizeof(inotify_event) + reinterpret_cast<inotify_event *>(at)->len) {
+                const auto *e = reinterpret_cast<inotify_event *>(at);
+                if (QByteArray(e->name) == "announced.txt") last << (e->mask & IN_CLOSE_WRITE ? u"written"_s : u"gone"_s);
+            }
+        ::close(fd);
+        QVERIFY2(!last.isEmpty() && last.constLast() == u"written", qPrintable(last.join(u' ')));
+    }
+
     void initTestCase()
     {
         QVERIFY(m_dir.isValid());

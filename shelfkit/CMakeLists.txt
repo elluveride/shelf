@@ -27,6 +27,7 @@ qt_add_qml_module(shelfkit
         src/filethumb.h src/filethumb.cpp
         src/motion.h src/motion.cpp
         src/tilemenutrigger.h src/tilemenutrigger.cpp
+        src/keyboardaccess.h src/keyboardaccess.cpp
 )
 # Shelf's own SF Symbol stand-ins, compiled in (the asset pack's real symbols take precedence at runtime)
 file(GLOB SHELFKIT_SYMBOLS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} symbols/*.svg)
@@ -44,9 +45,9 @@ qt_add_shaders(shelfkit "shelfkit_shaders" PREFIX "/shelfkit" FILES shaders/glas
                shaders/softblur.frag shaders/dotring.frag shaders/sidebarglass.frag)
 add_dependencies(shelfkit shelf_tokens)
 target_include_directories(shelfkit PUBLIC ${SHELF_GEN_DIR}/cpp ${CMAKE_CURRENT_SOURCE_DIR}/src)
-find_package(Qt6 REQUIRED COMPONENTS Svg DBus)
+find_package(Qt6 REQUIRED COMPONENTS Svg DBus QuickPrivate)
 find_package(ZLIB REQUIRED)
-target_link_libraries(shelfkit PUBLIC Qt6::Quick Qt6::Qml PRIVATE Qt6::Svg Qt6::DBus ZLIB::ZLIB)
+target_link_libraries(shelfkit PUBLIC Qt6::Quick Qt6::Qml PRIVATE Qt6::Svg Qt6::DBus Qt6::QuickPrivate ZLIB::ZLIB)
 install(TARGETS shelfkit ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
 install(DIRECTORY ${QT_QML_OUTPUT_DIRECTORY}/ShelfKit/ DESTINATION ${KDE_INSTALL_QMLDIR}/ShelfKit
         FILES_MATCHING PATTERN "qmldir" PATTERN "*.qmltypes")
@@ -62,6 +63,14 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME shelfkit-icons COMMAND tst_icons)
     set_tests_properties(shelfkit-icons PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_executable(tst_keyboardaccess tests/tst_keyboardaccess.cpp)
+    set_target_properties(tst_keyboardaccess PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_keyboardaccess PRIVATE shelfkit Qt6::Test Qt6::Quick)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        target_compile_options(tst_keyboardaccess PRIVATE -mno-direct-extern-access)
+    endif()
+    add_test(NAME shelfkit-keyboard-access COMMAND tst_keyboardaccess)
+    set_tests_properties(shelfkit-keyboard-access PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_executable(tst_sheet tests/tst_sheet.cpp)
     set_target_properties(tst_sheet PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_sheet PRIVATE shelfkit Qt6::Test Qt6::Quick)

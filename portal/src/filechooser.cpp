@@ -53,7 +53,8 @@ void FileChooserPortal::start(FileChooser::Mode mode, const QDBusObjectPath &han
     connect(request, &PanelRequest::done, this, [message, request](uint response, const QVariantMap &results) {
         qCInfo(lcFileChooser) << "response" << response << results.value(QStringLiteral("uris"));
         Portal::reply(message, response, results);
-        request->deleteLater();
+        if (!request->property("_shelfPanel").toBool())   // else it goes with its window (panelhost.cpp), whose bindings still read it
+            request->deleteLater();
     });
     m_host->showFilePanel(request, parent, request->request().modal);
 }

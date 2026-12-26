@@ -418,6 +418,7 @@ Item {
                 TextInput {
                     id: input
                     objectName: "jarvisField"
+                    Accessible.name: "Ask a follow-up"
                     x: Tokens.jarvisFieldPadding
                     width: parent.width - 2 * x
                     anchors.verticalCenter: parent.verticalCenter

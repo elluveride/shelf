@@ -3,6 +3,7 @@
 #include "profile.h"
 #include "terminalview.h"
 #include "terminalwindow.h"
+#include "widgetaccess.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -21,6 +22,7 @@ int main(int argc, char **argv)
         }
 
     QApplication app(qtArgc, argv);
+    shelfui::installWidgetAccess();
     QApplication::setApplicationName(QStringLiteral("shelf-terminal"));
     QApplication::setOrganizationName(QStringLiteral("Shelf"));
     QApplication::setApplicationVersion(QStringLiteral(SHELF_VERSION));

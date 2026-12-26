@@ -5,6 +5,7 @@ import ShelfKit
 Item {
     id: btn
     property string symbol
+    property string accessibleName
     property real symbolSize: 16
     signal clicked()
     width: Tokens.calculatorToolButtonSize

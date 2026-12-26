@@ -8,6 +8,7 @@ Item {
     required property var host
     property string menu
     property string label
+    readonly property string accessibleName: label || (menu === "apple" ? "Apple" : "")
     property bool bold: false
     property real room: Infinity          // the app's name is cut to this when the bar is too narrow (Overflow.js)
     property bool holdsOpen: false        // the menu that is open is one of those folded into this title

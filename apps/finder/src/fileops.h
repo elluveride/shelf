@@ -84,7 +84,8 @@ public:
     // Edit > Undo (Cmd+Z): reverts the last trash/rename/new folder/copy/move/duplicate Finder did (macOS puts
     // undone copies and new folders in the Trash rather than deleting them).
     // Edit > Redo (Shift+Cmd+Z): does it again; copies and new folders come back out of the Trash. Neither ever overwrites:
-    // a name that is taken by now asks like any copy does, and what couldn't be done stays to be undone (or done) again.
+    // a name that is taken by now asks like any copy does. What couldn't be done stays to be undone (or done) again, until
+    // the user leaves it as it is in the alert that says why (askUser "undo" / "redo"): it must not block what came before.
     // One at a time: a second Cmd+Z waits for the first.
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
@@ -177,6 +178,7 @@ public:
         QStringList merged;  // moved folders that went into others of their name: empty ones among them are in no pair
         int pending = 0;   // jobs still running for this command
         QHash<QUrl, QUrl> inTrash;   // undone copies and new folders: where each went, for Redo
+        int stops = 0;               // how often its Undo was stopped
         bool again = false;          // done by Redo: the other commands to redo stay
         QList<QPair<QString, QString>> replaced;   // what "Replace" put in the Trash: (where it was, where it is now)
     };
@@ -240,6 +242,12 @@ private:
     void stepUndo(const std::shared_ptr<UndoOp> &op);
     void stepRedo(const std::shared_ptr<UndoOp> &op);
     void stepped(bool complete);
+    void noteStep(KJob *job);
+    void unfinished(const std::shared_ptr<UndoOp> &rest, bool undo);
+    QPointer<KJob> m_stepJob;            // the running Undo's or Redo's
+    QString m_stepWhy;                   // why it couldn't be done
+    bool m_stepStopped = false;          // the user pressed Stop
+    std::shared_ptr<UndoOp> m_asking;    // the command whose alert is open
     struct Moves {
         struct Item { int pair; QUrl from, to; };   // pair: which of the command's
         std::shared_ptr<UndoOp> op;

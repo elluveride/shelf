@@ -16,7 +16,38 @@ C.Popup {
     enter: MenuEnter {}
     property bool chosen: false
     readonly property MenuBlink blink: MenuBlink {}
-    onAboutToShow: { chosen = false; blink.ready() }
+    // the row the pointer or the keyboard is on; subAt: the one in the open submenu
+    property int at: -1
+    property int subAt: -1
+    function works(list, i) { return i >= 0 && i < list.length && !list[i].sep && list[i].enabled !== false }
+    function next(list, from, by) {
+        let i = from < 0 ? (by > 0 ? 0 : list.length - 1) : from + by
+        while (i >= 0 && i < list.length && !works(list, i)) i += by
+        return works(list, i) ? i : from
+    }
+    function key(e) {   // arrows, Return or Space, the beginning of a name; Right and Left for a submenu; Escape
+        if (blink.running) { e.accepted = true; return }
+        const inSub = subMenu.opened && subAt >= 0, list = inSub ? subMenu.items : entries, i = inSub ? subAt : at
+        const go = (n) => { if (inSub) subAt = n; else { at = n; subMenu.close() } }
+        const enter = () => { openSub(rowsOf.itemAt(at), entries[at].sub); subAt = next(subMenu.items, -1, 1) }
+        e.accepted = true
+        if (e.key === Qt.Key_Down) go(next(list, i, 1))
+        else if (e.key === Qt.Key_Up) go(next(list, i, -1))
+        else if (e.key === Qt.Key_Home) go(next(list, -1, 1))
+        else if (e.key === Qt.Key_End) go(next(list, -1, -1))
+        else if (e.key === Qt.Key_Right) { if (!inSub && works(list, i) && list[i].sub) enter() }
+        else if (e.key === Qt.Key_Left) { if (inSub) subMenu.close() }
+        else if (e.key === Qt.Key_Escape) { if (inSub) subMenu.close(); else close() }
+        else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) {
+            if (!works(list, i)) return
+            if (list[i].sub) enter(); else choose(list[i].run)
+        } else if (e.text.length === 1 && e.text > " ") {
+            const c = e.text.toLowerCase(), order = list.map((x, n) => (i + 1 + n) % list.length)
+            const n = order.find((x) => works(list, x) && list[x].text.toLowerCase().startsWith(c))
+            if (n !== undefined) go(n)
+        } else e.accepted = false
+    }
+    onAboutToShow: { chosen = false; at = -1; blink.ready() }
     onAboutToHide: blink.stop()
     exit: MenuExit { chosen: menu.chosen }
     function choose(run) { blink.choose(() => { chosen = true; subMenu.close(); close(); run() }) }
@@ -112,7 +143,9 @@ C.Popup {
         id: subMenu
         property var items: []
         padding: 5
-        closePolicy: C.Popup.CloseOnEscape | C.Popup.CloseOnPressOutsideParent
+        focus: false   // the keys stay with the menu, which hands them on
+        onClosed: menu.subAt = -1
+        closePolicy: C.Popup.CloseOnPressOutsideParent
         enter: MenuEnter {}
         exit: MenuExit { chosen: menu.chosen }
         background: Rectangle { radius: 10; color: Tokens.settingsMenu; border.width: 1; border.color: Tokens.settingsMenuStroke }
@@ -123,6 +156,13 @@ C.Popup {
                 Item {
                     id: sit
                     required property var modelData
+                    required property int index
+                    readonly property bool lit: menu.subAt === index && enabled && menu.blink.lit
+                    Accessible.ignored: !!modelData.sep
+                    Accessible.role: Accessible.MenuItem
+                    Accessible.name: modelData.text || ""
+                    Accessible.checked: !!modelData.checked
+                    Accessible.focused: menu.subAt === index
                     width: 220; height: modelData.sep ? 11 : Tokens.settingsMenuItemHeight
                     enabled: !modelData.sep
                     Rectangle { visible: !!sit.modelData.sep; anchors.centerIn: parent; width: parent.width - 20; height: 1; color: Tokens.separator }
@@ -132,19 +172,19 @@ C.Popup {
                         width: Tokens.finderTagDot; height: width; radius: width / 2
                         color: sit.modelData.dot || "transparent"
                     }
-                    Rectangle { z: -1; visible: shover.hovered && menu.blink.lit && !sit.modelData.sep; anchors.fill: parent; radius: 5; color: Tokens.accent }
+                    Rectangle { z: -1; visible: sit.lit; anchors.fill: parent; radius: 5; color: Tokens.accent }
                     SFSymbol {
                         visible: !!sit.modelData.checked
                         x: 6; anchors.verticalCenter: parent.verticalCenter
                         name: "checkmark"; pointSize: 10
-                        color: shover.hovered && menu.blink.lit ? "white" : Tokens.labelPrimary
+                        color: sit.lit ? "white" : Tokens.labelPrimary
                     }
                     Text {
                         x: sit.modelData.dot ? 26 + Tokens.finderTagDot + 8 : 22; width: parent.width - x - 8; anchors.verticalCenter: parent.verticalCenter
                         text: sit.modelData.text || ""; font: Tokens.bodyFont; elide: Text.ElideRight
-                        color: shover.hovered && menu.blink.lit ? "white" : Tokens.labelPrimary
+                        color: sit.lit ? "white" : Tokens.labelPrimary
                     }
-                    HoverHandler { id: shover }
+                    HoverHandler { onHoveredChanged: if (!menu.blink.running) { if (hovered) menu.subAt = sit.index; else if (menu.subAt === sit.index) menu.subAt = -1 } }
                     TapHandler { onTapped: menu.choose(sit.modelData.run) }
                 }
             }
@@ -171,12 +211,23 @@ C.Popup {
     }
     contentItem: Column {
         width: 220
+        focus: true
+        Accessible.role: Accessible.PopupMenu
+        Keys.onPressed: (e) => menu.key(e)
         Repeater {
+            id: rowsOf
             model: menu.entries
             Item {
                 id: it
                 required property var modelData
+                required property int index
                 readonly property bool ok: modelData.enabled !== false
+                readonly property bool lit: menu.at === index && ok && !modelData.sep && menu.blink.lit
+                Accessible.ignored: !!modelData.sep
+                Accessible.role: Accessible.MenuItem
+                Accessible.name: modelData.text || ""
+                Accessible.checked: !!modelData.checked
+                Accessible.focused: menu.at === index && menu.subAt < 0
                 width: 220
                 height: modelData.sep ? 11 : Tokens.settingsMenuItemHeight
                 Rectangle {
@@ -186,7 +237,7 @@ C.Popup {
                     color: Tokens.separator
                 }
                 Rectangle {
-                    visible: !it.modelData.sep && hover.hovered && it.ok && menu.blink.lit
+                    visible: it.lit
                     anchors.fill: parent
                     radius: 5
                     color: Tokens.accent
@@ -201,25 +252,27 @@ C.Popup {
                     visible: !!it.modelData.checked
                     x: 6; anchors.verticalCenter: parent.verticalCenter
                     name: "checkmark"; pointSize: 10
-                    color: hover.hovered && menu.blink.lit ? "white" : Tokens.labelPrimary
+                    color: it.lit ? "white" : Tokens.labelPrimary
                 }
                 Text {
                     visible: !it.modelData.sep
                     x: it.modelData.dot ? 30 + Tokens.finderTagDot + 8 : 22; anchors.verticalCenter: parent.verticalCenter
                     text: it.modelData.text || ""
                     font: Tokens.bodyFont
-                    color: !it.ok ? Tokens.labelTertiary : hover.hovered && menu.blink.lit ? "white" : Tokens.labelPrimary
+                    color: !it.ok ? Tokens.labelTertiary : it.lit ? "white" : Tokens.labelPrimary
                 }
                 SFSymbol {
                     visible: !!it.modelData.sub
                     anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
                     name: "chevron.right"; pointSize: 9
-                    color: !it.ok ? Tokens.labelTertiary : hover.hovered && menu.blink.lit ? "white" : Tokens.labelSecondary
+                    color: !it.ok ? Tokens.labelTertiary : it.lit ? "white" : Tokens.labelSecondary
                 }
                 HoverHandler {
                     id: hover; enabled: !it.modelData.sep
                     onHoveredChanged: {
-                        if (!hovered || menu.blink.running) return
+                        if (menu.blink.running) return
+                        if (!hovered) { if (menu.at === it.index && !subMenu.opened) menu.at = -1; return }   // stays lit beside its open submenu
+                        menu.at = it.index
                         if (it.modelData.sub && it.ok) menu.openSub(it, it.modelData.sub)
                         else subMenu.close()
                     }

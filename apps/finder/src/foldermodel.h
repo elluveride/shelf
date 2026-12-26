@@ -11,6 +11,7 @@
 #include "finderutil.h"
 
 class KCoreDirLister;
+class KDirWatch;
 class AppsModel;
 namespace KIO { class ListJob; }
 
@@ -96,6 +97,7 @@ public:
     Q_INVOKABLE int findPrefix(const QString &prefix, int from = 0) const;
     // text/uri-list for a drag: each URL mapped to where the item really lives (search results, recents).
     Q_INVOKABLE QString dragUris(const QStringList &urls) const;
+    Q_INVOKABLE QStringList localUrlsInRange(int from, int to) const;   // the same for rows, beside urlsInRange()
     // Total bytes of the listed files (status bar), and how many entries are folders.
     Q_INVOKABLE qint64 totalSize() const;
 
@@ -112,6 +114,7 @@ Q_SIGNALS:
     void countChanged();
     void errorChanged();
     void completed();
+    void folderGone();   // the folder itself was deleted or moved away
 
 private:
     struct Entry {
@@ -153,6 +156,9 @@ private:
     mutable bool m_indexValid = false;
 
     KCoreDirLister *m_lister = nullptr;
+    void watchFolder();
+    KDirWatch *m_watch = nullptr;
+    QString m_watched;
     QUrl m_url;
     QString m_search;
     bool m_searchEverywhere = false;

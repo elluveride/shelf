@@ -24,6 +24,8 @@
 #include <termios.h>
 #include <unistd.h>
 
+#include <cmath>
+
 namespace {
 const QString kDash = QStringLiteral(" \u2014 ");   // macOS title separator: spaced em dash
 
@@ -65,7 +67,9 @@ TerminalView::TerminalView(const QString &workDir, const QStringList &command, c
     connect(m_part, &QObject::destroyed, this, &TerminalView::finished);
 
     // Shelf's profile (Profile::konsoleProfile) by absolute path, before anything runs.
-    m_applied = Profile::instance()->konsoleProfile(m_profile);
+    if (QWidget *d = display())
+        d->installEventFilter(this);
+    m_applied = Profile::instance()->konsoleProfile(m_profile, wholeScale());
     m_term->setCurrentProfile(m_applied);
     stripPartShortcuts();
     connect(m_part, SIGNAL(overrideShortcut(QKeyEvent *, bool &)), this, SLOT(overrideShortcut(QKeyEvent *, bool &)));
@@ -156,6 +160,33 @@ void TerminalView::overrideShortcut(QKeyEvent *event, bool &override)
         }
 }
 
+bool TerminalView::wholeScale() const
+{
+    const qreal s = devicePixelRatioF();
+    return std::abs(s - std::round(s)) < 0.01;
+}
+
+bool TerminalView::eventFilter(QObject *o, QEvent *e)
+{
+    if (e->type() == QEvent::FontChange) {
+        // a profile without smooth lines turns off smooth text as well: only the lines were meant
+        auto *d = static_cast<QWidget *>(o);
+        if (QFont f = d->font(); f.styleStrategy() & QFont::NoAntialias) {
+            f.setStyleStrategy(QFont::PreferAntialias);
+            d->setFont(f);
+            return true;   // that one has been told already
+        }
+    } else if (e->type() == QEvent::DevicePixelRatioChange && m_part && m_term && m_applied != Profile::instance()->konsoleProfile(m_profile, wholeScale())) {
+        QTimer::singleShot(0, this, [this] {   // onto a display with another scale; Bigger and Smaller stay
+            const qreal was = display() ? display()->font().pointSizeF() : 0;
+            applyProfile();
+            for (int n = 0; was > 0 && display() && n < 60 && std::abs(display()->font().pointSizeF() - was) >= 0.5; ++n)
+                display()->font().pointSizeF() < was ? zoomIn() : zoomOut();
+        });
+    }
+    return QWidget::eventFilter(o, e);
+}
+
 bool TerminalView::trigger(const char *name)
 {
     for (KActionCollection *c : collections(m_part))
@@ -212,7 +243,7 @@ void TerminalView::applyProfile()
         return;
     Profile *p = Profile::instance();
     const TermProfile look = p->profile(m_profile);
-    if (const QString path = p->konsoleProfile(m_profile); path != m_applied) {   // the same again would undo Bigger/Smaller
+    if (const QString path = p->konsoleProfile(m_profile, wholeScale()); path != m_applied) {   // the same again would undo Bigger/Smaller
         m_applied = path;
         m_term->setCurrentProfile(path);
     }

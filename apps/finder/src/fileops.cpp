@@ -291,6 +291,11 @@ void FileOps::attachUi(KJob *job, FileOps *ops)
 
 void FileOps::ask(KJob *job, const QString &kind, QVariantMap prompt, Reply reply)
 {
+    if (job && job == m_stepJob && kind == u"skip") {   // an undo that can't be done asks once, about the whole command (unfinished())
+        m_stepWhy = prompt.value(QStringLiteral("info")).toString();
+        reply(QStringLiteral("stop"), false);
+        return;
+    }
     if (job) {
         const auto remembered = m_applyAll.value(job).value(kind);
         if (!remembered.isEmpty()) {
@@ -349,6 +354,8 @@ void FileOps::track(KJob *job, const QString &what, const QString &url)
         Q_EMIT busyChanged();
         if (j->error() == KIO::ERR_USER_CANCELED || j->error() == KJob::KilledJobError) {
             // Stop / Cancel in one of our alerts: nothing more to say
+        } else if (j->error() && j == m_stepJob) {
+            // unfinished() says it
         } else if (j->error()) {
             qWarning("shelf-finder: %s failed: %s", qPrintable(what), qPrintable(j->errorString()));
             Q_EMIT failed(j->errorString());
@@ -926,8 +933,12 @@ void FileOps::step(bool undo)
     auto &from = undo ? m_undo : m_redo;
     if (from.isEmpty())
         return;
+    if (from.constLast() == m_asking)
+        return;   // its alert is open
     const std::shared_ptr<UndoOp> op = from.takeLast();
     m_stepping = true;
+    m_stepWhy.clear();
+    m_stepStopped = false;
     ++m_busy;   // until all of it is done: Quit doesn't come between two items
     Q_EMIT busyChanged();
     Q_EMIT undoChanged();
@@ -946,6 +957,58 @@ void FileOps::stepped(bool complete)
         QTimer::singleShot(0, this, [this] {
             while (!m_stepping && !m_waiting.isEmpty())   // (nothing left to undo: the next one)
                 step(m_waiting.takeFirst());
+        });
+}
+
+void FileOps::noteStep(KJob *job)
+{
+    if (job->error() == KIO::ERR_USER_CANCELED || job->error() == KJob::KilledJobError)
+        m_stepStopped = true;
+    else if (job->error())
+        m_stepWhy = job->errorString();
+}
+
+// The end of an Undo or Redo. `rest`: what of it couldn't be done and is on top of its list again (null = nothing). Left there
+// for good it would keep everything before it from being undone, so the user is told why and can leave it as it is: that only
+// takes it off the list, no file is touched. Someone who pressed Stop knows why, and is asked from the second time on.
+void FileOps::unfinished(const std::shared_ptr<UndoOp> &rest, bool undo)
+{
+    const QString why = std::exchange(m_stepWhy, {});
+    m_stepJob = nullptr;
+    if (!rest) {
+        if (!why.isEmpty())
+            Q_EMIT failed(why);
+        return;
+    }
+    if (why.isEmpty() && m_stepStopped && ++rest->stops < 2)
+        return;
+    const QString what = rest->label.mid(5);   // "Undo Rename"
+    const qsizetype n = rest->pairs.size();
+    const QUrl &first = undo ? rest->pairs.constFirst().second : rest->pairs.constFirst().first;
+    QString info = why.isEmpty() ? QString() : why + (why.endsWith(u'.') ? QStringLiteral("\n\n") : QStringLiteral(".\n\n"));
+    info += (n == 1 ? QStringLiteral("\u201c%1\u201d is still where it was. ").arg(first.fileName()) : QStringLiteral("%1 items are still where they were. ").arg(n));
+    if (!rest->replaced.isEmpty())
+        info += QStringLiteral("What they had replaced is in the Trash. ");
+    info += undo ? QStringLiteral("Leave it as it is to undo what you did before it.") : QStringLiteral("Leave it as it is to redo what comes after it.");
+    const QVariantList buttons{
+        QVariantMap{{QStringLiteral("id"), QStringLiteral("leave")}, {QStringLiteral("text"), QStringLiteral("Leave As Is")}, {QStringLiteral("default"), true}},
+        QVariantMap{{QStringLiteral("id"), QStringLiteral("retry")}, {QStringLiteral("text"), QStringLiteral("Try Again")}},
+        QVariantMap{{QStringLiteral("id"), QStringLiteral("cancel")}, {QStringLiteral("text"), QStringLiteral("Cancel")}, {QStringLiteral("cancel"), true}}};
+    if (!isSignalConnected(QMetaMethod::fromSignal(&FileOps::askUser))) {
+        Q_EMIT failed(why.isEmpty() ? info : why);
+        return;
+    }
+    m_asking = rest;
+    ask(nullptr, undo ? QStringLiteral("undo") : QStringLiteral("redo"),
+        QVariantMap{{QStringLiteral("title"), (undo ? QStringLiteral("Finder couldn\u2019t undo \u201c%1\u201d.") : QStringLiteral("Finder couldn\u2019t redo \u201c%1\u201d.")).arg(what)},
+                    {QStringLiteral("info"), info}, {QStringLiteral("icon"), QStringLiteral("finder")}, {QStringLiteral("buttons"), buttons}},
+        [this, rest, undo](const QString &choice, bool) {
+            m_asking.reset();
+            auto &list = undo ? m_undo : m_redo;
+            if (choice == u"leave" && list.removeOne(rest))
+                Q_EMIT undoChanged();
+            else if (choice == u"retry" && !list.isEmpty() && list.constLast() == rest)
+                step(undo);
         });
 }
 
@@ -975,9 +1038,11 @@ static void removeEmpty(QStringList &made)   // the innermost first; what somebo
 void FileOps::moveNext(const std::shared_ptr<Moves> &m)
 {
     if (m->next == m->list.size()) {
-        if (!m->gone.isEmpty())
-            Q_EMIT failed(m->gone.size() == 1 ? QStringLiteral("\u201c%1\u201d can\u2019t be found any more.").arg(m->gone.constFirst())
-                                              : QStringLiteral("%1 items can\u2019t be found any more.").arg(m->gone.size()));
+        if (!m->gone.isEmpty()) {
+            const QString gone = m->gone.size() == 1 ? QStringLiteral("\u201c%1\u201d can\u2019t be found any more.").arg(m->gone.constFirst())
+                                                     : QStringLiteral("%1 items can\u2019t be found any more.").arg(m->gone.size());
+            m_stepWhy = m->stayed.isEmpty() || m_stepWhy.isEmpty() ? gone : m_stepWhy + u' ' + gone;
+        }
         removeEmpty(m->made);
         std::sort(m->stayed.begin(), m->stayed.end());
         m->done(*m);
@@ -1001,7 +1066,9 @@ void FileOps::moveNext(const std::shared_ptr<Moves> &m)
         const auto arrived = [where, item](const QUrl &f, const QUrl &t) { if (f == item.from) *where = t; };
         connect(job, &KIO::CopyJob::copyingDone, this, [arrived](KIO::Job *, const QUrl &f, const QUrl &t, const QDateTime &, bool, bool) { arrived(f, t); });
         connect(job, &KIO::CopyJob::copyingLinkDone, this, [arrived](KIO::Job *, const QUrl &f, const QString &, const QUrl &t) { arrived(f, t); });
+        m_stepJob = job;
         connect(job, &KJob::result, this, [this, m, item, where, next](KJob *j) {
+            noteStep(j);
             m->replaced += settle(j);
             if (!j->error() && (!where->isEmpty() || !item.from.isLocalFile() || !present(item.from.toLocalFile()))) {
                 m->landed.insert(item.pair, where->isEmpty() ? item.to : *where);
@@ -1026,12 +1093,14 @@ void FileOps::moveNext(const std::shared_ptr<Moves> &m)
     }
     // The Trash may have been emptied since, and something else have got that name in it: that one isn't ours
     auto *stat = KIO::stat(item.from, KIO::StatJob::SourceSide, KIO::StatDefaultDetails, KIO::HideProgressInfo);
-    connect(stat, &KJob::result, this, [m, item, go, next, stat] {
+    connect(stat, &KJob::result, this, [this, m, item, go, next, stat] {
         if (stat->error()) {
             if (stat->error() == KIO::ERR_DOES_NOT_EXIST)
                 m->gone.append(item.to.fileName());
-            else
+            else {
                 m->stayed.append(item.pair);
+                m_stepWhy = stat->errorString();
+            }
             next();
             return;
         }
@@ -1063,12 +1132,13 @@ void FileOps::stepUndo(const std::shared_ptr<UndoOp> &op)
     const int commands = m_commands;
     auto back = newOp(op->kind, op->label, 0);   // for Redo: only what is really undone
     back->again = true;
-    // what couldn't be undone: stays the next thing to undo
+    // what couldn't be undone: stays the next thing to undo, until the user leaves it as it is
     const auto finish = [this, op, back, commands](const QList<QPair<QUrl, QUrl>> &stayed) {
         const auto waits = giveBack(op->replaced, stayed.isEmpty());
         removeEmpty(op->made);
+        std::shared_ptr<UndoOp> rest;
         if (!stayed.isEmpty()) {
-            auto rest = std::make_shared<UndoOp>(*op);
+            rest = std::make_shared<UndoOp>(*op);
             rest->pairs = stayed;
             rest->replaced = waits;
             m_undo.append(rest);
@@ -1076,6 +1146,7 @@ void FileOps::stepUndo(const std::shared_ptr<UndoOp> &op)
         if (!back->pairs.isEmpty() && commands == m_commands)
             m_redo.append(back);
         stepped(stayed.isEmpty());
+        unfinished(rest, true);
     };
     if (op->kind == UndoOp::BatchRename) {
         QHash<QString, QString> renamed;
@@ -1089,8 +1160,7 @@ void FileOps::stepUndo(const std::shared_ptr<UndoOp> &op)
             }
         const QString why = renameAll(names, true);
         const auto stayed = why.isEmpty() ? QList<QPair<QUrl, QUrl>>() : std::exchange(back->pairs, {});
-        if (!why.isEmpty())
-            Q_EMIT failed(why);
+        m_stepWhy = why;
         finish(stayed);
         return;
     }
@@ -1113,7 +1183,9 @@ void FileOps::stepUndo(const std::shared_ptr<UndoOp> &op)
         };
         connect(job, &KIO::CopyJob::copyingDone, this, [gone](KIO::Job *, const QUrl &from, const QUrl &to, const QDateTime &, bool, bool) { gone(from, to); });
         connect(job, &KIO::CopyJob::copyingLinkDone, this, [gone](KIO::Job *, const QUrl &from, const QString &, const QUrl &to) { gone(from, to); });
-        connect(job, &KJob::result, this, [op, back, finish] {
+        m_stepJob = job;
+        connect(job, &KJob::result, this, [this, op, back, finish](KJob *j) {
+            noteStep(j);
             QList<QPair<QUrl, QUrl>> stayed;
             for (const auto &p : std::as_const(op->pairs))
                 if (!back->inTrash.contains(p.second) && p.second.isLocalFile() && present(p.second.toLocalFile()))
@@ -1152,13 +1224,15 @@ void FileOps::stepRedo(const std::shared_ptr<UndoOp> &op)
     const auto finish = [this, op, commands](const QList<QPair<QUrl, QUrl>> &stayed) {
         const auto waits = giveBack(op->replaced, stayed.isEmpty());
         removeEmpty(op->made);
+        std::shared_ptr<UndoOp> rest;
         if (!stayed.isEmpty() && commands == m_commands) {
-            auto rest = std::make_shared<UndoOp>(*op);
+            rest = std::make_shared<UndoOp>(*op);
             rest->pairs = stayed;
             rest->replaced = waits;
             m_redo.append(rest);
         }
         stepped(stayed.isEmpty());
+        unfinished(rest, false);
     };
     if (op->kind == UndoOp::BatchRename) {
         QList<QPair<QString, QString>> names;
@@ -1169,8 +1243,7 @@ void FileOps::stepRedo(const std::shared_ptr<UndoOp> &op)
             }
         const QString why = renameAll(names);
         const auto stayed = why.isEmpty() ? QList<QPair<QUrl, QUrl>>() : std::exchange(again->pairs, {});
-        if (!why.isEmpty())
-            Q_EMIT failed(why);
+        m_stepWhy = why;
         push(again);
         finish(stayed);
         return;
@@ -1186,8 +1259,10 @@ void FileOps::stepRedo(const std::shared_ptr<UndoOp> &op)
         }
         KIO::CopyJob *job = KIO::trash(list, KIO::HideProgressInfo);
         again->pending = 1;
+        m_stepJob = job;
         record(job, again);
-        connect(job, &KJob::result, this, [op, finish](KJob *j) {
+        connect(job, &KJob::result, this, [this, op, finish](KJob *j) {
+            noteStep(j);
             QList<QPair<QUrl, QUrl>> stayed;
             if (j->error())
                 for (const auto &p : std::as_const(op->pairs))

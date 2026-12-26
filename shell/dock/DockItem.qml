@@ -6,6 +6,8 @@ import ShelfShell
 Item {
     id: it
     property var app
+    readonly property bool keyed: !!host && host.keyTile === it   // Ctrl+F3
+    readonly property string accessibleName: (window && window.title) || (app && app.name) || ""   // KeyboardAccess
     property real size: 48
     property real maxSize: size         // largest magnified size: icons decode once at this size
     property var running: null          // { appId, wlId } when the app has windows
@@ -200,7 +202,7 @@ Item {
     Rectangle {
         id: bubble
         parent: it.bubbleParent
-        visible: it.pointerOver && !ma.pressed && !it.dragging && ShellState.openMenu !== "context"
+        visible: (it.pointerOver && !(it.host && it.host.keyTile) || it.keyed) && !ma.pressed && !it.dragging && ShellState.openMenu !== "context"
         onVisibleChanged: if (visible) place()
 
         // mapToItem isn't reactive (and the compiler drops dependency-only operands), so place it when it appears
@@ -251,24 +253,35 @@ Item {
         onClicked: (m) => {
             if (it.dragging) return
             if (m.button === Qt.RightButton || (m.modifiers & Qt.ControlModifier)) { it.contextMenu(it); return }
-            const id = it.app.appId
-            if (it.window) { WindowTracker.activateWindow(it.window.uuid); return }
-            if (id === "apps") { ShellState.ToggleApps(); return }
-            if (it.stack) { it.stackClicked(it); return }
-            if (id === "trash") { ShellState.openTrash(); return }
-            // 5.2: click launches, or activates and raises all the app's windows. Option-click also hides the app
-            // you were in (Option-click on the front app hides it); Option-Cmd-click hides every other app.
-            const prev = WindowTracker.activeAppId
-            const opt = m.modifiers & Qt.AltModifier
-            if (opt && it.running && it.running.wlId === prev) { WindowTracker.hideApp(prev); return }
-            if (it.running && it.running.wlId && WindowTracker.activateApp(it.running.wlId)) {
-                if (opt && (m.modifiers & Qt.MetaModifier)) WindowTracker.hideOthers(it.running.wlId)
-                else if (opt && prev) WindowTracker.hideApp(prev)
-                return
-            }
-            // Finder is always "running" (it owns the desktop) but may have no window: like macOS, open one.
-            // Settings > Desktop & Dock > Animate opening applications
-            if (AppsModel.launch(id) && ShellSettings.dockLaunchAnimation) it.bounce(Tokens.dockBounceLaunch, true)
+            it.open(m.modifiers)
         }
+    }
+    Rectangle {   // the keyboard's focus ring
+        visible: it.keyed
+        anchors { fill: parent; margins: -Tokens.settingsFocusRing }
+        radius: width * 0.24
+        color: "transparent"
+        border.width: Tokens.settingsFocusRing
+        border.color: Qt.rgba(Tokens.accent.r, Tokens.accent.g, Tokens.accent.b, Tokens.settingsFocusRingAlpha)
+    }
+    function open(modifiers) {
+        const id = it.app.appId
+        if (it.window) { WindowTracker.activateWindow(it.window.uuid); return }
+        if (id === "apps") { ShellState.ToggleApps(); return }
+        if (it.stack) { it.stackClicked(it); return }
+        if (id === "trash") { ShellState.openTrash(); return }
+        // 5.2: click launches, or activates and raises all the app's windows. Option-click also hides the app
+        // you were in (Option-click on the front app hides it); Option-Cmd-click hides every other app.
+        const prev = WindowTracker.activeAppId
+        const opt = modifiers & Qt.AltModifier
+        if (opt && it.running && it.running.wlId === prev) { WindowTracker.hideApp(prev); return }
+        if (it.running && it.running.wlId && WindowTracker.activateApp(it.running.wlId)) {
+            if (opt && (modifiers & Qt.MetaModifier)) WindowTracker.hideOthers(it.running.wlId)
+            else if (opt && prev) WindowTracker.hideApp(prev)
+            return
+        }
+        // Finder is always "running" (it owns the desktop) but may have no window: like macOS, open one.
+        // Settings > Desktop & Dock > Animate opening applications
+        if (AppsModel.launch(id) && ShellSettings.dockLaunchAnimation) it.bounce(Tokens.dockBounceLaunch, true)
     }
 }

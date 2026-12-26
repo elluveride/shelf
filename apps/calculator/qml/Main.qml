@@ -16,7 +16,9 @@ Window {
     readonly property int columns: programmer ? Tokens.calculatorProgrammerColumns : mode === "scientific" ? 4 + Tokens.calculatorScientificColumns : 4
     readonly property int keyRows: programmer ? Tokens.calculatorProgrammerRows : 5
     readonly property real bodyWidth: Tokens.calculatorWindowWidth + (columns - 4) * pitch
-    readonly property real bodyHeight: Tokens.calculatorWindowHeight + (keyRows - 5) * pitch + (programmer ? Tokens.calculatorProgrammerPanel : 0)
+    readonly property bool converting: saved.convert && !programmer   // View > Convert: the display is two rows with units
+    onConvertingChanged: Qt.callLater(fit)
+    readonly property real bodyHeight: Tokens.calculatorWindowHeight + (converting ? Tokens.calculatorConvertExtra : 0) + (keyRows - 5) * pitch + (programmer ? Tokens.calculatorProgrammerPanel : 0)
     width: Tokens.calculatorWindowWidth
     property bool historyShown: false
     readonly property real side: historyShown ? Tokens.calculatorHistoryWidth : 0
@@ -44,18 +46,33 @@ Window {
         decimalPoint: localeDecimal
     }
     ProgEngine { id: prog; groupSeparator: localeGroup }
+    Converter {
+        id: conv
+        engine: calc
+        onChanged: if (win.converting) { saved.convertFrom = from; saved.convertTo = to }
+    }
+    function toggleConvert() {
+        if (programmer) return
+        if (!saved.convert) conv.restore(saved.convertFrom, saved.convertTo)
+        else conv.row = 0
+        saved.convert = !saved.convert
+    }
     Settings {
         id: saved
         property string mode: "basic"
         property bool degrees: true
         property int base: 10
         property bool unicode: false
+        property bool convert: false
+        property string convertFrom: "mi"
+        property string convertTo: "km"
     }
     Component.onCompleted: {
         calc.degrees = saved.degrees
         prog.base = saved.base
         prog.unicode = saved.unicode
         setMode(initialMode || saved.mode)
+        if (saved.convert) conv.restore(saved.convertFrom, saved.convertTo)
         fit()
         if (initialInput) eng.input(initialInput)
     }
@@ -119,6 +136,7 @@ Window {
     Shortcut { sequences: ["Meta+1", "Ctrl+1"]; onActivated: win.setMode("basic") }
     Shortcut { sequences: ["Meta+2", "Ctrl+2"]; onActivated: win.setMode("scientific") }
     Shortcut { sequences: ["Meta+3", "Ctrl+3"]; onActivated: win.setMode("programmer") }
+    Shortcut { sequences: ["Ctrl+Alt+C"]; onActivated: win.toggleConvert() }
     Shortcut { sequences: ["Meta+Ctrl+S", "Ctrl+Alt+S"]; onActivated: win.historyShown = !win.historyShown }
 
     Rectangle {
@@ -232,6 +250,7 @@ Window {
             onClicked: win.historyShown = !win.historyShown
             y: Tokens.calculatorTrafficCenter - height / 2
             symbol: "sidebar.left"
+            accessibleName: qsTr("History")
             symbolSize: Tokens.calculatorToolGlyphSize
         }
         ToolButton {
@@ -239,12 +258,14 @@ Window {
             x: parent.width - Tokens.calculatorModeButtonRightCenter - width / 2
             y: Tokens.calculatorTrafficCenter - height / 2
             symbol: "calculator"
+            accessibleName: qsTr("Mode")
             symbolSize: Tokens.calculatorToolGlyphSize
             onClicked: modeMenu.visible ? modeMenu.close() : modeMenu.openAt(modeButton)
         }
 
         Text {
             id: display
+            visible: !win.converting
             anchors.right: parent.right
             anchors.rightMargin: Tokens.calculatorDisplayInset
             width: parent.width - win.side - 2 * Tokens.calculatorDisplayInset
@@ -264,9 +285,34 @@ Window {
             maximumLineCount: 1
         }
 
+        ConvertRows {
+            id: convertRows
+            visible: win.converting
+            converter: conv
+            anchors.right: parent.right; anchors.rightMargin: Tokens.calculatorDisplayInset
+            width: display.width
+            y: win.panelTop - Tokens.calculatorConvertBottom - height
+        }
+        Row {   // where the exchange rates are from, or why there are none
+            objectName: "rates"
+            visible: win.converting && conv.status !== ""
+            anchors { left: convertRows.left; bottom: convertRows.top }
+            spacing: Tokens.calculatorKeyGap
+            Text { objectName: "ratesText"; text: conv.status; font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary }
+            Text {
+                visible: conv.rates === "offline"
+                text: qsTr("Try Again")
+                font: Tokens.subheadlineStyleFont; color: Tokens.accent
+                Accessible.role: Accessible.Button
+                Accessible.name: text
+                Accessible.onPressAction: conv.refresh()
+                TapHandler { onTapped: conv.refresh() }
+            }
+        }
+
         Text {   // what is being worked out
             objectName: "expression"
-            anchors { right: display.right; bottom: display.top; bottomMargin: Tokens.calculatorExpressionGap }
+            anchors { right: display.right; bottom: win.converting ? convertRows.top : display.top; bottomMargin: win.converting ? 0 : Tokens.calculatorExpressionGap }
             visible: win.mode !== "basic"
             width: Math.min(implicitWidth, display.width - status.width)
             elide: Text.ElideLeft
@@ -277,7 +323,7 @@ Window {
             id: status
             objectName: "status"
             anchors { left: display.left; bottom: display.bottom; bottomMargin: Tokens.calculatorDisplayBaselineGap }
-            visible: win.mode === "scientific"
+            visible: win.mode === "scientific" && !win.converting
             text: [calc.degrees ? "" : qsTr("Rad"), calc.hasMemory ? "M" : "", "(".repeat(calc.openParens)].filter((s) => s !== "").join("  ")
             font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary
         }
@@ -354,7 +400,9 @@ Window {
     ModeMenu {
         id: modeMenu
         mode: win.mode
+        converting: saved.convert
         onPicked: (m) => win.setMode(m)
+        onConvertToggled: win.toggleConvert()
         transientParent: win
     }
 }

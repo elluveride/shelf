@@ -4,6 +4,7 @@
 #include "app.h"
 #include "document.h"
 #include "theme.h"
+#include "widgetaccess.h"
 
 #include <QApplication>
 #include <QDBusConnection>
@@ -18,6 +19,7 @@ using namespace Qt::StringLiterals;
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
+    shelfui::installWidgetAccess();
     QApplication::setApplicationName(u"shelf-textedit"_s);
     QApplication::setApplicationDisplayName({});   // Qt would append it to every title
     QGuiApplication::setDesktopFileName(u"org.shelf.textedit"_s);

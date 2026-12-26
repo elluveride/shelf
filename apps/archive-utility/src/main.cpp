@@ -5,6 +5,7 @@
 #include "alert.h"
 #include "archivewindow.h"
 #include "theme.h"
+#include "widgetaccess.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -29,6 +30,7 @@ int main(int argc, char **argv)
 {
     std::signal(SIGPIPE, SIG_IGN);   // Finder may be gone before we are done
     QApplication app(argc, argv);
+    shelfui::installWidgetAccess();
     QApplication::setApplicationName(u"shelf-archive-utility"_s);
     QApplication::setApplicationDisplayName({});
     QGuiApplication::setDesktopFileName(u"org.shelf.archiveutility"_s);

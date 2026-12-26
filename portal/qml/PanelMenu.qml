@@ -16,6 +16,19 @@ B.Popup {
     closePolicy: B.Popup.CloseOnEscape | B.Popup.CloseOnPressOutside
     enter: MenuEnter {}
     exit: MenuExit {}
+    property int at: -1   // the row the pointer or the keyboard is on
+    onAboutToShow: at = -1
+    function step(by) {
+        let i = at < 0 ? (aligned ? checkedIndex() : by > 0 ? 0 : items.length - 1) : at + by
+        while (i >= 0 && i < items.length && items[i].separator) i += by
+        if (i >= 0 && i < items.length) at = i
+    }
+    function choose(i) {
+        if (i < 0 || i >= items.length || items[i].separator) return
+        const v = items[i].value
+        close()
+        picked(v)
+    }
     function checkedIndex() {
         for (let i = 0; i < items.length; ++i)
             if (items[i].checked) return i
@@ -35,12 +48,26 @@ B.Popup {
         border.color: Tokens.filePanelMenuStroke
     }
     contentItem: Column {
+        focus: true
+        Accessible.role: Accessible.PopupMenu
+        Keys.onUpPressed: menu.step(-1)
+        Keys.onDownPressed: menu.step(1)
+        Keys.onSpacePressed: menu.choose(menu.at)
+        Keys.onReturnPressed: menu.choose(menu.at)
+        Keys.onEnterPressed: menu.choose(menu.at)
         Repeater {
             model: menu.items
             Item {
                 id: row
                 required property var modelData
+                required property int index
                 readonly property bool sep: !!modelData.separator
+                readonly property bool lit: menu.at === index && !sep
+                Accessible.ignored: sep
+                Accessible.role: Accessible.MenuItem
+                Accessible.name: modelData.text || ""
+                Accessible.checked: !!modelData.checked
+                Accessible.focused: lit
                 width: Math.max(menu.control ? menu.control.width : 0, Tokens.filePanelMenuMinWidth,
                                 label.implicitWidth + label.x + 16)
                 height: sep ? 9 : Tokens.filePanelMenuItemHeight
@@ -51,7 +78,7 @@ B.Popup {
                     color: Tokens.filePanelSeparator
                 }
                 Rectangle {
-                    visible: !row.sep && hover.hovered
+                    visible: row.lit
                     anchors.fill: parent
                     radius: Tokens.filePanelMenuRadius - Tokens.filePanelMenuPadding
                     color: Tokens.accent
@@ -60,7 +87,7 @@ B.Popup {
                     visible: !row.sep && !!row.modelData.checked
                     x: 6; anchors.verticalCenter: parent.verticalCenter
                     name: "checkmark"; pointSize: 10
-                    color: hover.hovered ? "white" : Tokens.labelPrimary
+                    color: row.lit ? "white" : Tokens.labelPrimary
                 }
                 Image {
                     id: icon
@@ -74,7 +101,7 @@ B.Popup {
                     visible: !row.sep && !row.modelData.icon && !!row.modelData.symbol
                     x: 24; anchors.verticalCenter: parent.verticalCenter
                     name: row.modelData.symbol || ""; pointSize: 12
-                    color: hover.hovered ? "white" : Tokens.accent
+                    color: row.lit ? "white" : Tokens.accent
                 }
                 Text {
                     id: label
@@ -83,12 +110,12 @@ B.Popup {
                     anchors.verticalCenter: parent.verticalCenter
                     text: row.modelData.text || ""
                     font: Tokens.bodyFont
-                    color: hover.hovered ? "white" : Tokens.labelPrimary
+                    color: row.lit ? "white" : Tokens.labelPrimary
                 }
-                HoverHandler { id: hover; enabled: !row.sep }
+                HoverHandler { enabled: !row.sep; onHoveredChanged: if (hovered) menu.at = row.index; else if (menu.at === row.index) menu.at = -1 }
                 TapHandler {
                     enabled: !row.sep
-                    onTapped: { menu.close(); menu.picked(row.modelData.value) }
+                    onTapped: menu.choose(row.index)
                 }
             }
         }

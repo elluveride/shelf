@@ -215,6 +215,7 @@ void ShellState::registerShortcuts()
         {"tile-bottom", "Tile window to the bottom", QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Down), [this] { kwinShortcut(QStringLiteral("Window Quick Tile Bottom")); }},
         {"tile-fill", "Fill the screen with the window", QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Return), [this] { kwinShortcut(QStringLiteral("Window Maximize")); }},
         {"menu-bar", "Move focus to the menu bar", QKeySequence(Qt::CTRL | Qt::Key_F2), [this] { FocusMenuBar(); }},
+        {"dock", "Move focus to the Dock", QKeySequence(Qt::CTRL | Qt::Key_F3), [this] { FocusDock(); }},
         {"volume-up", "Volume Up", QKeySequence(Qt::Key_VolumeUp), [this] { Q_EMIT mediaKey(QStringLiteral("volume-up")); }},
         {"volume-down", "Volume Down", QKeySequence(Qt::Key_VolumeDown), [this] { Q_EMIT mediaKey(QStringLiteral("volume-down")); }},
         {"volume-mute", "Mute", QKeySequence(Qt::Key_VolumeMute), [this] { Q_EMIT mediaKey(QStringLiteral("volume-mute")); }},
@@ -248,6 +249,7 @@ void ShellState::registerShortcuts()
                                             QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Tab), QKeySequence(Qt::META | Qt::Key_QuoteLeft),
                                             QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_AsciiTilde), QKeySequence(Qt::META | Qt::Key_AsciiTilde),
                                             QKeySequence(Qt::CTRL | Qt::Key_F2),    // KWin: Switch to Desktop 2 (keeps Meta+F2)
+                                            QKeySequence(Qt::CTRL | Qt::Key_F3),    // KWin: Switch to Desktop 3
                                             QKeySequence(Qt::META | Qt::CTRL | Qt::Key_A)};   // KWin: Activate Window Demanding Attention; Finder: Make Alias
     const bool shelfSession = qEnvironmentVariableIntValue("SHELF_SESSION") == 1;
     if (shelfSession) {

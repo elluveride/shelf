@@ -332,7 +332,7 @@ void Profile::prepareDirs()
                 QFile::remove(f.filePath());
 }
 
-QString Profile::konsoleProfile(const QString &name)
+QString Profile::konsoleProfile(const QString &name, bool smoothLines)
 {
     const TermProfile p = profile(name);
     const QFont font = terminalFont(p);
@@ -340,7 +340,7 @@ QString Profile::konsoleProfile(const QString &name)
     const QColor bg = p.background, fg = p.text;
     // Konsole keeps schemes by name and profiles by path for as long as it runs: a changed look needs new ones
     const QString look = QStringList{bg.name(), fg.name(), p.cursor.name(), font.toString(), QString::number(p.cursorShape),
-                                     QString::number(p.blink), p.name, m_origDataDirs}.join(u'|');
+                                     QString::number(p.blink), p.name, m_origDataDirs, smoothLines ? QString() : QStringLiteral("pixels")}.join(u'|');
     const QString id = QStringLiteral("Shelf-") + QString::fromLatin1(QCryptographicHash::hash(look.toUtf8(), QCryptographicHash::Sha1).toHex().left(16));
     const QString path = m_dir + QStringLiteral("/profiles/") + id + QStringLiteral(".profile");
     // interactive login shell, like Terminal.app; fish reads its own config
@@ -396,7 +396,7 @@ QString Profile::konsoleProfile(const QString &name)
             KConfigGroup look = cfg.group(QStringLiteral("Appearance"));
             look.writeEntry("ColorScheme", id);
             look.writeEntry("Font", font.toString());
-            look.writeEntry("AntiAliasFonts", true);
+            look.writeEntry("AntiAliasFonts", smoothLines);   // the text stays smooth: TerminalView::eventFilter
             look.writeEntry("BoldIntense", true);
             look.writeEntry("UseFontLineChararacters", false);   // (sic) Konsole draws block/box/sextant cells itself
             look.writeEntry("LineSpacing", 0);
