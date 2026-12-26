@@ -11,6 +11,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import uidrive as ui  # noqa: E402
+from music_probe import Probe  # noqa: E402
 
 MODE, TEST = sys.argv[1], os.environ["MUSIC_TEST"]
 PROFILE = TEST + "/shelf-music"
@@ -61,6 +62,42 @@ def cli(*args):
     return subprocess.run(["shelf-music", *args], capture_output=True, text=True, timeout=60)
 
 
+def main_window(x, y, w, h):
+    ui.kwin_js('for (const w of workspace.windowList()) if (String(w.resourceClass).endsWith("shelf.music") && w.caption == "Music") '
+               f'w.frameGeometry = {{ x: {x}, y: {y}, width: {w}, height: {h} }}')
+    time.sleep(1)
+
+
+def tap(place, settle=0.6):
+    """A click on a place Probe gives, which counts from the window's corner."""
+    x, y = map(float, ui.kwin_js('for (const w of workspace.windowList()) if (String(w.resourceClass).endsWith("shelf.music") && w.caption == "Music") '
+                                 'print(w.frameGeometry.x + " " + w.frameGeometry.y)').split())
+    ui.click(x + place[0], y + place[1], settle)
+
+
+def adverts_over(secs=180):
+    end = time.time() + secs
+    while time.time() < end:
+        if not page.ask("return !!document.querySelector('.ad-showing')"):
+            return True
+        skip = page.place(".ytp-skip-ad-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button")
+        if skip:
+            tap(skip)
+        time.sleep(1)
+    return False
+
+
+def lyrics():
+    return page.ask("""const all = [...document.querySelectorAll('.blyrics--line')], now = all.findIndex(l => l.classList.contains('blyrics--active'));
+        const rects = all.map(l => l.getBoundingClientRect());
+        return { sync: document.querySelector('.blyrics-container')?.dataset.sync || '', lines: all.length, now,
+                 shown: rects.filter(r => r.width && r.bottom > 0 && r.top < window.innerHeight).length,
+                 time: document.querySelector('video').currentTime,
+                 blur: all.map(l => getComputedStyle(l).filter), at: all.map(l => +l.dataset.time),
+                 font: all[now] ? getComputedStyle(all[now]).fontFamily : '',
+                 scrolling: !!document.querySelector('.blyrics-user-scrolling') }""")
+
+
 time.sleep(6)
 ui.hold_pointer()
 t0 = time.time()
@@ -70,15 +107,45 @@ ui.check("one window, called Music", wait(lambda: windows() == [f"{APP}|Music|fa
 print(f"info window after {time.time() - t0:.1f} s", flush=True)
 ui.check("Better Lyrics came from addons.mozilla.org", os.path.exists(PROFILE + "/extensions/betterlyrics@boidu.dev.xpi"), r.stderr[-300:])
 ui.check("the song is announced as a player", wait(lambda: len(players()) == 1, 60), players())
-ui.kwin_js('for (const w of workspace.windowList()) if (String(w.resourceClass).endsWith("shelf.music")) w.frameGeometry = { x: 200, y: 110, width: 1228, height: 758 }')
+main_window(200, 110, 1228, 758)
+page = Probe(PROFILE)
+ui.check(f"the page knows that the desktop is {MODE}", page.ask("return matchMedia('(prefers-color-scheme: dark)').matches") == (MODE == "dark"))
+ui.check("the adverts end", adverts_over())
 wait(lambda: song()[1], 20)
 time.sleep(4)
 print("info", song(), prop("PlaybackStatus"), flush=True)
 art = song()[1]
 ui.check("the artwork is in Music's own folder and readable", art.startswith(f"file://{PROFILE}/data/firefox-mpris/") and os.path.getsize(art[7:]) > 500, art)
 ui.capture(f"{MODE}-real-1-player")
-ui.click(200 + 855, 110 + 108, 12)     # the Lyrics tab
+
+tab = page.place("tp-yt-paper-tab", "Lyrics")
+ui.check("there is a Lyrics tab", tab)
+tap(tab)
+wait(lambda: lyrics()["lines"] and lyrics()["sync"] != "none", 60)     # unsynced lines come first, from YouTube
+ly = lyrics()
+ui.check("lyrics lines appear", ly["lines"] > 10 and ly["shown"] >= 3, (ly["lines"], ly["shown"]))
+ui.check("they are timed word by word", ly["sync"] == "richsync", ly["sync"])
+ui.check("a line is being sung", wait(lambda: lyrics()["now"] >= 0, 40))
+ui.move(700, 880)
+time.sleep(1)
 ui.capture(f"{MODE}-real-2-lyrics")
+ly = lyrics()
+ui.check("the sung line is sharp and in SF Pro, others are blurred", ly["now"] >= 0 and "SF Pro" in ly["font"] and ly["blur"][ly["now"]] == "none"
+         and "blur" in ly["blur"][ly["now"] + 3], (ly["now"], ly["font"]))
+want = ly["now"] + 2
+tap(page.ask("""const r = document.querySelectorAll('.blyrics--line')[%d].getBoundingClientRect(); return [r.x + 40, r.y + r.height / 2]""" % want), 1.5)
+ly2 = lyrics()
+ui.check("a click on a line goes there", 0 <= ly2["time"] - ly["at"][want] < 4, (ly["at"][want], ly2["time"]))
+x, y = page.ask("const r = document.querySelector('#tab-renderer').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]")
+ui.move(200 + x, 110 + y)
+ui.pointer("wheel", 15, 6, 30)
+time.sleep(0.6)
+ly = lyrics()
+ui.check("scrolled by hand: all lines are sharp", ly["scrolling"] and set(ly["blur"]) == {"none"}, set(ly["blur"]))
+resume = page.place(".autoscroll-resume-button")
+if resume:
+    tap(resume, 1)
+ui.check("and back to the sung line", wait(lambda: not lyrics()["scrolling"], 40))
 
 db = sqlite3.connect(f"file:{PROFILE}/storage-sync-v2.sqlite?mode=ro", uri=True)
 data = json.loads(db.execute("select data from storage_sync_data where ext_id='betterlyrics@boidu.dev'").fetchone()[0])
@@ -88,8 +155,7 @@ ui.check("Better Lyrics still has Shelf's theme", data.get("customCSS") == mine,
 
 ui.key(KEYS["playpause"], 2)
 ui.check("the media key pauses", prop("PlaybackStatus") == "Paused", prop("PlaybackStatus"))
-ui.kwin_js('for (const w of workspace.windowList()) if (String(w.resourceClass).endsWith("shelf.music")) w.frameGeometry = { x: 420, y: 110, width: 1000, height: 700 }')
-time.sleep(1)
+main_window(420, 110, 1000, 700)
 ui.click(*PLAY, 2)
 ui.check("play in the widget", prop("PlaybackStatus") == "Playing", prop("PlaybackStatus"))
 before = song()
@@ -97,7 +163,22 @@ ui.key(KEYS["next"], 3)
 changed = wait(lambda: song()[0] != before[0] and song()[1], 30)
 ui.check("next: another song", changed, (before, song()))
 time.sleep(2)
+adverts_over()
+time.sleep(1)
 ui.capture(f"{MODE}-real-3-next")
+BAR = """const t = document.querySelector('ytmusic-player-bar .title, .ytmusicTrackInfoTitle'), r = t.getBoundingClientRect();
+    const b = t.closest('ytmusic-player-bar, ytmusic-miniplayer').getBoundingClientRect();
+    return { room: r.width, wants: t.scrollWidth, x: b.x, y: b.y, w: b.width, h: b.height, width: window.innerWidth }"""
+for width in (1400, 1000, 720):
+    main_window(20, 110, width, 700)
+    bar = page.ask(BAR)
+    ui.check(f"{width} px: the song's name has room in the player bar", bar["width"] == width and bar["room"] >= min(bar["wants"], 160), bar)
+    ui.capture(f"{MODE}-real-3-bar-{width}")
+main_window(420, 110, 1000, 700)
+bar, was = page.ask(BAR), lyrics()["time"]
+length = page.ask("return document.querySelector('video').duration")
+tap((bar["x"] + bar["w"] / 2, bar["y"] + bar["h"] - 4), 1.5)
+ui.check("a click on the middle of the time line goes to the middle", abs(lyrics()["time"] - length / 2) < length * 0.05, (was, lyrics()["time"], length))
 ui.shell("ToggleControlCenter")
 time.sleep(1.2)
 ui.capture(f"{MODE}-real-4-cc")
@@ -112,6 +193,8 @@ r = cli("--lyrics")
 ui.check("the lyrics settings open", r.returncode == 0 and wait(lambda: len(windows()) == 2, 15), windows())
 time.sleep(3)
 ui.capture(f"{MODE}-real-5-settings")
+card = page.ask("const r = document.querySelector('.page.active > *').getBoundingClientRect(); return [r.left, window.innerWidth - r.right]", "options/index.html")
+ui.check("their content fills the window", max(card) <= 40 and abs(card[0] - card[1]) < 2, card)
 r = cli("--quit")
 ui.check("quit", r.returncode == 0 and wait(lambda: not windows() and not players(), 15), (windows(), players()))
 time.sleep(1.5)

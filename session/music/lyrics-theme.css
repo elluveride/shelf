@@ -27,7 +27,7 @@ $small: 0.95;                           /* size of waiting lines; 1 = same size 
 /* the album's colours behind it all */
 $back-blur: 60px;                       /* more = softer */
 $back-colour: 1.8;                      /* 0 = grey, 1 = as on the cover, 3 = very colourful */
-$back-light: 0.45;                      /* 0 = black, 1 = as bright as the cover (then the words get hard to read) */
+$back-light: 0.36;                      /* 0 = black, 1 = as bright as the cover. Above 0.36 small text is hard to read on white covers */
 
 /* The app outside the lyrics listens to these. Take the comment signs off to try one:
 :root {

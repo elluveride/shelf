@@ -80,7 +80,7 @@ const OUTSIDE = [4, 10000];                              // at most so many addr
 const FLAG = "shelf-music";
 const RETRY_MS = 10000;
 const FIRST_SIZE = [1180, 760];
-const LYRICS_SIZE = [760, 680];
+const LYRICS_SIZE = [860, 700];
 
 /* Keys that do something in a music player. Every other browser key (new tab, address bar, bookmarks, Zen's own) is
  * switched off, or it would bring browser parts back. */
