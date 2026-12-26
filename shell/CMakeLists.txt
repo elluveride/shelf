@@ -39,6 +39,7 @@ qt_add_qml_module(shelf-shell
         backend/keysender.h backend/keysender.cpp backend/keychord.h backend/keychord.cpp
         backend/brightness.h backend/brightness.cpp
         backend/filesearch.h backend/filesearch.cpp
+        backend/dictionary.h backend/dictionary.cpp
         backend/filepreview.h backend/filepreview.cpp ../apps/quicklook/src/previewinfo.h ../apps/quicklook/src/previewinfo.cpp
         backend/controldetails.h backend/controldetails.cpp
         backend/wifijoin.h backend/wifijoin.cpp
@@ -72,7 +73,7 @@ qt_add_qml_module(shelf-shell
         windows/TileMenu.qml windows/TileGlyph.qml
         dock/Dock.qml dock/DockItem.qml dock/FileIcon.qml dock/StackPile.qml dock/StackPopup.qml dock/DockSeparator.qml dock/DockExtras.qml
         spotlight/Spotlight.qml spotlight/SearchPill.qml spotlight/GlassPanel.qml spotlight/Calculator.js
-        spotlight/Conversions.js spotlight/AnswerCard.qml spotlight/GrowPanel.qml spotlight/FilePreviewPane.qml
+        spotlight/Conversions.js spotlight/AnswerCard.qml spotlight/GrowPanel.qml spotlight/FilePreviewPane.qml spotlight/DefinitionCard.qml
         spotlight/Actions.js spotlight/SystemActions.qml ../apps/settings/qml/Panes.js ../apps/settings/qml/SearchIndex.js
         voice/VoicePill.qml jarvis/WritePanel.qml
         controlcenter/ControlCenter.qml controlcenter/CCTile.qml controlcenter/CCWide.qml
@@ -198,6 +199,13 @@ if(BUILD_TESTING)
     set_target_properties(tst_appremover PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_appremover PRIVATE Qt6::Test Qt6::Qml)
     add_test(NAME shell-appremover COMMAND tst_appremover)
+    add_executable(tst_dictionary tests/tst_dictionary.cpp backend/dictionary.cpp)
+    target_include_directories(tst_dictionary PRIVATE backend)
+    set_target_properties(tst_dictionary PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_dictionary PRIVATE Qt6::Test Qt6::Qml)
+    target_compile_definitions(tst_dictionary PRIVATE SHELF_DICT="${CMAKE_BINARY_DIR}/generated/dictionary/english.dict")
+    add_dependencies(tst_dictionary shelf_dictionary)
+    add_test(NAME shell-dictionary COMMAND tst_dictionary)
     add_executable(tst_brightness tests/tst_brightness.cpp backend/brightness.cpp)
     target_include_directories(tst_brightness PRIVATE backend)
     set_target_properties(tst_brightness PROPERTIES AUTOMOC ON)
