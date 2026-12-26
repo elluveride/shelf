@@ -1,8 +1,9 @@
 #pragma once
-#include <QCoreApplication>
-#include <QObject>
+#include <QGuiApplication>
 #include <QTimer>
+#include <QWindow>
 
+#include <algorithm>
 #include <malloc.h>
 
 // For the small helpers that wait all day and now and then show a window (portal, polkit agent, net agent). Left alone, glibc
@@ -18,9 +19,16 @@ inline void configure()
     mallopt(M_TRIM_THRESHOLD, 1024 * 1024);
 }
 
-// once `window` is gone and what follows from it is done, what it leaves free goes back to the system
-inline void trimAfter(QObject *window)
+// Once `window` is gone and what follows from it is done, what it leaves free goes back to the system. Not under the next dialog
+// (it takes up to some 20 ms, a hitch while that one opens or somebody types a password): that one trims when it goes.
+inline void trimAfter(QWindow *window)
 {
-    QObject::connect(window, &QObject::destroyed, qApp, [] { QTimer::singleShot(3000, qApp, [] { malloc_trim(0); }); });
+    QObject::connect(window, &QObject::destroyed, qApp, [] {
+        QTimer::singleShot(3000, qApp, [] {
+            const auto windows = QGuiApplication::topLevelWindows();
+            if (std::none_of(windows.cbegin(), windows.cend(), [](const QWindow *w) { return w->isVisible(); }))
+                malloc_trim(0);
+        });
+    });
 }
 }
