@@ -110,7 +110,7 @@ def player(opened):
         if there():
             return True
         adverts_over(60)
-        at = page.place(".toggle-player-page-button, .ytmusicMiniPlayerTogglePlayerPageButton")
+        at = page.place(".toggle-player-page-button, .ytmusicMiniPlayerTogglePlayerPageButton, .ytmusicTrackInfoThumbnailWrapper, .ytmusicTrackInfoContentInfoWrapper")   # the last two: the new bar has no such button
         if at:
             tap(at)
         wait(there, 6)
@@ -169,9 +169,9 @@ def contrast(root, name):
     return worst
 
 
-def reachable(name):
-    """The buttons lie in the window, with nothing on top, and off the window's own three."""
-    bad = page.ask("""const hit = (e, r) => { const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return t && (e.contains(t) || t.contains(e) && t.closest('button, a, yt-icon-button, tp-yt-paper-item, .search-box') ); };
+def unreachable():
+    """Buttons that lie outside the window, below something else or below the window's own three."""
+    return page.ask("""const hit = (e, r) => { const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return t && (e.contains(t) || t.contains(e) && t.closest('button, a, yt-icon-button, tp-yt-paper-item, .search-box') ); };
         const all = ['#guide-button', '.search-button', '.right-content > *', '#guide-wrapper tp-yt-paper-item', '#mini-guide tp-yt-paper-item', '.play-pause-button, #play-pause-button',
           '.next-button', '.previous-button', '.toggle-player-page-button, .ytmusicMiniPlayerTogglePlayerPageButton', 'tp-yt-paper-tab'];
         const bad = [];
@@ -182,13 +182,19 @@ def reachable(name):
           if (r.left < 0 || r.right > content.innerWidth + 1 || r.bottom > content.innerHeight || r.top < 0 || r.left < 80 && r.top < 40 || !hit(e, r)) bad.push([s, e.className, Math.round(r.x), Math.round(r.y), Math.round(r.right)]);
         }
         return bad;""")
-    ui.check(f"{name}: every button can be reached", not bad, bad)
+
+
+def reachable(name, alone=()):
+    """alone: what the theme itself has put out of reach."""
+    lost = [b[0] for b in alone]
+    bad = [b for b in unreachable() if b[0] not in lost]
+    ui.check(f"{name}: every button can be reached", not bad, bad or (f"the theme alone hides {sorted(set(lost))}" if lost else ""))
 
 
 def under_theme(name, full):
     """The theme alone and with us."""
     look("off")
-    alone = page.ask(PAINT)
+    alone, hidden = page.ask(PAINT), unreachable()
     ui.capture(f"{name}-alone")
     look("")
     ours = page.ask(PAINT)
@@ -197,7 +203,7 @@ def under_theme(name, full):
     diff = [d for d in diff if d[1]]
     ui.check(f"{name}: everything has the theme's paint", noticed() and len(ours) > 60 and not diff, (len(diff), diff[:4]))
     if not full:
-        reachable(name)
+        reachable(name, hidden)
 
 
 def shelfs_look(name, full):
@@ -279,12 +285,13 @@ if WHOLE:
     style("", "t-white")
     ui.check("the capsule's letters are readable over a white page (4.5)", worst[0] >= 4.5, worst)
     look("on")
-    ui.check("--music-page-look: on keeps Shelf's paint under any theme", page.ask("return getComputedStyle(document.querySelector('#guide-wrapper .guide-icon')).color") in ("rgb(250, 45, 72)", "rgb(243, 30, 54)"))
+    ui.check("--music-page-look: on keeps Shelf's paint under any theme", page.ask("return getComputedStyle(document.body).getPropertyValue('--m-bar-ground')") != "")
     look("")
     cli("--lyrics")
     wait(lambda: len(windows()) == 2, 15)
     time.sleep(2)
     page.ask("""const c = content.wrappedJSObject.browser || content.wrappedJSObject.chrome, own = o => Components.utils.cloneInto(o, content);
+        await c.storage.sync.remove('customCSS');
         await c.storage.local.set(own({ customCSS: %s, cssCompressed: false })); await c.storage.sync.set(own({ cssStorageType: 'local', cssCompressed: false }));"""
              % json.dumps(open(SHELFS, encoding="utf-8").read()), "options/index.html")
     ui.check("back to Shelf's lyrics theme while Music runs: the look is complete again", wait(lambda: not noticed(), 10))

@@ -190,7 +190,7 @@ ytmusic-app-layout:not([player-fullscreened]) > [slot="player-bar"] { box-shadow
     content: ""; position: fixed; z-index: 3; pointer-events: none;
     left: calc(var(--ytmusic-guide-width) + (var(--bar-room) - var(--bar-width)) / 2); bottom: 18px;
     width: var(--bar-width); height: 54px; border-radius: 27px;
-    background-color: rgb(80 80 80); mix-blend-mode: darken;
+    background-color: rgb(64 64 64); mix-blend-mode: darken;
   }
 }
 /* Apple's order: buttons, song, the rest. (Older YouTube bars, <ytmusic-player-bar>, keep their own order.) */
