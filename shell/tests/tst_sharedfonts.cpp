@@ -17,12 +17,31 @@
 #include FT_TRUETYPE_TABLES_H
 
 #include <dlfcn.h>
+#include <atomic>
 #include <malloc.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <thread>
+#include <unistd.h>
+#include <vector>
 
 using namespace Qt::StringLiterals;
+
+// sharedfonts.cpp writes a finished table to its memory file with this and then maps the file over it. A pause in between, and
+// every thread that still writes to that table loses what it wrote.
+static std::atomic<bool> s_slow = false;
+static std::atomic<int> s_unfinished = 0;   // tables that changed during the pause
+extern "C" ssize_t pwrite(int fd, const void *data, size_t n, off_t at) noexcept(false)
+{
+    static const auto original = reinterpret_cast<ssize_t (*)(int, const void *, size_t, off_t)>(dlsym(RTLD_NEXT, "pwrite"));
+    const ssize_t r = original(fd, data, n, at);
+    if (s_slow) {
+        const QByteArray was(static_cast<const char *>(data), qsizetype(n));
+        usleep(3000);
+        s_unfinished += std::memcmp(was.constData(), data, n) != 0;
+    }
+    return r;
+}
 
 class TestSharedFonts : public QObject
 {
@@ -57,6 +76,31 @@ class TestSharedFonts : public QObject
         for (int i = 3; i >= 0; --i)
             f += char(cff.size() >> (8 * i));
         return f + cff;
+    }
+    // a Type 1 font: FreeType doesn't know how much room its outlines need and moves them to a bigger block again and again
+    static QByteArray type1(int glyphs, int lines)
+    {
+        const auto encrypt = [](QByteArray b, quint16 r) {
+            for (char &c : b) {
+                c = char(uchar(c) ^ (r >> 8));
+                r = quint16((uchar(c) + r) * 52845 + 22719);
+            }
+            return b;
+        };
+        const auto number = [](int v) { return QByteArray(1, char(v + 139)); };   // -107...107
+        QByteArray p = "\xf0\xf1\xf2\xf3" "dup /Private 5 dict dup begin /RD {string currentfile exch readstring pop} def /ND {def} def /BlueValues [] def"
+                       " /lenIV 4 def /password 5839 def\n2 index /CharStrings " + QByteArray::number(glyphs) + " dict dup begin\n";
+        for (int g = 0; g < glyphs; ++g) {
+            QByteArray c = QByteArray(4, '\0') + number(0) + number(100) + '\x0d' + number(g % 90) + number(10) + '\x15';   // hsbw, rmoveto
+            for (int i = 0; i < lines; ++i)
+                c += number((i * 7 + g) % 60 - 30) + number((i * 5 + g) % 50 - 25) + '\x05';   // rlineto
+            c = encrypt(c + "\x09\x0e", 4330);   // closepath, endchar
+            p += (g ? "/g" + QByteArray::number(g) : QByteArray("/.notdef")) + ' ' + QByteArray::number(c.size()) + " RD " + c + " ND\n";
+        }
+        p += "end end readonly put noaccess put dup/FontName get exch definefont pop mark currentfile closefile\n";
+        return "%!PS-AdobeFont-1.0: Big 1.0\n/FontInfo 1 dict dup begin /FamilyName (Big) def end def /FontName /Big def /Encoding StandardEncoding def"
+               " /PaintType 0 def /FontType 1 def /FontMatrix [0.001 0 0 0.001 0 0] def /FontBBox {0 0 1000 1000} def currentfile eexec\n"
+            + encrypt(p, 55665) + '\n' + QByteArray(512, '0') + "\ncleartomark\n";
     }
     // f, written to a file, mapped and changed like FT_New_Face does it
     static bool drop(QByteArray &f)
@@ -285,6 +329,58 @@ private Q_SLOTS:
             });
         for (auto &t : threads)
             t.join();
+        QCOMPARE(bad.load(), 0);
+    }
+
+    // a block that was given back while the font opened may already be another thread's
+    void tablesThatMove()
+    {
+        QTemporaryDir dir;
+        QByteArrayList files;
+        for (const auto &[glyphs, lines] : {std::pair(400, 250), std::pair(900, 200), std::pair(300, 500), std::pair(1200, 120)}) {
+            QFile f(dir.filePath(QString::number(glyphs) + u".pfa"_s));
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.write(type1(glyphs, lines)) > 0);
+            files << f.fileName().toUtf8();
+        }
+        const auto outlines = [](FT_Face f) {
+            size_t h = 0;
+            for (FT_Long g = 0; g < f->num_glyphs; ++g) {
+                h = qHash(FT_Load_Glyph(f, FT_UInt(g), FT_LOAD_NO_SCALE), h);
+                h = qHashBits(f->glyph->outline.points, sizeof(FT_Vector) * size_t(f->glyph->outline.n_points), h);
+            }
+            return h;
+        };
+        QList<size_t> right;
+        FT_Library l;
+        QCOMPARE(FT_Init_FreeType(&l), 0);
+        for (const QByteArray &file : std::as_const(files)) {
+            FT_Face f;
+            QCOMPARE(original(l, file.constData(), 0, &f), 0);
+            QVERIFY(f->num_glyphs >= 300);
+            right << outlines(f);
+            FT_Done_Face(f);
+        }
+        FT_Done_FreeType(l);
+        std::atomic<int> bad = 0;
+        std::vector<std::thread> threads;
+        s_slow = true;
+        for (int t = 0; t < 8; ++t)
+            threads.emplace_back([&, t] {
+                FT_Library own;
+                FT_Init_FreeType(&own);
+                for (int i = 0; i < 130; ++i) {
+                    const int k = (i * 3 + t) % files.size();
+                    FT_Face f = nullptr;
+                    if (FT_New_Face(own, files.at(k).constData(), 0, &f)) { ++bad; continue; }
+                    bad += outlines(f) != right.at(k);
+                    FT_Done_Face(f);
+                }
+                FT_Done_FreeType(own);
+            });
+        for (auto &t : threads)
+            t.join();
+        s_slow = false;
+        QCOMPARE(s_unfinished.load(), 0);
         QCOMPARE(bad.load(), 0);
     }
 

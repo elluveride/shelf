@@ -48,13 +48,15 @@ import sys
 # dbus_next also loads GLib's half of itself where PyGObject is installed: 5 MB nobody here uses. It does without if gi is missing.
 _gi = sys.modules.get("gi", ...)
 sys.modules["gi"] = None
-from dbus_next import BusType, RequestNameReply  # noqa: E402
-from dbus_next.aio import MessageBus  # noqa: E402
-from dbus_next.service import ServiceInterface, method, signal  # noqa: E402
-if _gi is ...:
-    del sys.modules["gi"]
-else:
-    sys.modules["gi"] = _gi
+try:
+    from dbus_next import BusType, RequestNameReply  # noqa: E402
+    from dbus_next.aio import MessageBus  # noqa: E402
+    from dbus_next.service import ServiceInterface, method, signal  # noqa: E402
+finally:   # also when dbus_next is missing or broken
+    if _gi is ...:
+        del sys.modules["gi"]
+    else:
+        sys.modules["gi"] = _gi
 
 from . import DBUS_INTERFACE, DBUS_NAME, DBUS_PATH  # noqa: E402
 from .screen import Window  # noqa: E402

@@ -246,9 +246,22 @@ void ClockHands::itemChange(ItemChange change, const ItemChangeData &data)
         watchGlobal({});
         delete std::exchange(m_window, nullptr);
         setShown(false);
+        disconnect(m_screen);
+        if (data.window)
+            m_screen = connect(data.window, &QWindow::screenChanged, this, &ClockHands::followScreen);
+        followScreen(data.window ? data.window->screen() : nullptr);
     }
     if (change == ItemSceneChange || change == ItemVisibleHasChanged)
         QMetaObject::invokeMethod(this, &ClockHands::update_, Qt::QueuedConnection);
+}
+
+// A monitor that comes or goes moves the others: shelf-glass must watch the clock's new place
+void ClockHands::followScreen(QScreen *s)
+{
+    disconnect(m_moved);
+    if (s)
+        m_moved = connect(s, &QScreen::geometryChanged, this, &ClockHands::update_, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, &ClockHands::update_, Qt::QueuedConnection);
 }
 
 void ClockHands::geometryChange(const QRectF &now, const QRectF &old)

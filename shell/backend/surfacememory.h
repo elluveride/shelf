@@ -37,8 +37,6 @@ public:
     void watch(QQuickWindow *w);
     // return free heap pages to the system once nothing is animating
     void trimSoon();
-    // gives pages that hold nothing but zeros back to the system; how many bytes. Any thread.
-    static qsizetype returnZeroPages();
 
 private:
     static void releaseCompiler();
@@ -51,5 +49,4 @@ private:
     std::atomic<qint64> m_lastFrame{0};
     QTimer m_trim;
     std::atomic<int> m_trims{0};
-    qint64 m_zeroPages = 0;
 };

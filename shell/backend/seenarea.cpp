@@ -20,9 +20,10 @@ static QDBusMessage watchCall(const QString &id, const QRectF &area)
 SeenArea::SeenArea(QQuickItem *parent)
     : QQuickItem(parent)
 {
+    setFlag(ItemObservesViewport);   // told when a parent moves: the card, not this item, changes its place in the grid
     connect(this, &SeenArea::changed, this, &SeenArea::later);
     m_again.setInterval(60000);
-    connect(&m_again, &QTimer::timeout, this, [this] { ask(std::exchange(m_area, QRectF())); });
+    connect(&m_again, &QTimer::timeout, this, [this] { m_askAgain = true; update_(); });
 }
 
 SeenArea::~SeenArea()
@@ -36,11 +37,30 @@ void SeenArea::itemChange(ItemChange change, const ItemChangeData &data)
     QQuickItem::itemChange(change, data);
     if (change == ItemSceneChange) {
         disconnect(m_shown);
-        if (data.window)
+        disconnect(m_screen);
+        if (data.window) {
             m_shown = connect(data.window, &QWindow::visibleChanged, this, &SeenArea::later);
+            m_screen = connect(data.window, &QWindow::screenChanged, this, &SeenArea::followScreen);
+        }
+        followScreen(data.window ? data.window->screen() : nullptr);
     }
-    if (change == ItemSceneChange || change == ItemVisibleHasChanged)
+    if (change == ItemSceneChange || change == ItemVisibleHasChanged || change == ItemTransformHasChanged)
         later();
+}
+
+// A monitor that comes or goes moves the others: the same spot of this display has new global coordinates
+void SeenArea::followScreen(QScreen *s)
+{
+    disconnect(m_moved);
+    if (s)
+        m_moved = connect(s, &QScreen::geometryChanged, this, &SeenArea::later);
+    later();
+}
+
+void SeenArea::later()
+{
+    if (!std::exchange(m_pending, true))
+        QMetaObject::invokeMethod(this, &SeenArea::update_, Qt::QueuedConnection);
 }
 
 void SeenArea::geometryChange(const QRectF &now, const QRectF &old)
@@ -51,6 +71,7 @@ void SeenArea::geometryChange(const QRectF &now, const QRectF &old)
 
 void SeenArea::update_()
 {
+    m_pending = false;
     const bool shown = isVisible() && window() && window()->isVisible();
     const QScreen *s = shown && m_onDesktop && width() >= 1 && height() >= 1 ? window()->screen() : nullptr;
     ask(s ? mapRectToScene(boundingRect()).translated(s->geometry().topLeft()) : QRectF());
@@ -59,7 +80,7 @@ void SeenArea::update_()
 
 void SeenArea::ask(const QRectF &area)
 {
-    if (area == m_area)
+    if (!std::exchange(m_askAgain, false) && area == m_area)
         return;
     auto bus = QDBusConnection::sessionBus();
     m_area = area;

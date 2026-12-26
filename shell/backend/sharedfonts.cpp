@@ -227,6 +227,10 @@ void *ftAlloc(FT_Memory, long size)
 
 void ftFree(FT_Memory, void *p)
 {
+    // Type 1 fonts grow their tables while they open. Off the list first: once it is unmapped, another thread may get the same
+    // address for a table it is still filling, and share() would put an old picture of it back.
+    if (t_opening)
+        std::erase(*t_opening, p);
     if (!Tables::get().release(p))
         std::free(p);
 }

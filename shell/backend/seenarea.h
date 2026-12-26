@@ -2,6 +2,8 @@
 #include <QQuickItem>
 #include <QTimer>
 
+class QScreen;
+
 // Can anybody see this part of the desktop? shelf-glass says when windows cover it, the display is off or the session is
 // locked (AreaSeen, kwin/effects/glass/areawatch.h); a client can't tell. For widgets that would redraw the whole desktop
 // for nobody. Without the effect, and on any other surface, `seen` is simply whether the item's window is shown.
@@ -31,12 +33,13 @@ private Q_SLOTS:
 
 private:
     QString id() const { return QStringLiteral("seen-%1").arg(quintptr(this), 0, 16); }
-    void later() { QMetaObject::invokeMethod(this, &SeenArea::update_, Qt::QueuedConnection); }
+    void later();
+    void followScreen(QScreen *s);
     void update_();
     void ask(const QRectF &area);   // global coordinates; empty: no longer
     void setSeen(bool uncovered);
     QRectF m_area;
     QTimer m_again;   // the effect may have been loaded anew and know nothing of us
-    QMetaObject::Connection m_shown;
-    bool m_onDesktop = false, m_listening = false, m_uncovered = true, m_seen = false;
+    QMetaObject::Connection m_shown, m_screen, m_moved;
+    bool m_onDesktop = false, m_listening = false, m_uncovered = true, m_seen = false, m_pending = false, m_askAgain = false;
 };
