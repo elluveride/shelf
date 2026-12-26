@@ -73,6 +73,8 @@ class Login:
             for u in (prefix / "lib/systemd/user").glob("*.service"):
                 if u.name.startswith(("shelf-", "xdg-desktop-portal-shelf")):   # paths in them stay /usr: only shell, KWin's plugins and startshelf are the build's
                     shutil.copy(u, units / u.name)
+            for d in (prefix / "lib/systemd/user").glob("plasma-*.service.d"):
+                shutil.copytree(d, units / d.name)
         for u, text in [*own.items(), *(dropins or {}).items()]:
             d = units / f"{u}.d"
             d.mkdir(exist_ok=True)
@@ -254,6 +256,8 @@ def case(out, prefix, name, c) -> str:
         if not x.until(x.drawn, secs):
             return "no desktop"
         time.sleep(1)
+        # up to r545 a logout was refused as long as the splash was up
+        x.until(lambda: x.show("plasma-ksplash.service", "ActiveState")["ActiveState"] in ("inactive", "failed"), 35)
         if x.show("shelf-shell.service", "ActiveState")["ActiveState"] != "active":
             return "the shell is gone again"
         env = x.ctl("show-environment")

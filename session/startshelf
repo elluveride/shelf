@@ -5,6 +5,10 @@
 #   - shelf-shell.service / shelf-agent.service start (ConditionEnvironment=SHELF_SESSION=1)
 # Nothing here touches the stock Plasma or Hyprland sessions.
 
+# SDDM ends a session with SIGTERM, at any moment: whatever has been started by then is taken back at the end of this file
+ended=
+trap 'ended=1' TERM INT HUP
+
 # When the login came here, for the shell's line in the journal (tools/dev/budgets.sh live reads it)
 read -r SHELF_LOGIN_AT _ < /proc/uptime 2>/dev/null && export SHELF_LOGIN_AT
 # The keyboard layout for KWin (early_kwin). systemd-localed takes 50 ms to start: ask now, read later
@@ -116,11 +120,15 @@ fi
 
 # Not exec: at the logout startplasma puts systemd's environment back to what it found, and that has our variables in it. A later
 # Plasma session would come up without its desktop. Signals (SDDM ends a session with SIGTERM) go on to startplasma.
-"${SHELF_STARTPLASMA:-/usr/bin/startplasma-wayland}" "$@" &
-plasma=$!
-trap 'kill -TERM "$plasma" 2>/dev/null' TERM INT HUP
-wait "$plasma"; code=$?
-while kill -0 "$plasma" 2>/dev/null; do wait "$plasma"; code=$?; done   # a signal ends wait, not startplasma
+plasma= code=0
+if [ -z "$ended" ]; then
+    "${SHELF_STARTPLASMA:-/usr/bin/startplasma-wayland}" "$@" &
+    plasma=$!
+    trap 'ended=1; kill -TERM "$plasma" 2>/dev/null' TERM INT HUP
+    [ -z "$ended" ] || kill -TERM "$plasma" 2>/dev/null   # it came between the two lines above
+    wait "$plasma"; code=$?
+fi
+while [ -n "$plasma" ] && kill -0 "$plasma" 2>/dev/null; do wait "$plasma"; code=$?; done   # a signal ends wait, not startplasma
 trap '' TERM INT HUP
 # One that lost its startplasma would keep the display from the next login
 [ -z "$started" ] || systemctl --user stop "$KWIN" 2>/dev/null

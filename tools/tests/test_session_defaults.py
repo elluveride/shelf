@@ -83,7 +83,12 @@ class SessionDefaultsTest(unittest.TestCase):
         splash = LNF / "contents" / "splash" / "Splash.qml"
         self.assertTrue(splash.is_file())
         self.assertIn("lock-wallpaper", splash.read_text(encoding="utf-8"))
-        # and the shell ends it: ksplash quits on its 6th stage, which plasmashell would send
+        # Shelf's own logins have none (Plasma's Look-and-Feel manager can't be told so)
+        drop = (REPO / "session/systemd/plasma-ksplash.service.d/shelf.conf").read_text(encoding="utf-8")
+        self.assertRegex(drop, r"(?m)^ConditionEnvironment=!SHELF_SESSION=1$")
+        for f in ("session/CMakeLists.txt", "packaging/arch/shelf/PKGBUILD"):
+            self.assertIn("plasma-ksplash.service.d", (REPO / f).read_text(encoding="utf-8"), f)
+        # and should one be there, the shell ends it: ksplash quits on its 6th stage, which plasmashell would send
         main = (REPO / "shell" / "main.cpp").read_text(encoding="utf-8")
         self.assertIn('u"org.kde.KSplash"_s', main)
         self.assertIn('u"desktop"_s', main)
@@ -130,6 +135,57 @@ class SessionDefaultsTest(unittest.TestCase):
             (t / "firstrun").unlink()
             subprocess.run(["sh", str(REPO / "session/startshelf")], env=env, check=True)
             self.assertEqual((t / "log").read_text().split()[-2:], ["plasma", "plasma"])
+
+    def test_kwin_starts_before_plasma(self):
+        """startshelf starts KWin and the shell itself, hands KWin's display on to startplasma, leaves everything out of the ordinary to Plasma, and
+        clears up. (With real programs: tools/dev/login-session.py <out> cases <prefix>)"""
+        import subprocess, tempfile  # noqa: E401
+        systemctl = """echo "systemctl $*" >> "$HOME/log"
+case "$*" in
+  *ActiveState*) echo ${KWIN_STATE:-inactive} ;;
+  *show-environment*) printf 'WAYLAND_DISPLAY=wayland-0\\nDISPLAY=:1\\nXAUTHORITY=/x\\n' ;;
+  "--user start"*) exit ${KWIN_RC:-0} ;;
+esac"""
+        stubs = {"systemctl": systemctl, "busctl": "[ -z \"$NO_LOCALE\" ] || exit 1; printf 's \"de\"\\ns \"pc105+inet\"\\ns \"\"\\ns \"a,b c\"\\n'",
+                 "dbus-update-activation-environment": "[ \"$2\" != --all ] || echo \"environment $XKB_DEFAULT_LAYOUT|$XKB_DEFAULT_OPTIONS|$KDE_FULL_SESSION|${XDG_CONFIG_DIRS%%:*}|${XKB_DEFAULT_VARIANT-unset}\" >> \"$HOME/log\"",
+                 "plasma": "echo \"plasma ${WAYLAND_DISPLAY:-none} ${DISPLAY:-none} $*\" >> \"$HOME/log\"; exit ${PLASMA_RC:-0}"}
+
+        def login(files=None, settled=True, **env):
+            with tempfile.TemporaryDirectory() as d:
+                t = Path(d)
+                for name, body in stubs.items():
+                    (t / "bin").mkdir(exist_ok=True)
+                    (t / "bin" / name).write_text(f"#!/bin/sh\n{body}\n")
+                    (t / "bin" / name).chmod(0o755)
+                files = {".local/share/shelf/firstrun.done": "", ".config/kdedefaults/package": "org.shelf.desktop", **(files or {})} if settled else {}
+                for name, text in files.items():
+                    (t / name).parent.mkdir(parents=True, exist_ok=True)
+                    (t / name).write_text(text)
+                p = subprocess.run(["sh", str(REPO / "session/startshelf"), "arg"], capture_output=True, text=True, timeout=30,
+                                   env={"HOME": d, "PATH": f"{d}/bin:/usr/bin", "XDG_RUNTIME_DIR": d, "LANG": "C.UTF-8", "SHELF_FIRSTRUN": "/nonexistent", "SHELF_LOOK": "/nonexistent",
+                                        "SHELF_STARTPLASMA": f"{d}/bin/plasma", **env})
+                return p.returncode, [line.replace(d, "~") for line in (t / "log").read_text().splitlines()]
+        kwin, shell = "systemctl --user start plasma-kwin_wayland.service", "systemctl --user --no-block start shelf-shell.service"
+        code, log = login(PLASMA_RC="7")
+        self.assertEqual(code, 7)
+        plasma = log.index("plasma wayland-0 :1 arg")
+        self.assertLess(log.index("environment de|a,b c|true|~/.config/kdedefaults|unset"), log.index(kwin))
+        self.assertLess(log.index(kwin), log.index(shell))
+        self.assertLess(log.index(shell), plasma)
+        self.assertIn("systemctl --user stop plasma-kwin_wayland.service", log[plasma:])
+        self.assertRegex(log[-1], r"unset-environment .*SHELF_SESSION.* WAYLAND_DISPLAY")   # or a later Plasma session has no desktop
+        for name, k in {"turned off": {"SHELF_EARLY_KWIN": "0"}, "first login": {"settled": False}, "no layout": {"NO_LOCALE": "1"}, "a KWin runs": {"KWIN_STATE": "active"},
+                        "other look": {"files": {".config/kdeglobals": "[KDE]\nLookAndFeelPackage=org.kde.breeze.desktop\n"}},
+                        "look copied from another": {"files": {".config/kdedefaults/package": "org.kde.breeze.desktop"}},
+                        "look by time": {"files": {".config/kdeglobals": "[KDE]\nAutomaticLookAndFeel=true\n"}}, "formats": {"files": {".config/plasma-localerc": "[Formats]\nLC_TIME=de_DE.UTF-8\n"}},
+                        "own scripts": {"files": {".config/plasma-workspace/env/a.sh": ""}}}.items():
+            code, log = login(**k)
+            self.assertEqual(code, 0, name)
+            self.assertIn("plasma none none arg", log, name)
+            self.assertNotIn(kwin, log, name)
+        # KWin doesn't come up: it is taken back, and Plasma tries again its own way
+        code, log = login(KWIN_RC="1")
+        self.assertLess(log.index("systemctl --user stop plasma-kwin_wayland.service"), log.index("plasma none none arg"))
 
     def test_firstrun_ends_whatever_happens(self):
         """a generator that hangs with children holding its output, a full disk, a home that can't be written to"""
