@@ -9,6 +9,7 @@
 
 static QtMessageHandler s_next = nullptr;
 static void (*s_leaving)() = nullptr;
+static std::function<void()> s_renew;
 static std::atomic<bool> s_settled{false}, s_waiting{false}, s_back{false};
 
 // Qt has no signal for it, only these words
@@ -27,7 +28,11 @@ static void listen(QtMsgType type, const QMessageLogContext &context, const QStr
         alarm(KWinWatch::BackSecs);
     } else if (s_waiting && text.startsWith(QLatin1StringView("Attempting wayland reconnect"))) {
         // comes when the event loop turns again: frames before that were still on their way to the old KWin
-        QMetaObject::invokeMethod(qApp, [] { s_back = true; }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(qApp, [] {
+            s_back = true;
+            if (s_renew)
+                s_renew();
+        }, Qt::QueuedConnection);
     }
 }
 
@@ -37,7 +42,11 @@ void KWinWatch::install(void (*leaving)())
     s_next = qInstallMessageHandler(listen);
 }
 
+void KWinWatch::whenBack(std::function<void()> renew) { s_renew = std::move(renew); }
+
 void KWinWatch::settled() { s_settled = true; }
+
+bool KWinWatch::reconnecting() { return s_waiting && !s_back; }
 
 void KWinWatch::drawn()
 {

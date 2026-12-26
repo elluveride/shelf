@@ -9,18 +9,23 @@ Item {
     id: sys
     property string size: "small"
     property QtObject look   // WidgetCard's colours
-    Component.onCompleted: SystemStats.acquire()
-    Component.onDestruction: SystemStats.release()
+    property bool onDesktop: false
+    // nothing is read, and the desktop isn't drawn again every two seconds, while nobody can see it
+    SeenArea { id: spot; anchors.fill: parent; onDesktop: sys.onDesktop }
+    readonly property bool watching: spot.seen
+    onWatchingChanged: watching ? SystemStats.acquire() : SystemStats.release()
+    Component.onDestruction: if (watching) SystemStats.release()
 
+    function whole(v) { return Math.round(v * 100) / 100 }   // the ring moves when its number does
     function pct(v) { return Math.round(v * 100) + "%" }
     function uptimeText(s) {
         const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60)
         return d > 0 ? d + "d " + h + "h" : h > 0 ? h + "h " + m + "m" : m + "m"
     }
     readonly property var rings: {
-        const r = [{ label: "CPU", value: SystemStats.cpu, color: Tokens.widgetRingCpu, text: pct(SystemStats.cpu),
+        const r = [{ label: "CPU", value: whole(SystemStats.cpu), color: Tokens.widgetRingCpu, text: pct(SystemStats.cpu),
                      caption: "Processor" },
-                   { label: "MEM", value: SystemStats.memory, color: Tokens.widgetRingMemory, text: pct(SystemStats.memory),
+                   { label: "MEM", value: whole(SystemStats.memory), color: Tokens.widgetRingMemory, text: pct(SystemStats.memory),
                      caption: SystemStats.memUsedGB.toFixed(1) + " of " + Math.round(SystemStats.memTotalGB) + " GB" }]
         if (SystemStatus.hasBattery)
             r.push({ label: "BAT", value: SystemStatus.batteryPercent / 100, color: Tokens.widgetRingBattery,
@@ -65,7 +70,7 @@ Item {
         columns: 2
         spacing: Tokens.widgetsGap / 2
         Repeater {
-            model: 4
+            model: sys.size === "small" ? 4 : 0
             Ring {
                 required property int index
                 readonly property var d: sys.rings[index] || null
@@ -80,9 +85,10 @@ Item {
         anchors.fill: parent
         spacing: Tokens.widgetsGap
         Repeater {
-            model: sys.rings
+            model: sys.size === "medium" ? sys.rings.length : 0   // not the list: every new reading would build all of it again
             Column {
-                required property var modelData
+                required property int index
+                readonly property var modelData: sys.rings[index] || ({ value: 0, color: sys.look.ink, label: "", text: "", caption: "" })
                 spacing: 6
                 Ring {
                     width: Math.min(sys.height - 34, (sys.width - 90) / sys.rings.length - Tokens.widgetsGap); height: width

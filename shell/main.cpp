@@ -71,10 +71,13 @@ class LayerConfigurator : public QObject
     Q_OBJECT
     // how long a closed panel stays ready before it is taken down (OnDemand.qml, SurfaceMemory)
     Q_PROPERTY(int panelKeepMs READ panelKeepMs CONSTANT)
+    Q_PROPERTY(int panelRebuilds READ panelRebuilds CONSTANT)   // and how often, before it stays for good
     // The display that was clicked last (its bar, Dock or desktop): what that click opens opens there. "" = the main one.
     Q_PROPERTY(QString popupScreen MEMBER m_popupScreen NOTIFY popupScreenChanged)
 public:
     int panelKeepMs() const { return SurfaceMemory::rareMs(); }
+    int panelRebuilds() const { return SurfaceMemory::lettingGo; }
+    void renewSurfaces() { m_memory.renew(); }
     explicit LayerConfigurator(bool windowed, QObject *parent = nullptr)
         : QObject(parent), m_windowed(windowed)
     {
@@ -87,7 +90,10 @@ public:
                 if (!w || w->screen() != gone)
                     continue;
                 lost = lost || (w->isVisible() && !w->property("_shelfPerScreen").toBool());
-                w->hide();
+                if (KWinWatch::reconnecting())   // KWin is back and Qt's stand-in for a display goes: hiding now crashed in QWaylandWindow
+                    QMetaObject::invokeMethod(w.data(), &QWindow::hide, Qt::QueuedConnection);
+                else
+                    w->hide();
             }
             if (lost)   // once the screen is gone for good
                 QMetaObject::invokeMethod(this, &LayerConfigurator::popupLost, Qt::QueuedConnection);
@@ -509,6 +515,15 @@ public Q_SLOTS:
         return QStringLiteral("{\"arena\":%1,\"used\":%2,\"free\":%3,\"mmapped\":%4,\"windows\":%5,\"shown\":%6,\"items\":%7,\"objects\":%8}")
             .arg(m.arena).arg(m.uordblks).arg(m.fordblks).arg(m.hblkhd).arg(windows).arg(shown).arg(items).arg(objects);
     }
+    // "title items shown" per window: which panel keeps how much
+    Q_SCRIPTABLE QStringList Windows()
+    {
+        QStringList r;
+        for (QWindow *w : QGuiApplication::topLevelWindows())
+            if (auto *q = qobject_cast<QQuickWindow *>(w))
+                r << QStringLiteral("%1 %2 %3").arg(q->title()).arg(countItems(q->contentItem())).arg(q->isVisible());
+        return r;
+    }
 
 private:
     static qint64 countItems(QQuickItem *i)
@@ -581,6 +596,7 @@ int main(int argc, char *argv[])
     engine.addImageProvider(u"windowthumb"_s, new WindowThumbProvider);   // Dock minimized-window tiles
     engine.addImageProvider(u"statusitem"_s, new StatusItemIconProvider);   // other apps' menu bar extras
     auto *cfg = new LayerConfigurator(p.isSet(windowed), &app);
+    KWinWatch::whenBack([cfg] { cfg->renewSurfaces(); });
     engine.rootContext()->setContextProperty(u"LayerShell"_s, cfg);
     engine.rootContext()->setContextProperty(u"shellWindowed"_s, p.isSet(windowed));
     engine.rootContext()->setContextProperty(u"MainScreen"_s, new MainScreen(&app));

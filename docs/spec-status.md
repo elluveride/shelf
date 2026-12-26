@@ -222,7 +222,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | "Too many open files" (9 December) | done | `bluetoothctl` hung on its open input and a new one was started every 10 s; fixed the same day (747489c). tools/dev/fd-watch.py: 120 rounds in 22 minutes, 222 open files from the first to the last count | KWin's can't be counted without root |
 | User switching | missing | no "Switch User" anywhere; a second user can only log in after logging out | |
 | shelf-firstrun writes settings | dropped | only reports; the Setup Assistant asks instead | |
-| Shell idle RAM 250 MB | partial | Like the owner's desk (tools/dev/shell-perf.sh, PERF_REAL=1): a few minutes after login 365 -> 282 MB RSS, after a rest 354 -> 290 (his r355 measured live: 370 and 358) | Not yet measured live with this build. See "Shell memory" |
+| Shell idle RAM 250 MB | done in PSS (nested), RSS at rest | Like the owner's desk (tools/dev/shell-perf.sh, PERF_REAL=1): a few minutes after login 365 -> 282 MB RSS, after a rest 354 -> 290 (his r355 measured live: 370 and 358) | Not yet measured live with this build; over 250 after a day with every panel (382, PSS 263). See "Shell memory" |
 | Overlay compare tool (50% over the live surface) | done | tools/overlay (`shelf-overlay STILL`): opacity, nudge by device pixel, scale, difference with amplification and a figure, blink; takes neither pointer nor keyboard (its panel only with Keys on), stays above Shelf's panels; tst_overlay. Side by side: tools/dev/compare.py | difference mode needs KWin's screenshot permission (its installed .desktop file), else it shows live grey |
 
 ## What is left, most valuable first
@@ -312,12 +312,65 @@ What took it (heap profile, every panel open: 282 MB) and what was done:
 Speed, medians of 3 alternating runs: first opening of the 18 panels 738 -> 618 ms in total, later openings 120 -> 118;
 CPU per animation frame 1.4-2.1 ms before and after, p95 frame time 17 ms at the harness's 60 Hz.
 
-Growth: 50 rounds of all 18 panels stay level while panels are kept (212 -> 220 MB heap, partly the 50 notifications).
-**Left: a leak in Mesa** (zink on NVK, 26.3.1). A context that is destroyed while another one draws text and pictures
-too leaves 0.15-0.2 MB behind, in shader programs; Shelf destroys one when a rare panel has been closed for a minute or an
-everyday one for ten. Same amount before this work. Not from Shelf's code: tools/dev/gl-context-leak.cpp shows it with plain Qt, and with Vulkan the growth is a tenth.
-Tried without effect: ZINK_DEBUG=noshobj, noopt, nobgc, nopc and noreorder, ZINK_DESCRIPTORS=lazy, no shader caches,
-glFinish before destroying, different shader source per context.
+### 25 December: hours of use
+
+Same harness, r484 (712c0e7) -> this work after its review of 26 December; one shell at a time, medians of 4 and 2 runs, the last
+two rows one run each. The fourth row is what the owner's r484 showed live after 54 minutes (273.5 / 169.8):
+
+| State | RSS | PSS | private dirty |
+|---|---|---|---|
+| fresh, nothing opened | 236 -> 226 | 133 -> 128 | 109 -> 98 |
+| every panel opened once, all still kept | 384 -> 353 | 280 -> 237 | 252 -> 211 |
+| ten minutes later | 291 -> 279 | 186 -> 172 | 160 -> 146 |
+| apps running, six panels used | 274 -> 262 | 171 -> 156 | 147 -> 129 |
+| the same 11 min later | 252 -> 242 | 151 -> 138 | 125 -> 111 |
+
+`tools/dev/soak.sh <prefix> <out>` is a long day in half an hour: panels, windows, notifications, wallpapers, a monitor that comes
+and goes, light and dark; one round has the turnover of ten minutes. It fails if the second half still grows. RSS / PSS, MB:
+
+| After | 0 h | 2.7 h | 5.3 h | 8 h | 10.7 h | 13.3 h | 16 h |
+|---|---|---|---|---|---|---|---|
+| before | 233 / 129 | 334 / 224 | 348 / 241 | 385 / 276 | 438 / 329 | 452 / 345 | 487 / 379 |
+| now | 229 / 123 | 375 / 255 | 367 / 248 | 375 / 253 | 389 / 269 | 380 / 261 | 382 / 263 |
+
+Before, it grew by 101 MB in the second eight hours, now by 7. **Until about the eighth hour of such use it takes more than before**
+(up to 40 MB), because panels that were opened several times stay. Open files 205 -> 352, p95 frame time 17 ms in both.
+**With every panel in use all day RSS and PSS are over 250**; a desk with the everyday panels is under it.
+
+- **The growth was the leak in Mesa** (zink on NVK, 26.3.1): every context destroyed while another one draws leaves 0.15-0.2 MB,
+  and each panel that closed for good destroyed one. A hidden window costs 4 MB though (Apps, About and the widget gallery 11-12), so
+  Shelf lets a kind of window go three times and then keeps it (shell/backend/surfacememory.h). Measured instead of three: always
+  letting go +102 MB in eight hours; eight times 390 / 275 after 16 hours. [mesa-context-leak.md](mesa-context-leak.md) is the report
+  for Mesa, not sent.
+- **One set of font tables** for all faces of a file, not one per window (shell/backend/sharedfonts.cpp). Nine windows: 80 -> 48 MB heap.
+- Portal, polkit and net agent trim after a window (shelfkit/src/heap.h): the portal after six Open dialogs 143 -> 50 MB private.
+
+Taken out again in the review:
+
+- **Handing pages of zeros back** (MADV_PAGEOUT): 5-8 MB of RSS. The scan ran at the lowest priority and held the allocator's and the
+  address space's locks while it did: with every core busy, malloc or mmap on another thread waited up to 1.5 s for it.
+- **glReleaseShaderCompiler**: no difference in RSS or PSS in three runs each.
+
+Off switches, to find a culprit: SHELF_SHARED_FONTS=0, or SHELF_MEMORY_SAVERS=0 for all.
+
+**At rest** (two displays, clock with a second hand and System widget in sight): shell 0.24 -> 0.13 % of a core, KWin 0.14 -> 0.11 %.
+Wake-ups of the shell stay at 20-23 a second: the second hand every second, the widget every two, no D-Bus traffic. The System
+widget draws only when a number it shows has changed, and not at all while windows cover it (shell/backend/seenarea.h).
+
+**The session** (live r396, only read, 25 December): 625 MB PSS of 1434. Shell 146-152, Xwayland 28, Jarvis agent 24, kded6 17, portal 17, polkit
+agent 16, portal-kde 18, PowerDevil 15, Baloo 13 + 3, net agent 12, ksecretd 10, startplasma 9, activity manager 8.
+
+| Process | Why it runs | Could go |
+|---|---|---|
+| shelf-agent | Jarvis; starts with the session, D-Bus name org.shelf.Agent1 | 2 MB less without PyGObject (done). On demand: the first answer would wait for Python to start |
+| xdg-desktop-portal-shelf | file dialogs; started by D-Bus on first use | no |
+| shelf-polkit-agent, shelf-net-agent | have to be registered before somebody asks | no |
+| kded6 | status icons (StatusNotifier watcher) | no |
+| PowerDevil | screen dimming, sleep, brightness | no. Wakes 12 times a second by itself (its display_recheck thread) |
+| portal-kde | screen sharing, printing, global shortcuts | no |
+| ksecretd | saved passwords | no |
+| Baloo | file search in Spotlight and Finder | no |
+| gmenudbusmenuproxy, xembedsniproxy, kactivitymanagerd | nothing in Shelf's code names them: GTK 2/3 menus, old tray icons, Plasma's activities | 5 + 4 + 8 MB, the owner's decision; what other programs lose was not tried |
 
 **Vulkan instead of OpenGL** (`QSG_RHI_BACKEND=vulkan`, no code needed) would take another 65-75 MB off: 206 RSS in the
 second row, 190 in the third. Not switched on: every opening takes 10-15 ms longer and the first one of a panel twice as

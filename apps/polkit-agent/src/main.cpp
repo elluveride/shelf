@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 #include "agent.h"
+#include "heap.h"
 #include "providers.h"
 #include "windowshadow.h"
 
@@ -29,6 +30,7 @@ using namespace Qt::StringLiterals;
 
 int main(int argc, char *argv[])
 {
+    ShelfKit::Heap::configure();
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(u"shelf-polkit-agent"_s);
     QGuiApplication::setApplicationDisplayName(u"Shelf"_s);

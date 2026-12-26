@@ -5,6 +5,7 @@
 #include <QQmlContext>
 #include <QQuickWindow>
 
+#include "heap.h"
 #include "panelrequest.h"
 #include "providers.h"
 #include "thumbnails.h"
@@ -43,6 +44,7 @@ void QmlPanelHost::present(QObject *object, const QString &parentWindow, bool mo
         return;
     WindowParent::attach(window, parentWindow, modal);
     new ShelfWindowShadow(window);
+    ShelfKit::Heap::trimAfter(window);
     window->show();
     window->raise();
     window->requestActivate();

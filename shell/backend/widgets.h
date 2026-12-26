@@ -7,6 +7,8 @@
 #include <QTimer>
 #include <QVector>
 
+#include <array>
+
 // Desktop + Notification Center widgets (macOS 26/27 widget editing, SPEC-widgets.md). Each instance has a kind
 // (calendar, weather, clock, system), a size (small 1x1, medium 2x1, large 2x2, extra large 4x2 grid cells) and a
 // placement: the desktop grid (col, row; no overlaps) or Notification Center (order). Persisted as JSON in
@@ -180,4 +182,5 @@ private:
     MemInfo m_mem;
     qreal m_cpu = 0, m_load = 0;
     qint64 m_uptime = 0;
+    std::array<qint64, 5> m_shown{};
 };

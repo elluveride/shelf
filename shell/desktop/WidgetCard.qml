@@ -105,7 +105,7 @@ Item {
         }
         Component { id: calendar; CalendarWidget { size: card.size; look: card.look } }
         Component { id: clock; ClockWidget { size: card.size; look: card.look; live: card.ticksOutside } }
-        Component { id: system; SystemWidget { size: card.size; look: card.look } }
+        Component { id: system; SystemWidget { size: card.size; look: card.look; onDesktop: card.atRest } }
         Component { id: weather; WeatherWidget { size: card.size; look: card.look; preview: card.preview } }
         Component { id: batteries; BatteriesWidget { size: card.size; look: card.look; preview: card.preview } }
         Component { id: notes; NotesWidget { size: card.size; look: card.look; text: card.config ? card.config.text || "" : "" } }

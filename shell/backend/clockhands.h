@@ -5,6 +5,7 @@
 #include <QTimer>
 
 class QBackingStore;
+class QScreen;
 class HandsWindow;
 
 // A clock's hands on a small surface of their own (a subsurface of the desktop), painted once a second without the scene
@@ -52,6 +53,7 @@ protected:
 private:
     friend class HandsWindow;
     void update_();
+    void followScreen(QScreen *s);
     void setShown(bool shown);
     void watchArea(const QRectF &area);   // scene coordinates of the desktop surface; empty = no longer
     void watchGlobal(const QRectF &area);
@@ -64,5 +66,6 @@ private:
     HandsWindow *m_window = nullptr;
     QRectF m_area;          // what shelf-glass watches, global
     bool m_seen = true, m_listening = false;
+    QMetaObject::Connection m_screen, m_moved;
     QTimer m_again;         // while out of sight: ask again now and then, KWin or the effect may have restarted
 };

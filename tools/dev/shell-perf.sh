@@ -8,12 +8,16 @@
 #         every panel has been opened and closed once ("used"), and again once closed panels had time to go ("settled")
 #   open  time from the D-Bus call to the panel's surface being mapped in KWin: first and later openings
 #   mem   quick (3 min): fresh, after three panels ("light", like minutes after a login), after every panel ("used")
+#   states  11 min: after the start, after every panel once, after ten minutes of rest (PERF_REST_S)
 #   desk  15 min: apps running and a few panels used, then the same after 11 min of rest; with PERF_REAL=1 this is the
 #         state to compare with the smaps of the installed shell
 #   speed 3 min: opening times (first, again), and CPU time and frame times of the open and close animations
+#   first 1 min: the first opening of every panel, nothing else
+#   keepcost 12 min: what each closed panel still holds, one after the other
 #   leak  opens and closes every panel <cycles> (100) times, heap and memory every tenth of the way
 # PERF_REAL=1: the settings, widgets, wallpaper and desktop files of the developer (copies), as the live shell has them.
 # PERF_CONFIG=<dir>: shell.conf / widgets.json to start from (copied). PERF_IDLE_S: seconds of idle sampling (60).
+# PERF_CACHE=<dir>: caches (shaders, fonts, QML) that stay between runs, as on a used computer; empty ones cost memory and time.
 # PERF_SHELL_ENV="A=1 B=2": extra environment of the shell (SHELF_PANEL_KEEP_MS=50: closed panels go at once, so that
 # leak tests freeing and rebuilding them). Results: <out-dir>/result.json and the table on stdout.
 set -u
@@ -30,6 +34,7 @@ unset WAYLAND_DISPLAY DISPLAY
 [ -d "$HOME/.config/fontconfig" ] && cp -r "$HOME/.config/fontconfig" "$OUT/config/"
 . "$(dirname "$(realpath "$0")")/own-home.sh"   # HOME and XDG dirs under OUT
 printf 'XDG_DESKTOP_DIR="%s"\n' "$OUT/desktop" > "$OUT/config/user-dirs.dirs"
+if [ -n "${PERF_CACHE:-}" ]; then rm -rf "$OUT/cache"; mkdir -p "$PERF_CACHE"; ln -s "$(realpath "$PERF_CACHE")" "$OUT/cache"; fi
 if [ "${PERF_REAL:-0}" = 1 ]; then   # the developer's own desktop: settings, widgets, wallpaper, desktop files (copies)
   cp "$SHELF_REAL_HOME"/.config/shelf/{shell.conf,widgets.json,desktop-icons.json,weather.json} "$OUT/config/shelf/" 2>/dev/null
   mkdir -p "$OUT/cache/shelf" && cp "$SHELF_REAL_HOME/.cache/shelf/weather.json" "$OUT/cache/shelf/" 2>/dev/null
