@@ -28,22 +28,28 @@ function isMusic(url) {
   return !!u && u.protocol === "https:" && u.hostname === MUSIC_HOST;
 }
 
-/* Google's sign-in and consent pages, whatever the country (accounts.google.com, accounts.google.co.uk) */
+/* Only this page starts a sign-in; see staysHere */
+function startsSignIn(url) {
+  const u = parse(url);
+  return !!u && u.protocol === "https:" && u.hostname === "accounts.google.com";
+}
+
+/* Google's sign-in and consent pages. Not every country's google.xx is Google's, so those (accounts.google.co.uk) count
+ * only in the middle of a sign-in, which passes through them. */
 function isSignIn(url) {
   const u = parse(url);
   if (!u || u.protocol !== "https:") {
     return false;
   }
-  if (/^(accounts|consent|gds)\.google\.(com|[a-z]{2}|com?\.[a-z]{2})$/.test(u.hostname) ||
-      /^(accounts|consent)\.youtube\.com$/.test(u.hostname)) {
+  if (/^((accounts|consent|gds)\.google|(accounts|consent)\.youtube)\.com$/.test(u.hostname)) {
     return true;
   }
   return /^(www\.)?youtube\.com$/.test(u.hostname) &&
     /^\/(signin|signin_prompt|accounts|logout|channel_switcher|oops)(\/|$)/.test(u.pathname);
 }
 
-/* signingIn: the tab is in the middle of a sign-in. A school or work account goes on to its own server from there, so
- * then every page stays; only Google's help and policy pages go out. */
+/* signingIn: the tab was at Google's sign-in a moment ago. A school or work account goes on to its own server from there,
+ * so then every encrypted page stays, under the bar with its address; only Google's and YouTube's other pages go out. */
 function staysHere(url, signingIn) {
   const u = parse(url);
   if (!u || (u.protocol !== "https:" && u.protocol !== "http:")) {
@@ -52,7 +58,13 @@ function staysHere(url, signingIn) {
   if (isMusic(url) || isSignIn(url)) {
     return true;
   }
-  return !!signingIn && !/^(support|policies|www)\.google\./.test(u.hostname);
+  return !!signingIn && u.protocol === "https:" && !/^((support|policies|www)\.google\.|((www|m)\.)?youtube\.com$)/.test(u.hostname);
+}
+
+/* What the bar shows of a host. A long one loses its beginning: the end says whose it is
+ * (accounts.google.com.something.example is example's) */
+function shortHost(host) {
+  return host.length > 36 ? "\u2026" + host.slice(-35) : host;
 }
 /* ---- end of rules */
 
@@ -61,6 +73,10 @@ const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subpro
 
 const BROWSER_URL = "chrome://browser/content/browser.xhtml";
 const LYRICS_ID = "betterlyrics@boidu.dev";
+const COMPANION_ID = "music@shelf.invalid";
+const SIGN_IN_MINUTES = "shelf.music.sign-in-minutes";   // so long after Google's last page a school's server may take
+const MAX_ADDRESS = 8000;                                // characters handed to the default browser
+const OUTSIDE = [4, 10000];                              // at most so many addresses in so many ms
 const FLAG = "shelf-music";
 const RETRY_MS = 10000;
 const FIRST_SIZE = [1180, 760];
@@ -81,7 +97,9 @@ const log = (...a) => console.error("shelf-music:", ...a);
 const Music = {
   main: null,
   timer: 0,
-  signingIn: new WeakSet(), // <browser>s in the middle of a sign-in
+  signingIn: new WeakMap(), // <browser> in the middle of a sign-in -> when that ends
+  used: new WeakSet(),      // <browser>s that have shown a page
+  outside: [],              // when addresses were handed to the default browser
   lyricsWindow: null,
 
   start() {
@@ -93,6 +111,7 @@ const Music = {
       }
     }
     CommandLine.register();
+    onlySigned().catch(e => log("signatures", e));
   },
 
   stop() {
@@ -125,10 +144,22 @@ const Music = {
       return;
     }
     if (win.document.documentElement.hasAttribute("popup-window")) {
+      // a floating window a page draws (picture in picture) has no bar: YouTube Music's own only
+      if (win.browsingContext.isDocumentPiP && !this.isMusicsOwn(win.gBrowser.selectedBrowser)) {
+        win.close();
+      }
       return;
     }
     if (this.main && !this.main.closed) {   // there is one Music window
+      const wanted = win.arguments?.[0];    // "Open Link in New Window"
+      const url = typeof wanted === "string" ? wanted : wanted instanceof Ci.nsISupportsString ? wanted.data : "";
       win.close();
+      if (isMusic(url) && url !== HOME) {
+        this.home(url);
+      } else if (/^https?:/.test(url) && !isMusic(url)) {
+        this.openOutside(url);
+        return;
+      }
       this.show();
       return;
     }
@@ -157,6 +188,13 @@ const Music = {
     if (!music.length) {
       this.home();
     }
+    // full screen hides the bar, so only YouTube Music may use it
+    win.addEventListener("fullscreenchange", () => {
+      if (win.document.fullscreenElement && this.away()) {
+        win.document.exitFullscreen().catch(() => {});
+      }
+    }, true);
+    clearInterval(this.timer);
     this.timer = setInterval(() => this.retry(), RETRY_MS);
     this.update();
     const wanted = Services.env.get("SHELF_MUSIC_OPEN");
@@ -238,10 +276,33 @@ const Music = {
     return uri === "about:blank" ? b.userTypedValue || uri : uri;
   },
 
+  isMusicsOwn(browser) {
+    const p = browser.contentPrincipal;
+    return !!p?.isContentPrincipal && isMusic(p.spec);
+  },
+
+  /* Whether the bar has to show. An empty page counts too, except the one Music starts with: a page can open an empty
+   * one and write into it what it likes, a false sign-in for example. */
   away() {
-    const tab = this.main.gBrowser.selectedTab;
-    const url = this.address(tab);
-    return !isMusic(url) && !["", "about:blank"].includes(url);
+    const b = this.main.gBrowser.selectedBrowser;
+    const url = b.currentURI?.spec || "about:blank";
+    return url === "about:blank" ? this.used.has(b) || !!b.browsingContext?.opener : !isMusic(url);
+  },
+
+  /* Whose page it is, for the bar */
+  whose(browser) {
+    const uri = browser.currentURI;
+    if (uri.schemeIs("moz-extension")) {
+      const policy = WebExtensionPolicy.getByHostname(uri.host);
+      return policy?.id === LYRICS_ID ? "Better Lyrics" : policy?.name || "Extension";
+    }
+    let host = "";
+    try {
+      host = uri.host;
+    } catch {
+      host = browser.contentPrincipal?.isContentPrincipal ? browser.contentPrincipal.host : "";   // about:blank, blob:
+    }
+    return host ? (uri.schemeIs("http") ? "Not secure: " : "") + shortHost(host) : "Unknown page";
   },
 
   update() {
@@ -249,15 +310,7 @@ const Music = {
     const away = this.away();
     root.toggleAttribute("shelf-music-away", away);
     if (away) {
-      const uri = this.main.gBrowser.currentURI;
-      let host = "";
-      try {
-        host = uri.host;
-      } catch {}
-      if (uri.schemeIs("moz-extension")) {
-        host = "Better Lyrics";
-      }
-      this.main.document.querySelector(".shelf-music-host").textContent = host;
+      this.main.document.querySelector(".shelf-music-host").textContent = this.whose(this.main.gBrowser.selectedBrowser);
     }
   },
 
@@ -265,8 +318,9 @@ const Music = {
     const url = browser.currentURI.spec;
     if (isMusic(url)) {
       this.signingIn.delete(browser);
-    } else if (isSignIn(url)) {
-      this.signingIn.add(browser);
+    }
+    if (url !== "about:blank") {
+      this.used.add(browser);
     }
     this.update();
   },
@@ -283,17 +337,17 @@ const Music = {
     }, 0);
   },
 
-  home() {
+  home(url = HOME) {
     const { gBrowser } = this.main;
     const tabs = this.tabs();
     const player = tabs.find(t => isMusic(this.address(t))) || tabs[0];
     const options = { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() };
     if (!player) {
-      gBrowser.selectedTab = gBrowser.addTrustedTab(HOME);
+      gBrowser.selectedTab = gBrowser.addTrustedTab(url);
     } else {
       gBrowser.selectedTab = player;
-      if (!isMusic(this.address(player))) {
-        player.linkedBrowser.fixupAndLoadURIString(HOME, options);
+      if (url !== HOME || !isMusic(player.linkedBrowser.currentURI?.spec)) {
+        player.linkedBrowser.fixupAndLoadURIString(url, options);
       }
       for (const t of tabs) {
         if (t !== player) {
@@ -306,7 +360,7 @@ const Music = {
 
   retry() {   // the page failed to load (no internet): try again until it does
     const b = this.main?.closed === false && this.main.gBrowser.selectedBrowser;
-    if (b && b.documentURI?.spec.startsWith("about:neterror") && !Services.io.offline) {
+    if (b && isMusic(b.currentURI?.spec) && b.documentURI?.spec.startsWith("about:neterror") && !Services.io.offline) {
       b.reload();
     }
   },
@@ -315,20 +369,27 @@ const Music = {
 
   filter(channel) {
     const info = channel.loadInfo;
-    if (info?.externalContentPolicyType !== Ci.nsIContentPolicy.TYPE_DOCUMENT || channel.requestMethod !== "GET") {
+    if (info?.externalContentPolicyType !== Ci.nsIContentPolicy.TYPE_DOCUMENT) {
       return;
     }
     const browser = (info.targetBrowsingContext || info.browsingContext)?.top?.embedderElement;
     const win = browser?.documentGlobal;
-    if (!win || (win !== this.main && win !== this.lyricsWindow)) {
+    if (win?.location?.href !== BROWSER_URL) {
       return;
     }
     const url = channel.URI.spec;
-    if (staysHere(url, this.signingIn.has(browser))) {
-      return;
+    if (win === this.main) {   // no other window has the bar, so no web page may show in one
+      if (startsSignIn(url)) {   // here and not in moved(): a redirect passes without ever being shown
+        this.signingIn.set(browser, Date.now() + Services.prefs.getIntPref(SIGN_IN_MINUTES, 15) * 60000);
+      }
+      if (staysHere(url, this.signingIn.get(browser) > Date.now())) {
+        return;
+      }
     }
     channel.cancel(Cr.NS_BINDING_ABORTED);
-    this.openOutside(url);
+    if (channel.requestMethod === "GET") {   // what a form sends can't be handed over
+      this.openOutside(url);
+    }
     const tab = win.gBrowser.getTabForBrowser(browser);
     const fresh = !browser.currentURI || browser.currentURI.spec === "about:blank";
     if (win === this.main && fresh && tab && this.tabs().length > 1) {
@@ -337,13 +398,20 @@ const Music = {
   },
 
   async openOutside(url) {   // in the Flatpak xdg-open asks the desktop portal, which starts the default browser
+    const now = Date.now(), [most, within] = OUTSIDE;
+    this.outside = this.outside.filter(t => now - t < within);
+    if (!/^https?:/.test(url) || url.length > MAX_ADDRESS || this.outside.length >= most) {
+      log("a link was not opened: too long, or too many at once");
+      return;
+    }
+    this.outside.push(now);
     try {
       const proc = await Subprocess.call({
         command: await Subprocess.pathSearch("xdg-open"), arguments: [url], stderr: "ignore",
       });
       await proc.wait();
     } catch (e) {
-      log("can't open", url, e);
+      log("can't open a link", e.name || "");   // no addresses in the log
     }
   },
 
@@ -397,6 +465,29 @@ const Music = {
     }
   },
 };
+
+/* The profile accepts unsigned extensions, because the companion is one (docs/music.md). As soon as it runs, it is the only
+ * one: every other needs Mozilla's signature again, to be installed, to be updated and to stay switched on. */
+async function onlySigned() {
+  const { XPIExports } = ChromeUtils.importESModule("resource://gre/modules/addons/XPIExports.sys.mjs");
+  const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+  const db = XPIExports.XPIDatabase;
+  const { mustSign, isUsableAddon } = db;
+  let own = false;
+  db.mustSign = function (type) {
+    return own ? mustSign.call(this, type) : this.SIGNED_TYPES.has(type);
+  };
+  db.isUsableAddon = function (addon) {
+    own = addon.id === COMPANION_ID;
+    try {
+      return isUsableAddon.call(this, addon);
+    } finally {
+      own = false;
+    }
+  };
+  await AddonManager.getAddonsByTypes(["extension"]);   // the list is read
+  db.updateAddonAppDisabledStates();                    // one that was put into the folder meanwhile is switched off
+}
 
 /* `zen --profile P --shelf-music CMD` started a second time reaches the running Zen, which asks this handler first */
 const CommandLine = {

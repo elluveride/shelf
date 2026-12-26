@@ -11,6 +11,8 @@ user_pref("browser.aboutwelcome.enabled", false);
 user_pref("browser.shell.checkDefaultBrowser", false);
 user_pref("browser.tabs.warnOnClose", false);
 user_pref("browser.warnOnQuit", false);
+// No "Leave this page?": it would hold up quitting, logging out and shutting down.
+user_pref("dom.disable_beforeunload", true);
 user_pref("zen.welcome-screen.seen", true);
 user_pref("zen.updates.show-update-notification", false);
 user_pref("zen.watermark.enabled", false);
@@ -28,6 +30,8 @@ user_pref("extensions.formautofill.addresses.enabled", false);
 user_pref("extensions.formautofill.creditCards.enabled", false);
 user_pref("permissions.default.desktop-notification", 2);
 user_pref("permissions.default.geo", 2);
+// A page can't put files into Downloads unasked: Zen asks where to save.
+user_pref("browser.download.useDownloadDir", false);
 
 // Nothing is reported to anyone.
 user_pref("datareporting.policy.dataSubmissionEnabled", false);
@@ -73,10 +77,12 @@ user_pref("browser.sessionstore.interval", 600000);
 user_pref("network.prefetch-next", false);
 
 // Extensions in <profile>/extensions start without a question: Better Lyrics (signed by Mozilla, checked by its hash)
-// and Shelf's own companion, which is not signed. Zen keeps Better Lyrics up to date.
+// and Shelf's own companion, which is not signed. The preference counts for every extension; companion/api.js (onlySigned)
+// takes it back for all but itself, and web pages can't offer extensions at all. Zen keeps Better Lyrics up to date.
 user_pref("extensions.autoDisableScopes", 0);
 user_pref("xpinstall.signatures.required", false);
 user_pref("extensions.experiments.enabled", true);
+user_pref("xpinstall.enabled", false);
 user_pref("extensions.originControls.grantByDefault", true);
 user_pref("extensions.update.enabled", true);
 user_pref("extensions.update.autoUpdateDefault", true);
