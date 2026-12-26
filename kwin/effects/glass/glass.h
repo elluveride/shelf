@@ -385,6 +385,7 @@ private:
     };
     QHash<QString, OtherTiles> m_otherTiles;      // SetOtherTilesOpacity, per scope
     const SurfaceMotion *motionFor(const EffectWindow *w) const;
+    void tellStretch(EffectWindow *w);
 private Q_SLOTS:
     void slotInternalFrame();
 private:

@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-# the owner's main screen (kscreen-doctor -o); another one: BUDGET_MHZ=180000 BUDGET_SIZE=1920x1080
+# the owner's main screen (kscreen-doctor -o); another one: BUDGET_MHZ=180000 BUDGET_SIZE=1920x1080. BUDGET_ONLY="mc cc": only these
 MHZ = int(os.environ.get("BUDGET_MHZ", "239760"))
 SIZE = tuple(int(v) for v in os.environ.get("BUDGET_SIZE", "1920x1080").split("x"))
 FRAME = 1e6 / MHZ   # ms
@@ -187,9 +187,9 @@ def nested(out):
 
     subprocess.run(f"kscreen-doctor output.1.addCustomMode.{W}.{H}.{MHZ}.reduced; sleep 1; kscreen-doctor output.1.mode.2", shell=True, stdout=subprocess.DEVNULL)
     # idle first: nothing opened, no windows, as after a login
-    time.sleep(25)
+    time.sleep(5 if os.environ.get("BUDGET_ONLY") else 25)
     a, t0 = cpu(shell_pid), time.monotonic()
-    time.sleep(40)
+    time.sleep(2 if os.environ.get("BUDGET_ONLY") else 40)
     r["shell_cpu"] = 100 * (cpu(shell_pid) - a) / (time.monotonic() - t0)
     r["shell_mem"], r["shell_rss"] = pss(shell_pid) / 1024, rss(shell_pid) / 1024
     save()
@@ -208,6 +208,8 @@ def nested(out):
 
     def timed(name, act, rounds=7):
         """The median of the rounds counts: one round in which another program had the graphics card says nothing about Shelf."""
+        if os.environ.get("BUDGET_ONLY") and name not in os.environ["BUDGET_ONLY"].split():
+            return
         act()   # once unmeasured: shaders and textures are made on first use
         time.sleep(1.5)
         glass.ResetStats()
@@ -216,6 +218,7 @@ def nested(out):
             fr.Start()
             act()
             raw = json.loads(str(fr.Stop()))
+            r.setdefault("counts", {}).setdefault(name, []).append([o["frames"] for o in raw["outputs"]])
             f = frames(raw, first=name == "mc")   # Mission Control builds its view in the first frame and moves after it
             if f:
                 iv = max(raw["outputs"], key=lambda o: o["frames"])["intervalsMs"]
@@ -286,7 +289,24 @@ def nested(out):
         time.sleep(0.6)
     timed("cc", twice(sh.ToggleControlCenter, sh.ToggleControlCenter, 0.6))
     timed("nc", twice(sh.ToggleNotificationCenter, sh.ToggleNotificationCenter, 0.7))
-    timed("switcher", twice(sh.SwitcherNext, sh.SwitcherCancel, 0.5, 4))
+    import shutil   # Cmd+Tab shows nothing with one app only: a second one, by another name
+    other = Path(out).with_name("budgetother")
+    shutil.copy("/usr/lib/qt6/bin/qml", other)
+    two = Path(out).with_suffix(".two.qml")
+    two.write_text("import QtQuick\nimport QtQuick.Window\nWindow { visible: true; width: 300; height: 200; title: 'second' }\n")
+    second = subprocess.Popen([str(other), str(two)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(2)
+
+    def cmd_tab():   # the panel stands only while Cmd is really down; letting go commits and it fades
+        for _ in range(4):
+            p = subprocess.Popen([f"{ui.BUILD}/bin/shelf-fakeinput", "keydown", "125", "wait", "500", "keyup", "125"])
+            time.sleep(0.08)
+            sh.SwitcherNext()
+            p.wait()
+            time.sleep(0.5)
+    timed("switcher", cmd_tab)
+    second.terminate()
+    time.sleep(0.8)
     timed("stack", twice(lambda: sh.OpenStack("downloads"), sh.CloseAll, 0.6))
     timed("banner", lambda: [banner() for _ in range(2)])
     timed("zoom", twice(zoom, unzoom, 0.5))

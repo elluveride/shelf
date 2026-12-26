@@ -25,6 +25,17 @@ const blacklist = {
     "spectacle org.kde.spectacle": ["region-editor"],
 };
 
+// KWin's timeline runs long, by how much depends on the display's refresh rate: shelf-glass knows it (glass.cpp, StretchRole)
+// and leaves the factor on every window. The last one seen stands in for a window so new that it has none yet.
+let stretch = 1;
+function played(window, ms) {
+    const s = window.data(0x53480001);
+    if (s >= 1 && s < 2) {
+        stretch = s;
+    }
+    return Math.round(ms / stretch);
+}
+
 class WindowMotion {
     constructor() {
         effect.configChanged.connect(this.loadConfig.bind(this));
@@ -126,13 +137,13 @@ class WindowMotion {
                 {
                     type: Effect.Scale,
                     curve: QEasingCurve.OutBack,
-                    duration: this.openDuration,
+                    duration: played(window, this.openDuration),
                     from: this.inScale
                 },
                 {
                     type: Effect.Opacity,
                     curve: QEasingCurve.Linear,
-                    duration: this.fadeDuration,
+                    duration: played(window, this.fadeDuration),
                     from: 0
                 }
             ]
@@ -160,7 +171,7 @@ class WindowMotion {
         window.scaleOutAnimation = animate({
             window: window,
             curve: QEasingCurve.Linear,
-            duration: this.closeDuration,
+            duration: played(window, this.closeDuration),
             animations: [
                 {
                     type: Effect.Scale,
@@ -271,7 +282,7 @@ class WindowZoom {
         window.zoomMotion = { from: from, to: to, start: Date.now(), duration: duration, curve: curve };
         window.zoomAnimation = animate({
             window: window,
-            duration: duration,
+            duration: played(window, duration),
             curve: easing,
             animations: [{
                 type: Effect.Size,
@@ -289,12 +300,12 @@ class WindowZoom {
     }
 
     fade(window) {
-        if (this.fadeDuration <= 0 || (window.zoomFade && retarget(window.zoomFade, 1.0, this.fadeDuration))) {
+        if (this.fadeDuration <= 0 || (window.zoomFade && retarget(window.zoomFade, 1.0, played(window, this.fadeDuration)))) {
             return;
         }
         window.zoomFade = animate({
             window: window,
-            duration: this.fadeDuration,
+            duration: played(window, this.fadeDuration),
             curve: QEasingCurve.Linear,
             animations: [{ type: Effect.CrossFadePrevious, from: 0.0, to: 1.0 }]
         });

@@ -178,6 +178,15 @@ ShelfGlassEffect::ShelfGlassEffect()
     trackLayerSurfaces();
 
     waylandServer()->backgroundEffectManager()->addBlurCapability();
+    const auto watchRate = [this](LogicalOutput *o) {
+        connect(o, &LogicalOutput::currentModeChanged, this, [this] {
+            for (EffectWindow *w : effects->stackingOrder())
+                tellStretch(w);
+        });
+    };
+    for (LogicalOutput *o : effects->screens())
+        watchRate(o);
+    connect(effects, &EffectsHandler::screenAdded, this, watchRate);
     connect(effects, &EffectsHandler::windowAdded, this, &ShelfGlassEffect::slotWindowAdded);
     connect(effects, &EffectsHandler::windowDeleted, this, &ShelfGlassEffect::slotWindowDeleted);
     connect(effects, &EffectsHandler::viewRemoved, this, &ShelfGlassEffect::slotViewRemoved);
@@ -447,8 +456,29 @@ void ShelfGlassEffect::updateBlurRegion(EffectWindow *w)
     }
 }
 
+// KWin's TimeLine counts whole milliseconds and drops the rest of every frame (genie.h), so what a scripted effect animates runs
+// long: by 4 % at 240 Hz and 11 % at 180. (At 200 Hz the frame is 5 ms sharp: nothing is lost on a virtual output, up to 11 % with
+// a real screen's scatter; left alone.) A script cannot ask for the refresh rate; windowmotion reads the factor from this role of the window and shortens its durations by it.
+static constexpr int StretchRole = 0x53480001;   // main.js has the same number
+static double timelineStretch(uint32_t mHz)
+{
+    if (mHz == 0)
+        return 1;
+    const double frame = 1e6 / mHz, whole = std::floor(frame + 0.05);
+    return whole < 1 ? 1 : std::max(1.0, frame / whole);
+}
+
+void ShelfGlassEffect::tellStretch(EffectWindow *w)
+{
+    LogicalOutput *o = w->screen();
+    const double s = o ? timelineStretch(o->refreshRate()) : 1;
+    if (w->data(StretchRole).toDouble() != s)
+        w->setData(StretchRole, s);
+}
+
 void ShelfGlassEffect::slotWindowAdded(EffectWindow *w)
 {
+    tellStretch(w);
     if (SurfaceInterface *surf = w->surface()) {
         m_blurChangedConnections[w] = connect(surf, &SurfaceInterface::blurChanged, this, [this, w]() {
             updateBlurRegion(w);
@@ -472,6 +502,7 @@ void ShelfGlassEffect::slotWindowAdded(EffectWindow *w)
     });
     connect(w, &EffectWindow::windowFullScreenChanged, this, [this](EffectWindow *ew) { applyCornerPolicy(ew); });
     connect(w, &EffectWindow::windowFrameGeometryChanged, this, [this](EffectWindow *ew) {
+        tellStretch(ew);               // it may be on another display now
         if (!shelfScope(ew).isEmpty()) // pills track their height
             applyCornerPolicy(ew);
     });
