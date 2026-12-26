@@ -44,7 +44,7 @@ private Q_SLOTS:
         QTest::newRow("-ches") << u"churches"_s << u"church"_s << u"noun"_s;
         QTest::newRow("irregular verb") << u"went"_s << u"go"_s << u"verb"_s;
         QTest::newRow("is") << u"is"_s << u"be"_s << u"verb"_s;
-        QTest::newRow("doubled") << u"swimming"_s << u"swimming"_s << u"noun"_s;
+        QTest::newRow("irregular past") << u"swam"_s << u"swim"_s << u"verb"_s;
         QTest::newRow("doubled, by rule") << u"unplugged"_s << u"unplug"_s << u"verb"_s;
         QTest::newRow("-ing, silent e") << u"computing"_s << u"computing"_s << u"noun"_s;
         QTest::newRow("-ed") << u"computed"_s << u"compute"_s << u"verb"_s;

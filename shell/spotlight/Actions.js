@@ -16,6 +16,7 @@ var catalog = [
     { id: "desktop", name: "Show Desktop", symbol: "macwindow.on.rectangle", detail: "Desktop & Dock", words: "reveal hide windows" },
     { id: "edit-widgets", name: "Edit Widgets", symbol: "square.grid.2x2", detail: "Desktop", words: "add widget gallery" },
     { id: "lock", name: "Lock Screen", symbol: "lock.fill", detail: "System", words: "secure away" },
+    { id: "switch-user", name: "Switch User\u2026", symbol: "person.2.fill", detail: "System", words: "change account login window fast user switching" },
     { id: "sleep", name: "Sleep", symbol: "moon.stars.fill", detail: "System", words: "suspend standby" },
     { id: "restart", name: "Restart\u2026", symbol: "arrow.clockwise", detail: "System", words: "reboot" },
     { id: "shutdown", name: "Shut Down\u2026", symbol: "power", detail: "System", words: "power off turn off" },

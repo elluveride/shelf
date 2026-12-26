@@ -97,6 +97,11 @@ Item {
         asynchronous: true
         focus: false
     }
+    Connections {   // typed while Switch User had the keyboard: it belongs to the password
+        target: feedLoader.item
+        ignoreUnknownSignals: true
+        function onTyped(text) { root.reveal(); ui.type(text) }
+    }
     Timer { interval: 0; running: root.viewVisible; onTriggered: if (root.feedAllowed()) feedLoader.setSource(root.feedSource, { directory: root.feedDirectory }) }
 
     // any input focuses the pill; the screen itself keeps the account cluster visible

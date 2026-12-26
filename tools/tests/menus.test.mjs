@@ -4,6 +4,13 @@ import { readFileSync } from "node:fs";
 const read = (f) => readFileSync(new URL("../../shell/" + f, import.meta.url), "utf8");
 const M = new Function(read("menubar/Menus.js").replace(".pragma library", "") + "; return { services, appMenu, own, items, titlesFor, musicDock }")();
 
+// Switch User only where a second person can log in (UserSwitch.available)
+const apple = (switching) => M.items("apple", "Finder", "Tanner", null, "", null, switching).map((i) => i.action);
+assert.ok(!apple(false).includes("switch-user") && !apple(undefined).includes("switch-user"));
+assert.equal(apple(true).filter((a) => a !== "switch-user").length, apple(false).length);
+assert.equal(apple(true)[apple(true).indexOf("switch-user") - 1], "lock");
+assert.ok(read("menubar/MenuPopup.qml").includes('"switch-user"'));
+
 const none = [{ text: "No Services Apply", disabled: true }];
 for (const s of ["", "  \n", undefined, null]) assert.deepEqual(M.services(s), none);
 

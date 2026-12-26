@@ -2,7 +2,8 @@ import QtQuick
 import QtCore
 
 // Now Playing and notifications on the lock screen (IDEA.md 5.9). Decoration only: LockScreen.qml loads it after the
-// password UI is up, through a Loader, and unlocking works the same without it. It never takes keyboard focus.
+// password UI is up, through a Loader, and unlocking works the same without it. It never takes keyboard focus by itself: only
+// Tab leads from the password field to Switch User, and anything typed there goes back to the field.
 // shelf-shell writes the feed (shell/backend/lockfeed.h) and has already applied "Show previews": what isn't in the
 // file can't be shown here. Plain QtQuick like the rest of the lock screen; texts are PlainText and pictures are PNGs
 // the shell re-encoded.
@@ -13,6 +14,9 @@ Item {
     property var player: null
     property var notifications: []
     property bool dark: true
+    property bool switchUser: false        // a second person can log in here
+    property string switchProblem: ""
+    signal typed(string text)
     readonly property string textFamily: Qt.fontFamilies().indexOf("SF Pro Text") >= 0 ? "SF Pro Text" : "sans-serif"
     readonly property color ink: dark ? "white" : "black"
     readonly property color ink2: dark ? Qt.rgba(1, 1, 1, 0.62) : Qt.rgba(0, 0, 0, 0.55)
@@ -41,6 +45,8 @@ Item {
         player = f.player && typeof f.player === "object" ? f.player : null
         notifications = Array.isArray(f.notifications) ? f.notifications.filter((n) => n && typeof n === "object").slice(0, 6) : []
         dark = f.dark !== false
+        switchUser = f.switchUser === true
+        switchProblem = text(f.switchProblem)
     }
     Timer { interval: 1000; running: true; repeat: true; triggeredOnStart: true; onTriggered: feed.read() }
 
@@ -112,6 +118,52 @@ Item {
                 }
             }
         }
+    }
+
+    // ---- Switch User, below the password field: shelf-shell opens the login window, this screen stays locked
+    Item {
+        id: switchButton
+        objectName: "lockSwitchUser"
+        visible: feed.switchUser
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: feed.height - 28
+        width: switchLabel.implicitWidth + 24; height: 22
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: "Switch User"
+        Accessible.onPressAction: press()
+        function press() { feed.send("switchuser") }
+        Keys.onPressed: (e) => {
+            if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) press()
+            else if (e.text !== "" && e.text >= " " && e.text !== "\x7f") feed.typed(e.text)
+            else return
+            e.accepted = true
+        }
+        Rectangle {
+            anchors.fill: parent; radius: height / 2
+            color: Qt.rgba(1, 1, 1, switchPress.pressed ? 0.32 : switchHover.hovered ? 0.2 : 0)
+            border.width: switchButton.activeFocus ? 2 : 0; border.color: "white"
+        }
+        Text {
+            id: switchLabel
+            anchors.centerIn: parent
+            text: "Switch User"
+            font { family: feed.textFamily; pixelSize: 12; weight: Font.DemiBold }
+            color: Qt.rgba(1, 1, 1, 0.85)
+        }
+        HoverHandler { id: switchHover }
+        MouseArea { id: switchPress; anchors.fill: parent; onClicked: switchButton.press() }
+    }
+    Text {
+        objectName: "lockSwitchProblem"
+        visible: text !== ""
+        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 40 }
+        width: Math.min(parent.width - 40, 600)
+        horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+        text: feed.switchProblem
+        textFormat: Text.PlainText
+        font { family: feed.textFamily; pixelSize: 13; weight: Font.DemiBold }
+        color: "white"
     }
 
     // ---- Now Playing, above the account

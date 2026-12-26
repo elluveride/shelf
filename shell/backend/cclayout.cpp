@@ -47,6 +47,7 @@ const Control kControls[] = {
     {"battery", "Battery", "Battery", "battery.100", "Battery", "battery", 2, 1},
     {"screenshot", "Screenshot", "Screenshot", "camera.viewfinder", "Screen Capture", "circle", 1, 1},
     {"lockscreen", "Lock Screen", "Lock Screen", "lock.fill", "Lock Screen", "circle", 1, 1},
+    {"switchuser", "Switch User", "Switch User", "person.2.fill", "Lock Screen", "circle", 1, 1},   // offered with a second user only
     {"sleep", "Sleep", "Sleep", "bed.double.fill", "Lock Screen", "circle", 1, 1},
 };
 

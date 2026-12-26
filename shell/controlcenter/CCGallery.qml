@@ -20,10 +20,10 @@ Item {
     signal dragMoved(real px, real py)
     signal dragEnded()
     // the search field has focus when the gallery opens (ref: caret in "Search Controls")
-    onVisibleChanged: if (visible) search.forceActiveFocus(); else { query = ""; search.text = ""; category = "All Controls" }
+    onVisibleChanged: if (visible) { UserSwitch.refresh(); search.forceActiveFocus() } else { query = ""; search.text = ""; category = "All Controls" }
 
     // what this computer can't do isn't offered
-    function offered(ids) { return ids.filter((id) => id !== "battery" || SystemStatus.hasBattery || ShellState.demo) }
+    function offered(ids) { return ids.filter((id) => (id !== "battery" || SystemStatus.hasBattery || ShellState.demo) && (id !== "switchuser" || UserSwitch.available)) }
     readonly property var categories: CCLayout.categories().filter((c, i) => i === 0 || offered(CCLayout.inCategory(c.name)).length > 0)
     // [{title, ids}] for the current category / search
     readonly property var sections: {

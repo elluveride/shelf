@@ -58,6 +58,7 @@ qt_add_qml_module(shelf-shell
         backend/seenarea.h backend/seenarea.cpp
         backend/glasslink.h backend/glasslink.cpp
         backend/lockfeed.h backend/lockfeed.cpp
+        backend/userswitch.h backend/userswitch.cpp
         backend/alerts.h backend/alerts.cpp
         backend/appremover.h backend/appremover.cpp
         backend/recording.h
@@ -199,6 +200,13 @@ if(BUILD_TESTING)
     set_target_properties(tst_appremover PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_appremover PRIVATE Qt6::Test Qt6::Qml)
     add_test(NAME shell-appremover COMMAND tst_appremover)
+    # Switch User: a private system bus with mock-accounts.py (logind, SDDM) and a session bus with the test's own screen locker
+    add_executable(tst_userswitch tests/tst_userswitch.cpp backend/userswitch.h backend/userswitch.cpp)
+    target_include_directories(tst_userswitch PRIVATE backend tests)
+    set_target_properties(tst_userswitch PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_userswitch PRIVATE Qt6::Test Qt6::Qml Qt6::DBus)
+    add_test(NAME shell-userswitch COMMAND ${CMAKE_SOURCE_DIR}/tools/dev/netmock/private-system-bus.sh $<TARGET_FILE:tst_userswitch>)
+    set_tests_properties(shell-userswitch PROPERTIES ENVIRONMENT "NETMOCK_DIR=${CMAKE_SOURCE_DIR}/tools/dev/netmock" TIMEOUT 60)
     add_executable(tst_dictionary tests/tst_dictionary.cpp backend/dictionary.cpp)
     target_include_directories(tst_dictionary PRIVATE backend)
     set_target_properties(tst_dictionary PROPERTIES AUTOMOC ON)
@@ -340,7 +348,7 @@ if(BUILD_TESTING)
     if(DBUS_RUN_SESSION)
         add_test(NAME shell-nowplaying COMMAND ${DBUS_RUN_SESSION} --config-file=${CMAKE_SOURCE_DIR}/tools/dev/bare-bus.conf -- env SHELF_PRIVATE_BUS=1 $<TARGET_FILE:tst_nowplaying>)
     endif()
-    add_executable(tst_lockfeed tests/tst_lockfeed.cpp backend/lockfeed.cpp backend/notifications.cpp backend/nowplaying.cpp)
+    add_executable(tst_lockfeed tests/tst_lockfeed.cpp backend/lockfeed.cpp backend/userswitch.h backend/userswitch.cpp backend/notifications.cpp backend/nowplaying.cpp)
     target_include_directories(tst_lockfeed PRIVATE backend)
     set_target_properties(tst_lockfeed PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_lockfeed PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus Qt6::Network)

@@ -108,8 +108,9 @@ Window {
             // every app's Edit menu gets Write with Jarvis (the app's own items first)
             return top && String(top.text).replace(/&/g, "") === "Edit" ? its.concat(Menus.jarvisEditItems) : its
         }
+        if (m === "apple") UserSwitch.refresh()
         return Menus.items(m, ShellState.activeApp, ShellState.userName, m === "apple" ? recentNow() : null,
-                           WindowTracker.activeMenuKind, Media.music)
+                           WindowTracker.activeMenuKind, Media.music, UserSwitch.available)
     }
     // Apple menu > Recent Items, read when the menu opens (Settings > Menu Bar sets how many of each)
     function recentNow() {
@@ -243,7 +244,7 @@ Window {
             const a = id === "" ? AppsModel.get("org.shelf.finder") : AppsModel.windowApp(id)
             AppInfo.show(id, AppsModel.desktopFileForAppId(id), ShellState.activeApp, a.icon || id)
         }
-        else if (["lock", "sleep", "restart", "shutdown", "logout"].indexOf(it.action) >= 0) ShellState.sessionAction(it.action)
+        else if (["lock", "switch-user", "sleep", "restart", "shutdown", "logout"].indexOf(it.action) >= 0) ShellState.sessionAction(it.action)
         else console.info("menu action not wired yet:", it.action)  // session actions land with startshelf
     }
     function step(d) {

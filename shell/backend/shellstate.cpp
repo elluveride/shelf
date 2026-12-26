@@ -44,6 +44,7 @@
 #include "keysender.h"
 #include "sleepreport.h"
 #include "startup.h"
+#include "userswitch.h"
 #include "shelf_tokens.h"
 
 static bool s_demo = false;
@@ -894,6 +895,8 @@ void ShellState::sessionAction(const QString &action)
         QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(
             QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("/ScreenSaver"),
             QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("Lock")));
+    } else if (action == QLatin1String("switch-user")) {
+        UserSwitch::instance()->start();   // locks first
     } else if (action == QLatin1String("sleep")) {
         if (s_demo) {
             suspendNow();

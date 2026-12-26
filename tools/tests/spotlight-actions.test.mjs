@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 
 const load = (path, names) => new Function(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8")
   .replace(".pragma library", "") + `\nreturn { ${names} };`)();
-const A = load("../../shell/spotlight/Actions.js", "catalog, search, rank, settings, sectionStep");
+const A = load("../../shell/spotlight/Actions.js", "catalog, search, rank, settings, sectionStep, definition, definitionLines, definitionPlace");
 const P = load("../../apps/settings/qml/Panes.js", "panes, subpanes, settings, filter, split, find");
 const R = load("../../apps/settings/qml/SearchIndex.js", "rows").rows;
 const ids = (q, states, hidden) => A.search(q, states, hidden).map((a) => a.id);
@@ -26,7 +26,7 @@ assert.equal(new Set(A.catalog.map((a) => a.id)).size, A.catalog.length);
 // every action has a branch in SystemActions.qml (or is a session action) and a symbol that exists
 const runner = readFileSync(fileURLToPath(new URL("../../shell/spotlight/SystemActions.qml", import.meta.url)), "utf8");
 for (const a of A.catalog) {
-  assert.ok(runner.includes(`case "${a.id}"`) || ["lock", "sleep", "restart", "shutdown", "logout"].includes(a.id), a.id);
+  assert.ok(runner.includes(`case "${a.id}"`) || ["lock", "switch-user", "sleep", "restart", "shutdown", "logout"].includes(a.id), a.id);
   readFileSync(fileURLToPath(new URL(`../../shelfkit/symbols/${a.symbol}.svg`, import.meta.url)));
 }
 
@@ -80,4 +80,26 @@ assert.equal(A.sectionStep(rows, 4, -1), 3);
 assert.equal(A.sectionStep(rows, 3, -1), 2);
 assert.equal(A.sectionStep(rows, 0, -1), 0);
 assert.equal(A.sectionStep([], 0, 1), 0);
+// the Definition row and card
+const sense = (d, ...examples) => ({ definition: d, examples });
+const run = { word: "run", pronunciation: "r\u028cn", parts: [
+  { pos: "verb", pronunciation: "", senses: [sense("move fast", "don't run"), sense("flee"), sense("extend"), sense("direct")] },
+  { pos: "noun", pronunciation: "", senses: [sense("a score"), sense("a trip")] }] };
+assert.equal(A.definition({}), null);
+assert.equal(A.definition({ asked: false, entries: [] }), null);
+const row = A.definition({ asked: false, entries: [run] });
+assert.deepEqual([row.kind, row.name, row.full, row.detail], ["definition", "run", false, "verb \u00b7 move fast"]);
+assert.equal(A.definition({ asked: true, entries: [run] }).full, true);
+const lines = A.definitionLines([run], 5);
+assert.deepEqual(lines.map((l) => l.definition), ["move fast", "flee", "extend", "a score", "a trip"]);   // something of every part
+assert.deepEqual(lines.map((l) => l.word), ["run", "", "", "", ""]);
+assert.deepEqual(lines.map((l) => l.pos), ["verb", "", "", "noun", ""]);
+assert.deepEqual(lines.map((l) => l.number), [1, 2, 3, 1, 2]);
+assert.equal(lines[0].example, "don't run");
+const many = Array.from({ length: 9 }, () => run);
+assert.equal(A.definitionLines(many, 5).length, 5);
+assert.equal(A.definitionLines([{ word: "x", pronunciation: "", parts: [{ pos: "noun", pronunciation: "", senses: [sense("y")] }] }], 5)[0].number, 0);
+assert.equal(A.definitionPlace("report", ["Report.pdf", "report 2.txt", "my report.txt"]), 2);   // files called that first
+assert.equal(A.definitionPlace("report", ["my report.txt"]), 0);
+assert.equal(A.definitionPlace("report", []), 0);
 console.log("spotlight actions: ok");

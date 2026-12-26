@@ -9,7 +9,8 @@ QtObject {
     readonly property var states: ({
         darkmode: ShellState.dark, dnd: ShellSettings.doNotDisturbActive, mute: SystemStatus.volume <= 0,
         wifi: SystemStatus.wifiEnabled, bluetooth: SystemStatus.bluetoothOn, hidedock: ShellSettings.dockAutohide })
-    readonly property var hidden: [SystemStatus.wifiAvailable ? "" : "wifi", SystemStatus.bluetoothAvailable ? "" : "bluetooth"]
+    readonly property var hidden: [SystemStatus.wifiAvailable ? "" : "wifi", SystemStatus.bluetoothAvailable ? "" : "bluetooth",
+                                     UserSwitch.available ? "" : "switch-user"]
     function search(query) { return Actions.search(query, states, hidden) }
 
     // The caller closes its own surface first. Captures and window effects wait until that has faded out.
@@ -36,7 +37,7 @@ QtObject {
         case "forcequit": ShellState.showForceQuit(); break
         case "empty-trash": ShellState.emptyTrash(); break
         case "clear-clipboard": ClipboardHistory.clear(); break
-        default: ShellState.sessionAction(id)   // lock, sleep, restart, shutdown, logout
+        default: ShellState.sessionAction(id)   // lock, switch-user, sleep, restart, shutdown, logout
         }
     }
 }

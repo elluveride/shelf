@@ -159,6 +159,7 @@ Window {
         if (ShellState.spotlightOpen) opened()
     }
     function opened() {
+        UserSwitch.refresh()
         hoverIntent.last = null
         leavingAsk = false
         pointerFrom = null

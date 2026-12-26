@@ -14,6 +14,7 @@ Item {
     property color ink: Tokens.ccLabel
     property color ink2: Tokens.ccLabelSecondary
     enabled: !preview
+    Component.onCompleted: if (controlId === "switchuser") UserSwitch.refresh()   // somebody may have been added or deleted
     signal detailRequested(string kind)
 
     Loader {
@@ -44,6 +45,7 @@ Item {
         showdesktop: { run: () => SystemActions.run("desktop"), on: ShellState.desktopRevealed },
         tilewindows: { run: () => GlassLink.tileWindow(WindowTracker.frontWindowId(), "left-right"), off: WindowTracker.activeAppId === "" },
         lockscreen: { run: () => SystemActions.run("lock") },
+        switchuser: { run: () => SystemActions.run("switch-user"), off: !UserSwitch.available },
         sleep: { run: () => SystemActions.run("sleep") }
     })
     readonly property var action: actions[controlId] || ({})
