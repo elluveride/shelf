@@ -64,7 +64,7 @@ if "org.freedesktop.DBus.NameHasOwner" in sys.argv:   # the name is there while 
 if "org.kde.kwin.Scripting.loadScript" in sys.argv:
     with open(os.environ["FAKE_LOG"] + ".js", "w") as f: f.write(open(sys.argv[-2]).read())
     if os.environ.get("FAKE_NO_KWIN"): sys.exit(1)
-    print("(7,)")
+    print(os.environ.get("FAKE_SCRIPT_ID", "(7,)"))
 '''
 
 
@@ -185,6 +185,51 @@ class Start(Case):
         self.assertEqual(self.run_main()[0], 0)
         self.assertEqual(self.starts()[-1][-2:], ["--shelf-music", "show"])
 
+    def test_a_script_kwin_refuses_is_not_script_one(self):
+        self.run_main()
+        os.environ["FAKE_SCRIPT_ID"] = "(-1,)"
+        self.run_main()
+        self.assertFalse([c for c in self.calls("gdbus") if "/Scripting/Script1" in c])
+        self.assertEqual(self.starts()[-1][-2:], ["--shelf-music", "show"])
+
+    def test_a_linked_home_or_profile(self):
+        """Zen names itself on the bus after the real path."""
+        real = self.home / "disk/music"
+        real.mkdir(parents=True)
+        self.profile.parent.mkdir(parents=True)
+        self.profile.symlink_to(real)
+        self.assertEqual(self.run_main()[0], 0)
+        self.assertEqual(self.starts()[0][-1], str(real.resolve()))
+        self.assertEqual(self.run_main("--lyrics")[0], 0)
+
+    def test_a_link_to_nowhere_is_told(self):
+        self.profile.parent.mkdir(parents=True)
+        self.profile.symlink_to(self.home / "gone")
+        (self.home / "gone").write_text("a file")
+        self.assertEqual(self.run_main()[0], 1)
+        self.assertTrue(any("Music couldn’t open" in c for c in self.calls("gdbus")))
+
+    def test_a_full_disk(self):
+        def full(*a, **k):
+            raise OSError(28, "No space left on device")
+        with mock.patch.object(self.m, "write", full):
+            self.assertEqual(self.run_main()[0], 1)   # nothing to start with yet: said, not a silent end
+            self.assertTrue(any("No space left" in str(c) for c in self.calls("gdbus")))
+            self.assertEqual(self.starts(), [])
+        self.assertEqual(self.run_main()[0], 0)
+        self.stop_zen()
+        (self.profile / "quit").unlink()
+        with mock.patch.object(self.m, "write", full):
+            self.assertEqual(self.run_main()[0], 0)   # the files of the last start are there
+        self.assertEqual(len(self.starts()), 2)
+
+    def test_a_zen_that_hangs_without_a_window_is_told(self):
+        self.run_main()
+        os.environ["FAKE_DEAF"] = "1"
+        with mock.patch.multiple(self.m, REACH_TIMEOUT=0.2, QUIT_TIMEOUT=0.2, LINGER=0.1):
+            self.assertEqual(self.run_main()[0], 1)
+        self.assertTrue(any("Music isn’t responding" in c for c in self.calls("gdbus")))
+
     def test_two_quick_starts_make_one_app(self):
         os.environ["SHELF_MUSIC_DIR"] = str(SRC)
         (self.profile / "extensions").mkdir(parents=True)
@@ -302,6 +347,40 @@ class Lyrics(Case):
         self.run_main()
         self.assertTrue(self.xpi.exists())
 
+    def test_a_dead_network_does_not_hold_up_the_start(self):
+        def dead(req, timeout=None):
+            time.sleep(2)
+            raise urllib.error.URLError("timed out")
+        opened = []
+        real = self.m.Zen.command
+        def command(zen, *a, **k):
+            opened.append(time.monotonic())
+            return real(zen, *a, **k)
+        self.profile.mkdir(parents=True)
+        (self.profile / "zen.log").touch()   # not the first start
+        with mock.patch.object(self.m, "LYRICS_WAIT_AGAIN", 0.2), mock.patch.object(self.m.Zen, "command", command):
+            t = time.monotonic()
+            self.assertEqual(self.run_main(net=dead)[0], 0)
+        self.assertLess(opened[0] - t, 1.5)
+
+    def test_a_slow_download_is_there_for_the_next_start(self):
+        def slow(req, timeout=None):
+            time.sleep(0.4)
+            return self.net(req, timeout)
+        with mock.patch.object(self.m, "LYRICS_WAIT", 0.1):
+            self.run_main(net=slow)
+        self.assertEqual(self.xpi.read_bytes(), self.net.xpi)
+
+    def test_a_download_that_trickles_ends(self):
+        class Trickle(io.BytesIO):
+            def read1(self, n=-1):
+                time.sleep(0.05)
+                return b"x"
+        with mock.patch.object(self.m.urllib.request, "urlopen", lambda *a, **k: Trickle()):
+            t = time.monotonic()
+            self.assertRaises(OSError, self.m.fetch, "https://addons.mozilla.org/", 10 ** 6, time.monotonic() + 0.3)
+            self.assertLess(time.monotonic() - t, 2)
+
     def test_refuses_what_it_cannot_trust(self):
         for name, net in {"wrong hash": FakeAddons(hash="sha256:" + "0" * 64), "no hash": FakeAddons(hash=""),
                           "weak hash": FakeAddons(hash="md5:abc"), "other host": FakeAddons(url="https://example.com/x.xpi"),
@@ -376,6 +455,25 @@ class Profile(Case):
         self.assertIn("#his { color: red; }", css)
         self.assertEqual(css.count("@import"), 1)
 
+    def test_his_linked_files_stay_links(self):
+        dotfile = self.home / "dotfiles/userChrome.css"
+        dotfile.parent.mkdir()
+        dotfile.write_text("#his {}\n")
+        (self.profile / "chrome").mkdir(parents=True)
+        (self.profile / "chrome/userChrome.css").symlink_to(dotfile)
+        self.prepare()
+        self.assertTrue((self.profile / "chrome/userChrome.css").is_symlink())
+        self.assertIn("#his {}", dotfile.read_text())
+        self.assertIn("@import", dotfile.read_text())
+
+    def test_a_write_that_fails_leaves_nothing(self):
+        f = self.home / "x/f"
+        f.parent.mkdir()
+        f.write_bytes(b"old")
+        with mock.patch.object(self.m.os, "replace", side_effect=OSError(28, "full")):
+            self.assertRaises(OSError, self.m.write, f, b"new")
+        self.assertEqual([(p.name, p.read_bytes()) for p in f.parent.iterdir()], [("f", b"old")])
+
     def test_a_block_without_an_end_loses_nothing(self):
         text = f'{self.m.BEGIN}\nuser_pref("a", 1);\nuser_pref("his.own", 1);\n'
         self.assertIn('user_pref("his.own", 1);', self.m.with_block(text, "x"))
@@ -442,6 +540,16 @@ class Preferences(unittest.TestCase):
         self.assertIs(self.p["extensions.originControls.grantByDefault"], True)
         self.assertIs(self.p["extensions.update.autoUpdateDefault"], True)
 
+    def test_only_the_companion_goes_without_a_signature(self):
+        self.assertIs(self.p["xpinstall.enabled"], False)            # no website can offer an extension
+        self.assertIn("onlySigned()", (SRC / "companion/api.js").read_text(encoding="utf-8"))
+        for key in self.p:                                           # Zen's own protection stays as it is
+            self.assertNotRegex(key, r"blocklist|safebrowsing|remote_settings|services\.settings|security\.|extensions\.update\.url|whitelist")
+
+    def test_nothing_holds_up_quitting_or_lands_in_downloads(self):
+        self.assertIs(self.p["dom.disable_beforeunload"], True)
+        self.assertIs(self.p["browser.download.useDownloadDir"], False)
+
     def test_no_test_settings(self):
         text = "".join(f.read_text(encoding="utf-8") for f in [SRC / "user.js", TOOLS / "shelf-music"])
         for word in ("marionette", "volume_scale", "REMOTE_ALLOW_SYSTEM_ACCESS", "remote-debugging"):
@@ -453,15 +561,17 @@ class Links(unittest.TestCase):
     """Which pages stay in the Music window; the rest opens in the default browser."""
 
     def ask(self, *cases):
+        return self.run_rules("JSON.parse(process.argv[1]).map(a => staysHere(...a))", json.dumps(cases))
+
+    def run_rules(self, code, arg="0"):
         src = (SRC / "companion/api.js").read_text(encoding="utf-8")
         rules = re.search(r"/\* ---- rules.*?\*/\n(.*?)/\* ---- end of rules \*/", src, re.S).group(1)
-        out = subprocess.run(["node", "-e", rules + "\nprint = JSON.parse(process.argv[1]).map(a => staysHere(...a));"
-                              "console.log(JSON.stringify(print))", json.dumps(cases)], capture_output=True, text=True, check=True)
+        out = subprocess.run(["node", "-e", f"{rules}\nconsole.log(JSON.stringify({code}))", arg], capture_output=True, text=True, check=True)
         return json.loads(out.stdout)
 
     def test_stays(self):
         urls = ["https://music.youtube.com/", "https://music.youtube.com/watch?v=x", "https://accounts.google.com/ServiceLogin?a=b",
-                "https://accounts.google.co.uk/x", "https://accounts.google.de/x", "https://accounts.youtube.com/accounts/SetSID",
+                "https://consent.google.com/x", "https://gds.google.com/x", "https://accounts.youtube.com/accounts/SetSID",
                 "https://consent.youtube.com/m?continue=x", "https://www.youtube.com/signin?next=x", "about:blank",
                 "moz-extension://abc/options/index.html"]
         self.assertEqual(dict(zip(urls, self.ask(*[[u, False] for u in urls]))), {u: True for u in urls})
@@ -469,12 +579,19 @@ class Links(unittest.TestCase):
     def test_goes_out(self):
         urls = ["https://example.com/", "https://www.youtube.com/watch?v=x", "https://www.youtube.com/signinfoo", "https://www.google.com/",
                 "http://music.youtube.com/", "https://music.youtube.com.example.com/", "https://accounts.google.com.example.com/",
-                "https://accounts.google.example/", "https://example.com/?u=https://music.youtube.com/"]
+                "https://accounts.google.example/", "https://accounts.google.nf/x", "https://accounts.google.co.uk/x",
+                "https://accounts.google.com@example.com/", "https://accounts-google.com/", "https://example.com/?u=https://music.youtube.com/"]
         self.assertEqual(dict(zip(urls, self.ask(*[[u, False] for u in urls]))), {u: False for u in urls})
 
     def test_a_school_account_signs_in_on_its_own_server(self):
         self.assertEqual(self.ask(["https://login.school.example/saml", True], ["https://login.school.example/saml", False],
                                   ["https://support.google.com/accounts", True]), [True, False, False])
+        self.assertEqual(self.ask(["https://accounts.google.co.uk/accounts/SetSID", True], ["http://login.school.example/saml", True],
+                                  ["https://www.youtube.com/watch?v=x", True], ["https://www.youtube.com/signin?next=x", True]), [True, False, False, True])
+
+    def test_the_bar_shows_whose_page_it_is(self):
+        self.assertEqual(self.run_rules("[shortHost('accounts.google.com'), shortHost('accounts.google.com.' + 'a'.repeat(200) + '.evil.example')]"),
+                         ["accounts.google.com", "\u2026" + "a" * 22 + ".evil.example"])
 
 
 class Packaged(unittest.TestCase):

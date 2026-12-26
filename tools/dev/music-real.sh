@@ -3,6 +3,7 @@
 # song on YouTube Music, steered from the shell. Needs the network. Throwaway profile, deleted afterwards; no real sound device
 # (quiet-sound.sh). The developer's Zen, its profiles and windows are never touched.
 #   UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<dir> tools/dev/music-real.sh <out> [dark|light]
+# MUSIC_SCRIPT=music-logout.py: another script of this folder with the same app.
 set -u
 here=$(cd "$(dirname "$(realpath "$0")")" && pwd)
 out=$(realpath -m "$1") mode=${2:-dark}
@@ -22,6 +23,6 @@ RUN
 printf '#!/bin/bash\nexport PATH="%s/bin:%s/bin:$PATH"\nexec "$@"\n' "$MUSIC_TEST" "$UIDRIVE_BUILD" > "$MUSIC_TEST/wrap"
 chmod +x "$MUSIC_TEST/bin/shelf-music" "$MUSIC_TEST/wrap"
 SHOT_WIDGETS="$(python3 "$here/music-shell.py" --widgets)" SHOT_SHELLCONF="$(python3 "$here/music-shell.py" --conf)" SHELL_WRAP="$MUSIC_TEST/wrap" \
-  SHOT_APP_CMD="export PATH=$MUSIC_TEST/bin:\$PATH; . $here/quiet-sound.sh; python3 $here/music-real.py $mode; kill \$QUIET_SOUND_PIDS" \
+  SHOT_APP_CMD="export PATH=$MUSIC_TEST/bin:\$PATH; . $here/quiet-sound.sh; python3 $here/${MUSIC_SCRIPT:-music-real.py} $mode; kill \$QUIET_SOUND_PIDS" \
   SHOT_APP_WAIT=${SHOT_APP_WAIT:-230} SHOT_APP_EXITS=1 bash "$here/kwin-shot.sh" "$UIDRIVE_BUILD" "$out" "$mode-run-real"
 grep -E "^(ok|FAIL|RESULT|info)|Traceback|Error" "$out/run-$mode-run-real.log"

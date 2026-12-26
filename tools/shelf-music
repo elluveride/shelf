@@ -27,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 import zipfile
@@ -40,7 +41,10 @@ COMPANION_ID = "music@shelf.invalid"
 ADDON_API = "https://addons.mozilla.org/api/v5/addons/addon/better-lyrics/"
 ADDON_HOST = "https://addons.mozilla.org/"
 MAX_XPI = 40 * 1024 * 1024
-NET_TIMEOUT = 8          # seconds without an answer; Music opens without lyrics then
+NET_TIMEOUT = 8          # seconds without an answer
+NET_TOTAL = 60           # the whole download of Better Lyrics; a connection that trickles would never end
+LYRICS_WAIT = 4          # so long the very first start waits for it; after that Music opens and it is there the next time
+LYRICS_WAIT_AGAIN = 1    # ... and a later start, when it didn't work before
 START_TIMEOUT = 25
 QUIT_TIMEOUT = 15
 REACH_TIMEOUT = 6
@@ -89,13 +93,14 @@ class Zen:
 def find_zen() -> Zen | None:
     home = Path.home()
     override = os.environ.get("SHELF_MUSIC_PROFILE")   # tests
+    # .resolve(): Zen's name on D-Bus is made from the real path, links followed
     if shutil.which("flatpak") and subprocess.run(["flatpak", "info", ZEN], stdout=subprocess.DEVNULL,
-                                                  stderr=subprocess.DEVNULL).returncode == 0:
-        return Zen(Path(override or home / ".var/app" / ZEN / "shelf-music"))
+                                                  stderr=subprocess.DEVNULL, timeout=START_TIMEOUT).returncode == 0:
+        return Zen(Path(override or home / ".var/app" / ZEN / "shelf-music").resolve())
     for name in ("zen-browser", "zen"):
         if exe := shutil.which(name):
             data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
-            return Zen(Path(override or data / "shelf/music"), exe)
+            return Zen(Path(override or data / "shelf/music").resolve(), exe)
     return None
 
 
@@ -117,10 +122,14 @@ def write(path: Path, data: bytes) -> bool:
     """Replace a file as a whole, only if it changes."""
     if path.is_file() and path.read_bytes() == data:
         return False
+    path = path.resolve()   # a link of his (dotfiles) stays one
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".shelf-tmp")
-    tmp.write_bytes(data)
-    os.replace(tmp, path)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.shelf-tmp")
+    try:
+        tmp.write_bytes(data)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)   # a full disk
     return True
 
 
@@ -183,13 +192,17 @@ def prepare(profile: Path, src: Path) -> None:
 
 # ---------------------------------------------------------------------------------------------- Better Lyrics
 
-def fetch(url: str, limit: int) -> bytes:
+def fetch(url: str, limit: int, end: float) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "shelf-music"})
+    data = bytearray()
     with urllib.request.urlopen(req, timeout=NET_TIMEOUT) as r:
-        data = r.read(limit + 1)
-    if len(data) > limit:
-        raise ValueError(f"{url} is too large")
-    return data
+        while part := r.read1(65536):
+            data += part
+            if len(data) > limit:
+                raise ValueError(f"{url} is too large")
+            if time.monotonic() > end:
+                raise TimeoutError("the connection is too slow")
+    return bytes(data)
 
 
 def first_theme(profile: Path, src: Path) -> None:
@@ -219,8 +232,9 @@ def install_lyrics(profile: Path) -> bool:
     state = read_state(profile)
     if state.get("betterLyrics") or target.exists():
         return True
+    end = time.monotonic() + NET_TOTAL
     try:
-        info = json.loads(fetch(ADDON_API, 4 * 1024 * 1024))
+        info = json.loads(fetch(ADDON_API, 4 * 1024 * 1024, end))
         if info.get("guid") != LYRICS_ID:
             raise ValueError("addons.mozilla.org answered with another add-on")
         version = info["current_version"]
@@ -229,7 +243,7 @@ def install_lyrics(profile: Path) -> bool:
             raise ValueError(f"unexpected download address {url}")
         if not re.fullmatch(r"sha256:[0-9a-f]{64}", want):
             raise ValueError("no usable checksum")
-        data = fetch(url, MAX_XPI)
+        data = fetch(url, MAX_XPI, end)
         if "sha256:" + hashlib.sha256(data).hexdigest() != want:
             raise ValueError("the download doesn't match its checksum")
         write(target, data)
@@ -272,10 +286,10 @@ def windows(action: str) -> bool:
         f.write(WINDOWS_JS % (json.dumps([FLATPAK_APP_ID, APP_ID]), action))
         f.flush()
         try:
-            found = re.search(r"\d+", kwin("/Scripting", "org.kde.kwin.Scripting.loadScript", f.name, name))
-            if not found:
+            found = re.search(r"\((\d+)", kwin("/Scripting", "org.kde.kwin.Scripting.loadScript", f.name, name))
+            if not found:   # "(-1,)": refused
                 return False
-            kwin(f"/Scripting/Script{found.group()}", "org.kde.kwin.Script.run")
+            kwin(f"/Scripting/Script{found[1]}", "org.kde.kwin.Script.run")
             kwin("/Scripting", "org.kde.kwin.Scripting.unloadScript", name)
             return True
         except (OSError, subprocess.SubprocessError) as e:
@@ -318,15 +332,26 @@ def send(zen: Zen, command: str) -> int:
         return 1
 
 
-def start(zen: Zen, command: str) -> int:
+def start(zen: Zen, command: str, lyrics: threading.Thread) -> int:
     src = source_dir()
+    first = not (zen.profile / "zen.log").exists()
     first_theme(zen.profile, src)
-    prepare(zen.profile, src)
-    install_lyrics(zen.profile)
+    try:
+        prepare(zen.profile, src)
+    except OSError:
+        if not (zen.profile / "extensions" / f"{COMPANION_ID}.xpi").is_file():
+            raise
+        log("its files couldn't be brought up to date; starting with those of the last time")
+    lyrics.start()
+    lyrics.join(LYRICS_WAIT if first else LYRICS_WAIT_AGAIN)
     # Just quit: Zen gives up the profile before its name on D-Bus, and a new one that finds the name taken can't be reached
     wait_for(lambda: not reachable(zen.profile), QUIT_TIMEOUT)
     env = {"SHELF_MUSIC_OPEN": command} if command != "show" else {}
-    with open(zen.profile / "zen.log", "wb") as out:
+    try:
+        out = open(zen.profile / "zen.log", "wb")
+    except OSError:
+        out = open(os.devnull, "wb")
+    with out:
         proc = subprocess.Popen(zen.command(env=env), env={**os.environ, **env, "MOZ_DESKTOP_FILE_NAME": APP_ID}, stdin=subprocess.DEVNULL, stdout=out,
                                 stderr=out, start_new_session=True, cwd=Path.home())
     wait_for(lambda: running(zen.profile) or proc.poll() is not None, START_TIMEOUT)
@@ -337,6 +362,14 @@ def start(zen: Zen, command: str) -> int:
 
 
 def main(argv: list[str]) -> int:
+    try:
+        return run(argv)
+    except (OSError, subprocess.SubprocessError) as e:   # a full disk, a profile that can't be used: never end without a word
+        notify("Music couldn’t open", str(e))
+        return 1
+
+
+def run(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="shelf-music", description="Shelf's Music app: YouTube Music in its own window.")
     group = ap.add_mutually_exclusive_group()
     for name, text in (("lyrics", "open Better Lyrics' settings and theme editor"), ("home", "go back to YouTube Music"),
@@ -358,16 +391,26 @@ def main(argv: list[str]) -> int:
         return 0 if wait_for(lambda: not running(zen.profile), QUIT_TIMEOUT) else 1
 
     zen.profile.mkdir(parents=True, exist_ok=True, mode=0o700)
+    lyrics = threading.Thread(target=install_lyrics, args=(zen.profile,), daemon=True)
     for _ in range(3):
+        rc = None
         with open(zen.profile / ".shelf-music.lock", "w") as lock:   # two quick clicks: the second finds Music running
             fcntl.flock(lock, fcntl.LOCK_EX)
             if not running(zen.profile):
-                return start(zen, command)
+                rc = start(zen, command, lyrics)
+        if rc is not None:
+            lyrics.join(NET_TOTAL)   # still loading: goes on beside Music, for the next start
+            return rc
         if command != "show":
             break
         rc = 0 if windows(RAISE) else send(zen, "show")
-        if not wait_for(lambda: not running(zen.profile), LINGER):   # it was just quitting: open it anew
-            return rc
+        if wait_for(lambda: not running(zen.profile), LINGER):   # it was just quitting: open it anew
+            continue
+        if rc == 0 and wait_for(lambda: reachable(zen.profile), REACH_TIMEOUT):
+            return 0
+        if not wait_for(lambda: not running(zen.profile), QUIT_TIMEOUT):   # no window and no answer: slow to quit, or hung
+            notify("Music isn’t responding", "Log out and in again if it stays like this.")
+            return 1
     rc = send(zen, command)
     if rc:
         notify("Music isn’t responding", "Quit Music and open it again.")
