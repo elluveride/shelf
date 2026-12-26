@@ -195,6 +195,7 @@ private Q_SLOTS:
         QVERIFY(!NowPlaying::isMusicRemote(u"org.mozilla.zen"_s));
         QVERIFY(!NowPlaying::isMusicRemote(u"org.mpris.MediaPlayer2.x"_s));
         QVERIFY(NowPlaying::isMusicProfile(u"/a/shelf-music/"_s));
+        QVERIFY(NowPlaying::isMusicProfile(u"/home/x/.local/share/shelf/music"_s));
         QVERIFY(!NowPlaying::isMusicProfile(u"/a/not-shelf-music"_s));
     }
 

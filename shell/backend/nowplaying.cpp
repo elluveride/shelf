@@ -172,7 +172,8 @@ void NowPlaying::addPlayer(const QString &service, const QString &owner)
 
 bool NowPlaying::isMusicProfile(const QString &path)
 {
-    return QDir::cleanPath(path).endsWith(u"/shelf-music");
+    const QString p = QDir::cleanPath(path);   // Flatpak: ~/.var/app/app.zen_browser.zen/shelf-music, else ~/.local/share/shelf/music
+    return p.endsWith(u"/shelf-music") || p.endsWith(u"/shelf/music");
 }
 
 bool NowPlaying::isMusicRemote(const QString &busName)

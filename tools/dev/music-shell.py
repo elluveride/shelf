@@ -13,7 +13,8 @@ import sys
 import time
 
 WIDGETS = [{"kind": "nowplaying", "size": "small", "place": "desktop", "col": 0, "row": 0},
-           {"kind": "nowplaying", "size": "medium", "place": "desktop", "col": 0, "row": 1}]
+           {"kind": "nowplaying", "size": "medium", "place": "desktop", "col": 0, "row": 1},
+           {"kind": "nowplaying", "size": "medium", "place": "nc", "order": 0}]
 if "--widgets" in sys.argv:
     print(json.dumps({"version": 1, "widgets": WIDGETS}))
     sys.exit()
@@ -29,6 +30,7 @@ MODE = sys.argv[1] if len(sys.argv) > 1 else "dark"
 RUN = os.environ["XDG_RUNTIME_DIR"]
 CALLS = RUN + "/music-calls"
 W, H = json.loads(ui.kwin_js("const g = workspace.activeScreen.geometry; print(JSON.stringify([g.width, g.height]))"))
+APP = "app.zen_browser.zen.org.shelf.music"
 KEYS = {"playpause": 164, "next": 163, "previous": 165, "stop": 166}
 CC_X, CC_Y = W - 14.5 - 4 * 64 - 3 * 12, 28 + 15
 NP = (CC_X + 2 * 76, CC_Y)
@@ -119,7 +121,7 @@ ui.hold_pointer()
 idle = shot("0-nothing-plays")
 x, y = widget(0)
 ui.click(x + 30, y + 30, 3)
-ui.check("nothing plays: a click on the widget opens Music", app_calls()[:1] == ["start "] and front() == "org.shelf.music", (app_calls(), front()))
+ui.check("nothing plays: a click on the widget opens Music", app_calls()[:1] == ["start "] and front() == APP, (app_calls(), front()))
 subprocess.Popen([f"{ui.BUILD}/bin/shelf-calculator"], start_new_session=True)
 ui.window("org.shelf.calculator", 20)
 time.sleep(1)
@@ -147,12 +149,12 @@ did("music", "medium widget: play again", lambda: ui.click(bx + step, by), ["Pla
 elsewhere()
 n = len(app_calls())
 ui.click(mx + 60, my + 60, 1.2)
-ui.check("a click on the artwork brings Music forward, without a second start", front() == "org.shelf.music" and not [c for c in app_calls()[n:] if c.startswith("start")], front())
+ui.check("a click on the artwork brings Music forward, without a second start", front() == APP and not [c for c in app_calls()[n:] if c.startswith("start")], front())
 tell("music", "prop CanGoNext false")
 n = len(app_calls())
 elsewhere()
 did("music", "an advertisement: next is dimmed and does nothing", lambda: ui.click(bx + 2 * step, by), [])
-ui.check("... and doesn't open the app either", front() != "org.shelf.music", front())
+ui.check("... and doesn't open the app either", front() != APP, front())
 shot("3-widgets-ad")
 tell("music", "prop CanGoNext true")
 for i, name in ((2, "4-widgets-long"), (3, "5-widgets-rtl-no-art")):
@@ -164,7 +166,7 @@ for i, name in ((2, "4-widgets-long"), (3, "5-widgets-rtl-no-art")):
 tell("music", "track 0")
 
 # ---- media keys, with an app in front that would take them
-ui.kwin_js('for (const w of workspace.windowList()) if (w.resourceClass === "org.shelf.music") workspace.activeWindow = w')
+ui.kwin_js('for (const w of workspace.windowList()) if (w.resourceClass.endsWith("org.shelf.music")) workspace.activeWindow = w')
 time.sleep(0.5)
 n = len(app_calls())
 for key, want in (("playpause", "PlayPause"), ("playpause", "PlayPause"), ("next", "Next"), ("previous", "Previous"), ("stop", "Pause")):
@@ -182,7 +184,7 @@ did("music", "Control Center: play", lambda: ui.click(NP[0] + 71, NP[1] + 110.5)
 elsewhere()
 cc(True)
 ui.click(NP[0] + 34, NP[1] + 33, 1.2)
-ui.check("Control Center: the artwork opens Music", front() == "org.shelf.music", front())
+ui.check("Control Center: the artwork opens Music", front() == APP, front())
 cc(True)
 ui.click(NP[0] + 100, NP[1] + 40, 1.5)      # beside the artwork: opened up
 shot("7-cc-expanded")
@@ -199,6 +201,20 @@ did("music", "opened up: play/pause", lambda: ui.click(CC_X + 146, row), ["PlayP
 did("music", "opened up: play", lambda: ui.click(CC_X + 146, row), ["PlayPause"])
 cc(False)
 
+# ---- the widget in Notification Center
+elsewhere()
+ui.shell("ToggleNotificationCenter")
+time.sleep(1.2)
+nc = shot("8b-nc")
+im = Image.open(nc).convert("RGB")
+# its artwork is the only red thing on the right
+ys = [yy for yy in range(60, H - 100, 4) if im.getpixel((W - 17 - 344 + 16 + 6, yy))[0] > im.getpixel((W - 17 - 344 + 16 + 6, yy))[2] + 60]
+ui.check("Notification Center shows the widget", bool(ys), ys[:2])
+if ys:
+    ui.click(W - 17 - 344 + 60, ys[len(ys) // 2], 1.5)
+    ui.check("... and a click on it opens Music", front() == APP, front())
+ui.shell("CloseAll")
+
 # ---- an ordinary Zen beside it
 player("web", "firefox.instance_1_15", ".zen/ab.Default", "--status", "Paused", "--track", "Cat Video|Channel|")
 did("music", "a paused browser tab: the keys stay with Music", lambda: ui.key(KEYS["next"]), ["Next"], "web")
@@ -209,7 +225,7 @@ did("web", "... also after Music's next song", lambda: ui.key(KEYS["previous"]),
 shot("9-video-shown")
 
 # ---- Music's menus steer Music
-ui.kwin_js('for (const w of workspace.windowList()) if (w.resourceClass === "org.shelf.music") workspace.activeWindow = w')
+ui.kwin_js('for (const w of workspace.windowList()) if (w.resourceClass.endsWith("org.shelf.music")) workspace.activeWindow = w')
 time.sleep(0.8)
 ui.shell("OpenMenuAt", 1)
 time.sleep(0.6)
@@ -229,6 +245,12 @@ shot("12-dock-menu")
 ui.key(ui.DOWN, 0.2)
 did("music", "Dock menu > Play", lambda: ui.key(ui.RETURN, 0.8), ["PlayPause"], "web")
 tell("web", "status Paused")
+n = len(app_calls())
+ui.shell("OpenMenuAt", 1)
+time.sleep(0.5)
+ui.key(103, 0.2)
+ui.key(ui.RETURN, 1)
+ui.check("Quit Music closes its window", "close" in app_calls()[n:], app_calls()[n:])
 
 # ---- a player that hangs, dies
 players["music"].send_signal(19)

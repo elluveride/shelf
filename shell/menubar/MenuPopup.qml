@@ -194,6 +194,7 @@ Window {
         else if (it.action.startsWith("widget-remove:")) WidgetsModel.requestRemove(parseInt(arg))
         else if (it.action.startsWith("widgets-edit:")) WidgetsModel.openEditor(arg)
         else if (it.action.startsWith("music:")) Media.musicCommand(arg)
+        else if (it.action === "music-quit") WindowTracker.closeApp(WindowTracker.activeAppId)
         else if (it.action === "music-lyrics") AppsModel.launch("org.shelf.music", ["--lyrics"])
         else if (it.action.startsWith("launch:")) { AppsModel.launch(arg); ShellState.appsOpen = false }
         else if (it.action.startsWith("settings:")) AppsModel.launch("org.shelf.settings", ["--pane", arg])

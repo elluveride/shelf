@@ -55,6 +55,7 @@ assert.deepEqual(M.titlesFor("Music", ""), ["File", "Edit", "View", "Window", "H
 const wired = (i) => popup.includes(`"${i.action}"`) || popup.includes(`startsWith("${i.action.split(":")[0]}:")`);
 const app = M.items("app", "Music", "", null, "music").filter((i) => !i.separator);
 assert.deepEqual(app.map((i) => i.text), ["About Music", "Lyrics and Themes\u2026", "Services", "Hide Music", "Hide Others", "Show All", "Quit Music"]);
+assert.equal(app.find((i) => i.text === "Quit Music").action, "music-quit");
 const playing = { available: true, title: "Song", artist: "Ann", album: "LP", playing: true, canPlayPause: true, canNext: true, canPrevious: false };
 const controls = (m) => M.items("Controls", "Music", "", null, "music", m).filter((i) => !i.separator).map((i) => [i.text, !i.disabled]);
 assert.deepEqual(controls(playing), [["Pause", true], ["Next", true], ["Previous", false]]);

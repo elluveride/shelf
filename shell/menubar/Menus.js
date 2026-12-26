@@ -272,7 +272,8 @@ var own = {
 // without a Settings window of their own (Terminal and TextEdit have one)
 const shelfApps = Object.keys(own).concat(["Preview", "Archive Utility", "Screenshot", "Quick Look", "Setup Assistant"])
 
-// The Music app (YouTube Music in Zen, app id org.shelf.music) exports no menus either. `music` = Media.music: the app's own
+// The Music app (YouTube Music in Zen, app id org.shelf.music) exports no menus either. Its windows are
+// "app.zen_browser.zen.org.shelf.music" when Zen is the Flatpak, so WindowTracker's ids differ from the desktop file's. `music` = Media.music: the app's own
 // player, also while another one is shown. There is none before the first song.
 const musicApp = "org.shelf.music"
 function musicControls(music) {
@@ -294,8 +295,8 @@ function musicMenus(music) {
     return { "Controls": musicControls(music), "Window": windowMenu }
 }
 function musicAppMenu() {
-    return appMenu("Music").map((i) => i.text === "Settings\u2026" ? { text: "Lyrics and Themes\u2026", action: "music-lyrics", icon: "gearshape" }
-                                     : i.action === "quit" ? Object.assign({}, i, { action: "quit-app:" + musicApp }) : i)
+    return appMenu("Music").map((i) => i.text === "Settings\u2026" ? { text: "Lyrics and Themes\u2026", shortcut: "⌘,", action: "music-lyrics", icon: "gearshape" }
+                                     : i.action === "quit" ? Object.assign({}, i, { action: "music-quit" }   /* its lyrics window too */) : i)
 }
 
 // kind: WindowTracker.activeMenuKind ("" = generic)
