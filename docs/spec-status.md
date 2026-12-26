@@ -217,7 +217,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | "Too many open files" (9 December) | done | `bluetoothctl` hung on its open input and a new one was started every 10 s; fixed the same day (747489c). tools/dev/fd-watch.py: 120 rounds in 22 minutes, 222 open files from the first to the last count | KWin's can't be counted without root |
 | User switching | missing | no "Switch User" anywhere; a second user can only log in after logging out | |
 | shelf-firstrun writes settings | dropped | only reports; the Setup Assistant asks instead | |
-| Shell idle RAM 250 MB | done in PSS (nested), RSS at rest | Like the owner's desk (tools/dev/shell-perf.sh, PERF_REAL=1): a few minutes after login 365 -> 282 MB RSS, after a rest 354 -> 290 (his r355 measured live: 370 and 358) | Not yet measured live with this build; over 250 RSS after a day with every panel (366, PSS 250). See "Shell memory" |
+| Shell idle RAM 250 MB | done in PSS (nested), RSS at rest | Like the owner's desk (tools/dev/shell-perf.sh, PERF_REAL=1): a few minutes after login 365 -> 282 MB RSS, after a rest 354 -> 290 (his r355 measured live: 370 and 358) | Not yet measured live with this build; over 250 after a day with every panel (382, PSS 263). See "Shell memory" |
 | Overlay compare tool (50% over the live surface) | done | tools/overlay (`shelf-overlay STILL`): opacity, nudge by device pixel, scale, difference with amplification and a figure, blink; takes neither pointer nor keyboard (its panel only with Keys on), stays above Shelf's panels; tst_overlay. Side by side: tools/dev/compare.py | difference mode needs KWin's screenshot permission (its installed .desktop file), else it shows live grey |
 
 ## What is left, most valuable first
@@ -309,26 +309,28 @@ CPU per animation frame 1.4-2.1 ms before and after, p95 frame time 17 ms at the
 
 ### 25 December: hours of use
 
-Same harness, r466 (52115ba) -> this work, medians; one shell at a time:
+Same harness, r484 (712c0e7) -> this work after its review of 26 December; one shell at a time, medians of 4 and 2 runs, the last
+two rows one run each. The fourth row is what the owner's r484 showed live after 54 minutes (273.5 / 169.8):
 
 | State | RSS | PSS | private dirty |
 |---|---|---|---|
-| fresh, nothing opened | 232 -> 224 | 131 -> 117 | 109 -> 92 |
-| three panels used | 253 -> 243 | 153 -> 133 | 129 -> 109 |
-| apps running, six panels used | not measured: the run was stopped | | |
-| the same 11 min later | not measured: the run was stopped | | |
-| every panel opened once, all still kept | 376 -> 345 | 274 -> 228 | 249 -> 201 |
+| fresh, nothing opened | 236 -> 226 | 133 -> 128 | 109 -> 98 |
+| every panel opened once, all still kept | 384 -> 353 | 280 -> 237 | 252 -> 211 |
+| ten minutes later | 291 -> 279 | 186 -> 172 | 160 -> 146 |
+| apps running, six panels used | 274 -> 262 | 171 -> 156 | 147 -> 129 |
+| the same 11 min later | 252 -> 242 | 151 -> 138 | 125 -> 111 |
 
 `tools/dev/soak.sh <prefix> <out>` is a long day in half an hour: panels, windows, notifications, wallpapers, a monitor that comes
 and goes, light and dark; one round has the turnover of ten minutes. It fails if the second half still grows. RSS / PSS, MB:
 
 | After | 0 h | 2.7 h | 5.3 h | 8 h | 10.7 h | 13.3 h | 16 h |
 |---|---|---|---|---|---|---|---|
-| before | 233 / 126 | 327 / 211 | 342 / 229 | 378 / 267 | 431 / 325 | 449 / 353 | 482 / 386 |
-| now | 228 / 125 | 354 / 238 | 351 / 235 | 358 / 242 | 371 / 254 | 362 / 246 | 366 / 250 |
+| before | 233 / 129 | 334 / 224 | 348 / 241 | 385 / 276 | 438 / 329 | 452 / 345 | 487 / 379 |
+| now | 229 / 123 | 375 / 255 | 367 / 248 | 375 / 253 | 389 / 269 | 380 / 261 | 382 / 263 |
 
-Open files 351 and p95 frame time 17 ms from the third hour to the end, KWin 293 MB RSS before and after. **The soak uses every
-panel all day, and then RSS is over 250 and PSS just at it**; a desk with the everyday panels is under it in PSS by far.
+Before, it grew by 101 MB in the second eight hours, now by 7. **Until about the eighth hour of such use it takes more than before**
+(up to 40 MB), because panels that were opened several times stay. Open files 205 -> 352, p95 frame time 17 ms in both.
+**With every panel in use all day RSS and PSS are over 250**; a desk with the everyday panels is under it.
 
 - **The growth was the leak in Mesa** (zink on NVK, 26.3.1): every context destroyed while another one draws leaves 0.15-0.2 MB,
   and each panel that closed for good destroyed one. A hidden window costs 4 MB though (Apps, About and the widget gallery 11-12), so
@@ -336,11 +338,15 @@ panel all day, and then RSS is over 250 and PSS just at it**; a desk with the ev
   letting go +102 MB in eight hours; eight times 390 / 275 after 16 hours. [mesa-context-leak.md](mesa-context-leak.md) is the report
   for Mesa, not sent.
 - **One set of font tables** for all faces of a file, not one per window (shell/backend/sharedfonts.cpp). Nine windows: 80 -> 48 MB heap.
-- **Pages of zeros** and Mesa's table of GLSL functions (6 MB) go back after a panel has closed (surfacememory.cpp). The kernel
-  counts the zeros as swapped: 5 MB of the RSS figures above, up to 14 in the soak. They take no room in swap.
-- Portal, polkit and net agent trim after a window (shelfkit/src/heap.h): the portal after six Open dialogs 123 -> 45 MB private.
+- Portal, polkit and net agent trim after a window (shelfkit/src/heap.h): the portal after six Open dialogs 143 -> 50 MB private.
 
-Off switches, to find a culprit: SHELF_SHARED_FONTS=0, SHELF_ZERO_PAGES=0, SHELF_FREE_COMPILER=0, or SHELF_MEMORY_SAVERS=0 for all.
+Taken out again in the review:
+
+- **Handing pages of zeros back** (MADV_PAGEOUT): 5-8 MB of RSS. The scan ran at the lowest priority and held the allocator's and the
+  address space's locks while it did: with every core busy, malloc or mmap on another thread waited up to 1.5 s for it.
+- **glReleaseShaderCompiler**: no difference in RSS or PSS in three runs each.
+
+Off switches, to find a culprit: SHELF_SHARED_FONTS=0, or SHELF_MEMORY_SAVERS=0 for all.
 
 **At rest** (two displays, clock with a second hand and System widget in sight): shell 0.24 -> 0.13 % of a core, KWin 0.14 -> 0.11 %.
 Wake-ups of the shell stay at 20-23 a second: the second hand every second, the widget every two, no D-Bus traffic. The System
