@@ -29,6 +29,20 @@ class TestLockFeed : public QObject
     }
 
 private Q_SLOTS:
+    void manyChangesStillGetWritten()   // each change used to push the writing back a little further
+    {
+        QTemporaryDir tmp;
+        const QString dir = tmp.path() + u"/lock"_s;
+        LockFeed feed(nullptr, nullptr, {}, {}, dir);
+        feed.setLocked(true);
+        QVERIFY(QFile::remove(dir + u"/feed.ini"_s));
+        for (int i = 0; i < 20; ++i) {
+            feed.clockJumped();
+            QTest::qWait(20);
+        }
+        QVERIFY(QFile::exists(dir + u"/feed.ini"_s));
+    }
+
     void plainText()
     {
         QCOMPARE(LockFeed::plain(u"<b>Hi</b> <img src=\"http://x/y.png\"/>there<br/>5 &lt; 6 &amp;&amp; a"_s, 100), u"Hi there 5 < 6 && a"_s);

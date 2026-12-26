@@ -12,7 +12,6 @@
 
 class NotificationsModel;
 class NowPlaying;
-class QNetworkAccessManager;
 
 // Now Playing and notifications for the lock screen (IDEA.md 5.9). The greeter is kscreenlocker's own process and must
 // never depend on Shelf code to unlock, so nothing of Shelf's runs in it: the shell writes a small file under
@@ -38,7 +37,7 @@ public:
     void watchScreenSaver();   // follow org.freedesktop.ScreenSaver on the session bus
     bool locked() const { return m_locked; }
     QJsonObject feed() const;
-    void clockJumped() { if (m_locked) m_write.start(); }   // after sleep the greeter's count is off
+    void clockJumped() { if (m_locked) writeSoon(); }   // after sleep the greeter's count is off
     static QString plain(const QString &markup, int maxLength);
 
 public Q_SLOTS:
@@ -46,6 +45,7 @@ public Q_SLOTS:
 
 private:
     void write();
+    void writeSoon();
     void readCommand();
     void updateArt();
     void saveArt(const QImage &img, const QUrl &source);
@@ -66,7 +66,6 @@ private:
     QString m_lastCommand;
     QUrl m_artSource;
     QString m_artFile;
-    QNetworkAccessManager *m_net = nullptr;
     static constexpr int kMaxNotifications = 6;
     static constexpr int kPicture = 160;   // px, @2x of what the lock screen shows
 };

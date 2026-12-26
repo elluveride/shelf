@@ -9,7 +9,8 @@ Owns org.mpris.MediaPlayer2.<name> and serves /org/mpris/MediaPlayer2 (org.mpris
 org.mpris.MediaPlayer2.Player). PlayPause/Play/Pause/Next/Previous change the state and emit PropertiesChanged;
 SetPosition/Seek/Position count like a real player. Every method call is also printed to stdout as "CALL <Method> [args]" (flushed) so tests can assert on it.
 --profile /x/shelf-music also owns org.mozilla.zen.<base64 of it>, as Zen does. --art may be given once per track ("" = none).
---live: no length. Lines on stdin: "status Playing", "track 1", "prop CanGoNext false", "art 0 /new.png" (announced).
+--live: no length. Lines on stdin: "status Playing", "track 1", "prop CanGoNext false", "art 0 /new.png" (announced);
+"flood 5000": so many song changes at once; "big 1000000": a title and an artist list that long; "rate inf".
 """
 import argparse
 import base64
@@ -96,7 +97,10 @@ def main():
             md["mpris:length"] = GLib.Variant("x", 200_000_000)
         art = a.art[min(st["i"], len(a.art) - 1)] if a.art else ""
         if art:
-            md["mpris:artUrl"] = GLib.Variant("s", art if "://" in art else "file://" + art)
+            md["mpris:artUrl"] = GLib.Variant("s", art if "://" in art or art.startswith(("data:", "javascript:")) else "file://" + art)
+        if st.get("big"):
+            md["xesam:title"] = GLib.Variant("s", "x" * st["big"])
+            md["xesam:artist"] = GLib.Variant("as", ["y"] * (st["big"] // 10))
         return md
 
     def props(iface):
@@ -153,6 +157,17 @@ def main():
         elif w[0] == "prop":
             flags[w[1]] = w[2] == "true"
             changed([w[1]])
+        elif w[0] == "flood":
+            for n in range(int(w[1])):
+                tracks[st["i"]][0] = "Flood %d" % (n + 1)
+                changed(["Metadata"])
+                conn.emit_signal(None, PATH, PLAYER, "Seeked", GLib.Variant("(x)", (n * 1000,)))
+        elif w[0] == "big":
+            st["big"] = int(w[1])
+            changed(["Metadata"])
+        elif w[0] == "rate":
+            conn.emit_signal(None, PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                             GLib.Variant("(sa{sv}as)", (PLAYER, {"Rate": GLib.Variant("d", float(w[1]))}, [])))
         elif w[0] == "art":
             a.art[int(w[1])] = w[2] if len(w) > 2 else ""
             changed(["Metadata"])

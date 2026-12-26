@@ -7,16 +7,22 @@
 #include <QDBusVariant>
 #include <QDBusArgument>
 #include <QDBusObjectPath>
+#include <QBuffer>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImageReader>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
 
 #include <algorithm>
 #include <tuple>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -97,6 +103,9 @@ void NowPlaying::init()
     connect(&m_artWait, &QTimer::timeout, this, &NowPlaying::artTick);
     m_posDelay.setSingleShot(true);
     connect(&m_posDelay, &QTimer::timeout, this, [this] { fetchPosition(); });
+    m_gather.setSingleShot(true);
+    m_gather.setInterval(kGatherMs);
+    connect(&m_gather, &QTimer::timeout, this, &NowPlaying::applyChanges);
     m_tick.setInterval(1000);
     connect(&m_tick, &QTimer::timeout, this, [this] {
         // counted on from the last answer; a video that is buffering falls behind, so ask again now and then
@@ -124,7 +133,8 @@ void NowPlaying::rescan()
     const QStringList names = m_bus.interface()->registeredServiceNames().value();
     for (const QString &n : names)
         if (isMusicRemote(n))
-            m_musicOwners.insert(m_bus.interface()->serviceOwner(n).value());
+            if (const QString owner = m_bus.interface()->serviceOwner(n).value(); !owner.isEmpty())   // gone meanwhile
+                m_musicOwners.insert(owner);
     for (const QString &n : names)
         if (n.startsWith(kPrefix) && !m_players.contains(n))
             addPlayer(n, m_bus.interface()->serviceOwner(n).value());
@@ -222,7 +232,8 @@ NowPlaying::Origin NowPlaying::originOf(qint64 pid, const QString &proc)
     scope = scope.mid(12).chopped(6);
     o.flatpak = scope.left(scope.lastIndexOf(u'-')).replace(u"\\x2d"_s, u"-"_s);
     if (!o.music) {
-        const auto pids = read((proc == u"/proc" ? u"/sys/fs/cgroup"_s : proc) + cgroup + u"/cgroup.procs"_s).split('\n');
+        // the app is among the first of its sandbox; one with thousands of processes isn't read to the end
+        const auto pids = read((proc == u"/proc" ? u"/sys/fs/cgroup"_s : proc) + cgroup + u"/cgroup.procs"_s).split('\n').mid(0, 64);
         o.music = std::any_of(pids.begin(), pids.end(), [&](const QByteArray &p) { return !p.isEmpty() && musicArgs(QString::fromLatin1(p)); });
     }
     return o;
@@ -234,11 +245,11 @@ void NowPlaying::findOrigin(const QString &service)
                                               u"GetConnectionUnixProcessID"_s);
     msg << service;
     auto *w = new QDBusPendingCallWatcher(m_bus.asyncCall(msg, kCallMs), this);
-    connect(w, &QDBusPendingCallWatcher::finished, this, [this, service, w] {
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, service, w, owner = m_players.value(service).owner] {
         w->deleteLater();
         const QDBusPendingReply<uint> r = *w;
         const auto it = m_players.find(service);
-        if (r.isError() || it == m_players.end())
+        if (r.isError() || it == m_players.end() || it->owner != owner)   // the name may belong to another one by now
             return;
         const Origin o = originOf(r.value());
         it->flatpak = o.flatpak;
@@ -292,10 +303,10 @@ void NowPlaying::fetch(const QString &service)
         auto msg = QDBusMessage::createMethodCall(service, kPath, kProps, u"GetAll"_s);
         msg << iface;
         auto *w = new QDBusPendingCallWatcher(m_bus.asyncCall(msg, kCallMs), this);
-        connect(w, &QDBusPendingCallWatcher::finished, this, [this, service, w] {
+        connect(w, &QDBusPendingCallWatcher::finished, this, [this, service, w, owner = m_players.value(service).owner] {
             w->deleteLater();
             QDBusPendingReply<QVariantMap> r = *w;
-            if (!m_players.contains(service))
+            if (!m_players.contains(service) || m_players[service].owner != owner)
                 return;
             answered(service, !r.isError() || !timedOut(r.error()));
             if (r.isError())
@@ -318,7 +329,7 @@ void NowPlaying::apply(Player &p, const QVariantMap &props, bool fromSignal)
     if (const auto it = props.constFind(u"Metadata"_s); it != props.cend()) {
         const QString before = trackOf(p);
         const bool first = p.metadata.isEmpty();
-        p.metadata = unwrap(*it).toMap();
+        p.metadata = clean(unwrap(*it).toMap());
         if (!first && trackOf(p) != before)
             setPosition(p, 0);
         updateArt(p);
@@ -326,8 +337,13 @@ void NowPlaying::apply(Player &p, const QVariantMap &props, bool fromSignal)
     for (auto it = props.cbegin(); it != props.cend(); ++it) {
         const QVariant v = unwrap(it.value());
         const QString &k = it.key();
-        if (k == u"Identity") p.identity = v.toString();
-        else if (k == u"DesktopEntry") p.desktopEntry = v.toString();
+        if (k == u"Identity") p.identity = v.toString().left(300);
+        else if (k == u"DesktopEntry") {
+            // looked up among icons and windows, so only what an id can look like
+            static const QRegularExpression id(u"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$"_s);
+            const QString entry = v.toString();
+            p.desktopEntry = id.match(entry).hasMatch() ? entry : QString();
+        }
         else if (k == u"PlaybackStatus") {
             const QString s = v.toString();
             if (s == p.status)
@@ -358,7 +374,8 @@ void NowPlaying::apply(Player &p, const QVariantMap &props, bool fromSignal)
         else if (k == u"CanSeek") p.canSeek = v.toBool();
         else if (k == u"Rate") {
             setPosition(p, positionOf(p));
-            p.rate = v.toDouble() > 0 ? v.toDouble() : 1;
+            const double rate = v.toDouble();
+            p.rate = rate > 0 ? qMin(rate, 16.0) : 1;
         }
     }
     if (const auto it = props.constFind(u"Position"_s); it != props.cend())
@@ -373,17 +390,43 @@ void NowPlaying::onPropertiesChanged(const QString &interface, const QVariantMap
     for (auto it = m_players.begin(); it != m_players.end(); ++it) {
         if (it->owner != msg.service())
             continue;
-        const QString track = trackOf(*it), status = it->status;
-        it->hung = false;
-        apply(*it, changed, true);
-        if (!invalidated.isEmpty())   // a player may only say that something changed
-            fetch(it.key());
-        const bool moved = track != trackOf(*it) || status != it->status;
-        update();
-        if (moved)
-            fetchPosition(800);   // right now many players still answer with the old song's
+        it->changes.insert(changed);
+        it->refetch |= !invalidated.isEmpty();   // a player may only say that something changed
+        gather();
         return;
     }
+}
+
+// The first change counts at once; what follows within kGatherMs is looked at together
+void NowPlaying::gather()
+{
+    if (!m_gather.isActive())
+        applyChanges();
+}
+
+void NowPlaying::applyChanges()
+{
+    bool any = false, moved = false;
+    for (auto it = m_players.begin(); it != m_players.end(); ++it) {
+        if (it->changes.isEmpty() && !it->refetch)
+            continue;
+        any = true;
+        const QString track = trackOf(*it), status = it->status;
+        it->hung = false;
+        apply(*it, std::exchange(it->changes, {}), true);
+        if (std::exchange(it->refetch, false))
+            fetch(it.key());
+        moved |= track != trackOf(*it) || status != it->status;
+    }
+    if (any)
+        update();
+    else if (m_moved)
+        Q_EMIT positionChanged();
+    if (any || m_moved)
+        m_gather.start();
+    m_moved = false;
+    if (moved)
+        fetchPosition(800);   // right now many players still answer with the old song's
 }
 
 QString NowPlaying::pick(const QHash<QString, Player> &players)
@@ -481,7 +524,8 @@ void NowPlaying::onSeeked(qlonglong position, const QDBusMessage &msg)
     for (Player &p : m_players)
         if (p.owner == msg.service()) {
             setPosition(p, position / 1e6);
-            Q_EMIT positionChanged();
+            m_moved = true;
+            gather();
             return;
         }
 }
@@ -541,8 +585,26 @@ bool NowPlaying::loadArt(Player &p, const QString &file)
     QFile f(file);
     if (!f.open(QIODevice::ReadOnly))
         return false;
-    const QByteArray data = f.read(kMax);
-    if (data.isEmpty() || !QDir().mkpath(m_artDir))
+    return storeArt(p, f.read(kMax), key);
+}
+
+// Whoever shows the picture may decode it as it is, so what is dangerous or absurdly large stops here
+bool NowPlaying::storeArt(Player &p, const QByteArray &data, const QString &key)
+{
+    constexpr qint64 kMaxPixels = 25'000'000, kMaxFolder = 32 * 1024 * 1024;   // the folder is in memory
+    if (m_artDir.isEmpty() || data.isEmpty() || !QDir().mkpath(m_artDir))
+        return false;
+    QBuffer buffer(const_cast<QByteArray *>(&data));
+    QImageReader reader(&buffer);
+    static const QList<QByteArray> pictures{"png", "jpg", "jpeg", "webp", "gif", "bmp", "avif", "heif", "heic", "jxl", "tif", "tiff", "ico"};
+    if (const QByteArray format = reader.format(); !format.isEmpty()) {   // not SVG: a small one can keep a thread busy forever
+        if (!pictures.contains(format.toLower()))
+            return false;
+        const QSize size = reader.size();
+        if (size.isValid() && qint64(size.width()) * size.height() > kMaxPixels)
+            return false;
+    }
+    if (const QByteArray start = data.left(64).trimmed(); start.startsWith('<') || start.startsWith("\x1f\x8b"))   // SVG, also where nothing reads it
         return false;
     QFile::setPermissions(m_artDir, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
     const QString copy = m_artDir + u"/art-"_s + QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Sha1).toHex().left(20));
@@ -552,8 +614,10 @@ bool NowPlaying::loadArt(Player &p, const QString &file)
             return false;
         // the newest few stay: another surface may still be loading the one before
         const QFileInfoList all = QDir(m_artDir).entryInfoList({u"art-*"_s}, QDir::Files, QDir::Time);
-        for (qsizetype i = 8; i < all.size(); ++i)
-            if (std::none_of(m_players.cbegin(), m_players.cend(), [&](const Player &o) { return o.art.toLocalFile() == all[i].filePath(); }))
+        qint64 sum = 0;
+        for (qsizetype i = 0; i < all.size(); ++i)
+            if ((sum += all[i].size(), i >= 8 || (i > 0 && sum > kMaxFolder))
+                && all[i].filePath() != copy && std::none_of(m_players.cbegin(), m_players.cend(), [&](const Player &o) { return o.art.toLocalFile() == all[i].filePath(); }))
                 QFile::remove(all[i].filePath());
     }
     p.artKey = key;
@@ -564,16 +628,60 @@ bool NowPlaying::loadArt(Player &p, const QString &file)
 void NowPlaying::updateArt(Player &p)
 {
     const QUrl url = parseMetadata(p.metadata).value(u"artUrl"_s).toUrl();
-    const bool remote = url.scheme() == u"https" || url.scheme() == u"http" || url.scheme() == u"data";
-    if (remote)
-        p.art = url;
-    if (remote || (url.isLocalFile() && loadArt(p, url.toLocalFile()))) {
+    if (p.artReply && p.artReply->request().url() != url)
+        p.artReply->abort();
+    if (url.scheme() == u"https" || url.scheme() == u"http") {
+        p.artTicks = -1;
+        if (p.artKey != url.toString() && !p.artReply)
+            fetchArt(p, url);
+        return;
+    }
+    if (url.scheme() == u"data") {
+        const QString key = QString::fromLatin1(QCryptographicHash::hash(url.toEncoded(), QCryptographicHash::Sha1).toHex());
+        const QByteArray text = url.path(QUrl::FullyEncoded).toLatin1();
+        const qsizetype comma = text.indexOf(',');
+        const QByteArray body = QByteArray::fromPercentEncoding(text.mid(comma + 1));
+        if (key == p.artKey || (comma >= 0 && storeArt(p, text.left(comma).endsWith(";base64") ? QByteArray::fromBase64(body) : body, key))) {
+            p.artTicks = -1;
+            return;
+        }
+    }
+    if ((url.isLocalFile() && loadArt(p, url.toLocalFile()))) {
         p.artTicks = -1;
         return;
     }
     // Zen names the new song first and its picture a moment later: the old one stays that long (artTick)
     p.artTicks = 0;
     m_artWait.start();
+}
+
+void NowPlaying::fetchArt(Player &p, const QUrl &url)
+{
+    constexpr qint64 kMaxArt = 8 * 1024 * 1024;
+    if (!m_net)
+        m_net = new QNetworkAccessManager(this);
+    QNetworkRequest request(url);
+    request.setTransferTimeout(8000);
+    request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
+    request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
+    QNetworkReply *reply = m_net->get(request);
+    p.artReply = reply;
+    connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 got, qint64) { if (got > kMaxArt) reply->abort(); });
+    connect(reply, &QNetworkReply::finished, this, [this, reply, service = p.service] {
+        reply->deleteLater();
+        const auto it = m_players.find(service);
+        if (it == m_players.end() || it->artReply != reply)
+            return;
+        it->artReply.clear();
+        const QUrl url = reply->request().url();
+        if (parseMetadata(it->metadata).value(u"artUrl"_s).toUrl() != url)   // aborted: the next song has come
+            return;
+        if (reply->error() != QNetworkReply::NoError || !storeArt(*it, reply->readAll(), url.toString())) {
+            it->art.clear();
+            it->artKey = url.toString();   // not again for this song
+        }
+        Q_EMIT changed();
+    });
 }
 
 void NowPlaying::artTick()
@@ -602,6 +710,27 @@ void NowPlaying::artTick()
         m_artWait.stop();
     if (gone)
         Q_EMIT changed();
+}
+
+QVariantMap NowPlaying::clean(const QVariantMap &metadata)
+{
+    constexpr qsizetype kText = 2000, kAddress = 4 * 1024 * 1024;   // artwork may be a data: address
+    QVariantMap md;
+    for (const auto *key : {u"xesam:title", u"xesam:album", u"mpris:trackid", u"mpris:artUrl"})
+        if (const QString k = QString::fromUtf16(key), v = unwrap(metadata.value(k)).toString(); !v.isEmpty())
+            md[k] = k == u"mpris:artUrl" ? (v.size() > (v.startsWith(u"data:") ? kAddress : 8 * kText) ? QString() : v) : v.left(kText);
+    if (const auto it = metadata.constFind(u"mpris:length"_s); it != metadata.cend())
+        md[it.key()] = unwrap(*it).toLongLong();
+    const QVariant artist = unwrap(metadata.value(u"xesam:artist"_s));
+    if (artist.typeId() == QMetaType::QStringList) {
+        QStringList names;
+        for (const QString &name : artist.toStringList().mid(0, 20))
+            names << name.left(300);
+        md[u"xesam:artist"_s] = names;
+    } else if (artist.isValid()) {
+        md[u"xesam:artist"_s] = artist.toString().left(kText);
+    }
+    return md;
 }
 
 QVariantMap NowPlaying::parseMetadata(const QVariantMap &metadata)

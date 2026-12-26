@@ -3,7 +3,6 @@
 #include "notifications.h"
 #include "nowplaying.h"
 
-#include <QBuffer>
 #include <QCryptographicHash>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -14,8 +13,6 @@
 #include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
 #include <QPainter>
 #include <QPainterPath>
 #include <QRegularExpression>
@@ -42,16 +39,16 @@ LockFeed::LockFeed(NotificationsModel *notes, NowPlaying *player, PrefsFn prefs,
             if (!m_locked || quiet)   // Do Not Disturb and "None" stay off the lock screen too
                 return;
             m_arrived.insert(id);
-            m_write.start();
+            writeSoon();
         });
-        connect(m_notes, &NotificationsModel::countChanged, this, [this] { if (m_locked) m_write.start(); });
+        connect(m_notes, &NotificationsModel::countChanged, this, [this] { if (m_locked) writeSoon(); });
     }
     if (m_player)
         connect(m_player, &NowPlaying::changed, this, [this] {
             if (!m_locked)
                 return;
             updateArt();
-            m_write.start();
+            writeSoon();
         });
     if (m_player)
         connect(m_player, &NowPlaying::positionChanged, this, [this] {
@@ -59,7 +56,7 @@ LockFeed::LockFeed(NotificationsModel *notes, NowPlaying *player, PrefsFn prefs,
                 return;
             const qreal expected = m_position + (m_player->playing() ? (QDateTime::currentMSecsSinceEpoch() - m_positionAt) / 1000.0 : 0);
             if (qAbs(m_player->position() - expected) > 1)   // the greeter counts on itself: only when it would be wrong
-                m_write.start();
+                writeSoon();
         });
     connect(&m_watch, &QFileSystemWatcher::directoryChanged, this, &LockFeed::readCommand);
     connect(&m_watch, &QFileSystemWatcher::fileChanged, this, &LockFeed::readCommand);
@@ -200,6 +197,12 @@ QString LockFeed::savePicture(const QImage &img, const QString &name) const
     return file;
 }
 
+void LockFeed::writeSoon()
+{
+    if (!m_write.isActive())   // starting it again with every change would put the writing off for as long as they come
+        m_write.start();
+}
+
 void LockFeed::write()
 {
     if (!m_locked)
@@ -248,24 +251,7 @@ void LockFeed::updateArt()
         if (const QSize full = r.size(); full.isValid())
             r.setScaledSize(full.scaled(kPicture, kPicture, Qt::KeepAspectRatioByExpanding));
         saveArt(r.read(), url);
-    } else if (url.scheme() == u"https" || url.scheme() == u"http") {   // Spotify: the widget loads the same address
-        if (!m_net)
-            m_net = new QNetworkAccessManager(this);
-        QNetworkRequest req(url);
-        req.setTransferTimeout(8000);
-        QNetworkReply *reply = m_net->get(req);
-        constexpr qint64 kMaxArt = 4 * 1024 * 1024;
-        connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 got, qint64) { if (got > kMaxArt) reply->abort(); });
-        connect(reply, &QNetworkReply::finished, this, [this, reply, url] {
-            reply->deleteLater();
-            if (reply->error() != QNetworkReply::NoError || url != m_artSource || !m_locked)
-                return;
-            QByteArray data = reply->readAll();
-            QBuffer buffer(&data);
-            saveArt(QImageReader(&buffer).read(), url);
-            m_write.start();
-        });
-    }
+    }   // NowPlaying has fetched and checked it: never an address from outside
 }
 
 void LockFeed::saveArt(const QImage &img, const QUrl &source)

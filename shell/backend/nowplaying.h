@@ -4,6 +4,7 @@
 #include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
+#include <QPointer>
 #include <QQmlEngine>
 #include <QSet>
 #include <QTimer>
@@ -20,9 +21,14 @@
 // The Music app is Zen with a profile of its own (`shelf-music`), and Zen calls itself "Mozilla zen" either way. The same
 // bus connection owns org.mozilla.zen.<base64 of the profile path>; without that name the sandbox's command line tells.
 // Artwork is copied when it arrives (artUrl is the copy, named after its content): Zen writes <pid>_<n>.png, the pid is 2
-// in every sandbox and all of them share one folder, so names repeat, and files are replaced and deleted.
+// in every sandbox and all of them share one folder, so names repeat, and files are replaced and deleted. A web address
+// (Spotify) is fetched here, once and with limits: QML and the lock screen only ever get a checked file of ours.
+// Players are other people's programs: their signals are gathered for kGatherMs, what they say is cut to size.
 // Position isn't announced over MPRIS: it is asked for when something changes and counted on from there, and only while
 // somebody shows it (watchPosition).
+class QNetworkAccessManager;
+class QNetworkReply;
+
 class NowPlaying : public QObject
 {
     Q_OBJECT
@@ -59,6 +65,7 @@ public:
     static constexpr int kHoldMs = 5 * 60 * 1000;
     static constexpr int kSameRunMs = 5000;        // paused between two songs for less than this: still the same run
     static constexpr int kCallMs = 2000;
+    static constexpr int kGatherMs = 100;
     struct Player {
         QString service;      // org.mpris.MediaPlayer2.<name>
         QString owner;        // unique name (signals come from it)
@@ -79,8 +86,11 @@ public:
         qint64 pausedAt = -1;
         double posBase = 0;       // seconds at posAt
         qint64 posAt = 0;
-        QUrl art;                 // what is shown: a copy, or a web address
-        QString artKey;           // the file it was copied from: path, time, size, inode
+        QUrl art;                 // what is shown: a copy
+        QString artKey;           // what it was copied from: path, time and size, or the web address
+        QPointer<QNetworkReply> artReply;
+        QVariantMap changes;      // said since the last look, see gather()
+        bool refetch = false;
         int artTicks = -1;        // >= 0: waiting for artwork
     };
     struct Origin { QString flatpak; bool music = false; };
@@ -93,6 +103,8 @@ public:
     static QString oneLine(const QString &text, int max = 300);   // titles come from web pages
     // MPRIS metadata -> {title, artist (joined), album, artUrl}
     static QVariantMap parseMetadata(const QVariantMap &metadata);
+    // what is kept of a player's metadata: the fields used here, cut to a sane length
+    static QVariantMap clean(const QVariantMap &metadata);
     // the player to show, see above
     static QString pick(const QHash<QString, Player> &players);
 
@@ -160,7 +172,11 @@ private:
     static double lengthOf(const Player &p);
     static bool canPlayPause(const Player &p) { return p.status == u"Playing" ? p.canPause : p.canPlay; }
     static QString trackOf(const Player &p);
+    void gather();
+    void applyChanges();
     bool loadArt(Player &p, const QString &file);
+    bool storeArt(Player &p, const QByteArray &data, const QString &key);
+    void fetchArt(Player &p, const QUrl &url);
     void updateArt(Player &p);
     void artTick();
     void tickWhileWatched();
@@ -173,7 +189,9 @@ private:
     quint64 m_clock = 0;
     QSet<QString> m_musicOwners;   // connections that own the Music profile's remote name
     QElapsedTimer m_time;
-    QTimer m_hold, m_hung, m_artWait, m_tick, m_posDelay;
+    QTimer m_hold, m_hung, m_artWait, m_tick, m_posDelay, m_gather;
+    bool m_moved = false;   // a Seeked since the last look
+    QNetworkAccessManager *m_net = nullptr;
     QHash<QObject *, bool> m_watchers;
     int m_ticks = 0;
     QString m_artDir;

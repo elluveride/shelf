@@ -5,14 +5,21 @@
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
+#include <QBuffer>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QImage>
+#include <QImageReader>
 #include <QProcess>
 #include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
 
 #include <csignal>
+#include <cmath>
+#include <sys/stat.h>
 
 using namespace Qt::StringLiterals;
 
@@ -433,6 +440,143 @@ private Q_SLOTS:
         QVERIFY(waitFor([&] { return np.title() == u"Other"; }));
         QVERIFY(!np.music()[u"available"_s].toBool());
         QVERIFY(other);
+    }
+
+    void floodOfChanges()   // a broken player: the shell must not redraw for each of thousands
+    {
+        NowPlaying np(QDBusConnection::sessionBus(), nullptr);
+        QProcess *app = music({u"--track"_s, u"A|x|"_s});
+        QVERIFY(waitFor([&] { return np.title() == u"A"; }));
+        QObject panel;
+        np.watchPosition(&panel, true);
+        QTest::qWait(300);
+        QSignalSpy changed(&np, &NowPlaying::changed), moved(&np, &NowPlaying::positionChanged);
+        tell(app, "flood 5000");
+        QVERIFY(waitFor([&] { return np.title() == u"Flood 5000"; }, 20000));
+        qInfo("%lld changed, %lld positionChanged", qlonglong(changed.size()), qlonglong(moved.size()));
+        QVERIFY(changed.size() < 200);
+        QVERIFY(moved.size() < 400);
+    }
+
+    void hugeMetadata()
+    {
+        NowPlaying np(QDBusConnection::sessionBus(), nullptr);
+        QProcess *app = music({u"--track"_s, u"A|x|"_s});
+        QVERIFY(waitFor([&] { return np.title() == u"A"; }));
+        tell(app, "big 8000000");
+        QVERIFY(waitFor([&] { return np.title().size() == 300; }, 10000));
+        QVERIFY(np.artist().size() <= 300);
+        QVariantMap md{{u"xesam:title"_s, QString(5'000'000, u'x')}, {u"xesam:lyrics"_s, QString(5'000'000, u'x')}, {u"mpris:trackid"_s, u"/a"_s},
+                       {u"xesam:artist"_s, QStringList(100'000, u"y"_s)}, {u"mpris:length"_s, qlonglong(5)}};
+        md = NowPlaying::clean(md);   // what is kept
+        QVERIFY(!md.contains(u"xesam:lyrics"_s));
+        QVERIFY(md[u"xesam:title"_s].toString().size() < 5000 && md[u"xesam:artist"_s].toStringList().size() < 100);
+        QCOMPARE(md[u"mpris:length"_s].toLongLong(), 5);
+        QCOMPARE(md[u"mpris:trackid"_s].toString(), u"/a"_s);
+    }
+
+    void oddValues()
+    {
+        NowPlaying np(QDBusConnection::sessionBus(), nullptr);
+        QProcess *app = startPlayer({u"--name"_s, u"odd"_s, u"--desktop"_s, u"/home/x/evil name"_s, u"--live"_s});
+        QVERIFY(waitFor([&] { return np.playing(); }));
+        QCOMPARE(np.desktopEntry(), QString());   // it is used to look up icons and windows
+        for (const char *rate : {"rate inf", "rate 1e300", "rate nan", "rate -5"}) {
+            tell(app, rate);
+            QTest::qWait(200);
+            QVERIFY2(std::isfinite(np.position()) && np.position() < 1000, rate);
+        }
+    }
+
+    void hostileArtwork()
+    {
+        QTemporaryDir dir;
+        const QString good = dir.path() + u"/good.png"_s, svg = dir.path() + u"/evil"_s, big = dir.path() + u"/big.png"_s, pipe = dir.path() + u"/pipe"_s;
+        QImage image(64, 64, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(good));
+        write(svg, "<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect width='10' height='10'/></svg>");
+        QImage huge(20000, 20000, QImage::Format_Mono);
+        huge.fill(0);
+        QVERIFY(huge.save(big));
+        QCOMPARE(::mkfifo(QFile::encodeName(pipe).constData(), 0600), 0);
+        NowPlaying np(QDBusConnection::sessionBus(), nullptr);
+        QProcess *app = music({u"--track"_s, u"A|x|"_s, u"--art"_s, good});
+        QVERIFY(app);
+        QVERIFY(waitFor([&] { return !np.artUrl().isEmpty(); }));
+        QVERIFY(!QImageReader(np.artUrl().toLocalFile()).read().isNull());
+        for (const QString &file : {svg, big, pipe, u"/dev/zero"_s, dir.path(), u"file://otherhost/etc/passwd"_s, u"javascript:alert(1)"_s, u"image://icons/x"_s}) {
+            tell(app, "art 0 " + good.toUtf8());
+            QVERIFY(waitFor([&] { return !np.artUrl().isEmpty(); }));
+            QElapsedTimer t;
+            t.start();
+            tell(app, "art 0 " + file.toUtf8());
+            QVERIFY2(waitFor([&] { return np.artUrl().isEmpty(); }, 3000), qPrintable(file));
+            QVERIFY2(t.elapsed() < 3000, qPrintable(file));
+        }
+    }
+
+    // Spotify gives a web address. The shell fetches it once, with limits, and never hands QML an address from outside.
+    void remoteArtwork()
+    {
+        QByteArray png;
+        QBuffer buffer(&png);
+        QImage image(64, 64, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(&buffer, "PNG"));
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        int asked = 0;
+        connect(&server, &QTcpServer::newConnection, this, [&] {
+            QTcpSocket *s = server.nextPendingConnection();
+            connect(s, &QTcpSocket::readyRead, s, [&, s] {
+                const QByteArray request = s->readAll();
+                ++asked;
+                if (request.startsWith("GET /endless")) {
+                    s->write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\n\r\n");
+                    auto *more = new QTimer(s);
+                    connect(more, &QTimer::timeout, s, [s] { if (s->bytesToWrite() < 4'000'000) s->write(QByteArray(1'000'000, 'x')); });
+                    more->start(5);
+                    return;
+                }
+                s->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(png.size()) + "\r\nConnection: close\r\n\r\n" + png);
+                s->disconnectFromHost();
+            });
+        });
+        const QByteArray base = "http://127.0.0.1:" + QByteArray::number(server.serverPort());
+        NowPlaying np(QDBusConnection::sessionBus(), nullptr);
+        QProcess *app = music({u"--track"_s, u"A|x|"_s, u"--art"_s, QString::fromLatin1(base + "/cover")});
+        QVERIFY(app);
+        QVERIFY(waitFor([&] { return np.artUrl().isLocalFile(); }));
+        QCOMPARE(read(np.artUrl()), png);
+        tell(app, "status Paused");
+        tell(app, "track 0");
+        QTest::qWait(300);
+        QCOMPARE(asked, 1);
+        tell(app, "art 0 " + base + "/endless");
+        QVERIFY(waitFor([&] { return np.artUrl().isEmpty(); }, 10000));
+        tell(app, "art 0 data:image/png;base64," + png.toBase64());
+        QVERIFY(waitFor([&] { return read(np.artUrl()) == png; }));
+    }
+
+    void artworkDoesNotPileUp()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.path() + u"/a.png"_s;
+        write(file, "x");
+        NowPlaying np(QDBusConnection::sessionBus(), nullptr);
+        QProcess *app = music({u"--track"_s, u"A|x|"_s, u"--art"_s, file});
+        QVERIFY(app);
+        for (int i = 0; i < 6; ++i) {   // it lives in memory (tmpfs)
+            const QByteArray data = QByteArray::number(i) + QByteArray(12'000'000, 'x');
+            write(file, data);
+            tell(app, "art 0 " + file.toUtf8());
+            QVERIFY(waitFor([&] { return read(np.artUrl()) == data; }));
+        }
+        qint64 all = 0;
+        for (const QFileInfo &f : QDir(m_run.path() + u"/shelf-nowplaying"_s).entryInfoList(QDir::Files))
+            all += f.size();
+        QVERIFY2(all < 40'000'000, qPrintable(QString::number(all)));
     }
 
     void stopIsLast()
