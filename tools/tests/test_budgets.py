@@ -34,6 +34,20 @@ class Budgets(unittest.TestCase):
                e(103.3, "plasma-ksplash.service: Consumed 1s", **splash), e(200, "Message received from greeter: Login", **sddm), e(232, "Finished Splash screen shown during boot.", **splash)]
         self.assertEqual([s for _, s in b.logins(log)], [3.25])   # the second one ran into the splash's 30 s limit
 
+    def test_login_phases(self):
+        """the shell's own line ends a login; a skipped splash doesn't, and a shell started again later is no login"""
+        def e(t, who, msg, **k):
+            return {"__REALTIME_TIMESTAMP": str(int(t * 1e6)), "MESSAGE": msg, "SYSLOG_IDENTIFIER": who, **k}
+        line = "login: desktop after 2200 ms (shell started 300, KWin answered 1300, surfaces built 1500, first frame 1900, all drawn 2000)"
+        log = [e(100, "sddm", "Message received from greeter: Login"), e(100.09, "sddm-helper", 'Starting Wayland user session: "x" "startshelf"'), e(100.3, "systemd", "Starting KDE Wayland Compositor..."),
+               e(100.4, "systemd", "Started Shelf shell (menu bar)."), e(100.5, "systemd", "Splash screen shown during boot skipped, unmet condition check", USER_UNIT="plasma-ksplash.service"),
+               e(100.9, "kwin_wayland", "drmSetClientCap for Atomic Mode Setting failed. Using legacy mode on GPU"), e(102.4, "shelf-shell", line), e(900, "shelf-shell", line)]
+        p, = b.login_phases(log)
+        self.assertEqual(p["total"], 2.4)
+        self.assertEqual(p["phases"], {"session": 90, "startshelf": 200, "KWin": 300, "shell started": 500, "outputs": 900, "KWin answered": 1500, "surfaces built": 1700, "first frame": 2100,
+                                       "all drawn": 2200, "desktop": 2400})
+        self.assertEqual(b.login_text([p]).split(": ", 1)[1].split(", ")[:2], ["session 90", "startshelf 200"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -232,7 +232,8 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 
 Order (owner, 26 December): the spec first; memory only at the very end.
 
-1. Login to usable desktop (11.1): 2.9 s live on r484, 3.1 s on r545 (one login each, 25 and 26 December; the 3.5 s median is from older builds), the budget is 3 s.
+1. Login to usable desktop (11.1): 2.9 s live on r484, 3.1 s on r545 (one login each, 25 and 26 December), the budget is 3 s. The early start
+   merged since is expected at 2.2 to 2.6 s, not measured on the real login yet: `budgets.sh <build> <out> live` shows it after the next install.
 2. The last step of uninstalling from the Apps view (5.7): the owner decides how packages are removed.
 3. The KWallet prompt, the last KDE window (M4): the owner decides on installing kwallet-pam (docs/m4-no-kde-ui.md).
 4. Jarvis: wake word, if the owner wants it (docs/wake-word.md).
@@ -301,6 +302,48 @@ Live = read from the owner's running session and journal, which is still r396. M
   weather's request (40 ms of certificates) wait for the first frames (startup.h); Mission Control decodes its pictures 3 s later.
   Nested, from KWin's start to desktop, menu bar and Dock drawn (tools/dev/login-bench.sh, median of 7): r396 1656 ms, before this
   round 1699, now 1351; KWin's part 747 -> 678 comes on top. Expected about 2.8 s at the real login; not measured there.
+- **Login, third round (26 December).** The real logins, ms after the password (`budgets.sh <build> <out> live` prints this for the last five;
+  "outputs" is KWin's line about legacy mode, "QML" the first sign of the shell drawing):
+
+  | | session script | KWin starts | KWin's main() | outputs | QML | splash gone |
+  |---|---|---|---|---|---|---|
+  | before r484 (22 to 25 December), median of 9 | 84 | 595 | 747 | 1219 | 2113 | 3501 |
+  | r484, one | 76 | 567 | 728 | 1181 | 1874 | 2877 |
+  | r545, one | 87 | 572 | 731 | 1214 | 2026 | 3099 |
+
+  r545 wasn't slower than r484: taking turns 13 times in the whole-session bench the difference is -20 ± 63 ms, and 7218891..036d09e changes
+  nothing on the way. The 0.2 s lie inside KWin and the splash, and logins of one build differ by as much.
+  What was done, measured with `tools/dev/login-session.py` (SDDM's script, startshelf, startplasma, KWin, KDE's services and the shell in
+  a private systemd user manager; median of 9, taking turns, from the session script to the desktop with its wallpaper):
+
+  | ms after the session script | r545 | now |
+  |---|---|---|
+  | KWin starts | 373 | 120 |
+  | shell starts | 415 | 186 |
+  | shell: all surfaces built | 1859 | 1371 |
+  | desktop, menu bar and Dock drawn on both displays | 2197 | 1727 |
+  | desktop (r545: splash gone) | 2538 | 1751 |
+
+  - `startshelf` starts KWin and the shell itself; startplasma, which reloads systemd first (0.1 s) and waits for systemd-localed (0.06 s),
+    finds them running. Anything out of the ordinary (first login, new look, another look or formats, own env scripts, a KWin that is still
+    there or doesn't come up) goes Plasma's way as before. `SHELF_EARLY_KWIN=0` in ~/.bash_profile turns it off.
+  - KWin's 0.45 s "in the drm backend" aren't the display hardware. It loads Mesa twice (llvmpipe for /dev/udmabuf, then zink) and opens a
+    Vulkan device, which only copies between graphics cards. With one card startshelf sets KWIN_DISABLE_VULKAN=1: about 0.25 s in the bench.
+    llvmpipe (about 0.15 s) can't be left out without changing KWin.
+  - No splash (`plasma-ksplash.service.d/shelf.conf`): a second Qt Quick program that loaded driver and wallpaper at the moment the shell
+    did, and whose end came 0.2 s after the desktop. The screen stays black until the whole desktop appears.
+  - What waits for the desktop (shortcuts, colours: 0.1 s) no longer runs before the frame with the wallpaper.
+  - Tried and left out: decoding the wallpaper before KWin answers (nothing measurable). Left: each of the six surfaces makes its own
+    graphics context, one after the other, about 55 ms each; Plasma's platform theme loads 40 libraries, about 50 ms.
+  - KDE's part that stays: startplasma (environment, look, systemd), kded (global menu, colours for GTK, displays), ksmserver (logging out).
+    None of it holds up the desktop any more.
+  - Found on the way: after a logout SHELF_SESSION stayed in the user manager (startplasma puts back the environment it found), so a
+    Plasma session after it had no desktop. startshelf now clears up after startplasma. And a logout while the splash was up was refused.
+  - Safety: `login-session.py <out> cases <prefix>`: KWin or the shell failing, hanging or crashing, leftovers of an earlier session, and a
+    login ended halfway; each with a logout and a second login. start-stress.py --runs 4 has the shell's own cases.
+  - Every login leaves one line in the journal (`login: desktop after … ms (…)`, shell/backend/loginlog.h).
+  - Expected at the real login: 2.2 to 2.6 s. **Not measured there**: the bench has no password, no logind, no greeter handing over the
+    display and no real monitors.
 - **Mission Control.** The Spaces bar was built in the first frame that moves. The first frame of all, which builds the view
   while nothing moves yet, takes 15 ms and has its own line.
 - Other programs on the graphics card spoil the frame figures (up to 100 % dropped was seen), so each is the median of seven rounds.

@@ -107,7 +107,8 @@ def live(out):
         if name == "shelf-shell":
             up = time.clock_gettime(time.CLOCK_BOOTTIME) - int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]) / os.sysconf("SC_CLK_TCK")
             r |= {"shell_mem_live": m / 1024, "shell_rss_live": rss(pid) / 1024, "shell_cpu_live": 100 * cpu(pid) / up, "shell_up_h": up / 3600}
-    r["logins"] = logins(journal())
+    entries = journal()
+    r["logins"], r["login_phases"] = logins(entries), login_phases(entries)
     if r["logins"]:
         r["login"] = statistics.median(s for _, s in r["logins"][-5:])
     Path(out).write_text(json.dumps(r, indent=1))
@@ -115,23 +116,58 @@ def live(out):
 
 def journal() -> list[dict]:
     p = subprocess.run(["journalctl", "-o", "json", "--no-pager", "--since", "-30 days", "--output-fields=MESSAGE,SYSLOG_IDENTIFIER,USER_UNIT,_COMM",
-                        "SYSLOG_IDENTIFIER=sddm", "+", "USER_UNIT=plasma-ksplash.service"], capture_output=True, text=True)
+                        "SYSLOG_IDENTIFIER=sddm", "+", "SYSLOG_IDENTIFIER=sddm-helper", "+", "USER_UNIT=plasma-ksplash.service", "+", "USER_UNIT=plasma-kwin_wayland.service",
+                        "+", "USER_UNIT=shelf-shell.service", "+", "_SYSTEMD_USER_UNIT=plasma-kwin_wayland.service", "+", "_SYSTEMD_USER_UNIT=shelf-shell.service", "PRIORITY=6"], capture_output=True, text=True)
     return [json.loads(line) for line in p.stdout.splitlines()]
 
 
-def logins(entries) -> list:
-    """[date, seconds] from the password (sddm gets it from the greeter) to the end of the splash. shelf-shell ends the splash 0.4 s after menu
-    bar, Dock and desktop have drawn (main.cpp), so this includes that pause; a splash that ended by its 30 s limit is no login time."""
-    r, start = [], None
+# where a login is, by what the journal says
+PHASES = (("session", "sddm-helper", "Starting Wayland user session"), ("KWin", "systemd", "Starting KDE Wayland Compositor"), ("shell", "systemd", "Started Shelf shell"),
+          ("KWin's display", "kwin_wayland", "No backend specified, automatically choosing drm"), ("outputs", "kwin_wayland", "drmSetClientCap|Using legacy mode|Atomic Mode Setting"))
+
+
+def login_phases(entries) -> list[dict]:
+    """[{at: date, total: s, phases: {name: ms after the password}}]. The password: sddm gets it from the greeter. The end: the shell's own line
+    (loginlog.h: desktop, menu bar, Dock and wallpaper on every display), which also brings its phases; up to r545 the end of the splash,
+    which came about 0.1 s after the same moment. A splash that ended by its 30 s limit is no login time."""
+    r, start, seen = [], None, {}
+
+    def done(t):
+        nonlocal start
+        if t - start < 25:
+            r.append({"at": time.strftime("%Y-%m-%d %H:%M", time.localtime(start)), "total": round(t - start, 2), "phases": {**seen, "desktop": round((t - start) * 1000)}})
+        start = None
     for e in entries:
-        t, msg = int(e["__REALTIME_TIMESTAMP"]) / 1e6, str(e.get("MESSAGE", ""))
-        if e.get("SYSLOG_IDENTIFIER") == "sddm" and "greeter: Login" in msg:
-            start = t
-        elif start and e.get("USER_UNIT") == "plasma-ksplash.service" and re.search(r"Deactivated|Finished|Stopped|Consumed", msg):
-            if t - start < 25:
-                r.append([time.strftime("%Y-%m-%d %H:%M", time.localtime(start)), round(t - start, 2)])
-            start = None
+        t, msg, who = int(e["__REALTIME_TIMESTAMP"]) / 1e6, str(e.get("MESSAGE", "")), e.get("SYSLOG_IDENTIFIER", "")
+        if who == "sddm" and "greeter: Login" in msg:
+            start, seen = t, {}
+        if not start:
+            continue
+        for name, ident, pattern in PHASES:
+            if name not in seen and who == ident and re.search(pattern, msg):
+                seen[name] = round((t - start) * 1000)
+        m = re.match(r"login: desktop after (\d+) ms \((.*)\)$", msg)
+        if m:
+            began = t - int(m[1]) / 1000   # startshelf
+            seen["startshelf"] = round((began - start) * 1000)
+            for part in m[2].split(", "):
+                name, _, ms = part.rpartition(" ")
+                seen[name] = round((began - start) * 1000) + int(ms)
+            seen.pop("shell", None)   # "shell started", from the shell itself
+            done(t)
+        elif e.get("USER_UNIT") == "plasma-ksplash.service" and re.search(r"Finished|Stopped|Consumed", msg) and "skipped" not in msg:
+            done(t)
     return r
+
+
+def logins(entries) -> list:
+    """[date, seconds]"""
+    return [[p["at"], p["total"]] for p in login_phases(entries)]
+
+
+def login_text(phases: list[dict]) -> str:
+    """the last logins, a line each: what was there how many ms after the password"""
+    return "\n".join(f"  {p['at']}  {p['total']:.2f} s: " + ", ".join(f"{k} {v}" for k, v in sorted(p["phases"].items(), key=lambda x: x[1])) for p in phases[-5:])
 
 
 # ------------------------------------------------------------------ jarvis (mock)
@@ -391,6 +427,8 @@ def table(folder) -> int:
     print(f"{'':52s} {'budget':>9s}  {'measured':>12s}  where")
     for w, b, v, where, ok in rows:
         print(f"{w:52s} {b:>9s}  {v:>12s}  {where:7s} {ok}")
+    if got.get("login_phases"):
+        print("\nLogins, ms after the password:\n" + login_text(got["login_phases"]))
     Path(folder, "budgets.json").write_text(json.dumps({"rows": rows, **got}, indent=1))
     return 1 if bad else 0
 

@@ -7,6 +7,7 @@
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
+#include <QDBusServiceWatcher>
 #include <QSet>
 #include <QElapsedTimer>
 #include <QMutex>
@@ -36,6 +37,7 @@
 #include "backend/cclayout.h"
 #include "backend/controldetails.h"
 #include "backend/lockfeed.h"
+#include "backend/loginlog.h"
 #include "backend/userswitch.h"
 #include "backend/mainscreen.h"
 #include "backend/nowplaying.h"
@@ -422,6 +424,28 @@ bool claimShell(bool replace)
     return false;
 }
 
+// Shelf's logins have no splash (plasma-ksplash.service.d/shelf.conf). Should there be one all the same, it lies over everything for
+// 30 s unless it is told that the desktop is there: it quits after its 6th stage, and plasmashell normally sends that. It may also
+// come up only after the desktop, so its name is watched for as long as such a splash could last.
+void endSplash()
+{
+    const QString name = u"org.kde.KSplash"_s;
+    auto bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || !bus.interface())
+        return;
+    auto tell = [name] {
+        auto msg = QDBusMessage::createMethodCall(name, u"/KSplash"_s, name, u"setStage"_s);
+        msg << u"desktop"_s;
+        msg.setAutoStartService(false);
+        QDBusConnection::sessionBus().asyncCall(msg);
+    };
+    auto *watcher = new QDBusServiceWatcher(name, bus, QDBusServiceWatcher::WatchForRegistration, qApp);
+    QObject::connect(watcher, &QDBusServiceWatcher::serviceRegistered, qApp, tell);
+    QTimer::singleShot(40'000, watcher, &QObject::deleteLater);
+    if (bus.interface()->isServiceRegistered(name))
+        tell();
+}
+
 // --open <what> and org.shelf.ShellDev.Open: show one surface by name (harness)
 void openSurface(QQmlEngine *engine, const QString &what)
 {
@@ -555,6 +579,7 @@ int main(int argc, char *argv[])
 {
     QElapsedTimer startup;
     startup.start();
+    LoginLog login;
     SurfaceMemory::configureProcess();
     // The session's own start only (shelf-shell --replace): --help and the like end inside QCommandLineParser
     const bool session = argc == 2 && qstrcmp(argv[1], "--replace") == 0;
@@ -570,6 +595,7 @@ int main(int argc, char *argv[])
         }
     }
     QGuiApplication app(argc, argv);
+    login.mark("KWin answered");
     if (session) {
         guard.connected();
         KWinWatch::install([] { StartGuard().shown(); });   // KWin's crash, not the driver's
@@ -625,6 +651,7 @@ int main(int argc, char *argv[])
             KWinWatch::settled();
         });
     engine.loadFromModule(u"ShelfShell"_s, u"Main"_s);
+    login.mark("surfaces built");
     // SHELF_TRACE_STARTUP=1: when each surface first reaches the screen (startup budget, IDEA.md 11.1)
     if (qEnvironmentVariableIsSet("SHELF_TRACE_STARTUP")) {
         qInfo("startup: app %lld ms, QML loaded %lld ms", beforeLoad, startup.elapsed());
@@ -638,49 +665,74 @@ int main(int argc, char *argv[])
             }
     }
 
-    // End the login splash once the desktop, menu bar and Dock are on screen. ksplashqml quits after its 6th stage and
-    // plasmashell normally sends the last one ("desktop"); without it the splash stayed up until its 30 s timeout.
+    // The login is over once desktop, menu bar and Dock are on every display, with the wallpaper
     {
-        auto pending = std::make_shared<QSet<QString>>(QSet<QString>{u"shelf-desktop"_s, u"shelf-menubar"_s, u"shelf-dock"_s});
-        auto sendDesktopStage = [] {
-            auto *iface = QDBusConnection::sessionBus().interface();
-            if (!iface || !iface->isServiceRegistered(u"org.kde.KSplash"_s))
+        struct Pending {
+            QSet<QString> kinds{u"shelf-desktop"_s, u"shelf-menubar"_s, u"shelf-dock"_s};
+            int windows = 0;
+            bool over = false;
+        };
+        auto pending = std::make_shared<Pending>();
+        auto desktopIsThere = [&login] {
+            if (const QByteArray line = login.line(); !line.isEmpty())
+                qInfo("%s", line.constData());
+            Startup::shown();   // not before: what waited keeps this thread busy for 0.1 s, and the wallpaper's frame needs it
+            endSplash();
+        };
+        auto allDrawn = [pending, desktopIsThere, &guard, &login, session] {
+            if (std::exchange(pending->over, true))
                 return;
-            auto msg = QDBusMessage::createMethodCall(u"org.kde.KSplash"_s, u"/KSplash"_s, u"org.kde.KSplash"_s, u"setStage"_s);
-            msg << u"desktop"_s;
-            QDBusConnection::sessionBus().asyncCall(msg);
+            login.mark("all drawn");
+            Prewarm::release();
+            if (session) {
+                guard.shown();
+                QTimer::singleShot(5000, qApp, &KWinWatch::settled);
+            }
+            // the wallpaper is decoded in the background: wait for it and for the frame that shows it, 400 ms at most
+            auto *poll = new QTimer(qApp);
+            poll->setInterval(5);
+            QObject::connect(poll, &QTimer::timeout, qApp, [poll, desktopIsThere, ticks = 0]() mutable {
+                QList<QQuickWindow *> desktops;
+                bool ready = true;
+                for (QWindow *w : QGuiApplication::topLevelWindows())
+                    if (auto *d = qobject_cast<QQuickWindow *>(w); d && d->title() == u"shelf-desktop"_s) {
+                        desktops << d;
+                        ready &= d->property("wallpaperReady").toBool();
+                    }
+                if (!ready && ++ticks < 80)
+                    return;
+                poll->deleteLater();
+                poll->stop();
+                auto left = std::make_shared<int>(std::max<int>(1, desktops.size()));
+                for (QQuickWindow *d : std::as_const(desktops)) {
+                    QObject::connect(d, &QQuickWindow::frameSwapped, qApp, [desktopIsThere, left] {
+                        if (*left > 0 && --*left == 0)
+                            desktopIsThere();
+                    }, Qt::SingleShotConnection);
+                    d->update();
+                }
+                // a display that draws nothing (off, or just unplugged) doesn't hold it up
+                QTimer::singleShot(100, qApp, [desktopIsThere, left] {
+                    if (std::exchange(*left, 0) > 0)
+                        desktopIsThere();
+                });
+            });
+            poll->start();
         };
         for (QWindow *w : QGuiApplication::topLevelWindows()) {
             auto *qw = qobject_cast<QQuickWindow *>(w);
-            if (!qw || !pending->contains(qw->title()))
+            if (!qw || !pending->kinds.contains(qw->title()))
                 continue;
-            auto conn = std::make_shared<QMetaObject::Connection>();
-            *conn = QObject::connect(qw, &QQuickWindow::frameSwapped, &app, [qw, conn, pending, sendDesktopStage, &guard, session] {
-                QObject::disconnect(*conn);
-                pending->remove(qw->title());
-                if (!pending->isEmpty())
-                    return;
-                Startup::shown();
-                Prewarm::release();
-                if (session) {
-                    guard.shown();
-                    QTimer::singleShot(5000, qApp, &KWinWatch::settled);
-                }
-                // the wallpaper is decoded in the background: wait for it and for the frame that shows it, 400 ms at most
-                auto *poll = new QTimer(qApp);
-                poll->setInterval(10);
-                QObject::connect(poll, &QTimer::timeout, qApp, [poll, sendDesktopStage, ticks = 0]() mutable {
-                    bool ready = true;
-                    for (QWindow *w : QGuiApplication::topLevelWindows())
-                        ready &= w->title() != u"shelf-desktop"_s || w->property("wallpaperReady").toBool();
-                    if (!ready && ++ticks < 40)
-                        return;
-                    poll->deleteLater();
-                    poll->stop();
-                    QTimer::singleShot(ready ? 40 : 0, qApp, sendDesktopStage);
-                });
-                poll->start();
-            });
+            ++pending->windows;
+            QObject::connect(qw, &QQuickWindow::frameSwapped, &app, [title = qw->title(), pending, allDrawn, &login] {
+                if (pending->kinds.size() == 3)
+                    login.mark("first frame");
+                pending->kinds.remove(title);
+                if (--pending->windows == 0)
+                    allDrawn();
+                else if (pending->kinds.isEmpty())   // one display has everything: another one that is off must not hold it up
+                    QTimer::singleShot(150, qApp, allDrawn);
+            }, Qt::SingleShotConnection);
         }
     }
 
