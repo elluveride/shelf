@@ -32,9 +32,11 @@
 #include "backend/appinfo.h"
 #include "backend/apps.h"
 #include "backend/recentitems.h"
+#include "backend/alerts.h"
 #include "backend/cclayout.h"
 #include "backend/controldetails.h"
 #include "backend/lockfeed.h"
+#include "backend/userswitch.h"
 #include "backend/mainscreen.h"
 #include "backend/nowplaying.h"
 #include "backend/screenmodel.h"
@@ -710,6 +712,10 @@ int main(int argc, char *argv[])
         auto *feed = new LockFeed(engine.singletonInstance<NotificationsModel *>(u"ShelfShell"_s, u"NotificationsModel"_s),
                                   engine.singletonInstance<NowPlaying *>(u"ShelfShell"_s, u"Media"_s), prefs, icon,
                                   LockFeed::defaultDir(), &app);
+        feed->setUserSwitch(UserSwitch::instance());
+        QObject::connect(UserSwitch::instance(), &UserSwitch::failed, &app, [](const QString &problem) {
+            Alerts::instance()->message(UserSwitch::tr("Shelf couldn\u2019t switch users."), problem, u"system-settings"_s);
+        });
         feed->watchScreenSaver();
         lockFeed = feed;
     }

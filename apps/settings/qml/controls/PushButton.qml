@@ -7,17 +7,18 @@ Rectangle {
     property string text
     property bool primary: false
     property bool destructive: false
+    property bool capsule: false   // an alert's button
     readonly property color fill: primary ? Tokens.accent : Tokens.settingsControl
     signal clicked()
     implicitWidth: label.implicitWidth + 2 * Tokens.settingsButtonPadding
-    implicitHeight: Tokens.settingsButtonHeight
+    implicitHeight: capsule ? Tokens.portalDialogButtonHeight : Tokens.settingsButtonHeight
     width: implicitWidth; height: implicitHeight
-    radius: Tokens.controlRadius
+    radius: capsule ? height / 2 : Tokens.controlRadius
     color: tap.pressed ? Qt.darker(fill, Tokens.settingsPressedDarken) : fill
     opacity: enabled ? 1 : Tokens.settingsDisabledOpacity
     activeFocusOnTab: enabled
     Keys.onSpacePressed: b.clicked()
-    FocusRing { target: b; targetRadius: Tokens.controlRadius }
+    FocusRing { target: b; targetRadius: b.radius }
     Text {
         id: label
         anchors.centerIn: parent

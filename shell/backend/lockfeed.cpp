@@ -2,6 +2,7 @@
 
 #include "notifications.h"
 #include "nowplaying.h"
+#include "userswitch.h"
 
 #include <QCryptographicHash>
 #include <QDBusConnection>
@@ -68,6 +69,13 @@ LockFeed::~LockFeed()
     removeFiles(true);
 }
 
+void LockFeed::setUserSwitch(UserSwitch *users)
+{
+    m_users = users;
+    for (const auto signal : {&UserSwitch::availableChanged, &UserSwitch::busyChanged})
+        connect(users, signal, this, [this] { if (m_locked) writeSoon(); });
+}
+
 void LockFeed::watchScreenSaver()
 {
     auto bus = QDBusConnection::sessionBus();
@@ -91,6 +99,8 @@ void LockFeed::setLocked(bool locked)
     if (locked == m_locked || m_dir.isEmpty())
         return;
     m_locked = locked;
+    if (m_users && locked)
+        m_users->refresh();
     if (m_player)
         m_player->watchPosition(this, locked, false);
     m_arrived.clear();
@@ -178,6 +188,10 @@ QJsonObject LockFeed::feed() const
         }
     }
     out[u"notifications"_s] = notes;
+    if (m_users && m_users->available()) {
+        out[u"switchUser"_s] = true;
+        out[u"switchProblem"_s] = m_users->problem();
+    }
     out[u"dark"_s] = prefs.value(u"dark"_s, true).toBool();
     return out;
 }
@@ -220,11 +234,16 @@ void LockFeed::readCommand()
     if (!m_watch.files().contains(file))
         m_watch.addPath(file);
     const QString c = QSettings(file, QSettings::IniFormat).value(u"Lock/command"_s).toString();
-    if (c.isEmpty() || c == m_lastCommand || !m_player)
+    if (c.isEmpty() || c == m_lastCommand)
         return;
     m_lastCommand = c;
     const QString what = c.section(u':', 1);
-    if (what == u"playpause")
+    if (what == u"switchuser") {
+        if (m_users)
+            m_users->start();
+    } else if (!m_player)
+        return;
+    else if (what == u"playpause")
         m_player->playPause();
     else if (what == u"next")
         m_player->next();

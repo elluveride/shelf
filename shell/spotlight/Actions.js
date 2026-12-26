@@ -16,6 +16,7 @@ var catalog = [
     { id: "desktop", name: "Show Desktop", symbol: "macwindow.on.rectangle", detail: "Desktop & Dock", words: "reveal hide windows" },
     { id: "edit-widgets", name: "Edit Widgets", symbol: "square.grid.2x2", detail: "Desktop", words: "add widget gallery" },
     { id: "lock", name: "Lock Screen", symbol: "lock.fill", detail: "System", words: "secure away" },
+    { id: "switch-user", name: "Switch User\u2026", symbol: "person.2.fill", detail: "System", words: "change account login window fast user switching" },
     { id: "sleep", name: "Sleep", symbol: "moon.stars.fill", detail: "System", words: "suspend standby" },
     { id: "restart", name: "Restart\u2026", symbol: "arrow.clockwise", detail: "System", words: "reboot" },
     { id: "shutdown", name: "Shut Down\u2026", symbol: "power", detail: "System", words: "power off turn off" },
@@ -81,6 +82,45 @@ function settings(query, P, rows, limit) {
     out.sort((x, y) => y.score - x.score)
     const seen = {}
     return out.filter((s) => { const n = squash(s.name); if (seen[n]) return false; seen[n] = true; return true }).slice(0, limit)
+}
+
+// The Definition rows (Dictionary.search): a two-line row for a plain word, the whole card for "define word".
+function definition(found) {
+    const e = found && found.entries && found.entries[0]
+    if (!e) return null
+    const first = e.parts[0]
+    return { kind: "definition", name: e.word, said: e.pronunciation, icon: "accessories-dictionary", full: !!found.asked, entries: found.entries,
+             detail: first.pos + " \u00b7 " + first.senses[0].definition }
+}
+
+// What the card shows of the entries: at most `limit` meanings, and something of every part of speech before more of the first
+// one. [{ word, said (first line of an entry), pos, posSaid (first of a part), number (0 = the only one), definition, example }]
+function definitionLines(entries, limit) {
+    const parts = []
+    for (const e of entries.slice(0, 2)) e.parts.forEach((p, i) => parts.push({ entry: i === 0 ? e : null, part: p, take: 0 }))
+    const shown = parts.slice(0, limit)
+    let left = limit
+    for (let more = true; more && left > 0;) {
+        more = false
+        for (const p of shown) if (left > 0 && p.take < p.part.senses.length) { ++p.take; --left; more = true }
+    }
+    const out = []
+    for (const p of shown)
+        for (let i = 0; i < p.take; ++i) {
+            const s = p.part.senses[i], head = i === 0
+            out.push({ word: head && p.entry ? p.entry.word : "", said: head && p.entry ? p.entry.pronunciation : "",
+                       pos: head ? p.part.pos : "", posSaid: head ? p.part.pronunciation : "",
+                       number: p.take > 1 ? i + 1 : 0, definition: s.definition, example: s.examples[0] || "" })
+        }
+    return out
+}
+
+// Where the plain word's row goes among the files found so far: below the ones whose name begins with the word, above the rest
+function definitionPlace(query, fileNames) {
+    const q = query.trim().toLowerCase()
+    let n = 0
+    while (n < fileNames.length && fileNames[n].toLowerCase().startsWith(q)) ++n
+    return n
 }
 
 // index of the first row of the next (d = 1) / previous (d = -1) kind of result

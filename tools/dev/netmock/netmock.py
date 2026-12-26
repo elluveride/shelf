@@ -53,6 +53,7 @@ def plain(v):
 class Mock:
     def __init__(self, name):
         self.name = name
+        self.names = []       # further services the same process answers for
         self.objects = {}
         self.methods = {}
         self.calls = []
@@ -160,7 +161,8 @@ class Mock:
         refuse_real_system_bus()
         self.bus = await MessageBus(bus_type=BusType.SYSTEM).connect()
         self.bus.add_message_handler(self._handler)
-        await self.bus.request_name(self.name)
+        for name in [self.name, *self.names]:
+            await self.bus.request_name(name)
         if ready_file:
             with open(ready_file, "w") as f:
                 f.write("ready\n")

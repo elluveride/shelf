@@ -302,6 +302,21 @@ Window {
             onClicked: bar.openModule("focus")
             SFSymbol { anchors.centerIn: parent; name: ShellSettings.activeFocus.icon || "moon.fill"; color: bar.ink; pointSize: 13 }
         }
+        StatusButton {   // fast user switching: only with a second person on this computer
+            id: usersItem
+            objectName: "usersItem"
+            host: bar; itemId: "users"
+            Accessible.role: Accessible.ButtonMenu
+            Accessible.name: qsTr("Switch User")
+            wanted: UserSwitch.available && !ShellSettings.menuBarHidden.includes("users")
+            active: bar.popups && ShellState.openMenu === "users"
+            onClicked: {
+                if (active) { ShellState.openMenu = ""; return }
+                ShellState.menuX = mapToItem(null, 0, 0).x
+                ShellState.openMenu = "users"
+            }
+            SFSymbol { anchors.centerIn: parent; name: "person.crop.circle.fill"; color: bar.ink; pointSize: 13 }
+        }
         StatusButton {
             host: bar; itemId: "battery"
             wanted: (SystemStatus.hasBattery || ShellState.demo) && !ShellSettings.menuBarHidden.includes("battery")

@@ -10,7 +10,7 @@ qt_add_executable(shelf-settings src/main.cpp)
 set(SETTINGS_BACKENDS
     src/commandrunner.h src/commandrunner.cpp src/kdeconfig.h src/kdeconfig.cpp
     src/accessibility.h src/accessibility.cpp src/spotlightindex.h src/spotlightindex.cpp
-    src/privacy.h src/privacy.cpp src/users.h src/users.cpp src/inputdevices.h src/inputdevices.cpp
+    src/privacy.h src/privacy.cpp src/users.h src/users.cpp src/secret.h src/secret.cpp src/inputdevices.h src/inputdevices.cpp
     src/audio.h src/audio.cpp src/keyboard.h src/keyboard.cpp src/nightshift.h src/nightshift.cpp
     src/power.h src/power.cpp src/windowmanager.h src/windowmanager.cpp
     ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.h ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.cpp
@@ -26,7 +26,7 @@ set(SETTINGS_QML
     panes/StoragePane panes/DateTimePane panes/LanguagePane panes/DisplaysPane panes/SoundPane panes/WifiPane
     panes/BluetoothPane panes/NetworkPane panes/NotificationsPane panes/KeyboardPane panes/MenuBarPane
     panes/BatteryPane panes/ClockAppearancePane panes/LockScreenPane panes/JarvisPane
-    controls/Tip controls/TipBubble controls/TipRow controls/ActionMenu controls/AlertSheet controls/SheetField controls/Segmented controls/HeroCard controls/DeviceArt controls/ValueLinkRow controls/FocusLook controls/FocusApps
+    controls/Tip controls/TipBubble controls/TipRow controls/ActionMenu controls/AlertSheet controls/SheetField controls/SecretField controls/RadioRow controls/Segmented controls/HeroCard controls/DeviceArt controls/ValueLinkRow controls/FocusLook controls/FocusApps
     panes/AccessibilityPane panes/AccessibilityDisplayPane panes/AccessibilityMotionPane panes/AccessibilityZoomPane
     panes/SpotlightPane panes/FocusPane panes/FocusDndPane panes/FocusModePane panes/PrivacyPane panes/PrivacyListPane panes/UsersPane
     panes/MousePane panes/MouseAdvancedPane panes/TrackpadPane
@@ -56,11 +56,11 @@ qt_add_qml_module(shelf-settings
         ${CMAKE_SOURCE_DIR}/shell/backend/settings.h ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/bluetooth.h ${CMAKE_SOURCE_DIR}/shell/backend/bluetooth.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/wifijoin.h ${CMAKE_SOURCE_DIR}/shell/backend/wifijoin.cpp
-        src/wifi.h src/wifi.cpp
+        src/wifi.h src/wifi.cpp src/secretinput.h src/secretinput.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.h ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.cpp
 )
 target_include_directories(shelf-settings PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
-target_link_libraries(shelf-settings PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Sql shelfkit KF6::WindowSystem KF6::ConfigCore)
+target_link_libraries(shelf-settings PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Sql shelfkit KF6::WindowSystem KF6::ConfigCore crypt)
 target_compile_definitions(shelf-settings PRIVATE SHELF_VERSION="${PROJECT_VERSION}")
 # libshelfkit exports PROTECTED symbols (Qt reduce-relocations); consumers must not use direct extern access
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
@@ -84,7 +84,7 @@ if(BUILD_TESTING)
     target_sources(tst_settingsbackends PRIVATE ${SETTINGS_BACKENDS} ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp)
     target_include_directories(tst_settingsbackends PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend)
     set_target_properties(tst_settingsbackends PROPERTIES AUTOMOC ON)
-    target_link_libraries(tst_settingsbackends PRIVATE shelfkit Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus KF6::ConfigCore KF6::WindowSystem)
+    target_link_libraries(tst_settingsbackends PRIVATE shelfkit Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus KF6::ConfigCore KF6::WindowSystem crypt)
     add_test(NAME settings-backends COMMAND tst_settingsbackends)
     add_executable(tst_jarvissettings tests/tst_jarvissettings.cpp src/jarvissettings.cpp src/jarvissettings.h)
     target_include_directories(tst_jarvissettings PRIVATE src)
@@ -115,11 +115,11 @@ if(BUILD_TESTING)
     add_test(NAME settings-wifi COMMAND ${CMAKE_SOURCE_DIR}/tools/dev/netmock/private-system-bus.sh $<TARGET_FILE:tst_wifi>)
     set_tests_properties(settings-wifi PROPERTIES ENVIRONMENT "NETMOCK_DIR=${CMAKE_SOURCE_DIR}/tools/dev/netmock" TIMEOUT 90)
     # Users & Groups against mock-accounts.py, never the real AccountsService
-    add_executable(tst_users tests/tst_users.cpp src/users.h src/users.cpp
+    add_executable(tst_users tests/tst_users.cpp src/users.h src/users.cpp src/secret.h src/secret.cpp src/secretinput.h src/secretinput.cpp
                    ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.h ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.cpp)
     target_include_directories(tst_users PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shell/tests)
     set_target_properties(tst_users PROPERTIES AUTOMOC ON)
-    target_link_libraries(tst_users PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus)
+    target_link_libraries(tst_users PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::Quick Qt6::DBus crypt)
     add_test(NAME settings-users COMMAND ${CMAKE_SOURCE_DIR}/tools/dev/netmock/private-system-bus.sh $<TARGET_FILE:tst_users>)
     set_tests_properties(settings-users PROPERTIES ENVIRONMENT "NETMOCK_DIR=${CMAKE_SOURCE_DIR}/tools/dev/netmock;QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
     # every pane and sub-pane, dark and light, with and without a mouse+touchpad fixture: zero QML warnings

@@ -61,6 +61,9 @@ Window {
     property var pointerFrom: null
     readonly property var calc: Calc.evaluate(query)
     readonly property var conversion: calc === null ? Conv.convert(query) : null
+    // read straight from a mapped file: quick enough to be there with the letter that completes the word
+    readonly property var definition: typed && !asking && category === "" && calc === null && !off.includes("definition")
+                                      ? Actions.definition(Dictionary.search(query)) : null
     onQueryChanged: { previewOpen = false; walked = false; FileSearch.search(off.includes("files") || asking ? "" : query) }
     // Settings > Spotlight > Search results: kinds the user switched off (apps, calculator, jarvis)
     readonly property var off: ShellSettings.spotlightDisabled
@@ -73,6 +76,7 @@ Window {
         if (category === "" && calc !== null && !off.includes("calculator")) out.push({ kind: "calc", name: Calc.format(calc), detail: "Calculator \u00b7 " + query.trim() + " =" })
         if (category === "" && conversion && !off.includes("calculator"))
             out.push({ kind: "calc", name: conversion.text, detail: conversion.detail })
+        if (definition && definition.full) out.push(definition)
         // apps and actions by how well they match, then the front app's menu commands, then System Settings
         const apps = (category === "" || category === "apps") && !off.includes("apps")
             ? AppsModel.search(query, category === "apps" ? 12 : 6, RecentItems.applications(Tokens.spotlightUsageDepth)).map((a) => (
@@ -87,9 +91,13 @@ Window {
                     out.push({ kind: "setting", name: s.name, id: s.id, icon: "system-settings", detail: ["System Settings", s.where].filter((w) => !!w).join(" \u00b7 ") })
         }
         // Baloo file hits answer an older query for a moment while typing: only show the ones for this text
-        if ((category === "" || category === "files") && !off.includes("files") && FileSearch.query === query.trim())
-            for (const f of FileSearch.results)
-                out.push({ kind: "file", name: f.name, url: f.url, folder: f.folder, isImage: f.isImage, detail: f.detail, where: f.where })
+        const files = (category === "" || category === "files") && !off.includes("files") && FileSearch.query === query.trim() ? FileSearch.results : []
+        const place = definition && !definition.full ? Actions.definitionPlace(query, files.map((f) => f.name)) : -1
+        if (place === 0) out.push(definition)
+        for (const [i, f] of files.entries()) {
+            out.push({ kind: "file", name: f.name, url: f.url, folder: f.folder, isImage: f.isImage, detail: f.detail, where: f.where })
+            if (i + 1 === place) out.push(definition)
+        }
         if (category === "" && !off.includes("web"))
             out.push({ kind: "web", name: query.trim(), detail: qsTr("Search the Web") })
         if (category === "" && !off.includes("jarvis"))
@@ -151,6 +159,7 @@ Window {
         if (ShellState.spotlightOpen) opened()
     }
     function opened() {
+        UserSwitch.refresh()
         hoverIntent.last = null
         leavingAsk = false
         pointerFrom = null
@@ -199,7 +208,9 @@ Window {
         const r = results[i]
         if (!r || r.kind === "note") return
         if (r.kind === "category") { category = r.cat; return }
+        if (r.kind === "definition" && !r.full) { pill.text = "define " + r.name; return }   // the whole entry
         if (r.kind === "app") AppsModel.launch(r.appId)
+        else if (r.kind === "definition") copyResult(r)
         else if (r.kind === "calc") { clip.text = r.name; clip.selectAll(); clip.copy() }
         else if (r.kind === "file") FileSearch.open(r.url)
         else if (r.kind === "web") Qt.openUrlExternally("https://www.google.com/search?q=" + encodeURIComponent(r.name))   // Safari's default engine
@@ -231,7 +242,8 @@ Window {
     function copyResult(r) {
         if (!r) return
         if (r.kind === "clip") { ClipboardHistory.use(r.id); return }
-        const text = r.kind === "file" ? decodeURIComponent(r.url.replace(/^file:\/\//, "")) : r.kind === "category" ? "" : r.name
+        const text = r.kind === "file" ? decodeURIComponent(r.url.replace(/^file:\/\//, "")) : r.kind === "category" ? ""
+                   : r.kind === "definition" ? r.name + ": " + r.entries[0].parts[0].senses[0].definition : r.name
         if (text === "") return
         clip.text = text; clip.selectAll(); clip.copy()
     }
@@ -412,11 +424,25 @@ Window {
             const room = sp.floor - panel.y
             let h = rowsTop + Tokens.spotlightPanelPadding, whole = 0
             for (const r of sp.shownResults) {
-                h += (whole ? rowGap : 0) + (r.kind === "category" ? Tokens.spotlightScopeRowHeight : Tokens.spotlightRowHeight)
+                h += (whole ? rowGap : 0) + rowHeight(r)
                 if (h <= room) whole = h
             }
             // Where the Dock leaves less room than macOS' own height, it ends on a whole row
             return Math.min(Tokens.spotlightPanelMaxHeight, room >= Tokens.spotlightPanelMaxHeight ? h : whole || room)
+        }
+        function rowHeight(r) {
+            return r.kind === "category" ? Tokens.spotlightScopeRowHeight : r.kind === "definition" && r.full ? Math.ceil(measure.implicitHeight) : Tokens.spotlightRowHeight
+        }
+        DefinitionCard {   // only its height: the panel has to know it before the list has made its rows
+            id: measure
+            width: panel.width; opacity: 0; enabled: false
+            Accessible.ignored: true
+            entries: { const r = sp.shownResults.find((r) => r.kind === "definition" && r.full); return r ? r.entries : [] }
+            // fewer meanings where the Dock leaves less room: a card cut off in the middle of a line looks broken
+            readonly property real room: Math.min(Tokens.spotlightPanelMaxHeight, sp.floor - panel.y) - panel.rowsTop - Tokens.spotlightPanelPadding
+            onEntriesChanged: senses = Tokens.spotlightDefinitionMaxSenses
+            onRoomChanged: senses = Tokens.spotlightDefinitionMaxSenses
+            onImplicitHeightChanged: if (implicitHeight > room && senses > 1) --senses
         }
         MouseArea { anchors.fill: parent }
 
@@ -463,7 +489,8 @@ Window {
                     required property var modelData
                     required property int index
                     width: list.width
-                    height: modelData.kind === "category" ? Tokens.spotlightScopeRowHeight : Tokens.spotlightRowHeight
+                    height: panel.rowHeight(modelData)
+                    readonly property bool wholeCard: modelData.kind === "definition" && !!modelData.full
                     readonly property bool hot: sp.current === index && modelData.kind !== "category"
                     readonly property bool twoLine: !!modelData.detail
                     Rectangle {
@@ -471,14 +498,20 @@ Window {
                         radius: Tokens.spotlightHighlightRadius
                         color: r.hot ? Qt.rgba(1, 1, 1, Tokens.spotlightHighlightAlpha) : "transparent"
                     }
+                    Loader {
+                        anchors.fill: parent
+                        active: r.wholeCard
+                        sourceComponent: DefinitionCard { objectName: "definitionCard"; entries: r.modelData.entries; senses: measure.senses }
+                    }
                     Item {   // 36pt icon-art slot, 26pt from the panel edge
                         id: lead
+                        visible: !r.wholeCard
                         x: Tokens.spotlightRowIconX
                         anchors.verticalCenter: parent.verticalCenter
                         width: Tokens.spotlightRowIconArt; height: width
                         AppIcon {
                             anchors.centerIn: parent
-                            visible: r.modelData.kind === "app" || r.modelData.kind === "setting"
+                            visible: r.modelData.kind === "app" || r.modelData.kind === "setting" || r.modelData.kind === "definition"
                             name: visible ? r.modelData.icon : ""
                             size: Tokens.spotlightRowIcon
                         }
@@ -509,21 +542,35 @@ Window {
                     FontMetrics { id: tfm; font: Tokens.title2StyleFont }
                     Text {   // title: cap top 14pt below the row top (two-line), centred otherwise
                         id: title
+                        visible: !r.wholeCard
                         x: Tokens.spotlightRowTitleX
                         y: Math.ceil(r.twoLine ? Tokens.spotlightTitleCapTop - (tfm.ascent - 0.705 * Tokens.title2StyleFont.pixelSize) : (r.height - height) / 2)
-                        width: (key.visible ? key.x - Tokens.spotlightKeyGap : r.width - Tokens.spotlightRowIconX) - x
+                        readonly property real room: (key.visible ? key.x - Tokens.spotlightKeyGap : r.width - Tokens.spotlightRowIconX) - x
+                        width: said.visible ? Math.min(implicitWidth, room) : room
                         elide: Text.ElideRight
                         text: r.modelData.name
                         font: Tokens.title2StyleFont
                         color: "white"
                     }
+                    Text {   // how the word is said
+                        id: said
+                        visible: !!r.modelData.said && !r.wholeCard
+                        x: title.x + title.width + Tokens.spotlightKeyGap
+                        anchors.baseline: title.baseline
+                        width: Math.max(0, title.x + title.room - x)
+                        elide: Text.ElideRight
+                        text: "| " + (r.modelData.said || "") + " |"
+                        textFormat: Text.PlainText
+                        font: Tokens.title3StyleFont
+                        color: sp.ink2
+                    }
                     FontMetrics { id: sfm; font: Tokens.title3StyleFont }
                     Text {   // subtitle: baseline 22pt below the title baseline
-                        visible: r.twoLine
+                        visible: r.twoLine && !r.wholeCard
                         x: title.x
                         y: title.y + tfm.ascent + Tokens.spotlightSubtitleBaselineGap - sfm.ascent
                         id: subtitle
-                        width: r.modelData.where ? Math.min(implicitWidth, title.width) : title.width
+                        width: r.modelData.where ? Math.min(implicitWidth, title.room) : title.room
                         elide: Text.ElideRight
                         text: (r.modelData.detail || "") + (r.modelData.where ? " \u00b7" : "")
                         font: Tokens.title3StyleFont
@@ -542,7 +589,7 @@ Window {
                         visible: !!r.modelData.where
                         x: whereGlyph.x + whereGlyph.width + Tokens.spotlightWhereGap
                         y: subtitle.y
-                        width: Math.max(0, title.x + title.width - x)
+                        width: Math.max(0, title.x + title.room - x)
                         elide: Text.ElideMiddle
                         text: r.modelData.where || ""
                         font: Tokens.title3StyleFont

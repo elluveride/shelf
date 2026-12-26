@@ -17,7 +17,8 @@ function recentItems(recent) {
     return out
 }
 
-function appleMenu(user, recent) {
+// switching: a second person can log in on this computer (UserSwitch.available)
+function appleMenu(user, recent, switching) {
     return [
         { text: "About This Computer", action: "about", icon: "laptopcomputer" },
         { separator: true },
@@ -32,9 +33,10 @@ function appleMenu(user, recent) {
         { text: "Restart…", action: "restart" },
         { text: "Shut Down…", action: "shutdown" },
         { separator: true },
-        { text: "Lock Screen", shortcut: "⌃⌘Q", action: "lock" },
+        { text: "Lock Screen", shortcut: "⌃⌘Q", action: "lock" }
+    ].concat(switching ? [{ text: "Switch User…", action: "switch-user" }] : [], [
         { text: "Log Out " + user + "…", shortcut: "⇧⌘Q", action: "logout" }
-    ]
+    ])
 }
 
 // App menu > Services: what can be done with the text selected in the front app (Wayland's primary selection, read when
@@ -313,8 +315,15 @@ var jarvisEditItems = [
     { text: "Write with Jarvis…", shortcut: "⌥⌘J", action: "jarvis:write", icon: "sparkles" }
 ]
 
-function items(menu, app, user, recent, kind, music) {
-    if (menu === "apple") return appleMenu(user, recent)
+// The menu bar's user item. SDDM can't be told whom to ask for, so another person's name leads to the same login window.
+function usersMenu(users) {
+    return users.map((u) => u.current ? { text: u.name, checked: true, disabled: true } : { text: u.name, checked: false, action: "switch-user" })
+        .concat([{ separator: true }, { text: "Login Window\u2026", action: "switch-user" },
+                 { separator: true }, { text: "Users & Groups Settings\u2026", action: "users-settings" }])
+}
+
+function items(menu, app, user, recent, kind, music, switching) {
+    if (menu === "apple") return appleMenu(user, recent, switching)
     if (kind === "music") return menu === "app" ? musicAppMenu() : musicMenus(music)[menu] || []
     if (menu === "app") return appMenu(app)
     return (kinds[kind] || own[app] || generic)[menu] || []

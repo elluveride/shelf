@@ -113,6 +113,39 @@ TestCase {
         unlocks(o)
     }
 
+    function test_switchUser() {
+        put("feed.ini", "feed", JSON.stringify({ switchUser: true, switchProblem: "" }))
+        put("command.ini", "command", "")
+        const o = make({})
+        tryVerify(() => findByName(o, "lockSwitchUser") !== null)
+        const button = findByName(o, "lockSwitchUser")
+        tryVerify(() => button.visible)
+        verify(!button.activeFocus)          // the password field keeps the keyboard
+        const command = () => { const s = settings("command.ini"); s.sync(); return String(s.value("command", "")) }
+        mouseClick(button)
+        tryVerify(() => command().endsWith(":switchuser"))
+        // Tab leads there, Return presses it, and what is typed goes to the password
+        put("command.ini", "command", "")
+        o.reveal()
+        keyClick(Qt.Key_Tab)
+        verify(button.activeFocus)
+        keyClick(Qt.Key_Return)
+        tryVerify(() => command().endsWith(":switchuser"))
+        compare(authenticator.responses, [])
+        keyClick("a"); keyClick("b")
+        verify(!button.activeFocus)
+        keyClick(Qt.Key_Return)
+        compare(authenticator.responses, ["ab"])
+    }
+    function test_noSwitchUserAlone() {
+        put("feed.ini", "feed", JSON.stringify({ dark: true }))
+        const o = make({})
+        tryVerify(() => findByName(o, "lockFeed") !== null)
+        wait(1200)
+        compare(findByName(o, "lockSwitchUser").visible, false)
+        unlocks(o)
+    }
+
     function test_brokenFeedQml_data() {
         return [{ tag: "missing", source: "nowhere.qml" }, { tag: "syntax error", source: "broken/Syntax.qml" },
                 { tag: "throws", source: "broken/Throws.qml" }]

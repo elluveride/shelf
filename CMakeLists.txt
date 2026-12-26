@@ -48,6 +48,7 @@ add_custom_command(
 add_custom_target(shelf_tokens ALL DEPENDS ${SHELF_TOKEN_OUTPUTS})
 
 add_subdirectory(shelfkit)
+add_subdirectory(data)
 if(SHELF_BUILD_SHELL)
     add_subdirectory(shell)
 endif()

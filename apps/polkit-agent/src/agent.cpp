@@ -104,6 +104,8 @@ static QString askingProgram(const QString &actionId, const PolkitQt1::Details &
         return QFileInfo(program).fileName();
     if (actionId.startsWith(u"org.shelf."_s))
         return u"Shelf"_s;
+    if (actionId.startsWith(u"org.freedesktop.accounts."_s))
+        return u"Users & Groups"_s;   // the pane of System Settings that does it
     const QStringList parts = actionId.split(u'.');
     return parts.size() >= 3 ? parts.at(2) : QString();
 }

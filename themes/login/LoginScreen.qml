@@ -55,6 +55,7 @@ Item {
 
     function failed() { shake.restart(); field.text = ""; field.forceActiveFocus() }
     function focusField() { field.forceActiveFocus() }
+    function type(text) { field.insert(field.length, text) }
 
     // -- wallpaper: sharp but dimmed to ~0.80 brightness (login and lock vs the same desktop wallpaper) --
     Rectangle {

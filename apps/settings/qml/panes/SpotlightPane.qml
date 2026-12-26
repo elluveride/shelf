@@ -32,6 +32,7 @@ Column {
             model: [
                 { id: "apps", label: qsTr("Applications"), icon: "app.store", tint: "blue" },
                 { id: "calculator", label: qsTr("Calculator & Conversions"), icon: "calculator", tint: "grey" },
+                { id: "definition", label: qsTr("Definition"), icon: "book.fill", tint: "red" },
                 { id: "files", label: qsTr("Documents & Folders"), icon: "folder", tint: "blue" },
                 { id: "settings", label: qsTr("System Settings"), icon: "gearshape", tint: "grey" },
                 { id: "actions", label: qsTr("Actions"), icon: "square.stack.3d.up", tint: "indigo" },
