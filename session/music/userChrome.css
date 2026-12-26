@@ -12,6 +12,18 @@
   --shelf-music-bar: 52px;                     /* = the toolbar band, so the lights sit in the bar */
 }
 
+/* Light desktop, window not in front: the page below the lights can be light (lists) or dark (the player always is), and this
+ * sheet can't know which. So the grey discs are glass here: white and black in shares that give Apple's #EBEBEE with a #AFB0B4
+ * side rim on the light sidebar and Apple's dark #4F4E4E with #A2A2A2 arcs on the dark one (SPEC-window-chrome.md 2c). The disc
+ * is painted twice (colour and gradient), 9 % twice makes 17 %. On a dark desktop everything is dark and Zen's values fit. */
+@media (prefers-color-scheme: light) {
+  :root[shelf-music] {
+    --shelf-off-top: rgba(255, 255, 255, 0.1);  --shelf-off-mid: rgba(255, 255, 255, 0.09);  --shelf-off-bottom: rgba(255, 255, 255, 0.08);
+    --shelf-off-rim: rgba(0, 0, 0, 0.26);
+    --shelf-off-arc-top: rgba(255, 255, 255, 0.56);  --shelf-off-arc-bottom: rgba(255, 255, 255, 0.53);
+  }
+}
+
 /* ---------- smallest size ---------- */
 /* YouTube Music drops its left column below about 940 px and gets hard to use below 700 */
 #main-window:not([popup-window]) {

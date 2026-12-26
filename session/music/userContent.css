@@ -31,6 +31,7 @@
   --music-page-look: on;                               /* on | off */
   --music-appearance: light dark;                      /* "light dark" follows the system; "dark" or "light" fixes it */
   --music-accent: light-dark(#f31e36, #fa2d48);        /* (M); dark: the red in music.apple.com's style sheet */
+  --music-accent-fill: color-mix(in srgb, var(--music-accent) 88%, black);   /* under white letters: dark enough to read them */
   --music-font: "SF Pro Text", "SF Pro", system-ui, sans-serif;
   --music-font-display: "SF Pro Display", "SF Pro", system-ui, sans-serif;
 
@@ -51,8 +52,14 @@
 /* Stays on without the look. The three buttons end 79 px from the left; 88 px keeps the next button off them. */
 ytmusic-app-layout:not([player-fullscreened]) ytmusic-nav-bar .left-content { padding-left: 88px !important; }
 
+/* registered as a colour, so that a hovered row can fade: what a paused animation holds doesn't fade by itself */
+@property --m-bg { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@keyframes m-in { from { opacity: 0; } }
+@keyframes m-in-lyrics { from { opacity: 0; } }
+@keyframes m-in-related { from { opacity: 0; } }
 @keyframes m-bg { from { background-color: var(--m-bg); } }
 @keyframes m-fg { from { color: var(--m-fg); fill: var(--m-fg); } }
+@keyframes m-full { from { opacity: 1; } }
 @keyframes m-r { from { border-radius: var(--m-r); } }
 @keyframes m-line { from { border-color: var(--m-line); } }
 @keyframes m-lift { from { box-shadow: 0 0 0 1px var(--music-line), 0 10px 30px rgba(0, 0, 0, 0.2); } }
@@ -98,8 +105,8 @@ body {
 
   --ytmusic-text-primary: var(--music-text);
   --ytmusic-text-primary-inverse: #fff;
-  --ytmusic-inverted-background: var(--music-accent);
-  --ytmusic-toggle-button-chip-active-background: var(--music-accent);
+  --ytmusic-inverted-background: var(--music-accent-fill);
+  --ytmusic-toggle-button-chip-active-background: var(--music-accent-fill);
   --ytmusic-text-secondary: var(--music-text-2);
   --ytmusic-overlay-text-secondary: var(--music-text-2);
   --ytmusic-text-disabled: var(--music-text-2);
@@ -154,9 +161,12 @@ ytmusic-immersive-header-renderer, ytmusic-visual-header-renderer { --ytmusic-ba
 /* ----- letters ------------------------------------------------------------------------------------------------------- */
 /* a list, not `*`: Better Lyrics' own elements must keep the theme's font */
 yt-formatted-string, .ytAttributedStringHost, .ytSpecButtonShapeNextHost, .ytmusicTrackInfoTitle, .ytmusicTrackInfoByline,
-.ytMusicMiniPlayerTimeInfo, tp-yt-paper-tab, ytmusic-search-box input, .sign-in-link { --m-font: var(--music-font); animation: m-font 1s paused; }
+.ytMusicMiniPlayerTimeInfo, tp-yt-paper-tab, ytmusic-search-box input, .sign-in-link, iron-label, ytmusic-tab-renderer .autoplay :is(.title, .subtitle),
+:is(ytd-comment-view-model, ytd-comment-engagement-bar, ytmusic-comments) :is(span, a, div, h2), .ytp-ad-text, .ytp-ad-button-text,
+.ytp-cards-teaser-label, .ytp-tooltip-text, .ytp-skip-ad-button__text { --m-font: var(--music-font); animation: m-font 1s paused; }
 :is(ytmusic-carousel-shelf-basic-header-renderer, ytmusic-shelf-renderer, ytmusic-responsive-header-renderer,
     ytmusic-immersive-header-renderer, ytmusic-header-renderer, ytmusic-card-shelf-renderer) :is(h1, h2, .title) { --m-font: var(--music-font-display); }
+ytmusic-player-queue > .autoplay .title { --m-fg: var(--music-text-2); animation: m-font 1s paused, m-fg 1s paused, m-full 1s paused; }   /* "Autoplay is on": YouTube fades it to half */
 ytmusic-carousel-shelf-basic-header-renderer .title { --m-size: 20px; animation: m-font 1s paused, m-size 1s paused; line-height: 1.3; }
 ytmusic-two-row-item-renderer .title { --m-size: 13px; --m-weight: 400; animation: m-font 1s paused, m-size 1s paused, m-weight 1s paused; }   /* (M) */
 ytmusic-two-row-item-renderer .subtitle { --m-size: 13px; animation: m-font 1s paused, m-size 1s paused; }                                /* (M) */
@@ -221,6 +231,8 @@ ytmusic-nav-bar .center-content {
 }
 ytmusic-nav-bar ytmusic-search-box { position: relative !important; margin: 0 !important; width: 100% !important; max-width: 220px !important; transition: max-width 200ms ease-out; }  /* (M) */
 ytmusic-nav-bar ytmusic-search-box:is([opened], [has-query], :focus-within) { max-width: 420px !important; }
+/* YouTube leaves only the magnifier in small windows: then the field is a round button until it is used */
+@media (max-width: 935px) { ytmusic-nav-bar ytmusic-search-box:not([opened], [has-query], :focus-within) { max-width: 36px !important; } }
 /* solid, because on an artist's page they lie on the picture */
 ytmusic-search-box .search-box {
   height: 36px !important; box-shadow: 0 0 0 1px var(--music-line);                                                   /* (M) */
@@ -258,11 +270,12 @@ ytmusic-responsive-list-item-renderer:hover { background-color: var(--music-fill
 /* chips and buttons */
 ytmusic-chip-cloud-chip-renderer a { --m-r: 16px; --m-line: transparent; animation: m-r 1s paused, m-line 1s paused; }
 ytmusic-chip-cloud-chip-renderer:not(.iron-selected, [is-selected]) a { --m-bg: var(--music-fill); animation: m-r 1s paused, m-line 1s paused, m-bg 1s paused; }
+ytmusic-chip-cloud-chip-renderer:is(.iron-selected, [is-selected]) a { --m-bg: var(--music-accent-fill); animation: m-r 1s paused, m-line 1s paused, m-bg 1s paused; }
 ytmusic-chip-cloud-chip-renderer .text { --m-size: 13px; animation: m-font 1s paused, m-size 1s paused; }
 ytmusic-chip-cloud-chip-renderer:not(.iron-selected, [is-selected]) .text { --m-fg: var(--music-text); animation: m-font 1s paused, m-size 1s paused, m-fg 1s paused; }
 .ytSpecButtonShapeNextHost { --m-size: 13px; --m-fg: var(--music-text); --m-bg: transparent; }
 .ytSpecButtonShapeNextMono:is(.ytSpecButtonShapeNextTonal, .ytSpecButtonShapeNextOutline) { --m-bg: var(--music-fill); --m-line: transparent; }
-.ytSpecButtonShapeNextMono.ytSpecButtonShapeNextFilled { --m-bg: var(--music-accent); --m-fg: #fff; --m-line: transparent; }
+.ytSpecButtonShapeNextMono.ytSpecButtonShapeNextFilled { --m-bg: var(--music-accent-fill); --m-fg: #fff; --m-line: transparent; }
 .ytSpecButtonShapeNextMono:is(.ytSpecButtonShapeNextTonal, .ytSpecButtonShapeNextOutline, .ytSpecButtonShapeNextFilled) { animation: m-font 1s paused, m-size 1s paused, m-fg 1s paused, m-bg 1s paused, m-line 1s paused; }
 .ytSpecButtonShapeNextMono.ytSpecButtonShapeNextText, .ytSpecButtonShapeNextOverlay:is(.ytSpecButtonShapeNextText, .ytSpecButtonShapeNextTonal) { animation: m-font 1s paused, m-size 1s paused, m-fg 1s paused; }
 ytmusic-responsive-header-renderer ytmusic-play-button-renderer .content-wrapper { --m-bg: var(--music-accent); animation: m-bg 1s paused; }
@@ -272,6 +285,12 @@ ytmusic-responsive-header-renderer ytmusic-play-button-renderer .icon { --m-fg: 
 ytmusic-menu-popup-renderer, ytmusic-multi-page-menu-renderer, tp-yt-paper-dialog {
   --m-r: 12px; --m-line: var(--music-line); animation: m-r 1s paused, m-line 1s paused;
 }
+
+/* the queue and the other lists end softly above the player bar */
+#tab-renderer:not([page-type="MUSIC_PAGE_TYPE_TRACK_LYRICS"]) { mask-image: linear-gradient(#000 calc(100% - 32px), transparent); }
+
+/* Better Lyrics' pill after scrolling by hand: one line, also in a narrow column */
+.autoscroll-resume-button { white-space: nowrap !important; }
 
 /* ----- player bar: a floating capsule -------------------------------------------------------------------------------- */
 /* (M): 54 px high, 18 px above the window's edge, at most 700 px wide, centred beside the sidebar */
@@ -367,6 +386,38 @@ ytmusic-player-bar > #progress-bar #progressContainer > div { height: 100% !impo
 ytmusic-player-bar > #progress-bar #sliderKnobContainer { position: absolute !important; inset: 0 !important; margin: 0 !important; width: 100% !important; }
 ytmusic-player-bar > #progress-bar #sliderKnob { top: 0.5px !important; width: 12px !important; height: 12px !important; margin: 0 0 0 -6px !important; }
 ytmusic-player-bar > #progress-bar .slider-knob-inner { width: 12px !important; height: 12px !important; margin: 0 !important; }
+
+/* ----- motion --------------------------------------------------------------------------------------------------------- */
+/* Shelf's spring (design/tokens.json, motion.spring: response 0.35 s, no overshoot). Only transform and opacity move, which the
+ * graphics card does alone; the short colour fades are on single small rows and buttons. */
+@media (prefers-reduced-motion: no-preference) {
+  :root { --m-spring: linear(0, 0.082, 0.243, 0.413, 0.562, 0.682, 0.774, 0.841, 0.89, 0.925, 0.949, 0.965, 0.977, 0.984, 0.99, 0.993, 1); }
+  ytmusic-player-page { transition-duration: 420ms !important; transition-timing-function: var(--m-spring) !important; }
+  /* a tab's content fades in. Three names for the same thing, because an animation starts again only when its name changes */
+  #tab-renderer > :not(#autoscroll-resume-wrapper) { animation: m-in 180ms ease-out; }
+  #tab-renderer[page-type="MUSIC_PAGE_TYPE_TRACK_LYRICS"] > :not(#autoscroll-resume-wrapper) { animation-name: m-in-lyrics; }
+  #tab-renderer[page-type="MUSIC_PAGE_TYPE_TRACK_RELATED"] > :not(#autoscroll-resume-wrapper) { animation-name: m-in-related; }
+  #guide-wrapper ytmusic-guide-entry-renderer tp-yt-paper-item { transition: --m-bg 120ms ease-out; }
+  ytmusic-responsive-list-item-renderer, ytmusic-player-queue-item { transition: background-color 120ms ease-out; }
+  .ytSpecButtonShapeNextHost, ytmusic-chip-cloud-chip-renderer a { transition: --m-bg 120ms ease-out; }
+}
+/* "Reduce motion" (System Settings > Accessibility): things are simply there */
+@media (prefers-reduced-motion: reduce) {
+  ytmusic-player-page, ytmusic-app-layout > *, ytmusic-player, ytmusic-search-box, #guide-wrapper, #selectionBar, tp-yt-app-drawer, tp-yt-app-drawer > * {
+    transition-duration: 1ms !important; animation-duration: 1ms !important; scroll-behavior: auto !important;
+  }
+}
 }
 
+}
+
+/* ===== Better Lyrics' settings (shelf-music --lyrics) ================================================================= */
+/* Made as a 560 x 600 popup; here it is a window. The column is as wide as the window at first and stays in the middle when
+ * the window is made wider; the theme editor takes all there is, because a theme has long lines. */
+@-moz-document regexp("moz-extension://[^/]+/options/index\\.html.*") {
+html { width: 100% !important; min-width: 0 !important; max-width: none !important; height: 100% !important; }
+body.options-page { width: 100% !important; height: 100vh !important; --shelf-side: max(var(--page-pad, 24px), (100vw - 812px) / 2); }
+body.options-page.is-editing { --shelf-side: 24px; }
+body.options-page :is(.pop__head, .pop__body) { padding-inline: var(--shelf-side) !important; }
+body.options-page .pop__foot { padding-inline: calc(var(--shelf-side) - 10px) !important; }
 }
