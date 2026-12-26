@@ -4,13 +4,10 @@
 #include "kwinwatch.h"
 
 #include <QFile>
-#include <QOpenGLContext>
-#include <QOpenGLFunctions>
 #include <QQuickWindow>
 
 #include <algorithm>
 #include <chrono>
-#include <memory>
 
 #include <malloc.h>
 #include <sys/mman.h>
@@ -69,16 +66,7 @@ void SurfaceMemory::watch(QQuickWindow *w)
         });
         connect(w, &QWindow::visibleChanged, t, [t](bool visible) { visible ? t->stop() : t->start(); });
     }
-    // On the render thread, its context current. Mesa keeps its table of GLSL's built-in functions (6 MB) until every context
-    // has let go of the compiler; the next shader brings it back (3 ms). So after a trim, not while a panel opens.
-    auto let = std::make_shared<std::atomic<int>>(m_trims.load());
-    connect(w, &QQuickWindow::frameSwapped, this, [this, let] {
-        m_lastFrame.store(nowMs(), std::memory_order_relaxed);
-        KWinWatch::drawn();
-        if (const int trims = m_trims.load(std::memory_order_relaxed); let->exchange(trims, std::memory_order_relaxed) != trims)
-            releaseCompiler();
-    }, Qt::DirectConnection);
-    connect(w, &QQuickWindow::sceneGraphInvalidated, this, &SurfaceMemory::releaseCompiler, Qt::DirectConnection);
+    connect(w, &QQuickWindow::frameSwapped, this, [this] { m_lastFrame.store(nowMs(), std::memory_order_relaxed); KWinWatch::drawn(); }, Qt::DirectConnection);
     connect(w, &QObject::destroyed, this, [this, w, kind] {
         m_surfaces.remove(w);
         ++m_gone[kind];
@@ -110,16 +98,6 @@ void SurfaceMemory::release(QQuickWindow *w, bool context)
     trimSoon();
 }
 
-void SurfaceMemory::releaseCompiler()
-{
-    static const bool on = [] {
-        const auto zero = [](const char *name) { return qgetenv(name) == "0"; };
-        return !zero("SHELF_FREE_COMPILER") && !zero("SHELF_MEMORY_SAVERS");
-    }();
-    if (auto *c = on ? QOpenGLContext::currentContext() : nullptr)
-        c->functions()->glReleaseShaderCompiler();
-}
-
 void SurfaceMemory::trimSoon()
 {
     if (!m_trim.isActive())
@@ -148,7 +126,4 @@ void SurfaceMemory::trim()
         if (to - from >= 1024 * 1024)
             madvise(reinterpret_cast<void *>(from), to - from, MADV_NOHUGEPAGE);
     }
-    if (++m_trims == 1)
-        for (QQuickWindow *w : std::as_const(m_surfaces))   // the Dock may not draw again for hours
-            w->update();
 }

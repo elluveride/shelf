@@ -41,7 +41,6 @@ public:
     void trimSoon();
 
 private:
-    static void releaseCompiler();
     void release(QQuickWindow *w, bool context);
     void trim();
     QSet<QQuickWindow *> m_surfaces;
@@ -50,5 +49,4 @@ private:
     // steady-clock ms of the last frame of any surface; written by the render threads, so a frame costs no extra wakeup
     std::atomic<qint64> m_lastFrame{0};
     QTimer m_trim;
-    std::atomic<int> m_trims{0};
 };
