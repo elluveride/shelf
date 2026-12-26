@@ -102,6 +102,7 @@ var rows = [
     {"pane": "spotlight", "label": "Results from Apps", "section": "", "words": "Choose which kinds of results appear in Spotlight."},
     {"pane": "spotlight", "label": "Applications", "section": "", "words": ""},
     {"pane": "spotlight", "label": "Calculator & Conversions", "section": "", "words": ""},
+    {"pane": "spotlight", "label": "Definition", "section": "", "words": ""},
     {"pane": "spotlight", "label": "Documents & Folders", "section": "", "words": ""},
     {"pane": "spotlight", "label": "System Settings", "section": "", "words": ""},
     {"pane": "spotlight", "label": "Actions", "section": "", "words": ""},
