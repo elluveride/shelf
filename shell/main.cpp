@@ -663,13 +663,13 @@ int main(int argc, char *argv[])
         auto desktopIsThere = [&login] {
             if (const QByteArray line = login.line(); !line.isEmpty())
                 qInfo("%s", line.constData());
+            Startup::shown();   // not before: what waited keeps this thread busy for 0.1 s, and the wallpaper's frame needs it
             endSplash();
         };
         auto allDrawn = [pending, desktopIsThere, &guard, &login, session] {
             if (std::exchange(pending->over, true))
                 return;
             login.mark("all drawn");
-            Startup::shown();
             Prewarm::release();
             if (session) {
                 guard.shown();
