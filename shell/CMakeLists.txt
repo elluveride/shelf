@@ -64,7 +64,7 @@ qt_add_qml_module(shelf-shell
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
         desktop/ClockWidget.qml desktop/SystemWidget.qml desktop/RemoveBadge.qml desktop/WidgetGallery.qml
         desktop/BatteriesWidget.qml desktop/NotesWidget.qml desktop/PhotosWidget.qml desktop/WeatherGlyph.qml
-        desktop/WidgetEditor.qml desktop/AnalogClock.qml desktop/WorldClockWidget.qml desktop/NowPlayingWidget.qml
+        desktop/WidgetEditor.qml desktop/AnalogClock.qml desktop/WorldClockWidget.qml desktop/NowPlayingWidget.qml desktop/AlbumArt.qml
         desktop/Widgets.js desktop/DesktopIcons.qml desktop/DesktopLayout.js
         menubar/MenuBar.qml menubar/MenuTitle.qml menubar/StatusButton.qml menubar/StatusItem.qml menubar/BatteryGlyph.qml
         menubar/MenuPopup.qml menubar/MenuPanel.qml menubar/Menus.js menubar/FullScreenBar.qml menubar/BarOrder.js menubar/Overflow.js menubar/ClockFormat.js menubar/DragGhost.qml
@@ -75,7 +75,7 @@ qt_add_qml_module(shelf-shell
         spotlight/Actions.js spotlight/SystemActions.qml ../apps/settings/qml/Panes.js ../apps/settings/qml/SearchIndex.js
         voice/VoicePill.qml jarvis/WritePanel.qml
         controlcenter/ControlCenter.qml controlcenter/CCTile.qml controlcenter/CCWide.qml
-        controlcenter/CCCircle.qml controlcenter/CCSlider.qml controlcenter/NowPlaying.qml
+        controlcenter/CCCircle.qml controlcenter/CCSlider.qml controlcenter/NowPlaying.qml controlcenter/NowPlayingDetail.qml controlcenter/PlayerProgress.qml
         controlcenter/CCControl.qml controlcenter/CCGallery.qml controlcenter/CCDetail.qml controlcenter/WifiPasswordForm.qml
         notifications/NotificationCard.qml notifications/Banners.qml notifications/NotificationCenter.qml
         notifications/NotificationGroup.qml notifications/ClearButton.qml notifications/HeaderText.qml

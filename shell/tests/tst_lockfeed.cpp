@@ -4,6 +4,7 @@
 #include "notifications.h"
 #include "nowplaying.h"
 
+#include <QColor>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
@@ -93,13 +94,14 @@ private Q_SLOTS:
         if (!qEnvironmentVariableIsSet("SHELF_PRIVATE_BUS"))
             QSKIP("needs a private bus");
         QTemporaryDir tmp;
+        qputenv("XDG_RUNTIME_DIR", tmp.path().toUtf8());   // NowPlaying's artwork copies
         const QString art = tmp.path() + u"/cover.png"_s;
         QImage cover(600, 600, QImage::Format_RGB32);
         cover.fill(Qt::blue);
         QVERIFY(cover.save(art));
         QProcess p;
         p.start(u"python3"_s, {QStringLiteral(SHELF_FAKE_MPRIS), u"--name"_s, u"lock"_s, u"--art"_s, art, u"--track"_s,
-                               u"One|A|X"_s, u"--track"_s, u"Two|B|X"_s});
+                               u"One|A|X"_s, u"--track"_s, u"Two <3|B|X"_s});
         QVERIFY(p.waitForStarted());
         NowPlaying player(QDBusConnection::sessionBus(), nullptr);
         QTRY_VERIFY_WITH_TIMEOUT(player.available() && !player.title().isEmpty(), 8000);
@@ -120,8 +122,19 @@ private Q_SLOTS:
         QTRY_COMPARE(player.playing(), !playing);
         QTRY_COMPARE(written(dir)[u"player"_s].toObject()[u"playing"_s].toBool(), !playing);
         send(u"2:next"_s);
-        QTRY_COMPARE(written(dir)[u"player"_s].toObject()[u"title"_s].toString(), u"Two"_s);
+        QTRY_COMPARE(written(dir)[u"player"_s].toObject()[u"title"_s].toString(), u"Two <3"_s);
+        const QJsonObject two = written(dir)[u"player"_s].toObject();
+        QCOMPARE(two[u"length"_s].toDouble(), 200.0);
+        QVERIFY(qAbs(QDateTime::currentMSecsSinceEpoch() - two[u"at"_s].toDouble()) < 10000);
+        const QImage round(two[u"art"_s].toString());   // the greeter can't round it itself
+        QCOMPARE(qAlpha(round.pixel(0, 0)), 0);
+        QCOMPARE(QColor(round.pixel(80, 80)), QColor(Qt::blue));
         send(u"3:anything else"_s);   // ignored
+        send(u"4:seek:nan"_s);
+        QTest::qWait(100);
+        send(u"5:seek:120.5"_s);
+        QTRY_VERIFY(qAbs(player.position() - 120.5) < 2);
+        QTRY_VERIFY(written(dir)[u"player"_s].toObject()[u"position"_s].toDouble() > 119);
         feed.setLocked(false);
         p.kill();
         p.waitForFinished();

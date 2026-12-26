@@ -90,7 +90,7 @@ Item {
     }
     Component {
         id: nowPlaying
-        NowPlaying { ink: m.ink }
+        NowPlaying { ink: m.ink; onDetailRequested: m.detailRequested("nowplaying") }
     }
     Component {
         id: darkMode

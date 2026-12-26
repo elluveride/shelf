@@ -114,7 +114,8 @@ Item {
                 readonly property real tx: panel.textX(modelData) - col.x   // row coordinates
                 height: modelData.separator ? Tokens.menuSeparatorHeight : isSearch ? 30 : Tokens.menuItemHeight
                 readonly property bool hot: panel.highlight && panel.panelData.current === index && !modelData.separator && !modelData.disabled && !isSearch
-                readonly property color ink: hot ? "white" : modelData.header ? Tokens.glassSecondary
+                // info: greyed out, but there to be read (the song in Music's Dock menu)
+                readonly property color ink: hot ? "white" : modelData.header || modelData.info ? Tokens.glassSecondary
                                              : modelData.disabled ? Tokens.labelTertiary : Tokens.labelPrimary
 
                 Rectangle {
@@ -151,6 +152,7 @@ Item {
                 }
                 Text {
                     id: label
+                    textFormat: Text.PlainText   // window and song titles
                     visible: !row.modelData.separator && !row.isSearch
                     x: row.tx
                     anchors.verticalCenter: parent.verticalCenter

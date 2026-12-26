@@ -272,8 +272,36 @@ var own = {
 // without a Settings window of their own (Terminal and TextEdit have one)
 const shelfApps = Object.keys(own).concat(["Preview", "Archive Utility", "Screenshot", "Quick Look", "Setup Assistant"])
 
+// The Music app (YouTube Music in Zen, app id org.shelf.music) exports no menus either. Its windows are
+// "app.zen_browser.zen.org.shelf.music" when Zen is the Flatpak, so WindowTracker's ids differ from the desktop file's. `music` = Media.music: the app's own
+// player, also while another one is shown. There is none before the first song.
+const musicApp = "org.shelf.music"
+function musicControls(music) {
+    const m = music || {}
+    return [{ text: m.playing ? "Pause" : "Play", action: "music:playpause", disabled: !m.available || !m.canPlayPause },
+            { separator: true },
+            { text: "Next", action: "music:next", disabled: !m.available || !m.canNext },
+            { text: "Previous", action: "music:previous", disabled: !m.available || !m.canPrevious }]
+}
+// its Dock menu, as on macOS: the song, then the controls ("" = nothing to show)
+function musicDock(music) {
+    if (!music || !music.available || !music.title) return []
+    const from = [music.artist, music.album].filter((t) => t).join(" \u2014 ")
+    return [{ text: "Now Playing", disabled: true, header: true }, { text: short(music.title), disabled: true, info: true }]
+        .concat(from ? [{ text: short(from), disabled: true, info: true }] : [], [{ separator: true }], musicControls(music), [{ separator: true }])
+}
+function short(s) { const c = Array.from(s); return c.length > 48 ? c.slice(0, 47).join("").trim() + "\u2026" : s }
+function musicMenus(music) {
+    return { "Controls": musicControls(music), "Window": windowMenu }
+}
+function musicAppMenu() {
+    return appMenu("Music").map((i) => i.text === "Settings\u2026" ? { text: "Lyrics and Themes\u2026", shortcut: "⌘,", action: "music-lyrics", icon: "gearshape" }
+                                     : i.action === "quit" ? Object.assign({}, i, { action: "music-quit" }   /* its lyrics window too */) : i)
+}
+
 // kind: WindowTracker.activeMenuKind ("" = generic)
 function titlesFor(app, kind) {
+    if (kind === "music") return Object.keys(musicMenus())
     if (kinds[kind]) return Object.keys(kinds[kind])
     return own[app] ? Object.keys(own[app]) : ["File", "Edit", "View", "Window", "Help"]
 }
@@ -285,8 +313,9 @@ var jarvisEditItems = [
     { text: "Write with Jarvis…", shortcut: "⌥⌘J", action: "jarvis:write", icon: "sparkles" }
 ]
 
-function items(menu, app, user, recent, kind) {
+function items(menu, app, user, recent, kind, music) {
     if (menu === "apple") return appleMenu(user, recent)
+    if (kind === "music") return menu === "app" ? musicAppMenu() : musicMenus(music)[menu] || []
     if (menu === "app") return appMenu(app)
     return (kinds[kind] || own[app] || generic)[menu] || []
 }

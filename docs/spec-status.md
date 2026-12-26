@@ -68,6 +68,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | On every display | done | shell/Main.qml:91 | |
 | Ctrl+F2 keyboard access | done | shell/backend/shellstate.cpp `FocusMenuBar`; tools/dev/menu-keys.py | takes Ctrl+F2 from KWin's Switch to Desktop 2 (Meta+F2 stays) |
 | Ctrl+F3 to the Dock | done | shell/dock/Dock.qml `focusKeys`; tools/dev/a11y-audit.py, day-e2e.py | takes Ctrl+F3 from KWin's Switch to Desktop 3; the arrow away from the edge opens a tile's menu |
+| Music's own menus (Music, Controls, Window) | done | shell/menubar/Menus.js `musicMenus`: "Lyrics and Themes…" is `shelf-music --lyrics`, Controls steers Music's player also while a video is shown elsewhere; tools/tests/menus.test.mjs, tools/dev/music-shell.py | no shortcuts beside Controls: YouTube Music has keys of its own |
 
 ## 5.2 Dock
 
@@ -81,6 +82,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Context menu | done | Option: Hide Others and Force Quit; tools/dev/menu-keys.py | |
 | Drop a file on an app or on the Trash | done | shell/dock/DockExtras.qml; desktop to Trash dragged in the harness; Exec handling in shell/tests/tst_apps.cpp | drop on an app: only its command line is tested |
 | Badges and progress (LauncherEntry) | done | shell/tests/tst_statusitems.cpp |  |
+| Music's Dock menu: song, Play/Pause, Next, Previous | done | shell/menubar/Menus.js `musicDock`; tools/dev/music-shell.py | |
 | 200 fps magnification | done | measured live at 200 Hz | |
 
 ## 5.3 Windows and switching
@@ -118,6 +120,8 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Grid, Edit Controls, Wi-Fi join, Bluetooth, outputs, Now Playing | done | shell/tests/tst_cclayout.cpp, tst_netmock.cpp | |
 | Display brightness | done | shell/backend/brightness.h:6 | DDC access is KWin's |
 | No inert tiles | done | every control acts, clicked one by one in tools/dev/cc-tiles.py; tst_cclayout `noDeadControl`. Night Shift, Mission Control, Show Desktop, Mute, Sleep and Screen Recording are new | AirDrop, Stage Manager, Screen Mirroring, Home, timers, Shortcuts, Quick Note, Voice Memo and Recognize Music are gone |
+| Now Playing: which player, artwork, opened up with progress and seeking | done | shell/backend/nowplaying.h: Music is told from an ordinary Zen by its profile (bus name, else the sandbox's command line), artwork is copied as it arrives, position only while shown; tst_nowplaying, tools/dev/music-shell.py, and real Zen twice at the same time in tools/dev/music-zen.sh | the opened-up module's sizes are estimates (no macOS 27 still of it) |
+| Player keys (play/pause, next, previous, stop) | done | shell/backend/shellstate.cpp: registered as Plasma's "mediacontrol", so nobody else gets them and they work while the screen is locked; tools/dev/music-shell.py, lock-media-keys.py | not tried with the owner's keyboard; Stop pauses a browser player, which would leave the bus otherwise |
 | AirDrop (KDE Connect) | dropped | Continuity is a non-goal; saved layouts get Tile Windows in its place | |
 
 ## 5.6 Notifications and widgets
@@ -144,7 +148,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Requirement | Status | Evidence | Needed |
 |---|---|---|---|
 | Plymouth, SDDM and lock themes | done | themes/, CTest lock-screen-unlock-flow | |
-| Now Playing on the lock screen, notification previews | done | shell/backend/lockfeed.cpp, LockFeed.qml of the lock screen; tst_lockfeed (C++ and QML), tools/dev/lock-feed.py in the greeter's test mode | not tried with a real lock |
+| Now Playing on the lock screen (with progress and seeking), notification previews | done | shell/backend/lockfeed.cpp, LockFeed.qml of the lock screen; tst_lockfeed (C++ and QML), tools/dev/lock-feed.py in the greeter's test mode | not tried with a real lock |
 | Unlock animation | done | kwin/effects/glass/unlockanimation.cpp plays after KWin has unlocked, the greeter is untouched; tools/dev/unlock-anim.sh (real lock and unlock of a nested KWin with a stand-in greeter) | not seen after a real password |
 | Fingerprint | partial | greeter accepts non-interactive authenticators | reader (owner) |
 

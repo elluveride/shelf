@@ -24,6 +24,11 @@ Item {
     function send(what) { commands.setValue("command", Date.now() + ":" + what); commands.sync() }
 
     function text(v) { return typeof v === "string" ? v : "" }
+    function number(v) { return typeof v === "number" && isFinite(v) ? v : 0 }
+    function clock(s) {
+        const t = Math.max(0, Math.floor(s)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, two = (n) => (n < 10 ? "0" : "") + n
+        return h > 0 ? h + ":" + two(m) + ":" + two(t % 60) : m + ":" + two(t % 60)
+    }
     function picture(v) { return text(v).startsWith("/") ? "file://" + v : "" }
     function read() {
         now = new Date()
@@ -116,13 +121,13 @@ Item {
         visible: feed.player !== null
         anchors.horizontalCenter: parent.horizontalCenter
         y: feed.height - 263 - (visible ? height : 0)
-        height: 68
+        height: 68 + (progress.visible ? 26 : 0)
+        readonly property real controlsMiddle: 34
         Rectangle {
             id: art
-            x: 10; anchors.verticalCenter: parent.verticalCenter
+            x: 10; y: nowPlaying.controlsMiddle - height / 2
             width: 48; height: 48; radius: 8
-            color: Qt.rgba(0.5, 0.5, 0.5, 0.35)
-            clip: true
+            color: cover.status === Image.Ready ? "transparent" : Qt.rgba(0.5, 0.5, 0.5, 0.35)   // the picture brings its round corners
             Glyph { anchors.centerIn: parent; kind: "note"; size: 20; visible: cover.status !== Image.Ready }
             Image {
                 id: cover
@@ -134,18 +139,54 @@ Item {
             }
         }
         Column {
-            anchors { left: art.right; leftMargin: 10; right: controls.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+            anchors { left: art.right; leftMargin: 10; right: controls.left; rightMargin: 8 }
+            y: nowPlaying.controlsMiddle - height / 2
             spacing: 1
-            Label { width: parent.width; text: feed.player ? feed.text(feed.player.title) : ""; font.weight: Font.DemiBold }
-            Label { width: parent.width; text: feed.player ? feed.text(feed.player.artist) : ""; visible: text !== ""; color: feed.ink2 }
+            Label { width: parent.width; horizontalAlignment: Text.AlignLeft; text: feed.player ? feed.text(feed.player.title) : ""; font.weight: Font.DemiBold }
+            Label { width: parent.width; horizontalAlignment: Text.AlignLeft; text: feed.player ? feed.text(feed.player.artist) : ""; visible: text !== ""; color: feed.ink2 }
         }
         Row {
             id: controls
-            anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+            anchors { right: parent.right; rightMargin: 12 }
+            y: nowPlaying.controlsMiddle - height / 2
             spacing: 4
             Transport { kind: "previous"; enabled: !!feed.player && feed.player.previous === true }
-            Transport { kind: feed.player && feed.player.playing ? "pause" : "play"; command: "playpause"; objectName: "lockPlayPause" }
+            Transport { kind: feed.player && feed.player.playing ? "pause" : "play"; command: "playpause"; objectName: "lockPlayPause"; enabled: !!feed.player && feed.player.toggle !== false }
             Transport { kind: "next"; enabled: !!feed.player && feed.player.next === true }
+        }
+        Item {   // elapsed, bar, remaining; not without a length (live streams)
+            id: progress
+            objectName: "lockProgress"
+            readonly property real length: feed.player ? feed.number(feed.player.length) : 0
+            readonly property real told: feed.player ? feed.number(feed.player.position)
+                + (feed.player.playing === true ? Math.max(0, feed.now.getTime() - feed.number(feed.player.at)) / 1000 : 0) : 0
+            property real held: -1       // seconds, while the bar is held
+            property real asked: -1      // sought, and the feed hasn't followed yet
+            readonly property real at: Math.max(0, Math.min(length, held >= 0 ? held : asked >= 0 ? asked : told))
+            Connections { target: feed; function onPlayerChanged() { progress.asked = -1 } }
+            visible: length > 0
+            anchors { left: parent.left; leftMargin: 12; right: parent.right; rightMargin: 12; bottom: parent.bottom; bottomMargin: 8 }
+            height: 18
+            Label { id: elapsed; anchors.verticalCenter: parent.verticalCenter; width: 38; text: feed.clock(progress.at); font.pixelSize: 11; color: feed.ink2 }
+            Label { id: left; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: 42; horizontalAlignment: Text.AlignRight
+                    text: "-" + feed.clock(Math.floor(progress.length) - Math.floor(progress.at)); font.pixelSize: 11; color: feed.ink2 }
+            Rectangle {
+                id: bar
+                anchors { left: elapsed.right; right: left.left; verticalCenter: parent.verticalCenter }
+                height: 4; radius: 2
+                color: Qt.rgba(feed.ink.r, feed.ink.g, feed.ink.b, 0.25)
+                Rectangle { width: progress.length > 0 ? parent.width * progress.at / progress.length : 0; height: 4; radius: 2; color: feed.ink }
+            }
+            MouseArea {
+                objectName: "lockSeek"
+                anchors { left: bar.left; right: bar.right; top: parent.top; bottom: parent.bottom }
+                enabled: !!feed.player && feed.player.seek === true
+                function to(x) { return Math.max(0, Math.min(1, x / width)) * progress.length }
+                onPressed: (e) => progress.held = to(e.x)
+                onPositionChanged: (e) => { if (pressed) progress.held = to(e.x) }
+                onCanceled: progress.held = -1
+                onReleased: { const t = progress.held; progress.held = -1; if (t >= 0) { progress.asked = t; feed.send("seek:" + t.toFixed(1)) } }
+            }
         }
     }
     component Transport: Item {

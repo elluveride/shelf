@@ -26,7 +26,7 @@ class WindowTracker : public QAbstractListModel
     Q_PROPERTY(QString activeTitle READ activeTitle NOTIFY activeChanged)
     Q_PROPERTY(QString activeMenuService READ activeMenuService NOTIFY activeChanged)
     Q_PROPERTY(QString activeMenuPath READ activeMenuPath NOTIFY activeChanged)
-    // fallback menu set for the front app: "firefox", "chromium", "electron" or "" (MenuKind)
+    // fallback menu set for the front app: "firefox", "chromium", "electron", "music" or "" (MenuKind)
     Q_PROPERTY(QString activeMenuKind READ activeMenuKind NOTIFY activeChanged)
     Q_PROPERTY(QStringList runningAppIds READ runningAppIds NOTIFY runningChanged)
     // Running apps, most recently active first (Cmd+Tab order, IDEA.md 5.3)

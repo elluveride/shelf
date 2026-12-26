@@ -18,10 +18,11 @@ class QNetworkAccessManager;
 // never depend on Shelf code to unlock, so nothing of Shelf's runs in it: the shell writes a small file under
 // $XDG_RUNTIME_DIR/shelf-lock (0700, only while the screen is locked) that the lock screen's QML reads once a second,
 // and picks up the transport buttons from a second file the greeter writes.
-//   feed.ini     [Lock] feed = JSON {player: {title, artist, art, playing, next, previous} | null,
+//   feed.ini     [Lock] feed = JSON {player: {title, artist, art, playing, next, previous, length, position, at, seek} | null,
+//                                    (position in seconds at the time `at`, ms; the greeter counts on by itself)
 //                                    notifications: [{app, title, body, icon, time}]}
 //   guard.ini    how often a greeter started during this lock (LockScreen.qml drops the feed after repeated crashes)
-//   command.ini  [Lock] command = "<n>:playpause" | "<n>:next" | "<n>:previous"
+//   command.ini  [Lock] command = "<n>:playpause" | "<n>:next" | "<n>:previous" | "<n>:seek:<seconds>"
 // Hidden previews never reach the file, only the app's name does. Text is stripped of markup and pictures are
 // re-encoded by the shell, so the greeter decodes nothing an app sent.
 class LockFeed : public QObject
@@ -37,6 +38,7 @@ public:
     void watchScreenSaver();   // follow org.freedesktop.ScreenSaver on the session bus
     bool locked() const { return m_locked; }
     QJsonObject feed() const;
+    void clockJumped() { if (m_locked) m_write.start(); }   // after sleep the greeter's count is off
     static QString plain(const QString &markup, int maxLength);
 
 public Q_SLOTS:
@@ -58,6 +60,8 @@ private:
     bool m_locked = false;
     QSet<uint> m_arrived;   // ids that came in since the screen was locked
     QTimer m_write;
+    mutable qreal m_position = 0;   // as last written
+    mutable qint64 m_positionAt = 0;
     QFileSystemWatcher m_watch;
     QString m_lastCommand;
     QUrl m_artSource;

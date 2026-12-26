@@ -81,6 +81,25 @@ TestCase {
         unlocks(o)
     }
 
+    function test_progressAndSeeking() {
+        const player = { title: "I <3 <b>U</b>", artist: "Band", art: "", playing: true, next: true, previous: true, length: 200, position: 60, at: Date.now() - 5000, seek: true }
+        put("feed.ini", "feed", JSON.stringify({ player: player }))
+        const o = make({})
+        tryVerify(() => findByName(o, "lockProgress") !== null && findByName(o, "lockProgress").visible)
+        const p = findByName(o, "lockProgress"), bar = findByName(o, "lockSeek")
+        verify(p.at >= 64.5 && p.at < 69, p.at)          // counted on from the time in the feed
+        tryVerify(() => p.at > 67, 5000)
+        mouseClick(bar, bar.width / 2, bar.height / 2)
+        const sent = String(settings("command.ini").value("command", ""))
+        verify(/^\d+:seek:(9\d|10\d)\.\d$/.test(sent), sent)
+        verify(p.at > 90)                                // stays there until the player has followed
+        unlocks(o)
+        put("feed.ini", "feed", JSON.stringify({ player: Object.assign({}, player, { length: 0 }) }))
+        tryVerify(() => !p.visible, 5000)                // a live stream
+        put("feed.ini", "feed", JSON.stringify({ player: Object.assign({}, player, { seek: false, toggle: false }) }))
+        tryVerify(() => p.visible && !bar.enabled && !findByName(o, "lockPlayPause").enabled, 5000)
+    }
+
     function test_brokenFeedFile_data() {
         return [{ tag: "garbage", feed: "{nope" }, { tag: "wrong types", feed: '{"player": 5, "notifications": {"a": 1}, "dark": []}' },
                 { tag: "nulls", feed: '{"player": {"title": null, "art": {}}, "notifications": [{"time": "x", "icon": 4}, {}, null]}' },

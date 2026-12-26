@@ -666,6 +666,7 @@ int main(int argc, char *argv[])
             return settings->notificationPolicy(key);
         });
     }
+    QPointer<LockFeed> lockFeed;
     // Lock screen: Now Playing and what arrives while the screen is locked (lockfeed.h; the greeter reads a file)
     if (!p.isSet(grab)) {
         auto *settings = ShellSettings::create(nullptr, nullptr);
@@ -682,11 +683,14 @@ int main(int argc, char *argv[])
                                   engine.singletonInstance<NowPlaying *>(u"ShelfShell"_s, u"Media"_s), prefs, icon,
                                   LockFeed::defaultDir(), &app);
         feed->watchScreenSaver();
+        lockFeed = feed;
     }
     // Back from sleep: timers stood still meanwhile (wakewatch.h)
     if (!p.isSet(grab)) {
         auto *wake = new WakeWatch(QDBusConnection::systemBus(), &app);
-        QObject::connect(wake, &WakeWatch::woke, &app, [&engine] {
+        QObject::connect(wake, &WakeWatch::woke, &app, [&engine, lockFeed] {
+            if (lockFeed)
+                lockFeed->clockJumped();
             ShellSettings::create(nullptr, nullptr)->checkSchedules();
             ClipboardHistory::create(nullptr, nullptr)->expire(QDateTime::currentDateTime());
             if (auto *status = engine.singletonInstance<SystemStatus *>(u"ShelfShell"_s, u"SystemStatus"_s))

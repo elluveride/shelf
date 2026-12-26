@@ -69,6 +69,8 @@ private Q_SLOTS:
 
     void menuKind()
     {
+        QCOMPARE(MenuKind::classify(QStringLiteral("app.zen_browser.zen.org.shelf.music"), {}), QStringLiteral("music"));
+        QCOMPARE(MenuKind::classify(QStringLiteral("app.zen_browser.zen"), {}), QStringLiteral("firefox"));
         const auto kind = [](const char *id, const QByteArray &cmdline) { return MenuKind::classify(QString::fromLatin1(id), cmdline); };
         QCOMPARE(kind("app.zen_browser.zen", ""), QStringLiteral("firefox"));
         QCOMPARE(kind("zen", ""), QStringLiteral("firefox"));

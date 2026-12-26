@@ -1,0 +1,18 @@
+<!doctype html><meta charset=utf-8><title>Test player</title>
+<!-- A page with three songs, artwork and every media control, for tools/dev/music-zen.sh. #name goes in front of the titles;
+     what the browser asks for is fetched as /log?..., i.e. it shows up in the web server's log. -->
+<audio id=a src=tone.wav loop controls></audio>
+<script>
+const songs = [["Song One", "Ann"], ["Two <b>&amp; more</b>", "Bob"], ["שיר שלוש", "זמר"]], who = location.hash.slice(1), m = navigator.mediaSession
+const log = (s) => fetch("/log?" + who + "-" + s)
+let i = 0
+function show() {
+    m.metadata = new MediaMetadata({ title: who + " " + songs[i][0], artist: songs[i][1], album: "LP", artwork: [{ src: who + i + ".png", sizes: "512x512", type: "image/png" }] })
+}
+function go(by) { i = (i + by + 3) % 3; a.currentTime = 0; show(); log("song" + i) }
+m.setActionHandler("nexttrack", () => go(1)); m.setActionHandler("previoustrack", () => go(-1))
+m.setActionHandler("play", () => a.play()); m.setActionHandler("pause", () => a.pause())
+m.setActionHandler("seekto", (d) => { a.currentTime = d.seekTime; log("seek" + Math.round(d.seekTime)) })
+a.onplay = () => { show(); log("play") }; a.onpause = () => log("pause")
+if (who === "Music") a.play(); else setTimeout(() => a.play().then(() => setTimeout(() => a.pause(), 3000)), 6000)
+</script>

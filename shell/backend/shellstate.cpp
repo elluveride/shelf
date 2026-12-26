@@ -280,6 +280,25 @@ void ShellState::registerShortcuts()
         if (qstrcmp(s.name, "jarvis-voice") == 0)
             m_voiceAction = a;
     }
+    // The keyboard's player keys, under the name and actions Plasma's media applet uses (plasmashell doesn't run here).
+    // The keys belong to that component already, so nobody has to give them up and nobody else gets them, and it is the
+    // one kscreenlocker lets through while the screen is locked (KSldApp: "mediacontrol").
+    const struct { const char *name; const char *text; Qt::Key key; const char *what; } playerKeys[] = {
+        {"playpausemedia", "Play/Pause media playback", Qt::Key_MediaPlay, "media-playpause"},
+        {"nextmedia", "Media playback next", Qt::Key_MediaNext, "media-next"},
+        {"previousmedia", "Media playback previous", Qt::Key_MediaPrevious, "media-previous"},
+        {"stopmedia", "Stop media playback", Qt::Key_MediaStop, "media-stop"},
+        {"pausemedia", "Pause media playback", Qt::Key_MediaPause, "media-pause"},
+    };
+    for (const auto &k : playerKeys) {
+        auto *a = new QAction(QString::fromLatin1(k.text), this);
+        a->setObjectName(QString::fromLatin1(k.name));
+        a->setProperty("componentName", QStringLiteral("mediacontrol"));
+        a->setProperty("componentDisplayName", QStringLiteral("Media Controller"));
+        KGlobalAccel::self()->setDefaultShortcut(a, {QKeySequence(k.key)});
+        KGlobalAccel::self()->setShortcut(a, {QKeySequence(k.key)});
+        connect(a, &QAction::triggered, this, [this, what = QString::fromLatin1(k.what)] { Q_EMIT mediaKey(what); });
+    }
     // press/release of Opt+Space (kglobalaccel reports both; `triggered` alone can't tell hold from tap)
     connect(KGlobalAccel::self(), &KGlobalAccel::globalShortcutActiveChanged, this, [this](QAction *a, bool active) {
         if (a && a == m_voiceAction)

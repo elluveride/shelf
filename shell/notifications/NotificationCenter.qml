@@ -261,6 +261,10 @@ Window {
                         function removeAnimated() { if (Tokens.reduceMotion) WidgetsModel.remove(wuid); else if (!removeAnim.running) removeAnim.restart() }
                         Connections { target: WidgetsModel; function onRemoveRequested(uid) { if (uid === ncCard.wuid) ncCard.removeAnimated() } }
                         TapHandler {
+                            enabled: ncCard.wkind === "nowplaying" && !WidgetsModel.editing
+                            onTapped: { Media.open(); ShellState.notificationCenterOpen = false }
+                        }
+                        TapHandler {
                             acceptedButtons: Qt.RightButton
                             onTapped: (pt) => {
                                 const p = parent.mapToItem(nc.contentItem, pt.position.x, pt.position.y)

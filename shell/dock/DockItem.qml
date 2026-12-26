@@ -227,7 +227,7 @@ Item {
             anchors.centerIn: parent
             active: bubble.visible
             onLoaded: bubble.place()
-            sourceComponent: Text { text: it.window ? (it.window.title || it.app.name) : it.app.name
+            sourceComponent: Text { textFormat: Text.PlainText; text: it.window ? (it.window.title || it.app.name) : it.app.name
                                     font: Tokens.bodyFont; color: Tokens.labelPrimary; elide: Text.ElideRight
                                     width: Math.min(implicitWidth, 320) }
         }
