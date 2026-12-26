@@ -83,8 +83,12 @@ private Q_SLOTS:
     {
         QFile f(passwd(2));
         QVERIFY(f.open(QIODevice::ReadOnly));
-        QCOMPARE(UserSwitch::people(f.readAll()), 2);
-        QCOMPARE(UserSwitch::people("broken\n::::\n"), 0);
+        const QVariantList two = UserSwitch::people(f.readAll(), 1001);
+        QCOMPARE(two.size(), 2);
+        QCOMPARE(two[1].toMap(), (QVariantMap{{u"login"_s, u"user1"_s}, {u"name"_s, u"user1"_s}, {u"current"_s, true}}));
+        QCOMPARE(two[0].toMap()[u"current"_s], QVariant(false));
+        QCOMPARE(UserSwitch::people("zoe:x:1002:1002:Zoe Day,,,:/home/zoe:/usr/bin/bash\n", 1000)[0].toMap()[u"name"_s].toString(), u"Zoe Day"_s);
+        QVERIFY(UserSwitch::people("broken\n::::\n", 1000).isEmpty());
     }
     void onlyWithASecondPerson()
     {
@@ -99,8 +103,7 @@ private Q_SLOTS:
         // somebody was deleted since
         QVERIFY(QFile::remove(passwd(2)));
         QVERIFY(QFile::copy(passwd(1), m_dir.filePath(u"passwd2"_s)));
-        two.refresh();
-        QVERIFY(!two.available());
+        QTRY_VERIFY(!two.available());   // noticed by itself
     }
     void locksFirst()
     {
@@ -179,6 +182,8 @@ private Q_SLOTS:
         UserSwitch u(passwd(2), nullptr);
         QTest::qWait(300);
         QVERIFY(!u.available());
+        m_mock = netmock::start(u"mock-accounts.py"_s);
+        QTRY_VERIFY(u.available());   // it started later
     }
 };
 

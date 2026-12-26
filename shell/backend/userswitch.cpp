@@ -5,9 +5,12 @@
 #include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QDBusPendingCallWatcher>
+#include <QDBusServiceWatcher>
 #include <QFile>
+#include <QFileSystemWatcher>
 
 #include <memory>
+#include <unistd.h>
 
 using namespace Qt::StringLiterals;
 
@@ -24,6 +27,19 @@ UserSwitch::UserSwitch(const QString &passwdFile, QObject *parent) : QObject(par
     connect(&m_lockLimit, &QTimer::timeout, this, [this] {
         fail(tr("The screen couldn\u2019t be locked, so the login window wasn\u2019t opened."));
     });
+    // an account added or deleted (useradd puts a new file in place of the old one), SDDM started or stopped
+    auto *files = new QFileSystemWatcher({m_passwd}, this);
+    auto *soon = new QTimer(this);
+    soon->setSingleShot(true);
+    soon->setInterval(500);
+    connect(files, &QFileSystemWatcher::fileChanged, soon, qOverload<>(&QTimer::start));
+    connect(soon, &QTimer::timeout, this, [this, files] {
+        if (!files->files().contains(m_passwd))
+            files->addPath(m_passwd);
+        refresh();
+    });
+    auto *sddm = new QDBusServiceWatcher(kSddm, QDBusConnection::systemBus(), QDBusServiceWatcher::WatchForOwnerChange, this);
+    connect(sddm, &QDBusServiceWatcher::serviceOwnerChanged, this, &UserSwitch::refresh);
     refresh();
 }
 
@@ -39,18 +55,21 @@ UserSwitch *UserSwitch::create(QQmlEngine *, QJSEngine *)
     return instance();
 }
 
-int UserSwitch::people(const QByteArray &passwd)
+QVariantList UserSwitch::people(const QByteArray &passwd, uint current)
 {
-    int n = 0;
+    QVariantList out;
     for (const QByteArray &line : passwd.split('\n')) {
         const QList<QByteArray> f = line.split(':');
         if (f.size() < 7)
             continue;
         const uint uid = f[2].toUInt();
         const QByteArray shell = f[6].trimmed();
-        n += uid >= 1000 && uid < 60000 && !shell.isEmpty() && !shell.endsWith("nologin") && !shell.endsWith("/false");
+        if (uid < 1000 || uid >= 60000 || shell.isEmpty() || shell.endsWith("nologin") || shell.endsWith("/false"))
+            continue;
+        const QString login = QString::fromUtf8(f[0]), name = QString::fromUtf8(f[4]).section(u',', 0, 0).trimmed();
+        out << QVariantMap{{u"login"_s, login}, {u"name"_s, name.isEmpty() ? login : name}, {u"current"_s, uid == current}};
     }
-    return n;
+    return out;
 }
 
 void UserSwitch::call(bool system, const QString &service, const QString &path, const QString &interface, const QString &method,
@@ -71,10 +90,14 @@ void UserSwitch::refresh()
 {
     const bool was = available();
     QFile f(m_passwd);
-    m_people = f.open(QIODevice::ReadOnly) ? people(f.readAll()) : 0;
+    const QVariantList now = f.open(QIODevice::ReadOnly) ? people(f.readAll(), getuid()) : QVariantList();
+    if (now != m_users) {
+        m_users = now;
+        Q_EMIT usersChanged();
+    }
     if (available() != was)
         Q_EMIT availableChanged();
-    if (m_people < 2)
+    if (m_users.size() < 2)
         return;   // most computers: SDDM isn't even asked
     call(true, u"org.freedesktop.DBus"_s, u"/org/freedesktop/DBus"_s, u"org.freedesktop.DBus"_s, u"NameHasOwner"_s, {kSddm}, answerMs,
          [this](const QDBusMessage &r) {

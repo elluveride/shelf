@@ -315,6 +315,13 @@ var jarvisEditItems = [
     { text: "Write with Jarvis…", shortcut: "⌥⌘J", action: "jarvis:write", icon: "sparkles" }
 ]
 
+// The menu bar's user item. SDDM can't be told whom to ask for, so another person's name leads to the same login window.
+function usersMenu(users) {
+    return users.map((u) => u.current ? { text: u.name, checked: true, disabled: true } : { text: u.name, checked: false, action: "switch-user" })
+        .concat([{ separator: true }, { text: "Login Window\u2026", action: "switch-user" },
+                 { separator: true }, { text: "Users & Groups Settings\u2026", action: "users-settings" }])
+}
+
 function items(menu, app, user, recent, kind, music, switching) {
     if (menu === "apple") return appleMenu(user, recent, switching)
     if (kind === "music") return menu === "app" ? musicAppMenu() : musicMenus(music)[menu] || []

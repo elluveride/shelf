@@ -2,6 +2,7 @@
 #include <QObject>
 #include <QQmlEngine>
 #include <QTimer>
+#include <QVariantList>
 
 #include <functional>
 
@@ -21,15 +22,17 @@ class UserSwitch : public QObject
     // a second person can log in here, and SDDM runs: only then is it offered anywhere
     Q_PROPERTY(bool available READ available NOTIFY availableChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(QVariantList users READ users NOTIFY usersChanged)   // [{login, name, current}] for the menu bar's list
 public:
     explicit UserSwitch(QObject *parent) : UserSwitch(QStringLiteral("/etc/passwd"), parent) {}
     UserSwitch(const QString &passwdFile, QObject *parent);   // tests
     static UserSwitch *instance();
     static UserSwitch *create(QQmlEngine *, QJSEngine *);
 
-    static int people(const QByteArray &passwd);   // accounts SDDM lists: 1000 <= uid < 60000 with a login shell
+    static QVariantList people(const QByteArray &passwd, uint current);   // whom SDDM lists: 1000 <= uid < 60000 with a login shell
 
-    bool available() const { return m_people > 1 && m_seat; }
+    bool available() const { return m_users.size() > 1 && m_seat; }
+    QVariantList users() const { return m_users; }
     bool busy() const { return m_step != Idle; }
     QString problem() const { return m_problem; }
 
@@ -40,6 +43,7 @@ public:
 
 Q_SIGNALS:
     void availableChanged();
+    void usersChanged();
     void busyChanged();
     void failed(const QString &problem);
     void switched();   // SDDM or logind took it
@@ -58,7 +62,8 @@ private:
               const QVariantList &args, int timeout, std::function<void(const QDBusMessage &)> done);
 
     QString m_passwd, m_seatPath, m_problem;
-    int m_people = 0, m_run = 0;
+    QVariantList m_users;
+    int m_run = 0;
     bool m_seat = false, m_listening = false;
     Step m_step = Idle;
     QTimer m_lockLimit;

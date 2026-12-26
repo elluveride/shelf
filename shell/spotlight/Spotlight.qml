@@ -438,6 +438,11 @@ Window {
             width: panel.width; opacity: 0; enabled: false
             Accessible.ignored: true
             entries: { const r = sp.shownResults.find((r) => r.kind === "definition" && r.full); return r ? r.entries : [] }
+            // fewer meanings where the Dock leaves less room: a card cut off in the middle of a line looks broken
+            readonly property real room: Math.min(Tokens.spotlightPanelMaxHeight, sp.floor - panel.y) - panel.rowsTop - Tokens.spotlightPanelPadding
+            onEntriesChanged: senses = Tokens.spotlightDefinitionMaxSenses
+            onRoomChanged: senses = Tokens.spotlightDefinitionMaxSenses
+            onImplicitHeightChanged: if (implicitHeight > room && senses > 1) --senses
         }
         MouseArea { anchors.fill: parent }
 
@@ -496,7 +501,7 @@ Window {
                     Loader {
                         anchors.fill: parent
                         active: r.wholeCard
-                        sourceComponent: DefinitionCard { objectName: "definitionCard"; entries: r.modelData.entries }
+                        sourceComponent: DefinitionCard { objectName: "definitionCard"; entries: r.modelData.entries; senses: measure.senses }
                     }
                     Item {   // 36pt icon-art slot, 26pt from the panel edge
                         id: lead

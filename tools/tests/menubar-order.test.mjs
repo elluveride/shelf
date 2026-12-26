@@ -11,7 +11,7 @@ assert.deepEqual(B.order([], ["tray:a", "tray:b", "wifi", "clock"]), ["more", "t
 
 // moved and moved back
 let s = B.moved([], ["tray:a", "wifi"], "wifi", "tray:a");
-assert.deepEqual(B.order(s, ["tray:a", "wifi"]), ["more", "wifi", "tray:a", "recording", "focus", "battery", "spotlight", "controlcenter", "jarvis", "clock"]);
+assert.deepEqual(B.order(s, ["tray:a", "wifi"]), ["more", "wifi", "tray:a", "recording", "focus", "users", "battery", "spotlight", "controlcenter", "jarvis", "clock"]);
 s = B.moved(s, ["tray:a", "wifi"], "wifi", "spotlight");
 assert.deepEqual(B.order(s, ["tray:a"]), ["more", "tray:a", ...B.defaults]);
 // nothing gets past the clock or before the chevron

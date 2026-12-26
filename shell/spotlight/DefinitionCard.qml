@@ -8,7 +8,8 @@ import "Actions.js" as Actions
 Item {
     id: card
     property var entries: []
-    readonly property var shown: Actions.definitionLines(entries, Tokens.spotlightDefinitionMaxSenses)
+    property int senses: Tokens.spotlightDefinitionMaxSenses
+    readonly property var shown: Actions.definitionLines(entries, senses)
     readonly property color ink2: Qt.rgba(1, 1, 1, Tokens.spotlightSubtitleAlpha)
     implicitHeight: col.implicitHeight + 2 * Tokens.spotlightDefinitionPadding
     Accessible.role: Accessible.StaticText

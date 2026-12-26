@@ -52,6 +52,8 @@ Column {
         Column { id: slot; width: parent.width; spacing: Tokens.settingsWifiFieldGap }
         Text {
             objectName: "changeStatus"
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
             visible: text !== ""
             width: parent.width; wrapMode: Text.WordWrap
             text: change.waiting ? qsTr("Waiting for an administrator\u2019s password\u2026") : Users.problem
@@ -60,6 +62,8 @@ Column {
         }
     }
     component Hint: Text {
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
         visible: text !== ""
         width: parent ? parent.width : 0; wrapMode: Text.WordWrap
         font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary
@@ -143,6 +147,7 @@ Column {
 
     ChangeSheet {
         id: remove
+        alert: true
         objectName: "deleteSheet"
         property var user: ({})
         property bool files: false
@@ -223,6 +228,15 @@ Column {
                         required property var modelData
                         objectName: "picture-" + modelData.name
                         width: Tokens.settingsUserPicture; height: width
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.RadioButton
+                        Accessible.name: qsTr("Picture %1").arg(modelData.name)
+                        Accessible.checkable: true
+                        Accessible.checked: edit.picture.toString() === modelData.url.toString()
+                        Accessible.focusable: true
+                        Accessible.onPressAction: edit.picture = modelData.url
+                        Keys.onSpacePressed: edit.picture = modelData.url
+                        FocusRing { target: pic }
                         Rectangle {
                             visible: edit.picture.toString() === pic.modelData.url.toString()
                             anchors { fill: parent; margins: -Tokens.settingsUserPictureGap / 3 }
@@ -285,7 +299,7 @@ Column {
     }
 
     Text {
-        visible: Users.problem !== ""
+        visible: Users.problem !== "" && !add.open && !password.open && !remove.open && !edit.open   // a sheet says it itself
         x: Tokens.settingsGroupPadding; width: parent.width - 2 * x; wrapMode: Text.WordWrap
         text: Users.problem; font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary
     }
@@ -333,6 +347,11 @@ Column {
                     }
                 }
                 Item {
+                    id: info
+                    activeFocusOnTab: true
+                    Keys.onSpacePressed: edit.start(userRow.modelData)
+                    Accessible.focusable: true
+                    FocusRing { target: info }
                     objectName: userRow.modelData.current ? "editUser" : "editUser-" + userRow.modelData.login
                     visible: Users.canManage
                     Accessible.role: Accessible.Button

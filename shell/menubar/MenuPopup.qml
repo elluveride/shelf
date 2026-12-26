@@ -45,7 +45,7 @@ Window {
     // An app's menu acts on the window it was opened over. That one can go (it crashes, it was closing) while the menu is
     // open or the chosen item blinks, and "Close Window" or item 12 of its menu would then reach whatever is in front now.
     property string over: ""
-    readonly property bool ofTheApp: menu !== "" && menu !== "apple" && menu !== "context" && !statusMenu
+    readonly property bool ofTheApp: menu !== "" && menu !== "apple" && menu !== "users" && menu !== "context" && !statusMenu
     Connections {
         target: WindowTracker
         function onActiveChanged() { if (pop.ofTheApp && WindowTracker.frontWindowId() !== pop.over) ShellState.openMenu = "" }
@@ -108,7 +108,8 @@ Window {
             // every app's Edit menu gets Write with Jarvis (the app's own items first)
             return top && String(top.text).replace(/&/g, "") === "Edit" ? its.concat(Menus.jarvisEditItems) : its
         }
-        if (m === "apple") UserSwitch.refresh()
+        if (m === "apple" || m === "users") UserSwitch.refresh()
+        if (m === "users") return Menus.usersMenu(UserSwitch.users)
         return Menus.items(m, ShellState.activeApp, ShellState.userName, m === "apple" ? recentNow() : null,
                            WindowTracker.activeMenuKind, Media.music, UserSwitch.available)
     }
@@ -238,6 +239,7 @@ Window {
             ShellState.sendKeys(WindowTracker.activeAppId === "org.shelf.terminal" ? arg.replace(/^ctrl\+/, "meta+") : arg)
         else if (it.action === "fullscreen") WindowTracker.toggleActiveState("fullscreen")
         else if (it.action === "zoom") WindowTracker.toggleActiveState("maximized")
+        else if (it.action === "users-settings") AppsModel.launch("org.shelf.settings", ["--pane", "users"])
         else if (it.action === "about") AppsModel.launch("org.shelf.settings", ["--pane", "general/about"])
         else if (it.action === "about-app") {
             const id = WindowTracker.activeAppId   // "" = the desktop, i.e. Finder
