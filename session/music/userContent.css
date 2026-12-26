@@ -98,7 +98,7 @@ body { --ytmusic-nav-bar-height: 52px; }                /* (M) */
 /* ----- sidebar ------------------------------------------------------------------------------------------------------- */
 /* below 936 px YouTube folds the sidebar and opens it over the page */
 @media (min-width: 936px) { ytmusic-app:not([guide-collapsed], [is-hidden-guide-page]) { --ytmusic-guide-width: var(--music-sidebar-width) !important; } }
-ytmusic-app #guide-wrapper { width: var(--music-sidebar-width) !important; }
+ytmusic-app :is(#guide-wrapper, #guide > #contentContainer) { width: var(--music-sidebar-width) !important; }   /* the second one is invisible, but it takes clicks */
 #guide-wrapper ytmusic-guide-renderer { width: 100% !important; }
 /* The sidebar runs up to the window's top edge, behind the buttons. */
 #mini-guide-background { z-index: 5 !important; }
@@ -156,6 +156,13 @@ ytmusic-nav-bar .right-content > yt-icon-button { --yt-icon-button-icon-width: 2
 ytmusic-search-box input { text-overflow: ellipsis; }
 ytmusic-search-box #suggestion-list { margin-top: 6px; }
 ytmusic-nav-bar .right-content { position: static !important; padding: 0 12px !important; }
+
+/* small windows: some themes give the lists below the cover a margin on top of the full width; their buttons end up outside */
+@media (max-width: 935px) {
+  @container style(--m-theme: page) and style(--music-page-look: auto) {
+    ytmusic-player-page:not([player-fullscreened]) #side-panel { max-width: calc(100% - var(--ytmusic-player-page-content-gap, 64px)) !important; }
+  }
+}
 
 /* Better Lyrics' pill after scrolling by hand: one line, also in a narrow column */
 .autoscroll-resume-button { white-space: nowrap !important; }
