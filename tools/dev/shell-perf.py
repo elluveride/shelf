@@ -53,6 +53,9 @@ GROUPS = [("brk heap", lambda n: n == "[heap]"), ("anon", lambda n: n.startswith
 
 
 def memory(tag=None):
+    if tag and "PROF_OUT=" in os.environ.get("PERF_SHELL_ENV", ""):   # a heap profiler is preloaded: it writes a dump per snapshot
+        os.kill(PID, 12)
+        spin(4)
     if tag:   # kept for smaps-diff.py
         open(f"{OUT}/smaps-{tag}", "w").write(open(f"/proc/{PID}/smaps").read())
     names = collections.Counter(n for n, _, _ in tasks().values())
@@ -78,7 +81,7 @@ def memory(tag=None):
     threads = len(os.listdir(f"/proc/{PID}/task"))
     st = json.loads(dev("Stats").unpack()[0])
     mb = lambda kb: round(kb / 1024, 1)
-    return {"rss": mb(roll["Rss"]), "pss": mb(roll["Pss"]), "private_dirty": mb(roll["Private_Dirty"]),
+    return {"rss": mb(roll["Rss"]), "pss": mb(roll["Pss"]), "private_dirty": mb(roll["Private_Dirty"]), "swapped": mb(roll["Swap"]),
             "anon_huge": mb(roll["AnonHugePages"]), "shared_clean": mb(roll["Shared_Clean"]), "gpu": mb(gpu), "threads": threads,
             "render_threads": names["QSGRenderThread"], "gl_contexts": names["shelf-sh:gdrv0"], "glthreads": names["shelf-shel:gl0"],
             "malloc_used": mb((st["used"] + st["mmapped"]) / 1024), "malloc_free": mb(st["free"] / 1024),
@@ -157,7 +160,7 @@ def main():
             open_panel(w)
         spin(20)
         res["desk"] = memory("desk")
-        spin(640)   # past SurfaceMemory::goneMs
+        spin(640)   # a long rest
         res["desk_rested"] = memory("desk_rested")
         for a in apps:
             a.terminate()
@@ -186,6 +189,19 @@ def main():
                 spin(5)
             res["leakby"][w] = round((memory()["malloc_used"] - before) / 20, 3)
             print("MB per opening", w, res["leakby"][w], flush=True)
+    if "keepcost" in MODES:   # 12 min: what each closed panel holds after giving up its textures; with SHELF_PANEL_KEEP_MS=3600000
+        spin(45)
+        res["keepcost"], before = {}, memory()
+        for w in PANELS:
+            open_panel(w)
+            spin(37)
+            now = memory()
+            res["keepcost"][w] = {k: round(now[k] - before[k], 1) for k in ("rss", "pss", "malloc_used", "render_threads", "items")}
+            print(w, res["keepcost"][w], flush=True)
+            before = now
+    if "first" in MODES:   # 1 min: the first opening of every panel alone
+        spin(20)
+        res["first"] = {w: open_panel(w) for w in PANELS}
     if "speed" in MODES:   # 3 min: opening times, then what the open and close animations cost (needs SHELF_FRAME_PROBE)
         spin(10)
         first = {w: open_panel(w) for w in PANELS}
@@ -221,7 +237,7 @@ def main():
         spin(75)
         res["settled"] = memory("settled")
         res["idle_settled"] = wakeups(IDLE_S)
-        if "rest" in MODES:   # past SurfaceMemory::goneMs (10 min): contexts and rare panels are gone too
+        if "rest" in MODES:   # a long rest: textures and rare panels are gone
             spin(max(0, 640 - 75 - IDLE_S))
             res["rested"] = memory("rested")
             res["cold_rested"] = {w: open_panel(w) for w in PANELS}

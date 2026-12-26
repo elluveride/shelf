@@ -43,13 +43,21 @@ Signals
 """
 import asyncio
 import json
+import sys
 
-from dbus_next import BusType, RequestNameReply
-from dbus_next.aio import MessageBus
-from dbus_next.service import ServiceInterface, method, signal
+# dbus_next also loads GLib's half of itself where PyGObject is installed: 5 MB nobody here uses. It does without if gi is missing.
+_gi = sys.modules.get("gi", ...)
+sys.modules["gi"] = None
+from dbus_next import BusType, RequestNameReply  # noqa: E402
+from dbus_next.aio import MessageBus  # noqa: E402
+from dbus_next.service import ServiceInterface, method, signal  # noqa: E402
+if _gi is ...:
+    del sys.modules["gi"]
+else:
+    sys.modules["gi"] = _gi
 
-from . import DBUS_INTERFACE, DBUS_NAME, DBUS_PATH
-from .screen import Window
+from . import DBUS_INTERFACE, DBUS_NAME, DBUS_PATH  # noqa: E402
+from .screen import Window  # noqa: E402
 
 
 def parse_window(info: str, picture: bytes) -> Window | None:
