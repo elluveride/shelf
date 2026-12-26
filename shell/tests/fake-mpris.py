@@ -142,7 +142,7 @@ def main():
         return props(iface)[name]
 
     def told(channel, _cond):
-        line = channel.readline()
+        line = channel.readline().decode()
         if not line:
             return False
         w = line.split()
@@ -173,7 +173,8 @@ def main():
             changed(["Metadata"])
         return True
 
-    GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP, told)
+    # unbuffered: of two lines that come together the second would wait in Python's buffer, unseen by GLib
+    GLib.io_add_watch(open(0, "rb", buffering=0), GLib.IO_IN | GLib.IO_HUP, told)
     if a.profile:
         Gio.bus_own_name_on_connection(conn, "org.mozilla.zen." + re.sub("[+/=]", "_", base64.b64encode(a.profile.encode()).decode()),
                                        Gio.BusNameOwnerFlags.NONE, None, None)
