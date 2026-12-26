@@ -205,14 +205,11 @@ cc(False)
 elsewhere()
 ui.shell("ToggleNotificationCenter")
 time.sleep(1.2)
-nc = shot("8b-nc")
-im = Image.open(nc).convert("RGB")
-# its artwork is the only red thing on the right
-ys = [yy for yy in range(60, H - 100, 4) if im.getpixel((W - 17 - 344 + 16 + 6, yy))[0] > im.getpixel((W - 17 - 344 + 16 + 6, yy))[2] + 60]
-ui.check("Notification Center shows the widget", bool(ys), ys[:2])
-if ys:
-    ui.click(W - 17 - 344 + 60, ys[len(ys) // 2], 1.5)
-    ui.check("... and a click on it opens Music", front() == APP, front())
+shot("8b-nc")
+did("music", "Notification Center's widget: play/pause", lambda: ui.click(W - 17 - 344 + 207, 62 + 132), ["PlayPause"])
+did("music", "... and play", lambda: ui.click(W - 17 - 344 + 207, 62 + 132), ["PlayPause"])
+ui.click(W - 17 - 344 + 60, 62 + 60, 1.5)
+ui.check("... and a click on it opens Music", front() == APP, front())
 ui.shell("CloseAll")
 
 # ---- an ordinary Zen beside it
