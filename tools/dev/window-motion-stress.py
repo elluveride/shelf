@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""org.shelf.windowmotion (windows opening and closing) robustness: whatever happens to a window while it zooms in or out, it
+"""org.shelf.windowmotion (windows opening, closing, zooming, going full screen) robustness: whatever happens to a window meanwhile, it
 must end up drawn exactly as without the effect, take clicks, and leave nothing behind. The animation is slowed down so that
 every case really hits it half way. Run inside the nested KWin of kwin-shot.sh (never on the live desktop):
 
@@ -34,7 +34,8 @@ def loaded():
 
 
 def speed(open_ms, fade_ms, close_ms):
-    for k, v in (("OpenDuration", open_ms), ("OpenFadeDuration", fade_ms), ("CloseDuration", close_ms)):
+    for k, v in (("OpenDuration", open_ms), ("OpenFadeDuration", fade_ms), ("CloseDuration", close_ms), ("ZoomDuration", open_ms),
+                 ("ZoomFadeDuration", fade_ms), ("FullScreenInDuration", open_ms), ("FullScreenOutDuration", open_ms)):
         subprocess.run(["kwriteconfig6", "--file", KWINRC, "--group", f"Effect-{EFFECT}", "--key", k, str(v)], check=True)
     effects.reconfigureEffect(EFFECT)
     time.sleep(0.3)
@@ -120,6 +121,27 @@ for name, code in {
     settled(name)
     w.end(); time.sleep(1.8)
     ui.check(f"{name}, closed: nothing left", differs(empty, shot("wm-after")) == 0)
+spaces_now = ui.kwin_js("print(workspace.desktops.length)")   # one was made above
+# (a step, how long until the next one)
+for name, steps in {
+        "zoomed and back half way": (("W.setMaximize(true, true);", 0.4), ("W.setMaximize(false, false);", 0)),
+        "full screen and back half way": (("W.fullScreen = true;", 0.4), ("W.fullScreen = false;", 0)),
+        "full screen in the middle of a zoom": (("W.setMaximize(true, true);", 0.4), ("W.fullScreen = true;", 0.3), ("W.fullScreen = false;", 0.3), ("W.setMaximize(false, false);", 0)),
+        "zoomed on and off fast": (("W.setMaximize(true, true);", 0.02), ("W.setMaximize(false, false);", 0.02)) * 4,
+        "full screen on and off fast": (("W.fullScreen = true;", 0.02), ("W.fullScreen = false;", 0.02)) * 4,
+        "moved while zooming": (("W.setMaximize(true, true);", 0.3), ("W.setMaximize(false, false); W.frameGeometry = {x: 80, y: 90, width: 500, height: 300};", 0))}.items():
+    w = Window(); time.sleep(2.2)
+    for code, wait in steps:
+        js(code)
+        time.sleep(wait)
+    settled(name)
+    w.end(); time.sleep(1.8)
+    ui.check(f"{name}, closed: nothing left", differs(empty, shot("wm-after")) == 0)
+    ui.check(f"{name}: its Space is gone", js("print(workspace.desktops.length)") == spaces_now, js("print(workspace.desktops.length)"))
+for code in ("W.setMaximize(true, true);", "W.fullScreen = true;"):
+    w = Window(); time.sleep(2.2); js(code); time.sleep(0.4); w.end(signal.SIGKILL); time.sleep(2.2)
+    ui.check(f"killed half way through {code[2:].split('(')[0].split(' ')[0]}: nothing left", differs(empty, shot("wm-after")) == 0)
+
 w = Window("visibility: Window.FullScreen;"); settled("opens full screen (a game)"); w.end(); time.sleep(1.8)
 
 for name, how, wait in (("quit while opening", signal.SIGTERM, 0.2), ("killed while opening", signal.SIGKILL, 0.2), ("killed at once", signal.SIGKILL, 0)):
