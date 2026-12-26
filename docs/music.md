@@ -72,3 +72,4 @@ Tests: `tools/tests/test_shelf_music.py`. What hostile pages can do, in real Zen
 out while it plays: `tools/dev/music-logout.py`. The whole app with a real song, steered from the shell: `tools/dev/music-real.sh`.
 It waits for the adverts, asks the page through `tools/dev/music-probe.js` (only in the test's copy) whether word-timed lyrics show,
 and needs about three minutes. Marionette won't do for lyrics: with it the lyrics servers don't answer.
+Whole-page themes from Better Lyrics' store: `MUSIC_SCRIPT=music-theme.py MUSIC_THEME=<style.rics> tools/dev/music-real.sh <out>`.

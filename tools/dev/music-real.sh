@@ -3,7 +3,7 @@
 # song on YouTube Music, steered from the shell. Needs the network. Throwaway profile, deleted afterwards; no real sound device
 # (quiet-sound.sh); light or dark reaches Zen as on a real desktop (quiet-portal.sh). YouTube's adverts are waited for. The developer's Zen, its profiles and windows are never touched.
 #   UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<dir> tools/dev/music-real.sh <out> [dark|light]
-# MUSIC_SCRIPT=music-logout.py: another script of this folder with the same app.
+# MUSIC_SCRIPT=music-logout.py: another script of this folder with the same app. MUSIC_THEME=<file>: another lyrics theme.
 set -u
 here=$(cd "$(dirname "$(realpath "$0")")" && pwd)
 out=$(realpath -m "$1") mode=${2:-dark}
@@ -14,6 +14,7 @@ trap 'rm -rf "$MUSIC_TEST"' EXIT
 cp -r "$here/../../session/music" "$MUSIC_TEST/files"
 sed -i 's|"browser.startup.homepage", "[^"]*"|"browser.startup.homepage", "'"${MUSIC_URL:-https://music.youtube.com/watch?v=dQw4w9WgXcQ}"'"|' "$MUSIC_TEST/files/user.js"
 cat "$here/music-probe.js" >> "$MUSIC_TEST/files/companion/api.js"   # music_probe.py asks the page through it
+[ -n "${MUSIC_THEME:-}" ] && cp "$MUSIC_THEME" "$MUSIC_TEST/files/lyrics-theme.css"
 mkdir "$MUSIC_TEST/bin"
 cat > "$MUSIC_TEST/bin/shelf-music" <<RUN
 #!/bin/bash

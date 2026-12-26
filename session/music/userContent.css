@@ -186,11 +186,19 @@ ytmusic-responsive-list-item-renderer .flex-columns yt-formatted-string { --m-si
 }
 ytmusic-app #guide-wrapper { width: var(--music-sidebar-width) !important; }
 #guide-wrapper ytmusic-guide-renderer { width: 100% !important; }
-ytmusic-app-layout:not([player-page-open]) :is(#guide-wrapper, #mini-guide-background) {
-  --m-bg: var(--music-sidebar); --m-line: transparent; animation: m-bg 1s paused, m-line 1s paused;
+/* Its colour comes from YouTube's own variables and, behind everything, from the window's background: a theme that draws a picture
+ * or a shader behind the whole page and makes the sidebar see-through has it there too. (Held by an animation, the colour beat
+ * such themes.) The sidebar runs up to the window's top edge, behind the buttons. */
+#guide-wrapper { --ytmusic-background: var(--music-sidebar); --m-line: transparent; animation: m-line 1s paused; }
+#mini-guide-background { --ytmusic-nav-bar: var(--music-sidebar); --m-line: transparent; animation: m-line 1s paused; z-index: 5 !important; }
+ytmusic-app-layout[player-page-open] #mini-guide-background { --ytmusic-nav-bar: transparent; }
+body:not(:has(ytmusic-app-layout:is([player-page-open], [player-fullscreened]), ytmusic-app[is-hidden-guide-page])) {
+  --m-side: 0px;
+  background-image: linear-gradient(var(--music-sidebar), var(--music-sidebar));
+  background-size: var(--m-side) 100%; background-repeat: no-repeat; background-attachment: fixed;
 }
-/* the sidebar runs up to the window's top edge, behind the buttons */
-#mini-guide-background { z-index: 5 !important; opacity: 1 !important; }
+@media (min-width: 616px) { body:has(ytmusic-app-layout) { --m-side: 88px !important; } }
+@media (min-width: 936px) { body:has(ytmusic-app:not([guide-collapsed])) { --m-side: var(--music-sidebar-width) !important; } }
 ytmusic-app-layout > :is([slot="guide"], [slot="mini-guide"]) { z-index: 6 !important; }
 ytmusic-app-layout > [slot="nav-bar"] { z-index: 7 !important; pointer-events: none; }
 ytmusic-app-layout > [slot="nav-bar"] > * { pointer-events: auto; }
