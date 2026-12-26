@@ -180,13 +180,21 @@ const Music = {
         e.stopImmediatePropagation();
       }
     }, true);
-    win.addEventListener("keydown", e => {   // Cmd+Shift+H, as "Home" in Safari and the way back everywhere
-      if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === "KeyH") {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        this.home();
+    win.addEventListener("keydown", e => {
+      // Cmd arrives as Ctrl or as Super, depending on the key (keyd/base.conf)
+      if (e.altKey || !(e.ctrlKey || e.metaKey)) {
+        return;
       }
-    }, { capture: true, mozSystemGroup: true });
+      if (e.shiftKey && e.code === "KeyH") {          // Cmd+Shift+H: Home, the way back from everywhere
+        this.home();
+      } else if (!e.shiftKey && e.code === "Comma") { // Cmd+,: settings, as in every Mac app
+        this.lyrics();
+      } else {
+        return;
+      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
   },
 
   /* The red light and Cmd+W arrive here; Cmd+Q and the Dock's Quit close the window from outside, which still ends the app */
