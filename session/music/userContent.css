@@ -172,6 +172,18 @@ ytmusic-app-layout:not([player-fullscreened]) > :is([slot="player-bar"], #player
   border-radius: 27px;
 }
 ytmusic-app-layout:not([player-fullscreened]) > [slot="player-bar"] { box-shadow: 0 0 0 1px var(--m-bar-line, rgb(255 255 255 / .14)), 0 6px 20px rgb(0 0 0 / .12); }
+/* Under a theme for the whole page the capsule is as see-through as the theme likes, and the page runs on below it: white letters
+ * over a white cover. This lies between the two and lets nothing brighter than a dark grey through; what is darker stays as it is. */
+@container style(--m-theme: page) and style(--music-page-look: auto) {
+  ytmusic-app:has(> ytmusic-app-layout[player-visible]:not([player-fullscreened]))::after {
+    --bar-room: calc(100vw - var(--ytmusic-guide-width));
+    --bar-width: min(960px, var(--bar-room) - 32px);
+    content: ""; position: fixed; z-index: 3; pointer-events: none;
+    left: calc(var(--ytmusic-guide-width) + (var(--bar-room) - var(--bar-width)) / 2); bottom: 18px;
+    width: var(--bar-width); height: 54px; border-radius: 27px;
+    background-color: rgb(80 80 80); mix-blend-mode: darken;
+  }
+}
 /* Apple's order: buttons, song, the rest. (Older YouTube bars, <ytmusic-player-bar>, keep their own order.) */
 ytmusic-app-layout:not([player-fullscreened]) > ytmusic-miniplayer {
   grid-template-columns: auto minmax(0, 1fr) auto !important;
