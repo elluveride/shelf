@@ -1,0 +1,250 @@
+/* Shelf Music: the look of the YouTube Music page, after Apple Music on macOS 27.
+ *
+ * To theme the app, don't edit this file: the launcher copies it again with every update. Open Better Lyrics' theme
+ * editor instead. Whatever you write there wins over everything in the "Your knobs" list below, for example
+ *
+ *     :root { --music-accent: hotpink; }
+ *     :root { --music-page-look: off; }      <- the switch: turns this whole look off
+ *
+ * README.md in the same folder explains it step by step.
+ *
+ * How it stays out of the way of a theme (please keep this when editing):
+ *  - A user style sheet's !important beats everything on the page, a theme's !important included. So !important is only
+ *    used where YouTube sets the property itself, and then with a var(--music-…) value. The variables are set without
+ *    !important, so any theme can change them.
+ *  - Everything but the room for the window buttons sits in `@container style(--music-page-look: on)`: one variable in
+ *    a theme switches it off, at once.
+ *  - Lyrics are not touched here at all, and the player page only gets its layout: its colours belong to the theme.
+ *  - Selectors are YouTube's own element names and `slot`s, not positions in the page. If one of them is renamed, that
+ *    rule does nothing and the page falls back to YouTube's look there. Nothing is hidden except the logo.
+ *
+ * Sizes marked (M) are measured on design/reference-pack/web/27/27-Golden-Gate-Music.png, 2 px = 1 pt. */
+
+@-moz-document url-prefix("https://music.youtube.com/") {
+
+/* ===== Your knobs: copy a line into your Better Lyrics theme and change it there ===================================== */
+:root {
+  --music-page-look: on;                               /* on | off */
+  --music-appearance: light dark;                      /* "light dark" follows the system; "dark" or "light" fixes it */
+  --music-accent: light-dark(#f31e36, #fa2d48);        /* (M); dark: the red in music.apple.com's style sheet */
+  --music-font: "SF Pro Text", "SF Pro", system-ui, sans-serif;
+  --music-font-display: "SF Pro Display", "SF Pro", system-ui, sans-serif;
+
+  --music-page: light-dark(#ffffff, #1e1e1e);          /* (M); dark: Shelf's window background */
+  --music-sidebar: light-dark(#ecebeb, #2a2929);       /* (M); dark: Shelf's measured sidebar */
+  --music-selected: light-dark(#d7d6d6, rgb(255 255 255 / .1));   /* (M) */
+  --music-raised: light-dark(#fdfcfd, #323232);        /* player bar (M), menus, dialogs */
+  --music-text: light-dark(rgb(0 0 0 / .85), rgb(255 255 255 / .85));
+  --music-text-2: light-dark(rgb(0 0 0 / .56), rgb(255 255 255 / .58));
+  --music-fill: light-dark(rgb(0 0 0 / .06), rgb(255 255 255 / .1));      /* buttons, search field, hovered rows */
+  --music-line: light-dark(#e5e5e5, rgb(255 255 255 / .1));      /* (M) */
+
+  --music-sidebar-width: 200px;                        /* (M) */
+  --music-cover-radius: 8px;                           /* (M) */
+}
+
+/* ===== Room for the window buttons ==================================================================================== */
+/* Stays on without the look. The three buttons end 79 px from the left; 88 px keeps the next button off them. */
+ytmusic-app-layout:not([player-fullscreened]) ytmusic-nav-bar .left-content { padding-left: 88px !important; }
+
+/* ===== The look ======================================================================================================= */
+@container style(--music-page-look: on) {
+
+/* ----- colours: YouTube's own variables, set below <html> (where YouTube sets them), so no !important is needed ----- */
+body {
+  color-scheme: var(--music-appearance);
+  background-color: var(--music-page) !important;
+
+  --ytmusic-background: var(--music-page);
+  --ytmusic-general-background-a: var(--music-raised);
+  --ytmusic-general-background-c: var(--music-page);
+  --ytmusic-brand-background-solid: var(--music-raised);
+  --ytmusic-nav-bar: var(--music-page);
+  --ytmusic-tabs-stuck-background: var(--music-page);
+  --ytmusic-detail-header: var(--music-page);
+  --ytmusic-search-background: var(--music-raised);
+  --ytmusic-search-bar-background: var(--music-fill);
+  --ytmusic-search-border: transparent;
+  --ytmusic-player-bar-background: var(--music-raised);
+  --ytmusic-menu-popup-background: var(--music-raised);
+  --ytmusic-dialog-background-color: var(--music-raised);
+  --ytmusic-dropdown-background: var(--music-raised);
+  --ytmusic-setting-single-option-menu-dropdown-background: var(--music-raised);
+  --ytmusic-explore-chip-background: var(--music-fill);
+  --ytmusic-card-shelf-renderer-undercards-background: var(--music-fill);
+  --ytmusic-badge-chip-background: var(--music-fill);
+  --ytmusic-guide-hover: var(--music-fill);
+  --ytmusic-menu-renderer-button-hover-background: var(--music-fill);
+  --ytmusic-search-suggestion-focus-active-background: var(--music-fill);
+  --ytmusic-dropdown-item-hover-background: var(--music-fill);
+  --ytmusic-settings-page-category-selected-background: var(--music-fill);
+  --ytmusic-overlay-button-secondary: var(--music-fill);
+  --ytmusic-ten-percent-layer: var(--music-fill);
+  --ytmusic-color-white1-alpha10: var(--music-fill);
+  --ytmusic-color-white-opacity-0-05: var(--music-fill);
+
+  --ytmusic-text-primary: var(--music-text);
+  --ytmusic-text-primary-inverse: #fff;
+  --ytmusic-inverted-background: var(--music-accent);
+  --ytmusic-toggle-button-chip-active-background: var(--music-accent);
+  --ytmusic-text-secondary: var(--music-text-2);
+  --ytmusic-overlay-text-secondary: var(--music-text-2);
+  --ytmusic-text-disabled: var(--music-text-2);
+  --ytmusic-icon-inactive: var(--music-text-2);
+  --ytmusic-inactive-tab: var(--music-text-2);
+  --ytmusic-search-box-text-secondary: var(--music-text-2);
+  --ytmusic-search-suggestion-text-secondary: var(--music-text-2);
+  --ytmusic-search-suggestion-icon-color: var(--music-text-2);
+  --ytmusic-guide-signin-promo-text-secondary: var(--music-text-2);
+  --ytmusic-message-renderer-text-color: var(--music-text-2);
+  --ytmusic-two-column-browse-results-description-color: var(--music-text-2);
+  --ytmusic-player-page-tab-text-color: var(--music-text-2);
+  --ytmusic-display-2_-_color: var(--music-text);
+  --yt-endpoint-hover-color: var(--music-text);
+
+  --ytmusic-divider: var(--music-line);
+  --ytmusic-guide-divider: var(--music-line);
+  --ytmusic-chip-border-color: var(--music-line);
+  --ytmusic-dropdown-border-color: var(--music-line);
+  --ytmusic-navigation-button-outline-color: var(--music-line);
+  --ytmusic-outline-button-border-color: var(--music-line);
+  --ytmusic-shelf-bottom-button-border-color: var(--music-line);
+
+  --ytmusic-playback-progress-color: var(--music-accent);
+  --ytmusic-static-brand-red: var(--music-accent);
+  --ytmusic-setting-item-toggle-active: var(--music-accent);
+  --ytmusic-call-to-action: var(--music-accent);
+  --ytmusic-focus-active: var(--music-accent);
+  --ytmusic-search-suggestion-focus-active: var(--music-accent);
+
+  --ytmusic-standard-text-font-family: var(--music-font);
+  --ytmusic-display-text-font-family: var(--music-font-display);
+  --ytmusic-display-2_-_font-family: var(--music-font-display);
+
+  --ytmusic-nav-bar-height: 52px;                      /* (M) */
+  scrollbar-width: thin;
+  scrollbar-color: light-dark(rgb(0 0 0 / .3), rgb(255 255 255 / .3)) transparent;
+}
+
+/* Text and pictures over a cover or over the album colours stay light on dark, whatever the system says. */
+ytmusic-app-layout[player-page-open], ytmusic-app-layout[player-fullscreened], ytmusic-player-page,
+ytmusic-immersive-header-renderer, ytmusic-visual-header-renderer, ytmusic-item-thumbnail-overlay-renderer,
+ytmusic-player { color-scheme: dark; }
+ytmusic-immersive-header-renderer, ytmusic-visual-header-renderer { --ytmusic-background: var(--music-page); }
+
+/* ----- letters ------------------------------------------------------------------------------------------------------- */
+/* a list, not `*`: Better Lyrics' own elements must keep the theme's font */
+yt-formatted-string, yt-formatted-string a, yt-formatted-string span, .ytAttributedStringHost, .ytSpecButtonShapeNextHost,
+.ytmusicTrackInfoTitle, .ytMusicMiniPlayerTimeInfo, tp-yt-paper-tab, ytmusic-search-box input, .sign-in-link,
+ytmusic-guide-entry-renderer { font-family: var(--music-font) !important; }
+:is(ytmusic-carousel-shelf-basic-header-renderer, ytmusic-shelf-renderer, ytmusic-responsive-header-renderer,
+    ytmusic-immersive-header-renderer, ytmusic-header-renderer, ytmusic-card-shelf-renderer) :is(h1, h2, .title, .title *) {
+  font-family: var(--music-font-display) !important;
+}
+ytmusic-carousel-shelf-basic-header-renderer .title { font-size: 20px !important; line-height: 26px !important; }
+ytmusic-two-row-item-renderer :is(.title, .subtitle) { font-size: 13px !important; line-height: 16px !important; }  /* (M) */
+ytmusic-two-row-item-renderer .title { font-weight: 400 !important; }                                               /* (M) */
+ytmusic-responsive-list-item-renderer .flex-columns { font-size: 13px !important; }
+
+/* ----- sidebar ------------------------------------------------------------------------------------------------------- */
+ytmusic-app:not([guide-collapsed], [is-hidden-guide-page]) { --ytmusic-guide-width: var(--music-sidebar-width) !important; }
+ytmusic-app #guide-wrapper { width: var(--ytmusic-guide-width) !important; }
+ytmusic-app-layout:not([player-page-open]) :is(#guide-wrapper, #mini-guide-background) {
+  background: var(--music-sidebar) !important;
+  border-right-color: transparent !important;
+}
+/* the sidebar runs up to the window's top edge, behind the buttons */
+#mini-guide-background { z-index: 5 !important; opacity: 1; }
+ytmusic-app-layout > [slot="guide"] { z-index: 6 !important; }
+ytmusic-app-layout > [slot="nav-bar"] { z-index: 7 !important; pointer-events: none; }
+ytmusic-app-layout > [slot="nav-bar"] > * { pointer-events: auto; }
+
+ytmusic-guide-section-renderer #items { padding-inline: 10px !important; }                      /* (M) row inset */
+ytmusic-guide-entry-renderer { width: 100% !important; }
+ytmusic-guide-entry-renderer tp-yt-paper-item {
+  --paper-item-min-height: 32px;
+  height: 32px !important; min-height: 32px !important;                                         /* (M) */
+  padding: 0 9px !important; border-radius: 8px !important;                                     /* (M) */
+}
+ytmusic-guide-entry-renderer:not([is-primary]) tp-yt-paper-item { height: auto !important; padding: 4px 9px !important; }
+ytmusic-guide-entry-renderer[active] tp-yt-paper-item { background-color: var(--music-selected) !important; }
+ytmusic-guide-entry-renderer .title { font-size: 13px !important; font-weight: 400 !important; line-height: 16px !important; }
+ytmusic-guide-entry-renderer[active] .title { font-weight: 600 !important; }                    /* (M) */
+ytmusic-guide-entry-renderer .guide-icon {
+  width: 20px !important; height: 20px !important; margin-right: 8px !important;                /* (M) label at 55 px */
+  color: var(--music-accent) !important; fill: currentColor !important;
+}
+ytmusic-guide-signin-promo-renderer { padding-inline: 10px !important; box-sizing: border-box; }
+/* the folded sidebar: as wide as the window buttons need */
+ytmusic-app[guide-collapsed]:not([is-hidden-guide-page]) { --ytmusic-guide-width: 88px !important; }
+ytmusic-app-layout > [slot="mini-guide"] { width: 88px !important; }
+
+/* ----- top bar ------------------------------------------------------------------------------------------------------- */
+#nav-bar-background { border-bottom-color: var(--music-line) !important; }
+ytmusic-nav-bar .left-content > yt-icon-button { width: 32px !important; height: 32px !important; padding: 6px !important; margin: 0 !important; }
+ytmusic-nav-bar .left-content > yt-icon-button { --yt-icon-button-icon-width: 20px; --yt-icon-button-icon-height: 20px; }
+ytmusic-nav-bar yt-icon-button { color: var(--music-text) !important; }
+ytmusic-nav-bar ytmusic-logo { display: none !important; }                /* Home in the sidebar does the same */
+/* search on the right, like Apple's; it grows while you type */
+ytmusic-nav-bar .center-content {
+  position: static !important; width: auto !important; flex: 1 1 0 !important; min-width: 0;
+  margin: 0 !important; padding: 0 0 0 16px !important; transform: none !important; justify-content: flex-end !important;
+}
+ytmusic-nav-bar ytmusic-search-box { width: 100% !important; max-width: 220px !important; transition: max-width 200ms ease-out; }  /* (M) */
+ytmusic-nav-bar ytmusic-search-box:is([opened], [has-query], :focus-within) { max-width: 420px !important; }
+ytmusic-search-box .search-box { height: 36px !important; border-radius: 18px !important; border-color: transparent !important; }  /* (M) */
+ytmusic-search-box:is([opened], :focus-within) .search-box { background: var(--music-raised) !important; box-shadow: 0 0 0 1px var(--music-line); }
+ytmusic-search-box input { font-size: 13px !important; color: var(--music-text) !important; }
+ytmusic-search-box #suggestion-list { border-radius: 12px !important; margin-top: 6px; }
+ytmusic-nav-bar .right-content { position: static !important; padding: 0 12px !important; }
+.sign-in-link { background: var(--music-fill) !important; color: var(--music-text) !important; font-size: 13px !important; }
+
+/* ----- page ---------------------------------------------------------------------------------------------------------- */
+/* YouTube's coloured glow at the top is a dark-only picture. Apple's pages are plain. */
+ytmusic-browse-response:not([is-album-detail-page], [is-playlist-detail-page]) > .immersive-background { display: none !important; }
+ytmusic-browse-response > .immersive-background { opacity: .18; }
+ytmusic-browse-response > .background-gradient { background-image: none !important; }
+
+/* covers */
+ytmusic-two-row-item-renderer:not([thumbnail-crop="MUSIC_THUMBNAIL_CROP_CIRCLE"]) .image,
+ytmusic-responsive-header-renderer ytmusic-thumbnail-renderer:not([thumbnail-crop="MUSIC_THUMBNAIL_CROP_CIRCLE"]) {
+  border-radius: var(--music-cover-radius) !important;
+}
+ytmusic-responsive-list-item-renderer:hover { background-color: var(--music-fill); border-radius: 8px; }
+
+/* chips and buttons */
+ytmusic-chip-cloud-chip-renderer a { border-radius: 16px !important; border-color: transparent !important; }
+ytmusic-chip-cloud-chip-renderer:not(.iron-selected, [is-selected]) a { background-color: var(--music-fill) !important; }
+ytmusic-chip-cloud-chip-renderer:not(.iron-selected, [is-selected]) .text { color: var(--music-text) !important; }
+ytmusic-chip-cloud-chip-renderer .text { font-size: 13px !important; }
+.ytSpecButtonShapeNextMono:is(.ytSpecButtonShapeNextText, .ytSpecButtonShapeNextTonal, .ytSpecButtonShapeNextOutline),
+.ytSpecButtonShapeNextOverlay:is(.ytSpecButtonShapeNextText, .ytSpecButtonShapeNextTonal) { color: var(--music-text) !important; }
+.ytSpecButtonShapeNextMono:is(.ytSpecButtonShapeNextTonal, .ytSpecButtonShapeNextOutline) {
+  background-color: var(--music-fill) !important; border-color: transparent !important;
+}
+.ytSpecButtonShapeNextMono.ytSpecButtonShapeNextFilled { background-color: var(--music-accent) !important; color: #fff !important; }
+.ytSpecTouchFeedbackShapeTouchResponse .ytSpecTouchFeedbackShapeFill { background-color: currentColor !important; }
+.ytSpecButtonShapeNextHost { font-size: 13px !important; }
+
+/* menus and dialogs */
+ytmusic-menu-popup-renderer, ytmusic-multi-page-menu-renderer, tp-yt-paper-dialog {
+  border-radius: 12px !important; border-color: var(--music-line) !important;
+}
+
+/* ----- player bar: a floating capsule -------------------------------------------------------------------------------- */
+/* (M): 54 px high, 18 px above the window's edge, at most 700 px wide, centred beside the sidebar */
+ytmusic-app-layout:not([player-fullscreened]) > [slot="player-bar"] {
+  --bar-room: calc(100vw - var(--ytmusic-guide-width));
+  --bar-width: min(860px, var(--bar-room) - 32px);
+  left: calc(var(--ytmusic-guide-width) + (var(--bar-room) - var(--bar-width)) / 2) !important;
+  bottom: 18px !important;
+  width: var(--bar-width) !important;
+  height: 54px !important;
+  border-radius: 27px;
+  background: var(--music-raised) !important;
+  box-shadow: 0 0 0 1px var(--music-line), 0 6px 20px rgb(0 0 0 / .12);
+}
+ytmusic-app-layout:not([player-fullscreened]) > #player-bar-background { display: none !important; }
+}
+
+}
