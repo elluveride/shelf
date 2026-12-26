@@ -243,7 +243,7 @@ void ShelfGlassEffect::reconfigure(ReconfigureFlags)
     m_windowRadius = cfg.readEntry("WindowRadius", double(shelf::tokens::windowRadius));
     m_clipAllWindows = cfg.readEntry("ClipAllWindows", true);
     m_frameBudgetMs = cfg.readEntry("FrameBudgetMs", double(shelf::tokens::glassFrameBudgetMs));
-    m_offBudgetMs = cfg.readEntry("OffBudgetMs", double(shelf::tokens::glassOffBudgetMs));
+    m_offBudgetMs = cfg.readEntry("OffBudgetMs", double(shelf::tokens::glassOffBudgetMs));   // 0: one frame of the fastest screen
     m_retryDelay = std::chrono::seconds(shelf::tokens::glassQualityRetrySec);
     m_probing = false;
     m_legacyTiming = cfg.readEntry("TimingMethod", QString()).toLower() == u"legacy";
@@ -740,7 +740,14 @@ void ShelfGlassEffect::collectTimings()
     m_windowFrames = 0;
 
     // Reduced is the floor of auto mode: Off only when Reduced alone eats the whole frame (offBudgetMs).
-    const bool canDrop = m_quality == Quality::Full || (m_quality == Quality::Reduced && msPerFrame > m_offBudgetMs);
+    double wholeFrame = m_offBudgetMs;
+    if (wholeFrame <= 0) {
+        int mHz = 60000;
+        for (LogicalOutput *o : effects->screens())
+            mHz = std::max(mHz, int(o->refreshRate()));
+        wholeFrame = 1e6 / mHz;
+    }
+    const bool canDrop = m_quality == Quality::Full || (m_quality == Quality::Reduced && msPerFrame > wholeFrame);
     if (msPerFrame > m_frameBudgetMs && canDrop) {
         // a failed retry backs off exponentially; a drop after a good stretch starts from the base delay
         using namespace std::chrono;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Curve, duration, first movement and jumps of the shell's and KWin's animations, measured on composited frames at 200 Hz in
-the nested session. Every animation is played several times and the samples are merged, so they are a few ms apart.
+"""Curve, duration, first movement and jumps of the shell's and KWin's animations, measured on composited frames in the
+nested session, at the rate of the owner's main screen (MOTION_MHZ=239760). Every animation is played several times and the samples are merged, so they are a few ms apart.
 
   export UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<dir>
   SHOT_APP_CMD='python3 tools/dev/motion-check.py dark [name...]' SHOT_APP_WAIT=600 SHOT_APP_EXITS=1 \\
@@ -37,6 +37,8 @@ from PIL import Image, ImageDraw  # noqa: E402
 mode = sys.argv[1] if len(sys.argv) > 1 else "dark"
 only = sys.argv[2:] or os.environ.get("MOTION_ONLY", "").split()
 W, H, REPS = 1440, 900, int(os.environ.get("MOTION_REPS", "4"))
+MHZ = int(os.environ.get("MOTION_MHZ", "239760"))
+FRAME = 1e6 / MHZ     # ms
 out = Path(ui.OUT) / "motion"
 out.mkdir(parents=True, exist_ok=True)
 bus = dbus.SessionBus()
@@ -259,7 +261,7 @@ def measure(name, act, undo, box, seconds, back_seconds=None, turn_at=None):
         sheet(f"{name}-{way}", list_[0][2])
     if turn_at:
         # what the animation itself does between two samples, taken from its plain runs, is no jump
-        steepest = max([(y1 - y0) / (x1 - x0) for way in runs for m in results.get(f"{name}-{way}", {}).get("runs", []) for (x0, y0), (x1, y1) in zip(m, m[1:]) if x1 - x0 > 4] + [0.001])
+        steepest = max([(y1 - y0) / (x1 - x0) for way in runs for m in results.get(f"{name}-{way}", {}).get("runs", []) for (x0, y0), (x1, y1) in zip(m, m[1:]) if x1 - x0 > 0.8 * FRAME] + [0.001])
         a, b, _ = runs["open"][0]
         va, d = small(a), small(b) - small(a)
         n = max(float(d @ d), 1)
@@ -277,7 +279,7 @@ def measure(name, act, undo, box, seconds, back_seconds=None, turn_at=None):
         sheet(f"{name}-turned", worst_frames)
 
 
-subprocess.run("kscreen-doctor output.1.addCustomMode.%d.%d.200000.reduced; sleep 1; kscreen-doctor output.1.mode.2" % (W, H), shell=True, stdout=subprocess.DEVNULL)
+subprocess.run("kscreen-doctor output.1.addCustomMode.%d.%d.%d.reduced; sleep 1; kscreen-doctor output.1.mode.2" % (W, H, MHZ), shell=True, stdout=subprocess.DEVNULL)
 time.sleep(4)
 ui.hold_pointer()
 ui.pointer("move", 700, 500)
@@ -497,7 +499,7 @@ def turned(name, act, undo, box, seconds, at):
 
     def fastest(p):
         p = [q for q in p if q[1] is not None]
-        return max(abs(y1 - y0) / max(x1 - x0, 4) for (x0, y0), (x1, y1) in zip(p, p[1:]))
+        return max(abs(y1 - y0) / max(x1 - x0, FRAME) for (x0, y0), (x1, y1) in zip(p, p[1:]))
     results[f"{name}!~"] = dict(points=[(round(t, 1), v) for t, v in pts])
     ui.check(f"{name}! turned at {at * 1000:.0f} ms: fastest {fastest(pts):.1f} px/ms, {fastest(plain):.1f} without turning", fastest(pts) <= 1.6 * fastest(plain))
 

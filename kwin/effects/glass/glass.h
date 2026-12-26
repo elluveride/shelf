@@ -310,7 +310,7 @@ private:
     int m_windowFrames = 0;
     int m_cheapWindows = 0;
     bool m_drewThisFrame = false;
-    double m_offBudgetMs = 5;
+    double m_offBudgetMs = 0;   // 0: one frame of the fastest screen
     // after a step down, retry one level up at m_retryAt; a retry that fails again doubles m_retryDelay
     std::chrono::steady_clock::time_point m_retryAt{};
     std::chrono::seconds m_retryDelay{60};

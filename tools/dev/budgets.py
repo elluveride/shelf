@@ -10,15 +10,24 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+# the owner's main screen (kscreen-doctor -o); another one: BUDGET_MHZ=180000 BUDGET_SIZE=1920x1080
+MHZ = int(os.environ.get("BUDGET_MHZ", "239760"))
+SIZE = tuple(int(v) for v in os.environ.get("BUDGET_SIZE", "1920x1080").split("x"))
+FRAME = 1e6 / MHZ   # ms
+# surface -> what it does; each opened and closed on its own, ten windows behind it
+SURFACES = {"cc": "Control Center", "ccexpand": "Control Center tile opening up", "nc": "Notification Center", "switcher": "Cmd+Tab",
+            "stack": "Dock stack", "banner": "Banner", "zoom": "Window zoom", "fullscreen": "Full screen", "menubar": "Menu bar over full screen"}
 # key -> (what, budget, unit, where it is measured)
 BUDGETS = {
-    "dock_frame": ("Frame time, 10 windows, Dock magnification (p95)", 5.0, "ms", "nested"),
+    "dock_frame": ("Frame time, 10 windows, Dock magnification (p95)", FRAME, "ms", "nested"),
     "dock_dropped": ("  dropped frames", 0.0, "%", "nested"),
-    "mc_frame": ("Frame time, 10 windows, Mission Control (p95)", 5.0, "ms", "nested"),
+    "mc_frame": ("Frame time, 10 windows, Mission Control (p95)", FRAME, "ms", "nested"),
     "mc_dropped": ("  dropped frames, once it moves", 0.0, "%", "nested"),
     "mc_first": ("  first frame: view built, nothing moves yet", None, "ms", "nested"),
-    "spaces_frame": ("Frame time, 10 windows, Spaces (p95)", 5.0, "ms", "nested"),
+    "spaces_frame": ("Frame time, 10 windows, Spaces (p95)", FRAME, "ms", "nested"),
     "spaces_dropped": ("  dropped frames", 0.0, "%", "nested"),
+    **{f"{k}_{what}": (f"Frame time, 10 windows, {v} (p95)", FRAME, "ms", "nested") if what == "frame" else ("  dropped frames", 0.0, "%", "nested")
+       for k, v in SURFACES.items() for what in ("frame", "dropped")},
     "glass": ("Glass, GPU time per frame (worst surface)", 1.5, "ms", "nested"),
     "shell_mem": ("shelf-shell idle memory (PSS)", 250, "MB", "nested"),
     "shell_cpu": ("shelf-shell idle CPU", 1.0, "%", "nested"),
@@ -170,13 +179,13 @@ def nested(out):
     kwin = lambda path, i: dbus.Interface(bus.get_object("org.kde.KWin", path), i)  # noqa: E731
     fr, glass = kwin("/ShelfFrames", "org.shelf.Frames"), kwin("/ShelfGlass", "org.shelf.Glass")
     shell_pid = int(bus.get_object("org.freedesktop.DBus", "/").GetConnectionUnixProcessID("org.shelf.Shell", dbus_interface="org.freedesktop.DBus"))
-    W, H = 2560, 1440
+    W, H = SIZE
     r = {}
 
     def save():
         Path(out).write_text(json.dumps(r, indent=1))
 
-    subprocess.run(f"kscreen-doctor output.1.addCustomMode.{W}.{H}.200000.reduced; sleep 1; kscreen-doctor output.1.mode.2", shell=True, stdout=subprocess.DEVNULL)
+    subprocess.run(f"kscreen-doctor output.1.addCustomMode.{W}.{H}.{MHZ}.reduced; sleep 1; kscreen-doctor output.1.mode.2", shell=True, stdout=subprocess.DEVNULL)
     # idle first: nothing opened, no windows, as after a login
     time.sleep(25)
     a, t0 = cpu(shell_pid), time.monotonic()
@@ -210,14 +219,14 @@ def nested(out):
             f = frames(raw, first=name == "mc")   # Mission Control builds its view in the first frame and moves after it
             if f:
                 iv = max(raw["outputs"], key=lambda o: o["frames"])["intervalsMs"]
-                got.append(f | {"gapsAt": [(i, round(d, 1)) for i, d in enumerate(iv) if d > 7.5]})
+                got.append(f | {"gapsAt": [(i, round(d, 1)) for i, d in enumerate(iv) if d > 1.5 * FRAME]})
             time.sleep(0.5)
         r[f"{name}_rounds"], r[f"{name}_glassGpuMs"] = got, json.loads(str(glass.Stats())).get("gpuMsPerFrame")
         if got:
             r[f"{name}_frame"], r[f"{name}_dropped"] = (statistics.median(f[k] for f in got) for k in ("p95", "dropped"))
             r[f"{name}_dropped_best"] = min(f["dropped"] for f in got)
             if name == "mc":
-                r["mc_first"] = statistics.median(f["gapsAt"][0][1] if f["gapsAt"] and f["gapsAt"][0][0] == 0 else 5.0 for f in got)
+                r["mc_first"] = statistics.median(f["gapsAt"][0][1] if f["gapsAt"] and f["gapsAt"][0][0] == 0 else FRAME for f in got)
         save()
 
     def sweep():
@@ -245,6 +254,54 @@ def nested(out):
     desks.createDesktop(1, "Desktop 2")
     time.sleep(0.5)
     timed("spaces", spaces)
+    sh = dbus.Interface(bus.get_object("org.shelf.Shell", "/Shell"), "org.shelf.Shell")
+    notes = dbus.Interface(bus.get_object("org.freedesktop.Notifications", "/org/freedesktop/Notifications"), "org.freedesktop.Notifications")
+
+    def window(code):
+        """a KWin script loaded beforehand: loading one takes too long to be part of what is timed"""
+        path = Path(out).with_suffix(f".{len(code)}.js")
+        path.write_text("const w = workspace.windowList().find(w => w.caption == 'budget 9'); if (w) { workspace.activeWindow = w; %s }" % code)
+
+        def run():
+            i = kwin("/Scripting", "org.kde.kwin.Scripting").loadScript(str(path), f"b{time.monotonic_ns()}", signature="ss")
+            kwin(f"/Scripting/Script{i}", "org.kde.kwin.Script").run()
+        return run
+    zoom, unzoom = window("w.setMaximize(true, true);"), window("w.setMaximize(false, false);")
+    whole, part = window("w.fullScreen = true;"), window("w.fullScreen = false;")
+
+    def twice(there, back, pause, times=2):
+        """there and back several times: one alone has too few frames for a p95 (frames() wants 50)"""
+        def act():
+            for _ in range(times):
+                there()
+                time.sleep(pause)
+                back()
+                time.sleep(pause)
+        return act
+
+    def banner():
+        i = notes.Notify("Budget", dbus.UInt32(0), "", "Budget", "A banner", dbus.Array([], "s"), dbus.Dictionary({}, "sv"), 0)
+        time.sleep(0.7)
+        notes.CloseNotification(i)
+        time.sleep(0.6)
+    timed("cc", twice(sh.ToggleControlCenter, sh.ToggleControlCenter, 0.6))
+    timed("nc", twice(sh.ToggleNotificationCenter, sh.ToggleNotificationCenter, 0.7))
+    timed("switcher", twice(sh.SwitcherNext, sh.SwitcherCancel, 0.5, 4))
+    timed("stack", twice(lambda: sh.OpenStack("downloads"), sh.CloseAll, 0.6))
+    timed("banner", lambda: [banner() for _ in range(2)])
+    timed("zoom", twice(zoom, unzoom, 0.5))
+    timed("fullscreen", twice(whole, part, 1.0, 1))
+    whole()
+    time.sleep(1.2)
+    timed("menubar", twice(lambda: ui.pointer("move", W // 2, 0), lambda: ui.pointer("move", W // 2, H // 2), 0.8))
+    part()
+    time.sleep(1.2)
+    sh.ToggleControlCenter()
+    time.sleep(0.8)
+    ui.move(W - 210, 75)      # the Wi-Fi tile
+    timed("ccexpand", twice(lambda: ui.pointer("click"), lambda: ui.pointer("key", 1), 0.6))
+    sh.CloseAll()
+    time.sleep(0.6)
     # Spotlight: from the Space key of a real Cmd+Space to KWin showing its window, plus the one refresh until it is on the screen.
     # The first opening, which builds the panel, is listed but doesn't count.
     mapped = []
@@ -258,7 +315,6 @@ def nested(out):
     js.write_text(f'workspace.windowAdded.connect((w) => callDBus("{bus.get_unique_name()}", "/Perf", "org.shelf.Perf", "Added", String(w.resourceName)));')
     n = kwin("/Scripting", "org.kde.kwin.Scripting").loadScript(str(js), "budgets", signature="ss")
     kwin(f"/Scripting/Script{n}", "org.kde.kwin.Script").run()
-    sh = dbus.Interface(bus.get_object("org.shelf.Shell", "/Shell"), "org.shelf.Shell")
     ctx, times = GLib.MainContext.default(), []
 
     def spin(secs):
@@ -273,7 +329,7 @@ def nested(out):
         pressed = float(p.communicate()[0])
         hit = [t for t, name in mapped if name == "shelf-shell" and t >= pressed]
         if hit:
-            times.append(hit[0] - pressed + 5)
+            times.append(hit[0] - pressed + FRAME)
         sh.CloseAll()
         spin(0.8)
     assert len(times) > 5, f"Cmd+Space opened nothing: {times}"
@@ -308,9 +364,9 @@ def table(folder) -> int:
     bad, rows = 0, []
     for key, (what, budget, unit, where) in BUDGETS.items():
         v = got.get(key)
-        ok = None if v is None or budget is None else round(v, 1) <= budget
+        ok = None if v is None or budget is None else v <= budget + 0.05   # the clock's own scatter around a refresh
         bad += ok is False
-        rows.append((what, "" if budget is None else f"{budget:g} {unit}", "not measured" if v is None else f"{v:.2f} {unit}" if v < 10 else f"{v:.0f} {unit}",
+        rows.append((what, "" if budget is None else f"{round(budget, 2):g} {unit}", "not measured" if v is None else f"{v:.2f} {unit}" if v < 10 else f"{v:.0f} {unit}",
                      where, {None: "-", True: "pass", False: "FAIL"}[ok]))
     print(f"{'':52s} {'budget':>9s}  {'measured':>12s}  where")
     for w, b, v, where, ok in rows:
