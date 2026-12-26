@@ -59,8 +59,8 @@
   border-radius: 0 !important;
   box-shadow: none !important;
 }
-/* behind the page while it loads: YouTube Music's own background instead of a white flash */
-#zen-main-app-wrapper, #zen-browser-background, #tabbrowser-tabpanels { background: #030303 !important; }
+/* behind the page while it loads: the page look's background (--music-page in userContent.css) */
+#zen-main-app-wrapper, #zen-browser-background, #tabbrowser-tabpanels { background: light-dark(#ffffff, #1e1e1e) !important; }
 
 /* ---------- traffic lights ---------- */
 .titlebar-buttonbox-container {

@@ -1,0 +1,425 @@
+"""Tests for tools/shelf-music (the Music app's launcher) and session/music (what it puts into the app's Zen profile).
+
+Run: python3 -m unittest discover -s tools/tests
+Every test has a home of its own, a fake `flatpak`, `gdbus` and Zen, and a fake addons.mozilla.org: nothing here reaches
+the network, a real Zen or the running desktop.
+"""
+import configparser
+import contextlib
+import hashlib
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import urllib.error
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+TOOLS = Path(__file__).resolve().parent.parent
+REPO = TOOLS.parent
+SRC = REPO / "session" / "music"
+ZEN = "app.zen_browser.zen"
+
+# `flatpak info` answers with $FAKE_ZEN; `flatpak run` is Zen: the first one locks the profile and stays until "quit",
+# one started on a locked profile hands its command over and ends, as the real one does.
+FAKE_FLATPAK = r'''
+import fcntl, json, os, sys, time
+log = os.environ["FAKE_LOG"]
+with open(log, "a") as f: f.write(json.dumps(["flatpak", *sys.argv[1:]]) + "\n")
+if sys.argv[1] == "info": sys.exit(0 if os.environ.get("FAKE_ZEN", "1") == "1" else 1)
+if os.environ.get("FAKE_CRASH"): sys.exit(3)
+args = sys.argv[sys.argv.index("-c") + 2:]
+profile, rest = args[0], args[1:]
+lock = open(profile + "/.parentlock", "a+b")
+try: fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except OSError:
+    if rest == ["--shelf-music", "quit"]: open(profile + "/quit", "w").close()
+    sys.exit(0)
+end = time.time() + 20
+while time.time() < end and not os.path.exists(profile + "/quit"): time.sleep(0.02)
+'''
+FAKE_GDBUS = r'''
+import json, os, sys
+with open(os.environ["FAKE_LOG"], "a") as f: f.write(json.dumps(["gdbus", *sys.argv[1:]]) + "\n")
+if "org.kde.kwin.Scripting.loadScript" in sys.argv:
+    with open(os.environ["FAKE_LOG"] + ".js", "w") as f: f.write(open(sys.argv[-2]).read())
+    if os.environ.get("FAKE_NO_KWIN"): sys.exit(1)
+    print("(7,)")
+'''
+
+
+def load():
+    loader = importlib.machinery.SourceFileLoader("shelf_music", str(TOOLS / "shelf-music"))
+    spec = importlib.util.spec_from_loader("shelf_music", loader)
+    mod = importlib.util.module_from_spec(spec)
+    dont, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        loader.exec_module(mod)
+    finally:
+        sys.dont_write_bytecode = dont
+    return mod
+
+
+class FakeAddons:
+    """addons.mozilla.org: the API's answer and the file."""
+
+    def __init__(self, **changes):
+        self.xpi = b"PK better lyrics"
+        self.api = {"guid": "betterlyrics@boidu.dev", "current_version": {"version": "3.0.2", "file": {
+            "url": "https://addons.mozilla.org/firefox/downloads/file/1/better_lyrics-3.0.2.xpi",
+            "hash": "sha256:" + hashlib.sha256(self.xpi).hexdigest()}}}
+        self.api["current_version"]["file"].update({k: v for k, v in changes.items() if k in ("url", "hash")})
+        self.api.update({k: v for k, v in changes.items() if k == "guid"})
+        self.asked = []
+
+    def __call__(self, req, timeout=None):
+        assert timeout, "a request without a timeout can hang the start"
+        self.asked.append(req.full_url)
+        return io.BytesIO(json.dumps(self.api).encode() if "/api/" in req.full_url else self.xpi)
+
+
+def offline(req, timeout=None):
+    raise urllib.error.URLError("no internet")
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        self.home = Path(td.name)
+        self.bin = self.home / "bin"
+        self.bin.mkdir()
+        self.log = self.home / "log"
+        self.fake("flatpak", FAKE_FLATPAK)
+        self.fake("gdbus", FAKE_GDBUS)
+        env = {"HOME": str(self.home), "PATH": str(self.bin), "FAKE_LOG": str(self.log), "TMPDIR": str(self.home)}
+        p = mock.patch.dict(os.environ, env, clear=True)
+        p.start()
+        self.addCleanup(p.stop)
+        self.m = load()
+        self.net = FakeAddons()
+        self.profile = self.home / ".var/app" / ZEN / "shelf-music"
+        self.addCleanup(self.stop_zen)
+
+    def fake(self, name, code):
+        f = self.bin / name
+        f.write_text(f"#!{sys.executable}\n{code}")
+        f.chmod(0o755)
+
+    def stop_zen(self):
+        if self.profile.is_dir():
+            (self.profile / "quit").touch()
+            self.m.wait_for(lambda: not self.m.running(self.profile), 5)
+
+    def run_main(self, *argv, net=None):
+        err = io.StringIO()
+        with mock.patch.object(self.m.urllib.request, "urlopen", net or self.net), contextlib.redirect_stderr(err):
+            rc = self.m.main(list(argv))
+        return rc, err.getvalue()
+
+    def calls(self, prog=None):
+        rows = [json.loads(l) for l in self.log.read_text().splitlines()] if self.log.exists() else []
+        return [r for r in rows if prog is None or r[0] == prog]
+
+    def starts(self):
+        return [r for r in self.calls("flatpak") if r[1] == "run"]
+
+
+class Start(Case):
+    def test_opens_zen_with_its_own_profile_and_window_id(self):
+        rc, _ = self.run_main()
+        self.assertEqual(rc, 0)
+        (run,) = self.starts()
+        self.assertEqual(run[-1], str(self.profile))   # and no web address: that opens Zen's "Little Zen" window
+        script = run[run.index("-c") + 1]
+        # KWin gives a sandboxed app only ids that begin with its own
+        self.assertIn(f"MOZ_DESKTOP_FILE_NAME={ZEN}.org.shelf.music", script)
+        self.assertIn('TMPDIR="$XDG_CACHE_HOME/tmp"', script)   # album art has to be readable from outside
+        self.assertIn('--profile "$0"', script)
+        self.assertNotIn("--no-remote", script)                 # a second start couldn't reach the first
+        self.assertTrue(self.m.running(self.profile))
+
+    def test_never_touches_the_normal_profiles(self):
+        normal = self.home / ".var/app" / ZEN / ".zen/abc.Default"
+        normal.mkdir(parents=True)
+        (normal / "cookies.sqlite").write_text("his")
+        self.run_main()
+        self.assertEqual([p.name for p in normal.iterdir()], ["cookies.sqlite"])
+        self.assertEqual((normal / "cookies.sqlite").read_text(), "his")
+        self.assertEqual(stat.S_IMODE(self.profile.stat().st_mode) & 0o077, 0)
+
+    def test_second_start_raises_the_window(self):
+        self.run_main()
+        rc, _ = self.run_main()
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(self.starts()), 1)
+        js = Path(str(self.log) + ".js").read_text()
+        self.assertIn("workspace.activeWindow = w", js)
+        self.assertIn("w.minimized = false", js)
+        self.assertIn(f'"{ZEN}.org.shelf.music"', js)
+
+    def test_without_kwin_the_running_app_is_asked(self):
+        self.run_main()
+        os.environ["FAKE_NO_KWIN"] = "1"
+        self.assertEqual(self.run_main()[0], 0)
+        self.assertEqual(self.starts()[-1][-2:], ["--shelf-music", "show"])
+
+    def test_two_quick_starts_make_one_app(self):
+        os.environ["SHELF_MUSIC_DIR"] = str(SRC)
+        (self.profile / "extensions").mkdir(parents=True)
+        (self.profile / "extensions/betterlyrics@boidu.dev.xpi").write_bytes(b"x")   # so nobody asks the network
+        procs = [subprocess.Popen([sys.executable, str(TOOLS / "shelf-music")], stderr=subprocess.DEVNULL) for _ in range(3)]
+        self.assertEqual([p.wait(30) for p in procs], [0, 0, 0])
+        self.assertEqual(len(self.starts()), 1)
+
+    def test_commands(self):
+        self.run_main("--lyrics")   # not running yet: opens, and the companion finds the command in the environment
+        self.assertIn("--env=SHELF_MUSIC_OPEN=lyrics", self.starts()[0])
+        self.run_main("--lyrics")
+        self.assertEqual(self.starts()[-1][-2:], ["--shelf-music", "lyrics"])
+        self.run_main("--home")
+        self.assertEqual(self.starts()[-1][-2:], ["--shelf-music", "home"])
+        self.assertEqual(self.run_main("--quit")[0], 0)
+        self.assertFalse(self.m.running(self.profile))
+        n = len(self.starts())
+        self.assertEqual(self.run_main("--quit")[0], 0)   # nothing to quit: starts nothing
+        self.assertEqual(len(self.starts()), n)
+
+    def test_message_without_zen(self):
+        os.environ["FAKE_ZEN"] = "0"
+        rc, _ = self.run_main()
+        self.assertEqual(rc, 1)
+        (note,) = self.calls("gdbus")
+        self.assertIn("org.freedesktop.Notifications.Notify", note)
+        self.assertIn("Music needs Zen Browser", note)
+        self.assertEqual(self.starts(), [])
+        self.assertFalse(self.profile.exists())
+
+    def test_message_when_zen_stops_at_once(self):
+        os.environ["FAKE_CRASH"] = "1"
+        rc, _ = self.run_main()
+        self.assertEqual(rc, 1)
+        self.assertTrue(any("Music couldn’t open" in c for c in self.calls("gdbus")))
+
+    def test_native_zen(self):
+        os.environ["FAKE_ZEN"] = "0"
+        self.fake("zen-browser", "")
+        zen = self.m.find_zen()
+        self.assertEqual(zen.profile, self.home / ".local/share/shelf/music")
+        self.assertEqual(zen.command()[:3], [str(self.bin / "zen-browser"), "--name", "org.shelf.music"])
+
+    def test_leftover_lock_file_is_not_a_running_zen(self):
+        self.profile.mkdir(parents=True)
+        (self.profile / ".parentlock").touch()
+        self.assertFalse(self.m.running(self.profile))
+
+
+class Lyrics(Case):
+    @property
+    def xpi(self):
+        return self.profile / "extensions/betterlyrics@boidu.dev.xpi"
+
+    def test_first_start_installs_it(self):
+        self.run_main()
+        self.assertEqual(self.xpi.read_bytes(), self.net.xpi)
+        self.assertEqual(json.loads((self.profile / "shelf-music.json").read_text())["betterLyrics"], "3.0.2")
+
+    def test_zen_updates_it_afterwards(self):
+        self.run_main()
+        self.stop_zen()
+        (self.profile / "quit").unlink()
+        self.xpi.write_bytes(b"newer, from Zen's own update")
+        asked = len(self.net.asked)
+        self.run_main()
+        self.assertEqual(self.xpi.read_bytes(), b"newer, from Zen's own update")
+        self.assertEqual(len(self.net.asked), asked)
+
+    def test_removed_stays_removed(self):
+        self.run_main()
+        self.stop_zen()
+        (self.profile / "quit").unlink()
+        self.xpi.unlink()
+        self.run_main()
+        self.assertFalse(self.xpi.exists())
+
+    def test_without_internet_music_opens_and_the_next_start_tries_again(self):
+        rc, err = self.run_main(net=offline)
+        self.assertEqual(rc, 0)
+        self.assertIn("next start tries again", err)
+        self.assertEqual(len(self.starts()), 1)
+        self.assertFalse(self.xpi.exists())
+        self.stop_zen()
+        (self.profile / "quit").unlink()
+        self.run_main()
+        self.assertTrue(self.xpi.exists())
+
+    def test_refuses_what_it_cannot_trust(self):
+        for name, net in {"wrong hash": FakeAddons(hash="sha256:" + "0" * 64), "no hash": FakeAddons(hash=""),
+                          "weak hash": FakeAddons(hash="md5:abc"), "other host": FakeAddons(url="https://example.com/x.xpi"),
+                          "look-alike host": FakeAddons(url="https://addons.mozilla.org.example.com/x.xpi"),
+                          "other add-on": FakeAddons(guid="someone@else")}.items():
+            with self.subTest(name), mock.patch.object(self.m.urllib.request, "urlopen", net), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                self.profile.mkdir(parents=True, exist_ok=True)
+                self.assertFalse(self.m.install_lyrics(self.profile))
+                self.assertFalse(self.xpi.exists())
+                self.assertFalse((self.profile / "shelf-music.json").exists())
+
+
+class Profile(Case):
+    def prepare(self, src=SRC):
+        self.m.prepare(self.profile, src)
+
+    def test_his_own_changes_stay(self):
+        chrome = self.profile / "chrome"
+        chrome.mkdir(parents=True)
+        (self.profile / "user.js").write_text('user_pref("his.own", 1);\n')
+        (chrome / "userChrome.css").write_text('@charset "utf-8";\n#his { color: red; }\n')
+        self.prepare()
+        with open(self.profile / "user.js", "a") as f:
+            f.write('user_pref("his.later", 2);\n')
+        self.prepare()
+        js = (self.profile / "user.js").read_text()
+        self.assertIn('user_pref("his.own", 1);', js)
+        self.assertIn('user_pref("his.later", 2);', js)
+        self.assertEqual(js.count(self.m.BEGIN), 1)
+        css = (chrome / "userChrome.css").read_text()
+        self.assertTrue(css.startswith('@charset "utf-8";\n@import "shelf-music/userChrome.css";'))
+        self.assertIn("#his { color: red; }", css)
+        self.assertEqual(css.count("@import"), 1)
+
+    def test_a_block_without_an_end_loses_nothing(self):
+        text = f'{self.m.BEGIN}\nuser_pref("a", 1);\nuser_pref("his.own", 1);\n'
+        self.assertIn('user_pref("his.own", 1);', self.m.with_block(text, "x"))
+
+    def test_second_time_writes_nothing(self):
+        self.prepare()
+        files = {p: p.stat().st_mtime_ns for p in self.profile.rglob("*") if p.is_file()}
+        time.sleep(0.02)
+        self.prepare()
+        self.assertEqual({p: p.stat().st_mtime_ns for p in self.profile.rglob("*") if p.is_file()}, files)
+
+    def test_page_look_is_installed_when_there_is_one(self):
+        src = self.home / "share/music"
+        shutil.copytree(SRC, src)
+        shutil.copytree(REPO / "session/zen", src.parent / "zen")
+        for f in src.glob("userContent.css"):
+            f.unlink()
+        self.prepare(src)
+        self.assertFalse((self.profile / "chrome/userContent.css").exists())
+        (src / "userContent.css").write_text("/* look */")
+        (src / "lyrics-theme.css").write_text("/* theme */")
+        self.prepare(src)
+        self.assertIn('@import "shelf-music/userContent.css";', (self.profile / "chrome/userContent.css").read_text())
+        self.assertEqual((self.profile / "chrome/shelf-music/userContent.css").read_text(), "/* look */")
+        self.assertEqual((self.profile / "chrome/shelf-music/lyrics-theme.css").read_text(), "/* theme */")
+
+    def test_traffic_lights_are_zens(self):
+        self.prepare()
+        self.assertEqual((self.profile / "chrome/shelf-music/shelf-zen.css").read_bytes(),
+                         (REPO / "session/zen/userChrome.css").read_bytes())
+        self.assertIn('@import "shelf-zen.css";', (SRC / "userChrome.css").read_text())
+
+    def test_companion_is_a_valid_extension(self):
+        self.prepare()
+        with zipfile.ZipFile(self.profile / "extensions/music@shelf.invalid.xpi") as z:
+            manifest = json.loads(z.read("manifest.json"))
+            self.assertEqual(manifest["browser_specific_settings"]["gecko"]["id"], "music@shelf.invalid")
+            names = set(z.namelist())
+            self.assertLessEqual({"api.js", "schema.json", "background.js"}, names)
+            api = manifest["experiment_apis"]["shelfMusic"]
+            self.assertLessEqual({api["schema"], api["parent"]["script"], *manifest["background"]["scripts"]}, names)
+            json.loads(z.read("schema.json"))
+
+
+class Preferences(unittest.TestCase):
+    def setUp(self):
+        text = (SRC / "user.js").read_text(encoding="utf-8")
+        rows = re.findall(r'^user_pref\("([^"]+)", (.+)\);$', text, re.M)
+        self.assertEqual(len(rows), text.count("user_pref("))   # every line parses
+        self.assertEqual(len(rows), len({k for k, _ in rows}))
+        self.p = {k: json.loads(v) for k, v in rows}
+
+    def test_one_quiet_window(self):
+        for key, value in {"browser.startup.homepage": "https://music.youtube.com/", "browser.startup.page": 1,
+                           "browser.sessionstore.resume_from_crash": False, "zen.welcome-screen.seen": True,
+                           "browser.shell.checkDefaultBrowser": False, "browser.newtab.preload": False,
+                           "datareporting.policy.dataSubmissionEnabled": False,
+                           "datareporting.healthreport.uploadEnabled": False,
+                           "zen.updates.show-update-notification": False}.items():
+            self.assertEqual(self.p.get(key), value, key)
+
+    def test_extensions_start_and_better_lyrics_may_read_the_page(self):
+        self.assertEqual(self.p["extensions.autoDisableScopes"], 0)
+        self.assertIs(self.p["extensions.originControls.grantByDefault"], True)
+        self.assertIs(self.p["extensions.update.autoUpdateDefault"], True)
+
+    def test_no_test_settings(self):
+        text = "".join(f.read_text(encoding="utf-8") for f in [SRC / "user.js", TOOLS / "shelf-music"])
+        for word in ("marionette", "volume_scale", "REMOTE_ALLOW_SYSTEM_ACCESS", "remote-debugging"):
+            self.assertNotIn(word, text)
+
+
+@unittest.skipUnless(shutil.which("node"), "needs Node.js")
+class Links(unittest.TestCase):
+    """Which pages stay in the Music window; the rest opens in the default browser."""
+
+    def ask(self, *cases):
+        src = (SRC / "companion/api.js").read_text(encoding="utf-8")
+        rules = re.search(r"/\* ---- rules.*?\*/\n(.*?)/\* ---- end of rules \*/", src, re.S).group(1)
+        out = subprocess.run(["node", "-e", rules + "\nprint = JSON.parse(process.argv[1]).map(a => staysHere(...a));"
+                              "console.log(JSON.stringify(print))", json.dumps(cases)], capture_output=True, text=True, check=True)
+        return json.loads(out.stdout)
+
+    def test_stays(self):
+        urls = ["https://music.youtube.com/", "https://music.youtube.com/watch?v=x", "https://accounts.google.com/ServiceLogin?a=b",
+                "https://accounts.google.co.uk/x", "https://accounts.google.de/x", "https://accounts.youtube.com/accounts/SetSID",
+                "https://consent.youtube.com/m?continue=x", "https://www.youtube.com/signin?next=x", "about:blank",
+                "moz-extension://abc/options/index.html"]
+        self.assertEqual(dict(zip(urls, self.ask(*[[u, False] for u in urls]))), {u: True for u in urls})
+
+    def test_goes_out(self):
+        urls = ["https://example.com/", "https://www.youtube.com/watch?v=x", "https://www.youtube.com/signinfoo", "https://www.google.com/",
+                "http://music.youtube.com/", "https://music.youtube.com.example.com/", "https://accounts.google.com.example.com/",
+                "https://accounts.google.example/", "https://example.com/?u=https://music.youtube.com/"]
+        self.assertEqual(dict(zip(urls, self.ask(*[[u, False] for u in urls]))), {u: False for u in urls})
+
+    def test_a_school_account_signs_in_on_its_own_server(self):
+        self.assertEqual(self.ask(["https://login.school.example/saml", True], ["https://login.school.example/saml", False],
+                                  ["https://support.google.com/accounts", True]), [True, False, False])
+
+
+class Packaged(unittest.TestCase):
+    def test_desktop_file(self):
+        cp = configparser.RawConfigParser(strict=True)
+        cp.optionxform = str
+        cp.read(SRC / "org.shelf.music.desktop", encoding="utf-8")
+        d = cp["Desktop Entry"]
+        self.assertEqual((d["Name"], d["Exec"], d["Icon"]), ("Music", "shelf-music", "org.shelf.music"))
+        self.assertEqual(d["StartupWMClass"], load().FLATPAK_APP_ID)
+
+    def test_icon_is_the_real_one(self):
+        names = json.loads((REPO / "shelfkit/icons/icon-map.json").read_text())["names"]
+        self.assertEqual(names["org.shelf.music"], "music")
+        self.assertEqual(names[load().FLATPAK_APP_ID.lower()], "music")
+
+    def test_in_a_package(self):
+        pkg = (REPO / "packaging/arch/shelf/PKGBUILD").read_text()
+        self.assertRegex(pkg, r"(?m)^pkgname=\(.*\bshelf-music\b")
+        self.assertIn("_take /usr/bin/shelf-music /usr/share/shelf/music /usr/share/applications/org.shelf.music.desktop", pkg)
+        self.assertRegex(pkg[pkg.index("package_shelf-desktop()"):], r"\bshelf-music\b")
+        self.assertTrue(os.access(TOOLS / "shelf-music", os.X_OK))
+
+
+if __name__ == "__main__":
+    unittest.main()
