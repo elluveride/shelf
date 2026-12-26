@@ -19,6 +19,24 @@ overwrite your theme. Broke it, or want Shelf's back? Open the theme editor, pre
 
 A theme from Better Lyrics' own store replaces this one. Save a copy of yours first.
 
+## Themes from the store
+
+There are two kinds, and Music tells them apart by itself:
+
+- **Themes for the lyrics or the player** (Spotifont, Spotlight ...): they change their part, Shelf's look stays on the rest.
+- **Themes for the whole page** (Dynamic Background, Lucid, Apple Music ...): they bring their own colours, corners, letters
+  and blur for everything. Shelf then takes its paint off and keeps only the *places*: sidebar, search, player bar, room for
+  the red, yellow and green buttons. Such themes are made for YouTube's dark page, so Music is dark then, also on a light desktop.
+
+Is it guessing wrong, or do you want something else? Put one of these into the theme:
+
+```css
+:root { --music-page-look: on; }     /* Shelf's paint too, under any theme */
+:root { --music-page-look: off; }    /* nothing of Shelf's, only the theme */
+```
+
+Hard to read on a very bright cover with Dynamic Background? Write `$bg-brightness: 0.33;` at its top instead of `null`.
+
 ## Change the rest of the app from your theme
 
 Put this anywhere in your theme (outside `@lyrics`):
@@ -31,12 +49,14 @@ Put this anywhere in your theme (outside `@lyrics`):
 }
 ```
 
+(With a theme for the whole page these three do nothing, unless you also set `--music-page-look: on`.)
+
 For anything else, write a normal rule and end it with `!important`, for example
 `ytmusic-search-box .search-box { border-radius: 4px !important; }`. Without `!important` Shelf's look may win.
 Positions and sizes of the big parts (sidebar, search, player bar) are fixed; for those use the switch.
 
-**The switch:** `--music-page-look: off;` in `:root` turns the whole page look off. Only the room for the red, yellow
-and green buttons stays.
+**The switch:** `--music-page-look` in `:root`. `auto` is normal, `off` turns the whole page look off (only the room for the red,
+yellow and green buttons stays), `on` keeps all of it under any theme.
 
 ## Good to know
 
