@@ -141,9 +141,21 @@ KWin.SceneEffect {
         const space = KWin.Workspace.desktops[at]
         if (!space) return
         const m = fsSpaces; m[id] = { window: w, space: space, origin: origin }; fsSpaces = m; fsRev++
-        w.desktops = [space]
+        // It grows in place while the desktop goes by behind it (SPEC-desktop-motion.md 16). A window that belongs to the new
+        // Space comes sliding in with it, so until the motion is over it is on every Space.
+        w.desktops = []
         KWin.Workspace.setCurrentDesktopForScreen(space, w.output)
         KWin.Workspace.activeWindow = w
+        fsSettle.restart()
+    }
+    property Timer fsSettle: Timer {
+        interval: effect.motion.fullScreenInMs
+        onTriggered: {
+            for (const k in effect.fsSpaces) {
+                const e = effect.fsSpaces[k]
+                if (e.window && e.window.desktops.length !== 1) e.window.desktops = [e.space]
+            }
+        }
     }
     function leaveFullScreenSpace(id, closed) {
         const e = fsSpaces[id]

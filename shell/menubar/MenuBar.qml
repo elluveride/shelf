@@ -25,7 +25,7 @@ Window {
     function placeGlass() {   // never an empty rect: a glass surface without one is glass all over
         LayerShell.setBlurRect(bar, 0, 0, bar.width, Math.max(1, Math.round(bar.p * bar.height)))
     }
-    MotionAnimation { id: slide; target: bar; property: "p"; role: bar.down ? "panel" : "appear"; curve: bar.down ? "spring" : "easeIn" }
+    MotionAnimation { id: slide; target: bar; property: "p"; role: "menuBarSlide"; curve: "linear" }   // constant speed: SPEC-desktop-motion.md 12
     Translate { id: slideOffset; y: (bar.p - 1) * bar.height }
     width: screen ? screen.width : 1440
     height: Tokens.menuBarHeight

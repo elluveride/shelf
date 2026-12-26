@@ -20,5 +20,17 @@
         <entry name="OutScale" type="Double">
             <default>0.985</default>
         </entry>
+        <entry name="ZoomDuration" type="UInt">
+            <default>280</default>
+        </entry>
+        <entry name="ZoomFadeDuration" type="UInt">
+            <default>100</default>
+        </entry>
+        <entry name="FullScreenInDuration" type="UInt">
+            <default>680</default>
+        </entry>
+        <entry name="FullScreenOutDuration" type="UInt">
+            <default>640</default>
+        </entry>
     </group>
 </kcfg>

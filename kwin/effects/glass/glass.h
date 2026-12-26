@@ -116,6 +116,9 @@ public Q_SLOTS:
     // Opacity (0..1) of one glass tile of a tiled surface, counted from the top (Spotlight: 0 = pill, 1 = results
     // panel), on top of SetSurfaceMotion: a panel that comes in while the rest of the surface already stands.
     void SetTileOpacity(const QString &scope, int tile, double opacity);
+    // Opacity of every glass tile of a surface but the one under (x, y) (surface coordinates), on top of the others: a
+    // Control Center tile opens up while the rest of the grid fades. 1 ends it.
+    void SetOtherTilesOpacity(const QString &scope, double x, double y, double opacity);
     // Dark Mode is on: Shelf's surfaces have white labels, so bright windows behind them are dimmed (tokens
     // glass.darkDim). Ends when the caller leaves the bus.
     void SetDark(bool dark);
@@ -208,6 +211,7 @@ public:
     };
     void setSurfaceMotion(const QString &scope, const SurfaceMotion &m);
     void setTileOpacity(const QString &scope, int tile, qreal opacity);
+    void setOtherTilesOpacity(const QString &scope, const QPointF &kept, qreal opacity);
     void clearSurfaceMotion();
     void setDark(bool dark);
     DesktopReveal *desktopReveal() const;
@@ -306,7 +310,7 @@ private:
     int m_windowFrames = 0;
     int m_cheapWindows = 0;
     bool m_drewThisFrame = false;
-    double m_offBudgetMs = 5;
+    double m_offBudgetMs = 0;   // 0: one frame of the fastest screen
     // after a step down, retry one level up at m_retryAt; a retry that fails again doubles m_retryDelay
     std::chrono::steady_clock::time_point m_retryAt{};
     std::chrono::seconds m_retryDelay{60};
@@ -375,7 +379,16 @@ private:
     QHash<SurfaceInterface *, QString> m_shelfScopes;
     QHash<QString, SurfaceMotion> m_motion;
     QHash<QString, QList<qreal>> m_tileOpacity;   // SetTileOpacity, per scope; no entry = all opaque
+    struct OtherTiles {
+        QPointF kept;
+        qreal opacity = 1;
+    };
+    QHash<QString, OtherTiles> m_otherTiles;      // SetOtherTilesOpacity, per scope
     const SurfaceMotion *motionFor(const EffectWindow *w) const;
+    void tellStretch(EffectWindow *w);
+private Q_SLOTS:
+    void slotInternalFrame();
+private:
 };
 
 } // namespace KWin

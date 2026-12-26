@@ -3,14 +3,14 @@
     "KPlugin": {
         "Authors": [
             {
-                "Name": "Vlad Zahorodnii (KWin's scale effect)"
+                "Name": "Vlad Zahorodnii, Martin Gräßlin (KWin's scale, maximize and full-screen effects)"
             },
             {
                 "Name": "Shelf"
             }
         ],
         "Category": "Window Open/Close Animation",
-        "Description": "Windows open and close like in macOS 27",
+        "Description": "Windows open, close, zoom and go full screen like in macOS 27",
         "EnabledByDefault": false,
         "Id": "org.shelf.windowmotion",
         "License": "GPL",

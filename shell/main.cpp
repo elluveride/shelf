@@ -253,6 +253,17 @@ public:
         tellGlass(w, scope + u'#' + QString::number(tile), u"SetTileOpacity"_s, {scope, tile, double(opacity)}, true);
     }
 
+    // Every glass tile but the one under (x, y): the grid fading while one of its tiles opens up (Control Center).
+    Q_INVOKABLE void setOtherGlassTilesOpacity(QQuickWindow *w, qreal x, qreal y, qreal opacity)
+    {
+        if (!w || m_windowed || !QDBusConnection::sessionBus().isConnected())
+            return;
+        const QString scope = LayerShellQt::Window::get(w)->scope();
+        if (opacity >= 1)
+            x = y = 0;
+        tellGlass(w, scope + u"#others"_s, u"SetOtherTilesOpacity"_s, {scope, double(x), double(y), double(opacity)}, true);
+    }
+
 Q_SIGNALS:
     void pressedOn(const QString &screen);
     void popupScreenChanged();
