@@ -154,6 +154,9 @@ sudo systemctl restart sddm
 
 Delete that file to get Shelf's back. To start Shelf without a login screen, log in on a text console and type `startshelf`.
 
+**The screen stays black after the password, or KWin doesn't come up**: Shelf starts KWin before the rest of Plasma to save time. On a text
+console, `echo 'export SHELF_EARLY_KWIN=0 KWIN_DISABLE_VULKAN=0' >> ~/.bash_profile` goes back to Plasma's own order at the next login.
+
 **Only the monitors are wrong there** (black, wrong order): Shelf arranges them like your desktop before the login screen appears.
 To see what it does, `/usr/lib/shelf/login-displays --print` or `journalctl -b -u sddm | grep login-displays`. To switch it off:
 
