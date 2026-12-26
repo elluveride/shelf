@@ -75,9 +75,9 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Requirement | Status | Evidence | Needed |
 |---|---|---|---|
 | Position, magnification, sections, recents, stacks, Trash, auto-hide | done | shell/dock/Dock.qml, shell/tests/tst_docklayout.cpp | |
-| Curves and durations measured on composited frames at 200 Hz | done | tools/dev/motion-check.py: menus, Control Center, Notification Center, stacks, HUD, banners, bounce, Genie, Mission Control, Exposé, magnification, also turned round halfway | Spotlight, Jarvis panel and Apps view are measured separately; most durations are estimates, Apple publishes none |
-| Menus, Control Center, Notification Center, HUD, windows, sheets and bounce move like macOS 27 | partial | measured from recordings: design/reference-pack/web/27/SPEC-desktop-motion.md; windows: kwin/effects/windowmotion; Shelf's side tools/dev/motion-check.py | no usable recording: banners going away, Notification Center closing, expanding a Control Center tile, Cmd+Tab, stacks, magnification, hiding the menu bar, zoom, full screen |
-| Menus, Control Center, banners, Dock and window shadows are shaded like macOS 27 | done (light), menus and Dock also dark | tools/dev/desktop-shading.py: mean difference 1 to 4 of 255 levels, shadow below a window within 0.4 % | no usable dark still of Control Center or banner; Settings' sidebar lets the desktop through at its edge as measured in light (`settings.sidebarThrough`), the dark amount is an estimate |
+| Curves and durations measured on composited frames at the main screen's rate (239.76 Hz) | done | tools/dev/motion-check.py: menus, Control Center, Notification Center, stacks, HUD, banners, bounce, Genie, Mission Control, Exposé, magnification, also turned round halfway; Cmd+Tab, zoom, full screen, menu bar, magnification, Control Center tile against the measured curve | Spotlight, Jarvis panel and Apps view are measured separately; most durations are estimates, Apple publishes none |
+| Menus, Control Center, Notification Center, HUD, windows, sheets and bounce move like macOS 27 | partial | measured from recordings, table of target, before and after: design/reference-pack/web/27/SPEC-desktop-motion.md 18; windows: kwin/effects/windowmotion; Shelf's side tools/dev/motion-check.py | no recording: banners going away, stacks, clearing notifications, anything interrupted (shot list for the owner: SPEC-desktop-motion.md 19). From macOS 26 only: magnification times, menu bar, full screen, Notification Center closing. Over the 2 % of 12.2: menu bar (2.1-2.8 %), Notification Center closing (2.5 %) |
+| Menus, Control Center, banners, Dock and window shadows are shaded like macOS 27 | done (light), menus and Dock also dark | tools/dev/desktop-shading.py: mean difference 1 to 4 of 255 levels, shadow below a window within 0.4 % | dark Control Center fitted on a recording: 3.4 levels on average, but 99th percentile 32 (limit 16); no dark banner; the glass bends what is behind it less at the corners than Apple's; Settings' sidebar lets the desktop through at its edge as measured in light (`settings.sidebarThrough`), the dark amount is an estimate |
 | Launch / attention bounce, minimized tiles | done | shell/dock/DockItem.qml:101 | gg-motion5 |
 | Context menu | done | Option: Hide Others and Force Quit; tools/dev/menu-keys.py | |
 | Drop a file on an app or on the Trash | done | shell/dock/DockExtras.qml; desktop to Trash dragged in the harness; Exec handling in shell/tests/tst_apps.cpp | drop on an app: only its command line is tested |
@@ -94,7 +94,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Green button: hover tile menu | done | shell/windows/TileMenu.qml, kwin/effects/glass/tilemenu.cpp; tools/dev/tile-menu.py (decorated window and Finder) | Move to <display> not tried with two screens |
 | Cmd+Tab with Q / H; Cmd+` | done | shell/backend/shellstate.cpp:178; Down shows that app's windows, minimized ones in a row below, arrows and Return pick one: shell/switcher/Switcher.qml, real keys as keyd sends them in tools/dev/shell-keys-e2e.py | |
 | Hide, Hide Others | done | shell/backend/windows.h:80 | |
-| Drag to edges with a glass preview | done | kwin/outline/outline.qml, dragged in the harness | translucent pane, no blur behind it |
+| Drag to edges with a glass preview | done | kwin/outline/outline.qml, blurred by shelf-glass; tools/dev/tile-preview.py, dark and light | its motion is an estimate |
 | Ctrl+Opt+arrows tile | done | shell/backend/shellstate.cpp (tile-left ...); Ctrl+Opt+Left pressed in the harness | owner: refresh /etc/keyd/shelf.conf |
 
 ## 5.4 Spotlight
@@ -246,6 +246,26 @@ Order (owner, 26 December): the spec first; memory only at the very end.
   cost Actions minutes); PackageKit for uninstalling system packages; a dictionary package for Spotlight definitions.
 
 ## Performance budgets
+
+**26 December, at the owner's new main screen's size and rate** (1920x1080 at 239.76 Hz, so 4.17 ms a frame; nested, load 3-6, branch gg-motion3). The table further
+down is from the 200 Hz screen. p95 = 4.17 ms on every surface except Mission Control:
+
+| Surface, 10 windows behind it | p95 | dropped frames (two runs) |
+|---|---|---|
+| Mission Control | 4.17 and 8.34 ms: **misses** | 1.2 and 9.2 % |
+| Control Center | 4.17 ms | 2.0 and 2.3 % |
+| Control Center tile opening up | 4.17 ms | 2.1 and 2.1 % |
+| Notification Center | 4.17 ms | 1.9 and 1.6 % |
+| Window zoom | 4.17 ms | 1.4 and 1.0 % |
+| Dock magnification | 4.17 ms | 0.6 and 0.7 % |
+| Full screen | 4.17 ms | 0.5 and 0.3 % |
+| Menu bar over full screen | 4.17 ms | 0.7 and 0 % |
+| Banner | 4.17 ms | 0.3 and 0 % |
+| Cmd+Tab | 4.17 ms | 0.4 % (one run) |
+| Spaces, Dock stack | 4.17 ms | 0 % |
+
+Mission Control: in four more runs 2 to 4 of 7 rounds were at 8.34 ms, with the installed r545 as often as with this branch. In Control Center, its tile and Notification
+Center the late frames are the first one or two after the surface appears. The limit of 0 dropped frames is met by Spaces and stacks only.
 
 `tools/dev/budgets.sh <build> <out>`, 24 December. Nested = a private KWin on the RTX 3060, 2560x1440 at 200 Hz, virtual output.
 Live = read from the owner's running session and journal, which is still r396. Mock = without model and network.
