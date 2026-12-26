@@ -147,7 +147,7 @@ case "$*" in
   "--user start"*) exit ${KWIN_RC:-0} ;;
 esac"""
         stubs = {"systemctl": systemctl, "busctl": "[ -z \"$NO_LOCALE\" ] || exit 1; printf 's \"de\"\\ns \"pc105+inet\"\\ns \"\"\\ns \"a,b c\"\\n'",
-                 "dbus-update-activation-environment": "[ \"$2\" != --all ] || echo \"environment $XKB_DEFAULT_LAYOUT|$XKB_DEFAULT_OPTIONS|$KDE_FULL_SESSION|${XDG_CONFIG_DIRS%%:*}|${XKB_DEFAULT_VARIANT-unset}\" >> \"$HOME/log\"",
+                 "dbus-update-activation-environment": "[ \"$2\" != --all ] || echo \"environment $XKB_DEFAULT_LAYOUT|$XKB_DEFAULT_OPTIONS|$KDE_FULL_SESSION|${XDG_CONFIG_DIRS%%:*}|${XKB_DEFAULT_VARIANT-unset}|${KWIN_DISABLE_VULKAN:-vulkan}\" >> \"$HOME/log\"",
                  "plasma": "echo \"plasma ${WAYLAND_DISPLAY:-none} ${DISPLAY:-none} $*\" >> \"$HOME/log\"; exit ${PLASMA_RC:-0}"}
 
         def login(files=None, settled=True, **env):
@@ -162,18 +162,20 @@ esac"""
                     (t / name).parent.mkdir(parents=True, exist_ok=True)
                     (t / name).write_text(text)
                 p = subprocess.run(["sh", str(REPO / "session/startshelf"), "arg"], capture_output=True, text=True, timeout=30,
-                                   env={"HOME": d, "PATH": f"{d}/bin:/usr/bin", "XDG_RUNTIME_DIR": d, "LANG": "C.UTF-8", "SHELF_FIRSTRUN": "/nonexistent", "SHELF_LOOK": "/nonexistent",
+                                   env={"HOME": d, "PATH": f"{d}/bin:/usr/bin", "XDG_RUNTIME_DIR": d, "LANG": "C.UTF-8", "SHELF_FIRSTRUN": "/nonexistent", "SHELF_LOOK": "/nonexistent", "SHELF_RENDER_NODES": "/dev/null",
                                         "SHELF_STARTPLASMA": f"{d}/bin/plasma", **env})
                 return p.returncode, [line.replace(d, "~") for line in (t / "log").read_text().splitlines()]
         kwin, shell = "systemctl --user start plasma-kwin_wayland.service", "systemctl --user --no-block start shelf-shell.service"
         code, log = login(PLASMA_RC="7")
         self.assertEqual(code, 7)
         plasma = log.index("plasma wayland-0 :1 arg")
-        self.assertLess(log.index("environment de|a,b c|true|~/.config/kdedefaults|unset"), log.index(kwin))
+        self.assertLess(log.index("environment de|a,b c|true|~/.config/kdedefaults|unset|1"), log.index(kwin))
         self.assertLess(log.index(kwin), log.index(shell))
         self.assertLess(log.index(shell), plasma)
         self.assertIn("systemctl --user stop plasma-kwin_wayland.service", log[plasma:])
         self.assertRegex(log[-1], r"unset-environment .*SHELF_SESSION.* WAYLAND_DISPLAY")   # or a later Plasma session has no desktop
+        # two graphics cards: KWin copies between them with Vulkan
+        self.assertIn("environment de|a,b c|true|~/.config/kdedefaults|unset|vulkan", login(SHELF_RENDER_NODES="/dev/null /dev/zero")[1])
         for name, k in {"turned off": {"SHELF_EARLY_KWIN": "0"}, "first login": {"settled": False}, "no layout": {"NO_LOCALE": "1"}, "a KWin runs": {"KWIN_STATE": "active"},
                         "other look": {"files": {".config/kdeglobals": "[KDE]\nLookAndFeelPackage=org.kde.breeze.desktop\n"}},
                         "look copied from another": {"files": {".config/kdedefaults/package": "org.kde.breeze.desktop"}},

@@ -8,6 +8,7 @@ startplasma, KWin (virtual displays), the splash, KDE's services and the shell, 
 <prefix>: an installed tree (cmake --install build --prefix <prefix>), or /usr for what is installed. VAR=value goes into the login's
 environment (SHELF_EARLY_KWIN=0). Missing against the real thing: password and PAM (0.09 s), the greeter's X server, logind, and
 KWin's work on real displays (about 0.3 s, docs/spec-status.md). Caches stay between the runs of a build; run 0 doesn't count.
+It asks for a high CPU share, so that compilers don't spoil it; start it in a unit with CPUWeight=10000 for startshelf's own part.
 LOGIN_QUIET=<s>: before every run wait up to that long for a quiet computer.
 The real login is `budgets.sh <build> <out> live`."""
 import json
@@ -72,7 +73,7 @@ class Login:
         own["plasma-ksplash.service"] = f"[Service]\nExecStopPost=/bin/sh -c 'cut -d\" \" -f1 /proc/uptime > {out}/splash-gone'\n"
         if str(prefix) != "/usr":
             for u in (prefix / "lib/systemd/user").glob("*.service"):
-                if u.name.startswith(("shelf-", "xdg-desktop-portal-shelf")):   # paths in them stay /usr: only shell, KWin's plugins and startshelf are the build's
+                if u.name not in MASK and u.name.startswith(("shelf-", "xdg-desktop-portal-shelf")):   # paths in them stay /usr: only shell, KWin's plugins and startshelf are the build's
                     shutil.copy(u, units / u.name)
             for d in (prefix / "lib/systemd/user").glob("plasma-*.service.d"):
                 shutil.copytree(d, units / d.name)
@@ -110,7 +111,7 @@ class Login:
         script = out / "manager.sh"
         script.write_text("#!/bin/sh\nexec env -i " + " ".join(f"'{k}={v}'" for k, v in self.base.items()) + " SYSTEMD_LOG_LEVEL=info /usr/lib/systemd/systemd --user --log-target=console\n")
         script.chmod(0o755)
-        subprocess.run(["systemd-run", "--user", "-q", f"--unit={self.unit}", "-p", "Delegate=yes", "-p", "LimitCORE=1", "-p", f"StandardOutput=file:{out}/manager.log",
+        subprocess.run(["systemd-run", "--user", "-q", f"--unit={self.unit}", "-p", "Delegate=yes", "-p", "LimitCORE=1", "-p", "CPUWeight=10000", "-p", f"StandardOutput=file:{out}/manager.log",
                         "-p", f"StandardError=file:{out}/manager.log", "-p", "TimeoutStopSec=10", str(script)], check=True)
         self.until(lambda: "Startup finished" in self.read("manager.log"), 20)
         self.until(lambda: (out / "run/bus").exists(), 5)
@@ -180,7 +181,11 @@ class Login:
             r["DESKTOP"] = float(self.read("splash-gone")) * 1000 - self.t0 * 1000
         return r
 
-    def close(self):
+    def close(self, politely=True):
+        if not politely:   # measured, nothing left to see
+            subprocess.run(["systemctl", "--user", "kill", "--signal=KILL", self.unit], capture_output=True)
+            if self.started and self.started.poll() is None:
+                os.killpg(self.started.pid, signal.SIGKILL)
         if self.started and self.started.poll() is None:
             self.started.terminate()
         subprocess.run(["systemctl", "--user", "stop", self.unit], capture_output=True)
@@ -219,7 +224,7 @@ def compare(out, runs, specs):
                         if not k.startswith("_"):
                             rows.setdefault(k, {}).setdefault(name, []).append(v)
             finally:
-                x.close()
+                x.close(politely=False)
     names = [b[0] for b in builds]
     print(f"{'ms after the session script started':44}" + "".join(f"{n:>22}" for n in names))
     for k, by in sorted(rows.items(), key=lambda r: min(statistics.median(v) for v in r[1].values())):
