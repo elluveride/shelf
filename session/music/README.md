@@ -46,9 +46,8 @@ and green buttons stays.
   fonts installed on the computer, so SF Pro turns into its own font there. It can load web fonts with `@import`.
 - If the app feels slow, set `$blur` and `$blur-near` to `0px` and `$back-blur` to `30px`.
 
-## For the launcher
+## How the theme gets there
 
-- Copy `userContent.css` to `<profile>/chrome/`. It needs `toolkit.legacyUserProfileCustomizations.stylesheets`.
-- Before starting Zen, run `first-theme.py <profile>`. It only acts if the profile has never been started
-  (no `prefs.js`, no `storage-sync-v2.sqlite`). It writes Firefox's own storage format, so if a later Zen changes that
-  format, the app starts with Better Lyrics' standard look and the import button above still works.
+`shelf-music` runs `first-theme.py` before Music's very first start. It does nothing once the profile has been used (`prefs.js` or
+`storage-sync-v2.sqlite` exists). It writes Firefox's own storage format, so if a later Zen changes that format, Music starts with
+Better Lyrics' standard look and the import button above still works.

@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -153,7 +154,8 @@ class Start(Case):
         script = run[run.index("-c") + 1]
         # KWin gives a sandboxed app only ids that begin with its own
         self.assertIn(f"MOZ_DESKTOP_FILE_NAME={ZEN}.org.shelf.music", script)
-        self.assertIn('TMPDIR="$XDG_CACHE_HOME/tmp"', script)   # album art has to be readable from outside
+        self.assertIn('TMPDIR="$XDG_CACHE_HOME/tmp"', script)
+        self.assertIn('XDG_DATA_HOME="$0/data"', script)        # album art: not in one folder with the normal Zen's
         self.assertIn('--profile "$0"', script)
         self.assertNotIn("--no-remote", script)                 # a second start couldn't reach the first
         self.assertTrue(self.m.running(self.profile))
@@ -311,6 +313,45 @@ class Lyrics(Case):
                 self.assertFalse(self.m.install_lyrics(self.profile))
                 self.assertFalse(self.xpi.exists())
                 self.assertFalse((self.profile / "shelf-music.json").exists())
+
+
+class LyricsTheme(Case):
+    """Shelf's lyrics theme is there at the very first start, and his own is never replaced."""
+
+    def stored(self):
+        with contextlib.closing(sqlite3.connect(self.profile / "storage-sync-v2.sqlite")) as db:
+            return json.loads(db.execute("SELECT data FROM storage_sync_data WHERE ext_id = 'betterlyrics@boidu.dev'").fetchone()[0])
+
+    def again(self):
+        self.stop_zen()
+        (self.profile / "quit").unlink()
+        self.run_main()
+
+    def test_first_start(self):
+        self.run_main()
+        self.assertEqual(self.stored()["customCSS"], (SRC / "lyrics-theme.css").read_text(encoding="utf-8"))
+
+    def test_his_theme_stays(self):
+        self.run_main()
+        with contextlib.closing(sqlite3.connect(self.profile / "storage-sync-v2.sqlite")) as db, db:
+            db.execute("UPDATE storage_sync_data SET data = ?", (json.dumps({"customCSS": "his"}),))
+        self.again()
+        self.assertEqual(self.stored(), {"customCSS": "his"})
+
+    def test_a_profile_that_was_used_gets_none(self):
+        self.profile.mkdir(parents=True)
+        (self.profile / "prefs.js").write_text("")
+        self.run_main()
+        self.assertFalse((self.profile / "storage-sync-v2.sqlite").exists())
+
+    def test_music_opens_when_it_fails(self):
+        src = self.home / "music"
+        shutil.copytree(SRC, src)
+        (src / "first-theme.py").write_text("raise SystemExit('broken')")
+        with mock.patch.dict(os.environ, SHELF_MUSIC_DIR=str(src)):
+            rc, err = self.run_main()
+        self.assertEqual((rc, len(self.starts())), (0, 1))
+        self.assertIn("no lyrics theme: broken", err)
 
 
 class Profile(Case):

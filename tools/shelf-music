@@ -48,9 +48,11 @@ LINGER = 2               # how long after a click on a quitting Music its Zen ma
 STATE = "shelf-music.json"
 BEGIN = "// >>> shelf-music: managed block, rewritten at every start (put your own lines outside it)"
 END = "// <<< shelf-music"
-# TMPDIR: album art for the media players (Now Playing) is written there, and has to be visible outside the sandbox.
+# XDG_DATA_HOME: Zen writes the album art for Now Playing to $XDG_DATA_HOME/firefox-mpris/<pid>_<n>.png. The pid is 2 in every
+# sandbox, so in the shared folder Music and the normal Zen would overwrite and delete each other's pictures.
 # MOZ_DESKTOP_FILE_NAME: the window's app id, so the Dock shows Music and not Zen Browser (--name only names X11 windows)
-IN_SANDBOX = (f'export TMPDIR="$XDG_CACHE_HOME/tmp" MOZ_DESKTOP_FILE_NAME={FLATPAK_APP_ID}; mkdir -p "$TMPDIR"; '
+IN_SANDBOX = (f'export TMPDIR="$XDG_CACHE_HOME/tmp" XDG_DATA_HOME="$0/data" MOZ_DESKTOP_FILE_NAME={FLATPAK_APP_ID}; '
+              'mkdir -p "$TMPDIR" "$XDG_DATA_HOME"; '
               'exec /app/zen/zen --name ' + FLATPAK_APP_ID + ' --profile "$0" "$@"')
 
 
@@ -190,6 +192,19 @@ def fetch(url: str, limit: int) -> bytes:
     return data
 
 
+def first_theme(profile: Path, src: Path) -> None:
+    """Shelf's lyrics theme, before the very first start only: afterwards the theme is his (first-theme.py checks that)."""
+    script, theme = src / "first-theme.py", src / "lyrics-theme.css"
+    if not script.is_file() or not theme.is_file():
+        return
+    try:
+        r = subprocess.run([sys.executable, str(script), str(profile), str(theme)], capture_output=True, text=True, timeout=10)
+        if r.returncode:
+            log("no lyrics theme: " + (r.stderr.strip().splitlines() or ["?"])[-1])
+    except (OSError, subprocess.SubprocessError) as e:
+        log(f"no lyrics theme: {e}")
+
+
 def read_state(profile: Path) -> dict:
     try:
         state = json.loads((profile / STATE).read_text(encoding="utf-8"))
@@ -305,6 +320,7 @@ def send(zen: Zen, command: str) -> int:
 
 def start(zen: Zen, command: str) -> int:
     src = source_dir()
+    first_theme(zen.profile, src)
     prepare(zen.profile, src)
     install_lyrics(zen.profile)
     # Just quit: Zen gives up the profile before its name on D-Bus, and a new one that finds the name taken can't be reached
