@@ -30,7 +30,7 @@ Image.new("RGB", (300, 200), "#4477aa").save(docs / "Track.png")
 APPS = {
     "calculator": ("shelf-calculator", [], "org.shelf.calculator"), "calculator-scientific": ("shelf-calculator", ["--mode", "scientific"], "org.shelf.calculator"),
     "finder": ("shelf-finder", [str(docs)], "org.shelf.finder"), "settings": ("shelf-settings", ["--pane", "appearance"], "org.shelf.settings"),
-    "settings-sound": ("shelf-settings", ["--pane", "sound"], "org.shelf.settings"), "appstore": ("shelf-appstore", ["--standalone"], "org.shelf.appstore"),
+    "settings-sound": ("shelf-settings", ["--pane", "sound"], "org.shelf.settings"), "settings-users": ("shelf-settings", ["--pane", "users"], "org.shelf.settings"), "appstore": ("shelf-appstore", ["--standalone"], "org.shelf.appstore"),
     "jarvis": ("shelf-jarvis", [], "org.shelf.jarvis"), "preview": ("shelf-preview", ["--markup", str(docs / "Track.png")], "org.shelf.preview"),
     "textedit": ("shelf-textedit", [str(docs / "Plan.txt")], "org.shelf.textedit"), "terminal": ("shelf-terminal", [], "org.shelf.terminal"),
     "activity": ("shelf-activity-monitor", [], "org.shelf.activitymonitor"), "quicklook": ("shelf-quicklook", [str(docs / "Track.png")], "org.shelf.quicklook"),
