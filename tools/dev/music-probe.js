@@ -1,11 +1,12 @@
+
+
 /* Test only (tools/dev/music_probe.py): runs the code in <profile>/probe/in.json, in a page or in the browser, and writes the
- * answer beside it. Never part of the app: music-real.sh puts it into its own throwaway profile. */
-"use strict";
-/* globals ExtensionAPI, Services, Cu, ChromeUtils, IOUtils, PathUtils */
-this.musicProbe = (() => {
-  const { setInterval, clearInterval } = ChromeUtils.importESModule("resource://gre/modules/Timer.sys.mjs");
+ * answer beside it. Never part of the app: music-real.sh appends this to its own copy of the companion's api.js. */
+/* globals Services, Cu, ChromeUtils, IOUtils, PathUtils */
+(() => {
+  const { setInterval } = ChromeUtils.importESModule("resource://gre/modules/Timer.sys.mjs");
   const dir = PathUtils.join(PathUtils.profileDir, "probe");
-  let timer = 0, busy = false;
+  let busy = false;
 
   /* the page whose address contains `where`, in any window */
   function browserFor(where) {
@@ -59,15 +60,5 @@ this.musicProbe = (() => {
     await IOUtils.writeJSON(PathUtils.join(dir, `out-${id}.json`), out, { tmpPath: PathUtils.join(dir, "out.tmp") });
   }
 
-  return class extends ExtensionAPI {
-    onStartup() {
-      timer = setInterval(poll, 60);
-    }
-    onShutdown() {
-      clearInterval(timer);
-    }
-    getAPI() {
-      return { musicProbe: {} };
-    }
-  };
+  setInterval(poll, 60);
 })();

@@ -1,33 +1,18 @@
-"""Questions to the page in the Music window of a test (tools/dev/music-real.sh): the other end of tools/dev/music-probe/.
+"""Questions to the page in the Music window of a test (tools/dev/music-real.sh): the other end of tools/dev/music-probe.js.
 
 The page isn't remote-controlled by this (Marionette tells every site so, and the lyrics servers then don't answer): clicks and
 keys come from tools/dev/fakeinput, like everybody's."""
 import itertools
 import json
 import os
-import subprocess
-import sys
 import time
-import zipfile
 from pathlib import Path
-
-HERE = Path(__file__).resolve().parent
-ID = "music-probe@shelf.invalid"
-
-
-def install(profile):
-    """Before Music's first start."""
-    ext = Path(profile) / "extensions"
-    ext.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(ext / f"{ID}.xpi", "w") as z:
-        for f in sorted((HERE / "music-probe").iterdir()):
-            z.writestr(f.name, f.read_bytes())
-    (Path(profile) / "probe").mkdir(exist_ok=True)
 
 
 class Probe:
     def __init__(self, profile):
         self.dir = Path(profile) / "probe"
+        self.dir.mkdir(exist_ok=True)
         self.ids = itertools.count(time.time_ns() // 1000000)
 
     def ask(self, code, where="music.youtube.com", timeout=60):
@@ -45,7 +30,7 @@ class Probe:
         r = json.loads(out.read_text())
         out.unlink()
         if "e" in r:
-            raise RuntimeError(r["e"])
+            raise RuntimeError(r["e"][:300])
         return r["v"]
 
     def place(self, selector, text=None):
@@ -55,6 +40,3 @@ class Probe:
             const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2];"""
                         % (json.dumps(selector), json.dumps(text), json.dumps(text)))
 
-
-if __name__ == "__main__":
-    install(sys.argv[1])

@@ -91,7 +91,7 @@ body {
   --ytmusic-dropdown-background: var(--music-raised);
   --ytmusic-setting-single-option-menu-dropdown-background: var(--music-raised);
   --ytmusic-explore-chip-background: var(--music-fill);
-  --ytmusic-card-shelf-renderer-undercards-background: var(--music-fill);
+  --ytmusic-card-shelf-renderer-undercards-background: transparent;
   --ytmusic-badge-chip-background: var(--music-fill);
   --ytmusic-guide-hover: var(--music-fill);
   --ytmusic-menu-renderer-button-hover-background: var(--music-fill);
@@ -224,15 +224,19 @@ ytmusic-nav-bar .left-content > yt-icon-button { width: 32px !important; height:
 ytmusic-nav-bar .left-content > yt-icon-button { --yt-icon-button-icon-width: 20px; --yt-icon-button-icon-height: 20px; }
 ytmusic-nav-bar yt-icon-button { --m-fg: var(--music-text); animation: m-fg 1s paused; }
 ytmusic-nav-bar ytmusic-logo { display: none !important; }                /* Home in the sidebar does the same */
-/* search on the right, like Apple's; it grows while you type */
+/* search on the right, like Apple's; it grows while you type. (Not on :focus-within: the magnifier would run away from under the
+ * pointer between press and release, and the click would be lost.) */
 ytmusic-nav-bar .center-content {
   position: static !important; width: auto !important; flex: 1 1 0 !important; min-width: 0;
   margin: 0 !important; padding: 0 0 0 16px !important; transform: none !important; justify-content: flex-end !important;
 }
 ytmusic-nav-bar ytmusic-search-box { position: relative !important; margin: 0 !important; width: 100% !important; max-width: 220px !important; transition: max-width 200ms ease-out; }  /* (M) */
-ytmusic-nav-bar ytmusic-search-box:is([opened], [has-query], :focus-within) { max-width: 420px !important; }
+ytmusic-nav-bar ytmusic-search-box:is([opened], [has-query], :has(input:focus)) { max-width: 420px !important; }
 /* YouTube leaves only the magnifier in small windows: then the field is a round button until it is used */
-@media (max-width: 935px) { ytmusic-nav-bar ytmusic-search-box:not([opened], [has-query], :focus-within) { max-width: 36px !important; } }
+@media (max-width: 935px) {
+  ytmusic-nav-bar ytmusic-search-box:not([opened], [has-query], :has(input:focus)) { max-width: 36px !important; }
+  ytmusic-nav-bar ytmusic-search-box:not([opened], [has-query], :has(input:focus)) .search-button { margin: 2px !important; }
+}
 /* solid, because on an artist's page they lie on the picture */
 ytmusic-search-box .search-box {
   height: 36px !important; box-shadow: 0 0 0 1px var(--music-line);                                                   /* (M) */
@@ -255,10 +259,18 @@ ytmusic-browse-response > .immersive-background { opacity: .18; }
 ytmusic-browse-response > .background-gradient { background-image: none !important; }
 
 ytmusic-card-shelf-renderer .immersive-background { display: none !important; }
-ytmusic-card-shelf-renderer .card-container { background-color: var(--music-fill); --m-r: 12px; animation: m-r 1s paused; }
+ytmusic-card-shelf-renderer .card-container { --m-bg: var(--music-fill); --m-r: 12px; animation: m-r 1s paused, m-bg 1s paused; }
 /* YouTube writes white into the text itself here */
 :is(ytmusic-description-shelf-renderer, ytmusic-immersive-header-renderer) .description :is(a, span) { --m-fg: var(--music-text-2); animation: m-fg 1s paused; }
 ytmusic-responsive-list-item-renderer .index { --m-fg: var(--music-text-2); animation: m-font 1s paused, m-fg 1s paused; }
+
+/* YouTube has these in white, whatever is behind them */
+/* !important, because Better Lyrics has made it white with !important for its own page */
+ytmusic-app-layout:not([player-page-open]) ytmusic-message-renderer :is(.text, .subtext) { color: var(--music-text-2) !important; }
+ytmusic-inline-badge-renderer .icon, ytmusic-message-renderer .icon { --m-fg: var(--music-text-2); animation: m-font 1s paused, m-fg 1s paused !important; }
+ytmusic-item-thumbnail-overlay-renderer[indexed] { color-scheme: inherit; }
+ytmusic-item-thumbnail-overlay-renderer[indexed] ytmusic-play-button-renderer .icon,
+:is(ytmusic-menu-navigation-item-renderer, ytmusic-menu-service-item-renderer, ytmusic-toggle-menu-service-item-renderer) .icon { --m-fg: var(--music-text); animation: m-fg 1s paused !important; }
 
 /* covers */
 ytmusic-two-row-item-renderer:not([thumbnail-crop="MUSIC_THUMBNAIL_CROP_CIRCLE"]) .image,
@@ -282,9 +294,20 @@ ytmusic-responsive-header-renderer ytmusic-play-button-renderer .content-wrapper
 ytmusic-responsive-header-renderer ytmusic-play-button-renderer .icon { --m-fg: #fff; animation: m-fg 1s paused !important; }
 
 /* menus and dialogs */
-ytmusic-menu-popup-renderer, ytmusic-multi-page-menu-renderer, tp-yt-paper-dialog {
+ytmusic-menu-popup-renderer, ytmusic-multi-page-menu-renderer, tp-yt-paper-dialog, ytmusic-dialog {
   --m-r: 12px; --m-line: var(--music-line); animation: m-r 1s paused, m-line 1s paused;
 }
+ytmusic-settings-page .close-icon { --m-fg: var(--music-text-2); animation: m-fg 1s paused; }
+:is(ytmusic-setting-category-collection-renderer, ytmusic-setting-boolean-renderer, ytmusic-setting-single-option-menu-renderer) { --m-line: var(--music-line); animation: m-line 1s paused; }
+ytmusic-unified-share-panel-renderer { color-scheme: dark; }      /* YouTube paints this one dark by itself */
+:is(yt-share-panel-title-v15-renderer, yt-share-target-renderer, yt-start-at-renderer) :is(h2, div, span) { --m-font: var(--music-font); animation: m-font 1s paused; }
+ytmusic-multi-page-menu-renderer {
+  --m-bg: var(--music-raised); animation: m-r 1s paused, m-line 1s paused, m-bg 1s paused;
+  --yt-spec-text-primary: var(--music-text); --yt-spec-text-secondary: var(--music-text-2); --yt-spec-icon-active-other: var(--music-text);
+  --yt-spec-10-percent-layer: var(--music-line); --yt-spec-badge-chip-background: var(--music-fill);
+}
+ytmusic-multi-page-menu-renderer :is(yt-formatted-string, yt-icon) { --m-fg: var(--music-text); animation: m-font 1s paused, m-fg 1s paused !important; }
+.yt-checkbox-renderer, yt-checkbox-renderer yt-icon { --m-fg: var(--music-text-2); animation: m-fg 1s paused !important; }
 
 /* the queue and the other lists end softly above the player bar */
 #tab-renderer:not([page-type="MUSIC_PAGE_TYPE_TRACK_LYRICS"]) { mask-image: linear-gradient(#000 calc(100% - 32px), transparent); }
@@ -344,7 +367,7 @@ ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar > .middle-con
 ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .left-controls-buttons { padding: 0 !important; margin: 0 !important; gap: 0 !important; }
 ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .left-controls-buttons > yt-icon-button { margin: 0 !important; }
 ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .play-pause-button { width: 44px !important; height: 44px !important; --yt-icon-button-icon-width: 32px; --yt-icon-button-icon-height: 32px; }
-ytmusic-player-bar .play-pause-button yt-icon { width: 32px !important; height: 32px !important; }
+ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .play-pause-button yt-icon { width: 32px !important; height: 32px !important; }
 ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .time-info { margin: 0 0 0 6px !important; padding: 0 !important; white-space: nowrap; }
 ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .thumbnail-image-wrapper { flex: none !important; width: 38px !important; height: 38px !important; margin: 0 10px 0 0 !important; }
 ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .thumbnail-image-wrapper .image {
@@ -378,14 +401,15 @@ ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar > #progress-b
   position: absolute !important; top: auto !important; bottom: -2px !important; left: 26px !important; right: 26px !important;
   width: auto !important; height: 13px !important; margin: 0 !important; padding: 0 !important; transform: none !important;
 }
-ytmusic-player-bar > #progress-bar :is(#sliderContainer, .bar-container, #sliderBar) {
+ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar > #progress-bar :is(#sliderContainer, .bar-container, #sliderBar) {
   position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; margin: 0 !important; padding: 0 !important; transform: none !important;
 }
-ytmusic-player-bar > #progress-bar #progressContainer { position: absolute !important; top: 5px !important; left: 0; right: 0; height: 3px !important; border-radius: 1.5px; overflow: hidden; }
-ytmusic-player-bar > #progress-bar #progressContainer > div { height: 100% !important; top: 0 !important; }
-ytmusic-player-bar > #progress-bar #sliderKnobContainer { position: absolute !important; inset: 0 !important; margin: 0 !important; width: 100% !important; }
-ytmusic-player-bar > #progress-bar #sliderKnob { top: 0.5px !important; width: 12px !important; height: 12px !important; margin: 0 0 0 -6px !important; }
-ytmusic-player-bar > #progress-bar .slider-knob-inner { width: 12px !important; height: 12px !important; margin: 0 !important; }
+ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar > #progress-bar #progressContainer { --m-bg: light-dark(rgb(0 0 0 / .14), rgb(255 255 255 / .18)); animation: m-bg 1s paused; position: absolute !important; top: 5px !important; left: 0; right: 0; height: 3px !important; border-radius: 1.5px; overflow: hidden; }
+ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar > #progress-bar #secondaryProgress { --m-bg: light-dark(rgb(0 0 0 / .1), rgb(255 255 255 / .14)); animation: m-bg 1s paused; }
+ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar > #progress-bar #progressContainer > div { height: 100% !important; top: 0 !important; }
+ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar > #progress-bar #sliderKnobContainer { position: absolute !important; inset: 0 !important; margin: 0 !important; width: 100% !important; }
+ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar > #progress-bar #sliderKnob { top: 0.5px !important; width: 12px !important; height: 12px !important; margin: 0 0 0 -6px !important; }
+ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar > #progress-bar .slider-knob-inner { width: 12px !important; height: 12px !important; margin: 0 !important; }
 
 /* ----- motion --------------------------------------------------------------------------------------------------------- */
 /* Shelf's spring (design/tokens.json, motion.spring: response 0.35 s, no overshoot). Only transform and opacity move, which the
