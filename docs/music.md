@@ -58,7 +58,7 @@ normal browser profile just as well. Web pages can't offer extensions here at al
 certificate lists and extension updates stay on.
 
 **What goes where.** Google sees what you play, as in any browser. Better Lyrics asks its own servers and those it works with
-(lyrics.api.dacubeking.com, unison.betterlyrics.org) for each song, with title, artist and length; if you switch translations on,
+(lyrics.api.dacubeking.com, unison.betterlyrics.org) for each song, with title, artist, album, length and video number; if you switch translations on,
 the lines go to translate.googleapis.com. Its theme store loads from themes.betterlyrics.org and GitHub. Shelf sends nothing.
 Song, artist and cover show on the lock screen. `zen.log` holds Zen's messages of the last start, without page addresses.
 
