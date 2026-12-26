@@ -50,11 +50,61 @@ Window {
     }
     onVisibleChanged: if (visible) { syncBlur(); keys.forceActiveFocus() }
     readonly property bool detailOpen: ControlDetails.open !== ""
-    onDetailOpenChanged: Qt.callLater(syncBlur)
+
+    // A tile opens up (SPEC-desktop-motion.md 13): the module's panel starts as the tile, glides to the top of the grid while
+    // it takes its full size, and the grid fades in place under it. Going back takes one frame, so a click while it still
+    // grows is back at once too. Opened from the menu bar (no tile), or with Reduce Motion: it is simply there.
+    property rect tileFrom: Qt.rect(0, 0, 0, 0)
+    property real grown: 1
+    property real gridShown: 1
+    readonly property bool growing: detailOpen && (grown < 1 || gridShown > 0)
+    readonly property rect detailRect: {
+        const f = tileFrom, p = grown
+        return Qt.rect(f.x + (grid.x - f.x) * p, f.y + (grid.y - f.y) * p,
+                       f.width + (detail.width - f.width) * p, f.height + (detail.height - f.height) * p)
+    }
+    ParallelAnimation {
+        id: openUp
+        MotionAnimation { target: cc; property: "grown"; to: 1; role: "ccExpand"; curve: "ccExpand" }
+        MotionAnimation { target: cc; property: "gridShown"; to: 0; role: "ccExpandFade"; curve: "ccExpandFade" }
+    }
+    function openDetail(kind, tile) {
+        tileFrom = Qt.rect(grid.x + tile.x, grid.y + tile.y, tile.width, tile.height)
+        ControlDetails.open = kind
+        if (Tokens.reduceMotion || !detailOpen) return
+        grown = 0
+        gridShown = 1
+        openUp.restart()
+    }
+    onDetailRectChanged: if (growing) syncBlur()
+    onGridShownChanged: syncOthers()
+    onDetailOpenChanged: {
+        if (!detailOpen) {
+            openUp.stop()
+            grown = 1
+            gridShown = 1
+        } else if (!openUp.running) {
+            gridShown = 0
+        }
+        syncOthers()
+        Qt.callLater(syncBlur)
+    }
+    function syncOthers() {
+        const r = detailRect
+        LayerShell.setOtherGlassTilesOpacity(cc, r.x + r.width / 2, r.y + r.height / 2, growing ? gridShown : 1)
+    }
     function syncBlur() {
         const rects = []
         if (detailOpen) {
-            rects.push(Qt.rect(detail.x, detail.y, detail.width, detail.height))
+            const d = detailRect
+            rects.push(d)
+            if (growing && gridShown > 0) {   // tiles it lies over are under its own glass; touching rects would become one tile
+                for (let i = 0; i < grid.children.length; ++i) {
+                    const t = grid.children[i], x = grid.x + t.x, y = grid.y + t.y
+                    if (t.isTile && t.visible && (x > d.x + d.width + 1 || x + t.width < d.x - 1 || y > d.y + d.height + 1 || y + t.height < d.y - 1))
+                        rects.push(Qt.rect(x, y, t.width, t.height))
+                }
+            }
             LayerShell.setBlurRects(cc, rects)
             return
         }
@@ -99,25 +149,35 @@ Window {
         Keys.onEscapePressed: if (cc.detailOpen) ControlDetails.open = ""; else if (cc.editing) CCLayout.editing = false; else ShellState.controlCenterOpen = false
     }
 
-    CCDetail {
-        id: detail
+    Item {   // the module's panel
+        x: cc.detailRect.x; y: cc.detailRect.y; z: 1
+        width: cc.detailRect.width; height: cc.detailRect.height
         visible: cc.detailOpen
-        x: grid.x; y: grid.y
-        ink: cc.ink; ink2: cc.ink2
-        onHeightChanged: Qt.callLater(cc.syncBlur)
-        onKeyboardReleased: keys.forceActiveFocus()
-        Rectangle { anchors.fill: parent; radius: Tokens.ccDetailRadius; z: -1
+        Rectangle { anchors.fill: parent; radius: Tokens.ccDetailRadius
                     color: Tokens.reduceTransparency ? Tokens.ccReducedFill : Tokens.ccVeil }
         GlassRim {
-            anchors.fill: parent; radius: Tokens.ccDetailRadius; z: -1
+            anchors.fill: parent; radius: Tokens.ccDetailRadius
             lightX: 0; lightY: -1; rimWidth: Tokens.controlCenterRimWidth * 2; glowWidth: 1; base: 0.0; strength: 1.0; glow: 0.0
             color: Tokens.ccRim
+        }
+        Item {
+            anchors.fill: parent
+            clip: cc.growing
+            opacity: 1 - (cc.growing ? cc.gridShown : 0)   // the content is at its final width all along and comes in as the grid goes
+            CCDetail {
+                id: detail
+                ink: cc.ink; ink2: cc.ink2
+                onHeightChanged: Qt.callLater(cc.syncBlur)
+                onKeyboardReleased: keys.forceActiveFocus()
+            }
         }
     }
 
     Item {
         id: grid
-        visible: !cc.detailOpen
+        visible: !cc.detailOpen || (cc.growing && cc.gridShown > 0)
+        enabled: !cc.detailOpen
+        readonly property real shown: cc.detailOpen ? cc.gridShown : 1
         width: Tokens.controlCenterColumns * cc.step - Tokens.controlCenterGap
         height: (CCLayout.usedRows + (cc.editing ? Tokens.controlCenterEditEmptyRows : 1)) * cc.step
         x: cc.width - width - Tokens.controlCenterRightMargin
@@ -152,9 +212,11 @@ Window {
                 controlId: modelData.id
                 col: modelData.col; row: modelData.row; cols: modelData.cols; rows: modelData.rows
                 editing: cc.editing
+                // each on its own: the grid's opacity belongs to PanelMotion. The tile that opens is the panel now.
+                opacity: grid.shown === 1 ? 1 : x + grid.x === cc.tileFrom.x && y + grid.y === cc.tileFrom.y ? 0 : grid.shown
                 CCControl {
                     controlId: tile.controlId; ink: cc.ink; ink2: cc.ink2
-                    onDetailRequested: (kind) => { if (!cc.editing) ControlDetails.open = kind }
+                    onDetailRequested: (kind) => { if (!cc.editing) cc.openDetail(kind, tile) }
                 }
                 onRemoveRequested: { const id = controlId; Qt.callLater(() => CCLayout.remove(id)) }
                 onDragMoved: {
@@ -173,6 +235,7 @@ Window {
         CCTile {
             id: editButton
             visible: !cc.editing
+            opacity: grid.shown
             fixedHeight: Tokens.controlCenterEditButtonHeight; widthOverride: Tokens.controlCenterEditButtonWidth
             removable: false
             yOverride: CCLayout.usedRows * cc.step - Tokens.controlCenterGap + Tokens.controlCenterEditButtonGap

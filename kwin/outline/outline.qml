@@ -22,6 +22,10 @@ QuickWindow.Window {
         property string mode: "dark"
     }
 
+    // read by shelf-glass, which draws the blur behind the pane
+    readonly property rect shelfGlass: Qt.rect(pane.x, pane.y, pane.width, pane.height)
+    readonly property real shelfGlassRadius: t.tilePreviewRadius
+
     // from the window's own frame to the tile; no jump when the window that holds the pane moves under it
     property bool animated: false
     function put(g, animate) {
