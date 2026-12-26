@@ -35,7 +35,7 @@ for mode in dark light; do
     log="$work/run.log"
     : > "$work/writes.log"
     SHELF_FAKE_LOG="$work/writes.log" SHELF_SETTINGS_TOOL_DIR="$faketools" SHELF_SETTINGS_INPUT_FIXTURE="$fx" \
-      timeout 120 dbus-run-session -- "$bin" --tour >"$log" 2>&1
+      timeout 120 dbus-run-session --config-file="$(dirname "$(realpath "$0")")/../../../tools/dev/bare-bus.conf" -- "$bin" --tour >"$log" 2>&1
     rc=$?
     if [ -s "$work/writes.log" ]; then
       echo "FAIL: opening panes changed settings:"; cat "$work/writes.log"; status=1

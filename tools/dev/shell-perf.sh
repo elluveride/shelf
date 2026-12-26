@@ -40,7 +40,7 @@ fi
 [ -n "${PERF_CONFIG:-}" ] && cp "$PERF_CONFIG"/{shell.conf,widgets.json} "$OUT/config/shelf/" 2>/dev/null
 printf '[Plugins]\nblurEnabled=false\nshelf-glassEnabled=true\noverviewEnabled=false\n' > "$OUT/config/kwinrc"
 export KWIN_EFFECTS_FORCE_ANIMATIONS=1 SHELF_DEV_INPUT=1
-dbus-run-session -- bash -c '
+"$SRC/tools/dev/test-bus.sh" bash -c '
   OUT=$0; SRC=$1; PREFIX=$2; shift 2
   QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="kwin_scripting=true" kwin_wayland --virtual --no-lockscreen --width 1920 --height 1080 \
     --output-count 2 --socket perf > "$OUT/kwin.log" 2>&1 & KP=$!

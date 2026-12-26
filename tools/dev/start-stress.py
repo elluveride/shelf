@@ -214,7 +214,7 @@ def run(a, case, n):
                SHELF_RECENT_HISTORY=str(out / "data/recent.json"), SHELF_RECENT_XBEL=str(out / "data/recent.xbel"),
                DBUS_SYSTEM_BUS_ADDRESS="unix:path=/nonexistent")   # never the real logind
     (out / "config/user-dirs.dirs").write_text(f'XDG_DESKTOP_DIR="{out}/desktop"\n')
-    p = subprocess.run(["dbus-run-session", "--", sys.executable, __file__, str(a.out), str(a.prefix), "--inner", case, str(out), "--seed", str(a.seed + n)],
+    p = subprocess.run([str(Path(__file__).resolve().parent / "test-bus.sh"), sys.executable, __file__, str(a.out), str(a.prefix), "--inner", case, str(out), "--seed", str(a.seed + n)],
                        env=env, capture_output=True, text=True, timeout=120)
     (out / "run.log").write_text(p.stdout + p.stderr)
     m = re.search(r"^WRONG (.*)$", p.stdout, re.M)

@@ -8,7 +8,7 @@ T=$(mktemp -d "${TMPDIR:-/tmp}/jarvis-flow-XXXXXX")
 trap 'rm -rf "$T"' EXIT
 export T TST PY AGENT HOME="$T/home"; mkdir -p "$HOME"
 export SHELF_AGENT_CLAUDE=/nonexistent/claude   # never the developer's signed-in CLI (found through PATH)
-dbus-run-session -- bash -c '
+dbus-run-session --config-file="$(dirname "$(realpath "$0")")/../../../tools/dev/bare-bus.conf" -- bash -c '
   export XDG_CONFIG_HOME="$T/config" XDG_DATA_HOME="$T/data" XDG_CACHE_HOME="$T/cache"
   mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
   PORT=$(python3 -c "import socket; s=socket.socket(); s.bind((\"127.0.0.1\",0)); print(s.getsockname()[1])")

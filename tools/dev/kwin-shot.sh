@@ -88,7 +88,7 @@ for sc in "${SCEN[@]}"; do
   # ShelfDark cascade from /etc/xdg/shelf, so an app started right after the shell (Kate in kate-*) raced that
   # rewrite of kdeglobals and came up half dark in light-* scenarios. A real session keeps the last applied scheme in
   # ~/.config/kdeglobals; mirror that by applying the scenario's scheme before anything starts.
-  SHOT_SCHEME="$scheme" SHOT_SETTINGS="$settings" dbus-run-session -- bash -c '
+  SHOT_SCHEME="$scheme" SHOT_SETTINGS="$settings" "$SRC/tools/dev/test-bus.sh" bash -c '
     OUT=$0; SRC=$1; BUILD=$2; NAME=$3; W=$4; H=$5; APP=$6; NOTIFY=$7; KATE=$8; RUNAPP=$9; shift 9
     [ -n "${SHOT_SCHEME:-}" ] && QT_QPA_PLATFORM=offscreen plasma-apply-colorscheme "$SHOT_SCHEME" > "$OUT/scheme-$NAME.txt" 2>&1
     # --no-lockscreen: KWin 6.8 locked the fresh nested session at start (every capture showed the lock screen)
@@ -99,6 +99,8 @@ for sc in "${SCEN[@]}"; do
     KP=$!
     for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/shot" ] && break; sleep 0.1; done; sleep 2
     export WAYLAND_DISPLAY=shot QT_QPA_PLATFORM=wayland
+    # with SHELF_TEST_BUS=all the bus starts KDE services too: on this display, not on none
+    dbus-update-activation-environment WAYLAND_DISPLAY QT_QPA_PLATFORM
     # only a Shelf session takes Cmd+Tab off the KWin task switcher
     case $NAME in *switcher*) export SHELF_SESSION=1;; esac
     ${SHELL_WRAP:-} "$OUT/prefix/bin/shelf-shell" "$@" > "$OUT/shell-$NAME.log" 2>&1 &

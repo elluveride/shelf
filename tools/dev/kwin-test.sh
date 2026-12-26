@@ -32,7 +32,7 @@ theme=
 Quality=full
 EOF
 
-dbus-run-session -- bash -c '
+"$SRC/tools/dev/test-bus.sh" bash -c '
   kwin_wayland --virtual --width 1280 --height 800 --socket shelftest > "$0/kwin.log" 2>&1 &
   KP=$!
   for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/shelftest" ] && break; sleep 0.1; done

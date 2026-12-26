@@ -18,7 +18,7 @@ PREFIX=$(realpath "$1"); OUT=${2:-/tmp/shelf-multimon}; rm -rf "$OUT"; mkdir -p 
 HERE=$(dirname "$(realpath "$0")")
 . "$(dirname "$(realpath "$0")")/own-home.sh"   # HOME and XDG dirs under OUT
 
-dbus-run-session -- bash -c '
+"$HERE/test-bus.sh" bash -c '
 P=$0; OUT=$1; HERE=$2
 export XDG_CONFIG_HOME=$OUT/config LANG=C.UTF-8   # fresh output layout: KWin persists kwinoutputconfig.json
 mkdir -p "$XDG_CONFIG_HOME"

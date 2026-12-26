@@ -24,7 +24,7 @@ if os.environ.get("LOGIN_FOCUS_INNER") != "1":   # own compositor for Xwayland, 
     env.update(LOGIN_FOCUS_INNER="1", XDG_RUNTIME_DIR=t, XDG_CONFIG_HOME=t, XDG_CACHE_HOME=t, HOME=t)
     os.chmod(t, 0o700)
     try:
-        sys.exit(subprocess.run(["dbus-run-session", "--", "kwin_wayland", "--virtual", "--no-lockscreen", "--no-global-shortcuts",
+        sys.exit(subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "test-bus.sh"), "kwin_wayland", "--virtual", "--no-lockscreen", "--no-global-shortcuts",
                                  "--width", str(2 * W), "--height", str(H), "--socket", "wl-login", "--exit-with-session",
                                  f"{sys.executable} {os.path.abspath(__file__)} " + " ".join(sys.argv[1:])],
                                 env=env, stderr=open(t + "/kwin.log", "w")).returncode)

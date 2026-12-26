@@ -22,6 +22,6 @@ if(BUILD_TESTING)
     add_dependencies(tst_keydapps shelf-keyd-appd)
     find_program(DBUS_RUN_SESSION dbus-run-session)
     if(DBUS_RUN_SESSION)   # the private bus stands in for the system bus: the real keyd is never touched
-        add_test(NAME keyd-apps COMMAND ${DBUS_RUN_SESSION} -- env SHELF_PRIVATE_BUS=1 $<TARGET_FILE:tst_keydapps>)
+        add_test(NAME keyd-apps COMMAND ${DBUS_RUN_SESSION} --config-file=${CMAKE_SOURCE_DIR}/tools/dev/bare-bus.conf -- env SHELF_PRIVATE_BUS=1 $<TARGET_FILE:tst_keydapps>)
     endif()
 endif()

@@ -29,7 +29,7 @@ class DBusEndToEnd(unittest.TestCase):
             self.skipTest(why)
         for extra in ([], ["--claude"]):   # API key mode (mock Messages API), Claude account mode (fake claude)
             with self.subTest(mode=extra or "api"):
-                r = subprocess.run(["dbus-run-session", "--", sys.executable, str(HERE / "e2e_dbus.py"), *extra],
+                r = subprocess.run(["dbus-run-session", f"--config-file={HERE.parents[1] / 'tools/dev/bare-bus.conf'}", "--", sys.executable, str(HERE / "e2e_dbus.py"), *extra],
                                    capture_output=True, text=True, timeout=120)
                 sys.stdout.write(r.stdout)
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

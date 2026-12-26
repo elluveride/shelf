@@ -30,7 +30,7 @@ Quality=full
 EOF
 
 W=${SIZE%x*}; H=${SIZE#*x}
-dbus-run-session -- bash -c '
+"$SRC/tools/dev/test-bus.sh" bash -c '
   OUT=$0 SRC=$1 BUILD=$2 W=$3 H=$4
   kwin_wayland --virtual --width $W --height $H --socket shelftest > "$OUT/kwin.log" 2>&1 &
   KP=$!

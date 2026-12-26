@@ -20,4 +20,4 @@ export DBUS_SYSTEM_BUS_ADDRESS="$addr"
 export NETMOCK_PRIVATE_SYSTEM_BUS="$addr"   # tests assert the system bus they use is this one
 export NETMOCK_DIR="${NETMOCK_DIR:-$here}"
 export NETMOCK_TMP="$tmp"
-dbus-run-session -- "$@"
+"$here/../test-bus.sh" "$@"
