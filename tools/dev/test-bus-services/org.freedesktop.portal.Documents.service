@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.freedesktop.portal.Documents
+Exec=/usr/lib/xdg-document-portal
+AssumedAppArmorLabel=unconfined

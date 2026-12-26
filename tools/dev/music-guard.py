@@ -30,7 +30,7 @@ if "MUSIC_GUARD" not in os.environ:   # a bus and a runtime folder of its own: n
         os.chmod(run, 0o700)
         env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "PULSE_SERVER")}
         env.update(MUSIC_GUARD=run, XDG_RUNTIME_DIR=run, MOZ_HEADLESS="1", DBUS_SYSTEM_BUS_ADDRESS="unix:path=/nonexistent")
-        rc = subprocess.run(["dbus-run-session", "--", sys.executable, os.path.abspath(__file__), *sys.argv[1:]], env=env).returncode
+        rc = subprocess.run(["dbus-run-session", f"--config-file={HERE}/bare-bus.conf", "--", sys.executable, os.path.abspath(__file__), *sys.argv[1:]], env=env).returncode
         subprocess.run(["fusermount3", "-uz", run + "/doc"], stderr=subprocess.DEVNULL)   # the document portal of that bus
     sys.exit(rc)
 
