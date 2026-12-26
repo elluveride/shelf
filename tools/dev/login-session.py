@@ -8,6 +8,7 @@ startplasma, KWin (virtual displays), the splash, KDE's services and the shell, 
 <prefix>: an installed tree (cmake --install build --prefix <prefix>), or /usr for what is installed. VAR=value goes into the login's
 environment (SHELF_EARLY_KWIN=0). Missing against the real thing: password and PAM (0.09 s), the greeter's X server, logind, and
 KWin's work on real displays (about 0.3 s, docs/spec-status.md). Caches stay between the runs of a build; run 0 doesn't count.
+LOGIN_QUIET=<s>: before every run wait up to that long for a quiet computer.
 The real login is `budgets.sh <build> <out> live`."""
 import json
 import os
@@ -200,8 +201,12 @@ def compare(out, runs, specs):
         name, _, rest = s.partition("=")
         prefix, *env = rest.split(",")
         builds.append((name, Path(prefix).resolve(), dict(e.split("=", 1) for e in env)))
+    sys.path.insert(0, str(Path(__file__).parent))
+    import budgets
     for r in range(runs + 1):
         for name, prefix, env in builds:
+            if r:
+                budgets.quiet(int(os.environ.get("LOGIN_QUIET", "0")))
             x = Login(out / f"{name}-{r}", prefix, out / f"cache-{name}", env)
             try:
                 ok = x.start().desktop()

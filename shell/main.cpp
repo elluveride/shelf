@@ -652,65 +652,74 @@ int main(int argc, char *argv[])
             }
     }
 
-    // The login is over once desktop, menu bar and Dock are on screen, with the wallpaper
+    // The login is over once desktop, menu bar and Dock are on every display, with the wallpaper
     {
-        auto pending = std::make_shared<QSet<QString>>(QSet<QString>{u"shelf-desktop"_s, u"shelf-menubar"_s, u"shelf-dock"_s});
+        struct Pending {
+            QSet<QString> kinds{u"shelf-desktop"_s, u"shelf-menubar"_s, u"shelf-dock"_s};
+            int windows = 0;
+            bool over = false;
+        };
+        auto pending = std::make_shared<Pending>();
         auto desktopIsThere = [&login] {
             if (const QByteArray line = login.line(); !line.isEmpty())
                 qInfo("%s", line.constData());
             endSplash();
         };
-        for (QWindow *w : QGuiApplication::topLevelWindows()) {
-            auto *qw = qobject_cast<QQuickWindow *>(w);
-            if (!qw || !pending->contains(qw->title()))
-                continue;
-            auto conn = std::make_shared<QMetaObject::Connection>();
-            *conn = QObject::connect(qw, &QQuickWindow::frameSwapped, &app, [qw, conn, pending, desktopIsThere, &guard, &login, session] {
-                QObject::disconnect(*conn);
-                if (pending->size() == 3)
-                    login.mark("first frame");
-                pending->remove(qw->title());
-                if (!pending->isEmpty())
+        auto allDrawn = [pending, desktopIsThere, &guard, &login, session] {
+            if (std::exchange(pending->over, true))
+                return;
+            login.mark("all drawn");
+            Startup::shown();
+            Prewarm::release();
+            if (session) {
+                guard.shown();
+                QTimer::singleShot(5000, qApp, &KWinWatch::settled);
+            }
+            // the wallpaper is decoded in the background: wait for it and for the frame that shows it, 400 ms at most
+            auto *poll = new QTimer(qApp);
+            poll->setInterval(5);
+            QObject::connect(poll, &QTimer::timeout, qApp, [poll, desktopIsThere, ticks = 0]() mutable {
+                QList<QQuickWindow *> desktops;
+                bool ready = true;
+                for (QWindow *w : QGuiApplication::topLevelWindows())
+                    if (auto *d = qobject_cast<QQuickWindow *>(w); d && d->title() == u"shelf-desktop"_s) {
+                        desktops << d;
+                        ready &= d->property("wallpaperReady").toBool();
+                    }
+                if (!ready && ++ticks < 80)
                     return;
-                login.mark("all drawn");
-                Startup::shown();
-                Prewarm::release();
-                if (session) {
-                    guard.shown();
-                    QTimer::singleShot(5000, qApp, &KWinWatch::settled);
-                }
-                // the wallpaper is decoded in the background: wait for it and for the frame that shows it, 400 ms at most
-                auto *poll = new QTimer(qApp);
-                poll->setInterval(5);
-                QObject::connect(poll, &QTimer::timeout, qApp, [poll, desktopIsThere, ticks = 0]() mutable {
-                    QList<QQuickWindow *> desktops;
-                    bool ready = true;
-                    for (QWindow *w : QGuiApplication::topLevelWindows())
-                        if (auto *d = qobject_cast<QQuickWindow *>(w); d && d->title() == u"shelf-desktop"_s) {
-                            desktops << d;
-                            ready &= d->property("wallpaperReady").toBool();
-                        }
-                    if (!ready && ++ticks < 80)
-                        return;
-                    poll->deleteLater();
-                    poll->stop();
-                    auto left = std::make_shared<int>(std::max<int>(1, desktops.size()));
-                    auto once = [desktopIsThere, left] {
+                poll->deleteLater();
+                poll->stop();
+                auto left = std::make_shared<int>(std::max<int>(1, desktops.size()));
+                for (QQuickWindow *d : std::as_const(desktops)) {
+                    QObject::connect(d, &QQuickWindow::frameSwapped, qApp, [desktopIsThere, left] {
                         if (*left > 0 && --*left == 0)
                             desktopIsThere();
-                    };
-                    for (QQuickWindow *d : std::as_const(desktops)) {
-                        QObject::connect(d, &QQuickWindow::frameSwapped, qApp, once, Qt::SingleShotConnection);
-                        d->update();
-                    }
-                    // a display that draws nothing (off, or just unplugged) doesn't hold it up
-                    QTimer::singleShot(100, qApp, [desktopIsThere, left] {
-                        if (std::exchange(*left, 0) > 0)
-                            desktopIsThere();
-                    });
+                    }, Qt::SingleShotConnection);
+                    d->update();
+                }
+                // a display that draws nothing (off, or just unplugged) doesn't hold it up
+                QTimer::singleShot(100, qApp, [desktopIsThere, left] {
+                    if (std::exchange(*left, 0) > 0)
+                        desktopIsThere();
                 });
-                poll->start();
             });
+            poll->start();
+        };
+        for (QWindow *w : QGuiApplication::topLevelWindows()) {
+            auto *qw = qobject_cast<QQuickWindow *>(w);
+            if (!qw || !pending->kinds.contains(qw->title()))
+                continue;
+            ++pending->windows;
+            QObject::connect(qw, &QQuickWindow::frameSwapped, &app, [title = qw->title(), pending, allDrawn, &login] {
+                if (pending->kinds.size() == 3)
+                    login.mark("first frame");
+                pending->kinds.remove(title);
+                if (--pending->windows == 0)
+                    allDrawn();
+                else if (pending->kinds.isEmpty())   // one display has everything: another one that is off must not hold it up
+                    QTimer::singleShot(150, qApp, allDrawn);
+            }, Qt::SingleShotConnection);
         }
     }
 

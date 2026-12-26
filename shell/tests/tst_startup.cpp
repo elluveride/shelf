@@ -1,6 +1,7 @@
 // What a start may never do: leave the session without its shell, or hand the shell's own limits to every app.
 #include "kwinwatch.h"
 #include "launch.h"
+#include "loginlog.h"
 #include "startguard.h"
 #include "startup.h"
 
@@ -62,6 +63,16 @@ private Q_SLOTS:
         QCOMPARE(waitpid(child, &status, 0), child);
         QVERIFY(WIFSIGNALED(status) && WTERMSIG(status) == SIGALRM);
         QVERIFY(start(d).careful());
+    }
+    void oneLinePerLogin()
+    {
+        LoginLog l("1000.50", 1000.8);
+        l.mark("KWin answered", 1001.7);
+        QCOMPARE(l.line(1002.9), "login: desktop after 2400 ms (shell started 300, KWin answered 1200)");
+        QVERIFY(l.line(1003).isEmpty());
+        QVERIFY(LoginLog("1000.50", 5000).line(5001).isEmpty());   // started again later in the session
+        QVERIFY(LoginLog("1000.50", 900).line(901).isEmpty());     // a value from before a restart of the computer
+        QVERIFY(LoginLog("", 900).line(901).isEmpty());
     }
     void withoutARuntimeDir()
     {
