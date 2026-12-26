@@ -1,5 +1,8 @@
 # Spec status: IDEA.md against the code
 
+**Since 26 December 2026 the spec to work from is docs/IDEA2.0.md** (owner). The rows below were checked against the first one,
+docs/IDEA.md; what 2.0 adds or changes (section 12 fidelity, 6.8 Music, 4.1 untracked Apple files, menu bar overflow) is not audited yet.
+
 Audit of every requirement in IDEA.md (M0..M6) on branch `gg-spec`, read from the code, not from older notes.
 Status: **done**, **partial**, **missing**, **dropped** (deliberately, with the reason). "Owner" = needs hardware,
 sudo, an account or a decision. Line numbers are those of the audited commit (4059de2); items finished on this branch
