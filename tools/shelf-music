@@ -16,6 +16,7 @@ Music has a Zen profile of its own; the normal Zen profiles are never read or ch
 from __future__ import annotations
 
 import argparse
+import base64
 import fcntl
 import hashlib
 import io
@@ -42,6 +43,8 @@ MAX_XPI = 40 * 1024 * 1024
 NET_TIMEOUT = 8          # seconds without an answer; Music opens without lyrics then
 START_TIMEOUT = 25
 QUIT_TIMEOUT = 15
+REACH_TIMEOUT = 6
+LINGER = 2               # how long after a click on a quitting Music its Zen may still be there
 STATE = "shelf-music.json"
 BEGIN = "// >>> shelf-music: managed block, rewritten at every start (put your own lines outside it)"
 END = "// <<< shelf-music"
@@ -233,24 +236,25 @@ def notify(title: str, text: str) -> None:
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
 
-RAISE_JS = """
+WINDOWS_JS = """
 for (const w of workspace.windowList()) {
     if (%s.includes(String(w.resourceClass)) && w.normalWindow) {
-        w.minimized = false;
-        workspace.activeWindow = w;
+        %s
     }
 }
 """
+RAISE = "w.minimized = false; workspace.activeWindow = w;"
+CLOSE = "w.closeWindow();"
 
 
-def raise_window() -> bool:
+def windows(action: str) -> bool:
     """Through a KWin script: a program that isn't in front may not raise another one's window by itself."""
     def kwin(path: str, method: str, *args: str) -> str:
         return subprocess.run(["gdbus", "call", "--session", "--dest", "org.kde.KWin", "--object-path", path, "--method",
                                method, *args], capture_output=True, text=True, timeout=5, check=True).stdout
-    name = f"shelf-music-raise-{os.getpid()}"
+    name = f"shelf-music-{os.getpid()}"
     with tempfile.NamedTemporaryFile("w", suffix=".js") as f:
-        f.write(RAISE_JS % json.dumps([FLATPAK_APP_ID, APP_ID]))
+        f.write(WINDOWS_JS % (json.dumps([FLATPAK_APP_ID, APP_ID]), action))
         f.flush()
         try:
             found = re.search(r"\d+", kwin("/Scripting", "org.kde.kwin.Scripting.loadScript", f.name, name))
@@ -260,7 +264,7 @@ def raise_window() -> bool:
             kwin("/Scripting", "org.kde.kwin.Scripting.unloadScript", name)
             return True
         except (OSError, subprocess.SubprocessError) as e:
-            log(f"KWin didn't raise the window: {e}")
+            log(f"KWin didn't answer: {e}")
             return False
 
 
@@ -275,8 +279,23 @@ def wait_for(test, seconds: float) -> bool:
     return False
 
 
+def reachable(profile: Path) -> bool:
+    """Whether a Zen on this profile listens on D-Bus for others started on it."""
+    name = "org.mozilla.zen." + re.sub(r"[+/=]", "_", base64.b64encode(str(profile).encode()).decode())
+    try:
+        out = subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path",
+                              "/org/freedesktop/DBus", "--method", "org.freedesktop.DBus.NameHasOwner", name],
+                             capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return "true" in out
+
+
 def send(zen: Zen, command: str) -> int:
     """To the running Music: a second Zen on the same profile hands its arguments to the first and ends."""
+    if not wait_for(lambda: reachable(zen.profile), REACH_TIMEOUT):   # Zen would show an alert of its own
+        log("the running Music doesn't answer")
+        return 1
     try:
         return subprocess.run(zen.command("--shelf-music", command), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL, timeout=START_TIMEOUT).returncode
@@ -288,6 +307,8 @@ def start(zen: Zen, command: str) -> int:
     src = source_dir()
     prepare(zen.profile, src)
     install_lyrics(zen.profile)
+    # Just quit: Zen gives up the profile before its name on D-Bus, and a new one that finds the name taken can't be reached
+    wait_for(lambda: not reachable(zen.profile), QUIT_TIMEOUT)
     env = {"SHELF_MUSIC_OPEN": command} if command != "show" else {}
     with open(zen.profile / "zen.log", "wb") as out:
         proc = subprocess.Popen(zen.command(env=env), env={**os.environ, **env, "MOZ_DESKTOP_FILE_NAME": APP_ID}, stdin=subprocess.DEVNULL, stdout=out,
@@ -316,19 +337,26 @@ def main(argv: list[str]) -> int:
     if command == "quit":
         if not running(zen.profile):
             return 0
-        send(zen, "quit")
+        if send(zen, "quit"):
+            windows(CLOSE)
         return 0 if wait_for(lambda: not running(zen.profile), QUIT_TIMEOUT) else 1
 
     zen.profile.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with open(zen.profile / ".shelf-music.lock", "w") as lock:   # two quick clicks: the second finds Music running
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        if not running(zen.profile):
-            return start(zen, command)
-    if command == "show":
-        return 0 if raise_window() else send(zen, "show")
+    for _ in range(3):
+        with open(zen.profile / ".shelf-music.lock", "w") as lock:   # two quick clicks: the second finds Music running
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if not running(zen.profile):
+                return start(zen, command)
+        if command != "show":
+            break
+        rc = 0 if windows(RAISE) else send(zen, "show")
+        if not wait_for(lambda: not running(zen.profile), LINGER):   # it was just quitting: open it anew
+            return rc
     rc = send(zen, command)
+    if rc:
+        notify("Music isn’t responding", "Quit Music and open it again.")
     if command == "home":
-        raise_window()
+        windows(RAISE)
     return rc
 
 

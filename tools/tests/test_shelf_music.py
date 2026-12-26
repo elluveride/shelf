@@ -51,6 +51,15 @@ while time.time() < end and not os.path.exists(profile + "/quit"): time.sleep(0.
 FAKE_GDBUS = r'''
 import json, os, sys
 with open(os.environ["FAKE_LOG"], "a") as f: f.write(json.dumps(["gdbus", *sys.argv[1:]]) + "\n")
+if "org.freedesktop.DBus.NameHasOwner" in sys.argv:   # the name is there while a fake Zen holds the lock
+    import base64, fcntl
+    if os.environ.get("FAKE_DEAF"): print("(false,)"); sys.exit()
+    profile = base64.b64decode(sys.argv[-1].split(".")[-1].replace("_", "=")).decode()
+    try:
+        with open(profile + "/.parentlock", "r+b") as f: fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        print("(false,)")
+    except FileNotFoundError: print("(false,)")
+    except OSError: print("(true,)")
 if "org.kde.kwin.Scripting.loadScript" in sys.argv:
     with open(os.environ["FAKE_LOG"] + ".js", "w") as f: f.write(open(sys.argv[-2]).read())
     if os.environ.get("FAKE_NO_KWIN"): sys.exit(1)
@@ -195,12 +204,40 @@ class Start(Case):
         self.assertEqual(self.run_main("--quit")[0], 0)   # nothing to quit: starts nothing
         self.assertEqual(len(self.starts()), n)
 
+    def test_a_zen_that_does_not_answer(self):
+        self.run_main()
+        os.environ["FAKE_DEAF"] = "1"
+        n = len(self.starts())
+        with mock.patch.object(self.m, "REACH_TIMEOUT", 0.2), mock.patch.object(self.m, "QUIT_TIMEOUT", 0.2):
+            self.assertEqual(self.run_main("--lyrics")[0], 1)
+            self.assertTrue(any("Music isn’t responding" in c for c in self.calls("gdbus")))
+            self.run_main("--quit")   # closes the window instead
+        self.assertIn("w.closeWindow()", Path(str(self.log) + ".js").read_text())
+        self.assertEqual(len(self.starts()), n)   # no second Zen, which would show an alert of its own
+
+    def test_a_start_right_after_quitting_waits_for_the_old_one(self):
+        answers = iter([True, True, False])
+        self.profile.mkdir(parents=True)
+        with mock.patch.object(self.m, "reachable", lambda p: next(answers)):
+            self.assertEqual(self.run_main()[0], 0)
+        self.assertRaises(StopIteration, next, answers)
+
+    def test_a_click_while_it_quits_opens_it_again(self):
+        self.run_main()
+        def quits(action):
+            self.stop_zen()
+            (self.profile / "quit").unlink()
+            return True
+        with mock.patch.object(self.m, "windows", quits):
+            self.assertEqual(self.run_main()[0], 0)
+        self.assertEqual(len(self.starts()), 2)
+        self.assertTrue(self.m.running(self.profile))
+
     def test_message_without_zen(self):
         os.environ["FAKE_ZEN"] = "0"
         rc, _ = self.run_main()
         self.assertEqual(rc, 1)
-        (note,) = self.calls("gdbus")
-        self.assertIn("org.freedesktop.Notifications.Notify", note)
+        (note,) = [c for c in self.calls("gdbus") if "org.freedesktop.Notifications.Notify" in c]
         self.assertIn("Music needs Zen Browser", note)
         self.assertEqual(self.starts(), [])
         self.assertFalse(self.profile.exists())
