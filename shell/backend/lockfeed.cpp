@@ -16,6 +16,8 @@
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QPainter>
+#include <QPainterPath>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSettings>
@@ -51,6 +53,14 @@ LockFeed::LockFeed(NotificationsModel *notes, NowPlaying *player, PrefsFn prefs,
             updateArt();
             m_write.start();
         });
+    if (m_player)
+        connect(m_player, &NowPlaying::positionChanged, this, [this] {
+            if (!m_locked)
+                return;
+            const qreal expected = m_position + (m_player->playing() ? (QDateTime::currentMSecsSinceEpoch() - m_positionAt) / 1000.0 : 0);
+            if (qAbs(m_player->position() - expected) > 1)   // the greeter counts on itself: only when it would be wrong
+                m_write.start();
+        });
     connect(&m_watch, &QFileSystemWatcher::directoryChanged, this, &LockFeed::readCommand);
     connect(&m_watch, &QFileSystemWatcher::fileChanged, this, &LockFeed::readCommand);
     removeFiles(true);   // a shell that died while the screen was locked
@@ -84,6 +94,8 @@ void LockFeed::setLocked(bool locked)
     if (locked == m_locked || m_dir.isEmpty())
         return;
     m_locked = locked;
+    if (m_player)
+        m_player->watchPosition(this, locked, false);
     m_arrived.clear();
     m_write.stop();
     if (!locked) {
@@ -134,10 +146,16 @@ QString LockFeed::plain(const QString &markup, int maxLength)
 QJsonObject LockFeed::feed() const
 {
     QJsonObject out;
-    if (m_player && m_player->available() && !m_player->title().isEmpty())
-        out[u"player"_s] = QJsonObject{{u"title"_s, plain(m_player->title(), 120)}, {u"artist"_s, plain(m_player->artist(), 120)},
-                                       {u"art"_s, m_artFile}, {u"playing"_s, m_player->playing()},
-                                       {u"next"_s, m_player->canNext()}, {u"previous"_s, m_player->canPrevious()}};
+    if (m_player && m_player->available() && !m_player->title().isEmpty()) {
+        m_position = m_player->position();
+        m_positionAt = QDateTime::currentMSecsSinceEpoch();
+        // titles are plain text already ("I <3 U" is no markup)
+        out[u"player"_s] = QJsonObject{{u"title"_s, NowPlaying::oneLine(m_player->title(), 120)}, {u"artist"_s, NowPlaying::oneLine(m_player->artist(), 120)},
+                                       {u"art"_s, m_artFile}, {u"playing"_s, m_player->playing()}, {u"toggle"_s, m_player->canPlayPause()},
+                                       {u"next"_s, m_player->canNext()}, {u"previous"_s, m_player->canPrevious()},
+                                       {u"length"_s, m_player->length()}, {u"position"_s, m_position}, {u"at"_s, m_positionAt},
+                                       {u"seek"_s, m_player->canSeek()}};
+    }
     QJsonArray notes;
     const QVariantMap prefs = m_prefs ? m_prefs() : QVariantMap();
     if (m_notes && prefs.value(u"show"_s, true).toBool()) {
@@ -209,6 +227,12 @@ void LockFeed::readCommand()
         m_player->next();
     else if (what == u"previous")
         m_player->previous();
+    else if (what.startsWith(u"seek:")) {
+        bool ok = false;
+        const double to = what.mid(5).toDouble(&ok);
+        if (ok && qIsFinite(to))
+            m_player->seek(to);
+    }
 }
 
 void LockFeed::updateArt()
@@ -222,7 +246,7 @@ void LockFeed::updateArt()
         QImageReader r(url.toLocalFile());
         r.setAutoTransform(true);
         if (const QSize full = r.size(); full.isValid())
-            r.setScaledSize(full.scaled(kPicture, kPicture, Qt::KeepAspectRatio));
+            r.setScaledSize(full.scaled(kPicture, kPicture, Qt::KeepAspectRatioByExpanding));
         saveArt(r.read(), url);
     } else if (url.scheme() == u"https" || url.scheme() == u"http") {   // Spotify: the widget loads the same address
         if (!m_net)
@@ -246,7 +270,21 @@ void LockFeed::updateArt()
 
 void LockFeed::saveArt(const QImage &img, const QUrl &source)
 {
+    if (img.isNull())
+        return;
+    // square with round corners (48 pt with r8 there): the greeter only draws plain images
+    const int side = qMin(qMin(img.width(), img.height()), kPicture);
+    const QImage fit = img.scaled(side, side, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+    QImage round(side, side, QImage::Format_ARGB32_Premultiplied);
+    round.fill(Qt::transparent);
+    QPainter p(&round);
+    p.setRenderHint(QPainter::Antialiasing);
+    QPainterPath path;
+    path.addRoundedRect(QRectF(0, 0, side, side), side / 6.0, side / 6.0);
+    p.setClipPath(path);
+    p.drawImage((side - fit.width()) / 2, (side - fit.height()) / 2, fit);
+    p.end();
     // a new name per picture: the greeter's Image would keep showing a file that changed under the same name
     const QString hash = QString::fromLatin1(QCryptographicHash::hash(source.toEncoded(), QCryptographicHash::Sha1).toHex().left(16));
-    m_artFile = savePicture(img, u"art-"_s + hash);
+    m_artFile = savePicture(round, u"art-"_s + hash);
 }

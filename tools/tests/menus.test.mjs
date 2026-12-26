@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const read = (f) => readFileSync(new URL("../../shell/" + f, import.meta.url), "utf8");
-const M = new Function(read("menubar/Menus.js").replace(".pragma library", "") + "; return { services, appMenu, own, items, titlesFor }")();
+const M = new Function(read("menubar/Menus.js").replace(".pragma library", "") + "; return { services, appMenu, own, items, titlesFor, musicDock }")();
 
 const none = [{ text: "No Services Apply", disabled: true }];
 for (const s of ["", "  \n", undefined, null]) assert.deepEqual(M.services(s), none);
@@ -49,4 +49,23 @@ for (const [app, menus] of Object.entries(M.own)) {
     }
     assert.ok(!M.appMenu(app).some((i) => i.text === "Settings\u2026"), app);
 }
+// Music: YouTube Music in Zen, known by its app id and not by its name
+assert.deepEqual(M.titlesFor("Music", "music"), ["Controls", "Window"]);
+assert.deepEqual(M.titlesFor("Music", ""), ["File", "Edit", "View", "Window", "Help"]);
+const wired = (i) => popup.includes(`"${i.action}"`) || popup.includes(`startsWith("${i.action.split(":")[0]}:")`);
+const app = M.items("app", "Music", "", null, "music").filter((i) => !i.separator);
+assert.deepEqual(app.map((i) => i.text), ["About Music", "Lyrics and Themes\u2026", "Services", "Hide Music", "Hide Others", "Show All", "Quit Music"]);
+const playing = { available: true, title: "Song", artist: "Ann", album: "LP", playing: true, canPlayPause: true, canNext: true, canPrevious: false };
+const controls = (m) => M.items("Controls", "Music", "", null, "music", m).filter((i) => !i.separator).map((i) => [i.text, !i.disabled]);
+assert.deepEqual(controls(playing), [["Pause", true], ["Next", true], ["Previous", false]]);
+assert.deepEqual(controls({ ...playing, playing: false }), [["Play", true], ["Next", true], ["Previous", false]]);
+for (const none of [undefined, { available: false }]) assert.ok(controls(none).every(([, on]) => !on));
+for (const i of app.concat(M.items("Controls", "Music", "", null, "music", playing), M.items("Window", "Music", "", null, "music")))
+    assert.ok(i.separator || i.submenu || wired(i), i.text);
+const dock = M.musicDock(playing).filter((i) => !i.separator);
+assert.deepEqual(dock.map((i) => i.text), ["Now Playing", "Song", "Ann \u2014 LP", "Pause", "Next", "Previous"]);
+assert.ok(dock.slice(0, 3).every((i) => i.disabled));
+assert.deepEqual(M.musicDock({ available: false }), []);
+const long = M.musicDock({ ...playing, title: "\u{1F600}".repeat(200) })[1].text;
+assert.ok(long.isWellFormed() && Array.from(long).length === 48);
 console.log("menus ok");

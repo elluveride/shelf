@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Window
 import ShelfKit
 import ShelfShell
+import "../menubar/Menus.js" as Menus
 
 // Dock (IDEA.md 5.2). Golden Gate: a very clear glass shelf (ref 03; Low End Mac: "way more transparent vs
 // Tahoe"): pinned apps | recent apps | separator | minimized windows, Downloads stack, Trash; running dots, name
@@ -303,6 +304,7 @@ Window {
             showMenu([{ text: item.window.title || a.name, action: "activate-window:" + item.window.uuid }], item)
             return
         }
+        if (a.appId === Menus.musicApp) items.push(...Menus.musicDock(Media.music))
         if (run && run.wlId) {
             for (const w of WindowTracker.windowsOf(run.wlId))
                 items.push({ text: w.title || a.name, action: "activate-window:" + w.uuid, checked: false })

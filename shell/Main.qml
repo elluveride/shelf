@@ -299,6 +299,14 @@ QtObject {
     property Connections keys: Connections {
         target: ShellState
         function onMediaKey(key) {
+            if (key.startsWith("media-")) {   // to the player that is shown
+                if (key === "media-playpause") Media.playPause()
+                else if (key === "media-next") Media.next()
+                else if (key === "media-previous") Media.previous()
+                else if (key === "media-stop") Media.stop()
+                else if (key === "media-pause") Media.pause()
+                return
+            }
             const step = 1 / Tokens.hudSteps
             if (key === "volume-up") return SystemStatus.stepVolume(step)   // the HUD follows in onVolumeStepped
             if (key === "volume-down") return SystemStatus.stepVolume(-step)
@@ -309,6 +317,19 @@ QtObject {
         }
         function onControlCenterOpenChanged() { SystemStatus.setWatched(ShellState.controlCenterOpen) }
         function onSpotlightOpenChanged() { if (ShellState.spotlightOpen) SystemStatus.refresh() }   // its actions show Mute/Wi-Fi/Bluetooth as on or off
+    }
+    // Now Playing's artwork or title was clicked: the player's window comes forward; without a player, Music opens
+    property Connections openPlayer: Connections {
+        target: Media
+        function onOpenRequested(appIds) {
+            for (const id of appIds) {
+                if (id === "") continue
+                const win = WindowTracker.runningAppIds.find((r) => r === id || AppsModel.forAppId(r).appId === id)
+                if (win !== undefined && WindowTracker.activateApp(win)) return
+            }
+            if (appIds.includes("org.shelf.music")) AppsModel.launch("org.shelf.music")   // closed, or its window is
+            else Media.raise()
+        }
     }
     property Connections volumeKeys: Connections {
         target: SystemStatus

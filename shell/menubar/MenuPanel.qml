@@ -151,6 +151,7 @@ Item {
                 }
                 Text {
                     id: label
+                    textFormat: Text.PlainText   // window and song titles
                     visible: !row.modelData.separator && !row.isSearch
                     x: row.tx
                     anchors.verticalCenter: parent.verticalCenter

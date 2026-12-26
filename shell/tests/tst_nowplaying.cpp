@@ -5,10 +5,14 @@
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QProcess>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
+
+#include <csignal>
 
 using namespace Qt::StringLiterals;
 
@@ -17,12 +21,39 @@ class TestNowPlaying : public QObject
     Q_OBJECT
 
     QList<QProcess *> m_procs;
+    QTemporaryDir m_run;
+
+    static void tell(QProcess *p, const QByteArray &line)
+    {
+        p->write(line + '\n');
+        p->waitForBytesWritten(1000);
+    }
+    QProcess *music(const QStringList &more = {})   // Zen with the Music app's profile
+    {
+        return startPlayer(QStringList{u"--name"_s, u"firefox.instance_1_12"_s, u"--identity"_s, u"Mozilla zen"_s, u"--desktop"_s, u"zen"_s,
+                                       u"--zen-trackid"_s, u"--profile"_s, u"/home/x/.var/app/app.zen_browser.zen/shelf-music"_s} + more);
+    }
+    QProcess *browser(const QStringList &more = {})
+    {
+        return startPlayer(QStringList{u"--name"_s, u"firefox.instance_1_15"_s, u"--identity"_s, u"Mozilla zen"_s, u"--desktop"_s, u"zen"_s,
+                                       u"--zen-trackid"_s, u"--profile"_s, u"/home/x/.var/app/app.zen_browser.zen/.zen/ab12.Default"_s} + more);
+    }
+    static void write(const QString &file, const QByteArray &data)
+    {
+        QFile f(file);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(data);
+    }
+    static QByteArray read(const QUrl &url)
+    {
+        QFile f(url.toLocalFile());
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    }
 
     QProcess *startPlayer(const QStringList &args)
     {
         auto *p = new QProcess(this);
         p->setProcessChannelMode(QProcess::SeparateChannels);
-        p->setStandardInputFile(QProcess::nullDevice());
         p->start(u"python3"_s, QStringList{QStringLiteral(SHELF_FAKE_MPRIS)} + args);
         m_procs << p;
         if (!p->waitForStarted(5000))
@@ -65,6 +96,7 @@ private Q_SLOTS:
         if (QProcess::execute(u"python3"_s, {u"-c"_s, u"from gi.repository import Gio"_s}) != 0)
             QSKIP("python3-gobject (gi) not installed: no fake MPRIS player");
         QVERIFY(QDBusConnection::sessionBus().isConnected());
+        qputenv("XDG_RUNTIME_DIR", m_run.path().toUtf8());   // artwork copies: never beside the running shell's
     }
     void cleanup()
     {
@@ -151,6 +183,270 @@ private Q_SLOTS:
         one->kill();
         one->waitForFinished(2000);
         QVERIFY(waitFor([&] { return !np.available(); }));
+    }
+
+    // ---- Music and the ordinary browser
+
+    void musicIsKnownByItsProfile()
+    {
+        // as seen on the bus with Zen 1.28 in Flatpak
+        QVERIFY(NowPlaying::isMusicRemote(u"org.mozilla.zen.L2hvbWUvZWx1Ly52YXIvYXBwL2FwcC56ZW5fYnJvd3Nlci56ZW4vc2hlbGYtbXVzaWM_"_s));
+        QVERIFY(!NowPlaying::isMusicRemote(u"org.mozilla.zen.L2hvbWUvZWx1Ly52YXIvYXBwL2FwcC56ZW5fYnJvd3Nlci56ZW4vc2hlbGYtbXVzaWMtc2hlbGx0ZXN0LWJyb3dzZXI_"_s));
+        QVERIFY(!NowPlaying::isMusicRemote(u"org.mozilla.zen"_s));
+        QVERIFY(!NowPlaying::isMusicRemote(u"org.mpris.MediaPlayer2.x"_s));
+        QVERIFY(NowPlaying::isMusicProfile(u"/a/shelf-music/"_s));
+        QVERIFY(!NowPlaying::isMusicProfile(u"/a/not-shelf-music"_s));
+    }
+
+    void musicIsKnownByItsSandbox()
+    {
+        QTemporaryDir proc;
+        const QString scope = u"/user.slice/app.slice/app-flatpak-app.zen_browser.zen-4173201039.scope"_s;
+        const auto process = [&](const QString &pid, const QByteArray &cmdline, const QString &cgroup) {
+            QDir().mkpath(proc.path() + u'/' + pid);
+            write(proc.path() + u'/' + pid + u"/cmdline"_s, cmdline);
+            write(proc.path() + u'/' + pid + u"/cgroup"_s, u"0::%1\n"_s.arg(cgroup).toUtf8());
+        };
+        process(u"50"_s, QByteArray("xdg-dbus-proxy\0--args=74\0", 27), scope);
+        process(u"51"_s, QByteArray("/app/zen/zen\0--profile\0/h/shelf-music\0--no-remote\0", 53), scope);
+        process(u"60"_s, QByteArray("spotify\0", 8), u"/user.slice/session.slice/x.service"_s);
+        QDir().mkpath(proc.path() + scope);
+        write(proc.path() + scope + u"/cgroup.procs"_s, "50\n51\n");
+        QCOMPARE(NowPlaying::originOf(50, proc.path()).flatpak, u"app.zen_browser.zen"_s);
+        QVERIFY(NowPlaying::originOf(50, proc.path()).music);
+        write(proc.path() + scope + u"/cgroup.procs"_s, "50\n");
+        QVERIFY(!NowPlaying::originOf(50, proc.path()).music);
+        QVERIFY(NowPlaying::originOf(60, proc.path()).flatpak.isEmpty());
+        QVERIFY(!NowPlaying::originOf(999, proc.path()).music);
+    }
+
+    void musicBesideTheBrowser()
+    {
+        NowPlaying np(QDBusConnection::sessionBus(), nullptr);
+        QProcess *web = browser({u"--status"_s, u"Playing"_s, u"--track"_s, u"Video|Channel|"_s});
+        QVERIFY(web);
+        QVERIFY(waitFor([&] { return np.title() == u"Video"; }));
+        QCOMPARE(np.identity(), u"Zen"_s);
+        QVERIFY(!np.isMusic());
+        QVERIFY(!np.music()[u"available"_s].toBool());
+
+        // Music has a song ready, the video goes on
+        QProcess *app = music({u"--status"_s, u"Paused"_s, u"--track"_s, u"Song|Ann|LP"_s, u"--track"_s, u"Song 2|Ann|LP"_s});
+        QVERIFY(app);
+        QVERIFY(waitFor([&] { return np.music()[u"title"_s].toString() == u"Song"; }));
+        QCOMPARE(np.title(), u"Video"_s);
+
+        // started in Music: that is what he chose last
+        np.musicCommand(u"playpause"_s);
+        QVERIFY(waitFor([&] { return np.isMusic() && np.playing(); }));
+        QCOMPARE(np.identity(), u"Music"_s);
+        QCOMPARE(np.appId(), u"org.shelf.music"_s);
+
+        // the video is started again: it wins, and Music's next song doesn't take the place back
+        tell(web, "status Paused");
+        QTest::qWait(200);
+        tell(web, "status Playing");
+        QVERIFY(waitFor([&] { return np.title() == u"Video"; }));
+        tell(app, "track 1");
+        QVERIFY(waitFor([&] { return np.music()[u"title"_s].toString() == u"Song 2"; }));
+        QCOMPARE(np.title(), u"Video"_s);
+        tell(app, "status Paused");
+        QTest::qWait(100);
+        tell(app, "track 0");
+        QTest::qWait(100);
+        tell(app, "status Playing");   // a short pause between two songs
+        QTest::qWait(300);
+        QCOMPARE(np.title(), u"Video"_s);
+
+        // Music's own controls stay Music's
+        np.musicCommand(u"next"_s);
+        QVERIFY(drain(app, "CALL Next").contains("CALL Next"));
+        QVERIFY(!drain(web, "CALL").contains("CALL Next"));
+
+        tell(web, "status Paused");
+        QVERIFY(waitFor([&] { return np.isMusic(); }));
+    }
+
+    void pausedTabGivesWayToMusic()
+    {
+        NowPlaying np(QDBusConnection::sessionBus(), nullptr);
+        np.setTimes(700);
+        QVERIFY(music({u"--status"_s, u"Paused"_s, u"--track"_s, u"Song|Ann|LP"_s}));
+        QVERIFY(waitFor([&] { return np.title() == u"Song"; }));
+        QProcess *web = browser({u"--status"_s, u"Paused"_s, u"--track"_s, u"Video|Channel|"_s});
+        QVERIFY(waitFor([&] { return np.playerCount() == 2; }));
+        QTest::qWait(300);
+        QVERIFY(np.isMusic());   // a paused tab never pushes Music away
+        tell(web, "status Playing");
+        QVERIFY(waitFor([&] { return np.title() == u"Video"; }));
+        np.playPause();          // paused from the widget: it stays there to be resumed, for a while
+        QVERIFY(waitFor([&] { return !np.playing(); }));
+        QCOMPARE(np.title(), u"Video"_s);
+        QVERIFY(waitFor([&] { return np.isMusic(); }, 2000));
+    }
+
+    void openAsksForTheRightApp()
+    {
+        NowPlaying np(QDBusConnection::sessionBus(), nullptr);
+        QSignalSpy asked(&np, &NowPlaying::openRequested);
+        np.open();
+        QCOMPARE(asked.takeFirst()[0].toStringList(), QStringList{u"org.shelf.music"_s});
+        QProcess *web = browser();
+        QVERIFY(waitFor([&] { return np.desktopEntry() == u"zen"; }));
+        np.open();
+        QVERIFY(asked.takeFirst()[0].toStringList().contains(u"zen"_s));
+        QVERIFY(music());
+        QVERIFY(waitFor([&] { return np.isMusic(); }));
+        np.open();
+        QCOMPARE(asked.takeFirst()[0].toStringList()[0], u"org.shelf.music"_s);
+        QVERIFY(web);
+    }
+
+    // ---- artwork
+
+    void artworkIsCopiedAndFollowsTheTrack()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.path() + u"/2_0.png"_s;   // every sandbox writes this name
+        write(file, "first picture");
+        NowPlaying np(QDBusConnection::sessionBus(), nullptr);
+        QProcess *app = music({u"--track"_s, u"A|x|"_s, u"--track"_s, u"B|x|"_s, u"--track"_s, u"C|x|"_s, u"--track"_s, u"D|x|"_s,
+                               u"--art"_s, file, u"--art"_s, file, u"--art"_s, u""_s, u"--art"_s, dir.path() + u"/late.png"_s});
+        QVERIFY(app);
+        QVERIFY(waitFor([&] { return read(np.artUrl()) == "first picture"; }));
+        const QUrl first = np.artUrl();
+        QVERIFY(first.toLocalFile().startsWith(m_run.path()));
+        // the same name, another picture: a new address, or QML's image cache would keep the old one
+        QTest::qWait(20);
+        write(file, "second picture");
+        tell(app, "track 1");
+        QVERIFY(waitFor([&] { return read(np.artUrl()) == "second picture"; }));
+        QVERIFY(np.artUrl() != first);
+        // deleted by another sandbox: the copy stays
+        QFile::remove(file);
+        QTest::qWait(300);
+        QCOMPARE(read(np.artUrl()), QByteArray("second picture"));
+        // no picture: gone after a moment
+        tell(app, "track 2");
+        QVERIFY(waitFor([&] { return np.title() == u"C"; }));
+        QVERIFY(waitFor([&] { return np.artUrl().isEmpty(); }, 2000));
+        // the picture comes after the song
+        tell(app, "track 3");
+        QVERIFY(waitFor([&] { return np.title() == u"D"; }));
+        write(dir.path() + u"/late.png"_s, "late");
+        QVERIFY(waitFor([&] { return read(np.artUrl()) == "late"; }, 3000));
+        QVERIFY(QDir(m_run.path() + u"/shelf-nowplaying"_s).entryList(QDir::Files).size() <= 9);
+    }
+
+    // ---- position
+
+    void positionOnlyWhileWatched()
+    {
+        NowPlaying np(QDBusConnection::sessionBus(), nullptr);
+        QProcess *app = music({u"--track"_s, u"A|x|"_s, u"--track"_s, u"B|x|"_s});
+        QVERIFY(app);
+        QVERIFY(waitFor([&] { return np.playing() && np.length() == 200; }));
+        QSignalSpy ticks(&np, &NowPlaying::positionChanged);
+        QTest::qWait(1500);
+        QCOMPARE(ticks.size(), 0);   // nobody looks: nothing wakes up
+        QObject panel;
+        np.watchPosition(&panel, true);
+        QVERIFY(waitFor([&] { return ticks.size() >= 2; }));
+        QVERIFY(np.position() > 1);
+        np.seek(100);
+        QVERIFY(drain(app, "CALL SetPosition").contains("CALL SetPosition /org/mpris/MediaPlayer2/firefox 100000000"));
+        QVERIFY(qAbs(np.position() - 100) < 1.5);
+        np.seek(9999);               // never past the end
+        QVERIFY(drain(app, "CALL SetPosition").contains(" 200000000"));
+        np.next();                   // Zen gives every song the same track id
+        QVERIFY(waitFor([&] { return np.title() == u"B"; }));
+        QVERIFY(np.position() < 2);
+        np.playPause();
+        QVERIFY(waitFor([&] { return !np.playing(); }));
+        QTest::qWait(1000);          // the check 0.8 s after the change
+        const qreal at = np.position();
+        ticks.clear();
+        QTest::qWait(1500);
+        QCOMPARE(ticks.size(), 0);
+        QCOMPARE(np.position(), at);
+        np.watchPosition(&panel, false);
+        np.playPause();
+        QVERIFY(waitFor([&] { return np.playing(); }));
+        QTest::qWait(200);
+        ticks.clear();
+        QTest::qWait(1300);
+        QCOMPARE(ticks.size(), 0);
+    }
+
+    void liveStream()
+    {
+        NowPlaying np(QDBusConnection::sessionBus(), nullptr);
+        QProcess *app = music({u"--live"_s, u"--track"_s, u"Radio|Live|"_s});
+        QVERIFY(waitFor([&] { return np.title() == u"Radio"; }));
+        QCOMPARE(np.length(), 0);
+        QVERIFY(!np.canSeek());
+        np.seek(10);
+        QVERIFY(!drain(app, "CALL").contains("CALL"));
+    }
+
+    // ---- what players say and do
+
+    void advertisementsDimTheControls()
+    {
+        NowPlaying np(QDBusConnection::sessionBus(), nullptr);
+        QProcess *app = music();
+        QVERIFY(waitFor([&] { return np.canNext(); }));
+        tell(app, "prop CanGoNext false");
+        QVERIFY(waitFor([&] { return !np.canNext() && !np.music()[u"canNext"_s].toBool(); }));
+        tell(app, "prop CanPause false");
+        QVERIFY(waitFor([&] { return !np.canPlayPause(); }));
+        tell(app, "prop CanGoNext true");
+        QVERIFY(waitFor([&] { return np.canNext(); }));
+    }
+
+    void titles()
+    {
+        QCOMPARE(NowPlaying::oneLine(u"I <3 U <b>&amp;</b>"_s), u"I <3 U <b>&amp;</b>"_s);   // text, not markup
+        QCOMPARE(NowPlaying::oneLine(u" a\n\tb\u0007 c "_s), u"a b c"_s);
+        QCOMPARE(NowPlaying::oneLine(u"\u202eabc\u2066d"_s), u"abcd"_s);
+        QCOMPARE(NowPlaying::oneLine(u"\u05e9\u05d9\u05e8"_s), u"\u05e9\u05d9\u05e8"_s);
+        QCOMPARE(NowPlaying::oneLine(QString(5000, u'x')).size(), 300);
+        QVERIFY(QString(NowPlaying::oneLine(u"\U0001F600"_s.repeated(400))).isValidUtf16());
+    }
+
+    void hangsAndDies()
+    {
+        NowPlaying np(QDBusConnection::sessionBus(), nullptr);
+        QProcess *other = startPlayer({u"--name"_s, u"other"_s, u"--status"_s, u"Paused"_s, u"--track"_s, u"Other|o|"_s});
+        QVERIFY(waitFor([&] { return np.title() == u"Other"; }));
+        QProcess *app = music({u"--track"_s, u"Song|a|"_s});
+        QVERIFY(waitFor([&] { return np.isMusic() && np.playing(); }));
+        ::kill(pid_t(app->processId()), SIGSTOP);
+        np.playPause();
+        QVERIFY(np.isMusic());                 // asked, nothing blocks
+        QVERIFY(waitFor([&] { return np.title() == u"Other"; }, 4000));   // no answer: the next one
+        ::kill(pid_t(app->processId()), SIGCONT);
+        tell(app, "status Playing");
+        QVERIFY(waitFor([&] { return np.isMusic(); }, 8000));
+        app->kill();
+        QVERIFY(waitFor([&] { return np.title() == u"Other"; }));
+        QVERIFY(!np.music()[u"available"_s].toBool());
+        QVERIFY(other);
+    }
+
+    void stopIsLast()
+    {
+        QHash<QString, NowPlaying::Player> ps;
+        ps[u"web"_s].status = u"Paused"_s;   ps[u"web"_s].browser = true; ps[u"web"_s].activeStamp = 9;
+        ps[u"music"_s].status = u"Paused"_s; ps[u"music"_s].music = true; ps[u"music"_s].browser = true; ps[u"music"_s].activeStamp = 1;
+        QCOMPARE(NowPlaying::pick(ps), u"music"_s);
+        ps[u"web"_s].held = true;
+        QCOMPARE(NowPlaying::pick(ps), u"web"_s);
+        ps[u"web"_s].hung = true;
+        QCOMPARE(NowPlaying::pick(ps), u"music"_s);
+        ps[u"web"_s].hung = ps[u"web"_s].held = false;
+        ps[u"music"_s].status = u"Stopped"_s;
+        QCOMPARE(NowPlaying::pick(ps), u"web"_s);
     }
 };
 

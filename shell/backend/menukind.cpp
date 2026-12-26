@@ -9,6 +9,8 @@
 QString MenuKind::classify(const QString &appId, const QByteArray &cmdline)
 {
     const QString id = appId.toLower();
+    if (id == u"org.shelf.music")
+        return QStringLiteral("music");
     const auto has = [&id](std::initializer_list<const char16_t *> names) {
         return std::any_of(names.begin(), names.end(), [&id](const char16_t *n) { return id.contains(QStringView(n)); });
     };

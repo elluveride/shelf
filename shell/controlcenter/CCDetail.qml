@@ -13,6 +13,7 @@ Item {
     property color ink: Tokens.ccLabel
     property color ink2: Tokens.ccLabelSecondary
     signal back()
+    readonly property bool player: kind === "nowplaying"
     readonly property bool isTile: true
     width: Tokens.controlCenterColumns * (Tokens.controlCenterCell + Tokens.controlCenterGap) - Tokens.controlCenterGap
     height: col.implicitHeight + 2 * Tokens.ccDetailPadding
@@ -111,7 +112,14 @@ Item {
         x: Tokens.ccDetailPadding; y: Tokens.ccDetailPadding
         width: parent.width - 2 * Tokens.ccDetailPadding
 
+        Loader {   // the player instead of a list
+            width: parent.width
+            active: d.player
+            visible: active
+            sourceComponent: NowPlayingDetail { ink: d.ink; ink2: d.ink2 }
+        }
         Item {   // header: title + switch
+            visible: !d.player
             width: parent.width
             height: Tokens.ccDetailHeaderHeight
             Text {
@@ -223,10 +231,11 @@ Item {
             }
         }
 
-        Rectangle { width: parent.width; height: Tokens.ccDetailSeparator; color: Tokens.ccRim }
+        Rectangle { width: parent.width; height: Tokens.ccDetailSeparator; color: Tokens.ccRim; visible: !d.player }
         Item {   // "<Module> Settings…"
             width: parent.width
             height: Tokens.ccDetailFooterHeight
+            visible: !d.player
             Rectangle { anchors.fill: parent; radius: Tokens.ccDetailRowRadius; color: Tokens.ccTrackEmpty; visible: footHover.hovered }
             Text {
                 anchors { left: parent.left; leftMargin: 4; verticalCenter: parent.verticalCenter }

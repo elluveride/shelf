@@ -6,6 +6,7 @@ import ShelfShell
 // bus): album art, title, artist and the player's name, with previous / play-pause / next buttons (macOS widgets are
 // interactive). small = art + play/pause on top, title and artist below; medium = big art on the left, text and
 // the three buttons on the right. Nothing playing: a music-note placeholder and "Not Playing".
+// A click beside the buttons opens the player's app, or Music when nothing plays (Desktop.qml, NotificationCenter.qml).
 // Buttons are MouseAreas so a press never reaches the desktop's drag / click handlers behind the card.
 Item {
     id: np
@@ -18,30 +19,24 @@ Item {
     readonly property real art: size === "medium" ? Tokens.widgetsNowPlayingArtMedium : Tokens.widgetsNowPlayingArtSmall
 
     // (inline components don't see this file's ids: they get what they need as properties)
-    component Art: Rectangle {
-        id: artTile
+    component Line: Text {   // titles come from web pages: never markup, always from the left
+        width: parent.width; elide: Text.ElideRight
+        horizontalAlignment: Text.AlignLeft; textFormat: Text.PlainText
+        visible: text !== ""
+    }
+    component AppLine: Row {   // which app it is
+        id: appLine
         property QtObject look
-        property url source
-        radius: Tokens.widgetsNowPlayingArtRadius
-        color: look.dimmed ? Tokens.widgetDimRingTrack : Tokens.widgetNowPlayingArtEmpty
-        clip: true
-        SFSymbol {
-            anchors.centerIn: parent
-            visible: cover.status !== Image.Ready
-            name: "music.note"
-            pointSize: Math.round(parent.width * 0.38)
-            color: artTile.look.inkSecondary
+        property font font
+        spacing: Tokens.widgetsWeatherHourGap / 2
+        AppIcon {
+            visible: Media.appId !== ""
+            anchors.verticalCenter: parent.verticalCenter
+            name: visible ? AppsModel.forAppId(Media.appId).icon || Media.appId : ""
+            size: Tokens.widgetsNowPlayingAppIcon
         }
-        Image {
-            id: cover
-            anchors.fill: parent
-            visible: status === Image.Ready
-            source: artTile.source
-            sourceSize: Qt.size(width * 2, height * 2)
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            opacity: artTile.look.dimmed ? 0.6 : 1
-        }
+        Line { width: Math.min(implicitWidth, appLine.parent.width - Tokens.widgetsNowPlayingAppIcon - appLine.spacing)
+               text: Media.identity; font: appLine.font; color: appLine.look.inkSecondary }
     }
     component Button: Item {
         id: b
@@ -62,9 +57,8 @@ Item {
         MouseArea {
             id: ma
             anchors.fill: parent
-            hoverEnabled: true
-            enabled: b.enabledHere
-            onClicked: b.activated()
+            hoverEnabled: b.enabledHere
+            onClicked: if (b.enabledHere) b.activated()   // a dimmed one takes the click too: the card behind opens the app
         }
     }
 
@@ -72,23 +66,22 @@ Item {
     Item {
         visible: np.size === "small"
         anchors.fill: parent
-        Art { id: smallArt; look: np.look; source: np.has ? Media.artUrl : ""; width: np.art; height: np.art }
+        AlbumArt { id: smallArt; has: np.has; width: np.art; height: np.art; radius: Tokens.widgetsNowPlayingArtRadius
+                   color: np.look.dimmed ? Tokens.widgetDimRingTrack : Tokens.widgetNowPlayingArtEmpty; ink: np.look.inkSecondary; dim: np.look.dimmed ? 0.6 : 1 }
         Button {
             look: np.look
             anchors { right: parent.right; top: parent.top }
             disc: true
             glyph: Media.playing && np.has ? "pause.fill" : "play.fill"
             glyphSize: Tokens.widgetsNowPlayingGlyph
-            enabledHere: np.has
+            enabledHere: np.has && Media.canPlayPause
             onActivated: Media.playPause()
         }
         Column {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            Text { width: parent.width; elide: Text.ElideRight; text: np.titleText; font: Tokens.headlineStyleFont; color: np.look.ink }
-            Text { width: parent.width; elide: Text.ElideRight; visible: text !== ""; text: np.artistText
-                   font: Tokens.subheadlineStyleFont; color: np.look.inkSecondary }
-            Text { width: parent.width; elide: Text.ElideRight; visible: np.has && text !== ""; text: Media.identity
-                   font: Tokens.caption2StyleFont; color: np.look.inkSecondary }
+            Line { text: np.titleText; font: Tokens.headlineStyleFont; color: np.look.ink }
+            Line { text: np.artistText; font: Tokens.subheadlineStyleFont; color: np.look.inkSecondary }
+            AppLine { visible: np.has; look: np.look; font: Tokens.caption2StyleFont }
         }
     }
 
@@ -96,16 +89,14 @@ Item {
     Item {
         visible: np.size === "medium"
         anchors.fill: parent
-        Art { id: bigArt; look: np.look; source: np.has ? Media.artUrl : ""; width: np.art; height: np.art; anchors.verticalCenter: parent.verticalCenter }
+        AlbumArt { id: bigArt; has: np.has; width: np.art; height: np.art; anchors.verticalCenter: parent.verticalCenter; radius: Tokens.widgetsNowPlayingArtRadius
+                   color: np.look.dimmed ? Tokens.widgetDimRingTrack : Tokens.widgetNowPlayingArtEmpty; ink: np.look.inkSecondary; dim: np.look.dimmed ? 0.6 : 1 }
         Column {
             anchors { left: bigArt.right; leftMargin: Tokens.widgetsPadding; right: parent.right; top: parent.top }
             spacing: Tokens.widgetsWeatherLineGap
-            Text { width: parent.width; elide: Text.ElideRight; visible: text !== ""; text: np.has ? Media.identity : ""
-                   font: Tokens.caption1StyleEmphasizedFont; color: np.look.inkSecondary }
-            Text { width: parent.width; elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.Wrap; text: np.titleText
-                   font: Tokens.headlineStyleFont; color: np.look.ink }
-            Text { width: parent.width; elide: Text.ElideRight; visible: text !== ""; text: np.artistText
-                   font: Tokens.subheadlineStyleFont; color: np.look.inkSecondary }
+            AppLine { visible: np.has; look: np.look; font: Tokens.caption1StyleEmphasizedFont }
+            Line { maximumLineCount: 2; wrapMode: Text.Wrap; text: np.titleText; font: Tokens.headlineStyleFont; color: np.look.ink }
+            Line { text: np.artistText; font: Tokens.subheadlineStyleFont; color: np.look.inkSecondary }
         }
         Row {
             anchors { left: bigArt.right; leftMargin: Tokens.widgetsPadding - (Tokens.widgetsNowPlayingButton - Tokens.widgetsNowPlayingGlyph) / 2
@@ -117,7 +108,7 @@ Item {
                 glyph: Media.playing && np.has ? "pause.fill" : "play.fill"
                 glyphSize: Tokens.widgetsNowPlayingPlayGlyph
                 disc: true
-                enabledHere: np.has
+                enabledHere: np.has && Media.canPlayPause
                 onActivated: Media.playPause()
             }
             Button { look: np.look; glyph: "forward.fill"; enabledHere: np.has && Media.canNext; onActivated: Media.next() }

@@ -109,7 +109,7 @@ Window {
             return top && String(top.text).replace(/&/g, "") === "Edit" ? its.concat(Menus.jarvisEditItems) : its
         }
         return Menus.items(m, ShellState.activeApp, ShellState.userName, m === "apple" ? recentNow() : null,
-                           WindowTracker.activeMenuKind)
+                           WindowTracker.activeMenuKind, Media.music)
     }
     // Apple menu > Recent Items, read when the menu opens (Settings > Menu Bar sets how many of each)
     function recentNow() {
@@ -193,6 +193,8 @@ Window {
         }
         else if (it.action.startsWith("widget-remove:")) WidgetsModel.requestRemove(parseInt(arg))
         else if (it.action.startsWith("widgets-edit:")) WidgetsModel.openEditor(arg)
+        else if (it.action.startsWith("music:")) Media.musicCommand(arg)
+        else if (it.action === "music-lyrics") AppsModel.launch("org.shelf.music", ["--lyrics"])
         else if (it.action.startsWith("launch:")) { AppsModel.launch(arg); ShellState.appsOpen = false }
         else if (it.action.startsWith("settings:")) AppsModel.launch("org.shelf.settings", ["--pane", arg])
         else if (it.action.startsWith("desk:")) DesktopFiles.menuAction(arg)   // the desktop's icons
