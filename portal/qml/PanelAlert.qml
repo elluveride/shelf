@@ -2,7 +2,8 @@ import QtQuick
 import ShelfKit
 
 // In-panel alert (Save: "“x” already exists. Do you want to replace it?"): dims the panel and shows a centred card
-// with the app's question, detail text and Cancel / default buttons, like a macOS alert sheet on the panel.
+// with the app's question, detail text and Cancel / Replace, like a macOS alert sheet on the panel. Cancel is the default:
+// the Return that chose the name, held a moment too long, must not replace a file as well.
 Item {
     id: alert
     property string message
@@ -13,19 +14,24 @@ Item {
     visible: false
     anchors.fill: parent
     z: 100
+    property Item before: null   // had the keyboard: gets it back, to type another name
     function show(m, i, ok, act) {
+        before = Window.activeFocusItem
         message = m; info = i; okText = ok; action = act
         visible = true
-        okButton.forceActiveFocus()
+        cancelButton.forceActiveFocus()
     }
-    function dismiss() { visible = false }
+    function dismiss() {
+        visible = false
+        if (before) before.forceActiveFocus()
+    }
     function confirm() {
         visible = false
         if (action) action()
     }
     Keys.onEscapePressed: dismiss()
-    Keys.onReturnPressed: confirm()
-    Keys.onEnterPressed: confirm()
+    Keys.onReturnPressed: dismiss()
+    Keys.onEnterPressed: dismiss()
 
     Rectangle {
         anchors.fill: parent
@@ -68,15 +74,17 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: Tokens.filePanelButtonGap
                 PanelButton {
+                    id: cancelButton
                     width: (col.width - Tokens.filePanelButtonGap) / 2
                     text: alert.cancelText
+                    isDefault: true
                     onClicked: alert.dismiss()
                 }
                 PanelButton {
                     id: okButton
                     width: (col.width - Tokens.filePanelButtonGap) / 2
                     text: alert.okText
-                    isDefault: true
+                    destructive: true
                     onClicked: alert.confirm()
                 }
             }

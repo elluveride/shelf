@@ -1,0 +1,13 @@
+[Unit]
+Description=Starts the Shelf shell again after a crash loop
+# Started only by shelf-shell.service's OnFailure=. Logging out ends it, so it never brings a shell (and with it KWin) into a
+# session that is over.
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=SHELF_SESSION=1
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'sleep 30; systemctl --user --quiet is-active plasma-kwin_wayland.service || exit 0; systemctl --user reset-failed shelf-shell.service; exec systemctl --user --no-block start shelf-shell.service'
+Slice=background.slice
+TimeoutStopSec=5sec

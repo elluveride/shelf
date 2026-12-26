@@ -18,7 +18,7 @@ desktop is stuck.
 
 ## 1. The menu bar and Dock are gone
 
-Shelf restarts them by itself, but gives up after five crashes in a minute. Start them again:
+Shelf restarts them by itself. After five crashes in a minute it waits half a minute before the next try. To start them right away:
 
 ```sh
 systemctl --user reset-failed shelf-shell

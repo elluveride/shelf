@@ -37,6 +37,8 @@ public:
     static QStringList rank(const QStringList &paths, const QString &query, const QString &home, int limit);
     // Documents with the words in them, for the places the names left free: never in build trees and caches
     static QStringList rankContents(const QStringList &paths, const QStringList &named, const QString &query, const QString &home, int limit);
+    static bool secret(const QString &path);          // keys and passwords: never found by their contents
+    static void closeIndex(const QString &dir);       // Baloo's folder: for the user alone
     static QVariantList rows(const QStringList &paths, const QString &query, const QString &home, const QStringList &contents = {});   // reads the disk
     static QVariantMap row(const QString &path, const QString &home, const QDateTime &now);
 
@@ -50,4 +52,5 @@ private:
     QString m_pending, m_resultsQuery;
     QPointer<QProcess> m_proc;
     QVariantList m_results;
+    bool m_indexClosed = false;
 };

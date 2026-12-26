@@ -55,14 +55,15 @@ Window {
         Keys.onEscapePressed: fq.confirming ? (fq.confirming = false) : fq.close_()
         Keys.onUpPressed: if (!fq.confirming) fq.current = Math.max(0, fq.current - 1)
         Keys.onDownPressed: if (!fq.confirming) fq.current = Math.min(fq.apps.length - 1, fq.current + 1)
-        Keys.onReturnPressed: fq.confirming ? fq.commit() : (fq.apps.length && (fq.confirming = true))
-        Keys.onEnterPressed: fq.confirming ? fq.commit() : (fq.apps.length && (fq.confirming = true))
+        Keys.onReturnPressed: fq.confirming ? (fq.confirming = false) : (fq.apps.length && (fq.confirming = true))
+        Keys.onEnterPressed: fq.confirming ? (fq.confirming = false) : (fq.apps.length && (fq.confirming = true))
     }
 
     component Capsule: Rectangle {
         id: cap
         property string label
         property bool primary: false
+        property bool destructive: false
         signal tapped()
         height: Tokens.forceQuitButtonHeight
         radius: height / 2
@@ -72,7 +73,7 @@ Window {
             anchors.centerIn: parent
             text: cap.label
             font: Tokens.bodyFont
-            color: cap.primary ? "white" : Tokens.labelPrimary
+            color: cap.primary ? "white" : cap.destructive ? Tokens.portalDialogError : Tokens.labelPrimary
         }
         TapHandler { id: th; onTapped: cap.tapped() }
     }
@@ -236,13 +237,14 @@ Window {
                 Capsule {
                     width: (acol.width - Tokens.portalDialogButtonGap) / 2
                     label: qsTr("Cancel")
+                    primary: true   // Return: unsaved work is only thrown away by a click or Space on the other one
                     onTapped: fq.confirming = false
                 }
                 Capsule {
                     objectName: "forceQuitConfirm"
                     width: (acol.width - Tokens.portalDialogButtonGap) / 2
                     label: qsTr("Force Quit")
-                    primary: true
+                    destructive: true
                     onTapped: fq.commit()
                 }
             }

@@ -41,6 +41,18 @@ FileSearch::FileSearch(QObject *parent)
     connect(&m_debounce, &QTimer::timeout, this, &FileSearch::run);
 }
 
+// Its own two threads: one that waits for a dead network folder must not keep the shell's other work or its end waiting, so
+// the pool isn't Qt's and is never taken down
+static QThreadPool *readers()
+{
+    static QThreadPool *pool = [] {
+        auto *p = new QThreadPool;
+        p->setMaxThreadCount(2);
+        return p;
+    }();
+    return pool;
+}
+
 bool FileSearch::available() const { return !baloo().isEmpty(); }
 
 void FileSearch::search(const QString &query)
@@ -127,12 +139,34 @@ QStringList FileSearch::rank(const QStringList &paths, const QString &query, con
     return out;
 }
 
+// Key and password files: found by their name only. Somebody who types "password" with others looking on isn't shown where his are.
+bool FileSearch::secret(const QString &path)
+{
+    const QString name = path.section(u'/', -1).toLower();
+    static const QStringList endings{u".pem"_s, u".key"_s, u".ppk"_s, u".p8"_s, u".p12"_s, u".pfx"_s, u".jks"_s, u".keystore"_s, u".kdbx"_s, u".kdb"_s, u".kwl"_s,
+                                     u".gpg"_s, u".pgp"_s, u".asc"_s, u".ovpn"_s, u".nmconnection"_s, u".env"_s};
+    static const QStringList words{u"password"_s, u"passwd"_s, u"passphrase"_s, u"passwort"_s, u"credential"_s, u"secrets"_s, u"client_secret"_s, u"client-secret"_s, u"id_rsa"_s, u"id_ed25519"_s,
+                                   u"id_ecdsa"_s, u"id_dsa"_s, u"recovery code"_s, u"recovery-code"_s, u"recovery_code"_s, u"recovery key"_s, u"backup code"_s,
+                                   u"backup-code"_s, u"backup_code"_s, u"seed phrase"_s, u"api key"_s, u"apikey"_s, u"api_key"_s, u"api-key"_s};
+    const auto has = [&name](const QString &s) { return name.contains(s); };
+    return std::any_of(endings.begin(), endings.end(), [&name](const QString &s) { return name.endsWith(s); }) || std::any_of(words.begin(), words.end(), has);
+}
+
+// The words of all documents are in Baloo's index, which it leaves readable for everyone who gets into the home folder
+void FileSearch::closeIndex(const QString &dir)
+{
+    const QFileInfo fi(dir);
+    constexpr auto others = QFile::ReadGroup | QFile::WriteGroup | QFile::ExeGroup | QFile::ReadOther | QFile::WriteOther | QFile::ExeOther;
+    if (fi.isDir() && !fi.isSymLink() && fi.permissions() & others)
+        QFile::setPermissions(dir, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+}
+
 QStringList FileSearch::rankContents(const QStringList &paths, const QStringList &named, const QString &query, const QString &home, int limit)
 {
     QList<std::pair<int, QString>> scored;
     for (const QString &p : paths) {
         const int s = score(p, query, home);   // no word of the name in it: the place alone, build trees and caches below 0
-        if (s >= -10 && !named.contains(p))
+        if (s >= -10 && !named.contains(p) && !secret(p))
             scored.append({s, p});
     }
     std::stable_sort(scored.begin(), scored.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
@@ -177,6 +211,8 @@ void FileSearch::run()
 {
     if (baloo().isEmpty())
         return;
+    if (!std::exchange(m_indexClosed, true))
+        closeIndex(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/baloo"_s);
     ask(m_pending, {}, false);
 }
 
@@ -211,7 +247,8 @@ void FileSearch::ask(const QString &q, const QStringList &named, bool contents)
             if (line.startsWith(u'/'))
                 paths << line;
         // what each file is comes from the disk, which may be asleep or on the network: typing doesn't wait for it
-        QThreadPool::globalInstance()->start([self = QPointer<FileSearch>(this), paths, named, contents, q] {
+        readers()->clear();   // rows for what was typed before
+        readers()->start([self = QPointer<FileSearch>(this), paths, named, contents, q] {
             const QVariantList out = contents ? rows(named, q, QDir::homePath(), paths) : rows(paths, q, QDir::homePath());
             QMetaObject::invokeMethod(qApp, [self, out, paths, contents, q] {
                 if (!self || q != self->m_pending)

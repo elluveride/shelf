@@ -4,9 +4,11 @@ PartOf=graphical-session.target
 After=plasma-kwin_wayland.service
 Requires=plasma-kwin_wayland.service
 ConditionEnvironment=SHELF_SESSION=1
-# Crash loop guard: after 5 crashes in 60 s stop restarting; the session stays usable (KWin keeps running)
+# Crash loop guard: after 5 crashes in 60 s it rests for half a minute (shelf-shell-again.service) and then tries again, as long as
+# the session lasts: a session without menu bar and Dock has no way to start one by hand but the text console
 StartLimitIntervalSec=60
 StartLimitBurst=5
+OnFailure=shelf-shell-again.service
 
 [Service]
 Type=simple
@@ -14,6 +16,8 @@ Type=simple
 # logout, one that hangs) kept org.shelf.Shell, this one stepped aside with exit 0, and the login had no menu bar or Dock
 ExecStart=/usr/bin/shelf-shell --replace
 Restart=on-failure
+# direct: OnFailure= only after the last try, not at each restart
+RestartMode=direct
 RestartSec=1
 Slice=session.slice
 TimeoutStopSec=5sec

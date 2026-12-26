@@ -120,7 +120,7 @@ package_shelf-session() {
   _take /usr/lib/shelf/login-displays
   _take /usr/share/shelf/sleep   # settings for sleep, not active (docs/sleep.md)
   _take /usr/bin/startshelf /usr/bin/shelf-firstrun /usr/share/wayland-sessions/shelf.desktop /usr/lib/sddm \
-        /usr/lib/systemd/user/shelf-shell.service /usr/lib/systemd/user/shelf-session-cleanup.service \
+        /usr/lib/systemd/user/shelf-shell.service /usr/lib/systemd/user/shelf-shell-again.service /usr/lib/systemd/user/shelf-session-cleanup.service \
         /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-shell.service \
         /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-session-cleanup.service \
         /usr/lib/systemd/user/plasma-plasmashell.service.d /usr/lib/systemd/user/plasma-krunner.service.d \

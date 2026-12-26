@@ -353,7 +353,6 @@ Document::Saved Document::finish(const SafeSave::Outcome &o, const QString &path
     if (o.result == SafeSave::Result::Conflict) return Saved::Conflict;
     if (o.result == SafeSave::Result::Failed) {
         m_reason = o.reason;
-        if (!o.backup.isEmpty()) m_reason += u' ' + tr("The file is damaged now; its previous contents are in \u201c%1\u201d.").arg(o.backup);
         return Saved::Failed;
     }
     m_path = path;

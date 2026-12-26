@@ -12,6 +12,7 @@ import json
 import os
 import pwd
 import re
+import signal
 import subprocess
 import sys
 
@@ -31,7 +32,9 @@ def last_user():
 def saved_layout(user):
     """KWin's file, opened with the user's rights: a link in the home folder must not make root read something else."""
     root = os.geteuid() == 0
+    groups = os.getgroups()
     if root:
+        os.initgroups(user.pw_name, user.pw_gid)   # not with root's other groups either
         os.setegid(user.pw_gid)
         os.seteuid(user.pw_uid)
     try:
@@ -42,6 +45,7 @@ def saved_layout(user):
         if root:
             os.seteuid(0)
             os.setegid(0)
+            os.setgroups(groups)
     if len(raw) > 4_000_000:
         raise ValueError("layout file too big")
     parts = {p["name"]: p["data"] for p in json.loads(raw)}
@@ -194,6 +198,7 @@ def command(query):
 
 def main():
     show = sys.argv[1:] == ["--print"]
+    signal.alarm(25)   # a home folder on a server that doesn't answer: the login screen waits for this, but not for ever
     own = "/usr/share/sddm/scripts/Xsetup"   # what SDDM would have run
     if not show and not ROOT and os.access(own, os.X_OK):
         try:

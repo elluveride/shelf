@@ -4,7 +4,8 @@ import ShelfKit
 
 // A sheet a settings pane opens over the whole window (Hot Corners…, Add Server…, "Forget this device?"): title,
 // explanation, the pane's own rows, and the buttons at the bottom right. Declare it in the pane and set `open`; it
-// covers the window, not the scrolled pane. Esc = Cancel, Return = the default button.
+// covers the window, not the scrolled pane. Esc = Cancel, Return = the default button, which is Cancel where
+// accepting deletes something (`destructive`).
 Sheet {
     id: ps
     property string title
@@ -12,6 +13,7 @@ Sheet {
     property string acceptText: qsTr("Done")
     property string cancelText: qsTr("Cancel")   // "" = only the default button
     property bool acceptEnabled: true
+    property bool destructive: false
     default property alias rows: body.data
     signal accepted()                      // the pane closes the sheet (it may refuse the input)
     signal canceled()
@@ -26,7 +28,7 @@ Sheet {
     function cancel() { open = false; canceled() }
     onOpenChanged: if (open) keys.forceActiveFocus()
     Shortcut { sequences: ["Escape", "Meta+."]; enabled: ps.open; onActivated: ps.cancelText !== "" ? ps.cancel() : ps.accepted() }
-    Shortcut { sequences: ["Return", "Enter"]; enabled: ps.open && ps.acceptEnabled; onActivated: ps.accepted() }
+    Shortcut { sequences: ["Return", "Enter"]; enabled: ps.open && (ps.acceptEnabled || ps.destructive); onActivated: ps.destructive ? ps.cancel() : ps.accepted() }
 
     Item {
         id: keys
@@ -42,8 +44,8 @@ Sheet {
             Row {
                 anchors.right: parent.right
                 spacing: Tokens.settingsTrailSpacing
-                PushButton { objectName: "sheetCancel"; visible: ps.cancelText !== ""; text: ps.cancelText; onClicked: ps.cancel() }
-                PushButton { objectName: "sheetAccept"; primary: true; text: ps.acceptText; enabled: ps.acceptEnabled; onClicked: ps.accepted() }
+                PushButton { objectName: "sheetCancel"; primary: ps.destructive; visible: ps.cancelText !== ""; text: ps.cancelText; onClicked: ps.cancel() }
+                PushButton { objectName: "sheetAccept"; primary: !ps.destructive; destructive: ps.destructive; text: ps.acceptText; enabled: ps.acceptEnabled; onClicked: ps.accepted() }
             }
         }
     }

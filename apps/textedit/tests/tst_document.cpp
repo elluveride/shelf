@@ -247,6 +247,32 @@ private Q_SLOTS:
         QVERIFY(o.backup.isEmpty());
         QCOMPARE(get(p), QByteArray(3000, 'x'));
     }
+    // a crash or the power in the middle of an in-place write: the next start completes the file, and only such a one
+    void inPlaceWriteCutOff()
+    {
+        const QByteArray was(5000, 'o'), longer(9000, 'n'), shorter(2000, 'n');
+        struct { QByteArray now, next, after; } cases[] = {
+            {longer.left(3000) + was.mid(3000), longer, longer}, {longer.left(7000), longer, longer}, {shorter + was.mid(2000), shorter, shorter},
+            {shorter.left(100) + was.mid(100), shorter, shorter}, {was, longer, was}, {longer, longer, longer}, {"somebody else's", longer, "somebody else's"},
+            {QByteArray(5000, 'z'), longer, QByteArray(5000, 'z')}, {"", longer, ""}};
+        for (const auto &c : cases) {
+            QTemporaryDir state;
+            const QString p = file(c.now), id = state.filePath(u"7"_s), old = id + u"-note.txt"_s;
+            const auto put = [](const QString &to, const QByteArray &b) { QFile f(to); QVERIFY(f.open(QIODevice::WriteOnly) && f.write(b) == b.size()); };
+            put(id + u".new"_s, c.next);
+            put(old, was);
+            put(id + u".path"_s, QFile::encodeName(p) + '\0' + QFile::encodeName(old));
+            const ino_t inode = SafeSave::stamp(p).inode;
+            const QStringList done = SafeSave::finishInterrupted(state.path());
+            QCOMPARE(get(p), c.after);
+            QCOMPARE(done, c.after == c.now ? QStringList() : QStringList{p});
+            QCOMPARE(SafeSave::stamp(p).inode, quint64(inode));
+            QVERIFY(!QFileInfo::exists(id + u".path"_s) && !QFileInfo::exists(id + u".new"_s));
+            const bool theirs = c.after != c.next && c.after != was;
+            QCOMPARE(QFileInfo::exists(old), theirs);   // not ours any more: what was there is kept
+        }
+        QVERIFY(SafeSave::finishInterrupted(u"/nonexistent"_s).isEmpty());
+    }
     void producerFails()
     {
         const QString p = file("keep");

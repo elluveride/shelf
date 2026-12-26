@@ -7,6 +7,7 @@ Rectangle {
     id: b
     property string text
     property bool isDefault: false
+    property bool destructive: false
     signal clicked()
     readonly property bool lit: isDefault && enabled
     implicitWidth: Math.max(Tokens.filePanelButtonMinWidth, label.implicitWidth + 2 * Tokens.filePanelButtonPadding)
@@ -31,7 +32,7 @@ Rectangle {
         anchors.centerIn: parent
         text: b.text
         font: Tokens.bodyFont
-        color: b.lit ? "white" : b.enabled ? Tokens.filePanelControlText : Tokens.filePanelControlTextDisabled
+        color: b.lit ? "white" : b.enabled ? (b.destructive ? Tokens.portalDialogError : Tokens.filePanelControlText) : Tokens.filePanelControlTextDisabled
     }
     TapHandler { id: tap; enabled: b.enabled; onTapped: b.clicked() }
 }

@@ -16,9 +16,11 @@ Window {
     readonly property var buttons: prompt.buttons || []
     readonly property bool stacked: buttons.length > 2
     readonly property var ordered: {
-        // side by side: cancel-ish first, default last (right); stacked: default first
+        // side by side: default last (right), unless the other one deletes: that is always right, red and not for Return;
+        // stacked: default first
         const b = buttons.slice()
         const isDef = x => !!x["default"]
+        if (!stacked && b.some(x => x.destructive)) return b.filter(x => !x.destructive).concat(b.filter(x => x.destructive))
         return stacked ? b.filter(isDef).concat(b.filter(x => !isDef(x)))
                        : b.filter(x => !isDef(x)).concat(b.filter(isDef))
     }
@@ -147,7 +149,7 @@ Window {
                             elide: Text.ElideRight
                             text: parent.modelData.text
                             font: Tokens.bodyFont
-                            color: parent.lit ? "white" : Tokens.labelPrimary
+                            color: parent.lit ? "white" : parent.modelData.destructive ? Tokens.portalDialogError : Tokens.labelPrimary
                         }
                         TapHandler { id: tap; onTapped: alert.choose(parent.modelData.id) }
                     }

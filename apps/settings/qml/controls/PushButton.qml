@@ -6,6 +6,7 @@ Rectangle {
     id: b
     property string text
     property bool primary: false
+    property bool destructive: false
     readonly property color fill: primary ? Tokens.accent : Tokens.settingsControl
     signal clicked()
     implicitWidth: label.implicitWidth + 2 * Tokens.settingsButtonPadding
@@ -22,7 +23,7 @@ Rectangle {
         anchors.centerIn: parent
         text: b.text
         font: Tokens.bodyFont
-        color: b.primary ? Tokens.settingsLabelOnAccent : Tokens.labelPrimary
+        color: b.primary ? Tokens.settingsLabelOnAccent : b.destructive ? Tokens.portalDialogError : Tokens.labelPrimary
     }
     TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; id: tap; enabled: b.enabled; onTapped: b.clicked() }
 }

@@ -10,6 +10,7 @@
 //   a copy of the old contents kept in `backupDir` until the write is known to be good.
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 
 #include <functional>
 
@@ -36,7 +37,7 @@ struct Outcome {
     int error = 0;          // errno, 0 = none
     QString reason;         // a sentence for an alert
     Stamp stamp;            // Ok: the file as it is now
-    QString backup;         // in-place write that failed and couldn't be undone: where the old contents are
+    QString backup;         // in-place write that failed and couldn't be undone: where the old contents are (`reason` says so)
     explicit operator bool() const { return result == Result::Ok; }
 };
 
@@ -46,6 +47,9 @@ Stamp stamp(const QString &path);                    // of what `path` leads to
 QString resolve(const QString &path);                // the file behind links, also when it doesn't exist (dangling link)
 bool writable(const QString &path);                  // may this existing file be changed? (permissions, read-only mounts)
 QString reasonFor(int error, const QString &path);
+
+// Files whose in-place write was cut off by a crash or the power get the contents they were to have (at an app's start). Which ones
+QStringList finishInterrupted(const QString &backupDir);
 
 Outcome write(const QString &path, const Producer &produce, const Stamp &expected, const QString &backupDir);
 Outcome write(const QString &path, const QByteArray &data, const Stamp &expected, const QString &backupDir);

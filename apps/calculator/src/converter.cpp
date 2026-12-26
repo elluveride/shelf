@@ -151,7 +151,6 @@ const struct { const char *code, *name; } kCurrencies[] = {
     {"AUD", "Australian Dollar"},
     {"BRL", "Brazilian Real"},
     {"GBP", "British Pound"},
-    {"BGN", "Bulgarian Lev"},
     {"CAD", "Canadian Dollar"},
     {"CNY", "Chinese Yuan"},
     {"CZK", "Czech Koruna"},
