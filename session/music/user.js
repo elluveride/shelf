@@ -11,6 +11,8 @@ user_pref("browser.aboutwelcome.enabled", false);
 user_pref("browser.shell.checkDefaultBrowser", false);
 user_pref("browser.tabs.warnOnClose", false);
 user_pref("browser.warnOnQuit", false);
+// No "Leave this page?": it would hold up quitting, logging out and shutting down.
+user_pref("dom.disable_beforeunload", true);
 user_pref("zen.welcome-screen.seen", true);
 user_pref("zen.updates.show-update-notification", false);
 user_pref("zen.watermark.enabled", false);

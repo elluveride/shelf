@@ -44,6 +44,9 @@ and green buttons stays.
   always dark, because the album's colours lie behind them.
 - Better Lyrics 3.2 draws the lyrics in a new way and reads the `@lyrics` part at the end of the theme. It cannot use
   fonts installed on the computer, so SF Pro turns into its own font there. It can load web fonts with `@import`.
+- YouTube has two player bars and gives a visitor one or the other. Both look alike here; the first has no volume slider in
+  small windows but a small arrow that opens it.
+- "Reduce motion" in System Settings switches the app's own movement off. The lyrics' scrolling belongs to Better Lyrics.
 - If the app feels slow, set `$blur` and `$blur-near` to `0px` and `$back-blur` to `30px`.
 
 ## How the theme gets there

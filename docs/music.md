@@ -54,3 +54,6 @@ from unknown places to this profile.
 the bar may be missing. Zen's messages of the last start are in `zen.log` in the profile. Tested with Zen 1.28b.
 
 Tests: `tools/tests/test_shelf_music.py`. The whole app with a real song, steered from the shell: `tools/dev/music-real.sh`.
+It waits for the adverts, asks the page through `tools/dev/music-probe.js` (only in the test's copy) whether word-timed lyrics show,
+and needs about three minutes. Marionette won't do for lyrics: with it the lyrics servers don't answer.
+

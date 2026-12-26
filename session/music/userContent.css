@@ -16,6 +16,7 @@
  *    animations above a page's normal rules but BELOW its !important ones. So YouTube loses, a theme's !important wins.
  *    What the animations hold is set per rule: --m-bg background, --m-fg text, --m-r corners, --m-line border,
  *    --m-size / --m-weight / --m-font letters.
+ *  - Better Lyrics itself writes some !important colours (messages, for example); only an !important here beats those.
  *  - Everything but the room for the window buttons sits in `@container style(--music-page-look: on)`: one variable in
  *    a theme switches it off, at once.
  *  - Lyrics are not touched here at all.
@@ -41,6 +42,7 @@
   --music-raised: light-dark(#fdfcfd, #323232);        /* player bar (M), menus, dialogs */
   --music-text: light-dark(rgb(0 0 0 / .85), rgb(255 255 255 / .85));
   --music-text-2: light-dark(rgb(0 0 0 / .56), rgb(255 255 255 / .58));
+  --music-player-text-2: rgb(255 255 255 / .76);       /* the same over the album's colours; brighter, or a white cover drowns it */
   --music-fill: light-dark(rgb(0 0 0 / .06), rgb(255 255 255 / .1));      /* buttons, search field, hovered rows */
   --music-line: light-dark(#e5e5e5, rgb(255 255 255 / .1));      /* (M) */
 
@@ -154,6 +156,12 @@ body {
 ytmusic-app-layout[player-page-open], ytmusic-app-layout[player-fullscreened], ytmusic-player-page,
 ytmusic-immersive-header-renderer, ytmusic-visual-header-renderer, ytmusic-item-thumbnail-overlay-renderer,
 ytmusic-player { color-scheme: dark; }
+ytmusic-app-layout[player-page-open], ytmusic-app-layout[player-fullscreened] {
+  --music-text-2: var(--music-player-text-2);
+  --ytmusic-text-secondary: var(--music-player-text-2); --ytmusic-overlay-text-secondary: var(--music-player-text-2);
+  --ytmusic-inactive-tab: var(--music-player-text-2); --ytmusic-player-page-tab-text-color: var(--music-player-text-2);
+  --ytmusic-icon-inactive: var(--music-player-text-2); --ytmusic-text-disabled: var(--music-player-text-2);
+}
 ytmusic-app, ytmusic-player-page { color: var(--music-text); }
 ytmusic-app-layout[player-page-open] { background-color: var(--music-page); min-height: 100vh; }
 ytmusic-immersive-header-renderer, ytmusic-visual-header-renderer { --ytmusic-background: var(--music-page); }
