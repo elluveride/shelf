@@ -26,13 +26,13 @@ Window {
     // A Dock longer than its edge shrinks its icons until it fits (macOS), most visibly on a side Dock: the tile and
     // separator counts and the surface length only, never the icon size itself (no binding loop). With
     // magnification on it leaves room for the magnified icons too: the cosine bump adds (magnified - icon) x
-    // neighbours to the length, so the ends never run off the screen while the pointer sweeps.
+    // neighbours x 4 / pi to the length, so the ends never run off the screen while the pointer sweeps.
     readonly property real fitSize: {
         // separators scale with the icon (sepPitch = icon x dockSeparatorPitch), so they count as that much of a tile
         const room = along - 2 * (Tokens.dockPadding + Tokens.dockFitMargin) + Tokens.dockSpacing - tileCount * Tokens.dockSpacing
         const k = sepCount * Tokens.dockSeparatorPitch
         const plain = Math.floor(room / (tileCount + k))
-        const n = Tokens.dockMagnificationNeighbours, m = chosenMagnified
+        const n = Tokens.dockMagnificationNeighbours * 4 / Math.PI, m = chosenMagnified
         if (!magnify || plain >= m || tileCount <= n) return plain
         return Math.min(plain, Math.floor((room - m * n) / (tileCount - n + k)))
     }
@@ -50,7 +50,7 @@ Window {
     title: "shelf-dock"
     visible: false
 
-    // Magnification (5.2): cosine falloff over Tokens.dockMagnificationNeighbours icons, up to magnifiedMax.
+    // Magnification (5.2): quarter-cosine falloff over Tokens.dockMagnificationNeighbours icons, up to magnifiedMax.
     readonly property bool magnify: ShellSettings.dockMagnification
     // Pointer position along the Dock's axis in window coordinates (x for a bottom Dock, y for a side one), -1 = not
     // over the Dock. Name bubbles follow it too.
@@ -77,17 +77,17 @@ Window {
     property real magnifyX: 0
     onHoverXChanged: if (hoverX >= 0) magnifyX = hoverX
     property real magnifyAmount: hoverX >= 0 ? 1 : 0
-    // quick grow on enter, slower settle on leave (macOS); a re-entry mid-settle grows from where it is
+    // ease-in-out both ways, in 165 ms and out 150 ms (measured, SPEC-desktop-motion.md 11); a re-entry mid-settle grows from where it is
     Behavior on magnifyAmount {
         id: magnifyRamp   // targetValue is set before the animation starts: pick in/out by where it's going
-        MotionAnimation { role: magnifyRamp.targetValue > 0.5 ? "dockMagnifyIn" : "dockMagnifyOut"; curve: "easeOut" }
+        MotionAnimation { role: magnifyRamp.targetValue > 0.5 ? "dockMagnifyIn" : "dockMagnifyOut"; curve: "easeInOut" }
     }
     function sizeAt(t) {
         if (!magnify || magnifyAmount <= 0) return iconSize
         const centre = baseLeft + t * pitch + sepsBefore(t) * sepPitch + iconSize / 2
         const d = Math.abs((magnifyX - centre) / pitch)
         const n = Tokens.dockMagnificationNeighbours
-        const f = d >= n ? 0 : (Math.cos(Math.PI * d / n) + 1) / 2
+        const f = d >= n ? 0 : Math.cos(Math.PI * d / (2 * n))   // measured: SPEC-desktop-motion.md 11
         return iconSize + (magnifiedMax - iconSize) * f * magnifyAmount
     }
 
@@ -516,10 +516,10 @@ Window {
         const z = Qt.point(edge === "left" ? p.x + h : edge === "right" ? p.x - h : p.x, vertical ? p.y : p.y - h)
         if (magnifyBand > 0 && dragId === "") {
             // Magnifying: the farthest the shelf can grow (the cosine bump adds at most (magnified - icon) x
-            // (neighbours + 1) to its length, half on each side) instead of the shelf itself. The input region is
+            // (neighbours x 4 / pi + 1) to its length, half on each side) instead of the shelf itself. The input region is
             // a surface commit of its own outside the frame (Qt Wayland setMask); changing it every frame next to
             // the per-frame glass region held the Dock at ~75 fps on the 200 Hz screen. Constant = no commits.
-            const ext = Math.ceil((magnifiedMax - iconSize) * (Tokens.dockMagnificationNeighbours + 1) / 2)
+            const ext = Math.ceil((magnifiedMax - iconSize) * (Tokens.dockMagnificationNeighbours * 4 / Math.PI + 1) / 2)
             const rest = Math.ceil(baseLength + 2 * Tokens.dockPadding)
             const start = Math.floor((along - rest) / 2) - ext
             if (vertical) LayerShell.setInputRect(dock, z.x, start, hoverZone.width, rest + 2 * ext)

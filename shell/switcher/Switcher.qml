@@ -33,8 +33,9 @@ Window {
     visible: false
 
     // The surface maps as soon as Cmd+Tab is pressed (invisible, glass at opacity 0) so it gets the keyboard and sees
-    // Cmd go up; the panel itself only fades in once Cmd+Tab has been held for switcherShowDelay. A quick tap switches
-    // to the previous app with no panel flashing, like macOS. On release it vanishes at once (no fade, no zoom).
+    // Cmd go up; the panel itself only shows once Cmd+Tab has been held for switcherShowDelay. A quick tap switches
+    // to the previous app with no panel flashing, like macOS. It is there in one frame and fades out in place after the
+    // release, over the app that has already come forward (SPEC-desktop-motion.md 10).
     property bool revealed: false
     HoverIntent { id: hoverIntent }
     Timer {
@@ -73,7 +74,7 @@ Window {
         target: content
         open: ShellState.switcherOpen && sw.revealed
         inRole: "switcherIn"
-        outRole: "switcherOut"
+        outRole: "switcherOut"; outCurve: "easeInOut"
         scaleFrom: 1
         fromFirstFrame: true
         passInput: false   // input and keyboard follow switcherOpen (above), not the delayed reveal

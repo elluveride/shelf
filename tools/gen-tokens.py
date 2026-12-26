@@ -259,6 +259,7 @@ def gen_qml(t: dict, colors: dict) -> str:
           f"    readonly property int menuBlinkOff: {m['menuBlinkOffMs']}",
           f"    readonly property int menuBlinkOn: {m['menuBlinkOnMs']}",
           f"    readonly property int switcherInDuration: {m['switcherInMs']}",
+          f"    readonly property int menuBarSlideDuration: reduceMotion ? 0 : {m['menuBarSlideMs']}",
           f"    readonly property int hudInDuration: reduceMotion ? {rm} : {m['hudInMs']}",
           f"    readonly property int sheetInDuration: reduceMotion ? 0 : {m['sheetInMs']}",
           f"    readonly property int sheetFadeDuration: {m['sheetFadeMs']}",
@@ -289,7 +290,7 @@ def gen_qml(t: dict, colors: dict) -> str:
           "        case \"shake\": return shakeDuration",
           "        case \"notificationClear\": return notificationClearDuration",
           *[f"        case \"{n}\": return {n}Duration" for n in
-            ["menuDismiss", "switcherIn", "hudIn", "sheetIn", "sheetFade", "sheetScrim", "alertFade", "popoverFade", "popoverOut", "bannerSharpen", "centerIn", "centerFade", "centerOut", "centerSharpen", "askContent", "askLine", *springs]],
+            ["menuDismiss", "switcherIn", "menuBarSlide", "hudIn", "sheetIn", "sheetFade", "sheetScrim", "alertFade", "popoverFade", "popoverOut", "bannerSharpen", "centerIn", "centerFade", "centerOut", "centerSharpen", "askContent", "askLine", *springs]],
           "        default: return controlDuration",
           "        }",
           "    }",
@@ -554,12 +555,15 @@ def gen_kwin_motion(t: dict) -> str:
     return "\n".join([
         f"# {HEADER}",
         "[Plugins]", "scaleEnabled=false", "org.shelf.windowmotionEnabled=true", "fadeEnabled=false", "shelf-genieEnabled=true", "magiclampEnabled=false",
-        "squashEnabled=false",
+        "squashEnabled=false", "maximizeEnabled=false", "fullscreenEnabled=false",
         # Not macOS: KDE's bouncing launch cursor (the Dock bounces instead), dimming a parent window behind its
         # dialog (macOS sheets don't dim) and dimming the whole screen behind authentication prompts.
         "startupfeedbackEnabled=false", "dialogparentEnabled=false", "dimscreenEnabled=false", "",
         "[Effect-org.shelf.windowmotion]", f"OpenDuration={m['windowOpenMs']}", f"OpenFadeDuration={m['windowOpenFadeMs']}",
-        f"CloseDuration={m['windowCloseMs']}", f"InScale={m['windowScaleFrom']}", f"OutScale={m['windowCloseScale']}", "",
+        f"CloseDuration={m['windowCloseMs']}", f"InScale={m['windowScaleFrom']}", f"OutScale={m['windowCloseScale']}",
+        # zoom and full screen: the same effect (KWin's own have one fixed duration and jump when turned round half way)
+        f"ZoomDuration={m['windowZoomMs']}", f"ZoomFadeDuration={m['windowZoomFadeMs']}",
+        f"FullScreenInDuration={m['fullScreenInMs']}", f"FullScreenOutDuration={m['fullScreenOutMs']}", "",
         "[Effect-shelf-genie]", "Mode=genie", f"Duration={m['genieMs']}", f"ScaleDuration={m['genieScaleMs']}",
         f"SlowMotionFactor={m['genieSlowMotion']}", f"SlotFraction={m['genieSlotFraction']}", ""])
 

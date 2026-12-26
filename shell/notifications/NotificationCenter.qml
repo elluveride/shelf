@@ -140,7 +140,7 @@ Window {
         interactive: !nc.reordering     // a widget drag must not scroll the column
         onContentYChanged: nc.syncBlur()
         MotionAnimation on x { id: slide; running: false; from: Tokens.reduceMotion ? to : nc.width; to: nc.width - flick.width - 11; role: "notificationSlide"; curve: "notificationSlide" }
-        MotionAnimation { id: slideOut; target: flick; property: "x"; to: nc.width; role: "appear"; curve: "easeIn" }
+        MotionAnimation { id: slideOut; target: flick; property: "x"; to: nc.width; role: "notificationSlide"; curve: "notificationSlide" }
         onXChanged: nc.syncBlur()
 
         Column {
