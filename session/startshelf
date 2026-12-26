@@ -5,6 +5,15 @@
 #   - shelf-shell.service / shelf-agent.service start (ConditionEnvironment=SHELF_SESSION=1)
 # Nothing here touches the stock Plasma or Hyprland sessions.
 
+# When the login came here, for the shell's line in the journal (tools/dev/budgets.sh live reads it)
+read -r SHELF_LOGIN_AT _ < /proc/uptime 2>/dev/null && export SHELF_LOGIN_AT
+# The keyboard layout for KWin (early_kwin). systemd-localed takes 50 ms to start: ask now, read later
+if [ -d "${XDG_RUNTIME_DIR:-}" ]; then
+    { busctl --system --timeout=2 get-property org.freedesktop.locale1 /org/freedesktop/locale1 org.freedesktop.locale1 \
+        X11Layout X11Model X11Variant X11Options > "$XDG_RUNTIME_DIR/shelf-login-keyboard"; } 2>/dev/null &
+    keyboard=$!
+fi
+
 export SHELF_SESSION=1
 export XDG_CURRENT_DESKTOP=KDE        # KDE portals + appmenu pipeline; Shelf identifies via SHELF_SESSION
 export XDG_SESSION_DESKTOP=shelf
@@ -29,21 +38,93 @@ export XDG_CONFIG_DIRS="${XDG_CONFIG_HOME:-$HOME/.config}/shelf/xdg:/etc/xdg/she
 
 # The systemd user manager outlives a session; push our env in so unit Conditions see it.
 # shelf-session-cleanup.service unsets it again at logout so a later plain-Plasma login is unaffected.
-systemctl --user import-environment SHELF_SESSION XDG_CONFIG_DIRS XCURSOR_THEME FREETYPE_PROPERTIES PLASMA_DEFAULT_SHELL \
+systemctl --user import-environment SHELF_SESSION SHELF_LOGIN_AT XDG_CONFIG_DIRS XCURSOR_THEME FREETYPE_PROPERTIES PLASMA_DEFAULT_SHELL \
     PLASMA_INTEGRATION_USE_PORTAL GTK_USE_PORTAL GDK_DEBUG 2>/dev/null
 dbus-update-activation-environment --systemd SHELF_SESSION 2>/dev/null
 
 # Checks at login. They only have to be over before Plasma's start-up the first time (stand-in pictures) and after an update
 # of Shelf's look (shelf-firstrun then drops an old copy of its defaults); otherwise the login doesn't wait for them.
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+settled=   # nothing left that Plasma's start-up would change before KWin reads it
+# (-cnewer: when it was installed. A package keeps the time it was built, which a rollback takes back before the last login.)
+copied="$config/kdedefaults/package"
+if [ -f "${XDG_DATA_HOME:-$HOME/.local/share}/shelf/firstrun.done" ] && [ -f "$copied" ] &&
+   [ -z "$(find "${SHELF_LOOK:-/usr/share/plasma/look-and-feel/org.shelf.desktop}/contents/defaults" -cnewer "$copied" 2>/dev/null)" ]; then
+    settled=1
+fi
 if [ -x "${SHELF_FIRSTRUN:=/usr/bin/shelf-firstrun}" ]; then
-    # (-cnewer: when it was installed. A package keeps the time it was built, which a rollback takes back before the last login.)
-    copied="${XDG_CONFIG_HOME:-$HOME/.config}/kdedefaults/package"
-    if [ -f "${XDG_DATA_HOME:-$HOME/.local/share}/shelf/firstrun.done" ] && [ -f "$copied" ] &&
-       [ -z "$(find "${SHELF_LOOK:-/usr/share/plasma/look-and-feel/org.shelf.desktop}/contents/defaults" -cnewer "$copied" 2>/dev/null)" ]; then
+    if [ -n "$settled" ]; then
         "$SHELF_FIRSTRUN" --session-start &
     else
         "$SHELF_FIRSTRUN" --session-start || true
     fi
 fi
 
-exec "${SHELF_STARTPLASMA:-/usr/bin/startplasma-wayland}" "$@"
+# KWin needs 1.2 s before it answers a program, and startplasma-wayland takes 0.3 s until it starts it (it reloads systemd first).
+# So KWin starts here, with the environment startplasma would give it, and startplasma finds it running. Only when startplasma has
+# nothing to do that KWin has to see: whatever is out of the ordinary leaves the start to Plasma, as does whatever goes wrong here.
+# SHELF_EARLY_KWIN=0 turns it off (~/.bash_profile, or for a comparison).
+KWIN=plasma-kwin_wayland.service
+early_kwin() {
+    [ "${SHELF_EARLY_KWIN:-1}" != 0 ] && [ -n "$settled" ] && [ -d "${XDG_RUNTIME_DIR:-}" ] || return 1
+    [ -z "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] || return 1   # inside another desktop: not a login
+    # another look than the copied one, or one that changes by the time of day: startplasma writes KWin's defaults first
+    [ "$(cat "$copied")" = org.shelf.desktop ] || return 1
+    look=$(sed -n 's/^LookAndFeelPackage=//p' "$config/kdeglobals" 2>/dev/null)
+    [ "${look:-org.shelf.desktop}" = org.shelf.desktop ] || return 1
+    ! grep -qs '^AutomaticLookAndFeel=true' "$config/kdeglobals" || return 1
+    # settings and scripts startplasma turns into environment variables
+    if [ -f "$config/plasma-localerc" ]; then
+        [ -z "$(sed -e '/^\[.*\]$/d' -e '/^$/d' -e "/^LANG=${LANG:-}\$/d" "$config/plasma-localerc")" ] || return 1
+    fi
+    for f in "$config"/plasma-workspace/env/*.sh /etc/xdg/plasma-workspace/env/*.sh; do [ ! -e "$f" ] || return 1; done
+    ! grep -qsi '^systemdBoot=false' "$config/startkderc" /etc/xdg/startkderc || return 1
+    # a KWin that is still there belongs to another login
+    [ "$(systemctl --user show -P ActiveState "$KWIN" 2>/dev/null)" = inactive ] || return 1
+
+    wait "$keyboard" || return 1   # X11Layout, X11Model, X11Variant, X11Options, a line each: s "us"
+    for v in LAYOUT MODEL VARIANT OPTIONS; do
+        read -r _ value || return 1
+        value=${value#\"}; value=${value%\"}
+        [ -z "$value" ] || export "XKB_DEFAULT_$v=$value"
+    done < "$XDG_RUNTIME_DIR/shelf-login-keyboard"
+    export KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 KDE_SESSION_UID="$(id -u)" KDE_APPLICATIONS_AS_SCOPE=1 XDG_MENU_PREFIX=plasma- \
+        XDG_SESSION_TYPE=wayland QT_WAYLAND_RECONNECT=1 _JAVA_AWT_WM_NONREPARENTING=1
+    # of an earlier session, and KWin would look for that display instead of starting its own
+    systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XAUTHORITY WAYLAND_SOCKET || return 1
+    env -u _ -u SHLVL -u OLDPWD XDG_CONFIG_DIRS="$config/kdedefaults:$XDG_CONFIG_DIRS" \
+        dbus-update-activation-environment --systemd --all || return 1
+    started=1
+    # returns when KWin's display exists (not when KWin answers): 20 ms
+    timeout 10 systemctl --user start "$KWIN" || return 1
+    # startplasma takes these away from systemd unless it has them itself: every program of the session would miss them
+    for v in WAYLAND_DISPLAY DISPLAY XAUTHORITY; do
+        value=$(systemctl --user show-environment | sed -n "s/^$v=//p")
+        [ -z "$value" ] || export "$v=$value"
+    done
+    [ -n "${WAYLAND_DISPLAY:-}" ] || return 1
+    # The shell loads its libraries, the graphics driver and the fonts while KWin starts. Plasma's start-up finds it running, too
+    systemctl --user --no-block start shelf-shell.service || true
+}
+started=
+if early_kwin 2>/dev/null; then
+    echo "startshelf: KWin first ($WAYLAND_DISPLAY)"
+else
+    [ -z "$started" ] || systemctl --user stop "$KWIN" 2>/dev/null
+    unset WAYLAND_DISPLAY DISPLAY XAUTHORITY
+fi
+
+# Not exec: at the logout startplasma puts systemd's environment back to what it found, and that has our variables in it. A later
+# Plasma session would come up without its desktop. Signals (SDDM ends a session with SIGTERM) go on to startplasma.
+"${SHELF_STARTPLASMA:-/usr/bin/startplasma-wayland}" "$@" &
+plasma=$!
+trap 'kill -TERM "$plasma" 2>/dev/null' TERM INT HUP
+wait "$plasma"; code=$?
+while kill -0 "$plasma" 2>/dev/null; do wait "$plasma"; code=$?; done   # a signal ends wait, not startplasma
+trap '' TERM INT HUP
+# One that lost its startplasma would keep the display from the next login
+[ -z "$started" ] || systemctl --user stop "$KWIN" 2>/dev/null
+systemctl --user unset-environment SHELF_SESSION SHELF_LOGIN_AT XDG_CONFIG_DIRS XCURSOR_THEME XCURSOR_SIZE FREETYPE_PROPERTIES PLASMA_DEFAULT_SHELL \
+    PLASMA_INTEGRATION_USE_PORTAL GTK_USE_PORTAL GDK_DEBUG WAYLAND_DISPLAY DISPLAY XAUTHORITY KDE_FULL_SESSION KDE_SESSION_VERSION \
+    KDE_SESSION_UID KDE_APPLICATIONS_AS_SCOPE XDG_MENU_PREFIX XDG_CURRENT_DESKTOP XDG_SESSION_TYPE QT_WAYLAND_RECONNECT 2>/dev/null
+exit "$code"
