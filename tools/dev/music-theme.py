@@ -193,7 +193,7 @@ def under_theme(name, full):
     look("")
     ours = page.ask(PAINT)
     ui.capture(name)
-    diff = [(v["is"], {p: (v[p][:60], ours[k][p][:60]) for p in v if p in ours[k] and v[p] != ours[k][p]}) for k, v in alone.items() if k in ours]
+    diff = [(v["is"], {p: (v[p][:60], ours[k][p][:60]) for p in v if p != 'is' and p in ours[k] and v[p] != ours[k][p]}) for k, v in alone.items() if k in ours]
     diff = [d for d in diff if d[1]]
     ui.check(f"{name}: everything has the theme's paint", noticed() and len(ours) > 60 and not diff, (len(diff), diff[:4]))
     if not full:
@@ -228,12 +228,21 @@ if BEFORE:   # both are put in by user_sheet(), so that they stand in the same p
 time.sleep(6)
 ui.hold_pointer()
 cli()
-ui.check("the window is there", wait(lambda: len(windows()) == 1, 40), windows())
+ui.check("the window is there", wait(lambda: len(windows()) == 1, 90), windows())
 main_window(WX, WY, 1300, 770)
 page = Probe(PROFILE)
+
+
+def there():
+    try:
+        return page.ask("return !!document.querySelector('video')")
+    except (RuntimeError, TimeoutError):   # the window is there before the page
+        return False
+
+
+wait(there, 90)
 if BEFORE:
     user_sheet(MINE)
-wait(lambda: page.ask("return !!document.querySelector('video')"), 40)
 adverts_over()
 time.sleep(4)
 wait(lambda: page.ask("return (document.getElementById('blyrics-custom-style')?.textContent.length || 0) > 20"), 30)

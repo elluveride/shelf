@@ -68,11 +68,13 @@ ytmusic-app-layout:not([player-fullscreened]) ytmusic-nav-bar .left-content { pa
  * The font is made by tools/dev/music-theme-font.py. */
 @font-face { font-family: shelf-theme-words; src: url(data:font/ttf;base64,AAEAAAALAIAAAwAwR1NVQreYttMAAAccAAAAik9TLzJBJb6eAAABOAAAAGBjbWFwAWsIXgAAAcAAAASUZ2x5ZgAAAAAAAAZ4AAAAAWhlYWRfFj0IAAAAvAAAADZoaGVhABF9BQAAAPQAAAAkaG10eH0AAAAAAAGYAAAAKGxvY2EAAAAAAAAGVAAAACJtYXhwABEAAgAAARgAAAAgbmFtZX1OrKgAAAZ8AAAAfnBvc3QAAwAAAAAG/AAAACAAAQAAAAEAALbcXzRfDzz1AAMAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAgAAAAAAAAABAAAAEAAAAAB9AAAAAAAAAAABAAAAAAAAAAAAAAAAAAAABAABAAAAEAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAN9AAGQAAUABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwAAAAAAAAAAAAAAAD8/Pz8AAAAgAk8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAALAAAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAADAAAAFAADAAEAAAAUAAQEgAAAAAQABAABAAACT///AAAAIP//AAAAAQAEAAAAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQADAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEABAABAAUABgABAAcACAAJAAEAAQABAAEAAQAKAAEAAQALAAwADQAOAAEADwABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAEAAQABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQANgABAAAAAAABABEAAAABAAAAAAACAAcAEQADAAEECQABACIAGAADAAEECQACAA4AOnNoZWxmLXRoZW1lLXdvcmRzUmVndWxhcgBzAGgAZQBsAGYALQB0AGgAZQBtAGUALQB3AG8AcgBkAHMAUgBlAGcAdQBsAGEAcgAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAoAHgAsAAFERkxUAAgABAAAAAD//wABAAAAAXJsaWcACAAAAAEAAAABAAQABAAAAAEACAABAEoAAgAKAB4AAQAEAAIABwALAAoADwAMAAYAAwACAAYAHgABAAsADgAJAAUABgADAA8ACQAFAA0ACAACAAYADgAJAAUABgADAAEAAgAEAAcAAA==); }
 @keyframes m-theme { from, to { --m-theme: page; } }
-html { timeline-scope: --m-words; animation: m-theme 1s linear both; animation-timeline: --m-words; }
-head { display: block; position: fixed; top: 0; left: 0; width: 0; height: 0; overflow: hidden; visibility: hidden; }
+/* all !important: a theme's `* { font-family: ... }` means these too */
+html { timeline-scope: --m-words !important; animation: m-theme 1s linear both !important; animation-timeline: --m-words !important; }
+head { display: block !important; position: fixed !important; inset: 0 auto auto 0 !important; width: 0 !important; height: 0 !important; overflow: hidden !important; visibility: hidden !important; }
 #blyrics-custom-style {
-  display: block; contain: strict; width: 10000px; height: 20px; overflow: hidden; scroll-timeline: --m-words inline;
-  font: 1px/1 shelf-theme-words; letter-spacing: 0; white-space: nowrap; text-rendering: optimizeLegibility;
+  display: block !important; contain: strict !important; width: 10000px !important; height: 20px !important; padding: 0 !important; border: 0 !important;
+  overflow: hidden !important; scroll-timeline: --m-words inline !important; font: 1px/1 shelf-theme-words !important; letter-spacing: 0 !important;
+  word-spacing: 0 !important; white-space: nowrap !important; text-transform: none !important; text-rendering: optimizeLegibility !important;
 }
 
 /* registered as a colour, so that a hovered row can fade: what a paused animation holds doesn't fade by itself */
@@ -231,7 +233,10 @@ ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar > :is(.left-c
   margin: 0 !important;
   padding: 0 !important;
 }
-ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar > .middle-controls { justify-content: flex-start !important; }
+/* each in its own column, also when a theme has other plans: else they lie on top of each other */
+ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar > .left-controls { grid-area: 1 / 1 !important; }
+ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar > .middle-controls { grid-area: 1 / 2 !important; justify-content: flex-start !important; }
+ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar > .right-controls { grid-area: 1 / 3 !important; }
 ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .left-controls-buttons { padding: 0 !important; margin: 0 !important; gap: 0 !important; }
 ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .left-controls-buttons > yt-icon-button { margin: 0 !important; }
 ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .play-pause-button {
