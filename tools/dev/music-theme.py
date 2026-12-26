@@ -170,8 +170,8 @@ def contrast(root, name):
 
 
 def unreachable():
-    """Buttons that lie outside the window, below something else or below the window's own three."""
-    return page.ask("""const hit = (e, r) => { const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return t && (e.contains(t) || t.contains(e) && t.closest('button, a, yt-icon-button, tp-yt-paper-item, .search-box') ); };
+    """Buttons that lie outside the window, below something else or below the window's own three. (The tab row's own arrow may cover its last tab.)"""
+    return page.ask("""const hit = (e, r) => { const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return t && (e.contains(t) || t.closest('tp-yt-paper-tabs')?.contains(e) ||  t.contains(e) && t.closest('button, a, yt-icon-button, tp-yt-paper-item, .search-box') ); };
         const all = ['#guide-button', '.search-button', '.right-content > *', '#guide-wrapper tp-yt-paper-item', '#mini-guide tp-yt-paper-item', '.play-pause-button, #play-pause-button',
           '.next-button', '.previous-button', '.toggle-player-page-button, .ytmusicMiniPlayerTogglePlayerPageButton', 'tp-yt-paper-tab'];
         const bad = [];
