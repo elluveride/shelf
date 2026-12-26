@@ -55,6 +55,7 @@ ytmusic-app-layout:not([player-fullscreened]) ytmusic-nav-bar .left-content { pa
 @keyframes m-fg { from { color: var(--m-fg); fill: var(--m-fg); } }
 @keyframes m-r { from { border-radius: var(--m-r); } }
 @keyframes m-line { from { border-color: var(--m-line); } }
+@keyframes m-lift { from { box-shadow: 0 0 0 1px var(--music-line), 0 10px 30px rgba(0, 0, 0, 0.2); } }
 @keyframes m-size { from { font-size: var(--m-size); } }
 @keyframes m-weight { from { font-weight: var(--m-weight); } }
 @keyframes m-font { from { font-family: var(--m-font); } }
@@ -232,7 +233,7 @@ ytmusic-nav-bar .right-content > yt-icon-button { width: 36px !important; height
 ytmusic-nav-bar .right-content > yt-icon-button { --yt-icon-button-icon-width: 20px; --yt-icon-button-icon-height: 20px; }
 ytmusic-search-box .search-container { --m-r: 18px; animation: m-r 1s paused; box-shadow: none !important; }
 ytmusic-search-box input { text-overflow: ellipsis; --m-size: 13px; --m-fg: var(--music-text); animation: m-font 1s paused, m-size 1s paused, m-fg 1s paused; }
-ytmusic-search-box #suggestion-list { --m-r: 12px; animation: m-r 1s paused; margin-top: 6px; }
+ytmusic-search-box #suggestion-list { --m-r: 12px; animation: m-r 1s paused, m-lift 1s paused; margin-top: 6px; }
 ytmusic-nav-bar .right-content { position: static !important; padding: 0 12px !important; }
 
 /* ----- page ---------------------------------------------------------------------------------------------------------- */
@@ -244,7 +245,7 @@ ytmusic-browse-response > .background-gradient { background-image: none !importa
 ytmusic-card-shelf-renderer .immersive-background { display: none !important; }
 ytmusic-card-shelf-renderer .card-container { background-color: var(--music-fill); --m-r: 12px; animation: m-r 1s paused; }
 /* YouTube writes white into the text itself here */
-ytmusic-description-shelf-renderer yt-formatted-string :is(a, span) { --m-fg: var(--music-text-2); animation: m-fg 1s paused; }
+:is(ytmusic-description-shelf-renderer, ytmusic-immersive-header-renderer) .description :is(a, span) { --m-fg: var(--music-text-2); animation: m-fg 1s paused; }
 ytmusic-responsive-list-item-renderer .index { --m-fg: var(--music-text-2); animation: m-font 1s paused, m-fg 1s paused; }
 
 /* covers */
