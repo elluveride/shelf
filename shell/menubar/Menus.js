@@ -286,8 +286,8 @@ function musicControls(music) {
 function musicDock(music) {
     if (!music || !music.available || !music.title) return []
     const from = [music.artist, music.album].filter((t) => t).join(" \u2014 ")
-    return [{ text: "Now Playing", disabled: true, header: true }, { text: short(music.title), disabled: true }]
-        .concat(from ? [{ text: short(from), disabled: true }] : [], [{ separator: true }], musicControls(music), [{ separator: true }])
+    return [{ text: "Now Playing", disabled: true, header: true }, { text: short(music.title), disabled: true, info: true }]
+        .concat(from ? [{ text: short(from), disabled: true, info: true }] : [], [{ separator: true }], musicControls(music), [{ separator: true }])
 }
 function short(s) { const c = Array.from(s); return c.length > 48 ? c.slice(0, 47).join("").trim() + "\u2026" : s }
 function musicMenus(music) {

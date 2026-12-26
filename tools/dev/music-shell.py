@@ -13,7 +13,7 @@ import sys
 import time
 
 WIDGETS = [{"kind": "nowplaying", "size": "small", "place": "desktop", "col": 0, "row": 0},
-           {"kind": "nowplaying", "size": "medium", "place": "desktop", "col": 2, "row": 0}]
+           {"kind": "nowplaying", "size": "medium", "place": "desktop", "col": 0, "row": 1}]
 if "--widgets" in sys.argv:
     print(json.dumps({"version": 1, "widgets": WIDGETS}))
     sys.exit()
@@ -114,7 +114,7 @@ ORIGIN = tokens["margin"], 28 + tokens["top"]
 if __name__ != "__main__":
     raise SystemExit
 
-time.sleep(3)
+time.sleep(8)
 ui.hold_pointer()
 idle = shot("0-nothing-plays")
 x, y = widget(0)

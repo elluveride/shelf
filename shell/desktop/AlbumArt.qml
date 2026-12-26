@@ -37,7 +37,7 @@ Rectangle {
         id: mask
         anchors.fill: parent
         visible: false
-        layer.enabled: cover.shown
+        layer.enabled: true
         Rectangle { anchors.fill: parent; radius: art.radius; color: "black" }
     }
     MultiEffect {
