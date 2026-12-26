@@ -100,6 +100,13 @@ ui.check("Settings opens", ui.window("org.shelf.settings", 20))
 time.sleep(2)
 shot("pane")
 
+way = []
+for _ in range(12):
+    ui.key(ui.TAB, 0.2)
+    f = a11y.focused(APP)
+    way.append(f[2] if f else "")
+ui.check("Tab reaches the accounts and Add User", "Info about Sam Lee" in way and "Add User\u2026" in way, way)
+
 # ---- add: cancelled, a wrong password, then the right one
 press("Add User\u2026")
 fill("Zoe Day")

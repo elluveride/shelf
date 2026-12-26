@@ -153,8 +153,8 @@ package_shelf-terminal() {
 
 package_shelf-settings() {
   pkgdesc="Shelf System Settings (macOS 27 Golden Gate layout)"
-  depends=(shelfkit qt6-declarative kwindowsystem)
-  optdepends=('pacman-contrib: Software Update looks for new Arch packages (checkupdates)' 'cups: Printers & Scanners'
+  depends=(shelfkit qt6-declarative kwindowsystem libxcrypt)
+  optdepends=('accountsservice: Users & Groups: names, passwords, adding and deleting users' 'pacman-contrib: Software Update looks for new Arch packages (checkupdates)' 'cups: Printers & Scanners'
               'openssh: Remote Login' 'samba: File Sharing' 'efibootmgr: Startup Disk')
   _install_component
   _take /usr/bin/shelf-settings /usr/share/applications/org.shelf.settings.desktop
