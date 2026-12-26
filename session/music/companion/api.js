@@ -99,7 +99,7 @@ const Music = {
   timer: 0,
   signingIn: new WeakMap(), // <browser> in the middle of a sign-in -> when that ends
   used: new WeakSet(),      // <browser>s that have shown a page
-  outside: [],              // when addresses were handed to the default browser
+  outside: [],              // { at, url }: addresses handed to the default browser
   lyricsWindow: null,
 
   start() {
@@ -399,12 +399,15 @@ const Music = {
 
   async openOutside(url) {   // in the Flatpak xdg-open asks the desktop portal, which starts the default browser
     const now = Date.now(), [most, within] = OUTSIDE;
-    this.outside = this.outside.filter(t => now - t < within);
+    this.outside = this.outside.filter(o => now - o.at < within);
+    if (this.outside.some(o => o.url === url && now - o.at < 2000)) {   // a new window's request and adopt() both bring it
+      return;
+    }
     if (!/^https?:/.test(url) || url.length > MAX_ADDRESS || this.outside.length >= most) {
       log("a link was not opened: too long, or too many at once");
       return;
     }
-    this.outside.push(now);
+    this.outside.push({ at: now, url });
     try {
       const proc = await Subprocess.call({
         command: await Subprocess.pathSearch("xdg-open"), arguments: [url], stderr: "ignore",
