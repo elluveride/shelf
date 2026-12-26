@@ -1,0 +1,165 @@
+/* Shelf Music: lyrics after Apple Music
+ *
+ * This is YOUR file. Change anything, break it, paste it again. In the app: Better Lyrics' button > Themes > Edit.
+ * The lines that start with $ are the easy part; what they do stands behind them. Changes show at once.
+ */
+
+/* ===== 1. Easy knobs ================================================================================================= */
+
+/* colours */
+$sung: rgba(255, 255, 255, 0.92);       /* the words being sung */
+$waiting: rgba(255, 255, 255, 0.4);     /* all other words */
+$glow: rgba(255, 255, 255, 0.35);       /* the shine on a sung word. No shine: transparent */
+
+/* letters */
+$font: "SF Pro Display", "SF Pro", system-ui, sans-serif;
+$size: 28px;                            /* grows by itself in larger windows and in full screen, see part 2 */
+$weight: 700;                           /* 400 normal, 700 bold, 900 heavy */
+
+/* spacing */
+$gap: 17px;                             /* above and below each line; two lines are twice this far apart */
+
+/* neighbours */
+$blur: 1.2px;                           /* lines further away. No blur: 0px */
+$blur-near: 0.6px;                      /* the line right after the sung one */
+$small: 0.95;                           /* size of waiting lines; 1 = same size as the sung one */
+
+/* the album's colours behind it all */
+$back-blur: 60px;                       /* more = softer */
+$back-colour: 1.8;                      /* 0 = grey, 1 = as on the cover, 3 = very colourful */
+$back-light: 0.45;                      /* 0 = black, 1 = as bright as the cover (then the words get hard to read) */
+
+/* The app outside the lyrics listens to these. Take the comment signs off to try one:
+:root {
+  --music-accent: hotpink;
+  --music-page: #101018;
+  --music-sidebar: #181824;
+  --music-page-look: off;
+}
+*/
+
+/* ===== 2. The theme itself =========================================================================================== */
+
+/* Better Lyrics reads these lines although they are in a comment; keep the form `name = value;`
+   blyrics-target-scroll-pos-ratio = 0.33;
+   blyrics-long-word-threshold = 1000;
+*/
+
+:root {
+  --blyrics-font-family: $font;
+  --blyrics-font-size: $size;
+  --blyrics-font-weight: $weight;
+  --blyrics-line-height: 1.2;
+  --blyrics-translated-font-family: $font;
+  --blyrics-translated-font-size: calc($size * 0.64);
+  --blyrics-translated-color: $waiting;
+  --blyrics-footer-font-family: $font;
+
+  --blyrics-lyric-active-color: $sung;
+  --blyrics-lyric-inactive-color: $waiting;
+  --blyrics-glow-color: $glow;
+  --blyrics-highlight-glow-radius-from: 0.5rem;
+
+  --blyrics-padding: $gap;
+  --blyrics-scale: $small;
+  --blyrics-active-scale: 1;
+  --blyrics-scale-transition-duration: 0.35s;
+  --blyrics-lyric-scroll-timing-function: cubic-bezier(0.3, 0.1, 0.1, 1);
+
+  --blyrics-panel-size: 55%;
+  --blyrics-video-panel-size: 45%;
+}
+
+/* Apple's steps for larger windows (music.apple.com: 28, 38, 50, 72 px) */
+@media (min-width: 1320px) { :root { --blyrics-font-size: calc($size * 1.357); --blyrics-padding: calc($gap * 1.235); } }
+@media (min-width: 1680px) { :root { --blyrics-font-size: calc($size * 1.786); --blyrics-padding: calc($gap * 1.588); } }
+@media (min-width: 2000px) { :root { --blyrics-font-size: calc($size * 2.571); --blyrics-padding: calc($gap * 2.412); } }
+
+/* ----- neighbours out of focus ----- */
+.blyrics-container > .blyrics--line:not(.blyrics--active, .blyrics--animating) { filter: blur($blur); }
+.blyrics-container > .blyrics--active + .blyrics--line:not(.blyrics--active, .blyrics--animating) { filter: blur($blur-near); }
+/* sharp again while you scroll or point at them, and for songs without timing */
+.blyrics-user-scrolling > .blyrics--line.blyrics--line.blyrics--line,
+.blyrics-container[data-sync="none"] > .blyrics--line.blyrics--line.blyrics--line { filter: none; }
+.blyrics-container > .blyrics--line:not(.blyrics--active):hover { --blyrics-lyric-inactive-color: rgba(255, 255, 255, 0.7); }
+
+/* soft edges: 40 px at the top, the lower half fades out */
+#tab-renderer[page-type="MUSIC_PAGE_TYPE_TRACK_LYRICS"] {
+  mask-image: linear-gradient(transparent, #000 40px, #000 60%, transparent);
+}
+
+/* an instrumental break: Apple's three dots instead of a note */
+.blyrics--instrumental-icon { display: none; }
+.blyrics--instrumental::before {
+  content: "";
+  display: inline-block;
+  width: 2.1em;
+  height: 0.5em;
+  opacity: 0.35;
+  transition: opacity 0.4s;
+  background: radial-gradient(circle, $sung 0.23em, transparent 0.25em) 0 50% / 0.7em 100% repeat-x;
+}
+.blyrics--instrumental.blyrics--animating::before { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .blyrics--instrumental.blyrics--animating:not(.blyrics--paused)::before { animation: shelf-breathe 2s ease-in-out infinite alternate; }
+}
+@keyframes shelf-breathe { from { transform: scale(0.9); } to { transform: scale(1.05); } }
+
+/* ----- the album's colours over the whole window ----- */
+ytmusic-player-page { --ytmusic-player-page-background: transparent; }
+ytmusic-player-page::before { content: none; }
+ytmusic-app-layout[player-page-open] { background-color: #161616; }
+ytmusic-app-layout[player-page-open]::before {
+  content: "";
+  position: fixed;
+  inset: -120px;
+  z-index: 1;
+  pointer-events: none;
+  background: var(--blyrics-background-img) center / cover no-repeat;
+  filter: blur($back-blur) saturate($back-colour) brightness($back-light);
+}
+
+/* ----- cover, tabs, queue ----- */
+#blyrics-song-info, #blyrics-fs-column { color: $sung; }
+ytmusic-player-page { --ytmusic-player-page-horizontal-padding: 32px; }
+ytmusic-player-page:not([player-ui-state="MINIPLAYER"]) #player.ytmusic-player-page {
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+}
+/* small windows: the cover stays beside the lyrics (YouTube would stack them) */
+@media (min-width: 616px) and (max-width: 935px) {
+  ytmusic-player-page:not([is-mweb-modernization-enabled]) {
+    --ytmusic-player-page-horizontal-padding: 24px;
+    --ytmusic-player-page-content-gap: 24px;
+  }
+  ytmusic-player-page:not([is-mweb-modernization-enabled]) .content.ytmusic-player-page { flex-direction: row; overflow: hidden; }
+  ytmusic-player-page:not([is-mweb-modernization-enabled]) #main-panel.ytmusic-player-page { flex: 0 0 38%; height: 100%; }
+  ytmusic-player-page:not([is-mweb-modernization-enabled]) #side-panel.ytmusic-player-page {
+    flex: 1 1 0; width: auto; min-width: 0; min-height: 0; height: 100%; margin: 0 0 0 var(--ytmusic-player-page-content-gap);
+  }
+}
+tp-yt-paper-tab.tab-header .tab-content { text-transform: none; }
+ytmusic-player-queue-item { border-bottom-color: transparent; border-radius: 8px; }
+
+/* ===== 3. Better Lyrics 3.2 and newer ================================================================================ */
+/* Newer versions draw the words themselves and read this part instead of the lyric rules above. Older ones skip it.
+   It uses the same $ knobs; only the opacity and blur lists are written out (sung line first, then further away). */
+@lyrics {
+  panel { fade-top: 40px; fade-bottom: 40%; }
+  scroll { target: 0.33; }
+  line {
+    font-family: $font;
+    font-size: $size;
+    font-weight: $weight;
+    line-height: 1.2;
+    gap: $gap;
+    color: $waiting;
+    scale: $small;
+    browsing-blur: 0px;
+    focus { blur: 0 0.6px 1.2px; }
+  }
+  line:active { color: $sung; scale: 1; }
+  word { glow { color: $glow; } }
+  instrumental { icon: dots; }
+}
