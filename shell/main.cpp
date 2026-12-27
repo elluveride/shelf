@@ -520,6 +520,40 @@ public Q_SLOTS:
         }
         openSurface(m_engine, what);
     }
+    // What of a visible surface lies outside its window, where nobody can see or click it: texts, pictures, click areas and
+    // drawn shapes, less what a list or another clipping item hides anyway (tools/dev/panel-fit.py)
+    Q_SCRIPTABLE QStringList Outside() const
+    {
+        QStringList out;
+        for (QWindow *w : QGuiApplication::topLevelWindows()) {
+            auto *q = qobject_cast<QQuickWindow *>(w);
+            if (!q || !q->isVisible())
+                continue;
+            const QRectF room(0, 0, q->width(), q->height());
+            const std::function<void(QQuickItem *, QRectF)> walk = [&](QQuickItem *item, QRectF clip) {
+                if (!item->isVisible() || item->opacity() < 0.05)
+                    return;
+                const QRectF all = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+                if (item->clip())
+                    clip = clip.intersected(all);
+                const QRectF seen = all.intersected(clip);
+                const bool content = item->inherits("QQuickText") || item->inherits("QQuickImage") || item->inherits("QQuickTextInput")
+                    || (item->inherits("QQuickMouseArea") && item->isEnabled()) || (item->inherits("QQuickRectangle") && item->property("color").value<QColor>().alpha() > 0);
+                const bool backdrop = seen.width() >= room.width() && seen.height() >= room.height();
+                if (content && !backdrop && seen.width() > 0 && seen.height() > 0 && !room.adjusted(-2, -2, 2, 2).contains(seen)) {
+                    const QString text = item->property("text").toString();
+                    out << QStringLiteral("%1 %2 \"%3\" %4,%5 %6x%7 in %8x%9").arg(QString::fromLatin1(q->metaObject()->className()).section(u"_QML"_s, 0, 0),
+                        QString::fromLatin1(item->metaObject()->className()).section(u"_QML"_s, 0, 0), text.left(40)).arg(qRound(seen.x())).arg(qRound(seen.y()))
+                        .arg(qRound(seen.width())).arg(qRound(seen.height())).arg(q->width()).arg(q->height());
+                }
+                const auto children = item->childItems();
+                for (QQuickItem *c : children)
+                    walk(c, clip);
+            };
+            walk(q->contentItem(), QRectF(-1e6, -1e6, 2e6, 2e6));
+        }
+        return out;
+    }
     Q_SCRIPTABLE void Close()
     {
         if (auto *s = m_engine->singletonInstance<ShellState *>(u"ShelfShell"_s, u"ShellState"_s)) {
