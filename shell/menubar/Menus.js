@@ -293,8 +293,45 @@ function musicDock(music) {
         .concat(from ? [{ text: short(from), disabled: true, info: true }] : [], [{ separator: true }], musicControls(music), [{ separator: true }])
 }
 function short(s) { const c = Array.from(s); return c.length > 48 ? c.slice(0, 47).join("").trim() + "\u2026" : s }
-function musicMenus(music) {
-    return { "Controls": musicControls(music), "Window": windowMenu }
+// The menus of macOS's Music. `state` = MusicLink.state: what YouTube Music's page says ({} = nothing, a field that isn't
+// known is missing), `mini` = the MiniPlayer is open. An item YouTube Music has nothing for is there and greyed out, like
+// one of macOS's that doesn't apply; none pretends to work. Go To stands for the sidebar (macOS's View menu has none).
+function musicMenus(music, state, mini) {
+    const s = state || {}, line = { separator: true }
+    const no = (text, shortcut) => ({ text: text, shortcut: shortcut, disabled: true })
+    const sub = (text) => ({ text: text, submenu: true, disabled: true })
+    const page = (text, command, shortcut) => ({ text: text, shortcut: shortcut, action: "music-page:" + command, disabled: !s.ready })
+    const ticked = (item, on) => Object.assign(item, { checked: on === true, disabled: item.disabled || on === undefined })
+    const library = (text, command) => Object.assign(page(text, command), s.signedIn === false ? { disabled: true } : {})
+    const keys = { "music:playpause": "Space", "music:next": "⌘→", "music:previous": "⌘←" }
+    const mode = (text, m) => ({ text: text, checked: s.repeat === m, action: "music-repeat:" + m, disabled: s.repeat === undefined })
+    const shuffle = s.shuffle === undefined ? page("Shuffle", "shuffle")   // the page can't tell: only the button itself
+        : { text: "Shuffle", submenu: true, children: [{ text: "On", checked: s.shuffle, action: "music-shuffle:on" }, { text: "Off", checked: !s.shuffle, action: "music-shuffle:off" }] }
+    return {
+        "File": [sub("New"), no("Open Stream URL…"), line, { text: "Close Window", shortcut: "⌘W", action: "music-close" }, line,
+                 sub("Library"), no("Import…", "⌘O"), no("Burn Playlist to Disc…"), line, sub("Share"), line, no("Print…", "⌘P")],
+        "Edit": textEdit.slice(0, -1).concat([no("Delete"), textEdit[textEdit.length - 1], no("Deselect All", "⇧⌘A"), line, page("Find", "search", "⌘F")], jarvisEditItems),
+        "Song": [no("Add to Library"), sub("Add to Playlist"), line, no("Play Next"), no("Add to Queue"), no("Create Station"), line,
+                 ticked(page("Favorite", "like"), s.liked), no("Suggest Less"), line, no("Get Info", "⌘I"), no("Show in Library"), no("Show in Finder", "⇧⌘R"), line,
+                 no("Download"), no("Delete from Library", "⌘⌫")],
+        "View": [{ text: "Go To", submenu: true, disabled: !s.ready, children: [
+                     page("Home", "go:home"), page("New", "go:new"), page("Radio", "go:radio"), line,
+                     library("Recently Added", "go:recently-added"), library("Artists", "go:artists"), library("Albums", "go:albums"), library("Songs", "go:songs"), line,
+                     library("Playlists", "go:playlists")] }, line,
+                 ticked(page("Show Lyrics", "lyrics"), s.lyrics), ticked(page("Show Up Next", "up-next", "⌘U"), s.upNext), line,
+                 sub("Sort By"), no("Show View Options", "⌘J"), no("Show Status Bar", "⌘/"), line,
+                 { text: "Enter Full Screen", shortcut: "fn F", action: "fullscreen" }],
+        "Controls": musicControls(music).map((i) => i.action ? Object.assign(i, { shortcut: keys[i.action] }) : i)
+                 .concat([page("Go to Current Song", "current-song", "⌘L"), line,
+                          page("Increase Volume", "volume-up", "⌘↑"), page("Decrease Volume", "volume-down", "⌘↓"), line, shuffle,
+                          { text: "Repeat", submenu: true, disabled: s.repeat === undefined, children: [mode("Off", "off"), mode("All", "all"), mode("One", "one")] }]),
+        "Account": [{ text: "Sign In…", action: "music-app:sign-in", disabled: s.signedIn !== false }, line,
+                    no("Account Settings…"), sub("Authorizations"), line, no("Check for Available Downloads…")],
+        "Window": windowMenu.concat([line, { text: mini ? "Switch from MiniPlayer" : "Switch to MiniPlayer", shortcut: "⌥⌘M", action: "music-mini" },
+                                     ticked(page("Full Screen Player", "full-player", "⇧⌘F"), s.fullPlayer), no("Equalizer", "⌥⌘E"), line,
+                                     { text: "Music", action: "music-show" }, line, no("Bring All to Front")]),
+        "Help": [generic["Help"][0], line, no("Music Help")]
+    }
 }
 function musicAppMenu() {
     return appMenu("Music").map((i) => i.text === "Settings\u2026" ? { text: "Lyrics and Themes\u2026", shortcut: "⌘,", action: "music-lyrics", icon: "gearshape" }
@@ -322,9 +359,9 @@ function usersMenu(users) {
                  { separator: true }, { text: "Users & Groups Settings\u2026", action: "users-settings" }])
 }
 
-function items(menu, app, user, recent, kind, music, switching) {
+function items(menu, app, user, recent, kind, music, switching, link, mini) {
     if (menu === "apple") return appleMenu(user, recent, switching)
-    if (kind === "music") return menu === "app" ? musicAppMenu() : musicMenus(music)[menu] || []
+    if (kind === "music") return menu === "app" ? musicAppMenu() : musicMenus(music, link, mini)[menu] || []
     if (menu === "app") return appMenu(app)
     return (kinds[kind] || own[app] || generic)[menu] || []
 }

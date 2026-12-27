@@ -61,22 +61,52 @@ for (const [app, menus] of Object.entries(M.own)) {
     assert.ok(!M.appMenu(app).some((i) => i.text === "Settings\u2026"), app);
 }
 // Music: YouTube Music in Zen, known by its app id and not by its name
-assert.deepEqual(M.titlesFor("Music", "music"), ["Controls", "Window"]);
+assert.deepEqual(M.titlesFor("Music", "music"), ["File", "Edit", "Song", "View", "Controls", "Account", "Window", "Help"]);
 assert.deepEqual(M.titlesFor("Music", ""), ["File", "Edit", "View", "Window", "Help"]);
 const wired = (i) => popup.includes(`"${i.action}"`) || popup.includes(`startsWith("${i.action.split(":")[0]}:")`);
 const app = M.items("app", "Music", "", null, "music").filter((i) => !i.separator);
 assert.deepEqual(app.map((i) => i.text), ["About Music", "Lyrics and Themes\u2026", "Services", "Hide Music", "Hide Others", "Show All", "Quit Music"]);
 assert.equal(app.find((i) => i.text === "Quit Music").action, "music-quit");
 const playing = { available: true, title: "Song", artist: "Ann", album: "LP", playing: true, canPlayPause: true, canNext: true, canPrevious: false };
-const controls = (m) => M.items("Controls", "Music", "", null, "music", m).filter((i) => !i.separator).map((i) => [i.text, !i.disabled]);
+const controls = (m) => M.items("Controls", "Music", "", null, "music", m).filter((i) => !i.separator).slice(0, 3).map((i) => [i.text, !i.disabled]);
 assert.deepEqual(controls(playing), [["Pause", true], ["Next", true], ["Previous", false]]);
 assert.deepEqual(controls({ ...playing, playing: false }), [["Play", true], ["Next", true], ["Previous", false]]);
 for (const none of [undefined, { available: false }]) assert.ok(controls(none).every(([, on]) => !on));
-for (const i of app.concat(M.items("Controls", "Music", "", null, "music", playing), M.items("Window", "Music", "", null, "music")))
-    assert.ok(i.separator || i.submenu || wired(i), i.text);
+// every item does something, or is greyed out; what the page is asked is in the contract (companion/api.js PAGE_COMMANDS)
+const flat = (items) => items.flatMap((i) => i.children ? [i, ...flat(i.children)] : [i]);
+const titles = M.titlesFor("Music", "music");
+const all = (state, mini, m = playing) => titles.flatMap((t) => flat(M.items(t, "Music", "", null, "music", m, false, state, mini)));
+const find = (text, state, mini) => all(state, mini).find((i) => i.text === text);
+const api = readFileSync(new URL("../../session/music/companion/api.js", import.meta.url), "utf8");
+const commands = new Set(JSON.parse("[" + api.match(/PAGE_COMMANDS = new Set\(\[([^\]]+)\]/)[1] + "]"));
+const known = { ready: true, signedIn: true, page: "home", shuffle: false, repeat: "all", liked: true, lyrics: false, upNext: true, volume: 40, fullPlayer: false };
+const asked = new Set();
+for (const state of [undefined, {}, { ready: true }, known, { ...known, signedIn: false }])
+    for (const i of app.concat(all(state, false), all(state, true), all(state, false, undefined))) {
+        assert.ok(i.separator || i.submenu || i.search || i.disabled || wired(i), i.text);
+        if (i.submenu && !i.disabled && !i.services) assert.ok(i.children.length, i.text);   // an open submenu that is empty
+        if (i.action && i.action.startsWith("music-page:")) { asked.add(i.action.slice(11)); assert.ok(commands.has(i.action.slice(11)), i.action); }
+    }
+assert.deepEqual([...commands].filter((c) => !asked.has(c)), ["repeat"]);   // through MusicLink.setRepeat
+for (const state of [undefined, {}])   // no word from the page: nothing that needs it can be chosen
+    for (const i of all(state)) if (/^music-(page|repeat|shuffle|app):/.test(i.action || "") && !["Off", "All", "One"].includes(i.text)) assert.ok(i.disabled, i.text);
+assert.ok(find("Repeat", {}).disabled && find("Go To", {}).disabled && !find("Repeat", known).disabled);
+const ticks = (state) => all(state).filter((i) => i.checked).map((i) => i.text);
+assert.deepEqual(ticks(known), ["Favorite", "Show Up Next", "Off", "All"]);
+assert.deepEqual(ticks({ ...known, shuffle: true, repeat: "one", lyrics: true, liked: false, upNext: false }), ["Show Lyrics", "On", "One"]);
+assert.deepEqual(ticks({ ready: true }), []);
+assert.equal(find("Shuffle", { ready: true }).action, "music-page:shuffle");   // the page can't tell whether it is on
+assert.deepEqual([find("Sign In\u2026", known).disabled, find("Sign In\u2026", { ready: true }).disabled, find("Sign In\u2026", { ...known, signedIn: false }).disabled], [true, true, false]);
+assert.deepEqual([find("Artists", known).disabled, find("Artists", { ...known, signedIn: false }).disabled, find("Home", { ...known, signedIn: false }).disabled], [false, true, false]);
+assert.ok(find("Switch to MiniPlayer", known, false) && find("Switch from MiniPlayer", known, true));
+assert.equal(find("Close Window", known).action, "music-close");   // "close-window" would end Music
+const chord = Object.fromEntries(all(known, false, { ...playing, canPrevious: true }).filter((i) => i.shortcut && !i.disabled).map((i) => [i.text, i.shortcut]));
+assert.deepEqual(["Pause", "Next", "Previous", "Increase Volume", "Decrease Volume", "Go to Current Song", "Find", "Show Up Next", "Switch to MiniPlayer"].map((t) => chord[t]),
+                 ["Space", "\u2318\u2192", "\u2318\u2190", "\u2318\u2191", "\u2318\u2193", "\u2318L", "\u2318F", "\u2318U", "\u2325\u2318M"]);
 const dock = M.musicDock(playing).filter((i) => !i.separator);
 assert.deepEqual(dock.map((i) => i.text), ["Now Playing", "Song", "Ann \u2014 LP", "Pause", "Next", "Previous"]);
 assert.ok(dock.slice(0, 3).every((i) => i.disabled));
+assert.ok(M.musicDock(playing).every((i) => !i.shortcut));
 assert.deepEqual(M.musicDock({ available: false }), []);
 const long = M.musicDock({ ...playing, title: "\u{1F600}".repeat(200) })[1].text;
 assert.ok(long.isWellFormed() && Array.from(long).length === 48);

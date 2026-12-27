@@ -306,7 +306,7 @@ Window {
         }
         if (a.appId === Menus.musicApp) items.push(...Menus.musicDock(Media.music))
         if (run && run.wlId) {
-            for (const w of WindowTracker.windowsOf(run.wlId))
+            for (const w of WindowTracker.windowsOf(run.wlId).filter((w) => !w.closed))
                 items.push({ text: w.title || a.name, action: "activate-window:" + w.uuid, checked: false })
             if (items.length) items.push({ separator: true })
         }

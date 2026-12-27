@@ -67,6 +67,15 @@ Column {
             }
         }
     }
+    Group {
+        visible: pane.key === "org.shelf.music"
+        SettingRow {
+            label: qsTr("When song changes")
+            detail: qsTr("A banner with the new song's artwork, while Music isn't the app in front.")
+            enabled: pane.app.allow
+            Switch { checked: ShellSettings.songBanners; onToggled: (v) => ShellSettings.songBanners = v }
+        }
+    }
     FooterButtons {
         PushButton {
             text: qsTr("Forget App")

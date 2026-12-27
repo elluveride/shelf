@@ -1,0 +1,620 @@
+#!/usr/bin/env python3
+"""Music as an app among the others: real Zen and a song on YouTube Music, not signed in, in the nested session. Closing without
+a tile and every way back, the yellow light beside it, a shell that restarts or is gone, the MiniPlayer, every item of the menus
+and every shortcut, the banner, a crash, quitting and logging out while the window is closed.
+  UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<dir> MUSIC_SCRIPT=music-app.py tools/dev/music-real.sh <out> dark|light
+MUSIC_PARTS="closing mini ...": only these. MUSIC_LOCK=1: a really locked screen with the window closed, nothing else (stand-in
+greeter, no password). MUSIC_STANDIN=1: music-page-standin.js in the page instead of page.js, also used while there is none; it
+writes down what it is asked, and only then is each command checked."""
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import a11y  # noqa: E402
+import uidrive as ui  # noqa: E402
+from music_probe import Probe  # noqa: E402
+from PIL import Image, ImageChops  # noqa: E402
+
+MODE, TEST = sys.argv[1], os.environ["MUSIC_TEST"]
+PROFILE, RUN = TEST + "/shelf-music", os.environ["XDG_RUNTIME_DIR"]
+STANDIN = os.environ.get("MUSIC_STANDIN") == "1"
+APP = "app.zen_browser.zen.org.shelf.music"
+CTRL, SHIFT, ALT, META, SPACE, UP, DOWN, LEFT, RIGHT, HOME, END = 29, 42, 56, 125, 57, 103, 108, 105, 106, 102, 107
+KEYS = {"playpause": 164, "next": 163, "previous": 165}
+PLACE = [200, 110, 1000, 640]
+W, H = json.loads(ui.kwin_js("const g = workspace.activeScreen.geometry; print(JSON.stringify([g.width, g.height]))"))
+ANY = 'for (const w of workspace.windowList()) if (String(w.resourceClass).endsWith("shelf.music") && w.caption == "Music") '
+
+
+def wait(cond, secs=8.0):
+    end = time.time() + secs
+    while time.time() < end:
+        if cond():
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def chord(*codes, settle=0.7):
+    *mods, k = codes
+    cmd = []
+    for m in mods:
+        cmd += ["keydown", m]
+    cmd += ["key", k]
+    for m in reversed(mods):
+        cmd += ["keyup", m]
+    ui.pointer(*cmd)
+    time.sleep(settle)
+
+
+def music():
+    """What KWin says of Music's window; None: there is none."""
+    out = ui.kwin_js(ANY + "{ const g = w.frameGeometry; print(JSON.stringify({ min: w.minimized, skip: w.skipSwitcher, full: w.fullScreen, "
+                           "at: [g.x, g.y, g.width, g.height], front: w === workspace.activeWindow })); }")
+    rows = [json.loads(x) for x in out.splitlines() if x.startswith("{")]
+    return rows[0] if rows else None
+
+
+def is_open():
+    m = music()
+    return bool(m) and not m["min"] and not m["skip"]
+
+
+def is_closed():
+    m = music()
+    return bool(m) and m["min"] and m["skip"]
+
+
+def is_tile():
+    m = music()
+    return bool(m) and m["min"] and not m["skip"]
+
+
+def back(place=None):
+    """Open again, in front and where it was."""
+    ok = wait(lambda: is_open() and music()["front"])
+    return ok and music()["at"] == (place or PLACE)
+
+
+def prop(name):
+    names = subprocess.run(["busctl", "--user", "list", "--no-legend"], capture_output=True, text=True).stdout
+    names = [x.split()[0] for x in names.splitlines() if x.startswith("org.mpris.MediaPlayer2.")]
+    if not names:
+        return None
+    out = subprocess.run(["busctl", "--user", "--json=short", "get-property", names[0], "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", name],
+                         capture_output=True, text=True).stdout
+    return json.loads(out)["data"] if out else None
+
+
+def playing():
+    return prop("PlaybackStatus") == "Playing"
+
+
+def position():
+    return (prop("Position") or 0) / 1e6
+
+
+def goes_on():
+    """The song really runs, not only its status."""
+    a = position()
+    time.sleep(1.5)
+    return playing() and position() != a
+
+
+def zens():
+    found = []
+    for d in os.listdir("/proc"):
+        try:
+            args = open(f"/proc/{d}/cmdline", "rb").read().split(b"\0") if d.isdigit() else [b""]
+        except OSError:
+            continue
+        if args[0] in (b"/app/zen/zen", b"/app/zen/zen-bin") and PROFILE.encode() in args:
+            found.append(int(d))
+    return found
+
+
+def cli(*args):
+    return subprocess.run(["shelf-music", *args], capture_output=True, text=True, timeout=120).returncode
+
+
+def tiles():
+    """The Dock's tiles, by name, with their middle on the screen."""
+    dock = ui.kwin_js('for (const w of workspace.windowList()) if (!w.deleted && w.resourceClass.includes("shelf") && w.frameGeometry.width === ' + str(W) +
+                      ' && w.frameGeometry.y > 200 && w.frameGeometry.y + w.frameGeometry.height === ' + str(H) + ') print(w.frameGeometry.y)')
+    top = float(dock.splitlines()[-1]) if dock else 0
+    out = []
+    for _, role, name, _, box in a11y.walk(a11y.app("shelf-shell")):
+        if "button" in role and name and box[2] and box[1] + top > H - 120 and box[2] < 90:
+            out.append((name, (box[0] + box[2] / 2, top + box[1] + box[3] / 2)))
+    return out
+
+
+def dock_click(name="Music"):
+    at = [p for n, p in tiles() if n.split(",")[0] == name]
+    if not at:
+        print("info no tile called", name, tiles(), flush=True)
+        return
+    ui.click(*at[0], 1.2)
+    ui.move(W / 2, 60)
+
+
+def light(n):
+    m = music()["at"]
+    ui.click(m[0] + 26 + 23 * n, m[1] + 26, 1.5)
+
+
+def shot(name):
+    return ui.capture(f"{MODE}-app-{name}")
+
+
+def calculator():
+    ui.kwin_js('for (const w of workspace.windowList()) if (w.resourceClass === "org.shelf.calculator") workspace.activeWindow = w')
+    time.sleep(0.6)
+
+
+page = None
+
+
+def start():
+    global page
+    rc = cli()
+    ok = rc == 0 and wait(lambda: music() is not None, 40) and wait(playing, 60)
+    ui.kwin_js(ANY + "w.frameGeometry = { x: %d, y: %d, width: %d, height: %d }" % tuple(PLACE))
+    time.sleep(3)
+    page = Probe(PROFILE)
+    return ok
+
+
+def got():
+    return (page.ask("return document.documentElement.dataset.shelfGot || ''") or "").split()
+
+
+def asked(act, settle=0.8):
+    n = len(got())
+    act()
+    time.sleep(settle)
+    return got()[n:]
+
+
+# ---------------------------------------------------------------- the parts
+
+def closing():
+    names = [n for n, _ in tiles()]
+    print("info tiles", names, flush=True)
+    shot("1-open")
+    light(0)
+    ui.check("the red light: the window is gone", wait(is_closed), music())
+    ui.check("... and the music goes on", goes_on(), prop("PlaybackStatus"))
+    ui.check("... with no tile in the Dock", [n for n, _ in tiles()] == names, tiles())
+    shot("2-closed")
+    dock_click()
+    ui.check("the Dock brings it back where it was", back(), music())
+    for mod, name in ((CTRL, "Ctrl"), (META, "Super")):
+        chord(mod, 17)
+        ui.check(f"Cmd+W as {name} closes it too", wait(is_closed) and playing(), music())
+        rc = cli()
+        ui.check("... and `shelf-music` (Spotlight) brings it back", rc == 0 and back(), music())
+    light(1)
+    ui.check("the yellow light makes a tile", wait(is_tile) and len(tiles()) == len(names) + 1 and playing(), (music(), tiles()))
+    shot("3-minimized")
+    dock_click()
+    ui.check("... and it comes back", back(), music())
+    chord(META, 50)
+    ui.check("Cmd+M too", wait(is_tile) and len(tiles()) == len(names) + 1, music())
+    dock_click()
+    back()
+    # Mission Control shows open windows only
+    calculator()
+    light(0)
+    for what, name in (("Shelf Mission Control", "4-mission-control"), ("Shelf App Expose", "5-expose")):
+        subprocess.run(["gdbus", "call", "--session", "--dest", "org.kde.kglobalaccel", "--object-path", "/component/kwin", "--method",
+                        "org.kde.kglobalaccel.Component.invokeShortcut", what], stdout=subprocess.DEVNULL)
+        time.sleep(1.5)
+        shot(name)
+        ui.key(ui.ESC, 1)
+    ui.check("still closed after Mission Control", is_closed(), music())
+    # Show All and Hide leave a closed window closed
+    ui.shell("DockMenu", "org.shelf.music")
+    time.sleep(0.8)
+    shot("6-dock-menu-closed")
+    ui.shell("CloseAll")
+    time.sleep(0.5)
+    dock_click()
+    back()
+    # full screen: the window leaves its Space
+    ui.kwin_js(ANY + "w.fullScreen = true")
+    time.sleep(1.5)
+    chord(CTRL, 17, settle=1.5)
+    ui.check("closed out of full screen", wait(is_closed) and playing(), music())
+    dock_click()
+    ui.check("... it comes back as a window", wait(lambda: is_open() and not music()["full"]), music())
+    print("info after full screen at", music()["at"], flush=True)
+    ui.kwin_js(ANY + "w.frameGeometry = { x: %d, y: %d, width: %d, height: %d }" % tuple(PLACE))
+    time.sleep(0.8)
+
+
+def shell_restart():
+    """The shell starts anew, and then is gone, while the window is closed."""
+    names = [n for n, _ in tiles()]
+    light(0)
+    wait(is_closed)
+    log = open(f"{ui.OUT}/{MODE}-shell-again.log", "w")
+    shelf = os.environ["XDG_RUNTIME_DIR"].rsplit("/", 1)[0] + "/prefix/bin/shelf-shell"
+    p = subprocess.Popen([shelf, "--replace", "--" + MODE], stdout=log, stderr=log, start_new_session=True, env=dict(os.environ, QT_FORCE_STDERR_LOGGING="1"))
+    time.sleep(8)
+    ui.check("a new shell knows it is closed: no tile", is_closed() and [n for n, _ in tiles()] == names, (music(), tiles()))
+    dock_click()
+    ui.check("... and brings it back", back(), music())
+    ui.check("... and hears Music again", music_menu_ready(), "")
+    light(0)
+    ui.check("... and closes it", wait(is_closed), music())
+    p.kill()
+    p.wait()
+    time.sleep(1)
+    rc = cli()
+    ui.check("without a shell `shelf-music` still brings it back", rc == 0 and back(), music())
+    light(0)
+    ui.check("without a shell the red light minimizes: never out of reach", wait(is_tile, 4) and playing(), music())
+    subprocess.Popen([shelf, "--" + MODE], stdout=log, stderr=log, start_new_session=True)
+    time.sleep(8)
+    ui.check("the next shell shows its tile", len(tiles()) == len(names) + 1, tiles())
+    dock_click()
+    ui.check("... and brings it back", back(), music())
+
+
+def mini():
+    at = '''for (const w of workspace.windowList()) if (!w.deleted && w.resourceClass.includes("shelf") && w.frameGeometry.width === %d && w.frameGeometry.height === %d) print("S")''' % (W, H)
+    before = ui.kwin_js(at).count("S")
+    there = lambda: ui.kwin_js(at).count("S") > before  # noqa: E731
+    chord(META, ALT, 50, settle=1.5)
+    ui.check("Opt+Cmd+M: the MiniPlayer stands in for the window", there() and is_closed() and playing(), music())
+    shot("7-mini")
+    t = json.load(open(f"{ui.HERE}/../../design/tokens.json"))["metrics"]["miniPlayer"]
+    x, y = W - t["width"] - t["edge"] / 2, 28 + t["edge"]
+    row = y + t["padding"] + t["art"] - t["transportHeight"] / 2
+    mid = x + t["padding"] + t["art"] + t["gap"] + (t["width"] - 2 * t["padding"] - t["art"] - t["gap"]) / 2
+    ui.click(mid, row, 1.2)
+    ui.check("its pause button", prop("PlaybackStatus") == "Paused", prop("PlaybackStatus"))
+    ui.key(SPACE, 1.2)
+    ui.check("Space, as it has the keyboard", playing(), prop("PlaybackStatus"))
+    was = position()
+    ui.click(x + t["width"] / 2, y + t["padding"] + t["art"] + t["progressTop"] + 9, 1.5)
+    ui.check("a click on the time line seeks", abs(position() - was) > 10, (was, position()))
+    ui.move(x + 40, y + 60)
+    time.sleep(0.5)
+    shot("8-mini-hover")
+    ui.pointer("drag", x + 200, y + 8, 300, 500, 25)
+    time.sleep(1)
+    shot("9-mini-dragged")
+    before_quit = ui.active_window()
+    chord(CTRL, 17, settle=1.5)
+    ui.check("Cmd+W: the window is back, the MiniPlayer gone", not there() and back(), (music(), before_quit))
+    ui.shell("OpenMenuAt", 8)
+    time.sleep(0.7)
+    shot("10-window-menu")
+    pick("Window", "Switch to MiniPlayer", opened=True)
+    ui.check("Window > Switch to MiniPlayer", wait(there) and is_closed(), music())
+    im = Image.open(shot("11-mini-again")).convert("RGB").crop((100, 492, 420, 600))
+    ui.check("... where it was left", len(set(im.resize((40, 14)).getdata())) > 40)
+    dock_click()
+    ui.check("the Dock's click brings the window, and there is only one of the two", back() and wait(lambda: not there()), music())
+    chord(META, ALT, 50, settle=1.5)
+    calculator()
+    ui.click(110, 540, 0.8)      # its background takes the keyboard
+    chord(META, 16, settle=2)
+    ui.check("Cmd+Q in the MiniPlayer ends Music, not the app behind it", wait(lambda: music() is None and not zens(), 15) and ui.window("org.shelf.calculator", 1), ui.active_window())
+    ui.check("... and the MiniPlayer goes with it", wait(lambda: not there()))
+    start()
+
+
+STATE = {"ready": True, "signedIn": False, "page": "home", "shuffle": False, "repeat": "off", "liked": False, "lyrics": False, "upNext": False, "volume": 50, "fullPlayer": False}
+MENUS = f"{ui.HERE}/../../shell/menubar/Menus.js"
+TITLES = ["File", "Edit", "Song", "View", "Controls", "Account", "Window", "Help"]
+
+
+def rows(menu, state):
+    code = """const fs = require("fs"); const [file, menu, state] = process.argv.slice(1);
+        const M = new Function(fs.readFileSync(file, "utf8").replace(".pragma library", "") + "; return { items }")();
+        console.log(JSON.stringify(M.items(menu, "Music", "", null, "music", { available: true, playing: true, canPlayPause: true, canNext: true, canPrevious: true }, false, JSON.parse(state), false)))"""
+    return json.loads(subprocess.run(["node", "-e", code, MENUS, menu, json.dumps(state)], capture_output=True, text=True, check=True).stdout)
+
+
+def steps(items, text):
+    """How often Down has to be pressed until `text` is selected."""
+    usable = [i.get("text") for i in items if not i.get("separator") and not i.get("disabled") and not i.get("search")]
+    return usable.index(text) + 1
+
+
+def pick(menu, *path, state=None, opened=False):
+    """By keyboard: opens the menu and chooses the item, through submenus."""
+    items = rows(menu, state or STATE)
+    if not opened:
+        ui.shell("OpenMenuAt", TITLES.index(menu) + 2)
+        time.sleep(0.5)
+    for n, text in enumerate(path):
+        # a submenu opened with Return has its first item selected already
+        for _ in range(steps(items, text) - (1 if n else 0)):
+            ui.key(DOWN, 0.06)
+        ui.key(ui.RETURN, 0.3)
+        items = next(i for i in items if i.get("text") == text).get("children") or []
+    time.sleep(0.9)
+
+
+def music_menu_ready():
+    """Song > Favorite can be chosen only when the page has spoken to the shell."""
+    if not STANDIN:
+        return True
+    n = len(got())
+    pick("Song", "Favorite")
+    done = got()[n:] == ["like"]
+    if done:
+        pick("Song", "Favorite")
+    return done
+
+
+def menus():
+    for i, t in enumerate(["Music"] + TITLES):
+        ui.shell("OpenMenuAt", i + 1)
+        time.sleep(0.5)
+        shot(f"menu-{t.lower()}")
+    ui.shell("CloseAll")
+    time.sleep(0.4)
+    state = dict(STATE)
+    for menu in TITLES:
+        def leaves(items, path=()):
+            for i in items:
+                if i.get("children") and not i.get("disabled"):
+                    yield from leaves(i["children"], path + (i["text"],))
+                elif i.get("action") and not i.get("disabled"):
+                    yield path + (i["text"],), i["action"]
+        for path, action in list(leaves(rows(menu, state))):
+            kind, _, what = action.partition(":")
+            name = " > ".join((menu,) + path)
+            if kind == "music-page":
+                r = asked(lambda: pick(menu, *path, state=state))
+                ui.check(name, r == [what], r)
+                flag = {"like": "liked", "lyrics": "lyrics", "up-next": "upNext", "full-player": "fullPlayer"}.get(what)
+                if flag:
+                    state[flag] = not state[flag]
+                    if what == "lyrics":
+                        ui.shell("OpenMenuAt", TITLES.index("View") + 2)
+                        time.sleep(0.5)
+                        shot("menu-view-ticked")
+                        ui.shell("CloseAll")
+                        time.sleep(0.4)
+            elif kind == "music" and what == "playpause":
+                pick(menu, *path, state=state)
+                ok = not playing()
+                pick(menu, *path, state=state)
+                ui.check(name, ok and playing(), prop("PlaybackStatus"))
+            elif kind == "music":
+                a = page.ask("return location.href") if what == "next" else position()
+                pick(menu, *path, state=state)
+                ui.check(name, wait(lambda: page.ask("return location.href") != a, 10) if what == "next" else True, a)
+                time.sleep(4)
+                wait(playing, 20)
+            elif kind == "music-close":
+                pick(menu, *path, state=state)
+                ui.check(name, wait(is_closed) and playing(), music())
+                dock_click()
+                back()
+            elif kind == "minimize":
+                pick(menu, *path, state=state)
+                ui.check(name, wait(is_tile), music())
+                dock_click()
+                back()
+            elif kind in ("zoom", "fullscreen"):
+                pick(menu, *path, state=state)
+                ui.check(name, wait(lambda: music()["at"] != PLACE and (kind == "zoom" or music()["full"])), music())
+                time.sleep(0.8)
+                pick(menu, *path, state=state)
+                ui.check(name + " again", back(), music())
+            elif kind == "music-show":
+                pick(menu, *path, state=state)
+                ui.check(name, is_open(), music())
+    a = asked(lambda: pick("Controls", "Repeat", "One", state=state), 1.5)
+    ui.check("Controls > Repeat > One: the button is pressed twice", a == ["repeat", "repeat"], a)
+    ui.shell("OpenMenuAt", TITLES.index("Controls") + 2)
+    time.sleep(0.4)
+    for _ in range(9):
+        ui.key(DOWN, 0.05)
+    ui.key(ui.RETURN, 0.6)
+    shot("menu-repeat-one")
+    ui.shell("CloseAll")
+    time.sleep(0.4)
+    a = asked(lambda: pick("Controls", "Shuffle", "On", state=state))
+    ui.check("Controls > Shuffle > On", a == ["shuffle"], a)
+    a = asked(lambda: pick("Controls", "Shuffle", "On", state=state))
+    ui.check("... once it is on nothing more", a == [], a)
+    # Edit works on the page's text field
+    page.ask("const i = document.createElement('input'); i.id = 'mine'; i.value = 'some text'; i.style = 'position:fixed;z-index:99999;top:200px;left:300px'; document.body.append(i); i.focus(); i.select()")
+    value = lambda: page.ask("return document.getElementById('mine').value")  # noqa: E731
+    for item, want in (("Cut", ""), ("Undo", "some text"), ("Redo", ""), ("Paste", "some text")):
+        pick("Edit", item, state=state)
+        ui.check(f"Edit > {item}", value() == want, value())
+    page.ask("const i = document.getElementById('mine'); i.setSelectionRange(0, 0)")
+    pick("Edit", "Select All", state=state)
+    ui.check("Edit > Select All", page.ask("const i = document.getElementById('mine'); return i.selectionEnd - i.selectionStart") == 9)
+    pick("Edit", "Copy", state=state)
+    ui.check("Edit > Copy", value() == "some text")
+    a = asked(lambda: [chord(CTRL, k, settle=0.2) for k in (38, 33, 22)] + [ui.key(SPACE)])
+    ui.check("in a text field the shortcuts are the field's", a == [] and playing() and value() == " ", (a, value()))
+    page.ask("document.getElementById('mine').remove()")
+
+
+def shortcuts():
+    page.ask("document.activeElement?.blur()")
+    for mod, name in ((CTRL, "Ctrl"), (META, "Super")):
+        for code, want in ((38, "current-song"), (33, "search"), (22, "up-next")):
+            page.ask("document.activeElement?.blur()")
+            a = asked(lambda: chord(mod, code))
+            ui.check(f"Cmd+{want} as {name}", a == [want], a)
+    page.ask("document.activeElement?.blur()")
+    time.sleep(0.4)
+    ui.key(SPACE, 1.2)
+    ui.check("Space pauses", prop("PlaybackStatus") == "Paused", prop("PlaybackStatus"))
+    ui.key(SPACE, 1.2)
+    ui.check("... and plays, once each time", playing(), prop("PlaybackStatus"))
+    # keyd's Cmd+Up, Down, Right, Left
+    a = asked(lambda: [chord(CTRL, HOME), chord(CTRL, END)])
+    ui.check("Cmd+Up and Cmd+Down as keyd sends them", a == ["volume-up", "volume-down"], a)
+    href = page.ask("return location.href")
+    chord(END)
+    ui.check("Cmd+Right as keyd sends it: the next song", wait(lambda: page.ask("return location.href") != href, 10), href)
+    time.sleep(5)
+    wait(playing, 30)
+
+
+def banner():
+    names = [n for n, _ in tiles()]
+    conf = os.environ["XDG_CONFIG_HOME"] + "/shelf/shell.conf"
+    chord(CTRL, 17)
+    wait(is_closed)
+    calculator()
+    empty = Image.open(shot("12-no-banner")).convert("RGB").crop((W - 380, 30, W, 130))
+    ui.key(KEYS["next"], 5)
+    off = Image.open(shot("12-no-banner")).convert("RGB").crop((W - 380, 30, W, 130))
+    ui.check("off by default: no banner", ImageChops.difference(empty, off).getbbox() is None)
+    text = open(conf).read()
+    with open(conf, "w") as f:
+        f.write(text + "\n[Music]\nsongBanners=true\n")
+    time.sleep(1)
+    wait(playing, 30)
+    seen = False
+    ui.key(KEYS["next"], 0.5)
+    for _ in range(20):
+        on = Image.open(shot("13-banner")).convert("RGB").crop((W - 380, 30, W, 130))
+        if ImageChops.difference(empty, on).getbbox():
+            seen = True
+            time.sleep(0.8)
+            shot("13-banner")
+            break
+        time.sleep(0.4)
+    ui.check("switched on: a banner for the new song", seen)
+    ui.click(W - 200, 75, 1.5)
+    ui.check("a click on it opens Music", back(), music())
+    time.sleep(1)
+    wait(playing, 30)
+    empty = Image.open(shot("14-front")).convert("RGB").crop((W - 380, 30, W, 100))
+    ui.key(KEYS["next"], 4)
+    on = Image.open(shot("14-front")).convert("RGB").crop((W - 380, 30, W, 100))
+    ui.check("none while Music is in front", ImageChops.difference(empty, on).getbbox() is None or not is_open())
+    print("info", names, flush=True)
+
+
+def endings():
+    """Crash, Quit and logout with the window closed: never a Music that plays and can't be reached."""
+    names = [n for n, _ in tiles()]
+    ui.kwin_js(ANY + "workspace.activeWindow = w")
+    light(0)
+    wait(is_closed)
+    for pid in zens():
+        os.kill(pid, signal.SIGKILL)
+    ui.check("a crash while closed: no window, no player, no Zen left", wait(lambda: music() is None and prop("PlaybackStatus") is None and not zens(), 10), (music(), zens()))
+    time.sleep(1.5)
+    shot("15-crashed")
+    ui.check("... it opens again from the Dock's tile", start_from_dock(), music())
+    light(0)
+    wait(is_closed)
+    ui.shell("DockMenu", "org.shelf.music")
+    time.sleep(0.8)
+    ui.key(UP, 0.2)
+    ui.key(ui.RETURN, 1)
+    ui.check("the Dock's Quit ends it while closed", wait(lambda: not zens() and music() is None, 15), zens())
+    start()
+    light(0)
+    wait(is_closed)
+    ui.check("`shelf-music --quit` too", cli("--quit") == 0 and not zens(), zens())
+    start()
+    light(0)
+    wait(is_closed)
+    chord(META, 16)
+    time.sleep(1)
+    print("info Cmd+Q with another app in front:", bool(zens()), ui.active_window(), flush=True)
+    if not zens():
+        start()
+        light(0)
+        wait(is_closed)
+    t = time.time()
+    ui.kwin_js("for (const w of workspace.windowList()) if (w.normalWindow) w.closeWindow()")
+    ended = wait(lambda: not zens(), 20)
+    ui.check("logging out while closed: Zen ends by itself", ended, f"{time.time() - t:.1f} s")
+    marks = json.load(open(PROFILE + "/sessionCheckpoints.json"))
+    ui.check("... having written its profile", marks.get("sessionstore-final-state-write-complete") and marks.get("profile-before-change"), marks)
+    start()
+    chord(META, 16, settle=2)
+    ui.check("Cmd+Q ends it", wait(lambda: not zens(), 15), zens())
+    print("info", names, flush=True)
+
+
+def start_from_dock():
+    dock_click()
+    ok = wait(lambda: music() is not None, 40) and wait(playing, 60)
+    ui.kwin_js(ANY + "w.frameGeometry = { x: %d, y: %d, width: %d, height: %d }" % tuple(PLACE))
+    time.sleep(3)
+    return ok
+
+
+def saver(method):
+    return subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.ScreenSaver", "--object-path", "/ScreenSaver", "--method",
+                           "org.freedesktop.ScreenSaver." + method], capture_output=True, text=True, timeout=10).stdout
+
+
+def locked():
+    light(0)
+    ui.check("closed and playing", wait(is_closed) and goes_on(), music())
+    saver("Lock")
+    time.sleep(4)
+    ui.check("the screen is locked", "true" in saver("GetActive"))
+    ui.check("the music goes on", goes_on())
+    ui.key(KEYS["playpause"], 1.5)
+    ui.check("locked and closed: the play key pauses", prop("PlaybackStatus") == "Paused", prop("PlaybackStatus"))
+    ui.key(KEYS["playpause"], 1.5)
+    ui.check("... and plays", playing(), prop("PlaybackStatus"))
+    song = json.dumps(prop("Metadata").get("xesam:title"))
+    ui.key(KEYS["next"], 1)
+    ui.check("next is another song", wait(lambda: json.dumps((prop("Metadata") or {}).get("xesam:title")) != song, 20), song)
+    ui.check("still locked", "true" in saver("GetActive"))
+    ui.check("unlocked by the stand-in", wait(lambda: "false" in saver("GetActive"), 90))
+    time.sleep(2)
+    ui.check("... still closed, still there", is_closed() and wait(playing, 20), music())
+    dock_click()
+    ui.check("the Dock brings it back", back(), music())
+
+
+if os.environ.get("MUSIC_LOCK") == "1":
+    wait(lambda: "false" in saver("GetActive"), 100)   # KWin may lock a fresh session by itself; the stand-in opens it again
+time.sleep(6)
+ui.hold_pointer()
+subprocess.Popen([f"{ui.BUILD}/bin/shelf-calculator"], start_new_session=True)
+ui.window("org.shelf.calculator", 20)
+ui.kwin_js('for (const w of workspace.windowList()) if (w.resourceClass === "org.shelf.calculator") { const g = w.frameGeometry; w.frameGeometry = { x: 1210, y: 300, width: g.width, height: g.height } }')
+ui.check("Music opens and plays", start(), (music(), prop("PlaybackStatus")))
+only = os.environ.get("MUSIC_PARTS", "").split()
+for part in ([locked] if os.environ.get("MUSIC_LOCK") == "1" else [closing, shortcuts, menus, mini, banner, shell_restart, endings]):
+    if only and part.__name__ not in only:
+        continue
+    print("--", part.__name__, flush=True)
+    try:
+        if music() is None:
+            start()
+        elif not is_open():
+            cli()
+        ui.kwin_js(ANY + "workspace.activeWindow = w")
+        time.sleep(0.5)
+        part()
+    except Exception as e:  # noqa: BLE001  the other parts still count
+        ui.check(part.__name__, False, repr(e))
+cli("--quit")
+log = open(PROFILE + "/zen.log", errors="replace").read()
+ui.check("no page addresses in Zen's log", "watch?v=" not in log and "list=" not in log)
+print("info zen says:", sorted({x[x.index("shelf-music:"):][:160] for x in log.splitlines() if "shelf-music:" in x})[:5], flush=True)
+ids = [d for d in os.listdir(RUN + "/.flatpak") if d.isdigit()] if os.path.isdir(RUN + "/.flatpak") else []
+for i in ids:   # this session's sandboxes only: its own XDG_RUNTIME_DIR lists them
+    subprocess.run(["flatpak", "kill", i], stderr=subprocess.DEVNULL)
+ui.quit_apps("shelf-calculator", "shelf-shell")
+ui.finish()

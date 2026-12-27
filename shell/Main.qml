@@ -331,6 +331,8 @@ QtObject {
             else Media.raise()
         }
     }
+    // closing Music's window, the MiniPlayer, its menus' commands
+    property MusicApp musicApp: MusicApp { screen: shell.mainScreen; screenFor: (name) => shell.screenNamed(name) }
     property Connections volumeKeys: Connections {
         target: SystemStatus
         function onVolumeStepped() { ShellState.ShowHud("volume", SystemStatus.volume) }

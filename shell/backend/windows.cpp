@@ -140,12 +140,20 @@ void WindowTracker::windowChanged(PlasmaWindow *w)
     // a hidden window that came back by any path (KWin activation, xdg-activation, a script) is no longer hidden
     const bool was = w->lastMinimized;
     w->lastMinimized = w->isMinimized();
-    if (was && !w->lastMinimized)
+    if (was && !w->lastMinimized) {
         m_hidden.remove(w->uuid);
+        if (m_closed.remove(w->uuid))
+            Q_EMIT closedChanged();
+    }
     const qsizetype i = m_windows.indexOf(w);
     if (i < 0) {
         if (w->skipTaskbar())
             return; // panels, OSDs, our own helpers
+        if (w->isMinimized() && w->skipSwitcher()) {   // closed before this shell started (closeWindowOnly)
+            m_hidden.insert(w->uuid);
+            m_closed.insert(w->uuid);
+            Q_EMIT closedChanged();
+        }
         beginInsertRows({}, int(m_windows.size()), int(m_windows.size()));
         m_windows.append(w);
         endInsertRows();
@@ -166,6 +174,8 @@ void WindowTracker::windowGone(PlasmaWindow *w)
         Q_EMIT minimizedChanged();
     m_windowMru.removeAll(w->uuid);
     m_hidden.remove(w->uuid);
+    if (m_closed.remove(w->uuid))
+        Q_EMIT closedChanged();
     if (m_active == w) {
         // The front app quit: the menu bar falls back to Finder (it kept showing the closed app's name before)
         m_active = nullptr;
@@ -303,7 +313,7 @@ bool WindowTracker::activateWindow(const QString &uuid)
             if (m_hidden.contains(uuid)) {   // a hidden app comes back whole, this window in front
                 QStringList hidden;
                 for (PlasmaWindow *o : std::as_const(m_windows))
-                    if (o->appId == w->appId && o != w && m_hidden.contains(o->uuid))
+                    if (o->appId == w->appId && o != w && m_hidden.contains(o->uuid) && !m_closed.contains(o->uuid))
                         hidden << o->uuid;
                 unhide(WindowOrder::unhideOrder(m_windowMru, hidden) << uuid);
                 return true;
@@ -400,9 +410,29 @@ void WindowTracker::hideApp(const QString &appId)
             uuids << w->uuid;
             m_hidden.insert(w->uuid);
         }
-    if (uuids.isEmpty())
-        return;
-    auto *watch = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(glassCall(QStringLiteral("HideWindows"), uuids)), this);
+    if (!uuids.isEmpty())
+        putAway(uuids, QStringLiteral("HideWindows"));
+}
+
+bool WindowTracker::closeWindowOnly(const QString &uuid)
+{
+    for (PlasmaWindow *w : std::as_const(m_windows)) {
+        if (w->uuid != uuid)
+            continue;
+        if (w->state & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_FULLSCREEN)   // its Space goes with it
+            w->set_state(ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_FULLSCREEN, 0);
+        m_hidden.insert(uuid);
+        m_closed.insert(uuid);
+        Q_EMIT closedChanged();
+        putAway({uuid}, QStringLiteral("CloseWindows"));
+        return true;
+    }
+    return false;
+}
+
+void WindowTracker::putAway(const QStringList &uuids, const QString &method)
+{
+    auto *watch = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(glassCall(method, uuids)), this);
     connect(watch, &QDBusPendingCallWatcher::finished, this, [this, uuids](QDBusPendingCallWatcher *c) {
         c->deleteLater();
         if (!c->isError())
@@ -426,7 +456,7 @@ void WindowTracker::showAll()
 {
     QStringList hidden;
     for (PlasmaWindow *w : std::as_const(m_windows))
-        if (m_hidden.contains(w->uuid))
+        if (m_hidden.contains(w->uuid) && !m_closed.contains(w->uuid))
             hidden << w->uuid;
     if (hidden.isEmpty())
         return;
@@ -439,15 +469,20 @@ void WindowTracker::showAll()
 bool WindowTracker::isAppHidden(const QString &appId) const
 {
     for (PlasmaWindow *w : m_windows)
-        if (w->appId == appId && m_hidden.contains(w->uuid))
+        if (w->appId == appId && m_hidden.contains(w->uuid) && !m_closed.contains(w->uuid))
             return true;
     return false;
 }
 
 void WindowTracker::unhide(const QStringList &uuids)
 {
-    for (const QString &u : uuids)
+    bool opened = false;
+    for (const QString &u : uuids) {
         m_hidden.remove(u);
+        opened = m_closed.remove(u) || opened;
+    }
+    if (opened)
+        Q_EMIT closedChanged();
     auto *watch = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(glassCall(QStringLiteral("UnhideWindows"), uuids)), this);
     connect(watch, &QDBusPendingCallWatcher::finished, this, [this, uuids](QDBusPendingCallWatcher *c) {
         c->deleteLater();
@@ -485,7 +520,7 @@ QVariantList WindowTracker::windowsOf(const QString &appId) const
     for (PlasmaWindow *w : m_windows)
         if (w->appId == appId)
             out << QVariantMap{{QStringLiteral("uuid"), w->uuid}, {QStringLiteral("title"), w->title},
-                               {QStringLiteral("minimized"), w->isMinimized()}};
+                               {QStringLiteral("minimized"), w->isMinimized()}, {QStringLiteral("closed"), m_closed.contains(w->uuid)}};
     return out;
 }
 

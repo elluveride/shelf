@@ -35,6 +35,8 @@ class WindowTracker : public QAbstractListModel
     Q_PROPERTY(QVariantList minimizedWindows READ minimizedWindows NOTIFY minimizedChanged)
     // Apps with a window asking for attention (KWin demands-attention, e.g. xdg-activation without focus): the Dock
     // bounces their icon (macOS NSApplication requestUserAttention)
+    // Windows that were closed while their app goes on (closeWindowOnly), by uuid
+    Q_PROPERTY(QStringList closedWindows READ closedWindows NOTIFY closedChanged)
     Q_PROPERTY(QStringList attentionAppIds READ attentionAppIds NOTIFY attentionChanged)
 
 public:
@@ -85,6 +87,13 @@ public:
     Q_INVOKABLE void hideOthers(const QString &keepAppId = QString());   // Opt+Cmd+H (default: keep the active app)
     Q_INVOKABLE bool isAppHidden(const QString &appId) const;
     Q_INVOKABLE void showAll();   // app menu > Show All: every hidden app comes back, the front app stays in front
+    // The window goes, its app stays (Music plays on): as on a Mac there is no tile then, only the app's dot. For KWin it is
+    // minimized (org.shelf.Glass.CloseWindows), so it keeps its place and size, plays on, is closed at logout like every
+    // other, and whatever brings a window back brings this one: the Dock, Cmd+Tab, Spotlight. Without the shell or
+    // shelf-glass it is an ordinary minimized window, never an app that nobody can reach. False: no such window.
+    Q_INVOKABLE bool closeWindowOnly(const QString &uuid);
+    Q_INVOKABLE bool isClosed(const QString &uuid) const { return m_closed.contains(uuid); }
+    QStringList closedWindows() const { return m_closed.values(); }
     // Cmd+` / Cmd+Shift+`: the active app's next / previous window (every window in turn, like macOS)
     Q_INVOKABLE bool cycleAppWindows(bool reverse = false);
     Q_INVOKABLE QVariantList windowsOf(const QString &appId) const;
@@ -111,6 +120,7 @@ Q_SIGNALS:
     void minimizedChanged();
     void windowScreensChanged();   // a window is on another screen now
     void attentionChanged();
+    void closedChanged();
 
 private:
     class Manager;
@@ -125,7 +135,9 @@ private:
     QStringList m_mruEmitted;
     QStringList m_minimizedOrder;   // uuids, see DockLayout::minimizedOrder
     QStringList m_windowMru;        // window uuids, most recently active first (WindowOrder)
-    QSet<QString> m_hidden;         // uuids minimized by Hide
+    QSet<QString> m_hidden;         // uuids minimized by Hide, and those of m_closed
+    QSet<QString> m_closed;
+    void putAway(const QStringList &uuids, const QString &method);
     void recompute();
 public:
     static bool isAgentApp(const QString &appId);   // polkit prompt, Quick Look etc.: no Dock tile, never the menu bar's app (recompute)
@@ -149,6 +161,7 @@ public:
     bool isActive() const { return state & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_ACTIVE; }
     bool isMinimized() const { return state & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_MINIMIZED; }
     bool demandsAttention() const { return state & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_DEMANDS_ATTENTION; }
+    bool skipSwitcher() const { return state & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_SKIPSWITCHER; }
     bool skipTaskbar() const { return state & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_SKIPTASKBAR; }
     void activate();
     void minimize();

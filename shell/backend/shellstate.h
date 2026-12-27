@@ -184,6 +184,8 @@ public Q_SLOTS:
     // Cmd+Tab (5.3). Next/Prev open the switcher on first use; Commit activates the selection; Cancel closes.
     Q_SCRIPTABLE void ToggleApps() { setAppsOpen(!m_apps); }
     Q_SCRIPTABLE void Screenshot(int kind) { Q_EMIT screenshotRequested(kind); }
+    // brings a running app's windows forward, as a click in the Dock does (shelf-music); false: it has none
+    Q_SCRIPTABLE bool ActivateApp(const QString &appId);
     Q_SCRIPTABLE void DockMenu(const QString &appId) { Q_EMIT dockMenuRequested(appId); }
     // open a Dock stack as if its tile were clicked (tests, keyboard access); the Dock knows where the tile is
     Q_SCRIPTABLE void OpenStack(const QString &id) { Q_EMIT stackRequested(id); }

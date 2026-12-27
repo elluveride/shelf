@@ -111,7 +111,7 @@ Window {
         if (m === "apple" || m === "users") UserSwitch.refresh()
         if (m === "users") return Menus.usersMenu(UserSwitch.users)
         return Menus.items(m, ShellState.activeApp, ShellState.userName, m === "apple" ? recentNow() : null,
-                           WindowTracker.activeMenuKind, Media.music, UserSwitch.available)
+                           WindowTracker.activeMenuKind, Media.music, UserSwitch.available, MusicLink.state, MusicLink.mini)
     }
     // Apple menu > Recent Items, read when the menu opens (Settings > Menu Bar sets how many of each)
     function recentNow() {
@@ -196,6 +196,15 @@ Window {
         else if (it.action.startsWith("widget-remove:")) WidgetsModel.requestRemove(parseInt(arg))
         else if (it.action.startsWith("widgets-edit:")) WidgetsModel.openEditor(arg)
         else if (it.action.startsWith("music:")) Media.musicCommand(arg)
+        else if (it.action.startsWith("music-page:")) { WindowTracker.refocusActive(); MusicLink.page(arg) }   // a search field needs the keyboard
+        else if (it.action.startsWith("music-repeat:")) MusicLink.setRepeat(arg)
+        else if (it.action.startsWith("music-shuffle:")) MusicLink.setShuffle(arg === "on")
+        else if (it.action.startsWith("music-app:")) MusicLink.app(arg)
+        else if (it.action === "music-mini") MusicLink.miniRequested()
+        else if (it.action === "music-show") MusicLink.showRequested()
+        else if (it.action === "music-close") {   // the player's window goes and the music stays; the lyrics settings just close
+            if (WindowTracker.activeTitle === "Music") MusicLink.requestClose(); else WindowTracker.closeActive()
+        }
         else if (it.action === "music-quit") WindowTracker.closeApp(WindowTracker.activeAppId)
         else if (it.action === "music-lyrics") AppsModel.launch("org.shelf.music", ["--lyrics"])
         else if (it.action.startsWith("launch:")) { AppsModel.launch(arg); ShellState.appsOpen = false }

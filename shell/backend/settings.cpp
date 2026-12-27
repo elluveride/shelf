@@ -882,6 +882,12 @@ QVariantMap ShellSettings::notificationPolicy(const QString &rawKey) const
             {QStringLiteral("previews"), boolean("previews")}};
 }
 
+bool ShellSettings::songBanners() const { return m_s.value(QStringLiteral("Music/songBanners"), false).toBool(); }
+void ShellSettings::setSongBanners(bool on) { put(QStringLiteral("Music/songBanners"), on); }
+
+QString ShellSettings::miniPlayerPlace() const { return m_s.value(QStringLiteral("Music/miniPlayer")).toString(); }
+void ShellSettings::setMiniPlayerPlace(const QString &place) { put(QStringLiteral("Music/miniPlayer"), place); }
+
 QVariantList ShellSettings::notificationApps() const
 {
     QVariantList out;
