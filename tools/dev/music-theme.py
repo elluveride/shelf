@@ -209,7 +209,7 @@ def under_theme(name, full):
 def shelfs_look(name, full):
     """Without such a theme the look is complete, and as before."""
     got = page.ask("""const g = (s, p) => { const e = document.querySelector(s); return e ? getComputedStyle(e)[p] : ''; };
-        return [g('#guide-wrapper .guide-icon', 'color'), g('body', 'fontFamily'), getComputedStyle(document.body).getPropertyValue('--ytmusic-background').trim() != '#030303']""")
+        return [g('#guide-wrapper .shelf-item .shelf-icon', 'color'), g('body', 'fontFamily'), getComputedStyle(document.body).getPropertyValue('--ytmusic-background').trim() != '#030303']""")
     ui.check(f"{name}: Shelf's look is complete", not noticed() and (full or got[0] in ("rgb(250, 45, 72)", "rgb(243, 30, 54)")) and got[2], got)
     if not full:
         reachable(name)
@@ -284,6 +284,13 @@ if WHOLE:
     ui.capture(f"{MODE}-{NAME}-white-page")
     style("", "t-white")
     ui.check("the capsule's letters are readable over a white page (4.5)", worst[0] >= 4.5, worst)
+    if page.place(".shelf-lyrics"):
+        tap(page.place(".shelf-lyrics"), 2)
+        at = page.ask("""const b = document.querySelector('[slot="player-bar"]').getBoundingClientRect(), s = getComputedStyle(document.querySelector('ytmusic-app'), '::after');
+            return [document.documentElement.getAttribute('shelf-pane'), Math.round(b.x), Math.round(b.width), Math.round(parseFloat(s.left)), Math.round(parseFloat(s.width))]""")
+        ui.capture(f"{MODE}-{NAME}-pane")
+        ui.check("the pane under the theme: the capsule's dark ground moves with it", at[0] == "lyrics" and at[1:3] == at[3:5], at)
+        tap(page.place(".shelf-lyrics"), 2)
     look("on")
     ui.check("--music-page-look: on keeps Shelf's paint under any theme", page.ask("return getComputedStyle(document.body).getPropertyValue('--m-bar-ground')") != "")
     look("")
@@ -296,7 +303,7 @@ if WHOLE:
              % json.dumps(open(SHELFS, encoding="utf-8").read()), "options/index.html")
     ui.check("back to Shelf's lyrics theme while Music runs: the look is complete again", wait(lambda: not noticed(), 10))
     time.sleep(1)
-    print("info", page.ask("return getComputedStyle(document.querySelector('#guide-wrapper .guide-icon')).color"), flush=True)
+    print("info", page.ask("return getComputedStyle(document.querySelector('#guide-wrapper .shelf-item .shelf-icon')).color"), flush=True)
 cli("--quit")
 wait(lambda: not windows(), 15)
 ui.finish()

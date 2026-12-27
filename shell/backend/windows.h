@@ -127,10 +127,10 @@ Q_SIGNALS:
     void windowScreensChanged();   // a window is on another screen now
     void attentionChanged();
     void hungChanged();
+    void closedChanged();
 
 private Q_SLOTS:
     void onHungWindows(const QStringList &uuids);
-    void closedChanged();
 
 private:
     class Manager;

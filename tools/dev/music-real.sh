@@ -27,6 +27,7 @@ cat "$here/music-probe.js" >> "$MUSIC_TEST/files/companion/api.js"   # music_pro
 # the part inside the page: YouTube Music's own, or a stand-in that writes down what it is asked
 [ -f "$MUSIC_TEST/files/companion/page.js" ] || export MUSIC_STANDIN=1
 [ "${MUSIC_STANDIN:-0}" = 1 ] && cp "$here/music-page-standin.js" "$MUSIC_TEST/files/companion/page.js"
+python3 "$here/music-page-standin.py" "$MUSIC_TEST/files" || exit 1             # page.js runs also with a companion that doesn't know it
 [ -n "${MUSIC_THEME:-}" ] && cp "$MUSIC_THEME" "$MUSIC_TEST/files/lyrics-theme.css"
 mkdir "$MUSIC_TEST/bin"
 cat > "$MUSIC_TEST/bin/shelf-music" <<RUN
