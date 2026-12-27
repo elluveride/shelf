@@ -1,9 +1,10 @@
 // Calculator engine: macOS 27 Calculator, Basic and Scientific (see calcengine.h for the rules).
 #include <QSet>
 #include <QSignalSpy>
-#include <QElapsedTimer>
 #include <QRandomGenerator>
 #include <QTest>
+
+#include <ctime>
 
 #include "calcengine.h"
 #include "oracle.inc"
@@ -657,11 +658,12 @@ private Q_SLOTS:
         const QStringList fns{u"sq"_s, u"cube"_s, u"inv"_s, u"sqrt"_s, u"cbrt"_s, u"exp"_s, u"exp10"_s, u"exp2"_s, u"ln"_s, u"log10"_s, u"log2"_s, u"fact"_s, u"sin"_s, u"cos"_s, u"tan"_s,
                               u"asin"_s, u"acos"_s, u"atan"_s, u"sinh"_s, u"cosh"_s, u"tanh"_s, u"asinh"_s, u"acosh"_s, u"atanh"_s};
         QStringList slow;
-        QElapsedTimer t;
+        std::clock_t t = 0;   // its own CPU time: other work on the computer doesn't count
         const auto timed = [&](const QString &what, const std::function<void()> &f) {
-            t.start();
+            t = std::clock();
             f();
-            if (t.elapsed() > 300) slow << what + u' ' + QString::number(t.elapsed()) + u" ms"_s;
+            const qint64 ms = (std::clock() - t) * 1000 / CLOCKS_PER_SEC;
+            if (ms > 300) slow << what + u' ' + QString::number(ms) + u" ms"_s;
         };
         CalcEngine e;
         e.setScientific(true);

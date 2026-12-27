@@ -162,6 +162,12 @@ void TrafficLights::paintEvent(QPaintEvent *)
             p.setPen(QPen(QBrush(edgeGradient(c.arcTop, c.arcBottom, false)), w));
             p.drawEllipse(QPointF(0, 0), r - w / 2, r - w / 2);
         }
+        if (i == 0 && !m_hover && m_edited) {   // unsaved changes
+            const QColor dot = lightColors(0, dark).glyph;
+            p.setPen(Qt::NoPen);
+            p.setBrush(lit ? dot : withAlpha(dot, 0.6));
+            p.drawEllipse(QPointF(0, 0), t::trafficGlyphEditedDot / 2, t::trafficGlyphEditedDot / 2);
+        }
         if (m_hover && c.glyph.isValid()) {
             if (i == 0) {
                 const qreal g = t::trafficGlyphCrossHalf;

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""The menu bar when things don't fit: status items behind the chevron, menus in the >> menu, nothing on top of anything.
+"""The menu bar when things don't fit: status items behind the chevron (a switch in Settings, hence
+SHOT_SHELLCONF), menus in the >> menu, nothing on top of anything.
   export UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<shots>
-  SHOT_W=1024 SHOT_H=700 SHOT_PRE_CMD='python3 shell/tests/fake-statusitem.py --watcher --item A --item B ...' \\
+  SHOT_SHELLCONF='[MenuBar]\\nchevron=true' SHOT_W=1024 SHOT_H=700 SHOT_PRE_CMD='python3 shell/tests/fake-statusitem.py --watcher --item A --item B ...' \\
   SHOT_APP_CMD='python3 tools/dev/menubar-overflow.py' SHOT_APP_WAIT=120 SHOT_APP_EXITS=1 \\
       tools/dev/kwin-shot.sh build OUT dark-run-overflow -- --demo
 MENUBAR_APP: a program with long menus to put in front (default: tools/dev/long-menus.qml)."""

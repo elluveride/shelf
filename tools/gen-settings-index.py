@@ -13,7 +13,8 @@ QML = ROOT / "apps/settings/qml"
 OUT = QML / "SearchIndex.js"
 STR = r'qsTr\("((?:[^"\\]|\\.)*)"\)'
 # labels that are a state or a heading of what is plugged in, not a setting
-SKIP = {"No Items", "No Printers", "Not connected", "No boot entries can be read"}
+SKIP = {"No Items", "No Printers", "Not connected", "No boot entries can be read", "API key saved", "No MCP servers",
+        "No apps have sent notifications yet", "The print service (CUPS) isn\u2019t installed"}
 
 
 def panes():
@@ -32,7 +33,7 @@ def entries(pane, qml):
     out, seen, section = [], set(), ""
     # comments may mention labels
     src = re.sub(r"(?m)(^|\s)//.*$", "", qml)
-    for m in re.finditer(r'SectionHeader \{([^\n]*(?:\n(?!\s*\}).*){0,4})|\blabel: ([^\n]*)', src):
+    for m in re.finditer(r'SectionHeader \{([^\n]*\}|[^\n]*(?:\n(?!\s*\}).*){0,4})|\blabel: ([^\n]*)', src):
         if m.group(1) is not None:
             t = re.search(r"\btext: " + STR, m.group(1))
             if t:

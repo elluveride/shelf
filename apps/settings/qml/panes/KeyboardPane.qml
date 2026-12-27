@@ -84,6 +84,29 @@ Column {
                 PushButton { text: qsTr("Edit…") }
             }
         }
+        // Shelf's own apps; ShelfKit's TextBehavior writes ~/.config/shelf/textinput.conf, which every open app watches
+        SettingRow {
+            label: qsTr("Check spelling while typing")
+            detail: TextBehavior.spellingLanguage ? qsTr("Dictionary: %1").arg(TextBehavior.spellingLanguage)
+                                                  : qsTr("No dictionary for your language is installed.")
+            enabled: TextBehavior.spellingLanguage !== ""
+            Switch { objectName: "typingSpelling"; Accessible.name: qsTr("Check spelling while typing"); checked: TextBehavior.spelling; onToggled: (on) => TextBehavior.spelling = on }
+        }
+        SettingRow {
+            label: qsTr("Capitalize words automatically")
+            detail: qsTr("In TextEdit, at the start of a sentence.")
+            Switch { objectName: "typingCapitals"; Accessible.name: qsTr("Capitalize words automatically"); checked: TextBehavior.capitals; onToggled: (on) => TextBehavior.capitals = on }
+        }
+        SettingRow {
+            label: qsTr("Use smart quotes and dashes")
+            detail: qsTr("In TextEdit, but never in code.")
+            Switch { objectName: "typingSmartQuotes"; Accessible.name: qsTr("Use smart quotes and dashes"); checked: TextBehavior.smartQuotes; onToggled: (on) => TextBehavior.smartQuotes = on }
+        }
+        SettingRow {
+            label: qsTr("Hold a key to choose an accent")
+            detail: qsTr("When off, a held letter repeats.")
+            Switch { objectName: "typingAccents"; Accessible.name: qsTr("Hold a key to choose an accent"); checked: TextBehavior.accents; onToggled: (on) => TextBehavior.accents = on }
+        }
         TipRow {
             reason: qsTr("Shelf has no system-wide text replacement service.")
             PushButton { text: qsTr("Text Replacements…") }

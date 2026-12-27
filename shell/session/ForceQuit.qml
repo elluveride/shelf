@@ -6,6 +6,7 @@ import ShelfShell
 // Force Quit Applications (Apple menu > Force Quit…, Opt+Cmd+Esc): the running apps with their icons, the front app
 // preselected; Force Quit asks first ("You will lose any unsaved changes"), then kills the app's processes
 // (WindowTracker.forceQuitApp, SIGKILL). Esc or a click outside closes it. Same glass scope as the session alerts.
+// The list is live, as on macOS: apps come and go, and one that stops answering is "(Not Responding)" in red.
 Window {
     id: fq
     width: screen ? screen.width : 1440
@@ -16,25 +17,42 @@ Window {
     property bool open: false
     property var apps: []          // [{ appId, name, icon }]
     property int current: 0
+    readonly property var hung: WindowTracker.hungAppIds
     property bool confirming: false
 
     Component.onCompleted: LayerShell.configure(fq, "shelf-session", ["top", "bottom", "left", "right"], -1, "overlay", "exclusive")
     function show_() {   // Main.qml, on ShellState.forceQuitRequested
         ShellState.CloseAll()
-        const out = []
-        for (const id of WindowTracker.appsByRecency) {
-            const a = AppsModel.windowApp(id)
-            out.push({ appId: id, name: (a && a.name) || id, icon: (a && a.icon) || id })
-        }
-        apps = out
+        apps = running()
         current = 0
         confirming = false
+        WindowTracker.watchHung(true)
         open = true
         visible = true
         keys.forceActiveFocus()
         Qt.callLater(syncBlur)
     }
-    function close_() { open = false; confirming = false; visible = false }
+    function close_() { open = false; confirming = false; visible = false; WindowTracker.watchHung(false) }
+    function running() {
+        return WindowTracker.appsByRecency.map((id) => {
+            const a = AppsModel.windowApp(id)
+            return { appId: id, name: (a && a.name) || id, icon: (a && a.icon) || id }
+        })
+    }
+    Connections {
+        target: WindowTracker
+        enabled: fq.open
+        function onRunningChanged() {   // rows keep their places; new apps go to the end
+            const now = fq.running(), picked = fq.apps[fq.current]
+            const kept = fq.apps.filter((a) => now.some((n) => n.appId === a.appId))
+            const list = kept.concat(now.filter((n) => !kept.some((k) => k.appId === n.appId)))
+            if (list.length === fq.apps.length && list.every((a, i) => a.appId === fq.apps[i].appId)) return
+            const at = picked ? list.findIndex((a) => a.appId === picked.appId) : -1
+            if (at < 0) fq.confirming = false   // the app the question was about is gone
+            fq.apps = list
+            fq.current = at >= 0 ? at : Math.max(0, Math.min(fq.current, list.length - 1))
+        }
+    }
     function syncBlur() {
         const r = [Qt.rect(card.x, card.y, card.width, card.height)]
         if (alert.visible) r.push(Qt.rect(alert.x, alert.y, alert.width, alert.height))
@@ -42,8 +60,8 @@ Window {
     }
     function commit() {
         const a = apps[current]
-        if (a) WindowTracker.forceQuitApp(a.appId)
-        close_()
+        confirming = false
+        if (a) WindowTracker.forceQuitApp(a.appId)   // its row goes with its windows; the list stays open
     }
     onConfirmingChanged: Qt.callLater(syncBlur)
 
@@ -147,6 +165,14 @@ Window {
                                 text: row.modelData.name
                                 font: Tokens.bodyFont
                                 color: row.index === fq.current ? "white" : Tokens.labelPrimary
+                            }
+                            Text {
+                                objectName: "notResponding"
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: fq.hung.includes(row.modelData.appId)
+                                text: qsTr("(Not Responding)")
+                                font: Tokens.bodyFont
+                                color: row.index === fq.current ? Tokens.forceQuitHungSelected : Tokens.forceQuitHung
                             }
                         }
                         TapHandler { onTapped: fq.current = row.index; onDoubleTapped: { fq.current = row.index; fq.confirming = true } }

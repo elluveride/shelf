@@ -99,6 +99,25 @@ private Q_SLOTS:
         QVERIFY2(qAbs(off) < 1.5, qPrintable(QString::number(off)));
     }
 
+    // a push button looks the same under the pointer and gets darker while it is pressed
+    void pushButton()
+    {
+        const auto o = make("Window { width: 200; height: 100; visible: true; color: 'white'; PushButton { objectName: 'p'; x: 40; y: 40; text: 'Go' } }");
+        auto *w = qobject_cast<QQuickWindow *>(o.get());
+        QVERIFY(w && QTest::qWaitForWindowExposed(w));
+        auto *p = w->findChild<QQuickItem *>(u"p"_s);
+        const QPoint at = p->mapToScene({p->width() / 2, p->height() / 2}).toPoint(), edge = p->mapToScene({8, p->height() / 2}).toPoint();
+        QTest::mouseMove(w, QPoint(5, 5));
+        const QImage rest = w->grabWindow();
+        QTest::mouseMove(w, at);
+        QTest::qWait(300);
+        QCOMPARE(w->grabWindow(), rest);
+        QTest::mousePress(w, Qt::LeftButton, {}, at);
+        QTRY_VERIFY(w->grabWindow().pixelColor(edge).lightness() < rest.pixelColor(edge).lightness());
+        QTest::mouseRelease(w, Qt::LeftButton, {}, at);
+        QTRY_COMPARE(w->grabWindow().pixelColor(edge), rest.pixelColor(edge));
+    }
+
     // a help tag takes its time, the neighbour's comes at once, and after a pause it takes its time again
     void helpTags()
     {

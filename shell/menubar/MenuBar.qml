@@ -212,7 +212,7 @@ Window {
         for (let i = 0; i < status.children.length; ++i) if (status.children[i].itemId) ids.push(status.children[i].itemId)
         return ids
     }
-    // What there is no room for (Overflow.js): status items behind the chevron, the last menus in the >> menu
+    // What there is no room for (Overflow.js): status items are hidden (behind the chevron if that is on), the last menus go in the >> menu
     property int titlesShown: 99
     readonly property real sideGap: Tokens.menuBarItemSpacing - 16
     onHudShownChanged: placeItems()
@@ -226,7 +226,7 @@ Window {
         for (let i = 0; i < titles.count; ++i) if (titles.itemAt(i)) widths.push(titles.itemAt(i).implicitWidth)
         const fit = Overflow.fit({ width: status.width - left.x, logo: logo.implicitWidth, app: appTitle.implicitWidth,
             appMin: Tokens.menuBarAppNameMin, titles: widths, titleGap: sideGap, fold: foldTitle.implicitWidth, items: items,
-            itemGap: status.spacing, chevron: more.implicitWidth, gap: Tokens.menuBarOverflowGap,
+            itemGap: status.spacing, chevron: ShellSettings.menuBarChevron ? more.implicitWidth : 0, gap: Tokens.menuBarOverflowGap,
             reserve: hudShown === "volume" ? soundItem.implicitWidth + status.spacing : 0,
             max: Tokens.menuBarStatusItemsMax, expanded: more.expanded })
         if (!fit.chevron) more.expanded = false
@@ -281,7 +281,7 @@ Window {
         onWidthChanged: bar.placeItems()
 
         // Settings > Menu Bar > Menu Bar Controls: unticked items are in ShellSettings.menuBarHidden
-        // Everything that doesn't fit folds behind the chevron (Overflow.js); so do other apps' extras past the limit
+        // Off unless Settings > Menu Bar turns it on: then what doesn't fit, and other apps' extras past the limit, wait here
         StatusButton {
             id: more
             objectName: "overflowChevron"

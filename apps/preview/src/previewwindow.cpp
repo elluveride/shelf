@@ -676,6 +676,7 @@ void PreviewWindow::refreshTitle()
     undoAction->setEnabled(doc.canUndo());
     redoAction->setEnabled(doc.canRedo());
     saveAction->setEnabled(doc.edited());
+    findChild<TrafficLights *>()->setEdited(doc.edited());
     if (doc.pageCount() == 0) {
         titleBlock->setText(tr("Preview"), QString());
         setWindowTitle(tr("Preview"));

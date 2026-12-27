@@ -3,6 +3,7 @@
 #include "docklayout.h"
 #include "menukind.h"
 #include "windoworder.h"
+#include "xwaylandguard.h"
 
 #include <QScreen>
 #include <QDBusConnection>
@@ -12,7 +13,10 @@
 
 #include <QGuiApplication>
 #include <QSet>
+#include <QThreadPool>
+#include <QTimer>
 
+#include <cerrno>
 #include <csignal>
 #include <sys/types.h>
 #include <qpa/qplatformwindow_p.h>
@@ -105,6 +109,8 @@ WindowTracker::WindowTracker(QObject *parent)
     if (QGuiApplication::platformName().startsWith(u"wayland")) {
         m_manager = new Manager(this);
         connect(m_manager, &Manager::activeChanged, this, &WindowTracker::availableChanged);
+        QDBusConnection::sessionBus().connect(QStringLiteral("org.kde.KWin"), QStringLiteral("/ShelfGlass"), QStringLiteral("org.shelf.Glass"),
+                                              QStringLiteral("HungWindowsChanged"), this, SLOT(onHungWindows(QStringList)));
     }
 }
 
@@ -350,6 +356,13 @@ void WindowTracker::minimizeActive()
         m_active->minimize();
 }
 
+void WindowTracker::minimizeApp(const QString &appId)
+{
+    for (PlasmaWindow *w : std::as_const(m_windows))
+        if (w->appId == appId && !w->isMinimized())
+            w->minimize();
+}
+
 void WindowTracker::closeActive()
 {
     if (m_active)
@@ -364,12 +377,8 @@ void WindowTracker::closeAllOfActive()
 
 void WindowTracker::minimizeAllOfActive()
 {
-    if (!m_active || m_desktopFocused || m_active->appId.isEmpty())
-        return;
-    const QString app = m_active->appId;
-    for (PlasmaWindow *w : std::as_const(m_windows))
-        if (w->appId == app && !w->isMinimized())
-            w->minimize();
+    if (m_active && !m_desktopFocused && !m_active->appId.isEmpty())
+        minimizeApp(m_active->appId);
 }
 
 void WindowTracker::toggleActiveState(const QString &which)
@@ -391,11 +400,22 @@ void WindowTracker::refocusActive()
 void WindowTracker::forceQuitApp(const QString &appId)
 {
     QSet<quint32> pids;
+    QHash<QString, quint32> killed;   // window -> its process
     for (PlasmaWindow *w : std::as_const(m_windows))
-        if (w->appId == appId && w->pid > 1 && qint64(w->pid) != QCoreApplication::applicationPid())
+        if (w->appId == appId && w->pid > 1 && qint64(w->pid) != QCoreApplication::applicationPid()) {
             pids.insert(w->pid);
+            killed.insert(w->uuid, w->pid);
+        }
     for (quint32 pid : std::as_const(pids))
         ::kill(pid_t(pid), SIGKILL);
+    // A window that outlives its process is an X11 app's, and Xwayland hasn't noticed: it may be stuck
+    QTimer::singleShot(2000, this, [this, killed] {
+        for (PlasmaWindow *w : std::as_const(m_windows))
+            if (killed.contains(w->uuid) && ::kill(pid_t(killed.value(w->uuid)), 0) != 0 && errno == ESRCH) {
+                QThreadPool::globalInstance()->start([] { ShelfKit::Xwayland::endIfStuck(); });
+                return;
+            }
+    });
 }
 
 static QDBusMessage glassCall(const QString &method, const QStringList &uuids)
@@ -404,6 +424,44 @@ static QDBusMessage glassCall(const QString &method, const QStringList &uuids)
                                                     QStringLiteral("org.shelf.Glass"), method);
     m << uuids;
     return m;
+}
+
+QStringList WindowTracker::hungAppIds() const
+{
+    QStringList out;
+    for (const PlasmaWindow *w : m_windows)
+        if (m_hung.contains(w->uuid) && !out.contains(w->appId))
+            out << w->appId;
+    return out;
+}
+
+void WindowTracker::onHungWindows(const QStringList &uuids)
+{
+    if (uuids == m_hung)
+        return;
+    m_hung = uuids;
+    Q_EMIT hungChanged();
+}
+
+void WindowTracker::watchHung(bool on)
+{
+    QDBusMessage m = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/ShelfGlass"),
+                                                    QStringLiteral("org.shelf.Glass"), QStringLiteral("WatchHung"));
+    m << on;
+    m.setAutoStartService(false);
+    QDBusConnection::sessionBus().asyncCall(m);
+    if (!on)
+        return;
+    QDBusMessage get = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/ShelfGlass"),
+                                                      QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("Get"));
+    get << QStringLiteral("org.shelf.Glass") << QStringLiteral("HungWindows");
+    get.setAutoStartService(false);
+    auto *watch = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(get, 2000), this);
+    connect(watch, &QDBusPendingCallWatcher::finished, this, [this, watch] {
+        watch->deleteLater();
+        if (const QDBusPendingReply<QDBusVariant> r = *watch; r.isValid())
+            onHungWindows(r.value().variant().toStringList());
+    });
 }
 
 void WindowTracker::hideApp(const QString &appId)

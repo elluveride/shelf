@@ -203,9 +203,11 @@ void ShellState::registerShortcuts()
              if (!t->desktopFocused())
                  t->minimizeActive();
          }},
-        {"close-all", "Close all windows of the front app", QKeySequence(Qt::META | Qt::ALT | Qt::Key_W), [] { WindowTracker::create(nullptr, nullptr)->closeAllOfActive(); }},
-        // a keyd layout older than its [cmd+opt] w line sends Cmd+W as Ctrl+W, so with Option it is Ctrl+Alt+W
-        {"close-all-ctrl", "Close all windows of the front app (older keyboard layout)", QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_W), [] { WindowTracker::create(nullptr, nullptr)->closeAllOfActive(); }},
+        // Close All and Minimize All (macOS: Option with Cmd+W and Cmd+M), the same as Option in the menus. Ctrl+Alt+W is what a
+        // keyd layout without its [cmd+opt] w line makes of the physical keys
+        {"close-all", "Close all windows of the front app", QKeySequence(Qt::META | Qt::ALT | Qt::Key_W), [] {
+             WindowTracker::create(nullptr, nullptr)->closeAllOfActive();
+         }, {QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_W)}},
         {"minimize-all", "Minimize all windows of the front app", QKeySequence(Qt::META | Qt::ALT | Qt::Key_M), [this] {
              auto *t = WindowTracker::create(nullptr, nullptr);
              if (t->activeMenuKind() == u"music") Q_EMIT miniPlayerRequested();   // Music's own meaning of these keys

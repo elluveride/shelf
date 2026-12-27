@@ -1,5 +1,6 @@
 #include "widgetaccess.h"
 #include "shelf_tokens.h"
+#include "widgettyping.h"
 
 #include <QAbstractButton>
 #include <QAbstractSpinBox>
@@ -209,4 +210,5 @@ void shelfui::installWidgetAccess()
     static QPointer<WidgetAccess> one;
     if (!one)
         one = new WidgetAccess(qApp);
+    installTyping();
 }

@@ -212,6 +212,17 @@ def part_menus():
     ui.check("Option: Close is Close All in place", 40 < changed(a, b, (0, 28, 520, 600)) < 12000, changed(a, b, (0, 28, 520, 600)))
     ui.key(ui.ESC, 0.6)
 
+    # with a menu open, hovering goes to the next title's menu
+    ui.shell("OpenMenuAt", "2")
+    time.sleep(0.6)
+    one = shot("menus-hover-1")
+    ui.move(135, 14, 0.3)
+    ui.move(180, 14, 0.6)
+    two = shot("menus-hover-2")
+    n = (changed(one, two, (118, 40, 150, 330)), changed(one, two, (300, 40, 330, 200)))
+    ui.check("hovering another title opens its menu", n[0] > 1000 and n[1] > 300, n)
+    ui.key(ui.ESC, 0.6)
+
     # press on a title, drag into the menu, let go: About This Computer opens
     before = len(json.loads(ui.kwin_js("print(JSON.stringify(workspace.windowList().filter(w => w.normalWindow).map(w => w.caption)))").splitlines()[-1]))
     drag = subprocess.Popen([f"{ui.BUILD}/bin/shelf-fakeinput", *map(str, ("move", 20, 12, "wait", 100, "down", "wait", 700, "move", 60, 30, "wait", 60, "move", 80, 46, "wait", 60, "move", 82, 49, "wait", 1500, "up", "wait", 50))])
@@ -279,7 +290,8 @@ def part_finder():
     """a context menu (names, press-drag-release) and the sidebar's sections"""
     many = home / "Few"
     many.mkdir(exist_ok=True)
-    (many / "alpha.txt").write_text("x")
+    for n in ("alpha", "beta", "gamma"):
+        (many / f"{n}.txt").write_text("x")
     start("shelf-finder", str(many))
     g = ui.window("org.shelf.finder", 25)
     time.sleep(3)
@@ -313,6 +325,34 @@ def part_finder():
         time.sleep(1.5)
         ui.check("press, drag, release on Get Info", len(infos()) == 1, windows("finder"))
         no_infos()
+    # near the lower right corner of the screen the menu opens where there is room
+    place("Few", 700, 330, 730, 560)
+    g = ui.window("Few")
+    ui.move(5, 895, 0.3)
+    bare = shot("edge-0")
+    cx, cy = 1415, 790
+    ui.pointer("move", cx, cy, "wait", 60, "down", "right", "wait", 60, "up", "right")
+    time.sleep(0.8)
+    d = ImageChops.difference(*[Image.open(p).convert("RGB") for p in (bare, shot("edge-1"))]).convert("L").point(lambda v: 255 if v > 24 else 0)
+    b = d.getbbox() or (0, 0, 0, 0)
+    ui.check("a context menu at the screen's corner stays inside", b[2] - b[0] > 200 and b[2] <= 1432 and b[3] <= 892, b)
+    ui.key(ui.ESC)
+    # typing selects by name, grey behind another window
+    place("Few", 200, 90, 900, 600)
+    g = ui.window("Few")
+    ui.click(g[0] + 700, g[1] + 450)
+    ui.move(5, 895, 0.3)
+    none = shot("type-0")
+    ui.type_text("be")
+    time.sleep(0.4)
+    beta = shot("type-1-beta")
+    time.sleep(1.5)
+    ui.type_text("al")
+    time.sleep(0.4)
+    alpha = shot("type-2-alpha")
+    half = (int(g[0] + 160), int(g[1] + 60), int(g[0] + g[2] - 30), int(g[1] + g[3] - 60))
+    n = (changed(none, beta, half), changed(beta, alpha, half), changed(none, alpha, half))
+    ui.check("typing in the folder selects by name", all(v > 300 for v in n), n)
     # a sidebar section closes, is remembered, and opens
     head = a11y.find("finder", "Favorites", role="button") or a11y.find("finder", "Favorites", role="push button")
     ui.check("the section's header is a button with a name", bool(head), head)

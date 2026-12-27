@@ -12,6 +12,7 @@
 #include "windowmanager.h"
 #include "inputdevices.h"
 #include "kdeconfig.h"
+#include "pointertheme.h"
 #include "privacy.h"
 #include "spotlightindex.h"
 #include "systempanes.h"
@@ -25,6 +26,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QtEndian>
 
 using namespace Qt::StringLiterals;
 
@@ -143,6 +145,11 @@ private Q_SLOTS:
         a.setCursorSize(48);
         QCOMPARE(a.cursorSize(), 48);
         QVERIFY(readAll(m_config.filePath(u"kcminputrc"_s)).contains(u"cursorSize=48"_s));
+        QVERIFY(a.shakeToLocate());
+        a.setShakeToLocate(false);
+        QVERIFY(!a.shakeToLocate() && readAll(m_config.filePath(u"kwinrc"_s)).contains(u"shakecursorEnabled=false"_s));
+        a.setShakeToLocate(true);
+        effectCalls.clear();
         a.setZoomEnabled(false);
         QVERIFY(!a.zoomEnabled());
         QCOMPARE(effectCalls.filter(u"unloadEffect zoom"_s).size(), 1);
@@ -167,6 +174,41 @@ private Q_SLOTS:
         // live answer from KWin wins over the config file
         AccessibilityBackend live([](const QString &m, const QString &) { return m == u"isEffectLoaded" ? 0 : 1; }, false, nullptr);
         QVERIFY(!live.zoomEnabled());
+    }
+
+    void pointerColours()
+    {
+        // one 2 x 2 picture: black, white, shadow, colour
+        const auto word = [](quint32 v) { QByteArray b(4, 0); qToLittleEndian(v, b.data()); return b; };
+        const auto xcursor = [&](const QList<quint32> &px) {
+            QByteArray f = "Xcur" + word(16) + word(0x10000) + word(1) + word(0xfffd0002) + word(2) + word(28)
+                + word(36) + word(0xfffd0002) + word(2) + word(1) + word(2) + word(2) + word(0) + word(0) + word(0);
+            for (quint32 p : px) f += word(p);
+            return f;
+        };
+        const QByteArray plain = xcursor({0xff000000, 0xffffffff, 0x40000000, 0xff00b050});
+        const QColor red(u"#ff0000"_s), blue(u"#0000ff"_s);
+        QCOMPARE(PointerTheme::recoloured(plain, red, blue), xcursor({0xffff0000, 0xff0000ff, 0x40000000, 0xff00b050}));
+        QCOMPARE(PointerTheme::recoloured(plain, Qt::black, Qt::white), plain);
+        QVERIFY(PointerTheme::recoloured("not a cursor", red, blue).isEmpty());
+        for (qsizetype n = 0; n < plain.size(); ++n)   // cut off anywhere: refused, not read past the end
+            QVERIFY(PointerTheme::recoloured(plain.left(n), red, blue).isEmpty());
+
+        QTemporaryDir d;
+        const QString theme = d.filePath(u"Shelf"_s), icons = d.filePath(u"icons"_s);
+        QVERIFY(QDir().mkpath(theme + u"/cursors"_s));
+        for (const QString &n : {u"default"_s, u"left_ptr"_s}) {
+            QFile f(theme + u"/cursors/"_s + n);
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.write(plain) == plain.size());
+        }
+        QVERIFY(PointerTheme::create(d.filePath(u"none"_s), icons, red, blue).isEmpty());
+        const QString first = PointerTheme::create(theme, icons, red, blue);
+        QCOMPARE(first, u"ShelfPointer-ff0000-0000ff"_s);
+        QCOMPARE(QFileInfo(icons + u'/' + first + u"/cursors/left_ptr"_s).size(), plain.size());
+        QVERIFY(QDir(icons).mkpath(u"Other"_s));
+        const QString second = PointerTheme::create(theme, icons, blue, red);
+        PointerTheme::removeOthers(icons, second);
+        QCOMPARE(QDir(icons).entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden), (QStringList{u"Other"_s, second}));
     }
 
     void balooStatus()

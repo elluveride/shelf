@@ -36,6 +36,7 @@ class Editor : public QWidget
 public:
     explicit Editor(QWidget *parent = nullptr);
     void setDocument(Document *doc);
+    static bool isProse(const Document &doc);
     QAbstractScrollArea *area() const;
     RichEdit *rich() const { return m_isRich ? m_rich : nullptr; }
     PlainEdit *plain() const { return m_isRich ? nullptr : m_plain; }
@@ -70,6 +71,7 @@ protected:
 
 private:
     void markMatches();
+    void updateProse();
     Document *m_doc = nullptr;
     PlainEdit *m_plain;
     RichEdit *m_rich;

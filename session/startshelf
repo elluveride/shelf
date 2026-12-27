@@ -27,8 +27,14 @@ export DESKTOP_SESSION=shelf
 # kscreenlocker_greet (spawned by KWin) takes its lock screen from this Plasma/Shell package. Session-scoped: the
 # Plasma session keeps its own lock screen because nothing in plasmashellrc is touched.
 export PLASMA_DEFAULT_SHELL=org.shelf.lockscreen
+# The pointer as set in Settings > Accessibility > Display: KWin takes these two over what kcminputrc says
 export XCURSOR_THEME=Shelf
 export XCURSOR_SIZE=24
+pointer() { sed -n "/^\\[Mouse\\]/,/^\\[/ s/^$1=//p" "${XDG_CONFIG_HOME:-$HOME/.config}/kcminputrc" 2>/dev/null; }
+size=$(pointer cursorSize)
+case $size in ''|*[!0-9]*|????*) ;; *) [ "$size" -lt 16 ] || XCURSOR_SIZE=$size ;; esac
+theme=$(pointer cursorTheme)
+case $theme in */*) ;; ShelfPointer-*) [ ! -d "${XDG_DATA_HOME:-$HOME/.local/share}/icons/$theme/cursors" ] || XCURSOR_THEME=$theme ;; esac
 # Mac-like stem weight (IDEA.md 4.2)
 export FREETYPE_PROPERTIES="cff:no-stem-darkening=0 autofitter:no-stem-darkening=0"
 # Open/Save dialogs everywhere are Shelf's panels (xdg-desktop-portal-shelf, M4 "no KDE UI"): Qt/KDE apps on the

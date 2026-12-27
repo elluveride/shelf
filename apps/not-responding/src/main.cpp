@@ -6,6 +6,7 @@
 #include "hungapp.h"
 #include "providers.h"
 #include "windowshadow.h"
+#include "xwaylandguard.h"
 
 #include <KWindowSystem>
 
@@ -40,6 +41,15 @@ int main(int argc, char *argv[])
         original << a.data();
     original << nullptr;
 
+    // An X11 app's alert is an X11 window too, so that KWin can put it on the app's. With Xwayland stuck it would never show
+    bool stuck = false;
+    for (int i = 1; i + 1 < argc; ++i)
+        if (qstrcmp(argv[i], "-platform") == 0 && qstrcmp(argv[i + 1], "xcb") == 0
+            && ShelfKit::Xwayland::state(1500) == ShelfKit::Xwayland::State::Stuck) {
+            stuck = true;
+            argv[i + 1] = const_cast<char *>("wayland");
+        }
+
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(u"shelf-not-responding"_s);
     QGuiApplication::setDesktopFileName(u"org.shelf.notresponding"_s);
@@ -53,6 +63,9 @@ int main(int argc, char *argv[])
     p.process(app);
 
     HungApp hung(p.value(pid).toLongLong(), p.value(id));
+    // The app has ended and only its window is left: nothing to ask, and KDE's helper would hang as well
+    if (stuck && p.value(host) == u"localhost" && hung.isGone() && ShelfKit::Xwayland::endIfStuck())
+        return 0;
     if (p.value(host) != u"localhost" || !hung.canQuit())
         return kdeHelper(original.data());
 
@@ -67,10 +80,14 @@ int main(int argc, char *argv[])
         return kdeHelper(original.data());
     }
     new ShelfWindowShadow(w);
-    if (p.isSet(wid) && !p.value(wid).isEmpty())
+    if (!stuck && p.isSet(wid) && !p.value(wid).isEmpty())
         KWindowSystem::setMainWindow(w, p.value(wid));   // KWin centres it on the hung window and keeps it above
     QObject::connect(&hung, &HungApp::done, &app, &QCoreApplication::quit);
     w->show();
     w->requestActivate();
-    return app.exec();
+    const int rc = app.exec();
+    w->hide();
+    if (stuck && hung.quitChosen())   // the app is gone, but its window would stay
+        ShelfKit::Xwayland::endIfStuck();
+    return rc;
 }

@@ -146,6 +146,10 @@ private Q_SLOTS:
         s.setMenuBarShown(QStringLiteral("wifi"), false);
         s.setMenuBarShown(QStringLiteral("wifi"), false);   // no duplicates
         QVERIFY(s.menuBarOrder().isEmpty());
+        QVERIFY(!s.menuBarChevron());   // Golden Gate has none
+        s.setMenuBarChevron(true);
+        QVERIFY(ShellSettings(f, nullptr).menuBarChevron());
+        s.setMenuBarChevron(false);
         s.setMenuBarOrder({QStringLiteral("wifi"), QStringLiteral("tray:a, b"), QStringLiteral("battery")});
         s.setSpotlightResultsShown(QStringLiteral("calculator"), false);
         s.setFocusScheduleFrom(QStringLiteral("bogus"));      // rejected

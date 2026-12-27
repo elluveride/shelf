@@ -22,6 +22,8 @@ class ShellSettings : public QObject
     // Dock icon size and magnified size in pt; 0 = the token default (Tokens.dockIconSize / dockMagnifiedMax)
     Q_PROPERTY(int dockSize READ dockSize WRITE setDockSize NOTIFY changed)
     Q_PROPERTY(int dockMagnifiedSize READ dockMagnifiedSize WRITE setDockMagnifiedSize NOTIFY changed)
+    // a chevron for the status items that don't fit; off = they are just hidden, as in Golden Gate
+    Q_PROPERTY(bool menuBarChevron READ menuBarChevron WRITE setMenuBarChevron NOTIFY changed)
     Q_PROPERTY(bool menuBarBackground READ menuBarBackground WRITE setMenuBarBackground NOTIFY changed)
     // Settings > Menu Bar > "Recent documents, applications, and servers": items per Apple menu > Recent Items
     // section (None = 0, 5, 10, 15, 20, 30, 50; macOS default 10)
@@ -145,6 +147,8 @@ public:
     int dockMagnifiedSize() const;
     void setDockMagnifiedSize(int pt);
     bool menuBarBackground() const;
+    bool menuBarChevron() const;
+    void setMenuBarChevron(bool on);
     int recentItemsCount() const;
     void setRecentItemsCount(int n);
     bool batteryPercentage() const;

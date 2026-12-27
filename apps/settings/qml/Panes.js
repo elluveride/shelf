@@ -21,7 +21,7 @@ var panes = [
     { id: "lock-screen", title: "Lock Screen", icon: "lock.fill", tint: "black", section: 3, file: "LockScreenPane.qml", keywords: "screen saver password sleep login window message clock" },
     { id: "privacy", title: "Privacy & Security", icon: "hand.raised.fill", tint: "blue", section: 3, file: "PrivacyPane.qml", keywords: "permissions location camera microphone firewall encryption filevault luks screen recording" },
     { id: "users", title: "Users & Groups", icon: "person.2.fill", tint: "blue", section: 3, file: "UsersPane.qml", keywords: "account login password admin automatic" },
-    { id: "keyboard", title: "Keyboard", icon: "keyboard", tint: "grey", section: 4, file: "KeyboardPane.qml", keywords: "shortcuts key repeat layout input sources typing" },
+    { id: "keyboard", title: "Keyboard", icon: "keyboard", tint: "grey", section: 4, file: "KeyboardPane.qml", keywords: "shortcuts key repeat layout input sources typing spelling autocorrect smart quotes dashes capitals accents dictionary" },
     { id: "mouse", title: "Mouse", icon: "computermouse.fill", tint: "grey", section: 4, file: "MousePane.qml", keywords: "tracking speed natural scrolling secondary click double-click pointer acceleration" },
     { id: "printers", title: "Printers & Scanners", icon: "printer.fill", tint: "grey", section: 4, file: "PrintersPane.qml", keywords: "print scan cups queue default printer" },
     { id: "trackpad", title: "Trackpad", icon: "rectangle.and.hand.point.up.left.fill", tint: "grey", section: 4, file: "TrackpadPane.qml", keywords: "tap to click gestures tracking scrolling touchpad", needsTouchpad: true }

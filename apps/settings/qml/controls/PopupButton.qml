@@ -35,6 +35,7 @@ Item {
             width: 14; height: 14; radius: 7
             anchors.verticalCenter: parent.verticalCenter
             color: pb.swatch
+            border.width: 1; border.color: Tokens.separator   // white on a white row
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter

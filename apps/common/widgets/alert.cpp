@@ -10,6 +10,7 @@
 #include <QLineEdit>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QShortcut>
 #include <QStandardPaths>
 #include <QVBoxLayout>
 #include <QWindow>
@@ -91,15 +92,15 @@ Alert::Alert(const AlertSpec &spec, QWidget *parent)
         art = QStandardPaths::locate(QStandardPaths::GenericDataLocation, u"shelf/apple-assets/raw/icons/"_s + s_asset + u".png"_s);
     const QIcon picture = art.isEmpty() ? QIcon::fromTheme(s_themeIcon, QIcon::fromTheme(u"text-x-generic"_s)) : QIcon(art);
     icon->setPixmap(picture.pixmap(QSize(side, side), devicePixelRatioF()));
-    icon->setFixedSize(side + inset, side);
-    icon->setAlignment(Qt::AlignRight);
-    col->addWidget(icon);
+    icon->setFixedSize(side, side);
+    col->addWidget(icon, 0, Qt::AlignHCenter);   // icon, title and text centred (IDEA2.0 12.3)
     col->addSpacing(int(t::portalDialog_titleGap));
     auto line = [&](const QString &text, int weight, const QColor &color) {
         auto *l = new QLabel(text);
         l->setTextFormat(Qt::PlainText);
         l->setFont(uiFont(t::preview_alertTextSize, weight));
         l->setWordWrap(true);
+        l->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
         l->setIndent(0);
         l->setContentsMargins(inset, 0, inset, 0);
         QPalette pal = l->palette();
@@ -152,6 +153,11 @@ Alert::Alert(const AlertSpec &spec, QWidget *parent)
         w->setFixedHeight(int(t::portalDialog_buttonHeight));
         connect(w, &QAbstractButton::clicked, this, [this, id = b.id] { choose(id); });
         if (b.role == AlertButton::Cancel) m_cancel = b.id;
+        // macOS: Cmd+D is "Don't Save" where saving is offered (keyd sends Cmd+D as Ctrl+D). No other button that loses
+        // something has a key.
+        if (b.role == AlertButton::Destructive && b.id == u"delete" && buttons.first().id == u"save")
+            for (const QKeySequence &k : {QKeySequence(Qt::CTRL | Qt::Key_D), QKeySequence(Qt::META | Qt::Key_D)})
+                connect(new QShortcut(k, this), &QShortcut::activated, w, &QAbstractButton::click);
         if (b.role == AlertButton::Default) primary = w;
         widest = std::max(widest, w->sizeHint().width());
         made.append(w);

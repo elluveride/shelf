@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Capture KWin's composited output via org.kde.KWin.ScreenShot2 (IDEA.md 11.2 visual tests).
 
-    kwin-capture.py out.png            whole workspace
+    kwin-capture.py out.png [--cursor] whole workspace, with the pointer drawn in
     kwin-capture.py --info             compositing type + loaded Shelf plugins
 Needs python-dbus and python-pillow. Run inside the same D-Bus session as KWin.
 """
@@ -29,12 +29,12 @@ def info() -> dict:
     return out
 
 
-def capture(path: str) -> None:
+def capture(path: str, cursor: bool = False) -> None:
     from PIL import Image
     bus = dbus.SessionBus()
     shot = dbus.Interface(bus.get_object("org.kde.KWin", "/org/kde/KWin/ScreenShot2"), "org.kde.KWin.ScreenShot2")
     r, w = os.pipe()
-    meta = shot.CaptureWorkspace({"native-resolution": True}, dbus.types.UnixFd(w))
+    meta = shot.CaptureWorkspace({"native-resolution": True, "include-cursor": cursor}, dbus.types.UnixFd(w))
     os.close(w)
     data = b""
     while chunk := os.read(r, 1 << 20):
@@ -59,4 +59,4 @@ if __name__ == "__main__":
                 print("  " + line.strip())
         print(json.dumps(i, indent=1))
     else:
-        capture(sys.argv[1] if len(sys.argv) > 1 else "kwin.png")
+        capture(sys.argv[1] if len(sys.argv) > 1 else "kwin.png", "--cursor" in sys.argv)
