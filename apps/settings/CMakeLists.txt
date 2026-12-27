@@ -26,7 +26,7 @@ set(SETTINGS_QML
     panes/StoragePane panes/DateTimePane panes/LanguagePane panes/DisplaysPane panes/SoundPane panes/WifiPane
     panes/BluetoothPane panes/NetworkPane panes/NotificationsPane panes/KeyboardPane panes/MenuBarPane
     panes/BatteryPane panes/ClockAppearancePane panes/ScreenSaverPane panes/LockScreenPane panes/JarvisPane
-    controls/Tip controls/TipBubble controls/TipRow controls/ActionMenu controls/AlertSheet controls/SheetField controls/SecretField controls/RadioRow controls/Segmented controls/HeroCard controls/DeviceArt controls/ValueLinkRow controls/FocusLook controls/FocusApps
+    controls/Tip controls/TipRow controls/ActionMenu controls/AlertSheet controls/SheetField controls/SecretField controls/RadioRow controls/Segmented controls/HeroCard controls/DeviceArt controls/ValueLinkRow controls/FocusLook controls/FocusApps
     panes/AccessibilityPane panes/AccessibilityDisplayPane panes/AccessibilityMotionPane panes/AccessibilityZoomPane
     panes/SpotlightPane panes/FocusPane panes/FocusDndPane panes/FocusModePane panes/PrivacyPane panes/PrivacyListPane panes/UsersPane
     panes/MousePane panes/MouseAdvancedPane panes/TrackpadPane

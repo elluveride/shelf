@@ -107,7 +107,7 @@ Window {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Tokens.settingsCheckBox; height: width
                     radius: Tokens.settingsCheckBoxRadius
-                    color: alert.applyToAll ? Tokens.accent : Tokens.portalDialogButton
+                    color: alert.applyToAll ? (Window.active ? Tokens.accent : Tokens.controlAccentInactive) : Tokens.portalDialogButton
                     border.width: alert.applyToAll ? 0 : 1
                     border.color: Tokens.portalDialogStroke
                     SFSymbol {
@@ -135,7 +135,7 @@ Window {
                     model: alert.ordered
                     Rectangle {
                         required property var modelData
-                        readonly property bool lit: !!modelData["default"]
+                        readonly property bool lit: !!modelData["default"] && Window.active
                         objectName: "jobAlertButton-" + modelData.id
                         width: alert.stacked ? col.width : (col.width - Tokens.portalDialogButtonGap) / 2
                         height: Tokens.portalDialogButtonHeight

@@ -86,6 +86,8 @@ SetupPage {
                 color: Tokens.labelSecondary
             }
             Flickable {
+                id: scrolled
+                Scroller { of: scrolled }
                 anchors.fill: parent
                 contentHeight: flow.height + 8
                 boundsBehavior: Flickable.StopAtBounds
@@ -106,7 +108,7 @@ SetupPage {
                                 visible: page.chosen.toString() === pic.modelData.url.toString()
                                 anchors.fill: parent; anchors.margins: -4
                                 radius: width / 2; color: "transparent"
-                                border.width: 3; border.color: Tokens.accent
+                                border.width: 3; border.color: Window.active ? Tokens.accent : Tokens.controlAccentInactive
                             }
                             Round { anchors.fill: parent; source: pic.modelData.url }
                             TapHandler {

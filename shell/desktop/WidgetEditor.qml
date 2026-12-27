@@ -167,6 +167,7 @@ Window {
             }
             ListView {
                 id: list
+                Scroller { of: list }
                 anchors { top: field.bottom; topMargin: Tokens.widgetsEditorPad / 2; bottom: parent.bottom }
                 width: parent.width
                 clip: true
@@ -213,6 +214,7 @@ Window {
             border.width: 1; border.color: Tokens.separator
             Flickable {
                 id: noteFlick
+                Scroller { of: noteFlick }
                 anchors { fill: parent; margins: Tokens.widgetsEditorPad / 2 }
                 clip: true
                 contentHeight: noteEdit.contentHeight
@@ -272,6 +274,7 @@ Window {
             }
             ListView {   // search results while typing, else the widget's cities
                 id: cityList
+                Scroller { of: cityList }
                 anchors { top: cityField.bottom; topMargin: Tokens.widgetsEditorPad / 2; bottom: parent.bottom }
                 width: parent.width
                 clip: true

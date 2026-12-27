@@ -72,6 +72,7 @@ Item {
 
     ListView {
         id: list
+        Scroller { of: list }
         anchors.fill: parent
         topMargin: sidebar.bandHeight
         bottomMargin: Tokens.settingsRowInset

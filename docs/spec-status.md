@@ -177,7 +177,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Pointer size, outline and fill colour | done | apps/settings/src/pointertheme.cpp (a recoloured copy of the theme); tools/dev/pointer-settings.py | ten colours, no colour panel |
 | Alert volume, interface sounds, volume feedback, start-up sound | done | tools/dev/sound-settings.py (stand-in player) | |
 | Resize band outside the edge, cascade, snapping, slow Genie with Shift | done | tools/dev/window-habits.py | |
-| Opt+Cmd+W, Opt+Cmd+M | done | shell/backend/shellstate.cpp; tools/dev/window-habits.py | Option in the menus doesn't offer Close All and Minimize All |
+| Opt+Cmd+W, Opt+Cmd+M, and the same with Option in the menus | done | shell/backend/windows.cpp `closeAllOfActive`, `minimizeAllOfActive`; tools/dev/window-habits.py, controls-e2e.py windows: two unsaved drafts each ask, twice, and keep their text | Music's Opt+Cmd+M only sends `miniPlayerRequested` (gg-musicapp) |
 | Dot in the close light, Cmd+D for the button that doesn't save | done | decoration/shelfdecoration.cpp, apps/common/widgets/alert.cpp; tools/dev/unsaved-dot.py (TextEdit) | Preview's own lights not seen in the harness; the dot's size is an estimate |
 | Double-click an edge: only that edge goes to the screen's | partial | KWin maximizes in that direction, so the opposite edge moves too | own resize code in KWin |
 | Opt-resize from the centre, Shift-resize keeps the proportions | missing | tools/dev/window-habits.py prints it | KWin's interactive resize has no such mode |
@@ -186,6 +186,39 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 Two fingers from the right edge of the touchpad: libinput reports them as scrolling, and KWin passes on the distance, the direction and
 where the *pointer* is, never where the fingers are (`PointerAxisEvent`; swipes start at three fingers, and those and holds carry only
 a finger count). Any sideways scroll would look the same. It would take raw touchpad events or a patched KWin, so it isn't built.
+
+## Controls, lists, scrolling, menus (IDEA2.0 12.3, 12.4)
+
+Tests: "e2e x" = `tools/dev/controls-e2e.py <light|dark> x` (real pointer, wheel, touchpad and keys, nested); "menulist" and "scroll" =
+CTest shelfkit-menulist, shelfkit-scroll. Before = what 5ef0cc6 did.
+
+| Requirement | Before | Now | Where, test | Not done |
+|---|---|---|---|---|
+| Push buttons: no hover, darker when pressed | right | done | menulist `pushButton` | |
+| Default button accent-filled, Return, Esc | right | done | tools/dev/a11y-audit.py; without accent behind another window: menulist `inactiveWindow` | alerts of the net and polkit agents and the portal changed in code, not seen inactive |
+| Pop-up button: current item over the button | long lists wrong | done | Settings' PopupButton; menulist `currentItemOverTheButton`, e2e settings | combo boxes in Preview, TextEdit and Terminal's settings are Qt's |
+| Switches, checkboxes, segments animate | switch only | done | apps/settings/qml/controls | seen, no test of the curve; Qt Widgets segments jump |
+| Focus ring closes in | jumped | done | menulist `focusRingClosesIn` | "only with Keyboard Navigation": that switch in Settings > Keyboard is fixed to on |
+| Inactive windows: grey selections, sliders, switches, no accent button | selections only | done | `control.accentInactive` (estimate); menulist `inactiveWindow`, e2e inactive | Calculator's orange keys keep their colour |
+| Help tags: a delay, then at once between neighbours | always the delay | done in ShelfKit | HelpTag.qml; menulist `helpTags` | Qt Widgets apps use Qt's tooltips; Finder's toolbar has none |
+| Rounded selection, accent or grey, typing selects | right | done | e2e finder, inactive | |
+| Sidebar sections fold on the header's chevron | missing | done in Finder, Jarvis | SectionChevron.qml; e2e finder; remembered in finder.json | Jarvis: not remembered, not tested. Settings and App Store have no headers |
+| One overlay scroll bar: comes, fades, widens | two QML ones, Qt's in Widgets | done | shelfkit/src/scrollcore.h behind Scroller.qml and overlayscroll.h; scroll, e2e scroll (9 views in 7 apps, Quick Look and Settings), e2e bar | colours, widths and times are estimates. Not Jarvis, Calculator, setup, portal or shell panels one by one: same Scroller, load tests only |
+| Automatically / When scrolling / Always, in open apps | shown, dead | done | shell.conf [Scroll]; tst_settings `scrollBars`, e2e settings | third-party apps draw their own |
+| Click: page or spot, Option the other | missing | done | scroll, e2e bar | |
+| Momentum and rubber band for touchpads, a wheel stops dead | wrong | done | scroll, e2e scroll | Terminal moves by lines and doesn't stretch. Not tried with a real touchpad |
+| Menus open on press; drag and release chooses | click only | done | menu bar, Dock, desktop, status items, Finder, pop-ups; e2e menus, finder, menulist `pressDragRelease` | Dock, desktop and status items not tried one by one |
+| Hovering moves between open menus | right | done | e2e menus | |
+| Safe triangle | missing | done | MenuAim.qml; e2e submenu, menulist `aim` | the wait is an estimate |
+| One blink | right | done | CTest shelfkit-menublink | |
+| Option swaps items in place | Force Quit, Hide Others | done | Menus.js `withAlternates`; menus.test.mjs, e2e menus | System Information opens Settings > About: Shelf has no such app |
+| Typing selects by name | first letter | done | MenuTyping.qml; menulist `typing`, e2e menus, finder | |
+| Arrows in long menus | missing | done | MenuArrow.qml; menulist `longMenuHasArrows`, e2e longmenu | |
+| Shortcut column; context menus keep inside the screen | right | done | e2e finder; menus in tools/dev/menu-keys.py | |
+
+Frame times at 240 Hz, 95th percentile, nested, two runs each, before -> now: Finder's list touchpad 4.17 -> 4.17 ms, wheel 4.17 -> 4.17;
+Settings 4.17 -> 4.17 and 4.17 -> 4.17; TextEdit touchpad 4.17 -> 4.17, wheel 41.7 (it jumped once a notch) -> 4.17. A menu fading away has two or three
+frames: at most one of them late, before and now (`e2e frames`).
 
 ## 5.12 Screenshots, 5.13 desktop and HUDs
 

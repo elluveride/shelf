@@ -173,6 +173,7 @@ Window {
             height: parent.height
             Flickable {
                 id: flick
+                Scroller { of: flick }
                 anchors.fill: parent
                 anchors.bottomMargin: Tokens.windowRadius / 2
                 contentWidth: width

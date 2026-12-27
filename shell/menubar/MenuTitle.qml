@@ -48,6 +48,9 @@ Item {
             ShellState.menuBarFocused = false
         }
         onPressed: t.open && !ShellState.menuBarFocused ? (ShellState.openMenu = "") : openHere()
+        // press, drag and release: along the bar to the other titles, down into the open menu
+        onPositionChanged: (m) => { if (pressed) t.host.dragMenus(t.mapToItem(null, m.x, m.y), false) }
+        onReleased: (m) => t.host.dragMenus(t.mapToItem(null, m.x, m.y), true)
         onEntered: if (t.host.popups && ShellState.openMenu !== "" && !ShellState.menuBarFocused && !t.open) openHere()
     }
 }

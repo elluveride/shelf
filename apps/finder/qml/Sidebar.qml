@@ -43,6 +43,8 @@ Rectangle {
                       ["Gray", Tokens.finderTagGray]]
         for (const t of tags)
             r.push({ kind: "tag", title: t[0], color: t[1] })
+        let section = ""   // whose rows these are: a closed section hides them
+        for (const x of r) { if (x.kind === "header") section = x.title; else x.section = section }
         return panel ? r.filter(x => !x.finderOnly) : r
     }
 
@@ -79,6 +81,7 @@ Rectangle {
 
     ListView {
         id: list
+        Scroller { of: list }
         y: sidebar.panel ? Tokens.filePanelSidebarTop : Tokens.finderSidebarFirstRow
         width: parent.width
         height: parent.height - y
@@ -92,7 +95,25 @@ Rectangle {
             readonly property bool selected: modelData.kind === "item" ? modelData.url === sidebar.current
                                            : modelData.kind === "tag" && "tags:/" + modelData.title === sidebar.current
             width: list.width
-            height: header ? Tokens.finderSidebarHeaderHeight : Tokens.finderSidebarRowPitch
+            readonly property bool away: !header && FinderConfig.closedSections.indexOf(modelData.section) >= 0
+            height: header ? Tokens.finderSidebarHeaderHeight : away ? 0 : Tokens.finderSidebarRowPitch
+            opacity: away ? 0 : 1
+            visible: height > 0
+            enabled: !away
+            clip: height < Tokens.finderSidebarRowPitch
+            Behavior on height { enabled: !row.header; MotionAnimation { role: "control"; curve: "easeInOut" } }
+            Behavior on opacity { MotionAnimation { role: "control"; curve: "easeInOut" } }
+            Loader {
+                active: row.header
+                anchors.fill: parent
+                sourceComponent: SectionChevron {
+                    title: row.modelData.title
+                    open: FinderConfig.closedSections.indexOf(title) < 0
+                    rightInset: Tokens.finderSidebarRowInset + 6
+                    centerY: Tokens.finderSidebarHeaderTextY
+                    onToggled: FinderConfig.closedSections = open ? FinderConfig.closedSections.concat([title]) : FinderConfig.closedSections.filter((s) => s !== title)
+                }
+            }
 
             Text {
                 visible: row.header

@@ -40,13 +40,14 @@ void CapsuleButton::paintEvent(QPaintEvent *)
     const Theme &th = theme();
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    QColor fill = m_primary ? th.accent : th.capsuleActive;
+    const bool lit = m_primary && inFront(this);
+    QColor fill = lit ? th.accent : th.capsuleActive;
     if (isDown()) fill = fill.darker(115);
     p.setPen(Qt::NoPen);
     p.setBrush(fill);
     p.drawRoundedRect(rect(), height() / 2.0, height() / 2.0);
     const QColor red = qc(th.dark ? t::portalDialog_error_dark : t::portalDialog_error_light);
-    p.setPen(m_primary ? QColor(Qt::white) : m_destructive ? red : th.label);
+    p.setPen(lit ? QColor(Qt::white) : m_destructive ? red : th.label);
     if (!isEnabled()) p.setOpacity(0.5);
     p.drawText(rect(), Qt::AlignCenter, text());
     if (hasFocus() && !m_primary) {
@@ -91,7 +92,7 @@ Alert::Alert(const AlertSpec &spec, QWidget *parent)
         art = QStandardPaths::locate(QStandardPaths::GenericDataLocation, u"shelf/apple-assets/raw/icons/"_s + s_asset + u".png"_s);
     const QIcon picture = art.isEmpty() ? QIcon::fromTheme(s_themeIcon, QIcon::fromTheme(u"text-x-generic"_s)) : QIcon(art);
     icon->setPixmap(picture.pixmap(QSize(side, side), devicePixelRatioF()));
-    icon->setFixedSize(side + inset, side);
+    icon->setFixedSize(side + inset, side);   // icon, title and text start at the left, as in 27-Golden-Gate-Finder-Accessory-Permission.png
     icon->setAlignment(Qt::AlignRight);
     col->addWidget(icon);
     col->addSpacing(int(t::portalDialog_titleGap));

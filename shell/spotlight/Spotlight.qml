@@ -477,6 +477,7 @@ Window {
 
             ListView {
                 id: list
+                Scroller { of: list }
                 anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: panel.rowsTop
                           bottom: parent.bottom; bottomMargin: Tokens.spotlightPanelPadding }
                 interactive: contentHeight > height

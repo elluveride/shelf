@@ -39,7 +39,7 @@ Item {
         return key.length > 1 ? Math.max(w, fmBody.advanceWidth(key) + Tokens.menuRightPadding) : w
     }, Tokens.menuKeyColumnRight)
     readonly property real keyX: width - keyColumn
-    signal hovered(int index, real rowY)
+    signal hovered(int index, real rowY, real x, real y)   // rowY: its top, x and y: the pointer, in the panel
     signal clicked(int index)
     signal geometryChanged()
 
@@ -58,17 +58,50 @@ Item {
     function rowWidth(it) {
         if (it.separator) return 0
         if (it.search) return 220
-        return textX(it) + (it.header ? fmHeader : fmBody).advanceWidth(it.text || "") + rightPart(it)
-                         + (it.alt ? Math.max(0, fmBody.advanceWidth(it.alt.text) - fmBody.advanceWidth(it.text)) : 0)   // no jump on Option
+        const w = textX(it) + (it.header ? fmHeader : fmBody).advanceWidth(it.text || "") + rightPart(it)
+        return it.alt ? Math.max(w, rowWidth(Object.assign({}, it, it.alt, { alt: null }))) : w   // no jump on Option
     }
     width: Math.ceil(items.reduce((w, it) => Math.max(w, rowWidth(it)), 0))
-    height: col.implicitHeight + 2 * Tokens.menuPadding
+    // A menu taller than its room scrolls: an arrow at the end where there is more, rows go by while the pointer rests on it
+    property real maxHeight: Infinity
+    height: Math.min(col.implicitHeight + 2 * Tokens.menuPadding, maxHeight)
+    readonly property real most: Math.max(0, col.implicitHeight + 2 * Tokens.menuPadding - height)
+    property real scrolled: 0
+    onMostChanged: scrolled = Math.min(scrolled, most)
+    readonly property bool more: scrolled < most - 0.5
+    readonly property bool above: scrolled > 0.5
+    function scrollTo(y) { scrolled = Math.max(0, Math.min(most, y)) }
+    function reveal(i) {
+        const r = col.children[i]
+        if (!r || most <= 0) return
+        const a = Tokens.menuArrowHeight, room = height - 2 * Tokens.menuPadding
+        if (r.y - scrolled < a) scrollTo(r.y - (i > 0 ? a : 0))
+        else if (r.y + r.height - scrolled > room - a) scrollTo(r.y + r.height + a - room)
+    }
+    readonly property int current: panelData.current
+    property bool byPointer: false   // what the pointer is on is in sight already
+    onCurrentChanged: if (!byPointer) reveal(current)
+    function rowAt(x, y) {   // the row at a point of the panel; -1: none (its edge, an arrow)
+        if (x < 0 || x > width || y < view.y || y >= view.y + view.height) return -1
+        for (let i = 0; i < items.length; ++i) {
+            const r = col.children[i]
+            if (r && y >= rowY(i) && y < rowY(i) + r.height) return i
+        }
+        return -1
+    }
+    // Qt tells a still pointer's place again whenever something under it changes: only a move takes the selection from the keys
+    property point seen: Qt.point(NaN, NaN)
+    function point(i, x, y) {
+        if (Math.abs(x - seen.x) < 0.5 && Math.abs(y - seen.y) < 0.5) return
+        seen = Qt.point(x, y)
+        byPointer = true; hovered(i, rowY(i), x, y); byPointer = false
+    }
     onWidthChanged: geometryChanged()
     onHeightChanged: geometryChanged()
     onXChanged: geometryChanged()
     onYChanged: geometryChanged()
 
-    function rowY(i) { return col.children[i] ? col.children[i].y + Tokens.menuPadding : 0 }
+    function rowY(i) { return col.children[i] ? col.children[i].y + Tokens.menuPadding - scrolled : 0 }
     // "⇧⌘F" -> { mods: "⇧⌘", key: "F" }; "fn E" -> { mods: "fn", key: "E" }
     function splitShortcut(s) {
         if (!s) return { mods: "", key: "" }
@@ -101,21 +134,35 @@ Item {
         glow: 0
         color: Tokens.menuRim
     }
-    MouseArea { anchors.fill: parent }  // clicks inside don't close
+    MouseArea { anchors.fill: parent; onWheel: (w) => { if (panel.most > 0) { panel.seen = Qt.point(NaN, NaN); panel.scrollTo(panel.scrolled - w.angleDelta.y / 120 * Tokens.menuItemHeight) } } }  // clicks inside don't close
 
+    property int dragWay: 0   // the arrow a held button is over: the pointer belongs to the bar then, not to this menu
+    function dragOver(x, y) { dragWay = x < 0 || x > width ? 0 : above && y < view.y ? -1 : more && y >= view.y + view.height ? 1 : 0 }
+    MenuArrow { objectName: "menuUp"; way: -1; y: Tokens.menuPadding; width: panel.width; visible: panel.above; dragged: panel.dragWay < 0; onStep: panel.scrollTo(panel.scrolled - Tokens.menuItemHeight) }
+    MenuArrow { objectName: "menuDown"; y: panel.height - Tokens.menuPadding - height; width: panel.width; visible: panel.more; dragged: panel.dragWay > 0; onStep: panel.scrollTo(panel.scrolled + Tokens.menuItemHeight) }
+
+    Item {
+    id: view
+    readonly property real from: Tokens.menuPadding + (panel.above ? Tokens.menuArrowHeight : 0)
+    y: from
+    width: panel.width
+    height: panel.height - from - Tokens.menuPadding - (panel.more ? Tokens.menuArrowHeight : 0)
+    clip: panel.most > 0
     Column {
         id: col
-        x: Tokens.menuHighlightInset; y: Tokens.menuPadding
-        width: parent.width - 2 * Tokens.menuHighlightInset
+        x: Tokens.menuHighlightInset; y: Tokens.menuPadding - view.y - panel.scrolled
+        width: panel.width - 2 * Tokens.menuHighlightInset
         Repeater {
             model: panel.items
             delegate: Item {
                 id: row
                 required property var modelData
                 required property int index
+                // what it is while Option is held
+                readonly property var now: panel.option && modelData.alt ? Object.assign({}, modelData, modelData.alt) : modelData
                 width: col.width
                 readonly property bool isSearch: modelData.search === true
-                readonly property var sc: panel.splitShortcut(modelData.shortcut)
+                readonly property var sc: panel.splitShortcut(now.shortcut)
                 readonly property real tx: panel.textX(modelData) - col.x   // row coordinates
                 height: modelData.separator ? Tokens.menuSeparatorHeight : isSearch ? 30 : Tokens.menuItemHeight
                 readonly property bool hot: panel.highlight && panel.panelData.current === index && !modelData.separator && !modelData.disabled && !isSearch
@@ -161,7 +208,7 @@ Item {
                     visible: !row.modelData.separator && !row.isSearch
                     x: row.tx
                     anchors.verticalCenter: parent.verticalCenter
-                    text: (panel.option && row.modelData.alt ? row.modelData.alt.text : row.modelData.text) || ""
+                    text: row.now.text || ""
                     // {header:true}: a section title (Dock stack menus: "Sort by", "Display as", ...)
                     font: row.modelData.header ? Tokens.subheadlineStyleEmphasizedFont : Tokens.bodyFont
                     color: row.ink
@@ -226,10 +273,12 @@ Item {
                     anchors.fill: parent
                     enabled: !row.isSearch
                     hoverEnabled: true
-                    onEntered: panel.hovered(row.index, row.y)
+                    onEntered: panel.point(row.index, col.x + mouseX, panel.rowY(row.index) + mouseY)
+                    onPositionChanged: (m) => panel.point(row.index, col.x + m.x, panel.rowY(row.index) + m.y)
                     onClicked: panel.clicked(row.index)
                 }
             }
         }
+    }
     }
 }

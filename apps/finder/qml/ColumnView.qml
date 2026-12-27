@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic as C
 import ShelfKit
 import ShelfFinder
 
@@ -90,13 +89,13 @@ FocusScope {
 
     ListView {
         id: strip
+        Scroller { of: strip }
         anchors.fill: parent
         orientation: ListView.Horizontal
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         model: cols
         interactive: contentWidth > width
-        C.ScrollBar.horizontal: FinderScrollBar {}
         footer: Item {   // the preview column
             width: cv.showPreview ? Tokens.finderPreviewWidth : 0
             height: strip.height
@@ -135,6 +134,7 @@ FocusScope {
             Rectangle { x: Tokens.finderColumnWidth; width: 1; height: parent.height; color: Tokens.finderDivider }
             ListView {
                 id: rows
+                Scroller { id: scroll; of: rows }
                 width: Tokens.finderColumnWidth; height: parent.height
                 topMargin: 4; bottomMargin: 4
                 clip: true
@@ -146,8 +146,6 @@ FocusScope {
                 property string nextUrl: column.nextUrl
                 cacheBuffer: Tokens.finderColumnRowHeight * 20
                 readonly property real dpr: Screen.devicePixelRatio
-                C.ScrollBar.vertical: FinderScrollBar {}
-                SmoothWheel { flick: rows }
                 delegate: Item {
                     id: r
                     required property int index
@@ -171,7 +169,7 @@ FocusScope {
                     readonly property bool editing: cv.browser.renaming === url
                     readonly property Item iconArt: ic
                     opacity: cv.browser.itemOpacity(url, name, mime, isDir)
-                    width: rows.width; height: Tokens.finderColumnRowHeight
+                    width: rows.width - scroll.gutter; height: Tokens.finderColumnRowHeight
                     Rectangle {
                         id: hl
                         visible: r.selected || drop.containsDrag

@@ -39,7 +39,7 @@ Window {
     // Popup coordinates are relative to this surface, which starts below the menu bar.
     onMenuChanged: {
         blink.stop()   // closed or swapped meanwhile: nothing was chosen
-        if (menu !== "") { chosen = false; blink.ready(); over = WindowTracker.frontWindowId() }
+        if (menu !== "") { chosen = false; blink.ready(); typing.forget(); aim.reset(); opened = Date.now(); over = WindowTracker.frontWindowId() }
         build()
     }
     // An app's menu acts on the window it was opened over. That one can go (it crashes, it was closing) while the menu is
@@ -52,6 +52,56 @@ Window {
     }
     property bool chosen: false      // closing because an item was chosen
     MenuBlink { id: blink }
+    MenuTyping { id: typing }
+    // on the way to an open submenu the rows in between leave it alone (MenuAim.qml)
+    property var waiting: null       // the row the pointer is on meanwhile: hover()'s arguments
+    MenuAim { id: aim; onSettled: { const w = pop.waiting; pop.waiting = null; if (w && w[0] < pop.panels.length && w[3]) pop.openSub(w[0], w[1], w[2], w[3]) } }
+    function hover(level, i, rowY, panelItem, x, y) {
+        if (blink.running || level >= panels.length) return
+        const sub = panels.length > level + 1 ? stack.children[level + 1] : null, here = panels[level].current === i
+        const heading = sub && aim.heading(panelItem.x + x, panelItem.y + y, sub)
+        if (here) {
+            waiting = null
+            if (sub && panels[level + 1].current >= 0) setCurrent(level + 1, -1)   // back from it: it stays, nothing in it is selected
+            return
+        }
+        if (heading) { waiting = [level, i, rowY, panelItem]; return }
+        waiting = null
+        openSub(level, i, rowY, panelItem)
+    }
+    // Press, drag, release: the button went down on the menu's title or on what the menu is about, and until it is let go every
+    // move goes to that surface. It hands them on (ShellState.dragMenu, in screen coordinates).
+    property double opened: 0
+    property bool dragged: false
+    function panelAt(x, y) {
+        for (let l = panels.length - 1; l >= 0; --l) {
+            const p = stack.children[l]
+            if (p && x >= p.x && x < p.x + p.width && y >= p.y && y < p.y + p.height) return l
+        }
+        return -1
+    }
+    Connections {
+        target: ShellState
+        function onMenuDragged(x, y, released) {
+            if (pop.menu === "" || !pop.panels.length) return
+            y -= Tokens.menuBarHeight
+            const l = pop.panelAt(x, y), p = l >= 0 ? stack.children[l] : null
+            const i = p ? p.rowAt(x - p.x, y - p.y) : -1
+            for (let k = 0; k < pop.panels.length; ++k) stack.children[k].dragOver(released || k !== l ? -1 : x - p.x, y - (p ? p.y : 0))
+            if (!released) {
+                pop.dragged = pop.dragged || l >= 0
+                if (i >= 0) p.point(i, x - p.x, y - p.y)
+                else if (l < 0 && !(pop.waiting && aim.toward) && pop.panels[pop.panels.length - 1].current >= 0) pop.setCurrent(pop.panels.length - 1, -1)
+                return
+            }
+            // that only opened it; a context menu opens under the pointer, where a hand is never quite still
+            const click = (!pop.dragged || pop.menu === "context") && Date.now() - pop.opened < Tokens.menuDragMs
+            pop.dragged = false
+            if (click) return
+            if (i >= 0) { if (!pop.panels[l].items[i].submenu) pop.activate(l, i) }
+            else if (l < 0) ShellState.openMenu = ""
+        }
+    }
     function build() {
         if (menu === "") return   // keep the panels for the fade-out (cleared once it is hidden)
         keys.forceActiveFocus()   // Help's search field had it (and takes it again when Help is the menu that opens)
@@ -106,12 +156,12 @@ Window {
             const top = AppMenu.topLevel.find((t) => t.id === id)
             const its = AppMenu.items(id)
             // every app's Edit menu gets Write with Jarvis (the app's own items first)
-            return top && String(top.text).replace(/&/g, "") === "Edit" ? its.concat(Menus.jarvisEditItems) : its
+            return Menus.withAlternates(top && String(top.text).replace(/&/g, "") === "Edit" ? its.concat(Menus.jarvisEditItems) : its, WindowTracker.activeMenuKind)
         }
         if (m === "apple" || m === "users") UserSwitch.refresh()
         if (m === "users") return Menus.usersMenu(UserSwitch.users)
-        return Menus.items(m, ShellState.activeApp, ShellState.userName, m === "apple" ? recentNow() : null,
-                           WindowTracker.activeMenuKind, Media.music, UserSwitch.available, MusicLink.state, MusicLink.mini)
+        return Menus.withAlternates(Menus.items(m, ShellState.activeApp, ShellState.userName, m === "apple" ? recentNow() : null,
+                                    WindowTracker.activeMenuKind, Media.music, UserSwitch.available, MusicLink.state, MusicLink.mini), WindowTracker.activeMenuKind)
     }
     // Apple menu > Recent Items, read when the menu opens (Settings > Menu Bar sets how many of each)
     function recentNow() {
@@ -243,6 +293,9 @@ Window {
         else if (it.action === "hide-others") WindowTracker.hideOthers(WindowTracker.activeAppId)
         else if (it.action === "show-all") WindowTracker.showAll()
         else if (it.action === "minimize") WindowTracker.minimizeActive()
+        else if (it.action === "close-all") WindowTracker.closeAllOfActive()
+        else if (it.action === "minimize-all") WindowTracker.minimizeAllOfActive()
+        else if (it.action === "system-info") AppsModel.launch("org.shelf.settings", ["--pane", "general/about"])
         else if (it.action === "forcequit") ShellState.showForceQuit()
         else if (it.action.startsWith("key:"))   // Shelf Terminal takes Cmd as Meta (keyd passes it through there)
             ShellState.sendKeys(WindowTracker.activeAppId === "org.shelf.terminal" ? arg.replace(/^ctrl\+/, "meta+") : arg)
@@ -278,17 +331,16 @@ Window {
         if (it && it.submenu) { openSub(level, cur, p.rowY(cur), p); step(1) }
         else activate(level, cur)
     }
-    // typing a letter selects the next item that starts with it
+    // typing selects by name; Home and End go to the ends
+    function names(level) { return panels[level].items.map((it) => it.separator || it.disabled || it.search ? "" : String((option && it.alt ? it.alt.text : it.text) || "").replace(/&/g, "")) }
     function jump(letter) {
         const level = panels.length - 1
-        if (level < 0) return false
-        const items = panels[level].items
-        for (let n = 1; n <= items.length; ++n) {
-            const i = (Math.max(0, panels[level].current) + n - (panels[level].current < 0 ? 1 : 0)) % items.length, it = items[i]
-            if (!it.separator && !it.disabled && !it.search && String(it.text).replace(/&/g, "").toLowerCase().startsWith(letter)) { setCurrent(level, i); return true }
-        }
-        return false
+        if (level < 0 || blink.running) return false
+        const i = typing.find(letter, names(level), panels[level].current)
+        if (i >= 0) setCurrent(level, i)
+        return true
     }
+    function toEnd(d) { if (panels.length && !blink.running) { setCurrent(panels.length - 1, -1); step(d) } }
 
     MouseArea { anchors.fill: parent; onPressed: ShellState.openMenu = "" }
 
@@ -298,12 +350,14 @@ Window {
         Keys.onEscapePressed: ShellState.openMenu = ""   // the whole menu, as on macOS; Left closes just a submenu
         Keys.onPressed: (e) => {
             if (e.key === Qt.Key_Alt) pop.option = true
+            else if (e.key === Qt.Key_Home || e.key === Qt.Key_PageUp) { pop.toEnd(1); e.accepted = true }
+            else if (e.key === Qt.Key_End || e.key === Qt.Key_PageDown) { pop.toEnd(-1); e.accepted = true }
             else if (/^[^\s\x00-\x1f]$/.test(e.text) && !(e.modifiers & (Qt.ControlModifier | Qt.MetaModifier))) e.accepted = pop.jump(e.text.toLowerCase())
         }
         Keys.onReleased: (e) => { if (e.key === Qt.Key_Alt) pop.option = false }
         Keys.onUpPressed: ShellState.menuBarFocused ? pop.openFocused() : pop.step(-1)
         Keys.onDownPressed: ShellState.menuBarFocused ? pop.openFocused() : pop.step(1)
-        Keys.onSpacePressed: pop.choose()
+        Keys.onSpacePressed: if (pop.panels.length && typing.wantsSpace(pop.names(pop.panels.length - 1))) pop.jump(" "); else pop.choose()
         Keys.onLeftPressed: {
             if (pop.panels.length > 1) pop.panels = pop.panels.slice(0, -1)
             else ShellState.menuStep(-1)
@@ -337,7 +391,8 @@ Window {
                                         : panelData.up && index === 0 ? panelData.x - width / 2 : panelData.x, pop.width - width - 6))
                 y: Math.max(0, Math.min(side !== "" ? panelData.y - height / 2
                                         : panelData.up && index === 0 ? panelData.y - height : panelData.y, pop.height - height - 6))
-                onHovered: (i, rowY) => pop.openSub(mp.level, i, rowY, mp)
+                maxHeight: index === 0 && !panelData.up && side === "" && pop.menu !== "context" ? pop.height - panelData.y - 6 : pop.height - 12
+                onHovered: (i, rowY, x, y) => pop.hover(mp.level, i, rowY, mp, x, y)
                 onClicked: (i) => pop.activate(mp.level, i)
                 onGeometryChanged: Qt.callLater(pop.syncBlur)
                 Component.onCompleted: Qt.callLater(pop.syncBlur)

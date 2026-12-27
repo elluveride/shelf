@@ -42,6 +42,8 @@ Item {
     Component {
         id: documentView
         Flickable {
+            id: scrolled
+            Scroller { of: scrolled }
             contentWidth: width
             contentHeight: page.height + 2 * Tokens.quicklookOfficeMargin
             boundsBehavior: Flickable.StopAtBounds
@@ -59,6 +61,8 @@ Item {
     Component {
         id: slidesView
         ListView {
+            id: scrolled2
+            Scroller { of: scrolled2 }
             objectName: "officeSlides"
             model: quickLook.slides
             boundsBehavior: Flickable.StopAtBounds
@@ -117,6 +121,7 @@ Item {
             FontMetrics { id: fm; font: Tokens.subheadlineStyleFont }
             ListView {   // sheet tabs
                 id: tabs
+                Scroller { of: tabs; bars: false }
                 objectName: "officeTabs"
                 visible: count > 1
                 width: parent.width; height: visible ? Tokens.quicklookSheetTabs : 0
@@ -191,6 +196,7 @@ Item {
             }
             TableView {
                 id: grid
+                Scroller { of: grid }
                 objectName: "officeGrid"
                 x: letters.x; y: letters.y + letters.height
                 width: parent.width - x; height: parent.height - y

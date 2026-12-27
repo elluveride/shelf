@@ -629,7 +629,7 @@ These are the details a Mac user’s hands notice before their eyes do. Each mus
 - Resize from an invisible band just outside the visible edge, with resize cursors; Opt-resize from the centre; Shift-resize keeps the aspect ratio; double-click an edge to extend it to the screen edge.
 - Document windows show a proxy icon in the title; Cmd-click the title for the folder path menu; clicking the title opens the rename/move popover; an unsaved document shows a dot in the close button.
 - New windows cascade from the last one; dragged windows snap to screen edges and other windows.
-- Sheets and alerts use Golden Gate’s layout: app icon centred above a bold title, informative text, buttons stacked full width; Cmd+D chooses “Don’t Save”.
+- Sheets and alerts use Golden Gate’s layout: app icon above a bold title and informative text, all left-aligned, two buttons side by side and more of them stacked full width (corrected after Apple’s picture 27-Golden-Gate-Finder-Accessory-Permission.png); Cmd+D chooses “Don’t Save”.
 - Opt+Cmd+W closes all of an app’s windows; Opt+Cmd+M minimizes all; Shift+click minimize plays Genie in slow motion.
 
 **Hangs, errors and system prompts**

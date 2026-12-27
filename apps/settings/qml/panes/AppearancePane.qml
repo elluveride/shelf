@@ -233,15 +233,24 @@ Column {
 
     SectionHeader { text: qsTr("Windows") }
     Group {
-        TipRow {
+        SettingRow {
             label: qsTr("Show scroll bars")
-            reason: qsTr("Every toolkit draws its own scroll bars (Qt, GTK, Firefox); there is no system-wide switch.")
-            PopupButton { value: qsTr("Automatically based on mouse or trackpad") }
+            detail: qsTr("In Shelf\u2019s own apps. Other apps draw their own scroll bars.")
+            PopupButton {
+                objectName: "scrollBars"
+                options: [{ value: "auto", text: qsTr("Automatically based on mouse or trackpad") }, { value: "scrolling", text: qsTr("When scrolling") }, { value: "always", text: qsTr("Always") }]
+                value: ShellSettings.scrollBars
+                onActivated: (v) => ShellSettings.scrollBars = v
+            }
         }
-        TipRow {
+        SettingRow {
             label: qsTr("Click in the scroll bar to")
-            reason: qsTr("Every toolkit decides what a click in the scroll bar does; there is no system-wide switch.")
-            PopupButton { value: qsTr("Jump to the next page") }
+            PopupButton {
+                objectName: "scrollClick"
+                options: [{ value: "page", text: qsTr("Jump to the next page") }, { value: "spot", text: qsTr("Jump to the spot that\u2019s clicked") }]
+                value: ShellSettings.scrollClick
+                onActivated: (v) => ShellSettings.scrollClick = v
+            }
         }
     }
 }

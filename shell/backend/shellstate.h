@@ -183,6 +183,9 @@ public Q_SLOTS:
         Q_EMIT menuXChanged();
         setOpenMenu(QStringLiteral("context"));
     }
+    // The button that opened a menu is still down and the pointer moves (or it was let go): what the button went down on gets
+    // those events and passes them on, in screen coordinates (MenuPopup.qml)
+    Q_INVOKABLE void dragMenu(qreal x, qreal y, bool released) { if (!m_menu.isEmpty()) Q_EMIT menuDragged(x, y, released); }
     Q_SCRIPTABLE void ToggleNotificationCenter();
     // Cmd+Tab (5.3). Next/Prev open the switcher on first use; Commit activates the selection; Cancel closes.
     Q_SCRIPTABLE void ToggleApps() { setAppsOpen(!m_apps); }
@@ -228,6 +231,7 @@ Q_SIGNALS:
     void screenshotRequested(int kind);   // 3 = screen, 4 = area (Cmd+Shift+3/4)
     void launchRequested(const QString &appId);   // Cmd+Shift+5 (Screenshot toolbar): QML launches with a token
     void forceQuitRequested();                     // Opt+Cmd+Esc, Apple menu > Force Quit…
+    void menuDragged(qreal x, qreal y, bool released);   // dragMenu()
     void switcherAppKey(const QString &key);       // Cmd+Q / Cmd+H while Cmd+Tab is open: act on the selected app
     void dockMenuRequested(const QString &appId);
     void dockFocusRequested();

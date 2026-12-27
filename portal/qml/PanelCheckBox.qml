@@ -14,7 +14,7 @@ Item {
         id: box
         anchors.verticalCenter: parent.verticalCenter
         width: 14; height: 14; radius: 4
-        color: cb.checked ? Tokens.accent : Tokens.filePanelField
+        color: cb.checked ? (Window.active ? Tokens.accent : Tokens.controlAccentInactive) : Tokens.filePanelField
         border.width: cb.checked ? 0 : 1
         border.color: Tokens.filePanelFieldStroke
         SFSymbol {

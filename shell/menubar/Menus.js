@@ -17,10 +17,25 @@ function recentItems(recent) {
     return out
 }
 
+// While Option is held some items stand for more than the front window (`alt`, MenuPanel.qml shows it in place). Goes over any
+// app's menu, its own (DBusMenu) or ours. Music keeps its shortcut for the MiniPlayer (kind).
+function withAlternates(items, kind) {
+    if (kind === "music") return items
+    const closes = items.some((i) => /^Close Window$/.test(plain(i.text)))   // then "Close" is the tab's
+    return items.map((i) => {
+        if (i.separator || i.submenu || i.alt) return i
+        const name = plain(i.text)
+        const alt = name === "Close Window" || name === "Close" && !closes ? { text: "Close All", shortcut: "⌥⌘W", action: "close-all" }
+                  : name === "Minimize" ? { text: "Minimize All", shortcut: "⌥⌘M", action: "minimize-all" } : null
+        return alt ? Object.assign({}, i, { alt: Object.assign(alt, { dbus: false }) }) : i
+    })
+}
+function plain(text) { return String(text || "").replace(/&/g, "") }
+
 // switching: a second person can log in on this computer (UserSwitch.available)
 function appleMenu(user, recent, switching) {
     return [
-        { text: "About This Computer", action: "about", icon: "laptopcomputer" },
+        { text: "About This Computer", action: "about", icon: "laptopcomputer", alt: { text: "System Information…", action: "system-info" } },
         { separator: true },
         { text: "System Settings…", action: "launch:org.shelf.settings", icon: "gearshape" },
         { text: "App Store", action: "launch:org.shelf.appstore", icon: "appstore" },

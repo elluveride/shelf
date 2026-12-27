@@ -17,7 +17,7 @@ Item {
         width: parent.width + 8; height: width; radius: width / 2
         color: "transparent"
         border.width: 2.5
-        border.color: Tokens.accent
+        border.color: Window.active ? Tokens.accent : Tokens.controlAccentInactive
     }
     Rectangle {
         visible: dot.name !== "multicolor"

@@ -8,6 +8,8 @@ Rectangle {
     color: Tokens.quicklookContent
     clip: true
     Flickable {
+        id: scrolled
+        Scroller { of: scrolled }
         anchors.fill: parent
         anchors.margins: Tokens.quicklookTextPadding / 2
         contentWidth: width

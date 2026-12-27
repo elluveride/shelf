@@ -548,9 +548,11 @@ private Q_SLOTS:
             c.setView(QUrl(QStringLiteral("trash:")), QStringLiteral("list"));
             c.setView(docs, QStringLiteral("bogus"));   // ignored
             c.setShowPathBar(true);
+            c.setClosedSections({QStringLiteral("Tags")});
             c.save();
         }
         FinderConfig c(file);
+        QCOMPARE(c.closedSections(), QStringList{QStringLiteral("Tags")});
         QCOMPARE(c.viewFor(docs), QStringLiteral("columns"));
         QCOMPARE(c.viewFor(QUrl::fromLocalFile(QStringLiteral("/home/u/Documents/"))), QStringLiteral("columns"));
         QCOMPARE(c.viewFor(QUrl(QStringLiteral("trash:/"))), QStringLiteral("list"));

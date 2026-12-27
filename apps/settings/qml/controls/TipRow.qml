@@ -26,5 +26,5 @@ Item {
         topSeparator: tip.topSeparator
     }
     HoverHandler { id: hover; enabled: tip.reason !== "" }
-    TipBubble { visible: hover.hovered; text: tip.reason }
+    HelpTag { wanted: hover.hovered; text: tip.reason }
 }

@@ -154,6 +154,7 @@ Window {
                     border.color: Tokens.jarvisCodeStroke
                     Flickable {
                         id: resultView
+                        Scroller { of: resultView }
                         anchors { fill: parent; margins: Tokens.jarvisCodePadding }
                         contentHeight: result.contentHeight
                         interactive: contentHeight > height

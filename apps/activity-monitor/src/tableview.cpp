@@ -1,4 +1,5 @@
 #include "tableview.h"
+#include "overlayscroll.h"
 
 #include "theme.h"
 
@@ -130,6 +131,7 @@ TableView::TableView(QWidget *parent)
     setFrameShape(QFrame::NoFrame);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    shelfui::installScroll(this);
     header()->setStretchLastSection(true);
     applyTheme();
 }
@@ -140,14 +142,6 @@ void TableView::applyTheme()
     viewport()->setPalette(palette());
     header()->setPalette(palette());
     setFont(Theme::instance()->font(m::textSize));
-    // overlay-style scroller: thin rounded thumb, no arrows or groove (colours from the label tokens)
-    const QColor thumb = Theme::instance()->colors().tertiaryLabel;
-    verticalScrollBar()->setStyleSheet(QStringLiteral(
-        "QScrollBar:vertical { background: transparent; width: 11px; margin: 0; }"
-        "QScrollBar::handle:vertical { background: rgba(%1, %2, %3, %4); border-radius: 3px; min-height: 32px; margin: 2px 3px; }"
-        "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
-        "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }")
-        .arg(thumb.red()).arg(thumb.green()).arg(thumb.blue()).arg(std::min(255, thumb.alpha() * 2)));
     viewport()->update();
 }
 

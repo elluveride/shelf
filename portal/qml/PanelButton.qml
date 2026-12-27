@@ -9,7 +9,7 @@ Rectangle {
     property bool isDefault: false
     property bool destructive: false
     signal clicked()
-    readonly property bool lit: isDefault && enabled
+    readonly property bool lit: isDefault && enabled && Window.active
     implicitWidth: Math.max(Tokens.filePanelButtonMinWidth, label.implicitWidth + 2 * Tokens.filePanelButtonPadding)
     implicitHeight: Tokens.filePanelControlHeight
     width: implicitWidth; height: implicitHeight

@@ -117,7 +117,7 @@ Column {
                                 visible: cell.selected
                                 anchors.fill: parent; anchors.margins: -4
                                 radius: 10; color: "transparent"
-                                border.width: 3; border.color: Tokens.accent
+                                border.width: 3; border.color: Window.active ? Tokens.accent : Tokens.controlAccentInactive
                             }
                             Thumb { anchors.fill: parent; source: cell.modelData.dynamic ? cell.modelData.light : pane.frame(cell.modelData) }
                             Item {   // dynamic sets: the dark frame on the right half

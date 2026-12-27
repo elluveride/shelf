@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic as C
 import ShelfKit
 import ShelfFinder
 
@@ -7,6 +6,7 @@ import ShelfFinder
 // place of the grid. View > Clean Up moves them to the nearest places of the grid.
 Flickable {
     id: grid
+    Scroller { of: grid }
     required property var browser
     required property var folder
     clip: true
@@ -24,8 +24,6 @@ Flickable {
     topMargin: Tokens.finderGridTop; bottomMargin: Tokens.finderGridTop
     contentWidth: Math.max(width, extent.width)
     contentHeight: extent.height
-    C.ScrollBar.vertical: FinderScrollBar {}
-    SmoothWheel { flick: grid }
 
     property var spots: []        // row -> point
     property size extent: Qt.size(0, 0)

@@ -11,7 +11,7 @@ find_package(KF6Service REQUIRED)   # Open With
 set(FINDER_QML
     Main FinderWindow Browser Sidebar Toolbar ToolCapsule ToolButton TabBar FileIcon IconView ListModeView ColumnView
     GalleryView PreviewPane PathBar StatusBar ActionMenu GoToFolder ConnectServer GetInfoWindow InfoSection EmptyTrashAlert
-    RenameField EmptyState TypeSelect FinderScrollBar SmoothWheel ViewOptions JobAlert
+    RenameField EmptyState TypeSelect ViewOptions JobAlert
     IconCell FreeIcons SmartFolderSheet HelpWindow GroupedIcons GroupHeader TagDots TagRow RenameItems MultiInfoWindow
 )
 set(FINDER_QML_FILES)

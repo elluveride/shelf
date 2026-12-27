@@ -40,13 +40,14 @@ Sheet {
         id: cap
         property string text
         property bool prominent: false
+        readonly property bool lit: prominent && Window.active
         signal clicked()
         implicitWidth: Math.max(Tokens.finderSheetButtonWidth, capText.implicitWidth + 2 * Tokens.finderSheetPadding)
         implicitHeight: Tokens.finderAlertButtonHeight
         radius: height / 2
         opacity: enabled ? 1 : Tokens.settingsDisabledOpacity
-        color: { const c = prominent ? Tokens.accent : Tokens.settingsControl; return capTap.pressed ? Qt.darker(c, Tokens.settingsPressedDarken) : c }
-        Text { id: capText; anchors.centerIn: parent; text: cap.text; font: Tokens.bodyFont; color: cap.prominent ? "white" : Tokens.labelPrimary }
+        color: { const c = lit ? Tokens.accent : Tokens.settingsControl; return capTap.pressed ? Qt.darker(c, Tokens.settingsPressedDarken) : c }
+        Text { id: capText; anchors.centerIn: parent; text: cap.text; font: Tokens.bodyFont; color: cap.lit ? "white" : Tokens.labelPrimary }
         TapHandler { id: capTap; enabled: cap.enabled; onTapped: cap.clicked() }
     }
 

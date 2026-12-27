@@ -67,7 +67,7 @@ Column {
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 14; height: 14; radius: 3.5
-                    color: parent.modelData[1] ? Tokens.accent : Tokens.finderField
+                    color: parent.modelData[1] ? (Window.active ? Tokens.accent : Tokens.controlAccentInactive) : Tokens.finderField
                     border.width: 1; border.color: Tokens.separator
                     SFSymbol { visible: parent.parent.modelData[1]; anchors.centerIn: parent; name: "checkmark"; pointSize: 8; color: "white" }
                 }

@@ -35,6 +35,7 @@ Item {
             width: 14; height: 14; radius: 7
             anchors.verticalCenter: parent.verticalCenter
             color: pb.swatch
+            border.width: 1; border.color: Tokens.separator   // white on a white row
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
@@ -51,10 +52,10 @@ Item {
             }
         }
     }
-    TapHandler {
-        gesturePolicy: TapHandler.ReleaseWithinBounds
+    MouseArea {   // a menu opens on the press; dragging into it and letting go chooses (MenuList)
+        anchors.fill: parent
         enabled: pb.enabled && pb.options.length > 0
-        onTapped: menu.open()
+        onPressed: menu.open()
     }
     B.Popup {
         id: menu
@@ -63,28 +64,23 @@ Item {
         modal: true; dim: false   // a click on an entry must not also press the row under the menu (its TapHandler hears every press)
         enter: MenuEnter {}
         property bool chosen: false
-        readonly property MenuBlink blink: MenuBlink {}
         property bool byKey: false
-        property int at: -1        // the entry the keyboard or the pointer is on
-        function pick(i) {
-            if (i < 0 || i >= pb.options.length) return
-            const v = pb.options[i].value
-            blink.choose(() => { menu.chosen = true; menu.close(); if (v !== pb.value) pb.activated(v) })
-        }
-        function step(by) {
-            at = Math.max(0, Math.min(pb.options.length - 1, at < 0 ? (by > 0 ? 0 : pb.options.length - 1) : at + by))
-            const y = at * Tokens.settingsMenuItemHeight
-            view.contentY = Math.max(Math.min(view.contentY, y), y + Tokens.settingsMenuItemHeight - view.height)
-        }
-        onAboutToShow: { chosen = false; at = -1; blink.ready() }
-        onAboutToHide: blink.stop()
         exit: MenuExit { chosen: menu.chosen }
         x: -8
-        y: {
-            let i = 0
-            for (let k = 0; k < pb.options.length; ++k)
-                if (pb.options[k].value === pb.value) i = k
-            return (pb.height - Tokens.settingsMenuItemHeight) / 2 - padding - i * Tokens.settingsMenuItemHeight
+        margins: Tokens.settingsMenuMargin
+        // The current item lies over the button. Inside the window; what doesn't fit scrolls (Login Items' Add... lists every
+        // app), and then too the current item stays over the button as far as the list goes.
+        onAboutToShow: {
+            chosen = false
+            const current = pb.options.findIndex((o) => o.value === pb.value), i = Math.max(0, current)
+            const top = pb.mapToItem(null, 0, 0).y, all = pb.options.length * Tokens.settingsMenuItemHeight + 2 * padding
+            const h = Math.min(all, list.maxHeight + 2 * padding)
+            const over = top + (pb.height - Tokens.settingsMenuItemHeight) / 2 - padding - i * Tokens.settingsMenuItemHeight
+            const real_ = Math.max(margins, Math.min(over, (pb.Window.window ? pb.Window.window.height : 10000) - margins - h))
+            y = real_ - top
+            list.scrollTo(real_ - over)
+            list.at = byKey ? current : -1   // opened with the keyboard: it starts at the current one
+            byKey = false
         }
         background: Rectangle {
             radius: Tokens.menuRadius
@@ -92,60 +88,15 @@ Item {
             border.width: 1
             border.color: Tokens.settingsMenuStroke
         }
-        // inside the window; what doesn't fit scrolls (Login Items' Add... lists every app)
-        margins: Tokens.settingsMenuMargin
-        readonly property real roomy: (pb.Window.window ? pb.Window.window.height : 10000) - 2 * (margins + padding)
-        onOpened: {
-            const i = pb.options.findIndex((o) => o.value === pb.value)
-            if (byKey) at = i; byKey = false   // opened with the keyboard: it starts at the current one
-            view.contentY = Math.max(0, Math.min(view.contentHeight - view.height, (i + 0.5) * Tokens.settingsMenuItemHeight - view.height / 2))
-        }
-        contentItem: Flickable {
-            id: view
+        contentItem: MenuList {
+            id: list
             focus: true
-            Keys.onUpPressed: menu.step(-1)
-            Keys.onDownPressed: menu.step(1)
-            Keys.onSpacePressed: menu.pick(menu.at)
-            Keys.onReturnPressed: menu.pick(menu.at)
-            Keys.onEnterPressed: menu.pick(menu.at)
-            implicitWidth: entries.width; implicitHeight: Math.min(entries.height, menu.roomy)
-            contentWidth: entries.width; contentHeight: entries.height
-            interactive: contentHeight > height
-            clip: interactive
-            boundsBehavior: Flickable.StopAtBounds
-            Column {
-                id: entries
-                property real widest: 0   // the highlight spans the menu
-                Repeater {
-                    model: pb.options
-                    Rectangle {
-                        id: item
-                        required property var modelData
-                        required property int index
-                        readonly property bool lit: menu.at === index && menu.blink.lit
-                        width: Math.max(pb.width + 16, entries.widest + 40)
-                        height: Tokens.settingsMenuItemHeight
-                        radius: Tokens.menuRadius - 3
-                        color: item.lit ? Tokens.accent : "transparent"
-                        SFSymbol {
-                            visible: item.modelData.value === pb.value
-                            x: 6; anchors.verticalCenter: parent.verticalCenter
-                            name: "checkmark"; pointSize: 10
-                            color: item.lit ? "white" : Tokens.labelPrimary
-                        }
-                        Text {
-                            id: label
-                            onImplicitWidthChanged: entries.widest = Math.max(entries.widest, implicitWidth)
-                            x: 24; anchors.verticalCenter: parent.verticalCenter
-                            text: item.modelData.text
-                            font: Tokens.bodyFont
-                            color: item.lit ? "white" : Tokens.labelPrimary
-                        }
-                        HoverHandler { onHoveredChanged: if (!menu.blink.running) { if (hovered) menu.at = item.index; else if (menu.at === item.index) menu.at = -1 } }
-                        TapHandler { onTapped: { menu.at = item.index; menu.pick(item.index) } }
-                    }
-                }
-            }
+            open: menu.visible
+            minWidth: pb.width + 16
+            maxHeight: (pb.Window.window ? pb.Window.window.height : 10000) - 2 * (menu.margins + menu.padding)
+            items: pb.options.map((o) => ({ text: o.text, checked: o.value === pb.value }))
+            onPicked: (i) => { const v = pb.options[i].value; menu.chosen = true; menu.close(); if (v !== pb.value) pb.activated(v) }
+            onDroppedOutside: menu.close()
         }
     }
 }

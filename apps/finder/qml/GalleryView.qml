@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic as C
 import ShelfKit
 import ShelfFinder
 
@@ -39,6 +38,7 @@ FocusScope {
     Rectangle { y: stage.height; width: parent.width; height: 1; color: Tokens.finderDivider }
     ListView {
         id: strip
+        Scroller { of: strip }
         y: stage.height + 1
         width: parent.width; height: Tokens.finderGalleryStrip - 1
         orientation: ListView.Horizontal
@@ -50,8 +50,6 @@ FocusScope {
         model: gv.model
         reuseItems: true
         readonly property real dpr: Screen.devicePixelRatio
-        C.ScrollBar.horizontal: FinderScrollBar {}
-        SmoothWheel { flick: strip; horizontal: true }
         delegate: Item {
             id: d
             required property int index
@@ -73,7 +71,7 @@ FocusScope {
                 radius: 6
                 color: "transparent"
                 border.width: 3
-                border.color: Tokens.accentName === "blue" ? Tokens.finderSelection : Tokens.accent
+                border.color: !Window.active ? Tokens.controlAccentInactive : Tokens.accentName === "blue" ? Tokens.finderSelection : Tokens.accent
             }
             FileIcon {
                 anchors.centerIn: parent

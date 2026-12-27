@@ -11,7 +11,8 @@ Rectangle {
     implicitHeight: Tokens.setupAssistantButtonHeight
     width: implicitWidth; height: implicitHeight
     radius: Tokens.setupAssistantButtonRadius
-    color: primary ? (tap.pressed ? Qt.darker(Tokens.accent, 1.12) : Tokens.accent)
+    readonly property bool lit: primary && Window.active
+    color: lit ? (tap.pressed ? Qt.darker(Tokens.accent, 1.12) : Tokens.accent)
                    : (tap.pressed ? Qt.darker(Tokens.settingsControl, 1.08) : Tokens.settingsControl)
     opacity: enabled ? 1 : 0.45
     Text {
@@ -19,7 +20,7 @@ Rectangle {
         anchors.centerIn: parent
         text: b.text
         font: b.primary ? Tokens.emphasizedFont : Tokens.bodyFont
-        color: b.primary ? "white" : Tokens.labelPrimary
+        color: b.lit ? "white" : Tokens.labelPrimary
     }
     TapHandler { id: tap; enabled: b.enabled; onTapped: b.clicked() }
 }

@@ -75,26 +75,35 @@ Window {
     Connections {
         target: ShellState
         enabled: bar.popups && bar.answersKeys
-        function titleItems() {
-            const titles = []
-            for (let i = 0; i < left.children.length; ++i)
-                if (left.children[i].menu !== undefined && left.children[i].visible) titles.push(left.children[i])
-            return titles
-        }
         function onMenuAtRequested(i) {
-            const t = titleItems()[i] || (foldTitle.visible ? foldTitle : null)
+            const t = bar.titleItems()[i] || (foldTitle.visible ? foldTitle : null)
             if (!t) return
             ShellState.menuX = t.mapToItem(null, 0, 0).x
             ShellState.openMenu = t.menu
         }
         function onMenuStepRequested(d) {
-            const titles = titleItems()
+            const titles = bar.titleItems()
             const cur = titles.findIndex((t) => t.open)
             if (cur < 0) return
             const next = titles[(cur + d + titles.length) % titles.length]
             ShellState.menuX = next.mapToItem(null, 0, 0).x
             ShellState.openMenu = next.menu
         }
+    }
+
+    function titleItems() {
+        const titles = []
+        for (let i = 0; i < left.children.length; ++i)
+            if (left.children[i].menu !== undefined && left.children[i].visible) titles.push(left.children[i])
+        return titles
+    }
+    // a button went down on a title and is still down: over another title that one's menu opens, below the bar it is the menu's
+    function dragMenus(p, released) {
+        if (!released && ShellState.openMenu !== "" && p.y >= 0 && p.y < bar.height) {
+            const t = titleItems().find((i) => p.x >= left.x + i.x && p.x < left.x + i.x + i.width)
+            if (t && !t.open) { ShellState.menuX = left.x + t.x; ShellState.openMenu = t.menu; return }
+        }
+        ShellState.dragMenu(p.x, p.y, released)
     }
 
     function openModule(kind) {   // Control Center with one module opened up; again = close

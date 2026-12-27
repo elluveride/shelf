@@ -14,7 +14,6 @@ endif()
 set(APPSTORE_QML
     Main Sidebar Toolbar Page PageTitle SectionHeader NoCatalog DiscoverPage SectionPage CategoriesPage UpdatesPage
     ProductPage HeroCard StoryCard AppRow AppGrid AppIconImage GetButton ScreenshotCarousel InfoItem EmptyState
-    StoreScrollBar
 )
 set(APPSTORE_QML_FILES)
 foreach(f ${APPSTORE_QML})

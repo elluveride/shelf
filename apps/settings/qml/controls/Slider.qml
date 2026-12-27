@@ -54,7 +54,7 @@ Item {
         Rectangle {
             width: s.knobX - s.trackX + s.knobW / 2
             height: parent.height; radius: parent.radius
-            color: Tokens.accent
+            color: Window.active ? Tokens.accent : Tokens.controlAccentInactive
             visible: s.enabled
         }
     }

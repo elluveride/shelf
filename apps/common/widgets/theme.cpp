@@ -1,6 +1,8 @@
 #include "theme.h"
 
-#include <QGuiApplication>
+#include <QApplication>
+#include <QEvent>
+#include <QWidget>
 #include <QMenu>
 #include <QPalette>
 #include <QSettings>
@@ -35,6 +37,7 @@ Theme makeTheme(bool dark)
     th.separator = PV(separator);
     th.accent = PV(accent_presets_blue);
     th.handle = PV(preview_selectionHandle);
+    th.accentInactive = PV(control_accentInactive);
     th.searchField = PV(settings_searchField);
     th.searchStroke = PV(settings_searchStroke);
     return th;
@@ -84,18 +87,30 @@ QFont uiFont(qreal pointSize, int weight)
     return f;
 }
 
-QString scrollBarCss()
+// Qt repaints on activation only what looks different by its palette, and these colours aren't in one
+class Repaint : public QObject
 {
-    QColor handle = theme().label;
-    handle.setAlphaF(0.35f);
-    return u"QScrollBar:vertical { background: transparent; width: 10px; margin: 0; border: none; }"
-            "QScrollBar:horizontal { background: transparent; height: 10px; margin: 0; border: none; }"
-            "QScrollBar::handle { background: %1; border-radius: 3px; margin: 2px; }"
-            "QScrollBar::handle:vertical { min-height: 24px; } QScrollBar::handle:horizontal { min-width: 24px; }"
-            "QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; border: none; background: none; }"
-            "QScrollBar::add-page, QScrollBar::sub-page { background: none; }"
-            "QAbstractScrollArea::corner { background: transparent; }"_s.arg(handle.name(QColor::HexArgb));
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        if (e->type() == QEvent::WindowActivate || e->type() == QEvent::WindowDeactivate)
+            static_cast<QWidget *>(o)->update();
+        return false;
+    }
+};
+
+bool inFront(QWidget *w)
+{
+    static Repaint *repaint = new Repaint(qApp);
+    if (!w->property("shelfRepaints").toBool()) {
+        w->setProperty("shelfRepaints", true);
+        w->installEventFilter(repaint);
+    }
+    return w->isActiveWindow();
 }
+
+QColor accentIn(QWidget *w) { return inFront(w) ? theme().accent : theme().accentInactive; }
 
 void styleMenu(QMenu *menu)
 {

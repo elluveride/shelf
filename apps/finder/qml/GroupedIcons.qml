@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic as C
 import ShelfKit
 import ShelfFinder
 
@@ -7,6 +6,7 @@ import ShelfFinder
 // `lines` only says which rows stand on which line.
 ListView {
     id: grid
+    Scroller { of: grid }
     required property var browser
     required property var folder
     readonly property var cells: folder        // rows and urls, for the cells' own use
@@ -24,8 +24,6 @@ ListView {
     readonly property Flickable scroller: grid
     cacheBuffer: cellHeight * 2
     bottomMargin: Tokens.finderGridTop
-    C.ScrollBar.vertical: FinderScrollBar {}
-    SmoothWheel { flick: grid }
 
     property var lines: []
     property int revision: 0                    // an item changed in place (a tag, its size): the lines stay equal, the cells must not

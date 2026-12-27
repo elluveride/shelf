@@ -45,6 +45,10 @@ class ShellSettings : public QObject
     Q_PROPERTY(QString iconStyle READ iconStyle WRITE setIconStyle NOTIFY changed)
     // Theme colour: "multicolor" (macOS default: apps choose; Shelf surfaces use blue) or a Tokens.accentPresets key
     Q_PROPERTY(QString accentColor READ accentColor WRITE setAccentColor NOTIFY changed)
+    // Show scroll bars: "auto" (always there with a mouse, while scrolling with only a touchpad) | "scrolling" | "always";
+    // Click in the scroll bar to: "page" | "spot". Every app follows the file itself (shelfkit/src/scrollcore.h)
+    Q_PROPERTY(QString scrollBars READ scrollBars WRITE setScrollBars NOTIFY changed)
+    Q_PROPERTY(QString scrollClick READ scrollClick WRITE setScrollClick NOTIFY changed)
     // Liquid Glass slider (0 = clear .. 1 = tinted); -1 = never set (keep Tokens' default)
     Q_PROPERTY(qreal glassOpacity READ glassOpacity WRITE setGlassOpacity NOTIFY changed)
     // Desktop picture: an asset-pack wallpaper set name (AssetPaths.wallpapers()), and which frame of a dynamic
@@ -179,6 +183,10 @@ public:
     void setIconStyle(const QString &style);
     QString accentColor() const;
     void setAccentColor(const QString &name);
+    QString scrollBars() const;
+    void setScrollBars(const QString &when);
+    QString scrollClick() const;
+    void setScrollClick(const QString &what);
     qreal glassOpacity() const;
     void setGlassOpacity(qreal v);
     QString wallpaper() const;

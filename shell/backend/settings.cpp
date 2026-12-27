@@ -249,6 +249,28 @@ void ShellSettings::setAppearance(const QString &mode)
     put(QStringLiteral("Appearance/mode"), mode == u"light" || mode == u"auto" ? mode : QStringLiteral("dark"));
 }
 
+// the names in the file are read by every app (shelfkit/src/scrollcore.cpp)
+QString ShellSettings::scrollBars() const
+{
+    const QString v = m_s.value(QStringLiteral("Scroll/bars")).toString();
+    return v == u"scrolling" || v == u"always" ? v : QStringLiteral("auto");
+}
+
+void ShellSettings::setScrollBars(const QString &when)
+{
+    put(QStringLiteral("Scroll/bars"), when == u"scrolling" || when == u"always" ? when : QStringLiteral("auto"));
+}
+
+QString ShellSettings::scrollClick() const
+{
+    return m_s.value(QStringLiteral("Scroll/click")).toString() == u"spot" ? QStringLiteral("spot") : QStringLiteral("page");
+}
+
+void ShellSettings::setScrollClick(const QString &what)
+{
+    put(QStringLiteral("Scroll/click"), what == u"spot" ? what : QStringLiteral("page"));
+}
+
 QString ShellSettings::iconStyle() const
 {
     const QString s = m_s.value(QStringLiteral("Appearance/iconStyle"), QStringLiteral("default")).toString();

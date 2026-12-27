@@ -221,20 +221,17 @@ void ShellState::registerShortcuts()
              if (!t->desktopFocused() && !miniPlayerActive())
                  t->minimizeActive();
          }},
-        // Close All and Minimize All (macOS: Option with Cmd+W and Cmd+M). Physical Opt+Cmd+W comes as Ctrl+Alt+W from keyd
-        {"minimize-all", "Minimize all windows of the front app", QKeySequence(Qt::META | Qt::ALT | Qt::Key_M), [] {
-             auto *t = WindowTracker::create(nullptr, nullptr);
-             if (musicInFront()) { Q_EMIT MusicLink::create(nullptr, nullptr)->miniRequested(); return; }   // its own Opt+Cmd+M
-             if (!t->desktopFocused() && !t->activeAppId().isEmpty())
-                 t->minimizeApp(t->activeAppId());
-         }},
+        // Close All and Minimize All (macOS: Option with Cmd+W and Cmd+M), the same as Option in the menus. Ctrl+Alt+W is what a
+        // keyd layout without its [cmd+opt] w line makes of the physical keys
         {"close-all", "Close all windows of the front app", QKeySequence(Qt::META | Qt::ALT | Qt::Key_W), [] {
-             auto *t = WindowTracker::create(nullptr, nullptr);
              if (miniPlayerActive()) { Q_EMIT MusicLink::create(nullptr, nullptr)->showRequested(); return; }   // as Cmd+W there
              if (musicInFront()) { MusicLink::create(nullptr, nullptr)->requestClose(); return; }   // it plays on
-             if (!t->desktopFocused() && !t->activeAppId().isEmpty())
-                 t->closeApp(t->activeAppId());
+             WindowTracker::create(nullptr, nullptr)->closeAllOfActive();
          }, {QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_W)}},
+        {"minimize-all", "Minimize all windows of the front app", QKeySequence(Qt::META | Qt::ALT | Qt::Key_M), [] {
+             if (musicInFront()) { Q_EMIT MusicLink::create(nullptr, nullptr)->miniRequested(); return; }   // its own Opt+Cmd+M
+             WindowTracker::create(nullptr, nullptr)->minimizeAllOfActive();
+         }},
         {"force-quit", "Force Quit Applications", QKeySequence(Qt::META | Qt::ALT | Qt::Key_Escape), [this] { Q_EMIT forceQuitRequested(); }},
         {"screenshot-toolbar", "Screenshot and recording options", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_5), [this] {
              Q_EMIT launchRequested(QStringLiteral("org.shelf.screenshot"));

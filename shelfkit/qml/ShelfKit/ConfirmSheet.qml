@@ -78,6 +78,8 @@ Rectangle {
             border.color: Tokens.jarvisCodeStroke
             clip: true
             Flickable {
+                id: scrolled
+                Scroller { of: scrolled }
                 anchors { fill: parent; margins: Tokens.jarvisCodePadding }
                 contentHeight: codeText.contentHeight
                 interactive: contentHeight > height

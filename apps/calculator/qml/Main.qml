@@ -190,6 +190,8 @@ Window {
                 color: Tokens.labelTertiary
             }
             ListView {
+                id: scrolled
+                Scroller { of: scrolled }
                 objectName: "history"
                 y: Tokens.calculatorHistoryTop
                 width: parent.width

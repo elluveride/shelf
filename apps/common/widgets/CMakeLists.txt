@@ -3,10 +3,11 @@
 find_package(Qt6 REQUIRED COMPONENTS Widgets Svg)
 find_package(KF6WindowSystem QUIET)
 qt_add_library(shelfwidgets STATIC
+    overlayscroll.h overlayscroll.cpp ${CMAKE_SOURCE_DIR}/shelfkit/src/scrollcore.h ${CMAKE_SOURCE_DIR}/shelfkit/src/scrollcore.cpp
     theme.h theme.cpp widgetaccess.h widgetaccess.cpp widgettyping.h widgettyping.cpp symbols.h symbols.cpp alert.h alert.cpp framelessshadow.h framelessshadow.cpp
     doctabs.h doctabs.cpp printers.h printers.cpp printsheet.h printsheet.cpp ../safesave.h ../safesave.cpp)
 add_dependencies(shelfwidgets shelf_tokens)
-target_include_directories(shelfwidgets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/.. ${SHELF_GEN_DIR}/cpp)
+target_include_directories(shelfwidgets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/shelfkit/src ${SHELF_GEN_DIR}/cpp)
 target_link_libraries(shelfwidgets PUBLIC Qt6::Widgets Qt6::Svg shelftyping)
 # ShelfKit's FOSS SF Symbol stand-ins, at the same resource path ShelfKit uses (:/shelfkit/symbols/<name>.svg)
 file(GLOB WIDGET_SYMBOLS ${CMAKE_SOURCE_DIR}/shelfkit/symbols/*.svg)

@@ -140,7 +140,7 @@ Column {
             color: "transparent"
             visible: art.selected
             border.width: Tokens.settingsDisplaysSelectedBorder
-            border.color: Tokens.accent
+            border.color: Window.active ? Tokens.accent : Tokens.controlAccentInactive
         }
     }
 

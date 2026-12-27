@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic as C
 import QtQuick.Window
 import ShelfKit
 import ShelfFinder
@@ -44,12 +43,12 @@ Window {
         Text { anchors.horizontalCenter: parent.horizontalCenter; y: Tokens.trafficLightCenterY - height / 2; text: w.title; font: Tokens.emphasizedFont; color: Tokens.labelPrimary }
         Flickable {
             id: page
+            Scroller { of: page }
             y: Tokens.titleBandPlain
             width: parent.width; height: parent.height - y - 1
             contentHeight: col.height + 2 * Tokens.finderSheetPadding
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            C.ScrollBar.vertical: FinderScrollBar {}
             Column {
                 id: col
                 x: Tokens.finderSheetPadding; y: Tokens.finderSheetPadding / 2

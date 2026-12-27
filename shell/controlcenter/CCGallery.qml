@@ -106,6 +106,8 @@ Item {
         MouseArea { anchors.fill: parent; onClicked: search.forceActiveFocus(); cursorShape: Qt.IBeamCursor }
     }
     Flickable {
+        id: scrolled
+        Scroller { of: scrolled }
         x: 0; y: Tokens.controlCenterGalleryRowTop
         width: Tokens.controlCenterGallerySidebarWidth; height: g.height - y
         contentHeight: cats.height + Tokens.controlCenterGalleryRowX
@@ -151,6 +153,7 @@ Item {
     // ---------------------------------------------------------------- content
     Flickable {
         id: content
+        Scroller { of: content }
         x: Tokens.controlCenterGalleryContentX
         width: g.width - x - Tokens.controlCenterGalleryContentRight
         height: g.height - Tokens.controlCenterGalleryFooterHeight

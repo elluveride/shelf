@@ -166,6 +166,7 @@ Window {
                     clip: true
                     reuseItems: true
                     boundsBehavior: Flickable.StopAtBounds
+                    Scroller { of: list }
                     model: EmojiPicker.rows
                     function show(cell) { const r = EmojiPicker.rowOf(cell); if (r >= 0) positionViewAtIndex(r === 1 ? 0 : r, ListView.Contain) }
                     delegate: Item {

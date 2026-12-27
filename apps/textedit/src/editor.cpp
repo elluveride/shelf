@@ -1,6 +1,7 @@
 #include "editor.h"
 #include "document.h"
 #include "rtf.h"
+#include "overlayscroll.h"
 #include "theme.h"
 #include "typing.h"
 #include "widgettyping.h"
@@ -137,6 +138,7 @@ Editor::Editor(QWidget *parent)
     m_plain->setCursorWidth(2);
     m_rich->setCursorWidth(2);
     for (QAbstractScrollArea *a : {static_cast<QAbstractScrollArea *>(m_plain), static_cast<QAbstractScrollArea *>(m_rich)}) {
+        installScroll(a);
         a->installEventFilter(this);
         a->setAccessibleName(tr("Document"));
         a->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -268,9 +270,6 @@ void Editor::applyTheme()
         p.setColor(QPalette::Accent, th.accent);
         p.setColor(QPalette::Link, th.accent);
         a->setPalette(p);
-        // on the bars only: a new style sheet on the text view brings back an earlier palette, and the page stayed dark in Light Mode
-        a->verticalScrollBar()->setStyleSheet(scrollBarCss());
-        a->horizontalScrollBar()->setStyleSheet(scrollBarCss());
     }
     markMatches();
 }

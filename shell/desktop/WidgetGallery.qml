@@ -150,6 +150,7 @@ Window {
         // ---- content
         Flickable {
             id: content
+            Scroller { of: content }
             x: Tokens.widgetsSidebarWidth + Tokens.widgetsContentGap
             width: parent.width - x - Tokens.widgetsContentRight
             height: parent.height - Tokens.widgetsFooterHeight

@@ -32,6 +32,8 @@ SetupPage {
     }
 
     Flickable {
+        id: scrolled
+        Scroller { of: scrolled }
         anchors.fill: parent
         contentHeight: grid.height + 12
         boundsBehavior: Flickable.StopAtBounds
@@ -56,7 +58,7 @@ SetupPage {
                             visible: cell.selected
                             anchors.fill: parent; anchors.margins: -4
                             radius: 11; color: "transparent"
-                            border.width: 3; border.color: Tokens.accent
+                            border.width: 3; border.color: Window.active ? Tokens.accent : Tokens.controlAccentInactive
                         }
                         Thumb { anchors.fill: parent; source: cell.modelData.light }
                         Item {   // dynamic sets: the dark frame on the right half

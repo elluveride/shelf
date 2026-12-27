@@ -166,7 +166,7 @@ Window {
                         required property var modelData
                         required property int index
                         objectName: modelData[1] ? "netAlertAccept" : "netAlertReject"
-                        readonly property bool lit: modelData[1] && dlg.canAccept
+                        readonly property bool lit: modelData[1] && dlg.canAccept && Window.active
                         width: dlg.request.acceptLabel !== "" ? (col.width - Tokens.portalDialogButtonGap) / 2 : col.width
                         height: Tokens.portalDialogButtonHeight
                         radius: height / 2

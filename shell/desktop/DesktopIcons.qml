@@ -379,7 +379,8 @@ Item {
                     if (icons.selected[cell.filePath]) art.grabToImage((r) => { icons.dragImage = r; dragSource.Drag.imageSource = r.url })
                 }
                 onClicked: if (collapse) icons.select(cell.filePath, false)   // not after a drag
-                onReleased: { dragProxy.x = 0; dragProxy.y = 0 }
+                onPositionChanged: (m) => { if (m.buttons & Qt.RightButton) ShellState.dragMenu(cell.x + m.x, cell.y + m.y, false) }
+                onReleased: (m) => { if (m.button === Qt.RightButton) ShellState.dragMenu(cell.x + m.x, cell.y + m.y, true); dragProxy.x = 0; dragProxy.y = 0 }
                 onDoubleClicked: (m) => { if (m.button === Qt.LeftButton) icons.openPath(cell.filePath) }
             }
         }

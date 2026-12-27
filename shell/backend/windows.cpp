@@ -379,6 +379,18 @@ void WindowTracker::closeActive()
         m_active->close();
 }
 
+void WindowTracker::closeAllOfActive()
+{
+    if (m_active && !m_desktopFocused && !m_active->appId.isEmpty())
+        closeApp(m_active->appId);
+}
+
+void WindowTracker::minimizeAllOfActive()
+{
+    if (m_active && !m_desktopFocused && !m_active->appId.isEmpty())
+        minimizeApp(m_active->appId);
+}
+
 void WindowTracker::toggleActiveState(const QString &which)
 {
     if (!m_active)

@@ -28,6 +28,7 @@ DialogWindow {
         border.color: Tokens.portalDialogStroke
         ListView {
             id: list
+            Scroller { of: list }
             anchors.fill: parent
             anchors.margins: 4
             clip: true
@@ -40,7 +41,7 @@ DialogWindow {
                 width: list.width
                 height: Tokens.portalDialogListRowHeight
                 radius: Tokens.portalDialogListRadius - 4
-                color: selected ? Tokens.accent : "transparent"
+                color: !selected ? "transparent" : Window.active ? Tokens.accent : Tokens.finderSelectionInactive
                 AppIcon {
                     x: 8
                     anchors.verticalCenter: parent.verticalCenter
@@ -53,7 +54,7 @@ DialogWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     text: row.modelData.name
                     font: Tokens.bodyFont
-                    color: row.selected ? "white" : Tokens.labelPrimary
+                    color: row.selected && row.Window.active ? "white" : Tokens.labelPrimary
                     elide: Text.ElideRight
                 }
                 TapHandler {

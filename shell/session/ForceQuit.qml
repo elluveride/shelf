@@ -140,6 +140,7 @@ Window {
                 clip: true
                 ListView {
                     id: list
+                    Scroller { of: list }
                     objectName: "forceQuitList"
                     anchors.fill: parent
                     anchors.margins: 4

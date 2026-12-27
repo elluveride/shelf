@@ -14,17 +14,19 @@ Rectangle {
 
     function focusSearch() { field.forceActiveFocus(); field.selectAll() }
     // Pinned, then Recents, as one flat list with header rows (the daemon already sorts pinned first)
+    property var closed: []   // sections that are folded away
     readonly property var rows: {
         const all = Agent.conversations
         const pinned = all.filter((c) => c.pinned), rest = all.filter((c) => !c.pinned)
         let out = []
-        if (pinned.length) out = out.concat([{ header: qsTr("Pinned") }], pinned)
-        if (rest.length) out = out.concat([{ header: qsTr("Recents") }], rest)
+        for (const [title, list] of [[qsTr("Pinned"), pinned], [qsTr("Recents"), rest]])
+            if (list.length) out = out.concat([{ header: title }], closed.indexOf(title) < 0 ? list : [])
         return out
     }
 
     ListView {
         id: list
+        Scroller { of: list }
         objectName: "conversationList"
         anchors.fill: parent
         topMargin: Tokens.jarvisAppListTop
@@ -50,6 +52,17 @@ Rectangle {
                 text: row.modelData.header || ""
                 font: Tokens.subheadlineStyleEmphasizedFont
                 color: Tokens.labelSecondary
+            }
+            Loader {
+                active: row.isHeader
+                anchors.fill: parent
+                sourceComponent: SectionChevron {
+                    title: row.modelData.header
+                    open: sidebar.closed.indexOf(title) < 0
+                    rightInset: Tokens.jarvisAppRowInset + Tokens.jarvisAppRowPadX
+                    centerY: height - Tokens.jarvisAppNoticeGap - Tokens.sidebarHeaderFont.pixelSize / 2
+                    onToggled: sidebar.closed = open ? sidebar.closed.concat([title]) : sidebar.closed.filter((s) => s !== title)
+                }
             }
             Rectangle {
                 x: Tokens.jarvisAppRowInset
