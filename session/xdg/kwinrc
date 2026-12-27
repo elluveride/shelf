@@ -32,6 +32,8 @@ TitlebarDoubleClickCommand=Maximize
 PerOutputVirtualDesktops=true
 
 [MouseBindings]
+# KWin would maximize in that direction, which moves the opposite edge too; shelf-glass takes only that edge (resizekeys.cpp)
+DoubleClickBorderToMaximize=false
 # KWin's window-operations menu (KDE UI, M4 gate) on a title-bar right-click: macOS has no such menu
 CommandActiveTitlebar3=Nothing
 CommandInactiveTitlebar3=Nothing

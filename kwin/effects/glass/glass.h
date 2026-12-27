@@ -34,6 +34,7 @@ class DesktopReveal;
 class TileMenu;
 class AreaWatch;
 class HungWatch;
+class ResizeKeys;
 class GLRenderTimeQuery;
 class ShelfGlassEffect;
 class SourceZoom;
@@ -174,6 +175,7 @@ private:
     QString m_darkClient, m_areaClient, m_hungClient;
     AreaWatch *m_areas;
     HungWatch *m_hung;
+    ResizeKeys *m_resize;
     int m_quality = 2;
 };
 
