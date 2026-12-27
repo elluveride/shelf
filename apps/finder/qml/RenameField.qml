@@ -43,8 +43,8 @@ Rectangle {
         anchors.margins: 2
         font: rf.font
         color: Tokens.labelPrimary
-        selectionColor: Tokens.accent
-        selectedTextColor: "white"
+        selectionColor: Tokens.textHighlight
+        selectedTextColor: color
         horizontalAlignment: rf.alignment
         clip: true
         // drop focus before the view removes the field: a FocusScope view (columns) would otherwise hand focus

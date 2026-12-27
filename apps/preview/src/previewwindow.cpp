@@ -1247,7 +1247,8 @@ void PreviewWindow::applyTheme()
     QPalette pal = palette();
     pal.setColor(QPalette::WindowText, th.label);
     pal.setColor(QPalette::Text, th.label);
-    pal.setColor(QPalette::Highlight, th.accent);
+    pal.setColor(QPalette::Highlight, th.highlight);
+    pal.setColor(QPalette::HighlightedText, th.label);
     setPalette(pal);
     update();
     for (QWidget *w : findChildren<QWidget *>()) w->update();

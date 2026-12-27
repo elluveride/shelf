@@ -18,6 +18,20 @@ Column {
                     .arg(Accessibility.zoomInShortcut).arg(Accessibility.zoomOutShortcut)
             Switch { checked: Accessibility.zoomEnabled; onToggled: (v) => Accessibility.setZoomEnabled(v) }
         }
+        SettingRow {
+            label: qsTr("Use scroll gesture with modifier keys to zoom")
+            Switch { objectName: "scrollZoom"; checked: Accessibility.scrollZoom !== ""; onToggled: (v) => Accessibility.setScrollZoom(v ? "ctrl" : "") }
+        }
+        SettingRow {
+            visible: Accessibility.scrollZoom !== ""
+            label: qsTr("Modifier key for scroll gesture")
+            detail: Accessibility.scrollZoom === "ctrl" ? qsTr("Scrolling with Control held no longer reaches apps.") : ""
+            PopupButton {
+                options: [{ value: "ctrl", text: "\u2303 " + qsTr("Control") }, { value: "alt", text: "\u2325 " + qsTr("Option") }, { value: "meta", text: "\u2318 " + qsTr("Command") }]
+                value: Accessibility.scrollZoom
+                onActivated: (v) => Accessibility.setScrollZoom(v)
+            }
+        }
         TipRow {
             label: qsTr("Use trackpad gesture to zoom")
             reason: qsTr("Shelf can't zoom with a trackpad gesture yet.")

@@ -20,6 +20,7 @@ QtObject {
         target: Tokens; property: "accentName"
         value: Tokens.accentPresets[ShellSettings.accentColor] ? ShellSettings.accentColor : "blue"
     }
+    property Binding highlightBinding: Binding { target: Tokens; property: "highlightName"; value: ShellSettings.highlightColor }
 
     property Component windowComponent: Component { FinderWindow {} }
     property Component infoComponent: Component { GetInfoWindow {} }

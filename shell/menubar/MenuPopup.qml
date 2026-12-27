@@ -45,7 +45,7 @@ Window {
     // An app's menu acts on the window it was opened over. That one can go (it crashes, it was closing) while the menu is
     // open or the chosen item blinks, and "Close Window" or item 12 of its menu would then reach whatever is in front now.
     property string over: ""
-    readonly property bool ofTheApp: menu !== "" && menu !== "apple" && menu !== "users" && menu !== "context" && !statusMenu
+    readonly property bool ofTheApp: menu !== "" && menu !== "apple" && menu !== "users" && menu !== "input" && menu !== "context" && !statusMenu
     Connections {
         target: WindowTracker
         function onActiveChanged() { if (pop.ofTheApp && WindowTracker.frontWindowId() !== pop.over) ShellState.openMenu = "" }
@@ -160,6 +160,7 @@ Window {
         }
         if (m === "apple" || m === "users") UserSwitch.refresh()
         if (m === "users") return Menus.usersMenu(UserSwitch.users)
+        if (m === "input") return Menus.inputMenu(InputSources.sources)
         return Menus.withAlternates(Menus.items(m, ShellState.activeApp, ShellState.userName, m === "apple" ? recentNow() : null,
                                     WindowTracker.activeMenuKind, Media.music, UserSwitch.available, MusicLink.state, MusicLink.mini), WindowTracker.activeMenuKind)
     }
@@ -301,6 +302,9 @@ Window {
             ShellState.sendKeys(WindowTracker.activeAppId === "org.shelf.terminal" ? arg.replace(/^ctrl\+/, "meta+") : arg)
         else if (it.action === "fullscreen") WindowTracker.toggleActiveState("fullscreen")
         else if (it.action === "zoom") WindowTracker.toggleActiveState("maximized")
+        else if (it.action.startsWith("input:")) InputSources.select(parseInt(arg))
+        else if (it.action === "emoji") ShellState.emojiRequested()
+        else if (it.action === "keyboard-settings") AppsModel.launch("org.shelf.settings", ["--pane", "keyboard"])
         else if (it.action === "users-settings") AppsModel.launch("org.shelf.settings", ["--pane", "users"])
         else if (it.action === "about") AppsModel.launch("org.shelf.settings", ["--pane", "general/about"])
         else if (it.action === "about-app") {

@@ -23,6 +23,7 @@ Window {
         target: Tokens; property: "accentName"
         value: Tokens.accentPresets[ShellSettings.accentColor] ? ShellSettings.accentColor : "blue"
     }
+    Binding { target: Tokens; property: "highlightName"; value: ShellSettings.highlightColor }
     Binding { target: Tokens; property: "reduceMotion"; value: ShellSettings.reduceMotion }
     Binding { target: Tokens; property: "reduceTransparency"; value: ShellSettings.reduceTransparency || ShellSettings.increaseContrast }
 

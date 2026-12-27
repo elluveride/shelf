@@ -35,6 +35,8 @@ qt_add_qml_module(shelf-shell
         backend/nowplaying.h backend/nowplaying.cpp
         backend/musiclink.h backend/musiclink.cpp backend/songbanner.h backend/songbanner.cpp
         backend/recentitems.h backend/recentitems.cpp
+        backend/inputsources.h backend/inputsources.cpp backend/keylayouts.h backend/keylayouts.cpp
+        backend/systemnotices.h backend/systemnotices.cpp backend/diskspace.h backend/diskspace.cpp backend/backgrounditems.h backend/backgrounditems.cpp
         backend/docklayout.h backend/docklayout.cpp
         backend/windowthumbs.h backend/windowthumbs.cpp backend/windowshot.h backend/windowshot.cpp
         backend/keysender.h backend/keysender.cpp backend/keychord.h backend/keychord.cpp
@@ -101,7 +103,8 @@ find_package(Freetype REQUIRED)
 find_package(Fontconfig REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(EGL REQUIRED IMPORTED_TARGET egl)
-target_link_libraries(shelf-shell PRIVATE Freetype::Freetype Fontconfig::Fontconfig PkgConfig::EGL ${CMAKE_DL_LIBS})
+pkg_check_modules(XKB REQUIRED IMPORTED_TARGET xkbcommon)   # which layouts can type a password (keylayouts.cpp)
+target_link_libraries(shelf-shell PRIVATE Freetype::Freetype Fontconfig::Fontconfig PkgConfig::EGL PkgConfig::XKB ${CMAKE_DL_LIBS})
 target_link_options(shelf-shell PRIVATE LINKER:--export-dynamic-symbol=FT_New_Face LINKER:--export-dynamic-symbol=FT_Init_FreeType
     LINKER:--export-dynamic-symbol=eglCreateContext)
 enable_language(C)   # wayland-scanner's private-code is C
@@ -363,6 +366,19 @@ if(BUILD_TESTING)
     if(DBUS_RUN_SESSION)
         add_test(NAME shell-nowplaying COMMAND ${DBUS_RUN_SESSION} --config-file=${CMAKE_SOURCE_DIR}/tools/dev/bare-bus.conf -- env SHELF_PRIVATE_BUS=1 $<TARGET_FILE:tst_nowplaying>)
     endif()
+    add_executable(tst_inputsources tests/tst_inputsources.cpp backend/inputsources.cpp backend/keylayouts.cpp)
+    target_include_directories(tst_inputsources PRIVATE backend)
+    set_target_properties(tst_inputsources PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_inputsources PRIVATE Qt6::Test Qt6::Qml Qt6::DBus PkgConfig::XKB)
+    if(DBUS_RUN_SESSION)
+        add_test(NAME shell-inputsources COMMAND ${DBUS_RUN_SESSION} --config-file=${CMAKE_SOURCE_DIR}/tools/dev/bare-bus.conf -- env SHELF_PRIVATE_BUS=1 $<TARGET_FILE:tst_inputsources>)
+    endif()
+    add_executable(tst_systemnotices tests/tst_systemnotices.cpp backend/systemnotices.cpp backend/diskspace.cpp backend/backgrounditems.cpp backend/notifications.cpp)
+    target_include_directories(tst_systemnotices PRIVATE backend)
+    set_target_properties(tst_systemnotices PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_systemnotices PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus)
+    target_compile_definitions(tst_systemnotices PRIVATE SHELF_MOCK_UPOWER="${CMAKE_SOURCE_DIR}/tools/dev/netmock/mock-upower.py")
+    add_test(NAME shell-systemnotices COMMAND ${CMAKE_SOURCE_DIR}/tools/dev/netmock/private-system-bus.sh $<TARGET_FILE:tst_systemnotices>)
     add_executable(tst_musiclink tests/tst_musiclink.cpp backend/musiclink.cpp backend/songbanner.cpp backend/notifications.cpp backend/nowplaying.cpp)
     target_include_directories(tst_musiclink PRIVATE backend)
     set_target_properties(tst_musiclink PROPERTIES AUTOMOC ON)

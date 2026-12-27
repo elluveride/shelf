@@ -21,6 +21,7 @@ struct Theme {
     QColor capsule, capsuleStroke, capsuleDivider, capsuleActive, glyph;
     QColor label, secondaryLabel, tertiaryLabel, separator, accent, handle;
     QColor searchField, searchStroke;
+    QColor highlight;        // selected text: Settings > Appearance > Text highlight color, read when the theme is made
     QColor accentInactive;   // for the accent in a window behind others: accentIn()
 };
 

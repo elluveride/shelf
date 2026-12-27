@@ -263,9 +263,7 @@ void Editor::applyTheme()
         QPalette p = a->palette();
         p.setColor(QPalette::Base, page);
         p.setColor(QPalette::Text, th.label);
-        QColor sel = th.accent;
-        sel.setAlphaF(th.dark ? 0.45f : 0.28f);
-        p.setColor(QPalette::Highlight, sel);
+        p.setColor(QPalette::Highlight, th.highlight);
         p.setColor(QPalette::HighlightedText, th.label);
         p.setColor(QPalette::Accent, th.accent);
         p.setColor(QPalette::Link, th.accent);

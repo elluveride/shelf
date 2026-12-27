@@ -33,6 +33,7 @@ Window {
         target: Tokens; property: "accentName"
         value: Tokens.accentPresets[ShellSettings.accentColor] ? ShellSettings.accentColor : "blue"
     }
+    Binding { target: Tokens; property: "highlightName"; value: ShellSettings.highlightColor }
 
     function openPage(p) {
         p = String(p)

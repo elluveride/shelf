@@ -152,7 +152,9 @@ def gen_qml(t: dict, colors: dict) -> str:
          "    property bool reduceMotion: false",
          "    // Settings > Accessibility > Increase contrast: colours with a `contrast` variant in tokens.json switch to it",
          "    property bool increaseContrast: false",
-         f"    property string accentName: \"{t['color']['accent']['default']}\"", ""]
+         f"    property string accentName: \"{t['color']['accent']['default']}\"",
+         "    // Settings > Appearance > Text highlight color: a preset's name, \"\" = as the accent",
+         "    property string highlightName: \"\"", ""]
     for name, v in sorted(colors.items()):
         if name.startswith("accent.presets."):
             continue
@@ -172,6 +174,10 @@ def gen_qml(t: dict, colors: dict) -> str:
     L.append(",\n".join(rows))
     L.append("    })")
     L.append("    readonly property color accent: dark ? accentPresets[accentName].dark : accentPresets[accentName].light")
+    hl = t["color"]["textHighlight"]
+    L.append(f"    // selected text: the colour thinly over the page, the text keeps its own\n    function highlightOf(name) {{ const c = accentPresets[name] || accentPresets[accentName];"
+             f" return dark ? Qt.alpha(c.dark, {hl['darkAlpha']}) : Qt.alpha(c.light, {hl['lightAlpha']}) }}")
+    L.append("    readonly property color textHighlight: highlightOf(highlightName)")
     g = t["glass"]
     tl, td = g["tint"]["light"], g["tint"]["dark"]
     L += ["",
@@ -421,6 +427,7 @@ def gen_cpp(t: dict, colors: dict) -> str:
             r, g, b, a = v[m]
             L.append(f"inline constexpr Rgba {ident}_{m}{{{r}, {g}, {b}, {cf(a)}}};")
     g = t["glass"]
+    L += [f"inline constexpr float textHighlight_{k} = {cf(t['color']['textHighlight'][k])};" for k in ("lightAlpha", "darkAlpha")]
     L += ["",
           f"inline constexpr float glassBlurRadius = {cf(g['blurRadius'])};",
           f"inline constexpr float glassSaturation = {cf(g['saturation'])};",

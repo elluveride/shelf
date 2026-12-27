@@ -10,6 +10,7 @@ Column {
     signal navigate(string target)
     spacing: Tokens.settingsGroupGap
     property var links: []
+    Connections { target: pane; Component.onCompleted: Vpn.active = true }
     Component.onCompleted: if (SystemInfo.hasProgram("ip")) SystemInfo.run("ip", ["-brief", "address"], (code, out) => {
         const list = []
         for (const line of out.split("\n")) {
@@ -50,10 +51,14 @@ Column {
     }
     SectionHeader { text: qsTr("Other Services") }
     Group {
-        TipRow {
-            label: qsTr("VPN")
-            reason: qsTr("Shelf doesn't show VPN connections yet.")
-            PopupButton { value: qsTr("Not Configured") }
+        SettingRow {
+            objectName: "vpnLink"
+            header: true
+            clickable: true
+            onClicked: pane.navigate("network/vpn")
+            label: qsTr("VPN"); icon: "network"; iconColor: Vpn.summary === qsTr("Connected") ? "blue" : "grey"
+            status: Vpn.summary
+            statusColor: Vpn.summary === qsTr("Connected") ? Tokens.settingsStatusOn : Tokens.settingsStatusOff
         }
     }
 }

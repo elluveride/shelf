@@ -123,6 +123,29 @@ void AccessibilityBackend::setZoomEnabled(bool on) { setEffect(u"zoom"_s, on); }
 bool AccessibilityBackend::shakeToLocate() const { return effectOn(u"shakecursor"_s); }
 void AccessibilityBackend::setShakeToLocate(bool on) { setEffect(u"shakecursor"_s, on); }
 
+// kwinrc [Effect-zoom] PointerAxisGestureModifiers holds Qt::KeyboardModifiers; KWin's own default is Ctrl+Meta
+QString AccessibilityBackend::scrollZoom() const
+{
+    if (!zoomEnabled())
+        return {};
+    const auto mods = Qt::KeyboardModifiers(KdeConfig::read(u"kwinrc"_s, u"Effect-zoom"_s, u"PointerAxisGestureModifiers"_s).toInt());
+    return mods == Qt::ControlModifier ? u"ctrl"_s : mods == Qt::AltModifier ? u"alt"_s : mods == Qt::MetaModifier ? u"meta"_s : QString();
+}
+
+void AccessibilityBackend::setScrollZoom(const QString &modifier)
+{
+    const Qt::KeyboardModifier m = modifier == u"ctrl" ? Qt::ControlModifier : modifier == u"alt" ? Qt::AltModifier : modifier == u"meta" ? Qt::MetaModifier : Qt::NoModifier;
+    if (m == Qt::NoModifier)
+        KdeConfig::remove(u"kwinrc"_s, u"Effect-zoom"_s, u"PointerAxisGestureModifiers"_s, m_notify);
+    else
+        KdeConfig::write(u"kwinrc"_s, u"Effect-zoom"_s, u"PointerAxisGestureModifiers"_s, int(m), m_notify);
+    if (m != Qt::NoModifier && !zoomEnabled())
+        setEffect(u"zoom"_s, true);   // reads its settings on loading
+    else if (m_effects)
+        m_effects(u"reconfigureEffect"_s, u"zoom"_s);
+    Q_EMIT changed();
+}
+
 QString AccessibilityBackend::zoomInShortcut() const
 {
     const QString s = KdeConfig::prettyShortcut(KdeConfig::read(u"kglobalshortcutsrc"_s, u"kwin"_s, u"view_zoom_in"_s));

@@ -56,6 +56,9 @@
 #include "backend/windowthumbs.h"
 #include "backend/statusitems.h"
 #include "backend/surfacememory.h"
+#include "backend/systemnotices.h"
+#include "backend/backgrounditems.h"
+#include "backend/launch.h"
 #include "backend/sleepreport.h"
 #include "backend/prewarm.h"
 #include "backend/kwinwatch.h"
@@ -784,6 +787,24 @@ int main(int argc, char *argv[])
             return settings->songBanners() && !inFront && !link->mini() && !(lockFeed && lockFeed->locked());
         }, &app);
         QObject::connect(songs, &SongBanner::openRequested, link, &MusicLink::showRequested);
+    }
+    // Disk almost full, low battery, something new that starts by itself (systemnotices.h): after the first frames
+    if (auto *notes = engine.singletonInstance<NotificationsModel *>(u"ShelfShell"_s, u"NotificationsModel"_s); notes && !p.isSet(grab)) {
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + u"/shelf/"_s;
+        auto *notices = new SystemNotices(notes, &app);
+        QObject::connect(notices, &SystemNotices::openPane, &app, [](const QString &pane) { Launch::detached(u"shelf-settings"_s, {u"--pane"_s, pane}); });
+        auto *diskWatch = new DiskWatch(dir + u"notices.conf"_s, &DiskWatch::disks, notices);
+        QObject::connect(diskWatch, &DiskWatch::almostFull, notices, &SystemNotices::diskAlmostFull);
+        QObject::connect(diskWatch, &DiskWatch::fine, notices, &SystemNotices::diskFine);
+        auto *background = new BackgroundWatch(BackgroundItems::Dirs::standard(), dir + u"background-items.json"_s, notices);
+        QObject::connect(background, &BackgroundWatch::added, notices, &SystemNotices::backgroundItems);
+        Startup::later(notices, "system notices", [notices, background, disk = diskWatch] {
+            background->start();
+            disk->look();
+            auto *battery = new BatteryWatch(QDBusConnection::systemBus(), notices);
+            QObject::connect(battery, &BatteryWatch::low, notices, &SystemNotices::lowBattery);
+            QObject::connect(battery, &BatteryWatch::fine, notices, &SystemNotices::batteryFine);
+        });
     }
     // Back from sleep: timers stood still meanwhile (wakewatch.h)
     if (!p.isSet(grab)) {

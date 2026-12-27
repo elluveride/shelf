@@ -4,6 +4,8 @@ find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 DBus Sql)
 find_package(KF6WindowSystem REQUIRED)
 find_package(KF6Config REQUIRED)
 
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(XKB REQUIRED IMPORTED_TARGET xkbcommon)
 qt_add_executable(shelf-settings src/main.cpp)
 # Backends for Accessibility, Spotlight, Privacy & Security, Users & Groups, Mouse/Trackpad, Sound, Keyboard, Night
 # Shift, Lock Screen/Battery power settings and the KWin half of Desktop & Dock (unit-tested with fakes)
@@ -11,10 +13,10 @@ set(SETTINGS_BACKENDS
     src/commandrunner.h src/commandrunner.cpp src/kdeconfig.h src/kdeconfig.cpp
     src/accessibility.h src/accessibility.cpp src/pointertheme.h src/pointertheme.cpp src/spotlightindex.h src/spotlightindex.cpp
     src/privacy.h src/privacy.cpp src/users.h src/users.cpp src/secret.h src/secret.cpp src/inputdevices.h src/inputdevices.cpp
-    src/audio.h src/audio.cpp src/keyboard.h src/keyboard.cpp src/nightshift.h src/nightshift.cpp
+    src/audio.h src/audio.cpp src/vpn.h src/vpn.cpp src/wireguardfile.h src/wireguardfile.cpp src/keyboard.h src/keyboard.cpp ${CMAKE_SOURCE_DIR}/shell/backend/keylayouts.h ${CMAKE_SOURCE_DIR}/shell/backend/keylayouts.cpp src/nightshift.h src/nightshift.cpp
     src/power.h src/power.cpp src/windowmanager.h src/windowmanager.cpp
     ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.h ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.cpp
-    src/systempanes.h src/systempanes.cpp ${CMAKE_SOURCE_DIR}/shell/backend/apps.h ${CMAKE_SOURCE_DIR}/shell/backend/apps.cpp
+    src/systempanes.h src/systempanes.cpp ${CMAKE_SOURCE_DIR}/shell/backend/backgrounditems.h ${CMAKE_SOURCE_DIR}/shell/backend/backgrounditems.cpp ${CMAKE_SOURCE_DIR}/shell/backend/apps.h ${CMAKE_SOURCE_DIR}/shell/backend/apps.cpp
 )
 set(SETTINGS_QML
     Main Sidebar Toolbar Panes.js SearchIndex.js DisplayLayout.js
@@ -23,7 +25,7 @@ set(SETTINGS_QML
     controls/FocusRing controls/HeroBox controls/SegmentedControl controls/HelpButton
     controls/CheckBox controls/FooterButtons controls/PaneSheet
     panes/AppearancePane panes/DesktopDockPane panes/WallpaperPane panes/GeneralPane panes/AboutPane
-    panes/StoragePane panes/DateTimePane panes/LanguagePane panes/DisplaysPane panes/SoundPane panes/WifiPane
+    panes/StoragePane panes/DateTimePane panes/LanguagePane panes/DisplaysPane panes/SoundPane panes/WifiPane panes/InputSourcesSheet panes/VpnPane
     panes/BluetoothPane panes/NetworkPane panes/NotificationsPane panes/KeyboardPane panes/MenuBarPane
     panes/BatteryPane panes/ClockAppearancePane panes/ScreenSaverPane panes/LockScreenPane panes/JarvisPane
     controls/Tip controls/TipRow controls/ActionMenu controls/AlertSheet controls/SheetField controls/SecretField controls/RadioRow controls/Segmented controls/HeroCard controls/DeviceArt controls/ValueLinkRow controls/FocusLook controls/FocusApps
@@ -65,7 +67,7 @@ qt_add_qml_module(shelf-settings
         ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.h ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.cpp
 )
 target_include_directories(shelf-settings PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
-target_link_libraries(shelf-settings PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Sql shelfkit KF6::WindowSystem KF6::ConfigCore crypt)
+target_link_libraries(shelf-settings PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Sql shelfkit KF6::WindowSystem KF6::ConfigCore PkgConfig::XKB crypt)
 target_compile_definitions(shelf-settings PRIVATE SHELF_VERSION="${PROJECT_VERSION}")
 # libshelfkit exports PROTECTED symbols (Qt reduce-relocations); consumers must not use direct extern access
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
@@ -89,7 +91,7 @@ if(BUILD_TESTING)
     target_sources(tst_settingsbackends PRIVATE ${SETTINGS_BACKENDS} ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp)
     target_include_directories(tst_settingsbackends PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend)
     set_target_properties(tst_settingsbackends PROPERTIES AUTOMOC ON)
-    target_link_libraries(tst_settingsbackends PRIVATE shelfkit Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus KF6::ConfigCore KF6::WindowSystem crypt)
+    target_link_libraries(tst_settingsbackends PRIVATE shelfkit Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus KF6::ConfigCore KF6::WindowSystem PkgConfig::XKB crypt)
     add_test(NAME settings-backends COMMAND tst_settingsbackends)
     add_executable(tst_jarvissettings tests/tst_jarvissettings.cpp src/jarvissettings.cpp src/jarvissettings.h)
     target_include_directories(tst_jarvissettings PRIVATE src)
@@ -119,6 +121,13 @@ if(BUILD_TESTING)
     target_link_libraries(tst_wifi PRIVATE Qt6::Test Qt6::Qml Qt6::DBus)
     add_test(NAME settings-wifi COMMAND ${CMAKE_SOURCE_DIR}/tools/dev/netmock/private-system-bus.sh $<TARGET_FILE:tst_wifi>)
     set_tests_properties(settings-wifi PROPERTIES ENVIRONMENT "NETMOCK_DIR=${CMAKE_SOURCE_DIR}/tools/dev/netmock" TIMEOUT 90)
+    # VPN: importing and switching, against mock-nm.py's VPNs
+    add_executable(tst_vpn tests/tst_vpn.cpp src/vpn.h src/vpn.cpp src/wireguardfile.h src/wireguardfile.cpp src/commandrunner.h src/commandrunner.cpp)
+    target_include_directories(tst_vpn PRIVATE src ${CMAKE_SOURCE_DIR}/shell/tests)
+    set_target_properties(tst_vpn PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_vpn PRIVATE Qt6::Test Qt6::Qml Qt6::DBus)
+    add_test(NAME settings-vpn COMMAND ${CMAKE_SOURCE_DIR}/tools/dev/netmock/private-system-bus.sh $<TARGET_FILE:tst_vpn>)
+    set_tests_properties(settings-vpn PROPERTIES ENVIRONMENT "NETMOCK_DIR=${CMAKE_SOURCE_DIR}/tools/dev/netmock;NETMOCK_VPN=1" TIMEOUT 60)
     # Users & Groups against mock-accounts.py, never the real AccountsService
     add_executable(tst_users tests/tst_users.cpp src/users.h src/users.cpp src/secret.h src/secret.cpp src/secretinput.h src/secretinput.cpp
                    ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.h ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.cpp)

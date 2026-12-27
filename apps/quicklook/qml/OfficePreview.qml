@@ -29,7 +29,7 @@ Item {
         textFormat: TextEdit.RichText
         wrapMode: TextEdit.Wrap
         color: Tokens.quicklookCodeText
-        selectionColor: Tokens.accent
+        selectionColor: Tokens.textHighlight; selectedTextColor: color
         font.family: Tokens.fontFamilyText
         font.pixelSize: Tokens.quicklookBodyFontSize
     }

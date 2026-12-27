@@ -94,6 +94,7 @@ Column {
                 { id: "battery", label: qsTr("Battery"), icon: "battery.100", tint: "green", battery: true },
                 { id: "focus", label: qsTr("Focus"), icon: "moon.fill", tint: "indigo", focus: true },
                 { id: "users", label: qsTr("Fast User Switching"), icon: "person.2.fill", tint: "blue", users: true },
+                { id: "input", label: qsTr("Input Menu"), icon: "keyboard", tint: "grey", input: true },
                 { id: "jarvis", label: qsTr("Jarvis"), icon: "jarvis", tint: "indigo" }
             ]
             SettingRow {
@@ -104,7 +105,8 @@ Column {
                 onCheckToggled: (v) => ShellSettings.setMenuBarShown(modelData.id, v)
                 label: modelData.label; icon: modelData.icon; iconColor: modelData.tint; iconSizeOverride: Tokens.settingsIconSize
                 detail: modelData.battery ? (SystemInfo.hasBattery ? qsTr("Show percentage") : qsTr("Shown when this computer has a battery"))
-                      : modelData.users && Users.users.length < 2 ? qsTr("Shown when this computer has a second user") : ""
+                      : modelData.users && Users.users.length < 2 ? qsTr("Shown when this computer has a second user")
+                      : modelData.input && KeyboardSettings.inputSources.length < 2 ? qsTr("Shown with two or more input sources") : ""
                 Switch {
                     visible: !!control.modelData.battery && SystemInfo.hasBattery
                     checked: ShellSettings.batteryPercentage

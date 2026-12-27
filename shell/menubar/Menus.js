@@ -374,6 +374,11 @@ function usersMenu(users) {
                  { separator: true }, { text: "Users & Groups Settings\u2026", action: "users-settings" }])
 }
 
+function inputMenu(sources) {
+    return sources.map((s, i) => ({ text: s.name, checked: s.current, action: "input:" + i }))
+        .concat([{ separator: true }, { text: "Show Emoji & Symbols", action: "emoji" }, { separator: true }, { text: "Open Keyboard Settings\u2026", action: "keyboard-settings" }])
+}
+
 function items(menu, app, user, recent, kind, music, switching, link, mini) {
     if (menu === "apple") return appleMenu(user, recent, switching)
     if (kind === "music") return menu === "app" ? musicAppMenu() : musicMenus(music, link, mini)[menu] || []
