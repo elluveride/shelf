@@ -293,6 +293,8 @@ const Music = {
         this.home();
       } else if (!e.shiftKey && e.code === "Comma") { // Cmd+,: settings, as in every Mac app
         this.lyrics();
+      } else if (!e.shiftKey && e.metaKey && !e.ctrlKey && e.code === "KeyW") {   // as Ctrl it is Zen's own key
+        win.BrowserCommands.closeTabOrWindow(e);
       } else {
         return;
       }

@@ -1,5 +1,6 @@
 /* Test only: stands in for session/music/companion/page.js. Writes down what it is asked (data-shelf-got on <html>) and keeps
- * a pretended state, which it answers with and sends when it starts, as the real one does. "break" makes it send nonsense. */
+ * a pretended state, which it answers with and sends when it starts, as the real one does. "break" makes it send nonsense,
+ * "signed-in" pretends somebody is. */
 "use strict";
 const root = document.documentElement;
 const state = { signedIn: false, page: "home", shuffle: false, repeat: "off", liked: false, lyrics: false, upNext: false, volume: 50, fullPlayer: false };
@@ -22,4 +23,8 @@ browser.runtime.onMessage.addListener(async ({ shelf }) => {
 });
 addEventListener("shelf-break", () => browser.runtime.sendMessage({ shelfState: { ...state, shuffle: "<b>yes</b>", page: "https://evil.test/", volume: 1e9,
   title: "https://evil.test/secret", do: "close" }, app: "quit", do: "close" }));
+addEventListener("shelf-signed-in", () => {
+  state.signedIn = true;
+  browser.runtime.sendMessage({ shelfState: { ...state } });
+});
 browser.runtime.sendMessage({ shelfState: { ...state } });

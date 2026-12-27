@@ -356,7 +356,8 @@ if(BUILD_TESTING)
     target_link_libraries(tst_musiclink PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus Qt6::Network)
     target_compile_definitions(tst_musiclink PRIVATE SHELF_FAKE_MPRIS="${CMAKE_CURRENT_SOURCE_DIR}/tests/fake-mpris.py")
     if(DBUS_RUN_SESSION)
-        add_test(NAME shell-musiclink COMMAND ${DBUS_RUN_SESSION} --config-file=${CMAKE_SOURCE_DIR}/tools/dev/bare-bus.conf -- env SHELF_PRIVATE_BUS=1 $<TARGET_FILE:tst_musiclink>)
+        add_test(NAME shell-musiclink COMMAND ${DBUS_RUN_SESSION} --config-file=${CMAKE_SOURCE_DIR}/tools/dev/bare-bus.conf -- env SHELF_PRIVATE_BUS=1
+                 timeout -k 5 100 $<TARGET_FILE:tst_musiclink>)   # ctest's own limit ends dbus-run-session and leaves the test running
     endif()
     add_executable(tst_lockfeed tests/tst_lockfeed.cpp backend/lockfeed.cpp backend/userswitch.h backend/userswitch.cpp backend/notifications.cpp backend/nowplaying.cpp)
     target_include_directories(tst_lockfeed PRIVATE backend)

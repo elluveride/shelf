@@ -231,7 +231,7 @@ for _ in range(2):
     ui.key(ui.DOWN, 0.15)
 ui.key(ui.RETURN, 1)
 ui.check("Lyrics and Themes... starts shelf-music --lyrics", "start --lyrics" in app_calls(), app_calls()[-2:])
-ui.shell("OpenMenuAt", 2)
+ui.shell("OpenMenuAt", 6)
 time.sleep(0.6)
 shot("11-menu-controls")
 ui.key(ui.DOWN, 0.2)

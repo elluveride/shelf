@@ -23,7 +23,7 @@ MODE, TEST = sys.argv[1], os.environ["MUSIC_TEST"]
 PROFILE, RUN = TEST + "/shelf-music", os.environ["XDG_RUNTIME_DIR"]
 STANDIN = os.environ.get("MUSIC_STANDIN") == "1"
 APP = "app.zen_browser.zen.org.shelf.music"
-CTRL, SHIFT, ALT, META, SPACE, UP, DOWN, LEFT, RIGHT, HOME, END = 29, 42, 56, 125, 57, 103, 108, 105, 106, 102, 107
+CTRL, SHIFT, ALT, META, SPACE, UP, DOWN, HOME, END = 29, 42, 56, 125, 57, 103, 108, 102, 107
 KEYS = {"playpause": 164, "next": 163, "previous": 165}
 PLACE = [200, 110, 1000, 640]
 W, H = json.loads(ui.kwin_js("const g = workspace.activeScreen.geometry; print(JSON.stringify([g.width, g.height]))"))
@@ -159,6 +159,25 @@ def calculator():
 page = None
 
 
+def host():
+    """Whose page it is, asked of the browser: a page on its way out may never answer."""
+    return page.ask("return Services.wm.getMostRecentWindow('navigator:browser').gBrowser.selectedBrowser.currentURI.spec.split('/')[2] || ''", "")
+
+
+def song(secs=180):
+    """A song plays, no advert: those can't be steered. Skipped where YouTube offers it."""
+    end = time.time() + secs
+    while time.time() < end:
+        if not page.ask("return !!document.querySelector('.ad-showing')"):
+            return wait(playing, 20)
+        skip = page.place(".ytp-skip-ad-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button") if is_open() else None
+        if skip:
+            at = music()["at"]
+            ui.click(at[0] + skip[0], at[1] + skip[1], 1)
+        time.sleep(1)
+    return False
+
+
 def start():
     global page
     rc = cli()
@@ -217,7 +236,10 @@ def closing():
         shot(name)
         ui.key(ui.ESC, 1)
     ui.check("still closed after Mission Control", is_closed(), music())
-    # Show All and Hide leave a closed window closed
+    ui.kwin_js('for (const w of workspace.windowList()) if (w.resourceClass === "org.shelf.calculator") workspace.activeWindow = w')
+    time.sleep(0.6)
+    choose(1, rows("app", STATE, "Calculator", ""), "Show All")
+    ui.check("Show All leaves a closed window closed", is_closed(), music())
     ui.shell("DockMenu", "org.shelf.music")
     time.sleep(0.8)
     shot("6-dock-menu-closed")
@@ -225,6 +247,10 @@ def closing():
     time.sleep(0.5)
     dock_click()
     back()
+    choose(1, rows("app", STATE), "Hide Music")
+    ui.check("Hide Music: gone, no tile, playing", music()["min"] and [n for n, _ in tiles()] == names and playing(), (music(), tiles()))
+    dock_click()
+    ui.check("... and the Dock shows it", back(), music())
     # full screen: the window leaves its Space
     ui.kwin_js(ANY + "w.fullScreen = true")
     time.sleep(1.5)
@@ -267,6 +293,7 @@ def shell_restart():
 
 
 def mini():
+    song()
     at = '''for (const w of workspace.windowList()) if (!w.deleted && w.resourceClass.includes("shelf") && w.frameGeometry.width === %d && w.frameGeometry.height === %d) print("S")''' % (W, H)
     before = ui.kwin_js(at).count("S")
     there = lambda: ui.kwin_js(at).count("S") > before  # noqa: E731
@@ -316,11 +343,11 @@ MENUS = f"{ui.HERE}/../../shell/menubar/Menus.js"
 TITLES = ["File", "Edit", "Song", "View", "Controls", "Account", "Window", "Help"]
 
 
-def rows(menu, state):
-    code = """const fs = require("fs"); const [file, menu, state] = process.argv.slice(1);
+def rows(menu, state, app="Music", kind="music"):
+    code = """const fs = require("fs"); const [file, menu, state, app, kind] = process.argv.slice(1);
         const M = new Function(fs.readFileSync(file, "utf8").replace(".pragma library", "") + "; return { items }")();
-        console.log(JSON.stringify(M.items(menu, "Music", "", null, "music", { available: true, playing: true, canPlayPause: true, canNext: true, canPrevious: true }, false, JSON.parse(state), false)))"""
-    return json.loads(subprocess.run(["node", "-e", code, MENUS, menu, json.dumps(state)], capture_output=True, text=True, check=True).stdout)
+        console.log(JSON.stringify(M.items(menu, app, "", null, kind, { available: true, playing: true, canPlayPause: true, canNext: true, canPrevious: true }, false, JSON.parse(state), false)))"""
+    return json.loads(subprocess.run(["node", "-e", code, MENUS, menu, json.dumps(state), app, kind], capture_output=True, text=True, check=True).stdout)
 
 
 def steps(items, text):
@@ -331,9 +358,12 @@ def steps(items, text):
 
 def pick(menu, *path, state=None, opened=False):
     """By keyboard: opens the menu and chooses the item, through submenus."""
-    items = rows(menu, state or STATE)
-    if not opened:
-        ui.shell("OpenMenuAt", TITLES.index(menu) + 2)
+    choose(0 if opened else TITLES.index(menu) + 2, rows(menu, state or STATE), *path)
+
+
+def choose(number, items, *path):
+    if number:
+        ui.shell("OpenMenuAt", number)
         time.sleep(0.5)
     for n, text in enumerate(path):
         # a submenu opened with Return has its first item selected already
@@ -416,11 +446,17 @@ def menus():
             elif kind == "music-show":
                 pick(menu, *path, state=state)
                 ui.check(name, is_open(), music())
+    page.ask("window.dispatchEvent(new window.Event('shelf-signed-in'))")
+    time.sleep(0.6)
+    state["signedIn"] = True
+    for name, what in (("Recently Added", "recently-added"), ("Artists", "artists"), ("Albums", "albums"), ("Songs", "songs"), ("Playlists", "playlists")):
+        a = asked(lambda: pick("View", "Go To", name, state=state))
+        ui.check(f"signed in: View > Go To > {name}", a == ["go:" + what], a)
     a = asked(lambda: pick("Controls", "Repeat", "One", state=state), 1.5)
     ui.check("Controls > Repeat > One: the button is pressed twice", a == ["repeat", "repeat"], a)
     ui.shell("OpenMenuAt", TITLES.index("Controls") + 2)
     time.sleep(0.4)
-    for _ in range(9):
+    for _ in range(steps(rows("Controls", state), "Repeat")):
         ui.key(DOWN, 0.05)
     ui.key(ui.RETURN, 0.6)
     shot("menu-repeat-one")
@@ -430,6 +466,12 @@ def menus():
     ui.check("Controls > Shuffle > On", a == ["shuffle"], a)
     a = asked(lambda: pick("Controls", "Shuffle", "On", state=state))
     ui.check("... once it is on nothing more", a == [], a)
+    a = asked(lambda: pick("Controls", "Shuffle", "Off", state=state))
+    ui.check("Controls > Shuffle > Off", a == ["shuffle"], a)
+    a = asked(lambda: pick("Controls", "Repeat", "Off", state=state), 1.5)
+    ui.check("Controls > Repeat > Off", a == ["repeat"], a)
+    a = asked(lambda: pick("Controls", "Repeat", "All", state=state), 1.5)
+    ui.check("Controls > Repeat > All", a == ["repeat"], a)
     # Edit works on the page's text field
     page.ask("const i = document.createElement('input'); i.id = 'mine'; i.value = 'some text'; i.style = 'position:fixed;z-index:99999;top:200px;left:300px'; document.body.append(i); i.focus(); i.select()")
     value = lambda: page.ask("return document.getElementById('mine').value")  # noqa: E731
@@ -442,8 +484,16 @@ def menus():
     pick("Edit", "Copy", state=state)
     ui.check("Edit > Copy", value() == "some text")
     a = asked(lambda: [chord(CTRL, k, settle=0.2) for k in (38, 33, 22)] + [ui.key(SPACE)])
-    ui.check("in a text field the shortcuts are the field's", a == [] and playing() and value() == " ", (a, value()))
+    ui.check("in a text field the shortcuts are the field's", a == [] and playing() and value() == " ", (a, prop("PlaybackStatus"), value()))
     page.ask("document.getElementById('mine').remove()")
+    page.ask("location.reload()")   # the stand-in is signed out again
+    time.sleep(6)
+    pick("Account", "Sign In…")
+    ui.check("Account > Sign In opens Google's page, left at that", wait(lambda: host() == "accounts.google.com", 20))
+    shot("menu-signing-in")
+    cli("--home")
+    ui.check("... and Back to Music", wait(lambda: host() == "music.youtube.com", 20))
+    time.sleep(5)
 
 
 def shortcuts():
@@ -454,6 +504,10 @@ def shortcuts():
             a = asked(lambda: chord(mod, code))
             ui.check(f"Cmd+{want} as {name}", a == [want], a)
     page.ask("document.activeElement?.blur()")
+    a = asked(lambda: chord(CTRL, SHIFT, 33))
+    ui.check("Shift+Cmd+F: the full-screen player", a == ["full-player"], a)
+    chord(CTRL, SHIFT, 33)
+    song()
     time.sleep(0.4)
     ui.key(SPACE, 1.2)
     ui.check("Space pauses", prop("PlaybackStatus") == "Paused", prop("PlaybackStatus"))
@@ -466,7 +520,13 @@ def shortcuts():
     chord(END)
     ui.check("Cmd+Right as keyd sends it: the next song", wait(lambda: page.ask("return location.href") != href, 10), href)
     time.sleep(5)
-    wait(playing, 30)
+    song()
+    time.sleep(5)
+    href, was = page.ask("return location.href"), position()
+    chord(HOME)
+    ui.check("Cmd+Left: the song from its start, or the one before", wait(lambda: page.ask("return location.href") != href or position() < was, 6), (was, position()))
+    song()
+    # the arrows themselves: music-guard.py. Without keyd KWin has Super with an arrow (window tiling)
 
 
 def banner():
