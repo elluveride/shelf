@@ -37,6 +37,50 @@ private Q_SLOTS:
         QCOMPARE(AppsModel::execWithFiles(QStringLiteral("plain %i"), {two[1]}), (L{q({"plain", "/tmp/c.txt"})}));
         QVERIFY(AppsModel::execWithFiles(QStringLiteral("x %f"), {}).isEmpty());
     }
+    // Konsole and the like: installed by Shelf's installer, named in its command like everything else
+    void programsThatCameWithShelf()
+    {
+        QTemporaryDir t;
+        const auto put = [&t](const QString &path, const QByteArray &data) {
+            const QString p = t.filePath(path);
+            QVERIFY(QDir().mkpath(QFileInfo(p).path()));
+            QFile f(p);
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.write(data) == data.size());
+        };
+        const QString db = t.filePath(QStringLiteral("db")), log = t.filePath(QStringLiteral("pacman.log"));
+        put(QStringLiteral("db/shelf-desktop-0.1.r5-1/desc"), "%NAME%\nshelf-desktop\n\n%DEPENDS%\nkwin>=6\nkparts\nkonsole\nkio\nsddm\nfish\n\n%OPTDEPENDS%\nkvantum: look of Qt apps\nbaloo: search\n\n%CONFLICTS%\nplasma\n");
+        put(QStringLiteral("db/shelf-desktop-0.1.r5-1/files"), "%FILES%\nusr/share/applications/org.shelf.finder.desktop\n");
+        for (const char *p : {"konsole-26.08.3-1", "kvantum-1.1-1", "qt6-tools-6.12-1", "gimp-3-1", "hwloc-2-1"}) {
+            const QByteArray name = QByteArray(p).left(QByteArray(p).lastIndexOf('-', QByteArray(p).lastIndexOf('-') - 1));
+            put(QStringLiteral("db/%1/files").arg(QLatin1String(p)), "%FILES%\nusr/bin/x\nusr/share/applications/\nusr/share/applications/" + name + ".desktop\n");
+        }
+        const QByteArray install = "[d] [PACMAN] Running 'pacman -S --needed --noconfirm kwin kparts konsole kio sddm fish kvantum baloo qt6-tools'\n";
+        const auto installed = [](std::initializer_list<const char *> names) -> QByteArray {
+            QByteArray out = "[d] [ALPM] transaction started\n";
+            for (const char *n : names)
+                out += QByteArray("[d] [ALPM] installed ") + n + " (1-1)\n";
+            return out + "[d] [ALPM] transaction completed\n";
+        };
+        const auto found = [&](const QByteArray &text) {
+            put(QStringLiteral("pacman.log"), text);
+            QStringList l = AppsModel::cameWithShelf(log, db).values();
+            l.sort();
+            return l.join(u' ');
+        };
+        const QByteArray fresh = install + installed({"konsole", "kvantum", "qt6-tools", "hwloc"});
+        QCOMPARE(found(fresh), QStringLiteral("hwloc konsole kvantum qt6-tools"));
+        // his own, before or after Shelf, by name or as part of a group
+        QCOMPARE(found("[d] [PACMAN] Running 'pacman -S plasma-meta kde-applications'\n" + installed({"konsole"}) + install + installed({"kvantum"})), QStringLiteral("kvantum"));
+        QCOMPARE(found(fresh + "[d] [PACMAN] Running 'pacman -S --needed extra/konsole'\n"), QStringLiteral("hwloc kvantum qt6-tools"));
+        QCOMPARE(found(fresh + "[d] [PACMAN] Running 'pacman -S gimp'\n" + installed({"gimp"})), QStringLiteral("hwloc konsole kvantum qt6-tools"));
+        QCOMPARE(found(fresh + "[d] [PACMAN] Running 'pacman -U /x/konsole-26.08.3-1-x86_64.pkg.tar.zst'\n"), QStringLiteral("hwloc kvantum qt6-tools"));
+        // the App Store (PackageKit) runs no pacman; a removal and somebody's dependency are no wish
+        QCOMPARE(found(install + installed({"kvantum"}) + installed({"konsole"})), QStringLiteral("kvantum"));
+        QCOMPARE(found(fresh + "[d] [PACMAN] Running 'pacman -Rns gimp konsole'\n[d] [PACMAN] Running 'pacman -S --asdeps konsole'\n"), QStringLiteral("hwloc konsole kvantum qt6-tools"));
+        QCOMPARE(found("[d] [PACMAN] Running 'pacman -U shelf-desktop-0.1.r5-1-x86_64.pkg.tar.zst'\n" + installed({"shelf-desktop", "kvantum"})), QStringLiteral("kvantum"));
+        QCOMPARE(found({}), QString());
+        QVERIFY(AppsModel::cameWithShelf(t.filePath(QStringLiteral("none")), db).isEmpty());
+    }
     void usageNeverBeatsABetterMatch()
     {
         QCOMPARE(AppsModel::usageBoost(-1), 0);

@@ -180,5 +180,11 @@ def check(name, ok, detail=""):
         failures.append(name)
 
 
-def finish():
+def finish(crash_ok=()):
+    """crash_ok: programs this test crashes on purpose"""
+    if os.environ.get("SHELF_CRASH_TAG"):
+        import crashes
+        found = [c for c in crashes.crashes(os.environ["SHELF_CRASH_TAG"], os.environ["SHELF_CRASH_SINCE"]) if c[0] not in crash_ok]
+        if found:
+            check("no Shelf program crashed", False, found)
     print(f"RESULT {'FAILED: ' + ', '.join(failures) if failures else 'ok'}", flush=True)

@@ -48,6 +48,7 @@ class ShellSettings : public QObject
     // Show scroll bars: "auto" (always there with a mouse, while scrolling with only a touchpad) | "scrolling" | "always";
     // Click in the scroll bar to: "page" | "spot". Every app follows the file itself (shelfkit/src/scrollcore.h)
     Q_PROPERTY(QString scrollBars READ scrollBars WRITE setScrollBars NOTIFY changed)
+    Q_PROPERTY(QString appsView READ appsView WRITE setAppsView NOTIFY changed)   // the Apps view: grid | list
     Q_PROPERTY(QString scrollClick READ scrollClick WRITE setScrollClick NOTIFY changed)
     // Liquid Glass slider (0 = clear .. 1 = tinted); -1 = never set (keep Tokens' default)
     Q_PROPERTY(qreal glassOpacity READ glassOpacity WRITE setGlassOpacity NOTIFY changed)
@@ -185,6 +186,8 @@ public:
     void setAccentColor(const QString &name);
     QString scrollBars() const;
     void setScrollBars(const QString &when);
+    QString appsView() const;
+    void setAppsView(const QString &view);
     QString scrollClick() const;
     void setScrollClick(const QString &what);
     qreal glassOpacity() const;

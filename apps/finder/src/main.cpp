@@ -63,6 +63,12 @@ public Q_SLOTS:
         if (root)
             QMetaObject::invokeMethod(root, "showItem", Q_ARG(QVariant, url));
     }
+    // Help > Finder Help in the menu bar while the desktop is in front
+    Q_SCRIPTABLE void Help()
+    {
+        if (root)
+            QMetaObject::invokeMethod(root, "help");
+    }
     // Get Info windows only (the desktop's icons)
     Q_SCRIPTABLE void GetInfo(const QStringList &urls)
     {
@@ -132,6 +138,8 @@ int main(int argc, char *argv[])
     QCommandLineOption view(u"view"_s, u"View for the window: icons, list, columns or gallery"_s, u"view"_s);
     QCommandLineOption select(u"select"_s, u"Show the given item selected in its folder (Show in Finder)"_s);
     QCommandLineOption info(u"info"_s, u"Show Get Info for the given items, without a Finder window"_s);
+    QCommandLineOption helpWindow(u"show-help"_s, u"Show Finder Help, without a Finder window"_s);
+    p.addOption(helpWindow);
     p.addOption(info);
     p.addOption(view);
     p.addOption(select);
@@ -149,7 +157,9 @@ int main(int argc, char *argv[])
     auto bus = QDBusConnection::sessionBus();
     auto *service = new FinderService(&app);
     if (bus.isConnected() && !bus.registerService(u"org.shelf.Finder"_s)) {
-        auto msg = !infoUrls.isEmpty()
+        auto msg = p.isSet(helpWindow)
+            ? QDBusMessage::createMethodCall(u"org.shelf.Finder"_s, u"/Finder"_s, u"org.shelf.Finder"_s, u"Help"_s)
+            : !infoUrls.isEmpty()
             ? QDBusMessage::createMethodCall(u"org.shelf.Finder"_s, u"/Finder"_s, u"org.shelf.Finder"_s, u"GetInfo"_s) << infoUrls
             : showItem
             ? QDBusMessage::createMethodCall(u"org.shelf.Finder"_s, u"/Finder"_s, u"org.shelf.Finder"_s, u"ShowItem"_s) << location
@@ -175,6 +185,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(u"initialView"_s, initialView);
     engine.rootContext()->setContextProperty(u"initialSelect"_s, showItem);
     engine.rootContext()->setContextProperty(u"initialInfo"_s, infoUrls);
+    engine.rootContext()->setContextProperty(u"initialHelp"_s, p.isSet(helpWindow));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule(u"ShelfFinder"_s, u"Main"_s);

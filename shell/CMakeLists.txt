@@ -86,7 +86,7 @@ qt_add_qml_module(shelf-shell
         notifications/NotificationGroup.qml notifications/ClearButton.qml notifications/HeaderText.qml
         hud/Hud.qml
         switcher/Switcher.qml
-        apps/AppsView.qml apps/AppCell.qml
+        apps/AppsView.qml apps/AppCell.qml apps/AppRow.qml
         screenshot/RegionSelector.qml screenshot/Thumbnail.qml
         session/SessionDialog.qml session/ShellAlert.qml session/ForceQuit.qml
         about/AboutPanel.qml

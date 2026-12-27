@@ -17,6 +17,9 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
 #include <QColorDialog>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -357,6 +360,10 @@ void PreviewWindow::buildMenus()
     edit->addSeparator();
     QMenu *find = edit->addMenu(tr("Find"));
     for (QAction *a : {findAction, findNextAction, findPreviousAction}) find->addAction(a);
+    edit->addSeparator();
+    edit->addAction(tr("Emoji && Symbols"), QKeySequence(Qt::META | Qt::CTRL | Qt::Key_Space), this, [] {   // the shell's; its global shortcut comes first
+        QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(u"org.shelf.Shell"_s, u"/Emoji"_s, u"org.shelf.Emoji"_s, u"Show"_s));
+    });
     QMenu *view = menuBar()->addMenu(tr("View"));
     view->addAction(sidebarAction);
     view->addAction(markupAction);

@@ -40,6 +40,16 @@ QList<KActionCollection *> collections(KParts::ReadOnlyPart *part)
         out << c->actionCollection();
     return out;
 }
+
+// /proc/<pid>/stat behind the program's name (which may hold anything): 0 state, 5 the terminal's foreground group, 19 start time
+QList<QByteArray> statOf(int pid)
+{
+    QFile f(QStringLiteral("/proc/%1/stat").arg(pid));
+    if (pid <= 0 || !f.open(QIODevice::ReadOnly))
+        return {};
+    const QByteArray all = f.readAll();
+    return all.mid(all.lastIndexOf(')') + 2).split(' ');
+}
 }
 
 QString TerminalView::preferredShell()
@@ -94,6 +104,8 @@ TerminalView::TerminalView(const QString &workDir, const QStringList &command, c
             args << command;
         m_term->startProgram(QStringLiteral("/bin/sh"), args);
     }
+    m_shell = m_term->terminalProcessId();
+    m_shellStart = statOf(m_shell).value(19);
     applyProfile();
 
     m_soon.setSingleShot(true);
@@ -176,8 +188,10 @@ bool TerminalView::eventFilter(QObject *o, QEvent *e)
     return QWidget::eventFilter(o, e);
 }
 
-bool TerminalView::trigger(const char *name)
+bool TerminalView::trigger(const char *name, bool needsShell)
 {
+    if (!display() || (needsShell && shellPid() <= 0))
+        return false;
     for (KActionCollection *c : collections(m_part))
         if (QAction *a = c->action(QLatin1String(name))) {
             if (a->isEnabled())
@@ -188,9 +202,9 @@ bool TerminalView::trigger(const char *name)
 }
 
 void TerminalView::copyClipboard() { trigger("edit_copy"); }
-void TerminalView::pasteClipboard() { trigger("edit_paste"); }
-void TerminalView::clear() { trigger("clear-history-and-reset"); }
-void TerminalView::toggleShowSearchBar() { trigger("edit_find"); }
+void TerminalView::pasteClipboard() { trigger("edit_paste", true); }
+void TerminalView::clear() { trigger("clear-history-and-reset", true); }
+void TerminalView::toggleShowSearchBar() { trigger("edit_find", true); }
 void TerminalView::zoomIn() { trigger("enlarge-font"); }
 void TerminalView::zoomOut() { trigger("shrink-font"); }
 void TerminalView::resetZoom() { trigger("reset-font-size"); }
@@ -228,7 +242,7 @@ QSize TerminalView::displayDelta(int columns, int lines) const
 
 void TerminalView::applyProfile()
 {
-    if (!m_part)
+    if (shellPid() <= 0)
         return;
     Profile *p = Profile::instance();
     const TermProfile look = p->profile(m_profile);
@@ -244,17 +258,22 @@ void TerminalView::applyProfile()
         .arg(look.background.name()).arg(Profile::kScrollBarWidth));
 }
 
+// The shell, as long as it runs. Between its end and the end of the part, which is a moment later, Konsole's part has no session,
+// and its functions use it without looking: terminalProcessId(), foregroundProcessId(), currentWorkingDirectory(),
+// setCurrentProfile() and several actions crash then. So the part is asked for the shell once, when it has just started it, and
+// whatever needs the session comes after a look at the process.
 int TerminalView::shellPid() const
 {
-    return m_term && m_part ? m_term->terminalProcessId() : -1;
+    if (!m_part || m_shell <= 0)
+        return -1;
+    const QList<QByteArray> s = statOf(m_shell);
+    return s.size() > 19 && s[0] != "Z" && s[19] == m_shellStart ? m_shell : -1;   // the number may be another process's by now
 }
 
 int TerminalView::foregroundPid() const
 {
-    int pid = m_term && m_part ? m_term->foregroundProcessId() : -1;
-    if (pid <= 0)
-        pid = shellPid();
-    return pid;
+    const int shell = shellPid(), front = statOf(shell).value(5).toInt();
+    return front > 0 ? front : shell;
 }
 
 QSize TerminalView::readGrid() const
@@ -283,7 +302,7 @@ QString TerminalView::currentDir() const
         if (!cwd.isEmpty())
             return cwd;
     }
-    if (m_term && m_part) {
+    if (shellPid() > 0) {
         const QString d = m_term->currentWorkingDirectory();
         if (!d.isEmpty())
             return d;

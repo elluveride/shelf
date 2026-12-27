@@ -25,7 +25,7 @@ Everything nested runs in a private KWin; "not tried live" means exactly that.
 | M1 a full working day with third-party apps | owner | day-e2e.py † is a working day of Shelf's own apps | his day; `shelf-keyd-appd` is off on his PC, see 5.10 |
 | M2 side-by-side eye test | owner | compare.py, run-compare.sh | his eyes; dark stills (12.6) |
 | M3 all gestures 1:1 | owner | gestures injected into KWin (tools/dev/gesture.py) | a touchpad |
-| M4 no KDE UI from any Shelf surface | partial | [m4-no-kde-ui.md](m4-no-kde-ui.md), tools/tests/test_no_kde_ui.py † | the KWallet prompt (owner: kwallet-pam); **Konsole and Kvantum Manager, installed as Shelf's dependencies, are listed in the Apps view** (seen in light-apps.png †) |
+| M4 no KDE UI from any Shelf surface | partial | [m4-no-kde-ui.md](m4-no-kde-ui.md), tools/tests/test_no_kde_ui.py † | the KWallet prompt (owner: kwallet-pam) |
 | M5 Jarvis does 20 scripted tasks with correct confirmations | done (mock) | agent/tests/test_tasks.py †: each consequential tool allowed and refused at least once, and the suite fails without the gate | the real model (owner) |
 | M6 14 days without a crash | owner | `shelf-record`, 27 December: 6 of 14 days, last crash 16 December | the days. It also lists five days on which the PC "went off without shutting down" (16, 17, 23, 24, 26 December) |
 
@@ -92,7 +92,7 @@ Everything nested runs in a private KWin; "not tried live" means exactly that.
 | Reduce Transparency, Reduce Motion | done | reduce-motion.py; Accessibility panes | |
 | GTK 3 theme, libadwaita colours, Kvantum | done, off by default | tools/shelf-app-theme, tools/tests/test_app_theme.py † (undo restores every byte) | libadwaita: no such app installed |
 | Flatpak overrides | partial | set and undone by the same switch | not tried with his Flatpaks |
-| Shelf's traffic lights on Electron and other apps | partial | shelf-decoration for whoever lets KWin draw the title bar | apps that draw their own (GTK header bars) keep their buttons, and on the right: `button-layout` is `appmenu:close`. shelf-app-theme could set it. Small |
+| Shelf's traffic lights on Electron and other apps | partial | shelf-decoration for whoever lets KWin draw the title bar | GTK 3 header bars get them with "Use Shelf's colors in other apps" on (apps-menus-e2e.py `gtk`), at the left and 23 px apart; off, they keep one cross at the right. GTK 4 and libadwaita: written, not tried, neither is installed. Electron apps with a title bar of their own keep it |
 
 ## 5.1 Menu bar
 
@@ -102,8 +102,8 @@ Everything nested runs in a private KWin; "not tried live" means exactly that.
 | Apple menu | done | light-menu_apple.png †, menus.test.mjs † | |
 | App menu: About, Settings, Services, Hide, Hide Others, Show All, Quit | done | menu-keys.py †, tst_appinfo † | Services: other apps can't add their own |
 | Exported menus (DBusMenu; Shelf, Qt, GTK 3) | done | tst_appmenu †, tst_finder `menuExport` † | GTK 3: see the note under this table |
-| Finder's menus while the desktop is in front | partial | dark-menu_app.png † | only File, Edit and Go; macOS also has View, Window and Help. Small (Menus.js, gg-controls has the file) |
-| Fallback menus, best effort | done | fallback-menus.sh †, 16 of 16 items | **Flatpak Electron apps (his VS Code, Slack) get the plain set**: shell/backend/menukind.cpp looks for app.asar outside the sandbox. From the code, not tried. Small |
+| Finder's menus while the desktop is in front | done | apps-menus-e2e.py `desktop`, menus.test.mjs † | no Clean Up By and Show View Options: the desktop has neither |
+| Fallback menus, best effort | done | fallback-menus.sh †, 16 of 16 items; Flatpak Electron apps with stand-ins in a sandbox: apps-menus-e2e.py `electron`, tst_appmenu `menuKindOfFlatpaks` | not tried with his own VS Code and Slack |
 | Help searches all menu items | done | MenuPanel.qml; menus.test.mjs † | exported menus only |
 | Clock and its options | done | clock-format.test.mjs †, tst_minuteclock † | |
 | Order on the right | done | BarOrder.js | [K4] |
@@ -115,7 +115,7 @@ Everything nested runs in a private KWin; "not tried live" means exactly that.
 | Ctrl+F2 and Ctrl+F3 | done | menu-keys.py †, a11y-audit.py † | |
 
 GTK 3, tried for this audit with a small test program: its menus appear in the menu bar, and with a normal title bar it gets Shelf's traffic
-lights. With a header bar of its own it has one cross on the right.
+lights. With a header bar of its own it has one cross on the right, unless Shelf's colors in other apps are on.
 
 ## 5.2 Dock
 
@@ -184,7 +184,8 @@ lights. With a header bar of its own it has one cross on the right.
 |---|---|---|---|
 | Opens from the Dock and by pinching, search focused | done | captures †; shellgestures.cpp | F4 is left to apps on purpose; the Launchpad key works |
 | Categories, recents row, search | done | light-apps.png † beside 27-Golden-Gate-Apps.png | |
-| View switches (name or category, icons or list) | missing | the "…" in the pill is only drawn, a click does nothing (SearchPill.qml) | what Apple's "…" opens isn't in the pack [K7]. Small to medium |
+| View switches (name or category, icons or list) | done | the "…" has Grid and List: apps-menus-e2e.py `appsview` | Apple's text names Grid, List and iPhone apps, which Shelf has none of; the list's look is an estimate [K7] |
+| Programs that came along with Shelf stay out | done | Konsole, Kvantum Manager, Qt's tools: AppsModel::cameWithShelf, tst_apps `programsThatCameWithShelf` | reads pacman's log; without it they show |
 | Right-click: Open, Keep in Dock, Show in Finder | done | AppsView.qml | |
 | Move to Trash (uninstall) | partial | tst_appremover †; Flatpaks go | system packages: see App Store, 6.7 |
 
@@ -355,7 +356,7 @@ lights. With a header bar of its own it has one cross on the right.
 | Emacs keys | owner | typing-e2e.py † sends keyd's chord | needs `shelf-keyd-appd`, 5.10 [K10] |
 | Double and triple click | done | typing-e2e.py † | |
 | Rectangular selection in Terminal with Opt | partial | konsolepart has it with Ctrl+Alt | not tried with keyd's Opt. Small |
-| Accent popover, Emoji & Symbols | done | typing-e2e.py †, emoji-e2e.py † | look is an estimate |
+| Accent popover, Emoji & Symbols | done | typing-e2e.py †, emoji-e2e.py †; in every app's Edit menu: apps-menus-e2e.py `emoji` | look is an estimate |
 | The same in other apps | partial | Emoji: GTK and Qt †. Accents: a prototype, not shipped ([input-method.md](input-method.md)) | large |
 | Smart quotes, dashes, capitals, spelling | done | typing-e2e.py †, [typing.md](typing.md) | |
 | **Controls**: no hover, pressed, default button, pop-up over its item, switches, focus ring, inactive windows, tooltips | done | tools/dev/controls-e2e.py: `RESULT ok` | "Keyboard navigation" off still lets Tab reach everything (KeyboardPane.qml) |
@@ -444,20 +445,15 @@ Where the spec disagrees with itself or with Apple's pictures. Nothing was chang
 Counted on 27 December, with the round of that night merged except what gg-desk still builds.
 
 1. Notices: disk almost full, low battery, "Background Items Added" (shell/backend, session/xdg/kded6rc). Small to medium.
-2. Konsole, Kvantum Manager and the like out of the Apps view and Spotlight (shell/backend/apps.cpp). Small.
-3. Real menus for VS Code and Slack from Flathub (shell/backend/menukind.cpp). Small.
-4. View, Window and Help while the desktop is in front (shell/menubar/Menus.js, after gg-controls). Small.
-5. Dark Dock closer to Apple's: 6 levels too dark (design/tokens.json, kwin/effects/glass). Small.
-6. App Store and uninstalling for Arch packages (apps/appstore/src/packagekitbackend.cpp, shell/backend/appremover.cpp). Large; PackageKit is his decision.
-7. Settings that are greyed out: input sources, VPN, highlight colour, folder colour, Ctrl-scroll zoom. Small each, VPN medium.
-8. Jarvis: "+" and mic in its app, then rich cards, then windows, weather, reminders as tools. Medium to large.
-9. Buttons of GTK header bars on the left (tools/shelf-app-theme). Small.
-10. The "…" in the Apps view (shell/apps/AppsView.qml, SearchPill.qml). Small to medium.
-11. Insert pages in Preview (apps/preview/src/pagelist.*). Medium.
-12. Mission Control's late frames at 240 Hz (kwin/effects/missioncontrol). Medium.
-13. Proof: ΔE sampler, pass or fail per surface, approved pictures, sound timing, the slider's ends (tools/dev). Medium.
-14. Accents in other people's apps (tools/input-method). Large.
-15. Memory: last, by his wish.
+2. Dark Dock closer to Apple's: 6 levels too dark (design/tokens.json, kwin/effects/glass). Small.
+3. App Store and uninstalling for Arch packages (apps/appstore/src/packagekitbackend.cpp, shell/backend/appremover.cpp). Large; PackageKit is his decision.
+4. Settings that are greyed out: input sources, VPN, highlight colour, folder colour, Ctrl-scroll zoom. Small each, VPN medium.
+5. Jarvis: "+" and mic in its app, then rich cards, then windows, weather, reminders as tools. Medium to large.
+6. Insert pages in Preview (apps/preview/src/pagelist.*). Medium.
+7. Mission Control's late frames at 240 Hz (kwin/effects/missioncontrol). Medium.
+8. Proof: ΔE sampler, pass or fail per surface, approved pictures, sound timing, the slider's ends (tools/dev). Medium.
+9. Accents in other people's apps (tools/input-method). Large.
+10. Memory: last, by his wish.
 
 ## Needs the owner
 

@@ -14,6 +14,7 @@
 #   shelf-glass's org.shelf.DevInput (SHELF_DEV_INPUT=1: touchpad gesture injection, tools/dev/gesture.py) and logs
 #   KWin script print() to kwin-<scenario>.log (tools/dev/kwin-js.sh).
 # SHOT_PREFIX=<dir>: run this installed prefix instead of installing <build-dir> (an older build to compare with).
+# Exit code 1: one of our own programs crashed (test-bus.sh, crashes.py). Core files are off, SHELF_CORES=1 turns them on.
 # Needs placeholders (tools/placeholders.py) or an asset pack. Touches nothing outside <out-dir>.
 set -u
 [ -e /dev/dri/renderD128 ] || modprobe vgem 2>/dev/null || true
@@ -76,6 +77,7 @@ export KWIN_EFFECTS_FORCE_ANIMATIONS=1
 # installed data (colour schemes, the terminal block font, ...) must be findable like on a real install
 export XDG_DATA_DIRS="$OUT/data:$OUT/prefix/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 
+crashed=0
 for sc in "${SCEN[@]}"; do
   args=(); name=${sc//[^A-Za-z0-9_-]/_}; s=$sc
   scheme=""
@@ -195,7 +197,9 @@ for sc in "${SCEN[@]}"; do
     [ -n "${PCP:-}" ] && { kill -- -$PCP 2>/dev/null; sleep 0.3; kill -9 -- -$PCP 2>/dev/null; }
     [ -n "${KTP:-}" ] && kill $KTP 2>/dev/null; [ -n "${STP:-}" ] && kill $STP 2>/dev/null; kill $SP 2>/dev/null; sleep 0.3; kill $KP
   ' "$OUT" "$SRC" "$BUILD" "$name" "$W" "$H" "$(case $s in app|switcher|kate-mc|kate-expose|kate-mc-spaces) echo 1;; *) echo 0;; esac)" "$notify" "$kate" "$runapp" "${args[@]}" "${EXTRA[@]}"
+  [ $? = 99 ] && crashed=1   # test-bus.sh has named the program
   echo "$name: $(tr '\n' ' ' < "$OUT/cap-$name.txt")"
   grep -E "qrc:|Error|error|TypeError|ReferenceError|not a type|Cannot" "$OUT/shell-$name.log" | sort -u | head -12
   [ -f "$OUT/settings-$name.log" ] && grep -E "qrc:|Error|error|TypeError|ReferenceError|not a type|Cannot|warning" "$OUT/settings-$name.log" | sort -u | head -12
 done
+exit $crashed

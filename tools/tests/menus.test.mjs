@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const read = (f) => readFileSync(new URL("../../shell/" + f, import.meta.url), "utf8");
-const M = new Function(read("menubar/Menus.js").replace(".pragma library", "") + "; return { usersMenu, services, appMenu, own, items, titlesFor, musicDock, withAlternates }")();
+const M = new Function(read("menubar/Menus.js").replace(".pragma library", "") + "; return { usersMenu, services, appMenu, own, items, titlesFor, musicDock, withAlternates, withEditItems }")();
 
 // Switch User only where a second person can log in (UserSwitch.available)
 const apple = (switching) => M.items("apple", "Finder", "Tanner", null, "", null, switching).map((i) => i.action);
@@ -60,6 +60,25 @@ for (const [app, menus] of Object.entries(M.own)) {
     }
     assert.ok(!M.appMenu(app).some((i) => i.text === "Settings\u2026"), app);
 }
+// the desktop in front: all of Finder's menus, and View and Window say how things are
+assert.deepEqual(M.titlesFor("Finder", ""), ["File", "Edit", "View", "Go", "Window", "Help"]);
+const desk = (menu, state) => M.items(menu, "Finder", "", null, "", null, false, null, false, state);
+const sorts = [["none", "None"], ["name", "Name"]];
+const view = desk("View", { sortBy: "name", sorts, windows: [] });
+assert.deepEqual(view[0].children.map((i) => [i.text, i.checked, i.action]), [["None", false, "desk:sort:none"], ["Name", true, "desk:sort:name"]]);
+assert.ok(!view[0].disabled && view[1].disabled && !desk("View", { sortBy: "none", sorts })[1].disabled);   // sorted: nothing to clean up
+assert.ok(desk("View", undefined).every((i) => i.disabled));                                                    // no icons on the desktop
+const wins = desk("Window", { windows: [{ uuid: "a", title: "Documents" }, { uuid: "b", title: "", closed: true }] });
+assert.deepEqual(wins.filter((i) => !i.separator && !i.disabled).map((i) => [i.text, i.action]), [["Bring All to Front", "activate-app:org.shelf.finder"], ["Documents", "activate-window:a"]]);
+assert.ok(desk("Window", undefined).every((i) => i.separator || i.disabled));
+for (const i of [...view, ...view[0].children, ...wins, ...desk("Help")]) if (i.action) assert.ok(popup.includes(`"${i.action}"`) || popup.includes(`startsWith("${i.action.split(":")[0]}:")`), i.action);
+// Emoji & Symbols ends every Edit menu, once
+const emojis = (items) => items.filter((i) => i.action === "emoji" || /Emoji/.test(i.text)).length;
+for (const kind of ["", "firefox", "chromium", "electron"]) assert.equal(emojis(M.items("Edit", "Kate", "", null, kind)), 1, kind);
+for (const name of ["Activity Monitor", "App Store", "System Settings", "Jarvis"]) assert.equal(emojis(M.items("Edit", name, "")), 1, name);
+assert.equal(emojis(M.withEditItems([{ text: "&Copy", dbus: true }])), 1);
+assert.equal(emojis(M.withEditItems([{ text: "Emoji && Symbols", dbus: true }])), 1);
+assert.ok(popup.includes('"emoji") EmojiPicker.Show()'));
 // Music: YouTube Music in Zen, known by its app id and not by its name
 assert.deepEqual(M.titlesFor("Music", "music"), ["File", "Edit", "Song", "View", "Controls", "Account", "Window", "Help"]);
 assert.deepEqual(M.titlesFor("Music", ""), ["File", "Edit", "View", "Window", "Help"]);

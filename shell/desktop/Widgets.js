@@ -37,9 +37,9 @@ function contextItems(uid, size, sizes, place, editName, at) {
 }
 
 // Finder's desktop (wallpaper) menu. sortBy = how ~/Desktop is sorted, "" when its items aren't shown.
+var sorts = [["none", "None"], ["name", "Name"], ["kind", "Kind"], ["added", "Date Added"], ["modified", "Date Modified"], ["created", "Date Created"]]
 function desktopItems(sortBy) {
     var off = !sortBy
-    var sorts = [["none", "None"], ["name", "Name"], ["kind", "Kind"], ["added", "Date Added"], ["modified", "Date Modified"], ["created", "Date Created"]]
     return [
         { text: "New Folder", action: "desk:newfolder", disabled: off },
         { text: "Paste Item", action: "desk:paste", disabled: off },

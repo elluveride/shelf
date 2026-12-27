@@ -18,6 +18,8 @@ private Q_SLOTS:
         QCOMPARE(AppMenu::cleanLabel(QStringLiteral("snake__case")), QStringLiteral("snake_case"));
         QCOMPARE(AppMenu::cleanLabel(QStringLiteral("&Edit")), QStringLiteral("Edit"));
         QCOMPARE(AppMenu::cleanLabel(QStringLiteral("Tom && Jerry")), QStringLiteral("Tom & Jerry"));
+        QCOMPARE(AppMenu::cleanLabel(QStringLiteral("Emoji _& Symbols")), QStringLiteral("Emoji & Symbols"));   // as Qt sends "&&"
+        QCOMPARE(AppMenu::cleanLabel(QStringLiteral("Cut & Paste")), QStringLiteral("Cut & Paste"));
     }
 
     void shortcuts()
@@ -80,6 +82,36 @@ private Q_SLOTS:
                  QStringLiteral("electron"));
         QCOMPARE(kind("org.kde.konsole", QByteArray("/usr/bin/konsole\0", 17)), QString());
         QCOMPARE(kind("zenity", ""), QString());
+    }
+
+    // Slack (app.asar) and VS Code (unpacked) as Flatpaks: "/app/..." is not a path of ours
+    void menuKindOfFlatpaks()
+    {
+        QTemporaryDir t;
+        const auto put = [&t](const QString &path, const QByteArray &data = {}) {
+            const QString p = t.filePath(path);
+            QVERIFY(QDir().mkpath(QFileInfo(p).path()));
+            QFile f(p);
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.write(data) == data.size());
+        };
+        put(QStringLiteral("proc/11/root/.flatpak-info"));
+        put(QStringLiteral("proc/11/root/app/extra/resources/app.asar"));
+        put(QStringLiteral("proc/12/cgroup"), "0::/user.slice/app.slice/app-flatpak-com.visualstudio.code-1234.scope\n");   // its root is closed to us
+        put(QStringLiteral("sys/app/com.visualstudio.code/current/active/files/extra/vscode/resources/app/package.json"));
+        put(QStringLiteral("proc/13/cgroup"), "0::/user.slice/app.slice/app-flatpak-org.gnome.Maps-9.scope\n");
+        put(QStringLiteral("proc/14/cgroup"), "0::/user.slice/app.slice/app-shelf-code-1.scope\n");
+        const auto kind = [&t](int pid, const QByteArray &exe) {
+            return MenuKind::classify(QStringLiteral("some.app"), exe + '\0' + "--x", MenuKind::rootsOf(pid, t.filePath(QStringLiteral("proc")), {t.filePath(QStringLiteral("none")), t.filePath(QStringLiteral("sys"))}));
+        };
+        QCOMPARE(kind(11, "/app/extra/slack"), QStringLiteral("electron"));
+        QCOMPARE(kind(12, "/app/extra/vscode/code"), QStringLiteral("electron"));
+        QCOMPARE(kind(13, "/app/bin/gnome-maps"), QString());
+        QVERIFY(MenuKind::rootsOf(14, t.filePath(QStringLiteral("proc"))).isEmpty());
+        // unpacked and outside a sandbox, through a link as /usr/bin/code is one
+        put(QStringLiteral("opt/code/code"));
+        put(QStringLiteral("opt/code/resources/app/package.json"));
+        QVERIFY(QFile::link(t.filePath(QStringLiteral("opt/code/code")), t.filePath(QStringLiteral("code"))));
+        QCOMPARE(kind(14, t.filePath(QStringLiteral("code")).toUtf8()), QStringLiteral("electron"));
     }
 
     // every fallback menu set: the titles resolve to items and every "key:" chord can be sent

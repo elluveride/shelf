@@ -172,7 +172,7 @@ class UiTreePlugin : public QGenericPlugin
 public:
     QObject *create(const QString &, const QString &) override
     {
-        auto *tree = new UiTree(qApp);
+        auto *tree = new UiTree;   // no parent: Qt deletes a generic plugin's object itself, a second time crashed every app on its way out
         QTimer::singleShot(0, tree, [tree] {
             auto bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, u"uitree"_s);
             QString n = QFileInfo(QCoreApplication::applicationFilePath()).fileName();

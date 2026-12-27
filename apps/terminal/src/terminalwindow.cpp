@@ -9,6 +9,9 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
 #include <QDir>
 #include <QHBoxLayout>
 #include <QMenu>
@@ -93,6 +96,12 @@ void TerminalWindow::buildMenus()
     edit->addSeparator();
     edit->addAction(addShortcut(tr("Clear to Start"), {QKS(Qt::META | Qt::Key_K), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_K)}, [this] { if (auto *v = current()) v->clear(); }));
     edit->addAction(addShortcut(tr("Find\u2026"), {QKS(Qt::META | Qt::Key_F), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_F)}, [this] { if (auto *v = current()) v->toggleShowSearchBar(); }));
+
+    edit->addSeparator();
+    edit->addAction(addShortcut(tr("Emoji && Symbols"), {QKS(Qt::META | Qt::CTRL | Qt::Key_Space)}, [] {   // the shell's; its global shortcut comes first
+        QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(QStringLiteral("org.shelf.Shell"), QStringLiteral("/Emoji"),
+                                                                              QStringLiteral("org.shelf.Emoji"), QStringLiteral("Show")));
+    }));
 
     QMenu *view = m_menuBar->addMenu(tr("View"));
     m_profileMenu = view->addMenu(tr("Profile"));

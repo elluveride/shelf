@@ -11,6 +11,9 @@ Item {
     signal menuRequested(real x, real y)
     width: Tokens.appsColumnPitch
     height: Tokens.appsRowPitch
+    Accessible.role: Accessible.ListItem
+    Accessible.name: app ? app.name : ""
+    Accessible.onPressAction: c.activated()
     readonly property real artInset: (Tokens.appsIcon - Tokens.appsIconArt) / 2
     AppIcon {
         id: icon
