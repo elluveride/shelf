@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs inside tools/dev/music-real.sh with MUSIC_SCRIPT=music-strip.py MUSIC_BRIDGE=<free port>: nothing but the capsule may stand in
-the strip where the player is. Every state of the page at widths from 720 to 1400, one bar and one scroll layout a run
-(MUSIC_BAR=old|new, MUSIC_SCROLL=window|box), light or dark. What it finds is named with its place; every state is also captured,
+the strip where the player is, and nothing in it may lie on something else. Every state of the page at widths from 720 to 1400, one bar and one scroll layout a run
+(MUSIC_BAR=old|new, MUSIC_SCROLL=window|box), light or dark. MUSIC_PLAIN=1: without Better Lyrics, as after a first start whose download failed. What it finds is named with its place; every state is also captured,
 because an eye sees what no rule thought of. Adverts that come by: their picture, words and skip button have to be in reach."""
 import json
 import os
@@ -17,7 +17,8 @@ src = open(f"{HERE}/music-real.py", encoding="utf-8").read()
 exec(compile(src[:src.index("\ntime.sleep(6)\n")], "music-real.py", "exec"))   # its helpers only
 from music_probe import Bridge  # noqa: E402
 
-VARIANT = f"{MODE}-{os.environ.get('MUSIC_BAR') or 'any'}-{os.environ.get('MUSIC_SCROLL') or 'any'}"
+PLAIN = os.environ.get("MUSIC_PLAIN") == "1"
+VARIANT = f"{MODE}-{os.environ.get('MUSIC_BAR') or 'any'}-{os.environ.get('MUSIC_SCROLL') or 'any'}{'-plain' if PLAIN else ''}"
 WIDTHS = [int(w) for w in os.environ.get("MUSIC_WIDTHS", "720 860 936 1000 1099 1100 1123 1400").split()]
 
 # Everything that paints something in the strip and isn't in the capsule. What scrolls through below it may: the page, the lists and
@@ -27,11 +28,13 @@ const bar = document.querySelector('ytmusic-app-layout > [slot="player-bar"]'), 
 const out = [], top = c.top - 1, wide = W >= 1100 && document.documentElement.hasAttribute('shelf-pane');
 if (Math.round(c.width) != Math.min(700, Math.round(c.width)) || c.left < 0 || c.right > W || c.bottom > H) out.push('the capsule itself ' + [c.left, c.top, c.right, c.bottom].map(Math.round));
 const scrolls = ['ytmusic-app-layout > #content', '#guide-wrapper', '#mini-guide', '#mini-guide-background', 'ytmusic-nav-bar .right-content', '#tab-renderer', '#side-panel ytmusic-player-queue',
-  '#side-panel ytmusic-tab-renderer', '#blyrics-wrapper'].join();
+  '#side-panel ytmusic-tab-renderer', '#blyrics-wrapper'].join(), own = document.querySelector('ytmusic-player-page');
 const clear = v => !v || v == 'transparent' || /, 0\\)$|\\/ 0\\)$/.test(v);
 const paints = (e, s) => !clear(s.backgroundColor) || s.backgroundImage != 'none' || (parseFloat(s.borderTopWidth) && !clear(s.borderTopColor)) || s.boxShadow != 'none' || s.backdropFilter != 'none';
 for (const e of document.querySelectorAll('ytmusic-app *, body > *')) {
   if (e == bar || bar.contains(e) || e.contains(bar) || e.closest(scrolls)) continue;
+  // YouTube's own full player (without Better Lyrics) scrolls as a whole in small windows
+  if (own.contains(e) && e != own && own.scrollHeight > own.clientHeight + 40 && !document.querySelector('#blyrics-custom-style')) continue;
   const r = e.getBoundingClientRect();
   if (r.width < 1 || r.height < 1 || r.bottom <= top || r.top >= H || r.right <= 0 || r.left >= W) continue;
   if (!e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
@@ -43,6 +46,16 @@ for (const e of document.querySelectorAll('ytmusic-app *, body > *')) {
   if (e.closest('.blyrics-dock') && wide && r.left >= c.right + 8 && r.right <= W - 8 && r.bottom <= H - 8) continue;
   out.push(e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + '.' + String(e.getAttribute('class') || '').replace(/style-scope|ytmusic-[a-z-]+/g, '').trim().split(/\\s+/).slice(0, 2).join('.')
     + ' ' + [r.left, r.top, r.right, r.bottom].map(Math.round));
+}
+// and inside it: the times and the time line stand clear of every button that can be pressed
+for (const t of bar.querySelectorAll('.shelf-elapsed, .shelf-remaining, .ytMusicMiniPlayerProgressBarWrapper, #progress-bar')) {
+  const a = t.getBoundingClientRect();
+  if (!t.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || a.width < 1) continue;
+  for (const b of bar.querySelectorAll('button')) {
+    const g = (b.querySelector('svg, yt-icon') || b).getBoundingClientRect();
+    if (!t.contains(b) && g.width > 1 && b.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && g.left < a.right - 1 && g.right > a.left + 1 && g.top < a.bottom - 1 && g.bottom > a.top + 1)
+      out.push('in the capsule: ' + (t.className || t.id) + ' ' + [a.left, a.top, a.right, a.bottom].map(Math.round) + ' runs into ' + (b.getAttribute('aria-label') || b.className) + ' ' + [g.left, g.top, g.right, g.bottom].map(Math.round));
+  }
 }
 return out.slice(0, 12)"""
 
@@ -56,6 +69,8 @@ for (const e of p.querySelectorAll('.ytp-skip-ad-button, .ytp-ad-skip-button-mod
   const at = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
   (at && (e.contains(at) || at.contains(e)) ? seen : hidden).push(name + ' ' + [b.x, b.y, b.width, b.height].map(Math.round));
 }
+// the countdown stays below the skip button that takes its place
+if (seen.some(x => /skip/.test(x))) for (let i = hidden.length; i--;) if (/preview/.test(hidden[i])) hidden.splice(i, 1);
 return { picture: [r.x, r.y, r.width, r.height].map(Math.round), seen, hidden }"""
 adverts = {}
 
@@ -132,6 +147,13 @@ def there():
 
 
 ui.check("page.js is at work", wait(there, 90))
+if PLAIN:
+    page.ask("const { AddonManager } = ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs'); await (await AddonManager.getAddonByID('betterlyrics@boidu.dev'))?.disable()", where="")
+    page.ask("content.location.reload()")
+    time.sleep(5)
+    ui.check("the page is back", wait(there, 60))
+has = wait(lambda: page.ask("return !!document.querySelector('#blyrics-custom-style')"), 3 if PLAIN else 25)
+ui.check("Better Lyrics is " + ("off" if PLAIN else "at work"), bool(has) is not PLAIN)
 bridge = Bridge(os.environ["MUSIC_BRIDGE"])
 time.sleep(3)
 kind = page.ask("return [!!document.querySelector('ytmusic-app-layout > ytmusic-miniplayer') ? 'new' : 'old', document.querySelector('ytmusic-app-layout').hasAttribute('is-contained-content-layout-enabled') ? 'box' : 'window']")
@@ -154,7 +176,7 @@ for w in WIDTHS:
         if page.ask(ADVERT):
             advert(what)
             no_advert()
-        if what in ("lyrics", "full-lyrics"):
+        if what in ("lyrics", "full-lyrics") and not PLAIN:
             wait(lambda: page.ask("return !!document.querySelector('.blyrics-dock')"), 8)
             time.sleep(0.5)
         for pointer in ("away", "on it"):       # some things come with the pointer

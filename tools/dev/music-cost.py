@@ -76,7 +76,7 @@ def others():
 
 
 FRAMES = """const w = Services.wm.getMostRecentWindow("navigator:browser"), u = w.windowUtils, all = [], end = Date.now() + %d;
-while (Date.now() < end) { const h = u.startFrameTimeRecording(); await new Promise(r => w.setTimeout(r, 4000)); all.push(...(u.stopFrameTimeRecording(h) || [])); }
+while (Date.now() < end) { const h = u.startFrameTimeRecording(); await new Promise(r => w.setTimeout(r, 1000)); all.push(...(u.stopFrameTimeRecording(h) || [])); }
 const f = all.sort((a, b) => a - b); return f.length ? [f.length, f[f.length >> 1], f[Math.floor(f.length * .95)], f[Math.floor(f.length * .99)], f[f.length - 1]] : [0]"""
 
 

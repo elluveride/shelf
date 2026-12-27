@@ -276,6 +276,18 @@
 
   /* ---------- commands from the menus ---------- */
 
+  /* Zen keeps the last picture of a covered window, and with it goes on moving what moves for ever (the drifting colours, a
+   * theme's background). api.js says "rest" before it stops the page's drawing and "wake" after it. */
+  let resting = [];
+  function rest() {
+    const all = document.getAnimations().filter(a => a.playState === "running" && a.effect?.getComputedTiming().iterations === Infinity);
+    all.forEach(a => a.pause());
+    resting.push(...all);
+  }
+  function wake() {
+    resting.splice(0).forEach(a => a.playState === "paused" && a.play());
+  }
+
   const COMMANDS = {
     shuffle: () => press(parts.shuffle()),
     repeat: () => press(parts.repeat()),
@@ -287,6 +299,8 @@
     "volume-up": () => changeVolume(10),
     "volume-down": () => changeVolume(-10),
     "full-player": fullPlayer,
+    rest,
+    wake,
   };
   for (const place of ["home", "new", "radio", "recently-added", "artists", "albums", "songs", "playlists"]) {
     COMMANDS[`go:${place}`] = () => open(place);

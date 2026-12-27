@@ -281,13 +281,19 @@ def covered():
     def asleep():
         return page.ask("return document.visibilityState") == "hidden"
 
+    def endless():
+        return page.ask("return document.getAnimations().filter(a => a.playState == 'running' && a.effect.getComputedTiming().iterations == Infinity).length")
+
     try:
+        moving = endless()
         ui.check("another window is over it", wait(lambda: "yes" in ui.kwin_js(over + "print('yes')"), 10))
         ui.kwin_js(place % 0)
         ui.check("covered: the page sleeps", wait(asleep), music())
         ui.check("... and the music goes on", goes_on(), prop("PlaybackStatus"))
+        ui.check("... nothing moves for ever on the picture that is kept", endless() == 0, endless())
         ui.kwin_js(place % (music()["at"][0] + 40))
         ui.check("a strip of it shows: awake", wait(lambda: not asleep(), 3), music())
+        ui.check("... and what moved moves again", wait(lambda: endless() >= min(moving, 1), 3), (moving, endless()))
         ui.kwin_js(place % 0)
         ui.check("covered again: asleep", wait(asleep), music())
         dock_click()
@@ -352,7 +358,8 @@ def mini():
     ui.key(SPACE, 1.2)
     ui.check("Space, as it has the keyboard", playing(), prop("PlaybackStatus"))
     was = position()
-    ui.click(x + t["width"] / 2, y + t["padding"] + t["art"] + t["progressTop"] + 9, 1.5)
+    # the side of the line it isn't on (the test's song: 3:33)
+    ui.click(x + t["width"] * (0.75 if was < 106 else 0.25), y + t["padding"] + t["art"] + t["progressTop"] + 9, 1.5)
     ui.check("a click on the time line seeks", abs(position() - was) > 10, (was, position()))
     ui.move(x + 40, y + 60)
     time.sleep(0.5)

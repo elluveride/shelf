@@ -37,6 +37,8 @@ Zen updates Better Lyrics. If you remove it, it stays removed; delete `shelf-mus
   A long address is shown by its end, because the end says whose it is. Only YouTube Music itself may hide the bar in full screen.
 - Downloads ask where to save.
 
+- Covered whole by another window, minimized or closed, the page rests: no drawing, only the sound (figures below).
+
 ## How it works
 
 | Where | What |
@@ -59,6 +61,30 @@ is `org.shelf.music` and names the long id as its `StartupWMClass`.
 glass effect (`CloseWindows`), and KWin minimizes the window at once and leaves it out of the switcher. That mark is KWin's
 `skipSwitcher`, so a shell that starts anew still knows it. If the shell doesn't answer, the window is minimized with a tile: it can
 always be reached.
+
+**Resting.** On Wayland nobody tells Zen that another window covers it, and it drew on at full rate. The shell knows
+(`WindowTracker::isCovered`: one window used later lies over all of it, on the same Spaces) and says `covered` after a second and
+`seen` at once; the companion then switches the page's drawing off as Zen does for a minimized window. Several windows that cover
+it only together don't count. What moves for ever on the page is paused first: Zen keeps the last picture, and would go on moving it.
+
+**What it costs.** Dec 27 2026, `tools/dev/music-cost.py`, a song with a film, nested session 1440 x 900, dark; percent of one core
+for all of Zen, each state measured twice while other work ran on the PC. "Before": the page didn't rest when covered, a small
+hidden box of Zen's scrolled itself into sight at every frame, and `page.js` answered its own changes. The PC's load was 21 to 31
+in that run, 6 to 11 in the second and 15 to 24 in the third, so not all of the difference is ours.
+
+| | before, 60 Hz | 60 Hz | 240 Hz |
+|---|---|---|---|
+| Full player, lyrics, colours drifting | 135 to 144 | 78 to 84 | 128 to 159 |
+| the same, colours still | 126 to 144 | 75 to 78 | 136 to 159 |
+| Lyrics pane | 132 to 141 | 88 to 94 | 124 to 181 |
+| A page, no lyrics | 89 to 131 | 17 to 25 | 27 to 64 |
+| Full player, covered | 122 to 123 | 8 to 10 | 10 to 11 |
+| Full player, minimized, closed or with the MiniPlayer | 25 to 29 | 10 to 14 | 13 to 17 |
+| A page, closed | 20 to 27 | 8 to 22 | 19 to 22 |
+| Closed and paused | 2 | | 3 |
+
+Frames at 60 Hz: median 16.7 ms, 95 % within 20 ms. At 240 Hz the nested session misses frames (each has 4.2 ms): median 5.4 to 8.6,
+95 % within 12 to 21, no better without the drifting colours. Not measured on the real display.
 
 **The line to the shell.** The companion listens on `shelf-music.sock` in the user's runtime folder (mode 600), and `MusicLink`
 (`shell/backend/musiclink.h`) connects while Music runs. `companion/page.js` reports what YouTube Music's page shows (shuffle,
@@ -98,6 +124,8 @@ Closing, menus, shortcuts, MiniPlayer, banner, crash and quitting: `MUSIC_SCRIPT
 `MUSIC_LOCK=1` the media keys on a locked screen. The whole app with a real song, steered from the shell: `tools/dev/music-real.sh`.
 It waits for the adverts, asks the page through `tools/dev/music-probe.js` (only in the test's copy) whether word-timed lyrics show,
 and needs about three minutes. Marionette won't do for lyrics: with it the lyrics servers don't answer.
+What it costs, state by state: `MUSIC_SCRIPT=music-cost.py`. What stands beside or on the player capsule:
+`MUSIC_SCRIPT=music-strip.py`.
 Whole-page themes from Better Lyrics' store: `MUSIC_SCRIPT=music-theme.py MUSIC_THEME=<style.rics> tools/dev/music-real.sh <out>`
 compares every page with the theme alone; without `MUSIC_THEME` and with `MUSIC_BEFORE=<an older userContent.css>` it compares Shelf's own
 look with that file, pixel by pixel. (Keep `<out>` short: with a long path the Flatpak's sockets don't fit and Zen doesn't start.)

@@ -154,6 +154,7 @@ const Music = {
   lyricsWindow: null,
   closingTimer: 0,
   asleep: false,
+  restTimer: 0,
 
   start() {
     Services.obs.addObserver(this, "browser-delayed-startup-finished");
@@ -337,9 +338,13 @@ const Music = {
 
   toPage(command) {
     if (PAGE_COMMANDS.has(command) && !this.away()) {
-      for (const send of Link.toPage) {
-        send(command);
-      }
+      this.tellPage(command);
+    }
+  },
+
+  tellPage(command) {
+    for (const send of Link.toPage) {
+      send(command);
     }
   },
 
@@ -560,9 +565,19 @@ const Music = {
       return;
     }
     this.asleep = on;
-    const b = this.main.gBrowser.selectedBrowser;
-    b.preserveLayers?.(on);
-    b.docShellIsActive = !on && this.main.windowState !== this.main.STATE_MINIMIZED;
+    clearTimeout(this.restTimer);
+    const draw = yes => {
+      const b = this.main.gBrowser.selectedBrowser;
+      b.preserveLayers?.(!yes);
+      b.docShellIsActive = yes && this.main.windowState !== this.main.STATE_MINIMIZED;
+    };
+    if (on) {
+      this.tellPage("rest");          // one more picture, on which nothing moves
+      this.restTimer = setTimeout(() => { this.asleep && !this.main.closed && draw(false); }, 300);
+    } else {
+      draw(true);
+      this.tellPage("wake");
+    }
   },
 
   lyrics() {

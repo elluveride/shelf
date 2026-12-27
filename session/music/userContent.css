@@ -551,6 +551,8 @@ ytmusic-app-layout:not([player-fullscreened]) .ytMusicMiniPlayerProgressBarWrapp
   right: 160px !important;
   transform: none !important;
 }
+/* with the subtitles' button beside them the time line and the time that is left end one place earlier */
+html:not([shelf-pane]) ytmusic-app-layout[player-page-open]:not([player-fullscreened]) > ytmusic-miniplayer:has(.ytMusicMiniPlayerRightSection > [client-ve-type="16500"]:not([hidden])) > :is(.shelf-remaining, .ytMusicMiniPlayerProgressBarWrapper) { right: 194px !important; }
 
 /* YouTube shows the cover or the film of a song once more, floating over the page: here the capsule is the player, and the film
  * plays in the full player and at the head of the pane. An advert keeps its picture and its controls. */
@@ -610,6 +612,13 @@ html[shelf-quiet] ytmusic-player-page { transition: none !important; }
 html[shelf-page]:not([shelf-pane]) ytmusic-app:has(> ytmusic-app-layout[player-page-open]) { --ytmusic-guide-width: 0px !important; }
 html[shelf-page]:not([shelf-pane]) ytmusic-app-layout[player-page-open] > :is([slot="guide"], [slot="mini-guide"], [slot="nav-bar"], #mini-guide-background, #nav-bar-background, #nav-bar-divider) { visibility: hidden !important; pointer-events: none !important; }
 html[shelf-page]:not([shelf-pane]) ytmusic-app-layout[player-page-open] > [slot="nav-bar"] * { visibility: hidden !important; pointer-events: none !important; }
+/* While Better Lyrics isn't there (its download failed at the first start, or he removed it) YouTube's own page ends above the
+ * player, with grey bands: it fills the window here too, and in small windows it scrolls on below the capsule. */
+html[shelf-page]:not([shelf-pane], :has(> head > #blyrics-custom-style)) ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-page[player-page-open] {
+  top: 0 !important; bottom: 0 !important; height: auto !important; padding: 52px 0 90px !important; box-sizing: border-box; background: var(--music-page) !important;
+}
+html[shelf-page]:not([shelf-pane], :has(> head > #blyrics-custom-style)) ytmusic-player-page tp-yt-paper-tab { text-transform: none !important; }
+@media (max-width: 935px) { html[shelf-page]:not([shelf-pane], :has(> head > #blyrics-custom-style)) ytmusic-player-page[player-page-open] #side-panel { margin-top: 16px !important; } }
 
 /* "Reduce motion" (System Settings > Accessibility): things are simply there */
 @media (prefers-reduced-motion: reduce) {
