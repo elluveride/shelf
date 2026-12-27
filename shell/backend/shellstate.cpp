@@ -83,6 +83,12 @@ static bool miniPlayerActive()
     return link->mini() && link->miniActive;
 }
 
+static bool musicInFront()
+{
+    const auto *t = WindowTracker::create(nullptr, nullptr);
+    return miniPlayerActive() || (!t->desktopFocused() && t->activeMenuKind() == u"music");
+}
+
 ShellState::ShellState(QObject *parent)
     : QObject(parent)
 {
@@ -216,11 +222,14 @@ void ShellState::registerShortcuts()
         // Close All and Minimize All (macOS: Option with Cmd+W and Cmd+M). Physical Opt+Cmd+W comes as Ctrl+Alt+W from keyd
         {"minimize-all", "Minimize all windows of the front app", QKeySequence(Qt::META | Qt::ALT | Qt::Key_M), [] {
              auto *t = WindowTracker::create(nullptr, nullptr);
+             if (musicInFront()) { Q_EMIT MusicLink::create(nullptr, nullptr)->miniRequested(); return; }   // its own Opt+Cmd+M
              if (!t->desktopFocused() && !t->activeAppId().isEmpty())
                  t->minimizeApp(t->activeAppId());
          }},
         {"close-all", "Close all windows of the front app", QKeySequence(Qt::META | Qt::ALT | Qt::Key_W), [] {
              auto *t = WindowTracker::create(nullptr, nullptr);
+             if (miniPlayerActive()) { Q_EMIT MusicLink::create(nullptr, nullptr)->showRequested(); return; }   // as Cmd+W there
+             if (musicInFront()) { MusicLink::create(nullptr, nullptr)->requestClose(); return; }   // it plays on
              if (!t->desktopFocused() && !t->activeAppId().isEmpty())
                  t->closeApp(t->activeAppId());
          }, {QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_W)}},
