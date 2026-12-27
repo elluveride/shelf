@@ -39,6 +39,7 @@ class HistoryStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(str(self.path), isolation_level=None, check_same_thread=False)
         self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("PRAGMA synchronous=NORMAL")   # saving a turn doesn't wait for the disk (ledger.py)
         self.db.executescript(SCHEMA)
         cols = {row[1] for row in self.db.execute("PRAGMA table_info(conversations)")}
         if "claude_session" not in cols:   # added with Claude account mode
