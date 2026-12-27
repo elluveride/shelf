@@ -233,11 +233,11 @@ def write_and_print():
         return
     time.sleep(0.8)
     chord(107, CTRL, settle=0.2)      # Ctrl+End, what keyd makes of Cmd+Down
-    ui.type_text("bring spikes and water.")
+    ui.type_text("bring spikes and water.")   # TextEdit makes the first letter a capital
     ui.key(ui.RETURN)
     chord(S, CTRL, settle=0)
-    until("saved", lambda: "bring spikes and water" in (pack / "Saturday Plan.txt").read_text(), 5, 1)
-    ui.check("only the line was added", (pack / "Saturday Plan.txt").read_text() == "Race Plan\n\nThe first mile goes out easy.\nThen settle in and count places.\nbring spikes and water.\n",
+    until("saved", lambda: "Bring spikes and water" in (pack / "Saturday Plan.txt").read_text(), 5, 1)
+    ui.check("only the line was added", (pack / "Saturday Plan.txt").read_text() == "Race Plan\n\nThe first mile goes out easy.\nThen settle in and count places.\nBring spikes and water.\n",
              repr((pack / "Saturday Plan.txt").read_text()))
     shot("3-written")
     chord(P, CTRL, settle=0)
@@ -257,7 +257,7 @@ def write_and_print():
     made = until("the PDF is there", lambda: next((p for d in (pack, docs, home, desk) for p in d.glob("*.pdf") if p.name != "Permission Slip.pdf"), None), 8, 2)
     if made:
         t = subprocess.run(["pdftotext", str(made), "-"], capture_output=True, text=True).stdout
-        ui.check("with the text", "bring spikes and water" in t, (made.name, t[:80]))
+        ui.check("with the text", "Bring spikes and water" in t, (made.name, t[:80]))
         ui.check("beside the text, with its name", made == pack / "Saturday Plan.pdf", made)
     time.sleep(0.8)
     ui.check("the print sheet has gone with it", a11y.find("shelf-textedit", "PDF*", None, 0) is None)
