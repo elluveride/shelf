@@ -17,6 +17,7 @@ cat > "$NETMOCK_TMP/check" <<E
 #!/bin/sh
 IFS= read -r p
 printf '%s\n' "\$p" >> "$SAVER_PAM/tried"
+date +%s.%N > "$SAVER_PAM/asked"
 sleep "\$(cat "$SAVER_PAM/slow")"
 [ "\$p" = "\$(cat "$SAVER_PAM/secret")" ]
 E

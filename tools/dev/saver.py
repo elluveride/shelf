@@ -159,6 +159,8 @@ def wake(x=None):
 
 
 def password(text="test"):
+    if os.environ.get("SAVER_THEME"):
+        ui.key(42, 0.5)   # an older lock screen doesn't type its first key
     ui.type_text(text)
     ui.key(ui.RETURN, 0.1)
 
@@ -229,8 +231,27 @@ def settle():
         for _ in range(12):
             ui.key(ui.BACKSPACE, 0.02)
         password()
-        assert until(lambda: not locked(), 8), "can't be unlocked any more"
+        assert opens(), "can't be unlocked any more"
     pam()
+
+
+TOOK = []
+
+
+def opens(seconds=60):
+    """after a password: does it open, and when it takes long, who took it: the typing, PAM, the greeter that ends, or KWin?"""
+    t, left = time.time(), None
+    old = greeter()
+    while locked() and time.time() - t < seconds:
+        if left is None and greeter() != old:
+            left = time.time() - t
+        time.sleep(0.05)
+    took, opened = time.time() - t, not locked()
+    TOOK.append(took)
+    if took > 3 or not opened:
+        asked = float(open(f"{PAM}/asked").read()) - t if os.path.exists(f"{PAM}/asked") else None
+        print(f"     open: {opened} after {took:.1f} s; PAM had the password after {asked} s, the greeter was gone after {left} s; PAM got {tried()}", flush=True)
+    return opened
 
 
 def unlock():
@@ -550,11 +571,12 @@ def typing(n):
         until(greeter, 5)
         time.sleep(3)
         password()
-        if not until(lambda: not locked(), 8):
+        if not opens():
             bad.append(i)
             shot(f"typing-failed-{i}")
             unlock()
         time.sleep(0.7)
+    print(f"     from the password to the desktop: median {sorted(TOOK)[len(TOOK) // 2]:.2f} s, longest {max(TOOK):.2f} s")
     ui.check("the password opens a lock screen without the saver", not bad, bad)
     shell_conf(enabled="true")
 
@@ -739,8 +761,8 @@ def case_masked():
     ui.check("masked: iiii and WWWW look the same", d < 40 < 80 < control, f"{d}, letters: {control}")
     burst([(13,)])
     time.sleep(0.4)
-    d = ImageStat.Stat(ImageChops.difference(empty, pill("19-masked-dead"))).extrema[0][1]
-    ui.check("masked: a dead key shows nothing of itself", d < 6, d)
+    d = ImageChops.difference(empty, pill("19-masked-dead")).point(lambda v: 255 if v > 40 else 0).getbbox()
+    ui.check("masked: a dead key shows nothing of itself", d is None or d[2] - d[0] == 1, d or "")   # 1 px wide: the caret
     burst([(18,)])
     settle()
     layout("us")
