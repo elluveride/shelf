@@ -14,6 +14,7 @@ trap 'rm -rf "$MUSIC_TEST"' EXIT
 cp -r "$here/../../session/music" "$MUSIC_TEST/files"
 sed -i 's|"browser.startup.homepage", "[^"]*"|"browser.startup.homepage", "'"${MUSIC_URL:-https://music.youtube.com/watch?v=dQw4w9WgXcQ}"'"|' "$MUSIC_TEST/files/user.js"
 cat "$here/music-probe.js" >> "$MUSIC_TEST/files/companion/api.js"   # music_probe.py asks the page through it
+python3 "$here/music-page-standin.py" "$MUSIC_TEST/files" || exit 1             # page.js runs also with a companion that doesn't know it
 [ -n "${MUSIC_THEME:-}" ] && cp "$MUSIC_THEME" "$MUSIC_TEST/files/lyrics-theme.css"
 mkdir "$MUSIC_TEST/bin"
 cat > "$MUSIC_TEST/bin/shelf-music" <<RUN
