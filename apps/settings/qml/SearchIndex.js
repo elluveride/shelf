@@ -253,6 +253,7 @@ var rows = [
     {"pane": "accessibility/display", "label": "Display", "section": "", "words": ""},
     {"pane": "accessibility/display", "label": "Increase contrast", "section": "Display", "words": "Reduce transparency and increase the contrast of separators, secondary text and borders."},
     {"pane": "accessibility/display", "label": "Reduce transparency", "section": "Display", "words": ""},
+    {"pane": "accessibility/display", "label": "Differentiate without color", "section": "Display", "words": "Gives each of Finder\u2019s tag colors a shape of its own."},
     {"pane": "accessibility/display", "label": "Pointer", "section": "", "words": ""},
     {"pane": "accessibility/display", "label": "Shake mouse pointer to locate", "section": "Pointer", "words": "Quickly move the mouse pointer back and forth to make it bigger."},
     {"pane": "accessibility/display", "label": "Pointer outline color", "section": "Pointer", "words": ""},

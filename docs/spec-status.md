@@ -11,10 +11,11 @@ Audit of every testable requirement in [IDEA2.0.md](IDEA2.0.md), in its order, o
 | **owner** | needs his hardware, account, decision or sudo |
 | **dropped** | given up by the spec itself, or put off by it until after 1.0 |
 
-145 rows done, 40 partial, 20 missing, 2 in progress, 24 owner, 6 dropped.
+151 rows done, 38 partial, 16 missing, 2 in progress, 24 owner, 6 dropped.
 
 † = run for this audit on 3ec5fcc: CTest (117 in the sandbox and finder-core), the tools tests (248), the token check, and the nested drivers so marked. Everything
 else in the evidence column was read (code, test, capture or older log), not run again. Numbers in brackets like [K3] point to "Contradictions".
+‡ = built and run in a second round the same day, on gg-typing.
 Everything nested runs in a private KWin; "not tried live" means exactly that.
 
 ## 0 and 10: milestone gates
@@ -249,11 +250,11 @@ lights. With a header bar of its own it has one cross on the right.
 | 10,000 files | partial | tst_finder `bigFolder` †: listed and sorted | frame rate in Column view never measured. Small |
 | Connect to Server | owner | ConnectServer.qml | a real server |
 | **6.2 System Settings**: layout, search, links | done | captures †, tools/tests/test_settings_index.py †, spotlight-actions.test.mjs † | |
-| Panes | partial | all of the list exist except Screen Saver (gg-saver); Settings' controls clicked one by one by click-round.sh | about 40 rows are greyed out with a reason. Worth building: input sources (KeyboardPane), VPN (NetworkPane), HDR and VRR (DisplaysPane), text highlight and folder colour (AppearancePane). Startup Disk and automatic login only show |
+| Panes | partial | all of the list exist except Screen Saver (gg-saver); Settings' controls clicked one by one by click-round.sh | about 40 rows are greyed out with a reason. Input sources, VPN, text highlight, folder colour and Ctrl-scroll zoom work since the second round (settings-round.py ‡, settings-vpn ‡). VPN only against a stand-in for NetworkManager; OpenVPN files need networkmanager-openvpn. Worth building: HDR and VRR (DisplaysPane). Startup Disk and automatic login only show |
 | Password sheet over polkit; users | done (stand-ins) | users-e2e.sh † | a real account (owner) |
 | **6.3 Quick Look** | done | tst_quicklook †, panel-quicklook-e2e.py †, quicklook-office-e2e.py † | charts and pictures in Office files, old .doc/.xls/.ppt [K12] |
 | **6.4 Preview**: zoom, rotate, crop, size, export, markup, signature, order and delete pages, forms | done | six CTest suites †, preview-e2e.py †, signature-e2e.py † | |
-| Insert pages from another file | missing | pagelist.h only reorders | medium |
+| Insert pages from another file | done | preview-insert.py ‡, preview-pdf-test, preview-pagemix-test, preview-pdfwindow-test ‡ | from Finder and by menu; not by dragging pages from one Preview window to another |
 | Printing | owner | print sheet † | a real printer |
 | **6.5 Open and Save panels** | done | tst_portal †, panel-quicklook-e2e.py † | |
 | **6.6 Terminal**: profiles, tabs, panes | done | terminal-profiles-splits †, terminal-e2e.py † | Cmd+D goes to KWin's Peek at Desktop until he moves that key; `shelf-firstrun` prints it |
@@ -289,7 +290,7 @@ lights. With a header bar of its own it has one cross on the right.
 | Rich cards (weather, calendar, files, switches) | missing | AnswerCard.qml shows text, notices and the sheet | medium to large |
 | "+" to attach a file or screenshot | missing | files only come from Finder or the thumbnail; the Siri still has "+" and a mic beside the field (Composer.qml has neither) | small to medium |
 | Jarvis app: history, search, pinned | done | jarvis-app-flow † | the still has a one-line summary under each title and a picture |
-| Ask Jarvis on text and pictures; Write with Jarvis | done (mock) | jarvis-picture-e2e.py †, tst_writesource † | in the menu bar and in Finder, not in the context menu of a text field. Small |
+| Ask Jarvis on text and pictures; Write with Jarvis | done (mock) | jarvis-picture-e2e.py †, tst_writesource †, textedit-e2e.py ‡ | the context menu has it in TextEdit and Preview's form fields, not in the one-line fields of the QML apps |
 | Tools, read tier | partial | agent/shelf_agent/tools.py | no open windows, calendar or weather |
 | Tools, reversible tier | partial | open, volume, brightness, Dark Mode, Wi-Fi, Bluetooth, screenshot, timer | no window arranging, notes or reminders. Medium |
 | Tools, consequential tier | partial | shell, write, move, delete, MCP, each with a sheet: test_tasks.py † | nothing that needs root: "run as the user" only, no polkit |
@@ -354,7 +355,7 @@ lights. With a header bar of its own it has one cross on the right.
 | **Typing**: tracking and optical sizes by point size | done | tokens `trackingPerMille` | |
 | Emacs keys | owner | typing-e2e.py † sends keyd's chord | needs `shelf-keyd-appd`, 5.10 [K10] |
 | Double and triple click | done | typing-e2e.py † | |
-| Rectangular selection in Terminal with Opt | partial | konsolepart has it with Ctrl+Alt | not tried with keyd's Opt. Small |
+| Rectangular selection in Terminal with Opt | done | terminal-profiles-splits ‡ | mouse events in the test, not keyd's Opt |
 | Accent popover, Emoji & Symbols | done | typing-e2e.py †, emoji-e2e.py † | look is an estimate |
 | The same in other apps | partial | Emoji: GTK and Qt †. Accents: a prototype, not shipped ([input-method.md](input-method.md)) | large |
 | Smart quotes, dashes, capitals, spelling | done | typing-e2e.py †, [typing.md](typing.md) | |
@@ -370,7 +371,7 @@ lights. With a header bar of its own it has one cross on the right.
 | Opt+Cmd+W, Opt+Cmd+M | done | window-habits.py † | |
 | **Hangs**: wait cursor, red "(Not Responding)" | done | hung-apps.py † | |
 | No KDE, Qt or GTK dialog | partial | see M4 | KWallet |
-| Password prompts, low battery, "Background Items Added", other notices | partial | polkit and network sheets in Shelf's look † | **no low-battery alert, no "Background Items Added", and nothing warns of a full disk**: KDE's notice is switched off (session/xdg/kded6rc) and Shelf has none. Small to medium |
+| Password prompts, low battery, "Background Items Added", disk almost full | done | polkit and network sheets †; system-notices.py ‡, tst_systemnotices ‡ | low battery only against a stand-in for UPower: his PC has none |
 | **Pointer**: shake, size, colours | done | shake-pointer.py †, pointer-settings.py † | shake never tried with a real mouse |
 | **Sound**: alert volume, interface sounds, feedback, start-up | done | sound-settings.py (26 December), tst_settings `soundEffects` † | |
 
@@ -387,10 +388,10 @@ a finger count). Any sideways scroll would look the same. It would take raw touc
 | Active, inactive, full screen | done | | |
 | Control states | done | | |
 | Reduce Transparency, Increase Contrast, Reduce Motion, larger pointer | done | AccessibilityDisplayPane.qml, reduce-motion.py, pointer-settings.py † | |
-| Differentiate Without Colour | missing | no such switch | small |
-| Zoom with Ctrl and scrolling | missing | AccessibilityZoomPane.qml has keys only; KWin's zoom can take a scroll with modifiers | small |
+| Differentiate Without Colour | done | tag-shapes.py ‡ | Finder's tags; elsewhere a word stands beside the colour |
+| Zoom with Ctrl and scrolling | done | settings-round.py ‡ | off by default: Ctrl and the wheel then no longer reach apps |
 | Accents | done | above | |
-| Custom highlight colour | missing | AppearancePane.qml, greyed out | small for Shelf's own apps |
+| Custom highlight colour | done | settings-round.py ‡ | Shelf's own apps; folder colour is there too |
 | 1x, 1.25x, 1.5x, 2x | partial | scale-walk.py † up to 1.5, settings-shots.sh at 2x | the shell itself at 2x |
 | Empty, first launch, error, offline | done | app-states.py, below | |
 | Right-to-left text, very long names | missing | no layout is mirrored, no test has either | medium; he uses neither |
@@ -439,21 +440,19 @@ Where the spec disagrees with itself or with Apple's pictures. Nothing was chang
 
 Counted on 27 December, with the round of that night merged except what gg-desk still builds.
 
-1. Notices: disk almost full, low battery, "Background Items Added" (shell/backend, session/xdg/kded6rc). Small to medium.
-2. Konsole, Kvantum Manager and the like out of the Apps view and Spotlight (shell/backend/apps.cpp). Small.
-3. Real menus for VS Code and Slack from Flathub (shell/backend/menukind.cpp). Small.
-4. View, Window and Help while the desktop is in front (shell/menubar/Menus.js, after gg-controls). Small.
-5. Dark Dock closer to Apple's: 6 levels too dark (design/tokens.json, kwin/effects/glass). Small.
+1. Konsole, Kvantum Manager and the like out of the Apps view and Spotlight (shell/backend/apps.cpp). Small.
+2. Real menus for VS Code and Slack from Flathub (shell/backend/menukind.cpp). Small.
+3. View, Window and Help while the desktop is in front (shell/menubar/Menus.js, after gg-controls). Small.
+4. Dark Dock closer to Apple's: 6 levels too dark (design/tokens.json, kwin/effects/glass). Small.
+5. Loose ends of the second round: one-line fields without Write with Jarvis, pages dragged between two Preview windows, HDR and VRR in Displays. Small to medium.
 6. App Store and uninstalling for Arch packages (apps/appstore/src/packagekitbackend.cpp, shell/backend/appremover.cpp). Large; PackageKit is his decision.
-7. Settings that are greyed out: input sources, VPN, highlight colour, folder colour, Ctrl-scroll zoom. Small each, VPN medium.
-8. Jarvis: "+" and mic in its app, then rich cards, then windows, weather, reminders as tools. Medium to large.
-9. Buttons of GTK header bars on the left (tools/shelf-app-theme). Small.
-10. The "…" in the Apps view (shell/apps/AppsView.qml, SearchPill.qml). Small to medium.
-11. Insert pages in Preview (apps/preview/src/pagelist.*). Medium.
-12. Mission Control's late frames at 240 Hz (kwin/effects/missioncontrol). Medium.
-13. Proof: ΔE sampler, pass or fail per surface, approved pictures, sound timing, the slider's ends (tools/dev). Medium.
-14. Accents in other people's apps (tools/input-method). Large.
-15. Memory: last, by his wish.
+7. Jarvis: "+" and mic in its app, then rich cards, then windows, weather, reminders as tools. Medium to large.
+8. Buttons of GTK header bars on the left (tools/shelf-app-theme). Small.
+9. The "…" in the Apps view (shell/apps/AppsView.qml, SearchPill.qml). Small to medium.
+10. Mission Control's late frames at 240 Hz (kwin/effects/missioncontrol). Medium.
+11. Proof: ΔE sampler, pass or fail per surface, approved pictures, sound timing, the slider's ends (tools/dev). Medium.
+12. Accents in other people's apps (tools/input-method). Large.
+13. Memory: last, by his wish.
 
 ## Needs the owner
 

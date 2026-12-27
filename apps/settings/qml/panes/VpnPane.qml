@@ -75,10 +75,11 @@ Column {
     }
     PaneSheet {
         id: ask
-        alert: true; destructive: true
+        alert: true
         title: qsTr("Remove \u201c%1\u201d?").arg(pane.removingName)
         message: qsTr("Its keys and settings are deleted from this computer. The file it was imported from stays.")
         acceptText: qsTr("Remove")
+        destructive: true
         onAccepted: { open = false; Vpn.remove(pane.removing) }
     }
 }
