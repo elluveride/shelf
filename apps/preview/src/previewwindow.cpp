@@ -855,7 +855,7 @@ void PreviewWindow::removePages(const QList<int> &rows)
 
 void PreviewWindow::insertFromFile()
 {
-    const QStringList files = QFileDialog::getOpenFileNames(this, tr("Insert Page from File"), {},
+    const QStringList files = QFileDialog::getOpenFileNames(this, tr("Insert Page from File"), QFileInfo(doc.path()).path(),
         tr("Images and PDF (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.tif *.tiff *.pdf);;All files (*)"));
     const QList<int> rows = pages->selectedRows();
     if (!files.isEmpty()) insertFiles(files, (rows.isEmpty() ? doc.currentPage() : rows.last()) + 1);
