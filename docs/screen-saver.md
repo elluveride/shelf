@@ -41,3 +41,10 @@ is also kscreenlocker's: `org.freedesktop.ScreenSaver.Inhibit`, PowerDevil's inh
 
 `tools/dev/saver.sh <out> <dark|light> [case...]` runs real locks of a nested KWin with the real greeter, a private system bus
 and a PAM stack of its own (password "test"). Never test this in the live session.
+
+Turned-off displays need `tools/dev/saver-dpms.sh` (KWin's virtual displays never turn off), the Settings pane has
+`tools/dev/saver-settings.py`. nouveau tells no process its graphics memory; watch the card's total beside `run:200`.
+
+Measured in the nested session on the owner's PC: about 26 redraws a second; one 1440x900 display 4 % of a core in the greeter
+and 2 % in KWin, two displays 8 % and 7 % beside other builds; displays off 0 redraws, 0.05 %. The greeter took 73 MB of its
+own memory with the saver and 70 MB without. 200 starts and stops: KWin +0.4 MB, shell +1.0 MB.

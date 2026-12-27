@@ -496,13 +496,6 @@ def memory(pid):
         for line in open(f"/proc/{pid}/smaps_rollup"):
             if line.startswith("Pss:"):
                 out["Pss"] = int(line.split()[1]) / 1024
-        seen = {}
-        for fd in os.listdir(f"/proc/{pid}/fdinfo"):
-            text = open(f"/proc/{pid}/fdinfo/{fd}").read()
-            client = [x.split()[1] for x in text.splitlines() if x.startswith("drm-client-id")]
-            if client:
-                seen[client[0]] = sum(int(x.split()[1]) for x in text.splitlines() if x.startswith(("drm-total-", "drm-memory-"))) / 1024
-        out["gpu"] = sum(seen.values())
     except OSError:
         pass   # the greeter lets nobody look
     return {k: round(v, 1) for k, v in out.items()}
@@ -569,7 +562,7 @@ def many(n, on):
     base, last = rows[min(2, len(rows) - 1)], rows[-1]
     for name, k in (("KWin", 1), ("shell", 2)):
         grown = {key: round(last[k][key] - base[k][key], 1) for key in last[k]}
-        ui.check(f"{n} starts and stops: {name}'s memory", grown["RssAnon"] < 8 and grown.get("gpu", 0) < 8, f"grown by {grown} MB since the {base[0]}th")
+        ui.check(f"{n} starts and stops: {name}'s memory", grown["RssAnon"] < 8, f"grown by {grown} MB since the {base[0]}th")
     unlock()
     shell_conf(enabled="true")
 
