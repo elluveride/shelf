@@ -38,9 +38,9 @@ Rectangle {
             r.push({ kind: "item", title: "Network", url: Places.networkUrl, symbol: "network" })
         if (!panel) r.push({ kind: "item", title: "Trash", url: "trash:/", symbol: "trash" })
         r.push({ kind: "header", title: "Tags" })
-        const tags = [["Red", Tokens.finderTagRed], ["Orange", Tokens.finderTagOrange], ["Yellow", Tokens.finderTagYellow],
-                      ["Green", Tokens.finderTagGreen], ["Blue", Tokens.finderTagBlue], ["Purple", Tokens.finderTagPurple],
-                      ["Gray", Tokens.finderTagGray]]
+        const tags = [["Red", Tokens.finderSidebarTagRed], ["Orange", Tokens.finderSidebarTagOrange], ["Yellow", Tokens.finderSidebarTagYellow],
+                      ["Green", Tokens.finderSidebarTagGreen], ["Blue", Tokens.finderSidebarTagBlue], ["Purple", Tokens.finderSidebarTagPurple],
+                      ["Gray", Tokens.finderSidebarTagGray]]
         for (const t of tags)
             r.push({ kind: "tag", title: t[0], color: t[1] })
         let section = ""   // whose rows these are: a closed section hides them

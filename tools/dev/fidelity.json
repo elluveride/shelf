@@ -1,0 +1,82 @@
+{
+ "$doc": "Places for fidelity.py. windows: Apple's still (27-Golden-Gate-<still>.png), Shelf's program for it, the still's window size in pt and the places to compare, [x, y, w, h] pt from the window's corner, four more numbers where the same thing lies elsewhere on Shelf. 'label ...' = the purest pixels of the text there. meant: surfaces that differ on purpose or can't be told from this material, with the reason. open: faults that are known and not fixed yet; they are printed as FAIL but don't make the run fail.",
+ "meant": {
+  "light cc": "K17: white labels at 4.5:1 or better ($clearDim) make it darker than Apple's over bright wallpaper"
+ },
+ "open": {
+  "light menu": "4.0: at the limit; white behind it comes out 2 to 4 levels brighter than Apple's",
+  "dark menu": "blue 11 to 12 levels too strong over brown. One backdrop colour is no ground for a new tint of every menu; needs a second dark still with a menu open",
+  "light centre panels": "the pill is right; along the edges of the wallpaper's shapes the panels are up to 21 levels off (left margin at y 450, Apps at x 412 and 756), elsewhere 2 to 8. What is behind Apple's panel is put together from other stills, so part of it may be the backdrop"
+ },
+ "windows": {
+  "textedit": {"still": "TextEdit", "app": "shelf-textedit \"$HOME/crazy.txt\"", "mode": "light", "size": [586, 488], "places": {
+   "close light": [15, 16, 2, 0.5],
+   "minimise light": [38, 16, 2, 0.5],
+   "zoom light": [61, 16, 2, 0.5],
+   "title bar": [300, 6, 200, 6],
+   "page": [100, 250, 300, 100],
+   "label title": [104, 9, 130, 14, 84, 9, 56, 14]}},
+  "finder": {"still": "Finder-Home-Folder", "app": "shelf-finder \"$HOME\"", "mode": "light", "size": [933, 598], "places": {
+   "close light": [25, 26, 2, 0.5],
+   "minimise light": [48, 26, 2, 0.5],
+   "zoom light": [71, 26, 2, 0.5],
+   "content": [600, 540, 200, 30],
+   "label title": [250, 16, 64, 18, 250, 16, 40, 18],
+   "label file name": [245, 293, 48, 14, 450, 136, 66, 14],
+   "red tag": [26, 546, 3, 3, 26, 450, 3, 3],
+   "orange tag": [26, 578.5, 3, 3, 26, 482, 3, 3]}},
+  "settings": {"still": "Settings-Appearance", "app": "shelf-settings --pane appearance", "mode": "light", "size": [740, 690], "places": {
+   "close light": [25, 26, 2, 0.5],
+   "minimise light": [48, 26, 2, 0.5],
+   "zoom light": [71, 26, 2, 0.5],
+   "content": [450, 20, 200, 10],
+   "card": [270, 330, 120, 20],
+   "selected row": [150, 406, 60, 12, 150, 336, 60, 10],
+   "slider": [490, 361, 60, 2, 490, 357, 60, 2],
+   "label heading": [262, 413, 44, 14],
+   "label row": [262, 76, 75, 14],
+   "label secondary": [348, 479, 52, 11],
+   "accent blue": [406, 457, 6, 6],
+   "accent purple": [443, 457, 6, 6],
+   "accent pink": [479, 457, 6, 6],
+   "accent red": [514.5, 457, 6, 6],
+   "accent orange": [551, 457, 6, 6],
+   "accent yellow": [587, 457, 6, 6],
+   "accent green": [623, 457, 6, 6],
+   "accent graphite": [658.5, 457, 6, 6]}},
+  "activity": {"still": "Activity-Monitor", "app": "shelf-activity-monitor", "mode": "light", "size": [960, 770], "places": {
+   "close light": [25, 26, 2, 0.5],
+   "minimise light": [48, 26, 2, 0.5],
+   "zoom light": [71, 26, 2, 0.5],
+   "row": [625, 92, 30, 8, 700, 87, 100, 8],
+   "other row": [625, 116, 30, 8, 700, 111, 100, 8],
+   "footer": [40, 700, 100, 60],
+   "label column": [28, 59, 76, 13],
+   "label process": [52, 162, 66, 13, 29, 85, 34, 13],
+   "label system": [341, 673, 38, 14, 335, 672, 40, 14],
+   "label user": [341, 694, 38, 14, 335, 693, 40, 14]}},
+  "preview": {"still": "Preview", "app": "shelf-preview \"$HOME/page.png\"", "mode": "light", "size": [1372, 726], "places": {
+   "close light": [25, 26, 2, 0.5],
+   "minimise light": [48, 26, 2, 0.5],
+   "zoom light": [71, 26, 2, 0.5],
+   "selected page": [22, 182, 40, 6],
+   "canvas": [206, 300, 4, 100, 250, 300, 100, 100],
+   "label title": [226, 13, 126, 15, 224, 18, 66, 15]}},
+  "app-store": {"still": "App-Store", "app": "shelf-appstore --standalone --page discover", "mode": "light", "size": [1180, 724], "places": {
+   "close light": [25, 26, 2, 0.5],
+   "minimise light": [48, 26, 2, 0.5],
+   "zoom light": [71, 26, 2, 0.5],
+   "content": [250, 20, 200, 20],
+   "label heading": [262, 60, 132, 38]}},
+  "calculator": {"still": "Calculator", "app": "shelf-calculator", "mode": "dark", "size": [231, 408], "places": {
+   "close light": [25, 26, 2, 0.5],
+   "minimise light": [48, 26, 2, 0.5],
+   "zoom light": [71, 26, 2, 0.5],
+   "window": [20, 85, 100, 30],
+   "digit key": [83, 386, 10, 4],
+   "function key": [83, 170, 10, 4],
+   "operator key": [191, 386, 10, 4],
+   "toolbar button": [105, 36, 10, 3],
+   "label digit": [78, 362, 20, 22]}}
+ }
+}

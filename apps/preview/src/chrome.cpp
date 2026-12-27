@@ -335,7 +335,7 @@ void TitleBlock::paintEvent(QPaintEvent *)
     const qreal block = ft.height() + (m_subtitle.isEmpty() ? 0 : fs.height());
     qreal y = (height() - block) / 2;
     p.setFont(title);
-    p.setPen(isActiveWindow() ? th.label : th.secondaryLabel);
+    p.setPen(isActiveWindow() ? th.title : th.secondaryLabel);
     const qreal shift = m_proxy * (t::documentTitle_iconSize + t::documentTitle_iconGap);
     if (m_proxy > 0) {
         const qreal px = t::documentTitle_iconSize;

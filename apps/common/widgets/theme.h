@@ -19,6 +19,7 @@ struct Theme {
     bool dark = false;
     QColor sidebar, toolbar, canvas, thumbSelection, thumbSelectionLabel, thumbShadow;
     QColor capsule, capsuleStroke, capsuleDivider, capsuleActive, glyph;
+    QColor title;                                  // of a toolbar window
     QColor label, secondaryLabel, tertiaryLabel, separator, accent, handle;
     QColor searchField, searchStroke;
     QColor accentInactive;   // for the accent in a window behind others: accentIn()

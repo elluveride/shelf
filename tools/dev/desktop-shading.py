@@ -92,18 +92,19 @@ def report(a):
     mode = "dark" if a.dark else "light"
     pre = "dark-" if a.dark else ""
     backs = backdrops(a.dark)
-    rows = []
+    rows, pixels = [], {}
 
     def zone(surface, name, y0, y1, x0, x1, dy=0):
         """median colour of an empty place; dy = how much higher the same place is on Shelf"""
         apple = still(STILL[pre + surface])[y0:y1, x0:x1].reshape(-1, 3)
         ours = rgb(f"{a.out}/{mode}-{surface}.png")[y0 - dy:y1 - dy, x0:x1].reshape(-1, 3)
         back = backs[surface][y0 - dy:y1 - dy, x0:x1].reshape(-1, 3)
+        pixels.setdefault(surface, []).append(np.abs(apple - ours).ravel())
         p, q, b = (np.median(v, 0) for v in (apple, ours, back))
         rows.append((f"{surface}: {name}", float(b @ LUM), float(p @ LUM), float(q @ LUM), p, q))
 
-    for y in ((93, 102) if a.dark else (69, 92, 116, 151, 168, 186, 222, 246, 270, 304)):   # between the lines of text
-        zone("menu", f"y {y}", y, y + 5, 60, 180)
+    for y in ((93, 116) if a.dark else (69, 92, 116, 151, 165, 186, 222, 246, 270, 304)):   # between the lines of text; Shelf's menu ends at x 202
+        zone("menu", f"y {y}", y, y + 5, 60, 150)
     for x in range(350, 1050, 58):
         zone("dock", f"above the icons, x {x}", 807, 811, x, x + 24)
     if not a.dark:
@@ -123,6 +124,7 @@ def report(a):
         d = [q - p for n, _, p, q, _, _ in rows if n.startswith(s)]
         if d:
             print(f"{s:<8} mean {np.mean(d):+.1f}, mean |diff| {np.mean(np.abs(d)):.1f}, worst {max(d, key=abs):+.1f}")
+    return {s: np.concatenate(v) for s, v in pixels.items()}
 
 
 def main():

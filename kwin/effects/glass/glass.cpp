@@ -250,6 +250,7 @@ void ShelfGlassEffect::reconfigure(ReconfigureFlags)
     const double clearRadius = cfg.readEntry("ClearBlurRadius", double(shelf::tokens::glassClearBlurRadius));
     m_clearStrength = std::clamp(int(std::lround(clearRadius * 12.0 / 40.0)), 1, 15);
     m_clearColorMatrix = saturationMatrix(cfg.readEntry("ClearSaturation", double(shelf::tokens::glassClearSaturation)));
+    m_dockDarkColorMatrix = saturationMatrix(cfg.readEntry("DockSaturationDark", double(shelf::tokens::glassDockSaturationDark)));
     m_colorMatrix = saturationMatrix(cfg.readEntry("Saturation", double(shelf::tokens::glassSaturation)));
     m_centerColorMatrix = saturationMatrix(cfg.readEntry("CenterSaturation", double(shelf::tokens::glassCenterSaturation)));
     m_noiseStrength = std::clamp(int(std::lround(cfg.readEntry("Noise", double(shelf::tokens::glassNoise)) * 255)), 0, 14);
@@ -1576,7 +1577,7 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         const bool lens = info.shelfSurface && m_quality == Quality::Full;
 
         o.shader->setUniform(o.mvpMatrixLocation, projection);
-        o.shader->setUniform(o.colorMatrixLocation, info.centerBlur ? m_centerColorMatrix : info.clearBlur ? m_clearColorMatrix : m_colorMatrix);
+        o.shader->setUniform(o.colorMatrixLocation, info.centerBlur ? m_centerColorMatrix : info.clearBlur ? (m_dark && !info.clearDim ? m_dockDarkColorMatrix : m_clearColorMatrix) : m_colorMatrix);
         o.shader->setUniform(o.halfpixelLocation, QVector2D(0.5 / read->colorAttachment()->width(), 0.5 / read->colorAttachment()->height()));
         o.shader->setUniform(o.offsetLocation, blurOffset);
         o.shader->setUniform(o.lensBandLocation, float(m_lensBand * viewport.scale()));
