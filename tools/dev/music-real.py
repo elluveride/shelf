@@ -175,9 +175,10 @@ for width in (1400, 1000, 720):
     ui.check(f"{width} px: the song's name has room in the player bar", bar["width"] == width and bar["room"] >= min(bar["wants"], 160), bar)
     ui.capture(f"{MODE}-real-3-bar-{width}")
 main_window(420, 110, 1000, 700)
-bar, was = page.ask(BAR), lyrics()["time"]
+line, was = page.ask("""const r = document.querySelector('ytmusic-player-bar > #progress-bar, .ytMusicMiniPlayerProgressBarWrapper').getBoundingClientRect();
+    return [r.x + r.width / 2, r.y + r.height / 2]"""), lyrics()["time"]
 length = page.ask("return document.querySelector('video').duration")
-tap((bar["x"] + bar["w"] / 2, bar["y"] + bar["h"] - 4), 1.5)
+tap(line, 1.5)
 ui.check("a click on the middle of the time line goes to the middle", abs(lyrics()["time"] - length / 2) < length * 0.05, (was, lyrics()["time"], length))
 ui.shell("ToggleControlCenter")
 time.sleep(1.2)

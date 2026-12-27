@@ -276,6 +276,13 @@ html[shelf-page] ytmusic-nav-bar .search-button { width: 32px !important; height
 ytmusic-grid-renderer:has(> #items > ytmusic-two-row-item-renderer) > #items { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)) !important; }
 html[shelf-pane] ytmusic-grid-renderer:has(> #items > ytmusic-two-row-item-renderer) > #items { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)) !important; }
 
+/* Some visitors get a page that scrolls in a box of its own, ending above the player: it runs on below the capsule here as well,
+ * and beside the pane its scroll bar stays in reach. */
+ytmusic-app-layout[is-contained-content-layout-enabled][player-visible]:not([player-fullscreened]) > #content { height: 100dvh !important; padding-bottom: 88px !important; }
+@media (min-width: 1100px) {
+  html[shelf-pane] ytmusic-app-layout[is-contained-content-layout-enabled] > #content { padding-right: 0 !important; margin-right: var(--music-pane-width) !important; }
+}
+
 /* ----- never shown: YouTube's name and its own promotions. (Adverts that play are left alone.) ------------------------- */
 ytmusic-mealbar-promo-renderer, ytmusic-statement-banner-renderer,
 :is(ytmusic-menu-navigation-item-renderer, ytd-compact-link-renderer):has(a[href*="music_premium"]) { display: none !important; }

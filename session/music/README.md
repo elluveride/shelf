@@ -94,6 +94,6 @@ Measured after `design/reference-pack/web/27/SPEC-music.md`; compare with `tools
 
 | Test | What it asks |
 | --- | --- |
-| `MUSIC_SCRIPT=music-page.py MUSIC_BRIDGE=47821 tools/dev/music-real.sh <out> dark` | presses every control, sends every menu command (`MUSIC_BAR=new` and `old`) |
+| `MUSIC_SCRIPT=music-page.py MUSIC_BRIDGE=47821 tools/dev/music-real.sh <out> dark` | presses every control, sends every menu command (YouTube gives visitors one of several variants: `MUSIC_BAR=new` and `old`, `MUSIC_SCROLL=box` and `window`) |
 | `MUSIC_SCRIPT=music-theme.py MUSIC_THEME=<style.rics> tools/dev/music-real.sh <out> dark` | keeps out of a theme's way; without MUSIC_THEME: our look is complete |
 | `tools/dev/music-real.sh <out> light` | a real song with lyrics |

@@ -478,7 +478,7 @@
     if (name.textContent !== text) {
       name.textContent = text;
     }
-    back.hidden = !depth;
+    back.hidden = !depth || id === "search" || Object.values(PLACES).some(p => p.id === id);     // the sidebar's own pages have none
     lyricsButton.setAttribute("aria-pressed", String(!!s.lyrics));
     queueButton.setAttribute("aria-pressed", String(!!s.upNext));
     root.toggleAttribute("shelf-signed-in", s.signedIn === true);

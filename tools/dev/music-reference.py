@@ -40,20 +40,22 @@ PARTS = {
     "Songs: icon": ((40, 554, 100, 614), red, ROW), "Songs: word": ((104, 554, 390, 614), below(150), ROW),
     "selected row": ((4, 470, 396, 570), lambda p: 205 < p[0] < 224, ROW),
     "title": ((410, 30, 700, 76), below(170), 0),
-    "search field: magnifier": ((1690, 30, 1732, 76), below(170), 0),
-    "capsule: shuffle": ((636, 1300, 684, 1370), below(232), 0), "capsule: previous": ((692, 1300, 756, 1370), below(232), 0),
+    "search field: magnifier": ((1804, 34, 1846, 72), below(200), 0),
+    "capsule: shuffle": ((650, 1312, 690, 1356), below(232), 0), "capsule: previous": ((692, 1300, 756, 1370), below(232), 0),
     "capsule: play": ((760, 1290, 824, 1370), below(232), 0), "capsule: next": ((826, 1300, 884, 1370), below(232), 0),
     "capsule: repeat": ((886, 1300, 936, 1370), below(232), 0), "capsule: middle": ((1290, 1296, 1360, 1364), below(232), 0),
+    "capsule: lyrics": ((1722, 1306, 1772, 1362), below(232), 0), "capsule: up next": ((1796, 1306, 1846, 1362), below(232), 0),
     "capsule: volume": ((1936, 1300, 2000, 1370), below(232), 0),
 }
 COLOURS = {"sidebar": (390, 1000), "selected row": (300, 520), "page": (1400, 800), "capsule, middle": (1000, 1334), "capsule, upper edge": (1000, 1300),
            "line below the bar": (800, 104), "line at the capsule's left end": (622, 1334), "line at its lower edge": (1000, 1388), "shade below it": (1000, 1392),
            "search field, middle": (2100, 56)}
 MOVED = {"selected row"}
+RIGHT = {"capsule: lyrics": 74, "capsule: up next": 74}     # no AirPlay button between them and the volume
 
 
-def box(im, at, area, wanted, down):
-    x0, y0, x1, y1 = (area[0] + at[0], area[1] + at[1] + down, area[2] + at[0], area[3] + at[1] + down)
+def box(im, at, area, wanted, down, right=0):
+    x0, y0, x1, y1 = (area[0] + at[0] + right, area[1] + at[1] + down, area[2] + at[0] + right, area[3] + at[1] + down)
     crop = im.crop((x0, y0, x1, y1))
     mask = Image.new("L", crop.size)
     mask.putdata([255 if wanted(p) else 0 for p in crop.get_flattened_data()])
@@ -72,7 +74,7 @@ def main():
     worst = 0
     print(f"{'':28}{'Apple: x, y, w, h':>28}{'here':>28}   difference (x, y, w, h) in pt")
     for name, (area, wanted, down) in PARTS.items():
-        a, b = box(ref, AT, area, wanted, 0), box(ours, at, area, wanted, down)
+        a, b = box(ref, AT, area, wanted, 0), box(ours, at, area, wanted, down, RIGHT.get(name, 0))
         if not a or not b:
             print(f"{name:28}{a} {b}  NOT FOUND")
             continue

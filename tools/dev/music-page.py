@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs inside tools/dev/music-real.sh with MUSIC_SCRIPT=music-page.py MUSIC_BRIDGE=<free port>: every control of Music's page
 (session/music/companion/page.js and userContent.css) is pressed with the pointer, then every command of the menus is sent, and
-YouTube is asked whether it did its job. MUSIC_BAR=new: with the newer of YouTube's two player bars. Signed out; what only a
+YouTube is asked whether it did its job. MUSIC_BAR=new|old, MUSIC_SCROLL=box|window: which of YouTube's variants. Signed out; what only a
 signed-in visitor has (playlists in the sidebar) is shown with made-up entries."""
 import json
 import os
@@ -65,6 +65,12 @@ def now():
     return page.ask("return document.querySelector('ytmusic-player video').currentTime")
 
 
+# the page scrolls the window or, for some visitors, a box of its own
+SCROLLER = "(document.querySelector('ytmusic-app-layout[is-contained-content-layout-enabled] > #content') ?? document.documentElement)"
+SCROLLED = """return [content.scrollY, document.documentElement.scrollHeight, content.innerHeight, getComputedStyle(document.documentElement).overflow, getComputedStyle(document.body).overflow,
+    [...document.querySelectorAll('*')].filter(e => e.scrollTop > 0).map(e => e.tagName + '#' + e.id + ' ' + Math.round(e.scrollTop))]"""
+
+
 def shot(name):
     away()
     ui.capture(f"{MODE}-{cls('old', 'new')}-{name}")
@@ -125,8 +131,12 @@ for label, want in SIDEBAR:
     ui.check(f"sidebar: {label}", ok and got == [TITLES.get(label, label), label], got)
     if label == "Albums":
         shot("2-albums")
-press(".shelf-back", 3)     # YouTube counts the pages of the library as one
-ui.check("the arrow goes back", page.ask(f"return {BROWSE_ID}") == "FEmusic_radio_builder", page.ask(f"return {BROWSE_ID}"))
+ui.check("the sidebar's own pages have no arrow back", page.place(".shelf-back") is None)
+press(".shelf-nav:not(.shelf-narrow) .shelf-item", 4, "New")
+press("#browse-page ytmusic-navigation-button-renderer button", 4)
+below = page.ask(f"return {BROWSE_ID}")
+arrow = press(".shelf-back", 3)
+ui.check("a page below them has one, and it goes back", below != "FEmusic_explore" and arrow and page.ask(f"return {BROWSE_ID}") == "FEmusic_explore", (below, arrow, page.ask(f"return {BROWSE_ID}")))
 ui.check("no Made for You for a visitor", page.place(".shelf-nav:not(.shelf-narrow) .shelf-item", "Made for You") is None)
 press(".shelf-nav:not(.shelf-narrow) .shelf-item", 1, "Search")
 ui.check("Search puts the cursor into the field", page.ask("return document.activeElement.matches('ytmusic-search-box input')"))
@@ -218,7 +228,8 @@ if ly["sync"] not in ("", "none"):
     ly = lyrics()
     looks = page.ask("""const all = [...document.querySelectorAll('.blyrics--line')], n = all.findIndex(l => l.classList.contains('blyrics--active'));
         return [n, n - 1, n + 5].map(i => { const e = all[i]; return e ? [getComputedStyle(e).fontWeight, getComputedStyle(e).filter, e.getBoundingClientRect().height > 0] : null })""")
-    ui.check("the sung line stands out", looks[0] and int(looks[0][0]) >= 700 and looks[0][1] == "none" and "blur" in (looks[2] or ["", "blur"])[1], looks)
+    blur = lambda f: float(f[5:-3]) if f.startswith("blur(") else 0
+    ui.check("the sung line stands out", looks[0] and int(looks[0][0]) >= 700 and blur(looks[0][1]) < 0.1 and "blur" in (looks[2] or ["", "blur"])[1], looks)
     want = max(ly["now"], 0) + 2
     tap(page.ask("const r = document.querySelectorAll('.blyrics--line')[%d].getBoundingClientRect(); return [r.x + 30, r.y + 12]" % want), 1.5)
     ui.check("a click on a line goes there", -1 < now() - ly["at"][want] < 4, (ly["at"][want], now()))
@@ -226,13 +237,14 @@ shot("6-lyrics")
 press(".shelf-nav:not(.shelf-narrow) .shelf-item", 4, "Home")
 ui.check("the pane stays when the page changes", (pane() or [0])[0] == "lyrics" and state()["page"] == "home", (pane(), state()["page"]))
 # Home is still being loaded for a moment
-ui.check("and the page beside it can be scrolled", wait(lambda: page.ask("content.scrollTo(0, 300); await new Promise(r => content.setTimeout(r, 300)); return content.scrollY") > 200, 15))
-page.ask("content.scrollTo(0, 0)")
+ui.check("and the page beside it can be scrolled", wait(lambda: page.ask(f"{SCROLLER}.scrollTo(0, 300); await new Promise(r => content.setTimeout(r, 300)); return {SCROLLER}.scrollTop") > 200, 15), page.ask(SCROLLED))
+page.ask(f"{SCROLLER}.scrollTo(0, 0)")
 time.sleep(1)
 ui.move(330, 560)
 ui.pointer("wheel", 15, 8, 30)
-ui.check("with the wheel too", wait(lambda: page.ask("return content.scrollY") > 50, 8))
-page.ask("content.scrollTo(0, 0)")
+ui.check("with the wheel too", wait(lambda: page.ask(f"return {SCROLLER}.scrollTop") > 50, 8))
+page.ask(f"{SCROLLER}.scrollTo(0, 0)")
+ui.check("the page runs on below the capsule", page.ask("const c = document.querySelector('ytmusic-app-layout > #content').getBoundingClientRect(); return c.bottom >= content.innerHeight || document.documentElement.scrollHeight > content.innerHeight"))
 press(".shelf-up-next", 2)
 ui.check("Up Next in the same place", (pane() or [0])[:2] == ["up-next", 803] and state()["upNext"] is True and state()["lyrics"] is False, pane())
 shot("7-up-next")
