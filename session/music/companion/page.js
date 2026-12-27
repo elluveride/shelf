@@ -25,10 +25,10 @@
   const tabs = () => [...document.querySelectorAll("#side-panel tp-yt-paper-tab")];              // Up next, Lyrics, ...
   const TAB = { "up-next": 0, lyrics: 1 };
   const inBar = (oldBar, newBar) => { const b = songBar(); return b && (b.matches("ytmusic-player-bar") ? $(oldBar, b) : newBar(b)); };
-  const control = i => b => b.querySelectorAll(".ytmusicPlayerControlsMainControls .ytmusicPlayerControlsControlButton")[i] ?? null;
+  const control = name => b => $(`.ytmusicPlayerControls${name}Button`, b);
   const parts = {
-    shuffle: () => inBar(".right-controls-buttons .shuffle", b => control(0)(b)),
-    repeat: () => inBar(".right-controls-buttons .repeat", b => $(".ytmusicPlayerControlsMainControls", b)?.lastElementChild ?? null),
+    shuffle: () => inBar(".right-controls-buttons .shuffle", control("Shuffle")),
+    repeat: () => inBar(".right-controls-buttons .repeat", control("Repeat")),
     like: () => inBar(".like", b => $("like-button-view-model", b)),
     toggle: () => inBar(".toggle-player-page-button", b => b),
     volume: () => inBar("#volume-slider", b => $(".ytMusicMiniPlayerVolumePopup input[type=range]", b)),
@@ -45,45 +45,59 @@
     return true;
   }
 
+  /** A value YouTube's page keeps about itself (its elements' getState), by names; undefined when it isn't there. The page's own
+   *  object, so only plain values are taken from it, and each is checked where it is used. */
+  function kept(...names) {
+    try {
+      let v = $("ytmusic-app").wrappedJSObject.getState();
+      for (const n of names) {
+        v = v[n];
+      }
+      return typeof v === "object" ? undefined : v;
+    } catch {
+      return undefined;
+    }
+  }
+
   /* ---------- pages ---------- */
 
-  /* YouTube Music's own pages for Apple's entries. `id` is what YouTube calls the page, `path` where it shows. */
+  /* YouTube Music's own pages for Apple's entries, by what YouTube calls them. */
   const PLACES = {
-    home: { id: "FEmusic_home", path: "/", label: "Home" },
-    new: { id: "FEmusic_explore", path: "/explore", label: "New" },
-    radio: { id: "FEmusic_radio_builder", path: "/browse/FEmusic_radio_builder", label: "Radio" },
-    "recently-added": { id: "FEmusic_library_landing", path: "/library", label: "Recently Added" },
-    artists: { id: "FEmusic_library_corpus_track_artists", path: "/library/artists", label: "Artists" },
-    albums: { id: "FEmusic_liked_albums", path: "/library/albums", label: "Albums" },
-    songs: { id: "FEmusic_liked_videos", path: "/library/songs", label: "Songs" },
-    "made-for-you": { id: "FEmusic_mixed_for_you", path: "/mixed_for_you", label: "Made for You" },
-    playlists: { id: "FEmusic_liked_playlists", path: "/library/playlists", label: "All Playlists" },
+    home: { id: "FEmusic_home", label: "Home" },
+    new: { id: "FEmusic_explore", label: "New" },
+    radio: { id: "FEmusic_radio_builder", label: "Radio" },
+    "recently-added": { id: "FEmusic_library_landing", label: "Recently Added" },
+    artists: { id: "FEmusic_library_corpus_track_artists", label: "Artists" },
+    albums: { id: "FEmusic_liked_albums", label: "Albums" },
+    songs: { id: "FEmusic_liked_videos", label: "Songs" },
+    "made-for-you": { id: "FEmusic_mixed_for_you", label: "Made for You" },
+    playlists: { id: "FEmusic_liked_playlists", label: "All Playlists" },
   };
-  const BELOW_NEW = /^\/(explore|new_releases|charts|moods_and_genres)(\/|$)/;
-
-  let path = null;               // of the page in the content area; the address says /watch while the player page is open
+  const BELOW_NEW = /^FEmusic_(explore|new_releases|charts|moods_and_genres)/, BELOW_LIBRARY = /^FEmusic_(library|liked)/;
   let depth = 0;                 // pages opened from the first one on: is there something to go back to?
 
   /** Opens a page the way YouTube's own links do: with its yt-navigate event. The music goes on. */
   function open(place) {
     const app = $("ytmusic-app"), target = PLACES[place];
-    if (!app || !target) {
-      return;
+    if (app && target) {
+      const detail = cloneInto({ endpoint: { browseEndpoint: { browseId: target.id } } }, window);
+      app.dispatchEvent(new CustomEvent("yt-navigate", { bubbles: true, composed: true, detail }));
     }
-    const detail = cloneInto({ endpoint: { browseEndpoint: { browseId: target.id } } }, window);
-    app.dispatchEvent(new CustomEvent("yt-navigate", { bubbles: true, composed: true, detail }));
   }
 
-  function placeOf(p) {
-    return p === null ? null : Object.keys(PLACES).find(k => PLACES[k].path === p) ?? (BELOW_NEW.test(p) ? "new" : null);
+  /** What stands in the content area, also while the player page lies over it: YouTube's name of the page, "search" or null. */
+  function shown() {
+    const at = ["navigation", "mainContent", "endpoint", "data"], id = kept(...at, "browseId");
+    return typeof id === "string" ? id : typeof kept(...at, "query") === "string" ? "search" : null;
+  }
+
+  function placeOf(id) {
+    return id === null ? null : Object.keys(PLACES).find(k => PLACES[k].id === id) ?? (BELOW_NEW.test(id) ? "new" : null);
   }
 
   function pageName() {
-    if (path === null) {
-      return null;
-    }
-    const place = placeOf(path);
-    return place === "home" ? "home" : place === "new" ? "explore" : /^\/library(\/|$)/.test(path) ? "library" : path === "/search" ? "search" : "other";
+    const id = shown();
+    return id === null ? null : id === "search" ? "search" : id === PLACES.home.id ? "home" : BELOW_NEW.test(id) ? "explore" : BELOW_LIBRARY.test(id) ? "library" : "other";
   }
 
   function search() {
@@ -270,20 +284,12 @@
   }
 
   function repeatMode() {
-    const b = songBar(), mode = b?.getAttribute("repeat-mode");
-    if (mode) {
-      return { NONE: "off", ALL: "all", ONE: "one" }[mode] ?? null;
-    }
-    return b?.matches("ytmusic-miniplayer") ? newRepeatMode(parts.repeat()) : null;
+    return songBar() ? { NONE: "off", ALL: "all", ONE: "one" }[kept("queue", "repeatMode") ?? songBar().getAttribute("repeat-mode")] ?? null : null;
   }
 
-  /** The new bar says it only by the button's looks: pressed or not, and another drawing for one song. */
-  function newRepeatMode(button) {
-    const on = pressed(button);
-    if (on !== true) {
-      return on === false ? "off" : null;
-    }
-    return /REPEAT_ONE|repeat_one/i.test($("yt-icon, [icon-name]", button)?.outerHTML.slice(0, 400) ?? "") ? "one" : null;
+  function shuffled() {
+    const on = kept("queue", "shuffleEnabled");
+    return songBar() ? pressed(parts.shuffle()) ?? (typeof on === "boolean" ? on : null) : null;
   }
 
   function liked() {
@@ -301,7 +307,7 @@
     return {
       signedIn: signedIn(),
       page: pageName(),
-      shuffle: pressed(parts.shuffle()),
+      shuffle: shuffled(),
       repeat: repeatMode(),
       liked: songBar() ? liked() : null,
       lyrics: known ? opened() && shownTab() === TAB.lyrics : null,
@@ -330,13 +336,13 @@
 
   /* Drawn after the picture (design/reference-pack/web/27/SPEC-music.md): 24 x 24 pt, lines 1.6 pt wide. "." = filled. */
   const ICONS = {
-    search: ["M10.7 9.5m-5.9 0a5.9 5.9 0 1 0 11.8 0a5.9 5.9 0 1 0 -11.8 0", "M15 14l4.4 4.6"],
+    search: ["M10.7 10.2m-5.9 0a5.9 5.9 0 1 0 11.8 0a5.9 5.9 0 1 0 -11.8 0", "M15 14.5l4.2 4.2"],
     home: ["M4.9 9.2L12.5 3.6L20.1 9.2V18.4A1.2 1.2 0 0 1 18.9 19.6H6.1A1.2 1.2 0 0 1 4.9 18.4Z", ".M10 13.4h5v6.2h-5z"],
     new: ["M5.3 4.1h5.2v5.2H5.3zM14.3 4.1h5.2v5.2h-5.2zM5.3 13.1h5.2v5.2H5.3zM14.3 13.1h5.2v5.2h-5.2z"],
     radio: [".M12.1 11m-1.6 0a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0", "M8.7 8.3a4.6 4.6 0 0 0 0 5.4M15.5 8.3a4.6 4.6 0 0 1 0 5.4",
-      "M5.7 6.2a8.2 8.2 0 0 0 0 9.6M18.5 6.2a8.2 8.2 0 0 1 0 9.6", "M4 4.4a11 11 0 0 0 0 13.2M20.2 4.4a11 11 0 0 1 0 13.2"],
-    "recently-added": ["M12.4 11.1m-7.7 0a7.7 7.7 0 1 0 15.4 0a7.7 7.7 0 1 0 -15.4 0", "M12.4 6.2v5H8.1"],
-    artists: [".M14.3 4.9a3.6 3.6 0 0 1 5.4 5.3l-1.3 .5l-4.8 -4.7z", "M13.3 6.7L5.6 16.6l1.6 1.6l9.9 -7.8", "M5.9 18l-1.5 1.3M12.4 14.6v5.2"],
+      "M5.7 6.2a8.2 8.2 0 0 0 0 9.6M18.5 6.2a8.2 8.2 0 0 1 0 9.6", "M4.3 4.8a10.6 10.6 0 0 0 0 12.6M19.7 4.8a10.6 10.6 0 0 1 0 12.6"],
+    "recently-added": ["M12.3 11.3m-7.5 0a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0 -15 0", "M12.3 6.4v5H8.1"],
+    artists: [".M14.3 4.9a3.6 3.6 0 0 1 5.4 5.3l-1.3 .5l-4.8 -4.7z", "M13.3 6.7L5.6 16.6l1.6 1.6l9.9 -7.8", "M5.9 18l-1 .9M12.4 14.6v4.8"],
     albums: ["M5.7 8.3A1.9 1.9 0 0 1 7.6 6.4H16.7A1.9 1.9 0 0 1 18.6 8.3V17.4A1.9 1.9 0 0 1 16.7 19.3H7.6A1.9 1.9 0 0 1 5.7 17.4Z", "M7.2 3.9h10M9 1.7h6.4"],
     songs: [".M9.8 17.3m-2.4 0a2.4 2.2 0 1 0 4.8 0a2.4 2.2 0 1 0 -4.8 0", ".M10.9 17.3V5.1a.9 .9 0 0 1 .7 -.9l5.1 -1.2a.7 .7 0 0 1 .9 .7V6.5a.9 .9 0 0 1 -.7 .9l-4.7 1.1v8.8z"],
     "made-for-you": ["M12.4 11.1m-7.7 0a7.7 7.7 0 1 0 15.4 0a7.7 7.7 0 1 0 -15.4 0", "M12.4 9.2m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0", "M7.5 16.6a5.4 5.4 0 0 1 9.8 0"],
@@ -405,6 +411,10 @@
     if (mini && narrow.parentNode !== mini) {
       mini.prepend(narrow);
     }
+    const field = $("ytmusic-nav-bar ytmusic-search-box input");
+    if (field && field.placeholder !== "Search") {
+      field.placeholder = "Search";                   // YouTube's words don't fit
+    }
     if (centre && title.parentNode !== centre) {
       centre.prepend(title);
     }
@@ -426,29 +436,28 @@
   }
 
   /** The name of the page: ours for the sidebar's pages, else the one YouTube wrote over it. */
-  function pageTitle() {
-    const at = placeOf(path);
-    if (path === "/search") {
+  function pageTitle(id) {
+    const at = placeOf(id);
+    if (id === "search") {
       return "Search";
     }
     if (at) {
-      return PLACES[at].path === path ? (at === "playlists" ? "Playlists" : PLACES[at].label) : PLACES.new.label;
+      return at === "playlists" ? "Playlists" : PLACES[at].label;
     }
-    const page = $("#browse-page:not([hidden])");
-    const own = page && $(":is(ytmusic-responsive-header-renderer, ytmusic-immersive-header-renderer, ytmusic-visual-header-renderer, ytmusic-header-renderer) :is(h1, .title)", page);
+    const own = $("#browse-page:not([hidden]) :is(ytmusic-responsive-header-renderer, ytmusic-immersive-header-renderer, ytmusic-visual-header-renderer, ytmusic-header-renderer) :is(h1, .title)");
     return own?.textContent.trim().slice(0, 120) ?? "";
   }
 
   let sent = "";
   function refresh() {
     place();
-    const at = path === "/search" ? "search" : placeOf(path);
+    const id = shown(), at = id === "search" ? id : placeOf(id);
     for (const e of [...sidebar.children, ...narrow.children]) {
       if (e.dataset.place) {
         e.dataset.place === at ? e.setAttribute("aria-current", "page") : e.removeAttribute("aria-current");
       }
     }
-    const s = state(), text = pageTitle(), level = s.volume === null || s.volume > 66 ? 3 : Math.ceil(s.volume / 33);
+    const s = state(), text = pageTitle(id), level = s.volume === null || s.volume > 66 ? 3 : Math.ceil(s.volume / 33);
     if (name.textContent !== text) {
       name.textContent = text;
     }
@@ -473,14 +482,6 @@
   let waiting = 0;
   function changed() {
     waiting ||= setTimeout(() => { waiting = 0; refresh(); }, 60);
-  }
-
-  function moved() {
-    if (location.pathname === "/watch" || location.pathname === path) {
-      return changed();
-    }
-    path = location.pathname;
-    changed();
   }
 
   function watch() {
@@ -534,17 +535,19 @@
   }, true);
 
   document.addEventListener("yt-navigate", () => { left = Date.now(); }, true);
+  let address = null;            // of the last page that wasn't the player page
   window.navigation?.addEventListener("currententrychange", event => {
-    if (location.pathname !== "/watch" && location.pathname !== path) {
+    if (location.pathname !== "/watch" && location.href !== address) {
       left = Date.now();
-      depth = Math.max(0, depth + (event.navigationType === "push" && path !== null ? 1 : event.navigationType === "traverse" ? -1 : 0));
+      depth = Math.max(0, depth + (event.navigationType === "traverse" ? -1 : event.navigationType === "push" && address !== null ? 1 : 0));
+      address = location.href;
     }
-    moved();
+    changed();
   });
 
   (function start(tries) {
     if (watch()) {
-      moved();
+      address = location.pathname === "/watch" ? null : location.href;
       refresh();
       setTimeout(() => { ready = true; }, 1500);
     } else if (tries < 600) {
