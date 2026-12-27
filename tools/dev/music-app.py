@@ -315,7 +315,7 @@ def mini():
     ui.key(SPACE, 1.2)
     ui.check("Space, as it has the keyboard", playing(), prop("PlaybackStatus"))
     was = position()
-    ui.click(x + t["width"] / 2, y + t["padding"] + t["art"] + t["progressTop"] + 9, 1.5)
+    ui.click(x + t["width"] * (0.7 if was < 80 else 0.25), y + t["padding"] + t["art"] + t["progressTop"] + 9, 1.5)
     ui.check("a click on the time line seeks", abs(position() - was) > 10, (was, position()))
     ui.move(x + 40, y + 60)
     time.sleep(0.5)
