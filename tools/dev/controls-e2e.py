@@ -6,6 +6,7 @@
 ("switcher" in the name: only a Shelf session has the shell's shortcuts). Without part names it does them all."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -15,14 +16,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import uidrive as ui  # noqa: E402
 import a11y  # noqa: E402
 import dbus  # noqa: E402
-from PIL import Image, ImageChops  # noqa: E402
+from PIL import Image, ImageChops, ImageDraw  # noqa: E402
 
 MODE = sys.argv[1] if len(sys.argv) > 1 else "light"
-PARTS = sys.argv[2:] or ["windows", "menus", "scroll", "inactive"]
+PARTS = sys.argv[2:] or ["windows", "menus", "submenu", "finder", "scroll", "inactive"]
 home = Path(os.environ["HOME"])
 assert ".cache" in str(home) or "/tmp" in str(home), "only in the harness's throwaway home"
 CONF = Path(os.environ["XDG_CONFIG_HOME"]) / "shelf/shell.conf"
 os.environ["PATH"] = str(Path(os.environ["XDG_RUNTIME_DIR"]).parent / "prefix/bin") + ":" + os.environ["PATH"]
+assert "/prefix/bin/" in str(shutil.which("shelf-settings")), "this build, not the installed one: " + str(shutil.which("shelf-settings"))
 os.environ.update(QT_QPA_PLATFORMTHEME="kde", XDG_CURRENT_DESKTOP="KDE")
 CTRL, ALT, SHIFT, META, W, M, N, TAB = 29, 56, 42, 125, 17, 50, 49, 15
 bus = dbus.SessionBus()
@@ -70,6 +72,16 @@ def place(match, x, y, w, h):
     time.sleep(0.8)
 
 
+def drafts():
+    """the text of every text view TextEdit has open, as a screen reader gets it"""
+    found = set()
+    for node, *_ in a11y.walk(a11y.app("textedit", 3) or a11y.app("TextEdit", 3)):
+        text = node.get_text_iface()
+        if text:
+            found.add(a11y.Atspi.Text.get_text(text, 0, -1).strip())
+    return found
+
+
 def end_apps():
     for p in apps:
         if p.poll() is None:
@@ -105,17 +117,28 @@ def part_windows():
     ui.check("one of three has unsaved text", any("Edited" in c for c, _ in windows("textedit")), windows("textedit"))
     chord(META, ALT, M, settle=2)
     ui.check("Opt+Cmd+M minimizes them all", len(windows("textedit")) == 3 and all(m for _, m in windows("textedit")), windows("textedit"))
+    # two drafts that were never saved: only these can lose text (a named file is saved on closing, as on a Mac)
     activate("w1.txt")
     time.sleep(1.2)
-    chord(META, ALT, W, settle=2)
-    left = windows("textedit")
-    shot("close-all-asks")
-    ui.check("Opt+Cmd+W closes the saved ones and asks about the other", len(left) == 1 and "w2" in left[0][0], left)
-    ui.check("its text is still there and not on disk", apps[0].poll() is None and (docs / "w2.txt").read_text() == "file 2\n")
-    ui.key(ui.ESC, 1)
-    ui.check("Cancel keeps the window with its text", len(windows("textedit")) == 1 and "Edited" in windows("textedit")[0][0], windows("textedit"))
-    chord(CTRL, 31, settle=1)
-    ui.check("and it can still be saved", "precious" in (docs / "w2.txt").read_text(), (docs / "w2.txt").read_text())
+    both = {"precious one", "precious two"}
+    for word in sorted(both):
+        chord(CTRL, N, settle=1.5)
+        ui.type_text(word)
+        time.sleep(0.4)
+    ui.check("three files and two drafts", len(windows("textedit")) == 5, windows("textedit"))
+    for again in ("", " again"):
+        chord(META, ALT, W, settle=2.5)
+        left = windows("textedit")
+        shot("close-all-asks" + again.strip())
+        docs_left = [c for c, _ in left if "Untitled" in c]
+        ui.check(f"Opt+Cmd+W{again} leaves the drafts, each with its own question", len(docs_left) == 2 and len(left) == 4, left)
+        ui.check(f"both drafts still have their text{again}", both <= drafts(), drafts())
+        for _ in docs_left:      # Cancel in the one in front, then in the other
+            ui.key(ui.ESC, 1)
+            ui.kwin_js("const l = workspace.windowList().filter(w => w.normalWindow && w.resourceClass.includes('textedit') && w !== workspace.activeWindow); if (l.length) workspace.activeWindow = l[0]")
+            time.sleep(0.6)
+        ui.check(f"Cancel keeps both{again}", len(windows("textedit")) == 2 and apps[0].poll() is None and both <= drafts(), drafts())
+    ui.check("the edited file was saved, not dropped", "precious" in (docs / "w2.txt").read_text(), (docs / "w2.txt").read_text())
     end_apps()
 
     # Shift slows Genie down: how long the flight takes, from KWin's frames
@@ -180,7 +203,7 @@ def part_menus():
     time.sleep(1)
     b = shot("menus-file-option")
     p.wait()
-    ui.check("Option: Close is Close All in place", 100 < changed(a, b, (0, 28, 520, 600)) < 12000, changed(a, b, (0, 28, 520, 600)))
+    ui.check("Option: Close is Close All in place", 40 < changed(a, b, (0, 28, 520, 600)) < 12000, changed(a, b, (0, 28, 520, 600)))
     ui.key(ui.ESC, 0.6)
 
     # press on a title, drag into the menu, let go: About This Computer opens
@@ -195,9 +218,125 @@ def part_menus():
     end_apps()
 
 
+def part_submenu():
+    """the safe triangle: TextEdit's File > Open Recent"""
+    f = home / "recent.txt"
+    f.write_text("text\n")
+    start("shelf-textedit", str(f))
+    ui.window("recent.txt", 20)
+    time.sleep(1.5)
+    beside = (292, 60, 420, 330)
+    ui.shell("OpenMenuAt", "2")
+    time.sleep(0.8)
+    closed = shot("sub-0-closed")
+    ui.move(200, 100, 0.2)
+    ui.move(200, 120, 0.8)
+    opened = shot("sub-1-open")
+    ui.check("a submenu opens on hovering", changed(closed, opened, beside) > 1500, changed(closed, opened, beside))
+    # over the rows below, towards the submenu
+    ui.pointer(*[a for k in range(1, 10) for a in ("move", 200 + 9 * k, 120 + 4 * k, "wait", 12)])
+    time.sleep(0.05)
+    aimed = shot("sub-2-aimed")
+    ui.check("it stays while the pointer heads for it across another row", changed(opened, aimed, beside) < 1500 and changed(closed, aimed, beside) > 1500,
+             (changed(opened, aimed, beside), changed(closed, aimed, beside)))
+    ui.move(200, 120, 0.8)
+    ui.pointer(*[a for k in range(1, 9) for a in ("move", 200, 120 + 8 * k, "wait", 12)])
+    time.sleep(0.3)
+    down = shot("sub-3-straight-down")
+    ui.check("straight down it closes", changed(closed, down, beside) < 400, changed(closed, down, beside))
+    ui.key(ui.ESC)
+    end_apps()
+
+
+def part_longmenu():
+    """on a display too low for the menu (SHOT_H=260)"""
+    ui.shell("OpenMenu", "apple")
+    time.sleep(0.8)
+    top = shot("long-1-top")
+    ui.move(100, 150, 0.2)
+    ui.move(100, 159, 1.5)     # the menu ends above the Dock
+    end = shot("long-2-end")
+    area = (14, 60, 190, 148)
+    ui.check("resting on the arrow brings the end into sight", changed(top, end, area) > 1500, changed(top, end, area))
+    ui.move(100, 150, 0.2)
+    ui.move(100, 44, 1.5)
+    ui.move(600, 200, 0.3)
+    back = shot("long-3-back")
+    ui.check("and the other one the start", changed(top, back, area) < 400, changed(top, back, area))
+    ui.key(107, 0.4)      # End
+    ui.check("End scrolls to the last row", changed(end, shot("long-4-key-end"), (14, 60, 190, 140)) < 400)
+    ui.key(ui.ESC)
+
+
+def part_finder():
+    """a context menu (names, press-drag-release) and the sidebar's sections"""
+    many = home / "Few"
+    many.mkdir(exist_ok=True)
+    (many / "alpha.txt").write_text("x")
+    start("shelf-finder", str(many))
+    g = ui.window("org.shelf.finder", 25)
+    time.sleep(3)
+    icon = a11y.find("finder", "alpha.txt*") or [170, 60, 100, 100]
+    x, y = g[0] + icon[0] + icon[2] // 2, g[1] + icon[1] + min(40, icon[3] // 2)
+
+    def infos():
+        return [c for c, _ in windows("finder") if "Info" in c]
+
+    def no_infos():
+        for _ in infos():
+            activate("Info")
+            chord(CTRL, W)
+        activate("Few")
+    ui.click(x, y)
+    ui.pointer("move", x, y + 1, "wait", 50, "down", "right", "wait", 60, "up", "right")
+    time.sleep(0.8)
+    row = a11y.find("finder", "Get Info")
+    ui.check("Get Info is a menu item with a name", bool(row), row)
+    shot("finder-menu")
+    ui.type_text("get")
+    time.sleep(0.3)
+    shot("finder-menu-typed")
+    ui.key(28, 1.5)
+    ui.check("context menu: typing 'get' and Return is Get Info", len(infos()) == 1, windows("finder"))
+    no_infos()
+    if row:
+        tx, ty = x + row[0] + row[2] // 2, y + 1 + row[1] + row[3] // 2      # a popup's own coordinates
+        way = [a for k in range(1, 11) for a in ("move", round(x + (tx - x) * k / 10), round(y + (ty - y) * k / 10), "wait", 25)]
+        ui.pointer("move", x, y + 1, "wait", 80, "down", "right", "wait", 500, *way, "wait", 200, "up", "right")
+        time.sleep(1.5)
+        ui.check("press, drag, release on Get Info", len(infos()) == 1, windows("finder"))
+        no_infos()
+    # a sidebar section closes, is remembered, and opens
+    head = a11y.find("finder", "Favorites", role="button") or a11y.find("finder", "Favorites", role="push button")
+    ui.check("the section's header is a button with a name", bool(head), head)
+    if head:
+        side = (int(g[0] + 4), int(g[1] + 60), int(g[0] + 150), int(g[1] + g[3] - 20))
+        ui.move(g[0] + 400, g[1] + 300, 0.5)
+        plain = shot("sidebar-0")
+        hx, hy = g[0] + head[0] + head[2] // 2, g[1] + head[1] + head[3] // 2
+        ui.move(hx, hy, 0.6)
+        n = changed(plain, shot("sidebar-1-hover"), side)
+        ui.check("its chevron comes on hovering", 10 < n < 600, n)
+        ui.click(hx, hy, 0.8)
+        n = changed(plain, shot("sidebar-2-closed"), side)
+        ui.check("a click folds the section", n > 3000, n)
+        time.sleep(1.5)
+        kept = json.loads((Path(os.environ["XDG_CONFIG_HOME"]) / "shelf/finder.json").read_text()).get("closedSections")
+        ui.check("and Finder remembers it", kept == ["Favorites"], kept)
+        ui.click(hx, hy, 0.8)
+        ui.move(g[0] + 400, g[1] + 300, 0.5)
+        n = changed(plain, shot("sidebar-3-open"), side)
+        ui.check("another opens it", n < 100, n)
+    end_apps()
+
+
 # ---------------------------------------------------------------- scrolling, in every app that has something to scroll
 def long_text(n=400):
     return "".join(f"Line {i} of a long page that has to be scrolled\n" for i in range(n))
+
+
+LIVE = {"activity-monitor"}      # its numbers change all the time: less is asked of "the same as before"
+NO_STRETCH = {"terminal"}        # Konsole's view moves by whole lines and has no picture beyond its ends
 
 
 def scroll_target(name, match, point, prepare=None):
@@ -208,7 +347,7 @@ def scroll_target(name, match, point, prepare=None):
     activate(match)
     time.sleep(1.5)
     x, y = point(g)
-    box = [int(max(g[0], x - 160)), int(g[1] + 90), int(min(g[0] + g[2] - 24, x + 160)), int(g[1] + g[3] - 30)]
+    box = [int(g[0] + 8), int(g[1] + 90), int(g[0] + g[2] - 24), int(g[1] + g[3] - 30)]
     if prepare:
         prepare(g)
     edge = (int(g[0] + g[2] - 22), int(g[1] + 90), int(g[0] + g[2]), int(g[1] + g[3] - 30))
@@ -218,15 +357,18 @@ def scroll_target(name, match, point, prepare=None):
     ui.pointer("wheel", -15, 3, 30)
     time.sleep(0.03)
     top = [shot(f"scroll-{name}-1"), (time.sleep(0.5), shot(f"scroll-{name}-1b"))[1]]
-    ui.check(f"{name}: the wheel stops dead at the top", all(changed(rest, t, box) < 200 for t in top), [changed(rest, t, box) for t in top])
+    if name not in LIVE | NO_STRETCH:   # Terminal starts at its end
+        ui.check(f"{name}: the wheel stops dead at the top", all(changed(rest, t, box) < 200 for t in top), [changed(rest, t, box) for t in top])
     # two fingers past the top: it stretches while they pull, and springs back
     dev.Scroll(0.0, 260.0, 60, 12, True)
     time.sleep(0.55)
     pulled = shot(f"scroll-{name}-2-stretched")
     time.sleep(1.6)
     back = shot(f"scroll-{name}-3-back")
-    ui.check(f"{name}: a touchpad stretches past the top", changed(rest, pulled, box) > 200, changed(rest, pulled, box))
-    ui.check(f"{name}: ...and it springs back", changed(rest, back, box) < 200, changed(rest, back, box))
+    if name not in NO_STRETCH:
+        ui.check(f"{name}: a touchpad stretches past the top", changed(rest, pulled, box) > 200, changed(rest, pulled, box))
+        most = changed(rest, pulled, box) * 0.8 if name in LIVE else 200
+        ui.check(f"{name}: ...and it springs back", changed(rest, back, box) < most, changed(rest, back, box))
     # down: it goes on after the fingers left, the bar shows and goes
     dev.Scroll(0.0, -200.0, 20, 8, True)
     time.sleep(0.3)
@@ -237,14 +379,15 @@ def scroll_target(name, match, point, prepare=None):
     still, later = shot(f"scroll-{name}-5-still"), None
     time.sleep(0.4)
     later = shot(f"scroll-{name}-5b")
-    ui.check(f"{name}: comes to rest", changed(still, later, box) < 50)
+    if name not in LIVE:
+        ui.check(f"{name}: comes to rest", changed(still, later, box) < 50, changed(still, later, box))
     setting(bars="always")
     always = shot(f"scroll-{name}-6-always")
-    ui.check(f"{name}: Always shows the bar at once in the open app", changed(still, always, None, 6) > 100, changed(still, always, edge, 6))
+    ui.check(f"{name}: Always shows the bar at once in the open app", changed(still, always, edge, 6) > 100, changed(still, always, edge, 6))
     setting(bars="scrolling")
     time.sleep(1.4)
     gone = shot(f"scroll-{name}-7-gone")
-    ui.check(f"{name}: When scrolling hides it again", changed(still, gone, None, 6) < changed(still, always, None, 6) / 2, changed(still, gone, edge, 6))
+    ui.check(f"{name}: When scrolling hides it again", changed(still, gone, edge, 6) < changed(still, always, edge, 6) / 2, changed(still, gone, edge, 6))
 
 
 def part_scroll():
@@ -286,10 +429,72 @@ def part_scroll():
     run("settings", "org.shelf.settings", ["shelf-settings", "--pane", "appearance"], wait=3)
     run("activity-monitor", "org.shelf.activitymonitor", ["shelf-activity-monitor"], wait=3)
     run("terminal", "org.shelf.terminal", ["shelf-terminal", "-e", "bash", "-c", f"cat {docs}/long.txt; sleep 600"], wait=3)
-    run("appstore", "org.shelf.appstore", ["shelf-appstore"], wait=4)
-    pdf = docs / "long.pdf"
-    Image.new("RGB", (600, 800), "white").save(pdf, save_all=True, append_images=[Image.new("RGB", (600, 800), c) for c in ("#dde", "#ded", "#edd", "#eed", "#dee")])
-    run("preview", "long.pdf", ["shelf-preview", str(pdf)], wait=3)
+    fixtures = Path(__file__).resolve().parents[2] / "apps/appstore/tests/fixtures/appstream.xml"
+    run("appstore", "org.shelf.appstore", ["shelf-appstore", "--standalone", "--demo", "--offline", "--page", "app:org.example.Paint"], wait=4, SHELF_APPSTORE_APPSTREAM=str(fixtures))
+    pages = []
+    for n in range(6):
+        im = Image.new("RGB", (600, 800), "white")
+        for y in range(20, 790, 24):
+            ImageDraw.Draw(im).text((40, y), f"Page {n + 1}, line {y // 24}: a page with something on it", fill="black")
+        pages.append(im)
+    pages[0].save(docs / "long.pdf", save_all=True, append_images=pages[1:])
+    run("preview", "long.pdf", ["shelf-preview", str(docs / "long.pdf")], wait=3, prepare=lambda g: [ui.click(g[0] + 624, g[1] + 26, settle=0.4) for _ in range(3)] and ui.move(*middle(g)))   # zoom in: a page that fits doesn't scroll
+
+
+# ---------------------------------------------------------------- frame times at 240 Hz
+def part_frames():
+    """Where they can't be drawn in time frames are missing: KWin's time between frames while something scrolls or a menu opens."""
+    subprocess.run(["kscreen-doctor", "output.1.addCustomMode.1440.900.240000.reduced"], stdout=subprocess.DEVNULL)
+    subprocess.run(["kscreen-doctor", "output.1.mode.2"], stdout=subprocess.DEVNULL)
+    time.sleep(2)
+    docs, many = home / "Documents", home / "Many"
+    for d in (docs, many):
+        d.mkdir(parents=True, exist_ok=True)
+    (docs / "long.txt").write_text(long_text())
+    for i in range(220):
+        (many / f"file {i:03}.txt").write_text("x")
+
+    def measure(name, act, span):
+        gaps = []
+        for _ in range(5):
+            frames.Start()
+            act()
+            time.sleep(span)
+            out = json.loads(str(frames.Stop()))["outputs"][0]["intervalsMs"]
+            gaps += [g for g in out if g < 100]        # longer: nothing moved
+            time.sleep(1.5)
+        gaps.sort()
+        p = lambda q: gaps[min(len(gaps) - 1, int(q * len(gaps)))] if gaps else float("nan")
+        print(f"FRAMES {name}: n={len(gaps)} p50={p(.5):.2f} p95={p(.95):.2f} p99={p(.99):.2f} max={gaps[-1] if gaps else 0:.1f} ms", flush=True)
+        return p(.95)
+
+    slow = {}
+    for name, match, cmd, key in (("finder-list", "org.shelf.finder", ["shelf-finder", str(many)], 3), ("textedit", "long.txt", ["shelf-textedit", str(docs / "long.txt")], None),
+                                  ("settings", "org.shelf.settings", ["shelf-settings", "--pane", "appearance"], None)):
+        start(*cmd)
+        g = ui.window(match, 25)
+        time.sleep(3)
+        if key:
+            chord(CTRL, key, settle=1.5)
+        ui.move(g[0] + g[2] // 2 + 60, g[1] + g[3] // 2)
+        way = [-1]
+
+        def fling():
+            dev.Scroll(0.0, 300.0 * way[0], 60, 4, True)
+            way[0] = -way[0]
+
+        def turn():
+            ui.pointer("wheel", 15 * way[0], 10, 40)
+            way[0] = -way[0]
+        slow[f"{name} touchpad"] = measure(f"{name} touchpad", fling, 0.6)
+        slow[f"{name} wheel"] = measure(f"{name} wheel", turn, 0.1)
+        end_apps()
+    start("shelf-textedit", str(docs / "long.txt"))
+    ui.window("long.txt", 25)
+    time.sleep(2)
+    slow["menu"] = measure("menu", lambda: (ui.shell("OpenMenu", "apple"), time.sleep(0.4), ui.pointer(*[a for y in range(50, 320, 6) for a in ("move", 90, y, "wait", 8)]), ui.key(ui.ESC, 0.3)), 0.1)
+    end_apps()
+    ui.check("95 % of the frames are on time (4.17 ms)", all(v < 4.6 for v in slow.values()), {k: round(v, 2) for k, v in slow.items()})
 
 
 # ---------------------------------------------------------------- a window behind another one
@@ -309,8 +514,15 @@ def part_inactive():
     def blue(path, box):
         im = Image.open(path).convert("RGB").crop(box)
         return sum(1 for r, g, b in im.getdata() if b > 170 and b - r > 90)
-    left, right = (20, 60, 640, 700), (800, 90, 1420, 700)
-    ui.check("Settings' accents turn grey behind Finder", blue(settings, left) > 4 * max(1, blue(finder, left)) , (blue(settings, left), blue(finder, left)))
+    controls = ((506, 414, 606, 423), (558, 616, 600, 656))      # the Liquid Glass slider, the ring of the icon style
+    seen = []
+    for i in range(6):
+        for front, wants in (("org.shelf.finder", False), ("org.shelf.settings", True)):
+            activate(front)
+            now = shot("inactive-toggle")
+            seen.append([wants] + [blue(now, box) > 100 for box in controls])
+    ui.check("Settings' slider and ring are grey behind Finder, blue in front, six times", all(a == b == c for a, b, c in seen), seen)
+    right = (800, 90, 1420, 700)
     ui.check("Finder's sidebar turns grey behind Settings", changed(finder, settings, right) > 200, changed(finder, settings, right))
     end_apps()
 

@@ -242,7 +242,7 @@ Column {
                         Rectangle {
                             visible: edit.picture.toString() === pic.modelData.url.toString()
                             anchors { fill: parent; margins: -Tokens.settingsUserPictureGap / 3 }
-                            radius: width / 2; color: "transparent"; border.width: 2; border.color: Tokens.accent
+                            radius: width / 2; color: "transparent"; border.width: 2; border.color: Window.active ? Tokens.accent : Tokens.controlAccentInactive
                         }
                         Round { anchors.fill: parent; source: pic.modelData.url }
                         TapHandler { onTapped: edit.picture = pic.modelData.url }

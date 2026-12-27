@@ -21,7 +21,7 @@ Item {
         radius: tile.ringRadius + 3
         color: "transparent"
         border.width: 3
-        border.color: Tokens.accent
+        border.color: Window.active ? Tokens.accent : Tokens.controlAccentInactive
     }
     Item {
         id: frame

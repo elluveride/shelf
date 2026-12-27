@@ -7,7 +7,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
-#include <QPointingDevice>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QWheelEvent>
@@ -391,7 +390,9 @@ bool Wheel::handle(QWheelEvent *e, Axis *h, Axis *v)
         if (canH) f(h);
         if (canV) f(v);
     };
-    const bool fingers = e->phase() != Qt::NoScrollPhase || (e->pointingDevice() && e->pointingDevice()->type() == QInputDevice::DeviceType::TouchPad);
+    // Fingers only where their coming and going is told: scrolling from a program (remote control, KDE Connect) calls itself a
+    // touchpad and never says when it is over, and the page stayed stretched
+    const bool fingers = e->phase() != Qt::NoScrollPhase;
     if (e->modifiers() & (Qt::ControlModifier | Qt::MetaModifier))
         return false;   // zooming
     QPointF d = e->hasPixelDelta() ? QPointF(e->pixelDelta()) : QPointF(e->angleDelta()) / 120 * t::scroller_wheelStep;

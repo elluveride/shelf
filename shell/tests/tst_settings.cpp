@@ -307,6 +307,25 @@ private Q_SLOTS:
         QCOMPARE(s.accentColor(), QStringLiteral("multicolor"));
     }
 
+    void scrollBars()   // the names are the file's: every app reads it (shelfkit/src/scrollcore.cpp)
+    {
+        QTemporaryDir d;
+        const QString file = d.filePath(QStringLiteral("shell.conf"));
+        {
+            ShellSettings s(file, nullptr);
+            QCOMPARE(s.scrollBars(), QStringLiteral("auto"));
+            QCOMPARE(s.scrollClick(), QStringLiteral("page"));
+            s.setScrollBars(QStringLiteral("always"));
+            s.setScrollClick(QStringLiteral("spot"));
+        }
+        const QSettings f(file, QSettings::IniFormat);
+        QCOMPARE(f.value(QStringLiteral("Scroll/bars")).toString(), QStringLiteral("always"));
+        QCOMPARE(f.value(QStringLiteral("Scroll/click")).toString(), QStringLiteral("spot"));
+        ShellSettings s(file, nullptr);
+        s.setScrollBars(QStringLiteral("sometimes"));
+        QCOMPARE(s.scrollBars(), QStringLiteral("auto"));
+    }
+
     void soundEffects()
     {
         QTemporaryDir d;

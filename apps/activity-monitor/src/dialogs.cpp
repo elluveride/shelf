@@ -36,14 +36,15 @@ protected:
         const Colors &c = Theme::instance()->colors();
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        QColor fill = m_primary ? c.accent : flatten(c.segmentSelected, c.content);
+        const bool lit = m_primary && isActiveWindow();
+        QColor fill = lit ? c.accent : flatten(c.segmentSelected, c.content);
         if (isDown())
             fill = fill.darker(115);
         p.setPen(Qt::NoPen);
         p.setBrush(fill);
         const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
         p.drawRoundedRect(r, r.height() / 2, r.height() / 2);
-        p.setPen(m_primary ? c.onAccent : c.label);
+        p.setPen(lit ? c.onAccent : c.label);
         p.drawText(rect(), Qt::AlignCenter, text());
     }
 

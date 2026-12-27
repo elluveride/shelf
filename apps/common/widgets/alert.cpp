@@ -39,13 +39,14 @@ void CapsuleButton::paintEvent(QPaintEvent *)
     const Theme &th = theme();
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    QColor fill = m_primary ? th.accent : th.capsuleActive;
+    const bool lit = m_primary && inFront(this);
+    QColor fill = lit ? th.accent : th.capsuleActive;
     if (isDown()) fill = fill.darker(115);
     p.setPen(Qt::NoPen);
     p.setBrush(fill);
     p.drawRoundedRect(rect(), height() / 2.0, height() / 2.0);
     const QColor red = qc(th.dark ? t::portalDialog_error_dark : t::portalDialog_error_light);
-    p.setPen(m_primary ? QColor(Qt::white) : m_destructive ? red : th.label);
+    p.setPen(lit ? QColor(Qt::white) : m_destructive ? red : th.label);
     if (!isEnabled()) p.setOpacity(0.5);
     p.drawText(rect(), Qt::AlignCenter, text());
     if (hasFocus() && !m_primary) {

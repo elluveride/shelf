@@ -76,7 +76,7 @@ Column {
                             readonly property bool chosen: (pane.mode.days || "").includes(String(iso))
                             objectName: "focusDay" + iso
                             width: Tokens.focusDay; height: width; radius: width / 2
-                            color: chosen ? Tokens.accent : Tokens.settingsControl
+                            color: chosen ? (Window.active ? Tokens.accent : Tokens.controlAccentInactive) : Tokens.settingsControl
                             Text {
                                 anchors.centerIn: parent
                                 text: Qt.locale().dayName(day.iso % 7, Locale.ShortFormat).charAt(0)

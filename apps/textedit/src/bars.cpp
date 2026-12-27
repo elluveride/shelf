@@ -52,7 +52,7 @@ void BarButton::paintEvent(QPaintEvent *)
         p.setBrush(m_glyph == Color ? (m_color.isValid() ? m_color : theme().label) : m_color.isValid() ? m_color : TV(field));
         p.drawRoundedRect(box.adjusted(0.5, 0.5, -0.5, -0.5), r, r);
     } else {
-        p.fillPath(shape, isChecked() ? theme().accent : TV(control));
+        p.fillPath(shape, isChecked() ? accentIn(this) : TV(control));
         if (isDown()) p.fillPath(shape, TV(controlDivider));
     }
     const QColor ink = isChecked() ? QColor(Qt::white) : TV(controlInk);

@@ -455,13 +455,14 @@ void PillButton::paintEvent(QPaintEvent *)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
-    QColor fill = m_default ? c.accent : c.segmentSelected;
+    const bool lit = m_default && isActiveWindow();   // the default button of a window behind others is an ordinary one
+    QColor fill = lit ? c.accent : c.segmentSelected;
     if (isDown())
         fill = fill.darker(115);
     p.setPen(Qt::NoPen);
     p.setBrush(fill);
     p.drawRoundedRect(r, r.height() / 2, r.height() / 2);
-    p.setPen(m_default ? c.onAccent : c.label);
+    p.setPen(lit ? c.onAccent : c.label);
     p.drawText(rect(), Qt::AlignCenter, text());
 }
 

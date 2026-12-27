@@ -142,6 +142,11 @@ private Q_SLOTS:
         watch(200);
         QCOMPARE(least, 0.0);
         QCOMPARE(most, 0.0);
+        // scrolling from a program: a "touchpad" that never says it is over must not leave the page stretched
+        const QPointingDevice pad(u"remote"_s, 7, QInputDevice::DeviceType::TouchPad, QPointingDevice::PointerType::Finger, QInputDevice::Capability::Scroll, 1, 3);
+        wheel(w.get(), {0, 15}, {0, 120}, Qt::NoScrollPhase, 1, &pad);
+        watch(200);
+        QCOMPARE(least, 0.0);
         wheel(w.get(), {}, {0, -120}, Qt::NoScrollPhase, 2);
         watch(250);
         QCOMPARE(f->property("contentY").toDouble(), 72.0);

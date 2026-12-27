@@ -1,6 +1,8 @@
 #include "theme.h"
 
-#include <QGuiApplication>
+#include <QApplication>
+#include <QEvent>
+#include <QWidget>
 #include <QMenu>
 #include <QPalette>
 #include <QSettings>
@@ -35,6 +37,7 @@ Theme makeTheme(bool dark)
     th.separator = PV(separator);
     th.accent = PV(accent_presets_blue);
     th.handle = PV(preview_selectionHandle);
+    th.accentInactive = PV(control_accentInactive);
     th.searchField = PV(settings_searchField);
     th.searchStroke = PV(settings_searchStroke);
     return th;
@@ -83,6 +86,31 @@ QFont uiFont(qreal pointSize, int weight)
     f.setWeight(QFont::Weight(weight));
     return f;
 }
+
+// Qt repaints on activation only what looks different by its palette, and these colours aren't in one
+class Repaint : public QObject
+{
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        if (e->type() == QEvent::WindowActivate || e->type() == QEvent::WindowDeactivate)
+            static_cast<QWidget *>(o)->update();
+        return false;
+    }
+};
+
+bool inFront(QWidget *w)
+{
+    static Repaint *repaint = new Repaint(qApp);
+    if (!w->property("shelfRepaints").toBool()) {
+        w->setProperty("shelfRepaints", true);
+        w->installEventFilter(repaint);
+    }
+    return w->isActiveWindow();
+}
+
+QColor accentIn(QWidget *w) { return inFront(w) ? theme().accent : theme().accentInactive; }
 
 void styleMenu(QMenu *menu)
 {

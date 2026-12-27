@@ -143,7 +143,7 @@ protected:
         const qreal d = t::printSheet_radio;
         const QRectF dot(0, (height() - d) / 2, d, d);
         p.setPen(Qt::NoPen);
-        p.setBrush(isChecked() ? th.accent : th.capsuleActive);
+        p.setBrush(isChecked() ? accentIn(this) : th.capsuleActive);
         p.drawEllipse(dot);
         if (isChecked()) {
             p.setBrush(Qt::white);

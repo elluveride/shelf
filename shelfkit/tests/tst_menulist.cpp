@@ -4,6 +4,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QElapsedTimer>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -96,6 +97,75 @@ private Q_SLOTS:
         QVERIFY(r && b);
         const double off = r->mapToScene({0, r->height() / 2}).y() - b->mapToScene({0, b->height() / 2}).y();
         QVERIFY2(qAbs(off) < 1.5, qPrintable(QString::number(off)));
+    }
+
+    // a help tag takes its time, the neighbour's comes at once, and after a pause it takes its time again
+    void helpTags()
+    {
+        const auto o = make("Window { width: 400; height: 300; visible: true; property alias a: a; property alias b: b; Item { width: 100; height: 20; HelpTag { id: a; text: 'one' } } Item { x: 120; width: 100; height: 20; HelpTag { id: b; text: 'two' } } }");
+        auto *w = qobject_cast<QQuickWindow *>(o.get());
+        QVERIFY(w && QTest::qWaitForWindowExposed(w));
+        QObject *a = w->property("a").value<QObject *>(), *b = w->property("b").value<QObject *>();
+        QVERIFY(a && b);
+        const auto wait = [](QObject *tag) {
+            QElapsedTimer t;
+            t.start();
+            tag->setProperty("wanted", true);
+            while (!tag->property("opened").toBool() && t.elapsed() < 3000) QTest::qWait(2);
+            return t.elapsed();
+        };
+        const qint64 first = wait(a);
+        QVERIFY2(first >= 400 && first < 1500, qPrintable(QString::number(first)));
+        a->setProperty("wanted", false);
+        const qint64 next = wait(b);
+        QVERIFY2(next < 250, qPrintable(QString::number(next)));
+        b->setProperty("wanted", false);
+        QTest::qWait(1000);
+        QVERIFY(wait(a) >= 400);
+    }
+
+    void focusRingClosesIn()
+    {
+        const auto o = make("Window { width: 400; height: 300; visible: true; Rectangle { id: r; objectName: 'r'; x: 50; y: 50; width: 80; height: 20; FocusRing { objectName: 'ring'; target: r } } }");
+        auto *w = qobject_cast<QQuickWindow *>(o.get());
+        QVERIFY(w && QTest::qWaitForWindowExposed(w));
+        w->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(w));
+        auto *r = w->findChild<QQuickItem *>(u"r"_s), *ring = w->findChild<QQuickItem *>(u"ring"_s);
+        QVERIFY(r && ring && !ring->isVisible());
+        const double at = ring->property("out").toDouble();
+        r->forceActiveFocus();
+        QVERIFY(ring->isVisible());
+        QTRY_VERIFY(ring->property("out").toDouble() > at + 1);
+        QTRY_COMPARE(ring->property("out").toDouble(), at);
+    }
+
+    // a window behind another one: nothing in it keeps the accent
+    void inactiveWindow()
+    {
+        const auto o = make("Window { width: 400; height: 300; visible: true; color: 'white'; Column { spacing: 8; Slider { width: 200; value: 0.8 } Switch { checked: true } CheckBox { checked: true } "
+                            "PushButton { text: 'OK'; primary: true } Segmented { width: 200; segments: [{ value: 1, text: 'a' }, { value: 2, text: 'b' }]; value: 1 } ChoiceTile { selected: true } } }");
+        auto *w = qobject_cast<QQuickWindow *>(o.get());
+        QVERIFY(w && QTest::qWaitForWindowExposed(w));
+        const auto blue = [w] {
+            const QImage im = w->grabWindow();
+            int n = 0;
+            for (int y = 0; y < im.height(); ++y)
+                for (int x = 0; x < im.width(); ++x)
+                    if (const QColor c = im.pixelColor(x, y); c.blue() > 170 && c.blue() - c.red() > 90) ++n;
+            return n;
+        };
+        w->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(w));
+        QTRY_VERIFY(blue() > 1000);
+        QQuickWindow other;
+        other.resize(50, 50);
+        other.show();
+        other.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&other));
+        QTRY_COMPARE(blue(), 0);
+        w->requestActivate();
+        QTRY_VERIFY(blue() > 1000);
     }
 
     void longMenuHasArrows()
