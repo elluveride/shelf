@@ -74,6 +74,9 @@ private:
     void handleSave(int result, std::function<void(bool saved)> then);
     void beforeLeaving(std::function<void()> go);       // asks about unsaved changes
     void removePages(const QList<int> &rows);
+    void insertFromFile();
+    void insertFiles(QStringList files, int before, bool more = false, const QString &complaint = {});
+    void startWorker();
     void turnPages(int degrees);
     void stepHistory(bool back);
     void setSidebarVisible(bool visible);
@@ -122,7 +125,7 @@ private:
 
     QAction *printAction = nullptr, *findAction = nullptr, *findNextAction = nullptr, *findPreviousAction = nullptr, *nextPageAction = nullptr, *previousPageAction = nullptr;
     QAction *openAction = nullptr, *exportAction = nullptr, *closeAction = nullptr, *deleteAction = nullptr;
-    QAction *saveAction = nullptr, *saveAsAction = nullptr, *undoAction = nullptr, *redoAction = nullptr, *deletePageAction = nullptr;
+    QAction *saveAction = nullptr, *saveAsAction = nullptr, *undoAction = nullptr, *redoAction = nullptr, *deletePageAction = nullptr, *insertAction = nullptr;
     QAction *fitAction = nullptr, *zoomFitAction = nullptr, *actualSizeAction = nullptr, *zoomInAction = nullptr, *zoomOutAction = nullptr;
     QAction *sidebarAction = nullptr, *markupAction = nullptr;
     QAction *rotateAction = nullptr, *rotateLeftAction = nullptr, *rotateRightAction = nullptr;

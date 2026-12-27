@@ -10,6 +10,7 @@
 #include <QPainter>
 #include <QPdfWriter>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QSet>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -43,8 +44,45 @@ static void wipe(QByteArray &secret)
     secret.clear();
 }
 
+// The password goes through the pipe: a command line can be read by every process
+static bool runQpdf(const QStringList &args, const QByteArray &password)
+{
+    QProcess p;
+    p.setStandardOutputFile(QProcess::nullDevice());
+    p.start(QStandardPaths::findExecutable(u"qpdf"_s), QStringList{u"--password-file=-"_s} + args);
+    if (!p.waitForStarted()) return false;
+    p.write(password);
+    p.write("\n");
+    p.closeWriteChannel();
+    if (!p.waitForFinished(120000)) { p.kill(); p.waitForFinished(); return false; }
+    // 3: done, with warnings about the original
+    return p.exitStatus() == QProcess::NormalExit && (p.exitCode() == 0 || p.exitCode() == 3);
+}
+
+static bool putFile(const QString &path, const QByteArray &data)
+{
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly | QIODevice::NewOnly) && f.write(data) == data.size() && f.flush();
+}
+
+static bool alike(const QImage &one, const QImage &other)   // at a glance: a file about to be saved against what is shown
+{
+    if (one.isNull() || other.isNull()) return false;
+    const QSize small(64, 64);
+    const QImage a = one.scaled(small, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_Grayscale8);
+    const QImage b = other.scaled(small, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_Grayscale8);
+    qint64 off = 0;
+    for (int y = 0; y < small.height(); ++y)
+        for (int x = 0; x < small.width(); ++x) off += qAbs(int(a.constScanLine(y)[x]) - int(b.constScanLine(y)[x])) > 64;
+    return off <= small.width() * small.height() / 20;
+}
+
+// Inserted pages are appended to `bytes` and shown where they belong by Page::source, so every undo step stays valid and
+// what was never in the file is dropped again by the next save. `file` and `filePages` are the document without them.
 struct Document::Pdf {
     QByteArray bytes, password;
+    QByteArray file;
+    int filePages = 0;
 #ifdef SHELF_HAVE_POPPLER
     std::unique_ptr<Poppler::Document> doc;
     std::vector<std::unique_ptr<Poppler::Page>> pages;
@@ -77,6 +115,34 @@ struct Document::Pdf {
         }
         return d;
     }
+    // Tries the password in both spellings (newer files want UTF-8, older ones Latin-1); the one that fits is in *key
+    static std::unique_ptr<Poppler::Document> unlock(const QByteArray &data, const QString &password, QByteArray *key)
+    {
+        std::unique_ptr<Poppler::Document> d;
+        for (QByteArray k : {password.toUtf8(), password.toLatin1()}) {
+            d = load(data, k);
+            wipe(*key);
+            *key = QByteArray(k.constData(), k.size());
+            wipe(k);
+            if (!d || !d->isLocked()) break;
+        }
+        return d;
+    }
+    bool readPages()   // false: one can't be read, and it must not vanish from the file later
+    {
+        for (int i = 0; i < doc->numPages(); ++i) {
+            auto p = doc->page(i);
+            if (!p) return false;
+            pages.push_back(std::move(p));
+        }
+        extras.resize(pages.size());
+        return true;
+    }
+    QSize sizeOf(int source) const
+    {
+        const QSizeF points = pages.at(source)->pageSizeF();
+        return QSize(int(points.width() * kDpi / 72 + 0.5), int(points.height() * kDpi / 72 + 0.5)).expandedTo({1, 1});   // as Splash rounds
+    }
 #endif
     ~Pdf() { wipe(password); }
 };
@@ -105,14 +171,7 @@ bool Document::open(const QString &path, QString *error, const QString &password
         pdf = std::make_unique<Pdf>();
         pdf->bytes = f.readAll();
         if (f.error() != QFileDevice::NoError || pdf->bytes.size() != f.size()) return failed(error);   // half of it would be repaired, and saved
-        // newer files want UTF-8, older ones Latin-1
-        for (QByteArray key : {password.toUtf8(), password.toLatin1()}) {
-            pdf->doc = Pdf::load(pdf->bytes, key);
-            wipe(pdf->password);
-            pdf->password = QByteArray(key.constData(), key.size());
-            wipe(key);
-            if (!pdf->doc || !pdf->doc->isLocked()) break;
-        }
+        pdf->doc = Pdf::unlock(pdf->bytes, password, &pdf->password);
         if (!pdf->doc) return failed(error);
         if (pdf->doc->isLocked()) {
             m_needsPassword = true;
@@ -120,22 +179,20 @@ bool Document::open(const QString &path, QString *error, const QString &password
             return false;
         }
         pdf->isSigned = !pdf->doc->signatures().empty();
-        for (int i = 0; i < pdf->doc->numPages(); ++i) {
-            auto p = pdf->doc->page(i);
-            if (!p) return failed(error);          // a page we can't read must not vanish from the file later
+        if (!pdf->readPages()) return failed(error);
+        pdf->file = pdf->bytes;
+        pdf->filePages = int(pdf->pages.size());
+        for (int i = 0; i < pdf->filePages; ++i) {
             Page page;
             page.source = i;
-            const QSizeF points = p->pageSizeF();
-            page.size = QSize(int(points.width() * kDpi / 72 + 0.5), int(points.height() * kDpi / 72 + 0.5)).expandedTo({1, 1});   // as Splash rounds
+            page.size = pdf->sizeOf(i);
             page.drawn = ++m_ids;
             loaded.pages.push_back(page);
-            pdf->pages.push_back(std::move(p));
         }
 #else
         if (error) *error = u"PDF support requires poppler-qt6"_s;
         return false;
 #endif
-        if (pdf) pdf->extras.resize(pdf->pages.size());
     } else {
         QImageReader reader(path); reader.setAutoTransform(true);
         reader.setDecideFormatFromContent(true);
@@ -436,6 +493,120 @@ bool Document::removePages(const QList<int> &rows)
     m_now.page = page;
     touch();
     return true;
+}
+
+#ifdef SHELF_HAVE_POPPLER
+static QString valueOf(const Poppler::FormField *f);
+static void setValue(Poppler::FormField *f, const QString &v);
+#endif
+
+// A picture file as a PDF, a page for each picture in it (a scanned TIFF has several); empty = it can't be read
+static QByteArray picturePdf(const QString &path, const QSizeF &most)
+{
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    reader.setDecideFormatFromContent(true);
+    const int count = reader.supportsAnimation() ? 1 : std::max(1, reader.imageCount());
+    QByteArray out;
+    QBuffer buffer(&out);
+    buffer.open(QIODevice::WriteOnly);
+    QPdfWriter pdf(&buffer);
+    pdf.setResolution(int(kDpi));
+    QPainter painter;
+    for (int i = 0; i < count; ++i) {
+        const QImage image = reader.read();
+        if (image.isNull()) return {};
+        const double dpi = image.dotsPerMeterX() > 0 ? image.dotsPerMeterX() * 0.0254 : 72;
+        QSizeF size = QSizeF(image.size()) * 72 / dpi;
+        if (size.width() > most.width() || size.height() > most.height()) size.scale(most, Qt::KeepAspectRatio);
+        size = size.expandedTo({3, 3});            // the smallest page a PDF may have
+        pdf.setPageLayout(QPageLayout(QPageSize(size, QPageSize::Point, {}, QPageSize::ExactMatch), QPageLayout::Portrait, QMarginsF()));
+        if (i == 0 ? !painter.begin(&pdf) : !pdf.newPage()) return {};
+        painter.setRenderHint(QPainter::LosslessImageRendering);
+        painter.drawImage(QRectF(QPointF(), size * kDpi / 72), image);
+    }
+    return painter.end() ? out : QByteArray();
+}
+
+Document::Inserted Document::insertFile(const QString &path, int before, const QString &password, bool more)
+{
+    if (const QString why = pagesLocked(); !why.isEmpty()) return {0, false, why};
+#ifdef SHELF_HAVE_POPPLER
+    QString damaged;
+    failed(&damaged);
+    const Inserted unread{0, false, damaged};
+    before = qBound(0, before, pageCount());
+    QFile f(path);
+    if (!QFileInfo(path).isFile() || f.size() > kMaxPdf || !f.open(QIODevice::ReadOnly)) return unread;
+    QByteArray bytes = f.readAll(), key;
+    if (f.error() != QFileDevice::NoError || bytes.size() != f.size()) return unread;
+    f.close();
+    if (!bytes.first(std::min<qsizetype>(bytes.size(), 1024)).contains("%PDF-")) {
+        // no larger than the page it comes after; the picture keeps all its pixels
+        QSizeF most = QSizeF(pageSize(before ? before - 1 : 0)) * 72 / kDpi;
+        bytes = picturePdf(path, most);
+        if (bytes.isEmpty()) return unread;
+    }
+    const auto other = Pdf::unlock(bytes, password, &key);
+    const auto forget = qScopeGuard([&key] { wipe(key); });
+    if (!other || (!other->isLocked() && other->numPages() < 1)) return unread;
+    if (other->isLocked()) return {0, true, password.isEmpty() ? tr("It’s protected with a password.") : tr("The password is incorrect.")};
+    if (!other->okToCopy() && !other->okToChange() && !other->okToAssemble()) return {0, false, tr("Its author doesn’t allow its pages to be copied.")};
+    if (!other->signatures().empty()) return {0, false, tr("It’s digitally signed, and a copy of its pages would break the signature.")};
+
+    const Inserted general{0, false, tr("The pages couldn’t be added. The document is unchanged.")};
+    QTemporaryDir dir;                             // 0700, gone when this returns
+    const QString in = dir.filePath(u"in.pdf"_s), add = dir.filePath(u"add.pdf"_s), open = dir.filePath(u"open.pdf"_s), out = dir.filePath(u"out.pdf"_s);
+    if (!dir.isValid() || !putFile(in, m_pdf->bytes) || !putFile(add, bytes)) return {0, false, SafeSave::reasonFor(ENOSPC, dir.path())};
+    const bool locked = other->isEncrypted();      // qpdf takes only one password from the pipe
+    if (locked && !runQpdf({u"--decrypt"_s, add, open}, key)) return general;
+    if (!runQpdf({in, u"--pages"_s, u"."_s, u"1-z"_s, locked ? open : add, u"1-z"_s, u"--"_s, out}, m_pdf->password)) return general;
+
+    auto now = std::make_unique<Pdf>();
+    QFile merged(out);
+    if (!merged.open(QIODevice::ReadOnly)) return general;
+    now->bytes = merged.readAll();
+    now->password = QByteArray(m_pdf->password.constData(), m_pdf->password.size());
+    now->file = m_pdf->file;
+    now->filePages = m_pdf->filePages;
+    now->originals = m_pdf->originals;
+    now->doc = Pdf::load(now->bytes, now->password);
+    const int had = int(m_pdf->pages.size()), count = other->numPages();
+    if (!now->doc || now->doc->isLocked() || now->doc->isEncrypted() != m_pdf->doc->isEncrypted() || !now->readPages() || int(now->pages.size()) != had + count) return general;
+    for (int i = 0; i < had; ++i)
+        if (now->sizeOf(i) != m_pdf->sizeOf(i)) return general;
+    for (int i = 0; i < count; ++i) {
+        const auto page = other->page(i);
+        if (!page) return unread;
+        // a long file isn't looked at to its end: that would be felt
+        if (i < 40 && !alike(now->pages.at(had + i)->renderToImage(36, 36), page->renderToImage(36, 36))) return general;
+    }
+    // what was filled in here lives in Poppler's fields: into the new ones. Off before on, for radio groups
+    for (const bool on : {false, true})
+        for (auto it = now->originals.cbegin(); it != now->originals.cend(); ++it) {
+            auto &fields = now->fields(it.key().first);
+            if (fields.size() != m_pdf->fields(it.key().first).size()) return general;
+            Poppler::FormField *field = fields[it.key().second].get();
+            const QString v = m_now.values.value(it.key(), it.value());
+            if (v.isEmpty() != on && valueOf(field) != v) setValue(field, v);
+        }
+
+    if (!more) step();
+    m_pdf = std::move(now);
+    for (int i = 0; i < count; ++i) {
+        Page page;
+        page.source = had + i;
+        page.size = m_pdf->sizeOf(page.source);
+        page.drawn = ++m_ids;
+        m_now.pages.insert(before + i, page);
+    }
+    m_now.page = before;
+    touch();
+    return {count, false, {}};
+#else
+    Q_UNUSED(path) Q_UNUSED(before) Q_UNUSED(password) Q_UNUSED(more)
+    return {};
+#endif
 }
 
 QString Document::pagesLocked() const
@@ -762,6 +933,11 @@ bool Document::buildPdf(QByteArray *out)
     }
     QList<int> same(m_pdf->pages.size());
     std::iota(same.begin(), same.end(), 0);
+    if (!filled && turned.isEmpty() && noted.isEmpty() && order == same.first(m_pdf->filePages)) {
+        *out = m_pdf->file;                        // byte for byte, also after an insertion was undone
+        m_reason.clear();
+        return true;
+    }
     if (order == same && turned.isEmpty() && noted.isEmpty()) {
         *out = base;
         return !filled || matches(base);
@@ -770,12 +946,8 @@ bool Document::buildPdf(QByteArray *out)
     const QString qpdf = QStandardPaths::findExecutable(u"qpdf"_s);
     QTemporaryDir dir;                             // 0700, gone when this returns
     if (qpdf.isEmpty() || !dir.isValid()) return false;
-    const auto put = [&](const QString &name, const QByteArray &data) {
-        QFile f(dir.filePath(name));
-        return f.open(QIODevice::WriteOnly | QIODevice::NewOnly) && f.write(data) == data.size() && f.flush();
-    };
-    if (!put(u"in.pdf"_s, base)) { m_reason = SafeSave::reasonFor(ENOSPC, dir.path()); return false; }
-    QStringList args{u"--password-file=-"_s, dir.filePath(u"in.pdf"_s)};
+    if (!putFile(dir.filePath(u"in.pdf"_s), base)) { m_reason = SafeSave::reasonFor(ENOSPC, dir.path()); return false; }
+    QStringList args{dir.filePath(u"in.pdf"_s)};
     if (order != same) args << u"--pages"_s << u"."_s << ranges(order) << u"--"_s;
     for (auto it = turned.cbegin(); it != turned.cend(); ++it) args << u"--rotate=+%1:%2"_s.arg(it.key()).arg(ranges(it.value()));
     if (!noted.isEmpty()) {
@@ -794,16 +966,7 @@ bool Document::buildPdf(QByteArray *out)
         args << u"--overlay"_s << dir.filePath(u"markup.pdf"_s) << u"--to="_s + ranges(noted) << u"--"_s;
     }
     args << dir.filePath(u"out.pdf"_s);
-    QProcess p;
-    p.setStandardOutputFile(QProcess::nullDevice());
-    p.start(qpdf, args);
-    if (!p.waitForStarted()) return false;
-    p.write(m_pdf->password);                      // through the pipe: a command line can be read by every process
-    p.write("\n");
-    p.closeWriteChannel();
-    if (!p.waitForFinished(120000)) { p.kill(); p.waitForFinished(); return false; }
-    // 3: done, with warnings about the original
-    if (p.exitStatus() != QProcess::NormalExit || (p.exitCode() != 0 && p.exitCode() != 3)) return false;
+    if (!runQpdf(args, m_pdf->password)) return false;
     QFile f(dir.filePath(u"out.pdf"_s));
     if (!f.open(QIODevice::ReadOnly)) return false;
     *out = f.readAll();
@@ -822,7 +985,6 @@ bool Document::matches(const QByteArray &bytes)
 #ifdef SHELF_HAVE_POPPLER
     const auto doc = Pdf::load(bytes, m_pdf->password);
     if (!doc || doc->isLocked() || doc->numPages() != pageCount() || doc->isEncrypted() != m_pdf->doc->isEncrypted()) return false;
-    const QSize small(64, 64);
     for (int i = 0; i < pageCount(); ++i) {
         const auto page = doc->page(i);
         if (!page) return false;
@@ -830,12 +992,7 @@ bool Document::matches(const QByteArray &bytes)
         const QSize size = pageSize(i);
         const QImage got = page->renderToImage(dpi, dpi), want = lowRes(i, dpi);   // cantSave(): no page is just pixels here
         if (qAbs(got.width() * kDpi / dpi - size.width()) > 8 || qAbs(got.height() * kDpi / dpi - size.height()) > 8 || want.isNull()) return false;
-        const QImage a = got.scaled(small, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_Grayscale8);
-        const QImage b = want.scaled(small, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_Grayscale8);
-        qint64 off = 0;
-        for (int y = 0; y < small.height(); ++y)
-            for (int x = 0; x < small.width(); ++x) off += qAbs(int(a.constScanLine(y)[x]) - int(b.constScanLine(y)[x])) > 64;
-        if (off > small.width() * small.height() / 20) return false;
+        if (!alike(got, want)) return false;
     }
     return true;
 #else
