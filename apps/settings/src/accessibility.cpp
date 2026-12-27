@@ -1,9 +1,11 @@
 #include "accessibility.h"
 #include "kdeconfig.h"
+#include "pointertheme.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusReply>
+#include <QStandardPaths>
 
 #include <algorithm>
 
@@ -48,28 +50,78 @@ void AccessibilityBackend::setCursorSize(int px)
     if (px == cursorSize())
         return;
     KdeConfig::write(u"kcminputrc"_s, u"Mouse"_s, u"cursorSize"_s, px, m_notify);
+    tellPointer();
     Q_EMIT changed();
 }
 
-bool AccessibilityBackend::zoomEnabled() const
+void AccessibilityBackend::tellPointer() const
+{
+    if (!m_notify)
+        return;
+    auto m = QDBusMessage::createSignal(u"/KGlobalSettings"_s, u"org.kde.KGlobalSettings"_s, u"notifyChange"_s);
+    m << 5 << 0;   // CursorChanged: the only thing that makes KWin read kcminputrc again
+    QDBusConnection::sessionBus().send(m);
+}
+
+static const QString s_black = u"#000000"_s, s_white = u"#ffffff"_s;
+
+QString AccessibilityBackend::pointerFill() const { return KdeConfig::read(u"kcminputrc"_s, u"Shelf"_s, u"pointerFill"_s, s_black); }
+QString AccessibilityBackend::pointerOutline() const { return KdeConfig::read(u"kcminputrc"_s, u"Shelf"_s, u"pointerOutline"_s, s_white); }
+
+bool AccessibilityBackend::setPointerColours(const QString &fill, const QString &outline)
+{
+    const QColor f(fill), o(outline);
+    if (!f.isValid() || !o.isValid())
+        return false;
+    const QString file = u"kcminputrc"_s;
+    const QString icons = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/icons"_s;
+    QString theme;
+    if (f.name() == s_black && o.name() == s_white) {
+        KdeConfig::remove(file, u"Mouse"_s, u"cursorTheme"_s, false);
+        // Plasma's own login has another default: say "Shelf" only where the session doesn't
+        if (KdeConfig::read(file, u"Mouse"_s, u"cursorTheme"_s) != u"Shelf")
+            KdeConfig::write(file, u"Mouse"_s, u"cursorTheme"_s, u"Shelf"_s, m_notify);
+        KdeConfig::remove(file, u"Shelf"_s, u"pointerFill"_s, false);
+        KdeConfig::remove(file, u"Shelf"_s, u"pointerOutline"_s, false);
+    } else {
+        const QString source = QStandardPaths::locate(QStandardPaths::GenericDataLocation, u"icons/Shelf"_s, QStandardPaths::LocateDirectory);
+        theme = source.isEmpty() ? QString() : PointerTheme::create(source, icons, f, o);
+        if (theme.isEmpty())
+            return false;
+        KdeConfig::write(file, u"Mouse"_s, u"cursorTheme"_s, theme, m_notify);
+        KdeConfig::write(file, u"Shelf"_s, u"pointerFill"_s, f.name(), false);
+        KdeConfig::write(file, u"Shelf"_s, u"pointerOutline"_s, o.name(), false);
+    }
+    tellPointer();
+    PointerTheme::removeOthers(icons, theme);
+    Q_EMIT changed();
+    return true;
+}
+
+bool AccessibilityBackend::effectOn(const QString &effect) const
 {
     if (m_effects) {
-        const int live = m_effects(u"isEffectLoaded"_s, u"zoom"_s);
+        const int live = m_effects(u"isEffectLoaded"_s, effect);
         if (live >= 0)
             return live == 1;
     }
-    return KdeConfig::read(u"kwinrc"_s, u"Plugins"_s, u"zoomEnabled"_s, u"true"_s) == u"true";
+    return KdeConfig::read(u"kwinrc"_s, u"Plugins"_s, effect + u"Enabled"_s, u"true"_s) == u"true";
 }
 
-void AccessibilityBackend::setZoomEnabled(bool on)
+void AccessibilityBackend::setEffect(const QString &effect, bool on)
 {
-    if (on == zoomEnabled())
+    if (on == effectOn(effect))
         return;
-    KdeConfig::write(u"kwinrc"_s, u"Plugins"_s, u"zoomEnabled"_s, on, m_notify);
+    KdeConfig::write(u"kwinrc"_s, u"Plugins"_s, effect + u"Enabled"_s, on, m_notify);
     if (m_effects)
-        m_effects(on ? u"loadEffect"_s : u"unloadEffect"_s, u"zoom"_s);
+        m_effects(on ? u"loadEffect"_s : u"unloadEffect"_s, effect);
     Q_EMIT changed();
 }
+
+bool AccessibilityBackend::zoomEnabled() const { return effectOn(u"zoom"_s); }
+void AccessibilityBackend::setZoomEnabled(bool on) { setEffect(u"zoom"_s, on); }
+bool AccessibilityBackend::shakeToLocate() const { return effectOn(u"shakecursor"_s); }
+void AccessibilityBackend::setShakeToLocate(bool on) { setEffect(u"shakecursor"_s, on); }
 
 QString AccessibilityBackend::zoomInShortcut() const
 {

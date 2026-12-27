@@ -218,6 +218,8 @@ bool ShellSettings::batteryPercentage() const { return m_s.value(QStringLiteral(
 void ShellSettings::setBatteryPercentage(bool on) { put(QStringLiteral("MenuBar/batteryPercentage"), on); }
 bool ShellSettings::menuBarBackground() const { return m_s.value(QStringLiteral("MenuBar/background"), false).toBool(); }
 void ShellSettings::setMenuBarBackground(bool on) { put(QStringLiteral("MenuBar/background"), on); }
+bool ShellSettings::menuBarChevron() const { return m_s.value(QStringLiteral("MenuBar/chevron"), false).toBool(); }
+void ShellSettings::setMenuBarChevron(bool on) { put(QStringLiteral("MenuBar/chevron"), on); }
 bool ShellSettings::clock24h() const { return m_s.value(QStringLiteral("MenuBar/clock24h"), false).toBool(); }
 void ShellSettings::setClock24h(bool on) { put(QStringLiteral("MenuBar/clock24h"), on); }
 bool ShellSettings::clockDate() const { return m_s.value(QStringLiteral("MenuBar/clockDate"), true).toBool(); }

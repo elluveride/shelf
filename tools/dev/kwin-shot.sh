@@ -32,6 +32,7 @@ export QML_IMPORT_PATH=$(dirname "$(find "$OUT/prefix" -type d -name ShelfKit | 
 export LD_LIBRARY_PATH="$OUT/prefix/lib:${LD_LIBRARY_PATH:-}"
 export XDG_CONFIG_HOME="$OUT/config" XDG_RUNTIME_DIR="$OUT/runtime" LANG=C.UTF-8
 unset WAYLAND_DISPLAY DISPLAY
+export XCURSOR_THEME=Shelf XCURSOR_SIZE=24   # as startshelf
 printf '[Plugins]\nblurEnabled=false\nshelf-glassEnabled=true\norg.shelf.missioncontrolEnabled=true\noverviewEnabled=false\n\n[org.kde.kdecoration2]\nlibrary=org.shelf.decoration\ntheme=\nShowToolTips=false\n\n[Outline]\nQmlPath=kwin/outline/shelf/outline.qml\n' > "$OUT/config/kwinrc"
 # shell settings start clean every run (pins/toggles from one scenario must not leak into the next);
 # SHOT_SHELLCONF="[Dock]\nmagnification=true" seeds ~/.config/shelf/shell.conf

@@ -33,6 +33,7 @@ class BackgroundEffectItem;
 class DesktopReveal;
 class TileMenu;
 class AreaWatch;
+class HungWatch;
 class GLRenderTimeQuery;
 class ShelfGlassEffect;
 class SourceZoom;
@@ -86,10 +87,12 @@ class GlassDBus : public QObject, protected QDBusContext
     // comes forward; DesktopRevealedChanged tells the shell.
     Q_PROPERTY(bool DesktopRevealed READ desktopRevealed)
     Q_PROPERTY(QStringList FullScreen MEMBER m_fullScreen)   // see FullScreenScreens
+    Q_PROPERTY(QStringList HungWindows READ hungWindows)     // apps that don't answer (hungwatch.h)
 
 public:
     explicit GlassDBus(ShelfGlassEffect *effect);
     bool desktopRevealed() const;
+    QStringList hungWindows() const;
     int quality() const { return m_quality; }
     void setQuality(int q)
     {
@@ -125,6 +128,8 @@ public Q_SLOTS:
     // Tells (AreaSeen, at once and on every change) whether this rect of the screen can be seen: areawatch.h. Global
     // coordinates; an empty rect ends it, as does the caller leaving the bus.
     void WatchArea(const QString &id, double x, double y, double width, double height);
+    // Ask every app whether it still answers, not only those in use, until turned off or the caller leaves the bus
+    void WatchHung(bool on);
     // Hide / unhide (Cmd+H, Hide Others, IDEA.md 5.3): macOS hides an app's windows at once, without the Genie, and
     // brings them back the same way. KWin keeps them as minimized windows (so every KWin path still restores them),
     // but this minimizes/unminimizes them without letting the minimize effects (shelf-genie, magiclamp, squash) see it. `uuids`
@@ -154,6 +159,7 @@ Q_SIGNALS:
                            bool fullScreenable, int windows, const QStringList &otherScreens);
     void TileMenuLeft(bool now);
     void AreaSeen(const QString &id, bool seen);
+    void HungWindowsChanged(const QStringList &uuids);
 
 private:
     friend class ShelfGlassEffect;
@@ -165,8 +171,9 @@ private:
     SourceZoom *m_zoom;
     TileMenu *m_tileMenu;
     QDBusServiceWatcher *m_motionClients = nullptr;
-    QString m_darkClient, m_areaClient;
+    QString m_darkClient, m_areaClient, m_hungClient;
     AreaWatch *m_areas;
+    HungWatch *m_hung;
     int m_quality = 2;
 };
 

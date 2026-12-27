@@ -28,6 +28,7 @@
 #include "tilemenu.h"
 #include "unlockanimation.h"
 #include "areawatch.h"
+#include "hungwatch.h"
 
 #include "shelf_tokens.h"
 
@@ -877,8 +878,10 @@ GlassDBus::GlassDBus(ShelfGlassEffect *effect)
     , m_zoom(new SourceZoom(this))
     , m_tileMenu(new TileMenu(this, this))
     , m_areas(new AreaWatch(this, this))
+    , m_hung(new HungWatch(this))
 {
     connect(m_reveal, &DesktopReveal::revealedChanged, this, &GlassDBus::DesktopRevealedChanged);
+    connect(m_hung, &HungWatch::windowsChanged, this, &GlassDBus::HungWindowsChanged);
     // a shell that crashes mid-fade must not leave its scopes' glass invisible
     m_motionClients = new QDBusServiceWatcher(this);
     m_motionClients->setConnection(QDBusConnection::sessionBus());
@@ -889,6 +892,8 @@ GlassDBus::GlassDBus(ShelfGlassEffect *effect)
             m_effect->setDark(false);
         if (service == m_areaClient)
             m_areas->clear();
+        if (service == m_hungClient)
+            m_hung->watchAll(false);
         m_effect->clearSurfaceMotion();
     });
 }
@@ -936,6 +941,18 @@ void GlassDBus::WatchArea(const QString &id, double x, double y, double width, d
             m_motionClients->addWatchedService(m_areaClient);
     }
     m_areas->watch(id, RectF(x, y, width, height));
+}
+
+QStringList GlassDBus::hungWindows() const { return m_hung->windows(); }
+
+void GlassDBus::WatchHung(bool on)
+{
+    if (calledFromDBus()) {
+        m_hungClient = message().service();
+        if (!m_motionClients->watchedServices().contains(m_hungClient))
+            m_motionClients->addWatchedService(m_hungClient);
+    }
+    m_hung->watchAll(on);
 }
 
 void GlassDBus::SetDark(bool dark)

@@ -5,6 +5,7 @@
 #include <KDecoration3/DecoratedWindow>
 #include <KDecoration3/DecorationButtonGroup>
 #include <KDecoration3/DecorationSettings>
+#include <KLocalizedString>
 #include <KPluginFactory>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -62,6 +63,11 @@ bool Decoration::isDark() const
 {
     // Follow the window's colour scheme (Shelf session switches ShelfLight/ShelfDark with Dark Mode).
     return window()->palette().window().color().lightnessF() < 0.5;
+}
+
+bool Decoration::isEdited() const
+{
+    return window()->caption().endsWith(u"\u2014 Edited");   // how Shelf's apps mark it in the title; Wayland has no word for it
 }
 
 bool Decoration::init()
@@ -305,7 +311,12 @@ void Decoration::paint(QPainter *painter, const QRectF &repaintArea)
     const QFontMetricsF fm(font);
     const qreal available = band.width() - t::titleTextX - t::trafficFirstCenterX;
     if (available > 0) {
-        const QString title = fm.elidedText(window()->caption(), Qt::ElideRight, available);
+        // KWin writes "(Not Responding)" behind a hung app's title; macOS leaves the title and turns the cursor
+        QString caption = window()->caption();
+        const QString hung = u' ' + ki18ndc("kwin", "Application is not responding, appended to window title", "(Not Responding)").toString();
+        if (caption.endsWith(hung))
+            caption.chop(hung.size());
+        const QString title = fm.elidedText(caption, Qt::ElideRight, available);
         const qreal baseline = t::titleTextCenterY + fm.capHeight() / 2;
         painter->drawText(QPointF(band.left() + t::titleTextX, baseline), title);
     }
@@ -504,6 +515,12 @@ void Button::paint(QPainter *painter, const QRectF &repaintArea)
         painter->drawEllipse(QPointF(0, 0), r - w / 2, r - w / 2);
     }
 
+    if (hue == LightKind::Close && !hovered && isEnabled() && deco->isEdited()) {
+        const QColor dot = qc(dark ? t::trafficGlass_close_glyph_dark : t::trafficGlass_close_glyph_light);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(active ? dot : withAlpha(dot, 0.6));
+        painter->drawEllipse(QPointF(0, 0), t::trafficGlyphEditedDot / 2, t::trafficGlyphEditedDot / 2);
+    }
     if (hovered && isEnabled()) {
         const QColor glyph = qc(hue == LightKind::Close ? (dark ? t::trafficGlass_close_glyph_dark : t::trafficGlass_close_glyph_light)
                                 : hue == LightKind::Minimize ? (dark ? t::trafficGlass_minimize_glyph_dark : t::trafficGlass_minimize_glyph_light)

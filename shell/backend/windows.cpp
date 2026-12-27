@@ -109,6 +109,8 @@ WindowTracker::WindowTracker(QObject *parent)
     if (QGuiApplication::platformName().startsWith(u"wayland")) {
         m_manager = new Manager(this);
         connect(m_manager, &Manager::activeChanged, this, &WindowTracker::availableChanged);
+        QDBusConnection::sessionBus().connect(QStringLiteral("org.kde.KWin"), QStringLiteral("/ShelfGlass"), QStringLiteral("org.shelf.Glass"),
+                                              QStringLiteral("HungWindowsChanged"), this, SLOT(onHungWindows(QStringList)));
     }
 }
 
@@ -354,6 +356,13 @@ void WindowTracker::minimizeActive()
         m_active->minimize();
 }
 
+void WindowTracker::minimizeApp(const QString &appId)
+{
+    for (PlasmaWindow *w : std::as_const(m_windows))
+        if (w->appId == appId && !w->isMinimized())
+            w->minimize();
+}
+
 void WindowTracker::closeActive()
 {
     if (m_active)
@@ -403,6 +412,44 @@ static QDBusMessage glassCall(const QString &method, const QStringList &uuids)
                                                     QStringLiteral("org.shelf.Glass"), method);
     m << uuids;
     return m;
+}
+
+QStringList WindowTracker::hungAppIds() const
+{
+    QStringList out;
+    for (const PlasmaWindow *w : m_windows)
+        if (m_hung.contains(w->uuid) && !out.contains(w->appId))
+            out << w->appId;
+    return out;
+}
+
+void WindowTracker::onHungWindows(const QStringList &uuids)
+{
+    if (uuids == m_hung)
+        return;
+    m_hung = uuids;
+    Q_EMIT hungChanged();
+}
+
+void WindowTracker::watchHung(bool on)
+{
+    QDBusMessage m = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/ShelfGlass"),
+                                                    QStringLiteral("org.shelf.Glass"), QStringLiteral("WatchHung"));
+    m << on;
+    m.setAutoStartService(false);
+    QDBusConnection::sessionBus().asyncCall(m);
+    if (!on)
+        return;
+    QDBusMessage get = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/ShelfGlass"),
+                                                      QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("Get"));
+    get << QStringLiteral("org.shelf.Glass") << QStringLiteral("HungWindows");
+    get.setAutoStartService(false);
+    auto *watch = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(get, 2000), this);
+    connect(watch, &QDBusPendingCallWatcher::finished, this, [this, watch] {
+        watch->deleteLater();
+        if (const QDBusPendingReply<QDBusVariant> r = *watch; r.isValid())
+            onHungWindows(r.value().variant().toStringList());
+    });
 }
 
 void WindowTracker::hideApp(const QString &appId)

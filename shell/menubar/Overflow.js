@@ -1,18 +1,19 @@
 .pragma library
 // What the menu bar shows when everything doesn't fit (small display, many extras, an app with long menus). As on
-// macOS the app's menus win: the leftmost status items go first, behind the chevron. If that isn't enough the last
-// menus fold into one ">>" menu, and at the very end the app's name is shortened. With the chevron open it is the
-// other way round: the items win, the menus fold.
+// macOS the app's menus win: the leftmost status items go first, and like Golden Gate the bar doesn't say so. If that
+// isn't enough the last menus fold into one ">>" menu, and at the very end the app's name is shortened.
+// Settings > Menu Bar can turn a chevron on (macOS has none): the items then wait behind it, also those past `max`. With
+// the chevron open it is the other way round: the items win, the menus fold.
 //
 // o: { width, logo, app, appMin, titles: [w], titleGap, fold (the >> title), items: [{ id, w }] left to right,
-//      itemGap, chevron, gap (kept free between the two sides), reserve (more room on the right), max (extras shown
+//      itemGap, chevron (its width, 0 = turned off), gap (kept free between the two sides), reserve (more room on the right), max (extras shown
 //      while closed), expanded }
 // -> { titles (how many are shown), app (its width), hidden: [ids], chevron }
 var pinned = ["clock", "controlcenter", "recording"]   // never fold
 
 function fit(o) {
     const closed = arrange(o, false)
-    if (!closed.hidden.length) { closed.chevron = false; return closed }
+    if (!closed.hidden.length || !o.chevron) { closed.chevron = false; return closed }
     const r = o.expanded ? arrange(o, true) : closed
     r.chevron = true
     return r
@@ -22,12 +23,12 @@ function arrange(o, expanded) {
     const left = (n) => o.logo + o.titleGap + app + o.titles.slice(0, n).reduce((s, w) => s + o.titleGap + w, 0)
                         + (n < o.titles.length ? o.titleGap + o.fold : 0)
     let shown = o.items.slice()
-    if (!expanded) {
+    if (!expanded && o.chevron) {
         let extras = shown.filter((i) => i.id.indexOf("tray:") === 0).length
         shown = shown.filter((i) => i.id.indexOf("tray:") !== 0 || extras-- <= o.max)
     }
     const right = () => shown.reduce((s, i) => s + i.w + o.itemGap, 0) + (o.reserve || 0)
-                        + (expanded || shown.length < o.items.length ? o.chevron : -o.itemGap)
+                        + (o.chevron && (expanded || shown.length < o.items.length) ? o.chevron : -o.itemGap)
     let n = o.titles.length
     let app = o.app
     const over = () => left(n) + o.gap + right() - o.width

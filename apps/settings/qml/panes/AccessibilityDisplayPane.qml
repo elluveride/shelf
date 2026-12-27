@@ -3,13 +3,18 @@ import ShelfKit
 import ShelfSettings
 
 // Accessibility > Display. Reduce transparency and Increase contrast are Shelf settings the shell and every Shelf app
-// follow live (Tokens.reduceTransparency / increaseContrast). Pointer size is KWin's cursor size (kcminputrc).
+// follow live (Tokens.reduceTransparency / increaseContrast). Pointer size, colours and shaking are KWin's (Accessibility).
 Column {
     id: pane
     property string paneId
     signal navigate(string target)
     width: parent ? parent.width : 0
     spacing: Tokens.settingsGroupGap
+    property bool failed: false
+    // macOS opens its colour panel, which Shelf doesn't have
+    readonly property var colours: [{ value: "#000000", text: qsTr("Black") }, { value: "#ffffff", text: qsTr("White") }].concat(
+        ["graphite", "blue", "purple", "pink", "red", "orange", "yellow", "green"].map((n) => ({
+            value: String(Tokens.accentPresets[n].light).toLowerCase(), text: n.charAt(0).toUpperCase() + n.slice(1) })))
 
     SectionHeader { text: qsTr("Display"); first: true }
     Group {
@@ -55,6 +60,37 @@ Column {
                 labels: [{ at: 0, text: qsTr("Normal") }, { at: 1, text: qsTr("Large") }]
                 value: sizeRow.indexOf(Accessibility.cursorSize) / (sizeRow.sizes.length - 1)
                 onMoved: (v) => Accessibility.setCursorSize(sizeRow.sizes[Math.round(v * (sizeRow.sizes.length - 1))])
+            }
+        }
+        SettingRow {
+            label: qsTr("Shake mouse pointer to locate")
+            detail: qsTr("Quickly move the mouse pointer back and forth to make it bigger.")
+            Switch { objectName: "shakeToLocate"; checked: Accessibility.shakeToLocate; onToggled: (v) => Accessibility.setShakeToLocate(v) }
+        }
+        SettingRow {
+            label: qsTr("Pointer outline color")
+            PopupButton {
+                objectName: "pointerOutline"
+                options: pane.colours; swatch: value; value: Accessibility.pointerOutline
+                onActivated: (v) => pane.failed = !Accessibility.setPointerColours(Accessibility.pointerFill, v)
+            }
+        }
+        SettingRow {
+            label: qsTr("Pointer fill color")
+            PopupButton {
+                objectName: "pointerFill"
+                options: pane.colours; swatch: value; value: Accessibility.pointerFill
+                onActivated: (v) => pane.failed = !Accessibility.setPointerColours(v, Accessibility.pointerOutline)
+            }
+        }
+        SettingRow {
+            label: ""
+            detail: pane.failed ? qsTr("The pointer's color couldn't be changed: its pictures are missing or the disk is full.") : ""
+            PushButton {
+                objectName: "pointerReset"
+                text: qsTr("Reset Colors")
+                enabled: Accessibility.pointerFill !== "#000000" || Accessibility.pointerOutline !== "#ffffff"
+                onClicked: pane.failed = !Accessibility.setPointerColours("#000000", "#ffffff")
             }
         }
     }

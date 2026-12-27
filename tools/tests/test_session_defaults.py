@@ -93,6 +93,32 @@ class SessionDefaultsTest(unittest.TestCase):
         self.assertIn('u"org.kde.KSplash"_s', main)
         self.assertIn('u"desktop"_s', main)
 
+    def test_the_pointer_is_the_one_set_in_settings(self):
+        import subprocess, tempfile  # noqa: E401
+        with tempfile.TemporaryDirectory() as d:
+            t = Path(d)
+            (t / "bin").mkdir()
+            for n in ("systemctl", "dbus-update-activation-environment"):
+                (t / "bin" / n).write_text("#!/bin/sh\n")
+                (t / "bin" / n).chmod(0o755)
+            (t / "plasma").write_text('#!/bin/sh\necho "$XCURSOR_THEME $XCURSOR_SIZE" > "$HOME/pointer"\n')
+            (t / "plasma").chmod(0o755)
+            env = {"HOME": d, "PATH": f"{d}/bin:/usr/bin", "SHELF_FIRSTRUN": "/nonexistent", "SHELF_STARTPLASMA": f"{d}/plasma"}
+
+            def pointer(conf):
+                (t / ".config").mkdir(exist_ok=True)
+                (t / ".config/kcminputrc").write_text(conf)
+                subprocess.run(["sh", str(REPO / "session/startshelf")], env=env, check=True, stdout=subprocess.DEVNULL)
+                return (t / "pointer").read_text().strip()
+            self.assertEqual(pointer("[Keyboard]\nNumLock=0\n"), "Shelf 24")
+            self.assertEqual(pointer("[Mouse]\ncursorSize=48\n\n[Other]\ncursorSize=99\n"), "Shelf 48")
+            mine = "[Mouse]\ncursorTheme=ShelfPointer-ff0000-ffffff\n"
+            self.assertEqual(pointer(mine), "Shelf 24")   # it has gone: KWin would show another theme's pointer
+            (t / ".local/share/icons/ShelfPointer-ff0000-ffffff/cursors").mkdir(parents=True)
+            self.assertEqual(pointer(mine), "ShelfPointer-ff0000-ffffff 24")
+            for bad in ("0", "-1", "4x", "99999", "$(touch x)"):
+                self.assertEqual(pointer(f"[Mouse]\ncursorSize={bad}\ncursorTheme=breeze_cursors\n"), "Shelf 24", bad)
+
     def test_login_waits_for_the_checks_only_when_it_has_to(self):
         """a slow shelf-firstrun holds up startplasma the first time and after an update of the look, and not otherwise"""
         import os, subprocess, tempfile, time  # noqa: E401
