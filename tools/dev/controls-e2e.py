@@ -84,7 +84,7 @@ def drafts():
     for node, *_ in a11y.walk(a11y.app("textedit", 3) or a11y.app("TextEdit", 3)):
         text = node.get_text_iface()
         if text:
-            found.add(a11y.Atspi.Text.get_text(text, 0, -1).strip())
+            found.add(a11y.Atspi.Text.get_text(text, 0, -1).strip().lower())      # TextEdit capitalizes
     return found
 
 
@@ -144,6 +144,16 @@ def part_windows():
             ui.kwin_js("const l = workspace.windowList().filter(w => w.normalWindow && w.resourceClass.includes('textedit') && w !== workspace.activeWindow); if (l.length) workspace.activeWindow = l[0]")
             time.sleep(0.6)
         ui.check(f"Cancel keeps both{again}", len(windows("textedit")) == 2 and apps[0].poll() is None and both <= drafts(), drafts())
+    # the same from the File menu: Option held, a click on what is Close All then
+    ui.shell("OpenMenuAt", "2")
+    time.sleep(0.8)
+    held = hold("keydown", ALT, "wait", 1500, "keyup", ALT)
+    time.sleep(0.5)
+    ui.click(160, 155, 0.3)
+    held.wait()
+    time.sleep(1.5)
+    left = windows("textedit")
+    ui.check("Option in the File menu: Close All asks once for each draft", len(left) == 4 and both <= drafts(), left)
     ui.check("the edited file was saved, not dropped", "precious" in (docs / "w2.txt").read_text(), (docs / "w2.txt").read_text())
     end_apps()
 
