@@ -28,13 +28,11 @@ const bar = document.querySelector('ytmusic-app-layout > [slot="player-bar"]'), 
 const out = [], top = c.top - 1, wide = W >= 1100 && document.documentElement.hasAttribute('shelf-pane');
 if (Math.round(c.width) != Math.min(700, Math.round(c.width)) || c.left < 0 || c.right > W || c.bottom > H) out.push('the capsule itself ' + [c.left, c.top, c.right, c.bottom].map(Math.round));
 const scrolls = ['ytmusic-app-layout > #content', '#guide-wrapper', '#mini-guide', '#mini-guide-background', 'ytmusic-nav-bar .right-content', '#tab-renderer', '#side-panel ytmusic-player-queue',
-  '#side-panel ytmusic-tab-renderer', '#blyrics-wrapper'].join(), own = document.querySelector('ytmusic-player-page');
+  '#side-panel ytmusic-tab-renderer', '#blyrics-wrapper'].join();
 const clear = v => !v || v == 'transparent' || /, 0\\)$|\\/ 0\\)$/.test(v);
 const paints = (e, s) => !clear(s.backgroundColor) || s.backgroundImage != 'none' || (parseFloat(s.borderTopWidth) && !clear(s.borderTopColor)) || s.boxShadow != 'none' || s.backdropFilter != 'none';
 for (const e of document.querySelectorAll('ytmusic-app *, body > *')) {
   if (e == bar || bar.contains(e) || e.contains(bar) || e.closest(scrolls)) continue;
-  // YouTube's own full player (without Better Lyrics) scrolls as a whole in small windows
-  if (own.contains(e) && e != own && own.scrollHeight > own.clientHeight + 40 && !document.querySelector('#blyrics-custom-style')) continue;
   const r = e.getBoundingClientRect();
   if (r.width < 1 || r.height < 1 || r.bottom <= top || r.top >= H || r.right <= 0 || r.left >= W) continue;
   if (!e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
