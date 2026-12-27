@@ -221,16 +221,23 @@ void HungWatch::watchAll(bool on)
         ping(w);
 }
 
+// over a title bar no window has the pointer's focus: KWin keeps those events
+static Window *underPointer()
+{
+    const PointerInputRedirection *p = input()->pointer();
+    return p->decoration() ? p->hover() : p->focus();
+}
+
 void HungWatch::pointerMotion(PointerMotionEvent *)
 {
-    ping(input()->pointer()->focus());
+    ping(underPointer());
     if ((m_reported.isEmpty() && !m_wait) || m_cursorLater)
         return;
     m_cursorLater = true;   // spies hear of the motion before KWin knows what is under the pointer now
     QMetaObject::invokeMethod(this, [this] { m_cursorLater = false; updateCursor(); }, Qt::QueuedConnection);
 }
 
-void HungWatch::pointerButton(PointerButtonEvent *) { ping(input()->pointer()->focus()); }
+void HungWatch::pointerButton(PointerButtonEvent *) { ping(underPointer()); }
 
 void HungWatch::keyboardKey(KeyboardKeyEvent *) { ping(workspace()->activeWindow()); }
 
@@ -238,7 +245,7 @@ void HungWatch::keyboardKey(KeyboardKeyEvent *) { ping(workspace()->activeWindow
 void HungWatch::updateCursor()
 {
     Cursor *mouse = Cursors::self()->mouse();
-    if (!isHung(input()->pointer()->focus()) || waylandServer()->isScreenLocked() || workspace()->moveResizeWindow()
+    if (!isHung(underPointer()) || waylandServer()->isScreenLocked() || workspace()->moveResizeWindow()
         || waylandServer()->seat()->isDrag())
         return removeCursor();
     if (!m_wait) {

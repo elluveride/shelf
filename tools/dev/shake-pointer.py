@@ -50,6 +50,7 @@ def height(name, still):
 
 
 ui.hold_pointer()
+time.sleep(5)   # the desktop has to be drawn, or all of it counts as pointer
 still = Image.open(ui.capture("shake-still")).convert("RGB")
 ui.move(500, 400)
 ui.capture("shake-normal", cursor=True)
