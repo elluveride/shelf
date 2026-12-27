@@ -597,6 +597,8 @@ Item {
         springTimer.stop()
         springLeave.stop()
         if (!drop.hasUrls || dest === "") return
+        // an open document by the icon in its title: the Trash refuses it
+        if (dest.startsWith("trash:") && drop.formats.indexOf("application/x-shelf-document") >= 0) { drop.accepted = false; return }
         const urls = []
         for (let i = 0; i < drop.urls.length; ++i) urls.push(String(drop.urls[i]))
         // Option copies; otherwise FileOps applies the macOS same-volume rule

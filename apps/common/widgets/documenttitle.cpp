@@ -5,20 +5,30 @@
 #include "theme.h"
 
 #include <QDir>
+#include <QDrag>
+#include <QElapsedTimer>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGridLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMimeData>
 #include <QMimeDatabase>
 #include <QPainter>
 #include <QPointer>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QStyleHints>
+#include <QGuiApplication>
 #include <QUrl>
 
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <functional>
+#include <memory>
 
 using namespace Qt::StringLiterals;
 
@@ -37,6 +47,131 @@ QIcon documentIcon(const QString &path)
     // no lettering: at this size it is a smear
     const QString key = Icons::docKey(QFileInfo(path).fileName(), QMimeDatabase().mimeTypeForFile(path, QMimeDatabase::MatchExtension).name(), false);
     return pictures([&key](int px) { return Icons::renderDoc(key, px); });
+}
+
+QIcon dimmed(const QIcon &icon)
+{
+    QIcon out;
+    for (const QSize &s : icon.availableSizes()) {
+        QPixmap p(s);
+        p.fill(Qt::transparent);
+        QPainter painter(&p);
+        painter.setOpacity(t::documentTitle_dimmed);
+        painter.drawPixmap(0, 0, icon.pixmap(s, 1.0));
+        painter.end();
+        out.addPixmap(p);
+    }
+    return out;
+}
+
+// ---- the file on its way: held by a descriptor that only names it, so its new place is known and not guessed
+namespace {
+class Follower : public QObject {
+public:
+    Follower(int fd, const QString &path, std::function<void(const QString &)> moved, QObject *parent)
+        : QObject(parent), m_fd(fd), m_path(path), m_moved(std::move(moved))
+    {
+        m_age.start();
+        connect(&m_timer, &QTimer::timeout, this, &Follower::look);
+        m_timer.start(100);
+    }
+    ~Follower() override { ::close(m_fd); }
+
+private:
+    void look()
+    {
+        const QByteArray link = "/proc/self/fd/" + QByteArray::number(m_fd);
+        QByteArray at(4096, '\0');
+        const ssize_t n = ::readlink(link.constData(), at.data(), size_t(at.size()));
+        struct stat held, there;
+        // replaced by a newer version of itself, or gone for good: nothing to follow any more
+        if (n <= 0 || ::fstat(m_fd, &held) != 0 || held.st_nlink == 0 || m_age.hasExpired(600'000)) {
+            deleteLater();
+            m_timer.stop();
+            return;
+        }
+        at.truncate(n);
+        const QString now = QFile::decodeName(at);
+        if (now == m_path || ::lstat(at.constData(), &there) != 0 || there.st_ino != held.st_ino || there.st_dev != held.st_dev) return;
+        if (now.contains(u"/Trash/files/"_s) || now.contains(u"/.Trash"_s)) return;
+        m_path = now;
+        m_moved(now);
+    }
+    int m_fd;
+    QString m_path;
+    std::function<void(const QString &)> m_moved;
+    QTimer m_timer;
+    QElapsedTimer m_age;
+};
+}
+
+void dragDocument(QWidget *source, const QString &path, std::function<void(const QString &)> moved)
+{
+    const int fd = ::open(QFile::encodeName(path).constData(), O_PATH | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) return;                            // it has gone
+    auto *data = new QMimeData;
+    data->setUrls({QUrl::fromLocalFile(path)});
+    data->setData(u"application/x-shelf-document"_s, "1");
+    if (!(QGuiApplication::keyboardModifiers() & (Qt::AltModifier | Qt::ControlModifier))) data->setData(u"application/x-shelf-move"_s, "1");
+    auto *drag = new QDrag(source);
+    drag->setMimeData(data);
+    const QPixmap picture = documentIcon(path).pixmap(QSize(32, 32), source->devicePixelRatioF());
+    drag->setPixmap(picture);
+    drag->setHotSpot(QPoint(16, 16));
+    const QPointer<QWidget> alive(source);
+    // only ever "copy": a program told "move" would expect us to delete the file
+    if (drag->exec(Qt::CopyAction) == Qt::IgnoreAction || !alive) {
+        ::close(fd);
+        return;
+    }
+    new Follower(fd, path, std::move(moved), source);
+}
+
+ProxyHandle::ProxyHandle(QWidget *window) : QWidget(window, Qt::ToolTip | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint)
+{
+    setAttribute(Qt::WA_TranslucentBackground);
+    setAttribute(Qt::WA_ShowWithoutActivating);
+    setAccessibleName(tr("Document icon"));
+    m_click.setSingleShot(true);
+    connect(&m_click, &QTimer::timeout, this, [this] { Q_EMIT clicked(false); });
+}
+
+void ProxyHandle::showOver(const QRect &r)
+{
+    resize(r.size());
+    move(parentWidget()->mapToGlobal(r.topLeft()));
+    show();
+}
+
+void ProxyHandle::paintEvent(QPaintEvent *) { QPainter(this).fillRect(rect(), QColor(0, 0, 0, 1)); }
+
+void ProxyHandle::mousePressEvent(QMouseEvent *e)
+{
+    if (e->button() != Qt::LeftButton) return;
+    m_click.stop();
+    m_pressed = true;
+    m_pressedAt = e->position().toPoint();
+}
+
+void ProxyHandle::mouseMoveEvent(QMouseEvent *e)
+{
+    if (!m_pressed || (e->position().toPoint() - m_pressedAt).manhattanLength() < QGuiApplication::styleHints()->startDragDistance()) return;
+    m_pressed = false;
+    Q_EMIT dragged();
+}
+
+void ProxyHandle::mouseReleaseEvent(QMouseEvent *e)
+{
+    if (e->button() != Qt::LeftButton || !std::exchange(m_pressed, false)) return;
+    if (e->modifiers() & (Qt::ControlModifier | Qt::MetaModifier)) Q_EMIT clicked(true);
+    else if (!e->modifiers()) m_click.start(QGuiApplication::styleHints()->mouseDoubleClickInterval());
+}
+
+void ProxyHandle::mouseDoubleClickEvent(QMouseEvent *)
+{
+    m_click.stop();
+    m_pressed = false;
+    Q_EMIT doubleClicked();
 }
 
 static QIcon folderIcon(const QString &dir)

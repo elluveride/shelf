@@ -102,6 +102,7 @@ public:
     QString cantSave() const;                      // why Save can't write this back into its own file; empty = it can
     Saved save(bool overConflict = false);
     Saved saveTo(const QString &path);             // a copy; the document then is that file
+    void movedTo(const QString &path);             // someone else moved its file there
     Saved moveTo(const QString &path);             // another name or folder for its file, never onto another one; Conflict: it has gone
     QString reason() const { return m_reason; }    // of the last save or move that failed
 

@@ -464,6 +464,11 @@ QWidget *PreviewWindow::buildToolbar()
     titleBlock = new TitleBlock;
     l->addWidget(titleBlock, 1);
     connect(titleBlock, &TitleBlock::titleClicked, this, &PreviewWindow::titleClicked);
+    connect(titleBlock, &TitleBlock::fileMoved, this, [this](const QString &from, const QString &to) {
+        if (doc.path() != from) return;            // another file is shown by now
+        doc.movedTo(to);
+        refreshTitle();
+    });
 
     auto button = [](const QString &symbol, QAction *action, bool chevron = false) {
         auto *b = new ToolbarButton(symbol);
@@ -683,7 +688,7 @@ void PreviewWindow::refreshTitle()
     redoAction->setEnabled(doc.canRedo());
     saveAction->setEnabled(doc.edited());
     findChild<TrafficLights *>()->setEdited(doc.edited());
-    titleBlock->setFile(doc.pageCount() ? doc.path() : QString());
+    titleBlock->setFile(doc.pageCount() ? doc.path() : QString(), !doc.edited());
     if (doc.pageCount() == 0) {
         titleBlock->setText(tr("Preview"), QString());
         setWindowTitle(tr("Preview"));

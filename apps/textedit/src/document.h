@@ -57,6 +57,7 @@ public:
     // Another name or folder for its file (SafeSave::move: never onto another file). Unsaved changes stay unsaved changes.
     // Conflict: the file has gone meanwhile
     Saved moveTo(const QString &path);
+    void movedTo(const QString &path);             // someone else moved the file there: it is this document's all the same
     // Saves in place when that is safe without asking, else into the recovery folder. Called on a pause in typing, when
     // the window loses focus and before closing.
     void autosave();

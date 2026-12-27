@@ -36,6 +36,7 @@ App::App(QObject *parent) : QObject(parent)
     s_app = this;
     Document::setAutosaveInPlace(!settings().value(u"askToKeepChanges"_s, false).toBool());
     QDBusConnection::sessionBus().connect(u"org.kde.KWin"_s, u"/ShelfDecoration"_s, u"org.shelf.Decoration"_s, u"TitleClicked"_s, this, SLOT(titleClicked(QString,QString,double,bool)));
+    QDBusConnection::sessionBus().connect(u"org.kde.KWin"_s, u"/ShelfDecoration"_s, u"org.shelf.Decoration"_s, u"TitleIcon"_s, this, SLOT(titleIcon(QString,QString,double,double,bool)));
 }
 
 void App::titleClicked(const QString &windowClass, const QString &caption, double x, bool pathMenu)
@@ -46,6 +47,12 @@ void App::titleClicked(const QString &windowClass, const QString &caption, doubl
             w->titleClicked(int(x), pathMenu);
             return;
         }
+}
+
+void App::titleIcon(const QString &windowClass, const QString &caption, double x, double y, bool shown)
+{
+    if (!windowClass.contains(QGuiApplication::desktopFileName())) return;
+    for (EditorWindow *w : windows()) w->titleIcon(QPoint(qRound(x), qRound(y)), shown && w->isActiveWindow() && caption.startsWith(w->windowTitle()));
 }
 
 QStringList App::recent() const

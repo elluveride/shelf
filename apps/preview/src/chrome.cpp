@@ -288,11 +288,12 @@ TitleBlock::TitleBlock(QWidget *parent) : QWidget(parent), m_anim(new QVariantAn
     connect(&m_click, &QTimer::timeout, this, [this] { Q_EMIT titleClicked(false); });
 }
 
-void TitleBlock::setFile(const QString &path)
+void TitleBlock::setFile(const QString &path, bool saved)
 {
-    if (path == m_file) return;
+    if (path == m_file && saved == m_saved) return;
     m_file = path;
-    m_icon = path.isEmpty() ? QIcon() : documentIcon(path);
+    m_saved = saved;
+    m_icon = path.isEmpty() ? QIcon() : saved ? documentIcon(path) : dimmed(documentIcon(path));
     if (path.isEmpty()) hoverTitle(false);
     update();
 }
@@ -358,6 +359,7 @@ void TitleBlock::mousePressEvent(QMouseEvent *e)
     m_pressed = true;
     m_pressedAt = e->position().toPoint();
     m_onTitle = window()->isActiveWindow() && titleArea().contains(e->position());
+    m_onIcon = m_onTitle && m_saved && m_proxy > 0 && e->position().x() < t::documentTitle_iconSize;
 }
 
 void TitleBlock::mouseMoveEvent(QMouseEvent *e)
@@ -368,6 +370,10 @@ void TitleBlock::mouseMoveEvent(QMouseEvent *e)
     }
     if ((e->position().toPoint() - m_pressedAt).manhattanLength() < QGuiApplication::styleHints()->startDragDistance()) return;
     m_pressed = false;
+    if (m_onIcon) {
+        dragDocument(this, m_file, [this, last = m_file](const QString &path) mutable { Q_EMIT fileMoved(std::exchange(last, path), path); });
+        return;
+    }
     if (window()->windowHandle()) window()->windowHandle()->startSystemMove();
 }
 
