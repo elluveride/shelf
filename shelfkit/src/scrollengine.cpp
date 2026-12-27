@@ -36,10 +36,11 @@ ScrollEngine::ScrollEngine(QObject *parent)
 
 ScrollEngine::~ScrollEngine() { m_frames->stop(); }
 
-QQuickFlickable *ScrollEngine::flick() const { return m_flick; }
+QQuickItem *ScrollEngine::flick() const { return m_flick; }
 
-void ScrollEngine::setFlick(QQuickFlickable *f)
+void ScrollEngine::setFlick(QQuickItem *item)
 {
+    auto *f = qobject_cast<QQuickFlickable *>(item);
     if (f == m_flick)
         return;
     if (m_flick) {

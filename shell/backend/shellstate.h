@@ -226,6 +226,8 @@ Q_SIGNALS:
     void screenshotRequested(int kind);   // 3 = screen, 4 = area (Cmd+Shift+3/4)
     void launchRequested(const QString &appId);   // Cmd+Shift+5 (Screenshot toolbar): QML launches with a token
     void forceQuitRequested();                     // Opt+Cmd+Esc, Apple menu > Force Quit…
+    void miniPlayerRequested();                    // Opt+Cmd+M while Music is in front (gg-musicapp answers it)
+    void menuDragged(qreal x, qreal y, bool released);   // dragMenu()
     void switcherAppKey(const QString &key);       // Cmd+Q / Cmd+H while Cmd+Tab is open: act on the selected app
     void dockMenuRequested(const QString &appId);
     void dockFocusRequested();

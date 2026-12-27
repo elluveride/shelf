@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const read = (f) => readFileSync(new URL("../../shell/" + f, import.meta.url), "utf8");
-const M = new Function(read("menubar/Menus.js").replace(".pragma library", "") + "; return { usersMenu, services, appMenu, own, items, titlesFor, musicDock }")();
+const M = new Function(read("menubar/Menus.js").replace(".pragma library", "") + "; return { usersMenu, services, appMenu, own, items, titlesFor, musicDock, withAlternates }")();
 
 // Switch User only where a second person can log in (UserSwitch.available)
 const apple = (switching) => M.items("apple", "Finder", "Tanner", null, "", null, switching).map((i) => i.action);
@@ -80,4 +80,14 @@ assert.ok(dock.slice(0, 3).every((i) => i.disabled));
 assert.deepEqual(M.musicDock({ available: false }), []);
 const long = M.musicDock({ ...playing, title: "\u{1F600}".repeat(200) })[1].text;
 assert.ok(long.isWellFormed() && Array.from(long).length === 48);
+
+// Option swaps items in place; Music's menus keep theirs, a tab's Close stays a tab's, submenus and separators are left alone
+const alts = (items, kind = "") => Object.fromEntries(M.withAlternates(items, kind).filter((i) => i.alt).map((i) => [i.text, [i.alt.text, i.alt.shortcut, i.alt.action]]));
+assert.deepEqual(alts([{ text: "&Close" }, { separator: true }, { text: "Mi&nimize" }, { text: "Zoom" }, { text: "Close", submenu: [] }]),
+                 { "&Close": ["Close All", "\u2325\u2318W", "close-all"], "Mi&nimize": ["Minimize All", "\u2325\u2318M", "minimize-all"] });
+assert.deepEqual(Object.keys(alts([{ text: "Close" }, { text: "Close Window" }])), ["Close Window"]);
+assert.deepEqual(alts([{ text: "Close" }, { text: "Minimize" }], "music"), {});
+const about = M.items("apple", "Finder", "Tanner", null, "", null, false).find((i) => i.action === "about");
+assert.equal(about.alt.action, "system-info");
+for (const a of ["close-all", "minimize-all", "system-info"]) assert.ok(popup.includes(`"${a}"`), a);
 console.log("menus ok");

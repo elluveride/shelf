@@ -9,6 +9,8 @@
 //   coasts when they let go (Wayland sends no momentum), and past an end it stretches and springs back.
 #pragma once
 
+#include "shelfkit_export.h"
+
 #include <QElapsedTimer>
 #include <QObject>
 #include <QTimer>
@@ -21,7 +23,7 @@ class QFileSystemWatcher;
 namespace ShelfScroll
 {
 
-class Prefs : public QObject
+class SHELFKIT_EXPORT Prefs : public QObject
 {
     Q_OBJECT
 public:
@@ -49,11 +51,11 @@ struct Bounds {
 struct Knob {
     double start = 0, length = 0;
 };
-Knob knob(double track, const Bounds &b, double position);        // shorter while the content is stretched past an end
-double positionAt(double knobStart, double track, const Bounds &b);
+SHELFKIT_EXPORT Knob knob(double track, const Bounds &b, double position);        // shorter while the content is stretched past an end
+SHELFKIT_EXPORT double positionAt(double knobStart, double track, const Bounds &b);
 
 // One direction of one scrolling view
-class Axis : public QObject
+class SHELFKIT_EXPORT Axis : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool scrollable READ scrollable NOTIFY changed)

@@ -36,7 +36,8 @@ Window {
         y = p.y + Tokens.menuPadding
         show()
         requestActivate()
-        unitList.positionViewAtIndex(Math.max(0, unitRow), ListView.Contain)
+        unitList.at = unitRow
+        unitList.reveal(Math.max(0, unitRow))
     }
     function choose(i) {
         if (i < 0 || i >= units.length) return
@@ -48,7 +49,7 @@ Window {
         if (inUnits) unitRow = Math.max(0, Math.min(units.length - 1, unitRow + by))
         else show_(categories[Math.max(0, Math.min(categories.length - 1, categoryRow + by))].id)
     }
-    onUnitRowChanged: if (unitRow >= 0) unitList.positionViewAtIndex(unitRow, ListView.Contain)
+    onUnitRowChanged: unitList.at = unitRow
     Timer { id: forget; interval: 1000; onTriggered: menu.typed = "" }
     Connections {   // rates that arrive while the list is open can bring or take a currency
         target: menu.converter
@@ -112,7 +113,7 @@ Window {
             else if (e.key === Qt.Key_Left) menu.inUnits = false
             else if (e.key === Qt.Key_Right || e.key === Qt.Key_Tab) { menu.inUnits = true; if (menu.unitRow < 0) menu.unitRow = 0 }
             else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
-                if (menu.inUnits) menu.choose(menu.unitRow)
+                if (menu.inUnits) unitList.choose(menu.unitRow)
                 else { menu.inUnits = true; if (menu.unitRow < 0) menu.unitRow = 0 }
             } else if (e.key === Qt.Key_Escape) menu.close()
             else if (e.text.length === 1 && e.text > " ") {
@@ -145,24 +146,21 @@ Window {
             width: 1; height: parent.height - 2 * y
             color: Tokens.settingsMenuStroke
         }
-        ListView {
+        MenuList {
             id: unitList
             objectName: "units"
-            x: Tokens.calculatorUnitMenuCategories; y: Tokens.menuPadding
-            width: Tokens.calculatorUnitMenuUnits; height: parent.height - 2 * y
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            model: menu.units
-            delegate: Line {
-                required property var modelData
-                required property int index
-                text: modelData.name
-                note: modelData.symbol
-                lit: menu.unitRow === index
-                strong: menu.inUnits
-                onEntered: { menu.inUnits = true; menu.unitRow = index }
-                onChosen: menu.choose(index)
-            }
+            x: Tokens.calculatorUnitMenuCategories + Tokens.menuHighlightInset; y: Tokens.menuPadding
+            fixedWidth: Tokens.calculatorUnitMenuUnits - 2 * Tokens.menuHighlightInset
+            width: fixedWidth; height: implicitHeight
+            maxHeight: parent.height - 2 * y
+            rowHeight: Tokens.menuItemHeight; rowRadius: Tokens.menuHighlightRadius
+            textLeft: Tokens.menuTextLeft - Tokens.menuHighlightInset
+            open: menu.visible
+            strong: menu.inUnits
+            keep: true
+            items: menu.units.map((u) => ({ text: u.name, note: u.symbol }))
+            onPointed: (i) => { if (i >= 0) { menu.inUnits = true; menu.unitRow = i } }
+            onPicked: (i) => menu.choose(i)
         }
     }
 }

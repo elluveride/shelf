@@ -125,23 +125,10 @@ Item {
     }
     MouseArea { anchors.fill: parent; onWheel: (w) => { if (panel.most > 0) panel.scrollTo(panel.scrolled - w.angleDelta.y / 120 * Tokens.menuItemHeight) } }  // clicks inside don't close
 
-    component Arrow: Item {
-        id: arrow
-        property int way: 1
-        x: 0; width: panel.width; height: Tokens.menuArrowHeight
-        readonly property bool hot: at.containsMouse || panel.dragWay === way
-        SFSymbol { anchors.centerIn: parent; name: arrow.way > 0 ? "chevron.down" : "chevron.up"; pointSize: Tokens.menuChevronSize - 2; color: Tokens.labelPrimary }
-        MouseArea { id: at; anchors.fill: parent; hoverEnabled: true }
-        Timer {
-            interval: Tokens.menuScrollMs; repeat: true; triggeredOnStart: true
-            running: arrow.hot && arrow.visible
-            onTriggered: panel.scrollTo(panel.scrolled + arrow.way * Tokens.menuItemHeight)
-        }
-    }
     property int dragWay: 0   // the arrow a held button is over: the pointer belongs to the bar then, not to this menu
     function dragOver(x, y) { dragWay = x < 0 || x > width ? 0 : above && y < view.y ? -1 : more && y >= view.y + view.height ? 1 : 0 }
-    Arrow { objectName: "menuUp"; way: -1; y: Tokens.menuPadding; visible: panel.above }
-    Arrow { objectName: "menuDown"; y: panel.height - Tokens.menuPadding - height; visible: panel.more }
+    MenuArrow { objectName: "menuUp"; way: -1; y: Tokens.menuPadding; width: panel.width; visible: panel.above; dragged: panel.dragWay < 0; onStep: panel.scrollTo(panel.scrolled - Tokens.menuItemHeight) }
+    MenuArrow { objectName: "menuDown"; y: panel.height - Tokens.menuPadding - height; width: panel.width; visible: panel.more; dragged: panel.dragWay > 0; onStep: panel.scrollTo(panel.scrolled + Tokens.menuItemHeight) }
 
     Item {
     id: view

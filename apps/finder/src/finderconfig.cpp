@@ -200,6 +200,15 @@ void FinderConfig::setShowPathBar(bool v)
     Q_EMIT changed();
 }
 
+void FinderConfig::setClosedSections(const QStringList &titles)
+{
+    if (titles == m_closedSections)
+        return;
+    m_closedSections = titles;
+    scheduleSave();
+    Q_EMIT changed();
+}
+
 void FinderConfig::setShowStatusBar(bool v)
 {
     if (v == m_statusBar)
@@ -245,6 +254,9 @@ void FinderConfig::load()
         m_defaultView = dv;
     m_preview = o.value(QStringLiteral("showPreview")).toBool(m_preview);
     m_sidebar = o.value(QStringLiteral("showSidebar")).toBool(m_sidebar);
+    for (const QJsonValue &v : o.value(QStringLiteral("closedSections")).toArray())
+        if (v.isString())
+            m_closedSections.append(v.toString());
     for (const QJsonValue &v : o.value(QStringLiteral("smartFolders")).toArray())
         if (v.toString().startsWith(u"smart:/"))
             m_smart.append(v.toString());
@@ -326,6 +338,7 @@ void FinderConfig::save()
         places.insert(it.key(), QJsonObject::fromVariantMap(it.value()));
     QJsonObject o{{QStringLiteral("showPreview"), m_preview},
                   {QStringLiteral("showSidebar"), m_sidebar},
+                  {QStringLiteral("closedSections"), QJsonArray::fromStringList(m_closedSections)},
                   {QStringLiteral("smartFolders"), QJsonArray::fromStringList(m_smart)},
                   {QStringLiteral("places"), places},
                   {QStringLiteral("recentFolders"), QJsonArray::fromStringList(m_recentFolders)},

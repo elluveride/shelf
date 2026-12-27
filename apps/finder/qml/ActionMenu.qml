@@ -15,47 +15,33 @@ C.Popup {
     closePolicy: C.Popup.CloseOnEscape | C.Popup.CloseOnPressOutside
     enter: MenuEnter {}
     property bool chosen: false
-    readonly property MenuBlink blink: MenuBlink {}
-    // the row the pointer or the keyboard is on; subAt: the one in the open submenu
-    property int at: -1
-    property int subAt: -1
-    function works(list, i) { return i >= 0 && i < list.length && !list[i].sep && list[i].enabled !== false }
-    function next(list, from, by) {
-        let i = from < 0 ? (by > 0 ? 0 : list.length - 1) : from + by
-        while (i >= 0 && i < list.length && !works(list, i)) i += by
-        return works(list, i) ? i : from
-    }
-    function key(e) {   // arrows, Return or Space, the beginning of a name; Right and Left for a submenu; Escape
-        if (blink.running) { e.accepted = true; return }
-        const inSub = subMenu.opened && subAt >= 0, list = inSub ? subMenu.items : entries, i = inSub ? subAt : at
-        const go = (n) => { if (inSub) subAt = n; else { at = n; subMenu.close() } }
-        const enter = () => { openSub(rowsOf.itemAt(at), entries[at].sub); subAt = next(subMenu.items, -1, 1) }
+    margins: 8   // inside the window; what doesn't fit scrolls
+    readonly property real roomy: (browser && browser.Window.window ? browser.Window.window.height : 10000) - 2 * (margins + padding)
+    onAboutToShow: { chosen = false; rowsOf.at = -1; aim.reset(); waiting = -1 }
+    exit: MenuExit { chosen: menu.chosen }
+    function run(what) { chosen = true; subMenu.close(); close(); what() }
+    // on the way to the open submenu the rows in between leave it alone (MenuAim.qml)
+    property int waiting: -1
+    MenuAim { id: aim; onSettled: { const i = menu.waiting; menu.waiting = -1; if (i >= 0 && subMenu.visible && subList.at < 0) rowsOf.pointTo(i) } }
+    function key(e) {   // Right and Left for a submenu, Escape; the rest is the list's
+        const inSub = subMenu.opened && subList.at >= 0
         e.accepted = true
-        if (e.key === Qt.Key_Down) go(next(list, i, 1))
-        else if (e.key === Qt.Key_Up) go(next(list, i, -1))
-        else if (e.key === Qt.Key_Home) go(next(list, -1, 1))
-        else if (e.key === Qt.Key_End) go(next(list, -1, -1))
-        else if (e.key === Qt.Key_Right) { if (!inSub && works(list, i) && list[i].sub) enter() }
+        if (rowsOf.blink.running || subList.blink.running) return
+        if (e.key === Qt.Key_Right) { if (!inSub && rowsOf.at >= 0 && entries[rowsOf.at].sub) rowsOf.choose(rowsOf.at), subList.toEnd(1) }
         else if (e.key === Qt.Key_Left) { if (inSub) subMenu.close() }
         else if (e.key === Qt.Key_Escape) { if (inSub) subMenu.close(); else close() }
-        else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) {
-            if (!works(list, i)) return
-            if (list[i].sub) enter(); else choose(list[i].run)
-        } else if (e.text.length === 1 && e.text > " ") {
-            const c = e.text.toLowerCase(), order = list.map((x, n) => (i + 1 + n) % list.length)
-            const n = order.find((x) => works(list, x) && list[x].text.toLowerCase().startsWith(c))
-            if (n !== undefined) go(n)
-        } else e.accepted = false
+        else {
+            const was = rowsOf.at, enters = (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) && !inSub && was >= 0 && !!entries[was].sub
+            e.accepted = (inSub ? subList : rowsOf).key(e)
+            if (enters && subMenu.visible) subList.toEnd(1)
+            else if (!inSub && rowsOf.at !== was) subMenu.close()
+        }
     }
-    onAboutToShow: { chosen = false; at = -1; blink.ready() }
-    onAboutToHide: blink.stop()
-    exit: MenuExit { chosen: menu.chosen }
-    function choose(run) { blink.choose(() => { chosen = true; subMenu.close(); close(); run() }) }
 
     function popupAt(px, py, k) {
         kind = k
         x = Math.min(px, browser.width - implicitWidth - 8)
-        y = Math.min(py, browser.height - implicitHeight - 8)
+        y = py
         open()
     }
     readonly property var b: browser
@@ -141,61 +127,33 @@ C.Popup {
     // a submenu (Open With, Sort By) beside its row
     C.Popup {
         id: subMenu
+        parent: rowsOf
         property var items: []
         padding: 5
+        margins: menu.margins
         focus: false   // the keys stay with the menu, which hands them on
-        onClosed: menu.subAt = -1
+        onAboutToShow: subList.at = -1
         closePolicy: C.Popup.CloseOnPressOutsideParent
         enter: MenuEnter {}
         exit: MenuExit { chosen: menu.chosen }
         background: Rectangle { radius: 10; color: Tokens.settingsMenu; border.width: 1; border.color: Tokens.settingsMenuStroke }
-        contentItem: Column {
-            width: 220
-            Repeater {
-                model: subMenu.items
-                Item {
-                    id: sit
-                    required property var modelData
-                    required property int index
-                    readonly property bool lit: menu.subAt === index && enabled && menu.blink.lit
-                    Accessible.ignored: !!modelData.sep
-                    Accessible.role: Accessible.MenuItem
-                    Accessible.name: modelData.text || ""
-                    Accessible.checked: !!modelData.checked
-                    Accessible.focused: menu.subAt === index
-                    width: 220; height: modelData.sep ? 11 : Tokens.settingsMenuItemHeight
-                    enabled: !modelData.sep
-                    Rectangle { visible: !!sit.modelData.sep; anchors.centerIn: parent; width: parent.width - 20; height: 1; color: Tokens.separator }
-                    Rectangle {
-                        visible: !!sit.modelData.dot
-                        x: 26; anchors.verticalCenter: parent.verticalCenter
-                        width: Tokens.finderTagDot; height: width; radius: width / 2
-                        color: sit.modelData.dot || "transparent"
-                    }
-                    Rectangle { z: -1; visible: sit.lit; anchors.fill: parent; radius: 5; color: Tokens.accent }
-                    SFSymbol {
-                        visible: !!sit.modelData.checked
-                        x: 6; anchors.verticalCenter: parent.verticalCenter
-                        name: "checkmark"; pointSize: 10
-                        color: sit.lit ? "white" : Tokens.labelPrimary
-                    }
-                    Text {
-                        x: sit.modelData.dot ? 26 + Tokens.finderTagDot + 8 : 22; width: parent.width - x - 8; anchors.verticalCenter: parent.verticalCenter
-                        text: sit.modelData.text || ""; font: Tokens.bodyFont; elide: Text.ElideRight
-                        color: sit.lit ? "white" : Tokens.labelPrimary
-                    }
-                    HoverHandler { onHoveredChanged: if (!menu.blink.running) { if (hovered) menu.subAt = sit.index; else if (menu.subAt === sit.index) menu.subAt = -1 } }
-                    TapHandler { onTapped: menu.choose(sit.modelData.run) }
-                }
-            }
+        contentItem: MenuList {
+            id: subList
+            open: subMenu.visible
+            items: subMenu.items
+            fixedWidth: 220; rowRadius: 5; textLeft: 22; maxHeight: menu.roomy
+            onPicked: (i) => menu.run(subMenu.items[i].run)
         }
     }
-    function openSub(row, items) {
+    function openSub(i) {
+        const items = entries[i].sub, row = rowsOf.rowItem(i)
+        if (subMenu.visible && subMenu.items === items) return
         subMenu.items = items
-        const p = row.mapToItem(menu.contentItem, row.width, 0)
-        subMenu.parent = menu.contentItem
-        subMenu.x = p.x + 4
+        const p = row.mapToItem(rowsOf, row.width, 0), right = rowsOf.mapToItem(null, p.x + 4, 0).x
+        const w = subList.implicitWidth + 2 * subMenu.padding
+        subMenu.x = right + w > browser.Window.window.width - menu.margins ? -w - 4 : p.x + 4   // no room on the right: on the left
         subMenu.y = p.y - 5
+        aim.reset(); waiting = -1
         subMenu.open()
     }
     onClosed: subMenu.close()
@@ -209,82 +167,25 @@ C.Popup {
         border.width: 1
         border.color: Tokens.settingsMenuStroke
     }
-    contentItem: Column {
-        width: 220
+    contentItem: MenuList {
+        id: rowsOf
         focus: true
-        Accessible.role: Accessible.PopupMenu
+        Keys.priority: Keys.BeforeItem
         Keys.onPressed: (e) => menu.key(e)
-        Repeater {
-            id: rowsOf
-            model: menu.entries
-            Item {
-                id: it
-                required property var modelData
-                required property int index
-                readonly property bool ok: modelData.enabled !== false
-                readonly property bool lit: menu.at === index && ok && !modelData.sep && menu.blink.lit
-                Accessible.ignored: !!modelData.sep
-                Accessible.role: Accessible.MenuItem
-                Accessible.name: modelData.text || ""
-                Accessible.checked: !!modelData.checked
-                Accessible.focused: menu.at === index && menu.subAt < 0
-                width: 220
-                height: modelData.sep ? 11 : Tokens.settingsMenuItemHeight
-                Rectangle {
-                    visible: !!it.modelData.sep
-                    anchors.centerIn: parent
-                    width: parent.width - 20; height: 1
-                    color: Tokens.separator
-                }
-                Rectangle {
-                    visible: it.lit
-                    anchors.fill: parent
-                    radius: 5
-                    color: Tokens.accent
-                }
-                Rectangle {   // tag colour
-                    visible: !!it.modelData.dot
-                    x: 30; anchors.verticalCenter: parent.verticalCenter
-                    width: Tokens.finderTagDot; height: width; radius: width / 2
-                    color: it.modelData.dot || "transparent"
-                }
-                SFSymbol {
-                    visible: !!it.modelData.checked
-                    x: 6; anchors.verticalCenter: parent.verticalCenter
-                    name: "checkmark"; pointSize: 10
-                    color: it.lit ? "white" : Tokens.labelPrimary
-                }
-                Text {
-                    visible: !it.modelData.sep
-                    x: it.modelData.dot ? 30 + Tokens.finderTagDot + 8 : 22; anchors.verticalCenter: parent.verticalCenter
-                    text: it.modelData.text || ""
-                    font: Tokens.bodyFont
-                    color: !it.ok ? Tokens.labelTertiary : it.lit ? "white" : Tokens.labelPrimary
-                }
-                SFSymbol {
-                    visible: !!it.modelData.sub
-                    anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
-                    name: "chevron.right"; pointSize: 9
-                    color: !it.ok ? Tokens.labelTertiary : it.lit ? "white" : Tokens.labelSecondary
-                }
-                HoverHandler {
-                    id: hover; enabled: !it.modelData.sep
-                    onHoveredChanged: {
-                        if (menu.blink.running) return
-                        if (!hovered) { if (menu.at === it.index && !subMenu.opened) menu.at = -1; return }   // stays lit beside its open submenu
-                        menu.at = it.index
-                        if (it.modelData.sub && it.ok) menu.openSub(it, it.modelData.sub)
-                        else subMenu.close()
-                    }
-                }
-                TapHandler {
-                    enabled: !it.modelData.sep && it.ok
-                    onTapped: {
-                        if (it.modelData.sub) { menu.openSub(it, it.modelData.sub); return }
-                        menu.choose(it.modelData.run)
-                    }
-                }
-            }
+        open: menu.visible
+        items: menu.entries
+        fixedWidth: 220; rowRadius: 5; textLeft: 22; maxHeight: menu.roomy
+        keep: subMenu.visible
+        holdsBack: (i, x, y) => {
+            if (!subMenu.visible) return false
+            const p = subList.mapToItem(rowsOf, -subMenu.padding, -subMenu.padding)
+            if (!aim.heading(x, y, { x: p.x, y: p.y, width: subList.width + 2 * subMenu.padding, height: subList.height + 2 * subMenu.padding })) return false
+            menu.waiting = i
+            return true
         }
+        onPointed: (i) => { menu.waiting = -1; if (i >= 0 && menu.entries[i].sub) menu.openSub(i); else subMenu.close() }
+        onWantsSub: (i) => menu.openSub(i)
+        onPicked: (i) => menu.run(menu.entries[i].run)
+        onDroppedOutside: if (!subMenu.visible || subList.at < 0) menu.close()
     }
 }
