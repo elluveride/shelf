@@ -268,6 +268,17 @@ Item {
                 clip: true
                 passwordMaskDelay: 0   // never a letter in clear, whatever the platform says
                 focus: true
+                // the field has the keyboard while it is hidden: its caret must not blink then, that is two redraws a second
+                cursorDelegate: Rectangle {
+                    id: caret
+                    objectName: "caret"
+                    property bool lit: true
+                    width: 1
+                    color: field.color
+                    opacity: root.fieldShown && lit ? 1 : 0
+                    onXChanged: { lit = true; if (blink.running) blink.restart() }
+                    Timer { id: blink; interval: 500; repeat: true; running: root.fieldShown && field.activeFocus; onTriggered: caret.lit = !caret.lit }
+                }
                 Keys.onPressed: (e) => {
                     if (!e.isAutoRepeat)
                         root.ignoreHeldKey = false

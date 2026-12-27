@@ -614,7 +614,9 @@ def case_cost():
     shell_conf(enabled="false")
     timing(idle=2, grace=60)
     started("cost, plain lock screen")
-    print("     lock screen without the saver:", frames(20), "greeter MB:", memory(greeter()))
+    r = frames(20)
+    print("     lock screen without the saver:", r, "greeter MB:", memory(greeter()))
+    ui.check("cost: the lock screen without the saver stands still", max(r["redraws/s"]) < 0.5, r["redraws/s"])
     unlock()
     shell_conf(enabled="true")
 

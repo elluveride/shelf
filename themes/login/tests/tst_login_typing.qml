@@ -31,6 +31,16 @@ TestCase {
         keyClick(Qt.Key_Return)
         compare(passwords(), ["abc"])
     }
+    function test_hiddenFieldDrawsNothing() {   // its caret would redraw the idle lock screen twice a second
+        const s = make(), caret = findChild(s, "caret")
+        verify(caret !== null && caret.opacity === 0)
+        wait(1200)
+        verify(caret.lit && caret.opacity === 0)
+        type("a")
+        compare(caret.opacity, 1)
+        tryCompare(caret, "opacity", 0, 900)
+        tryCompare(caret, "opacity", 1, 900)
+    }
     function test_silentKeys() {
         const s = make()
         for (const k of [Qt.Key_Return, Qt.Key_Enter, Qt.Key_Escape, Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down, Qt.Key_Shift, Qt.Key_Control,

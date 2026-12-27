@@ -25,11 +25,12 @@ with it. Return, Escape, arrows, modifiers and media keys type nothing.
 
 ## Traps
 
+- The field has the keyboard while it is hidden; its own caret keeps the idle lock screen from redrawing twice a second.
 - `authenticator.busy` is on between the first key and PAM's question, not during the check. A field disabled by it loses keys.
 - kscreenlocker drops an answer that is given from inside `promptForSecretChanged`, without a word. Answer one turn later.
 - PAM asks once. A display plugged in after that has not heard it; `UnlockFlow.qml` then starts a new conversation.
 - Every display has its own lock screen, but there is one PAM conversation (`unlock/Answers.qml`).
-- Qt's Wayland client delivers a composed letter (é from a dead key) ahead of plain keys that arrived in the same batch. It
+- Qt (Wayland and X11) delivers a composed letter (é from a dead key) ahead of plain keys that arrived in the same batch. It
   happens with no time at all between keys, not at 15 ms a key.
 
 ## Tests
