@@ -16,6 +16,7 @@
 #include <QMimeData>
 #include <QPainter>
 #include <QPointer>
+#include <QShortcut>
 #include <QTemporaryDir>
 #include <QTextBlock>
 #include <QtTest>
@@ -142,7 +143,9 @@ private Q_SLOTS:
         QTest::keyClick(alert(), Qt::Key_Escape);
         QVERIFY(w && w->isVisible());
         w->close();
-        alert()->choose(u"delete"_s);
+        QVERIFY(alert());
+        QCOMPARE(alert()->findChildren<QShortcut *>().size(), 2);   // Cmd+D: Don't Save
+        Q_EMIT alert()->findChild<QShortcut *>()->activated();      // (offscreen has no active window to press it in)
         QTRY_COMPARE(m_app->windows().size(), 0);
         QVERIFY(Document::recoverable().isEmpty());
     }

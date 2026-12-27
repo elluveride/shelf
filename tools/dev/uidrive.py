@@ -55,10 +55,32 @@ def type_text(text):
     time.sleep(0.3)
 
 
-def capture(name):
+def capture(name, cursor=False):
     path = f"{OUT}/{name}.png"
-    subprocess.run([sys.executable, f"{HERE}/kwin-capture.py", path], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([sys.executable, f"{HERE}/kwin-capture.py", path, *["--cursor"][:cursor]], check=True, stdout=subprocess.DEVNULL)
     return path
+
+
+def glass(prop):
+    """a property of shelf-glass (org.shelf.Glass)"""
+    out = subprocess.run(["busctl", "--user", "--json=short", "get-property", "org.kde.KWin", "/ShelfGlass", "org.shelf.Glass", prop],
+                         check=True, capture_output=True, text=True).stdout
+    return json.loads(out)["data"]
+
+
+def effects_active():
+    out = subprocess.run(["busctl", "--user", "--json=short", "get-property", "org.kde.KWin", "/Effects", "org.kde.kwin.Effects", "activeEffects"],
+                         check=True, capture_output=True, text=True).stdout
+    return json.loads(out)["data"]
+
+
+def wait_for(test, secs):
+    end = time.time() + secs
+    while not test():
+        if time.time() > end:
+            return False
+        time.sleep(0.1)
+    return True
 
 
 def shell(method, *args):

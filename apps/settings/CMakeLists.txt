@@ -9,7 +9,7 @@ qt_add_executable(shelf-settings src/main.cpp)
 # Shift, Lock Screen/Battery power settings and the KWin half of Desktop & Dock (unit-tested with fakes)
 set(SETTINGS_BACKENDS
     src/commandrunner.h src/commandrunner.cpp src/kdeconfig.h src/kdeconfig.cpp
-    src/accessibility.h src/accessibility.cpp src/spotlightindex.h src/spotlightindex.cpp
+    src/accessibility.h src/accessibility.cpp src/pointertheme.h src/pointertheme.cpp src/spotlightindex.h src/spotlightindex.cpp
     src/privacy.h src/privacy.cpp src/users.h src/users.cpp src/secret.h src/secret.cpp src/inputdevices.h src/inputdevices.cpp
     src/audio.h src/audio.cpp src/keyboard.h src/keyboard.cpp src/nightshift.h src/nightshift.cpp
     src/power.h src/power.cpp src/windowmanager.h src/windowmanager.cpp

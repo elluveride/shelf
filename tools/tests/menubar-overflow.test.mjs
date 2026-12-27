@@ -9,6 +9,8 @@ const own = ["wifi", "spotlight", "controlcenter", "jarvis"].map((id) => ({ id, 
 const tray = (n) => Array.from({ length: n }, (_, i) => ({ id: "tray:" + i, w: 28 }));
 const bar = (width, titles, items, more = {}) => ({ width, logo: 28, app: 60, appMin: 40, titles, titleGap: 4, fold: 30, items,
   itemGap: 2, chevron: 28, gap: 12, reserve: 0, max: 6, expanded: false, ...more });
+// as in Golden Gate, the default: no chevron
+const plain = (width, titles, items, more = {}) => bar(width, titles, items, { chevron: 0, ...more });
 // what the two sides take up, counted independently
 function used(o, r) {
   const shown = o.items.filter((i) => !r.hidden.includes(i.id)).map((i) => i.w).concat(r.chevron ? [o.chevron] : []);
@@ -26,6 +28,15 @@ let r = fit(bar(1920, menus, [...tray(9), ...own]));
 assert.deepEqual(r.hidden, ["tray:0", "tray:1", "tray:2"]); assert.ok(r.chevron && r.titles === 5);
 r = fit(bar(1920, menus, [...tray(9), ...own], { expanded: true }));
 assert.deepEqual(r, { titles: 5, app: 60, hidden: [], chevron: true });
+// without the chevron every extra shows as long as there is room, then the leftmost go without a trace
+r = fit(plain(1920, menus, [...tray(9), ...own]));
+assert.deepEqual(r, { titles: 5, app: 60, hidden: [], chevron: false });
+r = fit(plain(1000, menus, [...tray(25), ...own], { expanded: true }));   // left open when it was turned off
+assert.ok(!r.chevron && r.titles === 5 && r.hidden.length > 10 && r.hidden.every((id, i) => id === "tray:" + i));
+{   // no more go than have to
+  const o = plain(1000, menus, [...tray(25), ...own]);
+  assert.ok(used(o, r) <= 1000 && used(o, { ...r, hidden: r.hidden.slice(0, -1) }) > 1000);
+}
 // too narrow: the leftmost items go, the menus stay
 r = fit(bar(700, menus, [...tray(4), ...own]));
 assert.equal(r.titles, 5); assert.ok(r.hidden.length && r.hidden.every((id, i) => id === "tray:" + i));
@@ -50,6 +61,8 @@ for (let width = 460; width <= 2000; width += 35)
             assert.ok(used(o, f) <= width + 0.01, JSON.stringify([width, n, titles.length, app, reserve, used(o, f), f]));
             assert.ok(pinned.every((id) => !f.hidden.includes(id)));
           }
+          const c = fit({ ...o, chevron: 0 });
+          assert.ok(!c.chevron && used({ ...o, chevron: 0 }, c) <= width + 0.01 && pinned.every((id) => !c.hidden.includes(id)));
           if (n * 30 < width - 500) assert.ok(a.hidden.every((id) => !b.hidden.includes(id)), JSON.stringify([o.width, n, a, b]));
         }
 console.log("menu bar overflow: ok");

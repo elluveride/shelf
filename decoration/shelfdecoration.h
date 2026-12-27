@@ -31,6 +31,7 @@ public:
     void paint(QPainter *painter, const QRectF &repaintArea) override;
 
     bool isDark() const;
+    bool isEdited() const;   // unsaved changes: a dot in the close light
     bool lightsHovered() const { return m_lightsHovered; }
     void setLightsHovered(bool hovered);
 

@@ -494,6 +494,7 @@ def gen_cpp(t: dict, colors: dict) -> str:
           f"inline constexpr float trafficArcWidth = {cf(tl['arcWidth'])};",
           f"inline constexpr float trafficGlowSigma = {cf(tl['glowSigma'])};",
           f"inline constexpr float trafficGlowY = {cf(tl['glowY'])};",
+          f"inline constexpr float trafficGlyphEditedDot = {cf(gl['editedDot'])};",
           f"inline constexpr float trafficGlyphCrossHalf = {cf(gl['crossHalf'])};",
           f"inline constexpr float trafficGlyphCrossStroke = {cf(gl['crossStroke'])};",
           f"inline constexpr float trafficGlyphMinusHalf = {cf(gl['minusHalf'])};",
@@ -552,14 +553,19 @@ def gen_kwin_motion(t: dict) -> str:
     """kwinrc fragment for the window-motion effects, appended to the Shelf session kwinrc (IDEA.md 4.2): opening
     and closing is kwin/effects/windowmotion (KWin's scale effect has one duration for both); minimise is Shelf's own shelf-genie (the Dock's
     Genie mesh over genieMs, or the Scale effect over genieScaleMs), replacing KWin's magiclamp/squash."""
-    m = t["motion"]
+    m, shake = t["motion"], t["metrics"]["pointerShake"]
     return "\n".join([
         f"# {HEADER}",
         "[Plugins]", "scaleEnabled=false", "org.shelf.windowmotionEnabled=true", "fadeEnabled=false", "shelf-genieEnabled=true", "magiclampEnabled=false",
         "squashEnabled=false", "maximizeEnabled=false", "fullscreenEnabled=false",
         # Not macOS: KDE's bouncing launch cursor (the Dock bounces instead), dimming a parent window behind its
         # dialog (macOS sheets don't dim) and dimming the whole screen behind authentication prompts.
-        "startupfeedbackEnabled=false", "dialogparentEnabled=false", "dimscreenEnabled=false", "",
+        "startupfeedbackEnabled=false", "dialogparentEnabled=false", "dimscreenEnabled=false",
+        # nor draining the colour out of a hung app's window: it gets the wait cursor (glass/hungwatch.h)
+        "frozenappEnabled=false", "shakecursorEnabled=true", "",
+        # shaking on keeps the size it has instead of growing step by step (KDE)
+        "[Effect-shakecursor]", f"Magnification={shake['size']}", "OverMagnification=0",
+        f"TimeInterval={shake['windowMs']}", f"Sensitivity={shake['sensitivity']}", "",
         "[Effect-org.shelf.windowmotion]", f"OpenDuration={m['windowOpenMs']}", f"OpenFadeDuration={m['windowOpenFadeMs']}",
         f"CloseDuration={m['windowCloseMs']}", f"InScale={m['windowScaleFrom']}", f"OutScale={m['windowCloseScale']}",
         # zoom and full screen: the same effect (KWin's own have one fixed duration and jump when turned round half way)

@@ -10,6 +10,7 @@
 #include <QLineEdit>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QShortcut>
 #include <QStandardPaths>
 #include <QVBoxLayout>
 #include <QWindow>
@@ -151,6 +152,11 @@ Alert::Alert(const AlertSpec &spec, QWidget *parent)
         w->setFixedHeight(int(t::portalDialog_buttonHeight));
         connect(w, &QAbstractButton::clicked, this, [this, id = b.id] { choose(id); });
         if (b.role == AlertButton::Cancel) m_cancel = b.id;
+        // macOS: Cmd+D is "Don't Save" where saving is offered (keyd sends Cmd+D as Ctrl+D). No other button that loses
+        // something has a key.
+        if (b.role == AlertButton::Destructive && b.id == u"delete" && buttons.first().id == u"save")
+            for (const QKeySequence &k : {QKeySequence(Qt::CTRL | Qt::Key_D), QKeySequence(Qt::META | Qt::Key_D)})
+                connect(new QShortcut(k, this), &QShortcut::activated, w, &QAbstractButton::click);
         if (b.role == AlertButton::Default) primary = w;
         widest = std::max(widest, w->sizeHint().width());
         made.append(w);

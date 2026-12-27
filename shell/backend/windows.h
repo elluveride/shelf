@@ -36,6 +36,9 @@ class WindowTracker : public QAbstractListModel
     // Apps with a window asking for attention (KWin demands-attention, e.g. xdg-activation without focus): the Dock
     // bounces their icon (macOS NSApplication requestUserAttention)
     Q_PROPERTY(QStringList attentionAppIds READ attentionAppIds NOTIFY attentionChanged)
+    // Apps that don't answer (shelf-glass, kwin/effects/glass/hungwatch.h): those in use are noticed by themselves, the
+    // others while watchHung is on (the Force Quit window)
+    Q_PROPERTY(QStringList hungAppIds READ hungAppIds NOTIFY hungChanged)
 
 public:
     enum Role { UuidRole = Qt::UserRole + 1, TitleRole, AppIdRole, ActiveRole, MinimizedRole, PidRole };
@@ -62,6 +65,8 @@ public:
     QStringList runningAppIds() const;
     QStringList attentionAppIds() const { return m_attention; }
     QStringList appsByRecency() const;
+    QStringList hungAppIds() const;
+    Q_INVOKABLE void watchHung(bool on);
     Q_INVOKABLE void closeApp(const QString &appId);   // Cmd+Q from the switcher: close every window
 
     // Bring the app's on-screen windows forward, last used in front (WindowOrder::raiseOrder); minimized ones only
@@ -69,6 +74,7 @@ public:
     Q_INVOKABLE bool activateApp(const QString &appId);
     Q_INVOKABLE bool activateWindow(const QString &uuid);
     Q_INVOKABLE void minimizeActive();
+    void minimizeApp(const QString &appId);   // every window (Opt+Cmd+M)
     Q_INVOKABLE void closeActive();
     // Force Quit (Opt+Cmd+Esc): SIGKILL every process owning one of the app's windows (never the shell itself)
     Q_INVOKABLE void forceQuitApp(const QString &appId);
@@ -111,6 +117,10 @@ Q_SIGNALS:
     void minimizedChanged();
     void windowScreensChanged();   // a window is on another screen now
     void attentionChanged();
+    void hungChanged();
+
+private Q_SLOTS:
+    void onHungWindows(const QStringList &uuids);
 
 private:
     class Manager;
@@ -119,6 +129,7 @@ private:
     PlasmaWindow *m_active = nullptr;
     QStringList m_running;
     QStringList m_attention;
+    QStringList m_hung;             // windows, uuids
     QStringList m_mru;
     bool m_desktopFocused = false;
     void *m_seenActive = nullptr;   // the toplevel KWin last reported active (nullptr = none)

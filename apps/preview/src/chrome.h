@@ -13,6 +13,7 @@ class TrafficLights : public QWidget {
 public:
     explicit TrafficLights(QWidget *parent = nullptr);
     QSize sizeHint() const override;
+    void setEdited(bool on) { if (on != m_edited) { m_edited = on; update(); } }   // a dot in the close light
 Q_SIGNALS:
     void closeClicked();
     void minimizeClicked();
@@ -26,7 +27,7 @@ protected:
     bool event(QEvent *) override;
 private:
     int lightAt(const QPointF &pos) const;
-    bool m_hover = false;
+    bool m_hover = false, m_edited = false;
     int m_pressed = -1;
     TileMenuButton m_tileMenu;
 };

@@ -54,6 +54,11 @@ Column {
             label: qsTr("Show menu bar background")
             Switch { checked: ShellSettings.menuBarBackground; onToggled: (v) => ShellSettings.menuBarBackground = v }
         }
+        SettingRow {
+            label: qsTr("Show an arrow for items that don't fit")
+            detail: qsTr("When off, menu bar items without room are hidden. Shelf's own stay in Control Center.")
+            Switch { objectName: "menuBarChevron"; checked: ShellSettings.menuBarChevron; onToggled: (v) => ShellSettings.menuBarChevron = v }
+        }
         SettingRow {   // Apple menu > Recent Items: how many applications / documents each
             label: qsTr("Recent documents, applications, and servers")
             PopupButton {

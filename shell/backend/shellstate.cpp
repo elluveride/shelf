@@ -203,6 +203,17 @@ void ShellState::registerShortcuts()
              if (!t->desktopFocused())
                  t->minimizeActive();
          }},
+        // Close All and Minimize All (macOS: Option with Cmd+W and Cmd+M). Physical Opt+Cmd+W comes as Ctrl+Alt+W from keyd
+        {"minimize-all", "Minimize all windows of the front app", QKeySequence(Qt::META | Qt::ALT | Qt::Key_M), [] {
+             auto *t = WindowTracker::create(nullptr, nullptr);
+             if (!t->desktopFocused() && !t->activeAppId().isEmpty())
+                 t->minimizeApp(t->activeAppId());
+         }},
+        {"close-all", "Close all windows of the front app", QKeySequence(Qt::META | Qt::ALT | Qt::Key_W), [] {
+             auto *t = WindowTracker::create(nullptr, nullptr);
+             if (!t->desktopFocused() && !t->activeAppId().isEmpty())
+                 t->closeApp(t->activeAppId());
+         }, {QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_W)}},
         {"force-quit", "Force Quit Applications", QKeySequence(Qt::META | Qt::ALT | Qt::Key_Escape), [this] { Q_EMIT forceQuitRequested(); }},
         {"screenshot-toolbar", "Screenshot and recording options", QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_5), [this] {
              Q_EMIT launchRequested(QStringLiteral("org.shelf.screenshot"));
