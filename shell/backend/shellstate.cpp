@@ -281,7 +281,8 @@ void ShellState::registerShortcuts()
                                             QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_AsciiTilde), QKeySequence(Qt::META | Qt::Key_AsciiTilde),
                                             QKeySequence(Qt::CTRL | Qt::Key_F2),    // KWin: Switch to Desktop 2 (keeps Meta+F2)
                                             QKeySequence(Qt::CTRL | Qt::Key_F3),    // KWin: Switch to Desktop 3
-                                            QKeySequence(Qt::META | Qt::CTRL | Qt::Key_A)};   // KWin: Activate Window Demanding Attention; Finder: Make Alias
+                                            QKeySequence(Qt::META | Qt::CTRL | Qt::Key_A),   // KWin: Activate Window Demanding Attention; Finder: Make Alias
+                                            QKeySequence(Qt::META | Qt::Key_D)};   // KWin: Peek at Desktop; Terminal: Split Pane Right
     const bool shelfSession = qEnvironmentVariableIntValue("SHELF_SESSION") == 1;
     if (shelfSession) {
         for (const QKeySequence &k : switchKeys) {

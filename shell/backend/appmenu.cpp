@@ -201,7 +201,9 @@ QString AppMenu::cleanLabel(QString label)
 
 QString AppMenu::shortcutText(const QVariant &shortcut)
 {
-    // aas: we show only the first chord. Cmd is physical Alt remapped to emit Ctrl (5.10), so Ctrl reads as ⌘.
+    // aas: only the first chord shows. keyd sends Cmd as Ctrl for the keys most apps know, and as Meta ("Super") for the rest and
+    // for whoever takes Cmd itself (Terminal, where Ctrl+C has to stay the interrupt). So either alone is ⌘ and both together
+    // are ⌃⌘. Tab is the exception: Cmd+Tab never reaches an app, an app's Ctrl+Tab is pressed with Ctrl.
     QList<QStringList> chords;
     if (dbusHolds(shortcut, QLatin1StringView("aas"))) {
         const QDBusArgument arg = shortcut.value<QDBusArgument>();
@@ -222,15 +224,16 @@ QString AppMenu::shortcutText(const QVariant &shortcut)
         else if (part == u"Super") super = true;
         else key = part;
     }
-    // macOS order: ⌃ ⌥ ⇧ ⌘ (Super shows as ⌃ since physical Super is Option... keep it distinct)
-    if (super) mods += u"⌃";
+    const bool plainCtrl = ctrl && !super && (key == u"Tab" || key == u"Backtab");
+    // macOS order: ⌃ ⌥ ⇧ ⌘
+    if ((super && ctrl) || plainCtrl) mods += u"⌃";
     if (alt) mods += u"⌥";
     if (shift) mods += u"⇧";
-    if (ctrl) mods += u"⌘";
+    if ((super || ctrl) && !plainCtrl) mods += u"⌘";
     static const QHash<QString, QString> keys = {
         {QStringLiteral("Return"), QStringLiteral("↩")}, {QStringLiteral("Enter"), QStringLiteral("↩")},
         {QStringLiteral("Escape"), QStringLiteral("⎋")}, {QStringLiteral("Delete"), QStringLiteral("⌦")},
-        {QStringLiteral("BackSpace"), QStringLiteral("⌫")}, {QStringLiteral("Tab"), QStringLiteral("⇥")},
+        {QStringLiteral("BackSpace"), QStringLiteral("⌫")}, {QStringLiteral("Tab"), QStringLiteral("⇥")}, {QStringLiteral("Backtab"), QStringLiteral("⇥")},
         {QStringLiteral("Left"), QStringLiteral("←")}, {QStringLiteral("Right"), QStringLiteral("→")},
         {QStringLiteral("Up"), QStringLiteral("↑")}, {QStringLiteral("Down"), QStringLiteral("↓")},
         {QStringLiteral("space"), QStringLiteral("Space")}, {QStringLiteral("plus"), QStringLiteral("+")},

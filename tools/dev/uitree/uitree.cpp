@@ -1,6 +1,8 @@
 // Test-only Qt plugin (never packaged): lists what can be clicked in any Qt Quick app, so a script can click every control
 // with the real pointer and see what it did. Loaded with QT_QPA_GENERIC_PLUGINS=uitree; answers on the session bus as
-// org.shelf.UiTree.<binary>, /UiTree: Dump() -> JSON of the windows, their controls and texts; Reveal(id) scrolls to a control.
+// org.shelf.UiTree.<binary>, /UiTree: Shortcuts() -> JSON of every action and shortcut with its keys; Dump() -> JSON of the windows, their controls and texts; Reveal(id) scrolls to a control.
+#include <QAction>
+#include <QApplication>
 #include <QDBusConnection>
 #include <QFileInfo>
 #include <QGenericPlugin>
@@ -11,7 +13,9 @@
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QShortcut>
 #include <QTimer>
+#include <QWidget>
 
 using namespace Qt::StringLiterals;
 
@@ -61,6 +65,49 @@ public Q_SLOTS:
             QMetaObject::invokeMethod(p, "returnToBounds");
         }
         return true;
+    }
+
+    // [{name, keys: ["Meta+C", ...], enabled}] of the active window (Quick's Shortcut has no name: its place in the file is unknown)
+    Q_SCRIPTABLE QString Shortcuts()
+    {
+        QJsonArray out;
+        const auto add = [&out](const QString &name, const QStringList &keys, bool on, const QString &window) {
+            if (!keys.isEmpty())
+                out.append(QJsonObject{{u"name"_s, name}, {u"keys"_s, QJsonArray::fromStringList(keys)}, {u"enabled"_s, on}, {u"window"_s, window}});
+        };
+        const auto portable = [](const QList<QKeySequence> &l) {
+            QStringList k;
+            for (const QKeySequence &s : l) k << s.toString(QKeySequence::PortableText);
+            k.removeAll(QString());
+            return k;
+        };
+        if (qobject_cast<QApplication *>(qApp)) {
+            QSet<QAction *> seen;
+            for (QWidget *w : QApplication::allWidgets()) {
+                if (!w->window()->isVisible())
+                    continue;
+                for (QAction *a : w->actions())
+                    if (!seen.contains(a)) {
+                        seen.insert(a);
+                        add(a->text(), portable(a->shortcuts()), a->isEnabled(), w->window()->windowTitle());
+                    }
+                for (QShortcut *s : w->findChildren<QShortcut *>(Qt::FindDirectChildrenOnly))
+                    add(u"QShortcut"_s, portable(s->keys()), s->isEnabled(), w->window()->windowTitle());
+            }
+        }
+        for (QWindow *w : QGuiApplication::topLevelWindows())
+            if (w->isVisible())
+                for (QObject *o : w->findChildren<QObject *>())
+                    if (o->inherits("QQuickShortcut")) {
+                        QStringList keys;
+                        for (const QVariant &v : o->property("sequences").toList() + QVariantList{o->property("sequence")}) {
+                            const QList<QKeySequence> l = v.typeId() == QMetaType::Int ? QKeySequence::keyBindings(QKeySequence::StandardKey(v.toInt()))
+                                                                                       : QList<QKeySequence>{QKeySequence::fromString(v.toString())};
+                            keys << portable(l);
+                        }
+                        add(u"Shortcut"_s, keys, o->property("enabled").toBool(), w->title());
+                    }
+        return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
     }
 
 private:
