@@ -61,4 +61,19 @@ QStringList raiseOrder(const QStringList &mru, const QStringList &shown, const Q
         return {};
     return {appOrder(mru, minimized).first()};
 }
+
+bool covered(const QStringList &mru, const QHash<QString, Place> &windows, const QString &uuid)
+{
+    const auto own = windows.constFind(uuid);
+    const qsizetype at = mru.indexOf(uuid);
+    if (own == windows.cend() || own->rect.isEmpty() || at < 0)
+        return false;
+    for (qsizetype i = 0; i < at; ++i) {
+        const auto w = windows.constFind(mru[i]);
+        if (w != windows.cend() && w->rect.contains(own->rect)
+            && (w->desktops.isEmpty() || (!own->desktops.isEmpty() && w->desktops.contains(own->desktops))))
+            return true;
+    }
+    return false;
+}
 }

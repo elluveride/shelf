@@ -106,6 +106,8 @@ public:
     QVariantList minimizedWindows() const;
     // an app window under this rect (global coordinates) in the front app's Space? Text without glass asks before it opens.
     Q_INVOKABLE bool windowUnder(const QRectF &rect) const;
+    // nobody can see it: one other window lies over all of it (WindowOrder::covered). arrangementChanged: ask again.
+    Q_INVOKABLE bool isCovered(const QString &uuid) const;
     // Every window (minimized or not) of every app: {uuid, appId, title, minimized, screen}; screen = the output most
     // of it is on ("" until KWin has said where it is)
     Q_INVOKABLE QVariantList allWindows() const;
@@ -118,6 +120,7 @@ public:
     void windowChanged(PlasmaWindow *w);
     void windowGone(PlasmaWindow *w);
     void windowMoved(PlasmaWindow *w);
+    void desktopsChanged() { Q_EMIT arrangementChanged(); }
 
 Q_SIGNALS:
     void availableChanged();
@@ -125,6 +128,7 @@ Q_SIGNALS:
     void runningChanged();
     void minimizedChanged();
     void windowScreensChanged();   // a window is on another screen now
+    void arrangementChanged();     // a window moved, came, went or got the focus; often
     void attentionChanged();
     void hungChanged();
     void closedChanged();
@@ -192,8 +196,8 @@ protected:
     void org_kde_plasma_window_initial_state() override;
     void org_kde_plasma_window_unmapped() override;
     void org_kde_plasma_window_geometry(int32_t x, int32_t y, uint32_t width, uint32_t height) override;
-    void org_kde_plasma_window_virtual_desktop_entered(const QString &id) override { desktops.insert(id); }
-    void org_kde_plasma_window_virtual_desktop_left(const QString &id) override { desktops.remove(id); }
+    void org_kde_plasma_window_virtual_desktop_entered(const QString &id) override { desktops.insert(id); m_tracker->desktopsChanged(); }
+    void org_kde_plasma_window_virtual_desktop_left(const QString &id) override { desktops.remove(id); m_tracker->desktopsChanged(); }
 
 private:
     WindowTracker *m_tracker;

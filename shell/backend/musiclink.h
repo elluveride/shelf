@@ -10,7 +10,8 @@
 // the MiniPlayer. Music is Zen; its companion (session/music/companion/api.js, Link) listens on a socket in the user's
 // runtime folder, the only place a Flatpak shares with the desktop, and this connects to it while Music runs. Lines of JSON:
 //   from Music: {state: {signedIn, page, shuffle, repeat, liked, lyrics, upNext, volume, fullPlayer} | null}, {do: close | show | mini}
-//   to Music:   {page: command}, {app: command}, {did: "close"}
+//   to Music:   {page: command}, {app: command}, {did: "close"}; the app commands "covered" and "seen" let its page sleep
+//               while another window lies over it, as it does by itself when the window is closed or minimized
 // What it says comes from a web page in the end: only known fields with known values are taken, and nothing of it is an
 // address, a path or text that is shown.
 class MusicLink : public QObject
@@ -23,6 +24,7 @@ class MusicLink : public QObject
     // {} = unknown: no connection, or not on YouTube Music's page. A field that isn't known is missing.
     Q_PROPERTY(QVariantMap state READ state NOTIFY changed)
     Q_PROPERTY(bool miniActive MEMBER miniActive)   // it has the keyboard: Cmd+Q means Music, not the window behind (ShellState)
+    Q_PROPERTY(bool covered READ covered WRITE setCovered NOTIFY coveredChanged)   // nobody can see its window (MusicApp.qml)
     Q_PROPERTY(bool mini READ mini WRITE setMini NOTIFY miniChanged)   // the MiniPlayer stands in for the window
 
 public:
@@ -40,6 +42,8 @@ public:
     bool mini() const { return m_mini; }
     bool miniActive = false;
     void setMini(bool on);
+    bool covered() const { return m_covered; }
+    void setCovered(bool on);
 
     Q_INVOKABLE void page(const QString &command) { send({{QStringLiteral("page"), command}}); }
     Q_INVOKABLE void app(const QString &command) { send({{QStringLiteral("app"), command}}); }
@@ -53,6 +57,7 @@ Q_SIGNALS:
     void runningChanged();
     void changed();
     void miniChanged();
+    void coveredChanged();
     void closeRequested();
     void showRequested();
     void miniRequested();
@@ -75,5 +80,5 @@ private:
     QVariantMap m_state;
     QString m_repeat;       // where setRepeat is going
     int m_presses = 0;
-    bool m_running = false, m_mini = false;
+    bool m_running = false, m_mini = false, m_covered = false;
 };

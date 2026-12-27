@@ -43,6 +43,25 @@ QtObject {
             if (MusicLink.mini && w !== undefined && !WindowTracker.isClosed(w.uuid)) MusicLink.mini = false
         }
     }
+    // Zen draws on below a window that covers it, 60 times a second and more, because nobody tells it: the shell does. Awake at
+    // once, asleep only after a moment, so nothing flickers while windows are being moved about.
+    function look() {
+        const w = MusicLink.running ? player() : undefined
+        const covered = w !== undefined && WindowTracker.isCovered(w.uuid)
+        if (!covered) { rest.stop(); MusicLink.covered = false }
+        else if (!MusicLink.covered && !rest.running) rest.start()
+    }
+    property Timer rest: Timer {
+        interval: 1000
+        onTriggered: {
+            const w = app.player()
+            MusicLink.covered = w !== undefined && WindowTracker.isCovered(w.uuid)
+        }
+    }
+    property Connections arrangement: Connections {
+        target: WindowTracker
+        function onArrangementChanged() { app.look() }
+    }
     property OnDemand miniPlayer: OnDemand {
         id: miniHost
         wanted: MusicLink.mini

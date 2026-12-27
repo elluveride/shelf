@@ -117,9 +117,13 @@ if(QMLTESTRUNNER_EXECUTABLE)
     set_tests_properties(lock-screen-unlock-flow PROPERTIES ENVIRONMENT
         "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;XDG_RUNTIME_DIR=${CMAKE_BINARY_DIR}/lockscreen-runtime;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/lockscreen-runtime/config")
 endif()
-add_test(NAME tools-unittests
-         COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_SOURCE_DIR}/tools/tests)
-set_tests_properties(tools-unittests PROPERTIES ENVIRONMENT "SHELF_BUILD_DIR=${CMAKE_BINARY_DIR}")   # test_icons.py
+# One test for each file: together they need two minutes on a busy PC, mostly waiting, and side by side the longest one's time
+file(GLOB _tools_tests CONFIGURE_DEPENDS RELATIVE ${CMAKE_SOURCE_DIR}/tools/tests ${CMAKE_SOURCE_DIR}/tools/tests/test_*.py)
+foreach(_file IN LISTS _tools_tests)
+    string(REGEX REPLACE "^test_(.*)\\.py$" "tools-\\1" _name ${_file})
+    add_test(NAME ${_name} COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_SOURCE_DIR}/tools/tests -p ${_file})
+    set_tests_properties(${_name} PROPERTIES ENVIRONMENT "SHELF_BUILD_DIR=${CMAKE_BINARY_DIR}")   # test_icons.py
+endforeach()
 find_program(KEYD_EXECUTABLE keyd)
 if(KEYD_EXECUTABLE)
     # Check each layout from an installed-like dir (alone in "/etc/keyd", includes resolved from a "shelf/" subdir the

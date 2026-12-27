@@ -67,6 +67,8 @@ user_pref("zen.glance.enabled", false);
 // The player: play when told to, media keys and Now Playing.
 user_pref("media.autoplay.default", 0);
 user_pref("media.hardwaremediakeys.enabled", true);
+// No "Pop out this video" of the browser on the film: the MiniPlayer is Shelf's.
+user_pref("media.videocontrols.picture-in-picture.video-toggle.enabled", false);
 
 // One page needs little: no pages prepared in advance, few processes, nothing kept for tabs that don't exist.
 user_pref("browser.newtabpage.enabled", false);

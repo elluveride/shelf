@@ -261,6 +261,7 @@ void WindowTracker::recompute()
         m_mruEmitted = appsByRecency();
         Q_EMIT runningChanged();
     }
+    Q_EMIT arrangementChanged();
 }
 
 QString WindowTracker::activeAppId() const { return m_active && !m_desktopFocused ? m_active->appId : QString(); }
@@ -607,8 +608,18 @@ QVariantList WindowTracker::allWindows() const
     return out;
 }
 
+bool WindowTracker::isCovered(const QString &uuid) const
+{
+    QHash<QString, WindowOrder::Place> shown;
+    for (const PlasmaWindow *w : m_windows)
+        if (!w->isMinimized())
+            shown.insert(w->uuid, {w->geometry, w->desktops});
+    return WindowOrder::covered(m_windowMru, shown, uuid);
+}
+
 void WindowTracker::windowMoved(PlasmaWindow *w)
 {
+    Q_EMIT arrangementChanged();
     QString best;
     qint64 most = 0;
     const auto screens = QGuiApplication::screens();

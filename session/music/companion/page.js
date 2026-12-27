@@ -36,6 +36,20 @@
     album: () => inBar(".byline a[href*='browse/MPRE']", b => $(".ytmusicTrackInfoByline a[href*='browse/MPRE']", b)),
   };
 
+  /** Only when it differs: these observe the page, and writing the same value again counts as a change, so they would call
+   *  themselves for ever. null takes the attribute away. */
+  function put(e, attribute, value) {
+    if (e.getAttribute(attribute) !== value) {
+      value === null ? e.removeAttribute(attribute) : e.setAttribute(attribute, value);
+    }
+  }
+
+  function write(e, text) {
+    if (e.textContent !== text) {
+      e.textContent = text;
+    }
+  }
+
   function press(e) {
     const b = e?.matches("button, a, yt-icon-button, tp-yt-paper-tab, ytmusic-miniplayer") ? e : e && $("button", e);
     if (!b || b.disabled || b.getAttribute("aria-disabled") === "true") {
@@ -445,8 +459,8 @@
   function showTime() {
     const s = parts.seek(), now = Number(s?.getAttribute("aria-valuenow") ?? s?.value), end = Number(s?.getAttribute("aria-valuemax") ?? s?.max);
     const known = Number.isFinite(now) && end > 0;
-    elapsed.textContent = known ? clock(now) : "";
-    remaining.textContent = known ? `-${clock(Math.max(0, end - now))}` : "";
+    write(elapsed, known ? clock(now) : "");
+    write(remaining, known ? `-${clock(Math.max(0, end - now))}` : "");
   }
 
   /** The name of the page: ours for the sidebar's pages, else the one YouTube wrote over it. */
@@ -471,20 +485,18 @@
     const id = shown(), at = id === "search" ? id : placeOf(id);
     for (const e of [...sidebar.children, ...narrow.children]) {
       if (e.dataset.place) {
-        e.dataset.place === at ? e.setAttribute("aria-current", "page") : e.removeAttribute("aria-current");
+        put(e, "aria-current", e.dataset.place === at ? "page" : null);
       }
     }
     const s = state(), text = pageTitle(id), level = s.volume === null || s.volume > 66 ? 3 : Math.ceil(s.volume / 33);
-    if (name.textContent !== text) {
-      name.textContent = text;
-    }
+    write(name, text);
     back.hidden = !depth || id === "search" || Object.values(PLACES).some(p => p.id === id);     // the sidebar's own pages have none
-    lyricsButton.setAttribute("aria-pressed", String(!!s.lyrics));
-    queueButton.setAttribute("aria-pressed", String(!!s.upNext));
+    put(lyricsButton, "aria-pressed", String(!!s.lyrics));
+    put(queueButton, "aria-pressed", String(!!s.upNext));
     root.toggleAttribute("shelf-signed-in", s.signedIn === true);
     root.toggleAttribute("shelf-playing", !!video() && !video().paused);
-    root.setAttribute("shelf-volume", s.volume && muted() ? 0 : level);
-    root.setAttribute("shelf-repeat", s.repeat ?? "off");
+    put(root, "shelf-volume", String(s.volume && muted() ? 0 : level));
+    put(root, "shelf-repeat", s.repeat ?? "off");
     root.toggleAttribute("shelf-shuffle", s.shuffle === true);
     const now = JSON.stringify(s);
     if (now !== sent) {

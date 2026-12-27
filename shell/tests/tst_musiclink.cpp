@@ -109,6 +109,28 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(link.connected(), 3000);
     }
 
+    void aCoveredWindowIsToldOnceAndAgainToANewOne()
+    {
+        MusicLink link({path()}, nullptr);
+        listen();
+        link.setCovered(true);
+        QVERIFY(!link.covered());   // Music doesn't run
+        link.setRunning(true);
+        QTRY_VERIFY_WITH_TIMEOUT(link.connected() && m_music, 3000);
+        link.setCovered(true);
+        link.setCovered(true);
+        link.setCovered(false);
+        link.setCovered(true);
+        QCOMPARE(asked(), (QList<QByteArray>{"{\"app\":\"covered\"}", "{\"app\":\"seen\"}", "{\"app\":\"covered\"}"}));
+        delete m_server; m_server = nullptr; m_music = nullptr;
+        QTRY_VERIFY(!link.connected());
+        listen();
+        QTRY_VERIFY_WITH_TIMEOUT(link.connected() && m_music, 4000);   // Zen's companion was restarted: it knows nothing
+        QCOMPARE(asked(), (QList<QByteArray>{"{\"app\":\"covered\"}"}));
+        link.setRunning(false);
+        QVERIFY(!link.covered());
+    }
+
     void repeatIsPressedUntilItIsThere()
     {
         MusicLink link({path()}, nullptr);

@@ -1,4 +1,7 @@
 #pragma once
+#include <QHash>
+#include <QRect>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -25,4 +28,13 @@ QStringList unhideOrder(const QStringList &mru, const QStringList &hidden);
 // their stacking and the last used one ends up in front and focused. Minimized windows stay in the Dock unless the
 // app has nothing on screen; then only its most recent minimized window comes back.
 QStringList raiseOrder(const QStringList &mru, const QStringList &shown, const QStringList &minimized);
+
+// Whether one window that was used later lies over all of `uuid`, on a virtual desktop they share. Several that do so together
+// don't count, and a window nobody has used yet is never called covered: a wrong "no" costs a little power, a wrong "yes" would
+// freeze something one can see. Minimized windows aren't in `windows`.
+struct Place {
+    QRect rect;
+    QSet<QString> desktops;   // none = all
+};
+bool covered(const QStringList &mru, const QHash<QString, Place> &windows, const QString &uuid);
 }
