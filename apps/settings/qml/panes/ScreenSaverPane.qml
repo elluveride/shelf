@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Window
 import ShelfKit
 import ShelfSettings
@@ -36,16 +37,23 @@ Column {
     Item {
         width: parent.width
         height: Tokens.settingsWallpaperPreviewHeight
-        Rectangle {
+        Rectangle { id: corners; anchors.fill: frame; radius: Tokens.controlRadius; visible: false; layer.enabled: true }
+        Item {
             id: frame
             objectName: "saverPreview"
             anchors.horizontalCenter: parent.horizontalCenter
             width: Tokens.settingsWallpaperPreviewWidth; height: parent.height
-            color: "black"
             opacity: ShellSettings.screenSaverEnabled ? 1 : Tokens.settingsDisabledOpacity
+            layer.enabled: true
+            layer.effect: MultiEffect { maskEnabled: true; maskSource: corners }
             Accessible.role: Accessible.Graphic
             Accessible.name: qsTr("Screen saver preview")
-            Saver { anchors.fill: parent; playing: frame.Window.active }   // only while someone looks at it
+            Saver {   // a whole display made small: its clock is laid out for one
+                width: Screen.width; height: width * frame.height / frame.width
+                transformOrigin: Item.TopLeft
+                scale: frame.width / width
+                playing: frame.Window.active   // only while someone looks at it
+            }
         }
     }
 

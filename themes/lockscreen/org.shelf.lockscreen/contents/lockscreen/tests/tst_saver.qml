@@ -120,7 +120,6 @@ TestCase {
     }
     Component { id: pictureOnly; Loader { source: Qt.resolvedUrl("../saver/SaverPicture.qml"); width: 1440; height: 900 } }
     function test_pictureNeverShowsAnEdge() {
-        ignoreWarning(/.*/)
         const l = createTemporaryObject(pictureOnly, stage), p = l.item
         verify(p !== null)
         for (p.t = 0; p.t < 2000; p.t += 3.7) {
@@ -129,7 +128,6 @@ TestCase {
         }
     }
     function test_dayAndNight() {
-        ignoreWarning(/.*/)
         const p = createTemporaryObject(pictureOnly, stage).item
         const at = (h, m) => p.nightAt(new Date(2026, 5, 1, h, m))
         compare([at(0, 0), at(6, 30), at(7, 30), at(12, 0), at(18, 30), at(19, 30), at(23, 59)], [1, 1, 0, 0, 0, 1, 1])

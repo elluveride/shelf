@@ -9,10 +9,11 @@ password that is only this sandbox's ("test"). Cases (default: all but the last 
   crash    the greeter dies: before and after the password is due, and with a saver that doesn't load
   hang     the saver's own way out is broken: the lock screen takes it away
   displays one goes and comes back while it runs; main display only
+  pictures light, dark and by the time of day, whatever the desktop shows
   hand     hot corner and org.shelf.Shell Session("screensaver"), with the switch off
   off      switched off: the lock screen as before
   typing[:N]  N (20) plain locks, no saver, opened by the password: how reliable the harness itself is
-  cost     redraws, CPU time and memory while it runs, with the displays off, and not running
+  cost     redraws, CPU time and memory while it runs and not running (displays off: saver-dpms.sh)
   run[:N]  N (200) starts and stops: memory of KWin and the shell.  plain[:N]: the same without the saver, to compare"""
 import json
 import os
@@ -28,7 +29,7 @@ import dbus  # noqa: E402
 from PIL import Image, ImageChops, ImageStat  # noqa: E402
 
 MODE = sys.argv[1]
-CASES = sys.argv[2:] or ["idle", "due", "now", "never", "inhibit", "crash", "hang", "displays", "hand", "off"]
+CASES = sys.argv[2:] or ["idle", "due", "now", "never", "inhibit", "crash", "hang", "displays", "pictures", "hand", "off"]
 RUNTIME, CONFIG = os.environ["XDG_RUNTIME_DIR"], os.environ["XDG_CONFIG_HOME"]
 SHOT = os.path.dirname(RUNTIME.rstrip("/"))
 THEME = f"{SHOT}/prefix/share/plasma/shells/org.shelf.lockscreen/contents/lockscreen"
@@ -398,6 +399,27 @@ def case_displays():
     shell_conf(displays="all")
 
 
+def case_pictures():
+    rest = shot("18-pictures-desktop")
+    means = {}
+    for variant in ("light", "dark", "time"):
+        shell_conf(variant=variant)
+        time.sleep(1.5)
+        timing(idle=2, grace=60)
+        started(f"pictures, {variant}")
+        im = shot(f"18-pictures-{variant}")
+        means[variant] = ImageStat.Stat(im.convert("L")).mean[0]
+        wake()
+        until(lambda: not locked(), 2)
+        time.sleep(1)
+    shell_conf(variant="desktop")
+    hour = time.localtime().tm_hour
+    print("     mean brightness:", {k: round(v) for k, v in means.items()}, "desktop", round(ImageStat.Stat(rest.convert("L")).mean[0]))
+    ui.check("pictures: light is the light one", means["light"] > means["dark"] + 25)
+    if not 6 <= hour < 8 and not 18 <= hour < 20:
+        ui.check("pictures: by the time of day", abs(means["time"] - means["light" if 8 <= hour < 18 else "dark"]) < 6, hour)
+
+
 def case_hand():
     shell_conf(enabled="false")
     timing(auto=False, grace=60)
@@ -508,16 +530,16 @@ def case_cost():
     print("     running:", r, "greeter MB:", memory(greeter()))
     ui.check("cost: at most 30 redraws a second", max(r["redraws/s"]) <= 30.5, r["redraws/s"])
     ui.check("cost: and it does move", min(r["redraws/s"]) > 15)
-    kscreen("--dpms", "off")
-    time.sleep(3)
-    r = frames(20)
-    print("     displays off:", r)
-    ui.check("cost: nothing is drawn with the displays off", max(r["redraws/s"], default=0) < 1 and r["greeter %"] < 0.5, r)
-    kscreen("--dpms", "on")
-    time.sleep(2)
-    if locked():
+    if os.environ.get("SAVER_DPMS"):   # KWin's virtual displays never turn off: saver-dpms.sh
+        kscreen("--dpms", "off")
+        time.sleep(3)
+        r = frames(20)
+        print("     displays off:", r)
+        ui.check("cost: nothing is drawn with the displays off", max(r["redraws/s"], default=0) < 1 and r["greeter %"] < 0.5, r)
+        kscreen("--dpms", "on")
+        time.sleep(2)
         r = frames(5)
-        ui.check("cost: goes on when they are back", max(r["redraws/s"]) > 15, r["redraws/s"])
+        ui.check("cost: goes on when they are back", locked() and max(r["redraws/s"]) > 15, r["redraws/s"])
     unlock()
     shell_conf(enabled="false")
     timing(idle=2, grace=60)
