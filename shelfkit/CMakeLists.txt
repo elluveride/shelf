@@ -13,6 +13,8 @@ foreach(f ${SHELFKIT_QML_FILES})
     set_source_files_properties(${f} PROPERTIES QT_RESOURCE_ALIAS ${n})
 endforeach()
 
+add_subdirectory(typing)
+
 qt_add_library(shelfkit SHARED)
 qt_add_qml_module(shelfkit
     URI ShelfKit
@@ -28,6 +30,7 @@ qt_add_qml_module(shelfkit
         src/motion.h src/motion.cpp
         src/tilemenutrigger.h src/tilemenutrigger.cpp
         src/keyboardaccess.h src/keyboardaccess.cpp
+        src/quicktyping.h src/quicktyping.cpp
 )
 # Shelf's own SF Symbol stand-ins, compiled in (the asset pack's real symbols take precedence at runtime)
 file(GLOB SHELFKIT_SYMBOLS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} symbols/*.svg)
@@ -47,7 +50,7 @@ add_dependencies(shelfkit shelf_tokens)
 target_include_directories(shelfkit PUBLIC ${SHELF_GEN_DIR}/cpp ${CMAKE_CURRENT_SOURCE_DIR}/src)
 find_package(Qt6 REQUIRED COMPONENTS Svg DBus QuickPrivate)
 find_package(ZLIB REQUIRED)
-target_link_libraries(shelfkit PUBLIC Qt6::Quick Qt6::Qml PRIVATE Qt6::Svg Qt6::DBus Qt6::QuickPrivate ZLIB::ZLIB)
+target_link_libraries(shelfkit PUBLIC Qt6::Quick Qt6::Qml PRIVATE Qt6::Svg Qt6::DBus Qt6::QuickPrivate ZLIB::ZLIB shelftyping)
 install(TARGETS shelfkit ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
 install(DIRECTORY ${QT_QML_OUTPUT_DIRECTORY}/ShelfKit/ DESTINATION ${KDE_INSTALL_QMLDIR}/ShelfKit
         FILES_MATCHING PATTERN "qmldir" PATTERN "*.qmltypes")
@@ -71,6 +74,17 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME shelfkit-keyboard-access COMMAND tst_keyboardaccess)
     set_tests_properties(shelfkit-keyboard-access PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_executable(tst_typing tests/tst_typing.cpp)
+    set_target_properties(tst_typing PROPERTIES AUTOMOC ON)
+    # the engine inside libshelfkit isn't exported: the test brings its own and runs ShelfKit's side on that one
+    target_sources(tst_typing PRIVATE src/quicktyping.h src/quicktyping.cpp)
+    target_include_directories(tst_typing PRIVATE src)
+    target_link_libraries(tst_typing PRIVATE shelftyping Qt6::Quick Qt6::QuickPrivate Qt6::Test)
+    set(_typing_home ${CMAKE_CURRENT_BINARY_DIR}/typing-test)
+    file(MAKE_DIRECTORY ${_typing_home})
+    add_test(NAME shelfkit-typing COMMAND ${CMAKE_COMMAND} -E env -- sh -c "rm -rf config data && exec $<TARGET_FILE:tst_typing>" WORKING_DIRECTORY ${_typing_home})
+    set_tests_properties(shelfkit-typing PROPERTIES ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen;LC_ALL=C.UTF-8;XDG_CONFIG_HOME=${_typing_home}/config;XDG_DATA_HOME=${_typing_home}/data;DICPATH=${CMAKE_CURRENT_SOURCE_DIR}/tests/dict")
     add_executable(tst_sheet tests/tst_sheet.cpp)
     set_target_properties(tst_sheet PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_sheet PRIVATE shelfkit Qt6::Test Qt6::Quick)

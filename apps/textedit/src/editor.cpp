@@ -2,6 +2,8 @@
 #include "document.h"
 #include "rtf.h"
 #include "theme.h"
+#include "typing.h"
+#include "widgettyping.h"
 
 #include <QClipboard>
 #include <QFile>
@@ -141,6 +143,7 @@ Editor::Editor(QWidget *parent)
         connect(a, &QWidget::customContextMenuRequested, this, [this, a](const QPoint &pos) {
             QMenu menu(this);
             styleMenu(&menu);
+            if (!m_readOnly) addSpelling(&menu, a, pos);
             const bool sel = cursor().hasSelection();
             menu.addAction(tr("Cut"), this, &Editor::cut)->setEnabled(sel && !m_readOnly);
             menu.addAction(tr("Copy"), this, &Editor::copy)->setEnabled(sel);
@@ -178,7 +181,31 @@ void Editor::setDocument(Document *doc)
     setFocusProxy(area());
     setWrap(m_wrap);
     applyTheme();
+    updateProse();
+    connect(doc, &Document::stateChanged, this, &Editor::updateProse, Qt::UniqueConnection);   // saved under another name
     if (doc->text()->isModified() != edited) doc->text()->setModified(edited);   // showing it is not editing it
+}
+
+// Letters and notes get curly quotes, capitals and spelling; code and settings must come out as they were typed. So for plain
+// text only what is called .txt, or has no name yet, and not the .txt files that programs read.
+bool Editor::isProse(const Document &doc)
+{
+    if (doc.kind() == Document::Kind::Rich) return true;
+    const QFileInfo f(doc.path().isEmpty() ? doc.suggestedName() : doc.path());
+    if (f.fileName().isEmpty()) return true;
+    const QString name = f.fileName().toLower(), ending = f.suffix().toLower();
+    if (ending != u"txt" && ending != u"text") return false;
+    for (const char *k : {"cmakelists", "requirements", "constraints", "robots", "humans", "security", "ads", "cmdline", "config"})
+        if (name.startsWith(QLatin1StringView(k))) return false;
+    const QString first = doc.text()->firstBlock().text();
+    return !first.startsWith(u"#!") && !first.startsWith(u"<?");
+}
+
+void Editor::updateProse()
+{
+    if (!m_doc) return;
+    const bool prose = isProse(*m_doc);
+    setProse(area(), prose && m_doc->format().encoding != TextCodec::Encoding::Latin1, prose);   // Latin 1 has no curly quotes
 }
 
 QAbstractScrollArea *Editor::area() const { return m_isRich ? static_cast<QAbstractScrollArea *>(m_rich) : m_plain; }
@@ -248,7 +275,17 @@ void Editor::applyTheme()
     markMatches();
 }
 
-void Editor::undo() { if (!m_readOnly) m_isRich ? m_rich->undo() : m_plain->undo(); }
+void Editor::undo()
+{
+    if (m_readOnly) return;
+    const int caret = m_doc ? Typing::caretBeforeChange(m_doc->text()) : -1;
+    m_isRich ? m_rich->undo() : m_plain->undo();
+    if (caret >= 0 && caret < m_doc->text()->characterCount()) {
+        QTextCursor c(m_doc->text());
+        c.setPosition(caret);
+        setCursor(c);
+    }
+}
 void Editor::redo() { if (!m_readOnly) m_isRich ? m_rich->redo() : m_plain->redo(); }
 void Editor::cut() { if (m_readOnly) Q_EMIT editRefused(); else m_isRich ? m_rich->cut() : m_plain->cut(); }
 void Editor::copy() { m_isRich ? m_rich->copy() : m_plain->copy(); }
