@@ -18,6 +18,8 @@ Item {
     property alias text: input.text
     signal keyPressed(var event)
     signal micClicked()
+    signal moreClicked(real x, real y)     // the "•••": where its menu goes (window coordinates)
+    property bool moreOpen: false
 
     readonly property real textX: glyph ? Tokens.spotlightGlyphInset + Tokens.spotlightGlyphWidth + Tokens.spotlightGlyphTextGap
                                         : Tokens.spotlightTextInset
@@ -119,7 +121,17 @@ Item {
             anchors.centerIn: parent
             visible: pill.trailing === "ellipsis"
             name: "ellipsis"; pointSize: Tokens.spotlightEllipsisWidth * 24 / 17.5 / 1.25
-            color: Qt.rgba(1, 1, 1, Tokens.spotlightEllipsisAlpha)
+            color: Qt.rgba(1, 1, 1, more.pressed || pill.moreOpen ? Tokens.spotlightGlyphAlpha : Tokens.spotlightEllipsisAlpha)
+            MouseArea {
+                id: more
+                anchors { fill: parent; margins: -12 }
+                enabled: parent.visible
+                Accessible.role: Accessible.ButtonMenu
+                Accessible.name: "More"
+                Accessible.onPressAction: open()
+                function open() { const p = pill.mapToItem(null, trail.x, trail.y + trail.height); pill.moreClicked(p.x, p.y + Tokens.menuPadding) }
+                onPressed: open()
+            }
         }
     }
     }

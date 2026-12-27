@@ -17,6 +17,7 @@ Nothing outside this script may hard-code a token value. Stdlib only.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import math
 import sys
@@ -592,6 +593,34 @@ def gtk_defs(colors: dict, mode: str, accent) -> dict[str, tuple]:
     }
 
 
+def gtk_traffic_lights(t: dict, colors: dict, mode: str, button: str, group: str) -> list[str]:
+    """Close, minimize and zoom of a GTK header bar as Shelf's traffic lights. `button`: selector of one, {} = its class; `group`:
+    what all three lie in ("" = it can't be asked: GTK 3 shows the glyph on the light under the pointer only). The glyphs are
+    drawn by the stylesheet, so no icon theme and no file is needed, also in a sandbox."""
+    m, glyph = t["metrics"]["trafficLight"], t["metrics"]["trafficLight"]["glyph"]
+    d, gap = m["diameter"], (m["spacing"] - m["diameter"]) / 2
+    a, b, c = (round(100 * x) for x in m["gradientDark" if mode == "dark" else "gradientLight"])
+    mid = d / 2
+    x, z, leg = glyph["crossHalf"], glyph["zoomCorner"], glyph["zoomLeg"]
+    path = {"close": f"<path d='M{mid - x} {mid - x}L{mid + x} {mid + x}M{mid + x} {mid - x}L{mid - x} {mid + x}' stroke='INK' stroke-width='{glyph['crossStroke']}' stroke-linecap='round'/>",
+            "minimize": f"<path d='M{mid - glyph['minusHalf']} {mid}H{mid + glyph['minusHalf']}' stroke='INK' stroke-width='{glyph['minusStroke']}' stroke-linecap='round'/>",
+            "zoom": f"<path d='M{mid - z} {mid - z}h{leg}l-{leg} {leg}zM{mid + z} {mid + z}h-{leg}l{leg} -{leg}z' fill='INK'/>"}
+    body = lambda part: "linear-gradient(to bottom, " + ", ".join(
+        f"{css_rgba(colors[f'trafficGlass.{part}.{p}'][mode])} {at}%" for p, at in (("top", a), ("mid", b), ("bottom", c))) + ")"
+    every = ", ".join(button.format(k) for k in ("close", "minimize", "maximize"))
+    each = lambda state, inner="": ", ".join(button.format(k) + state + inner for k in ("close", "minimize", "maximize"))
+    out = [f"{every} {{ min-width: {d}px; min-height: {d}px; padding: 0; margin: 0 {gap}px; border: none; border-radius: {d}px; box-shadow: none; outline: none; "
+           "background-color: transparent; background-position: center; background-repeat: no-repeat; }",
+           f"{each('', ' image')} {{ opacity: 0; min-width: 0; min-height: 0; padding: 0; margin: 0; background: none; box-shadow: none; -gtk-icon-transform: scale(0.5); }}"]
+    for css, part in (("close", "close"), ("minimize", "minimize"), ("maximize", "zoom")):
+        one = button.format(css)
+        svg = f"<svg xmlns='http://www.w3.org/2000/svg' width='{d}' height='{d}'>{path[part].replace('INK', '#%02x%02x%02x' % tuple(int(v) for v in colors[f'trafficGlass.{part}.glyph'][mode][:3]))}</svg>"
+        mark = f'url("data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}")'
+        out += [f"{one} {{ background-image: {body(part)}; }}", f"{one}:backdrop {{ background-image: {body('inactive')}; }}",
+                f"{one}:hover, {one}:active{f', {group}:hover {one}' if group else ''} {{ background-image: {mark}, {body(part)}; }}"]
+    return out
+
+
 def gen_gtk3(t: dict, colors: dict, mode: str) -> str:
     """A complete GTK 3 theme: GTK's own Adwaita with Shelf's colours, radii and accent on top. (A theme that only
     defines colours leaves GTK 3 apps with no buttons at all.)"""
@@ -619,7 +648,7 @@ def gen_gtk3(t: dict, colors: dict, mode: str) -> str:
         f"button {{ background-image: none; background-color: {control}; border: 1px solid {sep}; border-radius: {r}px; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; color: {fg}; }}",
         f"button:hover {{ background-color: {hover}; }}", f"button:active, button:checked {{ background-color: {down}; }}",
         f"button:disabled {{ color: {css_rgba(d['fg_tertiary'])}; }}",
-        "button.flat:not(:hover):not(:active):not(:checked), headerbar button:not(:hover):not(:active):not(:checked):not(.suggested-action):not(.destructive-action) { background-color: transparent; border-color: transparent; }",
+        "button.flat:not(:hover):not(:active):not(:checked), headerbar button:not(:hover):not(:active):not(:checked):not(.titlebutton):not(.suggested-action):not(.destructive-action) { background-color: transparent; border-color: transparent; }",
         f"button.suggested-action, button.suggested-action:hover, button.suggested-action:active {{ background-color: {accent}; border-color: transparent; color: #ffffff; }}",
         f"entry, spinbutton {{ background-image: none; background-color: {field}; border: 1px solid {sep}; border-radius: {r}px; box-shadow: none; color: {fg}; }}",
         f"entry:focus, spinbutton:focus {{ border-color: {accent}; box-shadow: inset 0 0 0 1px {accent}; }}",
@@ -632,7 +661,8 @@ def gen_gtk3(t: dict, colors: dict, mode: str) -> str:
         f"menu, .menu, .context-menu, popover.background {{ background-color: {bg}; border: 1px solid {sep}; color: {fg}; }}",
         f"menu menuitem, .menu menuitem {{ border-radius: {r}px; }}",
         f"separator {{ background-color: {sep}; }}", "scrollbar, scrollbar trough { background-color: transparent; border-color: transparent; }",
-        f"decoration {{ border-radius: {t['shape']['windowRadius']}px; }}"]) + "\n"
+        f"decoration {{ border-radius: {t['shape']['windowRadius']}px; }}",
+        *gtk_traffic_lights(t, colors, mode, "button.titlebutton.{}", "")]) + "\n"
 
 
 def gen_gtk4(t: dict, colors: dict, mode: str) -> str:
@@ -644,7 +674,9 @@ def gen_gtk4(t: dict, colors: dict, mode: str) -> str:
            f"@define-color accent_color {css_rgba(d['accent'])};"]
     for part in ("window", "view", "headerbar", "sidebar", "secondary_sidebar", "dialog", "popover"):
         out += [f"@define-color {part}_bg_color {bg};", f"@define-color {part}_fg_color {fg};"]
-    return "\n".join(out + [f"@define-color borders {css_rgba(d['sep'])};"]) + "\n"
+    # plain GTK 4 and libadwaita both build them from windowcontrols; not every GTK 4 app shows a "minimize" (its own choice)
+    lights = gtk_traffic_lights(t, colors, mode, "windowcontrols > button.{}", "windowcontrols")
+    return "\n".join(out + [f"@define-color borders {css_rgba(d['sep'])};"] + lights) + "\n"
 
 
 def kvantum_palette(t: dict, colors: dict, mode: str) -> dict:

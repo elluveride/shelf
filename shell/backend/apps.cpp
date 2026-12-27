@@ -38,6 +38,8 @@ static const QList<AppEntry> kShelfApps = {
     {QStringLiteral("org.shelf.jarvis"), QStringLiteral("Jarvis"), {}, QStringLiteral("Assistant"), QStringLiteral("jarvis"), QStringLiteral("shelf-jarvis"), {QStringLiteral("Utility")}, {QStringLiteral("siri"), QStringLiteral("assistant")}, false},
 };
 
+static constexpr int kInstallerNames = 8;   // nobody types that many of Shelf's dependencies into one command
+
 AppsModel::AppsModel(QObject *parent)
     : QAbstractListModel(parent)
 {
@@ -59,6 +61,105 @@ AppsModel::AppsModel(QObject *parent)
     reload();
     if (qobject_cast<QGuiApplication *>(QCoreApplication::instance()))
         qApp->installEventFilter(this);
+}
+
+AppsModel::~AppsModel()
+{
+    if (m_reader)
+        m_reader->wait();
+}
+
+void AppsModel::readHelpers()
+{
+    if (m_reader)
+        m_reader->wait();
+    m_helpers = std::make_shared<QSet<QString>>();
+    m_reader.reset(QThread::create([found = m_helpers] { *found = cameWithShelf(); }));
+    m_reader->start(QThread::LowPriority);
+}
+
+bool AppsModel::isHelper(const AppEntry &e) const
+{
+    if (m_reader)
+        m_reader->wait();
+    return e.system && m_helpers && m_helpers->contains(e.id);
+}
+
+QSet<QString> AppsModel::cameWithShelf(const QString &log, const QString &db)
+{
+    static const auto shelfs = [](QStringView name) { return name.startsWith(u"shelf-") || name == u"shelfkit"; };
+    static const auto base = [](const QString &file) { return file.section(u'-', 0, -3); };   // name-version-release
+    // what Shelf's packages depend on, optional ones included
+    QHash<QString, QString> folder;   // package -> its folder in the database
+    QSet<QString> needs;
+    for (const QString &d : QDir(db).entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        const QString name = base(d);
+        folder.insert(name, d);
+        QFile desc(db + u'/' + d + u"/desc");
+        if (!shelfs(name) || !desc.open(QIODevice::ReadOnly))
+            continue;
+        bool in = false;
+        for (const QByteArray &line : desc.readAll().split('\n')) {
+            if (line.startsWith('%'))
+                in = line == "%DEPENDS%" || line == "%OPTDEPENDS%";
+            else if (in && !line.isEmpty())
+                needs.insert(QString::fromUtf8(line).section(QRegularExpression(QStringLiteral("[<>=:]")), 0, 0));
+        }
+    }
+    QFile f(log);
+    if (needs.isEmpty() || !f.open(QIODevice::ReadOnly))
+        return {};
+    QSet<QString> along, asked;
+    bool installer = false;
+    while (!f.atEnd()) {
+        const QByteArray raw = f.readLine();
+        if (const qsizetype at = raw.indexOf("[PACMAN] Running '"); at > 0) {
+            const QStringList words = QString::fromUtf8(raw.mid(at + 18)).remove(u'\'').split(u' ', Qt::SkipEmptyParts);
+            QStringList names;
+            bool installs = false, own = false;
+            for (const QString &word : words.mid(1)) {
+                const QString w = word.trimmed();
+                if (w.startsWith(u"-S") || w.startsWith(u"-U") || w == u"--sync" || w == u"--upgrade" || w == u"--asexplicit")
+                    installs = true;
+                if (w == u"--asdeps")
+                    names.clear(), own = true;   // some other package's, says whoever ran it
+                if (w.startsWith(u'-'))
+                    continue;
+                QString n = w.section(u'/', -1);
+                if (n.contains(u".pkg.tar"))
+                    n = base(n.section(QStringLiteral(".pkg.tar"), 0, 0).section(u'-', 0, -2));   // without the architecture
+                names << n;
+            }
+            const auto count = std::count_if(names.cbegin(), names.cend(), [&needs](const QString &n) { return needs.contains(n); });
+            installer = installs && !own && (count >= kInstallerNames || std::any_of(names.cbegin(), names.cend(), [](const QString &n) { return shelfs(n); }));
+            if (installs && !installer && !own)
+                asked.unite(QSet<QString>(names.cbegin(), names.cend()));
+        } else if (raw.contains("[ALPM] transaction completed")) {
+            installer = false;   // what comes next without a command of its own isn't pacman's (PackageKit)
+        } else if (const qsizetype i = raw.indexOf("[ALPM] installed "); i > 0) {
+            const QString name = QString::fromUtf8(raw.mid(i + 17)).section(u' ', 0, 0);
+            if (installer)
+                along.insert(name);
+            else
+                along.remove(name);
+        } else if (const qsizetype r = raw.indexOf("[ALPM] removed "); r > 0) {
+            asked.remove(QString::fromUtf8(raw.mid(r + 15)).section(u' ', 0, 0));
+        }
+    }
+    QSet<QString> ids;
+    for (const QString &name : std::as_const(along)) {
+        if (asked.contains(name) || shelfs(name) || !folder.contains(name))
+            continue;
+        QFile files(db + u'/' + folder.value(name) + u"/files");
+        if (!files.open(QIODevice::ReadOnly))
+            continue;
+        while (!files.atEnd()) {
+            const QByteArray line = files.readLine().trimmed();
+            if (line.startsWith("usr/share/applications/") && line.endsWith(".desktop"))
+                ids.insert(QString::fromUtf8(line.mid(23, line.size() - 31)).replace(u'/', u'-'));
+        }
+    }
+    return ids;
 }
 
 bool AppsModel::eventFilter(QObject *watched, QEvent *event)
@@ -165,6 +266,7 @@ QStringList AppsModel::execArgs(const QString &exec)
 
 void AppsModel::reload()
 {
+    readHelpers();
     beginResetModel();
     m_apps = kShelfApps;
     m_hiddenApps.clear();
@@ -182,8 +284,10 @@ void AppsModel::reload()
             if (seen.contains(id))
                 continue;
             seen.insert(id);
-            if (auto e = parseDesktopFile(path, id))
+            if (auto e = parseDesktopFile(path, id)) {
+                e->system = dir == u"/usr/share/applications";   // his own entry for the same program shows
                 m_apps << *e;
+            }
             else if (auto h = parseDesktopFile(path, id, true))
                 m_hiddenApps << *h;
         }
@@ -254,7 +358,7 @@ QVariantList AppsModel::search(const QString &query, int limit, const QStringLis
     const QString q = query.trimmed().toLower();
     QList<QPair<int, const AppEntry *>> hits;
     for (const AppEntry &e : m_apps)
-        if (int s = score(e, q); s > 0)
+        if (int s = score(e, q); s > 0 && !isHelper(e))
             hits.append({s + usageBoost(recent.indexOf(e.id)), &e});
     std::stable_sort(hits.begin(), hits.end(), [](auto &a, auto &b) { return a.first > b.first; });
     QVariantList out;
@@ -308,7 +412,7 @@ QVariantList AppsModel::all() const
     QVariantList out;
     for (const AppEntry &e : m_apps) {
         const QStringList args = execArgs(e.exec);
-        if (args.isEmpty() || !hasExecutable(args.first()))
+        if (args.isEmpty() || !hasExecutable(args.first()) || isHelper(e))
             continue;
         out << QVariantMap{{QStringLiteral("appId"), e.id}, {QStringLiteral("name"), e.name}, {QStringLiteral("icon"), e.icon},
                            {QStringLiteral("category"), categoryFor(e.categories)}};

@@ -9,6 +9,8 @@
 What enable changes, all in the home folder:
   gtk-4.0/gtk.css          a marked block at the end
   gtk-3.0/settings.ini     gtk-theme-name, and GNOME's gtk-theme setting (what GTK reads on Wayland)
+                           gtk-decoration-layout and GNOME's button-layout: close, minimize and zoom on the left, unless
+                           one of the two was already set to something else
   Kvantum/kvantum.kvconfig theme, and kdeglobals widgetStyle (only with Kvantum installed)
   flatpak/overrides/global read access to the folders above (only with Flatpak installed)
   and copies of the themes, because Flatpak apps can't see /usr/share.
@@ -35,6 +37,8 @@ GTK = {"light": "Shelf", "dark": "Shelf-Dark"}
 KVANTUM = {"light": "Shelf", "dark": "ShelfDark"}
 ACCESS = ["xdg-config/gtk-3.0:ro", "xdg-config/gtk-4.0:ro", "xdg-config/Kvantum:ro", "xdg-data/themes:ro"]
 GSETTING = ("org.gnome.desktop.interface", "gtk-theme")
+BUTTONS = ("org.gnome.desktop.wm.preferences", "button-layout")
+LAYOUT, GNOME_LAYOUT = "close,minimize,maximize:", "appmenu:close"
 
 
 def mode_now():
@@ -224,14 +228,44 @@ def put_gtk4(mode):
     write(path, old + ("\n" if old and not old.endswith("\n\n") else "") + gtk4_block(mode))
 
 
+def put_buttons(j):
+    """Header bars get their buttons on the left. A layout somebody chose stays: any gtk-decoration-layout in settings.ini, and any
+    button-layout that isn't GNOME's default."""
+    path = CONFIG / "gtk-3.0/settings.ini"
+    text = read(path)
+    now = gsettings("get", *BUTTONS)
+    if get_key(text, "Settings", "gtk-decoration-layout") is not None or now not in (None, GNOME_LAYOUT, LAYOUT):
+        return
+    j.backup(path)
+    j.add(kind="key", path=str(path), group="Settings", key="gtk-decoration-layout", before=None, line=None, ours=[LAYOUT], existed=text is not None)
+    write(path, set_key(text, "Settings", "gtk-decoration-layout", LAYOUT))
+    if now == GNOME_LAYOUT:
+        j.add(kind="gsetting", setting=list(BUTTONS), before=now, ours=[LAYOUT])
+        gsettings("set", *BUTTONS, LAYOUT)
+
+
+def same_tree(a, b):
+    files = lambda d: {p.relative_to(d): p.read_bytes() for p in d.rglob("*") if p.is_file() and p.name != MARK}
+    return files(a) == files(b)
+
+
+def theme_folders():
+    out = [(SHARE / "themes" / n, DATA / "themes" / n) for n in GTK.values()]
+    return out + ([(SHARE / "Kvantum" / n, CONFIG / "Kvantum" / n) for n in KVANTUM.values()] if has_kvantum() else [])
+
+
+def put_folder(src, to):
+    shutil.rmtree(to, ignore_errors=True)
+    shutil.copytree(src, to)
+    (to / MARK).write_text("Made by shelf-app-theme; removed when the setting is turned off.\n")
+
+
 def enable():
     j = Journal()
     if j.on:
         return sync(mode_now())
     mode = mode_now()
-    themes = [(SHARE / "themes" / n, DATA / "themes" / n) for n in GTK.values()]
-    if has_kvantum():
-        themes += [(SHARE / "Kvantum" / n, CONFIG / "Kvantum" / n) for n in KVANTUM.values()]
+    themes = theme_folders()
     for src, to in themes:
         if not src.is_dir():
             raise SystemExit(f"{src} is missing: install shelf-themes.")
@@ -241,9 +275,7 @@ def enable():
     try:
         for src, to in themes:
             j.add(kind="dir", path=str(to))
-            shutil.rmtree(to, ignore_errors=True)
-            shutil.copytree(src, to)
-            (to / MARK).write_text("Made by shelf-app-theme; removed when the setting is turned off.\n")
+            put_folder(src, to)
         css = CONFIG / "gtk-4.0/gtk.css"
         j.backup(css)
         j.add(kind="block", path=str(css), existed=css.exists())
@@ -258,6 +290,7 @@ def enable():
         if before is not None:
             j.add(kind="gsetting", before=before, ours=sorted(GTK.values()))
             gsettings("set", *GSETTING, GTK[mode])
+        put_buttons(j)
         if has_flatpak():
             path = FLATPAK / "overrides/global"
             text = read(path)
@@ -276,6 +309,13 @@ def sync(mode):
     j = Journal()
     if not j.on:
         return
+    # turned on by an older Shelf: its copies of the themes follow, and what came since is added
+    ours = {c["path"] for c in j.data["changes"] if c["kind"] == "dir"}
+    for src, to in theme_folders():
+        if str(to) in ours and src.is_dir() and (to / MARK).exists() and not same_tree(src, to):
+            put_folder(src, to)
+    if not any(c.get("key") == "gtk-decoration-layout" for c in j.data["changes"]):
+        put_buttons(j)
     for c in j.data["changes"]:
         path = pathlib.Path(c.get("path", "/"))
         if c["kind"] == "block" and BEGIN in (read(path) or ""):
@@ -286,7 +326,7 @@ def sync(mode):
             now = get_key(text, c["group"], c["key"])
             if now in c["ours"] and now != value:   # another theme picked meanwhile stays
                 write(path, set_key(text, c["group"], c["key"], value))
-        elif c["kind"] == "gsetting" and gsettings("get", *GSETTING) in c["ours"]:
+        elif c["kind"] == "gsetting" and "setting" not in c and gsettings("get", *GSETTING) in c["ours"]:
             gsettings("set", *GSETTING, GTK[mode])
 
 
@@ -316,9 +356,10 @@ def undo(c):
             shutil.rmtree(path)
             remove_empty(path.parent)
     elif c["kind"] == "gsetting":
-        if gsettings("get", *GSETTING) not in c["ours"]:
-            return "GTK theme"
-        gsettings("set", *GSETTING, c["before"])
+        setting = c.get("setting", GSETTING)   # journals of older versions only had the theme
+        if gsettings("get", *setting) not in c["ours"]:
+            return "GTK theme" if setting == GSETTING else "GTK window buttons"
+        gsettings("set", *setting, c["before"])
     elif text is None:
         pass   # deleted meanwhile
     elif c["kind"] == "block":

@@ -51,6 +51,13 @@ Window {
         return null
     }
 
+    readonly property bool asList: ShellSettings.appsView === "list"
+    onAsListChanged: grid.contentY = 0
+    // "•••": Apple's has Grid, List and Show iPhone Apps, which Shelf has none of
+    function viewMenu(x, y) {
+        ShellState.openContextMenu([{ text: "Grid", checked: !asList, action: "apps-view:grid" }, { text: "List", checked: asList, action: "apps-view:list" }], x, y, false, true)
+    }
+
     readonly property real blockTop: Math.round(height * Tokens.appsTopFraction)
 
     Component.onCompleted: {
@@ -125,6 +132,7 @@ Window {
             placeholderColor: Qt.rgba(1, 1, 1, Tokens.appsPlaceholderAlpha)
             token: av.openCategory
             trailing: "ellipsis"
+            onMoreClicked: (x, y) => av.viewMenu(x, y)
             onKeyPressed: (e) => {
                 if (e.key === Qt.Key_Escape) {
                     if (pill.text) pill.text = ""
@@ -160,7 +168,9 @@ Window {
                 layer.mipmap: true
                 layer.effect: SoftBlur { radius: motion.soft * Tokens.centerPanelBlurRadius }
                 contentWidth: width
-                contentHeight: av.filtered ? Tokens.appsCategoryIconTop + Math.ceil(av.filtered.length / Tokens.appsColumns) * Tokens.appsRowPitch
+                readonly property real listTop: av.filtered ? Tokens.appsListFilteredTop : Tokens.appsListTop
+                contentHeight: av.asList ? listTop + Tokens.appsListFilteredTop + (av.filtered || av.apps).length * Tokens.appsListRowHeight
+                             : av.filtered ? Tokens.appsCategoryIconTop + Math.ceil(av.filtered.length / Tokens.appsColumns) * Tokens.appsRowPitch
                                            : Tokens.appsSecondIconTop + Math.ceil(av.apps.length / Tokens.appsColumns) * Tokens.appsRowPitch
                 boundsBehavior: Flickable.StopAtBounds
                 readonly property real artInset: (Tokens.appsIcon - Tokens.appsIconArt) / 2
@@ -201,7 +211,7 @@ Window {
                     }
                 }
                 Repeater {
-                    model: av.filtered ? [] : av.recents
+                    model: av.filtered || av.asList ? [] : av.recents
                     AppCell {
                         required property var modelData
                         required property int index
@@ -212,14 +222,28 @@ Window {
                         onMenuRequested: (mx, my) => av.appMenu(modelData, mx, my)
                     }
                 }
+                Repeater {
+                    model: av.asList ? av.filtered || av.apps : []
+                    AppRow {
+                        required property var modelData
+                        required property int index
+                        app: modelData
+                        showCategory: av.openCategory === ""
+                        x: Tokens.appsListInset
+                        y: grid.listTop + index * height
+                        width: panel.width - 2 * Tokens.appsListInset
+                        onActivated: av.launch(modelData.appId)
+                        onMenuRequested: (mx, my) => av.appMenu(modelData, mx, my)
+                    }
+                }
                 Rectangle {
-                    visible: !av.filtered
+                    visible: !av.filtered && !av.asList
                     x: Tokens.appsDividerInset; y: Tokens.appsDividerY
                     width: panel.width - 2 * Tokens.appsDividerInset; height: 1
                     color: Qt.rgba(1, 1, 1, Tokens.appsDividerAlpha)
                 }
                 Repeater {
-                    model: av.filtered || av.apps
+                    model: av.asList ? [] : av.filtered || av.apps
                     AppCell {
                         required property var modelData
                         required property int index

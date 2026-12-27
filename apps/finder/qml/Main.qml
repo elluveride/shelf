@@ -275,7 +275,9 @@ QtObject {
 
     Component.onCompleted: {
         MenuExport.menu = buildMenu()
-        if (initialInfo.length)
+        if (initialHelp)
+            help()
+        else if (initialInfo.length)
             for (const u of initialInfo) getInfo(u)
         else if (initialSelect)
             showItem(initialLocation)

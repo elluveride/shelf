@@ -113,7 +113,8 @@ var generic = {
         { separator: true },
         { text: "Find", shortcut: "⌘F", action: "key:ctrl+f" },
         { separator: true },
-        { text: "Write with Jarvis…", shortcut: "⌥⌘J", action: "jarvis:write", icon: "sparkles" }
+        { text: "Write with Jarvis…", shortcut: "⌥⌘J", action: "jarvis:write", icon: "sparkles" },
+        { text: "Emoji & Symbols", shortcut: "⌃⌘Space", action: "emoji" }
     ],
     "View": [
         { text: "Show Sidebar", shortcut: "⌃⌘S", disabled: true },
@@ -244,6 +245,7 @@ const textEdit = [
     { text: "Paste", shortcut: "⌘V", action: "key:ctrl+v" },
     { text: "Select All", shortcut: "⌘A", action: "key:ctrl+a" }
 ]
+const editEnd = [{ separator: true }, { text: "Emoji & Symbols", shortcut: "⌃⌘Space", action: "emoji" }]
 const find = { text: "Find", shortcut: "⌘F", action: "key:ctrl+f" }
 var own = {
     "Finder": {
@@ -251,7 +253,10 @@ var own = {
         // what the desktop's icons answer to
         "Edit": [{ text: "Undo", shortcut: "⌘Z", action: "key:ctrl+z" }, { separator: true }, { text: "Copy", shortcut: "⌘C", action: "key:ctrl+c" },
                  { text: "Paste", shortcut: "⌘V", action: "key:ctrl+v" }, { text: "Select All", shortcut: "⌘A", action: "key:ctrl+a" }],
-        "Go": generic["Go"].filter((i) => i.separator || !i.disabled).filter((i, n, all) => !i.separator || (n + 1 < all.length && !all[n + 1].separator))
+        "View": [],     // finderView() and finderWindows(): they depend on the desktop and on Finder's windows
+        "Go": generic["Go"].filter((i) => i.separator || !i.disabled).filter((i, n, all) => !i.separator || (n + 1 < all.length && !all[n + 1].separator)),
+        "Window": [],
+        "Help": [{ text: "Finder Help", shortcut: "⌘?", action: "finder-help" }]
     },
     "Calculator": {
         "File": [closeWindow],
@@ -263,28 +268,41 @@ var own = {
     },
     "Activity Monitor": {
         "File": [closeWindow],
-        "Edit": textEdit.concat([{ separator: true }, find]),
+        "Edit": textEdit.concat([{ separator: true }, find], editEnd),
         "View": [{ text: "Inspect Process", shortcut: "⌘I", action: "key:ctrl+i" }, { text: "Quit Process…", shortcut: "⌥⌘Q", action: "key:ctrl+alt+q" }],
         "Window": windowMenu.concat([{ separator: true }, { text: "GPU History", shortcut: "⌘4", action: "key:ctrl+4" }])
     },
     "App Store": {
         "File": [closeWindow],
-        "Edit": textEdit.concat([{ separator: true }, find]),
+        "Edit": textEdit.concat([{ separator: true }, find], editEnd),
         "Store": [{ text: "Reload Page", shortcut: "⌘R", action: "key:ctrl+r" }, { separator: true }, { text: "Back", shortcut: "⌘[", action: "key:alt+left" }],
         "Window": windowMenu
     },
     "System Settings": {
         "File": [closeWindow],
-        "Edit": textEdit,
+        "Edit": textEdit.concat(editEnd),
         "View": [{ text: "Back", shortcut: "⌘[", action: "key:alt+left" }, { text: "Forward", shortcut: "⌘]", action: "key:alt+right" },
                  { separator: true }, { text: "Search", shortcut: "⌘F", action: "key:ctrl+f" }],
         "Window": windowMenu
     },
     "Jarvis": {
         "File": [{ text: "New Conversation", shortcut: "⌘N", action: "key:ctrl+n" }, { separator: true }, closeWindow],
-        "Edit": textEdit.concat([{ separator: true }, find]),
+        "Edit": textEdit.concat([{ separator: true }, find], editEnd),
         "Window": windowMenu
     }
+}
+// Finder's View and Window while the desktop is in front. desk = { sortBy: how the desktop's icons lie ("" = none are shown),
+// sorts: [[key, name]] (Widgets.js), windows: WindowTracker.windowsOf(Finder) }. Minimize and Zoom have no window: greyed, as on macOS.
+function finderView(desk) {
+    const by = (desk && desk.sortBy) || ""
+    return [{ text: "Sort By", submenu: true, disabled: !by, children: ((desk && desk.sorts) || []).map((s) => ({ text: s[1], checked: by === s[0], action: "desk:sort:" + s[0] })) },
+            { text: "Clean Up", action: "desk:cleanup", disabled: by !== "none" }]
+}
+function finderWindows(desk) {
+    const open = ((desk && desk.windows) || []).filter((w) => !w.closed)
+    return [Object.assign({ disabled: true }, windowMenu[0]), Object.assign({ disabled: true }, windowMenu[1]), { separator: true },
+            { text: "Bring All to Front", action: "activate-app:org.shelf.finder", disabled: !open.length }]
+        .concat(open.length ? [{ separator: true }] : [], open.map((w) => ({ text: w.title || "Finder", action: "activate-window:" + w.uuid })))
 }
 // without a Settings window of their own (Terminal and TextEdit have one)
 const shelfApps = Object.keys(own).concat(["Preview", "Archive Utility", "Screenshot", "Quick Look", "Setup Assistant"])
@@ -366,6 +384,10 @@ var jarvisEditItems = [
     { separator: true },
     { text: "Write with Jarvis…", shortcut: "⌥⌘J", action: "jarvis:write", icon: "sparkles" }
 ]
+// macOS puts Emoji & Symbols into every app's Edit menu; Shelf's own have it already
+function withEditItems(items) {
+    return items.concat(jarvisEditItems, items.some((i) => /^Emoji\s+Symbols$/.test(plain(i.text))) ? [] : [editEnd[1]])
+}
 
 // The menu bar's user item. SDDM can't be told whom to ask for, so another person's name leads to the same login window.
 function usersMenu(users) {
@@ -374,9 +396,13 @@ function usersMenu(users) {
                  { separator: true }, { text: "Users & Groups Settings\u2026", action: "users-settings" }])
 }
 
-function items(menu, app, user, recent, kind, music, switching, link, mini) {
+function items(menu, app, user, recent, kind, music, switching, link, mini, desk) {
     if (menu === "apple") return appleMenu(user, recent, switching)
     if (kind === "music") return menu === "app" ? musicAppMenu() : musicMenus(music, link, mini)[menu] || []
     if (menu === "app") return appMenu(app)
+    if (app === "Finder" && !kinds[kind]) {
+        if (menu === "View") return finderView(desk)
+        if (menu === "Window") return finderWindows(desk)
+    }
     return (kinds[kind] || own[app] || generic)[menu] || []
 }

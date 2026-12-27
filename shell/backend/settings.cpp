@@ -261,6 +261,16 @@ void ShellSettings::setScrollBars(const QString &when)
     put(QStringLiteral("Scroll/bars"), when == u"scrolling" || when == u"always" ? when : QStringLiteral("auto"));
 }
 
+QString ShellSettings::appsView() const
+{
+    return m_s.value(QStringLiteral("Apps/view")).toString() == u"list" ? QStringLiteral("list") : QStringLiteral("grid");
+}
+
+void ShellSettings::setAppsView(const QString &view)
+{
+    put(QStringLiteral("Apps/view"), view == u"list" ? view : QStringLiteral("grid"));
+}
+
 QString ShellSettings::scrollClick() const
 {
     return m_s.value(QStringLiteral("Scroll/click")).toString() == u"spot" ? QStringLiteral("spot") : QStringLiteral("page");

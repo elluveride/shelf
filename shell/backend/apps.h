@@ -4,7 +4,10 @@
 #include <QProcessEnvironment>
 #include <QWindow>
 #include <QQmlEngine>
+#include <QSet>
 #include <QStringList>
+#include <QThread>
+#include <memory>
 #include <optional>
 
 struct AppEntry {
@@ -17,6 +20,7 @@ struct AppEntry {
     QStringList categories;
     QStringList keywords;
     bool terminal = false;
+    bool system = false; // from /usr/share/applications
     QString wmClass;     // StartupWMClass
 };
 
@@ -32,6 +36,7 @@ class AppsModel : public QAbstractListModel
 public:
     enum Role { IdRole = Qt::UserRole + 1, NameRole, IconRole, CommentRole, CategoriesRole };
     explicit AppsModel(QObject *parent = nullptr);
+    ~AppsModel() override;
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -85,6 +90,13 @@ public:
     // argv that runs a program in its own systemd scope, app-shelf-<program>-<unique>.scope
     static QStringList scopedCommand(const QString &program, const QStringList &args, const QString &unique);
 
+    // Desktop ids of the programs that are only installed because Shelf's packages need them or its installer brought them
+    // along (Konsole, Kvantum Manager, Qt's tools). pacman's own "explicitly installed" can't tell: install.sh names them, too.
+    // So its log is asked who installed a package: a command that installed Shelf's packages, or that named many of the
+    // packages Shelf's depend on, was Shelf's installer. One that ever named it in another command wants it: then it shows,
+    // and so does everything when there is no log. `pacman -S konsole` brings Konsole back.
+    static QSet<QString> cameWithShelf(const QString &log = QStringLiteral("/var/log/pacman.log"), const QString &db = QStringLiteral("/var/lib/pacman/local"));
+
     // Parsing helpers, public for unit tests.
     static std::optional<AppEntry> parseDesktopFile(const QString &path, const QString &id, bool hidden = false);   // hidden: only NoDisplay=true entries
     static QStringList execArgs(const QString &exec);  // field codes stripped, quoting honoured
@@ -102,6 +114,10 @@ protected:
 private:
     bool launchEntry(const AppEntry &e, QStringList args);
     void start(const QString &program, const QStringList &args, const QString &token);
+    void readHelpers();
+    bool isHelper(const AppEntry &e) const;   // not in the Apps view, Spotlight and Finder's Applications
+    std::unique_ptr<QThread> m_reader;   // cameWithShelf() takes some 10 ms: begun with the list, waited for by the first who needs it
+    std::shared_ptr<QSet<QString>> m_helpers;
     QList<AppEntry> m_apps, m_hiddenApps;   // hidden: NoDisplay=true, only for windowApp()
     QPointer<QWindow> m_inputWindow;   // the shell window that got the last press / key (token surface + serial)
 };

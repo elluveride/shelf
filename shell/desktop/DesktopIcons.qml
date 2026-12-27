@@ -22,6 +22,8 @@ Item {
     FolderStack { id: files; stackId: "desktop"; path: "desktop" }
     readonly property alias sortBy: files.sortBy
     function setSort(s) { files.sortBy = s }
+    onSortByChanged: DesktopFiles.sortBy = sortBy   // Finder's View menu in the menu bar
+    Component.onDestruction: DesktopFiles.sortBy = ""
 
     // ---- layout
     readonly property rect area: Qt.rect(Tokens.desktopIconsMargin, Tokens.menuBarHeight + Tokens.desktopIconsTop,

@@ -26,11 +26,13 @@ class AppTheme(unittest.TestCase):
         (styles / "libkvantum.so").touch()
         (bin_ / "flatpak").write_text("#!/bin/sh\nexit 1\n")
         # gsettings kept in a file: the real one would reach the session's dconf
-        (bin_ / "gsettings").write_text(f'#!/bin/sh\ncase $1 in get) echo "\'$(cat {t}/gtk-theme)\'";; set) echo "$4" > {t}/gtk-theme;; esac\n')
+        (bin_ / "gsettings").write_text(f'#!/bin/sh\ncase $1 in get) echo "\'$(cat {t}/$3)\'";; set) echo "$4" > {t}/$3;; esac\n')
         for f in ("flatpak", "gsettings"):
             (bin_ / f).chmod(0o755)
         self.gtk_theme = t / "gtk-theme"
         self.gtk_theme.write_text("Adwaita\n")
+        self.buttons = t / "button-layout"
+        self.buttons.write_text("appmenu:close\n")
         self.env = {"HOME": str(self.home), "PATH": f"{bin_}:/usr/bin:/bin", "SHELF_THEME_SHARE": str(share), "SHELF_QT_STYLES": str(styles)}
         self.config, self.data = self.home / ".config", self.home / ".local/share"
         self.put(".config/shelf/shell.conf", "[Appearance]\nmode=dark\n")
@@ -58,6 +60,54 @@ class AppTheme(unittest.TestCase):
         self.run_("sync", "light")
         self.run_("disable")
         self.assertEqual(self.tree(), before)
+
+    def test_header_bar_buttons_on_the_left(self):
+        ini = self.config / "gtk-3.0/settings.ini"
+        self.run_("enable")
+        self.assertIn("gtk-decoration-layout=close,minimize,maximize:\n", ini.read_text())
+        self.assertEqual(self.buttons.read_text().strip(), "close,minimize,maximize:")
+        for css, light in ((self.data / "themes/Shelf-Dark/gtk-3.0/gtk.css", "button.titlebutton.close"), (self.config / "gtk-4.0/gtk.css", "windowcontrols > button.close")):
+            self.assertIn(light + " { background-image: linear-gradient", css.read_text())
+        self.run_("disable")
+        self.assertFalse(ini.exists())
+        self.assertEqual(self.buttons.read_text().strip(), "appmenu:close")
+
+    def test_a_chosen_layout_stays(self):
+        self.buttons.write_text("icon:minimize,close\n")
+        self.run_("enable")
+        self.run_("sync", "light")
+        self.assertEqual(self.buttons.read_text().strip(), "icon:minimize,close")
+        self.assertNotIn("decoration-layout", (self.config / "gtk-3.0/settings.ini").read_text())
+        self.run_("disable")
+        self.buttons.write_text("appmenu:close\n")
+        self.put(".config/gtk-3.0/settings.ini", "[Settings]\ngtk-decoration-layout=menu:close\n")
+        self.run_("enable")
+        self.assertIn("gtk-decoration-layout=menu:close\n", (self.config / "gtk-3.0/settings.ini").read_text())
+        self.assertEqual(self.buttons.read_text().strip(), "appmenu:close")
+        self.run_("disable")
+        # changed while it is on: stays, too
+        (self.config / "gtk-3.0/settings.ini").unlink()
+        self.run_("enable")
+        self.buttons.write_text("close:\n")
+        self.assertIn("GTK window buttons", self.run_("disable"))
+        self.assertEqual(self.buttons.read_text().strip(), "close:")
+
+    def test_turned_on_by_an_older_shelf(self):
+        self.run_("enable")
+        state = self.data / "shelf/app-theme.json"
+        old = json.loads(state.read_text())
+        old["changes"] = [c for c in old["changes"] if c.get("key") != "gtk-decoration-layout" and "setting" not in c]
+        state.write_text(json.dumps(old))
+        self.buttons.write_text("appmenu:close\n")
+        ini, css = self.config / "gtk-3.0/settings.ini", self.data / "themes/Shelf-Dark/gtk-3.0/gtk.css"
+        ini.write_text("".join(x for x in ini.read_text().splitlines(True) if "decoration" not in x))
+        css.write_text("/* old */")
+        self.run_("sync", "dark")
+        self.assertIn("titlebutton", css.read_text())
+        self.assertIn("gtk-decoration-layout=close", ini.read_text())
+        self.run_("disable")
+        self.assertEqual(self.buttons.read_text().strip(), "appmenu:close")
+        self.assertFalse(css.exists() or ini.exists())
 
     def test_undo_restores_every_byte(self):
         self.put(".config/gtk-3.0/settings.ini", "[Settings]\ngtk-modules=appmenu-gtk-module\ngtk-shell-shows-menubar=1\n")

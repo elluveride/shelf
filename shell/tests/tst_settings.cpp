@@ -333,12 +333,15 @@ private Q_SLOTS:
             ShellSettings s(file, nullptr);
             QCOMPARE(s.scrollBars(), QStringLiteral("auto"));
             QCOMPARE(s.scrollClick(), QStringLiteral("page"));
+            QCOMPARE(s.appsView(), QStringLiteral("grid"));
+            s.setAppsView(QStringLiteral("list"));
             s.setScrollBars(QStringLiteral("always"));
             s.setScrollClick(QStringLiteral("spot"));
         }
         const QSettings f(file, QSettings::IniFormat);
         QCOMPARE(f.value(QStringLiteral("Scroll/bars")).toString(), QStringLiteral("always"));
         QCOMPARE(f.value(QStringLiteral("Scroll/click")).toString(), QStringLiteral("spot"));
+        QCOMPARE(f.value(QStringLiteral("Apps/view")).toString(), QStringLiteral("list"));
         ShellSettings s(file, nullptr);
         s.setScrollBars(QStringLiteral("sometimes"));
         QCOMPARE(s.scrollBars(), QStringLiteral("auto"));

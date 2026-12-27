@@ -20,6 +20,8 @@ class DesktopFiles : public QObject
     // Files dragged from Finder to the desktop or back: Qt proposes Copy for every drag that comes from another process, so
     // Shelf's own drags say in their data whether they move. `dragging` = this process has a drag of its own running, whose
     // proposed action follows the Option key.
+    // how the icons lie now, for the menu bar ("none" = where they were put, "" = no icons shown)
+    Q_PROPERTY(QString sortBy MEMBER m_sortBy NOTIFY sortByChanged)
     Q_PROPERTY(bool dragging MEMBER m_dragging NOTIFY draggingChanged)
 public:
     using Reply = std::function<void(const QString &choice, bool applyToAll)>;
@@ -61,6 +63,7 @@ Q_SIGNALS:
     void spotsChanged();
     void undoChanged();
     void draggingChanged();
+    void sortByChanged();
 
 private:
     struct Batch;
@@ -72,6 +75,7 @@ private:
     void message(const QString &title, const QString &info = {});
     void push(const UndoOp &op);
     bool m_dragging = false;
+    QString m_sortBy;
     QString m_dir, m_spotsFile;
     QVariantMap m_spots;
     QList<UndoOp> m_undo;

@@ -4,6 +4,7 @@ import QtCore
 import ShelfKit
 import ShelfShell
 import "Menus.js" as Menus
+import "../desktop/Widgets.js" as W
 
 // Open menu (IDEA.md 5.1): a full-screen overlay below the menu bar (outside clicks, keyboard) holding a stack of
 // cascading panels. "shelf-dropdown" is a tiled glass scope, so every panel gets its own rounded glass.
@@ -155,13 +156,14 @@ Window {
             const id = parseInt(m.slice(5))
             const top = AppMenu.topLevel.find((t) => t.id === id)
             const its = AppMenu.items(id)
-            // every app's Edit menu gets Write with Jarvis (the app's own items first)
-            return Menus.withAlternates(top && String(top.text).replace(/&/g, "") === "Edit" ? its.concat(Menus.jarvisEditItems) : its, WindowTracker.activeMenuKind)
+            // every app's Edit menu gets Write with Jarvis and Emoji & Symbols (the app's own items first)
+            return Menus.withAlternates(top && String(top.text).replace(/&/g, "") === "Edit" ? Menus.withEditItems(its) : its, WindowTracker.activeMenuKind)
         }
         if (m === "apple" || m === "users") UserSwitch.refresh()
         if (m === "users") return Menus.usersMenu(UserSwitch.users)
         return Menus.withAlternates(Menus.items(m, ShellState.activeApp, ShellState.userName, m === "apple" ? recentNow() : null,
-                                    WindowTracker.activeMenuKind, Media.music, UserSwitch.available, MusicLink.state, MusicLink.mini), WindowTracker.activeMenuKind)
+                                    WindowTracker.activeMenuKind, Media.music, UserSwitch.available, MusicLink.state, MusicLink.mini,
+                                    { sortBy: DesktopFiles.sortBy, sorts: W.sorts, windows: WindowTracker.windowsOf("org.shelf.finder") }), WindowTracker.activeMenuKind)
     }
     // Apple menu > Recent Items, read when the menu opens (Settings > Menu Bar sets how many of each)
     function recentNow() {
@@ -228,6 +230,9 @@ Window {
         else if (it.action.startsWith("open:"))   // Go menu locations: "~/Documents", "file:///", "remote:/", ...
             ShellState.openLocation(arg.startsWith("~") ? "file://" + StandardPaths.writableLocation(StandardPaths.HomeLocation)
                                                        .toString().replace(/^file:\/\//, "") + arg.slice(1) : arg)
+        else if (it.action === "emoji") EmojiPicker.Show()
+        else if (it.action === "finder-help") AppsModel.launch("org.shelf.finder", ["--show-help"])
+        else if (it.action.startsWith("apps-view:")) ShellSettings.appsView = arg
         else if (it.action === "jarvis:write") ShellState.WriteWithJarvis("")
         else if (it.action === "service:write") ShellState.WriteWithJarvis(it.selection)
         else if (it.action === "service:ask") { Jarvis.openCard(); ShellState.ShowSpotlight(it.selection) }   // Return sends it
