@@ -232,8 +232,8 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 
 Order (owner, 26 December): the spec first; memory only at the very end.
 
-1. Login to usable desktop (11.1): 2.9 s live on r484, 3.1 s on r545 (one login each, 25 and 26 December), the budget is 3 s. The early start
-   merged since is expected at 2.2 to 2.6 s, not measured on the real login yet: `budgets.sh <build> <out> live` shows it after the next install.
+1. Login to usable desktop (11.1): done on the first real login with the early start, 2.16 s on r583 (26 December, one login), budget 3 s.
+   Before: 2.9 s on r484, 3.1 s on r545.
 2. The last step of uninstalling from the Apps view (5.7): the owner decides how packages are removed.
 3. The KWallet prompt, the last KDE window (M4): the owner decides on installing kwallet-pam (docs/m4-no-kde-ui.md).
 4. Jarvis: wake word, if the owner wants it (docs/wake-word.md).

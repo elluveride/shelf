@@ -31,8 +31,10 @@ HungApp::HungApp(qint64 pid, const QString &appId, QObject *parent)
     if (pid <= 1)
         return;
     m_fd = int(syscall(SYS_pidfd_open, pid_t(pid), 0));
-    if (m_fd < 0)
+    if (m_fd < 0) {
+        m_gone = errno == ESRCH;
         return;
+    }
     m_mine = syscall(SYS_pidfd_send_signal, m_fd, 0, nullptr, 0) == 0;   // EPERM: another user's process
     auto *ended = new QSocketNotifier(m_fd, QSocketNotifier::Read, this);
     connect(ended, &QSocketNotifier::activated, this, [this, ended] {
@@ -49,6 +51,7 @@ HungApp::~HungApp()
 
 void HungApp::forceQuit()
 {
+    m_quitChosen = true;
     if (m_fd >= 0)
         syscall(SYS_pidfd_send_signal, m_fd, SIGKILL, nullptr, 0);
     Q_EMIT done();

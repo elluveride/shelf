@@ -28,6 +28,7 @@ qt_add_qml_module(shelfkit
         src/motion.h src/motion.cpp
         src/tilemenutrigger.h src/tilemenutrigger.cpp
         src/keyboardaccess.h src/keyboardaccess.cpp
+        src/xwaylandguard.h src/xwaylandguard.cpp
 )
 # Shelf's own SF Symbol stand-ins, compiled in (the asset pack's real symbols take precedence at runtime)
 file(GLOB SHELFKIT_SYMBOLS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} symbols/*.svg)

@@ -3,6 +3,7 @@
 #include "docklayout.h"
 #include "menukind.h"
 #include "windoworder.h"
+#include "xwaylandguard.h"
 
 #include <QScreen>
 #include <QDBusConnection>
@@ -12,7 +13,10 @@
 
 #include <QGuiApplication>
 #include <QSet>
+#include <QThreadPool>
+#include <QTimer>
 
+#include <cerrno>
 #include <csignal>
 #include <sys/types.h>
 #include <qpa/qplatformwindow_p.h>
@@ -375,11 +379,22 @@ void WindowTracker::refocusActive()
 void WindowTracker::forceQuitApp(const QString &appId)
 {
     QSet<quint32> pids;
+    QHash<QString, quint32> killed;   // window -> its process
     for (PlasmaWindow *w : std::as_const(m_windows))
-        if (w->appId == appId && w->pid > 1 && qint64(w->pid) != QCoreApplication::applicationPid())
+        if (w->appId == appId && w->pid > 1 && qint64(w->pid) != QCoreApplication::applicationPid()) {
             pids.insert(w->pid);
+            killed.insert(w->uuid, w->pid);
+        }
     for (quint32 pid : std::as_const(pids))
         ::kill(pid_t(pid), SIGKILL);
+    // A window that outlives its process is an X11 app's, and Xwayland hasn't noticed: it may be stuck
+    QTimer::singleShot(2000, this, [this, killed] {
+        for (PlasmaWindow *w : std::as_const(m_windows))
+            if (killed.contains(w->uuid) && ::kill(pid_t(killed.value(w->uuid)), 0) != 0 && errno == ESRCH) {
+                QThreadPool::globalInstance()->start([] { ShelfKit::Xwayland::endIfStuck(); });
+                return;
+            }
+    });
 }
 
 static QDBusMessage glassCall(const QString &method, const QStringList &uuids)
