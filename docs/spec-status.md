@@ -328,7 +328,7 @@ lights. With a header bar of its own it has one cross on the right.
 | Login within 3 s | done | 2.16 s on r583, one login, 26 December | |
 | Jarvis's first word | partial | see 7.2 | |
 | Nested development, overlay tool | done | kwin-shot.sh, tools/overlay, tst_overlay † | |
-| Visual regression against approved pictures | missing | glass-equiv.py compares two sets by hand | no approved set, nothing in CI. Medium |
+| Visual regression against approved pictures | partial | tools/dev/fidelity.py: pass or fail per surface against Apple's stills; glass-equiv.py compares two sets by hand | seven windows and the glass surfaces; not in CI, it needs a GPU. Medium |
 | Jarvis suite against the real model | owner | | |
 | Laptop with touchpad, battery, backlight; screens of mixed scale | owner | scale-walk.py † 100 to 150 % | hardware |
 | After sleep | owner | resume-check.py, sleep-ui.py † | sleep has never worked here: [sleep.md](sleep.md) |
@@ -340,8 +340,8 @@ lights. With a header bar of its own it has one cross on the right.
 | Blind test, 30 items | owner | | after M6; a Mac user, matched clips |
 | Geometry within 1 device pixel | partial | the SPEC-*.md measurements are in the tokens | no pass or fail per surface |
 | Text within 0.5 px, same line breaks | partial | title widths compared in SPEC-window-chrome.md 4 | the rest isn't measured. Medium |
-| Solid colours within ΔE 1.5 | missing | no colour sampler exists | small |
-| Glass: mean 4, 99th percentile 16 levels | partial | desktop-shading.py † and center-shading.py †, mean difference in levels: light menu 2.5, Dock 1.0, banner 1.6, centre panels 3.6; dark menu 2.4 | **over 4**: light Control Center 23 (up to 55, darker than Apple's over bright wallpaper, on purpose [K17]), dark Dock 6.1. Dark Control Center: 3.4 on average, 32 at the 99th percentile (recording). The tools compare chosen spots, not percentiles; no dark banner |
+| Solid colours within ΔE 1.5 | done | tools/dev/fidelity.py: 62 places in 7 windows at 2x, all pass; test_fidelity.py | only Calculator in Dark; sidebars let the wallpaper through and aren't compared; a tag's green beside a file name is paler on Apple's (93 210 122), the other six there are unknown |
+| Glass: mean 4, 99th percentile 16 levels | partial | tools/dev/fidelity.py, every pixel of the places in desktop-shading.py and center-shading.py. Mean / 99th percentile: light Dock 1.7 / 15, dark Dock 1.9 / 16 (was 5.5 / 19: too much colour), banner 1.7 / 5 | **over**: light menu 4.0 / 10, dark menu 5.5 / 14 (blue), centre panels 4.3 / 26, light Control Center 32 / 68 (darker on purpose [K17]). Dark Control Center only from a recording: 3.4 / 32. No dark banner |
 | Shadow within 1 % | done | 0.4 % | |
 | Motion within 2 % and 8 ms | partial | SPEC-desktop-motion.md 18 | over: menu bar, Notification Center closing, Control Center tile. The rest without recordings are estimates |
 | Interrupted motion like the recording | owner | turns round without a jump (motion-check.py) | no recording shows Apple's |
@@ -360,14 +360,14 @@ lights. With a header bar of its own it has one cross on the right.
 | Smart quotes, dashes, capitals, spelling | done | typing-e2e.py †, [typing.md](typing.md) | |
 | **Controls**: no hover, pressed, default button, pop-up over its item, switches, focus ring, inactive windows, tooltips | done | tools/dev/controls-e2e.py: `RESULT ok` | "Keyboard navigation" off still lets Tab reach everything (KeyboardPane.qml) |
 | **Lists**: inset selection, grey without focus, type to select, folding sections | done | same; Finder's type to select is here already (TypeSelect.qml) | |
-| Lists and sidebars in Finder: select, type to select, rename, rubber band, grey selection behind, sections that close | done | tools/dev/finder-habits.py, light and dark; CTest finder-core | Cmd+Z while a Trash job still runs undoes the command before it |
+| Lists and sidebars in Finder: select, type to select, rename, rubber band, grey selection behind, sections that close | done | tools/dev/finder-habits.py, light and dark; CTest finder-core | Cmd+Z waits for running jobs and is shared with the desktop: undo-busy.py |
 | The desktop: select, Cmd+click, type to select, rename, Cmd+Y | done | the same script | no Use Stacks |
 | **Scrolling**: overlay bars, setting, momentum, rubber band, click in the bar | done | same | |
 | **Menus**: mouse-down, drag through, safe triangle, blink, Option, typing, arrows | done | same; the blink is here already: shelfkit-menublink † | |
 | **Windows**: resize band and cursors, cascade, snapping, slow Genie | done | window-habits.py † | |
 | Double-click an edge: only that edge goes to the screen's | done | kwin/effects/glass/resizekeys.cpp; tools/dev/resize-keys.py: Wayland, X11 and windows with their own frame, smallest and largest size kept | stays below the menu bar and above the Dock |
 | Opt-resize from the centre, Shift-resize keeps the proportions | done | the same; the keys count during the drag too. A resize without them is KWin's alone: same sizes and as many steps with shelf-glass unloaded (RESIZE_BARE=1) | |
-| Proxy icon, Cmd+click on the title, rename and move from the title | done | apps/common/widgets/documenttitle.cpp, SafeSave::move (never replaces a file); tools/dev/document-title.py for TextEdit and Preview, CTest textedit-window | the icon can't be dragged; Finder's own title and third-party apps have none |
+| Proxy icon, Cmd+click on the title, rename and move from the title | done | apps/common/widgets/documenttitle.cpp, SafeSave::move (never replaces a file); tools/dev/document-title.py for TextEdit and Preview, CTest textedit-window; dragged as the file (proxy-drag.py): Finder moves or copies it and the window follows, the Trash refuses it, unsaved text is saved first, an edit nobody saves by itself dims the icon | Finder's own title and third-party apps have none |
 | Dot for unsaved changes, Cmd+D for Don't Save | done | unsaved-dot.py † | |
 | Small panels and alerts in Shelf's look, Return and Esc, Return never erases | done | apps/common/widgets/panelstyle.cpp (Select Line, Adjust Size, the inspector); tools/dev/dialogs.py, light and dark | |
 | Alerts: icon, bold title, text, stacked buttons | done | ShellAlert.qml, alert.cpp, JobAlert.qml, captures of users-e2e.sh † | two short buttons share a row, as in Apple's Empty Trash [K14] |
@@ -395,7 +395,7 @@ a finger count). Any sideways scroll would look the same. It would take raw touc
 | Zoom with Ctrl and scrolling | missing | AccessibilityZoomPane.qml has keys only; KWin's zoom can take a scroll with modifiers | small |
 | Accents | done | above | |
 | Custom highlight colour | missing | AppearancePane.qml, greyed out | small for Shelf's own apps |
-| 1x, 1.25x, 1.5x, 2x | partial | scale-walk.py † up to 1.5, settings-shots.sh at 2x | the shell itself at 2x |
+| 1x, 1.25x, 1.5x, 2x | partial | scale-walk.py † up to 1.5, settings-shots.sh at 2x; panel-fit.py: every panel and menu inside 1024 x 640 at 1x and 1.25x, 1280 x 720 and 1024 x 640 at 1.5x | the Apps view is taller than 640 pt (its panel has a fixed height); the shell itself at 2x |
 | Empty, first launch, error, offline | done | app-states.py, below | |
 | Right-to-left text, very long names | missing | no layout is mirrored, no test has either | medium; he uses neither |
 
@@ -447,7 +447,7 @@ Counted on 27 December, with the round of that night merged except what gg-desk 
 2. Konsole, Kvantum Manager and the like out of the Apps view and Spotlight (shell/backend/apps.cpp). Small.
 3. Real menus for VS Code and Slack from Flathub (shell/backend/menukind.cpp). Small.
 4. View, Window and Help while the desktop is in front (shell/menubar/Menus.js, after gg-controls). Small.
-5. Dark Dock closer to Apple's: 6 levels too dark (design/tokens.json, kwin/effects/glass). Small.
+5. Dark menu less blue (fidelity.py: 5.5 levels; needs a second dark still with a menu). Small.
 6. App Store and uninstalling for Arch packages (apps/appstore/src/packagekitbackend.cpp, shell/backend/appremover.cpp). Large; PackageKit is his decision.
 7. Settings that are greyed out: input sources, VPN, highlight colour, folder colour, Ctrl-scroll zoom. Small each, VPN medium.
 8. Jarvis: "+" and mic in its app, then rich cards, then windows, weather, reminders as tools. Medium to large.
