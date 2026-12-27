@@ -212,7 +212,7 @@ Item {
         else if ((cmd && (e.key === Qt.Key_Down || e.key === Qt.Key_End || e.key === Qt.Key_O))) icons.openSelected()
         else if (cmd && e.key === Qt.Key_I) { if (icons.selectedCount) DesktopFiles.getInfo(icons.urls()) }
         else if (cmd && (e.modifiers & Qt.ShiftModifier) && e.key === Qt.Key_N) icons.newFolder()
-        else if (cmd && e.key === Qt.Key_Z) DesktopFiles.undo()
+        else if (cmd && e.key === Qt.Key_Z) (e.modifiers & Qt.ShiftModifier) ? DesktopFiles.redo() : DesktopFiles.undo()
         else if (cmd && e.key === Qt.Key_C) DesktopFiles.copy(icons.urls())
         else if (cmd && e.key === Qt.Key_V) DesktopFiles.paste()
         else if (cmd && e.key === Qt.Key_D) DesktopFiles.bring(icons.urls(), true)

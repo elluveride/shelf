@@ -1,5 +1,6 @@
 #include "shellstate.h"
 #include "musiclink.h"
+#include "desktopfiles.h"
 #include "launch.h"
 #include "lockfeed.h"
 #include <QDBusAbstractAdaptor>
@@ -1062,6 +1063,7 @@ void ShellState::commitSession()
     m_confirm.clear();
     Q_EMIT confirmSessionChanged();
     if (a == QLatin1String("empty-trash")) {
+        DesktopFiles::create(nullptr, nullptr)->forget();   // Cmd+Z can't take this back, and must not take back something else
         // gio empties every trash the user has (home and per-volume .Trash-UID); without gio, the home trash only
         auto *p = new QProcess(this);
         // Whatever gio left in the home trash goes too: without gvfs it prints "trash:: Operation not supported" yet

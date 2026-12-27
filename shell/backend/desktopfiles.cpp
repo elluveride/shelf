@@ -1,6 +1,7 @@
 #include "desktopfiles.h"
 #include "launch.h"
 #include "alerts.h"
+#include "undolink.h"
 
 #include <QClipboard>
 #include <QDBusConnection>
@@ -19,6 +20,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QUrl>
+#include <QTimer>
 #include <QUuid>
 #include <cerrno>
 #include <cstdio>
@@ -81,6 +83,17 @@ QString trashInfoOf(const QString &path)
         ? homeTrash() + u"/info/"_s + fi.fileName() + u".trashinfo"_s : QString();
 }
 
+QString trashedFrom(const QString &path)   // where an item of the home Trash was, else ""
+{
+    const QString info = trashInfoOf(path);
+    QFile f(info);
+    if (!info.isEmpty() && f.open(QIODevice::ReadOnly))
+        for (const QByteArray &line : f.readAll().split('\n'))
+            if (line.startsWith("Path="))
+                return QUrl::fromPercentEncoding(line.mid(5));
+    return {};
+}
+
 QString originalName(const QString &path)   // trashed as "a.2.txt" because of another "a.txt": its own name again
 {
     const QString info = trashInfoOf(path);
@@ -99,7 +112,7 @@ struct DesktopFiles::Batch {
     QStringList files, done;
     QString dir, always;   // the "Apply to All" answer
     bool copy = false, ok = true;
-    UndoOp moved, copied;
+    UndoOp op;
     QList<QPair<QString, QString>> failed;   // title, reason
 };
 
@@ -118,6 +131,7 @@ DesktopFiles *DesktopFiles::create(QQmlEngine *, QJSEngine *)
 {
     static auto *instance = [] {
         auto *d = new DesktopFiles(nullptr);
+        d->setPeer(u"org.shelf.Finder"_s);
         d->setAsker([](const QVariantMap &prompt, Reply reply) { Alerts::instance()->ask(prompt, std::move(reply)); });
         return d;
     }();
@@ -145,7 +159,7 @@ QString DesktopFiles::newFolder()
         if (present(path))
             continue;
         if (QDir().mkdir(path)) {
-            push({tr("Undo New Folder"), true, {{QString(), path}}});
+            push({tr("Undo New Folder"), {{QString(), path, true}}});
             return path;
         }
         message(tr("The folder couldn\u2019t be created."), tr("The Desktop folder can\u2019t be written to."));
@@ -184,7 +198,7 @@ QString DesktopFiles::rename(const QString &path, const QString &typed)
     }
     if (m_spots.contains(from.fileName()))   // it stays where it is
         setSpots({{name, m_spots.value(from.fileName())}});
-    push({tr("Undo Rename"), false, {{path, to}}});
+    push({tr("Undo Rename"), {{path, to}}});
     return to;
 }
 
@@ -236,9 +250,8 @@ void DesktopFiles::bring(const QStringList &urls, bool copy, const QString &into
         message(tr("The items can\u2019t be put in \u201c%1\u201d.").arg(QFileInfo(b->dir).fileName()));
         return;
     }
-    b->moved.label = tr("Undo Move");
-    b->copied.label = tr("Undo Copy");
-    b->copied.created = true;
+    b->op.label = copy ? tr("Undo Copy") : tr("Undo Move");
+    b->op.seq = begin(b->op.label);
     step(b);
 }
 
@@ -329,11 +342,10 @@ void DesktopFiles::place(const std::shared_ptr<Batch> &b, const QString &from, c
         const int err = moveNoReplace(from, to);
         if (!err) {
             if (!replaced.isEmpty())
-                b->moved.pairs.append({to, replaced});
+                b->op.steps.append({to, replaced});
             if (!info.isEmpty())
                 QFile::remove(info);   // it left the Trash
-            else
-                b->moved.pairs.append({from, to});
+            b->op.steps.append({info.isEmpty() ? from : QString(), to, !info.isEmpty()});
             b->done << to;
             return step(b);
         }
@@ -358,8 +370,8 @@ void DesktopFiles::place(const std::shared_ptr<Batch> &b, const QString &from, c
         }
         if (ok) {
             if (!replaced.isEmpty())
-                b->moved.pairs.append({to, replaced});
-            b->copied.pairs.append({QString(), to});
+                b->op.steps.append({to, replaced});
+            b->op.steps.append({QString(), to, true});
             b->done << to;
         } else {
             b->ok = false;
@@ -377,8 +389,7 @@ void DesktopFiles::place(const std::shared_ptr<Batch> &b, const QString &from, c
 
 void DesktopFiles::finish(const std::shared_ptr<Batch> &b)
 {
-    push(b->moved);
-    push(b->copied);   // undone first: a copy that replaced something makes room for it again
+    push(b->op);
     if (b->failed.size() == 1)
         message(b->failed.first().first, b->failed.first().second);
     else if (!b->failed.isEmpty())   // one alert, however many there are
@@ -404,7 +415,7 @@ void DesktopFiles::paste()
 // ---- Trash and undo
 void DesktopFiles::trash(const QStringList &urls)
 {
-    UndoOp op{tr("Undo Move to Trash"), false, {}};
+    UndoOp op{tr("Undo Move to Trash"), {}};
     QStringList failed;
     for (const QString &u : urls) {
         const QString file = QUrl(u).toLocalFile();
@@ -412,11 +423,11 @@ void DesktopFiles::trash(const QStringList &urls)
         if (file.isEmpty() || !trashInfoOf(file).isEmpty())
             continue;   // in the Trash already
         if (QFile::moveToTrash(file, &to))
-            op.pairs.append({file, to});
+            op.steps.append({file, to});
         else if (present(file))
             failed << QFileInfo(file).fileName();
     }
-    if (!op.pairs.isEmpty())
+    if (!op.steps.isEmpty())
         Q_EMIT trashed();
     push(op);
     if (!failed.isEmpty())
@@ -425,38 +436,178 @@ void DesktopFiles::trash(const QStringList &urls)
                 tr("Nothing was deleted."));
 }
 
-void DesktopFiles::push(const UndoOp &op)
+void DesktopFiles::push(UndoOp op)
 {
-    if (op.pairs.isEmpty())
-        return;
-    m_undo.append(op);
-    while (m_undo.size() > 50)
-        m_undo.removeFirst();
+    if (!op.steps.isEmpty()) {
+        if (!op.seq)
+            op.seq = begin(op.label);   // done in one go
+        auto at = m_undo.size();
+        while (at > 0 && m_undo.at(at - 1).seq > op.seq)
+            --at;
+        if (op.seq > m_wall)
+            m_undo.insert(at, op);
+        while (m_undo.size() > 50)
+            m_undo.removeFirst();
+    }
+    end(op.seq);
+}
+
+qint64 DesktopFiles::begin(const QString &label)
+{
+    m_began = UndoLink::now();
+    m_running.append({m_began, label});
+    m_waitsFor = 0;   // that key was about what came before
+    m_redo.clear();
+    changed();
+    return m_began;
+}
+
+void DesktopFiles::end(qint64 seq)
+{
+    m_running.removeIf([seq](const auto &r) { return r.first == seq; });
+    if (seq && m_waitsFor == seq) {
+        const bool did = !m_undo.isEmpty() && m_undo.constLast().seq == seq;   // if it did nothing, nothing is undone instead
+        m_waitsFor = 0;
+        if (did)
+            QTimer::singleShot(0, this, [this, seq] { if (top() == seq) stepHere(true); });
+    }
+    changed();
+}
+
+bool DesktopFiles::runs() const
+{
+    return !m_running.isEmpty() && (m_undo.isEmpty() || m_running.constLast().first > m_undo.constLast().seq);
+}
+
+qint64 DesktopFiles::top() const
+{
+    return runs() ? m_running.constLast().first : m_undo.isEmpty() ? 0 : m_undo.constLast().seq;
+}
+
+QString DesktopFiles::undoText() const
+{
+    if (m_link && m_link->peer().undo > top())
+        return m_link->peer().undoText;
+    return runs() ? m_running.constLast().second : m_undo.isEmpty() ? QString() : m_undo.constLast().label;
+}
+
+QString DesktopFiles::redoText() const
+{
+    if (m_link && m_link->peer().redo > (m_redo.isEmpty() ? 0 : m_redo.constLast().undone))
+        return m_link->peer().redoText;
+    return m_redo.isEmpty() ? QString() : tr("Redo") + m_redo.constLast().label.mid(4);   // "Undo Rename"
+}
+
+void DesktopFiles::changed()
+{
+    if (m_link)
+        m_link->publish({top(), m_redo.isEmpty() ? 0 : m_redo.constLast().undone, top() ? runs() ? m_running.constLast().second : m_undo.constLast().label : QString(),
+                         m_redo.isEmpty() ? QString() : tr("Redo") + m_redo.constLast().label.mid(4), m_began, m_wall});
     Q_EMIT undoChanged();
+}
+
+void DesktopFiles::dropOlder(qint64 wall)
+{
+    if (wall <= m_wall)
+        return;
+    m_wall = wall;
+    m_undo.removeIf([wall](const UndoOp &op) { return op.seq < wall; });
+}
+
+void DesktopFiles::forget()
+{
+    end(begin({}));
+    dropOlder(m_began);
+    changed();
+}
+
+void DesktopFiles::setPeer(const QString &service)
+{
+    m_link = new UndoLink(service, this);
+    connect(m_link, &UndoLink::wanted, this, &DesktopFiles::stepHere);
+    connect(m_link, &UndoLink::peerChanged, this, [this] {
+        const qint64 began = m_link->peer().began;
+        if (began > m_waitsFor)
+            m_waitsFor = 0;
+        m_redo.removeIf([began](const UndoOp &op) { return op.undone < began; });
+        dropOlder(m_link->peer().wall);
+        changed();
+    });
+    changed();
 }
 
 void DesktopFiles::undo()
 {
-    if (m_undo.isEmpty())
+    m_link && m_link->peer().undo > top() ? m_link->ask(true) : stepHere(true);
+}
+
+void DesktopFiles::redo()
+{
+    m_link && m_link->peer().redo > (m_redo.isEmpty() ? 0 : m_redo.constLast().undone) ? m_link->ask(false) : stepHere(false);
+}
+
+void DesktopFiles::stepHere(bool undo)
+{
+    if (undo && runs()) {
+        m_waitsFor = top();
         return;
-    const UndoOp op = m_undo.takeLast();
-    Q_EMIT undoChanged();
-    QStringList failed;
-    for (auto it = op.pairs.crbegin(); it != op.pairs.crend(); ++it) {
-        const auto &[from, to] = *it;
-        if (op.created) {   // copies and new folders go to the Trash, like in Finder
-            if (present(to) && !QFile::moveToTrash(to))
-                failed << QFileInfo(to).fileName();
-            continue;
-        }
-        const QString info = trashInfoOf(to);
-        if (moveNoReplace(to, from))
-            failed << QFileInfo(from).fileName();
-        else if (!info.isEmpty())
-            QFile::remove(info);
     }
+    auto &list = undo ? m_undo : m_redo;
+    if (list.isEmpty())
+        return;
+    const UndoOp op = list.takeLast();
+    UndoOp other{op.label, {}, UndoLink::now()};   // for the way back: only what is really done
+    QStringList failed;
+    bool binned = false;
+    if (undo) {
+        for (auto it = op.steps.crbegin(); it != op.steps.crend(); ++it) {
+            const auto &[from, to, created] = *it;
+            if (created) {   // copies and new folders go to the Trash, like in Finder
+                QString inTrash;
+                if (!present(to))
+                    continue;
+                if (QFile::moveToTrash(to, &inTrash))
+                    other.steps.prepend({inTrash, to, true});
+                else
+                    failed << QFileInfo(to).fileName();
+                continue;
+            }
+            const QString info = trashInfoOf(to);
+            if (moveNoReplace(to, from)) {
+                failed << QFileInfo(from).fileName();
+                continue;
+            }
+            if (!info.isEmpty())
+                QFile::remove(info);
+            other.steps.prepend({from, info.isEmpty() ? to : QString(), false});   // no `to`: into the Trash
+        }
+        other.undone = other.seq;
+        if (!other.steps.isEmpty())
+            m_redo.append(other);
+    } else {
+        for (const auto &[from, to, created] : op.steps) {
+            const QString info = created ? trashInfoOf(from) : QString();
+            QString now = to;
+            if (created && !info.isEmpty() && QDir::cleanPath(trashedFrom(from)) != QDir::cleanPath(to))
+                failed << QFileInfo(to).fileName();   // the Trash was emptied, and something else has that name in it
+            else if (to.isEmpty() ? !QFile::moveToTrash(from, &now) : moveNoReplace(from, to) != 0)
+                failed << QFileInfo(to.isEmpty() ? from : to).fileName();
+            else {
+                if (!info.isEmpty())
+                    QFile::remove(info);
+                binned |= to.isEmpty();
+                other.steps.append({created ? QString() : from, now, created});
+            }
+        }
+        if (!other.steps.isEmpty())
+            m_undo.append(other);
+    }
+    if (binned)
+        Q_EMIT trashed();
+    changed();
     if (!failed.isEmpty())
-        message(tr("\u201c%1\u201d couldn\u2019t be put back.").arg(failed.first()), tr("The item was moved, or another one has its name now."));
+        message(undo ? tr("\u201c%1\u201d couldn\u2019t be put back.").arg(failed.first()) : tr("\u201c%1\u201d couldn\u2019t be done again.").arg(failed.first()),
+                tr("The item was moved, or another one has its name now."));
 }
 
 // ---- icon positions

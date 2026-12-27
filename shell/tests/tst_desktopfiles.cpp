@@ -162,9 +162,105 @@ private Q_SLOTS:
         d.bring({url(src + u"/a.txt"_s)}, true);
         QTRY_COMPARE(done.count(), 4);
         QCOMPARE(read(desk + u"/a.txt"_s), QByteArray("newer"));
-        d.undo();
+        d.undo();   // one drop, one Undo
+        QCOMPARE(read(desk + u"/a.txt"_s), QByteArray("old"));
+        QCOMPARE(read(src + u"/a.txt"_s), QByteArray("newer"));
+        d.redo();
+        QCOMPARE(read(desk + u"/a.txt"_s), QByteArray("newer"));
+        QCOMPARE(read(m_home.filePath(u"data/Trash/files/a.txt"_s)), QByteArray("old"));
         d.undo();
         QCOMPARE(read(desk + u"/a.txt"_s), QByteArray("old"));
+    }
+    // Cmd+Z while files are still being brought: it waits for them and leaves alone what was done before
+    void undoWaitsForWhatRuns()
+    {
+        const QString desk = dir("desk"), src = dir("src");
+        DesktopFiles d(desk, nullptr);
+        answers(d, {});
+        QSignalSpy done(&d, &DesktopFiles::brought);
+        touch(desk + u"/first"_s, "first");
+        QCOMPARE(d.rename(desk + u"/first"_s, u"renamed"_s), desk + u"/renamed"_s);
+        QStringList urls;
+        for (int i = 0; i < 300; ++i) {
+            touch(src + u"/f%1"_s.arg(i), QByteArray::number(i));
+            urls << url(src + u"/f%1"_s.arg(i));
+        }
+        d.bring(urls, true);
+        QCOMPARE(d.undoText(), u"Undo Copy"_s);
+        for (int i = 0; i < 5; ++i)   // nothing seems to happen: pressed again and again
+            d.undo();
+        QVERIFY(QFile::exists(desk + u"/renamed"_s));
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 30000);
+        QTRY_COMPARE(files(desk), QStringList{u"renamed"_s});
+        QTest::qWait(50);
+        QCOMPARE(files(desk), QStringList{u"renamed"_s});
+        QCOMPARE(d.undoText(), u"Undo Rename"_s);
+        d.redo();
+        QCOMPARE(files(desk).size(), 301);
+        QCOMPARE(read(desk + u"/f299"_s), QByteArray("299"));
+        d.undo();
+        // it did nothing in the end: the rename stays all the same
+        d.bring({url(src + u"/gone"_s)}, false);
+        d.undo();
+        QTRY_COMPARE(done.count(), 2);
+        QTest::qWait(50);
+        QVERIFY(QFile::exists(desk + u"/renamed"_s));
+        // something new was done meanwhile: the key isn't about that
+        d.bring(urls, false);
+        d.undo();
+        QCOMPARE(d.rename(desk + u"/renamed"_s, u"again"_s), desk + u"/again"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 3, 30000);
+        QTest::qWait(50);
+        QCOMPARE(files(desk).size(), 301);
+        QVERIFY(QFile::exists(desk + u"/again"_s));
+        d.undo();   // last given, first undone
+        QVERIFY(QFile::exists(desk + u"/renamed"_s));
+        d.undo();
+        QCOMPARE(files(desk), QStringList{u"renamed"_s});
+        QCOMPARE(files(src).size(), 300);
+        // the Trash was emptied: nothing before that is undone instead
+        d.forget();
+        QVERIFY(d.undoText().isEmpty());
+        d.undo();
+        QVERIFY(QFile::exists(desk + u"/renamed"_s));
+    }
+    void redo()
+    {
+        const QString desk = dir("desk"), trash = m_home.filePath(u"data/Trash"_s);
+        DesktopFiles d(desk, nullptr);
+        answers(d, {});
+        touch(desk + u"/a"_s, "a");
+        const QString folder = d.newFolder();
+        touch(folder + u"/inside"_s, "in");
+        d.rename(desk + u"/a"_s, u"b"_s);
+        d.trash({url(desk + u"/b"_s)});
+        d.undo(); d.undo(); d.undo();
+        QCOMPARE(files(desk), QStringList{u"a"_s});
+        d.redo(); d.redo();
+        QCOMPARE(read(folder + u"/inside"_s) + read(desk + u"/b"_s), QByteArray("ina"));
+        QVERIFY(files(trash + u"/files"_s).isEmpty() && files(trash + u"/info"_s).isEmpty());
+        QCOMPARE(d.redoText(), u"Redo Move to Trash"_s);
+        d.redo();
+        QVERIFY(!QFile::exists(desk + u"/b"_s));
+        d.undo();
+        QCOMPARE(read(desk + u"/b"_s), QByteArray("a"));
+        // taken meanwhile: nothing is overwritten
+        d.undo();
+        touch(desk + u"/b"_s, "other");
+        d.redo();
+        QCOMPARE(read(desk + u"/a"_s) + read(desk + u"/b"_s), QByteArray("aother"));
+        // the Trash was emptied, and something else has that name in it
+        QFile::remove(desk + u"/b"_s);
+        d.undo();
+        QDir(trash).removeRecursively();
+        dir("data/Trash/files"), dir("data/Trash/info"), dir("src");
+        const QString name = QFileInfo(folder).fileName();
+        QDir().mkpath(m_home.filePath(u"src/"_s + name));
+        QVERIFY(QFile::moveToTrash(m_home.filePath(u"src/"_s + name)));
+        d.redo();
+        QVERIFY(!QFile::exists(folder));
+        d.rename(desk + u"/a"_s, u"c"_s);   // something new: nothing to redo
+        QVERIFY(d.redoText().isEmpty());
     }
     void applyToAll()
     {

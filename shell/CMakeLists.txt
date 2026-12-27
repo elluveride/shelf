@@ -23,6 +23,7 @@ qt_add_qml_module(shelf-shell
         backend/menukind.h backend/menukind.cpp
         backend/screenshots.h backend/screenshots.cpp
         ${CMAKE_SOURCE_DIR}/apps/common/safesave.h ${CMAKE_SOURCE_DIR}/apps/common/safesave.cpp
+        ${CMAKE_SOURCE_DIR}/apps/common/undolink.h ${CMAKE_SOURCE_DIR}/apps/common/undolink.cpp
         backend/settings.h backend/settings.cpp
         backend/folderstack.h backend/folderstack.cpp
         backend/cclayout.h backend/cclayout.cpp
@@ -193,8 +194,9 @@ if(BUILD_TESTING)
     target_link_libraries(tst_clipboardhistory PRIVATE Qt6::Test Qt6::Qml Qt6::Gui KF6::GuiAddons)
     add_test(NAME shell-clipboardhistory COMMAND tst_clipboardhistory)
     set_tests_properties(shell-clipboardhistory PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-    add_executable(tst_desktopfiles tests/tst_desktopfiles.cpp backend/desktopfiles.cpp backend/alerts.cpp)
-    target_include_directories(tst_desktopfiles PRIVATE backend)
+    add_executable(tst_desktopfiles tests/tst_desktopfiles.cpp backend/desktopfiles.cpp backend/alerts.cpp
+                   ${CMAKE_SOURCE_DIR}/apps/common/undolink.h ${CMAKE_SOURCE_DIR}/apps/common/undolink.cpp)
+    target_include_directories(tst_desktopfiles PRIVATE backend ${CMAKE_SOURCE_DIR}/apps/common)
     set_target_properties(tst_desktopfiles PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_desktopfiles PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus)
     add_test(NAME shell-desktopfiles COMMAND tst_desktopfiles)   # its temp dir (and Trash) is in the build tree: one volume

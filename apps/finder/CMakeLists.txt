@@ -28,6 +28,7 @@ set(FINDER_CORE_SOURCES
     src/fileops.h src/fileops.cpp
     src/jobui.h src/jobui.cpp
     src/places.h src/places.cpp
+    ${CMAKE_SOURCE_DIR}/apps/common/undolink.h ${CMAKE_SOURCE_DIR}/apps/common/undolink.cpp
     ${CMAKE_SOURCE_DIR}/shell/backend/apps.h ${CMAKE_SOURCE_DIR}/shell/backend/apps.cpp
 )
 # The ShelfFinder QML module (views, models, file operations) is a static library so the Open/Save panels of the

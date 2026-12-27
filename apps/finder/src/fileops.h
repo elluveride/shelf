@@ -16,6 +16,7 @@
 #include <KJob>
 namespace KIO { class CopyJob; }
 class ReplaceJournal;
+class UndoLink;
 
 // Finder's file operations, all through KIO jobs (IDEA.md 6.1): open with the default app, rename, move to
 // Trash, empty Trash, new folder, copy/paste through the clipboard (text/uri-list), drag and drop (move on the same
@@ -87,6 +88,9 @@ public:
     // a name that is taken by now asks like any copy does. What couldn't be done stays to be undone (or done) again, until
     // the user leaves it as it is in the alert that says why (askUser "undo" / "redo"): it must not block what came before.
     // One at a time: a second Cmd+Z waits for the first.
+    // What the user did last is what was STARTED last. While that is still at work (a long copy, an alert that is open), Undo
+    // waits for exactly that command, however often the keys are pressed; if it has done nothing in the end, or something new
+    // was started meanwhile, the keys do nothing. They never go on to the command before it.
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     // Trash > Put Back: returns trash:/ items to where they were deleted from.
@@ -146,6 +150,8 @@ public:
 
     // move (true) or copy for a drop of `src` into `destDir` (macOS rules, see class comment); public for tests
     static bool dropMoves(const QUrl &src, const QUrl &destDir, int modifiers);
+    void setPeer(const QString &service);   // the desktop, which has a list of its own (apps/common/undolink.h)
+    int undoDepth() const { return int(m_undo.size()); }   // tests
     void setArchiveTool(const QString &program) { m_archiveTool = program; }   // tests; empty = Finder's own simple version
     // archive base name rules, public for tests: "a.tar.gz" -> "a", "b.zip" -> "b"
     static QString archiveStem(const QString &fileName);
@@ -177,6 +183,13 @@ public:
         QStringList made;     // folders made for it (New Folder with Selection, or one that was gone): undoing removes them once empty
         QStringList merged;  // moved folders that went into others of their name: empty ones among them are in no pair
         int pending = 0;   // jobs still running for this command
+        qint64 seq = 0;              // when it was given (UndoLink::now()); the lists are in this order
+        qint64 undone = 0;           // in the list to redo: when it was undone
+        bool final = false;          // Delete Immediately, Empty Trash: there is no way back, and nothing before it is undone instead
+        QList<std::shared_ptr<UndoOp>> redo;   // what could be redone when it was given: again so if it does nothing
+        int command = 0, steps = 0;
+        std::function<void(bool undo)> apply;  // no files moved (tags): this does it
+        QStringList twice;           // a move that stopped halfway: what is there and still where it was, too
         QHash<QUrl, QUrl> inTrash;   // undone copies and new folders: where each went, for Redo
         int stops = 0;               // how often its Undo was stopped
         bool again = false;          // done by Redo: the other commands to redo stay
@@ -219,6 +232,21 @@ private:
     // records the top-level (from, to) pairs a copy/move/trash job reports into `op`; pushed once all its jobs end
     void record(KIO::CopyJob *job, const std::shared_ptr<UndoOp> &op);
     void push(const std::shared_ptr<UndoOp> &op);
+    void begin(const std::shared_ptr<UndoOp> &op);              // it is what the user did last from now on
+    void end(const std::shared_ptr<UndoOp> &op, bool did);      // push() does it for commands that did something
+    void insert(const std::shared_ptr<UndoOp> &op);
+    std::shared_ptr<UndoOp> latest() const;                     // running or done
+    void takeSteps();
+    void stepHere(bool undo);
+    void dropOlder(qint64 wall);
+    void changed();
+    void peerChanged();
+    void halfMoved(UndoOp &op);
+    QList<std::shared_ptr<UndoOp>> m_running;
+    std::shared_ptr<UndoOp> m_waitsFor;    // Cmd+Z was pressed while it was at work
+    UndoLink *m_link = nullptr;
+    qint64 m_began = 0, m_wall = 0, m_peerBegan = 0;
+    int m_steps = 0;
     KJob *transfer(const QList<QUrl> &items, const QUrl &dest, bool move, const std::shared_ptr<UndoOp> &op, const QString &what, const QString &url,
                    const std::function<void(KJob *)> &ended = {});
     void remember(KJob *job, const QString &kind, const QString &choice);   // "Apply to All"

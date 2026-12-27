@@ -14,6 +14,7 @@
 #include <QQuickWindow>
 #include <KWindowSystem>
 
+#include "fileops.h"
 #include "menuexport.h"
 #include "providers.h"
 #include "thumbnails.h"
@@ -181,6 +182,9 @@ int main(int argc, char *argv[])
     if (engine.rootObjects().isEmpty())
         return 1;
     service->root = engine.rootObjects().constFirst();
+    // the desktop's files belong to Finder, too: one Undo for both
+    if (auto *ops = engine.singletonInstance<FileOps *>(u"ShelfFinder"_s, u"FileOps"_s))
+        ops->setPeer(u"org.shelf.Shell"_s);
     return app.exec();
 }
 
