@@ -171,7 +171,7 @@ Window {
                                   : Jarvis.writeResult || (Jarvis.writePhase === "streaming" ? qsTr("Writing…") : "")
                             font: Tokens.bodyStyleFont
                             color: Jarvis.writePhase === "error" ? Tokens.jarvisWarn : "white"
-                            selectionColor: Tokens.accent
+                            selectionColor: Tokens.textHighlight; selectedTextColor: color
                         }
                     }
                 }

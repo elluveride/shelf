@@ -41,7 +41,7 @@ Item {
                 clip: true
                 font: Tokens.bodyFont
                 color: f.ink
-                selectionColor: Tokens.accent
+                selectionColor: Tokens.textHighlight; selectedTextColor: color
                 echoMode: show.checked ? TextInput.Normal : TextInput.Password
                 passwordCharacter: "\u2022"
                 inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText

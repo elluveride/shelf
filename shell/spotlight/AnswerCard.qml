@@ -425,7 +425,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     font: Tokens.title3StyleFont
                     color: "white"
-                    selectionColor: Tokens.accent
+                    selectionColor: Tokens.textHighlight; selectedTextColor: color
                     clip: true
                     cursorDelegate: Rectangle { width: Tokens.spotlightCaretWidth; color: "white"; visible: input.activeFocus && card.mode === "card" }
                     Keys.onPressed: (e) => card.keyPressed(e)

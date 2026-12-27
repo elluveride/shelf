@@ -96,7 +96,7 @@ Rectangle {
                     font.family: Tokens.fontFamilyMono
                     font.pixelSize: Tokens.bodyStyleFont.pixelSize
                     color: "white"
-                    selectionColor: Tokens.accent
+                    selectionColor: Tokens.textHighlight; selectedTextColor: color
                 }
             }
         }

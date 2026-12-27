@@ -53,6 +53,7 @@ echo "FileChooser up after $i tries"
 # dialogs through the real frontend (gdbus blocks until the dialog is answered; the scenario kills it)
 P="--session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop"
 case $MODE in
+  none) wait; exit;;   # only the portal: an app of the test asks
   appchooser) "$B/bin/portal-test-client" openuri --delay 100; wait; exit;;
   screenshot|pickcolor|account) "$B/bin/portal-test-client" $MODE --delay 100; wait; exit;;
   access) gdbus call --session --dest org.freedesktop.impl.portal.desktop.shelf --object-path /org/freedesktop/portal/desktop \

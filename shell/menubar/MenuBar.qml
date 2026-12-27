@@ -326,6 +326,28 @@ Window {
             }
             SFSymbol { anchors.centerIn: parent; name: "person.crop.circle.fill"; color: bar.ink; pointSize: 13 }
         }
+        StatusButton {   // input menu: only with two or more keyboard layouts
+            objectName: "inputItem"
+            host: bar; itemId: "input"
+            Accessible.role: Accessible.ButtonMenu
+            Accessible.name: qsTr("Input menu, %1").arg(InputSources.name)
+            wanted: InputSources.available && !ShellSettings.menuBarHidden.includes("input")
+            active: bar.popups && ShellState.openMenu === "input"
+            implicitWidth: Tokens.menuBarInputBadgeWidth + 12
+            onClicked: {
+                if (active) { ShellState.openMenu = ""; return }
+                ShellState.menuX = mapToItem(null, 0, 0).x
+                ShellState.openMenu = "input"
+            }
+            Rectangle {
+                anchors.centerIn: parent
+                width: Tokens.menuBarInputBadgeWidth; height: Tokens.menuBarInputBadgeHeight
+                radius: Tokens.menuBarInputBadgeRadius
+                color: "transparent"
+                border.width: 1; border.color: bar.ink
+                Text { anchors.centerIn: parent; text: InputSources.badge; font.family: Tokens.fontFamilyText; font.pixelSize: Tokens.menuBarInputBadgeFont; font.weight: Font.DemiBold; color: bar.ink }
+            }
+        }
         StatusButton {
             host: bar; itemId: "battery"; label: qsTr("Battery")
             wanted: (SystemStatus.hasBattery || ShellState.demo) && !ShellSettings.menuBarHidden.includes("battery")

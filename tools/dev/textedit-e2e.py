@@ -57,6 +57,18 @@ ui.capture(f"textedit-rich-{mode}")
 ui.click(g[0] + g[2] // 2, g[1] + g[3] - 60)
 ui.check("looking changed nothing", rtf.read_bytes() == before)
 
+# ---- Write with Jarvis from the menu of the selected text
+chord(30)
+ui.pointer("move", g[0] + 90, g[1] + 90, "wait", 80, "click", "right")
+time.sleep(0.8)
+ui.capture(f"textedit-menu-{mode}")
+ui.key(103)
+ui.key(ui.RETURN, 1.5)
+ui.capture(f"textedit-jarvis-{mode}")
+ui.check("Write with Jarvis comes up over TextEdit", "textedit" not in ui.active_window() or ui.window("Write with Jarvis", 1) is not None, ui.active_window())
+ui.key(ui.ESC, 0.8)
+ui.check("and changed nothing", rtf.read_bytes() == before)
+
 # ---- plain text, second launch goes to the same process
 txt = docs / "notes.txt"
 txt.write_bytes(b"one fish\r\ntwo fish\r\nred fish\r\nblue fish\r\n")

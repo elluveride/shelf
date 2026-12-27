@@ -11,6 +11,7 @@ public:
     int insertionRow(const QPoint &pos) const;     // before which page a drop there lands
 Q_SIGNALS:
     void moveRequested(const QList<int> &rows, int before);
+    void filesDropped(const QStringList &files, int before);
     void removeRequested(const QList<int> &rows);
 protected:
     void keyPressEvent(QKeyEvent *e) override;
@@ -21,6 +22,7 @@ protected:
     void dropEvent(QDropEvent *e) override;
     void paintEvent(QPaintEvent *e) override;
 private:
+    bool ownPages(const QDropEvent *e) const;
     int m_drop = -1;
     QList<int> m_dragged;
 };

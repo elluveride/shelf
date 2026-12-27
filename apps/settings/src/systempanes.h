@@ -2,6 +2,9 @@
 #include <QObject>
 #include <QQmlEngine>
 #include <QVariantList>
+#include <QMap>
+
+#include "../../../shell/backend/backgrounditems.h"
 
 class CommandRunner;
 
@@ -14,9 +17,15 @@ class LoginItems : public QObject
     QML_SINGLETON
     Q_PROPERTY(QVariantList items READ items NOTIFY changed)   // [{ id, name, icon, enabled }]
     Q_PROPERTY(QVariantList apps READ apps NOTIFY changed)     // what + offers: [{ id, name }]
+    // "Allow in the Background": [{ id, name, app, enabled }], app: an entry a package put into /etc/xdg/autostart, else a systemd
+    // user unit. Shelf's own and the desktop's parts aren't offered: without them the session breaks.
+    Q_PROPERTY(QVariantList background READ background NOTIFY changed)
 public:
     explicit LoginItems(QObject *parent = nullptr);
     LoginItems(const QString &autostartDir, const QStringList &appDirs, QObject *parent);
+    LoginItems(const BackgroundItems::Dirs &dirs, const QStringList &appDirs, CommandRunner *runner, QObject *parent);
+    QVariantList background() const { return m_background; }
+    Q_INVOKABLE bool setBackground(const QString &id, bool app, bool on);
     QVariantList items() const { return m_items; }
     QVariantList apps() const;
     Q_INVOKABLE void refresh();
@@ -31,7 +40,10 @@ private:
     QString path(const QString &id) const { return m_dir + u'/' + id + QStringLiteral(".desktop"); }
     QString m_dir;
     QStringList m_appDirs;
-    QVariantList m_items;
+    QVariantList m_items, m_background;
+    BackgroundItems::Dirs m_dirs;
+    CommandRunner *m_runner = nullptr;
+    QMap<QString, QString> m_off;   // units switched off here: they stay in the list while Settings is open
 };
 
 // General > Software Update: what pacman and Flatpak have newer. Read-only: `checkupdates` (pacman-contrib) looks at a

@@ -157,6 +157,12 @@ class Replacements(unittest.TestCase):
         for m in ("donationmessage", "lookandfeelautoswitcher", "freespacenotifier"):
             self.assertEqual(cfg[f"Module-{m}"]["autoload"], "false", m)
 
+    def test_low_battery_is_said_once(self):
+        cfg = ini(REPO / "session" / "xdg" / "powerdevil.notifyrc")
+        self.assertEqual(cfg["Event/lowbattery"]["Action"], "None")
+        self.assertNotIn("Event/criticalbattery", cfg)   # carries the countdown before sleep and its Cancel
+        self.assertIn("powerdevil.notifyrc", (REPO / "session" / "CMakeLists.txt").read_text(encoding="utf-8"))
+
     def test_no_kwin_window_menu_on_title_bar(self):
         cfg = ini(REPO / "session" / "xdg" / "kwinrc")
         self.assertEqual(cfg["MouseBindings"]["CommandActiveTitlebar3"], "Nothing")

@@ -8,6 +8,7 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 
+#include <algorithm>
 #include <cmath>
 
 using namespace Qt::StringLiterals;
@@ -126,30 +127,112 @@ QHash<QString, QString> KeyboardBackend::parseXkbNames(const QString &lst)
     return out;
 }
 
+void KeyboardBackend::readNames() const
+{
+    if (!m_names.isEmpty())
+        return;
+    QFile f(m_xkbRules);
+    if (f.open(QIODevice::ReadOnly))
+        m_names = parseXkbNames(QString::fromUtf8(f.readAll()));
+}
+
+QList<KeyLayout> KeyboardBackend::layouts() const
+{
+    QList<KeyLayout> out;
+    if (KdeConfig::read(u"kxkbrc"_s, u"Layout"_s, u"Use"_s, u"true"_s) != u"false")
+        out = KeyLayouts::parse(KdeConfig::read(u"kxkbrc"_s, u"Layout"_s, u"LayoutList"_s), KdeConfig::read(u"kxkbrc"_s, u"Layout"_s, u"VariantList"_s));
+    if (out.isEmpty())   // what KWin falls back to: startshelf hands it the system's own (localectl)
+        out = KeyLayouts::parse(qEnvironmentVariable("XKB_DEFAULT_LAYOUT"), qEnvironmentVariable("XKB_DEFAULT_VARIANT"));
+    return out.isEmpty() ? QList<KeyLayout>{{u"us"_s, {}}} : out;
+}
+
 QVariantList KeyboardBackend::inputSources() const
 {
-    if (m_names.isEmpty()) {
-        QFile f(m_xkbRules);
-        if (f.open(QIODevice::ReadOnly))
-            m_names = parseXkbNames(QString::fromUtf8(f.readAll()));
-    }
-    QStringList layouts = KdeConfig::read(u"kxkbrc"_s, u"Layout"_s, u"LayoutList"_s).split(u',', Qt::SkipEmptyParts);
-    const QStringList variants = KdeConfig::read(u"kxkbrc"_s, u"Layout"_s, u"VariantList"_s).split(u',');
-    const bool use = KdeConfig::read(u"kxkbrc"_s, u"Layout"_s, u"Use"_s, u"true"_s) != u"false";
-    if (layouts.isEmpty() || !use)
-        layouts = {u"us"_s};   // KWin's fallback keymap
+    readNames();
     QVariantList out;
-    for (int i = 0; i < layouts.size(); ++i) {
-        const QString layout = layouts[i].trimmed();
-        const QString variant = use ? variants.value(i).trimmed() : QString();
-        QString name = variant.isEmpty() ? m_names.value(layout) : m_names.value(layout + u'(' + variant + u')');
-        if (layout == u"us" && variant.isEmpty())
-            name = u"U.S."_s;   // macOS's name for it
-        if (name.isEmpty())
-            name = variant.isEmpty() ? layout : layout + u" (" + variant + u')';
-        out << QVariantMap{{u"layout"_s, layout}, {u"variant"_s, variant}, {u"name"_s, name}};
+    for (const KeyLayout &l : layouts()) {
+        const QString name = KeyLayouts::nameOf(l, m_names);
+        out << QVariantMap{{u"layout"_s, l.layout}, {u"variant"_s, l.variant}, {u"badge"_s, KeyLayouts::badge(l)},
+                           {u"name"_s, !name.isEmpty() ? name : l.variant.isEmpty() ? l.layout : l.layout + u" (" + l.variant + u')'}};
     }
     return out;
+}
+
+bool KeyboardBackend::canAddSource() const { return layouts().size() < KeyLayouts::Most; }
+
+QVariantList KeyboardBackend::otherSources(const QString &search) const
+{
+    readNames();
+    const QList<KeyLayout> have = layouts();
+    QList<std::pair<QString, QString>> found;
+    for (auto it = m_names.cbegin(); it != m_names.cend(); ++it) {
+        const KeyLayout l = KeyLayout::fromId(it.key());
+        const QString name = KeyLayouts::nameOf(l, m_names);
+        if (l.layout != u"custom" && !have.contains(l) && name.contains(search.trimmed(), Qt::CaseInsensitive))
+            found.append({name, it.key()});
+    }
+    std::sort(found.begin(), found.end(), [](const auto &a, const auto &b) { return a.first.localeAwareCompare(b.first) < 0; });
+    QVariantList out;
+    for (const auto &[name, id] : std::as_const(found))
+        out << QVariantMap{{u"id"_s, id}, {u"name"_s, name}};
+    return out;
+}
+
+void KeyboardBackend::writeLayouts(const QList<KeyLayout> &list)
+{
+    QStringList l, v;
+    for (const KeyLayout &k : list) {
+        l << k.layout;
+        v << k.variant;
+    }
+    const auto put = [this](const QString &key, const QVariant &value) { KdeConfig::write(u"kxkbrc"_s, u"Layout"_s, key, value, m_notify); };
+    put(u"LayoutList"_s, l.join(u','));
+    put(u"VariantList"_s, v.join(u','));
+    put(u"DisplayNames"_s, QString(l.size() - 1, u','));   // KDE's own short names, by position
+    put(u"Use"_s, true);
+    if (m_notify)
+        QDBusConnection::sessionBus().send(QDBusMessage::createSignal(u"/Layouts"_s, u"org.kde.keyboard"_s, u"reloadConfig"_s));
+    Q_EMIT changed();
+}
+
+bool KeyboardBackend::addSource(const QString &id)
+{
+    readNames();
+    QList<KeyLayout> l = layouts();
+    const KeyLayout k = KeyLayout::fromId(id);
+    if (!m_names.contains(id) || l.contains(k) || l.size() >= KeyLayouts::Most)
+        return false;
+    writeLayouts(l << k);
+    return true;
+}
+
+bool KeyboardBackend::canRemoveSource(int index) const
+{
+    QList<KeyLayout> l = layouts();
+    if (index < 0 || index >= l.size())
+        return false;
+    l.removeAt(index);
+    return std::any_of(l.cbegin(), l.cend(), &KeyLayouts::typesLatin);
+}
+
+bool KeyboardBackend::removeSource(int index)
+{
+    if (!canRemoveSource(index))
+        return false;
+    QList<KeyLayout> l = layouts();
+    l.removeAt(index);
+    writeLayouts(l);
+    return true;
+}
+
+bool KeyboardBackend::moveSource(int from, int to)
+{
+    QList<KeyLayout> l = layouts();
+    if (from == to || from < 0 || to < 0 || from >= l.size() || to >= l.size())
+        return false;
+    l.move(from, to);
+    writeLayouts(l);
+    return true;
 }
 
 QString KeyboardBackend::inputSourcesText() const

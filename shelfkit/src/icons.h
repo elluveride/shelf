@@ -32,6 +32,7 @@ public:
     // The icon name for an application: by desktop id, Icon= name, StartupWMClass.
     static QString forApp(const QString &desktopId, const QString &icon, const QString &wmClass = {});
     // The icon name for a folder: well-known places by path, then the file manager's icon name for it.
+    static QImage tintFolder(const QImage &img, const QColor &to);
     static QString forFolder(const QString &path, const QString &iconName = {});
     // The icon a .desktop file shows for itself (a launcher on the desktop or in a folder).
     static QString forDesktopFile(const QString &path);

@@ -1,3 +1,4 @@
+#include "inputsources.h"
 #include "shellstate.h"
 #include "musiclink.h"
 #include "launch.h"
@@ -329,6 +330,38 @@ void ShellState::registerShortcuts()
         KGlobalAccel::self()->setDefaultShortcut(a, {QKeySequence(k.key)});
         KGlobalAccel::self()->setShortcut(a, {QKeySequence(k.key)});
         connect(a, &QAction::triggered, this, [this, what = QString::fromLatin1(k.what)] { Q_EMIT mediaKey(what); });
+    }
+    // Input sources: Ctrl+Space goes back to the last one, Ctrl+Opt+Space on to the next. Editors use Ctrl+Space for completion, so
+    // the keys are only taken while there is something to switch (as on macOS)
+    {
+        auto *input = InputSources::instance();
+        const auto make = [this](const char *name, const QString &text) {
+            auto *a = new QAction(text, this);
+            a->setObjectName(QString::fromLatin1(name));
+            a->setProperty("componentName", QStringLiteral("shelf-shell"));
+            a->setProperty("componentDisplayName", QStringLiteral("Shelf"));
+            return a;
+        };
+        QAction *back = make("input-previous", QStringLiteral("Select the previous input source"));
+        QAction *next = make("input-next", QStringLiteral("Select next source in Input menu"));
+        connect(back, &QAction::triggered, input, &InputSources::previous);
+        connect(next, &QAction::triggered, input, [input] { input->step(1); });
+        const auto follow = [input, back, next, on = false]() mutable {
+            if (input->available() == on)
+                return;
+            on = input->available();
+            const std::pair<QAction *, QKeySequence> keys[] = {{back, QKeySequence(Qt::CTRL | Qt::Key_Space)}, {next, QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Space)}};
+            for (const auto &[a, key] : keys) {
+                if (on) {
+                    KGlobalAccel::self()->setDefaultShortcut(a, {key});
+                    KGlobalAccel::self()->setShortcut(a, {key});
+                } else {
+                    KGlobalAccel::self()->removeAllShortcuts(a);
+                }
+            }
+        };
+        connect(input, &InputSources::changed, this, follow);
+        QTimer::singleShot(0, input, [input] { Q_EMIT input->changed(); });
     }
     // press/release of Opt+Space (kglobalaccel reports both; `triggered` alone can't tell hold from tap)
     connect(KGlobalAccel::self(), &KGlobalAccel::globalShortcutActiveChanged, this, [this](QAction *a, bool active) {

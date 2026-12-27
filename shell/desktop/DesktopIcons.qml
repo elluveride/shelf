@@ -336,7 +336,7 @@ Item {
                     anchors { left: parent.left; right: parent.right; margins: 4; verticalCenter: parent.verticalCenter }
                     font: Tokens.subheadlineStyleFont
                     color: Tokens.labelPrimary
-                    selectionColor: Tokens.accent
+                    selectionColor: Tokens.textHighlight; selectedTextColor: color
                     horizontalAlignment: TextInput.AlignHCenter
                     clip: true
                     onVisibleChanged: if (visible) {

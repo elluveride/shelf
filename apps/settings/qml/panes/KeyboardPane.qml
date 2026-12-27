@@ -2,13 +2,15 @@ import QtQuick
 import ShelfKit
 import ShelfSettings
 
-// Keyboard: key repeat rate and delay are KWin's (kcminputrc [Keyboard], applied live); input sources are read from
-// kxkbrc and Keyboard Shortcuts… lists the global shortcuts in kglobalshortcutsrc (KeyboardSettings backend).
+// Keyboard: key repeat rate and delay are KWin's (kcminputrc [Keyboard], applied live); input sources are
+// kxkbrc's layouts, and Keyboard Shortcuts… lists the global shortcuts in kglobalshortcutsrc (KeyboardSettings backend).
 Column {
     id: pane
     property string paneId
     signal navigate(string target)
     spacing: Tokens.settingsGroupGap
+
+    InputSourcesSheet { id: sources }
 
     // slider position <-> stop index (7 evenly spaced ticks, like macOS)
     readonly property var ticks: [0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 1]
@@ -78,11 +80,7 @@ Column {
                 text: KeyboardSettings.inputSourcesText
                 font: Tokens.bodyFont; color: Tokens.labelSecondary
             }
-            Tip {
-                anchors.verticalCenter: parent.verticalCenter
-                reason: qsTr("Layouts are read from kxkbrc; adding and removing them isn't wired up yet.")
-                PushButton { text: qsTr("Edit…") }
-            }
+            PushButton { objectName: "editSources"; text: qsTr("Edit…"); onClicked: sources.open = true }
         }
         // Shelf's own apps; ShelfKit's TextBehavior writes ~/.config/shelf/textinput.conf, which every open app watches
         SettingRow {

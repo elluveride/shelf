@@ -2,7 +2,7 @@
 // The order of the menu bar's right side (Cmd+drag): ids of Shelf's items and "tray:<name>" for other apps' ones.
 // `saved` is what the user arranged (ShellSettings.menuBarOrder); it keeps ids that aren't there at the moment.
 
-var defaults = ["recording", "focus", "users", "battery", "wifi", "spotlight", "controlcenter", "jarvis", "clock"]
+var defaults = ["recording", "focus", "users", "input", "battery", "wifi", "spotlight", "controlcenter", "jarvis", "clock"]
 var fixed = ["more", "clock"]                      // can't be moved: the chevron stays left, the clock right
 var kept = ["more", "clock", "controlcenter", "recording"]   // can't be dragged off the bar
 

@@ -146,7 +146,7 @@ private Q_SLOTS:
         QTemporaryDir d;
         const QString f = d.filePath(QStringLiteral("shell.conf"));
         ShellSettings s(f, nullptr);
-        QVERIFY(!s.reduceMotion() && !s.reduceTransparency() && !s.increaseContrast());
+        QVERIFY(!s.reduceMotion() && !s.reduceTransparency() && !s.increaseContrast() && !s.differentiateWithoutColor());
         QVERIFY(!s.doNotDisturb() && !s.focusScheduleEnabled() && !s.doNotDisturbActive());
         QCOMPARE(s.focusScheduleFrom(), QStringLiteral("22:00"));
         QCOMPARE(s.focusScheduleTo(), QStringLiteral("07:00"));
@@ -155,6 +155,7 @@ private Q_SLOTS:
         QSignalSpy spy(&s, &ShellSettings::changed);
         s.setReduceMotion(true);
         s.setIncreaseContrast(true);
+        s.setDifferentiateWithoutColor(true);
         s.setDoNotDisturb(true);
         QVERIFY(s.doNotDisturbActive());
         s.setMenuBarShown(QStringLiteral("wifi"), false);
@@ -170,7 +171,7 @@ private Q_SLOTS:
         s.setFocusScheduleFrom(QStringLiteral("21:30"));
         QVERIFY(spy.count() >= 5);
         ShellSettings again(f, nullptr);
-        QVERIFY(again.reduceMotion() && again.increaseContrast() && !again.reduceTransparency());
+        QVERIFY(again.reduceMotion() && again.increaseContrast() && again.differentiateWithoutColor() && !again.reduceTransparency());
         QVERIFY(again.doNotDisturb());
         QCOMPARE(again.menuBarHidden(), QStringList{QStringLiteral("wifi")});
         QCOMPARE(again.menuBarOrder(), (QStringList{QStringLiteral("wifi"), QStringLiteral("tray:a, b"), QStringLiteral("battery")}));

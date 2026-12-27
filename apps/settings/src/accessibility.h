@@ -26,6 +26,8 @@ class AccessibilityBackend : public QObject
     Q_PROPERTY(bool zoomEnabled READ zoomEnabled NOTIFY changed)
     Q_PROPERTY(QString zoomInShortcut READ zoomInShortcut NOTIFY changed)
     Q_PROPERTY(QString zoomOutShortcut READ zoomOutShortcut NOTIFY changed)
+    // Scrolling with a modifier key held zooms the screen (KWin's zoom effect): "" = off, "ctrl", "alt" (Option) or "meta" (Command)
+    Q_PROPERTY(QString scrollZoom READ scrollZoom NOTIFY changed)
     Q_PROPERTY(bool kdeAnimationsReduced READ kdeAnimationsReduced NOTIFY changed)
 
 public:
@@ -50,6 +52,8 @@ public:
     Q_INVOKABLE bool setPointerColours(const QString &fill, const QString &outline);   // false: the theme couldn't be made
     Q_INVOKABLE void setShakeToLocate(bool on);
     Q_INVOKABLE void setZoomEnabled(bool on);
+    QString scrollZoom() const;
+    Q_INVOKABLE void setScrollZoom(const QString &modifier);
     Q_INVOKABLE void setKdeReduceMotion(bool on);
 
 Q_SIGNALS:

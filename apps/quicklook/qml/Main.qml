@@ -29,6 +29,7 @@ Window {
         target: Tokens; property: "accentName"
         value: Tokens.accentPresets[ShellSettings.accentColor] ? ShellSettings.accentColor : "blue"
     }
+    Binding { target: Tokens; property: "highlightName"; value: ShellSettings.highlightColor }
 
     // ---- panel size for the current item (fit to the screen like macOS; images keep their aspect ratio)
     readonly property real maxW: Screen.desktopAvailableWidth * Tokens.quicklookMaxScreenFraction

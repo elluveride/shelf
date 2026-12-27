@@ -9,6 +9,9 @@ Column {
     id: pane
     property string paneId
     signal navigate(string target)
+    // Automatic, then the accent colours by name
+    readonly property var colorOptions: [{ value: "", text: qsTr("Automatic") }].concat(Object.keys(Tokens.accentPresets)
+        .map((n) => ({ value: n, text: n === "thisMac" ? qsTr("This Mac") : n.charAt(0).toUpperCase() + n.slice(1) })))
     spacing: Tokens.settingsGroupGap
     readonly property real glass: ShellSettings.glassOpacity >= 0 ? ShellSettings.glassOpacity : Tokens.glassOpacity
 
@@ -152,10 +155,15 @@ Column {
                 }
             }
         }
-        TipRow {
+        SettingRow {
             label: qsTr("Text highlight color")
-            reason: qsTr("Text selection follows the theme color; apps on Linux have no separate highlight color.")
-            PopupButton { value: qsTr("Automatic"); swatch: Qt.alpha(Tokens.accent, 0.5) }
+            detail: qsTr("In Shelf\u2019s own apps.")
+            PopupButton {
+                objectName: "highlightColor"
+                options: pane.colorOptions
+                value: ShellSettings.highlightColor; swatch: Tokens.textHighlight
+                onActivated: (v) => ShellSettings.highlightColor = v
+            }
         }
     }
     Group {
@@ -206,10 +214,14 @@ Column {
                 onActivated: (v) => ShellSettings.iconStyle = v
             }
         }
-        TipRow {
+        SettingRow {
             label: qsTr("Folder color")
-            reason: qsTr("Folder icons come from the asset pack in one color; Shelf can't tint them yet.")
-            PopupButton { value: qsTr("Automatic"); swatch: Tokens.accentPresets.blue.light }
+            PopupButton {
+                objectName: "folderColor"
+                options: pane.colorOptions
+                value: ShellSettings.folderColor; swatch: Tokens.accentPresets[ShellSettings.folderColor || "blue"].light
+                onActivated: (v) => ShellSettings.folderColor = v
+            }
         }
     }
 

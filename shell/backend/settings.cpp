@@ -315,6 +315,15 @@ void ShellSettings::setAccentColor(const QString &name)
     put(QStringLiteral("Appearance/accent"), accentNames().contains(name) ? name : QStringLiteral("multicolor"));
 }
 
+static QString presetOrNone(const QString &name)
+{
+    return name != u"multicolor" && accentNames().contains(name) ? name : QString();
+}
+QString ShellSettings::highlightColor() const { return presetOrNone(m_s.value(QStringLiteral("Appearance/highlight")).toString()); }
+void ShellSettings::setHighlightColor(const QString &name) { put(QStringLiteral("Appearance/highlight"), presetOrNone(name)); }
+QString ShellSettings::folderColor() const { return presetOrNone(m_s.value(QStringLiteral("Appearance/folderColor")).toString()); }
+void ShellSettings::setFolderColor(const QString &name) { put(QStringLiteral("Appearance/folderColor"), presetOrNone(name)); }
+
 qreal ShellSettings::glassOpacity() const
 {
     bool ok = false;
@@ -471,6 +480,8 @@ bool ShellSettings::reduceMotion() const { return m_s.value(QStringLiteral("Acce
 void ShellSettings::setReduceMotion(bool on) { put(QStringLiteral("Accessibility/reduceMotion"), on); }
 bool ShellSettings::reduceTransparency() const { return m_s.value(QStringLiteral("Accessibility/reduceTransparency"), false).toBool(); }
 void ShellSettings::setReduceTransparency(bool on) { put(QStringLiteral("Accessibility/reduceTransparency"), on); }
+bool ShellSettings::differentiateWithoutColor() const { return m_s.value(QStringLiteral("Accessibility/differentiateWithoutColor"), false).toBool(); }
+void ShellSettings::setDifferentiateWithoutColor(bool on) { put(QStringLiteral("Accessibility/differentiateWithoutColor"), on); }
 bool ShellSettings::increaseContrast() const { return m_s.value(QStringLiteral("Accessibility/increaseContrast"), false).toBool(); }
 void ShellSettings::setIncreaseContrast(bool on) { put(QStringLiteral("Accessibility/increaseContrast"), on); }
 

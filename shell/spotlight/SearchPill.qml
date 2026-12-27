@@ -75,7 +75,7 @@ Item {
         width: trail.x - x - Tokens.spotlightFieldTrailingGap
         font: Tokens.spotlightQueryFont
         color: "white"
-        selectionColor: Tokens.accent
+        selectionColor: Tokens.textHighlight; selectedTextColor: color
         clip: true
         cursorDelegate: Item {
             width: Tokens.spotlightCaretWidth
