@@ -9,6 +9,8 @@
 #include <QApplication>
 #include <QWindow>
 
+namespace shelfui { void setDarkTheme(bool dark); }   // the shared widgets' (accent popover); its theme.h has the name of ours
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
@@ -17,6 +19,10 @@ int main(int argc, char **argv)
     QGuiApplication::setDesktopFileName(QStringLiteral("org.shelf.activitymonitor"));
     QApplication::setStyle(QStringLiteral("Fusion"));   // neutral base; every visible control is drawn from tokens
     QApplication::setFont(am::Theme::instance()->font(am::metrics::textSize));
+
+    const auto dark = [] { shelfui::setDarkTheme(am::Theme::instance()->dark()); };
+    dark();
+    QObject::connect(am::Theme::instance(), &am::Theme::changed, &app, dark);
 
     Sampler sampler;
     am::MainWindow window(&sampler);

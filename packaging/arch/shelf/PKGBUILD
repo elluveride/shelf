@@ -12,7 +12,7 @@ makedepends=(cmake extra-cmake-modules ninja python python-pillow qt6-base qt6-d
              plasma-wayland-protocols layer-shell-qt kwin kdecoration kglobalaccel kwindowsystem kguiaddons libkscreen vulkan-headers
              gmp mpfr libwebp kparts konsole kio solid karchive libarchive kpipewire python-fonttools
              poppler-qt6 qt6-multimedia qt6-webengine syntax-highlighting kservice polkit-qt6
-             flatpak)   # optional features some apps compile in (flatpak: shelf-appstore is skipped without libflatpak)
+             hunspell flatpak)   # optional features some apps compile in (flatpak: shelf-appstore is skipped without libflatpak)
 checkdepends=(keyd nodejs python-dbus-next flatpak qpdf)   # python-dbus-next: agent-dbus-e2e; flatpak: App Store transaction test (temporary installation only)
 source=()
 _src="$(git -C "$startdir" rev-parse --show-toplevel 2>/dev/null || realpath "$startdir/../../..")"
@@ -55,8 +55,8 @@ _assert_all_taken() {  # every installed file must land in some package; a new a
 
 package_shelfkit() {
   pkgdesc="Shelf UI toolkit (QML + C++)"
-  depends=(qt6-base qt6-declarative qt6-svg shelf-icons)
-  optdepends=('ffmpeg: video thumbnails on the desktop, in stacks and Finder' 'poppler: PDF thumbnails on the desktop and in stacks')
+  depends=(qt6-base qt6-declarative qt6-svg shelf-icons hunspell)
+  optdepends=('hunspell-dictionary: spelling in your language (hunspell-en_us, hunspell-de, ...)' 'ffmpeg: video thumbnails on the desktop, in stacks and Finder' 'poppler: PDF thumbnails on the desktop and in stacks')
   _install_component
   _take /usr/lib/libshelfkit.so /usr/lib/qt6/qml/ShelfKit
 }
@@ -142,7 +142,7 @@ package_shelf-themes() {
 package_shelf-terminal() {
   pkgdesc="Shelf Terminal (Terminal.app look on Konsole's terminal part) + the fish/fastfetch greeting for Shelf sessions"
   # konsole ships konsolepart (the terminal KPart: inline images for the fastfetch logo)
-  depends=(qt6-base kparts kconfig kcoreaddons konsole)
+  depends=(qt6-base kparts kconfig kcoreaddons konsole hunspell)
   optdepends=('fish: default shell in Shelf Terminal; runs the fastfetch greeting in Shelf sessions'
               'fastfetch: system info with the Apple logo when a terminal opens'
               'librsvg: renders the asset-pack Apple logo SVG as the image logo (rsvg-convert)')
@@ -255,21 +255,21 @@ package_shelf-screenshot() {
 
 package_shelf-preview() {
   pkgdesc="Shelf Preview (images and PDFs, markup)"
-  depends=(qt6-base qt6-svg kwindowsystem poppler-qt6 qpdf)   # qpdf: moving, deleting and turning PDF pages without loss
+  depends=(qt6-base qt6-svg kwindowsystem poppler-qt6 qpdf hunspell)   # qpdf: moving, deleting and turning PDF pages without loss
   _install_component
   _take /usr/bin/shelf-preview /usr/share/applications/org.shelf.preview.desktop
 }
 
 package_shelf-textedit() {
   pkgdesc="Shelf TextEdit (plain and rich text)"
-  depends=(qt6-base qt6-svg kwindowsystem)
+  depends=(qt6-base qt6-svg kwindowsystem hunspell)
   _install_component
   _take /usr/bin/shelf-textedit /usr/share/applications/org.shelf.textedit.desktop
 }
 
 package_shelf-archive-utility() {
   pkgdesc="Shelf Archive Utility (expands and makes archives)"
-  depends=(qt6-base qt6-svg kwindowsystem libarchive)
+  depends=(qt6-base qt6-svg kwindowsystem libarchive hunspell)
   optdepends=('7zip: 7z and rar archives with a password')
   _install_component
   _take /usr/bin/shelf-archive-utility /usr/share/applications/org.shelf.archiveutility.desktop
@@ -277,7 +277,7 @@ package_shelf-archive-utility() {
 
 package_shelf-activity-monitor() {
   pkgdesc="Shelf Activity Monitor"
-  depends=(qt6-base kwindowsystem)
+  depends=(qt6-base kwindowsystem hunspell)
   _install_component
   _take /usr/bin/shelf-activity-monitor /usr/share/applications/org.shelf.activitymonitor.desktop
 }
@@ -330,7 +330,7 @@ package_shelf-desktop() {
            shelf-screenshot shelf-preview shelf-textedit shelf-archive-utility shelf-activity-monitor shelf-appstore shelf-music shelf-tools shelf-keyd fish fastfetch
            kwin plasma-workspace kscreenlocker sddm xdg-desktop-portal-kde polkit-kde-agent
            networkmanager-qt bluez-qt pulseaudio-qt powerdevil kscreen baloo kio-extras
-           flatpak poppler-qt6 libheif keyd ddcutil kvantum mesa
+           flatpak poppler-qt6 libheif keyd ddcutil kvantum mesa hunspell-en_us
            qt6-multimedia qt6-webengine syntax-highlighting kservice
            appmenu-gtk-module libdbusmenu-gtk3)   # GTK 3 apps export their menu bar to the global menu (Wayland)
   _assert_all_taken

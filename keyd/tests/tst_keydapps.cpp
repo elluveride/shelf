@@ -36,7 +36,7 @@ private Q_SLOTS:
             QVERIFY2(has(t, "cmd.c = C-S-c"), t);
         QVERIFY(has("app.zen_browser.zen", "cmd.leftbrace = A-left"));
         QVERIFY(has("steam_app_730", "main.leftalt = layer(alt)"));
-        QVERIFY(m_map.bindingsFor(u"org.shelf.finder"_s).isEmpty());
+        QVERIFY(m_map.bindingsFor(u"org.gnome.Calculator"_s).isEmpty());
         QVERIFY(m_map.bindingsFor(QString()).isEmpty());
         QVERIFY(m_map.bindingsFor(u"*"_s).isEmpty());   // an id is never a pattern
     }
@@ -57,6 +57,20 @@ private Q_SLOTS:
             QVERIFY2(term.contains(u"cmd.%1 = M-%1"_s.arg(key)), qPrintable(key));
         }
         QVERIFY(seen > 20);
+    }
+
+    // physical Ctrl gets a chord of its own in Shelf's apps; what Cmd sends stays, and Terminal keeps Ctrl+A for the shell
+    void emacsKeys()
+    {
+        for (const char *app : {"org.shelf.textedit", "org.shelf.settings", "org.shelf.finder"}) {
+            const QStringList b = m_map.bindingsFor(QString::fromLatin1(app));
+            QCOMPARE(b.size(), 11);
+            for (const QString &line : b)
+                QVERIFY2(line.startsWith(u"control.") && line.section(u'.', 1).front() == line.back() && line.contains(u" = C-A-M-"), qPrintable(line));
+        }
+        for (const char *app : {"org.shelf.terminal", "org.shelf.music", "app.zen_browser.zen", "kitty"})
+            for (const QString &line : m_map.bindingsFor(QString::fromLatin1(app)))
+                QVERIFY2(!line.startsWith(u"control."), qPrintable(line));
     }
 
     void keydAcceptsEveryOverride()
@@ -118,7 +132,7 @@ private Q_SLOTS:
             QVERIFY(lines().last().contains(u";cmd.c = M-c;"));
             QVERIFY(set(shell, u"org.shelf.terminal"_s));
             QCOMPARE(lines().size(), 1);   // unchanged: keyd isn't called again
-            QVERIFY(set(shell, u"org.shelf.finder"_s));
+            QVERIFY(set(shell, u"org.gnome.Calculator"_s));
             QCOMPARE(lines().last(), u"bind;reset;"_s);
             QVERIFY(set(shell, u"kitty"_s));
             QCOMPARE(lines().size(), 3);
