@@ -227,6 +227,7 @@ void ShellState::registerShortcuts()
         // Opt+Cmd+J = Write with Jarvis on the selected text
         {"jarvis-voice", "Talk to Jarvis (hold or tap)", QKeySequence(Qt::ALT | Qt::Key_Space), [] {}},
         {"jarvis-write", "Write with Jarvis", QKeySequence(Qt::META | Qt::ALT | Qt::Key_J), [this] { Q_EMIT writeRequested(QString()); }},
+        {"emoji", "Emoji & Symbols", QKeySequence(Qt::META | Qt::CTRL | Qt::Key_Space), [this] { Q_EMIT emojiRequested(); }},
         {"dock-autohide", "Turn Dock Hiding On/Off", QKeySequence(Qt::META | Qt::ALT | Qt::Key_D), [] {
              auto *s = ShellSettings::create(nullptr, nullptr);
              s->setDockAutohide(!s->dockAutohide());

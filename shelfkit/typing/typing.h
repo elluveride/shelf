@@ -37,6 +37,10 @@ public:
     static Typing *install(const Host &host);      // once per app; null: there is one already
     static Typing *instance();
 
+    // the field with the keyboard, or the one that had it when this app's window lost it
+    QObject *textField() const;
+    QRectF caretInWindow(QObject *field) const;
+    QTextDocument *document(QObject *field) const { return m_host.document(field); }   // of a multi-line field, else null
     static bool isText(const QObject *o);
     static bool isSecret(QObject *field);
     // the last smart change to `doc` is what Undo takes back now: where the caret stood before it, else -1. (Qt's undo leaves
@@ -64,6 +68,8 @@ private:
     QPointer<ChoicePopover> m_popover;
     QPointer<QObject> m_field;                     // the popover's
     std::function<void(int)> m_picked;
+    QPointer<QObject> m_last;                      // see textField()
+    bool m_bridged = false;
     int m_heldKey = 0;
     QString m_heldText;
     QPointer<QObject> m_heldField;

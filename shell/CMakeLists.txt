@@ -40,6 +40,7 @@ qt_add_qml_module(shelf-shell
         backend/brightness.h backend/brightness.cpp
         backend/filesearch.h backend/filesearch.cpp
         backend/dictionary.h backend/dictionary.cpp
+        backend/emojistore.h backend/emojistore.cpp backend/emojipicker.h backend/emojipicker.cpp backend/emojiwindows.h backend/emojiwindows.cpp
         backend/filepreview.h backend/filepreview.cpp ../apps/quicklook/src/previewinfo.h ../apps/quicklook/src/previewinfo.cpp
         backend/controldetails.h backend/controldetails.cpp
         backend/wifijoin.h backend/wifijoin.cpp
@@ -76,7 +77,7 @@ qt_add_qml_module(shelf-shell
         spotlight/Spotlight.qml spotlight/SearchPill.qml spotlight/GlassPanel.qml spotlight/Calculator.js
         spotlight/Conversions.js spotlight/AnswerCard.qml spotlight/GrowPanel.qml spotlight/FilePreviewPane.qml spotlight/DefinitionCard.qml
         spotlight/Actions.js spotlight/SystemActions.qml ../apps/settings/qml/Panes.js ../apps/settings/qml/SearchIndex.js
-        voice/VoicePill.qml jarvis/WritePanel.qml
+        voice/VoicePill.qml jarvis/WritePanel.qml emoji/EmojiPanel.qml
         controlcenter/ControlCenter.qml controlcenter/CCTile.qml controlcenter/CCWide.qml
         controlcenter/CCCircle.qml controlcenter/CCSlider.qml controlcenter/NowPlaying.qml controlcenter/NowPlayingDetail.qml controlcenter/PlayerProgress.qml
         controlcenter/CCControl.qml controlcenter/CCGallery.qml controlcenter/CCDetail.qml controlcenter/WifiPasswordForm.qml
@@ -214,6 +215,18 @@ if(BUILD_TESTING)
     target_compile_definitions(tst_dictionary PRIVATE SHELF_DICT="${CMAKE_BINARY_DIR}/generated/dictionary/english.dict")
     add_dependencies(tst_dictionary shelf_dictionary)
     add_test(NAME shell-dictionary COMMAND tst_dictionary)
+    add_executable(tst_emoji tests/tst_emoji.cpp backend/emojistore.h backend/emojistore.cpp backend/emojipicker.h backend/emojipicker.cpp)
+    target_include_directories(tst_emoji PRIVATE backend ${SHELF_GEN_DIR}/cpp ${CMAKE_SOURCE_DIR}/shelfkit/src)
+    set_target_properties(tst_emoji PROPERTIES AUTOMOC ON)
+    target_compile_definitions(tst_emoji PRIVATE EMOJI_FILE="${CMAKE_SOURCE_DIR}/data/emoji/emoji.tsv")
+    target_link_libraries(tst_emoji PRIVATE shelfkit Qt6::Test Qt6::Qml Qt6::Quick Qt6::DBus KF6::GuiAddons Fontconfig::Fontconfig)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        target_compile_options(tst_emoji PRIVATE -mno-direct-extern-access)
+    endif()
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/emoji-test)
+    add_test(NAME shell-emoji COMMAND ${CMAKE_COMMAND} -E env -- sh -c "rm -rf config && exec $<TARGET_FILE:tst_emoji>" WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/emoji-test)
+    set_tests_properties(shell-emoji PROPERTIES ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen;LC_ALL=C.UTF-8;DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/emoji-test/config")
     add_executable(tst_brightness tests/tst_brightness.cpp backend/brightness.cpp)
     target_include_directories(tst_brightness PRIVATE backend)
     set_target_properties(tst_brightness PROPERTIES AUTOMOC ON)

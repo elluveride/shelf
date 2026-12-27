@@ -29,7 +29,10 @@ apart. So keyd/apps.conf sends the eleven Emacs chords of physical Ctrl as Ctrl+
 that chord. Cmd+A stays Select All, and Terminal and other people's apps get Ctrl+A as before.
 
 This needs `shelf-keyd-appd`, which tells keyd the app in front. **Without that service physical Ctrl+A selects everything**, as
-Cmd+A does. Spotlight and the desktop's own panels aren't apps to it, so there physical Ctrl stays Ctrl.
+Cmd+A does. While Spotlight, a panel or a menu of the
+desktop has the keyboard, the shell names itself (`org.shelf.shell`, Main.qml `keyboardApp`), so the chords work there too.
+
+Emoji & Symbols: [emoji.md](emoji.md).
 
 ## Tests
 

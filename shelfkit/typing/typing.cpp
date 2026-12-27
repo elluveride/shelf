@@ -3,6 +3,7 @@
 #include "choicepopover.h"
 #include "shelf_tokens.h"
 #include "smarttext.h"
+#include "textbridge.h"
 #include "textinputsettings.h"
 
 #include <QFontMetricsF>
@@ -67,11 +68,25 @@ Typing::Typing(const Host &host, QObject *parent) : QObject(parent), m_host(host
             m_hold.stop();
         }
         m_killing = false;
+        if (now)
+            m_last = isText(now) ? now : nullptr;
+        if (now && isText(now) && !m_bridged) {
+            m_bridged = true;
+            new TextBridge(this);
+        }
         if (now && isText(now) && m_host.focused)
             m_host.focused(now);
     });
     qApp->installEventFilter(this);
 }
+
+QObject *Typing::textField() const
+{
+    QObject *now = QGuiApplication::focusObject();
+    return now ? (isText(now) ? now : nullptr) : m_last.data();
+}
+
+QRectF Typing::caretInWindow(QObject *field) const { return m_host.toWindow(field, ask(field, Qt::ImCursorRectangle).toRectF()); }
 
 bool Typing::isText(const QObject *o)
 {

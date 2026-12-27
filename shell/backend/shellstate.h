@@ -247,6 +247,7 @@ Q_SIGNALS:
     void jarvisRequested(const QString &question);
     void voiceKey(bool pressed);
     void writeRequested(const QString &text);
+    void emojiRequested();   // Ctrl+Cmd+Space
 
 private Q_SLOTS:
     void onGlassQualityChanged(int quality);

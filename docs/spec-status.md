@@ -164,7 +164,8 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Browser and game exceptions | partial | keyd/tests/tst_keydapps.cpp, with a fake keyd | same |
 | Gestures | done | kwin/effects/glass/shellgestures.h:2; no right-edge swipe for Notification Center | touchpad (owner) |
 | Accent popover, spelling underline, smart quotes, dashes and capitals (2.0, 12.3) | done | docs/typing.md; CTest shelfkit-typing, textedit-typing; tools/dev/typing-e2e.py with real keys in TextEdit, Settings, Jarvis, Finder and Spotlight; off in passwords, code and Terminal | look and order of the accents are estimates: no reference shows them |
-| Emacs keys on physical Ctrl (2.0, 12.3) | partial | shelfkit/typing/typing.cpp, keyd/apps.conf, keyd/tests/tst_keydapps.cpp; typing-e2e.py sends the chord keyd makes | only with shelf-keyd-appd enabled (owner), else Ctrl+A is Select All like Cmd+A; not in Spotlight; try with the real keyd |
+| Emacs keys on physical Ctrl (2.0, 12.3) | partial | shelfkit/typing/typing.cpp, keyd/apps.conf, keyd/tests/tst_keydapps.cpp; typing-e2e.py sends the chord keyd makes | only with shelf-keyd-appd enabled (owner), else Ctrl+A is Select All like Cmd+A; Spotlight and the shell's panels too; try with the real keyd |
+| Emoji & Symbols viewer, Ctrl+Cmd+Space (2.0, 12.3) | done | docs/emoji.md; shell/emoji, shell/backend/emojipicker.cpp; CTest shell-emoji; tools/dev/emoji-e2e.py: TextEdit, Settings, Spotlight, Terminal, GTK, Qt | look is an estimate: no reference shows it; names in English only; Edit > Emoji & Symbols only in TextEdit |
 | Accents in third-party apps | partial | tools/input-method, docs/input-method.md | prototype, not built or shipped: KWin puts the popover in the wrong place and a hang blocks typing |
 
 ## 5.12 Screenshots, 5.13 desktop and HUDs

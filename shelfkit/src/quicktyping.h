@@ -1,10 +1,22 @@
 #pragma once
 // ShelfKit's side of shelfkit/typing: accents and Emacs keys in every QML text field, spelling in the multi-line ones. A field
 // needs nothing for it. TextBehavior is what System Settings shows and changes.
+#include "shelfkit_export.h"
+
 #include <QObject>
+#include <QRectF>
 #include <QtQml/qqmlregistration.h>
 
 void installQuickTyping();   // once per app; providers.cpp does it
+
+// For the shell's Emoji & Symbols: the field of this process that has the keyboard (null: none), and putting text into it
+namespace ShelfKit {
+enum TextResult { TextInserted, TextNoField, TextSecret };   // = TextBridge::Result
+SHELFKIT_EXPORT QObject *textField();
+SHELFKIT_EXPORT bool isSecretField(QObject *field);
+SHELFKIT_EXPORT QRectF caretInWindow(QObject *field);
+SHELFKIT_EXPORT TextResult insertText(QObject *field, const QString &text);
+}
 
 class TextBehavior : public QObject
 {
