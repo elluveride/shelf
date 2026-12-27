@@ -216,14 +216,14 @@ html[shelf-page] ytmusic-nav-bar .right-content > .history-icon-button { order: 
 html[shelf-page] ytmusic-nav-bar .right-content:is(:hover, :focus-within) > .history-icon-button { opacity: 1; }
 html[shelf-page] ytmusic-nav-bar .right-content > :is(.sign-in-link, ytmusic-settings-button) { order: 1; margin-right: auto !important; }
 html[shelf-page] ytmusic-nav-bar .right-content > .sign-in-link {
-  display: flex !important; align-items: center; gap: 6.5px; height: 32px !important; padding: 0 !important; min-width: 0; background: none !important; box-shadow: none !important; font-size: 13px !important;
+  display: flex !important; align-items: center; gap: 6.5px; height: 32px !important; padding: 0 12px 0 2px !important; min-width: 0;
 }
 html[shelf-page] ytmusic-nav-bar .right-content > .sign-in-link::before {
   content: ""; flex: none; width: 28px; height: 28px; background: currentColor; opacity: .45; mask: var(--m-i-person) center / 32px no-repeat;
 }
 html[shelf-page] ytmusic-settings-button :is(tp-yt-paper-icon-button, button, yt-img-shadow, img) { width: 28px !important; height: 28px !important; padding: 0 !important; }
-@media (max-width: 935px) { html[shelf-page] ytmusic-nav-bar .right-content { padding-inline: 14px 6px !important; } html[shelf-page] ytmusic-nav-bar .right-content > .sign-in-link { width: 28px !important; overflow: hidden; } }
-html[shelf-page] ytmusic-app[guide-collapsed] ytmusic-nav-bar .right-content > .sign-in-link { width: 28px !important; overflow: hidden; }
+@media (max-width: 935px) { html[shelf-page] ytmusic-nav-bar .right-content { padding-inline: 14px 6px !important; } html[shelf-page] ytmusic-nav-bar .right-content > .sign-in-link { width: 28px !important; padding: 0 !important; overflow: hidden; } }
+html[shelf-page] ytmusic-app[guide-collapsed] ytmusic-nav-bar .right-content > .sign-in-link { width: 28px !important; padding: 0 !important; overflow: hidden; }
 
 /* ----- top bar ------------------------------------------------------------------------------------------------------- */
 ytmusic-nav-bar .left-content { flex: none !important; width: auto !important; min-width: max(var(--ytmusic-guide-width), 124px); }
@@ -316,6 +316,9 @@ ytmusic-app-layout:not([player-fullscreened]) > [slot="player-bar"] { box-shadow
     left: calc(var(--ytmusic-guide-width) + (var(--bar-room) - var(--bar-width)) / 2); bottom: 19px;
     width: var(--bar-width); height: 54px; border-radius: 27px;
     background-color: rgb(64 64 64); mix-blend-mode: darken;
+  }
+  @media (min-width: 1100px) {
+    html[shelf-pane] ytmusic-app:has(> ytmusic-app-layout[player-visible]:not([player-fullscreened]))::after { --bar-room: calc(100vw - var(--ytmusic-guide-width) - var(--music-pane-width)); }
   }
 }
 ytmusic-app-layout:not([player-fullscreened]) > [slot="player-bar"] {
@@ -418,7 +421,7 @@ ytmusic-player-bar .byline.complex-string > * { display: inline !important; }
 /* the player page's own button lies over the cover: a click there opens the whole window, and closes it again */
 ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .toggle-player-page-button {
   position: absolute !important; z-index: 2; left: var(--song-left); top: 8px !important; width: 38px !important; height: 38px !important; margin: 0 !important; padding: 7px !important; box-sizing: border-box;
-  border-radius: 5px; background: rgb(0 0 0 / .45); color: #fff; opacity: 0; transition: opacity 120ms; --yt-icon-button-icon-width: 24px; --yt-icon-button-icon-height: 24px;
+  color: #fff; opacity: 0; transition: opacity 120ms; --yt-icon-button-icon-width: 24px; --yt-icon-button-icon-height: 24px;
 }
 ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .toggle-player-page-button:is(:hover, :focus-within) { opacity: 1; }
 ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .toggle-player-page-button > yt-interaction { display: none; }
@@ -762,6 +765,9 @@ ytmusic-nav-bar .right-content > :is(yt-icon-button, .sign-in-link) {
   box-shadow: 0 0 0 1px var(--music-line);
 }
 ytmusic-nav-bar .right-content > yt-icon-button { border-radius: 18px; }
+/* at the sidebar's foot the name stands without a button's ground */
+html[shelf-page] ytmusic-nav-bar .right-content > .sign-in-link { padding: 0 !important; background: none !important; box-shadow: none !important; font-size: 13px !important; }
+ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .toggle-player-page-button { border-radius: 5px; background: rgb(0 0 0 / .45); }
 ytmusic-search-box .search-container { --m-r: 18px; animation: m-r 1s paused; box-shadow: none !important; }
 ytmusic-search-box input { --m-size: 13px; --m-fg: var(--music-text); animation: m-font 1s paused, m-size 1s paused, m-fg 1s paused; }
 ytmusic-search-box #suggestion-list { --m-r: 12px; animation: m-r 1s paused, m-lift 1s paused; }
