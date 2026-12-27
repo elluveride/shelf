@@ -133,7 +133,7 @@ got = typed.read_text() if typed.exists() else ""
 ui.check("Konsole: a held letter repeats", got.count("e") > 4 and not got.strip("e\n"), repr(got))
 
 # ---- it hangs: nothing can be typed until it goes on or is killed
-ui.click(at[0] + 100, at[1] + 112)
+ui.click(at[0] + 100, at[1] + 145)
 pid = int([x for x in log.read_text().splitlines() if x.startswith("started")][-1].split()[1])
 a = title("QT")
 os.kill(pid, 19)
@@ -156,6 +156,9 @@ ui.check("KWin starts it again", starts > 1, f"{starts} starts")
 a = title("QT")
 ui.type_text("bb")
 ui.check("typing goes on after the crash", title("QT").count("b") == a.count("b") + 2, title("QT"))
+hold(E)
+ui.key(TWO)
+ui.check("and accents work again", title("QT").count("\u00e9") == a.count("\u00e9") + 1, title("QT"))
 for _ in range(12):
     ui.key(CRASH)
     time.sleep(1.2)
