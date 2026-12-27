@@ -12,17 +12,11 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import uidrive as ui  # noqa: E402
 
-mine = b"XDG_RUNTIME_DIR=" + os.environ["XDG_RUNTIME_DIR"].encode()
-
 
 def kwin():
-    for d in filter(str.isdigit, os.listdir("/proc")):
-        try:
-            if open(f"/proc/{d}/comm").read() == "kwin_wayland\n" and mine in open(f"/proc/{d}/environ", "rb").read().split(b"\0"):
-                return int(d)
-        except OSError:
-            continue   # gone, or not ours to read
-    raise SystemExit("no nested KWin")
+    """the KWin of this session's private bus (its environment can't be read: it has capabilities)"""
+    return int(subprocess.run(["busctl", "--user", "--json=short", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                               "GetConnectionUnixProcessID", "s", "org.kde.KWin"], check=True, capture_output=True, text=True).stdout.split("[")[1].split("]")[0])
 
 
 def cpu(pid):

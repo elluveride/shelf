@@ -66,10 +66,10 @@ px = ground("inspector", "Info")
 ui.check("Preview's inspector has Shelf's colours", fits(px), px)
 ui.key(ui.ESC, 0.8)
 ui.check("Esc closes it", ui.window("Info", 0) is None)
-ui.capture(f"dialog-{MODE}-bar")
-ui.shell("OpenMenuAt", 5)            # Tools
+ui.shell("OpenMenuAt", 6)            # Tools: the Apple menu is 0, the app's own 1
 time.sleep(0.8)
-ui.type_text("adjust s")
+ui.capture(f"dialog-{MODE}-tools-menu")
+ui.type_text("adj")
 ui.key(ui.RETURN, 1.5)
 px = ground("adjust-size", "Adjust Size")
 ui.check("Adjust Size has Shelf's colours", fits(px), px)

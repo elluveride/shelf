@@ -276,7 +276,7 @@ Window {
         StatusButton {
             id: more
             objectName: "overflowChevron"
-            host: bar; itemId: "more"
+            host: bar; itemId: "more"; label: qsTr("More Menu Bar Items")
             property bool expanded: false
             wanted: false
             implicitWidth: Tokens.menuBarStatusItemWidth
@@ -289,14 +289,14 @@ Window {
         }
         StatusButton {   // a screen recording is running (Cmd+Shift+5): stop it
             objectName: "stopRecording"
-            host: bar; itemId: "recording"
+            host: bar; itemId: "recording"; label: qsTr("Stop Recording")
             wanted: Recording.active
             onClicked: Recording.stop()
             SFSymbol { anchors.centerIn: parent; name: "stop.circle"; color: bar.ink; pointSize: 14 }
         }
         StatusButton {   // Focus: the glyph of the mode that is on ("Show When Active"); opens the list of modes
             objectName: "focusItem"
-            host: bar; itemId: "focus"
+            host: bar; itemId: "focus"; label: qsTr("Focus")
             wanted: ShellSettings.activeFocusId !== "" && !ShellSettings.menuBarHidden.includes("focus")
             active: bar.popups && ShellState.controlCenterOpen && ControlDetails.open === "focus"
             onClicked: bar.openModule("focus")
@@ -318,7 +318,7 @@ Window {
             SFSymbol { anchors.centerIn: parent; name: "person.crop.circle.fill"; color: bar.ink; pointSize: 13 }
         }
         StatusButton {
-            host: bar; itemId: "battery"
+            host: bar; itemId: "battery"; label: qsTr("Battery")
             wanted: (SystemStatus.hasBattery || ShellState.demo) && !ShellSettings.menuBarHidden.includes("battery")
             BatteryGlyph {
                 anchors.centerIn: parent
@@ -330,7 +330,7 @@ Window {
             implicitWidth: 27 + 12
         }
         StatusButton {
-            host: bar; itemId: "wifi"
+            host: bar; itemId: "wifi"; label: qsTr("Wi-Fi")
             wanted: !ShellSettings.menuBarHidden.includes("wifi")
             // macOS: the Wi-Fi menu (networks + Wi-Fi Settings…) = Control Center's Wi-Fi module opened up
             active: bar.popups && ShellState.controlCenterOpen && ControlDetails.open === "wifi"
@@ -343,7 +343,7 @@ Window {
             }
         }
         StatusButton {
-            host: bar; itemId: "spotlight"
+            host: bar; itemId: "spotlight"; label: qsTr("Spotlight")
             wanted: !ShellSettings.menuBarHidden.includes("spotlight")
             onClicked: ShellState.ToggleSpotlight()
             active: bar.popups && ShellState.spotlightOpen
@@ -351,7 +351,7 @@ Window {
         }
         StatusButton {
             id: ccItem
-            host: bar; itemId: "controlcenter"
+            host: bar; itemId: "controlcenter"; label: qsTr("Control Center")
             readonly property bool display: bar.hudShown === "brightness"
             onClicked: ShellState.ToggleControlCenter()
             active: bar.popups && ShellState.controlCenterOpen || display
@@ -359,7 +359,7 @@ Window {
             SFSymbol { anchors.centerIn: parent; name: ccItem.display ? "display" : "switch.2"; color: bar.ink; pointSize: 13 }
         }
         StatusButton {   // Jarvis (Siri's spot): the answer card under the Spotlight pill, in Ask mode
-            host: bar; itemId: "jarvis"
+            host: bar; itemId: "jarvis"; label: qsTr("Jarvis")
             wanted: !ShellSettings.menuBarHidden.includes("jarvis")
             onClicked: {
                 if (Jarvis.cardOpen && ShellState.spotlightOpen) { ShellState.spotlightOpen = false; return }
@@ -370,7 +370,7 @@ Window {
             SFSymbol { anchors.centerIn: parent; name: "jarvis"; color: bar.ink; pointSize: 13 }
         }
         StatusButton {
-            host: bar; itemId: "clock"
+            host: bar; itemId: "clock"; label: clock.text
             onClicked: ShellState.ToggleNotificationCenter()
             active: bar.popups && ShellState.notificationCenterOpen
             Text {

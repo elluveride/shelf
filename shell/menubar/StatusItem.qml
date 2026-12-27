@@ -9,6 +9,8 @@ Item {
     required property var modelData
     readonly property string itemId: "tray:" + modelData.id
     readonly property bool wanted: true
+    Accessible.role: Accessible.ButtonMenu
+    Accessible.name: modelData.title
     property bool folded: false      // behind the chevron (Overflow.js)
     visible: !folded
     Component.onCompleted: host.arrange()
