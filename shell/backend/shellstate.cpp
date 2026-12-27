@@ -1,4 +1,5 @@
 #include "shellstate.h"
+#include "musiclink.h"
 #include "launch.h"
 #include <QDBusAbstractAdaptor>
 #include <QDBusPendingCall>
@@ -74,6 +75,13 @@ private:
     ShellState *m_state;
 };
 } // namespace
+
+// The MiniPlayer has the keyboard: Cmd+Q, Cmd+H and Cmd+M must not reach the window that was in front before
+static bool miniPlayerActive()
+{
+    const auto *link = MusicLink::create(nullptr, nullptr);
+    return link->mini() && link->miniActive;
+}
 
 ShellState::ShellState(QObject *parent)
     : QObject(parent)
@@ -187,6 +195,7 @@ void ShellState::registerShortcuts()
             {QKeySequence(Qt::META | Qt::Key_AsciiTilde)}},
         {"hide-app", "Hide the front app", QKeySequence(Qt::META | Qt::Key_H), [this] {
              if (m_switcher) { Q_EMIT switcherAppKey(QStringLiteral("h")); return; }   // Cmd+Tab, then H: that app
+             if (miniPlayerActive()) return;
              auto *t = WindowTracker::create(nullptr, nullptr);
              t->hideApp(t->activeAppId());
          }},
@@ -194,13 +203,14 @@ void ShellState::registerShortcuts()
         // Zen, Electron and GTK apps ignored them). Finder has no Quit (macOS).
         {"quit-app", "Quit the front app", QKeySequence(Qt::META | Qt::Key_Q), [this] {
              if (m_switcher) { Q_EMIT switcherAppKey(QStringLiteral("q")); return; }
+             if (miniPlayerActive()) { Q_EMIT MusicLink::create(nullptr, nullptr)->quitRequested(); return; }
              auto *t = WindowTracker::create(nullptr, nullptr);
              if (!t->desktopFocused() && !t->activeAppId().isEmpty() && t->activeAppId() != u"org.shelf.finder")
                  t->closeApp(t->activeAppId());
          }},
         {"minimize-window", "Minimize the front window", QKeySequence(Qt::META | Qt::Key_M), [] {
              auto *t = WindowTracker::create(nullptr, nullptr);
-             if (!t->desktopFocused())
+             if (!t->desktopFocused() && !miniPlayerActive())
                  t->minimizeActive();
          }},
         // Close All and Minimize All (macOS: Option with Cmd+W and Cmd+M). Physical Opt+Cmd+W comes as Ctrl+Alt+W from keyd
@@ -427,6 +437,12 @@ void ShellState::SwitcherCancel()
     m_switcher = false;
     Q_EMIT switcherChanged();
 }
+bool ShellState::ActivateApp(const QString &appId)
+{
+    auto *t = WindowTracker::instance();
+    return t && !appId.isEmpty() && t->activateApp(appId);
+}
+
 void ShellState::FocusMenuBar()
 {
     const bool again = m_menuFocus;

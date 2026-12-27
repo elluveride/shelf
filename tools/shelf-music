@@ -50,6 +50,7 @@ QUIT_TIMEOUT = 15
 REACH_TIMEOUT = 6
 LINGER = 2               # how long after a click on a quitting Music its Zen may still be there
 STATE = "shelf-music.json"
+KEYD = "/run/keyd.socket"   # keyd runs: Cmd with an arrow arrives as Home, End, Ctrl+Home, Ctrl+End (keyd/base.conf)
 BEGIN = "// >>> shelf-music: managed block, rewritten at every start (put your own lines outside it)"
 END = "// <<< shelf-music"
 # XDG_DATA_HOME: Zen writes the album art for Now Playing to $XDG_DATA_HOME/firefox-mpris/<pid>_<n>.png. The pid is 2 in every
@@ -276,6 +277,21 @@ RAISE = "w.minimized = false; workspace.activeWindow = w;"
 CLOSE = "w.closeWindow();"
 
 
+def raised_by_shell() -> bool:
+    """The shell brings a closed window back as it was, at once; KWin alone would pour it out of the Dock."""
+    try:
+        for app in (FLATPAK_APP_ID, APP_ID):
+            r = subprocess.run(["gdbus", "call", "--session", "--timeout", "3", "--dest", "org.shelf.Shell", "--object-path", "/Shell",
+                                "--method", "org.shelf.Shell.ActivateApp", app], capture_output=True, text=True, timeout=5)
+            if r.returncode:   # no shell, or an older one
+                return False
+            if "true" in r.stdout:
+                return True
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return False
+
+
 def windows(action: str) -> bool:
     """Through a KWin script: a program that isn't in front may not raise another one's window by itself."""
     def kwin(path: str, method: str, *args: str) -> str:
@@ -347,6 +363,8 @@ def start(zen: Zen, command: str, lyrics: threading.Thread) -> int:
     # Just quit: Zen gives up the profile before its name on D-Bus, and a new one that finds the name taken can't be reached
     wait_for(lambda: not reachable(zen.profile), QUIT_TIMEOUT)
     env = {"SHELF_MUSIC_OPEN": command} if command != "show" else {}
+    if os.path.exists(KEYD):
+        env["SHELF_MUSIC_CMD_ARROWS"] = "1"
     try:
         out = open(zen.profile / "zen.log", "wb")
     except OSError:
@@ -403,7 +421,7 @@ def run(argv: list[str]) -> int:
             return rc
         if command != "show":
             break
-        rc = 0 if windows(RAISE) else send(zen, "show")
+        rc = 0 if raised_by_shell() or windows(RAISE) else send(zen, "show")
         if wait_for(lambda: not running(zen.profile), LINGER):   # it was just quitting: open it anew
             continue
         if rc == 0 and wait_for(lambda: reachable(zen.profile), REACH_TIMEOUT):
@@ -414,7 +432,7 @@ def run(argv: list[str]) -> int:
     rc = send(zen, command)
     if rc:
         notify("Music isn’t responding", "Quit Music and open it again.")
-    if command == "home":
+    if command == "home" and not raised_by_shell():
         windows(RAISE)
     return rc
 

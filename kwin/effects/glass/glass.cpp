@@ -1073,7 +1073,12 @@ void GlassDBus::UnhideWindows(const QStringList &uuids)
     m_effect->setMinimizedInstantly(uuids, false);
 }
 
-void ShelfGlassEffect::setMinimizedInstantly(const QStringList &uuids, bool minimized)
+void GlassDBus::CloseWindows(const QStringList &uuids)
+{
+    m_effect->setMinimizedInstantly(uuids, true, true);
+}
+
+void ShelfGlassEffect::setMinimizedInstantly(const QStringList &uuids, bool minimized, bool closed)
 {
     // KWin's minimize effects return early while a full-screen effect is active (they check it synchronously in
     // their windowMinimized/windowUnminimized slots), so claim that role for the duration of the state change.
@@ -1086,6 +1091,17 @@ void ShelfGlassEffect::setMinimizedInstantly(const QStringList &uuids, bool mini
         EffectWindow *w = effects->findWindow(QUuid::fromString(id));
         if (!w || !(w->isNormalWindow() || w->isDialog()))
             continue;
+        if (Window *win = closed ? w->window() : nullptr; win && !win->skipSwitcher()) {
+            // not in Mission Control and App Exposé either, until it comes back on whatever way
+            win->setSkipSwitcher(true);
+            auto back = std::make_shared<QMetaObject::Connection>();
+            *back = connect(win, &Window::minimizedChanged, this, [win, back] {
+                if (win->isMinimized())
+                    return;
+                win->setSkipSwitcher(false);
+                disconnect(*back);
+            });
+        }
         if (minimized && !w->isMinimized())
             w->minimize();
         else if (!minimized && w->isMinimized())

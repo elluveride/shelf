@@ -33,6 +33,7 @@ qt_add_qml_module(shelf-shell
         backend/jarvis.h backend/jarvis.cpp
         backend/worldclock.h backend/worldclock.cpp
         backend/nowplaying.h backend/nowplaying.cpp
+        backend/musiclink.h backend/musiclink.cpp backend/songbanner.h backend/songbanner.cpp
         backend/recentitems.h backend/recentitems.cpp
         backend/docklayout.h backend/docklayout.cpp
         backend/windowthumbs.h backend/windowthumbs.cpp backend/windowshot.h backend/windowshot.cpp
@@ -89,6 +90,7 @@ qt_add_qml_module(shelf-shell
         screenshot/RegionSelector.qml screenshot/Thumbnail.qml
         session/SessionDialog.qml session/ShellAlert.qml session/ForceQuit.qml
         about/AboutPanel.qml
+        music/MusicApp.qml music/MiniPlayer.qml
 )
 # --demo Weather data (a recorded Open-Meteo response; WeatherService::useDemoData)
 set_source_files_properties(tests/data/open-meteo-forecast-phoenix.json PROPERTIES QT_RESOURCE_ALIAS weather-demo.json)
@@ -360,6 +362,15 @@ if(BUILD_TESTING)
     find_program(DBUS_RUN_SESSION dbus-run-session)
     if(DBUS_RUN_SESSION)
         add_test(NAME shell-nowplaying COMMAND ${DBUS_RUN_SESSION} --config-file=${CMAKE_SOURCE_DIR}/tools/dev/bare-bus.conf -- env SHELF_PRIVATE_BUS=1 $<TARGET_FILE:tst_nowplaying>)
+    endif()
+    add_executable(tst_musiclink tests/tst_musiclink.cpp backend/musiclink.cpp backend/songbanner.cpp backend/notifications.cpp backend/nowplaying.cpp)
+    target_include_directories(tst_musiclink PRIVATE backend)
+    set_target_properties(tst_musiclink PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_musiclink PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus Qt6::Network)
+    target_compile_definitions(tst_musiclink PRIVATE SHELF_FAKE_MPRIS="${CMAKE_CURRENT_SOURCE_DIR}/tests/fake-mpris.py")
+    if(DBUS_RUN_SESSION)
+        add_test(NAME shell-musiclink COMMAND ${DBUS_RUN_SESSION} --config-file=${CMAKE_SOURCE_DIR}/tools/dev/bare-bus.conf -- env SHELF_PRIVATE_BUS=1
+                 timeout -k 5 100 $<TARGET_FILE:tst_musiclink>)   # ctest's own limit ends dbus-run-session and leaves the test running
     endif()
     add_executable(tst_lockfeed tests/tst_lockfeed.cpp backend/lockfeed.cpp backend/userswitch.h backend/userswitch.cpp backend/notifications.cpp backend/nowplaying.cpp)
     target_include_directories(tst_lockfeed PRIVATE backend)

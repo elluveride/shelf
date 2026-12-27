@@ -292,7 +292,14 @@ QVariantMap NowPlaying::music() const
     const QVariantMap md = parseMetadata(it->metadata);
     return {{u"available"_s, true}, {u"title"_s, md[u"title"_s]}, {u"artist"_s, md[u"artist"_s]}, {u"album"_s, md[u"album"_s]},
             {u"playing"_s, it->status == u"Playing"}, {u"canPlayPause"_s, canPlayPause(*it)},
-            {u"canNext"_s, it->canNext}, {u"canPrevious"_s, it->canPrevious}};
+            {u"canNext"_s, it->canNext}, {u"canPrevious"_s, it->canPrevious},
+            {u"artUrl"_s, it->art}, {u"length"_s, lengthOf(*it)}, {u"canSeek"_s, it->canSeek && lengthOf(*it) > 0}};
+}
+
+qreal NowPlaying::musicPosition() const
+{
+    const auto it = m_players.constFind(musicService());
+    return it == m_players.cend() ? 0 : positionOf(*it);
 }
 
 // ---- properties
@@ -504,19 +511,22 @@ void NowPlaying::fetchPosition(int delayMs)
         m_posDelay.start(delayMs);
         return;
     }
-    auto msg = QDBusMessage::createMethodCall(m_current, kPath, kProps, u"Get"_s);
-    msg << kPlayer << u"Position"_s;
-    const QString service = m_current;
-    auto *w = new QDBusPendingCallWatcher(m_bus.asyncCall(msg, kCallMs), this);
-    connect(w, &QDBusPendingCallWatcher::finished, this, [this, service, w] {
-        w->deleteLater();
-        const QDBusPendingReply<QDBusVariant> r = *w;
-        const auto it = m_players.find(service);
-        if (r.isError() || it == m_players.end())
-            return;
-        setPosition(*it, r.value().variant().toLongLong() / 1e6);
-        Q_EMIT positionChanged();
-    });
+    for (const QString &service : QSet<QString>{m_current, musicService()}) {   // the MiniPlayer shows Music's, whatever else plays
+        if (service.isEmpty())
+            continue;
+        auto msg = QDBusMessage::createMethodCall(service, kPath, kProps, u"Get"_s);
+        msg << kPlayer << u"Position"_s;
+        auto *w = new QDBusPendingCallWatcher(m_bus.asyncCall(msg, kCallMs), this);
+        connect(w, &QDBusPendingCallWatcher::finished, this, [this, service, w] {
+            w->deleteLater();
+            const QDBusPendingReply<QDBusVariant> r = *w;
+            const auto it = m_players.find(service);
+            if (r.isError() || it == m_players.end())
+                return;
+            setPosition(*it, r.value().variant().toLongLong() / 1e6);
+            Q_EMIT positionChanged();
+        });
+    }
 }
 
 void NowPlaying::onSeeked(qlonglong position, const QDBusMessage &msg)
@@ -550,22 +560,25 @@ void NowPlaying::watchPosition(QObject *who, bool on, bool tick)
 
 void NowPlaying::tickWhileWatched()
 {
-    const bool on = playing() && std::any_of(m_watchers.cbegin(), m_watchers.cend(), [](bool tick) { return tick; });
+    const auto music = m_players.constFind(musicService());
+    const bool on = (playing() || (music != m_players.cend() && music->status == u"Playing")) && std::any_of(m_watchers.cbegin(), m_watchers.cend(), [](bool tick) { return tick; });
     if (on != m_tick.isActive())
         on ? m_tick.start() : m_tick.stop();
 }
 
-void NowPlaying::seek(qreal seconds)
+void NowPlaying::seek(qreal seconds) { seekIn(m_current, seconds); }
+
+void NowPlaying::seekIn(const QString &service, qreal seconds)
 {
-    const auto it = m_players.find(m_current);
-    if (it == m_players.end() || !canSeek())
+    const auto it = m_players.find(service);
+    if (it == m_players.end() || !it->canSeek || lengthOf(*it) <= 0)
         return;
-    const qreal to = qBound(0.0, seconds, length());
+    const qreal to = qBound(0.0, seconds, lengthOf(*it));
     const QString track = it->metadata.value(u"mpris:trackid"_s).toString();
     if (track.startsWith(u'/') && track != u"/org/mpris/MediaPlayer2/TrackList/NoTrack")
-        call(m_current, u"SetPosition"_s, {QVariant::fromValue(QDBusObjectPath(track)), qlonglong(to * 1e6)});
+        call(service, u"SetPosition"_s, {QVariant::fromValue(QDBusObjectPath(track)), qlonglong(to * 1e6)});
     else
-        call(m_current, u"Seek"_s, {qlonglong((to - position()) * 1e6)});
+        call(service, u"Seek"_s, {qlonglong((to - positionOf(*it)) * 1e6)});
     setPosition(*it, to);
     Q_EMIT positionChanged();
     fetchPosition(800);

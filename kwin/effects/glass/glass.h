@@ -136,6 +136,9 @@ public Q_SLOTS:
     // are KWin internal ids (= org_kde_plasma_window uuids); UnhideWindows activates the last one.
     void HideWindows(const QStringList &uuids);
     void UnhideWindows(const QStringList &uuids);
+    // The same for a window that is closed while its app goes on (Music): it also counts as skipSwitcher while it is away, so
+    // Mission Control and App Exposé leave it out, and a shell that starts anew knows it from a minimized one.
+    void CloseWindows(const QStringList &uuids);
     // Green button (tilemenu.h): the pointer rests on / holds the green light of the window under it, whose bottom
     // centre is at (x, y) in the window's frame coordinates; LeaveTileMenu when the pointer leaves the light (now =
     // it was clicked: close at once). TileWindow carries out the choice.
@@ -224,7 +227,7 @@ public:
     DesktopReveal *desktopReveal() const;
     SourceZoom *sourceZoom() const;
     UnlockAnimation *unlockAnimation() const { return m_unlock; }
-    void setMinimizedInstantly(const QStringList &uuids, bool minimized);
+    void setMinimizedInstantly(const QStringList &uuids, bool minimized, bool closed = false);
 
 private Q_SLOTS:
     void slotWindowAdded(KWin::EffectWindow *w);

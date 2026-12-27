@@ -61,6 +61,9 @@ if "org.freedesktop.DBus.NameHasOwner" in sys.argv:   # the name is there while 
         print("(false,)")
     except FileNotFoundError: print("(false,)")
     except OSError: print("(true,)")
+if "org.shelf.Shell.ActivateApp" in sys.argv:   # no shell unless a test says so
+    if not os.environ.get("FAKE_SHELL"): sys.exit(1)
+    print("(true,)" if sys.argv[-1] == os.environ["FAKE_SHELL"] else "(false,)")
 if "org.kde.kwin.Scripting.loadScript" in sys.argv:
     with open(os.environ["FAKE_LOG"] + ".js", "w") as f: f.write(open(sys.argv[-2]).read())
     if os.environ.get("FAKE_NO_KWIN"): sys.exit(1)
@@ -178,6 +181,27 @@ class Start(Case):
         self.assertIn("workspace.activeWindow = w", js)
         self.assertIn("w.minimized = false", js)
         self.assertIn(f'"{ZEN}.org.shelf.music"', js)
+
+    def test_the_shell_brings_a_closed_window_back(self):
+        """KWin alone would pour it out of the Dock, where a closed window has no tile."""
+        self.run_main()
+        for app in (f"{ZEN}.org.shelf.music", "org.shelf.music"):
+            os.environ["FAKE_SHELL"] = app
+            self.assertEqual(self.run_main()[0], 0)
+        self.assertFalse(Path(str(self.log) + ".js").exists())
+        self.assertEqual(len(self.starts()), 1)
+        os.environ["FAKE_SHELL"] = "none"   # a shell that knows no window of it
+        self.assertEqual(self.run_main()[0], 0)
+        self.assertTrue(Path(str(self.log) + ".js").exists())
+
+    def test_the_companion_learns_how_cmd_and_an_arrow_arrive(self):
+        (self.home / "keyd").touch()
+        for there in (True, False):
+            with mock.patch.object(self.m, "KEYD", str(self.home / ("keyd" if there else "none"))):
+                self.run_main()
+            self.assertEqual("--env=SHELF_MUSIC_CMD_ARROWS=1" in self.starts()[-1], there)
+            self.stop_zen()
+            (self.profile / "quit").unlink()
 
     def test_without_kwin_the_running_app_is_asked(self):
         self.run_main()
@@ -515,7 +539,13 @@ class Profile(Case):
             self.assertLessEqual({"api.js", "schema.json", "background.js"}, names)
             api = manifest["experiment_apis"]["shelfMusic"]
             self.assertLessEqual({api["schema"], api["parent"]["script"], *manifest["background"]["scripts"]}, names)
-            json.loads(z.read("schema.json"))
+            schema = json.loads(z.read("schema.json"))[0]
+            background = z.read("background.js").decode()
+            for name in [x["name"] for x in schema["functions"] + schema["events"]]:
+                self.assertIn("browser.shelfMusic." + name, background)
+            (inside,) = manifest["content_scripts"]   # in YouTube Music's page and nowhere else
+            self.assertEqual((inside["matches"], inside["js"], inside["all_frames"]), (["https://music.youtube.com/*"], ["page.js"], False))
+            self.assertEqual(manifest["permissions"], ["https://music.youtube.com/*"])
 
 
 class Preferences(unittest.TestCase):
@@ -588,6 +618,37 @@ class Links(unittest.TestCase):
                                   ["https://support.google.com/accounts", True]), [True, False, False])
         self.assertEqual(self.ask(["https://accounts.google.co.uk/accounts/SetSID", True], ["http://login.school.example/saml", True],
                                   ["https://www.youtube.com/watch?v=x", True], ["https://www.youtube.com/signin?next=x", True]), [True, False, False, True])
+
+    def test_what_the_page_says_is_checked(self):
+        good = {"signedIn": True, "page": "library", "shuffle": False, "repeat": "one", "liked": None, "lyrics": True, "upNext": False,
+                "volume": 41.6, "fullPlayer": False}
+        clean = lambda v: self.run_rules("cleanState(JSON.parse(process.argv[1]))", json.dumps(v))  # noqa: E731
+        self.assertEqual(clean(good), {**good, "volume": 42})
+        bad = {"signedIn": "true", "page": "https://evil.example/", "shuffle": 1, "repeat": "<b>", "liked": {}, "lyrics": [], "volume": 101,
+               "upNext": "x", "fullPlayer": 0, "title": "text", "do": "close"}
+        self.assertEqual(clean(bad), dict.fromkeys(good))
+        for v in (None, [], "x", 5):
+            self.assertIsNone(clean(v))
+
+    def test_shortcuts(self):
+        def key(code, *mods, arrows=False):
+            return self.run_rules("shortcut(...JSON.parse(process.argv[1]))",
+                                  json.dumps([{"code": code, **{m: m in mods for m in ("ctrl", "meta", "alt", "shift")}}, arrows]))
+        for cmd in ("ctrl", "meta"):
+            self.assertEqual([key(k, cmd) for k in ("ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "KeyL", "KeyF", "KeyU")],
+                             ["next", "previous", "volume-up", "volume-down", "current-song", "search", "up-next"])
+            self.assertEqual((key("KeyM", cmd, "alt"), key("KeyF", cmd, "shift")), ("mini", "full-player"))
+        self.assertEqual(key("Space"), "playpause")
+        for args in (("Space", "ctrl"), ("Space", "shift"), ("KeyL",), ("KeyL", "ctrl", "meta"), ("KeyM", "ctrl"), ("ArrowRight",), ("ArrowRight", "alt"),
+                     ("Home",), ("End",), ("Home", "ctrl"), ("KeyZ", "ctrl"), ("constructor", "ctrl")):
+            self.assertEqual(key(*args), "", args)
+        # keyd/base.conf: Cmd+Left, Right, Up, Down
+        base = (REPO / "keyd/base.conf").read_text()
+        for line in ("left = home", "right = end", "up = C-home", "down = C-end"):
+            self.assertIn("\n" + line + "\n", base)
+        self.assertEqual([key("Home", arrows=True), key("End", arrows=True), key("Home", "ctrl", arrows=True), key("End", "ctrl", arrows=True)],
+                         ["previous", "next", "volume-up", "volume-down"])
+        self.assertEqual(key("Home", "shift", arrows=True), "")
 
     def test_the_bar_shows_whose_page_it_is(self):
         self.assertEqual(self.run_rules("[shortHost('accounts.google.com'), shortHost('accounts.google.com.' + 'a'.repeat(200) + '.evil.example')]"),

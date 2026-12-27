@@ -21,7 +21,13 @@ Zen updates Better Lyrics. If you remove it, it stays removed; delete `shelf-mus
 
 ## Using it
 
-- Red light, Cmd+W: puts the window away in the Dock, the music goes on. Cmd+Q and the Dock's Quit end it.
+- Red light, Cmd+W: closes the window, the music goes on. Music keeps its dot in the Dock and gets no tile; a click on it (or
+  Cmd+Tab, Spotlight) brings the window back. Yellow light, Cmd+M: a tile, as everywhere. Cmd+Q and the Dock's Quit end it.
+- Shortcuts, except in a text field: Space, Cmd+Right and Cmd+Left (next, previous), Cmd+Up and Cmd+Down (volume), Cmd+L
+  (current song), Cmd+F (search), Cmd+U (Up Next), Shift+Cmd+F (full-screen player), Opt+Cmd+M (MiniPlayer).
+- Window > Switch to MiniPlayer: a small player above all windows in place of the big one. Drag it anywhere, it remembers its place.
+- Settings > Notifications > Music > "When song changes": a banner for each new song while Music isn't in front. Off at first.
+- In the menus, what YouTube Music has nothing for is greyed out.
 - Empty parts of the page's top row move the window.
 - Cmd+, opens the lyrics settings. Cmd+[ and Cmd+] go back and forward.
 - On every page that isn't YouTube Music (sign-in, Better Lyrics' theme gallery) a bar at the top shows the address and
@@ -48,6 +54,16 @@ normal Zen profiles are never read or changed. Deleting the folder resets Music,
 **Window id.** KWin 6.8 only lets a Flatpak use window ids that begin with its own, so that no app can pass for another. Music's
 windows are therefore `app.zen_browser.zen.org.shelf.music`, and `org.shelf.music` with a Zen from a package. The desktop file
 is `org.shelf.music` and names the long id as its `StartupWMClass`.
+
+**Closing.** The window isn't unmapped, because Zen would stop with its last window. The companion asks the shell, the shell asks the
+glass effect (`CloseWindows`), and KWin minimizes the window at once and leaves it out of the switcher. That mark is KWin's
+`skipSwitcher`, so a shell that starts anew still knows it. If the shell doesn't answer, the window is minimized with a tile: it can
+always be reached.
+
+**The line to the shell.** The companion listens on `shelf-music.sock` in the user's runtime folder (mode 600), and `MusicLink`
+(`shell/backend/musiclink.h`) connects while Music runs. `companion/page.js` reports what YouTube Music's page shows (shuffle,
+repeat, lyrics, ...); both ends take only known fields with known values, so a page can at most lie about a tick in a menu. Titles
+and addresses never go over it. Play, pause, next and the time line go through MPRIS (`Media.music`).
 
 **Unsigned extensions.** The companion isn't signed by Mozilla. Zen has no exception for a single extension, and an autoconfig
 file would have to lie inside the Flatpak, so this profile (only this one) starts with the signature check off. The companion's
@@ -77,7 +93,9 @@ or sign out in Music first.
 the bar may be missing. Zen's messages of the last start are in `zen.log` in the profile. Tested with Zen 1.28b.
 
 Tests: `tools/tests/test_shelf_music.py`. What hostile pages can do, in real Zen without a network: `tools/dev/music-guard.py`. Logging
-out while it plays: `tools/dev/music-logout.py`. The whole app with a real song, steered from the shell: `tools/dev/music-real.sh`.
+out while it plays: `tools/dev/music-logout.py`. The shell's end of the line and the banner: `shell/tests/tst_musiclink.cpp`.
+Closing, menus, shortcuts, MiniPlayer, banner, crash and quitting: `MUSIC_SCRIPT=music-app.py tools/dev/music-real.sh`, and with
+`MUSIC_LOCK=1` the media keys on a locked screen. The whole app with a real song, steered from the shell: `tools/dev/music-real.sh`.
 It waits for the adverts, asks the page through `tools/dev/music-probe.js` (only in the test's copy) whether word-timed lyrics show,
 and needs about three minutes. Marionette won't do for lyrics: with it the lyrics servers don't answer.
 Whole-page themes from Better Lyrics' store: `MUSIC_SCRIPT=music-theme.py MUSIC_THEME=<style.rics> tools/dev/music-real.sh <out>`

@@ -57,6 +57,20 @@ private Q_SLOTS:
         QVERIFY(again.clock24h() && again.clockSeconds() && !again.clockDate() && again.clockDay());
     }
 
+    void music()
+    {
+        QTemporaryDir d;
+        const QString f = d.filePath(QStringLiteral("shell.conf"));
+        ShellSettings s(f, nullptr);
+        QVERIFY(!s.songBanners());   // off until he turns it on
+        QCOMPARE(s.miniPlayerPlace(), QString());
+        s.setSongBanners(true);
+        s.setMiniPlayerPlace(QStringLiteral("DP-1 40 60"));
+        ShellSettings again(f, nullptr);
+        QVERIFY(again.songBanners());
+        QCOMPARE(again.miniPlayerPlace(), QStringLiteral("DP-1 40 60"));
+    }
+
     void appearanceAndNewKeys()
     {
         QTemporaryDir d;

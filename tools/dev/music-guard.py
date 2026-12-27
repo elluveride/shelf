@@ -99,6 +99,13 @@ def pack(path, files):
             z.writestr(name, text)
 
 
+def companion():
+    """Its files; the part inside the page is a stand-in, because these pages aren't YouTube Music's."""
+    files = {f: open(f"{SRC}/companion/{f}", encoding="utf-8").read() for f in sorted(os.listdir(SRC + "/companion"))}
+    files["page.js"] = open(f"{HERE}/music-page-standin.js", encoding="utf-8").read()
+    return files
+
+
 def manifest(name):
     return json.dumps({"manifest_version": 2, "name": name, "version": "1", "browser_specific_settings": {"gecko": {"id": f"{name}@evil.test"}}})
 
@@ -135,8 +142,7 @@ class Zen:
         with open(PROFILE + "/bin/xdg-open", "w") as f:
             f.write(f'#!/bin/bash\nprintf "%s\\n" "$#|$*" >> "{PROFILE}/opened"\n')
         os.chmod(PROFILE + "/bin/xdg-open", 0o755)
-        pack(PROFILE + "/extensions/music@shelf.invalid.xpi",
-             {f: open(f"{SRC}/companion/{f}", encoding="utf-8").read() for f in sorted(os.listdir(SRC + "/companion"))})
+        pack(PROFILE + "/extensions/music@shelf.invalid.xpi", companion())
         for css in ("userChrome.css", "userContent.css"):
             shutil.copy(f"{SRC}/{css}", PROFILE + "/chrome/")
         shutil.copy(f"{SRC}/../zen/userChrome.css", PROFILE + "/chrome/shelf-zen.css")
@@ -418,7 +424,7 @@ def after_restart(z):
     z.js("win.setTimeout(() => Services.startup.quit(Ci.nsIAppStartup.eForceQuit), 100)")
     z.proc.wait(20)
     pack(PROFILE + "/extensions/web@evil.test.xpi", {"manifest.json": manifest("web")})
-    files = {f: open(f"{SRC}/companion/{f}", encoding="utf-8").read() for f in sorted(os.listdir(SRC + "/companion"))}
+    files = companion()
     files["api.js"] = files["api.js"].replace("this.main = win;", 'this.main = win; win.newCompanion = "yes";', 1)
     pack(PROFILE + "/extensions/music@shelf.invalid.xpi", files)
     z.start()
@@ -427,6 +433,142 @@ def after_restart(z):
         return (await AddonManager.getAddonsByTypes(['extension'])).filter(a => a.isActive && !a.isBuiltin && !a.isSystem).map(a => a.id)'''
     check("an unsigned extension in the folder doesn't stay on", wait(lambda: "web@evil.test" not in z.js(active) and "music@shelf.invalid" in z.js(active), 5), z.js(active))
     check("an updated companion is used at the next start", z.js("return win.newCompanion") == "yes")
+
+
+class Shell:
+    """The shell's end of the companion's socket."""
+    PATH = f"{RUN}/app/{ZEN}/shelf-music.sock"
+
+    def __init__(self):
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.connect(self.PATH)
+        self.sock.settimeout(0.1)
+        self.buf, self.got = b"", []
+
+    def read(self):
+        try:
+            while d := self.sock.recv(65536):
+                self.buf += d
+        except TimeoutError:
+            pass
+        *lines, self.buf = self.buf.split(b"\n")
+        self.got += [json.loads(x) for x in lines]
+        return self.got
+
+    def state(self):
+        return next((m["state"] for m in reversed(self.read()) if "state" in m), "none yet")
+
+    def did(self):
+        return [m["do"] for m in self.read() if "do" in m]
+
+    def say(self, message):
+        self.sock.sendall((message if isinstance(message, str) else json.dumps(message)).encode() + b"\n")
+
+
+def shell_link(z):
+    z.home()
+    check("the socket is only his", os.path.exists(Shell.PATH) and os.stat(Shell.PATH).st_mode & 0o777 == 0o600, oct(os.stat(Shell.PATH).st_mode))
+    s = Shell()
+    check("the shell hears what the page says", wait(lambda: s.state() == {"signedIn": False, "page": "home", "shuffle": False, "repeat": "off", "liked": False,
+                                                                          "lyrics": False, "upNext": False, "volume": 50, "fullPlayer": False}), s.got)
+    got = lambda: (z.page("document.documentElement.dataset.shelfGot || ''") or "").split()  # noqa: E731
+    commands = ["shuffle", "repeat", "like", "lyrics", "up-next", "search", "current-song", "volume-up", "volume-down", "full-player", "go:home", "go:new",
+                "go:radio", "go:recently-added", "go:artists", "go:albums", "go:songs", "go:playlists"]
+    for c in commands:
+        s.say({"page": c})
+    check("every command reaches the page", wait(lambda: got() == commands), got())
+    check("... and its new state comes back", wait(lambda: s.state()["shuffle"] is True and s.state()["repeat"] == "all" and s.state()["lyrics"] is True), s.state())
+    for bad in ('{"page": "eval"}', '{"page": ["shuffle"]}', '{"app": "quit"}', "[]", "null", "shuffle", '{"page": "go:https://evil.test/"}', '{"app": "constructor"}'):
+        s.say(bad)
+    time.sleep(0.5)
+    check("anything else reaches nobody", got() == commands and z.state()["url"] == MUSIC, (got(), z.state()))
+    n = len(s.read())
+    z.page("dispatchEvent(new Event('shelf-break')); 1")
+    wait(lambda: len(s.read()) > n)
+    check("nonsense from the page becomes unknown, and nothing it adds comes along", s.state()["shuffle"] is None and s.state()["page"] is None and
+          s.state()["volume"] is None and set(s.state()) == {"signedIn", "page", "shuffle", "repeat", "liked", "lyrics", "upNext", "volume", "fullPlayer"}
+          and not s.did() and "evil" not in json.dumps(s.got), s.got[n:])
+    z.go("https://accounts.google.com/x")
+    check("on a page that isn't Music nothing is known", wait(lambda: s.state() is None), s.state())
+    z.home()
+    check("... and back in Music it is again", wait(lambda: s.state() and s.state()["page"] == "home"), s.state())
+    s.sock.settimeout(5)
+    try:
+        s.sock.sendall(b"x" * 4000000)
+        ended = s.sock.recv(1) == b""
+    except (BrokenPipeError, ConnectionResetError):
+        ended = True
+    except TimeoutError:
+        ended = False
+    check("an endless line ends the connection, not Music", ended and z.state()["url"] == MUSIC, (ended, z.state()))
+    s = Shell()
+    s.say({"app": "sign-in"})
+    check("Account > Sign In opens Google's page, with the bar", wait(lambda: z.state()["host"] == "accounts.google.com" and z.state()["bar"]), z.state())
+    z.home()
+    minimized = lambda: z.js("return win.windowState === win.STATE_MINIMIZED")  # noqa: E731
+    z.js("win.minimizeCalls = 0; const m = win.minimize; win.minimize = () => { win.minimizeCalls++; }; win.BrowserCommands.tryToCloseWindow()")
+    check("the red light asks the shell", wait(lambda: s.did() == ["show", "close"] or s.did() == ["close"]), s.did())
+    s.say({"did": "close"})
+    time.sleep(1.2)
+    check("... which has done it: Zen does nothing itself", z.js("return win.minimizeCalls") == 0, minimized())
+    z.js("win.BrowserCommands.closeTabOrWindow()")
+    check("a shell that doesn't answer: the window is minimized", wait(lambda: z.js("return win.minimizeCalls") == 1, 3))
+    s.sock.close()
+    time.sleep(0.3)
+    z.js("win.BrowserCommands.tryToCloseWindow()")
+    check("without a shell too", wait(lambda: z.js("return win.minimizeCalls") == 2, 3), z.js("return win.minimizeCalls"))
+
+
+KEY = """const tip = Cc["@mozilla.org/text-input-processor;1"].createInstance(Ci.nsITextInputProcessor);
+    if (!tip.beginInputTransactionForTests(win)) return "no transaction";
+    const [mods, key, code] = args, down = mods.map(m => new win.KeyboardEvent("", { key: m, code: m + "Left" }));
+    down.forEach(k => tip.keydown(k));
+    const k = new win.KeyboardEvent("", { key, code }), r = tip.keydown(k);
+    tip.keyup(k); down.reverse().forEach(m => tip.keyup(m)); return r;"""
+
+
+def shortcuts(z):
+    z.home()
+    s = Shell()
+    z.page("""document.body.innerHTML = '<button id=b>b</button><input id=i><div id=c contenteditable>text</div><div id=h></div>';
+              h.attachShadow({mode: 'open'}).innerHTML = '<input id=si>'; document.documentElement.dataset.shelfGot = ''; 1""")
+    z.js("""win.focus(); win.gBrowser.selectedBrowser.focus(); const mc = win.gBrowser.selectedBrowser.browsingContext.mediaController;
+            win.calls = []; Object.defineProperty(win.gBrowser.selectedBrowser.browsingContext, "mediaController", { configurable: true, value: {
+              isActive: true, isPlaying: true, play() { win.calls.push("play") }, pause() { win.calls.push("pause") },
+              nextTrack() { win.calls.push("next") }, prevTrack() { win.calls.push("previous") } } })""")
+    got = lambda: (z.page("document.documentElement.dataset.shelfGot || ''") or "").split()  # noqa: E731
+    keys = [([], " ", "Space", "pause"), (["Control"], "ArrowRight", "ArrowRight", "next"), (["Meta"], "ArrowLeft", "ArrowLeft", "previous"),
+            (["Control"], "ArrowUp", "ArrowUp", "volume-up"), (["Meta"], "ArrowDown", "ArrowDown", "volume-down"), (["Control"], "l", "KeyL", "current-song"),
+            (["Control"], "u", "KeyU", "up-next"), (["Control", "Shift"], "F", "KeyF", "full-player"), (["Control"], "f", "KeyF", "search")]
+
+    def press(focus):
+        z.page(f"document.documentElement.dataset.shelfGot = ''; {focus}; 1")
+        z.js("win.calls = []")
+        time.sleep(0.4)
+        for mods, key, code, _ in keys:
+            r = z.js(KEY, mods, key, code)
+            if isinstance(r, str):
+                print("info", r, flush=True)
+        time.sleep(0.8)
+        return z.js("return win.calls") + got()
+    want = [k[3] for k in keys]
+    r = press("document.activeElement.blur()")
+    check("every shortcut does its thing", r == want, r)
+    r = press("b.focus()")
+    check("... also with a button in the page selected", r == want, r)
+    for name, focus in (("a text field", "i.focus()"), ("an editable text", "c.focus()"), ("a field inside a component", "h.shadowRoot.getElementById('si').focus()")):
+        r = press(focus)
+        check(f"not while {name} has the keyboard", r == [], r)
+    z.page("i.value = ''; i.focus(); 1")
+    time.sleep(0.3)
+    z.js(KEY, [], " ", "Space")
+    check("Space types a space there", wait(lambda: z.page("i.value") == " ", 3), repr(z.page("i.value")))
+    n = len(s.did())
+    z.page("i.blur(); 1")
+    time.sleep(0.4)
+    z.js(KEY, ["Meta", "Alt"], "m", "KeyM")
+    check("Opt+Cmd+M asks the shell for the MiniPlayer", wait(lambda: s.did()[n:] == ["mini"]), s.did())
+    z.js("delete win.gBrowser.selectedBrowser.browsingContext.mediaController")
 
 
 def closing(z):
@@ -453,7 +595,7 @@ def main():
         if xpi := os.environ.get("MUSIC_GUARD_SIGNED"):   # Better Lyrics as Mozilla signed it
             shutil.copy(xpi, PROFILE + "/signed.xpi")
         z.ready()
-        for part in (outside_links, flood, post, blank, fullscreen, sign_in, new_window, address, installs, after_restart, closing):
+        for part in (outside_links, flood, post, blank, fullscreen, sign_in, new_window, address, shell_link, shortcuts, installs, after_restart, closing):
             if not only or part.__name__ in only:
                 print("--", part.__name__, flush=True)
                 try:

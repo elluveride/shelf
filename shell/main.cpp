@@ -41,6 +41,9 @@
 #include "backend/userswitch.h"
 #include "backend/mainscreen.h"
 #include "backend/nowplaying.h"
+#include "backend/musiclink.h"
+#include "backend/songbanner.h"
+#include "backend/windows.h"
 #include "backend/screenmodel.h"
 #include "backend/jarvis.h"
 #include "backend/minuteclock.h"
@@ -772,6 +775,15 @@ int main(int argc, char *argv[])
         });
         feed->watchScreenSaver();
         lockFeed = feed;
+        auto *link = MusicLink::create(nullptr, nullptr);
+        auto *songs = new SongBanner(engine.singletonInstance<NowPlaying *>(u"ShelfShell"_s, u"Media"_s),
+                                     engine.singletonInstance<NotificationsModel *>(u"ShelfShell"_s, u"NotificationsModel"_s),
+                                     [settings, link, lockFeed] {
+            const auto *windows = WindowTracker::instance();
+            const bool inFront = windows && windows->activeMenuKind() == u"music" && !windows->frontWindow().isEmpty();
+            return settings->songBanners() && !inFront && !link->mini() && !(lockFeed && lockFeed->locked());
+        }, &app);
+        QObject::connect(songs, &SongBanner::openRequested, link, &MusicLink::showRequested);
     }
     // Back from sleep: timers stood still meanwhile (wakewatch.h)
     if (!p.isSet(grab)) {

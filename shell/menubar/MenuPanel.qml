@@ -33,7 +33,12 @@ Item {
         if ((it.icon || it.appIcon) && hasGlyphs) return Tokens.menuTextLeft + Tokens.menuGlyphColumn + Tokens.menuGlyphGap
         return hasChecks ? checkTextX : Tokens.menuTextLeft
     }
-    readonly property real keyX: width - Tokens.menuKeyColumnRight
+    // the key column: one character, wider for a word ("Space" in Music's Controls menu)
+    readonly property real keyColumn: items.reduce((w, it) => {
+        const key = it.submenu ? "" : splitShortcut(it.shortcut).key
+        return key.length > 1 ? Math.max(w, fmBody.advanceWidth(key) + Tokens.menuRightPadding) : w
+    }, Tokens.menuKeyColumnRight)
+    readonly property real keyX: width - keyColumn
     signal hovered(int index, real rowY)
     signal clicked(int index)
     signal geometryChanged()
@@ -47,7 +52,7 @@ Item {
         if (it.submenu) return Tokens.menuLabelShortcutGap + Tokens.menuChevronRight + chevronInk()
         const sc = splitShortcut(it.shortcut)
         if (it.shortcut) return Tokens.menuLabelShortcutGap + (sc.mods ? fmMods.advanceWidth(sc.mods) + Tokens.menuModifierKeyGap : 0)
-                                + Tokens.menuKeyColumnRight
+                                + keyColumn
         return Tokens.menuRightPadding
     }
     function rowWidth(it) {

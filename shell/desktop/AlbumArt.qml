@@ -9,12 +9,14 @@ import ShelfShell
 Rectangle {
     id: art
     property bool has: Media.available
+    property url picture: Media.artUrl
+    property string app: Media.identity
     property color ink: Tokens.ccLabelDim
     property real dim: 1
     signal clicked()
     property bool clickable: false
     Accessible.role: Accessible.Button
-    Accessible.name: qsTr("Open %1").arg(Media.identity || "Music")
+    Accessible.name: qsTr("Open %1").arg(art.app || "Music")
     SFSymbol {
         anchors.centerIn: parent
         visible: !cover.shown
@@ -27,7 +29,7 @@ Rectangle {
         readonly property bool shown: status === Image.Ready || (status === Image.Loading && implicitWidth > 0)
         anchors.fill: parent
         visible: false
-        source: art.has ? Media.artUrl : ""
+        source: art.has ? art.picture : ""
         sourceSize: Qt.size(art.width * Screen.devicePixelRatio, art.width * Screen.devicePixelRatio)
         fillMode: Image.PreserveAspectCrop
         asynchronous: true

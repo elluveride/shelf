@@ -41,8 +41,10 @@ class NowPlaying : public QObject
     Q_PROPERTY(QString desktopEntry READ desktopEntry NOTIFY changed)
     Q_PROPERTY(QString appId READ appId NOTIFY changed)        // org.shelf.music, the Flatpak's id or the desktop entry
     Q_PROPERTY(bool isMusic READ isMusic NOTIFY changed)
-    // the Music app's own player, shown or not (its menus): {available, title, artist, album, playing, canPlayPause, canNext, canPrevious}
+    // the Music app's own player, shown or not (its menus): {available, title, artist, album, playing, canPlayPause, canNext, canPrevious,
+    // artUrl, length, canSeek}; the MiniPlayer shows it with musicPosition and musicSeek()
     Q_PROPERTY(QVariantMap music READ music NOTIFY changed)
+    Q_PROPERTY(qreal musicPosition READ musicPosition NOTIFY positionChanged)
     Q_PROPERTY(QString title READ title NOTIFY changed)
     Q_PROPERTY(QString artist READ artist NOTIFY changed)
     Q_PROPERTY(QString album READ album NOTIFY changed)
@@ -115,6 +117,7 @@ public:
     QString appId() const;
     bool isMusic() const { return cur().music; }
     QVariantMap music() const;
+    qreal musicPosition() const;
     QString title() const;
     QString artist() const;
     QString album() const;
@@ -135,6 +138,7 @@ public:
     Q_INVOKABLE void stop();
     Q_INVOKABLE void seek(qreal seconds);
     Q_INVOKABLE void musicCommand(const QString &what);   // playpause | next | previous, to the Music app only
+    Q_INVOKABLE void musicSeek(qreal seconds) { seekIn(musicService(), seconds); }
     // The artwork or title was clicked: Main.qml brings the app forward (a Wayland window can't raise itself), or opens
     // Music when nothing plays
     Q_INVOKABLE void open() { Q_EMIT openRequested(available() ? QStringList{cur().music ? kMusicApp : cur().flatpak, cur().desktopEntry} : QStringList{kMusicApp}); }
@@ -167,6 +171,7 @@ private:
     void update();
     void findOrigin(const QString &service);
     void fetchPosition(int delayMs = 0);
+    void seekIn(const QString &service, qreal seconds);
     void setPosition(Player &p, double seconds);
     double positionOf(const Player &p) const;
     static double lengthOf(const Player &p);

@@ -8,9 +8,14 @@ Item {
     id: m
     property color ink: Tokens.ccLabel
     property color ink2: Tokens.ccLabelSecondary
-    readonly property bool known: Media.length > 0
+    property color empty: Tokens.ccTrackEmpty
+    property color fill: Tokens.ccSliderFill
+    property bool music: false           // Music's, whatever player is shown elsewhere (the MiniPlayer)
+    readonly property real length: music ? Media.music.length || 0 : Media.length
+    readonly property bool canSeek: music ? Media.music.canSeek === true : Media.canSeek
+    readonly property bool known: length > 0
     property real dragged: -1            // seconds, while the bar is held
-    readonly property real at: dragged >= 0 ? dragged : Math.min(Media.position, Media.length)
+    readonly property real at: dragged >= 0 ? dragged : Math.min(music ? Media.musicPosition : Media.position, length)
     height: known ? Tokens.controlCenterNpBarHit + Tokens.controlCenterNpTimeHeight : 0
     visible: known
     onVisibleChanged: Media.watchPosition(m, visible)
@@ -35,22 +40,22 @@ Item {
         id: track
         y: (Tokens.controlCenterNpBarHit - height) / 2
         width: parent.width; height: Tokens.controlCenterNpBarHeight; radius: height / 2
-        color: Tokens.ccTrackEmpty
+        color: m.empty
         Rectangle {
-            width: m.known ? parent.width * Math.max(0, Math.min(1, m.at / Media.length)) : 0
+            width: m.known ? parent.width * Math.max(0, Math.min(1, m.at / m.length)) : 0
             height: parent.height; radius: height / 2
-            color: Tokens.ccSliderFill
+            color: m.fill
         }
     }
     MouseArea {
         width: parent.width; height: Tokens.controlCenterNpBarHit
-        enabled: Media.canSeek
-        function to(x) { return Math.max(0, Math.min(1, x / width)) * Media.length }
+        enabled: m.canSeek
+        function to(x) { return Math.max(0, Math.min(1, x / width)) * m.length }
         onPressed: (e) => m.dragged = to(e.x)
         onPositionChanged: (e) => { if (pressed) m.dragged = to(e.x) }
-        onReleased: { if (m.dragged >= 0) Media.seek(m.dragged); m.dragged = -1 }   // once, not for every pixel
+        onReleased: { if (m.dragged >= 0) { if (m.music) Media.musicSeek(m.dragged); else Media.seek(m.dragged) } m.dragged = -1 }   // once, not for every pixel
         onCanceled: m.dragged = -1
     }
     Time { text: m.clock(m.at) }
-    Time { anchors.right: parent.right; text: "-" + m.clock(Math.floor(Media.length) - Math.floor(m.at)) }
+    Time { anchors.right: parent.right; text: "-" + m.clock(Math.floor(m.length) - Math.floor(m.at)) }
 }

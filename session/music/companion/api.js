@@ -1,10 +1,10 @@
 /* Shelf Music, the part that runs inside Zen (docs/music.md). userChrome.css hides the browser; this file does what CSS
- * can't: links that lead elsewhere open in the default browser, the red light and Cmd+W put the window away while the
- * music goes on, a "Back to Music" bar shows on every page that isn't YouTube Music, and `shelf-music` can send commands
- * to the running app. If a Zen update breaks this file the player still works, as a page without these extras. */
+ * can't: links that lead elsewhere open in the default browser, the red light and Cmd+W close the window while the music
+ * goes on, a "Back to Music" bar shows on every page that isn't YouTube Music, the Mac's keys work, and `shelf-music` and
+ * the shell's menus can send commands to the running app. If a Zen update breaks this file the player still works, as a page without these extras. */
 "use strict";
 
-/* globals ExtensionAPI, Services, Cc, Ci, Cr, Cu, Components, ChromeUtils, WebExtensionPolicy */
+/* globals ExtensionAPI, ExtensionCommon, Services, Cc, Ci, Cr, Cu, Components, ChromeUtils, WebExtensionPolicy */
 
 /* Zen runs the scripts of all extension APIs in one scope, so nothing here may leak out of this function */
 this.shelfMusic = (() => {
@@ -66,9 +66,52 @@ function staysHere(url, signingIn) {
 function shortHost(host) {
   return host.length > 36 ? "\u2026" + host.slice(-35) : host;
 }
+/* What the shell may ask of the page (page.js), and nothing else ever reaches it */
+const PAGE_COMMANDS = new Set(["shuffle", "repeat", "like", "lyrics", "up-next", "search", "current-song", "volume-up", "volume-down",
+  "full-player", "go:home", "go:new", "go:radio", "go:recently-added", "go:artists", "go:albums", "go:songs", "go:playlists"]);
+/* ... and of the app */
+const APP_COMMANDS = new Set(["show", "home", "lyrics", "sign-in"]);
+
+/* What page.js says about the player. It runs in a web page: only these fields with these values go on to the shell,
+ * everything else is null (unknown). Not an object at all: null. */
+function cleanState(s) {
+  if (!s || typeof s !== "object" || Array.isArray(s)) {
+    return null;
+  }
+  const bool = v => typeof v === "boolean" ? v : null;
+  const one = (v, of) => of.includes(v) ? v : null;
+  return {
+    signedIn: bool(s.signedIn), page: one(s.page, ["home", "explore", "library", "search", "other"]),
+    shuffle: bool(s.shuffle), repeat: one(s.repeat, ["off", "all", "one"]), liked: bool(s.liked), lyrics: bool(s.lyrics),
+    upNext: bool(s.upNext), volume: Number.isFinite(s.volume) && s.volume >= 0 && s.volume <= 100 ? Math.round(s.volume) : null,
+    fullPlayer: bool(s.fullPlayer),
+  };
+}
+
+const CMD_KEYS = new Map([["ArrowRight", "next"], ["ArrowLeft", "previous"], ["ArrowUp", "volume-up"], ["ArrowDown", "volume-down"],
+  ["KeyL", "current-song"], ["KeyF", "search"], ["KeyU", "up-next"]]);
+
+/* Which of Music's shortcuts a key is, "" for none. Cmd arrives as Ctrl or as Super. keyd (cmdArrows) sends Cmd with an
+ * arrow as Home, End, Ctrl+Home and Ctrl+End (keyd/base.conf), so there those keys are Cmd+arrow too. */
+function shortcut({ code, ctrl, meta, alt, shift }, cmdArrows) {
+  const cmd = ctrl !== meta;
+  if (alt) {
+    return code === "KeyM" && cmd && !shift ? "mini" : "";
+  }
+  if (shift) {
+    return code === "KeyF" && cmd ? "full-player" : "";
+  }
+  if (!ctrl && !meta) {
+    return code === "Space" ? "playpause" : cmdArrows && code === "Home" ? "previous" : cmdArrows && code === "End" ? "next" : "";
+  }
+  if (cmdArrows && ctrl && !meta && (code === "Home" || code === "End")) {
+    return code === "Home" ? "volume-up" : "volume-down";
+  }
+  return cmd && CMD_KEYS.get(code) || "";
+}
 /* ---- end of rules */
 
-const { setInterval, clearInterval } = ChromeUtils.importESModule("resource://gre/modules/Timer.sys.mjs");
+const { setInterval, clearInterval, setTimeout, clearTimeout } = ChromeUtils.importESModule("resource://gre/modules/Timer.sys.mjs");
 const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
 
 const BROWSER_URL = "chrome://browser/content/browser.xhtml";
@@ -81,6 +124,11 @@ const FLAG = "shelf-music";
 const RETRY_MS = 10000;
 const FIRST_SIZE = [1180, 760];
 const LYRICS_SIZE = [860, 700];
+const SHELL_ANSWER_MS = 700;                             // so long the shell may take to close the window
+const CMD_ARROWS = Services.env.get("SHELF_MUSIC_CMD_ARROWS") === "1";
+// YouTube Music's own Sign In link
+const SIGN_IN = "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&passive=true&continue=" +
+  encodeURIComponent("https://www.youtube.com/signin?action_handle_signin=true&app=desktop&next=" + encodeURIComponent(HOME));
 
 /* Keys that do something in a music player. Every other browser key (new tab, address bar, bookmarks, Zen's own) is
  * switched off, or it would bring browser parts back. */
@@ -88,9 +136,12 @@ const KEEP_COMMANDS = new Set([
   "cmd_close", "cmd_closeWindow", "cmd_minimizeWindow", "cmd_maximizeWindow", "cmd_restoreWindow",
   "cmd_quitApplication", "Browser:Back", "Browser:Forward",
   "Browser:Reload", "Browser:ReloadSkipCache", "Browser:Stop", "View:FullScreen", "cmd_fullZoomEnlarge",
-  "cmd_fullZoomReduce", "cmd_fullZoomReset", "cmd_find", "cmd_findAgain", "cmd_findPrevious", "cmd_undo", "cmd_redo",
+  "cmd_fullZoomReduce", "cmd_fullZoomReset", "cmd_undo", "cmd_redo",
   "cmd_cut", "cmd_copy", "cmd_paste", "cmd_pasteNoFormatting", "cmd_delete", "cmd_selectAll", "cmd_toggleMute",
 ]);
+
+// Cmd+F is Music's search in the player, so Zen's find bar is only for the lyrics settings
+const KEEP_IN_LYRICS = new Set(["cmd_find", "cmd_findAgain", "cmd_findPrevious"]);
 
 const log = (...a) => console.error("shelf-music:", ...a);
 
@@ -101,6 +152,7 @@ const Music = {
   used: new WeakSet(),      // <browser>s that have shown a page
   outside: [],              // { at, url }: addresses handed to the default browser
   lyricsWindow: null,
+  closingTimer: 0,
 
   start() {
     Services.obs.addObserver(this, "browser-delayed-startup-finished");
@@ -111,6 +163,7 @@ const Music = {
       }
     }
     CommandLine.register();
+    Link.start();
     onlySigned().catch(e => log("signatures", e));
   },
 
@@ -119,6 +172,7 @@ const Music = {
     Services.obs.removeObserver(this, "http-on-modify-request");
     clearInterval(this.timer);
     CommandLine.unregister();
+    Link.stop();
   },
 
   observe(subject, topic) {
@@ -171,7 +225,14 @@ const Music = {
     this.closing(win);
     this.bar(win);
     win.gBrowser.addTabsProgressListener({
-      onLocationChange: (browser, progress) => progress.isTopLevel && this.moved(browser),
+      onLocationChange: (browser, progress, request, uri, flags) => {
+        if (progress.isTopLevel) {
+          this.moved(browser);
+          if (!(flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT)) {
+            Link.setState(null);   // page.js of the new page says how things are there
+          }
+        }
+      },
     });
     win.gBrowser.tabContainer.addEventListener("TabSelect", () => this.update());
     win.gBrowser.tabContainer.addEventListener("TabClose", e => this.closed(e.target));
@@ -213,12 +274,17 @@ const Music = {
     win.addEventListener("command", e => {
       const el = e.target;
       const id = el.localName === "key" ? el.getAttribute("command") || el.id : el.id;
-      if ((el.localName === "key" || el.localName === "command") && !KEEP_COMMANDS.has(id)) {
+      if ((el.localName === "key" || el.localName === "command") && !KEEP_COMMANDS.has(id) && !(win === this.lyricsWindow && KEEP_IN_LYRICS.has(id))) {
         e.preventDefault();
         e.stopImmediatePropagation();
       }
     }, true);
     win.addEventListener("keydown", e => {
+      if (win === this.main && this.key(e)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
       // Cmd arrives as Ctrl or as Super, depending on the key (keyd/base.conf)
       if (e.altKey || !(e.ctrlKey || e.metaKey)) {
         return;
@@ -227,6 +293,8 @@ const Music = {
         this.home();
       } else if (!e.shiftKey && e.code === "Comma") { // Cmd+,: settings, as in every Mac app
         this.lyrics();
+      } else if (!e.shiftKey && e.metaKey && !e.ctrlKey && e.code === "KeyW") {   // as Ctrl it is Zen's own key
+        win.BrowserCommands.closeTabOrWindow(e);
       } else {
         return;
       }
@@ -235,9 +303,62 @@ const Music = {
     }, true);
   },
 
-  /* The red light and Cmd+W arrive here; Cmd+Q and the Dock's Quit close the window from outside, which still ends the app */
+  /* Music's shortcuts; true: the key was one. Not on other pages (sign-in), and not while a text field has the keyboard, which
+   * Zen's own side knows of the page through the input method. */
+  key(e) {
+    const what = shortcut({ code: e.code, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey, shift: e.shiftKey }, CMD_ARROWS);
+    if (!what || this.away() || this.typing()) {
+      return false;
+    }
+    if (what === "mini") {
+      return e.repeat || !!Link.tell({ do: "mini" });
+    }
+    if (what === "playpause" || what === "next" || what === "previous") {
+      const player = this.main.gBrowser.selectedBrowser.browsingContext?.mediaController;   // what the media keys steer
+      if (!player?.isActive) {
+        return what !== "playpause";   // nothing has played yet: Space stays the page's
+      }
+      if (!e.repeat) {
+        what === "next" ? player.nextTrack() : what === "previous" ? player.prevTrack() : player.isPlaying ? player.pause() : player.play();
+      }
+      return true;
+    }
+    if (!e.repeat || what.startsWith("volume")) {
+      this.toPage(what);
+    }
+    return true;
+  },
+
+  typing() {
+    const u = this.main.windowUtils;
+    return u.IMEStatus === u.IME_STATUS_ENABLED || u.IMEStatus === u.IME_STATUS_PASSWORD;
+  },
+
+  toPage(command) {
+    if (PAGE_COMMANDS.has(command) && !this.away()) {
+      for (const send of Link.toPage) {
+        send(command);
+      }
+    }
+  },
+
+  /* The red light and Cmd+W arrive here; Cmd+Q and the Dock's Quit close the window from outside, which still ends the app.
+   * The shell takes the window off the screen: as on a Mac there is no tile then, only the Dock's dot, and it knows how to
+   * bring it back. Zen stays as it is and plays on. Without the shell the window is minimized, never just gone. */
+  close(win) {
+    if (win.document.fullscreenElement) {
+      win.document.exitFullscreen().catch(() => {});
+    }
+    clearTimeout(this.closingTimer);
+    if (!Link.tell({ do: "close" })) {
+      win.minimize();
+      return;
+    }
+    this.closingTimer = setTimeout(() => win.minimize(), SHELL_ANSWER_MS);
+  },
+
   closing(win) {
-    const away = () => win.minimize();
+    const away = () => this.close(win);
     win.BrowserCommands.tryToCloseWindow = away;
     win.BrowserCommands.closeTabOrWindow = () => {
       if (this.away()) {
@@ -421,6 +542,9 @@ const Music = {
   /* ---------------------------------------------------------------- commands from `shelf-music` */
 
   show() {
+    if (Link.tell({ do: "show" })) {
+      return;
+    }
     if (this.main.windowState === this.main.STATE_MINIMIZED) {
       this.main.restore();
     }
@@ -463,8 +587,152 @@ const Music = {
       case "home": this.home(); return this.show();
       case "back": return this.main.gBrowser.canGoBack ? this.main.gBrowser.goBack() : this.home();
       case "lyrics": return this.lyrics();
+      case "sign-in": this.home(SIGN_IN); return this.show();
       case "quit": return Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
       default: return log("unknown command", command);
+    }
+  },
+};
+
+/* The shell's end of Music (shell/backend/musiclink.h): a socket in the user's own runtime folder, which nobody else can open.
+ * Lines of JSON. To the shell: {state: {...} | null}, {do: "close" | "show" | "mini"}. From it: {page: command},
+ * {app: command}, {did: "close"}. When Zen ends or crashes the connection does too, and the shell knows. */
+const Link = {
+  MAX_LINE: 4096,
+  MAX_CLIENTS: 4,
+  server: null,
+  timer: 0,
+  clients: new Set(),
+  toPage: new Set(),   // background.js
+  state: null,
+
+  file() {
+    const run = Services.env.get("XDG_RUNTIME_DIR"), app = Services.env.get("FLATPAK_ID");
+    if (!run.startsWith("/")) {
+      return null;
+    }
+    const f = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+    f.initWithPath(run + (app ? `/app/${app}` : "") + "/shelf-music.sock");   // the one folder a Flatpak shares with the desktop
+    return f;
+  },
+
+  start() {
+    try {
+      const file = this.file();
+      if (!file) {
+        return;
+      }
+      if (file.exists()) {
+        file.remove(false);   // of a Zen that crashed: there is one Music per profile
+      }
+      this.server = Cc["@mozilla.org/network/server-socket;1"].createInstance(Ci.nsIServerSocket);
+      this.server.initWithFilename(file, 0o600, 4);
+      this.server.asyncListen(this);
+    } catch (e) {
+      log("no connection to the shell", e.name || e);
+      this.server = null;
+      this.again();
+    }
+  },
+
+  stop() {
+    clearTimeout(this.timer);
+    const { server } = this;
+    this.server = null;
+    server?.close();
+    for (const c of this.clients) {
+      this.drop(c);
+    }
+    try {
+      this.file()?.remove(false);
+    } catch {}
+  },
+
+  again() {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.start(), RETRY_MS);
+  },
+
+  onSocketAccepted(server, transport) {
+    if (this.clients.size >= this.MAX_CLIENTS) {
+      transport.close(Cr.NS_ERROR_ABORT);
+      return;
+    }
+    const client = { transport, text: "", out: transport.openOutputStream(0, 0, 0),
+      in: transport.openInputStream(0, 0, 0).QueryInterface(Ci.nsIAsyncInputStream) };
+    client.reader = Cc["@mozilla.org/scriptableinputstream;1"].createInstance(Ci.nsIScriptableInputStream);
+    client.reader.init(client.in);
+    this.clients.add(client);
+    this.write(client, { state: this.state });
+    this.listen(client);
+  },
+
+  onStopListening() {
+    if (this.server) {
+      this.server = null;
+      this.again();
+    }
+  },
+
+  drop(client) {
+    this.clients.delete(client);
+    client.transport.close(Cr.NS_OK);
+  },
+
+  listen(client) {
+    client.in.asyncWait({ onInputStreamReady: () => {
+      try {
+        client.text += client.reader.read(client.in.available());   // throws at the end
+        const lines = client.text.split("\n");
+        client.text = lines.pop();
+        if (client.text.length > this.MAX_LINE) {
+          throw new Error("too long");
+        }
+        lines.forEach(line => this.got(line));
+        this.listen(client);
+      } catch {
+        this.drop(client);
+      }
+    } }, 0, 0, Services.tm.mainThread);
+  },
+
+  got(line) {
+    let m = null;
+    try {
+      m = JSON.parse(line);
+    } catch {}
+    if (!m || !Music.main || Music.main.closed) {
+      return;
+    }
+    if (m.did === "close") {
+      clearTimeout(Music.closingTimer);
+    } else if (PAGE_COMMANDS.has(m.page)) {
+      Music.toPage(m.page);
+    } else if (APP_COMMANDS.has(m.app)) {
+      Music.run(m.app);
+    }
+  },
+
+  write(client, message) {
+    const line = JSON.stringify(message) + "\n";
+    try {
+      if (client.out.write(line, line.length) === line.length) {
+        return true;
+      }
+    } catch {}
+    this.drop(client);   // it doesn't read
+    return false;
+  },
+
+  /* whether somebody is there to hear it */
+  tell(message) {
+    return [...this.clients].filter(c => this.write(c, message)).length > 0;
+  },
+
+  setState(state) {
+    if (JSON.stringify(state) !== JSON.stringify(this.state)) {
+      this.state = state;
+      this.tell({ state });
     }
   },
 };
@@ -539,8 +807,23 @@ return class extends ExtensionAPI {
       Music.stop();
     }
   }
-  getAPI() {
-    return { shelfMusic: {} };
+  getAPI(context) {
+    return { shelfMusic: {
+      state(state) {
+        if (Music.main && !Music.main.closed && !Music.away()) {
+          Link.setState(cleanState(state));
+        }
+      },
+      onCommand: new ExtensionCommon.EventManager({
+        context,
+        name: "shelfMusic.onCommand",
+        register: fire => {
+          const send = command => fire.async(command);
+          Link.toPage.add(send);
+          return () => Link.toPage.delete(send);
+        },
+      }).api(),
+    } };
   }
 };
 
