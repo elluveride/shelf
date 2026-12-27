@@ -33,6 +33,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Menu glyph allowlist | done | shell/menubar/Menus.js:2 | |
 | Wallpaper animates on unlock | done | kwin/effects/glass/unlockanimation.cpp, see 5.9 | |
 | Wallpaper screen saver | done, off by default | drawn by the lock screen's greeter (themes/lockscreen/.../saver, docs/screen-saver.md); tools/dev/saver.sh | started by hand it needs the password at once, macOS waits for the grace time |
+| Typing on the lock and login screens | done | docs/lock-screen-typing.md; tools/dev/saver.sh (typed, silent, masked, retry, endkey, wake, replug), tools/dev/login-typing.py | the login screen wants a second Return for a password sent during a check |
 | HDR highlights (stretch) | missing | apps/settings/qml/panes/DisplaysPane.qml:364 | HDR display |
 
 ## 3 Architecture

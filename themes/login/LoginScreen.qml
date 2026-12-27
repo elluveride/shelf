@@ -28,6 +28,7 @@ Item {
     property bool chosen: false       // login with several users: a user was picked from the list
     // outputs
     signal submitted(string password)
+    signal activity()                 // a key went down in the password field
     signal userChosen(int index)
     signal sleepRequested()
     signal restartRequested()
@@ -53,7 +54,37 @@ Item {
     readonly property var curveSpring: [0.23, 0.19, 0.21, 0.99, 1, 1]
     readonly property var curveEaseInOut: [0.42, 0, 0.58, 1, 1, 1]
 
-    function failed() { shake.restart(); field.text = ""; field.forceActiveFocus() }
+    // -- the password field. It has the keyboard from the first frame on and is never disabled: whatever is typed goes
+    //    through this one TextInput (dead keys and AltGr included), so nothing has to be handed on and no key gets lost.
+    //    A password that was sent leaves the field at once, dots stand in for it; what is typed during the check, or while
+    //    the field shakes, is the next try.
+    property bool queueTries: false   // Return during a check sends too (the lock screen); if not, it waits for the answer
+    property bool checking: false     // an answer is awaited
+    property int sent: 0              // how many dots stand in
+    property int queued: 0            // the same for a try sent during the check
+    property bool ignoreHeldKey: false   // the key that ended the screen saver is still down: its repeats aren't typed
+    function submit() {
+        const n = field.text.length
+        if (n === 0 && (checking || busy || message.length === 0))
+            return
+        if ((checking || busy) && !queueTries)
+            return
+        const password = field.text
+        if (checking) queued = n
+        else sent = n
+        checking = true
+        field.text = ""
+        submitted(password)
+    }
+    // next: the try sent during the check is on its way now
+    function failed(next) {
+        shake.restart()
+        checking = next === true
+        sent = checking ? queued || sent : 0
+        queued = 0
+        field.forceActiveFocus()
+    }
+    function asked() { checking = false; sent = 0; queued = 0 }   // PAM wants another answer (a second factor)
     function focusField() { field.forceActiveFocus() }
     function type(text) { field.insert(field.length, text) }
 
@@ -148,7 +179,7 @@ Item {
     //    Lock: avatar 48 at H-165.5, name, then "Enter Password" as text; the field appears on hover/typing and the
     //    stack rises to avatar H-203, field top H-101. No back button: Esc or clicking the avatar returns to the list.
     property bool fieldWanted: false
-    readonly property bool fieldShown: showPower || fieldWanted || field.text.length > 0 || message.length > 0 || busy
+    readonly property bool fieldShown: showPower || fieldWanted || field.text.length > 0 || message.length > 0 || busy || checking
     Item {
         id: unlockHoverTarget
         objectName: "unlockHoverTarget"
@@ -227,6 +258,7 @@ Item {
             readonly property real baseX: (parent.width - width) / 2
             TextInput {
                 id: field
+                objectName: "passwordField"
                 anchors { left: parent.left; right: trail.left; leftMargin: 13; rightMargin: 4; verticalCenter: parent.verticalCenter }
                 echoMode: TextInput.Password
                 passwordCharacter: "\u2022"
@@ -234,12 +266,29 @@ Item {
                 color: "white"
                 selectionColor: Qt.rgba(1, 1, 1, 0.35)
                 clip: true
+                passwordMaskDelay: 0   // never a letter in clear, whatever the platform says
                 focus: true
-                enabled: !root.busy
+                Keys.onPressed: (e) => {
+                    if (!e.isAutoRepeat)
+                        root.ignoreHeldKey = false
+                    e.accepted = root.ignoreHeldKey
+                    if (e.accepted || e.key === Qt.Key_Escape)
+                        return
+                    root.fieldWanted = true
+                    root.activity()
+                }
                 onTextChanged: if (text.length) root.fieldWanted = true
-                onAccepted: if (text.length || root.message.length) root.submitted(text)
+                onAccepted: root.submit()
                 Text {
-                    visible: !field.text.length
+                    objectName: "sentDots"
+                    visible: root.sent > 0 && !field.text.length
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: field.passwordCharacter.repeat(root.sent)
+                    font: field.font
+                    color: field.color
+                }
+                Text {
+                    visible: !field.text.length && !root.checking
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Enter Password"
                     font: field.font
@@ -253,21 +302,21 @@ Item {
                 Glyph { kind: "caps"; size: 14; visible: root.capsLock; anchors.verticalCenter: parent.verticalCenter }
                 Rectangle {   // submit arrow inside the field once there's input
                     width: 22; height: 22; radius: 11
-                    visible: field.text.length > 0
+                    visible: field.text.length > 0 || root.checking
                     color: Qt.rgba(1, 1, 1, 0.28)
-                    Glyph { anchors.centerIn: parent; kind: root.busy ? "busy" : "arrow"; size: 12 }
-                    TapHandler { onTapped: root.submitted(field.text) }
+                    Glyph { anchors.centerIn: parent; kind: root.checking ? "busy" : "arrow"; size: 12 }
+                    TapHandler { onTapped: root.submit() }
                 }
             }
             Rectangle {   // "?" ring outside the field (9 pt gap); the field stays centred
-                visible: !field.text.length
+                visible: !field.text.length && !root.checking
                 anchors { left: parent.right; leftMargin: 9; verticalCenter: parent.verticalCenter }
                 width: 22; height: 22; radius: 11
                 color: "transparent"
                 border.width: 1.25; border.color: Qt.rgba(1, 1, 1, 0.75)
                 Text { anchors.centerIn: parent; text: "?"; color: Qt.rgba(1, 1, 1, 0.85)
                        font { family: root.textFamily; pixelSize: 13; weight: Font.DemiBold } }
-                TapHandler { onTapped: root.message = "Use the password of your Linux account." }
+                TapHandler { enabled: parent.visible; onTapped: root.message = "Use the password of your Linux account." }
             }
         }
         Text {   // under the field: 12 pt semibold, ~75 % white, wraps at ~170 pt, 11 pt below

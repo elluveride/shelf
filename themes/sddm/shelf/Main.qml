@@ -61,7 +61,7 @@ Item {
         canPowerOff: sddm.canPowerOff || preview
         onUserChosen: (i) => { main.current = i; ui.focusField() }
         onSubmitted: (pw) => {
-            if (!main.users.length) return
+            if (!main.users.length) { failed(); return }
             busy = true
             message = ""
             sddm.login(main.users[main.current].name, pw, main.sessionIndex)
@@ -81,6 +81,8 @@ Item {
         running: main.primary && main.Window.window !== null && !main.Window.active
         onTriggered: main.Window.window.requestActivate()
     }
+    // LoginScreen keeps what is typed while SDDM checks a password, but Return waits for the answer (queueTries is off): SDDM
+    // drops a login without a word when it comes while the last one's helper is still ending.
     Connections {
         target: sddm
         function onLoginFailed() { ui.busy = false; ui.message = ""; ui.failed() }

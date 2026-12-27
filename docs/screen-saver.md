@@ -29,13 +29,16 @@ is also kscreenlocker's: `org.freedesktop.ScreenSaver.Inhibit`, PowerDevil's inh
 ## Pieces
 
 - `saver/SaverPicture.qml`: wallpaper, drift, clock. Also the preview in Settings. Each step waits for the frame before it, at
-  least 34 ms, so it stops by itself when the displays are off.
+  least 34 ms, so it stops by itself when the displays are off. After 3 s without a frame the saver ends, and the displays
+  come back with the lock screen.
 - `saver/LockSaver.qml`: settings, input, fades. `SaverState.qml`: ends it on all displays together.
 - `kwin/effects/glass/saverfade.cpp`: keeps the desktop's last picture on the screens until the greeter is up and fades it
   out. Only during the grace time; with "Immediately", Lock Screen and sleep the desktop is never drawn after the lock.
 - Hot corner and Spotlight, "Start Screen Saver": the shell leaves a note in `$XDG_RUNTIME_DIR/shelf-lock/saver.ini` and calls
   Lock. kscreenlocker has no way to be asked for a lock with a grace time, so this needs the password at once (unless it is
   set to Never). macOS would wait for the grace time here.
+
+The key that ends the saver is not typed into the password, the next one is: docs/lock-screen-typing.md.
 
 ## Tests
 
