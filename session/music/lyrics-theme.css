@@ -29,6 +29,8 @@ $back-blur: 60px;                       /* more = softer */
 $back-colour: 1.8;                      /* 0 = grey, 1 = as on the cover, 3 = very colourful */
 $back-light: 0.36;                      /* 0 = black, 1 = as bright as the cover. Above 0.36 small text is hard to read on white covers */
 
+$drift: 60s;                            /* the colours wander slowly while a song plays; one way takes this long. Still: 0s */
+
 /* The app outside the lyrics listens to these. Take the comment signs off to try one:
 :root {
   --music-accent: hotpink;
@@ -118,6 +120,13 @@ ytmusic-app-layout[player-page-open]::before {
   background: var(--blyrics-background-img) center / cover no-repeat;
   filter: blur($back-blur) saturate($back-colour) brightness($back-light);
 }
+
+/* only turned and moved, never blurred anew */
+@media (prefers-reduced-motion: no-preference) {
+  ytmusic-app-layout[player-page-open]::before { animation: shelf-drift $drift ease-in-out infinite alternate; }
+  :root[shelf-page]:not([shelf-playing]) ytmusic-app-layout[player-page-open]::before { animation-play-state: paused; }
+}
+@keyframes shelf-drift { from { transform: scale(1.35) rotate(-14deg); } to { transform: scale(1.6) rotate(14deg) translate(3%, -3%); } }
 
 /* ----- cover, tabs, queue ----- */
 #blyrics-song-info, #blyrics-fs-column { color: $sung; }

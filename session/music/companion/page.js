@@ -203,7 +203,7 @@
 
   function playerPageChanged(was) {
     const now = opened();
-    if (now === was) {
+    if (now === was || replaced()) {
       return;
     }
     if (now && !expected && ready && !pane) {
@@ -220,7 +220,7 @@
   /** Better Lyrics and YouTube change the tab by themselves with a new song: the pane shows what was asked for. */
   let corrected = 0;
   function tabChanged() {
-    if (pane && opened() && shownTab() !== TAB[pane] && Date.now() - corrected > 1000) {
+    if (pane && !replaced() && opened() && shownTab() !== TAB[pane] && Date.now() - corrected > 1000) {
       corrected = Date.now();
       choose(pane);
     }
@@ -318,6 +318,9 @@
   }
 
   browser.runtime.onMessage.addListener(message => {
+    if (replaced()) {
+      return undefined;
+    }
     const command = typeof message?.shelf === "string" && Object.hasOwn(COMMANDS, message.shelf) ? COMMANDS[message.shelf] : null;
     command?.();
     return message?.shelf === undefined ? undefined : Promise.resolve({ shelfState: state() });
@@ -401,6 +404,17 @@
   const elapsed = make("span", { class: "shelf-time shelf-elapsed", "aria-hidden": "true" });
   const remaining = make("span", { class: "shelf-time shelf-remaining", "aria-hidden": "true" });
 
+  /* An update of the companion puts a second copy of this script into the open page: the newer one takes over. */
+  const me = crypto.randomUUID();
+  const replaced = () => root.getAttribute("shelf-script") !== me;
+  function takeOver() {
+    root.setAttribute("shelf-script", me);
+    document.querySelectorAll(".shelf-nav, .shelf-title, .shelf-pane-button, .shelf-time").forEach(e => e.remove());
+    for (const a of ["shelf-pane", "shelf-pane-out", "shelf-quiet"]) {
+      root.removeAttribute(a);
+    }
+  }
+
   /** Puts them in; again when YouTube has built that part of its page anew. */
   function place() {
     const guide = $("#guide-wrapper ytmusic-guide-renderer"), mini = $("#mini-guide ytmusic-guide-renderer");
@@ -450,6 +464,9 @@
 
   let sent = "";
   function refresh() {
+    if (replaced()) {
+      return;
+    }
     place();
     const id = shown(), at = id === "search" ? id : placeOf(id);
     for (const e of [...sidebar.children, ...narrow.children]) {
@@ -506,10 +523,11 @@
     return true;
   }
 
-  /* what the user does himself with YouTube's own button for the player page (it lies over the cover) */
-  document.addEventListener("click", event => {
+  /* What the user does himself with YouTube's own button for the player page (it lies over the cover). On the window: these have
+   * to come before the page's own listeners, which have closed an open menu by the time an event reaches the document. */
+  window.addEventListener("click", event => {
     const b = bar();
-    if (!event.isTrusted || !b || !event.composedPath().includes(b) || event.target.closest?.(".shelf-pane-button")) {
+    if (!event.isTrusted || replaced() || !b || !event.composedPath().includes(b) || event.target.closest?.(".shelf-pane-button")) {
       return;
     }
     if (pane && event.target.closest(".toggle-player-page-button, .ytmusicTrackInfoThumbnailWrapper")) {
@@ -522,11 +540,11 @@
     setTimeout(() => { expected = false; }, 1500);
   }, true);
 
-  document.addEventListener("keydown", event => {
-    if (!event.isTrusted || event.target.closest?.("input, textarea, [contenteditable]")) {
+  window.addEventListener("keydown", event => {
+    if (!event.isTrusted || replaced() || event.target.closest?.("input, textarea, [contenteditable]")) {
       return;
     }
-    if (event.key === "Escape" && !fullscreen() && opened() && !$("tp-yt-iron-dropdown:not([aria-hidden=true]), tp-yt-paper-dialog[opened]")) {
+    if (event.key === "Escape" && !fullscreen() && opened() && !menuOpen()) {
       pane ? closePane() : setOpen(false);
     } else if (event.key === "q" || event.key === "f") {
       expected = true;           // YouTube's keys for its player page and full screen
@@ -535,6 +553,8 @@
   }, true);
 
   document.addEventListener("yt-navigate", () => { left = Date.now(); }, true);
+  const menuOpen = () => [...document.querySelectorAll("tp-yt-iron-dropdown, tp-yt-paper-dialog, ytmusic-popup-container dialog, yt-sheet-view-model")].some(e => e.offsetWidth);
+
   let address = null;            // of the last page that wasn't the player page
   window.navigation?.addEventListener("currententrychange", event => {
     if (location.pathname !== "/watch" && location.href !== address) {
@@ -547,6 +567,7 @@
 
   (function start(tries) {
     if (watch()) {
+      takeOver();
       address = location.pathname === "/watch" ? null : location.href;
       refresh();
       setTimeout(() => { ready = true; }, 1500);

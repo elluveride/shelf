@@ -1,11 +1,22 @@
 # Music: how to make it yours
 
-Music is YouTube Music in Zen. Two files give it its look:
+Music is YouTube Music in Zen. Three files give it its look:
 
 | File | What it does | Who changes it |
 | --- | --- | --- |
-| `lyrics-theme.css` | the lyrics and the player page | you, inside Better Lyrics |
-| `userContent.css` | everything else: sidebar, lists, player bar | Shelf; your theme can overrule it |
+| `lyrics-theme.css` | the lyrics and the full player | you, inside Better Lyrics |
+| `userContent.css` | everything else: sidebar, lists, player, panes | Shelf; your theme can overrule it |
+| `companion/page.js` | the sidebar's entries, the title, the buttons for Lyrics and Up Next, Music's menus | Shelf |
+
+## What is where
+
+- **Sidebar.** Every entry is a page of YouTube Music: New is its Explore, Radio is "Select a style for your radio", Recently Added
+  is the library in the order you chose there last, Made for You is "Mixed for you" (only when you are signed in; a visitor's is empty).
+  Your playlists follow below, and + at the heading makes a new one. The account is at the foot, with the settings beside it.
+- **Player.** Point at the song to see played and left, thumbs and the song's menu. The cover opens the full player, the cover or
+  Escape closes it. The speech bubble opens the lyrics at the right, the list opens Up Next in the same place; the same button closes it.
+- **Adverts** are left alone: they play, and their picture stays visible. Only YouTube's own invitations (to sign in, to pay) are hidden.
+- **Without `page.js`** (an old companion, a page YouTube has rebuilt) YouTube's own sidebar and buttons are there instead.
 
 ## Change your theme
 
@@ -46,6 +57,7 @@ Put this anywhere in your theme (outside `@lyrics`):
   --music-accent: hotpink;      /* buttons and icons */
   --music-page: #101018;        /* page */
   --music-sidebar: #181824;     /* sidebar */
+  --music-pane-width: 380px;    /* Lyrics and Up Next */
 }
 ```
 
@@ -64,13 +76,24 @@ yellow and green buttons stays), `on` keeps all of it under any theme.
   always dark, because the album's colours lie behind them.
 - Better Lyrics 3.2 draws the lyrics in a new way and reads the `@lyrics` part at the end of the theme. It cannot use
   fonts installed on the computer, so SF Pro turns into its own font there. It can load web fonts with `@import`.
-- YouTube has two player bars and gives a visitor one or the other. Both look alike here; the first has no volume slider in
-  small windows but a small arrow that opens it.
+- YouTube has two player bars and gives a visitor one or the other. Both look alike here; the volume slider comes out to the left
+  in one and upwards in the other.
+- A song started from a list doesn't open the full player, as it does on YouTube's page.
 - "Reduce motion" in System Settings switches the app's own movement off. The lyrics' scrolling belongs to Better Lyrics.
-- If the app feels slow, set `$blur` and `$blur-near` to `0px` and `$back-blur` to `30px`.
+- If the app feels slow, set `$drift` to `0s`, `$blur` and `$blur-near` to `0px` and `$back-blur` to `30px`.
 
 ## How the theme gets there
 
 `shelf-music` runs `first-theme.py` before Music's very first start. It does nothing once the profile has been used (`prefs.js` or
 `storage-sync-v2.sqlite` exists). It writes Firefox's own storage format, so if a later Zen changes that format, Music starts with
 Better Lyrics' standard look and the import button above still works.
+
+## For whoever changes the look
+
+Measured after `design/reference-pack/web/27/SPEC-music.md`; compare with `tools/dev/music-reference.py`. After a change:
+
+| Test | What it asks |
+| --- | --- |
+| `MUSIC_SCRIPT=music-page.py MUSIC_BRIDGE=47821 tools/dev/music-real.sh <out> dark` | presses every control, sends every menu command (`MUSIC_BAR=new` and `old`) |
+| `MUSIC_SCRIPT=music-theme.py MUSIC_THEME=<style.rics> tools/dev/music-real.sh <out> dark` | keeps out of a theme's way; without MUSIC_THEME: our look is complete |
+| `tools/dev/music-real.sh <out> light` | a real song with lyrics |
