@@ -4,7 +4,17 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets Svg)
 find_package(KF6WindowSystem QUIET)
 qt_add_library(shelfwidgets STATIC
     theme.h theme.cpp widgetaccess.h widgetaccess.cpp widgettyping.h widgettyping.cpp symbols.h symbols.cpp alert.h alert.cpp framelessshadow.h framelessshadow.cpp
-    doctabs.h doctabs.cpp printers.h printers.cpp printsheet.h printsheet.cpp ../safesave.h ../safesave.cpp)
+    doctabs.h doctabs.cpp documenttitle.h documenttitle.cpp panelstyle.h panelstyle.cpp printers.h printers.cpp printsheet.h printsheet.cpp ../safesave.h ../safesave.cpp
+    iconsource.cpp ${CMAKE_SOURCE_DIR}/shelfkit/src/icons.h ${CMAKE_SOURCE_DIR}/shelfkit/src/icons.cpp)
+# ShelfKit's icon resolver without ShelfKit (iconsource.cpp): its headers name Qt Quick, nothing of it is linked
+find_package(Qt6 REQUIRED COMPONENTS Quick)
+find_package(ZLIB REQUIRED)
+target_include_directories(shelfwidgets PRIVATE ${CMAKE_SOURCE_DIR}/shelfkit/src)
+target_include_directories(shelfwidgets SYSTEM PRIVATE $<TARGET_PROPERTY:Qt6::Quick,INTERFACE_INCLUDE_DIRECTORIES>
+    $<TARGET_PROPERTY:Qt6::Qml,INTERFACE_INCLUDE_DIRECTORIES> $<TARGET_PROPERTY:Qt6::QmlIntegration,INTERFACE_INCLUDE_DIRECTORIES>)
+target_link_libraries(shelfwidgets PRIVATE ZLIB::ZLIB)
+file(GLOB WIDGET_ICONS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/shelfkit/icons/*.json ${CMAKE_SOURCE_DIR}/shelfkit/icons/logos/*.svg)
+qt_add_resources(shelfwidgets "widget_icons" PREFIX /shelfkit BASE ${CMAKE_SOURCE_DIR}/shelfkit FILES ${WIDGET_ICONS})
 add_dependencies(shelfwidgets shelf_tokens)
 target_include_directories(shelfwidgets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/.. ${SHELF_GEN_DIR}/cpp)
 target_link_libraries(shelfwidgets PUBLIC Qt6::Widgets Qt6::Svg shelftyping)

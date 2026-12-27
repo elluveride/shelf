@@ -23,6 +23,7 @@ class QMenu;
 class SizeModel;
 class TitleBlock;
 class ToolbarButton;
+namespace shelfui { class DocumentPopover; }
 
 // Shelf Preview (IDEA.md 6.x): macOS 27 Preview layout — frameless window with the sidebar (traffic lights,
 // sidebar toggle, page thumbnails) running to the top edge, a unified toolbar (title/subtitle, zoom, highlight,
@@ -71,6 +72,8 @@ private:
     void refreshPages(const QList<int> &select = {});   // after pages were moved, removed or brought back
     void save(std::function<void(bool saved)> then = {});
     void savePdfAs(std::function<void(bool saved)> then = {});
+    void titleClicked(bool pathMenu);
+    void moveFile(const QString &path, shelfui::DocumentPopover *from);
     void handleSave(int result, std::function<void(bool saved)> then);
     void beforeLeaving(std::function<void()> go);       // asks about unsaved changes
     void removePages(const QList<int> &rows);
@@ -122,7 +125,7 @@ private:
 
     QAction *printAction = nullptr, *findAction = nullptr, *findNextAction = nullptr, *findPreviousAction = nullptr, *nextPageAction = nullptr, *previousPageAction = nullptr;
     QAction *openAction = nullptr, *exportAction = nullptr, *closeAction = nullptr, *deleteAction = nullptr;
-    QAction *saveAction = nullptr, *saveAsAction = nullptr, *undoAction = nullptr, *redoAction = nullptr, *deletePageAction = nullptr;
+    QAction *saveAction = nullptr, *saveAsAction = nullptr, *renameAction = nullptr, *undoAction = nullptr, *redoAction = nullptr, *deletePageAction = nullptr;
     QAction *fitAction = nullptr, *zoomFitAction = nullptr, *actualSizeAction = nullptr, *zoomInAction = nullptr, *zoomOutAction = nullptr;
     QAction *sidebarAction = nullptr, *markupAction = nullptr;
     QAction *rotateAction = nullptr, *rotateLeftAction = nullptr, *rotateRightAction = nullptr;

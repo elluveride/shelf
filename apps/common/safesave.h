@@ -51,6 +51,10 @@ QString reasonFor(int error, const QString &path);
 // Files whose in-place write was cut off by a crash or the power get the contents they were to have (at an app's start). Which ones
 QStringList finishInterrupted(const QString &backupDir);
 
+// Another name or folder for a file; `path` may be a link, then the link moves. It never takes the place of anything that is there
+// (checked by the kernel in the same step) and never copies. Conflict: the file has gone. Failed: nothing happened.
+Outcome move(const QString &path, const QString &to);
+
 Outcome write(const QString &path, const Producer &produce, const Stamp &expected, const QString &backupDir);
 Outcome write(const QString &path, const QByteArray &data, const Stamp &expected, const QString &backupDir);
 

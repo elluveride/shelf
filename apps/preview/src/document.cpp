@@ -874,3 +874,16 @@ Document::Saved Document::saveTo(const QString &path)
     }
     return r;
 }
+
+Document::Saved Document::moveTo(const QString &path)
+{
+    const bool known = SafeSave::stamp(m_file) == m_stamp;   // else another program's version is there: saving asks about it, as before
+    const SafeSave::Outcome o = SafeSave::move(m_file, path);
+    m_reason = o.reason;
+    if (o.result == SafeSave::Result::Conflict) return Saved::Conflict;
+    if (!o) return Saved::Failed;
+    m_file = QFileInfo(path).absoluteFilePath();
+    m_name = QFileInfo(path).fileName();
+    if (known) m_stamp = o.stamp;
+    return Saved::Ok;
+}

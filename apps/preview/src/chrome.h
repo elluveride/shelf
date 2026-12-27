@@ -1,9 +1,13 @@
 #pragma once
+#include <QIcon>
 #include <QStyledItemDelegate>
+#include <QTimer>
 #include <QToolButton>
 #include <QWidget>
 
 #include "tilemenubutton.h"
+
+class QVariantAnimation;
 
 // Golden Gate window chrome drawn by Preview itself: the window is frameless (sidebar and unified toolbar run up to
 // the top edge under the traffic lights, like System Settings), so it paints its own lights and toolbar controls.
@@ -74,12 +78,26 @@ class TitleBlock : public QWidget {
 public:
     explicit TitleBlock(QWidget *parent = nullptr);
     void setText(const QString &title, const QString &subtitle);
+    void setFile(const QString &path);             // proxy icon while the pointer is over the title; empty: no document
+Q_SIGNALS:
+    void titleClicked(bool pathMenu);              // Cmd+click: the folders it is in
 protected:
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
+    void mouseMoveEvent(QMouseEvent *) override;
+    void mouseReleaseEvent(QMouseEvent *) override;
     void mouseDoubleClickEvent(QMouseEvent *) override;
+    void leaveEvent(QEvent *) override;
 private:
-    QString m_title, m_subtitle;
+    QRectF titleArea() const;
+    void hoverTitle(bool on);
+    QString m_title, m_subtitle, m_file;
+    QIcon m_icon;
+    bool m_hover = false, m_pressed = false, m_onTitle = false;
+    QPoint m_pressedAt;
+    qreal m_proxy = 0;                             // how far the proxy icon is out
+    QVariantAnimation *m_anim;
+    QTimer m_click;                                // a second click zooms the window instead
 };
 
 // Sidebar thumbnails: page image with a soft shadow, page number below, accent-tinted rounded selection.

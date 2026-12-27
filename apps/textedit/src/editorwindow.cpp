@@ -4,6 +4,8 @@
 #include "bars.h"
 #include "editor.h"
 #include "doctabs.h"
+#include "documenttitle.h"
+#include "panelstyle.h"
 #include "printsheet.h"
 #include "rtf.h"
 #include "theme.h"
@@ -16,10 +18,11 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
-#include <QInputDialog>
+#include <QFormLayout>
 #include <QMenuBar>
 #include <QPainter>
 #include <QPointer>
+#include <QSpinBox>
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStyleHints>
@@ -377,6 +380,7 @@ void EditorWindow::buildMenus()
     m_saveAction = add(file, tr("Save"), cmd(u"S"_s), [this] { save(); });
     add(file, tr("Duplicate"), cmd(u"Shift+S"_s), &EditorWindow::duplicate);
     add(file, tr("Save As\u2026"), cmd(u"Alt+Shift+S"_s), [this] { saveAs(); });
+    m_rename = add(file, tr("Rename or Move\u2026"), {}, [this] { titleClicked(int(t::titleTextX), false); });
     add(file, tr("Export as PDF\u2026"), {}, &EditorWindow::exportPdf);
     QMenu *revert = file->addMenu(tr("Revert To"));
     m_revert = add(revert, tr("Last Opened"), {}, [this] { m_doc->revertToOpened(); });
@@ -482,6 +486,11 @@ void EditorWindow::refresh()
     else if (m_doc->locked()) title += tr(" \u2014 Locked");
     else if (edited && !isUntouched()) title += tr(" \u2014 Edited");
     setWindowTitle(title);
+    if (m_doc->path() != m_iconOf) {
+        m_iconOf = m_doc->path();
+        setWindowIcon(m_iconOf.isEmpty() ? QIcon() : documentIcon(m_iconOf));   // the proxy icon in the title
+    }
+    m_rename->setEnabled(!m_doc->path().isEmpty() && !m_doc->loading());
     m_format->setVisible(rich);
     m_format->setEnabled(!m_doc->locked());
     m_fontMenu->setEnabled(rich && !m_doc->locked());
@@ -614,14 +623,21 @@ void EditorWindow::step(int flags)
 
 void EditorWindow::selectLine()
 {
-    QInputDialog dialog(this);
+    QDialog dialog(this);
     dialog.setWindowTitle(tr("Select Line"));
-    dialog.setLabelText(tr("Line:"));
-    dialog.setInputMode(QInputDialog::IntInput);
-    dialog.setIntRange(1, m_doc->text()->blockCount());
-    dialog.setIntValue(m_editor->cursor().blockNumber() + 1);
+    stylePanel(&dialog);
+    auto *l = new QFormLayout(&dialog);
+    auto *line = new QSpinBox;
+    line->setObjectName(u"selectLine"_s);
+    line->setAccessibleName(tr("Line"));
+    line->setRange(1, m_doc->text()->blockCount());
+    line->setValue(m_editor->cursor().blockNumber() + 1);
+    line->selectAll();
+    l->addRow(tr("Line:"), line);
+    l->addRow(panelButtons(&dialog, tr("Select"), tr("Cancel")));
+    line->setFocus();
     if (dialog.exec() != QDialog::Accepted) return;
-    QTextCursor c(m_doc->text()->findBlockByNumber(dialog.intValue() - 1));
+    QTextCursor c(m_doc->text()->findBlockByNumber(line->value() - 1));
     c.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
     m_editor->setCursor(c);
 }
@@ -769,6 +785,42 @@ void EditorWindow::writeTo(const QString &path, Then then)
         return;
     }
     handle(r, std::move(then));
+}
+
+// ---------------------------------------------------------------- the title
+void EditorWindow::titleClicked(int x, bool pathMenu)
+{
+    if (m_asking || m_doc->loading()) return;
+    if (m_doc->path().isEmpty()) {
+        if (!pathMenu) saveAs();                   // its first name
+        return;
+    }
+    if (m_doc->fileMissing()) {
+        handle(Saved::Conflict, {});
+        return;
+    }
+    const QPoint at(x, int(t::documentTitle_gap));
+    if (pathMenu) {
+        documentPathMenu(m_doc->path(), this)->popup(mapToGlobal(at));
+        return;
+    }
+    // what a rich text file is hangs on its ending
+    auto *p = new DocumentPopover(m_doc->path(), m_doc->kind() == Document::Kind::Rich, this);
+    connect(p, &DocumentPopover::wanted, this, [this, p, doc = QPointer<Document>(m_doc)](const QString &path) { if (doc) moveFile(doc, path, p); });
+    p->showAt(at);
+}
+
+void EditorWindow::moveFile(Document *doc, const QString &path, DocumentPopover *from)
+{
+    const Saved r = doc->moveTo(path);
+    if (r == Saved::Failed && from->isVisible()) {
+        from->complain(doc->reason());
+        return;
+    }
+    from->close();
+    if (r == Saved::Ok) Q_EMIT savedTo(doc->path());
+    else if (r == Saved::Conflict && doc == m_doc) handle(r, {});     // it went while the name was typed
+    else if (r != Saved::Ok) Alert::show(this, tr("The document \u201c%1\u201d couldn\u2019t be moved.").arg(doc->name()), doc->reason());
 }
 
 void EditorWindow::explainLock()

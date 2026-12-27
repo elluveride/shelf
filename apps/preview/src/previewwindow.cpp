@@ -2,8 +2,10 @@
 #include "adjustsize.h"
 #include "alert.h"
 #include "chrome.h"
+#include "documenttitle.h"
 #include "pagecanvas.h"
 #include "pagelist.h"
+#include "panelstyle.h"
 #include "printsheet.h"
 #include "searchresults.h"
 #include "signature.h"
@@ -247,6 +249,8 @@ void PreviewWindow::buildActions()
     connect(saveAction, &QAction::triggered, this, [this] { save(); });
     saveAsAction = make(tr("Save As…"), QKeySequence(u"Ctrl+Alt+Shift+S"_s));
     connect(saveAsAction, &QAction::triggered, this, [this] { savePdfAs(); });
+    renameAction = make(tr("Rename or Move…"), {});
+    connect(renameAction, &QAction::triggered, this, [this] { titleClicked(false); });
     undoAction = make(tr("Undo"), QKeySequence::Undo);
     connect(undoAction, &QAction::triggered, this, [this] { stepHistory(true); });
     redoAction = make(tr("Redo"), QKeySequence(u"Ctrl+Shift+Z"_s));
@@ -337,6 +341,7 @@ void PreviewWindow::buildMenus()
     file->addAction(closeAction);
     file->addAction(saveAction);
     file->addAction(saveAsAction);
+    file->addAction(renameAction);
     file->addAction(exportAction);
     file->addSeparator();
     file->addAction(printAction);
@@ -455,6 +460,7 @@ QWidget *PreviewWindow::buildToolbar()
     l->setSpacing(int(t::preview_capsuleGap));
     titleBlock = new TitleBlock;
     l->addWidget(titleBlock, 1);
+    connect(titleBlock, &TitleBlock::titleClicked, this, &PreviewWindow::titleClicked);
 
     auto button = [](const QString &symbol, QAction *action, bool chevron = false) {
         auto *b = new ToolbarButton(symbol);
@@ -674,6 +680,7 @@ void PreviewWindow::refreshTitle()
     redoAction->setEnabled(doc.canRedo());
     saveAction->setEnabled(doc.edited());
     findChild<TrafficLights *>()->setEdited(doc.edited());
+    titleBlock->setFile(doc.pageCount() ? doc.path() : QString());
     if (doc.pageCount() == 0) {
         titleBlock->setText(tr("Preview"), QString());
         setWindowTitle(tr("Preview"));
@@ -684,6 +691,35 @@ void PreviewWindow::refreshTitle()
     if (doc.pageCount() > 1) sub << tr("Page %1 of %2").arg(doc.currentPage() + 1).arg(doc.pageCount());
     if (doc.edited()) sub << tr("Edited");
     titleBlock->setText(doc.title(), sub.join(u" — "_s));
+}
+
+// The title: Cmd+click = the folders the file is in, a click = its name and place
+void PreviewWindow::titleClicked(bool pathMenu)
+{
+    if (asking || leaving || doc.pageCount() == 0) return;
+    const QPoint at = titleBlock->mapTo(this, QPoint(0, (titleBlock->height() + int(t::preview_titleSize)) / 2 + int(t::documentTitle_gap)));
+    if (pathMenu) {
+        documentPathMenu(doc.path(), this)->popup(mapToGlobal(at));
+        return;
+    }
+    auto *p = new DocumentPopover(doc.path(), true, this);
+    connect(p, &DocumentPopover::wanted, this, [this, p, file = doc.path()](const QString &path) { if (file == doc.path()) moveFile(path, p); });
+    p->showAt(at);
+}
+
+void PreviewWindow::moveFile(const QString &path, DocumentPopover *from)
+{
+    const Document::Saved r = doc.moveTo(path);
+    if (r == Document::Saved::Failed && from->isVisible()) {
+        from->complain(doc.reason());
+        return;
+    }
+    from->close();
+    refreshTitle();
+    if (r == Document::Saved::Conflict)
+        Alert::show(this, tr("The document “%1” is no longer where it was.").arg(doc.title()), tr("It was moved, renamed or deleted. What you see here is still complete: Save As or Export puts it into a file again."));
+    else if (r == Document::Saved::Failed)
+        Alert::show(this, tr("The document “%1” couldn’t be moved.").arg(doc.title()), doc.reason());
 }
 
 void PreviewWindow::refreshThumbnails() { thumbTimer->start(0); }
@@ -948,7 +984,7 @@ void PreviewWindow::syncCropActions()
 void PreviewWindow::syncDocumentActions()
 {
     const bool has = doc.pageCount() > 0;
-    for (QAction *a : {exportAction, saveAsAction, fitAction, zoomFitAction, actualSizeAction, zoomInAction, zoomOutAction, markupAction,
+    for (QAction *a : {exportAction, saveAsAction, renameAction, fitAction, zoomFitAction, actualSizeAction, zoomInAction, zoomOutAction, markupAction,
                        rotateAction, rotateLeftAction, rotateRightAction, cropAction, adjustSizeAction, inspectorAction, printAction})
         a->setEnabled(has);
     for (QAction *a : {nextPageAction, previousPageAction}) a->setEnabled(doc.pageCount() > 1);
@@ -1050,9 +1086,17 @@ void PreviewWindow::showInspector()
     auto *form = new QFormLayout(dialog);
     const QSize im = doc.pageSize(doc.currentPage());
     const QFileInfo fi(doc.path());
-    auto field = [](const QString &text) { auto *e = new QLineEdit(text); e->setReadOnly(true); e->setFrame(false); return e; };
+    stylePanel(dialog);
+    form->setHorizontalSpacing(int(t::documentTitle_rowGap));
+    form->setLabelAlignment(Qt::AlignRight);
+    auto field = [](const QString &text) {
+        auto *l = new QLabel(text);
+        l->setTextFormat(Qt::PlainText);
+        l->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        return l;
+    };
     form->addRow(tr("Name:"), field(doc.title()));
-    form->addRow(tr("Size:"), field(QLocale().formattedDataSize(fi.size())));
+    form->addRow(tr("Size:"), field(fileSize(fi.size())));
     form->addRow(tr("Dimensions:"), field(tr("%1 × %2 pixels").arg(im.width()).arg(im.height())));
     form->addRow(tr("Resolution:"), field(tr("%1 pixels/inch").arg(qRound(doc.resolution()))));
     form->addRow(tr("Pages:"), field(QString::number(doc.pageCount())));

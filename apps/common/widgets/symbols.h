@@ -9,4 +9,5 @@ namespace shelfui {
 // FOSS stand-ins compiled in from shelfkit/symbols (same lookup as ShelfKit's SymbolProvider), recoloured.
 QPixmap symbolPixmap(const QString &name, const QColor &color, int size, qreal dpr);
 bool hasSymbol(const QString &name);
+QByteArray symbolSvg(const QString &name);         // as it is in the pack or compiled in; empty = there is none
 } // namespace shelfui

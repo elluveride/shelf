@@ -393,4 +393,42 @@ Outcome write(const QString &path, const QByteArray &data, const Stamp &expected
     return write(path, [&data](QIODevice &d) { return d.write(data) == data.size(); }, expected, backupDir);
 }
 
+Outcome move(const QString &path, const QString &to)
+{
+    auto tr = [](const char *s) { return QCoreApplication::translate("SafeSave", s); };
+    const auto refuse = [&to](int error, const QString &reason) {
+        Outcome o = failure(error, to);
+        o.reason = reason;
+        return o;
+    };
+    const QByteArray a = QFile::encodeName(path), b = QFile::encodeName(to);
+    const QString dir = QFileInfo(path).absolutePath(), toDir = QFileInfo(to).absolutePath(), name = QFileInfo(to).fileName();
+    struct stat st;
+    if (::lstat(a.constData(), &st) != 0) return errno == ENOENT || errno == ENOTDIR ? conflict() : failure(errno, path);
+    if (!S_ISREG(st.st_mode) && !S_ISLNK(st.st_mode)) return failure(EINVAL, path);
+    if (a != b) {
+        char target[2] = "";
+        if (S_ISLNK(st.st_mode) && dir != toDir && ::readlink(a.constData(), target, 1) == 1 && target[0] != '/')
+            return refuse(EINVAL, tr("It\u2019s a link that only works in its folder."));
+        int e = ::renameat2(AT_FDCWD, a.constData(), AT_FDCWD, b.constData(), RENAME_NOREPLACE) == 0 ? 0 : errno;
+        if (e == EINVAL || e == ENOSYS) {   // no such flag on this file system: link() refuses an existing name as well
+            e = ::link(a.constData(), b.constData()) == 0 ? 0 : errno;
+            if (!e && ::unlink(a.constData()) != 0) {
+                e = errno;
+                ::unlink(b.constData());
+            }
+        }
+        if (e == EEXIST) return refuse(e, tr("\u201c%1\u201d already exists in \u201c%2\u201d. Choose another name.").arg(name, QDir(toDir).dirName()));
+        if (e == EXDEV) return refuse(e, tr("\u201c%1\u201d is on another disk. Save a copy there instead.").arg(QDir(toDir).dirName()));
+        if (e == ENOENT && ::lstat(a.constData(), &st) != 0) return conflict();
+        if (e) return failure(e, to);
+        syncFolder(toDir);
+        if (dir != toDir) syncFolder(dir);
+    }
+    Outcome out;
+    out.result = Result::Ok;
+    out.stamp = stamp(to);
+    return out;
+}
+
 } // namespace SafeSave

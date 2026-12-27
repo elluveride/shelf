@@ -32,6 +32,11 @@ TitlebarDoubleClickCommand=Maximize
 PerOutputVirtualDesktops=true
 
 [MouseBindings]
+# Cmd is Meta (keyd/base.conf), and KWin keeps Meta+click for moving windows about: Cmd+click never reached Finder or a title bar.
+# "Nothing" hands the click on
+CommandAll1=Nothing
+CommandAll2=Nothing
+CommandAll3=Nothing
 # KWin would maximize in that direction, which moves the opposite edge too; shelf-glass takes only that edge (resizekeys.cpp)
 DoubleClickBorderToMaximize=false
 # KWin's window-operations menu (KDE UI, M4 gate) on a title-bar right-click: macOS has no such menu
