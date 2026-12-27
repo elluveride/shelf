@@ -77,6 +77,25 @@ drag(702, 502, 80, 0, SHIFT)
 r = ui.window("Win One")
 missing("Shift keeps the proportions", abs(r[2] / r[3] - 4 / 3) < 0.02 and r[2] != 400, r)
 
+g = place("Win One", 300, 200, 400, 300)
+
+
+def genie(*held):
+    """seconds the window takes to the Dock"""
+    down, up = sum((["keydown", k] for k in held), []), sum((["keyup", k] for k in held), [])
+    ui.kwin_js("for (const w of workspace.windowList()) if (w.caption.startsWith('Win One')) { w.minimized = false; workspace.activeWindow = w }")
+    time.sleep(1.5)
+    ui.pointer(*down, "move", g[0] + 40, g[1] + 15, "wait", 150, "click", "wait", 60, *up)
+    t = time.time()
+    ui.wait_for(lambda: "shelf-genie" in ui.effects_active(), 1)
+    ui.wait_for(lambda: "shelf-genie" not in ui.effects_active(), 12)
+    return time.time() - t
+
+
+quick, slow = genie(), genie(SHIFT)
+ui.check("Shift+click on minimize plays Genie in slow motion", quick < 1.5 and slow > 3, f"{quick:.1f} s, {slow:.1f} s")
+ui.kwin_js("for (const w of workspace.windowList()) w.minimized = false")
+time.sleep(1)
 place("Win One", 300, 200, 400, 300)
 drag(500, 215, 193, 0)               # its right edge comes to 893, 7 px short of the other's left one
 r = ui.window("Win One")

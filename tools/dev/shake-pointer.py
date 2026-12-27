@@ -45,7 +45,7 @@ def large(cmd, name=None, after=0.15):
 
 def height(name, still):
     """of the pointer: what differs from the desktop without one"""
-    box = ImageChops.difference(Image.open(f"{ui.OUT}/{name}.png").convert("RGB"), still).convert("L").point(lambda v: 255 * (v > 40)).getbbox()
+    box = ImageChops.difference(Image.open(f"{ui.OUT}/{name}.png").convert("RGB"), still).convert("L").crop((0, 40, *still.size)).point(lambda v: 255 * (v > 40)).getbbox()   # not the bar: its clock goes on
     return box[3] - box[1] if box else 0
 
 

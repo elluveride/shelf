@@ -66,7 +66,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Status-item (tray) icons | done | shell/tests/tst_statusitems.cpp; menu opened in the nested harness |  |
 | Clock options | done | Settings > Menu Bar > Clock Options…: 24 h, AM/PM, date, day, seconds; tools/tests/clock-format.test.mjs, shell/tests/tst_minuteclock.cpp (no wakeups while seconds are off) | the login and lock screen clocks keep their own format |
 | Cmd+drag reorder and remove | done | shell/menubar/BarOrder.js, DragGhost.qml; tools/tests/menubar-order.test.mjs, tools/dev/menubar-drag.py | the clock and Control Center can't be removed; not tried on the live session |
-| Overflow chevron | done | shell/menubar/Overflow.js: status items fold behind a chevron, menus that still don't fit into a >> menu, then the app name is cut; an extra whose menu comes late on the bus opens when it arrives (shell/tests/tst_statusitems.cpp); tools/tests/menubar-overflow.test.mjs, tools/dev/menubar-overflow.py (1024 wide, 8 extra items, long menus) | sizes are estimates (macOS has no chevron); not tried on the live session |
+| Items without room | done | hidden without a sign, the leftmost first; Control Center and Settings still show Shelf's own. The chevron is a switch in Settings > Menu Bar, off by default. Menus that don't fit into a >> menu, then the app name is cut: shell/menubar/Overflow.js; tools/tests/menubar-overflow.test.mjs, tools/dev/menubar-items.py (0, 5, 25 extras at 1280 and 1920), tools/dev/menubar-overflow.py (chevron on, 1024 wide), shell/tests/tst_statusitems.cpp | not tried on the live session |
 | Shown over full-screen apps at the top edge | done | kwin/effects/glass/fullscreenbar.cpp, shell/menubar/FullScreenBar.qml; tools/dev/fullscreen-bar.py (also: never while a game locks the pointer) | not tried on the live session |
 | On every display | done | shell/Main.qml:91 | |
 | Ctrl+F2 keyboard access | done | shell/backend/shellstate.cpp `FocusMenuBar`; tools/dev/menu-keys.py | takes Ctrl+F2 from KWin's Switch to Desktop 2 (Meta+F2 stays) |
@@ -162,7 +162,26 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Cmd layer | done | keyd/base.conf, CTest keyd-base | owner's /etc copy is older |
 | Terminals: Cmd+C is copy, not SIGINT | partial | keyd/tests/tst_keydapps.cpp, with a fake keyd | try with the real keyd after an install (owner) |
 | Browser and game exceptions | partial | keyd/tests/tst_keydapps.cpp, with a fake keyd | same |
-| Gestures | done | kwin/effects/glass/shellgestures.h:2; no right-edge swipe for Notification Center | touchpad (owner) |
+| Gestures | done | kwin/effects/glass/shellgestures.h:2; two fingers from the right edge for Notification Center can't be done cleanly, see "Windows, pointer and sound" | touchpad (owner) |
+
+## Windows, pointer and sound (IDEA2.0 12.3)
+
+| Requirement | Status | Evidence | Needed |
+|---|---|---|---|
+| Hung apps: wait cursor, "(Not Responding)" in red in Force Quit, live | done | kwin/effects/glass/hungwatch.cpp, shell/session/ForceQuit.qml; tools/dev/hung-apps.py, Wayland and X11 | the red on a selected row is an estimate |
+| Shake to locate | done | KWin's shakecursor, values in design/tokens.json; tools/dev/shake-pointer.py: not by fast crossing, circles, a drag or a game that locks the pointer | size and time are estimates; not tried with a real mouse |
+| Pointer size, outline and fill colour | done | apps/settings/src/pointertheme.cpp (a recoloured copy of the theme); tools/dev/pointer-settings.py | ten colours, no colour panel |
+| Alert volume, interface sounds, volume feedback, start-up sound | done | tools/dev/sound-settings.py (stand-in player) | |
+| Resize band outside the edge, cascade, snapping, slow Genie with Shift | done | tools/dev/window-habits.py | |
+| Opt+Cmd+W, Opt+Cmd+M | done | shell/backend/shellstate.cpp; tools/dev/window-habits.py | Option in the menus doesn't offer Close All and Minimize All |
+| Dot in the close light, Cmd+D for the button that doesn't save | done | decoration/shelfdecoration.cpp, apps/common/widgets/alert.cpp; tools/dev/unsaved-dot.py (TextEdit) | Preview's own lights not seen in the harness; the dot's size is an estimate |
+| Double-click an edge: only that edge goes to the screen's | partial | KWin maximizes in that direction, so the opposite edge moves too | own resize code in KWin |
+| Opt-resize from the centre, Shift-resize keeps the proportions | missing | tools/dev/window-habits.py prints it | KWin's interactive resize has no such mode |
+| Proxy icon, Cmd+click on the title, rename from the title | missing | | decoration and apps together |
+
+Two fingers from the right edge of the touchpad: libinput reports them as scrolling, and KWin passes on the distance, the direction and
+where the *pointer* is, never where the fingers are (`PointerAxisEvent`; swipes start at three fingers, and those and holds carry only
+a finger count). Any sideways scroll would look the same. It would take raw touchpad events or a patched KWin, so it isn't built.
 
 ## 5.12 Screenshots, 5.13 desktop and HUDs
 
