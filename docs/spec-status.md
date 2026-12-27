@@ -171,16 +171,21 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 
 | Requirement | Status | Evidence | Needed |
 |---|---|---|---|
-| Hung apps: wait cursor, "(Not Responding)" in red in Force Quit, live | done | kwin/effects/glass/hungwatch.cpp, shell/session/ForceQuit.qml; tools/dev/hung-apps.py, Wayland and X11 | the red on a selected row is an estimate |
+| Hung apps: wait cursor, "(Not Responding)" in red in Force Quit, live | done | kwin/effects/glass/hungwatch.cpp, shell/session/ForceQuit.qml; tools/dev/hung-apps.py, Wayland and X11. Cost of the watch (tools/dev/hungwatch-cost.py, nested KWin): 108 and 110 ms of CPU a second with the pointer moving, 20.8 and 21.5 while typing, without and with it; nothing at rest | the red on a selected row is an estimate |
 | Shake to locate | done | KWin's shakecursor, values in design/tokens.json; tools/dev/shake-pointer.py: not by fast crossing, circles, a drag or a game that locks the pointer | size and time are estimates; not tried with a real mouse |
 | Pointer size, outline and fill colour | done | apps/settings/src/pointertheme.cpp (a recoloured copy of the theme); tools/dev/pointer-settings.py | ten colours, no colour panel |
 | Alert volume, interface sounds, volume feedback, start-up sound | done | tools/dev/sound-settings.py (stand-in player) | |
 | Resize band outside the edge, cascade, snapping, slow Genie with Shift | done | tools/dev/window-habits.py | |
 | Opt+Cmd+W, Opt+Cmd+M | done | shell/backend/shellstate.cpp; tools/dev/window-habits.py | Option in the menus doesn't offer Close All and Minimize All |
-| Dot in the close light, Cmd+D for the button that doesn't save | done | decoration/shelfdecoration.cpp, apps/common/widgets/alert.cpp; tools/dev/unsaved-dot.py (TextEdit) | Preview's own lights not seen in the harness; the dot's size is an estimate |
-| Double-click an edge: only that edge goes to the screen's | partial | KWin maximizes in that direction, so the opposite edge moves too | own resize code in KWin |
-| Opt-resize from the centre, Shift-resize keeps the proportions | missing | tools/dev/window-habits.py prints it | KWin's interactive resize has no such mode |
-| Proxy icon, Cmd+click on the title, rename from the title | missing | | decoration and apps together |
+| Dot in the close light, Cmd+D for the button that doesn't save | done | decoration/shelfdecoration.cpp, apps/common/widgets/alert.cpp; tools/dev/unsaved-dot.py (TextEdit), document-title.py (Preview) | the dot's size is an estimate |
+| Double-click an edge: only that edge goes to the screen's | done | kwin/effects/glass/resizekeys.cpp; tools/dev/resize-keys.py: Wayland, X11 and windows with their own frame, smallest and largest size kept | stays below the menu bar and above the Dock |
+| Opt-resize from the centre, Shift-resize keeps the proportions | done | the same; the keys count during the drag too. A resize without them is KWin's alone: same sizes and as many steps with shelf-glass unloaded (RESIZE_BARE=1) | |
+| Proxy icon, Cmd+click on the title, rename and move from the title | done | apps/common/widgets/documenttitle.cpp, SafeSave::move (never replaces a file); tools/dev/document-title.py for TextEdit and Preview, CTest textedit-window | the icon can't be dragged; Finder's own title and third-party apps have none |
+| Menu bar: dark ink on a light wallpaper, what the bar hides is within reach | done | tools/dev/menubar-items.py with MENUBAR_WALLPAPER=light and 0, 5, 25 extras; tools/dev/menubar-reach.py: Wi-Fi in Control Center, Battery among the controls to add, Spotlight by its key | at 1024 pt the controls gallery is cut off on the left |
+| Lists and sidebars in Finder: select, type to select, rename, rubber band, grey selection behind, sections that close | done | tools/dev/finder-habits.py, light and dark; CTest finder-core | Cmd+Z while a Trash job still runs undoes the command before it |
+| The desktop: select, Cmd+click, type to select, rename, Cmd+Y | done | the same script | no Use Stacks |
+| Small panels and alerts in Shelf's look, Return and Esc, Return never erases | done | apps/common/widgets/panelstyle.cpp (Select Line, Adjust Size, the inspector); tools/dev/dialogs.py, light and dark | |
+| Low Battery alert, "Background Items Added", a colour panel | missing | tools/dev/dialogs.py prints them | each is a piece of work of its own |
 
 Two fingers from the right edge of the touchpad: libinput reports them as scrolling, and KWin passes on the distance, the direction and
 where the *pointer* is, never where the fingers are (`PointerAxisEvent`; swipes start at three fingers, and those and holds carry only

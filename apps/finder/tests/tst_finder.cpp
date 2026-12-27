@@ -610,6 +610,23 @@ private Q_SLOTS:
     }
     // Smart Folders: whatever the search, its name and its folder are called, the same search comes out again; damaged ones are
     // searches for nothing in particular, never anything else
+    void closedSections()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.path() + u"/finder.json"_s;
+        {
+            FinderConfig c(file);
+            QVERIFY(c.closedSections().isEmpty());
+            c.setSectionClosed(u"Tags"_s, true);
+            c.setSectionClosed(u"Tags"_s, true);
+            c.setSectionClosed(u"Favorites"_s, true);
+            c.setSectionClosed(u"Favorites"_s, false);
+            c.setSectionClosed({}, true);
+            c.save();
+        }
+        QCOMPARE(FinderConfig(file).closedSections(), QStringList{u"Tags"_s});
+    }
+
     void smartFolders()
     {
         QTemporaryDir dir;

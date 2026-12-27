@@ -19,6 +19,7 @@ class FinderConfig : public QObject
     Q_PROPERTY(bool showHidden READ showHidden WRITE setShowHidden NOTIFY changed)
     Q_PROPERTY(bool showPreview READ showPreview WRITE setShowPreview NOTIFY changed)
     Q_PROPERTY(bool showSidebar READ showSidebar WRITE setShowSidebar NOTIFY changed)
+    Q_PROPERTY(QStringList closedSections READ closedSections NOTIFY closedSectionsChanged)   // of the sidebar, by title
     // saved searches, in the sidebar: [{name, url}]; the URL holds the search (smart:/Name?q=words&in=folder)
     Q_PROPERTY(QVariantList smartFolders READ smartFolders NOTIFY smartFoldersChanged)
     Q_PROPERTY(QStringList recentFolders READ recentFolders NOTIFY changed)
@@ -56,6 +57,8 @@ public:
 
     bool showSidebar() const { return m_sidebar; }
     void setShowSidebar(bool v);
+    QStringList closedSections() const { return m_closedSections; }
+    Q_INVOKABLE void setSectionClosed(const QString &title, bool closed);
     QVariantList smartFolders() const;
     Q_INVOKABLE QString addSmartFolder(const QString &name, const QString &query, const QString &folder);   // its URL; folder "" = This Mac
     Q_INVOKABLE void removeSmartFolder(const QString &url);
@@ -79,6 +82,7 @@ public:
 Q_SIGNALS:
     void changed();
     void smartFoldersChanged();
+    void closedSectionsChanged();
 
 private:
     void load();
@@ -91,6 +95,7 @@ private:
     QStringList m_recentFolders;
     bool m_preview = false;
     bool m_sidebar = true;
+    QStringList m_closedSections;
     QStringList m_smart;
     QHash<QString, QVariantMap> m_places;
     QStringList m_servers;

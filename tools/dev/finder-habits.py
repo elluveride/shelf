@@ -43,6 +43,10 @@ def picked(folder):
     before = left(folder)
     ui.pointer("keydown", SHIFT, "key", 102, "keyup", SHIFT, "key", BACK)
     ui.wait_for(lambda: left(folder) != before, 3)
+    now = None
+    while now != left(folder):             # all of them: an Undo before the Trash is done means the command before it
+        now = left(folder)
+        time.sleep(0.7)
     gone = sorted(set(before) - set(left(folder)))
     held([CTRL], "key", 44)
     ui.check("  Undo brings them back", ui.wait_for(lambda: left(folder) == before, 5), left(folder)) if gone else None
@@ -147,20 +151,24 @@ ui.check("a rubber band selects", len(r) >= 3, r)
 if os.path.exists(HOME + "/.local/share/Trash/files/Folder"):
     print("the folder went along", flush=True)
 
-# a section of the sidebar closes on its chevron
+# a section of the sidebar closes on the chevron that shows under the pointer, and Finder remembers it
 fav = where("Favorites")
+ui.check("the sidebar's sections can be found by a screen reader", fav is not None)
 if fav:
+    rows = where("Downloads"), where("Locations")
+    g = ui.window("org.shelf.finder", 0)
     ui.move(fav[0], fav[1])
     time.sleep(0.5)
     ui.capture(f"finder-{MODE}-section")
-    has = where("Downloads") is not None
-    chevron = [b for _, r, n, _, b in tree() if "avorites" in n and "button" in r]
-    ui.click(w[0] + chevron[0][0] + chevron[0][2] / 2, w[1] + chevron[0][1] + chevron[0][3] / 2) if chevron else ui.click(w[0] + 180, fav[1])
+    x = g[0] + 158 - 14
+    ui.click(x, fav[1] + 8)
     time.sleep(0.8)
     ui.capture(f"finder-{MODE}-section-closed")
-    ui.check("a sidebar section closes and opens", has and where("Downloads") is None, chevron)
-else:
-    missing("the sidebar's section can be found by a screen reader", False)
+    ui.check("a sidebar section closes", rows[0] and where("Downloads") is None and where("Locations")[1] < rows[1][1] - 100, where("Locations"))
+    ui.check("and stays so", ui.wait_for(lambda: "Favorites" in open(os.environ["XDG_CONFIG_HOME"] + "/shelf/finder.json").read(), 5))
+    ui.click(x, fav[1] + 8)
+    time.sleep(0.8)
+    ui.check("and opens again", (where("Downloads"), where("Locations")) == rows, where("Downloads"))
 finder.kill()
 time.sleep(1)
 
