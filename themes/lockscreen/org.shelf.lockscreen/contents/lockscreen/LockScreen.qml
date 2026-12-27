@@ -102,6 +102,58 @@ Item {
         ignoreUnknownSignals: true
         function onTyped(text) { root.reveal(); ui.type(text) }
     }
+
+    // ---- wallpaper screen saver (saver/LockSaver.qml): a picture over this screen, which is the real, running lock screen.
+    // With the screen saver switched off nothing but that switch is read. Like the feed it comes after the password UI, through a Loader,
+    // and nothing waits for it. Should it take the greeter down, kscreenlocker starts the next one with software rendering:
+    // that one, and any other without the graphics card, shows the lock screen only.
+    property url saverSource: Qt.resolvedUrl("saver/LockSaver.qml")
+    Settings { id: saverPreferences; category: "ScreenSaver"; location: lockPreferences.location }
+    Settings { id: saverRequest; category: "Saver"; location: root.feedDirectory + "/saver.ini" }
+    function saverWanted(software, args) {
+        try {
+            if (software)
+                return false
+            // started by hand (hot corner, Spotlight): shelf-shell leaves the time and locks right after
+            const asked = Number(saverRequest.value("start", 0)) || 0
+            const byHand = asked > 0 && (Math.abs(Date.now() - asked) < 20000 || Number(guard.value("saverRequest", 0)) === asked)
+            const enabled = saverPreferences.value("enabled", false)
+            // after the idle time: every other lock (Lock Screen, sleep, a KWin that came back) says --immediateLock
+            if (!byHand && ((enabled !== true && enabled !== "true") || args.indexOf("--immediateLock") >= 0))
+                return false
+            const starts = Number(guard.value("saverStarts", 0)) || 0
+            guard.setValue("saverStarts", starts + 1)
+            if (byHand)
+                guard.setValue("saverRequest", asked)   // for a display that is plugged in later
+            guard.sync()
+            return starts < 4 * Math.max(1, Qt.application.screens.length)
+        } catch (e) {
+            return false
+        }
+    }
+    function startSaver() {
+        if (saverWanted(root.GraphicsInfo.api === GraphicsInfo.Software, Qt.application.arguments))
+            saverLoader.source = root.saverSource
+    }
+    // the saver goes even when its own fade never ends
+    function endSaver(here) {
+        if (!saverLoader.enabled)
+            return
+        saverGone.start()
+        saverLoader.enabled = false
+        root.forceActiveFocus()
+        if (here)
+            root.reveal()
+    }
+    Timer { id: saverGone; interval: 600; onTriggered: saverLoader.active = false }
+    Loader { id: saverLoader; objectName: "lockSaverLoader"; anchors.fill: parent; z: 1; onLoaded: if (item.over) root.endSaver(false) }
+    Connections {
+        target: saverLoader.item
+        ignoreUnknownSignals: true
+        function onEnding(here) { root.endSaver(here) }
+    }
+    Timer { interval: 0; running: root.viewVisible; onTriggered: root.startSaver() }
+
     Timer { interval: 0; running: root.viewVisible; onTriggered: if (root.feedAllowed()) feedLoader.setSource(root.feedSource, { directory: root.feedDirectory }) }
 
     // any input focuses the pill; the screen itself keeps the account cluster visible

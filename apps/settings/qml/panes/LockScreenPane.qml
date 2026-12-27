@@ -27,12 +27,12 @@ Column {
         return out
     }
 
-    // KDE's idle chain (Power backend): kscreenlocker locks after the idle time (Shelf's “screen saver” is the lock
-    // screen), PowerDevil turns the display off, and the lock's grace period decides when a password is needed.
+    // KDE's idle chain (Power backend): kscreenlocker locks after the idle time (the screen saver plays on the lock
+    // screen, docs/screen-saver.md), PowerDevil turns the display off, and the lock's grace period decides when a password is needed.
     Group {
         SettingRow {
             label: qsTr("Start Screen Saver when inactive")
-            detail: qsTr("Shelf shows the lock screen.")
+            detail: ShellSettings.screenSaverEnabled ? qsTr("The wallpaper plays on the lock screen.") : qsTr("The screen saver is off: Shelf shows the lock screen.")
             PopupButton {
                 options: pane.options(Power.screenSaverOptions, pane.minutes, Power.screenSaverMinutes)
                 value: Power.screenSaverMinutes

@@ -1,5 +1,6 @@
 #include "shellstate.h"
 #include "launch.h"
+#include "lockfeed.h"
 #include <QDBusAbstractAdaptor>
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
@@ -30,6 +31,7 @@
 #include <QImage>
 #include <QImageReader>
 #include <QProcess>
+#include <QSettings>
 #include <QCryptographicHash>
 #include <QStandardPaths>
 
@@ -854,6 +856,34 @@ void ShellState::publishWallpaper(const QUrl &url)
     QFile::link(target, link);
 }
 
+void ShellState::publishSaver(const QUrl &light, const QUrl &dark, const QString &mainDisplay)
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/shelf");
+    QDir().mkpath(dir);
+    QSettings s(dir + QStringLiteral("/saver.ini"), QSettings::IniFormat);
+    const std::pair<const char *, QString> values[] = {
+        {"Saver/light", light.toLocalFile()}, {"Saver/dark", dark.toLocalFile()}, {"Saver/main", mainDisplay}};
+    for (const auto &[key, value] : values)
+        if (s.value(QLatin1String(key)).toString() != value)
+            s.setValue(QLatin1String(key), value);
+}
+
+// Start Screen Saver by hand (hot corner, Spotlight): it is the lock screen that starts, now, with the saver on it. The
+// lock screen's QML takes the note for its own when it is a few seconds old. The wait lets the hand that chose it rest:
+// where no password is asked for, KWin ends the lock at the first movement.
+static void startScreenSaver()
+{
+    const QString dir = LockFeed::defaultDir();
+    if (!dir.isEmpty() && QDir().mkpath(dir)) {
+        QFile::setPermissions(dir, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        QSettings s(dir + QStringLiteral("/saver.ini"), QSettings::IniFormat);
+        s.setValue(QStringLiteral("Saver/start"), QDateTime::currentMSecsSinceEpoch());
+    }
+    QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("/ScreenSaver"),
+        QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("Lock")));
+}
+
 static void suspendNow()
 {
     auto m = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1"),
@@ -895,6 +925,8 @@ void ShellState::sessionAction(const QString &action)
         QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(
             QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("/ScreenSaver"),
             QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("Lock")));
+    } else if (action == QLatin1String("screensaver")) {
+        QTimer::singleShot(500, this, &startScreenSaver);
     } else if (action == QLatin1String("switch-user")) {
         UserSwitch::instance()->start();   // locks first
     } else if (action == QLatin1String("sleep")) {

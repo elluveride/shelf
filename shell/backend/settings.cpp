@@ -332,7 +332,7 @@ static const QStringList kHotCornerKeys = {QStringLiteral("topLeft"), QStringLit
                                            QStringLiteral("bottomLeft"), QStringLiteral("bottomRight")};
 static const QStringList kHotCornerActions = {QStringLiteral("mission-control"), QStringLiteral("app-windows"),
                                               QStringLiteral("desktop"), QStringLiteral("notification-center"),
-                                              QStringLiteral("apps"), QStringLiteral("lock")};
+                                              QStringLiteral("apps"), QStringLiteral("screen-saver"), QStringLiteral("lock")};
 
 QVariantMap ShellSettings::hotCorners() const
 {
@@ -397,6 +397,39 @@ void ShellSettings::setLockScreenMessage(const QString &message)
     clean.replace(u'\n', u' ');
     clean.replace(u'\r', u' ');
     put(QStringLiteral("LockScreen/message"), clean.left(120));
+}
+
+// Off until the owner turns it on: it plays inside the lock screen
+bool ShellSettings::screenSaverEnabled() const { return m_s.value(QStringLiteral("ScreenSaver/enabled"), false).toBool(); }
+void ShellSettings::setScreenSaverEnabled(bool on) { put(QStringLiteral("ScreenSaver/enabled"), on); }
+bool ShellSettings::screenSaverClock() const { return m_s.value(QStringLiteral("ScreenSaver/clock"), true).toBool(); }
+void ShellSettings::setScreenSaverClock(bool on) { put(QStringLiteral("ScreenSaver/clock"), on); }
+QString ShellSettings::screenSaverDisplays() const
+{
+    return m_s.value(QStringLiteral("ScreenSaver/displays")).toString() == u"main" ? QStringLiteral("main") : QStringLiteral("all");
+}
+void ShellSettings::setScreenSaverDisplays(const QString &which)
+{
+    put(QStringLiteral("ScreenSaver/displays"), which == u"main" ? which : QStringLiteral("all"));
+}
+QString ShellSettings::screenSaverWallpaper() const
+{
+    const QString w = m_s.value(QStringLiteral("ScreenSaver/wallpaper")).toString();
+    return w.contains(u'/') ? QString() : w;
+}
+void ShellSettings::setScreenSaverWallpaper(const QString &name)
+{
+    if (!name.contains(u'/'))
+        put(QStringLiteral("ScreenSaver/wallpaper"), name);
+}
+QString ShellSettings::screenSaverVariant() const
+{
+    const QString v = m_s.value(QStringLiteral("ScreenSaver/variant")).toString();
+    return v == u"light" || v == u"dark" || v == u"time" ? v : QStringLiteral("desktop");
+}
+void ShellSettings::setScreenSaverVariant(const QString &v)
+{
+    put(QStringLiteral("ScreenSaver/variant"), v == u"light" || v == u"dark" || v == u"time" ? v : QStringLiteral("desktop"));
 }
 
 // ---------------------------------------------------------------- Accessibility, Focus, Menu Bar, Spotlight

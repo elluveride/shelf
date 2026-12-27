@@ -19,6 +19,7 @@ assert.equal(ids("screenshot")[0], "screenshot");
 assert.equal(ids("wifi")[0], "wifi");
 assert.equal(ids("dark mode")[0], "darkmode");
 assert.equal(ids("lock")[0], "lock");
+assert.equal(ids("screen saver")[0], "screensaver");
 assert.ok(!ids("bluetooth", {}, ["bluetooth"]).includes("bluetooth"));
 assert.deepEqual(ids("zzz"), []);
 assert.equal(new Set(A.catalog.map((a) => a.id)).size, A.catalog.length);
@@ -26,7 +27,7 @@ assert.equal(new Set(A.catalog.map((a) => a.id)).size, A.catalog.length);
 // every action has a branch in SystemActions.qml (or is a session action) and a symbol that exists
 const runner = readFileSync(fileURLToPath(new URL("../../shell/spotlight/SystemActions.qml", import.meta.url)), "utf8");
 for (const a of A.catalog) {
-  assert.ok(runner.includes(`case "${a.id}"`) || ["lock", "switch-user", "sleep", "restart", "shutdown", "logout"].includes(a.id), a.id);
+  assert.ok(runner.includes(`case "${a.id}"`) || ["lock", "screensaver", "switch-user", "sleep", "restart", "shutdown", "logout"].includes(a.id), a.id);
   readFileSync(fileURLToPath(new URL(`../../shelfkit/symbols/${a.symbol}.svg`, import.meta.url)));
 }
 

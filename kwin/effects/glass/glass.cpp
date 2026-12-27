@@ -23,6 +23,7 @@
 #include "devinput.h"
 #include "fullscreenbar.h"
 #include "hotcorners.h"
+#include "saverfade.h"
 #include "shellgestures.h"
 #include "sourcezoom.h"
 #include "tilemenu.h"
@@ -169,6 +170,7 @@ ShelfGlassEffect::ShelfGlassEffect()
                                                  QDBusConnection::ExportAllSlots);
     m_hotCorners = new HotCorners(this, m_dbus->m_reveal);
     m_unlock = new UnlockAnimation(this);
+    m_saverFade = new SaverFade(this);
     new ShellGestures(m_dbus, this);
     new FullScreenBar(m_dbus, this);
     if (DevInputDBus::enabled())
@@ -725,6 +727,8 @@ void ShelfGlassEffect::postPaintScreen()
         z->finishFrame();
     if (m_unlock)
         m_unlock->finishFrame();
+    if (m_saverFade)
+        m_saverFade->finishFrame();
     if (!m_legacyTiming)
         pollTimers();
     else
@@ -1586,7 +1590,21 @@ bool ShelfGlassEffect::borderActivated(ElectricBorder border)
 
 bool ShelfGlassEffect::isActive() const
 {
-    return m_valid && !effects->isScreenLocked();
+    return m_valid && (!effects->isScreenLocked() || (m_saverFade && m_saverFade->active()));
+}
+
+bool ShelfGlassEffect::blocksDirectScanout() const
+{
+    return m_saverFade && m_saverFade->active();   // the lock screen alone would go straight to the display
+}
+
+bool ShelfGlassEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion,
+                                   LogicalOutput *screen)
+{
+    const bool ok = effects->paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
+    if (ok && m_saverFade && m_saverFade->active())
+        m_saverFade->draw(viewport, screen);
+    return ok;
 }
 
 } // namespace KWin

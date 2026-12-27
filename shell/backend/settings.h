@@ -53,13 +53,22 @@ class ShellSettings : public QObject
     // default; Shelf has no Stage Manager, so a click never reveals then)
     Q_PROPERTY(QString clickWallpaperReveal READ clickWallpaperReveal WRITE setClickWallpaperReveal NOTIFY changed)
     // Desktop & Dock > Hot Corners: corner ("topLeft" | "topRight" | "bottomLeft" | "bottomRight") -> action
-    // ("" | "mission-control" | "app-windows" | "desktop" | "notification-center" | "apps" | "lock"); shelf-glass
+    // ("" | "mission-control" | "app-windows" | "desktop" | "notification-center" | "apps" | "screen-saver" | "lock"); shelf-glass
     // (kwin/effects/glass/hotcorners.h) reads the same keys and runs them
     Q_PROPERTY(QVariantMap hotCorners READ hotCorners NOTIFY changed)
     Q_PROPERTY(bool lockScreenClockVisible READ lockScreenClockVisible WRITE setLockScreenClockVisible NOTIFY changed)
     Q_PROPERTY(QString lockScreenClockWeight READ lockScreenClockWeight WRITE setLockScreenClockWeight NOTIFY changed)
     Q_PROPERTY(bool lockScreenMessageEnabled READ lockScreenMessageEnabled WRITE setLockScreenMessageEnabled NOTIFY changed)
     Q_PROPERTY(QString lockScreenMessage READ lockScreenMessage WRITE setLockScreenMessage NOTIFY changed)
+    // Settings > Wallpaper > Screen Saver, read by the lock screen (themes/lockscreen/.../saver) and shelf-glass's saverfade.
+    // When it starts and when it needs a password is kscreenlocker's (Power backend). Displays: "all" | "main" (the others
+    // stay black). Wallpaper: a set's name, "" = the desktop's. Variant: "desktop" (what the desktop shows) | "light" |
+    // "dark" | "time" (light by day, dark at night)
+    Q_PROPERTY(bool screenSaverEnabled READ screenSaverEnabled WRITE setScreenSaverEnabled NOTIFY changed)
+    Q_PROPERTY(bool screenSaverClock READ screenSaverClock WRITE setScreenSaverClock NOTIFY changed)
+    Q_PROPERTY(QString screenSaverDisplays READ screenSaverDisplays WRITE setScreenSaverDisplays NOTIFY changed)
+    Q_PROPERTY(QString screenSaverWallpaper READ screenSaverWallpaper WRITE setScreenSaverWallpaper NOTIFY changed)
+    Q_PROPERTY(QString screenSaverVariant READ screenSaverVariant WRITE setScreenSaverVariant NOTIFY changed)
     // Settings > Accessibility > Display / Motion: bound to Tokens.reduceMotion / reduceTransparency /
     // increaseContrast by the shell and every Shelf QML app (Increase contrast also implies reduced transparency)
     Q_PROPERTY(bool reduceMotion READ reduceMotion WRITE setReduceMotion NOTIFY changed)
@@ -181,6 +190,16 @@ public:
     void setLockScreenMessageEnabled(bool enabled);
     QString lockScreenMessage() const;
     void setLockScreenMessage(const QString &message);
+    bool screenSaverEnabled() const;
+    void setScreenSaverEnabled(bool on);
+    bool screenSaverClock() const;
+    void setScreenSaverClock(bool on);
+    QString screenSaverDisplays() const;
+    void setScreenSaverDisplays(const QString &which);
+    QString screenSaverWallpaper() const;
+    void setScreenSaverWallpaper(const QString &name);
+    QString screenSaverVariant() const;
+    void setScreenSaverVariant(const QString &v);
 
     bool reduceMotion() const;
     void setReduceMotion(bool on);

@@ -93,6 +93,8 @@ bool HotCorners::activate(ElectricBorder border)
     else if (a == u"lock")
         call(QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("/ScreenSaver"),
              QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("Lock"));
+    else if (a == u"screen-saver")
+        call(shell, shellPath, shell, QStringLiteral("Session"), {QStringLiteral("screensaver")});
     else
         return false;
     return true;

@@ -210,7 +210,7 @@ Column {
                         options: [{ value: "", text: "—" }, { value: "mission-control", text: qsTr("Mission Control") },
                                   { value: "app-windows", text: qsTr("Application Windows") }, { value: "desktop", text: qsTr("Desktop") },
                                   { value: "notification-center", text: qsTr("Notification Center") }, { value: "apps", text: qsTr("Apps") },
-                                  { value: "lock", text: qsTr("Lock Screen") }]
+                                  { value: "screen-saver", text: qsTr("Start Screen Saver") }, { value: "lock", text: qsTr("Lock Screen") }]
                         value: ShellSettings.hotCorners[cornerRow.modelData.key] || ""
                         onActivated: (v) => ShellSettings.setHotCorner(cornerRow.modelData.key, v)
                     }
