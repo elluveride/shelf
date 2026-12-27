@@ -197,9 +197,11 @@ void ChoicePopover::render(QPainter *p) const
     }
     p->setCompositionMode(QPainter::CompositionMode_Source);
     p->setBrush(qc(m_dark ? t::typing_popover_dark : t::typing_popover_light));
-    p->setPen(QPen(qc(m_dark ? t::typing_stroke_dark : t::typing_stroke_light), 1));
     p->drawPath(path);
     p->setCompositionMode(QPainter::CompositionMode_SourceOver);
+    p->setBrush(Qt::NoBrush);
+    p->setPen(QPen(qc(m_dark ? t::typing_stroke_dark : t::typing_stroke_light), 1));
+    p->drawPath(path);
     const QColor ink = qc(m_dark ? t::label_primary_dark : t::label_primary_light), soft = qc(m_dark ? t::label_secondary_dark : t::label_secondary_light);
     for (int i = 0; i < count(); ++i) {
         const QRectF c = cell(i);
