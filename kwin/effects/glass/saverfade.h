@@ -32,8 +32,8 @@ public:
     ~SaverFade() override;
 
     bool active() const { return !m_shots.empty(); }
-    void draw(const RenderViewport &viewport, LogicalOutput *screen);   // after everything else was painted
-    void finishFrame();                                                 // postPaintScreen
+    void draw(const RenderViewport &viewport);   // after everything else was painted
+    void finishFrame();                          // postPaintScreen
 
 private:
     struct Shot {

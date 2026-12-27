@@ -1603,7 +1603,7 @@ bool ShelfGlassEffect::paintScreen(const RenderTarget &renderTarget, const Rende
 {
     const bool ok = effects->paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
     if (ok && m_saverFade && m_saverFade->active())
-        m_saverFade->draw(viewport, screen);
+        m_saverFade->draw(viewport);
     return ok;
 }
 

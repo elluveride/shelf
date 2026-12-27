@@ -11,6 +11,7 @@ password that is only this sandbox's ("test"). Cases (default: all but the last 
   displays one goes and comes back while it runs; main display only
   hand     hot corner and org.shelf.Shell Session("screensaver"), with the switch off
   off      switched off: the lock screen as before
+  typing[:N]  N (20) plain locks, no saver, opened by the password: how reliable the harness itself is
   cost     redraws, CPU time and memory while it runs, with the displays off, and not running
   run[:N]  N (200) starts and stops: memory of KWin and the shell.  plain[:N]: the same without the saver, to compare"""
 import json
@@ -126,16 +127,18 @@ def displays(im):
     return [(x, 0, x + W, H) for x in range(0, im.width - W + 1, W)]
 
 
-def account(box):   # the avatar and the name: only the lock screen has them
-    return (box[0] + W // 2 - 60, H - 170, box[0] + W // 2 + 60, H - 90)
+def account(box):   # the avatar: only the lock screen has it (it moves up when the field is shown, so look at both places)
+    return (box[0] + W // 2 - 16, H - 158, box[0] + W // 2 + 16, H - 126)
 
 
 def shows_lock(im, box):
-    return differ(im, LOCK, account(box)) < 0.35 and not dark(im, box)
+    x, y, x2, y2 = account(box)
+    avatar = LOCK.crop((x, y, x2, y2))
+    return any(ImageStat.Stat(ImageChops.difference(im.crop((x, y - up, x2, y2 - up)), avatar).convert("L")).mean[0] < 6 for up in (0, 37, 38))
 
 
 def shows_saver(im, box):
-    return differ(im, LOCK, account(box)) > 0.5 and not dark(im, box)
+    return not shows_lock(im, box) and not dark(im, box)
 
 
 def dark(im, box):
@@ -147,6 +150,7 @@ def wake(x=None):
 
 
 def password(text="test"):
+    ui.key(42, 0.5)   # Shift: the lock screen's first key only wakes it up and is not typed
     ui.type_text(text)
     ui.key(ui.RETURN, 0.1)
 
@@ -155,7 +159,7 @@ def unlock():
     """out of whatever state a case left behind"""
     timing(auto=False)
     if locked():
-        ui.key(42, 0.8)   # Shift: ends the saver, types nothing
+        ui.key(42, 0.8)
         if locked():
             password()
     ok = until(lambda: not locked(), 8)
@@ -264,9 +268,10 @@ def case_inhibit():
     timing(idle=2, grace=60)
     time.sleep(6)
     ui.check("inhibit: what PowerDevil knows counts too", not locked())
+    agent.send_signal(signal.SIGUSR1)
+    ui.check("inhibit: and only while it lasts", until(locked, 10))
     agent.kill()
     agent.wait()
-    ui.check("inhibit: and only while it lasts", until(locked, 10))
 
 
 POWERDEVIL = """
@@ -276,7 +281,16 @@ dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
 N = "org.kde.Solid.PowerManagement.PolicyAgent"
 class A(dbus.service.Object):
     @dbus.service.method(N, in_signature="u", out_signature="b")
-    def HasInhibition(self, what): return True
+    def HasInhibition(self, what): return on[0]
+    @dbus.service.signal(N, signature="a(ss)as")
+    def InhibitionsChanged(self, added, removed): pass
+def end(*_):
+    on[0] = False
+    a.InhibitionsChanged(dbus.Array([], signature="(ss)"), dbus.Array(["player"], signature="s"))
+    return True
+on = [True]
+import signal
+GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, end)
 bus = dbus.SessionBus(); name = dbus.service.BusName(N, bus); a = A(bus, "/org/kde/Solid/PowerManagement/PolicyAgent")
 GLib.MainLoop().run()
 """
@@ -387,6 +401,7 @@ def case_displays():
 def case_hand():
     shell_conf(enabled="false")
     timing(auto=False, grace=60)
+    assert not locked()
     ui.shell("Session", "screensaver")
     started("by hand")
     running("by hand", "14-hand")
@@ -401,7 +416,7 @@ def case_hand():
     im = shot("15-lock-screen")
     ui.check("Lock Screen shows no saver", all(shows_lock(im, b) for b in displays(im)))
     password()
-    until(lambda: not locked(), 8)
+    ui.check("Lock Screen: the password opens it", until(lambda: not locked(), 8))
     time.sleep(1)
     conf(f"{CONFIG}/shelf/shell.conf", "HotCorners", topLeft="screen-saver")
     time.sleep(1.5)
@@ -409,7 +424,8 @@ def case_hand():
     started("hot corner")
     running("hot corner", "16-corner")
     conf(f"{CONFIG}/shelf/shell.conf", "HotCorners", topLeft="")
-    password() if not locked() else (ui.key(57, 1.2), password())
+    ui.key(57, 1.2)
+    password()
     ui.check("hot corner: the password opens it", until(lambda: not locked(), 8))
     ui.pointer("move", W // 2, H // 2)
     shell_conf(enabled="true")
@@ -423,6 +439,24 @@ def case_off():
     ui.check("off: the lock screen, as before", all(shows_lock(im, b) for b in displays(im)))
     wake()
     until(lambda: not locked(), 2)
+    shell_conf(enabled="true")
+
+
+def typing(n):
+    shell_conf(enabled="false")
+    timing(auto=False)
+    bad = []
+    for i in range(n):
+        saver("Lock")
+        until(greeter, 5)
+        time.sleep(3)
+        password()
+        if not until(lambda: not locked(), 8):
+            bad.append(i)
+            shot(f"typing-failed-{i}")
+            unlock()
+        time.sleep(0.7)
+    ui.check("the password opens a lock screen without the saver", not bad, bad)
     shell_conf(enabled="true")
 
 
@@ -541,7 +575,7 @@ for c in CASES:
     name, _, n = c.partition(":")
     print(f"--- {c}", flush=True)
     try:
-        many(int(n or 200), name == "run") if name in ("run", "plain") else globals()["case_" + name]()
+        typing(int(n or 20)) if name == "typing" else many(int(n or 200), name == "run") if name in ("run", "plain") else globals()["case_" + name]()
     except Exception as e:   # noqa: BLE001  (the other cases still count)
         ui.check(f"{c}: ran to its end", False, repr(e))
     if not unlock():

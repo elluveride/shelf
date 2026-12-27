@@ -135,25 +135,25 @@ double SaverFade::left(const Shot &shot) const
     return 1 - t * t * (3 - 2 * t);
 }
 
-void SaverFade::draw(const RenderViewport &viewport, LogicalOutput *screen)
+void SaverFade::draw(const RenderViewport &viewport)
 {
-    const auto it = m_shots.find(screen);
-    if (it == m_shots.end() || !inGrace())   // the password became due: not one more frame of the desktop
+    if (!inGrace())   // the password became due: not one more frame of the desktop
         return;
-    const float opacity = left(it->second);
-    if (opacity <= 0)
-        return;
-    GLTexture *texture = it->second.texture.get();
-    ShaderBinder binder(ShaderTrait::MapTexture | ShaderTrait::Modulate);
-    QMatrix4x4 mvp = viewport.projectionMatrix();
-    const QPointF at = screen->geometryF().topLeft() * viewport.scale();
-    mvp.translate(at.x(), at.y());
-    binder.shader()->setUniform(GLShader::Mat4Uniform::ModelViewProjectionMatrix, mvp);
-    binder.shader()->setUniform(GLShader::Vec4Uniform::ModulationConstant, QVector4D(opacity, opacity, opacity, opacity));
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    texture->render(texture->size());
-    glDisable(GL_BLEND);
+    for (const auto &[screen, shot] : m_shots) {   // a view can span displays (a screenshot of everything)
+        const float opacity = left(shot);
+        if (opacity <= 0 || !viewport.renderRect().intersects(screen->geometryF()))
+            continue;
+        ShaderBinder binder(ShaderTrait::MapTexture | ShaderTrait::Modulate);
+        QMatrix4x4 mvp = viewport.projectionMatrix();
+        const QPointF at = screen->geometryF().topLeft() * viewport.scale();
+        mvp.translate(at.x(), at.y());
+        binder.shader()->setUniform(GLShader::Mat4Uniform::ModelViewProjectionMatrix, mvp);
+        binder.shader()->setUniform(GLShader::Vec4Uniform::ModulationConstant, QVector4D(opacity, opacity, opacity, opacity));
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        shot.texture->render(screen->geometryF().size() * viewport.scale());
+        glDisable(GL_BLEND);
+    }
 }
 
 void SaverFade::finishFrame()

@@ -32,7 +32,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Unified toolbars, sidebars | done | apps/finder/qml/Toolbar.qml, apps/settings/qml/Toolbar.qml (per app, not one shared component) | |
 | Menu glyph allowlist | done | shell/menubar/Menus.js:2 | |
 | Wallpaper animates on unlock | done | kwin/effects/glass/unlockanimation.cpp, see 5.9 | |
-| Wallpaper screen saver | dropped | Settings says the lock screen is the screen saver (apps/settings/qml/panes/LockScreenPane.qml:35) | |
+| Wallpaper screen saver | done, off by default | drawn by the lock screen's greeter (themes/lockscreen/.../saver, docs/screen-saver.md); tools/dev/saver.sh | started by hand it needs the password at once, macOS waits for the grace time |
 | HDR highlights (stretch) | missing | apps/settings/qml/panes/DisplaysPane.qml:364 | HDR display |
 
 ## 3 Architecture

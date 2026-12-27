@@ -75,7 +75,7 @@ static void call(const QString &service, const QString &path, const QString &ifa
 bool HotCorners::activate(ElectricBorder border)
 {
     const QString a = m_actions.value(border);
-    if (a.isEmpty())
+    if (a.isEmpty() || effects->isScreenLocked())   // a hand still pushing into the corner that just locked the screen
         return false;
     const QString accel = QStringLiteral("org.kde.kglobalaccel"), comp = QStringLiteral("/component/kwin"),
                   compIface = QStringLiteral("org.kde.kglobalaccel.Component");

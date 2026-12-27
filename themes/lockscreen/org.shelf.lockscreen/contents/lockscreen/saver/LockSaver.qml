@@ -16,7 +16,11 @@ Item {
     // design/tokens.json motion.saverInMs, saverOutMs and curves.easeInOut (tools/tests/test_screensaver.py)
     readonly property int saverInMs: 1000
     readonly property int saverOutMs: 300
+    // while no password is due KWin fades the desktop out over this screen (shelf-glass saverfade.cpp): the saver is simply
+    // there below it, or the password field would shine through. Any other time it fades in over the lock screen.
+    readonly property bool underDesktop: Qt.application.arguments.indexOf("--graceTime") >= 0 && Qt.application.arguments.indexOf("--immediateLock") < 0
     Behavior on opacity {
+        enabled: saver.over || !saver.underDesktop
         NumberAnimation {
             duration: saver.over ? saver.saverOutMs : saver.saverInMs
             easing.type: Easing.BezierSpline; easing.bezierCurve: [0.42, 0, 0.58, 1, 1, 1]
@@ -81,7 +85,6 @@ Item {
             else if (Math.abs(m.x - saver.from.x) + Math.abs(m.y - saver.from.y) > 4)
                 saver.end(true)
         }
-        onExited: if (!settle.running && saver.from.x >= 0) saver.end(true)   // on to the next display
     }
     // the key that ends it is not typed into the password
     Keys.onPressed: (e) => { e.accepted = true; saver.end(true) }

@@ -56,7 +56,7 @@ class ScreenSaver(unittest.TestCase):
     def test_the_fade_needs_the_grace_time(self):   # the desktop's picture is never drawn once a password is due
         cpp = code(REPO / "kwin/effects/glass/saverfade.cpp")
         self.assertRegex(cpp, r"void SaverFade::capture\(\)\s*\{\s*if \(active\(\) \|\| !inGrace\(\)")
-        self.assertRegex(cpp, r"void SaverFade::draw\([^)]*\)\s*\{[^}]*?if \([^\n]*!inGrace\(\)\)\s*return;")
+        self.assertRegex(cpp, r"void SaverFade::draw\([^)]*\)\s*\{\s*if \(!inGrace\(\)\)\s*return;")
 
 
 if __name__ == "__main__":
