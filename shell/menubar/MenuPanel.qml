@@ -132,10 +132,10 @@ Item {
 
     Item {
     id: view
-    readonly property real top: Tokens.menuPadding + (panel.above ? Tokens.menuArrowHeight : 0)
-    y: top
+    readonly property real from: Tokens.menuPadding + (panel.above ? Tokens.menuArrowHeight : 0)
+    y: from
     width: panel.width
-    height: panel.height - top - Tokens.menuPadding - (panel.more ? Tokens.menuArrowHeight : 0)
+    height: panel.height - from - Tokens.menuPadding - (panel.more ? Tokens.menuArrowHeight : 0)
     clip: panel.most > 0
     Column {
         id: col

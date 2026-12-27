@@ -7,6 +7,7 @@ bin=${1:?usage: qml-smoke.sh <shelf-shell>}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export QT_QPA_PLATFORM=offscreen HOME="$work/home" XDG_CONFIG_HOME="$work/home/.config" XDG_DATA_HOME="$work/home/.local/share"
+export GSETTINGS_BACKEND=memory   # the shell sets the GTK colour scheme: that went into the real dconf
 # no system bus: Control Center's Bluetooth / Wi-Fi details must not reach the developer's real bluetoothd
 export DBUS_SYSTEM_BUS_ADDRESS="unix:path=/nonexistent"
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"

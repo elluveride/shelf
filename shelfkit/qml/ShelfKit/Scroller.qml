@@ -28,12 +28,12 @@ Item {
         readonly property real thick: axis.wide ? Tokens.scrollerThicknessWide : Tokens.scrollerThickness
         property real drawn: thick
         Behavior on drawn { MotionAnimation { role: "scrollWiden"; curve: "easeOut" } }
-        visible: s.bars && axis.scrollable && opacity > 0
+        visible: s.bars && axis.scrollable
         opacity: axis.shown ? 1 : 0
         Behavior on opacity { MotionAnimation { role: "scrollFade"; curve: "easeInOut" } }
         Accessible.role: Accessible.ScrollBar
         Accessible.name: sideways ? qsTr("Horizontal scroll bar") : qsTr("Vertical scroll bar")
-        Binding { bar.axis.track: (bar.sideways ? bar.width : bar.height) - 2 * Tokens.scrollerInset }
+        Binding { target: bar.axis; property: "track"; value: (bar.sideways ? bar.width : bar.height) - 2 * Tokens.scrollerInset }
         Rectangle { anchors.fill: parent; visible: engine.always || bar.axis.wide; color: Tokens.scrollerTrack }
         Rectangle {
             readonly property real along: Tokens.scrollerInset + bar.axis.start
