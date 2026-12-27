@@ -54,8 +54,9 @@ QtObject {
                : (shell.frontApp.name || shell.prettyAppId(WindowTracker.activeAppId))
     }
     // The app the keyboard types into, for the per-app Cmd keys: Shelf's own keyboard surfaces use the plain layout.
+    // They have a name of their own there, for the Emacs keys in Spotlight and the panels' fields (docs/typing.md).
     readonly property string keyboardApp: ShellState.spotlightOpen || ShellState.appsOpen || ShellState.controlCenterOpen
-        || ShellState.notificationCenterOpen || ShellState.openMenu !== "" ? "" : WindowTracker.activeAppId
+        || ShellState.notificationCenterOpen || ShellState.openMenu !== "" || EmojiPicker.open || WidgetsModel.configuring >= 0 ? "org.shelf.shell" : WindowTracker.activeAppId
     onKeyboardAppChanged: ShellState.setKeyboardApp(keyboardApp)
     function prettyAppId(id) {
         const last = id.split(".").pop()
@@ -294,6 +295,15 @@ QtObject {
         wanted: Jarvis.writeOpen
         WritePanel { live: writeHost.live; screen: shell.mainScreen }
     }
+
+    // Emoji & Symbols: Ctrl+Cmd+Space, or Edit > Emoji & Symbols in an app
+    property OnDemand emojiPanel: OnDemand {
+        id: emojiHost
+        wanted: EmojiPicker.open
+        EmojiPanel { live: emojiHost.live; screen: shell.screenNamed(EmojiPicker.screenName) || shell.mainScreen }
+    }
+    property Connections emojiKeys: Connections { target: ShellState; function onEmojiRequested() { EmojiPicker.toggle() } }
+    property Connections emojiPaste: Connections { target: EmojiPicker; function onKeysWanted(chord) { ShellState.sendKeys(chord) } }
 
     // Media keys: 16 steps like macOS; the HUD shows the new value.
     property Connections keys: Connections {

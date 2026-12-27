@@ -25,6 +25,7 @@
 #include "hotcorners.h"
 #include "shellgestures.h"
 #include "sourcezoom.h"
+#include "textfield.h"
 #include "tilemenu.h"
 #include "unlockanimation.h"
 #include "areawatch.h"
@@ -172,6 +173,7 @@ ShelfGlassEffect::ShelfGlassEffect()
     m_unlock = new UnlockAnimation(this);
     new ShellGestures(m_dbus, this);
     new FullScreenBar(m_dbus, this);
+    new TextField(this);
     if (DevInputDBus::enabled())
         QDBusConnection::sessionBus().registerObject(QStringLiteral("/ShelfDevInput"), new DevInputDBus(this),
                                                      QDBusConnection::ExportAllSlots);

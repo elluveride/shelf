@@ -8,6 +8,9 @@
 #include "rtf.h"
 #include "theme.h"
 
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
 #include <QAbstractTextDocumentLayout>
 #include <QActionGroup>
 #include <QCloseEvent>
@@ -405,6 +408,10 @@ void EditorWindow::buildMenus()
     });
     add(find, tr("Jump to Selection"), cmd(u"J"_s), [this] { m_editor->setCursor(m_editor->cursor()); });
     add(edit, tr("Select Line\u2026"), cmd(u"L"_s), &EditorWindow::selectLine);
+    edit->addSeparator();
+    add(edit, tr("Emoji && Symbols"), {QKeySequence(Qt::META | Qt::CTRL | Qt::Key_Space)}, [] {   // the shell's; its global shortcut comes first
+        QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(u"org.shelf.Shell"_s, u"/Emoji"_s, u"org.shelf.Emoji"_s, u"Show"_s));
+    });
 
     QMenu *format = menuBar()->addMenu(tr("Format"));
     m_fontMenu = format->addMenu(tr("Font"));

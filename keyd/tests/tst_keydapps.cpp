@@ -62,7 +62,7 @@ private Q_SLOTS:
     // physical Ctrl gets a chord of its own in Shelf's apps; what Cmd sends stays, and Terminal keeps Ctrl+A for the shell
     void emacsKeys()
     {
-        for (const char *app : {"org.shelf.textedit", "org.shelf.settings", "org.shelf.finder"}) {
+        for (const char *app : {"org.shelf.textedit", "org.shelf.settings", "org.shelf.finder", "org.shelf.shell"}) {
             const QStringList b = m_map.bindingsFor(QString::fromLatin1(app));
             QCOMPARE(b.size(), 11);
             for (const QString &line : b)

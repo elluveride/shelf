@@ -8,3 +8,6 @@ add_custom_command(
     COMMENT "Building Spotlight's dictionary" VERBATIM)
 add_custom_target(shelf_dictionary ALL DEPENDS ${SHELF_DICT_DIR}/english.dict)
 install(FILES ${SHELF_DICT_DIR}/english.dict ${SHELF_DICT_DIR}/LICENSE.txt DESTINATION ${KDE_INSTALL_DATADIR}/shelf/dictionary)
+
+# The Emoji & Symbols viewer's names and keywords (data/emoji/README.md)
+install(FILES emoji/emoji.tsv emoji/LICENSE.txt DESTINATION ${KDE_INSTALL_DATADIR}/shelf/emoji)

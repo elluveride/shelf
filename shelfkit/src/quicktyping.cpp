@@ -1,5 +1,6 @@
 #include "quicktyping.h"
 #include "spellmarks.h"
+#include "textbridge.h"
 #include "textinputsettings.h"
 #include "typing.h"
 
@@ -180,6 +181,15 @@ void installQuickTyping()
     if (Typing *t = Typing::install(h))
         qApp->installEventFilter(new SpellMenu(t));
 }
+
+QObject *ShelfKit::textField()
+{
+    QObject *now = QGuiApplication::focusObject();
+    return Typing::isText(now) ? now : nullptr;
+}
+bool ShelfKit::isSecretField(QObject *field) { return field && Typing::isSecret(field); }
+QRectF ShelfKit::caretInWindow(QObject *field) { return field && Typing::instance() ? Typing::instance()->caretInWindow(field) : QRectF(); }
+ShelfKit::TextResult ShelfKit::insertText(QObject *field, const QString &text) { return TextResult(TextBridge::insert(field, text)); }
 
 TextBehavior::TextBehavior(QObject *parent) : QObject(parent)
 {

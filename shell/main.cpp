@@ -62,6 +62,7 @@
 #include "backend/wallpaperprovider.h"
 #include "backend/weather.h"
 #include "backend/clipboardhistory.h"
+#include "backend/emojipicker.h"
 #include "providers.h"
 
 using namespace Qt::StringLiterals;
@@ -460,6 +461,7 @@ void openSurface(QQmlEngine *engine, const QString &what)
     if (what.startsWith(u"spotlight"_s)) state->ShowSpotlight(what.section(u':', 1));
     else if (what.startsWith(u"jarvis"_s)) state->ShowJarvis(what.section(u':', 1));
     else if (what.startsWith(u"write:"_s)) state->WriteWithJarvis(what.section(u':', 1));
+    else if (what == u"emoji"_s) engine->singletonInstance<EmojiPicker *>(u"ShelfShell"_s, u"EmojiPicker"_s)->toggle();
     else if (what == u"voice"_s) state->VoiceKey(true);   // push-to-talk held (needs the daemon)
     else if (what == u"cc"_s) state->setControlCenterOpen(true);
     else if (what.startsWith(u"cc:"_s)) {   // a module's detail: cc:wifi, cc:bluetooth, cc:focus, cc:sound
@@ -615,7 +617,7 @@ int main(int argc, char *argv[])
     QCommandLineOption windowed(u"windowed"_s, u"Run surfaces as normal windows (development)."_s);
     QCommandLineOption grab(u"grab"_s, u"Save every surface as PNG into <dir> after 1.5 s, then exit (dev/visual tests)."_s, u"dir"_s);
     QCommandLineOption demo(u"demo"_s, u"Demo content (sample Now Playing etc.) for visual tests."_s);
-    QCommandLineOption open(u"open"_s, u"Open a surface at start: spotlight[:query] | jarvis[:question] | write:<text> | voice | apps[:category] | cc | cc-edit | nc | hud | menu:<name> | about:<app id> | widgets-edit[:<kind>] | widgets-nc | widgets-config:<kind>."_s, u"what"_s);
+    QCommandLineOption open(u"open"_s, u"Open a surface at start: spotlight[:query] | jarvis[:question] | write:<text> | emoji | voice | apps[:category] | cc | cc-edit | nc | hud | menu:<name> | about:<app id> | widgets-edit[:<kind>] | widgets-nc | widgets-config:<kind>."_s, u"what"_s);
     QCommandLineOption dark(u"dark"_s, u"Switch to Dark Mode (the default)."_s);
     QCommandLineOption light(u"light"_s, u"Switch to Light Mode."_s);
     QCommandLineOption replace(u"replace"_s, u"Ask the running shell to quit and take over its surfaces."_s);

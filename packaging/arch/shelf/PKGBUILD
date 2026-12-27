@@ -75,7 +75,7 @@ package_shelf-shell() {
               'wireplumber: volume (wpctl)' 'brightnessctl: built-in display brightness'
               'pipewire: sounds (pw-play)' 'plasma-integration: global menu export for Qt apps')
   _install_component
-  _take /usr/bin/shelf-shell /usr/share/applications/org.shelf.shell.desktop /usr/share/shelf/dictionary   # with its licence
+  _take /usr/bin/shelf-shell /usr/share/applications/org.shelf.shell.desktop /usr/share/shelf/dictionary /usr/share/shelf/emoji   # with their licences
 }
 
 package_shelf-agent() {
