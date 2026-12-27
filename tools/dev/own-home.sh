@@ -2,6 +2,7 @@
 # shell, Finder or Jarvis never sees or changes the developer's Trash, files, history or caches (they used to: only
 # XDG_CONFIG_HOME was moved, and --open empty-trash! emptied the real Trash). Fonts and icons are linked, read only in use.
 # Jarvis never finds the developer's signed-in `claude`: tests that need one name a fake in agent.json (claudePath).
+[ "${SHELF_CORES:-0}" = 1 ] || ulimit -c 0   # no core files (test-bus.sh)
 _real=${SHELF_REAL_HOME:-$HOME}
 export SHELF_REAL_HOME="$_real" HOME="$OUT/home"
 export XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="${OUT}/cache"

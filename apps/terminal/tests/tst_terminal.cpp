@@ -6,6 +6,7 @@
 #include "terminalwindow.h"
 
 #include <QAction>
+#include <QElapsedTimer>
 #include <QDir>
 #include <QFile>
 #include <QListWidget>
@@ -15,7 +16,12 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <csignal>
+
 using namespace Qt::StringLiterals;
+
+// output without an end, and an ordinary end when told to: a shell that is killed leaves Konsole's notice standing in its pane
+static const QString kBusy = u"trap 'kill $!; exit 0' TERM; yes output & wait"_s;
 
 class TerminalTest : public QObject
 {
@@ -25,6 +31,13 @@ class TerminalTest : public QObject
     {
         for (QAction *a : w->findChildren<QAction *>()) if (a->text() == text) return a;
         return nullptr;
+    }
+
+    static QElapsedTimer started() { QElapsedTimer t; t.start(); return t; }
+    static bool zombie(int pid)
+    {
+        QFile f(u"/proc/%1/stat"_s.arg(pid));
+        return !f.open(QIODevice::ReadOnly) || f.readAll().contains(") Z");
     }
 
 private Q_SLOTS:
@@ -131,6 +144,63 @@ private Q_SLOTS:
         QVERIFY(w && w->isVisible());
         QCOMPARE(w->currentTab()->views(), QList<TerminalView *>{b});
         w->close();
+    }
+    // A terminal is asked for its title, folder and look at any moment, also in the one between its shell's end and its own:
+    // Konsole's part then calls a session that is gone (a crash on 27 December, from the timer that refreshes the title)
+    void askedAfterTheShellEnded()
+    {
+        QPointer<TerminalWindow> w = TerminalWindow::open(m_dir.path(), {u"/bin/sh"_s, u"-c"_s, kBusy});
+        if (!w->current() || !w->current()->isValid()) QSKIP("no konsolepart");
+        const auto ask = [](TerminalView *v) {
+            if (!v) return;
+            QVERIFY(!v->currentDir().isEmpty());
+            QMetaObject::invokeMethod(v, "refresh");
+            v->applyProfile();
+            v->clear();
+            v->zoomIn();
+            v->copyClipboard();
+            v->tabTitle();
+        };
+        for (int round = 0; round < 6; ++round) {
+            QPointer<TerminalView> v = w->newTab(m_dir.path(), {u"/bin/sh"_s, u"-c"_s, kBusy});
+            QVERIFY(v);
+            QTRY_VERIFY(v->shellPid() > 0);
+            QTest::qWait(150);
+            ::kill(v->shellPid(), SIGTERM);
+            // every single step of the event loop, without the deferred deletions qWait would do in between
+            for (QElapsedTimer t = started(); v && t.elapsed() < 1500;) {
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 1);
+                ask(v);
+            }
+            QTRY_VERIFY_WITH_TIMEOUT(!v, 5000);
+        }
+        QVERIFY(w);
+        w->close();
+        QTRY_VERIFY(!w);
+    }
+    void closedHardWhileOutputRuns()
+    {
+        for (int round = 0; round < 3; ++round) {
+            QPointer<TerminalWindow> w = TerminalWindow::open(m_dir.path(), {u"/bin/sh"_s, u"-c"_s, kBusy});
+            if (!w->current() || !w->current()->isValid()) QSKIP("no konsolepart");
+            QList<int> shells;
+            for (int i = 0; i < 6; ++i) {
+                TerminalView *v = i % 2 ? w->splitPane(i % 4 == 1 ? Qt::Horizontal : Qt::Vertical) : w->newTab(m_dir.path(), {u"/bin/sh"_s, u"-c"_s, kBusy});
+                QTRY_VERIFY(v->shellPid() > 0);
+                shells << v->shellPid();
+            }
+            QTest::qWait(60 * round);
+            // Cmd+W, again and again, some with their shell killed in the same moment; the last ones go with the window
+            for (int i = 0; i < 5; ++i) {
+                if (i % 2) ::kill(w->current()->shellPid(), i == 1 ? SIGTERM : SIGKILL);
+                action(w, u"Close"_s)->trigger();
+                if (i % 3 == 0) QCoreApplication::processEvents();
+            }
+            w->close();
+            QTRY_VERIFY(!w);
+            for (const int pid : std::as_const(shells)) QTRY_VERIFY2(::kill(pid, 0) != 0 || zombie(pid), qPrintable(QString::number(pid)));
+        }
+        QTest::qWait(1200);   // a refresh later nothing asks for them any more
     }
     void profileOfOnePane()
     {

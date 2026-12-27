@@ -148,7 +148,7 @@ int main(int argc, char *argv[])
     const bool quitOnHide = !files.isEmpty() && !p.isSet(service);
     QObject::connect(ql, &QuickLook::visibleChanged, &app, [ql, quitOnHide] {
         if (!ql->isVisible() && quitOnHide)
-            QCoreApplication::quit();
+            QCoreApplication::exit(0);   // not quit(): that asks the window first, which only ever hides itself and says no
     });
     if (!files.isEmpty())
         ql->show(files, startIndex);

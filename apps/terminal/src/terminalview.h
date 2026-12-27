@@ -24,6 +24,7 @@ public:
     QString tabTitle() const;        // "tanner — fish"
     QString fullTitle() const;       // "tanner — fish — 80×24"
     QSize grid() const { return m_grid; }
+    int shellPid() const;            // 0 or less: none (any more)
     void applyProfile();
     QString profileName() const { return m_profile; }        // empty = the default one, whichever that is
     void setProfile(const QString &name) { m_profile = name; applyProfile(); }
@@ -50,16 +51,15 @@ protected:
     bool eventFilter(QObject *o, QEvent *e) override;
 
 private Q_SLOTS:
+    void refresh();
     void overrideShortcut(QKeyEvent *event, bool &override);
     void showContextMenu(const QPoint &pos);
 
 private:
-    void refresh();
     bool wholeScale() const;         // 100 or 200 %, where cells end on whole pixels
-    int shellPid() const;
     int foregroundPid() const;
     QSize readGrid() const;
-    bool trigger(const char *action);
+    bool trigger(const char *action, bool needsShell = false);
     void stripPartShortcuts();
     QWidget *display() const;        // Konsole::TerminalDisplay
 
@@ -68,6 +68,8 @@ private:
     QTimer m_poll;
     QTimer m_soon;
     QString m_profile, m_applied;
+    int m_shell = 0;
+    QByteArray m_shellStart;
     QString m_dirName;
     QString m_process;
     QSize m_grid;

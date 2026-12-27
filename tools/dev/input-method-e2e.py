@@ -87,7 +87,7 @@ ms = sorted(b - float(a) for a, b in zip(sent, got))
 print(f"key to text in GTK: median {statistics.median(ms):.2f} ms, 95% {ms[int(len(ms) * .95)]:.2f} ms")
 if not on:
     g.terminate()
-    ui.finish()
+    ui.finish(crash_ok=["shelf-input-method"])
     sys.exit()
 
 # ---- GTK
@@ -169,4 +169,4 @@ a = title("QT")
 ui.type_text("cc")
 ui.check("typing works when it keeps crashing", title("QT").count("c") == a.count("c") + 2, title("QT"))
 q.terminate()
-ui.finish()
+ui.finish(crash_ok=["shelf-input-method"])
