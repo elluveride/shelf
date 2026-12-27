@@ -1,5 +1,7 @@
 #include "documenttitle.h"
 
+#include "../fileurls.h"
+
 #include "icons.h"
 #include "symbols.h"
 #include "theme.h"
@@ -110,7 +112,7 @@ void dragDocument(QWidget *source, const QString &path, std::function<void(const
     const int fd = ::open(QFile::encodeName(path).constData(), O_PATH | O_NOFOLLOW | O_CLOEXEC);
     if (fd < 0) return;                            // it has gone
     auto *data = new QMimeData;
-    data->setUrls({QUrl::fromLocalFile(path)});
+    FileUrls::set(data, {QUrl::fromLocalFile(path)});
     data->setData(u"application/x-shelf-document"_s, "1");
     if (!(QGuiApplication::keyboardModifiers() & (Qt::AltModifier | Qt::ControlModifier))) data->setData(u"application/x-shelf-move"_s, "1");
     auto *drag = new QDrag(source);

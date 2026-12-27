@@ -35,6 +35,7 @@ public:
     void setSpotsFile(const QString &path);
 
     Q_INVOKABLE QVariantMap dragData(const QStringList &urls) const;                        // for Drag.mimeData
+    Q_INVOKABLE QStringList dropUrls(const QList<QUrl> &urls, const QString &own) const;    // drop.urls, drop.getDataAsString("application/x-shelf-files")
     Q_INVOKABLE bool dropCopies(int proposedAction, const QStringList &formats) const;
     Q_INVOKABLE QString newFolder();                                     // "untitled folder[ 2]"; returns its path
     // the new path, or "" (with an alert) when the name is invalid or taken

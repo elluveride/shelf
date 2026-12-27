@@ -229,7 +229,7 @@ Item {
     }
 
     function dropped(d, into, x, y) {
-        const u = d.urls.map((v) => v.toString()), copy = DesktopFiles.dropCopies(d.proposedAction, d.formats)
+        const u = DesktopFiles.dropUrls(d.urls, d.getDataAsString("application/x-shelf-files")), copy = DesktopFiles.dropCopies(d.proposedAction, d.formats)
         d.accept(Qt.CopyAction)   // the files are moved here, not by the source app
         const cell = Layout.cellAt(area, cellSize, x, y)
         if (into === "" && !copy && DesktopFiles.allHere(u)) {   // moved about on the desktop
@@ -265,7 +265,7 @@ Item {
     }
     DropArea {
         anchors.fill: parent
-        onEntered: (d) => d.accepted = d.hasUrls && DesktopFiles.canBring(d.urls.map((u) => u.toString()))
+        onEntered: (d) => d.accepted = d.hasUrls && DesktopFiles.canBring(DesktopFiles.dropUrls(d.urls, d.getDataAsString("application/x-shelf-files")))
         onDropped: (d) => icons.dropped(d, "", d.x, d.y)
     }
 
@@ -365,7 +365,7 @@ Item {
                 id: folderDrop
                 anchors.fill: art
                 enabled: cell.isDir && cell.spot !== null && !cell.on
-                onEntered: (d) => d.accepted = d.hasUrls && DesktopFiles.canBring(d.urls.map((u) => u.toString()))
+                onEntered: (d) => d.accepted = d.hasUrls && DesktopFiles.canBring(DesktopFiles.dropUrls(d.urls, d.getDataAsString("application/x-shelf-files")))
                 onDropped: (d) => icons.dropped(d, cell.filePath, 0, 0)
             }
             MouseArea {

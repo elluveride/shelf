@@ -4,6 +4,7 @@
 #include "finderutil.h"
 #include "foldermodel.h"
 #include "jobui.h"
+#include "../../common/fileurls.h"
 #include "../../common/undolink.h"   // (not on the include path: apps/common has a windowshadow.h of its own)
 
 #include <K7Zip>
@@ -668,7 +669,7 @@ void FileOps::copy(const QStringList &urls)
     QList<QUrl> list;
     for (const QString &s : urls)
         list.append(QUrl(s));
-    m->setUrls(list);
+    FileUrls::set(m, list);
     QGuiApplication::clipboard()->setMimeData(m);
 }
 
@@ -679,7 +680,7 @@ void FileOps::paste(const QString &dir, const QStringList &existingNames, bool m
         return;
     const QUrl d = QUrl(dir).adjusted(QUrl::StripTrailingSlash);
     QStringList names = existingNames;
-    const QList<QUrl> srcs = m->urls();
+    const QList<QUrl> srcs = FileUrls::read(m);
     auto op = newOp(move ? UndoOp::Move : UndoOp::Copy, move ? QStringLiteral("Undo Move") : QStringLiteral("Undo Copy"), 0);
     QList<QUrl> elsewhere;   // from other folders: one job, so name conflicts ask one at a time (Skip, Apply to All)
     for (const QUrl &src : srcs) {
@@ -756,11 +757,14 @@ bool FileOps::dropMoves(const QUrl &src, const QUrl &destDir, int modifiers)
 
 QVariantMap FileOps::dragData(const QStringList &urls) const
 {
-    QVariantMap data{{QStringLiteral("text/uri-list"), QString(urls.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n"))}};
+    QVariantMap data{{QStringLiteral("text/uri-list"), QString(urls.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n"))},
+                     {FileUrls::format(), QString(urls.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n"))}};
     if (!(QGuiApplication::keyboardModifiers() & (Qt::AltModifier | Qt::ControlModifier)))
         data.insert(QStringLiteral("application/x-shelf-move"), QStringLiteral("1"));
     return data;
 }
+
+QStringList FileOps::dropUrls(const QList<QUrl> &urls, const QString &own) const { return FileUrls::dropped(urls, own); }
 
 bool FileOps::dropCopies(int proposedAction, const QStringList &formats) const
 {

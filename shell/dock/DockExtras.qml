@@ -57,7 +57,7 @@ Item {
         // the icon in a document's title is an open document: the Trash refuses it
         onEntered: (d) => d.accepted = d.hasUrls && !(ex.appId === "trash" && d.formats.indexOf("application/x-shelf-document") >= 0)
         onDropped: (d) => {
-            const urls = d.urls.map((u) => u.toString())
+            const urls = DesktopFiles.dropUrls(d.urls, d.getDataAsString("application/x-shelf-files"))
             if (ex.appId === "trash") DesktopFiles.trash(urls)
             else AppsModel.openFiles(ex.appId, urls)
             // never "move": the source app would delete files the target only opened

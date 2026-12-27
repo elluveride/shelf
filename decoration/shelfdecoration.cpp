@@ -197,7 +197,7 @@ void Decoration::tellIcon(bool shown)
 {
     const qreal px = t::documentTitle_iconSize;
     QDBusMessage m = QDBusMessage::createSignal(QStringLiteral("/ShelfDecoration"), QStringLiteral("org.shelf.Decoration"), QStringLiteral("TitleIcon"));
-    m << window()->windowClass() << window()->caption() << double(t::titleTextX) << double(t::titleTextCenterY - px / 2 - t::titleBandPlain) << shown;
+    m << window()->windowClass() << window()->caption() << double(t::titleTextX) << double(t::titleTextCenterY - px / 2 - t::titleBandPlain) << window()->isActive() << shown;
     QDBusConnection::sessionBus().send(m);
 }
 

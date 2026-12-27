@@ -75,6 +75,7 @@ public:
     Q_INVOKABLE void paste(const QString &dir, const QStringList &existingNames, bool move = false);
     // Drag and drop into `dir`. modifiers: Qt.KeyboardModifiers of the drop.
     Q_INVOKABLE QVariantMap dragData(const QStringList &urls) const;                        // for Drag.mimeData
+    Q_INVOKABLE QStringList dropUrls(const QList<QUrl> &urls, const QString &own) const;    // drop.urls, drop.getDataAsString("application/x-shelf-files")
     Q_INVOKABLE bool dropCopies(int proposedAction, const QStringList &formats) const;
     // the last drag move once more: Qt looks for drop areas only when the pointer moves, and a folder that sprang open
     // under a resting pointer has new ones

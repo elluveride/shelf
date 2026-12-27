@@ -32,7 +32,7 @@ Q_SIGNALS:
 
 private Q_SLOTS:
     void titleClicked(const QString &windowClass, const QString &caption, double x, bool pathMenu);   // org.shelf.Decoration
-    void titleIcon(const QString &windowClass, const QString &caption, double x, double y, bool shown);
+    void titleIcon(const QString &windowClass, const QString &caption, double x, double y, bool active, bool shown);
 
 private:
     EditorWindow *show(Document *doc);

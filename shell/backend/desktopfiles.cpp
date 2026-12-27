@@ -2,6 +2,7 @@
 #include "launch.h"
 #include "alerts.h"
 #include "undolink.h"
+#include "fileurls.h"
 
 #include <QClipboard>
 #include <QDBusConnection>
@@ -402,14 +403,14 @@ void DesktopFiles::copy(const QStringList &urls) const
     if (urls.isEmpty())
         return;
     auto *m = new QMimeData;
-    m->setUrls(QUrl::fromStringList(urls));
+    FileUrls::set(m, QUrl::fromStringList(urls));
     QGuiApplication::clipboard()->setMimeData(m);
 }
 
 void DesktopFiles::paste()
 {
     if (const QMimeData *m = QGuiApplication::clipboard()->mimeData(); m && m->hasUrls())
-        bring(QUrl::toStringList(m->urls()), true);
+        bring(QUrl::toStringList(FileUrls::read(m)), true);
 }
 
 // ---- Trash and undo
@@ -656,11 +657,14 @@ void DesktopFiles::getInfo(const QStringList &urls) const
 
 QVariantMap DesktopFiles::dragData(const QStringList &urls) const
 {
-    QVariantMap data{{QStringLiteral("text/uri-list"), QString(urls.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n"))}};
+    QVariantMap data{{QStringLiteral("text/uri-list"), QString(urls.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n"))},
+                     {FileUrls::format(), QString(urls.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n"))}};
     if (!(QGuiApplication::keyboardModifiers() & (Qt::AltModifier | Qt::ControlModifier)))
         data.insert(QStringLiteral("application/x-shelf-move"), QStringLiteral("1"));
     return data;
 }
+
+QStringList DesktopFiles::dropUrls(const QList<QUrl> &urls, const QString &own) const { return FileUrls::dropped(urls, own); }
 
 bool DesktopFiles::dropCopies(int proposedAction, const QStringList &formats) const
 {
