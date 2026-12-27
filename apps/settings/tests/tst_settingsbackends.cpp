@@ -162,7 +162,7 @@ private Q_SLOTS:
         a.setScrollZoom(u"ctrl"_s);
         QVERIFY(a.zoomEnabled());
         QCOMPARE(a.scrollZoom(), u"ctrl"_s);
-        QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"Effect-zoom"_s, u"PointerAxisGestureModifiers"_s), QString::number(int(Qt::ControlModifier)));
+        QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"Effect-zoom"_s, u"PointerAxisGestureModifiers"_s), u"Ctrl"_s);
         effectCalls.clear();
         a.setScrollZoom(u"meta"_s);
         QCOMPARE(a.scrollZoom(), u"meta"_s);

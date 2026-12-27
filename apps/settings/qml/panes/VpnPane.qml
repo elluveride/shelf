@@ -27,19 +27,22 @@ Column {
                 id: row
                 required property var modelData
                 objectName: "vpnRow"
+                detail: what
                 icon: "network"; iconColor: modelData.state === "on" ? "blue" : "grey"
                 label: modelData.name
-                detail: modelData.error !== "" ? modelData.error
+                readonly property string what: modelData.error !== "" ? modelData.error
                       : modelData.kind + " \u00b7 " + (modelData.state === "on" ? qsTr("Connected") : modelData.state === "connecting" ? qsTr("Connecting\u2026") : qsTr("Not Connected"))
                 PushButton {
                     objectName: "vpnRemove"
+                    anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("Remove\u2026")
                     Accessible.name: qsTr("Remove %1").arg(row.modelData.name)
                     onClicked: { pane.removing = row.modelData.path; pane.removingName = row.modelData.name; ask.open = true }
                 }
                 Switch {
                     objectName: "vpnSwitch"
-                    Accessible.name: row.modelData.name
+                    anchors.verticalCenter: parent.verticalCenter
+                    Accessible.name: row.modelData.name + ", " + row.what
                     checked: row.modelData.state !== "off"
                     onToggled: (v) => v ? Vpn.connectTo(row.modelData.path) : Vpn.disconnectFrom(row.modelData.path)
                 }

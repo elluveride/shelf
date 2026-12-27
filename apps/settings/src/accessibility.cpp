@@ -123,25 +123,33 @@ void AccessibilityBackend::setZoomEnabled(bool on) { setEffect(u"zoom"_s, on); }
 bool AccessibilityBackend::shakeToLocate() const { return effectOn(u"shakecursor"_s); }
 void AccessibilityBackend::setShakeToLocate(bool on) { setEffect(u"shakecursor"_s, on); }
 
-// kwinrc [Effect-zoom] PointerAxisGestureModifiers holds Qt::KeyboardModifiers; KWin's own default is Ctrl+Meta
+// kwinrc [Effect-zoom] PointerAxisGestureModifiers is text ("Ctrl"; a number is ignored); KWin's own default is Ctrl+Meta
+static const QList<std::pair<QString, QString>> s_scrollKeys{{u"ctrl"_s, u"Ctrl"_s}, {u"alt"_s, u"Alt"_s}, {u"meta"_s, u"Meta"_s}};
+
 QString AccessibilityBackend::scrollZoom() const
 {
     if (!zoomEnabled())
         return {};
-    const auto mods = Qt::KeyboardModifiers(KdeConfig::read(u"kwinrc"_s, u"Effect-zoom"_s, u"PointerAxisGestureModifiers"_s).toInt());
-    return mods == Qt::ControlModifier ? u"ctrl"_s : mods == Qt::AltModifier ? u"alt"_s : mods == Qt::MetaModifier ? u"meta"_s : QString();
+    const QString set = KdeConfig::read(u"kwinrc"_s, u"Effect-zoom"_s, u"PointerAxisGestureModifiers"_s);
+    for (const auto &[id, key] : s_scrollKeys)
+        if (set == key)
+            return id;
+    return {};
 }
 
 void AccessibilityBackend::setScrollZoom(const QString &modifier)
 {
-    const Qt::KeyboardModifier m = modifier == u"ctrl" ? Qt::ControlModifier : modifier == u"alt" ? Qt::AltModifier : modifier == u"meta" ? Qt::MetaModifier : Qt::NoModifier;
-    if (m == Qt::NoModifier)
+    QString key;
+    for (const auto &[id, k] : s_scrollKeys)
+        if (id == modifier)
+            key = k;
+    if (key.isEmpty())
         KdeConfig::remove(u"kwinrc"_s, u"Effect-zoom"_s, u"PointerAxisGestureModifiers"_s, m_notify);
     else
-        KdeConfig::write(u"kwinrc"_s, u"Effect-zoom"_s, u"PointerAxisGestureModifiers"_s, int(m), m_notify);
-    if (m != Qt::NoModifier && !zoomEnabled())
-        setEffect(u"zoom"_s, true);   // reads its settings on loading
-    else if (m_effects)
+        KdeConfig::write(u"kwinrc"_s, u"Effect-zoom"_s, u"PointerAxisGestureModifiers"_s, key, m_notify);
+    if (!key.isEmpty() && !zoomEnabled())
+        setEffect(u"zoom"_s, true);
+    if (m_effects)   // also after loading: only this reads the file again
         m_effects(u"reconfigureEffect"_s, u"zoom"_s);
     Q_EMIT changed();
 }
