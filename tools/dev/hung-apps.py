@@ -23,7 +23,7 @@ UNDER = 'print([...workspace.windowList()].filter(w => w.caption.includes("%s"))
 def app(title, app_id, x):
     env = dict(os.environ)
     if X11:
-        env["QT_QPA_PLATFORM"] = "xcb"
+        env.update(QT_QPA_PLATFORM="xcb", DISPLAY=XW[1], **({"XAUTHORITY": XW[2]} if XW[2] else {}))
     p = subprocess.Popen([f"{ui.BUILD}/bin/shelf-keycatcher", "--app-id", app_id, "--title", title], env=env)
     assert ui.window(title), title
     ui.kwin_js(f"for (const w of workspace.windowList()) if (w.caption.includes('{title}')) w.frameGeometry = {{x: {x}, y: 200, width: 420, height: 320}}")
@@ -53,6 +53,9 @@ def stir(x, y, secs):
 
 
 ui.hold_pointer()
+if X11:
+    ui.wake_xwayland()
+    XW = ui.xwayland(wait=10)
 one, two = app("Alpha", "org.shelf.textedit", 120), app("Beta", "org.shelf.calculator", 800)
 ids = {t: ui.kwin_js(UNDER % t) for t in ("Alpha", "Beta")}
 stir(300, 400, 4)

@@ -40,6 +40,23 @@ def sides(name):
     return s[k - 1][1], s[k:]
 
 
+def settled(name):
+    """the same once nothing has changed for a while: the bar has to be there, and extras register one by one"""
+    last, since = None, time.time()
+    end = since + 60
+    while time.time() < end:
+        try:
+            now = sides(name)
+        except ValueError:   # no bar yet
+            now = None
+        if now != last:
+            last, since = now, time.time()
+        elif now and time.time() - since > 5:
+            return now
+        time.sleep(0.5)
+    raise SystemExit("the menu bar doesn't settle")
+
+
 def chevron(on):
     text = open(CONF).read() if os.path.exists(CONF) else ""
     text = "\n".join(x for x in text.splitlines() if not x.startswith("chevron="))
@@ -51,13 +68,13 @@ def chevron(on):
 
 ui.hold_pointer()
 ui.move(W // 2, 400)
-_, bare = sides(NAME + "-before")
+_, bare = settled(NAME + "-before")
 extras = None
 if N:
     extras = subprocess.Popen([sys.executable, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + "/shell/tests/fake-statusitem.py",
                                "--watcher", *sum((["--item", f"Extra{i:02}"] for i in range(N)), [])])
     time.sleep(4)
-menus, items = sides(NAME)
+menus, items = settled(NAME)
 shown = len(items) - len(bare)
 print(f"{W} wide: menus end at {menus}, items start at {items[0][0]}, {shown} of {N} extras shown", flush=True)
 ui.check("no more items than there are", 0 <= shown <= N, shown)

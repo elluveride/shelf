@@ -5,6 +5,8 @@ import atexit
 import glob
 import json
 import os
+import socket
+import struct
 import subprocess
 import sys
 import time
@@ -81,6 +83,45 @@ def wait_for(test, secs):
             return False
         time.sleep(0.1)
     return True
+
+
+def xwayland(but=0, wait=0):
+    """(pid, display, password file) of the nested KWin's own, never another session's"""
+    mine = b"XDG_RUNTIME_DIR=" + os.environ["XDG_RUNTIME_DIR"].encode()
+    end = time.time() + wait
+    while True:
+        for d in filter(str.isdigit, os.listdir("/proc")):
+            try:
+                if open(f"/proc/{d}/comm").read() != "Xwayland\n" or mine not in open(f"/proc/{d}/environ", "rb").read().split(b"\0"):
+                    continue
+                a = open(f"/proc/{d}/cmdline").read().split("\0")
+            except OSError:
+                continue   # gone, or not ours to read
+            if int(d) != but:
+                return int(d), a[1], a[a.index("-auth") + 1] if "-auth" in a else ""
+        if time.time() > end:
+            return 0, "", ""
+        time.sleep(0.3)
+
+
+def wake_xwayland():
+    """KWin starts Xwayland for the first app that asks: ask at the socket that is this KWin's"""
+    mine = b"XDG_RUNTIME_DIR=" + os.environ["XDG_RUNTIME_DIR"].encode()
+    for f in os.listdir("/tmp/.X11-unix"):
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(2)   # others may be stuck
+        try:
+            s.connect("/tmp/.X11-unix/" + f)
+            pid = struct.unpack("3i", s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[0]
+            if mine in open(f"/proc/{pid}/environ", "rb").read().split(b"\0"):
+                s.settimeout(10)
+                s.send(b"l\0\x0b\0" + bytes(8))
+                s.recv(8)
+                return
+        except OSError:
+            pass   # another user's or an old one
+        finally:
+            s.close()
 
 
 def shell(method, *args):

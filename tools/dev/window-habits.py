@@ -15,7 +15,7 @@ SHIFT, ALT, CTRL = 42, 56, 29
 
 
 def app(title, app_id="org.shelf.textedit"):
-    p = subprocess.Popen([f"{ui.BUILD}/bin/shelf-keycatcher", "--app-id", app_id, "--title", title])
+    p = subprocess.Popen([f"{ui.BUILD}/bin/shelf-keycatcher", "--app-id", app_id, "--title", title], stdout=subprocess.PIPE, text=True)
     assert ui.window(title), title
     time.sleep(0.6)
     return p
@@ -43,6 +43,7 @@ def missing(name, has, detail=""):
 
 
 ui.hold_pointer()
+time.sleep(5)   # until the menu bar and the Dock have their room
 one = app("Win One")
 a = ui.window("Win One")
 two = app("Win Two")
@@ -89,9 +90,10 @@ other = app("Another App", "org.shelf.calculator")
 ui.kwin_js("for (const w of workspace.windowList()) if (w.caption.startsWith('Win One')) workspace.activeWindow = w")
 time.sleep(1)
 ui.pointer("keydown", CTRL, "keydown", ALT, "key", 17, "keyup", ALT, "keyup", CTRL)   # as keyd sends Opt+Cmd+W
-ui.check("Opt+Cmd+W closes every window of the app", ui.wait_for(lambda: one.poll() is not None and two.poll() is not None, 4))
-ui.check("and no other app's", other.poll() is None)
-for p in (one, two, other):
-    if p.poll() is None:
-        p.kill()
+time.sleep(1)
+asked = []
+for p in (one, two, other):          # the stand-in writes "close" and stays
+    p.kill()
+    asked.append(p.communicate()[0].split().count("close"))
+ui.check("Opt+Cmd+W closes every window of the app and no other's", asked == [1, 1, 0], asked)
 ui.finish()

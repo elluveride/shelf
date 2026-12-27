@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Settings > Sound, without a sound: a stand-in pw-play in front of PATH writes down what would be played, how loud and where.
   tools/dev/sound-settings.py stand-in DIR      makes DIR/pw-play and DIR/wpctl; their log is DIR/log
-  PATH=DIR:$PATH SOUND_LOG=DIR/log SHOT_SHELLCONF='[Sound]\\nstartupSound=true\\nalertVolume=0.4' \\
+  SHOT_SOUNDS=1 PATH=DIR:$PATH SOUND_LOG=DIR/log SHOT_SHELLCONF='[Sound]\\nstartupSound=true\\nalertVolume=0.4' \\
     SHOT_APP_CMD='python3 tools/dev/sound-settings.py' SHOT_APP_WAIT=60 SHOT_APP_EXITS=1 tools/dev/kwin-shot.sh build OUT dark-run-sound"""
 import os
 import subprocess

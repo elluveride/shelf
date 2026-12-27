@@ -11,4 +11,8 @@ mkdir -p "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
 mkdir -p "$XDG_DATA_HOME/icons"   # a folder of its own: Settings writes pointer themes there
 for _d in "$_real"/.local/share/icons/*; do [ -e "$_d" ] && ln -sfn "$_d" "$XDG_DATA_HOME/icons/"; done
 [ -d "$_real/.fonts" ] && ln -sfn "$_real/.fonts" "$HOME/.fonts"
+if [ -n "${SHOT_SOUNDS:-}" ]; then   # the names of Shelf's sounds, empty: what would play can be seen and not heard
+    mkdir -p "$XDG_DATA_HOME/sounds/shelf/stereo"
+    for _d in "$_real"/.local/share/sounds/shelf/stereo/*.oga; do [ -e "$_d" ] && : > "$XDG_DATA_HOME/sounds/shelf/stereo/${_d##*/}"; done
+fi
 unset _real _d
