@@ -208,7 +208,7 @@
     }
     if (now && !expected && ready && !pane) {
       quietly(() => setOpen(false));   // a song was started from a list: YouTube opens the whole player, Apple stays where you are
-    } else if (!now && pane && !expected) {
+    } else if (!now && pane && !closing) {
       if (Date.now() - left < 3000 && songBar()) {
         setOpen(true);           // another page: YouTube closes its player page, the pane stays
       } else {
@@ -530,11 +530,15 @@
     if (!event.isTrusted || replaced() || !b || !event.composedPath().includes(b) || event.target.closest?.(".shelf-pane-button")) {
       return;
     }
-    if (pane && event.target.closest(".toggle-player-page-button, .ytmusicTrackInfoThumbnailWrapper")) {
-      event.stopImmediatePropagation();
-      event.preventDefault();
-      fullPlayer();              // from the pane to the whole window
-      return;
+    const cover = event.target.closest(".toggle-player-page-button");
+    if (cover || !event.target.closest("a, button, input, yt-icon-button, tp-yt-paper-slider, [role=button], [role=link], [role=slider]")) {
+      const song = cover || event.target.closest(".middle-controls, .ytMusicMiniPlayerLeftSection");
+      if (pane || !song) {       // YouTube takes a click anywhere on its bar; here only the song opens the player
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        song && fullPlayer();    // from the pane to the whole window
+        return;
+      }
     }
     expected = true;
     setTimeout(() => { expected = false; }, 1500);
