@@ -1,5 +1,5 @@
 #!/bin/bash
-# saver.sh's cost case with displays that really turn off. KWin's virtual displays ignore that; the ones it shows as windows
+# saver.sh's cost and wake cases with displays that really turn off. KWin's virtual displays ignore that; the ones it shows as windows
 # stop drawing like real ones. So: a nested KWin in a window of another nested KWin.
 #   tools/dev/saver-dpms.sh <build-dir> <out> <captures-dir>
 set -euo pipefail
@@ -16,7 +16,7 @@ cat > "$out/inner.sh" <<'E'
 #!/bin/bash
 export SAVER_OUTER="$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" PATH="$SAVER_OUT/shim:$PATH"
 unset SHOT_W SHOT_H SHOT_APP_CMD SHOT_APP_WAIT SHOT_APP_EXITS
-SAVER_OUTPUTS=1 SAVER_DPMS=1 SAVER_WAIT=240 UIDRIVE_BUILD=$SAVER_BUILD UIDRIVE_OUT=$SAVER_SHOTS "$SAVER_HERE/saver.sh" "$SAVER_OUT/inner" dark cost
+SAVER_OUTPUTS=1 SAVER_DPMS=1 SAVER_WAIT=240 UIDRIVE_BUILD=$SAVER_BUILD UIDRIVE_OUT=$SAVER_SHOTS "$SAVER_HERE/saver.sh" "$SAVER_OUT/inner" dark cost wake
 E
 chmod +x "$out/shim/kwin_wayland" "$out/inner.sh"
 SHOT_W=1600 SHOT_H=1000 SHOT_APP_EXITS=1 SHOT_APP_WAIT=300 SHOT_APP_CMD="$out/inner.sh" "$here/kwin-shot.sh" "$build" "$out/outer" dark-run-dpms || true
