@@ -305,10 +305,10 @@ if pane():
     bridge.send(pane()[0])
     time.sleep(1)
 page.ask("""const g = document.querySelector('#guide-wrapper ytmusic-guide-renderer').wrappedJSObject, d = JSON.parse(JSON.stringify(g.data));
-    const e = (t, s) => ({ guideEntryRenderer: { navigationEndpoint: { browseEndpoint: { browseId: 'VLRDCLAK5uy_lJ8xZWiZj2GCw7MArjakb6b0zfvqwldps' } }, formattedTitle: { runs: [{ text: t }] },
+    const e = (t, s, id = 'VLPLshelf-test-' + t.length) => ({ guideEntryRenderer: { navigationEndpoint: { browseEndpoint: { browseId: id } }, formattedTitle: { runs: [{ text: t }] },
         formattedSubtitle: { runs: [{ text: s }] }, accessibility: { accessibilityData: { label: t } } } });
     d.items = d.items.filter(i => i.guideSectionRenderer).slice(0, 1);
-    d.items.push({ guideSectionRenderer: { items: [e('Liked Music', 'Auto playlist'), e('A playlist with a name that is much longer than the sidebar', 'Somebody'), e('Classical Music', 'Somebody')] } });
+    d.items.push({ guideSectionRenderer: { items: [e('Liked Music', 'Auto playlist'), e('A playlist with a name that is much longer than the sidebar', 'Somebody'), e('Classical Music', 'Somebody', 'VLRDCLAK5uy_lJ8xZWiZj2GCw7MArjakb6b0zfvqwldps')] } });
     g.data = Components.utils.cloneInto(d, content);""")
 time.sleep(1.5)
 rows = page.ask("""return [...document.querySelectorAll('#guide-wrapper ytmusic-guide-entry-renderer:not([is-primary]) tp-yt-paper-item')].map(e => { const r = e.getBoundingClientRect(), t = e.querySelector('.title').getBoundingClientRect();
@@ -317,6 +317,8 @@ ui.check("playlists stand in rows like the entries above", len(rows) == 3 and al
 shot("9-playlists")
 press("#guide-wrapper ytmusic-guide-entry-renderer:not([is-primary]) .title", 4, "Classical Music")
 ui.check("a playlist opens, with its own name as the title", str(page.ask(f"return {BROWSE_ID}")).startswith("VL") and page.ask("return document.querySelector('.shelf-title > span').textContent.length") > 2)
+on = page.ask("return [...document.querySelectorAll('#guide-wrapper ytmusic-guide-entry-renderer[active]:not([is-primary]) .title')].map(e => e.textContent.trim())")
+ui.check("... and only that one is selected", on == ["Classical Music"], on)
 shot("9-playlist")
 
 # small windows

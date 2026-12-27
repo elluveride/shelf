@@ -36,7 +36,12 @@ void MusicLink::init()
     m_repeatLimit.setSingleShot(true);
     m_repeatLimit.setInterval(2000);
     connect(&m_repeatLimit, &QTimer::timeout, this, [this] { m_repeat.clear(); });
-    connect(&m_socket, &QLocalSocket::connected, this, [this] { m_tries = 0; Q_EMIT changed(); });
+    connect(&m_socket, &QLocalSocket::connected, this, [this] {
+        m_tries = 0;
+        if (m_covered)
+            app(u"covered"_s);
+        Q_EMIT changed();
+    });
     connect(&m_socket, &QLocalSocket::readyRead, this, &MusicLink::read);
     connect(&m_socket, &QLocalSocket::stateChanged, this, [this](QLocalSocket::LocalSocketState s) {
         if (s != QLocalSocket::UnconnectedState)
@@ -61,6 +66,7 @@ void MusicLink::setRunning(bool on)
         m_retry.stop();
         m_socket.abort();
         setMini(false);
+        setCovered(false);
     }
     Q_EMIT runningChanged();
 }
@@ -79,6 +85,16 @@ void MusicLink::setMini(bool on)
         return;
     m_mini = on;
     Q_EMIT miniChanged();
+}
+
+void MusicLink::setCovered(bool on)
+{
+    on = on && m_running;
+    if (on == m_covered)
+        return;
+    m_covered = on;
+    app(on ? u"covered"_s : u"seen"_s);
+    Q_EMIT coveredChanged();
 }
 
 void MusicLink::send(const QJsonObject &message)

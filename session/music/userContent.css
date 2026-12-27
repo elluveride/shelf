@@ -283,6 +283,13 @@ ytmusic-app-layout[is-contained-content-layout-enabled][player-visible]:not([pla
   html[shelf-pane] ytmusic-app-layout[is-contained-content-layout-enabled] > #content { padding-right: 0 !important; margin-right: var(--music-pane-width) !important; }
 }
 
+/* YouTube's buttons on the film: its own mini player is none of Music's, and full screen comes with the pointer only (YouTube
+ * keeps both while something in the player has the focus, so for ever after a click on Skip) */
+html[shelf-page] ytmusic-player :is(.player-minimize-button, .player-maximize-button) { display: none !important; }
+html[shelf-page] ytmusic-player:not(:hover) .song-media-controls:not(:has(:focus-visible)) { opacity: 0 !important; }
+/* and its hints at other videos on it */
+#movie_player :is(.ytp-cards-teaser, .ytp-cards-button, .ytp-ce-element) { display: none !important; }
+
 /* ----- never shown: YouTube's name and its own promotions. (Adverts that play are left alone.) ------------------------- */
 ytmusic-mealbar-promo-renderer, ytmusic-statement-banner-renderer,
 :is(ytmusic-menu-navigation-item-renderer, ytd-compact-link-renderer):has(a[href*="music_premium"]) { display: none !important; }
@@ -397,6 +404,7 @@ ytmusic-app-layout:not([player-fullscreened]) > ytmusic-miniplayer > .ytMusicMin
   order: 8; flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; max-width: none !important; height: 54px !important;
   margin: 0 !important; padding: 0 8px 0 4px !important; position: relative; display: flex !important; align-items: center !important; justify-content: flex-start !important;
 }
+ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar :is(.thumbnail-image-wrapper, .thumbnail-image-wrapper .image) { display: block !important; }      /* also in small windows */
 ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .thumbnail-image-wrapper {
   flex: none !important;
   width: 38px !important;
@@ -434,12 +442,12 @@ ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .toggle-playe
 ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .toggle-player-page-button > yt-interaction { display: none; }
 /* like and the song's menu come while the pointer is on the song */
 ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .middle-controls-buttons {
-  flex: none !important; display: flex !important; align-items: center; margin: -22px 0 0 !important; width: 0; overflow: hidden; opacity: 0;
+  flex: none !important; display: flex !important; align-items: center; margin: -25px 0 0 !important; width: 0; overflow: hidden; opacity: 0;
 }
 ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .middle-controls:is(:hover, :focus-within) .middle-controls-buttons,
 ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .middle-controls-buttons:has([aria-expanded="true"]) { width: auto; opacity: 1; overflow: visible; }
 ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .middle-controls-buttons button { width: 28px !important; height: 22px !important; padding: 0 !important; }
-ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .middle-controls-buttons :is(button yt-icon, button .ytSpecButtonShapeNextIcon) { width: 18px !important; height: 18px !important; }
+ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .middle-controls-buttons button :is(yt-icon, .ytSpecButtonShapeNextIcon, .ytIconWrapperHost, .yt-icon-shape, svg) { width: 16px !important; height: 16px !important; }      /* above the time that is left */
 ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .middle-controls-buttons :is(.thumbs, .menu, .like, .dislike) { flex: none; margin: 0 !important; padding: 0 !important; }
 /* the first to go when it gets narrow: thumbs ("Add to liked songs" is in the menu) */
 @media (max-width: 800px) { ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-bar .thumbs { display: none !important; } }
@@ -543,9 +551,12 @@ ytmusic-app-layout:not([player-fullscreened]) .ytMusicMiniPlayerProgressBarWrapp
   right: 160px !important;
   transform: none !important;
 }
+/* with the subtitles' button beside them the time line and the time that is left end one place earlier */
+html:not([shelf-pane]) ytmusic-app-layout[player-page-open]:not([player-fullscreened]) > ytmusic-miniplayer:has(.ytMusicMiniPlayerRightSection > [client-ve-type="16500"]:not([hidden])) > :is(.shelf-remaining, .ytMusicMiniPlayerProgressBarWrapper) { right: 194px !important; }
 
-/* YouTube shows the cover of a song once more, floating over the page. A film and an advert keep that picture. */
-html[shelf-page] ytmusic-player-page[player-ui-state="MINIPLAYER"]:not([video-mode], :has(.ad-showing)) #player { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
+/* YouTube shows the cover or the film of a song once more, floating over the page: here the capsule is the player, and the film
+ * plays in the full player and at the head of the pane. An advert keeps its picture and its controls. */
+html[shelf-page] ytmusic-player-page[player-ui-state="MINIPLAYER"]:not(:has(.ad-showing)) #player { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
 
 /* nothing playing: the capsule stands there all the same (M), its buttons grey and out of use, with a note in the middle */
 html[shelf-page] ytmusic-app-layout:not([player-visible], [player-fullscreened]) > [slot="player-bar"] { visibility: visible !important; transform: none !important; opacity: 1 !important; pointer-events: none !important; }
@@ -584,8 +595,13 @@ html[shelf-pane] ytmusic-player-page #side-panel {
 html[shelf-pane] ytmusic-player-page #side-panel > tp-yt-paper-tabs { display: none !important; }       /* the capsule's buttons say which */
 @media (max-width: 1099px) {
   html[shelf-pane] ytmusic-player-page #side-panel { padding-bottom: 90px !important; }                  /* above the capsule */
-  html[shelf-pane] ytmusic-player-page .blyrics-dock { bottom: 90px !important; }
 }
+/* Better Lyrics' own small bar (source, translation, timing, lyrics in a window of their own) hangs on a corner of the pane by
+ * `top` and `left`. Beside the capsule it stands on the capsule's line; where the pane lies below the capsule, above it. */
+html[shelf-pane] ytmusic-player-page .blyrics-dock[data-position^="bottom"] { top: calc(100% - 68px) !important; }
+html[shelf-pane] ytmusic-player-page .blyrics-dock[data-position$="-left"] { left: 12px !important; }
+html[shelf-pane] ytmusic-player-page .blyrics-dock[data-position$="-right"] { left: calc(100% - 12px) !important; }
+@media (max-width: 1099px) { html[shelf-pane] ytmusic-player-page .blyrics-dock[data-position^="bottom"] { top: calc(100% - 134px) !important; } }
 html[shelf-pane] ytmusic-player-page video { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; object-fit: contain; }
 html[shelf-pane] ytmusic-player-page #player :is(#song-video, .html5-video-container, #movie_player) { width: 100% !important; height: 100% !important; left: 0 !important; margin: 0 !important; }
 
@@ -596,6 +612,26 @@ html[shelf-quiet] ytmusic-player-page { transition: none !important; }
 html[shelf-page]:not([shelf-pane]) ytmusic-app:has(> ytmusic-app-layout[player-page-open]) { --ytmusic-guide-width: 0px !important; }
 html[shelf-page]:not([shelf-pane]) ytmusic-app-layout[player-page-open] > :is([slot="guide"], [slot="mini-guide"], [slot="nav-bar"], #mini-guide-background, #nav-bar-background, #nav-bar-divider) { visibility: hidden !important; pointer-events: none !important; }
 html[shelf-page]:not([shelf-pane]) ytmusic-app-layout[player-page-open] > [slot="nav-bar"] * { visibility: hidden !important; pointer-events: none !important; }
+/* While Better Lyrics isn't there (its download failed at the first start, or he removed it) YouTube's own page ends above the
+ * player, with grey bands: it fills the window here too. */
+html[shelf-page]:not([shelf-pane], :has(> head > #blyrics-custom-style)) ytmusic-app-layout:not([player-fullscreened]) > ytmusic-player-page[player-page-open] {
+  top: 0 !important; bottom: 0 !important; height: auto !important; padding: 52px 0 90px !important; box-sizing: border-box; background: var(--music-page) !important;
+}
+html[shelf-page]:not([shelf-pane], :has(> head > #blyrics-custom-style)) ytmusic-player-page tp-yt-paper-tab { text-transform: none !important; }
+/* Small windows: YouTube would stack the full player, its tabs below the capsule. The cover stays beside the lyrics, under every
+ * lyrics theme and without one. */
+@media (min-width: 616px) and (max-width: 935px) {
+  html[shelf-page]:not([shelf-pane]) ytmusic-player-page:not([is-mweb-modernization-enabled]) {
+    --ytmusic-player-page-horizontal-padding: 24px !important;
+    --ytmusic-player-page-content-gap: 24px !important;
+  }
+  html[shelf-page]:not([shelf-pane]) ytmusic-player-page:not([is-mweb-modernization-enabled]) .content.ytmusic-player-page { flex-direction: row !important; overflow: hidden !important; height: 100% !important; box-sizing: border-box; }
+  html[shelf-page]:not([shelf-pane]) ytmusic-player-page:not([is-mweb-modernization-enabled]) #main-panel.ytmusic-player-page { flex: 0 0 38% !important; height: 100% !important; }
+  html[shelf-page]:not([shelf-pane]) ytmusic-player-page:not([is-mweb-modernization-enabled]) #side-panel.ytmusic-player-page {
+    flex: 1 1 0 !important; width: auto !important; min-width: 0 !important; min-height: 0 !important; height: 100% !important; margin: 0 0 0 24px !important;
+  }
+  html[shelf-page]:not([shelf-pane]) ytmusic-player-page:not([is-mweb-modernization-enabled]) #tab-renderer { overflow-y: auto; min-height: 0; }
+}
 
 /* "Reduce motion" (System Settings > Accessibility): things are simply there */
 @media (prefers-reduced-motion: reduce) {
@@ -876,6 +912,8 @@ ytmusic-app-layout:not([player-fullscreened], [player-page-open]) > [slot="playe
   backdrop-filter: blur(24px) saturate(1.6);
   box-shadow: 0 2px 8px rgb(0 0 0 / .025) !important;
 }
+/* in the full player it is a pane of the same dark glass, whichever bar YouTube gave */
+html:not([shelf-pane]) ytmusic-app-layout[player-page-open]:not([player-fullscreened]) > [slot="player-bar"] { background: rgb(255 255 255 / .06) !important; backdrop-filter: blur(24px) saturate(1.4); }
 /* the hairline: half a point on a fine screen, one pixel at half its strength on a coarse one */
 ytmusic-app-layout:not([player-fullscreened], [player-page-open]) > [slot="player-bar"]::before, html[shelf-pane] ytmusic-app-layout > [slot="player-bar"]::before, ytmusic-search-box .search-box::before {
   content: ""; position: absolute; inset: calc(-1 * var(--m-hair)); padding: var(--m-hair); border-radius: 28px; pointer-events: none; z-index: 1; opacity: .6;
@@ -888,7 +926,7 @@ body { --m-hair: 1px; }
   ytmusic-app-layout > [slot="player-bar"]::before, ytmusic-search-box .search-box::before { opacity: 1 !important; }
 }
 /* the newer bar's buttons have a ground of their own */
-ytmusic-app-layout:not([player-fullscreened]) :is(.ytmusicPlayerControlsControlButton, .ytMusicMiniPlayerMuteButton, .ytMusicMiniPlayerMenuButton) :is(button, button:hover) { background: transparent !important; backdrop-filter: none !important; }
+ytmusic-app-layout:not([player-fullscreened]) :is(.ytmusicPlayerControlsControlButton, .ytMusicMiniPlayerMuteButton, .ytMusicMiniPlayerMenuButton, .ytMusicMiniPlayerRightSection > [client-ve-type="16500"]) :is(button, button:hover) { background: transparent !important; backdrop-filter: none !important; }
 /* Apple's drawings on YouTube's buttons */
 html[shelf-page] ytmusic-player-bar :is(.shuffle, .repeat, .previous-button, .next-button, .play-pause-button, .volume) yt-icon { width: 24px !important; height: 24px !important; color: var(--m-fg) !important; }
 html[shelf-page] ytmusic-player-bar :is(.shuffle, .repeat, .previous-button, .next-button, .play-pause-button, .volume) yt-icon > * { display: none !important; }

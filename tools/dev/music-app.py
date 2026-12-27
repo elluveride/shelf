@@ -269,6 +269,49 @@ def closing():
     time.sleep(0.8)
 
 
+def covered():
+    """Nobody sees it below a larger window: the page sleeps, the music doesn't. Awake again however it is uncovered."""
+    qml = RUN + "/cover.qml"
+    with open(qml, "w") as f:
+        f.write('import QtQuick\nimport QtQuick.Window\nWindow { visible: true; width: 1440; height: 860; title: "cover"; color: "#ffffff" }\n')
+    window = subprocess.Popen(["/usr/lib/qt6/bin/qml", qml], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    over = 'for (const w of workspace.windowList()) if (w.caption == "cover") '
+    place = over + "{ w.frameGeometry = { x: %d, y: 30, width: 1440, height: 860 }; workspace.activeWindow = w }"
+
+    def asleep():
+        return page.ask("return document.visibilityState") == "hidden"
+
+    def endless():
+        return page.ask("return document.getAnimations().filter(a => a.playState == 'running' && a.effect.getComputedTiming().iterations == Infinity).length")
+
+    try:
+        moving = endless()
+        ui.check("another window is over it", wait(lambda: "yes" in ui.kwin_js(over + "print('yes')"), 10))
+        ui.kwin_js(place % 0)
+        ui.check("covered: the page sleeps", wait(asleep), music())
+        ui.check("... and the music goes on", goes_on(), prop("PlaybackStatus"))
+        ui.check("... nothing moves for ever on the picture that is kept", endless() == 0, endless())
+        ui.kwin_js(place % (music()["at"][0] + 40))
+        ui.check("a strip of it shows: awake", wait(lambda: not asleep(), 3), music())
+        ui.check("... and what moved moves again", wait(lambda: endless() >= min(moving, 1), 3), (moving, endless()))
+        ui.kwin_js(place % 0)
+        ui.check("covered again: asleep", wait(asleep), music())
+        dock_click()
+        ui.check("the Dock brings it to the front, awake", wait(lambda: not asleep(), 3), music())
+        shot("covered-back")
+        ui.kwin_js(place % 0)
+        wait(asleep)
+        ui.kwin_js(over + "w.minimized = true")
+        ui.check("the other one goes to the Dock: awake", wait(lambda: not asleep(), 3), music())
+        ui.kwin_js(over + "w.minimized = false")
+        ui.kwin_js(place % 0)
+        wait(asleep)
+    finally:
+        window.terminate()
+        window.wait()
+    ui.check("the other one closes: awake", wait(lambda: not asleep(), 3), music())
+
+
 def shell_restart():
     """The shell starts anew, and then is gone, while the window is closed."""
     names = [n for n, _ in tiles()]
@@ -315,7 +358,8 @@ def mini():
     ui.key(SPACE, 1.2)
     ui.check("Space, as it has the keyboard", playing(), prop("PlaybackStatus"))
     was = position()
-    ui.click(x + t["width"] * (0.7 if was < 80 else 0.25), y + t["padding"] + t["art"] + t["progressTop"] + 9, 1.5)
+    # the side of the line it isn't on (the test's song: 3:33)
+    ui.click(x + t["width"] * (0.75 if was < 106 else 0.25), y + t["padding"] + t["art"] + t["progressTop"] + 9, 1.5)
     ui.check("a click on the time line seeks", abs(position() - was) > 10, (was, position()))
     ui.move(x + 40, y + 60)
     time.sleep(0.5)
@@ -737,7 +781,7 @@ ui.window("org.shelf.calculator", 20)
 ui.kwin_js('for (const w of workspace.windowList()) if (w.resourceClass === "org.shelf.calculator") { const g = w.frameGeometry; w.frameGeometry = { x: 1210, y: 300, width: g.width, height: g.height } }')
 ui.check("Music opens and plays", start(), (music(), prop("PlaybackStatus")))
 only = os.environ.get("MUSIC_PARTS", "").split()
-for part in ([locked] if os.environ.get("MUSIC_LOCK") == "1" else [closing] + ([shortcuts, menus] if STANDIN else [joined]) + [mini, banner, shell_restart, endings]):
+for part in ([locked] if os.environ.get("MUSIC_LOCK") == "1" else [closing] + ([shortcuts, menus] if STANDIN else [joined]) + [covered, mini, banner, shell_restart, endings]):
     if only and part.__name__ not in only:
         continue
     print("--", part.__name__, flush=True)

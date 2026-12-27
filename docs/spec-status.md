@@ -271,8 +271,8 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Requirement | Status | Evidence | Open |
 |---|---|---|---|
 | YouTube Music in its own Zen profile, Better Lyrics, Now Playing, media keys, Dock menu | done | test_shelf_music.py †, tst_nowplaying †; music-real.sh ok on 26 December | |
-| Window layout, player, lyrics, Up Next, full-screen player, no YouTube names | done | tools/dev/music-page.py: `RESULT ok` | only tried signed out; the player sits at the bottom, as in the picture [K8] |
-| MiniPlayer, nine menus, shortcuts, closing to a dot, song banner | done | tools/dev/music-app.py logs, with and without a lock: `RESULT ok` | not on two displays or with keyd |
+| Window layout, player, lyrics, Up Next, full-screen player, no YouTube names | done | tools/dev/music-page.py and tools/dev/music-strip.py (nothing beside or on the capsule, 1400 to 720 px): `RESULT ok` | only tried signed out; the player sits at the bottom, as in the picture [K8]; frame times only nested, late at 240 Hz ([music.md](music.md), "What it costs") |
+| MiniPlayer, nine menus, shortcuts, closing to a dot, song banner | done | tools/dev/music-app.py logs, with and without a lock: `RESULT ok`; a covered window rests | not on two displays or with keyd |
 | No Lossless, Atmos or Sing badges | done | nothing in session/music names them | |
 | Passes the still test, light and dark | owner | | a dark picture of Music isn't in the pack |
 

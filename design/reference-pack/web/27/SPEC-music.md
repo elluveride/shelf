@@ -72,7 +72,10 @@ The find field is made of the same glass.
   therefore stand one place (37) further right.
 - A note instead of Apple's logo; with nothing playing Lyrics and Up Next are grey too, because YouTube has none then.
 - YouTube Music's page has no find field for one page: the field searches everything and says "Search", not "Find in Albums".
-- The red button starts 14 from the left as in Zen's own window frame, Apple's 19 (userChrome.css).
+- Beside the capsule nothing of YouTube's shows. Better Lyrics' small bar (source, translation, timing, own window) stands 12 from the
+  pane's right edge on the capsule's line, and above the capsule where the pane lies below it (windows under 1100 wide).
+- A film shows in the full player and at the head of the pane, never as YouTube's floating picture over the page; an advert keeps
+  its picture there, with its words and Skip.
 - A song playing: cover 38, title 12 semibold, artist 11, time line 3; played and left in place of the artist under the pointer.
 - Pane for Lyrics and Up Next 320 wide, over the album's colours; the full player covers the window.
 - Dark: Shelf's window colours (SPEC-window-chrome.md) and the red of music.apple.com's dark style sheet, #FA2D48.

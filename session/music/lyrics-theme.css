@@ -136,18 +136,6 @@ ytmusic-player-page:not([player-ui-state="MINIPLAYER"]) #player.ytmusic-player-p
   overflow: hidden;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
 }
-/* small windows: the cover stays beside the lyrics (YouTube would stack them) */
-@media (min-width: 616px) and (max-width: 935px) {
-  ytmusic-player-page:not([is-mweb-modernization-enabled]) {
-    --ytmusic-player-page-horizontal-padding: 24px;
-    --ytmusic-player-page-content-gap: 24px;
-  }
-  ytmusic-player-page:not([is-mweb-modernization-enabled]) .content.ytmusic-player-page { flex-direction: row; overflow: hidden; }
-  ytmusic-player-page:not([is-mweb-modernization-enabled]) #main-panel.ytmusic-player-page { flex: 0 0 38%; height: 100%; }
-  ytmusic-player-page:not([is-mweb-modernization-enabled]) #side-panel.ytmusic-player-page {
-    flex: 1 1 0; width: auto; min-width: 0; min-height: 0; height: 100%; margin: 0 0 0 var(--ytmusic-player-page-content-gap);
-  }
-}
 tp-yt-paper-tab.tab-header .tab-content { text-transform: none; }
 ytmusic-player-queue-item { border-bottom-color: transparent; border-radius: 8px; }
 

@@ -59,6 +59,24 @@ private Q_SLOTS:
         QCOMPARE(WindowOrder::raiseOrder({}, {}, {}), QStringList());
     }
 
+    void coveredByOneWindowOnly()
+    {
+        using P = WindowOrder::Place;
+        const QStringList mru = {u"big"_s, u"music"_s, u"old"_s};
+        const QRect r(100, 100, 800, 600);
+        const auto is = [&](const QHash<QString, P> &w) { return WindowOrder::covered(mru, w, u"music"_s); };
+        QVERIFY(is({{u"music"_s, {r, {}}}, {u"big"_s, {QRect(0, 0, 1440, 900), {}}}}));
+        QVERIFY(is({{u"music"_s, {r, {}}}, {u"big"_s, {r, {}}}}));                                       // just as large
+        QVERIFY(!is({{u"music"_s, {r, {}}}, {u"big"_s, {r.adjusted(1, 0, 0, 0), {}}}}));                 // a line of it shows
+        QVERIFY(!is({{u"music"_s, {r, {}}}, {u"old"_s, {QRect(0, 0, 1440, 900), {}}}}));                 // that one is behind it
+        QVERIFY(!is({{u"music"_s, {r, {}}}, {u"new"_s, {QRect(0, 0, 1440, 900), {}}}}));                 // never used: who knows where it is
+        QVERIFY(!is({{u"music"_s, {r, {}}}}));                                                           // big is minimized
+        QVERIFY(!is({{u"big"_s, {QRect(0, 0, 1440, 900), {}}}}));                                        // music is
+        QVERIFY(!is({{u"music"_s, {r, {u"1"_s}}}, {u"big"_s, {QRect(0, 0, 1440, 900), {u"2"_s}}}}));      // another Space
+        QVERIFY(is({{u"music"_s, {r, {u"1"_s}}}, {u"big"_s, {QRect(0, 0, 1440, 900), {u"1"_s, u"2"_s}}}}));
+        QVERIFY(!is({{u"music"_s, {r, {}}}, {u"big"_s, {QRect(0, 0, 1440, 900), {u"2"_s}}}}));            // music is on every Space
+    }
+
     void unhideBringsMostRecentLast()
     {
         QCOMPARE(WindowOrder::unhideOrder({u"x"_s, u"a2"_s, u"a1"_s}, {u"a1"_s, u"a2"_s, u"a3"_s}), QStringList({u"a3"_s, u"a1"_s, u"a2"_s}));
