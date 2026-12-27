@@ -34,7 +34,7 @@ Item {
         id: dot
         y: Math.round((name.height - height) / 2)
         width: Tokens.settingsCheckbox; height: width; radius: width / 2
-        color: r.checked ? Tokens.accent : Tokens.settingsCheckboxOff
+        color: r.checked ? (Window.active ? Tokens.accent : Tokens.controlAccentInactive) : Tokens.settingsCheckboxOff
         border.width: r.checked ? 0 : 1
         border.color: Tokens.settingsSearchStroke
         FocusRing { target: dot; targetRadius: dot.radius; visible: r.activeFocus }

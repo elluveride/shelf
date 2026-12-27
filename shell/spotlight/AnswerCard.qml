@@ -212,6 +212,7 @@ Item {
                 layer.effect: SoftBlur { front: card.front - flick.contentY }
                 Flickable {
                     id: flick
+                    Scroller { of: flick }
                     objectName: "jarvisScroll"
                     anchors.fill: parent
                     clip: true

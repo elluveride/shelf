@@ -78,6 +78,7 @@ Item {
 
             Flickable {
                 id: flick
+                Scroller { of: flick }
                 x: Tokens.jarvisAppComposerPadX
                 width: parent.width - x - send.width - Tokens.jarvisAppComposerPadX
                 height: parent.height - 2 * Tokens.jarvisAppBubblePadY

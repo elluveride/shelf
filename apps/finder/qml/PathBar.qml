@@ -17,6 +17,8 @@ Rectangle {
     }
     Rectangle { width: parent.width; height: 1; color: Tokens.finderDivider }
     Flickable {
+        id: scrolled
+        Scroller { of: scrolled }
         anchors.fill: parent
         anchors.leftMargin: 10
         contentWidth: row.width

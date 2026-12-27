@@ -36,7 +36,7 @@ Window {
             id: box
             x: 16; anchors.verticalCenter: parent.verticalCenter
             width: 14; height: 14; radius: choice.round ? 7 : 3.5
-            color: choice.on ? Tokens.accent : Tokens.finderField
+            color: choice.on ? (Window.active ? Tokens.accent : Tokens.controlAccentInactive) : Tokens.finderField
             border.width: 1; border.color: Tokens.separator
             Rectangle { visible: choice.on && choice.round; anchors.centerIn: parent; width: 6; height: 6; radius: 3; color: "white" }
             SFSymbol { visible: choice.on && !choice.round; anchors.centerIn: parent; name: "checkmark"; pointSize: 8; color: "white" }
@@ -128,7 +128,7 @@ Window {
                     if (w.browser) w.browser.setOption("iconSize", Math.round((Tokens.finderIconSizeMin + f * (Tokens.finderIconSizeMax - Tokens.finderIconSizeMin)) / 4) * 4)
                 }
                 Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 4; radius: 2; color: Tokens.separator }
-                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: knobItem.x + slider.knob / 2; height: 4; radius: 2; color: Tokens.accent }
+                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: knobItem.x + slider.knob / 2; height: 4; radius: 2; color: Window.active ? Tokens.accent : Tokens.controlAccentInactive }
                 Rectangle { id: knobItem; x: slider.value * (slider.width - width); anchors.verticalCenter: parent.verticalCenter; width: slider.knob; height: width; radius: width / 2; color: "white"; border.width: 1; border.color: Tokens.separator }
                 MouseArea { anchors.fill: parent; preventStealing: true; onPressed: (m) => slider.pick(m.x); onPositionChanged: (m) => slider.pick(m.x) }
             }

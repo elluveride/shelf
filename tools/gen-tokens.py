@@ -247,6 +247,9 @@ def gen_qml(t: dict, colors: dict) -> str:
           f"    readonly property int dockMagnifyInDuration: reduceMotion ? 0 : {m['dockMagnifyInMs']}",
           f"    readonly property int dockMagnifyOutDuration: reduceMotion ? 0 : {m['dockMagnifyOutMs']}",
           f"    readonly property int dockPuffDuration: {m['dockPuffMs']}",
+          f"    readonly property int focusRingDuration: reduceMotion ? 0 : {m['focusRingMs']}",
+          f"    readonly property int scrollFadeDuration: {t['metrics']['scroller']['fadeMs']}",
+          f"    readonly property int scrollWidenDuration: {t['metrics']['scroller']['widenMs']}",
           f"    readonly property int shakeDuration: {m['shakeLegMs']}",
           f"    readonly property int switcherShowDelay: {m['switcherShowDelayMs']}",
           f"    readonly property int switcherExposeWait: {m['switcherExposeWaitMs']}",
@@ -290,7 +293,7 @@ def gen_qml(t: dict, colors: dict) -> str:
           "        case \"shake\": return shakeDuration",
           "        case \"notificationClear\": return notificationClearDuration",
           *[f"        case \"{n}\": return {n}Duration" for n in
-            ["menuDismiss", "switcherIn", "menuBarSlide", "hudIn", "sheetIn", "sheetFade", "sheetScrim", "alertFade", "popoverFade", "popoverOut", "bannerSharpen", "centerIn", "centerFade", "centerOut", "centerSharpen", "askContent", "askLine", *springs]],
+            ["focusRing", "scrollFade", "scrollWiden", "menuDismiss", "switcherIn", "menuBarSlide", "hudIn", "sheetIn", "sheetFade", "sheetScrim", "alertFade", "popoverFade", "popoverOut", "bannerSharpen", "centerIn", "centerFade", "centerOut", "centerSharpen", "askContent", "askLine", *springs]],
           "        default: return controlDuration",
           "        }",
           "    }",
@@ -521,6 +524,8 @@ def gen_cpp(t: dict, colors: dict) -> str:
           f"inline constexpr float motionUnlockScaleFrom = {cf(t['motion']['unlockScaleFrom'])};",
           f"inline constexpr float motionUnlockDim = {cf(t['motion']['unlockDim'])};",
           f"inline constexpr float motionQuicklookFade = {cf(t['motion']['quicklookFade'])};",
+          f"inline constexpr int motionMenuBlinkOffMs = {int(t['motion']['menuBlinkOffMs'])};",
+          f"inline constexpr int motionMenuBlinkOnMs = {int(t['motion']['menuBlinkOnMs'])};",
           f"inline constexpr const char *fontFamilyText = \"{t['typography'].get('familyText', t['typography']['family'])}\";",
           f"inline constexpr const char *fontFamilyMono = \"{t['typography']['familyMono']}\";",
           ""]

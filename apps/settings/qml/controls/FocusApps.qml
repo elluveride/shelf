@@ -59,6 +59,7 @@ Column {
             clip: true
             ListView {
                 id: list
+                Scroller { of: list }
                 objectName: "focusAppList"
                 anchors.fill: parent
                 boundsBehavior: Flickable.StopAtBounds

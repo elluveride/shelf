@@ -32,6 +32,8 @@ SetupPage {
     }
 
     Flickable {
+        id: scrolled
+        Scroller { of: scrolled }
         anchors.fill: parent
         contentHeight: grid.height + 12
         boundsBehavior: Flickable.StopAtBounds

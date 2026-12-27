@@ -13,6 +13,16 @@ Rectangle {
     radius: Tokens.settingsSegmentRadius
     color: Tokens.settingsControl
 
+    Rectangle {   // the selection, moving from segment to segment
+        readonly property int at: seg.segments.findIndex((s) => s.value === seg.value)
+        visible: at >= 0
+        width: (seg.width - 2 * Tokens.settingsSegmentInset) / Math.max(1, seg.segments.length)
+        height: parent.height - 2 * Tokens.settingsSegmentInset
+        x: Tokens.settingsSegmentInset + Math.max(0, at) * width; y: Tokens.settingsSegmentInset
+        radius: Tokens.settingsSegmentRadius - Tokens.settingsSegmentInset
+        color: Window.active ? Tokens.accent : Tokens.controlAccentInactive
+        Behavior on x { MotionAnimation { role: "control"; curve: "easeOut" } }
+    }
     Row {
         anchors.fill: parent
         anchors.margins: Tokens.settingsSegmentInset
@@ -26,8 +36,7 @@ Rectangle {
                 readonly property bool usable: !modelData.reason
                 width: (seg.width - 2 * Tokens.settingsSegmentInset) / seg.segments.length
                 height: parent.height
-                radius: Tokens.settingsSegmentRadius - Tokens.settingsSegmentInset
-                color: selected ? Tokens.accent : "transparent"
+                color: "transparent"
                 Rectangle {   // divider between two unselected segments
                     visible: cell.index > 0 && !cell.selected && seg.segments[cell.index - 1].value !== seg.value
                     width: 1; height: parent.height * 0.5
@@ -43,7 +52,7 @@ Rectangle {
                 }
                 TapHandler { enabled: cell.usable; onTapped: if (!cell.selected) seg.activated(cell.modelData.value) }
                 HoverHandler { id: hover; enabled: !cell.usable }
-                TipBubble { visible: hover.hovered; text: cell.modelData.reason || "" }
+                HelpTag { wanted: hover.hovered; text: cell.modelData.reason || "" }
             }
         }
     }

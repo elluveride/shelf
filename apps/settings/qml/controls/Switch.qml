@@ -18,7 +18,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: height / 2
-        color: sw.checked ? Tokens.accent : Tokens.settingsControl
+        color: !sw.checked ? Tokens.settingsControl : Window.active ? Tokens.accent : Tokens.controlAccentInactive
         Behavior on color { MotionColorAnimation { role: "control" } }
     }
     FocusRing { target: sw }

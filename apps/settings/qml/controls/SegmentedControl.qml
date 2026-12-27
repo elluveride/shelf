@@ -22,6 +22,14 @@ Item {
         color: Tokens.settingsControl
         FocusRing { target: seg; targetRadius: Tokens.settingsSegmentRadius }
     }
+    Rectangle {   // the selection, moving from segment to segment
+        width: seg.width / Math.max(1, seg.model.length); height: seg.height
+        x: seg.currentIndex * width
+        visible: seg.currentIndex >= 0 && seg.currentIndex < seg.model.length
+        radius: Tokens.settingsSegmentRadius
+        color: Window.active ? Tokens.accent : Tokens.controlAccentInactive
+        Behavior on x { MotionAnimation { role: "control"; curve: "easeOut" } }
+    }
     Row {
         anchors.fill: parent
         Repeater {
@@ -32,8 +40,7 @@ Item {
                 required property int index
                 readonly property bool selected: index === seg.currentIndex
                 width: seg.width / Math.max(1, seg.model.length); height: seg.height
-                radius: Tokens.settingsSegmentRadius
-                color: selected ? Tokens.accent : "transparent"
+                color: "transparent"
                 Text {
                     anchors.centerIn: parent
                     text: cell.modelData

@@ -1,11 +1,11 @@
 import QtQuick
-import QtQuick.Controls.Basic as C
 import ShelfKit
 
 // Create / Work / Play / Develop, a single category, or search results: large title, the section's hero card when
 // featured.json has one, then every matching app as AppRows in a reusing GridView.
 GridView {
     id: page
+    Scroller { of: page }
     required property var router
     property string sectionId: ""
     property string query: ""
@@ -31,7 +31,6 @@ GridView {
     cellHeight: Tokens.appStoreAppRowHeight
     reuseItems: true
     model: apps
-    C.ScrollBar.vertical: StoreScrollBar {}
 
     header: Column {
         width: page.columnWidth

@@ -1,5 +1,6 @@
 #include "settingswindow.h"
 
+#include "overlayscroll.h"
 #include "theme.h"
 
 #include <QCheckBox>
@@ -90,6 +91,7 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QDialog(parent)
     left->setSpacing(8);
     m_list = new QListWidget;
     m_list->setObjectName(QStringLiteral("profiles"));
+    installScroll(m_list, [] { return shelfui::theme().dark; });
     m_list->setIconSize({44, 32});
     m_list->setFixedWidth(200);
     m_list->setMinimumHeight(330);
@@ -234,7 +236,7 @@ void SettingsWindow::applyTheme()
     m_list->setStyleSheet(QStringLiteral("QListWidget { background: %1; border: 1px solid %2; border-radius: 8px; padding: 4px; color: %3; }"
                                          "QListWidget::item { border-radius: 5px; padding: 3px; }"
                                          "QListWidget::item:selected { background: %4; color: white; }")
-                              .arg(c(th.searchField), c(th.separator), c(th.label), c(th.accent)) + scrollBarCss());
+                              .arg(c(th.searchField), c(th.separator), c(th.label), c(th.accent)));
 }
 
 void SettingsWindow::fillList()

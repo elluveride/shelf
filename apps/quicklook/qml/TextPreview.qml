@@ -10,6 +10,7 @@ Rectangle {
     clip: true
     Flickable {
         id: flick
+        Scroller { of: flick }
         anchors.fill: parent
         anchors.margins: Tokens.quicklookTextPadding / 2
         contentWidth: edit.paintedWidth + Tokens.quicklookTextPadding
@@ -34,7 +35,6 @@ Rectangle {
             Component.onCompleted: quickLook.highlight(edit.textDocument, Tokens.dark)
             FontMetrics { id: fm; font: edit.font }
         }
-        WheelHandler { }
     }
     Connections {
         target: Tokens

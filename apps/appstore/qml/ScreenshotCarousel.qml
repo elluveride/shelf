@@ -11,6 +11,7 @@ Item {
 
     ListView {
         id: list
+        Scroller { of: list; bars: false }
         anchors.fill: parent
         orientation: ListView.Horizontal
         spacing: Tokens.appStoreScreenshotGap

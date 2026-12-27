@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic as C
 import ShelfKit
 import ShelfFinder
 
@@ -11,6 +10,7 @@ import ShelfFinder
 // full delegate (doc icon render target, rename field, ...) per cell entering the viewport.
 GridView {
     id: grid
+    Scroller { of: grid }
     required property var browser
     focus: true
     clip: true
@@ -28,8 +28,6 @@ GridView {
     readonly property real dpr: Screen.devicePixelRatio
     readonly property bool focused: activeFocus && !!browser && browser.window.active
     readonly property color pillColor: focused ? (Tokens.accentName === "blue" ? Tokens.finderSelection : Tokens.accent) : Tokens.finderLabelInactive
-    C.ScrollBar.vertical: FinderScrollBar {}
-    SmoothWheel { flick: grid }
 
     function revealRow(row) { positionViewAtIndex(row, GridView.Contain) }
     readonly property Flickable scroller: grid

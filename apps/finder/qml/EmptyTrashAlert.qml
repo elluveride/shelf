@@ -65,15 +65,15 @@ Window {
                     visible: alert.cancelText !== ""
                     width: (col.width - 8) / 2; height: Tokens.finderAlertButtonHeight
                     radius: height / 2
-                    color: Tokens.accent
-                    Text { anchors.centerIn: parent; text: alert.cancelText; font: Tokens.bodyFont; color: "white" }
+                    color: Window.active ? Tokens.accent : Tokens.settingsControl
+                    Text { anchors.centerIn: parent; text: alert.cancelText; font: Tokens.bodyFont; color: Window.active ? "white" : Tokens.labelPrimary }
                     TapHandler { onTapped: alert.close() }
                 }
                 Rectangle {
                     width: alert.cancelText !== "" ? (col.width - 8) / 2 : col.width; height: Tokens.finderAlertButtonHeight
                     radius: height / 2
-                    color: alert.erases ? Tokens.settingsControl : Tokens.accent
-                    Text { anchors.centerIn: parent; text: alert.okText; font: Tokens.bodyFont; color: alert.erases ? Tokens.portalDialogError : "white" }
+                    color: alert.erases || !Window.active ? Tokens.settingsControl : Tokens.accent
+                    Text { anchors.centerIn: parent; text: alert.okText; font: Tokens.bodyFont; color: alert.erases ? Tokens.portalDialogError : Window.active ? "white" : Tokens.labelPrimary }
                     TapHandler { onTapped: alert.confirm() }
                 }
             }

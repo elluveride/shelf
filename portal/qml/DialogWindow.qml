@@ -110,7 +110,7 @@ Window {
                     model: [[dlg.cancelText, false], [dlg.okText, true]]
                     Rectangle {
                         required property var modelData
-                        readonly property bool lit: modelData[1] && dlg.okEnabled
+                        readonly property bool lit: modelData[1] && dlg.okEnabled && Window.active
                         width: (col.width - Tokens.portalDialogButtonGap) / 2
                         height: Tokens.portalDialogButtonHeight
                         radius: height / 2

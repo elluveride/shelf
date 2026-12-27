@@ -147,7 +147,7 @@ Window {
                     model: [["Cancel", false], ["OK", true]]
                     Rectangle {
                         required property var modelData
-                        readonly property bool lit: modelData[1] && password.text !== "" && !dlg.request.busy
+                        readonly property bool lit: modelData[1] && password.text !== "" && !dlg.request.busy && Window.active
                         width: (col.width - Tokens.portalDialogButtonGap) / 2
                         height: Tokens.portalDialogButtonHeight
                         radius: height / 2

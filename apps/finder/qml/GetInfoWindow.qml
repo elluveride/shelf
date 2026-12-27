@@ -80,6 +80,8 @@ Window {
         Rectangle { y: Tokens.titleBandPlain; width: parent.width; height: 1; color: Tokens.separator }
 
         Flickable {
+            id: scrolled
+            Scroller { of: scrolled }
             y: Tokens.titleBandPlain + 1
             width: parent.width; height: parent.height - y
             contentHeight: col.implicitHeight

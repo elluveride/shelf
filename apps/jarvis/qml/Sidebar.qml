@@ -25,6 +25,7 @@ Rectangle {
 
     ListView {
         id: list
+        Scroller { of: list }
         objectName: "conversationList"
         anchors.fill: parent
         topMargin: Tokens.jarvisAppListTop

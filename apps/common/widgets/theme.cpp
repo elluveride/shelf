@@ -84,19 +84,6 @@ QFont uiFont(qreal pointSize, int weight)
     return f;
 }
 
-QString scrollBarCss()
-{
-    QColor handle = theme().label;
-    handle.setAlphaF(0.35f);
-    return u"QScrollBar:vertical { background: transparent; width: 10px; margin: 0; border: none; }"
-            "QScrollBar:horizontal { background: transparent; height: 10px; margin: 0; border: none; }"
-            "QScrollBar::handle { background: %1; border-radius: 3px; margin: 2px; }"
-            "QScrollBar::handle:vertical { min-height: 24px; } QScrollBar::handle:horizontal { min-width: 24px; }"
-            "QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; border: none; background: none; }"
-            "QScrollBar::add-page, QScrollBar::sub-page { background: none; }"
-            "QAbstractScrollArea::corner { background: transparent; }"_s.arg(handle.name(QColor::HexArgb));
-}
-
 void styleMenu(QMenu *menu)
 {
     menu->setWindowFlag(Qt::FramelessWindowHint);

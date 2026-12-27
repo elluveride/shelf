@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic as C
 import ShelfKit
 import ShelfFinder
 
@@ -10,7 +9,7 @@ FocusScope {
     required property var browser
     required property var model
     readonly property bool focused: list.activeFocus && browser.window.active
-    readonly property real nameWidth: Math.max(160, width - Tokens.finderListDateWidth - Tokens.finderListSizeWidth - Tokens.finderListKindWidth - 2 * Tokens.finderListInset)
+    readonly property real nameWidth: Math.max(160, width - scroll.gutter - Tokens.finderListDateWidth - Tokens.finderListSizeWidth - Tokens.finderListKindWidth - 2 * Tokens.finderListInset)
     readonly property var columns: [
         { key: "name", title: "Name", x: Tokens.finderListInset, w: nameWidth },
         { key: "modified", title: "Date Modified", x: Tokens.finderListInset + nameWidth, w: Tokens.finderListDateWidth },
@@ -69,6 +68,7 @@ FocusScope {
 
     ListView {
         id: list
+        Scroller { id: scroll; of: list }
         y: header.height
         width: parent.width
         height: parent.height - y
@@ -82,8 +82,6 @@ FocusScope {
         section.delegate: GroupHeader { required property string section; width: list.width; title: section }
         cacheBuffer: Tokens.finderListRowHeight * 20
         readonly property real dpr: Screen.devicePixelRatio
-        C.ScrollBar.vertical: FinderScrollBar {}
-        SmoothWheel { flick: list }
         delegate: Item {
             id: row
             required property int index
@@ -110,7 +108,7 @@ FocusScope {
             readonly property color ink: selected && lv.focused ? "white" : Tokens.labelPrimary
             readonly property color ink2: selected && lv.focused ? "white" : Tokens.labelSecondary
             property bool animateChevron: false
-            width: list.width; height: Tokens.finderListRowHeight
+            width: list.width - scroll.gutter; height: Tokens.finderListRowHeight
             ListView.onReused: { animateChevron = false; dragProxy.x = 0; dragProxy.y = 0 }
 
             Rectangle {

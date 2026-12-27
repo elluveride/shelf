@@ -8,6 +8,7 @@
 #include "searchresults.h"
 #include "signature.h"
 #include "symbols.h"
+#include "overlayscroll.h"
 #include "theme.h"
 #include "framelessshadow.h"
 
@@ -128,6 +129,7 @@ PreviewWindow::PreviewWindow()
 
     pages = new PageList;
     pages->setObjectName(u"pages"_s);
+    installScroll(pages, [] { return theme().dark; });
     thumbTimer = new QTimer(this);
     thumbTimer->setSingleShot(true);
     connect(thumbTimer, &QTimer::timeout, this, &PreviewWindow::drawNextThumbnail);
@@ -181,6 +183,7 @@ PreviewWindow::PreviewWindow()
     canvas->setAutoFillBackground(false);
     scroll = new QScrollArea;
     scroll->setAccessibleName(tr("Document"));
+    installScroll(scroll, [] { return theme().dark; });
     scroll->setWidget(canvas);
     scroll->setWidgetResizable(false);
     scroll->setAlignment(Qt::AlignCenter);

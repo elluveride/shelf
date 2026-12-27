@@ -86,6 +86,8 @@ SetupPage {
                 color: Tokens.labelSecondary
             }
             Flickable {
+                id: scrolled
+                Scroller { of: scrolled }
                 anchors.fill: parent
                 contentHeight: flow.height + 8
                 boundsBehavior: Flickable.StopAtBounds

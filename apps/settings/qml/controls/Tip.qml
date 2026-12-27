@@ -18,5 +18,5 @@ Item {
         width: childrenRect.width; height: childrenRect.height
     }
     HoverHandler { id: hover; enabled: tip.reason !== "" }
-    TipBubble { visible: hover.hovered; text: tip.reason }
+    HelpTag { wanted: hover.hovered; text: tip.reason }
 }

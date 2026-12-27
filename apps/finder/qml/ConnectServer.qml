@@ -45,13 +45,14 @@ Sheet {
         id: cap
         property string text
         property bool prominent: false
+        readonly property bool lit: prominent && Window.active
         signal clicked()
         implicitWidth: Math.max(Tokens.finderSheetButtonWidth, capText.implicitWidth + 2 * Tokens.finderSheetPadding)
         implicitHeight: Tokens.finderAlertButtonHeight
         radius: height / 2
         opacity: enabled ? 1 : Tokens.settingsDisabledOpacity
-        color: { const c = prominent ? Tokens.accent : Tokens.settingsControl; return capTap.pressed ? Qt.darker(c, Tokens.settingsPressedDarken) : c }
-        Text { id: capText; anchors.centerIn: parent; text: cap.text; font: Tokens.bodyFont; color: cap.prominent ? "white" : Tokens.labelPrimary }
+        color: { const c = lit ? Tokens.accent : Tokens.settingsControl; return capTap.pressed ? Qt.darker(c, Tokens.settingsPressedDarken) : c }
+        Text { id: capText; anchors.centerIn: parent; text: cap.text; font: Tokens.bodyFont; color: cap.lit ? "white" : Tokens.labelPrimary }
         TapHandler { id: capTap; enabled: cap.enabled; onTapped: cap.clicked() }
     }
 
@@ -89,6 +90,7 @@ Sheet {
             color: Tokens.finderRowAlternate
             ListView {
                 id: list
+                Scroller { of: list }
                 objectName: "serverFavorites"
                 anchors { fill: parent; margins: 4 }
                 clip: true
@@ -100,12 +102,12 @@ Sheet {
                     required property int index
                     width: list.width; height: Tokens.finderSheetRowHeight
                     radius: Tokens.finderColumnRowRadius
-                    color: index === cs.current ? (Tokens.accentName === "blue" ? Tokens.finderSelection : Tokens.accent) : "transparent"
+                    color: index !== cs.current ? "transparent" : !Window.active ? Tokens.finderSelectionInactive : (Tokens.accentName === "blue" ? Tokens.finderSelection : Tokens.accent)
                     Text {
                         x: 8; width: parent.width - 16; anchors.verticalCenter: parent.verticalCenter
                         elide: Text.ElideMiddle
                         text: row.modelData; font: Tokens.bodyFont
-                        color: row.index === cs.current ? "white" : Tokens.labelPrimary
+                        color: row.index === cs.current && row.Window.active ? "white" : Tokens.labelPrimary
                     }
                     TapHandler {
                         onTapped: { cs.current = row.index; cs.error = ""; field.text = row.modelData }

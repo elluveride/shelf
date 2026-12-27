@@ -153,6 +153,7 @@ Window {
 
             Flickable {
                 id: grid
+                Scroller { of: grid }
                 anchors.fill: parent
                 clip: true
                 layer.enabled: motion.soft > 0
@@ -168,6 +169,7 @@ Window {
                 // ---- default: category tabs, recents, divider, A-Z
                 Flickable {
                     id: tabs
+                    Scroller { of: tabs; bars: false }
                     visible: !av.filtered
                     x: Tokens.appsTabInset; y: Tokens.appsTabTop
                     width: panel.width - 2 * Tokens.appsTabInset

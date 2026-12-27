@@ -1,4 +1,5 @@
 #include "printsheet.h"
+#include "overlayscroll.h"
 #include "alert.h"
 #include "framelessshadow.h"
 #include "safesave.h"
@@ -333,7 +334,8 @@ PrintSheet::PrintSheet(PrintSource source, QWidget *parent)
         s->setFrameShape(QFrame::NoFrame);
         s->setWidget(w);
         s->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        s->setStyleSheet(u"QScrollArea { background: transparent; }"_s + scrollBarCss());
+        s->setStyleSheet(u"QScrollArea { background: transparent; }"_s);
+        installScroll(s, [] { return theme().dark; });
         s->viewport()->setAutoFillBackground(false);
         w->setAutoFillBackground(false);
         return s;

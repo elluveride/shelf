@@ -13,7 +13,7 @@ Item {
         y: Math.round((metrics.height - height) / 2)   // on the label's first line
         width: Tokens.netAlertCheckSize; height: width
         radius: Tokens.netAlertCheckRadius
-        color: c.checked ? Tokens.accent : Tokens.filePanelField
+        color: c.checked ? (Window.active ? Tokens.accent : Tokens.controlAccentInactive) : Tokens.filePanelField
         border.width: c.checked ? 0 : 1
         border.color: Tokens.filePanelFieldStroke
         SFSymbol { anchors.centerIn: parent; visible: c.checked; name: "checkmark"; pointSize: box.width * 0.62; color: "white" }

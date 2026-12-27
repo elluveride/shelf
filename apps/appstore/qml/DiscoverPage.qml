@@ -43,6 +43,7 @@ Page {
         visible: heroList.count > 0
         ListView {
             id: heroList
+            Scroller { of: heroList; bars: false }
             visible: count > 0
             width: page.width - Tokens.appStoreContentMargin   // runs to the window edge so the next card peeks in
             height: Tokens.appStoreHeroHeight
@@ -72,6 +73,7 @@ Page {
         visible: storyList.count > 0
         ListView {
             id: storyList
+            Scroller { of: storyList; bars: false }
             visible: count > 0
             width: page.width - Tokens.appStoreContentMargin
             height: Tokens.appStoreStoryHeight

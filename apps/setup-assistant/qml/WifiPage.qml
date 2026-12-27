@@ -95,6 +95,8 @@ SetupPage {
             color: Tokens.settingsGroup
             clip: true
             Flickable {
+                id: scrolled
+                Scroller { of: scrolled }
                 anchors.fill: parent
                 contentHeight: list.height
                 boundsBehavior: Flickable.StopAtBounds

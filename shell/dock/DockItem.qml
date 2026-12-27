@@ -240,19 +240,26 @@ Item {
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         pressAndHoldInterval: 500
         property point pressAt
-        onPressAndHold: if (!it.dragging) it.contextMenu(it)   // long-press = menu, as on macOS
-        onPressed: (m) => pressAt = Qt.point(m.x, m.y)
+        onPressAndHold: if (!it.dragging && !menuHeld) { it.contextMenu(it); menuHeld = true }   // long-press = menu, as on macOS
+        function wantsMenu(m) { return m.button === Qt.RightButton || (m.modifiers & Qt.ControlModifier) }
+        property bool menuHeld: false   // its menu is open and the button still down: the pointer chooses in it
+        function dragMenu(m, released) {
+            const h = it.host, p = mapToItem(h.contentItem, m.x, m.y)
+            ShellState.dragMenu(h.originX + p.x, h.originY + p.y, released)
+        }
+        onPressed: (m) => { pressAt = Qt.point(m.x, m.y); menuHeld = wantsMenu(m); if (menuHeld) it.contextMenu(it) }
         onPositionChanged: (m) => {
+            if (pressed && menuHeld) { dragMenu(m, false); return }
             if (!pressed || !it.draggable || !(m.buttons & Qt.LeftButton)) return
             if (!it.dragging && Math.hypot(m.x - pressAt.x, m.y - pressAt.y) < 6) return
             it.dragging = true
             it.dragMoved(it, mapToItem(it.bubbleParent, m.x, m.y))
         }
-        onReleased: if (it.dragging) { it.dragging = false; it.dragEnded(it) }
+        onReleased: (m) => { if (menuHeld) dragMenu(m, true); if (it.dragging) { it.dragging = false; it.dragEnded(it) } }
         onCanceled: if (it.dragging) { it.dragging = false; it.dragEnded(it) }
         onClicked: (m) => {
             if (it.dragging) return
-            if (m.button === Qt.RightButton || (m.modifiers & Qt.ControlModifier)) { it.contextMenu(it); return }
+            if (menuHeld) return   // the press opened it
             it.open(m.modifiers)
         }
     }

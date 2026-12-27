@@ -217,6 +217,7 @@ Window {
         }
         GridView {
             id: gv
+            Scroller { of: gv }
             anchors { top: parent.top; topMargin: 40; left: parent.left; leftMargin: 12; right: parent.right; rightMargin: 12
                       bottom: parent.bottom; bottomMargin: 12 }
             clip: true
@@ -285,6 +286,7 @@ Window {
         MouseArea { anchors.fill: parent }
         ListView {
             id: lv
+            Scroller { of: lv }
             anchors { fill: parent; margins: 5; bottomMargin: 39 }
             clip: true
             model: list.visible ? pop.stack : null

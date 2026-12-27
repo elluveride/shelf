@@ -356,6 +356,22 @@ void WindowTracker::closeActive()
         m_active->close();
 }
 
+void WindowTracker::closeAllOfActive()
+{
+    if (m_active && !m_desktopFocused && !m_active->appId.isEmpty())
+        closeApp(m_active->appId);
+}
+
+void WindowTracker::minimizeAllOfActive()
+{
+    if (!m_active || m_desktopFocused || m_active->appId.isEmpty())
+        return;
+    const QString app = m_active->appId;
+    for (PlasmaWindow *w : std::as_const(m_windows))
+        if (w->appId == app && !w->isMinimized())
+            w->minimize();
+}
+
 void WindowTracker::toggleActiveState(const QString &which)
 {
     if (!m_active)

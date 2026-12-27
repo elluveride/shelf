@@ -5,13 +5,15 @@ add_custom_command(OUTPUT ${SHELFKIT_GEN_QML}
     COMMAND ${CMAKE_COMMAND} -E copy ${SHELF_GEN_DIR}/qml/ShelfKit/Tokens.qml ${SHELFKIT_GEN_QML}
     DEPENDS ${SHELF_GEN_DIR}/qml/ShelfKit/Tokens.qml)
 set_source_files_properties(${SHELFKIT_GEN_QML} PROPERTIES QT_QML_SINGLETON_TYPE TRUE QT_RESOURCE_ALIAS Tokens.qml)
-set(SHELFKIT_QML Glass SFSymbol TrafficLights AppIcon Capsule GlassRim WindowDragArea MotionAnimation MotionColorAnimation MenuEnter MenuExit MenuBlink Sheet ConfirmSheet ThumbnailGestures SoftBlur DotRing)
+set(SHELFKIT_QML Glass SFSymbol TrafficLights AppIcon Capsule GlassRim WindowDragArea MotionAnimation MotionColorAnimation MenuEnter MenuExit MenuBlink Sheet ConfirmSheet ThumbnailGestures SoftBlur DotRing Scroller MenuTyping MenuAim HelpTag HelpTagClock)
 list(TRANSFORM SHELFKIT_QML PREPEND qml/ShelfKit/ OUTPUT_VARIABLE SHELFKIT_QML_FILES)
 list(TRANSFORM SHELFKIT_QML_FILES APPEND .qml)
 foreach(f ${SHELFKIT_QML_FILES})
     get_filename_component(n ${f} NAME)
     set_source_files_properties(${f} PROPERTIES QT_RESOURCE_ALIAS ${n})
 endforeach()
+
+set_source_files_properties(qml/ShelfKit/HelpTagClock.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_library(shelfkit SHARED)
 qt_add_qml_module(shelfkit
@@ -28,6 +30,8 @@ qt_add_qml_module(shelfkit
         src/motion.h src/motion.cpp
         src/tilemenutrigger.h src/tilemenutrigger.cpp
         src/keyboardaccess.h src/keyboardaccess.cpp
+        src/scrollcore.h src/scrollcore.cpp
+        src/scrollengine.h src/scrollengine.cpp
 )
 # Shelf's own SF Symbol stand-ins, compiled in (the asset pack's real symbols take precedence at runtime)
 file(GLOB SHELFKIT_SYMBOLS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} symbols/*.svg)

@@ -1,11 +1,11 @@
 import QtQuick
-import QtQuick.Controls.Basic as C
 import ShelfKit
 
 // Scrolling page body shared by Discover, Updates, Categories and the product page: a Flickable whose content is a
 // Column inset by the content margin, with the large title on top.
 Flickable {
     id: page
+    Scroller { of: page }
     required property var router
     property string title: ""
     property bool showTitle: true
@@ -16,7 +16,6 @@ Flickable {
     contentHeight: column.y + column.height + Tokens.appStoreScrollBottom
     boundsBehavior: Flickable.StopAtBounds
     clip: true
-    C.ScrollBar.vertical: StoreScrollBar {}
 
     Column {
         id: column

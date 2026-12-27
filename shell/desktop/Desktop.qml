@@ -73,6 +73,7 @@ Window {
         property point from
         // a drag on the wallpaper: the selection rectangle over the desktop's icons
         onPositionChanged: (m) => {
+            if (m.buttons & Qt.RightButton) ShellState.dragMenu(m.x, m.y, false)
             if (!(m.buttons & Qt.LeftButton) || !iconsLayer.active) return
             band.x = Math.min(from.x, m.x); band.y = Math.min(from.y, m.y)
             band.width = Math.abs(m.x - from.x); band.height = Math.abs(m.y - from.y)
@@ -81,6 +82,7 @@ Window {
         }
         property bool endedRename: false
         onReleased: (m) => {
+            if (m.button === Qt.RightButton) { ShellState.dragMenu(m.x, m.y, true); return }
             const dragged = band.visible
             band.visible = false
             // Click wallpaper to reveal desktop: windows move out of the way; another click brings them back. On release

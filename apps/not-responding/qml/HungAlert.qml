@@ -67,12 +67,12 @@ Window {
                         height: Tokens.portalDialogButtonHeight
                         radius: height / 2
                         color: modelData.quit ? (tap.pressed ? Tokens.portalDialogButtonPressed : Tokens.portalDialogButton)
-                                              : (tap.pressed ? Qt.darker(Tokens.accent, Tokens.settingsPressedDarken) : Tokens.accent)
+                                              : !Window.active ? Tokens.portalDialogButton : tap.pressed ? Qt.darker(Tokens.accent, Tokens.settingsPressedDarken) : Tokens.accent
                         Text {
                             anchors.centerIn: parent
                             text: parent.modelData.label
                             font: Tokens.bodyFont
-                            color: parent.modelData.quit ? Tokens.labelPrimary : "white"
+                            color: parent.modelData.quit || !Window.active ? Tokens.labelPrimary : "white"
                         }
                         TapHandler { id: tap; onTapped: parent.modelData.quit ? dlg.hung.forceQuit() : dlg.hung.wait() }
                     }

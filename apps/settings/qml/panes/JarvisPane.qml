@@ -335,6 +335,7 @@ Column {
             height: Tokens.settingsJarvisPersonalityHeight + 2 * Tokens.settingsGroupPadding
             Flickable {
                 id: promptView
+                Scroller { of: promptView }
                 anchors { fill: parent; margins: Tokens.settingsGroupPadding }
                 contentHeight: prompt.contentHeight
                 clip: true

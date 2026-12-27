@@ -210,6 +210,8 @@ Column {
             text: edit.nameProblem; font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary
         }
         Flickable {
+            id: scrolled
+            Scroller { of: scrolled }
             visible: edit.own
             width: parent.width
             height: Math.min(contentHeight, Tokens.settingsUserPictures)

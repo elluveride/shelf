@@ -87,7 +87,7 @@ Sheet {
                     required property var modelData
                     readonly property bool on: seg.current === modelData[0]
                     width: t.implicitWidth + 20; height: seg.height - 4; radius: height / 2
-                    color: on ? Tokens.accent : "transparent"
+                    color: on ? (Window.active ? Tokens.accent : Tokens.controlAccentInactive) : "transparent"
                     Text { id: t; anchors.centerIn: parent; text: parent.modelData[1]; font: Tokens.subheadlineStyleFont; color: parent.on ? "white" : Tokens.labelPrimary }
                     TapHandler { onTapped: seg.picked(parent.modelData[0]) }
                 }
@@ -157,8 +157,8 @@ Sheet {
             }
             Rectangle {
                 width: Tokens.finderSheetButtonWidth; height: Tokens.finderAlertButtonHeight; radius: height / 2
-                color: Tokens.accent; opacity: rs.ready ? 1 : 0.5
-                Text { anchors.centerIn: parent; text: "Rename"; font: Tokens.bodyFont; color: "white" }
+                color: Window.active ? Tokens.accent : Tokens.settingsControl; opacity: rs.ready ? 1 : 0.5
+                Text { anchors.centerIn: parent; text: "Rename"; font: Tokens.bodyFont; color: Window.active ? "white" : Tokens.labelPrimary }
                 TapHandler { enabled: rs.ready; onTapped: rs.accept() }
             }
         }

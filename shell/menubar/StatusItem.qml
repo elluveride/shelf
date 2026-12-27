@@ -65,6 +65,8 @@ Item {
             else if (s.modelData.hasMenu) openHere()
             else { ShellState.CloseAll(); StatusItems.activate(s.modelData.key, p.x, p.y) }
         }
+        onPositionChanged: (m) => { if (pressed && s.open) { const p = s.mapToItem(null, m.x, m.y); ShellState.dragMenu(p.x, p.y, false) } }
+        onReleased: (m) => { if (s.open) { const p = s.mapToItem(null, m.x, m.y); ShellState.dragMenu(p.x, p.y, true) } }
         onWheel: (w) => StatusItems.scroll(s.modelData.key, w.angleDelta.y)
     }
 }

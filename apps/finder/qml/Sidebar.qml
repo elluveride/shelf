@@ -79,6 +79,7 @@ Rectangle {
 
     ListView {
         id: list
+        Scroller { of: list }
         y: sidebar.panel ? Tokens.filePanelSidebarTop : Tokens.finderSidebarFirstRow
         width: parent.width
         height: parent.height - y

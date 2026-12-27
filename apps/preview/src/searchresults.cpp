@@ -1,6 +1,7 @@
 #include "searchresults.h"
 #include "alert.h"
 #include "chrome.h"
+#include "overlayscroll.h"
 #include "theme.h"
 
 #include <QHBoxLayout>
@@ -126,6 +127,7 @@ ResultList::ResultList(QWidget *parent) : QListWidget(parent)
     setItemDelegate(new ResultDelegate(this));
     setFrameShape(QFrame::NoFrame);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    installScroll(this, [] { return theme().dark; });
     setVerticalScrollMode(ScrollPerPixel);
     setUniformItemSizes(true);
     setStyleSheet(u"QListWidget { background: transparent; border: none; }"_s);

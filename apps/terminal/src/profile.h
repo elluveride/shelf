@@ -62,7 +62,7 @@ public:
     static QString preferredShell();
 
     static constexpr int kMargin = 4;          // Konsole TerminalMargin: inset of the text grid
-    static constexpr int kScrollBarWidth = 10;
+    static constexpr int kScrollBarWidth = 15;
 
 Q_SIGNALS:
     void changed();

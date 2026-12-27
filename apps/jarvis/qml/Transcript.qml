@@ -9,6 +9,7 @@ Item {
 
     ListView {
         id: view
+        Scroller { of: view }
         objectName: "transcriptView"
         anchors.fill: parent
         anchors.topMargin: 0

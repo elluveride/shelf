@@ -8,7 +8,8 @@ Rectangle {
     property bool primary: false
     property bool destructive: false
     property bool capsule: false   // an alert's button
-    readonly property color fill: primary ? Tokens.accent : Tokens.settingsControl
+    readonly property bool lit: primary && Window.active   // the default button of a window behind others is an ordinary one
+    readonly property color fill: lit ? Tokens.accent : Tokens.settingsControl
     signal clicked()
     implicitWidth: label.implicitWidth + 2 * Tokens.settingsButtonPadding
     implicitHeight: capsule ? Tokens.portalDialogButtonHeight : Tokens.settingsButtonHeight
@@ -24,7 +25,7 @@ Rectangle {
         anchors.centerIn: parent
         text: b.text
         font: Tokens.bodyFont
-        color: b.primary ? Tokens.settingsLabelOnAccent : b.destructive ? Tokens.portalDialogError : Tokens.labelPrimary
+        color: b.lit ? Tokens.settingsLabelOnAccent : b.destructive ? Tokens.portalDialogError : Tokens.labelPrimary
     }
     TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; id: tap; enabled: b.enabled; onTapped: b.clicked() }
 }

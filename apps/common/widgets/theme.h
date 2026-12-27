@@ -29,8 +29,7 @@ const Theme &theme();
 void setDarkTheme(bool dark);
 // SF Pro Text (tokens fontFamilyText) at a point size; 1 pt = 1 logical px like the rest of Shelf.
 QFont uiFont(qreal pointSize, int weight);
-// Scroll bars and pop-up menus of the widget apps, in macOS's shape instead of the platform style's
-QString scrollBarCss();
+// Pop-up menus of the widget apps, in macOS's shape instead of the platform style's
 void styleMenu(QMenu *menu);
 QMenu *newMenu(QWidget *parent, const QString &title = {});
 // "Shift+S" -> Ctrl+Shift+S and Meta+Shift+S: keyd sends only the common Cmd chords as Ctrl, the others arrive as Meta

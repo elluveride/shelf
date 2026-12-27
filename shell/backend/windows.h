@@ -70,6 +70,10 @@ public:
     Q_INVOKABLE bool activateWindow(const QString &uuid);
     Q_INVOKABLE void minimizeActive();
     Q_INVOKABLE void closeActive();
+    // Opt+Cmd+W and Opt+Cmd+M, File > Close All and Window > Minimize All: every window of the front app, minimized ones
+    // included when closing. Each window is asked to close, so each still asks about its own unsaved work.
+    Q_INVOKABLE void closeAllOfActive();
+    Q_INVOKABLE void minimizeAllOfActive();
     // Force Quit (Opt+Cmd+Esc): SIGKILL every process owning one of the app's windows (never the shell itself)
     Q_INVOKABLE void forceQuitApp(const QString &appId);
     // Window menu > Zoom ("maximized") and View > Enter Full Screen ("fullscreen") for the front window
