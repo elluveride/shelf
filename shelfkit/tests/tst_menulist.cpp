@@ -195,6 +195,25 @@ private Q_SLOTS:
         QCOMPARE(l->property("at").toInt(), 23);
     }
 
+    // the pointer rests on the current item, which lies over the button: typing still selects another one
+    void keysWithAPointerOnTheMenu()
+    {
+        const auto o = make("Window { width: 400; height: 400; visible: true; property int got: -1; PopupButton { objectName: 'b'; x: 100; y: 200; options: " + options(6) + "; value: 2; onActivated: (v) => parent.Window.window.got = v } }");
+        auto *w = qobject_cast<QQuickWindow *>(o.get());
+        QVERIFY(w && QTest::qWaitForWindowExposed(w));
+        auto *b = w->findChild<QQuickItem *>(u"b"_s);
+        const QPoint at = b->mapToScene({b->width() / 2, b->height() / 2}).toPoint();
+        QTest::mouseMove(w, at - QPoint(3, 0));
+        QTest::mouseClick(w, Qt::LeftButton, {}, at);
+        QTRY_VERIFY(popup(w)->property("opened").toBool());
+        for (const char c : QByteArray("item 4")) { QTest::keyClick(w, c); QTest::qWait(40); }
+        QTest::mouseMove(w, at);   // said again, not moved
+        QTest::qWait(60);
+        QCOMPARE(list(w)->property("at").toInt(), 4);
+        QTest::keyClick(w, Qt::Key_Return);
+        QTRY_COMPARE(w->property("got").toInt(), 4);
+    }
+
     void pressDragRelease()
     {
         const auto o = make("Window { width: 400; height: 400; visible: true; property int got: -1; PopupButton { objectName: 'b'; x: 100; y: 100; options: " + options(6) + "; value: 0; onActivated: (v) => parent.Window.window.got = v } }");

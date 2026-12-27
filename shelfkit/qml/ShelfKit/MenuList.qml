@@ -59,7 +59,7 @@ Item {
     onOpenChanged: {
         if (!open) { blink.stop(); dragWay = 0; return }
         blink.ready(); typing.forget()
-        openedAt = Date.now(); dragged = false
+        openedAt = Date.now(); dragged = false; seen = Qt.point(NaN, NaN)
     }
 
     FontMetrics { id: metrics; font: Tokens.bodyFont }
@@ -95,8 +95,11 @@ Item {
         }
         return -1
     }
+    // Qt tells a still pointer's place again whenever something under it changes: only a move takes the selection from the keys
+    property point seen: Qt.point(NaN, NaN)
     function point(x, y) {
-        if (blink.running) return
+        if (blink.running || (Math.abs(x - seen.x) < 0.5 && Math.abs(y - seen.y) < 0.5)) return
+        seen = Qt.point(x, y)
         const i = rowAt(x, y)
         if (i === at || (i < 0 && keep) || (holdsBack && holdsBack(i, x, y))) return
         pointTo(i)
@@ -148,7 +151,7 @@ Item {
             gesturePolicy: TapHandler.ReleaseWithinBounds
             onTapped: (p) => list.choose(list.rowAt(p.position.x, view.y + p.position.y))
         }
-        WheelHandler { enabled: list.most > 0; onWheel: (w) => list.scrollTo(list.scrolled - w.angleDelta.y / 120 * list.rowHeight) }
+        WheelHandler { enabled: list.most > 0; onWheel: (w) => { list.seen = Qt.point(NaN, NaN); list.scrollTo(list.scrolled - w.angleDelta.y / 120 * list.rowHeight) } }
         Column {
             id: col
             y: -view.y - list.scrolled

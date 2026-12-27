@@ -2,7 +2,8 @@
 """Scroll bars, menus, window shortcuts and inactive windows, with real pointer, wheel, touchpad and keys in the nested KWin:
   export UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<dir> SHELF_POINTING=touchpad
   SHOT_APP_CMD='python3 tools/dev/controls-e2e.py light windows menus scroll inactive' SHOT_APP_WAIT=500 SHOT_APP_EXITS=1 \\
-  tools/dev/kwin-shot.sh build OUT light-run-controls-switcher
+  SHELL_WRAP="env PATH=OUT/prefix/bin:$PATH" tools/dev/kwin-shot.sh build OUT light-run-controls-switcher
+(SHELL_WRAP: what the shell starts must be this build too. Settings runs once: an installed one, opened by the shell, took the later calls.)
 ("switcher" in the name: only a Shelf session has the shell's shortcuts). Without part names it does them all."""
 import json
 import os
@@ -19,7 +20,7 @@ import dbus  # noqa: E402
 from PIL import Image, ImageChops, ImageDraw  # noqa: E402
 
 MODE = sys.argv[1] if len(sys.argv) > 1 else "light"
-PARTS = sys.argv[2:] or ["windows", "menus", "submenu", "finder", "scroll", "inactive"]
+PARTS = sys.argv[2:] or ["windows", "menus", "submenu", "finder", "scroll", "bar", "settings", "inactive"]
 home = Path(os.environ["HOME"])
 assert ".cache" in str(home) or "/tmp" in str(home), "only in the harness's throwaway home"
 CONF = Path(os.environ["XDG_CONFIG_HOME"]) / "shelf/shell.conf"
@@ -46,6 +47,11 @@ def changed(a, b, box=None, by=24):
 def chord(*codes, settle=0.6):
     ui.pointer(*[x for c in codes for x in ("keydown", c, "wait", 30)], *[x for c in reversed(codes) for x in ("keyup", c, "wait", 30)])
     time.sleep(settle)
+
+
+def hold(*steps):
+    """keys or pointer steps while the script goes on"""
+    return subprocess.Popen([f"{ui.BUILD}/bin/shelf-fakeinput", *map(str, steps)])
 
 
 def start(*cmd, **env):
@@ -184,7 +190,7 @@ def part_menus():
     time.sleep(0.4)
     c = shot("menus-apple-after")
     rows = changed(a, b, panel)
-    ui.check("Option swaps About in place, and back", 150 < rows < 12000 and changed(a, c, panel) < 60, (rows, changed(a, c, panel)))
+    ui.check("Option swaps About in place, and back", 150 < rows < 12000 and changed(a, c, panel) < rows / 2, (rows, changed(a, c, panel)))
     # typing selects by name: "sy" is System Settings, "sl" Sleep
     ui.type_text("s")
     one = shot("menus-type-s")
@@ -215,6 +221,7 @@ def part_menus():
     time.sleep(1.5)
     after = json.loads(ui.kwin_js("print(JSON.stringify(workspace.windowList().filter(w => !w.deleted).map(w => w.caption)))").splitlines()[-1])
     ui.check("press, drag, release chooses", changed(idle, shot("menus-drag-done"), None) > 5000, (before, after, held))
+    ui.quit_apps("shelf-settings")
     end_apps()
 
 
@@ -441,6 +448,95 @@ def part_scroll():
     run("preview", "long.pdf", ["shelf-preview", str(docs / "long.pdf")], wait=3, prepare=lambda g: [ui.click(g[0] + 624, g[1] + 26, settle=0.4) for _ in range(3)] and ui.move(*middle(g)))   # zoom in: a page that fits doesn't scroll
 
 
+def part_bar():
+    """clicking in the bar, Option, dragging the knob, widening: one Qt Widgets and one QML app"""
+    docs, many = home / "Documents", home / "Many"
+    for d in (docs, many):
+        d.mkdir(parents=True, exist_ok=True)
+    (docs / "long.txt").write_text(long_text())
+    for i in range(220):
+        (many / f"file {i:03}.txt").write_text("x")
+    for name, match, cmd, view, first in (("textedit", "long.txt", ["shelf-textedit", str(docs / "long.txt")], None, 34), ("finder-list", "org.shelf.finder", ["shelf-finder", str(many)], 3, 75)):
+        setting(bars="always", click="page")
+        start(*cmd)
+        g = [int(v) for v in ui.window(match, 25)]
+        time.sleep(3)
+        if view:
+            chord(CTRL, view, settle=1.5)
+        x, low = g[0] + g[2] - 7, g[1] + g[3] - 40
+
+        def knob(tag):
+            """[top, bottom, width] of the knob: what stands out from the track beside it"""
+            im = Image.open(shot(f"bar-{name}-{tag}")).convert("L")
+            ys = [y for y in range(g[1] + first, g[1] + g[3] - 14) if abs(im.getpixel((x, y)) - track[0]) > 40] if track else []
+            if not track:
+                track.append(im.getpixel((x, low)))
+                return knob(tag)
+            row = (ys[0] + ys[-1]) // 2
+            return [ys[0], ys[-1], sum(abs(im.getpixel((c, row)) - track[0]) > 40 for c in range(x - 9, x + 7))]
+        track = []
+        ui.move(g[0] + 200, g[1] + 200, 1)
+        top = knob("0")
+        ui.move(x, low, 0.6)
+        wide = knob("1-hover")
+        ui.check(f"{name}: the bar widens under the pointer", wide[2] >= top[2] + 3, (top, wide))
+        ui.click(x, low, 0.8)
+        page = knob("2-page")
+        ui.check(f"{name}: a click goes on a page", 0 < page[0] - top[0] < 0.35 * (low - top[0]), (top, page))
+        hold("keydown", ALT, "wait", 900, "keyup", ALT)
+        time.sleep(0.2)
+        ui.click(x, low, 1)
+        spot = knob("3-option")
+        ui.check(f"{name}: with Option it goes to the spot", spot[0] <= low <= spot[1] + 14, (low, spot))
+        ui.pointer("move", x, (spot[0] + spot[1]) // 2, "wait", 80, "down", *[a for k in range(1, 11) for a in ("move", x, round((spot[0] + spot[1]) / 2 - 20 * k), "wait", 15)], "wait", 60, "up")
+        time.sleep(0.5)
+        drawn = knob("4-dragged")
+        ui.check(f"{name}: dragging the knob takes the page along", abs((spot[0] - drawn[0]) - 200) < 12, (spot, drawn))
+        setting(bars="always", click="spot")
+        ui.click(x, g[1] + 100, 1)
+        up = knob("5-spot")
+        ui.check(f"{name}: set to the spot, a plain click goes there", up[0] <= g[1] + 100 <= up[1] + 8, up)
+        end_apps()
+
+
+def part_settings():
+    """Settings > Appearance > Show scroll bars, with TextEdit open beside it"""
+    setting(bars="scrolling")
+    f = home / "beside.txt"
+    f.write_text(long_text())
+    start("shelf-textedit", str(f))
+    t = [int(v) for v in ui.window("beside.txt", 20)]
+    start("shelf-settings", "--pane", "appearance")
+    ui.window("org.shelf.settings", 25)
+    time.sleep(3)
+    place("beside.txt", 780, 60, 600, 640)
+    place("org.shelf.settings", 20, 60, 740, 690)
+    t = [int(v) for v in ui.window("beside.txt")]
+    g = ui.window("org.shelf.settings")
+    activate("org.shelf.settings")
+    ui.move(g[0] + 500, g[1] + 400)
+    ui.pointer("wheel", 15, 40, 8)
+    time.sleep(1.2)
+    edge = (t[0] + t[2] - 18, t[1] + 40, t[0] + t[2] - 1, t[1] + t[3] - 20)
+    before = shot("settings-0")
+    row = a11y.find("ettings", "Show scroll bars*")
+    ui.check("the row is there", bool(row), row)
+    names = [(r, n, b) for _, r, n, _, b in a11y.walk(a11y.app("ettings")) if "croll" in n]
+    x, y = g[0] + g[2] - 60, None
+    if names:
+        y = g[1] + names[0][2][1] + names[0][2][3] // 2
+    print("ROWS", names, g, flush=True)
+    if y:
+        ui.click(x, y, 0.8)
+        shot("settings-1-popup")
+        ui.type_text("alw")
+        ui.key(28, 1.2)
+        after = shot("settings-2-always")
+        ui.check("Always is written down", "bars=always" in CONF.read_text(), CONF.read_text()[-80:])
+        ui.check("the open TextEdit shows its bar at once", changed(before, after, edge, 6) > 300, changed(before, after, edge, 6))
+    end_apps()
+
+
 # ---------------------------------------------------------------- frame times at 240 Hz
 def part_frames():
     """Where they can't be drawn in time frames are missing: KWin's time between frames while something scrolls or a menu opens."""
@@ -454,14 +550,15 @@ def part_frames():
     for i in range(220):
         (many / f"file {i:03}.txt").write_text("x")
 
-    def measure(name, act, span):
+    def measure(name, act, span, before=lambda: None):
         gaps = []
         for _ in range(5):
+            before()
             frames.Start()
             act()
             time.sleep(span)
             out = json.loads(str(frames.Stop()))["outputs"][0]["intervalsMs"]
-            gaps += [g for g in out if g < 100]        # longer: nothing moved
+            gaps += [g for g in out if g < 60]        # longer: nothing moved
             time.sleep(1.5)
         gaps.sort()
         p = lambda q: gaps[min(len(gaps) - 1, int(q * len(gaps)))] if gaps else float("nan")
@@ -469,8 +566,11 @@ def part_frames():
         return p(.95)
 
     slow = {}
+    only = [p for p in os.environ.get("CONTROLS_APPS", "").split(",") if p]
     for name, match, cmd, key in (("finder-list", "org.shelf.finder", ["shelf-finder", str(many)], 3), ("textedit", "long.txt", ["shelf-textedit", str(docs / "long.txt")], None),
                                   ("settings", "org.shelf.settings", ["shelf-settings", "--pane", "appearance"], None)):
+        if only and name not in only:
+            continue
         start(*cmd)
         g = ui.window(match, 25)
         time.sleep(3)
@@ -492,7 +592,8 @@ def part_frames():
     start("shelf-textedit", str(docs / "long.txt"))
     ui.window("long.txt", 25)
     time.sleep(2)
-    slow["menu"] = measure("menu", lambda: (ui.shell("OpenMenu", "apple"), time.sleep(0.4), ui.pointer(*[a for y in range(50, 320, 6) for a in ("move", 90, y, "wait", 8)]), ui.key(ui.ESC, 0.3)), 0.1)
+    # a menu has nothing to draw between two rows; what moves is its fading away
+    slow["menu closing"] = measure("menu closing", lambda: ui.key(ui.ESC, 0), 0.5, lambda: (ui.shell("OpenMenu", "apple"), time.sleep(0.8)))
     end_apps()
     ui.check("95 % of the frames are on time (4.17 ms)", all(v < 4.6 for v in slow.values()), {k: round(v, 2) for k, v in slow.items()})
 

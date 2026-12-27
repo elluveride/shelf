@@ -84,7 +84,13 @@ Item {
         }
         return -1
     }
-    function point(i, x, y) { byPointer = true; hovered(i, rowY(i), x, y); byPointer = false }
+    // Qt tells a still pointer's place again whenever something under it changes: only a move takes the selection from the keys
+    property point seen: Qt.point(NaN, NaN)
+    function point(i, x, y) {
+        if (Math.abs(x - seen.x) < 0.5 && Math.abs(y - seen.y) < 0.5) return
+        seen = Qt.point(x, y)
+        byPointer = true; hovered(i, rowY(i), x, y); byPointer = false
+    }
     onWidthChanged: geometryChanged()
     onHeightChanged: geometryChanged()
     onXChanged: geometryChanged()
@@ -123,7 +129,7 @@ Item {
         glow: 0
         color: Tokens.menuRim
     }
-    MouseArea { anchors.fill: parent; onWheel: (w) => { if (panel.most > 0) panel.scrollTo(panel.scrolled - w.angleDelta.y / 120 * Tokens.menuItemHeight) } }  // clicks inside don't close
+    MouseArea { anchors.fill: parent; onWheel: (w) => { if (panel.most > 0) { panel.seen = Qt.point(NaN, NaN); panel.scrollTo(panel.scrolled - w.angleDelta.y / 120 * Tokens.menuItemHeight) } } }  // clicks inside don't close
 
     property int dragWay: 0   // the arrow a held button is over: the pointer belongs to the bar then, not to this menu
     function dragOver(x, y) { dragWay = x < 0 || x > width ? 0 : above && y < view.y ? -1 : more && y >= view.y + view.height ? 1 : 0 }
