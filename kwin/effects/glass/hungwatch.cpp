@@ -69,7 +69,8 @@ HungWatch::HungWatch(QObject *parent)
         for (Window *w : workspace()->windows())
             ping(w);
     });
-    input()->installInputEventSpy(this);
+    if (qEnvironmentVariable("SHELF_HUNGWATCH") != u"0")   // tools/dev/hungwatch-cost.py measures KWin without it
+        input()->installInputEventSpy(this);
 }
 
 HungWatch::~HungWatch() { removeCursor(); }

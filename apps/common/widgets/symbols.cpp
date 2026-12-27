@@ -11,7 +11,7 @@ using namespace Qt::StringLiterals;
 
 namespace shelfui {
 
-static QByteArray symbolSvg(const QString &name)
+QByteArray symbolSvg(const QString &name)
 {
     const QByteArray env = qgetenv("SHELF_ASSETS");
     const QString pack = env.isEmpty()

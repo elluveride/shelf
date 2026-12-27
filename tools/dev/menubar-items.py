@@ -4,7 +4,7 @@
   export UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<shots>
   SHOT_W=1280 SHOT_H=800 MENUBAR_EXTRAS=25 SHOT_APP_CMD='python3 tools/dev/menubar-items.py dark' SHOT_APP_WAIT=120 SHOT_APP_EXITS=1 \\
       tools/dev/kwin-shot.sh build OUT dark-run-items -- --demo
-(MENUBAR_EXTRAS=0 light-run-items ...; the wallpaper decides whether the bar's ink is black or white)"""
+(MENUBAR_EXTRAS=0 light-run-items ...). MENUBAR_WALLPAPER=light puts a pale picture behind it, and the ink has to turn dark."""
 import os
 import subprocess
 import sys
@@ -15,7 +15,7 @@ import uidrive as ui  # noqa: E402
 from PIL import Image  # noqa: E402
 
 W, N, MODE = int(os.environ.get("SHOT_W", "1440")), int(os.environ.get("MENUBAR_EXTRAS", "0")), sys.argv[1] if len(sys.argv) > 1 else "dark"
-NAME = f"bar-{MODE}-{W}-{N}"
+NAME = f"bar-{'pale-' if os.environ.get('MENUBAR_WALLPAPER') else ''}{MODE}-{W}-{N}"
 CONF = os.environ["XDG_CONFIG_HOME"] + "/shelf/shell.conf"
 
 
@@ -66,7 +66,23 @@ def chevron(on):
     time.sleep(1.2)
 
 
+def ink(name):
+    """mean of the bar and of its text at the right end"""
+    px = Image.open(f"{ui.OUT}/{name}.png").convert("L").crop((W - 120, 5, W - 20, 23))
+    v = sorted(px.getdata())
+    ground = v[len(v) // 2]
+    text = v[len(v) // 40] if ground > 128 else v[-len(v) // 40]
+    return ground, text
+
+
 ui.hold_pointer()
+if os.environ.get("MENUBAR_WALLPAPER") == "light":
+    pale = os.environ["XDG_DATA_HOME"] + "/shelf/apple-assets/wallpapers/pale/pale.png"
+    os.makedirs(os.path.dirname(pale), exist_ok=True)
+    Image.linear_gradient("L").resize((W, 900)).point(lambda v: 235 - v // 6).convert("RGB").save(pale)
+    with open(CONF, "w") as f:
+        f.write(f"[Desktop]\nwallpaper=pale\n")
+    time.sleep(3)
 ui.move(W // 2, 400)
 _, bare = settled(NAME + "-before")
 extras = None
@@ -77,6 +93,8 @@ if N:
 menus, items = settled(NAME)
 shown = len(items) - len(bare)
 print(f"{W} wide: menus end at {menus}, items start at {items[0][0]}, {shown} of {N} extras shown", flush=True)
+ground, text = ink(NAME)
+ui.check("the ink stands out from the wallpaper", abs(ground - text) > 110 and (ground > 180) == (os.environ.get("MENUBAR_WALLPAPER") == "light"), (ground, text))
 ui.check("no more items than there are", 0 <= shown <= N, shown)
 ui.check("Shelf's own items stay where they were", items[-1] == bare[-1] and all(abs(a[0] - b[0]) <= 1 for a, b in zip(items[-len(bare):], bare)))
 ui.check("menus and items keep apart", items[0][0] - menus >= 12, items[0][0] - menus)
@@ -107,7 +125,8 @@ else:
     ui.check("the chevron stays away while there is room", len(with_chevron) == len(items), len(with_chevron))
 chevron("false")
 _, again = sides(NAME + "-again")
-ui.check("and off again", again == items)
+# a minute later the clock may be a few pixels wider or narrower
+ui.check("and off again", len(again) == len(items) and all(abs(a - b) < 6 for x, y in zip(again, items) for a, b in zip(x, y)), len(again))
 if extras:
     extras.kill()
 ui.finish()

@@ -1,13 +1,17 @@
 #include "chrome.h"
+#include "documenttitle.h"
 #include "symbols.h"
 #include "theme.h"
 
+#include <QGuiApplication>
 #include <QLineF>
 #include <QMouseEvent>
 #include <QtMath>
 #include <QPainter>
 #include <QPainterPath>
 #include <QHBoxLayout>
+#include <QStyleHints>
+#include <QVariantAnimation>
 #include <QWindow>
 
 #include <algorithm>
@@ -274,7 +278,43 @@ void Capsule::paintEvent(QPaintEvent *)
 }
 
 // ---------------------------------------------------------------- title
-TitleBlock::TitleBlock(QWidget *parent) : QWidget(parent) { setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred); }
+TitleBlock::TitleBlock(QWidget *parent) : QWidget(parent), m_anim(new QVariantAnimation(this))
+{
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    setMouseTracking(true);
+    m_anim->setEasingCurve(QEasingCurve::OutCubic);
+    connect(m_anim, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) { m_proxy = v.toReal(); update(); });
+    m_click.setSingleShot(true);
+    connect(&m_click, &QTimer::timeout, this, [this] { Q_EMIT titleClicked(false); });
+}
+
+void TitleBlock::setFile(const QString &path)
+{
+    if (path == m_file) return;
+    m_file = path;
+    m_icon = path.isEmpty() ? QIcon() : documentIcon(path);
+    if (path.isEmpty()) hoverTitle(false);
+    update();
+}
+
+QRectF TitleBlock::titleArea() const
+{
+    if (m_file.isEmpty()) return {};
+    const QFontMetricsF ft(uiFont(t::preview_titleSize, QFont::Bold)), fs(uiFont(t::preview_subtitleSize, QFont::Normal));
+    const qreal shift = m_proxy * (t::documentTitle_iconSize + t::documentTitle_iconGap);
+    return {0, (height() - ft.height() - (m_subtitle.isEmpty() ? 0 : fs.height())) / 2, std::min(qreal(width()), shift + ft.horizontalAdvance(m_title)), ft.height()};
+}
+
+void TitleBlock::hoverTitle(bool on)
+{
+    if (on == m_hover) return;
+    m_hover = on;
+    m_anim->stop();
+    m_anim->setStartValue(m_proxy);
+    m_anim->setEndValue(on ? 1.0 : 0.0);
+    m_anim->setDuration(on ? t::trafficHoverInMs : t::trafficHoverOutMs);
+    m_anim->start();
+}
 
 void TitleBlock::setText(const QString &title, const QString &subtitle)
 {
@@ -295,8 +335,15 @@ void TitleBlock::paintEvent(QPaintEvent *)
     qreal y = (height() - block) / 2;
     p.setFont(title);
     p.setPen(isActiveWindow() ? th.label : th.secondaryLabel);
-    p.drawText(QRectF(0, y, width(), ft.height()), Qt::AlignLeft | Qt::AlignVCenter,
-               ft.elidedText(m_title, Qt::ElideMiddle, width()));
+    const qreal shift = m_proxy * (t::documentTitle_iconSize + t::documentTitle_iconGap);
+    if (m_proxy > 0) {
+        const qreal px = t::documentTitle_iconSize;
+        p.setOpacity(m_proxy);
+        m_icon.paint(&p, QRectF(0, y + (ft.height() - px) / 2, px, px).toRect());
+        p.setOpacity(1);
+    }
+    p.drawText(QRectF(shift, y, width() - shift, ft.height()), Qt::AlignLeft | Qt::AlignVCenter,
+               ft.elidedText(m_title, Qt::ElideMiddle, width() - shift));
     if (m_subtitle.isEmpty()) return;
     y += ft.height();
     p.setFont(sub);
@@ -306,12 +353,37 @@ void TitleBlock::paintEvent(QPaintEvent *)
 
 void TitleBlock::mousePressEvent(QMouseEvent *e)
 {
-    if (e->button() == Qt::LeftButton && window()->windowHandle())
-        window()->windowHandle()->startSystemMove();
+    if (e->button() != Qt::LeftButton) return;
+    m_click.stop();
+    m_pressed = true;
+    m_pressedAt = e->position().toPoint();
+    m_onTitle = window()->isActiveWindow() && titleArea().contains(e->position());
 }
+
+void TitleBlock::mouseMoveEvent(QMouseEvent *e)
+{
+    if (!m_pressed) {
+        hoverTitle(titleArea().contains(e->position()));
+        return;
+    }
+    if ((e->position().toPoint() - m_pressedAt).manhattanLength() < QGuiApplication::styleHints()->startDragDistance()) return;
+    m_pressed = false;
+    if (window()->windowHandle()) window()->windowHandle()->startSystemMove();
+}
+
+void TitleBlock::mouseReleaseEvent(QMouseEvent *e)
+{
+    if (e->button() != Qt::LeftButton || !std::exchange(m_pressed, false) || !m_onTitle) return;
+    if (e->modifiers() & (Qt::ControlModifier | Qt::MetaModifier)) Q_EMIT titleClicked(true);
+    else if (!e->modifiers()) m_click.start(QGuiApplication::styleHints()->mouseDoubleClickInterval());
+}
+
+void TitleBlock::leaveEvent(QEvent *) { hoverTitle(false); }
 
 void TitleBlock::mouseDoubleClickEvent(QMouseEvent *)
 {
+    m_click.stop();
+    m_pressed = false;
     QWidget *w = window();
     w->isMaximized() ? w->showNormal() : w->showMaximized();
 }

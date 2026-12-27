@@ -414,6 +414,27 @@ Document::Saved Document::saveAs(const QString &path, const SafeSave::Stamp &exp
     return s;
 }
 
+Document::Saved Document::moveTo(const QString &path)
+{
+    if (m_path.isEmpty()) return Saved::NeedsPath;
+    if (loading()) return Saved::Locked;
+    const QString file = QFileInfo(path).absoluteFilePath();
+    const bool known = SafeSave::stamp(m_path) == m_stamp;   // else another program's version is there, and that stays to be asked about
+    const SafeSave::Outcome o = SafeSave::move(m_path, file);
+    if (o.result == SafeSave::Result::Conflict) return Saved::Conflict;
+    if (!o) {
+        m_reason = o.reason;
+        return Saved::Failed;
+    }
+    m_path = file;
+    if (known) m_stamp = o.stamp;
+    if (!m_recovery.isEmpty()) writeRecovery();              // it names the file
+    watch();
+    m_disk.start();
+    Q_EMIT stateChanged();
+    return Saved::Ok;
+}
+
 bool Document::savesInPlace() const
 {
     return s_inPlace && !m_path.isEmpty() && !locked() && m_lost.isEmpty() && !m_blocked && m_text->characterCount() <= kLargeFile;

@@ -54,6 +54,9 @@ public:
     Saved save(bool force = false);
     // `expected`: what the user agreed to replace there
     Saved saveAs(const QString &path, const SafeSave::Stamp &expected);
+    // Another name or folder for its file (SafeSave::move: never onto another file). Unsaved changes stay unsaved changes.
+    // Conflict: the file has gone meanwhile
+    Saved moveTo(const QString &path);
     // Saves in place when that is safe without asking, else into the recovery folder. Called on a pause in typing, when
     // the window loses focus and before closing.
     void autosave();

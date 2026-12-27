@@ -12,9 +12,11 @@
 #include <QDBusPendingCall>
 #include <QMouseEvent>
 
+#include <QGuiApplication>
 #include <QHash>
 #include <QPainter>
 #include <QPainterPath>
+#include <QStyleHints>
 #include <QtMath>
 
 #include <algorithm>
@@ -79,7 +81,11 @@ bool Decoration::init()
     }
     m_lights->setSpacing(0);
 
+    m_titleClick.setSingleShot(true);
+    connect(&m_titleClick, &QTimer::timeout, this, [this] { titleClicked(false); });
+
     auto *w = window();
+    connect(w, &KDecoration3::DecoratedWindow::iconChanged, this, [this] { update(titleBar()); });
     connect(w, &KDecoration3::DecoratedWindow::activeChanged, this, [this] {
         updateShadow();
         update();
@@ -103,6 +109,98 @@ bool Decoration::init()
     updateShape();
     updateShadow();
     return true;
+}
+
+QFont Decoration::titleFont() const
+{
+    QFont font(QString::fromLatin1(t::fontFamilyText));
+    font.setPixelSize(int(t::titleTextSize));
+    font.setWeight(QFont::Weight(t::titleTextWeight));
+    font.setKerning(true);
+    return font;
+}
+
+QString Decoration::title(qreal *left, qreal *available) const
+{
+    // KWin writes "(Not Responding)" behind a hung app's title; macOS leaves the title and turns the cursor
+    QString caption = window()->caption();
+    const QString hung = u' ' + ki18ndc("kwin", "Application is not responding, appended to window title", "(Not Responding)").toString();
+    if (caption.endsWith(hung))
+        caption.chop(hung.size());
+    *left = t::titleTextX + m_proxy * (t::documentTitle_iconSize + t::documentTitle_iconGap);
+    *available = titleBar().width() - *left - t::trafficFirstCenterX;
+    return *available > 0 ? QFontMetricsF(titleFont()).elidedText(caption, Qt::ElideRight, *available) : QString();
+}
+
+// ---- document titles. An app can't see its frame, and the frame knows no file: the app gives its window the file's icon
+// (a picture without a name, unlike the app icon KWin looks up itself) and listens for the clicks.
+bool Decoration::isDocument() const { return window()->windowClass().contains(u"org.shelf.textedit") && !window()->icon().isNull() && window()->icon().name().isEmpty(); }
+
+QRectF Decoration::titleArea() const
+{
+    qreal left = 0, available = 0;
+    const QString text = title(&left, &available);
+    return available > 0 ? QRectF(t::titleTextX, 0, left - t::titleTextX + QFontMetricsF(titleFont()).horizontalAdvance(text), t::titleBandPlain) : QRectF();
+}
+
+void Decoration::hoverTitle(bool on)
+{
+    if (on == m_titleHovered)
+        return;
+    m_titleHovered = on;
+    if (!m_proxyAnim) {
+        m_proxyAnim = new QVariantAnimation(this);
+        m_proxyAnim->setEasingCurve(QEasingCurve::OutCubic);
+        connect(m_proxyAnim, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
+            m_proxy = v.toReal();
+            update(titleBar());
+        });
+    }
+    m_proxyAnim->stop();
+    m_proxyAnim->setStartValue(m_proxy);
+    m_proxyAnim->setEndValue(on ? 1.0 : 0.0);
+    m_proxyAnim->setDuration(on ? t::trafficHoverInMs : t::trafficHoverOutMs);
+    m_proxyAnim->start();
+}
+
+void Decoration::hoverMoveEvent(QHoverEvent *event)
+{
+    KDecoration3::Decoration::hoverMoveEvent(event);
+    hoverTitle(isDocument() && titleArea().contains(event->position()));
+}
+
+void Decoration::hoverLeaveEvent(QHoverEvent *event)
+{
+    KDecoration3::Decoration::hoverLeaveEvent(event);
+    hoverTitle(false);
+}
+
+void Decoration::mousePressEvent(QMouseEvent *event)
+{
+    KDecoration3::Decoration::mousePressEvent(event);
+    m_titleClick.stop();
+    // a click on a window behind only brings it to the front
+    m_titlePressed = !event->isAccepted() && event->button() == Qt::LeftButton && window()->isActive() && isDocument() && titleArea().contains(event->position());
+    m_pressedAt = event->position();
+}
+
+void Decoration::mouseReleaseEvent(QMouseEvent *event)
+{
+    KDecoration3::Decoration::mouseReleaseEvent(event);
+    if (!std::exchange(m_titlePressed, false) || event->button() != Qt::LeftButton
+        || (event->position() - m_pressedAt).manhattanLength() >= QGuiApplication::styleHints()->startDragDistance())
+        return;
+    if (event->modifiers() & (Qt::MetaModifier | Qt::ControlModifier))
+        titleClicked(true);
+    else if (!event->modifiers())
+        m_titleClick.start(QGuiApplication::styleHints()->mouseDoubleClickInterval());
+}
+
+void Decoration::titleClicked(bool pathMenu)
+{
+    QDBusMessage m = QDBusMessage::createSignal(QStringLiteral("/ShelfDecoration"), QStringLiteral("org.shelf.Decoration"), QStringLiteral("TitleClicked"));
+    m << window()->windowClass() << window()->caption() << double(t::titleTextX) << pathMenu;
+    QDBusConnection::sessionBus().send(m);
 }
 
 void Decoration::setLightsHovered(bool hovered)
@@ -301,24 +399,20 @@ void Decoration::paint(QPainter *painter, const QRectF &repaintArea)
     painter->fillRect(QRectF(band.left(), band.bottom() - dw, band.width(), dw), qc(dark ? t::separator_dark : t::separator_light));
 
     // Title: SF Pro Text Semibold 13, left-aligned at titleTextX, cap height centred on the lights' line.
-    QFont font(QString::fromLatin1(t::fontFamilyText));
-    font.setPixelSize(int(t::titleTextSize));
-    font.setWeight(QFont::Weight(t::titleTextWeight));
-    font.setKerning(true);
-    painter->setFont(font);
+    painter->setFont(titleFont());
     painter->setPen(qc(active ? (dark ? t::titleText_active_dark : t::titleText_active_light)
                               : (dark ? t::titleText_inactive_dark : t::titleText_inactive_light)));
-    const QFontMetricsF fm(font);
-    const qreal available = band.width() - t::titleTextX - t::trafficFirstCenterX;
+    const QFontMetricsF fm(painter->font());
+    qreal left = 0, available = 0;
+    const QString text = title(&left, &available);
     if (available > 0) {
-        // KWin writes "(Not Responding)" behind a hung app's title; macOS leaves the title and turns the cursor
-        QString caption = window()->caption();
-        const QString hung = u' ' + ki18ndc("kwin", "Application is not responding, appended to window title", "(Not Responding)").toString();
-        if (caption.endsWith(hung))
-            caption.chop(hung.size());
-        const QString title = fm.elidedText(caption, Qt::ElideRight, available);
-        const qreal baseline = t::titleTextCenterY + fm.capHeight() / 2;
-        painter->drawText(QPointF(band.left() + t::titleTextX, baseline), title);
+        if (m_proxy > 0) {
+            const qreal px = t::documentTitle_iconSize;
+            painter->setOpacity(m_proxy);
+            window()->icon().paint(painter, QRectF(t::titleTextX, t::titleTextCenterY - px / 2, px, px).toRect());
+            painter->setOpacity(1);
+        }
+        painter->drawText(QPointF(left, t::titleTextCenterY + fm.capHeight() / 2), text);
     }
     painter->restore();
 

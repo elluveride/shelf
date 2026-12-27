@@ -103,6 +103,20 @@ Rectangle {
             clip: height < Tokens.finderSidebarRowPitch
             Behavior on height { enabled: !row.header; MotionAnimation { role: "control"; curve: "easeInOut" } }
             Behavior on opacity { MotionAnimation { role: "control"; curve: "easeInOut" } }
+            function press() {
+                if (modelData.mounted === false) {   // a plugged-in drive: mount it, then open it
+                    sidebar.mounting = modelData.udi
+                    Places.mount(modelData.udi)
+                    return
+                }
+                // tags list through Baloo's tags:/ worker, like Finder's tag smart folders
+                sidebar.browser.go(modelData.kind === "tag" ? "tags:/" + modelData.title : modelData.url)
+            }
+            Accessible.ignored: header   // SectionChevron has the header's name
+            Accessible.role: Accessible.Button
+            Accessible.name: modelData.title || ""
+            Accessible.selected: selected
+            Accessible.onPressAction: press()
             Loader {
                 active: row.header
                 anchors.fill: parent
@@ -122,6 +136,7 @@ Rectangle {
                 text: row.modelData.title || ""
                 font: Tokens.sidebarHeaderFont
                 color: Tokens.finderSidebarHeader
+                Accessible.ignored: true
             }
             Rectangle {
                 id: hl
@@ -157,6 +172,7 @@ Rectangle {
                 font: row.selected ? Tokens.emphasizedFont : Tokens.bodyFont
                 color: Tokens.labelPrimary
                 elide: Text.ElideRight
+                Accessible.ignored: true
             }
             SFSymbol {
                 id: eject
@@ -178,15 +194,7 @@ Rectangle {
             }
             TapHandler {
                 enabled: row.modelData.kind === "item" || row.modelData.kind === "tag"
-                // tags list through Baloo's tags:/ worker, like Finder's tag smart folders
-                onTapped: {
-                    if (row.modelData.mounted === false) {   // a plugged-in drive: mount it, then open it
-                        sidebar.mounting = row.modelData.udi
-                        Places.mount(row.modelData.udi)
-                        return
-                    }
-                    sidebar.browser.go(row.modelData.kind === "tag" ? "tags:/" + row.modelData.title : row.modelData.url)
-                }
+                onTapped: row.press()
             }
             DropArea {
                 id: dropArea

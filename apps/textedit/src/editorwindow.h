@@ -14,7 +14,7 @@ class FormatBar;
 class QActionGroup;
 class QMenu;
 
-namespace shelfui { class DocTabs; struct PrintSource; }
+namespace shelfui { class DocTabs; class DocumentPopover; struct PrintSource; }
 class QStackedWidget;
 
 // A window of documents, one per tab; most have one, and then there is no tab bar. The bars, the menus, document() and
@@ -42,6 +42,7 @@ public:
     using Then = std::function<void(bool saved)>;
     void save(Then then = {});
     void saveAs(Then then = {});
+    void titleClicked(int x, bool pathMenu);       // the frame is KWin's: shelf-decoration tells App, App us. File > Rename as well
 
 Q_SIGNALS:
     void newRequested();
@@ -88,6 +89,8 @@ private:
     void handle(Document::Saved result, Then then);
     void writeTo(const QString &path, Then then);
     void explainLock();
+    void moveFile(Document *doc, const QString &path, shelfui::DocumentPopover *from);
+    QString m_iconOf;                              // the file the window has the icon of
     void duplicate();
     void convert();
     void exportPdf();
@@ -108,7 +111,7 @@ private:
     FormatBar *m_format;
     FindBar *m_find;
     QMenu *m_recent = nullptr;
-    QAction *m_saveAction = nullptr, *m_revert = nullptr, *m_undo = nullptr, *m_redo = nullptr, *m_convert = nullptr, *m_wrap = nullptr, *m_picture = nullptr;
+    QAction *m_saveAction = nullptr, *m_revert = nullptr, *m_undo = nullptr, *m_redo = nullptr, *m_convert = nullptr, *m_wrap = nullptr, *m_picture = nullptr, *m_rename = nullptr;
     QMenu *m_fontMenu = nullptr, *m_textMenu = nullptr;
     QList<QAction *> m_plainOnly, m_tabActions;
     QAction *m_closeWindow = nullptr;

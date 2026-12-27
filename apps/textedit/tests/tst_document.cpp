@@ -789,6 +789,114 @@ private Q_SLOTS:
         QVERIFY(t.elapsed() < 2000);
         QVERIFY(Rtf::picture(QByteArray("not a picture"), 400).name().isEmpty());
     }
+
+    // ---- renaming and moving from the title
+    void moveKeepsTheFileAndTheEdits()
+    {
+        const QString p = file("one");
+        ::setxattr(QFile::encodeName(p).constData(), "user.xdg.tags", "Red", 3, 0);
+        Document d(Document::Kind::Plain);
+        QString error;
+        QVERIFY(d.open(p, &error));
+        const SafeSave::Stamp before = SafeSave::stamp(p);
+        type(d, u" two"_s);
+        const QString q = QFileInfo(p).path() + u"/other name.txt"_s;
+        QCOMPARE(d.moveTo(q), Saved::Ok);
+        QCOMPARE(d.path(), q);
+        QCOMPARE(names(q), QStringList{u"other name.txt"_s});
+        QCOMPARE(SafeSave::stamp(q), before);             // the same file, not a copy
+        QVERIFY(d.edited());                               // and nothing was saved by the way
+        QCOMPARE(get(q), QByteArray("one"));
+        QCOMPARE(d.save(), Saved::Ok);
+        QCOMPARE(get(q), QByteArray("one two"));
+        char tag[8] = {};
+        QCOMPARE(::getxattr(QFile::encodeName(q).constData(), "user.xdg.tags", tag, sizeof tag), 3);
+        QVERIFY(!QFileInfo::exists(p));
+        QDir().mkdir(QFileInfo(p).path() + u"/sub"_s);
+        const QString r = QFileInfo(p).path() + u"/sub/other name.txt"_s;
+        QCOMPARE(d.moveTo(r), Saved::Ok);
+        QCOMPARE(get(r), QByteArray("one two"));
+        QVERIFY(!QFileInfo::exists(q));
+        QCOMPARE(d.moveTo(r), Saved::Ok);                  // where it is already
+    }
+    void moveNeverReplaces()
+    {
+        const QString p = file("mine");
+        const QString dir = QFileInfo(p).path(), other = dir + u"/other.txt"_s;
+        put(other, "theirs");
+        QDir().mkdir(dir + u"/folder"_s);
+        QVERIFY(QFile::link(u"nowhere"_s, dir + u"/dangling"_s));
+        Document d(Document::Kind::Plain);
+        QString error;
+        QVERIFY(d.open(p, &error));
+        type(d, u"!"_s);
+        for (const QString &to : QStringList{other, dir + u"/folder"_s, dir + u"/dangling"_s, dir + u"/no such folder/x.txt"_s, dir + u'/' + QString(300, u'x')}) {
+            QCOMPARE(d.moveTo(to), Saved::Failed);
+            QVERIFY(!d.reason().isEmpty());
+            QCOMPARE(d.path(), p);
+            QVERIFY(d.edited());
+        }
+        QCOMPARE(get(other), QByteArray("theirs"));
+        QCOMPARE(get(p), QByteArray("mine"));
+        QCOMPARE(names(p).size(), 3);                      // QDir leaves the dangling link out
+        QVERIFY(QFileInfo(dir + u"/dangling"_s).isSymLink());
+        ::chmod(QFile::encodeName(dir).constData(), 0500);
+        const Saved locked = d.moveTo(dir + u"/new.txt"_s);
+        ::chmod(QFile::encodeName(dir).constData(), 0700);
+        QCOMPARE(locked, Saved::Failed);
+        QCOMPARE(get(p), QByteArray("mine"));
+    }
+    void moveOfAFileThatHasGoneOrChanged()
+    {
+        const QString p = file("one"), dir = QFileInfo(p).path();
+        Document d(Document::Kind::Plain);
+        QString error;
+        QVERIFY(d.open(p, &error));
+        type(d, u"!"_s);
+        QVERIFY(QFile::rename(p, dir + u"/elsewhere.txt"_s));
+        QCOMPARE(d.moveTo(dir + u"/new.txt"_s), Saved::Conflict);
+        QCOMPARE(names(p), QStringList{u"elsewhere.txt"_s});
+        QVERIFY(d.edited());
+        // another program's version came: it moves, isn't written over, and saving still asks
+        put(p, "theirs, longer");
+        QCOMPARE(d.moveTo(dir + u"/new.txt"_s), Saved::Ok);
+        QCOMPARE(d.save(), Saved::Conflict);
+        QCOMPARE(get(dir + u"/new.txt"_s), QByteArray("theirs, longer"));
+    }
+    void moveOfALink()
+    {
+        const QString p = file("one"), dir = QFileInfo(p).path();
+        QDir().mkdir(dir + u"/sub"_s);
+        QVERIFY(::symlink("note.txt", QFile::encodeName(dir + u"/link.txt"_s).constData()) == 0);
+        Document d(Document::Kind::Plain);
+        QString error;
+        QVERIFY(d.open(dir + u"/link.txt"_s, &error));
+        QCOMPARE(d.moveTo(dir + u"/sub/link.txt"_s), Saved::Failed);   // there it would lead nowhere
+        QCOMPARE(d.moveTo(dir + u"/renamed.txt"_s), Saved::Ok);
+        QVERIFY(QFileInfo(dir + u"/renamed.txt"_s).isSymLink());
+        type(d, u"!"_s);
+        QCOMPARE(d.save(), Saved::Ok);
+        QCOMPARE(get(p), QByteArray("one!"));
+    }
+    void moveIsKnownToRecovery()
+    {
+        Document::setAutosaveInPlace(false);
+        const QString p = file("one"), q = QFileInfo(p).path() + u"/new.txt"_s;
+        Document d(Document::Kind::Plain);
+        QString error;
+        QVERIFY(d.open(p, &error));
+        type(d, u"!"_s);
+        d.autosave();
+        QCOMPARE(d.moveTo(q), Saved::Ok);
+        Document::setAutosaveInPlace(true);
+        bool found = false;
+        for (const QString &id : Document::recoverable()) {
+            const std::unique_ptr<Document> r(Document::recover(id));
+            found |= r && r->path() == q && r->text()->toPlainText() == u"one!";
+        }
+        QVERIFY(found);
+        d.discardRecovery();
+    }
 };
 
 QTEST_MAIN(TestDocument)

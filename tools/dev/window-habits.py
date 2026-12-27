@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """What a Mac user's hands expect of windows (IDEA2.0 12.3 "Windows"): resizing from just outside the edge, a double-click on an edge,
-snapping, cascading, Close All and Minimize All. What Shelf doesn't do is printed as "missing" and doesn't fail.
+snapping, cascading, Close All and Minimize All.
   export UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<shots>
   SHOT_APP_CMD='python3 tools/dev/window-habits.py' SHOT_APP_WAIT=150 SHOT_APP_EXITS=1 tools/dev/kwin-shot.sh build OUT dark-run-habits"""
 import os
@@ -38,10 +38,6 @@ def minimized():
     return ui.kwin_js("print(workspace.windowList().filter(w => w.caption.startsWith('Win') && w.minimized).length)")
 
 
-def missing(name, has, detail=""):
-    print(f"{'has it ' if has else 'missing'} {name}: {detail}", flush=True)
-
-
 ui.hold_pointer()
 time.sleep(5)   # until the menu bar and the Dock have their room
 one = app("Win One")
@@ -65,17 +61,17 @@ ui.pointer("move", 500, 505, "wait", 60, "move", 500, 502, "wait", 120, "click",
 time.sleep(1)
 r = ui.window("Win One")
 ui.check("a double-click on the bottom edge takes it to the bottom of the screen", r[1] + r[3] > 780 and r[0] == 300 and r[2] == 400, r)
-missing("and only that edge moves", r[1] == 200, r)
+ui.check("and only that edge moves", r[1] == 200, r)
 ui.kwin_js("for (const w of workspace.windowList()) if (w.caption.includes('Win One')) w.setMaximize(false, false)")
 
 place("Win One", 300, 200, 400, 300)
 drag(702, 350, 80, 0, ALT)
 r = ui.window("Win One")
-missing("Option resizes from the centre", r == [220, 200, 560, 300], r)
+ui.check("Option resizes from the centre", r == [220, 200, 560, 300], r)
 place("Win One", 300, 200, 400, 300)
 drag(702, 502, 80, 0, SHIFT)
 r = ui.window("Win One")
-missing("Shift keeps the proportions", abs(r[2] / r[3] - 4 / 3) < 0.02 and r[2] != 400, r)
+ui.check("Shift keeps the proportions", abs(r[2] / r[3] - 4 / 3) < 0.02 and r[2] != 400, r)
 
 g = place("Win One", 300, 200, 400, 300)
 

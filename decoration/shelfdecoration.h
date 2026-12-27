@@ -10,6 +10,7 @@
 #include "tilemenubutton.h"
 
 #include <QColor>
+#include <QTimer>
 #include <QVariantAnimation>
 #include <QVariantList>
 
@@ -32,6 +33,8 @@ public:
 
     bool isDark() const;
     bool isEdited() const;   // unsaved changes: a dot in the close light
+    // One of Shelf's document apps with a file open: proxy icon while the pointer is over the title, and the app hears of clicks on it
+    bool isDocument() const;
     bool lightsHovered() const { return m_lightsHovered; }
     void setLightsHovered(bool hovered);
 
@@ -39,13 +42,29 @@ public:
     // padding = ceil(3 sigma + |offsetY|) on every side.
     static QImage renderShadow(float radius, float offsetY, float sigma, float alpha, QMarginsF *padding);
 
+protected:
+    void hoverMoveEvent(QHoverEvent *event) override;
+    void hoverLeaveEvent(QHoverEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+
 private:
+    QFont titleFont() const;
+    QString title(qreal *left, qreal *available) const;   // as it is drawn
+    QRectF titleArea() const;
+    void hoverTitle(bool on);
+    void titleClicked(bool pathMenu);
     void updateLayout();
     void updateShape();
     void updateShadow();
 
     KDecoration3::DecorationButtonGroup *m_lights = nullptr;
     bool m_lightsHovered = false;
+    bool m_titleHovered = false, m_titlePressed = false;
+    QPointF m_pressedAt;
+    qreal m_proxy = 0;                  // how far the proxy icon is out
+    QVariantAnimation *m_proxyAnim = nullptr;
+    QTimer m_titleClick;                // a second click would zoom the window
 };
 
 class Button : public KDecoration3::DecorationButton

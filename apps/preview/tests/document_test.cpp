@@ -21,6 +21,7 @@ private Q_SLOTS:
     void exportFlattensAnnotations();
     void annotationsFollowRotateAndCrop();
     void removeAnnotation();
+    void moveTo();
     void exportOnAFullDiskKeepsTheOldPicture();
 };
 
@@ -214,6 +215,25 @@ void DocumentTest::removeAnnotation() {
     QVERIFY(doc.removeAnnotation(0));
     QVERIFY(!doc.removeAnnotation(0));
     QVERIFY(doc.annotations(0).isEmpty());
+}
+
+void DocumentTest::moveTo() {
+    QTemporaryDir dir;
+    Document doc;
+    const QString p = whitePage(dir, 20, 20), q = dir.filePath(QStringLiteral("new.png")), taken = dir.filePath(QStringLiteral("taken.png"));
+    QVERIFY(QFile::copy(p, taken));
+    QVERIFY(doc.open(p));
+    doc.rotate(90);
+    QCOMPARE(doc.moveTo(taken), Document::Saved::Failed);
+    QVERIFY(!doc.reason().isEmpty());
+    QCOMPARE(doc.moveTo(q), Document::Saved::Ok);
+    QVERIFY(!QFileInfo::exists(p) && QFileInfo::exists(q));
+    QCOMPARE(doc.title(), QStringLiteral("new.png"));
+    QVERIFY(doc.edited());
+    QCOMPARE(doc.save(), Document::Saved::Ok);
+    QVERIFY(QFile::remove(q));
+    QCOMPARE(doc.moveTo(p), Document::Saved::Conflict);
+    QCOMPARE(doc.path(), q);
 }
 
 QTEST_MAIN(DocumentTest)

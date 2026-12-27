@@ -31,6 +31,7 @@
 #include "unlockanimation.h"
 #include "areawatch.h"
 #include "hungwatch.h"
+#include "resizekeys.h"
 
 #include "shelf_tokens.h"
 
@@ -885,6 +886,7 @@ GlassDBus::GlassDBus(ShelfGlassEffect *effect)
     , m_tileMenu(new TileMenu(this, this))
     , m_areas(new AreaWatch(this, this))
     , m_hung(new HungWatch(this))
+    , m_resize(new ResizeKeys(this))
 {
     connect(m_reveal, &DesktopReveal::revealedChanged, this, &GlassDBus::DesktopRevealedChanged);
     connect(m_hung, &HungWatch::windowsChanged, this, &GlassDBus::HungWindowsChanged);

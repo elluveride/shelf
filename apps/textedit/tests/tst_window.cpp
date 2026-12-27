@@ -3,6 +3,7 @@
 #include "app.h"
 #include "bars.h"
 #include "document.h"
+#include "documenttitle.h"
 #include "editor.h"
 #include "editorwindow.h"
 #include "printsheet.h"
@@ -12,7 +13,9 @@
 #include <QAction>
 #include <QClipboard>
 #include <QFileDialog>
+#include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMimeData>
 #include <QPainter>
 #include <QPointer>
@@ -601,6 +604,69 @@ private Q_SLOTS:
         error.clear();
         QVERIFY(!shelfui::PrintSheet::writePdf(src, shelfui::PrintSheet::defaultLayout(), u"/dev/full"_s, 0, 0, &error));
         QVERIFY(!error.isEmpty());
+    }
+    void namesFromTheTitle()
+    {
+        QString why;
+        QCOMPARE(shelfui::checkedName(u" new "_s, u"/a/old.txt"_s, false, &why), u"new.txt"_s);
+        QCOMPARE(shelfui::checkedName(u"new.md"_s, u"/a/old.txt"_s, false, &why), u"new.md"_s);
+        QCOMPARE(shelfui::checkedName(u"new.md"_s, u"/a/old.rtf"_s, true, &why), u"new.md.rtf"_s);
+        QCOMPARE(shelfui::checkedName(u"new.RTF"_s, u"/a/old.rtf"_s, true, &why), u"new.RTF"_s);
+        QCOMPARE(shelfui::checkedName(u"new"_s, u"/a/README"_s, false, &why), u"new"_s);
+        QVERIFY(why.isEmpty());
+        for (const QString &bad : {u""_s, u"  "_s, u"a/b"_s, u".."_s, u".hidden"_s, u"a\nb"_s, u"new.rtf"_s}) {
+            why.clear();
+            QVERIFY2(shelfui::checkedName(bad, u"/a/old.txt"_s, false, &why).isEmpty(), qPrintable(bad));
+            QVERIFY(!why.isEmpty());
+        }
+    }
+    void renamedFromTheTitle()
+    {
+        const QString p = file("one"), dir = QFileInfo(p).path();
+        { QFile f(dir + u"/taken.txt"_s); QVERIFY(f.open(QIODevice::WriteOnly)); f.write("theirs"); }
+        EditorWindow *w = open(p);
+        QVERIFY(w && !w->windowIcon().isNull());
+        type(w, u"x"_s);
+        w->titleClicked(80, false);
+        auto *pop = w->findChild<shelfui::DocumentPopover *>();
+        QVERIFY(pop);
+        auto *name = pop->findChild<QLineEdit *>(u"documentName"_s);
+        QCOMPARE(name->selectedText(), u"note"_s);
+        name->setText(u"taken"_s);
+        QTest::keyClick(name, Qt::Key_Return);
+        QVERIFY(pop->isVisible());                          // says so and stays
+        QVERIFY(!pop->findChild<QLabel *>(u"documentError"_s)->text().isEmpty());
+        QCOMPARE(get(dir + u"/taken.txt"_s), QByteArray("theirs"));
+        name->setText(u"new"_s);
+        QTest::keyClick(name, Qt::Key_Return);
+        QTRY_VERIFY(!w->findChild<shelfui::DocumentPopover *>());
+        QCOMPARE(w->document()->path(), dir + u"/new.txt"_s);
+        QVERIFY(w->windowTitle().startsWith(u"new.txt"_s));
+        w->document()->autosave();                          // what was typed goes to the new name
+        QCOMPARE(get(dir + u"/new.txt"_s), QByteArray("xone"));
+        QVERIFY(!QFileInfo::exists(p));
+        // Esc: nothing
+        w->titleClicked(80, false);
+        pop = w->findChild<shelfui::DocumentPopover *>();
+        pop->findChild<QLineEdit *>(u"documentName"_s)->setText(u"other"_s);
+        QTest::keyClick(pop->findChild<QLineEdit *>(u"documentName"_s), Qt::Key_Escape);
+        QTRY_VERIFY(!w->findChild<shelfui::DocumentPopover *>());
+        QCOMPARE(w->document()->path(), dir + u"/new.txt"_s);
+        // the folders it is in
+        w->titleClicked(80, true);
+        auto *menu = w->findChild<QMenu *>(u"documentPath"_s);
+        QVERIFY(menu);
+        QCOMPARE(menu->actions().first()->text(), u"new.txt"_s);
+        QCOMPARE(menu->actions().at(1)->text(), QFileInfo(dir).fileName());
+        QCOMPARE(menu->actions().last()->text(), u"Computer"_s);
+        menu->close();
+        // deleted meanwhile: the question that saving asks
+        QVERIFY(QFile::remove(dir + u"/new.txt"_s));
+        w->titleClicked(80, false);
+        QVERIFY(alert());
+        alert()->choose(u"cancel"_s);
+        QCOMPARE(w->document()->text()->toPlainText(), u"xone"_s);
+        QVERIFY(!QFileInfo::exists(dir + u"/new.txt"_s));
     }
 };
 

@@ -1,8 +1,8 @@
 #include "adjustsize.h"
+#include "panelstyle.h"
 
 #include <QCheckBox>
 #include <QComboBox>
-#include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -80,6 +80,7 @@ QSize SizeModel::pixelSize() const { return QSize(std::max(1, qRound(m_w)), std:
 AdjustSizeDialog::AdjustSizeDialog(const QSize &pixels, double ppi, QWidget *parent)
     : QDialog(parent), m_model(pixels, ppi) {
     setWindowTitle(tr("Adjust Size"));
+    shelfui::stylePanel(this);
     auto spin = [this](const QString &name) {
         auto *s = new QDoubleSpinBox(this);
         s->setObjectName(name);
@@ -91,13 +92,13 @@ AdjustSizeDialog::AdjustSizeDialog(const QSize &pixels, double ppi, QWidget *par
     m_height = spin(u"height"_s);
     m_resolution = spin(u"resolution"_s);
     m_resolution->setDecimals(0);
-    m_units = new QComboBox(this);
+    m_units = new shelfui::PanelCombo(this);
     m_units->setObjectName(u"units"_s);
     m_units->addItems({tr("pixels"), tr("percent"), tr("inches"), tr("cm")});
-    m_keep = new QCheckBox(tr("Scale proportionally"), this);
+    m_keep = new shelfui::PanelCheck(tr("Scale proportionally"), this);
     m_keep->setObjectName(u"keepProportions"_s);
     m_keep->setChecked(true);
-    m_resample = new QCheckBox(tr("Resample image"), this);
+    m_resample = new shelfui::PanelCheck(tr("Resample image"), this);
     m_resample->setObjectName(u"resample"_s);
     m_resample->setChecked(true);
     m_result = new QLabel(this);
@@ -112,12 +113,9 @@ AdjustSizeDialog::AdjustSizeDialog(const QSize &pixels, double ppi, QWidget *par
     form->addRow(QString(), m_keep);
     form->addRow(QString(), m_resample);
     form->addRow(tr("Resulting Size:"), m_result);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     auto *box = new QVBoxLayout(this);
     box->addLayout(form);
-    box->addWidget(buttons);
+    box->addWidget(shelfui::panelButtons(this, tr("OK"), tr("Cancel")));
 
     connect(m_width, &QDoubleSpinBox::valueChanged, this, [this](double v) { m_model.setWidth(v); sync(); });
     connect(m_height, &QDoubleSpinBox::valueChanged, this, [this](double v) { m_model.setHeight(v); sync(); });

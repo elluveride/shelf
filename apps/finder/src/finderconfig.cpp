@@ -255,7 +255,7 @@ void FinderConfig::load()
     m_preview = o.value(QStringLiteral("showPreview")).toBool(m_preview);
     m_sidebar = o.value(QStringLiteral("showSidebar")).toBool(m_sidebar);
     for (const QJsonValue &v : o.value(QStringLiteral("closedSections")).toArray())
-        if (v.isString())
+        if (!v.toString().isEmpty() && !m_closedSections.contains(v.toString()))
             m_closedSections.append(v.toString());
     for (const QJsonValue &v : o.value(QStringLiteral("smartFolders")).toArray())
         if (v.toString().startsWith(u"smart:/"))

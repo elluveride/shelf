@@ -425,7 +425,7 @@ QVariantMap Store::app(const QString &id) const
     m.insert(u"verified"_s, e->verified);
     if (auto it = m_installed.constFind(id); it != m_installed.constEnd()) {
         m.insert(u"installedVersion"_s, it->version);
-        m.insert(u"installedSize"_s, it->installedSize ? loc.formattedDataSize(qint64(it->installedSize)) : QString());
+        m.insert(u"installedSize"_s, it->installedSize ? loc.formattedDataSize(qint64(it->installedSize), 1, QLocale::DataSizeSIFormat).replace(u"kB"_s, u"KB"_s) : QString());
         m.insert(u"installation"_s, it->installation);
     }
     return m;

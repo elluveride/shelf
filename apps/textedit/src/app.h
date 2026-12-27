@@ -30,6 +30,9 @@ public Q_SLOTS:
 Q_SIGNALS:
     void recentChanged();
 
+private Q_SLOTS:
+    void titleClicked(const QString &windowClass, const QString &caption, double x, bool pathMenu);   // org.shelf.Decoration
+
 private:
     EditorWindow *show(Document *doc);
     void showSettings(QWidget *from);

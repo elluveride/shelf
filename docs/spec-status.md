@@ -11,7 +11,7 @@ Audit of every testable requirement in [IDEA2.0.md](IDEA2.0.md), in its order, o
 | **owner** | needs his hardware, account, decision or sudo |
 | **dropped** | given up by the spec itself, or put off by it until after 1.0 |
 
-145 rows done, 40 partial, 20 missing, 2 in progress, 24 owner, 6 dropped.
+147 rows done, 40 partial, 20 missing, 0 in progress, 24 owner, 6 dropped.
 
 † = run for this audit on 3ec5fcc: CTest (117 in the sandbox and finder-core), the tools tests (248), the token check, and the nested drivers so marked. Everything
 else in the evidence column was read (code, test, capture or older log), not run again. Numbers in brackets like [K3] point to "Contradictions".
@@ -360,12 +360,16 @@ lights. With a header bar of its own it has one cross on the right.
 | Smart quotes, dashes, capitals, spelling | done | typing-e2e.py †, [typing.md](typing.md) | |
 | **Controls**: no hover, pressed, default button, pop-up over its item, switches, focus ring, inactive windows, tooltips | done | tools/dev/controls-e2e.py: `RESULT ok` | "Keyboard navigation" off still lets Tab reach everything (KeyboardPane.qml) |
 | **Lists**: inset selection, grey without focus, type to select, folding sections | done | same; Finder's type to select is here already (TypeSelect.qml) | |
+| Lists and sidebars in Finder: select, type to select, rename, rubber band, grey selection behind, sections that close | done | tools/dev/finder-habits.py, light and dark; CTest finder-core | Cmd+Z while a Trash job still runs undoes the command before it |
+| The desktop: select, Cmd+click, type to select, rename, Cmd+Y | done | the same script | no Use Stacks |
 | **Scrolling**: overlay bars, setting, momentum, rubber band, click in the bar | done | same | |
 | **Menus**: mouse-down, drag through, safe triangle, blink, Option, typing, arrows | done | same; the blink is here already: shelfkit-menublink † | |
 | **Windows**: resize band and cursors, cascade, snapping, slow Genie | done | window-habits.py † | |
-| Opt and Shift resizing, double-click on an edge | in progress (gg-desk) | its resize-keys.py: `RESULT ok`; "missing" here in window-habits.py † | |
-| Proxy icon, Cmd-click on the title, rename from the title | in progress (gg-desk) | commit e0167e4 with tools/dev/document-title.py | its result wasn't checked here |
+| Double-click an edge: only that edge goes to the screen's | done | kwin/effects/glass/resizekeys.cpp; tools/dev/resize-keys.py: Wayland, X11 and windows with their own frame, smallest and largest size kept | stays below the menu bar and above the Dock |
+| Opt-resize from the centre, Shift-resize keeps the proportions | done | the same; the keys count during the drag too. A resize without them is KWin's alone: same sizes and as many steps with shelf-glass unloaded (RESIZE_BARE=1) | |
+| Proxy icon, Cmd+click on the title, rename and move from the title | done | apps/common/widgets/documenttitle.cpp, SafeSave::move (never replaces a file); tools/dev/document-title.py for TextEdit and Preview, CTest textedit-window | the icon can't be dragged; Finder's own title and third-party apps have none |
 | Dot for unsaved changes, Cmd+D for Don't Save | done | unsaved-dot.py † | |
+| Small panels and alerts in Shelf's look, Return and Esc, Return never erases | done | apps/common/widgets/panelstyle.cpp (Select Line, Adjust Size, the inspector); tools/dev/dialogs.py, light and dark | |
 | Alerts: icon, bold title, text, stacked buttons | done | ShellAlert.qml, alert.cpp, JobAlert.qml, captures of users-e2e.sh † | two short buttons share a row, as in Apple's Empty Trash [K14] |
 | Opt+Cmd+W, Opt+Cmd+M | done | window-habits.py † | |
 | **Hangs**: wait cursor, red "(Not Responding)" | done | hung-apps.py † | |

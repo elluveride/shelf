@@ -185,6 +185,16 @@ Item {
     property var dropCell: null
     function isHere(path) { return DesktopFiles.allHere(["file://" + encodeURIComponent(path).replace(/%2F/g, "/")]) }
 
+    // letters typed within a second select the first name that begins with them, as in Finder
+    property string typed: ""
+    Timer { id: typing; interval: 1000; onTriggered: icons.typed = "" }
+    function typeSelect(text) {
+        icons.typed += text.toLowerCase()
+        typing.restart()
+        const hits = icons.shown.filter((f) => f.name.toLowerCase().startsWith(icons.typed)).sort((a, b) => a.name.localeCompare(b.name))
+        if (hits.length) icons.select(hits[0].filePath, false)
+    }
+
     // ---- keyboard (the desktop surface has it after a click on the desktop)
     focus: true
     // Cmd+Delete is typed by keyd as Shift+Home, Backspace (delete to line start)
@@ -211,8 +221,10 @@ Item {
         else if (e.key === Qt.Key_Up) step(0, -1)
         else if (e.key === Qt.Key_Down) step(0, 1)
         else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) icons.beginRename()
+        else if (cmd && e.key === Qt.Key_Y) { if (icons.selectedCount) DesktopFiles.quickLook(icons.urls(), 0) }
         else if (e.key === Qt.Key_Space) { if (icons.selectedCount) DesktopFiles.quickLook(icons.urls(), 0) }
         else if (e.key === Qt.Key_Escape) icons.clear()
+        else if (!cmd && !(e.modifiers & Qt.AltModifier) && e.text > " ") icons.typeSelect(e.text)
         else e.accepted = false
     }
 

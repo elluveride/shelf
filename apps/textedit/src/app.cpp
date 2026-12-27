@@ -9,10 +9,12 @@
 #include <KWindowSystem>
 
 #include <QCheckBox>
+#include <QDBusConnection>
 #include <QDialog>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QVBoxLayout>
@@ -33,6 +35,17 @@ App::App(QObject *parent) : QObject(parent)
 {
     s_app = this;
     Document::setAutosaveInPlace(!settings().value(u"askToKeepChanges"_s, false).toBool());
+    QDBusConnection::sessionBus().connect(u"org.kde.KWin"_s, u"/ShelfDecoration"_s, u"org.shelf.Decoration"_s, u"TitleClicked"_s, this, SLOT(titleClicked(QString,QString,double,bool)));
+}
+
+void App::titleClicked(const QString &windowClass, const QString &caption, double x, bool pathMenu)
+{
+    if (!windowClass.contains(QGuiApplication::desktopFileName())) return;
+    for (EditorWindow *w : windows())
+        if (w->isActiveWindow() && caption.startsWith(w->windowTitle())) {   // KWin counts windows with the same title: "a.txt <2>"
+            w->titleClicked(int(x), pathMenu);
+            return;
+        }
 }
 
 QStringList App::recent() const
