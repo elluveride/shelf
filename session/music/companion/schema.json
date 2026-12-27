@@ -1,1 +1,10 @@
-[{ "namespace": "shelfMusic", "description": "No functions: everything happens in api.js when Zen starts." }]
+[{
+  "namespace": "shelfMusic",
+  "description": "Between background.js and api.js. What the page says is checked in api.js.",
+  "functions": [
+    { "name": "state", "type": "function", "description": "What page.js says about the player.", "parameters": [{ "name": "state", "type": "any" }] }
+  ],
+  "events": [
+    { "name": "onCommand", "type": "function", "description": "A command for page.js.", "parameters": [{ "name": "command", "type": "string" }] }
+  ]
+}]
