@@ -55,7 +55,7 @@ private Q_SLOTS:
             put(QStringLiteral("db/%1/files").arg(QLatin1String(p)), "%FILES%\nusr/bin/x\nusr/share/applications/\nusr/share/applications/" + name + ".desktop\n");
         }
         const QByteArray install = "[d] [PACMAN] Running 'pacman -S --needed --noconfirm kwin kparts konsole kio sddm fish kvantum baloo qt6-tools'\n";
-        const auto installed = [](std::initializer_list<const char *> names) {
+        const auto installed = [](std::initializer_list<const char *> names) -> QByteArray {
             QByteArray out = "[d] [ALPM] transaction started\n";
             for (const char *n : names)
                 out += QByteArray("[d] [ALPM] installed ") + n + " (1-1)\n";

@@ -593,13 +593,14 @@ def gtk_defs(colors: dict, mode: str, accent) -> dict[str, tuple]:
     }
 
 
-def gtk_traffic_lights(t: dict, colors: dict, mode: str, button: str, group: str) -> list[str]:
+def gtk_traffic_lights(t: dict, colors: dict, mode: str, button: str, group: str, between: int) -> list[str]:
     """Close, minimize and zoom of a GTK header bar as Shelf's traffic lights. `button`: selector of one, {} = its class; `group`:
-    what all three lie in ("" = it can't be asked: GTK 3 shows the glyph on the light under the pointer only). The glyphs are
+    what all three lie in ("" = it can't be asked: GTK 3 shows the glyph on the light under the pointer only); `between`: the px the toolkit puts between them. The glyphs are
     drawn by the stylesheet, so no icon theme and no file is needed, also in a sandbox."""
     m, glyph = t["metrics"]["trafficLight"], t["metrics"]["trafficLight"]["glyph"]
-    d, gap = m["diameter"], (m["spacing"] - m["diameter"]) / 2
+    d, gap = m["diameter"], m["spacing"] - m["diameter"] - between
     a, b, c = (round(100 * x) for x in m["gradientDark" if mode == "dark" else "gradientLight"])
+    icon = f"margin: -{(16 - d) / 2:g}px;" if not group else f"margin: 0; -gtk-icon-size: {d}px;"   # GTK 3's is 16 px whatever one says
     mid = d / 2
     x, z, leg = glyph["crossHalf"], glyph["zoomCorner"], glyph["zoomLeg"]
     path = {"close": f"<path d='M{mid - x} {mid - x}L{mid + x} {mid + x}M{mid + x} {mid - x}L{mid - x} {mid + x}' stroke='INK' stroke-width='{glyph['crossStroke']}' stroke-linecap='round'/>",
@@ -609,9 +610,9 @@ def gtk_traffic_lights(t: dict, colors: dict, mode: str, button: str, group: str
         f"{css_rgba(colors[f'trafficGlass.{part}.{p}'][mode])} {at}%" for p, at in (("top", a), ("mid", b), ("bottom", c))) + ")"
     every = ", ".join(button.format(k) for k in ("close", "minimize", "maximize"))
     each = lambda state, inner="": ", ".join(button.format(k) + state + inner for k in ("close", "minimize", "maximize"))
-    out = [f"{every} {{ min-width: {d}px; min-height: {d}px; padding: 0; margin: 0 {gap}px; border: none; border-radius: {d}px; box-shadow: none; outline: none; "
+    out = [f"{every} {{ min-width: {d}px; min-height: {d}px; padding: 0; margin: 0 {gap - gap // 2}px 0 {gap // 2}px; border: none; border-radius: {d}px; box-shadow: none; outline: none; "
            "background-color: transparent; background-position: center; background-repeat: no-repeat; }",
-           f"{each('', ' image')} {{ opacity: 0; min-width: 0; min-height: 0; padding: 0; margin: 0; background: none; box-shadow: none; -gtk-icon-transform: scale(0.5); }}"]
+           f"{each('', ' image')} {{ opacity: 0; min-width: 0; min-height: 0; padding: 0; background: none; box-shadow: none; {icon} }}"]
     for css, part in (("close", "close"), ("minimize", "minimize"), ("maximize", "zoom")):
         one = button.format(css)
         svg = f"<svg xmlns='http://www.w3.org/2000/svg' width='{d}' height='{d}'>{path[part].replace('INK', '#%02x%02x%02x' % tuple(int(v) for v in colors[f'trafficGlass.{part}.glyph'][mode][:3]))}</svg>"
@@ -662,7 +663,7 @@ def gen_gtk3(t: dict, colors: dict, mode: str) -> str:
         f"menu menuitem, .menu menuitem {{ border-radius: {r}px; }}",
         f"separator {{ background-color: {sep}; }}", "scrollbar, scrollbar trough { background-color: transparent; border-color: transparent; }",
         f"decoration {{ border-radius: {t['shape']['windowRadius']}px; }}",
-        *gtk_traffic_lights(t, colors, mode, "button.titlebutton.{}", "")]) + "\n"
+        *gtk_traffic_lights(t, colors, mode, "button.titlebutton.{}", "", 6)]) + "\n"
 
 
 def gen_gtk4(t: dict, colors: dict, mode: str) -> str:
@@ -675,7 +676,7 @@ def gen_gtk4(t: dict, colors: dict, mode: str) -> str:
     for part in ("window", "view", "headerbar", "sidebar", "secondary_sidebar", "dialog", "popover"):
         out += [f"@define-color {part}_bg_color {bg};", f"@define-color {part}_fg_color {fg};"]
     # plain GTK 4 and libadwaita both build them from windowcontrols; not every GTK 4 app shows a "minimize" (its own choice)
-    lights = gtk_traffic_lights(t, colors, mode, "windowcontrols > button.{}", "windowcontrols")
+    lights = gtk_traffic_lights(t, colors, mode, "windowcontrols > button.{}", "windowcontrols", 0) + ["windowcontrols { border-spacing: 0; }"]
     return "\n".join(out + [f"@define-color borders {css_rgba(d['sep'])};"] + lights) + "\n"
 
 

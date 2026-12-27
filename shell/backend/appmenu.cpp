@@ -187,10 +187,13 @@ DBusMenuLayoutItem *AppMenu::find(DBusMenuLayoutItem &from, int id)
 QString AppMenu::cleanLabel(QString label)
 {
     // dbusmenu uses "_" for mnemonics and "__" for a literal underscore; Qt apps sometimes leak "&".
+    // Qt's export makes "_&" of a "&&"; one with a space behind it is no mnemonic either.
     label.replace(QStringLiteral("__"), QStringLiteral("\x01"));
+    label.replace(QStringLiteral("_&"), QStringLiteral("&&"));
     label.remove(u'_');
     label.replace(u'\x01', u'_');
     label.replace(QStringLiteral("&&"), QStringLiteral("\x01"));
+    label.replace(QStringLiteral("& "), QStringLiteral("\x01 "));
     label.remove(u'&');
     label.replace(u'\x01', u'&');
     return label;

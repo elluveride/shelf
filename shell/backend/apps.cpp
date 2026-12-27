@@ -103,7 +103,7 @@ QSet<QString> AppsModel::cameWithShelf(const QString &log, const QString &db)
             if (line.startsWith('%'))
                 in = line == "%DEPENDS%" || line == "%OPTDEPENDS%";
             else if (in && !line.isEmpty())
-                needs.insert(QString::fromUtf8(line).section(QRegularExpression(QStringLiteral("[<>=:]")), 0, 0));
+                needs.insert(QString::fromUtf8(line.left(std::find_if(line.begin(), line.end(), [](char c) { return c == '<' || c == '>' || c == '=' || c == ':'; }) - line.begin())));
         }
     }
     QFile f(log);

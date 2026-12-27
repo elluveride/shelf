@@ -49,6 +49,19 @@ def end_apps():
     time.sleep(1)
 
 
+def until(ok, wait=12):
+    """what ok() returns once it is true (the machine may be busy), else its last answer"""
+    end = time.time() + wait
+    while not (got := ok()) and time.time() < end:
+        time.sleep(0.4)
+    return got
+
+
+def conf():
+    f = CONFIG / "shelf/shell.conf"
+    return f.read_text() if f.exists() else ""
+
+
 def seen(role=None):
     """names on the shell's screens, as a screen reader gets them"""
     return [(r, n) for _, r, n, *_ in a11y.walk(a11y.app("shelf-shell", 5)) if n and (role is None or r == role)]
@@ -77,7 +90,7 @@ def part_appsview():
     ui.shell("ToggleApps")
     time.sleep(2)
     grid = shot("apps-grid")
-    names = {n for _, n in seen("list item")}
+    names = until(lambda: {n for _, n in seen("list item")})
     ui.check("the Apps view shows Shelf's apps", {"Finder", "Calculator", "Terminal"} <= names, sorted(names)[:60])
     helpers = {"Konsole", "Kvantum Manager", "Qt Designer", "Qt Linguist", "CMake"} & names
     ui.check("and none of the programs that came along with Shelf", names and not helpers, helpers)
@@ -86,9 +99,10 @@ def part_appsview():
     box = (700, 190, 1200, 330)
     ui.check("the ••• opens a menu", differs(grid, menu, box) > 2000, differs(grid, menu, box))
     ui.type_text("l")
-    ui.key(ui.RETURN, 1.2)
+    ui.key(ui.RETURN, 0.3)
+    ui.check("List is written down", until(lambda: "view=list" in conf()))
+    time.sleep(1)
     shot("apps-list")
-    ui.check("List is written down", "view=list" in (CONFIG / "shelf/shell.conf").read_text())
     rows = [box for _, r, n, _, box in a11y.walk(a11y.app("shelf-shell", 5)) if r == "list item" and n in ("Calculator", "Finder")]
     ui.check("rows, one under the other", len(rows) >= 2 and rows[0][0] == rows[1][0] and rows[0][2] > 600, rows)
     ui.type_text("calc")
@@ -108,47 +122,56 @@ def part_appsview():
     ui.click(1440 // 2 + 260 - 46, 138 + 43, 1)
     ui.type_text("g")
     ui.key(ui.RETURN, 1)
-    ui.check("and back to the grid", "view=list" not in (CONFIG / "shelf/shell.conf").read_text())
-    ui.shell("CloseAll")
-    ui.shell("ToggleApps")
-    time.sleep(1)
+    ui.check("and back to the grid", until(lambda: "view=list" not in conf()))
+    ui.shell("CloseAll")      # the clicks that follow are for the desktop
+    ui.check("the Apps view is closed", until(lambda: not seen("list item")))
 
 
 def part_desktop():
-    (home / "Desktop").mkdir(exist_ok=True)
-    for n in ("b.txt", "a.txt", "c.txt"):
-        (home / "Desktop" / n).write_text(n)
+    desktop = home.parent / "desktop"          # what kwin-shot.sh gives the shell for ~/Desktop
+    for n in ("b.txt", "c.txt", "a.txt"):        # icons keep the order they came in until they are sorted
+        (desktop / n).write_text(n)
+        time.sleep(1.2)
     time.sleep(2)
     ui.click(500, 500, 1)
     start("shelf-finder", str(home))
     ui.window("org.shelf.finder", 20)
     time.sleep(1)
     ui.kwin_js("for (const w of workspace.windowList()) if (w.resourceClass.includes('org.shelf.finder')) w.minimized = true")
-    ui.click(300, 780, 1)
+    ui.click(300, 600, 1)
     choose(VIEW, "", "desktop-view")
     ui.shell("CloseAll")
-    choose(VIEW, "sort")
+    before = shot("desktop-unsorted")
+    ui.shell("OpenMenuAt", VIEW)
+    time.sleep(0.6)
+    ui.type_text("sort")
+    ui.key(ui.RETURN, 1.5)   # what is typed at once would still belong to "sort"
     ui.type_text("name")
+    time.sleep(0.3)
     shot("desktop-view-sort")
     ui.key(ui.RETURN, 1.2)
-    stacks = "".join(p.read_text(errors="replace") for p in (CONFIG / "shelf").iterdir() if p.is_file())
-    ui.check("View > Sort By > Name sorts the desktop", '"desktop"' in stacks and "name" in stacks or "desktop" in stacks, "")
+    icons = (1340, 40, 1440, 360)
+    moved = until(lambda: (n := differs(before, shot("desktop-sorted"), icons)) > 60 and n)
+    ui.shell("OpenMenuAt", VIEW)
+    time.sleep(0.6)
+    ui.type_text("sort")
+    ui.key(106, 0.6)        # Right: the submenu, with Name ticked now
+    shot("desktop-view-sorted")
+    ui.shell("CloseAll")
+    ui.check("View > Sort By > Name sorts the desktop", moved, moved)
     choose(6, "", "desktop-window")
     ui.shell("CloseAll")
     choose(6, "bring")
-    front = ui.active_window()
-    ui.check("Window > Bring All to Front", "org.shelf.finder" in front, front)
+    ui.check("Window > Bring All to Front", until(lambda: "org.shelf.finder" in ui.active_window()), ui.active_window())
     ui.kwin_js("for (const w of workspace.windowList()) if (w.resourceClass.includes('org.shelf.finder')) w.minimized = true")
-    ui.click(300, 780, 1)
+    ui.click(300, 600, 1)
     choose(7, "finder", "desktop-help")
-    time.sleep(1.5)
-    front = ui.active_window()
-    ui.check("Help > Finder Help", "Help" in front, front)
+    ui.check("Help > Finder Help", until(lambda: "Help" in ui.active_window()), ui.active_window())
     shot("desktop-help-window")
     end_apps()
     ui.quit_apps("shelf-finder")
     time.sleep(1)
-    ui.click(300, 780, 1)
+    ui.click(300, 600, 1)
     choose(7, "finder")
     ui.check("also when Finder isn't running", ui.window("Finder Help", 15), ui.active_window())
     ui.check("without a Finder window", "1" == ui.kwin_js("print(workspace.windowList().filter(w => w.normalWindow && w.resourceClass.includes('org.shelf.finder')).length)").splitlines()[-1])
@@ -171,7 +194,7 @@ def flatpak(name, unpacked):
     apps.append(subprocess.Popen(["bwrap", "--unshare-user", "--unshare-pid", *binds, "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib", "/lib64", "--proc", "/proc",
                                   "--dev-bind", "/dev", "/dev", "--ro-bind", str(d), "/app", "--ro-bind", str(home / "flatpak-info"), "/.flatpak-info", "--die-with-parent",
                                   f"/app/extra/{name}", "--app-id", f"com.example.{name}", "--title", name], stdout=log, stderr=log))
-    ui.check(f"{name} is there", ui.window(f"com.example.{name}", 15))
+    ui.check(f"{name} is there", ui.window(f"com.example.{name}", 40))
     time.sleep(1)
 
 
@@ -181,7 +204,7 @@ def part_electron():
         choose(VIEW, "", f"electron-{name}")
         ui.shell("CloseAll")
         choose(VIEW, "reload")
-        got = "key Ctrl+R" in open(f"{ui.OUT}/{name}.log").read()
+        got = until(lambda: "key Ctrl+R" in open(f"{ui.OUT}/{name}.log").read(), 8 if unpacked is not None else 2)
         ui.check(f"{name}: View > Reload {'is there' if unpacked is not None else 'is only for Electron'}", got == (unpacked is not None))
         end_apps()
 
@@ -212,7 +235,7 @@ def lights(path, x, y):
     for name, is_ in want.items():
         hits = [(i, j) for i in range(x, x + 520) for j in range(y, y + 60) if is_(*im.getpixel((i, j)))]
         if len(hits) > 60:
-            out[name] = (round(sum(h[0] for h in hits) / len(hits)), round(sum(h[1] for h in hits) / len(hits)))
+            out[name] = tuple((min(h[k] for h in hits) + max(h[k] for h in hits)) // 2 for k in (0, 1))
     return out
 
 
@@ -268,10 +291,11 @@ def part_emoji():
         ui.type_text("thumbs up")
         time.sleep(0.5)
         after = shot(f"emoji-{name}")
-        ui.check(f"{name}: Edit > Emoji & Symbols opens the viewer", ("text", "Search") in seen() or any("moji" in n for _, n in seen()), differs(before, after, (0, 30, 1440, 800)))
+        ui.check(f"{name}: Edit > Emoji & Symbols opens the viewer", until(lambda: any("moji" in n for _, n in seen())), differs(before, after, (0, 30, 1440, 800)))
         if name == "terminal":
-            ui.key(ui.RETURN, 1.5)
-            shot("emoji-terminal-inserted")
+            ui.key(ui.RETURN)
+            row = (430, 280, 640, 302)
+            ui.check("and Return puts it into Terminal", until(lambda: differs(before, shot("emoji-terminal-inserted"), row) > 60), differs(before, shot("emoji-terminal-inserted"), row))
         ui.key(ui.ESC)
         ui.key(ui.ESC)
         end_apps()

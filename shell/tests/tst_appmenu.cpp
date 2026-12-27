@@ -18,6 +18,8 @@ private Q_SLOTS:
         QCOMPARE(AppMenu::cleanLabel(QStringLiteral("snake__case")), QStringLiteral("snake_case"));
         QCOMPARE(AppMenu::cleanLabel(QStringLiteral("&Edit")), QStringLiteral("Edit"));
         QCOMPARE(AppMenu::cleanLabel(QStringLiteral("Tom && Jerry")), QStringLiteral("Tom & Jerry"));
+        QCOMPARE(AppMenu::cleanLabel(QStringLiteral("Emoji _& Symbols")), QStringLiteral("Emoji & Symbols"));   // as Qt sends "&&"
+        QCOMPARE(AppMenu::cleanLabel(QStringLiteral("Cut & Paste")), QStringLiteral("Cut & Paste"));
     }
 
     void shortcuts()
