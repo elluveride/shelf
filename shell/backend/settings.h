@@ -82,6 +82,7 @@ class ShellSettings : public QObject
     // increaseContrast by the shell and every Shelf QML app (Increase contrast also implies reduced transparency)
     Q_PROPERTY(bool reduceMotion READ reduceMotion WRITE setReduceMotion NOTIFY changed)
     Q_PROPERTY(bool reduceTransparency READ reduceTransparency WRITE setReduceTransparency NOTIFY changed)
+    Q_PROPERTY(bool differentiateWithoutColor READ differentiateWithoutColor WRITE setDifferentiateWithoutColor NOTIFY changed)
     Q_PROPERTY(bool increaseContrast READ increaseContrast WRITE setIncreaseContrast NOTIFY changed)
     // Settings > Focus: manual Do Not Disturb plus an optional daily schedule ("HH:mm", may wrap midnight).
     // doNotDisturbActive = what the notification server obeys right now.
@@ -228,6 +229,8 @@ public:
     bool reduceTransparency() const;
     void setReduceTransparency(bool on);
     bool increaseContrast() const;
+    bool differentiateWithoutColor() const;
+    void setDifferentiateWithoutColor(bool on);
     void setIncreaseContrast(bool on);
     bool doNotDisturb() const;
     void setDoNotDisturb(bool on);

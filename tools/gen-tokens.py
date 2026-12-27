@@ -152,6 +152,8 @@ def gen_qml(t: dict, colors: dict) -> str:
          "    property bool reduceMotion: false",
          "    // Settings > Accessibility > Increase contrast: colours with a `contrast` variant in tokens.json switch to it",
          "    property bool increaseContrast: false",
+         "    // Settings > Accessibility > Differentiate without color: what only a colour says gets a shape, too (TagShape)",
+         "    property bool differentiateWithoutColor: false",
          f"    property string accentName: \"{t['color']['accent']['default']}\"",
          "    // Settings > Appearance > Text highlight color: a preset's name, \"\" = as the accent",
          "    property string highlightName: \"\"", ""]

@@ -16,6 +16,7 @@ QtObject {
         target: Tokens; property: "accentName"
         value: Tokens.accentPresets[ShellSettings.accentColor] ? ShellSettings.accentColor : "blue"
     }
+    property Binding contrastBinding: Binding { target: Tokens; property: "increaseContrast"; value: ShellSettings.increaseContrast }
     property Binding highlightBinding: Binding { target: Tokens; property: "highlightName"; value: ShellSettings.highlightColor }
 
     property Component panelComponent: Component { FilePanel {} }

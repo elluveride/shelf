@@ -13,6 +13,7 @@
 #include <QSpinBox>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QClipboard>
 #include <QtTest>
 
 using namespace Qt::StringLiterals;
@@ -120,6 +121,33 @@ private Q_SLOTS:
         QVERIFY(w->isVisible());
         action(w, u"Close"_s)->trigger();
         QTRY_VERIFY(!w);
+    }
+    void optionSelectsARectangle()
+    {
+        QPointer<TerminalWindow> w = TerminalWindow::open(m_dir.path(), {u"/bin/sh"_s, u"-c"_s, u"printf 'abcdef\\nghijkl\\nmnopqr\\n'; exec sleep 60"_s});
+        if (!w->current() || !w->current()->isValid()) QSKIP("no konsolepart");
+        QVERIFY(QTest::qWaitForWindowExposed(w));
+        QWidget *d = nullptr;
+        for (QWidget *c : w->current()->findChildren<QWidget *>())
+            if (QByteArrayView(c->metaObject()->className()) == "Konsole::TerminalDisplay") d = c;
+        QVERIFY(d);
+        const QFontMetrics fm(d->font());
+        const qreal cw = fm.horizontalAdvance(u'M'), ch = fm.height();
+        const auto at = [&](qreal column, int row) { return QPoint(int(Profile::kMargin + column * cw), int(Profile::kMargin + (row + 0.5) * ch)); };
+        const auto drag = [&](Qt::KeyboardModifiers mods) {
+            QGuiApplication::clipboard()->clear();
+            QTest::mousePress(d, Qt::LeftButton, mods, at(1.1, 0));
+            for (qreal t : {0.3, 0.6, 1.0}) {
+                QMouseEvent move(QEvent::MouseMove, at(1.1 + 2 * t, qRound(2 * t)), d->mapToGlobal(at(1.1 + 2 * t, qRound(2 * t))), Qt::NoButton, Qt::LeftButton, mods);
+                QCoreApplication::sendEvent(d, &move);
+            }
+            QTest::mouseRelease(d, Qt::LeftButton, mods, at(3.1, 2));
+            w->current()->copyClipboard();
+            return QGuiApplication::clipboard()->text().simplified();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(drag(Qt::AltModifier), u"bcd hij nop"_s, 8000);
+        QCOMPARE(drag(Qt::NoModifier), u"bcdef ghijkl mno"_s);
+        w->close();
     }
     void shellEndsInOnePane()
     {

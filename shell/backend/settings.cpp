@@ -470,6 +470,8 @@ bool ShellSettings::reduceMotion() const { return m_s.value(QStringLiteral("Acce
 void ShellSettings::setReduceMotion(bool on) { put(QStringLiteral("Accessibility/reduceMotion"), on); }
 bool ShellSettings::reduceTransparency() const { return m_s.value(QStringLiteral("Accessibility/reduceTransparency"), false).toBool(); }
 void ShellSettings::setReduceTransparency(bool on) { put(QStringLiteral("Accessibility/reduceTransparency"), on); }
+bool ShellSettings::differentiateWithoutColor() const { return m_s.value(QStringLiteral("Accessibility/differentiateWithoutColor"), false).toBool(); }
+void ShellSettings::setDifferentiateWithoutColor(bool on) { put(QStringLiteral("Accessibility/differentiateWithoutColor"), on); }
 bool ShellSettings::increaseContrast() const { return m_s.value(QStringLiteral("Accessibility/increaseContrast"), false).toBool(); }
 void ShellSettings::setIncreaseContrast(bool on) { put(QStringLiteral("Accessibility/increaseContrast"), on); }
 

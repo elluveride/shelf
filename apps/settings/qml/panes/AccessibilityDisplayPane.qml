@@ -34,6 +34,13 @@ Column {
             }
         }
     }
+    Group {
+        SettingRow {
+            label: qsTr("Differentiate without color")
+            detail: qsTr("Gives each of Finder\u2019s tag colors a shape of its own.")
+            Switch { objectName: "differentiate"; checked: ShellSettings.differentiateWithoutColor; onToggled: (v) => ShellSettings.differentiateWithoutColor = v }
+        }
+    }
     SectionHeader { text: qsTr("Pointer") }
     Group {
         Item {

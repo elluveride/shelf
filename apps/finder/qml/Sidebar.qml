@@ -141,11 +141,12 @@ Rectangle {
                 pointSize: Tokens.finderSidebarIconSize
                 color: sidebar.window.active ? Tokens.accent : Tokens.labelSecondary
             }
-            Rectangle {
+            TagShape {
+                name: row.modelData.title || ""
                 visible: row.modelData.kind === "tag"
                 x: Tokens.finderSidebarIconX - width / 2
                 anchors.verticalCenter: parent.verticalCenter
-                width: Tokens.finderTagDot; height: width; radius: width / 2
+                width: Tokens.finderTagDot
                 color: row.modelData.color || "transparent"
             }
             Text {
