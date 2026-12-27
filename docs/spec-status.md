@@ -71,7 +71,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | On every display | done | shell/Main.qml:91 | |
 | Ctrl+F2 keyboard access | done | shell/backend/shellstate.cpp `FocusMenuBar`; tools/dev/menu-keys.py | takes Ctrl+F2 from KWin's Switch to Desktop 2 (Meta+F2 stays) |
 | Ctrl+F3 to the Dock | done | shell/dock/Dock.qml `focusKeys`; tools/dev/a11y-audit.py, day-e2e.py | takes Ctrl+F3 from KWin's Switch to Desktop 3; the arrow away from the edge opens a tile's menu |
-| Music's own menus (Music, Controls, Window) | done | shell/menubar/Menus.js `musicMenus`: "Lyrics and Themes…" is `shelf-music --lyrics`, Controls steers Music's player also while a video is shown elsewhere; tools/tests/menus.test.mjs, tools/dev/music-shell.py | no shortcuts beside Controls: YouTube Music has keys of its own |
+| Music's own menus (the full Golden Gate set) and shortcuts | done | shell/menubar/Menus.js `musicMenus`, ticks from shell/backend/musiclink.h; "Lyrics and Themes…" is `shelf-music --lyrics`; tools/tests/menus.test.mjs, shell/tests/tst_musiclink.cpp, tools/dev/music-app.py (every item and key), music-shell.py | what YouTube Music has nothing for is greyed out; Go To in View is Shelf's own |
 
 ## 5.2 Dock
 
@@ -193,7 +193,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | App Store | partial | Flathub works; apps/appstore/src/packagekitbackend.cpp:15 | PackageKit (owner) |
 | TextEdit | done | apps/textedit (tests/tst_document.cpp: the file safety, tst_window.cpp, tools/dev/textedit-e2e.py); default for text through session/xdg/mimeapps.list, below the user's own choice | rich text without tables (such a file is never saved over by itself); pictures are kept byte for byte, kinds that can't be drawn (WMF) too; tabs and a print sheet with PDF (apps/common/widgets/doctabs.h, printsheet.h), not tried with a real printer; no spelling |
 | Archive Utility | done | apps/archive-utility (tests/tst_archive.cpp, tools/dev/archive-e2e.py); Finder's double-click and Compress run it | locked 7z and rar need the package 7zip; rar not tried |
-| Music: YouTube Music in Zen, Better Lyrics | done | tools/tests/test_shelf_music.py; docs/music.md | not in the spec, asked for by the owner. Closing puts the window in the Dock as a tile (macOS shows none) |
+| Music: YouTube Music in Zen, Better Lyrics | done | tools/tests/test_shelf_music.py; docs/music.md | closing leaves the Dock's dot and no tile, MiniPlayer, song banner (off by default): tools/dev/music-app.py, also locked, crashed and logged out while closed. MiniPlayer sizes are estimates; not tried on two displays or with keyd |
 | Calculator: Basic, Scientific, Programmer | done | apps/calculator/tests: tst_calcengine.cpp and tst_progengine.cpp against values from mpmath and Python fractions (oracle.py); decimals are exact fractions, functions 256-bit; tools/dev/apps-round-e2e.py | Math Notes and Convert; layout compared with stills only |
 | Calculator: Convert | done | apps/calculator/tests/tst_converter.cpp against convert_oracle.py; `apps-round-e2e.py convert` | 15 categories, exact fractions. Currency: daily rates of the European Central Bank, no key, fetched only when it is chosen; offline it says so and offers Try Again. Row sizes are estimates: the reference shows only the menu entry |
 | Calculator: Math Notes | missing | - | no reference shows how it looks |

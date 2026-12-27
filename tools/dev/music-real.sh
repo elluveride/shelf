@@ -20,6 +20,8 @@ mkdir -p "$MUSIC_TEST"
 trap 'rm -rf "$MUSIC_TEST"' EXIT
 # the same files, only the first page is a song
 cp -r "$here/../../session/music" "$MUSIC_TEST/files"
+# MUSIC_PAGE=<a session/music folder>: the page's side (page.js, style sheets) from there, to try a branch of it
+for f in companion/page.js userContent.css lyrics-theme.css; do [ -f "${MUSIC_PAGE:-/nonexistent}/$f" ] && cp "$MUSIC_PAGE/$f" "$MUSIC_TEST/files/$f"; done
 sed -i 's|"browser.startup.homepage", "[^"]*"|"browser.startup.homepage", "'"${MUSIC_URL:-https://music.youtube.com/watch?v=dQw4w9WgXcQ}"'"|' "$MUSIC_TEST/files/user.js"
 cat "$here/music-probe.js" >> "$MUSIC_TEST/files/companion/api.js"   # music_probe.py asks the page through it
 # the part inside the page: YouTube Music's own, or a stand-in that writes down what it is asked

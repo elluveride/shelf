@@ -5,10 +5,12 @@ and every shortcut, the banner, a crash, quitting and logging out while the wind
   UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<dir> MUSIC_SCRIPT=music-app.py tools/dev/music-real.sh <out> dark|light
 MUSIC_PARTS="closing mini ...": only these. MUSIC_LOCK=1: a really locked screen with the window closed, nothing else (stand-in
 greeter, no password). MUSIC_STANDIN=1: music-page-standin.js in the page instead of page.js, also used while there is none; it
-writes down what it is asked, and only then is each command checked."""
+writes down what it is asked, and only then is each command checked. With the real page.js the part `joined` runs instead: menus and
+shortcuts through the shell to YouTube's page, and what it answers."""
 import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -493,7 +495,8 @@ def menus():
     shot("menu-signing-in")
     cli("--home")
     ui.check("... and Back to Music", wait(lambda: host() == "music.youtube.com", 20))
-    time.sleep(5)
+    cli("--quit")   # nothing plays on the home page: a song again
+    start()
 
 
 def shortcuts():
@@ -527,6 +530,76 @@ def shortcuts():
     ui.check("Cmd+Left: the song from its start, or the one before", wait(lambda: page.ask("return location.href") != href or position() < was, 6), (was, position()))
     song()
     # the arrows themselves: music-guard.py. Without keyd KWin has Super with an arrow (window tiling)
+
+
+def joined():
+    """The shell's menus and keys, the real page.js and YouTube's page (not signed in): read on a second line to the companion."""
+    line = socket.socket(socket.AF_UNIX)
+    line.connect(RUN + "/app/app.zen_browser.zen/shelf-music.sock")
+    line.setblocking(False)
+    said = {"text": b"", "state": None}
+
+    def state():
+        try:
+            said["text"] += line.recv(65536)
+        except BlockingIOError:
+            pass
+        *lines, said["text"] = said["text"].split(b"\n")
+        for x in lines:
+            said["state"] = json.loads(x).get("state", said["state"])
+        return dict(said["state"] or {})
+
+    def seen(name, act, cond):
+        before = state()
+        act()
+        ui.check("real page: " + name, wait(lambda: cond(before, state()), 6), {k: (before.get(k), v) for k, v in state().items() if before.get(k) != v} or state())
+        time.sleep(1)
+
+    def known():
+        return {"ready": True, **{k: v for k, v in state().items() if v is not None}}
+
+    song()
+    wait(lambda: state().get("volume") is not None, 15)
+    print("info the page says", state(), flush=True)
+    ui.check("real page: not signed in, and it says so", state().get("signedIn") is False, state())
+    if state().get("fullPlayer"):   # a song's address opens it; there Lyrics and Up Next only change what is beside the cover
+        seen("Shift+Cmd+F leaves the full player", lambda: chord(CTRL, SHIFT, 33), lambda a, b: b.get("fullPlayer") is False)
+    for name, key in (("Show Lyrics", "lyrics"), ("Show Up Next", "upNext")):
+        for want in (True, False):
+            seen(f"View > {name}: {want}", lambda: pick("View", name, state=known()), lambda a, b, k=key, w=want: b.get(k) is w)
+            if want:
+                ui.shell("OpenMenuAt", TITLES.index("View") + 2)
+                time.sleep(0.5)
+                shot("joined-" + key.lower())
+                ui.shell("CloseAll")
+                time.sleep(0.4)
+    seen("Cmd+U", lambda: chord(CTRL, 22), lambda a, b: b.get("upNext") is True)
+    seen("Cmd+U again", lambda: chord(CTRL, 22), lambda a, b: b.get("upNext") is False)
+    seen("Decrease Volume", lambda: pick("Controls", "Decrease Volume", state=known()), lambda a, b: b["volume"] < a["volume"])
+    seen("Increase Volume", lambda: pick("Controls", "Increase Volume", state=known()), lambda a, b: b["volume"] > a["volume"])
+    seen("Cmd+Down", lambda: chord(CTRL, END), lambda a, b: b["volume"] < a["volume"])
+    seen("Cmd+Up", lambda: chord(CTRL, HOME), lambda a, b: b["volume"] > a["volume"])
+    if state().get("repeat") is not None:
+        for mode in ("One", "Off", "All"):
+            if state()["repeat"] != mode.lower():
+                seen(f"Repeat > {mode}", lambda: pick("Controls", "Repeat", mode, state=known()), lambda a, b, m=mode: b.get("repeat") == m.lower())
+    if state().get("shuffle") is not None:
+        for mode in ("On", "Off"):
+            if state()["shuffle"] != (mode == "On"):
+                seen(f"Shuffle > {mode}", lambda: pick("Controls", "Shuffle", mode, state=known()), lambda a, b, m=mode: b.get("shuffle") is (m == "On"))
+    seen("Go To > New", lambda: pick("View", "Go To", "New", state=known()), lambda a, b: b.get("page") == "explore")
+    seen("Go To > Home", lambda: pick("View", "Go To", "Home", state=known()), lambda a, b: b.get("page") == "home")
+    seen("Full Screen Player", lambda: pick("Window", "Full Screen Player", state=known()), lambda a, b: b.get("fullPlayer") is True)
+    shot("joined-full")
+    seen("... and back", lambda: chord(CTRL, SHIFT, 33), lambda a, b: b.get("fullPlayer") is False)
+    chord(CTRL, 33)
+    at = page.ask("return document.activeElement.localName + '|' + !!document.activeElement.closest('ytmusic-search-box')")
+    ui.check("real page: Cmd+F: the search field has the keyboard", at == "input|true", at)
+    ui.key(SPACE, 0.6)
+    ui.check("real page: ... and Space is a space there", playing(), prop("PlaybackStatus"))
+    ui.key(ui.ESC, 0.5)
+    page.ask("document.activeElement?.blur()")
+    line.close()
 
 
 def banner():
@@ -655,7 +728,7 @@ ui.window("org.shelf.calculator", 20)
 ui.kwin_js('for (const w of workspace.windowList()) if (w.resourceClass === "org.shelf.calculator") { const g = w.frameGeometry; w.frameGeometry = { x: 1210, y: 300, width: g.width, height: g.height } }')
 ui.check("Music opens and plays", start(), (music(), prop("PlaybackStatus")))
 only = os.environ.get("MUSIC_PARTS", "").split()
-for part in ([locked] if os.environ.get("MUSIC_LOCK") == "1" else [closing, shortcuts, menus, mini, banner, shell_restart, endings]):
+for part in ([locked] if os.environ.get("MUSIC_LOCK") == "1" else [closing] + ([shortcuts, menus] if STANDIN else [joined]) + [mini, banner, shell_restart, endings]):
     if only and part.__name__ not in only:
         continue
     print("--", part.__name__, flush=True)
