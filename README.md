@@ -1,26 +1,17 @@
 # Shelf
 
 A private, from-scratch reimplementation of the macOS 27 Golden Gate desktop for Arch Linux.
-The full spec is in [`../IDEA.md`](../IDEA.md). Not published, and never distributed with Apple assets.
+The spec is [docs/IDEA2.0.md](docs/IDEA2.0.md). Not published, and never distributed with Apple assets.
 
 ## Status
 
-Milestones are IDEA.md section 10. "Done" means built, tested in CTest or the nested KWin harness, and seen on the
-owner's Arch machine; no milestone gate has been formally signed off by the owner yet.
-
-| Milestone | State |
-|---|---|
-| **M0** Foundation and GPU | Done. Owner's RTX 3060 runs nouveau + NVK (KWin composites through Zink on NVK, DP-1 at 200 Hz); `tools/gpu/` scripts. `design/tokens.json` -> `tools/gen-tokens.py` (QML, C++, kwinrc, Mission Control, Zen CSS), unit-tested. `shelf-assets` imports fonts, cursors, icons, wallpapers, symbols. The Shelf session logs in on real hardware (SDDM, own LnF splash). Hyprland side-by-side: not re-checked. |
-| **M1** Core shell | Done. ShelfKit; shelf-glass (blur, saturation, token radii, tiled Control Center glass, edge lens, Full/Reduced/Off auto quality with back-off; publishes its level on D-Bus so the shell falls back to opaque fills); shelf-decoration (Golden Gate traffic lights with macOS hit cells, outline, shadows); menu bar with global menu (DBusMenu/appmenu) and fallback menus; Dock (pins, magnification, drag reorder, Stacks, Trash, context menus); notification server + banners; keyd Cmd layer. Open: glass costs 1.9-4.6 ms/frame on NVK, over the 1.5 ms budget, so it runs at Reduced there. |
-| **M2** Polish and system UI | Implemented, being calibrated against the reference pack: Spotlight (apps, files, actions, clipboard, calculator), Control Center + edit mode, Notification Center + widgets (desktop and NC, editing gallery), volume/brightness HUDs, screenshots (Cmd+Shift+3/4/5 + Screenshot app), login (SDDM theme), lock screen (kscreenlocker theme, PAM verified), Plymouth theme. Owner's side-by-side eye test still running (`tools/dev/compare.py`). |
-| **M3** Spaces and motion | Mostly done: Mission Control + App Exposé + Spaces bar (KWin QML effect with 1:1 swipe handlers), Cmd+Tab switcher (quit/hide), Apps view, window open/close scale, Genie minimise. Not done: fullscreen Spaces; gestures untested on a touchpad (owner's box has none). |
-| **M4** Finder and Settings | Mostly done: Finder (icon/list/column/gallery, sidebar, tabs, Get Info, Go to Folder, Quick Look), System Settings app (Appearance, Wallpaper, Desktop & Dock, Displays via kscreen-doctor, Lock Screen, Menu Bar, ...; several panes are still placeholders), Terminal (Konsole KPart). Not done: Open/Save portal; some KDE dialogs are still reachable. |
-| **M5** Jarvis and apps | In progress: Preview, Activity Monitor, Calculator done. shelf-agent (Jarvis) and the App Store are being built on their own branches; Spotlight only shows an "Ask Jarvis" row so far. |
-| **M6** Dogfood to 1.0 | In progress: `install.sh` (unattended), Setup Assistant (first login), split Arch packages, a pacman hook that flags KWin upgrades (`shelf-update` rebuilds), QEMU install harness (`tools/vm/`), rollback (`shelf-update --rollback`, `docs/rollback.md`), budgets (`tools/dev/budgets.sh`), days without a crash (`shelf-record`). Open: the 14 days. |
+What is done, partly done, missing or waiting for the owner, for every requirement of the spec and with the evidence:
+[docs/spec-status.md](docs/spec-status.md).
 
 ## Layout
 
-See IDEA.md 9.1. Apple-owned files (`design/reference-pack/`, the asset pack) are gitignored, and CI fails if one is committed.
+See section 9.1 of the spec. **Apple-owned files (`apple-assets/`, `design/reference-pack/`) are tracked at the moment**, so this repository must stay private;
+the spec (4.1) wants them out of git.
 
 ## Develop
 

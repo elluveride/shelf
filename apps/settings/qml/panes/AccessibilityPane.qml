@@ -20,7 +20,7 @@ Column {
     Group {
         TipRow {
             label: qsTr("VoiceOver"); icon: "speaker.wave.2.fill"; iconColor: "black"; minHeight: Tokens.settingsLinkRowHeight
-            reason: qsTr("Shelf has no screen reader yet. Orca can be started from a terminal, but Shelf's own surfaces don't expose accessibility names to it.")
+            reason: qsTr("Shelf has no screen reader of its own yet. Orca can be started from a terminal; Shelf's controls have names for it.")
             SFSymbol { name: "chevron.right"; pointSize: 9; color: Tokens.labelTertiary }
         }
         LinkRow { label: qsTr("Zoom"); icon: "plus.magnifyingglass"; iconColor: "black"; target: "accessibility/zoom"; onOpen: (t) => pane.navigate(t) }
