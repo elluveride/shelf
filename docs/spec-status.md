@@ -32,7 +32,7 @@ unlock-anim.sh; everything it tried ran in the nested harness, not on the live s
 | Unified toolbars, sidebars | done | apps/finder/qml/Toolbar.qml, apps/settings/qml/Toolbar.qml (per app, not one shared component) | |
 | Menu glyph allowlist | done | shell/menubar/Menus.js:2 | |
 | Wallpaper animates on unlock | done | kwin/effects/glass/unlockanimation.cpp, see 5.9 | |
-| Wallpaper screen saver | dropped | Settings says the lock screen is the screen saver (apps/settings/qml/panes/LockScreenPane.qml:35) | |
+| Wallpaper screen saver | done, off by default | drawn by the lock screen's greeter (themes/lockscreen/.../saver, docs/screen-saver.md); tools/dev/saver.sh | started by hand it needs the password at once, macOS waits for the grace time |
 | HDR highlights (stretch) | missing | apps/settings/qml/panes/DisplaysPane.qml:364 | HDR display |
 
 ## 3 Architecture
@@ -195,7 +195,7 @@ a finger count). Any sideways scroll would look the same. It would take raw touc
 | Screen recording | done | apps/screenshot/src/recorder.cpp; screen, window and area recorded in the harness | microphone and system audio not recorded in a test yet |
 | Thumbnail click = Markup, drag = drop anywhere | done | shelfkit/qml/ShelfKit/ThumbnailGestures.qml, used by shell/screenshot/Thumbnail.qml and apps/screenshot/Main.qml; tools/dev/textedit-e2e.py clicks it and drags it into Finder | dropping on a third-party app not tried; the Cmd+Shift+5 one tested with a stub only |
 | Files on the desktop | done | shell/tests/tst_desktopfiles.cpp, tools/tests/desktop-layout.test.mjs; select, menu, rename, drag to and from Finder, conflicts, undo and Trash in the harness | no Use Stacks; places snap to a grid |
-| Hot corners, HUDs | done | kwin/effects/glass/hotcorners.cpp, shell/hud/Hud.qml | no Quick Note |
+| Hot corners (Start Screen Saver too), HUDs | done | kwin/effects/glass/hotcorners.cpp, shell/hud/Hud.qml | no Quick Note |
 
 ## 6 Apps
 

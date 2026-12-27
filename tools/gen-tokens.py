@@ -521,6 +521,7 @@ def gen_cpp(t: dict, colors: dict) -> str:
           f"inline constexpr int motionUnlockMs = {int(t['motion']['unlockMs'])};",
           f"inline constexpr float motionUnlockScaleFrom = {cf(t['motion']['unlockScaleFrom'])};",
           f"inline constexpr float motionUnlockDim = {cf(t['motion']['unlockDim'])};",
+          *(f"inline constexpr int motionSaver{k} = {int(t['motion']['saver' + k])};" for k in ("InMs", "WaitMs", "HoldMs")),
           f"inline constexpr float motionQuicklookFade = {cf(t['motion']['quicklookFade'])};",
           f"inline constexpr const char *fontFamilyText = \"{t['typography'].get('familyText', t['typography']['family'])}\";",
           f"inline constexpr const char *fontFamilyMono = \"{t['typography']['familyMono']}\";",

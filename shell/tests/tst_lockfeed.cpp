@@ -80,6 +80,17 @@ private Q_SLOTS:
         QVERIFY(QDir(dir).entryList(QDir::Files).isEmpty());
     }
 
+    void screenSaverNoteOutlivesTheLock()   // written before the lock, read by the greeter after it
+    {
+        QTemporaryDir tmp;
+        LockFeed feed(nullptr, nullptr, {}, {}, tmp.path());
+        QSettings(tmp.path() + u"/saver.ini"_s, QSettings::IniFormat).setValue(u"Saver/start"_s, 1);
+        feed.setLocked(true);
+        QVERIFY(QFile::exists(tmp.path() + u"/saver.ini"_s));
+        feed.setLocked(false);
+        QVERIFY(!QFile::exists(tmp.path() + u"/saver.ini"_s));
+    }
+
     void hiddenPreviewsNeverReachTheFile_data()
     {
         QTest::addColumn<QString>("mode");

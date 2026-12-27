@@ -38,6 +38,7 @@ class GLRenderTimeQuery;
 class ShelfGlassEffect;
 class SourceZoom;
 class SurfaceInterface;
+class SaverFade;
 class UnlockAnimation;
 
 struct GlassRenderData
@@ -198,6 +199,8 @@ public:
     void prePaintScreen(ScreenPrePaintData &data) override;
     void prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data) override;
     void postPaintScreen() override;
+    bool paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion,
+                     LogicalOutput *screen) override;
     bool paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask,
                      const Region &deviceRegion, WindowPaintData &data) override;
     bool drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask,
@@ -207,7 +210,7 @@ public:
     bool isActive() const override;
     int requestedEffectChainPosition() const override { return 20; }
     bool eventFilter(QObject *watched, QEvent *event) override;
-    bool blocksDirectScanout() const override { return false; }
+    bool blocksDirectScanout() const override;
 
     // Also published on D-Bus (org.kde.KWin /ShelfGlass, org.shelf.Glass: property Quality, signal QualityChanged):
     // shelf-shell switches its surfaces to Reduce Transparency fills while the blur is off.
@@ -386,6 +389,7 @@ private:
     // layer-shell namespace of Shelf surfaces, recorded as they are created (LayerShellV1Window isn't exported)
     class HotCorners *m_hotCorners = nullptr;
     UnlockAnimation *m_unlock = nullptr;
+    SaverFade *m_saverFade = nullptr;
     QHash<SurfaceInterface *, QString> m_shelfScopes;
     QHash<QString, SurfaceMotion> m_motion;
     QHash<QString, QList<qreal>> m_tileOpacity;   // SetTileOpacity, per scope; no entry = all opaque

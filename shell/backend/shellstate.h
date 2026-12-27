@@ -153,6 +153,9 @@ public Q_SLOTS:
     Q_INVOKABLE void closeStack() { if (!m_openStack.isEmpty()) { m_openStack.clear(); Q_EMIT openStackChanged(); } }
     // Points ~/.cache/shelf/lock-wallpaper at the current wallpaper (the lock screen can't load ShelfKit).
     Q_INVOKABLE void publishWallpaper(const QUrl &url);
+    // ~/.cache/shelf/saver.ini for the lock screen's screen saver: its pictures ("" = the desktop's, lock-wallpaper) and
+    // which display is the main one
+    Q_INVOKABLE void publishSaver(const QUrl &light, const QUrl &dark, const QString &mainDisplay);
     // Apple-menu session actions (5.1). lock/sleep act at once (sleep asks first if the computer never came back from the last one); restart/shutdown/logout set confirmSession and the
     // confirmation dialog calls commitSession() (or the 60 s timer does, as on macOS).
     Q_INVOKABLE void sessionAction(const QString &action);

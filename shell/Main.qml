@@ -80,9 +80,17 @@ QtObject {
     readonly property url wallpaper: AssetPaths.wallpaper(ShellSettings.wallpaper,
         ShellSettings.wallpaperVariant === "auto" ? Tokens.dark : ShellSettings.wallpaperVariant === "dark")
     onWallpaperChanged: ShellState.publishWallpaper(wallpaper)
+    // The screen saver's pictures (Settings > Wallpaper > Screen Saver); none = whatever the desktop shows
+    function saverPicture(night) {
+        const v = ShellSettings.screenSaverVariant, name = ShellSettings.screenSaverWallpaper || ShellSettings.wallpaper
+        if (v === "desktop" && name === ShellSettings.wallpaper) return ""
+        return AssetPaths.wallpaper(name, v === "time" ? night : v === "dark" || (v === "desktop" && Tokens.dark))
+    }
+    readonly property var saver: [saverPicture(false), saverPicture(true), MainScreen.name]
+    onSaverChanged: ShellState.publishSaver(saver[0], saver[1], saver[2])
     readonly property bool dark: ShellState.dark
     onDarkChanged: GlassLink.setDark(dark)
-    Component.onCompleted: { GlassLink.setDark(dark); ShellState.publishWallpaper(wallpaper); if (ShellState.demo) SystemStatus.applyDemo() }
+    Component.onCompleted: { GlassLink.setDark(dark); ShellState.publishWallpaper(wallpaper); ShellState.publishSaver(saver[0], saver[1], saver[2]); if (ShellState.demo) SystemStatus.applyDemo() }
 
     // macOS "Main display" = KDE output priority 1 (MainScreen, libkscreen). Popups live there; Qt's first screen is
     // only the order outputs appeared in.

@@ -1,0 +1,3 @@
+singleton SaverState 1.0 SaverState.qml
+SaverPicture 1.0 SaverPicture.qml
+LockSaver 1.0 LockSaver.qml

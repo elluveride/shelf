@@ -133,7 +133,7 @@ void LockFeed::removeFiles(bool guardToo)
     if (!d.exists())
         return;
     for (const QString &f : d.entryList({u"*.ini"_s, u"*.ini.lock"_s, u"*.png"_s}, QDir::Files | QDir::Hidden))
-        if (guardToo || !f.startsWith(u"guard.ini"))
+        if (guardToo || !(f.startsWith(u"guard.ini") || f.startsWith(u"saver.ini")))
             d.remove(f);
 }
 

@@ -25,7 +25,7 @@ set(SETTINGS_QML
     panes/AppearancePane panes/DesktopDockPane panes/WallpaperPane panes/GeneralPane panes/AboutPane
     panes/StoragePane panes/DateTimePane panes/LanguagePane panes/DisplaysPane panes/SoundPane panes/WifiPane
     panes/BluetoothPane panes/NetworkPane panes/NotificationsPane panes/KeyboardPane panes/MenuBarPane
-    panes/BatteryPane panes/ClockAppearancePane panes/LockScreenPane panes/JarvisPane
+    panes/BatteryPane panes/ClockAppearancePane panes/ScreenSaverPane panes/LockScreenPane panes/JarvisPane
     controls/Tip controls/TipBubble controls/TipRow controls/ActionMenu controls/AlertSheet controls/SheetField controls/SecretField controls/RadioRow controls/Segmented controls/HeroCard controls/DeviceArt controls/ValueLinkRow controls/FocusLook controls/FocusApps
     panes/AccessibilityPane panes/AccessibilityDisplayPane panes/AccessibilityMotionPane panes/AccessibilityZoomPane
     panes/SpotlightPane panes/FocusPane panes/FocusDndPane panes/FocusModePane panes/PrivacyPane panes/PrivacyListPane panes/UsersPane
@@ -44,6 +44,11 @@ foreach(f ${SETTINGS_QML})
     set_source_files_properties(${file} PROPERTIES QT_RESOURCE_ALIAS ${n})
     list(APPEND SETTINGS_QML_FILES ${file})
 endforeach()
+
+# the screen saver's own picture is the pane's preview
+set(_saver ../../themes/lockscreen/org.shelf.lockscreen/contents/lockscreen/saver/SaverPicture.qml)
+set_source_files_properties(${_saver} PROPERTIES QT_RESOURCE_ALIAS SaverPicture.qml)
+list(APPEND SETTINGS_QML_FILES ${_saver})
 
 qt_add_qml_module(shelf-settings
     URI ShelfSettings

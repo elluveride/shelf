@@ -37,7 +37,7 @@ QtObject {
         case "forcequit": ShellState.showForceQuit(); break
         case "empty-trash": ShellState.emptyTrash(); break
         case "clear-clipboard": ClipboardHistory.clear(); break
-        default: ShellState.sessionAction(id)   // lock, switch-user, sleep, restart, shutdown, logout
+        default: ShellState.sessionAction(id)   // lock, screensaver, switch-user, sleep, restart, shutdown, logout
         }
     }
 }

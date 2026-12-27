@@ -32,7 +32,7 @@ One month in, the code for M0–M6 is largely built on branch `gg-spec2` and the
 | TextEdit, Calculator, Archive Utility in 1.1 | Shipped early, plus Calculator Convert | — |
 | No Music app | Music: Apple Music–style app on YouTube Music (6.8) | Owner request |
 | Shell memory budget as RSS | PSS (proposed; owner accepts) | RSS counts library and font pages KWin already holds |
-| AirDrop tile, wallpaper screen saver | Dropped | Continuity is a non-goal; lock screen stands in for the screen saver (fidelity gap, see 12) |
+| AirDrop tile | Dropped | Continuity is a non-goal. The wallpaper screen saver, first dropped too, is back (12.6, docs/screen-saver.md) |
 
 ## 1. Summary and scope
 

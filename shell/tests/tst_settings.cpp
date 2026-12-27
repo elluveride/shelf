@@ -399,6 +399,34 @@ private Q_SLOTS:
         QCOMPARE(raw.value(QStringLiteral("HotCorners/topLeft")).toString(), QStringLiteral("mission-control"));
     }
 
+    void screenSaver()
+    {
+        QTemporaryDir d;
+        const QString file = d.filePath(QStringLiteral("shell.conf"));
+        ShellSettings s(file, nullptr);
+        QVERIFY(!s.screenSaverEnabled());   // it plays in the lock screen: off until asked for
+        QVERIFY(s.screenSaverClock());
+        QCOMPARE(s.screenSaverDisplays(), QStringLiteral("all"));
+        QCOMPARE(s.screenSaverWallpaper(), QString());
+        QCOMPARE(s.screenSaverVariant(), QStringLiteral("desktop"));
+        s.setScreenSaverEnabled(true);
+        s.setScreenSaverDisplays(QStringLiteral("main"));
+        s.setScreenSaverVariant(QStringLiteral("time"));
+        s.setScreenSaverWallpaper(QStringLiteral("golden-gate"));
+        s.setScreenSaverWallpaper(QStringLiteral("../../etc"));   // a name, never a path
+        s.setHotCorner(QStringLiteral("topRight"), QStringLiteral("screen-saver"));
+        ShellSettings again(file, nullptr);
+        QVERIFY(again.screenSaverEnabled());
+        QCOMPARE(again.screenSaverDisplays(), QStringLiteral("main"));
+        QCOMPARE(again.screenSaverVariant(), QStringLiteral("time"));
+        QCOMPARE(again.screenSaverWallpaper(), QStringLiteral("golden-gate"));
+        QCOMPARE(again.hotCorners().value(QStringLiteral("topRight")).toString(), QStringLiteral("screen-saver"));
+        // the key the lock screen and shelf-glass read
+        QCOMPARE(QSettings(file, QSettings::IniFormat).value(QStringLiteral("ScreenSaver/enabled")).toBool(), true);
+        s.setScreenSaverVariant(QStringLiteral("nonsense"));
+        QCOMPARE(s.screenSaverVariant(), QStringLiteral("desktop"));
+    }
+
     void clickWallpaperReveal()
     {
         QTemporaryDir d;

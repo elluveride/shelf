@@ -24,6 +24,7 @@ class UserSwitch;
 //                                    notifications: [{app, title, body, icon, time}],
 //                                    switchUser: a second person can log in, switchProblem: why it didn't work}
 //   guard.ini    how often a greeter started during this lock (LockScreen.qml drops the feed after repeated crashes)
+//   saver.ini    [Saver] start = when Start Screen Saver was chosen, ms (ShellState writes it just before it locks)
 //   command.ini  [Lock] command = "<n>:playpause" | "<n>:next" | "<n>:previous" | "<n>:seek:<seconds>" | "<n>:switchuser"
 // Hidden previews never reach the file, only the app's name does. Text is stripped of markup and pictures are
 // re-encoded by the shell, so the greeter decodes nothing an app sent.

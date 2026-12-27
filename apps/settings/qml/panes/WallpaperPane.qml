@@ -76,8 +76,7 @@ Column {
             Row {
                 anchors.right: parent.right
                 spacing: 8
-                // Shelf's screen saver is the lock screen: its idle timing lives in Lock Screen
-                PushButton { text: qsTr("Screen Saver…"); onClicked: pane.navigate("lock-screen") }
+                PushButton { text: qsTr("Screen Saver…"); onClicked: pane.navigate("wallpaper/screen-saver") }
                 PushButton { text: qsTr("Clock Appearance…"); onClicked: pane.navigate("wallpaper/clock") }
             }
         }
