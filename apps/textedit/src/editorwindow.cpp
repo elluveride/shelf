@@ -493,9 +493,11 @@ void EditorWindow::refresh()
     else if (m_doc->locked()) title += tr(" \u2014 Locked");
     else if (edited && !isUntouched()) title += tr(" \u2014 Edited");
     setWindowTitle(title);
-    if (m_doc->path() != m_iconOf) {
+    if (const bool dim = !canDrag(); m_doc->path() != m_iconOf || dim != m_iconDim) {
         m_iconOf = m_doc->path();
-        setWindowIcon(m_iconOf.isEmpty() ? QIcon() : documentIcon(m_iconOf));   // the proxy icon in the title
+        m_iconDim = dim;
+        const QIcon icon = m_iconOf.isEmpty() ? QIcon() : documentIcon(m_iconOf);
+        setWindowIcon(dim && !icon.isNull() ? dimmed(icon) : icon);   // the proxy icon in the title
     }
     m_rename->setEnabled(!m_doc->path().isEmpty() && !m_doc->loading());
     m_format->setVisible(rich);
@@ -795,6 +797,43 @@ void EditorWindow::writeTo(const QString &path, Then then)
 }
 
 // ---------------------------------------------------------------- the title
+bool EditorWindow::canDrag() const { return !m_doc->path().isEmpty() && !m_doc->loading() && (!m_doc->edited() || m_doc->savesInPlace()); }
+
+void EditorWindow::titleIcon(QPoint at, bool shown)
+{
+    if (!shown || m_asking || !canDrag()) {
+        if (m_proxy) m_proxy->hide();
+        return;
+    }
+    if (!m_proxy) {
+        m_proxy = new ProxyHandle(this);
+        connect(m_proxy, &ProxyHandle::clicked, this, [this](bool pathMenu) { titleClicked(int(t::titleTextX), pathMenu); });
+        connect(m_proxy, &ProxyHandle::doubleClicked, this, [this] { isMaximized() ? showNormal() : showMaximized(); });
+        connect(m_proxy, &ProxyHandle::dragged, this, &EditorWindow::dragFile);
+    }
+    m_proxy->showOver(QRect(at, QSize(int(t::documentTitle_iconSize), int(t::documentTitle_iconSize))));
+}
+
+void EditorWindow::dragFile()
+{
+    if (m_asking || !canDrag()) return;
+    if (m_doc->fileMissing()) {
+        handle(Saved::Conflict, {});
+        return;
+    }
+    if (m_doc->edited()) {                         // the words on the screen are what is handed over
+        if (const Saved r = m_doc->save(); r != Saved::Ok) {
+            handle(r, {});
+            return;
+        }
+    }
+    dragDocument(m_proxy, m_doc->path(), [this, doc = QPointer<Document>(m_doc)](const QString &path) {
+        if (!doc || doc->path() == path) return;
+        doc->movedTo(path);
+        Q_EMIT savedTo(path);                      // Open Recent
+    });
+}
+
 void EditorWindow::titleClicked(int x, bool pathMenu)
 {
     if (m_asking || m_doc->loading()) return;

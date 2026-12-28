@@ -170,7 +170,7 @@ Item {
                 radius: Tokens.controlCenterGalleryCardRadius
                 color: Tokens.ccGalleryCard
                 Column {
-                    x: 20; y: 28; width: Tokens.controlCenterGalleryCardImageX - 34
+                    x: 20; y: 28; width: art.visible ? Tokens.controlCenterGalleryCardImageX - 34 : parent.width - 40
                     spacing: 2
                     Text { text: "What\u2019s New"; font: Tokens.title3StyleEmphasizedFont; color: Tokens.labelPrimary }
                     Text {
@@ -180,6 +180,8 @@ Item {
                     }
                 }
                 Rectangle {   // stand-in artwork: a desktop with a Control Center column
+                    id: art
+                    visible: x + width <= parent.width
                     x: Tokens.controlCenterGalleryCardImageX; y: 20
                     width: Tokens.controlCenterGalleryCardImageWidth; height: Tokens.controlCenterGalleryCardImageHeight
                     radius: 4
@@ -204,7 +206,9 @@ Item {
                     id: section
                     required property var modelData
                     required property int index
-                    readonly property var packed: CCLayout.pack(modelData.ids, Tokens.controlCenterGalleryColumns)
+                    // fewer columns where the display has no room for the whole panel (ControlCenter.qml)
+                    readonly property int columns: Math.max(4, Math.min(Tokens.controlCenterGalleryColumns, Math.floor((content.width - Tokens.controlCenterGalleryCellInset + Tokens.controlCenterGap) / g.step)))
+                    readonly property var packed: CCLayout.pack(modelData.ids, columns)
                     readonly property int packedRows: packed.reduce((n, p) => Math.max(n, p.row + p.rows), 0)
                     width: body.width
                     Rectangle { visible: section.index > 0; width: parent.width; height: 1; color: Tokens.separator }
@@ -287,6 +291,7 @@ Item {
         anchors { verticalCenter: done.verticalCenter }
         text: "Drag a control to place it in Control Center or Menu Bar\u2026"
         font: Tokens.bodyFont; color: Tokens.labelPrimary
+        width: done.x - x - Tokens.controlCenterGap; elide: Text.ElideRight
     }
     Rectangle {
         id: done

@@ -463,6 +463,7 @@ def gen_cpp(t: dict, colors: dict) -> str:
     cl = g["clearBlur"]
     L += [f"inline constexpr float glassClearBlurRadius = {cf(cl['radius'])};",
           f"inline constexpr float glassClearSaturation = {cf(cl['saturation'])};",
+          f"inline constexpr float glassDockSaturationDark = {cf(cl['dockSaturationDark'])};",
           "inline constexpr const char *glassClearBlurSurfaces[] = {" + ", ".join(f'"{s}"' for s in cl["surfaces"]) + "};"]
     cb = g["centerBlur"]
     L += [f"inline constexpr float glassCenterBlurRadius = {cf(cb['radius'])};",

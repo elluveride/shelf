@@ -1039,8 +1039,13 @@ Document::Saved Document::moveTo(const QString &path)
     m_reason = o.reason;
     if (o.result == SafeSave::Result::Conflict) return Saved::Conflict;
     if (!o) return Saved::Failed;
-    m_file = QFileInfo(path).absoluteFilePath();
-    m_name = QFileInfo(path).fileName();
+    movedTo(path);
     if (known) m_stamp = o.stamp;
     return Saved::Ok;
+}
+
+void Document::movedTo(const QString &path)
+{
+    m_file = QFileInfo(path).absoluteFilePath();
+    m_name = QFileInfo(path).fileName();
 }

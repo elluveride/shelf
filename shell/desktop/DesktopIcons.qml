@@ -214,7 +214,7 @@ Item {
         else if ((cmd && (e.key === Qt.Key_Down || e.key === Qt.Key_End || e.key === Qt.Key_O))) icons.openSelected()
         else if (cmd && e.key === Qt.Key_I) { if (icons.selectedCount) DesktopFiles.getInfo(icons.urls()) }
         else if (cmd && (e.modifiers & Qt.ShiftModifier) && e.key === Qt.Key_N) icons.newFolder()
-        else if (cmd && e.key === Qt.Key_Z) DesktopFiles.undo()
+        else if (cmd && e.key === Qt.Key_Z) (e.modifiers & Qt.ShiftModifier) ? DesktopFiles.redo() : DesktopFiles.undo()
         else if (cmd && e.key === Qt.Key_C) DesktopFiles.copy(icons.urls())
         else if (cmd && e.key === Qt.Key_V) DesktopFiles.paste()
         else if (cmd && e.key === Qt.Key_D) DesktopFiles.bring(icons.urls(), true)
@@ -231,7 +231,7 @@ Item {
     }
 
     function dropped(d, into, x, y) {
-        const u = d.urls.map((v) => v.toString()), copy = DesktopFiles.dropCopies(d.proposedAction, d.formats)
+        const u = DesktopFiles.dropUrls(d.urls, d.getDataAsString("application/x-shelf-files")), copy = DesktopFiles.dropCopies(d.proposedAction, d.formats)
         d.accept(Qt.CopyAction)   // the files are moved here, not by the source app
         const cell = Layout.cellAt(area, cellSize, x, y)
         if (into === "" && !copy && DesktopFiles.allHere(u)) {   // moved about on the desktop
@@ -267,7 +267,7 @@ Item {
     }
     DropArea {
         anchors.fill: parent
-        onEntered: (d) => d.accepted = d.hasUrls && DesktopFiles.canBring(d.urls.map((u) => u.toString()))
+        onEntered: (d) => d.accepted = d.hasUrls && DesktopFiles.canBring(DesktopFiles.dropUrls(d.urls, d.getDataAsString("application/x-shelf-files")))
         onDropped: (d) => icons.dropped(d, "", d.x, d.y)
     }
 
@@ -367,7 +367,7 @@ Item {
                 id: folderDrop
                 anchors.fill: art
                 enabled: cell.isDir && cell.spot !== null && !cell.on
-                onEntered: (d) => d.accepted = d.hasUrls && DesktopFiles.canBring(d.urls.map((u) => u.toString()))
+                onEntered: (d) => d.accepted = d.hasUrls && DesktopFiles.canBring(DesktopFiles.dropUrls(d.urls, d.getDataAsString("application/x-shelf-files")))
                 onDropped: (d) => icons.dropped(d, cell.filePath, 0, 0)
             }
             MouseArea {

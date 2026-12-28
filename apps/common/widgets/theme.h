@@ -19,6 +19,7 @@ struct Theme {
     bool dark = false;
     QColor sidebar, toolbar, canvas, thumbSelection, thumbSelectionLabel, thumbShadow;
     QColor capsule, capsuleStroke, capsuleDivider, capsuleActive, glyph;
+    QColor title;                                  // of a toolbar window
     QColor label, secondaryLabel, tertiaryLabel, separator, accent, handle;
     QColor searchField, searchStroke;
     QColor highlight;        // selected text: Settings > Appearance > Text highlight color, read when the theme is made

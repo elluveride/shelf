@@ -160,7 +160,7 @@ if fav:
     ui.move(fav[0], fav[1])
     time.sleep(0.5)
     ui.capture(f"finder-{MODE}-section")
-    x = g[0] + 158 - 14
+    x = g[0] + 158 - 22      # the chevron; right of it is the scroll bar when the rows need one
     ui.click(x, fav[1] + 8)
     time.sleep(0.8)
     ui.capture(f"finder-{MODE}-section-closed")

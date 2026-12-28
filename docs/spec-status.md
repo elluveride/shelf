@@ -11,7 +11,7 @@ Audit of every testable requirement in [IDEA2.0.md](IDEA2.0.md), in its order, o
 | **owner** | needs his hardware, account, decision or sudo |
 | **dropped** | given up by the spec itself, or put off by it until after 1.0 |
 
-161 rows done, 37 partial, 15 missing, 0 in progress, 24 owner, 6 dropped.
+162 rows done, 38 partial, 13 missing, 0 in progress, 24 owner, 6 dropped.
 
 † = run for this audit on 3ec5fcc: CTest (117 in the sandbox and finder-core), the tools tests (248), the token check, and the nested drivers so marked. Everything
 else in the evidence column was read (code, test, capture or older log), not run again. Numbers in brackets like [K3] point to "Contradictions".
@@ -331,7 +331,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Login within 3 s | done | 2.16 s on r583, one login, 26 December | |
 | Jarvis's first word | partial | see 7.2 | |
 | Nested development, overlay tool | done | kwin-shot.sh, tools/overlay, tst_overlay † | |
-| Visual regression against approved pictures | missing | glass-equiv.py compares two sets by hand | no approved set, nothing in CI. Medium |
+| Visual regression against approved pictures | partial | tools/dev/fidelity.py: pass or fail per surface against Apple's stills; glass-equiv.py compares two sets by hand | seven windows and the glass surfaces; not in CI, it needs a GPU. Medium |
 | Jarvis suite against the real model | owner | | |
 | Laptop with touchpad, battery, backlight; screens of mixed scale | owner | scale-walk.py † 100 to 150 % | hardware |
 | After sleep | owner | resume-check.py, sleep-ui.py † | sleep has never worked here: [sleep.md](sleep.md) |
@@ -343,8 +343,8 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Blind test, 30 items | owner | | after M6; a Mac user, matched clips |
 | Geometry within 1 device pixel | partial | the SPEC-*.md measurements are in the tokens | no pass or fail per surface |
 | Text within 0.5 px, same line breaks | partial | title widths compared in SPEC-window-chrome.md 4 | the rest isn't measured. Medium |
-| Solid colours within ΔE 1.5 | missing | no colour sampler exists | small |
-| Glass: mean 4, 99th percentile 16 levels | partial | desktop-shading.py † and center-shading.py †, mean difference in levels: light menu 2.5, Dock 1.0, banner 1.6, centre panels 3.6; dark menu 2.4 | **over 4**: light Control Center 23 (up to 55, darker than Apple's over bright wallpaper, on purpose [K17]), dark Dock 6.1. Dark Control Center: 3.4 on average, 32 at the 99th percentile (recording). The tools compare chosen spots, not percentiles; no dark banner |
+| Solid colours within ΔE 1.5 | done | tools/dev/fidelity.py: 62 places in 7 windows at 2x, all pass; test_fidelity.py | only Calculator in Dark; sidebars let the wallpaper through and aren't compared; a tag's green beside a file name is paler on Apple's (93 210 122), the other six there are unknown |
+| Glass: mean 4, 99th percentile 16 levels | partial | tools/dev/fidelity.py, every pixel of the places in desktop-shading.py and center-shading.py. Mean / 99th percentile: light Dock 1.7 / 15, dark Dock 1.9 / 16 (was 5.5 / 19: too much colour), banner 1.7 / 5 | **over**: light menu 4.0 / 10, dark menu 5.5 / 14 (blue), centre panels 4.3 / 26, light Control Center 32 / 68 (darker on purpose [K17]). Dark Control Center only from a recording: 3.4 / 32. No dark banner |
 | Shadow within 1 % | done | 0.4 % | |
 | Motion within 2 % and 8 ms | partial | SPEC-desktop-motion.md 18 | over: menu bar, Notification Center closing, Control Center tile. The rest without recordings are estimates |
 | Interrupted motion like the recording | owner | turns round without a jump (motion-check.py) | no recording shows Apple's |
@@ -363,14 +363,14 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Smart quotes, dashes, capitals, spelling | done | typing-e2e.py †, [typing.md](typing.md) | |
 | **Controls**: no hover, pressed, default button, pop-up over its item, switches, focus ring, inactive windows, tooltips | done | tools/dev/controls-e2e.py: `RESULT ok` | "Keyboard navigation" off still lets Tab reach everything (KeyboardPane.qml) |
 | **Lists**: inset selection, grey without focus, type to select, folding sections | done | same; Finder's type to select is here already (TypeSelect.qml) | |
-| Lists and sidebars in Finder: select, type to select, rename, rubber band, grey selection behind, sections that close | done | tools/dev/finder-habits.py, light and dark; CTest finder-core | Cmd+Z while a Trash job still runs undoes the command before it |
+| Lists and sidebars in Finder: select, type to select, rename, rubber band, grey selection behind, sections that close | done | tools/dev/finder-habits.py, light and dark; CTest finder-core | Cmd+Z waits for running jobs and is shared with the desktop: undo-busy.py |
 | The desktop: select, Cmd+click, type to select, rename, Cmd+Y | done | the same script | no Use Stacks |
 | **Scrolling**: overlay bars, setting, momentum, rubber band, click in the bar | done | same | |
 | **Menus**: mouse-down, drag through, safe triangle, blink, Option, typing, arrows | done | same; the blink is here already: shelfkit-menublink † | |
 | **Windows**: resize band and cursors, cascade, snapping, slow Genie | done | window-habits.py † | |
 | Double-click an edge: only that edge goes to the screen's | done | kwin/effects/glass/resizekeys.cpp; tools/dev/resize-keys.py: Wayland, X11 and windows with their own frame, smallest and largest size kept | stays below the menu bar and above the Dock |
 | Opt-resize from the centre, Shift-resize keeps the proportions | done | the same; the keys count during the drag too. A resize without them is KWin's alone: same sizes and as many steps with shelf-glass unloaded (RESIZE_BARE=1) | |
-| Proxy icon, Cmd+click on the title, rename and move from the title | done | apps/common/widgets/documenttitle.cpp, SafeSave::move (never replaces a file); tools/dev/document-title.py for TextEdit and Preview, CTest textedit-window | the icon can't be dragged; Finder's own title and third-party apps have none |
+| Proxy icon, Cmd+click on the title, rename and move from the title | done | apps/common/widgets/documenttitle.cpp, SafeSave::move (never replaces a file); tools/dev/document-title.py for TextEdit and Preview, CTest textedit-window; dragged as the file (proxy-drag.py): Finder moves or copies it and the window follows, the Trash refuses it, unsaved text is saved first, an edit nobody saves by itself dims the icon | Finder's own title and third-party apps have none |
 | Dot for unsaved changes, Cmd+D for Don't Save | done | unsaved-dot.py † | |
 | Small panels and alerts in Shelf's look, Return and Esc, Return never erases | done | apps/common/widgets/panelstyle.cpp (Select Line, Adjust Size, the inspector); tools/dev/dialogs.py, light and dark | |
 | Alerts: icon, bold title, text, stacked buttons | done | ShellAlert.qml, alert.cpp, JobAlert.qml, captures of users-e2e.sh † | two short buttons share a row, as in Apple's Empty Trash [K14] |
@@ -398,7 +398,7 @@ a finger count). Any sideways scroll would look the same. It would take raw touc
 | Zoom with Ctrl and scrolling | done | settings-round.py ‡ | off by default: Ctrl and the wheel then no longer reach apps |
 | Accents | done | above | |
 | Custom highlight colour | done | settings-round.py ‡ | Shelf's own apps; folder colour is there too |
-| 1x, 1.25x, 1.5x, 2x | partial | scale-walk.py † up to 1.5, settings-shots.sh at 2x | the shell itself at 2x |
+| 1x, 1.25x, 1.5x, 2x | partial | scale-walk.py † up to 1.5, settings-shots.sh at 2x; panel-fit.py: every panel and menu inside 1024 x 640 at 1x and 1.25x, 1280 x 720 and 1024 x 640 at 1.5x | the Apps view is taller than 640 pt (its panel has a fixed height); the shell itself at 2x |
 | Empty, first launch, error, offline | done | app-states.py, below | |
 | Right-to-left text, very long names | missing | no layout is mirrored, no test has either | medium; he uses neither |
 
@@ -446,14 +446,13 @@ Where the spec disagrees with itself or with Apple's pictures. Nothing was chang
 
 Counted on 27 December, with every branch merged up to noon.
 
-1. Dark Dock closer to Apple's: 6 levels too dark (design/tokens.json, kwin/effects/glass). Small.
-2. App Store and uninstalling for Arch packages (apps/appstore/src/packagekitbackend.cpp, shell/backend/appremover.cpp). Large; PackageKit is his decision.
-3. Jarvis: "+" in its app, then rich cards, then windows, weather, reminders as tools. Medium to large.
-4. Mission Control's late frames at 240 Hz (kwin/effects/missioncontrol). Medium.
+1. App Store and uninstalling for Arch packages (apps/appstore/src/packagekitbackend.cpp, shell/backend/appremover.cpp). Large; PackageKit is his decision.
+2. Jarvis: "+" in its app, rich cards, windows, weather, reminders as tools. Begun on gg-controls (WIP commit), not merged.
+3. Hiding the menu bar on the desktop, sound timing, the shell's stall at a restart, Column view with 10,000 files. Begun on gg-musicpage (WIP commit), not merged.
+4. Dark menu less blue (fidelity.py: 5.5 levels; needs a second dark still with a menu). Small.
 5. Loose ends: one-line fields without Write with Jarvis, pages dragged between two Preview windows, HDR and VRR in Displays. Small to medium.
-6. Proof: ΔE sampler, pass or fail per surface, approved pictures, sound timing, the slider's ends (tools/dev). Medium.
-7. Accents in other people's apps (tools/input-method). Large.
-8. Memory: last, by his wish.
+6. Accents in other people's apps (tools/input-method). Large.
+7. Memory: last, by his wish.
 
 ## Needs the owner
 

@@ -31,6 +31,7 @@ Theme makeTheme(bool dark)
     th.capsuleDivider = PV(preview_capsuleDivider);
     th.capsuleActive = PV(preview_capsuleActive);
     th.glyph = PV(preview_glyph);
+    th.title = PV(finder_title);                   // 77 77 77 in Finder's and Preview's stills
     th.label = PV(label_primary);
     th.secondaryLabel = PV(label_secondary);
     th.tertiaryLabel = PV(label_tertiary);

@@ -68,8 +68,8 @@ Window {
         id: sheet
         x: Math.round((gal.width - width) / 2)
         y: gal.height - height
-        width: Tokens.widgetsGalleryWidth
-        height: Tokens.widgetsGalleryHeight
+        width: Math.min(Tokens.widgetsGalleryWidth, gal.width)
+        height: Math.min(Tokens.widgetsGalleryHeight, gal.height - 2 * Tokens.menuBarHeight)
         transform: Translate { id: lift; onYChanged: gal.syncShape() }
         MotionAnimation { id: rise; target: lift; property: "y"; from: Tokens.reduceMotion ? 0 : Tokens.widgetsGalleryHeight; to: 0
                           role: "panel" }

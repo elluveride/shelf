@@ -54,6 +54,7 @@ private:
     QRectF titleArea() const;
     void hoverTitle(bool on);
     void titleClicked(bool pathMenu);
+    void tellIcon(bool shown);
     void updateLayout();
     void updateShape();
     void updateShadow();
@@ -64,6 +65,8 @@ private:
     QPointF m_pressedAt;
     qreal m_proxy = 0;                  // how far the proxy icon is out
     QVariantAnimation *m_proxyAnim = nullptr;
+    QTimer m_overHandle;                // the pointer is on the app's handle over the icon (ProxyHandle), not on us
+    QPointF m_origin;                   // our corner on the display
     QTimer m_titleClick;                // a second click would zoom the window
 };
 
