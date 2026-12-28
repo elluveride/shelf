@@ -318,7 +318,7 @@ void Agent::attachScreenshot()
         return;
     m_shooting = true;
     Q_EMIT takingScreenshot(true);
-    QTimer::singleShot(400, this, [this] {   // the window is gone from the screen by then
+    QTimer::singleShot(700, this, [this] {   // the window is in the Dock by then (Genie: 500 ms)
         auto msg = QDBusMessage::createMethodCall(u"org.shelf.Shell"_s, u"/Shell"_s, u"org.shelf.Shell"_s, u"Screenshot"_s);
         msg << 4;
         auto *w = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg, 5000), this);
@@ -338,6 +338,11 @@ void Agent::onScreenshotDone(const QString &file)
     if (!file.isEmpty())
         attach({file});
     Q_EMIT takingScreenshot(false);
+    // out of the Dock again: a Wayland window can't do that itself
+    auto msg = QDBusMessage::createMethodCall(u"org.shelf.Shell"_s, u"/Shell"_s, u"org.shelf.Shell"_s, u"ActivateApp"_s);
+    msg << u"org.shelf.jarvis"_s;
+    msg.setAutoStartService(false);
+    QDBusConnection::sessionBus().asyncCall(msg, 2000);
 }
 
 void Agent::openSettings()

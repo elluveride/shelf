@@ -1,10 +1,10 @@
 // shelf-jarvis: the Jarvis app (IDEA.md 7.3). Conversations live in the shelf-agent daemon; this window lists them
 // (search, pins), shows one, and asks. Finder's "Ask Jarvis" starts it with --ask-files <paths>: the files are attached
 // to the next question (their contents go along as data and mark the conversation as holding outside content).
+#include <QApplication>
 #include <QCommandLineParser>
 #include <QDBusConnection>
 #include <QDBusMessage>
-#include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
@@ -66,7 +66,7 @@ int main(int argc, char *argv[])
         const QByteArray data = pictureForJarvis(core.arguments().at(2));
         return !data.isEmpty() && fwrite(data.constData(), 1, size_t(data.size()), stdout) == size_t(data.size()) && fflush(stdout) == 0 ? 0 : 1;
     }
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);   // KDE's platform theme hands only these the portal's file panel ("+" > Attach File)
     QGuiApplication::setApplicationName(u"shelf-jarvis"_s);
     QGuiApplication::setApplicationDisplayName(u"Jarvis"_s);
     QGuiApplication::setOrganizationDomain(u"shelf.org"_s);

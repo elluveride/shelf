@@ -68,7 +68,7 @@ public:
     Q_INVOKABLE void openSettings();   // System Settings > Jarvis (sign in / API key / model)
 
 Q_SIGNALS:
-    void takingScreenshot(bool now);   // Main.qml hides and shows the window
+    void takingScreenshot(bool now);   // Main.qml puts the window into the Dock meanwhile
     void daemonRunningChanged();
     void conversationsChanged();
     void queryChanged();

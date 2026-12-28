@@ -30,7 +30,13 @@ Window {
 
     Connections {
         target: Agent
-        function onTakingScreenshot(now) { if (now) win.hide(); else { win.show(); win.raise(); win.requestActivate(); composer.focusField() } }
+        // into the Dock, not hidden: a window shown again would stand somewhere else
+        function onTakingScreenshot(now) {
+            if (now) { win.showMinimized(); return }
+            if (win.visibility === Window.Minimized) win.showNormal()
+            win.requestActivate()
+            composer.focusField()
+        }
     }
 
     Shortcut { sequences: [StandardKey.Close, "Ctrl+Q", "Meta+Q", "Meta+W"]; onActivated: win.close() }

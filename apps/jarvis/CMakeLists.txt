@@ -1,7 +1,7 @@
 # Jarvis app (IDEA.md 7.3, Siri app position): every conversation with search and pins, the transcript streaming
 # live, Spotlight's confirmation sheet for consequential actions, and Finder's "Ask Jarvis" (files attached as data).
 # A client of the shelf-agent daemon (org.shelf.Agent1); it follows the shell's appearance like System Settings.
-find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 DBus)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Quick QuickControls2 DBus)
 find_package(KF6WindowSystem REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(WEBP REQUIRED IMPORTED_TARGET libwebp libwebpdemux)   # attached pictures (src/picture.cpp)
@@ -33,7 +33,7 @@ target_include_directories(shelfjarvis PUBLIC src ${CMAKE_SOURCE_DIR}/apps/commo
 target_link_libraries(shelfjarvis PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::DBus shelfkit PRIVATE PkgConfig::WEBP)
 
 qt_add_executable(shelf-jarvis src/main.cpp)
-target_link_libraries(shelf-jarvis PRIVATE shelfjarvis shelfjarvisplugin KF6::WindowSystem)
+target_link_libraries(shelf-jarvis PRIVATE shelfjarvis shelfjarvisplugin KF6::WindowSystem Qt6::Widgets)
 set(JARVIS_TARGETS shelfjarvis shelfjarvisplugin shelf-jarvis)
 
 install(TARGETS shelf-jarvis ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})

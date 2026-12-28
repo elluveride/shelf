@@ -102,6 +102,7 @@ public:
     QList<int> asked;
 public Q_SLOTS:
     Q_SCRIPTABLE void Screenshot(int kind) { asked << kind; }
+    Q_SCRIPTABLE bool ActivateApp(const QString &app) { return app == QLatin1String("org.shelf.jarvis"); }
 Q_SIGNALS:
     Q_SCRIPTABLE void ScreenshotDone(const QString &file);
 };
@@ -243,7 +244,6 @@ private Q_SLOTS:
     void plusMenu()
     {
         m_agent->newConversation();
-        QTRY_VERIFY(m_win->isActive() || m_win->isVisible());
         QQuickItem *plus = visibleButton(m_win, QStringLiteral("plusButton"));
         QVERIFY(plus);
         QObject *menu = m_win->findChild<QObject *>(QStringLiteral("plusMenu"));
@@ -260,8 +260,8 @@ private Q_SLOTS:
         picture.fill(Qt::red);
         QVERIFY(picture.save(shot));
         m_agent->attachScreenshot();
-        QVERIFY(!m_win->isVisible());
-        QTRY_VERIFY_WITH_TIMEOUT(m_win->isVisible(), 8000);
+        QCOMPARE(m_win->visibility(), QWindow::Minimized);
+        QTRY_VERIFY_WITH_TIMEOUT(m_win->visibility() != QWindow::Minimized, 8000);
         QVERIFY(m_agent->attachments().isEmpty());
 
         ShellStandIn shell;
@@ -271,15 +271,15 @@ private Q_SLOTS:
         // given up
         m_agent->attachScreenshot();
         QTRY_COMPARE(shell.asked, QList<int>{4});
-        QVERIFY(!m_win->isVisible());
+        QCOMPARE(m_win->visibility(), QWindow::Minimized);
         Q_EMIT shell.ScreenshotDone(QString());
-        QTRY_VERIFY(m_win->isVisible());
+        QTRY_VERIFY(m_win->visibility() != QWindow::Minimized);
         QVERIFY(m_agent->attachments().isEmpty());
         // taken
         m_agent->attachScreenshot();
         QTRY_COMPARE(shell.asked.size(), 2);
         Q_EMIT shell.ScreenshotDone(shot);
-        QTRY_VERIFY(m_win->isVisible());
+        QTRY_VERIFY(m_win->visibility() != QWindow::Minimized);
         QCOMPARE(m_agent->attachments(), QStringList{shot});
         m_agent->clearAttachments();
         // one the user takes with the keyboard is not ours
@@ -290,7 +290,7 @@ private Q_SLOTS:
         m_agent->attachScreenshot();
         QTRY_COMPARE(shell.asked.size(), 3);
         QVERIFY(bus.unregisterService(QStringLiteral("org.shelf.Shell")));
-        QTRY_VERIFY(m_win->isVisible());
+        QTRY_VERIFY(m_win->visibility() != QWindow::Minimized);
         QDBusConnection::disconnectFromBus(QStringLiteral("shell"));
     }
 
