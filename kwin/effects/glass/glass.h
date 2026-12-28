@@ -33,6 +33,7 @@ class BackgroundEffectItem;
 class DesktopReveal;
 class TileMenu;
 class AreaWatch;
+class FullScreenBar;
 class HungWatch;
 class ResizeKeys;
 class GLRenderTimeQuery;
@@ -127,6 +128,8 @@ public Q_SLOTS:
     // Dark Mode is on: Shelf's surfaces have white labels, so bright windows behind them are dimmed (tokens
     // glass.darkDim). Ends when the caller leaves the bus.
     void SetDark(bool dark);
+    // The menu bar hides on the desktop, too: FullScreenEdge then tells of every screen. Ends when the caller leaves the bus.
+    void SetBarHides(bool on);
     // Tells (AreaSeen, at once and on every change) whether this rect of the screen can be seen: areawatch.h. Global
     // coordinates; an empty rect ends it, as does the caller leaving the bus.
     void WatchArea(const QString &id, double x, double y, double width, double height);
@@ -177,6 +180,8 @@ private:
     TileMenu *m_tileMenu;
     QDBusServiceWatcher *m_motionClients = nullptr;
     QString m_darkClient, m_areaClient, m_hungClient;
+    QString m_barClient;
+    FullScreenBar *m_bar = nullptr;
     AreaWatch *m_areas;
     HungWatch *m_hung;
     ResizeKeys *m_resize;

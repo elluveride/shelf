@@ -1,3 +1,4 @@
+#include "filesaver.h"
 #include "cclayout.h"
 
 #include <QDir>
@@ -6,7 +7,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSaveFile>
 #include <QRect>
 #include <QSize>
 #include <QStandardPaths>
@@ -409,13 +409,8 @@ bool CCLayout::load()
 
 void CCLayout::save() const
 {
-    QDir().mkpath(QFileInfo(m_file).absolutePath());
     QJsonArray arr;
     for (const Item &it : m_items)
         arr.append(QJsonObject{{QStringLiteral("id"), it.id}, {QStringLiteral("col"), it.col}, {QStringLiteral("row"), it.row}});
-    QSaveFile f(m_file);
-    if (!f.open(QIODevice::WriteOnly))
-        return;
-    f.write(QJsonDocument(QJsonObject{{QStringLiteral("version"), 1}, {QStringLiteral("items"), arr}}).toJson());
-    f.commit();
+    FileSaver::write(m_file, QJsonDocument(QJsonObject{{QStringLiteral("version"), 1}, {QStringLiteral("items"), arr}}).toJson());
 }

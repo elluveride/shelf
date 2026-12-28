@@ -1,3 +1,5 @@
+#include "inifile.h"
+#include "soundplayer.h"
 #include "inputsources.h"
 #include "shellstate.h"
 #include "musiclink.h"
@@ -23,10 +25,13 @@
 
 #include <QAction>
 #include <QElapsedTimer>
+#include <QThreadPool>
 #include <QTimer>
 #include <QGuiApplication>
 #include <QColor>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusReply>
 #include <QDir>
 #include <QFileSystemWatcher>
 #include <QFile>
@@ -102,7 +107,11 @@ ShellState::ShellState(QObject *parent)
     // re-registered them and, when it quit, its QActions marked the whole component inactive, so the live shell's
     // Cmd+Space/Cmd+Tab/Cmd+H silently stopped working until it was restarted. A shell that finds the name taken
     // waits for it to be released (the previous instance exiting during a swap) and takes over then.
-    const bool owner = bus.registerService(QStringLiteral("org.shelf.Shell"));
+    // replaceable, as main() asked for it (asking again would take that back)
+    const auto claim = bus.isConnected() && bus.interface()
+        ? bus.interface()->registerService(QStringLiteral("org.shelf.Shell"), QDBusConnectionInterface::DontQueueService, QDBusConnectionInterface::AllowReplacement)
+        : QDBusReply<QDBusConnectionInterface::RegisterServiceReply>(QDBusError(QDBusError::Disconnected, QString()));
+    const bool owner = claim.isValid() && claim.value() == QDBusConnectionInterface::ServiceRegistered;
     if (owner)
         bus.registerObject(QStringLiteral("/Shell"), this, QDBusConnection::ExportScriptableSlots);
     else if (!s_demo) {
@@ -135,6 +144,15 @@ ShellState::ShellState(QObject *parent)
         if (t.elapsed() > 200)
             qWarning("global shortcut registration took %lld ms (is kglobalaccel running?)", t.elapsed());
     });
+    if (FileSaver::running())   // the session's shell, not a test or --grab
+        Startup::later(this, "sounds", [this] {
+            prepareSounds();
+            auto *s = ShellSettings::create(nullptr, nullptr);
+            connect(s, &ShellSettings::changed, this, [this, s, last = QStringList{s->alertSound(), s->soundEffectsDevice()}]() mutable {
+                if (const QStringList now{s->alertSound(), s->soundEffectsDevice()}; now != std::exchange(last, now))
+                    prepareSounds();
+            });
+        });
     // Dark is Shelf's default appearance; the choice persists in shell.conf [Appearance] mode.
     // System Settings (another process) edits the same file: ShellSettings re-reads it on change, and an
     // "auto" appearance flips at its own times.
@@ -643,6 +661,20 @@ QColor ShellState::imageColor(const QUrl &image, qreal x, qreal y, qreal w, qrea
     return QColor(int(rs / n), int(gs / n), int(bs / n));
 }
 
+// so that they start with their picture; again when another alert sound or output is chosen
+void ShellState::prepareSounds() const
+{
+    const auto *settings = ShellSettings::create(nullptr, nullptr);
+    const AssetPaths paths;
+    QStringList files;
+    for (const char *id : {"volume-tick", "notification", "screenshot", "trash"}) {
+        const QString what = settings->soundPlan(QLatin1String(id)).value(QStringLiteral("id")).toString();
+        if (const QUrl f = what.startsWith(u'/') ? QUrl::fromLocalFile(what) : paths.sound(what); !f.isEmpty() && !files.contains(f.toLocalFile()))
+            files << f.toLocalFile();
+    }
+    SoundPlayer::instance().prepare(files, settings->soundEffectsDevice());
+}
+
 void ShellState::playSound(const QString &id) const
 {
     // Settings > Sound decides whether it plays, which alert sound, how loud and on which output
@@ -655,6 +687,8 @@ void ShellState::playSound(const QString &id) const
     if (f.isEmpty() && what != id)
         f = paths.sound(id);   // chosen alert sound missing from the asset pack: Shelf's own
     if (f.isEmpty())
+        return;
+    if (FileSaver::running() && SoundPlayer::instance().play(f.toLocalFile(), plan.value(QStringLiteral("volume")).toReal(), plan.value(QStringLiteral("device")).toString()))
         return;
     const QStringList players{QStringLiteral("pw-play"), QStringLiteral("paplay")};
     for (const QString &player : players)
@@ -795,6 +829,30 @@ void SystemStatus::runAsync(const QString &program, const QStringList &args, std
         return;
     }
     m_running.insert(key);
+    // Not from this thread: starting a program lasts until it runs, and on a busy computer that was half a second (stallwatch)
+    if (FileSaver::running()) {
+        static auto *pool = [] { auto *p = new QThreadPool; p->setMaxThreadCount(4); return p; }();
+        pool->start([me = QPointer<SystemStatus>(this), program, args, done, then, key] {
+            QProcess p;
+            p.setStandardInputFile(QProcess::nullDevice());
+            p.start(program, args);
+            const bool ok = p.waitForFinished(5000) && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
+            if (p.state() != QProcess::NotRunning) {
+                p.kill();
+                p.waitForFinished(1000);
+            }
+            QMetaObject::invokeMethod(qApp, [me, ok, out = QString::fromUtf8(p.readAllStandardOutput()), done, then, key] {
+                if (!me)
+                    return;
+                me->m_running.remove(key);
+                if (ok && done)
+                    done(out);
+                if (then)
+                    then();
+            }, Qt::QueuedConnection);
+        });
+        return;
+    }
     auto *p = new QProcess(this);
     p->setStandardInputFile(QProcess::nullDevice());   // interactive CLIs (bluetoothctl) exit on EOF instead of waiting
     auto *watchdog = new QTimer(p);
@@ -929,7 +987,7 @@ void ShellState::publishSaver(const QUrl &light, const QUrl &dark, const QString
 {
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/shelf");
     QDir().mkpath(dir);
-    QSettings s(dir + QStringLiteral("/saver.ini"), QSettings::IniFormat);
+    IniFile s(dir + QStringLiteral("/saver.ini"));
     const std::pair<const char *, QString> values[] = {
         {"Saver/light", light.toLocalFile()}, {"Saver/dark", dark.toLocalFile()}, {"Saver/main", mainDisplay}};
     for (const auto &[key, value] : values)
@@ -1037,6 +1095,7 @@ void ShellState::writeReopenWindows(bool on)
 {
     if (on == readReopenWindows())
         return;   // never rewrite ksmserverrc for nothing
+    // at once, not through FileSaver: the logout that reads it is asked for next
     KConfig cfg(QStringLiteral("ksmserverrc"), KConfig::NoGlobals);
     cfg.group(QStringLiteral("General")).writeEntry("loginMode", on ? QStringLiteral("restorePreviousLogout") : QStringLiteral("emptySession"));
     cfg.sync();

@@ -283,7 +283,20 @@ FocusScope {
         }
     }
 
+    // An arrow key held down only selects; the folder it stops at opens beside it. Opening each one on the way took several times
+    // as long as the key's repeat.
+    property string passing: ""
+    Timer { id: rest; interval: 120; onTriggered: cv.settle() }
+    function settle() {
+        rest.stop()
+        const url = passing
+        passing = ""
+        if (url === "" || !activeModel || activeColumn >= cols.count || browser.selectionCount !== 1 || !browser.isSelected(url)) return
+        const row = activeModel.indexOfUrl(url)
+        if (row >= 0 && activeModel.isDirAt(row)) clickRow(activeColumn, cols.get(activeColumn).url, url, true, { modifiers: 0, button: Qt.LeftButton })
+    }
     function clickRow(colIndex, colUrl, url, isDir, m) {
+        passing = ""
         cv.forceActiveFocus()
         const mods = m.modifiers & (Qt.ShiftModifier | Qt.ControlModifier | Qt.MetaModifier)
         if (isDir && !mods) {
@@ -304,15 +317,18 @@ FocusScope {
     }
 
     TypeSelect { id: typeSelect; browser: cv.browser; model: cv.activeModel }
-    function keySelect(row) {
+    function keySelect(row, repeats) {
         const m = cv.activeModel
         if (!m || row < 0 || row >= m.count) return
-        clickRow(activeColumn, cols.get(activeColumn).url, m.urlAt(row), m.isDirAt(row), { modifiers: 0, button: Qt.LeftButton })
+        const url = m.urlAt(row), dir = m.isDirAt(row)
+        clickRow(activeColumn, cols.get(activeColumn).url, url, dir && !repeats, { modifiers: 0, button: Qt.LeftButton })
+        if (dir && repeats) { passing = url; rest.restart() }
         revealRow(row)
     }
     Keys.onPressed: (e) => {
         const m = cv.activeModel
         if (!m) return
+        if (passing !== "" && !e.isAutoRepeat) settle()
         const cur = browser.cursorRow()
         const plain = !(e.modifiers & (Qt.MetaModifier | Qt.AltModifier | Qt.ControlModifier))
         const page = Math.max(1, Math.floor(cv.height / Tokens.finderColumnRowHeight) - 1)
@@ -322,16 +338,16 @@ FocusScope {
             if (e.modifiers & Qt.ShiftModifier) {   // extend within the column, don't open folders
                 browser.selectRow(next, Qt.ShiftModifier)
             } else {
-                keySelect(next)
+                keySelect(next, e.isAutoRepeat)
             }
         } else if (e.key === Qt.Key_Home) {
             keySelect(0)
         } else if (e.key === Qt.Key_End) {
             keySelect(m.count - 1)
         } else if (e.key === Qt.Key_PageDown) {
-            keySelect(Math.min(m.count - 1, Math.max(0, cur) + page))
+            keySelect(Math.min(m.count - 1, Math.max(0, cur) + page), e.isAutoRepeat)
         } else if (e.key === Qt.Key_PageUp) {
-            keySelect(Math.max(0, cur - page))
+            keySelect(Math.max(0, cur - page), e.isAutoRepeat)
         } else if (e.key === Qt.Key_Right) {
             if (activeColumn + 1 < cols.count) {
                 const nm = columnModel(activeColumn + 1)

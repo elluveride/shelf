@@ -139,6 +139,7 @@ public:
     Q_INVOKABLE QColor imageColor(const QUrl &image, qreal x, qreal y, qreal w, qreal h) const;
     // Plays a Shelf sound id (pack or placeholder) through pw-play/paplay, fire-and-forget.
     Q_INVOKABLE void playSound(const QString &id) const;
+    void prepareSounds() const;
 
 public Q_SLOTS:
     Q_SCRIPTABLE void ToggleSpotlight();

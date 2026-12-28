@@ -116,8 +116,9 @@ private:
     void start(const QString &program, const QStringList &args, const QString &token);
     void readHelpers();
     bool isHelper(const AppEntry &e) const;   // not in the Apps view, Spotlight and Finder's Applications
-    std::unique_ptr<QThread> m_reader;   // cameWithShelf() takes some 10 ms: begun with the list, waited for by the first who needs it
-    std::shared_ptr<QSet<QString>> m_helpers;
+    std::unique_ptr<QThread> m_reader;   // cameWithShelf() takes some 10 ms, on a busy disk much longer
+    bool m_readAgain = false;
+    QSet<QString> m_helpers;
     QList<AppEntry> m_apps, m_hiddenApps;   // hidden: NoDisplay=true, only for windowApp()
     QPointer<QWindow> m_inputWindow;   // the shell window that got the last press / key (token surface + serial)
 };

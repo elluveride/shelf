@@ -3,7 +3,7 @@ import QtQml
 import ShelfKit
 import ShelfShell
 
-// The menu bar over a full-screen app (macOS): pushing the pointer against the top edge slides it down; it goes again
+// The menu bar over a full-screen app (macOS), and over everything when it hides on the desktop, too (GlassLink.barHides): pushing the pointer against the top edge slides it down; it goes again
 // once the pointer has left it and nothing opened from it is open any more. shelf-glass watches the edge
 // (kwin/effects/glass/fullscreenbar.h: never while a game holds the pointer). A second MenuBar on the overlay layer,
 // because the usual one lies under full-screen windows; it is made the first time it is needed.
@@ -32,11 +32,12 @@ QtObject {
         function onFullScreenEdgeGone(screen) { if (screen === fsb.screenName) fsb.hide() }
     }
     onBusyChanged: if (!busy) leave.restart()
+    property Connections mode: Connections { target: GlassLink; function onBarHidesChanged() { fsb.leave.restart() } }
     // Ctrl+F2 over a full-screen app: the keyboard goes to the main display's bar, so that is the one that slides in
     property Connections keyboard: Connections {
         target: ShellState
         function onMenuBarFocusRequested() {
-            if (fsb.screenName === (LayerShell.popupScreen || MainScreen.name) && GlassLink.fullScreenScreens.includes(fsb.screenName)) fsb.show()
+            if (fsb.screenName === (LayerShell.popupScreen || MainScreen.name) && (GlassLink.barHides || GlassLink.fullScreenScreens.includes(fsb.screenName))) fsb.show()
         }
     }
     // a moment's grace: a click on a menu title moves the pointer out of the bar before the menu counts as open

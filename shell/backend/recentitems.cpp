@@ -1,3 +1,4 @@
+#include "filesaver.h"
 #include "recentitems.h"
 
 #include <QDir>
@@ -6,7 +7,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSaveFile>
 #include <QStandardPaths>
 #include <QXmlStreamReader>
 
@@ -107,10 +107,7 @@ QList<RecentItems::Document> RecentItems::parseXbel(const QByteArray &xml)
 RecentItems::History RecentItems::load() const
 {
     History h;
-    QFile f(m_history);
-    if (!f.open(QIODevice::ReadOnly))
-        return h;
-    const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+    const QJsonObject o = QJsonDocument::fromJson(FileSaver::read(m_history)).object();
     for (const QJsonValue &v : o.value(u"apps"_s).toArray())
         if (!v.toString().isEmpty())
             h.apps << v.toString();
@@ -120,15 +117,10 @@ RecentItems::History RecentItems::load() const
 
 void RecentItems::save(const History &h) const
 {
-    QDir().mkpath(QFileInfo(m_history).absolutePath());
-    QSaveFile f(m_history);
-    if (!f.open(QIODevice::WriteOnly))
-        return;
     QJsonObject o{{u"apps"_s, QJsonArray::fromStringList(h.apps)}};
     if (h.clearedAt.isValid())
         o.insert(u"clearedAt"_s, h.clearedAt.toUTC().toString(Qt::ISODateWithMs));
-    f.write(QJsonDocument(o).toJson(QJsonDocument::Indented));
-    f.commit();
+    FileSaver::write(m_history, QJsonDocument(o).toJson(QJsonDocument::Indented));
 }
 
 void RecentItems::noteApp(const QString &appId)

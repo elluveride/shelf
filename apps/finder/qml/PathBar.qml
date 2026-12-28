@@ -10,6 +10,7 @@ Rectangle {
     height: Tokens.finderPathBarHeight
     color: "transparent"   // the window is this colour, with round corners
     readonly property var crumbs: {
+        if (!visible) return []   // not built anew at every step through folders
         const c = FileOps.pathChain(browser.location)
         // like Finder, start at the home folder when inside it
         const h = c.findIndex(x => x.isHome)

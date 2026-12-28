@@ -1,3 +1,4 @@
+#include "filesaver.h"
 #include "weather.h"
 #include "startup.h"
 
@@ -11,7 +12,6 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
-#include <QSaveFile>
 #include <QStandardPaths>
 #include <QUrlQuery>
 
@@ -33,20 +33,12 @@ QString cachePath()
 
 QJsonObject readJson(const QString &file)
 {
-    QFile f(file);
-    if (!f.open(QIODevice::ReadOnly))
-        return {};
-    return QJsonDocument::fromJson(f.readAll()).object();
+    return QJsonDocument::fromJson(FileSaver::read(file)).object();
 }
 
 bool writeJson(const QString &file, const QJsonObject &o)
 {
-    QDir().mkpath(QFileInfo(file).absolutePath());
-    QSaveFile f(file);
-    if (!f.open(QIODevice::WriteOnly))
-        return false;
-    f.write(QJsonDocument(o).toJson(QJsonDocument::Indented));
-    return f.commit();
+    return FileSaver::write(file, QJsonDocument(o).toJson(QJsonDocument::Indented));
 }
 
 // "2026-12-10T06:00" (location-local, no zone) -> a QDateTime we only compare with other local times

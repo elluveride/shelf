@@ -162,6 +162,11 @@ private Q_SLOTS:
         s.setMenuBarShown(QStringLiteral("wifi"), false);   // no duplicates
         QVERIFY(s.menuBarOrder().isEmpty());
         QVERIFY(!s.menuBarChevron());   // Golden Gate has none
+        QCOMPARE(s.menuBarAutohide(), QStringLiteral("fullscreen"));
+        s.setMenuBarAutohide(QStringLiteral("always"));
+        QCOMPARE(ShellSettings(f, nullptr).menuBarAutohide(), QStringLiteral("always"));
+        s.setMenuBarAutohide(QStringLiteral("sometimes"));
+        QCOMPARE(s.menuBarAutohide(), QStringLiteral("fullscreen"));
         s.setMenuBarChevron(true);
         QVERIFY(ShellSettings(f, nullptr).menuBarChevron());
         s.setMenuBarChevron(false);

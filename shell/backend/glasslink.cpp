@@ -4,7 +4,9 @@
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDBusServiceWatcher>
 #include <QDBusVariant>
+#include <QTimer>
 
 using namespace Qt::StringLiterals;
 
@@ -19,6 +21,11 @@ GlassLink::GlassLink(QObject *parent)
                 SIGNAL(tileMenuRequested(QString,QString,double,double,bool,bool,int,QStringList)));
     bus.connect(service, path, iface, u"TileMenuLeft"_s, this, SIGNAL(tileMenuLeft(bool)));
     bus.connect(service, path, iface, u"FullScreenScreens"_s, this, SLOT(onFullScreenScreens(QStringList)));
+    auto *kwin = new QDBusServiceWatcher(service, bus, QDBusServiceWatcher::WatchForRegistration, this);
+    connect(kwin, &QDBusServiceWatcher::serviceRegistered, this, [this] {   // KWin starts anew after a crash and knows nothing
+        if (m_barWanted)
+            QTimer::singleShot(2000, this, &GlassLink::askBarHides);   // its effects come after its name
+    });
     QDBusMessage get = QDBusMessage::createMethodCall(service, path, u"org.freedesktop.DBus.Properties"_s, u"Get"_s);
     get << iface << u"FullScreen"_s;
     get.setAutoStartService(false);
@@ -44,6 +51,33 @@ void GlassLink::setDark(bool dark)
     m << dark;
     m.setAutoStartService(false);
     QDBusConnection::sessionBus().call(m, QDBus::NoBlock);
+}
+
+void GlassLink::setBarHides(bool on)
+{
+    if (on == m_barWanted)
+        return;
+    const bool before = barHides();
+    m_barWanted = on;
+    m_barPossible = true;
+    askBarHides();
+    if (before != barHides())
+        Q_EMIT barHidesChanged();
+}
+
+void GlassLink::askBarHides()
+{
+    QDBusMessage m = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/ShelfGlass"_s, u"org.shelf.Glass"_s, u"SetBarHides"_s);
+    m << m_barWanted;
+    m.setAutoStartService(false);
+    auto *w = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(m, 3000), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
+        w->deleteLater();
+        const bool before = barHides();
+        m_barPossible = !w->isError();
+        if (before != barHides())
+            Q_EMIT barHidesChanged();
+    });
 }
 
 void GlassLink::tileWindow(const QString &uuid, const QString &action)

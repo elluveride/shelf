@@ -716,6 +716,42 @@ private Q_SLOTS:
         qInfo("10k folder: listed+sorted in %lld ms, re-sort by kind %lld ms", listMs, sortMs);
         QVERIFY2(listMs < 10000, "10,000-entry listing too slow");
     }
+    // Column view empties the window's own model while that still lists: nothing may arrive afterwards
+    void emptiedWhileListing()
+    {
+        QTemporaryDir dir, other;
+        for (int i = 0; i < 3000; ++i)
+            touch(dir.filePath(QStringLiteral("file %1.txt").arg(i)));
+        touch(other.filePath(QStringLiteral("one.txt")));
+        FolderModel m;
+        m.setUrl(QUrl::fromLocalFile(dir.path()));
+        m.setUrl(QUrl());
+        QTest::qWait(1500);
+        QCOMPARE(m.rowCount(), 0);
+        QVERIFY(!m.loading());
+        // another folder in the middle of a listing: still loading until its own files are there, and only those
+        m.setUrl(QUrl::fromLocalFile(dir.path()));
+        m.setUrl(QUrl::fromLocalFile(other.path()));
+        QVERIFY(m.loading());
+        QTRY_VERIFY_WITH_TIMEOUT(!m.loading(), 10000);
+        QCOMPARE(m.rowCount(), 1);
+    }
+    // files that arrive in an open folder land where sorting puts them
+    void arriveSorted()
+    {
+        QTemporaryDir dir;
+        for (int i = 0; i < 200; i += 2)
+            touch(dir.filePath(QStringLiteral("file %1.txt").arg(i)));
+        FolderModel m;
+        QSignalSpy done(&m, &FolderModel::completed);
+        m.setUrl(QUrl::fromLocalFile(dir.path()));
+        QVERIFY(done.wait(10000));
+        for (int i = 1; i < 200; i += 2)
+            touch(dir.filePath(QStringLiteral("file %1.txt").arg(i)));
+        QTRY_COMPARE_WITH_TIMEOUT(m.rowCount(), 200, 15000);
+        for (int i = 0; i < 200; ++i)
+            QCOMPARE(m.get(i).value(QStringLiteral("name")).toString(), QStringLiteral("file %1.txt").arg(i));
+    }
     void fileOps()
     {
         QTemporaryDir dir;

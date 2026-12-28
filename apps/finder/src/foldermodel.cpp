@@ -609,6 +609,14 @@ void FolderModel::startListing()
         m_error.clear();
         Q_EMIT errorChanged();
     }
+    if (m_lister && (!m_url.isValid() || m_url.isEmpty() || isVirtualApps(m_url))) {
+        // nothing of the old folder may arrive any more: Column view empties the window's own model while that still lists, and
+        // 10,000 files went into it one by one, unseen
+        m_lister->disconnect(this);
+        m_lister->stop();
+        m_lister->deleteLater();
+        m_lister = nullptr;
+    }
     if (!m_url.isValid() || m_url.isEmpty()) {
         setLoading(false);
         return;
@@ -627,7 +635,10 @@ void FolderModel::startListing()
         connect(m_lister, &KCoreDirLister::itemsDeleted, this, &FolderModel::onItemsDeleted);
         connect(m_lister, &KCoreDirLister::refreshItems, this, &FolderModel::onRefreshItems);
         connect(m_lister, qOverload<>(&KCoreDirLister::completed), this, &FolderModel::onCompleted);
-        connect(m_lister, qOverload<>(&KCoreDirLister::canceled), this, &FolderModel::onCompleted);
+        connect(m_lister, qOverload<>(&KCoreDirLister::canceled), this, [this] {
+            if (!m_opening)   // openUrl() ends the listing before this one: the new one has only begun
+                onCompleted();
+        });
         connect(m_lister, &KCoreDirLister::jobError, this, [this](KIO::Job *job) {
             if (m_url.scheme() == u"tags")   // Baloo's tags:/ fails for a tag nothing carries yet: show it empty
                 return;
@@ -647,7 +658,9 @@ void FolderModel::startListing()
     // folder doesn't wait for a fresh KIO listing; reload() and searches always list again.
     const bool fresh = m_forceReload || !m_search.isEmpty() || !m_url.isLocalFile();
     m_forceReload = false;
+    m_opening = true;
     m_lister->openUrl(target, fresh ? KCoreDirLister::Reload : KCoreDirLister::NoFlags);
+    m_opening = false;
 }
 
 void FolderModel::listApplications()
@@ -687,9 +700,12 @@ void FolderModel::onItemsAdded(const QUrl &, const KFileItemList &items)
             m_flush.start();
         return;
     }
-    for (const KFileItem &it : items) {   // live updates after the listing: one sorted insert each
+    // live updates after the listing: one sorted insert each, so that selection and position stay
+    const bool flat = std::none_of(m_rows.cbegin(), m_rows.cend(), [](const Entry &e) { return e.depth > 0; });
+    for (const KFileItem &it : items) {
         Entry e = makeEntry(it, 0);
-        const int pos = insertPos(e, 0, int(m_rows.size()), 0);
+        const int pos = flat ? int(std::upper_bound(m_rows.cbegin(), m_rows.cend(), e, [this](const Entry &a, const Entry &b) { return lessThan(a, b); }) - m_rows.cbegin())
+                             : insertPos(e, 0, int(m_rows.size()), 0);
         beginInsertRows({}, pos, pos);
         m_rows.insert(pos, e);
         endInsertRows();

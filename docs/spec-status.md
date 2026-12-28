@@ -113,7 +113,7 @@ Everything nested runs in a private KWin; "not tried live" means exactly that.
 | Cmd+drag reorders | done | menubar-order.test.mjs †, menubar-drag.py † | not tried live |
 | Items without room | done | hidden without a sign, chevron off by default: menubar-items.py † with 0 and 25 extras | 5.1 still asks for the chevron [K4] |
 | Over full-screen apps | done | fullscreen-bar.py † | opens after 100 ms at the edge, the spec says 300; Apple's time isn't measured |
-| Automatically hide the menu bar on the desktop | missing | MenuBarPane.qml: "always stays visible" | in the reference's Menu Bar pane, not in the spec's text. Medium |
+| Automatically hide the menu bar on the desktop | done | menubar-hide.py | "Always" beside the default "In Full Screen Only"; without shelf-glass the bar stays |
 | Ctrl+F2 and Ctrl+F3 | done | menu-keys.py †, a11y-audit.py † | |
 
 GTK 3, tried for this audit with a small test program: its menus appear in the menu bar, and with a normal title bar it gets Shelf's traffic
@@ -249,7 +249,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | App | Status | Evidence | Open |
 |---|---|---|---|
 | **6.1 Finder**: four views, tabs, tags, path and status bar, Get Info, Go to Folder, rename, Trash, spring-loading, Applications | done | tst_finder †, apps-round-e2e.py †, day-e2e.py † | seven tag colours only |
-| 10,000 files | partial | tst_finder `bigFolder` †: listed and sorted | frame rate in Column view never measured. Small |
+| 10,000 files | partial | tst_finder `bigFolder` †, finder-columns.py | Column view as smooth as with 200 files at 60 Hz, drawn in software; not measured at 240 Hz on the graphics card |
 | Connect to Server | owner | ConnectServer.qml | a real server |
 | **6.2 System Settings**: layout, search, links | done | captures †, tools/tests/test_settings_index.py †, spotlight-actions.test.mjs † | |
 | Panes | partial | all of the list exist except Screen Saver (gg-saver); Settings' controls clicked one by one by click-round.sh | about 40 rows are greyed out with a reason. Input sources, VPN, text highlight, folder colour and Ctrl-scroll zoom work since the second round (settings-round.py ‡, settings-vpn ‡). VPN only against a stand-in for NetworkManager; OpenVPN files need networkmanager-openvpn. Worth building: HDR and VRR (DisplaysPane). Startup Disk and automatic login only show |
@@ -448,7 +448,7 @@ Counted on 27 December, with every branch merged up to noon.
 
 1. App Store and uninstalling for Arch packages (apps/appstore/src/packagekitbackend.cpp, shell/backend/appremover.cpp). Large; PackageKit is his decision.
 2. Jarvis: "+" in its app, rich cards, windows, weather, reminders as tools. Begun on gg-controls (WIP commit), not merged.
-3. Hiding the menu bar on the desktop, sound timing, the shell's stall at a restart, Column view with 10,000 files. Begun on gg-musicpage (WIP commit), not merged.
+3. Column view with 10,000 files at 240 Hz on the graphics card. Done meanwhile: hiding the menu bar, sound timing (sound-timing.py), the shell's stall at a restart (restart-stall.py).
 4. Dark menu less blue (fidelity.py: 5.5 levels; needs a second dark still with a menu). Small.
 5. Loose ends: one-line fields without Write with Jarvis, pages dragged between two Preview windows, HDR and VRR in Displays. Small to medium.
 6. Accents in other people's apps (tools/input-method). Large.
