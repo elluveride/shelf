@@ -309,7 +309,8 @@ class Executor:
                 r = await self.run([tool, "-l", str(limit), query], timeout=5)
                 if r.ok:
                     lines = [l.strip() for l in r.out.splitlines() if l.strip().startswith("/")]
-                    return lines[:limit]
+                    if lines:   # nothing: also what an index says that is off, not finished or leaves the folder out
+                        return lines[:limit]
         return await asyncio.to_thread(bounded_walk, self.home, query, limit)
 
     async def clipboard(self) -> str | None:
