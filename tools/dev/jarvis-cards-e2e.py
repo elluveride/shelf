@@ -38,7 +38,7 @@ import a11y  # noqa: E402
 import uidrive as ui  # noqa: E402
 
 PREFIX = Path(os.environ["XDG_RUNTIME_DIR"]).parent / "prefix"
-os.environ.update(PATH=f"{PREFIX}/bin:" + os.environ["PATH"], QT_QPA_PLATFORMTHEME="kde", XDG_CURRENT_DESKTOP="KDE")
+os.environ.update(PATH=f"{PREFIX}/bin:" + os.environ["PATH"], QT_QPA_PLATFORMTHEME="kde", XDG_CURRENT_DESKTOP="KDE", PLASMA_INTEGRATION_USE_PORTAL="1")
 CTRL = 29
 
 
@@ -114,7 +114,13 @@ for action, right in (("left", lambda g: g[0] < 12 and 700 < g[2] <= 720), ("qua
     ui.check(f"{action}: Undo puts it back", at() == start, (at(), start))
 ui.check("an unknown id or action is refused", glass("ArrangeWindow", wid, "explode") == "('',)" and glass("ArrangeWindow", "nope", "left") == "('',)")
 
-app = subprocess.Popen(["shelf-jarvis"], stdout=open(f"{ui.OUT}/jarvis.log", "w"), stderr=subprocess.STDOUT)
+# the file panel comes from the real portal; Qt looks for it when the app starts
+portal = subprocess.Popen(["bash", str(HERE / "portal-e2e.sh"), ui.BUILD, "none"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          env=dict(os.environ, PORTAL_LOG="/dev/null"))
+VERSION = ["gdbus", "call", "--session", "--dest", "org.freedesktop.portal.Desktop", "--object-path", "/org/freedesktop/portal/desktop",
+           "--method", "org.freedesktop.DBus.Properties.Get", "org.freedesktop.portal.FileChooser", "version"]
+ui.check("the portal is up", ui.wait_for(lambda: subprocess.run(VERSION, capture_output=True).returncode == 0, 25))
+app = subprocess.Popen(["shelf-jarvis"], cwd=home / "Documents", stdout=open(f"{ui.OUT}/jarvis.log", "w"), stderr=subprocess.STDOUT)
 ui.window("jarvis", 20)
 time.sleep(2)
 
@@ -166,16 +172,23 @@ time.sleep(0.6)
 plus = spot("Attach", role=None)
 ui.check("the + button has a name", plus is not None, [s[:2] for s in spots()][:40])
 if plus:
+    ui.kwin_js("for (const w of workspace.windowList()) if (w.resourceClass.includes('jarvis')) { const g = w.frameGeometry; w.frameGeometry = {x: 60, y: 60, width: g.width, height: g.height} }")
+    time.sleep(1)
+    stood = ui.window("jarvis")
+    plus = spot("Attach")
     ui.click(*plus[4], 1)
     ui.capture(f"{MODE}-plus-menu")
     ui.key(108)         # Down, Down, Return: Take Screenshot
     ui.key(108)
-    ui.key(ui.RETURN, 2)
-    ui.check("the window steps aside for the picture", ui.window("jarvis", 1) is None)
+    ui.key(ui.RETURN, 2.5)
+    away = lambda: "true" in ui.kwin_js("for (const w of workspace.windowList()) if (w.resourceClass.includes('jarvis')) print(w.minimized)")  # noqa: E731
+    ui.check("the window steps aside for the picture", away())
     ui.pointer("move", 200, 200, "wait", 100, "down", "wait", 60, "move", 400, 300, "wait", 60, "move", 500, 380, "wait", 60, "up")
-    back = ui.window("jarvis", 10)
+    ui.wait_for(lambda: not away(), 10)
     time.sleep(1.5)
-    ui.check("it comes back with the picture attached", back is not None and any(s[0].startswith("Screenshot") for s in spots()), [s[0] for s in spots()][-12:])
+    back = ui.window("jarvis")
+    ui.check("it comes back with the picture attached", not away() and any(s[0].startswith("Screenshot") for s in spots()), [s[0] for s in spots()][-12:])
+    ui.check("where it stood", list(back or []) == list(stood), (back, stood))
     ui.capture(f"{MODE}-plus-screenshot")
     plus = spot("Attach")
     ui.click(*plus[4], 1)
@@ -183,14 +196,25 @@ if plus:
     ui.key(108)
     ui.key(ui.RETURN, 2)
     ui.key(1, 1.5)      # Escape in the selector
-    ui.check("given up: the window comes back as it was", ui.window("jarvis", 8) is not None and sum(s[0].startswith("Screenshot") for s in spots()) == 1)
+    ui.check("given up: the window comes back as it was", ui.wait_for(lambda: not away(), 8) and "jarvis" in ui.active_window() and sum(s[0].startswith("Screenshot") for s in spots()) == 1)
     ui.click(*spot("Attach")[4], 1)
     ui.key(108)
     ui.key(ui.RETURN, 3)
     chooser = ui.window("Attach to Your Question", 8)
     ui.check("Attach File… opens the file panel", chooser is not None)
+    time.sleep(1)
     ui.capture(f"{MODE}-plus-file")
-    ui.key(1, 1)
+    if chooser:
+        ui.click(chooser[0] + 230, chooser[1] + 110)      # the only file there
+        ui.click(chooser[0] + chooser[2] - 60, chooser[1] + chooser[3] - 32, 2.5)
+        ui.check("the chosen file joins the picture", any(s[0] == "lab.txt" for s in spots()) and any(s[0].startswith("Screenshot") for s in spots()), [s[0] for s in spots()][-12:])
+        ui.capture(f"{MODE}-plus-chosen")
+os.killpg(portal.pid, 15)
+
+# what close_window does once the user has pressed Allow
+ident = next((w["id"] for w in windows() if "textedit" in w["app"]), "")
+ui.check("close: the window goes", "true" in glass("CloseWindow", ident) and ui.wait_for(lambda: not any(w["id"] == ident for w in windows()), 5), windows())
+ui.check("close: an unknown one is refused", "false" in glass("CloseWindow", "nope"))
 for p in (app, edit, term):
     p.terminate()
 log = Path(f"{ui.OUT}/jarvis.log").read_text()
