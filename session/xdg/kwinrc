@@ -11,6 +11,9 @@ overviewEnabled=false
 windowviewEnabled=false
 # its Meta+T would swallow Cmd+T (new tab) before apps see it; macOS has no tiles editor
 tileseditorEnabled=false
+# Accessibility > Zoom is off until it is turned on, as on macOS: its Meta+= Meta+- Meta+0 took Terminal's Bigger, Smaller and
+# Default Font Size
+zoomEnabled=false
 
 [org.kde.kdecoration2]
 library=org.shelf.decoration

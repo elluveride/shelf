@@ -41,6 +41,7 @@
 #include "main.h"
 #include "effect/effecthandler.h"
 #include "effect/effectwindow.h"
+#include "effect/quickeffect.h"
 #include "opengl/eglcontext.h"
 #include "opengl/glplatform.h"
 #include "opengl/glrendertimequery.h"
@@ -60,6 +61,7 @@
 #include <QDBusConnection>
 #include <QDBusServiceWatcher>
 #include <QGuiApplication>
+#include <QQuickItem>
 #include <QLoggingCategory>
 #include <QScreen>
 
@@ -637,6 +639,20 @@ void ShelfGlassEffect::prePaintScreen(ScreenPrePaintData &data)
         f.current.clear();
     }
     effects->prePaintScreen(data);
+    m_covered = coveredByScene(data.screen);   // after the chain: the view has drawn its picture for this frame by now
+}
+
+// Mission Control's view is a picture without transparency over the whole display, above every window; KWin draws the
+// desktop with all its windows and their glass beneath it all the same, in every frame. The view says that it wants none
+// of it (hidesDesktop in MissionControlView.qml); its thumbnails are drawn on their own and don't come from here.
+bool ShelfGlassEffect::coveredByScene(LogicalOutput *screen)
+{
+    auto *scene = qobject_cast<QuickSceneEffect *>(effects->activeFullScreenEffect());
+    if (!scene || !scene->isActive())
+        return false;
+    const QuickSceneView *view = scene->viewForScreen(screen);
+    return view && view->isVisible() && !view->isDirty() && view->geometry() == screen->geometry() && view->rootItem()
+        && view->rootItem()->property("hidesDesktop").toBool();
 }
 
 static bool itemTreeHasRepaints(Item *item, RenderView *view)
@@ -675,7 +691,7 @@ void ShelfGlassEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowP
             data.setTranslucent();
     }
     effects->prePaintWindow(view, w, data); // the rest of the chain first: its masks and repaints count too
-    if (!m_cache)
+    if (!m_cache || m_covered)   // covered: not recorded, so the first frame without the cover draws all glass anew
         return;
     ViewFrame &f = m_frames[view];
     // Glass windows judge their backdrop now: every window below has been through the whole prePaint chain, and the
@@ -1165,6 +1181,8 @@ bool ShelfGlassEffect::shouldBlur(const EffectWindow *w, int mask, const WindowP
 bool ShelfGlassEffect::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w,
                                    int mask, const Region &deviceRegion, WindowPaintData &data)
 {
+    if (m_covered)
+        return true;
     if (DesktopReveal *r = desktopReveal()) {
         QPointF offset;
         qreal opacity = 1;

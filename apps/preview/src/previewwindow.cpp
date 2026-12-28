@@ -273,6 +273,7 @@ void PreviewWindow::buildActions()
     fitAction = make(u"Fit"_s);   // toolbar/test handle; the menu item is "Zoom to Fit"
     connect(fitAction, &QAction::triggered, this, &PreviewWindow::fit);
     zoomFitAction = make(tr("Zoom to Fit"), QKeySequence(u"Ctrl+9"_s));
+    zoomFitAction->setShortcuts({QKeySequence(u"Ctrl+9"_s), QKeySequence(u"Meta+9"_s)});   // keyd sends Cmd+9 as Meta+9 (it only turns 0-2 into Ctrl)
     connect(zoomFitAction, &QAction::triggered, this, &PreviewWindow::fit);
     actualSizeAction = make(tr("Actual Size"), QKeySequence(u"Ctrl+0"_s));
     actualSizeAction->setToolTip(tr("Actual Size"));

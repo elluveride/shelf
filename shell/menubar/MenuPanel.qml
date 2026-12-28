@@ -161,6 +161,9 @@ Item {
                 // what it is while Option is held
                 readonly property var now: panel.option && modelData.alt ? Object.assign({}, modelData, modelData.alt) : modelData
                 width: col.width
+                Accessible.role: modelData.separator ? Accessible.Separator : Accessible.MenuItem
+                Accessible.name: isSearch ? "" : now.text || ""
+                Accessible.description: now.shortcut || ""
                 readonly property bool isSearch: modelData.search === true
                 readonly property var sc: panel.splitShortcut(now.shortcut)
                 readonly property real tx: panel.textX(modelData) - col.x   // row coordinates

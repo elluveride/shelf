@@ -253,6 +253,8 @@ QStringList MenuExport::chord(const QString &shortcut)
     const QString key = shortcut.mid(i);
     if (key.isEmpty())
         return {};
+    if (!out.contains(u"Control"))   // ⌃ without ⌘ (Ctrl+Tab): as every Qt app exports it. Super says "besides ⌘"
+        out.replaceInStrings(QStringLiteral("Super"), QStringLiteral("Control"));
     // dbusmenu order: modifiers first, Control before Shift/Alt like Qt's exporter
     std::sort(out.begin(), out.end(), [](const QString &a, const QString &b) {
         static const QStringList order{QStringLiteral("Control"), QStringLiteral("Alt"), QStringLiteral("Shift"), QStringLiteral("Super")};
