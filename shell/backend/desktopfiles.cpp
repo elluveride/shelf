@@ -1,3 +1,4 @@
+#include "filesaver.h"
 #include "desktopfiles.h"
 #include "launch.h"
 #include "alerts.h"
@@ -16,7 +17,6 @@
 #include <QMimeData>
 #include <QProcess>
 #include <QRegularExpression>
-#include <QSaveFile>
 #include <QStandardPaths>
 #include <QUrl>
 #include <QUuid>
@@ -479,13 +479,8 @@ void DesktopFiles::setSpots(const QVariantMap &changes)
     if (next == m_spots)
         return;
     m_spots = next;
-    if (!m_spotsFile.isEmpty() && QDir().mkpath(QFileInfo(m_spotsFile).absolutePath())) {
-        QSaveFile f(m_spotsFile);
-        if (f.open(QIODevice::WriteOnly)) {
-            f.write(QJsonDocument(QJsonObject{{u"version"_s, 1}, {u"spots"_s, QJsonObject::fromVariantMap(m_spots)}}).toJson());
-            f.commit();
-        }
-    }
+    if (!m_spotsFile.isEmpty())
+        FileSaver::write(m_spotsFile, QJsonDocument(QJsonObject{{u"version"_s, 1}, {u"spots"_s, QJsonObject::fromVariantMap(m_spots)}}).toJson());
     Q_EMIT spotsChanged();
 }
 

@@ -71,18 +71,27 @@ AppsModel::~AppsModel()
 
 void AppsModel::readHelpers()
 {
-    if (m_reader)
-        m_reader->wait();
-    m_helpers = std::make_shared<QSet<QString>>();
-    m_reader.reset(QThread::create([found = m_helpers] { *found = cameWithShelf(); }));
+    if (m_reader && !m_reader->isFinished()) {
+        m_readAgain = true;
+        return;
+    }
+    auto found = std::make_shared<QSet<QString>>();
+    m_reader.reset(QThread::create([found] { *found = cameWithShelf(); }));
+    // Nobody waits for it: until it is read, the list from before counts (at the start: none), and then who shows apps asks again
+    connect(m_reader.get(), &QThread::finished, this, [this, found] {
+        if (*found != m_helpers) {
+            m_helpers = *found;
+            Q_EMIT countChanged();
+        }
+        if (std::exchange(m_readAgain, false))
+            QTimer::singleShot(0, this, &AppsModel::readHelpers);
+    });
     m_reader->start(QThread::LowPriority);
 }
 
 bool AppsModel::isHelper(const AppEntry &e) const
 {
-    if (m_reader)
-        m_reader->wait();
-    return e.system && m_helpers && m_helpers->contains(e.id);
+    return e.system && m_helpers.contains(e.id);
 }
 
 QSet<QString> AppsModel::cameWithShelf(const QString &log, const QString &db)

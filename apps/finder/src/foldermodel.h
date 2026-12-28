@@ -173,6 +173,7 @@ private:
     QTimer m_resortSizes;
     bool m_loading = false;
     bool m_forceReload = false;
+    bool m_opening = false;   // inside KCoreDirLister::openUrl()
     QString m_error;
     QList<Entry> m_rows;
     QList<Entry> m_pending;   // streamed in while listing, merged by m_flush

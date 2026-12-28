@@ -24,7 +24,7 @@ FullScreenBar::FullScreenBar(GlassDBus *dbus, QObject *parent)
     connect(&m_dwell, &QTimer::timeout, this, [this] {
         const LogicalOutput *o = outputNamed(m_candidate);
         const auto *pointer = input()->pointer();
-        if (!o || blocked() || pointer->areButtonsPressed() || !covered(o))
+        if (!o || blocked() || pointer->areButtonsPressed() || !hidden(o))
             return;
         const QPointF p = pointer->pos();
         if (o->geometryF().contains(p) && p.y() < o->geometryF().y() + edgeHeight(o))
@@ -102,7 +102,7 @@ void FullScreenBar::check(const QPointF &pos, bool buttons)
     const LogicalOutput *o = buttons ? nullptr : workspace()->outputAt(pos);
     // cheapest test first: this runs on every pointer event
     if (!o || pos.y() >= o->geometryF().y() + shelf::tokens::fullScreenBar_innerEdge
-        || pos.y() >= o->geometryF().y() + edgeHeight(o) || !covered(o)) {
+        || pos.y() >= o->geometryF().y() + edgeHeight(o) || !hidden(o)) {
         m_dwell.stop();
         return;
     }
@@ -110,6 +110,12 @@ void FullScreenBar::check(const QPointF &pos, bool buttons)
         return;
     m_candidate = o->name();
     m_dwell.start();
+}
+
+void FullScreenBar::setAlways(bool on)
+{
+    m_always = on;
+    recheck();
 }
 
 void FullScreenBar::setInside(const QString &screen)
@@ -137,7 +143,7 @@ void FullScreenBar::recheck()
     if (m_inside.isEmpty())
         return;
     const LogicalOutput *o = outputNamed(m_inside);
-    if (!o || !covered(o)) {
+    if (!o || !hidden(o)) {
         const QString screen = m_inside;
         setInside(QString());
         Q_EMIT m_dbus->FullScreenEdgeGone(screen);

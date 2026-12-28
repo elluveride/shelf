@@ -1,3 +1,4 @@
+#include "filesaver.h"
 #include "emojipicker.h"
 #include "emojiwindows.h"
 #include "quicktyping.h"
@@ -392,11 +393,11 @@ QString EmojiPicker::remember(int i, const QString &tone)
     m_recent.prepend(text);
     while (m_recent.size() > kRecent)
         m_recent.removeLast();
-    {
+    FileSaver::run([recent = m_recent, tones = QStringList(m_tones.cbegin(), m_tones.cend())] {
         QSettings s(settingsFile(), QSettings::IniFormat);
-        s.setValue(u"Emoji/recent"_s, m_recent);
-        s.setValue(u"Emoji/tones"_s, QStringList(m_tones.cbegin(), m_tones.cend()));
-    }
+        s.setValue(u"Emoji/recent"_s, recent);
+        s.setValue(u"Emoji/tones"_s, tones);
+    });
     return text;
 }
 

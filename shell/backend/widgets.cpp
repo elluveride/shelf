@@ -1,3 +1,4 @@
+#include "filesaver.h"
 #include "widgets.h"
 #include <QJSValue>
 
@@ -9,7 +10,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSaveFile>
 #include <QStandardPaths>
 
 #include <algorithm>
@@ -510,12 +510,7 @@ void WidgetsModel::save() const
             o.insert(u"config"_s, QJsonObject::fromVariantMap(w.config));
         arr.append(o);
     }
-    QDir().mkpath(QFileInfo(m_file).absolutePath());
-    QSaveFile f(m_file);
-    if (!f.open(QIODevice::WriteOnly))
-        return;
-    f.write(QJsonDocument(QJsonObject{{u"version"_s, 1}, {u"widgets"_s, arr}}).toJson());
-    f.commit();
+    FileSaver::write(m_file, QJsonDocument(QJsonObject{{u"version"_s, 1}, {u"widgets"_s, arr}}).toJson());
 }
 
 void WidgetsModel::touched()

@@ -59,6 +59,8 @@
 #include "backend/sleepreport.h"
 #include "backend/prewarm.h"
 #include "backend/kwinwatch.h"
+#include "backend/filesaver.h"
+#include "shelf_tokens.h"
 #include "backend/startguard.h"
 #include "backend/startup.h"
 #include "backend/wakewatch.h"
@@ -81,8 +83,22 @@ class LayerConfigurator : public QObject
     Q_PROPERTY(int panelKeepMs READ panelKeepMs CONSTANT)
     Q_PROPERTY(int panelRebuilds READ panelRebuilds CONSTANT)   // and how often, before it stays for good
     // The display that was clicked last (its bar, Dock or desktop): what that click opens opens there. "" = the main one.
+    // The menu bar hides on the desktop: no surface keeps its strip free, and what hangs below it (menus, Control Center,
+    // Notification Center) has to do that itself.
+    Q_PROPERTY(bool barAway READ barAway WRITE setBarAway NOTIFY barAwayChanged)
     Q_PROPERTY(QString popupScreen MEMBER m_popupScreen NOTIFY popupScreenChanged)
 public:
+    bool barAway() const { return m_barAway; }
+    void setBarAway(bool on)
+    {
+        if (on == m_barAway)
+            return;
+        m_barAway = on;
+        for (const QPointer<QQuickWindow> &w : std::as_const(m_windows))
+            if (w && w->property("_shelfBelowBar").toBool())
+                setMargins(w, w->property("_shelfMargins").toMap());
+        Q_EMIT barAwayChanged();
+    }
     int panelKeepMs() const { return SurfaceMemory::rareMs(); }
     int panelRebuilds() const { return SurfaceMemory::lettingGo; }
     void renewSurfaces() { m_memory.renew(); }
@@ -164,6 +180,7 @@ public:
                    : layer == u"background"_s ? LayerShellQt::Window::LayerBackground
                                                : LayerShellQt::Window::LayerTop);
         setKeyboard(w, keyboard);
+        w->setProperty("_shelfBelowBar", exclusiveZone == 0 && edges.contains(u"top"_s) && edges.contains(u"bottom"_s));
         setMargins(w, margins);
     }
 
@@ -179,7 +196,9 @@ public:
     {
         if (!w || m_windowed)
             return;
-        LayerShellQt::Window::get(w)->setMargins(QMargins(m.value(u"left"_s).toInt(), m.value(u"top"_s).toInt(),
+        w->setProperty("_shelfMargins", m);
+        const int bar = m_barAway && w->property("_shelfBelowBar").toBool() ? int(shelf::tokens::menuBarHeight) : 0;
+        LayerShellQt::Window::get(w)->setMargins(QMargins(m.value(u"left"_s).toInt(), m.value(u"top"_s).toInt() + bar,
                                                           m.value(u"right"_s).toInt(), m.value(u"bottom"_s).toInt()));
     }
 
@@ -275,6 +294,7 @@ public:
 Q_SIGNALS:
     void pressedOn(const QString &screen);
     void popupScreenChanged();
+    void barAwayChanged();
     // popups are about to change displays: a mapped surface can't, so those still fading out go at once
     void popupsMoving();
     // the display of an open panel is gone and the panel with it, but not what says that it is open
@@ -282,6 +302,7 @@ Q_SIGNALS:
 
 private:
     QString m_popupScreen;
+    bool m_barAway = false;
     // The blur region is double-buffered surface state: it lands with the next wl_surface.commit. While a window
     // animates, the frame in flight on the render thread still holds the PREVIOUS animation state (ShelfKit's driver
     // advances right after a frame starts), so a region set at once arrived one frame before its content: sliding
@@ -400,9 +421,10 @@ bool claimShell(bool replace)
     if (!bus.isConnected() || !bus.interface())
         return true;
     auto *iface = bus.interface();
-    const auto tryClaim = [&] {
-        const auto r = iface->registerService(name, QDBusConnectionInterface::DontQueueService,
-                                              QDBusConnectionInterface::DontAllowReplacement);
+    // replaceable: a shell the kernel holds on to (a disk or a driver that doesn't answer) keeps its name even after SIGKILL
+    const auto tryClaim = [&](bool take = false) {
+        const auto r = iface->registerService(name, take ? QDBusConnectionInterface::ReplaceExistingService : QDBusConnectionInterface::DontQueueService,
+                                              QDBusConnectionInterface::AllowReplacement);
         return r.isValid() && r.value() == QDBusConnectionInterface::ServiceRegistered;
     };
     if (tryClaim())
@@ -424,8 +446,31 @@ bool claimShell(bool replace)
         if (i == 55 && pid > 1 && pid != uint(QCoreApplication::applicationPid()) && iface->servicePid(name).value() == pid)
             ::kill(pid_t(pid), SIGKILL);   // it hangs: better none of it than a login without a menu bar and Dock
     }
+    // Killed 2.4 s ago and still there: it draws nothing any more and answers nobody
+    if (pid > 1 && pid != uint(QCoreApplication::applicationPid()) && iface->servicePid(name).value() == pid && tryClaim(true)) {
+        fprintf(stderr, "shelf-shell: --replace: pid %u is stuck in the kernel; taking org.shelf.Shell from it\n", pid);
+        return true;
+    }
     fprintf(stderr, "shelf-shell: --replace: pid %u still owns org.shelf.Shell; giving up\n", pid);
     return false;
+}
+
+// The end of a shell, before anything is torn down: that can take seconds on a busy computer (closing each of its file watchers
+// waits for a kernel thread that serves everybody), and the next shell must get the screen and every name at once, not one by one.
+void letGo()
+{
+    for (QWindow *w : QGuiApplication::topLevelWindows())
+        w->hide();
+    if (auto *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance()); app && QGuiApplication::platformName().startsWith(u"wayland"_s))
+        app->sendPostedEvents();
+    FileSaver::flush(4000);
+    auto bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected())
+        return;
+    for (const QString &name : {u"org.freedesktop.Notifications"_s, u"com.canonical.AppMenu.Registrar"_s, u"org.kde.LogoutPrompt"_s,
+                                u"com.canonical.Unity"_s, u"org.kde.StatusNotifierHost-%1"_s.arg(QCoreApplication::applicationPid()),
+                                u"org.shelf.Shell"_s})   // the shell's own last: it is what the next one waits for
+        bus.unregisterService(name);
 }
 
 // Shelf's logins have no splash (plasma-ksplash.service.d/shelf.conf). Should there be one all the same, it lies over everything for
@@ -631,6 +676,8 @@ int main(int argc, char *argv[])
     if (!p.isSet(windowed) && !p.isSet(grab) && !claimShell(p.isSet(replace)))
         return leave(p.isSet(replace) ? 1 : 0);   // 0: systemd's Restart=on-failure must not retry a shell that stepped aside
 
+    if (!p.isSet(windowed) && !p.isSet(grab))
+        FileSaver::start();
     ShellState::setDemoMode(p.isSet(demo));
     // Qt/KDE apps only export a global menu when an AppMenu registrar is on the bus (see appmenu.h).
     new AppMenuRegistrar(&app);
@@ -728,6 +775,10 @@ int main(int argc, char *argv[])
             auto *qw = qobject_cast<QQuickWindow *>(w);
             if (!qw || !pending->kinds.contains(qw->title()))
                 continue;
+            if (qw->title() == u"shelf-menubar"_s && !qw->isVisible()) {   // it hides: nothing to wait for
+                pending->kinds.remove(qw->title());
+                continue;
+            }
             ++pending->windows;
             QObject::connect(qw, &QQuickWindow::frameSwapped, &app, [title = qw->title(), pending, allDrawn, &login] {
                 if (pending->kinds.size() == 3)
@@ -871,7 +922,10 @@ int main(int argc, char *argv[])
     }
     if (Startup::traced())
         qInfo("startup: event loop %lld ms", startup.elapsed());
-    return leave(app.exec());
+    const int code = app.exec();
+    if (!p.isSet(windowed) && !p.isSet(grab))
+        letGo();
+    return leave(code);
 }
 
 #include "main.moc"

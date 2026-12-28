@@ -16,6 +16,8 @@ Window {
     property bool overlay: false
     property bool tinted: overlay
     property bool covered: false      // a full-screen app is in front (Main.qml): draw nothing
+    // Settings > Menu Bar > Automatically hide: Always. Not mapped at all, so windows get its room; FullScreenBar shows the bar.
+    property bool away: false
     // opacity, not visible: a window's root item never becomes visible again once it was hidden (it has no parent)
     onCoveredChanged: bar.contentItem.opacity = covered ? 0 : 1
     property bool down: true          // overlay: slid into view
@@ -46,7 +48,7 @@ Window {
             bar.contentItem.transform = [slideOffset]
             placeGlass()
             visible = Qt.binding(() => bar.down || bar.p > 0)
-        } else visible = true
+        } else visible = Qt.binding(() => !bar.away)
     }
 
     Rectangle { anchors.fill: parent; visible: bar.tinted; color: Tokens.reduceTransparency ? Tokens.menuReducedFill : Tokens.dark ? Tokens.menuVeil : Tokens.glassTint }

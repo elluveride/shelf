@@ -175,7 +175,7 @@ ShelfGlassEffect::ShelfGlassEffect()
     m_unlock = new UnlockAnimation(this);
     m_saverFade = new SaverFade(this);
     new ShellGestures(m_dbus, this);
-    new FullScreenBar(m_dbus, this);
+    m_dbus->m_bar = new FullScreenBar(m_dbus, this);
     new TextField(this);
     if (DevInputDBus::enabled())
         QDBusConnection::sessionBus().registerObject(QStringLiteral("/ShelfDevInput"), new DevInputDBus(this),
@@ -898,6 +898,8 @@ GlassDBus::GlassDBus(ShelfGlassEffect *effect)
         m_motionClients->removeWatchedService(service);
         if (service == m_darkClient)
             m_effect->setDark(false);
+        if (service == m_barClient && m_bar)
+            m_bar->setAlways(false);
         if (service == m_areaClient)
             m_areas->clear();
         if (service == m_hungClient)
@@ -971,6 +973,17 @@ void GlassDBus::SetDark(bool dark)
             m_motionClients->addWatchedService(m_darkClient);
     }
     m_effect->setDark(dark);
+}
+
+void GlassDBus::SetBarHides(bool on)
+{
+    if (calledFromDBus()) {
+        m_barClient = message().service();
+        if (!m_motionClients->watchedServices().contains(m_barClient))
+            m_motionClients->addWatchedService(m_barClient);
+    }
+    if (m_bar)
+        m_bar->setAlways(on);
 }
 
 void ShelfGlassEffect::setDark(bool dark)

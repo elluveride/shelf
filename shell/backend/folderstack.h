@@ -3,7 +3,7 @@
 #include <QDateTime>
 #include <QFileSystemWatcher>
 #include <QQmlEngine>
-#include <QSettings>
+#include "inifile.h"
 #include <QTimer>
 
 // A folder in the Dock (IDEA.md 5.2 Stacks): the folder's visible entries, sorted the way the stack's
@@ -81,7 +81,7 @@ private:
     QString defaultSort() const;
     QString m_id, m_path, m_sort = QStringLiteral("added"), m_display = QStringLiteral("stack"), m_view = QStringLiteral("automatic");
     QList<Item> m_items;
-    QSettings m_s;
+    IniFile m_s;
     QFileSystemWatcher m_watch;
     QTimer m_debounce, m_rewatch;
     bool m_loaded = false;

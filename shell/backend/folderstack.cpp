@@ -21,7 +21,7 @@ static QString defaultFile()
 FolderStack::FolderStack(QObject *parent) : FolderStack(defaultFile(), parent) { }
 
 FolderStack::FolderStack(const QString &settingsFile, QObject *parent)
-    : QAbstractListModel(parent), m_s(settingsFile, QSettings::IniFormat)
+    : QAbstractListModel(parent), m_s(settingsFile)
 {
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(150);

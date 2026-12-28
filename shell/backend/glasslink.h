@@ -14,6 +14,9 @@ class GlassLink : public QObject
     // screens whose front window is full screen. KWin lifts the shell's bar and Dock over such a window as soon as one
     // of the shell's own surfaces (an open menu, Spotlight) is the active window: Main.qml hides them meanwhile.
     Q_PROPERTY(QStringList fullScreenScreens READ fullScreenScreens NOTIFY fullScreenScreensChanged)
+    // "Automatically hide and show the menu bar: Always". Nobody but the compositor sees the pointer at a bare edge: without
+    // shelf-glass barHides stays false and the bar where it is, or it would never come back.
+    Q_PROPERTY(bool barHides READ barHides NOTIFY barHidesChanged)
 public:
     explicit GlassLink(QObject *parent = nullptr);
     // left | right | top | bottom | fill | left-right | left-quarters | quarters | fullscreen | screen:<name>
@@ -21,11 +24,14 @@ public:
 
     // Dark Mode: shelf-glass dims bright windows behind the shell's white labels
     Q_INVOKABLE void setDark(bool dark);
+    Q_INVOKABLE void setBarHides(bool on);
+    bool barHides() const { return m_barWanted && m_barPossible; }
 
     QStringList fullScreenScreens() const { return m_fullScreen; }
 
 Q_SIGNALS:
     void fullScreenScreensChanged();
+    void barHidesChanged();
     void fullScreenEdge(const QString &screen, bool inside);
     void fullScreenEdgeGone(const QString &screen);
     void tileMenuRequested(const QString &uuid, const QString &screen, double x, double y, bool tileable,
@@ -36,5 +42,7 @@ private Q_SLOTS:
     void onFullScreenScreens(const QStringList &screens);
 
 private:
+    void askBarHides();
+    bool m_barWanted = false, m_barPossible = true;   // possible until the effect says no: at a login the bar doesn't show up first
     QStringList m_fullScreen;
 };

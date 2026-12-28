@@ -90,7 +90,10 @@ QtObject {
     onSaverChanged: ShellState.publishSaver(saver[0], saver[1], saver[2])
     readonly property bool dark: ShellState.dark
     onDarkChanged: GlassLink.setDark(dark)
-    Component.onCompleted: { GlassLink.setDark(dark); ShellState.publishWallpaper(wallpaper); ShellState.publishSaver(saver[0], saver[1], saver[2]); if (ShellState.demo) SystemStatus.applyDemo() }
+    readonly property bool barHides: ShellSettings.menuBarAutohide === "always"
+    onBarHidesChanged: GlassLink.setBarHides(barHides)
+    property Binding barAway: Binding { target: LayerShell; property: "barAway"; value: GlassLink.barHides }
+    Component.onCompleted: { GlassLink.setDark(dark); GlassLink.setBarHides(barHides); ShellState.publishWallpaper(wallpaper); ShellState.publishSaver(saver[0], saver[1], saver[2]); if (ShellState.demo) SystemStatus.applyDemo() }
 
     // macOS "Main display" = KDE output priority 1 (MainScreen, libkscreen). Popups live there; Qt's first screen is
     // only the order outputs appeared in.
@@ -156,6 +159,7 @@ QtObject {
             readonly property var over: shell.fullScreenBars.count > index ? shell.fullScreenBars.objectAt(index) : null
             answersKeys: !(over && over.shown)
             covered: shell.covered(screenName)
+            away: GlassLink.barHides
         }
     }
     // the bar that slides over a full-screen app at the top edge

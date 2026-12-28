@@ -3,7 +3,7 @@
 #include <QFileSystemWatcher>
 #include <QObject>
 #include <QQmlEngine>
-#include <QSettings>
+#include "inifile.h"
 #include <QStringList>
 #include <QTime>
 #include <QTimer>
@@ -24,6 +24,8 @@ class ShellSettings : public QObject
     Q_PROPERTY(int dockMagnifiedSize READ dockMagnifiedSize WRITE setDockMagnifiedSize NOTIFY changed)
     // a chevron for the status items that don't fit; off = they are just hidden, as in Golden Gate
     Q_PROPERTY(bool menuBarChevron READ menuBarChevron WRITE setMenuBarChevron NOTIFY changed)
+    // Automatically hide and show the menu bar: "always" or "fullscreen" (the default: only over full-screen apps)
+    Q_PROPERTY(QString menuBarAutohide READ menuBarAutohide WRITE setMenuBarAutohide NOTIFY changed)
     Q_PROPERTY(bool menuBarBackground READ menuBarBackground WRITE setMenuBarBackground NOTIFY changed)
     // Settings > Menu Bar > "Recent documents, applications, and servers": items per Apple menu > Recent Items
     // section (None = 0, 5, 10, 15, 20, 30, 50; macOS default 10)
@@ -159,6 +161,8 @@ public:
     void setDockSize(int pt);
     int dockMagnifiedSize() const;
     void setDockMagnifiedSize(int pt);
+    QString menuBarAutohide() const;
+    void setMenuBarAutohide(const QString &when);
     bool menuBarBackground() const;
     bool menuBarChevron() const;
     void setMenuBarChevron(bool on);
@@ -336,7 +340,7 @@ private:
     QVariantMap snapshot() const;
     void watch();
     void updateAutoTimer();
-    QSettings m_s;
+    IniFile m_s;
     QFileSystemWatcher m_watch;
     QTimer m_debounce;
     QTimer m_autoTimer;   // re-evaluates darkNow (appearance "auto") and the Focus schedule every minute

@@ -23,7 +23,8 @@ qt_add_qml_module(shelf-shell
         backend/menukind.h backend/menukind.cpp
         backend/screenshots.h backend/screenshots.cpp
         ${CMAKE_SOURCE_DIR}/apps/common/safesave.h ${CMAKE_SOURCE_DIR}/apps/common/safesave.cpp
-        backend/settings.h backend/settings.cpp
+        backend/settings.h backend/settings.cpp backend/filesaver.h backend/inifile.h
+        backend/soundplayer.h backend/soundplayer.cpp
         backend/folderstack.h backend/folderstack.cpp
         backend/cclayout.h backend/cclayout.cpp
         backend/widgets.h backend/widgets.cpp
@@ -101,7 +102,8 @@ find_package(Freetype REQUIRED)
 find_package(Fontconfig REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(EGL REQUIRED IMPORTED_TARGET egl)
-target_link_libraries(shelf-shell PRIVATE Freetype::Freetype Fontconfig::Fontconfig PkgConfig::EGL ${CMAKE_DL_LIBS})
+pkg_check_modules(SOUNDS REQUIRED IMPORTED_TARGET libpipewire-0.3 sndfile)   # soundplayer.cpp
+target_link_libraries(shelf-shell PRIVATE Freetype::Freetype Fontconfig::Fontconfig PkgConfig::EGL PkgConfig::SOUNDS ${CMAKE_DL_LIBS})
 target_link_options(shelf-shell PRIVATE LINKER:--export-dynamic-symbol=FT_New_Face LINKER:--export-dynamic-symbol=FT_Init_FreeType
     LINKER:--export-dynamic-symbol=eglCreateContext)
 enable_language(C)   # wayland-scanner's private-code is C
@@ -295,6 +297,11 @@ if(BUILD_TESTING)
     target_link_libraries(tst_writesource PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus)
     add_test(NAME shell-writesource COMMAND tst_writesource)
     set_tests_properties(shell-writesource PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_executable(tst_filesaver tests/tst_filesaver.cpp backend/filesaver.h backend/inifile.h)
+    target_include_directories(tst_filesaver PRIVATE backend)
+    set_target_properties(tst_filesaver PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_filesaver PRIVATE Qt6::Test)
+    add_test(NAME shell-filesaver COMMAND tst_filesaver)
     add_executable(tst_settings tests/tst_settings.cpp backend/settings.cpp)
     target_include_directories(tst_settings PRIVATE backend)
     set_target_properties(tst_settings PROPERTIES AUTOMOC ON)

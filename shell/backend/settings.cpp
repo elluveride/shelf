@@ -28,7 +28,7 @@ ShellSettings::ShellSettings(QObject *parent)
 }
 
 ShellSettings::ShellSettings(const QString &file, QObject *parent)
-    : QObject(parent), m_s(file, QSettings::IniFormat)
+    : QObject(parent), m_s(file)
 {
     m_snapshot = snapshot();
     m_lastDark = darkNow();
@@ -216,6 +216,14 @@ void ShellSettings::setDockMagnifiedSize(int pt) { put(QStringLiteral("Dock/magn
 // macOS default: off (ref 03 shows a bare battery); when on, Golden Gate draws the number inside the body
 bool ShellSettings::batteryPercentage() const { return m_s.value(QStringLiteral("MenuBar/batteryPercentage"), false).toBool(); }
 void ShellSettings::setBatteryPercentage(bool on) { put(QStringLiteral("MenuBar/batteryPercentage"), on); }
+QString ShellSettings::menuBarAutohide() const
+{
+    return m_s.value(QStringLiteral("MenuBar/autohide")).toString() == u"always" ? QStringLiteral("always") : QStringLiteral("fullscreen");
+}
+void ShellSettings::setMenuBarAutohide(const QString &when)
+{
+    put(QStringLiteral("MenuBar/autohide"), when == u"always" ? when : QStringLiteral("fullscreen"));
+}
 bool ShellSettings::menuBarBackground() const { return m_s.value(QStringLiteral("MenuBar/background"), false).toBool(); }
 void ShellSettings::setMenuBarBackground(bool on) { put(QStringLiteral("MenuBar/background"), on); }
 bool ShellSettings::menuBarChevron() const { return m_s.value(QStringLiteral("MenuBar/chevron"), false).toBool(); }
@@ -541,10 +549,7 @@ QDateTime ShellSettings::scheduleEnd(const QString &from, const QString &to, con
 
 QStringList ShellSettings::focusIds() const
 {
-    QSettings &s = const_cast<QSettings &>(m_s);
-    s.beginGroup(QStringLiteral("FocusModes"));
-    QStringList ids = s.childGroups();
-    s.endGroup();
+    QStringList ids = m_s.childGroups(QStringLiteral("FocusModes"));
     std::sort(ids.begin(), ids.end(), [this](const QString &a, const QString &b) {   // in the order they were added
         const int x = m_s.value(focusKey(a, "order")).toInt(), y = m_s.value(focusKey(b, "order")).toInt();
         return x != y ? x < y : a < b;
@@ -958,10 +963,7 @@ void ShellSettings::setMiniPlayerPlace(const QString &place) { put(QStringLitera
 QVariantList ShellSettings::notificationApps() const
 {
     QVariantList out;
-    QSettings &s = const_cast<QSettings &>(m_s);
-    s.beginGroup(QStringLiteral("NotificationApps"));
-    const QStringList keys = s.childGroups();
-    s.endGroup();
+    const QStringList keys = m_s.childGroups(QStringLiteral("NotificationApps"));
     for (const QString &k : keys) {
         QVariantMap m = notificationPolicy(k);
         m.insert(QStringLiteral("key"), k);
