@@ -348,6 +348,7 @@ class TaskSuite(unittest.TestCase):
         finally:
             for m in stack:
                 m.__exit__(None, None, None)
+            cleanup_all()   # each engine holds a dozen files open: a session's limit is 1024
             logdir.cleanup()
 
     def _run_task_inner(self, task, script, stack, log):
