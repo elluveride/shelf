@@ -17,7 +17,7 @@ HOME = os.environ["HOME"]
 assert HOME != os.environ.get("SHELF_REAL_HOME"), "nested session only"
 CTRL, SHIFT, BACK, A, Z = 29, 42, 14, 30, 44
 DESK, WORK = os.path.dirname(HOME) + "/desktop", HOME + "/Work"
-MANY = 150
+MANY = int(os.environ.get("UNDO_MANY", 1200))   # still being moved after three presses: one that comes later is an Undo of its own
 
 
 def write(path, text):
