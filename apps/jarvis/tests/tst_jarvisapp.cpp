@@ -1,6 +1,7 @@
 // jarvis-app-flow (run by tests/app-flow.sh inside dbus-run-session with the daemon + mock API): the Jarvis app's
 // real QML against the real daemon. Asks something consequential, clicks Don't Allow on the sheet (nothing runs),
 // asks again and clicks Allow (runs exactly once, in the daemon's dry run), then pins, searches and attaches a file.
+#include <QDBusConnection>
 #include <QFile>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
@@ -91,6 +92,19 @@ void click(QQuickWindow *w, QQuickItem *it)
     QTest::mouseClick(w, Qt::LeftButton, {}, c.toPoint());
 }
 }
+
+// The shell's part of "+" > Take Screenshot: the area selector and its answer
+class ShellStandIn : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.shelf.Shell")
+public:
+    QList<int> asked;
+public Q_SLOTS:
+    Q_SCRIPTABLE void Screenshot(int kind) { asked << kind; }
+Q_SIGNALS:
+    Q_SCRIPTABLE void ScreenshotDone(const QString &file);
+};
 
 class TestJarvisApp : public QObject
 {
@@ -224,6 +238,111 @@ private Q_SLOTS:
         const auto first = m_agent->transcript().constFirst().toMap();
         QCOMPARE(first.value(QStringLiteral("files")).toStringList().size(), 1);
         QCOMPARE(dryRuns(), 1);
+    }
+
+    void plusMenu()
+    {
+        m_agent->newConversation();
+        QTRY_VERIFY(m_win->isActive() || m_win->isVisible());
+        QQuickItem *plus = visibleButton(m_win, QStringLiteral("plusButton"));
+        QVERIFY(plus);
+        QObject *menu = m_win->findChild<QObject *>(QStringLiteral("plusMenu"));
+        QVERIFY(menu);
+        click(m_win, plus);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTest::keyClick(m_win, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        // without a shell nothing comes back: the window does
+        QTemporaryDir dir;
+        const QString shot = dir.filePath(QStringLiteral("Screenshot 1.png"));
+        QImage picture(8, 6, QImage::Format_RGB32);
+        picture.fill(Qt::red);
+        QVERIFY(picture.save(shot));
+        m_agent->attachScreenshot();
+        QVERIFY(!m_win->isVisible());
+        QTRY_VERIFY_WITH_TIMEOUT(m_win->isVisible(), 8000);
+        QVERIFY(m_agent->attachments().isEmpty());
+
+        ShellStandIn shell;
+        auto bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, QStringLiteral("shell"));
+        QVERIFY(bus.registerObject(QStringLiteral("/Shell"), &shell, QDBusConnection::ExportScriptableContents));
+        QVERIFY(bus.registerService(QStringLiteral("org.shelf.Shell")));
+        // given up
+        m_agent->attachScreenshot();
+        QTRY_COMPARE(shell.asked, QList<int>{4});
+        QVERIFY(!m_win->isVisible());
+        Q_EMIT shell.ScreenshotDone(QString());
+        QTRY_VERIFY(m_win->isVisible());
+        QVERIFY(m_agent->attachments().isEmpty());
+        // taken
+        m_agent->attachScreenshot();
+        QTRY_COMPARE(shell.asked.size(), 2);
+        Q_EMIT shell.ScreenshotDone(shot);
+        QTRY_VERIFY(m_win->isVisible());
+        QCOMPARE(m_agent->attachments(), QStringList{shot});
+        m_agent->clearAttachments();
+        // one the user takes with the keyboard is not ours
+        Q_EMIT shell.ScreenshotDone(shot);
+        QTest::qWait(200);
+        QVERIFY(m_agent->attachments().isEmpty());
+        // the shell stops under its selector
+        m_agent->attachScreenshot();
+        QTRY_COMPARE(shell.asked.size(), 3);
+        QVERIFY(bus.unregisterService(QStringLiteral("org.shelf.Shell")));
+        QTRY_VERIFY(m_win->isVisible());
+        QDBusConnection::disconnectFromBus(QStringLiteral("shell"));
+    }
+
+    void cards()
+    {
+        QSignalSpy finished(m_agent, &Agent::finished);
+        m_agent->newConversation();
+        m_agent->send(QStringLiteral("remind me"));
+        QTRY_VERIFY_WITH_TIMEOUT(finished.size() >= 1, 10000);
+        const auto reminder = [this] {
+            for (const auto &v : m_agent->transcript())
+                if (v.toMap().value(QStringLiteral("type")).toString() == QLatin1String("card"))
+                    return v.toMap().value(QStringLiteral("data")).toMap().value(QStringLiteral("reminders")).toList().value(0).toMap();
+            return QVariantMap{};
+        };
+        QCOMPARE(reminder().value(QStringLiteral("text")).toString(), QStringLiteral("Call the dentist"));
+        QTRY_VERIFY(visibleButton(m_win, QStringLiteral("cardRow-0")));
+        QVERIFY(!reminder().value(QStringLiteral("done")).toBool());
+        click(m_win, visibleButton(m_win, QStringLiteral("cardRow-0")));   // ticked in the daemon, which answers with the card
+        QTRY_VERIFY_WITH_TIMEOUT(reminder().value(QStringLiteral("done")).toBool(), 5000);
+        const QString cid = m_agent->currentId();
+        m_agent->newConversation();
+        m_agent->open(cid);
+        QTRY_VERIFY_WITH_TIMEOUT(reminder().value(QStringLiteral("done")).toBool(), 5000);   // and kept
+
+        // what a card shows is text from outside: never markup
+        const QString evil = QStringLiteral("<b>bold</b><img src='file:///etc/passwd'>");
+        const QString json = QStringLiteral(R"({"type":"card","id":"w","kind":"windows","data":{"windows":[{"id":"1","app":"Terminal","appId":"org.shelf.terminal","title":"%1"}],"more":2}})").arg(evil);
+        QVERIFY(QMetaObject::invokeMethod(m_agent, "onCard", Q_ARG(QString, cid), Q_ARG(QString, json)));
+        const auto line = [this, &evil] {
+            QQuickItem *found = nullptr;
+            const std::function<void(QQuickItem *)> look = [&](QQuickItem *i) {
+                if (i->property("text").toString() == evil)
+                    found = i;
+                for (auto *c : i->childItems())
+                    look(c);
+            };
+            look(m_win->contentItem());
+            return found;
+        };
+        QTRY_VERIFY(line());
+        QCOMPARE(line()->property("textFormat").toInt(), int(Qt::PlainText));
+
+        // the same id again changes the card, and the switch says what is
+        const QString on = QStringLiteral(R"({"type":"card","id":"s","kind":"setting","data":{"setting":"dark_mode","label":"Dark Mode","on":%1}})");
+        const auto count = m_agent->transcript().size();
+        for (const char *state : {"true", "false"}) {
+            QVERIFY(QMetaObject::invokeMethod(m_agent, "onCard", Q_ARG(QString, cid), Q_ARG(QString, on.arg(QLatin1String(state)))));
+            QCOMPARE(m_agent->transcript().size(), count + 1);
+            QTRY_VERIFY(visibleButton(m_win, QStringLiteral("cardSwitch")));
+            QTRY_COMPARE(visibleButton(m_win, QStringLiteral("cardSwitch"))->property("checked").toBool(), state[0] == 't');
+        }
     }
 
     // an error that points at Settings > Jarvis (signed out, no key, cap) carries the same link as Spotlight's card

@@ -56,6 +56,9 @@ Agent::Agent(QObject *parent)
             setBusy(false);
         }
     });
+    // the shell went away under its selector: the window must come back
+    auto *shell = new QDBusServiceWatcher(u"org.shelf.Shell"_s, bus, QDBusServiceWatcher::WatchForUnregistration, this);
+    connect(shell, &QDBusServiceWatcher::serviceUnregistered, this, [this] { onScreenshotDone({}); });
     if (auto *iface = bus.interface())
         m_daemonRunning = iface->isServiceRegistered(kService);
     refresh();   // D-Bus activation starts the daemon if it isn't running

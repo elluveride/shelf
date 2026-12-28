@@ -212,20 +212,28 @@ void Screenshots::beginSelection()
     Q_EMIT selectingChanged();
 }
 
-void Screenshots::cancelSelection()
+bool Screenshots::endSelection()
 {
     if (!m_selecting)
-        return;
+        return false;
     m_selecting = false;
     Q_EMIT selectingChanged();
-    Q_EMIT cancelled();
+    return true;
+}
+
+void Screenshots::cancelSelection()
+{
+    if (endSelection())
+        Q_EMIT cancelled();
 }
 
 void Screenshots::captureArea(qreal x, qreal y, qreal w, qreal h)
 {
-    cancelSelection();
-    if (w < 2 || h < 2)
+    if (w < 2 || h < 2) {   // a click without a drag
+        cancelSelection();
         return;
+    }
+    endSelection();
     const QRect r = QRectF(x, y, w, h).toAlignedRect();
     Q_EMIT aboutToCapture();
     // Let the selector surface unmap before KWin renders the area.
@@ -239,7 +247,7 @@ void Screenshots::captureArea(qreal x, qreal y, qreal w, qreal h)
 
 void Screenshots::captureWindowUnderCursor()
 {
-    cancelSelection();
+    endSelection();
     Q_EMIT aboutToCapture();
     QTimer::singleShot(60, this, [this] {
         call(QStringLiteral("CaptureInteractive"), {uint(0)},  // 0 = window; KWin highlights and the user clicks
