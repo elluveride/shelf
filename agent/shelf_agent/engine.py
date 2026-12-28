@@ -5,6 +5,7 @@ a sink (the D-Bus service emits them as signals; tests record them):
 
     delta(conv, text)                                 streamed answer text
     tool_request(conv, request_id, tool, command, detail_json)   consequential action waiting for Confirm()
+    card(conv, item_json)                            optional: {type: "card", id, kind, data} to draw; same id = it changed
     notice(conv, kind, text, undo_id)                 kind: action (reversible ran; undo_id may be "") | status | declined
     done(conv, info_json)
     error(conv, message)
@@ -35,6 +36,7 @@ from .keyring import NO_KEY_MESSAGE
 from .ledger import Ledger
 from .mcp import McpManager
 from .memory import MemoryStore
+from .reminders import Reminders
 from .system import ApprovalGuard, Executor, NotApproved, resolve_app
 
 # ledger name for plan turns on the account default model when the CLI didn't report which one ran
@@ -141,7 +143,8 @@ class Turn:
 
 
 class ToolContext:
-    def __init__(self, executor, timers, memory=None, mcp=None, conversation="", memory_enabled=True):
+    def __init__(self, executor, timers, memory=None, mcp=None, conversation="", memory_enabled=True, reminders=None):
+        self.reminders = reminders
         self.executor = executor
         self.timers = timers
         self.memory = memory
@@ -150,7 +153,7 @@ class ToolContext:
         self.memory_enabled = memory_enabled
 
     def for_conversation(self, cid: str, memory_enabled: bool = True) -> "ToolContext":
-        return ToolContext(self.executor, self.timers, self.memory, self.mcp, cid, memory_enabled)
+        return ToolContext(self.executor, self.timers, self.memory, self.mcp, cid, memory_enabled, self.reminders)
 
 
 class _RecordingSink:
@@ -193,6 +196,15 @@ class _RecordingSink:
                         break
             c.transcript.append({"type": "notice", "kind": kind, "text": text, "undoId": undo_id})
         self.sink.notice(cid, kind, text, undo_id)
+
+    def card(self, cid, item):
+        """A new card, or one that changed (same id): the app draws the data."""
+        c = self._conv(cid)
+        if c is not None and item not in c.transcript:
+            c.transcript.append(item)
+        fn = getattr(self.sink, "card", None)
+        if fn:
+            fn(cid, json.dumps(item))
 
     def done(self, cid, info):
         self._finish(cid)
@@ -248,7 +260,8 @@ class Engine:
         self.memory = MemoryStore(self.data_dir / "memory.sqlite3")
         self.history = HistoryStore(self.data_dir / "history.sqlite3")
         self.mcp = McpManager()
-        self.ctx = ToolContext(self.executor, self.timers, self.memory, self.mcp)
+        self.reminders = Reminders(self.data_dir / "reminders.sqlite3", self.executor)
+        self.ctx = ToolContext(self.executor, self.timers, self.memory, self.mcp, reminders=self.reminders)
         self.conversations: dict[str, Conversation] = {}
         self.turns: dict[str, Turn] = {}
         self.pending: dict[str, tuple[str, asyncio.Future]] = {}
@@ -266,6 +279,7 @@ class Engine:
         self.screen = screen.ScreenReader()    # tests swap it
 
     def close(self):
+        self.reminders.close()
         self.memory.close()
         self.history.close()
         self.bridge.drop()   # the tool bridge's socket and its private dir
@@ -324,6 +338,21 @@ class Engine:
         if turn.task:
             turn.task.cancel()
         return True
+
+    async def use_card(self, conversation_id: str, card_id: str, action: str) -> bool:
+        """The user clicked on a card in the Jarvis app: a switch, a reminder's circle, a window, a file."""
+        conv = self.conversations.get(conversation_id) or (self._conversation(conversation_id) if self.history.load(conversation_id) else None)
+        card = next((i for i in conv.transcript if i.get("type") == "card" and i.get("id") == card_id), None) if conv else None
+        if card is None:
+            return False
+        try:
+            ok = await tools.card_action(self.ctx, card, action)
+        except (OSError, ValueError, TypeError, KeyError):
+            ok = False
+        if ok:
+            self._save(conv)
+        self.sink.card(conv.id, card)   # also when it failed: the switch goes back to how things are
+        return ok
 
     async def undo(self, undo_id: str) -> bool:
         entry = self.undos.pop(undo_id, None)
@@ -678,6 +707,7 @@ class Engine:
         self.sink.delta(conv.id, reply)
         self._save(conv)
         if not out.is_error:
+            self._card(conv.id, out)
             self._action_notice(conv.id, out)
         self.sink.done(conv.id, json.dumps({"fast_path": True, "tool": tool_name, "cost_usd": 0}))
 
@@ -766,14 +796,17 @@ class Engine:
             if tool.tier == tools.CONSEQUENTIAL or (tool.escalate_after_external and turn.conv.tainted):
                 out = await self._consequential(turn, tool, dict(inp), ctx)
                 if tool.tier == tools.REVERSIBLE and not out.is_error and out.undo is not None:
+                    self._card(cid, out)
                     self._action_notice(cid, out)
             elif tool.tier == tools.REVERSIBLE:
                 out = await tool.run(ctx, inp)
                 if not out.is_error:
+                    self._card(cid, out)
                     self._action_notice(cid, out)
             else:
                 self.sink.notice(cid, "status", _status_text(name, inp), "")
                 out = await tool.run(ctx, inp)
+                self._card(cid, out)
         except NotApproved as e:   # defence in depth: should be unreachable
             return result(f"blocked: {e}", True)
         except (OSError, ValueError, TypeError) as e:
@@ -948,6 +981,10 @@ class Engine:
         self.sink.done(cid, json.dumps({"rewrite": mode, "stop_reason": res.stop_reason or "end_turn", "cost_usd": 0,
                                         "billing": "plan", "included": True}))
 
+    def _card(self, cid: str, out):
+        if out.card is not None and not out.is_error:
+            self.sink.card(cid, {"type": "card", "id": uuid.uuid4().hex[:12], **out.card})
+
     def _action_notice(self, cid: str, out):
         undo_id = ""
         if out.undo is not None:
@@ -973,6 +1010,9 @@ def _status_text(name: str, inp: dict) -> str:
             "read_file": f"Reading {inp.get('path', '')}",
             "list_apps": "Looking at your apps",
             "system_status": "Checking system status",
+            "list_windows": "Looking at your windows",
+            "get_weather": "Checking the weather",
+            "list_reminders": "Looking at your reminders",
             "read_clipboard": "Reading the clipboard"}.get(name, name)
 
 

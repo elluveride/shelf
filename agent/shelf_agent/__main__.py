@@ -36,6 +36,11 @@ class DryRunExecutor(Executor):
         print(f"shelf-agent: [dry run] would move {src} -> {dst}", flush=True)
         return Result(0, "(dry run)")
 
+    async def close_window(self, wid, grant):
+        self.guard.consume(grant)
+        print(f"shelf-agent: [dry run] would close window {wid}", flush=True)
+        return Result(0, "(dry run)")
+
     async def trash(self, path, grant):
         self.guard.consume(grant)
         print(f"shelf-agent: [dry run] would trash {path}", flush=True)

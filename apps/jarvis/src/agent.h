@@ -58,12 +58,17 @@ public:
     Q_INVOKABLE void rename(const QString &id, const QString &title);
     Q_INVOKABLE void remove(const QString &id);
     Q_INVOKABLE void attach(const QStringList &pathsOrUrls);
+    // The shell's area selector (Space: a window); the picture joins the attachments. The window steps aside meanwhile.
+    Q_INVOKABLE void attachScreenshot();
+    // A click on a card: on | off, done:<id> | open:<id>, front:<window>, open:<path>
+    Q_INVOKABLE void useCard(const QString &cardId, const QString &action);
     Q_INVOKABLE void removeAttachment(int index);
     Q_INVOKABLE void clearAttachments();
     Q_INVOKABLE bool isPicture(const QString &path) const;   // shown as a small picture; goes along as one (pictures.py)
     Q_INVOKABLE void openSettings();   // System Settings > Jarvis (sign in / API key / model)
 
 Q_SIGNALS:
+    void takingScreenshot(bool now);   // Main.qml hides and shows the window
     void daemonRunningChanged();
     void conversationsChanged();
     void queryChanged();
@@ -77,6 +82,8 @@ private Q_SLOTS:
     void onDelta(const QString &cid, const QString &text);
     void onToolRequest(const QString &cid, const QString &rid, const QString &tool, const QString &command, const QString &detail);
     void onNotice(const QString &cid, const QString &kind, const QString &text, const QString &undoId);
+    void onCard(const QString &cid, const QString &item);
+    void onScreenshotDone(const QString &file);
     void onDone(const QString &cid, const QString &info);
     void onError(const QString &cid, const QString &message);
     void onConversationStarted(const QString &cid, const QString &origin);
@@ -90,6 +97,7 @@ private:
 
     QDBusServiceWatcher *m_watcher = nullptr;
     bool m_daemonRunning = false;
+    bool m_shooting = false;   // "+" > Take Screenshot: the next ScreenshotDone is ours
     bool m_awaiting = false;   // asked in a new conversation, its id not back yet
     QVariantList m_conversations, m_transcript;
     QString m_query, m_current, m_title, m_status;

@@ -147,6 +147,11 @@ public Q_SLOTS:
     void RequestTileMenu(double x, double y);
     void LeaveTileMenu(bool now) { Q_EMIT TileMenuLeft(now); }
     bool TileWindow(const QString &uuid, const QString &action);
+    // Jarvis: which windows there are, moving one (returns how things were, "" = refused), Undo, close (tilemenu.h)
+    QString ListWindows();
+    QString ArrangeWindow(const QString &uuid, const QString &action);
+    bool PutWindowsBack(const QString &before);
+    bool CloseWindow(const QString &uuid);
 
 Q_SIGNALS:
     void QualityChanged(int quality);

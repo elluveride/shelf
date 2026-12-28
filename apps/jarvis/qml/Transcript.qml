@@ -18,7 +18,8 @@ Item {
         spacing: Tokens.jarvisAppMessageGap
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        model: Agent.transcript
+        // a switch says what was turned on and turns it back: no chip with the same words beside it
+        model: Agent.transcript.filter((it, i, all) => !(it.type === "notice" && it.kind === "action" && i > 0 && all[i - 1].type === "card" && all[i - 1].kind === "setting"))
         delegate: Item {   // ListView owns the delegate's x; centre the column inside a full-width row
             id: row
             required property var modelData

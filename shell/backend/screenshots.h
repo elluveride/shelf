@@ -51,6 +51,7 @@ Q_SIGNALS:
     void aboutToCapture();   // hide transient shell UI (thumbnail, popups) before KWin renders
     void captured(const QUrl &file);
     void failed(const QString &reason);
+    void cancelled();   // Esc in the region selector
 
 private:
     // `then` gets the picture (null = failed, already reported); without it the picture is saved

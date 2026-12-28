@@ -218,6 +218,7 @@ void Screenshots::cancelSelection()
         return;
     m_selecting = false;
     Q_EMIT selectingChanged();
+    Q_EMIT cancelled();
 }
 
 void Screenshots::captureArea(qreal x, qreal y, qreal w, qreal h)

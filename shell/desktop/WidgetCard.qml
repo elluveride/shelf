@@ -47,14 +47,6 @@ Item {
     readonly property bool weather: kind === "weather"
     readonly property bool photo: kind === "photos"
     readonly property bool solid: kind === "calendar" || kind === "notes" || kind === "worldclock"
-    // the weather card's sky follows the current conditions (WeatherService.skyFor)
-    readonly property string sky: weather && Weather.hasData ? Weather.current.sky : "clear"
-    readonly property color skyTop: sky === "night" ? Tokens.widgetSkyNightTop : sky === "partly" ? Tokens.widgetSkyPartlyTop
-        : sky === "cloudy" ? Tokens.widgetSkyCloudyTop : sky === "cloudyNight" ? Tokens.widgetSkyCloudyNightTop
-        : sky === "rain" ? Tokens.widgetSkyRainTop : sky === "snow" ? Tokens.widgetSkySnowTop : Tokens.widgetWeatherTop
-    readonly property color skyBottom: sky === "night" ? Tokens.widgetSkyNightBottom : sky === "partly" ? Tokens.widgetSkyPartlyBottom
-        : sky === "cloudy" ? Tokens.widgetSkyCloudyBottom : sky === "cloudyNight" ? Tokens.widgetSkyCloudyNightBottom
-        : sky === "rain" ? Tokens.widgetSkyRainBottom : sky === "snow" ? Tokens.widgetSkySnowBottom : Tokens.widgetWeatherBottom
     // dimmed glass: the wallpaper's hue under the card, more saturated and much darker, translucent
     readonly property color dimFill: Qt.hsla(Math.max(0, under.hslHue),
                                              Math.min(1, under.hslSaturation * Tokens.widgetsDimSatGain + Tokens.widgetsDimSatLift),
@@ -88,11 +80,7 @@ Item {
                  : card.photo ? Tokens.widgetPhotoEmpty
                  : Qt.tint(Qt.rgba(card.under.r, card.under.g, card.under.b, 1), Tokens.widgetFrost)
             gradient: card.weather && !card.dimNow ? skyGradient : null
-            Gradient {
-                id: skyGradient
-                GradientStop { position: 0; color: card.skyTop }
-                GradientStop { position: 1; color: card.skyBottom }
-            }
+            WeatherSky { id: skyGradient; sky: card.weather && Weather.hasData ? Weather.current.sky : "clear" }   // follows the conditions (WeatherService.skyFor)
         }
         Loader {
             anchors.fill: parent

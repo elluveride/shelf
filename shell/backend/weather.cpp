@@ -1,6 +1,8 @@
 #include "weather.h"
 #include "startup.h"
 
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -567,4 +569,41 @@ void WeatherService::useDemoData()
     o[u"daily"_s] = d;
     o.remove(u"current"_s);
     storeForecast(QJsonDocument(o).toJson(QJsonDocument::Compact), now());
+}
+
+QVariantMap WeatherService::report() const
+{
+    if (!hasLocation())
+        return {{u"error"_s, u"no location"_s}};
+    QVariantMap r{{u"city"_s, city()}, {u"region"_s, region()}, {u"fahrenheit"_s, m_fahrenheit}};
+    if (!hasData()) {
+        r[u"error"_s] = m_error.isEmpty() ? u"no forecast yet"_s : m_error;
+        return r;
+    }
+    r.insert({{u"stale"_s, stale()}, {u"updated"_s, m_fetched.toLocalTime().toString(Qt::ISODate)}, {u"current"_s, current()}, {u"hourly"_s, hourly()},
+              {u"daily"_s, daily()}, {u"weekLow"_s, weekLow()}, {u"weekHigh"_s, weekHigh()}});
+    return r;
+}
+
+QString WeatherLink::Forecast()
+{
+    WeatherService *w = m_service ? m_service : WeatherService::create(nullptr, nullptr);
+    const auto text = [w] { return QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(w->report())).toJson(QJsonDocument::Compact)); };
+    if (!w->hasLocation())
+        return text();
+    if (WeatherService::needsRefresh(w->updated(), w->now()))
+        w->refresh();
+    if (!w->loading() || !calledFromDBus())
+        return text();
+    setDelayedReply(true);
+    auto *once = new QObject(this);
+    connect(w, &WeatherService::loadingChanged, once, [w, once, text, call = message(), bus = connection()]() mutable {
+        if (w->loading())
+            return;
+        bus.send(call.createReply(text()));
+        once->disconnect();
+        once->deleteLater();
+        QObject::disconnect(w, nullptr, once, nullptr);
+    });
+    return {};
 }

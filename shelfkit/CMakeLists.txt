@@ -5,7 +5,7 @@ add_custom_command(OUTPUT ${SHELFKIT_GEN_QML}
     COMMAND ${CMAKE_COMMAND} -E copy ${SHELF_GEN_DIR}/qml/ShelfKit/Tokens.qml ${SHELFKIT_GEN_QML}
     DEPENDS ${SHELF_GEN_DIR}/qml/ShelfKit/Tokens.qml)
 set_source_files_properties(${SHELFKIT_GEN_QML} PROPERTIES QT_QML_SINGLETON_TYPE TRUE QT_RESOURCE_ALIAS Tokens.qml)
-set(SHELFKIT_QML Glass SFSymbol TrafficLights AppIcon Capsule GlassRim WindowDragArea MotionAnimation MotionColorAnimation MenuEnter MenuExit MenuBlink Sheet ConfirmSheet ThumbnailGestures SoftBlur DotRing Scroller MenuTyping MenuAim HelpTag HelpTagClock MenuArrow MenuList SectionChevron)
+set(SHELFKIT_QML Glass SFSymbol TrafficLights AppIcon Capsule GlassRim WindowDragArea MotionAnimation MotionColorAnimation MenuEnter MenuExit MenuBlink Sheet ConfirmSheet ThumbnailGestures SoftBlur DotRing Scroller MenuTyping MenuAim HelpTag HelpTagClock MenuArrow MenuList SectionChevron WeatherGlyph WeatherSky)
 list(TRANSFORM SHELFKIT_QML PREPEND qml/ShelfKit/ OUTPUT_VARIABLE SHELFKIT_QML_FILES)
 list(TRANSFORM SHELFKIT_QML_FILES APPEND .qml)
 foreach(f ${SHELFKIT_QML_FILES})

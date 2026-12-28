@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""The Jarvis app's "+" button and rich cards, and Jarvis' window, weather and reminder tools on the real KWin and shell of a nested session,
+with the mock Messages API (no account, no network: the forecast is a recorded one, put where the Weather widget keeps its last):
+  export UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<dir> SHELL_WRAP="python3 tools/dev/jarvis-cards-e2e.py seed bash tools/dev/jarvis-wrap.sh"
+  SHOT_APP_CMD='python3 tools/dev/jarvis-cards-e2e.py light' SHOT_APP_WAIT=240 SHOT_APP_EXITS=1 tools/dev/kwin-shot.sh build OUT light-run-cards"""
+import json
+import os
+import subprocess
+import sys
+import time
+from datetime import date, datetime, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+MODE = sys.argv[1] if len(sys.argv) > 1 else "light"
+home = Path(os.environ["HOME"])
+assert ".cache" in str(home), "only in the harness's throwaway home"
+
+if MODE == "seed":      # before the shell starts, then on to it
+    place = {"version": 1, "name": "Phoenix", "region": "Arizona, United States", "timezone": "America/Phoenix", "latitude": 33.448, "longitude": -112.074}
+    f = json.loads((HERE.parents[1] / "shell/tests/data/open-meteo-forecast-phoenix.json").read_text())
+    local = datetime.fromtimestamp(time.time() + f["utc_offset_seconds"], timezone.utc)
+    days = (local.date() - date.fromisoformat(f["daily"]["time"][0])).days
+    move = lambda t: (date.fromisoformat(t[:10]).fromordinal(date.fromisoformat(t[:10]).toordinal() + days)).isoformat() + t[10:]  # noqa: E731
+    for part in ("hourly", "daily"):
+        f[part]["time"] = [move(t) for t in f[part]["time"]]
+    f.pop("current", None)
+    us = (os.environ.get("LC_ALL") or os.environ.get("LC_MEASUREMENT") or os.environ.get("LANG", "")).startswith("en_US")
+    for d, name, what in ((os.environ["XDG_CONFIG_HOME"], "weather.json", place),
+                          (os.environ["XDG_CACHE_HOME"], "weather.json", {"version": 1, "location": "33.448,-112.074", "fahrenheit": us,
+                           "fetched": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "forecast": f})):
+        os.makedirs(f"{d}/shelf", exist_ok=True)
+        Path(f"{d}/shelf/{name}").write_text(json.dumps(what))
+    os.execvp(sys.argv[2], sys.argv[2:])
+
+sys.path.insert(0, str(HERE))
+import a11y  # noqa: E402
+import uidrive as ui  # noqa: E402
+
+PREFIX = Path(os.environ["XDG_RUNTIME_DIR"]).parent / "prefix"
+os.environ.update(PATH=f"{PREFIX}/bin:" + os.environ["PATH"], QT_QPA_PLATFORMTHEME="kde", XDG_CURRENT_DESKTOP="KDE")
+CTRL = 29
+
+
+def glass(method, *args):
+    r = subprocess.run(["gdbus", "call", "--session", "--dest", "org.kde.KWin", "--object-path", "/ShelfGlass", "--method", f"org.shelf.Glass.{method}", *args],
+                       capture_output=True, text=True)
+    return r.stdout.strip()
+
+
+def windows():
+    text = glass("ListWindows")
+    return json.loads(eval(text)[0]) if text else []
+
+
+def spots(role=None):
+    """[(name, role, description, checked, centre on the screen)] of what the Jarvis window shows"""
+    g = ui.window("jarvis", 5)
+    out = []
+    for node, r, name, *_ in a11y.walk(a11y.app("shelf-jarvis", 5)):
+        if role and r != role:
+            continue
+        e = node.get_extents(1)      # relative to the window
+        out.append((name, r, node.get_description() or "", node.get_state_set().contains(4), (g[0] + e.x + e.width / 2, g[1] + e.y + e.height / 2)))
+    return out
+
+
+def spot(name, wait=10, role=None):
+    end = time.time() + wait
+    while True:
+        hit = next((s for s in spots(role) if name.lower() in (s[0] or "").lower()), None)
+        if hit or time.time() > end:
+            return hit
+        time.sleep(0.4)
+
+
+def ask(text, fresh=True):
+    if fresh:
+        ui.pointer("keydown", CTRL, "key", 49, "keyup", CTRL)
+        time.sleep(0.6)
+    ui.type_text(text)
+    ui.key(ui.RETURN, 2.5)
+
+
+def dark():
+    return "true" in subprocess.run(["gdbus", "call", "--session", "--dest", "org.shelf.Shell", "--object-path", "/Shell", "--method", "org.shelf.Shell.IsDark"],
+                                    capture_output=True, text=True).stdout
+
+
+ui.hold_pointer()
+(home / "Documents").mkdir(exist_ok=True)
+(home / "Documents/lab.txt").write_text("notes")
+term = subprocess.Popen(["shelf-terminal", "-e", "cat"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+ui.window("org.shelf.terminal", 20)
+edit = subprocess.Popen(["shelf-textedit", str(home / "Documents/lab.txt")], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+ui.window("lab.txt", 20)
+time.sleep(1.5)
+
+# the tools' way to KWin
+rows = windows()
+ui.check("KWin lists the windows, front one first", len(rows) == 2 and rows[0]["active"] and "textedit" in rows[0]["app"], rows)
+wid = next((w["id"] for w in rows if "terminal" in w["app"]), "")
+at = lambda: json.loads(ui.kwin_js("for (const w of workspace.windowList()) if (w.resourceClass.includes('terminal')) "  # noqa: E731
+                                   "print(JSON.stringify([w.frameGeometry.x, w.frameGeometry.y, w.frameGeometry.width, w.frameGeometry.height, w.minimized]))").splitlines()[-1])
+start = at()
+for action, right in (("left", lambda g: g[0] < 12 and 700 < g[2] <= 720), ("quarters", lambda g: g[0] < 12 and g[3] < 460), ("fill", lambda g: g[2] > 1420),
+                      ("minimize", lambda g: g[4]), ("center", lambda g: abs(g[0] + g[2] / 2 - 720) < 2)):
+    before = eval(glass("ArrangeWindow", wid, action) or "('',)")[0]
+    time.sleep(1.2)
+    now = at()
+    ui.check(f"{action} puts it there", before != "" and right(now), now)
+    glass("PutWindowsBack", before)
+    time.sleep(1.2)
+    ui.check(f"{action}: Undo puts it back", at() == start, (at(), start))
+ui.check("an unknown id or action is refused", glass("ArrangeWindow", wid, "explode") == "('',)" and glass("ArrangeWindow", "nope", "left") == "('',)")
+
+app = subprocess.Popen(["shelf-jarvis"], stdout=open(f"{ui.OUT}/jarvis.log", "w"), stderr=subprocess.STDOUT)
+ui.window("jarvis", 20)
+time.sleep(2)
+
+ask("how is the weather")
+s = spot("Weather in Phoenix")
+ui.check("weather: the widget's place and forecast on a card", s is not None, s)
+ui.capture(f"{MODE}-card-weather")
+
+ask("which windows are open")
+s = spot("Terminal", role="push button") or spot("Terminal", role="button")
+ui.check("windows: a row for the Terminal", s is not None, s)
+ui.capture(f"{MODE}-card-windows")
+if s:
+    ui.click(*s[4], 1.2)
+    ui.check("a click brings it forward", "terminal" in str(ui.active_window()).lower(), ui.active_window())
+    ui.kwin_js("for (const w of workspace.windowList()) if (w.resourceClass.includes('jarvis')) workspace.activeWindow = w")
+    time.sleep(0.8)
+
+ask("remind me")
+s = spot("Call the dentist", role="check box")
+ui.check("reminder: a circle to tick off", s is not None and not s[3], s)
+ui.capture(f"{MODE}-card-reminder")
+if s:
+    ui.click(*s[4], 1.2)
+    s = spot("Call the dentist", role="check box")
+    ui.check("ticked", s is not None and s[3], s)
+
+was = dark()
+ask("night look please")
+time.sleep(1)
+s = spot("Dark Mode", role="check box")
+ui.check("Dark Mode: on, with a switch that says so", dark() and s is not None and s[3], (dark(), s))
+ui.capture(f"{MODE}-card-switch")
+if s:
+    ui.click(*s[4], 1.5)
+    ui.check("the switch turns it off", not dark())
+if was:
+    subprocess.run(["gdbus", "call", "--session", "--dest", "org.shelf.Shell", "--object-path", "/Shell", "--method", "org.shelf.Shell.SetDark", "true"], stdout=subprocess.DEVNULL)
+    time.sleep(1)
+
+ask("find my lab notes")
+s = spot("lab.txt", role="push button") or spot("lab.txt", role="button")
+ui.check("files: found, with its folder", s is not None and s[2].endswith("Documents"), s)
+ui.capture(f"{MODE}-card-files")
+
+# "+"
+ui.pointer("keydown", CTRL, "key", 49, "keyup", CTRL)
+time.sleep(0.6)
+plus = spot("Attach", role=None)
+ui.check("the + button has a name", plus is not None, [s[:2] for s in spots()][:40])
+if plus:
+    ui.click(*plus[4], 1)
+    ui.capture(f"{MODE}-plus-menu")
+    ui.key(108)         # Down, Down, Return: Take Screenshot
+    ui.key(108)
+    ui.key(ui.RETURN, 2)
+    ui.check("the window steps aside for the picture", ui.window("jarvis", 1) is None)
+    ui.pointer("move", 200, 200, "wait", 100, "down", "wait", 60, "move", 400, 300, "wait", 60, "move", 500, 380, "wait", 60, "up")
+    back = ui.window("jarvis", 10)
+    time.sleep(1.5)
+    ui.check("it comes back with the picture attached", back is not None and any(s[0].startswith("Screenshot") for s in spots()), [s[0] for s in spots()][-12:])
+    ui.capture(f"{MODE}-plus-screenshot")
+    plus = spot("Attach")
+    ui.click(*plus[4], 1)
+    ui.key(108)
+    ui.key(108)
+    ui.key(ui.RETURN, 2)
+    ui.key(1, 1.5)      # Escape in the selector
+    ui.check("given up: the window comes back as it was", ui.window("jarvis", 8) is not None and sum(s[0].startswith("Screenshot") for s in spots()) == 1)
+    ui.click(*spot("Attach")[4], 1)
+    ui.key(108)
+    ui.key(ui.RETURN, 3)
+    chooser = ui.window("Attach to Your Question", 8)
+    ui.check("Attach File… opens the file panel", chooser is not None)
+    ui.capture(f"{MODE}-plus-file")
+    ui.key(1, 1)
+for p in (app, edit, term):
+    p.terminate()
+log = Path(f"{ui.OUT}/jarvis.log").read_text()
+ui.check("no QML errors", not any(w in log for w in ("TypeError", "ReferenceError", "Unable to assign", "is not a type")), log[-600:])
+ui.finish()
