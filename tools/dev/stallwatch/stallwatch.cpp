@@ -29,6 +29,7 @@ int g_log = -1, g_limit = 500;
 QObject *g_receiver;   // never deleted: it answers for as long as the thread takes events
 const char *g_phase = "before the event loop";
 std::atomic<long> g_answered{0};
+bool g_leaving = false;
 void *g_stack[kFrames];
 std::atomic<int> g_frames{-1};
 
@@ -101,7 +102,7 @@ void *watch(void *)
                 continue;
             asked = t;
             waiting = true;
-            QMetaObject::invokeMethod(g_receiver, [] { g_phase = "running"; g_answered.store(now()); }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(g_receiver, [] { if (!g_leaving) g_phase = "running"; g_answered.store(now()); }, Qt::QueuedConnection);
             continue;
         }
         if (t - asked < g_limit * (told + 1))
@@ -146,6 +147,7 @@ void begin()
     unsetenv("LD_PRELOAD");   // the programs it starts are none of its business
     say("{\"event\": \"start\", \"pid\": " + std::to_string(getpid()) + ", \"at\": " + std::to_string(time(nullptr)) + "}");
     QObject::connect(qApp, &QCoreApplication::aboutToQuit, qApp, [] {
+        g_leaving = true;
         g_phase = "leaving";
         say("{\"event\": \"quit\", \"at\": " + std::to_string(time(nullptr)) + "}");
     });

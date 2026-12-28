@@ -126,6 +126,7 @@ def readable(stack):
 
 random.seed(env("SEED", 1))
 times, slow = [], []
+saved = set()
 procs = []
 if ui.window("YouTube Music", 1) is None:
     subprocess.Popen([RUN + "/music-bin/shelf-music"], start_new_session=True)   # the stand-in, never the real one
@@ -150,9 +151,12 @@ for n in range(ROUNDS):
     while time.time() < end:
         what = random.choice(["ShowHud", "note", "note", "cc", "nc", "none"])
         if what == "note":
-            subprocess.run(["gdbus", "call", "--session", "--timeout", "10", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications",
-                            "--method", "org.freedesktop.Notifications.Notify", f"App {n} {time.time():.0f}", "0", "org.shelf.textedit", "Hello", f"{n}",
+            name = f"App {n} {time.time():.0f}"
+            r = subprocess.run(["gdbus", "call", "--session", "--timeout", "10", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications",
+                            "--method", "org.freedesktop.Notifications.Notify", name, "0", "org.shelf.textedit", "Hello", f"{n}",
                             "[]", "{}", "1500"], capture_output=True)   # an app it doesn't know yet: that is saved
+            if r.returncode == 0:
+                saved.add(name)
         elif what == "ShowHud":
             subprocess.run(["gdbus", "call", "--session", "--timeout", "10", "--dest", "org.shelf.Shell", "--object-path", "/Shell", "--method", "org.shelf.Shell.ShowHud", "volume", "0.4"], capture_output=True)
         elif what in ("cc", "nc"):
@@ -185,6 +189,10 @@ for (phase, state, wchan, own), (times_, ms, s) in sorted(seen.items(), key=lamb
 over = [e["ms"] for e in events if e["event"] == "over"]
 print(f"info stalls that ended: {len(over)}, longest {max(over, default=0)} ms; starts watched: {sum(e['event'] == 'start' for e in events)}", flush=True)
 ui.check(f"{ROUNDS} restarts, each done within 8 s and answering", not slow, slow)
+conf = os.environ["XDG_CONFIG_HOME"] + "/shelf/shell.conf"
+missing = lambda: sorted(s for s in saved if s not in open(conf).read())  # noqa: E731
+ui.wait_for(lambda: not missing(), 15)
+ui.check(f"all {len(saved)} apps that sent something are in shell.conf, whichever shell was quitting", saved and not missing(), missing())
 ui.check("Music was there again after nearly every one", len(reconnects) >= ROUNDS * 0.8, len(reconnects))
 ui.check(f"the running shell never stood still for {MS} ms", not [e for e in stalls if e["phase"] == "running"], len([e for e in stalls if e["phase"] == "running"]))
 ui.check("no start held up for over 3 s", not [e for e in stalls if e["phase"] == "before the event loop" and e["ms"] > 3000])

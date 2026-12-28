@@ -981,13 +981,19 @@ int main(int argc, char *argv[])
     }
     if (Startup::traced())
         qInfo("startup: event loop %lld ms", startup.elapsed());
-    const int code = app.exec();
-    if (!p.isSet(windowed) && !p.isSet(grab))
-        if (!letGo()) {
-            if (session)
-                guard.shown();
+    static int code;
+    code = app.exec();
+    if (!p.isSet(windowed) && !p.isSet(grab)) {
+        const bool saved = letGo();
+        if (session)
+            guard.shown();
+        if (!saved)
             _exit(code);   // the thread is in the middle of writing: nothing may be torn down under it
-        }
+        // Taking everything down can hang (a compositor or a driver that doesn't answer), and nobody waits for this process any
+        // more: it would stay behind for good, with all its memory.
+        std::signal(SIGALRM, [](int) { _exit(code); });
+        alarm(5);
+    }
     return leave(code);
 }
 
