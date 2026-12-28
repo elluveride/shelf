@@ -13,8 +13,12 @@
 #include <QTest>
 #include <QTimer>
 #include <QUrlQuery>
+#include <KIO/JobUiDelegateExtension>
+#include <KIO/JobUiDelegateFactory>
+#include <KJobUiDelegate>
 #include <KRecentDocument>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <QStorageInfo>
 #include <csignal>
@@ -844,6 +848,34 @@ private Q_SLOTS:
         ops.paste(into, {QStringLiteral("notes.txt"), QStringLiteral("notes 2.txt")});
         QVERIFY(waitFor([&] { return !prompt.isEmpty() && !ops.busy(); }));
         QCOMPARE(prompt.value(QStringLiteral("kind")).toString(), QStringLiteral("conflict"));
+    }
+    // KIOWidgets, loaded by a plugin, gives every new job KDE's delegate: Finder's own still answers (it crashed on the first conflict)
+    void foreignDelegate()
+    {
+        struct Factory : KIO::JobUiDelegateFactory {
+            KJobUiDelegate *createDelegate() const override { ++made; return new KJobUiDelegate; }
+            KJobUiDelegate *createDelegate(KJobUiDelegate::Flags, QWidget *) const override { ++made; return new KJobUiDelegate; }
+            mutable int made = 0;
+        } factory;
+        auto *before = KIO::defaultJobUiDelegateFactory();
+        KIO::setDefaultJobUiDelegateFactory(&factory);
+        const auto restore = qScopeGuard([before] { KIO::setDefaultJobUiDelegateFactory(before); });
+        QTemporaryDir src, dst;
+        for (const QTemporaryDir *d : {&src, &dst}) {
+            QFile f(d->filePath(QStringLiteral("a.txt")));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+        }
+        FileOps ops;
+        int asked = 0;
+        connect(&ops, &FileOps::askUser, this, [&](const QVariantMap &p) {
+            ++asked;
+            QTimer::singleShot(0, &ops, [&ops, p] { ops.answer(p.value(QStringLiteral("id")).toInt(), QStringLiteral("keepBoth")); });
+        });
+        ops.drop({QUrl::fromLocalFile(src.filePath(QStringLiteral("a.txt"))).toString()}, QUrl::fromLocalFile(dst.path()).toString(), Qt::AltModifier);
+        QVERIFY(waitFor([&] { return !ops.busy(); }));
+        QVERIFY(factory.made > 0);
+        QCOMPARE(asked, 1);
+        QVERIFY(QFile::exists(dst.filePath(QStringLiteral("a 2.txt"))));
     }
     // "Replace" never deletes: the old item is in the Trash, undo brings it back, and a job that stops or fails halfway
     // leaves it where it was

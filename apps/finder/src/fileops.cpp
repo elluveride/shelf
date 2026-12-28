@@ -288,7 +288,9 @@ bool FileOps::canPaste() const
 
 void FileOps::attachUi(KJob *job, FileOps *ops)
 {
-    if (job && !job->uiDelegate())
+    // Not "when it has none": once anything in this process has loaded KIOWidgets (a platform theme, a plugin), every KIO job is
+    // born with KDE's delegate, and its dialogs are widgets, which abort a program without a QApplication.
+    if (job && !qobject_cast<FinderJobUi *>(job->uiDelegate()))
         job->setUiDelegate(new FinderJobUi(ops));
 }
 
