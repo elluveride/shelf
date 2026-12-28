@@ -648,7 +648,7 @@ void ShelfGlassEffect::prePaintScreen(ScreenPrePaintData &data)
 bool ShelfGlassEffect::coveredByScene(LogicalOutput *screen)
 {
     auto *scene = qobject_cast<QuickSceneEffect *>(effects->activeFullScreenEffect());
-    if (!scene || !scene->isActive())
+    if (!scene || !scene->isActive() || effects->isScreenLocked())   // the lock screen is always drawn
         return false;
     const QuickSceneView *view = scene->viewForScreen(screen);
     return view && view->isVisible() && !view->isDirty() && view->geometry() == screen->geometry() && view->rootItem()
