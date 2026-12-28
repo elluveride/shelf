@@ -156,6 +156,19 @@ private Q_SLOTS:
         a.setZoomEnabled(true);
         QCOMPARE(effectCalls.filter(u"loadEffect zoom"_s).size(), 2);   // "loadEffect" + "unloadEffect" both match
         QVERIFY(spy.count() >= 3);
+        // Ctrl + scrolling: off until it is switched on, which loads the effect if need be
+        QCOMPARE(a.scrollZoom(), QString());
+        a.setZoomEnabled(false);
+        a.setScrollZoom(u"ctrl"_s);
+        QVERIFY(a.zoomEnabled());
+        QCOMPARE(a.scrollZoom(), u"ctrl"_s);
+        QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"Effect-zoom"_s, u"PointerAxisGestureModifiers"_s), u"Ctrl"_s);
+        effectCalls.clear();
+        a.setScrollZoom(u"meta"_s);
+        QCOMPARE(a.scrollZoom(), u"meta"_s);
+        QVERIFY(effectCalls.contains(u"reconfigureEffect zoom"_s));
+        a.setScrollZoom({});
+        QCOMPARE(a.scrollZoom(), QString());
 
         // Reduce motion: factor 0, the previous custom factor comes back afterwards
         KdeConfig::write(u"kdeglobals"_s, u"KDE"_s, u"AnimationDurationFactor"_s, 0.5, false);
@@ -527,7 +540,7 @@ private Q_SLOTS:
         QTemporaryDir d;
         QFile lst(d.filePath(u"evdev.lst"_s));
         QVERIFY(lst.open(QIODevice::WriteOnly));
-        lst.write("! model\n  pc105  Generic 105-key PC\n\n! layout\n  us              English (US)\n  de              German\n\n"
+        lst.write("! model\n  pc105  Generic 105-key PC\n\n! layout\n  us              English (US)\n  de              German\n  ru              Russian\n  fr              French\n  es              Spanish\n  ch              German (Switzerland, Swiss)\n\n"
                   "! variant\n  nodeadkeys      de: German (no dead keys)\n  intl            us: English (US, intl., with dead keys)\n");
         lst.close();
         KeyboardBackend k([&] { ++reconfigures; }, false, lst.fileName(), nullptr);
@@ -560,6 +573,24 @@ private Q_SLOTS:
         QCOMPARE(k.inputSourcesText(), u"English (US, intl., with dead keys), German (no dead keys)"_s);
         KdeConfig::write(u"kxkbrc"_s, u"Layout"_s, u"Use"_s, false, false);
         QCOMPARE(k.inputSourcesText(), u"U.S."_s);
+        // the list is edited here
+        QVERIFY(k.addSource(u"ru"_s));
+        QCOMPARE(KdeConfig::read(u"kxkbrc"_s, u"Layout"_s, u"LayoutList"_s), u"us,ru"_s);
+        QCOMPARE(KdeConfig::read(u"kxkbrc"_s, u"Layout"_s, u"Use"_s), u"true"_s);
+        QVERIFY(!k.addSource(u"ru"_s) && !k.addSource(u"no such"_s));
+        QVERIFY(!k.canRemoveSource(0) && !k.removeSource(0));   // Russian alone can't type a password
+        QVERIFY(k.canRemoveSource(1));
+        QVERIFY(k.addSource(u"de(nodeadkeys)"_s));
+        QVERIFY(k.moveSource(2, 0));
+        QCOMPARE(KdeConfig::read(u"kxkbrc"_s, u"Layout"_s, u"LayoutList"_s), u"de,us,ru"_s);
+        QCOMPARE(KdeConfig::read(u"kxkbrc"_s, u"Layout"_s, u"VariantList"_s), u"nodeadkeys,,"_s);
+        QVERIFY(k.addSource(u"fr"_s));
+        QVERIFY(!k.canAddSource() && !k.addSource(u"es"_s));   // xkb has four groups
+        QVERIFY(k.removeSource(3) && k.removeSource(2) && k.removeSource(0));
+        QCOMPARE(k.inputSourcesText(), u"U.S."_s);
+        const QVariantList swiss = k.otherSources(u"swiss"_s);
+        QVERIFY(!swiss.isEmpty());
+        QVERIFY(swiss.first().toMap().value(u"name"_s).toString().contains(u"Swiss"_s, Qt::CaseInsensitive));
 
         const QString rc = u"[kwin]\n_k_friendly_name=KWin\nExpose=Ctrl+F9,Ctrl+F9,Toggle Present Windows (Current desktop)\n"
                            u"view_zoom_in=Meta++\\tMeta+=,Meta++\\tMeta+=,Zoom In\nShow Desktop=none,Meta+D,Peek at Desktop\nMoveZoomDown=Meta+Down,none,MoveZoomDown\n"
@@ -732,6 +763,37 @@ private Q_SLOTS:
         QVERIFY(QFile::exists(t.filePath(u"data/Trash/files/calc.desktop"_s)));
         QVERIFY(QFile::exists(apps + u"/calc.desktop"_s));
         QVERIFY(!l.remove(u"../apps/calc"_s));
+    }
+    void backgroundActivity()
+    {
+        QTemporaryDir t{QDir::currentPath() + u"/shelf-login-XXXXXX"_s};
+        const QString user = t.filePath(u"autostart"_s), etc = t.filePath(u"etc"_s), units = t.filePath(u"units"_s);
+        const auto put = [](const QString &p, const QByteArray &b) { QDir().mkpath(QFileInfo(p).path()); QFile f(p); QVERIFY(f.open(QIODevice::WriteOnly)); f.write(b); };
+        put(etc + u"/tray.desktop"_s, "[Desktop Entry]\nType=Application\nName=Tray\nExec=true\n");
+        put(etc + u"/part.desktop"_s, "[Desktop Entry]\nType=Application\nName=Part\nExec=true\nX-KDE-autostart-phase=1\n");
+        put(units + u"/sync.service"_s, "[Unit]\nDescription=Sync\n");
+        QDir().mkpath(units + u"/default.target.wants"_s);
+        const QString link = units + u"/default.target.wants/sync.service"_s;
+        QVERIFY(QFile::link(units + u"/sync.service"_s, link));
+        FakeRunner r;
+        LoginItems l(BackgroundItems::Dirs{{user, etc}, {units}, {units}}, {}, &r, nullptr);
+        QCOMPARE(l.background().size(), 2);   // not a part of the desktop
+        const auto row = [&l](int i) { return l.background().at(i).toMap(); };
+        QCOMPARE(row(0).value(u"name"_s).toString(), u"Sync"_s);
+        QVERIFY(l.setBackground(u"tray"_s, true, false));
+        QCOMPARE(row(1).value(u"enabled"_s).toBool(), false);
+        QVERIFY(l.items().isEmpty());   // not a second time under Open at Login
+        QVERIFY(l.setBackground(u"tray"_s, true, true));
+        QCOMPARE(row(1).value(u"enabled"_s).toBool(), true);
+        QFile::remove(link);
+        QVERIFY(l.setBackground(u"sync.service"_s, false, false));
+        QVERIFY(r.calls.contains(u"systemctl --user disable --now -- sync.service"_s));
+        QTRY_COMPARE(l.background().size(), 2);   // still there, to turn it on again
+        QCOMPARE(row(0).value(u"enabled"_s).toBool(), false);
+        QVERIFY(l.setBackground(u"sync.service"_s, false, true));
+        QVERIFY(r.calls.contains(u"systemctl --user enable --now -- sync.service"_s));
+        QVERIFY(!l.setBackground(u"--root"_s, false, true));
+        QVERIFY(!l.setBackground(u"other.service"_s, false, false));
     }
     void softwareUpdate()
     {

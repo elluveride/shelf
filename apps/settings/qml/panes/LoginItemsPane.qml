@@ -50,4 +50,20 @@ Column {
         }
     }
     Note { text: qsTr("Removed items go to the Trash. The Dock can add an app too: Options > Open at Login.") }
+
+    SectionHeader { visible: LoginItems.background.length > 0; text: qsTr("App Background Activity"); detail: qsTr("These items can run in the background, even when no window is open. Turning one off also stops it.") }
+    Group {
+        visible: LoginItems.background.length > 0
+        Repeater {
+            model: LoginItems.background
+            SettingRow {
+                id: bg
+                required property var modelData
+                objectName: "backgroundItem"
+                label: modelData.name
+                detail: modelData.app ? "" : modelData.id
+                Switch { checked: bg.modelData.enabled; onToggled: (v) => LoginItems.setBackground(bg.modelData.id, bg.modelData.app, v) }
+            }
+        }
+    }
 }

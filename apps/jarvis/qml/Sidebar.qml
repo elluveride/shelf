@@ -183,8 +183,8 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             font: Tokens.bodyFont
             color: Tokens.labelPrimary
-            selectionColor: Tokens.accent
-            selectedTextColor: Tokens.settingsLabelOnAccent
+            selectionColor: Tokens.textHighlight
+            selectedTextColor: color
             clip: true
             onTextChanged: searchDelay.restart()
             Keys.onEscapePressed: text = ""

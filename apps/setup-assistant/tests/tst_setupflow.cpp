@@ -183,7 +183,7 @@ private Q_SLOTS:
         click(QStringLiteral("accent-purple"));
         QTRY_COMPARE(conf(QStringLiteral("Appearance/accent")).toString(), QStringLiteral("purple"));
         QVERIFY(item(QStringLiteral("highlightRow")));
-        QVERIFY(!item(QStringLiteral("highlightRow"))->isEnabled());   // Shelf can't apply a highlight colour yet
+        QVERIFY(item(QStringLiteral("highlightRow"))->isEnabled());
         next(QStringLiteral("wallpaper"));
 
         click(QStringLiteral("wallpaper-aurora"));

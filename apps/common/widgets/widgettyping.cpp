@@ -5,9 +5,12 @@
 
 #include <QApplication>
 #include <QContextMenuEvent>
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QMenu>
 #include <QPlainTextEdit>
 #include <QScrollBar>
+#include <QTextDocumentFragment>
 #include <QTextEdit>
 #include <QWindow>
 
@@ -101,6 +104,7 @@ public:
         QMenu *standard = with(edit, [](auto *t) { return t->createStandardContextMenu(); });
         shelfui::styleMenu(standard);
         shelfui::addSpelling(standard, edit, c->pos());
+        shelfui::addJarvis(standard, with(edit, [](auto *t) { return t->textCursor().selection().toPlainText(); }));
         standard->setAttribute(Qt::WA_DeleteOnClose);
         standard->popup(c->globalPos());
         return true;
@@ -138,6 +142,20 @@ void shelfui::typingDocumentChanged(QWidget *edit)
 {
     if (SpellMarks *m = SpellMarks::of(edit))
         m->documentChanged();
+}
+
+// The shell's panel, as from the Edit menu. It replaces the selection by pasting, so the text goes along and nothing is copied for it.
+void shelfui::addJarvis(QMenu *menu, const QString &selection)
+{
+    if (selection.trimmed().isEmpty())
+        return;
+    menu->addSeparator();
+    QObject::connect(menu->addAction(QObject::tr("Write with Jarvis…")), &QAction::triggered, qApp, [selection] {
+        QDBusMessage m = QDBusMessage::createMethodCall(u"org.shelf.Shell"_s, u"/Shell"_s, u"org.shelf.Shell"_s, u"WriteWithJarvis"_s);
+        m << selection;
+        m.setAutoStartService(false);
+        QDBusConnection::sessionBus().send(m);
+    });
 }
 
 bool shelfui::addSpelling(QMenu *menu, QWidget *edit, const QPoint &pos)

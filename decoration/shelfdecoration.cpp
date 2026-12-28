@@ -7,6 +7,7 @@
 #include <KDecoration3/DecorationSettings>
 #include <KLocalizedString>
 #include <KPluginFactory>
+#include <QCursor>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
@@ -148,6 +149,7 @@ void Decoration::hoverTitle(bool on)
     if (on == m_titleHovered)
         return;
     m_titleHovered = on;
+    tellIcon(on);
     if (!m_proxyAnim) {
         m_proxyAnim = new QVariantAnimation(this);
         m_proxyAnim->setEasingCurve(QEasingCurve::OutCubic);
@@ -166,13 +168,37 @@ void Decoration::hoverTitle(bool on)
 void Decoration::hoverMoveEvent(QHoverEvent *event)
 {
     KDecoration3::Decoration::hoverMoveEvent(event);
+    m_overHandle.stop();
+    m_origin = QPointF(QCursor::pos()) - event->position();
     hoverTitle(isDocument() && titleArea().contains(event->position()));
 }
 
 void Decoration::hoverLeaveEvent(QHoverEvent *event)
 {
     KDecoration3::Decoration::hoverLeaveEvent(event);
-    hoverTitle(false);
+    const qreal px = t::documentTitle_iconSize;
+    const auto onIcon = [this, px] { return QRectF(t::titleTextX, t::titleTextCenterY - px / 2, px, px).adjusted(-1, -1, 1, 1).contains(QCursor::pos() - m_origin); };
+    if (!m_titleHovered || !onIcon()) {
+        hoverTitle(false);
+        return;
+    }
+    m_overHandle.disconnect();
+    connect(&m_overHandle, &QTimer::timeout, this, [this, onIcon] {
+        if (onIcon())
+            return;
+        m_overHandle.stop();
+        hoverTitle(false);
+    });
+    m_overHandle.start(100);
+}
+
+// The app lays its handle over the icon, for only the app can start a drag
+void Decoration::tellIcon(bool shown)
+{
+    const qreal px = t::documentTitle_iconSize;
+    QDBusMessage m = QDBusMessage::createSignal(QStringLiteral("/ShelfDecoration"), QStringLiteral("org.shelf.Decoration"), QStringLiteral("TitleIcon"));
+    m << window()->windowClass() << window()->caption() << double(t::titleTextX) << double(t::titleTextCenterY - px / 2 - t::titleBandPlain) << window()->isActive() << shown;
+    QDBusConnection::sessionBus().send(m);
 }
 
 void Decoration::mousePressEvent(QMouseEvent *event)

@@ -2,8 +2,8 @@ import QtQuick
 import ShelfKit
 import ShelfSetup
 
-// Accent colour: shell.conf [Appearance] accent (System Settings > Appearance > Theme > Color). Highlight colour
-// is shown the way Settings shows it: disabled, because Shelf can't apply one yet.
+// Accent colour: shell.conf [Appearance] accent (System Settings > Appearance > Theme > Color). Text highlight
+// colour: [Appearance] highlight, as in Settings.
 SetupPage {
     id: page
     symbol: "paintpalette"
@@ -58,7 +58,7 @@ SetupPage {
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         width: sel.implicitWidth + 8; height: sel.implicitHeight + 2; radius: 3
-                        color: Qt.alpha(Tokens.accent, 0.35)
+                        color: Tokens.textHighlight
                         Text { id: sel; anchors.centerIn: parent; text: qsTr("Selected text"); font: Tokens.bodyFont; color: Tokens.labelPrimary }
                     }
                     SetupButton { text: qsTr("Button"); primary: true; anchors.verticalCenter: parent.verticalCenter }
@@ -69,9 +69,12 @@ SetupPage {
             SettingRow {
                 objectName: "highlightRow"
                 label: qsTr("Text highlight color")
-                detail: qsTr("Follows the accent color. Shelf can't set a separate one yet.")
-                enabled: false
-                PopupButton { value: qsTr("Automatic"); swatch: Qt.alpha(Tokens.accent, 0.5) }
+                PopupButton {
+                    options: [{ value: "", text: qsTr("Automatic") }].concat(Object.keys(Tokens.accentPresets)
+                        .map((n) => ({ value: n, text: n === "thisMac" ? qsTr("This Mac") : n.charAt(0).toUpperCase() + n.slice(1) })))
+                    value: ShellSettings.highlightColor; swatch: Tokens.textHighlight
+                    onActivated: (v) => ShellSettings.highlightColor = v
+                }
             }
         }
     }

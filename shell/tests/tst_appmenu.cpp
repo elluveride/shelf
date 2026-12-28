@@ -34,6 +34,11 @@ private Q_SLOTS:
         QCOMPARE(sc({{QStringLiteral("Alt"), QStringLiteral("Control"), QStringLiteral("Escape")}}), QStringLiteral("⌥⌘⎋"));
         QCOMPARE(sc({{QStringLiteral("Control"), QStringLiteral("comma")}}), QStringLiteral("⌘,"));
         QCOMPARE(sc({{QStringLiteral("F11")}}), QStringLiteral("F11"));
+        // Terminal takes Cmd as it is (Meta); with Ctrl it is both; Ctrl+Tab stays Ctrl
+        QCOMPARE(sc({{QStringLiteral("Super"), QStringLiteral("C")}, {QStringLiteral("Control"), QStringLiteral("Shift"), QStringLiteral("C")}}), QStringLiteral("⌘C"));
+        QCOMPARE(sc({{QStringLiteral("Super"), QStringLiteral("Shift"), QStringLiteral("D")}}), QStringLiteral("⇧⌘D"));
+        QCOMPARE(sc({{QStringLiteral("Super"), QStringLiteral("Control"), QStringLiteral("space")}}), QStringLiteral("⌃⌘Space"));
+        QCOMPARE(sc({{QStringLiteral("Control"), QStringLiteral("Shift"), QStringLiteral("Tab")}}), QStringLiteral("⌃⇧⇥"));
         QCOMPARE(sc({}), QString());
     }
 

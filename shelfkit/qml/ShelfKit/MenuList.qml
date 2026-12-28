@@ -181,10 +181,11 @@ Item {
                         x: 6; anchors.verticalCenter: parent.verticalCenter
                         name: "checkmark"; pointSize: 10; color: row.ink
                     }
-                    Rectangle {   // a tag's colour
+                    TagShape {   // a tag's colour
+                        name: row.modelData.text || ""
                         visible: !!row.modelData.dot
                         x: list.textLeft + 4; anchors.verticalCenter: parent.verticalCenter
-                        width: Tokens.finderTagDot; height: width; radius: width / 2
+                        width: Tokens.finderTagDot
                         color: row.modelData.dot || "transparent"
                     }
                     Image {

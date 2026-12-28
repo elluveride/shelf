@@ -154,6 +154,7 @@ PreviewWindow::PreviewWindow()
     connect(results, &ResultList::pageChosen, this, [this](int page) { pages->setCurrentRow(page, QItemSelectionModel::ClearAndSelect); });
     side->addWidget(pages, 1);
     connect(pages, &QListWidget::currentRowChanged, this, &PreviewWindow::updatePage);
+    connect(pages, &PageList::filesDropped, this, [this](const QStringList &files, int before) { insertFiles(files, before); });
     connect(pages, &PageList::removeRequested, this, &PreviewWindow::removePages);
     connect(pages, &PageList::moveRequested, this, [this](const QList<int> &rows, int before) {
         canvas->commit();
@@ -263,6 +264,8 @@ void PreviewWindow::buildActions()
     connect(redoAction, &QAction::triggered, this, [this] { stepHistory(false); });
     deletePageAction = make(tr("Delete Page"));
     connect(deletePageAction, &QAction::triggered, this, [this] { removePages(pages->selectedRows()); });
+    insertAction = make(tr("Page from File…"));
+    connect(insertAction, &QAction::triggered, this, &PreviewWindow::insertFromFile);
     deleteAction = make(tr("Delete"));
     connect(deleteAction, &QAction::triggered, this, [this] { canvas->deleteSelected(); });
     deleteAction->setEnabled(false);
@@ -270,6 +273,7 @@ void PreviewWindow::buildActions()
     fitAction = make(u"Fit"_s);   // toolbar/test handle; the menu item is "Zoom to Fit"
     connect(fitAction, &QAction::triggered, this, &PreviewWindow::fit);
     zoomFitAction = make(tr("Zoom to Fit"), QKeySequence(u"Ctrl+9"_s));
+    zoomFitAction->setShortcuts({QKeySequence(u"Ctrl+9"_s), QKeySequence(u"Meta+9"_s)});   // keyd sends Cmd+9 as Meta+9 (it only turns 0-2 into Ctrl)
     connect(zoomFitAction, &QAction::triggered, this, &PreviewWindow::fit);
     actualSizeAction = make(tr("Actual Size"), QKeySequence(u"Ctrl+0"_s));
     actualSizeAction->setToolTip(tr("Actual Size"));
@@ -357,6 +361,8 @@ void PreviewWindow::buildMenus()
     edit->addSeparator();
     edit->addAction(deleteAction);
     edit->addAction(deletePageAction);
+    edit->addSeparator();
+    edit->addMenu(tr("Insert"))->addAction(insertAction);
     edit->addSeparator();
     QMenu *find = edit->addMenu(tr("Find"));
     for (QAction *a : {findAction, findNextAction, findPreviousAction}) find->addAction(a);
@@ -471,6 +477,11 @@ QWidget *PreviewWindow::buildToolbar()
     titleBlock = new TitleBlock;
     l->addWidget(titleBlock, 1);
     connect(titleBlock, &TitleBlock::titleClicked, this, &PreviewWindow::titleClicked);
+    connect(titleBlock, &TitleBlock::fileMoved, this, [this](const QString &from, const QString &to) {
+        if (doc.path() != from) return;            // another file is shown by now
+        doc.movedTo(to);
+        refreshTitle();
+    });
 
     auto button = [](const QString &symbol, QAction *action, bool chevron = false) {
         auto *b = new ToolbarButton(symbol);
@@ -655,6 +666,18 @@ bool PreviewWindow::loadDocument(const QString &path, QString *error, const QStr
     }
     searchField->clear();
     endSearch();
+    startWorker();
+    canvas->reset();
+    refreshPages();
+    syncDocumentActions();
+    refreshTitle();
+    fitMode = true;
+    fit();
+    return true;
+}
+
+void PreviewWindow::startWorker()
+{
     delete worker;                                 // waits for the page it is drawing
     worker = doc.makeWorker(this);
     if (worker) {
@@ -670,13 +693,6 @@ bool PreviewWindow::loadDocument(const QString &path, QString *error, const QStr
         });
         worker->start(QThread::LowPriority);
     }
-    canvas->reset();
-    refreshPages();
-    syncDocumentActions();
-    refreshTitle();
-    fitMode = true;
-    fit();
-    return true;
 }
 
 bool PreviewWindow::exportImage(const QString &path) const
@@ -690,7 +706,7 @@ void PreviewWindow::refreshTitle()
     redoAction->setEnabled(doc.canRedo());
     saveAction->setEnabled(doc.edited());
     findChild<TrafficLights *>()->setEdited(doc.edited());
-    titleBlock->setFile(doc.pageCount() ? doc.path() : QString());
+    titleBlock->setFile(doc.pageCount() ? doc.path() : QString(), !doc.edited());
     if (doc.pageCount() == 0) {
         titleBlock->setText(tr("Preview"), QString());
         setWindowTitle(tr("Preview"));
@@ -886,6 +902,52 @@ void PreviewWindow::removePages(const QList<int> &rows)
     if (doc.removePages(rows)) refreshPages();
 }
 
+void PreviewWindow::insertFromFile()
+{
+    const QStringList files = QFileDialog::getOpenFileNames(this, tr("Insert Page from File"), QFileInfo(doc.path()).path(),
+        tr("Images and PDF (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.tif *.tiff *.pdf);;All files (*)"));
+    const QList<int> rows = pages->selectedRows();
+    if (!files.isEmpty()) insertFiles(files, (rows.isEmpty() ? doc.currentPage() : rows.last()) + 1);
+}
+
+// One after the other, as one undo step; a file that can't be used is named, and the others still go in
+void PreviewWindow::insertFiles(QStringList files, int before, bool more, const QString &complaint)
+{
+    if (files.isEmpty()) return;
+    canvas->commit();
+    const QString path = files.first(), name = QFileInfo(path).fileName();
+    const auto take = [this, files, before, more, name, path](const QString &password) {
+        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+        const Document::Inserted in = doc.insertFile(path, before, password, more);
+        QGuiApplication::restoreOverrideCursor();
+        if (in.needsPassword) {
+            insertFiles(files, before, more, password.isEmpty() ? u" "_s : in.reason);
+            return;
+        }
+        if (in.count) {
+            startWorker();                         // the old one knows only the pages from before
+            QList<int> now;
+            for (int i = 0; i < in.count; ++i) now.append(before + i);
+            refreshPages(now);
+            if (!searchingFor.isEmpty()) searchTimer->start();
+        }
+        const auto rest = [this, files, before, more, n = in.count] { insertFiles(files.mid(1), before + n, more || n > 0); };
+        if (in.count) rest();
+        else Alert::ask(this, {tr("The pages of “%1” couldn’t be inserted.").arg(name), in.reason, {{u"ok"_s, tr("OK"), AlertButton::Default}}},
+                        [this, rest](const QString &, const QString &) { QTimer::singleShot(0, this, rest); });
+    };
+    if (complaint.isEmpty()) { take({}); return; }
+    Alert::ask(this, {tr("“%1” is protected with a password.").arg(name), tr("Enter the password to insert its pages."),
+                      {{u"cancel"_s, tr("Cancel"), AlertButton::Cancel}, {u"insert"_s, tr("Insert"), AlertButton::Default}}, true, complaint == u" " ? QString() : complaint},
+               [this, take, files, before, more](const QString &id, const QString &typed) {
+                   if (id != u"insert") { QTimer::singleShot(0, this, [this, files, before, more] { insertFiles(files.mid(1), before, more); }); return; }
+                   QString password(typed.constData(), typed.size());
+                   // the question is still closing: another one can't come up under it
+                   QTimer::singleShot(0, this, [take, password]() mutable { take(password); password.fill(u'\0'); });
+                   password.fill(u'\0');
+               });
+}
+
 void PreviewWindow::turnPages(int degrees)
 {
     canvas->commit();
@@ -1002,6 +1064,7 @@ void PreviewWindow::syncDocumentActions()
     const bool arrange = has && doc.isPdf() && doc.pagesLocked().isEmpty();
     pages->setArrangeable(arrange);
     pages->setToolTip(has && doc.isPdf() && !arrange ? doc.pagesLocked() : QString());
+    insertAction->setEnabled(arrange);
     deletePageAction->setEnabled(arrange && doc.pageCount() > 1);
     if (has && doc.isPdf())
         for (QAction *a : {rotateAction, rotateLeftAction, rotateRightAction}) a->setEnabled(arrange);
@@ -1298,7 +1361,8 @@ void PreviewWindow::applyTheme()
     QPalette pal = palette();
     pal.setColor(QPalette::WindowText, th.label);
     pal.setColor(QPalette::Text, th.label);
-    pal.setColor(QPalette::Highlight, th.accent);
+    pal.setColor(QPalette::Highlight, th.highlight);
+    pal.setColor(QPalette::HighlightedText, th.label);
     setPalette(pal);
     update();
     for (QWidget *w : findChildren<QWidget *>()) w->update();

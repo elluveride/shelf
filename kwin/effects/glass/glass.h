@@ -303,7 +303,7 @@ private:
     // configuration (kwinrc [Effect-shelf-glass], defaults from design tokens)
     QMatrix4x4 m_colorMatrix;
     QMatrix4x4 m_centerColorMatrix;
-    QMatrix4x4 m_clearColorMatrix;
+    QMatrix4x4 m_clearColorMatrix, m_dockDarkColorMatrix;   // the Dock in Dark keeps less colour (tokens glass.clearBlur)
     int m_blurStrength = 12;          // 1..15, KWin's scale; derived from BlurRadius
     int m_centerStrength = 8;         // the same for the centre panels (CenterBlurRadius)
     size_t m_centerIterations = 3;
@@ -329,6 +329,8 @@ private:
     std::chrono::nanoseconds m_windowGpuTime{0};
     int m_windowFrames = 0;
     int m_cheapWindows = 0;
+    static bool coveredByScene(LogicalOutput *screen);
+    bool m_covered = false; // this screen shows nothing but an opaque scene effect's view (Mission Control): windows needn't be drawn
     bool m_drewThisFrame = false;
     double m_offBudgetMs = 0;   // 0: one frame of the fastest screen
     // after a step down, retry one level up at m_retryAt; a retry that fails again doubles m_retryDelay

@@ -12,7 +12,7 @@ makedepends=(cmake extra-cmake-modules ninja python python-pillow qt6-base qt6-d
              plasma-wayland-protocols layer-shell-qt kwin kdecoration kglobalaccel kwindowsystem kguiaddons libkscreen vulkan-headers
              gmp mpfr libwebp kparts konsole kio solid karchive libarchive kpipewire python-fonttools
              poppler-qt6 qt6-multimedia qt6-webengine syntax-highlighting kservice polkit-qt6
-             hunspell libpipewire libsndfile flatpak)   # optional features some apps compile in (flatpak: shelf-appstore is skipped without libflatpak)
+             hunspell libxkbcommon libpipewire libsndfile flatpak)   # optional features some apps compile in (flatpak: shelf-appstore is skipped without libflatpak)
 checkdepends=(keyd nodejs python-dbus-next flatpak qpdf)   # python-dbus-next: agent-dbus-e2e; flatpak: App Store transaction test (temporary installation only)
 source=()
 _src="$(git -C "$startdir" rev-parse --show-toplevel 2>/dev/null || realpath "$startdir/../../..")"
@@ -70,7 +70,7 @@ package_shelf-icons() {   # tools/build-icons.py's output; empty in a checkout w
 
 package_shelf-shell() {
   pkgdesc="Shelf shell: menu bar, Dock, Spotlight, Control Center, notifications"
-  depends=(shelfkit layer-shell-qt kwin qt6-wayland kglobalaccel kwindowsystem kguiaddons libkscreen kconfig libpipewire libsndfile)
+  depends=(shelfkit layer-shell-qt kwin qt6-wayland kglobalaccel kwindowsystem kguiaddons libkscreen kconfig libxkbcommon libpipewire libsndfile)
   optdepends=('networkmanager: Wi-Fi status and toggle' 'bluez-utils: Bluetooth toggle'
               'wireplumber: volume (wpctl)' 'brightnessctl: built-in display brightness'
               'pipewire: sounds' 'plasma-integration: global menu export for Qt apps')
@@ -125,7 +125,7 @@ package_shelf-session() {
         /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-session-cleanup.service \
         /usr/lib/systemd/user/plasma-plasmashell.service.d /usr/lib/systemd/user/plasma-krunner.service.d \
         /usr/lib/systemd/user/plasma-kscreen-osd.service.d /usr/lib/systemd/user/plasma-ksplash.service.d \
-        /etc/xdg/shelf/kwinrc /etc/xdg/shelf/kdeglobals /etc/xdg/shelf/kded6rc /etc/xdg/shelf/mimeapps.list
+        /etc/xdg/shelf/kwinrc /etc/xdg/shelf/kdeglobals /etc/xdg/shelf/kded6rc /etc/xdg/shelf/powerdevil.notifyrc /etc/xdg/shelf/mimeapps.list
 }
 
 package_shelf-themes() {
@@ -153,7 +153,7 @@ package_shelf-terminal() {
 
 package_shelf-settings() {
   pkgdesc="Shelf System Settings (macOS 27 Golden Gate layout)"
-  depends=(shelfkit qt6-declarative kwindowsystem libxcrypt)
+  depends=(shelfkit qt6-declarative kwindowsystem libxcrypt libxkbcommon)
   optdepends=('accountsservice: Users & Groups: names, passwords, adding and deleting users' 'pacman-contrib: Software Update looks for new Arch packages (checkupdates)' 'cups: Printers & Scanners'
               'openssh: Remote Login' 'samba: File Sharing' 'efibootmgr: Startup Disk')
   _install_component

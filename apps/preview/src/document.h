@@ -65,6 +65,10 @@ public:
     void rotatePages(const QList<int> &pages, int degrees);
     bool movePages(QList<int> pages, int before);  // to stand before page `before` (pageCount() = at the end)
     bool removePages(const QList<int> &pages);     // never all of them
+    // The pages of another PDF, or a picture as a page, before page `before`. All or nothing; the other file is only read.
+    // `more`: goes into the undo step of the insertion just before (several files dropped at once).
+    struct Inserted { int count = 0; bool needsPassword = false; QString reason; };
+    Inserted insertFile(const QString &path, int before, const QString &password = {}, bool more = false);
     QString pagesLocked() const;                   // why this PDF's pages can't be changed; empty = they can
     bool cropCurrentPage(const QRect &rect);
     bool resizeCurrentPage(const QSize &size);     // resample pixels; annotations scale along
@@ -102,6 +106,7 @@ public:
     QString cantSave() const;                      // why Save can't write this back into its own file; empty = it can
     Saved save(bool overConflict = false);
     Saved saveTo(const QString &path);             // a copy; the document then is that file
+    void movedTo(const QString &path);             // someone else moved its file there
     Saved moveTo(const QString &path);             // another name or folder for its file, never onto another one; Conflict: it has gone
     QString reason() const { return m_reason; }    // of the last save or move that failed
 

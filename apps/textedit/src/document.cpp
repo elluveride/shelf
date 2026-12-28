@@ -426,13 +426,18 @@ Document::Saved Document::moveTo(const QString &path)
         m_reason = o.reason;
         return Saved::Failed;
     }
-    m_path = file;
     if (known) m_stamp = o.stamp;
+    movedTo(file);
+    return Saved::Ok;
+}
+
+void Document::movedTo(const QString &path)
+{
+    m_path = path;
     if (!m_recovery.isEmpty()) writeRecovery();              // it names the file
     watch();
     m_disk.start();
     Q_EMIT stateChanged();
-    return Saved::Ok;
 }
 
 bool Document::savesInPlace() const

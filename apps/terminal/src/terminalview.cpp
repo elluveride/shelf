@@ -9,6 +9,7 @@
 #include <KPluginMetaData>
 #include <kde_terminal_interface.h>
 
+#include <QMouseEvent>
 #include <QAction>
 #include <QDir>
 #include <QFile>
@@ -176,6 +177,14 @@ bool TerminalView::eventFilter(QObject *o, QEvent *e)
             f.setStyleStrategy(QFont::PreferAntialias);
             d->setFont(f);
             return true;   // that one has been told already
+        }
+    } else if (e->type() == QEvent::MouseButtonPress) {
+        // Option and dragging selects a rectangle, as in Apple's Terminal; Konsole wants Ctrl+Alt for that
+        auto *m = static_cast<QMouseEvent *>(e);
+        if (m->button() == Qt::LeftButton && (m->modifiers() & ~Qt::KeypadModifier) == Qt::AltModifier) {
+            QMouseEvent block(m->type(), m->position(), m->scenePosition(), m->globalPosition(), m->button(), m->buttons(), m->modifiers() | Qt::ControlModifier, m->pointingDevice());
+            QCoreApplication::sendEvent(o, &block);
+            return true;
         }
     } else if (e->type() == QEvent::DevicePixelRatioChange && m_part && m_term && m_applied != Profile::instance()->konsoleProfile(m_profile, wholeScale())) {
         QTimer::singleShot(0, this, [this] {   // onto a display with another scale; Bigger and Smaller stay

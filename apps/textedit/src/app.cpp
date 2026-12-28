@@ -36,6 +36,7 @@ App::App(QObject *parent) : QObject(parent)
     s_app = this;
     Document::setAutosaveInPlace(!settings().value(u"askToKeepChanges"_s, false).toBool());
     QDBusConnection::sessionBus().connect(u"org.kde.KWin"_s, u"/ShelfDecoration"_s, u"org.shelf.Decoration"_s, u"TitleClicked"_s, this, SLOT(titleClicked(QString,QString,double,bool)));
+    QDBusConnection::sessionBus().connect(u"org.kde.KWin"_s, u"/ShelfDecoration"_s, u"org.shelf.Decoration"_s, u"TitleIcon"_s, this, SLOT(titleIcon(QString,QString,double,double,bool,bool)));
 }
 
 void App::titleClicked(const QString &windowClass, const QString &caption, double x, bool pathMenu)
@@ -46,6 +47,16 @@ void App::titleClicked(const QString &windowClass, const QString &caption, doubl
             w->titleClicked(int(x), pathMenu);
             return;
         }
+}
+
+void App::titleIcon(const QString &windowClass, const QString &caption, double x, double y, bool active, bool shown)
+{
+    if (!windowClass.contains(QGuiApplication::desktopFileName())) return;
+    // The frame only knows its title. A window behind is meant if no other has the same: better no icon to drag than another file's
+    QList<EditorWindow *> meant;
+    for (EditorWindow *w : windows())
+        if (caption.startsWith(w->windowTitle()) && (!active || w->isActiveWindow())) meant << w;
+    for (EditorWindow *w : windows()) w->titleIcon(QPoint(qRound(x), qRound(y)), shown && meant.size() == 1 && meant.first() == w);
 }
 
 QStringList App::recent() const

@@ -19,6 +19,7 @@ QtObject {
         target: Tokens; property: "accentName"
         value: Tokens.accentPresets[ShellSettings.accentColor] ? ShellSettings.accentColor : "blue"
     }
+    property Binding highlightBinding: Binding { target: Tokens; property: "highlightName"; value: ShellSettings.highlightColor }
     // No blur from shelf-glass (quality Off): glass tints would sit over sharp window content, so use the
     // Reduce Transparency fills (macOS does the same when it can't blur)
     // Settings > Accessibility: Reduce transparency (Increase contrast implies it, as on macOS), Reduce motion

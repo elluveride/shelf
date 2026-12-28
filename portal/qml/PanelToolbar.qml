@@ -116,7 +116,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             font: Tokens.bodyFont
             color: Tokens.labelPrimary
-            selectionColor: Tokens.accent
+            selectionColor: Tokens.textHighlight; selectedTextColor: color
             clip: true
             onTextChanged: if (bar.browser) bar.browser.search = text
             Keys.onEscapePressed: { text = ""; bar.browser.focusView() }

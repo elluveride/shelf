@@ -30,6 +30,7 @@ var panes = [
 // Sub-panes (back button returns to the parent)
 var subpanes = {
     "general/about": { title: "About", file: "AboutPane.qml", parent: "general" },
+    "network/vpn": { title: "VPN", file: "VpnPane.qml", parent: "network" },
     "general/storage": { title: "Storage", file: "StoragePane.qml", parent: "general" },
     "general/datetime": { title: "Date & Time", file: "DateTimePane.qml", parent: "general" },
     "general/language": { title: "Language & Region", file: "LanguagePane.qml", parent: "general" },

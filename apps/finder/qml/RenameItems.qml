@@ -60,7 +60,7 @@ Sheet {
             anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6
             verticalAlignment: TextInput.AlignVCenter
             font: Tokens.bodyFont; color: Tokens.labelPrimary
-            selectionColor: Tokens.accent; selectedTextColor: "white"
+            selectionColor: Tokens.textHighlight; selectedTextColor: color
             clip: true
             activeFocusOnTab: true
             Accessible.name: parent.label

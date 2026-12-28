@@ -11,10 +11,11 @@ Audit of every testable requirement in [IDEA2.0.md](IDEA2.0.md), in its order, o
 | **owner** | needs his hardware, account, decision or sudo |
 | **dropped** | given up by the spec itself, or put off by it until after 1.0 |
 
-147 rows done, 40 partial, 20 missing, 0 in progress, 24 owner, 6 dropped.
+162 rows done, 38 partial, 13 missing, 0 in progress, 24 owner, 6 dropped.
 
 † = run for this audit on 3ec5fcc: CTest (117 in the sandbox and finder-core), the tools tests (248), the token check, and the nested drivers so marked. Everything
 else in the evidence column was read (code, test, capture or older log), not run again. Numbers in brackets like [K3] point to "Contradictions".
+‡ = built and run in a second round the same day, on gg-typing.
 Everything nested runs in a private KWin; "not tried live" means exactly that.
 
 ## 0 and 10: milestone gates
@@ -53,6 +54,7 @@ Everything nested runs in a private KWin; "not tried live" means exactly that.
 | Search or Ask; Apps view | done | 5.4, 5.7 | |
 | Wallpaper animates on unlock | done | unlock-anim.sh † | not seen after a real password |
 | Wallpaper screen saver | done | tools/dev/saver.py: `RESULT ok`, 200 starts and stops | |
+| Typing on the lock and login screens | done | docs/lock-screen-typing.md; tools/dev/saver.sh (typed, silent, masked, retry, endkey, wake, replug, counted), tools/dev/login-typing.py | the login screen wants a second Return for a password sent during a check |
 | HDR highlights (stretch) | owner | | atomic mode-setting and an HDR display |
 | Reference pack before M2 | partial | 156 stills of 27, INDEX.md | 12.7 |
 
@@ -250,11 +252,11 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | 10,000 files | partial | tst_finder `bigFolder` †: listed and sorted | frame rate in Column view never measured. Small |
 | Connect to Server | owner | ConnectServer.qml | a real server |
 | **6.2 System Settings**: layout, search, links | done | captures †, tools/tests/test_settings_index.py †, spotlight-actions.test.mjs † | |
-| Panes | partial | all of the list exist except Screen Saver (gg-saver); Settings' controls clicked one by one by click-round.sh | about 40 rows are greyed out with a reason. Worth building: input sources (KeyboardPane), VPN (NetworkPane), HDR and VRR (DisplaysPane), text highlight and folder colour (AppearancePane). Startup Disk and automatic login only show |
+| Panes | partial | all of the list exist except Screen Saver (gg-saver); Settings' controls clicked one by one by click-round.sh | about 40 rows are greyed out with a reason. Input sources, VPN, text highlight, folder colour and Ctrl-scroll zoom work since the second round (settings-round.py ‡, settings-vpn ‡). VPN only against a stand-in for NetworkManager; OpenVPN files need networkmanager-openvpn. Worth building: HDR and VRR (DisplaysPane). Startup Disk and automatic login only show |
 | Password sheet over polkit; users | done (stand-ins) | users-e2e.sh † | a real account (owner) |
 | **6.3 Quick Look** | done | tst_quicklook †, panel-quicklook-e2e.py †, quicklook-office-e2e.py † | charts and pictures in Office files, old .doc/.xls/.ppt [K12] |
 | **6.4 Preview**: zoom, rotate, crop, size, export, markup, signature, order and delete pages, forms | done | six CTest suites †, preview-e2e.py †, signature-e2e.py † | |
-| Insert pages from another file | missing | pagelist.h only reorders | medium |
+| Insert pages from another file | done | preview-insert.py ‡, preview-pdf-test, preview-pagemix-test, preview-pdfwindow-test ‡ | from Finder and by menu; not by dragging pages from one Preview window to another |
 | Printing | owner | print sheet † | a real printer |
 | **6.5 Open and Save panels** | done | tst_portal †, panel-quicklook-e2e.py † | |
 | **6.6 Terminal**: profiles, tabs, panes | done | terminal-profiles-splits †, terminal-e2e.py † | Cmd+D goes to KWin's Peek at Desktop until he moves that key; `shelf-firstrun` prints it |
@@ -290,7 +292,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Rich cards (weather, calendar, files, switches) | missing | AnswerCard.qml shows text, notices and the sheet | medium to large |
 | "+" to attach a file or screenshot | missing | files only come from Finder or the thumbnail; the Siri still has "+" and a mic beside the field (Composer.qml has neither) | small to medium |
 | Jarvis app: history, search, pinned | done | jarvis-app-flow † | the still has a one-line summary under each title and a picture |
-| Ask Jarvis on text and pictures; Write with Jarvis | done (mock) | jarvis-picture-e2e.py †, tst_writesource † | in the menu bar and in Finder, not in the context menu of a text field. Small |
+| Ask Jarvis on text and pictures; Write with Jarvis | done (mock) | jarvis-picture-e2e.py †, tst_writesource †, textedit-e2e.py ‡ | the context menu has it in TextEdit and Preview's form fields, not in the one-line fields of the QML apps |
 | Tools, read tier | partial | agent/shelf_agent/tools.py | no open windows, calendar or weather |
 | Tools, reversible tier | partial | open, volume, brightness, Dark Mode, Wi-Fi, Bluetooth, screenshot, timer | no window arranging, notes or reminders. Medium |
 | Tools, consequential tier | partial | shell, write, move, delete, MCP, each with a sheet: test_tasks.py † | nothing that needs root: "run as the user" only, no polkit |
@@ -329,7 +331,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Login within 3 s | done | 2.16 s on r583, one login, 26 December | |
 | Jarvis's first word | partial | see 7.2 | |
 | Nested development, overlay tool | done | kwin-shot.sh, tools/overlay, tst_overlay † | |
-| Visual regression against approved pictures | missing | glass-equiv.py compares two sets by hand | no approved set, nothing in CI. Medium |
+| Visual regression against approved pictures | partial | tools/dev/fidelity.py: pass or fail per surface against Apple's stills; glass-equiv.py compares two sets by hand | seven windows and the glass surfaces; not in CI, it needs a GPU. Medium |
 | Jarvis suite against the real model | owner | | |
 | Laptop with touchpad, battery, backlight; screens of mixed scale | owner | scale-walk.py † 100 to 150 % | hardware |
 | After sleep | owner | resume-check.py, sleep-ui.py † | sleep has never worked here: [sleep.md](sleep.md) |
@@ -341,8 +343,8 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Blind test, 30 items | owner | | after M6; a Mac user, matched clips |
 | Geometry within 1 device pixel | partial | the SPEC-*.md measurements are in the tokens | no pass or fail per surface |
 | Text within 0.5 px, same line breaks | partial | title widths compared in SPEC-window-chrome.md 4 | the rest isn't measured. Medium |
-| Solid colours within ΔE 1.5 | missing | no colour sampler exists | small |
-| Glass: mean 4, 99th percentile 16 levels | partial | desktop-shading.py † and center-shading.py †, mean difference in levels: light menu 2.5, Dock 1.0, banner 1.6, centre panels 3.6; dark menu 2.4 | **over 4**: light Control Center 23 (up to 55, darker than Apple's over bright wallpaper, on purpose [K17]), dark Dock 6.1. Dark Control Center: 3.4 on average, 32 at the 99th percentile (recording). The tools compare chosen spots, not percentiles; no dark banner |
+| Solid colours within ΔE 1.5 | done | tools/dev/fidelity.py: 62 places in 7 windows at 2x, all pass; test_fidelity.py | only Calculator in Dark; sidebars let the wallpaper through and aren't compared; a tag's green beside a file name is paler on Apple's (93 210 122), the other six there are unknown |
+| Glass: mean 4, 99th percentile 16 levels | partial | tools/dev/fidelity.py, every pixel of the places in desktop-shading.py and center-shading.py. Mean / 99th percentile: light Dock 1.7 / 15, dark Dock 1.9 / 16 (was 5.5 / 19: too much colour), banner 1.7 / 5 | **over**: light menu 4.0 / 10, dark menu 5.5 / 14 (blue), centre panels 4.3 / 26, light Control Center 32 / 68 (darker on purpose [K17]). Dark Control Center only from a recording: 3.4 / 32. No dark banner |
 | Shadow within 1 % | done | 0.4 % | |
 | Motion within 2 % and 8 ms | partial | SPEC-desktop-motion.md 18 | over: menu bar, Notification Center closing, Control Center tile. The rest without recordings are estimates |
 | Interrupted motion like the recording | owner | turns round without a jump (motion-check.py) | no recording shows Apple's |
@@ -355,27 +357,27 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | **Typing**: tracking and optical sizes by point size | done | tokens `trackingPerMille` | |
 | Emacs keys | owner | typing-e2e.py † sends keyd's chord | needs `shelf-keyd-appd`, 5.10 [K10] |
 | Double and triple click | done | typing-e2e.py † | |
-| Rectangular selection in Terminal with Opt | partial | konsolepart has it with Ctrl+Alt | not tried with keyd's Opt. Small |
+| Rectangular selection in Terminal with Opt | done | terminal-profiles-splits ‡ | mouse events in the test, not keyd's Opt |
 | Accent popover, Emoji & Symbols | done | typing-e2e.py †, emoji-e2e.py †; in every app's Edit menu: apps-menus-e2e.py `emoji` | look is an estimate |
 | The same in other apps | partial | Emoji: GTK and Qt †. Accents: a prototype, not shipped ([input-method.md](input-method.md)) | large |
 | Smart quotes, dashes, capitals, spelling | done | typing-e2e.py †, [typing.md](typing.md) | |
 | **Controls**: no hover, pressed, default button, pop-up over its item, switches, focus ring, inactive windows, tooltips | done | tools/dev/controls-e2e.py: `RESULT ok` | "Keyboard navigation" off still lets Tab reach everything (KeyboardPane.qml) |
 | **Lists**: inset selection, grey without focus, type to select, folding sections | done | same; Finder's type to select is here already (TypeSelect.qml) | |
-| Lists and sidebars in Finder: select, type to select, rename, rubber band, grey selection behind, sections that close | done | tools/dev/finder-habits.py, light and dark; CTest finder-core | Cmd+Z while a Trash job still runs undoes the command before it |
+| Lists and sidebars in Finder: select, type to select, rename, rubber band, grey selection behind, sections that close | done | tools/dev/finder-habits.py, light and dark; CTest finder-core | Cmd+Z waits for running jobs and is shared with the desktop: undo-busy.py |
 | The desktop: select, Cmd+click, type to select, rename, Cmd+Y | done | the same script | no Use Stacks |
 | **Scrolling**: overlay bars, setting, momentum, rubber band, click in the bar | done | same | |
 | **Menus**: mouse-down, drag through, safe triangle, blink, Option, typing, arrows | done | same; the blink is here already: shelfkit-menublink † | |
 | **Windows**: resize band and cursors, cascade, snapping, slow Genie | done | window-habits.py † | |
 | Double-click an edge: only that edge goes to the screen's | done | kwin/effects/glass/resizekeys.cpp; tools/dev/resize-keys.py: Wayland, X11 and windows with their own frame, smallest and largest size kept | stays below the menu bar and above the Dock |
 | Opt-resize from the centre, Shift-resize keeps the proportions | done | the same; the keys count during the drag too. A resize without them is KWin's alone: same sizes and as many steps with shelf-glass unloaded (RESIZE_BARE=1) | |
-| Proxy icon, Cmd+click on the title, rename and move from the title | done | apps/common/widgets/documenttitle.cpp, SafeSave::move (never replaces a file); tools/dev/document-title.py for TextEdit and Preview, CTest textedit-window | the icon can't be dragged; Finder's own title and third-party apps have none |
+| Proxy icon, Cmd+click on the title, rename and move from the title | done | apps/common/widgets/documenttitle.cpp, SafeSave::move (never replaces a file); tools/dev/document-title.py for TextEdit and Preview, CTest textedit-window; dragged as the file (proxy-drag.py): Finder moves or copies it and the window follows, the Trash refuses it, unsaved text is saved first, an edit nobody saves by itself dims the icon | Finder's own title and third-party apps have none |
 | Dot for unsaved changes, Cmd+D for Don't Save | done | unsaved-dot.py † | |
 | Small panels and alerts in Shelf's look, Return and Esc, Return never erases | done | apps/common/widgets/panelstyle.cpp (Select Line, Adjust Size, the inspector); tools/dev/dialogs.py, light and dark | |
 | Alerts: icon, bold title, text, stacked buttons | done | ShellAlert.qml, alert.cpp, JobAlert.qml, captures of users-e2e.sh † | two short buttons share a row, as in Apple's Empty Trash [K14] |
 | Opt+Cmd+W, Opt+Cmd+M | done | window-habits.py † | |
 | **Hangs**: wait cursor, red "(Not Responding)" | done | hung-apps.py † | |
 | No KDE, Qt or GTK dialog | partial | see M4 | KWallet |
-| Password prompts, low battery, "Background Items Added", other notices | partial | polkit and network sheets in Shelf's look † | **no low-battery alert, no "Background Items Added", and nothing warns of a full disk**: KDE's notice is switched off (session/xdg/kded6rc) and Shelf has none. Small to medium |
+| Password prompts, low battery, "Background Items Added", disk almost full | done | polkit and network sheets †; system-notices.py ‡, tst_systemnotices ‡ | low battery only against a stand-in for UPower: his PC has none |
 | **Pointer**: shake, size, colours | done | shake-pointer.py †, pointer-settings.py † | shake never tried with a real mouse |
 | **Sound**: alert volume, interface sounds, feedback, start-up | done | sound-settings.py (26 December), tst_settings `soundEffects` † | |
 
@@ -392,11 +394,11 @@ a finger count). Any sideways scroll would look the same. It would take raw touc
 | Active, inactive, full screen | done | | |
 | Control states | done | | |
 | Reduce Transparency, Increase Contrast, Reduce Motion, larger pointer | done | AccessibilityDisplayPane.qml, reduce-motion.py, pointer-settings.py † | |
-| Differentiate Without Colour | missing | no such switch | small |
-| Zoom with Ctrl and scrolling | missing | AccessibilityZoomPane.qml has keys only; KWin's zoom can take a scroll with modifiers | small |
+| Differentiate Without Colour | done | tag-shapes.py ‡ | Finder's tags; elsewhere a word stands beside the colour |
+| Zoom with Ctrl and scrolling | done | settings-round.py ‡ | off by default: Ctrl and the wheel then no longer reach apps |
 | Accents | done | above | |
-| Custom highlight colour | missing | AppearancePane.qml, greyed out | small for Shelf's own apps |
-| 1x, 1.25x, 1.5x, 2x | partial | scale-walk.py † up to 1.5, settings-shots.sh at 2x | the shell itself at 2x |
+| Custom highlight colour | done | settings-round.py ‡ | Shelf's own apps; folder colour is there too |
+| 1x, 1.25x, 1.5x, 2x | partial | scale-walk.py † up to 1.5, settings-shots.sh at 2x; panel-fit.py: every panel and menu inside 1024 x 640 at 1x and 1.25x, 1280 x 720 and 1024 x 640 at 1.5x | the Apps view is taller than 640 pt (its panel has a fixed height); the shell itself at 2x |
 | Empty, first launch, error, offline | done | app-states.py, below | |
 | Right-to-left text, very long names | missing | no layout is mirrored, no test has either | medium; he uses neither |
 
@@ -442,18 +444,15 @@ Where the spec disagrees with itself or with Apple's pictures. Nothing was chang
 
 ## What is left without the owner, most noticeable first
 
-Counted on 27 December, with the round of that night merged except what gg-desk still builds.
+Counted on 27 December, with every branch merged up to noon.
 
-1. Notices: disk almost full, low battery, "Background Items Added" (shell/backend, session/xdg/kded6rc). Small to medium.
-2. Dark Dock closer to Apple's: 6 levels too dark (design/tokens.json, kwin/effects/glass). Small.
-3. App Store and uninstalling for Arch packages (apps/appstore/src/packagekitbackend.cpp, shell/backend/appremover.cpp). Large; PackageKit is his decision.
-4. Settings that are greyed out: input sources, VPN, highlight colour, folder colour, Ctrl-scroll zoom. Small each, VPN medium.
-5. Jarvis: "+" and mic in its app, then rich cards, then windows, weather, reminders as tools. Medium to large.
-6. Insert pages in Preview (apps/preview/src/pagelist.*). Medium.
-7. Mission Control's late frames at 240 Hz (kwin/effects/missioncontrol). Medium.
-8. Proof: ΔE sampler, pass or fail per surface, approved pictures, sound timing, the slider's ends (tools/dev). Medium.
-9. Accents in other people's apps (tools/input-method). Large.
-10. Memory: last, by his wish.
+1. App Store and uninstalling for Arch packages (apps/appstore/src/packagekitbackend.cpp, shell/backend/appremover.cpp). Large; PackageKit is his decision.
+2. Jarvis: "+" in its app, rich cards, windows, weather, reminders as tools. Begun on gg-controls (WIP commit), not merged.
+3. Hiding the menu bar on the desktop, sound timing, the shell's stall at a restart, Column view with 10,000 files. Begun on gg-musicpage (WIP commit), not merged.
+4. Dark menu less blue (fidelity.py: 5.5 levels; needs a second dark still with a menu). Small.
+5. Loose ends: one-line fields without Write with Jarvis, pages dragged between two Preview windows, HDR and VRR in Displays. Small to medium.
+6. Accents in other people's apps (tools/input-method). Large.
+7. Memory: last, by his wish.
 
 ## Needs the owner
 

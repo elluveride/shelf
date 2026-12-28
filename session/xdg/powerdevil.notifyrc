@@ -1,0 +1,5 @@
+# Shelf shows "Low Battery" itself (shell/backend/systemnotices.h). KDE's power manager goes on dimming, sleeping and warning before it
+# puts the computer to sleep on its last charge: that one carries the countdown and a way to stop it.
+# Installed to /etc/xdg/shelf, so on XDG_CONFIG_DIRS in Shelf logins only; ~/.config/powerdevil.notifyrc still wins.
+[Event/lowbattery]
+Action=None

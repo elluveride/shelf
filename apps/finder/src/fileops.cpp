@@ -4,6 +4,8 @@
 #include "finderutil.h"
 #include "foldermodel.h"
 #include "jobui.h"
+#include "../../common/fileurls.h"
+#include "../../common/undolink.h"   // (not on the include path: apps/common has a windowshadow.h of its own)
 
 #include <K7Zip>
 #include <KApplicationTrader>
@@ -29,6 +31,7 @@
 #include <QDBusMessage>
 #include <QDBusPendingCall>
 #include <QDir>
+#include <QDirIterator>
 #include <QDragMoveEvent>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -285,7 +288,9 @@ bool FileOps::canPaste() const
 
 void FileOps::attachUi(KJob *job, FileOps *ops)
 {
-    if (job && !job->uiDelegate())
+    // Not "when it has none": once anything in this process has loaded KIOWidgets (a platform theme, a plugin), every KIO job is
+    // born with KDE's delegate, and its dialogs are widgets, which abort a program without a QApplication.
+    if (job && !qobject_cast<FinderJobUi *>(job->uiDelegate()))
         job->setUiDelegate(new FinderJobUi(ops));
 }
 
@@ -405,10 +410,8 @@ QString FileOps::rename(const QString &url, const QString &newName)
     auto *job = KIO::moveAs(src, dest, KIO::HideProgressInfo);
     auto op = newOp(UndoOp::Rename, QStringLiteral("Undo Rename"), 1);
     op->pairs.append({src, dest});
-    connect(job, &KJob::result, this, [this, op](KJob *j) {
-        if (!j->error())
-            push(op);
-    });
+    begin(op);
+    connect(job, &KJob::result, this, [this, op](KJob *j) { j->error() ? end(op, false) : push(op); });
     track(job, QStringLiteral("rename"), dest.toString());
     return dest.toString();
 }
@@ -598,8 +601,16 @@ void FileOps::deleteNow(const QStringList &urls)
     QList<QUrl> list;
     for (const QString &s : urls)
         list.append(QUrl(s));
-    if (!list.isEmpty())
-        track(KIO::del(list, KIO::HideProgressInfo), QStringLiteral("delete"), urls.constFirst());
+    if (list.isEmpty())
+        return;
+    auto *job = KIO::del(list, KIO::HideProgressInfo);
+    auto op = newOp(UndoOp::Trash, {}, 0);
+    op->final = true;
+    begin(op);
+    connect(job, &KJob::result, this, [this, op, list](KJob *j) {
+        end(op, !j->error() || std::any_of(list.cbegin(), list.cend(), [](const QUrl &u) { return u.isLocalFile() && !present(u.toLocalFile()); }));
+    });
+    track(job, QStringLiteral("delete"), urls.constFirst());
 }
 
 void FileOps::sizeOfAll(const QStringList &urls, const QString &key)
@@ -629,6 +640,10 @@ void FileOps::trash(const QStringList &urls)
 void FileOps::emptyTrash()
 {
     auto *job = KIO::emptyTrash();
+    auto op = newOp(UndoOp::Trash, {}, 0);
+    op->final = true;
+    begin(op);
+    connect(job, &KJob::result, this, [this, op](KJob *j) { end(op, !j->error()); });
     track(job, QStringLiteral("emptytrash"), QStringLiteral("trash:/"));
 }
 
@@ -644,10 +659,8 @@ QString FileOps::newFolder(const QString &dir, const QStringList &existingNames)
     auto *job = KIO::mkdir(target);
     auto op = newOp(UndoOp::Mkdir, QStringLiteral("Undo New Folder"), 1);
     op->pairs.append({QUrl(), target});
-    connect(job, &KJob::result, this, [this, op](KJob *j) {
-        if (!j->error())
-            push(op);
-    });
+    begin(op);
+    connect(job, &KJob::result, this, [this, op](KJob *j) { j->error() ? end(op, false) : push(op); });
     track(job, QStringLiteral("mkdir"), target.toString());
     return target.toString();
 }
@@ -658,7 +671,7 @@ void FileOps::copy(const QStringList &urls)
     QList<QUrl> list;
     for (const QString &s : urls)
         list.append(QUrl(s));
-    m->setUrls(list);
+    FileUrls::set(m, list);
     QGuiApplication::clipboard()->setMimeData(m);
 }
 
@@ -669,7 +682,7 @@ void FileOps::paste(const QString &dir, const QStringList &existingNames, bool m
         return;
     const QUrl d = QUrl(dir).adjusted(QUrl::StripTrailingSlash);
     QStringList names = existingNames;
-    const QList<QUrl> srcs = m->urls();
+    const QList<QUrl> srcs = FileUrls::read(m);
     auto op = newOp(move ? UndoOp::Move : UndoOp::Copy, move ? QStringLiteral("Undo Move") : QStringLiteral("Undo Copy"), 0);
     QList<QUrl> elsewhere;   // from other folders: one job, so name conflicts ask one at a time (Skip, Apply to All)
     for (const QUrl &src : srcs) {
@@ -746,11 +759,14 @@ bool FileOps::dropMoves(const QUrl &src, const QUrl &destDir, int modifiers)
 
 QVariantMap FileOps::dragData(const QStringList &urls) const
 {
-    QVariantMap data{{QStringLiteral("text/uri-list"), QString(urls.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n"))}};
+    QVariantMap data{{QStringLiteral("text/uri-list"), QString(urls.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n"))},
+                     {FileUrls::format(), QString(urls.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n"))}};
     if (!(QGuiApplication::keyboardModifiers() & (Qt::AltModifier | Qt::ControlModifier)))
         data.insert(QStringLiteral("application/x-shelf-move"), QStringLiteral("1"));
     return data;
 }
+
+QStringList FileOps::dropUrls(const QList<QUrl> &urls, const QString &own) const { return FileUrls::dropped(urls, own); }
 
 bool FileOps::dropCopies(int proposedAction, const QStringList &formats) const
 {
@@ -816,12 +832,106 @@ void FileOps::drop(const QStringList &urls, const QString &dir, int modifiers)
 // ---------------------------------------------------------------- undo
 QString FileOps::undoText() const
 {
-    return m_undo.isEmpty() ? QString() : m_undo.constLast()->label;
+    const auto op = latest();
+    if (m_link && m_link->peer().undo > (op ? op->seq : 0))
+        return m_link->peer().undoText;
+    return op ? op->label : QString();
 }
 
 QString FileOps::redoText() const
 {
+    if (m_link && m_link->peer().redo > (m_redo.isEmpty() ? 0 : m_redo.constLast()->undone))
+        return m_link->peer().redoText;
     return m_redo.isEmpty() ? QString() : QStringLiteral("Redo") + m_redo.constLast()->label.mid(4);   // "Undo Rename"
+}
+
+std::shared_ptr<FileOps::UndoOp> FileOps::latest() const
+{
+    const auto done = m_undo.isEmpty() ? nullptr : m_undo.constLast(), runs = m_running.isEmpty() ? nullptr : m_running.constLast();
+    return !done || (runs && runs->seq > done->seq) ? runs : done;
+}
+
+void FileOps::begin(const std::shared_ptr<UndoOp> &op)
+{
+    op->seq = UndoLink::now();
+    if (op->again)
+        return;   // Redo: m_stepping is set until it is done
+    m_began = op->seq;
+    op->command = ++m_commands;
+    op->steps = m_stepping ? -1 : m_steps;
+    op->redo = std::exchange(m_redo, {});
+    m_running.append(op);
+    m_waiting.clear();      // those keys were about what came before
+    m_waitsFor.reset();
+    changed();
+}
+
+void FileOps::end(const std::shared_ptr<UndoOp> &op, bool did)
+{
+    m_running.removeOne(op);
+    if (did && op->final)
+        dropOlder(op->seq);
+    else if (!did && op->command == m_commands && op->steps == m_steps && !m_stepping)
+        m_redo = op->redo;
+    op->redo.clear();
+    if (m_waitsFor == op) {
+        m_waitsFor.reset();
+        if (did && !op->final) {
+            m_waiting.append(true);
+            QTimer::singleShot(0, this, &FileOps::takeSteps);
+        }
+    }
+    changed();
+}
+
+void FileOps::insert(const std::shared_ptr<UndoOp> &op)
+{
+    auto at = m_undo.size();
+    while (at > 0 && m_undo.at(at - 1)->seq > op->seq)
+        --at;
+    m_undo.insert(at, op);
+}
+
+// Nothing given before `wall` is undone any more
+void FileOps::dropOlder(qint64 wall)
+{
+    if (wall <= m_wall)
+        return;
+    m_wall = wall;
+    m_undo.removeIf([wall](const auto &op) { return op->seq < wall; });
+}
+
+void FileOps::changed()
+{
+    if (m_link) {
+        const auto op = latest();
+        m_link->publish({op ? op->seq : 0, m_redo.isEmpty() ? 0 : m_redo.constLast()->undone, op ? op->label : QString(),
+                         m_redo.isEmpty() ? QString() : QStringLiteral("Redo") + m_redo.constLast()->label.mid(4), m_began, m_wall});
+    }
+    Q_EMIT undoChanged();
+}
+
+void FileOps::setPeer(const QString &service)
+{
+    m_link = new UndoLink(service, this);
+    connect(m_link, &UndoLink::peerChanged, this, &FileOps::peerChanged);
+    connect(m_link, &UndoLink::wanted, this, [this](bool undo) { m_stepping ? m_waiting.append(undo) : stepHere(undo); });
+    changed();
+}
+
+void FileOps::peerChanged()
+{
+    if (m_link->peer().began > m_peerBegan) {   // a command was given there: as if it had been here
+        m_peerBegan = m_link->peer().began;
+        if (m_peerBegan > m_began) {
+            ++m_commands;
+            m_waiting.clear();
+            m_waitsFor.reset();
+        }
+        m_redo.removeIf([this](const auto &op) { return op->undone < m_peerBegan; });
+    }
+    dropOlder(m_link->peer().wall);
+    changed();
 }
 
 std::shared_ptr<FileOps::UndoOp> FileOps::newOp(UndoOp::Kind kind, const QString &label, int jobs)
@@ -835,16 +945,49 @@ std::shared_ptr<FileOps::UndoOp> FileOps::newOp(UndoOp::Kind kind, const QString
 
 void FileOps::push(const std::shared_ptr<UndoOp> &op)
 {
-    if (op->pairs.isEmpty() && op->replaced.isEmpty())
+    if (op->pairs.isEmpty() && op->replaced.isEmpty() && op->twice.isEmpty() && !op->apply) {
+        if (op->seq && !op->again)
+            end(op, false);
         return;
-    if (!op->again) {
-        ++m_commands;
-        m_redo.clear();
     }
-    m_undo.append(op);
+    if (!op->seq)
+        begin(op);   // done in one go
+    if (op->seq > m_wall)
+        insert(op);
     while (m_undo.size() > 50)
         m_undo.removeFirst();
-    Q_EMIT undoChanged();
+    op->again ? changed() : end(op, true);
+}
+
+// A move to another disk that stopped halfway: a folder is on both sides, some of its files here and some there. Undone is what
+// has gone over, file by file; what is there twice (the original couldn't be deleted) leaves the new place.
+void FileOps::halfMoved(UndoOp &op)
+{
+    QList<QPair<QUrl, QUrl>> pairs;
+    for (const auto &p : std::as_const(op.pairs)) {
+        const QString from = p.first.isLocalFile() ? QDir::cleanPath(p.first.toLocalFile()) : QString(), to = QDir::cleanPath(p.second.toLocalFile());
+        if (from.isEmpty() || !p.second.isLocalFile() || !present(from) || !present(to) || samePlace(from, to)) {
+            pairs.append(p);
+            continue;
+        }
+        const auto folder = [](const QString &path) { const QFileInfo fi(path); return fi.isDir() && !fi.isSymLink(); };
+        if (!folder(to) || !folder(from)) {
+            op.twice.append(to);
+            continue;
+        }
+        op.made.append(to);
+        QDirIterator it(to, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString path = it.next(), was = from + path.mid(to.size());
+            if (folder(path))
+                op.made.append(path);
+            else if (present(was))
+                op.twice.append(path);
+            else
+                pairs.append({QUrl::fromLocalFile(was), QUrl::fromLocalFile(path)});
+        }
+    }
+    op.pairs = pairs;
 }
 
 // Copies of one command that landed on or in each other (two items of one name from different folders, "Replace" or "Merge"):
@@ -886,6 +1029,8 @@ void FileOps::record(KIO::CopyJob *job, const std::shared_ptr<UndoOp> &op)
     // Only the items the user acted on: a recursive copy also reports every file inside a copied folder. In a folder that
     // was merged into an existing one those are the items put into it, not the folder: undo must leave the others there.
     const QList<QUrl> top = job->srcUrls();
+    if (!op->seq)
+        begin(op);
     auto add = [this, job, op, top](const QUrl &from, const QUrl &to) {
         const auto aside = m_aside.constFind(job);
         const bool merges = aside != m_aside.constEnd() && !aside->merged.isEmpty();
@@ -906,6 +1051,8 @@ void FileOps::record(KIO::CopyJob *job, const std::shared_ptr<UndoOp> &op)
         op->replaced += settle(j, &returned);
         if (!returned.isEmpty())
             op->pairs.removeIf([&returned](const auto &p) { return returned.contains(p.second.adjusted(QUrl::StripTrailingSlash).toLocalFile()); });
+        if (op->kind == UndoOp::Move && j->error())
+            halfMoved(*op);
         if (--op->pending > 0)
             return;
         if (op->kind == UndoOp::Copy)
@@ -930,6 +1077,20 @@ void FileOps::step(bool undo)
         m_waiting.append(undo);
         return;
     }
+    const auto last = latest();
+    if (m_link && (undo ? m_link->peer().undo > (last ? last->seq : 0) : m_link->peer().redo > (m_redo.isEmpty() ? 0 : m_redo.constLast()->undone)))
+        m_link->ask(undo);
+    else
+        stepHere(undo);
+}
+
+void FileOps::stepHere(bool undo)
+{
+    if (undo && !m_running.isEmpty() && latest() == m_running.constLast()) {
+        if (!latest()->final)
+            m_waitsFor = latest();
+        return;
+    }
     auto &from = undo ? m_undo : m_redo;
     if (from.isEmpty())
         return;
@@ -937,11 +1098,12 @@ void FileOps::step(bool undo)
         return;   // its alert is open
     const std::shared_ptr<UndoOp> op = from.takeLast();
     m_stepping = true;
+    ++m_steps;
     m_stepWhy.clear();
     m_stepStopped = false;
     ++m_busy;   // until all of it is done: Quit doesn't come between two items
     Q_EMIT busyChanged();
-    Q_EMIT undoChanged();
+    changed();
     undo ? stepUndo(op) : stepRedo(op);
 }
 
@@ -952,12 +1114,15 @@ void FileOps::stepped(bool complete)
         m_waiting.clear();   // the keys pressed meanwhile would only ask and fail again
     --m_busy;
     Q_EMIT busyChanged();
-    Q_EMIT undoChanged();
+    changed();
     if (!m_waiting.isEmpty())
-        QTimer::singleShot(0, this, [this] {
-            while (!m_stepping && !m_waiting.isEmpty())   // (nothing left to undo: the next one)
-                step(m_waiting.takeFirst());
-        });
+        QTimer::singleShot(0, this, &FileOps::takeSteps);
+}
+
+void FileOps::takeSteps()
+{
+    while (!m_stepping && !m_waiting.isEmpty())   // (nothing left to undo: the next one)
+        step(m_waiting.takeFirst());
 }
 
 void FileOps::noteStep(KJob *job)
@@ -1006,7 +1171,7 @@ void FileOps::unfinished(const std::shared_ptr<UndoOp> &rest, bool undo)
             m_asking.reset();
             auto &list = undo ? m_undo : m_redo;
             if (choice == u"leave" && list.removeOne(rest))
-                Q_EMIT undoChanged();
+                changed();
             else if (choice == u"retry" && !list.isEmpty() && list.constLast() == rest)
                 step(undo);
         });
@@ -1134,20 +1299,31 @@ void FileOps::stepUndo(const std::shared_ptr<UndoOp> &op)
     back->again = true;
     // what couldn't be undone: stays the next thing to undo, until the user leaves it as it is
     const auto finish = [this, op, back, commands](const QList<QPair<QUrl, QUrl>> &stayed) {
+        for (const QString &path : std::exchange(op->twice, {}))
+            if (present(path) && QFile::moveToTrash(path))
+                Q_EMIT trashChanged();
         const auto waits = giveBack(op->replaced, stayed.isEmpty());
         removeEmpty(op->made);
         std::shared_ptr<UndoOp> rest;
-        if (!stayed.isEmpty()) {
+        if (!stayed.isEmpty() && op->seq > m_wall) {
             rest = std::make_shared<UndoOp>(*op);
             rest->pairs = stayed;
             rest->replaced = waits;
-            m_undo.append(rest);
+            insert(rest);
         }
-        if (!back->pairs.isEmpty() && commands == m_commands)
+        if ((!back->pairs.isEmpty() || back->apply) && commands == m_commands) {
+            back->undone = UndoLink::now();
             m_redo.append(back);
+        }
         stepped(stayed.isEmpty());
         unfinished(rest, true);
     };
+    if (op->apply) {
+        op->apply(true);
+        back->apply = op->apply;
+        finish({});
+        return;
+    }
     if (op->kind == UndoOp::BatchRename) {
         QHash<QString, QString> renamed;
         for (const auto &[before, after] : std::as_const(op->pairs))
@@ -1221,6 +1397,7 @@ void FileOps::stepRedo(const std::shared_ptr<UndoOp> &op)
     const int commands = m_commands;
     auto again = newOp(op->kind, op->label, 0);
     again->again = true;
+    begin(again);
     const auto finish = [this, op, commands](const QList<QPair<QUrl, QUrl>> &stayed) {
         const auto waits = giveBack(op->replaced, stayed.isEmpty());
         removeEmpty(op->made);
@@ -1234,6 +1411,13 @@ void FileOps::stepRedo(const std::shared_ptr<UndoOp> &op)
         stepped(stayed.isEmpty());
         unfinished(rest, false);
     };
+    if (op->apply) {
+        op->apply(false);
+        again->apply = op->apply;
+        push(again);
+        finish({});
+        return;
+    }
     if (op->kind == UndoOp::BatchRename) {
         QList<QPair<QString, QString>> names;
         for (const auto &p : std::as_const(op->pairs))
@@ -1448,15 +1632,36 @@ QStringList FileOps::duplicate(const QStringList &urls, const QStringList &exist
 
 void FileOps::putBack(const QStringList &trashUrls)
 {
+    auto op = newOp(UndoOp::Copy, QStringLiteral("Undo Put Back"), 0);   // undone, they go to the Trash again
+    for (const QString &s : trashUrls)
+        op->pending += QUrl(s).scheme() == u"trash";
+    if (!op->pending)
+        return;
+    begin(op);
     for (const QString &s : trashUrls) {
         const QUrl u(s);
         if (u.scheme() != u"trash")
             continue;
-        // kio_trash special command 3 = restore to the original location (from its .trashinfo)
-        QByteArray packed;
-        QDataStream stream(&packed, QIODevice::WriteOnly);
-        stream << int(3) << u;
-        track(KIO::special(u, packed, KIO::HideProgressInfo), QStringLiteral("putback"), s);
+        ++m_busy;
+        Q_EMIT busyChanged();
+        auto *stat = KIO::stat(u, KIO::StatJob::SourceSide, KIO::StatDefaultDetails, KIO::HideProgressInfo);
+        connect(stat, &KJob::result, this, [this, op, stat, u, s] {
+            const QString to = stat->error() ? QString() : stat->statResult().stringValue(KIO::UDSEntry::UDS_EXTRA);
+            // kio_trash special command 3 = restore to the original location (from its .trashinfo)
+            QByteArray packed;
+            QDataStream stream(&packed, QIODevice::WriteOnly);
+            stream << int(3) << u;
+            auto *job = KIO::special(u, packed, KIO::HideProgressInfo);
+            connect(job, &KJob::result, this, [this, op, to](KJob *j) {
+                if (!j->error() && to.startsWith(u'/') && present(to))
+                    op->pairs.append({QUrl(), QUrl::fromLocalFile(to)});
+                if (--op->pending == 0)
+                    push(op);
+            });
+            track(job, QStringLiteral("putback"), s);
+            --m_busy;
+            Q_EMIT busyChanged();
+        });
     }
 }
 
@@ -1518,7 +1723,9 @@ bool FileOps::archiveUtility(const QStringList &args, const QString &what, const
     auto *p = new QProcess;   // no parent: closing Finder doesn't stop it
     p->setProcessChannelMode(QProcess::ForwardedErrorChannel);
     const QPointer<FileOps> self(this);
-    connect(p, &QProcess::finished, p, [self, p, what, undo] {
+    auto op = newOp(UndoOp::Copy, undo, 0);
+    begin(op);
+    connect(p, &QProcess::finished, p, [self, p, what, op] {
         p->deleteLater();
         if (!self)
             return;
@@ -1526,18 +1733,17 @@ bool FileOps::archiveUtility(const QStringList &args, const QString &what, const
         --self->m_tools;
         Q_EMIT self->busyChanged();
         QString last;
-        auto op = self->newOp(UndoOp::Copy, undo, 0);
         for (const QByteArray &line : p->readAllStandardOutput().split('\n'))
             if (line.startsWith("made\t")) {
                 last = QUrl::fromEncoded(line.mid(5)).toString();
                 op->pairs.append({QUrl(), QUrl(last)});
             }
+        self->push(op);
         if (last.isEmpty())
             return;   // cancelled, or it has said what was wrong
-        self->push(op);
         Q_EMIT self->finished(what, last);
     });
-    connect(p, &QProcess::errorOccurred, p, [self, p](QProcess::ProcessError e) {
+    connect(p, &QProcess::errorOccurred, p, [self, p, op](QProcess::ProcessError e) {
         if (e != QProcess::FailedToStart)
             return;
         p->deleteLater();
@@ -1545,6 +1751,7 @@ bool FileOps::archiveUtility(const QStringList &args, const QString &what, const
             --self->m_busy;
             --self->m_tools;
             Q_EMIT self->busyChanged();
+            self->end(op, false);
             Q_EMIT self->failed(QStringLiteral("Archive Utility couldn\u2019t be opened."));
         }
     });
@@ -1569,9 +1776,11 @@ QString FileOps::compress(const QStringList &urls, const QString &dir)
     if (archiveUtility(QStringList{QStringLiteral("--compress"), QStringLiteral("--dir"), d, QStringLiteral("--")} + paths, QStringLiteral("compress"), QStringLiteral("Undo Compress")))
         return QUrl::fromLocalFile(target).toString();
     const QString part = target + QStringLiteral(".part");
+    auto op = newOp(UndoOp::Copy, QStringLiteral("Undo Compress"), 0);
+    begin(op);
     ++m_busy;
     Q_EMIT busyChanged();
-    QThreadPool::globalInstance()->start([this, paths, target, part] {
+    QThreadPool::globalInstance()->start([this, paths, target, part, op] {
         bool ok;
         {
             KZip zip(part);
@@ -1589,15 +1798,15 @@ QString FileOps::compress(const QStringList &urls, const QString &dir)
         ok = ok && QFile::rename(part, target);
         if (!ok)
             QFile::remove(part);
-        QMetaObject::invokeMethod(this, [this, ok, target] {
+        QMetaObject::invokeMethod(this, [this, ok, target, op] {
             --m_busy;
             Q_EMIT busyChanged();
             const QString url = QUrl::fromLocalFile(target).toString();
             if (!ok) {
+                end(op, false);
                 Q_EMIT failed(QStringLiteral("The archive \u201c%1\u201d couldn\u2019t be created.").arg(QFileInfo(target).fileName()));
                 return;
             }
-            auto op = newOp(UndoOp::Copy, QStringLiteral("Undo Compress"), 0);
             op->pairs.append({QUrl(), QUrl(url)});
             push(op);
             Q_EMIT finished(QStringLiteral("compress"), url);
@@ -1647,9 +1856,11 @@ QString FileOps::extract(const QString &url)
     const QString target = freeName(fi.absolutePath(), archiveStem(fi.fileName()), QString());
     if (archiveUtility({QStringLiteral("--"), path}, QStringLiteral("extract"), QStringLiteral("Undo Expand")))
         return QUrl::fromLocalFile(target).toString();
+    auto op = newOp(UndoOp::Copy, QStringLiteral("Undo Expand"), 0);
+    begin(op);
     ++m_busy;
     Q_EMIT busyChanged();
-    QThreadPool::globalInstance()->start([this, path, target] {
+    QThreadPool::globalInstance()->start([this, path, target, op] {
         std::unique_ptr<KArchive> ar;
         if (path.endsWith(QStringLiteral(".zip"), Qt::CaseInsensitive))
             ar = std::make_unique<KZip>(path);
@@ -1666,15 +1877,17 @@ QString FileOps::extract(const QString &url)
             const QString tmp = target + QStringLiteral(".expanding");
             ok = QFile::rename(target + u'/' + top.first(), tmp) && QDir().rmdir(target) && QFile::rename(tmp, target);
         }
-        QMetaObject::invokeMethod(this, [this, ok, target] {
+        QMetaObject::invokeMethod(this, [this, ok, target, op] {
             --m_busy;
             Q_EMIT busyChanged();
             const QString url = QUrl::fromLocalFile(target).toString();
             if (!ok) {
+                if (present(target))
+                    op->pairs.append({QUrl(), QUrl(url)});   // what did come out of it is there
+                push(op);
                 Q_EMIT failed(QStringLiteral("Unable to expand \u201c%1\u201d.").arg(QFileInfo(target).fileName()));
                 return;
             }
-            auto op = newOp(UndoOp::Copy, QStringLiteral("Undo Expand"), 0);
             op->pairs.append({QUrl(), QUrl(url)});
             push(op);
             Q_EMIT finished(QStringLiteral("extract"), url);
@@ -1956,22 +2169,37 @@ QStringList FileOps::tags(const QString &url) const
 
 void FileOps::setTag(const QStringList &urls, const QString &tag, bool on)
 {
+    struct Tagged { QString path; QStringList before, after; };
+    QList<Tagged> done;
+    const auto write = [this](const QString &file, const QStringList &t) {
+        const QByteArray path = QFile::encodeName(file), v = t.join(u',').toUtf8();
+        const bool ok = t.isEmpty() ? removexattr(path.constData(), kTagsAttr) == 0 || errno == ENODATA
+                                    : setxattr(path.constData(), kTagsAttr, v.constData(), size_t(v.size()), 0) == 0;
+        if (!ok)
+            Q_EMIT failed(QStringLiteral("Couldn't tag \u201c%1\u201d.").arg(QFileInfo(file).fileName()));
+        return ok;
+    };
     for (const QString &url : urls) {
         const QUrl u(url);
         if (!u.isLocalFile())
             continue;
-        QStringList t = tags(url);
+        const QStringList before = tags(url);
+        QStringList t = before;
         t.removeAll(tag);
         if (on)
             t.append(tag);
-        const QByteArray path = QFile::encodeName(u.toLocalFile());
-        if (t.isEmpty()) {
-            removexattr(path.constData(), kTagsAttr);
-        } else {
-            const QByteArray v = t.join(u',').toUtf8();
-            if (setxattr(path.constData(), kTagsAttr, v.constData(), size_t(v.size()), 0) != 0)
-                Q_EMIT failed(QStringLiteral("Couldn't tag \u201c%1\u201d.").arg(u.fileName()));
-        }
+        if (write(u.toLocalFile(), t) && t != before)
+            done.append({u.toLocalFile(), before, t});
+    }
+    if (!done.isEmpty()) {
+        auto op = newOp(UndoOp::Rename, on ? QStringLiteral("Undo Add Tag") : QStringLiteral("Undo Remove Tag"), 0);
+        op->apply = [this, done, write](bool undo) {
+            for (const Tagged &t : done)
+                if (present(t.path))
+                    write(t.path, undo ? t.before : t.after);
+            Q_EMIT tagsChanged();
+        };
+        push(op);
     }
     Q_EMIT tagsChanged();
 }

@@ -13,8 +13,12 @@
 #include <QTest>
 #include <QTimer>
 #include <QUrlQuery>
+#include <KIO/JobUiDelegateExtension>
+#include <KIO/JobUiDelegateFactory>
+#include <KJobUiDelegate>
 #include <KRecentDocument>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <QStorageInfo>
 #include <csignal>
@@ -881,6 +885,34 @@ private Q_SLOTS:
         QVERIFY(waitFor([&] { return !prompt.isEmpty() && !ops.busy(); }));
         QCOMPARE(prompt.value(QStringLiteral("kind")).toString(), QStringLiteral("conflict"));
     }
+    // KIOWidgets, loaded by a plugin, gives every new job KDE's delegate: Finder's own still answers (it crashed on the first conflict)
+    void foreignDelegate()
+    {
+        struct Factory : KIO::JobUiDelegateFactory {
+            KJobUiDelegate *createDelegate() const override { ++made; return new KJobUiDelegate; }
+            KJobUiDelegate *createDelegate(KJobUiDelegate::Flags, QWidget *) const override { ++made; return new KJobUiDelegate; }
+            mutable int made = 0;
+        } factory;
+        auto *before = KIO::defaultJobUiDelegateFactory();
+        KIO::setDefaultJobUiDelegateFactory(&factory);
+        const auto restore = qScopeGuard([before] { KIO::setDefaultJobUiDelegateFactory(before); });
+        QTemporaryDir src, dst;
+        for (const QTemporaryDir *d : {&src, &dst}) {
+            QFile f(d->filePath(QStringLiteral("a.txt")));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+        }
+        FileOps ops;
+        int asked = 0;
+        connect(&ops, &FileOps::askUser, this, [&](const QVariantMap &p) {
+            ++asked;
+            QTimer::singleShot(0, &ops, [&ops, p] { ops.answer(p.value(QStringLiteral("id")).toInt(), QStringLiteral("keepBoth")); });
+        });
+        ops.drop({QUrl::fromLocalFile(src.filePath(QStringLiteral("a.txt"))).toString()}, QUrl::fromLocalFile(dst.path()).toString(), Qt::AltModifier);
+        QVERIFY(waitFor([&] { return !ops.busy(); }));
+        QVERIFY(factory.made > 0);
+        QCOMPARE(asked, 1);
+        QVERIFY(QFile::exists(dst.filePath(QStringLiteral("a 2.txt"))));
+    }
     // "Replace" never deletes: the old item is in the Trash, undo brings it back, and a job that stops or fails halfway
     // leaves it where it was
     void replaceKeepsTheOld()
@@ -1268,12 +1300,12 @@ private Q_SLOTS:
         QVERIFY(QFile::exists(dir.filePath(QStringLiteral("a.txt"))));
         // rename, then undo
         ops.rename(url(QStringLiteral("a.txt")), QStringLiteral("b.txt"));
-        QVERIFY(waitFor([&] { return ops.undoText() == u"Undo Rename"; }));
+        QVERIFY(waitFor([&] { return ops.undoText() == u"Undo Rename" && !ops.busy(); }));
         ops.undo();
         QVERIFY(waitFor([&] { return QFile::exists(dir.filePath(QStringLiteral("a.txt"))) && !QFile::exists(dir.filePath(QStringLiteral("b.txt"))); }));
         // move to Trash, then undo brings it back
         ops.trash({url(QStringLiteral("a.txt"))});
-        QVERIFY(waitFor([&] { return ops.undoText() == u"Undo Move to Trash"; }, 15000));
+        QVERIFY(waitFor([&] { return ops.undoText() == u"Undo Move to Trash" && !ops.busy(); }, 15000));
         QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("a.txt"))));
         ops.undo();
         QVERIFY(waitFor([&] { return QFile::exists(dir.filePath(QStringLiteral("a.txt"))); }, 15000));
@@ -1692,6 +1724,227 @@ private Q_SLOTS:
         QVERIFY2(said.isEmpty(), qPrintable(said.join(u'|')));
     }
 
+    // What the user did last is what was started last. Cmd+Z while it is still at work waits for exactly that and never takes
+    // back what was done before it, for every kind of job; and it is only pressed again because nothing seems to happen.
+    void undoWhileItRuns_data()
+    {
+        QTest::addColumn<QString>("job");
+        for (const char *j : {"trash", "move", "copy", "duplicate", "rename", "newfolder", "folderwith", "compress", "extract", "archive tool", "putback"})
+            QTest::newRow(j) << QString::fromLatin1(j);
+    }
+    void undoWhileItRuns()
+    {
+        QFETCH(QString, job);
+        clearTrash();
+        QTemporaryDir dir;
+        const QString root = QFileInfo(dir.path()).canonicalFilePath();
+        const auto url = [&](const QString &n) { return QUrl::fromLocalFile(root + u'/' + n).toString(); };
+        QDir(root).mkpath(u"many"_s); QDir(root).mkpath(u"into"_s);
+        for (int i = 0; i < 80; ++i) touch(root + u"/many/f%1"_s.arg(i), i);
+        touch(root + u"/first"_s, 5);
+        FileOps ops;
+        ops.setArchiveTool(u""_s);
+        QStringList said;
+        connect(&ops, &FileOps::failed, this, [&](const QString &m) { said << m; });
+        if (job == u"extract") {
+            ops.compress({url(u"many"_s)}, url(QString()));
+            QVERIFY(settled(ops));
+        } else if (job == u"putback") {
+            ops.trash({url(u"many"_s)});
+            QVERIFY(settled(ops));
+        }
+        ops.rename(url(u"first"_s), u"renamed"_s);
+        QVERIFY(settled(ops));
+        const Tree before = tree(root);
+        QCOMPARE(before.value(u"/renamed"_s).size(), 6);
+        QStringList all;
+        for (int i = 0; i < 80; ++i) all << url(u"many/f%1"_s.arg(i));
+        if (job == u"trash") ops.trash(all);
+        else if (job == u"move") ops.drop(all, url(u"into"_s), 0);
+        else if (job == u"copy") ops.drop(all, url(u"into"_s), Qt::AltModifier);
+        else if (job == u"duplicate") ops.duplicate(all, {});
+        else if (job == u"rename") ops.rename(url(u"many"_s), u"lots"_s);
+        else if (job == u"newfolder") ops.newFolder(url(QString()), {});
+        else if (job == u"folderwith") ops.newFolderWith(all, url(QString()));
+        else if (job == u"compress") ops.compress({url(u"many"_s)}, url(QString()));
+        else if (job == u"extract") ops.extract(url(u"many.zip"_s));
+        else if (job == u"putback") ops.putBack({u"trash:/0-many"_s});
+        else {
+            const QString tool = QCoreApplication::applicationDirPath() + u"/shelf-archive-utility"_s;
+            if (!QFile::exists(tool)) QSKIP("without Archive Utility");
+            ops.setArchiveTool(tool);
+            ops.compress({url(u"many"_s)}, url(QString()));
+        }
+        QVERIFY(ops.busy());
+        const QString label = ops.undoText();
+        QVERIFY2(!label.isEmpty() && label != u"Undo Rename" + (job == u"rename" ? u"!"_s : QString()), qPrintable(label));
+        for (int i = 0; i < 5; ++i) ops.undo();
+        QVERIFY(QFile::exists(root + u"/renamed"_s));
+        QVERIFY(settled(ops));
+        QTest::qWait(100);
+        QVERIFY(settled(ops));
+        QVERIFY2(tree(root) == before, qPrintable(difference(before, tree(root)).left(2000) + said.join(u'|')));
+        QCOMPARE(ops.undoText(), u"Undo Rename"_s);
+        QCOMPARE(ops.redoText(), QString(label).replace(u"Undo"_s, u"Redo"_s));
+        ops.redo();
+        QVERIFY(settled(ops));
+        const Tree again = tree(root);
+        QVERIFY(again != before);
+        ops.undo();
+        QVERIFY(settled(ops));
+        QVERIFY2(tree(root) == before, qPrintable(difference(before, tree(root)).left(2000)));
+        QVERIFY2(said.isEmpty(), qPrintable(said.join(u'|')));
+    }
+
+    // Several at once, one that does nothing, one that is stopped halfway, and commands that have no Undo
+    void undoWhileSeveralRun()
+    {
+        clearTrash();
+        QTemporaryDir dir;
+        const QString root = QFileInfo(dir.path()).canonicalFilePath();
+        const auto url = [&](const QString &n) { return QUrl::fromLocalFile(root + u'/' + n).toString(); };
+        const auto quiet = [&](FileOps &ops) { const bool a = settled(ops); QTest::qWait(80); return a && settled(ops); };
+        for (const char *d : {"a", "b", "into", "to"}) QDir(root).mkpath(QString::fromLatin1(d));
+        for (int i = 0; i < 80; ++i) { touch(root + u"/a/a%1"_s.arg(i), 1); touch(root + u"/b/b%1"_s.arg(i), 2); }
+        touch(root + u"/x"_s, 3);
+        FileOps ops;
+        QList<QVariantMap> asked;      // stays open until the test answers: as slow as a job can be
+        connect(&ops, &FileOps::askUser, this, [&](const QVariantMap &q) { asked << q; });
+        const auto answer = [&](const QString &a) { ops.answer(asked.takeFirst().value(u"id"_s).toInt(), a); };
+        QStringList as, bs;
+        for (int i = 0; i < 80; ++i) { as << url(u"a/a%1"_s.arg(i)); bs << url(u"b/b%1"_s.arg(i)); }
+        const Tree start = tree(root);
+
+        // a long one and a short one started after it, done before it: that one is last. Then the long one's turn
+        ops.drop(as, url(u"into"_s), 0);
+        ops.rename(url(u"x"_s), u"y"_s);
+        QVERIFY(waitFor([&] { return QFile::exists(root + u"/y"_s); }));
+        ops.undo();
+        QVERIFY(waitFor([&] { return QFile::exists(root + u"/x"_s); }));
+        ops.undo();
+        QVERIFY(quiet(ops));
+        QVERIFY2(tree(root) == start, qPrintable(difference(start, tree(root)).left(1000)));
+        QVERIFY(ops.undoText().isEmpty());
+        ops.redo(); QVERIFY(quiet(ops));
+        ops.redo(); QVERIFY(quiet(ops));
+        QVERIFY(QFile::exists(root + u"/y"_s) && QDir(root + u"/into"_s).count() == 82);
+        ops.undo(); ops.undo(); QVERIFY(quiet(ops));
+        QVERIFY(tree(root) == start);
+
+        // two long ones and something new after the key: the key was about none of them any more
+        ops.drop(as, url(u"into"_s), 0);
+        ops.drop(bs, url(u"to"_s), Qt::AltModifier);
+        ops.undo();
+        ops.rename(url(u"x"_s), u"y"_s);
+        QVERIFY(quiet(ops));
+        QVERIFY(QFile::exists(root + u"/y"_s) && QDir(root + u"/into"_s).count() == 82 && QDir(root + u"/to"_s).count() == 82);
+        for (int i = 0; i < 3; ++i) { ops.undo(); QVERIFY(quiet(ops)); }
+        QVERIFY(tree(root) == start);
+
+        // an alert is open: Undo waits. Stopped before anything was done: nothing is undone, and what could be redone still can
+        ops.rename(url(u"x"_s), u"z"_s); QVERIFY(quiet(ops));
+        ops.rename(url(u"z"_s), u"zz"_s); QVERIFY(quiet(ops));
+        ops.undo(); QVERIFY(quiet(ops));
+        QCOMPARE(ops.redoText(), u"Redo Rename"_s);
+        touch(root + u"/into/a0"_s, 9);
+        const Tree taken = tree(root);
+        ops.drop({url(u"a/a0"_s)}, url(u"into"_s), 0);
+        QVERIFY(waitFor([&] { return asked.size() == 1; }));
+        QVERIFY(ops.redoText().isEmpty());
+        ops.undo(); ops.undo(); ops.redo();
+        QTest::qWait(100);
+        QVERIFY(tree(root) == taken);
+        answer(u"stop"_s);
+        QVERIFY(quiet(ops));
+        QVERIFY2(tree(root) == taken, qPrintable(difference(taken, tree(root))));
+        QCOMPARE(ops.undoText(), u"Undo Rename"_s);
+        QCOMPARE(ops.redoText(), u"Redo Rename"_s);
+        // stopped after some of it: that much is undone, no more
+        ops.drop({url(u"a/a1"_s), url(u"a/a2"_s), url(u"a/a0"_s), url(u"a/a3"_s)}, url(u"into"_s), 0);
+        QVERIFY(waitFor([&] { return asked.size() == 1; }));
+        ops.undo();
+        answer(u"stop"_s);
+        QVERIFY(quiet(ops));
+        QVERIFY2(tree(root) == taken, qPrintable(difference(taken, tree(root))));
+        QCOMPARE(ops.undoText(), u"Undo Rename"_s);
+        QFile::remove(root + u"/into/a0"_s);
+
+        // no way back from these, and nothing before them is taken back instead
+        ops.deleteNow({url(u"b/b0"_s)});
+        QVERIFY(ops.undoText().isEmpty());
+        ops.undo();
+        QVERIFY(quiet(ops));
+        QVERIFY(!QFile::exists(root + u"/b/b0"_s) && QFile::exists(root + u"/z"_s));
+        QVERIFY(ops.undoText().isEmpty());
+        ops.undo();
+        QVERIFY(quiet(ops));
+        QVERIFY(QFile::exists(root + u"/z"_s));
+        // tags
+        ops.setTag({url(u"z"_s)}, u"Red"_s, true);
+        ops.setTag({url(u"z"_s)}, u"Blue"_s, true);
+        ops.undo();
+        QCOMPARE(ops.tags(url(u"z"_s)), QStringList{u"Red"_s});
+        ops.redo();
+        QCOMPARE(ops.tags(url(u"z"_s)), (QStringList{u"Red"_s, u"Blue"_s}));
+    }
+
+    // To another disk, stopped halfway: a folder is on both sides, some files here, some there. Undo has to make one of it again
+    void undoHalfAMove()
+    {
+        clearTrash();
+        QTemporaryDir here, there(qEnvironmentVariable("XDG_RUNTIME_DIR") + u"/shelf-finder-XXXXXX"_s);
+        if (!there.isValid() || QStorageInfo(here.path()).device() == QStorageInfo(there.path()).device() || geteuid() == 0)
+            QSKIP("no second file system");
+        QVERIFY(QDir(here.path()).mkpath(u"f/sub"_s) && QDir(here.path()).mkpath(u"f/last"_s));
+        for (int i = 0; i < 40; ++i) {
+            for (const char *d : {"f", "f/sub", "f/last"}) {
+                QFile f(here.filePath(QString::fromLatin1(d) + u"/n%1"_s.arg(i)));
+                QVERIFY(f.open(QIODevice::WriteOnly));
+                f.write(d + QByteArray::number(i));
+            }
+        }
+        QFile::setPermissions(here.filePath(u"f/sub/n20"_s), {});   // it can't be read
+        const auto rest = [&](bool readable) { QFile::setPermissions(here.filePath(u"f/sub/n20"_s), readable ? QFile::ReadOwner | QFile::WriteOwner : QFile::Permissions()); };
+        const Tree a = tree(here.path());
+        FileOps ops;
+        QStringList asked;
+        bool some = false;
+        connect(&ops, &FileOps::askUser, this, [&](const QVariantMap &q) {
+            asked << q.value(u"title"_s).toString();
+            some = !tree(there.path()).isEmpty();
+            ops.undo(); ops.undo();
+            QTimer::singleShot(50, &ops, [&ops, q] { ops.answer(q.value(u"id"_s).toInt(), u"stop"_s); });
+        });
+        const auto url = [&](const QString &p) { return QUrl::fromLocalFile(p).toString(); };
+        ops.drop({url(here.filePath(u"f"_s))}, url(there.path()), Qt::MetaModifier);
+        QVERIFY(settled(ops));
+        QTest::qWait(100);
+        QVERIFY(settled(ops));
+        QVERIFY(some);
+        QVERIFY2(tree(here.path()) == a, qPrintable(difference(a, tree(here.path()))));
+        QVERIFY2(tree(there.path()).isEmpty(), qPrintable(difference({}, tree(there.path()))));
+        QCOMPARE(asked.size(), 1);
+        rest(true);
+        ops.redo();     // what had gone over goes over again
+        QVERIFY(settled(ops));
+        QVERIFY(!tree(there.path()).isEmpty());
+        ops.undo();
+        QVERIFY(settled(ops));
+        rest(false);
+        QVERIFY2(tree(here.path()) == a && tree(there.path()).isEmpty(), qPrintable(difference(a, tree(here.path()))));
+        rest(true);
+        // the originals can't be deleted: they are here and there; the ones there go
+        QFile::setPermissions(here.filePath(u"f/last"_s), QFile::ReadOwner | QFile::ExeOwner);
+        const Tree b = tree(here.path());
+        ops.drop({url(here.filePath(u"f"_s))}, url(there.path()), Qt::MetaModifier);
+        QVERIFY(settled(ops));
+        QTest::qWait(100);
+        QVERIFY(settled(ops));
+        const Tree now = tree(here.path());
+        QFile::setPermissions(here.filePath(u"f/last"_s), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        QVERIFY2(now == b, qPrintable(difference(b, now)));
+    }
+
     void openFolderGoes()
     {
         QTemporaryDir dir;
@@ -1909,14 +2162,14 @@ private Q_SLOTS:
         QList<Tree> states{tree(root)};
         for (int n = 0; n < 7; ++n) {
             const Tree before = states.constLast();
-            QSignalSpy pushed(&ops, &FileOps::undoChanged);
+            const int depth = ops.undoDepth();
             choice = QStringList{u"replace"_s, u"keepBoth"_s, u"stop"_s}.at(rnd.bounded(3));
             log << command(ops, root, before, rnd) + u" ("_s + choice + u')';
             QVERIFY2(settled(ops), qPrintable(log.join(u'\n')));
             const Tree now = tree(root);
-            if (pushed.isEmpty() && now.size() < before.size() && !difference(before, now).contains(u'!') && now.values().count("d") + before.size() - now.size() == before.values().count("d"))
+            if (ops.undoDepth() == depth && now.size() < before.size() && !difference(before, now).contains(u'!') && now.values().count("d") + before.size() - now.size() == before.values().count("d"))
                 return;   // an empty folder merged into another one: there is nothing to bring back but the empty folder
-            if (pushed.isEmpty())
+            if (ops.undoDepth() == depth)
                 QVERIFY2(now == before, qPrintable(log.join(u'\n') + u"\nchanged without an Undo:\n"_s + difference(before, now)));
             else
                 states << now;

@@ -38,8 +38,8 @@ Item {
             verticalAlignment: TextInput.AlignVCenter
             font: Tokens.bodyFont
             color: Tokens.labelPrimary
-            selectionColor: Tokens.accent
-            selectedTextColor: "white"
+            selectionColor: Tokens.textHighlight
+            selectedTextColor: color
             echoMode: f.secret && !f.reveal ? TextInput.Password : TextInput.Normal
             passwordCharacter: "\u2022"
             inputMethodHints: f.secret ? Qt.ImhSensitiveData | Qt.ImhNoPredictiveText : Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText

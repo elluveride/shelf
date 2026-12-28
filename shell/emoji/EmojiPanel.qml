@@ -137,7 +137,7 @@ Window {
                             anchors { left: glass.right; leftMargin: 6; right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                             font: Tokens.bodyFont
                             color: Tokens.labelPrimary
-                            selectionColor: Tokens.accent
+                            selectionColor: Tokens.textHighlight; selectedTextColor: color
                             clip: true
                             onTextChanged: { EmojiPicker.query = text; list.positionViewAtBeginning() }
                             Text { anchors.verticalCenter: parent.verticalCenter; visible: !search.text; text: qsTr("Search"); font: search.font; color: Tokens.labelSecondary }

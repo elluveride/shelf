@@ -21,6 +21,8 @@ using namespace Qt::StringLiterals;
 namespace
 {
 constexpr char kMark[] = "_shelfTabStop", kNamed[] = "_shelfNamed", kHeld[] = "_shelfHeld";
+// kNamed: the name was given here; kGivenName: it came from QML, only the role was missing
+constexpr char kGivenName[] = "_shelfGivenName";
 
 bool isText(const QObject *i) { return i->inherits("QQuickTextInput") || i->inherits("QQuickTextEdit"); }
 
@@ -518,8 +520,9 @@ void KeyboardAccess::describe()
                 continue;
             if (!ours) {
                 i->setProperty(kNamed, true);
+                i->setProperty(kGivenName, !a->name().isEmpty());   // named in QML, only without a role: that name stays
                 connect(a, &QQuickAccessibleAttached::pressAction, this, [this, i] { m_clicking = true; click(i); m_clicking = false; });
-            } else {
+            } else if (!i->property(kGivenName).toBool()) {
                 a->setName({});   // asked anew: the text may have changed
             }
             QVariant on = i->property("checked");

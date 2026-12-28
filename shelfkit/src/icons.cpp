@@ -20,6 +20,7 @@
 #include <QMutex>
 #include <QRegularExpression>
 #include <QSet>
+#include <QSettings>
 #include <QPainter>
 #include <QPainterPath>
 #include <QStandardPaths>
@@ -129,6 +130,7 @@ struct Disk {
 };
 QMutex s_mutex;                                        // guards s_disk
 std::optional<Disk> s_disk;
+std::optional<QString> s_folderColor;                  // guarded too
 
 const std::array<int, 7> kSizes{16, 32, 64, 128, 256, 512, 1024};
 
@@ -148,6 +150,25 @@ QStringList packDirs()
 QString overrideDir()
 {
     return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/shelf/icons"_s;
+}
+
+QString shellConf() { return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/shelf/shell.conf"_s; }
+QString folderColorName() { return QSettings(shellConf(), QSettings::IniFormat).value("Appearance/folderColor").toString(); }
+
+QColor folderTint()
+{
+    QMutexLocker lock(&s_mutex);
+    if (!s_folderColor)
+        s_folderColor = folderColorName();
+    const auto c = [](const tk::Rgba &v) { return QColor(v.r, v.g, v.b); };
+    const std::pair<const char *, QColor> colors[] = {
+        {"purple", c(tk::accent_presets_purple_light)}, {"pink", c(tk::accent_presets_pink_light)}, {"red", c(tk::accent_presets_red_light)},
+        {"orange", c(tk::accent_presets_orange_light)}, {"yellow", c(tk::accent_presets_yellow_light)}, {"green", c(tk::accent_presets_green_light)},
+        {"graphite", c(tk::accent_presets_graphite_light)}, {"thisMac", c(tk::accent_presets_thisMac_light)}};
+    for (const auto &[name, color] : colors)
+        if (*s_folderColor == QLatin1StringView(name))
+            return color;
+    return {};
 }
 
 Disk &disk()   // s_mutex held
@@ -926,6 +947,29 @@ Icons::Look Icons::look(const QString &name, bool dark)
     return l;
 }
 
+// Settings > Appearance > Folder color: Apple's art is one blue, so every pixel's hue goes to the chosen colour's, with its
+// saturation in proportion; light and shade stay. "" and "blue" are the art as it is.
+QImage Icons::tintFolder(const QImage &img, const QColor &to)
+{
+    constexpr float ArtSaturation = 0.7f;   // the folder's front
+    float th, ts, tl;
+    to.getHslF(&th, &ts, &tl);
+    QImage out = img.convertToFormat(QImage::Format_ARGB32);
+    for (int y = 0; y < out.height(); ++y) {
+        auto *line = reinterpret_cast<QRgb *>(out.scanLine(y));
+        for (int x = 0; x < out.width(); ++x) {
+            const int a = qAlpha(line[x]);
+            if (!a)
+                continue;
+            float h, s, l;
+            QColor(line[x]).getHslF(&h, &s, &l);
+            const QColor c = QColor::fromHslF(std::max(0.f, th), std::clamp(ts * s / ArtSaturation, 0.f, 1.f), std::clamp(l + (tl - 0.5f) * 0.4f * s, 0.f, 1.f));
+            line[x] = qRgba(c.red(), c.green(), c.blue(), a);
+        }
+    }
+    return out;
+}
+
 QImage Icons::render(const QString &name, int px, bool dark, bool fullCell)
 {
     if (name.startsWith(u"document:"))                 // AssetPaths.docIconName()
@@ -946,6 +990,9 @@ QImage Icons::render(const QString &name, int px, bool dark, bool fullCell)
         if (!img.isNull() && !fullCell)
             img = inset(img, px, tk::appIcon_fullBleedArt);
     }
+    if (!img.isNull() && isEdgeToEdge(c))
+        if (const QColor tint = folderTint(); tint.isValid())
+            img = tintFolder(img, tint);
     if (img.isNull())
         if (file = themeFile(c); !file.isEmpty())
             img = drawForeign(file, cachedPlan(file), px, dark);
@@ -1125,6 +1172,23 @@ IconWatcher::IconWatcher(QObject *parent)
         Q_EMIT changed();
     });
     follow();
+    // the folder colour: QSettings replaces shell.conf, so its folder is watched, and only another colour counts
+    auto *conf = new QFileSystemWatcher(this);
+    if (const QString dir = QFileInfo(shellConf()).absolutePath(); QFileInfo::exists(dir))
+        conf->addPath(dir);
+    connect(conf, &QFileSystemWatcher::directoryChanged, this, [this] {
+        const QString now = folderColorName();
+        {
+            QMutexLocker lock(&s_mutex);
+            if (!s_folderColor || *s_folderColor == now) {
+                s_folderColor = now;
+                return;
+            }
+            s_folderColor = now;
+        }
+        ++m_revision;
+        Q_EMIT changed();
+    });
 }
 
 void IconWatcher::touch()

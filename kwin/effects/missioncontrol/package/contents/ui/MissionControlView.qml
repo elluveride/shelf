@@ -11,6 +11,13 @@ FocusScope {
     required property QtObject mc
     readonly property QtObject output: SceneView.screen   // attached; must be the unqualified form
     readonly property real t: mc.progress
+    // Every frame of the way there and back changes t. What only needs to know "far enough?" reads one of these, or 24
+    // windows on two displays work out hundreds of bindings per frame that come to the same as before (tools/dev/mc-bench.py).
+    readonly property bool awake: t > 0.5
+    readonly property bool open: t > 0.9
+    readonly property real desktopFade: 1 - t
+    readonly property real barFade: Math.max(0, 1 - 2 * t)
+    readonly property bool hidesDesktop: true   // opaque and as large as the display: shelf-glass leaves out the windows beneath (coveredByScene)
     // this display's Space (Displays have separate Spaces: session kwinrc PerOutputVirtualDesktops)
     property QtObject desk: KWin.Workspace.currentDesktopForScreen(output)
     Connections {
@@ -118,47 +125,39 @@ FocusScope {
     }
 
 
-    // The menu bar and what lies on the desktop (widgets, icons) fade with the way there and back. Without this they were
-    // gone in the first frame and popped up again after the last one.
+    // Shelf's own surfaces, live. The menu bar and what lies on the desktop (widgets, icons) fade with the way there and back:
+    // without this they were gone in the first frame and popped up again after the last one. The Dock stays (ref 08).
+    // The model holds every window of every Space, so all but these three are an empty Loader and no thumbnail.
     Repeater {
         model: KWin.WindowModel {}
-        delegate: KWin.WindowThumbnail {
-            id: shellSurface
+        delegate: Loader {
+            id: surface
             required property QtObject window
             property string part: ""
-            Component.onCompleted: if (window.resourceClass === "shelf-shell" && window.output === view.output) {
+            // LayerShellV1Window::layer has no NOTIFY (KWin warns about bindings on it) and never changes: read once.
+            // Layer surfaces carry no caption: the Dock is the top-layer surface on the bottom edge.
+            property bool topLayer: false
+            readonly property rect screen: window.output ? window.output.geometry : Qt.rect(0, 0, view.width, view.height)
+            Component.onCompleted: if (window.resourceClass === "shelf-shell") {
+                topLayer = window.layer === 3
+                if (window.output !== view.output) return
                 const g = view.output.geometry
                 if (window.layer === 0 && window.height >= g.height) part = "desktop"
-                else if (window.layer === 3 && window.height < g.height / 4 && window.width >= g.width && Math.abs(window.y - g.y) < 2) part = "bar"
+                else if (topLayer && window.height < g.height / 4 && window.width >= g.width && Math.abs(window.y - g.y) < 2) part = "bar"
             }
-            visible: part !== "" && opacity > 0
-            opacity: part === "bar" ? Math.max(0, 1 - 2 * view.t) : 1 - view.t
-            wId: part !== "" ? window.internalId : ""
-            x: window.x - (window.output ? window.output.geometry.x : 0)
-            y: window.y - (window.output ? window.output.geometry.y : 0)
-            width: window.width
-            height: window.height
-            z: part === "bar" ? 4000 : 0
-        }
-    }
-
-    // The Dock stays on screen in Mission Control (ref 08): show shelf-shell's live Dock surface in place.
-    Repeater {
-        model: KWin.WindowModel {}
-        delegate: KWin.WindowThumbnail {
-            required property QtObject window
-            // layer-shell surfaces carry no caption: the Dock is shelf-shell's top-layer surface on the bottom edge.
-            // LayerShellV1Window::layer has no NOTIFY (KWin warns about bindings on it) and never changes: read once.
-            property bool topLayer: false
-            Component.onCompleted: topLayer = window.resourceClass === "shelf-shell" && window.layer === 3
-            visible: topLayer && window.height < view.height / 2
-                     && Math.abs(window.y + window.height - (window.output ? window.output.geometry.y + window.output.geometry.height : view.height)) < 40
-            wId: window.internalId
-            x: window.x - (window.output ? window.output.geometry.x : 0)
-            y: window.y - (window.output ? window.output.geometry.y : 0)
-            width: window.width
-            height: window.height
-            z: 5000
+            readonly property bool dock: topLayer && window.height < view.height / 2
+                                         && Math.abs(window.y + window.height - screen.y - screen.height) < 40
+            active: part !== "" || dock
+            visible: active && opacity > 0
+            opacity: part === "bar" ? view.barFade : part === "desktop" ? view.desktopFade : 1
+            z: dock ? 5000 : part === "bar" ? 4000 : 0
+            sourceComponent: KWin.WindowThumbnail {
+                wId: surface.window.internalId
+                x: surface.window.x - surface.screen.x
+                y: surface.window.y - surface.screen.y
+                width: surface.window.width
+                height: surface.window.height
+            }
         }
     }
 
@@ -200,12 +199,14 @@ FocusScope {
         height: tk.minimizedHeight
         spacing: 24
         opacity: view.t
+        KWin.WindowFilterModel {
+            id: minimizedModel
+            windowModel: KWin.WindowModel {}
+            screenName: view.output.name
+            windowType: KWin.WindowFilterModel.Normal | KWin.WindowFilterModel.Dialog
+        }
         Repeater {
-            model: KWin.WindowFilterModel {
-                windowModel: KWin.WindowModel {}
-                screenName: view.output.name
-                windowType: KWin.WindowFilterModel.Normal | KWin.WindowFilterModel.Dialog
-            }
+            model: mc.mode === "app" ? minimizedModel : null
             delegate: Item {
                 id: small
                 required property QtObject window
@@ -219,12 +220,12 @@ FocusScope {
                     color: "transparent"
                     border.width: 3
                     border.color: "#0a84ff"
-                    visible: view.hoveredMinimized === small.window && view.t > 0.9
+                    visible: view.hoveredMinimized === small.window && view.open
                 }
                 MouseArea {
                     anchors.fill: parent
                     hoverEnabled: true
-                    enabled: view.t > 0.5
+                    enabled: view.awake
                     onEntered: { view.hoveredMinimized = small.window; view.hovered = -1 }
                     onExited: if (view.hoveredMinimized === small.window) view.hoveredMinimized = null
                     onClicked: mc.close(small.window)
@@ -280,35 +281,39 @@ FocusScope {
                         anchors.fill: parent
                         wId: cell.window.internalId
                     }
-                    Rectangle {   // hover ring (accent), macOS draws it just outside the window
-                        anchors { fill: parent; margins: -4 }
-                        radius: 14
-                        color: "transparent"
-                        border.width: 3
-                        border.color: "#0a84ff"
-                        visible: view.hovered === cell.index && view.t > 0.9
-                    }
-                    Rectangle {   // title pill under the hovered window
-                        visible: view.hovered === cell.index && view.t > 0.9
-                        anchors { top: parent.bottom; topMargin: 8; horizontalCenter: parent.horizontalCenter }
-                        width: Math.min(parent.width + 40, title.implicitWidth + 20)
-                        height: 22
-                        radius: 11
-                        color: Qt.rgba(0.12, 0.12, 0.13, 0.82)
-                        Text {
-                            id: title
-                            anchors.centerIn: parent
-                            width: Math.min(implicitWidth, parent.width - 20)
-                            elide: Text.ElideRight
-                            text: cell.window.caption
-                            color: "white"
-                            font.pixelSize: 12
+                    Loader {   // only the window under the pointer has them
+                        anchors.fill: parent
+                        active: view.hovered === cell.index && view.open
+                        sourceComponent: Item {
+                            Rectangle {   // hover ring (accent), macOS draws it just outside the window
+                                anchors { fill: parent; margins: -4 }
+                                radius: 14
+                                color: "transparent"
+                                border.width: 3
+                                border.color: "#0a84ff"
+                            }
+                            Rectangle {   // title pill under the hovered window
+                                anchors { top: parent.bottom; topMargin: 8; horizontalCenter: parent.horizontalCenter }
+                                width: Math.min(parent.width + 40, title.implicitWidth + 20)
+                                height: 22
+                                radius: 11
+                                color: Qt.rgba(0.12, 0.12, 0.13, 0.82)
+                                Text {
+                                    id: title
+                                    anchors.centerIn: parent
+                                    width: Math.min(implicitWidth, parent.width - 20)
+                                    elide: Text.ElideRight
+                                    text: cell.window.caption
+                                    color: "white"
+                                    font.pixelSize: 12
+                                }
+                            }
                         }
                     }
                     MouseArea {
                         anchors.fill: parent
                         hoverEnabled: true
-                        enabled: view.t > 0.5 && cell.shown
+                        enabled: view.awake && cell.shown
                         property point pressAt
                         onEntered: { view.hovered = cell.index; view.hoveredMinimized = null }
                         onExited: if (view.hovered === cell.index) view.hovered = -1

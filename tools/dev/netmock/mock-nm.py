@@ -12,6 +12,8 @@ fits) go to NEED_AUTH like the real daemon: the registered agent is asked (REQUE
 WRONG_PSK, connects, and a refusal / no agent fails the activation.
 State for the fake nmcli (harness) is written to $NETMOCK_STATE/nm.json when NETMOCK_STATE is set.
 NETMOCK_NO_WIFI=1: a computer without Wi-Fi hardware.
+VPNs: Settings.AddConnection takes any; NETMOCK_VPN=1 starts with "Home" (WireGuard), "School" (OpenVPN, asks the agent for its password,
+"rightpass" is the right one) and "Dead End" (nobody answers).
 Usage: mock-nm.py [--ready FILE]
 """
 import argparse
@@ -77,6 +79,16 @@ class NetworkManager(Mock):
             self._new_connection({"connection": {"id": Variant("s", ssid), "type": Variant("s", "802-11-wireless")},
                                   "802-11-wireless": {"ssid": Variant("ay", ssid.encode())},
                                   "802-11-wireless-security": {"key-mgmt": Variant("s", km)}})
+        self.vpns = {}   # active path -> connection
+        self.objects[BASE][NM]["ActiveConnections"] = ("ao", [])
+        if os.environ.get("NETMOCK_VPN"):
+            wg = {"private-key-flags": Variant("u", 0)}
+            self._new_connection({"connection": {"id": Variant("s", "Home"), "type": Variant("s", "wireguard")}, "wireguard": wg})
+            for name in ("School", "Dead End"):
+                self._new_connection({"connection": {"id": Variant("s", name), "type": Variant("s", "vpn")},
+                                      "vpn": {"service-type": Variant("s", NM + ".openvpn"), "data": Variant("a{ss}", {"username": "tanner"})}})
+        self.method(NM, "DeactivateConnection", self.deactivate)
+        self.method(NM + ".Settings", "AddConnection", self.add_connection)
         self.method(NM, "GetDevices", self.get_devices)
         self.method(NM, "GetAllDevices", self.get_devices)
         self.method(NM, "ActivateConnection", self.activate)
@@ -216,6 +228,9 @@ class NetworkManager(Mock):
             raise MockError("org.freedesktop.NetworkManager.Settings.InvalidConnection", msg.path)
         gone = self.connections.pop(msg.path)
         self.remove(msg.path)
+        for active in [a for a, c in self.vpns.items() if c == msg.path]:
+            self.vpn_state(active, 4, 11)
+        self.bus.send(Message.new_signal(BASE + "/Settings", NM + ".Settings", "ConnectionRemoved", "o", [msg.path]))
         if self.active_path and self.active_ssid == self.ssid_of(gone):
             self.go_down()
         self.write_state()
@@ -224,10 +239,62 @@ class NetworkManager(Mock):
                             [msg.path, "802-1x" if "802-1x" in gone else "802-11-wireless-security"])
         return "", []
 
+    # ---- VPN
+    def vpn_state(self, active, state, reason):
+        self.bus.send(Message.new_signal(active, ACTIVE, "StateChanged", "uu", [state, reason]))
+        if state == 4:
+            self.vpns.pop(active, None)
+            self.remove(active)
+            self.set(BASE, NM, "ActiveConnections", list(self.vpns))
+        else:
+            self.set(active, ACTIVE, "State", state)
+
+    def start_vpn(self, conn):
+        self.active_seq += 1
+        active = f"{BASE}/ActiveConnection/{self.active_seq}"
+        self.vpns[active] = conn
+        self.add(active, {ACTIVE: {"State": ("u", 1), "Connection": ("o", conn), "Vpn": ("b", True)}}, signal=False)
+        self.set(BASE, NM, "ActiveConnections", list(self.vpns))
+        asyncio.ensure_future(self._vpn_later(conn, active))
+        return active
+
+    async def _vpn_later(self, conn, active):
+        await asyncio.sleep(float(os.environ.get("NETMOCK_JOIN_SECONDS", "0.3")))
+        settings = self.connections.get(conn, {})
+        if plain(settings["connection"]["id"]) == "Dead End":
+            return self.vpn_state(active, 4, 6)
+        if plain(settings["connection"]["type"]) == "vpn":
+            ok, body = False, None
+            if self.agent:
+                ok, body = await self.call(self.agent["sender"], AGENT_PATH, NM + ".SecretAgent", "GetSecrets", "a{sa{sv}}osasu",
+                                           [settings, conn, "vpn", ["password"], 5])
+            if not ok:
+                return self.vpn_state(active, 4, 9)
+            if plain(body[0])["vpn"]["secrets"]["password"] != "rightpass":
+                return self.vpn_state(active, 4, 10)
+        if active in self.vpns:
+            self.vpn_state(active, 2, 1)
+
+    async def deactivate(self, msg):
+        if msg.body[0] not in self.vpns:
+            raise MockError(NM + ".ConnectionNotActive", "not active")
+        self.vpn_state(msg.body[0], 4, 2)
+        return "", []
+
+    async def add_connection(self, msg):
+        s = msg.body[0]
+        if plain(s["connection"]["id"]) == "refused":
+            raise MockError(NM + ".Settings.Connection.InvalidProperty", "bad private-key " + plain(s["wireguard"].get("private-key", "")))
+        path = self._new_connection(s)
+        self.bus.send(Message.new_signal(BASE + "/Settings", NM + ".Settings", "NewConnection", "o", [path]))
+        return "o", [path]
+
     async def activate(self, msg):
         conn, dev, ap = msg.body
         if conn not in self.connections:
             raise MockError("org.freedesktop.NetworkManager.UnknownConnection", conn)
+        if plain(self.connections[conn]["connection"]["type"]) in ("vpn", "wireguard"):
+            return "o", [self.start_vpn(conn)]
         return "o", [self.start_activation(conn)]
 
     async def add_and_activate(self, msg):

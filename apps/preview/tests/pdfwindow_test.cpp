@@ -81,6 +81,45 @@ private Q_SLOTS:
         QTRY_VERIFY(!alert());
         QVERIFY(QGuiApplication::quitOnLastWindowClosed());
     }
+    void insertFiles()
+    {
+        const QString p = pdf(), locked = m_dir.path() + u"/locked2.pdf"_s, broken = m_dir.path() + u"/broken.pdf"_s;
+        const QString more = m_dir.path() + u"/more.pdf"_s;
+        QVERIFY(QFile::copy(p, more));
+        QCOMPARE(QProcess::execute(u"qpdf"_s, {u"--encrypt"_s, u"--user-password=Zugspitze"_s, u"--owner-password=x"_s, u"--bits=256"_s, u"--"_s, p, locked}), 0);
+        QFile f(broken);
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write("%PDF-1.7 no") > 0);
+        f.close();
+        PreviewWindow w;
+        QVERIFY(!action(w, u"Page from File…"_s)->isEnabled());
+        QVERIFY(w.loadDocument(p));
+        w.show();
+        QVERIFY(action(w, u"Page from File…"_s)->isEnabled());
+        auto *list = w.findChild<PageList *>();
+        // dropped from outside: a copy, never a move
+        QMimeData data;
+        data.setUrls({QUrl::fromLocalFile(more), QUrl::fromLocalFile(broken), QUrl::fromLocalFile(locked)});
+        const QPoint at = list->visualItemRect(list->item(1)).center() - QPoint(0, 5);
+        QDragEnterEvent enter(at, Qt::CopyAction | Qt::MoveAction, &data, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(list->viewport(), &enter);
+        QVERIFY(enter.isAccepted());
+        QDropEvent drop(at, Qt::CopyAction | Qt::MoveAction, &data, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(list->viewport(), &drop);
+        QCOMPARE(drop.dropAction(), Qt::CopyAction);
+        QTRY_COMPARE(list->count(), 6);
+        QCOMPARE(w.document().pageText(1).trimmed(), u"Page 1"_s);
+        QTRY_VERIFY(alert());
+        QVERIFY2(alert()->title().contains(u"broken.pdf"_s) && alert()->info().contains(u"damaged"_s), qPrintable(alert()->title()));
+        alert()->choose(u"ok"_s);
+        QTRY_VERIFY(alert() && alert()->title().contains(u"locked2.pdf"_s));
+        QTest::keyClicks(alert()->findChild<QLineEdit *>(), u"Zugspitze"_s);
+        alert()->choose(u"insert"_s);
+        QTRY_COMPARE(list->count(), 9);
+        QCOMPARE(list->selectedRows(), (QList<int>{4, 5, 6}));
+        action(w, u"Undo"_s)->trigger();                       // all of the drop
+        QCOMPARE(list->count(), 3);
+        QVERIFY(!w.windowTitle().endsWith(u"Edited"_s));
+    }
     void arrangeAndSave()
     {
         const QString p = pdf();

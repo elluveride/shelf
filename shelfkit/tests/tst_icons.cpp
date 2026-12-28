@@ -52,6 +52,20 @@ private Q_SLOTS:
         (void)IconWatcher::instance();
     }
 
+    void folderColor()
+    {
+        QImage blue(4, 4, QImage::Format_ARGB32);
+        blue.fill(QColor(80, 176, 224));
+        blue.setPixelColor(0, 0, Qt::transparent);
+        blue.setPixelColor(1, 0, QColor(200, 230, 245));   // light edge
+        const QImage red = Icons::tintFolder(blue, QColor(0xE0, 0x38, 0x3E));
+        QCOMPARE(red.pixelColor(0, 0).alpha(), 0);
+        QVERIFY(red.pixelColor(3, 3).red() > red.pixelColor(3, 3).blue() + 60);
+        QVERIFY(red.pixelColor(1, 0).lightness() > red.pixelColor(3, 3).lightness());   // light and shade stay
+        const QColor grey = Icons::tintFolder(blue, QColor(0x98, 0x98, 0x98)).pixelColor(3, 3);
+        QVERIFY(std::abs(grey.red() - grey.blue()) < 12);
+    }
+
     void appInstalledWhileRunning()
     {
         const QString id = u"com.example.neverheardof"_s;

@@ -149,7 +149,7 @@ Window {
                             text: w.info.name || ""
                             readOnly: !w.info.writable
                             font: Tokens.caption1StyleFont; color: Tokens.labelPrimary
-                            selectionColor: Tokens.accent; selectedTextColor: "white"
+                            selectionColor: Tokens.textHighlight; selectedTextColor: color
                             clip: true
                             onAccepted: {
                                 const dest = FileOps.rename(w.url, text)
@@ -176,7 +176,7 @@ Window {
                             readOnly: !w.url.startsWith("file:")
                             wrapMode: TextEdit.Wrap
                             font: Tokens.caption1StyleFont; color: Tokens.labelPrimary
-                            selectionColor: Tokens.accent; selectedTextColor: "white"
+                            selectionColor: Tokens.textHighlight; selectedTextColor: color
                             onActiveFocusChanged: if (!activeFocus) FileOps.setComment(w.url, text)
                         }
                     }

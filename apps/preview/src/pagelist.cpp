@@ -4,9 +4,12 @@
 
 #include <QDrag>
 #include <QDropEvent>
+#include <QFileInfo>
 #include <QKeyEvent>
 #include <QMimeData>
 #include <QPainter>
+#include <QTimer>
+#include <QUrl>
 
 #include <algorithm>
 
@@ -93,14 +96,32 @@ void PageList::startDrag(Qt::DropActions)
     viewport()->update();
 }
 
-void PageList::dragEnterEvent(QDragEnterEvent *e) { e->source() == this && e->mimeData()->hasFormat(kMime) ? e->acceptProposedAction() : e->ignore(); }
+bool PageList::ownPages(const QDropEvent *e) const { return e->source() == this && e->mimeData()->hasFormat(kMime); }
+
+static QStringList filesIn(const QMimeData *data)
+{
+    QStringList files;
+    for (const QUrl &u : data->urls())
+        if (u.isLocalFile() && QFileInfo(u.toLocalFile()).isFile()) files << u.toLocalFile();
+    return files;
+}
+
+// Its own pages move; files from Finder become pages
+void PageList::dragEnterEvent(QDragEnterEvent *e)
+{
+    if (ownPages(e)) { e->acceptProposedAction(); return; }
+    if (filesIn(e->mimeData()).isEmpty()) { e->ignore(); return; }
+    e->setDropAction(Qt::CopyAction);
+    e->accept();
+}
 
 void PageList::dragMoveEvent(QDragMoveEvent *e)
 {
-    if (e->source() != this || !e->mimeData()->hasFormat(kMime)) { e->ignore(); return; }
+    const bool own = ownPages(e);
+    if (!own && !e->mimeData()->hasUrls()) { e->ignore(); return; }
     QListWidget::dragMoveEvent(e);   // scrolls at the edges
     m_drop = insertionRow(e->position().toPoint());
-    e->setDropAction(Qt::MoveAction);
+    e->setDropAction(own ? Qt::MoveAction : Qt::CopyAction);
     e->accept();
     viewport()->update();
 }
@@ -119,7 +140,16 @@ void PageList::dropEvent(QDropEvent *e)
     stopAutoScroll();
     setState(NoState);
     viewport()->update();
-    if (e->source() != this || m_dragged.isEmpty()) { e->ignore(); return; }
+    if (!ownPages(e)) {
+        const QStringList files = filesIn(e->mimeData());
+        if (files.isEmpty()) { e->ignore(); return; }
+        e->setDropAction(Qt::CopyAction);
+        e->accept();
+        // after the drop is over: a question may follow, and Finder waits for the answer to its drag
+        QTimer::singleShot(0, this, [this, files, before] { Q_EMIT filesDropped(files, before); });
+        return;
+    }
+    if (m_dragged.isEmpty()) { e->ignore(); return; }
     e->setDropAction(Qt::MoveAction);
     e->accept();
     Q_EMIT moveRequested(m_dragged, before);

@@ -4,6 +4,7 @@ every consequential execution comes after its ToolRequest and an explicit Allow.
 import asyncio
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 from pathlib import Path
@@ -18,6 +19,21 @@ from shelf_agent.engine import Engine  # noqa: E402
 from shelf_agent.keyring import StaticKey  # noqa: E402
 from shelf_agent.ledger import Ledger  # noqa: E402
 from shelf_agent.system import App, Executor, Result  # noqa: E402
+
+
+class _NoWait(sqlite3.Connection):
+    """Every engine gets three new databases, and each waited for the disk: beside a few builds the suite took minutes
+    instead of seconds and ran into ctest's limit. Nothing here has to survive a power cut."""
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        super().execute("PRAGMA synchronous=OFF")
+
+    def execute(self, sql, *a):
+        return super().execute("PRAGMA synchronous=OFF" if sql.startswith("PRAGMA synchronous=") else sql, *a)
+
+
+_connect = sqlite3.connect
+sqlite3.connect = lambda *a, **kw: _connect(*a, **{"factory": _NoWait, **kw})
 
 
 class Timeline(list):

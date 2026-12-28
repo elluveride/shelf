@@ -38,6 +38,10 @@ class Ledger:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(self.path)
+        # Without these every commit waits for the disk, twice, and Jarvis' answer with it: up to seconds while something large
+        # is written. A power cut can cost the last entries, never the file.
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("PRAGMA synchronous=NORMAL")
         self.db.executescript(SCHEMA)
         cols = {row[1] for row in self.db.execute("PRAGMA table_info(usage)")}
         if "billing" not in cols:

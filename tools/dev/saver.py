@@ -12,6 +12,14 @@ password that is only this sandbox's ("test"). Cases (default: all but the last 
   pictures light, dark and by the time of day, whatever the desktop shows
   hand     hot corner and org.shelf.Shell Session("screensaver"), with the switch off
   off      switched off: the lock screen as before
+  typed    blind typing on either display: fast, rolled, Shift, AltGr, dead keys; PAM must get exactly that
+  silent   Return, arrows, modifiers, media keys and Escape type nothing
+  masked   the password is on no picture and in no file
+  retry    a new try typed while the last one is checked or shakes, also on the other display
+  endkey   the key that ends the saver is not typed, the ones after it are
+  wake     displays off: the key that wakes them is not typed, the ones after it are
+  replug   a display that comes back after PAM asked takes the password
+  counted  with the PAM stack of an Arch login: a conversation given up for a new one is no failed attempt in faillock
   typing[:N]  N (20) plain locks, no saver, opened by the password: how reliable the harness itself is
   cost     redraws, CPU time and memory while it runs and not running (displays off: saver-dpms.sh)
   run[:N]  N (200) starts and stops: memory of KWin and the shell.  plain[:N]: the same without the saver, to compare"""
@@ -29,7 +37,8 @@ import dbus  # noqa: E402
 from PIL import Image, ImageChops, ImageStat  # noqa: E402
 
 MODE = sys.argv[1]
-CASES = sys.argv[2:] or ["idle", "due", "now", "never", "inhibit", "crash", "hang", "displays", "pictures", "hand", "off"]
+CASES = sys.argv[2:] or ["idle", "due", "now", "never", "inhibit", "crash", "hang", "displays", "pictures", "hand", "off",
+                         "typed", "silent", "masked", "retry", "endkey", "wake", "replug", "counted"]
 RUNTIME, CONFIG = os.environ["XDG_RUNTIME_DIR"], os.environ["XDG_CONFIG_HOME"]
 SHOT = os.path.dirname(RUNTIME.rstrip("/"))
 THEME = f"{SHOT}/prefix/share/plasma/shells/org.shelf.lockscreen/contents/lockscreen"
@@ -151,9 +160,99 @@ def wake(x=None):
 
 
 def password(text="test"):
-    ui.key(42, 0.5)   # Shift: the lock screen's first key only wakes it up and is not typed
+    if os.environ.get("SAVER_THEME"):
+        ui.key(42, 0.5)   # an older lock screen doesn't type its first key
     ui.type_text(text)
     ui.key(ui.RETURN, 0.1)
+
+
+PAM = os.environ["SAVER_PAM"]
+SHIFT, ALTGR = 42, 100
+
+
+def pam(secret="test", slow=0):
+    for name, value in (("secret", secret), ("slow", slow), ("tried", None)):
+        with open(f"{PAM}/{name}", "w") as f:
+            f.write("" if value is None else f"{value}\n")
+
+
+def tried():
+    return open(f"{PAM}/tried").read().splitlines()
+
+
+def strokes(text):
+    return [((SHIFT,) if c.isupper() else ()) + (ui.CODES[c.lower()],) for c in text]
+
+
+def burst(keys, gap=0, rolled=False):
+    """keys: tuples of (modifiers..., key). Returns how many ms it took. rolled: the next key goes down before the last is up"""
+    cmd, held = ["stamp"], None
+    for *mods, k in keys:
+        cmd += sum((["keydown", m] for m in mods), []) + ["keydown", k]
+        if held:
+            cmd += ["keyup", held]
+        held = k if rolled else cmd.extend(["keyup", k])
+        cmd += sum((["keyup", m] for m in mods), []) + (["wait", gap] if gap else [])
+    cmd += (["keyup", held] if held else []) + ["stamp"]
+    a, b = map(float, subprocess.run([f"{ui.BUILD}/bin/shelf-fakeinput", *map(str, cmd)], check=True, capture_output=True, text=True).stdout.split())
+    return round(b - a)
+
+
+RET = (ui.RETURN,)
+
+
+def on(display):
+    ui.pointer("move", W * display + 300, 300, "wait", 30, "move", W * display + 340, 330)
+    time.sleep(0.4)
+
+
+def lock(display=0):
+    time.sleep(0.7)
+    saver("Lock")
+    until(greeter, 5)
+    time.sleep(3)
+    on(display)
+
+
+def expect(name, want, opens=True):
+    """PAM got exactly these, in this order"""
+    until(lambda: len(tried()) >= len(want), 6)
+    opened = until(lambda: not locked(), 6) if opens else not locked()
+    time.sleep(0.2)
+    ui.check(name, tried() == want and opened == opens, "" if tried() == want and opened == opens else f"PAM got {tried()}, not {want}; open: {opened}")
+    return tried() == want
+
+
+def settle():
+    """open again whatever happened, with a password typed the careful way"""
+    pam()
+    if locked():
+        time.sleep(2.5)
+        ui.key(SHIFT, 0.8)
+        for _ in range(12):
+            ui.key(ui.BACKSPACE, 0.02)
+        password()
+        assert opens(), "can't be unlocked any more"
+    pam()
+
+
+TOOK = []
+
+
+def opens(seconds=60):
+    """after a password: does it open, and when it takes long, who took it: the typing, PAM, the greeter that ends, or KWin?"""
+    t, left = time.time(), None
+    old = greeter()
+    while locked() and time.time() - t < seconds:
+        if left is None and greeter() != old:
+            left = time.time() - t
+        time.sleep(0.05)
+    took, opened = time.time() - t, not locked()
+    TOOK.append(took)
+    if took > 3 or not opened:
+        asked = float(open(f"{PAM}/asked").read()) - t if os.path.exists(f"{PAM}/asked") else None
+        print(f"     open: {opened} after {took:.1f} s; PAM had the password after {asked} s, the greeter was gone after {left} s; PAM got {tried()}", flush=True)
+    return opened
 
 
 def unlock():
@@ -473,11 +572,12 @@ def typing(n):
         until(greeter, 5)
         time.sleep(3)
         password()
-        if not until(lambda: not locked(), 8):
+        if not opens():
             bad.append(i)
             shot(f"typing-failed-{i}")
             unlock()
         time.sleep(0.7)
+    print(f"     from the password to the desktop: median {sorted(TOOK)[len(TOOK) // 2]:.2f} s, longest {max(TOOK):.2f} s")
     ui.check("the password opens a lock screen without the saver", not bad, bad)
     shell_conf(enabled="true")
 
@@ -531,13 +631,15 @@ def case_cost():
         ui.check("cost: nothing is drawn with the displays off", max(r["redraws/s"], default=0) < 1 and r["greeter %"] < 0.5, r)
         kscreen("--dpms", "on")
         time.sleep(2)
-        r = frames(5)
-        ui.check("cost: goes on when they are back", locked() and max(r["redraws/s"]) > 15, r["redraws/s"])
+        im = shot("18-displays-back")
+        ui.check("cost: they come back with the lock screen, as on a Mac", locked() and all(shows_lock(im, b) for b in displays(im)))
     unlock()
     shell_conf(enabled="false")
     timing(idle=2, grace=60)
     started("cost, plain lock screen")
-    print("     lock screen without the saver:", frames(20), "greeter MB:", memory(greeter()))
+    r = frames(20)
+    print("     lock screen without the saver:", r, "greeter MB:", memory(greeter()))
+    ui.check("cost: the lock screen without the saver stands still", max(r["redraws/s"]) < 0.5, r["redraws/s"])
     unlock()
     shell_conf(enabled="true")
 
@@ -567,6 +669,323 @@ def many(n, on):
     shell_conf(enabled="true")
 
 
+def layout(name):
+    subprocess.run(["kwriteconfig6", "--notify", "--file", "kxkbrc", "--group", "Layout", "--key", "LayoutList", name], check=True)
+    time.sleep(1.5)
+
+
+def case_typed():
+    shell_conf(enabled="false")
+    timing(auto=False)
+    for d in (0, 1):
+        for name, secret, how in (("fast", "test", {}), ("Shift", "Ab3Z.-q x9", {}), ("rolled", "quiz78", {"rolled": True}), ("slow", "test", {"gap": 160})):
+            pam(secret)
+            lock(d)
+            ms = burst(strokes(secret) + [RET], **how)
+            if name != "slow":
+                ui.check(f"typed, display {d}, {name}: in under 200 ms", ms < 200, f"{ms} ms")
+            expect(f"typed, display {d}, {name}: every key once, in order", [secret])
+            settle()
+    layout("de")
+    for d in (0, 1):
+        #      dead ´ e             AltGr q        ß      dead ^ a      AltGr e       Shift 7
+        keys = [(13,), (18,), (ALTGR, 16), (12,), (41,), (30,), (ALTGR, 18), (SHIFT, 8)]
+        for name, k, secret in (("a dead key first, AltGr", keys, "é@ßâ€/"), ("AltGr first", keys[2:], "@ßâ€/")):
+            # Not with 0 ms between the keys: Qt's Wayland client hands a composed letter over at once and queues plain ones, so
+            # keys that arrive in one batch can swap places. 15 ms a key is faster than anyone types.
+            good, times = 0, []
+            for _ in range(4):
+                pam(secret)
+                lock(d)
+                times.append(burst(k + [RET], gap=15))
+                until(lambda: not locked(), 6)
+                good += tried() == [secret]
+                settle()
+            ui.check(f"typed, display {d}, German: {name}, in under 200 ms", good == 4 and max(times) < 200, f"{good} of 4, {times} ms")
+    layout("us")
+    shell_conf(enabled="true")
+
+
+def case_silent():
+    shell_conf(enabled="false")
+    timing(auto=False)
+    pam()
+    lock()
+    #        Return Enter ← → ↑ ↓ Home End PgUp PgDn Shift Ctrl Alt AltGr Super Caps Caps F5 Del Backspace play next volume
+    burst([(k,) for k in (28, 96, 105, 106, 103, 108, 102, 107, 104, 109, 42, 29, 56, 100, 125, 58, 58, 63, 111, 14, 164, 163, 115)], gap=30)
+    time.sleep(1)
+    ui.check("silent: none of them asks PAM", tried() == [] and locked(), tried())
+    burst(strokes("test") + [RET])
+    expect("silent: and none of them is in the password", ["test"])
+    settle()
+    lock()
+    burst(strokes("te"))
+    ui.key(ui.ESC, 1.5)      # clears the field; kscreenlocker also turns the displays off when Esc goes up
+    ui.key(SHIFT, 1)         # wakes them
+    burst(strokes("test") + [RET])
+    expect("silent: Escape empties the field and types nothing", ["test"])
+    settle()
+    shell_conf(enabled="true")
+
+
+def pill(name, d=0):
+    """the password field, without the caret's blinking: the darkest of a few pictures"""
+    box, out = (W * d + W // 2 - 80, H - 101, W * d + W // 2 + 80, H - 73), None
+    for i in range(5):
+        im = shot(name).crop(box).convert("L")
+        out = im if out is None else ImageChops.darker(out, im)
+        time.sleep(0.23)
+    return out
+
+
+def case_masked():
+    shell_conf(enabled="false")
+    timing(auto=False)
+    pictures = {}
+    for text in ("iiii", "WWWW"):
+        pam()
+        lock()
+        burst(strokes(text))
+        time.sleep(0.8)
+        pictures[text] = pill(f"19-masked-{text}")
+        settle()
+    d = ImageStat.Stat(ImageChops.difference(*pictures.values())).extrema[0][1]
+    dots = pictures["iiii"]
+    layout("de")
+    pam()
+    lock()
+    burst([(ui.BACKSPACE,)])
+    time.sleep(0.8)
+    empty = pill("19-masked-empty")
+    # smoothed edges differ a little from run to run; letters would differ as much as the placeholder does from the dots
+    control = ImageStat.Stat(ImageChops.difference(dots, empty)).extrema[0][1]
+    ui.check("masked: iiii and WWWW look the same", d < 40 < 80 < control, f"{d}, letters: {control}")
+    burst([(13,)])
+    time.sleep(0.4)
+    d = ImageChops.difference(empty, pill("19-masked-dead")).point(lambda v: 255 if v > 40 else 0).getbbox()
+    ui.check("masked: a dead key shows nothing of itself", d is None or d[2] - d[0] == 1, d or "")   # 1 px wide: the caret
+    burst([(18,)])
+    settle()
+    layout("us")
+    word = "Qx7vWk9ZjT"   # typed right, typed wrong and left in the field when the lock ends otherwise
+    pam(word)
+    lock()
+    burst(strokes(word[:-1]) + [RET])
+    time.sleep(1.5)
+    burst(strokes(word) + [RET])
+    expect("masked: a wrong and a right try", [word[:-1], word])
+    time.sleep(1)
+    pam()
+    found = []
+    for top in (SHOT, CONFIG, RUNTIME, os.environ["HOME"], os.path.dirname(PAM), "/run/faillock"):
+        for folder, _, files in os.walk(top):
+            for f in files:
+                path = os.path.join(folder, f)
+                try:
+                    if os.path.getsize(path) < 50e6 and any(x in open(path, "rb").read() for x in (word[:-1].encode(), word[:-1].encode("utf-16-le"))):
+                        found.append(path)
+                except OSError:
+                    pass
+    ui.check("masked: the password is in no log and no file", not found, found or "")
+    shell_conf(enabled="true")
+
+
+def case_retry():
+    shell_conf(enabled="false")
+    timing(auto=False)
+    for ms in (0, 60, 150, 260, 400):      # the check fails after a moment, then the field shakes for 300 ms
+        pam()
+        lock()
+        burst(strokes("wrong") + [RET])
+        time.sleep(ms / 1000)
+        burst(strokes("test"))
+        time.sleep(1.2)
+        burst([RET])
+        expect(f"retry: typed {ms} ms after a wrong password", ["wrong", "test"])
+        settle()
+    pam(slow=1.5)                           # as long as the real PAM takes to say no
+    lock()
+    burst(strokes("wrong") + [RET])
+    time.sleep(0.3)
+    burst(strokes("te"))
+    time.sleep(1.7)                         # the answer comes between the two halves
+    burst(strokes("st") + [RET])
+    expect("retry: begun while the last one is checked", ["wrong", "test"])
+    settle()
+    pam(slow=1.5)
+    lock()
+    burst(strokes("wrong") + [RET])
+    until(tried, 5)
+    burst(strokes("test") + [RET])
+    expect("retry: whole password and Return while the last one is checked", ["wrong", "test"])
+    settle()
+    pam()
+    lock()
+    burst(strokes("wrong") + [RET])
+    until(tried, 5)
+    on(1)
+    burst(strokes("test") + [RET])
+    expect("retry: on the other display", ["wrong", "test"])
+    settle()
+    pam(slow=1.5)
+    lock()
+    burst(strokes("wrong") + [RET])
+    on(1)
+    burst(strokes("test") + [RET])
+    expect("retry: on the other display, while the last one is checked", ["wrong", "test"])
+    settle()
+    pam()
+    lock()
+    burst(strokes("wrong") + [RET, RET, RET])
+    time.sleep(2)
+    ui.check("retry: Return again and again is one try", tried() == ["wrong"], tried())
+    settle()
+    shell_conf(enabled="true")
+
+
+def case_endkey():
+    timing(auto=False)
+    shell_conf(enabled="true")
+
+    def start(d):
+        pam()
+        on(d)
+        time.sleep(0.5)
+        ui.shell("Session", "screensaver")
+        until(greeter, 5)
+        time.sleep(4)
+        im = shot("20-endkey")
+        ui.check(f"endkey: the saver runs (display {d})", all(shows_saver(im, b) for b in displays(im)))
+
+    for d in (0, 1):
+        start(d)
+        ms = burst(strokes("xtest") + [RET])
+        expect(f"endkey, display {d}: x ends it, the password right behind it ({ms} ms)", ["test"])
+        settle()
+        start(d)
+        ms = burst(strokes("xtest"), gap=70)
+        burst([RET])
+        expect(f"endkey, display {d}: typed all through the fade ({ms} ms)", ["test"])
+        settle()
+    start(0)
+    ui.pointer("keydown", 45, "wait", 1500, "keyup", 45)     # x held: its repeats are the same key
+    burst(strokes("test") + [RET])
+    expect("endkey: held down, it still types nothing", ["test"])
+    settle()
+    start(0)
+    ui.key(ui.RETURN, 1)
+    ui.check("endkey: Return only ends it", tried() == [] and locked(), tried())
+    burst(strokes("test") + [RET])
+    expect("endkey: after Return", ["test"])
+    settle()
+    start(0)
+    on(1)
+    burst(strokes("test") + [RET])
+    expect("endkey: ended by the pointer, the first key is typed", ["test"])
+    settle()
+
+
+def case_wake():
+    timing(auto=False)
+    real = bool(os.environ.get("SAVER_DPMS"))
+    for name, enabled in (("lock screen", "false"),) + ((("screen saver", "true"),) if real else ()):
+        shell_conf(enabled=enabled)
+        pam()
+        if enabled == "true":
+            ui.shell("Session", "screensaver")
+            until(greeter, 5)
+            time.sleep(4)
+        else:
+            lock()
+        kscreen("--dpms", "off")
+        time.sleep(5)
+        burst(strokes("xtest") + [RET])
+        expect(f"wake, {name}: x wakes the displays, the rest is the password", ["test"])
+        kscreen("--dpms", "on")
+        settle()
+    shell_conf(enabled="true")
+
+
+def case_replug():
+    shell_conf(enabled="false")
+    timing(auto=False)
+    pam()
+    lock(0)
+    burst(strokes("a"))        # PAM asks now
+    time.sleep(1)
+    ui.key(ui.BACKSPACE, 0.3)
+    kscreen("output.Virtual-1.disable")
+    time.sleep(2)
+    kscreen("output.Virtual-1.enable", f"output.Virtual-1.position.{W},0")
+    time.sleep(3)
+    on(1)
+    burst(strokes("test") + [RET])
+    ok = expect("replug: a display that came back takes the password", ["test"])
+    if not ok:
+        on(0)
+    settle()
+    shell_conf(enabled="true")
+
+
+def case_counted():
+    """/etc/pam.d/system-auth as Arch has it, pam_exec in pam_unix's place. The tally is the sandbox's own."""
+    import pwd
+    import threading
+    stack, tally = os.path.dirname(PAM) + "/pam/kde", "/run/faillock/" + pwd.getpwuid(os.getuid()).pw_name
+    before = open(stack).read()
+    check = before.split("expose_authtok ")[1].split("\n")[0]
+    most, stop = [0], threading.Event()
+
+    def count():   # records of 64 bytes, a success empties the file
+        try:
+            return os.path.getsize(tally) // 64
+        except OSError:
+            return 0
+
+    def watch():
+        while not stop.wait(0.01):
+            most[0] = max(most[0], count())
+    shell_conf(enabled="false")
+    timing(auto=False)
+    with open(stack, "w") as f:
+        f.write(f"auth required pam_faillock.so preauth\nauth [success=1 default=bad] pam_exec.so quiet expose_authtok {check}\n"
+                "auth [default=die] pam_faillock.so authfail\nauth optional pam_permit.so\nauth required pam_faillock.so authsucc\n"
+                + before.split("\n", 1)[1])
+    threading.Thread(target=watch, daemon=True).start()
+    try:
+        pam()
+        lock(0)
+        burst(strokes("no") + [RET])
+        until(lambda: most[0], 6)
+        ui.check("counted: a wrong password is one failure (the tally works)", most[0] == 1, most[0])
+        time.sleep(3)
+        burst(strokes("test") + [RET])
+        ui.check("counted: the right one opens and empties it", until(lambda: not locked(), 8) and count() == 0, count())
+        for n in range(3):
+            pam()
+            most[0] = 0
+            lock(0)
+            burst(strokes("a"))        # PAM asks now
+            time.sleep(1)
+            ui.key(ui.BACKSPACE, 0.3)
+            kscreen("output.Virtual-1.disable")
+            time.sleep(2)
+            kscreen("output.Virtual-1.enable", f"output.Virtual-1.position.{W},0")
+            time.sleep(3)
+            on(1)
+            burst(strokes("test") + [RET])
+            expect(f"counted, {n + 1}: the display that came back opens", ["test"])
+            ui.check(f"counted, {n + 1}: and the conversation it gave up was no failure", most[0] == 0, most[0])
+            settle()
+    finally:
+        stop.set()
+        with open(stack, "w") as f:
+            f.write(before)
+    shell_conf(enabled="true")
+
+
+if os.environ.get("SAVER_THEME"):
+    shutil.copytree(os.environ["SAVER_THEME"], THEME, dirs_exist_ok=True)
 for _ in range(60):   # KWin may lock a fresh session by itself
     time.sleep(0.5)
     if not locked():
