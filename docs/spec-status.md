@@ -249,7 +249,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | App | Status | Evidence | Open |
 |---|---|---|---|
 | **6.1 Finder**: four views, tabs, tags, path and status bar, Get Info, Go to Folder, rename, Trash, spring-loading, Applications | done | tst_finder †, apps-round-e2e.py †, day-e2e.py † | seven tag colours only |
-| 10,000 files | partial | tst_finder `bigFolder` †: listed and sorted | frame rate in Column view never measured. Small |
+| 10,000 files | partial | tst_finder `bigFolder` †, finder-columns.py | Column view as smooth as with 200 files at 60 Hz, drawn in software; not measured at 240 Hz on the graphics card |
 | Connect to Server | owner | ConnectServer.qml | a real server |
 | **6.2 System Settings**: layout, search, links | done | captures †, tools/tests/test_settings_index.py †, spotlight-actions.test.mjs † | |
 | Panes | partial | all of the list exist except Screen Saver (gg-saver); Settings' controls clicked one by one by click-round.sh | about 40 rows are greyed out with a reason. Input sources, VPN, text highlight, folder colour and Ctrl-scroll zoom work since the second round (settings-round.py ‡, settings-vpn ‡). VPN only against a stand-in for NetworkManager; OpenVPN files need networkmanager-openvpn. Worth building: HDR and VRR (DisplaysPane). Startup Disk and automatic login only show |
@@ -448,7 +448,7 @@ Counted on 27 December, with every branch merged up to noon.
 
 1. App Store and uninstalling for Arch packages (apps/appstore/src/packagekitbackend.cpp, shell/backend/appremover.cpp). Large; PackageKit is his decision.
 2. Jarvis: "+" in its app, rich cards, windows, weather, reminders as tools. Begun on gg-controls (WIP commit), not merged.
-3. Hiding the menu bar on the desktop, sound timing, the shell's stall at a restart, Column view with 10,000 files. Begun on gg-musicpage (WIP commit), not merged.
+3. Column view with 10,000 files at 240 Hz on the graphics card. Done meanwhile: hiding the menu bar, sound timing (sound-timing.py), the shell's stall at a restart (restart-stall.py).
 4. Dark menu less blue (fidelity.py: 5.5 levels; needs a second dark still with a menu). Small.
 5. Loose ends: one-line fields without Write with Jarvis, pages dragged between two Preview windows, HDR and VRR in Displays. Small to medium.
 6. Accents in other people's apps (tools/input-method). Large.
