@@ -45,8 +45,16 @@ def edge(top, wait=0.9):
 
 
 def maximised():
-    return json.loads(ui.kwin_js('const w = workspace.windowList().find(w => w.resourceClass.includes("finder") && w.normalWindow); '
-                                 'w.setMaximize(true, true); const g = w.frameGeometry; print(JSON.stringify([g.y, g.height]))'))
+    """[y, height] once Finder has drawn itself in the new size: KWin asks the app, and answers with the old size until then"""
+    ask = lambda do="": json.loads(ui.kwin_js('const w = workspace.windowList().find(w => w.resourceClass.includes("finder") && w.normalWindow); '  # noqa: E731
+                                              + do + 'const g = w.frameGeometry; print(JSON.stringify([g.y, g.height]))'))
+    now, since, end = ask("w.setMaximize(true, true); "), time.time(), time.time() + 6
+    while time.time() < end and time.time() - since < 1:
+        time.sleep(0.2)
+        last, now = now, ask()
+        if now != last:
+            since = time.time()
+    return now
 
 
 subprocess.run(["sh", "-c", "kscreen-doctor $(kscreen-doctor -j | python3 -c \"import json,sys; o=json.load(sys.stdin)['outputs']; "
@@ -60,7 +68,7 @@ time.sleep(2)
 
 ui.check("by default the bar is there, on both", bars(0) == [True, False] and bars(900) == [True, False], (bars(0), bars(900)))
 before = maximised()
-ui.check("a maximised window begins under it", before[0] >= 24, before)
+ui.check("a maximised window begins under it", before[0] == 28, before)
 ui.capture(f"barhide-{MODE}-1-default")
 
 choose("always")

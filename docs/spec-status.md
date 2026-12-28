@@ -113,7 +113,7 @@ Everything nested runs in a private KWin; "not tried live" means exactly that.
 | Cmd+drag reorders | done | menubar-order.test.mjs †, menubar-drag.py † | not tried live |
 | Items without room | done | hidden without a sign, chevron off by default: menubar-items.py † with 0 and 25 extras | 5.1 still asks for the chevron [K4] |
 | Over full-screen apps | done | fullscreen-bar.py † | opens after 100 ms at the edge, the spec says 300; Apple's time isn't measured |
-| Automatically hide the menu bar on the desktop | missing | MenuBarPane.qml: "always stays visible" | in the reference's Menu Bar pane, not in the spec's text. Medium |
+| Automatically hide the menu bar on the desktop | done | menubar-hide.py | "Always" beside the default "In Full Screen Only"; without shelf-glass the bar stays |
 | Ctrl+F2 and Ctrl+F3 | done | menu-keys.py †, a11y-audit.py † | |
 
 GTK 3, tried for this audit with a small test program: its menus appear in the menu bar, and with a normal title bar it gets Shelf's traffic
