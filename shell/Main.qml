@@ -259,12 +259,13 @@ QtObject {
     property Connections selectionDone: Connections {
         target: Screenshots
         function onSelectingChanged() { if (!Screenshots.selecting) shell.refocusTimer.restart() }
+        function onCancelled() { ShellState.tellScreenshotDone("") }
     }
     property OnDemand screenshotThumb: OnDemand { Thumbnail { screen: shell.mainScreen } }
     property Connections screenshotResults: Connections {
         target: Screenshots
-        function onCaptured(f) { shell.screenshotThumb.need().present(f) }
-        function onFailed(reason) { console.warn("screenshot failed:", reason) }
+        function onCaptured(f) { shell.screenshotThumb.need().present(f); ShellState.tellScreenshotDone(f) }
+        function onFailed(reason) { console.warn("screenshot failed:", reason); ShellState.tellScreenshotDone("") }
     }
     property Connections screenshotKeys: Connections {
         target: ShellState

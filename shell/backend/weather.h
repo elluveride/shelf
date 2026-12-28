@@ -1,4 +1,5 @@
 #pragma once
+#include <QDBusContext>
 #include <QDateTime>
 #include <QObject>
 #include <QPointer>
@@ -127,6 +128,8 @@ public:
     // the shell's own, if something shows the weather; nullptr otherwise
     static WeatherService *running();
 
+    QVariantMap report() const;   // everything a client needs, for WeatherLink
+
 private:
     void loadLocation();
     void saveLocation() const;
@@ -147,4 +150,19 @@ private:
     int m_users = 0;
     QNetworkAccessManager *m_net = nullptr;
     QPointer<QNetworkReply> m_reply, m_search;
+};
+
+// org.shelf.Weather on /Weather (the shell's bus name): Forecast() -> JSON for Jarvis, from the very service the widget shows, with its
+// location, source, units and cache. Nothing is fetched unless somebody asks and the last forecast is older than the widget would keep.
+class WeatherLink : public QObject, protected QDBusContext
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.shelf.Weather")
+public:
+    explicit WeatherLink(WeatherService *service = nullptr, QObject *parent = nullptr) : QObject(parent), m_service(service) {}
+public Q_SLOTS:
+    Q_SCRIPTABLE QString Forecast();
+
+private:
+    WeatherService *m_service;
 };

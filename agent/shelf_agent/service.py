@@ -8,6 +8,8 @@ Methods
     Confirm(s request_id, b approved) -> b                  answer a ToolRequest (the confirmation sheet)
     Cancel(s conversation_id) -> b
     Undo(s undo_id) -> b                                    undo a reversible action (Notice with an undo_id)
+    UseCard(s conversation_id, s card_id, s action) -> b    a click on a card: on | off, done:<id> | open:<id>, front:<window>,
+                                                            open:<path>; only what that card lists. Answers with Card
     AskWithFiles(s conversation_id, s text, as paths) -> s   Finder's Ask Jarvis: the files' contents go along as
                                                             data and mark the conversation as holding outside content
     AskSpoken(s conversation_id, s text) -> s               like Ask; the answer is also spoken (TTS) if available
@@ -35,6 +37,8 @@ Signals
     Delta(s conversation_id, s text)
     ToolRequest(s conversation_id, s request_id, s tool, s command, s detail_json)
     Notice(s conversation_id, s kind, s text, s undo_id)
+    Card(s conversation_id, s item_json)                    {type: "card", id, kind: weather|windows|reminders|files|setting, data};
+                                                            the same id again = it changed
     Done(s conversation_id, s info_json)
     Error(s conversation_id, s message)
     ConversationStarted(s conversation_id, s origin)        a conversation began outside this client (voice, Finder)
@@ -86,6 +90,9 @@ class AgentInterface(ServiceInterface):
     def notice(self, cid, kind, text, undo_id):
         self.Notice(cid, kind, text, undo_id)
 
+    def card(self, cid, item):
+        self.Card(cid, item)
+
     def done(self, cid, info):
         self.Done(cid, info)
 
@@ -117,6 +124,10 @@ class AgentInterface(ServiceInterface):
             return False
         asyncio.ensure_future(self.engine.undo(undo_id))
         return True
+
+    @method()
+    async def UseCard(self, conversation_id: "s", card_id: "s", action: "s") -> "b":  # noqa: F821
+        return await self.engine.use_card(conversation_id, card_id, action)
 
     @method()
     def AskWithFiles(self, conversation_id: "s", text: "s", paths: "as") -> "s":  # noqa: F821
@@ -234,6 +245,10 @@ class AgentInterface(ServiceInterface):
         return [conversation_id, kind, text, undo_id]
 
     @signal()
+    def Card(self, conversation_id, item) -> "ss":  # noqa: F821
+        return [conversation_id, item]
+
+    @signal()
     def Done(self, conversation_id, info) -> "ss":  # noqa: F821
         return [conversation_id, info]
 
@@ -266,6 +281,7 @@ async def serve(make_engine) -> int:
         return 1
     print(f"shelf-agent: serving {DBUS_NAME} at {DBUS_PATH}", flush=True)
     asyncio.ensure_future(iface._refresh_status())
+    iface.engine.reminders.start()
     if iface.engine.load_settings().screenAwareness:
         asyncio.ensure_future(iface.engine.screen.prepare())
     try:

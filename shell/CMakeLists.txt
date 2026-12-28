@@ -72,7 +72,7 @@ qt_add_qml_module(shelf-shell
         Main.qml OnDemand.qml PanelMotion.qml HoverIntent.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
         desktop/ClockWidget.qml desktop/SystemWidget.qml desktop/RemoveBadge.qml desktop/WidgetGallery.qml
-        desktop/BatteriesWidget.qml desktop/NotesWidget.qml desktop/PhotosWidget.qml desktop/WeatherGlyph.qml
+        desktop/BatteriesWidget.qml desktop/NotesWidget.qml desktop/PhotosWidget.qml
         desktop/WidgetEditor.qml desktop/AnalogClock.qml desktop/WorldClockWidget.qml desktop/NowPlayingWidget.qml desktop/AlbumArt.qml
         desktop/Widgets.js desktop/DesktopIcons.qml desktop/DesktopLayout.js
         menubar/MenuBar.qml menubar/MenuTitle.qml menubar/StatusButton.qml menubar/StatusItem.qml menubar/BatteryGlyph.qml

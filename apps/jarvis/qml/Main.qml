@@ -28,6 +28,17 @@ Window {
     Binding { target: Tokens; property: "reduceMotion"; value: ShellSettings.reduceMotion }
     Binding { target: Tokens; property: "reduceTransparency"; value: ShellSettings.reduceTransparency || ShellSettings.increaseContrast }
 
+    Connections {
+        target: Agent
+        // into the Dock, not hidden: a window shown again would stand somewhere else
+        function onTakingScreenshot(now) {
+            if (now) { win.showMinimized(); return }
+            if (win.visibility === Window.Minimized) win.showNormal()
+            win.requestActivate()
+            composer.focusField()
+        }
+    }
+
     Shortcut { sequences: [StandardKey.Close, "Ctrl+Q", "Meta+Q", "Meta+W"]; onActivated: win.close() }
     Shortcut { sequences: ["Meta+N", StandardKey.New]; onActivated: { Agent.newConversation(); composer.focusField() } }
     Shortcut { sequences: [StandardKey.Find, "Meta+F"]; onActivated: sidebar.focusSearch() }

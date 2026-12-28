@@ -1,0 +1,186 @@
+import QtQuick
+import ShelfKit
+import ShelfJarvis
+
+// A rich card under Jarvis' answer (agent/shelf_agent/tools.py, "card"): the weather, a switch for what was turned on or off, and lists of
+// files, windows and reminders whose rows can be clicked. A click goes to the daemon, which only does what the card lists and answers
+// with the card as it is now. Everything a card shows is text from outside: always plain text, never markup.
+Rectangle {
+    id: card
+    property var item: ({})
+    readonly property string kind: item.kind || ""
+    readonly property var info: item.data || ({})
+    function use(action) { Agent.useCard(item.id, action) }
+
+    objectName: "card-" + kind
+    width: Math.min(parent ? parent.width : Tokens.jarvisAppRichCardWidth, Tokens.jarvisAppRichCardWidth)
+    implicitHeight: body.item ? body.item.implicitHeight + 2 * (kind === "weather" || kind === "setting" ? Tokens.jarvisAppRichCardPadding : Tokens.jarvisAppRichCardPadding / 2) : 0
+    radius: Tokens.jarvisAppRichCardRadius
+    color: Tokens.jarvisAppComposer
+    gradient: kind === "weather" ? sky : null
+    border.width: kind === "weather" ? 0 : 1
+    border.color: Tokens.jarvisAppComposerStroke
+    WeatherSky { id: sky; sky: card.kind === "weather" && card.info.current ? card.info.current.sky : "clear" }
+
+    Loader {
+        id: body
+        x: Tokens.jarvisAppRichCardPadding
+        width: parent.width - 2 * x
+        anchors.verticalCenter: parent.verticalCenter
+        sourceComponent: card.kind === "weather" ? weather : card.kind === "setting" ? setting
+                         : card.kind === "files" || card.kind === "windows" || card.kind === "reminders" ? rows : null
+    }
+
+    Component {
+        id: weather
+        Column {
+            id: wx
+            readonly property var now: card.info.current || ({})
+            spacing: Tokens.jarvisAppRichCardGap
+            Accessible.role: Accessible.Grouping
+            Accessible.name: qsTr("Weather in %1: %2 degrees, %3").arg(card.info.city || "").arg(now.temp).arg(now.condition || "")
+            Item {
+                width: parent.width
+                height: left.height
+                Column {
+                    id: left
+                    width: parent.width * 0.6
+                    Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: card.info.city || ""; font: Tokens.widgetCityFont; color: Tokens.widgetDimInk }
+                    Text { objectName: "cardTemp"; text: wx.now.temp + "\u00b0"; font: Tokens.widgetTempFont; color: Tokens.widgetDimInk }
+                }
+                WeatherGlyph { id: glyph; anchors.right: parent.right; name: wx.now.symbol || ""; color: Tokens.widgetDimInk }
+                Column {
+                    anchors { right: parent.right; bottom: left.bottom }
+                    Text { anchors.right: parent.right; text: card.info.stale ? qsTr("Not up to date") : wx.now.condition || ""; textFormat: Text.PlainText; font: Tokens.widgetCaptionFont; color: Tokens.widgetDimInk }
+                    Text { anchors.right: parent.right; text: "H:" + wx.now.high + "\u00b0 L:" + wx.now.low + "\u00b0"; font: Tokens.widgetCaptionFont; color: Tokens.widgetDimInk }
+                }
+            }
+            Row {
+                id: hours
+                readonly property var list: card.info.hourly || []
+                visible: list.length > 0
+                Repeater {
+                    model: hours.list
+                    Column {
+                        required property var modelData
+                        width: wx.width / hours.list.length
+                        spacing: Tokens.widgetsWeatherHourGap
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.label; textFormat: Text.PlainText; font: Tokens.widgetHourFont; color: Tokens.widgetDimInk }
+                        WeatherGlyph { anchors.horizontalCenter: parent.horizontalCenter; name: modelData.symbol; pointSize: Tokens.widgetsWeatherHourGlyph; color: Tokens.widgetDimInk }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.temp + "\u00b0"; font: Tokens.widgetCaptionFont; color: Tokens.widgetDimInk }
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: setting
+        Item {
+            implicitHeight: Tokens.jarvisAppRichCardIcon
+            SFSymbol {
+                id: mark
+                anchors.verticalCenter: parent.verticalCenter
+                name: card.info.setting === "wifi" ? "wifi" : card.info.setting === "bluetooth" ? "bluetooth" : "circle.lefthalf.filled"
+                color: Tokens.labelPrimary
+                pointSize: Tokens.jarvisAppRichCardCheck
+            }
+            Text {
+                x: Tokens.jarvisAppRichCardIcon + Tokens.jarvisAppRichCardGap
+                anchors.verticalCenter: parent.verticalCenter
+                text: card.info.label || ""
+                textFormat: Text.PlainText
+                font: Tokens.bodyStyleFont
+                color: Tokens.labelPrimary
+            }
+            Switch {
+                objectName: "cardSwitch"
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                checked: !!card.info.on
+                Accessible.role: Accessible.CheckBox
+                Accessible.name: card.info.label || ""
+                Accessible.checked: checked
+                onToggled: (on) => card.use(on ? "on" : "off")
+            }
+        }
+    }
+
+    Component {
+        id: rows
+        Column {
+            id: list
+            readonly property var entries: card.info[card.kind] || []
+            Repeater {
+                model: list.entries
+                Item {
+                    id: row
+                    required property var modelData
+                    required property int index
+                    readonly property bool reminder: card.kind === "reminders"
+                    readonly property string head: card.kind === "files" ? String(modelData.path).split("/").pop() : reminder ? modelData.text : modelData.app
+                    readonly property string line: card.kind === "files" ? String(modelData.path).split("/").slice(0, -1).join("/") || "/"
+                                                   : reminder ? modelData.when : modelData.title || (modelData.minimized ? qsTr("Minimized") : "")
+                    objectName: "cardRow-" + index
+                    width: list.width
+                    height: Tokens.jarvisAppRichCardRow
+                    activeFocusOnTab: true
+                    Keys.onSpacePressed: act()
+                    Keys.onReturnPressed: act()
+                    Accessible.role: reminder ? Accessible.CheckBox : Accessible.Button
+                    Accessible.name: head
+                    Accessible.description: line
+                    Accessible.checked: reminder && !!modelData.done
+                    Accessible.onPressAction: act()
+                    function act() {
+                        card.use(card.kind === "files" ? "open:" + modelData.path : reminder ? (modelData.done ? "open:" : "done:") + modelData.id : "front:" + modelData.id)
+                    }
+                    Rectangle {
+                        anchors { fill: parent; leftMargin: -Tokens.jarvisAppRichCardPadding / 2; rightMargin: anchors.leftMargin }
+                        radius: Tokens.jarvisAppRowRadius
+                        color: tap.pressed || hover.hovered ? Tokens.jarvisAppChip : "transparent"
+                        FocusRing { target: row; targetRadius: parent.radius }
+                    }
+                    Item {
+                        id: face
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Tokens.jarvisAppRichCardIcon; height: width
+                        SFSymbol {
+                            visible: card.kind !== "windows"
+                            anchors.centerIn: parent
+                            name: !row.reminder ? (row.modelData.folder ? "folder" : "doc") : row.modelData.done ? "checkmark.circle.fill" : "circle"
+                            color: row.reminder && row.modelData.done ? Tokens.accent : Tokens.labelSecondary
+                            pointSize: Tokens.jarvisAppRichCardCheck
+                        }
+                        AppIcon { visible: card.kind === "windows"; anchors.fill: parent; size: parent.width; name: visible ? row.modelData.appId || "" : "" }
+                    }
+                    Column {
+                        anchors { left: face.right; leftMargin: Tokens.jarvisAppRichCardGap; right: parent.right; verticalCenter: parent.verticalCenter }
+                        Text {
+                            width: parent.width; elide: Text.ElideRight; maximumLineCount: 1
+                            text: row.head; textFormat: Text.PlainText
+                            font.family: Tokens.bodyStyleFont.family; font.pixelSize: Tokens.bodyStyleFont.pixelSize; font.strikeout: row.reminder && !!row.modelData.done
+                            color: row.reminder && row.modelData.done ? Tokens.labelSecondary : Tokens.labelPrimary
+                        }
+                        Text {
+                            width: parent.width; elide: card.kind === "files" ? Text.ElideMiddle : Text.ElideRight; maximumLineCount: 1
+                            visible: text !== ""
+                            text: row.line; textFormat: Text.PlainText
+                            font: Tokens.subheadlineStyleFont
+                            color: row.reminder && row.modelData.late && !row.modelData.done ? Tokens.jarvisDanger : Tokens.labelSecondary
+                        }
+                    }
+                    HoverHandler { id: hover }
+                    TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: row.act() }
+                }
+            }
+            Text {
+                visible: (card.info.more || 0) > 0
+                height: Tokens.jarvisAppChipHeight
+                verticalAlignment: Text.AlignVCenter
+                text: qsTr("%1 more").arg(card.info.more || 0)
+                font: Tokens.subheadlineStyleFont
+                color: Tokens.labelSecondary
+            }
+        }
+    }
+}

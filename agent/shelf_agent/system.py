@@ -5,7 +5,9 @@ Consequential operations (shell, write, move, trash) take a `grant`: a request i
 the user pressed Allow. ApprovalGuard.consume() refuses anything else, so even a bug in the engine's tool loop can't
 run a consequential action without a confirmation (IDEA.md 7.4: never auto-approve).
 """
+import ast
 import asyncio
+import json
 import os
 import re
 import shutil
@@ -235,6 +237,52 @@ class Executor:
     async def set_bluetooth(self, on: bool) -> Result:
         return await self.run(["bluetoothctl", "power", "on" if on else "off"], timeout=5)
 
+    # -- windows: KWin through shelf-glass (kwin/effects/glass/tilemenu.h)
+    GLASS_DBUS = ["gdbus", "call", "--session", "--dest", "org.kde.KWin", "--object-path", "/ShelfGlass", "--method"]
+    windows_seen: dict = {}   # id -> window, from the last listing: what a sheet says about an id
+
+    @staticmethod
+    def _dbus_string(r: Result) -> str | None:
+        """gdbus prints ('text',): a tuple with a quoted string."""
+        try:
+            v = ast.literal_eval(r.out.strip()) if r.ok else None
+        except (ValueError, SyntaxError):
+            return None
+        return v[0] if isinstance(v, tuple) and v and isinstance(v[0], str) else None
+
+    async def windows(self) -> list[dict] | None:
+        """Every window, front first: {id, app, title, active, minimized, fullScreen, display, space, here}. None: KWin didn't say."""
+        text = self._dbus_string(await self.run(self.GLASS_DBUS + ["org.shelf.Glass.ListWindows"]))
+        try:
+            found = json.loads(text) if text else None
+        except ValueError:
+            found = None
+        if not isinstance(found, list):
+            return None
+        names = {_norm(a.id): a.name for a in self.apps()}
+        for w in found:
+            w["appId"] = w.get("app", "")
+            w["app"] = names.get(_norm(w.get("app", "")), w.get("app", ""))
+        self.windows_seen = {w["id"]: w for w in found}
+        return found
+
+    async def arrange_window(self, wid: str, action: str) -> str | None:
+        """What put_windows_back needs, or None if KWin refused."""
+        return self._dbus_string(await self.run(self.GLASS_DBUS + ["org.shelf.Glass.ArrangeWindow", wid, action])) or None
+
+    async def put_windows_back(self, before: str) -> bool:
+        return "true" in (await self.run(self.GLASS_DBUS + ["org.shelf.Glass.PutWindowsBack", before])).out
+
+    async def weather(self) -> dict | None:
+        """The Weather widget's own forecast for the place chosen there (shell/backend/weather.h). None: the shell didn't answer."""
+        text = self._dbus_string(await self.run(["gdbus", "call", "--session", "--timeout", "20", "--dest", "org.shelf.Shell", "--object-path", "/Weather",
+                                                  "--method", "org.shelf.Weather.Forecast"], timeout=22))
+        try:
+            d = json.loads(text) if text else None
+        except ValueError:
+            return None
+        return d if isinstance(d, dict) else None
+
     async def screenshot(self) -> Result:
         return await self.run(self.SHELL_DBUS + ["org.shelf.Shell.Screenshot", "3"])
 
@@ -261,7 +309,8 @@ class Executor:
                 r = await self.run([tool, "-l", str(limit), query], timeout=5)
                 if r.ok:
                     lines = [l.strip() for l in r.out.splitlines() if l.strip().startswith("/")]
-                    return lines[:limit]
+                    if lines:   # nothing: also what an index says that is off, not finished or leaves the folder out
+                        return lines[:limit]
         return await asyncio.to_thread(bounded_walk, self.home, query, limit)
 
     async def clipboard(self) -> str | None:
@@ -335,6 +384,17 @@ class Executor:
         if not read_only:
             self.guard.consume(grant)
         return await server.call(remote, args)
+
+    async def reminder(self, op: str, change, grant: str | None):
+        """Reversible normally (complete, add), like memory_add; deleting always comes with a grant."""
+        if grant is not None:
+            self.guard.consume(grant)
+        return change()
+
+    async def close_window(self, wid: str, grant: str) -> Result:
+        self.guard.consume(grant)
+        r = await self.run(self.GLASS_DBUS + ["org.shelf.Glass.CloseWindow", wid])
+        return r if not r.ok or "true" in r.out else Result(1, "", "that window can't be closed or is gone")
 
     async def trash(self, path: str, grant: str) -> Result:
         self.guard.consume(grant)

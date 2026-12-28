@@ -11,11 +11,11 @@ Audit of every testable requirement in [IDEA2.0.md](IDEA2.0.md), in its order, o
 | **owner** | needs his hardware, account, decision or sudo |
 | **dropped** | given up by the spec itself, or put off by it until after 1.0 |
 
-162 rows done, 38 partial, 13 missing, 0 in progress, 24 owner, 6 dropped.
+164 rows done, 39 partial, 10 missing, 0 in progress, 24 owner, 6 dropped.
 
 † = run for this audit on 3ec5fcc: CTest (117 in the sandbox and finder-core), the tools tests (248), the token check, and the nested drivers so marked. Everything
 else in the evidence column was read (code, test, capture or older log), not run again. Numbers in brackets like [K3] point to "Contradictions".
-‡ = built and run in a second round the same day, on gg-typing.
+‡ = built and run in a second round the same day, on gg-typing; the rows with jarvis-cards-e2e.py on 28 December, on gg-controls.
 Everything nested runs in a private KWin; "not tried live" means exactly that.
 
 ## 0 and 10: milestone gates
@@ -289,13 +289,13 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | First word within 1.5 s and 300 ms | partial | own share 2.5 ms, fast path 2.7 ms | with the real model and voice |
 | Pill growing into the answer card, follow-ups | done | SPEC-center-panel-motion.md, center-motion.py | |
 | Glowing edge round the screen | missing | | not on any reference of 27 [K9] |
-| Rich cards (weather, calendar, files, switches) | missing | AnswerCard.qml shows text, notices and the sheet | medium to large |
-| "+" to attach a file or screenshot | missing | files only come from Finder or the thumbnail; the Siri still has "+" and a mic beside the field (Composer.qml has neither) | small to medium |
+| Rich cards (weather, calendar, files, switches) | partial | Jarvis app: weather, windows, reminders, files, a switch for Dark Mode, Wi-Fi and Bluetooth; rows and switches can be clicked: test_everyday_tools.py, jarvis-app-flow †, jarvis-cards-e2e.py ‡ | not in Spotlight's answer card (AnswerCard.qml: text, notices, the sheet); no calendar. Sizes are estimates, no still of 27 shows one in the Siri app |
+| "+" to attach a file or screenshot | done | Composer.qml: the file panel, or an area of the screen while the window waits in the Dock; jarvis-app-flow, shell-screenshots †, jarvis-cards-e2e.py ‡ | no mic beside the field |
 | Jarvis app: history, search, pinned | done | jarvis-app-flow † | the still has a one-line summary under each title and a picture |
 | Ask Jarvis on text and pictures; Write with Jarvis | done (mock) | jarvis-picture-e2e.py †, tst_writesource †, textedit-e2e.py ‡ | the context menu has it in TextEdit and Preview's form fields, not in the one-line fields of the QML apps |
-| Tools, read tier | partial | agent/shelf_agent/tools.py | no open windows, calendar or weather |
-| Tools, reversible tier | partial | open, volume, brightness, Dark Mode, Wi-Fi, Bluetooth, screenshot, timer | no window arranging, notes or reminders. Medium |
-| Tools, consequential tier | partial | shell, write, move, delete, MCP, each with a sheet: test_tasks.py † | nothing that needs root: "run as the user" only, no polkit |
+| Tools, read tier | partial | agent/shelf_agent/tools.py; open windows, the Weather widget's forecast, reminders: test_everyday_tools.py, shell-weather †, jarvis-cards-e2e.py ‡ | no calendar |
+| Tools, reversible tier | partial | open, volume, brightness, Dark Mode, Wi-Fi, Bluetooth, screenshot, timer, arranging a window (Undo puts all back), reminders with a notification at their time: test_everyday_tools.py †, jarvis-cards-e2e.py ‡ | no notes; reminders are listed only in Jarvis |
+| Tools, consequential tier | partial | shell, write, move, delete, close a window, delete a reminder, MCP, each with a sheet: test_tasks.py † | nothing that needs root: "run as the user" only, no polkit |
 | Screen awareness, off by default | done (mock) | test_screen.py † | |
 | MCP, tiers, injected text is data | done | test_features.py, test_core.py † | |
 | Computer use | dropped (1.1) | | |
@@ -444,10 +444,10 @@ Where the spec disagrees with itself or with Apple's pictures. Nothing was chang
 
 ## What is left without the owner, most noticeable first
 
-Counted on 27 December, with every branch merged up to noon.
+Counted on 28 December, with every branch merged up to noon.
 
 1. App Store and uninstalling for Arch packages (apps/appstore/src/packagekitbackend.cpp, shell/backend/appremover.cpp). Large; PackageKit is his decision.
-2. Jarvis: "+" in its app, rich cards, windows, weather, reminders as tools. Begun on gg-controls (WIP commit), not merged.
+2. Jarvis: rich cards in Spotlight's answer card, calendar and notes as tools. Medium.
 3. Column view with 10,000 files at 240 Hz on the graphics card. Done meanwhile: hiding the menu bar, sound timing (sound-timing.py), the shell's stall at a restart (restart-stall.py).
 4. Dark menu less blue (fidelity.py: 5.5 levels; needs a second dark still with a menu). Small.
 5. Loose ends: one-line fields without Write with Jarvis, pages dragged between two Preview windows, HDR and VRR in Displays. Small to medium.

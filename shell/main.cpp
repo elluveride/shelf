@@ -29,6 +29,7 @@
 #include <csignal>
 #include <cstdio>
 
+#include "weather.h"
 #include "backend/appmenu.h"
 #include "backend/appinfo.h"
 #include "backend/apps.h"
@@ -959,6 +960,7 @@ int main(int argc, char *argv[])
         state->setDark(false);
     if (p.isSet(open))
         QTimer::singleShot(300, state, [eng = &engine, what = p.value(open)] { openSurface(eng, what); });
+    QDBusConnection::sessionBus().registerObject(u"/Weather"_s, new WeatherLink(nullptr, &app), QDBusConnection::ExportScriptableSlots);
     // tools/dev/shell-perf.sh drives every surface and reads the heap through this; a session never sets the variable
     if (qEnvironmentVariableIntValue("SHELF_DEV_INPUT") == 1)
         QDBusConnection::sessionBus().registerObject(u"/Dev"_s, new DevControl(&engine, &app), QDBusConnection::ExportScriptableSlots);

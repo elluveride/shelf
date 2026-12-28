@@ -1308,4 +1308,11 @@ void ShellState::setGlassQuality(int q)
     Q_EMIT glassOffChanged();
 }
 
+void ShellState::tellScreenshotDone(const QString &path)
+{
+    QDBusMessage m = QDBusMessage::createSignal(QStringLiteral("/Shell"), QStringLiteral("org.shelf.Shell"), QStringLiteral("ScreenshotDone"));
+    m << path;
+    QDBusConnection::sessionBus().send(m);
+}
+
 #include "shellstate.moc"

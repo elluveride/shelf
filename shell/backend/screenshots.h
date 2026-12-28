@@ -51,8 +51,10 @@ Q_SIGNALS:
     void aboutToCapture();   // hide transient shell UI (thumbnail, popups) before KWin renders
     void captured(const QUrl &file);
     void failed(const QString &reason);
+    void cancelled();   // Esc or a mere click in the region selector: no picture will come
 
 private:
+    bool endSelection();   // true: it was open
     // `then` gets the picture (null = failed, already reported); without it the picture is saved
     void call(const QString &method, const QList<QVariant> &leadingArgs, const QVariantMap &options,
               std::function<void(const QImage &)> then = {});

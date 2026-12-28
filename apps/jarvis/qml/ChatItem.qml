@@ -4,7 +4,7 @@ import ShelfJarvis
 
 // One transcript item: the user's message (Messages-style bubble, attached files listed), Jarvis's answer
 // (Markdown), a confirmation sheet (the same ShelfKit ConfirmSheet as Spotlight, on its dark card; answered
-// sheets stay as a record), an action chip with Undo, a status line, or an error.
+// sheets stay as a record), a rich card, an action chip with Undo, a status line, or an error.
 Item {
     id: ci
     property var item: ({})
@@ -20,8 +20,10 @@ Item {
         width: parent.width
         sourceComponent: ci.type === "user" ? userC : ci.type === "assistant" ? assistantC
                          : ci.type === "request" ? requestC : ci.type === "notice" ? noticeC
-                         : ci.type === "error" ? errorC : null
+                         : ci.type === "card" ? cardC : ci.type === "error" ? errorC : null
     }
+
+    Component { id: cardC; Item { implicitHeight: shown.implicitHeight; Card { id: shown; height: implicitHeight; item: ci.item } } }
 
     Component {
         id: userC

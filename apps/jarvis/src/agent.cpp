@@ -13,6 +13,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QTimer>
 #include <QUrl>
 
 using namespace Qt::StringLiterals;
@@ -37,6 +38,8 @@ Agent::Agent(QObject *parent)
                 SLOT(onToolRequest(QString, QString, QString, QString, QString)));
     bus.connect(kService, kPath, kInterface, u"Notice"_s, this, SLOT(onNotice(QString, QString, QString, QString)));
     bus.connect(kService, kPath, kInterface, u"Done"_s, this, SLOT(onDone(QString, QString)));
+    bus.connect(kService, kPath, kInterface, u"Card"_s, this, SLOT(onCard(QString, QString)));
+    bus.connect(u"org.shelf.Shell"_s, u"/Shell"_s, u"org.shelf.Shell"_s, u"ScreenshotDone"_s, this, SLOT(onScreenshotDone(QString)));
     bus.connect(kService, kPath, kInterface, u"Error"_s, this, SLOT(onError(QString, QString)));
     bus.connect(kService, kPath, kInterface, u"ConversationStarted"_s, this, SLOT(onConversationStarted(QString, QString)));
     m_watcher = new QDBusServiceWatcher(kService, bus, QDBusServiceWatcher::WatchForOwnerChange, this);
@@ -53,6 +56,9 @@ Agent::Agent(QObject *parent)
             setBusy(false);
         }
     });
+    // the shell went away under its selector: the window must come back
+    auto *shell = new QDBusServiceWatcher(u"org.shelf.Shell"_s, bus, QDBusServiceWatcher::WatchForUnregistration, this);
+    connect(shell, &QDBusServiceWatcher::serviceUnregistered, this, [this] { onScreenshotDone({}); });
     if (auto *iface = bus.interface())
         m_daemonRunning = iface->isServiceRegistered(kService);
     refresh();   // D-Bus activation starts the daemon if it isn't running
@@ -284,6 +290,59 @@ void Agent::onDone(const QString &cid, const QString &)
     refresh();
     load(cid);   // the daemon's transcript is the record (titles, states)
     Q_EMIT finished(cid);
+}
+
+void Agent::onCard(const QString &cid, const QString &json)
+{
+    if (!mine(cid))
+        return;
+    const QVariantMap item = QJsonDocument::fromJson(json.toUtf8()).object().toVariantMap();
+    const QString id = item.value(u"id"_s).toString();
+    for (QVariant &v : m_transcript)
+        if (!id.isEmpty() && v.toMap().value(u"id"_s).toString() == id) {
+            v = item;
+            Q_EMIT transcriptChanged();
+            return;
+        }
+    append(item);
+}
+
+void Agent::useCard(const QString &cardId, const QString &action)
+{
+    call(u"UseCard"_s, {m_current, cardId, action});
+}
+
+void Agent::attachScreenshot()
+{
+    if (m_shooting)
+        return;
+    m_shooting = true;
+    Q_EMIT takingScreenshot(true);
+    QTimer::singleShot(700, this, [this] {   // the window is in the Dock by then (Genie: 500 ms)
+        auto msg = QDBusMessage::createMethodCall(u"org.shelf.Shell"_s, u"/Shell"_s, u"org.shelf.Shell"_s, u"Screenshot"_s);
+        msg << 4;
+        auto *w = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg, 5000), this);
+        connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
+            if (w->isError())   // no shell: nothing will come
+                onScreenshotDone({});
+            w->deleteLater();
+        });
+    });
+}
+
+void Agent::onScreenshotDone(const QString &file)
+{
+    if (!m_shooting)
+        return;
+    m_shooting = false;
+    if (!file.isEmpty())
+        attach({file});
+    Q_EMIT takingScreenshot(false);
+    // out of the Dock again: a Wayland window can't do that itself
+    auto msg = QDBusMessage::createMethodCall(u"org.shelf.Shell"_s, u"/Shell"_s, u"org.shelf.Shell"_s, u"ActivateApp"_s);
+    msg << u"org.shelf.jarvis"_s;
+    msg.setAutoStartService(false);
+    QDBusConnection::sessionBus().asyncCall(msg, 2000);
 }
 
 void Agent::openSettings()

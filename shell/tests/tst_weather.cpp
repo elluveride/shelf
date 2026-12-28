@@ -1,4 +1,5 @@
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSignalSpy>
@@ -24,6 +25,7 @@ private Q_SLOTS:
     void urls();
     void cacheAndStaleness();
     void locationPersistsAndClears();
+    void forecastForJarvis();
     void batteryRows();
     void photoScan();
 
@@ -243,6 +245,36 @@ void TestWeather::locationPersistsAndClears()
     // useDemoData needs the shell's resource; the test binary has none, so it must not invent a location
     w.useDemoData();
     QVERIFY(!w.hasLocation());
+}
+
+// org.shelf.Weather.Forecast: the widget's place, units and cache as JSON, and no fetch while that is fresh
+void TestWeather::forecastForJarvis()
+{
+    QTemporaryDir dir;
+    const QString cfg = dir.filePath(QStringLiteral("weather.json")), cache = dir.filePath(QStringLiteral("cache.json"));
+    const auto ask = [](WeatherService &w) { return QJsonDocument::fromJson(WeatherLink(&w).Forecast().toUtf8()).object(); };
+    {
+        WeatherService none(cfg, cache, nullptr);
+        QCOMPARE(ask(none).value(QStringLiteral("error")).toString(), QStringLiteral("no location"));
+        QVERIFY(!none.loading());
+    }
+    QFile c(cfg);
+    QVERIFY(c.open(QIODevice::WriteOnly));
+    c.write(R"({"name": "Phoenix", "region": "Arizona, United States", "timezone": "America/Phoenix", "latitude": 33.44838, "longitude": -112.07404})");
+    c.close();
+    WeatherService w(cfg, cache, nullptr);
+    w.setNow(fixtureNow());
+    QCOMPARE(w.report().value(QStringLiteral("error")).toString(), QStringLiteral("no forecast yet"));
+    w.storeForecast(fixture("open-meteo-forecast-phoenix.json"), fixtureNow().addSecs(-5 * 60));
+    const QJsonObject o = ask(w);
+    QVERIFY(!w.loading());   // fresh: nothing went out
+    QVERIFY(!o.contains(QStringLiteral("error")));
+    QCOMPARE(o.value(QStringLiteral("city")).toString(), QStringLiteral("Phoenix"));
+    QCOMPARE(o.value(QStringLiteral("fahrenheit")).toBool(), w.fahrenheit());
+    QCOMPARE(o.value(QStringLiteral("stale")).toBool(), false);
+    QCOMPARE(o.value(QStringLiteral("current")).toObject().value(QStringLiteral("temp")).toInt(), w.current().value(QStringLiteral("temp")).toInt());
+    QCOMPARE(o.value(QStringLiteral("hourly")).toArray().size(), w.hourly().size());
+    QCOMPARE(o.value(QStringLiteral("daily")).toArray().size(), w.daily().size());
 }
 
 void TestWeather::batteryRows()

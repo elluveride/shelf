@@ -44,6 +44,11 @@ def demo_turn(body: dict) -> dict:
     if results:
         if any(r.get("is_error") for r in results):
             return {"text": "Okay, I've left everything as it is."}
+        told = " ".join(str(r.get("content")) for r in results)
+        for sign, reply in (("<windows>", "Here's what is open."), ('"hours"', "Here's the forecast."), ("added reminder", "I'll remind you."),
+                            ('"results"', "These match."), ("dark mode", "Done.")):
+            if sign in told:
+                return {"text": reply}
         if any("saved memory" in str(r.get("content")) for r in results):
             return {"text": "Noted."}
         return {"text": "Done. Those old screenshots are gone, and your Desktop is tidy again."}
@@ -52,6 +57,10 @@ def demo_turn(body: dict) -> dict:
         return {"text": "I can clear out screenshots older than 30 days from your Desktop. This is the command I'd run:",
                 "tool_uses": [{"name": "run_shell_command",
                                "input": {"command": "find ~/Desktop -maxdepth 1 -name 'Screenshot*.png' -mtime +30 -print -delete"}}]}
+    for word, name, inp in (("windows", "list_windows", {}), ("weather", "get_weather", {}), ("remind", "add_reminder", {"text": "Call the dentist"}),
+                            ("find", "search_files", {"query": "lab"}), ("night look", "change_setting", {"setting": "dark_mode", "value": "on"})):
+        if word in text:
+            return {"tool_uses": [{"name": name, "input": inp}]}
     if re.search(r"\bremember\b", text):   # reversible -> a notice with Undo
         return {"text": "I'll keep that in mind.", "tool_uses": [{"name": "remember", "input": {"text": "Tea, not coffee"}}]}
     if "overloaded" in str(blocks[-1].get("text", "") if blocks else "").lower():   # (a failed question stays in the history)

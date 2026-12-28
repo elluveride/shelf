@@ -935,6 +935,11 @@ bool GlassDBus::TileWindow(const QString &uuid, const QString &action)
     return m_tileMenu->apply(uuid, action);
 }
 
+QString GlassDBus::ListWindows() { return TileMenu::list(); }
+QString GlassDBus::ArrangeWindow(const QString &uuid, const QString &action) { return m_tileMenu->arrange(uuid, action); }
+bool GlassDBus::PutWindowsBack(const QString &before) { return TileMenu::putBack(before); }
+bool GlassDBus::CloseWindow(const QString &uuid) { return TileMenu::close(uuid); }
+
 void GlassDBus::SetSurfaceMotion(const QString &scope, double opacity, double scale, double originX, double originY)
 {
     if (calledFromDBus() && !m_motionClients->watchedServices().contains(message().service()))

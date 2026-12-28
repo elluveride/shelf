@@ -21,6 +21,23 @@ private Q_SLOTS:
         QCOMPARE(Screenshots::fileNameFor(QDateTime(QDate(2027, 1, 2), QTime(0, 5, 9))),
                  QStringLiteral("Screenshot 2027-01-02 at 12.05.09 AM.png"));
     }
+    void givenUp()   // Jarvis' "+" waits for a picture or for this
+    {
+        Screenshots s(nullptr);
+        QSignalSpy cancelled(&s, &Screenshots::cancelled);
+        s.cancelSelection();
+        QCOMPARE(cancelled.count(), 0);   // there was none
+        s.beginSelection();
+        s.cancelSelection();
+        QCOMPARE(cancelled.count(), 1);
+        s.beginSelection();
+        s.captureArea(10, 10, 0, 0);
+        QCOMPARE(cancelled.count(), 2);
+        s.beginSelection();
+        s.captureArea(10, 10, 50, 40);   // `s` is gone before KWin would be asked
+        QVERIFY(!s.selecting());
+        QCOMPARE(cancelled.count(), 2);
+    }
     void unique()
     {
         QTemporaryDir d;
