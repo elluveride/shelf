@@ -306,6 +306,7 @@ if(BUILD_TESTING)
     target_include_directories(tst_filesaver PRIVATE backend)
     set_target_properties(tst_filesaver PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_filesaver PRIVATE Qt6::Test)
+    set_target_properties(tst_filesaver PROPERTIES ENABLE_EXPORTS ON)   # its slow fdatasync
     add_test(NAME shell-filesaver COMMAND tst_filesaver)
     add_executable(tst_settings tests/tst_settings.cpp backend/settings.cpp)
     target_include_directories(tst_settings PRIVATE backend)

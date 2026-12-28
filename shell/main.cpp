@@ -460,20 +460,24 @@ bool claimShell(bool replace)
 
 // The end of a shell, before anything is torn down: that can take seconds on a busy computer (closing each of its file watchers
 // waits for a kernel thread that serves everybody), and the next shell must get the screen and every name at once, not one by one.
-void letGo()
+// false: the disk doesn't answer, so not everything is saved. Then this shell keeps its name: the next one has to wait or kill it
+// before it takes over, so nothing old is ever written over what the next one saved.
+bool letGo()
 {
     for (QWindow *w : QGuiApplication::topLevelWindows())
         w->hide();
     if (auto *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance()); app && QGuiApplication::platformName().startsWith(u"wayland"_s))
         app->sendPostedEvents();
-    FileSaver::flush(4000);
+    if (!FileSaver::stop(4000))
+        return false;
     auto bus = QDBusConnection::sessionBus();
     if (!bus.isConnected())
-        return;
+        return true;
     for (const QString &name : {u"org.freedesktop.Notifications"_s, u"com.canonical.AppMenu.Registrar"_s, u"org.kde.LogoutPrompt"_s,
                                 u"com.canonical.Unity"_s, u"org.kde.StatusNotifierHost-%1"_s.arg(QCoreApplication::applicationPid()),
                                 u"org.shelf.Shell"_s})   // the shell's own last: it is what the next one waits for
         bus.unregisterService(name);
+    return true;
 }
 
 // Shelf's logins have no splash (plasma-ksplash.service.d/shelf.conf). Should there be one all the same, it lies over everything for
@@ -685,7 +689,7 @@ int main(int argc, char *argv[])
     login.mark("KWin answered");
     if (session) {
         guard.connected();
-        KWinWatch::install([] { StartGuard().shown(); });   // KWin's crash, not the driver's
+        KWinWatch::install([] { StartGuard().shown(); FileSaver::flush(1000); });   // KWin's crash, not the driver's
     }
     const auto leave = [&guard, session](int code) {   // a way out that isn't a crash
         if (session)
@@ -979,7 +983,11 @@ int main(int argc, char *argv[])
         qInfo("startup: event loop %lld ms", startup.elapsed());
     const int code = app.exec();
     if (!p.isSet(windowed) && !p.isSet(grab))
-        letGo();
+        if (!letGo()) {
+            if (session)
+                guard.shown();
+            _exit(code);   // the thread is in the middle of writing: nothing may be torn down under it
+        }
     return leave(code);
 }
 

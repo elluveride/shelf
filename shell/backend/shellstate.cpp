@@ -1,4 +1,4 @@
-#include "filesaver.h"
+#include "inifile.h"
 #include "soundplayer.h"
 #include "inputsources.h"
 #include "shellstate.h"
@@ -986,15 +986,13 @@ void ShellState::publishWallpaper(const QUrl &url)
 void ShellState::publishSaver(const QUrl &light, const QUrl &dark, const QString &mainDisplay)
 {
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/shelf");
-    FileSaver::run([dir, light, dark, mainDisplay] {
     QDir().mkpath(dir);
-    QSettings s(dir + QStringLiteral("/saver.ini"), QSettings::IniFormat);
+    IniFile s(dir + QStringLiteral("/saver.ini"));
     const std::pair<const char *, QString> values[] = {
         {"Saver/light", light.toLocalFile()}, {"Saver/dark", dark.toLocalFile()}, {"Saver/main", mainDisplay}};
     for (const auto &[key, value] : values)
         if (s.value(QLatin1String(key)).toString() != value)
             s.setValue(QLatin1String(key), value);
-    });
 }
 
 // Start Screen Saver by hand (hot corner, Spotlight): it is the lock screen that starts, now, with the saver on it. The
@@ -1097,11 +1095,10 @@ void ShellState::writeReopenWindows(bool on)
 {
     if (on == readReopenWindows())
         return;   // never rewrite ksmserverrc for nothing
-    FileSaver::run([on] {
+    // at once, not through FileSaver: the logout that reads it is asked for next
     KConfig cfg(QStringLiteral("ksmserverrc"), KConfig::NoGlobals);
     cfg.group(QStringLiteral("General")).writeEntry("loginMode", on ? QStringLiteral("restorePreviousLogout") : QStringLiteral("emptySession"));
     cfg.sync();
-    });
 }
 
 static QString trashDir() { return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/Trash"); }
