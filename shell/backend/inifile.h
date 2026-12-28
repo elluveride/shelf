@@ -2,6 +2,7 @@
 #include "filesaver.h"
 
 #include <QSettings>
+#include <QThread>
 #include <QVariantMap>
 
 #include <memory>
@@ -78,6 +79,7 @@ public:
                 for (const Change &c : std::as_const(all))
                     before.insert(c.first, disk.value(c.first));
             }
+            dropEmptyLock(own);
             QSettings s(file, QSettings::IniFormat);
             for (const Change &c : std::as_const(all))
                 c.second ? s.setValue(c.first, *c.second) : s.remove(c.first);
@@ -109,6 +111,16 @@ private:
         QList<Change> changes;
         QVariantMap failed;   // the keys of a try that failed -> what the file held then
     };
+    // A process killed between making <file>.lock and writing its number into it leaves an empty one, and Qt then waits 30 s. The two
+    // are microseconds apart in one that lives.
+    static void dropEmptyLock(const QString &file)
+    {
+        const QString lock = file + QStringLiteral(".lock");
+        for (int i = 0; i < 20; ++i, QThread::msleep(50))
+            if (const QFileInfo info(lock); !info.exists() || info.size() > 0)
+                return;
+        QFile::remove(lock);
+    }
     static QString otherPath(const QString &file)
     {
         const QFileInfo info(file);

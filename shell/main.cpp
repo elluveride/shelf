@@ -442,11 +442,13 @@ bool claimShell(bool replace)
     const auto reply = bus.call(QDBusMessage::createMethodCall(name, u"/Shell"_s, name, u"Quit"_s), QDBus::Block, 2000);
     if (reply.type() == QDBusMessage::ErrorMessage && pid > 1 && pid != uint(QCoreApplication::applicationPid()))
         ::kill(pid_t(pid), SIGTERM);   // a shell from before Quit existed
-    for (int i = 0; i < 80; ++i) {   // up to 8 s (the service's TimeoutStopSec is 5 s)
+    // One that answered is alive and may still be saving on a slow disk (FileSaver::EndMs); one that didn't has 5.6 s
+    const int kill = reply.type() == QDBusMessage::ErrorMessage ? 55 : 115;
+    for (int i = 0; i < kill + 25; ++i) {
         QThread::msleep(100);
         if (tryClaim())
             return true;
-        if (i == 55 && pid > 1 && pid != uint(QCoreApplication::applicationPid()) && iface->servicePid(name).value() == pid)
+        if (i == kill && pid > 1 && pid != uint(QCoreApplication::applicationPid()) && iface->servicePid(name).value() == pid)
             ::kill(pid_t(pid), SIGKILL);   // it hangs: better none of it than a login without a menu bar and Dock
     }
     // Killed 2.4 s ago and still there: it draws nothing any more and answers nobody
@@ -468,7 +470,7 @@ bool letGo()
         w->hide();
     if (auto *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance()); app && QGuiApplication::platformName().startsWith(u"wayland"_s))
         app->sendPostedEvents();
-    if (!FileSaver::stop(4000))
+    if (!FileSaver::stop(FileSaver::EndMs))
         return false;
     auto bus = QDBusConnection::sessionBus();
     if (!bus.isConnected())

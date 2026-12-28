@@ -64,6 +64,16 @@ static int child(const QStringList &a)
         FileSaver::write(dir + u"/e.json"_s, "[1]");
         ::exit(0);
     }
+    if (what == u"term") {   // as systemd ends it, with the main thread busy
+        s_diskMs = 150;
+        IniFile ini(dir + u"/t.ini"_s);
+        ini.setValue(u"Dock/size"_s, 78);
+        ini.sync();
+        FileSaver::write(dir + u"/t.json"_s, "[2]");
+        ::raise(SIGTERM);
+        for (;;)
+            pause();
+    }
     if (what == u"saver" || what == u"plain") {   // the shell and System Settings, both busy with one file
         std::optional<IniFile> ini;
         for (int n = 0; n < 200; ++n) {
@@ -280,11 +290,27 @@ private Q_SLOTS:
         }
     }
 
+    void anEmptyLockLeftBehind()
+    {
+        const QString conf = m_dir.filePath(u"l.ini"_s);
+        QFile lock(conf + u".lock"_s);
+        QVERIFY(lock.open(QIODevice::WriteOnly));
+        lock.close();
+        IniFile ini(conf);
+        ini.setValue(u"Dock/size"_s, 41);
+        ini.sync();
+        QVERIFY(FileSaver::flush(8000));
+        QVERIFY(onDisk(conf).contains("size=41"));
+    }
+
     void savedWhenTheProcessExits()
     {
         QCOMPARE(QProcess::execute(QCoreApplication::applicationFilePath(), {u"exit"_s, m_dir.path()}), 0);
         QVERIFY(onDisk(m_dir.filePath(u"e.ini"_s)).contains("size=77"));
         QCOMPARE(onDisk(m_dir.filePath(u"e.json"_s)), "[1]");
+        QCOMPARE(QProcess::execute(QCoreApplication::applicationFilePath(), {u"term"_s, m_dir.path()}), 0);
+        QVERIFY(onDisk(m_dir.filePath(u"t.ini"_s)).contains("size=78"));
+        QCOMPARE(onDisk(m_dir.filePath(u"t.json"_s)), "[2]");
     }
 
     void twoProcessesAtTheSameTime()

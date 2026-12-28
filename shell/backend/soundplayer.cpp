@@ -218,7 +218,11 @@ struct SoundPlayer::Private {
     }
     void quiet()   // what has nothing left to play stops asking for data: the sound card may sleep
     {
-        const QMutexLocker lock(&mutex);
+        if (!mutex.tryLock()) {   // busy connecting: the caller must not wait for it
+            rest.start(500);
+            return;
+        }
+        const std::unique_lock<QMutex> lock(mutex, std::adopt_lock);
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         qint64 next = 0;
         if (loop)

@@ -11,10 +11,14 @@
 #include <QString>
 #include <QWaitCondition>
 
+#include <csignal>
 #include <cstdlib>
 #include <functional>
 #include <list>
 #include <thread>
+
+#include <fcntl.h>
+#include <unistd.h>
 
 // Saving a file safely ends in fdatasync, and on a disk that is busy with something else (a build, a big copy) that takes seconds.
 // On the shell's main thread the menu bar, the Dock and the red buttons then stand still for as long, and not even SIGKILL ends
@@ -26,6 +30,7 @@
 namespace FileSaver
 {
 using Job = std::function<bool()>;
+inline constexpr int EndMs = 10000;   // how long the end of the process waits for the disk (shelf-shell.service allows 15 s)
 struct State {
     QMutex mutex;
     QWaitCondition work, idle;
@@ -54,6 +59,33 @@ inline bool flush(int ms)
     return true;
 }
 
+// systemd ends the shell with SIGTERM (a logout, an update): what waits is saved first. A thread of its own, since the main one
+// may be busy; the handler does nothing but wake it. Programs the shell starts don't inherit it.
+inline void saveOnTerm()
+{
+    static int ends[2] = {-1, -1};
+    static pid_t self;
+    if (self || pipe2(ends, O_CLOEXEC) != 0)
+        return;
+    self = getpid();
+    std::thread([] {
+        char c;
+        while (::read(ends[0], &c, 1) != 1) {}
+        flush(EndMs);
+        _exit(0);
+    }).detach();
+    struct sigaction a {};
+    a.sa_handler = [](int) {
+        if (getpid() != self)   // a child that is still on its way to its own program
+            _exit(1);
+        const int e = errno;
+        if (::write(ends[1], "", 1) < 0) {}
+        errno = e;
+    };
+    a.sa_flags = SA_RESTART;
+    sigaction(SIGTERM, &a, nullptr);
+}
+
 inline void start()
 {
     State &s = state();
@@ -63,7 +95,7 @@ inline void start()
     // Qt ends the process with exit() when the compositor is gone (a logout): what waits is still saved. QSettings' own globals
     // have to be older than this handler, or they would be gone before it runs.
     QSettings(QStringLiteral("/nonexistent/shelf"), QSettings::IniFormat).allKeys();
-    static const int once = std::atexit([] { flush(2000); });
+    static const int once = std::atexit([] { flush(EndMs); });
     Q_UNUSED(once)
     std::thread([&s] {
         QMutexLocker lock(&s.mutex);
@@ -86,6 +118,7 @@ inline void start()
                 s.failed.push_back(std::move(job));
         }
     }).detach();
+    saveOnTerm();
 }
 
 // Saves what waits; from then on everything is written at once again. false: the disk doesn't answer, and the thread still has it.
