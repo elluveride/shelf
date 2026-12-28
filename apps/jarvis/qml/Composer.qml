@@ -147,7 +147,7 @@ Item {
                     wrapMode: TextEdit.Wrap
                     font: Tokens.bodyStyleFont
                     color: Tokens.labelPrimary
-                    selectionColor: Tokens.accent
+                    selectionColor: Tokens.textHighlight; selectedTextColor: color
                     selectByMouse: true
                     Keys.onPressed: (e) => {
                         if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && !(e.modifiers & Qt.ShiftModifier)) {

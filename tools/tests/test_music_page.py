@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[2]
 MUSIC = ROOT / "session/music"
 PAGE = (MUSIC / "companion/page.js").read_text(encoding="utf-8")
 CSS = (MUSIC / "userContent.css").read_text(encoding="utf-8")
-COMMANDS = {"shuffle", "repeat", "like", "lyrics", "up-next", "search", "current-song", "volume-up", "volume-down", "full-player"}
+COMMANDS = {"shuffle", "repeat", "like", "lyrics", "up-next", "search", "current-song", "volume-up", "volume-down", "full-player",
+            "rest", "wake"}       # these two come from api.js, never from the shell
 PLACES = {"home", "new", "radio", "recently-added", "artists", "albums", "songs", "playlists"}
 
 

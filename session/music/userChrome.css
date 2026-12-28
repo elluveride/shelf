@@ -55,6 +55,8 @@
   translate: none !important;
   overflow: visible !important;
 }
+/* Without a size it tries to scroll its tab into sight at every frame, for ever: half of a processor's core */
+.workspace-arrowscrollbox { min-width: 200px !important; min-height: 400px !important; }
 /* notices of the browser about itself; questions a site asks (panels) still show */
 .global-notificationbox, #zen-notifications-deck, #tab-notification-deck, #UITourTooltip, #zen-sidebar-notifications-container,
 #customization-container, #sidebar-panel-header, #zen-essentials-promo {
@@ -86,6 +88,7 @@
   margin: 0 !important;
   opacity: 1 !important;
   z-index: 100 !important;
+  --zen-toolbox-padding: 0px !important;       /* Zen sets 5px again on #browser: the lights stood that much too far left */
 }
 .titlebar-buttonbox-container * { visibility: visible !important; pointer-events: auto !important; }
 .titlebar-buttonbox { height: 100% !important; }

@@ -50,6 +50,7 @@ Item {
     UnlockFlow {
         id: unlock
         authenticator: root.greeterAuthenticator
+        onUnanswered: ui.failed(false)
     }
 
     function startAuthentication() { unlock.start() }
@@ -69,7 +70,8 @@ Item {
         wallpaper: StandardPaths.writableLocation(StandardPaths.GenericCacheLocation) + "/shelf/lock-wallpaper"
         users: [{ name: root.userName, realName: root.userName, icon: root.userImage }]
         revealed: true
-        busy: root.hasAuth && authenticator.busy
+        queueTries: true
+        onActivity: root.startAuthentication()
         onSubmitted: (pw) => unlock.submit(pw)
     }
 
@@ -136,12 +138,14 @@ Item {
             saverLoader.source = root.saverSource
     }
     // the saver goes even when its own fade never ends
+    // the key that ends it isn't typed (nor are its repeats), the next one is: the password field has the keyboard at once
     function endSaver(here) {
         if (!saverLoader.enabled)
             return
         saverGone.start()
+        ui.ignoreHeldKey = here && saverLoader.item !== null && saverLoader.item.endedByKey === true
         saverLoader.enabled = false
-        root.forceActiveFocus()
+        ui.focusField()
         if (here)
             root.reveal()
     }
@@ -156,28 +160,27 @@ Item {
 
     Timer { interval: 0; running: root.viewVisible; onTriggered: if (root.feedAllowed()) feedLoader.setSource(root.feedSource, { directory: root.feedDirectory }) }
 
-    // any input focuses the pill; the screen itself keeps the account cluster visible
+    // The password field has the keyboard from the start (LoginScreen.qml), so the first key is the first character. Other
+    // keys and clicks elsewhere bring it back there.
     MouseArea { anchors.fill: parent; z: -1; onPressed: root.reveal() }
     Keys.onPressed: (e) => { root.reveal(); e.accepted = false }
-    focus: true
     // PAM starts on the first input, not when the greeter appears: at that point kscreenlocker's worker isn't ready,
     // startAuthenticating() is dropped ("Worker not ready yet") and the authenticator stays stuck in Authenticating,
     // so no later attempt could unlock (seen on a fresh VM install). Plasma's lock screen also waits for input.
-    onViewVisibleChanged: if (viewVisible) forceActiveFocus()
+    onViewVisibleChanged: if (viewVisible) ui.focusField()
 
     Connections {
         target: root.hasAuth ? authenticator : null
         function onFailed(kind) {
             if (kind !== 0) return   // noninteractive authenticators (fingerprint etc.)
             ui.message = ""
-            ui.failed()
-            unlock.failed()
+            ui.failed(unlock.failed())
         }
         function onSucceeded() { Qt.quit() }
         function onPromptForSecretChanged() {
             if (authenticator.promptForSecret === "") return
-            ui.focusField()
             unlock.secretRequested()
+            if (unlock.idle) ui.asked()
         }
         function onErrorMessageChanged() { ui.message = authenticator.errorMessage }
         function onInfoMessageChanged() { ui.message = authenticator.infoMessage }

@@ -28,7 +28,7 @@ Rectangle {
             wrapMode: TextEdit.NoWrap
             text: quickLook.text + (quickLook.truncated ? "\n\u2026" : "")
             color: Tokens.quicklookCodeText
-            selectionColor: Tokens.accent
+            selectionColor: Tokens.textHighlight; selectedTextColor: color
             font.family: Tokens.fontFamilyMono
             font.pixelSize: Tokens.quicklookCodeFontSize
             tabStopDistance: 4 * fm.advanceWidth

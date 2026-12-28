@@ -51,7 +51,7 @@ Sheet {
             anchors.verticalCenter: parent.verticalCenter
             font: Tokens.title3StyleFont
             color: Tokens.labelPrimary
-            selectionColor: Tokens.accent
+            selectionColor: Tokens.textHighlight; selectedTextColor: color
             clip: true
             onTextChanged: gt.update()
             Keys.onEscapePressed: gt.close()

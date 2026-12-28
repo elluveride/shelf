@@ -141,6 +141,131 @@ private Q_SLOTS:
         QCOMPARE(d.save(), Saved::Ok);
         QCOMPARE(get(p), fourPages());                           // byte for byte
     }
+    void insertPages()
+    {
+        const QString p = file(fourPages()), other = file(formPdf(), u"form.pdf"_s);
+        const QByteArray otherBytes = get(other);
+        Document d;
+        QVERIFY(d.open(p));
+        const auto in = d.insertFile(other, 1);
+        QVERIFY2(in.count == 2, qPrintable(in.reason));
+        QCOMPARE(d.currentPage(), 1);
+        QStringList now = texts(d);
+        QVERIFY(now.at(1).startsWith(u"Name"_s));
+        now.removeAt(1);
+        QCOMPARE(now, QStringList({u"Page 1"_s, QString(), u"Page 2"_s, u"Page 3"_s, u"Page 4"_s}));
+        QVERIFY(d.edited());
+        QCOMPARE(get(p), fourPages());                           // nothing written yet
+        // the inserted form can be filled in, and undo goes back through all of it
+        QCOMPARE(d.fields(1).size(), 3);
+        QVERIFY(d.setField(1, 0, u"Tanner"_s));
+        QCOMPARE(d.insertFile(other, 6).count, 2);               // what was typed survives the next insertion
+        QCOMPARE(d.fields(1).at(0).value, u"Tanner"_s);
+        QCOMPARE(d.fields(6).at(0).value, QString());
+        d.undo();
+        QVERIFY2(d.save() == Saved::Ok, qPrintable(d.reason()));
+        Document again;
+        QVERIFY(again.open(p));
+        QCOMPARE(again.pageCount(), 6);
+        QCOMPARE(again.fields(1).at(0).value, u"Tanner"_s);
+        QCOMPARE(again.pageText(3).trimmed(), u"Page 2"_s);
+        QVERIFY(get(p).contains("/Outlines"));
+        while (d.canUndo()) d.undo();
+        QCOMPARE(texts(d), QStringList({u"Page 1"_s, u"Page 2"_s, u"Page 3"_s, u"Page 4"_s}));
+        QCOMPARE(d.save(), Saved::Ok);
+        QCOMPARE(get(p), fourPages());                           // byte for byte
+        while (d.canRedo()) d.redo();
+        QCOMPARE(d.pageCount(), 8);
+        // two files as one step
+        while (d.canUndo()) d.undo();
+        QCOMPARE(d.insertFile(other, 0).count, 2);
+        QCOMPARE(d.insertFile(p, 2, {}, true).count, 4);         // the document's own file, too
+        QCOMPARE(d.pageCount(), 10);
+        d.undo();
+        QCOMPARE(d.pageCount(), 4);
+        QVERIFY(!d.canUndo());
+        QCOMPARE(get(other), otherBytes);
+    }
+    void insertPicture()
+    {
+        QImage im(1200, 600, QImage::Format_ARGB32);
+        im.fill(Qt::blue);
+        im.setDotsPerMeterX(2835);
+        im.setDotsPerMeterY(2835);
+        const QString pic = m_dir.path() + u"/photo.png"_s;
+        QVERIFY(im.save(pic));
+        const QString p = file(fourPages());
+        Document d;
+        QVERIFY(d.open(p));
+        const auto in = d.insertFile(pic, 4);
+        QVERIFY2(in.count == 1, qPrintable(in.reason));
+        QCOMPARE(d.pageSize(4), QSize(600, 300));                // as wide as the page before it, 300 points
+        QVERIFY(d.renderedPage(4).pixelColor(300, 150).blue() > 240);
+        QVERIFY2(d.save() == Saved::Ok, qPrintable(d.reason()));
+        Document again;
+        QVERIFY(again.open(p));
+        QCOMPARE(again.pageCount(), 5);
+        Document picture;
+        QVERIFY(picture.open(pic));
+        QVERIFY(!picture.insertFile(p, 0).reason.isEmpty());     // a picture has no pages
+    }
+    void insertRefused()
+    {
+        const QString p = file(fourPages());
+        Document d;
+        QVERIFY(d.open(p));
+        const auto unchanged = [&] { return d.pageCount() == 4 && !d.edited() && !d.canUndo() && get(p) == fourPages(); };
+        for (const QByteArray &bad : {QByteArray(), QByteArray("%PDF-1.7 nonsense"), QByteArray("hello"), fourPages().first(200)}) {
+            const auto in = d.insertFile(file(bad), 1);
+            QVERIFY(in.count == 0 && !in.needsPassword);
+            QVERIFY2(in.reason.contains(u"damaged"_s), qPrintable(in.reason));
+            QVERIFY(unchanged());
+        }
+        QVERIFY(d.insertFile(m_dir.path() + u"/none.pdf"_s, 1).reason.contains(u"damaged"_s));
+        // encrypted: asks, says when the password is wrong, and the document stays without one
+        const QString secret = encrypted(formPdf());
+        auto in = d.insertFile(secret, 1);
+        QVERIFY(in.needsPassword && in.reason.contains(u"protected"_s) && unchanged());
+        in = d.insertFile(secret, 1, u"nope"_s);
+        QVERIFY(in.needsPassword && in.reason.contains(u"incorrect"_s) && unchanged());
+        in = d.insertFile(secret, 1, u"Zugspitze"_s);
+        QVERIFY2(in.count == 2, qPrintable(in.reason));
+        QVERIFY2(d.save() == Saved::Ok, qPrintable(d.reason()));
+        Document again;
+        QVERIFY(again.open(p));                                  // no password
+        QCOMPARE(again.pageCount(), 6);
+        // the other way round the document stays encrypted
+        Document e;
+        QVERIFY(e.open(secret, nullptr, u"Zugspitze"_s));
+        QCOMPARE(e.insertFile(file(fourPages()), 0).count, 4);
+        QVERIFY2(e.save() == Saved::Ok, qPrintable(e.reason()));
+        QVERIFY(!again.open(secret));
+        QVERIFY(again.needsPassword());
+        // its author allows no copies
+        const QString closed = encrypted(formPdf(), {u"--extract=n"_s, u"--modify=none"_s});
+        QVERIFY(d.insertFile(closed, 0, u"Zugspitze"_s).reason.contains(u"author"_s));
+    }
+    void insertFails()
+    {
+        const QString p = file(fourPages()), other = file(formPdf());
+        Document d;
+        QVERIFY(d.open(p));
+        for (const char *script : {"exit 2", "for o; do :; done; echo broken > \"$o\"", "for o; do :; done; cp \"$2\" \"$o\""}) {
+            fakeQpdf(script);
+            const auto in = d.insertFile(other, 1);
+            QVERIFY2(in.count == 0 && in.reason.contains(u"unchanged"_s), qPrintable(in.reason));
+            QVERIFY(d.pageCount() == 4 && !d.edited() && !d.canUndo());
+        }
+        qputenv("PATH", m_path);
+        QCOMPARE(d.insertFile(other, 1).count, 2);
+        fakeQpdf("exit 2");                                      // and then the save: the file stays as it was
+        QCOMPARE(d.save(), Saved::Failed);
+        QCOMPARE(get(p), fourPages());
+        QVERIFY(d.edited());
+        QCOMPARE(d.pageCount(), 6);
+        qputenv("PATH", m_path);
+        QCOMPARE(d.save(), Saved::Ok);
+    }
     void undoRedo()
     {
         Document d;

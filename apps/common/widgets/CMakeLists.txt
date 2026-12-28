@@ -1,6 +1,6 @@
 # What Shelf's Qt Widgets apps share (Preview, TextEdit, Archive Utility): palette and fonts from the design tokens,
 # SF symbols, Golden Gate alerts (buttons, password field) and the KWin shadow of frameless windows.
-find_package(Qt6 REQUIRED COMPONENTS Widgets Svg)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Svg DBus)
 find_package(KF6WindowSystem QUIET)
 qt_add_library(shelfwidgets STATIC
     overlayscroll.h overlayscroll.cpp ${CMAKE_SOURCE_DIR}/shelfkit/src/scrollcore.h ${CMAKE_SOURCE_DIR}/shelfkit/src/scrollcore.cpp
@@ -18,7 +18,7 @@ file(GLOB WIDGET_ICONS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/shelfkit/icons/*.js
 qt_add_resources(shelfwidgets "widget_icons" PREFIX /shelfkit BASE ${CMAKE_SOURCE_DIR}/shelfkit FILES ${WIDGET_ICONS})
 add_dependencies(shelfwidgets shelf_tokens)
 target_include_directories(shelfwidgets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/shelfkit/src ${SHELF_GEN_DIR}/cpp)
-target_link_libraries(shelfwidgets PUBLIC Qt6::Widgets Qt6::Svg shelftyping)
+target_link_libraries(shelfwidgets PUBLIC Qt6::Widgets Qt6::Svg shelftyping PRIVATE Qt6::DBus)
 # ShelfKit's FOSS SF Symbol stand-ins, at the same resource path ShelfKit uses (:/shelfkit/symbols/<name>.svg)
 file(GLOB WIDGET_SYMBOLS ${CMAKE_SOURCE_DIR}/shelfkit/symbols/*.svg)
 qt_add_resources(shelfwidgets "widget_symbols" PREFIX /shelfkit BASE ${CMAKE_SOURCE_DIR}/shelfkit FILES ${WIDGET_SYMBOLS})

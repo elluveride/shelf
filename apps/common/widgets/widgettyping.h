@@ -11,5 +11,6 @@ void installTyping();
 // `edit`: a QTextEdit or QPlainTextEdit. Code gets neither.
 void setProse(QWidget *edit, bool smart, bool spelling);
 void typingDocumentChanged(QWidget *edit);                          // after setDocument()
+void addJarvis(QMenu *menu, const QString &selection);     // "Write with Jarvis…" for the selected text, last in the menu
 bool addSpelling(QMenu *menu, QWidget *edit, const QPoint &pos);    // suggestions for the misspelt word there, first in the menu
 }

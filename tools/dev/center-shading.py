@@ -69,7 +69,7 @@ def report(a):
     search, apps = rgb(f"{REF}/27-Golden-Gate-Spotlight-Search-v2.png"), rgb(f"{REF}/27-Golden-Gate-Apps.png")
     ours = np.roll(rgb(f"{a.out}/apple-{mode}-search.png"), -SHIFT, 0)
     ours_apps = rgb(f"{a.out}/apple-{mode}-apps.png")
-    rows = []
+    rows, pixels = [], []
     for shot in (ours, ours_apps):   # the same desktop at the same place, or nothing below means anything
         off = float(np.abs(shot[430:570, 60:200] - clean[430:570, 60:200]).mean())
         if off > 3:
@@ -82,6 +82,7 @@ def report(a):
         return slice(y0, y1), slice(x0, x1)
 
     def zone(name, apple, shelf, sl):
+        pixels.append(np.abs(apple[sl] - shelf[sl]).ravel())
         colour = np.abs(apple[sl].reshape(-1, 3).mean(0) - shelf[sl].reshape(-1, 3).mean(0)).max()
         rows.append((name, light(apple, sl), light(shelf, sl), light(shelf, sl) - light(apple, sl), colour))
 
@@ -91,7 +92,7 @@ def report(a):
     zone("pill rim, bottom", search, ours, box(223, 224, 560, 860))
     for y in (300, 350, 400, 450, 500):   # further down Shelf's lower panel is over its Dock
         zone(f"results panel, left margin, y {y}", search, ours, box(y, y + 30, 447, 455))
-        zone(f"results panel, right margin, y {y}", search, ours, box(y, y + 30, 953, 961))
+        zone(f"results panel, right margin, y {y}", search, ours, box(y, y + 30, 951, 954))   # right of that is Shelf's scroll bar
     zone("panel rim, left", search, ours, box(300, 560, 444, 445))
     for x in (300, 412, 526, 640, 756, 870, 984, 1095):
         zone(f"Apps panel between icons, x {x}", apps, ours_apps, box(450, 480, x - 4, x + 5))
@@ -112,6 +113,7 @@ def report(a):
         print(f"{n:<48}{x:8.1f}{y:8.1f}{d:+8.1f}{c:9.1f}")
     worst = max(rows, key=lambda r: abs(r[3]))
     print(f"mean |diff| {np.mean([abs(r[3]) for r in rows]):.1f}, worst {worst[3]:+.1f} ({worst[0]}); levels of 255")
+    return {"centre panels": np.concatenate(pixels)}
 
 
 def main():

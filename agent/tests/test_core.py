@@ -2,11 +2,13 @@
 import asyncio
 import json
 import os
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
+import helpers
 from helpers import cleanup_all, make_engine, run
 from mock_api import MockApi
 from shelf_agent import config, keyring, pricing
@@ -124,6 +126,13 @@ class SpendCap(unittest.TestCase):
 
 
 class Ledger_(unittest.TestCase):
+    def test_an_answer_never_waits_for_the_disk(self):
+        from shelf_agent.history import HistoryStore
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(sqlite3, "connect", helpers._connect):
+            for store in (Ledger(Path(d) / "u.sqlite3"), HistoryStore(Path(d) / "h.sqlite3")):
+                self.assertEqual([store.db.execute(f"PRAGMA {p}").fetchone()[0] for p in ("journal_mode", "synchronous")], ["wal", 1])
+                store.close()
+
     def test_months_are_separate_and_cap_compares(self):
         with tempfile.TemporaryDirectory() as d:
             led = Ledger(Path(d) / "u.sqlite3")

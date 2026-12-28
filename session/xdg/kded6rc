@@ -6,6 +6,6 @@ autoload=false
 # Plasma's day/night Look-and-Feel switcher would apply Breeze packages over Shelf's
 [Module-lookandfeelautoswitcher]
 autoload=false
-# low-disk warning whose actions open KDE's settings module / Filelight (Shelf has no replacement yet)
+# low-disk warning whose actions open KDE's settings module / Filelight (Shelf shows its own banner: shell/backend/systemnotices.h)
 [Module-freespacenotifier]
 autoload=false

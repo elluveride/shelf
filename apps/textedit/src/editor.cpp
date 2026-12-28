@@ -152,6 +152,7 @@ Editor::Editor(QWidget *parent)
             menu.addAction(tr("Paste"), this, &Editor::paste)->setEnabled(!m_readOnly);
             menu.addSeparator();
             menu.addAction(tr("Select All"), this, &Editor::selectAll);
+            addJarvis(&menu, cursor().selection().toPlainText());
             menu.exec(a->mapToGlobal(pos));
         });
         connect(a->verticalScrollBar(), &QScrollBar::valueChanged, this, &Editor::markMatches);
@@ -263,9 +264,7 @@ void Editor::applyTheme()
         QPalette p = a->palette();
         p.setColor(QPalette::Base, page);
         p.setColor(QPalette::Text, th.label);
-        QColor sel = th.accent;
-        sel.setAlphaF(th.dark ? 0.45f : 0.28f);
-        p.setColor(QPalette::Highlight, sel);
+        p.setColor(QPalette::Highlight, th.highlight);
         p.setColor(QPalette::HighlightedText, th.label);
         p.setColor(QPalette::Accent, th.accent);
         p.setColor(QPalette::Link, th.accent);

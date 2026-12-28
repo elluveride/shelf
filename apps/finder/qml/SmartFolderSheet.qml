@@ -67,7 +67,7 @@ Sheet {
                 x: 8; width: parent.width - 16
                 anchors.verticalCenter: parent.verticalCenter
                 clip: true
-                font: Tokens.bodyFont; color: Tokens.labelPrimary; selectionColor: Tokens.accent
+                font: Tokens.bodyFont; color: Tokens.labelPrimary; selectionColor: Tokens.textHighlight; selectedTextColor: color
                 Keys.onReturnPressed: sf.save()
                 Keys.onEnterPressed: sf.save()
                 Keys.onEscapePressed: sf.close()

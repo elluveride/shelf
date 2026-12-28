@@ -597,8 +597,9 @@ Item {
         springTimer.stop()
         springLeave.stop()
         if (!drop.hasUrls || dest === "") return
-        const urls = []
-        for (let i = 0; i < drop.urls.length; ++i) urls.push(String(drop.urls[i]))
+        // an open document by the icon in its title: the Trash refuses it
+        if (dest.startsWith("trash:") && drop.formats.indexOf("application/x-shelf-document") >= 0) { drop.accepted = false; return }
+        const urls = FileOps.dropUrls(drop.urls, drop.getDataAsString("application/x-shelf-files"))
         // Option copies; otherwise FileOps applies the macOS same-volume rule
         dropTarget = dest
         FileOps.drop(urls, dest, FileOps.dropCopies(drop.proposedAction, drop.formats) ? Qt.AltModifier : 0)

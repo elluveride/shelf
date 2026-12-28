@@ -138,11 +138,17 @@ Window {
     function overGrid(px, py, w, h) {
         const cx = px + w / 2, cy = py + h / 2
         return cx > grid.x - step / 2 && cx < grid.x + grid.width + step / 2
-            && cy > grid.y - step / 2 && cy < grid.y + (CCLayout.usedRows + Tokens.controlCenterEditEmptyRows) * step + step / 2
+            && cy > grid.y - step / 2 && cy < grid.y + (CCLayout.usedRows + grid.emptyRows) * step + step / 2
     }
 
     // outside a module's detail: back to the grid first (macOS), then closed
     MouseArea { anchors.fill: parent; onPressed: if (cc.detailOpen) ControlDetails.open = ""; else ShellState.controlCenterOpen = false }
+    WheelHandler {   // more rows than the display has room for
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        enabled: grid.most > 0 && !cc.detailOpen && cc.dropTarget === null
+        target: null
+        onWheel: (e) => { if (point.position.x > grid.x - cc.step / 2) grid.scrolled = Math.max(0, Math.min(grid.most, grid.scrolled - (e.pixelDelta.y || e.angleDelta.y / 120 * cc.step))) }
+    }
     Item {
         id: keys
         focus: true
@@ -179,12 +185,19 @@ Window {
         enabled: !cc.detailOpen
         readonly property real shown: cc.detailOpen ? cc.gridShown : 1
         width: Tokens.controlCenterColumns * cc.step - Tokens.controlCenterGap
-        height: (CCLayout.usedRows + (cc.editing ? Tokens.controlCenterEditEmptyRows : 1)) * cc.step
+        // on a small display: at least one empty row, and the wheel moves all of it (scrolled)
+        readonly property int emptyRows: Math.max(1, Math.min(Tokens.controlCenterEditEmptyRows, Math.floor((cc.height - Tokens.controlCenterTopGap) / cc.step) - CCLayout.usedRows))
+        readonly property real shownHeight: cc.editing ? (CCLayout.usedRows + emptyRows) * cc.step : editButton.y + editButton.height + Tokens.controlCenterGap
+        readonly property real most: Math.max(0, Tokens.controlCenterTopGap + shownHeight - cc.height)
+        property real scrolled: 0
+        onMostChanged: scrolled = Math.min(scrolled, most)
+        onYChanged: Qt.callLater(cc.syncBlur)
+        height: (CCLayout.usedRows + (cc.editing ? emptyRows : 1)) * cc.step
         x: cc.width - width - Tokens.controlCenterRightMargin
-        y: Tokens.controlCenterTopGap
+        y: Tokens.controlCenterTopGap - scrolled
 
         Repeater {   // edit mode: every free cell down to two rows below the last tile is an empty 64 pt slot
-            model: cc.editing ? CCLayout.freeCells(CCLayout.usedRows + Tokens.controlCenterEditEmptyRows) : []
+            model: cc.editing ? CCLayout.freeCells(CCLayout.usedRows + grid.emptyRows) : []
             CCTile {
                 required property var modelData
                 col: modelData.col; row: modelData.row
@@ -249,6 +262,8 @@ Window {
     CCGallery {
         id: gallery
         visible: cc.editing
+        width: Math.min(Tokens.controlCenterGalleryWidth, grid.x - Tokens.controlCenterGalleryGap - Tokens.controlCenterGalleryTop)
+        height: Math.min(Tokens.controlCenterGalleryHeight, cc.height - 2 * Tokens.controlCenterGalleryTop)
         x: grid.x - Tokens.controlCenterGalleryGap - width
         y: Tokens.controlCenterGalleryTop
         onVisibleChanged: Qt.callLater(cc.syncBlur)

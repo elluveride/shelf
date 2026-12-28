@@ -14,7 +14,7 @@ class FormatBar;
 class QActionGroup;
 class QMenu;
 
-namespace shelfui { class DocTabs; class DocumentPopover; struct PrintSource; }
+namespace shelfui { class DocTabs; class DocumentPopover; class ProxyHandle; struct PrintSource; }
 class QStackedWidget;
 
 // A window of documents, one per tab; most have one, and then there is no tab bar. The bars, the menus, document() and
@@ -42,6 +42,7 @@ public:
     using Then = std::function<void(bool saved)>;
     void save(Then then = {});
     void saveAs(Then then = {});
+    void titleIcon(QPoint at, bool shown);         // the proxy icon in that frame: lies where, and may it be taken hold of
     void titleClicked(int x, bool pathMenu);       // the frame is KWin's: shelf-decoration tells App, App us. File > Rename as well
 
 Q_SIGNALS:
@@ -90,7 +91,11 @@ private:
     void writeTo(const QString &path, Then then);
     void explainLock();
     void moveFile(Document *doc, const QString &path, shelfui::DocumentPopover *from);
+    void dragFile();
+    bool canDrag() const;                          // what is on disk is, or can be made, what the window shows
     QString m_iconOf;                              // the file the window has the icon of
+    bool m_iconDim = false;
+    shelfui::ProxyHandle *m_proxy = nullptr;
     void duplicate();
     void convert();
     void exportPdf();

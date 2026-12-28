@@ -25,21 +25,22 @@ class PageMixTest : public QObject
     // each page has a colour and a width of its own
     static QColor colour(int id) { return QColor::fromHsv(id * 40, 255, 200); }
     static int points(int id) { return 200 + 20 * id; }
-    QString pdf(int pages)
+    QString pdf(int pages, int from = 0)
     {
-        const QString path = m_dir.filePath(u"mix.pdf"_s);
+        const QString path = m_dir.filePath(from ? u"other.pdf"_s : u"mix.pdf"_s);
         QPdfWriter w(path);
         w.setPageMargins({});
         w.setResolution(72);
         for (int i = 0; i < pages; ++i) {
-            w.setPageSize(QPageSize(QSizeF(points(i), 500), QPageSize::Point, {}, QPageSize::ExactMatch));
+            w.setPageSize(QPageSize(QSizeF(points(from + i), 500), QPageSize::Point, {}, QPageSize::ExactMatch));
             static QPainter p;
             if (i == 0) p.begin(&w); else w.newPage();
-            p.fillRect(0, 0, 1000, 1000, colour(i));
+            p.fillRect(0, 0, 1000, 1000, colour(from + i));
             if (i == pages - 1) p.end();
         }
         return path;
     }
+    static QByteArray read(const QString &path) { QFile f(path); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray(); }
     static QString differs(const Document &d, const Sheets &want, bool look, bool flat)
     {
         if (d.pageCount() != want.size()) return u"%1 pages, not %2"_s.arg(d.pageCount()).arg(want.size());
@@ -70,7 +71,8 @@ private Q_SLOTS:
         if (QStandardPaths::findExecutable(u"qpdf"_s).isEmpty()) QSKIP("no qpdf");
         QFETCH(int, seed);
         QRandomGenerator r(seed);
-        const QString file = pdf(8);
+        const QString other = pdf(2, 7), file = pdf(8);   // the other file's pages: one that looks like a page here, one new
+        const QByteArray otherBytes = read(other);
         Document d;
         QString error;
         QVERIFY2(d.open(file, &error), qPrintable(error));
@@ -82,7 +84,7 @@ private Q_SLOTS:
         for (int n = 0; n < 120; ++n) {
             const int count = now.size(), page = r.bounded(count);
             QString what;
-            switch (r.bounded(9)) {
+            switch (r.bounded(10)) {
             case 0: case 1: {
                 QList<int> rows;
                 for (int i = 0; i < count; ++i) if (r.bounded(4) == 0) rows.append(i);
@@ -130,7 +132,7 @@ private Q_SLOTS:
                 QCOMPARE(d.canRedo(), !redo.isEmpty());
                 if (!redo.isEmpty()) { d.redo(); undo.append(now); now = redo.takeLast(); }
                 break;
-            case 8:
+            case 8: {
                 if (r.bounded(3)) break;
                 what = u"save"_s;
                 ++saves;
@@ -142,11 +144,24 @@ private Q_SLOTS:
                 QVERIFY2(wrong.isEmpty(), qPrintable(u"step %1, in the file: %2"_s.arg(n).arg(wrong)));
                 break;
             }
+            case 9: {
+                if (count > 24 || r.bounded(3)) break;
+                what = u"insert"_s;
+                const int before = r.bounded(count + 1);
+                const Document::Inserted in = d.insertFile(other, before);
+                QVERIFY2(in.count == 2, qPrintable(in.reason));
+                step();
+                now.insert(before, Sheet{7});
+                now.insert(before + 1, Sheet{8});
+                break;
+            }
+            }
             while (undo.size() > 100) undo.removeFirst();
             const QString wrong = differs(d, now, r.bounded(4) == 0, false);
             QVERIFY2(wrong.isEmpty(), qPrintable(u"step %1, %2: %3"_s.arg(n).arg(what, wrong)));
         }
         QVERIFY(saves > 0);
+        QCOMPARE(read(other), otherBytes);
     }
 };
 

@@ -78,9 +78,10 @@ class TitleBlock : public QWidget {
 public:
     explicit TitleBlock(QWidget *parent = nullptr);
     void setText(const QString &title, const QString &subtitle);
-    void setFile(const QString &path);             // proxy icon while the pointer is over the title; empty: no document
+    void setFile(const QString &path, bool saved); // proxy icon while the pointer is over the title; empty: no document. Not saved: dimmed, and not to be dragged
 Q_SIGNALS:
     void titleClicked(bool pathMenu);              // Cmd+click: the folders it is in
+    void fileMoved(const QString &from, const QString &to);   // the icon was dropped in another folder
 protected:
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
@@ -93,7 +94,7 @@ private:
     void hoverTitle(bool on);
     QString m_title, m_subtitle, m_file;
     QIcon m_icon;
-    bool m_hover = false, m_pressed = false, m_onTitle = false;
+    bool m_hover = false, m_pressed = false, m_onTitle = false, m_onIcon = false, m_saved = true;
     QPoint m_pressedAt;
     qreal m_proxy = 0;                             // how far the proxy icon is out
     QVariantAnimation *m_anim;

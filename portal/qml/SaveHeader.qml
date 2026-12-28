@@ -44,8 +44,8 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             font: Tokens.bodyFont
             color: Tokens.labelPrimary
-            selectionColor: Tokens.accent
-            selectedTextColor: "white"
+            selectionColor: Tokens.textHighlight
+            selectedTextColor: color
             clip: true
             text: header.request.currentName
             Keys.onReturnPressed: header.panel.acceptPanel()

@@ -160,7 +160,7 @@ Item {
                         objectName: "notificationReply"
                         anchors { left: parent.left; right: send.left; margins: 10; verticalCenter: parent.verticalCenter }
                         font: Tokens.bodyFont; color: Tokens.labelPrimary
-                        selectionColor: Tokens.accent
+                        selectionColor: Tokens.textHighlight; selectedTextColor: color
                         clip: true
                         Keys.onReturnPressed: card.sendReply()
                         Keys.onEnterPressed: card.sendReply()

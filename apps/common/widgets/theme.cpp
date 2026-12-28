@@ -31,6 +31,7 @@ Theme makeTheme(bool dark)
     th.capsuleDivider = PV(preview_capsuleDivider);
     th.capsuleActive = PV(preview_capsuleActive);
     th.glyph = PV(preview_glyph);
+    th.title = PV(finder_title);                   // 77 77 77 in Finder's and Preview's stills
     th.label = PV(label_primary);
     th.secondaryLabel = PV(label_secondary);
     th.tertiaryLabel = PV(label_tertiary);
@@ -38,6 +39,18 @@ Theme makeTheme(bool dark)
     th.accent = PV(accent_presets_blue);
     th.handle = PV(preview_selectionHandle);
     th.accentInactive = PV(control_accentInactive);
+    {
+        const QString name = QSettings(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/shelf/shell.conf"_s, QSettings::IniFormat)
+                                 .value("Appearance/highlight").toString();
+        const std::pair<const char *, QColor> colors[] = {
+            {"purple", PV(accent_presets_purple)}, {"pink", PV(accent_presets_pink)}, {"red", PV(accent_presets_red)}, {"orange", PV(accent_presets_orange)},
+            {"yellow", PV(accent_presets_yellow)}, {"green", PV(accent_presets_green)}, {"graphite", PV(accent_presets_graphite)}, {"thisMac", PV(accent_presets_thisMac)}};
+        th.highlight = th.accent;
+        for (const auto &[key, color] : colors)
+            if (name == QLatin1StringView(key))
+                th.highlight = color;
+        th.highlight.setAlphaF(float(dark ? t::textHighlight_darkAlpha : t::textHighlight_lightAlpha));
+    }
     th.searchField = PV(settings_searchField);
     th.searchStroke = PV(settings_searchStroke);
     return th;

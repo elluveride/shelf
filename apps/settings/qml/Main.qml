@@ -49,6 +49,7 @@ Window {
         target: Tokens; property: "accentName"
         value: Tokens.accentPresets[ShellSettings.accentColor] ? ShellSettings.accentColor : "blue"
     }
+    Binding { target: Tokens; property: "highlightName"; value: ShellSettings.highlightColor }
     Binding {
         target: Tokens; property: "glassOpacity"; when: ShellSettings.glassOpacity >= 0
         value: ShellSettings.glassOpacity

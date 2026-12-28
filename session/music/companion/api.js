@@ -70,7 +70,7 @@ function shortHost(host) {
 const PAGE_COMMANDS = new Set(["shuffle", "repeat", "like", "lyrics", "up-next", "search", "current-song", "volume-up", "volume-down",
   "full-player", "go:home", "go:new", "go:radio", "go:recently-added", "go:artists", "go:albums", "go:songs", "go:playlists"]);
 /* ... and of the app */
-const APP_COMMANDS = new Set(["show", "home", "lyrics", "sign-in"]);
+const APP_COMMANDS = new Set(["show", "home", "lyrics", "sign-in", "covered", "seen"]);
 
 /* What page.js says about the player. It runs in a web page: only these fields with these values go on to the shell,
  * everything else is null (unknown). Not an object at all: null. */
@@ -153,6 +153,8 @@ const Music = {
   outside: [],              // { at, url }: addresses handed to the default browser
   lyricsWindow: null,
   closingTimer: 0,
+  asleep: false,
+  restTimer: 0,
 
   start() {
     Services.obs.addObserver(this, "browser-delayed-startup-finished");
@@ -336,9 +338,13 @@ const Music = {
 
   toPage(command) {
     if (PAGE_COMMANDS.has(command) && !this.away()) {
-      for (const send of Link.toPage) {
-        send(command);
-      }
+      this.tellPage(command);
+    }
+  },
+
+  tellPage(command) {
+    for (const send of Link.toPage) {
+      send(command);
     }
   },
 
@@ -551,6 +557,29 @@ const Music = {
     this.main.focus();
   },
 
+  /* Another window covers this one, says the shell; on Wayland nobody else does. The page then rests as in a minimized window:
+   * no drawing, no animations, the music goes on. Its last picture stays, for windows one can see through and for the moment
+   * it comes back. */
+  sleep(on) {
+    if (on === this.asleep) {
+      return;
+    }
+    this.asleep = on;
+    clearTimeout(this.restTimer);
+    const draw = yes => {
+      const b = this.main.gBrowser.selectedBrowser;
+      b.preserveLayers?.(!yes);
+      b.docShellIsActive = yes && this.main.windowState !== this.main.STATE_MINIMIZED;
+    };
+    if (on) {
+      this.tellPage("rest");          // one more picture, on which nothing moves
+      this.restTimer = setTimeout(() => { this.asleep && !this.main.closed && draw(false); }, 300);
+    } else {
+      draw(true);
+      this.tellPage("wake");
+    }
+  },
+
   lyrics() {
     if (this.lyricsWindow && !this.lyricsWindow.closed) {
       this.lyricsWindow.focus();
@@ -588,6 +617,8 @@ const Music = {
       case "back": return this.main.gBrowser.canGoBack ? this.main.gBrowser.goBack() : this.home();
       case "lyrics": return this.lyrics();
       case "sign-in": this.home(SIGN_IN); return this.show();
+      case "covered": return this.sleep(true);
+      case "seen": return this.sleep(false);
       case "quit": return Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
       default: return log("unknown command", command);
     }
@@ -677,6 +708,9 @@ const Link = {
   drop(client) {
     this.clients.delete(client);
     client.transport.close(Cr.NS_OK);
+    if (!this.clients.size && Music.main && !Music.main.closed) {
+      Music.sleep(false);   // nobody would wake it
+    }
   },
 
   listen(client) {

@@ -22,13 +22,18 @@ using namespace Qt::StringLiterals;
 
 // ---------------------------------------------------------------- Login Items
 LoginItems::LoginItems(QObject *parent)
-    : LoginItems(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/autostart"_s,
-                 QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation), parent)
+    : LoginItems(BackgroundItems::Dirs::standard(), QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation),
+                 CommandRunner::system(), parent)
 {
 }
 
 LoginItems::LoginItems(const QString &dir, const QStringList &appDirs, QObject *parent)
-    : QObject(parent), m_dir(dir), m_appDirs(appDirs)
+    : LoginItems(BackgroundItems::Dirs{{dir}, {}, {}}, appDirs, CommandRunner::system(), parent)
+{
+}
+
+LoginItems::LoginItems(const BackgroundItems::Dirs &dirs, const QStringList &appDirs, CommandRunner *runner, QObject *parent)
+    : QObject(parent), m_dir(dirs.autostart.value(0)), m_appDirs(appDirs), m_dirs(dirs), m_runner(runner)
 {
     refresh();
 }
@@ -36,8 +41,26 @@ LoginItems::LoginItems(const QString &dir, const QStringList &appDirs, QObject *
 void LoginItems::refresh()
 {
     m_items.clear();
+    m_background.clear();
+    const auto isPackaged = [this](const QString &id) {
+        return std::any_of(m_dirs.autostart.cbegin() + 1, m_dirs.autostart.cend(), [&id](const QString &d) { return QFileInfo::exists(d + u'/' + id + u".desktop"_s); });
+    };
+    QMap<QString, QString> off = m_off;
+    for (const BackgroundItem &b : BackgroundItems::scan(m_dirs)) {
+        if (b.own || (!b.unit && !isPackaged(b.id)))
+            continue;
+        off.remove(b.id);
+        m_background << QVariantMap{{u"id"_s, b.id}, {u"name"_s, b.name}, {u"app"_s, !b.unit}, {u"enabled"_s, b.enabled}};
+    }
+    for (auto it = off.cbegin(); it != off.cend(); ++it)
+        m_background << QVariantMap{{u"id"_s, it.key()}, {u"name"_s, it.value()}, {u"app"_s, false}, {u"enabled"_s, false}};
+    std::sort(m_background.begin(), m_background.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value(u"name"_s).toString().localeAwareCompare(b.toMap().value(u"name"_s).toString()) < 0;
+    });
     for (const QFileInfo &fi : QDir(m_dir).entryInfoList({u"*.desktop"_s}, QDir::Files, QDir::Name | QDir::IgnoreCase)) {
         const QString id = fi.completeBaseName();
+        if (isPackaged(id))
+            continue;   // the user's switch for one of the background items
         auto e = AppsModel::parseDesktopFile(fi.absoluteFilePath(), id);
         if (!e)
             e = AppsModel::parseDesktopFile(fi.absoluteFilePath(), id, true);
@@ -128,6 +151,34 @@ bool LoginItems::setEnabled(const QString &id, bool on)
     const bool ok = out.open(QIODevice::WriteOnly) && out.write(lines.join('\n')) >= 0 && out.commit();
     refresh();
     return ok;
+}
+
+bool LoginItems::setBackground(const QString &id, bool app, bool on)
+{
+    if (id.isEmpty() || id.contains(u'/') || id.startsWith(u'-'))
+        return false;
+    if (app) {
+        // the package's file stays as it is: a copy in the user's folder goes before it
+        if (!QFileInfo::exists(path(id))) {
+            QDir().mkpath(m_dir);
+            bool copied = false;
+            for (qsizetype i = 1; i < m_dirs.autostart.size() && !copied; ++i)
+                copied = QFile::copy(m_dirs.autostart.at(i) + u'/' + id + u".desktop"_s, path(id));
+            if (!copied)
+                return false;
+        }
+        return setEnabled(id, on);
+    }
+    for (const QVariant &v : std::as_const(m_background))
+        if (const QVariantMap m = v.toMap(); m.value(u"id"_s).toString() == id && !m.value(u"app"_s).toBool()) {
+            if (on)
+                m_off.remove(id);
+            else
+                m_off.insert(id, m.value(u"name"_s).toString());
+            m_runner->run(u"systemctl"_s, {u"--user"_s, on ? u"enable"_s : u"disable"_s, u"--now"_s, u"--"_s, id}, 15000, this, [this](int, const QString &) { refresh(); });
+            return true;
+        }
+    return false;
 }
 
 // ---------------------------------------------------------------- Software Update

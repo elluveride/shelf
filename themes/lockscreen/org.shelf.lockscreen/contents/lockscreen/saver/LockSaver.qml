@@ -10,6 +10,7 @@ Item {
     id: saver
     objectName: "lockSaver"
     signal ending(bool here)              // here: the key or movement was on this display
+    property bool endedByKey: false
     property bool over: SaverState.ended  // a display plugged in later doesn't start it again
     property bool shown: false
     opacity: shown && !over ? 1 : 0
@@ -87,7 +88,17 @@ Item {
         }
     }
     // the key that ends it is not typed into the password
-    Keys.onPressed: (e) => { e.accepted = true; saver.end(true) }
+    Keys.onPressed: (e) => { e.accepted = true; saver.endedByKey = true; saver.end(true) }
+
+    // Displays that were turned off come back with the lock screen, as on a Mac. KWin keeps the key that wakes them, so with
+    // the saver still here it would take a second one. No frame for a while = they are off; a still picture asks for one.
+    Timer { id: alive; interval: 3000; running: saver.shown && !saver.over && !picture.blank; onTriggered: saver.end(false) }
+    Timer { interval: 1000; repeat: true; running: alive.running && !picture.moving; onTriggered: if (saver.Window.window) saver.Window.window.update() }
+    Connections {
+        target: alive.running ? saver.Window.window : null
+        ignoreUnknownSignals: true
+        function onFrameSwapped() { alive.restart() }
+    }
 
     Component.onCompleted: {
         picture.clockVisible = flag(preferences, "clock", true)

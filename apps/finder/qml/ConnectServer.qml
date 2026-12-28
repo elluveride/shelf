@@ -74,7 +74,7 @@ Sheet {
                 anchors { left: parent.left; right: parent.right; margins: Tokens.settingsJarvisFieldPadding; verticalCenter: parent.verticalCenter }
                 font: Tokens.bodyFont
                 color: Tokens.labelPrimary
-                selectionColor: Tokens.accent
+                selectionColor: Tokens.textHighlight; selectedTextColor: color
                 selectByMouse: true
                 clip: true
                 onTextEdited: { cs.error = ""; cs.current = -1 }

@@ -303,7 +303,7 @@ private:
     // configuration (kwinrc [Effect-shelf-glass], defaults from design tokens)
     QMatrix4x4 m_colorMatrix;
     QMatrix4x4 m_centerColorMatrix;
-    QMatrix4x4 m_clearColorMatrix;
+    QMatrix4x4 m_clearColorMatrix, m_dockDarkColorMatrix;   // the Dock in Dark keeps less colour (tokens glass.clearBlur)
     int m_blurStrength = 12;          // 1..15, KWin's scale; derived from BlurRadius
     int m_centerStrength = 8;         // the same for the centre panels (CenterBlurRadius)
     size_t m_centerIterations = 3;

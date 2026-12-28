@@ -45,6 +45,9 @@ class ShellSettings : public QObject
     Q_PROPERTY(QString iconStyle READ iconStyle WRITE setIconStyle NOTIFY changed)
     // Theme colour: "multicolor" (macOS default: apps choose; Shelf surfaces use blue) or a Tokens.accentPresets key
     Q_PROPERTY(QString accentColor READ accentColor WRITE setAccentColor NOTIFY changed)
+    // Text highlight and folder color: an accent's name, "" = Automatic. Folders are drawn by ShelfKit's icons.cpp, which reads the key itself
+    Q_PROPERTY(QString highlightColor READ highlightColor WRITE setHighlightColor NOTIFY changed)
+    Q_PROPERTY(QString folderColor READ folderColor WRITE setFolderColor NOTIFY changed)
     // Show scroll bars: "auto" (always there with a mouse, while scrolling with only a touchpad) | "scrolling" | "always";
     // Click in the scroll bar to: "page" | "spot". Every app follows the file itself (shelfkit/src/scrollcore.h)
     Q_PROPERTY(QString scrollBars READ scrollBars WRITE setScrollBars NOTIFY changed)
@@ -80,6 +83,7 @@ class ShellSettings : public QObject
     // increaseContrast by the shell and every Shelf QML app (Increase contrast also implies reduced transparency)
     Q_PROPERTY(bool reduceMotion READ reduceMotion WRITE setReduceMotion NOTIFY changed)
     Q_PROPERTY(bool reduceTransparency READ reduceTransparency WRITE setReduceTransparency NOTIFY changed)
+    Q_PROPERTY(bool differentiateWithoutColor READ differentiateWithoutColor WRITE setDifferentiateWithoutColor NOTIFY changed)
     Q_PROPERTY(bool increaseContrast READ increaseContrast WRITE setIncreaseContrast NOTIFY changed)
     // Settings > Focus: manual Do Not Disturb plus an optional daily schedule ("HH:mm", may wrap midnight).
     // doNotDisturbActive = what the notification server obeys right now.
@@ -183,6 +187,10 @@ public:
     QString iconStyle() const;
     void setIconStyle(const QString &style);
     QString accentColor() const;
+    QString highlightColor() const;
+    void setHighlightColor(const QString &name);
+    QString folderColor() const;
+    void setFolderColor(const QString &name);
     void setAccentColor(const QString &name);
     QString scrollBars() const;
     void setScrollBars(const QString &when);
@@ -224,6 +232,8 @@ public:
     bool reduceTransparency() const;
     void setReduceTransparency(bool on);
     bool increaseContrast() const;
+    bool differentiateWithoutColor() const;
+    void setDifferentiateWithoutColor(bool on);
     void setIncreaseContrast(bool on);
     bool doNotDisturb() const;
     void setDoNotDisturb(bool on);

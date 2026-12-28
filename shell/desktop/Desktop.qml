@@ -139,9 +139,9 @@ Window {
     DropArea {   // a screen without the icons takes files for ~/Desktop as well
         anchors.fill: parent
         enabled: !iconsLayer.active
-        onEntered: (d) => d.accepted = d.hasUrls && DesktopFiles.canBring(d.urls.map((u) => u.toString()))
+        onEntered: (d) => d.accepted = d.hasUrls && DesktopFiles.canBring(DesktopFiles.dropUrls(d.urls, d.getDataAsString("application/x-shelf-files")))
         onDropped: (d) => {
-            DesktopFiles.bring(d.urls.map((u) => u.toString()), DesktopFiles.dropCopies(d.proposedAction, d.formats))
+            DesktopFiles.bring(DesktopFiles.dropUrls(d.urls, d.getDataAsString("application/x-shelf-files")), DesktopFiles.dropCopies(d.proposedAction, d.formats))
             d.accept(Qt.CopyAction)
         }
     }

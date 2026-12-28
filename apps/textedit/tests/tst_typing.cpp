@@ -216,6 +216,15 @@ private Q_SLOTS:
         QVERIFY(!shelfui::addSpelling(&none, m_editor->area(), QPoint(480, at.y())));   // beside the text
     }
 
+    void writeWithJarvis()
+    {
+        QMenu none, menu;
+        shelfui::addJarvis(&none, u" \n"_s);
+        QVERIFY(none.actions().isEmpty());
+        shelfui::addJarvis(&menu, u"some words"_s);
+        QCOMPARE(menu.actions().last()->text(), u"Write with Jarvis…"_s);
+    }
+
     void accentsAndEmacs()
     {
         show(new Document(Document::Kind::Rich));
