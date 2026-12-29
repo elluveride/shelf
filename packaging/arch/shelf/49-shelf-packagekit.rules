@@ -1,0 +1,9 @@
+// PackageKit's own rule lets administrators update the whole system without a password, and an update can bring new packages along.
+// In Shelf every change to the installed software asks for it. This file's name sorts before org.freedesktop.packagekit.rules.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.packagekit.system-update" ||
+        action.id == "org.freedesktop.packagekit.trigger-offline-update" ||
+        action.id == "org.freedesktop.packagekit.trigger-offline-upgrade") {
+        return polkit.Result.AUTH_ADMIN_KEEP;
+    }
+});

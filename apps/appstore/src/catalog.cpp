@@ -1,5 +1,6 @@
 #include "catalog.h"
 
+#include <QBuffer>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -11,6 +12,8 @@
 
 #include <algorithm>
 #include <optional>
+
+#include <zlib.h>
 
 using namespace Qt::StringLiterals;
 
@@ -217,6 +220,13 @@ struct Parser {
                     if (verified)
                         e.verified = v == u"true";
                 }
+            } else if (n == u"pkgname") {
+                e.package = xml.readElementText().trimmed();
+            } else if (n == u"launchable") {
+                const bool desktop = xml.attributes().value(u"type") == u"desktop-id";
+                const QString id = xml.readElementText().trimmed();
+                if (desktop && e.launchable.isEmpty())
+                    e.launchable = id;
             } else if (n == u"bundle") {
                 const bool flatpak = xml.attributes().value(u"type") == u"flatpak";
                 const QString ref = xml.readElementText().trimmed();
@@ -226,12 +236,23 @@ struct Parser {
                 skip();
             }
         }
-        if (e.id.isEmpty() || !e.ref.startsWith(u"app/"))
+        if (e.id.isEmpty())
             return std::nullopt;
-        // AppStream ids of old desktop components may carry ".desktop"; the flatpak id is the ref's 2nd field
-        const QString refId = e.ref.section(u'/', 1, 1);
-        if (!refId.isEmpty())
-            e.id = refId;
+        if (e.ref.startsWith(u"app/")) {
+            e.package.clear();
+            // AppStream ids of old desktop components may carry ".desktop"; the flatpak id is the ref's 2nd field
+            const QString refId = e.ref.section(u'/', 1, 1);
+            if (!refId.isEmpty())
+                e.id = refId;
+        } else if (!e.package.isEmpty() && !console) {
+            e.ref = e.package;
+            if (e.launchable.isEmpty())
+                e.launchable = e.id.endsWith(u".desktop") ? e.id : e.id + u".desktop"_s;
+            if (e.id.endsWith(u".desktop"))
+                e.id.chop(8);
+        } else {
+            return std::nullopt;
+        }
         e.name = name.text.isEmpty() ? e.id : name.text;
         e.summary = summary.text;
         e.description = description.text;
@@ -344,6 +365,21 @@ QList<CatalogEntry> Catalog::parse(QIODevice *dev, const QString &remote, const 
 QList<CatalogEntry> Catalog::parseFile(const QString &path, const QString &remote, const QString &iconDir,
                                        const QString &locale)
 {
+    if (path.endsWith(u".gz")) {
+        QByteArray all, part(1 << 18, Qt::Uninitialized);
+        gzFile z = gzopen(QFile::encodeName(path).constData(), "rb");
+        if (!z)
+            return {};
+        int n = 0;
+        while ((n = gzread(z, part.data(), unsigned(part.size()))) > 0)
+            all.append(part.constData(), n);
+        gzclose(z);
+        if (n < 0)
+            return {};
+        QBuffer b(&all);
+        b.open(QIODevice::ReadOnly);
+        return parse(&b, remote, iconDir, locale);
+    }
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly))
         return {};
@@ -438,6 +474,48 @@ QList<Catalog::Source> Catalog::findSources(const QStringList &roots, const QStr
     }
     QList<Source> out = best.values();
     std::sort(out.begin(), out.end(), [](const Source &a, const Source &b) { return a.remote < b.remote; });
+    return out;
+}
+
+QList<Catalog::Source> Catalog::findArchSources(const QString &dir)
+{
+    QList<Source> out;
+    const QDir xml(dir + u"/xml"_s);
+    for (const QFileInfo &fi : xml.entryInfoList({u"*.xml.gz"_s}, QDir::Files, QDir::Name)) {
+        const QString repo = fi.fileName().chopped(7);
+        out.append({repo, fi.absoluteFilePath(), dir + u"/icons/archlinux-arch-"_s + repo, fi.lastModified()});
+    }
+    return out;
+}
+
+QList<CatalogEntry> Catalog::choose(const QList<CatalogEntry> &all, const QSet<QString> &flatpaks, const QSet<QString> &packages)
+{
+    // the same app: the same id, or the same name with the same last part of the id (gimp, org.gimp.GIMP)
+    const auto keys = [](const CatalogEntry &e) {
+        const QString id = e.id.toLower();
+        return QStringList{id, id.section(u'.', -1) + u'|' + e.name.toLower()};
+    };
+    QHash<QString, qsizetype> flathub;
+    for (qsizetype i = 0; i < all.size(); ++i)
+        if (all[i].package.isEmpty())
+            for (const QString &k : keys(all[i]))
+                flathub.insert(k, i);
+    QSet<qsizetype> drop;
+    for (qsizetype i = 0; i < all.size(); ++i) {
+        if (all[i].package.isEmpty())
+            continue;
+        for (const QString &k : keys(all[i])) {
+            const auto it = flathub.constFind(k);
+            if (it == flathub.constEnd())
+                continue;
+            drop.insert(packages.contains(all[i].package) && !flatpaks.contains(all[*it].id) ? *it : i);
+            break;
+        }
+    }
+    QList<CatalogEntry> out;
+    for (qsizetype i = 0; i < all.size(); ++i)
+        if (!drop.contains(i))
+            out.append(all[i]);
     return out;
 }
 

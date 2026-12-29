@@ -95,7 +95,7 @@ Window {
     Shortcut { sequences: [StandardKey.Close, "Ctrl+Q", "Meta+Q", "Meta+W"]; onActivated: win.close() }
     Shortcut { sequences: [StandardKey.Find, "Meta+F"]; onActivated: sidebar.focusSearch() }
     Shortcut { sequences: ["Meta+[", "Alt+Left", StandardKey.Back]; onActivated: win.back() }
-    Shortcut { sequences: [StandardKey.Refresh, "Meta+R"]; onActivated: { store.refreshInstalled(); store.refreshMetadata() } }
+    Shortcut { sequences: [StandardKey.Refresh, "Meta+R"]; onActivated: { store.refreshInstalled(); store.refreshMetadata(); store.checkSystem(true) } }
 
     Rectangle {
         id: body
@@ -151,6 +151,7 @@ Window {
                 MouseArea { anchors.fill: parent; onClicked: store.clearMessage() }
             }
         }
+        QuestionSheet { anchors.fill: parent }
         // hairline outline, like every Golden Gate window
         Rectangle {
             anchors.fill: parent

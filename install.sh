@@ -82,7 +82,7 @@ pac_install base-devel git rsync pciutils acl curl \
   power-profiles-daemon xdg-user-dirs xdg-utils \
   noto-fonts noto-fonts-emoji noto-fonts-cjk inter-font ttf-jetbrains-mono \
   7zip xorg-xcursorgen libheif ffmpeg librsvg python-pillow python-numpy \
-  flatpak fish fastfetch sddm xorg-server plymouth kvantum breeze breeze-icons \
+  flatpak packagekit archlinux-appstream-data fish fastfetch sddm xorg-server plymouth kvantum breeze breeze-icons \
   ddcutil brightnessctl
 
 # ---------------------------------------------------------------------------------------------------------------

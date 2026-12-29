@@ -10,6 +10,7 @@
 #include <QDateTime>
 #include <QHash>
 #include <QList>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -27,7 +28,9 @@ struct Screenshot {
 struct CatalogEntry {
     QString id;          // AppStream id == flatpak app id (org.gimp.GIMP)
     QString ref;         // flatpak bundle ref: app/org.gimp.GIMP/x86_64/stable
-    QString remote;      // flatpak remote the metadata came from (flathub)
+    QString remote;      // flatpak remote the metadata came from (flathub), or Arch's repository (extra)
+    QString package;     // Arch package (plan9port); empty for a Flatpak
+    QString launchable;  // its desktop file's id
     QString name;
     QString summary;
     QString description; // AppStream description markup turned into simple rich text (<p>, <ul><li>)
@@ -84,6 +87,10 @@ public:
     };
     static QList<Source> findSources(const QStringList &installationRoots, const QString &arch);
     static QString flatpakArch();
+    // Arch's repositories: package archlinux-appstream-data, <dir>/xml/extra.xml.gz and <dir>/icons/archlinux-arch-extra/
+    static QList<Source> findArchSources(const QString &dir);
+    // One app from both: Flathub's, unless Arch's package is the one that is installed
+    static QList<CatalogEntry> choose(const QList<CatalogEntry> &all, const QSet<QString> &flatpaks, const QSet<QString> &packages);
 
     void setEntries(QList<CatalogEntry> entries);
     const QList<CatalogEntry> &entries() const { return m_entries; }

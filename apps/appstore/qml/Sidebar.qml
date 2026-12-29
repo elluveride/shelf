@@ -19,7 +19,7 @@ Rectangle {
         { id: "categories", title: qsTr("Categories"), symbol: "square.grid.2x2" },
         { id: "updates", title: qsTr("Updates"), symbol: "arrow.down.square" }
     ]
-    readonly property int updateCount: store.updateIds.length
+    readonly property int updateCount: store.updateIds.length + (store.revision >= 0 && store.systemUpdate().id ? 1 : 0)
 
     function focusSearch() { field.forceActiveFocus(); field.selectAll() }
 
@@ -148,7 +148,7 @@ Rectangle {
         anchors.bottomMargin: Tokens.appStoreSidebarFooter
         text: store.refreshing ? qsTr("Updating catalog…")
               : store.loading ? qsTr("Loading catalog…")
-              : store.appCount > 0 ? qsTr("%1 apps on Flathub").arg(store.appCount) : ""
+              : store.appCount > 0 ? qsTr("%1 apps").arg(store.appCount) : ""
         font: Tokens.calloutStyleFont
         color: Tokens.labelSecondary
         elide: Text.ElideRight

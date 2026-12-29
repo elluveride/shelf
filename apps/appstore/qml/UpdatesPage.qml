@@ -10,8 +10,12 @@ Page {
     // everything else that's installed (apps with a pending update are listed above already)
     readonly property var installedApps: store.revision >= 0
                                          ? store.installed().filter(a => store.updateIds.indexOf(a.id) < 0) : []
+    readonly property var system: store.revision >= 0 ? store.systemUpdate() : ({})
+    Component.onCompleted: store.checkSystem()
     readonly property bool anyIdle: {
         store.revision
+        if (store.stateName("arch:system") === "update")
+            return true
         for (const a of pending)
             if (store.stateName(a.id) === "update")
                 return true
@@ -36,7 +40,7 @@ Page {
                 id: updateAll
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                visible: page.pending.length > 0
+                visible: page.pending.length > 0 || !!page.system.id
                 large: true
                 label: qsTr("Update All")
                 opacity: page.anyIdle ? 1 : Tokens.appStoreDisabledOpacity
@@ -44,11 +48,26 @@ Page {
             }
         }
         EmptyState {
-            visible: page.pending.length === 0
+            visible: page.pending.length === 0 && !page.system.id
             width: parent.width
-            busy: !store.installedKnown
+            busy: !store.installedKnown || store.systemChecking
             symbol: "checkmark.circle.fill"
-            title: store.installedKnown ? qsTr("All Apps Are Up to Date") : qsTr("Checking for Updates…")
+            title: store.installedKnown && !store.systemChecking ? qsTr("All Apps Are Up to Date") : qsTr("Checking for Updates…")
+        }
+        AppRow {
+            visible: !!page.system.id
+            width: page.columnWidth
+            app: page.system
+            separator: page.pending.length > 0
+        }
+        Text {
+            visible: store.systemError !== ""
+            width: parent.width
+            text: qsTr("Arch Linux couldn’t be checked for updates: %1").arg(store.systemError)
+            textFormat: Text.PlainText
+            font: Tokens.calloutStyleFont
+            color: Tokens.labelSecondary
+            wrapMode: Text.Wrap
         }
         Repeater {
             model: page.pending

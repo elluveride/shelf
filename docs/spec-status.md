@@ -11,7 +11,7 @@ Audit of every testable requirement in [IDEA2.0.md](IDEA2.0.md), in its order, o
 | **owner** | needs his hardware, account, decision or sudo |
 | **dropped** | given up by the spec itself, or put off by it until after 1.0 |
 
-164 rows done, 39 partial, 10 missing, 0 in progress, 24 owner, 6 dropped.
+166 rows done, 38 partial, 9 missing, 0 in progress, 24 owner, 6 dropped.
 
 † = run for this audit on 3ec5fcc: CTest (117 in the sandbox and finder-core), the tools tests (248), the token check, and the nested drivers so marked. Everything
 else in the evidence column was read (code, test, capture or older log), not run again. Numbers in brackets like [K3] point to "Contradictions".
@@ -189,7 +189,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | View switches (name or category, icons or list) | done | the "…" has Grid and List: apps-menus-e2e.py `appsview` | Apple's text names Grid, List and iPhone apps, which Shelf has none of; the list's look is an estimate [K7] |
 | Programs that came along with Shelf stay out | done | Konsole, Kvantum Manager, Qt's tools: AppsModel::cameWithShelf, tst_apps `programsThatCameWithShelf` | reads pacman's log; without it they show |
 | Right-click: Open, Keep in Dock, Show in Finder | done | AppsView.qml | |
-| Move to Trash (uninstall) | partial | tst_appremover †; Flatpaks go | system packages: see App Store, 6.7 |
+| Move to Trash (uninstall) | done | tst_appremover †; Flatpaks through flatpak, packages through PackageKit with the password sheet | not yet used on his PC |
 
 ## 5.8 Mission Control and Spaces
 
@@ -262,7 +262,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | **6.6 Terminal**: profiles, tabs, panes | done | terminal-profiles-splits †, terminal-e2e.py † | Cmd+D goes to KWin's Peek at Desktop until he moves that key; `shelf-firstrun` prints it |
 | **6.7 Activity Monitor** | partial | proc fixtures and ui tests † | Energy and GPU load have no source on nouveau; it says so |
 | **6.7 App Store**: Flathub | done | three CTest suites † | the real Flathub isn't part of a test |
-| App Store: Arch packages | **missing** | apps/appstore/src/packagekitbackend.cpp is an empty shell: with PackageKit installed it says "aren't supported yet" | not only his decision, as this file used to say: the code is not there. Large |
+| App Store: Arch packages | done | [packagekit.md](packagekit.md): tst_appstore_packagekit †, store-e2e.sh ‡ against the real PackageKit in a sandbox, appstore-arch.py ‡ | not yet used on his PC; a new KWin or Qt version goes through shelf-update |
 | TextEdit | done | three CTest suites †, typing-e2e.py † | tables: later, by 12.6 |
 | Calculator: Basic, Scientific, Programmer, Convert | done | three engines against oracles † | Math Notes: 1.1 |
 | Archive Utility | done | archive-core †, archive-e2e.py † | locked 7z and rar need 7zip |
@@ -446,13 +446,12 @@ Where the spec disagrees with itself or with Apple's pictures. Nothing was chang
 
 Counted on 28 December, with every branch merged up to noon.
 
-1. App Store and uninstalling for Arch packages (apps/appstore/src/packagekitbackend.cpp, shell/backend/appremover.cpp). Large; PackageKit is his decision.
-2. Jarvis: rich cards in Spotlight's answer card, calendar and notes as tools. Medium.
-3. Column view with 10,000 files at 240 Hz on the graphics card. Done meanwhile: hiding the menu bar, sound timing (sound-timing.py), the shell's stall at a restart (restart-stall.py).
-4. Dark menu less blue (fidelity.py: 5.5 levels; needs a second dark still with a menu). Small.
-5. Loose ends: one-line fields without Write with Jarvis, pages dragged between two Preview windows, HDR and VRR in Displays. Small to medium.
-6. Accents in other people's apps (tools/input-method). Large.
-7. Memory: last, by his wish.
+1. Jarvis: rich cards in Spotlight's answer card, calendar and notes as tools. Medium.
+2. Column view with 10,000 files at 240 Hz on the graphics card. Done meanwhile: hiding the menu bar, sound timing (sound-timing.py), the shell's stall at a restart (restart-stall.py).
+3. Dark menu less blue (fidelity.py: 5.5 levels; needs a second dark still with a menu). Small.
+4. Loose ends: one-line fields without Write with Jarvis, pages dragged between two Preview windows, HDR and VRR in Displays. Small to medium.
+5. Accents in other people's apps (tools/input-method). Large.
+6. Memory: last, by his wish.
 
 ## Needs the owner
 
@@ -460,7 +459,7 @@ Counted on 28 December, with every branch merged up to noon.
 - Install the packages after each merge. Cmd+D in Terminal: the line `shelf-firstrun` prints.
 - Sleep: the setting and the test in [sleep.md](sleep.md). The clock after Windows: [clock.md](clock.md).
 - A second boot entry with `nouveau.atomic=1`.
-- Decisions: Apple's files in git (K1); PackageKit; kwallet-pam; CI minutes; wake word; whisper.cpp and piper; natural scrolling for the mouse.
+- Decisions: Apple's files in git (K1); kwallet-pam; CI minutes; wake word; whisper.cpp and piper; natural scrolling for the mouse.
 - Accounts: Jarvis against the real model, once with Screen on; Music signed in; the Mesa report.
 - Hardware: touchpad, printer, second user, a server for Finder, HDR display, fingerprint reader, a laptop.
 - A Mac: recordings and dark stills (SPEC-desktop-motion.md 19), 1x stills, the blind test.

@@ -10,7 +10,9 @@
 
 #include "backend.h"
 #include "catalog.h"
+#include "packagekitbackend.h"
 
+#include <QDateTime>
 #include <QHash>
 #include <QJsonObject>
 #include <QObject>
@@ -35,6 +37,10 @@ class Store : public QObject
     Q_PROPERTY(QString message READ message NOTIFY messageChanged)
     Q_PROPERTY(QString backendName READ backendName CONSTANT)
     Q_PROPERTY(QString packageKitStatus READ packageKitStatus CONSTANT)
+    // An operation waits for an answer: {id, title, info, action, destructive, icon}; empty = nothing to ask
+    Q_PROPERTY(QVariantMap question READ question NOTIFY questionChanged)
+    Q_PROPERTY(bool systemChecking READ systemChecking NOTIFY revisionChanged)
+    Q_PROPERTY(QString systemError READ systemError NOTIFY revisionChanged)
 public:
     enum State { Unavailable, Get, Queued, Installing, Open, Update, Updating, Removing };
     Q_ENUM(State)
@@ -42,7 +48,8 @@ public:
     explicit Store(PackageBackend *backend, QObject *parent = nullptr);
     ~Store() override;
 
-    void setPackageKit(PackageBackend *pk) { m_packageKit = pk; }
+    void setPackageKit(PackageKitBackend *pk);
+    void setArchData(const QString &dir) { m_archData = dir; }   // archlinux-appstream-data's folder
     // Curated Discover/section content (featured.json); a missing file just leaves Discover to the catalog order.
     bool loadFeatured(const QString &path);
     // Tests: put entries in directly instead of parsing appstream from the backend's installations.
@@ -60,6 +67,13 @@ public:
     QString message() const { return m_message; }
     QString backendName() const;
     QString packageKitStatus() const;
+    QVariantMap question() const { return m_question; }
+    bool systemChecking() const { return m_systemChecking; }
+    QString systemError() const { return m_systemError; }
+    Q_INVOKABLE void answer(bool yes);
+    // Arch's packages as one row ("arch:system"); asks the network at most every ten minutes unless `now`
+    Q_INVOKABLE void checkSystem(bool now = false);
+    Q_INVOKABLE QVariantMap systemUpdate() const;
 
     State state(const QString &id) const;
     // Startup: parse the catalog (async), list installed apps, refresh stale metadata (unless offline).
@@ -94,6 +108,7 @@ Q_SIGNALS:
     void catalogChanged();
     void revisionChanged();
     void messageChanged();
+    void questionChanged();
     void appStateChanged(const QString &id);
     void launched(const QString &id);
 
@@ -103,6 +118,10 @@ private:
         bool started = false;
         double progress = 0;
     };
+    PackageBackend *backendFor(const QString &id) const;
+    void startOn(const QString &id, PackageBackend::Operation op, const InstalledApp &a);
+    void merge();   // m_all + what is installed -> the catalog and m_installed
+    void onQuestion(const QString &id, const QVariantMap &sheet);
     void onInstalled(const QList<InstalledApp> &apps);
     void onProgress(const QString &id, double fraction, const QString &status);
     void onFinished(const QString &id, bool ok, const QString &error);
@@ -113,7 +132,17 @@ private:
     QVariantList curated(const QJsonObject &o) const;
 
     QPointer<PackageBackend> m_backend;
-    QPointer<PackageBackend> m_packageKit;
+    QPointer<PackageKitBackend> m_packageKit;
+    QString m_archData = QStringLiteral("/usr/share/swcatalog");
+    QList<CatalogEntry> m_all;                  // both sources, before one of each app is chosen
+    QStringList m_shown;
+    QList<InstalledApp> m_flatpaks;
+    QHash<QString, QString> m_packages;         // Arch package -> version
+    QList<packagekit::Update> m_system;
+    QDateTime m_systemChecked;
+    bool m_systemChecking = false;
+    QString m_systemError;
+    QVariantMap m_question;
     Catalog m_catalog;
     QHash<QString, InstalledApp> m_installed;
     QHash<QString, Job> m_jobs;

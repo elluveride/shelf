@@ -1,4 +1,4 @@
-// shelf-appstore: Shelf's App Store (macOS 27 Golden Gate layout, IDEA.md 6.7). Flathub apps through libflatpak;
+// shelf-appstore: Shelf's App Store (macOS 27 Golden Gate layout, IDEA.md 6.7). Flathub through libflatpak, Arch through PackageKit;
 // catalog, state machine and backends in src/, UI in qml/.
 #include <QCommandLineParser>
 #include <QDBusConnection>
@@ -107,7 +107,8 @@ int main(int argc, char *argv[])
         backend = new appstore::FlatpakBackend(&app);
     }
     auto *store = new appstore::Store(backend, &app);
-    store->setPackageKit(new appstore::PackageKitBackend(&app));
+    if (!p.isSet(demo))   // the demo must not reach the real package manager
+        store->setPackageKit(new appstore::PackageKitBackend(&app));
     store->loadFeatured(u":/appstore/featured.json"_s);
 
     QQmlApplicationEngine engine;

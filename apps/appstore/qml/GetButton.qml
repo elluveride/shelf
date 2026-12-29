@@ -28,6 +28,9 @@ Item {
     width: implicitWidth
     height: implicitHeight
     visible: label !== "" || st !== "unavailable"
+    Accessible.role: Accessible.Button
+    Accessible.name: ringMode ? qsTr("Stop") : text
+    Accessible.onPressAction: label !== "" ? clicked() : store.activate(appId)
 
     Rectangle {
         id: pill

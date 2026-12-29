@@ -67,6 +67,7 @@ qt_add_qml_module(shelf-shell
         backend/userswitch.h backend/userswitch.cpp
         backend/alerts.h backend/alerts.cpp
         backend/appremover.h backend/appremover.cpp
+        ${CMAKE_SOURCE_DIR}/apps/common/packagekit.h ${CMAKE_SOURCE_DIR}/apps/common/packagekit.cpp
         backend/recording.h
     QML_FILES
         Main.qml OnDemand.qml PanelMotion.qml HoverIntent.qml
@@ -205,10 +206,11 @@ if(BUILD_TESTING)
     set_target_properties(tst_desktopfiles PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_desktopfiles PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus)
     add_test(NAME shell-desktopfiles COMMAND tst_desktopfiles)   # its temp dir (and Trash) is in the build tree: one volume
-    add_executable(tst_appremover tests/tst_appremover.cpp backend/appremover.cpp backend/alerts.cpp)
-    target_include_directories(tst_appremover PRIVATE backend)
+    add_executable(tst_appremover tests/tst_appremover.cpp backend/appremover.cpp backend/alerts.cpp
+                   ${CMAKE_SOURCE_DIR}/apps/common/packagekit.h ${CMAKE_SOURCE_DIR}/apps/common/packagekit.cpp)
+    target_include_directories(tst_appremover PRIVATE backend ${CMAKE_SOURCE_DIR}/apps/common)
     set_target_properties(tst_appremover PROPERTIES AUTOMOC ON)
-    target_link_libraries(tst_appremover PRIVATE Qt6::Test Qt6::Qml)
+    target_link_libraries(tst_appremover PRIVATE Qt6::Test Qt6::Qml Qt6::DBus)
     add_test(NAME shell-appremover COMMAND tst_appremover)
     # Switch User: a private system bus with mock-accounts.py (logind, SDDM) and a session bus with the test's own screen locker
     add_executable(tst_userswitch tests/tst_userswitch.cpp backend/userswitch.h backend/userswitch.cpp)

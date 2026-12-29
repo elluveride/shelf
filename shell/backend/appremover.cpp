@@ -1,5 +1,6 @@
 #include "appremover.h"
 #include "alerts.h"
+#include "packagekit.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -146,6 +147,26 @@ void AppRemover::remove(const QString &appId, const Plan &p)
         else
             say(no, tr("Its entry can\u2019t be moved to the Trash."), p.icon);
         return;
+    }
+    if (m_helper.isEmpty() && m_tools.isEmpty() && p.kind != Plan::Pacman) {
+        run(u"/usr/bin/flatpak"_s, {u"uninstall"_s, u"-y"_s, u"--noninteractive"_s, p.kind == Plan::Flatpak ? u"--user"_s : u"--system"_s, u"--"_s, p.targets.first()}, 0,
+            [this, appId, p, no](int code, const QString &, const QString &err) {
+                if (code == 0)
+                    Q_EMIT removed(appId);
+                else
+                    say(no, err.trimmed().section(u'\n', -1), p.icon);
+            });
+        return;
+    }
+    if (m_helper.isEmpty() && m_tools.isEmpty() && packagekit::present()) {
+        auto *t = new packagekit::Transaction(this);
+        connect(t, &packagekit::Transaction::done, this, [this, appId, p, no](const packagekit::Result &r) {
+            if (r.ok)
+                Q_EMIT removed(appId);
+            else if (!r.cancelled)
+                say(no, r.error, p.icon);
+        });
+        return t->remove(p.targets.first());
     }
     if (m_helper.isEmpty())
         return say(no, p.kind == Plan::Pacman ? tr("Shelf can\u2019t uninstall packages yet. In Terminal: sudo pacman -Rs %1").arg(p.targets.first())

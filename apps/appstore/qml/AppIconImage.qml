@@ -10,7 +10,7 @@ Item {
     property real size: Tokens.appStoreAppRowIcon
     width: size; height: size
     readonly property string localFile: source.startsWith("file://") ? decodeURIComponent(source.slice(7)) : source.startsWith("/") ? source : ""
-    readonly property string icon: AssetPaths.appIcon(appId, localFile)     // the file itself for an app Shelf doesn't know
+    readonly property string icon: appId === "arch:system" ? "org.shelf.settings" : AssetPaths.appIcon(appId, localFile)     // the file itself for an app Shelf doesn't know
     readonly property bool remote: source !== "" && localFile === "" && icon === appId && !AssetPaths.hasIcon(appId)
 
     Image {

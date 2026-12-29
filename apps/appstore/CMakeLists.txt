@@ -1,10 +1,11 @@
 # App Store (IDEA.md 6.7): Golden Gate App Store layout on ShelfKit. Flathub apps through libflatpak (installed refs,
-# updates, transactions on a worker thread), AppStream metadata parsed from the remotes' appstream.xml, PackageKit as
-# an unavailable stub. The QML module is a static library so the app, the state-machine tests and the page smoke test
+# updates, transactions on a worker thread), AppStream metadata parsed from the remotes' appstream.xml, Arch's packages through
+# PackageKit (D-Bus; docs/packagekit.md). The QML module is a static library so the app, the state-machine tests and the page smoke test
 # load the same code. Follows the shell's appearance (ShellSettings, same as Settings/Calculator).
 find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 DBus Network)
 find_package(KF6WindowSystem REQUIRED)
 find_package(PkgConfig REQUIRED)
+find_package(ZLIB REQUIRED)   # Arch's catalog is compressed
 pkg_check_modules(FLATPAK IMPORTED_TARGET flatpak>=1.14)
 if(NOT FLATPAK_FOUND)
     message(WARNING "libflatpak not found: shelf-appstore is not built")
@@ -13,7 +14,7 @@ endif()
 
 set(APPSTORE_QML
     Main Sidebar Toolbar Page PageTitle SectionHeader NoCatalog DiscoverPage SectionPage CategoriesPage UpdatesPage
-    ProductPage HeroCard StoryCard AppRow AppGrid AppIconImage GetButton ScreenshotCarousel InfoItem EmptyState
+    ProductPage QuestionSheet HeroCard StoryCard AppRow AppGrid AppIconImage GetButton ScreenshotCarousel InfoItem EmptyState
 )
 set(APPSTORE_QML_FILES)
 foreach(f ${APPSTORE_QML})
@@ -29,6 +30,7 @@ set(APPSTORE_CORE_SOURCES
     src/fakebackend.h src/fakebackend.cpp
     src/flatpakbackend.h src/flatpakbackend.cpp
     src/packagekitbackend.h src/packagekitbackend.cpp
+    ${CMAKE_SOURCE_DIR}/apps/common/packagekit.h ${CMAKE_SOURCE_DIR}/apps/common/packagekit.cpp
     src/imagecache.h src/imagecache.cpp
 )
 
@@ -45,7 +47,7 @@ qt_add_resources(shelfappstore "appstore_data" PREFIX /appstore BASE data FILES 
 target_include_directories(shelfappstore PUBLIC src ${CMAKE_SOURCE_DIR}/apps/common ${CMAKE_SOURCE_DIR}/shell/backend
                            ${CMAKE_SOURCE_DIR}/shelfkit/src)
 target_link_libraries(shelfappstore PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Network shelfkit
-                      PkgConfig::FLATPAK)
+                      PkgConfig::FLATPAK ZLIB::ZLIB)
 
 qt_add_executable(shelf-appstore src/main.cpp)
 target_link_libraries(shelf-appstore PRIVATE shelfappstore shelfappstoreplugin KF6::WindowSystem)
@@ -70,6 +72,17 @@ if(BUILD_TESTING)
                                FEATURED_JSON="${CMAKE_CURRENT_SOURCE_DIR}/data/featured.json")
     add_test(NAME appstore-store COMMAND tst_appstore_store)
     list(APPEND APPSTORE_TARGETS tst_appstore_catalog tst_appstore_store)
+
+    find_program(DBUS_DAEMON dbus-daemon)
+    if(DBUS_DAEMON)
+        add_executable(tst_appstore_packagekit tests/tst_packagekit.cpp)
+        target_link_libraries(tst_appstore_packagekit PRIVATE shelfappstore Qt6::Test)
+        target_compile_definitions(tst_appstore_packagekit PRIVATE FIXTURE_DIR="${_fixture}" ARCH_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/arch")
+        add_test(NAME appstore-packagekit COMMAND tst_appstore_packagekit)
+        add_executable(pkdrive tests/pkdrive.cpp)
+        target_link_libraries(pkdrive PRIVATE shelfappstore)
+        list(APPEND APPSTORE_TARGETS tst_appstore_packagekit pkdrive)
+    endif()
 
     # Real libflatpak transactions against a throwaway local repo, in a temporary user installation
     # (FLATPAK_USER_DIR/FLATPAK_SYSTEM_DIR point into the test's temp dir: the machine's installations are never used).

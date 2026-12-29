@@ -6,9 +6,9 @@
 
 // Apps view > Move to Trash (IDEA.md 5.7): finds out what an app is (a Flatpak, a pacman package, only a launcher file),
 // what else would go with it, asks, and hands the removal to a helper.
-// The last step isn't connected on a real system: removing a package needs root, and the way to get it (PackageKit, or a
-// polkit helper of our own) is the owner's decision. Until then the alert says so. SHELF_UNINSTALL_HELPER names a program
-// that does it, called as `helper flatpak-user|flatpak-system|pacman <name>...`; tests and the harness use a fake one.
+// Packages go through PackageKit, which asks for the password; Flatpaks through `flatpak uninstall`. SHELF_UNINSTALL_HELPER
+// names a program that does it instead, called as `helper flatpak-user|flatpak-system|pacman <name>...`: tests and the
+// harness use a fake one. With other tools set (setTools) and no helper nothing is ever removed.
 class AppRemover : public QObject
 {
     Q_OBJECT

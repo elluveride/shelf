@@ -1,6 +1,5 @@
 // App Store package backends (IDEA.md 6.7): one interface behind the Get / Open / Update button.
-// FlatpakBackend (libflatpak) does the real work; PackageKitBackend is a stub that reports itself unavailable until
-// PackageKit is installed and a real implementation lands (AUR never appears in the GUI). Tests use a fake.
+// FlatpakBackend (libflatpak) for Flathub, PackageKitBackend for Arch's repositories (AUR never appears in the GUI). Tests use a fake.
 //
 // Every call returns immediately; results arrive as signals on the object's (GUI) thread.
 #pragma once
@@ -9,6 +8,7 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QVariantMap>
 
 namespace appstore
 {
@@ -49,6 +49,8 @@ public:
     virtual void start(Operation op, const QString &id, const QString &ref, const QString &remote) = 0;
     virtual void cancel(const QString &id) { Q_UNUSED(id) }
     virtual bool launch(const QString &id) = 0;
+    // What the user chose in the sheet that question() asked for
+    virtual void answer(const QString &id, bool yes) { Q_UNUSED(id) Q_UNUSED(yes) }
     // Refreshes AppStream metadata where that needs no privileges; answers with metadataRefreshed().
     virtual void refreshMetadata() { Q_EMIT metadataRefreshed(false, QString()); }
     // Installation roots whose appstream/ directories the catalog reads (newest copy per remote wins).
@@ -59,6 +61,8 @@ Q_SIGNALS:
     void progress(const QString &id, double fraction, const QString &status);
     void finished(const QString &id, bool ok, const QString &error);
     void metadataRefreshed(bool changed, const QString &error);
+    // An operation goes on only after answer(): {title ("{app}" = its name), info, action, destructive}
+    void question(const QString &id, const QVariantMap &sheet);
 };
 
 } // namespace appstore

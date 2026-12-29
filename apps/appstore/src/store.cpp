@@ -58,6 +58,116 @@ Store::Store(PackageBackend *backend, QObject *parent)
     }
 }
 
+void Store::setPackageKit(PackageKitBackend *pk)
+{
+    m_packageKit = pk;
+    if (!pk)
+        return;
+    connect(pk, &PackageBackend::installedListed, this, [this](const QList<InstalledApp> &apps) {
+        m_packages.clear();
+        for (const auto &a : apps)
+            m_packages.insert(a.id, a.version);
+        merge();
+    });
+    connect(pk, &PackageBackend::progress, this, &Store::onProgress);
+    connect(pk, &PackageBackend::finished, this, &Store::onFinished);
+    connect(pk, &PackageBackend::question, this, &Store::onQuestion);
+    connect(pk, &PackageKitBackend::updatesListed, this, [this](const QList<packagekit::Update> &updates, const QString &error) {
+        m_systemChecking = false;
+        m_systemError = error;
+        if (error.isEmpty()) {
+            m_system = updates;
+            m_systemChecked = QDateTime::currentDateTimeUtc();
+        }
+        bump(PackageKitBackend::kSystem);
+    });
+}
+
+PackageBackend *Store::backendFor(const QString &id) const
+{
+    const CatalogEntry *e = m_catalog.find(id);
+    if (id == PackageKitBackend::kSystem || (e && !e->package.isEmpty()))
+        return m_packageKit;
+    return m_backend;
+}
+
+void Store::onQuestion(const QString &id, const QVariantMap &sheet)
+{
+    m_question = sheet;
+    m_question.insert(u"id"_s, id);
+    if (const CatalogEntry *e = m_catalog.find(id)) {
+        m_question.insert(u"icon"_s, iconUrl(*e));
+    }
+    m_question.insert(u"title"_s, sheet.value(u"title"_s).toString().replace(u"{app}"_s, m_catalog.find(id) ? m_catalog.find(id)->name : id));
+    Q_EMIT questionChanged();
+}
+
+void Store::answer(bool yes)
+{
+    const QString id = m_question.value(u"id"_s).toString();
+    if (id.isEmpty())
+        return;
+    m_question.clear();
+    Q_EMIT questionChanged();
+    if (m_packageKit)
+        m_packageKit->answer(id, yes);
+}
+
+void Store::checkSystem(bool now)
+{
+    if (!m_packageKit || !m_packageKit->available() || m_systemChecking || !m_jobs.isEmpty())
+        return;
+    if (!now && m_systemChecked.isValid() && m_systemChecked.secsTo(QDateTime::currentDateTimeUtc()) < 600)
+        return;
+    m_systemChecking = true;
+    bump(PackageKitBackend::kSystem);
+    m_packageKit->checkUpdates();
+}
+
+QVariantMap Store::systemUpdate() const
+{
+    if (m_system.isEmpty() && !m_jobs.contains(PackageKitBackend::kSystem))
+        return {};
+    QStringList names;
+    for (const auto &u : m_system)
+        names << u.name;
+    return {{u"id"_s, PackageKitBackend::kSystem}, {u"name"_s, tr("Arch Linux")}, {u"icon"_s, QString()}, {u"count"_s, int(m_system.size())},
+            {u"summary"_s, QString((m_system.size() == 1 ? tr("1 package: ") : tr("%1 packages: ").arg(m_system.size())) + names.mid(0, 6).join(u", "_s) + (names.size() > 6 ? u" \u2026"_s : u""_s))}};
+}
+
+// One entry per app (Catalog::choose depends on what is installed), and the installed ones of both kinds
+void Store::merge()
+{
+    QSet<QString> flatpaks;
+    for (const auto &a : std::as_const(m_flatpaks))
+        flatpaks.insert(a.id);
+    const QList<CatalogEntry> shown = Catalog::choose(m_all, flatpaks, QSet<QString>(m_packages.keyBegin(), m_packages.keyEnd()));
+    QStringList ids;
+    for (const auto &e : shown)
+        ids << e.id + u'|' + e.package;
+    if (ids != m_shown) {
+        m_shown = ids;
+        m_catalog.setEntries(shown);
+        ++m_catalogRevision;
+        Q_EMIT catalogChanged();
+    }
+    m_installed.clear();
+    for (const auto &e : m_catalog.entries()) {
+        if (e.package.isEmpty() || !m_packages.contains(e.package))
+            continue;
+        InstalledApp a;
+        a.id = e.id;
+        a.ref = e.package;
+        a.origin = e.remote;
+        a.installation = u"arch"_s;
+        a.version = m_packages[e.package];
+        m_installed.insert(a.id, a);
+    }
+    for (const auto &a : std::as_const(m_flatpaks))
+        m_installed.insert(a.id, a);
+    bump();
+}
+
 Store::~Store()
 {
     ++m_loadGeneration;   // drop a parse still in flight
@@ -81,10 +191,9 @@ bool Store::loadFeatured(const QString &path)
 
 void Store::setEntries(QList<CatalogEntry> entries)
 {
-    m_catalog.setEntries(std::move(entries));
-    ++m_catalogRevision;
-    Q_EMIT catalogChanged();
-    bump();
+    m_all = std::move(entries);
+    m_shown = {QString()};   // new texts and icons count as a change too
+    merge();
 }
 
 void Store::start(bool refresh)
@@ -114,6 +223,8 @@ void Store::reload()
     } else if (m_backend) {
         sources = Catalog::findSources(m_backend->appstreamRoots(), Catalog::flatpakArch());
     }
+    if (m_packageKit && m_packageKit->available() && (fixture.isEmpty() || qEnvironmentVariableIsSet("SHELF_APPSTORE_ARCH")))
+        sources += Catalog::findArchSources(qEnvironmentVariable("SHELF_APPSTORE_ARCH", m_archData));
     const int gen = ++m_loadGeneration;
     m_loading = true;
     Q_EMIT loadingChanged();
@@ -138,6 +249,8 @@ void Store::refreshInstalled()
 {
     if (m_backend)
         m_backend->listInstalled();
+    if (m_packageKit && m_packageKit->available())
+        m_packageKit->listInstalled();
 }
 
 void Store::refreshMetadata()
@@ -173,10 +286,13 @@ Store::State Store::state(const QString &id) const
             return Removing;
         }
     }
+    if (id == PackageKitBackend::kSystem)
+        return m_system.isEmpty() ? Unavailable : Update;
     if (auto it = m_installed.constFind(id); it != m_installed.constEnd())
         return it->updateAvailable ? Update : Open;
     const CatalogEntry *e = m_catalog.find(id);
-    return e && !e->ref.isEmpty() && m_backend && m_backend->available() ? Get : Unavailable;
+    const PackageBackend *b = backendFor(id);
+    return e && !e->ref.isEmpty() && b && b->available() ? Get : Unavailable;
 }
 
 QString Store::stateName(const QString &id) const
@@ -210,8 +326,12 @@ void Store::activate(const QString &id)
         update(id);
         break;
     case Open:
-        if (m_backend && m_backend->launch(id))
+        if (const CatalogEntry *e = m_catalog.find(id); e && !e->package.isEmpty()) {
+            if (m_packageKit && m_packageKit->launch(e->launchable))
+                Q_EMIT launched(id);
+        } else if (m_backend && m_backend->launch(id)) {
             Q_EMIT launched(id);
+        }
         break;
     case Queued:
     case Installing:
@@ -230,7 +350,7 @@ bool Store::install(const QString &id)
     const CatalogEntry *e = m_catalog.find(id);
     m_jobs.insert(id, Job{PackageBackend::Operation::Install});
     bump(id);
-    m_backend->start(PackageBackend::Operation::Install, id, e->ref, e->remote);
+    backendFor(id)->start(PackageBackend::Operation::Install, id, e->ref, e->remote);
     return true;
 }
 
@@ -238,10 +358,7 @@ bool Store::update(const QString &id)
 {
     if (state(id) != Update)
         return false;
-    const InstalledApp &a = m_installed[id];
-    m_jobs.insert(id, Job{PackageBackend::Operation::Update, true});
-    bump(id);
-    m_backend->start(PackageBackend::Operation::Update, id, a.ref, a.origin);
+    startOn(id, PackageBackend::Operation::Update, m_installed.value(id));
     return true;
 }
 
@@ -250,17 +367,28 @@ bool Store::uninstall(const QString &id)
     const State s = state(id);
     if (s != Open && s != Update)
         return false;
-    const InstalledApp &a = m_installed[id];
-    m_jobs.insert(id, Job{PackageBackend::Operation::Uninstall, true});
-    bump(id);
-    m_backend->start(PackageBackend::Operation::Uninstall, id, a.ref, a.origin);
+    startOn(id, PackageBackend::Operation::Uninstall, m_installed.value(id));
     return true;
+}
+
+void Store::startOn(const QString &id, PackageBackend::Operation op, const InstalledApp &a)
+{
+    PackageBackend *b = a.installation == u"arch" ? static_cast<PackageBackend *>(m_packageKit) : backendFor(id);
+    if (!b)
+        return;
+    m_jobs.insert(id, Job{op, true});
+    bump(id);
+    b->start(op, id, a.ref, a.origin);
 }
 
 void Store::cancel(const QString &id)
 {
-    if (m_jobs.contains(id) && m_backend)
-        m_backend->cancel(id);
+    if (!m_jobs.contains(id))
+        return;
+    if (m_question.value(u"id"_s) == id)
+        answer(false);
+    else if (PackageBackend *b = backendFor(id))
+        b->cancel(id);
 }
 
 int Store::updateAll()
@@ -269,16 +397,15 @@ int Store::updateAll()
     const QStringList ids = updateIds();
     for (const QString &id : ids)
         n += update(id) ? 1 : 0;
+    n += update(PackageKitBackend::kSystem) ? 1 : 0;
     return n;
 }
 
 void Store::onInstalled(const QList<InstalledApp> &apps)
 {
-    m_installed.clear();
-    for (const auto &a : apps)
-        m_installed.insert(a.id, a);
+    m_flatpaks = apps;
     m_installedKnown = true;
-    bump();
+    merge();
 }
 
 void Store::onProgress(const QString &id, double fraction, const QString &)
@@ -298,7 +425,21 @@ void Store::onFinished(const QString &id, bool ok, const QString &error)
         return;
     const auto op = it->op;
     m_jobs.erase(it);
-    if (ok) {
+    if (m_question.value(u"id"_s) == id) {
+        m_question.clear();
+        Q_EMIT questionChanged();
+    }
+    const CatalogEntry *entry = m_catalog.find(id);
+    if (ok && (id == PackageKitBackend::kSystem || (entry && !entry->package.isEmpty()))) {
+        if (op != PackageBackend::Operation::Uninstall)
+            m_system.clear();   // an installation brought everything up to date
+        if (entry && op == PackageBackend::Operation::Install)
+            m_packages.insert(entry->package, QString());
+        else if (entry && op == PackageBackend::Operation::Uninstall)
+            m_packages.remove(entry->package);
+        merge();
+        refreshInstalled();
+    } else if (ok) {
         switch (op) {
         case PackageBackend::Operation::Install:
             if (const CatalogEntry *e = m_catalog.find(id)) {
@@ -308,6 +449,7 @@ void Store::onFinished(const QString &id, bool ok, const QString &error)
                 a.origin = e->remote;
                 a.version = e->version;
                 m_installed.insert(id, a);
+                m_flatpaks.append(a);
             }
             break;
         case PackageBackend::Operation::Update:
@@ -316,12 +458,13 @@ void Store::onFinished(const QString &id, bool ok, const QString &error)
             break;
         case PackageBackend::Operation::Uninstall:
             m_installed.remove(id);
+            m_flatpaks.removeIf([&id](const InstalledApp &a) { return a.id == id; });
             break;
         }
         refreshInstalled();   // the backend's word (versions, sizes, related updates) replaces the optimistic state
     } else if (!error.isEmpty()) {
         const CatalogEntry *e = m_catalog.find(id);
-        setMessage(tr("%1: %2").arg(e ? e->name : id, error));
+        setMessage(tr("%1: %2").arg(e ? e->name : id == PackageKitBackend::kSystem ? tr("Arch Linux") : id, error));
     }
     bump(id);
 }
@@ -416,6 +559,7 @@ QVariantMap Store::app(const QString &id) const
     m.insert(u"license"_s, e->license);
     m.insert(u"homepage"_s, e->homepage);
     m.insert(u"remote"_s, e->remote);
+    m.insert(u"package"_s, e->package);
     m.insert(u"ref"_s, e->ref);
     m.insert(u"version"_s, e->version);
     m.insert(u"released"_s, e->released.isValid() ? loc.toString(e->released.date(), QLocale::ShortFormat) : QString());

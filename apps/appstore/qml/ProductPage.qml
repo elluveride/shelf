@@ -71,12 +71,16 @@ Page {
                     text: page.confirmUninstall ? qsTr("Click Again to Uninstall") : qsTr("Uninstall")
                     font: Tokens.bodyStyleFont
                     color: page.confirmUninstall ? Tokens.appStoreBadge : Tokens.accent
+                    Accessible.role: Accessible.Button
+                    Accessible.name: text
                     MouseArea {
                         anchors.fill: parent
                         anchors.margins: -Tokens.appStoreHitSlop
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            if (page.confirmUninstall) {
+                            if (page.app.package) {
+                                store.uninstall(page.appId)   // asks itself, with what else goes
+                            } else if (page.confirmUninstall) {
                                 page.confirmUninstall = false
                                 store.uninstall(page.appId)
                             } else {
@@ -161,11 +165,11 @@ Page {
                 width: Tokens.appStoreInfoColumnWidth; caption: qsTr("Installed")
                 value: page.app.installedVersion !== undefined
                        ? [page.app.installedVersion || qsTr("Yes"), page.app.installedSize || "",
-                          page.app.installation === "system" ? qsTr("(all users)") : ""].filter(s => s !== "").join(" ")
+                          page.app.installation === "system" || page.app.installation === "arch" ? qsTr("(all users)") : ""].filter(s => s !== "").join(" ")
                        : ""
             }
             InfoItem { width: Tokens.appStoreInfoColumnWidth; caption: qsTr("License"); value: page.app.license || "" }
-            InfoItem { width: Tokens.appStoreInfoColumnWidth; caption: qsTr("Source"); value: page.app.remote ? qsTr("Flatpak · %1").arg(page.app.remote) : "" }
+            InfoItem { width: Tokens.appStoreInfoColumnWidth; caption: qsTr("Source"); value: page.app.package ? qsTr("Arch Linux · %1").arg(page.app.remote) : page.app.remote ? qsTr("Flatpak · %1").arg(page.app.remote) : "" }
             InfoItem {
                 width: Tokens.appStoreInfoColumnWidth; caption: qsTr("Website")
                 value: page.app.homepage ? page.app.homepage.replace(/^https?:\/\//, "").replace(/\/$/, "") : ""
