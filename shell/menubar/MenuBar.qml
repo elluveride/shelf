@@ -37,8 +37,9 @@ Window {
 
     readonly property real lum: ShellState.imageLuminance(wallpaper, 0, 0, 1, height / (screen ? screen.height : 900))
     readonly property bool darkLabels: tinted ? !Tokens.dark : lum > 0.6
-    readonly property color ink: darkLabels ? Qt.rgba(0, 0, 0, 0.85) : Qt.rgba(1, 1, 1, 0.96)
+    readonly property color ink: darkLabels ? Qt.rgba(0, 0, 0, 0.85) : "white"
     readonly property color highlight: darkLabels ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.22)
+    readonly property bool fine: Screen.width > 0 && Screen.devicePixelRatio >= 2   // its own change isn't told when the scale is set, the width's is
     readonly property bool sfPro: Tokens.fontFamily.indexOf("SF Pro") === 0
 
     Component.onCompleted: {
@@ -80,7 +81,7 @@ Window {
         function onMenuAtRequested(i) {
             const t = bar.titleItems()[i] || (foldTitle.visible ? foldTitle : null)
             if (!t) return
-            ShellState.menuX = t.mapToItem(null, 0, 0).x
+            ShellState.menuX = t.menuLeft()
             ShellState.openMenu = t.menu
         }
         function onMenuStepRequested(d) {
@@ -88,7 +89,7 @@ Window {
             const cur = titles.findIndex((t) => t.open)
             if (cur < 0) return
             const next = titles[(cur + d + titles.length) % titles.length]
-            ShellState.menuX = next.mapToItem(null, 0, 0).x
+            ShellState.menuX = next.menuLeft()
             ShellState.openMenu = next.menu
         }
     }
@@ -103,7 +104,7 @@ Window {
     function dragMenus(p, released) {
         if (!released && ShellState.openMenu !== "" && p.y >= 0 && p.y < bar.height) {
             const t = titleItems().find((i) => p.x >= left.x + i.x && p.x < left.x + i.x + i.width)
-            if (t && !t.open) { ShellState.menuX = left.x + t.x; ShellState.openMenu = t.menu; return }
+            if (t && !t.open) { ShellState.menuX = t.menuLeft(); ShellState.openMenu = t.menu; return }
         }
         ShellState.dragMenu(p.x, p.y, released)
     }
@@ -409,6 +410,7 @@ Window {
             Text {
                 id: clock
                 anchors.centerIn: parent
+                anchors.verticalCenterOffset: bar.fine ? Tokens.labelDrop : 0
                 readonly property bool seconds: ShellSettings.clockSeconds
                 readonly property date now: seconds ? SecondClock.now : MinuteClock.now   // SecondClock runs only then (Main.qml)
                 readonly property string dateFormat: ClockFormat.dateFormat(ShellSettings)

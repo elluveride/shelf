@@ -156,6 +156,7 @@ QtObject {
         const tabs = w ? w.tabs.length : 0
         const sep = { separator: true }
         const it = (text, command, shortcut, enabled) => ({ text: text, command: command, shortcut: shortcut || "", enabled: enabled !== false && (has || command === "newWindow" || command === "help") })
+        const place = (text, symbol, command, shortcut, enabled) => Object.assign(it(text, command, shortcut, enabled), { symbol: symbol })
         const radio = (text, command, shortcut, on) => Object.assign(it(text, command, shortcut), { radio: true, checked: on })
         const check = (text, command, on) => Object.assign(it(text, command), { checked: on })
         const winItems = windows.map((x, i) => ({ text: x.title, command: "window:" + i, checked: x === w }))
@@ -225,18 +226,19 @@ QtObject {
                 it("Forward", "forward", "\u2318]", has && b.canGoForward),
                 it("Enclosing Folder", "up", "\u2318\u2191", has && FileOps.parentUrl(b.location) !== ""),
                 sep,
-                it("Recents", "go:recentlyused:/files", "\u21E7\u2318F"),
-                it("Documents", "go:file://" + Places.folder("documents"), "\u21E7\u2318O"),
-                it("Desktop", "go:file://" + Places.folder("desktop"), "\u21E7\u2318D"),
-                it("Downloads", "go:file://" + Places.folder("downloads"), "\u2325\u2318L"),
-                it("Home", "go:" + homeUrl, "\u21E7\u2318H"),
-                it("Computer", "go:file:///", "\u21E7\u2318C"),
-                it("Network", "go:" + Places.networkUrl, "\u21E7\u2318K", Places.networkUrl !== ""),
-                it("Applications", "go:applications:/", "\u21E7\u2318A"),
-                it("Trash", "go:trash:/"),
+                place("Recents", "clock", "go:recentlyused:/files", "\u21E7\u2318F"),
+                place("Documents", "doc", "go:file://" + Places.folder("documents"), "\u21E7\u2318O"),
+                place("Desktop", "menubar.dock.rectangle", "go:file://" + Places.folder("desktop"), "\u21E7\u2318D"),
+                place("Downloads", "arrow.down.circle", "go:file://" + Places.folder("downloads"), "\u2325\u2318L"),
+                place("Home", "house", "go:" + homeUrl, "\u21E7\u2318H"),
+                place("Computer", "laptopcomputer", "go:file:///", "\u21E7\u2318C"),
+                place("Network", "network", "go:" + Places.networkUrl, "\u21E7\u2318K", Places.networkUrl !== ""),
+                place("Applications", "appstore", "go:applications:/", "\u21E7\u2318A"),
+                place("Trash", "trash", "go:trash:/"),
                 sep,
                 { text: "Recent Folders", enabled: has && FinderConfig.recentFolders.length > 0, children: FinderConfig.recentFolders
                     .map(u => it(FileOps.displayName(u), "go:" + u)).concat([sep, it("Clear Menu", "clearRecents")]) },
+                sep,
                 it("Go to Folder\u2026", "goTo", "\u21E7\u2318G"),
                 it("Connect to Server\u2026", "connect", "\u2318K") ] },
             { text: "Window", children: [

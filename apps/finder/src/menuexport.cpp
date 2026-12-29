@@ -283,6 +283,8 @@ FinderMenuNode MenuExport::build(const QVariantMap &item, const QString &key)
         p.insert(QStringLiteral("toggle-type"), item.value(QStringLiteral("radio")).toBool() ? QStringLiteral("radio") : QStringLiteral("checkmark"));
         p.insert(QStringLiteral("toggle-state"), item.value(QStringLiteral("checked")).toBool() ? 1 : 0);
     }
+    if (item.contains(QStringLiteral("symbol")))   // our own menu bar draws it; not icon-name, which means an icon theme's
+        p.insert(QStringLiteral("x-shelf-symbol"), item.value(QStringLiteral("symbol")));
     const QStringList c = chord(item.value(QStringLiteral("shortcut")).toString());
     if (!c.isEmpty())
         p.insert(QStringLiteral("shortcut"), QVariant::fromValue(QList<QStringList>{c}));

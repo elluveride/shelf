@@ -1,10 +1,19 @@
 {
- "$doc": "Places for fidelity.py. windows: Apple's still (27-Golden-Gate-<still>.png), Shelf's program for it, the still's window size in pt and the places to compare, [x, y, w, h] pt from the window's corner, four more numbers where the same thing lies elsewhere on Shelf. 'label ...' = the purest pixels of the text there. meant: surfaces that differ on purpose or can't be told from this material, with the reason. open: faults that are known and not fixed yet; they are printed as FAIL but don't make the run fail.",
+ "$doc": "Places for fidelity.py. windows: Apple's still (27-Golden-Gate-<still>.png), Shelf's program for it, the still's window size in pt and the places to compare, [x, y, w, h] pt from the window's corner, four more numbers where the same thing lies elsewhere on Shelf. 'label ...' = the purest pixels of the text there. meant: surfaces that differ on purpose or can't be told from this material, with the reason. screens: the whole screen while that window is at x and a call to the shell is done. open: faults that are known and not fixed yet; they are printed as FAIL but don't make the run fail.",
  "meant": {
   "light cc": "K17: white labels at 4.5:1 or better ($clearDim) make it darker than Apple's over bright wallpaper"
  },
  "open": {
   "light centre panels": "mean passes, 99th percentile 21: at two places Apple's panel is so bright that white on it is at 3.7:1 (left margin at y 450, Apps at x 412 and 756); Shelf stops at 4.5:1. And 13 levels too bright in one corner (left margin at y 300), where Apple's glass bends more of the desktop in"
+ },
+ "screens": {
+  "control-center": {"with": "", "call": ["ToggleControlCenter"]},
+  "spotlight": {"with": "", "call": ["ShowSpotlight", "e"]},
+  "apps": {"with": "", "call": ["ToggleApps"]},
+  "banner": {"with": "", "call": ["notify", "Disk Not Ejected Properly", "Eject “Time Machine” before disconnecting or turning it off."]},
+  "bar": {"with": "finder", "x": 474, "call": []},
+  "finder-menu": {"with": "finder", "x": 474, "call": ["OpenMenuAt", 1]},
+  "go-menu": {"with": "finder", "x": 474, "call": ["OpenMenuAt", 5]}
  },
  "windows": {
   "textedit": {"still": "TextEdit", "app": "shelf-textedit \"$HOME/crazy.txt\"", "mode": "light", "size": [586, 488], "places": {
@@ -30,7 +39,7 @@
    "content": [450, 20, 200, 10],
    "card": [270, 330, 120, 20],
    "selected row": [150, 406, 60, 12, 150, 336, 60, 10],
-   "slider": [490, 361, 60, 2, 490, 357, 60, 2],
+   "slider": [490, 361, 60, 2],
    "label heading": [262, 413, 44, 14],
    "label row": [262, 76, 75, 14],
    "label secondary": [348, 479, 52, 11],

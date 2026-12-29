@@ -7,7 +7,7 @@ import ShelfShell
 // the stack, so clicks outside it reach the desktop.
 Window {
     id: win
-    width: Tokens.bannerWidth + 22   // to the screen edge: a banner slides off the screen, not off its surface
+    width: Tokens.bannerWidth + 10 + Tokens.bannerRightGap   // to the screen edge: a banner slides off the screen, not off its surface
     height: Math.max(1, heldHeight + 12)
     // Grows at once but keeps its size until the last banner is gone: the banners below still have to slide up inside
     // it, and a resize under visible banners squashed them for a frame. Input is cut to the stack instead.

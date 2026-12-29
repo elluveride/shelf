@@ -188,8 +188,9 @@ def gen_qml(t: dict, colors: dict) -> str:
           f"    readonly property real glassBlurRadius: {g['blurRadius']}",
           f"    readonly property real glassSaturation: {g['saturation']}",
           f"    readonly property real glassTintAlpha: {g['tintAlphaBase']} + {g['tintAlphaRange']} * glassOpacity",
-          f"    readonly property color glassTint: dark ? Qt.rgba({td[0]}/255, {td[1]}/255, {td[2]}/255, glassTintAlpha)"
-          f" : Qt.rgba({tl[0]}/255, {tl[1]}/255, {tl[2]}/255, glassTintAlpha)",
+          f"    readonly property real glassTintShare: dark ? glassTintAlpha : Math.max({g['lightTintMin']}, glassTintAlpha)   // black labels on it stay readable",
+          f"    readonly property color glassTint: dark ? Qt.rgba({td[0]}/255, {td[1]}/255, {td[2]}/255, glassTintShare)"
+          f" : Qt.rgba({tl[0]}/255, {tl[1]}/255, {tl[2]}/255, glassTintShare)",
           f"    readonly property real glassEdgeDarkenAlpha: {g['edgeDarken']['alpha']}",
           f"    readonly property real glassSpecularAlpha: {g['specular']['alpha']}",
           f"    readonly property real glassSpecularFade: {g['specular']['fadePx']}",

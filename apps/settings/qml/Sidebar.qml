@@ -14,6 +14,7 @@ Item {
     // a little of the desktop comes through at the edges, blurred by KWin (main.cpp asks for it); not in the background and not
     // with Reduce transparency or Increase contrast
     property bool glass: false
+    readonly property real drop: Screen.devicePixelRatio >= 2 ? Tokens.labelDrop : 0
     readonly property color secondary: Tokens.increaseContrast ? Tokens.labelSecondary : Tokens.settingsSidebarSecondary
     ShaderEffect {
         anchors.fill: parent
@@ -59,6 +60,8 @@ Item {
         const i = indexOf(selectedId)
         if (i < 0)
             return
+        if (!list.itemAtIndex(i))
+            list.forceLayout()          // at the start: the rows near the top don't need a jump, which left the list 5 pt off
         if (!list.itemAtIndex(i))
             list.positionViewAtIndex(i, ListView.Center)
         const it = list.itemAtIndex(i)
@@ -207,13 +210,12 @@ Item {
         width: parent.width - 2 * x; height: Tokens.settingsSearchHeight
         radius: height / 2
         color: Tokens.settingsSearchField
-        border.width: 1
-        border.color: Tokens.settingsSearchStroke
+        CapsuleStroke { id: stroke; soft: Tokens.settingsSearchStroke; along: Tokens.capsuleStrokeSearchTop; ends: Tokens.capsuleStrokeSearchSide }
         Rectangle {   // glass rim: bright top and bottom edges inside the stroke
-            anchors.fill: parent; anchors.margins: 1
+            anchors.fill: parent; anchors.margins: stroke.fine ? 0 : 1
             radius: height / 2
             color: "transparent"
-            border.width: 1
+            border.width: stroke.fine ? stroke.hair : 1
             border.color: Tokens.settingsSearchHighlight
         }
         FocusRing { target: field; targetRadius: -1 }
@@ -227,6 +229,7 @@ Item {
             x: glass.x + glass.width + Tokens.settingsSearchTextGap
             width: parent.width - x - Tokens.settingsSearchGlyphX
             anchors.verticalCenter: parent.verticalCenter
+            anchors.verticalCenterOffset: sidebar.drop
             font: Tokens.bodyFont
             color: Tokens.labelPrimary
             selectionColor: Tokens.textHighlight

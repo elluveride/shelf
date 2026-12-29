@@ -6,10 +6,10 @@ Rectangle {
     height: Tokens.finderControlHeight
     radius: height / 2
     color: Tokens.finderCapsule
-    border.width: 1
-    border.color: Tokens.finderCapsuleStroke
+    CapsuleStroke { id: stroke; soft: Tokens.finderCapsuleStroke }
     Rectangle {
         z: -1; y: 1.5
+        visible: !stroke.fine      // hardly there on Apple's at 2x
         width: parent.width; height: parent.height; radius: parent.radius
         color: Tokens.finderCapsuleShadow
     }
