@@ -35,7 +35,7 @@ Window {
     }
     Binding { target: Tokens; property: "highlightName"; value: ShellSettings.highlightColor }
     Binding { target: Tokens; property: "increaseContrast"; value: ShellSettings.increaseContrast }
-    Binding { target: Tokens; property: "reduceTransparency"; value: ShellSettings.reduceTransparency || ShellSettings.increaseContrast }
+    Binding { target: Tokens; property: "reduceTransparency"; value: ShellSettings.solidSurfaces }
 
     function openPage(p) {
         p = String(p)

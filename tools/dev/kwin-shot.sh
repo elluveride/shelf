@@ -63,6 +63,8 @@ export SHELF_RECENT_HISTORY="$OUT/data/recent-apps.json" SHELF_RECENT_XBEL="$OUT
 # (KDE installs SYSCONFDIR files to the absolute /etc for any prefix, so on the test box they land in /etc/xdg/shelf)
 for d in "$OUT/prefix/etc/xdg/shelf" /etc/xdg/shelf; do [ -d "$d" ] && { export XDG_CONFIG_DIRS="$d:${XDG_CONFIG_DIRS:-/etc/xdg}"; break; }; done
 [ -z "${SHOT_PREFIX:-}" ] && [ -f "$BUILD/generated/kwin/kwinrc-motion" ] && { echo; cat "$BUILD/generated/kwin/kwinrc-motion"; } >> "$OUT/config/kwinrc"
+# Without a graphics card a Shelf session is flat; here the glass is wanted all the same, drawn by the processor
+ls /dev/dri/renderD* >/dev/null 2>&1 || [ -n "${SHOT_FLAT:-}" ] || printf '\n[Effect-shelf-glass]\nQuality=full\n' >> "$OUT/config/kwinrc"
 # SHOT_KWINRC='[Effect-shelf-glass]\nQuality=off' appends to the nested kwinrc (e.g. to shoot the no-blur fallback)
 [ -n "${SHOT_KWINRC:-}" ] && printf "\n$SHOT_KWINRC\n" >> "$OUT/config/kwinrc"
 # QML effects are looked up in XDG data dirs: expose the source package without installing it

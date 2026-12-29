@@ -73,17 +73,22 @@ void SurfaceMemory::watch(QQuickWindow *w)
         t->setSingleShot(true);
         t->setInterval(context ? goneMs() : std::min(texturesMs, goneMs()));
         connect(t, &QTimer::timeout, this, [this, w, context, kind] {
-            if (w->isVisible() || (context && m_gone.value(kind) >= lettingGo))
+            if (w->isVisible() || (context && !m_budget.mayGo(kind)))
                 return;
-            m_gone[kind] += context;
+            if (context && w->rhi())
+                m_budget.setDriver(w->rhi()->driverInfo().deviceName);
             release(w, context);
+            if (context) {
+                const auto heap = mallinfo2();
+                m_budget.went(kind, qint64(heap.uordblks + heap.hblkhd));
+            }
         });
         connect(w, &QWindow::visibleChanged, t, [t](bool visible) { visible ? t->stop() : t->start(); });
     }
     connect(w, &QQuickWindow::frameSwapped, this, [this] { m_lastFrame.store(nowMs(), std::memory_order_relaxed); KWinWatch::drawn(); }, Qt::DirectConnection);
     connect(w, &QObject::destroyed, this, [this, w, kind] {
         m_surfaces.remove(w);
-        ++m_gone[kind];
+        m_budget.went(kind);
         trimSoon();
     });
 }

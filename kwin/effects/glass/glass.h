@@ -334,7 +334,17 @@ private:
     bool m_autoQuality = true;
     Quality m_maxQuality = Quality::Full;
     Quality m_quality = Quality::Full;
+    friend class GlassDBus;   // Stats()
     double m_frameBudgetMs = 1.5;
+    bool m_fixedBudget = false;   // FrameBudgetMs is in the settings: taken as it is, whatever the screen's rate
+    bool m_canTime = true;        // the driver answers timer queries; without them only the measurement at the start counts
+    bool m_software = false;      // the processor draws
+    double m_fullMs = -1, m_reducedMs = -1;   // one full-screen blur on this card, measured once (measure())
+    int fastestScreen() const;    // mHz
+    double budget() const;
+    void begin();                 // the level to begin with, in auto mode
+    void measure();
+    int reducedStrength() const;
 
     // auto quality: GPU time of all glass passes per frame, averaged over a window of frames
     std::deque<std::unique_ptr<GLRenderTimeQuery>> m_pendingQueries;

@@ -70,3 +70,21 @@ login screen with SDDM's real greeter in test mode. Not tried: a real failing dr
 If the picture is wrong all the same, KWin has switches. Put one at a time into `~/.config/plasma-workspace/env/kwin.sh` as
 `export NAME=1` and log in again: `KWIN_DRM_NO_AMS` (old mode setting), `KWIN_DRM_DISABLE_TRIPLE_BUFFERING`, `KWIN_DRM_NO_DIRECT_SCANOUT`,
 `KWIN_FORCE_SW_CURSOR`. For a blank screen with HDR, NVIDIA names `nvidia_drm color_pipeline=0`.
+
+## Glass and memory
+
+Settings > Displays > Glass quality: Automatic, Full, Reduced or Off. Automatic is the default and goes by this computer:
+
+| | What happens | Tried |
+|---|---|---|
+| The processor draws | Off. Menus, Dock and Control Center get solid surfaces, Shelf's apps too | nested, `/dev/dri` hidden |
+| A graphics card, first login | starts at Full. Eight seconds later the blur of one whole screen is timed at both levels, and the level follows from that. The times are kept in `~/.local/state/shelf/glass.conf`, per card and screen size; delete the file to measure again | the code: nested, with the processor standing in for a card. No real card yet |
+| Every later login | starts at the level that was found | the choice: unit test |
+| While it runs | the glass goes down a level when it takes too long, and tries again later, as before | as before |
+| No timer queries in the driver | only the measurement at the first login counts | untested |
+
+Glass may take 1.5 ms per frame at 200 Hz and more, and 30 % of a frame on slower screens (5 ms at 60 Hz).
+
+Closed panels give up their OpenGL context to save memory. Mesa's zink keeps a little of each one
+([mesa-context-leak.md](mesa-context-leak.md)), so there it happens three times per kind of panel, as before. With other drivers Shelf
+measures whether anything is kept, and goes on if not. Tried with made-up numbers only.

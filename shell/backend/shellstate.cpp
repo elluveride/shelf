@@ -1199,6 +1199,8 @@ void ShellState::commitSession()
 // Transparency fills instead. No effect object (plain Plasma, nested harness without the plugin) = leave glass on.
 void ShellState::watchGlass()
 {
+    if (m_glassOff && !s_demo)   // Safe Mode
+        ShellSettings::create(nullptr, nullptr)->setFlatGlass(true);
     auto bus = QDBusConnection::sessionBus();
     const QString service = QStringLiteral("org.kde.KWin"), path = QStringLiteral("/ShelfGlass"),
                   iface = QStringLiteral("org.shelf.Glass");
@@ -1302,6 +1304,8 @@ void ShellState::setDesktopRevealed(bool on)
 void ShellState::setGlassQuality(int q)
 {
     const bool off = q <= 0;
+    if (!s_demo)
+        ShellSettings::create(nullptr, nullptr)->setFlatGlass(off);
     if (off == m_glassOff)
         return;
     m_glassOff = off;

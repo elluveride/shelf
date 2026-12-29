@@ -56,7 +56,7 @@ Window {
     }
     // Settings > Accessibility (the shell binds the same keys)
     Binding { target: Tokens; property: "reduceMotion"; value: ShellSettings.reduceMotion }
-    Binding { target: Tokens; property: "reduceTransparency"; value: ShellSettings.reduceTransparency || ShellSettings.increaseContrast }
+    Binding { target: Tokens; property: "reduceTransparency"; value: ShellSettings.solidSurfaces }
     Binding { target: Tokens; property: "increaseContrast"; value: ShellSettings.increaseContrast }
 
     // "sound", "general/about", "sound#Alert volume" (the row is scrolled to and lit up for a moment), and the same as an

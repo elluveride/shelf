@@ -3,12 +3,19 @@
 
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QDBusVariant>
 
 using namespace Qt::StringLiterals;
 
 static int kwinCall(const QString &method, const QString &arg)
 {
     QDBusMessage msg;
+    if (method == u"glass") {
+        msg = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/ShelfGlass"_s, u"org.freedesktop.DBus.Properties"_s, u"Get"_s);
+        msg << u"org.shelf.Glass"_s << u"Quality"_s;
+        const QDBusMessage r = QDBusConnection::sessionBus().call(msg, QDBus::Block, 1000);
+        return r.type() == QDBusMessage::ReplyMessage && !r.arguments().isEmpty() ? r.arguments().constFirst().value<QDBusVariant>().variant().toInt() : -1;
+    }
     if (method == u"reconfigure") {
         msg = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/KWin"_s, u"org.kde.KWin"_s, u"reconfigure"_s);
     } else {
@@ -94,6 +101,24 @@ void WindowManagerBackend::setTitlebarDoubleClick(const QString &action)
     KdeConfig::write(u"kwinrc"_s, u"Windows"_s, u"TitlebarDoubleClickCommand"_s, cmd, m_notify);
     if (m_kwin)
         m_kwin(u"reconfigure"_s, QString());
+    Q_EMIT changed();
+}
+
+QString WindowManagerBackend::glassQuality() const
+{
+    const QString q = KdeConfig::read(u"kwinrc"_s, u"Effect-shelf-glass"_s, u"Quality"_s, u"auto"_s).toLower();
+    return q == u"full" || q == u"reduced" || q == u"off" ? q : u"auto"_s;
+}
+
+int WindowManagerBackend::glassNow() const { return m_kwin ? m_kwin(u"glass"_s, QString()) : -1; }
+
+void WindowManagerBackend::setGlassQuality(const QString &level)
+{
+    if (!(level == u"auto" || level == u"full" || level == u"reduced" || level == u"off") || level == glassQuality())
+        return;
+    KdeConfig::write(u"kwinrc"_s, u"Effect-shelf-glass"_s, u"Quality"_s, level, m_notify);
+    if (m_kwin)
+        m_kwin(u"reconfigureEffect"_s, u"shelf-glass"_s);
     Q_EMIT changed();
 }
 

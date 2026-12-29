@@ -85,6 +85,11 @@ class ShellSettings : public QObject
     // increaseContrast by the shell and every Shelf QML app (Increase contrast also implies reduced transparency)
     Q_PROPERTY(bool reduceMotion READ reduceMotion WRITE setReduceMotion NOTIFY changed)
     Q_PROPERTY(bool reduceTransparency READ reduceTransparency WRITE setReduceTransparency NOTIFY changed)
+    // No blur is drawn (glass quality Off, by choice or because the processor draws). Not a setting: the shell keeps it here for the
+    // apps, whose glass would be see-through without it
+    Q_PROPERTY(bool flatGlass READ flatGlass WRITE setFlatGlass NOTIFY changed)
+    // what Tokens.reduceTransparency is bound to everywhere: any of the reasons for solid surfaces
+    Q_PROPERTY(bool solidSurfaces READ solidSurfaces NOTIFY changed)
     Q_PROPERTY(bool differentiateWithoutColor READ differentiateWithoutColor WRITE setDifferentiateWithoutColor NOTIFY changed)
     Q_PROPERTY(bool increaseContrast READ increaseContrast WRITE setIncreaseContrast NOTIFY changed)
     // Settings > Focus: manual Do Not Disturb plus an optional daily schedule ("HH:mm", may wrap midnight).
@@ -237,6 +242,9 @@ public:
     void setReduceMotion(bool on);
     bool reduceTransparency() const;
     void setReduceTransparency(bool on);
+    bool flatGlass() const;
+    void setFlatGlass(bool on);
+    bool solidSurfaces() const { return flatGlass() || reduceTransparency() || increaseContrast(); }
     bool increaseContrast() const;
     bool differentiateWithoutColor() const;
     void setDifferentiateWithoutColor(bool on);

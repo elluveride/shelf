@@ -312,7 +312,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Requirement | Status | Evidence | Open |
 |---|---|---|---|
 | Switch, verify, rollback | done | tools/gpu, [rollback.md](rollback.md) 9, test_rollback_doc.py †; his PC runs it | |
-| Glass Full, Reduced, Off, chosen by itself | done | glass.cpp `Quality=auto`, fallback seen | |
+| Glass Full, Reduced, Off, chosen by itself or in Settings > Displays | done | glass.cpp `Quality=auto`; tst_glassquality.cpp ‡, tst_settingsbackends.cpp ‡; nested: flat when the processor draws | the measurement at the first login has not run on a real card |
 | 1.5 ms of glass; magnification and Mission Control at full rate | partial | "Performance budgets" below | Mission Control misses at 240 Hz |
 | nouveau.atomic=1 as a second boot entry | owner | tools/vm/test-bootentry.sh | needed for VRR, HDR and planes |
 | Report the Mesa leak | owner | [mesa-context-leak.md](mesa-context-leak.md) | his account sends it |

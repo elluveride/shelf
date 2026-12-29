@@ -785,6 +785,16 @@ private Q_SLOTS:
         QCOMPARE(calls.size(), 1);
         w.setSeparateSpaces(false);
         QVERIFY(!w.separateSpaces());
+        calls.clear();
+        QCOMPARE(w.glassQuality(), u"auto"_s);
+        w.setGlassQuality(u"reduced"_s);
+        QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"Effect-shelf-glass"_s, u"Quality"_s), u"reduced"_s);
+        QCOMPARE(calls, QStringList{u"reconfigureEffect shelf-glass"_s});
+        w.setGlassQuality(u"best"_s);   // not offered
+        w.setGlassQuality(u"reduced"_s);
+        QCOMPARE(calls.size(), 1);
+        w.setGlassQuality(u"auto"_s);
+        QCOMPARE(w.glassQuality(), u"auto"_s);
         w.setTitlebarDoubleClick(u"shade"_s);   // not offered
         QCOMPARE(w.titlebarDoubleClick(), u"none"_s);
     }

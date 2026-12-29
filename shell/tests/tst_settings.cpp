@@ -147,6 +147,11 @@ private Q_SLOTS:
         const QString f = d.filePath(QStringLiteral("shell.conf"));
         ShellSettings s(f, nullptr);
         QVERIFY(!s.reduceMotion() && !s.reduceTransparency() && !s.increaseContrast() && !s.differentiateWithoutColor());
+        QVERIFY(!s.solidSurfaces());
+        s.setFlatGlass(true);
+        QVERIFY(s.solidSurfaces() && !s.reduceTransparency());
+        s.setFlatGlass(false);
+        QVERIFY(!s.solidSurfaces());
         QVERIFY(!s.doNotDisturb() && !s.focusScheduleEnabled() && !s.doNotDisturbActive());
         QCOMPARE(s.focusScheduleFrom(), QStringLiteral("22:00"));
         QCOMPARE(s.focusScheduleTo(), QStringLiteral("07:00"));
