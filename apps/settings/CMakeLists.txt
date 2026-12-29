@@ -16,7 +16,7 @@ set(SETTINGS_BACKENDS
     src/audio.h src/audio.cpp src/vpn.h src/vpn.cpp src/wireguardfile.h src/wireguardfile.cpp src/keyboard.h src/keyboard.cpp ${CMAKE_SOURCE_DIR}/shell/backend/keylayouts.h ${CMAKE_SOURCE_DIR}/shell/backend/keylayouts.cpp src/nightshift.h src/nightshift.cpp ${CMAKE_SOURCE_DIR}/shell/backend/nightuntil.h src/networktime.h src/networktime.cpp
     src/power.h src/power.cpp src/windowmanager.h src/windowmanager.cpp
     ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.h ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.cpp
-    src/fontlist.h src/fontlist.cpp src/systempanes.h src/systempanes.cpp ${CMAKE_SOURCE_DIR}/shell/backend/backgrounditems.h ${CMAKE_SOURCE_DIR}/shell/backend/backgrounditems.cpp ${CMAKE_SOURCE_DIR}/shell/backend/apps.h ${CMAKE_SOURCE_DIR}/shell/backend/apps.cpp
+    src/fontlist.h src/fontlist.cpp src/iconchooser.h src/iconchooser.cpp src/systempanes.h src/systempanes.cpp ${CMAKE_SOURCE_DIR}/shell/backend/backgrounditems.h ${CMAKE_SOURCE_DIR}/shell/backend/backgrounditems.cpp ${CMAKE_SOURCE_DIR}/shell/backend/apps.h ${CMAKE_SOURCE_DIR}/shell/backend/apps.cpp
 )
 set(SETTINGS_QML
     Main Sidebar Toolbar Panes.js SearchIndex.js DisplayLayout.js
@@ -24,7 +24,7 @@ set(SETTINGS_QML
     controls/PaneIcon controls/LinkRow controls/ChoiceTile controls/ColorDot controls/PushButton controls/StaticPane controls/ModeArt
     controls/FocusRing controls/HeroBox controls/SegmentedControl controls/HelpButton
     controls/CheckBox controls/FooterButtons controls/PaneSheet
-    panes/AppearancePane panes/DesktopDockPane panes/WallpaperPane panes/GeneralPane panes/AboutPane
+    panes/AppearancePane panes/CustomizeIconsSheet panes/DesktopDockPane panes/WallpaperPane panes/GeneralPane panes/AboutPane
     panes/StoragePane panes/DateTimePane panes/LanguagePane panes/DisplaysPane panes/SoundPane panes/WifiPane panes/InputSourcesSheet panes/TextReplacementsSheet panes/VpnPane
     panes/BluetoothPane panes/NetworkPane panes/NotificationsPane panes/KeyboardPane panes/MenuBarPane
     panes/BatteryPane panes/ClockAppearancePane panes/ScreenSaverPane panes/LockScreenPane panes/JarvisPane
@@ -94,6 +94,16 @@ if(BUILD_TESTING)
     set_target_properties(tst_settingsbackends PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_settingsbackends PRIVATE shelfkit Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus KF6::ConfigCore KF6::WindowSystem PkgConfig::XKB crypt)
     add_test(NAME settings-backends COMMAND tst_settingsbackends)
+    add_executable(tst_iconchooser tests/tst_iconchooser.cpp src/iconchooser.h src/iconchooser.cpp)
+    target_include_directories(tst_iconchooser PRIVATE src ${CMAKE_SOURCE_DIR}/shelfkit/src)
+    set_target_properties(tst_iconchooser PROPERTIES AUTOMOC ON)
+    target_compile_definitions(tst_iconchooser PRIVATE SHELF_SETTINGS="$<TARGET_FILE:shelf-settings>")
+    target_link_libraries(tst_iconchooser PRIVATE shelfkit Qt6::Test Qt6::Qml Qt6::Gui)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        target_compile_options(tst_iconchooser PRIVATE -mno-direct-extern-access)
+    endif()
+    add_test(NAME settings-iconchooser COMMAND tst_iconchooser)
+    set_tests_properties(settings-iconchooser PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_executable(tst_jarvissettings tests/tst_jarvissettings.cpp src/jarvissettings.cpp src/jarvissettings.h)
     target_include_directories(tst_jarvissettings PRIVATE src)
     set_target_properties(tst_jarvissettings PROPERTIES AUTOMOC ON)

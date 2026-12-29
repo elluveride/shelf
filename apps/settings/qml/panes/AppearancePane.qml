@@ -13,6 +13,7 @@ Column {
     readonly property var colorOptions: [{ value: "", text: qsTr("Automatic") }].concat(Object.keys(Tokens.accentPresets)
         .map((n) => ({ value: n, text: n === "thisMac" ? qsTr("This Mac") : n.charAt(0).toUpperCase() + n.slice(1) })))
     spacing: Tokens.settingsGroupGap
+    readonly property string iconStyle: ShellSettings.iconStyle.split("-")[0]
     readonly property real glass: ShellSettings.glassOpacity >= 0 ? ShellSettings.glassOpacity : Tokens.glassOpacity
 
     Group {
@@ -174,48 +175,46 @@ Column {
             Row {
                 spacing: Tokens.settingsStylePitch - Tokens.settingsStyleTile - 6
                 Repeater {
-                    // Clear and Tinted need re-rendered icon art Shelf doesn't have yet: shown, but disabled
-                    model: [{ v: "default", t: qsTr("Default"), q: "" }, { v: "dark", t: qsTr("Dark"), q: "?dark=1" },
-                            { v: "clear", t: qsTr("Clear"), q: "" }, { v: "tinted", t: qsTr("Tinted"), q: "" }]
+                    model: [{ v: "default", t: qsTr("Default"), q: "style=default" }, { v: "dark", t: qsTr("Dark"), q: "style=default&dark=1" },
+                            { v: "clear", t: qsTr("Clear"), q: "style=clear" }, { v: "tinted", t: qsTr("Tinted"), q: "style=tinted" }]
                     ChoiceTile {
                         id: styleTile
                         required property var modelData
+                        objectName: "iconStyle-" + modelData.v
                         tileWidth: Tokens.settingsStyleTile; tileHeight: Tokens.settingsStyleTile
                         ringRadius: Tokens.settingsStyleTile * 0.225; captionGap: Tokens.settingsStyleCaption
                         caption: modelData.t
-                        enabled: modelData.v === "default" || modelData.v === "dark"
-                        opacity: enabled ? 1 : 0.45
-                        selected: modelData.v === "default" ? ShellSettings.iconStyle === "default"
-                                : modelData.v === "dark" && ShellSettings.iconStyle !== "default"
-                        onClicked: ShellSettings.iconStyle = modelData.v === "dark" ? "dark-auto" : "default"
+                        selected: pane.iconStyle === modelData.v
+                        onClicked: if (!selected) ShellSettings.iconStyle = modelData.v === "default" ? "default" : modelData.v + "-auto"
                         Image {
                             anchors.fill: parent
-                            source: "image://appicon/system-settings" + styleTile.modelData.q
+                            source: "image://appicon/system-settings?" + styleTile.modelData.q
+                                    + (Tokens.darkIcons && (styleTile.modelData.v === "clear" || styleTile.modelData.v === "tinted") ? "&dark=1" : "")
+                                    + "&r=" + AssetPaths.iconRevision
                             sourceSize: Qt.size(width * 2, height * 2)
                             asynchronous: true
-                            layer.enabled: styleTile.modelData.v === "clear" || styleTile.modelData.v === "tinted"
-                            layer.effect: MultiEffect {
-                                saturation: -1
-                                colorization: styleTile.modelData.v === "tinted" ? 0.6 : 0
-                                colorizationColor: Tokens.accent
-                            }
+                            retainWhileLoading: true
                         }
                     }
                 }
             }
         }
         SettingRow {
-            visible: ShellSettings.iconStyle !== "default"
-            label: qsTr("Dark icons")
-            detail: qsTr("Automatic uses dark icons only while the appearance is Dark.")
+            visible: pane.iconStyle !== "default"
+            label: pane.iconStyle === "dark" ? qsTr("Dark icons") : qsTr("Icon brightness")
+            detail: pane.iconStyle === "dark" ? qsTr("Automatic uses dark icons only while the appearance is Dark.") : qsTr("Automatic follows the appearance.")
             PopupButton {
-                options: [{ value: "dark-auto", text: qsTr("Automatic") }, { value: "dark-always", text: qsTr("Always") }]
+                objectName: "iconMode"
+                options: pane.iconStyle === "dark"
+                         ? [{ value: "dark-auto", text: qsTr("Automatic") }, { value: "dark-always", text: qsTr("Always") }]
+                         : [{ value: pane.iconStyle + "-light", text: qsTr("Light") }, { value: pane.iconStyle + "-dark", text: qsTr("Dark") },
+                            { value: pane.iconStyle + "-auto", text: qsTr("Automatic") }]
                 value: ShellSettings.iconStyle
                 onActivated: (v) => ShellSettings.iconStyle = v
             }
         }
         SettingRow {
-            label: qsTr("Folder color")
+            label: pane.iconStyle === "tinted" ? qsTr("Icon & folder color") : qsTr("Folder color")
             minHeight: Tokens.settingsItemHeight + 1
             PopupButton {
                 objectName: "folderColor"
@@ -224,7 +223,24 @@ Column {
                 onActivated: (v) => ShellSettings.folderColor = v
             }
         }
+        SettingRow {
+            label: qsTr("Icon set")
+            detail: IconChooser.sets.length > 0 && !IconChooser.sets.some((s) => s.value === ShellSettings.iconSet)
+                    ? qsTr("%1 isn\u2019t installed any more. Shelf\u2019s icons are used.").arg(ShellSettings.iconSet)
+                    : qsTr("What a set doesn\u2019t have keeps Shelf\u2019s icon.")
+            PopupButton {
+                objectName: "iconSet"
+                options: IconChooser.sets.length > 0 ? IconChooser.sets : [{ value: "", text: qsTr("Shelf (Default)") }]
+                value: ShellSettings.iconSet
+                onActivated: (v) => ShellSettings.iconSet = v
+            }
+        }
     }
+    FooterButtons {
+        PushButton { objectName: "customizeIcons"; text: qsTr("Customize Icons\u2026"); onClicked: customize.open = true }
+    }
+    CustomizeIconsSheet { id: customize; objectName: "customizeIconsSheet" }
+    Component.onCompleted: IconChooser.findSets()
 
     SectionHeader { text: qsTr("Text") }
     Group {

@@ -332,7 +332,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 |---|---|---|---|
 | Any PC, any graphics driver (high priority) | missing | | only ever run on the owner's PC; one tester (CachyOS, NVIDIA's driver), the rest in virtual machines |
 | Font of the owner's choice, in Appearance | done | shelfkit/src/uifont.h, docs/fonts.md; CTest shelfkit-uifont, test_app_theme.py, tools/dev/fonts-e2e.py (light and dark: shell, titles, apps, lock screen, other apps, and back), long-names.py with a wide, a narrow, a Hebrew and an Arabic font | the login screen can't follow by itself: another user, root's settings (docs/fonts.md). Apps that ask fontconfig only once show it when opened again |
-| Icons of the owner's choice, per app and as a set, in Appearance | missing | | new first step in shelfkit/src/icons.h; Clear and Tinted styles with it |
+| Icons of the owner's choice, per app and as a set, in Appearance; Clear and Tinted styles | done | shelfkit/src/icons.h, docs/icons.md; CTest shelfkit-icons, settings-iconchooser, tools/dev/icons-e2e.py (light and dark: drop, file panel, set, styles, damaged and hostile files, and back) | a choice belongs to the icon, so two apps with one icon change together; widgets don't follow Clear and Tinted; made from flat pictures, not Apple's layers |
 | Music service chosen in the Setup Assistant: YouTube Music, Spotify, Apple Music | missing | | YouTube Music exists (6.8); Widevine for Apple Music; how far Spotify can be restyled |
 | Jarvis on a local model through Ollama | missing | | speed and stability of Vulkan on NVK not known |
 | Ready to be free software | missing | | Apple's files tracked and in history; own fonts, icons, symbols, sounds, names; licence |

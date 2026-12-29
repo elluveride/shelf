@@ -455,6 +455,7 @@ Item {
     }
     // the drag image: the item's own icon (folder / app / document sheet with its extension), like Finder
     function dragImage(name, isDir, appIcon, path, mime) {
+        if (AssetPaths.iconRevision < 0) return ""   // read here: another icon set or style draws it again
         if (appIcon) return AssetPaths.icon(appIcon, Tokens.darkIcons)
         if (isDir) return AssetPaths.icon(AssetPaths.folderIcon(path || "", ""), Tokens.darkIcons, true)
         return AssetPaths.docIcon(name, mime || "")

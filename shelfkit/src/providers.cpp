@@ -104,7 +104,12 @@ QImage AppIconProvider::requestImage(const QString &id, QSize *size, const QSize
     static QCache<QString, QImage> cache(16 * 1024);   // cost: KB
     const bool dark = q.queryItemValue(QStringLiteral("dark")) == u"1";
     const bool full = q.queryItemValue(QStringLiteral("full")) == u"1";
-    const QString key = name + u'@' + QString::number(out.width()) + (dark ? u"d" : u"") + (full ? u"f" : u"")
+    const QString set = q.queryItemValue(QStringLiteral("set"), QUrl::FullyDecoded);   // an icon of that set: Customize Icons…
+    const QString asked = q.queryItemValue(QStringLiteral("style"));
+    const Icons::Style style = asked == u"default" ? Icons::Style::Default : asked == u"clear" ? Icons::Style::Clear
+        : asked == u"tinted" ? Icons::Style::Tinted : Icons::style();
+    const bool glass = style != Icons::Style::Default && q.queryItemValue(QStringLiteral("glass")) == u"1";
+    const QString key = set + u'/' + name + u'@' + QString::number(out.width()) + (dark ? u"d" : u"") + (full ? u"f" : u"") + (glass ? u"g" : u"") + QString::number(int(style))
         + u'#' + QString::number(IconWatcher::instance()->revision());
     {
         QMutexLocker lock(&mutex);
@@ -114,7 +119,8 @@ QImage AppIconProvider::requestImage(const QString &id, QSize *size, const QSize
             return *hit;
         }
     }
-    const QImage img = Icons::render(name, std::max(out.width(), out.height()), dark, full);
+    const QImage img = set.isEmpty() ? Icons::render(name, std::max(out.width(), out.height()), dark, full, style, glass)
+                                     : Icons::renderFile(Icons::fileOf(set, name), std::max(out.width(), out.height()), dark);
     {
         QMutexLocker lock(&mutex);
         cache.insert(key, new QImage(img), std::max<qsizetype>(1, img.sizeInBytes() / 1024));

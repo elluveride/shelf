@@ -289,16 +289,32 @@ void ShellSettings::setScrollClick(const QString &what)
     put(QStringLiteral("Scroll/click"), what == u"spot" ? what : QStringLiteral("page"));
 }
 
+static const QStringList &iconStyles()
+{
+    static const QStringList names{QStringLiteral("dark-auto"), QStringLiteral("dark-always"), QStringLiteral("clear-light"), QStringLiteral("clear-dark"),
+                                   QStringLiteral("clear-auto"), QStringLiteral("tinted-light"), QStringLiteral("tinted-dark"), QStringLiteral("tinted-auto")};
+    return names;
+}
+
 QString ShellSettings::iconStyle() const
 {
     const QString s = m_s.value(QStringLiteral("Appearance/iconStyle"), QStringLiteral("default")).toString();
-    return s == u"dark-auto" || s == u"dark-always" ? s : QStringLiteral("default");
+    return iconStyles().contains(s) ? s : QStringLiteral("default");
 }
+
+QString ShellSettings::iconMode() const
+{
+    const QString mode = iconStyle().section(u'-', 1);
+    return mode == u"always" ? QStringLiteral("dark") : mode.isEmpty() ? QStringLiteral("light") : mode;
+}
+
+QString ShellSettings::iconSet() const { return m_s.value(QStringLiteral("Appearance/iconSet")).toString(); }
+void ShellSettings::setIconSet(const QString &theme) { put(QStringLiteral("Appearance/iconSet"), theme.contains(u'/') || theme.startsWith(u'.') ? QString() : theme); }
 
 void ShellSettings::setIconStyle(const QString &style)
 {
     put(QStringLiteral("Appearance/iconStyle"),
-        style == u"dark-auto" || style == u"dark-always" ? style : QStringLiteral("default"));
+        iconStyles().contains(style) ? style : QStringLiteral("default"));
 }
 
 static const QStringList &accentNames()

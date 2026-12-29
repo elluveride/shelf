@@ -44,7 +44,9 @@ class ShellSettings : public QObject
     Q_PROPERTY(bool darkNow READ darkNow NOTIFY changed)
     // System Settings > Appearance > Icon & widget style, as on macOS 26+: "default" (Apple's default: normal
     // icons in both appearances), "dark-auto" (dark icons when the appearance is Dark), "dark-always"
-    Q_PROPERTY(QString iconStyle READ iconStyle WRITE setIconStyle NOTIFY changed)
+    Q_PROPERTY(QString iconStyle READ iconStyle WRITE setIconStyle NOTIFY changed)   // default, or dark-, clear- or tinted- and a mode
+    Q_PROPERTY(QString iconMode READ iconMode NOTIFY changed)                        // light, dark, auto (with the appearance)
+    Q_PROPERTY(QString iconSet READ iconSet WRITE setIconSet NOTIFY changed)         // an installed icon theme ("" = Shelf's own)
     // Theme colour: "multicolor" (macOS default: apps choose; Shelf surfaces use blue) or a Tokens.accentPresets key
     Q_PROPERTY(QString accentColor READ accentColor WRITE setAccentColor NOTIFY changed)
     // Text highlight and folder color: an accent's name, "" = Automatic. Folders are drawn by ShelfKit's icons.cpp, which reads the key itself
@@ -194,6 +196,9 @@ public:
     void setAppearance(const QString &mode);
     bool darkNow() const { return darkAt(appearance(), QTime::currentTime()); }
     QString iconStyle() const;
+    QString iconMode() const;
+    QString iconSet() const;
+    void setIconSet(const QString &theme);
     void setIconStyle(const QString &style);
     QString accentColor() const;
     QString highlightColor() const;

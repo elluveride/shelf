@@ -1,15 +1,18 @@
 # Icons
 
 One resolver, `shelfkit/src/icons.h`, decides what the shell and every Shelf app draw for an app, folder, drive, place
-or file. For a name it tries, in this order:
+or file. `shelfkit/icons/icon-map.json` first turns desktop ids, `Icon=` names and `StartupWMClass` values into the name of an
+icon (`org.kde.dolphin` -> `finder`). For that it tries, in this order:
 
-1. `shelfkit/icons/icon-map.json`: desktop ids, `Icon=` names and `StartupWMClass` values that mean another icon
-   (`org.kde.dolphin` -> `finder`).
-2. Shelf's own art: a PNG of the pack (`<name>.png`, and `<name>-dark.png` for the Dark icon style), a tile (a symbol or a
+1. The user's own picture (below).
+2. The icon set chosen in Settings, for what it has. Other themes have other names for the same thing: `themeNames` in
+   `icon-map.json`, best first, then every id the icon stands for. The themes it inherits from count, but not Breeze, Adwaita and
+   hicolor: what a set lacks is Shelf's.
+3. Shelf's own art: a PNG of the pack (`<name>.png`, and `<name>-dark.png` for the Dark icon style), a tile (a symbol or a
    logo from `shelfkit/icons/logos/` on a colour) or a folder with a symbol.
-3. The app's own icon, fitted to the macOS shape. Square art is masked, a round badge is extended to the edges, and a
+4. The app's own icon, fitted to the macOS shape. Square art is masked, a round badge is extended to the edges, and a
    loose logo goes on a background made from its own colours (dark ones in the Dark style).
-4. A coloured tile with the app's first letter, when the app has no icon at all.
+5. A coloured tile with the app's first letter, when the app has no icon at all.
 
 Documents: `shelfkit/icons/doc-types.json` maps names, extensions and MIME types to a symbol, a colour and a label.
 Images, videos and PDFs show a thumbnail; `shelfkit/src/filethumb.h` makes video frames with ffmpeg and PDF pages with
@@ -17,6 +20,28 @@ poppler, both optional: without them the document icon stays.
 
 Symbols: `apple-assets/symbols` first, then Shelf's own drawings in `shelfkit/symbols`. After using a new symbol name,
 run `tools/dev/gen-sf-symbols.py` (needs the SF Pro font installed).
+
+## The user's choice
+
+Settings > Appearance > Customize Icons… and Icon set. A choice belongs to the icon's name, so two apps that share an icon change
+together.
+
+- `~/.local/share/shelf/icons/<name>.fit.png` is fitted to the macOS shape, `<name>.png` ("Use as is") is drawn as it is, in every
+  style. `<name>` is in lower case, percent-encoded, a hash when it is too long. `<name>.svg` works too, put there by hand.
+  `Icons::setOwn()` writes them; every running program notices the folder and redraws, without looking for anything else again.
+- A picture is read by a process of its own (`shelf-settings --read-picture`) with 3 GB of address space, 10 s of processor time and
+  15 s in all. PNG and SVG only, by content; at most 32 MB and 40 million points; an SVG that uses other files or multiplies itself is
+  refused. What comes back is a plain PNG of at most 1024 px, and only that is kept.
+- The icon set is `[Appearance] iconSet` in `shell.conf`, a theme's folder name. Its files are drawn on the image threads with the
+  same checks as any app's icon.
+
+## Clear and Tinted
+
+`[Appearance] iconStyle`: `default`, `dark-auto`, `dark-always`, or `clear-` / `tinted-` with `light`, `dark` or `auto`. The style is
+read by the resolver, light or dark comes from each program (`ShellSettings.iconMode`). Shelf's icons are flat pictures, so `oneInk()`
+takes the art's edge for its background and draws the rest in one ink (design/reference-pack/web/27/SPEC-icon-styles.md). On the
+Dock's glass (`AppIcon.glass`) the tile lets it through. Folders, disks, the Trash and documents keep their look. Widgets don't
+follow the style.
 
 ## Giving something an icon
 
@@ -37,4 +62,4 @@ same checks on a fixed list of apps (`tools/tests/data/known-apps.json`), all fi
 
 A running shell notices newly installed apps and icons (`IconWatcher`) and redraws them after about two seconds.
 
-The Clear and Tinted icon styles don't exist in Shelf yet; System Settings shows them disabled.
+Tests: `shelfkit-icons`, `settings-iconchooser`, `tools/dev/icons-e2e.py` (clicks through it).

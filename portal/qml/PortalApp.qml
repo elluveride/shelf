@@ -10,7 +10,7 @@ QtObject {
     property Binding darkBinding: Binding { target: Tokens; property: "dark"; value: ShellSettings.darkNow }
     property Binding iconBinding: Binding {
         target: Tokens; property: "darkIcons"
-        value: ShellSettings.iconStyle === "dark-always" || (ShellSettings.iconStyle === "dark-auto" && ShellSettings.darkNow)
+        value: ShellSettings.iconMode === "dark" || (ShellSettings.iconMode === "auto" && ShellSettings.darkNow)
     }
     property Binding accentBinding: Binding {
         target: Tokens; property: "accentName"
