@@ -25,7 +25,7 @@ set(SETTINGS_QML
     controls/FocusRing controls/HeroBox controls/SegmentedControl controls/HelpButton
     controls/CheckBox controls/FooterButtons controls/PaneSheet
     panes/AppearancePane panes/DesktopDockPane panes/WallpaperPane panes/GeneralPane panes/AboutPane
-    panes/StoragePane panes/DateTimePane panes/LanguagePane panes/DisplaysPane panes/SoundPane panes/WifiPane panes/InputSourcesSheet panes/VpnPane
+    panes/StoragePane panes/DateTimePane panes/LanguagePane panes/DisplaysPane panes/SoundPane panes/WifiPane panes/InputSourcesSheet panes/TextReplacementsSheet panes/VpnPane
     panes/BluetoothPane panes/NetworkPane panes/NotificationsPane panes/KeyboardPane panes/MenuBarPane
     panes/BatteryPane panes/ClockAppearancePane panes/ScreenSaverPane panes/LockScreenPane panes/JarvisPane
     controls/Tip controls/TipRow controls/ActionMenu controls/AlertSheet controls/SheetField controls/SecretField controls/RadioRow controls/Segmented controls/HeroCard controls/DeviceArt controls/ValueLinkRow controls/FocusLook controls/FocusApps

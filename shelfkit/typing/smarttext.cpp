@@ -74,3 +74,19 @@ std::optional<SmartText::Change> SmartText::capital(QStringView text)
     }
     return up;
 }
+
+std::optional<SmartText::Change> SmartText::replacement(QStringView text, const QList<std::pair<QString, QString>> &list)
+{
+    qsizetype from = text.size();
+    while (from > 0 && !text[from - 1].isSpace())
+        --from;
+    for (; from < text.size(); ++from) {   // the whole word, or what follows an opening quote or bracket
+        const QStringView word = text.sliced(from);
+        for (const auto &[what, with] : list)
+            if (word == what)
+                return Change{from, word.size(), with};
+        if (!QStringView(u"\"'(\u201c\u2018[{").contains(text[from]))
+            break;
+    }
+    return {};
+}

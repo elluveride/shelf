@@ -1,8 +1,10 @@
 #include "widgetaccess.h"
 #include "shelf_tokens.h"
+#include "textinputsettings.h"
 #include "widgettyping.h"
 
 #include <QAbstractButton>
+#include <QAbstractSlider>
 #include <QAbstractSpinBox>
 #include <QAccessible>
 #include <QAction>
@@ -52,6 +54,7 @@ public:
     explicit WidgetAccess(QObject *parent) : QObject(parent)
     {
         qApp->installEventFilter(this);
+        TextInputSettings::instance()->followNavigation();
         connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now) { moved(now); });
     }
 
@@ -98,18 +101,36 @@ private:
     }
     static bool ours(const QWidget *w) { return w && w->property("_shelfTabStop").toBool(); }
 
+    // "Keyboard navigation" off: Tab passes buttons, pop-up buttons and sliders by. What they had comes back with it
+    static void navigable(QWidget *w, bool all)
+    {
+        const auto *box = qobject_cast<const QComboBox *>(w);
+        if (!qobject_cast<const QAbstractButton *>(w) && !qobject_cast<const QAbstractSlider *>(w) && !(box && !box->isEditable()))
+            return;
+        const QVariant had = w->property("_shelfPolicy");
+        if (!all && !had.isValid() && w->focusPolicy() & Qt::TabFocus) {
+            w->setProperty("_shelfPolicy", int(w->focusPolicy()));
+            w->setFocusPolicy(w->focusPolicy() & Qt::ClickFocus ? Qt::ClickFocus : Qt::NoFocus);
+        } else if (all && had.isValid()) {
+            w->setProperty("_shelfPolicy", QVariant());
+            w->setFocusPolicy(Qt::FocusPolicy(had.toInt()));
+        }
+    }
+
     // The buttons that no key reached so far; Tab then goes through everything in the window in reading order
     QList<QWidget *> prepare(QWidget *window)
     {
         QList<QWidget *> stops;
         bool any = false;
+        const bool all = TextInputSettings::instance()->on(TextInputSettings::Navigation);
         for (auto *w : window->findChildren<QWidget *>()) {
             if (w->window() != window)
                 continue;
             const QWidget *up = w->parentWidget();
             auto *b = qobject_cast<QAbstractButton *>(w);
             const bool part = qobject_cast<const QLineEdit *>(up) || qobject_cast<const QAbstractSpinBox *>(up) || qobject_cast<const QComboBox *>(up);
-            if (b && !part && b->focusPolicy() == Qt::NoFocus) {
+            navigable(w, all);
+            if (all && b && !part && b->focusPolicy() == Qt::NoFocus) {
                 b->setFocusPolicy(Qt::TabFocus);
                 b->setProperty("_shelfTabStop", true);
             }

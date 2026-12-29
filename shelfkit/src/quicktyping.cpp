@@ -255,3 +255,36 @@ void TextBehavior::setAccents(bool on) { TextInputSettings::instance()->set(Text
 void TextBehavior::setSpelling(bool on) { TextInputSettings::instance()->set(TextInputSettings::Spelling, on); }
 void TextBehavior::setSmartQuotes(bool on) { TextInputSettings::instance()->set(TextInputSettings::SmartQuotes, on); }
 void TextBehavior::setCapitals(bool on) { TextInputSettings::instance()->set(TextInputSettings::Capitals, on); }
+bool TextBehavior::keyboardNavigation() const { return TextInputSettings::instance()->on(TextInputSettings::Navigation); }
+void TextBehavior::setKeyboardNavigation(bool on) { TextInputSettings::instance()->set(TextInputSettings::Navigation, on); }
+
+QVariantList TextBehavior::replacements() const
+{
+    QVariantList out;
+    for (const auto &[replace, with] : TextInputSettings::instance()->replacements())
+        out << QVariantMap{{u"replace"_s, replace}, {u"with"_s, with}};
+    return out;
+}
+
+bool TextBehavior::setReplacement(const QString &replace, const QString &with)
+{
+    const TextInputSettings::Replacement r{replace.trimmed(), with};
+    if (!TextInputSettings::valid(r))
+        return false;
+    auto list = TextInputSettings::instance()->replacements();
+    const auto old = std::find_if(list.begin(), list.end(), [&](const auto &o) { return o.first == r.first; });
+    if (old != list.end())
+        *old = r;
+    else
+        list << r;
+    std::sort(list.begin(), list.end(), [](const auto &a, const auto &b) { return a.first.localeAwareCompare(b.first) < 0; });
+    TextInputSettings::instance()->setReplacements(list);
+    return true;
+}
+
+void TextBehavior::removeReplacement(const QString &replace)
+{
+    auto list = TextInputSettings::instance()->replacements();
+    list.removeIf([&](const auto &o) { return o.first == replace; });
+    TextInputSettings::instance()->setReplacements(list);
+}

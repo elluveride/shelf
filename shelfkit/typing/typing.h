@@ -5,7 +5,7 @@
 //
 // A field can say (as a property, in QML `property bool smartText: true`):
 //   smartText   true: prose, quotes and dashes become curly; off unless set, because fields hold addresses and commands
-//   spellCheck  false: no spelling lines in this multi-line field
+//   spellCheck  false: no spelling lines in this multi-line field, and no text replacements
 // Physical Ctrl reaches a Shelf app as Ctrl+Alt+Cmd for the Emacs keys (keyd/apps.conf): Cmd+A arrives as plain Ctrl+A.
 #include "choicepopover.h"
 
@@ -64,6 +64,8 @@ private:
     void pick(int i);
     bool emacs(QWindow *w, QObject *field, QKeyEvent *e);
     void smart(QObject *field, const QString &typed);
+    bool replace(QObject *field, int behind);
+    void change(QTextDocument *doc, int position, int length, const QString &with, int caret);
     void send(QWindow *w, int key, Qt::KeyboardModifiers mods = {}, const QString &text = {});
 
     Host m_host;

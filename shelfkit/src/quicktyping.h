@@ -5,6 +5,7 @@
 
 #include <QObject>
 #include <QRectF>
+#include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
 void installQuickTyping();   // once per app; providers.cpp does it
@@ -27,6 +28,8 @@ class TextBehavior : public QObject
     Q_PROPERTY(bool spelling READ spelling WRITE setSpelling NOTIFY changed)
     Q_PROPERTY(bool smartQuotes READ smartQuotes WRITE setSmartQuotes NOTIFY changed)
     Q_PROPERTY(bool capitals READ capitals WRITE setCapitals NOTIFY changed)
+    Q_PROPERTY(bool keyboardNavigation READ keyboardNavigation WRITE setKeyboardNavigation NOTIFY changed)
+    Q_PROPERTY(QVariantList replacements READ replacements NOTIFY changed)   // [{replace, with}]
     Q_PROPERTY(QString spellingLanguage READ spellingLanguage CONSTANT)   // empty: no dictionary installed
 
 public:
@@ -40,6 +43,12 @@ public:
     void setSpelling(bool on);
     void setSmartQuotes(bool on);
     void setCapitals(bool on);
+    bool keyboardNavigation() const;
+    void setKeyboardNavigation(bool on);
+    QVariantList replacements() const;
+    // a new one, or another text for one there is; false: nothing to replace, or a space in it
+    Q_INVOKABLE bool setReplacement(const QString &replace, const QString &with);
+    Q_INVOKABLE void removeReplacement(const QString &replace);
 
 Q_SIGNALS:
     void changed();

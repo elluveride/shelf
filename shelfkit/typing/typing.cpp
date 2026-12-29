@@ -180,14 +180,22 @@ bool Typing::press(QWindow *w, QKeyEvent *e)
             m_hold.start();
         }
     }
-    if (!field->property("smartText").toBool() || !m_host.document(field) || typed.size() != 1)
+    const bool prose = field->property("smartText").toBool();
+    const QVariant spelled = field->property("spellCheck");
+    const bool own = !TextInputSettings::instance()->replacements().isEmpty()
+        && (prose || (field->inherits("QQuickTextEdit") && (!spelled.isValid() || spelled.toBool()) && !isSecret(field)));
+    if ((!prose && !own) || typed.size() != 1 || !m_host.document(field))
         return false;
+    if (own && (typed.front() == u'\r' || typed.front() == u'\n'))
+        replace(field, 0);   // before the key: Return may send the message
     // the key first, as if nobody had looked, then what it means
     const QPointer<QObject> alive(field);
     m_inside = true;
     QCoreApplication::sendEvent(w, e);
     m_inside = false;
-    if (alive)
+    if (alive && own && (typed.front().isSpace() || QStringView(u".,;:!?)]}\"'").contains(typed.front())))
+        replace(field, 1);
+    if (alive && prose)
         smart(field, typed);
     return true;
 }
@@ -381,6 +389,36 @@ int Typing::caretBeforeChange(const QTextDocument *doc)
     return v.isValid() && v.toPoint().x() == doc->revision() ? v.toPoint().y() : -1;
 }
 
+void Typing::change(QTextDocument *doc, int position, int length, const QString &with, int caret)
+{
+    QTextCursor at(doc);
+    at.setPosition(position + 1);
+    const QTextCharFormat f = at.charFormat();
+    at.setPosition(position);
+    at.setPosition(position + length, QTextCursor::KeepAnchor);
+    at.beginEditBlock();   // apart from the typing: one Cmd+Z takes it back
+    at.insertText(with, f);
+    at.endEditBlock();
+    doc->setProperty("_shelfChange", QPoint(doc->revision(), caret));
+}
+
+// The word that ends `behind` characters before the caret, if it is one of the owner's abbreviations
+bool Typing::replace(QObject *field, int behind)
+{
+    QTextDocument *doc = m_host.document(field);
+    if (!doc || !ask(field, Qt::ImCurrentSelection).toString().isEmpty())
+        return false;
+    const int caret = ask(field, Qt::ImAbsolutePosition).toInt();
+    const QTextBlock b = doc->findBlock(caret);
+    const int in = caret - b.position() - behind;
+    if (!b.isValid() || in <= 0 || in > 20000)
+        return false;
+    const auto c = SmartText::replacement(QStringView(b.text()).first(in), TextInputSettings::instance()->replacements());
+    if (c)
+        change(doc, b.position() + int(c->from), int(c->length), c->with, caret);
+    return c.has_value();
+}
+
 void Typing::smart(QObject *field, const QString &typed)
 {
     QTextDocument *doc = m_host.document(field);
@@ -388,16 +426,8 @@ void Typing::smart(QObject *field, const QString &typed)
         return;
     int caret = ask(field, Qt::ImAbsolutePosition).toInt();
     const int before = caret;
-    const auto change = [&](const QTextBlock &b, const SmartText::Change &c) {
-        QTextCursor at(doc);
-        at.setPosition(b.position() + int(c.from) + 1);
-        const QTextCharFormat f = at.charFormat();
-        at.setPosition(b.position() + int(c.from));
-        at.setPosition(b.position() + int(c.from + c.length), QTextCursor::KeepAnchor);
-        at.beginEditBlock();   // apart from the typing: one Cmd+Z takes it back
-        at.insertText(c.with, f);
-        at.endEditBlock();
-        doc->setProperty("_shelfChange", QPoint(doc->revision(), before));
+    const auto put = [&](const QTextBlock &b, const SmartText::Change &c) {
+        change(doc, b.position() + int(c.from), int(c.length), c.with, before);
     };
     const QChar key = typed.front();
     QTextBlock b = doc->findBlock(caret);
@@ -412,7 +442,7 @@ void Typing::smart(QObject *field, const QString &typed)
             while (end > 0 && QStringView(u".,:;!?)]\"\u201d").contains(text.at(end - 1)))
                 --end;
             if (const auto c = SmartText::capital(QStringView(text).first(end)))
-                change(of, *c);
+                put(of, *c);
         }
     }
     if (settings->on(TextInputSettings::SmartQuotes)) {
@@ -422,6 +452,6 @@ void Typing::smart(QObject *field, const QString &typed)
         if (in > 0 && in < 20000)
             if (const QString text = b.text(); text.at(in - 1) == key)
                 if (const auto c = SmartText::punctuation(QStringView(text).first(in)))
-                    change(b, *c);
+                    put(b, *c);
     }
 }

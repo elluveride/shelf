@@ -107,6 +107,25 @@ private Q_SLOTS:
         QVERIFY2(!all.contains(u"one one"_s), qPrintable(all));
     }
 
+    void navigationOff()   // System Settings > Keyboard > Keyboard navigation
+    {
+        QVERIFY(qEnvironmentVariable("XDG_CONFIG_HOME").contains(u"access-test"_s));   // never the developer's own settings
+        auto *behavior = m_engine.singletonInstance<QObject *>("ShelfKit", "TextBehavior");
+        QVERIFY(behavior && behavior->property("keyboardNavigation").toBool());   // on unless somebody turns it off
+        behavior->setProperty("keyboardNavigation", false);
+        auto *field = m_win->property("field").value<QQuickItem *>();
+        field->forceActiveFocus();
+        for (int i = 0; i < 12; ++i) {
+            QTest::keyClick(m_win.data(), Qt::Key_Tab);
+            const QQuickItem *on = m_win->activeFocusItem();
+            QVERIFY2(on->inherits("QQuickTextInput") || on->inherits("QQuickTextEdit") || on->inherits("QQuickItemView"), on->metaObject()->className());
+        }
+        behavior->setProperty("keyboardNavigation", true);
+        field->forceActiveFocus();
+        QTest::keyClick(m_win.data(), Qt::Key_Tab);
+        QVERIFY(!m_win->activeFocusItem()->inherits("QQuickTextInput"));
+    }
+
     void ringFollowsAndGoes()
     {
         QTest::keyClick(m_win.data(), Qt::Key_Tab);

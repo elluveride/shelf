@@ -14,6 +14,7 @@ Sheet {
     property string cancelText: qsTr("Cancel")   // "" = only the default button
     property bool acceptEnabled: true
     property bool destructive: false
+    property bool returnInRows: false           // Return belongs to the sheet's own fields, not to the default button
     property bool alert: false                  // a question: Golden Gate's alert (27-Golden-Gate-Mail-Warning.png), icon on top, capsules stacked
     default property alias rows: body.data
     signal accepted()                      // the pane closes the sheet (it may refuse the input)
@@ -29,7 +30,7 @@ Sheet {
     function cancel() { open = false; canceled() }
     onOpenChanged: if (open) keys.forceActiveFocus()
     Shortcut { sequences: ["Escape", "Meta+."]; enabled: ps.open; onActivated: ps.cancelText !== "" ? ps.cancel() : ps.accepted() }
-    Shortcut { sequences: ["Return", "Enter"]; enabled: ps.open && (ps.acceptEnabled || ps.destructive); onActivated: ps.destructive ? ps.cancel() : ps.accepted() }
+    Shortcut { sequences: ["Return", "Enter"]; enabled: ps.open && !ps.returnInRows && (ps.acceptEnabled || ps.destructive); onActivated: ps.destructive ? ps.cancel() : ps.accepted() }
 
     Item {
         id: keys
