@@ -1,5 +1,6 @@
 #include "pagelist.h"
 #include "chrome.h"
+#include "fileurls.h"
 #include "theme.h"
 
 #include <QCryptographicHash>
@@ -154,7 +155,8 @@ bool PageList::ownPages(const QDropEvent *e) const { return e->source() == this 
 static QStringList filesIn(const QMimeData *data)
 {
     QStringList files;
-    for (const QUrl &u : data->urls())
+    const QList<QUrl> urls = FileUrls::read(data);
+    for (const QUrl &u : urls)
         if (u.isLocalFile() && QFileInfo(u.toLocalFile()).isFile()) files << u.toLocalFile();
     return files;
 }
