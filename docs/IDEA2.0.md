@@ -32,13 +32,14 @@ One month in, the code for M0–M6 is largely built on branch `gg-spec2` and the
 | TextEdit, Calculator, Archive Utility in 1.1 | Shipped early, plus Calculator Convert | — |
 | No Music app | Music: Apple Music–style app on YouTube Music (6.8) | Owner request |
 | Shell memory budget as RSS | PSS (proposed; owner accepts) | RSS counts library and font pages KWin already holds |
+| Running Mac apps was a non-goal | Goal after 1.0 (6.9) | Owner request, 29 Dec: [Reef](https://cutefish.org/reef/) shows it can be done |
 | AirDrop tile | Dropped | Continuity is a non-goal. The wallpaper screen saver, first dropped too, is back (12.6, docs/screen-saver.md) |
 
 ## 1. Summary and scope
 
 Shelf is a from-scratch Linux reimplementation of the macOS 27 Golden Gate desktop: its shell, its first-party system apps, its look and its muscle memory. It runs on Arch with an Apple asset pack the owner supplies locally. Estimate: 6–9 months for one experienced Qt/C++ developer to a daily-drivable 1.0.
 
-**What "being Golden Gate" means here.** macOS binaries cannot run on Linux, so Shelf is a clone, not macOS. The bar is: everything the user sees, clicks, types or hears is Golden Gate's, with Apple's real fonts, cursors, icons, wallpapers and sounds. Nothing visible may be a restyled KDE or GNOME app. KDE Frameworks and Plasma services are used only as invisible plumbing (networking, audio, Bluetooth, power, displays).
+**What "being Golden Gate" means here.** Shelf is a clone, not macOS: its own shell and apps never contain macOS code. (Unmodified Mac apps running on Linux, once ruled out here, are now a goal after 1.0: 6.9.) The bar is: everything the user sees, clicks, types or hears is Golden Gate's, with Apple's real fonts, cursors, icons, wallpapers and sounds. Nothing visible may be a restyled KDE or GNOME app. KDE Frameworks and Plasma services are used only as invisible plumbing (networking, audio, Bluetooth, power, displays).
 
 **Personal use.** Shelf is private and never published. Apple assets are loaded from a local folder (4.1) and never committed to the repo, so the repo itself stays clean if it is ever shared with a second developer.
 
@@ -53,7 +54,7 @@ Shelf is a from-scratch Linux reimplementation of the macOS 27 Golden Gate deskt
 
 ### Non-goals
 
-- Running macOS apps, iCloud, iMessage, FaceTime, AirDrop, Continuity.
+- iCloud, iMessage, FaceTime, AirDrop, Continuity. (Running Mac apps was on this list until 29 Dec 2026; see 6.9.)
 - Cloning content apps (Safari, Mail, Photos, Messages). Music is the one exception (6.8). Firefox, Thunderbird and similar run as normal apps with Shelf window chrome.
 - X11. Wayland only.
 
@@ -367,6 +368,36 @@ Music is Golden Gate’s Music app rebuilt over YouTube Music: the YouTube Music
 - **Never shown:** Apple-only badges (Lossless, Dolby Atmos) or Apple Music Sing; the catalogue is YouTube Music’s and the UI must not claim otherwise.
 - **Done when:** a Golden Gate Music screenshot and a Shelf Music screenshot with the same album playing pass the section 12 still test, light and dark.
 
+### 6.9 Mac apps (after 1.0)
+
+Owner request, 29 Dec 2026, after [Reef](https://cutefish.org/reef/), the part of the Cutefish desktop that runs unmodified Mac apps on Linux: the app's own machine code runs directly on the processor, against rewritten versions of AppKit, Foundation, SwiftUI, Metal and the rest.
+
+**What it should be like on Shelf:**
+
+- **Install:** open a `.dmg` or `.zip` in Finder and drag the app into Applications, as on a Mac. The first Mac app offers to install the runtime, with one click and its size shown. Dragging the app to the Trash removes it.
+- **At home:** ordinary windows with Shelf's traffic lights, corners and shadow; the app's menus in the menu bar, its icon and badge in the Dock, menu bar extras beside the clock, notifications in Notification Center, and entries in Spotlight and the Apps view.
+- **Files:** a Mac app is offered under Open With for the documents it says it can open.
+- **Honest:** an app that can't run says why in a dialog, never nothing. A list shows which apps were tried and how well they run.
+
+**What is known about Reef** (its site and package index, read on 29 Dec; nothing was installed or run):
+
+- Its own list rates CotEditor, NetNewsWire and Ghostty Platinum; IINA, Firefox, VS Code and VLC Gold; Zed and KeePassXC Silver; Telegram Bronze; Microsoft Word not usable yet.
+- On this PC it needs an app's Intel or Universal build. Apple-silicon-only apps don't run, nor do the Mac App Store, in-app purchases, iCloud, Sign in with Apple or AppleScript.
+- It is free but closed source; its author says it will be opened later. It is published for Cutefish on Debian 13, not for Arch.
+- It draws through `cutefish-toolkit`, and Cutefish's own compositor and shell supply the window shadows, menu bar and Dock. Whether it runs under KWin at all is **not known**.
+- The site says `apt download cutefish-reef`, but the package was not in the public nightly index (27 Dec build).
+
+**Order of work:**
+
+1. **Spike, before anything is promised:** get the package, read its license, and try CotEditor in a nested KWin with a throwaway home. Answer: does a window open, and how do its menus, Dock icon and status items reach the desktop?
+2. **If it runs:** package it for Arch for personal use as far as the license allows, optional and never a dependency of Shelf; then bridge menus, Dock, status items, notifications and Open With.
+3. **If it needs Cutefish's compositor:** ask its author about other desktops, or wait for the source. Also look at [Darling](https://www.darlinghq.org/), which is open source.
+4. **Not planned:** writing such a runtime for Shelf. Reef's author counted about 460,000 lines in November.
+
+**Rules:** nothing taken from macOS goes into it. A closed-source runtime and downloaded apps run with the user's full rights, so the first-run dialog says so, and nothing is installed without the owner's yes.
+
+**Done when:** three Mac apps the owner chose install from their developers' downloads and pass the third-party comparison in 12.5.
+
 ## 7. Siri replacement: Jarvis on Claude Opus 5.5
 
 Shelf's assistant is a voice-and-text agent named Jarvis, running Claude Opus 5.5 (`claude-opus-5-5`) through the Anthropic Messages API with streaming and tool use. It sits where Siri sits: the menu bar button, the Ask half of Spotlight, and its own app.
@@ -509,7 +540,7 @@ Seven milestones, planned at about 36 weeks for one full-time developer; each en
 6. **M5 Jarvis and apps (wk 29–33).** `shelf-agent` with voice, tools, permission tiers and MCP; Ask in Spotlight; Preview, Activity Monitor, App Store. Gate: Jarvis completes 20 scripted tasks with correct confirmations and no unconfirmed consequential action.
 7. **M6 Dogfood to 1.0 (wk 34–36).** First-run, packaging, rollback docs, performance pass, 14-day dogfood. Gate: the daily-use bar in section 1.
 
-After 1.0: TextEdit, Calculator, Archive Utility, Jarvis computer use, per-display Spaces investigation, Disk Utility.
+After 1.0: Mac apps (6.9, spike first), TextEdit, Calculator, Archive Utility, Jarvis computer use, per-display Spaces investigation, Disk Utility.
 
 ## 11. Budgets, testing, risks and handoff
 
@@ -545,6 +576,7 @@ After 1.0: TextEdit, Calculator, Archive Utility, Jarvis computer use, per-displ
 | Jarvis acting on injected instructions | Unwanted file or shell actions | Permission tiers, confirmation sheets, content-is-data rule (7.4) |
 | Nouveau runs KWin in legacy (non-atomic) modesetting | No VRR or HDR, fewer overlay planes | Try nouveau.atomic=1 as a second Limine entry |
 | Alt-as-Cmd remap | Breaks Alt shortcuts in games/tools | Per-app exception list |
+| Mac apps depend on Reef: closed source, one author, made for another desktop | 6.9 may not be possible on Shelf yet | Spike first; optional package; nothing else in Shelf relies on it |
 
 ### 11.4 Handoff checklist
 

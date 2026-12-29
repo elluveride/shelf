@@ -11,7 +11,7 @@ Audit of every testable requirement in [IDEA2.0.md](IDEA2.0.md), in its order, o
 | **owner** | needs his hardware, account, decision or sudo |
 | **dropped** | given up by the spec itself, or put off by it until after 1.0 |
 
-169 rows done, 37 partial, 7 missing, 0 in progress, 24 owner, 6 dropped.
+169 rows done, 37 partial, 8 missing, 0 in progress, 24 owner, 6 dropped.
 
 † = run for this audit on 3ec5fcc: CTest (117 in the sandbox and finder-core), the tools tests (248), the token check, and the nested drivers so marked. Everything
 else in the evidence column was read (code, test, capture or older log), not run again. Numbers in brackets like [K3] point to "Contradictions".
@@ -277,6 +277,12 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | MiniPlayer, nine menus, shortcuts, closing to a dot, song banner | done | tools/dev/music-app.py logs, with and without a lock: `RESULT ok`; a covered window rests | not on two displays or with keyd |
 | No Lossless, Atmos or Sing badges | done | nothing in session/music names them | |
 | Passes the still test, light and dark | owner | | a dark picture of Music isn't in the pack |
+
+## 6.9 Mac apps
+
+| Requirement | Status | Evidence | Open |
+|---|---|---|---|
+| Unmodified Mac apps through Reef | missing | | after 1.0; spike first: not known whether Reef runs outside Cutefish |
 
 ## 7 Jarvis
 
