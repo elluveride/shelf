@@ -102,7 +102,7 @@ def font(size, mono=False, bold=True):
     for fallback in ("/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf"):
         if Path(fallback).exists():
             return ImageFont.truetype(fallback, size)
-    return ImageFont.load_default()
+    return ImageFont.load_default(size)   # the one in Pillow; without a size it is 10 px, and the icon looked empty
 
 
 S, B = 1024, 824

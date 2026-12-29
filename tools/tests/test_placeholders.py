@@ -20,6 +20,13 @@ class Placeholders(unittest.TestCase):
             # shelf-firstrun takes the wallpapers as the sign that everything is there
             self.assertGreater(min(p.stat().st_mtime_ns for p in walls), max(p.stat().st_mtime_ns for p in icons))
 
+    def test_letters_without_fonts(self):   # a fresh Arch has none of the fonts it looks for: the App Store's A and Terminal's >_ were missing
+        code = ("import sys; sys.path.insert(0, 'tools'); import placeholders as p; p.FONT_DIR = p.Path('/nowhere'); p.Path.exists = lambda s: False; "
+                "im = p.draw_icon(sys.argv[1]).convert('L').crop((300, 330, 724, 694)); print(im.getextrema()[1])")
+        for icon in ("app-store", "terminal"):
+            r = subprocess.run([sys.executable, "-c", code, icon], cwd=REPO, capture_output=True, text=True, check=True)
+            self.assertGreater(int(r.stdout), 225, icon)
+
     def test_memory(self):   # all of it together took 4.9 GB on twelve processors
         code = ("import resource, sys; sys.path.insert(0, 'tools'); import placeholders as p; {}; "
                 "print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024)")
