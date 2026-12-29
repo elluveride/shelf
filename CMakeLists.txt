@@ -47,6 +47,18 @@ add_custom_command(
     COMMENT "Generating design tokens")
 add_custom_target(shelf_tokens ALL DEPENDS ${SHELF_TOKEN_OUTPUTS})
 
+# Opens fonts the cheap way in a program that stays (shell/backend/sharedfonts.h; the shell has it too). FreeType's functions have to
+# be in the dynamic symbols, or everything silently works as before.
+find_package(Freetype REQUIRED)
+function(shelf_shared_fonts target)
+    target_sources(${target} PRIVATE ${CMAKE_SOURCE_DIR}/shell/backend/sharedfonts.h ${CMAKE_SOURCE_DIR}/shell/backend/sharedfonts.cpp)
+    target_link_libraries(${target} PRIVATE Freetype::Freetype ${CMAKE_DL_LIBS})
+    target_link_options(${target} PRIVATE LINKER:--export-dynamic-symbol=FT_New_Face LINKER:--export-dynamic-symbol=FT_Init_FreeType)
+    if(BUILD_TESTING)
+        add_test(NAME ${target}-shared-fonts COMMAND sh -c "nm -D --defined-only $<TARGET_FILE:${target}> | grep -cE ' T (FT_New_Face|FT_Init_FreeType)$' | grep -qx 2")
+    endif()
+endfunction()
+
 add_subdirectory(shelfkit)
 add_subdirectory(data)
 if(SHELF_BUILD_SHELL)

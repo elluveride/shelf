@@ -25,6 +25,7 @@ qt_add_executable(shelf-polkit-agent
     ${CMAKE_SOURCE_DIR}/shelfkit/src/windowshadow.h ${CMAKE_SOURCE_DIR}/shelfkit/src/windowshadow.cpp)
 target_link_libraries(shelf-polkit-agent PRIVATE shelfpolkitagent shelfpolkitagentplugin PolkitQt6-1::Agent
                       PolkitQt6-1::Core KF6::WindowSystem)
+shelf_shared_fonts(shelf-polkit-agent)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     foreach(t shelfpolkitagent shelfpolkitagentplugin shelf-polkit-agent)
         target_compile_options(${t} PRIVATE -mno-direct-extern-access)

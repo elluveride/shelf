@@ -14,6 +14,7 @@ import sys
 import time
 
 import dbus
+from PIL import Image, ImageChops
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import uidrive as ui  # noqa: E402
@@ -87,6 +88,21 @@ def each(what):
     alive(what)
 
 
+def looks(when):   # each panel's own part of the screen, without what blinks or tells the time
+    shots = {}
+    for p in ("cc", "menu:apple", "apps", "forcequit"):
+        before = state()[1]
+        dev.Open(p)
+        time.sleep(2)
+        g = next(g for k, g in state()[1].items() if k not in before)
+        x, y, w, h = (round(v) for v in g)
+        shots[p] = Image.open(ui.capture(f"look-{p.replace(':', '-')}-{when}")).convert("RGB").crop((x, y + 40, x + w, y + h - 120))
+        dev.Close()
+        time.sleep(1)
+    return shots
+
+
+fresh = looks("fresh")
 each("the first time")
 time.sleep(KEEP + 4)
 before = len(dev.Windows())
@@ -100,6 +116,10 @@ for r in range(5):   # taken down and built again until it stays
 kept = len(dev.Windows())
 print(f"   windows: {before} after once, {kept} after six times", flush=True)
 each("after six times")
+for p, now in looks("kept").items():   # textures, glyphs and upload lists went and came back (surfacememory.cpp)
+    same = now.size == fresh[p].size
+    off = sum(ImageChops.difference(fresh[p], now).convert("L").histogram()[13:]) / (now.width * now.height) if same else 1   # 12: the glass shimmers
+    ui.check(f"{p} looks as it did when it was new", off < 0.0005, f"{off:.3%} of its pixels differ")
 for i in range(3):
     kscreen("output.Virtual-0.disable")
     time.sleep(1.5)

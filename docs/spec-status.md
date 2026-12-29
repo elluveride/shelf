@@ -326,7 +326,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 |---|---|---|---|
 | 10 windows: every frame on time, none dropped | partial | "Performance budgets" below | 0 % only for Spaces and stacks |
 | Glass within 1.5 ms | done | 0.3 ms, 24 December (budgets.sh) | |
-| Shell within 250 MB PSS, session within 1.4 GB PSS, below 1 % CPU | partial | budgets.sh `live` and `nested`, shell-perf.sh, soak.sh. Not measured for this audit: memory comes last, by his wish | over 250 MB after a day with every panel (263); not measured live with this build |
+| Shell within 250 MB PSS, session within 1.4 GB PSS, below 1 % CPU | partial | budgets.sh `live` and `nested`, shell-perf.sh, soak.sh. Live on 29 December (r689, 7 h up): shell 144-156 MB, session 672-695 MB, 0.25 % CPU | a day with every panel was 263 MB on 25 December; about 12 less since (own heap), not measured again on the graphics card |
 | Spotlight within 80 ms | done | 12 ms, 24 December | |
 | Login within 3 s | done | 2.16 s on r583, one login, 26 December | |
 | Jarvis's first word | partial | see 7.2 | |
@@ -449,7 +449,7 @@ Counted on 28 December, with every branch merged up to noon.
 1. Column view with 10,000 files at 240 Hz on the graphics card. Done meanwhile: hiding the menu bar, sound timing (sound-timing.py), the shell's stall at a restart (restart-stall.py).
 2. Mirrored layouts for right-to-left languages. Large; he uses none.
 3. Accents in other people's apps (tools/input-method). Large.
-4. Memory: last, by his wish.
+4. Memory: within both budgets on his desk ("29 December: the whole session" below). What is left there changes something he would notice.
 
 ## Needs the owner
 
@@ -657,6 +657,52 @@ agent 16, portal-kde 18, PowerDevil 15, Baloo 13 + 3, net agent 12, ksecretd 10,
 | ksecretd | saved passwords | no |
 | Baloo | file search in Spotlight and Finder | no |
 | gmenudbusmenuproxy, xembedsniproxy, kactivitymanagerd | nothing in Shelf's code names them: GTK 2/3 menus, old tray icons, Plasma's activities | 5 + 4 + 8 MB, the owner's decision; what other programs lose was not tried |
+
+### 29 December: the whole session
+
+**Read from the owner's session** (r689, NVK, real graphics card; only /proc read; up 5 to 7 hours). Private = private dirty.
+
+| Process | Budget | PSS | private | What it is |
+|---|---|---|---|---|
+| shelf-shell | 250 | 144-156 | 114-116 | heaps 97 (about 45 of a fresh shell's are Qt's and Shelf's: QML types and objects 21, pictures, glyphs and shaders 12, scene graph 6; the rest is the driver), QML's JavaScript 7, Shelf's code 9, Qt's 8, the driver's 7, fonts 7, other libraries 8 |
+| portal | - | 28 | 18 | QML engine 6, Finder's and Poppler's code; no dialog shown yet |
+| polkit agent, net agent | - | 19 each | 14 each | QML engine with the dialog checked and ready: 4 of 7 MB heap |
+| shelf-agent | - | 22 | 19 | Python |
+| KWin | - | 275 (RSS) | hidden by the kernel | 126 anonymous, 135 files, 14 shared |
+| Xwayland, ksecretd, portal-kde, kded6, PowerDevil | - | 30, 24, 19, 18, 17 | 22, 14, 14, 11, 11 | not Shelf's |
+| **Session** | 1434 | 672-695 | | |
+
+**Leak or level?** Level. Over two hours the live shell went up and down between 144 and 156. In soak.sh (eight hours of use, with
+a heap profiler) what Shelf and Qt allocate stood at 83-86 MB from the third hour on (10 more for seconds after a new wallpaper); a fresh shell has 44, and one with every
+panel closed again for ten minutes 56.
+
+These need the software renderer, because the graphics card was off limits: there textures and window buffers are main memory (a shell
+with every panel kept shows 1160 MB PSS), so such totals say nothing about the budget. Only differences between two builds count, and the
+heap without the driver's part, which is the same on the card.
+
+| Done | Before | After | Runs |
+|---|---|---|---|
+| Closed panels give up the lists Qt uploads by (surfacememory.cpp): own heap with every panel kept | 85 | 73 | one soak each, 18 samples |
+| the same, glibc's heap in use, no profiler | 1312, 1290, 1286 | 1304, 1277, 1276 | three soaks each |
+| the same, PSS of the shell (software) | 1174, 1160, 1157 | 1157, 1138, 1154 | the same soaks |
+| Portal after three Open dialogs, PSS (software): fonts opened the shell's way | 61.6, 60.2 | 54.5, 54.3 | two each |
+| Finder with one window, PSS (software): the same | 131.9, 129.2 | 113.9, 120.4 | two each |
+| net agent's and polkit agent's dialog, PSS (software): the same | 86, 86 | 81, 80 | mean of two |
+
+Nothing else changed: panels opened again after they gave up their textures take as long as before (Spotlight 13.9 -> 13.6 ms, Control
+Center 23.7 -> 23.0, Notification Center 18.7 -> 18.4, Apps 20.1 -> 18.0, Apple menu 25.8 -> 24.7; medians of three runs of ten), and so
+does the CPU time; the first openings of all 18 panels add up to 1013 and 1009 ms (medians of six runs, same compiler flags); the login bench gives 999 and 998-1017 ms. Finder, the Open panel and both dialogs are the same pixel for pixel,
+light and dark; kept-panels.py now compares kept panels with new ones. The linked shaders are put back after the lists go, because the
+only call that empties the lists drops them too.
+
+Tried or looked at, and left out:
+
+- malloc_trim after the start of the portal and the agents: 0 MB.
+- Dropping decoded app icons after ten minutes: 5 MB, only until the Apps view has been opened three times, and its icons would pop in.
+- Dropping the Dock icons' copy in main memory (3 MB): decoded again on the render thread when a display comes back or an icon is dragged.
+- Building the agents' and the portal's QML engine only for the first dialog: about 5 MB each, but that dialog comes later, and an
+  agent would no longer know at login that its dialog loads.
+- The driver's share can't be broken down without a profiler on the graphics card.
 
 **Vulkan instead of OpenGL** (`QSG_RHI_BACKEND=vulkan`, no code needed) would take another 65-75 MB off: 206 RSS in the
 second row, 190 in the third. Not switched on: every opening takes 10-15 ms longer and the first one of a panel twice as

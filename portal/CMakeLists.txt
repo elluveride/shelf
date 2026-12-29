@@ -45,6 +45,7 @@ qt_add_qml_module(xdg-desktop-portal-shelf
 target_link_libraries(xdg-desktop-portal-shelf PRIVATE shelfportalcore shelffinder shelffinderplugin
                       Qt6::Quick Qt6::QuickControls2 Qt6::WaylandClient Qt6::WaylandClientPrivate Qt6::GuiPrivate
                       KF6::WindowSystem)
+shelf_shared_fonts(xdg-desktop-portal-shelf)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     foreach(t shelfportalcore xdg-desktop-portal-shelf)
         target_compile_options(${t} PRIVATE -mno-direct-extern-access)
