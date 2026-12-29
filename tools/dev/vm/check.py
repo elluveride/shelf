@@ -106,14 +106,16 @@ if desktop:   # without one the rest would only fail one after the other
     check("Shelf's title bars", deco == "Plugin: org.shelf.decoration", deco)
     print("     " + user("busctl --user call org.kde.KWin /KWin org.kde.KWin supportInformation | grep -oE 'OpenGL renderer string: [^\\\\]*'"))
 
+    # install.sh turns Shelf's layout for PC keyboards on: Alt is Cmd there, and the Windows key Option
+    cmd, option = ("alt", "meta_l") if root("systemctl is-active keyd") == "active" else ("meta_l", "alt")
     root("journalctl --sync")
-    vm("key", NAME, "alt-spc")
+    vm("key", NAME, f"{option}-spc")
     time.sleep(2)
     krunner = root("journalctl -b --no-pager -o cat -t systemd | grep 'KRunner skipped'")
     check("Opt+Space doesn't call KRunner", not krunner, krunner)
     vm("key", NAME, "esc")
 
-    vm("key", NAME, "meta_l-spc")
+    vm("key", NAME, f"{cmd}-spc")
     time.sleep(1)
     vm("type", NAME, "calcul")
     time.sleep(1.5)
@@ -139,7 +141,7 @@ if desktop:   # without one the rest would only fail one after the other
     time.sleep(1.5)
     check("the desktop is back", drawn(picture("unlocked")))
 
-    vm("key", NAME, "meta_l-shift-q")
+    vm("key", NAME, f"{cmd}-shift-q")
     time.sleep(2)
     picture("log-out")
     vm("key", NAME, "ret")
