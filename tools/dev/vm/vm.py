@@ -409,8 +409,6 @@ def main():
     q.add_argument('--cpus', type=int, default=4)
     q.add_argument('--bios', action='store_true')
     q.add_argument('--share')
-    s['run'].add_argument('--user', action='store_true')
-    s['run'].add_argument('--timeout', type=int, default=3600)
     s['run'].add_argument('command', nargs=argparse.REMAINDER)
     s['put'].add_argument('files', nargs='+')
     s['get'].add_argument('source'), s['get'].add_argument('dest')
@@ -433,8 +431,12 @@ def main():
     elif a.do == 'start':
         start(a.name, card=a.card, heads=a.heads, res=a.res, mem=a.mem, cpus=a.cpus, bios=a.bios, share=a.share)
     elif a.do == 'run':
-        words = a.command[1:] if a.command[:1] == ['--'] else a.command
-        code, out, err = in_guest(a.name, words[0] if len(words) == 1 else shlex.join(words), a.user, a.timeout)
+        words = a.command
+        if user := words[:1] == ['--user']:
+            words = words[1:]
+        if not words:
+            raise Error('run NAME [--user] CMD...')
+        code, out, err = in_guest(a.name, words[0] if len(words) == 1 else shlex.join(words), user)
         sys.stdout.write(out), sys.stderr.write(err)
         return code
     elif a.do == 'put':
