@@ -370,6 +370,15 @@ void Agent::openEvent(const QString &key)
     });
 }
 
+void Agent::setEventAlert(int minutes)
+{
+    const QString key = m_calendar.value(u"key"_s).toString();
+    call(u"SetEventAlert"_s, {m_calendar.value(u"id"_s).toLongLong(), minutes}, [this, key](QDBusPendingCallWatcher *) {
+        if (m_calendar.value(u"key"_s).toString() == key)
+            openEvent(key);   // as it is now
+    });
+}
+
 void Agent::deleteEvent()
 {
     if (m_calendar.value(u"kind"_s).toString() != u"event")

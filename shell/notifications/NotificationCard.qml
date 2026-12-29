@@ -102,6 +102,7 @@ Item {
                     anchors { left: parent.left; right: when.left; rightMargin: 8 }
                     horizontalAlignment: Text.AlignLeft
                     text: card.showPreview ? (card.summary || card.appName) : card.appName
+                    textFormat: Text.PlainText   // only the body may hold markup
                     font: Tokens.bodyStyleEmphasizedFont
                     color: Tokens.labelPrimary
                     elide: Text.ElideRight

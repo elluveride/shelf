@@ -7,6 +7,7 @@ run a consequential action without a confirmation (IDEA.md 7.4: never auto-appro
 """
 import ast
 import asyncio
+import html
 import json
 import os
 import re
@@ -296,7 +297,8 @@ class Executor:
             if r.ok:
                 r = await self.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications",
                                     "--object-path", "/org/freedesktop/Notifications", "--method",
-                                    "org.freedesktop.Notifications.Notify", "--", "Jarvis", "0", "jarvis", title, body,   # --: a label may start with a dash
+                                    "org.freedesktop.Notifications.Notify", "--", "Jarvis", "0", "jarvis", title,   # --: a label may start with a dash
+                                    html.escape(body, quote=False),    # markup counts in there
                                     "[]", "{}", "0"])
                 if r.ok or r.code == 124 or not re.search(r"ServiceUnknown|NameHasNoOwner|NoReply|UnknownObject|UnknownMethod|Disconnected|Spawn", r.err):
                     return r

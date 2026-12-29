@@ -29,6 +29,8 @@ Sheet {
         visible: text !== ""
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
         font: Tokens.bodyStyleFont
         color: Tokens.labelSecondary
     }
@@ -65,6 +67,24 @@ Sheet {
                     }
                     Line { objectName: "calendarWhen"; text: sheet.asking ? qsTr("This can't be undone.") : sheet.capital(sheet.kept.when || "") }
                     Line { objectName: "calendarPlace"; text: sheet.asking ? "" : sheet.kept.place || "" }
+                }
+            }
+            Item {
+                visible: !sheet.gone && !sheet.asking
+                width: parent.width
+                height: alert.height
+                Line { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Alert"); color: Tokens.labelPrimary }
+                PopupButton {
+                    id: alert
+                    objectName: "calendarAlert"
+                    anchors.right: parent.right
+                    options: sheet.kept.alerts || []
+                    value: sheet.kept.alert
+                    Accessible.role: Accessible.ComboBox
+                    Accessible.name: qsTr("Alert")
+                    Accessible.description: text
+                    Accessible.onPressAction: openByKey()
+                    onActivated: (minutes) => Agent.setEventAlert(minutes)
                 }
             }
             Item {

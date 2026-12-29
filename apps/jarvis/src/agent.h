@@ -29,7 +29,7 @@ class Agent : public QObject
     Q_PROPERTY(QVariantList transcript READ transcript NOTIFY transcriptChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString status READ status NOTIFY busyChanged)   // last "Reading …" line while busy
-    Q_PROPERTY(QVariantMap calendar READ calendar NOTIFY calendarChanged)   // the sheet over the window: {} | {kind: "event", id, key, title, when, place} | {kind: "gone"}
+    Q_PROPERTY(QVariantMap calendar READ calendar NOTIFY calendarChanged)   // the sheet over the window: {} | {kind: "event", id, key, title, when, place, notes, alert, alerts} | {kind: "gone"}
     Q_PROPERTY(QStringList attachments READ attachments NOTIFY attachmentsChanged)   // absolute paths for the next ask
 
 public:
@@ -69,6 +69,7 @@ public:
     Q_INVOKABLE bool isPicture(const QString &path) const;   // shown as a small picture; goes along as one (pictures.py)
     void comeForward();   // the shell brings the window to the front, out of the Dock too
     Q_INVOKABLE void openEvent(const QString &key);   // a row of the Calendar widget
+    Q_INVOKABLE void setEventAlert(int minutes);      // of the one shown; -1 = none
     Q_INVOKABLE void deleteEvent();                   // the one shown; the sheet has asked
     Q_INVOKABLE void closeCalendar() { setCalendar({}); }
     Q_INVOKABLE void openSettings();   // System Settings > Jarvis (sign in / API key / model)

@@ -36,7 +36,7 @@ from .keyring import NO_KEY_MESSAGE
 from .ledger import Ledger
 from .mcp import McpManager
 from .memory import MemoryStore
-from .events import Calendar, EventStore
+from .events import Calendar, EventStore, alert_choices
 from .notes import Notes
 from .reminders import Reminders
 from .system import ApprovalGuard, Executor, NotApproved, resolve_app
@@ -266,7 +266,7 @@ class Engine:
         self.mcp = McpManager()
         self.reminders = Reminders(self.data_dir / "reminders.sqlite3", self.executor)
         self.events = EventStore(self.data_dir / "calendar.sqlite3")
-        self.calendar = Calendar(self.events)
+        self.calendar = Calendar(self.events, self.executor)
         self.ctx = ToolContext(self.executor, self.timers, self.memory, self.mcp, reminders=self.reminders, events=self.events,
                                notes=Notes(self.executor.home))
         self.conversations: dict[str, Conversation] = {}
@@ -416,6 +416,10 @@ class Engine:
     # the event page of the Jarvis app: the user's own clicks, like the memory list of Settings
     def show_event(self, key: str) -> dict | None:
         return self.calendar.show(key)
+
+    def set_event_alert(self, eid: int, minutes: int) -> bool:
+        e = self.events.get(int(eid))
+        return bool(e) and any(c["value"] == minutes for c in alert_choices(e)) and self.events.set_alert(e["id"], None if minutes < 0 else minutes)
 
     def delete_event(self, key: str) -> bool:
         return self.calendar.delete(key)

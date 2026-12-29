@@ -4,6 +4,7 @@ real daemon behind the mock Messages API. Needs no GPU: run it in `bwrap --dev-b
   tools/dev/calendar-e2e.sh light|dark"""
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import time
@@ -61,6 +62,20 @@ def gone(name, app="shelf-shell", wait=6):
     return ui.wait_for(lambda: row(name, app, 0) is None, wait)
 
 
+def events(where):
+    db = sqlite3.connect(f"file:{DATA}/calendar.sqlite3?mode=ro", uri=True)
+    return [(t.split()[0], a) for t, a in db.execute(f"SELECT title, alert FROM events WHERE {where}")]
+
+
+def change(sql, *args):
+    """behind the daemon's back, as if time had passed"""
+    db = sqlite3.connect(DATA / "calendar.sqlite3", timeout=10)
+    n = db.execute(sql, args).lastrowid
+    db.commit()
+    db.close()
+    return n
+
+
 def ask(text):
     """through the daemon, as Spotlight does (the mock's keywords pick the tool)"""
     return agent("Ask", "ss", "", text)
@@ -86,7 +101,7 @@ subprocess.run([sys.executable, "-c", f"""
 import sys; sys.path.insert(0, {str(HERE.parents[1] / 'agent')!r})
 from pathlib import Path
 from shelf_agent.events import Calendar, EventStore, parse_span
-s = EventStore(Path({str(DATA)!r}) / 'calendar.sqlite3'); c = Calendar(s)
+s = EventStore(Path({str(DATA)!r}) / 'calendar.sqlite3'); c = Calendar(s, None)
 s.add('Physics lab with a title that is much too long for a small widget', 'Room 214', parse_span({day(0)!r} + 'T23:15', {day(0)!r} + 'T23:45'))
 s.add('Spirit week', '', parse_span({day(0)!r}, {day(2)!r}))
 s.add('<b>Markup</b> <img src="file:///etc/passwd">', '', parse_span({day(1)!r} + 'T09:00', ''))
@@ -123,6 +138,13 @@ if r:
     ui.check("from the desktop, Jarvis in the Dock: its window comes back", "jarvis" in ui.active_window(), ui.active_window())
     ui.check("with the other event", in_app("Physics lab") is not None)
     time.sleep(0.8)      # the sheet has come down
+    ui.click(*in_app("Alert", pick=lambda r: r[0] == "Alert" and "None" in r[1])[3], 1)
+    ui.capture(f"{MODE}-alert-menu")
+    ui.check("an alert can be chosen", in_app("5 minutes before") is not None)
+    for _ in range(3):
+        ui.key(ui.DOWN, 0.2)
+    ui.key(ui.RETURN, 1.2)
+    ui.check("and is kept", in_app("Alert", pick=lambda r: r[0] == "Alert" and r[1] == "5 minutes before") is not None and events("alert IS NOT NULL") == [("Physics", 5)], events("1"))
     ui.click(*in_app("Delete\u2026", pick=lambda r: r[0].startswith("Delete"))[3], 0.8)
     ui.check("Delete asks first", in_app("can't be undone") is not None and "Physics" in UPCOMING.read_text())
     ui.capture(f"{MODE}-event-delete")
@@ -139,10 +161,22 @@ if r:
     ui.quit_apps("shelf-jarvis")
     time.sleep(1)
 
+# ---- alerts
+start = int(time.time()) + 5 * 60 + 8
+soon = change("INSERT INTO events(title, place, start, end, created) VALUES (?, ?, ?, ?, 0)", 'Bus <img src="file:///etc/passwd">', "Gate <b>2</b>", start, start + 600)
+quiet = change("INSERT INTO events(title, place, start, end, created) VALUES ('Never told', '', ?, ?, 0)", start, start + 600)
+ui.check("(the alert is set)", agent("SetEventAlert", "xi", soon, 5) is True)
+ui.check("not before its time", row("Today at", wait=3) is None)
+r = row("Today at", wait=15, pick=lambda r: r[0].startswith("Bus ") and "Gate <b>2</b>" in r[0])
+ui.check("the alert comes as a notification, its text as it is", r is not None, r)
+time.sleep(0.8)
+ui.capture(f"{MODE}-alert-banner")
+
 # ---- without the daemon: what is there stays, a change of the file shows, and nobody starts it
 for d in filter(str.isdigit, os.listdir("/proc")):
     try:
         if b"shelf-agent" in open(f"/proc/{d}/cmdline", "rb").read() and os.environ["XDG_RUNTIME_DIR"].encode() in open(f"/proc/{d}/environ", "rb").read():
+            daemon = open(f"/proc/{d}/cmdline", "rb").read().split(b"\0")[:-1], dict(v.split(b"=", 1) for v in open(f"/proc/{d}/environ", "rb").read().split(b"\0") if b"=" in v)
             os.kill(int(d), 15)
     except OSError:
         pass
@@ -156,4 +190,23 @@ t = time.time()
 tmp.replace(UPCOMING)
 ui.check("a new file shows at once", row("Written by hand", wait=3) is not None, f"{time.time() - t:.1f} s with the screen reader")
 ui.check("the shell never started the daemon", not on_bus("org.shelf.Agent1"))
+
+# ---- missed while the daemon was off
+gone_by = int(time.time()) - 3600
+change("INSERT INTO events(title, place, start, end, created, alert, told) VALUES ('Missed sign-up', '', ?, ?, 0, 10, ?)", gone_by, gone_by + 600, gone_by - 7200)
+again = subprocess.Popen(daemon[0], env=daemon[1], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+ui.check("missed while off: told at the start", row("It was", wait=15) is not None)
+time.sleep(0.8)
+ui.capture(f"{MODE}-alert-missed")
+again.terminate()
+again.wait(10)
+again = subprocess.Popen(daemon[0], env=daemon[1], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+ui.wait_for(lambda: on_bus("org.shelf.Agent1"), 10)
+time.sleep(3)
+told = [r for r in rows() if "It was" in r[0]]      # alerts stay until they are put away
+ui.check("once, whatever starts again", len(told) == 1, told)
+ui.shell("ToggleNotificationCenter")
+time.sleep(1.5)
+ui.capture(f"{MODE}-alert-center")
+again.terminate()
 ui.finish()

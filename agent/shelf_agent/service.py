@@ -24,7 +24,9 @@ Methods
     PinConversation(s id, b pinned) -> b / RenameConversation(s id, s title) -> b / DeleteConversation(s id) -> b
     ListMemories() -> s / DeleteMemory(x id) -> b           memory store (Settings reads the SQLite file directly)
     GetEvent(s key) -> s / DeleteEvent(s key) -> b           an event of the local calendar for the Jarvis app's page, JSON {id, key,
-                                                            title, when, place} ("" if it is gone); keys: events.py, upcoming.json
+                                                            title, when, place, notes, alert, alerts: [{value, text}]} ("" if it is gone);
+                                                            keys: events.py, upcoming.json
+    SetEventAlert(x id, i minutes) -> b                     one of that event's `alerts`, -1 = none
     GetMcpStatus() -> s / ReloadMcp() -> s                  JSON [{name, transport, readOnly, enabled, state, error, tools}]
     GetVoiceStatus() -> s                                   JSON {available, stt, tts, recorder, hint, ttsHint, speaks}
     StartListening(s conversation_id) -> b / StopListening(b submit) -> b    push-to-talk
@@ -186,6 +188,10 @@ class AgentInterface(ServiceInterface):
     def GetEvent(self, key: "s") -> "s":  # noqa: F821
         e = self.engine.show_event(key)
         return json.dumps(e) if e else ""
+
+    @method()
+    def SetEventAlert(self, event_id: "x", minutes: "i") -> "b":  # noqa: F821
+        return self.engine.set_event_alert(event_id, minutes)
 
     @method()
     def DeleteEvent(self, key: "s") -> "b":  # noqa: F821
