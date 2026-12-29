@@ -31,7 +31,7 @@ Rectangle {
                     visible: key.modelData.cmd
                     anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 6
                     text: "⌘"
-                    font: Tokens.symbolFont
+                    font: Tokens.bodyFont
                     color: "white"
                 }
                 Text {
