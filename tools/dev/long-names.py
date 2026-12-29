@@ -3,10 +3,15 @@
 over each other. tools/dev/uitree's TextTrouble() measures every text on screen; the captures are for the eye.
   export UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<existing dir> NETMOCK_LONG=1 NETMOCK_VPN=1
   SHELL_WRAP="python3 $PWD/tools/dev/long-names.py seed" SHOT_APP_EXITS=1 SHOT_APP_WAIT=400 \\
-  SHOT_APP_CMD="python3 $PWD/tools/dev/long-names.py light" tools/dev/netmock/shots.sh build <out> light-run-names"""
+  SHOT_APP_CMD="python3 $PWD/tools/dev/long-names.py light" tools/dev/netmock/shots.sh build <out> light-run-names
+Other parts, named after the mode: textedit preview appstore activity, jarvis (SHELL_WRAP="... seed bash tools/dev/jarvis-wrap.sh") and lock
+(the lock screen in its test mode; for a long user name bind a made-up /etc/passwd in bwrap)."""
 import atexit
 import json
 import os
+import re
+import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -36,6 +41,7 @@ if MODE == "seed":      # before the shell starts, then on to it
 
 sys.path.insert(0, str(HERE))
 import uidrive as ui  # noqa: E402
+from PIL import Image  # noqa: E402
 
 os.environ.update(QT_QPA_PLATFORMTHEME="kde", XDG_CURRENT_DESKTOP="KDE", QT_FORCE_STDERR_LOGGING="1", PATH=f"{ui.BUILD}/bin:" + os.environ["PATH"])
 CTRL, SHIFT, ALT = 29, 42, 56
@@ -100,6 +106,168 @@ found = trouble("qml")
 ui.check("the measure finds cut lines and texts over each other", sorted((t["kind"], t["text"][:5]) for t in found) == [("cut", "this "), ("cut", "three"), ("overlap", "under")], found)
 p.terminate()
 p.wait()
+
+def leave(p):
+    p.terminate()
+    p.wait()
+
+
+def appstore():
+    """A catalogue whose apps have such names, summaries and developers; the demo backend, no network"""
+    root = home / "appstream.xml"
+    xml = (HERE.parents[1] / "apps/appstore/tests/fixtures/appstream.xml").read_text()
+    for old, name, summary, by in (("Paint", LONG, LONG + " " + LONG, LONG[:90]), ("GNU Image Manipulation Program", ARABIC + " " + HEBREW, ARABIC * 3, HEBREW)):
+        xml = re.sub(r"<name>%s</name>" % old, f"<name>{name}</name>", xml, count=1)
+    for old, new in (("Draw &amp; paint pictures", LONG + " " + LONG), ("Example Developers", LONG + " Incorporated"), ("Faster brushes.", NOSPACE * 2)):
+        xml = xml.replace(old, new)
+    root.write_text(xml)
+    os.environ["SHELF_APPSTORE_APPSTREAM"] = str(root)
+    for page in ("discover", "category:Graphics", "updates", "search:notes", "app:org.example.Paint", "app:org.gimp.GIMP"):
+        p = start("shelf-appstore", "--standalone", "--demo", "--offline", "--page", page, log="appstore")
+        ui.window("org.shelf.appstore", 15)
+        time.sleep(2.5)
+        look("appstore-" + re.sub(r"\W+", "-", page), "shelf-appstore")
+        leave(p)
+
+
+def jarvis():
+    """Needs jarvis-wrap.sh around the shell: the mock API"""
+    def agent(method, *args):
+        return subprocess.run(["gdbus", "call", "--session", "--dest", "org.shelf.Agent1", "--object-path", "/org/shelf/Agent1", "--method", "org.shelf.Agent1." + method, *args],
+                              check=True, capture_output=True, text=True).stdout
+    ids = []
+    for question in (LONG, ARABIC + " " + HEBREW + "?", NOSPACE):
+        ids.append(agent("Ask", "", question).split("'")[1])
+        time.sleep(2.5)
+        agent("RenameConversation", ids[-1], question)
+    agent("PinConversation", ids[0], "true")
+    for n, c in zip(("long", "rtl", "nospace"), ids):
+        p = start("shelf-jarvis", "--open", c, log="jarvis")
+        ui.window("org.shelf.jarvis", 15)
+        time.sleep(3)
+        look("jarvis-" + n, "shelf-jarvis")
+        leave(p)
+
+
+def textedit():
+    for n, name in enumerate((LONG, NOSPACE, ARABIC + " " + HEBREW)):
+        p = start("shelf-textedit", names / f"{name}.txt" if (names / f"{name}.txt").exists() else names / (ARABIC + ".txt"), log="textedit")
+        ui.window("org.shelf.textedit", 15)
+        time.sleep(1.5)
+        look(f"textedit-{n}", "shelf-textedit")
+        chord(33, CTRL)                    # Find
+        look(f"textedit-{n}-find", "shelf-textedit")
+        leave(p)
+    p = start("shelf-textedit", *(names / f"{x}.txt" for x in (LONG, NOSPACE, ARABIC)), log="textedit-tabs")
+    ui.window("org.shelf.textedit", 15)
+    time.sleep(2)
+    look("textedit-tabs", "shelf-textedit")
+    p.kill()
+    p.wait()
+
+
+def preview():
+    pics = home / "Pictures"
+    pics.mkdir(exist_ok=True)
+    for name, colour in ((LONG, "#c0392b"), (NOSPACE, "#2980b9"), (ARABIC, "#27ae60"), (HEBREW, "#8e44ad")):
+        Image.new("RGB", (900, 600), colour).save(pics / f"{name}.png")
+    for n, name in enumerate((LONG, NOSPACE, ARABIC)):
+        p = start("shelf-preview", pics / f"{name}.png", log="preview")
+        ui.window("org.shelf.preview", 15)
+        time.sleep(1.5)
+        look(f"preview-{n}", "shelf-preview")
+        chord(23, CTRL, settle=1.2)        # the inspector
+        look(f"preview-{n}-inspector", "shelf-preview")
+        leave(p)
+    broken = pics / (LONG + ".pdf")
+    broken.write_bytes(b"not a PDF")
+    p = start("shelf-preview", broken, log="preview-broken")
+    time.sleep(3)
+    look("preview-alert", "shelf-preview")
+    p.kill()
+    p.wait()
+    p = start("shelf-preview", *(pics / f"{x}.png" for x in (LONG, NOSPACE, ARABIC, HEBREW)), log="preview-list")
+    ui.window("org.shelf.preview", 15)
+    time.sleep(2)
+    look("preview-list", "shelf-preview")
+    leave(p)
+
+
+def activity():
+    """Processes that are called so; the kernel keeps 15 bytes of a name, in the middle of a letter if need be"""
+    long = []
+    for name in (LONG[:80], ARABIC, HEBREW, NOSPACE):
+        exe = home / name
+        shutil.copy("/usr/bin/sleep", exe)
+        long.append(start(exe, 300, log="sleep"))
+    p = start("shelf-activity-monitor", log="activity")
+    ui.window("org.shelf.activitymonitor", 15)
+    time.sleep(3)
+    look("activity", "shelf-activity-monitor")
+    chord(33, CTRL)                        # the search field
+    ui.type_text("notes")
+    time.sleep(2.5)
+    look("activity-found", "shelf-activity-monitor")
+    chord(30, CTRL)
+    ui.type_text("sleep")                  # nothing is called so: the names are the files'
+    time.sleep(2.5)
+    ui.capture(f"names-activity-none-{MODE}")
+    chord(30, CTRL)
+    ui.key(ui.BACKSPACE)
+    ui.click(*[a + b for a, b in zip(ui.window("org.shelf.activitymonitor")[:2], (90, 38 + 20))], 1.5)   # by name, twice: Arabic last, so first
+    ui.click(*[a + b for a, b in zip(ui.window("org.shelf.activitymonitor")[:2], (90, 38 + 20))], 2.5)
+    look("activity-rtl", "shelf-activity-monitor")
+    g = ui.window("org.shelf.activitymonitor")
+    ui.click(g[0] + 200, g[1] + 120)
+    chord(23, CTRL, settle=2)              # Get Info
+    look("activity-info", "shelf-activity-monitor")
+    leave(p)
+    for q in long:
+        leave(q)
+
+
+def lock():
+    """The real lock screen in its test mode, a window of the nested session: nothing is locked, no password is ever typed or sent"""
+    run = Path(os.environ["XDG_RUNTIME_DIR"]) / "shelf-lock"
+    prefix = next(d for d in os.environ["XDG_DATA_DIRS"].split(":") if d.endswith("/prefix/share"))
+    fake = subprocess.Popen([sys.executable, "-c", re.search(r'FAKE = """(.*?)"""', (HERE / "lock-feed.py").read_text(), re.S)[1]])
+    atexit.register(fake.kill)
+    for n, (title, artist, who, message) in enumerate(((LONG, LONG, LONG[:80], LONG + " " + LONG), (ARABIC * 3, HEBREW * 2, ARABIC, ARABIC + " " + HEBREW), (NOSPACE * 2, NOSPACE, NOSPACE[:60], NOSPACE * 2))):
+        conf = Path(os.environ["XDG_CONFIG_HOME"]) / "shelf/shell.conf"
+        text = re.sub(r"\n\[LockScreen\][^\[]*", "\n", conf.read_text())
+        new = conf.with_suffix(".new")
+        new.write_text(text + f'\n[LockScreen]\nmessageEnabled=true\nmessage="{message}"\n')
+        new.rename(conf)
+        player = subprocess.Popen([sys.executable, str(HERE.parents[1] / "shell/tests/fake-mpris.py"), "--name", "firefox.instance_1_12", "--identity", "Mozilla zen", "--profile",
+                                   "/x/shelf-music", "--zen-trackid", "--track", f"{title}|{artist}|Album"], stdin=subprocess.PIPE)
+        atexit.register(player.kill)
+        time.sleep(2.5)
+        fake.send_signal(signal.SIGUSR1)
+        time.sleep(0.8)
+        ui.check("the shell writes the feed", (run / "feed.ini").exists())
+        notify(who, title, artist + " " + title)
+        greeter = subprocess.Popen(["/usr/lib/kscreenlocker_greet", "--testing", "--shell", "org.shelf.lockscreen"], stdout=open(f"{ui.OUT}/greeter-{MODE}.log", "w"), stderr=subprocess.STDOUT,
+                                   env=os.environ | {"XDG_DATA_DIRS": prefix + ":" + os.environ["XDG_DATA_DIRS"], "QT_QUICK_BACKEND": "software", "KSCREENLOCKER_USER": ""})
+        time.sleep(5)
+        ui.check("the lock screen runs in its test mode", greeter.poll() is None)
+        look(f"lock-{n}", "kscreenlocker_greet")
+        ui.move(700, 300)                  # the pointer brings the name and the password field
+        ui.move(720, 320, 1.5)
+        look(f"lock-{n}-field", "kscreenlocker_greet")
+        greeter.kill()
+        greeter.wait()
+        player.kill()
+        fake.send_signal(signal.SIGUSR2)
+        time.sleep(0.5)
+        subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications", "--method",
+                        "org.freedesktop.Notifications.CloseNotification", str(n + 1)], stdout=subprocess.DEVNULL)
+
+
+if len(sys.argv) > 2:
+    for part in sys.argv[2:]:
+        {"appstore": appstore, "jarvis": jarvis, "textedit": textedit, "preview": preview, "activity": activity, "lock": lock}[part]()
+    ui.finish()
+    sys.exit()
 
 # ---- Finder
 finder = start("shelf-finder", names, log="finder")

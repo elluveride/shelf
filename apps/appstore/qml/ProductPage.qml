@@ -46,6 +46,7 @@ Page {
             Text {
                 width: parent.width
                 text: page.app.name || page.appId
+                horizontalAlignment: Text.AlignLeft
                 font: Tokens.appStoreProductNameFont
                 color: Tokens.labelPrimary
                 elide: Text.ElideRight
@@ -53,6 +54,7 @@ Page {
             Text {
                 width: parent.width
                 text: page.app.summary || ""
+                horizontalAlignment: Text.AlignLeft
                 font: Tokens.title3StyleFont
                 color: Tokens.labelSecondary
                 elide: Text.ElideRight
@@ -92,6 +94,8 @@ Page {
                 Text {
                     visible: !!page.app.developer
                     anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, Math.max(0, parent.parent.width - x))
+                    elide: Text.ElideRight
                     text: page.app.developer || ""
                     font: Tokens.bodyStyleFont
                     color: Tokens.labelSecondary

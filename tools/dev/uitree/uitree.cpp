@@ -1,7 +1,8 @@
 // Test-only Qt plugin (never packaged): lists what can be clicked in any Qt Quick app, so a script can click every control
 // with the real pointer and see what it did. Loaded with QT_QPA_GENERIC_PLUGINS=uitree; answers on the session bus as
 // org.shelf.UiTree.<binary>, /UiTree: Shortcuts() -> JSON of every action and shortcut with its keys; Dump() -> JSON of the windows, their controls and texts; Reveal(id) scrolls to a control;
-// TextTrouble() -> JSON of texts that are cut off without an ellipsis or lie over each other.
+// TextTrouble() -> JSON of texts that are cut off without an ellipsis or lie over each other, in widgets too.
+#include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
 #include <QColor>
@@ -9,14 +10,18 @@
 #include <QFileInfo>
 #include <QGenericPlugin>
 #include <QGuiApplication>
+#include <QHeaderView>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QShortcut>
+#include <QTextDocument>
 #include <QTimer>
+#include <QToolButton>
 #include <QWidget>
 
 using namespace Qt::StringLiterals;
@@ -92,10 +97,14 @@ public Q_SLOTS:
             for (int i = 0; i < all.size(); ++i)
                 for (int k = i + 1; k < all.size(); ++k) {
                     const QRectF both = all[i].ink & all[i].room & all[k].ink & all[k].room;
-                    if (both.width() > 2 && both.height() > 4 && near(all[i].item, all[k].item))
+                    if (both.width() > 2 && both.height() > 4 && all[i].text != all[k].text && near(all[i].item, all[k].item))   // the lock screen's clock is one text in layers
                         out.append(QJsonObject{{u"window"_s, q->title()}, {u"kind"_s, u"overlap"_s}, {u"text"_s, all[i].text}, {u"other"_s, all[k].text}, {u"by"_s, both.width()}});
                 }
         }
+        if (qobject_cast<QApplication *>(qApp))
+            for (QWidget *w : QApplication::topLevelWidgets())
+                if (w->isVisible())
+                    widgetTrouble(w, out);
         return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
     }
 
@@ -143,6 +152,53 @@ public Q_SLOTS:
     }
 
 private:
+    // Labels, buttons, tabs, table headers. What a widget paints itself (a document's title, tiles) is for the eye
+    static void widgetTrouble(QWidget *top, QJsonArray &out)
+    {
+        const auto cut = [&](const QString &text, double by) { out.append(QJsonObject{{u"window"_s, top->windowTitle()}, {u"kind"_s, u"cut"_s}, {u"text"_s, text.left(80)}, {u"by"_s, by}}); };
+        struct Ink { const QWidget *w; QString text; QRect at; };
+        QList<Ink> all;
+        for (QWidget *w : top->findChildren<QWidget *>()) {
+            if (!w->isVisible() || w->window() != top || w->visibleRegion().isEmpty())
+                continue;
+            const QFontMetrics m = w->fontMetrics();
+            QString text;
+            QRect in;
+            if (auto *l = qobject_cast<QLabel *>(w); l && !l->text().trimmed().isEmpty() && l->pixmap().isNull()) {
+                QTextDocument plain;
+                plain.setHtml(l->text());
+                text = Qt::mightBeRichText(l->text()) ? plain.toPlainText() : l->text();
+                const QRect box = l->contentsRect();
+                const QRect needs = m.boundingRect(box, int(l->alignment()) | (l->wordWrap() ? int(Qt::TextWordWrap) : 0), text);
+                if (needs.width() - box.width() > 1 || needs.height() - box.height() > m.descent() + 1)
+                    cut(text, std::max(needs.width() - box.width(), needs.height() - box.height()));
+                in = needs & box;
+            } else if (auto *b = qobject_cast<QAbstractButton *>(w); b && !b->text().isEmpty()) {
+                const auto *tool = qobject_cast<QToolButton *>(b);
+                if (tool && tool->toolButtonStyle() == Qt::ToolButtonIconOnly && !tool->icon().isNull())
+                    continue;
+                text = b->text().remove(u'&');
+                const int needs = m.horizontalAdvance(text);
+                if (b->sizeHint().width() < needs)
+                    continue;   // it paints a symbol; the text is its name
+                if (needs > b->width())
+                    cut(text, needs - b->width());
+                in = QRect(0, 0, std::min(needs, b->width()), m.height());
+                in.moveCenter(b->rect().center());
+            } else if (auto *h = qobject_cast<QHeaderView *>(w); h && h->model() && h->orientation() == Qt::Horizontal) {
+                for (int i = 0; i < h->count(); ++i)
+                    if (const QString t = h->model()->headerData(i, Qt::Horizontal).toString(); !h->isSectionHidden(i) && m.horizontalAdvance(t) > h->sectionSize(i))
+                        cut(t, m.horizontalAdvance(t) - h->sectionSize(i));
+            }
+            if (!in.isEmpty())
+                all.append({w, text, QRect(w->mapTo(top, in.topLeft()), in.size()) & QRect(w->visibleRegion().boundingRect().translated(w->mapTo(top, QPoint(0, 0))))});
+        }
+        for (int i = 0; i < all.size(); ++i)
+            for (int k = i + 1; k < all.size(); ++k)
+                if (const QRect both = all[i].at & all[k].at; both.width() > 2 && both.height() > 5 && !all[i].w->isAncestorOf(all[k].w) && !all[k].w->isAncestorOf(all[i].w))
+                    out.append(QJsonObject{{u"window"_s, top->windowTitle()}, {u"kind"_s, u"overlap"_s}, {u"text"_s, all[i].text.left(80)}, {u"other"_s, all[k].text.left(80)}, {u"by"_s, both.width()}});
+    }
+
     struct Seen { QQuickItem *item; QString text; QRectF ink, room; bool lost; };
     static void collect(QQuickItem *it, QRectF room, QList<Seen> &out)
     {
