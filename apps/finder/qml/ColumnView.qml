@@ -191,6 +191,7 @@ FocusScope {
                         x: ic.x + ic.width + 6
                         width: parent.width - x - Tokens.finderColumnRowInset - 18 - (r.tags.length ? Tokens.finderTagDotSmall * 2 + 4 : 0)
                         anchors.verticalCenter: parent.verticalCenter
+                        horizontalAlignment: Text.AlignLeft
                         text: r.name; font: Tokens.bodyFont
                         color: r.strong ? "white" : Tokens.labelPrimary
                         elide: Text.ElideMiddle

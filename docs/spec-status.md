@@ -400,7 +400,7 @@ a finger count). Any sideways scroll would look the same. It would take raw touc
 | Custom highlight colour | done | settings-round.py ‡ | Shelf's own apps; folder colour is there too |
 | 1x, 1.25x, 1.5x, 2x | partial | scale-walk.py † up to 1.5, settings-shots.sh at 2x; panel-fit.py: every panel and menu inside 1024 x 640 at 1x and 1.25x, 1280 x 720 and 1024 x 640 at 1.5x; the Apps view ends above the Dock there | the shell itself at 2x |
 | Empty, first launch, error, offline | done | app-states.py, below | |
-| Right-to-left text, very long names | missing | no layout is mirrored, no test has either | medium; he uses neither |
+| Right-to-left text, very long names | partial | tools/dev/long-names.py, light and dark: Finder, menu bar, menus, notifications and 12 Settings panes, every text measured: none cut without an ellipsis, none over another | no layout is mirrored; the other apps and the lock screen weren't measured |
 
 ## 12.5 to 12.7 Third-party apps, backlog, reference pack
 
@@ -450,7 +450,7 @@ Counted on 28 December, with every branch merged up to noon.
 2. Jarvis: rich cards in Spotlight's answer card, calendar and notes as tools. Medium.
 3. Column view with 10,000 files at 240 Hz on the graphics card. Done meanwhile: hiding the menu bar, sound timing (sound-timing.py), the shell's stall at a restart (restart-stall.py).
 4. Dark menu less blue (fidelity.py: 5.5 levels; needs a second dark still with a menu). Small.
-5. Loose ends: one-line fields without Write with Jarvis, pages dragged between two Preview windows, HDR and VRR in Displays. Small to medium.
+5. Mirrored layouts for right-to-left languages. Large; he uses none.
 6. Accents in other people's apps (tools/input-method). Large.
 7. Memory: last, by his wish.
 

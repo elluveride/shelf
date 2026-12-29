@@ -105,6 +105,7 @@ Window {
                     Text {
                         x: hicon.x + hicon.width + 10; y: 14
                         width: parent.width - x - 80
+                        horizontalAlignment: Text.AlignLeft
                         text: w.info.name || ""; font: Tokens.headlineStyleFont; color: Tokens.labelPrimary
                         elide: Text.ElideMiddle
                     }

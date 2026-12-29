@@ -86,6 +86,7 @@ Item {
             id: labelText
             width: parent.width
             text: row.label
+            horizontalAlignment: Text.AlignLeft   // a Hebrew network name too
             font: Tokens.bodyFont
             color: row.labelColor
             elide: row.wrapLabel ? Text.ElideNone : Text.ElideRight
@@ -97,7 +98,7 @@ Item {
             text: row.detail
             font: Tokens.subheadlineStyleFont
             color: Tokens.labelSecondary
-            wrapMode: Text.WordWrap
+            wrapMode: Text.Wrap   // a name without spaces too
             lineHeightMode: Text.FixedHeight
             lineHeight: Tokens.settingsDetailLineHeight
         }
@@ -121,5 +122,21 @@ Item {
            : row.alignTop ? row.pad : Math.round((row.height - height) / 2)
         spacing: Tokens.settingsTrailSpacing
         opacity: row.enabled ? 1 : Tokens.settingsDisabledOpacity
+        // A value longer than its place ends in an ellipsis: a host name, a processor, a font
+        readonly property real most: Math.max(40, row.width - row.textX - row.pad - Tokens.settingsTrailGap - Math.min(labelText.implicitWidth, row.width * 0.4))
+        function fit() {
+            for (const c of children)
+                if (c instanceof Text && c.elide === Text.ElideNone && c.wrapMode === Text.NoWrap && Math.abs(c.width - c.implicitWidth) < 0.5) {   // not one with a width of its own
+                    const t = c
+                    t.elide = Text.ElideRight
+                    t.width = Qt.binding(() => {
+                        let others = 0
+                        for (const o of trail.children) if (o !== t && o.visible) others += o.width + trail.spacing
+                        return Math.min(Math.ceil(t.implicitWidth), Math.max(24, trail.most - others))
+                    })
+                }
+        }
+        Component.onCompleted: fit()
+        onChildrenChanged: Qt.callLater(fit)   // later: the last children go while the row itself is being taken down
     }
 }

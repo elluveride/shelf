@@ -144,7 +144,7 @@ Sheet {
             text: rs.problem !== "" ? rs.problem : "Example: " + rs.example
             font: Tokens.subheadlineStyleFont
             color: rs.problem !== "" ? Tokens.finderTagRed : Tokens.labelSecondary
-            wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideMiddle
+            wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight
         }
         Row {
             anchors.right: parent.right

@@ -169,6 +169,7 @@ Rectangle {
                 x: Tokens.finderSidebarLabelX
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - x - Tokens.finderSidebarRowInset - (eject.visible ? eject.width + 4 : 0)
+                horizontalAlignment: Text.AlignLeft
                 text: row.modelData.title || ""
                 font: row.selected ? Tokens.emphasizedFont : Tokens.bodyFont
                 color: Tokens.labelPrimary

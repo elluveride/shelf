@@ -39,6 +39,8 @@ APS = [
     ("Campus", 40, 1, 0, 0x288),
     ("Old Router", 30, 1, 0, 0),
 ]
+if os.environ.get("NETMOCK_LONG"):   # the longest a network's name may be, and two that read from the right
+    APS += [("The-Longest-Name-A-Network-Has-32", 77, 1, 0, 0x188), ("\u0634\u0628\u0643\u0629 \u0627\u0644\u0628\u064a\u062a", 71, 1, 0, 0x188), ("\u05e8\u05e9\u05ea \u05e9\u05dc \u05d3\u05e0\u05d4 5G", 60, 0, 0, 0)]
 SAVED = {"Home": ("wpa-psk", 0), "Old Home": ("wpa-psk", 0)}   # saved profiles whose APs are "in range" as well
 FAR = {"Cabin": ("wpa-psk", 0)}   # saved, not in range
 WRONG_PSK = "wrongpass"
@@ -84,7 +86,7 @@ class NetworkManager(Mock):
         if os.environ.get("NETMOCK_VPN"):
             wg = {"private-key-flags": Variant("u", 0)}
             self._new_connection({"connection": {"id": Variant("s", "Home"), "type": Variant("s", "wireguard")}, "wireguard": wg})
-            for name in ("School", "Dead End"):
+            for name in ("School", "Dead End") + (("The company network of the office in Lower Saxony, second floor, behind the kitchen", "\u05e8\u05e9\u05ea \u05d4\u05de\u05e9\u05e8\u05d3") if os.environ.get("NETMOCK_LONG") else ()):
                 self._new_connection({"connection": {"id": Variant("s", name), "type": Variant("s", "vpn")},
                                       "vpn": {"service-type": Variant("s", NM + ".openvpn"), "data": Variant("a{ss}", {"username": "tanner"})}})
         self.method(NM, "DeactivateConnection", self.deactivate)

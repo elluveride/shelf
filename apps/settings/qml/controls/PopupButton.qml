@@ -15,6 +15,7 @@ Item {
         return value === undefined ? "" : String(value)
     }
     property color swatch: "transparent"
+    property real maxTextWidth: Tokens.settingsPopupTextMax   // a longer choice ends in an ellipsis; the menu shows it whole
     signal activated(var value)
     implicitWidth: row.implicitWidth
     implicitHeight: Tokens.settingsPopupButton
@@ -39,6 +40,8 @@ Item {
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, pb.maxTextWidth)
+            elide: Text.ElideRight
             text: pb.text
             font: Tokens.bodyFont
             color: Tokens.labelPrimary

@@ -31,7 +31,7 @@ Item {
             color: Tokens.labelPrimary
             wrapMode: Text.WrapAnywhere
             maximumLineCount: 2
-            elide: Text.ElideMiddle
+            elide: Text.ElideRight   // with several lines Qt knows no other
         }
         Text {
             width: parent.width

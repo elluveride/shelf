@@ -15,6 +15,7 @@ org.shelf.NetMock.Set KEY VALUE on /org/shelf/NetMock changes how it behaves whi
   logged-in          uids with a session, separated by commas (default: the caller); "none answers" = logind hangs
   greeter            1: a login window is already open on the seat (session "g1")
 The full name "Refused" is turned down like a polkit denial.
+NETMOCK_LONG=1 adds two people, one with a very long and one with an Arabic name.
 Usage: mock-accounts.py [--ready FILE] [--homes DIR]
 """
 import argparse
@@ -49,6 +50,10 @@ class Accounts(Mock):
                  {D + ".Seat": {"CanSwitch": ("b", True), "HasGuestAccount": ("b", False)}}, signal=False)
         self.user(me.pw_uid, me.pw_name, "", 1)
         self.user(me.pw_uid + 1, "sam", "Sam Lee", 0)
+        if os.environ.get("NETMOCK_LONG"):   # names no layout is made for (tools/dev/long-names.py)
+            self.next_uid += 2
+            self.user(me.pw_uid + 2, "maximiliana", "Maximiliana Theodora Konstantinopolitanskaya-Featherstonehaugh of Lower Saxony", 0)
+            self.user(me.pw_uid + 3, "noor", "\u0646\u0648\u0631 \u0639\u0628\u062f \u0627\u0644\u0631\u062d\u0645\u0646", 0)
         for iface, name, fn in (
                 (A, "ListCachedUsers", self.list_users), (A, "CreateUser", self.create), (A, "DeleteUser", self.delete),
                 (U, "SetRealName", self.set_real_name), (U, "SetIconFile", self.set_icon_file),

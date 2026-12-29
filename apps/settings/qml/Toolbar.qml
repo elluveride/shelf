@@ -58,13 +58,16 @@ Rectangle {
         visible: !(bar.window.current && bar.window.current.hero)
         x: nav.x + nav.width + Tokens.settingsTitleGap
         anchors.verticalCenter: nav.verticalCenter
+        width: parent.width - x - Tokens.settingsTitleGap
         Text {
+            width: parent.width; elide: Text.ElideRight; horizontalAlignment: Text.AlignLeft
             text: bar.window.current ? bar.window.current.title : ""
             font: bar.window.subtitle !== "" ? Tokens.headlineStyleFont : Tokens.title3StyleEmphasizedFont
             color: bar.window.active ? Tokens.labelPrimary : Tokens.labelSecondary
         }
         Text {
             visible: bar.window.subtitle !== ""
+            width: parent.width; elide: Text.ElideRight; horizontalAlignment: Text.AlignLeft
             text: bar.window.subtitle
             font: Tokens.subheadlineStyleFont
             color: Tokens.labelSecondary

@@ -55,6 +55,7 @@ Rectangle {
         x: Tokens.finderTitleX - Tokens.finderSidebarWidth + bar.lead
         anchors.verticalCenter: nav.verticalCenter
         width: Math.max(0, right.x - x - Tokens.finderToolbarGap)   // viewGroup.x is Row-relative (was always 0: no title)
+        horizontalAlignment: Text.AlignLeft
         text: bar.browser ? bar.browser.title : ""
         font: Tokens.finderTitleFont
         color: bar.window.active ? Tokens.finderTitle : Tokens.labelTertiary

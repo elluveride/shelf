@@ -61,7 +61,7 @@ Item {
         const w = textX(it) + (it.header ? fmHeader : fmBody).advanceWidth(it.text || "") + rightPart(it)
         return it.alt ? Math.max(w, rowWidth(Object.assign({}, it, it.alt, { alt: null }))) : w   // no jump on Option
     }
-    width: Math.ceil(items.reduce((w, it) => Math.max(w, rowWidth(it)), 0))
+    width: Math.min(Tokens.menuMaxWidth, Math.ceil(items.reduce((w, it) => Math.max(w, rowWidth(it)), 0)))   // a longer title gets an ellipsis
     // A menu taller than its room scrolls: an arrow at the end where there is more, rows go by while the pointer rests on it
     property real maxHeight: Infinity
     height: Math.min(col.implicitHeight + 2 * Tokens.menuPadding, maxHeight)
@@ -211,6 +211,8 @@ Item {
                     visible: !row.modelData.separator && !row.isSearch
                     x: row.tx
                     anchors.verticalCenter: parent.verticalCenter
+                    width: panel.width < Tokens.menuMaxWidth ? implicitWidth : Math.min(implicitWidth, panel.width - panel.textX(row.modelData) - (row.now.header ? Tokens.menuRightPadding : panel.rightPart(row.now)) + 1)
+                    elide: Text.ElideMiddle
                     text: row.now.text || ""
                     // {header:true}: a section title (Dock stack menus: "Sort by", "Display as", ...)
                     font: row.modelData.header ? Tokens.subheadlineStyleEmphasizedFont : Tokens.bodyFont
