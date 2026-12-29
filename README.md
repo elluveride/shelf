@@ -29,22 +29,23 @@ so the script loads `vgem`, which gives Mesa a render node; KWin then composites
 
 ## Install
 
-On an installed, booted Arch Linux (archinstall "minimal" is enough), logged in as your normal user, online:
+On an installed, booted Arch Linux or CachyOS (archinstall "minimal" is enough), logged in as your normal user, online:
 
 ```sh
 # copy this folder to the machine (put the asset pack next to it as ./apple-assets if you have it), then:
 bash install.sh
 ```
 
-It asks for your sudo password once and then runs unattended: system update, drivers for the detected GPU
-(NVIDIA gets nouveau + NVK), builds and installs all Shelf packages, imports the asset pack and SF fonts,
-NetworkManager / SDDM / keyd / Flatpak, boot splash, then reboots. It never touches disks; every system file it
+It asks for your sudo password once and then runs unattended: system update, what the
+graphics card still lacks (the driver you have stays, NVIDIA's own too: [docs/hardware.md](docs/hardware.md)), builds and installs all Shelf packages, imports the asset pack and SF fonts,
+NetworkManager / SDDM / keyd / Flatpak, boot splash, then reboots. Other desktops and their login screen stay. It never touches disks; every system file it
 edits is backed up under `/root/shelf-backup/install/`. If a step fails, fix it and re-run; finished steps are skipped.
+`shelf-uninstall` takes it all back.
 Options are listed at the top of `install.sh` (`SHELF_KEYD=mac`, `SHELF_SKIP_PLYMOUTH=1`, ...).
 
 On the first login the **Setup Assistant** opens for customisation. Afterwards keep it current with `shelf-update`.
 
-Manual route: GPU switch `sudo tools/gpu/shelf-gpu-switch` (dry run, then `--apply`), `packaging/arch/build-all.sh`,
+Manual route: `packaging/arch/build-all.sh`,
 `shelf-assets import ~/apple-assets && shelf-assets check`, then pick **Shelf** at the login screen.
 
 Rollback: [docs/rollback.md](docs/rollback.md). Asset pack: [docs/asset-pack.md](docs/asset-pack.md).

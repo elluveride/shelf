@@ -230,6 +230,11 @@ private Q_SLOTS:
         const QHash<QString, QString> have{{u"kwin"_s, u"6.8.4-1"_s}, {u"qt6-base"_s, u"6.12.1-1"_s}};
         QCOMPARE(packagekit::wouldBreakShelf({{u"kwin"_s, u"6.8.4-3"_s, u"extra"_s}, {u"qt6-base"_s, u"6.12.1-2"_s, u"extra"_s}}, have), QString());
         QCOMPARE(packagekit::wouldBreakShelf({{u"qt6-base"_s, u"6.12.2-1"_s, u"extra"_s}}, have), u"qt6-base"_s);
+        // kernels and graphics drivers under any name
+        for (const auto &n : {u"linux"_s, u"linux-lts"_s, u"linux-cachyos"_s, u"linux-cachyos-bore-lto"_s, u"linux-cachyos-nvidia-open"_s, u"nvidia-open-dkms"_s, u"nvidia-utils"_s, u"nvidia-580xx-utils"_s, u"mesa-git"_s})
+            QVERIFY2(packagekit::needsRestart({{n, u"2-1"_s, u"extra"_s}}), qPrintable(n));
+        for (const auto &n : {u"linux-firmware-nvidia"_s, u"linux-headers"_s, u"linux-cachyos-headers"_s, u"linux-api-headers"_s, u"nvidia-settings"_s, u"firefox"_s})
+            QVERIFY2(!packagekit::needsRestart({{n, u"2-1"_s, u"extra"_s}}), qPrintable(n));
     }
     void passwordNotGivenAndErrors()
     {

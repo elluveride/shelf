@@ -11,7 +11,7 @@ Audit of every testable requirement in [IDEA2.0.md](IDEA2.0.md), in its order, o
 | **owner** | needs his hardware, account, decision or sudo |
 | **dropped** | given up by the spec itself, or put off by it until after 1.0 |
 
-169 rows done, 37 partial, 14 missing, 0 in progress, 24 owner, 6 dropped.
+170 rows done, 38 partial, 13 missing, 0 in progress, 24 owner, 6 dropped.
 
 † = run for this audit on 3ec5fcc: CTest (117 in the sandbox and finder-core), the tools tests (248), the token check, and the nested drivers so marked. Everything
 else in the evidence column was read (code, test, capture or older log), not run again. Numbers in brackets like [K3] point to "Contradictions".
@@ -323,14 +323,15 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 |---|---|---|---|
 | Layout, packages, meta package | done | one split PKGBUILD that fails on an unpackaged file | names differ from 9.1 and 9.2 [K13] |
 | Hook warns, `shelf-update` rebuilds on a new KWin | done | shelf-kwin-rebuild.hook, test_shelf_update.py † | |
-| install.sh | partial | test_install.py † with fakes | a fresh machine |
+| install.sh, shelf-uninstall | partial | test_install.py ‡ with fakes: Arch and CachyOS, every kind of graphics card, other desktops, login screens and boot loaders, failures on the way, and back again | a real fresh machine; [hardware.md](hardware.md) |
 | First run writes settings | dropped | reports only, the Setup Assistant asks: CTest setup-assistant-* † | [K13] |
 
 ## 10.1 Next up
 
 | Requirement | Status | Evidence | Open |
 |---|---|---|---|
-| Any PC, any graphics driver (high priority) | missing | | only ever run on the owner's PC; one tester (CachyOS, NVIDIA's driver), the rest in virtual machines |
+| Any PC, any graphics driver (high priority) | partial | [hardware.md](hardware.md) says what each kind of hardware does and what was tried | only ever run on the owner's PC; one tester (CachyOS, NVIDIA's driver), the rest in virtual machines; no USB image |
+| - the installer keeps the driver, desktops, login screen and boot setup it finds | done (fakes) | test_install.py ‡ | the tester's PC |
 | Font of the owner's choice, in Appearance | missing | | families are fixed at build time (tools/gen-tokens.py) |
 | Icons of the owner's choice, per app and as a set, in Appearance | missing | | new first step in shelfkit/src/icons.h; Clear and Tinted styles with it |
 | Music service chosen in the Setup Assistant: YouTube Music, Spotify, Apple Music | missing | | YouTube Music exists (6.8); Widevine for Apple Music; how far Spotify can be restyled |
