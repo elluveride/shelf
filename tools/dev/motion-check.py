@@ -17,7 +17,12 @@ SHELF_PANEL_KEEP_MS=50 in the environment makes every opening a cold one (the sh
 "NAME-way ~" lines hold one quantity (an edge, a size, a fade) against the curve measured on macOS (SPEC-desktop-motion.md 10-17):
   rms    of the range at the measured duration, start free per run (IDEA2.0.md 12.2: at most 2 %). Wants a quiet machine:
          with a load of 15 the shell's own frames come 15-30 ms apart and that alone is 2-4 %
+  first seen at   how far it was when it first showed a change: much more than a frame's worth = the start was lost
   best   the duration that fits these frames best (12.2: within 8 ms of the measured one)
+MOTION_SLOW=8, and the same number in the shell's SHELF_MOTION_SLOW, plays the shell's own animations (not KWin's) that much slower and
+divides the times again. Then a machine that draws in software sees every step, too: the curve and its length without the machine's own
+delays, which only a run at full speed shows:
+  MOTION_SLOW=8 SHELL_WRAP="env SHELF_MOTION_SLOW=8" MOTION_ONLY="menubar ncslide ccexpand" ...
 Names: menu choose cc nc stack hud banner bounce window sheet popup genie mission expose dock, and with a curve: switcher
 ccexpand magnify zoom fullscreen menubar ncslide."""
 import json
@@ -39,6 +44,7 @@ only = sys.argv[2:] or os.environ.get("MOTION_ONLY", "").split()
 W, H, REPS = 1440, 900, int(os.environ.get("MOTION_REPS", "4"))
 MHZ = int(os.environ.get("MOTION_MHZ", "239760"))
 FRAME = 1e6 / MHZ     # ms
+SLOW = float(os.environ.get("MOTION_SLOW", "1"))
 out = Path(ui.OUT) / "motion"
 out.mkdir(parents=True, exist_ok=True)
 bus = dbus.SessionBus()
@@ -90,6 +96,8 @@ def record(act, box, seconds, turn=None, turn_at=0.0):
             turned = True
         f = grab(box)
         frames.append((((time.monotonic() - t0) + t) / 2, f))
+        if SLOW > 1:            # one per frame of the screen is enough
+            time.sleep(max(0, t + FRAME * SLOW / 1000 - (time.monotonic() - t0)))
     return frames
 
 
@@ -156,7 +164,7 @@ def fit(runs, curve, ms):
         moving = (t > np.interp(0.005, np.maximum.accumulate(y), t) - 30) & (t < t[np.argmax(y > 0.995)] + 60 if (y > 0.995).any() else True)
         t, y = t[moving], y[moving]
         first = t[np.argmax(y > 0.005)]
-        best = min(float(((curve(np.maximum(t - s, 0), ms) - y) ** 2).sum()) for s in np.arange(first - 200, first + 10, 0.5))
+        best = min(float(((curve(np.maximum(t - s, 0), ms) - y) ** 2).sum()) for s in np.arange(first - 200, first + 60, 0.5))
         err, n = err + best, n + len(t)
     return (err / max(n, 1)) ** 0.5
 
@@ -171,15 +179,15 @@ def held(name, act, undo, box, seconds, value, there, back, reps=REPS, turn_at=N
     strips = {}
     for _ in range(reps):
         a = grab(box)
-        go = record(act, box, seconds)
+        go = record(act, box, seconds * SLOW)
         time.sleep(0.5)
         b = grab(box)
-        ret = record(undo, box, seconds)
+        ret = record(undo, box, seconds * SLOW)
         time.sleep(0.5)
         c = grab(box)
         for way, frames, x, y in (("there", go, a, b), ("back", ret, b, c)):
             lo, hi = (ends if way == "there" else ends[::-1]) if ends else (value(x, a, b), value(y, a, b))
-            pts = [(t * 1000, value(f, a, b)) for t, f in frames]
+            pts = [(t * 1000 / SLOW, value(f, a, b)) for t, f in frames]
             pts = [(t, (v - lo) / (hi - lo)) for t, v in pts if v is not None] if None not in (lo, hi) and hi != lo else []
             if len(pts) > 4:
                 runs[way].append(pts)
@@ -200,7 +208,10 @@ def held(name, act, undo, box, seconds, value, there, back, reps=REPS, turn_at=N
         best = min(np.arange(max(2, want[1] - 60), want[1] + 62, 2), key=err)
         results[f"{name}-{way}~"].update(rms=at, best=int(best), want=want[1])
         ok = at <= 0.02 and abs(best - want[1]) <= 8
-        ui.check(f"{name + '-' + way + ' ~':22s} rms {at * 100:4.1f} %  best {best:4.0f} ms  measured {want[1]:4.0f} ms", ok)
+        rest = runs[way][0][0][1]
+        first = np.median([next((v for _, v in r if abs(v - rest) > 0.004), 1) for r in runs[way]])
+        results[f"{name}-{way}~"].update(first=float(first))
+        ui.check(f"{name + '-' + way + ' ~':22s} rms {at * 100:4.1f} %  best {best:4.0f} ms  measured {want[1]:4.0f} ms  first seen at {first * 100:3.0f} %", ok)
     if turn_at:
         a = grab(box)
         frames = record(act, box, turn_at + seconds, undo, turn_at)
@@ -358,14 +369,16 @@ def shift(f, a, b):
     """how far to the right of its place the panel (what differs between a and b) stands, px"""
     global shift_for
     key = id(b)
+    f, a, b = f[::3], a[::3], b[::3]
     if shift_for[0] != key:
-        m = np.abs(b.astype(int) - a.astype(int)).max(2) > 24
+        m = np.abs(b.astype(int) - a.astype(int)).max(2) > 6
         shift_for = key, m
     m, best = shift_for[1], None
     x0 = int(np.argmax(m.any(0)))
     full = f.shape[1] - x0 - 24          # less than that of it in the picture is too little to go by
     if np.abs(f.astype(int) - a.astype(int))[:, x0:].max() < 24:
         return None                        # off the screen: it starts further away than can be seen
+    fa = np.abs(f.astype(int) - a.astype(int)).mean(2)       # where the panel isn't, there is the picture without it
     for s in list(range(0, full, 8)) + [None]:
         if s is None:
             s0 = best[1]
@@ -377,7 +390,7 @@ def shift(f, a, b):
             mm = m[:, :w]
             if mm.sum() < 50:
                 continue
-            e = np.abs(f[:, q:].astype(int)[mm] - b[:, :w].astype(int)[mm]).mean()
+            e = np.abs(f[:, q:].astype(int)[mm] - b[:, :w].astype(int)[mm]).sum() / 3 + fa[:, :q].sum() + fa[:, q:][~mm].sum()
             if best is None or e < best[0]:
                 best = e, q
     return float(best[1])

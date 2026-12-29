@@ -75,7 +75,9 @@ Window {
             MotionAnimation { id: gone; target: g; property: "p"; to: 0; role: "appear"; curve: "easeIn"; onFinished: g.destroy() }
         }
     }
-    onVisibleChanged: if (visible) { holdHeight(); Qt.callLater(syncBlur) }
+    onVisibleChanged: { drawn = false; if (visible) { holdHeight(); Qt.callLater(syncBlur) } }
+    property bool drawn: false   // a banner that brings the surface with it starts to slide with its first picture
+    Connections { target: win; enabled: !win.drawn; function onFrameSwapped() { win.drawn = win.visible } }
 
     Column {
         id: col
@@ -107,7 +109,7 @@ Window {
                 onSlideChanged: Qt.callLater(win.syncBlur)
                 onYChanged: Qt.callLater(win.syncBlur)
                 onBannerChanged: {
-                    if (banner) { out.stop(); back.stop(); swiped = 0; gone = false; arrive.restart() }
+                    if (banner) { out.stop(); back.stop(); swiped = 0; gone = false; come() }
                     else { arrive.stop(); soft = 0; if (!gone) out.restart() }   // swiped away: it is off screen already
                 }
 
@@ -166,7 +168,12 @@ Window {
                 }
                 // the fingers lifted (Wayland's end-of-scroll event carries no distance and doesn't get here)
                 Timer { id: wheelEnd; interval: 90; onTriggered: b.letGo() }
-                Component.onCompleted: if (banner) arrive.restart()
+                Component.onCompleted: if (banner) come()
+                function come() {
+                    arrive.restart()
+                    if (!win.drawn && !Tokens.reduceMotion) { arrive.pause(); arriveStart.wait() }
+                }
+                FirstFrame { id: arriveStart; window: win; onReady: if (arrive.paused) arrive.resume() }
                 ParallelAnimation {
                     id: arrive
                     MotionAnimation { target: b; property: "p"; to: 1; role: "bannerSlide"; curve: "bannerSlide" }

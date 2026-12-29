@@ -35,13 +35,14 @@ Window {
             else { slide.stop(); if (!Tokens.reduceMotion) slideOut.restart() }   // Reduce motion: just goes
         }
     }
+    FirstFrame { id: slideStart; window: nc; onReady: if (slide.paused) slide.resume() }   // the clock starts once the surface is there
     Connections { target: LayerShell; function onPopupsMoving() { if (!ShellState.notificationCenterOpen) slideOut.complete() } }
     // headers and small buttons stand on whatever is behind: on the wallpaper as they are, over a window on glass
     property bool overWindow: false
     onVisibleChanged: {
         if (visible) overWindow = WindowTracker.windowUnder(Qt.rect((screen ? screen.virtualX : 0) + nc.width - Tokens.bannerWidth, (screen ? screen.virtualY : 0) + Tokens.menuBarHeight,
                                                                     Tokens.bannerWidth, nc.height))
-        if (visible) { keys.forceActiveFocus(); slide.from = Tokens.reduceMotion ? slide.to : nc.width; slide.restart(); Qt.callLater(syncBlur) }
+        if (visible) { keys.forceActiveFocus(); slide.from = Tokens.reduceMotion ? slide.to : nc.width; slide.restart(); if (!Tokens.reduceMotion) { slide.pause(); slideStart.wait() } Qt.callLater(syncBlur) }
         else {
             // stacks start collapsed again next time (macOS)
             NotificationsModel.collapseAll()
