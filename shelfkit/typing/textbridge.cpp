@@ -46,6 +46,16 @@ TextBridge::Result TextBridge::insert(QObject *field, const QString &text)
     return Inserted;
 }
 
+void TextBridge::writeWithJarvis(const QString &text)
+{
+    if (text.trimmed().isEmpty())
+        return;
+    auto m = QDBusMessage::createMethodCall(u"org.shelf.Shell"_s, u"/Shell"_s, u"org.shelf.Shell"_s, u"WriteWithJarvis"_s);
+    m << text;
+    m.setAutoStartService(false);
+    QDBusConnection::sessionBus().send(m);
+}
+
 void TextBridge::onInsert(uint pid, uint id, qlonglong stamp, const QString &text)
 {
     if (qint64(pid) != QCoreApplication::applicationPid())

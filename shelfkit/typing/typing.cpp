@@ -228,7 +228,7 @@ void Typing::held()
     m_popover->showAt(over, m_host.toWindow(field, at));
 }
 
-void Typing::showList(QWindow *over, const QRectF &word, const QStringList &texts, int separatorBefore, std::function<void(int)> picked)
+void Typing::showList(QWindow *over, const QRectF &word, const QStringList &texts, int separatorBefore, std::function<void(int)> picked, const QString &title)
 {
     closePopover();
     QList<PopoverChoice> choices;
@@ -241,6 +241,8 @@ void Typing::showList(QWindow *over, const QRectF &word, const QStringList &text
         call(i);
     };
     m_popover = new ChoicePopover(ChoicePopover::List, choices, m_host.font(), m_host.dark(), m_host.accent());
+    if (!title.isEmpty())
+        m_popover->setTitle(title);
     connect(m_popover, &ChoicePopover::picked, this, &Typing::pick, Qt::QueuedConnection);
     m_popover->showAt(over, word);
 }

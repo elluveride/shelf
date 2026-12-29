@@ -46,8 +46,8 @@ public:
     // the last smart change to `doc` is what Undo takes back now: where the caret stood before it, else -1. (Qt's undo leaves
     // the caret in the word that got its small letter back.)
     static int caretBeforeChange(const QTextDocument *doc);
-    // suggestions below a word (Qt Quick; the widget apps have their own menu)
-    void showList(QWindow *over, const QRectF &word, const QStringList &choices, int separatorBefore, std::function<void(int)> picked);
+    // suggestions below a word, or a field's menu (Qt Quick; the widget apps have their own menus)
+    void showList(QWindow *over, const QRectF &word, const QStringList &choices, int separatorBefore, std::function<void(int)> picked, const QString &title = {});
     ChoicePopover *popover() const { return m_popover; }
     void closePopover();
 
