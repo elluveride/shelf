@@ -76,6 +76,22 @@ function __shelf_ff_image_logo --description 'Print "PNG COLUMNS" for the image 
     echo $png $cols
 end
 
+# config.jsonc leaves out integrated graphics, for a computer that has a graphics card beside them. Where they are all there is (most
+# laptops), that line said "GPUs found but all hidden" in red.
+function __shelf_ff_config --description 'Print the fastfetch configuration for this computer'
+    set -l pci /sys/bus/pci/devices
+    set -q SHELF_PCI; and set pci $SHELF_PCI   # tests
+    set -l cards 0
+    for f in $pci/*/class
+        string match -q '0x03*' < $f; and set cards (math $cards + 1)
+    end
+    if test $cards -gt 1
+        string match -rv '^\s*//' < $argv[1]
+    else
+        string match -rv '^\s*//' < $argv[1] | string replace '"hideType": "integrated"' '"hideType": "none"'
+    end
+end
+
 if not set -q SHELF_NO_FASTFETCH
     and isatty stdout
     and test "$TERM" != dumb
@@ -98,7 +114,7 @@ if not set -q SHELF_NO_FASTFETCH
                 --logo-padding-top 0 --logo-padding-left 2 --logo-padding-right 2
         end
     end
-    fastfetch -c $__shelf_ff/config.jsonc $__shelf_logo $__shelf_look
+    __shelf_ff_config $__shelf_ff/config.jsonc | fastfetch -c - $__shelf_logo $__shelf_look
 end
 functions -e __shelf_ff_image_logo
 

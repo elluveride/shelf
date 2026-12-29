@@ -327,11 +327,25 @@ class TerminalLook(unittest.TestCase):
     uses is drawn by Shelf's block font (otherwise SF Mono's own block glyphs stripe it)."""
     def test_logo_height_matches_modules(self):
         import re
-        logo = (REPO / "session/fastfetch/apple.txt").read_text(encoding="utf-8").rstrip("\n").split("\n")
         cfg = (REPO / "session/fastfetch/config.jsonc").read_text(encoding="utf-8")
         modules = re.findall(r'"type":\s*"(\w+)"', cfg.split('"modules"', 1)[1])
-        self.assertEqual(len(logo), len(modules), (len(logo), modules))
-        self.assertEqual(len({len(l) for l in logo}), 1, "ragged logo lines")
+        for name in ("apple.txt", "disc.txt"):   # disc.txt: a build without apple-assets
+            logo = (REPO / "session/fastfetch" / name).read_text(encoding="utf-8").rstrip("\n").split("\n")
+            self.assertEqual(len(logo), len(modules), (len(logo), modules))
+            self.assertEqual(len({len(l) for l in logo}), 1, "ragged logo lines")
+
+    @unittest.skipUnless(shutil.which("fish"), "fish not installed")
+    def test_the_only_graphics_are_named(self):
+        with tempfile.TemporaryDirectory() as td:
+            for cards, want in ((["0x030000"], "none"), (["0x030000", "0x030200"], "integrated"), ([], "none")):
+                pci = Path(tempfile.mkdtemp(dir=td))
+                for i, c in enumerate([*cards, "0x020000"]):
+                    (pci / str(i)).mkdir()
+                    (pci / str(i) / "class").write_text(c + "\n")
+                r = subprocess.run(["fish", "-N", "-i", "-c", "source session/fish/shelf.fish; __shelf_ff_config session/fastfetch/config.jsonc"], cwd=REPO,
+                                   capture_output=True, text=True, env={"PATH": "/usr/bin", "HOME": td, "SHELF_TERMINAL": "1", "SHELF_PCI": str(pci)})
+                gpu = next(m for m in json.loads(r.stdout)["modules"] if m["type"] == "gpu")
+                self.assertEqual(gpu["hideType"], want, cards)
 
     def test_image_logo_height_matches_modules(self):
         """shelf.fish sizes the image logo (Shelf Terminal) to the info block: lines and --logo-height agree."""
@@ -354,7 +368,7 @@ class TerminalLook(unittest.TestCase):
             out = Path(td) / "b.ttf"
             bf.main(str(out))
             cmap = TTFont(out).getBestCmap()
-        logo = (REPO / "session/fastfetch/apple.txt").read_text(encoding="utf-8")
+        logo = "".join((REPO / "session/fastfetch" / n).read_text(encoding="utf-8") for n in ("apple.txt", "disc.txt"))
         missing = {hex(ord(ch)) for ch in logo if ch not in " \n" and ord(ch) not in cmap}
         self.assertEqual(missing, set())
         self.assertEqual(len([c for c in cmap if 0x1FB00 <= c <= 0x1FB3B]), 60)
