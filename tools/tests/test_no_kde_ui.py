@@ -144,6 +144,11 @@ class Replacements(unittest.TestCase):
         self.assertEqual(drop["Unit"]["ConditionEnvironment"], "!SHELF_SESSION=1")
         self.assertIn("plasma-kscreen-osd.service.d", (REPO / "session" / "CMakeLists.txt").read_text(encoding="utf-8"))
 
+    def test_krunners_keys_are_free(self):   # Alt+Space is Jarvis'; KRunner is kept out, and trying to start it showed an alert (tools/dev/vm/check.py)
+        self.assertEqual(ini(REPO / "session" / "systemd" / "plasma-krunner.service.d" / "shelf.conf")["Unit"]["ConditionEnvironment"], "!SHELF_SESSION=1")
+        code = (REPO / "shell" / "backend" / "shellstate.cpp").read_text(encoding="utf-8")
+        self.assertRegex(code, r'(?s)if \(shelfSession\) \{.*?"_launch", "RunClipboard".*?"unregister".*?org\.kde\.krunner\.desktop')
+
     def test_no_kde_prompt_daemons_pulled_in(self):
         # plasma-nm (Wi-Fi password dialog) and bluedevil (pairing dialogs) bring KDE prompts: shelf-net-agent and
         # Control Center replace them, so no Shelf package may depend on them

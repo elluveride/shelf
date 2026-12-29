@@ -11,11 +11,28 @@ Item {
     // The first display. SDDM's own `primaryScreen` is set once per view and never again: with that monitor unplugged or
     // switched off, no other one would offer a password field. All views look at the same list, so it is always exactly one.
     readonly property var displays: Application.screens
-    readonly property bool primary: displays.length < 2 || Screen.name === displays[0].name
+    // Where the X server mirrors them, the views lie on top of each other, the last one uppermost: that one, or the field is hidden.
+    readonly property string primaryName: {
+        let p = displays.length ? displays[0] : null
+        for (let i = 1; i < displays.length; ++i)
+            if (displays[i].virtualX === p.virtualX && displays[i].virtualY === p.virtualY) p = displays[i]
+        return p ? p.name : ""
+    }
+    readonly property bool primary: displays.length < 2 || Screen.name === primaryName
     onPrimaryChanged: if (primary) ui.focusField()
     property var users: []
     property int current: Math.max(0, userModel.lastIndex)
-    property int sessionIndex: sessionModel.lastIndex >= 0 ? sessionModel.lastIndex : 0
+    // Nobody has signed in here yet: Shelf. SDDM would take the first by name, and that is Plasma, which is black without plasma-desktop
+    property int sessionIndex: userModel.lastUser === "" && shelfSession >= 0 ? shelfSession : Math.max(0, sessionModel.lastIndex)
+    property int shelfSession: -1
+    Instantiator {
+        model: sessionModel
+        delegate: QtObject {
+            required property string file
+            required property int index
+            Component.onCompleted: if (file.endsWith("/shelf.desktop")) main.shelfSession = index
+        }
+    }
 
     Instantiator {   // userModel -> plain array for LoginScreen
         id: inst

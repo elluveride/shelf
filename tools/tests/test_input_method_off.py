@@ -12,7 +12,8 @@ class InputMethodOff(unittest.TestCase):
         self.assertNotRegex((ROOT / "tools/input-method/CMakeLists.txt").read_text(), r"(?m)^\s*install\s*\(")
 
     def test_nothing_shipped_turns_it_on(self):
-        files = [ROOT / "install.sh", *(p for d in ("packaging", "session") for p in (ROOT / d).rglob("*") if p.is_file())]
+        files = [ROOT / "install.sh", *(p for d in ("packaging", "session") for p in (ROOT / d).rglob("*") if p.is_file()
+                                              and not re.search(r"^packaging/arch/[^/]+/(src|pkg)/", str(p.relative_to(ROOT))))]   # makepkg builds in there
         for f in files:
             text = f.read_text(errors="ignore")
             self.assertNotRegex(text, r"SHELF_BUILD_INPUT_METHOD|shelf-input-method", str(f))

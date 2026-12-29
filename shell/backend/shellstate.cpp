@@ -306,6 +306,14 @@ void ShellState::registerShortcuts()
                                             QKeySequence(Qt::META | Qt::Key_D)};   // KWin: Peek at Desktop; Terminal: Split Pane Right
     const bool shelfSession = qEnvironmentVariableIntValue("SHELF_SESSION") == 1;
     if (shelfSession) {
+        // KRunner doesn't run here (session/systemd), but its keys Alt+Space, Alt+F2 and Search still tried to start it: an alert
+        // "Launching KRunner (Failed)" instead of Jarvis. For this session only: a Plasma session reads KRunner's own file again.
+        for (const char *action : {"_launch", "RunClipboard"}) {
+            QDBusMessage m = QDBusMessage::createMethodCall(QStringLiteral("org.kde.kglobalaccel"), QStringLiteral("/kglobalaccel"),
+                                                            QStringLiteral("org.kde.KGlobalAccel"), QStringLiteral("unregister"));
+            m << QStringLiteral("org.kde.krunner.desktop") << QString::fromLatin1(action);
+            QDBusConnection::sessionBus().send(m);
+        }
         for (const QKeySequence &k : switchKeys) {
             const QList<KGlobalShortcutInfo> owners = KGlobalAccel::globalShortcutsByKey(k);
             for (const KGlobalShortcutInfo &o : owners)

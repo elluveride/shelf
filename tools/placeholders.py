@@ -15,7 +15,9 @@ import math
 import os
 import shutil
 import subprocess
+import sys
 from concurrent.futures import ProcessPoolExecutor
+from functools import cache
 from pathlib import Path
 
 import numpy as np
@@ -32,8 +34,8 @@ def _smooth(x):
 
 def wallpaper(w: int, h: int, dark: bool) -> Image.Image:
     """Golden Gate-like flowing ribbons: warm gold/beige upper left, slate/lavender lower right."""
-    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
-    u, v = x / w, y / h
+    # one row and one column, not two whole pictures: and 32-bit numbers: this runs at a first login, perhaps in 3 GB
+    u, v = np.arange(w, dtype=np.float32)[None, :] / w, np.arange(h, dtype=np.float32)[:, None] / h
     # base: diagonal blend gold -> brown -> slate -> pale steel
     d = np.clip(0.55 * u + 0.75 * v - 0.1, 0, 1)
     stops = ([(0.00, (226, 205, 170)), (0.30, (150, 112, 78)), (0.55, (112, 94, 96)),
@@ -44,7 +46,7 @@ def wallpaper(w: int, h: int, dark: bool) -> Image.Image:
     for (p0, c0), (p1, c1) in zip(stops, stops[1:]):
         m = (d >= p0) & (d <= p1)
         t = _smooth(np.clip((d - p0) / (p1 - p0), 0, 1))[..., None]
-        img = np.where(m[..., None], np.array(c0) * (1 - t) + np.array(c1) * t, img)
+        img = np.where(m[..., None], np.array(c0, np.float32) * (1 - t) + np.array(c1, np.float32) * t, img)
 
     # ribbons: S-curves sweeping bottom-left -> top-right, each with a soft shaded body and a bright rim
     # (centre u, centre v, amplitude, steepness, width): edge v(u) = c_v - amp * tanh((u - c_u) / s)
@@ -65,20 +67,20 @@ def wallpaper(w: int, h: int, dark: bool) -> Image.Image:
         img = img + (255 - img) * (0.12 * glow)[..., None]
 
     rng = np.random.default_rng(27)
-    img += rng.normal(0, 1.2, img.shape)  # dither against banding
+    img += rng.standard_normal(img.shape, np.float32) * 1.2  # dither against banding
     out = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGB")
     return out.filter(ImageFilter.GaussianBlur(1.2))
 
 
 # ------------------------------------------------------------------ icons
+@cache
 def squircle_mask(size: int, body: int, n: float = 5.0) -> Image.Image:
     """Superellipse |x|^n + |y|^n <= 1 at 4x supersampling (IDEA.md 4.3: n=5, 824 body on 1024)."""
     ss = 4
     s = size * ss
     r = body * ss / 2
-    y, x = np.mgrid[0:s, 0:s].astype(np.float32)
-    c = s / 2
-    inside = (np.abs((x - c) / r) ** n + np.abs((y - c) / r) ** n) <= 1
+    a = np.abs((np.arange(s, dtype=np.float32) - s / 2) / r) ** n
+    inside = a[:, None] + a[None, :] <= 1
     return Image.fromarray((inside * 255).astype(np.uint8), "L").resize((size, size), Image.Resampling.LANCZOS)
 
 
@@ -100,7 +102,7 @@ def font(size, mono=False, bold=True):
     for fallback in ("/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf"):
         if Path(fallback).exists():
             return ImageFont.truetype(fallback, size)
-    return ImageFont.load_default()
+    return ImageFont.load_default(size)   # the one in Pillow; without a size it is 10 px, and the icon looked empty
 
 
 S, B = 1024, 824
@@ -263,7 +265,7 @@ SOUNDS = {  # id -> ffmpeg lavfi tone spec
 def _save(im, p):   # whole or not at all: a full disk must not leave half a wallpaper that nobody draws again
     part = p.with_name(p.name + ".part")
     try:
-        im.save(part, "PNG")
+        im.save(part, "PNG", compress_level=1)   # the default takes three times as long to save a tenth
         os.replace(part, p)
     finally:
         part.unlink(missing_ok=True)
@@ -290,22 +292,28 @@ def main(argv=None) -> int:
     ap.add_argument("--only", choices=["wallpapers", "icons", "sounds"])
     a = ap.parse_args(argv)
     w, h = map(int, a.size.split("x"))
-    jobs = []
-    if a.only in (None, "wallpapers"):
-        (a.out / "wallpapers").mkdir(parents=True, exist_ok=True)
-        jobs += [(_wallpaper, a.out / "wallpapers" / f"golden-gate-placeholder-{'dark' if dark else 'light'}.png", w, h, dark) for dark in (False, True)]
+    first, wallpapers = [], []
     if a.only in (None, "icons"):
         (a.out / "icons").mkdir(parents=True, exist_ok=True)
-        jobs += [(_icon, a.out / "icons" / f"{name}.png", name) for name in ICONS]
+        first += [(_icon, a.out / "icons" / f"{name}.png", name) for name in ICONS]
     if a.only in (None, "sounds") and shutil.which("ffmpeg"):
         (a.out / "sounds").mkdir(parents=True, exist_ok=True)
-        jobs += [(_sound, a.out / "sounds" / f"{sid}.oga", spec) for sid, spec in SOUNDS.items()]
-    # Somebody may be waiting for his first login: all at once (one after the other takes half a minute), and without PNG's
-    # "optimize", which took 24 s per wallpaper to save 7 %.
-    with ProcessPoolExecutor() as pool:
-        for done in [pool.submit(*job) for job in jobs]:
-            print(done.result())
-    return 0
+        first += [(_sound, a.out / "sounds" / f"{sid}.oga", spec) for sid, spec in SOUNDS.items()]
+    if a.only in (None, "wallpapers"):
+        (a.out / "wallpapers").mkdir(parents=True, exist_ok=True)
+        wallpapers += [(_wallpaper, a.out / "wallpapers" / f"golden-gate-placeholder-{'dark' if dark else 'light'}.png", w, h, dark) for dark in (False, True)]
+    # Somebody may be waiting for his first login, perhaps on a small computer: few at a time, because each one holds up to 0.35 GB.
+    # The wallpapers come last: shelf-firstrun draws everything again until they are there, so a login that was cut short is made up for.
+    failed = 0
+    with ProcessPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+        for jobs in (first, wallpapers):
+            for done in [pool.submit(*job) for job in jobs]:
+                try:
+                    print(done.result())
+                except (OSError, subprocess.CalledProcessError) as e:
+                    failed = 1
+                    print(e, file=sys.stderr)
+    return failed
 
 
 if __name__ == "__main__":

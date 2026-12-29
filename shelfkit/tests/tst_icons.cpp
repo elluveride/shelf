@@ -156,6 +156,8 @@ private Q_SLOTS:
 
     void shelfArtWinsOverAForeignIcon()   // found by desktop id, icon name and window class
     {
+        if (!QFile::exists(QStringLiteral(SHELF_ASSETS_SOURCE)))
+            QSKIP("built without apple-assets: there is no icon set of Shelf's");
         QCOMPARE(Icons::forApp(u"org.shelf.finder"_s, u"system-file-manager"_s), u"finder"_s);
         QCOMPARE(Icons::forApp(u"org.shelf.setupassistant"_s, u"shelf-system-settings"_s), u"setup-assistant"_s);
         QCOMPARE(Icons::forApp(u"x"_s, u"org.shelf.settings"_s), u"system-settings"_s);

@@ -340,6 +340,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Music service chosen in the Setup Assistant: YouTube Music, Spotify, Apple Music | missing | | YouTube Music exists (6.8); Widevine for Apple Music; how far Spotify can be restyled |
 | Jarvis on a local model through Ollama | missing | | speed and stability of Vulkan on NVK not known |
 | Ready to be free software | missing | | Apple's files tracked and in history; own fonts, icons, symbols, sounds, names; licence |
+| Virtual machines on every round (1), packages without Apple's files (6) | done | [vm-tests.md](vm-tests.md): tools/dev/vm/check.py on Arch and CachyOS; virtio, QXL, standard VGA; UEFI and BIOS; 3 GB; install.sh. tools/check-free-packages.py | nothing there shows a real driver's faults; 86 symbols without a drawing of Shelf's own |
 
 ## 11 Budgets and testing
 

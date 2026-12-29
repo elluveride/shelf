@@ -70,7 +70,12 @@ install(FILES sddm/shelf.conf DESTINATION ${KDE_INSTALL_LIBDIR}/sddm/sddm.conf.d
 install(PROGRAMS sddm/login-displays DESTINATION ${KDE_INSTALL_LIBDIR}/shelf)
 # Terminal look (session/fastfetch/README.md): fastfetch config + Apple logo, and a fish vendor conf.d snippet
 # that runs it in Shelf sessions only. Vendor dir keeps the user's ~/.config/fish untouched.
-install(FILES fastfetch/config.jsonc fastfetch/apple.txt DESTINATION ${KDE_INSTALL_DATADIR}/shelf/fastfetch)
+install(FILES fastfetch/config.jsonc DESTINATION ${KDE_INSTALL_DATADIR}/shelf/fastfetch)
+if(EXISTS ${CMAKE_SOURCE_DIR}/apple-assets/icons/pack)   # the block art is Apple's logo: like the icons, not in a build without them
+    install(FILES fastfetch/apple.txt DESTINATION ${KDE_INSTALL_DATADIR}/shelf/fastfetch)
+else()
+    install(FILES fastfetch/disc.txt RENAME apple.txt DESTINATION ${KDE_INSTALL_DATADIR}/shelf/fastfetch)
+endif()
 install(FILES fish/shelf.fish DESTINATION ${KDE_INSTALL_DATADIR}/fish/vendor_conf.d)
 # Zen Browser look (session/zen/README.md): copied into a profile only by the opt-in `shelf-zen install --apply`
 install(FILES zen/userChrome.css zen/user.js zen/README.md DESTINATION ${KDE_INSTALL_DATADIR}/shelf/zen)
