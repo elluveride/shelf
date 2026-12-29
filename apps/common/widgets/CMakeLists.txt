@@ -4,6 +4,7 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets Svg DBus)
 find_package(KF6WindowSystem QUIET)
 qt_add_library(shelfwidgets STATIC
     overlayscroll.h overlayscroll.cpp ${CMAKE_SOURCE_DIR}/shelfkit/src/scrollcore.h ${CMAKE_SOURCE_DIR}/shelfkit/src/scrollcore.cpp
+    ${CMAKE_SOURCE_DIR}/shelfkit/src/uifont.h ${CMAKE_SOURCE_DIR}/shelfkit/src/uifont.cpp
     theme.h theme.cpp widgetaccess.h widgetaccess.cpp widgettyping.h widgettyping.cpp symbols.h symbols.cpp alert.h alert.cpp framelessshadow.h framelessshadow.cpp
     doctabs.h doctabs.cpp documenttitle.h documenttitle.cpp panelstyle.h panelstyle.cpp printers.h printers.cpp printsheet.h printsheet.cpp ../safesave.h ../safesave.cpp
     iconsource.cpp ${CMAKE_SOURCE_DIR}/shelfkit/src/icons.h ${CMAKE_SOURCE_DIR}/shelfkit/src/icons.cpp)
@@ -13,7 +14,8 @@ find_package(ZLIB REQUIRED)
 target_include_directories(shelfwidgets PRIVATE ${CMAKE_SOURCE_DIR}/shelfkit/src)
 target_include_directories(shelfwidgets SYSTEM PRIVATE $<TARGET_PROPERTY:Qt6::Quick,INTERFACE_INCLUDE_DIRECTORIES>
     $<TARGET_PROPERTY:Qt6::Qml,INTERFACE_INCLUDE_DIRECTORIES> $<TARGET_PROPERTY:Qt6::QmlIntegration,INTERFACE_INCLUDE_DIRECTORIES>)
-target_link_libraries(shelfwidgets PRIVATE ZLIB::ZLIB)
+find_package(Fontconfig REQUIRED)
+target_link_libraries(shelfwidgets PRIVATE ZLIB::ZLIB Fontconfig::Fontconfig)
 file(GLOB WIDGET_ICONS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/shelfkit/icons/*.json ${CMAKE_SOURCE_DIR}/shelfkit/icons/logos/*.svg)
 qt_add_resources(shelfwidgets "widget_icons" PREFIX /shelfkit BASE ${CMAKE_SOURCE_DIR}/shelfkit FILES ${WIDGET_ICONS})
 add_dependencies(shelfwidgets shelf_tokens)

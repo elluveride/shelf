@@ -13,6 +13,7 @@
 #include <QTest>
 
 #include <sys/stat.h>
+#include <zlib.h>
 
 using namespace Qt::StringLiterals;
 using ShelfKit::Icons;
@@ -43,10 +44,44 @@ class TestIcons : public QObject
         return i;
     }
 
+    void choose(const QByteArray &lines)   // shell.conf, replaced like FileSaver does it
+    {
+        QFile f(m_data.path() + u"/config/shelf/new"_s);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("[Appearance]\n" + lines);
+        f.close();
+        const QString conf = m_data.path() + u"/config/shelf/shell.conf"_s;
+        QFile::remove(conf);
+        QVERIFY(f.rename(conf));
+    }
+    QString write(const QString &name, const QByteArray &data)
+    {
+        const QString path = m_data.path() + u'/' + name;
+        QDir().mkpath(QFileInfo(path).path());
+        QFile f(path);
+        if (f.open(QIODevice::WriteOnly))
+            f.write(data);
+        return path;
+    }
+    QString save(const QString &name, const QImage &img)
+    {
+        const QString path = m_data.path() + u'/' + name;
+        QDir().mkpath(QFileInfo(path).path());
+        return img.save(path) ? path : QString();
+    }
+    static QImage plain(const QColor &c, int px = 128)
+    {
+        QImage i(px, px, QImage::Format_ARGB32);
+        i.fill(c);
+        return i;
+    }
+
 private Q_SLOTS:
     void initTestCase()
     {
         qputenv("XDG_DATA_HOME", m_data.path().toUtf8());
+        qputenv("XDG_CONFIG_HOME", (m_data.path() + u"/config"_s).toUtf8());
+        QVERIFY(QDir().mkpath(m_data.path() + u"/config/shelf"_s));
         QVERIFY(QDir().mkpath(m_data.path() + u"/applications"_s));
         QVERIFY(QDir().mkpath(m_data.path() + u"/icons/hicolor/256x256/apps"_s));
         (void)IconWatcher::instance();
@@ -152,6 +187,181 @@ private Q_SLOTS:
         QVERIFY(Icons::render(f.fileName(), 128).pixelColor(64, 40).red() > 200);
         QVERIFY(QProcess::execute(u"gzip"_s, {u"-kS"_s, u"z"_s, f.fileName()}) == 0);
         QCOMPARE(Icons::render(f.fileName() + u'z', 128), Icons::render(f.fileName(), 128));
+    }
+
+    void ownPictures()
+    {
+        const QString app = u"com.example.Own App"_s, away = u"/opt/some where/%41.png"_s, longest = QString(3000, u'y');
+        const QString green = save(u"green.png"_s, plain(Qt::green));
+        QSignalSpy changed(IconWatcher::instance(), &IconWatcher::changed);
+        for (const QString &name : {app, away, longest, u"../../escape"_s, u".hidden"_s, u"finder"_s}) {
+            const QImage before = Icons::render(name, 64);
+            QCOMPARE(Icons::own(name), Icons::Own::No);
+            changed.clear();
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(Icons::setOwn(name, green, false));
+            QTRY_VERIFY_WITH_TIMEOUT(!changed.isEmpty(), 2000);
+            QVERIFY2(t.elapsed() < 500, "at once, not after an installation's pause");
+            QCOMPARE(Icons::own(name), Icons::Own::Fitted);
+            QCOMPARE(Icons::look(name).source, Icons::Source::Own);
+            for (const bool dark : {false, true}) {
+                const QImage i = Icons::render(name, 64, dark);
+                QVERIFY(i.pixelColor(32, 32).green() > 200 && i.pixelColor(32, 32).red() < 60);
+                QCOMPARE(i.pixelColor(0, 0).alpha(), 0);          // the shape
+            }
+            Icons::setAsIs(name, true);
+            QTRY_COMPARE_WITH_TIMEOUT(Icons::own(name), Icons::Own::AsIs, 2000);
+            QCOMPARE(Icons::render(name, 64).pixelColor(0, 0), QColor(Qt::green));   // corner to corner
+            Icons::forgetOwn(name);
+            QTRY_COMPARE_WITH_TIMEOUT(Icons::own(name), Icons::Own::No, 2000);
+            QCOMPARE(Icons::render(name, 64), before);
+        }
+        QCOMPARE(QDir(m_data.path() + u"/shelf/icons"_s).entryList(QDir::Files | QDir::Hidden), QStringList());
+        QVERIFY(!QFile::exists(m_data.path() + u"/escape.fit.png"_s));
+    }
+
+    void anotherPictureForTheSameApp()   // the way the first one was fitted is forgotten
+    {
+        const QString app = u"com.example.twice"_s;
+        QVERIFY(Icons::setOwn(app, save(u"a.png"_s, plain(Qt::red)), false));
+        QTRY_VERIFY_WITH_TIMEOUT(Icons::render(app, 64).pixelColor(32, 32).red() > 200, 2000);
+        QVERIFY(Icons::setOwn(app, save(u"b.png"_s, disc(Qt::blue)), false));
+        QTRY_VERIFY_WITH_TIMEOUT(Icons::render(app, 64).pixelColor(32, 32).blue() > 200, 2000);
+        QVERIFY(Icons::render(app, 64).pixelColor(32, 12).alpha() > 240);   // a body was made for the loose logo
+        Icons::forgetOwn(app);
+        QTRY_COMPARE_WITH_TIMEOUT(Icons::own(app), Icons::Own::No, 2000);
+    }
+
+    void readingPictures()
+    {
+        using P = Icons::Picture;
+        const QString out = m_data.path() + u"/out.png"_s;
+        const QByteArray head = "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 64 32\">";
+        const auto read = [&](const QString &file) { QFile::remove(out); return Icons::readPicture(file, out); };
+        QCOMPARE(read(save(u"big.png"_s, plain(Qt::red, 3000))), P::Fine);
+        QCOMPARE(QImage(out).size(), QSize(1024, 1024));
+        QCOMPARE(read(write(u"wide.svg"_s, head + "<rect width=\"64\" height=\"32\" fill=\"red\"/></svg>")), P::Fine);
+        QCOMPARE(QImage(out).size(), QSize(1024, 1024));
+        QCOMPARE(QImage(out).pixelColor(512, 512), QColor(Qt::red));
+        QCOMPARE(QImage(out).pixelColor(512, 10).alpha(), 0);
+        QImage secret = plain(Qt::red);
+        secret.setText(u"Author"_s, u"somebody"_s);
+        QCOMPARE(read(save(u"text.png"_s, secret)), P::Fine);
+        QVERIFY(QImage(out).textKeys().isEmpty());
+        QCOMPARE(read(write(u"link.svg"_s, head + "<image width=\"64\" height=\"32\" xlink:href=\"file:///etc/hostname\"/></svg>")), P::Unsafe);
+        QCOMPARE(read(write(u"web.svg"_s, head + "<image width=\"64\" height=\"32\" href=\"https://example.com/a.png\"/></svg>")), P::Unsafe);
+        QByteArray inner = head + "<rect width=\"64\" height=\"32\" fill=\"red\"/></svg>";
+        QByteArray red;
+        QBuffer buffer(&red);
+        QVERIFY(buffer.open(QIODevice::WriteOnly) && plain(Qt::red).save(&buffer, "PNG"));
+        QCOMPARE(read(write(u"holds.svg"_s, head + "<image width=\"64\" height=\"32\" xlink:href=\"data:image/png;base64," + red.toBase64() + "\"/></svg>")), P::Fine);
+        const P nested = read(write(u"nested.svg"_s, head + "<image width=\"64\" height=\"32\" xlink:href=\"data:image/svg+xml;base64," + inner.toBase64() + "\"/></svg>"));
+        QCOMPARE(nested, P::Unsafe);                                     // an SVG in an SVG isn't counted, so it isn't drawn
+        QCOMPARE(read(write(u"named.png"_s, "GIF89a...")), P::Other);
+        QCOMPARE(read(write(u"photo.png"_s, "\xff\xd8\xff\xe0 jpeg")), P::Other);
+        QCOMPARE(read(save(u"empty.png"_s, plain(Qt::transparent))), P::Empty);
+        QCOMPARE(read(u"/dev/zero"_s), P::Missing);
+        QCOMPARE(read(m_data.path()), P::Missing);
+        QCOMPARE(read(QString()), P::Missing);
+        // 50000 x 50000 in a few bytes
+        QByteArray bomb = QByteArray::fromHex("89504e470d0a1a0a0000000d49484452") + QByteArray::fromHex("0000c3500000c3500802000000");
+        const auto crc = quint32(::crc32(0, reinterpret_cast<const Bytef *>(bomb.constData()) + 12, 17));
+        for (int s = 24; s >= 0; s -= 8)
+            bomb += char(crc >> s & 0xff);
+        const P huge = read(write(u"bomb.png"_s, bomb));
+        QVERIFY(huge == P::TooBig || huge == P::Damaged);
+        QFile whole(save(u"whole.png"_s, plain(Qt::red, 400)));
+        QVERIFY(whole.open(QIODevice::ReadOnly));
+        QVERIFY(read(write(u"half.png"_s, whole.readAll().left(60))) != P::Fine);
+    }
+
+    void iconSet()
+    {
+        const auto put = [&](const QString &theme, const QByteArray &more, const QStringList &icons, const QColor &c) {
+            write(u"icons/%1/index.theme"_s.arg(theme), "[Icon Theme]\nName=" + theme.toUtf8() + " Icons\n" + more + "\n[64/apps]\nSize=64\nName=wrong\n");
+            for (const QString &i : icons)
+                QVERIFY(!save(u"icons/%1/64/%2.png"_s.arg(theme, i), plain(c, 64)).isEmpty());
+        };
+        put(u"Reds"_s, "Inherits=Blues,hicolor\nDirectories=64/apps", {u"apps/system-file-manager"_s, u"apps/com.example.any"_s, u"places/folder"_s, u"mimetypes/application-pdf"_s, u"apps/x-symbolic"_s}, Qt::red);
+        put(u"Blues"_s, "Directories=64/apps", {u"apps/com.example.parent"_s, u"apps/com.example.any"_s}, Qt::blue);
+        put(u"Pointers"_s, "Comment=only cursors", {}, Qt::red);
+        put(u"Secret"_s, "Hidden=true\nDirectories=64/apps", {}, Qt::red);
+        QStringList ids;
+        for (const Icons::Set &s : Icons::sets())
+            ids << s.id;
+        QVERIFY(ids.contains(u"Reds") && ids.contains(u"Blues") && !ids.contains(u"Pointers") && !ids.contains(u"Secret") && !ids.contains(u"hicolor"));
+        QCOMPARE(Icons::namesOf(u"Reds"_s), (QStringList{u"com.example.any"_s, u"system-file-manager"_s}));
+        QCOMPARE(Icons::fileOf(u".."_s, u"x"_s), QString());
+
+        const QStringList names{u"finder"_s, u"com.example.any"_s, u"com.example.parent"_s, u"com.example.nobody"_s, u"folder"_s, u"terminal"_s};
+        QList<QImage> before;
+        for (const QString &n : names)
+            before << Icons::render(n, 64);
+        const QImage pdf = Icons::renderDoc(Icons::docKey(u"a.pdf"_s, {}, false), 64);
+        QSignalSpy changed(IconWatcher::instance(), &IconWatcher::changed);
+        choose("iconSet=Reds\n");
+        QTRY_VERIFY_WITH_TIMEOUT(!changed.isEmpty(), 2000);
+        const auto middle = [](const QString &n) { return Icons::render(n, 64).pixelColor(32, 32); };
+        QCOMPARE(middle(u"finder"_s), QColor(Qt::red));                  // by the name other themes give it
+        QCOMPARE(middle(u"com.example.any"_s), QColor(Qt::red));
+        QCOMPARE(middle(u"com.example.parent"_s), QColor(Qt::blue));     // from the theme it builds on
+        QCOMPARE(middle(u"folder"_s), QColor(Qt::red));
+        QCOMPARE(middle(u"folder-downloads"_s), QColor(Qt::red));
+        QCOMPARE(Icons::render(u"finder"_s, 64).pixelColor(0, 0).alpha(), 0);
+        QCOMPARE(Icons::look(u"finder"_s).source, Icons::Source::Set);
+        QCOMPARE(Icons::render(names.at(3), 64), before.at(3));          // what it lacks is Shelf's
+        QCOMPARE(Icons::render(names.at(5), 64), before.at(5));
+        QCOMPARE(Icons::renderDoc(Icons::docKey(u"a.pdf"_s, {}, false), 64).pixelColor(32, 32), QColor(Qt::red));
+        // a picture of the user's own wins over the set
+        QVERIFY(Icons::setOwn(u"finder"_s, save(u"g.png"_s, plain(Qt::green)), false));
+        QTRY_COMPARE_WITH_TIMEOUT(middle(u"finder"_s), QColor(Qt::green), 2000);
+        Icons::forgetOwn(u"finder"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(middle(u"finder"_s), QColor(Qt::red), 2000);
+        for (const char *odd : {"iconSet=Gone\n", "iconSet=../../etc\n", "iconSet=.\n", ""}) {
+            choose(odd);
+            QTRY_COMPARE_WITH_TIMEOUT(Icons::render(names.at(0), 64), before.at(0), 2000);
+        }
+        for (int i = 0; i < names.size(); ++i)
+            QCOMPARE(Icons::render(names.at(i), 64), before.at(i));
+        QCOMPARE(Icons::renderDoc(Icons::docKey(u"a.pdf"_s, {}, false), 64), pdf);
+    }
+
+    void clearAndTinted()
+    {
+        QImage art = plain(QColor(20, 120, 240), 256);                   // white bar on blue
+        QPainter(&art).fillRect(60, 100, 136, 56, Qt::white);
+        const QString app = u"com.example.styled"_s;
+        QVERIFY(Icons::setOwn(app, save(u"styled.png"_s, art), false));
+        QTRY_COMPARE_WITH_TIMEOUT(Icons::own(app), Icons::Own::Fitted, 2000);
+        const QImage before = Icons::render(app, 256), folder = Icons::render(u"folder"_s, 64);
+        const auto at = [&](Icons::Style s, bool dark, bool glass, int y) { return Icons::render(app, 256, dark, false, s, glass).pixelColor(128, y); };
+        constexpr int Tile = 70, Ink = 128;
+        for (const bool glass : {false, true}) {
+            const QColor tile = at(Icons::Style::Clear, false, glass, Tile), ink = at(Icons::Style::Clear, false, glass, Ink);
+            QVERIFY(std::abs(tile.red() - tile.blue()) < 4 && std::abs(ink.red() - ink.blue()) < 4);   // no colour left
+            QVERIFY(ink.red() > 225 && ink.alpha() > 240);
+            QVERIFY(glass ? tile.alpha() < 120 : tile.alpha() == 255 && tile.red() < 150);
+            QVERIFY(at(Icons::Style::Clear, true, glass, Tile).red() < 60);
+            QVERIFY(at(Icons::Style::Clear, true, glass, Ink).red() > 200);
+        }
+        choose("iconStyle=tinted-auto\nfolderColor=red\n");
+        QTRY_COMPARE_WITH_TIMEOUT(Icons::style(), Icons::Style::Tinted, 2000);
+        const QColor tile = Icons::render(app, 256).pixelColor(128, Tile), ink = Icons::render(app, 256).pixelColor(128, Ink);
+        QVERIFY(tile.red() > tile.blue() + 80 && ink.lightness() > tile.lightness() + 40);
+        QVERIFY(Icons::render(app, 256, true).pixelColor(128, Tile).lightness() < 70);
+        choose("iconStyle=clear-light\n");
+        QTRY_COMPARE_WITH_TIMEOUT(Icons::style(), Icons::Style::Clear, 2000);
+        QCOMPARE(Icons::render(u"folder"_s, 64), folder);                // places keep theirs
+        Icons::setAsIs(app, true);
+        QTRY_COMPARE_WITH_TIMEOUT(Icons::own(app), Icons::Own::AsIs, 2000);
+        QCOMPARE(Icons::render(app, 256).pixelColor(128, Tile), QColor(20, 120, 240));   // finished art stays
+        Icons::setAsIs(app, false);
+        choose("");
+        QTRY_COMPARE_WITH_TIMEOUT(Icons::style(), Icons::Style::Default, 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(Icons::own(app), Icons::Own::Fitted, 2000);
+        QCOMPARE(Icons::render(app, 256), before);
+        Icons::forgetOwn(app);
     }
 
     void shelfArtWinsOverAForeignIcon()   // found by desktop id, icon name and window class

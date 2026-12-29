@@ -19,6 +19,7 @@
 #include <QPainterPath>
 #include <QRegion>
 
+#include "iconchooser.h"
 #include "providers.h"
 #include "windowshadow.h"
 
@@ -101,6 +102,8 @@ void countWarnings(QtMsgType type, const QMessageLogContext &ctx, const QString 
 
 int main(int argc, char *argv[])
 {
+    if (argc > 1 && qstrcmp(argv[1], "--read-picture") == 0)
+        return IconChooser::readPicture(argc, argv);
     QApplication app(argc, argv);   // KDE's platform theme hands only these the portal's file panel (choosing a picture, importing a VPN)
     QGuiApplication::setApplicationName(u"shelf-settings"_s);
     QGuiApplication::setApplicationDisplayName(u"System Settings"_s);

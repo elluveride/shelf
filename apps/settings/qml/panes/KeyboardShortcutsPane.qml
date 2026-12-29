@@ -50,7 +50,7 @@ Column {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: shortcutRow.modelData.shortcut
-                            font: Tokens.bodyFont; color: Tokens.labelSecondary
+                            font: Tokens.symbolFont; color: Tokens.labelSecondary
                         }
                     }
                 }

@@ -289,16 +289,32 @@ void ShellSettings::setScrollClick(const QString &what)
     put(QStringLiteral("Scroll/click"), what == u"spot" ? what : QStringLiteral("page"));
 }
 
+static const QStringList &iconStyles()
+{
+    static const QStringList names{QStringLiteral("dark-auto"), QStringLiteral("dark-always"), QStringLiteral("clear-light"), QStringLiteral("clear-dark"),
+                                   QStringLiteral("clear-auto"), QStringLiteral("tinted-light"), QStringLiteral("tinted-dark"), QStringLiteral("tinted-auto")};
+    return names;
+}
+
 QString ShellSettings::iconStyle() const
 {
     const QString s = m_s.value(QStringLiteral("Appearance/iconStyle"), QStringLiteral("default")).toString();
-    return s == u"dark-auto" || s == u"dark-always" ? s : QStringLiteral("default");
+    return iconStyles().contains(s) ? s : QStringLiteral("default");
 }
+
+QString ShellSettings::iconMode() const
+{
+    const QString mode = iconStyle().section(u'-', 1);
+    return mode == u"always" ? QStringLiteral("dark") : mode.isEmpty() ? QStringLiteral("light") : mode;
+}
+
+QString ShellSettings::iconSet() const { return m_s.value(QStringLiteral("Appearance/iconSet")).toString(); }
+void ShellSettings::setIconSet(const QString &theme) { put(QStringLiteral("Appearance/iconSet"), theme.contains(u'/') || theme.startsWith(u'.') ? QString() : theme); }
 
 void ShellSettings::setIconStyle(const QString &style)
 {
     put(QStringLiteral("Appearance/iconStyle"),
-        style == u"dark-auto" || style == u"dark-always" ? style : QStringLiteral("default"));
+        iconStyles().contains(style) ? style : QStringLiteral("default"));
 }
 
 static const QStringList &accentNames()
@@ -331,6 +347,12 @@ QString ShellSettings::highlightColor() const { return presetOrNone(m_s.value(QS
 void ShellSettings::setHighlightColor(const QString &name) { put(QStringLiteral("Appearance/highlight"), presetOrNone(name)); }
 QString ShellSettings::folderColor() const { return presetOrNone(m_s.value(QStringLiteral("Appearance/folderColor")).toString()); }
 void ShellSettings::setFolderColor(const QString &name) { put(QStringLiteral("Appearance/folderColor"), presetOrNone(name)); }
+
+// the default is no key at all: a file from before is the same file again
+QString ShellSettings::font() const { return m_s.value(QStringLiteral("Appearance/font")).toString(); }
+void ShellSettings::setFont(const QString &family) { put(QStringLiteral("Appearance/font"), family.isEmpty() ? QVariant() : family); }
+QString ShellSettings::fontFixed() const { return m_s.value(QStringLiteral("Appearance/fontFixed")).toString(); }
+void ShellSettings::setFontFixed(const QString &family) { put(QStringLiteral("Appearance/fontFixed"), family.isEmpty() ? QVariant() : family); }
 
 qreal ShellSettings::glassOpacity() const
 {

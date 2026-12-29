@@ -17,7 +17,7 @@ Item {
             height: width
             anchors.verticalCenter: parent.verticalCenter
             // the same icons as Finder: the folder, or a sheet with the file's type
-            source: quickLook.kind === "folder" ? AssetPaths.icon(AssetPaths.folderIcon(quickLook.filePath, quickLook.iconName), Tokens.darkIcons, true)
+            source: AssetPaths.iconRevision < 0 ? "" : quickLook.kind === "folder" ? AssetPaths.icon(AssetPaths.folderIcon(quickLook.filePath, quickLook.iconName), Tokens.darkIcons, true)
                     : AssetPaths.docIcon(quickLook.fileName, quickLook.mimeType)
             sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
             smooth: true

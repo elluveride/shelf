@@ -691,6 +691,7 @@ Window {
     // drag ghost under the pointer, "Remove" once armed
     AppIcon {
         id: ghost
+        glass: true
         visible: dock.dragId !== ""
         name: { const a = dock.items.find((x) => x.appId === dock.dragId); return a ? a.icon : "" }
         size: dock.iconSize

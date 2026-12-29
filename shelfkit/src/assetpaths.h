@@ -39,7 +39,7 @@ public:
     Q_INVOKABLE QVariantList wallpapers() const;
     // Icons (icons.h). `icon`: an app, folder or place by icon name; the URL changes when icons arrive or change on
     // disk, so what is on screen reloads. `docIcon`: the document icon of a file; files that look alike share one URL.
-    Q_INVOKABLE QUrl icon(const QString &name, bool dark = false, bool fullCell = false) const;
+    Q_INVOKABLE QUrl icon(const QString &name, bool dark = false, bool fullCell = false, bool glass = false) const;
     Q_INVOKABLE QUrl docIcon(const QString &fileName, const QString &mime = {}, bool label = true) const;
     // the same document icon as a name for AppIcon (menus, lists that mix apps and files)
     Q_INVOKABLE QString docIconName(const QString &fileName, const QString &mime = {}) const;

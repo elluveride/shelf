@@ -11,7 +11,7 @@ QtObject {
     property Binding darkBinding: Binding { target: Tokens; property: "dark"; value: ShellState.dark }
     property Binding darkIconsBinding: Binding {
         target: Tokens; property: "darkIcons"
-        value: ShellSettings.iconStyle === "dark-always" || (ShellSettings.iconStyle === "dark-auto" && ShellState.dark)
+        value: ShellSettings.iconMode === "dark" || (ShellSettings.iconMode === "auto" && ShellState.dark)
     }
     // System Settings > Appearance: theme colour (Multicolor = apps choose; Shelf's own surfaces use blue) and the
     // Liquid Glass slider (unset = the token default)

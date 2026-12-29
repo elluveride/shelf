@@ -1,6 +1,7 @@
 // Test-only Qt plugin (never packaged): lists what can be clicked in any Qt Quick app, so a script can click every control
 // with the real pointer and see what it did. Loaded with QT_QPA_GENERIC_PLUGINS=uitree; answers on the session bus as
 // org.shelf.UiTree.<binary>, /UiTree: Shortcuts() -> JSON of every action and shortcut with its keys; Dump() -> JSON of the windows, their controls and texts; Reveal(id) scrolls to a control;
+// Fonts() -> JSON of the font families on screen;
 // TextTrouble() -> JSON of texts that are cut off without an ellipsis or lie over each other, in widgets too.
 #include <QAbstractButton>
 #include <QAction>
@@ -108,6 +109,25 @@ public Q_SLOTS:
         return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
     }
 
+    // {family: how many texts on screen ask for it} and "app": the program's own font, for a change of Settings > Appearance > Font
+    Q_SCRIPTABLE QString Fonts()
+    {
+        QMap<QString, int> n;
+        for (QWindow *w : QGuiApplication::topLevelWindows())
+            if (auto *q = qobject_cast<QQuickWindow *>(w); q && q->isVisible())
+                countFonts(q->contentItem(), n);
+        if (qobject_cast<QApplication *>(qApp))
+            for (QWidget *w : QApplication::allWidgets())
+                if (w->isVisible() && w->testAttribute(Qt::WA_SetFont))
+                    ++n[w->font().families().value(0)];
+        QJsonObject out{{u"app"_s, QGuiApplication::font().families().value(0)}};
+        QJsonObject texts;
+        for (auto it = n.cbegin(); it != n.cend(); ++it)
+            texts.insert(it.key(), *it);
+        out.insert(u"texts"_s, texts);
+        return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
+    }
+
     // [{name, keys: ["Meta+C", ...], enabled}] of the active window (Quick's Shortcut has no name: its place in the file is unknown)
     Q_SCRIPTABLE QString Shortcuts()
     {
@@ -152,6 +172,16 @@ public Q_SLOTS:
     }
 
 private:
+    static void countFonts(QQuickItem *it, QMap<QString, int> &n)
+    {
+        if (!it->isVisible() || it->opacity() < 0.02)
+            return;
+        if (it->inherits("QQuickText") && !it->property("text").toString().isEmpty())
+            ++n[it->property("font").value<QFont>().family()];
+        for (QQuickItem *c : it->childItems())
+            countFonts(c, n);
+    }
+
     // Labels, buttons, tabs, table headers. What a widget paints itself (a document's title, tiles) is for the eye
     static void widgetTrouble(QWidget *top, QJsonArray &out)
     {

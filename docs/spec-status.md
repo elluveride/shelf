@@ -11,7 +11,7 @@ Audit of every testable requirement in [IDEA2.0.md](IDEA2.0.md), in its order, o
 | **owner** | needs his hardware, account, decision or sudo |
 | **dropped** | given up by the spec itself, or put off by it until after 1.0 |
 
-170 rows done, 38 partial, 13 missing, 0 in progress, 24 owner, 6 dropped.
+175 rows done, 38 partial, 11 missing, 0 in progress, 24 owner, 6 dropped.
 
 † = run for this audit on 3ec5fcc: CTest (117 in the sandbox and finder-core), the tools tests (248), the token check, and the nested drivers so marked. Everything
 else in the evidence column was read (code, test, capture or older log), not run again. Numbers in brackets like [K3] point to "Contradictions".
@@ -335,8 +335,8 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | - NVIDIA's own driver, AMD, Intel, two cards, none | built | test_session_defaults.py `kwin_starts_before_plasma` ‡ for the choices; facts from KWin's and NVIDIA's sources in [hardware.md](hardware.md) | untested on any such card |
 | - only the hardware that is there; GPU memory and load for amdgpu, i915, xe and NVIDIA's driver | done (stand-ins) | tst_hardware.cpp ‡, tst_cclayout.cpp ‡, tst_activitymonitor.cpp `gpuDrivers` ‡, spotlight-actions.test.mjs ‡; nested with a made-up /sys | no laptop and none of those cards tried; accounts from before keep "Not Available" |
 | - the installer keeps the driver, desktops, login screen and boot setup it finds | done (fakes) | test_install.py ‡ | the tester's PC |
-| Font of the owner's choice, in Appearance | missing | | families are fixed at build time (tools/gen-tokens.py) |
-| Icons of the owner's choice, per app and as a set, in Appearance | missing | | new first step in shelfkit/src/icons.h; Clear and Tinted styles with it |
+| Font of the owner's choice, in Appearance | done | shelfkit/src/uifont.h, docs/fonts.md; CTest shelfkit-uifont, test_app_theme.py, tools/dev/fonts-e2e.py (light and dark: shell, titles, apps, lock screen, other apps, and back), long-names.py with a wide, a narrow, a Hebrew and an Arabic font | the login screen can't follow by itself: another user, root's settings (docs/fonts.md). Apps that ask fontconfig only once show it when opened again |
+| Icons of the owner's choice, per app and as a set, in Appearance; Clear and Tinted styles | done | shelfkit/src/icons.h, docs/icons.md; CTest shelfkit-icons, settings-iconchooser, tools/dev/icons-e2e.py (light and dark: drop, file panel, set, styles, damaged and hostile files, and back) | a choice belongs to the icon, so two apps with one icon change together; widgets don't follow Clear and Tinted; made from flat pictures, not Apple's layers |
 | Music service chosen in the Setup Assistant: YouTube Music, Spotify, Apple Music | missing | | YouTube Music exists (6.8); Widevine for Apple Music; how far Spotify can be restyled |
 | Jarvis on a local model through Ollama | missing | | speed and stability of Vulkan on NVK not known |
 | Ready to be free software | missing | | Apple's files tracked and in history; own fonts, icons, symbols, sounds, names; licence |

@@ -30,6 +30,7 @@ Item {
 
     Settings { id: preferences; category: "ScreenSaver"; location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation) + "/shelf/shell.conf" }
     Settings { id: lockPreferences; category: "LockScreen"; location: preferences.location }
+    Settings { id: appearance; category: "Appearance"; location: preferences.location }
     Settings { id: accessibility; category: "Accessibility"; location: preferences.location }
     // which pictures and which display is the main one: shelf-shell writes it (ShellState.publishSaver)
     Settings { id: published; category: "Saver"; location: StandardPaths.writableLocation(StandardPaths.GenericCacheLocation) + "/shelf/saver.ini" }
@@ -102,6 +103,7 @@ Item {
 
     Component.onCompleted: {
         picture.clockVisible = flag(preferences, "clock", true)
+        picture.chosenFont = String(appearance.value("font", "") || "")
         picture.clockWeight = lockPreferences.value("clockWeight", "light")
         picture.still = flag(accessibility, "reduceMotion", false)
         picture.light = file("light")

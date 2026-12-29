@@ -31,6 +31,9 @@ Item {
         location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation) + "/shelf/shell.conf"
     }
 
+    Settings { id: appearance; category: "Appearance"; location: lockPreferences.location }
+    property string chosenFont: ""   // read with the rest below: a binding can come before `location`
+
     function booleanPreference(key, fallback) {
         const value = lockPreferences.value(key, fallback)
         if (typeof value === "string")
@@ -40,6 +43,7 @@ Item {
 
     Component.onCompleted: {
         ui.largeClockVisible = booleanPreference("clockVisible", true)
+        chosenFont = String(appearance.value("font", "") || "")
         ui.clockWeight = lockPreferences.value("clockWeight", "light")
         ui.showLockScreenMessage = booleanPreference("messageEnabled", false)
         ui.lockScreenMessage = lockPreferences.value("message", "")
@@ -70,6 +74,7 @@ Item {
         wallpaper: StandardPaths.writableLocation(StandardPaths.GenericCacheLocation) + "/shelf/lock-wallpaper"
         users: [{ name: root.userName, realName: root.userName, icon: root.userImage }]
         revealed: true
+        chosenFont: root.chosenFont
         queueTries: true
         onActivity: root.startAuthentication()
         onSubmitted: (pw) => unlock.submit(pw)
@@ -158,7 +163,7 @@ Item {
     }
     Timer { interval: 0; running: root.viewVisible; onTriggered: root.startSaver() }
 
-    Timer { interval: 0; running: root.viewVisible; onTriggered: if (root.feedAllowed()) feedLoader.setSource(root.feedSource, { directory: root.feedDirectory }) }
+    Timer { interval: 0; running: root.viewVisible; onTriggered: if (root.feedAllowed()) feedLoader.setSource(root.feedSource, { directory: root.feedDirectory, chosenFont: root.chosenFont }) }
 
     // The password field has the keyboard from the start (LoginScreen.qml), so the first key is the first character. Other
     // keys and clicks elsewhere bring it back there.

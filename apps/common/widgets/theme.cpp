@@ -1,9 +1,11 @@
 #include "theme.h"
+#include "uifont.h"
 
 #include <QApplication>
 #include <QEvent>
 #include <QWidget>
 #include <QMenu>
+#include <QResizeEvent>
 #include <QPalette>
 #include <QSettings>
 #include <QStandardPaths>
@@ -91,10 +93,42 @@ static Theme &current()
 const Theme &theme() { return current(); }
 void setDarkTheme(bool dark) { current() = makeTheme(dark); }
 
+static QStringList uiFamilies() { return ShelfKit::UiFont::text(QString::fromLatin1(t::fontFamilyText), QFont().defaultFamily()); }
+
+// Settings > Appearance > Font while the app runs: every widget that was given the old font gets the new one, and each window lays
+// itself out again. What is painted with uiFont() takes it with the repaint.
+void followFont()
+{
+    static bool following = false;
+    if (std::exchange(following, true))
+        return;
+    QObject::connect(ShelfKit::UiFont::instance(), &ShelfKit::UiFont::changed, qApp, [was = uiFamilies()]() mutable {
+        const QString old = std::exchange(was, uiFamilies()).constFirst();
+        const auto renew = [&](QFont f, auto set) {
+            if (f.families().value(0) != old || old == was.constFirst())
+                return;
+            f.setFamilies(was);
+            set(f);
+        };
+        renew(QApplication::font(), [](const QFont &f) { QApplication::setFont(f); });
+        const QWidgetList all = QApplication::allWidgets();
+        for (QWidget *w : all)
+            if (w->testAttribute(Qt::WA_SetFont))
+                renew(w->font(), [w](const QFont &f) { w->setFont(f); });
+        for (QWidget *w : all) {
+            w->updateGeometry();
+            QResizeEvent same(w->size(), w->size());
+            QCoreApplication::sendEvent(w, &same);
+            w->update();
+        }
+    });
+}
+
 QFont uiFont(qreal pointSize, int weight)
 {
+    followFont();
     QFont f;
-    f.setFamilies({QString::fromLatin1(t::fontFamilyText), f.defaultFamily()});
+    f.setFamilies(uiFamilies());
     f.setPixelSize(qRound(pointSize));
     f.setWeight(QFont::Weight(weight));
     return f;

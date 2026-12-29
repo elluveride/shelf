@@ -150,7 +150,7 @@ if git -C "$DEST" rev-parse --git-dir >/dev/null 2>&1; then
     [ "${entry%% *}" = 100755 ] && chmod +x "$DEST/${entry#*$'\t'}" || true
   done
 else
-  find "$DEST" -path "$DEST/build" -prune -o -type f \( -name '*.sh' -o -name '*.py' \) -exec chmod +x {} +
+  find "$DEST" \( -path "$DEST/build" -o -path "$DEST/packaging/arch/*/src" -o -path "$DEST/packaging/arch/*/pkg" \) -prune -o -type f \( -name '*.sh' -o -name '*.py' \) -exec chmod +x {} +
   chmod +x "$DEST"/session/startshelf "$DEST"/session/shelf-firstrun "$DEST"/tools/shelf-* "$DEST"/tools/gpu/* 2>/dev/null || true
 fi
 

@@ -41,7 +41,7 @@ Window {
     Binding { target: Tokens; property: "reduceMotion"; value: ShellSettings.reduceMotion }
     Binding {
         target: Tokens; property: "darkIcons"
-        value: ShellSettings.iconStyle === "dark-always" || (ShellSettings.iconStyle === "dark-auto" && ShellSettings.darkNow)
+        value: ShellSettings.iconMode === "dark" || (ShellSettings.iconMode === "auto" && Tokens.dark)
     }
     Binding {
         target: Tokens; property: "accentName"

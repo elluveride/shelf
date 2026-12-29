@@ -117,7 +117,7 @@ QVariantList AssetPaths::wallpapers() const
     return out;
 }
 
-QUrl AssetPaths::icon(const QString &name, bool dark, bool fullCell) const
+QUrl AssetPaths::icon(const QString &name, bool dark, bool fullCell, bool glass) const
 {
     if (name.isEmpty())
         return {};
@@ -127,6 +127,8 @@ QUrl AssetPaths::icon(const QString &name, bool dark, bool fullCell) const
         q << QStringLiteral("dark=1");
     if (fullCell)
         q << QStringLiteral("full=1");
+    if (glass)
+        q << QStringLiteral("glass=1");
     if (const int r = iconRevision(); r > 0)
         q << QStringLiteral("r=%1").arg(r);
     return QUrl(q.isEmpty() ? url : url + u'?' + q.join(u'&'));
@@ -134,7 +136,8 @@ QUrl AssetPaths::icon(const QString &name, bool dark, bool fullCell) const
 
 QUrl AssetPaths::docIcon(const QString &fileName, const QString &mime, bool label) const
 {
-    return QUrl(QStringLiteral("image://docicon/") + ShelfKit::Icons::docKey(fileName, mime, label));
+    const int r = iconRevision();
+    return QUrl(QStringLiteral("image://docicon/") + ShelfKit::Icons::docKey(fileName, mime, label) + (r > 0 ? QStringLiteral("?r=%1").arg(r) : QString()));
 }
 
 QString AssetPaths::docIconName(const QString &fileName, const QString &mime) const

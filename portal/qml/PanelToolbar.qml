@@ -76,7 +76,7 @@ Rectangle {
         anchors.centerIn: parent
         anchors.horizontalCenterOffset: (Tokens.filePanelViewPopupWidth - Tokens.filePanelSearchWidth) / 4
         width: Math.min(Tokens.filePanelPathPopupWidth, search.x - (viewButton.x + viewButton.width) - 2 * Tokens.filePanelGap)
-        iconSource: AssetPaths.icon(AssetPaths.folderIcon(bar.browser ? decodeURIComponent(bar.browser.location.replace(/^file:\/\//, "")) : ""), Tokens.darkIcons, true)
+        iconSource: AssetPaths.iconRevision < 0 ? "" : AssetPaths.icon(AssetPaths.folderIcon(bar.browser ? decodeURIComponent(bar.browser.location.replace(/^file:\/\//, "")) : ""), Tokens.darkIcons, true)
         value: bar.browser ? bar.browser.location : ""
         options: {
             if (!bar.browser) return []

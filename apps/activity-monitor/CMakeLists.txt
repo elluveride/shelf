@@ -3,6 +3,7 @@
 # sampler (all /proc reads), processmodel (table models), processcontrol (signals), theme + chrome + summarypanel
 # (drawing), dialogs (quit alert, inspector, GPU history), mainwindow.
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
+find_package(Fontconfig REQUIRED)
 find_package(KF6WindowSystem 6.0 QUIET)   # window shadow for the frameless window (optional)
 
 # metrics.activityMonitor in design/tokens.json -> am_metrics.h (colours come from shelf_tokens.h, color.activityMonitor)
@@ -49,10 +50,11 @@ add_library(activity-monitor-core STATIC
     ../common/widgets/widgetaccess.h ../common/widgets/widgetaccess.cpp ../common/widgets/widgettyping.h ../common/widgets/widgettyping.cpp
     ../common/widgets/theme.h ../common/widgets/theme.cpp ../common/widgets/overlayscroll.h ../common/widgets/overlayscroll.cpp
     ${CMAKE_SOURCE_DIR}/shelfkit/src/scrollcore.h ${CMAKE_SOURCE_DIR}/shelfkit/src/scrollcore.cpp
+    ${CMAKE_SOURCE_DIR}/shelfkit/src/uifont.h ${CMAKE_SOURCE_DIR}/shelfkit/src/uifont.cpp
 )
 add_dependencies(activity-monitor-core shelf_tokens)
 target_include_directories(activity-monitor-core PUBLIC src ${CMAKE_SOURCE_DIR}/apps/common/widgets ${SHELF_GEN_DIR}/cpp ${CMAKE_CURRENT_BINARY_DIR}/generated)
-target_link_libraries(activity-monitor-core PUBLIC Qt6::Widgets Qt6::DBus shelftyping ${CMAKE_DL_LIBS})
+target_link_libraries(activity-monitor-core PUBLIC Qt6::Widgets Qt6::DBus shelftyping ${CMAKE_DL_LIBS} PRIVATE Fontconfig::Fontconfig)
 target_include_directories(activity-monitor-core PUBLIC ${CMAKE_SOURCE_DIR}/shelfkit/src)
 if(KF6WindowSystem_FOUND)
     target_link_libraries(activity-monitor-core PRIVATE KF6::WindowSystem)

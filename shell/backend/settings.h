@@ -44,12 +44,17 @@ class ShellSettings : public QObject
     Q_PROPERTY(bool darkNow READ darkNow NOTIFY changed)
     // System Settings > Appearance > Icon & widget style, as on macOS 26+: "default" (Apple's default: normal
     // icons in both appearances), "dark-auto" (dark icons when the appearance is Dark), "dark-always"
-    Q_PROPERTY(QString iconStyle READ iconStyle WRITE setIconStyle NOTIFY changed)
+    Q_PROPERTY(QString iconStyle READ iconStyle WRITE setIconStyle NOTIFY changed)   // default, or dark-, clear- or tinted- and a mode
+    Q_PROPERTY(QString iconMode READ iconMode NOTIFY changed)                        // light, dark, auto (with the appearance)
+    Q_PROPERTY(QString iconSet READ iconSet WRITE setIconSet NOTIFY changed)         // an installed icon theme ("" = Shelf's own)
     // Theme colour: "multicolor" (macOS default: apps choose; Shelf surfaces use blue) or a Tokens.accentPresets key
     Q_PROPERTY(QString accentColor READ accentColor WRITE setAccentColor NOTIFY changed)
     // Text highlight and folder color: an accent's name, "" = Automatic. Folders are drawn by ShelfKit's icons.cpp, which reads the key itself
     Q_PROPERTY(QString highlightColor READ highlightColor WRITE setHighlightColor NOTIFY changed)
     Q_PROPERTY(QString folderColor READ folderColor WRITE setFolderColor NOTIFY changed)
+    // Font and Fixed-width font: a family's name, "" = SF Pro and SF Mono. Everybody reads the keys through shelfkit/src/uifont.h
+    Q_PROPERTY(QString font READ font WRITE setFont NOTIFY changed)
+    Q_PROPERTY(QString fontFixed READ fontFixed WRITE setFontFixed NOTIFY changed)
     // Show scroll bars: "auto" (always there with a mouse, while scrolling with only a touchpad) | "scrolling" | "always";
     // Click in the scroll bar to: "page" | "spot". Every app follows the file itself (shelfkit/src/scrollcore.h)
     Q_PROPERTY(QString scrollBars READ scrollBars WRITE setScrollBars NOTIFY changed)
@@ -199,11 +204,18 @@ public:
     void setAppearance(const QString &mode);
     bool darkNow() const { return darkAt(appearance(), QTime::currentTime()); }
     QString iconStyle() const;
+    QString iconMode() const;
+    QString iconSet() const;
+    void setIconSet(const QString &theme);
     void setIconStyle(const QString &style);
     QString accentColor() const;
     QString highlightColor() const;
     void setHighlightColor(const QString &name);
     QString folderColor() const;
+    QString font() const;
+    void setFont(const QString &family);
+    QString fontFixed() const;
+    void setFontFixed(const QString &family);
     void setFolderColor(const QString &name);
     void setAccentColor(const QString &name);
     QString scrollBars() const;

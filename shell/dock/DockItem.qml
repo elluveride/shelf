@@ -168,6 +168,7 @@ Item {
         id: icon
         visible: !it.showPile && !it.stackOpen && it.window === null
         name: it.app.icon
+        glass: true
         size: it.size
         maxSize: it.maxSize
         opacity: it.dragging ? 0 : 1   // the Dock draws a ghost while dragging

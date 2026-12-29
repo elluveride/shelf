@@ -30,8 +30,10 @@ Theme makeTheme(bool dark);
 bool systemPrefersDark();
 const Theme &theme();
 void setDarkTheme(bool dark);
-// SF Pro Text (tokens fontFamilyText) at a point size; 1 pt = 1 logical px like the rest of Shelf.
+// The font of Settings > Appearance (SF Pro Text unless chosen otherwise) at a point size; 1 pt = 1 logical px like the rest of
+// Shelf. Widgets follow a new choice by themselves; a size worked out from it needs ShelfKit::UiFont::changed.
 QFont uiFont(qreal pointSize, int weight);
+void followFont();
 // The accent of a control in this widget's window: grey while another window is in front. Repaints the widget when that changes.
 QColor accentIn(QWidget *w);
 bool inFront(QWidget *w);

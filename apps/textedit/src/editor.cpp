@@ -4,6 +4,7 @@
 #include "rtf.h"
 #include "overlayscroll.h"
 #include "theme.h"
+#include "uifont.h"
 #include "typing.h"
 #include "widgettyping.h"
 
@@ -158,6 +159,7 @@ Editor::Editor(QWidget *parent)
         });
         connect(a->verticalScrollBar(), &QScrollBar::valueChanged, this, &Editor::markMatches);
     }
+    connect(ShelfKit::UiFont::instance(), &ShelfKit::UiFont::changed, this, [this] { setPlainSize(m_size); });
     connect(m_plain, &QPlainTextEdit::cursorPositionChanged, this, &Editor::cursorMoved);
     connect(m_rich, &QTextEdit::cursorPositionChanged, this, &Editor::cursorMoved);
     connect(m_plain, &QPlainTextEdit::textChanged, this, &Editor::markMatches);
@@ -249,7 +251,7 @@ void Editor::setPlainSize(qreal px)
     m_size = std::clamp(px, 6.0, 96.0);
     if (m_isRich) return;
     QFont f;
-    f.setFamilies({QString::fromLatin1(t::fontFamilyMono), QFontDatabase::systemFont(QFontDatabase::FixedFont).family()});
+    f.setFamilies(ShelfKit::UiFont::code(QString::fromLatin1(t::fontFamilyMono), QFontDatabase::systemFont(QFontDatabase::FixedFont).family()));
     f.setPixelSize(qRound(m_size));
     f.setStyleHint(QFont::Monospace);
     m_plain->setFont(f);

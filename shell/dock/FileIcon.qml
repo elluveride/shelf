@@ -90,7 +90,7 @@ Item {
         anchors.centerIn: parent
         width: fi.size; height: fi.size
         // the stack's MIME icon name ("text-x-makefile") stands in for the type of a file without an extension
-        source: visible && fi.fileName !== "" ? AssetPaths.docIcon(fi.fileName, fi.iconName.replace("-", "/"), fi.size >= 24) : ""
+        source: AssetPaths.iconRevision >= 0 && visible && fi.fileName !== "" ? AssetPaths.docIcon(fi.fileName, fi.iconName.replace("-", "/"), fi.size >= 24) : ""
         readonly property int decode: { let b = 32; while (b < Math.max(fi.size, fi.maxSize) * Screen.devicePixelRatio * 2 && b < 1024) b *= 2; return b }
         sourceSize: Qt.size(decode, decode)
         fillMode: Image.PreserveAspectFit

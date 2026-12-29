@@ -82,7 +82,9 @@ Item {
     }
 
     // the lock screen's clock (LoginScreen.qml), so it stays where it is when the saver ends
-    readonly property string family: Qt.fontFamilies().indexOf("SF Pro Display") >= 0 ? "SF Pro Display" : "sans-serif"
+    property string chosenFont: ""
+    readonly property bool ownFont: chosenFont !== "" && Qt.fontFamilies().indexOf(chosenFont) >= 0
+    readonly property string family: ownFont ? chosenFont : Qt.fontFamilies().indexOf("SF Pro Display") >= 0 ? "SF Pro Display" : "sans-serif"
     readonly property int clockFontWeight: clockWeight === "regular" ? Font.Normal
         : clockWeight === "medium" ? Font.Medium
         : clockWeight === "semibold" ? Font.DemiBold
@@ -110,7 +112,7 @@ Item {
         }
         component GlassText: Text {
             text: { const h = root.now.getHours() % 12 || 12; return h + ":" + ("0" + root.now.getMinutes()).slice(-2) }
-            font { family: root.family; pixelSize: digits.px; weight: root.clockFontWeight; letterSpacing: -1 }
+            font { family: root.family; pixelSize: digits.px; weight: root.clockFontWeight; letterSpacing: root.ownFont ? 0 : -1 }
         }
     }
 }

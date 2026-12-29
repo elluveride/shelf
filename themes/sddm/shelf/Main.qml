@@ -81,6 +81,7 @@ Item {
         id: ui
         anchors.fill: parent
         wallpaper: config.background ? Qt.resolvedUrl(config.background) : ""
+        chosenFont: config.font || ""
         users: main.primary ? main.users : []
         currentUser: main.current
         capsLock: typeof keyboard !== "undefined" && keyboard.capsLock ? keyboard.capsLock.enabled : false

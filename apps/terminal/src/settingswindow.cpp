@@ -2,6 +2,7 @@
 
 #include "overlayscroll.h"
 #include "theme.h"
+#include "uifont.h"
 
 #include <QCheckBox>
 #include <QColorDialog>
@@ -129,7 +130,13 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QDialog(parent)
         return w;
     };
     m_family = new QComboBox;
-    m_family->addItem(QStringLiteral("SF Mono"), QString());
+    m_family->addItem(QString(), QString());   // the one of System Settings, named below
+    const auto nameStandard = [this] {
+        const QString chosen = ShelfKit::UiFont::instance()->fixed();
+        m_family->setItemText(0, chosen.isEmpty() ? QStringLiteral("SF Mono") : tr("Default (%1)").arg(chosen));
+    };
+    nameStandard();
+    connect(ShelfKit::UiFont::instance(), &ShelfKit::UiFont::changed, this, nameStandard);
     for (const QString &f : QFontDatabase::families())
         if (QFontDatabase::isFixedPitch(f) && !QFontDatabase::isPrivateFamily(f) && f != u"SF Mono")
             m_family->addItem(f, f);

@@ -315,17 +315,26 @@ def gen_qml(t: dict, colors: dict) -> str:
           "    }", ""]
     ty = t["typography"]
     fb = ty["fallback"]
+    pick = lambda want, other: f"_pick(\"{want}\", {other})"
     L += ["    // Apple fonts come from the local asset pack; FOSS fallbacks keep the UI sane without it (4.1).",
           "    readonly property var _families: Qt.fontFamilies()",
           "    function _pick(want, fallback) { return _families.indexOf(want) >= 0 ? want : fallback }",
-          f"    readonly property string fontFamily: _pick(\"{ty['family']}\", \"{fb['family']}\")",
-          f"    readonly property string fontFamilyRounded: _pick(\"{ty['familyRounded']}\", fontFamily)",
-          f"    readonly property string fontFamilyMono: _pick(\"{ty['familyMono']}\", \"{fb['familyMono']}\")",
-          f"    readonly property string fontFamilySerif: _pick(\"{ty['familySerif']}\", \"serif\")",
+          "    // Settings > Appearance > Font, live (shelfkit/src/uifont.h, docs/fonts.md). What a font lacks comes from SF Pro.",
+          "    readonly property string chosenFont: UiFont.family",
+          "    function _font(apple) { return chosenFont || apple }",
+          f"    readonly property string fontFamily: _font({pick(ty['family'], json.dumps(fb['family']))})",
+          f"    readonly property string fontFamilyRounded: _font({pick(ty['familyRounded'], 'fontFamily')})",
+          f"    readonly property string fontFamilyMono: UiFont.fixed || {pick(ty['familyMono'], json.dumps(fb['familyMono']))}",
+          f"    readonly property string fontFamilySerif: _font({pick(ty['familySerif'], json.dumps('serif'))})",
           "    // Optical sizes: Qt doesn't drive the variable font's opsz axis, so pick the static cuts like macOS does",
           "    // (Text below opticalSwitch pt, Display at and above). Measured: menu bar widths match only with Text.",
-          f"    readonly property string fontFamilyText: _pick(\"{ty.get('familyText', 'SF Pro Text')}\", fontFamily)",
-          f"    readonly property string fontFamilyDisplay: _pick(\"{ty.get('familyDisplay', 'SF Pro Display')}\", fontFamily)"]
+          f"    readonly property string fontFamilyText: _font({pick(ty.get('familyText', 'SF Pro Text'), 'fontFamily')})",
+          f"    readonly property string fontFamilyDisplay: _font({pick(ty.get('familyDisplay', 'SF Pro Display'), 'fontFamily')})",
+          "    // The logo and the keys in menus (\u2318 \u21e7 \u2325) stay Apple's",
+          f"    readonly property string fontFamilySymbols: {pick(ty.get('familyText', 'SF Pro Text'), 'fontFamily')}",
+          f"    readonly property font symbolFont: Qt.font({{ family: fontFamilySymbols, pixelSize: bodyFont.pixelSize, letterSpacing: {tracking_px(ty, ty['roles']['body']['size']):g} }})",
+          "    // Letter spacing measured for SF Pro; another font keeps its own",
+          "    function tracked(px) { return chosenFont ? 0 : px }"]
     weights = {"light": "Font.Light", "regular": "Font.Normal", "medium": "Font.Medium", "semibold": "Font.DemiBold",
                "bold": "Font.Bold", "heavy": "Font.ExtraBold"}
 
@@ -333,7 +342,7 @@ def gen_qml(t: dict, colors: dict) -> str:
         ls = tracking_px(ty, size) if tracking is None else tracking   # a role's own: measured on a still, pt
         fam = "fontFamilyDisplay" if size >= ty.get("opticalSwitch", 20) else "fontFamilyText"
         return (f"Qt.font({{ family: {fam}, pixelSize: {size}, weight: {weights[weight]}, "
-                f"letterSpacing: {ls:g}, kerning: true }})")
+                f"letterSpacing: {f'tracked({ls:g})' if ls else '0'}, kerning: true }})")
 
     L.append("    // Shell roles (IDEA.md 4.2). letterSpacing = HIG macOS tracking for the size.")
     for role, r in ty["roles"].items():

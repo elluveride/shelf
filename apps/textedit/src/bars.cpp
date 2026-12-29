@@ -2,6 +2,7 @@
 #include "editor.h"
 #include "alert.h"
 #include "theme.h"
+#include "uifont.h"
 #include "symbols.h"
 
 #include <QCheckBox>
@@ -67,7 +68,7 @@ void BarButton::paintEvent(QPaintEvent *)
     };
     switch (m_glyph) {
     case Label:
-        f.setLetterSpacing(QFont::AbsoluteSpacing, -0.07);
+        f.setLetterSpacing(QFont::AbsoluteSpacing, ShelfKit::UiFont::tracking(-0.07));
         p.setFont(f);
         p.drawText(box.adjusted(5.5, 0, -16, 0), Qt::AlignVCenter | Qt::AlignLeft, QFontMetrics(f).elidedText(text(), Qt::ElideRight, width() - 23));
         chevrons(box.right() - 11.5);
@@ -244,7 +245,9 @@ FindBar::FindBar(QWidget *parent) : QWidget(parent)
         auto *b = new CapsuleButton(text, false);
         b->setFont(uiFont(t::textedit_barTextSize, QFont::Medium));
         b->setFixedHeight(int(t::textedit_controlHeight) + 2);
-        b->setFixedWidth(b->fontMetrics().horizontalAdvance(text) + 22);
+        const auto fit = [b] { b->setFixedWidth(QFontMetrics(b->font()).horizontalAdvance(b->text()) + 22); };
+        fit();
+        connect(ShelfKit::UiFont::instance(), &ShelfKit::UiFont::changed, b, fit, Qt::QueuedConnection);
         b->setFocusPolicy(Qt::NoFocus);
         return b;
     };

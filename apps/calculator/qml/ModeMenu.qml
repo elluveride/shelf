@@ -123,7 +123,7 @@ Window {
                     Text {
                         anchors { right: parent.right; rightMargin: Tokens.menuTextLeft; verticalCenter: parent.verticalCenter }
                         text: line.modelData.key || ""
-                        font: Tokens.bodyFont
+                        font: Tokens.symbolFont
                         color: line.lit ? "white" : Tokens.labelSecondary
                     }
                     HoverHandler { onHoveredChanged: if (hovered) menu.row = menu.works(line.index) ? line.index : -1; else if (menu.row === line.index) menu.row = -1 }
