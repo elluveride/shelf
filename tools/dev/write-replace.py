@@ -90,6 +90,9 @@ ui.hold_pointer()
 # ---- TextEdit
 text = home / "Meet.txt"
 text.write_text(BEFORE + "\n")
+# the menu's call goes to the shell, which may still be starting
+subprocess.run(["gdbus", "wait", "--session", "--timeout", "60", "org.shelf.Shell"], check=True)
+time.sleep(2)
 p, g = start(["shelf-textedit", str(text)], "org.shelf.textedit")
 t = document()
 x, y = g[0] + t[4][0] + 60, g[1] + g[3] - t[4][3] + 14      # below its title bar, which KWin draws
