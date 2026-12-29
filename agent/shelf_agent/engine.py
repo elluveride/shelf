@@ -36,6 +36,7 @@ from .keyring import NO_KEY_MESSAGE
 from .ledger import Ledger
 from .mcp import McpManager
 from .memory import MemoryStore
+from .events import EventStore
 from .reminders import Reminders
 from .system import ApprovalGuard, Executor, NotApproved, resolve_app
 
@@ -143,8 +144,9 @@ class Turn:
 
 
 class ToolContext:
-    def __init__(self, executor, timers, memory=None, mcp=None, conversation="", memory_enabled=True, reminders=None):
+    def __init__(self, executor, timers, memory=None, mcp=None, conversation="", memory_enabled=True, reminders=None, events=None):
         self.reminders = reminders
+        self.events = events
         self.executor = executor
         self.timers = timers
         self.memory = memory
@@ -153,7 +155,7 @@ class ToolContext:
         self.memory_enabled = memory_enabled
 
     def for_conversation(self, cid: str, memory_enabled: bool = True) -> "ToolContext":
-        return ToolContext(self.executor, self.timers, self.memory, self.mcp, cid, memory_enabled, self.reminders)
+        return ToolContext(self.executor, self.timers, self.memory, self.mcp, cid, memory_enabled, self.reminders, self.events)
 
 
 class _RecordingSink:
@@ -261,7 +263,8 @@ class Engine:
         self.history = HistoryStore(self.data_dir / "history.sqlite3")
         self.mcp = McpManager()
         self.reminders = Reminders(self.data_dir / "reminders.sqlite3", self.executor)
-        self.ctx = ToolContext(self.executor, self.timers, self.memory, self.mcp, reminders=self.reminders)
+        self.events = EventStore(self.data_dir / "calendar.sqlite3")
+        self.ctx = ToolContext(self.executor, self.timers, self.memory, self.mcp, reminders=self.reminders, events=self.events)
         self.conversations: dict[str, Conversation] = {}
         self.turns: dict[str, Turn] = {}
         self.pending: dict[str, tuple[str, asyncio.Future]] = {}
@@ -280,6 +283,7 @@ class Engine:
 
     def close(self):
         self.reminders.close()
+        self.events.close()
         self.memory.close()
         self.history.close()
         self.bridge.drop()   # the tool bridge's socket and its private dir
@@ -340,7 +344,7 @@ class Engine:
         return True
 
     async def use_card(self, conversation_id: str, card_id: str, action: str) -> bool:
-        """The user clicked on a card in the Jarvis app: a switch, a reminder's circle, a window, a file."""
+        """The user clicked on a card, in the Jarvis app or in Spotlight: a switch, a reminder's circle, a window, a file."""
         conv = self.conversations.get(conversation_id) or (self._conversation(conversation_id) if self.history.load(conversation_id) else None)
         card = next((i for i in conv.transcript if i.get("type") == "card" and i.get("id") == card_id), None) if conv else None
         if card is None:
@@ -1013,6 +1017,7 @@ def _status_text(name: str, inp: dict) -> str:
             "list_windows": "Looking at your windows",
             "get_weather": "Checking the weather",
             "list_reminders": "Looking at your reminders",
+            "list_events": "Looking at your calendar",
             "read_clipboard": "Reading the clipboard"}.get(name, name)
 
 

@@ -37,7 +37,7 @@ Signals
     Delta(s conversation_id, s text)
     ToolRequest(s conversation_id, s request_id, s tool, s command, s detail_json)
     Notice(s conversation_id, s kind, s text, s undo_id)
-    Card(s conversation_id, s item_json)                    {type: "card", id, kind: weather|windows|reminders|files|setting, data};
+    Card(s conversation_id, s item_json)                    {type: "card", id, kind: weather|windows|reminders|events|files|setting, data};
                                                             the same id again = it changed
     Done(s conversation_id, s info_json)
     Error(s conversation_id, s message)

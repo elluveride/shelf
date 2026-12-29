@@ -385,8 +385,8 @@ class Executor:
             self.guard.consume(grant)
         return await server.call(remote, args)
 
-    async def reminder(self, op: str, change, grant: str | None):
-        """Reversible normally (complete, add), like memory_add; deleting always comes with a grant."""
+    async def own_list(self, op: str, change, grant: str | None):
+        """Jarvis' own lists, reminders, events and notes. Reversible normally (complete, add), like memory_add; deleting always comes with a grant."""
         if grant is not None:
             self.guard.consume(grant)
         return change()
