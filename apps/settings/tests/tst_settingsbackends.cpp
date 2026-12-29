@@ -776,6 +776,15 @@ private Q_SLOTS:
         const QString link = units + u"/default.target.wants/sync.service"_s;
         QVERIFY(QFile::link(units + u"/sync.service"_s, link));
         FakeRunner r;
+        calls.clear();
+        QVERIFY(!w.separateSpaces());   // KWin's own default; Shelf's session turns it on
+        w.setSeparateSpaces(true);
+        QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"Windows"_s, u"PerOutputVirtualDesktops"_s), u"true"_s);
+        QCOMPARE(calls, QStringList{u"reconfigure "_s});
+        w.setSeparateSpaces(true);      // nothing new: KWin isn't bothered
+        QCOMPARE(calls.size(), 1);
+        w.setSeparateSpaces(false);
+        QVERIFY(!w.separateSpaces());
         LoginItems l(BackgroundItems::Dirs{{user, etc}, {units}, {units}}, {}, &r, nullptr);
         QCOMPARE(l.background().size(), 2);   // not a part of the desktop
         const auto row = [&l](int i) { return l.background().at(i).toMap(); };
