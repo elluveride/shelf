@@ -26,6 +26,10 @@ Methods
     GetEvent(s key) -> s / DeleteEvent(s key) -> b           an event of the local calendar for the Jarvis app's page, JSON {id, key,
                                                             title, when, place, notes, alert, alerts: [{value, text}]} ("" if it is gone);
                                                             keys: events.py, upcoming.json
+                                                            one date of a repeating event is "7@2026-12-30", "7" are all of them
+    PreviewCalendar(as paths) -> s                          what is in these .ics files, JSON {token, file, new, changed, same, events:
+                                                            [{title, when, place, repeats, alert, state}], more, notes} or {error}
+    AddCalendar(s token) -> s                               add exactly what that showed: JSON {new, changed, same} or {error}
     SetEventAlert(x id, i minutes) -> b                     one of that event's `alerts`, -1 = none
     GetMcpStatus() -> s / ReloadMcp() -> s                  JSON [{name, transport, readOnly, enabled, state, error, tools}]
     GetVoiceStatus() -> s                                   JSON {available, stt, tts, recorder, hint, ttsHint, speaks}
@@ -192,6 +196,14 @@ class AgentInterface(ServiceInterface):
     @method()
     def SetEventAlert(self, event_id: "x", minutes: "i") -> "b":  # noqa: F821
         return self.engine.set_event_alert(event_id, minutes)
+
+    @method()
+    async def PreviewCalendar(self, paths: "as") -> "s":  # noqa: F821
+        return json.dumps(await self.engine.preview_calendar(list(paths)))
+
+    @method()
+    def AddCalendar(self, token: "s") -> "s":  # noqa: F821
+        return json.dumps(self.engine.add_calendar(token))
 
     @method()
     def DeleteEvent(self, key: "s") -> "b":  # noqa: F821

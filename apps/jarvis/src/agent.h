@@ -29,7 +29,8 @@ class Agent : public QObject
     Q_PROPERTY(QVariantList transcript READ transcript NOTIFY transcriptChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString status READ status NOTIFY busyChanged)   // last "Reading …" line while busy
-    Q_PROPERTY(QVariantMap calendar READ calendar NOTIFY calendarChanged)   // the sheet over the window: {} | {kind: "event", id, key, title, when, place, notes, alert, alerts} | {kind: "gone"}
+    Q_PROPERTY(QVariantMap calendar READ calendar NOTIFY calendarChanged)   // the sheet over the window: {} | {kind: "event", id, key, title, when, place, notes, repeats, alert, alerts} | {kind: "gone"}
+    // | {kind: "file", token, file, new, changed, same, events, more, notes} | {kind: "added", new, changed} | {kind: "error", message}
     Q_PROPERTY(QStringList attachments READ attachments NOTIFY attachmentsChanged)   // absolute paths for the next ask
 
 public:
@@ -70,7 +71,9 @@ public:
     void comeForward();   // the shell brings the window to the front, out of the Dock too
     Q_INVOKABLE void openEvent(const QString &key);   // a row of the Calendar widget
     Q_INVOKABLE void setEventAlert(int minutes);      // of the one shown; -1 = none
-    Q_INVOKABLE void deleteEvent();                   // the one shown; the sheet has asked
+    Q_INVOKABLE void deleteEvent(bool allDates);      // the one shown; the sheet has asked
+    void openCalendarFiles(const QStringList &paths);   // .ics: shows what is in them
+    Q_INVOKABLE void addCalendar();                   // what is shown, after the user's Add
     Q_INVOKABLE void closeCalendar() { setCalendar({}); }
     Q_INVOKABLE void openSettings();   // System Settings > Jarvis (sign in / API key / model)
 
@@ -113,4 +116,5 @@ private:
     bool m_pinned = false, m_tainted = false, m_busy = false;
     QStringList m_attachments;
     QVariantMap m_calendar;
+    bool m_adding = false;
 };

@@ -96,6 +96,7 @@ class Watch:
         from .tools import wait_through_sleep
         while True:
             self._changed.clear()
+            time.tzset()      # the time zone may be another one by now
             waiting = [r for r in self.waiting() if r["id"] not in self._telling]
             now = time.time()
             for r in waiting:

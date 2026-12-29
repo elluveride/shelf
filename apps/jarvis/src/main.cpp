@@ -5,6 +5,8 @@
 #include <QCommandLineParser>
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QFileInfo>
+#include <QMimeDatabase>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
@@ -12,6 +14,8 @@
 #include <QTimer>
 #include <QUrl>
 #include <QtQml/QQmlExtensionPlugin>
+
+#include <algorithm>
 
 #include "agent.h"
 #include "picture.h"
@@ -52,6 +56,12 @@ public Q_SLOTS:
         }
         Activate();
     }
+    Q_SCRIPTABLE void OpenCalendarFiles(const QStringList &paths)
+    {
+        if (agent && !paths.isEmpty())
+            agent->openCalendarFiles(paths);
+        Activate();
+    }
     Q_SCRIPTABLE void OpenEvent(const QString &key)
     {
         if (agent)
@@ -65,6 +75,11 @@ public Q_SLOTS:
         Activate();
     }
 };
+
+bool isCalendar(const QString &path)
+{
+    return QMimeDatabase().mimeTypeForFile(path, QMimeDatabase::MatchExtension).inherits(u"text/calendar"_s);
+}
 } // namespace
 
 int main(int argc, char *argv[])
@@ -101,20 +116,37 @@ int main(int argc, char *argv[])
     for (QString &f : files)
         if (f.startsWith(u"file://"_s))
             f = QUrl(f).toLocalFile();
+    // opened, not asked about: a calendar file shows its events
+    QStringList calendars;
+    for (QString &f : files)
+        f = QFileInfo(f).absoluteFilePath();   // whoever reads it runs in another folder
+    if (!p.isSet(askFiles)) {
+        const auto split = std::stable_partition(files.begin(), files.end(), [](const QString &f) { return !isCalendar(f); });
+        calendars = QStringList(split, files.end());
+        files.erase(split, files.end());
+    }
 
     auto bus = QDBusConnection::sessionBus();
     auto *service = new JarvisService(&app);
     if (!p.isSet(grab) && bus.isConnected() && !bus.registerService(u"org.shelf.Jarvis"_s)) {
         auto msg = QDBusMessage::createMethodCall(u"org.shelf.Jarvis"_s, u"/Jarvis"_s, u"org.shelf.Jarvis"_s,
-                                                  !files.isEmpty() ? u"AttachFiles"_s : p.isSet(event) ? u"OpenEvent"_s
+                                                  !calendars.isEmpty() ? u"OpenCalendarFiles"_s
+                                                  : !files.isEmpty() ? u"AttachFiles"_s : p.isSet(event) ? u"OpenEvent"_s
                                                   : p.isSet(openId) ? u"OpenConversation"_s : u"Activate"_s);
-        if (!files.isEmpty())
+        if (!calendars.isEmpty())
+            msg << calendars;
+        else if (!files.isEmpty())
             msg << files;
         else if (p.isSet(event))
             msg << p.value(event);
         else if (p.isSet(openId))
             msg << p.value(openId);
         bus.call(msg, QDBus::Block, 2000);
+        if (!calendars.isEmpty() && !files.isEmpty()) {   // opened together with others: those are attached
+            auto rest = QDBusMessage::createMethodCall(msg.service(), msg.path(), msg.interface(), u"AttachFiles"_s);
+            rest << files;
+            bus.call(rest, QDBus::Block, 2000);
+        }
         return 0;
     }
     bus.registerObject(u"/Jarvis"_s, service, QDBusConnection::ExportScriptableSlots);
@@ -138,6 +170,8 @@ int main(int argc, char *argv[])
         agent->attach(files);
     if (agent && p.isSet(openId))
         agent->open(p.value(openId));
+    if (agent && !calendars.isEmpty())
+        agent->openCalendarFiles(calendars);
     if (agent && p.isSet(event))
         agent->openEvent(p.value(event));
     if (agent && p.isSet(ask))

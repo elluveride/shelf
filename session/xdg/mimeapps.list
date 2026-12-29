@@ -13,6 +13,7 @@ text/x-authors=org.shelf.textedit.desktop;
 text/x-copying=org.shelf.textedit.desktop;
 text/x-install=org.shelf.textedit.desktop;
 text/csv=org.shelf.textedit.desktop;
+text/calendar=org.shelf.jarvis.desktop;
 text/tab-separated-values=org.shelf.textedit.desktop;
 text/x-csrc=org.shelf.textedit.desktop;
 text/x-chdr=org.shelf.textedit.desktop;

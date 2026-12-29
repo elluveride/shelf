@@ -21,6 +21,7 @@ Jarvis app can show, search and pin past conversations.
 """
 import asyncio
 import json
+import sqlite3
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -28,7 +29,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import MODEL, claude_cli, config, fastpath, pictures, screen, tools, voice
+from . import MODEL, claude_cli, config, fastpath, ics, pictures, screen, tools, voice
 from .api import ApiError, Cancelled, MessagesClient
 from .claude_cli import ClaudeError
 from .history import HistoryStore
@@ -266,6 +267,7 @@ class Engine:
         self.mcp = McpManager()
         self.reminders = Reminders(self.data_dir / "reminders.sqlite3", self.executor)
         self.events = EventStore(self.data_dir / "calendar.sqlite3")
+        self.calendar_files: dict[str, list[dict]] = {}     # shown and not added yet
         self.calendar = Calendar(self.events, self.executor)
         self.ctx = ToolContext(self.executor, self.timers, self.memory, self.mcp, reminders=self.reminders, events=self.events,
                                notes=Notes(self.executor.home))
@@ -423,6 +425,41 @@ class Engine:
 
     def delete_event(self, key: str) -> bool:
         return self.calendar.delete(key)
+
+    async def preview_calendar(self, paths: list[str]) -> dict:
+        """What is in these .ics files. Nothing is added before add_calendar() with the token of exactly what was shown."""
+        def read():
+            events, notes, wrong = {}, [], []
+            for p in paths[:20]:
+                name = ics.clean(Path(p).name, 80)
+                try:
+                    found = ics.parse(ics.read(p))
+                    if not found["events"]:
+                        wrong.append((name, "There are no events in this file."))
+                    events.update(((e["uid"], e["part"]), e) for e in found["events"])
+                    notes.extend(found["notes"])
+                except ics.CalendarFileError as e:
+                    wrong.append((name, str(e)))
+            return list(events.values()), notes, wrong
+        events, notes, wrong = await asyncio.to_thread(read)
+        many = len(paths) > 1
+        if not events:
+            return {"error": " ".join([(f"{n}: {w}" if many else w) for n, w in wrong] + notes) or "There are no events in this file."}
+        token = uuid.uuid4().hex
+        self.calendar_files[token] = events
+        while len(self.calendar_files) > 4:
+            self.calendar_files.pop(next(iter(self.calendar_files)))
+        return {"token": token, "file": f"{len(paths)} files" if many else ics.clean(Path(paths[0]).name, 80), **self.calendar.plan(events),
+                "notes": [f"{n}: {w}" for n, w in wrong] + notes}
+
+    def add_calendar(self, token: str) -> dict:
+        events = self.calendar_files.pop(token, None)
+        if events is None:
+            return {"error": "The file has to be opened again."}
+        try:
+            return self.events.take(events)
+        except sqlite3.Error as e:
+            return {"error": f"The events can't be saved: {e}."}
 
     def list_memories(self) -> list[dict]:
         return self.memory.all()

@@ -86,7 +86,7 @@ class PageTest(unittest.TestCase):
         eng, *_ = make_engine("")
         eid = eng.events.add("<b>Track</b>", "Gym", parse_span((date.today() + timedelta(days=1)).isoformat() + "T15:00", ""))
         key = event_key(eng.events.get(eid))
-        self.assertEqual(eng.show_event(key), {"id": eid, "key": key, "title": "<b>Track</b>", "when": "tomorrow at 15:00–16:00", "place": "Gym", "notes": "", "alert": -1,
+        self.assertEqual(eng.show_event(key), {"id": eid, "key": key, "title": "<b>Track</b>", "when": "tomorrow at 15:00–16:00", "place": "Gym", "notes": "", "repeats": "", "alert": -1,
                                                 "alerts": eng.show_event(key)["alerts"]})
         self.assertTrue(eng.delete_event(key))
         self.assertFalse(eng.delete_event(key))

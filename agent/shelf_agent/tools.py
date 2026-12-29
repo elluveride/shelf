@@ -30,7 +30,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Awaitable, Callable
 
-from .events import ALERTS, TITLE_LIMIT, alert_phrase, alert_words, parse_alert, parse_day, parse_span, span_text
+from .events import ALERTS, TITLE_LIMIT, alert_phrase, alert_words, parse_alert, parse_day, parse_span, repeat_text, span_text
 from .notes import file_name
 from .reminders import TEXT_LIMIT, parse_due, when
 from .screen import Window, is_private
@@ -181,6 +181,7 @@ async def list_reminders(ctx, inp):
 
 def _event_rows(events: list[dict]) -> list[dict]:
     return [{"id": e["id"], "title": e["title"], "when": span_text(e), "place": e["place"],
+             **({"repeats": repeat_text(e)} if e["repeat"] else {}),
              **({} if e["alert"] is None else {"alert": alert_words(e["alert"], bool(e["day"]))})} for e in events]
 
 
@@ -734,7 +735,7 @@ def _event(ctx, inp) -> dict | None:
 
 def describe_delete_event(ctx, inp):
     e = _event(ctx, inp)
-    text = f"{e['title']}, {span_text(e)}" if e else f"event {inp.get('id')}"
+    text = f"{e['title']}, {span_text(e)}" + (f", and all its other dates ({repeat_text(e)})" if e["repeat"] else "") if e else f"event {inp.get('id')}"
     return f"Delete the event “{text}”", {"title": "Delete this event?", "memory": text}
 
 
