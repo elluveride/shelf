@@ -131,7 +131,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Right-click menu, Option for Force Quit | done | menu-keys.py † | |
 | Reorder, drag out ("Remove", puff) | done | shell/dock/Dock.qml | read only: no driver drags an icon off the Dock |
 | Drop a file on an app or on the Trash | done | day-e2e.py †, tst_apps `filesOnADockTile` † | drop on an app: only its command line is tested |
-| Badges and progress | done | tst_statusitems † with a stand-in | not seen with a real browser download. Settings > Notifications > "Badge application icon" is greyed out with a wrong reason (NotificationAppPane.qml, gg-musicapp has the file) |
+| Badges and progress | done | tst_statusitems † with a stand-in | not seen with a real browser download. Settings > Notifications > app > "Badge application icon" switches it off: settings-rows.py ‡ |
 | Auto-hide, Opt+Cmd+D | done | tst_settings `dockModes` † | |
 
 ## 5.3 Windows and switching
@@ -252,7 +252,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | 10,000 files | partial | tst_finder `bigFolder` †, finder-columns.py | Column view as smooth as with 200 files at 60 Hz, drawn in software; not measured at 240 Hz on the graphics card |
 | Connect to Server | owner | ConnectServer.qml | a real server |
 | **6.2 System Settings**: layout, search, links | done | captures †, tools/tests/test_settings_index.py †, spotlight-actions.test.mjs † | |
-| Panes | partial | all of the list exist except Screen Saver (gg-saver); Settings' controls clicked one by one by click-round.sh | about 40 rows are greyed out with a reason. Input sources, VPN, text highlight, folder colour and Ctrl-scroll zoom work since the second round (settings-round.py ‡, settings-vpn ‡). VPN only against a stand-in for NetworkManager; OpenVPN files need networkmanager-openvpn. In Displays, High Dynamic Range and variable refresh rate appear for a display that can do it (displays-hdr.py against a stand-in; no such display here). Worth building: HDR and VRR (DisplaysPane). Startup Disk and automatic login only show |
+| Panes | partial | all of the list exist; Settings' controls clicked one by one by click-round.sh | 25 rows are greyed out, each with its reason: "Settings rows that are greyed out" below. Eight that were grey work since 29 December: settings-rows.py ‡, light and dark. Input sources, VPN, text highlight, folder colour and Ctrl-scroll zoom work since the second round (settings-round.py ‡, settings-vpn ‡). VPN only against a stand-in for NetworkManager; OpenVPN files need networkmanager-openvpn. In Displays, High Dynamic Range and variable refresh rate appear for a display that can do it (displays-hdr.py against a stand-in; no such display here). Startup Disk and automatic login only show |
 | Password sheet over polkit; users | done (stand-ins) | users-e2e.sh † | a real account (owner) |
 | **6.3 Quick Look** | done | tst_quicklook †, panel-quicklook-e2e.py †, quicklook-office-e2e.py † | charts and pictures in Office files, old .doc/.xls/.ppt [K12] |
 | **6.4 Preview**: zoom, rotate, crop, size, export, markup, signature, order and delete pages, forms | done | six CTest suites †, preview-e2e.py †, signature-e2e.py † | |
@@ -361,7 +361,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Accent popover, Emoji & Symbols | done | typing-e2e.py †, emoji-e2e.py †; in every app's Edit menu: apps-menus-e2e.py `emoji` | look is an estimate |
 | The same in other apps | partial | Emoji: GTK and Qt †. Accents: a prototype, not shipped ([input-method.md](input-method.md)) | large |
 | Smart quotes, dashes, capitals, spelling | done | typing-e2e.py †, [typing.md](typing.md) | |
-| **Controls**: no hover, pressed, default button, pop-up over its item, switches, focus ring, inactive windows, tooltips | done | tools/dev/controls-e2e.py: `RESULT ok` | "Keyboard navigation" off still lets Tab reach everything (KeyboardPane.qml) |
+| **Controls**: no hover, pressed, default button, pop-up over its item, switches, focus ring, inactive windows, tooltips | done | tools/dev/controls-e2e.py: `RESULT ok` | "Keyboard navigation" off leaves Tab to text fields and lists, in open apps too (settings-rows.py `nav` ‡, shelfkit-keyboard-access †). It is on unless somebody turns it off; a Mac's is off |
 | **Lists**: inset selection, grey without focus, type to select, folding sections | done | same; Finder's type to select is here already (TypeSelect.qml) | |
 | Lists and sidebars in Finder: select, type to select, rename, rubber band, grey selection behind, sections that close | done | tools/dev/finder-habits.py, light and dark; CTest finder-core | Cmd+Z waits for running jobs and is shared with the desktop: undo-busy.py |
 | The desktop: select, Cmd+click, type to select, rename, Cmd+Y | done | the same script | no Use Stacks |
@@ -710,6 +710,41 @@ long, and it was only tried in the nested session.
 
 RSS counts shared pages in full: about 130 of the 243 fresh are library code and fonts that KWin and the other Qt apps have
 in memory anyway. Proposal, the owner decides: keep 250 MB, as **PSS**, after use.
+
+## Settings rows that are greyed out
+
+Built on 29 December, each clicked in a nested session with what it does checked (tools/dev/settings-rows.py, light and dark):
+Badge application icon, Displays have separate Spaces, notifications when mirroring or sharing the display (a real recording; mirroring
+only by unit test), Keyboard navigation, Text Replacements (TextEdit and Jarvis' longer fields, not other people's apps), Night Shift
+until tomorrow, Set time and date automatically (against a stand-in for timedated; the real password dialog wasn't tried).
+
+| Row | Why it is grey | What it would take |
+|---|---|---|
+| Accessibility: VoiceOver | no screen reader comes with Shelf | the packages orca and speech-dispatcher, a switch, and a test with a real voice |
+| Accessibility: Read & Speak | no speech engine | speech-dispatcher or a voice of Jarvis' own |
+| Accessibility: Voice Control | nothing listens for it | large: speech recognition and names for everything on screen |
+| Accessibility > Motion: Auto-play animated images | Shelf's apps show the first picture only | Quick Look and Preview would have to play them first |
+| Accessibility > Zoom: trackpad gesture | KWin's zoom has none | KWin work and a touchpad |
+| Accessibility > Zoom: Hover Text | no text under the pointer is known | medium: AT-SPI of the window under the pointer |
+| Battery: Charging | a limit is written by root | a small root helper with polkit, and a laptop |
+| Battery: last 24 hours, 10 days | nothing is recorded | UPower keeps a history that could be read; needs a laptop to judge |
+| Battery: Options… | there are none | - |
+| Battery and Displays: help button | there is no help book | a help book |
+| Focus: Share across devices, Focus status | nobody to share with | - |
+| General: AirDrop & Continuity | Apple devices only | - |
+| Mouse: More Gestures, Smart zoom | a Magic Mouse's surface | - |
+| Trackpad: More Gestures | the gestures are fixed | KWin work and a touchpad |
+| Trackpad: Look up, Smart zoom | there is no such gesture | a touchpad; Look Up needs the word under the pointer as well |
+| Notifications: when display is sleeping | the display stays dark | small in code, but only a real display that sleeps can prove it |
+| Desktop & Dock: Stage Manager | not built | large (KWin) |
+| Wallpaper: Show on all Spaces | one wallpaper for all Spaces | medium: a picture per Space, also in Mission Control and while Spaces slide (KWin) |
+| Keyboard: Press Globe key to | PC keyboards don't send it | - |
+| Displays: Advanced… | no choice of a color profile | small: kscreen-doctor can set one, but KWin's nested displays can't, so it needs his display |
+| Users & Groups: Add Group… | the accounts service has no groups | a root helper |
+| Users & Groups: Automatically log in as | SDDM's file belongs to root | a root helper; it is a way in without a password, so his decision |
+
+Grey only while something is missing: Low Power Mode (power-profiles-daemon), Users (accounts service), Spotlight's index (Baloo),
+a display's brightness and mode, devices that aren't plugged in.
 
 ## First launch, empty, error and offline states
 

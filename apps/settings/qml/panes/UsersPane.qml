@@ -392,7 +392,7 @@ Column {
             detail: Users.autoLoginUser === "" ? qsTr("The login screen asks for a password.")
                                                : qsTr("Anyone who turns this computer on is logged in without a password.")
             // AccountsService's SetAutomaticLogin writes GDM's or LightDM's file and says it worked; SDDM reads neither
-            reason: qsTr("Shelf doesn\u2019t switch this: the accounts service can\u2019t set it for this login screen (SDDM). It is User= under [Autologin] in /etc/sddm.conf.d, for an administrator to edit.")
+            reason: qsTr("Shelf can\u2019t change this for its login screen. An administrator can: User= under [Autologin] in a file in /etc/sddm.conf.d.")
             PopupButton { value: Users.autoLoginUser === "" ? qsTr("Off") : Users.autoLoginUser }
         }
     }

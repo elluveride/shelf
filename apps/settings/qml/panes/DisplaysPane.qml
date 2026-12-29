@@ -386,7 +386,7 @@ Column {
     }
     FooterButtons {
         Tip {
-            reason: qsTr("Color profiles aren't in Shelf's Settings yet.")
+            reason: qsTr("Shelf can\u2019t choose a display\u2019s color profile yet.")
             PushButton { text: qsTr("Advanced…") }
         }
         PushButton { text: qsTr("Night Shift…"); onClicked: pane.navigate("displays/nightshift") }
