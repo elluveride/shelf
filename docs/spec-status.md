@@ -11,11 +11,11 @@ Audit of every testable requirement in [IDEA2.0.md](IDEA2.0.md), in its order, o
 | **owner** | needs his hardware, account, decision or sudo |
 | **dropped** | given up by the spec itself, or put off by it until after 1.0 |
 
-168 rows done, 37 partial, 8 missing, 0 in progress, 24 owner, 6 dropped.
+169 rows done, 37 partial, 7 missing, 0 in progress, 24 owner, 6 dropped.
 
 † = run for this audit on 3ec5fcc: CTest (117 in the sandbox and finder-core), the tools tests (248), the token check, and the nested drivers so marked. Everything
 else in the evidence column was read (code, test, capture or older log), not run again. Numbers in brackets like [K3] point to "Contradictions".
-‡ = built and run in a second round the same day, on gg-typing; the rows with jarvis-cards-e2e.py on 28 December, on gg-controls; those with calendar-e2e.py on 29 December.
+‡ = built and run in a second round the same day, on gg-typing; the rows with jarvis-cards-e2e.py on 28 December, on gg-controls; those with calendar-e2e.py, settings-rows.py and sound-timing.py on 29 December.
 Everything nested runs in a private KWin; "not tried live" means exactly that.
 
 ## 0 and 10: milestone gates
@@ -39,7 +39,7 @@ Everything nested runs in a private KWin; "not tried live" means exactly that.
 | macOS muscle memory (Cmd, gestures, Cmd+Space, Tab, Q, Shift+4) | partial | menukeys †, shellkeys † | per-app keys are off on his PC (5.10) |
 | Native refresh on the open NVIDIA stack | done | DP-1 at 239.76 Hz; budgets below | the spec still names the old 200 Hz screen [K15] |
 | Survives `pacman -Syu`; Plasma beside it; `shelf-update --rollback` | partial | tools/tests/test_shelf_update.py, test_rollback_doc.py † with fakes | rollback never used on the real PC (owner) |
-| Daily-use bar: Wi-Fi, Bluetooth, audio, hotplug, sleep, lock, notifications, screenshots, installs, Flatpak | partial | each has its row below | sleep has never worked on this PC (11), Bluetooth is off, repository apps can't be installed (6.7) |
+| Daily-use bar: Wi-Fi, Bluetooth, audio, hotplug, sleep, lock, notifications, screenshots, installs, Flatpak | partial | each has its row below | sleep has never worked on this PC (11), Bluetooth is off, repository apps install through PackageKit (6.7) but that package isn't on his PC yet |
 
 ## 2 Design target
 
@@ -74,7 +74,7 @@ Everything nested runs in a private KWin; "not tried live" means exactly that.
 |---|---|---|---|
 | shelf-assets import, convert, check; SHA-256 manifest; stand-ins | done | tools/tests/test_tools.py † | |
 | Fonts, cursors, symbols, icons, wallpapers, sounds | done | icon-audit.py †: 711 of 712 fine, the other is a hidden LibreOffice entry; the captures † show SF Pro and Apple's icons | |
-| Apple folders and stills untracked in git; CI fails if a file comes back | missing | `git ls-files`: 1661 files under apple-assets/ and 279 pictures under design/. tools/check-assets.sh allows them on purpose, .gitignore says so | large, and the builds of shelf-icons and shelfkit read them from the checkout. History keeps them: his decision [K1] |
+| Apple folders and stills untracked in git; CI fails if a file comes back | missing | `git ls-files`: 1661 files under apple-assets/ and 280 pictures under design/. tools/check-assets.sh allows them on purpose, .gitignore says so | large, and the builds of shelf-icons and shelfkit read them from the checkout. History keeps them: his decision [K1] |
 
 ## 4.2 Typography
 
@@ -348,7 +348,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Shadow within 1 % | done | 0.4 % | |
 | Motion within 2 % and 8 ms | partial | SPEC-desktop-motion.md 18 | over: menu bar, Notification Center closing, Control Center tile. The rest without recordings are estimates |
 | Interrupted motion like the recording | owner | turns round without a jump (motion-check.py) | no recording shows Apple's |
-| Sounds in the same frame | missing | sound-settings.py checks which sound and how loud | no check of when. Small |
+| Sounds in the same frame | done | sound-timing.py ‡, 12 times each, sound after the picture (median): volume HUD 5.7 ms, banner 2.7, screenshot 9.3; none missed | known to 5 ms for the sound and 17 ms for the picture (60 Hz, software, nested), so not proven to one frame at 240 Hz; not measured at the real speakers |
 
 ## 12.3 Behaviours
 
