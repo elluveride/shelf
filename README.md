@@ -1,7 +1,7 @@
 # Shelf
 
 A private, from-scratch reimplementation of the macOS 27 Golden Gate desktop for Arch Linux.
-The spec is [docs/IDEA2.0.md](docs/IDEA2.0.md). Not published, and never distributed with Apple assets.
+The spec is [docs/IDEA2.0.md](docs/IDEA2.0.md). Not published yet; a free release is planned from a clean repository, never with Apple assets (spec, 10.1).
 
 ## Status
 
