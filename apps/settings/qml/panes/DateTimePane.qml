@@ -2,7 +2,7 @@ import QtQuick
 import ShelfKit
 import ShelfSettings
 
-// General > Date & Time: what the system uses now (read-only; changing it needs timedatectl with admin rights).
+// General > Date & Time: what the system uses now, and whether the network sets the clock (NetworkTime).
 Column {
     id: pane
     property string paneId
@@ -10,10 +10,6 @@ Column {
     spacing: Tokens.settingsGroupGap
     property date now: new Date()
     Timer { interval: 1000; running: true; repeat: true; onTriggered: pane.now = new Date() }
-    // the real NTP state (read-only)
-    property string ntp: ""
-    Component.onCompleted: if (SystemInfo.hasProgram("timedatectl"))
-        SystemInfo.run("timedatectl", ["show", "-p", "NTP", "--value"], (code, out) => { if (code === 0) pane.ntp = out.trim() })
 
     Group {
         SettingRow { label: qsTr("Date and time"); Text { text: pane.now.toLocaleString(Qt.locale(), Locale.LongFormat); font: Tokens.bodyFont; color: Tokens.labelSecondary } }
@@ -23,11 +19,12 @@ Column {
             detail: qsTr("In the menu bar and Notification Center. Other apps follow Language & Region.")
             Switch { checked: ShellSettings.clock24h; onToggled: (v) => ShellSettings.clock24h = v }
         }
-        TipRow {
+        SettingRow {
             label: qsTr("Set time and date automatically")
-            detail: pane.ntp === "" ? "" : pane.ntp === "yes" ? qsTr("On") : qsTr("Off")
-            reason: qsTr("Turning network time on or off (timedatectl set-ntp) needs administrator rights.")
-            Switch { checked: pane.ntp !== "no" }
+            enabled: NetworkTime.available && !NetworkTime.busy
+            detail: NetworkTime.problem !== "" ? NetworkTime.problem : NetworkTime.busy ? qsTr("Waiting for an administrator\u2019s password\u2026")
+                  : NetworkTime.available ? qsTr("Changing this asks for an administrator\u2019s password.") : qsTr("This computer has no service that sets the clock from the network.")
+            Switch { checked: NetworkTime.on; onToggled: (v) => NetworkTime.set(v) }
         }
     }
 }
