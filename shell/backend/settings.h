@@ -133,7 +133,7 @@ class ShellSettings : public QObject
     Q_PROPERTY(QStringList dockRecents READ dockRecents WRITE setDockRecents NOTIFY changed)
     // Settings > Notifications. Previews: "always" | "unlocked" | "never" (banners and Notification Center show
     // only the title for "never"). notificationApps: every app that has notified ({key, name, icon, allow, style,
-    // sound, center, previews}), recorded by the shell's notification server; per-app options are honoured there.
+    // sound, center, previews, badges}), recorded by the shell's notification server; per-app options are honoured there.
     Q_PROPERTY(QString notificationPreviews READ notificationPreviews WRITE setNotificationPreviews NOTIFY changed)
     // "Show Notifications: when screen is locked" (lockfeed.h); "unlocked" previews show only the app there
     Q_PROPERTY(bool notificationsWhenLocked READ notificationsWhenLocked WRITE setNotificationsWhenLocked NOTIFY changed)

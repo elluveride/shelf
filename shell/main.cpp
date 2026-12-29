@@ -46,6 +46,7 @@
 #include "backend/songbanner.h"
 #include "backend/windows.h"
 #include "backend/screenmodel.h"
+#include "backend/launcherentries.h"
 #include "backend/jarvis.h"
 #include "backend/minuteclock.h"
 #include "backend/notifications.h"
@@ -851,6 +852,14 @@ int main(int argc, char *argv[])
             settings->noteNotificationApp(key, name, icon);
             return settings->notificationPolicy(key);
         });
+        // an app that only counts on its Dock icon is listed there too
+        auto *apps = engine.singletonInstance<AppsModel *>(u"ShelfShell"_s, u"AppsModel"_s);
+        if (auto *badges = engine.singletonInstance<LauncherEntries *>(u"ShelfShell"_s, u"LauncherEntries"_s))
+            QObject::connect(badges, &LauncherEntries::badgeShown, settings, [settings, apps](const QString &id) {
+                const QVariantMap app = apps ? apps->get(id) : QVariantMap();
+                if (!app.isEmpty())
+                    settings->noteNotificationApp(id, app.value(u"name"_s).toString(), app.value(u"icon"_s).toString());
+            });
     }
     QPointer<LockFeed> lockFeed;
     // Lock screen: Now Playing and what arrives while the screen is locked (lockfeed.h; the greeter reads a file)

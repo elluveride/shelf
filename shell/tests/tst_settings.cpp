@@ -533,6 +533,9 @@ private Q_SLOTS:
         QVERIFY(other.notificationPolicy(QStringLiteral("never.seen")).value(QStringLiteral("allow")).toBool());
         s.forgetNotificationApp(QStringLiteral("Some App/2"));
         QCOMPARE(s.notificationApps().size(), 1);
+        QVERIFY(p.value(QStringLiteral("badges")).toBool());
+        s.setNotificationAppOption(QStringLiteral("org.kde.dolphin"), QStringLiteral("badges"), false);
+        QVERIFY(!s.notificationPolicy(QStringLiteral("org.kde.dolphin")).value(QStringLiteral("badges")).toBool());
     }
 
     void picksUpWritesFromOtherProcesses()

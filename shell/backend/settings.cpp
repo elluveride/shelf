@@ -946,7 +946,7 @@ QString ShellSettings::notificationAppKey(const QString &raw)
 static const QStringList &appOptions()
 {
     static const QStringList o{QStringLiteral("allow"), QStringLiteral("style"), QStringLiteral("sound"),
-                               QStringLiteral("center"), QStringLiteral("previews")};
+                               QStringLiteral("center"), QStringLiteral("previews"), QStringLiteral("badges")};
     return o;
 }
 
@@ -962,7 +962,7 @@ QVariantMap ShellSettings::notificationPolicy(const QString &rawKey) const
         style = QStringLiteral("banners");
     return {{QStringLiteral("allow"), boolean("allow")}, {QStringLiteral("style"), style},
             {QStringLiteral("sound"), boolean("sound")}, {QStringLiteral("center"), boolean("center")},
-            {QStringLiteral("previews"), boolean("previews")}};
+            {QStringLiteral("previews"), boolean("previews")}, {QStringLiteral("badges"), boolean("badges")}};
 }
 
 bool ShellSettings::songBanners() const { return m_s.value(QStringLiteral("Music/songBanners"), false).toBool(); }

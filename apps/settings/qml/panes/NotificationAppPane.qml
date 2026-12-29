@@ -46,10 +46,11 @@ Column {
             enabled: pane.app.allow
             Switch { checked: pane.app.center; onToggled: (v) => pane.set("center", v) }
         }
-        TipRow {
+        SettingRow {
             label: qsTr("Badge application icon")
-            reason: qsTr("Linux apps don't report badge counts to the Dock.")
-            Switch { checked: false }
+            detail: qsTr("The red number on its Dock icon, for apps that send one.")
+            enabled: pane.app.allow
+            Switch { checked: pane.app.badges; onToggled: (v) => pane.set("badges", v) }
         }
         SettingRow {
             label: qsTr("Play sound for notifications")

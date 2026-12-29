@@ -38,6 +38,7 @@ public Q_SLOTS:
 
 Q_SIGNALS:
     void changed();
+    void badgeShown(const QString &appId);   // an app's badge appeared: Settings > Notifications lists the app
 
 private:
     QHash<QString, Entry> m_entries;   // by desktop id
