@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Jarvis app's "+" button and rich cards, and Jarvis' window, weather and reminder tools on the real KWin and shell of a nested session,
+"""The rich cards in Spotlight's answer card and in the Jarvis app, the app's "+" button, and Jarvis' window, weather and reminder tools on the real KWin and shell of a nested session,
 with the mock Messages API (no account, no network: the forecast is a recorded one, put where the Weather widget keeps its last):
   export UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<dir> SHELL_WRAP="python3 tools/dev/jarvis-cards-e2e.py seed bash tools/dev/jarvis-wrap.sh"
   SHOT_APP_CMD='python3 tools/dev/jarvis-cards-e2e.py light' SHOT_APP_WAIT=240 SHOT_APP_EXITS=1 tools/dev/kwin-shot.sh build OUT light-run-cards"""
@@ -113,6 +113,78 @@ for action, right in (("left", lambda g: g[0] < 12 and 700 < g[2] <= 720), ("qua
     time.sleep(1.2)
     ui.check(f"{action}: Undo puts it back", at() == start, (at(), start))
 ui.check("an unknown id or action is refused", glass("ArrangeWindow", wid, "explode") == "('',)" and glass("ArrangeWindow", "nope", "left") == "('',)")
+
+
+# ---- Spotlight's answer card: the same cards on its glass
+def on_card(name, role=None, wait=10):
+    """(name, checked, centre) of a control on Spotlight's surface, which covers the screen"""
+    end = time.time() + wait
+    while True:
+        for node, r, n, states, b in a11y.walk(a11y.app("shelf-shell", 5)):
+            if name.lower() in n.lower() and (role is None or r == role) and b[2] > 0 and b[0] >= 500 and b[0] + b[2] <= 940:
+                return n, states.contains(4), (b[0] + b[2] / 2, b[1] + b[3] / 2)
+        if time.time() > end:
+            return None
+        time.sleep(0.4)
+
+
+def spotlight(text):
+    ui.shell("CloseAll")
+    time.sleep(0.8)
+    ui.shell("ShowJarvis", text)
+    time.sleep(3)
+
+
+SPOTLIT = lambda: on_card("Ask a follow-up", wait=0) is not None  # noqa: E731
+spotlight("how is the weather")
+s = on_card("Weather in Phoenix")
+ui.check("Spotlight, weather: the widget's place and forecast", s is not None, s)
+ui.capture(f"{MODE}-spotlight-weather")
+
+spotlight("which windows are open")
+s = on_card("Terminal", "push button", 6) or on_card("Terminal", "button", 2)
+ui.check("Spotlight, windows: a row for the Terminal", s is not None, s)
+ui.capture(f"{MODE}-spotlight-windows")
+if s:
+    ui.kwin_js("for (const w of workspace.windowList()) if (w.resourceClass.includes('textedit')) workspace.activeWindow = w")
+    ui.click(*s[2], 1.5)
+    ui.check("Spotlight, a click brings it forward and Spotlight goes", "terminal" in str(ui.active_window()).lower() and not SPOTLIT(), ui.active_window())
+
+spotlight("remind me")
+s = on_card("Call the dentist", "check box")
+ui.check("Spotlight, reminder: a circle to tick off", s is not None and not s[1], s)
+if s:
+    ui.click(*s[2], 1.2)
+    s = on_card("Call the dentist", "check box")
+    ui.check("Spotlight, ticked, and the card stays", s is not None and s[1] and SPOTLIT(), s)
+    ui.key(ui.TAB, 0.3)
+    ui.key(57, 1.2)         # Space
+    s = on_card("Call the dentist", "check box")
+    ui.check("Spotlight, Tab and Space take the tick back", s is not None and not s[1], s)
+    ui.capture(f"{MODE}-spotlight-reminder")
+    ui.key(ui.ESC, 1.2)
+    ui.check("Spotlight, Escape on a row closes it", not SPOTLIT())
+
+was = dark()
+spotlight("night look please")
+s = on_card("Dark Mode", "check box")
+ui.check("Spotlight, Dark Mode: a switch that says on", dark() and s is not None and s[1], (dark(), s))
+if s:
+    ui.click(*s[2], 1.5)
+    s = on_card("Dark Mode", "check box")
+    ui.check("Spotlight, the switch turns it off", not dark() and s is not None and not s[1], s)
+    ui.capture(f"{MODE}-spotlight-switch-off")
+    ui.click(*s[2], 1.5)
+    ui.capture(f"{MODE}-spotlight-switch-on")
+ui.shell("SetDark", "true" if was else "false")
+time.sleep(1)
+
+spotlight("find my lab notes")
+s = on_card("lab.txt")
+ui.check("Spotlight, files: found", s is not None, s)
+ui.capture(f"{MODE}-spotlight-files")
+ui.shell("CloseAll")
+time.sleep(1)
 
 # the file panel comes from the real portal; Qt looks for it when the app starts
 portal = subprocess.Popen(["bash", str(HERE / "portal-e2e.sh"), ui.BUILD, "none"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

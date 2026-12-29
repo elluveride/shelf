@@ -8,6 +8,7 @@ Item {
     id: sw
     property bool checked: false
     property bool large: false
+    property color offColor: Tokens.settingsControl
     signal toggled(bool checked)
     implicitWidth: large ? Tokens.settingsSwitchLargeWidth : Tokens.settingsSwitchWidth
     implicitHeight: large ? Tokens.settingsSwitchLargeHeight : Tokens.settingsSwitchHeight
@@ -18,7 +19,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: height / 2
-        color: !sw.checked ? Tokens.settingsControl : Window.active ? Tokens.accent : Tokens.controlAccentInactive
+        color: !sw.checked ? sw.offColor : Window.active ? Tokens.accent : Tokens.controlAccentInactive
         Behavior on color { MotionColorAnimation { role: "control" } }
     }
     FocusRing { target: sw }

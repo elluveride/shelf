@@ -6,6 +6,11 @@ set_source_files_properties(spotlight/SystemActions.qml PROPERTIES QT_QML_SINGLE
 # System Settings' pane table, for Spotlight's results (one source: the Settings app's own)
 set_source_files_properties(../apps/settings/qml/Panes.js PROPERTIES QT_RESOURCE_ALIAS spotlight/SettingsPanes.js)
 set_source_files_properties(../apps/settings/qml/SearchIndex.js PROPERTIES QT_RESOURCE_ALIAS spotlight/SettingsIndex.js)
+# the Jarvis app's rich card, with System Settings' switch, for Spotlight's answer card
+set_source_files_properties(../apps/jarvis/qml/JarvisCard.qml PROPERTIES QT_RESOURCE_ALIAS spotlight/JarvisCard.qml)
+foreach(f Switch FocusRing)
+    set_source_files_properties(../apps/settings/qml/controls/${f}.qml PROPERTIES QT_RESOURCE_ALIAS spotlight/${f}.qml)
+endforeach()
 qt_add_qml_module(shelf-shell
     URI ShelfShell
     VERSION 1.0
@@ -82,6 +87,7 @@ qt_add_qml_module(shelf-shell
         spotlight/Spotlight.qml spotlight/SearchPill.qml spotlight/GlassPanel.qml spotlight/Calculator.js
         spotlight/Conversions.js spotlight/AnswerCard.qml spotlight/GrowPanel.qml spotlight/FilePreviewPane.qml spotlight/DefinitionCard.qml
         spotlight/Actions.js spotlight/SystemActions.qml ../apps/settings/qml/Panes.js ../apps/settings/qml/SearchIndex.js
+        ../apps/jarvis/qml/JarvisCard.qml ../apps/settings/qml/controls/Switch.qml ../apps/settings/qml/controls/FocusRing.qml
         voice/VoicePill.qml jarvis/WritePanel.qml emoji/EmojiPanel.qml
         controlcenter/ControlCenter.qml controlcenter/CCTile.qml controlcenter/CCWide.qml
         controlcenter/CCCircle.qml controlcenter/CCSlider.qml controlcenter/NowPlaying.qml controlcenter/NowPlayingDetail.qml controlcenter/PlayerProgress.qml

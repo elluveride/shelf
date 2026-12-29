@@ -345,6 +345,37 @@ private Q_SLOTS:
         }
     }
 
+    // Spotlight shows the same card on glass that is dark in both appearances: white ink, and a click is handed on
+    void cardOnGlass()
+    {
+        QQmlEngine engine;
+        QQmlComponent c(&engine);
+        c.setData("import QtQuick\nimport ShelfJarvis\nWindow { visible: true; width: 420; height: 300; property alias card: shown\n"
+                  "JarvisCard { id: shown; onGlass: true; height: implicitHeight\n"
+                  "item: ({ id: 'r', kind: 'reminders', data: { reminders: [{ id: 7, text: 'Stretch', when: 'today at 18:00', done: false }], more: 0 } }) } }", {});
+        QScopedPointer<QObject> made(c.create());
+        QVERIFY2(made, qPrintable(c.errorString()));
+        auto *win = qobject_cast<QQuickWindow *>(made.data());
+        auto *card = made->property("card").value<QQuickItem *>();
+        QVERIFY(QTest::qWaitForWindowExposed(win));
+        QTRY_VERIFY(visibleButton(win, QStringLiteral("cardRow-0")));
+        QPointer<QQuickItem> row = visibleButton(win, QStringLiteral("cardRow-0"));
+        QCOMPARE(card->property("ink").value<QColor>(), QColor(Qt::white));
+        QVERIFY(!card->property("leaves").toBool());
+        QSignalSpy used(card, SIGNAL(used(QString)));
+        click(win, row);
+        QCOMPARE(used.size(), 1);
+        QCOMPARE(used.at(0).at(0).toString(), QStringLiteral("done:7"));
+        row->forceActiveFocus();
+        auto item = card->property("item").value<QJSValue>().toVariant().toMap();
+        item[QStringLiteral("data")] = QVariantMap{{QStringLiteral("reminders"), QVariantList{QVariantMap{{QStringLiteral("id"), 7}, {QStringLiteral("text"), QStringLiteral("Stretch")}, {QStringLiteral("done"), true}}}}};
+        card->setProperty("item", item);
+        QCoreApplication::processEvents();
+        QVERIFY(row && row->hasActiveFocus());   // ticked with the keyboard: it stays there
+        QTest::keyClick(win, Qt::Key_Space);
+        QCOMPARE(used.at(1).at(0).toString(), QStringLiteral("open:7"));
+    }
+
     // an error that points at Settings > Jarvis (signed out, no key, cap) carries the same link as Spotlight's card
     void errorLinksToSettings()
     {

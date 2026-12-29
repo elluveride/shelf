@@ -47,6 +47,7 @@ Jarvis::Jarvis(QObject *parent)
     bus.connect(kService, kPath, kInterface, u"ToolRequest"_s, this,
                 SLOT(onToolRequest(QString, QString, QString, QString, QString)));
     bus.connect(kService, kPath, kInterface, u"Notice"_s, this, SLOT(onNotice(QString, QString, QString, QString)));
+    bus.connect(kService, kPath, kInterface, u"Card"_s, this, SLOT(onCard(QString, QString)));
     bus.connect(kService, kPath, kInterface, u"Done"_s, this, SLOT(onDone(QString, QString)));
     bus.connect(kService, kPath, kInterface, u"Error"_s, this, SLOT(onError(QString, QString)));
     bus.connect(kService, kPath, kInterface, u"VoiceState"_s, this, SLOT(onVoiceState(QString, QString)));
@@ -160,6 +161,7 @@ void Jarvis::reset()
     m_error.clear();
     m_offline = false;
     m_notices.clear();
+    clearCards();
     m_request.clear();
     m_phase = u"idle"_s;
     Q_EMIT noticesChanged();
@@ -227,6 +229,7 @@ void Jarvis::ask(const QString &text)
     m_error.clear();
     m_offline = false;
     m_notices.clear();
+    clearCards();
     Q_EMIT noticesChanged();
     m_phase = u"thinking"_s;
     m_awaitingConversation = m_conversation.isEmpty();
@@ -328,6 +331,38 @@ void Jarvis::onNotice(const QString &cid, const QString &kind, const QString &te
         m_notices.append(QVariantMap{{u"kind"_s, kind}, {u"text"_s, text}, {u"undoId"_s, undoId}});
     }
     Q_EMIT noticesChanged();
+}
+
+void Jarvis::onCard(const QString &cid, const QString &json)
+{
+    const QVariantMap item = QJsonDocument::fromJson(json.toUtf8()).object().toVariantMap();
+    const QString id = item.value(u"id"_s).toString();
+    if (id.isEmpty() || !mine(cid))
+        return;
+    for (QVariant &v : m_cards)
+        if (v.toMap().value(u"id"_s).toString() == id) {   // the same card as it is now
+            v = item;
+            Q_EMIT cardsChanged();
+            return;
+        }
+    if (!busy())   // an earlier question's, ticked in the Jarvis app
+        return;
+    m_cards.append(item);
+    Q_EMIT cardsChanged();
+}
+
+void Jarvis::clearCards()
+{
+    if (m_cards.isEmpty())
+        return;
+    m_cards.clear();
+    Q_EMIT cardsChanged();
+}
+
+void Jarvis::useCard(const QString &cardId, const QString &action)
+{
+    if (!m_conversation.isEmpty())
+        call(u"UseCard"_s, {m_conversation, cardId, action});
 }
 
 void Jarvis::onDone(const QString &cid, const QString &info)
@@ -501,6 +536,7 @@ void Jarvis::onTranscript(const QString &cid, const QString &text)
     m_error.clear();
     m_offline = false;
     m_notices.clear();
+    clearCards();
     if (!m_request.isEmpty()) {
         m_request.clear();
         Q_EMIT requestChanged();
