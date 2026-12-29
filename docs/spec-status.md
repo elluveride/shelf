@@ -691,7 +691,7 @@ heap without the driver's part, which is the same on the card.
 
 Nothing else changed: panels opened again after they gave up their textures take as long as before (Spotlight 13.9 -> 13.6 ms, Control
 Center 23.7 -> 23.0, Notification Center 18.7 -> 18.4, Apps 20.1 -> 18.0, Apple menu 25.8 -> 24.7; medians of three runs of ten), and so
-does the CPU time; the login bench gives 999 and 998-1017 ms. Finder, the Open panel and both dialogs are the same pixel for pixel,
+does the CPU time; the first openings of all 18 panels add up to 1013 and 1009 ms (medians of six runs, same compiler flags); the login bench gives 999 and 998-1017 ms. Finder, the Open panel and both dialogs are the same pixel for pixel,
 light and dark; kept-panels.py now compares kept panels with new ones. The linked shaders are put back after the lists go, because the
 only call that empties the lists drops them too.
 
