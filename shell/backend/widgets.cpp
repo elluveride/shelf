@@ -37,7 +37,7 @@ const QList<Kind> &kindList()
     static const QList<Kind> k = {
         {"batteries", "Batteries", "Check the battery level of this computer and connected devices.",
          {u"small"_s, u"medium"_s, u"large"_s}},
-        {"calendar", "Calendar", "See the month at a glance.", {u"small"_s, u"medium"_s, u"large"_s}},
+        {"calendar", "Calendar", "See the month at a glance and what is next in your calendar.", {u"small"_s, u"medium"_s, u"large"_s}},
         {"clock", "Clock", "See the time on an analog clock.", {u"small"_s, u"medium"_s}},
         {"notes", "Notes", "Keep a note on your desktop.", {u"small"_s, u"medium"_s, u"large"_s}, true},
         {"nowplaying", "Now Playing", "See and control what's playing in your music or video app.",

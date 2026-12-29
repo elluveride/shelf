@@ -34,6 +34,7 @@ qt_add_qml_module(shelf-shell
         backend/folderstack.h backend/folderstack.cpp
         backend/cclayout.h backend/cclayout.cpp
         backend/widgets.h backend/widgets.cpp
+        backend/calendarevents.h backend/calendarevents.cpp
         backend/weather.h backend/weather.cpp
         backend/startup.h backend/startguard.h backend/kwinwatch.h backend/kwinwatch.cpp backend/launch.h backend/prewarm.h backend/prewarm.cpp
         backend/widgetsources.h backend/widgetsources.cpp
@@ -354,6 +355,11 @@ if(BUILD_TESTING)
     set_target_properties(tst_widgets PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_widgets PRIVATE Qt6::Test Qt6::Qml Qt6::DBus)
     add_test(NAME shell-widgets COMMAND tst_widgets)
+    add_executable(tst_calendarevents tests/tst_calendarevents.cpp backend/calendarevents.cpp backend/minuteclock.cpp)
+    target_include_directories(tst_calendarevents PRIVATE backend)
+    set_target_properties(tst_calendarevents PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_calendarevents PRIVATE Qt6::Test Qt6::Qml)
+    add_test(NAME shell-calendarevents COMMAND tst_calendarevents)
     add_executable(tst_weather tests/tst_weather.cpp backend/weather.cpp backend/widgetsources.cpp)
     target_include_directories(tst_weather PRIVATE backend)
     set_target_properties(tst_weather PROPERTIES AUTOMOC ON)

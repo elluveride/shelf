@@ -23,6 +23,8 @@ Methods
     GetConversation(s id) -> s                              JSON {id, title, ..., transcript: [...]} ("" if unknown)
     PinConversation(s id, b pinned) -> b / RenameConversation(s id, s title) -> b / DeleteConversation(s id) -> b
     ListMemories() -> s / DeleteMemory(x id) -> b           memory store (Settings reads the SQLite file directly)
+    GetEvent(s key) -> s / DeleteEvent(s key) -> b           an event of the local calendar for the Jarvis app's page, JSON {id, key,
+                                                            title, when, place} ("" if it is gone); keys: events.py, upcoming.json
     GetMcpStatus() -> s / ReloadMcp() -> s                  JSON [{name, transport, readOnly, enabled, state, error, tools}]
     GetVoiceStatus() -> s                                   JSON {available, stt, tts, recorder, hint, ttsHint, speaks}
     StartListening(s conversation_id) -> b / StopListening(b submit) -> b    push-to-talk
@@ -181,6 +183,15 @@ class AgentInterface(ServiceInterface):
         return self.engine.delete_memory(memory_id)
 
     @method()
+    def GetEvent(self, key: "s") -> "s":  # noqa: F821
+        e = self.engine.show_event(key)
+        return json.dumps(e) if e else ""
+
+    @method()
+    def DeleteEvent(self, key: "s") -> "b":  # noqa: F821
+        return self.engine.delete_event(key)
+
+    @method()
     async def GetMcpStatus(self) -> "s":  # noqa: F821
         return json.dumps(await self.engine.mcp_status())
 
@@ -282,6 +293,7 @@ async def serve(make_engine) -> int:
     print(f"shelf-agent: serving {DBUS_NAME} at {DBUS_PATH}", flush=True)
     asyncio.ensure_future(iface._refresh_status())
     iface.engine.reminders.start()
+    iface.engine.calendar.start()
     if iface.engine.load_settings().screenAwareness:
         asyncio.ensure_future(iface.engine.screen.prepare())
     try:

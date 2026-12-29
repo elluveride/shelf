@@ -338,11 +338,44 @@ void Agent::onScreenshotDone(const QString &file)
     if (!file.isEmpty())
         attach({file});
     Q_EMIT takingScreenshot(false);
+    comeForward();
+}
+
+void Agent::comeForward()
+{
     // out of the Dock again: a Wayland window can't do that itself
     auto msg = QDBusMessage::createMethodCall(u"org.shelf.Shell"_s, u"/Shell"_s, u"org.shelf.Shell"_s, u"ActivateApp"_s);
     msg << u"org.shelf.jarvis"_s;
     msg.setAutoStartService(false);
     QDBusConnection::sessionBus().asyncCall(msg, 2000);
+}
+
+void Agent::setCalendar(const QVariantMap &sheet)
+{
+    m_calendar = sheet;
+    Q_EMIT calendarChanged();
+}
+
+void Agent::openEvent(const QString &key)
+{
+    call(u"GetEvent"_s, {key}, [this](QDBusPendingCallWatcher *w) {
+        QDBusPendingReply<QString> r = *w;
+        if (r.isError()) {
+            append({{u"type"_s, u"error"_s}, {u"text"_s, tr("The event can't be shown: Jarvis isn't running. To start it now, run systemctl --user start shelf-agent.")}});
+            return;
+        }
+        QVariantMap event = QJsonDocument::fromJson(r.value().toUtf8()).object().toVariantMap();
+        event[u"kind"_s] = event.isEmpty() ? u"gone"_s : u"event"_s;
+        setCalendar(event);
+    });
+}
+
+void Agent::deleteEvent()
+{
+    if (m_calendar.value(u"kind"_s).toString() != u"event")
+        return;
+    call(u"DeleteEvent"_s, {m_calendar.value(u"key"_s).toString()});
+    closeCalendar();
 }
 
 void Agent::openSettings()

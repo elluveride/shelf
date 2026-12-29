@@ -41,6 +41,8 @@ public Q_SLOTS:
         window->show();
         window->raise();
         window->requestActivate();
+        if (agent)
+            agent->comeForward();
     }
     Q_SCRIPTABLE void AttachFiles(const QStringList &paths)
     {
@@ -48,6 +50,12 @@ public Q_SLOTS:
             agent->newConversation();
             agent->attach(paths);
         }
+        Activate();
+    }
+    Q_SCRIPTABLE void OpenEvent(const QString &key)
+    {
+        if (agent)
+            agent->openEvent(key);
         Activate();
     }
     Q_SCRIPTABLE void OpenConversation(const QString &id)
@@ -78,10 +86,12 @@ int main(int argc, char *argv[])
     p.addHelpOption();
     QCommandLineOption askFiles(u"ask-files"_s, u"Attach these files to a new question (Finder's Ask Jarvis)"_s);
     QCommandLineOption openId(u"open"_s, u"Open a conversation by id"_s, u"id"_s);
+    QCommandLineOption event(u"event"_s, u"Show an event of the calendar (the Calendar widget)"_s, u"key"_s);
     QCommandLineOption ask(u"ask"_s, u"Ask this at start (testing, screenshots)"_s, u"text"_s);
     QCommandLineOption grab(u"grab"_s, u"Save the window to this PNG after the first answer (or 8 s), then quit"_s, u"png"_s);
     p.addOption(askFiles);
     p.addOption(openId);
+    p.addOption(event);
     p.addOption(ask);
     p.addOption(grab);
     p.addPositionalArgument(u"files"_s, u"Files to ask about (with --ask-files)"_s);
@@ -96,10 +106,12 @@ int main(int argc, char *argv[])
     auto *service = new JarvisService(&app);
     if (!p.isSet(grab) && bus.isConnected() && !bus.registerService(u"org.shelf.Jarvis"_s)) {
         auto msg = QDBusMessage::createMethodCall(u"org.shelf.Jarvis"_s, u"/Jarvis"_s, u"org.shelf.Jarvis"_s,
-                                                  files.isEmpty() ? (p.isSet(openId) ? u"OpenConversation"_s : u"Activate"_s)
-                                                                  : u"AttachFiles"_s);
+                                                  !files.isEmpty() ? u"AttachFiles"_s : p.isSet(event) ? u"OpenEvent"_s
+                                                  : p.isSet(openId) ? u"OpenConversation"_s : u"Activate"_s);
         if (!files.isEmpty())
             msg << files;
+        else if (p.isSet(event))
+            msg << p.value(event);
         else if (p.isSet(openId))
             msg << p.value(openId);
         bus.call(msg, QDBus::Block, 2000);
@@ -126,6 +138,8 @@ int main(int argc, char *argv[])
         agent->attach(files);
     if (agent && p.isSet(openId))
         agent->open(p.value(openId));
+    if (agent && p.isSet(event))
+        agent->openEvent(p.value(event));
     if (agent && p.isSet(ask))
         QTimer::singleShot(300, agent, [agent, text = p.value(ask)] { agent->send(text); });
     if (w && p.isSet(grab)) {

@@ -15,7 +15,7 @@ Audit of every testable requirement in [IDEA2.0.md](IDEA2.0.md), in its order, o
 
 † = run for this audit on 3ec5fcc: CTest (117 in the sandbox and finder-core), the tools tests (248), the token check, and the nested drivers so marked. Everything
 else in the evidence column was read (code, test, capture or older log), not run again. Numbers in brackets like [K3] point to "Contradictions".
-‡ = built and run in a second round the same day, on gg-typing; the rows with jarvis-cards-e2e.py on 28 December, on gg-controls.
+‡ = built and run in a second round the same day, on gg-typing; the rows with jarvis-cards-e2e.py on 28 December, on gg-controls; those with calendar-e2e.py on 29 December.
 Everything nested runs in a private KWin; "not tried live" means exactly that.
 
 ## 0 and 10: milestone gates
@@ -176,7 +176,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Swipe a banner away | done | banner-swipe.py † | not on a real touchpad |
 | Panel by the clock | done | captures † | |
 | Panel by two fingers from the right edge | missing | see the note under 12.3 | can't be done cleanly in KWin |
-| Widgets: Calendar, Weather, Batteries, World Clock, Now Playing, on the desktop too; Edit Widgets | done | tst_widgets †, tst_weather †, tst_worldclock † | |
+| Widgets: Calendar, Weather, Batteries, World Clock, Now Playing, on the desktop too; Edit Widgets | done | tst_widgets †, tst_weather †, tst_worldclock †; the Calendar shows what is next in Jarvis' local calendar (macOS' Up Next), a click opens it in Jarvis: tst_calendarevents ‡, calendar-e2e.py ‡ in light and dark | the look with events is an estimate, no still of 27 shows it |
 | To-do widget; Focus filters and allowed people | dropped (1.1) | 12.6 | [K11] |
 | Focus: Do Not Disturb, own modes, schedules, allowed apps | done | tst_settings `focusModes` †, tst_notifications `focusAllowedApps` † | |
 
@@ -293,8 +293,8 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | "+" to attach a file or screenshot | done | Composer.qml: the file panel, or an area of the screen while the window waits in the Dock; jarvis-app-flow, shell-screenshots †, jarvis-cards-e2e.py ‡ | no mic beside the field |
 | Jarvis app: history, search, pinned | done | jarvis-app-flow † | the still has a one-line summary under each title and a picture |
 | Ask Jarvis on text and pictures; Write with Jarvis | done (mock) | jarvis-picture-e2e.py †, tst_writesource †, textedit-e2e.py ‡; the right-click menu of every text field, one-line ones too, never of a password: field-menu.py, shelfkit-typing `menuOfAField` | the QML fields' menu is the field's that has the keyboard; the result is copied, not put in place |
-| Tools, read tier | done (mock) | agent/shelf_agent/tools.py; open windows, the Weather widget's forecast, reminders, a local calendar (events.py), notes (notes.py): test_everyday_tools.py, test_notes.py, shell-weather †, jarvis-cards-e2e.py ‡ | the calendar is Jarvis' own: no online accounts or .ics files, and the Calendar widget doesn't show its events |
-| Tools, reversible tier | done (mock) | open, volume, brightness, Dark Mode, Wi-Fi, Bluetooth, screenshot, timer, arranging a window (Undo puts all back), reminders with a notification at their time, events, notes (text files in Documents/Notes, never replaced); after outside content they ask: test_everyday_tools.py, test_notes.py, test_tasks.py †, jarvis-cards-e2e.py ‡ | reminders and events are listed only in Jarvis; events bring no notification |
+| Tools, read tier | done (mock) | agent/shelf_agent/tools.py; open windows, the Weather widget's forecast, reminders, a local calendar (events.py), notes (notes.py): test_everyday_tools.py, test_notes.py, shell-weather †, jarvis-cards-e2e.py ‡ | the calendar is Jarvis' own: no online accounts or .ics files; the Calendar widget shows its events |
+| Tools, reversible tier | done (mock) | open, volume, brightness, Dark Mode, Wi-Fi, Bluetooth, screenshot, timer, arranging a window (Undo puts all back), reminders with a notification at their time, events, notes (text files in Documents/Notes, never replaced); after outside content they ask: test_everyday_tools.py, test_notes.py, test_tasks.py †, jarvis-cards-e2e.py ‡ | reminders are listed only in Jarvis; events bring no notification |
 | Tools, consequential tier | partial | shell, write, move, delete, close a window, delete a reminder, an event or a note (to the Trash), MCP, each with a sheet: test_tasks.py † | nothing that needs root: "run as the user" only, no polkit |
 | Screen awareness, off by default | done (mock) | test_screen.py † | |
 | MCP, tiers, injected text is data | done | test_features.py, test_core.py † | |

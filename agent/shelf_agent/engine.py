@@ -36,7 +36,7 @@ from .keyring import NO_KEY_MESSAGE
 from .ledger import Ledger
 from .mcp import McpManager
 from .memory import MemoryStore
-from .events import EventStore
+from .events import Calendar, EventStore
 from .notes import Notes
 from .reminders import Reminders
 from .system import ApprovalGuard, Executor, NotApproved, resolve_app
@@ -266,6 +266,7 @@ class Engine:
         self.mcp = McpManager()
         self.reminders = Reminders(self.data_dir / "reminders.sqlite3", self.executor)
         self.events = EventStore(self.data_dir / "calendar.sqlite3")
+        self.calendar = Calendar(self.events)
         self.ctx = ToolContext(self.executor, self.timers, self.memory, self.mcp, reminders=self.reminders, events=self.events,
                                notes=Notes(self.executor.home))
         self.conversations: dict[str, Conversation] = {}
@@ -286,7 +287,7 @@ class Engine:
 
     def close(self):
         self.reminders.close()
-        self.events.close()
+        self.calendar.close()
         self.memory.close()
         self.history.close()
         self.bridge.drop()   # the tool bridge's socket and its private dir
@@ -411,6 +412,13 @@ class Engine:
             self.cancel(cid)
         self.conversations.pop(cid, None)
         return self.history.delete(cid)
+
+    # the event page of the Jarvis app: the user's own clicks, like the memory list of Settings
+    def show_event(self, key: str) -> dict | None:
+        return self.calendar.show(key)
+
+    def delete_event(self, key: str) -> bool:
+        return self.calendar.delete(key)
 
     def list_memories(self) -> list[dict]:
         return self.memory.all()

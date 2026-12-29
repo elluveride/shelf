@@ -140,5 +140,7 @@ Window {
                 y: parent.height - height
             }
         }
+
+        CalendarSheet { onShownChanged: if (!shown) composer.focusField() }
     }
 }
