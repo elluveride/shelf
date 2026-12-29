@@ -184,7 +184,7 @@ private:
             if (!calls.at(i).isEmpty())
                 QMetaObject::invokeMethod(field, calls.at(i).toLatin1().constData());
             else if (!Typing::isSecret(field))   // "Show" may have been turned off meanwhile
-                TextBridge::writeWithJarvis(selection(field));
+                TextBridge::writeFromField(field, selection(field), field->property("selectionStart").toInt(), field->property("selectionEnd").toInt());
         }, tr("Edit"));
         return true;
     }
@@ -207,6 +207,10 @@ void installQuickTyping()
     h.document = [](QObject *o) -> QTextDocument * {
         auto *e = qobject_cast<QQuickTextEdit *>(o);
         return e ? e->textDocument()->textDocument() : nullptr;
+    };
+    h.inSight = [](const QObject *o) {      // not: a rename that was given up, a page that is closed, Spotlight
+        const auto *i = qobject_cast<const QQuickItem *>(o);
+        return i && i->isVisible() && i->isEnabled() && i->window() && i->window()->isVisible();
     };
     h.toWindow = [](QObject *o, const QRectF &r) {
         auto *i = qobject_cast<QQuickItem *>(o);

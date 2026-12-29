@@ -119,7 +119,8 @@ voice in `~/.local/share/shelf/agent/piper/`, into pw-play/aplay). Missing piece
 ## Write with Jarvis / Ask Jarvis
 Opt+Cmd+J or Edit > Write with Jarvis… (every app's Edit menu in the menu bar) opens the shell's panel on the selection
 (primary selection, else the clipboard): `Rewrite(mode, text)` is a tool-less request whose selection is data; Copy
-puts the result on the clipboard. Finder's context menu > Ask Jarvis hands the files to the Jarvis app
+puts the result on the clipboard. From the right-click menu of a field in a Shelf app there is also Replace: the panel hands the result to that app
+(`org.shelf.Field`, `shelfkit/typing/textbridge.h`), which puts it in the selection's place only while the field's text is unchanged. Finder's context menu > Ask Jarvis hands the files to the Jarvis app
 (`org.shelf.Jarvis.AttachFiles`, or `shelf-jarvis --ask-files`), which sends them with `AskWithFiles`: their contents
 go along as data and the conversation is marked as holding outside content.
 
@@ -149,4 +150,4 @@ Harness helpers: `JARVIS_AGENT_JSON='{...}'` seeds the scenario's agent.json (fa
 
 ## Not built yet
 Wake word (docs/wake-word.md: what it would take), polkit for root actions, Ask Jarvis on selected text/images in other apps'
-context menus (only Finder files so far), Replace-in-place for Write with Jarvis (it copies the result instead).
+context menus (only Finder files so far), Replace for Write with Jarvis in other people's apps (it copies the result there).

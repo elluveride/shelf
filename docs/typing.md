@@ -20,6 +20,10 @@ for quotes, dashes and capitals.
 - **Quotes, dashes, capitals.** TextEdit only: rich text, and plain text that is unnamed or called .txt/.text (not CMakeLists.txt,
   requirements.txt and the like, nor text starting with `#!` or `<?`). Not in Latin-1 files, which have no curly quotes. Each is a
   step of its own for Undo.
+- **Write with Jarvis.** Last in a field's right-click menu when text is selected; never of a password. The panel's Replace comes back over
+  `org.shelf.Field` (`textbridge.h`): only the shell is heard, only with the id of the last text sent, only while the field is in sight, can be
+  written in and its whole text is the same. One step for Undo. A one-line field gets spaces for line breaks and keeps its text if it
+  doesn't take the result (length, validator).
 - **Switches.** System Settings > Keyboard > Text Input, kept in `~/.config/shelf/textinput.conf`; open apps watch the file.
 
 ## Physical Ctrl

@@ -48,6 +48,9 @@ class Jarvis : public QObject
     Q_PROPERTY(QString writeResult READ writeResult NOTIFY writeChanged)
     Q_PROPERTY(QString writePhase READ writePhase NOTIFY writeChanged)   // idle | streaming | done | error
     Q_PROPERTY(QString writeError READ writeError NOTIFY writeChanged)
+    // The text came from the menu of a field that can take the result: "" no | "waiting" (no result yet) | "ready" (its text is unchanged)
+    Q_PROPERTY(QString writeReplace READ writeReplace NOTIFY writeChanged)
+    Q_PROPERTY(QString writeNote READ writeNote NOTIFY writeChanged)   // why it can't be replaced any more
 
 public:
     explicit Jarvis(QObject *parent = nullptr);
@@ -96,7 +99,11 @@ public:
     QString writePhase() const { return m_writePhase; }
     QString writeError() const { return m_writeError; }
     // "" = read the selection (Wayland primary selection, then the clipboard; the Edit menu path copies first)
-    Q_INVOKABLE void openWrite(const QString &text);
+    // `service` and `id`: the field it is from (shelfkit/typing/textbridge.h)
+    Q_INVOKABLE void openWrite(const QString &text, const QString &service = {}, const QString &id = {});
+    QString writeReplace() const { return m_writeReplace; }
+    QString writeNote() const { return m_writeNote; }
+    Q_INVOKABLE void replaceWithWriteResult();   // only ever from a click
     Q_INVOKABLE void rewrite(const QString &mode);
     Q_INVOKABLE void copyWriteResult();
 
@@ -135,6 +142,9 @@ private:
     void updateSharing();
     // Hands `then` the front window as JSON and its picture (PNG), or empty ones when nothing is to be shared
     void withFrontWindow(std::function<void(const QString &info, const QByteArray &picture)> then);
+    void askField(const QString &method, const QVariantList &args, std::function<void(int)> answered);
+    void fieldLost(int why);
+    void checkField();
     bool writeEvent(const QString &cid) const { return !m_writeConversation.isEmpty() && cid == m_writeConversation; }
 
     QDBusServiceWatcher *m_watcher = nullptr;
@@ -155,4 +165,5 @@ private:
     class QTimer *m_voiceHide = nullptr;
     bool m_writeOpen = false;
     QString m_writeSource, m_writeMode, m_writeResult, m_writePhase = QStringLiteral("idle"), m_writeError, m_writeConversation;
+    QString m_writeService, m_writeField, m_writeReplace, m_writeNote;
 };
