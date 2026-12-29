@@ -6,6 +6,8 @@
 #include <QFile>
 #include <QQuickWindow>
 
+#include <rhi/qrhi.h>
+
 #include <algorithm>
 #include <chrono>
 
@@ -20,6 +22,18 @@ qint64 nowMs()
 {
     using namespace std::chrono;
     return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
+
+// On the window's render thread, its scene graph just gone. What stays with the context is the lists Qt uploads by: they keep the
+// size of the busiest frame (0.5 MB per closed panel). The only call that empties them takes the linked shader programs along,
+// which would make the next opening slower, so those are put back.
+void dropUploadLists(QRhi *rhi)
+{
+    const QByteArray programs = rhi ? rhi->pipelineCacheData() : QByteArray();
+    if (programs.isEmpty())   // couldn't be put back
+        return;
+    rhi->releaseCachedResources();
+    rhi->setPipelineCacheData(programs);
 }
 }
 
@@ -91,7 +105,12 @@ void SurfaceMemory::release(QQuickWindow *w, bool context)
         return;
     w->setPersistentSceneGraph(false);
     w->setPersistentGraphics(!context);
-    w->releaseResources();
+    static const bool off = qgetenv("SHELF_MEMORY_SAVERS").startsWith('0');
+    QMetaObject::Connection lists;
+    if (!context && !off)
+        lists = connect(w, &QQuickWindow::sceneGraphInvalidated, this, [w] { dropUploadLists(w->rhi()); }, Qt::DirectConnection);
+    w->releaseResources();   // returns when the render thread is done
+    disconnect(lists);
     // the next hide starts over: everything stays until the timers run out
     w->setPersistentGraphics(true);
     w->setPersistentSceneGraph(true);

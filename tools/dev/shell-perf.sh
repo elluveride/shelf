@@ -12,6 +12,7 @@
 #   desk  15 min: apps running and a few panels used, then the same after 11 min of rest; with PERF_REAL=1 this is the
 #         state to compare with the smaps of the installed shell
 #   speed 3 min: opening times (first, again), and CPU time and frame times of the open and close animations
+#   reopen 5 min: panels that stay for good, opened again after they gave up their textures (PERF_SHELL_ENV=SHELF_PANEL_KEEP_MS=2000)
 #   first 1 min: the first opening of every panel, nothing else
 #   keepcost 12 min: what each closed panel still holds, one after the other
 #   leak  opens and closes every panel <cycles> (100) times, heap and memory every tenth of the way

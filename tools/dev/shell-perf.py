@@ -211,6 +211,20 @@ def main():
     if "first" in MODES:   # 1 min: the first opening of every panel alone
         spin(20)
         res["first"] = {w: open_panel(w) for w in PANELS}
+    if "reopen" in MODES:   # 4 min: panels that stay, opened again after they gave up their textures; with SHELF_PANEL_KEEP_MS=2000
+        spin(10)
+        res["reopen"] = {}
+        for w in ("spotlight", "cc", "nc", "apps", "menu:apple"):
+            ms, cpu = [], []
+            for i in range(14):
+                a = tasks()
+                t = open_panel(w)
+                cpu.append(sum(v[2] - a.get(k, (0, 0, 0))[2] for k, v in tasks().items()) / 1e6)
+                ms.append(t)
+                spin(3.2)
+            kept = [x for x in ms[4:] if x is not None]   # by the fourth time it stays (SurfaceMemory::lettingGo)
+            res["reopen"][w] = {"ms": statistics.median(kept or [-1]), "max": max(kept or [-1]), "cpu_ms": statistics.median(cpu[4:]), "n": len(kept)}
+            print(w, res["reopen"][w], flush=True)
     if "speed" in MODES:   # 3 min: opening times, then what the open and close animations cost (needs SHELF_FRAME_PROBE)
         spin(10)
         first = {w: open_panel(w) for w in PANELS}
