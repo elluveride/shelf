@@ -1,5 +1,6 @@
 #include "nightshift.h"
 #include "kdeconfig.h"
+#include "nightuntil.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -58,11 +59,34 @@ void NightShiftBackend::refresh()
 
 QString NightShiftBackend::schedule() const
 {
-    if (KdeConfig::read(u"kwinrc"_s, u"NightColor"_s, u"Active"_s, u"false"_s) != u"true")
+    NightUntil::Before now{KdeConfig::read(u"kwinrc"_s, u"NightColor"_s, u"Active"_s, u"false"_s) == u"true",
+                           KdeConfig::read(u"kwinrc"_s, u"NightColor"_s, u"Mode"_s, u"DarkLight"_s)};
+    if (untilTomorrow())   // the schedule is what comes back
+        now = NightUntil::before();
+    if (!now.active)
         return u"off"_s;
-    if (KdeConfig::read(u"kwinrc"_s, u"NightColor"_s, u"Mode"_s, u"DarkLight"_s) == u"Constant")
+    if (now.mode == u"Constant")
         return u"always"_s;
     return KdeConfig::read(u"knighttimerc"_s, u"General"_s, u"Source"_s, u"Location"_s) == u"Times" ? u"custom"_s : u"sunset"_s;
+}
+
+bool NightShiftBackend::untilTomorrow() const { return NightUntil::at().isValid(); }
+
+QDateTime NightShiftBackend::until() const
+{
+    const QDateTime at = NightUntil::at();
+    return at.isValid() ? at : NightUntil::next(QTime::fromString(to(), u"HH:mm"_s), QDateTime::currentDateTime());
+}
+
+void NightShiftBackend::setUntilTomorrow(bool on)
+{
+    if (on == untilTomorrow())
+        return;
+    if (on)
+        NightUntil::start(until(), m_notify);
+    else
+        NightUntil::stop(true, m_notify);
+    refresh();
 }
 
 static QString hhmm(const QString &stored, const QString &fallback)
@@ -86,6 +110,7 @@ void NightShiftBackend::setSchedule(const QString &s)
 {
     if (s == schedule() || !(s == u"off" || s == u"sunset" || s == u"custom" || s == u"always"))
         return;
+    NightUntil::stop(false, m_notify);   // a schedule that is chosen counts from now on
     if (s == u"off") {
         KdeConfig::write(u"kwinrc"_s, u"NightColor"_s, u"Active"_s, false, m_notify);
     } else {

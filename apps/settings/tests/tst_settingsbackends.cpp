@@ -7,6 +7,7 @@
 #include "commandrunner.h"
 #include "keyboard.h"
 #include "nightshift.h"
+#include "nightuntil.h"
 #include "power.h"
 #include "settings.h"
 #include "windowmanager.h"
@@ -652,6 +653,49 @@ private Q_SLOTS:
         dead.preview(3000);          // no KWin: no call
     }
 
+    void nightShiftUntilTomorrow()
+    {
+        const QDate d(2026, 12, 29);
+        QCOMPARE(NightUntil::next(QTime(7, 0), QDateTime(d, QTime(23, 0))), QDateTime(d.addDays(1), QTime(7, 0)));
+        QCOMPARE(NightUntil::next(QTime(7, 0), QDateTime(d, QTime(2, 0))), QDateTime(d, QTime(7, 0)));
+        QCOMPARE(NightUntil::next(QTime(7, 0), QDateTime(d, QTime(7, 0))), QDateTime(d.addDays(1), QTime(7, 0)));
+
+        NightShiftBackend n([](const QString &, const QVariantList &) { return QVariantMap{{u"available"_s, true}}; }, false, nullptr);
+        const auto kwin = [] { return KdeConfig::read(u"kwinrc"_s, u"NightColor"_s, u"Active"_s) + u' ' + KdeConfig::read(u"kwinrc"_s, u"NightColor"_s, u"Mode"_s); };
+        n.setSchedule(u"custom"_s);
+        QVERIFY(!n.untilTomorrow());
+        n.setUntilTomorrow(true);
+        QVERIFY(n.untilTomorrow());
+        QCOMPARE(kwin(), u"true Constant"_s);
+        QCOMPARE(n.schedule(), u"custom"_s);   // the pane goes on showing the schedule
+        QCOMPARE(n.until().time().toString(u"HH:mm"_s), n.to());
+        n.setUntilTomorrow(false);
+        QCOMPARE(kwin(), u"true DarkLight"_s);
+        QCOMPARE(n.schedule(), u"custom"_s);
+
+        // the shell: not yet, then over
+        n.setUntilTomorrow(true);
+        {
+            NightUntil::Watch early;
+            QVERIFY(n.untilTomorrow());
+        }
+        KdeConfig::write(NightUntil::file(), u"Until"_s, u"At"_s, QDateTime::currentDateTime().addSecs(-60).toString(Qt::ISODate), false);
+        NightUntil::Watch late;
+        QVERIFY(!n.untilTomorrow());
+        QCOMPARE(kwin(), u"true DarkLight"_s);
+
+        // another schedule chosen meanwhile counts, and nothing comes back later
+        n.setSchedule(u"off"_s);
+        n.setUntilTomorrow(true);
+        QCOMPARE(n.schedule(), u"off"_s);
+        n.setSchedule(u"always"_s);
+        QVERIFY(!n.untilTomorrow());
+        QCOMPARE(kwin(), u"true Constant"_s);
+        late.check();
+        QCOMPARE(kwin(), u"true Constant"_s);
+        n.setSchedule(u"off"_s);
+    }
+
     void powerAndLock()
     {
         QStringList daemons;
@@ -732,6 +776,15 @@ private Q_SLOTS:
         QVERIFY(calls.contains(u"reconfigure "_s));
         w.setTitlebarDoubleClick(u"none"_s);
         QCOMPARE(w.titlebarDoubleClick(), u"none"_s);
+        calls.clear();
+        QVERIFY(!w.separateSpaces());   // KWin's own default; Shelf's session turns it on
+        w.setSeparateSpaces(true);
+        QCOMPARE(KdeConfig::read(u"kwinrc"_s, u"Windows"_s, u"PerOutputVirtualDesktops"_s), u"true"_s);
+        QCOMPARE(calls, QStringList{u"reconfigure "_s});
+        w.setSeparateSpaces(true);      // nothing new: KWin isn't bothered
+        QCOMPARE(calls.size(), 1);
+        w.setSeparateSpaces(false);
+        QVERIFY(!w.separateSpaces());
         w.setTitlebarDoubleClick(u"shade"_s);   // not offered
         QCOMPARE(w.titlebarDoubleClick(), u"none"_s);
     }

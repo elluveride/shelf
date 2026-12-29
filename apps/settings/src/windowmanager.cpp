@@ -96,3 +96,18 @@ void WindowManagerBackend::setTitlebarDoubleClick(const QString &action)
         m_kwin(u"reconfigure"_s, QString());
     Q_EMIT changed();
 }
+
+bool WindowManagerBackend::separateSpaces() const
+{
+    return KdeConfig::read(u"kwinrc"_s, u"Windows"_s, u"PerOutputVirtualDesktops"_s, u"false"_s) == u"true";
+}
+
+void WindowManagerBackend::setSeparateSpaces(bool on)
+{
+    if (on == separateSpaces())
+        return;
+    KdeConfig::write(u"kwinrc"_s, u"Windows"_s, u"PerOutputVirtualDesktops"_s, on, m_notify);
+    if (m_kwin)
+        m_kwin(u"reconfigure"_s, {});
+    Q_EMIT changed();
+}

@@ -51,6 +51,7 @@ target_link_libraries(shelfappstore PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::D
 
 qt_add_executable(shelf-appstore src/main.cpp)
 target_link_libraries(shelf-appstore PRIVATE shelfappstore shelfappstoreplugin KF6::WindowSystem)
+shelf_shared_fonts(shelf-appstore)
 set(APPSTORE_TARGETS shelfappstore shelfappstoreplugin shelf-appstore)
 
 install(TARGETS shelf-appstore ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})

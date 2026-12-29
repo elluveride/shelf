@@ -52,6 +52,7 @@ void LauncherEntries::apply(const QString &sender, const QString &appUri, const 
     const QString id = idFromUri(appUri);
     if (id.isEmpty())
         return;
+    const bool had = !badge(id).isEmpty();
     Entry &e = m_entries[id];
     const QVariantMap before = e.state;
     e.sender = sender;
@@ -61,6 +62,8 @@ void LauncherEntries::apply(const QString &sender, const QString &appUri, const 
         return;
     ++m_revision;
     Q_EMIT changed();
+    if (!had && !badge(id).isEmpty())
+        Q_EMIT badgeShown(id);
 }
 
 void LauncherEntries::forget(const QString &sender)

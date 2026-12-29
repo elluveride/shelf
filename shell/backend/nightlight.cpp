@@ -101,6 +101,7 @@ void NightLight::toggle()
         } else {
             own.deleteGroup(u"Before"_s);
         }
+        own.deleteGroup(u"Until"_s);   // "until tomorrow" (nightuntil.h) ends with a click here
         own.sync();
         if (s.pause)
             pause();

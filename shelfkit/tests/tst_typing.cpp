@@ -123,7 +123,8 @@ private Q_SLOTS:
     }
     void init()
     {
-        for (int i = 0; i < 4; ++i) TextInputSettings::instance()->set(TextInputSettings::Option(i), true);
+        for (int i = 0; i < TextInputSettings::Count; ++i) TextInputSettings::instance()->set(TextInputSettings::Option(i), true);
+        TextInputSettings::instance()->setReplacements({});
         QQmlComponent c(&m_engine);
         c.setData(kQml, QUrl());
         m_win.reset(qobject_cast<QQuickWindow *>(c.create()));
@@ -551,6 +552,56 @@ private Q_SLOTS:
         QFETCH(QString, after);
         if (const auto c = SmartText::capital(before)) before.replace(c->from, c->length, c->with);
         QCOMPARE(before, after);
+    }
+
+    void replacementRule_data()
+    {
+        QTest::addColumn<QString>("before");
+        QTest::addColumn<QString>("after");
+        for (const auto &[a, b] : {std::pair("omw", "On my way!"), {"I'm omw", "I'm On my way!"}, {"(omw", "(On my way!"}, {"\u201comw", "\u201cOn my way!"},
+                                   {"xomw", "xomw"}, {"omwx", "omwx"}, {"OMW", "OMW"}, {"a/omw", "a/omw"}, {"", ""}, {"omw ", "omw "}, {"so :)", "so \u263a"}})
+            QTest::newRow(a) << QString::fromUtf8(a) << QString::fromUtf8(b);
+    }
+    void replacementRule()
+    {
+        QFETCH(QString, before);
+        QFETCH(QString, after);
+        if (const auto c = SmartText::replacement(before, {{u"omw"_s, u"On my way!"_s}, {u":)"_s, u"\u263a"_s}})) before.replace(c->from, c->length, c->with);
+        QCOMPARE(before, after);
+    }
+
+    void replacements()   // System Settings > Keyboard > Text Replacements
+    {
+        TextBehavior b;
+        QVERIFY(!b.setReplacement(u"two words"_s, u"x"_s));
+        QVERIFY(!b.setReplacement(u" "_s, u"x"_s));
+        QVERIFY(b.setReplacement(u"omw"_s, u"Late"_s));
+        QVERIFY(b.setReplacement(u"omw"_s, u"On my way!"_s));   // changes the one there is
+        QCOMPARE(b.replacements().size(), 1);
+        TextInputSettings again(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/shelf/textinput.conf"_s);
+        QCOMPARE(again.replacements(), TextInputSettings::instance()->replacements());   // another app reads the same
+
+        const auto type = [&](const char *n, const QString &t) {
+            focus(n, {});
+            for (const QChar c : t) QTest::keyClick(m_win.data(), c == u'\n' ? char('\r') : c.toLatin1());
+            return item(n)->property("text").toString();
+        };
+        QCOMPARE(type("edit", u"omw now"_s), u"On my way! now"_s);
+        QCOMPARE(type("edit", u"omw."_s), u"On my way!."_s);
+        QCOMPARE(type("edit", u"omw\nx"_s), u"On my way!\nx"_s);
+        QCOMPARE(type("edit", u"omwa omw"_s), u"omwa omw"_s);   // not while the word goes on
+        QCOMPARE(type("field", u"omw now"_s), u"omw now"_s);     // one line: a name, an address, a search
+        type("edit", u"omw "_s);
+        while (item("edit")->property("canUndo").toBool() && !item("edit")->property("text").toString().startsWith(u"omw"_s))
+            QMetaObject::invokeMethod(item("edit"), "undo");
+        QCOMPARE(item("edit")->property("text").toString().trimmed(), u"omw"_s);
+        item("edit")->setProperty("readOnly", true);
+        focus("edit", u"omw"_s);
+        QTest::keyClick(m_win.data(), ' ');
+        QCOMPARE(item("edit")->property("text").toString(), u"omw"_s);
+        item("edit")->setProperty("readOnly", false);
+        b.removeReplacement(u"omw"_s);
+        QCOMPARE(type("edit", u"omw now"_s), u"omw now"_s);
     }
 
     void access()   // what a screen reader is told

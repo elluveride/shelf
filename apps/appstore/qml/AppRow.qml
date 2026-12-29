@@ -31,6 +31,7 @@ Item {
         Text {
             width: parent.width
             text: row.app.name || ""
+            horizontalAlignment: Text.AlignLeft
             font: Tokens.bodyStyleFont
             color: Tokens.labelPrimary
             elide: Text.ElideRight
@@ -38,6 +39,7 @@ Item {
         Text {
             width: parent.width
             text: row.app.summary || ""
+            horizontalAlignment: Text.AlignLeft
             font: Tokens.calloutStyleFont
             color: Tokens.labelSecondary
             elide: Text.ElideRight

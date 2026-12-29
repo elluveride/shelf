@@ -11,6 +11,7 @@ Column {
     spacing: Tokens.settingsGroupGap
 
     InputSourcesSheet { id: sources }
+    TextReplacementsSheet { id: replacements }
 
     // slider position <-> stop index (7 evenly spaced ticks, like macOS)
     readonly property var ticks: [0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 1]
@@ -61,11 +62,10 @@ Column {
             reason: qsTr("PC keyboards have no Globe (fn) key that reaches the desktop. Control-Command-Space shows Emoji & Symbols.")
             PopupButton { value: qsTr("Show Emoji & Symbols") }
         }
-        TipRow {
+        SettingRow {
             label: qsTr("Keyboard navigation")
-            detail: qsTr("Use keyboard navigation to move focus between controls. Press the Tab key to move focus forward and Shift Tab to move focus backward.")
-            reason: qsTr("Tab always moves focus between controls in apps on Linux; there is no switch to limit it.")
-            Switch { checked: true }
+            detail: qsTr("Use keyboard navigation to move focus between controls. Press the Tab key to move focus forward and Shift Tab to move focus backward. When off, Tab only goes to text fields and lists in Shelf\u2019s apps.")
+            Switch { objectName: "keyboardNavigation"; checked: TextBehavior.keyboardNavigation; onToggled: (on) => TextBehavior.keyboardNavigation = on }
         }
         SettingRow {
             PushButton { text: qsTr("Keyboard Shortcuts…"); onClicked: pane.navigate("keyboard/shortcuts") }
@@ -105,9 +105,8 @@ Column {
             detail: qsTr("When off, a held letter repeats.")
             Switch { objectName: "typingAccents"; Accessible.name: qsTr("Hold a key to choose an accent"); checked: TextBehavior.accents; onToggled: (on) => TextBehavior.accents = on }
         }
-        TipRow {
-            reason: qsTr("Shelf has no system-wide text replacement service.")
-            PushButton { text: qsTr("Text Replacements…") }
+        SettingRow {
+            PushButton { objectName: "textReplacements"; text: qsTr("Text Replacements…"); onClicked: replacements.open = true }
         }
     }
     Text {

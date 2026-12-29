@@ -503,6 +503,9 @@ private Q_SLOTS:
         QCOMPARE(s.notificationPreviews(), QStringLiteral("unlocked"));
         s.setNotificationPreviews(QStringLiteral("never"));
         QCOMPARE(s.notificationPreviews(), QStringLiteral("never"));
+        QVERIFY(s.notificationsWhenSharing());
+        s.setNotificationsWhenSharing(false);
+        QVERIFY(!s.notificationsWhenSharing());
         s.setNotificationPreviews(QStringLiteral("bogus"));
         QCOMPARE(s.notificationPreviews(), QStringLiteral("unlocked"));
 
@@ -530,6 +533,9 @@ private Q_SLOTS:
         QCOMPARE(p.value(QStringLiteral("style")).toString(), QStringLiteral("alerts"));
         QVERIFY(!p.value(QStringLiteral("sound")).toBool());
         QVERIFY(p.value(QStringLiteral("center")).toBool());
+        QVERIFY(p.value(QStringLiteral("badges")).toBool());
+        s.setNotificationAppOption(QStringLiteral("org.kde.dolphin"), QStringLiteral("badges"), false);
+        QVERIFY(!s.notificationPolicy(QStringLiteral("org.kde.dolphin")).value(QStringLiteral("badges")).toBool());
         QVERIFY(other.notificationPolicy(QStringLiteral("never.seen")).value(QStringLiteral("allow")).toBool());
         s.forgetNotificationApp(QStringLiteral("Some App/2"));
         QCOMPARE(s.notificationApps().size(), 1);

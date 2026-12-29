@@ -56,10 +56,11 @@ Column {
             label: qsTr("To")
             PopupButton { options: pane.times; value: NightShift.to; onActivated: (v) => NightShift.setTo(v) }
         }
-        TipRow {
+        SettingRow {
             label: qsTr("Turn on until tomorrow")
-            reason: qsTr("Night Shift can't be switched on until a set time; use Always On and switch it off later.")
-            Switch { checked: false }
+            enabled: NightShift.available && (NightShift.untilTomorrow || NightShift.schedule !== "always")
+            detail: enabled ? qsTr("Until %1. Then the schedule counts again.").arg(NightShift.until.toLocaleString(Qt.locale(), "dddd ") + NightShift.until.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)) : ""
+            Switch { checked: NightShift.untilTomorrow; onToggled: (v) => NightShift.setUntilTomorrow(v) }
         }
         SettingRow {
             label: qsTr("Color temperature")

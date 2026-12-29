@@ -39,7 +39,7 @@ Column {
         }
         TipRow {
             label: qsTr("Hover Text")
-            reason: qsTr("Hover Text needs the screen reader layer Shelf doesn't have yet.")
+            reason: qsTr("Shelf can\u2019t enlarge only the text under the pointer. Zoom enlarges the whole screen.")
             Switch { checked: false }
         }
     }

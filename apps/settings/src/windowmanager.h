@@ -16,6 +16,7 @@ class WindowManagerBackend : public QObject
     QML_SINGLETON
     Q_PROPERTY(QString minimizeEffect READ minimizeEffect NOTIFY changed)   // "genie" | "scale" | "none"
     Q_PROPERTY(QString titlebarDoubleClick READ titlebarDoubleClick NOTIFY changed)   // "zoom" | "minimize" | "none"
+    Q_PROPERTY(bool separateSpaces READ separateSpaces NOTIFY changed)   // kwinrc [Windows] PerOutputVirtualDesktops, live with a reconfigure
 
 public:
     // kwin(method, arg): org.kde.kwin.Effects <method>(arg) for load/unload/isEffectLoaded, or "reconfigure" on /KWin.
@@ -29,6 +30,8 @@ public:
     QString titlebarDoubleClick() const;
     Q_INVOKABLE void setMinimizeEffect(const QString &effect);
     Q_INVOKABLE void setTitlebarDoubleClick(const QString &action);
+    bool separateSpaces() const;
+    Q_INVOKABLE void setSeparateSpaces(bool on);
 
 Q_SIGNALS:
     void changed();

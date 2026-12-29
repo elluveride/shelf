@@ -113,10 +113,14 @@ static void testNames()
     assert(argv.size() == 2 && argv[0] == u"/usr/bin/shelf-activity-monitor" && argv[1] == u"--flag");
     assert(parseCmdline(QByteArray()).isEmpty());
     // comm is cut to 15 bytes by the kernel: use the executable name when it extends comm
-    assert(processDisplayName(u"shelf-activity-"_s, argv) == u"shelf-activity-monitor");
-    assert(processDisplayName(u"sleep"_s, {u"sleep"_s, u"60"_s}) == u"sleep");
-    assert(processDisplayName(u"kworker/0:1"_s, {}) == u"kworker/0:1");
-    assert(processDisplayName(u"python3"_s, {u"/usr/bin/python3"_s, u"x.py"_s}) == u"python3");
+    assert(processDisplayName("shelf-activity-", argv) == u"shelf-activity-monitor");
+    assert(processDisplayName("Notes from the ", {u"/home/x/Notes from the race"_s}) == u"Notes from the race");
+    const QString arabic = QString::fromUtf8("\u062a\u0642\u0631\u064a\u0631 \u0627\u0644\u0645\u0648\u0633\u0645");
+    assert(processDisplayName(arabic.toUtf8().first(15), {u"/home/x/"_s + arabic}) == arabic);   // 15 bytes end in the middle of a letter
+    assert(processDisplayName(arabic.toUtf8().first(15), {}) == arabic.first(8));
+    assert(processDisplayName("sleep", {u"sleep"_s, u"60"_s}) == u"sleep");
+    assert(processDisplayName("kworker/0:1", {}) == u"kworker/0:1");
+    assert(processDisplayName("python3", {u"/usr/bin/python3"_s, u"x.py"_s}) == u"python3");
 }
 
 static void testHistory()

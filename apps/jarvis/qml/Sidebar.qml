@@ -89,6 +89,7 @@ Rectangle {
                     Text {
                         width: parent.width
                         text: row.modelData.title || qsTr("New Conversation")
+                        horizontalAlignment: Text.AlignLeft
                         elide: Text.ElideRight
                         font: Tokens.emphasizedFont
                         color: row.selected && sidebar.window.active ? Tokens.settingsLabelOnAccent : Tokens.labelPrimary
@@ -97,6 +98,7 @@ Rectangle {
                 Text {
                     width: parent.width
                     text: row.modelData.snippet || ""
+                    horizontalAlignment: Text.AlignLeft
                     elide: Text.ElideRight
                     maximumLineCount: 1
                     font: Tokens.subheadlineStyleFont

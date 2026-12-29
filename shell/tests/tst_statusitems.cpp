@@ -150,7 +150,13 @@ private Q_SLOTS:
     {
         QCOMPARE(LauncherEntries::idFromUri(u"application://org.mozilla.firefox.desktop"_s), u"org.mozilla.firefox"_s);
         LauncherEntries e(nullptr);
+        QStringList shown;
+        connect(&e, &LauncherEntries::badgeShown, this, [&](const QString &id) { shown << id; });
+        e.apply(u":1.7"_s, u"application://b.desktop"_s, {{u"progress"_s, 0.4}, {u"progress-visible"_s, true}});   // no badge
         e.apply(u":1.7"_s, u"application://a.desktop"_s, {{u"count"_s, 3}, {u"count-visible"_s, true}});
+        e.apply(u":1.7"_s, u"application://a.desktop"_s, {{u"count"_s, 4}});
+        QCOMPARE(shown, QStringList{u"a"_s});   // told once, not at every count
+        e.apply(u":1.7"_s, u"application://a.desktop"_s, {{u"count"_s, 3}});
         QCOMPARE(e.badge(u"a"_s), u"3"_s);
         QCOMPARE(e.progress(u"a"_s), -1.0);
         const int rev = e.revision();

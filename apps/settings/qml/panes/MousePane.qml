@@ -53,7 +53,7 @@ Column {
         TipRow {
             label: qsTr("Smart zoom")
             detail: qsTr("Double-tap with One Finger")
-            reason: qsTr("Needs a touch-surface mouse (Magic Mouse); none is connected.")
+            reason: qsTr("Only Apple\u2019s Magic Mouse has a surface for this gesture.")
             Switch { checked: false }
         }
     }

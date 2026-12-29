@@ -111,8 +111,10 @@ void Sampler::sampleProcesses(quint64 ticksPerCpu)
         row.user = m_users.value(*uid);
         if (row.user.isEmpty())
             row.user = m_users[*uid] = userName(*uid);
-        const QString comm = QString::fromUtf8(readFile(entry + QStringLiteral("/comm"))).trimmed();
-        row.name = processDisplayName(comm.isEmpty() ? entry : comm, comm.size() >= 15 ? commandLine(pid) : QStringList());
+        QByteArray comm = readFile(entry + QStringLiteral("/comm"));
+        if (comm.endsWith('\n'))   // a name cut after a space keeps it, or the executable wouldn't be recognised
+            comm.chop(1);
+        row.name = comm.isEmpty() ? entry : processDisplayName(comm, comm.size() >= kCommMax ? commandLine(pid) : QStringList()).trimmed();
         row.cpuSeconds = double(metrics->utime + metrics->stime) / clockTicks;
         row.threads = parseStatusThreads(status).value_or(0);
         row.memoryBytes = metrics->rssBytes;

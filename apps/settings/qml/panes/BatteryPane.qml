@@ -53,7 +53,7 @@ Column {
         }
         TipRow {
             label: qsTr("Charging")
-            reason: qsTr("Charge limits (charge_control_end_threshold) need administrator rights to change.")
+            reason: qsTr("Only an administrator can set a charge limit, and Shelf can\u2019t ask for that yet.")
             SFSymbol { name: "info.circle"; pointSize: Tokens.settingsInfoGlyph; color: Tokens.labelSecondary }
         }
     }
@@ -84,7 +84,7 @@ Column {
         }
     }
     FooterButtons {
-        Tip { reason: qsTr("Shelf has no wake for network access or other battery options yet."); PushButton { text: qsTr("Options…") } }
+        Tip { reason: qsTr("Shelf has no more battery options."); PushButton { text: qsTr("Options…") } }
         Tip { reason: qsTr("Shelf has no help book."); HelpButton {} }
     }
 }

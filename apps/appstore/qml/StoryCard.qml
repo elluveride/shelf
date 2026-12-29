@@ -30,6 +30,7 @@ Rectangle {
         Text {
             width: parent.width
             text: card.app.title || card.app.name || ""
+            horizontalAlignment: Text.AlignLeft
             font: Tokens.appStoreStoryTitleFont
             color: Tokens.labelPrimary
             wrapMode: Text.Wrap
@@ -40,6 +41,7 @@ Rectangle {
         Text {
             width: parent.width
             text: card.app.subtitle || card.app.summary || ""
+            horizontalAlignment: Text.AlignLeft
             font: Tokens.bodyStyleFont
             color: Tokens.labelSecondary
             elide: Text.ElideRight

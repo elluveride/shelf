@@ -88,13 +88,16 @@ inline QStringList parseCmdline(const QByteArray &cmdline)
 
 // The kernel cuts comm to 15 bytes ("shelf-activity-"); when the executable name extends comm, show it instead,
 // as Activity Monitor shows the full process name.
-inline QString processDisplayName(const QString &comm, const QStringList &argv)
+constexpr int kCommMax = 15;
+inline QString processDisplayName(const QByteArray &comm, const QStringList &argv)
 {
-    constexpr int kCommMax = 15;
-    if (comm.size() < kCommMax || argv.isEmpty())
-        return comm;
-    const QString exe = argv.first().section(QLatin1Char('/'), -1);
-    return exe.startsWith(comm) ? exe : comm;
+    QString name = QString::fromUtf8(comm);
+    if (comm.size() < kCommMax)
+        return name;
+    while (name.endsWith(QChar::ReplacementCharacter))   // cut in the middle of a letter
+        name.chop(1);
+    const QString exe = argv.isEmpty() ? QString() : argv.first().section(QLatin1Char('/'), -1);
+    return exe.startsWith(name) ? exe : name;
 }
 
 // ---------------------------------------------------------------- /proc/stat

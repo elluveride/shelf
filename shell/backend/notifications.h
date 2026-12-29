@@ -73,6 +73,8 @@ public:
     void setDoNotDisturb(bool on);
     QStringList focusAllowed() const { return m_focusAllowed; }
     void setFocusAllowed(const QStringList &apps);
+    // the display is shared or mirrored, and Settings says no banners then: all go straight to Notification Center
+    void setBannersHidden(bool hidden);
     static bool focusLetsThrough(const QStringList &allowed, const QString &desktopEntry, const QString &appName);
     bool serverActive() const { return m_serverActive; }
 
@@ -128,6 +130,7 @@ private:
     QHash<QString, qint64> m_toggledAt;   // last expand/collapse per group key (ms since epoch)
     uint m_nextId = 1;
     bool m_dnd = false;
+    bool m_bannersHidden = false;
     bool m_clock24h = false;
     QStringList m_focusAllowed;
     bool m_serverActive = false;

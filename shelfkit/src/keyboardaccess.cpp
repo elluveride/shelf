@@ -1,4 +1,5 @@
 #include "keyboardaccess.h"
+#include "textinputsettings.h"
 
 #include <QAccessible>
 #include <QDateTime>
@@ -168,6 +169,7 @@ KeyboardAccess::KeyboardAccess(QObject *parent)
     m_soon.setInterval(200);
     connect(&m_soon, &QTimer::timeout, this, &KeyboardAccess::describe);
     qApp->installEventFilter(this);
+    TextInputSettings::instance()->followNavigation();
 }
 
 bool KeyboardAccess::marked(const QQuickItem *item) { return item && item->property(kMark).toBool(); }

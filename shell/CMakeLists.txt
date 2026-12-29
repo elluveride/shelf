@@ -64,7 +64,7 @@ qt_add_qml_module(shelf-shell
         backend/sharedfonts.h backend/sharedfonts.cpp backend/glcontexts.h backend/glcontexts.cpp
         backend/wallpaperprovider.h backend/wallpaperprovider.cpp
         backend/minuteclock.h backend/minuteclock.cpp
-        backend/nightlight.h backend/nightlight.cpp
+        backend/nightlight.h backend/nightlight.cpp backend/screenshare.h backend/screenshare.cpp backend/nightuntil.h
         backend/wakewatch.h backend/sleepreport.h
         backend/clockhands.h backend/clockhands.cpp
         backend/seenarea.h backend/seenarea.cpp
@@ -333,10 +333,10 @@ if(BUILD_TESTING)
     set_target_properties(tst_windoworder PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_windoworder PRIVATE Qt6::Test)
     add_test(NAME shell-windoworder COMMAND tst_windoworder)
-    add_executable(tst_notifications tests/tst_notifications.cpp backend/notifications.cpp backend/settings.cpp)
+    add_executable(tst_notifications tests/tst_notifications.cpp backend/notifications.cpp backend/settings.cpp backend/screenshare.h backend/screenshare.cpp)
     target_include_directories(tst_notifications PRIVATE backend)
     set_target_properties(tst_notifications PROPERTIES AUTOMOC ON)
-    target_link_libraries(tst_notifications PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus)
+    target_link_libraries(tst_notifications PRIVATE PkgConfig::SOUNDS Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus)
     add_test(NAME shell-notifications COMMAND tst_notifications)
     # no session bus: the model must never register org.freedesktop.Notifications on the developer's bus
     set_tests_properties(shell-notifications PROPERTIES ENVIRONMENT "DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent;XDG_CACHE_HOME=${CMAKE_CURRENT_BINARY_DIR}/test-cache")

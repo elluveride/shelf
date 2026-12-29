@@ -184,8 +184,8 @@ Column {
         SettingRow {
             alignTop: true
             label: qsTr("Displays have separate Spaces")
-            detail: qsTr("Each display switches Spaces on its own. Set for the Shelf session.")
-            Switch { checked: true; enabled: false }
+            detail: WindowManager.separateSpaces ? qsTr("Each display switches Spaces on its own.") : qsTr("All displays switch Spaces together.")
+            Switch { checked: WindowManager.separateSpaces; onToggled: (v) => WindowManager.setSeparateSpaces(v) }
         }
     }
     FooterButtons {

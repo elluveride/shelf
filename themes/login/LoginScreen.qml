@@ -166,6 +166,8 @@ Item {
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: modelData.realName || modelData.name
+                    width: Math.min(implicitWidth, root.width - 48 - 58.5)   // beside the picture
+                    elide: Text.ElideRight
                     font { family: root.textFamily; pixelSize: 15; weight: Font.DemiBold }
                     color: "white"
                     style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.25)
@@ -225,6 +227,8 @@ Item {
             id: nameText
             anchors { horizontalCenter: parent.horizontalCenter; top: whoFace.bottom; topMargin: root.fieldShown ? 15 : 13.5 }
             text: root.user.realName || root.user.name
+            width: Math.min(implicitWidth, root.width - 48)
+            elide: Text.ElideRight
             font { family: root.textFamily; pixelSize: 15; weight: Font.DemiBold }
             color: "white"
             style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.25)

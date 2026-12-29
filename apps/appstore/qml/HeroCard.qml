@@ -75,6 +75,7 @@ Item {
         Text {
             width: parent.width
             text: card.app.title || card.app.name || ""
+            horizontalAlignment: Text.AlignLeft
             font: Tokens.appStoreHeroTitleFont
             color: Tokens.appStoreHeroText
             wrapMode: Text.Wrap
@@ -85,6 +86,7 @@ Item {
         Text {
             width: parent.width
             text: card.app.subtitle || card.app.summary || ""
+            horizontalAlignment: Text.AlignLeft
             font: Tokens.bodyStyleFont
             color: Tokens.appStoreHeroSubtext
             elide: Text.ElideRight
@@ -118,6 +120,7 @@ Item {
             Text {
                 width: parent.width
                 text: card.app.name || ""
+                horizontalAlignment: Text.AlignLeft
                 font: Tokens.emphasizedFont
                 color: Tokens.appStoreHeroText
                 elide: Text.ElideRight

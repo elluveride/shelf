@@ -47,7 +47,7 @@ Column {
         TipRow {
             label: qsTr("Look up & data detectors")
             detail: qsTr("Tap with three fingers")
-            reason: qsTr("Shelf has no system-wide Look Up.")
+            reason: qsTr("Shelf can\u2019t look up a word where it stands. Spotlight has a dictionary.")
             Switch { checked: false }
         }
         SettingRow {
