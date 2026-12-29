@@ -32,6 +32,7 @@ target_link_libraries(shelfnetagentcore PUBLIC Qt6::Core Qt6::DBus KF6::KIOCore)
 qt_add_executable(shelf-net-agent src/main.cpp
     ${CMAKE_SOURCE_DIR}/shelfkit/src/windowshadow.h ${CMAKE_SOURCE_DIR}/shelfkit/src/windowshadow.cpp)
 target_link_libraries(shelf-net-agent PRIVATE shelfnetagent shelfnetagentplugin shelfnetagentcore KF6::WindowSystem)
+shelf_shared_fonts(shelf-net-agent)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     foreach(t shelfnetagent shelfnetagentplugin shelf-net-agent shelfnetagentcore)
         target_compile_options(${t} PRIVATE -mno-direct-extern-access)

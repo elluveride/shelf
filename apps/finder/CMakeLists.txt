@@ -65,6 +65,7 @@ target_link_libraries(shelffinder PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::DBu
 
 qt_add_executable(shelf-finder src/main.cpp)
 target_link_libraries(shelf-finder PRIVATE shelffinder shelffinderplugin finder-menu)
+shelf_shared_fonts(shelf-finder)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     foreach(t shelffinder shelffinderplugin shelf-finder)
         target_compile_options(${t} PRIVATE -mno-direct-extern-access)
