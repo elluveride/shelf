@@ -330,6 +330,7 @@ package_shelf-desktop() {
            shelf-screenshot shelf-preview shelf-textedit shelf-archive-utility shelf-activity-monitor shelf-appstore shelf-music shelf-tools shelf-keyd fish fastfetch
            kwin plasma-workspace kscreenlocker sddm xdg-desktop-portal-kde polkit-kde-agent
            networkmanager-qt bluez-qt pulseaudio-qt powerdevil kscreen baloo kio-extras
+           pipewire-audio pulse-native-provider xdg-user-dirs   # sound cards and Bluetooth sound, sound in apps, Documents and Downloads
            flatpak packagekit archlinux-appstream-data poppler-qt6 libheif keyd ddcutil kvantum mesa hunspell-en_us
            qt6-multimedia qt6-webengine syntax-highlighting kservice
            appmenu-gtk-module libdbusmenu-gtk3)   # GTK 3 apps export their menu bar to the global menu (Wayland)
