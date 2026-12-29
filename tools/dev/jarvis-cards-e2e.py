@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Jarvis app's "+" button and rich cards, and Jarvis' window, weather and reminder tools on the real KWin and shell of a nested session,
+"""The rich cards in Spotlight's answer card and in the Jarvis app, the app's "+" button, and Jarvis' window, weather, reminder, calendar and note tools on the real KWin and shell of a nested session,
 with the mock Messages API (no account, no network: the forecast is a recorded one, put where the Weather widget keeps its last):
   export UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<dir> SHELL_WRAP="python3 tools/dev/jarvis-cards-e2e.py seed bash tools/dev/jarvis-wrap.sh"
   SHOT_APP_CMD='python3 tools/dev/jarvis-cards-e2e.py light' SHOT_APP_WAIT=240 SHOT_APP_EXITS=1 tools/dev/kwin-shot.sh build OUT light-run-cards"""
@@ -114,6 +114,119 @@ for action, right in (("left", lambda g: g[0] < 12 and 700 < g[2] <= 720), ("qua
     ui.check(f"{action}: Undo puts it back", at() == start, (at(), start))
 ui.check("an unknown id or action is refused", glass("ArrangeWindow", wid, "explode") == "('',)" and glass("ArrangeWindow", "nope", "left") == "('',)")
 
+
+# ---- Spotlight's answer card: the same cards on its glass
+def on_card(name, role=None, wait=10):
+    """(name, checked, centre) of a control on Spotlight's surface, which covers the screen"""
+    end = time.time() + wait
+    while True:
+        for node, r, n, states, b in a11y.walk(a11y.app("shelf-shell", 5)):
+            if name.lower() in n.lower() and (role is None or r == role) and b[2] > 0 and b[0] >= 500 and b[0] + b[2] <= 940:
+                return n, states.contains(4), (b[0] + b[2] / 2, b[1] + b[3] / 2)
+        if time.time() > end:
+            return None
+        time.sleep(0.4)
+
+
+def spotlight(text):
+    ui.shell("CloseAll")
+    time.sleep(0.8)
+    ui.shell("ShowJarvis", text)
+    time.sleep(3)
+
+
+SPOTLIT = lambda: on_card("Ask a follow-up", wait=0) is not None  # noqa: E731
+spotlight("how is the weather")
+s = on_card("Weather in Phoenix")
+ui.check("Spotlight, weather: the widget's place and forecast", s is not None, s)
+ui.capture(f"{MODE}-spotlight-weather")
+
+spotlight("which windows are open")
+s = on_card("Terminal", "push button", 6) or on_card("Terminal", "button", 2)
+ui.check("Spotlight, windows: a row for the Terminal", s is not None, s)
+ui.capture(f"{MODE}-spotlight-windows")
+if s:
+    ui.kwin_js("for (const w of workspace.windowList()) if (w.resourceClass.includes('textedit')) workspace.activeWindow = w")
+    ui.click(*s[2], 1.5)
+    ui.check("Spotlight, a click brings it forward and Spotlight goes", "terminal" in str(ui.active_window()).lower() and not SPOTLIT(), ui.active_window())
+
+spotlight("remind me")
+s = on_card("Call the dentist", "check box")
+ui.check("Spotlight, reminder: a circle to tick off", s is not None and not s[1], s)
+if s:
+    ui.click(*s[2], 1.2)
+    s = on_card("Call the dentist", "check box")
+    ui.check("Spotlight, ticked, and the card stays", s is not None and s[1] and SPOTLIT(), s)
+    ui.key(ui.TAB, 0.3)
+    ui.key(57, 1.2)         # Space
+    s = on_card("Call the dentist", "check box")
+    ui.check("Spotlight, Tab and Space take the tick back", s is not None and not s[1], s)
+    ui.capture(f"{MODE}-spotlight-reminder")
+    ui.key(ui.ESC, 1.2)
+    ui.check("Spotlight, Escape on a row closes it", not SPOTLIT())
+
+was = dark()
+spotlight("night look please")
+s = on_card("Dark Mode", "check box")
+ui.check("Spotlight, Dark Mode: a switch that says on", dark() and s is not None and s[1], (dark(), s))
+if s:
+    ui.click(*s[2], 1.5)
+    s = on_card("Dark Mode", "check box")
+    ui.check("Spotlight, the switch turns it off", not dark() and s is not None and not s[1], s)
+    ui.capture(f"{MODE}-spotlight-switch-off")
+    ui.click(*s[2], 1.5)
+    ui.capture(f"{MODE}-spotlight-switch-on")
+ui.shell("SetDark", "true" if was else "false")
+time.sleep(1)
+
+spotlight("find my lab notes")
+s = on_card("lab.txt")
+ui.check("Spotlight, files: found", s is not None, s)
+ui.capture(f"{MODE}-spotlight-files")
+
+# the calendar: added at once with Undo; what it says is outside content, so after a look at it the same thing asks
+spotlight("practice please")
+s = on_card("Track practice")
+ui.check("Spotlight, calendar: an event is added, with Undo", s is not None and on_card("Reminder", wait=0) is None and on_card("dd this event", wait=0) is None, s)
+ui.capture(f"{MODE}-spotlight-event")
+spotlight("my calendar")
+s = on_card("Track practice")
+ui.check("Spotlight, calendar: listed", s is not None, s)
+ui.type_text("practice please")
+ui.key(ui.RETURN, 3)
+ui.capture(f"{MODE}-spotlight-event-asks")
+ui.check("Spotlight, calendar: once it was read, adding asks", on_card("Allow", wait=3) is not None)
+ui.key(ui.ESC, 2)
+spotlight("my calendar")
+ui.check("Spotlight, calendar: Escape added nothing", on_card("Track practice") is not None and
+         sum("Track practice" == n for _, _, n, _, b in a11y.walk(a11y.app("shelf-shell", 5)) if b[2] > 0) == 1)
+
+# notes: real files, in this throwaway home
+note = home / "Documents/Notes/Shopping.txt"
+spotlight("jot it down")
+s = on_card("Shopping", "push button", 6) or on_card("Shopping", "button", 2)
+ui.check("Spotlight, notes: written as a file", s is not None and note.read_text() == "Milk\nEggs\n", s)
+spotlight("jot it down")
+ui.check("Spotlight, notes: the second is a file of its own", on_card("Shopping 2") is not None and note.read_text() == "Milk\nEggs\n" and (note.parent / "Shopping 2.txt").is_file())
+spotlight("my notes")
+s = on_card("Shopping 2")
+ui.check("Spotlight, notes: listed", s is not None, s)
+ui.capture(f"{MODE}-spotlight-notes")
+if s:
+    ui.click(*s[2], 1)
+    ui.check("Spotlight, notes: a click opens the note", ui.window("Shopping 2", 15) is not None and not SPOTLIT())
+    time.sleep(1)
+    ui.capture(f"{MODE}-spotlight-note-open")
+    ui.kwin_js("for (const w of workspace.windowList()) if (w.caption.includes('Shopping 2')) w.closeWindow()")
+    time.sleep(1)
+spotlight("drop the note")
+ui.check("Spotlight, notes: deleting asks", on_card("Allow", wait=4) is not None)
+ui.capture(f"{MODE}-spotlight-note-delete")
+ui.key(ui.ESC, 2)
+ui.check("Spotlight, notes: Escape keeps it", note.is_file())
+ui.shell("CloseAll")
+time.sleep(1)
+
 # the file panel comes from the real portal; Qt looks for it when the app starts
 portal = subprocess.Popen(["bash", str(HERE / "portal-e2e.sh"), ui.BUILD, "none"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                           env=dict(os.environ, PORTAL_LOG="/dev/null"))
@@ -165,6 +278,15 @@ ask("find my lab notes")
 s = spot("lab.txt", role="push button") or spot("lab.txt", role="button")
 ui.check("files: found, with its folder", s is not None and s[2].endswith("Documents"), s)
 ui.capture(f"{MODE}-card-files")
+
+ask("my calendar")
+s = spot("Track practice")
+ui.check("calendar: on a card in the app", s is not None and "15:00" in s[2] and "North field" in s[2], s)
+ui.capture(f"{MODE}-card-events")
+ask("my notes")
+s = spot("Shopping 2")
+ui.check("notes: on a card in the app", s is not None, s)
+ui.capture(f"{MODE}-card-notes")
 
 # "+"
 ui.pointer("keydown", CTRL, "key", 49, "keyup", CTRL)

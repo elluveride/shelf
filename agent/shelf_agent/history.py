@@ -8,7 +8,7 @@ pins.
     {"type": "user", "text", "files": [...]}      {"type": "assistant", "text"}
     {"type": "request", "requestId", "tool", "command", "detail", "state": pending|allowed|denied|expired}
     {"type": "notice", "kind", "text", "undoId"}  {"type": "error", "text"}
-    {"type": "card", "id", "kind": weather|windows|reminders|files|setting, "data"}   (tools.py)
+    {"type": "card", "id", "kind": weather|windows|reminders|events|notes|files|setting, "data"}   (tools.py)
 `claude_session` is the Claude Code session id of a conversation run on the Claude account (claude_cli.py); the next
 Ask resumes it with --resume.
 Retention: agent.json "historyDays" (0 = keep everything); pinned conversations are never pruned.

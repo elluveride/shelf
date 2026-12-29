@@ -23,7 +23,7 @@ Item {
                          : ci.type === "card" ? cardC : ci.type === "error" ? errorC : null
     }
 
-    Component { id: cardC; Item { implicitHeight: shown.implicitHeight; Card { id: shown; height: implicitHeight; item: ci.item } } }
+    Component { id: cardC; Item { implicitHeight: shown.implicitHeight; JarvisCard { id: shown; height: implicitHeight; item: ci.item; onUsed: (action) => Agent.useCard(ci.item.id, action) } } }
 
     Component {
         id: userC

@@ -26,6 +26,7 @@ class Jarvis : public QObject
     Q_PROPERTY(bool offline READ offline NOTIFY changed)            // the error is "daemon not running"
     Q_PROPERTY(bool needsSetup READ needsSetup NOTIFY changed)      // the error points at Settings > Jarvis (sign in, key)
     Q_PROPERTY(QVariantList notices READ notices NOTIFY noticesChanged)   // [{kind, text, undoId}]
+    Q_PROPERTY(QVariantList cards READ cards NOTIFY cardsChanged)   // [{id, kind, data}] of this question (tools.py, "card")
     // Screen awareness (System Settings > Jarvis > Screen, off by default): the app whose front window goes along with
     // the next question ("" = none does). What really went is a notice of kind "screen", from the daemon (screen.py).
     Q_PROPERTY(QString sharingApp READ sharingApp NOTIFY sharingAppChanged)
@@ -62,6 +63,7 @@ public:
     QString sharingApp() const { return m_sharingApp; }
     static bool screenAwareness();   // agent.json, read every time like the daemon does
     QVariantList notices() const { return m_notices; }
+    QVariantList cards() const { return m_cards; }
     QVariantMap request() const { return m_request; }
     bool busy() const { return m_phase == u"thinking" || m_phase == u"streaming" || m_phase == u"confirm"; }
     bool daemonRunning() const { return m_daemonRunning; }
@@ -73,6 +75,7 @@ public:
     Q_INVOKABLE void confirm(bool approved);   // the sheet's Allow / Don't Allow
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void undo(const QString &undoId);
+    Q_INVOKABLE void useCard(const QString &cardId, const QString &action);   // a click on a card; the daemon answers with Card
     Q_INVOKABLE void reset();                  // new conversation
     Q_INVOKABLE void openInApp();              // the Jarvis app, on this conversation
     Q_INVOKABLE void openSettings();           // System Settings > Jarvis (sign in with Claude / API key)
@@ -103,6 +106,7 @@ Q_SIGNALS:
     void frontAppNameChanged();
     void changed();
     void noticesChanged();
+    void cardsChanged();
     void requestChanged();
     void daemonRunningChanged();
     void voiceChanged();
@@ -113,6 +117,7 @@ private Q_SLOTS:
     void onDelta(const QString &cid, const QString &text);
     void onToolRequest(const QString &cid, const QString &rid, const QString &tool, const QString &command, const QString &detail);
     void onNotice(const QString &cid, const QString &kind, const QString &text, const QString &undoId);
+    void onCard(const QString &cid, const QString &item);
     void onDone(const QString &cid, const QString &info);
     void onError(const QString &cid, const QString &message);
     void onVoiceState(const QString &state, const QString &text);
@@ -120,6 +125,7 @@ private Q_SLOTS:
 
 private:
     bool mine(const QString &cid);
+    void clearCards();
     void setPhase(const QString &p);
     void fail(const QString &message, bool offline);
     void call(const QString &method, const QVariantList &args, std::function<void(QDBusPendingCallWatcher *)> done = {});
@@ -141,7 +147,7 @@ private:
     QString m_phase = QStringLiteral("idle");
     QString m_question, m_answer, m_error;
     bool m_offline = false;
-    QVariantList m_notices;
+    QVariantList m_notices, m_cards;
     QVariantMap m_request;
     QString m_voiceState = QStringLiteral("idle"), m_voiceText;
     bool m_voiceToggle = false;

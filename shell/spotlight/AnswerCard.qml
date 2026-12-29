@@ -5,8 +5,8 @@ import ShelfShell
 // Jarvis in Spotlight (IDEA.md 5.4 / 7.3), one glass body that changes shape as Siri's does in macOS 27
 // (SPEC-center-panel-motion.md 4): the search pill shrinks to the thinking capsule (dot ring and what Jarvis is doing),
 // which grows into the answer card. Top edge fixed, always centred. The card: close and open-in-app buttons, Jarvis's
-// mark and name, the question, the answer streaming in line by line (Markdown), chips with Undo, the confirmation
-// sheet, and the field for follow-ups at the bottom, whose button stops an answer in progress.
+// mark and name, the question, the answer streaming in line by line (Markdown), the Jarvis app's rich cards, chips with Undo,
+// the confirmation sheet, and the field for follow-ups at the bottom, whose button stops an answer in progress.
 // White ink in both appearances: the glass is always dark.
 Item {
     id: card
@@ -222,6 +222,14 @@ Item {
                     function follow() { if (Jarvis.busy || card.hasSheet) contentY = Math.max(0, contentHeight - height) }
                     onContentHeightChanged: follow()
                     onHeightChanged: follow()
+                    readonly property Item focused: Window.activeFocusItem
+                    onFocusedChanged: {   // Tab to a card's row that is out of sight
+                        let i = focused
+                        while (i && i !== rich) i = i.parent
+                        if (!i) return
+                        const y = focused.mapToItem(col, 0, 0).y
+                        contentY = Math.max(0, Math.min(Math.max(contentY, y + focused.height - height), y))
+                    }
 
                     Column {
                         id: col
@@ -297,6 +305,24 @@ Item {
                             }
                         }
                     }
+
+                        Column {   // weather, windows, files, switches…: the Jarvis app's cards
+                            id: rich
+                            width: parent.width
+                            visible: Jarvis.cards.length > 0
+                            spacing: Tokens.jarvisSectionGap
+                            Keys.onPressed: (e) => { if (e.key === Qt.Key_Escape || (e.modifiers & Qt.MetaModifier)) card.keyPressed(e) }
+                            Repeater {
+                                model: Jarvis.cards.length
+                                JarvisCard {
+                                    required property int index
+                                    onGlass: true
+                                    height: implicitHeight
+                                    item: Jarvis.cards[index] || ({})
+                                    onUsed: (action) => { Jarvis.useCard(item.id, action); if (leaves) card.closeRequested() }
+                                }
+                            }
+                        }
 
                     Flow {   // reversible actions that ran, with Undo
                         width: parent.width

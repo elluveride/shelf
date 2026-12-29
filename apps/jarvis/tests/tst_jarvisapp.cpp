@@ -3,6 +3,8 @@
 // asks again and clicks Allow (runs exactly once, in the daemon's dry run), then pins, searches and attaches a file.
 #include <QDBusConnection>
 #include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -343,6 +345,69 @@ private Q_SLOTS:
             QTRY_VERIFY(visibleButton(m_win, QStringLiteral("cardSwitch")));
             QTRY_COMPARE(visibleButton(m_win, QStringLiteral("cardSwitch"))->property("checked").toBool(), state[0] == 't');
         }
+    }
+
+    // the calendar's rows only say what is on; a note's row opens it. Both are text from outside
+    void eventsAndNotes()
+    {
+        QQmlEngine engine;
+        QQmlComponent c(&engine);
+        c.setData("import QtQuick\nimport ShelfJarvis\nWindow { visible: true; width: 420; height: 300; property alias card: shown\n"
+                  "JarvisCard { id: shown; height: implicitHeight } }", {});
+        QScopedPointer<QObject> made(c.create());
+        QVERIFY2(made, qPrintable(c.errorString()));
+        auto *win = qobject_cast<QQuickWindow *>(made.data());
+        auto *card = made->property("card").value<QQuickItem *>();
+        QVERIFY(QTest::qWaitForWindowExposed(win));
+        QSignalSpy used(card, SIGNAL(used(QString)));
+        const auto show = [&](const char *json) { card->setProperty("item", QJsonDocument::fromJson(json).object().toVariantMap()); };
+        show(R"({"id":"e","kind":"events","data":{"events":[{"id":1,"title":"<b>Practice</b>","when":"today at 15:00","place":"Field"},{"id":2,"title":"Trip","when":"Friday, all day","place":""}],"more":0}})");
+        QTRY_COMPARE(items(win, QStringLiteral("cardRow-1")).size(), 1);
+        auto *row = visibleButton(win, QStringLiteral("cardRow-0"));
+        QCOMPARE(row->property("head").toString(), QStringLiteral("<b>Practice</b>"));
+        QCOMPARE(row->property("line").toString(), QStringLiteral("today at 15:00 \u00b7 Field"));
+        QCOMPARE(visibleButton(win, QStringLiteral("cardRow-1"))->property("line").toString(), QStringLiteral("Friday, all day"));
+        QVERIFY(!row->property("activeFocusOnTab").toBool());
+        QTest::mouseClick(win, Qt::LeftButton, {}, row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint());
+        QCOMPARE(used.size(), 0);
+        show(R"({"id":"n","kind":"notes","data":{"notes":[{"name":"Lab","path":"/home/x/Documents/Notes/Lab.txt","when":"today"}],"more":0}})");
+        QTRY_COMPARE(items(win, QStringLiteral("cardRow-1")).size(), 0);
+        QVERIFY(card->property("leaves").toBool());
+        row = visibleButton(win, QStringLiteral("cardRow-0"));
+        QTest::mouseClick(win, Qt::LeftButton, {}, row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint());
+        QTRY_COMPARE(used.size(), 1);
+        QCOMPARE(used.at(0).at(0).toString(), QStringLiteral("open:/home/x/Documents/Notes/Lab.txt"));
+    }
+
+    // Spotlight shows the same card on glass that is dark in both appearances: white ink, and a click is handed on
+    void cardOnGlass()
+    {
+        QQmlEngine engine;
+        QQmlComponent c(&engine);
+        c.setData("import QtQuick\nimport ShelfJarvis\nWindow { visible: true; width: 420; height: 300; property alias card: shown\n"
+                  "JarvisCard { id: shown; onGlass: true; height: implicitHeight\n"
+                  "item: ({ id: 'r', kind: 'reminders', data: { reminders: [{ id: 7, text: 'Stretch', when: 'today at 18:00', done: false }], more: 0 } }) } }", {});
+        QScopedPointer<QObject> made(c.create());
+        QVERIFY2(made, qPrintable(c.errorString()));
+        auto *win = qobject_cast<QQuickWindow *>(made.data());
+        auto *card = made->property("card").value<QQuickItem *>();
+        QVERIFY(QTest::qWaitForWindowExposed(win));
+        QTRY_VERIFY(visibleButton(win, QStringLiteral("cardRow-0")));
+        QPointer<QQuickItem> row = visibleButton(win, QStringLiteral("cardRow-0"));
+        QCOMPARE(card->property("ink").value<QColor>(), QColor(Qt::white));
+        QVERIFY(!card->property("leaves").toBool());
+        QSignalSpy used(card, SIGNAL(used(QString)));
+        click(win, row);
+        QCOMPARE(used.size(), 1);
+        QCOMPARE(used.at(0).at(0).toString(), QStringLiteral("done:7"));
+        row->forceActiveFocus();
+        auto item = card->property("item").value<QJSValue>().toVariant().toMap();
+        item[QStringLiteral("data")] = QVariantMap{{QStringLiteral("reminders"), QVariantList{QVariantMap{{QStringLiteral("id"), 7}, {QStringLiteral("text"), QStringLiteral("Stretch")}, {QStringLiteral("done"), true}}}}};
+        card->setProperty("item", item);
+        QCoreApplication::processEvents();
+        QVERIFY(row && row->hasActiveFocus());   // ticked with the keyboard: it stays there
+        QTest::keyClick(win, Qt::Key_Space);
+        QCOMPARE(used.at(1).at(0).toString(), QStringLiteral("open:7"));
     }
 
     // an error that points at Settings > Jarvis (signed out, no key, cap) carries the same link as Spotlight's card
