@@ -9,6 +9,7 @@
 #include <QSaveFile>
 #include <QSettings>
 #include <QString>
+#include <QThread>
 #include <QWaitCondition>
 
 #include <csignal>
@@ -17,7 +18,9 @@
 #include <list>
 #include <thread>
 
+#include <cerrno>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <unistd.h>
 
 // Saving a file safely ends in fdatasync, and on a disk that is busy with something else (a build, a big copy) that takes seconds.
@@ -151,6 +154,31 @@ inline bool run(Job job)
     }
     return job();
 }
+
+// One program at a time saves in this folder. QSettings has a lock file of its own, but Qt 6.12.1's now and then lets two programs in
+// within a fraction of a millisecond, and the later one then writes over what the first has just saved (tst_filesaver's
+// twoProcessesAtTheSameTime lost a key in one run of thirty). The kernel's lock on the folder leaves nothing behind when a
+// program is killed. Whoever can't have it within ten seconds saves without it.
+class OneAtATime
+{
+public:
+    explicit OneAtATime(const QString &file)
+        : m_fd(::open(QFile::encodeName(QFileInfo(file).absolutePath()).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC))
+    {
+        QDeadlineTimer end(EndMs);
+        while (m_fd >= 0 && flock(m_fd, LOCK_EX | LOCK_NB) != 0 && (errno == EWOULDBLOCK || errno == EINTR) && !end.hasExpired())
+            QThread::usleep(500);
+    }
+    ~OneAtATime()
+    {
+        if (m_fd >= 0)
+            ::close(m_fd);
+    }
+    Q_DISABLE_COPY_MOVE(OneAtATime)
+
+private:
+    int m_fd;
+};
 
 inline bool writeNow(const QString &file, const QByteArray &content)
 {

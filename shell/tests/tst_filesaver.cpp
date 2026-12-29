@@ -6,6 +6,7 @@
 #include <QJsonDocument>
 #include <QProcess>
 #include <QRandomGenerator>
+#include <QSaveFile>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
@@ -78,8 +79,9 @@ static int child(const QStringList &a)
         std::optional<IniFile> ini;
         for (int n = 0; n < 200; ++n) {
             if (what == u"plain") {
-                QSettings s(dir + u"/two.ini"_s, QSettings::IniFormat);
+                IniFile s(dir + u"/two.ini"_s);   // System Settings and the apps: the same class without the thread
                 s.setValue(u"Plain/k%1"_s.arg(n), n);
+                s.sync();
             } else {
                 if (!ini)
                     ini.emplace(dir + u"/two.ini"_s);
@@ -315,7 +317,7 @@ private Q_SLOTS:
 
     void twoProcessesAtTheSameTime()
     {
-        for (int round = 0; round < 5; ++round) {
+        for (int round = 0; round < 12; ++round) {
             QFile::remove(m_dir.filePath(u"two.ini"_s));
             QProcess a, b;
             a.start(QCoreApplication::applicationFilePath(), {u"saver"_s, m_dir.path()});
@@ -325,6 +327,29 @@ private Q_SLOTS:
             const QStringList keys = IniFile(m_dir.filePath(u"two.ini"_s)).allKeys();
             QCOMPARE(keys.filter(u"Saver/"_s).size(), 200);
             QCOMPARE(keys.filter(u"Plain/"_s).size(), 200);
+        }
+    }
+
+    // Replaced while it is being read: QSettings can keep the old content for good (1 of 6000 rounds), IniFile must not
+    void everyChangeIsSeen()
+    {
+        const QString conf = m_dir.filePath(u"seen.ini"_s);
+        const auto put = [&conf](int n) {
+            QSaveFile f(conf);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("[A]\nn=" + QByteArray::number(n) + "\n");
+            QVERIFY(f.commit());
+        };
+        put(1000);
+        IniFile ini(conf);
+        for (int n = 1001; n < 3000; ++n) {
+            std::atomic<bool> done{false};
+            std::thread other([&] { put(n); done = true; });
+            while (!done)
+                ini.sync();
+            other.join();
+            ini.sync();
+            QCOMPARE(ini.value(u"A/n"_s).toInt(), n);
         }
     }
 

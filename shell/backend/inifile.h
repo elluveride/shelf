@@ -5,13 +5,21 @@
 #include <QThread>
 #include <QVariantMap>
 
+#include <atomic>
 #include <memory>
 #include <optional>
+#include <tuple>
+
+#include <sys/stat.h>
 
 // An .ini file as QSettings has it, held in memory: reading a value never touches the disk, and sync() hands what changed to
 // FileSaver, whose thread merges it into the file (System Settings writes the same one). All QSettings of one process on one file
 // share one lock, held while the disk writes; so the thread opens the file by another path (/proc/self/root is /), which Qt
 // takes for another file. The lock against other processes (<file>.lock) is the same one either way.
+// Qt keeps what it read of a file by name, with the size and time it saw then. When another program replaces the file during the
+// reading, the old content can stay under the new time: the change is never seen, and the next writing puts the old content back.
+// So nothing is read through that memory (onDisk()), and the path that is written through is used for nothing else, by one
+// program at a time (FileSaver::OneAtATime).
 // What can't be written (a full disk) stays a change of ours, and every later try writes all of them; but a key that another
 // process has changed since the try that failed is theirs: they chose later.
 class IniFile
@@ -63,7 +71,7 @@ public:
             m_unwritten->changes << std::exchange(m_changed, {});
         }
         const bool later = FileSaver::running();
-        FileSaver::run([file = later ? otherPath(m_file) : m_file, own = m_file, unwritten = m_unwritten] {
+        FileSaver::run([later, file = otherPath(m_file), own = m_file, unwritten = m_unwritten] {
             QList<Change> all;
             QVariantMap failed;
             {
@@ -73,9 +81,11 @@ public:
             }
             if (all.isEmpty())
                 return true;   // a job before this one took them along
+            QDir().mkpath(QFileInfo(own).absolutePath());
+            const FileSaver::OneAtATime alone(own);
             QVariantMap before;   // what the file really holds: a QSettings that failed keeps what it couldn't write
-            if (file != own) {
-                const QSettings disk(own, QSettings::IniFormat);
+            if (later) {
+                const QVariantMap disk = onDisk(own);
                 for (const Change &c : std::as_const(all))
                     before.insert(c.first, disk.value(c.first));
             }
@@ -87,6 +97,7 @@ public:
                 if (const QVariant theirs = before.value(it.key()); !same(theirs, *it))
                     theirs.isValid() ? s.setValue(it.key(), theirs) : s.remove(it.key());
             s.sync();
+            QThread::usleep(2000);   // Qt compares times in milliseconds: the next program's file gets a later one
             if (s.status() == QSettings::AccessError) {
                 qWarning("can't save %s", qPrintable(file));
                 const QMutexLocker lock(&unwritten->mutex);
@@ -121,6 +132,26 @@ private:
                 return;
         QFile::remove(lock);
     }
+    // The whole file as it is now. An open file stays what it is when another one takes its name, and /proc/self/fd/<n> is that one;
+    // the numbers go round, so that Qt (it remembers 30 names) never knows one.
+    static QVariantMap onDisk(const QString &file)
+    {
+        static std::atomic<int> turn{0};
+        const int fd = ::open(QFile::encodeName(file).constData(), O_RDONLY | O_CLOEXEC);
+        if (fd < 0)
+            return {};
+        const int n = fcntl(fd, F_DUPFD_CLOEXEC, 500 + 2 * (turn++ % 200));
+        QVariantMap out;
+        {
+            const QSettings s(QStringLiteral("/proc/self/fd/%1").arg(n < 0 ? fd : n), QSettings::IniFormat);
+            for (const QString &k : s.allKeys())
+                out.insert(k, s.value(k));
+        }
+        ::close(fd);
+        if (n >= 0)
+            ::close(n);
+        return out;
+    }
     static QString otherPath(const QString &file)
     {
         const QFileInfo info(file);
@@ -149,11 +180,15 @@ private:
             mine = m_unwritten->changes;
             failed = m_unwritten->failed;
         }
-        QSettings s(m_file, QSettings::IniFormat);
-        QVariantMap now;
-        for (const QString &k : s.allKeys())
-            now.insert(k, s.value(k));
-        const QVariantMap disk = now;
+        struct stat st {};
+        const bool there = ::stat(QFile::encodeName(m_file).constData(), &st) == 0;
+        const Stamp stamp{there, st.st_ino, st.st_size, st.st_mtim.tv_sec, st.st_mtim.tv_nsec, st.st_ctim.tv_sec, st.st_ctim.tv_nsec};
+        if (stamp != m_stamp) {   // taken before reading: too old at worst, and then it is read once more
+            m_disk = onDisk(m_file);
+            m_stamp = stamp;
+        }
+        const QVariantMap &disk = m_disk;
+        QVariantMap now = disk;
         for (const Change &c : std::as_const(mine)) {
             if (const auto f = failed.constFind(c.first); f != failed.cend() && !same(disk.value(c.first), *f))
                 continue;   // theirs
@@ -168,7 +203,10 @@ private:
         m_values = now;
     }
 
+    using Stamp = std::tuple<bool, ino_t, off_t, time_t, long, time_t, long>;
     QString m_file;
+    QVariantMap m_disk;     // what the file held when it had this stamp
+    Stamp m_stamp{};
     QVariantMap m_values;
     QList<Change> m_changed;
     std::shared_ptr<Unwritten> m_unwritten;
