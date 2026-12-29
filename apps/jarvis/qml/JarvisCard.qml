@@ -2,14 +2,14 @@ import QtQuick
 import ShelfKit
 
 // The one card of the Jarvis app and of Spotlight's answer card (shell/CMakeLists.txt compiles this very file). A rich card under Jarvis' answer (agent/shelf_agent/tools.py, "card"): the weather, a switch for what was turned on or off, and lists of
-// files, windows and reminders whose rows can be clicked. Whoever shows it hands `used` to the daemon (UseCard), which only does what the
+// files, notes, windows and reminders whose rows can be clicked, and of events, which only say what is on. Whoever shows it hands `used` to the daemon (UseCard), which only does what the
 // card lists and answers with the card as it is now. Everything a card shows is text from outside: always plain text, never markup.
 Rectangle {
     id: card
     property var item: ({})
     readonly property string kind: item.kind || ""
     readonly property var info: item.data || ({})
-    readonly property bool leaves: kind === "files" || kind === "windows"   // a click goes on in another window
+    readonly property bool leaves: kind === "files" || kind === "notes" || kind === "windows"   // a click goes on in another window
     signal used(string action)
 
     // Spotlight's glass is dark in both appearances: white ink there
@@ -34,7 +34,7 @@ Rectangle {
         width: parent.width - 2 * x
         anchors.verticalCenter: parent.verticalCenter
         sourceComponent: card.kind === "weather" ? weather : card.kind === "setting" ? setting
-                         : card.kind === "files" || card.kind === "windows" || card.kind === "reminders" ? rows : null
+                         : ["files", "notes", "windows", "reminders", "events"].includes(card.kind) ? rows : null
     }
 
     Component {
@@ -124,27 +124,43 @@ Rectangle {
                     required property int index
                     readonly property var modelData: list.entries[index] || ({})
                     readonly property bool reminder: card.kind === "reminders"
-                    readonly property string head: card.kind === "files" ? String(modelData.path).split("/").pop() : reminder ? modelData.text : modelData.app
-                    readonly property string line: card.kind === "files" ? String(modelData.path).split("/").slice(0, -1).join("/") || "/"
-                                                   : reminder ? modelData.when : modelData.title || (modelData.minimized ? qsTr("Minimized") : "")
+                    readonly property bool still: card.kind === "events"   // nothing to click
+                    readonly property string head: {
+                        switch (card.kind) {
+                        case "files": return String(modelData.path).split("/").pop()
+                        case "reminders": return modelData.text || ""
+                        case "events": return modelData.title || ""
+                        case "notes": return modelData.name || ""
+                        default: return modelData.app || ""
+                        }
+                    }
+                    readonly property string line: {
+                        switch (card.kind) {
+                        case "files": return String(modelData.path).split("/").slice(0, -1).join("/") || "/"
+                        case "reminders": case "notes": return modelData.when || ""
+                        case "events": return modelData.when + (modelData.place ? " \u00b7 " + modelData.place : "")
+                        default: return modelData.title || (modelData.minimized ? qsTr("Minimized") : "")
+                        }
+                    }
                     objectName: "cardRow-" + index
                     width: list.width
                     height: Tokens.jarvisAppRichCardRow
-                    activeFocusOnTab: true
+                    activeFocusOnTab: !still
                     Keys.onSpacePressed: act()
                     Keys.onReturnPressed: act()
-                    Accessible.role: reminder ? Accessible.CheckBox : Accessible.Button
+                    Accessible.role: reminder ? Accessible.CheckBox : still ? Accessible.StaticText : Accessible.Button
                     Accessible.name: head
                     Accessible.description: line
                     Accessible.checked: reminder && !!modelData.done
                     Accessible.onPressAction: act()
                     function act() {
-                        card.used(card.kind === "files" ? "open:" + modelData.path : reminder ? (modelData.done ? "open:" : "done:") + modelData.id : "front:" + modelData.id)
+                        if (still) return
+                        card.used(card.kind === "files" || card.kind === "notes" ? "open:" + modelData.path : reminder ? (modelData.done ? "open:" : "done:") + modelData.id : "front:" + modelData.id)
                     }
                     Rectangle {
                         anchors { fill: parent; leftMargin: -Tokens.jarvisAppRichCardPadding / 2; rightMargin: anchors.leftMargin }
                         radius: Tokens.jarvisAppRowRadius
-                        color: tap.pressed || hover.hovered ? card.hoverFill : "transparent"
+                        color: !row.still && (tap.pressed || hover.hovered) ? card.hoverFill : "transparent"
                         FocusRing { target: row; targetRadius: parent.radius }
                     }
                     Item {
@@ -154,7 +170,7 @@ Rectangle {
                         SFSymbol {
                             visible: card.kind !== "windows"
                             anchors.centerIn: parent
-                            name: !row.reminder ? (row.modelData.folder ? "folder" : "doc") : row.modelData.done ? "checkmark.circle.fill" : "circle"
+                            name: row.still ? "calendar" : card.kind === "notes" ? "note.text" : !row.reminder ? (row.modelData.folder ? "folder" : "doc") : row.modelData.done ? "checkmark.circle.fill" : "circle"
                             color: row.reminder && row.modelData.done ? Tokens.accent : card.ink2
                             pointSize: Tokens.jarvisAppRichCardCheck
                         }
