@@ -258,7 +258,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | **6.4 Preview**: zoom, rotate, crop, size, export, markup, signature, order and delete pages, forms | done | six CTest suites †, preview-e2e.py †, signature-e2e.py † | |
 | Insert pages from another file | done | preview-insert.py ‡, preview-pdf-test, preview-pagemix-test, preview-pdfwindow-test ‡ | from Finder and by menu; not by dragging pages from one Preview window to another |
 | Printing | owner | print sheet † | a real printer |
-| **6.5 Open and Save panels** | done | tst_portal †, panel-quicklook-e2e.py † | |
+| **6.5 Open and Save panels** | done | tst_portal †, panel-quicklook-e2e.py †; the pickers of Settings (account picture, VPN file) and the Setup Assistant get them too: file-panels.py, light and dark | |
 | **6.6 Terminal**: profiles, tabs, panes | done | terminal-profiles-splits †, terminal-e2e.py † | Cmd+D goes to KWin's Peek at Desktop until he moves that key; `shelf-firstrun` prints it |
 | **6.7 Activity Monitor** | partial | proc fixtures and ui tests † | Energy and GPU load have no source on nouveau; it says so |
 | **6.7 App Store**: Flathub | done | three CTest suites † | the real Flathub isn't part of a test |

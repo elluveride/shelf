@@ -1,4 +1,5 @@
 // shelf-settings: Shelf's System Settings (macOS 27 Golden Gate look). QML UI on ShelfKit; see apps/settings/qml.
+#include <QApplication>
 #include <QCommandLineParser>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -100,7 +101,7 @@ void countWarnings(QtMsgType type, const QMessageLogContext &ctx, const QString 
 
 int main(int argc, char *argv[])
 {
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);   // KDE's platform theme hands only these the portal's file panel (choosing a picture, importing a VPN)
     QGuiApplication::setApplicationName(u"shelf-settings"_s);
     QGuiApplication::setApplicationDisplayName(u"System Settings"_s);
     QGuiApplication::setOrganizationDomain(u"shelf.org"_s);
