@@ -64,7 +64,7 @@ qt_add_qml_module(shelf-shell
         backend/sharedfonts.h backend/sharedfonts.cpp backend/glcontexts.h backend/glcontexts.cpp
         backend/wallpaperprovider.h backend/wallpaperprovider.cpp
         backend/minuteclock.h backend/minuteclock.cpp
-        backend/nightlight.h backend/nightlight.cpp backend/screenshare.h backend/screenshare.cpp
+        backend/nightlight.h backend/nightlight.cpp backend/screenshare.h backend/screenshare.cpp backend/nightuntil.h
         backend/wakewatch.h backend/sleepreport.h
         backend/clockhands.h backend/clockhands.cpp
         backend/seenarea.h backend/seenarea.cpp

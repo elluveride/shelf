@@ -13,7 +13,7 @@ set(SETTINGS_BACKENDS
     src/commandrunner.h src/commandrunner.cpp src/kdeconfig.h src/kdeconfig.cpp
     src/accessibility.h src/accessibility.cpp src/pointertheme.h src/pointertheme.cpp src/spotlightindex.h src/spotlightindex.cpp
     src/privacy.h src/privacy.cpp src/users.h src/users.cpp src/secret.h src/secret.cpp src/inputdevices.h src/inputdevices.cpp
-    src/audio.h src/audio.cpp src/vpn.h src/vpn.cpp src/wireguardfile.h src/wireguardfile.cpp src/keyboard.h src/keyboard.cpp ${CMAKE_SOURCE_DIR}/shell/backend/keylayouts.h ${CMAKE_SOURCE_DIR}/shell/backend/keylayouts.cpp src/nightshift.h src/nightshift.cpp
+    src/audio.h src/audio.cpp src/vpn.h src/vpn.cpp src/wireguardfile.h src/wireguardfile.cpp src/keyboard.h src/keyboard.cpp ${CMAKE_SOURCE_DIR}/shell/backend/keylayouts.h ${CMAKE_SOURCE_DIR}/shell/backend/keylayouts.cpp src/nightshift.h src/nightshift.cpp ${CMAKE_SOURCE_DIR}/shell/backend/nightuntil.h
     src/power.h src/power.cpp src/windowmanager.h src/windowmanager.cpp
     ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.h ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.cpp
     src/systempanes.h src/systempanes.cpp ${CMAKE_SOURCE_DIR}/shell/backend/backgrounditems.h ${CMAKE_SOURCE_DIR}/shell/backend/backgrounditems.cpp ${CMAKE_SOURCE_DIR}/shell/backend/apps.h ${CMAKE_SOURCE_DIR}/shell/backend/apps.cpp

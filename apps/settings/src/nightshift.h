@@ -1,4 +1,5 @@
 #pragma once
+#include <QDateTime>
 #include <QObject>
 #include <QQmlEngine>
 #include <QVariantMap>
@@ -20,6 +21,8 @@ class NightShiftBackend : public QObject
     Q_PROPERTY(bool available READ available NOTIFY changed) // the outputs support gamma (false when KWin says so)
     Q_PROPERTY(bool running READ running NOTIFY changed)     // warming the screen right now
     Q_PROPERTY(QString schedule READ schedule NOTIFY changed)
+    Q_PROPERTY(bool untilTomorrow READ untilTomorrow NOTIFY changed)   // warm now; the shell brings the schedule back (nightuntil.h)
+    Q_PROPERTY(QDateTime until READ until NOTIFY changed)   // when that ends or would end
     Q_PROPERTY(QString from READ from NOTIFY changed)        // "HH:mm"
     Q_PROPERTY(QString to READ to NOTIFY changed)
     Q_PROPERTY(int temperature READ temperature NOTIFY changed)
@@ -38,6 +41,9 @@ public:
     bool available() const { return m_live.isEmpty() || m_live.value(QStringLiteral("available")).toBool(); }
     bool running() const { return m_live.value(QStringLiteral("running")).toBool(); }
     QString schedule() const;
+    bool untilTomorrow() const;
+    QDateTime until() const;
+    Q_INVOKABLE void setUntilTomorrow(bool on);
     QString from() const;
     QString to() const;
     int temperature() const;

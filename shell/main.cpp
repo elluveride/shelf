@@ -48,6 +48,7 @@
 #include "backend/screenmodel.h"
 #include "backend/screenshare.h"
 #include "backend/launcherentries.h"
+#include "backend/nightuntil.h"
 #include "backend/jarvis.h"
 #include "backend/minuteclock.h"
 #include "backend/notifications.h"
@@ -922,6 +923,8 @@ int main(int argc, char *argv[])
     // Back from sleep: timers stood still meanwhile (wakewatch.h)
     if (!p.isSet(grab)) {
         auto *wake = new WakeWatch(QDBusConnection::systemBus(), &app);
+        auto *warm = new NightUntil::Watch(&app);
+        QObject::connect(wake, &WakeWatch::woke, warm, &NightUntil::Watch::check);
         QObject::connect(wake, &WakeWatch::woke, &app, [&engine, lockFeed] {
             if (lockFeed)
                 lockFeed->clockJumped();
