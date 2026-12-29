@@ -41,7 +41,7 @@ Shelf is a from-scratch Linux reimplementation of the macOS 27 Golden Gate deskt
 
 **What "being Golden Gate" means here.** Shelf is a clone, not macOS: its own shell and apps never contain macOS code. (Unmodified Mac apps running on Linux, once ruled out here, are now a goal: 6.9.) The bar is: everything the user sees, clicks, types or hears is Golden Gate's, with Apple's real fonts, cursors, icons, wallpapers and sounds. Nothing visible may be a restyled KDE or GNOME app. KDE Frameworks and Plasma services are used only as invisible plumbing (networking, audio, Bluetooth, power, displays).
 
-**Private until it is ready.** This repository stays private: its history holds Apple's files. The owner plans to publish Shelf as free software later, from a new repository without them (10.1, 2). Apple assets are loaded from a local folder (4.1) and never committed to the repo, so the repo itself stays clean if it is ever shared with a second developer.
+**Private until it is ready.** This repository stays private: its history holds Apple's files. The owner plans to publish Shelf as free software later, from a new repository without them (10.1, 6). Apple assets are loaded from a local folder (4.1) and never committed to the repo, so the repo itself stays clean if it is ever shared with a second developer.
 
 ### Goals
 
@@ -547,7 +547,7 @@ After 1.0: Mac apps (6.9, once the spike in 10.1 says they can work), TextEdit, 
 
 ### 10.1 Next up (owner, 29 Dec 2026)
 
-The next things to build, in this order unless the owner changes it. **1 and 2 have high priority**; 3 and 4 are the first parts of 2 that the user sees. On the owner's PC Shelf's look stays Golden Gate: every choice here has a way back to it, and the checks of section 12 run with it.
+The next things to build, in this order unless the owner changes it. **1 has high priority**; the free release (6) matters as much as Ollama (5), and the font and the icons (2, 3) already prepare it. On the owner's PC Shelf's look stays Golden Gate: every choice here has a way back to it, and the checks of section 12 run with it.
 
 **1. Any PC, any graphics driver (high priority).** So far Shelf has run on one computer: Ryzen 5 4500, RTX 3060 on nouveau and NVK, two 1080p monitors, no battery.
 
@@ -556,22 +556,11 @@ The next things to build, in this order unless the owner changes it. **1 and 2 h
 - **Glass by strength:** measured at the first login, with the simpler levels for weak graphics and a flat look when only the processor draws. The owner can choose another level.
 - **Only what is there:** battery, lid, brightness, touchpad, touch screen, Wi-Fi, Bluetooth, fingerprint reader and several graphics cards each work or their controls are absent. A mix of scales, from 1x to 3x.
 - **Never a black screen:** when Shelf's session can't start, the login screen says so and offers the fallback session.
-- **Start from a USB stick:** an image to try Shelf without installing it, then an installer. Arch on x86-64 first; other distributions and ARM are not planned yet.
-- **Tests:** virtual machines (virtio and software drawing) on every round; a list of real machines with what was tried on each. Drivers nobody has tried are called untested, not supported. The owner needs to lend or find: one AMD, one Intel laptop, and one NVIDIA PC with NVIDIA's driver.
-- **Done when:** the daily-use bar of section 1 passes on those three, each from a fresh install.
+- **Start from a USB stick:** an image to try Shelf without installing it, then an installer. Arch on x86-64 first; CachyOS counts as Arch, with its own kernel and repositories; other distributions and ARM are not planned yet.
+- **Tests:** virtual machines (virtio and software drawing) on every round; a list of real machines with what was tried on each. Drivers nobody has tried are called untested, not supported. There is one tester, with a CachyOS PC on NVIDIA's driver. AMD, Intel and laptops can only be covered by virtual machines for now, which don't show driver faults, so they stay "untested" in the list.
+- **Done when:** the daily-use bar of section 1 passes on the tester's PC and in the virtual machines, each from a fresh install.
 
-**2. Ready to be free software (high priority).** Nothing is published before the owner says so.
-
-- **A free Shelf has nothing of Apple's in it:** no SF fonts, SF Symbols, icons, cursors, wallpapers, sounds, pictures or stills, and no logo. Apple's licences don't allow handing them out. This is why fonts and icons become a choice (3, 4).
-- **Its own default look:** free fonts (Inter is the fallback already), and an icon, symbol, cursor, wallpaper and sound set of its own or under a free licence. These have to be complete: a free Shelf must not look like one with holes.
-- **The owner's pack stays possible:** files from `~/.local/share/shelf/apple-assets` replace the defaults on his PC, outside the repository. Shelf never downloads them and doesn't tell people where to get them.
-- **A new repository:** Apple's files are in this one's history (about 1,900 files today), so it can never be made public. The free one starts from a clean export; a check in CI fails on any Apple file. Secrets, names, paths and pictures of the owner are looked for as well.
-- **Names and likeness:** Finder, Spotlight, Mission Control, Liquid Glass and others are Apple's names, and a desktop that copies Apple's look can draw a complaint even without Apple's files. The free one needs its own names, and advice from somebody who knows this law before it goes out. **Not settled.**
-- **Licence:** chosen by the owner. What Shelf links to (KWin, Qt, KDE's libraries, Konsole's part) limits the choice, so list it first; also for what was taken in (Genie, WordNet, the emoji data, cursors).
-- **For others to use:** no step that needs the owner's accounts or PC, a README, how to build and to report a bug, and a word on which services Shelf talks to.
-- **Done when:** a stranger can build the clean export on a fresh Arch, the asset check passes, and it looks finished without a single file of Apple's.
-
-**3. Font (Settings > Appearance).**
+**2. Font (Settings > Appearance).**
 
 - A "Font" row: a pop-up of the installed fonts, each name drawn in its own font, "SF Pro (Default)" at the top. A second row for the fixed-width font (Terminal, code), default SF Mono.
 - Counts at once and everywhere without logging out: menu bar, Dock, panels, window titles, all Shelf apps, and other apps through fontconfig and the GTK and Qt settings. The lock and login screens follow.
@@ -579,7 +568,7 @@ The next things to build, in this order unless the owner changes it. **1 and 2 h
 - To do in the code: `tools/gen-tokens.py` fixes the families when Shelf is built, and `decoration/` and `shelfkit/src/icons.cpp` name SF Pro directly; all of them have to read the setting.
 - Done when: a wide, a narrow and a Hebrew or Arabic font leave no text cut off without an ellipsis (`long-names.py`), and going back to SF Pro gives the same pictures as before.
 
-**4. Icons (Settings > Appearance).**
+**3. Icons (Settings > Appearance).**
 
 - "Customize Icons…" opens a sheet with all apps, a search field and a preview. Choosing an app offers a picture (PNG or SVG, also by dropping it), an icon from an installed icon theme, or the original.
 - An "Icon set" row: Shelf's own (default) or an installed icon theme for everything it covers. A single icon the owner chose always wins.
@@ -587,7 +576,7 @@ The next things to build, in this order unless the owner changes it. **1 and 2 h
 - Lives in `~/.local/share/shelf/icons`, so an update never overwrites it. In the code it is a new first step of the resolver (`docs/icons.md`).
 - The Clear and Tinted icon styles, greyed out today, belong to the same work.
 
-**5. Music: choose your service.**
+**4. Music: choose your service.**
 
 - **The Setup Assistant asks "Which music service do you use?"**: YouTube Music, Spotify, Apple Music, others later, or none. Settings can change it any time. Only what the chosen one needs is installed, after showing what that is.
 - **One Music in the Dock:** the chosen service *is* Shelf's Music app: its icon and name in the Dock, Spotlight and the Apps view, the media keys, Now Playing in Control Center and on the lock screen, song banners. No second icon for the same thing.
@@ -605,7 +594,7 @@ The next things to build, in this order unless the owner changes it. **1 and 2 h
 - **Web players need Widevine** to play protected music; Zen has to have it, and a free Shelf can't include it. Check this first for Apple Music.
 - Done when: each of the three is chosen in the Setup Assistant on a fresh account, plays, answers the media keys and shows in Now Playing.
 
-**6. Jarvis on local AI through Ollama (Settings > Jarvis).**
+**5. Jarvis on local AI through Ollama (Settings > Jarvis).**
 
 - A third way to run Jarvis beside the Claude plan and the API key: "On this computer (Ollama)", with a list of the models Ollama has, and plain words when Ollama isn't installed, isn't running or has no model.
 - Ollama answers the same Messages API that `agent/shelf_agent/api.py` speaks, with streaming, tools and pictures (tool_choice is missing), so the engine, the tools and the cards stay as they are.
@@ -613,6 +602,17 @@ The next things to build, in this order unless the owner changes it. **1 and 2 h
 - The permission sheets of 7.4 stay exactly as strict: small models follow injected instructions more easily and call tools wrongly more often. Tools a model can't handle are left out, and Settings says so.
 - **Unknown until tried:** speed. Ollama uses NVIDIA cards through NVIDIA's own driver, which this PC doesn't use (8). The way left is Vulkan (`ollama-vulkan` in Arch's repos) on NVK, which Ollama's documentation doesn't mention. The card's 12 GB are shared with the desktop, and this driver has crashed under load before, so the first test runs in a session that may die. If it isn't stable, the processor does the work, slower.
 - Done when: the 20 scripted tasks of M5 run with one local model, with a list of what it managed, and no unconfirmed consequential action.
+
+**6. Ready to be free software.** Nothing is published before the owner says so.
+
+- **A free Shelf has nothing of Apple's in it:** no SF fonts, SF Symbols, icons, cursors, wallpapers, sounds, pictures or stills, and no logo. Apple's licences don't allow handing them out. This is why fonts and icons become a choice (2, 3).
+- **Its own default look:** free fonts (Inter is the fallback already), and an icon, symbol, cursor, wallpaper and sound set of its own or under a free licence. These have to be complete: a free Shelf must not look like one with holes.
+- **The owner's pack stays possible:** files from `~/.local/share/shelf/apple-assets` replace the defaults on his PC, outside the repository. Shelf never downloads them and doesn't tell people where to get them.
+- **A new repository:** Apple's files are in this one's history (about 1,900 files today), so it can never be made public. The free one starts from a clean export; a check in CI fails on any Apple file. Secrets, names, paths and pictures of the owner are looked for as well.
+- **Names and likeness:** Finder, Spotlight, Mission Control, Liquid Glass and others are Apple's names, and a desktop that copies Apple's look can draw a complaint even without Apple's files. The free one needs its own names, and advice from somebody who knows this law before it goes out. **Not settled.**
+- **Licence:** chosen by the owner. What Shelf links to (KWin, Qt, KDE's libraries, Konsole's part) limits the choice, so list it first; also for what was taken in (Genie, WordNet, the emoji data, cursors).
+- **For others to use:** no step that needs the owner's accounts or PC, a README, how to build and to report a bug, and a word on which services Shelf talks to.
+- **Done when:** a stranger can build the clean export on a fresh Arch, the asset check passes, and it looks finished without a single file of Apple's.
 
 **7. Mac apps: the spike of 6.9.** Only the first step, to learn whether Reef runs outside Cutefish. What follows depends on the answer. Reef is closed source, so it can be an extra for a free Shelf but never a part of it.
 

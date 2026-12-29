@@ -330,12 +330,12 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 
 | Requirement | Status | Evidence | Open |
 |---|---|---|---|
-| Any PC, any graphics driver (high priority) | missing | | only ever run on the owner's PC; machines to test on |
-| Ready to be free software (high priority) | missing | | Apple's files tracked and in history; own fonts, icons, symbols, sounds, names; licence |
+| Any PC, any graphics driver (high priority) | missing | | only ever run on the owner's PC; one tester (CachyOS, NVIDIA's driver), the rest in virtual machines |
 | Font of the owner's choice, in Appearance | missing | | families are fixed at build time (tools/gen-tokens.py) |
 | Icons of the owner's choice, per app and as a set, in Appearance | missing | | new first step in shelfkit/src/icons.h; Clear and Tinted styles with it |
 | Music service chosen in the Setup Assistant: YouTube Music, Spotify, Apple Music | missing | | YouTube Music exists (6.8); Widevine for Apple Music; how far Spotify can be restyled |
 | Jarvis on a local model through Ollama | missing | | speed and stability of Vulkan on NVK not known |
+| Ready to be free software | missing | | Apple's files tracked and in history; own fonts, icons, symbols, sounds, names; licence |
 
 ## 11 Budgets and testing
 
