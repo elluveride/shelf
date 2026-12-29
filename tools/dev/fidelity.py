@@ -62,9 +62,15 @@ def delta_lab(p, q):
 
 
 # ---- pictures
+def still(name):
+    """the file of a still: a name out of the 512 Pixels set, or a path from REF"""
+    return f"{REF}/{name}" if "/" in name else f"{REF}/27-Golden-Gate-{name}.png"
+
+
 def apple(name):
-    im = Image.open(f"{REF}/27-Golden-Gate-{SPEC['windows'][name]['still']}.png")
-    return np.asarray(im.convert("RGB"))[MARGIN[1]:, MARGIN[0]:]
+    w = SPEC["windows"][name]
+    x, y = w.get("corner", MARGIN)
+    return np.asarray(Image.open(still(w["still"])).convert("RGB"))[y:, x:]
 
 
 def shelf(out, name):
@@ -95,6 +101,11 @@ def windows(out):
     with open(os.environ["HOME"] + "/crazy.txt", "w") as f:
         f.write("Here's to the crazy ones.")
     Image.new("RGB", (600, 800), (255, 255, 255)).save(os.environ["HOME"] + "/page.png")
+    with open(os.environ["HOME"] + "/Here's to the Crazy Ones.rtf", "w") as f:
+        f.write(r"{\rtf1\ansi{\fonttbl{\f0 Helvetica;}}\f0\fs24 Here\'92s to the crazy ones.}")
+    os.makedirs(os.environ["XDG_DATA_HOME"] + "/applications", exist_ok=True)
+    with open(os.environ["XDG_DATA_HOME"] + "/applications/notes.desktop", "w") as f:
+        f.write("[Desktop Entry]\nType=Application\nName=Notes\nExec=true\nIcon=org.shelf.textedit\n")
     ui.hold_pointer()
     time.sleep(4)
     subprocess.run(["kscreen-doctor", "output.1.scale.2"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
@@ -102,12 +113,17 @@ def windows(out):
 
     def screens(window):
         for screen, x in SPEC["screens"].items():
-            if x["with"] != window or mode != "light":
+            if x["with"] != window or mode != x.get("mode", "light"):
                 continue
             if window:                     # out of the way of what is shot
                 ui.kwin_js(f"const w = workspace.activeWindow; w.frameGeometry = {{x: {x['x']}, y: {AT[1]}, width: w.width, height: w.height}};")
             if x["call"] and x["call"][0] == "notify":
                 subprocess.run(["notify-send", "-a", "Finder", "-i", "org.shelf.finder", *x["call"][1:]], check=True)
+            elif x["call"] and x["call"][0] == "center":     # the notifications of Apple's still, then Notification Center
+                for app, *text in x["call"][1:]:
+                    subprocess.run(["notify-send", "-a", app, "-i", "org.shelf.finder", *text], check=True)
+                time.sleep(8)                                # their banners are gone
+                ui.shell("ToggleNotificationCenter")
             elif x["call"]:
                 ui.shell(*x["call"])
             time.sleep(2)

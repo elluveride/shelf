@@ -35,13 +35,14 @@ Window {
             else { slide.stop(); if (!Tokens.reduceMotion) slideOut.restart() }   // Reduce motion: just goes
         }
     }
+    FirstFrame { id: slideStart; window: nc; onReady: if (slide.paused) slide.resume() }   // the clock starts once the surface is there
     Connections { target: LayerShell; function onPopupsMoving() { if (!ShellState.notificationCenterOpen) slideOut.complete() } }
     // headers and small buttons stand on whatever is behind: on the wallpaper as they are, over a window on glass
     property bool overWindow: false
     onVisibleChanged: {
         if (visible) overWindow = WindowTracker.windowUnder(Qt.rect((screen ? screen.virtualX : 0) + nc.width - Tokens.bannerWidth, (screen ? screen.virtualY : 0) + Tokens.menuBarHeight,
                                                                     Tokens.bannerWidth, nc.height))
-        if (visible) { keys.forceActiveFocus(); slide.from = Tokens.reduceMotion ? slide.to : nc.width; slide.restart(); Qt.callLater(syncBlur) }
+        if (visible) { keys.forceActiveFocus(); slide.from = Tokens.reduceMotion ? slide.to : nc.width; slide.restart(); if (!Tokens.reduceMotion) { slide.pause(); slideStart.wait() } Qt.callLater(syncBlur) }
         else {
             // stacks start collapsed again next time (macOS)
             NotificationsModel.collapseAll()
@@ -131,7 +132,7 @@ Window {
     Flickable {
         id: flick
         Scroller { of: flick; bars: false }
-        x: nc.width - width - 11       // cards end 17pt from the screen edge (ref 09)
+        x: nc.width - width - Tokens.notificationCenterColumnRight   // cards end 16pt from the screen edge (ref 09)
         y: Tokens.notificationCenterTopGap - 6
         width: Tokens.bannerWidth + 16
         height: nc.height - y
@@ -140,7 +141,7 @@ Window {
         boundsBehavior: Flickable.DragOverBounds
         interactive: !nc.reordering     // a widget drag must not scroll the column
         onContentYChanged: nc.syncBlur()
-        MotionAnimation on x { id: slide; running: false; from: Tokens.reduceMotion ? to : nc.width; to: nc.width - flick.width - 11; role: "notificationSlide"; curve: "notificationSlide" }
+        MotionAnimation on x { id: slide; running: false; from: Tokens.reduceMotion ? to : nc.width; to: nc.width - flick.width - Tokens.notificationCenterColumnRight; role: "notificationSlide"; curve: "notificationSlide" }
         MotionAnimation { id: slideOut; target: flick; property: "x"; to: nc.width; role: "notificationSlide"; curve: "notificationSlide" }
         onXChanged: nc.syncBlur()
 
@@ -158,7 +159,7 @@ Window {
                 model: NotificationsModel.groups.slice(0, 1)
                 NotificationGroup { overWindow: nc.overWindow; required property var modelData; group: modelData; onMoved: Qt.callLater(nc.syncBlur) }
             }
-            Item {   // 37pt tall with its centre line 26pt down: ref 09 gaps (card->title 34, title->card 19)
+            Item {   // ref 09: from the stack's last edge to the next card 44 pt
                 width: Tokens.bannerWidth
                 // Clear All: the header fades and its room (and the column spacing after it) closes with the cards
                 height: nc.clearing > 0 ? (Tokens.notificationCenterHeaderHeight + column.spacing) * (1 - nc.clearing) - column.spacing
@@ -167,17 +168,17 @@ Window {
                 visible: NotificationsModel.count > 0
                 HeaderText {
                     onGlass: nc.overWindow
-                    anchors { left: parent.left; leftMargin: nc.overWindow ? Tokens.notificationCenterClearPadding : 2; verticalCenter: parent.verticalCenter
+                    anchors { left: parent.left; leftMargin: nc.overWindow ? Tokens.notificationCenterClearPadding : 1; verticalCenter: parent.verticalCenter
                               verticalCenterOffset: Tokens.notificationCenterHeaderOffset }
                     text: qsTr("Notification Center")
-                    // ref 09: 158pt wide = title2 size at semibold (SF Pro Text 17/600 measures 158.6)
-                    font.family: Tokens.title2StyleFont.family
-                    font.pixelSize: Tokens.title2StyleFont.pixelSize
-                    font.letterSpacing: Tokens.title2StyleFont.letterSpacing
+                    // ref 09: SF Pro Text Semibold 18, fitted
+                    font.family: Tokens.notificationHeaderFont.family
+                    font.pixelSize: Tokens.notificationHeaderFont.pixelSize
+                    font.letterSpacing: Tokens.notificationHeaderFont.letterSpacing
                 }
                 ClearButton {   // clear all: ⊗, "Clear All" while hovered
                     objectName: "clearAll"
-                    anchors { right: parent.right; rightMargin: 2; verticalCenter: parent.verticalCenter
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter
                               verticalCenterOffset: Tokens.notificationCenterHeaderOffset }
                     isTile: nc.overWindow
                     onClicked: nc.clearAllAnimated()
@@ -293,7 +294,7 @@ Window {
                         id: editLabel
                         anchors.centerIn: parent
                         text: WidgetsModel.editing && WidgetsModel.editPlace === "nc" ? "Done" : "Edit Widgets"
-                        font: Tokens.subheadlineStyleEmphasizedFont
+                        font: Tokens.notificationButtonFont
                         color: Tokens.widgetNcButtonInk
                     }
                     HoverHandler { id: editHover }

@@ -1,5 +1,5 @@
 {
- "$doc": "Places for fidelity.py. windows: Apple's still (27-Golden-Gate-<still>.png), Shelf's program for it, the still's window size in pt and the places to compare, [x, y, w, h] pt from the window's corner, four more numbers where the same thing lies elsewhere on Shelf. 'label ...' = the purest pixels of the text there. meant: surfaces that differ on purpose or can't be told from this material, with the reason. screens: the whole screen while that window is at x and a call to the shell is done. open: faults that are known and not fixed yet; they are printed as FAIL but don't make the run fail.",
+ "$doc": "Places for fidelity.py. windows: Apple's still (27-Golden-Gate-<still>.png), Shelf's program for it, the still's window size in pt and the places to compare, [x, y, w, h] pt from the window's corner (corner: where that is on the still, px), four more numbers where the same thing lies elsewhere on Shelf. 'label ...' = the purest pixels of the text there. meant: surfaces that differ on purpose or can't be told from this material, with the reason. screens: the whole screen while that window is at x and a call to the shell is done. open: faults that are known and not fixed yet; they are printed as FAIL but don't make the run fail.",
  "meant": {
   "light cc": "K17: white labels at 4.5:1 or better ($clearDim) make it darker than Apple's over bright wallpaper"
  },
@@ -10,10 +10,14 @@
   "control-center": {"with": "", "call": ["ToggleControlCenter"]},
   "spotlight": {"with": "", "call": ["ShowSpotlight", "e"]},
   "apps": {"with": "", "call": ["ToggleApps"]},
+  "notification-center": {"with": "", "call": ["center", ["Mail", "Stephen Hackett", "hey buddy\n———— Stephen Hackett stephen@hackett.fm"], ["Time Machine", "First Backup", "Started."], ["Time Machine", "Backup Complete", "Time Machine has finished the first backup to “Time Machine”."]]},
+  "spotlight-text": {"with": "", "call": ["ShowSpotlight", "Golden Gate"]},
+  "spotlight-notes": {"with": "", "call": ["ShowSpotlight", "notes"]},
   "banner": {"with": "", "call": ["notify", "Disk Not Ejected Properly", "Eject “Time Machine” before disconnecting or turning it off."]},
   "bar": {"with": "finder", "x": 474, "call": []},
   "finder-menu": {"with": "finder", "x": 474, "call": ["OpenMenuAt", 1]},
-  "go-menu": {"with": "finder", "x": 474, "call": ["OpenMenuAt", 5]}
+  "go-menu": {"with": "finder", "x": 474, "call": ["OpenMenuAt", 5]},
+  "dark-menu": {"with": "settings-dark", "mode": "dark", "x": 646, "call": ["OpenMenuAt", 1]}
  },
  "windows": {
   "textedit": {"still": "TextEdit", "app": "shelf-textedit \"$HOME/crazy.txt\"", "mode": "light", "size": [586, 488], "places": {
@@ -29,7 +33,7 @@
    "zoom light": [71, 26, 2, 0.5],
    "content": [600, 540, 200, 30],
    "label title": [250, 16, 64, 18, 250, 16, 40, 18],
-   "label file name": [245, 293, 48, 14, 450, 136, 66, 14],
+   "label file name": [245, 293, 48, 14, 454, 147, 66, 14],
    "red tag": [26, 546, 3, 3, 26, 450, 3, 3],
    "orange tag": [26, 578.5, 3, 3, 26, 482, 3, 3]}},
   "settings": {"still": "Settings-Appearance", "app": "shelf-settings --pane appearance", "mode": "light", "size": [740, 690], "places": {
@@ -84,6 +88,9 @@
    "function key": [83, 170, 10, 4],
    "operator key": [191, 386, 10, 4],
    "toolbar button": [105, 36, 10, 3],
-   "label digit": [78, 362, 20, 22]}}
+   "label digit": [78, 362, 20, 22]}},
+  "textedit-rich": {"still": "TextEdit", "app": "shelf-textedit \"$HOME/Here's to the Crazy Ones.rtf\"", "mode": "light", "size": [586, 488], "places": {"pop-up": [206, 43, 4, 3], "page": [100, 250, 300, 100]}},
+  "finder-apps": {"still": "Applications", "app": "shelf-finder applications:///", "mode": "light", "size": [1098, 669], "places": {"content": [300, 62, 200, 6], "label file name": [656, 147, 58, 14]}},
+  "settings-dark": {"still": "Apperance-Dark-Blue", "corner": [1292, 130], "app": "shelf-settings --pane appearance", "mode": "dark", "size": [740, 732], "places": {"content": [330, 400, 150, 8], "card": [320, 240, 80, 60], "label row": [262, 75, 74, 14]}}
  }
 }

@@ -183,9 +183,11 @@ class FrameAnimationDriver : public QAnimationDriver
 public:
     explicit FrameAnimationDriver(QObject *parent) : QAnimationDriver(parent)
     {
-        m_fallback.setInterval(16);
+        m_fallback.setInterval(Rest);
         connect(&m_fallback, &QTimer::timeout, this, [this] {
-            if (m_clock.elapsed() - m_lastAdvance >= 15)
+            if (m_early > 0 && --m_early == 0)
+                rest();
+            if (m_clock.elapsed() - m_lastAdvance >= m_fallback.interval() - 1)
                 tick();
         });
     }
@@ -195,7 +197,11 @@ public:
         m_clock.start();
         m_lastAdvance = -1000;
         QAnimationDriver::start();
-        m_fallback.start();
+        // The first advance is at 0 ms: nothing has moved yet, so nothing asks for a frame. Left to the 16 ms fallback the
+        // first step came late and big (3 of the menu bar's 28 px, a twelfth of a spring). A few quick ones get frames going.
+        m_early = 5;
+        m_fallback.setTimerType(Qt::PreciseTimer);
+        m_fallback.start(Early);
         QTimer::singleShot(0, this, [this] { if (isRunning()) tick(); });   // first values without waiting
     }
     void stop() override
@@ -219,6 +225,8 @@ public:
                 m_tickQueued = false;
                 if (!isRunning())
                     return;
+                if (m_early > 0)
+                    rest();
                 // The clock has 1 ms resolution: an advance in the same millisecond as the last one changes nothing,
                 // dirties nothing and so would end the frame chain (it then limped along on the 16 ms fallback,
                 // measured). Advance a millisecond later instead.
@@ -232,6 +240,13 @@ public:
     }
 
 private:
+    static constexpr int Rest = 16, Early = 4;   // ms
+    void rest()   // frames come by themselves now, or nothing on screen moves
+    {
+        m_early = 0;
+        m_fallback.setTimerType(Qt::CoarseTimer);
+        m_fallback.setInterval(Rest);
+    }
     void tick()
     {
         m_lastAdvance = m_clock.elapsed();
@@ -242,6 +257,7 @@ private:
     QTimer m_fallback;
     qint64 m_lastAdvance = -1000;
     bool m_tickQueued = false;
+    int m_early = 0;
 };
 
 void installShelfAnimationDriver()

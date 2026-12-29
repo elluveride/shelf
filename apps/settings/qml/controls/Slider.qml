@@ -25,13 +25,13 @@ Item {
     Keys.onLeftPressed: nudge(-1)
     Keys.onRightPressed: nudge(1)
 
-    readonly property real iconRoom: 24
+    readonly property real iconRoom: 23
     readonly property real trackX: leftIcon !== "" ? iconRoom : 0
     readonly property real trackW: width - trackX - (rightIcon !== "" ? iconRoom : 0)
     readonly property real knobW: Tokens.settingsSliderKnobWidth
     readonly property real knobH: Tokens.settingsSliderKnobHeight
     readonly property real knobX: trackX + (trackW - knobW) * Math.max(0, Math.min(1, value))
-    implicitHeight: knobH + (labels.length ? 16 : (ticks.length ? 6 : 0))
+    implicitHeight: knobH + (labels.length ? 16 : (ticks.length ? 2 : 0))
     height: implicitHeight
 
     SFSymbol {
@@ -65,7 +65,7 @@ Item {
             width: 2; height: 2; radius: 1
             color: Tokens.labelTertiary
             x: s.trackX + s.knobW / 2 + (s.trackW - s.knobW) * modelData - 1
-            y: s.knobH + 2
+            y: s.knobH - 2
         }
     }
     Repeater {

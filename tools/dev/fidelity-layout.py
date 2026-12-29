@@ -17,7 +17,9 @@ import numpy as np
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REF = os.path.join(HERE, "../../design/reference-pack/web/27")
+sys.path.insert(0, HERE)
+import fidelity  # noqa: E402
+
 SPEC = json.load(open(os.path.join(HERE, "fidelity-layout.json")))
 TEXT, EDGE = .5, 1
 LUM = np.array([.2126, .7152, .0722])
@@ -141,7 +143,7 @@ def surfaces(out, only=""):
     for name, s in SPEC["surfaces"].items():
         if only in name:
             p = f"{out}/{s['picture']}.png"
-            yield name, s, grey(f"{REF}/27-Golden-Gate-{s['still']}.png", s.get("corner", (0, 0))), grey(p) if os.path.exists(p) else None
+            yield name, s, grey(fidelity.still(s["still"]), s.get("corner", (0, 0))), grey(p) if os.path.exists(p) else None
 
 
 def report(a):
@@ -171,7 +173,13 @@ def report(a):
             if like < .7:
                 verdict(f"{name}: {words}", False, f"not found (likeness {like:.2f})")
                 continue
-            xs, ys = np.array([e[0] for e in each]) + dx, np.array([e[1] for e in each]) + dy
+            off = [v * 2 for v in s.get("offset", (0, 0))]
+            xs, ys = np.array([e[0] for e in each]) + dx - off[0], np.array([e[1] for e in each]) + dy - off[1]
+            if "grid" in s:               # icons: other things in Shelf's folder, so in any cell of the same grid
+                gx, gy = (v * 2 for v in s["grid"])
+                xs, ys = xs - round(np.median(xs) / gx) * gx, ys - round(np.median(ys) / gy) * gy
+            if s.get("anywhere"):         # another grid altogether: the letters among themselves
+                xs = xs - np.median(xs)
             rows[words] = float(np.median(ys))
             up = ys - np.median(ys) if words not in s.get("level", s.get("text", {})) else ys
             verdict(f"{name}: {words}", bool(max(np.abs(xs).max(), np.abs(up).max()).round(1) <= TEXT),

@@ -38,7 +38,7 @@ Item {
             width: parent.width; elide: Text.ElideRight
             horizontalAlignment: Text.AlignLeft; textFormat: Text.PlainText   // titles come from web pages
             text: m.has ? (Media.title || Media.identity) : qsTr("Not Playing")
-            font: Tokens.bodyStyleEmphasizedFont
+            font: Tokens.ccTitleFont
             color: m.ink
         }
         Text {

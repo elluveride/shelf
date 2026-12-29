@@ -12,10 +12,10 @@ Flickable {
     clip: true
     focus: true
     boundsBehavior: Flickable.StopAtBounds
-    readonly property real side: Tokens.finderGridSide
+    readonly property real side: Math.max(0, Math.floor((width - cols * cellWidth) / 2))
     readonly property real cellWidth: browser.iconCellWidth
     readonly property real cellHeight: Tokens.finderIconCellHeight + browser.iconSize - Tokens.finderIconSize
-    readonly property int cols: Math.max(1, Math.floor((width - 2 * side) / cellWidth))
+    readonly property int cols: Math.max(1, Math.floor(width / cellWidth))
     readonly property real dpr: Screen.devicePixelRatio
     readonly property bool focused: activeFocus && !!browser && browser.window.active
     readonly property color pillColor: focused ? (Tokens.accentName === "blue" ? Tokens.finderSelection : Tokens.accent) : Tokens.finderLabelInactive

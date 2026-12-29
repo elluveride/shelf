@@ -329,15 +329,15 @@ def gen_qml(t: dict, colors: dict) -> str:
     weights = {"light": "Font.Light", "regular": "Font.Normal", "medium": "Font.Medium", "semibold": "Font.DemiBold",
                "bold": "Font.Bold", "heavy": "Font.ExtraBold"}
 
-    def font(size, weight):
-        ls = tracking_px(ty, size)
+    def font(size, weight, tracking=None):
+        ls = tracking_px(ty, size) if tracking is None else tracking   # a role's own: measured on a still, pt
         fam = "fontFamilyDisplay" if size >= ty.get("opticalSwitch", 20) else "fontFamilyText"
         return (f"Qt.font({{ family: {fam}, pixelSize: {size}, weight: {weights[weight]}, "
                 f"letterSpacing: {ls:g}, kerning: true }})")
 
     L.append("    // Shell roles (IDEA.md 4.2). letterSpacing = HIG macOS tracking for the size.")
     for role, r in ty["roles"].items():
-        L.append(f"    readonly property font {role}Font: {font(r['size'], r['weight'])}")
+        L.append(f"    readonly property font {role}Font: {font(r['size'], r['weight'], r.get('tracking'))}")
     L.append("    // HIG macOS text styles: <style>Font, <style>EmphasizedFont, <style>LineHeight")
     for name, s in ty.get("textStyles", {}).items():
         L.append(f"    readonly property font {name}StyleFont: {font(s['size'], s['weight'])}")
@@ -531,6 +531,7 @@ def gen_cpp(t: dict, colors: dict) -> str:
           f"inline constexpr float titleTextX = {cf(tt['x'])};",
           f"inline constexpr float titleTextSize = {cf(tt['size'])};",
           f"inline constexpr int titleTextWeight = {int(tt['weight'])};",
+          f"inline constexpr float titleTextTracking = {cf(tt['tracking'])};",
           f"inline constexpr float titleTextCenterY = {cf(tt['centerY'])};",
           f"inline constexpr float windowOutlineOuter = {cf(wo['outer'])};",
           f"inline constexpr float windowOutlineInnerHighlight = {cf(wo['innerHighlight'])};",

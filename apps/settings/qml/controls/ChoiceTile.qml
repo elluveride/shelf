@@ -10,10 +10,11 @@ Item {
     property real tileWidth: Tokens.settingsModeTileWidth
     property real tileHeight: Tokens.settingsModeTileHeight
     property real ringRadius: 7
+    property real captionGap: Tokens.settingsTileCaption
     default property alias art: frame.data
     signal clicked()
     width: tileWidth + 6
-    height: tileHeight + 6 + 4 + cap.height
+    height: cap.y + cap.height
 
     Rectangle {
         visible: tile.selected
@@ -31,7 +32,8 @@ Item {
     Text {
         id: cap
         anchors.horizontalCenter: parent.horizontalCenter
-        y: tile.tileHeight + 6 + 4
+        y: tile.tileHeight + 6 + tile.captionGap
+        height: Tokens.settingsTileCaptionHeight
         text: tile.caption
         font: tile.selected ? Tokens.subheadlineStyleEmphasizedFont : Tokens.subheadlineStyleFont
         color: tile.selected ? Tokens.labelPrimary : Tokens.labelSecondary

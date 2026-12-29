@@ -14,6 +14,7 @@ Item {
     property color ink: Tokens.ccLabel
     property color ink2: Tokens.ccLabel
     property bool hasDetail: false   // the label area opens the module's detail (Wi-Fi networks, Bluetooth devices)
+    property real glyph: Tokens.controlCenterWideGlyph
     signal toggled()
     signal detailRequested()
 
@@ -22,7 +23,7 @@ Item {
         anchors { left: parent.left; leftMargin: Tokens.controlCenterWideIconInset; verticalCenter: parent.verticalCenter }
         width: Tokens.controlCenterIconCircle; height: width; radius: width / 2
         color: m.on ? "white" : Tokens.ccOffCircle
-        SFSymbol { anchors.centerIn: parent; name: m.symbol; pointSize: Tokens.controlCenterWideGlyph; color: m.on ? Tokens.accent : m.ink }
+        SFSymbol { anchors.centerIn: parent; name: m.symbol; pointSize: m.glyph; color: m.on ? Tokens.accent : m.ink }
         MouseArea { anchors.fill: parent; onClicked: m.toggled() }
     }
     MouseArea {   // everything right of the icon circle
@@ -31,11 +32,12 @@ Item {
         onClicked: m.detailRequested()
     }
     Column {
-        anchors { left: circle.right; leftMargin: Tokens.controlCenterWideTitleGap; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-        Text { width: parent.width; text: m.title; font: Tokens.bodyStyleEmphasizedFont; color: m.ink; elide: Text.ElideRight; wrapMode: m.titleLines > 1 ? Text.Wrap : Text.NoWrap; maximumLineCount: m.titleLines }
+        anchors { left: circle.right; leftMargin: Tokens.controlCenterWideTitleGap; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter; verticalCenterOffset: sub.visible ? -1 : 1 }
+        Text { width: parent.width; text: m.title; font: Tokens.ccTitleFont; color: m.ink; elide: Text.ElideRight; wrapMode: m.titleLines > 1 ? Text.Wrap : Text.NoWrap; maximumLineCount: m.titleLines }
         Text {
+            id: sub
             width: parent.width; visible: !!m.subtitle; text: m.subtitle; wrapMode: Text.Wrap; maximumLineCount: 2
-            font: Tokens.calloutStyleFont; color: m.ink2; elide: Text.ElideRight   // 12 pt, 13.5 pt pitch
+            font: Tokens.ccSubtitleFont; color: m.ink2; elide: Text.ElideRight   // 12 pt, 13.5 pt pitch
             lineHeightMode: Text.FixedHeight; lineHeight: Tokens.controlCenterSubtitleLineHeight
         }
     }

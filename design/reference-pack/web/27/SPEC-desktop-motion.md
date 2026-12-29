@@ -174,18 +174,27 @@ code of f281888. Limits (IDEA2.0 12.2): rms 2 %, 8 ms.
 | Cmd+Tab in | one picture | fade 100 ms | one frame | yes |
 | Cmd+Tab out | ease-in-out 240 ms | gone at once | 1.4 %, 236 ms | yes |
 | Magnification, shape | quarter cosine, 3 tiles | raised cosine, 11 % off | same formula as the target | yes |
-| Magnification in | ease-in-out 165 ms | ease-out 110 ms | 1.4-2.2 %, 167-171 ms | borderline |
-| Magnification out | ease-in-out 150 ms | ease-out 240 ms | 1.7-1.8 %, 152 ms | yes |
-| Menu bar in | linear 145-150 ms | spring, 370 ms | 2.1-2.3 %, 154 ms | duration yes; rms no, one pixel of its 28 is 3.6 % |
-| Menu bar out | linear 150 ms | ease-in 240 ms | 2.7-2.8 %, 152-156 ms | duration yes; rms no, same reason |
-| Control Center tile, others fading | spring 0.19 | at once | 2.0-2.1 %, 0.198-0.200 | rms borderline, duration 8-10 ms over |
+| Magnification in | ease-in-out 165 ms | ease-out 110 ms | 0.5 %, 167 ms | yes |
+| Magnification out | ease-in-out 150 ms | ease-out 240 ms | 0.7 %, 152 ms | yes |
+| Menu bar in | linear 145-150 ms | spring, 370 ms | 1.0-1.1 %, 150 ms | yes |
+| Menu bar out | linear 150 ms | ease-in 240 ms | 1.0-1.8 %, 150-154 ms | yes |
+| Control Center tile, others fading | spring 0.19 | at once | 0.9-1.1 %, 0.192 | yes |
 | Control Center tile, panel | spring 0.24 / 0.21 | at once | 0.225 set; only looked at, frame by frame | not measured |
 | Control Center tile, back | one picture | one frame | one frame | yes |
-| Notification Center in | spring 0.30 (14) | 0.28 | 1.1-1.2 %, 0.304-0.312 | yes / borderline |
-| Notification Center out | spring 0.30 (14) | ease-in 240 ms | 2.2-2.5 %, 0.322 | no against 0.30; the recording itself says 0.32 |
+| Notification Center in | spring 0.30 (14) | 0.28 | 1.0-1.2 %, 0.300-0.302 | yes |
+| Notification Center out | spring 0.30 (14) | ease-in 240 ms | 1.1-1.3 %, 0.296-0.298 | yes |
 | Zoom in, out | cubic ease-out 280 ms | KWin's maximize effect | 0.4-0.5 %, 278 ms | yes |
 | Full screen in | exponential 680 ms, in place | slid in from the right | 0.3 %, 676-680 ms | yes |
 | Full screen out | exponential 640 ms | KWin's effect | 0.3-0.4 %, 634-636 ms | yes |
+
+The rows for magnification, the menu bar, Control Center's tile and Notification Center were measured again on 29 December, played 8 times slower
+(motion-check.py, MOTION_SLOW=8; light and dark) without the graphics card. They had read 2.0-2.8 % and up to 22 ms over, for two reasons:
+- The instrument: the place of Notification Center was looked for in too few of its pixels and jumped to a wrong one, and a capture falls at any moment of a frame.
+- Shelf: **the start of every motion was lost.** The clock ran while the surface was still being mapped or the panel built, and the first step waited for a 16 ms
+  timer. First seen: menu bar in at 25-29 % of its way, out at 11 %, Control Center's tile at 8-9 %. Now 4 %, 4 % (one pixel of 28) and 1 %: motions begin with the
+  first picture of their surface (FirstFrame.qml), and the animation clock makes its first steps 4 ms apart (motion.cpp).
+At full speed in software the menu bar passes too (0.9-1.8 %, 150-152 ms). The large surfaces only get some 40 pictures a second there: Notification Center 2.3-2.4 %
+and 0.300-0.320, the tile 2.2-2.7 % and 0.188-0.202. That says nothing about 240 Hz on the graphics card, where these rows have not been measured again.
 
 Turned round half way, zoom, full screen, Control Center and its tile, Notification Center, stacks and menus go on from where they are, without a jump. No
 recording shows an interrupted motion, so whether macOS does the same is still unknown. Reduce Motion: the menu bar, magnification, Notification Center and the

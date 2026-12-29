@@ -118,6 +118,7 @@ QFont Decoration::titleFont() const
     font.setPixelSize(int(t::titleTextSize));
     font.setWeight(QFont::Weight(t::titleTextWeight));
     font.setKerning(true);
+    font.setLetterSpacing(QFont::AbsoluteSpacing, t::titleTextTracking);
     return font;
 }
 
@@ -424,7 +425,7 @@ void Decoration::paint(QPainter *painter, const QRectF &repaintArea)
     const qreal dw = hairline(painter, t::windowOutlineDivider);
     painter->fillRect(QRectF(band.left(), band.bottom() - dw, band.width(), dw), qc(dark ? t::separator_dark : t::separator_light));
 
-    // Title: SF Pro Text Semibold 13, left-aligned at titleTextX, cap height centred on the lights' line.
+    // Title: SF Pro Text Bold 13, left-aligned at titleTextX, cap height centred on the lights' line.
     painter->setFont(titleFont());
     painter->setPen(qc(active ? (dark ? t::titleText_active_dark : t::titleText_active_light)
                               : (dark ? t::titleText_inactive_dark : t::titleText_inactive_light)));

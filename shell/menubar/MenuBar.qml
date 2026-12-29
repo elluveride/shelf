@@ -22,7 +22,14 @@ Window {
     onCoveredChanged: bar.contentItem.opacity = covered ? 0 : 1
     property bool down: true          // overlay: slid into view
     property real p: overlay ? 0 : 1  // 0 above the screen .. 1 in place
-    onDownChanged: if (overlay) { slide.stop(); if (Tokens.reduceMotion) p = down ? 1 : 0; else { slide.to = down ? 1 : 0; slide.restart() } }
+    onDownChanged: {
+        if (!overlay) return
+        slide.stop(); slideStart.stop()
+        if (Tokens.reduceMotion) { p = down ? 1 : 0; return }
+        slide.to = down ? 1 : 0
+        if (down && p === 0) slideStart.wait(); else slide.restart()
+    }
+    FirstFrame { id: slideStart; window: bar; onReady: slide.restart() }   // mapping the surface ate a quarter of the way
     onPChanged: if (overlay) placeGlass()
     function placeGlass() {   // never an empty rect: a glass surface without one is glass all over
         LayerShell.setBlurRect(bar, 0, 0, bar.width, Math.max(1, Math.round(bar.p * bar.height)))

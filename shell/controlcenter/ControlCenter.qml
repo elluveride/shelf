@@ -68,18 +68,20 @@ Window {
         MotionAnimation { target: cc; property: "grown"; to: 1; role: "ccExpand"; curve: "ccExpand" }
         MotionAnimation { target: cc; property: "gridShown"; to: 0; role: "ccExpandFade"; curve: "ccExpandFade" }
     }
+    FirstFrame { id: openStart; window: cc; onReady: openUp.restart() }   // building the module's panel ate the first steps
     function openDetail(kind, tile) {
         tileFrom = Qt.rect(grid.x + tile.x, grid.y + tile.y, tile.width, tile.height)
         ControlDetails.open = kind
         if (Tokens.reduceMotion || !detailOpen) return
         grown = 0
-        gridShown = 1
-        openUp.restart()
+        gridShown = 0.99     // not 1: the module's content would be left undrawn, and its first drawing would stall the second frame
+        openStart.wait()
     }
     onDetailRectChanged: if (growing) syncBlur()
     onGridShownChanged: syncOthers()
     onDetailOpenChanged: {
         if (!detailOpen) {
+            openStart.stop()
             openUp.stop()
             grown = 1
             gridShown = 1
@@ -254,7 +256,7 @@ Window {
             yOverride: CCLayout.usedRows * cc.step - Tokens.controlCenterGap + Tokens.controlCenterEditButtonGap
             onYChanged: Qt.callLater(cc.syncBlur)
             onVisibleChanged: Qt.callLater(cc.syncBlur)
-            Text { anchors.centerIn: parent; text: "Edit Controls"; font: Tokens.bodyStyleEmphasizedFont; color: cc.ink }
+            Text { anchors { centerIn: parent; horizontalCenterOffset: -0.35; verticalCenterOffset: 1 } text: "Edit Controls"; font: Tokens.ccButtonFont; color: cc.ink }
             MouseArea { anchors.fill: parent; onClicked: CCLayout.editing = true }
         }
     }

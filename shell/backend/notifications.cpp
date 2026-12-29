@@ -156,6 +156,8 @@ QUrl NotificationsModel::imageFromHints(uint id, const QVariantMap &hints) const
 {
     for (const char *key : {"image-path", "image_path"}) {
         const QString p = hints.value(QString::fromLatin1(key)).toString();
+        if (!p.isEmpty() && !p.contains(u'/'))
+            break;   // the name of an icon (notify-send -i), not a picture: it took a picture's room in the card and stayed empty
         if (!p.isEmpty())
             return p.startsWith(u'/') ? QUrl::fromLocalFile(p) : QUrl(p);
     }

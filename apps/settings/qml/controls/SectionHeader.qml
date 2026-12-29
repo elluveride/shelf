@@ -10,7 +10,7 @@ Item {
     property bool first: false
     default property alias trailing: trail.data
     width: parent ? parent.width : 0
-    height: col.y + col.height
+    height: col.y + col.height - 0.5
     Column {
         id: col
         x: Tokens.settingsGroupPadding
@@ -19,7 +19,7 @@ Item {
         spacing: Tokens.settingsDetailGap
         Text {
             text: header.text
-            font: Tokens.headlineStyleFont
+            font: Tokens.settingsSectionFont
             color: Tokens.labelPrimary
         }
         Text {

@@ -56,7 +56,7 @@ Item {
     readonly property bool isTile: true      // glass rect for the tiled surface
     readonly property bool hovered: hover.hovered
     width: Tokens.bannerWidth
-    height: content.implicitHeight + 24
+    height: content.implicitHeight + 2 * Tokens.notificationCenterCardPaddingY
 
     // ref 09 @2x: ~22pt. Dark: macOS 27 dropped the dark tint, notifications use the menu glass (SPEC-dark.md 5)
     Capsule { anchors.fill: parent; radius: Tokens.notificationCenterCardRadius; tint: Tokens.dark ? Tokens.menuVeil : Tokens.glassTint }
@@ -79,31 +79,33 @@ Item {
 
     Row {
         id: content
-        x: 12; y: 12
+        x: Tokens.notificationCenterCardTextX; y: Tokens.notificationCenterCardPaddingY
         opacity: card.contentOpacity * (1 - card.soft)
         layer.enabled: card.soft > 0
         layer.mipmap: true
         layer.effect: SoftBlur { radius: card.soft * Tokens.centerPanelBlurRadius }
-        width: parent.width - 24
+        width: parent.width - x - 12
         spacing: 10
-        AppIcon {
-            id: icon
-            // apps send an icon name, a path, their desktop id or nothing at all: the apps model finds the sender's icon
-            name: AppsModel.count >= 0 ? AppsModel.senderIcon(card.appIcon, card.appName) : ""
-            size: 34
-        }
         Column {
-            width: content.width - icon.width - 10 - (thumb.visible ? thumb.width + 10 : 0)
+            width: content.width - (thumb.visible ? thumb.width + 10 : 0)
             spacing: 1
             Item {
+                id: heading
                 width: parent.width; height: title.implicitHeight
+                AppIcon {   // beside the middle of the words
+                    // apps send an icon name, a path, their desktop id or nothing at all: the apps model finds the sender's icon
+                    name: AppsModel.count >= 0 ? AppsModel.senderIcon(card.appIcon, card.appName) : ""
+                    size: Tokens.notificationCenterCardIcon
+                    x: Tokens.notificationCenterCardIconCenter - Tokens.notificationCenterCardTextX - size / 2
+                    y: (heading.height + (words.visible ? words.height + 1 : 0) - size) / 2
+                }
                 Text {
                     id: title
                     anchors { left: parent.left; right: when.left; rightMargin: 8 }
                     horizontalAlignment: Text.AlignLeft
                     text: card.showPreview ? (card.summary || card.appName) : card.appName
                     textFormat: Text.PlainText   // only the body may hold markup
-                    font: Tokens.bodyStyleEmphasizedFont
+                    font: Tokens.notificationTitleFont
                     color: Tokens.labelPrimary
                     elide: Text.ElideRight
                 }
@@ -116,6 +118,7 @@ Item {
                 }
             }
             Text {
+                id: words
                 width: parent.width
                 visible: !card.showPreview || !!card.body
                 text: card.showPreview ? card.body : qsTr("Notification")
@@ -123,7 +126,7 @@ Item {
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 elide: Text.ElideRight
-                font: Tokens.bodyFont
+                font: Tokens.notificationBodyFont
                 color: Tokens.labelPrimary
                 onLinkActivated: (l) => Qt.openUrlExternally(l)
             }

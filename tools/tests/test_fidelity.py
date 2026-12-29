@@ -7,7 +7,6 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEV = os.path.join(HERE, "../dev")
-REF = os.path.join(HERE, "../../design/reference-pack/web/27")
 try:
     import numpy as np
     from PIL import Image
@@ -52,7 +51,7 @@ class Fidelity(unittest.TestCase):
         self.assertEqual([round(f.measure(edge, h, (0, 0, 20, 20))) for h in ("x", "x+")], [14, 14])
         self.assertTrue(np.isnan(f.measure(np.full((40, 40), 200.), "x+", (0, 0, 20, 20))))
         for name, s in f.SPEC["surfaces"].items():       # every place lies on Apple's picture
-            p = f"{REF}/27-Golden-Gate-{s['still']}.png"
+            p = self.f.still(s["still"])
             self.assertTrue(os.path.exists(p), p)
             with Image.open(p) as im:
                 w, h = im.size
@@ -84,10 +83,11 @@ class Fidelity(unittest.TestCase):
                 self.assertIn(len(at), (4, 8), f"{name}: {place}")
                 for x, y, ww, h in (at[:4], at[-4:]):
                     self.assertTrue(0 <= x and 0 <= y and x + ww <= w["size"][0] and y + h <= w["size"][1], f"{name}: {place}")
-            still = f"{REF}/27-Golden-Gate-{w['still']}.png"
+            still = self.f.still(w["still"])
             if os.path.exists(still):
                 with Image.open(still) as im:
-                    self.assertTrue(im.width >= w["size"][0] * 2 + 112 and im.height >= w["size"][1] * 2 + 76, name)
+                    x, y = w.get("corner", self.f.MARGIN)
+                    self.assertTrue(im.width >= w["size"][0] * 2 + x and im.height >= w["size"][1] * 2 + y, name)
         for group in ("meant", "open"):
             self.assertTrue(all(spec[group].values()), "a reason for each")
 

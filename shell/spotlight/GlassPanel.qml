@@ -33,7 +33,7 @@ Item {
         }
         readonly property vector4d rim: {
             const r = glass.kind === "panel" ? Tokens.centerPanelPanelRim : Tokens.centerPanelPillRim
-            return Qt.vector4d(r[0], r[1], r[2], 0)
+            return Qt.vector4d(r[0], r[1], r[2], r[3])
         }
         readonly property vector4d shadow: Qt.vector4d(Tokens.centerPanelShadowAlpha, Tokens.centerPanelShadowSigma, Tokens.centerPanelShadowY, 0)
         fragmentShader: "qrc:/shelfkit/shaders/centerpanel.frag.qsb"

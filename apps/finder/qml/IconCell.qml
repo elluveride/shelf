@@ -74,7 +74,7 @@ Item {
     Text {
         id: label
         visible: !cell.editing
-        anchors.horizontalCenter: parent.horizontalCenter
+        anchors { horizontalCenter: parent.horizontalCenter; horizontalCenterOffset: -0.6 }
         y: tile.height + Tokens.finderIconLabelGap
         width: Tokens.finderIconLabelWidth
         text: cell.twoLines(cell.name)

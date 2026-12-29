@@ -76,7 +76,7 @@ qt_add_qml_module(shelf-shell
         ${CMAKE_SOURCE_DIR}/apps/common/packagekit.h ${CMAKE_SOURCE_DIR}/apps/common/packagekit.cpp
         backend/recording.h
     QML_FILES
-        Main.qml OnDemand.qml PanelMotion.qml HoverIntent.qml
+        Main.qml OnDemand.qml PanelMotion.qml FirstFrame.qml HoverIntent.qml
         desktop/Desktop.qml desktop/WidgetCard.qml desktop/CalendarWidget.qml desktop/WeatherWidget.qml
         desktop/ClockWidget.qml desktop/SystemWidget.qml desktop/RemoveBadge.qml desktop/WidgetGallery.qml
         desktop/BatteriesWidget.qml desktop/NotesWidget.qml desktop/PhotosWidget.qml

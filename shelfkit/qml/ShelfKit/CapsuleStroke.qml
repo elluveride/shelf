@@ -9,8 +9,9 @@ Item {
     property real radius: height / 2
     property real along: Tokens.capsuleStrokeTop
     property real ends: Tokens.capsuleStrokeSide
-    readonly property bool fine: Screen.devicePixelRatio >= 2 && !Tokens.dark
-    readonly property real hair: 1 / Screen.devicePixelRatio
+    readonly property bool fine: Screen.width > 0 && Screen.devicePixelRatio >= 2   // its own change isn't told when the scale is set, the width's is
+                                  && !Tokens.dark
+    readonly property real hair: Screen.width > 0 ? 1 / Screen.devicePixelRatio : 1
     anchors.fill: parent
     Rectangle { anchors.fill: parent; visible: !s.fine; radius: s.radius; color: "transparent"; border.width: 1; border.color: s.soft }
     GlassRim {

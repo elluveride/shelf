@@ -45,8 +45,11 @@ Item {
         anchors.fill: parent
         radius: tile.radius
         color: Tokens.reduceTransparency ? Tokens.ccReducedFill : Tokens.ccVeil
-        border.width: Tokens.reduceTransparency ? 0 : 1
-        border.color: Tokens.ccTileOutline
+    }
+    CapsuleStroke {   // the dark hairline at the ends lies just outside the tile (the still)
+        visible: !Tokens.reduceTransparency
+        radius: tile.radius
+        soft: Tokens.ccTileOutline; along: 0; ends: Tokens.controlCenterSideHair
     }
     GlassRim {   // bright line along the top and bottom edges with a soft glow under it
         anchors.fill: parent
