@@ -609,6 +609,39 @@ Document::Inserted Document::insertFile(const QString &path, int before, const Q
 #endif
 }
 
+QByteArray Document::copyOfPages(QList<int> rows, QString *error)
+{
+    const auto fail = [error](const QString &why) { if (error) *error = why; return QByteArray(); };
+    std::sort(rows.begin(), rows.end());
+    rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
+    if (const QString why = pagesLocked(); !why.isEmpty()) return fail(why);
+    if (rows.isEmpty() || rows.first() < 0 || rows.last() >= pageCount()) return fail({});
+#ifdef SHELF_HAVE_POPPLER
+    // built and compared the way a save is, from a document that has only these pages
+    QByteArray bytes;
+    const QString reason = m_reason;
+    State only = m_now;
+    only.pages.clear();
+    only.page = 0;
+    for (int i : std::as_const(rows)) only.pages.append(m_now.pages.at(i));
+    std::swap(m_now, only);
+    QString why = cantSave();
+    if (why.isEmpty() && !buildPdf(&bytes)) why = m_reason;
+    std::swap(m_now, only);
+    m_reason = reason;
+    if (!why.isEmpty() || bytes.isEmpty()) return fail(why);
+    if (!m_pdf->doc->isEncrypted()) return bytes;
+    QTemporaryDir dir;                             // 0700, gone when this returns
+    const QString in = dir.filePath(u"in.pdf"_s), out = dir.filePath(u"out.pdf"_s);
+    if (!dir.isValid() || !putFile(in, bytes)) return fail(SafeSave::reasonFor(ENOSPC, dir.path()));
+    QFile open(out);
+    if (!runQpdf({u"--decrypt"_s, in, out}, m_pdf->password) || !open.open(QIODevice::ReadOnly)) return fail(tr("The pages couldn’t be taken out of the protected PDF."));
+    return open.readAll();
+#else
+    return fail({});
+#endif
+}
+
 QString Document::pagesLocked() const
 {
     if (!isPdf()) return tr("Only PDF documents have pages to arrange.");

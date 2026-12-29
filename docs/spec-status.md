@@ -256,7 +256,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Password sheet over polkit; users | done (stand-ins) | users-e2e.sh † | a real account (owner) |
 | **6.3 Quick Look** | done | tst_quicklook †, panel-quicklook-e2e.py †, quicklook-office-e2e.py † | charts and pictures in Office files, old .doc/.xls/.ppt [K12] |
 | **6.4 Preview**: zoom, rotate, crop, size, export, markup, signature, order and delete pages, forms | done | six CTest suites †, preview-e2e.py †, signature-e2e.py † | |
-| Insert pages from another file | done | preview-insert.py ‡, preview-pdf-test, preview-pagemix-test, preview-pdfwindow-test ‡ | from Finder and by menu; not by dragging pages from one Preview window to another |
+| Insert pages from another file | done | preview-insert.py ‡, preview-pdf-test, preview-pagemix-test, preview-pdfwindow-test ‡; pages dragged from one window into another are copied: preview-pages.py, preview-pdfwindow-test `pagesFromAnotherWindow` | Markup on a copied page becomes part of it; cropped pages can't go; no key turns the copy into a move |
 | Printing | owner | print sheet † | a real printer |
 | **6.5 Open and Save panels** | done | tst_portal †, panel-quicklook-e2e.py †; the pickers of Settings (account picture, VPN file) and the Setup Assistant get them too: file-panels.py, light and dark | |
 | **6.6 Terminal**: profiles, tabs, panes | done | terminal-profiles-splits †, terminal-e2e.py † | Cmd+D goes to KWin's Peek at Desktop until he moves that key; `shelf-firstrun` prints it |

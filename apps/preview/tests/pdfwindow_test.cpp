@@ -120,6 +120,81 @@ private Q_SLOTS:
         QCOMPARE(list->count(), 3);
         QVERIFY(!w.windowTitle().endsWith(u"Edited"_s));
     }
+    void pagesFromAnotherWindow()
+    {
+        const QString one = pdf(), two = pdf(), locked = m_dir.path() + u"/locked3.pdf"_s;
+        QCOMPARE(QProcess::execute(u"qpdf"_s, {u"--encrypt"_s, u"--user-password=Zugspitze"_s, u"--owner-password=x"_s, u"--bits=256"_s, u"--"_s, one, locked}), 0);
+        const QByteArray lockedBytes = get(locked), twoBytes = get(two);
+        // as they look now: turned, drawn on, in the order shown, and without the password
+        Document from;
+        QVERIFY(from.open(locked, nullptr, u"Zugspitze"_s));
+        QVERIFY(from.movePages({2}, 0));
+        from.setCurrentPage(0);
+        from.rotatePages({0}, 90);
+        Annotation a;
+        a.kind = Annotation::Rectangle;
+        a.start = {20, 20};
+        a.end = {200, 200};
+        from.addAnnotation(a);
+        QString error;
+        const QByteArray copy = from.copyOfPages({0, 1}, &error);
+        QVERIFY2(copy.startsWith("%PDF"), qPrintable(error));
+        QCOMPARE(from.pageCount(), 3);
+        QVERIFY(from.edited() && from.reason().isEmpty());
+        QCOMPARE(get(locked), lockedBytes);
+
+        PreviewWindow w;
+        QVERIFY(w.loadDocument(two));
+        w.show();
+        auto *list = w.findChild<PageList *>();
+        const auto drop = [&](const QByteArray &sent) {
+            QMimeData data;
+            data.setData(u"application/x-shelf-preview-pages"_s, sent);
+            const QPoint at = list->visualItemRect(list->item(1)).center() - QPoint(0, 5);
+            QDragEnterEvent enter(at, Qt::CopyAction | Qt::MoveAction, &data, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(list->viewport(), &enter);
+            QVERIFY(enter.isAccepted());
+            QCOMPARE(enter.dropAction(), Qt::CopyAction);
+            QDropEvent e(at, Qt::CopyAction | Qt::MoveAction, &data, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(list->viewport(), &e);
+            QCOMPARE(e.dropAction(), Qt::CopyAction);
+        };
+        const QByteArray sent = PageList::wrap(copy, {});
+        drop(sent);
+        QTRY_COMPARE(list->count(), 5);
+        QCOMPARE(list->selectedRows(), (QList<int>{1, 2}));
+        QCOMPARE(w.document().pageText(1).trimmed(), u"Page 3"_s);
+        QCOMPARE(w.document().pageText(2).trimmed(), u"Page 1"_s);
+        QCOMPARE(w.document().pageSize(1), QSize(800, 600));
+        QCOMPARE(get(two), twoBytes);                           // not before a save
+        action(w, u"Undo"_s)->trigger();
+        QCOMPARE(list->count(), 3);
+        QVERIFY(!w.document().edited());
+        action(w, u"Redo"_s)->trigger();
+        QCOMPARE(list->count(), 5);
+        action(w, u"Save"_s)->trigger();
+        Document d;
+        QVERIFY(d.open(two));
+        QCOMPARE(d.pageCount(), 5);
+        QCOMPARE(d.pageText(1).trimmed(), u"Page 3"_s);
+
+        // half of it, nothing, and a reason: said, and nothing changes
+        for (const QByteArray &bad : {sent.first(sent.size() / 2), QByteArray(), PageList::wrap({}, u"Cropped."_s)}) {
+            drop(bad);
+            QTRY_VERIFY(alert());
+            QVERIFY(alert()->title().contains(u"couldn’t be inserted"_s));
+            QCOMPARE(alert()->info() == u"Cropped."_s, bad.contains("Cropped"));
+            alert()->choose(u"ok"_s);
+            QTRY_VERIFY(!alert());
+            QCOMPARE(list->count(), 5);
+        }
+        // a cropped page has no PDF of its own; the others of that document still can go
+        from.setCurrentPage(1);
+        QVERIFY(from.cropCurrentPage(QRect(10, 10, 100, 100)));
+        QVERIFY(from.copyOfPages({1}, &error).isEmpty() && error.contains(u"Cropped"_s));
+        QVERIFY(!from.copyOfPages({2}, &error).isEmpty());
+        QVERIFY(from.copyOfPages({7}, &error).isEmpty());
+    }
     void arrangeAndSave()
     {
         const QString p = pdf();

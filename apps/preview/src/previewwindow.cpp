@@ -40,6 +40,7 @@
 #include <QScrollBar>
 #include <QStandardPaths>
 #include <QStyleHints>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWidgetAction>
@@ -155,6 +156,8 @@ PreviewWindow::PreviewWindow()
     side->addWidget(pages, 1);
     connect(pages, &QListWidget::currentRowChanged, this, &PreviewWindow::updatePage);
     connect(pages, &PageList::filesDropped, this, [this](const QStringList &files, int before) { insertFiles(files, before); });
+    connect(pages, &PageList::pagesDropped, this, &PreviewWindow::insertPages);
+    pages->copyPages = [this](const QList<int> &rows, QString *error) { canvas->commit(); return doc.copyOfPages(rows, error); };
     connect(pages, &PageList::removeRequested, this, &PreviewWindow::removePages);
     connect(pages, &PageList::moveRequested, this, [this](const QList<int> &rows, int before) {
         canvas->commit();
@@ -924,13 +927,7 @@ void PreviewWindow::insertFiles(QStringList files, int before, bool more, const 
             insertFiles(files, before, more, password.isEmpty() ? u" "_s : in.reason);
             return;
         }
-        if (in.count) {
-            startWorker();                         // the old one knows only the pages from before
-            QList<int> now;
-            for (int i = 0; i < in.count; ++i) now.append(before + i);
-            refreshPages(now);
-            if (!searchingFor.isEmpty()) searchTimer->start();
-        }
+        if (in.count) inserted(in.count, before);
         const auto rest = [this, files, before, more, n = in.count] { insertFiles(files.mid(1), before + n, more || n > 0); };
         if (in.count) rest();
         else Alert::ask(this, {tr("The pages of “%1” couldn’t be inserted.").arg(name), in.reason, {{u"ok"_s, tr("OK"), AlertButton::Default}}},
@@ -946,6 +943,31 @@ void PreviewWindow::insertFiles(QStringList files, int before, bool more, const 
                    QTimer::singleShot(0, this, [take, password]() mutable { take(password); password.fill(u'\0'); });
                    password.fill(u'\0');
                });
+}
+
+void PreviewWindow::inserted(int count, int before)
+{
+    startWorker();                                 // the old one knows only the pages from before
+    QList<int> now;
+    for (int i = 0; i < count; ++i) now.append(before + i);
+    refreshPages(now);
+    if (!searchingFor.isEmpty()) searchTimer->start();
+}
+
+void PreviewWindow::insertPages(const QByteArray &pdf, const QString &error, int before)
+{
+    canvas->commit();
+    Document::Inserted in{0, false, error};
+    if (!pdf.isEmpty()) {
+        QTemporaryDir dir;                         // 0700, gone when this returns
+        QFile f(dir.filePath(u"pages.pdf"_s));
+        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+        if (dir.isValid() && f.open(QIODevice::WriteOnly | QIODevice::NewOnly) && f.write(pdf) == pdf.size() && f.flush()) in = doc.insertFile(f.fileName(), before);
+        else in.reason = SafeSave::reasonFor(ENOSPC, dir.path());
+        QGuiApplication::restoreOverrideCursor();
+    }
+    if (in.count) inserted(in.count, before);
+    else Alert::show(this, tr("The pages couldn’t be inserted."), in.reason);
 }
 
 void PreviewWindow::turnPages(int degrees)
