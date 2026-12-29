@@ -39,7 +39,7 @@ One month in, the code for M0–M6 is largely built on branch `gg-spec2` and the
 
 Shelf is a from-scratch Linux reimplementation of the macOS 27 Golden Gate desktop: its shell, its first-party system apps, its look and its muscle memory. It runs on Arch with an Apple asset pack the owner supplies locally. Estimate: 6–9 months for one experienced Qt/C++ developer to a daily-drivable 1.0.
 
-**What "being Golden Gate" means here.** Shelf is a clone, not macOS: its own shell and apps never contain macOS code. (Unmodified Mac apps running on Linux, once ruled out here, are now a goal after 1.0: 6.9.) The bar is: everything the user sees, clicks, types or hears is Golden Gate's, with Apple's real fonts, cursors, icons, wallpapers and sounds. Nothing visible may be a restyled KDE or GNOME app. KDE Frameworks and Plasma services are used only as invisible plumbing (networking, audio, Bluetooth, power, displays).
+**What "being Golden Gate" means here.** Shelf is a clone, not macOS: its own shell and apps never contain macOS code. (Unmodified Mac apps running on Linux, once ruled out here, are now a goal: 6.9.) The bar is: everything the user sees, clicks, types or hears is Golden Gate's, with Apple's real fonts, cursors, icons, wallpapers and sounds. Nothing visible may be a restyled KDE or GNOME app. KDE Frameworks and Plasma services are used only as invisible plumbing (networking, audio, Bluetooth, power, displays).
 
 **Personal use.** Shelf is private and never published. Apple assets are loaded from a local folder (4.1) and never committed to the repo, so the repo itself stays clean if it is ever shared with a second developer.
 
@@ -325,6 +325,7 @@ The system apps a Mac user touches daily are rebuilt in ShelfKit so they look an
 - **Panes in 1.0:** Wi-Fi, Bluetooth, Network, Notifications, Sound, Focus, Screen Time-position (skip), General (About, Software Update via pacman/Flatpak, Storage, Login Items, Language & Region, Date & Time, Sharing, Startup Disk), Appearance (incl. Liquid Glass slider), Accessibility, Control Center, Siri-position (Agent settings, 7.5), Spotlight, Desktop & Dock, Displays (resolution, refresh rate, arrangement, Night Shift), Wallpaper, Screen Saver, Battery, Lock Screen, Users & Groups, Passwords-position (skip), Keyboard, Trackpad, Mouse, Printers & Scanners.
 - Every pane is ours; no KCM is ever shown. Settings search indexes every label; `x-shelf-settings://<pane>` deep links work from Spotlight.
 - Privileged changes use a macOS-style password sheet backed by polkit.
+- Next: choosing the font and the icons in Appearance (10.1).
 
 ### 6.3 Quick Look
 
@@ -368,7 +369,7 @@ Music is Golden Gate’s Music app rebuilt over YouTube Music: the YouTube Music
 - **Never shown:** Apple-only badges (Lossless, Dolby Atmos) or Apple Music Sing; the catalogue is YouTube Music’s and the UI must not claim otherwise.
 - **Done when:** a Golden Gate Music screenshot and a Shelf Music screenshot with the same album playing pass the section 12 still test, light and dark.
 
-### 6.9 Mac apps (after 1.0)
+### 6.9 Mac apps (spike next, the rest after 1.0)
 
 Owner request, 29 Dec 2026, after [Reef](https://cutefish.org/reef/), the part of the Cutefish desktop that runs unmodified Mac apps on Linux: the app's own machine code runs directly on the processor, against rewritten versions of AppKit, Foundation, SwiftUI, Metal and the rest.
 
@@ -540,7 +541,44 @@ Seven milestones, planned at about 36 weeks for one full-time developer; each en
 6. **M5 Jarvis and apps (wk 29–33).** `shelf-agent` with voice, tools, permission tiers and MCP; Ask in Spotlight; Preview, Activity Monitor, App Store. Gate: Jarvis completes 20 scripted tasks with correct confirmations and no unconfirmed consequential action.
 7. **M6 Dogfood to 1.0 (wk 34–36).** First-run, packaging, rollback docs, performance pass, 14-day dogfood. Gate: the daily-use bar in section 1.
 
-After 1.0: Mac apps (6.9, spike first), TextEdit, Calculator, Archive Utility, Jarvis computer use, per-display Spaces investigation, Disk Utility.
+After 1.0: Mac apps (6.9, once the spike in 10.1 says they can work), TextEdit, Calculator, Archive Utility, Jarvis computer use, per-display Spaces investigation, Disk Utility.
+
+### 10.1 Next up (owner, 29 Dec 2026)
+
+The next things to build, in this order unless the owner changes it. Shelf's look out of the box stays Golden Gate: every choice here starts at Apple's, has a way back to it, and the checks of section 12 run with the defaults.
+
+**1. Font (Settings > Appearance).**
+
+- A "Font" row: a pop-up of the installed fonts, each name drawn in its own font, "SF Pro (Default)" at the top. A second row for the fixed-width font (Terminal, code), default SF Mono.
+- Counts at once and everywhere without logging out: menu bar, Dock, panels, window titles, all Shelf apps, and other apps through fontconfig and the GTK and Qt settings. The lock and login screens follow.
+- Symbols stay Apple's whatever the font. Letters a font lacks come from SF Pro.
+- To do in the code: `tools/gen-tokens.py` fixes the families when Shelf is built, and `decoration/` and `shelfkit/src/icons.cpp` name SF Pro directly; all of them have to read the setting.
+- Done when: a wide, a narrow and a Hebrew or Arabic font leave no text cut off without an ellipsis (`long-names.py`), and going back to SF Pro gives the same pictures as before.
+
+**2. Icons (Settings > Appearance).**
+
+- "Customize Icons…" opens a sheet with all apps, a search field and a preview. Choosing an app offers a picture (PNG or SVG, also by dropping it), an icon from an installed icon theme, or the original.
+- An "Icon set" row: Shelf's own (default) or an installed icon theme for everything it covers. A single icon the owner chose always wins.
+- Pictures are fitted to the macOS shape like any app's own icon, with "Use as is" for art that has its shape already. The same icon shows in the Dock, Spotlight, Apps, Finder, Cmd+Tab, Notification Center and Settings, at once.
+- Lives in `~/.local/share/shelf/icons`, so an update never overwrites it. In the code it is a new first step of the resolver (`docs/icons.md`).
+- The Clear and Tinted icon styles, greyed out today, belong to the same work.
+
+**3. Jarvis on local AI through Ollama (Settings > Jarvis).**
+
+- A third way to run Jarvis beside the Claude plan and the API key: "On this computer (Ollama)", with a list of the models Ollama has, and plain words when Ollama isn't installed, isn't running or has no model.
+- Ollama answers the same Messages API that `agent/shelf_agent/api.py` speaks, with streaming, tools and pictures (tool_choice is missing), so the engine, the tools and the cards stay as they are.
+- **Private means private:** with a local model chosen nothing goes to Anthropic. When it fails Jarvis says so and never switches to Claude by itself. Only this computer's address is accepted.
+- The permission sheets of 7.4 stay exactly as strict: small models follow injected instructions more easily and call tools wrongly more often. Tools a model can't handle are left out, and Settings says so.
+- **Unknown until tried:** speed. Ollama uses NVIDIA cards through NVIDIA's own driver, which Shelf doesn't use (8). The way left is Vulkan (`ollama-vulkan` in Arch's repos) on NVK, which Ollama's documentation doesn't mention. The card's 12 GB are shared with the desktop, and this driver has crashed under load before, so the first test runs in a session that may die. If it isn't stable, the processor does the work, slower.
+- Done when: the 20 scripted tasks of M5 run with one local model, with a list of what it managed, and no unconfirmed consequential action.
+
+**4. Spotify lyrics in Music (Music > Settings).**
+
+- **To decide by the owner, because it changes the work:** lyrics that *look* like Spotify's, or lyrics that *come from* Spotify?
+- **The look:** a "Spotify" choice for the lyrics pane: big bold lines on a flat colour from the cover, past and coming lines dimmed. A theme for Better Lyrics like the one Shelf ships; no account, small.
+- **The source:** Spotify offers no lyrics in its public interface. Tools that fetch them copy the login cookie out of a signed-in browser and call an undocumented address; that has broken before, and Spotify's terms forbid it, so the account is at risk. Not built without the owner's explicit yes. Better Lyrics already asks several sources, LRCLIB among them.
+
+**5. Mac apps: the spike of 6.9.** Only the first step, to learn whether Reef runs outside Cutefish. What follows depends on the answer.
 
 ## 11. Budgets, testing, risks and handoff
 

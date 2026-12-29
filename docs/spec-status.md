@@ -11,7 +11,7 @@ Audit of every testable requirement in [IDEA2.0.md](IDEA2.0.md), in its order, o
 | **owner** | needs his hardware, account, decision or sudo |
 | **dropped** | given up by the spec itself, or put off by it until after 1.0 |
 
-169 rows done, 37 partial, 8 missing, 0 in progress, 24 owner, 6 dropped.
+169 rows done, 37 partial, 12 missing, 0 in progress, 24 owner, 6 dropped.
 
 † = run for this audit on 3ec5fcc: CTest (117 in the sandbox and finder-core), the tools tests (248), the token check, and the nested drivers so marked. Everything
 else in the evidence column was read (code, test, capture or older log), not run again. Numbers in brackets like [K3] point to "Contradictions".
@@ -282,7 +282,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 
 | Requirement | Status | Evidence | Open |
 |---|---|---|---|
-| Unmodified Mac apps through Reef | missing | | after 1.0; spike first: not known whether Reef runs outside Cutefish |
+| Unmodified Mac apps through Reef | missing | | spike next (10.1), the rest after 1.0: not known whether Reef runs outside Cutefish |
 
 ## 7 Jarvis
 
@@ -325,6 +325,15 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Hook warns, `shelf-update` rebuilds on a new KWin | done | shelf-kwin-rebuild.hook, test_shelf_update.py † | |
 | install.sh | partial | test_install.py † with fakes | a fresh machine |
 | First run writes settings | dropped | reports only, the Setup Assistant asks: CTest setup-assistant-* † | [K13] |
+
+## 10.1 Next up
+
+| Requirement | Status | Evidence | Open |
+|---|---|---|---|
+| Font of the owner's choice, in Appearance | missing | | families are fixed at build time (tools/gen-tokens.py) |
+| Icons of the owner's choice, per app and as a set, in Appearance | missing | | new first step in shelfkit/src/icons.h; Clear and Tinted styles with it |
+| Jarvis on a local model through Ollama | missing | | speed and stability of Vulkan on NVK not known |
+| Spotify lyrics in Music | missing | | look or source: his decision (10.1) |
 
 ## 11 Budgets and testing
 
@@ -451,6 +460,8 @@ Where the spec disagrees with itself or with Apple's pictures. Nothing was chang
 ## What is left without the owner, most noticeable first
 
 Counted on 28 December, with every branch merged up to noon.
+
+The next features are in 10.1 of the spec. Of what was planned before, this is open:
 
 1. Column view with 10,000 files at 240 Hz on the graphics card. Done meanwhile: hiding the menu bar, sound timing (sound-timing.py), the shell's stall at a restart (restart-stall.py).
 2. Mirrored layouts for right-to-left languages. Large; he uses none.
