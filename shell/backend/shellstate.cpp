@@ -2,6 +2,7 @@
 #include "soundplayer.h"
 #include "inputsources.h"
 #include "shellstate.h"
+#include "hardware.h"
 #include "musiclink.h"
 #include "desktopfiles.h"
 #include "launch.h"
@@ -880,18 +881,10 @@ void SystemStatus::runAsync(const QString &program, const QStringList &args, std
 
 void SystemStatus::readBattery()
 {
-    const QDir ps(QStringLiteral("/sys/class/power_supply"));
-    for (const QString &dev : ps.entryList({QStringLiteral("BAT*")}, QDir::Dirs | QDir::System | QDir::NoDotAndDotDot)) {
-        QFile cap(ps.filePath(dev + QStringLiteral("/capacity"))), st(ps.filePath(dev + QStringLiteral("/status")));
-        if (cap.open(QIODevice::ReadOnly)) {
-            m_batteryPresent = true;
-            m_battery = QString::fromLatin1(cap.readAll()).trimmed().toInt();
-            if (st.open(QIODevice::ReadOnly))
-                m_charging = QString::fromLatin1(st.readAll()).trimmed() != u"Discharging";
-            return;
-        }
-    }
-    m_batteryPresent = false;
+    const Hardware::Charge c = Hardware::charge();
+    m_batteryPresent = c.present;
+    m_battery = c.percent;
+    m_charging = c.charging;
 }
 
 void SystemStatus::refresh()
@@ -900,16 +893,10 @@ void SystemStatus::refresh()
     if (!m_demo) {   // demo owns the network state (seeded by applyDemo, changed by the toggles)
     runAsync(QStringLiteral("nmcli"), {QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("TYPE,STATE,CONNECTION"),
                                        QStringLiteral("device")}, [this](const QString &out) {
-        m_ssid.clear();
-        m_ethernet = false;
-        m_wifiAvailable = false;
-        for (const QString &line : out.split(u'\n', Qt::SkipEmptyParts)) {
-            const QStringList f = line.split(u':');
-            if (f.size() >= 2 && f[0] == u"wifi" && f[1] != u"unavailable") m_wifiAvailable = true;
-            if (f.size() < 3 || f[1] != u"connected") continue;
-            if (f[0] == u"wifi") m_ssid = f[2];
-            if (f[0] == u"ethernet") m_ethernet = true;
-        }
+        const Hardware::Network n = Hardware::network(out);
+        m_ssid = n.ssid;
+        m_ethernet = n.ethernet;
+        m_wifiAvailable = n.wifi;
         Q_EMIT changed();
     });
     runAsync(QStringLiteral("nmcli"), {QStringLiteral("radio"), QStringLiteral("wifi")}, [this](const QString &out) {
@@ -919,6 +906,9 @@ void SystemStatus::refresh()
     }
     readVolume();
     m_btAvailable = ControlDetails::bluetoothPresent();
+    m_hasWifi = Hardware::hasWifi();
+    m_hasBluetooth = Hardware::hasBluetooth();
+    m_hasTouchpad = Hardware::hasTouchpad();
     if (!m_btAvailable)
         m_bt = false;   // and no bluetoothctl: without bluetoothd it hangs until the watchdog kills it
     else
@@ -927,6 +917,20 @@ void SystemStatus::refresh()
             Q_EMIT changed();
         });
     Q_EMIT changed();
+}
+
+QStringList SystemStatus::absent() const
+{
+    QStringList out;
+    if (m_demo)
+        return out;
+    if (!m_hasWifi)
+        out << QStringLiteral("wifi");
+    if (!m_hasBluetooth)
+        out << QStringLiteral("bluetooth");
+    if (!canDim())
+        out << QStringLiteral("display");
+    return out;
 }
 
 void SystemStatus::applyDemo()

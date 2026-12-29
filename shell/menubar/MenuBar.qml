@@ -373,6 +373,7 @@ Window {
         StatusButton {
             host: bar; itemId: "wifi"; label: qsTr("Wi-Fi")
             wanted: !ShellSettings.menuBarHidden.includes("wifi")
+                    && !(ShellSettings.onlyPresent && SystemStatus.absent.includes("wifi") && !SystemStatus.ethernet)
             // macOS: the Wi-Fi menu (networks + Wi-Fi Settings…) = Control Center's Wi-Fi module opened up
             active: bar.popups && ShellState.controlCenterOpen && ControlDetails.open === "wifi"
             onClicked: bar.openModule("wifi")

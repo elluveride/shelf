@@ -88,6 +88,9 @@ class ShellSettings : public QObject
     // No blur is drawn (glass quality Off, by choice or because the processor draws). Not a setting: the shell keeps it here for the
     // apps, whose glass would be see-through without it
     Q_PROPERTY(bool flatGlass READ flatGlass WRITE setFlatGlass NOTIFY changed)
+    // Controls and panes for hardware this computer doesn't have are left out instead of saying "Not Available". shelf-firstrun
+    // sets it for new accounts; whoever used Shelf before keeps the layout they know
+    Q_PROPERTY(bool onlyPresent READ onlyPresent NOTIFY changed)
     // what Tokens.reduceTransparency is bound to everywhere: any of the reasons for solid surfaces
     Q_PROPERTY(bool solidSurfaces READ solidSurfaces NOTIFY changed)
     Q_PROPERTY(bool differentiateWithoutColor READ differentiateWithoutColor WRITE setDifferentiateWithoutColor NOTIFY changed)
@@ -244,6 +247,7 @@ public:
     void setReduceTransparency(bool on);
     bool flatGlass() const;
     void setFlatGlass(bool on);
+    bool onlyPresent() const;
     bool solidSurfaces() const { return flatGlass() || reduceTransparency() || increaseContrast(); }
     bool increaseContrast() const;
     bool differentiateWithoutColor() const;

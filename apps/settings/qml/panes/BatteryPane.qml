@@ -14,10 +14,7 @@ Column {
     property string chargeState: ""
     readonly property string subtitle: level < 0 ? "" : chargeState === "Full" ? qsTr("Fully Charged")
         : chargeState === "Charging" ? qsTr("Charging · %1%").arg(level) : qsTr("%1%").arg(level)
-    Component.onCompleted: SystemInfo.run("sh", ["-c", "cat /sys/class/power_supply/BAT*/capacity /sys/class/power_supply/BAT*/status 2>/dev/null"], (code, out) => {
-        const f = out.trim().split(/\s+/)
-        if (f.length >= 2 && !isNaN(parseInt(f[0]))) { pane.level = parseInt(f[0]); pane.chargeState = f[1] }
-    })
+    Component.onCompleted: { const c = SystemInfo.charge(); level = c.level; chargeState = c.state }
 
     Group {
         visible: !SystemInfo.hasBattery

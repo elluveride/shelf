@@ -35,6 +35,27 @@ private Q_SLOTS:
         QCOMPARE(CCLayout::categories().first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("All Controls"));
     }
 
+    // a computer without Wi-Fi, Bluetooth or a display that can be dimmed: no gaps, and only until somebody arranges it
+    void absentHardware()
+    {
+        QTemporaryDir d;
+        const QString f = d.filePath(QStringLiteral("cc.json"));
+        CCLayout l(f, nullptr);
+        const QStringList gone{QStringLiteral("wifi"), QStringLiteral("bluetooth"), QStringLiteral("display")};
+        l.setAbsent(gone);
+        for (const QString &id : gone)
+            QVERIFY(!l.contains(id));
+        QCOMPARE(l.layout().size(), CCLayout::defaultLayout().size() - 3);
+        QCOMPARE(l.usedRows(), 4);
+        QCOMPARE(l.freeCells(4).size(), 0);
+        QVERIFY(!QFile::exists(f));   // nothing saved: an adapter plugged in later has its control
+        l.setAbsent({});
+        QCOMPARE(l.layout(), CCLayout::defaultLayout());
+        QVERIFY(l.remove(QStringLiteral("mute")) || l.remove(QStringLiteral("focus")));
+        l.setAbsent(gone);
+        QVERIFY(l.contains(QStringLiteral("wifi")));   // their own layout stays
+    }
+
     void removeAndAdd()
     {
         QTemporaryDir d;

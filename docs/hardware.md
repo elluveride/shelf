@@ -88,3 +88,29 @@ Glass may take 1.5 ms per frame at 200 Hz and more, and 30 % of a frame on slowe
 Closed panels give up their OpenGL context to save memory. Mesa's zink keeps a little of each one
 ([mesa-context-leak.md](mesa-context-leak.md)), so there it happens three times per kind of panel, as before. With other drivers Shelf
 measures whether anything is kept, and goes on if not. Tried with made-up numbers only.
+
+## Only what is there
+
+| Hardware | There | Not there | Tried |
+|---|---|---|---|
+| Battery | menu bar, widget, Settings > Battery; two batteries count as one | absent. A wireless mouse's battery isn't the computer's | made-up `/sys`, nested |
+| Wi-Fi, Bluetooth | Control Center, Settings, Spotlight | new accounts: absent. Accounts that used Shelf before: "Not Available", as always | made-up `/sys`, nested |
+| Wi-Fi switched off | the switch stays, to switch it on again | | unit test |
+| Brightness (backlight, or a monitor KWin can dim) | Control Center, Settings > Displays | as Wi-Fi | nested: absent only |
+| Touchpad | Settings > Trackpad, also in Spotlight | absent | made-up `/sys` |
+| Lid | KDE's power management decides; Shelf has no setting for it | | untested |
+| Touch screen, fingerprint reader, light and motion sensors | Shelf has no settings for them. The lock screen lets a fingerprint reader through | nothing is shown | untested |
+
+`onlyPresent=true` under `[State]` in `~/.config/shelf/shell.conf` is what makes the difference for new accounts. `shelf-firstrun` writes it
+at the very first login. A Control Center somebody has arranged is never changed.
+
+**Activity Monitor > GPU History**
+
+| Driver | Memory | Load | From | Tried |
+|---|---|---|---|---|
+| nouveau | yes | no | the kernel (ioctl) | every day |
+| amdgpu | yes | yes | `/sys` | made-up `/sys` |
+| NVIDIA's own | yes | yes | `libnvidia-ml.so.1`, opened only where that driver runs | a stand-in library |
+| i915, xe | no, it is the computer's | your own programs only | `/proc/*/fdinfo` | made-up `/proc` |
+
+With several cards it is the one with memory of its own. A card that sleeps is left asleep.

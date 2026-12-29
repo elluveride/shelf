@@ -9,6 +9,7 @@ Never modifies files the owner already has. It only:
   4. reports whether keyd is installed / the Shelf keyd config is active (enabling it is a system-wide change);
   5. reports KWin global shortcuts on Meta+letter that swallow Cmd+letter app shortcuts, with the command that
      moves them (kglobalacceld reads only ~/.config/kglobalshortcutsrc, so a session default can't do it).
+At an account's very first Shelf login it also notes in shell.conf that controls for missing hardware are left out.
 Output goes to stdout (journal when run from startshelf). `--json` prints the same as JSON.
 """
 from __future__ import annotations
@@ -122,6 +123,20 @@ def refresh_kdedefaults(config: Path = CONFIG, lnf_candidates: list[Path] | None
     return "package missing"
 
 
+def only_present(config: Path = CONFIG, stamp: Path = STAMP) -> bool:
+    """[State] onlyPresent: no Wi-Fi, Bluetooth or brightness controls on a computer without them. Only where Shelf never ran:
+    who used it before keeps the Control Center they know."""
+    conf = config / "shelf/shell.conf"
+    if stamp.exists() or conf.exists():
+        return False
+    try:
+        conf.parent.mkdir(parents=True, exist_ok=True)
+        conf.write_text("[State]\nonlyPresent=true\n")
+    except OSError:
+        return False
+    return True
+
+
 def placeholders_needed() -> bool:
     pack = Path(os.environ.get("SHELF_ASSETS", DATA / "shelf/apple-assets"))
     ph = Path(os.environ.get("SHELF_PLACEHOLDERS", DATA / "shelf/placeholders"))
@@ -145,7 +160,7 @@ def generate(cmd: list[str], seconds: float = 90) -> str:
 
 
 def main(argv: list[str]) -> int:
-    report: dict[str, object] = {}
+    report: dict[str, object] = {"only_present": only_present()}
     if placeholders_needed():
         gen = shutil.which("shelf-placeholders") or "/usr/lib/shelf/placeholders.py"
         if Path(gen).exists() or shutil.which(gen):

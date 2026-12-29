@@ -359,6 +359,7 @@ Column {
     }
 
     Group {
+        visible: pane.canDim || !ShellSettings.onlyPresent
         SettingRow {
             label: qsTr("Brightness")
             enabled: pane.canDim

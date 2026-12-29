@@ -70,16 +70,16 @@ function rank(apps, actions) {
 
 // System Settings panes and the settings in them as results: P is apps/settings/qml/Panes.js, rows SearchIndex.js's list.
 // Both know a pane's title (the pane itself, its heading, the row that leads to it): each name is listed once.
-function settings(query, P, rows, limit) {
+function settings(query, P, rows, limit, hasBattery, hasTouchpad, gone) {
     const q = query.trim().toLowerCase(), out = []
     if (q.length < 2) return out
     const add = (id, title, keywords) => {
         const s = 10 * match(title, q) || match(keywords || "", q)
         if (s > 0) out.push({ id: id, name: title, score: s })
     }
-    for (const p of P.panes) if (!p.needsBattery && !p.needsTouchpad) add(p.id, p.title, p.keywords)
+    for (const p of P.panes) if (P.shown(p.id, hasBattery, hasTouchpad, gone)) add(p.id, p.title, p.keywords)
     // only what the words of a label start with: typing an app's name shouldn't fill up with settings
-    for (const s of P.settings(rows, q, false, false, 20)) if (s.score >= 20) out.push({ id: s.id, name: s.label, where: s.where, score: s.score / 10 * 9 })
+    for (const s of P.settings(rows, q, hasBattery, hasTouchpad, 20, gone)) if (s.score >= 20) out.push({ id: s.id, name: s.label, where: s.where, score: s.score / 10 * 9 })
     out.sort((x, y) => y.score - x.score)
     const seen = {}
     return out.filter((s) => { const n = squash(s.name); if (seen[n]) return false; seen[n] = true; return true }).slice(0, limit)

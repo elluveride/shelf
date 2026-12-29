@@ -345,6 +345,26 @@ esac"""
             finally:
                 del os.environ["SHELF_PLACEHOLDERS"], os.environ["SHELF_ASSETS"]
 
+    def test_only_new_accounts_leave_out_missing_hardware(self):
+        import importlib.machinery
+        import importlib.util
+        import tempfile
+        loader = importlib.machinery.SourceFileLoader("shelf_firstrun", str(REPO / "session" / "shelf-firstrun"))
+        fr = importlib.util.module_from_spec(importlib.util.spec_from_loader("shelf_firstrun", loader))
+        loader.exec_module(fr)
+        with tempfile.TemporaryDirectory() as d:
+            t = Path(d)
+            conf, stamp = t / "c/shelf/shell.conf", t / "stamp"
+            stamp.touch()
+            self.assertFalse(fr.only_present(t / "c", stamp))   # Shelf ran here before
+            self.assertFalse(conf.exists())
+            stamp.unlink()
+            self.assertTrue(fr.only_present(t / "c", stamp))
+            self.assertIn("onlyPresent=true", conf.read_text())
+            conf.write_text("[Dock]\nsize=48\n")
+            self.assertFalse(fr.only_present(t / "c", stamp))
+            self.assertEqual(conf.read_text(), "[Dock]\nsize=48\n")
+
     def test_firstrun_refreshes_stale_kdedefaults(self):
         import importlib.machinery, importlib.util, os, tempfile, time
         loader = importlib.machinery.SourceFileLoader("shelf_firstrun", str(REPO / "session" / "shelf-firstrun"))

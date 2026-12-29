@@ -21,6 +21,8 @@ class CCLayout : public QObject
     // number of grid rows in use (1 + the last occupied row)
     Q_PROPERTY(int usedRows READ usedRows NOTIFY itemsChanged)
     Q_PROPERTY(int columns READ columns WRITE setColumns NOTIFY itemsChanged)
+    // controls whose hardware isn't there: the default layout closes up without them. A layout somebody made is left alone
+    Q_PROPERTY(QStringList absent READ absent WRITE setAbsent NOTIFY itemsChanged)
     Q_PROPERTY(bool editing READ editing WRITE setEditing NOTIFY editingChanged)
 
 public:
@@ -47,6 +49,9 @@ public:
     // Gallery sections lay controls out first-fit on their own grid: [{id, col, row, cols, rows}, ...]
     Q_INVOKABLE static QVariantList pack(const QStringList &ids, int columns);
     static QVector<Item> defaultLayout();
+    QVector<Item> defaultLayout(const QStringList &without) const;
+    QStringList absent() const { return m_absent; }
+    void setAbsent(const QStringList &ids);
 
     QVariantList items() const;
     QVector<Item> layout() const { return m_items; }
@@ -85,6 +90,8 @@ private:
 
     QString m_file;
     QVector<Item> m_items;
+    QStringList m_absent;
+    bool m_untouched = false;   // the default layout, never changed
     int m_columns = 4;
     bool m_editing = false;
 };

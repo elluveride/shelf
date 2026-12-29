@@ -90,14 +90,15 @@ function find(id) {
 
 // Sidebar rows for a search query: the matching panes, then the settings inside panes (sub: true) under the pane they are
 // in. gap marks the first row of a new block.
-function filter(query, hasBattery, hasTouchpad, index) {
+// gone: ids of panes whose hardware isn't in this computer ("wifi", "bluetooth")
+function filter(query, hasBattery, hasTouchpad, index, gone) {
     var q = (query || "").trim().toLowerCase()
     var out = []
     var lastSection = -1
-    var hits = index ? settings(index, q, hasBattery, hasTouchpad, 40) : []
+    var hits = index ? settings(index, q, hasBattery, hasTouchpad, 40, gone) : []
     for (var i = 0; i < panes.length; ++i) {
         var p = panes[i]
-        if ((p.needsBattery && !hasBattery) || (p.needsTouchpad && !hasTouchpad))
+        if (!shown(p.id, hasBattery, hasTouchpad, gone))
             continue
         var inside = hits.filter(function (h) { return h.pane.split("/")[0] === p.id })
         if (q !== "" && !inside.length && p.title.toLowerCase().indexOf(q) < 0 && p.keywords.indexOf(q) < 0)
@@ -132,8 +133,10 @@ function score(text, q) {
     return text.indexOf(q) >= 0 ? 1 : 0
 }
 
-function shown(paneId, hasBattery, hasTouchpad) {
+function shown(paneId, hasBattery, hasTouchpad, gone) {
     var top = paneId.split("/")[0]
+    if (gone && gone.indexOf(top) >= 0)
+        return false
     for (var i = 0; i < panes.length; ++i)
         if (panes[i].id === top)
             return !(panes[i].needsBattery && !hasBattery) && !(panes[i].needsTouchpad && !hasTouchpad)
@@ -141,19 +144,19 @@ function shown(paneId, hasBattery, hasTouchpad) {
 }
 
 // Settings (rows is SearchIndex.js's list) and sub-panes that match, best first: { id: "pane#Label", pane, label, where }
-function settings(rows, query, hasBattery, hasTouchpad, limit) {
+function settings(rows, query, hasBattery, hasTouchpad, limit, gone) {
     var q = (query || "").trim().toLowerCase(), out = []
     if (q.length < 2)
         return out
     for (var id in subpanes) {
         var t = score(subpanes[id].title, q)
-        if (t && shown(id, hasBattery, hasTouchpad))
+        if (t && shown(id, hasBattery, hasTouchpad, gone))
             out.push({ id: id, pane: id, label: subpanes[id].title, where: find(subpanes[id].parent).title, score: 10 * t + 1 })
     }
     for (var i = 0; i < rows.length; ++i) {
         var r = rows[i]
         var s = 10 * score(r.label, q) || (score(r.words, q) >= 2 || score(r.section, q) >= 2 ? 1 : 0)
-        if (!s || !shown(r.pane, hasBattery, hasTouchpad))
+        if (!s || !shown(r.pane, hasBattery, hasTouchpad, gone))
             continue
         if (out.some(function (o) { return o.label === r.label && find(o.pane).parent === r.pane }))
             continue   // the row that only opens a sub-pane already listed

@@ -488,6 +488,7 @@ bool ShellSettings::reduceMotion() const { return m_s.value(QStringLiteral("Acce
 void ShellSettings::setReduceMotion(bool on) { put(QStringLiteral("Accessibility/reduceMotion"), on); }
 bool ShellSettings::reduceTransparency() const { return m_s.value(QStringLiteral("Accessibility/reduceTransparency"), false).toBool(); }
 void ShellSettings::setReduceTransparency(bool on) { put(QStringLiteral("Accessibility/reduceTransparency"), on); }
+bool ShellSettings::onlyPresent() const { return m_s.value(QStringLiteral("State/onlyPresent"), false).toBool(); }
 bool ShellSettings::flatGlass() const { return m_s.value(QStringLiteral("State/flatGlass"), false).toBool(); }
 void ShellSettings::setFlatGlass(bool on)
 {

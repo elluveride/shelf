@@ -1,4 +1,5 @@
 #include "power.h"
+#include "hardware.h"
 #include "commandrunner.h"
 #include "kdeconfig.h"
 
@@ -25,7 +26,7 @@ static void notifyDaemon(const QString &which)
 }
 
 PowerBackend::PowerBackend(QObject *parent)
-    : PowerBackend(CommandRunner::system(), notifyDaemon, true, u"/sys/class/power_supply"_s, parent)
+    : PowerBackend(CommandRunner::system(), notifyDaemon, true, Hardware::sys() + u"/class/power_supply"_s, parent)
 {
 }
 
@@ -164,9 +165,8 @@ int PowerBackend::capacityOf(const QString &dir)
 
 int PowerBackend::maximumCapacity() const
 {
-    const QStringList bats = QDir(m_powerSupply).entryList({u"BAT*"_s}, QDir::Dirs | QDir::NoDotAndDotDot | QDir::System);
-    for (const QString &b : bats) {
-        const int c = capacityOf(m_powerSupply + u'/' + b);
+    for (const QString &b : Hardware::batteries(m_powerSupply)) {
+        const int c = capacityOf(b);
         if (c >= 0)
             return c;
     }

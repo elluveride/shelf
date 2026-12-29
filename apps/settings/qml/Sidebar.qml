@@ -28,7 +28,8 @@ Item {
     readonly property string selectedId: window.query !== "" && indexOf(chosen) >= 0 ? chosen
                                          : window.current ? (window.current.parent || window.current.id) : ""
     function open(id) { chosen = id; window.openPane(id) }
-    readonly property var rows: Panes.filter(window.query, SystemInfo.hasBattery, InputDevices.hasTouchpad, SearchIndex.rows)
+    readonly property var rows: Panes.filter(window.query, SystemInfo.hasBattery, InputDevices.hasTouchpad, SearchIndex.rows,
+                                              ShellSettings.onlyPresent ? SystemInfo.absent : [])
     property string chosen: ""   // the search result opened last (several can lead to one pane)
     readonly property real bandHeight: Tokens.settingsSearchTop + Tokens.settingsSearchHeight
 
