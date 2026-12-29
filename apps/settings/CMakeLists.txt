@@ -68,6 +68,7 @@ qt_add_qml_module(shelf-settings
 )
 target_include_directories(shelf-settings PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
 target_link_libraries(shelf-settings PRIVATE Qt6::Widgets Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Sql shelfkit KF6::WindowSystem KF6::ConfigCore PkgConfig::XKB crypt)
+shelf_shared_fonts(shelf-settings)
 target_compile_definitions(shelf-settings PRIVATE SHELF_VERSION="${PROJECT_VERSION}")
 # libshelfkit exports PROTECTED symbols (Qt reduce-relocations); consumers must not use direct extern access
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")

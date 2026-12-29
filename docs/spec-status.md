@@ -688,6 +688,9 @@ heap without the driver's part, which is the same on the card.
 | Portal after three Open dialogs, PSS (software): fonts opened the shell's way | 61.6, 60.2 | 54.5, 54.3 | two each |
 | Finder with one window, PSS (software): the same | 131.9, 129.2 | 113.9, 120.4 | two each |
 | net agent's and polkit agent's dialog, PSS (software): the same | 86, 86 | 81, 80 | mean of two |
+| Settings after ten panes, PSS (software): the same | 157-166, median 161 | 143-152, median 149 | five each, in turns |
+| App Store, demo catalogue: the same | 130-138, median 135 | 116-122, median 120 | five each |
+| Jarvis with one conversation: the same | 120-128, median 123 | 110-118, median 112 | twelve each |
 
 Nothing else changed: panels opened again after they gave up their textures take as long as before (Spotlight 13.9 -> 13.6 ms, Control
 Center 23.7 -> 23.0, Notification Center 18.7 -> 18.4, Apps 20.1 -> 18.0, Apple menu 25.8 -> 24.7; medians of three runs of ten), and so

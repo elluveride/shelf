@@ -34,6 +34,7 @@ target_link_libraries(shelfjarvis PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::DBu
 
 qt_add_executable(shelf-jarvis src/main.cpp)
 target_link_libraries(shelf-jarvis PRIVATE shelfjarvis shelfjarvisplugin KF6::WindowSystem Qt6::Widgets)
+shelf_shared_fonts(shelf-jarvis)
 set(JARVIS_TARGETS shelfjarvis shelfjarvisplugin shelf-jarvis)
 
 install(TARGETS shelf-jarvis ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
