@@ -137,6 +137,8 @@ class ShellSettings : public QObject
     Q_PROPERTY(QString notificationPreviews READ notificationPreviews WRITE setNotificationPreviews NOTIFY changed)
     // "Show Notifications: when screen is locked" (lockfeed.h); "unlocked" previews show only the app there
     Q_PROPERTY(bool notificationsWhenLocked READ notificationsWhenLocked WRITE setNotificationsWhenLocked NOTIFY changed)
+    // "when mirroring or sharing the display" (screenshare.h). On, unlike a Mac's: nobody has asked for less yet
+    Q_PROPERTY(bool notificationsWhenSharing READ notificationsWhenSharing WRITE setNotificationsWhenSharing NOTIFY changed)
     // Music > Notifications "When song changes" (songbanner.h); off until he turns it on
     Q_PROPERTY(QString miniPlayerPlace READ miniPlayerPlace WRITE setMiniPlayerPlace NOTIFY changed)   // "<screen> <x> <y>", "" = never moved
     Q_PROPERTY(bool songBanners READ songBanners WRITE setSongBanners NOTIFY changed)
@@ -320,6 +322,8 @@ public:
     QString notificationPreviews() const;
     void setNotificationPreviews(const QString &mode);
     bool notificationsWhenLocked() const;
+    bool notificationsWhenSharing() const;
+    void setNotificationsWhenSharing(bool on);
     void setNotificationsWhenLocked(bool on);
     bool songBanners() const;
     void setSongBanners(bool on);

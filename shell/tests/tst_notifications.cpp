@@ -1,6 +1,7 @@
 // Notification server policy (Settings > Notifications per-app options) without a session bus.
 #include "notifications.h"
 #include "settings.h"
+#include "screenshare.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -194,6 +195,35 @@ private Q_SLOTS:
         m.notify(QStringLiteral("Firefox"), 0, QString(), QStringLiteral("g"), QString(), {}, {}, -1);
         QCOMPARE(m.rowCount(), 5);
         QCOMPARE(s.notificationApps().size(), 2);
+    }
+
+    void whatIsSharing()
+    {
+        QVERIFY(ScreenShare::isScreencast(QStringLiteral("kwin_wayland"), QStringLiteral("Stream/Output/Video")));
+        QVERIFY(!ScreenShare::isScreencast(QStringLiteral("shelf-screenshot"), QStringLiteral("Stream/Input/Video")));   // who watches
+        QVERIFY(!ScreenShare::isScreencast(QStringLiteral("webcam"), QStringLiteral("Video/Source")));
+        QVERIFY(!ScreenShare::isScreencast(QStringLiteral("kwin_wayland"), QStringLiteral("Stream/Output/Audio")));
+        QVERIFY(!ScreenShare::mirrored({QRect(0, 0, 1920, 1080), QRect(0, 1080, 1920, 1080)}));   // his two, one above the other
+        QVERIFY(ScreenShare::mirrored({QRect(0, 0, 1920, 1080), QRect(0, 0, 1280, 720)}));
+        QVERIFY(!ScreenShare::mirrored({QRect(0, 0, 1920, 1080)}));
+    }
+
+    void whileTheDisplayIsShared()
+    {
+        NotificationsModel m(false, nullptr);
+        QSignalSpy sound(&m, &NotificationsModel::soundRequested);
+        m.notify(QStringLiteral("Mail"), 0, {}, QStringLiteral("before"), {}, {}, {}, 0);
+        QCOMPARE(m.bannerCount(), 1);
+        m.setBannersHidden(true);
+        QCOMPARE(m.bannerCount(), 0);   // what is on the screen goes too
+        m.notify(QStringLiteral("Mail"), 0, {}, QStringLiteral("private"), {}, {}, {{QStringLiteral("urgency"), 2}}, -1);
+        QCOMPARE(m.bannerCount(), 0);
+        QCOMPARE(sound.count(), 1);
+        QCOMPARE(m.rowCount(), 2);      // both wait in Notification Center
+        m.setBannersHidden(false);
+        QCOMPARE(m.bannerCount(), 0);   // and don't all come up at once
+        m.notify(QStringLiteral("Mail"), 0, {}, QStringLiteral("after"), {}, {}, {}, -1);
+        QCOMPARE(m.bannerCount(), 1);
     }
 
     // Focus (Settings > Focus): quiet for everyone but the allowed apps and critical notifications

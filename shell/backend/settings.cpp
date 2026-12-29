@@ -932,6 +932,9 @@ void ShellSettings::setNotificationsWhenLocked(bool on)
     put(QStringLiteral("Notifications/whenLocked"), on);
 }
 
+bool ShellSettings::notificationsWhenSharing() const { return m_s.value(QStringLiteral("Notifications/whenSharing"), true).toBool(); }
+void ShellSettings::setNotificationsWhenSharing(bool on) { put(QStringLiteral("Notifications/whenSharing"), on); }
+
 QString ShellSettings::notificationAppKey(const QString &raw)
 {
     QString k = raw.trimmed();

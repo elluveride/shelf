@@ -56,10 +56,14 @@ Column {
                 onToggled: (v) => ShellSettings.notificationsWhenLocked = v
             }
         }
-        TipRow {
+        SettingRow {
             indent: 1; label: qsTr("when mirroring or sharing the display")
-            reason: qsTr("Shelf can't tell when the screen is being shared, so it can't hide banners then.")
-            PopupButton { value: qsTr("Notifications On") }
+            detail: ShellSettings.notificationsWhenSharing ? "" : qsTr("Also while the screen is recorded. They wait in Notification Center.")
+            PopupButton {
+                options: [{ value: true, text: qsTr("Notifications On") }, { value: false, text: qsTr("Notifications Off") }]
+                value: ShellSettings.notificationsWhenSharing
+                onActivated: (v) => ShellSettings.notificationsWhenSharing = v
+            }
         }
     }
     SectionHeader { text: qsTr("Application Notifications") }

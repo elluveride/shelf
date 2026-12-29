@@ -46,6 +46,7 @@
 #include "backend/songbanner.h"
 #include "backend/windows.h"
 #include "backend/screenmodel.h"
+#include "backend/screenshare.h"
 #include "backend/launcherentries.h"
 #include "backend/jarvis.h"
 #include "backend/minuteclock.h"
@@ -860,6 +861,13 @@ int main(int argc, char *argv[])
                 if (!app.isEmpty())
                     settings->noteNotificationApp(id, app.value(u"name"_s).toString(), app.value(u"icon"_s).toString());
             });
+        if (!p.isSet(grab)) {
+            auto *share = new ScreenShare(&app);
+            QObject::connect(share, &ScreenShare::activeChanged, notes, &NotificationsModel::setBannersHidden);
+            const auto follow = [share, settings] { share->setWatching(!settings->notificationsWhenSharing()); };
+            QObject::connect(settings, &ShellSettings::changed, share, follow);
+            Startup::later(share, "screen sharing", follow);
+        }
     }
     QPointer<LockFeed> lockFeed;
     // Lock screen: Now Playing and what arrives while the screen is locked (lockfeed.h; the greeter reads a file)

@@ -110,6 +110,21 @@ void NotificationsModel::setDoNotDisturb(bool on)
     Q_EMIT doNotDisturbChanged();
 }
 
+void NotificationsModel::setBannersHidden(bool hidden)
+{
+    if (m_bannersHidden == hidden)
+        return;
+    m_bannersHidden = hidden;
+    if (!hidden)
+        return;
+    QList<uint> shown;
+    for (const Notification &n : std::as_const(m_items))
+        if (n.banner)
+            shown << n.id;
+    for (uint id : std::as_const(shown))
+        hideBanner(id);
+}
+
 void NotificationsModel::setFocusAllowed(const QStringList &apps)
 {
     if (m_focusAllowed == apps)
@@ -195,6 +210,8 @@ uint NotificationsModel::notify(const QString &appName, uint replacesId, const Q
         n.groupKey = n.appName;
     // A Focus (Do Not Disturb or a custom one): straight to Notification Center, except critical ones and its allowed apps
     n.banner = !m_dnd || n.urgency == 2 || focusLetsThrough(m_focusAllowed, hints.value(QStringLiteral("desktop-entry")).toString(), appName);
+    if (m_bannersHidden)
+        n.banner = false;
     // Settings > Notifications > <app>: off = dropped (the id is still returned, as the spec requires); "None" = no
     // banner; "Alerts" = the banner stays; sound / Notification Center / previews per app
     bool soundAllowed = true;
