@@ -109,8 +109,9 @@ private:
     QTimer m_moved;
 };
 
-// A right click on a misspelt word: what it could be. Other right clicks are the app's.
-class SpellMenu : public QObject
+// A right click in the field that has the keyboard: for a misspelt word what it could be, else (with the word under the pointer
+// selected, as on a Mac) Cut, Copy, Paste and Write with Jarvis. Nothing in fields that hold secrets.
+class FieldMenu : public QObject
 {
 public:
     using QObject::QObject;
@@ -119,12 +120,21 @@ public:
         if (e->type() != QEvent::MouseButtonPress || static_cast<QMouseEvent *>(e)->button() != Qt::RightButton)
             return false;
         auto *w = qobject_cast<QQuickWindow *>(o);
-        auto *edit = w ? qobject_cast<QQuickTextEdit *>(w->activeFocusItem()) : nullptr;
-        SpellMarks *marks = edit ? SpellMarks::of(edit) : nullptr;
-        if (!marks)
+        QQuickItem *field = w ? w->activeFocusItem() : nullptr;
+        if (!Typing::isText(field) || Typing::isSecret(field))
             return false;
-        const QPointF at = edit->mapFromScene(static_cast<QMouseEvent *>(e)->position());
-        if (!edit->contains(at))
+        const QPointF scene = static_cast<QMouseEvent *>(e)->position(), at = field->mapFromScene(scene);
+        if (!field->contains(at))
+            return false;
+        auto *edit = qobject_cast<QQuickTextEdit *>(field);
+        return (edit && spelling(w, edit, at)) || standard(w, field, scene, at);
+    }
+
+private:
+    static bool spelling(QQuickWindow *w, QQuickTextEdit *edit, const QPointF &at)
+    {
+        SpellMarks *marks = SpellMarks::of(edit);
+        if (!marks)
             return false;
         const SpellMarks::Word word = marks->wordAt(edit->positionAt(at.x(), at.y()));
         if (word.position < 0)
@@ -150,6 +160,43 @@ public:
                 Speller::instance()->learn(word.text);
         });
         return true;
+    }
+
+    static bool standard(QQuickWindow *w, QQuickItem *field, const QPointF &scene, const QPointF &at)
+    {
+        const int pos = positionAt(field, at);
+        if (pos >= 0 && (pos < field->property("selectionStart").toInt() || pos > field->property("selectionEnd").toInt() || selection(field).isEmpty())) {
+            field->setProperty("cursorPosition", pos);
+            QMetaObject::invokeMethod(field, "selectWord");
+        }
+        const bool readOnly = field->property("readOnly").toBool(), some = !selection(field).trimmed().isEmpty();
+        QStringList items, calls;
+        if (some && !readOnly) { items << tr("Cut"); calls << u"cut"_s; }
+        if (some) { items << tr("Copy"); calls << u"copy"_s; }
+        if (!readOnly && field->property("canPaste").toBool()) { items << tr("Paste"); calls << u"paste"_s; }
+        const int jarvis = int(items.size());
+        if (some) { items << tr("Write with Jarvis…"); calls << QString(); }
+        if (items.isEmpty())
+            return false;
+        Typing::instance()->showList(w, QRectF(scene, QSizeF(1, 1)), items, jarvis, [field = QPointer(field), calls](int i) {
+            if (!field)
+                return;
+            if (!calls.at(i).isEmpty())
+                QMetaObject::invokeMethod(field, calls.at(i).toLatin1().constData());
+            else if (!Typing::isSecret(field))   // "Show" may have been turned off meanwhile
+                TextBridge::writeWithJarvis(selection(field));
+        }, tr("Edit"));
+        return true;
+    }
+
+    static QString selection(const QQuickItem *field) { return field->property("selectedText").toString().replace(QChar::ParagraphSeparator, u'\n'); }
+    static int positionAt(QQuickItem *field, const QPointF &at)
+    {
+        if (auto *edit = qobject_cast<QQuickTextEdit *>(field))
+            return edit->positionAt(at.x(), at.y());
+        QVariant pos;   // QQuickTextInput's own, the public way
+        QMetaObject::invokeMethod(field, "inputMethodQuery", qReturnArg(pos), Qt::ImCursorPosition, QVariant(at));
+        return pos.isValid() ? pos.toInt() : -1;
     }
 };
 }
@@ -179,7 +226,7 @@ void installQuickTyping()
             new SpellLines(e);
     };
     if (Typing *t = Typing::install(h))
-        qApp->installEventFilter(new SpellMenu(t));
+        qApp->installEventFilter(new FieldMenu(t));
 }
 
 QObject *ShelfKit::textField()

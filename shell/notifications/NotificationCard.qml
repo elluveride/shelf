@@ -100,6 +100,7 @@ Item {
                 Text {
                     id: title
                     anchors { left: parent.left; right: when.left; rightMargin: 8 }
+                    horizontalAlignment: Text.AlignLeft
                     text: card.showPreview ? (card.summary || card.appName) : card.appName
                     font: Tokens.bodyStyleEmphasizedFont
                     color: Tokens.labelPrimary
@@ -134,9 +135,11 @@ Item {
                     model: card.actions
                     Rectangle {
                         required property var modelData
-                        width: lbl.implicitWidth + 20; height: 24; radius: 12
+                        // side by side in the card; long ones share its width
+                        width: Math.min(lbl.implicitWidth + 20, (actionRow.parent.width - (card.actions.length - 1) * actionRow.spacing) / card.actions.length)
+                        height: 24; radius: 12
                         color: Tokens.notificationActionFill
-                        Text { id: lbl; anchors.centerIn: parent; text: parent.modelData.label; font: Tokens.subheadlineStyleEmphasizedFont; color: Tokens.labelPrimary }
+                        Text { id: lbl; anchors.centerIn: parent; width: Math.min(implicitWidth, parent.width - 16); elide: Text.ElideRight; text: parent.modelData.label; font: Tokens.subheadlineStyleEmphasizedFont; color: Tokens.labelPrimary }
                         TapHandler { onTapped: {
                             const key = parent.modelData.key
                             // later: the card's own TapHandler sees this tap too and must still find the action row
@@ -167,6 +170,7 @@ Item {
                         Keys.onEscapePressed: card.replying = false
                         Text {
                             visible: !replyField.text && !replyField.preeditText
+                            width: parent.width; elide: Text.ElideRight
                             text: card.replyPlaceholder || qsTr("Message")
                             font: replyField.font; color: Tokens.labelTertiary
                         }

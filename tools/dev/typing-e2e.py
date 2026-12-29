@@ -177,7 +177,7 @@ time.sleep(1)
 jarvis = subprocess.Popen(["shelf-jarvis"], stderr=open(f"{ui.OUT}/jarvis-{mode}.log", "w"))
 j = ui.window("org.shelf.jarvis", 15)
 time.sleep(2)
-cx, cy = j[0] + 330, j[1] + j[3] - 33
+cx, cy = j[0] + 370, j[1] + j[3] - 33    # beside the + button
 ui.click(cx, cy)
 ui.type_text("the quikc fox ")
 time.sleep(1.2)

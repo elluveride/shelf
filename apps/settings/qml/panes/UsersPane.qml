@@ -256,6 +256,8 @@ Column {
             PushButton { text: qsTr("Choose File\u2026"); onClicked: dialog.open() }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, parent.parent.width * 0.6)
+                elide: Text.ElideMiddle
                 text: edit.picture.toString() === "" ? "" : decodeURIComponent(edit.picture.toString().split("/").pop())
                 font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary
             }
@@ -337,10 +339,11 @@ Column {
                     }
                 }
                 Column {
-                    anchors { left: avatar.right; leftMargin: Tokens.settingsGroupPadding; verticalCenter: parent.verticalCenter }
+                    anchors { left: avatar.right; leftMargin: Tokens.settingsGroupPadding; right: info.left; rightMargin: Tokens.settingsGroupPadding; verticalCenter: parent.verticalCenter }
                     spacing: 1
-                    Text { text: userRow.modelData.name; font: Tokens.bodyFont; color: Tokens.labelPrimary }
+                    Text { width: parent.width; elide: Text.ElideRight; horizontalAlignment: Text.AlignLeft; text: userRow.modelData.name; font: Tokens.bodyFont; color: Tokens.labelPrimary }
                     Text {
+                        width: parent.width; elide: Text.ElideRight
                         text: (userRow.modelData.admin ? qsTr("Admin") : qsTr("Standard"))
                               + (userRow.modelData.loggedIn && !userRow.modelData.current ? "  \u00b7  " + qsTr("Logged in") : "")
                               + (userRow.modelData.noPassword ? "  \u00b7  " + qsTr("No password") : "")

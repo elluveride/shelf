@@ -3,7 +3,7 @@
 # which shows the assistant only in a Shelf session while .pending exists and .done doesn't. Every choice is written
 # through the shell's own ShellSettings (same shell.conf keys as System Settings), so the shell follows live and
 # Settings shows the same values afterwards. System Settings' controls are compiled in from apps/settings/qml.
-find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 DBus)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Quick QuickControls2 DBus)
 find_package(KF6WindowSystem REQUIRED)
 
 set(SETUP_QML Main.qml SetupPage.qml SetupButton.qml KeyboardArt.qml
@@ -42,7 +42,7 @@ target_compile_definitions(shelfsetup PRIVATE SHELF_KEYD_HELPER_PATH="${CMAKE_IN
 
 qt_add_executable(shelf-setup-assistant src/main.cpp)
 target_include_directories(shelf-setup-assistant PRIVATE ${CMAKE_SOURCE_DIR}/apps/settings/src)
-target_link_libraries(shelf-setup-assistant PRIVATE shelfsetup shelfsetupplugin Qt6::DBus KF6::WindowSystem)
+target_link_libraries(shelf-setup-assistant PRIVATE shelfsetup shelfsetupplugin Qt6::Widgets Qt6::DBus KF6::WindowSystem)
 
 # libshelfkit exports PROTECTED symbols (Qt reduce-relocations); consumers must not use direct extern access
 set(SETUP_TARGETS shelfsetup shelfsetupplugin shelf-setup-assistant)

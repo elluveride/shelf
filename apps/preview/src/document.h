@@ -69,6 +69,9 @@ public:
     // `more`: goes into the undo step of the insertion just before (several files dropped at once).
     struct Inserted { int count = 0; bool needsPassword = false; QString reason; };
     Inserted insertFile(const QString &path, int before, const QString &password = {}, bool more = false);
+    // These pages as they look now, as a PDF of their own without a password: for another window. Changes nothing here.
+    // Empty = *error says why.
+    QByteArray copyOfPages(QList<int> pages, QString *error);
     QString pagesLocked() const;                   // why this PDF's pages can't be changed; empty = they can
     bool cropCurrentPage(const QRect &rect);
     bool resizeCurrentPage(const QSize &size);     // resample pixels; annotations scale along

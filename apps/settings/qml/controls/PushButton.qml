@@ -23,6 +23,8 @@ Rectangle {
     Text {
         id: label
         anchors.centerIn: parent
+        width: Math.min(implicitWidth, b.width - Tokens.settingsButtonPadding)
+        elide: Text.ElideRight
         text: b.text
         font: Tokens.bodyFont
         color: b.lit ? Tokens.settingsLabelOnAccent : b.destructive ? Tokens.portalDialogError : Tokens.labelPrimary

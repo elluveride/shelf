@@ -11,7 +11,7 @@ Audit of every testable requirement in [IDEA2.0.md](IDEA2.0.md), in its order, o
 | **owner** | needs his hardware, account, decision or sudo |
 | **dropped** | given up by the spec itself, or put off by it until after 1.0 |
 
-166 rows done, 38 partial, 9 missing, 0 in progress, 24 owner, 6 dropped.
+168 rows done, 37 partial, 8 missing, 0 in progress, 24 owner, 6 dropped.
 
 † = run for this audit on 3ec5fcc: CTest (117 in the sandbox and finder-core), the tools tests (248), the token check, and the nested drivers so marked. Everything
 else in the evidence column was read (code, test, capture or older log), not run again. Numbers in brackets like [K3] point to "Contradictions".
@@ -252,13 +252,13 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | 10,000 files | partial | tst_finder `bigFolder` †, finder-columns.py | Column view as smooth as with 200 files at 60 Hz, drawn in software; not measured at 240 Hz on the graphics card |
 | Connect to Server | owner | ConnectServer.qml | a real server |
 | **6.2 System Settings**: layout, search, links | done | captures †, tools/tests/test_settings_index.py †, spotlight-actions.test.mjs † | |
-| Panes | partial | all of the list exist except Screen Saver (gg-saver); Settings' controls clicked one by one by click-round.sh | about 40 rows are greyed out with a reason. Input sources, VPN, text highlight, folder colour and Ctrl-scroll zoom work since the second round (settings-round.py ‡, settings-vpn ‡). VPN only against a stand-in for NetworkManager; OpenVPN files need networkmanager-openvpn. Worth building: HDR and VRR (DisplaysPane). Startup Disk and automatic login only show |
+| Panes | partial | all of the list exist except Screen Saver (gg-saver); Settings' controls clicked one by one by click-round.sh | about 40 rows are greyed out with a reason. Input sources, VPN, text highlight, folder colour and Ctrl-scroll zoom work since the second round (settings-round.py ‡, settings-vpn ‡). VPN only against a stand-in for NetworkManager; OpenVPN files need networkmanager-openvpn. In Displays, High Dynamic Range and variable refresh rate appear for a display that can do it (displays-hdr.py against a stand-in; no such display here). Worth building: HDR and VRR (DisplaysPane). Startup Disk and automatic login only show |
 | Password sheet over polkit; users | done (stand-ins) | users-e2e.sh † | a real account (owner) |
 | **6.3 Quick Look** | done | tst_quicklook †, panel-quicklook-e2e.py †, quicklook-office-e2e.py † | charts and pictures in Office files, old .doc/.xls/.ppt [K12] |
 | **6.4 Preview**: zoom, rotate, crop, size, export, markup, signature, order and delete pages, forms | done | six CTest suites †, preview-e2e.py †, signature-e2e.py † | |
-| Insert pages from another file | done | preview-insert.py ‡, preview-pdf-test, preview-pagemix-test, preview-pdfwindow-test ‡ | from Finder and by menu; not by dragging pages from one Preview window to another |
+| Insert pages from another file | done | preview-insert.py ‡, preview-pdf-test, preview-pagemix-test, preview-pdfwindow-test ‡; pages dragged from one window into another are copied: preview-pages.py, preview-pdfwindow-test `pagesFromAnotherWindow` | Markup on a copied page becomes part of it; cropped pages can't go; no key turns the copy into a move |
 | Printing | owner | print sheet † | a real printer |
-| **6.5 Open and Save panels** | done | tst_portal †, panel-quicklook-e2e.py † | |
+| **6.5 Open and Save panels** | done | tst_portal †, panel-quicklook-e2e.py †; the pickers of Settings (account picture, VPN file) and the Setup Assistant get them too: file-panels.py, light and dark | |
 | **6.6 Terminal**: profiles, tabs, panes | done | terminal-profiles-splits †, terminal-e2e.py † | Cmd+D goes to KWin's Peek at Desktop until he moves that key; `shelf-firstrun` prints it |
 | **6.7 Activity Monitor** | partial | proc fixtures and ui tests † | Energy and GPU load have no source on nouveau; it says so |
 | **6.7 App Store**: Flathub | done | three CTest suites † | the real Flathub isn't part of a test |
@@ -292,7 +292,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Rich cards (weather, calendar, files, switches) | partial | Jarvis app and Spotlight's answer card, one implementation (JarvisCard.qml): weather, windows, reminders, calendar events, notes, files, a switch for Dark Mode, Wi-Fi and Bluetooth; rows and switches take the mouse and the keyboard: test_everyday_tools.py, test_notes.py, jarvis-app-flow, shell-writesource †, jarvis-cards-e2e.py ‡ | Sizes are estimates, no still of 27 shows one in the Siri app |
 | "+" to attach a file or screenshot | done | Composer.qml: the file panel, or an area of the screen while the window waits in the Dock; jarvis-app-flow, shell-screenshots †, jarvis-cards-e2e.py ‡ | no mic beside the field |
 | Jarvis app: history, search, pinned | done | jarvis-app-flow † | the still has a one-line summary under each title and a picture |
-| Ask Jarvis on text and pictures; Write with Jarvis | done (mock) | jarvis-picture-e2e.py †, tst_writesource †, textedit-e2e.py ‡ | the context menu has it in TextEdit and Preview's form fields, not in the one-line fields of the QML apps |
+| Ask Jarvis on text and pictures; Write with Jarvis | done (mock) | jarvis-picture-e2e.py †, tst_writesource †, textedit-e2e.py ‡; the right-click menu of every text field, one-line ones too, never of a password: field-menu.py, shelfkit-typing `menuOfAField` | the QML fields' menu is the field's that has the keyboard; the result is copied, not put in place |
 | Tools, read tier | done (mock) | agent/shelf_agent/tools.py; open windows, the Weather widget's forecast, reminders, a local calendar (events.py), notes (notes.py): test_everyday_tools.py, test_notes.py, shell-weather †, jarvis-cards-e2e.py ‡ | the calendar is Jarvis' own: no online accounts or .ics files, and the Calendar widget doesn't show its events |
 | Tools, reversible tier | done (mock) | open, volume, brightness, Dark Mode, Wi-Fi, Bluetooth, screenshot, timer, arranging a window (Undo puts all back), reminders with a notification at their time, events, notes (text files in Documents/Notes, never replaced); after outside content they ask: test_everyday_tools.py, test_notes.py, test_tasks.py †, jarvis-cards-e2e.py ‡ | reminders and events are listed only in Jarvis; events bring no notification |
 | Tools, consequential tier | partial | shell, write, move, delete, close a window, delete a reminder, an event or a note (to the Trash), MCP, each with a sheet: test_tasks.py † | nothing that needs root: "run as the user" only, no polkit |
@@ -398,9 +398,9 @@ a finger count). Any sideways scroll would look the same. It would take raw touc
 | Zoom with Ctrl and scrolling | done | settings-round.py ‡ | off by default: Ctrl and the wheel then no longer reach apps |
 | Accents | done | above | |
 | Custom highlight colour | done | settings-round.py ‡ | Shelf's own apps; folder colour is there too |
-| 1x, 1.25x, 1.5x, 2x | partial | scale-walk.py † up to 1.5, settings-shots.sh at 2x; panel-fit.py: every panel and menu inside 1024 x 640 at 1x and 1.25x, 1280 x 720 and 1024 x 640 at 1.5x | the Apps view is taller than 640 pt (its panel has a fixed height); the shell itself at 2x |
+| 1x, 1.25x, 1.5x, 2x | partial | scale-walk.py † up to 1.5, settings-shots.sh at 2x; panel-fit.py: every panel and menu inside 1024 x 640 at 1x and 1.25x, 1280 x 720 and 1024 x 640 at 1.5x; the Apps view ends above the Dock there | the shell itself at 2x |
 | Empty, first launch, error, offline | done | app-states.py, below | |
-| Right-to-left text, very long names | missing | no layout is mirrored, no test has either | medium; he uses neither |
+| Right-to-left text, very long names | partial | tools/dev/long-names.py, light and dark: Finder, menu bar, menus, notifications and 12 Settings panes, every text measured: none cut without an ellipsis, none over another | no layout is mirrored; the other apps and the lock screen weren't measured |
 
 ## 12.5 to 12.7 Third-party apps, backlog, reference pack
 
@@ -448,7 +448,7 @@ Counted on 28 December, with every branch merged up to noon.
 
 1. Column view with 10,000 files at 240 Hz on the graphics card. Done meanwhile: hiding the menu bar, sound timing (sound-timing.py), the shell's stall at a restart (restart-stall.py).
 2. Dark menu less blue (fidelity.py: 5.5 levels; needs a second dark still with a menu). Small.
-3. Loose ends: one-line fields without Write with Jarvis, pages dragged between two Preview windows, HDR and VRR in Displays. Small to medium.
+3. Mirrored layouts for right-to-left languages. Large; he uses none.
 4. Accents in other people's apps (tools/input-method). Large.
 5. Memory: last, by his wish.
 

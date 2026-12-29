@@ -1,5 +1,6 @@
 #include "editor.h"
 #include "document.h"
+#include "fileurls.h"
 #include "rtf.h"
 #include "overlayscroll.h"
 #include "theme.h"
@@ -47,7 +48,7 @@ void RichEdit::insertFromMimeData(const QMimeData *source)
     if (isReadOnly()) return;
     // picture files, dropped or copied in Finder; a copied picture that comes without words
     QList<QTextImageFormat> pictures;
-    const QList<QUrl> urls = source->urls();
+    const QList<QUrl> urls = FileUrls::read(source);
     for (const QUrl &u : urls) {
         const QFileInfo fi(u.toLocalFile());
         QFile f(fi.filePath());

@@ -11,6 +11,7 @@ public:
     enum Result { Inserted, NoField, Secret };   // also on D-Bus
     explicit TextBridge(QObject *parent);
     static Result insert(QObject *field, const QString &text);
+    static void writeWithJarvis(const QString &text);   // the shell's panel, with this text (never from a secret field)
 
 private Q_SLOTS:
     void onInsert(uint pid, uint id, qlonglong stamp, const QString &text);

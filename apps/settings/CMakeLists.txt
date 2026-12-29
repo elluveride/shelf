@@ -1,6 +1,6 @@
 # System Settings (IDEA.md M4): a QML app on ShelfKit. It edits ~/.config/shelf/shell.conf through the shell's own
 # ShellSettings class (compiled in here, with FolderStack for the Dock stack options), and the running shell picks every change up live (the class watches the file).
-find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 DBus Sql)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Quick QuickControls2 DBus Sql)
 find_package(KF6WindowSystem REQUIRED)
 find_package(KF6Config REQUIRED)
 
@@ -67,7 +67,7 @@ qt_add_qml_module(shelf-settings
         ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.h ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.cpp
 )
 target_include_directories(shelf-settings PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
-target_link_libraries(shelf-settings PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Sql shelfkit KF6::WindowSystem KF6::ConfigCore PkgConfig::XKB crypt)
+target_link_libraries(shelf-settings PRIVATE Qt6::Widgets Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Sql shelfkit KF6::WindowSystem KF6::ConfigCore PkgConfig::XKB crypt)
 target_compile_definitions(shelf-settings PRIVATE SHELF_VERSION="${PROJECT_VERSION}")
 # libshelfkit exports PROTECTED symbols (Qt reduce-relocations); consumers must not use direct extern access
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")

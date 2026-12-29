@@ -58,19 +58,33 @@ Item {
         radius: Tokens.finderLabelPillRadius
         color: cell.view.pillColor
     }
+    FontMetrics { id: metrics; font: Tokens.finderLabelFont }
+    // two lines; a longer name loses the middle of its second one, not the end that tells it apart, as on the desktop
+    function twoLines(name) {
+        const room = Tokens.finderIconLabelWidth - 1
+        name = name.replace(/[\n\r\t]/g, " ")
+        if (metrics.advanceWidth(name) <= room) return name
+        let n = Math.max(1, metrics.elidedText(name, Qt.ElideRight, room).length - 1)
+        while (n < name.length && metrics.advanceWidth(name.slice(0, n + 1)) <= room) ++n
+        const space = name.lastIndexOf(" ", n), high = name.charCodeAt(n - 1)
+        if (space > 0) n = space
+        else if (high >= 0xd800 && high < 0xdc00 && n > 1) --n   // not through the middle of an emoji
+        return name.slice(0, n) + "\n" + metrics.elidedText(name.slice(n).trim(), Qt.ElideMiddle, room)
+    }
     Text {
         id: label
         visible: !cell.editing
         anchors.horizontalCenter: parent.horizontalCenter
         y: tile.height + Tokens.finderIconLabelGap
         width: Tokens.finderIconLabelWidth
-        text: cell.name
+        text: cell.twoLines(cell.name)
+        textFormat: Text.PlainText
         font: Tokens.finderLabelFont
         color: cell.selected && cell.view.focused ? "white" : Tokens.labelPrimary
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
         maximumLineCount: 2
-        elide: Text.ElideMiddle
+        elide: Text.ElideRight
     }
     Loader {   // the rename field only exists while renaming
         active: cell.editing

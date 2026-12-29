@@ -7,6 +7,7 @@
 #include "textinputsettings.h"
 #include "typing.h"
 
+#include <QClipboard>
 #include <QFile>
 #include <QImage>
 #include <QPainter>
@@ -70,6 +71,23 @@ class TestTyping : public QObject
     }
     void key(Qt::Key k, Qt::KeyboardModifiers m = {}) { QTest::keyClick(m_win.data(), k, m); }
     static ChoicePopover *popover() { return Typing::instance()->popover(); }
+    QPoint pointOf(const char *n, int at)
+    {
+        QInputMethodQueryEvent q(Qt::ImCursorRectangle);
+        const int was = caret(n);
+        item(n)->setProperty("cursorPosition", at);
+        QCoreApplication::sendEvent(item(n), &q);
+        const QRectF r = q.value(Qt::ImCursorRectangle).toRectF();
+        item(n)->setProperty("cursorPosition", was);
+        return item(n)->mapToScene(r.center() + QPointF(1, 0)).toPoint();
+    }
+    void rightClick(const char *n, int at) { QTest::mouseClick(m_win.data(), Qt::RightButton, {}, pointOf(n, at)); }
+    static QStringList choices()
+    {
+        QStringList out;
+        for (int i = 0; popover() && i < popover()->count(); ++i) out << popover()->text(i);
+        return out;
+    }
 
 private Q_SLOTS:
     void initTestCase()
@@ -293,6 +311,48 @@ private Q_SLOTS:
         QCOMPARE(m->underlines().size(), 0);
         item("shown")->forceActiveFocus();
         QVERIFY(!SpellMarks::of(item("shown")));   // only read
+    }
+
+    void menuOfAField()
+    {
+        const auto chosen = [this](const char *n) { return item(n)->property("selectedText").toString(); };
+        QGuiApplication::clipboard()->clear();
+        focus("field", u"warm up easy"_s);
+        rightClick("field", 6);                                        // the word there
+        QCOMPARE(chosen("field"), u"up"_s);
+        QCOMPARE(choices(), (QStringList{u"Cut"_s, u"Copy"_s, u"Write with Jarvis…"_s}));
+        QCOMPARE(popover()->title(), u"Edit"_s);
+        key(Qt::Key_Down);
+        key(Qt::Key_Return);
+        QCOMPARE(text("field"), u"warm  easy"_s);
+        const QPoint inside = pointOf("field", 2);
+        QMetaObject::invokeMethod(item("field"), "select", Q_ARG(int, 0), Q_ARG(int, 8));
+        QTest::mouseClick(m_win.data(), Qt::RightButton, {}, inside);                                      // inside the selection: it stays
+        QCOMPARE(chosen("field"), u"warm  ea"_s);
+        QVERIFY(choices().contains(u"Paste"_s));
+        key(Qt::Key_Escape);
+        QVERIFY(!popover());
+        QCOMPARE(text("field"), u"warm  easy"_s);
+        focus("field", {});
+        rightClick("field", 0);
+        QCOMPARE(choices(), QStringList{u"Paste"_s});                  // nothing to write about
+        QTest::mouseClick(popover(), Qt::LeftButton, {}, popover()->cell(0).center().toPoint());
+        QTRY_COMPARE(text("field"), u"up"_s);
+        focus("edit", u"two words"_s);
+        TextInputSettings::instance()->set(TextInputSettings::Spelling, false);
+        rightClick("edit", 5);
+        QCOMPARE(chosen("edit"), u"words"_s);
+        QVERIFY(choices().contains(u"Write with Jarvis…"_s));
+        key(Qt::Key_Escape);
+        // a password: no menu at all, hidden or shown for a moment by a field that says so
+        focus("secret", u"hunter2 again"_s);
+        rightClick("secret", 3);
+        QVERIFY(!popover());
+        focus("field", u"hunter2 again"_s);
+        item("field")->setProperty("inputMethodHints", int(Qt::ImhSensitiveData));
+        rightClick("field", 3);
+        QVERIFY(!popover());
+        item("field")->setProperty("inputMethodHints", 0);
     }
 
     void switchFromOutside()   // System Settings is another process

@@ -77,6 +77,7 @@ Sheet {
         }
     }
     Rectangle { y: fieldRow.height; width: parent.width; height: 1; color: Tokens.separator }
+    FontMetrics { id: crumbMetrics; font: Tokens.title3StyleFont }
     Column {
         id: list
         y: fieldRow.height + 10
@@ -98,10 +99,14 @@ Sheet {
                 radius: 8
                 color: index === gt.current ? (Tokens.accentName === "blue" ? Tokens.finderSelection : Tokens.accent) : "transparent"
                 Row {
+                    id: chain
                     x: 8; anchors.verticalCenter: parent.verticalCenter
+                    readonly property var names: gt.crumbs(c.modelData)
+                    // too long for the sheet: the names share what there is
+                    readonly property bool tight: names.reduce((sum, n) => sum + crumbMetrics.advanceWidth(n), 0) + names.length * 22 > c.width - 16
                     spacing: 6
                     Repeater {
-                        model: gt.crumbs(c.modelData)
+                        model: chain.names
                         Row {
                             required property var modelData
                             required property int index
@@ -113,6 +118,8 @@ Sheet {
                                 color: c.index === gt.current ? "white" : Tokens.labelSecondary
                             }
                             Text {
+                                width: chain.tight ? Math.min(implicitWidth, Math.max(16, (c.width - 16) / chain.names.length - 22)) : implicitWidth
+                                elide: Text.ElideMiddle
                                 text: modelData
                                 font: Tokens.title3StyleFont
                                 color: c.index === gt.current ? "white" : Tokens.labelPrimary

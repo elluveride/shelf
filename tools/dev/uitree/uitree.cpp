@@ -1,8 +1,10 @@
 // Test-only Qt plugin (never packaged): lists what can be clicked in any Qt Quick app, so a script can click every control
 // with the real pointer and see what it did. Loaded with QT_QPA_GENERIC_PLUGINS=uitree; answers on the session bus as
-// org.shelf.UiTree.<binary>, /UiTree: Shortcuts() -> JSON of every action and shortcut with its keys; Dump() -> JSON of the windows, their controls and texts; Reveal(id) scrolls to a control.
+// org.shelf.UiTree.<binary>, /UiTree: Shortcuts() -> JSON of every action and shortcut with its keys; Dump() -> JSON of the windows, their controls and texts; Reveal(id) scrolls to a control;
+// TextTrouble() -> JSON of texts that are cut off without an ellipsis or lie over each other.
 #include <QAction>
 #include <QApplication>
+#include <QColor>
 #include <QDBusConnection>
 #include <QFileInfo>
 #include <QGenericPlugin>
@@ -67,6 +69,36 @@ public Q_SLOTS:
         return true;
     }
 
+    // What a reader would trip over: [{window, kind: "cut" | "overlap", text, other}]. Cut = letters lost at the side of the window, of a
+    // clipping parent or of the field's own box; a view that scrolls sideways is no excuse. An ellipsis is fine.
+    Q_SCRIPTABLE QString TextTrouble()
+    {
+        QJsonArray out;
+        for (QWindow *w : QGuiApplication::topLevelWindows()) {
+            auto *q = qobject_cast<QQuickWindow *>(w);
+            if (!q || !q->isVisible())
+                continue;
+            QList<Seen> all;
+            collect(q->contentItem(), QRectF(0, 0, q->width(), q->height()), all);
+            for (const Seen &t : std::as_const(all)) {
+                const QRectF in = t.ink & t.room;
+                if (in.height() < t.ink.height() / 2 || in.width() <= 0)
+                    continue;   // scrolled out of sight
+                if (t.lost)
+                    out.append(QJsonObject{{u"window"_s, q->title()}, {u"kind"_s, u"cut"_s}, {u"text"_s, t.text}, {u"by"_s, u"lines"_s}});
+                else if (t.room.left() - t.ink.left() > 1.5 || t.ink.right() - t.room.right() > 1.5)
+                    out.append(QJsonObject{{u"window"_s, q->title()}, {u"kind"_s, u"cut"_s}, {u"text"_s, t.text}, {u"by"_s, std::max(t.room.left() - t.ink.left(), t.ink.right() - t.room.right())}});
+            }
+            for (int i = 0; i < all.size(); ++i)
+                for (int k = i + 1; k < all.size(); ++k) {
+                    const QRectF both = all[i].ink & all[i].room & all[k].ink & all[k].room;
+                    if (both.width() > 2 && both.height() > 4 && near(all[i].item, all[k].item))
+                        out.append(QJsonObject{{u"window"_s, q->title()}, {u"kind"_s, u"overlap"_s}, {u"text"_s, all[i].text}, {u"other"_s, all[k].text}, {u"by"_s, both.width()}});
+                }
+        }
+        return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
+    }
+
     // [{name, keys: ["Meta+C", ...], enabled}] of the active window (Quick's Shortcut has no name: its place in the file is unknown)
     Q_SCRIPTABLE QString Shortcuts()
     {
@@ -111,6 +143,39 @@ public Q_SLOTS:
     }
 
 private:
+    struct Seen { QQuickItem *item; QString text; QRectF ink, room; bool lost; };
+    static void collect(QQuickItem *it, QRectF room, QList<Seen> &out)
+    {
+        if (!it->isVisible() || it->opacity() < 0.1)
+            return;
+        if (it->clip() || it->inherits("QQuickFlickable"))
+            room &= it->mapRectToScene(QRectF(0, 0, it->width(), it->height()));
+        if (it->inherits("QQuickText") && !it->property("text").toString().trimmed().isEmpty() && it->property("color").value<QColor>().alphaF() > 0.05f) {
+            const double w = it->property("contentWidth").toDouble(), h = it->property("contentHeight").toDouble();
+            const int across = it->property("effectiveHorizontalAlignment").toInt(), down = it->property("verticalAlignment").toInt();
+            const double x = across & Qt::AlignRight ? it->width() - w : across & Qt::AlignHCenter ? (it->width() - w) / 2 : 0;
+            const double y = down & Qt::AlignBottom ? it->height() - h : down & Qt::AlignVCenter ? (it->height() - h) / 2 : 0;
+            // the letters stand in the middle of their line; Qt draws an ellipsis on several lines only for ElideRight
+            const int elide = it->property("elide").toInt();
+            const bool lost = it->property("truncated").toBool() && (elide == Qt::ElideNone || elide == 3 || (it->property("lineCount").toInt() > 1 && elide != Qt::ElideRight));
+            out.append({it, it->property("text").toString().left(80), it->mapRectToScene(QRectF(x, y + h * 0.2, w, h * 0.6)), room, lost});
+        }
+        for (QQuickItem *c : it->childItems())
+            collect(c, room, out);
+    }
+    // of one row or card: a sheet or a menu lies over other texts on purpose
+    static bool near(QQuickItem *a, QQuickItem *b)
+    {
+        QList<QQuickItem *> up;
+        for (QQuickItem *p = a->parentItem(); p && up.size() < 5; p = p->parentItem())
+            up << p;
+        int n = 0;
+        for (QQuickItem *p = b->parentItem(); p && n < 5; p = p->parentItem(), ++n)
+            if (up.contains(p))
+                return true;
+        return false;
+    }
+
     static QString firstText(QQuickItem *it, int depth = 0)
     {
         if (!it || !it->isVisible() || depth > 5)

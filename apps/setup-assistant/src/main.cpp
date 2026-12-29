@@ -3,6 +3,7 @@
 //   shelf-setup-assistant --autostart     what the XDG autostart entry runs: show it only in a Shelf session while
 //                                         ~/.local/share/shelf/setup-assistant.pending exists and .done doesn't
 //   shelf-setup-assistant --autostart-check   exit 0 if --autostart would show it, else 1 (reason on stderr)
+#include <QApplication>
 #include <QCommandLineParser>
 #include <QDir>
 #include <QGuiApplication>
@@ -42,7 +43,7 @@ int main(int argc, char *argv[])
         }
     }
 
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);   // KDE's platform theme hands only these the portal's file panel (Choose a Picture)
     QGuiApplication::setApplicationName(u"shelf-setup-assistant"_s);
     QGuiApplication::setApplicationDisplayName(u"Setup Assistant"_s);
     QGuiApplication::setOrganizationDomain(u"shelf.org"_s);

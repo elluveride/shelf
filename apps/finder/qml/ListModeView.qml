@@ -153,6 +153,7 @@ FocusScope {
                 x: icon.x + icon.width + 6
                 width: lv.nameWidth + Tokens.finderListInset - x - 8 - (row.tags.length ? Tokens.finderTagDotSmall * 2 + 6 : 0)
                 anchors.verticalCenter: parent.verticalCenter
+                horizontalAlignment: Text.AlignLeft   // an Arabic or Hebrew name stays beside its icon
                 text: row.name; font: Tokens.bodyFont; color: row.ink
                 elide: Text.ElideMiddle
             }

@@ -22,7 +22,7 @@ Group {
             y: Tokens.settingsHeroCardPadding - 2
             width: parent.width - x - Tokens.settingsGroupPadding
             spacing: 1
-            Text { text: hero.title; font: Tokens.bodyFont; color: Tokens.labelPrimary }
+            Text { width: parent.width; elide: Text.ElideRight; horizontalAlignment: Text.AlignLeft; text: hero.title; font: Tokens.bodyFont; color: Tokens.labelPrimary }
             Text {
                 width: parent.width
                 text: hero.text

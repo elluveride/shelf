@@ -5,6 +5,8 @@
 
 // libkscreen Output::Rotation: None = 1, Left = 2, Inverted = 4, Right = 8
 const ROTATED = [2, 8]
+// libkscreen Output::VrrPolicy, by the names kscreen-doctor takes
+const VRR = ["never", "always", "automatic"]
 
 function _num(v, d) { const n = Number(v); return isFinite(n) ? n : d }
 
@@ -38,7 +40,11 @@ function parse(data) {
             preferredModeId: o.preferredModes && o.preferredModes.length ? String(o.preferredModes[0]) : "",
             modes: modes,
             // KWin's per-output brightness (DDC/CI, backlight or KWin's own dimming), 0..1; -1 when not offered
-            brightness: o.brightness === undefined ? -1 : _clamp(_num(o.brightness, 1), 0, 1)
+            brightness: o.brightness === undefined ? -1 : _clamp(_num(o.brightness, 1), 0, 1),
+            // libkscreen writes these only for a display that can do it (ConfigSerializer asks Output::capabilities()); null = it can't
+            hdr: typeof o.hdr === "boolean" ? o.hdr : null,
+            wideColor: typeof o.wcg === "boolean" ? o.wcg : null,
+            vrr: VRR[o.vrrPolicy] === undefined ? null : VRR[o.vrrPolicy]
         })
     }
     outs.sort((a, b) => a.x - b.x || a.y - b.y)
@@ -172,6 +178,12 @@ function primaryArgs(name) { return ["output." + name + ".priority.1"] }
 function modeArgs(name, modeId) { return ["output." + name + ".mode." + modeId] }
 function scaleArgs(name, scale) { return ["output." + name + ".scale." + scale] }
 function brightnessArgs(name, v) { return ["output." + name + ".brightness." + Math.round(_clamp(v, 0, 1) * 100)] }
+// HDR needs the display's wide colours too, where it has them (Plasma's own switch does the same)
+function hdrArgs(o, on) {
+    const v = on ? ".enable" : ".disable"
+    return ["output." + o.name + ".hdr" + v].concat(o.wideColor === null ? [] : ["output." + o.name + ".wcg" + v])
+}
+function vrrArgs(name, policy) { return ["output." + name + ".vrrpolicy." + policy] }
 
 // Menus ------------------------------------------------------------------------------------------------------------
 function _modeById(o, id) {

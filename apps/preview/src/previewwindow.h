@@ -79,6 +79,8 @@ private:
     void removePages(const QList<int> &rows);
     void insertFromFile();
     void insertFiles(QStringList files, int before, bool more = false, const QString &complaint = {});
+    void insertPages(const QByteArray &pdf, const QString &error, int before);   // from another window
+    void inserted(int count, int before);
     void startWorker();
     void turnPages(int degrees);
     void stepHistory(bool back);

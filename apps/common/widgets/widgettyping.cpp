@@ -1,12 +1,11 @@
 #include "widgettyping.h"
 #include "spellmarks.h"
+#include "textbridge.h"
 #include "theme.h"
 #include "typing.h"
 
 #include <QApplication>
 #include <QContextMenuEvent>
-#include <QDBusConnection>
-#include <QDBusMessage>
 #include <QMenu>
 #include <QPlainTextEdit>
 #include <QScrollBar>
@@ -150,12 +149,7 @@ void shelfui::addJarvis(QMenu *menu, const QString &selection)
     if (selection.trimmed().isEmpty())
         return;
     menu->addSeparator();
-    QObject::connect(menu->addAction(QObject::tr("Write with Jarvis…")), &QAction::triggered, qApp, [selection] {
-        QDBusMessage m = QDBusMessage::createMethodCall(u"org.shelf.Shell"_s, u"/Shell"_s, u"org.shelf.Shell"_s, u"WriteWithJarvis"_s);
-        m << selection;
-        m.setAutoStartService(false);
-        QDBusConnection::sessionBus().send(m);
-    });
+    QObject::connect(menu->addAction(QObject::tr("Write with Jarvis…")), &QAction::triggered, qApp, [selection] { TextBridge::writeWithJarvis(selection); });
 }
 
 bool shelfui::addSpelling(QMenu *menu, QWidget *edit, const QPoint &pos)
