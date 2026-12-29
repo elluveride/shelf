@@ -11,7 +11,14 @@ Item {
     // The first display. SDDM's own `primaryScreen` is set once per view and never again: with that monitor unplugged or
     // switched off, no other one would offer a password field. All views look at the same list, so it is always exactly one.
     readonly property var displays: Application.screens
-    readonly property bool primary: displays.length < 2 || Screen.name === displays[0].name
+    // Where the X server mirrors them, the views lie on top of each other, the last one uppermost: that one, or the field is hidden.
+    readonly property string primaryName: {
+        let p = displays.length ? displays[0] : null
+        for (let i = 1; i < displays.length; ++i)
+            if (displays[i].virtualX === p.virtualX && displays[i].virtualY === p.virtualY) p = displays[i]
+        return p ? p.name : ""
+    }
+    readonly property bool primary: displays.length < 2 || Screen.name === primaryName
     onPrimaryChanged: if (primary) ui.focusField()
     property var users: []
     property int current: Math.max(0, userModel.lastIndex)
