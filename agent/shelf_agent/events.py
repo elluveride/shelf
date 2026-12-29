@@ -11,7 +11,7 @@ its day whatever the time zone.
 way of the reminders (reminders.py, Watch): one that came due while the computer was off is told when Jarvis runs again, and until the
 notification server has taken it it is tried again. `told` is the time of the last alert that is settled.
 
-Only imported events (ics.py) repeat. `repeat` is the rule as JSON (repeats.py), counted in the time zone `tz` ("" = the one here), `skip` the
+Imported events (ics.py) repeat, and those Jarvis adds with a simple rule (parse_repeat). `repeat` is the rule as JSON (repeats.py), counted in the time zone `tz` ("" = the one here), `skip` the
 dates that are off. A date of its own is named by its start ("1767000000") or day ("2026-12-30"); the key of an event is "7", of one date
 of a repeating one "7@2026-12-30". `uid` and `part` (the date it stands for) are the file's, so the same file twice adds nothing twice.
 
@@ -39,6 +39,7 @@ FIELDS = ("id", "title", "place", "start", "end", "day", "last_day", "created", 
 LATER_COLUMNS = {"notes": "TEXT", "alert": "INTEGER", "told": "REAL", "repeat": "TEXT", "tz": "TEXT", "skip": "TEXT", "uid": "TEXT", "part": "TEXT"}     # not in the first version's table
 ALERTS = (0, 5, 10, 15, 30, 60, 1440)     # minutes
 IMPORTED = ("title", "place", "notes", "start", "end", "day", "last_day", "tz", "repeat", "skip")      # what a file says of an event
+REPEATS = {"daily": "DAILY", "weekly": "WEEKLY", "monthly": "MONTHLY", "yearly": "YEARLY"}       # what Jarvis can add
 DAY_ALERTS = (0, 1440)                    # all-day events: on the day, or the day before
 
 
@@ -65,8 +66,8 @@ class EventStore:
     def add(self, title: str, place: str, span: dict, alert: int | None = None) -> int:
         """An alert whose time is over already doesn't ring any more."""
         now = time.time()
-        eid = self.db.execute("INSERT INTO events(title, place, start, end, day, last_day, created, alert, told) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                              (title, place, span.get("start"), span.get("end"), span.get("day"), span.get("last_day"), now, alert, now)).lastrowid
+        eid = self.db.execute("INSERT INTO events(title, place, start, end, day, last_day, created, alert, told, repeat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                              (title, place, span.get("start"), span.get("end"), span.get("day"), span.get("last_day"), now, alert, now, span.get("repeat"))).lastrowid
         self.on_change()
         return eid
 
@@ -161,7 +162,7 @@ class EventStore:
     def between(self, first: date, last: date) -> list[dict]:
         """Whatever touches these days, both included: by day, all-day events first. A repeating event is there once for each date."""
         lo, hi = _midnight(first), _midnight(last + timedelta(days=1))
-        found = self._select("repeat IS NULL AND (start < ? AND (end > ? OR start >= ?)) OR (day <= ? AND last_day >= ?)", hi, lo, lo, last.isoformat(), first.isoformat())
+        found = self._select("repeat IS NULL AND (start < ? AND (end > ? OR start >= ?) OR day <= ? AND last_day >= ?)", hi, lo, lo, last.isoformat(), first.isoformat())
         most = 400 if (last - first).days <= 400 else 20
         for e in self._select("repeat IS NOT NULL"):
             found += islice(occurrences(e, first, last), most)
@@ -395,9 +396,42 @@ def parse_alert(value, span: dict) -> int | None:
     if isinstance(value, bool) or not isinstance(value, (int, str)) or not str(value).isdecimal() or int(value) not in choices:
         raise ValueError(f"alert has to be one of {', '.join(map(str, choices))} (minutes before" + (", for an all-day event)" if span.get("day") else ")"))
     minutes = int(value)
-    if alert_time({"day": None, "start": None, **span, "alert": minutes}) <= time.time():
+    e = {"day": None, "start": None, "repeat": None, **span, "alert": minutes}
+    today = date.today()
+    if alert_time(e) <= time.time() and not (e["repeat"] and any(alert_time(o) > time.time() for o in occurrences(e, today - timedelta(days=1), repeats.LAST))):
         raise ValueError(f"the time for an alert {alert_phrase(minutes, bool(span.get('day')))} is over already; choose a shorter one or none")
     return minutes
+
+
+def parse_repeat(every, on, until, span: dict) -> dict:
+    """The tools' simple rule, put to the span as the table keeps it. ValueError with words for the model."""
+    e = {"start": None, "end": None, "day": None, "last_day": None, "tz": "", "skip": None, "repeat": None, **span}
+    on = [str(d).strip().upper()[:2] for d in (on.split(",") if isinstance(on, str) else on or []) if str(d).strip()]
+    if every in (None, ""):
+        if on or until:
+            raise ValueError("repeat_on and repeat_until need repeat")
+        return e
+    if not isinstance(every, str) or every not in REPEATS:
+        raise ValueError(f"repeat has to be one of {', '.join(REPEATS)}")
+    first = date.fromisoformat(e["day"]) if e["day"] else datetime.fromtimestamp(e["start"]).date()
+    rule = "FREQ=" + REPEATS[every]
+    if on:
+        if every != "weekly":
+            raise ValueError("repeat_on goes with weekly only")
+        if any(d not in repeats.WEEKDAYS for d in on):
+            raise ValueError(f"repeat_on takes {', '.join(repeats.WEEKDAYS)}")
+        if repeats.WEEKDAYS[first.weekday()] not in on:
+            raise ValueError(f"the start, {first}, is a {first:%A} and not one of repeat_on; start on the first day it really takes place")
+        rule += ";BYDAY=" + ",".join(d for d in repeats.WEEKDAYS if d in on)
+    if every == "monthly":
+        rule += f";BYMONTHDAY={first.day}"      # said in words too: a 31st isn't in every month
+    if until:
+        last = parse_day(until)
+        if last < first:
+            raise ValueError("repeat_until is before the start")
+        rule += f";UNTIL={last:%Y%m%d}"
+    e["repeat"] = json.dumps(repeats.parse(rule, first))
+    return e
 
 
 def day_name(d: date) -> str:

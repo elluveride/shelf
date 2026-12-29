@@ -138,7 +138,7 @@ Rectangle {
                         switch (card.kind) {
                         case "files": return String(modelData.path).split("/").slice(0, -1).join("/") || "/"
                         case "reminders": case "notes": return modelData.when || ""
-                        case "events": return modelData.when + (modelData.place ? " \u00b7 " + modelData.place : "")
+                        case "events": return modelData.when + (modelData.repeats ? ", " + modelData.repeats : "") + (modelData.place ? " \u00b7 " + modelData.place : "")
                         default: return modelData.title || (modelData.minimized ? qsTr("Minimized") : "")
                         }
                     }

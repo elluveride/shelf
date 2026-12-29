@@ -235,6 +235,62 @@ class AlertToolTest(unittest.TestCase):
         self.assertEqual((eng.events.get(a)["alert"], eng.events.get(b)["alert"]), (60, None))
 
 
+class RepeatToolTest(unittest.TestCase):
+    """2031-03-04 is a Tuesday."""
+    def setUp(self):
+        self.eng, *_ = make_engine("")
+        self.ctx = self.eng.ctx.for_conversation("x")
+
+    def add(self, **inp):
+        return run(tools.add_event(self.ctx, {"title": "Track", "start": "2031-03-04T15:00", **inp}))
+
+    def days(self, a="2031-03-01", b="2031-12-31"):
+        return [(e["day"] or datetime.fromtimestamp(e["start"]).strftime("%Y-%m-%d %H:%M"))[5:] for e in self.eng.events.between(date.fromisoformat(a), date.fromisoformat(b))]
+
+    def test_rules_are_named_and_kept(self):
+        for inp, words, days in (
+                ({"repeat": "daily", "repeat_until": "2031-03-06"}, "every day, until Mar 6, 2031", ["03-04 15:00", "03-05 15:00", "03-06 15:00"]),
+                ({"repeat": "weekly", "repeat_on": ["TH", "TU"], "repeat_until": "2031-03-13"}, "every week on Tue and Thu, until Mar 13, 2031", ["03-04 15:00", "03-06 15:00", "03-11 15:00", "03-13 15:00"]),
+                ({"repeat": "weekly", "repeat_until": "2031-03-17"}, "every week on Tue, until Mar 17, 2031", ["03-04 15:00", "03-11 15:00"]),
+                ({"repeat": "monthly", "start": "2031-03-31", "repeat_until": "2031-07-31"}, "every month on the 31st, until Jul 31, 2031", ["03-31", "05-31", "07-31"]),
+                ({"repeat": "yearly", "start": "2031-03-04"}, "every year", ["03-04"])):
+            asked, sheet = tools.describe_add_event(self.ctx, {"title": "Track", "start": "2031-03-04T15:00", **inp})
+            self.assertTrue(asked.startswith("Add to the calendar: Track, Mar "), asked)
+            self.assertTrue(asked.endswith(", " + words), asked)
+            self.assertEqual(sheet["title"], "Add this repeating event?")
+            out = self.add(**inp)
+            self.assertFalse(out.is_error, out.content)
+            self.assertIn(words, out.content)
+            self.assertRegex(out.notice, rf"^Event .*, {words}: Track$")
+            self.assertEqual((out.card["data"]["events"][0]["repeats"], self.days()), (words, days))
+            self.assertEqual(run(out.undo()), "Removed “Track” from the calendar with all its dates")
+            self.assertEqual(self.days(), [])
+
+    def test_an_offset_and_a_change_of_the_clocks(self):
+        """The weekday is the one here, and three o'clock stays three o'clock."""
+        self.add(repeat="weekly", repeat_until="2031-12-31")
+        self.assertEqual({d[-5:] for d in self.days()}, {"15:00"})
+
+    def test_what_makes_no_sense_adds_nothing(self):
+        for inp, words in (({"repeat": "hourly"}, "one of daily"), ({"repeat": "weekly", "repeat_on": ["WE", "FR"]}, "is a Tuesday"), ({"repeat": "weekly", "repeat_on": ["XX"]}, "takes MO"),
+                           ({"repeat": "daily", "repeat_on": ["TU"]}, "weekly only"), ({"repeat_until": "2031-04-01"}, "need repeat"), ({"repeat": "daily", "repeat_until": "2031-03-01"}, "before the start"),
+                           ({"repeat": "daily", "repeat_until": "soon"}, "isn't a time"), ({"repeat": ["daily"]}, "one of daily")):
+            out = self.add(**inp)
+            self.assertTrue(out.is_error, inp)
+            self.assertIn(words, out.content)
+            tools.describe_add_event(self.ctx, {"title": "Track", "start": "2031-03-04T15:00", **inp})
+        self.assertEqual(self.eng.events.db.execute("SELECT count(*) FROM events").fetchone()[0], 0)
+
+    def test_alert_of_one_that_has_begun(self):
+        """The first alert is over, the next isn't: it can be set, also later, and rings for a date to come only."""
+        begun = (datetime.now() - timedelta(days=3, hours=1)).replace(microsecond=0)
+        out = self.add(start=begun.isoformat(), repeat="daily", alert=10)
+        self.assertFalse(out.is_error, out.content)
+        self.assertGreater(self.eng.calendar.waiting()[0]["due"], time.time())
+        self.assertFalse(run(tools.set_event_alert(self.ctx, {"id": 1, "alert": 30})).is_error)
+        self.assertTrue(self.add(start=begun.isoformat(), repeat="daily", repeat_until=begun.date().isoformat(), alert=10).is_error)
+
+
 class NotifyTest(unittest.TestCase):
     def test_a_title_cannot_bring_markup(self):
         ex, calls = Executor(), []

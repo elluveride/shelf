@@ -240,6 +240,30 @@ ui.check("one that was changed since stays, and it says so", in_app("“Extra tw
 ui.capture(f"{MODE}-undone-kept")
 ui.key(ui.ESC, 0.8)
 agent("DeleteEvent", "s", extra)
+
+# ---- Jarvis adds a repeating event himself
+rule = f"every week on {' and '.join(sorted(((date.today() + timedelta(days=n)).strftime('%a') for n in (1, 3)), key=['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].index))}, until "
+talk = ask("weekly training please")
+ui.check("Jarvis adds a repeating event", ui.wait_for(lambda: UPCOMING.read_text().count('"Training"') >= 16, 8), UPCOMING.read_text().count('"Training"'))
+subprocess.run(["shelf-jarvis", "--open", talk])
+said = lambda: json.loads(agent("GetConversation", "s", talk))["transcript"]  # noqa: E731
+row("Training", "shelf-jarvis", 8)
+ui.check("the notice names the rule", any(i["type"] == "notice" and "Event tomorrow at 06:30" in i["text"] and rule in i["text"] for i in said()), rule)
+ui.check("and so does the card", row("Training", "shelf-jarvis", 3, lambda r: rule in r[1]) is not None)
+time.sleep(0.8)
+ui.capture(f"{MODE}-repeat-added")
+idle = lambda: not json.loads(agent("GetConversation", "s", talk) or '{"busy": true}')["busy"]  # noqa: E731
+ui.wait_for(idle, 8)
+agent("Ask", "ss", talk, "what is on my calendar?")      # what events say is outside content: from here on he asks
+time.sleep(1)
+ui.wait_for(idle, 8)
+agent("Ask", "ss", talk, "another training please")
+ui.check("the confirmation names the rule", row("Don", "shelf-jarvis", 8) is not None and any(i["type"] == "request" and i["command"].startswith("Add to the calendar: Training, tomorrow") and rule in i["command"] for i in said()))
+time.sleep(1)
+ui.capture(f"{MODE}-repeat-asks")
+ui.click(*in_app("Don", pick=lambda r: r[0].startswith("Don") and "Allow" in r[0])[3], 1.5)
+ui.check("Don't Allow adds nothing", [r[1] for r in everything()].count("Training") == 1)
+agent("DeleteEvent", "s", next(r[0] for r in everything() if r[1] == "Training"))
 half = home / "Half.ics"
 half.write_bytes(Path(good).read_bytes()[:300])
 huge = home / "Huge.ics"

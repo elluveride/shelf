@@ -30,9 +30,10 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Awaitable, Callable
 
-from .events import ALERTS, TITLE_LIMIT, alert_phrase, alert_words, parse_alert, parse_day, parse_span, repeat_text, span_text
+from .events import ALERTS, REPEATS, TITLE_LIMIT, alert_phrase, alert_words, parse_alert, parse_day, parse_repeat, parse_span, repeat_text, span_text
 from .notes import file_name
 from .reminders import TEXT_LIMIT, parse_due, when
+from .repeats import WEEKDAYS
 from .screen import Window, is_private
 
 READ, REVERSIBLE, CONSEQUENTIAL = "read", "reversible", "consequential"
@@ -331,7 +332,7 @@ def _event_input(inp) -> tuple[str, str, dict, int | None]:
     title = " ".join(str(inp.get("title", "")).split())[:TITLE_LIMIT]
     if not title:
         raise ValueError("the event has no title")
-    span = parse_span(inp.get("start"), inp.get("end"))
+    span = parse_repeat(inp.get("repeat"), inp.get("repeat_on"), inp.get("repeat_until"), parse_span(inp.get("start"), inp.get("end")))
     return title, " ".join(str(inp.get("place", "") or "").split())[:TITLE_LIMIT], span, parse_alert(inp.get("alert"), span)
 
 
@@ -340,13 +341,21 @@ def _alert_text(alert: int | None, day) -> str:
     return "" if alert is None else f", alert {alert_phrase(alert, bool(day))}"
 
 
+def _dates_text(span: dict) -> str:
+    """tomorrow at 15:00–16:00, every week on Tue and Thu, until Mar 1, 2027"""
+    return ", ".join(filter(None, (span_text(span), repeat_text(span))))
+
+
 def describe_add_event(ctx, inp):
+    head = "Add this event?"
     try:
         title, place, span, alert = _event_input(inp)
-        text = f"{title}, {span_text(span)}" + (f", {place}" if place else "") + _alert_text(alert, span.get("day"))
+        if span["repeat"]:
+            head = "Add this repeating event?"
+        text = f"{title}, {_dates_text(span)}" + (f", {place}" if place else "") + _alert_text(alert, span.get("day"))
     except ValueError:   # it won't be added either
         text = " ".join(str(inp.get("title", "")).split())
-    return f"Add to the calendar: {text}", {"title": "Add this event?", "memory": text}
+    return f"Add to the calendar: {text}", {"title": head, "memory": text}
 
 
 async def add_event(ctx, inp, grant=None):
@@ -358,8 +367,8 @@ async def add_event(ctx, inp, grant=None):
 
     async def undo():
         ctx.events.delete(eid)
-        return f"Removed “{_short(title)}” from the calendar"
-    at = span_text(span)
+        return f"Removed “{_short(title)}” from the calendar" + (" with all its dates" if span["repeat"] else "")
+    at = _dates_text(span)
     return Outcome(f"added event {eid}: {title}, {at}" + (f", {place}" if place else "") + _alert_text(alert, span.get("day")),
                    notice=f"Event {at}: {_short(title)}", undo=undo, card=_events_card(_event_rows([ctx.events.get(eid)])))
 
@@ -862,11 +871,16 @@ TOOLS: list[Tool] = [
     Tool("complete_reminder", REVERSIBLE, "Mark a reminder as done, by its id from list_reminders.",
          _obj({"id": {"type": "integer"}}, ["id"]), complete_reminder, describe_complete_reminder, escalate_after_external=True),
     Tool("add_event", REVERSIBLE, "Add an event to the user's local calendar when they ask for it. With `alert` a notification comes before it; "
-         "only when they want one.",
+         "only when they want one. With `repeat` it comes again: every day, every week (on `repeat_on`), on this day of every month or of every year; `start` is its first "
+         "date. Other rules (every second week, the last Friday) can't be added: say so instead of picking one that is close.",
          _obj({"title": {"type": "string", "maxLength": TITLE_LIMIT},
                "start": {"type": "string", "description": "Local time, ISO 8601, e.g. 2026-12-28T15:00; a day alone (2026-12-28) for an all-day event"},
                "end": {"type": "string", "description": "The same form as start; the last day for an all-day event. Left out: an hour later, or that day"},
-               "place": {"type": "string", "maxLength": TITLE_LIMIT}, "alert": _ALERT}, ["title", "start"]), add_event, describe_add_event, escalate_after_external=True),
+               "place": {"type": "string", "maxLength": TITLE_LIMIT}, "alert": _ALERT,
+               "repeat": {"type": "string", "enum": list(REPEATS)},
+               "repeat_on": {"type": "array", "items": {"type": "string", "enum": list(WEEKDAYS)}, "description": "Weekly only: its days, the start's among them. Left out: the start's"},
+               "repeat_until": {"type": "string", "description": "The last day it can take place, e.g. 2027-03-01. Left out: it goes on"}},
+              ["title", "start"]), add_event, describe_add_event, escalate_after_external=True),
     Tool("set_event_alert", REVERSIBLE, "Set, change or remove (without `alert`) the notification before an event, by its id from list_events, when the user asks for it.",
          _obj({"id": {"type": "integer"}, "alert": _ALERT}, ["id"]), set_event_alert, describe_set_event_alert, escalate_after_external=True),
     Tool("add_note", REVERSIBLE, "Write a new note when the user asks for one. It never replaces a note: if the title is taken, the new one gets a number.",
