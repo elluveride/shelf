@@ -330,17 +330,79 @@ private Q_SLOTS:
         QVERIFY(fromWindow && fromWindow->pid() == pid);
     }
 
+    // Other drivers, on made-up /sys and /proc trees
+    void gpuDrivers()
+    {
+        QTemporaryDir t;
+        const auto put = [&](const QString &file, const QByteArray &text) {
+            QDir().mkpath(QFileInfo(t.filePath(file)).path());
+            QFile f(t.filePath(file));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(text);
+        };
+        const auto card = [&](const QString &sys, int n, const QString &pci, const QString &driver) {
+            const QString dev = sys + u"/devices/"_s + pci;
+            QDir().mkpath(t.filePath(dev));
+            QDir().mkpath(t.filePath(sys + u"/drivers/"_s + driver));
+            QDir().mkpath(t.filePath(sys + u"/class/drm/card%1"_s.arg(n)));
+            QVERIFY(QFile::link(t.filePath(dev), t.filePath(sys + u"/class/drm/card%1/device"_s.arg(n))));
+            QVERIFY(QFile::link(t.filePath(sys + u"/drivers/"_s + driver), t.filePath(dev + u"/driver"_s)));
+        };
+        QVERIFY(!GpuMemory(t.filePath(u"none"_s), t.filePath(u"proc"_s)).read());
+
+        card(u"amd"_s, 0, u"0000:0a:00.0"_s, u"amdgpu"_s);   // the one in the processor, and a real one
+        card(u"amd"_s, 1, u"0000:03:00.0"_s, u"amdgpu"_s);
+        put(u"amd/devices/0000:0a:00.0/mem_info_vram_total"_s, "536870912\n");
+        put(u"amd/devices/0000:03:00.0/mem_info_vram_total"_s, "8589934592\n");
+        put(u"amd/devices/0000:03:00.0/mem_info_vram_used"_s, "2147483648\n");
+        put(u"amd/devices/0000:03:00.0/gpu_busy_percent"_s, "64\n");
+        GpuMemory amd(t.filePath(u"amd"_s), t.filePath(u"proc"_s));
+        auto r = amd.read();
+        QVERIFY(r && r->total == 8589934592u && r->used == 2147483648u && r->load == 64.0);
+        put(u"amd/devices/0000:03:00.0/power/runtime_status"_s, "suspended\n");
+        r = amd.read();
+        QVERIFY(r && r->asleep && !r->total && !r->load);
+
+        card(u"nv"_s, 0, u"0000:00:02.0"_s, u"i915"_s);   // a laptop with two
+        card(u"nv"_s, 1, u"0000:01:00.0"_s, u"nvidia"_s);
+        r = GpuMemory(t.filePath(u"nv"_s), t.filePath(u"proc"_s), FAKE_NVML).read();
+        QVERIFY(r && r->driver == u"nvidia"_s && r->total == 12ull << 30 && r->used == 3ull << 30 && r->load == 37.0);
+        r = GpuMemory(t.filePath(u"nv"_s), t.filePath(u"proc"_s), "no-such-library.so").read();   // then the other card
+        QVERIFY(r && r->driver == u"i915"_s && !r->total && !r->load);
+
+        QDir().mkpath(t.filePath(u"proc/77/fd"_s));
+        for (const char *fd : {"4", "5"})   // the same client twice
+            QVERIFY(::symlink("/dev/dri/renderD128", QFile::encodeName(t.filePath(u"proc/77/fd/"_s + QLatin1StringView(fd))).constData()) == 0);
+        const auto intel = [&](const QByteArray &numbers) {
+            for (const char *fd : {"4", "5"})
+                put(u"proc/77/fdinfo/"_s + QLatin1StringView(fd), "pos:\t0\ndrm-pdev:\t0000:00:02.0\ndrm-client-id:\t9\n" + numbers);
+        };
+        GpuMemory i915(t.filePath(u"nv"_s), t.filePath(u"proc"_s), "no-such-library.so");
+        intel("drm-engine-render:\t1000000000 ns\ndrm-engine-video:\t0 ns\ndrm-engine-capacity-video:\t2\n");
+        r = i915.read(1000, true);
+        QVERIFY(r && !r->load);
+        intel("drm-engine-render:\t1500000000 ns\ndrm-engine-video:\t1000000000 ns\ndrm-engine-capacity-video:\t2\n");
+        r = i915.read(3000, true);
+        QVERIFY(r && r->load && qRound(*r->load) == 25);
+        GpuMemory xe(t.filePath(u"nv"_s), t.filePath(u"proc"_s), "no-such-library.so");
+        intel("drm-cycles-rcs:\t100\ndrm-total-cycles-rcs:\t1000\n");
+        QVERIFY(!xe.read(1000, true)->load);
+        intel("drm-cycles-rcs:\t500\ndrm-total-cycles-rcs:\t2000\n");
+        r = xe.read(2000, true);
+        QVERIFY(r->load && qRound(*r->load) == 40);
+    }
+
     // real numbers or none: what the driver says when it is asked directly, never anything on a made-up /proc
     void gpuMemory()
     {
         GpuMemory gpu;
         const auto now = gpu.read();
         if (now)
-            QVERIFY(now->used <= now->total && now->total > (1u << 26));
+            QVERIFY(now->used <= now->total && (now->total > (1u << 26) || now->load || now->asleep || now->driver.startsWith(u'i') || now->driver == u"xe"));
         Sampler sampler;
         sampler.sample();
         QCOMPARE(sampler.system().gpuMemory.has_value(), now.has_value());
-        QCOMPARE(sampler.history(Sampler::Series::GpuMemory).values().size(), size_t(now ? 1 : 0));
+        QCOMPARE(sampler.history(Sampler::Series::GpuMemory).values().size(), size_t(now && now->total ? 1 : 0));
         am::GpuHistoryWindow w(&sampler);
         const QString note = w.findChild<QLabel *>(u"gpuNote"_s)->text();
         QCOMPARE(note.contains(u"unavailable"_s), !now.has_value());

@@ -276,7 +276,7 @@ private:
     QElapsedTimer m_gestureClock;
     void watchGlass();
     void setGlassQuality(int q);
-    bool m_glassOff = false;
+    bool m_glassOff = qEnvironmentVariableIsSet("SHELF_SAFE_MODE");   // no effect there that could say so
     QString m_keyboardApp;
     bool m_keydAppsMissing = false;
     int m_keydAppsErrors = 0;
@@ -335,6 +335,9 @@ class SystemStatus : public QObject
     Q_PROPERTY(bool bluetoothAvailable READ bluetoothAvailable NOTIFY changed)
     // false: NetworkManager reports no Wi-Fi device (or isn't running)
     Q_PROPERTY(bool wifiAvailable READ wifiAvailable NOTIFY changed)
+    // Control Center's controls for hardware that isn't there: "wifi", "bluetooth", "display" (its brightness)
+    Q_PROPERTY(QStringList absent READ absent NOTIFY changed)
+    Q_PROPERTY(bool hasTouchpad READ hasTouchpad NOTIFY changed)
     Q_PROPERTY(qreal volume READ volume NOTIFY changed)
     Q_PROPERTY(qreal brightness READ brightness NOTIFY changed)
     Q_PROPERTY(bool canDim READ canDim NOTIFY changed)   // a display or backlight whose brightness can be set
@@ -350,6 +353,8 @@ public:
     bool bluetoothOn() const { return m_bt; }
     bool bluetoothAvailable() const { return m_btAvailable; }
     bool wifiAvailable() const { return m_wifiAvailable; }
+    QStringList absent() const;
+    bool hasTouchpad() const { return m_hasTouchpad; }
     qreal volume() const { return m_volume; }
     qreal brightness() const { return m_brightness; }
     bool canDim() const { return m_demo || !m_dimOutputs.isEmpty() || m_backlight; }
@@ -398,6 +403,7 @@ private:
     QSet<QString> m_running;   // command lines of polls still running (runAsync)
     bool m_batteryPresent = false, m_charging = false, m_wifiOn = false, m_ethernet = false, m_bt = false;
     bool m_btAvailable = true, m_wifiAvailable = true;   // until the first poll says otherwise
+    bool m_hasWifi = true, m_hasBluetooth = true, m_hasTouchpad = false;   // in the computer, usable or not
     int m_battery = 0;
     QString m_ssid;
     bool m_demo = false;

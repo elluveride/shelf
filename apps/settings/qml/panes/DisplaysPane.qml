@@ -359,6 +359,7 @@ Column {
     }
 
     Group {
+        visible: pane.canDim || !ShellSettings.onlyPresent
         SettingRow {
             label: qsTr("Brightness")
             enabled: pane.canDim
@@ -381,6 +382,22 @@ Column {
                     } else if (pane.hasBacklight)
                         SystemInfo.run("brightnessctl", ["--class=backlight", "set", Math.round(pane.brightness * 100) + "%"], null)
                 }
+            }
+        }
+    }
+    Group {
+        SettingRow {
+            label: qsTr("Glass quality")
+            detail: WindowManager.glassQuality !== "auto" ? qsTr("The blur behind the menu bar, the Dock and panels.")
+                  : WindowManager.glassNow === 1 ? qsTr("The blur behind the menu bar, the Dock and panels. This graphics card gets the reduced one.")
+                  : WindowManager.glassNow === 0 ? qsTr("Surfaces are solid, because blur would be too slow on this computer.")
+                  : qsTr("The blur behind the menu bar, the Dock and panels, as good as the graphics card can do it.")
+            PopupButton {
+                objectName: "glassQuality"
+                options: [{ value: "auto", text: qsTr("Automatic") }, { value: "full", text: qsTr("Full") },
+                          { value: "reduced", text: qsTr("Reduced") }, { value: "off", text: qsTr("Off") }]
+                value: WindowManager.glassQuality
+                onActivated: (v) => WindowManager.setGlassQuality(v)
             }
         }
     }

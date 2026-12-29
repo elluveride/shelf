@@ -100,7 +100,7 @@ Column {
                 { id: "users", label: qsTr("Fast User Switching"), icon: "person.2.fill", tint: "blue", users: true },
                 { id: "input", label: qsTr("Input Menu"), icon: "keyboard", tint: "grey", input: true },
                 { id: "jarvis", label: qsTr("Jarvis"), icon: "jarvis", tint: "indigo" }
-            ]
+            ].filter((c) => !ShellSettings.onlyPresent || !(c.battery && !SystemInfo.hasBattery))
             SettingRow {
                 id: control
                 required property var modelData

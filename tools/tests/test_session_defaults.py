@@ -15,6 +15,17 @@ REPO = Path(__file__).resolve().parents[2]
 LNF = REPO / "themes" / "lookandfeel" / "org.shelf.desktop"
 
 
+def graphics(root: Path, *cards) -> str:
+    """a /sys/class/drm: (driver, draws, has a connector) for each card"""
+    for i, (driver, draws, shows) in enumerate(cards or [("nouveau", True, True)]):
+        for node in [f"card{i}", *([f"renderD{128 + i}"] if draws else []), *([f"card{i}-DP-1"] if shows else [])]:
+            (root / node / "device").mkdir(parents=True, exist_ok=True)
+            if "-" not in node:
+                (root / node / "device/driver").symlink_to(f"../../../bus/pci/drivers/{driver}")
+    root.mkdir(exist_ok=True)
+    return str(root)
+
+
 def lnf_defaults() -> dict[tuple[str, str], dict[str, str]]:
     """Parse contents/defaults: '[file][group]' headers -> {(file, group): {key: value}}."""
     out: dict[tuple[str, str], dict[str, str]] = {}
@@ -103,7 +114,7 @@ class SessionDefaultsTest(unittest.TestCase):
                 (t / "bin" / n).chmod(0o755)
             (t / "plasma").write_text('#!/bin/sh\necho "$XCURSOR_THEME $XCURSOR_SIZE" > "$HOME/pointer"\n')
             (t / "plasma").chmod(0o755)
-            env = {"HOME": d, "PATH": f"{d}/bin:/usr/bin", "SHELF_FIRSTRUN": "/nonexistent", "SHELF_STARTPLASMA": f"{d}/plasma"}
+            env = {"HOME": d, "PATH": f"{d}/bin:/usr/bin", "SHELF_FIRSTRUN": "/nonexistent", "SHELF_STARTPLASMA": f"{d}/plasma", "SHELF_DRM": graphics(t / "drm"), "SHELF_START_DIR": d}
 
             def pointer(conf):
                 (t / ".config").mkdir(exist_ok=True)
@@ -129,7 +140,7 @@ class SessionDefaultsTest(unittest.TestCase):
                 (t / name).parent.mkdir(exist_ok=True)
                 (t / name).write_text(f"#!/bin/sh\n{body}\n")
                 (t / name).chmod(0o755)
-            env = {"HOME": d, "PATH": f"{d}/bin:/usr/bin", "SHELF_FIRSTRUN": f"{d}/firstrun", "SHELF_STARTPLASMA": f"{d}/plasma"}
+            env = {"HOME": d, "PATH": f"{d}/bin:/usr/bin", "SHELF_FIRSTRUN": f"{d}/firstrun", "SHELF_STARTPLASMA": f"{d}/plasma", "SHELF_DRM": graphics(t / "drm")}
 
             def login():
                 (t / "log").unlink(missing_ok=True)
@@ -176,7 +187,7 @@ esac"""
                  "dbus-update-activation-environment": "[ \"$2\" != --all ] || echo \"environment $XKB_DEFAULT_LAYOUT|$XKB_DEFAULT_OPTIONS|$KDE_FULL_SESSION|${XDG_CONFIG_DIRS%%:*}|${XKB_DEFAULT_VARIANT-unset}|${KWIN_DISABLE_VULKAN:-vulkan}\" >> \"$HOME/log\"",
                  "plasma": "echo \"plasma ${WAYLAND_DISPLAY:-none} ${DISPLAY:-none} $*\" >> \"$HOME/log\"; exit ${PLASMA_RC:-0}"}
 
-        def login(files=None, settled=True, **env):
+        def login(files=None, settled=True, cards=(), **env):
             with tempfile.TemporaryDirectory() as d:
                 t = Path(d)
                 for name, body in stubs.items():
@@ -188,7 +199,7 @@ esac"""
                     (t / name).parent.mkdir(parents=True, exist_ok=True)
                     (t / name).write_text(text)
                 p = subprocess.run(["sh", str(REPO / "session/startshelf"), "arg"], capture_output=True, text=True, timeout=30,
-                                   env={"HOME": d, "PATH": f"{d}/bin:/usr/bin", "XDG_RUNTIME_DIR": d, "LANG": "C.UTF-8", "SHELF_FIRSTRUN": "/nonexistent", "SHELF_LOOK": "/nonexistent", "SHELF_RENDER_NODES": "/dev/null",
+                                   env={"HOME": d, "PATH": f"{d}/bin:/usr/bin", "XDG_RUNTIME_DIR": d, "LANG": "C.UTF-8", "SHELF_FIRSTRUN": "/nonexistent", "SHELF_LOOK": "/nonexistent", "SHELF_DRM": graphics(t / "drm", *cards),
                                         "SHELF_STARTPLASMA": f"{d}/bin/plasma", **env})
                 return p.returncode, [line.replace(d, "~") for line in (t / "log").read_text().splitlines()]
         kwin, shell = "systemctl --user start plasma-kwin_wayland.service", "systemctl --user --no-block start shelf-shell.service"
@@ -200,8 +211,11 @@ esac"""
         self.assertLess(log.index(shell), plasma)
         self.assertIn("systemctl --user stop plasma-kwin_wayland.service", log[plasma:])
         self.assertRegex(log[-1], r"unset-environment .*SHELF_SESSION.* WAYLAND_DISPLAY")   # or a later Plasma session has no desktop
-        # two graphics cards: KWin copies between them with Vulkan
-        self.assertIn("environment de|a,b c|true|~/.config/kdedefaults|unset|vulkan", login(SHELF_RENDER_NODES="/dev/null /dev/zero")[1])
+        # KWin copies between cards with Vulkan; NVIDIA's own driver was never tried without it
+        for cards in ([("i915", True, True), ("nouveau", True, False)], [("amdgpu", True, True), ("evdi", False, True)], [("nvidia", True, True)], [("simple-framebuffer", False, True)]):
+            self.assertIn("environment de|a,b c|true|~/.config/kdedefaults|unset|vulkan", login(cards=cards)[1], cards)
+        for card in ("amdgpu", "i915", "xe", "virtio_gpu"):
+            self.assertIn("environment de|a,b c|true|~/.config/kdedefaults|unset|1", login(cards=[(card, True, True)])[1], card)
         for name, k in {"turned off": {"SHELF_EARLY_KWIN": "0"}, "first login": {"settled": False}, "no layout": {"NO_LOCALE": "1"}, "a KWin runs": {"KWIN_STATE": "active"},
                         "other look": {"files": {".config/kdeglobals": "[KDE]\nLookAndFeelPackage=org.kde.breeze.desktop\n"}},
                         "look copied from another": {"files": {".config/kdedefaults/package": "org.kde.breeze.desktop"}},
@@ -214,6 +228,72 @@ esac"""
         # KWin doesn't come up: it is taken back, and Plasma tries again its own way
         code, log = login(KWIN_RC="1")
         self.assertLess(log.index("systemctl --user stop plasma-kwin_wayland.service"), log.index("plasma none none arg"))
+
+    def test_a_shelf_that_doesnt_start(self):
+        """the file that tells of it, simpler starts after it, no login loop, and a report in the next desktop"""
+        import subprocess, tempfile  # noqa: E401
+        with tempfile.TemporaryDirectory() as d:
+            t = Path(d)
+            (t / "bin").mkdir()
+            (t / "marks").mkdir()
+            shown = "Notify"
+            for name, body in {"systemctl": 'case "$*" in *ActiveState*) echo inactive;; *"-P Result"*) echo ${RESULT:-success};; *show-environment*) echo WAYLAND_DISPLAY=wayland-0;; esac',
+                               "dbus-update-activation-environment": "", "busctl": "printf 's \"us\"\\ns \"\"\\ns \"\"\\ns \"\"\\n'", "journalctl": "echo kwin says no", "id": 'case $1 in -un) echo tanner;; *) exec /usr/bin/id "$@";; esac',
+                               "gdbus": f'[ "$1" = wait ] || echo "$*" >> "$HOME/{shown}"',
+                               "plasma": 'echo "early=$([ -n "$WAYLAND_DISPLAY" ] && echo yes || echo no) safe=${SHELF_SAFE_MODE:-no} vulkan=${KWIN_DISABLE_VULKAN:-on}" >> "$HOME/log"; [ -z "$DESKTOP" ] || rm "$SHELF_START_MARK"'}.items():
+                (t / "bin" / name).write_text(f"#!/bin/sh\n{body}\n")
+                (t / "bin" / name).chmod(0o755)
+            for name, text in {".local/share/shelf/firstrun.done": "", ".config/kdedefaults/package": "org.shelf.desktop"}.items():
+                (t / name).parent.mkdir(parents=True, exist_ok=True)
+                (t / name).write_text(text)
+            env = {"HOME": d, "PATH": f"{d}/bin:/usr/bin", "XDG_RUNTIME_DIR": d, "SHELF_FIRSTRUN": "/nonexistent", "SHELF_LOOK": "/nonexistent", "SHELF_STARTPLASMA": f"{d}/bin/plasma",
+                   "SHELF_DRM": graphics(t / "drm"), "SHELF_START_DIR": f"{d}/marks", "SHELF_DRM_WAIT": "2"}
+            mark, report = t / "marks/tanner", t / ".local/state/shelf/last-failed-start.txt"
+
+            def login(*args, **more):
+                (t / "log").unlink(missing_ok=True)
+                p = subprocess.run(["sh", str(REPO / "session/startshelf"), *args], env={**env, **more}, capture_output=True, text=True, timeout=30)
+                return (t / "log").read_text().strip() if (t / "log").exists() else p.returncode
+
+            def told(**more):
+                (t / shown).unlink(missing_ok=True)
+                subprocess.run(["sh", str(REPO / "session/shelf-start-report")], env={**env, **more}, check=True)
+                return (t / shown).read_text() if (t / shown).exists() else ""
+            usual = "early=yes safe=no vulkan=1"
+            self.assertEqual(login(DESKTOP="1"), usual)
+            self.assertFalse(mark.exists() or report.exists())
+            self.assertEqual(told(), "")
+            self.assertEqual(login(RESULT="exit-code"), usual)          # fails
+            self.assertIn("ended with an error (exit-code)", report.read_text())
+            self.assertIn("kwin says no", report.read_text())
+            self.assertIn("card0: nouveau", report.read_text())
+            self.assertIn("Shelf couldn’t start", told())
+            self.assertEqual(told(), "")                                # once
+            self.assertEqual(login(), "early=no safe=no vulkan=on")     # fails again
+            self.assertEqual(login(), "early=no safe=1 vulkan=on")
+            self.assertEqual(login(DESKTOP="1"), "early=no safe=1 vulkan=on")
+            self.assertFalse(mark.exists())
+            self.assertIn("Safe Mode", told(SHELF_SAFE_MODE="1"))
+            self.assertEqual(login(DESKTOP="1"), usual)                 # and the one after that tries it all again
+            self.assertEqual(login("--safe", DESKTOP="1"), "early=no safe=1 vulkan=on")
+            # the power button on a black screen, and nonsense in the file
+            mark.write_text("tries=1\n")
+            self.assertEqual(login(DESKTOP="1"), "early=no safe=no vulkan=on")
+            mark.write_text("tries=$(reboot)\n")
+            self.assertEqual(login(DESKTOP="1"), usual)
+            # a logout after hours of a desktop that couldn't say it was there
+            self.assertEqual(login(SHELF_LOGIN_AT="1"), usual)
+            mark.unlink(missing_ok=True)
+            # no graphics driver: KWin would wait for one on a black screen. (NVIDIA's without modeset: a card without connectors)
+            env["SHELF_DRM"] = graphics(t / "none", ("nvidia", True, False))
+            self.assertEqual(login(), 1)
+            self.assertTrue((t / "marks/tanner.no-driver").exists() and mark.exists())
+            self.assertIn("nvidia_drm needs modeset=1", report.read_text())
+            env["SHELF_DRM"] = str(t / "drm")
+            self.assertEqual(login(DESKTOP="1"), "early=no safe=no vulkan=on")
+            self.assertEqual(list((t / "marks").iterdir()), [])
+            # nowhere to write: it starts all the same
+            self.assertEqual(login(DESKTOP="", SHELF_START_DIR="/nonexistent", XDG_STATE_HOME="/proc/nowhere"), usual)
 
     def test_firstrun_ends_whatever_happens(self):
         """a generator that hangs with children holding its output, a full disk, a home that can't be written to"""
@@ -264,6 +344,26 @@ esac"""
                 self.assertEqual(len(list((Path(tmp) / "wallpapers").iterdir())), 2)   # no .part left
             finally:
                 del os.environ["SHELF_PLACEHOLDERS"], os.environ["SHELF_ASSETS"]
+
+    def test_only_new_accounts_leave_out_missing_hardware(self):
+        import importlib.machinery
+        import importlib.util
+        import tempfile
+        loader = importlib.machinery.SourceFileLoader("shelf_firstrun", str(REPO / "session" / "shelf-firstrun"))
+        fr = importlib.util.module_from_spec(importlib.util.spec_from_loader("shelf_firstrun", loader))
+        loader.exec_module(fr)
+        with tempfile.TemporaryDirectory() as d:
+            t = Path(d)
+            conf, stamp = t / "c/shelf/shell.conf", t / "stamp"
+            stamp.touch()
+            self.assertFalse(fr.only_present(t / "c", stamp))   # Shelf ran here before
+            self.assertFalse(conf.exists())
+            stamp.unlink()
+            self.assertTrue(fr.only_present(t / "c", stamp))
+            self.assertIn("onlyPresent=true", conf.read_text())
+            conf.write_text("[Dock]\nsize=48\n")
+            self.assertFalse(fr.only_present(t / "c", stamp))
+            self.assertEqual(conf.read_text(), "[Dock]\nsize=48\n")
 
     def test_firstrun_refreshes_stale_kdedefaults(self):
         import importlib.machinery, importlib.util, os, tempfile, time

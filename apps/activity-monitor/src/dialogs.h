@@ -79,6 +79,7 @@ class GpuHistoryWindow : public QWidget
     Q_OBJECT
 public:
     explicit GpuHistoryWindow(Sampler *sampler, QWidget *parent = nullptr);
+    ~GpuHistoryWindow() override;
     void refresh();
 private:
     Sampler *m_sampler;

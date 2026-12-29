@@ -1,4 +1,5 @@
 #include "controldetails.h"
+#include "hardware.h"
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -26,7 +27,7 @@ ControlDetails::ControlDetails(QObject *parent)
 bool ControlDetails::bluetoothPresent()
 {
     const QString sysfs = qEnvironmentVariableIsSet("SHELF_BLUETOOTH_SYSFS") ? qEnvironmentVariable("SHELF_BLUETOOTH_SYSFS")
-                                                                            : u"/sys/class/bluetooth"_s;
+                                                                            : Hardware::sys() + u"/class/bluetooth"_s;
     if (QDir(sysfs).entryList({u"hci*"_s}, QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot).isEmpty())
         return false;
     auto bus = QDBusConnection::systemBus();

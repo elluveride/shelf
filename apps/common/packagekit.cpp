@@ -8,6 +8,7 @@
 #include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
 #include <QDir>
+#include <QRegularExpression>
 
 #include <algorithm>
 
@@ -199,9 +200,14 @@ QString wouldBreakShelf(const QList<Update> &updates, const QHash<QString, QStri
 bool needsRestart(const QList<Update> &updates)
 {
     for (const auto &u : updates)
-        for (const auto &n : {u"linux"_s, u"linux-lts"_s, u"linux-zen"_s, u"linux-hardened"_s, u"mesa"_s, u"systemd"_s, u"glibc"_s})
+        for (const auto &n : {u"mesa"_s, u"mesa-git"_s, u"systemd"_s, u"glibc"_s, u"nvidia-utils"_s})
             if (u.name == n)
                 return true;
+    // every kernel, by whatever name (linux-zen, linux-cachyos-bore), with the NVIDIA modules built for it (linux-cachyos-nvidia-open)
+    static const QRegularExpression kernel(u"^(linux(-(?!api-headers|docs|firmware|headers|tools)[a-z0-9]+)*|nvidia(-[0-9]+xx)?(-open)?(-lts|-dkms)?|nvidia-[0-9]+xx-utils)$"_s);
+    for (const auto &u : updates)
+        if (kernel.match(u.name).hasMatch() && !u.name.endsWith(u"-headers"_s))
+            return true;
     return false;
 }
 

@@ -5,6 +5,11 @@
 #   - shelf-shell.service / shelf-agent.service start (ConditionEnvironment=SHELF_SESSION=1)
 # Nothing here touches the stock Plasma or Hyprland sessions.
 
+# startshelf --safe: Safe Mode ("Shelf (Safe Mode)" on the login screen): no glass, no Genie, KWin's own defaults.
+# It comes by itself, too, when Shelf couldn't start twice in a row (below).
+safe=
+if [ "${1:-}" = --safe ]; then safe=1; shift; fi
+
 # SDDM ends a session with SIGTERM, at any moment: whatever has been started by then is taken back at the end of this file
 ended=
 trap 'ended=1' TERM INT HUP
@@ -46,21 +51,78 @@ export GDK_DEBUG=portals
 # Shelf-specific KDE config overlay (kwinrc effects, kdeglobals) without touching ~/.config/kwinrc
 export XDG_CONFIG_DIRS="${XDG_CONFIG_HOME:-$HOME/.config}/shelf/xdg:/etc/xdg/shelf:${XDG_CONFIG_DIRS:-/etc/xdg}"
 
-# KWin (6.8) opens a Vulkan device on every graphics card beside OpenGL, 0.2 s of its start, and uses it for one thing: copying
-# pictures from one card to another. With a single card there is nothing to copy.
-cards=0
-for f in ${SHELF_RENDER_NODES:-/dev/dri/renderD*}; do [ ! -e "$f" ] || cards=$((cards + 1)); done
-[ "$cards" != 1 ] || export KWIN_DISABLE_VULKAN="${KWIN_DISABLE_VULKAN:-1}"
+# ---- Did the last start get as far as the desktop? A file is there from here until the shell has drawn it (main.cpp), so it also
+# tells of a black screen that ended with the power button. Shelf's login screen looks for it (themes/sddm/shelf). Once: this start
+# leaves out what Shelf adds for speed. Twice or more: Safe Mode. So nobody goes round in circles between password and black screen.
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/shelf"
+marks=${SHELF_START_DIR:-/var/lib/shelf/session}
+[ -d "$marks" ] && [ -w "$marks" ] || { marks=$state; mkdir -p "$state" 2>/dev/null; }
+mark="$marks/$(id -un)"
+tries=$(sed -n 's/^tries=//p' "$mark" 2>/dev/null)
+case $tries in ''|*[!0-9]*|???*) tries=0 ;; esac
+[ "$tries" -lt 2 ] || safe=1
+[ "$tries" = 0 ] && [ -z "$safe" ] || SHELF_EARLY_KWIN=0
+[ -z "$safe" ] || export SHELF_SAFE_MODE=1
+export SHELF_START_MARK="$mark" SHELF_START_PID=$$   # the second for shelf-kwin-gone.service
+rm -f "$mark.no-driver" 2>/dev/null
+{ echo "tries=$((tries + 1))" > "$mark"; } 2>/dev/null || true
+inside=${WAYLAND_DISPLAY:-}${DISPLAY:-}   # in another desktop's window: not a login
+
+# What went wrong, in words and with KWin's last lines, for the message at the next login (shelf-start-report) and for a report
+failed() {
+    mkdir -p "$state" 2>/dev/null
+    {
+        echo "Shelf couldn't start: $1"
+        echo; date; uname -r
+        echo "attempt $((tries + 1))${safe:+, in Safe Mode}"
+        for c in "$drm"/card*; do
+            case ${c##*/} in *-*) continue ;; esac
+            [ ! -e "$c" ] || echo "${c##*/}: $(basename "$(readlink "$c/device/driver")")"
+        done
+        [ ! -r /sys/module/nvidia/version ] || echo "NVIDIA's driver $(cat /sys/module/nvidia/version)"
+        echo
+        journalctl --user -b --no-pager -q -o short-precise -n 80 _SYSTEMD_USER_UNIT="$KWIN" + _SYSTEMD_USER_UNIT=shelf-shell.service 2>/dev/null
+    } > "$state/last-failed-start.txt" 2>/dev/null
+    echo "startshelf: Shelf couldn't start: $1 (details: $state/last-failed-start.txt)" >&2
+}
+
+# The graphics cards, from the kernel. A card with a connector (card1-DP-1) can show something; without one KWin would run and wait
+# for it for ever, on a black screen (drm_backend.cpp, initialize). A driver that is still loading gets five seconds.
+KWIN=plasma-kwin_wayland.service
+drm=${SHELF_DRM:-/sys/class/drm}
+shows() { for c in "$drm"/card*-*; do [ ! -e "$c" ] || return 0; done; return 1; }
+if [ -z "$inside" ]; then
+    n=0
+    while ! shows && [ $n -lt "${SHELF_DRM_WAIT:-50}" ] && [ -z "$ended" ]; do sleep 0.1; n=$((n + 1)); done
+    if ! shows && [ -z "$ended" ]; then
+        { : > "$mark.no-driver"; } 2>/dev/null
+        failed "no graphics driver runs a screen. Look for 'nomodeset' in the kernel's options; with NVIDIA's driver, nvidia_drm needs modeset=1"
+        exit 1
+    fi
+fi
+
+# KWin (6.8) opens a Vulkan device on every graphics card beside OpenGL, 0.2 s of its start, and uses it to copy pictures from one card
+# to another (multigpuswapchain.cpp). With a single card there is nothing to copy. A screen can also hang on a card that draws nothing
+# itself (USB docks), so both kinds are counted. With NVIDIA's own driver KWin keeps its default: nobody has tried the other there.
+cards=0 nodes=0 nvidia=
+for f in "$drm"/card* "$drm"/renderD*; do
+    [ -e "$f" ] || continue
+    case ${f##*/} in card*-*) continue ;; card*) cards=$((cards + 1)) ;; *) nodes=$((nodes + 1)) ;; esac
+    case $(readlink "$f/device/driver") in */nvidia) nvidia=1 ;; esac
+done
+if [ "$cards" = 1 ] && [ "$nodes" = 1 ] && [ -z "$nvidia" ] && [ -z "$safe" ] && [ "$tries" = 0 ]; then
+    export KWIN_DISABLE_VULKAN="${KWIN_DISABLE_VULKAN:-1}"
+fi
 
 # The systemd user manager outlives a session; push our env in so unit Conditions see it.
 # shelf-session-cleanup.service unsets it again at logout so a later plain-Plasma login is unaffected.
-systemctl --user import-environment SHELF_SESSION SHELF_LOGIN_AT XDG_CONFIG_DIRS XCURSOR_THEME FREETYPE_PROPERTIES PLASMA_DEFAULT_SHELL \
+systemctl --user import-environment SHELF_SESSION SHELF_LOGIN_AT SHELF_START_MARK SHELF_START_PID ${safe:+SHELF_SAFE_MODE} XDG_CONFIG_DIRS XCURSOR_THEME FREETYPE_PROPERTIES PLASMA_DEFAULT_SHELL \
     PLASMA_INTEGRATION_USE_PORTAL GTK_USE_PORTAL GDK_DEBUG 2>/dev/null
 dbus-update-activation-environment --systemd SHELF_SESSION 2>/dev/null
 
 # Checks at login. They only have to be over before Plasma's start-up the first time (stand-in pictures) and after an update
 # of Shelf's look (shelf-firstrun then drops an old copy of its defaults); otherwise the login doesn't wait for them.
-config="${XDG_CONFIG_HOME:-$HOME/.config}"
 settled=   # nothing left that Plasma's start-up would change before KWin reads it
 # (-cnewer: when it was installed. A package keeps the time it was built, which a rollback takes back before the last login.)
 copied="$config/kdedefaults/package"
@@ -80,10 +142,9 @@ fi
 # So KWin starts here, with the environment startplasma would give it, and startplasma finds it running. Only when startplasma has
 # nothing to do that KWin has to see: whatever is out of the ordinary leaves the start to Plasma, as does whatever goes wrong here.
 # SHELF_EARLY_KWIN=0 turns it off (~/.bash_profile, or for a comparison).
-KWIN=plasma-kwin_wayland.service
 early_kwin() {
     [ "${SHELF_EARLY_KWIN:-1}" != 0 ] && [ -n "$settled" ] && [ -d "${XDG_RUNTIME_DIR:-}" ] || return 1
-    [ -z "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] || return 1   # inside another desktop: not a login
+    [ -z "$inside" ] || return 1
     # another look than the copied one, or one that changes by the time of day: startplasma writes KWin's defaults first
     [ "$(cat "$copied")" = org.shelf.desktop ] || return 1
     look=$(sed -n 's/^LookAndFeelPackage=//p' "$config/kdeglobals" 2>/dev/null)
@@ -132,19 +193,32 @@ fi
 
 # Not exec: at the logout startplasma puts systemd's environment back to what it found, and that has our variables in it. A later
 # Plasma session would come up without its desktop. Signals (SDDM ends a session with SIGTERM) go on to startplasma.
-plasma= code=0
+plasma= code=0 gone=
 if [ -z "$ended" ]; then
     "${SHELF_STARTPLASMA:-/usr/bin/startplasma-wayland}" "$@" &
     plasma=$!
     trap 'ended=1; kill -TERM "$plasma" 2>/dev/null' TERM INT HUP
+    trap 'gone=1; kill -TERM "$plasma" 2>/dev/null' USR1   # KWin has given up, and startplasma would wait for it for ever
     [ -z "$ended" ] || kill -TERM "$plasma" 2>/dev/null   # it came between the two lines above
     wait "$plasma"; code=$?
 fi
 while [ -n "$plasma" ] && kill -0 "$plasma" 2>/dev/null; do wait "$plasma"; code=$?; done   # a signal ends wait, not startplasma
-trap '' TERM INT HUP
+trap '' TERM INT HUP USR1
+# The file is still there: no desktop was drawn. (Ended from outside, or after two minutes and with KWin in order: a logout from a
+# desktop that couldn't tell, not a failure.)
+if [ -e "$mark" ] && [ -z "$inside" ]; then
+    result=$(systemctl --user show -P Result "$KWIN" 2>/dev/null)
+    read -r now _ < /proc/uptime
+    began=${SHELF_LOGIN_AT:-$now}
+    if [ -n "$ended" ] || { [ "${result:-success}" = success ] && [ $((${now%.*} - ${began%.*})) -gt 120 ]; }; then rm -f "$mark"
+    elif [ -n "$gone" ] || [ "${result:-success}" != success ]; then failed "KWin, which draws the windows, ended with an error ($result)"
+    else failed "the session ended before the desktop was there"; fi
+elif [ -n "$gone" ]; then
+    failed "KWin, which draws the windows, crashed again and again after the desktop was there"
+fi
 # One that lost its startplasma would keep the display from the next login
 [ -z "$started" ] || systemctl --user stop "$KWIN" 2>/dev/null
-systemctl --user unset-environment SHELF_SESSION SHELF_LOGIN_AT KWIN_DISABLE_VULKAN XDG_CONFIG_DIRS XCURSOR_THEME XCURSOR_SIZE FREETYPE_PROPERTIES PLASMA_DEFAULT_SHELL \
+systemctl --user unset-environment SHELF_SESSION SHELF_LOGIN_AT SHELF_START_MARK SHELF_START_PID SHELF_SAFE_MODE KWIN_DISABLE_VULKAN XDG_CONFIG_DIRS XCURSOR_THEME XCURSOR_SIZE FREETYPE_PROPERTIES PLASMA_DEFAULT_SHELL \
     PLASMA_INTEGRATION_USE_PORTAL GTK_USE_PORTAL GDK_DEBUG WAYLAND_DISPLAY DISPLAY XAUTHORITY KDE_FULL_SESSION KDE_SESSION_VERSION \
     KDE_SESSION_UID KDE_APPLICATIONS_AS_SCOPE XDG_MENU_PREFIX XDG_CURRENT_DESKTOP XDG_SESSION_TYPE QT_WAYLAND_RECONNECT 2>/dev/null
 exit "$code"

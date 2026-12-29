@@ -1,0 +1,15 @@
+#!/bin/sh
+# Autostart in every desktop (org.shelf.startreport.desktop): says once that Shelf couldn't start, or that it runs in Safe Mode, and where
+# the details are. startshelf writes them. Shelf's own login screen says it as well; others don't know Shelf.
+state="${XDG_STATE_HOME:-$HOME/.local/state}/shelf"
+report="$state/last-failed-start.txt"
+[ -s "$report" ] || exit 0
+[ -z "$(find "$state/last-failed-start.told" -newer "$report" 2>/dev/null)" ] || exit 0
+why=$(sed -n "1s/^Shelf couldn't start: //p" "$report")
+if [ -n "${SHELF_SAFE_MODE:-}" ]; then title="Shelf is in Safe Mode"; text="Glass and some animations are off, because Shelf couldn’t start"
+else title="Shelf couldn’t start"; text="The last attempt failed"; fi
+text="$text: ${why:-the reason isn’t known}. Details: $report"
+quote() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+gdbus wait --session --timeout 60 org.freedesktop.Notifications 2>/dev/null || exit 0
+gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
+    --method org.freedesktop.Notifications.Notify Shelf 0 dialog-warning "\"$(quote "$title")\"" "\"$(quote "$text")\"" '[]' '{}' 0 >/dev/null && touch "$state/last-failed-start.told"

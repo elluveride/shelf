@@ -52,7 +52,7 @@ class Sampler : public QObject
 {
     Q_OBJECT
 public:
-    enum class Series { CpuSystem, CpuUser, MemoryPressure, DiskRead, DiskWrite, NetIn, NetOut, GpuMemory };
+    enum class Series { CpuSystem, CpuUser, MemoryPressure, DiskRead, DiskWrite, NetIn, NetOut, GpuMemory, GpuLoad };
     static constexpr int kHistory = 120;
 
     explicit Sampler(const QString &procRoot = QStringLiteral("/proc"), QObject *parent = nullptr);
@@ -68,6 +68,7 @@ public:
     QStringList commandLine(qint64 pid) const;
 
     static QString userName(quint32 uid);
+    void watchGpu(bool on) { m_gpuWatched = on; }   // GPU History is open: i915 and xe are worth the reading
 
 Q_SIGNALS:
     void updated();
@@ -91,6 +92,7 @@ private:
     std::vector<InterfaceRow> m_interfaces;
     SystemSnapshot m_system;
     GpuMemory m_gpu;
+    bool m_gpuWatched = false;
     std::vector<History> m_history;
     mutable QHash<quint32, QString> m_users;
 };

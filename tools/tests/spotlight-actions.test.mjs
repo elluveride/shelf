@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 const load = (path, names) => new Function(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8")
   .replace(".pragma library", "") + `\nreturn { ${names} };`)();
 const A = load("../../shell/spotlight/Actions.js", "catalog, search, rank, settings, sectionStep, definition, definitionLines, definitionPlace");
-const P = load("../../apps/settings/qml/Panes.js", "panes, subpanes, settings, filter, split, find");
+const P = load("../../apps/settings/qml/Panes.js", "panes, subpanes, settings, filter, split, find, shown");
 const R = load("../../apps/settings/qml/SearchIndex.js", "rows").rows;
 const ids = (q, states, hidden) => A.search(q, states, hidden).map((a) => a.id);
 
@@ -103,4 +103,13 @@ assert.equal(A.definitionLines([{ word: "x", pronunciation: "", parts: [{ pos: "
 assert.equal(A.definitionPlace("report", ["Report.pdf", "report 2.txt", "my report.txt"]), 2);   // files called that first
 assert.equal(A.definitionPlace("report", ["my report.txt"]), 0);
 assert.equal(A.definitionPlace("report", []), 0);
+
+// panes of hardware: found where it is there, not where it isn't
+{
+  const panes = (q, ...have) => A.settings(q, P, R, 8, ...have).map((s) => s.id.split(/[#/]/)[0]);
+  assert.ok(!panes("battery").includes("battery") && panes("battery", true).includes("battery"));
+  assert.ok(!panes("trackpad").includes("trackpad") && panes("trackpad", false, true).includes("trackpad"));
+  assert.ok(panes("bluetooth").includes("bluetooth") && !panes("bluetooth", false, false, ["bluetooth"]).includes("bluetooth"));
+  assert.ok(P.filter("", false, false, R, []).some((r) => r.id === "wifi") && !P.filter("", false, false, R, ["wifi"]).some((r) => r.id === "wifi"));
+}
 console.log("spotlight actions: ok");

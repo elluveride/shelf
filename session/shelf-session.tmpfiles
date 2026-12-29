@@ -1,0 +1,3 @@
+# Who tried to start Shelf and didn't get as far as the desktop: startshelf writes, the login screen looks (themes/sddm/shelf)
+d /var/lib/shelf 0755 root root -
+d /var/lib/shelf/session 1777 root root -

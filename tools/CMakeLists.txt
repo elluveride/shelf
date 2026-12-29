@@ -21,7 +21,7 @@ install(FILES shelf_zen.py DESTINATION ${KDE_INSTALL_BINDIR})
 install(PROGRAMS shelf-music DESTINATION ${KDE_INSTALL_BINDIR})
 install(PROGRAMS gpu/shelf-gpu-verify DESTINATION ${KDE_INSTALL_BINDIR})
 install(PROGRAMS shelf-app-theme DESTINATION ${KDE_INSTALL_BINDIR})
-install(PROGRAMS shelf-update shelf-record shelf-sleep-check DESTINATION ${KDE_INSTALL_BINDIR})
+install(PROGRAMS shelf-update shelf-uninstall shelf-record shelf-sleep-check DESTINATION ${KDE_INSTALL_BINDIR})
 install(PROGRAMS placeholders.py DESTINATION ${KDE_INSTALL_LIBDIR}/shelf)
 
 # what Shelf draws for an app, folder, file or symbol: tools/dev/icon-audit.py asks it (not installed)

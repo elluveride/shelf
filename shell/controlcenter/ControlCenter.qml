@@ -26,6 +26,7 @@ Window {
     onEditingChanged: Qt.callLater(syncBlur)
 
     Binding { target: CCLayout; property: "columns"; value: Tokens.controlCenterColumns }
+    Binding { target: CCLayout; property: "absent"; value: ShellSettings.onlyPresent ? SystemStatus.absent : [] }
     Connections { target: CCLayout; function onItemsChanged() { Qt.callLater(cc.syncBlur) } }
     // org.shelf.Shell.EditControlCenter (Settings > Menu Bar > Add Controls…)
     Connections { target: ShellState; function onControlCenterEditRequested() { Qt.callLater(() => CCLayout.editing = true) } }

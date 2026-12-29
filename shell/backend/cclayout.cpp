@@ -100,8 +100,10 @@ CCLayout::CCLayout(QObject *parent)
 CCLayout::CCLayout(const QString &file, QObject *parent)
     : QObject(parent), m_file(file)
 {
-    if (!load())
+    if (!load()) {
         m_items = defaultLayout();
+        m_untouched = true;
+    }
     sortItems();
 }
 
@@ -120,6 +122,35 @@ QVector<CCLayout::Item> CCLayout::defaultLayout()
             {QStringLiteral("darkmode"), 0, 3},     {QStringLiteral("hidedock"), 1, 3},
             {QStringLiteral("focus"), 2, 3},        {QStringLiteral("display"), 0, 4},
             {QStringLiteral("sound"), 0, 5}};
+}
+
+QVector<CCLayout::Item> CCLayout::defaultLayout(const QStringList &without) const
+{
+    const QVector<Item> all = defaultLayout();
+    QStringList ids;
+    for (const Item &it : all)
+        if (!without.contains(it.id))
+            ids << it.id;
+    if (ids.size() == all.size())
+        return all;
+    QVector<Item> out;
+    for (const QVariant &v : pack(ids, m_columns)) {
+        const QVariantMap m = v.toMap();
+        out.append({m.value(QStringLiteral("id")).toString(), m.value(QStringLiteral("col")).toInt(), m.value(QStringLiteral("row")).toInt()});
+    }
+    return out;
+}
+
+void CCLayout::setAbsent(const QStringList &ids)
+{
+    if (ids == m_absent)
+        return;
+    m_absent = ids;
+    if (m_untouched && !m_editing) {
+        m_items = defaultLayout(ids);
+        sortItems();
+    }
+    Q_EMIT itemsChanged();
 }
 
 QVariantMap CCLayout::info(const QString &id)
@@ -364,7 +395,7 @@ bool CCLayout::remove(const QString &id)
 
 void CCLayout::reset()
 {
-    m_items = defaultLayout();
+    m_items = defaultLayout(m_absent);
     commit();
 }
 
@@ -376,6 +407,7 @@ void CCLayout::sortItems()
 
 void CCLayout::commit()
 {
+    m_untouched = false;
     sortItems();
     save();
     Q_EMIT itemsChanged();

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Shelf start report
+Comment=Says when Shelf couldn't start
+Exec=/usr/lib/shelf/shelf-start-report
+NoDisplay=true

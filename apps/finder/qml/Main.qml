@@ -21,7 +21,7 @@ QtObject {
         value: Tokens.accentPresets[ShellSettings.accentColor] ? ShellSettings.accentColor : "blue"
     }
     property Binding contrastBinding: Binding { target: Tokens; property: "increaseContrast"; value: ShellSettings.increaseContrast }
-    property Binding clearBinding: Binding { target: Tokens; property: "reduceTransparency"; value: ShellSettings.reduceTransparency || ShellSettings.increaseContrast }
+    property Binding clearBinding: Binding { target: Tokens; property: "reduceTransparency"; value: ShellSettings.solidSurfaces }
     property Binding shapeBinding: Binding { target: Tokens; property: "differentiateWithoutColor"; value: ShellSettings.differentiateWithoutColor }
     property Binding highlightBinding: Binding { target: Tokens; property: "highlightName"; value: ShellSettings.highlightColor }
 

@@ -15,7 +15,7 @@ class CommandRunner;
 //    + LockGrace (seconds); -1 = Never (RequirePassword=false)
 //  After a write the daemons are told to reload: org.freedesktop.ScreenSaver configure(), PowerDevil refreshStatus().
 //  - Battery: Low Power Mode = power-profiles-daemon's power-saver profile (powerprofilesctl); battery health from
-//    /sys/class/power_supply/BAT* (maximum capacity = full / design).
+//    /sys/class/power_supply (maximum capacity = full / design).
 class PowerBackend : public QObject
 {
     Q_OBJECT

@@ -11,7 +11,7 @@ Audit of every testable requirement in [IDEA2.0.md](IDEA2.0.md), in its order, o
 | **owner** | needs his hardware, account, decision or sudo |
 | **dropped** | given up by the spec itself, or put off by it until after 1.0 |
 
-169 rows done, 37 partial, 14 missing, 0 in progress, 24 owner, 6 dropped.
+170 rows done, 38 partial, 13 missing, 0 in progress, 24 owner, 6 dropped.
 
 † = run for this audit on 3ec5fcc: CTest (117 in the sandbox and finder-core), the tools tests (248), the token check, and the nested drivers so marked. Everything
 else in the evidence column was read (code, test, capture or older log), not run again. Numbers in brackets like [K3] point to "Contradictions".
@@ -312,7 +312,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Requirement | Status | Evidence | Open |
 |---|---|---|---|
 | Switch, verify, rollback | done | tools/gpu, [rollback.md](rollback.md) 9, test_rollback_doc.py †; his PC runs it | |
-| Glass Full, Reduced, Off, chosen by itself | done | glass.cpp `Quality=auto`, fallback seen | |
+| Glass Full, Reduced, Off, chosen by itself or in Settings > Displays | done | glass.cpp `Quality=auto`; tst_glassquality.cpp ‡, tst_settingsbackends.cpp ‡; nested: flat when the processor draws | the measurement at the first login has not run on a real card |
 | 1.5 ms of glass; magnification and Mission Control at full rate | partial | "Performance budgets" below | Mission Control misses at 240 Hz |
 | nouveau.atomic=1 as a second boot entry | owner | tools/vm/test-bootentry.sh | needed for VRR, HDR and planes |
 | Report the Mesa leak | owner | [mesa-context-leak.md](mesa-context-leak.md) | his account sends it |
@@ -323,14 +323,18 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 |---|---|---|---|
 | Layout, packages, meta package | done | one split PKGBUILD that fails on an unpackaged file | names differ from 9.1 and 9.2 [K13] |
 | Hook warns, `shelf-update` rebuilds on a new KWin | done | shelf-kwin-rebuild.hook, test_shelf_update.py † | |
-| install.sh | partial | test_install.py † with fakes | a fresh machine |
+| install.sh, shelf-uninstall | partial | test_install.py ‡ with fakes: Arch and CachyOS, every kind of graphics card, other desktops, login screens and boot loaders, failures on the way, and back again | a real fresh machine; [hardware.md](hardware.md) |
 | First run writes settings | dropped | reports only, the Setup Assistant asks: CTest setup-assistant-* † | [K13] |
 
 ## 10.1 Next up
 
 | Requirement | Status | Evidence | Open |
 |---|---|---|---|
-| Any PC, any graphics driver (high priority) | missing | | only ever run on the owner's PC; one tester (CachyOS, NVIDIA's driver), the rest in virtual machines |
+| Any PC, any graphics driver (high priority) | partial | [hardware.md](hardware.md) says what each kind of hardware does and what was tried | only ever run on the owner's PC; one tester (CachyOS, NVIDIA's driver), the rest in virtual machines; no USB image |
+| - a session that can't start: the login screen says so and offers other desktops, simpler starts, Safe Mode, no black screen for ever | done (nested) | login-session.py `KWin never works`, `Safe Mode` ‡, test_session_defaults.py `a_shelf_that_doesnt_start` ‡, tst_login_sessions.qml ‡, SDDM's greeter in test mode | a real driver that fails; other login screens only get the notification in the next desktop |
+| - NVIDIA's own driver, AMD, Intel, two cards, none | built | test_session_defaults.py `kwin_starts_before_plasma` ‡ for the choices; facts from KWin's and NVIDIA's sources in [hardware.md](hardware.md) | untested on any such card |
+| - only the hardware that is there; GPU memory and load for amdgpu, i915, xe and NVIDIA's driver | done (stand-ins) | tst_hardware.cpp ‡, tst_cclayout.cpp ‡, tst_activitymonitor.cpp `gpuDrivers` ‡, spotlight-actions.test.mjs ‡; nested with a made-up /sys | no laptop and none of those cards tried; accounts from before keep "Not Available" |
+| - the installer keeps the driver, desktops, login screen and boot setup it finds | done (fakes) | test_install.py ‡ | the tester's PC |
 | Font of the owner's choice, in Appearance | missing | | families are fixed at build time (tools/gen-tokens.py) |
 | Icons of the owner's choice, per app and as a set, in Appearance | missing | | new first step in shelfkit/src/icons.h; Clear and Tinted styles with it |
 | Music service chosen in the Setup Assistant: YouTube Music, Spotify, Apple Music | missing | | YouTube Music exists (6.8); Widevine for Apple Music; how far Spotify can be restyled |

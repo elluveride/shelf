@@ -253,24 +253,50 @@ GpuHistoryWindow::GpuHistoryWindow(Sampler *sampler, QWidget *parent)
     col->addWidget(m_note);
     for (const auto &keys : {QKeySequence(Qt::CTRL | Qt::Key_W), QKeySequence(Qt::META | Qt::Key_W)})
         connect(new QShortcut(keys, this), &QShortcut::activated, this, &QWidget::close);
+    m_sampler->watchGpu(true);
     connect(m_sampler, &Sampler::updated, this, &GpuHistoryWindow::refresh);
     refresh();
     resize(qRound(m::panelWidth + 4 * m::cellPadding), qRound(m::panelHeight * 1.9));
 }
 
+GpuHistoryWindow::~GpuHistoryWindow() { m_sampler->watchGpu(false); }
+
 void GpuHistoryWindow::refresh()
 {
     const auto &gpu = m_sampler->system().gpuMemory;
-    m_panel->setVisible(gpu.has_value());
-    if (!gpu) {
-        m_note->setText(QStringLiteral("GPU history is unavailable.\nThis graphics driver doesn\u2019t report how much of the GPU is in use."));
+    const bool memory = gpu && gpu->total, load = gpu && gpu->load;
+    m_panel->setVisible(memory || load);
+    if (gpu && gpu->asleep) {
+        m_note->setText(QStringLiteral("The graphics card is asleep.\nIt\u2019s switched off to save power until a program needs it."));
+        return;
+    }
+    const bool intel = gpu && (gpu->driver == u"i915" || gpu->driver == u"xe");
+    if (!memory && !load) {
+        m_note->setText(intel ? QStringLiteral("Measuring\u2026")
+                              : QStringLiteral("GPU history is unavailable.\nThis graphics driver doesn\u2019t report how much of the GPU is in use."));
         return;
     }
     const Colors &c = Theme::instance()->colors();
+    const auto *used = &m_sampler->history(Sampler::Series::GpuMemory), *busy = &m_sampler->history(Sampler::Series::GpuLoad);
+    if (!memory) {
+        m_panel->setStats(0, {{QStringLiteral("GPU Load:"), formatPercent(*gpu->load)}});
+        m_panel->setGraph(1, QStringLiteral("GPU LOAD"), {{busy, c.dataOut}}, false, 100.0);
+        m_panel->setStats(2, {});
+        m_note->setText(QStringLiteral("Only your own programs are counted, not what the desktop itself draws. This GPU uses the computer\u2019s memory."));
+        return;
+    }
     m_panel->setStats(0, {{QStringLiteral("Memory Used:"), formatBytes(gpu->used)}, {QStringLiteral("Memory Free:"), formatBytes(gpu->total - gpu->used)}});
-    m_panel->setGraph(1, QStringLiteral("GPU MEMORY"), {{&m_sampler->history(Sampler::Series::GpuMemory), c.dataIn}}, false, 100.0);
-    m_panel->setStats(2, {{QStringLiteral("Total Memory:"), formatBytes(gpu->total)}, {QStringLiteral("In use:"), formatPercent(100.0 * double(gpu->used) / double(gpu->total))}});
-    m_note->setText(QStringLiteral("The nouveau driver doesn\u2019t report how busy the GPU is, or what each process uses."));
+    const Stat total{QStringLiteral("Total Memory:"), formatBytes(gpu->total)}, inUse{QStringLiteral("In use:"), formatPercent(100.0 * double(gpu->used) / double(gpu->total))};
+    if (load) {
+        m_panel->setGraph(1, QStringLiteral("GPU MEMORY AND LOAD"), {{used, c.dataIn}, {busy, c.dataOut}}, false, 100.0);
+        m_panel->setStats(2, {total, {inUse.label, inUse.value, c.dataIn}, {QStringLiteral("GPU Load:"), formatPercent(*gpu->load), c.dataOut}});
+        m_note->setText(QStringLiteral("What each process uses isn\u2019t shown."));
+        return;
+    }
+    m_panel->setGraph(1, QStringLiteral("GPU MEMORY"), {{used, c.dataIn}}, false, 100.0);
+    m_panel->setStats(2, {total, inUse});
+    m_note->setText(gpu->driver == u"nouveau" ? QStringLiteral("The nouveau driver doesn\u2019t report how busy the GPU is, or what each process uses.")
+                                              : QStringLiteral("This graphics driver doesn\u2019t report how busy the GPU is."));
 }
 
 } // namespace am

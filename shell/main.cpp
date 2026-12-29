@@ -775,6 +775,9 @@ int main(int argc, char *argv[])
         auto desktopIsThere = [&login] {
             if (const QByteArray line = login.line(); !line.isEmpty())
                 qInfo("%s", line.constData());
+            // startshelf put it there; one that stays tells the next login that this one failed. Only the session's own shell has the variable
+            if (const QByteArray mark = qgetenv("SHELF_START_MARK"); !mark.isEmpty())
+                QFile::remove(QFile::decodeName(mark));
             Startup::shown();   // not before: what waited keeps this thread busy for 0.1 s, and the wallpaper's frame needs it
             endSplash();
         };

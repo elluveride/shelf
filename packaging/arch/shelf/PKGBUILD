@@ -118,12 +118,13 @@ package_shelf-session() {
   optdepends=('kwallet-pam: unlock KWallet at login instead of the KDE wallet password prompt')
   _install_component
   _take /usr/lib/shelf/login-displays
+  _take /usr/share/wayland-sessions/shelf-safe.desktop /usr/lib/tmpfiles.d/shelf-session.conf /usr/lib/shelf/shelf-start-report /etc/xdg/autostart/org.shelf.startreport.desktop
   _take /usr/share/shelf/sleep   # settings for sleep, not active (docs/sleep.md)
   _take /usr/bin/startshelf /usr/bin/shelf-firstrun /usr/share/wayland-sessions/shelf.desktop /usr/lib/sddm \
         /usr/lib/systemd/user/shelf-shell.service /usr/lib/systemd/user/shelf-shell-again.service /usr/lib/systemd/user/shelf-session-cleanup.service \
         /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-shell.service \
         /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-session-cleanup.service \
-        /usr/lib/systemd/user/plasma-plasmashell.service.d /usr/lib/systemd/user/plasma-krunner.service.d \
+        /usr/lib/systemd/user/plasma-kwin_wayland.service.d /usr/lib/systemd/user/shelf-kwin-gone.service /usr/lib/systemd/user/plasma-plasmashell.service.d /usr/lib/systemd/user/plasma-krunner.service.d \
         /usr/lib/systemd/user/plasma-kscreen-osd.service.d /usr/lib/systemd/user/plasma-ksplash.service.d \
         /etc/xdg/shelf/kwinrc /etc/xdg/shelf/kdeglobals /etc/xdg/shelf/kded6rc /etc/xdg/shelf/powerdevil.notifyrc /etc/xdg/shelf/mimeapps.list
 }
@@ -305,7 +306,7 @@ package_shelf-tools() {
   optdepends=('7zip: extract fonts from Apple .dmg' 'xorg-xcursorgen: build cursor theme'
               'libheif: convert HEIC wallpapers' 'ffmpeg: convert sounds and make placeholder tones')
   _install_component
-  _take /usr/bin/shelf-assets /usr/bin/shelf_assets.py /usr/bin/shelf-gpu-verify /usr/bin/shelf-update /usr/bin/shelf-record /usr/bin/shelf-sleep-check /usr/lib/shelf/placeholders.py
+  _take /usr/bin/shelf-assets /usr/bin/shelf_assets.py /usr/bin/shelf-gpu-verify /usr/bin/shelf-update /usr/bin/shelf-uninstall /usr/bin/shelf-record /usr/bin/shelf-sleep-check /usr/lib/shelf/placeholders.py
   _take /usr/bin/shelf-zen /usr/bin/shelf_zen.py /usr/share/shelf/zen   # Zen Browser look (opt-in: shelf-zen install --apply)
   install -Dm755 "$_src/tools/gpu/shelf-gpu-switch" "$pkgdir/usr/bin/shelf-gpu-switch"
 }

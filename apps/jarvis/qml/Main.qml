@@ -26,7 +26,7 @@ Window {
     Binding { target: Tokens; property: "highlightName"; value: ShellSettings.highlightColor }
     Binding { target: Tokens; property: "increaseContrast"; value: ShellSettings.increaseContrast }
     Binding { target: Tokens; property: "reduceMotion"; value: ShellSettings.reduceMotion }
-    Binding { target: Tokens; property: "reduceTransparency"; value: ShellSettings.reduceTransparency || ShellSettings.increaseContrast }
+    Binding { target: Tokens; property: "reduceTransparency"; value: ShellSettings.solidSurfaces }
 
     Connections {
         target: Agent

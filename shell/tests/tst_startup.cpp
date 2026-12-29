@@ -1,6 +1,7 @@
 // What a start may never do: leave the session without its shell, or hand the shell's own limits to every app.
 #include "kwinwatch.h"
 #include "launch.h"
+#include "contextbudget.h"
 #include "loginlog.h"
 #include "startguard.h"
 #include "startup.h"
@@ -24,6 +25,28 @@ class TestStartup : public QObject
         return g;
     }
 private Q_SLOTS:
+    // Closed panels give up their context for as long as the graphics driver keeps nothing of it
+    void contextsByDriver()
+    {
+        const auto times = [](const QByteArray &driver, qint64 leak) {
+            ContextBudget b;
+            b.setDriver(driver);
+            qint64 heap = 60'000'000;
+            int n = 0;
+            for (; n < 50 && b.mayGo("Spotlight"); ++n)
+                b.went("Spotlight", heap += leak);
+            return n;
+        };
+        QCOMPARE(times("zink Vulkan 1.4(NVIDIA GeForce RTX 3060 (NVK GA106) (MESA_NVK))", 150'000), 3);
+        QCOMPARE(times("zink Vulkan 1.4(NVIDIA GeForce RTX 3060 (NVK GA106) (MESA_NVK))", 0), 3);   // whatever is measured
+        QCOMPARE(times("NVIDIA GeForce RTX 4070/PCIe/SSE2", 2'000), 50);
+        QCOMPARE(times("AMD Radeon RX 7600 (radeonsi, navi33)", 150'000), 3);   // one that turns out to leak
+        ContextBudget b;
+        for (int i = 0; i < 3; ++i)
+            b.went("Apps");   // destroyed with their window: nothing measured
+        QVERIFY(!b.mayGo("Apps"));
+        QVERIFY(b.mayGo("Spotlight"));
+    }
     void afterCrashesItLeavesThingsOut()
     {
         QTemporaryDir d;

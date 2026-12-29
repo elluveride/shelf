@@ -19,6 +19,7 @@
         moves, restacking and transforms; any doubt re-blurs). GPU time is read from async timestamp queries.
 */
 #include "glass.h"
+#include "glassquality.h"
 #include "desktopreveal.h"
 #include "devinput.h"
 #include "fullscreenbar.h"
@@ -64,6 +65,8 @@
 #include <QQuickItem>
 #include <QLoggingCategory>
 #include <QScreen>
+#include <QStandardPaths>
+#include <QTimer>
 
 #include <cmath>
 #include <QTime>
@@ -81,6 +84,7 @@ static void ensureResources()
 
 namespace KWin
 {
+static void appendQuad(std::span<GLVertex2D> map, size_t &i, const RectF &r, float tw, float th);
 
 static QMatrix4x4 saturationMatrix(qreal saturation)
 {
@@ -237,7 +241,7 @@ ShelfGlassEffect::~ShelfGlassEffect()
 
 bool ShelfGlassEffect::supported()
 {
-    return effects->isOpenGLCompositing();
+    return effects->isOpenGLCompositing() && !qEnvironmentVariableIsSet("SHELF_SAFE_MODE");   // startshelf --safe
 }
 
 bool ShelfGlassEffect::enabledByDefault()
@@ -279,6 +283,8 @@ void ShelfGlassEffect::reconfigure(ReconfigureFlags)
     m_autoQuality = (q == u"auto");
     m_maxQuality = q == u"off" ? Quality::Off : q == u"reduced" ? Quality::Reduced : Quality::Full;
     m_quality = m_maxQuality;
+    m_fixedBudget = cfg.hasKey("FrameBudgetMs");
+    begin();
     m_windowGpuTime = {};
     m_windowFrames = 0;
     m_cheapWindows = 0;
@@ -291,11 +297,166 @@ void ShelfGlassEffect::reconfigure(ReconfigureFlags)
     effects->addRepaintFull();
 }
 
+int ShelfGlassEffect::fastestScreen() const
+{
+    int mHz = 60000;
+    for (LogicalOutput *o : effects->screens())
+        mHz = std::max(mHz, int(o->refreshRate()));
+    return mHz;
+}
+
+double ShelfGlassEffect::budget() const
+{
+    return m_fixedBudget ? m_frameBudgetMs : GlassQuality::budgetMs(m_frameBudgetMs, fastestScreen());
+}
+
+// What was measured is kept per card and size of the largest screen: another card, or a much larger monitor, is measured again.
+static KConfigGroup measured(const GLPlatform *gl, QSize size)
+{
+    static KConfig file(QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + QStringLiteral("/shelf/glass.conf"), KConfig::SimpleConfig);
+    return file.group(QStringLiteral("%1 %2x%3").arg(QString::fromUtf8(gl->glRendererString())).arg(size.width()).arg(size.height()));
+}
+
+static QSize largestScreen()
+{
+    QSize s;
+    for (LogicalOutput *o : effects->screens())
+        if (const QSize p = o->pixelSize(); p.width() * p.height() > s.width() * s.height())
+            s = p;
+    return s;
+}
+
+void ShelfGlassEffect::begin()
+{
+    effects->makeOpenGLContextCurrent();
+    const EglContext *ctx = effects->openglContext();
+    if (!ctx)
+        return;
+    m_canTime = m_legacyTiming || ctx->supportsTimerQueries();
+    // SHELF_GLASS_MEASURE=1: nested tests have only the processor, and let it be measured like a card
+    m_software = ctx->isSoftwareRenderer() && !qEnvironmentVariableIsSet("SHELF_GLASS_MEASURE");
+    if (!m_autoQuality)
+        return;
+    if (m_software) {
+        // Every blurred pixel would be the processor's: flat, and no tries at more (KWin leaves its own blur and animations out, too)
+        m_maxQuality = m_quality = Quality::Off;
+        m_autoQuality = false;
+        return;
+    }
+    const KConfigGroup known = measured(ctx->glPlatform(), largestScreen());
+    m_fullMs = known.readEntry("Full", -1.0);
+    m_reducedMs = known.readEntry("Reduced", -1.0);
+    if (m_fullMs < 0) {   // the first login on this card: once the desktop is there and quiet
+        QTimer::singleShot(8000, this, [this] {
+            if (m_fullMs < 0 && m_autoQuality)
+                measure();
+        });
+        return;
+    }
+    m_quality = Quality(GlassQuality::start(m_fullMs, m_reducedMs, m_frameBudgetMs, fastestScreen()));
+    if (m_quality < m_maxQuality) {   // known to be slow: no try after a minute, which would only stutter
+        m_retryDelay = std::chrono::seconds(shelf::tokens::glassQualityRetryMaxSec);
+        m_retryAt = std::chrono::steady_clock::now() + m_retryDelay;
+    }
+}
+
+// Times the blur of a whole screen at both levels, off screen: the same passes, textures and shaders as blur(). By the clock around
+// glFinish and not with timer queries, which some drivers don't have.
+void ShelfGlassEffect::measure()
+{
+    effects->makeOpenGLContextCurrent();
+    const QSize size = largestScreen();
+    if (size.isEmpty() || !EglContext::currentContext())
+        return;
+    auto time = [&](int strength) {
+        const auto &v = m_blurStrengthValues[strength - 1];
+        std::vector<std::unique_ptr<GLTexture>> textures;
+        std::vector<std::unique_ptr<GLFramebuffer>> framebuffers;
+        for (int i = 0; i <= v.iteration; ++i) {
+            auto t = GLTexture::allocate(GL_RGBA8, (size / (1 << i)).expandedTo(QSize(1, 1)));
+            if (!t)
+                return -1.0;
+            t->setFilter(GL_LINEAR);
+            t->setWrapMode(GL_CLAMP_TO_EDGE);
+            auto f = std::make_unique<GLFramebuffer>(t.get());
+            if (!f->valid())
+                return -1.0;
+            textures.push_back(std::move(t));
+            framebuffers.push_back(std::move(f));
+        }
+        GLVertexBuffer *vbo = GLVertexBuffer::streamingBuffer();
+        QMatrix4x4 projection;
+        projection.ortho(QRectF(QPointF(), QSizeF(size)));
+        const auto draw = [&](Pass &p, GLTexture *from, GLFramebuffer *to) {
+            p.shader->setUniform(p.halfpixelLocation, QVector2D(0.5 / from->width(), 0.5 / from->height()));
+            from->bind();
+            GLFramebuffer::pushFramebuffer(to);
+            vbo->draw(GL_TRIANGLES, 0, 6);
+            GLFramebuffer::popFramebuffer();
+        };
+        QList<double> rounds;
+        for (int round = 0; round < 12; ++round) {   // the first ones compile the shaders and wake the card up
+            glFinish();
+            const auto from = std::chrono::steady_clock::now();
+            vbo->reset();
+            vbo->setAttribLayout(std::span(GLVertexBuffer::GLVertex2DLayout), sizeof(GLVertex2D));
+            auto map = vbo->map<GLVertex2D>(6);
+            if (!map)
+                return -1.0;
+            size_t n = 0;
+            appendQuad(*map, n, RectF(0, 0, size.width(), size.height()), size.width(), size.height());
+            vbo->unmap();
+            vbo->bindArrays();
+            for (Pass *p : {&m_downsamplePass, &m_upsamplePass}) {
+                ShaderManager::instance()->pushShader(p->shader.get());
+                p->shader->setUniform(p->mvpMatrixLocation, projection);
+                p->shader->setUniform(p->offsetLocation, float(v.offset));
+                if (p == &m_downsamplePass)
+                    for (size_t i = 1; i < framebuffers.size(); ++i)
+                        draw(*p, textures[i - 1].get(), framebuffers[i].get());
+                else
+                    for (size_t i = framebuffers.size() - 1; i > 0; --i)
+                        draw(*p, textures[i].get(), framebuffers[i - 1].get());
+                ShaderManager::instance()->popShader();
+            }
+            vbo->unbindArrays();
+            glFinish();
+            rounds << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
+            if (round >= 2 && rounds.last() > 100)   // clear enough; never by the first, which has the compiling in it
+                break;
+        }
+        // the best one: whatever else drew at that moment only makes it longer
+        return *std::ranges::min_element(rounds);
+    };
+    m_fullMs = time(m_blurStrength);
+    m_reducedMs = time(reducedStrength());
+    if (m_fullMs < 0 || m_reducedMs < 0) {
+        m_fullMs = -1;
+        return;
+    }
+    KConfigGroup g = measured(effects->openglContext()->glPlatform(), size);
+    g.writeEntry("Full", m_fullMs);
+    g.writeEntry("Reduced", m_reducedMs);
+    g.sync();
+    const Quality q = Quality(GlassQuality::start(m_fullMs, m_reducedMs, m_frameBudgetMs, fastestScreen()));
+    qCInfo(SHELF_GLASS) << "glass: a full-screen blur takes" << m_fullMs << "ms, reduced" << m_reducedMs << "ms -> quality" << int(q);
+    if (q < m_quality) {
+        setQuality(q);
+        m_retryDelay = std::chrono::seconds(shelf::tokens::glassQualityRetryMaxSec);
+        m_retryAt = std::chrono::steady_clock::now() + m_retryDelay;
+    }
+}
+
+int ShelfGlassEffect::reducedStrength() const
+{
+    return std::max(std::min(m_blurStrength, 3), m_blurStrength - 5);   // never so sharp that text behind a menu can be read
+}
+
 void ShelfGlassEffect::applyQuality()
 {
     int strength = m_blurStrength;
     if (m_quality == Quality::Reduced) // drop to the top of the previous downsample level
-        strength = std::max(std::min(strength, 3), strength - 5);   // never so sharp that text behind a menu can be read
+        strength = reducedStrength();
     const auto &v = m_blurStrengthValues[strength - 1];
     m_iterationCount = v.iteration;
     m_offset = v.offset;
@@ -767,13 +928,13 @@ void ShelfGlassEffect::postPaintScreen()
         pollTimers();
     else
         drainLegacyQueries();
-    if (m_autoQuality && m_drewThisFrame) {
+    if (m_autoQuality && m_drewThisFrame && m_canTime) {
         ++m_windowFrames;
         collectTimings();
     }
     // Below the configured maximum: after the back-off, probe one level up. At Off nothing is drawn (and timed), so
     // without this a single slow window would leave the desktop without glass for the rest of the session.
-    if (m_autoQuality && m_quality < m_maxQuality && std::chrono::steady_clock::now() >= m_retryAt) {
+    if (m_autoQuality && m_canTime && m_quality < m_maxQuality && std::chrono::steady_clock::now() >= m_retryAt) {
         m_probing = true;
         qCInfo(SHELF_GLASS) << "glass: retrying quality" << int(m_quality) + 1;
         setQuality(Quality(int(m_quality) + 1));
@@ -809,27 +970,22 @@ void ShelfGlassEffect::collectTimings()
     m_windowFrames = 0;
 
     // Reduced is the floor of auto mode: Off only when Reduced alone eats the whole frame (offBudgetMs).
-    double wholeFrame = m_offBudgetMs;
-    if (wholeFrame <= 0) {
-        int mHz = 60000;
-        for (LogicalOutput *o : effects->screens())
-            mHz = std::max(mHz, int(o->refreshRate()));
-        wholeFrame = 1e6 / mHz;
-    }
+    const double wholeFrame = m_offBudgetMs > 0 ? m_offBudgetMs : GlassQuality::wholeFrameMs(fastestScreen());
+    const double budgetMs = budget();
     const bool canDrop = m_quality == Quality::Full || (m_quality == Quality::Reduced && msPerFrame > wholeFrame);
-    if (msPerFrame > m_frameBudgetMs && canDrop) {
+    if (msPerFrame > budgetMs && canDrop) {
         // a failed retry backs off exponentially; a drop after a good stretch starts from the base delay
         using namespace std::chrono;
         m_retryDelay = m_probing ? std::min(m_retryDelay * 2, seconds(shelf::tokens::glassQualityRetryMaxSec))
                                  : seconds(shelf::tokens::glassQualityRetrySec);
         m_retryAt = steady_clock::now() + m_retryDelay;
         m_probing = false;
-        qCWarning(SHELF_GLASS) << "glass" << msPerFrame << "ms/frame over budget" << m_frameBudgetMs << "-> quality"
+        qCWarning(SHELF_GLASS) << "glass" << msPerFrame << "ms/frame over budget" << budgetMs << "-> quality"
                                << int(m_quality) - 1 << "retry in" << m_retryDelay.count() << "s";
         setQuality(Quality(int(m_quality) - 1));
-    } else if (msPerFrame <= m_frameBudgetMs) {
+    } else if (msPerFrame <= budgetMs) {
         m_probing = false;   // the level holds
-        if (msPerFrame < 0.4 * m_frameBudgetMs && m_quality < m_maxQuality && ++m_cheapWindows >= 5)
+        if (msPerFrame < 0.4 * budgetMs && m_quality < m_maxQuality && ++m_cheapWindows >= 5)
             setQuality(Quality(int(m_quality) + 1));
     } else {
         m_probing = false;   // over budget at the floor: stay
@@ -1176,7 +1332,7 @@ QString GlassDBus::Stats()
     auto perFrame = [&](std::chrono::nanoseconds ns) {
         return QString::number(std::chrono::duration<double, std::milli>(ns).count() / frames, 'f', 4);
     };
-    return QStringLiteral(R"({"frames": %1, "gpuSamples": %2, "gpuMsPerFrame": %3, "copyMs": %8, "blurMs": %9, "onscreenMs": %10, "cpuMsPerFrame": %4, "reblurs": %5, "cached": %6, "quality": %7, "blits": %11})")
+    return QStringLiteral(R"({"frames": %1, "gpuSamples": %2, "gpuMsPerFrame": %3, "copyMs": %8, "blurMs": %9, "onscreenMs": %10, "cpuMsPerFrame": %4, "reblurs": %5, "cached": %6, "quality": %7, "blits": %11, "software": %12, "budgetMs": %13, "measuredFullMs": %14, "measuredReducedMs": %15})")
         .arg(s.frames)
         .arg(s.gpuSamples)
         .arg(ms / frames, 0, 'f', 4)
@@ -1185,7 +1341,11 @@ QString GlassDBus::Stats()
         .arg(s.cached)
         .arg(m_effect->currentQuality())
         .arg(perFrame(s.stage[0]), perFrame(s.stage[1]), perFrame(s.stage[2]))
-        .arg(s.blits);
+        .arg(s.blits)
+        .arg(m_effect->m_software ? QStringLiteral("true") : QStringLiteral("false"))
+        .arg(m_effect->budget(), 0, 'f', 2)
+        .arg(m_effect->m_fullMs, 0, 'f', 2)
+        .arg(m_effect->m_reducedMs, 0, 'f', 2);
 }
 
 void GlassDBus::ResetStats()

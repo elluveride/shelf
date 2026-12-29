@@ -15,6 +15,9 @@ Item {
     property bool capsLock: false
     property bool busy: false
     property string message: ""       // e.g. PAM prompt / error text under the pill
+    property string notice: ""        // login screen: something to know before signing in, above the picture
+    property var sessions: []         // names of the desktops, in the power button's menu when there are several
+    property int currentSession: 0
     property bool showPower: false    // login screen only
     property bool canSuspend: true
     property bool canReboot: true
@@ -30,6 +33,7 @@ Item {
     signal submitted(string password)
     signal activity()                 // a key went down in the password field
     signal userChosen(int index)
+    signal sessionChosen(int index)
     signal sleepRequested()
     signal restartRequested()
     signal shutdownRequested()
@@ -207,6 +211,20 @@ Item {
         style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.22)
     }
 
+    Text {
+        objectName: "notice"
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: (root.picking ? userList.y : who.y) - 24 - height
+        width: Math.min(root.width - 40, 440)
+        text: root.notice
+        visible: root.showPower && text.length > 0
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        font { family: root.textFamily; pixelSize: 13; weight: Font.DemiBold }
+        color: "white"
+        style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.35)
+    }
+
     Item {
         id: who
         visible: !root.picking
@@ -378,7 +396,8 @@ Item {
         id: powerMenu
         visible: false
         anchors { right: status.right; top: status.bottom; topMargin: 6 }
-        width: 150; height: col.implicitHeight + 10; radius: 10
+        objectName: "powerMenu"
+        width: root.sessions.length > 1 ? 210 : 150; height: col.implicitHeight + 10; radius: 10
         color: Qt.rgba(0.12, 0.12, 0.13, 0.78)
         border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.18)
         Column {
@@ -403,6 +422,28 @@ Item {
                                 : modelData.kind === "restart" ? root.restartRequested() : root.shutdownRequested()
                         }
                     }
+                }
+            }
+            Item {
+                visible: root.sessions.length > 1
+                width: col.width; height: 11
+                Rectangle { anchors.verticalCenter: parent.verticalCenter; x: 10; width: parent.width - 20; height: 1; color: Qt.rgba(1, 1, 1, 0.18) }
+            }
+            Repeater {   // which desktop to sign in to
+                model: root.sessions.length > 1 ? root.sessions : []
+                delegate: Rectangle {
+                    required property string modelData
+                    required property int index
+                    objectName: "session" + index
+                    width: col.width; height: 24; radius: 5
+                    color: sessionHover.hovered ? "#0a84ff" : "transparent"
+                    Text { visible: parent.index === root.currentSession; x: 8; anchors.verticalCenter: parent.verticalCenter
+                           text: "\u2713"; color: "white"; font { family: root.textFamily; pixelSize: 13 } }
+                    Text { anchors { left: parent.left; leftMargin: 24; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                           elide: Text.ElideRight
+                           text: parent.modelData; color: "white"; font { family: root.textFamily; pixelSize: 13 } }
+                    HoverHandler { id: sessionHover }
+                    TapHandler { onTapped: { powerMenu.visible = false; root.sessionChosen(index); root.focusField() } }
                 }
             }
         }

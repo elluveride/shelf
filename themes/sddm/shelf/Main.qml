@@ -29,6 +29,28 @@ Item {
         onObjectAdded: main.collect()
         onObjectRemoved: main.collect()
     }
+    Instantiator {
+        id: desktops
+        model: sessionModel
+        delegate: QtObject { required property string name }
+        onObjectAdded: main.collectSessions()
+        onObjectRemoved: main.collectSessions()
+    }
+    property var sessions: []
+    function collectSessions() {
+        const out = []
+        for (let i = 0; i < desktops.count; ++i) {
+            const s = desktops.objectAt(i)
+            if (s) out.push(s.name)
+        }
+        sessions = out
+    }
+    // The last start of Shelf ended without a desktop. startshelf makes the next one simpler by itself, in the end Safe Mode.
+    Loader { id: failedStarts; source: "FailedStarts.qml" }
+    readonly property string lastStart: {
+        const names = failedStarts.item ? failedStarts.item.names : [], user = users.length ? users[Math.min(current, users.length - 1)].name : ""
+        return !user ? "" : names.indexOf(user + ".no-driver") >= 0 ? "no-driver" : names.indexOf(user) >= 0 ? "failed" : ""
+    }
     function collect() {
         const out = []
         for (let i = 0; i < inst.count; ++i) {
@@ -46,6 +68,11 @@ Item {
         currentUser: main.current
         capsLock: typeof keyboard !== "undefined" && keyboard.capsLock ? keyboard.capsLock.enabled : false
         showPower: main.primary
+        sessions: main.sessions
+        currentSession: main.sessionIndex
+        onSessionChosen: (i) => main.sessionIndex = i
+        notice: main.lastStart === "no-driver" ? "Shelf couldn\u2019t start: no graphics driver runs this screen. The details are in .local/state/shelf in your home folder."
+              : main.lastStart ? "Shelf couldn\u2019t start last time. Sign in to try again in a simpler way, or choose another desktop in the menu of the power button." : ""
         revealed: main.primary
         // SDDM's keyboard model: the current layout's short name ("us" -> "U.S." style label)
         inputSource: {

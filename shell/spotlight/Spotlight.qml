@@ -87,7 +87,8 @@ Window {
         if (category === "") {
             for (const m of actions) if (m.kind === "menu") out.push(m)
             if (!off.includes("settings"))
-                for (const s of Actions.settings(query, SettingsPanes, SettingsIndex.rows, 4))
+                for (const s of Actions.settings(query, SettingsPanes, SettingsIndex.rows, 4, SystemStatus.hasBattery, SystemStatus.hasTouchpad,
+                                                 ShellSettings.onlyPresent ? SystemStatus.absent : []))
                     out.push({ kind: "setting", name: s.name, id: s.id, icon: "system-settings", detail: ["System Settings", s.where].filter((w) => !!w).join(" \u00b7 ") })
         }
         // Baloo file hits answer an older query for a moment while typing: only show the ones for this text

@@ -488,6 +488,13 @@ bool ShellSettings::reduceMotion() const { return m_s.value(QStringLiteral("Acce
 void ShellSettings::setReduceMotion(bool on) { put(QStringLiteral("Accessibility/reduceMotion"), on); }
 bool ShellSettings::reduceTransparency() const { return m_s.value(QStringLiteral("Accessibility/reduceTransparency"), false).toBool(); }
 void ShellSettings::setReduceTransparency(bool on) { put(QStringLiteral("Accessibility/reduceTransparency"), on); }
+bool ShellSettings::onlyPresent() const { return m_s.value(QStringLiteral("State/onlyPresent"), false).toBool(); }
+bool ShellSettings::flatGlass() const { return m_s.value(QStringLiteral("State/flatGlass"), false).toBool(); }
+void ShellSettings::setFlatGlass(bool on)
+{
+    if (on != flatGlass())   // on most computers the key never appears
+        put(QStringLiteral("State/flatGlass"), on);
+}
 bool ShellSettings::differentiateWithoutColor() const { return m_s.value(QStringLiteral("Accessibility/differentiateWithoutColor"), false).toBool(); }
 void ShellSettings::setDifferentiateWithoutColor(bool on) { put(QStringLiteral("Accessibility/differentiateWithoutColor"), on); }
 bool ShellSettings::increaseContrast() const { return m_s.value(QStringLiteral("Accessibility/increaseContrast"), false).toBool(); }

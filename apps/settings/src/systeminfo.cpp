@@ -1,4 +1,5 @@
 #include "systeminfo.h"
+#include "hardware.h"
 
 #include <QDesktopServices>
 #include <QDir>
@@ -199,13 +200,22 @@ QUrl SystemInfo::avatar() const
     return {};
 }
 
-bool SystemInfo::hasBattery() const
+bool SystemInfo::hasBattery() const { return !Hardware::batteries().isEmpty(); }
+
+QVariantMap SystemInfo::charge() const
 {
-    const QDir dir(QStringLiteral("/sys/class/power_supply"));
-    for (const QString &e : dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::System))
-        if (readFile(dir.filePath(e) + QStringLiteral("/type")).trimmed() == u"Battery")
-            return true;
-    return false;
+    const Hardware::Charge c = Hardware::charge();
+    return {{QStringLiteral("level"), c.present ? c.percent : -1}, {QStringLiteral("state"), c.state}};
+}
+
+QStringList SystemInfo::absent() const
+{
+    QStringList out;
+    if (!Hardware::hasWifi())
+        out << QStringLiteral("wifi");
+    if (!Hardware::hasBluetooth())
+        out << QStringLiteral("bluetooth");
+    return out;
 }
 
 QString SystemInfo::timeZone() const

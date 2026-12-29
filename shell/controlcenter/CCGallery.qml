@@ -23,7 +23,7 @@ Item {
     onVisibleChanged: if (visible) { UserSwitch.refresh(); search.forceActiveFocus() } else { query = ""; search.text = ""; category = "All Controls" }
 
     // what this computer can't do isn't offered
-    function offered(ids) { return ids.filter((id) => (id !== "battery" || SystemStatus.hasBattery || ShellState.demo) && (id !== "switchuser" || UserSwitch.available)) }
+    function offered(ids) { return ids.filter((id) => (id !== "battery" || SystemStatus.hasBattery || ShellState.demo) && (id !== "switchuser" || UserSwitch.available) && !CCLayout.absent.includes(id)) }
     readonly property var categories: CCLayout.categories().filter((c, i) => i === 0 || offered(CCLayout.inCategory(c.name)).length > 0)
     // [{title, ids}] for the current category / search
     readonly property var sections: {

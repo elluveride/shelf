@@ -28,6 +28,7 @@ class SystemInfo : public QObject
     Q_PROPERTY(QString loginName READ loginName CONSTANT)
     Q_PROPERTY(QUrl avatar READ avatar CONSTANT)
     Q_PROPERTY(bool hasBattery READ hasBattery CONSTANT)
+    Q_PROPERTY(QStringList absent READ absent CONSTANT)   // ids of the panes whose hardware isn't there: "wifi", "bluetooth"
     Q_PROPERTY(QString timeZone READ timeZone CONSTANT)
     Q_PROPERTY(QString shelfVersion READ shelfVersion CONSTANT)
 
@@ -58,6 +59,8 @@ public:
     QString loginName() const;
     QUrl avatar() const;
     bool hasBattery() const;
+    Q_INVOKABLE QVariantMap charge() const;   // {level: % or -1, state: the kernel's word}
+    QStringList absent() const;
     QString timeZone() const;
     QString shelfVersion() const;
 

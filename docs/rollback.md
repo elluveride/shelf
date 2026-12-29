@@ -98,7 +98,10 @@ alone, because Arch doesn't support mixing old and new packages. Then leave upda
 
 ## 5. Another desktop: Plasma or Hyprland
 
-Shelf doesn't replace other desktops. On the login screen, click the name of the session and pick another one.
+Shelf doesn't replace other desktops. On Shelf's login screen, click the power button at the top right and pick another one from the
+menu. Other login screens have their own list of sessions.
+
+- **Shelf (Safe Mode)**: Shelf without glass and Genie, and with KWin's own defaults. Start here when Shelf itself doesn't come up.
 
 - **Plasma**: "Plasma (Wayland)" is in the list as soon as KWin and plasma-workspace are installed, but without the package
   `plasma-desktop` it has no panel and no desktop. Install it while everything works, so that it is there when you need it:
@@ -109,7 +112,8 @@ Shelf doesn't replace other desktops. On the login screen, click the name of the
 
 - **Hyprland**: `sudo pacman -S --needed hyprland`, then pick "Hyprland" at login. Its settings are its own.
 
-The Cmd keys stay in every desktop, because keyd works for the whole computer. Off, and on again:
+The Cmd keys, once switched on, count in every desktop, because keyd works for the whole computer. (Beside another desktop the
+installer leaves them off, and the Setup Assistant asks.) Off, and on again:
 
 ```sh
 sudo systemctl disable --now keyd
@@ -154,8 +158,12 @@ sudo systemctl restart sddm
 
 Delete that file to get Shelf's back. To start Shelf without a login screen, log in on a text console and type `startshelf`.
 
-**The screen stays black after the password, or KWin doesn't come up**: Shelf starts KWin before the rest of Plasma to save time. On a text
-console, `echo 'export SHELF_EARLY_KWIN=0 KWIN_DISABLE_VULKAN=0' >> ~/.bash_profile` goes back to Plasma's own order at the next login.
+**Shelf doesn't come up after the password**: you land on the login screen again, and it says so. If the screen stays black, restart
+with the power button. Either way sign in again: the next try leaves out what Shelf adds for speed, and the one after that is Safe
+Mode. What went wrong is in `~/.local/state/shelf/last-failed-start.txt`; `shelf-gpu-verify` tells whether a graphics driver is there.
+[hardware.md](hardware.md) lists what to try for each kind of card.
+
+Shelf starts KWin before the rest of Plasma to save time. To switch that off for good, on a text console, `echo 'export SHELF_EARLY_KWIN=0 KWIN_DISABLE_VULKAN=0' >> ~/.bash_profile` goes back to Plasma's own order at the next login.
 
 **Only the monitors are wrong there** (black, wrong order): Shelf arranges them like your desktop before the login screen appears.
 To see what it does, `/usr/lib/shelf/login-displays --print` or `journalctl -b -u sddm | grep login-displays`. To switch it off:
@@ -167,7 +175,24 @@ printf '[X11]\nDisplayCommand=/usr/share/sddm/scripts/Xsetup\n' | sudo tee /etc/
 
 ## 8. Remove Shelf
 
-First make sure another desktop works (section 5). Then:
+```sh
+shelf-uninstall            # shows what it would do, changes nothing
+shelf-uninstall --apply    # does it
+systemctl reboot
+```
+
+It goes by the notes `install.sh` left under `/root/shelf-backup/install/`:
+
+- the login screen you had before comes back (if it can't be switched on, it stops there and nothing else is changed);
+- `quiet splash` and the boot splash are taken out of the boot options where Shelf added them, and the boot images are made again;
+- keyd, the network services and the other services are as they were before;
+- Shelf's packages are removed. Plasma, SDDM and the fonts that came along stay; `~/packages-since-shelf.txt` lists them.
+
+Your files stay. Shelf's own are in `~/.config/shelf`, `~/.local/share/shelf`, `~/.cache/shelf` and `~/shelf`. The graphics driver was
+never changed by the installer, so there is nothing to put back.
+
+**Without the notes** (Shelf was installed by hand), or when `shelf-uninstall` doesn't work: first make sure another desktop works
+(section 5). Then:
 
 ```sh
 sudo plymouth-set-default-theme -R bgrt
@@ -176,10 +201,16 @@ sudo systemctl disable --now keyd
 sudo rm /etc/keyd/shelf.conf
 ```
 
-Use `-R`, not `-Rs` or `-Rns`: those can take KWin, Plasma and the login screen along if they came with Shelf.
-Your files stay. Shelf's own are in `~/.config/shelf`, `~/.local/share/shelf`, `~/.cache/shelf` and `~/shelf`.
+On CachyOS with Limine leave out the `-R` in the first line and run `sudo limine-mkinitcpio` after it.
+Use `pacman -R`, not `-Rs` or `-Rns`: those can take KWin, Plasma and the login screen along if they came with Shelf.
+
+**If the installer stopped half-way**: it switches the login screen last, so the computer starts the way it did before. Run it again,
+or use `shelf-uninstall` if Shelf's packages are installed already.
 
 ## 9. Back to the proprietary NVIDIA driver
+
+Shelf runs with NVIDIA's driver and with nouveau; the installer changes neither. This is only for those who switched with
+`shelf-gpu-switch` themselves.
 
 `shelf-gpu-switch --apply` saved every file it touched under `/root/shelf-backup/nvidia/<date>/`. See which dates there are, then
 roll back:
@@ -190,11 +221,11 @@ sudo shelf-gpu-switch --rollback /root/shelf-backup/nvidia/<date>
 systemctl reboot
 ```
 
-It restores the files, installs `nvidia-open-dkms` and `nvidia-utils` from pacman's cache and rebuilds the boot image. If the cache
-no longer has them, it says so; then run `sudo pacman -S nvidia-open-dkms nvidia-utils` and `sudo mkinitcpio -P` before the restart.
+It restores the files, installs the packages it had removed (`nvidia-open-dkms` and `nvidia-utils` in older backups) from pacman's
+cache and rebuilds the boot image. If the cache no longer has them, it says so; then run `sudo pacman -S nvidia-open-dkms nvidia-utils` and `sudo mkinitcpio -P` before the restart.
 
-It only edits Limine's configuration. With another boot loader (rEFInd, systemd-boot, GRUB), look through the kernel options for
-`nouveau` and `nvidia` yourself.
+It only knows Limine with mkinitcpio and stops before the first change on anything else. With another boot loader (rEFInd,
+systemd-boot, GRUB, CachyOS' Limine), look through the kernel options for `nouveau` and `nvidia` yourself.
 
 **If you can't boot to a desktop:** add `nouveau.modeset=0` to the kernel options for one start, log in on the text console, and run
 the commands above. In rEFInd, select the entry and press F2, then F2 again on the first line to edit it. In Limine, press `e`.
