@@ -237,9 +237,9 @@ Column {
         }
     }
     FooterButtons {
-        PushButton { objectName: "customizeIcons"; text: qsTr("Customize Icons\u2026"); onClicked: customize.open = true }
+        PushButton { objectName: "customizeIcons"; text: qsTr("Customize Icons\u2026"); onClicked: { customize.active = true; customize.item.open = true } }
     }
-    CustomizeIconsSheet { id: customize; objectName: "customizeIconsSheet" }
+    Loader { id: customize; active: false; sourceComponent: CustomizeIconsSheet { objectName: "customizeIconsSheet" } }   // made when it is asked for
     Component.onCompleted: IconChooser.findSets()
 
     SectionHeader { text: qsTr("Text") }
