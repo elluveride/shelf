@@ -204,6 +204,42 @@ ui.check("the same file again: they are there already", in_app("already in your 
 time.sleep(0.8)
 ui.capture(f"{MODE}-file-again")
 ui.key(ui.ESC, 0.8)
+
+# ---- Undo
+more = ics("More.ics", f"UID:a\r\nSUMMARY:Gym moved\r\nDTSTART:{compact(date.today())}T220000", f"UID:u1\r\nSUMMARY:Extra one\r\nDTSTART;VALUE=DATE:{compact(date.today())}",
+           f"UID:u2\r\nSUMMARY:Extra two\r\nDTSTART;VALUE=DATE:{compact(date.today())}")
+
+
+def everything():
+    db = sqlite3.connect(f"file:{DATA}/calendar.sqlite3?mode=ro", uri=True)
+    return db.execute("SELECT * FROM events ORDER BY id").fetchall()
+
+
+def add_more():
+    subprocess.run(["shelf-jarvis", more])
+    in_app("Add", wait=10, pick=lambda r: r[0] == "Add")
+    time.sleep(0.8)      # the sheet has come down
+    ui.click(*in_app("Add", pick=lambda r: r[0] == "Add")[3], 1.5)
+    return in_app("Undo", pick=lambda r: r[0] == "Undo")
+
+
+was = everything()
+u = add_more()
+ui.check("an import offers Undo", u is not None and row("Extra one", wait=2) is not None and "Gym moved" in UPCOMING.read_text())
+ui.capture(f"{MODE}-undo-offer")
+ui.click(*u[3], 1.5)
+ui.check("Undo: the calendar is exactly as before", everything() == was and in_app("2 events removed again, 1 event as before.") is not None and gone("Extra one", wait=2))
+ui.capture(f"{MODE}-undone")
+ui.key(ui.ESC, 0.8)
+u = add_more()
+extra = [r[0] for r in everything() if r[1] == "Extra two"][0]
+ui.check("(one gets an alert meanwhile)", agent("SetEventAlert", "xi", extra, 1440) is True)
+ui.pointer("keydown", 29, "key", 44, "keyup", 29)      # Cmd+Z, as apps get it
+time.sleep(1.5)
+ui.check("one that was changed since stays, and it says so", in_app("“Extra two” was changed since", wait=3) is not None and [r for r in everything() if r not in was] == [r for r in everything() if r[1] == "Extra two"] and len(everything()) == len(was) + 1)
+ui.capture(f"{MODE}-undone-kept")
+ui.key(ui.ESC, 0.8)
+agent("DeleteEvent", "s", extra)
 half = home / "Half.ics"
 half.write_bytes(Path(good).read_bytes()[:300])
 huge = home / "Huge.ics"

@@ -347,6 +347,44 @@ private Q_SLOTS:
         }
     }
 
+    // a calendar file: shown, added after a click, and taken back
+    void calendarFile()
+    {
+        QTemporaryDir dir;
+        const auto open = [&](const char *title) {
+            QFile f(dir.filePath(QStringLiteral("team.ics")));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(QByteArray("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTART:20310305\r\nSUMMARY:") + title + "\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:2\r\nDTSTART:20310306\r\nSUMMARY:Same\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n");
+            f.close();
+            m_agent->openCalendarFiles({f.fileName()});
+        };
+        const auto kind = [this] { return m_agent->calendar().value(QStringLiteral("kind")).toString(); };
+        const auto press = [this](const char *name) {
+            QTRY_VERIFY_WITH_TIMEOUT(visibleButton(m_win, QString::fromLatin1(name)), 5000);
+            QTest::qWait(500);      // the sheet has come down
+            click(m_win, visibleButton(m_win, QString::fromLatin1(name)));
+        };
+        open("Meet");
+        press("calendarAdd");
+        QTRY_COMPARE_WITH_TIMEOUT(kind(), QStringLiteral("added"), 5000);
+        press("calendarDone");
+        QTRY_COMPARE(kind(), QString());
+        m_agent->undoCalendar();        // put away: nothing to undo here
+        QTest::qWait(300);
+        QCOMPARE(kind(), QString());
+        open("Meet (moved)");
+        press("calendarAdd");
+        QTRY_COMPARE_WITH_TIMEOUT(kind(), QStringLiteral("added"), 5000);
+        press("calendarUndo");
+        QTRY_COMPARE_WITH_TIMEOUT(kind(), QStringLiteral("undone"), 5000);
+        QCOMPARE(m_agent->calendar().value(QStringLiteral("restored")).toInt(), 1);
+        QVERIFY(!visibleButton(m_win, QStringLiteral("calendarUndo")));
+        press("calendarDone");
+        m_agent->openEvent(QStringLiteral("1"));
+        QTRY_COMPARE_WITH_TIMEOUT(m_agent->calendar().value(QStringLiteral("title")).toString(), QStringLiteral("Meet"), 5000);
+        m_agent->closeCalendar();
+    }
+
     // the calendar's rows only say what is on; a note's row opens it. Both are text from outside
     void eventsAndNotes()
     {

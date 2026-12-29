@@ -103,10 +103,10 @@ class EventStore:
             out.append("new" if old is None else "same" if same else "changed")
         return out
 
-    def take(self, events: list[dict]) -> dict:
+    def take(self, events: list[dict]) -> tuple[dict, list[tuple]]:
         """Adds a file's events and brings those that are here already up to date, all or none. An alert the user has set stays, and none
-        rings for what is over."""
-        now, done = time.time(), {"new": 0, "changed": 0, "same": 0}
+        rings for what is over. Also hands back what take_back() needs: (id, the row before or None, the row after) of each."""
+        now, done, changes = time.time(), {"new": 0, "changed": 0, "same": 0}, []
         self.db.execute("BEGIN IMMEDIATE")
         try:
             for e, state in zip(events, self.compare(events)):
@@ -114,18 +114,46 @@ class EventStore:
                 row = _row(e)
                 if state == "new":
                     row.update(uid=e["uid"], part=e["part"], alert=e["alert"], created=now, told=now)
-                    self.db.execute(f"INSERT INTO events({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
+                    eid = self.db.execute(f"INSERT INTO events({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values())).lastrowid
+                    changes.append((eid, None, self.get(eid)))
                 elif state == "changed":
                     old = self._select("uid = ? AND part = ?", e["uid"], e["part"])[0]
                     row["skip"] = json.dumps(sorted({*e["skip"], *json.loads(old["skip"] or "[]")}))
                     row["told"] = now
                     self.db.execute(f"UPDATE events SET {', '.join(f'{k} = ?' for k in row)} WHERE id = ?", (*row.values(), old["id"]))
+                    changes.append((old["id"], old, self.get(old["id"])))
             self.db.execute("COMMIT")
         except BaseException:
             self.db.execute("ROLLBACK")
             raise
         self.on_change()
-        return done
+        return done, changes
+
+    def take_back(self, changes: list[tuple]) -> dict:
+        """Undoes one take(), all or none: what it added goes, what it changed is as before. An event that was changed since, by the user, by
+        Jarvis or by another file, stays as it is and is named in `kept`; one it added that is gone already is no loss."""
+        out = {"removed": 0, "restored": 0, "kept": []}
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            for eid, before, after in changes:
+                now = self.get(eid)
+                if now is None and before is None:
+                    continue
+                if now is None or any(now[k] != after[k] for k in FIELDS if k != "told"):     # an alert that rang is no change
+                    out["kept"].append((now or after)["title"])
+                elif before is None:
+                    self.db.execute("DELETE FROM events WHERE id = ?", (eid,))
+                    out["removed"] += 1
+                else:
+                    back = {**before, "told": before["told"] if now["told"] == after["told"] else now["told"]}     # what rang since doesn't ring again
+                    self.db.execute(f"UPDATE events SET {', '.join(f'{k} = ?' for k in back)} WHERE id = ?", (*back.values(), eid))
+                    out["restored"] += 1
+            self.db.execute("COMMIT")
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+        self.on_change()
+        return out
 
     def with_alert(self) -> list[dict]:
         return self._select("alert IS NOT NULL")

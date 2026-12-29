@@ -94,7 +94,7 @@ shows the next events from `calendar/upcoming.json`, which the daemon replaces o
 An event can have an alert (`ALERTS` in `events.py`), told the way reminders are (`reminders.Watch`). The notification's hint
 `x-shelf-jarvis` (`event:<key>` or `app`) says what a click opens; the shell opens it alone, so it works whatever became of the daemon.
 Calendar files: the Jarvis app opens them, `PreviewCalendar` reads them (`ics.py`; sizes, damage and unknown rules in its limits), and only `AddCalendar` with the
-token of exactly what was shown adds something. Repeating events are rules (`repeats.py`), never copies. Notes (`notes.py`) are text files in `~/Documents/Notes` (or the Documents folder of `user-dirs.dirs`), and the note
+token of exactly what was shown adds something. `UndoCalendar` takes the last one back row by row, except rows that differ from what the import left. Repeating events are rules (`repeats.py`), never copies. Notes (`notes.py`) are text files in `~/Documents/Notes` (or the Documents folder of `user-dirs.dirs`), and the note
 on the desktop's Notes widget is not one of them. A new note never replaces a file, Undo gives up once somebody changed the note, and
 deleting moves it to the Trash. Listing and reading run freely, adding shows Undo, deleting asks. What events and notes say is outside
 content, so after listing or reading them every change asks.

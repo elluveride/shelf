@@ -30,6 +30,8 @@ Methods
     PreviewCalendar(as paths) -> s                          what is in these .ics files, JSON {token, file, new, changed, same, events:
                                                             [{title, when, place, repeats, alert, state}], more, notes} or {error}
     AddCalendar(s token) -> s                               add exactly what that showed: JSON {new, changed, same} or {error}
+    UndoCalendar(s token) -> s                              take that back, for the last file only: JSON {removed, restored, kept: [title],
+                                                            more} or {error}; what was changed since is kept, the first three by name
     SetEventAlert(x id, i minutes) -> b                     one of that event's `alerts`, -1 = none
     GetMcpStatus() -> s / ReloadMcp() -> s                  JSON [{name, transport, readOnly, enabled, state, error, tools}]
     GetVoiceStatus() -> s                                   JSON {available, stt, tts, recorder, hint, ttsHint, speaks}
@@ -204,6 +206,10 @@ class AgentInterface(ServiceInterface):
     @method()
     def AddCalendar(self, token: "s") -> "s":  # noqa: F821
         return json.dumps(self.engine.add_calendar(token))
+
+    @method()
+    def UndoCalendar(self, token: "s") -> "s":  # noqa: F821
+        return json.dumps(self.engine.undo_calendar(token))
 
     @method()
     def DeleteEvent(self, key: "s") -> "b":  # noqa: F821

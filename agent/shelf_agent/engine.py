@@ -268,6 +268,7 @@ class Engine:
         self.reminders = Reminders(self.data_dir / "reminders.sqlite3", self.executor)
         self.events = EventStore(self.data_dir / "calendar.sqlite3")
         self.calendar_files: dict[str, list[dict]] = {}     # shown and not added yet
+        self.calendar_undo: tuple[str, list] = ("", [])       # the last file added
         self.calendar = Calendar(self.events, self.executor)
         self.ctx = ToolContext(self.executor, self.timers, self.memory, self.mcp, reminders=self.reminders, events=self.events,
                                notes=Notes(self.executor.home))
@@ -457,9 +458,22 @@ class Engine:
         if events is None:
             return {"error": "The file has to be opened again."}
         try:
-            return self.events.take(events)
+            done, changes = self.events.take(events)
         except sqlite3.Error as e:
             return {"error": f"The events can't be saved: {e}."}
+        self.calendar_undo = (token, changes)
+        return done
+
+    def undo_calendar(self, token: str) -> dict:
+        """Takes back what add_calendar() with this token did, once."""
+        if not token or token != self.calendar_undo[0]:
+            return {"error": "Jarvis was restarted since, or it was undone already. You can still delete the events one by one."}
+        try:
+            done = self.events.take_back(self.calendar_undo[1])
+        except sqlite3.Error as e:
+            return {"error": f"The calendar can't be saved: {e}."}
+        self.calendar_undo = ("", [])
+        return {**done, "kept": done["kept"][:3], "more": max(0, len(done["kept"]) - 3)}
 
     def list_memories(self) -> list[dict]:
         return self.memory.all()

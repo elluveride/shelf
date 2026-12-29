@@ -20,6 +20,14 @@ Sheet {
     // Return, typed for what stood here before the file was opened, must not add it
     property bool armed: false
     Timer { id: arming; interval: Tokens.jarvisSheetArmMs; onTriggered: sheet.armed = true }
+    // an import that was undone
+    readonly property int stayed: (kept.kept || []).length + (kept.more || 0)      // changed since: they stay
+    readonly property string leftText: {
+        const names = (kept.kept || []).map((t) => qsTr("“%1”").arg(t))
+        if (kept.more) names.push(qsTr("%1 more").arg(kept.more))
+        const all = names.length > 1 ? qsTr("%1 and %2").arg(names.slice(0, -1).join(", ")).arg(names[names.length - 1]) : names.join("")
+        return stayed === 0 ? "" : stayed === 1 ? qsTr("%1 was changed since, so it stays as it is.").arg(all) : qsTr("%1 were changed since, so they stay as they are.").arg(all)
+    }
     function events(n) { return n === 1 ? qsTr("1 event") : qsTr("%1 events").arg(n) }
     readonly property string headline: {
         switch (kind) {
@@ -31,12 +39,15 @@ Sheet {
                             : qsTr("Add %1 to your calendar and update %2?").arg(events(fresh)).arg(events(changed))
         case "added": return fresh && changed ? qsTr("%1 added, %2 updated.").arg(events(fresh)).arg(events(changed))
                              : fresh ? qsTr("%1 added to your calendar.").arg(events(fresh)) : qsTr("%1 updated in your calendar.").arg(events(changed))
-        case "error": return qsTr("The calendar file can't be added.")
+        case "undone": return !kept.removed && !kept.restored ? (stayed ? qsTr("Nothing was undone.") : qsTr("There was nothing left to undo."))
+                              : kept.removed && kept.restored ? qsTr("%1 removed again, %2 as before.").arg(events(kept.removed)).arg(events(kept.restored))
+                              : kept.removed ? qsTr("%1 removed from your calendar again.").arg(events(kept.removed)) : qsTr("%1 in your calendar as before.").arg(events(kept.restored))
+        case "error": return kept.undoing ? qsTr("The import can't be undone.") : qsTr("The calendar file can't be added.")
         }
         return ""
     }
     readonly property string detail: asking ? (kept.repeats ? qsTr("It repeats %1. This can't be undone.").arg(kept.repeats) : qsTr("This can't be undone."))
-                                     : event ? capital(kept.when) + (kept.repeats ? "\n" + capital(kept.repeats) : "") : kind === "file" ? kept.file || "" : kept.message || ""
+                                     : event ? capital(kept.when) + (kept.repeats ? "\n" + capital(kept.repeats) : "") : kind === "file" ? kept.file || "" : kind === "undone" ? leftText : kept.message || ""
     function capital(s) { return s.charAt(0).toUpperCase() + s.slice(1) }
 
     open: info.kind !== undefined
@@ -69,6 +80,7 @@ Sheet {
         id: keys
         anchors.fill: parent
         Keys.onEscapePressed: sheet.back()
+        Keys.onPressed: (e) => { if (e.matches(StandardKey.Undo)) { Agent.undoCalendar(); e.accepted = true } }
         Keys.onReturnPressed: enter()
         Keys.onEnterPressed: enter()
         function enter() { if (!sheet.addable) sheet.back(); else if (sheet.armed) Agent.addCalendar() }   // Delete takes a click
@@ -187,6 +199,12 @@ Sheet {
                     visible: sheet.event && !sheet.asking
                     text: qsTr("Delete…")
                     onClicked: sheet.asking = true
+                }
+                Button {
+                    objectName: "calendarUndo"
+                    visible: sheet.kind === "added"
+                    text: qsTr("Undo")
+                    onClicked: Agent.undoCalendar()
                 }
                 Row {
                     anchors.right: parent.right
