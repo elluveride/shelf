@@ -50,6 +50,9 @@ class ShellSettings : public QObject
     // Text highlight and folder color: an accent's name, "" = Automatic. Folders are drawn by ShelfKit's icons.cpp, which reads the key itself
     Q_PROPERTY(QString highlightColor READ highlightColor WRITE setHighlightColor NOTIFY changed)
     Q_PROPERTY(QString folderColor READ folderColor WRITE setFolderColor NOTIFY changed)
+    // Font and Fixed-width font: a family's name, "" = SF Pro and SF Mono. Everybody reads the keys through shelfkit/src/uifont.h
+    Q_PROPERTY(QString font READ font WRITE setFont NOTIFY changed)
+    Q_PROPERTY(QString fontFixed READ fontFixed WRITE setFontFixed NOTIFY changed)
     // Show scroll bars: "auto" (always there with a mouse, while scrolling with only a touchpad) | "scrolling" | "always";
     // Click in the scroll bar to: "page" | "spot". Every app follows the file itself (shelfkit/src/scrollcore.h)
     Q_PROPERTY(QString scrollBars READ scrollBars WRITE setScrollBars NOTIFY changed)
@@ -196,6 +199,10 @@ public:
     QString highlightColor() const;
     void setHighlightColor(const QString &name);
     QString folderColor() const;
+    QString font() const;
+    void setFont(const QString &family);
+    QString fontFixed() const;
+    void setFontFixed(const QString &family);
     void setFolderColor(const QString &name);
     void setAccentColor(const QString &name);
     QString scrollBars() const;

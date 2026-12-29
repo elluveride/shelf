@@ -1,4 +1,5 @@
 #include "profile.h"
+#include "uifont.h"
 
 #include "shelf_tokens.h"
 
@@ -152,6 +153,7 @@ Profile::Profile()
     };
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, recheck);
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, recheck);
+    connect(ShelfKit::UiFont::instance(), &ShelfKit::UiFont::changed, this, &Profile::changed);
 }
 
 void Profile::readAppearance()
@@ -437,7 +439,9 @@ QString Profile::konsoleProfile(const QString &name, bool smoothLines)
 
 QFont Profile::terminalFont(const TermProfile &p)
 {
-    QFont f(!p.family.isEmpty() && QFontDatabase::hasFamily(p.family) ? p.family : family(SHELF_TERM_MONO, SHELF_TERM_MONO_FALLBACK, QFontDatabase::FixedFont));
+    QFont f(!p.family.isEmpty() && QFontDatabase::hasFamily(p.family) ? p.family
+            : !ShelfKit::UiFont::instance()->fixed().isEmpty() ? ShelfKit::UiFont::instance()->fixed()   // Settings > Appearance > Fixed-width font
+            : family(SHELF_TERM_MONO, SHELF_TERM_MONO_FALLBACK, QFontDatabase::FixedFont));
     // Konsole sizes fonts in points (zoom steps are +-1 pt), so the profile's size becomes the matching point size.
     qreal dpi = 96;
     if (QScreen *s = QGuiApplication::primaryScreen())
@@ -452,7 +456,8 @@ QFont Profile::terminalFont(const TermProfile &p)
 
 QFont Profile::tabFont() const
 {
-    QFont f(family(SHELF_TERM_UI, SHELF_TERM_UI_FALLBACK, QFontDatabase::GeneralFont));
+    QFont f;
+    f.setFamilies(ShelfKit::UiFont::text(family(SHELF_TERM_UI, SHELF_TERM_UI_FALLBACK, QFontDatabase::GeneralFont)));
     f.setPixelSize(SHELF_TERM_CAPTION_PX);
     return f;
 }

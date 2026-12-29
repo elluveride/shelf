@@ -1,4 +1,5 @@
 #include "theme.h"
+#include "uifont.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -96,9 +97,9 @@ void Theme::read()
 
 QFont Theme::font(qreal px, QFont::Weight weight) const
 {
-    // SF Pro Text (optical text cut) -> SF Pro -> the token fallback (Inter) -> whatever the system has
+    // Settings > Appearance > Font, or SF Pro Text (optical text cut) -> SF Pro -> the token fallback (Inter) -> whatever there is
     QFont f;
-    f.setFamilies({QString::fromLatin1(m::fontText), QString::fromLatin1(m::fontFamily), QString::fromLatin1(m::fontFallback),
+    f.setFamilies(ShelfKit::UiFont::text(QString::fromLatin1(m::fontText)) + QStringList{QString::fromLatin1(m::fontFamily), QString::fromLatin1(m::fontFallback),
                    QFontDatabase::systemFont(QFontDatabase::GeneralFont).family()});
     f.setPixelSize(qRound(px));   // Shelf maps 1 pt to 1 logical px
     f.setWeight(weight);

@@ -260,5 +260,82 @@ class AppTheme(unittest.TestCase):
         self.assertEqual(self.tree(), before)
 
 
+    # ---- Settings > Appearance > Font for other apps
+    def choose(self, font="", fixed=""):
+        lines = [f"{k}={v}\n" for k, v in (("font", font), ("fontFixed", fixed)) if v]
+        self.put(".config/shelf/shell.conf", "[Appearance]\nmode=dark\n" + "".join(lines))
+        self.run_("font")
+
+    def fonts(self):
+        t = pathlib.Path(self.tmp.name)
+        for name, value in (("font-name", "Adwaita Sans 11"), ("monospace-font-name", "Adwaita Mono 11")):
+            (t / name).write_text(value + "\n")
+        return lambda name: (t / name).read_text().strip()
+
+    def test_font_default_touches_nothing(self):
+        before = self.tree()
+        self.run_("font")
+        self.assertEqual({k: v for k, v in self.tree().items() if ".app-font.lock" not in k}, before)
+
+    def test_font_there_and_back(self):
+        gnome = self.fonts()
+        self.put(".config/kdeglobals", "[General]\nColorScheme=ShelfDark\nfont=Noto Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n\n[KDE]\nSingleClick=false\n")
+        self.put(".config/gtk-3.0/settings.ini", "[Settings]\ngtk-font-name=Cantarell 12\ngtk-modules=x\n")
+        clean = lambda: {k: v for k, v in self.tree().items() if ".app-font.lock" not in k and "shell.conf" not in k}
+        before = clean()
+        self.choose("Open & Wide", "Hack")
+        conf = (self.config / "fontconfig/conf.d/55-shelf-font.conf").read_text()
+        import xml.etree.ElementTree as ET
+        root = ET.fromstring(conf)
+        got = {a.find("family").text: a.find("prefer/family").text for a in root.findall("alias")}
+        self.assertEqual((got["sans-serif"], got["system-ui"], got["monospace"]), ("Open & Wide", "Open & Wide", "Hack"))
+        self.assertNotIn("SF Pro", conf)
+        kde = (self.config / "kdeglobals").read_text()
+        self.assertIn("font=Open & Wide,12,", kde)   # the size he had
+        self.assertIn("menuFont=Open & Wide,10,", kde)
+        self.assertIn("fixed=Hack,10,", kde)
+        self.assertIn("gtk-font-name=Open & Wide 12\n", (self.config / "gtk-3.0/settings.ini").read_text())
+        self.assertEqual((gnome("font-name"), gnome("monospace-font-name")), ("Open & Wide 11", "Hack 11"))
+        self.choose("Other")                          # from one to the next, and the fixed one back
+        self.assertEqual((gnome("font-name"), gnome("monospace-font-name")), ("Other 11", "Adwaita Mono 11"))
+        self.assertNotIn("fixed=", (self.config / "kdeglobals").read_text())
+        self.choose()
+        self.assertEqual(clean(), before)
+        self.assertEqual(gnome("font-name"), "Adwaita Sans 11")
+
+    def test_font_beside_the_theme(self):
+        gnome = self.fonts()
+        before = {k: v for k, v in self.tree().items()}
+        self.run_("enable")
+        self.choose("Hack")
+        self.run_("disable")
+        self.assertIn("gtk-font-name=Hack 11", (self.config / "gtk-3.0/settings.ini").read_text())
+        self.choose()
+        self.assertEqual({k: v for k, v in self.tree().items() if ".app-font.lock" not in k}, before)
+        self.assertEqual(gnome("font-name"), "Adwaita Sans 11")
+
+    def test_font_changed_elsewhere_stays(self):
+        gnome = self.fonts()
+        self.choose("Hack")
+        (pathlib.Path(self.tmp.name) / "font-name").write_text("Mine 13\n")
+        self.choose()
+        self.assertEqual(gnome("font-name"), "Mine 13")
+
+    def test_font_names_as_qt_writes_them(self):
+        self.fonts()
+        self.choose(r"\x5d0\x5d1 One")
+        self.assertIn("<family>\u05d0\u05d1 One</family>", (self.config / "fontconfig/conf.d/55-shelf-font.conf").read_text())
+        self.choose('"A, B"')                         # KDE's lists are split at commas: left alone there
+        self.assertIn("<family>A, B</family>", (self.config / "fontconfig/conf.d/55-shelf-font.conf").read_text())
+        self.assertFalse((self.config / "kdeglobals").exists())
+
+    def test_font_somebody_elses_file(self):
+        self.fonts()
+        self.put(".config/fontconfig/conf.d/55-shelf-font.conf", "<fontconfig/>")
+        self.put(".config/shelf/shell.conf", "[Appearance]\nfont=Hack\n")
+        self.run_("font", ok=False)
+        self.assertEqual((self.config / "fontconfig/conf.d/55-shelf-font.conf").read_text(), "<fontconfig/>")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,7 @@
 #include "assetpaths.h"
 #include "providers.h"
 #include "shelf_tokens.h"
+#include "uifont.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -570,7 +571,8 @@ QImage drawLetter(const QString &name, int px, bool dark)
     const QColor low = QColor::fromHsvF(base.hsvHueF(), 0.80f, 0.72f);
     return plate(px, dark, [&](QPainter &p, const QRectF &body) {
         fillBody(p, body, dark ? kDarkTop : base, dark ? kDarkBottom : low);
-        QFont f(u"SF Pro Rounded"_s);
+        QFont f;                                       // part of the art, as on a Mac; the chosen font has what SF Pro lacks
+        f.setFamilies({u"SF Pro Rounded"_s, UiFont::instance()->family(), u"Inter"_s});
         f.setWeight(QFont::Bold);
         f.setPixelSize(std::max(6, int(body.height() * 0.58)));
         QPainterPath glyph;
@@ -1131,7 +1133,8 @@ QImage Icons::renderDoc(const QString &key, int px)
     else
         p.drawImage(where, render(t.art, std::max(16, int(std::ceil(size)))));
     if (named) {
-        QFont font(u"SF Pro Text"_s);
+        QFont font;
+        font.setFamilies({u"SF Pro Text"_s, UiFont::instance()->family(), u"Inter"_s});
         font.setWeight(QFont::Bold);
         const double full = h * tk::docIcon_label;
         font.setPixelSize(100);

@@ -23,6 +23,7 @@ QRectF Annotation::rect() const { return kind == Sketch ? points.boundingRect() 
 QFont Annotation::font() const
 {
     QFont f = shelfui::uiFont(fontSize, QFont::Normal);
+    f.setFamilies({QString::fromLatin1(shelf::tokens::fontFamilyText), f.defaultFamily()});   // part of the document, not of the window
     f.setPixelSize(std::max(1, qRound(fontSize)));
     return f;
 }

@@ -17,11 +17,13 @@ Item {
     property color swatch: "transparent"
     property real maxTextWidth: Tokens.settingsPopupTextMax   // a longer choice ends in an ellipsis; the menu shows it whole
     signal activated(var value)
+    property bool ownMenu: false       // the button only: opening() asks for another menu (FontButton)
+    signal opening(bool byKey)
     implicitWidth: row.implicitWidth + Tokens.settingsPopupInset
     implicitHeight: Tokens.settingsPopupButton
     width: implicitWidth; height: implicitHeight
-    activeFocusOnTab: enabled && options.length > 0
-    function openByKey() { menu.byKey = true; menu.open() }
+    activeFocusOnTab: enabled && (ownMenu || options.length > 0)
+    function openByKey() { if (ownMenu) { opening(true); return } menu.byKey = true; menu.open() }
     Keys.onSpacePressed: openByKey()
     Keys.onUpPressed: openByKey()
     Keys.onDownPressed: openByKey()
@@ -58,8 +60,8 @@ Item {
     }
     MouseArea {   // a menu opens on the press; dragging into it and letting go chooses (MenuList)
         anchors.fill: parent
-        enabled: pb.enabled && pb.options.length > 0
-        onPressed: menu.open()
+        enabled: pb.enabled && (pb.ownMenu || pb.options.length > 0)
+        onPressed: if (pb.ownMenu) pb.opening(false); else menu.open()
     }
     B.Popup {
         id: menu

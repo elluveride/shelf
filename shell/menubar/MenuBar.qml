@@ -47,7 +47,7 @@ Window {
     readonly property color ink: darkLabels ? Qt.rgba(0, 0, 0, 0.85) : "white"
     readonly property color highlight: darkLabels ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.22)
     readonly property bool fine: Screen.width > 0 && Screen.devicePixelRatio >= 2   // its own change isn't told when the scale is set, the width's is
-    readonly property bool sfPro: Tokens.fontFamily.indexOf("SF Pro") === 0
+    readonly property bool sfPro: Tokens.fontFamilySymbols.indexOf("SF Pro") === 0
 
     Component.onCompleted: {
         LayerShell.configure(bar, tinted ? "shelf-menubar-tinted" : "shelf-menubar", ["top", "left", "right"],
@@ -147,7 +147,7 @@ Window {
                 active: bar.sfPro
                 sourceComponent: Text {
                     text: "\uF8FF"
-                    font.family: Tokens.fontFamily
+                    font.family: Tokens.fontFamilySymbols
                     font.pixelSize: Tokens.menuBarLogoSize
                     color: bar.ink
                 }

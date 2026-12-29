@@ -3,13 +3,14 @@
 #include "mainwindow.h"
 #include "sampler.h"
 #include "theme.h"
+#include "uifont.h"
 #include "windowshadow.h"
 #include "widgetaccess.h"
 
 #include <QApplication>
 #include <QWindow>
 
-namespace shelfui { void setDarkTheme(bool dark); }   // the shared widgets' (accent popover); its theme.h has the name of ours
+namespace shelfui { void setDarkTheme(bool dark); void followFont(); }   // the shared widgets' (accent popover); its theme.h has the name of ours
 
 int main(int argc, char **argv)
 {
@@ -23,6 +24,8 @@ int main(int argc, char **argv)
     const auto dark = [] { shelfui::setDarkTheme(am::Theme::instance()->dark()); };
     dark();
     QObject::connect(am::Theme::instance(), &am::Theme::changed, &app, dark);
+    shelfui::followFont();
+    QObject::connect(ShelfKit::UiFont::instance(), &ShelfKit::UiFont::changed, am::Theme::instance(), &am::Theme::changed);   // the labels' places
 
     Sampler sampler;
     am::MainWindow window(&sampler);

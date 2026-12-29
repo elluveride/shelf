@@ -34,8 +34,11 @@ Item {
     signal restartRequested()
     signal shutdownRequested()
 
-    readonly property string family: Qt.fontFamilies().indexOf("SF Pro Display") >= 0 ? "SF Pro Display" : "sans-serif"
-    readonly property string textFamily: Qt.fontFamilies().indexOf("SF Pro Text") >= 0 ? "SF Pro Text"
+    // Settings > Appearance > Font: the lock screen passes it on; the login screen, another user's program, has theme.conf.user's
+    property string chosenFont: ""
+    readonly property bool ownFont: chosenFont !== "" && Qt.fontFamilies().indexOf(chosenFont) >= 0
+    readonly property string family: ownFont ? chosenFont : Qt.fontFamilies().indexOf("SF Pro Display") >= 0 ? "SF Pro Display" : "sans-serif"
+    readonly property string textFamily: ownFont ? chosenFont : Qt.fontFamilies().indexOf("SF Pro Text") >= 0 ? "SF Pro Text"
                                          : Qt.fontFamilies().indexOf("SF Pro") >= 0 ? "SF Pro" : "sans-serif"
     readonly property int clockFontWeight: clockWeight === "regular" ? Font.Normal
         : clockWeight === "medium" ? Font.Medium
@@ -144,7 +147,7 @@ Item {
         }
         component GlassText: Text {
             text: clock.time
-            font { family: root.family; pixelSize: digits.px; weight: root.clockFontWeight; letterSpacing: -1 }
+            font { family: root.family; pixelSize: digits.px; weight: root.clockFontWeight; letterSpacing: root.ownFont ? 0 : -1 }
         }
     }
 

@@ -69,15 +69,19 @@ Item {
         }
     }
     Repeater {
+        id: marks
         model: s.labels
         Text {
             required property var modelData
+            required property int index
+            readonly property Item before: index > 0 ? marks.itemAt(index - 1) : null
             text: modelData.text
             font: Tokens.subheadlineStyleFont
             color: Tokens.labelSecondary
             y: s.knobH + 3
             x: modelData.at <= 0 ? s.trackX : modelData.at >= 1 ? s.trackX + s.trackW - width
-               : s.trackX + s.knobW / 2 + (s.trackW - s.knobW) * modelData.at - width / 2
+               : Math.max(before ? before.x + before.width + Tokens.settingsSliderLabelGap : 0,   // a wide font: beside, not over
+                          s.trackX + s.knobW / 2 + (s.trackW - s.knobW) * modelData.at - width / 2)
         }
     }
     RectangularShadow {   // the glass knob's soft drop shadow

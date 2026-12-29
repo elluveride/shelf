@@ -5,6 +5,7 @@
   shelf-app-theme enable             GTK 3 theme, libadwaita colours, Kvantum for Qt, and Flatpak apps may read them
   shelf-app-theme disable            puts everything back
   shelf-app-theme sync [dark|light]  follows the appearance; does nothing while it is off
+  shelf-app-theme font               gives other apps the font of Settings > Appearance > Font (its own switch, not the one above)
 
 What enable changes, all in the home folder:
   gtk-4.0/gtk.css          a marked block at the end
@@ -14,16 +15,23 @@ What enable changes, all in the home folder:
   Kvantum/kvantum.kvconfig theme, and kdeglobals widgetStyle (only with Kvantum installed)
   flatpak/overrides/global read access to the folders above (only with Flatpak installed)
   and copies of the themes, because Flatpak apps can't see /usr/share.
+What font changes, and takes back as soon as the choice is Shelf's own font again:
+  fontconfig/conf.d/55-shelf-font.conf  the font behind "sans-serif", "system-ui", "monospace", ... (a file of Shelf's own)
+  kdeglobals               the fonts KDE and Qt apps use; running ones follow
+  gtk-3.0/settings.ini     gtk-font-name, and GNOME's font-name and monospace-font-name; running GTK apps follow
 Every file is copied to ~/.local/share/shelf/backup/app-theme-<time>/ first. disable takes out its own changes one by one
 instead of copying the backups back, so what was changed in those files since then stays."""
 import configparser
+import fcntl
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
 import time
+from xml.sax.saxutils import escape
 
 HOME = pathlib.Path.home()
 CONFIG = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
@@ -31,6 +39,11 @@ DATA = pathlib.Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
 SHARE = pathlib.Path(os.environ.get("SHELF_THEME_SHARE") or pathlib.Path(__file__).resolve().parent.parent / "share")
 FLATPAK = pathlib.Path(os.environ.get("FLATPAK_USER_DIR") or DATA / "flatpak")
 STATE = DATA / "shelf/app-theme.json"
+FONT_STATE = DATA / "shelf/app-font.json"
+FONT_CONF = CONFIG / "fontconfig/conf.d/55-shelf-font.conf"   # before 60-shelf.conf (shelf-assets), whose SF Pro comes after it
+UI_NAMES = ("sans-serif", "system-ui", "ui-sans-serif", "-apple-system", "BlinkMacSystemFont")
+CODE_NAMES = ("monospace", "ui-monospace", "Menlo", "Monaco", "SFMono-Regular")
+KDE_FONTS = {"font": 10, "menuFont": 10, "toolBarFont": 10, "smallestReadableFont": 8}   # KDE's sizes, for keys that aren't there
 MARK = ".shelf-app-theme"
 BEGIN, END = "/* >>> shelf-app-theme */", "/* <<< shelf-app-theme */"
 GTK = {"light": "Shelf", "dark": "Shelf-Dark"}
@@ -159,22 +172,24 @@ def gsettings(*args):
 
 # ---------------------------------------------------------------- the journal: written before every change
 class Journal:
-    def __init__(self):
-        text = read(STATE)
+    def __init__(self, state=STATE):
+        self.state = state
+        self.name = state.stem
+        text = read(state)
         try:
             self.data = None if text is None else json.loads(text)
             if self.data is not None:
                 self.data["backup"], self.data["changes"]
         except (ValueError, KeyError, TypeError):
-            raise SystemExit(f"{STATE} is damaged, so the changes can't be taken out one by one. Your files as they were before are "
-                             f"in {DATA}/shelf/backup/app-theme-*. Copy back what you need, then delete {STATE}.")
+            raise SystemExit(f"{state} is damaged, so the changes can't be taken out one by one. Your files as they were before are "
+                             f"in {DATA}/shelf/backup/{self.name}-*. Copy back what you need, then delete {state}.")
 
     @property
     def on(self):
         return self.data is not None
 
     def start(self):
-        base = DATA / "shelf/backup" / time.strftime("app-theme-%Y%m%d-%H%M%S")
+        base = DATA / "shelf/backup" / time.strftime(f"{self.name}-%Y%m%d-%H%M%S")
         path, n = base, 1
         while path.exists():
             n += 1
@@ -183,9 +198,15 @@ class Journal:
         self.save()
 
     def save(self):
-        write(STATE, json.dumps(self.data, indent=1) + "\n")
+        write(self.state, json.dumps(self.data, indent=1) + "\n")
 
     def add(self, **change):
+        if change.get("existed"):   # not when it's only there because of the other switch: the last one off takes it away
+            try:
+                other = json.loads(read(FONT_STATE if self.state == STATE else STATE) or "{}").get("changes", [])
+            except ValueError:
+                other = []
+            change["existed"] = not any(c.get("path") == change["path"] and c.get("existed") is False for c in other)
         self.data["changes"].append(change)
         self.save()
 
@@ -351,14 +372,17 @@ def undo(c):
     """Takes one change back; returns what the user has changed since then, which stays."""
     path = pathlib.Path(c.get("path", "/"))
     text = read(path) if c["kind"] in ("block", "key", "list") else None
-    if c["kind"] == "dir":
+    if c["kind"] == "own":
+        if (read(path) or "").count(FONT_MARK):
+            leave(path, "", False)
+    elif c["kind"] == "dir":
         if (path / MARK).exists():
             shutil.rmtree(path)
             remove_empty(path.parent)
     elif c["kind"] == "gsetting":
         setting = c.get("setting", GSETTING)   # journals of older versions only had the theme
         if gsettings("get", *setting) not in c["ours"]:
-            return "GTK theme" if setting == GSETTING else "GTK window buttons"
+            return "GTK theme" if setting == GSETTING else "GTK window buttons" if list(setting) == list(BUTTONS) else f"GTK {setting[1]}"
         gsettings("set", *setting, c["before"])
     elif text is None:
         pass   # deleted meanwhile
@@ -374,8 +398,8 @@ def undo(c):
         leave(path, set_key(text, c["group"], c["key"], ";".join(left) + ";" if left else None), c["existed"])
 
 
-def disable():
-    j = Journal()
+def disable(state=STATE):
+    j = Journal(state)
     if not j.on:
         return []
     kept, failed, why = [], [], []
@@ -390,8 +414,101 @@ def disable():
         j.data["changes"] = failed   # the next "disable" tries these again
         j.save()
         raise SystemExit("These couldn't be put back; turn it off again when they can be written:\n" + "\n".join(why))
-    STATE.unlink(missing_ok=True)
+    state.unlink(missing_ok=True)
     return kept
+
+
+# ---------------------------------------------------------------- the font
+FONT_MARK = "Written by shelf-app-theme font"
+
+
+def chosen_fonts():
+    """(family, fixed-width family) of shell.conf, "" = Shelf's own. Qt writes other letters than ASCII as \\x5d0 and quotes a comma."""
+    out = []
+    for key in ("font", "fontFixed"):
+        v = get_key(read(CONFIG / "shelf/shell.conf"), "Appearance", key) or ""
+        v = re.sub(r"\\x([0-9a-fA-F]{1,4})", lambda m: chr(int(m[1], 16)), v[1:-1] if len(v) > 1 and v[0] == v[-1] == '"' else v)
+        out.append("" if any(ord(c) < 32 for c in v) else v)
+    return tuple(out)
+
+
+def fontconfig_file(ui, code):
+    lines = ['<?xml version="1.0"?>', '<!DOCTYPE fontconfig SYSTEM "fonts.dtd">',
+             f"<!-- {FONT_MARK} (Settings > Appearance > Font). Gone again with Shelf's own font. -->", "<fontconfig>"]
+    for names, family in ((UI_NAMES, ui), (CODE_NAMES, code)):
+        lines += [f'  <alias binding="strong"><family>{n}</family><prefer><family>{escape(family)}</family></prefer></alias>'
+                  for n in names if family]
+    return "\n".join(lines + ["</fontconfig>"]) + "\n"
+
+
+def kde_font(old, family, size):
+    """QFont::toString(), with the size the font there has"""
+    was = (old or "").split(",")
+    return f"{family},{was[1] if len(was) > 9 else size},-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+
+
+def gtk_font(old, family):
+    size = (old or "").rsplit(" ", 1)[-1]
+    return f"{family} {size if re.fullmatch(r'[0-9.]+', size) else 11}"
+
+
+def tell_kde():
+    """KDE's and Qt's apps read their fonts again"""
+    if shutil.which("gdbus") and os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
+        subprocess.run(["gdbus", "emit", "--session", "--object-path", "/KDEPlatformTheme", "--signal", "org.kde.KDEPlatformTheme.refreshFonts"],
+                       capture_output=True, timeout=10, stdin=subprocess.DEVNULL)
+
+
+def font():
+    (DATA / "shelf").mkdir(parents=True, exist_ok=True)
+    with open(DATA / "shelf/.app-font.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)   # two choices in a row: the later one reads the later choice
+        ui, code = chosen_fonts()
+        if not ui and not code and not FONT_STATE.exists():
+            return []
+        j = Journal(FONT_STATE)
+        if j.on and j.data.get("fonts") == [ui, code]:
+            return []
+        kept = disable(FONT_STATE)
+        if ui or code:
+            put_font(ui, code)
+        tell_kde()
+        return kept
+
+
+def put_font(ui, code):
+    j = Journal(FONT_STATE)
+    j.start()
+    j.data["fonts"] = [ui, code]
+    try:
+        if FONT_CONF.exists() and FONT_MARK not in (read(FONT_CONF) or ""):
+            raise SystemExit(f"{FONT_CONF} exists and isn't Shelf's. Move it away first.")
+        j.add(kind="own", path=str(FONT_CONF))
+        write(FONT_CONF, fontconfig_file(ui, code))
+        keys = []
+        if ui and "," not in ui:   # KDE's lists are split at commas
+            keys += [(CONFIG / "kdeglobals", "General", k, lambda old, size=s: kde_font(old, ui, size)) for k, s in KDE_FONTS.items()]
+            keys += [(CONFIG / "kdeglobals", "WM", "activeFont", lambda old: kde_font(old, ui, 10))]
+        if code and "," not in code:
+            keys += [(CONFIG / "kdeglobals", "General", "fixed", lambda old: kde_font(old, code, 10))]
+        gnome = [((GSETTING[0], k), f) for k, f in (("font-name", ui), ("monospace-font-name", code)) if f]
+        if ui:
+            keys += [(CONFIG / "gtk-3.0/settings.ini", "Settings", "gtk-font-name", lambda old: gtk_font(old or gsettings("get", GSETTING[0], "font-name"), ui))]
+        for path, group, key, make in keys:
+            text = read(path)
+            before = get_key(text, group, key)
+            j.backup(path)
+            j.add(kind="key", path=str(path), group=group, key=key, before=before, line=get_line(text, group, key), ours=[make(before)],
+                  existed=text is not None)
+            write(path, set_key(text, group, key, make(before)))
+        for setting, family in gnome:
+            before = gsettings("get", *setting)
+            if before is not None:
+                j.add(kind="gsetting", setting=list(setting), before=before, ours=[gtk_font(before, family)])
+                gsettings("set", *setting, gtk_font(before, family))
+    except BaseException:
+        disable(FONT_STATE)
+        raise
 
 
 def main(argv):
@@ -405,6 +522,9 @@ def main(argv):
         enable()
     elif what == "disable" and len(argv) == 1:
         for k in disable():
+            print("left as you changed it:", k)
+    elif what == "font" and len(argv) == 1:
+        for k in font():
             print("left as you changed it:", k)
     elif what == "sync" and argv[1:] in ([], ["dark"], ["light"]):
         sync(argv[1] if len(argv) > 1 else mode_now())

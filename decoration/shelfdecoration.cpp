@@ -1,6 +1,7 @@
 #include "shelfdecoration.h"
 
 #include "shelf_tokens.h"
+#include "uifont.h"
 
 #include <KDecoration3/DecoratedWindow>
 #include <KDecoration3/DecorationButtonGroup>
@@ -85,6 +86,8 @@ bool Decoration::init()
     m_titleClick.setSingleShot(true);
     connect(&m_titleClick, &QTimer::timeout, this, [this] { titleClicked(false); });
 
+    connect(ShelfKit::UiFont::instance(), &ShelfKit::UiFont::changed, this, [this] { update(titleBar()); });
+
     auto *w = window();
     connect(w, &KDecoration3::DecoratedWindow::iconChanged, this, [this] { update(titleBar()); });
     connect(w, &KDecoration3::DecoratedWindow::activeChanged, this, [this] {
@@ -114,11 +117,12 @@ bool Decoration::init()
 
 QFont Decoration::titleFont() const
 {
-    QFont font(QString::fromLatin1(t::fontFamilyText));
+    QFont font;
+    font.setFamilies(ShelfKit::UiFont::text(QString::fromLatin1(t::fontFamilyText)));   // Settings > Appearance > Font
     font.setPixelSize(int(t::titleTextSize));
     font.setWeight(QFont::Weight(t::titleTextWeight));
     font.setKerning(true);
-    font.setLetterSpacing(QFont::AbsoluteSpacing, t::titleTextTracking);
+    font.setLetterSpacing(QFont::AbsoluteSpacing, ShelfKit::UiFont::tracking(t::titleTextTracking));
     return font;
 }
 

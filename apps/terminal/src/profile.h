@@ -20,7 +20,7 @@ struct TermProfile {
     bool builtIn = false;
     bool followsAppearance = false;                // Basic: Shelf's window and label colours, light or dark
     QColor text, background, cursor;
-    QString family;                                // empty = SF Mono
+    QString family;                                // empty = Settings > Appearance > Fixed-width font (SF Mono)
     int size = 11;
     int cursorShape = 0;                           // Konsole's: 0 block, 1 vertical bar, 2 underline
     bool blink = false;

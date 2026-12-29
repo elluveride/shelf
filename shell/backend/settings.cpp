@@ -332,6 +332,12 @@ void ShellSettings::setHighlightColor(const QString &name) { put(QStringLiteral(
 QString ShellSettings::folderColor() const { return presetOrNone(m_s.value(QStringLiteral("Appearance/folderColor")).toString()); }
 void ShellSettings::setFolderColor(const QString &name) { put(QStringLiteral("Appearance/folderColor"), presetOrNone(name)); }
 
+// the default is no key at all: a file from before is the same file again
+QString ShellSettings::font() const { return m_s.value(QStringLiteral("Appearance/font")).toString(); }
+void ShellSettings::setFont(const QString &family) { put(QStringLiteral("Appearance/font"), family.isEmpty() ? QVariant() : family); }
+QString ShellSettings::fontFixed() const { return m_s.value(QStringLiteral("Appearance/fontFixed")).toString(); }
+void ShellSettings::setFontFixed(const QString &family) { put(QStringLiteral("Appearance/fontFixed"), family.isEmpty() ? QVariant() : family); }
+
 qreal ShellSettings::glassOpacity() const
 {
     bool ok = false;

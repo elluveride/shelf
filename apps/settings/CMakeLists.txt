@@ -16,11 +16,11 @@ set(SETTINGS_BACKENDS
     src/audio.h src/audio.cpp src/vpn.h src/vpn.cpp src/wireguardfile.h src/wireguardfile.cpp src/keyboard.h src/keyboard.cpp ${CMAKE_SOURCE_DIR}/shell/backend/keylayouts.h ${CMAKE_SOURCE_DIR}/shell/backend/keylayouts.cpp src/nightshift.h src/nightshift.cpp ${CMAKE_SOURCE_DIR}/shell/backend/nightuntil.h src/networktime.h src/networktime.cpp
     src/power.h src/power.cpp src/windowmanager.h src/windowmanager.cpp
     ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.h ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.cpp
-    src/systempanes.h src/systempanes.cpp ${CMAKE_SOURCE_DIR}/shell/backend/backgrounditems.h ${CMAKE_SOURCE_DIR}/shell/backend/backgrounditems.cpp ${CMAKE_SOURCE_DIR}/shell/backend/apps.h ${CMAKE_SOURCE_DIR}/shell/backend/apps.cpp
+    src/fontlist.h src/fontlist.cpp src/systempanes.h src/systempanes.cpp ${CMAKE_SOURCE_DIR}/shell/backend/backgrounditems.h ${CMAKE_SOURCE_DIR}/shell/backend/backgrounditems.cpp ${CMAKE_SOURCE_DIR}/shell/backend/apps.h ${CMAKE_SOURCE_DIR}/shell/backend/apps.cpp
 )
 set(SETTINGS_QML
     Main Sidebar Toolbar Panes.js SearchIndex.js DisplayLayout.js
-    controls/Group controls/SettingRow controls/SectionHeader controls/Switch controls/Slider controls/PopupButton
+    controls/Group controls/SettingRow controls/SectionHeader controls/Switch controls/Slider controls/PopupButton controls/FontButton
     controls/PaneIcon controls/LinkRow controls/ChoiceTile controls/ColorDot controls/PushButton controls/StaticPane controls/ModeArt
     controls/FocusRing controls/HeroBox controls/SegmentedControl controls/HelpButton
     controls/CheckBox controls/FooterButtons controls/PaneSheet

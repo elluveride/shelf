@@ -49,6 +49,7 @@
 #include "windows.h"
 #include "gesturesettle.h"
 #include "assetpaths.h"
+#include "uifont.h"
 #include "brightness.h"
 #include "keychord.h"
 #include "keysender.h"
@@ -152,6 +153,17 @@ ShellState::ShellState(QObject *parent)
                 if (const QStringList now{s->alertSound(), s->soundEffectsDevice()}; now != std::exchange(last, now))
                     prepareSounds();
             });
+        });
+    if (FileSaver::running())   // Settings > Appearance > Font for the other apps; at the start only when there is something to put right
+        Startup::later(this, "font", [this] {
+            const auto share = [] {
+                if (!qEnvironmentVariableIsSet("SHELF_NO_SYSTEM_APPEARANCE"))
+                    Launch::detached(QStringLiteral("shelf-app-theme"), {QStringLiteral("font")});
+            };
+            const auto *f = ShelfKit::UiFont::instance();
+            connect(f, &ShelfKit::UiFont::changed, this, share);
+            if (!f->family().isEmpty() || !f->fixed().isEmpty() || QFile::exists(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/shelf/app-font.json")))
+                share();
         });
     // Dark is Shelf's default appearance; the choice persists in shell.conf [Appearance] mode.
     // System Settings (another process) edits the same file: ShellSettings re-reads it on change, and an

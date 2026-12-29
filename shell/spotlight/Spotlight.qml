@@ -601,7 +601,8 @@ Window {
                         visible: !!r.modelData.key
                         anchors { right: parent.right; rightMargin: Tokens.spotlightRowIconX; verticalCenter: parent.verticalCenter }
                         text: r.modelData.key || ""
-                        font: Tokens.title3StyleFont; color: sp.ink2
+                        font { family: Tokens.fontFamilySymbols; pixelSize: Tokens.title3StyleFont.pixelSize }
+                        color: sp.ink2
                     }
                     MouseArea {
                         anchors.fill: parent

@@ -36,7 +36,7 @@ Item {
         return hasChecks ? checkTextX : Tokens.menuTextLeft
     }
     // the key column: as wide as the widest key (one character, or a word: "Space" in Music's Controls menu), the keys centred in it
-    readonly property real keyWidth: items.reduce((w, it) => it.submenu || !it.shortcut ? w : Math.max(w, fmBody.advanceWidth(splitShortcut(it.shortcut).key)), 0)
+    readonly property real keyWidth: items.reduce((w, it) => it.submenu || !it.shortcut ? w : Math.max(w, fmKey.advanceWidth(splitShortcut(it.shortcut).key)), 0)
     readonly property real keyColumn: keyWidth + Tokens.menuKeyRight
     readonly property bool fine: Screen.devicePixelRatio >= 2
     readonly property real hair: fine ? Tokens.menuRimWidth : Tokens.menuRimWidth * 2
@@ -49,7 +49,8 @@ Item {
     // width = widest row: text start + label + right part (shortcut columns / chevron / plain padding)
     FontMetrics { id: fmBody; font: Tokens.bodyFont }
     FontMetrics { id: fmHeader; font: Tokens.subheadlineStyleEmphasizedFont }
-    FontMetrics { id: fmMods; font.family: Tokens.bodyFont.family; font.pixelSize: Tokens.bodyFont.pixelSize; font.letterSpacing: Tokens.menuModifierGap }
+    FontMetrics { id: fmKey; font: Tokens.symbolFont }
+    FontMetrics { id: fmMods; font.family: Tokens.fontFamilySymbols; font.pixelSize: Tokens.bodyFont.pixelSize; font.letterSpacing: Tokens.menuModifierGap }
     function chevronInk() { return Math.round(Tokens.menuChevronSize * 1.25) * 7 / 24 }
     function rightPart(it) {
         if (it.submenu) return Tokens.menuLabelShortcutGap + Tokens.menuChevronRight + chevronInk()
@@ -231,7 +232,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: panel.drop
                     text: row.sc.mods
-                    font.family: Tokens.bodyFont.family; font.pixelSize: Tokens.bodyFont.pixelSize
+                    font.family: Tokens.fontFamilySymbols; font.pixelSize: Tokens.bodyFont.pixelSize
                     font.letterSpacing: Tokens.menuModifierGap
                     color: row.hot ? "white" : Tokens.labelTertiary
                 }
@@ -243,7 +244,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: panel.drop
                     text: row.sc.key
-                    font: Tokens.bodyFont
+                    font: Tokens.symbolFont
                     color: row.hot ? "white" : Tokens.labelTertiary
                 }
                 SFSymbol {   // submenu chevron: SF chevron.right, primary colour, right edge 21 pt from the panel edge

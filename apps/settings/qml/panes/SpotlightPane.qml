@@ -20,7 +20,7 @@ Column {
         SettingRow {
             label: qsTr("Keyboard shortcut")
             detail: qsTr("Press it anywhere to search, calculate or ask Jarvis.")
-            Text { text: SpotlightIndex.shortcut; font: Tokens.bodyFont; color: Tokens.labelSecondary }
+            Text { text: SpotlightIndex.shortcut; font: Tokens.symbolFont; color: Tokens.labelSecondary }
         }
     }
     Group {

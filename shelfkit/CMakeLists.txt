@@ -31,6 +31,7 @@ qt_add_qml_module(shelfkit
         src/motion.h src/motion.cpp
         src/tilemenutrigger.h src/tilemenutrigger.cpp
         src/keyboardaccess.h src/keyboardaccess.cpp
+        src/uifont.h src/uifont.cpp src/uifontqml.h
         src/scrollcore.h src/scrollcore.cpp
         src/scrollengine.h src/scrollengine.cpp src/menuhold.h src/menuhold.cpp
         src/xwaylandguard.h src/xwaylandguard.cpp
@@ -54,7 +55,8 @@ add_dependencies(shelfkit shelf_tokens)
 target_include_directories(shelfkit PUBLIC ${SHELF_GEN_DIR}/cpp ${CMAKE_CURRENT_SOURCE_DIR}/src)
 find_package(Qt6 REQUIRED COMPONENTS Svg DBus QuickPrivate)
 find_package(ZLIB REQUIRED)
-target_link_libraries(shelfkit PUBLIC Qt6::Quick Qt6::Qml PRIVATE Qt6::Svg Qt6::DBus Qt6::QuickPrivate ZLIB::ZLIB shelftyping)
+find_package(Fontconfig REQUIRED)
+target_link_libraries(shelfkit PUBLIC Qt6::Quick Qt6::Qml PRIVATE Qt6::Svg Qt6::DBus Qt6::QuickPrivate ZLIB::ZLIB Fontconfig::Fontconfig shelftyping)
 install(TARGETS shelfkit ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
 install(DIRECTORY ${QT_QML_OUTPUT_DIRECTORY}/ShelfKit/ DESTINATION ${KDE_INSTALL_QMLDIR}/ShelfKit
         FILES_MATCHING PATTERN "qmldir" PATTERN "*.qmltypes")
@@ -70,6 +72,14 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME shelfkit-icons COMMAND tst_icons)
     set_tests_properties(shelfkit-icons PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_executable(tst_uifont tests/tst_uifont.cpp)
+    set_target_properties(tst_uifont PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_uifont PRIVATE shelfkit Qt6::Test Qt6::Quick)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        target_compile_options(tst_uifont PRIVATE -mno-direct-extern-access)
+    endif()
+    add_test(NAME shelfkit-uifont COMMAND tst_uifont)
+    set_tests_properties(shelfkit-uifont PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_executable(tst_keyboardaccess tests/tst_keyboardaccess.cpp)
     set_target_properties(tst_keyboardaccess PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_keyboardaccess PRIVATE shelfkit Qt6::Test Qt6::Quick)

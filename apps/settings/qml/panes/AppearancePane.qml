@@ -226,6 +226,30 @@ Column {
         }
     }
 
+    SectionHeader { text: qsTr("Text") }
+    Group {
+        SettingRow {
+            label: qsTr("Font")
+            detail: FontList.installed(ShellSettings.font) ? qsTr("In Shelf and in other apps. Some apps show it when they are opened again. The login screen keeps SF Pro.")
+                                                           : qsTr("%1 isn\u2019t installed any more. SF Pro is used.").arg(ShellSettings.font)
+            FontButton {
+                objectName: "fontFamily"
+                value: ShellSettings.font
+                onActivated: (v) => ShellSettings.font = v
+            }
+        }
+        SettingRow {
+            label: qsTr("Fixed-width font")
+            detail: qsTr("For Terminal and code.")
+            FontButton {
+                objectName: "fontFixed"
+                fixed: true; standard: "SF Mono"
+                value: ShellSettings.fontFixed
+                onActivated: (v) => ShellSettings.fontFixed = v
+            }
+        }
+    }
+
     // GTK, libadwaita and Kvantum apps in Shelf's colours; every file it touches is backed up and put back (shelf-app-theme)
     SectionHeader { text: qsTr("Other Apps") }
     Group {

@@ -4,6 +4,7 @@ over each other. tools/dev/uitree's TextTrouble() measures every text on screen;
   export UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<existing dir> NETMOCK_LONG=1 NETMOCK_VPN=1
   SHELL_WRAP="python3 $PWD/tools/dev/long-names.py seed" SHOT_APP_EXITS=1 SHOT_APP_WAIT=400 \\
   SHOT_APP_CMD="python3 $PWD/tools/dev/long-names.py light" tools/dev/netmock/shots.sh build <out> light-run-names
+LONGNAMES_FONT=<family>: with that font chosen in Settings > Appearance.
 Other parts, named after the mode: textedit preview appstore activity, jarvis (SHELL_WRAP="... seed bash tools/dev/jarvis-wrap.sh") and lock
 (the lock screen in its test mode; for a long user name bind a made-up /etc/passwd in bwrap)."""
 import atexit
@@ -37,6 +38,11 @@ if MODE == "seed":      # before the shell starts, then on to it
     conf.parent.mkdir(parents=True, exist_ok=True)
     with conf.open("a") as f:
         f.write(f"\n[NotificationApps]\nlong\\name={NOSPACE}\nlong\\style=alerts\narabic\\name=\"{ARABIC}\"\n")
+        if os.environ.get("LONGNAMES_FONT_FILE"):   # one that isn't installed
+            (home / ".fonts").mkdir(exist_ok=True)
+            shutil.copy(os.environ["LONGNAMES_FONT_FILE"], home / ".fonts")
+        if os.environ.get("LONGNAMES_FONT"):   # Settings > Appearance > Font
+            f.write(f"\n[Appearance]\nfont={os.environ['LONGNAMES_FONT']}\n")
     os.execvp(sys.argv[2], sys.argv[2:])
 
 sys.path.insert(0, str(HERE))

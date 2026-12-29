@@ -32,6 +32,7 @@ Column {
         clockVisible: ShellSettings.screenSaverClock
         clockWeight: ShellSettings.lockScreenClockWeight
         still: ShellSettings.reduceMotion
+        chosenFont: ShellSettings.font
     }
 
     Item {
