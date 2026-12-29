@@ -341,10 +341,10 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Requirement | Status | Evidence | Open |
 |---|---|---|---|
 | Blind test, 30 items | owner | | after M6; a Mac user, matched clips |
-| Geometry within 1 device pixel | partial | the SPEC-*.md measurements are in the tokens | no pass or fail per surface |
-| Text within 0.5 px, same line breaks | partial | title widths compared in SPEC-window-chrome.md 4 | the rest isn't measured. Medium |
+| Geometry within 1 device pixel | partial | tools/dev/fidelity-layout.py, pass or fail per edge at 2x: menu bar, menus, Settings, Finder, Control Center, Dock, banner, Spotlight, Apps; test_fidelity.py | four edges 2 px off, with reasons in fidelity-layout.json: two hairlines in Control Center, the banner's bottom, the Apps pill's bottom. Light only; other windows aren't measured |
+| Text within 0.5 px, same line breaks | partial | tools/dev/fidelity-layout.py, every letter: menu bar, Finder and Go menus, the sidebars of Settings and Finder all pass; title widths in SPEC-window-chrome.md 4 | text in window contents and panels isn't measured; rows that stand elsewhere because Shelf's list differs are judged by their spacing. Medium |
 | Solid colours within ΔE 1.5 | done | tools/dev/fidelity.py: 62 places in 7 windows at 2x, all pass; test_fidelity.py | only Calculator in Dark; sidebars let the wallpaper through and aren't compared; a tag's green beside a file name is paler on Apple's (93 210 122), the other six there are unknown |
-| Glass: mean 4, 99th percentile 16 levels | partial | tools/dev/fidelity.py, every pixel of the places in desktop-shading.py and center-shading.py. Mean / 99th percentile: light Dock 1.7 / 15, dark Dock 1.9 / 16 (was 5.5 / 19: too much colour), banner 1.7 / 5 | **over**: light menu 4.0 / 10, dark menu 5.5 / 14 (blue), centre panels 4.3 / 26, light Control Center 32 / 68 (darker on purpose [K17]). Dark Control Center only from a recording: 3.4 / 32. No dark banner |
+| Glass: mean 4, 99th percentile 16 levels | partial | tools/dev/fidelity.py, every pixel of the places in desktop-shading.py and center-shading.py. Mean / 99th percentile: light menu 3.2 / 11 (was 4.0 / 10), dark menu 3.9 / 12 (was 5.5 / 14, too blue), light Dock 1.9 / 15, dark Dock 1.8 / 15, banner 1.9 / 5. Menus over ten more backdrops: SPEC-desktop-motion.md 8. Labels: text-contrast.py ‡ | **over**: centre panels 3.7 / 21 (was 4.2 / 26), where Apple's own white labels fall under 4.5:1 and in one corner; light Control Center 33 / 69 (darker on purpose [K17]). Dark Control Center only from a recording: 3.4 / 32. No dark banner |
 | Shadow within 1 % | done | 0.4 % | |
 | Motion within 2 % and 8 ms | partial | SPEC-desktop-motion.md 18 | over: menu bar, Notification Center closing, Control Center tile. The rest without recordings are estimates |
 | Interrupted motion like the recording | owner | turns round without a jump (motion-check.py) | no recording shows Apple's |
@@ -390,7 +390,7 @@ a finger count). Any sideways scroll would look the same. It would take raw touc
 | Dimension | Status | Evidence | Open |
 |---|---|---|---|
 | Light, Dark, Auto live | done | scale-walk.py †, clock-jump.py | |
-| Glass slider: clear, default, tinted | partial | shots exist in the pack for clear and tinted | only the default is compared with Apple's. Medium |
+| Glass slider: clear, default, tinted | partial | tint range measured on ms-liquid-glass-slider-comparison.png (let through against the default: Apple 1.26 / 0.64, Shelf 1.31 / 0.69, was 1.62 / 0.38); test_fidelity.py; labels 4.5:1 at both ends (text-contrast.py) | the pack's Style-Clear and -Tinted stills show the icon style, not the slider; Apple's clear glass hardly blurs, Shelf's does; on light banners the clear end stops at the default for the labels; Dark and the Dock at the ends have no still. Medium |
 | Active, inactive, full screen | done | | |
 | Control states | done | | |
 | Reduce Transparency, Increase Contrast, Reduce Motion, larger pointer | done | AccessibilityDisplayPane.qml, reduce-motion.py, pointer-settings.py † | |
@@ -447,10 +447,9 @@ Where the spec disagrees with itself or with Apple's pictures. Nothing was chang
 Counted on 28 December, with every branch merged up to noon.
 
 1. Column view with 10,000 files at 240 Hz on the graphics card. Done meanwhile: hiding the menu bar, sound timing (sound-timing.py), the shell's stall at a restart (restart-stall.py).
-2. Dark menu less blue (fidelity.py: 5.5 levels; needs a second dark still with a menu). Small.
-3. Mirrored layouts for right-to-left languages. Large; he uses none.
-4. Accents in other people's apps (tools/input-method). Large.
-5. Memory: last, by his wish.
+2. Mirrored layouts for right-to-left languages. Large; he uses none.
+3. Accents in other people's apps (tools/input-method). Large.
+4. Memory: last, by his wish.
 
 ## Needs the owner
 

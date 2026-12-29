@@ -31,6 +31,42 @@ class Fidelity(unittest.TestCase):
         self.assertEqual(self.f.delta_e((12, 200, 90), (12, 200, 90)), 0)
         self.assertGreater(self.f.delta_e((238, 44, 33), (255, 59, 48)), self.f.DELTA)   # Finder's red tag as it was
 
+    def test_layout(self):
+        spec = importlib.util.spec_from_file_location("layout", f"{DEV}/fidelity-layout.py")
+        f = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(f)
+        im = np.full((60, 200), 250.)
+        for x in (20, 34, 47, 66):                       # four "letters"
+            im[20:36, x:x + 6] = 40
+        where, box = (0, 0, 100, 30), (5, 5, 40, 18)
+        like, dx, dy, each, *_ = f.place(im, np.roll(im, (4, 30), (0, 1)), box, where)
+        self.assertGreater(like, .99)
+        self.assertEqual((dx, dy, len(each)), (30, 4, 4))
+        self.assertLess(np.abs(each).max(), .15)
+        off = im.copy()                                  # the last letter alone 1 px to the right
+        off[:, 60:80] = np.roll(off[:, 60:80], 1, 1)
+        *_, each, _, _ = f.place(im, off, box, where)
+        self.assertAlmostEqual(each[-1][0] - each[0][0], 1, delta=.15)
+        edge = np.full((40, 40), 200.)
+        edge[:, 14:] = 90
+        self.assertEqual([round(f.measure(edge, h, (0, 0, 20, 20))) for h in ("x", "x+")], [14, 14])
+        self.assertTrue(np.isnan(f.measure(np.full((40, 40), 200.), "x+", (0, 0, 20, 20))))
+        for name, s in f.SPEC["surfaces"].items():       # every place lies on Apple's picture
+            p = f"{REF}/27-Golden-Gate-{s['still']}.png"
+            self.assertTrue(os.path.exists(p), p)
+            with Image.open(p) as im:
+                w, h = im.size
+            w, h = w - s.get("corner", (0, 0))[0], h - s.get("corner", (0, 0))[1]
+            for n, b in [(n, g[1]) for n, g in s.get("geometry", {}).items()] + list(s.get("text", {}).items()):
+                self.assertTrue(b[0] >= 0 and b[1] >= 0 and (b[0] + b[2]) * 2 <= w and (b[1] + b[3]) * 2 <= h, f"{name}: {n}")
+
+    def test_glass_slider(self):
+        # how much more the clear end and less the tinted end let through than the default, against Apple's 1.26 and 0.64
+        g = json.load(open(os.path.join(HERE, "../../design/tokens.json")))["glass"]
+        through = [1 - g["tintAlphaBase"] - g["tintAlphaRange"] * v for v in (0, g["glassOpacityDefault"], 1)]
+        self.assertAlmostEqual(through[0] / through[1], 1.26, delta=.08)
+        self.assertAlmostEqual(through[2] / through[1], .64, delta=.08)
+
     def test_sampler(self):
         im = np.full((40, 40, 3), 255, np.uint8)
         self.assertEqual((list(self.f.sample(im, [2, 2, 10, 10])[0]), bool(self.f.sample(im, [2, 2, 10, 10])[1])), ([255, 255, 255], True))

@@ -65,6 +65,8 @@ struct GlassWindowData
     bool alwaysWhiteInk = false; // white labels in Light Mode too (tokens glass.lightDim)
     bool clearDim = false;       // white labels over clear glass: limits of their own (tokens glass.clearDim)
     bool centerBlur = false;     // a centre panel: its own, lighter blur (tokens glass.centerBlur)
+    bool menuTone = false;       // a menu: brightness and colour of its own (tokens glass.menuTone)
+    int firstPanel = -1;         // the tiles from this one on are results panels (tokens glass.lightDim.panels)
     bool clearBlur = false;      // Control Center, Dock: hardly blurred (tokens glass.clearBlur)
     bool tiled = false;          // one rounded glass tile per touching group of region rects (Control Center)
     qreal tileRadius = 0;
@@ -288,6 +290,10 @@ private:
         int lensStrengthLocation = -1;
         int textureSizeLocation = -1;
         int dimLocation = -1;
+        int toneLocation = -1;
+        int veilGreyLocation = -1;
+        int veilLocation = -1;
+        int ceilingLocation = -1;
     } m_onscreenPass;
 
     struct {
@@ -308,6 +314,7 @@ private:
     // configuration (kwinrc [Effect-shelf-glass], defaults from design tokens)
     QMatrix4x4 m_colorMatrix;
     QMatrix4x4 m_centerColorMatrix;
+    QMatrix4x4 m_menuColorMatrix[2];   // light, dark
     QMatrix4x4 m_clearColorMatrix, m_dockDarkColorMatrix;   // the Dock in Dark keeps less colour (tokens glass.clearBlur)
     int m_blurStrength = 12;          // 1..15, KWin's scale; derived from BlurRadius
     int m_centerStrength = 8;         // the same for the centre panels (CenterBlurRadius)

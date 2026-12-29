@@ -6,6 +6,7 @@
 
     fidelity.py run BUILD OUT        shoot everything, then report (about 6 minutes)
     fidelity.py report OUT           judge what is there; exit 1 = something fails that fidelity.json doesn't explain
+    fidelity.py shoot BUILD OUT      only the windows and menus, for fidelity-layout.py (about 2 minutes)
     fidelity.py pairs OUT            Apple | Shelf per window with the sampled places, OUT/pair-*.png, to look at
 
 Places and known differences: fidelity.json. OUT holds pictures with Apple's stills in them: keep it out of git."""
@@ -98,6 +99,23 @@ def windows(out):
     time.sleep(4)
     subprocess.run(["kscreen-doctor", "output.1.scale.2"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
     time.sleep(3)
+
+    def screens(window):
+        for screen, x in SPEC["screens"].items():
+            if x["with"] != window or mode != "light":
+                continue
+            if window:                     # out of the way of what is shot
+                ui.kwin_js(f"const w = workspace.activeWindow; w.frameGeometry = {{x: {x['x']}, y: {AT[1]}, width: w.width, height: w.height}};")
+            if x["call"] and x["call"][0] == "notify":
+                subprocess.run(["notify-send", "-a", "Finder", "-i", "org.shelf.finder", *x["call"][1:]], check=True)
+            elif x["call"]:
+                ui.shell(*x["call"])
+            time.sleep(2)
+            ui.capture(f"screen-{screen}")
+            ui.shell("CloseAll")
+            time.sleep(1)
+
+    screens("")
     for name, w in SPEC["windows"].items():
         if w["mode"] != mode:
             continue
@@ -115,6 +133,7 @@ def windows(out):
         im = Image.open(ui.capture("fidelity-screen")).convert("RGB")
         im.crop((AT[0] * 2, AT[1] * 2, (AT[0] + size[0]) * 2, (AT[1] + size[1]) * 2)).save(f"{out}/window-{name}.png")
         print("shot", name, g, im.size, flush=True)
+        screens(name)
         if p:
             p.kill()
             p.wait()
@@ -137,10 +156,13 @@ def run(a):
     out = os.path.realpath(a.out)
     os.makedirs(out, exist_ok=True)
     for mode in ("light", "dark"):
-        env = dict(os.environ, SHOT_W="2816", SHOT_H="1762", FIDELITY_MODE=mode, SHELL_WRAP="env SHELF_DEV_INPUT=1", SHOT_APP_EXITS="1", SHOT_APP_WAIT="150",
+        env = dict(os.environ, SHOT_W="2816", SHOT_H="1762", FIDELITY_MODE=mode, SHELL_WRAP="env SHELF_DEV_INPUT=1", SHOT_APP_EXITS="1", SHOT_APP_WAIT="400",
                    UIDRIVE_BUILD=os.path.realpath(a.build), UIDRIVE_OUT=out, SHOT_APP_CMD=f"'{sys.executable}' '{HERE}/fidelity.py' windows '{out}'")
+        env.setdefault("SHOT_SHELLCONF", "[Scroll]\\nbars=scrolling")   # the stills are from a Mac with a trackpad: no scroll bars at rest
         env.setdefault("SHELF_ASSETS", os.path.expanduser("~/.local/share/shelf/apple-assets"))
         subprocess.run(["bash", f"{HERE}/kwin-shot.sh", a.build, f"{out}/kwin", f"{mode}-run-fidelity", "--", "--demo"], env=env)
+    if a.cmd == "shoot":
+        return 0
     for mode, name, folder in GLASS:
         subprocess.run([sys.executable, f"{HERE}/{name}.py", "run", a.build, f"{out}/{folder}", *["--dark"][:mode == "dark"]], stdout=subprocess.DEVNULL)
     return report(a)
@@ -206,13 +228,13 @@ def pairs(a):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=("run", "report", "pairs", "windows"))
+    ap.add_argument("cmd", choices=("run", "shoot", "report", "pairs", "windows"))
     ap.add_argument("where", nargs="+")
     a = ap.parse_args()
     a.out, a.build = a.where[-1], a.where[0]
     if a.cmd == "windows":
         return windows(a.out)
-    return {"run": run, "report": report, "pairs": pairs}[a.cmd](a)
+    return {"run": run, "shoot": run, "report": report, "pairs": pairs}[a.cmd](a)
 
 
 if __name__ == "__main__":

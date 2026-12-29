@@ -265,6 +265,8 @@ QVariantMap AppMenu::toMap(const DBusMenuLayoutItem &item)
         m[QStringLiteral("toggle")] = toggle;
         m[QStringLiteral("checked")] = p.value(QStringLiteral("toggle-state")).toInt() == 1;
     }
+    if (const QString s = p.value(QStringLiteral("x-shelf-symbol")).toString(); !s.isEmpty())   // Finder's Go menu
+        m[QStringLiteral("icon")] = s;
     if (p.contains(QStringLiteral("shortcut")))
         m[QStringLiteral("shortcut")] = shortcutText(p.value(QStringLiteral("shortcut")));
     return m;

@@ -44,7 +44,8 @@ Column {
             label: qsTr("Liquid Glass")
             alignTop: true
             Column {
-                spacing: 10
+                spacing: 14
+                bottomPadding: -3     // Apple's card ends 21 pt under the slider
                 Item {
                     id: preview
                     width: Tokens.settingsPreviewWidth; height: Tokens.settingsPreviewHeight
@@ -75,19 +76,19 @@ Column {
                             x: 8; y: 8; spacing: 8
                             Rectangle {
                                 width: 72; height: 34; radius: 17
-                                color: Tokens.glassTint; border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.35)
+                                color: Qt.rgba(Tokens.glassTint.r, Tokens.glassTint.g, Tokens.glassTint.b, Tokens.glassTintAlpha); border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.35)
                                 Row { anchors.centerIn: parent; spacing: 14
                                     SFSymbol { name: "square.and.arrow.up"; pointSize: 12; color: Tokens.labelPrimary }
                                     SFSymbol { name: "ellipsis"; pointSize: 12; color: Tokens.labelPrimary } }
                             }
                             Rectangle {
                                 width: 34; height: 34; radius: 17
-                                color: Tokens.glassTint; border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.35)
+                                color: Qt.rgba(Tokens.glassTint.r, Tokens.glassTint.g, Tokens.glassTint.b, Tokens.glassTintAlpha); border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.35)
                                 SFSymbol { anchors.centerIn: parent; name: "rectangle.on.rectangle"; pointSize: 12; color: Tokens.labelPrimary }
                             }
                             Rectangle {
                                 width: 122; height: 34; radius: 17
-                                color: Tokens.glassTint; border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.35)
+                                color: Qt.rgba(Tokens.glassTint.r, Tokens.glassTint.g, Tokens.glassTint.b, Tokens.glassTintAlpha); border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.35)
                                 Row { x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 6
                                     SFSymbol { name: "magnifyingglass"; pointSize: 11; color: Tokens.labelPrimary }
                                     Text { text: qsTr("Search"); font: Tokens.bodyFont; color: Tokens.labelPrimary } }

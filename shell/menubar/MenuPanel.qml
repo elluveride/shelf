@@ -5,7 +5,7 @@ import ShelfShell
 // One menu panel (SPEC-cc-menus-switcher.md 2): 24 pt rows, 11 pt separators (line inset 16), radius 11, flat accent
 // highlight r6 inset 5. Text starts 16.5 from the edge. A glyph column exists only when an item has an `icon`
 // (only glyph rows are indented), a check column only when the menu has checkable items. Shortcuts are split:
-// modifiers right-aligned, the key left-aligned in a column at panel.right - 26, tertiary colour. No minimum width.
+// modifiers right-aligned, the keys centred in a column at the right, tertiary colour. No minimum width.
 // A {search:true} item renders the Help menu search field; its results are the app's menu items.
 Item {
     id: panel
@@ -25,19 +25,22 @@ Item {
         return out
     }
     readonly property bool hasGlyphs: items.some((it) => !!it.icon || !!it.appIcon)
+    // as wide as the widest glyph in it
+    readonly property real glyphColumn: items.some((it) => !!it.appIcon || it.icon === "laptopcomputer" || it.icon === "person.2") ? Tokens.menuGlyphColumn : Tokens.menuGlyphColumnNarrow
     readonly property bool hasChecks: items.some((it) => it.checked !== undefined && it.checked !== null && !it.separator)
     // x of the label on a row (panel coordinates)
     readonly property real glyphX: Tokens.menuTextLeft
     readonly property real checkTextX: Tokens.menuTextLeft + Tokens.menuCheckColumn
     function textX(it) {
-        if ((it.icon || it.appIcon) && hasGlyphs) return Tokens.menuTextLeft + Tokens.menuGlyphColumn + Tokens.menuGlyphGap
+        if ((it.icon || it.appIcon) && hasGlyphs) return Tokens.menuTextLeft + glyphColumn + Tokens.menuGlyphGap
         return hasChecks ? checkTextX : Tokens.menuTextLeft
     }
-    // the key column: one character, wider for a word ("Space" in Music's Controls menu)
-    readonly property real keyColumn: items.reduce((w, it) => {
-        const key = it.submenu ? "" : splitShortcut(it.shortcut).key
-        return key.length > 1 ? Math.max(w, fmBody.advanceWidth(key) + Tokens.menuRightPadding) : w
-    }, Tokens.menuKeyColumnRight)
+    // the key column: as wide as the widest key (one character, or a word: "Space" in Music's Controls menu), the keys centred in it
+    readonly property real keyWidth: items.reduce((w, it) => it.submenu || !it.shortcut ? w : Math.max(w, fmBody.advanceWidth(splitShortcut(it.shortcut).key)), 0)
+    readonly property real keyColumn: keyWidth + Tokens.menuKeyRight
+    readonly property bool fine: Screen.devicePixelRatio >= 2
+    readonly property real hair: fine ? Tokens.menuRimWidth : Tokens.menuRimWidth * 2
+    readonly property real drop: Screen.devicePixelRatio >= 2 ? Tokens.labelDrop : 0
     readonly property real keyX: width - keyColumn
     signal hovered(int index, real rowY, real x, real y)   // rowY: its top, x and y: the pointer, in the panel
     signal clicked(int index)
@@ -112,25 +115,25 @@ Item {
     }
 
     Rectangle {   // 0.5 pt outer hairline (dark: near-black; light: soft darker outline)
-        anchors { fill: parent; margins: -Tokens.menuRimWidth * 2 }
-        radius: Tokens.menuRadius + Tokens.menuRimWidth * 2
+        anchors { fill: parent; margins: -panel.hair }
+        radius: Tokens.menuRadius + panel.hair
         color: "transparent"
-        border.width: Tokens.menuRimWidth * 2
-        border.color: Tokens.menuOutline
+        border.width: panel.hair
+        border.color: panel.fine ? Tokens.menuOutlineFine : Tokens.menuOutline
     }
-    Rectangle {   // veil over the saturated blur (light: white ~72%, dark: black ~40%)
+    Rectangle {   // over the blur, whose brightness and colour shelf-glass sets for menus (glass.menuTone)
         anchors.fill: parent
         radius: Tokens.menuRadius
-        color: Tokens.reduceTransparency ? Tokens.menuReducedFill : Tokens.menuVeil
+        color: Tokens.reduceTransparency ? Tokens.menuReducedFill : Tokens.menuGlass
     }
-    GlassRim {    // light inner rim, brightest on the top edge
-        anchors.fill: parent
+    GlassRim {    // light inner rim, brightest on the top and bottom edge; at 2x one device pixel and half of the next, as Apple's
+        anchors { fill: parent; margins: panel.fine ? -panel.hair / 2 : 0 }
         radius: Tokens.menuRadius
         lightX: 0; lightY: -1
-        rimWidth: Tokens.menuRimWidth * 2
+        rimWidth: panel.fine ? panel.hair * 1.5 : panel.hair
         glowWidth: 1
         base: 0.35
-        strength: 0.65
+        strength: panel.fine ? 0.42 : 0.65
         glow: 0
         color: Tokens.menuRim
     }
@@ -186,23 +189,25 @@ Item {
                     visible: row.modelData.checked === true && !row.modelData.icon
                     x: panel.glyphX - col.x
                     anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenterOffset: panel.drop
                     text: "\u2713"
                     font: Tokens.bodyFont
                     color: row.ink
                 }
                 AppIcon {   // app icon in the glyph column (Apple menu > Recent Items applications)
                     visible: !!row.modelData.appIcon && panel.hasGlyphs
-                    x: panel.glyphX - col.x + (Tokens.menuGlyphColumn - width) / 2
+                    x: panel.glyphX - col.x + (panel.glyphColumn - width) / 2
                     anchors.verticalCenter: parent.verticalCenter
                     name: visible ? row.modelData.appIcon : ""
                     size: Tokens.menuAppIconSize
                 }
                 SFSymbol {   // glyph column (Golden Gate: Apple menu top 3, Settings…/Empty Trash…, Go locations)
                     visible: !!row.modelData.icon && panel.hasGlyphs
-                    x: panel.glyphX - col.x + (Tokens.menuGlyphColumn - width) / 2
+                    x: panel.glyphX - col.x + (panel.glyphColumn - width) / 2
                     anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenterOffset: panel.drop
                     name: row.modelData.icon || ""
-                    pointSize: Tokens.menuGlyphSize
+                    pointSize: Tokens.menuGlyphSize * (row.modelData.icon === "laptopcomputer" ? Tokens.menuLaptop : 1)
                     color: row.ink
                 }
                 Text {
@@ -211,6 +216,7 @@ Item {
                     visible: !row.modelData.separator && !row.isSearch
                     x: row.tx
                     anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenterOffset: panel.drop
                     width: panel.width < Tokens.menuMaxWidth ? implicitWidth : Math.min(implicitWidth, panel.width - panel.textX(row.modelData) - (row.now.header ? Tokens.menuRightPadding : panel.rightPart(row.now)) + 1)
                     elide: Text.ElideMiddle
                     text: row.now.text || ""
@@ -223,15 +229,19 @@ Item {
                     visible: !row.modelData.separator && !row.isSearch && !row.modelData.submenu && !!row.sc.mods
                     x: panel.keyX - Tokens.menuModifierKeyGap - implicitWidth - col.x
                     anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenterOffset: panel.drop
                     text: row.sc.mods
                     font.family: Tokens.bodyFont.family; font.pixelSize: Tokens.bodyFont.pixelSize
                     font.letterSpacing: Tokens.menuModifierGap
                     color: row.hot ? "white" : Tokens.labelTertiary
                 }
-                Text {   // key, left-aligned in its column
+                Text {   // key
                     visible: !row.modelData.separator && !row.isSearch && !row.modelData.submenu && !!row.sc.key
                     x: panel.keyX - col.x
+                    width: panel.keyWidth
+                    horizontalAlignment: Text.AlignHCenter
                     anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenterOffset: panel.drop
                     text: row.sc.key
                     font: Tokens.bodyFont
                     color: row.hot ? "white" : Tokens.labelTertiary

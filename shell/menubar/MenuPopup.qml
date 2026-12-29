@@ -121,7 +121,7 @@ Window {
             if (late) lateMenu.restart()
         }
     }
-    function rootPanel(rows) { return { items: rows, x: ShellState.menuX - Tokens.menuLeftOfTitle, y: Tokens.menuTop - Tokens.menuBarHeight, current: -1 } }
+    function rootPanel(rows) { return { items: rows, x: Math.round(ShellState.menuX - Tokens.menuLeftOfTitle), y: Tokens.menuTop - Tokens.menuBarHeight, current: -1 } }
     Timer { id: lateMenu; interval: Tokens.menuBarLateMenuMs; onTriggered: if (pop.statusMenu && !pop.panels.length) ShellState.openMenu = "" }
     Connections {
         target: StatusItems
@@ -142,7 +142,7 @@ Window {
         function onMenuXChanged() {
             if (pop.menu === "" || pop.menu === "context" || !pop.panels.length) return
             const ps = pop.panels.slice()
-            ps[0] = Object.assign({}, ps[0], { x: ShellState.menuX - Tokens.menuLeftOfTitle })
+            ps[0] = Object.assign({}, ps[0], { x: Math.round(ShellState.menuX - Tokens.menuLeftOfTitle) })
             pop.panels = ps
         }
     }

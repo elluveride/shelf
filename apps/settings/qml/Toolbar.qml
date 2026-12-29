@@ -29,8 +29,7 @@ Rectangle {
         width: Tokens.settingsNavWidth; height: Tokens.settingsNavHeight
         radius: height / 2
         color: Tokens.settingsNavCapsule
-        border.width: 1
-        border.color: Tokens.settingsSearchStroke
+        CapsuleStroke { soft: Tokens.settingsSearchStroke }
         Rectangle {
             anchors.centerIn: parent
             width: 1; height: parent.height - 2 * Tokens.settingsNavDividerInset

@@ -137,6 +137,10 @@ ShelfGlassEffect::ShelfGlassEffect()
     o.lensStrengthLocation = o.shader->uniformLocation("lensStrength");
     o.textureSizeLocation = o.shader->uniformLocation("textureSize");
     o.dimLocation = o.shader->uniformLocation("dim");
+    o.toneLocation = o.shader->uniformLocation("tone");
+    o.veilGreyLocation = o.shader->uniformLocation("veilGrey");
+    o.veilLocation = o.shader->uniformLocation("veil");
+    o.ceilingLocation = o.shader->uniformLocation("ceiling");
 
     m_noisePass.shader = sm->generateShaderFromFile(ShaderTrait::MapTexture, QStringLiteral(":/effects/shelf-glass/shaders/onscreen.vert"),
                                                     QStringLiteral(":/effects/shelf-glass/shaders/noise.frag"));
@@ -254,6 +258,8 @@ void ShelfGlassEffect::reconfigure(ReconfigureFlags)
     m_clearColorMatrix = saturationMatrix(cfg.readEntry("ClearSaturation", double(shelf::tokens::glassClearSaturation)));
     m_dockDarkColorMatrix = saturationMatrix(cfg.readEntry("DockSaturationDark", double(shelf::tokens::glassDockSaturationDark)));
     m_colorMatrix = saturationMatrix(cfg.readEntry("Saturation", double(shelf::tokens::glassSaturation)));
+    m_menuColorMatrix[0] = saturationMatrix(shelf::tokens::glassMenuToneLightSaturation);
+    m_menuColorMatrix[1] = saturationMatrix(shelf::tokens::glassMenuToneDarkSaturation);
     m_centerColorMatrix = saturationMatrix(cfg.readEntry("CenterSaturation", double(shelf::tokens::glassCenterSaturation)));
     m_noiseStrength = std::clamp(int(std::lround(cfg.readEntry("Noise", double(shelf::tokens::glassNoise)) * 255)), 0, 14);
     m_lensBand = cfg.readEntry("LensBand", double(shelf::tokens::glassEdgeLensBand));
@@ -437,6 +443,13 @@ void ShelfGlassEffect::updateBlurRegion(EffectWindow *w)
                                                    [&](const char *s) { return scope.startsWith(QLatin1String(s)); });
         data.clearDim = shelf && std::any_of(std::begin(shelf::tokens::glassClearDimSurfaces), std::end(shelf::tokens::glassClearDimSurfaces),
                                              [&](const char *s) { return scope.startsWith(QLatin1String(s)); });
+        data.menuTone = shelf && std::any_of(std::begin(shelf::tokens::glassMenuToneSurfaces), std::end(shelf::tokens::glassMenuToneSurfaces),
+                                             [&](const char *s) { return scope.startsWith(QLatin1String(s)); });
+        data.firstPanel = -1;
+        for (const auto &p : shelf::tokens::glassPanelTiles) {
+            if (shelf && scope.startsWith(QLatin1String(p.scope)))
+                data.firstPanel = p.first;
+        }
         data.centerBlur = shelf && std::any_of(std::begin(shelf::tokens::glassCenterBlurSurfaces), std::end(shelf::tokens::glassCenterBlurSurfaces),
                                                [&](const char *s) { return scope.startsWith(QLatin1String(s)); });
         data.clearBlur = shelf && std::any_of(std::begin(shelf::tokens::glassClearBlurSurfaces), std::end(shelf::tokens::glassClearBlurSurfaces),
@@ -1588,7 +1601,7 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
                 first += count;
                 continue;
             }
-            setOpacity(shown);
+            setOpacity(shown, t);
             const RectF nativeBox = tiles[t].scaled(viewport.scale()).rounded().translated(-scaledBackgroundRect.topLeft());
             const qreal zoom = tileRadii[t] < 0 ? -tileRadii[t] - 1 : 1;   // -1 - zoom: window radius times zoom
             const BorderRadius nativeRadius = (tileRadii[t] < 0 ? w->window()->borderRadius().scaled(zoom) : BorderRadius(tileRadii[t]))
@@ -1613,25 +1626,37 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
         const bool lens = info.shelfSurface && m_quality == Quality::Full;
 
         o.shader->setUniform(o.mvpMatrixLocation, projection);
-        o.shader->setUniform(o.colorMatrixLocation, info.centerBlur ? m_centerColorMatrix : info.clearBlur ? (m_dark && !info.clearDim ? m_dockDarkColorMatrix : m_clearColorMatrix) : m_colorMatrix);
+        o.shader->setUniform(o.colorMatrixLocation, info.menuTone ? m_menuColorMatrix[m_dark] : info.centerBlur ? m_centerColorMatrix : info.clearBlur ? (m_dark && !info.clearDim ? m_dockDarkColorMatrix : m_clearColorMatrix) : m_colorMatrix);
         o.shader->setUniform(o.halfpixelLocation, QVector2D(0.5 / read->colorAttachment()->width(), 0.5 / read->colorAttachment()->height()));
         o.shader->setUniform(o.offsetLocation, blurOffset);
         o.shader->setUniform(o.lensBandLocation, float(m_lensBand * viewport.scale()));
         o.shader->setUniform(o.lensStrengthLocation, lens ? float(m_lensStrength * viewport.scale()) : 0.0f);
-        o.shader->setUniform(o.dimLocation, info.clearDim
-                                 ? (m_dark ? QVector2D(shelf::tokens::glassClearDimDarkFrom, shelf::tokens::glassClearDimDarkCeiling)
-                                           : QVector2D(shelf::tokens::glassClearDimLightFrom, shelf::tokens::glassClearDimLightCeiling))
-                             : m_dark && info.whiteInk
-                                 ? QVector2D(shelf::tokens::glassDarkDimFrom, shelf::tokens::glassDarkDimCeiling)
-                             : info.alwaysWhiteInk ? QVector2D(shelf::tokens::glassLightDimFrom, shelf::tokens::glassLightDimCeiling)
-                                                   : QVector2D());
+        namespace T = shelf::tokens;
+        const QVector2D dim = info.clearDim
+            ? (m_dark ? QVector2D(T::glassClearDimDarkFrom, T::glassClearDimDarkCeiling) : QVector2D(T::glassClearDimLightFrom, T::glassClearDimLightCeiling))
+            : m_dark && info.whiteInk ? QVector2D(T::glassDarkDimFrom, T::glassDarkDimCeiling)
+            : info.alwaysWhiteInk     ? QVector2D(T::glassLightDimFrom, T::glassLightDimCeiling)
+                                      : QVector2D();
+        o.shader->setUniform(o.toneLocation, !info.menuTone ? QVector2D()
+                                             : m_dark       ? QVector2D(T::glassMenuToneDarkReach, T::glassMenuToneDarkBend)
+                                                            : QVector2D(T::glassMenuToneLightReach, T::glassMenuToneLightBend));
+        const auto &menu = m_dark ? T::menu_glass_dark : T::menu_glass_light;
+        o.shader->setUniform(o.veilGreyLocation, info.menuTone ? menu.r / 255.0f : T::glassPanelGrey);
+        o.shader->setUniform(o.veilLocation, info.menuTone ? QVector4D(menu.a, 0.5f, menu.a, menu.a)
+                                                           : QVector4D(T::glassPanelFill[0], T::glassPanelFill[1], T::glassPanelFill[2], T::glassPanelFill[3]));
         o.shader->setUniform(o.textureSizeLocation, QVector2D(scaledBackgroundRect.width(), scaledBackgroundRect.height()));
 
         read->colorAttachment()->bind();
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         drawTiles(o.shader.get(), o.boxLocation, o.cornerRadiusLocation,
-                  [&](float shown) { o.shader->setUniform(o.opacityLocation, shown); });
+                  [&](float shown, qsizetype tile) {
+                      const bool panel = info.firstPanel >= 0 && tile >= info.firstPanel && !m_dark;
+                      o.shader->setUniform(o.dimLocation, panel ? QVector2D() : dim);
+                      o.shader->setUniform(o.ceilingLocation, panel ? T::glassPanelCeiling
+                                                              : !info.menuTone ? 0.0f : m_dark ? T::glassMenuToneDarkCeiling : T::glassMenuToneLightCeiling);
+                      o.shader->setUniform(o.opacityLocation, shown);
+                  });
         glDisable(GL_BLEND);
         ShaderManager::instance()->popShader();
     }
@@ -1645,7 +1670,7 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
             m_noisePass.shader->setUniform(m_noisePass.mvpMatrixLocation, projection);
             m_noisePass.shader->setUniform(m_noisePass.noiseTextureSizeLocation, QVector2D(noise->width(), noise->height()));
             noise->bind();
-            drawTiles(m_noisePass.shader.get(), m_noisePass.boxLocation, m_noisePass.cornerRadiusLocation, [](float shown) {
+            drawTiles(m_noisePass.shader.get(), m_noisePass.boxLocation, m_noisePass.cornerRadiusLocation, [](float shown, qsizetype) {
                 glBlendColor(0, 0, 0, shown);
                 glBlendFunc(shown < 1.0f ? GL_CONSTANT_ALPHA : GL_ONE, GL_ONE);
             });

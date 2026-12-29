@@ -3,14 +3,15 @@ import ShelfKit
 import ShelfFinder
 
 // Golden Gate Finder sidebar: edge to edge under the traffic lights; Recents, then Favorites, Locations and Tags
-// sections (ref 27-Golden-Gate-Finder-Home-Folder.png: rows on a 32 pt pitch, 28 pt grey selection inset 10 pt,
-// accent-tinted symbols, 11 pt semibold grey headers).
+// sections (ref 27-Golden-Gate-Finder-Home-Folder.png: rows on a 32 pt pitch, 32 pt grey selection inset 10 pt,
+// accent-tinted symbols, grey ones under Locations, 11 pt semibold grey headers).
 Rectangle {
     id: sidebar
     required property var window
     // Open/Save panel sidebar (portal/qml/FilePanel.qml): no traffic lights (rows start at the top), and no
     // Applications (a virtual folder of launchers, nothing to open or save into) or Trash
     property bool panel: false
+    readonly property real drop: Screen.devicePixelRatio >= 2 ? Tokens.labelDrop : 0
     color: panel ? Tokens.filePanelSidebar : Tokens.finderSidebar
     topLeftRadius: panel ? Tokens.filePanelRadius : Tokens.windowRadius
     bottomLeftRadius: topLeftRadius
@@ -132,7 +133,7 @@ Rectangle {
             Text {
                 visible: row.header
                 x: Tokens.finderSidebarHeaderX
-                y: Tokens.finderSidebarHeaderTextY - height / 2
+                y: Tokens.finderSidebarHeaderTextY - height / 2 + sidebar.drop
                 text: row.modelData.title || ""
                 font: Tokens.sidebarHeaderFont
                 color: Tokens.finderSidebarHeader
@@ -152,9 +153,10 @@ Rectangle {
                 visible: row.modelData.kind === "item"
                 x: Tokens.finderSidebarIconX - width / 2
                 anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenterOffset: Tokens.finderSidebarIconDrop
                 name: row.modelData.symbol || ""
                 pointSize: Tokens.finderSidebarIconSize
-                color: sidebar.window.active ? Tokens.accent : Tokens.labelSecondary
+                color: !sidebar.window.active ? Tokens.labelSecondary : row.modelData.section === "Locations" ? Tokens.finderSidebarPlace : Qt.tint(Tokens.accent, Tokens.finderSidebarIconShade)
             }
             TagShape {
                 name: row.modelData.title || ""
@@ -168,11 +170,12 @@ Rectangle {
                 visible: !row.header
                 x: Tokens.finderSidebarLabelX
                 anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenterOffset: sidebar.drop
                 width: parent.width - x - Tokens.finderSidebarRowInset - (eject.visible ? eject.width + 4 : 0)
                 horizontalAlignment: Text.AlignLeft
                 text: row.modelData.title || ""
                 font: row.selected ? Tokens.emphasizedFont : Tokens.bodyFont
-                color: Tokens.labelPrimary
+                color: Tokens.finderSidebarLabel
                 elide: Text.ElideRight
                 Accessible.ignored: true
             }

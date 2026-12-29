@@ -188,8 +188,9 @@ def gen_qml(t: dict, colors: dict) -> str:
           f"    readonly property real glassBlurRadius: {g['blurRadius']}",
           f"    readonly property real glassSaturation: {g['saturation']}",
           f"    readonly property real glassTintAlpha: {g['tintAlphaBase']} + {g['tintAlphaRange']} * glassOpacity",
-          f"    readonly property color glassTint: dark ? Qt.rgba({td[0]}/255, {td[1]}/255, {td[2]}/255, glassTintAlpha)"
-          f" : Qt.rgba({tl[0]}/255, {tl[1]}/255, {tl[2]}/255, glassTintAlpha)",
+          f"    readonly property real glassTintShare: dark ? glassTintAlpha : Math.max({g['lightTintMin']}, glassTintAlpha)   // black labels on it stay readable",
+          f"    readonly property color glassTint: dark ? Qt.rgba({td[0]}/255, {td[1]}/255, {td[2]}/255, glassTintShare)"
+          f" : Qt.rgba({tl[0]}/255, {tl[1]}/255, {tl[2]}/255, glassTintShare)",
           f"    readonly property real glassEdgeDarkenAlpha: {g['edgeDarken']['alpha']}",
           f"    readonly property real glassSpecularAlpha: {g['specular']['alpha']}",
           f"    readonly property real glassSpecularFade: {g['specular']['fadePx']}",
@@ -469,10 +470,19 @@ def gen_cpp(t: dict, colors: dict) -> str:
     L += [f"inline constexpr float glassCenterBlurRadius = {cf(cb['radius'])};",
           f"inline constexpr float glassCenterSaturation = {cf(cb['saturation'])};",
           "inline constexpr const char *glassCenterBlurSurfaces[] = {" + ", ".join(f'"{s}"' for s in cb["surfaces"]) + "};"]
+    mt = g["menuTone"]
+    L += [f"inline constexpr float glassMenuTone{m.capitalize()}{k.capitalize()} = {cf(mt[m][k] / (255 if k in ('reach', 'bend') else 1))};"
+          for m in MODES for k in ("saturation", "reach", "bend", "ceiling")]
+    L += ["inline constexpr const char *glassMenuToneSurfaces[] = {" + ", ".join(f'"{s}"' for s in mt["surfaces"]) + "};"]
     ld = g["lightDim"]
     L += [f"inline constexpr float glassLightDimFrom = {cf(ld['from'])};",
           f"inline constexpr float glassLightDimCeiling = {cf(ld['ceiling'])};",
           "inline constexpr const char *glassLightDimSurfaces[] = {" + ", ".join(f'"{s}"' for s in ld["surfaces"]) + "};",
+          f"inline constexpr float glassPanelCeiling = {cf(ld['panelCeiling'])};",
+          "struct GlassPanelTile { const char *scope; int first; };",
+          "inline constexpr GlassPanelTile glassPanelTiles[] = {" + ", ".join(f'{{"{k}", {v}}}' for k, v in ld["panels"].items()) + "};",
+          "inline constexpr float glassPanelFill[] = {" + ", ".join(cf(v) for v in t["metrics"]["centerPanel"]["panelFill"]) + "};",
+          f"inline constexpr float glassPanelGrey = {cf(t['metrics']['centerPanel']['panelTint'] / 255)};",
           f"inline constexpr float glassCapsuleMaxHeight = {cf(g['capsuleMaxHeight'])};",
           f"inline constexpr float glassCapsuleBlend = {cf(g['capsuleBlend'])};", ""]
     tiled = g.get("tiledSurfaces", [])
