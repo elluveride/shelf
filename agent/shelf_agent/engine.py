@@ -37,6 +37,7 @@ from .ledger import Ledger
 from .mcp import McpManager
 from .memory import MemoryStore
 from .events import EventStore
+from .notes import Notes
 from .reminders import Reminders
 from .system import ApprovalGuard, Executor, NotApproved, resolve_app
 
@@ -144,7 +145,8 @@ class Turn:
 
 
 class ToolContext:
-    def __init__(self, executor, timers, memory=None, mcp=None, conversation="", memory_enabled=True, reminders=None, events=None):
+    def __init__(self, executor, timers, memory=None, mcp=None, conversation="", memory_enabled=True, reminders=None, events=None, notes=None):
+        self.notes = notes
         self.reminders = reminders
         self.events = events
         self.executor = executor
@@ -155,7 +157,7 @@ class ToolContext:
         self.memory_enabled = memory_enabled
 
     def for_conversation(self, cid: str, memory_enabled: bool = True) -> "ToolContext":
-        return ToolContext(self.executor, self.timers, self.memory, self.mcp, cid, memory_enabled, self.reminders, self.events)
+        return ToolContext(self.executor, self.timers, self.memory, self.mcp, cid, memory_enabled, self.reminders, self.events, self.notes)
 
 
 class _RecordingSink:
@@ -264,7 +266,8 @@ class Engine:
         self.mcp = McpManager()
         self.reminders = Reminders(self.data_dir / "reminders.sqlite3", self.executor)
         self.events = EventStore(self.data_dir / "calendar.sqlite3")
-        self.ctx = ToolContext(self.executor, self.timers, self.memory, self.mcp, reminders=self.reminders, events=self.events)
+        self.ctx = ToolContext(self.executor, self.timers, self.memory, self.mcp, reminders=self.reminders, events=self.events,
+                               notes=Notes(self.executor.home))
         self.conversations: dict[str, Conversation] = {}
         self.turns: dict[str, Turn] = {}
         self.pending: dict[str, tuple[str, asyncio.Future]] = {}
@@ -1018,6 +1021,8 @@ def _status_text(name: str, inp: dict) -> str:
             "get_weather": "Checking the weather",
             "list_reminders": "Looking at your reminders",
             "list_events": "Looking at your calendar",
+            "list_notes": "Looking at your notes",
+            "read_note": f"Reading the note “{inp.get('name', '')}”",
             "read_clipboard": "Reading the clipboard"}.get(name, name)
 
 

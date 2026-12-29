@@ -46,6 +46,8 @@ def demo_turn(body: dict) -> dict:
             return {"text": "Okay, I've left everything as it is."}
         told = " ".join(str(r.get("content")) for r in results)
         for sign, reply in (("<windows>", "Here's what is open."), ('"hours"', "Here's the forecast."), ("added reminder", "I'll remind you."),
+                            ("<events", "This is on your calendar."), ("no events", "Nothing is planned."), ("added event", "It's on your calendar."),
+                            ("<notes", "These are your notes."), ("added note", "I wrote it down."), ("to the Trash", "It's in the Trash."),
                             ('"results"', "These match."), ("dark mode", "Done.")):
             if sign in told:
                 return {"text": reply}
@@ -58,7 +60,10 @@ def demo_turn(body: dict) -> dict:
                 "tool_uses": [{"name": "run_shell_command",
                                "input": {"command": "find ~/Desktop -maxdepth 1 -name 'Screenshot*.png' -mtime +30 -print -delete"}}]}
     for word, name, inp in (("windows", "list_windows", {}), ("weather", "get_weather", {}), ("remind", "add_reminder", {"text": "Call the dentist"}),
-                            ("find", "search_files", {"query": "lab"}), ("night look", "change_setting", {"setting": "dark_mode", "value": "on"})):
+                            ("find", "search_files", {"query": "lab"}), ("night look", "change_setting", {"setting": "dark_mode", "value": "on"}),
+                            ("practice", "add_event", {"title": "Track practice", "start": f"{time.strftime('%Y-%m-%d', time.localtime(time.time() + 86400))}T15:00", "place": "North field"}),
+                            ("calendar", "list_events", {}), ("jot", "add_note", {"title": "Shopping", "text": "Milk\nEggs"}),
+                            ("my notes", "list_notes", {}), ("drop the note", "delete_note", {"name": "Shopping"})):
         if word in text:
             return {"tool_uses": [{"name": name, "input": inp}]}
     if re.search(r"\bremember\b", text):   # reversible -> a notice with Undo
