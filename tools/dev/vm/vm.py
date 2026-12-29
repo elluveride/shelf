@@ -5,7 +5,7 @@
   vm.py base                          boot it once, make the account tester/tester, update it -> image "arch"
   vm.py new NAME [IMAGE]              a fresh machine on top of an image (default arch); takes a moment
   vm.py start NAME [options]          boot it and wait until it answers
-        --card virtio|virtio-nogl|qxl|std|vmware|none   --heads N   --res WxH   --mem MB   --cpus N   --bios   --share DIR
+        --card virtio|qxl|std|vmware|none   --heads N   --res WxH   --mem MB   --cpus N   --bios   --share DIR
   vm.py run NAME [--user] CMD...      run a command inside, as root or in tester's session; exits with its code
   vm.py put NAME FILE... DEST         copy files in (DEST a folder, or a file name for one file)
   vm.py get NAME FILE DEST            copy a file out
