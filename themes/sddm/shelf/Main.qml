@@ -15,7 +15,17 @@ Item {
     onPrimaryChanged: if (primary) ui.focusField()
     property var users: []
     property int current: Math.max(0, userModel.lastIndex)
-    property int sessionIndex: sessionModel.lastIndex >= 0 ? sessionModel.lastIndex : 0
+    // Nobody has signed in here yet: Shelf. SDDM would take the first by name, and that is Plasma, which is black without plasma-desktop
+    property int sessionIndex: userModel.lastUser === "" && shelfSession >= 0 ? shelfSession : Math.max(0, sessionModel.lastIndex)
+    property int shelfSession: -1
+    Instantiator {
+        model: sessionModel
+        delegate: QtObject {
+            required property string file
+            required property int index
+            Component.onCompleted: if (file.endsWith("/shelf.desktop")) main.shelfSession = index
+        }
+    }
 
     Instantiator {   // userModel -> plain array for LoginScreen
         id: inst
