@@ -237,7 +237,7 @@ ShelfGlassEffect::~ShelfGlassEffect()
 
 bool ShelfGlassEffect::supported()
 {
-    return effects->isOpenGLCompositing();
+    return effects->isOpenGLCompositing() && !qEnvironmentVariableIsSet("SHELF_SAFE_MODE");   // startshelf --safe
 }
 
 bool ShelfGlassEffect::enabledByDefault()

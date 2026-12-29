@@ -98,7 +98,10 @@ alone, because Arch doesn't support mixing old and new packages. Then leave upda
 
 ## 5. Another desktop: Plasma or Hyprland
 
-Shelf doesn't replace other desktops. On the login screen, click the name of the session and pick another one.
+Shelf doesn't replace other desktops. On Shelf's login screen, click the power button at the top right and pick another one from the
+menu. Other login screens have their own list of sessions.
+
+- **Shelf (Safe Mode)**: Shelf without glass and Genie, and with KWin's own defaults. Start here when Shelf itself doesn't come up.
 
 - **Plasma**: "Plasma (Wayland)" is in the list as soon as KWin and plasma-workspace are installed, but without the package
   `plasma-desktop` it has no panel and no desktop. Install it while everything works, so that it is there when you need it:
@@ -155,8 +158,12 @@ sudo systemctl restart sddm
 
 Delete that file to get Shelf's back. To start Shelf without a login screen, log in on a text console and type `startshelf`.
 
-**The screen stays black after the password, or KWin doesn't come up**: Shelf starts KWin before the rest of Plasma to save time. On a text
-console, `echo 'export SHELF_EARLY_KWIN=0 KWIN_DISABLE_VULKAN=0' >> ~/.bash_profile` goes back to Plasma's own order at the next login.
+**Shelf doesn't come up after the password**: you land on the login screen again, and it says so. If the screen stays black, restart
+with the power button. Either way sign in again: the next try leaves out what Shelf adds for speed, and the one after that is Safe
+Mode. What went wrong is in `~/.local/state/shelf/last-failed-start.txt`; `shelf-gpu-verify` tells whether a graphics driver is there.
+[hardware.md](hardware.md) lists what to try for each kind of card.
+
+Shelf starts KWin before the rest of Plasma to save time. To switch that off for good, on a text console, `echo 'export SHELF_EARLY_KWIN=0 KWIN_DISABLE_VULKAN=0' >> ~/.bash_profile` goes back to Plasma's own order at the next login.
 
 **Only the monitors are wrong there** (black, wrong order): Shelf arranges them like your desktop before the login screen appears.
 To see what it does, `/usr/lib/shelf/login-displays --print` or `journalctl -b -u sddm | grep login-displays`. To switch it off:

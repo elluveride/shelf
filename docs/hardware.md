@@ -33,3 +33,40 @@ first change on a setup it doesn't know.
 Sources: CachyOS wiki, "Boot Manager Configuration"; README of limine-entry-tool (a first `KERNEL_CMDLINE` line replaces the options
 from `/proc/cmdline`, `root=` included, so Shelf only extends one that is there); CachyOS' chwd profiles (package names, and
 `10-chwd-kms.conf`, which changes `HOOKS` after `mkinitcpio.conf`); Arch's `nvidia-open`, `tuned-ppd` and `pipewire-jack` packages.
+
+## Starting the session
+
+What `startshelf` does, by what it finds in `/sys/class/drm`:
+
+| Hardware | What happens | Tried |
+|---|---|---|
+| One card with Mesa's drivers (nouveau, amdgpu, i915, xe, virtio) | KWin's Vulkan device is switched off (`KWIN_DISABLE_VULKAN=1`), which saves 0.2 s. KWin uses it only to copy pictures between cards | nouveau: every day. Others: untested |
+| NVIDIA's own driver | everything stays as KWin decides it. Shelf sets none of the variables old guides name (`GBM_BACKEND`, `__GLX_VENDOR_LIBRARY_NAME`): they break laptops with two cards, and aren't needed | untested; the tester's PC is the first |
+| Two or more cards, or a screen on a card that can't draw (USB docks) | KWin keeps Vulkan, for the copies between them. KWin picks the card that has the built-in screen, else the one with most screens | untested |
+| No render node (virtual machine without 3D, only the firmware's framebuffer) | KWin and Shelf draw with the processor | nested only, with `/dev/dri` hidden |
+| No card with a screen at all (`nomodeset`, NVIDIA's driver with `modeset=0`) | waits five seconds for a driver that is still loading, then goes back to the login screen and says why. KWin alone would wait for ever on a black screen | with a made-up `/sys` |
+
+**When it can't start.** `startshelf` leaves a file in `/var/lib/shelf/session` until the shell has drawn the desktop. If it is still
+there at the next login, that start failed, also when it ended with the power button.
+
+1. The login screen says so and offers the other desktops in the power button's menu. (Only Shelf's own login screen. In every desktop a
+   notification says it once.)
+2. The next start leaves out Shelf's early start of KWin and the Vulkan setting. The one after that is **Safe Mode**: no glass, no Genie.
+3. If KWin gives up (its wrapper tries ten times), the session ends instead of staying black: `shelf-kwin-gone.service`.
+4. `~/.local/state/shelf/last-failed-start.txt` has the reason, the driver, and KWin's last lines.
+
+Tried with a real KWin and shell in a private login (`login-session.py ... cases`: "KWin never works", "Safe Mode" and 16 others), and the
+login screen with SDDM's real greeter in test mode. Not tried: a real failing driver.
+
+**NVIDIA's own driver, what has to be true.** All of it is the default on current Arch and CachyOS:
+
+| | Needed because | Source |
+|---|---|---|
+| Kernel mode setting: `nvidia_drm` with `modeset=1` | KWin only takes cards that can set a mode; without the option the driver doesn't offer that | KWin 6.8.4 `drm_backend.cpp` (`drmIsKMS`), NVIDIA's `nvidia-drm-drv.c` (`DRIVER_MODESET`). On by default: NVIDIA README 620, chapter 35; before version 560 set it by hand: ArchWiki, NVIDIA |
+| GBM | KWin draws into GBM buffers; the driver brings its own backend, found by the driver's name | NVIDIA README 620, chapter 40 |
+| Explicit sync | KWin offers it when the card can (`DRM_CAP_SYNCOBJ_TIMELINE`) and the kernel is newer than 6.7; the driver has the capability. Nothing to set | KWin `wayland_server.cpp`, `nvidia-drm-drv.c`; NVIDIA README 620, appendix L: Linux 6.8 or newer |
+| `fbdev=1` for `nvidia_drm` | otherwise the firmware's framebuffer driver stays beside it: black screen or flicker | NVIDIA README 620, appendix L; on by default with Arch's `nvidia-utils` (ArchWiki) |
+
+If the picture is wrong all the same, KWin has switches. Put one at a time into `~/.config/plasma-workspace/env/kwin.sh` as
+`export NAME=1` and log in again: `KWIN_DRM_NO_AMS` (old mode setting), `KWIN_DRM_DISABLE_TRIPLE_BUFFERING`, `KWIN_DRM_NO_DIRECT_SCANOUT`,
+`KWIN_FORCE_SW_CURSOR`. For a blank screen with HDR, NVIDIA names `nvidia_drm color_pipeline=0`.

@@ -331,6 +331,8 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Requirement | Status | Evidence | Open |
 |---|---|---|---|
 | Any PC, any graphics driver (high priority) | partial | [hardware.md](hardware.md) says what each kind of hardware does and what was tried | only ever run on the owner's PC; one tester (CachyOS, NVIDIA's driver), the rest in virtual machines; no USB image |
+| - a session that can't start: the login screen says so and offers other desktops, simpler starts, Safe Mode, no black screen for ever | done (nested) | login-session.py `KWin never works`, `Safe Mode` ‡, test_session_defaults.py `a_shelf_that_doesnt_start` ‡, tst_login_sessions.qml ‡, SDDM's greeter in test mode | a real driver that fails; other login screens only get the notification in the next desktop |
+| - NVIDIA's own driver, AMD, Intel, two cards, none | built | test_session_defaults.py `kwin_starts_before_plasma` ‡ for the choices; facts from KWin's and NVIDIA's sources in [hardware.md](hardware.md) | untested on any such card |
 | - the installer keeps the driver, desktops, login screen and boot setup it finds | done (fakes) | test_install.py ‡ | the tester's PC |
 | Font of the owner's choice, in Appearance | missing | | families are fixed at build time (tools/gen-tokens.py) |
 | Icons of the owner's choice, per app and as a set, in Appearance | missing | | new first step in shelfkit/src/icons.h; Clear and Tinted styles with it |

@@ -109,7 +109,7 @@ case "${OS%% *}" in arch|cachyos|"") ;; *) warn "Shelf was never tried on '${OS%
 # Asked before anything is installed, and only the first time: Shelf brings Plasma's session file along.
 if ! sudo test -f /var/lib/shelf/desktops-before; then
   sudo mkdir -p /var/lib/shelf
-  { find /usr/share/wayland-sessions /usr/share/xsessions -name '*.desktop' ! -name shelf.desktop -printf '%f\n' 2>/dev/null || true; } | sort -u | sudo tee /var/lib/shelf/desktops-before >/dev/null
+  { find /usr/share/wayland-sessions /usr/share/xsessions -name '*.desktop' ! -name 'shelf*.desktop' -printf '%f\n' 2>/dev/null || true; } | sort -u | sudo tee /var/lib/shelf/desktops-before >/dev/null
   pacman -Qq | sudo tee /var/lib/shelf/packages-before >/dev/null
 fi
 DESKTOPS=$(sudo cat /var/lib/shelf/desktops-before | sed 's/\.desktop$//' | paste -sd ' ')

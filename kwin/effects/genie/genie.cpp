@@ -46,7 +46,7 @@ ShelfGenieEffect::ShelfGenieEffect()
 
 bool ShelfGenieEffect::supported()
 {
-    return OffscreenEffect::supported() && effects->animationsSupported();
+    return OffscreenEffect::supported() && effects->animationsSupported() && !qEnvironmentVariableIsSet("SHELF_SAFE_MODE");   // startshelf --safe
 }
 
 void ShelfGenieEffect::reconfigure(ReconfigureFlags)

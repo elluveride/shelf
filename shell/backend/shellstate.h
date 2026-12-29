@@ -276,7 +276,7 @@ private:
     QElapsedTimer m_gestureClock;
     void watchGlass();
     void setGlassQuality(int q);
-    bool m_glassOff = false;
+    bool m_glassOff = qEnvironmentVariableIsSet("SHELF_SAFE_MODE");   // no effect there that could say so
     QString m_keyboardApp;
     bool m_keydAppsMissing = false;
     int m_keydAppsErrors = 0;

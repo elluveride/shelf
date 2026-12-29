@@ -10,6 +10,7 @@ environment (SHELF_EARLY_KWIN=0). Missing against the real thing: password and P
 KWin's work on real displays (about 0.3 s, docs/spec-status.md). Caches stay between the runs of a build; run 0 doesn't count.
 It asks for a high CPU share, so that compilers don't spoil it; start it in a unit with CPUWeight=10000 for startshelf's own part.
 LOGIN_QUIET=<s>: before every run wait up to that long for a quiet computer.
+LOGIN_NO_GPU=1: without the graphics card (cases only; the times mean nothing then).
 The real login is `budgets.sh <build> <out> live`."""
 import json
 import os
@@ -109,7 +110,8 @@ class Login:
         self.login_env = {**self.base, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={out}/run/bus", **(env or {})}
         self._system_bus(locale)
         script = out / "manager.sh"
-        script.write_text("#!/bin/sh\nexec env -i " + " ".join(f"'{k}={v}'" for k, v in self.base.items()) + " SYSTEMD_LOG_LEVEL=info /usr/lib/systemd/systemd --user --log-target=console\n")
+        hide = "bwrap --dev-bind / / --tmpfs /dev/dri --tmpfs /tmp/.X11-unix --chmod 1777 /tmp/.X11-unix --die-with-parent " if os.environ.get("LOGIN_NO_GPU") else ""   # the processor draws
+        script.write_text(f"#!/bin/sh\nexec {hide}env -i " + " ".join(f"'{k}={v}'" for k, v in self.base.items()) + " SYSTEMD_LOG_LEVEL=info /usr/lib/systemd/systemd --user --log-target=console\n")
         script.chmod(0o755)
         subprocess.run(["systemd-run", "--user", "-q", f"--unit={self.unit}", "-p", "Delegate=yes", "-p", "LimitCORE=1", "-p", "CPUWeight=10000", "-p", f"StandardOutput=file:{out}/manager.log",
                         "-p", f"StandardError=file:{out}/manager.log", "-p", "TimeoutStopSec=10", str(script)], check=True)
@@ -147,9 +149,9 @@ class Login:
     def show(self, unit, *props):
         return dict(line.split("=", 1) for line in self.ctl("show", unit, "-p", ",".join(props)).splitlines() if "=" in line)
 
-    def start(self):
+    def start(self, *args):
         self.t0 = time.clock_gettime(time.CLOCK_BOOTTIME)
-        self.started = subprocess.Popen(["/usr/share/sddm/scripts/wayland-session", f"{self.prefix}/bin/startshelf"], env=self.login_env, start_new_session=True,
+        self.started = subprocess.Popen(["/usr/share/sddm/scripts/wayland-session", f"{self.prefix}/bin/startshelf", *args], env=self.login_env, start_new_session=True,
                                         stdout=(self.out / "startshelf.log").open("w"), stderr=subprocess.STDOUT)
         return self
 
@@ -252,6 +254,8 @@ CASES = {
     "KWin crashes at 1.2 s": {"kill": ("plasma-kwin_wayland.service", 1.2)},
     "the shell crashes at 0.3 s": {"kill": ("shelf-shell.service", 0.3)},
     "the shell crashes at 1 s": {"kill": ("shelf-shell.service", 1.0)},
+    "KWin never works": {"kwin": "", "broken": True},
+    "Safe Mode": {"args": ["--safe"], "env": {"SHELF_EARLY_KWIN": "1"}, "early": False, "safe": True},
     "ended after 0.2 s": {"end": 0.2},
     "ended after 0.5 s": {"end": 0.5},
     "ended after 1.5 s": {"end": 1.5},
@@ -263,6 +267,8 @@ BACK = {}
 
 def case(out, prefix, name, c) -> str:
     kwin = "/usr/bin/kwin_wayland_wrapper --xwayland --virtual --no-lockscreen --width 1920 --height 1080 --output-count 2"
+    if c.get("broken"):
+        return never(out, prefix)
     drop = {"plasma-kwin_wayland.service": (FIRST % c["kwin"]).format(out=out, kwin=kwin)} if "kwin" in c else None
     x = Login(out, prefix, out.parent / "cache", c.get("env"), drop, c.get("locale", True), c.get("config"))
 
@@ -308,7 +314,7 @@ def case(out, prefix, name, c) -> str:
     try:
         if "before" in c:
             x.ctl(*c["before"])
-        x.start()
+        x.start(*c.get("args", []))
         if "end" in c:
             time.sleep(c["end"])
             x.started.terminate()
@@ -329,6 +335,12 @@ def case(out, prefix, name, c) -> str:
             before_plasma = "KWin first" in x.read("startshelf.log")
             if "early" in c and before_plasma != c["early"]:
                 return f"KWin was {'' if before_plasma else 'not '}started before Plasma"
+            glass = subprocess.run(["gdbus", "introspect", "--session", "--dest", "org.kde.KWin", "--object-path", "/ShelfGlass"], env=x.login_env, capture_output=True, text=True, timeout=20).stdout
+            if ("org.shelf.Glass" in glass) == bool(c.get("safe")):
+                return f"glass is {'on' if c.get('safe') else 'missing'}"
+        if "end" not in c and not x.until(lambda: not list((out / "state/shelf").glob(os.environ.get("USER", "user"))), 10):
+            return "the desktop is there, but the next login would take this one for a failure"
+        if "end" not in c:
             subprocess.run(["gdbus", "call", "--session", "--timeout", "10", "--dest", "org.kde.Shutdown", "--object-path", "/Shutdown", "--method", "org.kde.Shutdown.logout"], env=x.login_env, capture_output=True, timeout=20)
         wrong = over()
         if wrong:
@@ -339,6 +351,30 @@ def case(out, prefix, name, c) -> str:
         x.start()
         wrong = there()
         return "the next login: " + wrong if wrong else ""
+    finally:
+        x.close()
+
+
+def never(out, prefix) -> str:
+    """a KWin that ends at once, always: every login comes back to the login screen, says why, and the third is Safe Mode"""
+    drop = {"plasma-kwin_wayland.service": "[Service]\nExecStart=\nExecStart=/bin/sh -c 'env > {out}/kwin-env; exit 1'\n".format(out=out)}
+    x = Login(out, prefix, out.parent / "cache", None, drop)
+    try:
+        for n in (1, 2, 3):
+            x.start()
+            try:
+                x.started.wait(60)
+            except subprocess.TimeoutExpired:
+                return f"login {n} ends in nothing: startshelf is still there after a minute"
+            report = x.read("state/shelf/last-failed-start.txt")
+            if "KWin, which draws the windows" not in report and "before the desktop was there" not in report:
+                return f"login {n} doesn't say why: {report[:200]!r}"
+            if ("SHELF_SAFE_MODE=1" in x.read("kwin-env")) != (n == 3):
+                return f"login {n}: Safe Mode is {'missing' if n == 3 else 'on'}"
+            left = x.ctl("show-environment")
+            if "SHELF_S" in left:
+                return "left behind for the next session: SHELF_*"
+        return ""
     finally:
         x.close()
 

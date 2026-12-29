@@ -1,0 +1,9 @@
+[Unit]
+Description=Ends the Shelf session when KWin can't be started any more
+ConditionEnvironment=SHELF_SESSION=1
+
+[Service]
+Type=oneshot
+# startshelf's own early start of KWin may fail once; Plasma's comes a moment later and counts
+ExecStart=/bin/sh -c 'sleep 5; systemctl --user --quiet is-failed plasma-kwin_wayland.service || exit 0; exec kill -USR1 "$SHELF_START_PID"'
+Slice=background.slice
