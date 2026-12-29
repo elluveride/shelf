@@ -216,7 +216,7 @@ QtObject {
     property OnDemand appsView: OnDemand {
         id: appsHost
         wanted: ShellState.appsOpen || ShellState.appsTracking
-        AppsView { live: appsHost.live; screen: shell.popupScreen }
+        AppsView { live: appsHost.live; screen: shell.popupScreen; dock: shell.dockOn(shell.popupScreen.name) }
     }
     property OnDemand sessionDialog: OnDemand {
         id: sessionHost

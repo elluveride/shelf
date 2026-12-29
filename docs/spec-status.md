@@ -398,7 +398,7 @@ a finger count). Any sideways scroll would look the same. It would take raw touc
 | Zoom with Ctrl and scrolling | done | settings-round.py ‡ | off by default: Ctrl and the wheel then no longer reach apps |
 | Accents | done | above | |
 | Custom highlight colour | done | settings-round.py ‡ | Shelf's own apps; folder colour is there too |
-| 1x, 1.25x, 1.5x, 2x | partial | scale-walk.py † up to 1.5, settings-shots.sh at 2x; panel-fit.py: every panel and menu inside 1024 x 640 at 1x and 1.25x, 1280 x 720 and 1024 x 640 at 1.5x | the Apps view is taller than 640 pt (its panel has a fixed height); the shell itself at 2x |
+| 1x, 1.25x, 1.5x, 2x | partial | scale-walk.py † up to 1.5, settings-shots.sh at 2x; panel-fit.py: every panel and menu inside 1024 x 640 at 1x and 1.25x, 1280 x 720 and 1024 x 640 at 1.5x; the Apps view ends above the Dock there | the shell itself at 2x |
 | Empty, first launch, error, offline | done | app-states.py, below | |
 | Right-to-left text, very long names | missing | no layout is mirrored, no test has either | medium; he uses neither |
 

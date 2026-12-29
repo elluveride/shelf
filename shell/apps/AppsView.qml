@@ -59,6 +59,9 @@ Window {
     }
 
     readonly property real blockTop: Math.round(height * Tokens.appsTopFraction)
+    property var dock: null   // the Dock of the same display
+    // Apple's height where there is room for it; on a low screen it ends above the Dock, as Spotlight does
+    readonly property real panelHeight: Math.min(Tokens.appsPanelHeight, height - (dock && dock.edge === "bottom" ? dock.zone : 0) - Tokens.spotlightPreviewScreenMargin - panel.y)
 
     Component.onCompleted: {
         LayerShell.configure(av, "shelf-apps", ["top", "bottom", "left", "right"], -1, "overlay", "exclusive")
@@ -71,7 +74,7 @@ Window {
         target: content
         open: av.live && ShellState.appsOpen
         center: true
-        origin: Qt.point(av.width / 2, av.blockTop + (Tokens.spotlightHeight + Tokens.spotlightPanelGap + Tokens.appsPanelHeight) / 2)
+        origin: Qt.point(av.width / 2, av.blockTop + (Tokens.spotlightHeight + Tokens.spotlightPanelGap + av.panelHeight) / 2)
         tracking: av.live && ShellState.appsTracking          // thumb + three fingers pinch, 1:1 (IDEA.md 5.11)
         trackProgress: ShellState.appsProgress
         onOpenChanged: if (open) av.opened()
@@ -155,7 +158,8 @@ Window {
             x: Math.round((av.width - width) / 2)
             y: pill.y + pill.height + Tokens.spotlightPanelGap
             width: Tokens.appsPanelWidth
-            height: Tokens.appsPanelHeight
+            height: av.panelHeight
+            onHeightChanged: av.syncBlur()
             radius: Tokens.spotlightPanelRadius
             MouseArea { anchors.fill: parent }
 

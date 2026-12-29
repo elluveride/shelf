@@ -23,7 +23,6 @@ PANELS = ["cc", "cc-edit", "cc:wifi", "cc:bluetooth", "cc:focus", "cc:sound", "c
           "write:Hello there", "emoji", "forcequit", "about:org.shelf.finder", "empty-trash", "hud"] + ["menu:" + m for m in MENUS]
 # Over the edge on purpose: the traffic lights reach into the corner, the gallery's sheet runs off the bottom (square corners)
 MEANT = ("DragGhost", "AboutPanel QQuickMouseArea", "WidgetGallery QQuickRectangle")
-OPEN = {"apps": "appsPanelHeight is fixed (shell/apps/AppsView.qml): the panel needs 717 pt"}   # said, not failed
 bus = dbus.SessionBus()
 for _ in range(60):
     if bus.name_has_owner("org.shelf.Shell"):
@@ -67,10 +66,7 @@ for p in ONLY or PANELS:
         ui.pointer("wheel", 15, 12, 20)
         time.sleep(0.6)
         out = [o for o in map(str, dev.Outside()) if o not in always and int(o.rsplit('" ', 1)[1].split(",")[1].split(" ")[0]) >= 0]
-    if p.split(":")[0] in OPEN and out:
-        ui.capture(f"fit-{tag}-{p.replace(':', '-')}")
-        print("open", p, OPEN[p.split(":")[0]], out[0], flush=True)
-    elif new or out:
+    if new or out:
         ui.capture(f"fit-{tag}-{p.replace(':', '-').replace(' ', '_')}")
         ui.check(p, not over and not out, over + out[:4])
         if len(out) > 4:
