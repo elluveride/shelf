@@ -344,7 +344,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Geometry within 1 device pixel | partial | the SPEC-*.md measurements are in the tokens | no pass or fail per surface |
 | Text within 0.5 px, same line breaks | partial | title widths compared in SPEC-window-chrome.md 4 | the rest isn't measured. Medium |
 | Solid colours within ΔE 1.5 | done | tools/dev/fidelity.py: 62 places in 7 windows at 2x, all pass; test_fidelity.py | only Calculator in Dark; sidebars let the wallpaper through and aren't compared; a tag's green beside a file name is paler on Apple's (93 210 122), the other six there are unknown |
-| Glass: mean 4, 99th percentile 16 levels | partial | tools/dev/fidelity.py, every pixel of the places in desktop-shading.py and center-shading.py. Mean / 99th percentile: light Dock 1.7 / 15, dark Dock 1.9 / 16 (was 5.5 / 19: too much colour), banner 1.7 / 5 | **over**: light menu 4.0 / 10, dark menu 5.5 / 14 (blue), centre panels 4.3 / 26, light Control Center 32 / 68 (darker on purpose [K17]). Dark Control Center only from a recording: 3.4 / 32. No dark banner |
+| Glass: mean 4, 99th percentile 16 levels | partial | tools/dev/fidelity.py, every pixel of the places in desktop-shading.py and center-shading.py. Mean / 99th percentile: light menu 3.2 / 11 (was 4.0 / 10), dark menu 3.8 / 11 (was 5.5 / 14, too blue), light Dock 1.6 / 14, dark Dock 1.8 / 15, banner 1.9 / 5. Menus over ten more backdrops: SPEC-desktop-motion.md 8. Labels: text-contrast.py ‡ | **over**: centre panels 3.7 / 21 (was 4.2 / 26), where Apple's own white labels fall under 4.5:1 and in one corner; light Control Center 33 / 69 (darker on purpose [K17]). Dark Control Center only from a recording: 3.4 / 32. No dark banner |
 | Shadow within 1 % | done | 0.4 % | |
 | Motion within 2 % and 8 ms | partial | SPEC-desktop-motion.md 18 | over: menu bar, Notification Center closing, Control Center tile. The rest without recordings are estimates |
 | Interrupted motion like the recording | owner | turns round without a jump (motion-check.py) | no recording shows Apple's |
@@ -447,10 +447,9 @@ Where the spec disagrees with itself or with Apple's pictures. Nothing was chang
 Counted on 28 December, with every branch merged up to noon.
 
 1. Column view with 10,000 files at 240 Hz on the graphics card. Done meanwhile: hiding the menu bar, sound timing (sound-timing.py), the shell's stall at a restart (restart-stall.py).
-2. Dark menu less blue (fidelity.py: 5.5 levels; needs a second dark still with a menu). Small.
-3. Mirrored layouts for right-to-left languages. Large; he uses none.
-4. Accents in other people's apps (tools/input-method). Large.
-5. Memory: last, by his wish.
+2. Mirrored layouts for right-to-left languages. Large; he uses none.
+3. Accents in other people's apps (tools/input-method). Large.
+4. Memory: last, by his wish.
 
 ## Needs the owner
 

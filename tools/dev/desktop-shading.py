@@ -46,8 +46,8 @@ def backdrops(dark):
     if dark:
         d, s = still("Apperance-Dark-Automatic"), still("Apperance-Style-Dark")
         menu = d.copy()
-        menu[28:122, :300] = s[28:122, :300]               # widgets, without the Notes window that starts at y 122
-        menu[122:330, 122:290] = d[122:330, 292:296].mean(1, keepdims=True)
+        menu[28:126, :300] = s[28:126, :300]               # widgets, without the Notes window that starts at y 126
+        menu[126:330, 122:290] = d[126:330, 292:296].mean(1, keepdims=True)
     else:
         menu = still("Finder-Control-Center")              # the same evening widgets, no menu
         menu[:, 900:] = clean[:, 900:]

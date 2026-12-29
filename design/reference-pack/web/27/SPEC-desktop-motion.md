@@ -82,6 +82,21 @@ Style-Clear-Dark nothing lies behind it. Fitted there against the desktop just a
 Mean |difference| 4.3 before, 0.9 after, worst 8.5 and 1.8. No dark still of Control Center or a banner exists (Control Center from a recording: section 17).
 Do not fit the dark Dock through the light one of Style-Dark: the desktops of the two stills differ by a tenth in brightness.
 
+**Menus again, with more backdrops.** The ten accent stills (Apperance-Dark-*, Apperance-Light-*) have the same menu over a Notes row in ten colours, and Finder-Menu, Go-Menu
+and About-This-Mac-Menu lie over the widgets of Finder-Control-Center, so the desktop behind is known for 23 menus. One tint can't fit them: Apple squeezes the brightness.
+With c the blurred desktop (Gaussian 12-15 pt), saturated by s, and L its brightness (0.2126, 0.7152, 0.0722): seen = lift + reach (1 - exp(-L / bend)) c / L, levels of 255.
+
+| | s | lift | reach | bend | mean error of the fit |
+|---|---|---|---|---|---|
+| light | 1.63 | 133 (white 0.523) | 262 (Shelf 252) | 409 | 3.5 on every menu |
+| dark | 1.47-1.59 | 35 (grey 117, 0.30) | 136-198 | 153-247 | 1.8 where the desktop is known exactly |
+
+Over the coloured rows Apple's dark menu gets as bright as 127, where its own labels (white at 0.85) have 3.2:1. Shelf stops at 99, 4.5:1. Labels are 0.85 and disabled ones and
+shortcuts 0.25 of black or white in both modes, as Shelf's.
+
+**Centre panels.** Not one tint either: grey 54 over the blur, 0.68 at the top of the panel, straight down to 0.23 at its bottom, in both the results panel (410 pt) and Apps (520 pt);
+blur 10-13 pt, saturation 1.46, median error 1.5.
+
 ## 9. Popovers (A 750.4, 782.6 and 752.4 s, Safari's page menu; C 836.3 and 833.5 s, Maps)
 They grow out of the tip of their tail. Safari, two openings: scale from 0.25 with a spring 0.30 / 0.8 (rms 0.7 and 1.1 %), fade 180 ms ease-in-out. Going: back
 towards the tip while fading, gone in about 85 ms; the last measurable scale was about 0.75. Maps opens the same way (outline only, not fitted); its closing

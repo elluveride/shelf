@@ -4,9 +4,7 @@
   "light cc": "K17: white labels at 4.5:1 or better ($clearDim) make it darker than Apple's over bright wallpaper"
  },
  "open": {
-  "light menu": "4.0: at the limit; white behind it comes out 2 to 4 levels brighter than Apple's",
-  "dark menu": "blue 11 to 12 levels too strong over brown. One backdrop colour is no ground for a new tint of every menu; needs a second dark still with a menu open",
-  "light centre panels": "the pill is right; along the edges of the wallpaper's shapes the panels are up to 21 levels off (left margin at y 450, Apps at x 412 and 756), elsewhere 2 to 8. What is behind Apple's panel is put together from other stills, so part of it may be the backdrop"
+  "light centre panels": "mean passes, 99th percentile 21: at two places Apple's panel is so bright that white on it is at 3.7:1 (left margin at y 450, Apps at x 412 and 756); Shelf stops at 4.5:1. And 13 levels too bright in one corner (left margin at y 300), where Apple's glass bends more of the desktop in"
  },
  "windows": {
   "textedit": {"still": "TextEdit", "app": "shelf-textedit \"$HOME/crazy.txt\"", "mode": "light", "size": [586, 488], "places": {

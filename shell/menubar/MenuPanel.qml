@@ -118,10 +118,10 @@ Item {
         border.width: Tokens.menuRimWidth * 2
         border.color: Tokens.menuOutline
     }
-    Rectangle {   // veil over the saturated blur (light: white ~72%, dark: black ~40%)
+    Rectangle {   // over the blur, whose brightness and colour shelf-glass sets for menus (glass.menuTone)
         anchors.fill: parent
         radius: Tokens.menuRadius
-        color: Tokens.reduceTransparency ? Tokens.menuReducedFill : Tokens.menuVeil
+        color: Tokens.reduceTransparency ? Tokens.menuReducedFill : Tokens.menuGlass
     }
     GlassRim {    // light inner rim, brightest on the top edge
         anchors.fill: parent
