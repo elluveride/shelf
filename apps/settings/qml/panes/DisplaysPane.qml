@@ -284,6 +284,31 @@ Column {
                 onActivated: (v) => pane.changeSize(pane.selected.currentModeId, v)
             }
         }
+        // only for a display that can do it, as in macOS
+        SettingRow {
+            objectName: "vrrRow"
+            visible: !!pane.selected && pane.selected.vrr !== null
+            label: qsTr("Variable refresh rate")
+            detail: qsTr("The display waits for each frame of a game or video. Automatic does so only in full screen.")
+            PopupButton {
+                enabled: !pane.busy
+                options: [{ value: "automatic", text: qsTr("Automatic") }, { value: "always", text: qsTr("Always") }, { value: "never", text: qsTr("Off") }]
+                value: pane.selected && pane.selected.vrr ? pane.selected.vrr : ""
+                onActivated: (v) => { if (v !== pane.selected.vrr) pane.apply(DL.vrrArgs(pane.selected.name, v)) }
+            }
+        }
+        SettingRow {
+            objectName: "hdrRow"
+            visible: !!pane.selected && pane.selected.hdr !== null
+            label: qsTr("High Dynamic Range")
+            detail: qsTr("Shows brighter highlights and more colors in videos and games made for it.")
+            Switch {
+                enabled: !pane.busy
+                Accessible.name: qsTr("High Dynamic Range")
+                checked: !!pane.selected && pane.selected.hdr === true
+                onToggled: (v) => pane.apply(DL.hdrArgs(pane.selected, v))
+            }
+        }
     }
 
     // ---- fallback: what Qt sees, read-only
@@ -361,7 +386,7 @@ Column {
     }
     FooterButtons {
         Tip {
-            reason: qsTr("HDR, color profiles and adaptive sync aren't in Shelf's Settings yet.")
+            reason: qsTr("Color profiles aren't in Shelf's Settings yet.")
             PushButton { text: qsTr("Advanced…") }
         }
         PushButton { text: qsTr("Night Shift…"); onClicked: pane.navigate("displays/nightshift") }

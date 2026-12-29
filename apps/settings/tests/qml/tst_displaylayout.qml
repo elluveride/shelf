@@ -49,6 +49,21 @@ TestCase {
         compare(outs[0].name, "A")
         verify(outs[0].primary, "a lone display is the main display even without priority 1")
     }
+    function test_hdr_and_variable_refresh() {
+        // what libkscreen 6.8's ConfigSerializer writes for a display without, with one, and with all of it
+        const outs = DL.parse({ outputs: [ output("DP-1", 0, 0, 1920, 1080),
+                                           output("DP-2", 1920, 0, 1920, 1080, { vrrPolicy: 2 }),
+                                           output("DP-3", 3840, 0, 1920, 1080, { vrrPolicy: 0, hdr: false, wcg: false, "sdr-brightness": 200 }),
+                                           output("DP-4", 5760, 0, 1920, 1080, { vrrPolicy: 9, hdr: true }) ] })
+        compare(outs[0].hdr, null); compare(outs[0].vrr, null); compare(outs[0].wideColor, null)
+        compare(outs[1].hdr, null); compare(outs[1].vrr, "automatic")
+        compare(outs[2].hdr, false); compare(outs[2].vrr, "never")
+        compare(outs[3].hdr, true); compare(outs[3].vrr, null, "a policy nobody knows yet isn't offered")
+        compare(DL.hdrArgs(outs[2], true), ["output.DP-3.hdr.enable", "output.DP-3.wcg.enable"])
+        compare(DL.hdrArgs(outs[2], false), ["output.DP-3.hdr.disable", "output.DP-3.wcg.disable"])
+        compare(DL.hdrArgs(outs[3], false), ["output.DP-4.hdr.disable"])
+        compare(DL.vrrArgs("DP-2", "always"), ["output.DP-2.vrrpolicy.always"])
+    }
     function test_parse_brightness() {
         // KWin 6.8 reports per-output brightness 0..1 (kscreen-doctor -j); older KWin leaves it out
         const outs = DL.parse({ outputs: [ output("DP-1", 0, 0, 1920, 1080, { brightness: 0.9 }),

@@ -93,6 +93,8 @@ var rows = [
     {"pane": "displays", "label": "Resolution", "section": "", "words": ""},
     {"pane": "displays", "label": "Refresh rate", "section": "", "words": ""},
     {"pane": "displays", "label": "Scale", "section": "", "words": "Larger scales make text and controls bigger, with less space on the display."},
+    {"pane": "displays", "label": "Variable refresh rate", "section": "", "words": "The display waits for each frame of a game or video. Automatic does so only in full screen."},
+    {"pane": "displays", "label": "High Dynamic Range", "section": "", "words": "Shows brighter highlights and more colors in videos and games made for it."},
     {"pane": "displays", "label": "Brightness", "section": "", "words": ""},
     {"pane": "menubar", "label": "Show date", "section": "", "words": ""},
     {"pane": "menubar", "label": "Show the day of the week", "section": "", "words": ""},
