@@ -57,7 +57,7 @@ Item {
     }
     Rectangle {
         visible: row.topSeparator
-        x: row.pad; width: parent.width - 2 * row.pad; height: 1
+        x: row.pad; width: parent.width - 2 * row.pad; height: 1; opacity: 0.5   // half as strong as elsewhere, in both stills
         color: Tokens.separator
     }
     CheckBox {
@@ -78,7 +78,7 @@ Item {
         id: texts
         x: row.textX
         y: row.header ? row.vpad + Tokens.settingsHeaderTextTop
-           : row.alignTop ? Math.round((Tokens.settingsItemHeight - labelText.height) / 2) : Math.round((row.height - height) / 2)
+           : row.alignTop ? Math.round((Tokens.settingsItemHeight - labelText.height) / 2) - 0.5 : Math.round(row.height - height) / 2
         width: Math.max(0, trail.x - x - Tokens.settingsTrailGap)
         spacing: row.header ? Tokens.settingsHeaderTextGap : Tokens.settingsDetailGap
         opacity: row.enabled ? 1 : Tokens.settingsDisabledOpacity
@@ -87,7 +87,7 @@ Item {
             width: parent.width
             text: row.label
             horizontalAlignment: Text.AlignLeft   // a Hebrew network name too
-            font: Tokens.bodyFont
+            font: Tokens.settingsLabelFont
             color: row.labelColor
             elide: row.wrapLabel ? Text.ElideNone : Text.ElideRight
             wrapMode: row.wrapLabel ? Text.WordWrap : Text.NoWrap

@@ -24,8 +24,7 @@ Item {
         anchors.fill: parent
         radius: width / 2
         color: dot.color
-        border.width: 1
-        border.color: Qt.rgba(0, 0, 0, 0.08)
+        Rectangle { anchors.fill: parent; radius: width / 2; color: "transparent"; border.width: 0.5; border.color: Qt.rgba(0, 0, 0, 0.08) }   // over the colour, not instead of it
     }
     Shape {
         visible: dot.name === "multicolor"

@@ -17,7 +17,7 @@ Item {
     property color swatch: "transparent"
     property real maxTextWidth: Tokens.settingsPopupTextMax   // a longer choice ends in an ellipsis; the menu shows it whole
     signal activated(var value)
-    implicitWidth: row.implicitWidth
+    implicitWidth: row.implicitWidth + Tokens.settingsPopupInset
     implicitHeight: Tokens.settingsPopupButton
     width: implicitWidth; height: implicitHeight
     activeFocusOnTab: enabled && options.length > 0
@@ -33,18 +33,19 @@ Item {
         height: parent.height
         Rectangle {
             visible: pb.swatch.a > 0
-            width: 14; height: 14; radius: 7
+            width: Tokens.settingsPopupSwatch; height: width; radius: width / 2
             anchors.verticalCenter: parent.verticalCenter
             color: pb.swatch
             border.width: 1; border.color: Tokens.separator   // white on a white row
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(implicitWidth, pb.maxTextWidth)
+            width: Math.min(implicitWidth, pb.maxTextWidth + rightPadding)
             elide: Text.ElideRight
             text: pb.text
-            font: Tokens.bodyFont
+            font: Tokens.settingsLabelFont
             color: Tokens.labelPrimary
+            rightPadding: Tokens.settingsPopupGap - row.spacing
         }
         Rectangle {
             width: Tokens.settingsPopupButton; height: width; radius: width / 2

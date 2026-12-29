@@ -2,7 +2,7 @@ import QtQuick
 import ShelfKit
 
 // Golden Gate slider module (4x1, r23 rounded rect): title, a 4 pt track (no knob) between two symbols, and an
-// optional AirPlay button (30 pt light translucent disc, white glyph). Metrics: SPEC-cc-menus-switcher.md 1.
+// optional AirPlay button (26 pt light translucent disc, white glyph). Metrics: SPEC-cc-menus-switcher.md 1.
 Item {
     id: m
     anchors.fill: parent
@@ -17,11 +17,11 @@ Item {
     signal buttonClicked()   // Sound's AirPlay button: the output list
     readonly property real cy: Tokens.controlCenterSliderTrackY
 
-    Text { x: Tokens.controlCenterSliderTitleX; y: Tokens.controlCenterSliderTitleY; text: m.title; font: Tokens.bodyStyleEmphasizedFont; color: m.ink }
-    SFSymbol { id: lead; x: Tokens.controlCenterSliderLeadX; y: m.cy - height / 2; name: m.leading; pointSize: Tokens.controlCenterSliderLeadSymbol; color: m.ink }
+    Text { x: Tokens.controlCenterSliderTitleX; y: Tokens.controlCenterSliderTitleY; text: m.title; font: Tokens.ccTitleFont; color: m.ink }
+    SFSymbol { id: lead; x: m.button ? Tokens.controlCenterSliderSoundLeadX : Tokens.controlCenterSliderLeadX; y: m.cy - height / 2; name: m.leading; pointSize: Tokens.controlCenterSliderLeadSymbol; color: m.ink }
     Item {
         id: track
-        anchors { left: lead.right; leftMargin: Tokens.controlCenterSliderTrackLeadGap; right: trail.left; rightMargin: Tokens.controlCenterSliderTrackTrailGap }
+        anchors { left: lead.right; leftMargin: m.button ? Tokens.controlCenterSliderSoundTrackLeadGap : Tokens.controlCenterSliderTrackLeadGap; right: trail.left; rightMargin: m.button ? Tokens.controlCenterSliderSoundTrackTrailGap : Tokens.controlCenterSliderTrackTrailGap }
         y: m.cy - height / 2
         height: 22
         Rectangle {
@@ -39,9 +39,9 @@ Item {
     }
     SFSymbol {
         id: trail
-        anchors { right: btn.visible ? btn.left : parent.right; rightMargin: btn.visible ? Tokens.controlCenterAirplayInset : Tokens.controlCenterSliderTrailRight }
+        anchors { right: btn.visible ? btn.left : parent.right; rightMargin: btn.visible ? Tokens.controlCenterAirplayGap : Tokens.controlCenterSliderTrailRight }
         y: m.cy - height / 2
-        name: m.trailing; pointSize: Tokens.controlCenterSliderTrailSymbol; color: m.ink
+        name: m.trailing; pointSize: m.button ? Tokens.controlCenterSliderTrailSymbol : Tokens.controlCenterSliderTrailSun; color: m.ink
     }
     Rectangle {
         id: btn

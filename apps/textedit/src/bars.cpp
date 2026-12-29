@@ -48,9 +48,9 @@ void BarButton::paintEvent(QPaintEvent *)
     p.setClipRect(box);
     const bool swatch = m_glyph == Color || m_glyph == Highlight;
     if (swatch) {
-        p.setPen(QPen(TV(fieldStroke), 1));
+        p.setPen(m_glyph == Color ? QPen(Qt::NoPen) : QPen(TV(fieldStroke), 1));   // Apple's black swatch goes to its edge
         p.setBrush(m_glyph == Color ? (m_color.isValid() ? m_color : theme().label) : m_color.isValid() ? m_color : TV(field));
-        p.drawRoundedRect(box.adjusted(0.5, 0.5, -0.5, -0.5), r, r);
+        p.drawRoundedRect(m_glyph == Color ? box : box.adjusted(0.5, 0.5, -0.5, -0.5), r, r);
     } else {
         p.fillPath(shape, isChecked() ? accentIn(this) : TV(control));
         if (isDown()) p.fillPath(shape, TV(controlDivider));
@@ -67,9 +67,10 @@ void BarButton::paintEvent(QPaintEvent *)
     };
     switch (m_glyph) {
     case Label:
+        f.setLetterSpacing(QFont::AbsoluteSpacing, -0.07);
         p.setFont(f);
-        p.drawText(box.adjusted(7, 0, -16, 0), Qt::AlignVCenter | Qt::AlignLeft, QFontMetrics(f).elidedText(text(), Qt::ElideRight, width() - 23));
-        chevrons(box.right() - 9);
+        p.drawText(box.adjusted(5.5, 0, -16, 0), Qt::AlignVCenter | Qt::AlignLeft, QFontMetrics(f).elidedText(text(), Qt::ElideRight, width() - 23));
+        chevrons(box.right() - 11.5);
         break;
     case Bold: f.setWeight(QFont::Bold); p.setFont(f); p.drawText(box, Qt::AlignCenter, u"B"_s); break;
     case Italic: f.setItalic(true); p.setFont(f); p.drawText(box, Qt::AlignCenter, u"I"_s); break;
@@ -109,7 +110,8 @@ FormatBar::FormatBar(QWidget *parent) : QWidget(parent)
 {
     setFixedHeight(int(t::textedit_barHeight));
     auto *l = new QHBoxLayout(this);
-    l->setContentsMargins(int(t::textedit_barInset), 0, int(t::textedit_barInset), 4);
+    l->setContentsMargins(int(t::textedit_barInset), int(t::textedit_barTop), int(t::textedit_barInset), 0);
+    l->setAlignment(Qt::AlignTop);
     l->setSpacing(0);
     const int seg = int(t::textedit_segmentWidth), gap = int(t::textedit_controlGap);
     const auto toggle = [&](BarButton::Glyph g, BarButton::Place place, const QString &tip, int width) {
@@ -120,9 +122,9 @@ FormatBar::FormatBar(QWidget *parent) : QWidget(parent)
         return b;
     };
     m_bold = toggle(BarButton::Bold, BarButton::First, tr("Bold"), seg);
-    m_italic = toggle(BarButton::Italic, BarButton::Middle, tr("Italic"), seg);
+    m_italic = toggle(BarButton::Italic, BarButton::Middle, tr("Italic"), seg + 1);
     m_underline = toggle(BarButton::Underline, BarButton::Middle, tr("Underline"), seg);
-    m_strike = toggle(BarButton::Strike, BarButton::Last, tr("Strikethrough"), seg);
+    m_strike = toggle(BarButton::Strike, BarButton::Last, tr("Strikethrough"), seg + 1);
     connect(m_bold, &QAbstractButton::clicked, this, [this](bool on) { QTextCharFormat f; f.setFontWeight(on ? QFont::Bold : QFont::Normal); Q_EMIT changeText(f); });
     connect(m_italic, &QAbstractButton::clicked, this, [this](bool on) { QTextCharFormat f; f.setFontItalic(on); Q_EMIT changeText(f); });
     connect(m_underline, &QAbstractButton::clicked, this, [this](bool on) { QTextCharFormat f; f.setFontUnderline(on); Q_EMIT changeText(f); });
@@ -218,7 +220,7 @@ void FormatBar::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     p.fillRect(rect(), TV(page));
-    p.fillRect(QRect(0, height() - 1, width(), 1), theme().separator);
+    p.fillRect(QRectF(0, height() - 1, width(), 1 / devicePixelRatioF()), qc(theme().dark ? t::separator_dark : t::separator_light));
 }
 
 // ---------------------------------------------------------------- find bar
@@ -366,5 +368,5 @@ void FindBar::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     p.fillRect(rect(), TV(page));
-    p.fillRect(QRect(0, height() - 1, width(), 1), theme().separator);
+    p.fillRect(QRectF(0, height() - 1, width(), 1 / devicePixelRatioF()), qc(theme().dark ? t::separator_dark : t::separator_light));
 }

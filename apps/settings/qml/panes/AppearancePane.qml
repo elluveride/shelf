@@ -24,7 +24,6 @@ Column {
                 ChoiceTile {
                     id: modeTile
                     required property var modelData
-                    width: Tokens.settingsModeTilePitch - 14
                     caption: modelData.t
                     selected: ShellSettings.appearance === modelData.v
                     onClicked: ShellSettings.appearance = modelData.v
@@ -44,8 +43,8 @@ Column {
             label: qsTr("Liquid Glass")
             alignTop: true
             Column {
-                spacing: 14
-                bottomPadding: -3     // Apple's card ends 21 pt under the slider
+                spacing: 13
+                bottomPadding: 1     // Apple's card ends 21 pt under the slider
                 Item {
                     id: preview
                     width: Tokens.settingsPreviewWidth; height: Tokens.settingsPreviewHeight
@@ -145,8 +144,8 @@ Column {
                         Text {
                             visible: ShellSettings.accentColor === dotCell.modelData
                             // centred under its dot; the last one ("This Mac") ends at the dot's edge so it stays in the row
-                            x: dotCell.modelData === "thisMac" ? parent.width - width : (parent.width - width) / 2
-                            y: parent.height + 6
+                            x: dotCell.modelData === "thisMac" ? parent.width - width : (parent.width - width) / 2 + 0.6
+                            y: parent.height + 3.5
                             text: dotCell.modelData === "thisMac" ? qsTr("This Mac")
                                   : dotCell.modelData.charAt(0).toUpperCase() + dotCell.modelData.slice(1)
                             font: Tokens.subheadlineStyleFont
@@ -182,7 +181,7 @@ Column {
                         id: styleTile
                         required property var modelData
                         tileWidth: Tokens.settingsStyleTile; tileHeight: Tokens.settingsStyleTile
-                        ringRadius: Tokens.settingsStyleTile * 0.225
+                        ringRadius: Tokens.settingsStyleTile * 0.225; captionGap: Tokens.settingsStyleCaption
                         caption: modelData.t
                         enabled: modelData.v === "default" || modelData.v === "dark"
                         opacity: enabled ? 1 : 0.45
@@ -217,6 +216,7 @@ Column {
         }
         SettingRow {
             label: qsTr("Folder color")
+            minHeight: Tokens.settingsItemHeight + 1
             PopupButton {
                 objectName: "folderColor"
                 options: pane.colorOptions

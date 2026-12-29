@@ -12,7 +12,7 @@ layout(std140, binding = 0) uniform buf {
     float tint;         // grey level of the fill, 0..1
     vec2 panelSize;
     vec4 fill;          // alpha at the top, bend position (0..1), alpha at the bend, alpha at the bottom
-    vec4 rim;           // white at the top, black at the sides, white at the bottom (alphas)
+    vec4 rim;           // white at the top, black at the sides, white at the bottom (alphas), and a fine bright line right at the bottom edge
     vec4 shadow;        // alpha, sigma, y offset
 };
 
@@ -67,7 +67,7 @@ void main()
         if (line > 0.0) {
             float ny = sdRoundBox(p + vec2(0.0, 0.5), b, r) - sdRoundBox(p - vec2(0.0, 0.5), b, r);   // -1 top, 1 bottom
             float k = ny * ny;
-            float white = line * k * (ny < 0.0 ? rim.x : rim.z), black = line * (1.0 - k) * rim.y;
+            float white = k * (ny < 0.0 ? line * rim.x : line * rim.z + clamp(1.0 + d, 0.0, 1.0) * rim.w), black = line * (1.0 - k) * rim.y;
             c = vec4(c.rgb * (1.0 - black), c.a + (1.0 - c.a) * black);
             c = c * (1.0 - white) + vec4(white);
         }

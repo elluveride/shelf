@@ -2,7 +2,7 @@ import QtQuick
 import ShelfKit
 import ShelfFinder
 
-// Icon view (ref 27-Golden-Gate-Finder-Get-Info.png: 64 pt icons on a 112 pt pitch, a grey rounded tile behind
+// Icon view (ref 27-Golden-Gate-Finder-Get-Info.png: 64 pt icons on a 116 pt pitch, a grey rounded tile behind
 // the selected icon, the name in an accent pill, 2 lines max). Click/Cmd/Shift select, rubber band (auto-scrolls
 // past the edges), double-click opens, Enter renames, arrows/Home/End/Page keys move, Space previews,
 // type-to-select, drag and drop (folders are drop targets).
@@ -17,11 +17,12 @@ GridView {
     boundsBehavior: Flickable.StopAtBounds
     keyNavigationEnabled: false
     reuseItems: true
-    readonly property real side: Tokens.finderGridSide
-    readonly property int cols: Math.max(1, Math.floor((width - 2 * side) / browser.iconCellWidth))
+    readonly property int cols: Math.max(1, Math.floor(width / cellWidth))
+    readonly property real side: Math.max(0, Math.floor((width - cols * cellWidth) / 2))   // the columns stay together in the middle
     leftMargin: side; rightMargin: side
+    onSideChanged: contentX = -side   // a flickable keeps its place when its margin changes
     topMargin: Tokens.finderGridTop; bottomMargin: Tokens.finderGridTop
-    cellWidth: Math.floor((width - 2 * side) / cols)
+    cellWidth: browser.iconCellWidth
     cellHeight: Tokens.finderIconCellHeight + browser.iconSize - Tokens.finderIconSize
     cacheBuffer: cellHeight * 2
     readonly property real tileWidth: Tokens.finderIconTileWidth + browser.iconSize - Tokens.finderIconSize

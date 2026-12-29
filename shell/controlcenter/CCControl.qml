@@ -83,7 +83,7 @@ Item {
         // the Focus that is on, else Do Not Disturb; the label opens the list of modes
         CCWide {
             readonly property var mode: ShellSettings.activeFocus
-            symbol: mode.icon || "moon.fill"; title: "Focus"; ink: m.ink; ink2: m.ink2
+            symbol: mode.icon || "moon.fill"; glyph: Tokens.controlCenterFocusGlyph; title: "Focus"; ink: m.ink; ink2: m.ink2
             on: ShellSettings.activeFocusId !== ""
             subtitle: mode.name || ""
             onToggled: ShellSettings.setActiveFocus(on ? "" : "dnd")
@@ -101,7 +101,7 @@ Item {
     Component {
         id: display
         CCSlider {
-            title: "Display"; leading: "sun.min"; trailing: "sun.max"; ink: m.ink
+            title: "Display"; leading: "sun.min.fill"; trailing: "sun.max.fill"; ink: m.ink
             enabled: m.preview || SystemStatus.canDim; opacity: enabled ? 1 : Tokens.settingsDisabledOpacity
             value: SystemStatus.brightness; onMoved: (v) => SystemStatus.setBrightness(v)
         }

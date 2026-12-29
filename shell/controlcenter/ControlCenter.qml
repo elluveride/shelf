@@ -256,7 +256,7 @@ Window {
             yOverride: CCLayout.usedRows * cc.step - Tokens.controlCenterGap + Tokens.controlCenterEditButtonGap
             onYChanged: Qt.callLater(cc.syncBlur)
             onVisibleChanged: Qt.callLater(cc.syncBlur)
-            Text { anchors.centerIn: parent; text: "Edit Controls"; font: Tokens.bodyStyleEmphasizedFont; color: cc.ink }
+            Text { anchors { centerIn: parent; horizontalCenterOffset: -0.35; verticalCenterOffset: 1 } text: "Edit Controls"; font: Tokens.ccButtonFont; color: cc.ink }
             MouseArea { anchors.fill: parent; onClicked: CCLayout.editing = true }
         }
     }
