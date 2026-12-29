@@ -30,7 +30,8 @@ class Agent : public QObject
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString status READ status NOTIFY busyChanged)   // last "Reading …" line while busy
     Q_PROPERTY(QVariantMap calendar READ calendar NOTIFY calendarChanged)   // the sheet over the window: {} | {kind: "event", id, key, title, when, place, notes, repeats, alert, alerts} | {kind: "gone"}
-    // | {kind: "file", token, file, new, changed, same, events, more, notes} | {kind: "added", new, changed} | {kind: "error", message}
+    // | {kind: "file", token, file, new, changed, same, events, more, notes} | {kind: "added", token, new, changed} | {kind: "undone", removed, restored, kept, more}
+    // | {kind: "error", message, undoing}
     Q_PROPERTY(QStringList attachments READ attachments NOTIFY attachmentsChanged)   // absolute paths for the next ask
 
 public:
@@ -74,6 +75,7 @@ public:
     Q_INVOKABLE void deleteEvent(bool allDates);      // the one shown; the sheet has asked
     void openCalendarFiles(const QStringList &paths);   // .ics: shows what is in them
     Q_INVOKABLE void addCalendar();                   // what is shown, after the user's Add
+    Q_INVOKABLE void undoCalendar();                  // what was just added
     Q_INVOKABLE void closeCalendar() { setCalendar({}); }
     Q_INVOKABLE void openSettings();   // System Settings > Jarvis (sign in / API key / model)
 

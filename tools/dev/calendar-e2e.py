@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 MODE = sys.argv[1] if len(sys.argv) > 1 else "light"
 home = Path(os.environ["HOME"])
 assert ".cache" in str(home), "only in the harness's throwaway home"
+assert 9 <= datetime.now().hour < 12, "start it with calendar-e2e.sh: its events of today are in the evening"
 sys.path.insert(0, str(HERE))
 import a11y  # noqa: E402
 import uidrive as ui  # noqa: E402
@@ -203,6 +204,66 @@ ui.check("the same file again: they are there already", in_app("already in your 
 time.sleep(0.8)
 ui.capture(f"{MODE}-file-again")
 ui.key(ui.ESC, 0.8)
+
+# ---- Undo
+more = ics("More.ics", f"UID:a\r\nSUMMARY:Gym moved\r\nDTSTART:{compact(date.today())}T220000", f"UID:u1\r\nSUMMARY:Extra one\r\nDTSTART;VALUE=DATE:{compact(date.today())}",
+           f"UID:u2\r\nSUMMARY:Extra two\r\nDTSTART;VALUE=DATE:{compact(date.today())}")
+
+
+def everything():
+    db = sqlite3.connect(f"file:{DATA}/calendar.sqlite3?mode=ro", uri=True)
+    return db.execute("SELECT * FROM events ORDER BY id").fetchall()
+
+
+def add_more():
+    subprocess.run(["shelf-jarvis", more])
+    in_app("Add", wait=10, pick=lambda r: r[0] == "Add")
+    time.sleep(0.8)      # the sheet has come down
+    ui.click(*in_app("Add", pick=lambda r: r[0] == "Add")[3], 1.5)
+    return in_app("Undo", pick=lambda r: r[0] == "Undo")
+
+
+was = everything()
+u = add_more()
+ui.check("an import offers Undo", u is not None and row("Extra one", wait=2) is not None and "Gym moved" in UPCOMING.read_text())
+ui.capture(f"{MODE}-undo-offer")
+ui.click(*u[3], 1.5)
+ui.check("Undo: the calendar is exactly as before", everything() == was and in_app("2 events removed again, 1 event as before.") is not None and gone("Extra one", wait=2))
+ui.capture(f"{MODE}-undone")
+ui.key(ui.ESC, 0.8)
+u = add_more()
+extra = [r[0] for r in everything() if r[1] == "Extra two"][0]
+ui.check("(one gets an alert meanwhile)", agent("SetEventAlert", "xi", extra, 1440) is True)
+ui.pointer("keydown", 29, "key", 44, "keyup", 29)      # Cmd+Z, as apps get it
+time.sleep(1.5)
+ui.check("one that was changed since stays, and it says so", in_app("“Extra two” was changed since", wait=3) is not None and [r for r in everything() if r not in was] == [r for r in everything() if r[1] == "Extra two"] and len(everything()) == len(was) + 1)
+ui.capture(f"{MODE}-undone-kept")
+ui.key(ui.ESC, 0.8)
+agent("DeleteEvent", "s", extra)
+
+# ---- Jarvis adds a repeating event himself
+rule = f"every week on {' and '.join(sorted(((date.today() + timedelta(days=n)).strftime('%a') for n in (1, 3)), key=['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].index))}, until "
+talk = ask("weekly training please")
+ui.check("Jarvis adds a repeating event", ui.wait_for(lambda: UPCOMING.read_text().count('"Training"') >= 16, 8), UPCOMING.read_text().count('"Training"'))
+subprocess.run(["shelf-jarvis", "--open", talk])
+said = lambda: json.loads(agent("GetConversation", "s", talk))["transcript"]  # noqa: E731
+row("Training", "shelf-jarvis", 8)
+ui.check("the notice names the rule", any(i["type"] == "notice" and "Event tomorrow at 06:30" in i["text"] and rule in i["text"] for i in said()), rule)
+ui.check("and so does the card", row("Training", "shelf-jarvis", 3, lambda r: rule in r[1]) is not None)
+time.sleep(0.8)
+ui.capture(f"{MODE}-repeat-added")
+idle = lambda: not json.loads(agent("GetConversation", "s", talk) or '{"busy": true}')["busy"]  # noqa: E731
+ui.wait_for(idle, 8)
+agent("Ask", "ss", talk, "what is on my calendar?")      # what events say is outside content: from here on he asks
+time.sleep(1)
+ui.wait_for(idle, 8)
+agent("Ask", "ss", talk, "another training please")
+ui.check("the confirmation names the rule", row("Don", "shelf-jarvis", 8) is not None and any(i["type"] == "request" and i["command"].startswith("Add to the calendar: Training, tomorrow") and rule in i["command"] for i in said()))
+time.sleep(1)
+ui.capture(f"{MODE}-repeat-asks")
+ui.click(*in_app("Don", pick=lambda r: r[0].startswith("Don") and "Allow" in r[0])[3], 1.5)
+ui.check("Don't Allow adds nothing", [r[1] for r in everything()].count("Training") == 1)
+agent("DeleteEvent", "s", next(r[0] for r in everything() if r[1] == "Training"))
 half = home / "Half.ics"
 half.write_bytes(Path(good).read_bytes()[:300])
 huge = home / "Huge.ics"
@@ -238,6 +299,13 @@ r = row("Today at", wait=15, pick=lambda r: r[0].startswith("Bus ") and "Gate <b
 ui.check("the alert comes as a notification, its text as it is", r is not None, r)
 time.sleep(0.8)
 ui.capture(f"{MODE}-alert-banner")
+if r:
+    ui.click(json.loads(ui.kwin_js("print(workspace.activeScreen.geometry.width)")) - 200, 75, 1)
+    ui.check("a click on it opens the event", in_app("Bus <img", wait=12) is not None and in_app("Gate <b>2</b>", wait=1) is not None and "jarvis" in ui.active_window(), ui.active_window())
+    time.sleep(0.8)
+    ui.capture(f"{MODE}-alert-clicked")
+    ui.quit_apps("shelf-jarvis")
+    time.sleep(1)
 
 # ---- without the daemon: what is there stays, a change of the file shows, and nobody starts it
 for d in filter(str.isdigit, os.listdir("/proc")):
@@ -260,7 +328,12 @@ ui.check("the shell never started the daemon", not on_bus("org.shelf.Agent1"))
 
 # ---- missed while the daemon was off
 gone_by = int(time.time()) - 3600
-change("INSERT INTO events(title, place, start, end, created, alert, told) VALUES ('Missed sign-up', '', ?, ?, 0, 10, ?)", gone_by, gone_by + 600, gone_by - 7200)
+for title in ("Dropped plan", "Missed sign-up"):
+    change("INSERT INTO events(title, place, start, end, created, alert, told) VALUES (?, '', ?, ?, 0, 10, ?)", title, gone_by, gone_by + 600, gone_by - 7200)
+db = sqlite3.connect(DATA / "reminders.sqlite3", timeout=10)
+db.execute("INSERT INTO reminders(text, due, created) VALUES ('Water the plants', ?, 0)", (gone_by,))
+db.commit()
+db.close()
 again = subprocess.Popen(daemon[0], env=daemon[1], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 ui.check("missed while off: told at the start", row("It was", wait=15) is not None)
 time.sleep(0.8)
@@ -271,9 +344,40 @@ again = subprocess.Popen(daemon[0], env=daemon[1], stdout=subprocess.DEVNULL, st
 ui.wait_for(lambda: on_bus("org.shelf.Agent1"), 10)
 time.sleep(3)
 told = [r for r in rows() if "It was" in r[0]]      # alerts stay until they are put away
-ui.check("once, whatever starts again", len(told) == 1, told)
+ui.check("once, whatever starts again", len(told) == 2, told)
 ui.shell("ToggleNotificationCenter")
 time.sleep(1.5)
 ui.capture(f"{MODE}-alert-center")
+ui.shell("ToggleNotificationCenter")
+time.sleep(1)
+
+
+def click_alert(name):
+    """in Notification Center, where a stack of them opens first"""
+    ui.shell("ToggleNotificationCenter")
+    time.sleep(1.5)
+    for _ in range(2):
+        r = row(name, wait=0, pick=right) or next((r for r in rows() if r[0].startswith(("Reminder", "Dropped", "Missed")) and right(r)), None)
+        if r:
+            ui.click(r[3][0], r[3][1] + 28, 1.5)
+
+
+# their sender has been restarted since: a click is the shell's own business
+change("DELETE FROM events WHERE title = 'Dropped plan'")
+click_alert("Missed sign-up")
+ui.check("a click opens the event although Jarvis was restarted since", in_app("Done", wait=12) is not None and in_app("Missed sign-up", wait=2) is not None)
+ui.check("Notification Center went, and the alert with it", row("Dropped plan", wait=0, pick=right) is None and ui.wait_for(lambda: not any(r[0].startswith("Missed sign-up") for r in rows()), 3))
+time.sleep(0.8)
+ui.capture(f"{MODE}-alert-center-clicked")
+ui.key(ui.ESC, 0.8)
+click_alert("Dropped plan")
+ui.check("one that was deleted meanwhile says so", in_app("no longer in your calendar", wait=8) is not None)
+time.sleep(0.8)
+ui.capture(f"{MODE}-alert-gone")
+ui.key(ui.ESC, 0.8)
+ui.kwin_js("for (const w of workspace.windowList()) if (w.resourceClass.includes('jarvis')) w.minimized = true")
+time.sleep(1.2)
+click_alert("Water the plants")
+ui.check("a reminder brings Jarvis forward, without a sheet", ui.wait_for(lambda: "jarvis" in ui.active_window(), 8) and in_app("Done", wait=0) is None, ui.active_window())
 again.terminate()
 ui.finish()

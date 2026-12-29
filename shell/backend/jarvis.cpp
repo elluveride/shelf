@@ -1,4 +1,5 @@
 #include "jarvis.h"
+#include "../../shelfkit/typing/fieldreply.h"
 #include "launch.h"
 
 #include "windows.h"
@@ -371,6 +372,7 @@ void Jarvis::onDone(const QString &cid, const QString &info)
         m_writePhase = u"done"_s;
         m_writeResult = m_writeResult.trimmed();
         Q_EMIT writeChanged();
+        checkField();
         return;
     }
     if (!mine(cid))
@@ -560,8 +562,76 @@ void Jarvis::setWriteOpen(bool open)
     Q_EMIT writeChanged();
 }
 
-void Jarvis::openWrite(const QString &text)
+// The field's app decides, now and again when Replace is clicked. It may hang, or be gone: then nothing is replaced.
+void Jarvis::askField(const QString &method, const QVariantList &args, std::function<void(int)> answered)
 {
+    auto msg = QDBusMessage::createMethodCall(m_writeService, u"/Field"_s, u"org.shelf.Field"_s, method);
+    msg.setArguments(QVariantList{m_writeField} + args);
+    msg.setAutoStartService(false);
+    auto *w = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg, FieldReply::AnswerMs), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w, answered, id = m_writeField] {
+        w->deleteLater();
+        const QDBusPendingReply<int> r = *w;
+        if (id == m_writeField)      // else another text is on the panel by now
+            answered(r.isError() ? int(FieldReply::Gone) : r.value());
+    });
+}
+
+void Jarvis::fieldLost(int why)
+{
+    m_writeField.clear();
+    m_writeReplace.clear();
+    m_writeNote = why == FieldReply::Changed ? tr("The text has changed meanwhile, so it can't be replaced. You can still copy this.")
+                                             : tr("The field isn't there any more, so nothing can be replaced. You can still copy this.");
+    Q_EMIT writeChanged();
+}
+
+void Jarvis::checkField()
+{
+    if (m_writeField.isEmpty() || m_writeResult.isEmpty())
+        return;
+    askField(u"CanReplace"_s, {}, [this](int answer) {
+        if (answer != FieldReply::Done) {
+            fieldLost(answer);
+        } else if (m_writePhase == u"done") {      // not another way of writing it, begun meanwhile
+            m_writeReplace = u"ready"_s;
+            Q_EMIT writeChanged();
+        }
+    });
+}
+
+void Jarvis::replaceWithWriteResult()
+{
+    if (m_writeReplace != u"ready" || m_writePhase != u"done" || m_writeResult.isEmpty())
+        return;
+    m_writeReplace = u"waiting"_s;      // one click, one time
+    Q_EMIT writeChanged();
+    // the space around the selected words stays: the result has none
+    const auto edge = [this](bool first) {
+        qsizetype n = 0;
+        while (n < m_writeSource.size() && m_writeSource.at(first ? n : m_writeSource.size() - 1 - n).isSpace())
+            ++n;
+        return first ? m_writeSource.first(n) : m_writeSource.last(n);
+    };
+    askField(u"Replace"_s, {QString(edge(true) + m_writeResult + edge(false)), qlonglong(FieldReply::now())}, [this](int answer) {
+        if (answer != FieldReply::Done) {
+            fieldLost(answer);
+            return;
+        }
+        m_writeField.clear();
+        m_writeReplace.clear();
+        setWriteOpen(false);
+        Q_EMIT writeChanged();
+    });
+}
+
+void Jarvis::openWrite(const QString &text, const QString &service, const QString &id)
+{
+    m_writeNote.clear();
+    m_writeService = service;
+    // the shell's own fields (Spotlight) close for this panel: there is nothing to go back to
+    m_writeField = service.startsWith(u':') && service != QDBusConnection::sessionBus().baseService() && !text.trimmed().isEmpty() ? id : QString();
+    m_writeReplace = m_writeField.isEmpty() ? QString() : u"waiting"_s;
     m_writeMode.clear();
     m_writeResult.clear();
     m_writeError.clear();
@@ -601,6 +671,8 @@ void Jarvis::rewrite(const QString &mode)
     m_writeResult.clear();
     m_writeError.clear();
     m_writePhase = u"streaming"_s;
+    if (!m_writeReplace.isEmpty())
+        m_writeReplace = u"waiting"_s;
     m_writeConversation.clear();
     Q_EMIT writeChanged();
     call(u"Rewrite"_s, {mode, m_writeSource}, [this](QDBusPendingCallWatcher *w) {

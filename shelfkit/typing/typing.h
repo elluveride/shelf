@@ -28,6 +28,7 @@ class Typing : public QObject
 public:
     struct Host {
         std::function<QTextDocument *(QObject *)> document;   // of a multi-line field, else null
+        std::function<bool(const QObject *)> inSight;          // the field and its window are shown, and it isn't disabled
         std::function<QRectF(QObject *, QRectF)> toWindow;     // a rectangle of the field in its window
         std::function<bool()> dark;
         std::function<QColor()> accent;
@@ -41,6 +42,7 @@ public:
     QObject *textField() const;
     QRectF caretInWindow(QObject *field) const;
     QTextDocument *document(QObject *field) const { return m_host.document(field); }   // of a multi-line field, else null
+    bool inSight(const QObject *field) const { return m_host.inSight(field); }
     static bool isText(const QObject *o);
     static bool isSecret(QObject *field);
     // the last smart change to `doc` is what Undo takes back now: where the caret stood before it, else -1. (Qt's undo leaves

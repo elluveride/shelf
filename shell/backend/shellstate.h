@@ -211,7 +211,9 @@ public Q_SLOTS:
     // Opt+Space push-to-talk (harness/tests can press and release it over D-Bus too)
     Q_SCRIPTABLE void VoiceKey(bool pressed) { Q_EMIT voiceKey(pressed); }
     // Write with Jarvis: "" = take the selection (primary selection, then the clipboard)
-    Q_SCRIPTABLE void WriteWithJarvis(const QString &text) { Q_EMIT writeRequested(text); }
+    Q_SCRIPTABLE void WriteWithJarvis(const QString &text) { Q_EMIT writeRequested(text, {}, {}); }
+    // the same from the menu of a field in a Shelf app, which can take the result back (shelfkit/typing/textbridge.h)
+    Q_SCRIPTABLE void WriteForField(const QString &text, const QString &service, const QString &id) { Q_EMIT writeRequested(text, service, id); }
     Q_SCRIPTABLE void OpenMenu(const QString &menu);
     Q_SCRIPTABLE void FocusDock() { if (!m_confirm.isEmpty()) return; CloseAll(); Q_EMIT dockFocusRequested(); }   // Ctrl+F3; again = back to the app
     Q_SCRIPTABLE void FocusMenuBar();   // Ctrl+F2; again = back to the app
@@ -258,7 +260,7 @@ Q_SIGNALS:
     void darkChanged();
     void jarvisRequested(const QString &question);
     void voiceKey(bool pressed);
-    void writeRequested(const QString &text);
+    void writeRequested(const QString &text, const QString &service, const QString &id);   // the last two: WriteForField
     void emojiRequested();   // Ctrl+Cmd+Space
 
 private Q_SLOTS:

@@ -841,6 +841,10 @@ int main(int argc, char *argv[])
         return leave(1);
     if (auto *notes = engine.singletonInstance<NotificationsModel *>(u"ShelfShell"_s, u"NotificationsModel"_s)) {
         QObject::connect(notes, &NotificationsModel::soundRequested, state, &ShellState::playSound);
+        QObject::connect(notes, &NotificationsModel::jarvisWanted, state, [state](const QString &what) {
+            state->setNotificationCenterOpen(false);
+            Launch::detached(u"shelf-jarvis"_s, what == u"app" ? QStringList{} : QStringList{u"--event"_s, what.section(u':', 1)});
+        });
         // Settings > Notifications: record each app that notifies, and apply its per-app options
         auto *settings = ShellSettings::create(nullptr, nullptr);
         notes->setPolicy([settings](const QString &key, const QString &name, const QString &icon) {

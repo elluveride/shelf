@@ -336,7 +336,7 @@ class RetryTest(unittest.TestCase):
         class Flaky:
             tries = 0
 
-            async def notify(self, title, body):
+            async def notify(self, title, body, opens=""):
                 self.tries += 1
                 return Result(0 if self.tries > 1 else 1, "")
 

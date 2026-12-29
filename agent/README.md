@@ -91,9 +91,11 @@ Conversations (API messages + what the user saw: messages, sheets with their ans
 ## Reminders, calendar and notes
 Local only, no accounts. Reminders (`reminders.py`) and events (`events.py`) are SQLite files beside `memory.sqlite3`; the shell's Calendar widget
 shows the next events from `calendar/upcoming.json`, which the daemon replaces on every change (the shell never calls or starts it for that).
-An event can have an alert (`ALERTS` in `events.py`), told the way reminders are (`reminders.Watch`).
+An event can have an alert (`ALERTS` in `events.py`), told the way reminders are (`reminders.Watch`). The notification's hint
+`x-shelf-jarvis` (`event:<key>` or `app`) says what a click opens; the shell opens it alone, so it works whatever became of the daemon.
 Calendar files: the Jarvis app opens them, `PreviewCalendar` reads them (`ics.py`; sizes, damage and unknown rules in its limits), and only `AddCalendar` with the
-token of exactly what was shown adds something. Repeating events are rules (`repeats.py`), never copies. Notes (`notes.py`) are text files in `~/Documents/Notes` (or the Documents folder of `user-dirs.dirs`), and the note
+token of exactly what was shown adds something. `UndoCalendar` takes the last one back row by row, except rows that differ from what the import left. Repeating events are rules (`repeats.py`), never copies; `add_event` takes the simple ones (`parse_repeat` in
+`events.py`), and whatever it can't add is refused with words for the model instead of being rounded. Notes (`notes.py`) are text files in `~/Documents/Notes` (or the Documents folder of `user-dirs.dirs`), and the note
 on the desktop's Notes widget is not one of them. A new note never replaces a file, Undo gives up once somebody changed the note, and
 deleting moves it to the Trash. Listing and reading run freely, adding shows Undo, deleting asks. What events and notes say is outside
 content, so after listing or reading them every change asks.
@@ -117,7 +119,8 @@ voice in `~/.local/share/shelf/agent/piper/`, into pw-play/aplay). Missing piece
 ## Write with Jarvis / Ask Jarvis
 Opt+Cmd+J or Edit > Write with Jarvis… (every app's Edit menu in the menu bar) opens the shell's panel on the selection
 (primary selection, else the clipboard): `Rewrite(mode, text)` is a tool-less request whose selection is data; Copy
-puts the result on the clipboard. Finder's context menu > Ask Jarvis hands the files to the Jarvis app
+puts the result on the clipboard. From the right-click menu of a field in a Shelf app there is also Replace: the panel hands the result to that app
+(`org.shelf.Field`, `shelfkit/typing/textbridge.h`), which puts it in the selection's place only while the field's text is unchanged. Finder's context menu > Ask Jarvis hands the files to the Jarvis app
 (`org.shelf.Jarvis.AttachFiles`, or `shelf-jarvis --ask-files`), which sends them with `AskWithFiles`: their contents
 go along as data and the conversation is marked as holding outside content.
 
@@ -147,4 +150,4 @@ Harness helpers: `JARVIS_AGENT_JSON='{...}'` seeds the scenario's agent.json (fa
 
 ## Not built yet
 Wake word (docs/wake-word.md: what it would take), polkit for root actions, Ask Jarvis on selected text/images in other apps'
-context menus (only Finder files so far), Replace-in-place for Write with Jarvis (it copies the result instead).
+context menus (only Finder files so far), Replace for Write with Jarvis in other people's apps (it copies the result there).

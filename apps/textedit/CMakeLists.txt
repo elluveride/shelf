@@ -31,7 +31,8 @@ if(BUILD_TESTING)
     target_link_libraries(tst_textedit_typing PRIVATE textedit-ui Qt6::Test)
     set(_typing_home ${CMAKE_CURRENT_BINARY_DIR}/typing-test)
     file(MAKE_DIRECTORY ${_typing_home})
-    add_test(NAME textedit-typing COMMAND ${CMAKE_COMMAND} -E env -- sh -c "rm -rf config data state && exec $<TARGET_FILE:tst_textedit_typing>" WORKING_DIRECTORY ${_typing_home})
+    add_test(NAME textedit-typing COMMAND dbus-run-session --config-file=${CMAKE_SOURCE_DIR}/tools/dev/bare-bus.conf --
+        env SHELF_PRIVATE_BUS=1 sh -c "rm -rf config data state && exec $<TARGET_FILE:tst_textedit_typing>" WORKING_DIRECTORY ${_typing_home})
     set_tests_properties(textedit-typing PROPERTIES ENVIRONMENT
         "QT_QPA_PLATFORM=offscreen;LC_ALL=C.UTF-8;XDG_CONFIG_HOME=${_typing_home}/config;XDG_DATA_HOME=${_typing_home}/data;XDG_STATE_HOME=${_typing_home}/state;DICPATH=${CMAKE_SOURCE_DIR}/shelfkit/tests/dict")
     set_tests_properties(textedit-document textedit-window PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

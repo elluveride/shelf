@@ -224,6 +224,63 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(self.eng.add_calendar(newer["token"])["changed"], 1)
         self.assertEqual((self.titles()[0], self.eng.events.get(1)["alert"]), (("Meet", "03-05 17:00"), 30))
 
+    def rows(self):
+        return [tuple(r) for r in self.eng.events.db.execute("SELECT * FROM events ORDER BY id")]
+
+    def add(self, *events):
+        token = self.preview(self.file(cal(*events)))["token"]
+        self.eng.add_calendar(token)
+        return token
+
+    def test_undo_is_exact(self):
+        self.eng.events.add("Mine", "", {"day": "2031-03-01", "last_day": "2031-03-01"}, 1440)
+        self.add("UID:1\nSUMMARY:Meet\nDTSTART:20310305T150000\nRRULE:FREQ=WEEKLY;COUNT=3", "UID:2\nSUMMARY:Same\nDTSTART:20310306")
+        self.eng.set_event_alert(2, 30)
+        self.assertTrue(self.eng.delete_event("2@" + self.eng.events.between(date(2031, 3, 12), date(2031, 3, 12))[0]["at"]))
+        before, widget = self.rows(), self.eng.calendar.file.read_text()
+        token = self.add("UID:1\nSUMMARY:Meet moved\nLOCATION:Hall\nDTSTART:20310305T170000", "UID:2\nSUMMARY:Same\nDTSTART:20310306", f"UID:3\nSUMMARY:New\nDTSTART:{date.today():%Y%m%d}")
+        self.assertIn("New", self.eng.calendar.file.read_text())
+        self.assertNotEqual(self.rows(), before)
+        self.assertIn("error", self.eng.undo_calendar("nope"))
+        self.assertEqual(self.eng.undo_calendar(token), {"removed": 1, "restored": 1, "kept": [], "more": 0})
+        self.assertEqual((self.rows(), self.eng.calendar.file.read_text()), (before, widget))
+        self.assertIn("error", self.eng.undo_calendar(token))      # once
+        self.assertIn("error", self.eng.undo_calendar(""))
+        self.assertEqual(self.rows(), before)
+
+    def test_undo_leaves_what_was_changed_since(self):
+        self.add("UID:1\nSUMMARY:Old\nDTSTART:20310301", "UID:2\nSUMMARY:Old too\nDTSTART:20310302")
+        token = self.add("UID:1\nSUMMARY:Newer\nDTSTART:20310301", "UID:2\nSUMMARY:Newer too\nDTSTART:20310302", *(f"UID:n{i}\nSUMMARY:Game {i}\nDTSTART:2031040{i}T100000" for i in range(1, 6)),
+                         "UID:s\nSUMMARY:Series\nDTSTART:20310501\nRRULE:FREQ=DAILY")
+        self.eng.set_event_alert(3, 10)                  # Game 1
+        self.eng.delete_event("4")                       # Game 2: added and gone again
+        self.eng.delete_event("2")                       # one it had changed: not brought back
+        self.eng.delete_event("8@2031-05-03")            # one date of the series
+        self.assertEqual(self.eng.undo_calendar(token), {"removed": 3, "restored": 1, "kept": ["Newer too", "Game 1", "Series"], "more": 0})
+        self.assertEqual({t for t, _ in self.titles("2031-01-01", "2031-05-01")}, {"Old", "Game 1", "Series"})
+
+    def test_undo_and_alerts(self):
+        """An alert that rang since is no change, and doesn't ring again; the undo of an older file is over with the next one."""
+        near = datetime.now().replace(microsecond=0) + timedelta(minutes=2)
+        text = f"UID:1\nSUMMARY:{{}}\nDTSTART:{near:%Y%m%dT%H%M%S}\nBEGIN:VALARM\nTRIGGER:PT0S\nEND:VALARM"
+        self.add(text.format("Bus"))
+        token = self.add(text.format("Bus 5"))
+        self.eng.events.set_told(1, near.timestamp())
+        self.assertEqual(self.eng.undo_calendar(token)["restored"], 1)
+        self.assertEqual((self.eng.events.get(1)["title"], self.eng.events.get(1)["told"]), ("Bus", near.timestamp()))
+        first = self.add("UID:8\nSUMMARY:A\nDTSTART:20310301")
+        second = self.add("UID:9\nSUMMARY:B\nDTSTART:20310301")
+        self.assertIn("error", self.eng.undo_calendar(first))
+        self.assertEqual(self.eng.undo_calendar(second)["removed"], 1)
+
+    def test_undo_is_all_or_nothing(self):
+        token = self.add("UID:1\nSUMMARY:A\nDTSTART:20310301", "UID:2\nSUMMARY:B\nDTSTART:20310302")
+        self.eng.events.db.execute("CREATE TRIGGER stop BEFORE DELETE ON events WHEN old.id = 2 BEGIN SELECT RAISE(ABORT, 'no'); END")
+        self.assertIn("can't be saved", self.eng.undo_calendar(token)["error"])
+        self.assertEqual(len(self.rows()), 2)
+        self.eng.events.db.execute("DROP TRIGGER stop")
+        self.assertEqual(self.eng.undo_calendar(token)["removed"], 2)      # and can be tried again
+
     def test_a_date_of_its_own(self):
         self.eng.add_calendar(self.preview(self.file(cal(
             "UID:1\nSUMMARY:Practice\nDTSTART:20310305T150000\nRRULE:FREQ=WEEKLY;COUNT=4", "UID:1\nSUMMARY:Practice (late)\nRECURRENCE-ID:20310312T150000\nDTSTART:20310313T180000",

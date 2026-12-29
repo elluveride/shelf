@@ -153,7 +153,7 @@ Editor::Editor(QWidget *parent)
             menu.addAction(tr("Paste"), this, &Editor::paste)->setEnabled(!m_readOnly);
             menu.addSeparator();
             menu.addAction(tr("Select All"), this, &Editor::selectAll);
-            addJarvis(&menu, cursor().selection().toPlainText());
+            addJarvis(&menu, a);
             menu.exec(a->mapToGlobal(pos));
         });
         connect(a->verticalScrollBar(), &QScrollBar::valueChanged, this, &Editor::markMatches);

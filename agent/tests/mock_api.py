@@ -62,6 +62,9 @@ def demo_turn(body: dict) -> dict:
     for word, name, inp in (("windows", "list_windows", {}), ("weather", "get_weather", {}), ("remind", "add_reminder", {"text": "Call the dentist"}),
                             ("find", "search_files", {"query": "lab"}), ("night look", "change_setting", {"setting": "dark_mode", "value": "on"}),
                             ("practice", "add_event", {"title": "Track practice", "start": f"{time.strftime('%Y-%m-%d', time.localtime(time.time() + 86400))}T15:00", "place": "North field"}),
+                            ("training", "add_event", {"title": "Training", "start": f"{time.strftime('%Y-%m-%d', time.localtime(time.time() + 86400))}T06:30", "repeat": "weekly",
+                                                       "repeat_on": [time.strftime("%a", time.localtime(time.time() + 86400 * n)).upper()[:2] for n in (1, 3)],
+                                                       "repeat_until": time.strftime("%Y-%m-%d", time.localtime(time.time() + 86400 * 60))}),
                             ("calendar", "list_events", {}), ("jot", "add_note", {"title": "Shopping", "text": "Milk\nEggs"}),
                             ("my notes", "list_notes", {}), ("drop the note", "delete_note", {"name": "Shopping"})):
         if word in text:

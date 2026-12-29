@@ -289,9 +289,9 @@ QtObject {
         // Opt+Space: push-to-talk while held, toggle on tap (Jarvis tells the two apart)
         function onVoiceKey(pressed) { pressed ? Jarvis.voicePress() : Jarvis.voiceRelease() }
         // Opt+Cmd+J / Edit > Write with Jarvis… / org.shelf.Shell.WriteWithJarvis
-        function onWriteRequested(text) {
+        function onWriteRequested(text, service, id) {
             ShellState.CloseAll()
-            Jarvis.openWrite(text)
+            Jarvis.openWrite(text, service, id)
         }
     }
     // a spoken question was heard: the answer streams into Spotlight's card under the pill

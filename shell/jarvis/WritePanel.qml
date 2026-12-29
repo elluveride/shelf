@@ -6,7 +6,8 @@ import ShelfShell
 // Write with Jarvis (IDEA.md 7.3): Opt+Cmd+J, or Edit > Write with Jarvis… in the menu bar. Takes the selected
 // text (Wayland primary selection, else the clipboard), offers Rewrite / Proofread / Summarize / Friendly /
 // Professional / Concise, streams the result from the daemon (a tool-less request; the selection is data) and
-// copies it back to the clipboard. Spotlight's glass and white ink; Esc or a click outside closes it.
+// copies it back to the clipboard. From the menu of a field in a Shelf app, a click on Replace puts it in the
+// selection's place there. Spotlight's glass and white ink; Esc or a click outside closes it.
 Window {
     id: wp
     property bool live: true   // OnDemand: complete and allowed to open
@@ -176,6 +177,16 @@ Window {
                     }
                 }
 
+                Text {
+                    objectName: "writeNote"
+                    width: parent.width
+                    visible: text !== ""
+                    text: Jarvis.writeNote
+                    wrapMode: Text.WordWrap
+                    font: Tokens.subheadlineStyleFont
+                    color: wp.ink2
+                }
+
                 Text {   // not signed in, usage limit, ...: the message names the pane
                     objectName: "writeOpenSettings"
                     visible: Jarvis.writePhase === "error" && Jarvis.writeError.includes("Settings > Jarvis")
@@ -186,19 +197,20 @@ Window {
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                 }
 
-                Item {   // Done / Copy
+                Item {   // Done / Replace / Copy (Return is Copy: replacing takes a click)
                     width: parent.width
                     height: Tokens.jarvisButtonHeight
                     Row {
                         anchors.right: parent.right
                         spacing: Tokens.jarvisButtonGap
                         Repeater {
-                            model: [{ label: qsTr("Done"), copy: false }, { label: qsTr("Copy"), copy: true }]
+                            model: [{ label: qsTr("Done"), name: "writeDone" }, { label: qsTr("Replace"), name: "writeReplace", replace: true }, { label: qsTr("Copy"), name: "writeCopy", copy: true }]
                             Rectangle {
                                 id: btn
                                 required property var modelData
-                                readonly property bool enabledNow: !modelData.copy || Jarvis.writePhase === "done"
-                                objectName: modelData.copy ? "writeCopy" : "writeDone"
+                                readonly property bool enabledNow: modelData.replace ? Jarvis.writeReplace === "ready" : !modelData.copy || Jarvis.writePhase === "done"
+                                objectName: modelData.name
+                                visible: !modelData.replace || Jarvis.writeReplace !== ""
                                 width: Math.max(Tokens.writePanelButtonMinWidth, btnLabel.implicitWidth + 2 * Tokens.jarvisButtonPadding)
                                 height: Tokens.jarvisButtonHeight
                                 radius: height / 2
@@ -209,7 +221,7 @@ Window {
                                     id: btnMa
                                     anchors.fill: parent
                                     enabled: btn.enabledNow
-                                    onClicked: btn.modelData.copy ? wp.copyAndClose() : (Jarvis.writeOpen = false)
+                                    onClicked: btn.modelData.replace ? Jarvis.replaceWithWriteResult() : btn.modelData.copy ? wp.copyAndClose() : (Jarvis.writeOpen = false)
                                 }
                             }
                         }

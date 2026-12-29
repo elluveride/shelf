@@ -399,7 +399,7 @@ void Agent::addCalendar()
     if (token.isEmpty() || m_adding)
         return;
     m_adding = true;
-    call(u"AddCalendar"_s, {token}, [this](QDBusPendingCallWatcher *w) {
+    call(u"AddCalendar"_s, {token}, [this, token](QDBusPendingCallWatcher *w) {
         m_adding = false;
         QDBusPendingReply<QString> r = *w;
         QVariantMap done = r.isError() ? QVariantMap{{u"error"_s, tr("Jarvis doesn't answer. Look into your calendar before you try again.")}}
@@ -407,6 +407,25 @@ void Agent::addCalendar()
         const bool failed = done.contains(u"error"_s);
         done[u"message"_s] = done.value(u"error"_s);
         done[u"kind"_s] = failed ? u"error"_s : u"added"_s;
+        done[u"token"_s] = token;
+        setCalendar(done);
+    });
+}
+
+void Agent::undoCalendar()
+{
+    if (m_calendar.value(u"kind"_s).toString() != u"added" || m_adding)
+        return;
+    m_adding = true;
+    call(u"UndoCalendar"_s, {m_calendar.value(u"token"_s).toString()}, [this](QDBusPendingCallWatcher *w) {
+        m_adding = false;
+        QDBusPendingReply<QString> r = *w;
+        QVariantMap done = r.isError() ? QVariantMap{{u"error"_s, tr("Jarvis doesn't answer. Look into your calendar before you try again.")}}
+                                       : QJsonDocument::fromJson(r.value().toUtf8()).object().toVariantMap();
+        const bool failed = done.contains(u"error"_s);
+        done[u"message"_s] = done.value(u"error"_s);
+        done[u"kind"_s] = failed ? u"error"_s : u"undone"_s;
+        done[u"undoing"_s] = true;
         setCalendar(done);
     });
 }

@@ -108,6 +108,34 @@ private Q_SLOTS:
         QCOMPARE(m.bannerCount(), 0);
     }
 
+    // a click on one of Jarvis' alerts; the hint is anybody's to send
+    void whatAClickOpensInJarvis()
+    {
+        NotificationsModel m(false, nullptr);
+        QSignalSpy wanted(&m, &NotificationsModel::jarvisWanted), invoked(&m, &NotificationsModel::actionInvoked);
+        const auto notify = [&m](const char *what, bool resident = false) {
+            return m.notify(QStringLiteral("Jarvis"), 0, {}, QStringLiteral("Track"), {}, {}, {{QStringLiteral("x-shelf-jarvis"), QString::fromLatin1(what)}, {QStringLiteral("resident"), resident}}, 0);
+        };
+        for (const char *what : {"event:7", "event:7@2026-12-30", "event:7@1767000000", "app"}) {
+            m.invoke(notify(what), QStringLiteral("default"));
+            QCOMPARE(wanted.size(), 1);
+            QCOMPARE(wanted.takeFirst().at(0).toString(), QString::fromLatin1(what));
+            QCOMPARE(m.rowCount(), 0);
+        }
+        const uint kept = notify("event:7", true);
+        QVERIFY(!m.trigger(kept, QStringLiteral("default")));      // Notification Center's way
+        QCOMPARE(wanted.size(), 1);
+        m.invoke(kept, QStringLiteral("snooze"));                  // a button is not the page
+        m.dismiss(kept);
+        QCOMPARE(wanted.size(), 1);
+        wanted.clear();
+        invoked.clear();
+        for (const char *what : {"", "event:", "event:7@", "event:--ask", "event:7\n", "--grab /tmp/x", "event:7@2026-12-30 --ask", "application", "event:99999999999999999999"})
+            m.invoke(notify(what), QStringLiteral("default"));
+        QCOMPARE(wanted.size(), 0);
+        QCOMPARE(invoked.size(), 9);
+    }
+
     void perAppPolicyFromShellSettings()
     {
         QTemporaryDir d;

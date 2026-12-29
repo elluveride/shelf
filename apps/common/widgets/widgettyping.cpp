@@ -103,7 +103,7 @@ public:
         QMenu *standard = with(edit, [](auto *t) { return t->createStandardContextMenu(); });
         shelfui::styleMenu(standard);
         shelfui::addSpelling(standard, edit, c->pos());
-        shelfui::addJarvis(standard, with(edit, [](auto *t) { return t->textCursor().selection().toPlainText(); }));
+        shelfui::addJarvis(standard, edit);
         standard->setAttribute(Qt::WA_DeleteOnClose);
         standard->popup(c->globalPos());
         return true;
@@ -115,6 +115,10 @@ void shelfui::installTyping()
 {
     Typing::Host h;
     h.document = [](QObject *o) -> QTextDocument * { return isEdit(o) ? with(static_cast<QWidget *>(o), [](auto *e) { return e->document(); }) : nullptr; };
+    h.inSight = [](const QObject *o) {
+        const auto *w = static_cast<const QWidget *>(o);
+        return w->isVisible() && w->isEnabled();
+    };
     h.toWindow = [](QObject *o, const QRectF &r) {
         auto *w = static_cast<QWidget *>(o);
         if (auto *a = qobject_cast<QAbstractScrollArea *>(w))
@@ -143,13 +147,17 @@ void shelfui::typingDocumentChanged(QWidget *edit)
         m->documentChanged();
 }
 
-// The shell's panel, as from the Edit menu. It replaces the selection by pasting, so the text goes along and nothing is copied for it.
-void shelfui::addJarvis(QMenu *menu, const QString &selection)
+// The shell's panel, as from the Edit menu, with the text going along (nothing is copied for it) and a way back into its place.
+void shelfui::addJarvis(QMenu *menu, QWidget *edit)
 {
-    if (selection.trimmed().isEmpty())
+    const auto chosen = [edit] { return with(edit, [](auto *t) { return t->textCursor(); }); };
+    if (chosen().selection().toPlainText().trimmed().isEmpty())
         return;
     menu->addSeparator();
-    QObject::connect(menu->addAction(QObject::tr("Write with Jarvis…")), &QAction::triggered, qApp, [selection] { TextBridge::writeWithJarvis(selection); });
+    QObject::connect(menu->addAction(QObject::tr("Write with Jarvis…")), &QAction::triggered, edit, [edit, chosen] {
+        const QTextCursor c = chosen();
+        TextBridge::writeFromField(edit, c.selection().toPlainText(), c.selectionStart(), c.selectionEnd());
+    });
 }
 
 bool shelfui::addSpelling(QMenu *menu, QWidget *edit, const QPoint &pos)

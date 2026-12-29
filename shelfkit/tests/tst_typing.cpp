@@ -4,10 +4,14 @@
 #include "quicktyping.h"
 #include "smarttext.h"
 #include "spellmarks.h"
+#include "textbridge.h"
 #include "textinputsettings.h"
 #include "typing.h"
 
 #include <QClipboard>
+#include <QDBusConnection>
+#include <QDBusReply>
+#include <QDBusInterface>
 #include <QFile>
 #include <QImage>
 #include <QPainter>
@@ -40,6 +44,27 @@ Window {
 }
 )";
 constexpr Qt::KeyboardModifiers kCtrl = Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier;   // physical Ctrl, see keyd/apps.conf
+
+// the shell, on a connection of its own as in life
+class ShellStandIn : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.shelf.Shell")
+public:
+    QStringList got;
+public Q_SLOTS:
+    Q_SCRIPTABLE void WriteForField(const QString &text, const QString &service, const QString &id) { got = {text, service, id}; }
+    Q_SCRIPTABLE void WriteWithJarvis(const QString &text) { got = {text}; }
+};
+class OldShellStandIn : public QObject      // before there was a way back
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.shelf.Shell")
+public:
+    QStringList got;
+public Q_SLOTS:
+    Q_SCRIPTABLE void WriteWithJarvis(const QString &text) { got = {text}; }
+};
 
 class TestTyping : public QObject
 {
@@ -93,6 +118,7 @@ private Q_SLOTS:
     void initTestCase()
     {
         QVERIFY(qEnvironmentVariable("XDG_CONFIG_HOME").contains(u"typing-test"_s));   // never the developer's own settings
+        QVERIFY2(qEnvironmentVariableIsSet("SHELF_PRIVATE_BUS"), "start it through ctest: it calls the shell on the session bus");
         installQuickTyping();
     }
     void init()
@@ -353,6 +379,125 @@ private Q_SLOTS:
         rightClick("field", 3);
         QVERIFY(!popover());
         item("field")->setProperty("inputMethodHints", 0);
+    }
+
+    // Write with Jarvis from a field's menu, and Replace in the shell's panel
+    void replaceInPlace()
+    {
+        using namespace FieldReply;
+        const auto select = [this](const char *n, int a, int b) { QMetaObject::invokeMethod(item(n), "select", Q_ARG(int, a), Q_ARG(int, b)); };
+        const auto undo = [this](const char *n) { QMetaObject::invokeMethod(item(n), "undo"); };
+        const auto from = [this](const char *n, int a, int b) { return TextBridge::writeFromField(item(n), text(n).mid(a, b - a), a, b); };
+        for (const char *n : {"field", "edit"}) {
+            focus(n, {});
+            for (const char c : QByteArray("their going home")) { if (c) QTest::keyClick(m_win.data(), c); }
+            const QString id = from(n, 0, 11);
+            QVERIFY(!id.isEmpty());
+            QCOMPARE(TextBridge::canReplace(id), Done);
+            QCOMPARE(TextBridge::canReplace(u"other"_s), Gone);
+            QCOMPARE(TextBridge::replace({}, u"x"_s), Gone);
+            select(n, 3, 5);                                          // the user looked around: the place stays
+            QCOMPARE(TextBridge::replace(id, u"They're going"_s), Done);
+            QCOMPARE(text(n), u"They're going home"_s);
+            QCOMPARE(caret(n), 13);
+            QCOMPARE(TextBridge::replace(id, u"again"_s), Gone);      // once
+            undo(n);
+            QCOMPARE(text(n), u"their going home"_s);                 // one step, and what was typed before stays
+            QMetaObject::invokeMethod(item(n), "redo");
+            QCOMPARE(text(n), u"They're going home"_s);
+        }
+        // several lines: lines where there can be some
+        focus("edit", u"one two"_s);
+        QCOMPARE(TextBridge::replace(from("edit", 4, 7), u"a\nb"_s), Done);
+        QCOMPARE(text("edit"), u"one a\nb"_s);
+        undo("edit");
+        QCOMPARE(text("edit"), u"one two"_s);
+        focus("field", u"one two"_s);
+        QCOMPARE(TextBridge::replace(from("field", 4, 7), u"a\nb"_s), Done);
+        QCOMPARE(text("field"), u"one a b"_s);
+
+        // changed meanwhile, also when it is as long as before
+        for (const char *n : {"field", "edit"}) {
+            focus(n, u"one two"_s);
+            const QString id = from(n, 0, 3);
+            item(n)->setProperty("text", u"one too"_s);
+            QCOMPARE(TextBridge::canReplace(id), Changed);
+            QCOMPARE(TextBridge::replace(id, u"1"_s), Changed);
+            QCOMPARE(text(n), u"one too"_s);
+            item(n)->setProperty("text", u"one two"_s);               // typed and taken back: it is the same text
+            QCOMPARE(TextBridge::replace(id, u"1"_s), Done);
+            QCOMPARE(text(n), u"1 two"_s);
+        }
+        // hidden, no longer to be written in, a password by now, gone
+        focus("field", u"one two"_s);
+        QString id = from("field", 0, 3);
+        for (const auto &[property, value, back] : {std::tuple("visible", QVariant(false), QVariant(true)), {"enabled", false, true}, {"readOnly", true, false}, {"echoMode", 2, 0}}) {
+            item("field")->setProperty(property, value);
+            QCOMPARE(TextBridge::replace(id, u"1"_s), Gone);
+            item("field")->setProperty(property, back);
+        }
+        QCOMPARE(text("field"), u"one two"_s);
+        QCOMPARE(TextBridge::canReplace(id), Done);
+        m_win->hide();
+        QCOMPARE(TextBridge::canReplace(id), Gone);
+        m_win->show();
+        QVERIFY(QTest::qWaitForWindowActive(m_win.data()));
+        // what a field doesn't take leaves it as it was
+        focus("field", u"one two"_s);
+        item("field")->setProperty("maximumLength", 9);
+        id = from("field", 0, 3);
+        QCOMPARE(TextBridge::replace(id, u"thirteen"_s), Changed);
+        QCOMPARE(text("field"), u"one two"_s);
+        item("field")->setProperty("maximumLength", 32767);
+        focus("number", u"1234"_s);
+        QCOMPARE(TextBridge::replace(from("number", 0, 2), u"twelve"_s), Changed);
+        QCOMPARE(text("number"), u"1234"_s);
+        // never from a password, and no way back into what is only shown
+        focus("secret", u"hunter2 again"_s);
+        QCOMPARE(from("secret", 0, 7), QString());
+        QCOMPARE(from("shown", 0, 5), QString());
+        focus("field", u"one two"_s);
+        id = from("field", 0, 3);
+        m_win.reset();
+        QCOMPARE(TextBridge::replace(id, u"1"_s), Gone);
+    }
+
+    void replaceOverTheBus()
+    {
+        auto shell = QDBusConnection::connectToBus(QDBusConnection::SessionBus, u"shell"_s), stranger = QDBusConnection::connectToBus(QDBusConnection::SessionBus, u"stranger"_s);
+        ShellStandIn s;
+        QVERIFY(shell.registerObject(u"/Shell"_s, &s, QDBusConnection::ExportScriptableSlots) && shell.registerService(u"org.shelf.Shell"_s));
+        focus("field", u"warm up easy"_s);
+        rightClick("field", 6);
+        QCOMPARE(choices().last(), u"Write with Jarvis…"_s);
+        key(Qt::Key_Up);
+        key(Qt::Key_Return);
+        QTRY_COMPARE(s.got.value(0), u"up"_s);
+        QCOMPARE(s.got.at(1), QDBusConnection::sessionBus().baseService());
+        const QString id = s.got.at(2);
+        const auto call = [&](const QDBusConnection &by, const QString &method, const QVariantList &args) {
+            auto m = QDBusMessage::createMethodCall(s.got.at(1), u"/Field"_s, u"org.shelf.Field"_s, method);
+            m.setArguments(args);
+            QDBusPendingCall c = by.asyncCall(m);
+            while (!c.isFinished()) QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            return QDBusPendingReply<int>(c).value();
+        };
+        QCOMPARE(call(shell, u"CanReplace"_s, {id}), int(FieldReply::Done));
+        QCOMPARE(call(stranger, u"CanReplace"_s, {id}), int(FieldReply::Gone));                                     // only the shell
+        QCOMPARE(call(stranger, u"Replace"_s, {id, u"down"_s, FieldReply::now()}), int(FieldReply::Gone));
+        QCOMPARE(call(shell, u"Replace"_s, {id, u"down"_s, FieldReply::now() - FieldReply::AnswerMs}), int(FieldReply::Gone));   // the shell has given up on it
+        QCOMPARE(text("field"), u"warm up easy"_s);
+        QCOMPARE(call(shell, u"Replace"_s, {id, u"down"_s, FieldReply::now()}), int(FieldReply::Done));
+        QCOMPARE(text("field"), u"warm down easy"_s);
+        // the shell of before the update still runs
+        shell.unregisterObject(u"/Shell"_s);
+        OldShellStandIn old;
+        QVERIFY(shell.registerObject(u"/Shell"_s, &old, QDBusConnection::ExportScriptableSlots));
+        TextBridge::writeFromField(item("field"), u"warm"_s, 0, 4);
+        QTRY_COMPARE(old.got, QStringList{u"warm"_s});
+        shell.unregisterService(u"org.shelf.Shell"_s);
+        QDBusConnection::disconnectFromBus(u"shell"_s);
+        QDBusConnection::disconnectFromBus(u"stranger"_s);
     }
 
     void switchFromOutside()   // System Settings is another process

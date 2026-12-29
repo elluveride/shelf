@@ -4,6 +4,7 @@
 #include "editor.h"
 #include "smarttext.h"
 #include "spellmarks.h"
+#include "textbridge.h"
 #include "textinputsettings.h"
 #include "typing.h"
 #include "widgetaccess.h"
@@ -71,6 +72,7 @@ private Q_SLOTS:
     void initTestCase()
     {
         QVERIFY(qEnvironmentVariable("XDG_CONFIG_HOME").contains(u"typing-test"_s));
+        QVERIFY2(qEnvironmentVariableIsSet("SHELF_PRIVATE_BUS"), "start it through ctest: it calls the shell on the session bus");
         shelfui::installWidgetAccess();
     }
     void init() { for (int i = 0; i < 4; ++i) TextInputSettings::instance()->set(TextInputSettings::Option(i), true); }
@@ -218,11 +220,63 @@ private Q_SLOTS:
 
     void writeWithJarvis()
     {
-        QMenu none, menu;
-        shelfui::addJarvis(&none, u" \n"_s);
-        QVERIFY(none.actions().isEmpty());
-        shelfui::addJarvis(&menu, u"some words"_s);
-        QCOMPARE(menu.actions().last()->text(), u"Write with Jarvis…"_s);
+        using namespace FieldReply;
+        for (const auto kind : {Document::Kind::Rich, Document::Kind::Plain}) {
+            show(new Document(kind));
+            m_doc->text()->setPlainText(u"their going home"_s);
+            QMenu none, menu;
+            shelfui::addJarvis(&none, m_editor->area());
+            QVERIFY(none.actions().isEmpty());      // nothing is selected
+            const auto choose = [this](int a, int b) { QTextCursor c(m_doc->text()); c.setPosition(a); c.setPosition(b, QTextCursor::KeepAnchor); m_editor->setCursor(c); };
+            choose(0, 11);
+            if (kind == Document::Kind::Rich) {
+                QTextCharFormat bold;
+                bold.setFontWeight(QFont::Bold);
+                QTextCursor c = m_editor->cursor();
+                c.mergeCharFormat(bold);
+            }
+            shelfui::addJarvis(&menu, m_editor->area());
+            QCOMPARE(menu.actions().last()->text(), u"Write with Jarvis…"_s);
+            const QString id = TextBridge::writeFromField(m_editor->area(), u"their going"_s, 0, 11);
+            QCOMPARE(TextBridge::replace(id, u"They're\ngoing"_s), Done);
+            QCOMPARE(text(), u"They're\ngoing home"_s);
+            QVERIFY(!m_editor->cursor().hasSelection());
+            QCOMPARE(m_editor->cursor().position(), 13);
+            if (kind == Document::Kind::Rich) {      // looks as the text it stands for, and what comes after as before
+                QTextCursor c(m_doc->text());
+                c.setPosition(10);
+                QCOMPARE(c.charFormat().fontWeight(), int(QFont::Bold));
+                c.setPosition(16);
+                QVERIFY(c.charFormat().fontWeight() != int(QFont::Bold));
+            }
+            QVERIFY(m_doc->text()->isModified());
+            type(u"!"_s);
+            m_editor->undo();
+            QCOMPARE(text(), u"They're\ngoing home"_s);
+            m_editor->undo();
+            QCOMPARE(text(), u"their going home"_s);
+            // typed in meanwhile; another document in the window
+            const QString late = TextBridge::writeFromField(m_editor->area(), u"home"_s, 12, 16);
+            type(u"x"_s);
+            const QString now = text();
+            QCOMPARE(TextBridge::replace(late, u"away"_s), Changed);
+            QCOMPARE(text(), now);
+            const QString other = TextBridge::writeFromField(m_editor->area(), u"their"_s, 0, 5);
+            std::unique_ptr<Document> second(new Document(kind));
+            second->text()->setPlainText(now);
+            m_editor->setDocument(second.get());
+            QCOMPARE(TextBridge::canReplace(other), Changed);
+            m_editor->setDocument(m_doc.get());
+        }
+        QLineEdit line(u"one two"_s);
+        line.show();
+        const QString id = TextBridge::writeFromField(&line, u"two"_s, 4, 7);
+        QCOMPARE(TextBridge::replace(id, u"2"_s), Done);
+        QCOMPARE(line.text(), u"one 2"_s);
+        line.undo();
+        QCOMPARE(line.text(), u"one two"_s);
+        line.setEchoMode(QLineEdit::Password);
+        QCOMPARE(TextBridge::writeFromField(&line, u"two"_s, 4, 7), QString());
     }
 
     void accentsAndEmacs()
