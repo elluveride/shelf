@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 MODE = sys.argv[1] if len(sys.argv) > 1 else "light"
 home = Path(os.environ["HOME"])
 assert ".cache" in str(home), "only in the harness's throwaway home"
+assert 9 <= datetime.now().hour < 12, "start it with calendar-e2e.sh: its events of today are in the evening"
 sys.path.insert(0, str(HERE))
 import a11y  # noqa: E402
 import uidrive as ui  # noqa: E402
@@ -238,6 +239,13 @@ r = row("Today at", wait=15, pick=lambda r: r[0].startswith("Bus ") and "Gate <b
 ui.check("the alert comes as a notification, its text as it is", r is not None, r)
 time.sleep(0.8)
 ui.capture(f"{MODE}-alert-banner")
+if r:
+    ui.click(json.loads(ui.kwin_js("print(workspace.activeScreen.geometry.width)")) - 200, 75, 1)
+    ui.check("a click on it opens the event", in_app("Bus <img", wait=12) is not None and in_app("Gate <b>2</b>", wait=1) is not None and "jarvis" in ui.active_window(), ui.active_window())
+    time.sleep(0.8)
+    ui.capture(f"{MODE}-alert-clicked")
+    ui.quit_apps("shelf-jarvis")
+    time.sleep(1)
 
 # ---- without the daemon: what is there stays, a change of the file shows, and nobody starts it
 for d in filter(str.isdigit, os.listdir("/proc")):
@@ -260,7 +268,12 @@ ui.check("the shell never started the daemon", not on_bus("org.shelf.Agent1"))
 
 # ---- missed while the daemon was off
 gone_by = int(time.time()) - 3600
-change("INSERT INTO events(title, place, start, end, created, alert, told) VALUES ('Missed sign-up', '', ?, ?, 0, 10, ?)", gone_by, gone_by + 600, gone_by - 7200)
+for title in ("Dropped plan", "Missed sign-up"):
+    change("INSERT INTO events(title, place, start, end, created, alert, told) VALUES (?, '', ?, ?, 0, 10, ?)", title, gone_by, gone_by + 600, gone_by - 7200)
+db = sqlite3.connect(DATA / "reminders.sqlite3", timeout=10)
+db.execute("INSERT INTO reminders(text, due, created) VALUES ('Water the plants', ?, 0)", (gone_by,))
+db.commit()
+db.close()
 again = subprocess.Popen(daemon[0], env=daemon[1], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 ui.check("missed while off: told at the start", row("It was", wait=15) is not None)
 time.sleep(0.8)
@@ -271,9 +284,40 @@ again = subprocess.Popen(daemon[0], env=daemon[1], stdout=subprocess.DEVNULL, st
 ui.wait_for(lambda: on_bus("org.shelf.Agent1"), 10)
 time.sleep(3)
 told = [r for r in rows() if "It was" in r[0]]      # alerts stay until they are put away
-ui.check("once, whatever starts again", len(told) == 1, told)
+ui.check("once, whatever starts again", len(told) == 2, told)
 ui.shell("ToggleNotificationCenter")
 time.sleep(1.5)
 ui.capture(f"{MODE}-alert-center")
+ui.shell("ToggleNotificationCenter")
+time.sleep(1)
+
+
+def click_alert(name):
+    """in Notification Center, where a stack of them opens first"""
+    ui.shell("ToggleNotificationCenter")
+    time.sleep(1.5)
+    for _ in range(2):
+        r = row(name, wait=0, pick=right) or next((r for r in rows() if r[0].startswith(("Reminder", "Dropped", "Missed")) and right(r)), None)
+        if r:
+            ui.click(r[3][0], r[3][1] + 28, 1.5)
+
+
+# their sender has been restarted since: a click is the shell's own business
+change("DELETE FROM events WHERE title = 'Dropped plan'")
+click_alert("Missed sign-up")
+ui.check("a click opens the event although Jarvis was restarted since", in_app("Done", wait=12) is not None and in_app("Missed sign-up", wait=2) is not None)
+ui.check("Notification Center went, and the alert with it", row("Dropped plan", wait=0, pick=right) is None and ui.wait_for(lambda: not any(r[0].startswith("Missed sign-up") for r in rows()), 3))
+time.sleep(0.8)
+ui.capture(f"{MODE}-alert-center-clicked")
+ui.key(ui.ESC, 0.8)
+click_alert("Dropped plan")
+ui.check("one that was deleted meanwhile says so", in_app("no longer in your calendar", wait=8) is not None)
+time.sleep(0.8)
+ui.capture(f"{MODE}-alert-gone")
+ui.key(ui.ESC, 0.8)
+ui.kwin_js("for (const w of workspace.windowList()) if (w.resourceClass.includes('jarvis')) w.minimized = true")
+time.sleep(1.2)
+click_alert("Water the plants")
+ui.check("a reminder brings Jarvis forward, without a sheet", ui.wait_for(lambda: "jarvis" in ui.active_window(), 8) and in_app("Done", wait=0) is None, ui.active_window())
 again.terminate()
 ui.finish()

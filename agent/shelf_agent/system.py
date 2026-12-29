@@ -287,8 +287,10 @@ class Executor:
     async def screenshot(self) -> Result:
         return await self.run(self.SHELL_DBUS + ["org.shelf.Shell.Screenshot", "3"])
 
-    async def notify(self, title: str, body: str) -> Result:
-        """A timer that has run out. It must reach the user, and only once: while the shell restarts nobody takes notifications, so
+    async def notify(self, title: str, body: str, opens: str = "") -> Result:
+        """A click opens Jarvis ("app") or an event's page ("event:<key>"); the shell does that alone, whatever became of this process.
+
+        A timer that has run out. It must reach the user, and only once: while the shell restarts nobody takes notifications, so
         this waits for it. A shell that is only slow (124) has the message already."""
         while True:
             r = await self.run(["gdbus", "wait", "--session", "--timeout", "60", "org.freedesktop.Notifications"], timeout=70)
@@ -299,7 +301,7 @@ class Executor:
                                     "--object-path", "/org/freedesktop/Notifications", "--method",
                                     "org.freedesktop.Notifications.Notify", "--", "Jarvis", "0", "jarvis", title,   # --: a label may start with a dash
                                     html.escape(body, quote=False),    # markup counts in there
-                                    "[]", "{}", "0"])
+                                    "[]", f"{{'x-shelf-jarvis': <'{opens}'>}}" if opens else "{}", "0"])
                 if r.ok or r.code == 124 or not re.search(r"ServiceUnknown|NameHasNoOwner|NoReply|UnknownObject|UnknownMethod|Disconnected|Spawn", r.err):
                     return r
             await asyncio.sleep(1)

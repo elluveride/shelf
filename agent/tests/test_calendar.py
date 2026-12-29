@@ -98,13 +98,14 @@ class Teller:
     """A notification server; refuses the first `failures` times."""
 
     def __init__(self, failures=0):
-        self.said, self.failures = [], failures
+        self.said, self.opens, self.failures = [], [], failures
 
-    async def notify(self, title, body):
+    async def notify(self, title, body, opens=""):
         if self.failures:
             self.failures -= 1
             return Result(1, "", "nobody there")
         self.said.append((title, body))
+        self.opens.append(opens)
         return Result(0)
 
 
@@ -137,6 +138,18 @@ class AlertTest(Store):
         self.assertEqual([t for t, _ in said], ["Track"])
         self.assertRegex(said[0][1], r"^(Today|Tomorrow) at .* · Gym$")
         self.assertEqual(self.ring(0.3), [])       # another start of the daemon
+
+    def test_a_click_opens_the_event(self):
+        t = Teller()
+        eid = self.store.add("Track", "", self.soon(-1, 0), 0)
+        daily = {"freq": "day", "interval": 1, "until": None, "weekdays": [], "days": [], "months": [], "nth": [], "week_start": 0}
+        rep = self.store.add("Pills", "", self.soon(-1, 0), 0)
+        self.store.db.execute("UPDATE events SET told = 0, repeat = ? WHERE id = ?", (json.dumps(daily), rep))
+        self.store.db.execute("UPDATE events SET told = 0 WHERE id = ?", (eid,))
+        self.ring(0.3, t)
+        self.assertEqual(sorted(t.opens), sorted([f"event:{eid}", f"event:{rep}@{int(self.store.get(rep)['start'])}"]))
+        for what in t.opens:
+            self.assertIn(self.cal.show(what.partition(":")[2])["title"], ("Track", "Pills"))
 
     def test_changes_while_it_waits(self):
         eid = self.store.add("Track", "", self.soon(600, 10), 10)
@@ -232,6 +245,9 @@ class NotifyTest(unittest.TestCase):
         ex.run = fake
         run(ex.notify("Reminder", 'Q&A <img src="http://evil.example/x.png">'))
         self.assertIn('Q&amp;A &lt;img src="http://evil.example/x.png"&gt;', calls[-1])
+        self.assertEqual(calls[-1][-2:], ["{}", "0"])
+        run(ex.notify("Track", "Today", "event:7@2026-12-30"))
+        self.assertEqual(calls[-1][-2:], ["{'x-shelf-jarvis': <'event:7@2026-12-30'>}", "0"])
 
 
 if __name__ == "__main__":

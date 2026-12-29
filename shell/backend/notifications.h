@@ -20,6 +20,7 @@ struct Notification {
     int urgency = 1;      // 0 low, 1 normal, 2 critical
     int timeoutMs = -1;   // -1 server default, 0 never
     bool resident = false;
+    QString jarvis;       // hint x-shelf-jarvis: what a click opens in Jarvis, "event:<key>" or "app"
     QString replyPlaceholder;   // the inline-reply field's hint ("Message")
     bool banner = true;   // currently shown as a banner
     bool keepInCenter = true;   // Settings > Notifications > app: "Show in Notification Center"
@@ -109,11 +110,14 @@ Q_SIGNALS:
     void arrived(uint id, bool quiet);   // a new or updated notification; quiet = no banner (Do Not Disturb, "None")
     void actionInvoked(uint id, const QString &actionKey);
     void replied(uint id, const QString &text);
+    // A click on one of Jarvis' alerts. The shell opens it itself: the daemon that sent it may have been restarted since
+    void jarvisWanted(const QString &what);
     // A banner wants a sound: a Shelf sound id ("notification") or an absolute file from the sound-file hint
     void soundRequested(const QString &idOrFile);
 
 private:
     int indexOf(uint id) const;
+    void act(const Notification &n, const QString &action);
     void arm(uint id, int ms);
     QUrl imageFromHints(uint id, const QVariantMap &hints) const;
     QVariantMap itemMap(const Notification &n) const;

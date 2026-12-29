@@ -71,7 +71,8 @@ class Watch:
     def waiting(self) -> list[dict]:
         raise NotImplementedError
 
-    def message(self, r: dict) -> tuple[str, str]:
+    def message(self, r: dict) -> tuple[str, str, str]:
+        """title, text, and what a click opens (Executor.notify)"""
         raise NotImplementedError
 
     def settled(self, r: dict):
@@ -137,7 +138,7 @@ class Reminders(Watch):
 
     def message(self, r):
         late = time.time() - r["due"] > 120
-        return "Reminder", r["text"] + (f" (it was due {when(r['due'])})" if late else "")
+        return "Reminder", r["text"] + (f" (it was due {when(r['due'])})" if late else ""), "app"     # there is no page of reminders
 
     def settled(self, r):
         self.store.set_told(r["id"])

@@ -215,7 +215,7 @@ class Calendar(Watch):
         e = r["event"]
         over = _begins(e) < time.time() - 120 and not e["day"]
         text = span_text(e)
-        return e["title"], ("It was " + text if over else text[0].upper() + text[1:]) + (f" · {e['place']}" if e["place"] else "")
+        return e["title"], ("It was " + text if over else text[0].upper() + text[1:]) + (f" · {e['place']}" if e["place"] else ""), f"event:{event_key(e)}"
 
     def settled(self, r):
         self.store.set_told(r["id"], r["due"])

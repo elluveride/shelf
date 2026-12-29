@@ -91,7 +91,8 @@ Conversations (API messages + what the user saw: messages, sheets with their ans
 ## Reminders, calendar and notes
 Local only, no accounts. Reminders (`reminders.py`) and events (`events.py`) are SQLite files beside `memory.sqlite3`; the shell's Calendar widget
 shows the next events from `calendar/upcoming.json`, which the daemon replaces on every change (the shell never calls or starts it for that).
-An event can have an alert (`ALERTS` in `events.py`), told the way reminders are (`reminders.Watch`).
+An event can have an alert (`ALERTS` in `events.py`), told the way reminders are (`reminders.Watch`). The notification's hint
+`x-shelf-jarvis` (`event:<key>` or `app`) says what a click opens; the shell opens it alone, so it works whatever became of the daemon.
 Calendar files: the Jarvis app opens them, `PreviewCalendar` reads them (`ics.py`; sizes, damage and unknown rules in its limits), and only `AddCalendar` with the
 token of exactly what was shown adds something. Repeating events are rules (`repeats.py`), never copies. Notes (`notes.py`) are text files in `~/Documents/Notes` (or the Documents folder of `user-dirs.dirs`), and the note
 on the desktop's Notes widget is not one of them. A new note never replaces a file, Undo gives up once somebody changed the note, and

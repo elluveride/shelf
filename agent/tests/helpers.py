@@ -135,7 +135,7 @@ class FakeExecutor(Executor):
     async def status(self):
         return {"battery_percent": 81, "battery_status": "Discharging", "volume_percent": 50, "wifi_on": True}
 
-    async def notify(self, title, body):
+    async def notify(self, title, body, opens=""):
         self.t.add("notify", title, body)
         return Result(0)
 

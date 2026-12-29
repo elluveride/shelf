@@ -10,6 +10,7 @@
 #include <QDBusMetaType>
 #include <QDir>
 #include <QImage>
+#include <QRegularExpression>
 #include <QStandardPaths>
 
 // ---------------------------------------------------------------- D-Bus adaptor (spec wire format)
@@ -182,6 +183,10 @@ uint NotificationsModel::notify(const QString &appName, uint replacesId, const Q
     n.urgency = hints.value(QStringLiteral("urgency"), 1).toInt();
     n.resident = hints.value(QStringLiteral("resident")).toBool();
     n.replyPlaceholder = hints.value(QStringLiteral("x-kde-reply-placeholder-text")).toString();
+    // Any app can send it, so it says no more than which page to show
+    static const QRegularExpression page(QStringLiteral("\\A(app|event:[0-9]{1,18}(@[0-9-]{1,20})?)\\z"));
+    if (const QString what = hints.value(QStringLiteral("x-shelf-jarvis")).toString(); page.match(what).hasMatch())
+        n.jarvis = what;
     n.timeoutMs = expireTimeout;
     n.image = imageFromHints(n.id, hints);
     n.time = QDateTime::currentDateTime();
@@ -300,13 +305,21 @@ void NotificationsModel::close(uint id, uint reason)
     Q_EMIT notificationClosed(id, reason);
 }
 
+void NotificationsModel::act(const Notification &n, const QString &action)
+{
+    const QString what = action == u"default" ? n.jarvis : QString();   // `n` may be gone after the first signal
+    Q_EMIT actionInvoked(n.id, action);
+    if (!what.isEmpty())
+        Q_EMIT jarvisWanted(what);
+}
+
 void NotificationsModel::invoke(uint id, const QString &action)
 {
     const int i = indexOf(id);
     if (i < 0)
         return;
     const bool resident = m_items[i].resident;
-    Q_EMIT actionInvoked(id, action);
+    act(m_items[i], action);
     if (!resident)
         close(id, 2);
 }
@@ -327,7 +340,7 @@ bool NotificationsModel::trigger(uint id, const QString &action)
     if (i < 0)
         return false;
     const bool resident = m_items[i].resident;
-    Q_EMIT actionInvoked(id, action);
+    act(m_items[i], action);
     return !resident;
 }
 
