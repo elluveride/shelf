@@ -11,4 +11,4 @@ StartupNotify=true
 StartupWMClass=org.shelf.jarvis
 Categories=Qt;Utility;
 Keywords=siri;assistant;ai;chat;ask;
-MimeType=
+MimeType=text/calendar;

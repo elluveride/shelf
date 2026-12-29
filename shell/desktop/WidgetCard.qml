@@ -91,7 +91,7 @@ Item {
                            : card.kind === "photos" ? photos : card.kind === "worldclock" ? worldclock
                            : card.kind === "nowplaying" ? nowplaying : null
         }
-        Component { id: calendar; CalendarWidget { size: card.size; look: card.look } }
+        Component { id: calendar; CalendarWidget { size: card.size; look: card.look; active: !card.preview && !card.editing } }
         Component { id: clock; ClockWidget { size: card.size; look: card.look; live: card.ticksOutside } }
         Component { id: system; SystemWidget { size: card.size; look: card.look; onDesktop: card.atRest } }
         Component { id: weather; WeatherWidget { size: card.size; look: card.look; preview: card.preview } }

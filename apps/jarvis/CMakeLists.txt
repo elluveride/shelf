@@ -6,13 +6,13 @@ find_package(KF6WindowSystem REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(WEBP REQUIRED IMPORTED_TARGET libwebp libwebpdemux)   # attached pictures (src/picture.cpp)
 
-set(JARVIS_QML Main.qml Sidebar.qml Transcript.qml Composer.qml ChatItem.qml JarvisCard.qml)
+set(JARVIS_QML Main.qml Sidebar.qml Transcript.qml Composer.qml ChatItem.qml JarvisCard.qml CalendarSheet.qml)
 set(JARVIS_QML_FILES)
 foreach(f ${JARVIS_QML})
     set_source_files_properties(qml/${f} PROPERTIES QT_RESOURCE_ALIAS ${f})
     list(APPEND JARVIS_QML_FILES qml/${f})
 endforeach()
-foreach(f Switch FocusRing)   # System Settings' own
+foreach(f Switch FocusRing PushButton PopupButton)   # System Settings' own
     set_source_files_properties(../settings/qml/controls/${f}.qml PROPERTIES QT_RESOURCE_ALIAS ${f}.qml)
     list(APPEND JARVIS_QML_FILES ../settings/qml/controls/${f}.qml)
 endforeach()

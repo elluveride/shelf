@@ -2,12 +2,17 @@ import QtQuick
 import ShelfKit
 import ShelfShell
 
-// Calendar widget content. small: the month (ref 15); medium: today's weekday + date beside the month;
-// large: the month with bigger rows. Shelf reads no calendar events, so none are shown.
+// Calendar widget content. With events in the next days (CalendarEvents: Jarvis' local calendar) it is macOS' "Up Next".
+// small: weekday, date and what is next, without events the month (ref 15); medium: the same beside the month; large: the
+// month with bigger rows, the events under it. A click on an event opens it in Jarvis.
 Item {
     id: cal
     property string size: "small"
     property QtObject look   // WidgetCard's colours
+    property bool active: true   // clicks count: not in the gallery, not while widgets are edited
+    readonly property var coming: CalendarEvents.coming
+    readonly property bool busy: coming.length > 0
+    Binding { target: CalendarEvents; property: "clock24h"; value: ShellSettings.clock24h }
     readonly property date today: MinuteClock.now
     readonly property var cells: {
         const y = today.getFullYear(), m = today.getMonth()
@@ -19,9 +24,79 @@ Item {
     }
     readonly property bool big: size === "large"
 
-    Column {   // medium: weekday + big date on the left
-        visible: cal.size === "medium"
-        width: parent.width * 0.42
+    // The next events that fit into `height`, under their days' names. `headed`: today gets one too.
+    component UpNext: Column {
+        id: next
+        property bool headed: false
+        spacing: Tokens.widgetsEventGap
+        readonly property var rows: {
+            const out = []
+            let left = height, day = headed ? "" : qsTr("Today")
+            for (const e of cal.coming) {
+                const head = e.day !== day
+                left -= Tokens.widgetsEventRow + (out.length ? spacing : 0) + (head ? Tokens.widgetsEventHeading + spacing : 0)
+                if (left < 0) break
+                if (head) out.push({ heading: day = e.day })
+                out.push(e)
+            }
+            return out
+        }
+        Repeater {
+            model: next.rows
+            Item {
+                id: row
+                required property var modelData
+                required property int index
+                readonly property bool heading: modelData.heading !== undefined
+                width: next.width
+                height: heading ? Tokens.widgetsEventHeading : Tokens.widgetsEventRow
+                Accessible.role: heading ? Accessible.Heading : Accessible.Button
+                Accessible.name: heading ? modelData.heading : modelData.title
+                Accessible.description: heading ? "" : modelData.day + ", " + modelData.time + (modelData.place ? ", " + modelData.place : "")
+                Accessible.onPressAction: open()
+                function open() {
+                    if (heading || !cal.active) return
+                    ShellState.notificationCenterOpen = false
+                    CalendarEvents.open(modelData.key)
+                }
+                Text {
+                    visible: row.heading
+                    anchors.bottom: parent.bottom
+                    text: (row.modelData.heading || "").toUpperCase()
+                    font: Tokens.caption2StyleEmphasizedFont
+                    color: cal.look.inkSecondary
+                }
+                Rectangle {
+                    id: bar
+                    visible: !row.heading
+                    width: Tokens.widgetsEventBar; height: parent.height; radius: width / 2
+                    color: cal.look.accent
+                }
+                Column {
+                    visible: !row.heading
+                    anchors { left: bar.right; leftMargin: Tokens.widgetsEventBarGap; right: parent.right; verticalCenter: parent.verticalCenter }
+                    Text {
+                        width: parent.width; elide: Text.ElideRight; maximumLineCount: 1
+                        text: row.modelData.title || ""; textFormat: Text.PlainText
+                        font: Tokens.subheadlineStyleEmphasizedFont
+                        color: cal.look.ink
+                    }
+                    Text {
+                        width: parent.width; elide: Text.ElideRight; maximumLineCount: 1
+                        text: (row.modelData.time || "") + (row.modelData.place && cal.big ? " \u00b7 " + row.modelData.place : ""); textFormat: Text.PlainText
+                        font: Tokens.caption1StyleFont
+                        color: cal.look.inkSecondary
+                    }
+                }
+                TapHandler { enabled: !row.heading && cal.active; onTapped: row.open() }
+            }
+        }
+    }
+
+    Column {   // small with events, medium: weekday + big date on the left
+        id: date
+        visible: cal.size === "medium" || (cal.size === "small" && cal.busy)
+        width: cal.size === "small" ? parent.width : parent.width * 0.42
         spacing: 0
         Text {
             text: Qt.formatDate(cal.today, "dddd").toUpperCase()
@@ -33,13 +108,29 @@ Item {
             font: Tokens.widgetTempFont
             color: cal.look.ink
         }
+        Text {
+            visible: !cal.busy
+            text: qsTr("No upcoming events")
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+            font: Tokens.subheadlineStyleFont
+            color: cal.look.inkSecondary
+        }
+    }
+    UpNext {
+        visible: cal.big ? cal.busy : date.visible
+        headed: cal.big
+        anchors { left: parent.left; bottom: parent.bottom }
+        width: date.visible ? date.width : parent.width
+        height: parent.height - (cal.big ? month.height + month.spacing : date.height)
     }
 
     Column {
         id: month
+        visible: cal.size !== "small" || !cal.busy
         anchors.right: parent.right
         width: cal.size === "medium" ? parent.width * 0.55 : parent.width
-        height: parent.height
+        height: cal.big && cal.busy ? parent.height * Tokens.widgetsEventsMonth : parent.height
         spacing: cal.big ? 8 : 3
         Text {
             text: cal.big ? Qt.formatDate(cal.today, "MMMM yyyy") : Qt.formatDate(cal.today, "MMMM").toUpperCase()

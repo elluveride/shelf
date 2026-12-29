@@ -57,15 +57,25 @@ class ReminderStore:
         return self._select("done IS NULL AND told IS NULL AND due IS NOT NULL ORDER BY due")
 
 
-class Reminders:
-    """The store and the clock beside it. Until start() (the daemon's, on its event loop) nothing rings."""
+class Watch:
+    """The clock beside a list of things to tell, reminders or events' alerts. Until start() (the daemon's, on its event loop) nothing
+    rings. A subclass says what is `waiting` ({"id", "due", ...}) and how it is told; only what was told is `settled`."""
+    REST: float | None = None     # look again after so long even when nothing is due
 
-    def __init__(self, path: Path, executor):
-        self.store = ReminderStore(path)
+    def __init__(self, executor):
         self.executor = executor
         self._changed: asyncio.Event | None = None
         self._task: asyncio.Task | None = None
         self._telling: dict[int, asyncio.Task] = {}
+
+    def waiting(self) -> list[dict]:
+        raise NotImplementedError
+
+    def message(self, r: dict) -> tuple[str, str]:
+        raise NotImplementedError
+
+    def settled(self, r: dict):
+        raise NotImplementedError
 
     def start(self):
         self._changed = asyncio.Event()
@@ -77,7 +87,6 @@ class Reminders:
                 self._task.cancel()
             except RuntimeError:   # its loop is gone already
                 pass
-        self.store.close()
 
     def changed(self):
         if self._changed is not None:
@@ -87,7 +96,8 @@ class Reminders:
         from .tools import wait_through_sleep
         while True:
             self._changed.clear()
-            waiting = [r for r in self.store.waiting() if r["id"] not in self._telling]
+            time.tzset()      # the time zone may be another one by now
+            waiting = [r for r in self.waiting() if r["id"] not in self._telling]
             now = time.time()
             for r in waiting:
                 if r["due"] <= now:
@@ -96,6 +106,8 @@ class Reminders:
             waits = [asyncio.ensure_future(self._changed.wait())]
             if later or self._telling:   # one that couldn't be told (no notification server yet) is tried again
                 waits.append(asyncio.ensure_future(wait_through_sleep(min([LOOK_AGAIN, *later]))))
+            elif self.REST:
+                waits.append(asyncio.ensure_future(wait_through_sleep(self.REST)))
             try:
                 await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
             finally:
@@ -104,12 +116,31 @@ class Reminders:
 
     async def _tell(self, r: dict):
         try:
-            late = time.time() - r["due"] > 120
-            res = await self.executor.notify("Reminder", r["text"] + (f" (it was due {when(r['due'])})" if late else ""))
+            res = await self.executor.notify(*self.message(r))
             if res.ok or res.code == 124:
-                self.store.set_told(r["id"])
+                self.settled(r)
         finally:
             self._telling.pop(r["id"], None)
+
+
+class Reminders(Watch):
+    def __init__(self, path: Path, executor):
+        super().__init__(executor)
+        self.store = ReminderStore(path)
+
+    def close(self):
+        super().close()
+        self.store.close()
+
+    def waiting(self):
+        return self.store.waiting()
+
+    def message(self, r):
+        late = time.time() - r["due"] > 120
+        return "Reminder", r["text"] + (f" (it was due {when(r['due'])})" if late else "")
+
+    def settled(self, r):
+        self.store.set_told(r["id"])
 
 
 def parse_due(text) -> float | None:

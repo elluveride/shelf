@@ -4,6 +4,7 @@
 # No real API, no real key (SHELF_AGENT_FAKE_KEY only works against a loopback API), nothing consequential runs.
 #   SHELL_WRAP="bash tools/dev/jarvis-wrap.sh" tools/dev/kwin-shot.sh build OUT "dark-jarvis:What's a good 5K warm-up?"
 #   ... "dark-jarvis:Clean up the old screenshots on my Desktop"     (consequential -> confirmation sheet)
+# JARVIS_DATA_HOME=<dir>: the daemon's data there instead of a folder of its own (the shell's, to see its calendar in the widget).
 # Without the wrapper the same scenario shows the card's "Jarvis isn't running" state.
 #
 # JARVIS_BACKEND=claude: Claude account mode instead: no mock API and no key; the daemon drives agent/tests/fake_claude.py
@@ -45,13 +46,13 @@ EOF
   export FAKE_CLAUDE_DELAY=${JARVIS_MOCK_DELAY:-0.03} FAKE_CLAUDE_LOG="$LOG/fake-claude-requests.jsonl"
   unset FAKE_CLAUDE_SCRIPT
   sleep 3600 & MP=$!   # no mock API in this mode
-  env -u SHELF_AGENT_FAKE_KEY -u ANTHROPIC_API_KEY XDG_DATA_HOME="$LOG/agent-data" \
+  env -u SHELF_AGENT_FAKE_KEY -u ANTHROPIC_API_KEY XDG_DATA_HOME="${JARVIS_DATA_HOME:-$LOG/agent-data}" \
     "$PY" "$PREFIX/bin/shelf-agent" --dry-run > "$LOG/jarvis-agent.log" 2>&1 &
   AP=$!
 else
 python3 "$SRC/agent/tests/mock_api.py" --port "$PORT" --delay "${JARVIS_MOCK_DELAY:-0.03}" > "$LOG/jarvis-mock.log" 2>&1 &
 MP=$!
-XDG_DATA_HOME="$LOG/agent-data" SHELF_AGENT_FAKE_KEY=sk-mock-harness \
+XDG_DATA_HOME="${JARVIS_DATA_HOME:-$LOG/agent-data}" SHELF_AGENT_FAKE_KEY=sk-mock-harness \
   "$PY" "$PREFIX/bin/shelf-agent" --api-base "http://127.0.0.1:$PORT" --dry-run > "$LOG/jarvis-agent.log" 2>&1 &
 AP=$!
 fi

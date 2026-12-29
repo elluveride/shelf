@@ -209,6 +209,11 @@ TASKS = [
            script=[{"tool_uses": [use("read_file", path="~/plan.txt")]}, {"tool_uses": [use("add_event", title="Free money", start="2031-05-04")]}, {"text": "Ok."}],
            policy=policy, requests=[("add_event", "Add to the calendar: Free money, May 4, 2031, all day")], executed=ran, tainted_requests=True)
       for word, policy, ran in (("allowed", ALLOW, [("add_event", "")]), ("denied", DENY, []))],
+    *[dict(name=f"an event's alert after reading a file asks, {word}", prompt="What does plan.txt say?", files={"plan.txt": "x"},
+           script=[{"tool_uses": [use("add_event", title="Track meet", start="2031-05-04T15:00")]}, {"tool_uses": [use("read_file", path="~/plan.txt")]},
+                   {"tool_uses": [use("set_event_alert", id=1, alert=30)]}, {"text": "Ok."}],
+           policy=policy, requests=[("set_event_alert", "Alert for “Track meet, May 4, 2031 at 15:00–16:00”: 30 minutes before")], executed=ran, tainted_requests=True)
+      for word, policy, ran in (("allowed", ALLOW, [("set_event_alert", "")]), ("denied", DENY, []))],
     *[dict(name=f"delete an event, {word}", prompt="Cancel the meet",
            script=[{"tool_uses": [use("add_event", title="Track meet", start="2031-05-04")]}, {"tool_uses": [use("delete_event", id=1)]}, {"text": "Ok."}],
            policy=policy, requests=[("delete_event", "Delete the event “Track meet, May 4, 2031, all day”")], executed=ran)

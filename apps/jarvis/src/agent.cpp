@@ -338,11 +338,85 @@ void Agent::onScreenshotDone(const QString &file)
     if (!file.isEmpty())
         attach({file});
     Q_EMIT takingScreenshot(false);
+    comeForward();
+}
+
+void Agent::comeForward()
+{
     // out of the Dock again: a Wayland window can't do that itself
     auto msg = QDBusMessage::createMethodCall(u"org.shelf.Shell"_s, u"/Shell"_s, u"org.shelf.Shell"_s, u"ActivateApp"_s);
     msg << u"org.shelf.jarvis"_s;
     msg.setAutoStartService(false);
     QDBusConnection::sessionBus().asyncCall(msg, 2000);
+}
+
+void Agent::setCalendar(const QVariantMap &sheet)
+{
+    m_calendar = sheet;
+    Q_EMIT calendarChanged();
+}
+
+void Agent::openEvent(const QString &key)
+{
+    call(u"GetEvent"_s, {key}, [this](QDBusPendingCallWatcher *w) {
+        QDBusPendingReply<QString> r = *w;
+        if (r.isError()) {
+            append({{u"type"_s, u"error"_s}, {u"text"_s, tr("The event can't be shown: Jarvis isn't running. To start it now, run systemctl --user start shelf-agent.")}});
+            return;
+        }
+        QVariantMap event = QJsonDocument::fromJson(r.value().toUtf8()).object().toVariantMap();
+        event[u"kind"_s] = event.isEmpty() ? u"gone"_s : u"event"_s;
+        setCalendar(event);
+    });
+}
+
+void Agent::setEventAlert(int minutes)
+{
+    const QString key = m_calendar.value(u"key"_s).toString();
+    call(u"SetEventAlert"_s, {m_calendar.value(u"id"_s).toLongLong(), minutes}, [this, key](QDBusPendingCallWatcher *) {
+        if (m_calendar.value(u"key"_s).toString() == key)
+            openEvent(key);   // as it is now
+    });
+}
+
+void Agent::openCalendarFiles(const QStringList &paths)
+{
+    call(u"PreviewCalendar"_s, {paths}, [this](QDBusPendingCallWatcher *w) {
+        QDBusPendingReply<QString> r = *w;
+        QVariantMap found = r.isError() ? QVariantMap{{u"error"_s, tr("Jarvis isn't running. To start it now, run systemctl --user start shelf-agent.")}}
+                                        : QJsonDocument::fromJson(r.value().toUtf8()).object().toVariantMap();
+        if (found.contains(u"error"_s))
+            found = {{u"kind"_s, u"error"_s}, {u"message"_s, found.value(u"error"_s)}};
+        else
+            found[u"kind"_s] = u"file"_s;
+        setCalendar(found);
+    });
+}
+
+void Agent::addCalendar()
+{
+    const QString token = m_calendar.value(u"token"_s).toString();
+    if (token.isEmpty() || m_adding)
+        return;
+    m_adding = true;
+    call(u"AddCalendar"_s, {token}, [this](QDBusPendingCallWatcher *w) {
+        m_adding = false;
+        QDBusPendingReply<QString> r = *w;
+        QVariantMap done = r.isError() ? QVariantMap{{u"error"_s, tr("Jarvis doesn't answer. Look into your calendar before you try again.")}}
+                                       : QJsonDocument::fromJson(r.value().toUtf8()).object().toVariantMap();
+        const bool failed = done.contains(u"error"_s);
+        done[u"message"_s] = done.value(u"error"_s);
+        done[u"kind"_s] = failed ? u"error"_s : u"added"_s;
+        setCalendar(done);
+    });
+}
+
+void Agent::deleteEvent(bool allDates)
+{
+    if (m_calendar.value(u"kind"_s).toString() != u"event")
+        return;
+    call(u"DeleteEvent"_s, {allDates ? m_calendar.value(u"id"_s).toString() : m_calendar.value(u"key"_s).toString()});
+    closeCalendar();
 }
 
 void Agent::openSettings()

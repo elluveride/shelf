@@ -29,6 +29,8 @@ class Agent : public QObject
     Q_PROPERTY(QVariantList transcript READ transcript NOTIFY transcriptChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString status READ status NOTIFY busyChanged)   // last "Reading …" line while busy
+    Q_PROPERTY(QVariantMap calendar READ calendar NOTIFY calendarChanged)   // the sheet over the window: {} | {kind: "event", id, key, title, when, place, notes, repeats, alert, alerts} | {kind: "gone"}
+    // | {kind: "file", token, file, new, changed, same, events, more, notes} | {kind: "added", new, changed} | {kind: "error", message}
     Q_PROPERTY(QStringList attachments READ attachments NOTIFY attachmentsChanged)   // absolute paths for the next ask
 
 public:
@@ -46,6 +48,7 @@ public:
     bool busy() const { return m_busy; }
     QString status() const { return m_status; }
     QStringList attachments() const { return m_attachments; }
+    QVariantMap calendar() const { return m_calendar; }
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void open(const QString &id);
@@ -65,6 +68,13 @@ public:
     Q_INVOKABLE void removeAttachment(int index);
     Q_INVOKABLE void clearAttachments();
     Q_INVOKABLE bool isPicture(const QString &path) const;   // shown as a small picture; goes along as one (pictures.py)
+    void comeForward();   // the shell brings the window to the front, out of the Dock too
+    Q_INVOKABLE void openEvent(const QString &key);   // a row of the Calendar widget
+    Q_INVOKABLE void setEventAlert(int minutes);      // of the one shown; -1 = none
+    Q_INVOKABLE void deleteEvent(bool allDates);      // the one shown; the sheet has asked
+    void openCalendarFiles(const QStringList &paths);   // .ics: shows what is in them
+    Q_INVOKABLE void addCalendar();                   // what is shown, after the user's Add
+    Q_INVOKABLE void closeCalendar() { setCalendar({}); }
     Q_INVOKABLE void openSettings();   // System Settings > Jarvis (sign in / API key / model)
 
 Q_SIGNALS:
@@ -76,6 +86,7 @@ Q_SIGNALS:
     void transcriptChanged();
     void busyChanged();
     void attachmentsChanged();
+    void calendarChanged();
     void finished(const QString &conversationId);   // a turn of the open conversation ended (tests, --grab)
 
 private Q_SLOTS:
@@ -93,6 +104,7 @@ private:
     void append(const QVariantMap &item);
     void setBusy(bool busy, const QString &status = {});
     void load(const QString &id);
+    void setCalendar(const QVariantMap &sheet);
     void call(const QString &method, const QVariantList &args, std::function<void(QDBusPendingCallWatcher *)> done = {});
 
     QDBusServiceWatcher *m_watcher = nullptr;
@@ -103,4 +115,6 @@ private:
     QString m_query, m_current, m_title, m_status;
     bool m_pinned = false, m_tainted = false, m_busy = false;
     QStringList m_attachments;
+    QVariantMap m_calendar;
+    bool m_adding = false;
 };

@@ -149,7 +149,8 @@ QString textIn(QQuickItem *i, int depth, QString &symbol)
 QString plain(QString s)
 {
     static const QRegularExpression tags(u"<[^>]*>"_s);
-    return s.remove(tags).simplified().left(200);
+    s.remove(tags).replace(u"&lt;"_s, u"<"_s).replace(u"&gt;"_s, u">"_s).replace(u"&amp;"_s, u"&"_s);   // a notification's text
+    return s.simplified().left(200);
 }
 }
 

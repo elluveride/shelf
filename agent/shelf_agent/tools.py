@@ -7,7 +7,7 @@
                                                       user marked read-only)
     REVERSIBLE    runs, then the UI shows an Undo     open_app, open_file, open_url, change_setting, take_screenshot,
                   chip (when it can be undone)        set_timer, remember, forget_memory, arrange_window, add_reminder,
-                                                      complete_reminder, add_event, add_note, append_note
+                                                      complete_reminder, add_event, set_event_alert, add_note, append_note
     CONSEQUENTIAL always a confirmation sheet with    run_shell_command, write_file, move_file, delete_file, every
                   the exact command/paths first       close_window, delete_reminder, delete_event, delete_note, every
                                                       other MCP tool (mcp__<server>__<tool>)
@@ -30,7 +30,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Awaitable, Callable
 
-from .events import TITLE_LIMIT, parse_day, parse_span, span_text
+from .events import ALERTS, TITLE_LIMIT, alert_phrase, alert_words, parse_alert, parse_day, parse_span, repeat_text, span_text
 from .notes import file_name
 from .reminders import TEXT_LIMIT, parse_due, when
 from .screen import Window, is_private
@@ -84,6 +84,9 @@ def is_credential_path(ctx, p: Path) -> bool:
         if p == c or c in p.parents:
             return True
     return str(p) in SYSTEM_SECRETS
+
+
+_ALERT = {"type": "integer", "enum": list(ALERTS), "description": "Minutes before the start; all-day events: 0 (that day at 9:00) or 1440 (the day before at 9:00)"}
 
 
 def _obj(props: dict, required: list[str]) -> dict:
@@ -177,7 +180,9 @@ async def list_reminders(ctx, inp):
 
 
 def _event_rows(events: list[dict]) -> list[dict]:
-    return [{"id": e["id"], "title": e["title"], "when": span_text(e), "place": e["place"]} for e in events]
+    return [{"id": e["id"], "title": e["title"], "when": span_text(e), "place": e["place"],
+             **({"repeats": repeat_text(e)} if e["repeat"] else {}),
+             **({} if e["alert"] is None else {"alert": alert_words(e["alert"], bool(e["day"]))})} for e in events]
 
 
 def _events_card(rows: list[dict]) -> dict | None:
@@ -322,17 +327,23 @@ async def complete_reminder(ctx, inp, grant=None):
     return Outcome(f"reminder {row['id']} is done", notice=f"Done: {_short(row['text'])}", undo=undo if row["done"] is None else None)
 
 
-def _event_input(inp) -> tuple[str, str, dict]:
+def _event_input(inp) -> tuple[str, str, dict, int | None]:
     title = " ".join(str(inp.get("title", "")).split())[:TITLE_LIMIT]
     if not title:
         raise ValueError("the event has no title")
-    return title, " ".join(str(inp.get("place", "") or "").split())[:TITLE_LIMIT], parse_span(inp.get("start"), inp.get("end"))
+    span = parse_span(inp.get("start"), inp.get("end"))
+    return title, " ".join(str(inp.get("place", "") or "").split())[:TITLE_LIMIT], span, parse_alert(inp.get("alert"), span)
+
+
+def _alert_text(alert: int | None, day) -> str:
+    """, alert 10 minutes before"""
+    return "" if alert is None else f", alert {alert_phrase(alert, bool(day))}"
 
 
 def describe_add_event(ctx, inp):
     try:
-        title, place, span = _event_input(inp)
-        text = f"{title}, {span_text(span)}" + (f", {place}" if place else "")
+        title, place, span, alert = _event_input(inp)
+        text = f"{title}, {span_text(span)}" + (f", {place}" if place else "") + _alert_text(alert, span.get("day"))
     except ValueError:   # it won't be added either
         text = " ".join(str(inp.get("title", "")).split())
     return f"Add to the calendar: {text}", {"title": "Add this event?", "memory": text}
@@ -340,17 +351,42 @@ def describe_add_event(ctx, inp):
 
 async def add_event(ctx, inp, grant=None):
     try:
-        title, place, span = _event_input(inp)
+        title, place, span, alert = _event_input(inp)
     except ValueError as e:
         return _no(ctx, grant, str(e))
-    eid = await ctx.executor.own_list("add_event", lambda: ctx.events.add(title, place, span), grant)
+    eid = await ctx.executor.own_list("add_event", lambda: ctx.events.add(title, place, span, alert), grant)
 
     async def undo():
         ctx.events.delete(eid)
         return f"Removed “{_short(title)}” from the calendar"
     at = span_text(span)
-    return Outcome(f"added event {eid}: {title}, {at}" + (f", {place}" if place else ""), notice=f"Event {at}: {_short(title)}", undo=undo,
-                   card=_events_card(_event_rows([ctx.events.get(eid)])))
+    return Outcome(f"added event {eid}: {title}, {at}" + (f", {place}" if place else "") + _alert_text(alert, span.get("day")),
+                   notice=f"Event {at}: {_short(title)}", undo=undo, card=_events_card(_event_rows([ctx.events.get(eid)])))
+
+
+def describe_set_event_alert(ctx, inp):
+    e = _event(ctx, inp)
+    text = f"{e['title']}, {span_text(e)}" if e else f"event {inp.get('id')}"
+    return (f"Alert for “{text}”: {alert_words(int(inp['alert']), bool(e and e['day']))}" if str(inp.get("alert", "")).isdecimal() else f"No alert for “{text}”"), \
+        {"title": "Change this event's alert?", "memory": text}
+
+
+async def set_event_alert(ctx, inp, grant=None):
+    e = _event(ctx, inp)
+    if e is None:
+        return _no(ctx, grant, f"there is no event {inp.get('id')!r}")
+    try:
+        alert = parse_alert(inp.get("alert"), e)
+    except ValueError as err:
+        return _no(ctx, grant, str(err))
+    before = e["alert"]
+    await ctx.executor.own_list("set_event_alert", lambda: ctx.events.set_alert(e["id"], alert), grant)
+
+    async def undo():
+        ctx.events.set_alert(e["id"], before)
+        return f"The alert of “{_short(e['title'])}” is as it was"
+    text = "No alert" if alert is None else f"Alert {alert_phrase(alert, bool(e['day']))}"
+    return Outcome(f"{text}: event {e['id']}, {e['title']}", notice=f"{text}: {_short(e['title'])}", undo=undo, card=_events_card(_event_rows([ctx.events.get(e["id"])])))
 
 
 def _preview(text: str) -> str:
@@ -699,7 +735,7 @@ def _event(ctx, inp) -> dict | None:
 
 def describe_delete_event(ctx, inp):
     e = _event(ctx, inp)
-    text = f"{e['title']}, {span_text(e)}" if e else f"event {inp.get('id')}"
+    text = f"{e['title']}, {span_text(e)}" + (f", and all its other dates ({repeat_text(e)})" if e["repeat"] else "") if e else f"event {inp.get('id')}"
     return f"Delete the event “{text}”", {"title": "Delete this event?", "memory": text}
 
 
@@ -825,12 +861,14 @@ TOOLS: list[Tool] = [
          add_reminder, describe_add_reminder, escalate_after_external=True),
     Tool("complete_reminder", REVERSIBLE, "Mark a reminder as done, by its id from list_reminders.",
          _obj({"id": {"type": "integer"}}, ["id"]), complete_reminder, describe_complete_reminder, escalate_after_external=True),
-    Tool("add_event", REVERSIBLE, "Add an event to the user's local calendar when they ask for it. No notification comes; if they want one, add a "
-         "reminder too.",
+    Tool("add_event", REVERSIBLE, "Add an event to the user's local calendar when they ask for it. With `alert` a notification comes before it; "
+         "only when they want one.",
          _obj({"title": {"type": "string", "maxLength": TITLE_LIMIT},
                "start": {"type": "string", "description": "Local time, ISO 8601, e.g. 2026-12-28T15:00; a day alone (2026-12-28) for an all-day event"},
                "end": {"type": "string", "description": "The same form as start; the last day for an all-day event. Left out: an hour later, or that day"},
-               "place": {"type": "string", "maxLength": TITLE_LIMIT}}, ["title", "start"]), add_event, describe_add_event, escalate_after_external=True),
+               "place": {"type": "string", "maxLength": TITLE_LIMIT}, "alert": _ALERT}, ["title", "start"]), add_event, describe_add_event, escalate_after_external=True),
+    Tool("set_event_alert", REVERSIBLE, "Set, change or remove (without `alert`) the notification before an event, by its id from list_events, when the user asks for it.",
+         _obj({"id": {"type": "integer"}, "alert": _ALERT}, ["id"]), set_event_alert, describe_set_event_alert, escalate_after_external=True),
     Tool("add_note", REVERSIBLE, "Write a new note when the user asks for one. It never replaces a note: if the title is taken, the new one gets a number.",
          _obj({"title": {"type": "string", "maxLength": 80}, "text": {"type": "string"}}, ["title", "text"]), add_note, describe_add_note,
          escalate_after_external=True),
