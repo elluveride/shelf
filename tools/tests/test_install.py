@@ -237,6 +237,54 @@ class Install(unittest.TestCase):
         after = self.state()
         self.assertEqual({k for k in before.keys() | after.keys() if before.get(k) != after.get(k)}, {"units/power-profiles-daemon"})
 
+    def release(self, version, kwin="1", qt="1"):
+        """the folder a tester gets (packaging/test-release)"""
+        d = self.r / "home/tanner/shelf-test"
+        shutil.rmtree(d, ignore_errors=True)
+        (d / "packages").mkdir(parents=True)
+        for f in ("packaging/test-release/install.sh", "tools/setup-steps.sh"):
+            shutil.copy(REPO / f, d)
+        with tempfile.TemporaryDirectory() as t:
+            Path(t, ".BUILDINFO").write_text(f"format = 2\ninstalled = kwin-{kwin}-3-x86_64\ninstalled = qt6-base-{qt}-3-x86_64\n")
+            for p in ("shelf-desktop", "shelf-session", "shelf-shell", "shelf-kwin"):
+                subprocess.run(["bsdtar", "--zstd", "-cf", d / f"packages/{p}-{version}-1-x86_64.pkg.tar.zst", "-C", t, ".BUILDINFO"], check=True)
+        sums = subprocess.run("find . -type f -printf '%P\\n' | xargs sha256sum", shell=True, cwd=d, capture_output=True, text=True, check=True).stdout
+        (d / "SHA256SUMS").write_text(sums)
+        shutil.copy(REPO / "tools/shelf-update", self.r / "fake/shelf-update")
+        return d
+
+    def test_the_testers_folder(self):
+        self.cachyos()
+        for p in ("kwin", "qt6-base"):
+            self.write(f"db/{p}", "1-1\n")
+        before = self.state()
+        d = self.release("0.1.0.r1.a")
+        # damaged on the way: nothing happens
+        with open(d / "packages/shelf-shell-0.1.0.r1.a-1-x86_64.pkg.tar.zst", "ab") as f:
+            f.write(b"x")
+        self.run_in(["bash", "/home/tanner/shelf-test/install.sh", "--yes"], ok=False)
+        self.assertIn("The download is damaged", self.said)
+        self.assertFalse((self.r / "db/shelf-shell").exists())
+        self.release("0.1.0.r1.a")
+        self.run_in(["bash", "/home/tanner/shelf-test/install.sh"], ok=False)   # nobody there to say yes
+        self.assertFalse((self.r / "db/shelf-shell").exists())
+        self.run_in(["bash", "/home/tanner/shelf-test/install.sh", "--yes"])
+        self.assertEqual(self.read("db/shelf-shell").strip(), "0.1.0.r1.a-1")
+        self.assertEqual(self.read("var/lib/shelf/desktops-before"), "plasma.desktop\n")
+        self.assertNotIn("shelf", self.read("var/lib/shelf/packages-before"))
+        self.assertIn("login screen (plasmalogin) stays", self.said)
+        self.assertFalse((self.r / "log/limine-mkinitcpio").exists())
+        after = self.state()
+        self.assertEqual({k for k in before.keys() | after.keys() if before.get(k) != after.get(k)}, {"units/power-profiles-daemon"})
+        # a newer one over it, and there is a way back
+        self.release("0.1.0.r2.b", kwin="2")
+        self.run_in(["bash", "/home/tanner/shelf-test/install.sh", "--yes"])
+        self.assertIn("built for KWin 2", self.said)
+        self.assertEqual(self.read("db/shelf-shell").strip(), "0.1.0.r2.b-1")
+        self.assertTrue(list((self.r / "home/tanner/.local/share/shelf/packages/previous").glob("shelf-shell-0.1.0.r1.a*")))
+        self.uninstall("--apply")
+        self.assertEqual(self.state(), before)
+
     def test_a_broken_boot_image_is_put_back(self):
         self.write("log/mkinitcpio-breaks", "")
         self.install()
