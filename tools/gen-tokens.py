@@ -331,7 +331,7 @@ def gen_qml(t: dict, colors: dict) -> str:
           f"    readonly property string fontFamilyText: _font({pick(ty.get('familyText', 'SF Pro Text'), 'fontFamily')})",
           f"    readonly property string fontFamilyDisplay: _font({pick(ty.get('familyDisplay', 'SF Pro Display'), 'fontFamily')})",
           "    // The logo and the keys in menus (\u2318 \u21e7 \u2325) stay Apple's",
-          f"    readonly property string fontFamilySymbols: {pick(ty.get('familyText', 'SF Pro Text'), 'fontFamily')}",
+          f"    readonly property string fontFamilySymbols: _pick(\"{ty.get('familyText', 'SF Pro Text')}\", _pick(\"{ty['family']}\", \"Inter\"))",
           f"    readonly property font symbolFont: Qt.font({{ family: fontFamilySymbols, pixelSize: bodyFont.pixelSize, letterSpacing: _apples ? {tracking_px(ty, ty['roles']['body']['size']):g} : 0 }})",
           "    // Letter spacing measured for SF Pro; another font keeps its own, Inter in its place included",
           f"    readonly property bool _apples: _families.indexOf(\"{ty.get('familyText', 'SF Pro Text')}\") >= 0 || _families.indexOf(\"{ty['family']}\") >= 0",
