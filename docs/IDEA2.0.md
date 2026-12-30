@@ -571,7 +571,7 @@ After 1.0: Mac apps (6.9, once the spike in 10.1 says they can work), TextEdit, 
 
 ### 10.1 Next up (owner, 29 Dec 2026)
 
-**Phone (owner, 30 Dec 2026).** A connection to an Android phone as Apple's Continuity does it: texts, notifications, the phone's screen on the desktop. First an Android app of Shelf's own (`android/`) that pairs with the PC, and Shelf's side of it. Continuity is no longer a non-goal for Android. Everything stays on the local network, encrypted between two paired devices; no account and no server.
+**Phone: much later (owner, 30 Dec 2026).** Nothing is built now; beginnings, if any, are on the branch `gg-phone`. He has agreed to Google's Android SDK licence for when it starts. A connection to an Android phone as Apple's Continuity does it: texts, notifications, the phone's screen on the desktop. First an Android app of Shelf's own (`android/`) that pairs with the PC, and Shelf's side of it. Continuity is no longer a non-goal for Android. Everything stays on the local network, encrypted between two paired devices; no account and no server.
 
 **App Store: Arch packages and AUR (owner, 30 Dec 2026).** See 6.7.
 
