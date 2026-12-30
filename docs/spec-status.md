@@ -424,7 +424,7 @@ a finger count). Any sideways scroll would look the same. It would take raw touc
 | Zoom with Ctrl and scrolling | done | settings-round.py ‡ | off by default: Ctrl and the wheel then no longer reach apps |
 | Accents | done | above | |
 | Custom highlight colour | done | settings-round.py ‡ | Shelf's own apps; folder colour is there too |
-| 1x, 1.25x, 1.5x, 2x | partial | scale-walk.py † up to 1.5, settings-shots.sh at 2x; panel-fit.py: every panel and menu inside 1024 x 640 at 1x and 1.25x, 1280 x 720 and 1024 x 640 at 1.5x; the Apps view ends above the Dock there | the shell itself at 2x |
+| 1x, 1.25x, 1.5x, 2x | done | scale-walk.py up to 1.75 and at 2x (app windows, Terminal's blocks), settings-shots.sh at 2x; panel-fit.py: every panel and menu inside 1024 x 640 at 1x, 1.25x and 2x, 1280 x 720 and 1024 x 640 at 1.5x, 1440 x 900 at 2x; the pictures at 2x compared with those at 1x: nothing moved, nothing only scaled up | in a nested KWin, not on a real 2x display |
 | Empty, first launch, error, offline | done | app-states.py, below | |
 | Right-to-left text, very long names | partial | tools/dev/long-names.py, light and dark: Finder, menu bar, menus, notifications, 12 Settings panes, TextEdit, Preview, App Store, Jarvis, Activity Monitor and the lock screen in its test mode, every text measured: none cut without an ellipsis, none over another | no layout is mirrored. Not measured: what a widget app paints itself (TextEdit's and Preview's titles, looked at only), the login screen, the lock screen with its password field open |
 
