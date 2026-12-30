@@ -191,7 +191,7 @@ if [ $FORCE = 1 ] || [ "$now" != "$built" ] || [ "$qt_now" != "$qt_built" ]; the
     exit 1; }
   # The source folder can be older than what is installed (another branch checked out): building that would quietly take
   # Shelf back. Then the installed commit is built, in a worktree of its own.
-  sha=$(pacman -Q shelf-shell 2>/dev/null | sed -nE 's/.*\.r[0-9]+\.([0-9a-f]{7,40})-[^-]*$/\1/p' || true)
+  sha=$(pacman -Q shelf-shell 2>/dev/null | sed -nE 's/^[^ ]+ [0-9]+\.[0-9]+\.[0-9]+(\.r[0-9]+)?\.([0-9a-f]{7,40})-[^-]*$/\2/p' || true)
   if [ -n "$sha" ] && ! git -C "$SRC" rev-parse HEAD >/dev/null 2>&1; then
     echo "!! Shelf $sha is installed, but git can't read the history of $SRC, so it could be an older version. Nothing was built."
     echo "   Check it with:  git -C $SRC log -1"

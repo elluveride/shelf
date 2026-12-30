@@ -32,9 +32,9 @@ QString field(const QString &text, const QString &key)
 QString AppInfo::displayVersion(const QString &v)
 {
     QString s = v;
-    static const QRegularExpression epoch(u"^\\d+:"_s), rel(u"-[\\d.]+$"_s), build(u"^(.+?)\\.(r\\d+\\..+)$"_s);
+    static const QRegularExpression epoch(u"^\\d+:"_s), rel(u"-[\\d.]+$"_s), build(u"^(\\d+\\.\\d+\\.\\d+)\\.((?:r\\d+\\.)?[0-9a-f]{7,40})$"_s);
     s.remove(epoch).remove(rel);
-    if (const auto m = build.match(s); m.hasMatch())   // Shelf's own packages: 0.1.0.r915.4059de2
+    if (const auto m = build.match(s); m.hasMatch())   // Shelf's own packages: 0.8.39.5d8e7a4 (0.1.0.r839.5d8e7a4 up to that one)
         return m.captured(1) + u" ("_s + m.captured(2) + u')';
     return s;
 }

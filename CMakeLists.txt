@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
-project(Shelf VERSION 0.1.0 LANGUAGES CXX)
+execute_process(COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/tools/version.sh" --short OUTPUT_VARIABLE _shelf_version OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+project(Shelf VERSION ${_shelf_version} LANGUAGES CXX)   # as of the last configure; packages always configure anew
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

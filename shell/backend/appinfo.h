@@ -18,7 +18,7 @@ class AppInfo : public QObject
     Q_PROPERTY(bool open READ isOpen NOTIFY changed)
     Q_PROPERTY(QString name READ name NOTIFY changed)
     Q_PROPERTY(QString icon READ icon NOTIFY changed)
-    Q_PROPERTY(QString version READ version NOTIFY changed)       // "0.1.0 (r915.4059de2)", "1.25.1b"
+    Q_PROPERTY(QString version READ version NOTIFY changed)       // "0.8.39 (5d8e7a4)", "1.25.1b"
     Q_PROPERTY(QString developer READ developer NOTIFY changed)
     Q_PROPERTY(QString license READ license NOTIFY changed)       // SPDX id(s)
     Q_PROPERTY(QString copyright READ copyright NOTIFY changed)   // Shelf's own apps only
