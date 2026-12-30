@@ -267,6 +267,7 @@ class Install(unittest.TestCase):
         shutil.copy(REPO / "tools/shelf-update", self.r / "fake/shelf-update")
         return d
 
+    @unittest.skipUnless((REPO / "packaging/test-release").is_dir(), "not in the free source tree")
     def test_the_testers_folder(self):
         self.cachyos()
         for p in ("kwin", "qt6-base"):

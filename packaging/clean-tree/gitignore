@@ -1,0 +1,19 @@
+# Apple's files never belong in here (CONTRIBUTING.md)
+/apple-assets/
+/design/reference*/
+/session/fastfetch/apple.txt
+*.otf
+*.ttf
+*.dmg
+*.icns
+# build
+build/
+build-*/
+*.pkg.tar.zst
+packaging/arch/*/src/
+packaging/arch/*/pkg/
+__pycache__/
+.venv/
+*.pyc
+compile_commands.json
+.cache/
