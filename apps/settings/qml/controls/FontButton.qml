@@ -8,7 +8,7 @@ import ShelfSettings
 PopupButton {
     id: fb
     property bool fixed: false
-    property string standard: "SF Pro"          // what "" stands for
+    readonly property string standard: FontList.standard(fixed)   // what "" stands for
     ownMenu: true
     text: value === "" ? qsTr("%1 (Default)").arg(standard) : value
     onOpening: (byKey) => {
@@ -126,7 +126,7 @@ PopupButton {
                         text: row.modelData === "" ? qsTr("%1 (Default)").arg(fb.standard) : row.modelData
                         textFormat: Text.PlainText
                         horizontalAlignment: Text.AlignLeft
-                        font.family: row.modelData || (fb.fixed ? "SF Mono" : Tokens.fontFamilySymbols)
+                        font.family: row.modelData || (fb.fixed ? fb.standard : Tokens.fontFamilySymbols)
                         font.pixelSize: Tokens.bodyFont.pixelSize
                         elide: Text.ElideRight
                         color: row.lit ? "white" : Tokens.labelPrimary

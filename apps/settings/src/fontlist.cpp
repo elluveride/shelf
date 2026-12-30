@@ -38,4 +38,10 @@ static QStringList list(bool fixed)
 
 QStringList FontList::text() const { return list(false); }
 QStringList FontList::fixed() const { return list(true); }
+QString FontList::standard(bool fixed) const
+{
+    if (fixed)
+        return QFontDatabase::hasFamily(u"SF Mono"_s) ? u"SF Mono"_s : u"JetBrains Mono"_s;
+    return QFontDatabase::hasFamily(u"SF Pro"_s) || QFontDatabase::hasFamily(u"SF Pro Text"_s) ? u"SF Pro"_s : u"Inter"_s;
+}
 bool FontList::installed(const QString &family) const { return family.isEmpty() || QFontDatabase::hasFamily(family); }

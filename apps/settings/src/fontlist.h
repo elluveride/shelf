@@ -16,6 +16,7 @@ public:
     using QObject::QObject;
     Q_INVOKABLE QStringList text() const;
     Q_INVOKABLE QStringList fixed() const;
+    Q_INVOKABLE QString standard(bool fixed) const;   // the default's name here: Apple's fonts, or the free ones where they aren't installed
     Q_INVOKABLE bool installed(const QString &family) const;
     static QStringList withoutWeights(const QStringList &families);
 };

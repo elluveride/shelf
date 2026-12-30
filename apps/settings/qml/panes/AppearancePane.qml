@@ -246,8 +246,8 @@ Column {
     Group {
         SettingRow {
             label: qsTr("Font")
-            detail: FontList.installed(ShellSettings.font) ? qsTr("In Shelf and in other apps. Some apps show it when they are opened again. The login screen keeps SF Pro.")
-                                                           : qsTr("%1 isn\u2019t installed any more. SF Pro is used.").arg(ShellSettings.font)
+            detail: FontList.installed(ShellSettings.font) ? qsTr("In Shelf and in other apps. Some apps show it when they are opened again. The login screen keeps its own.")
+                                                           : qsTr("%1 isn\u2019t installed any more. %2 is used.").arg(ShellSettings.font).arg(FontList.standard(false))
             FontButton {
                 objectName: "fontFamily"
                 value: ShellSettings.font
@@ -259,7 +259,7 @@ Column {
             detail: qsTr("For Terminal and code.")
             FontButton {
                 objectName: "fontFixed"
-                fixed: true; standard: "SF Mono"
+                fixed: true
                 value: ShellSettings.fontFixed
                 onActivated: (v) => ShellSettings.fontFixed = v
             }
