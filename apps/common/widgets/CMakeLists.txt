@@ -16,7 +16,8 @@ target_include_directories(shelfwidgets SYSTEM PRIVATE $<TARGET_PROPERTY:Qt6::Qu
     $<TARGET_PROPERTY:Qt6::Qml,INTERFACE_INCLUDE_DIRECTORIES> $<TARGET_PROPERTY:Qt6::QmlIntegration,INTERFACE_INCLUDE_DIRECTORIES>)
 find_package(Fontconfig REQUIRED)
 target_link_libraries(shelfwidgets PRIVATE ZLIB::ZLIB Fontconfig::Fontconfig)
-file(GLOB WIDGET_ICONS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/shelfkit/icons/*.json ${CMAKE_SOURCE_DIR}/shelfkit/icons/logos/*.svg)
+file(GLOB WIDGET_ICONS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/shelfkit/icons/*.json ${CMAKE_SOURCE_DIR}/shelfkit/icons/logos/*.svg
+     ${CMAKE_SOURCE_DIR}/shelfkit/icons/own/*.svg)
 qt_add_resources(shelfwidgets "widget_icons" PREFIX /shelfkit BASE ${CMAKE_SOURCE_DIR}/shelfkit FILES ${WIDGET_ICONS})
 add_dependencies(shelfwidgets shelf_tokens)
 target_include_directories(shelfwidgets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/shelfkit/src ${SHELF_GEN_DIR}/cpp)

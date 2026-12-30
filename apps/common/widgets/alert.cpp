@@ -1,6 +1,7 @@
 #include "alert.h"
 #include "theme.h"
 #include "framelessshadow.h"
+#include "symbols.h"
 
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -63,12 +64,11 @@ void CapsuleButton::keyPressEvent(QKeyEvent *event)
     else QAbstractButton::keyPressEvent(event);
 }
 
-static QString s_asset = u"preview"_s, s_themeIcon = u"org.shelf.preview"_s;
+static QString s_asset = u"preview"_s;
 
-void Alert::setAppIcon(const QString &asset, const QString &themeIcon)
+void Alert::setAppIcon(const QString &asset)
 {
     s_asset = asset;
-    s_themeIcon = themeIcon;
 }
 
 Alert::Alert(const AlertSpec &spec, QWidget *parent)
@@ -90,7 +90,7 @@ Alert::Alert(const AlertSpec &spec, QWidget *parent)
     QString art = QStandardPaths::locate(QStandardPaths::GenericDataLocation, u"shelf/icons/256/"_s + s_asset + u".png"_s);
     if (art.isEmpty())
         art = QStandardPaths::locate(QStandardPaths::GenericDataLocation, u"shelf/apple-assets/raw/icons/"_s + s_asset + u".png"_s);
-    const QIcon picture = art.isEmpty() ? QIcon::fromTheme(s_themeIcon, QIcon::fromTheme(u"text-x-generic"_s)) : QIcon(art);
+    const QIcon picture = art.isEmpty() ? QIcon(QPixmap::fromImage(appArt(s_asset, 256))) : QIcon(art);
     icon->setPixmap(picture.pixmap(QSize(side, side), devicePixelRatioF()));
     icon->setFixedSize(side + inset, side);   // icon, title and text start at the left, as in 27-Golden-Gate-Finder-Accessory-Permission.png
     icon->setAlignment(Qt::AlignRight);

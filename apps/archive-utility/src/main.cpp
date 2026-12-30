@@ -35,7 +35,7 @@ int main(int argc, char **argv)
     QApplication::setApplicationDisplayName({});
     QGuiApplication::setDesktopFileName(u"org.shelf.archiveutility"_s);
     QApplication::setQuitOnLastWindowClosed(false);
-    shelfui::Alert::setAppIcon(u"archive-utility"_s, u"shelf-archive-utility"_s);
+    shelfui::Alert::setAppIcon(u"archive-utility"_s);
     shelfui::setDarkTheme(shelfui::systemPrefersDark());
     QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, &app, [] { shelfui::setDarkTheme(shelfui::systemPrefersDark()); });
 

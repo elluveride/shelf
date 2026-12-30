@@ -46,7 +46,7 @@ if(SHELFKIT_SF)
     qt_add_resources(shelfkit "shelfkit_sf" PREFIX /shelfkit/sf BASE ${CMAKE_SOURCE_DIR}/apple-assets/symbols FILES ${SHELFKIT_SF})
 endif()
 # which icon every app, folder and file type gets (docs/icons.md)
-file(GLOB SHELFKIT_ICON_DATA CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} icons/*.json icons/logos/*.svg)
+file(GLOB SHELFKIT_ICON_DATA CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} icons/*.json icons/logos/*.svg icons/own/*.svg)
 qt_add_resources(shelfkit "shelfkit_icons" PREFIX /shelfkit FILES ${SHELFKIT_ICON_DATA})
 find_package(Qt6 REQUIRED COMPONENTS ShaderTools)
 qt_add_shaders(shelfkit "shelfkit_shaders" PREFIX "/shelfkit" FILES shaders/glassrim.frag shaders/centerpanel.frag

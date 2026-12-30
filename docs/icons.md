@@ -14,6 +14,12 @@ icon (`org.kde.dolphin` -> `finder`). For that it tries, in this order:
    loose logo goes on a background made from its own colours (dark ones in the Dark style).
 5. A coloured tile with the app's first letter, when the app has no icon at all.
 
+Where the packages have no pack (built without Apple's files), 3 is Shelf's own set: `shelfkit/icons/own.json` with the drawings in
+`own/`, all made for Shelf. A tile there is a symbol or art over the whole tile (824 x 824, no corners or shadow: they come from the
+code) on one of twelve colours; a place (folder, Trash, disk) is 1024 x 1024 without a tile. Only names the pack has as well may be in
+it, so nothing changes where the pack is (`tools/tests/test_icons.py`). An app of another maker that only the pack knows shows its own icon.
+None of them may look like Apple's icon for the same thing.
+
 Documents: `shelfkit/icons/doc-types.json` maps names, extensions and MIME types to a symbol, a colour and a label.
 Images, videos and PDFs show a thumbnail; `shelfkit/src/filethumb.h` makes video frames with ffmpeg and PDF pages with
 poppler, both optional: without them the document icon stays.
