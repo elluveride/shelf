@@ -140,7 +140,7 @@ class SessionDefaultsTest(unittest.TestCase):
                 (t / name).parent.mkdir(exist_ok=True)
                 (t / name).write_text(f"#!/bin/sh\n{body}\n")
                 (t / name).chmod(0o755)
-            env = {"HOME": d, "PATH": f"{d}/bin:/usr/bin", "SHELF_FIRSTRUN": f"{d}/firstrun", "SHELF_STARTPLASMA": f"{d}/plasma", "SHELF_DRM": graphics(t / "drm")}
+            env = {"HOME": d, "PATH": f"{d}/bin:/usr/bin", "SHELF_FIRSTRUN": f"{d}/firstrun", "SHELF_STARTPLASMA": f"{d}/plasma", "SHELF_DRM": graphics(t / "drm"), "SHELF_START_DIR": d}
 
             def login():
                 (t / "log").unlink(missing_ok=True)
@@ -199,7 +199,7 @@ esac"""
                     (t / name).parent.mkdir(parents=True, exist_ok=True)
                     (t / name).write_text(text)
                 p = subprocess.run(["sh", str(REPO / "session/startshelf"), "arg"], capture_output=True, text=True, timeout=30,
-                                   env={"HOME": d, "PATH": f"{d}/bin:/usr/bin", "XDG_RUNTIME_DIR": d, "SHELF_ETC_XDG": f"{d}/etc-xdg", "LANG": "C.UTF-8", "SHELF_FIRSTRUN": "/nonexistent", "SHELF_LOOK": "/nonexistent", "SHELF_DRM": graphics(t / "drm", *cards),
+                                   env={"HOME": d, "PATH": f"{d}/bin:/usr/bin", "XDG_RUNTIME_DIR": d, "SHELF_ETC_XDG": f"{d}/etc-xdg", "LANG": "C.UTF-8", "SHELF_FIRSTRUN": "/nonexistent", "SHELF_LOOK": "/nonexistent", "SHELF_START_DIR": d, "SHELF_DRM": graphics(t / "drm", *cards),
                                         "SHELF_STARTPLASMA": f"{d}/bin/plasma", **env})
                 return p.returncode, [line.replace(d, "~") for line in (t / "log").read_text().splitlines()]
         kwin, shell = "systemctl --user start plasma-kwin_wayland.service", "systemctl --user --no-block start shelf-shell.service"
@@ -228,6 +228,17 @@ esac"""
         # KWin doesn't come up: it is taken back, and Plasma tries again its own way
         code, log = login(KWIN_RC="1")
         self.assertLess(log.index("systemctl --user stop plasma-kwin_wayland.service"), log.index("plasma none none arg"))
+
+    def test_no_test_marks_a_real_start(self):
+        """On a computer with Shelf, startshelf without SHELF_START_DIR notes a failed start for whoever runs the tests, and the next
+        real login would come up in Safe Mode"""
+        text = Path(__file__).read_text(encoding="utf-8")
+        # each start names Plasma's stand-in in its environment; the marker's folder has to stand in the same dictionary
+        starts = [text[text.rindex('"HOME": d', 0, m.start()):text.index("}\n", m.start())] for m in re.finditer(r'"SHELF_STARTPLASMA": f', text)]
+        self.assertGreaterEqual(len(starts), 4)
+        for env in starts:
+            self.assertIn('"SHELF_START_DIR"', env)
+        self.assertIn('"SHELF_START_DIR": str(out', (REPO / "tools/dev/login-session.py").read_text(encoding="utf-8"))
 
     def test_a_shelf_that_doesnt_start(self):
         """the file that tells of it, simpler starts after it, no login loop, and a report in the next desktop"""
