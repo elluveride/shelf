@@ -293,7 +293,8 @@ def command(d, card='virtio', heads=1, res='1440x900', mem=6144, cpus=4, bios=Fa
          '-qmp', f'unix:{d}/qmp,server=on,wait=off', '-serial', f'file:{d}/serial.log',
          '-device', 'virtio-serial-pci', '-chardev', f'socket,id=agent,path={d}/agent,server=on,wait=off',
          '-device', 'virtserialport,chardev=agent,name=org.qemu.guest_agent.0',
-         '-drive', f'file={d}/disk.qcow2,if=virtio,discard=unmap,cache=unsafe',
+         # a place in the boot order of its own: with one device more the firmware looks for the disk where it was, and tries the network for minutes
+         '-drive', f'file={d}/disk.qcow2,if=none,id=disk,discard=unmap,cache=unsafe', '-device', 'virtio-blk-pci,drive=disk,bootindex=1',
          '-netdev', 'user,id=net', '-device', 'virtio-net-pci,netdev=net,mac=52:54:00:5e:1f:01,romfile=',
          '-device', 'virtio-rng-pci', '-device', 'qemu-xhci', '-device', 'usb-tablet', '-device', 'usb-kbd',
          '-audiodev', 'none,id=quiet', '-device', 'ich9-intel-hda', '-device', 'hda-duplex,audiodev=quiet']

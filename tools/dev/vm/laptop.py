@@ -2,7 +2,7 @@
 """A laptop and a computer with two graphics cards, as far as a virtual machine can play them.
 
   tools/dev/vm/laptop.py laptop OUT IMAGE        a made-up battery (kernel module test_power) and a lid (uinput): menu bar, warnings, what
-                                                 closing the lid does, with one screen and with two
+                                                 closing the lid does
   tools/dev/vm/laptop.py cards OUT IMAGE CARD2   a second card with a screen (virtio, qxl, std), or "vkms": one that can't draw, as a
                                                  USB dock. Login, both screens, a window moved between them, the second card gone at the next login
 
@@ -98,13 +98,13 @@ def machine(*options):
     vm("stop", NAME, must=False)
     vm("rm", NAME)
     vm("new", NAME, IMAGE)
-    vm("start", NAME, *options)
+    vm("start", NAME, "--bios", *options)   # the UEFI firmware of these machines hangs now and then with changed devices
 
 
 def laptop():
-    machine("--heads", "2")
+    machine()
     root("echo test_power > /etc/modules-load.d/laptop.conf; echo uinput >> /etc/modules-load.d/laptop.conf; "
-         "echo 'options test_power ac_online=off battery_status=discharging battery_capacity=64' > /etc/modprobe.d/laptop.conf; modprobe test_power; modprobe uinput")
+         "echo 'options test_power ac_online=off usb_online=off battery_status=discharging battery_capacity=64' > /etc/modprobe.d/laptop.conf; modprobe test_power; modprobe uinput")
     (OUT / "lid.py").write_text(LID)
     vm("put", NAME, OUT / "lid.py", "/root/lid.py")
     root("systemd-run -q --unit=lid python3 /root/lid.py; sleep 2")
@@ -124,24 +124,19 @@ def laptop():
     picture("battery-charging")
 
     print("     who minds the lid: " + root("systemd-inhibit --list --no-pager --no-legend | grep -i lid | tr -s ' '"))
-    slept = "journalctl -b --no-pager -o cat | grep -c 'PM: suspend entry'"
-    before = root(slept)
-    root("touch /run/lid-closed")
-    time.sleep(15)
-    check("closed with a second screen on: it stays awake", root(slept) == before, f"screens {screens()}")
-    root("rm /run/lid-closed")
-    time.sleep(2)
-    second = [s for s in screens()][-1]
-    user(f"kscreen-doctor output.{second}.disable")
-    time.sleep(4)
-    picture("one-screen")
-    r = subprocess.run([VM, "run", NAME, "(sleep 25; rm -f /run/lid-closed) >/dev/null 2>&1 & touch /run/lid-closed"], capture_output=True, text=True, timeout=30)
+    # Plasma's power management leaves the lid alone in a virtual machine: here it gets a real laptop's setting. (With a second screen a lid
+    # should do nothing. That can't be tried: Plasma goes by the kind of the plug, and every screen in here is "Virtual".)
+    user("for g in AC Battery LowBattery; do kwriteconfig6 --file powerdevilrc --group $g --group SuspendAndShutdown --key LidAction 1; done; systemctl --user restart plasma-powerdevil; sleep 5")
+    slept = "journalctl -k -b --no-pager -o cat | grep -c 'PM: suspend entry'"
+    before = int(root(slept))
+    # A virtual machine doesn't come back from a real sleep. The kernel's test mode goes all the way (the lock screen, the programs held
+    # still) but for the devices, and wakes after five seconds
+    root("echo freezer > /sys/power/pm_test")
+    subprocess.run([VM, "run", NAME, "touch /run/lid-closed; (sleep 4; rm -f /run/lid-closed) >/dev/null 2>&1 &"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(20)
-    state = subprocess.run([sys.executable, "-c", f"import sys; sys.path[:0]=[{str(VM.parent)!r}]; import vm; print(vm.qmp({NAME!r}).cmd('query-status'))"], capture_output=True, text=True).stdout.strip()
-    print("     the machine: " + state)
-    subprocess.run([sys.executable, "-c", f"import sys; sys.path[:0]=[{str(VM.parent)!r}]; import vm; vm.qmp({NAME!r}).cmd('system_wakeup')"], capture_output=True)
-    awake = until(lambda: vm("run", NAME, "true", must=False).returncode == 0, 90, 2)
-    check("closed with one screen: it sleeps, and wakes again", bool(awake) and root(slept) != before, f"slept {before} -> {root(slept) if awake else '?'}; {r.returncode}")
+    awake = until(lambda: vm("run", NAME, "true", must=False).returncode == 0, 60, 2)
+    check("the lid closes: the computer sleeps, and wakes again", bool(awake) and int(root(slept) or 0) > before,
+          root("journalctl -k -b --no-pager -o short-monotonic | grep -E 'PM: suspend (entry|exit)' | tail -2 | tr '\\n' ' '"))
     if awake:
         root("rm -f /run/lid-closed")
         time.sleep(4)
@@ -166,7 +161,7 @@ def cards(second):
     if not check("login", sign_in()):
         picture("no-login")
         return
-    check("KWin has a graphics card", not root("journalctl -b --no-pager -o cat | grep 'Failed to open drm'"))
+    check("KWin has a graphics card", not root("journalctl -b --no-pager -o cat _COMM=kwin_wayland | grep 'Failed to open drm'"))
     kwin = root("tr '\\0' '\\n' < /proc/$(pgrep -x kwin_wayland)/environ | grep -c KWIN_DISABLE_VULKAN")
     check("KWin keeps Vulkan for the copies between the cards", kwin == "0")
     on = screens()
@@ -184,10 +179,11 @@ def cards(second):
     time.sleep(2)
     picture("app-first")
     script = "/tmp/move.js"
-    root(f"echo 'const w = workspace.windowList().find(w => String(w.resourceClass).includes(\"calculator\")); const to = workspace.screens.find(s => s !== w.output); workspace.sendClientToScreen(w, to); print(\"moved to \" + w.output.name);' > {script}; chmod 644 {script}")
+    root(f"echo 'const w = workspace.windowList().find(w => String(w.resourceClass).includes(\"calculator\")); const from = w.output; workspace.sendClientToScreen(w, workspace.screens.find(s => s !== from)); print(\"moved from \" + from.name + \" to \" + w.output.name);' > {script}; chmod 644 {script}")
     user(f"n=$(busctl --user call org.kde.KWin /Scripting org.kde.kwin.Scripting loadScript s {script} | cut -d' ' -f2); busctl --user call org.kde.KWin /Scripting/Script$n org.kde.kwin.Script run")
     time.sleep(2)
-    check("a window goes to the other screen", "moved to" in root("journalctl -b --no-pager -o cat | grep 'moved to' | tail -1"), root("journalctl -b --no-pager -o cat | grep 'moved to' | tail -1"))
+    moved = root("journalctl -b --no-pager -o cat _COMM=kwin_wayland | grep -o 'moved from .*' | tail -1")
+    check("a window goes to the other screen", bool(moved) and moved.split()[2] != moved.split()[4], moved)
     picture("app-moved")
     if not dock:
         picture("app-moved-second", "--card2")
@@ -199,7 +195,7 @@ def cards(second):
         until(lambda: vm("run", NAME, "true", must=False).returncode == 0, 90)
     else:
         vm("stop", NAME)
-        vm("start", NAME)
+        vm("start", NAME, "--bios")
     check("login without the second card", sign_in())
     check("the desktop is drawn", drawn(picture("one-card")), str(screens()))
 
@@ -210,6 +206,7 @@ if __name__ == "__main__":
     OUT, IMAGE = Path(sys.argv[2]).resolve(), sys.argv[3]
     OUT.mkdir(parents=True, exist_ok=True)
     laptop() if sys.argv[1] == "laptop" else cards(sys.argv[4])
+    check("the machine answers", root("echo here") == "here")
     faults = root("journalctl --no-pager -o cat | grep -E 'TypeError|ReferenceError|Unable to assign|dumped core|is not a type' | grep -v guest-exec | sort | uniq -c | head -8")
     check("no errors of Shelf's in the journal", not faults, faults)
     (OUT / "journal.txt").write_text(root("journalctl --no-pager -o short-precise | grep -v qemu-ga"))
