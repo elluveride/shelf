@@ -907,9 +907,45 @@ void SystemStatus::readBattery()
     m_charging = c.charging;
 }
 
+// The keyboard's own key changes it too, and nothing tells about that: read again whenever Control Center looks
+void SystemStatus::readKeyLight()
+{
+    const auto now = Hardware::keyLights();
+    const auto same = [](const Hardware::KeyLight &a, const Hardware::KeyLight &b) { return a.name == b.name && a.level == b.level && a.max == b.max; };
+    if (std::equal(now.cbegin(), now.cend(), m_keyLights.cbegin(), m_keyLights.cend(), same))
+        return;
+    m_keyLights = now;
+    Q_EMIT keyLightChanged();
+}
+
+// logind lets the person in front of the computer do this without a password; /sys itself is root's
+void SystemStatus::setKeyLight(qreal v)
+{
+    bool moved = false;
+    for (Hardware::KeyLight &k : m_keyLights) {
+        const int level = int(std::lround(std::clamp(v, 0.0, 1.0) * k.max));
+        if (level == k.level)
+            continue;
+        k.level = level;
+        moved = true;
+        QDBusMessage m = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1/session/auto"),
+                                                        QStringLiteral("org.freedesktop.login1.Session"), QStringLiteral("SetBrightness"));
+        m << QStringLiteral("leds") << k.name << quint32(level);
+        auto *w = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(m), this);
+        connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
+            if (w->isError())
+                readKeyLight();   // refused: show what it really is
+            w->deleteLater();
+        });
+    }
+    if (moved)
+        Q_EMIT keyLightChanged();
+}
+
 void SystemStatus::refresh()
 {
     readBattery();
+    readKeyLight();
     if (!m_demo) {   // demo owns the network state (seeded by applyDemo, changed by the toggles)
     runAsync(QStringLiteral("nmcli"), {QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("TYPE,STATE,CONNECTION"),
                                        QStringLiteral("device")}, [this](const QString &out) {

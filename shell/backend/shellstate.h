@@ -11,6 +11,8 @@
 
 #include <functional>
 
+#include "hardware.h"
+
 // Shell-wide UI state shared by every surface, exported on D-Bus as org.shelf.Shell /Shell so keyd bindings,
 // the agent and tests can drive it:  busctl --user call org.shelf.Shell /Shell org.shelf.Shell ToggleSpotlight
 class ShellState : public QObject
@@ -341,6 +343,8 @@ class SystemStatus : public QObject
     Q_PROPERTY(qreal volume READ volume NOTIFY changed)
     Q_PROPERTY(qreal brightness READ brightness NOTIFY changed)
     Q_PROPERTY(bool canDim READ canDim NOTIFY changed)   // a display or backlight whose brightness can be set
+    Q_PROPERTY(bool hasKeyLight READ hasKeyLight NOTIFY keyLightChanged)   // lights under the keys
+    Q_PROPERTY(qreal keyLight READ keyLight NOTIFY keyLightChanged)        // 0..1, in the few steps the keyboard has
 
 public:
     explicit SystemStatus(QObject *parent = nullptr);
@@ -366,6 +370,9 @@ public:
     Q_INVOKABLE void setBluetoothOn(bool on);
     Q_INVOKABLE void setVolume(qreal v);
     Q_INVOKABLE void setBrightness(qreal v);
+    bool hasKeyLight() const { return !m_keyLights.isEmpty(); }
+    qreal keyLight() const { return m_keyLights.isEmpty() ? 0 : qreal(m_keyLights[0].level) / m_keyLights[0].max; }
+    Q_INVOKABLE void setKeyLight(qreal v);
     Q_INVOKABLE void refresh();
     // While Control Center is open its values are re-read every few seconds; otherwise only when NetworkManager or
     // BlueZ report a change (nothing in the menu bar shows the volume).
@@ -376,6 +383,7 @@ public:
 Q_SIGNALS:
     void changed();
     void volumeStepped();
+    void keyLightChanged();
 
 public:
     // after the computer slept: another network, another battery level, perhaps another monitor to dim
@@ -391,6 +399,8 @@ private Q_SLOTS:
 
 private:
     void readBattery();
+    void readKeyLight();
+    QList<Hardware::KeyLight> m_keyLights;
     void readVolume(std::function<void()> then = nullptr);
     void watchServices();
     // done: its output, if it succeeded; then: always, once it is over (or can't be started)

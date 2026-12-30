@@ -28,6 +28,7 @@ Item {
             case "darkmode": return darkMode
             case "display": return display
             case "sound": return sound
+            case "keylight": return keyLight
             case "battery": return battery
             }
             return m.info.kind === "wide" ? wide : circle
@@ -112,6 +113,13 @@ Item {
             title: "Sound"; leading: "speaker.fill"; trailing: "speaker.wave.3.fill"; button: "airplayaudio"; ink: m.ink
             value: SystemStatus.volume; onMoved: (v) => SystemStatus.setVolume(v)
             onButtonClicked: m.detailRequested("sound")
+        }
+    }
+    Component {   // only where the keyboard has a light (CCLayout.extras); the slider is in its detail
+        id: keyLight
+        CCCircle {
+            accessibleName: m.info.title || ""; symbol: SystemStatus.keyLight > 0 || m.preview ? "light.max" : "light.min"; ink: m.ink
+            onToggled: m.detailRequested("keylight")
         }
     }
     Component {
