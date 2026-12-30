@@ -19,7 +19,7 @@ Item {
     signal typed(string text)
     property string chosenFont: ""
     readonly property string textFamily: chosenFont !== "" && Qt.fontFamilies().indexOf(chosenFont) >= 0 ? chosenFont
-                                         : Qt.fontFamilies().indexOf("SF Pro Text") >= 0 ? "SF Pro Text" : "sans-serif"
+                                         : Qt.fontFamilies().indexOf("SF Pro Text") >= 0 ? "SF Pro Text" : Qt.fontFamilies().indexOf("Inter") >= 0 ? "Inter" : "sans-serif"
     readonly property color ink: dark ? "white" : "black"
     readonly property color ink2: dark ? Qt.rgba(1, 1, 1, 0.62) : Qt.rgba(0, 0, 0, 0.55)
     property string raw: ""

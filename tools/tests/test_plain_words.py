@@ -24,5 +24,16 @@ class PlainWords(unittest.TestCase):
         self.assertEqual(bad, [])
 
 
+    def test_the_login_and_lock_screens_have_a_font(self):
+        """Without Apple's fonts Shelf writes in Inter there too, not in whatever is called sans-serif"""
+        found = 0
+        for f in (REPO / "themes").rglob("*.qml"):
+            for line in f.read_text(encoding="utf-8").splitlines():
+                if '"sans-serif"' in line:
+                    found += 1
+                    self.assertIn('indexOf("Inter") >= 0 ? "Inter" : "sans-serif"', line, f)
+        self.assertGreater(found, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
