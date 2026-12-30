@@ -13,6 +13,8 @@ if ! pacman -Qq cachyos-cli-installer-new >/dev/null 2>&1; then
   ( cd cachyos-repo && yes | ./cachyos-repo.sh )
   pacman -S --noconfirm --needed cachyos-cli-installer-new arch-install-scripts gptfdisk parted dosfstools btrfs-progs efibootmgr rsync
 fi
+# December 2026: the installer asks for a package that has another name in the repositories by now
+grep -q btrfs-assistant /usr/bin/pacstrap || sed -i '1a set -- "${@/#btrfs-assistant-git/btrfs-assistant}"' /usr/bin/pacstrap
 cat > after.sh <<'A'
 #!/bin/bash
 # what the test rig needs in it: the agent it talks to, and one kernel message line on the serial port

@@ -88,6 +88,12 @@ class ShelfUpdate(unittest.TestCase):
         d = self.t / ".local/share/shelf/packages" / which
         return sorted(f.name.split("-1-")[0] for f in d.glob("*.zst")) if d.exists() else None
 
+    def test_without_the_source_it_says_what_to_ask_for(self):
+        (self.t / "src/packaging/arch/shelf/PKGBUILD").unlink()
+        self.versions("new", "6.8.5-1", "6.12.2-1")
+        self.assertEqual(self.update(ok=False), 0)
+        self.assertIn("Ask for a version built for KWin 6.8.5-1 and Qt 6.12.2", self.said)
+
     def test_install_keep_and_rollback(self):
         one, two = "0.1.0.r1.aaaaaaa", "0.1.0.r2.bbbbbbb"
         self.update("--install", str(self.packages(one)))
