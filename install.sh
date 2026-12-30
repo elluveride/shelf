@@ -18,7 +18,7 @@
 #   SHELF_LOGIN=shelf|keep   login screen: shelf = Shelf's (SDDM), also in place of another one. Default: keep the one you have
 #   SHELF_SKIP_PLYMOUTH=1    don't set up the boot splash (leaves bootloader and initramfs alone)
 #   SHELF_SKIP_CHECK=1       skip the test suite during the package build
-#   SHELF_SKIP_FONTS=1       don't download SF fonts from Apple
+#   SHELF_SKIP_FONTS=1       don't download Apple's fonts (the free version never does: tools/apple_fonts.py isn't in it)
 #   SHELF_SKIP_BROWSER=1     don't install Zen Browser (Flatpak)
 #   SHELF_NO_REBOOT=1        don't reboot at the end
 set -Eeuo pipefail
@@ -197,7 +197,7 @@ else
   info "Shelf's own icons, wallpapers and sounds are used (no asset pack beside this folder)"
   [ -d "$HOME/.local/share/shelf/placeholders/wallpapers" ] || python3 /usr/lib/shelf/placeholders.py >/dev/null || warn "The placeholder pictures couldn't be drawn; the first login tries again."
 fi
-if [ "${SHELF_SKIP_FONTS:-0}" != 1 ]; then
+if [ "${SHELF_SKIP_FONTS:-0}" != 1 ] && [ -f "$SRC_IN/tools/apple_fonts.py" ]; then
   info "Downloading SF Pro / SF Compact / SF Mono / New York from Apple's developer site"
   shelf-assets fetch-fonts || warn "Font download failed; placeholder fonts (Inter, JetBrains Mono) are used. Retry later: shelf-assets fetch-fonts"
 fi

@@ -4,7 +4,7 @@
     shelf-assets import <dir> [--replace]   copy raw files in, convert, record SHA-256 in manifest.toml
     shelf-assets check                      list missing / altered / unconverted items (exit 1 if any required missing)
     shelf-assets symbols                    list SF Symbol names referenced by the code (what to export)
-    shelf-assets fetch-fonts [dir]          download Apple's font .dmgs from developer.apple.com and import
+    shelf-assets fetch-fonts [dir]          download Apple's fonts and import them (only where apple_fonts.py lies beside this)
     shelf-assets status --json              machine-readable state (used by shelf-firstrun)
 
 Pack root: $SHELF_ASSETS or ~/.local/share/shelf/apple-assets/
@@ -27,6 +27,11 @@ import tomllib
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+
+try:
+    import apple_fonts
+except ImportError:      # the free version
+    apple_fonts = None
 
 REPO = Path(__file__).resolve().parent.parent
 HOME = Path.home()
@@ -488,23 +493,8 @@ def write_fontconfig() -> str:
 
 
 # ------------------------------------------------------------------ commands
-APPLE_FONT_DMGS = ("SF-Pro", "SF-Compact", "SF-Mono", "NY")
-APPLE_FONT_URL = "https://devimages-cdn.apple.com/design/resources/download/{}.dmg"  # developer.apple.com/fonts
-
-
 def cmd_fetch_fonts(dest: Path) -> int:
-    """Download Apple's font packages from Apple's own CDN (not third-party mirrors), then import them."""
-    import urllib.request
-    dest.mkdir(parents=True, exist_ok=True)
-    for name in APPLE_FONT_DMGS:
-        out = dest / f"{name}.dmg"
-        if out.exists() and out.stat().st_size > 0:
-            print(f"have      {out}")
-            continue
-        print(f"download  {APPLE_FONT_URL.format(name)}")
-        tmp = out.with_suffix(".part")
-        urllib.request.urlretrieve(APPLE_FONT_URL.format(name), tmp)
-        tmp.replace(out)
+    apple_fonts.fetch(dest)
     return cmd_import(dest, replace=False)
 
 
@@ -647,8 +637,9 @@ def main(argv=None) -> int:
     i = sub.add_parser("import"); i.add_argument("src", type=Path); i.add_argument("--replace", action="store_true")
     c = sub.add_parser("check"); c.add_argument("--json", action="store_true")
     sub.add_parser("symbols")
-    ff = sub.add_parser("fetch-fonts", help="download SF Pro/Compact/Mono + New York from Apple and import them")
-    ff.add_argument("dest", type=Path, nargs="?", default=HOME / "apple-assets" / "fonts")
+    if apple_fonts:
+        ff = sub.add_parser("fetch-fonts", help="download SF Pro/Compact/Mono + New York from Apple and import them")
+        ff.add_argument("dest", type=Path, nargs="?", default=HOME / "apple-assets" / "fonts")
     s = sub.add_parser("status"); s.add_argument("--json", action="store_true", default=True)
     a = ap.parse_args(argv)
     if a.cmd == "import":

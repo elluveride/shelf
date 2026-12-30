@@ -1,12 +1,12 @@
 # Maintainer: Tanner Campbell
-# Split package for the Shelf desktop. Built from the local checkout (private repo, never published).
+# Split package for the Shelf desktop. Built from the local checkout.
 # Packages: toolkit, shell/session/themes/kwin, first-party apps, tools, keyd + meta shelf-desktop.
 pkgbase=shelf
 pkgname=(shelfkit shelf-icons shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-not-responding shelf-quicklook shelf-screenshot shelf-preview shelf-textedit shelf-archive-utility shelf-activity-monitor shelf-appstore shelf-music shelf-tools shelf-keyd shelf-desktop)
 pkgver=0.1.0
 pkgrel=1
 arch=(x86_64)
-url="https://example.invalid/shelf"   # private
+url="https://example.invalid/shelf"   # no address yet
 license=(GPL-3.0-only)   # LICENSING.md; other licences are set in the packages
 makedepends=(cmake extra-cmake-modules ninja python python-pillow python-numpy qt6-base qt6-declarative qt6-tools qt6-svg qt6-wayland qt6-shadertools
              plasma-wayland-protocols layer-shell-qt kwin kdecoration kglobalaccel kwindowsystem kguiaddons libkscreen vulkan-headers
@@ -312,7 +312,7 @@ package_shelf-tools() {
   optdepends=('7zip: extract fonts from Apple .dmg' 'xorg-xcursorgen: build cursor theme'
               'libheif: convert HEIC wallpapers' 'ffmpeg: convert sounds and make placeholder tones')
   _install_component
-  _take /usr/bin/shelf-assets /usr/bin/shelf_assets.py /usr/bin/shelf-gpu-verify /usr/bin/shelf-setup /usr/lib/shelf/setup-steps.sh /usr/bin/shelf-update /usr/bin/shelf-uninstall /usr/bin/shelf-record /usr/bin/shelf-report /usr/bin/shelf-sleep-check /usr/lib/shelf/placeholders.py
+  _take /usr/bin/shelf-assets /usr/bin/shelf_assets.py /usr/bin/apple_fonts.py /usr/bin/shelf-gpu-verify /usr/bin/shelf-setup /usr/lib/shelf/setup-steps.sh /usr/bin/shelf-update /usr/bin/shelf-uninstall /usr/bin/shelf-record /usr/bin/shelf-report /usr/bin/shelf-sleep-check /usr/lib/shelf/placeholders.py
   _take /usr/bin/shelf-zen /usr/bin/shelf_zen.py /usr/share/shelf/zen   # Zen Browser look (opt-in: shelf-zen install --apply)
   install -Dm755 "$_src/tools/gpu/shelf-gpu-switch" "$pkgdir/usr/bin/shelf-gpu-switch"
 }

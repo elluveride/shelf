@@ -14,6 +14,9 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/apple-assets/icons/pack)
 endif()
 install(PROGRAMS shelf-assets DESTINATION ${KDE_INSTALL_BINDIR})
 install(FILES shelf_assets.py DESTINATION ${KDE_INSTALL_BINDIR})
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/apple_fonts.py)   # not in the free source tree
+    install(FILES apple_fonts.py DESTINATION ${KDE_INSTALL_BINDIR})
+endif()
 # Opt-in Zen Browser look (session/zen); dry run unless --apply
 install(PROGRAMS shelf-zen DESTINATION ${KDE_INSTALL_BINDIR})
 install(FILES shelf_zen.py DESTINATION ${KDE_INSTALL_BINDIR})

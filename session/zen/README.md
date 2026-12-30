@@ -43,8 +43,7 @@ Undo: `shelf-zen uninstall --profile "Default (release)" --apply` (also dry run 
 prefs from the removed block in `prefs.js`; reset them in `about:config` if you want Zen's defaults back
 (mainly `browser.tabs.inTitlebar`, `zen.view.experimental-force-window-controls-left`).
 
-Fonts: run `shelf-assets fetch-fonts` once so "SF Pro Text" is installed; otherwise the UI falls back to the
-system font.
+Fonts: "SF Pro Text" where it is installed, otherwise the system font.
 
 ## Why client-side decorations (CSD) and not Shelf's title bar
 
