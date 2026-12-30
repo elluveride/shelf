@@ -23,7 +23,7 @@ or the source of the driver or of KWin, tried with stand-ins at best.
 | another login screen (Plasma's, GDM, greetd, ...) | keeps it; `SHELF_LOGIN=shelf` puts Shelf's in its place | Plasma's and GDM in virtual machines; others with fakes |
 | another desktop | keeps it, and leaves the Cmd-key layout off until the Setup Assistant asks, because keyd counts in every desktop | with fakes |
 | NetworkManager in use | leaves the network setup alone. Otherwise it replaces systemd-networkd, iwd or dhcpcd at the next start | with fakes |
-| systemd-boot, GRUB, Limine, rEFInd, CachyOS' `sdboot-manage` and `limine-mkinitcpio` | adds `quiet splash` where that boot loader takes its options from, or nothing if they are there | with fakes |
+| systemd-boot, GRUB, Limine, rEFInd, CachyOS' `sdboot-manage` and `limine-mkinitcpio` | adds `quiet splash` where that boot loader takes its options from, or nothing if they are there | GRUB, Limine and systemd-boot in virtual machines ([vm-tests.md](vm-tests.md)); rEFInd with fakes |
 | dracut or booster, Limine with checksums and no tool, less than 64 MB free in `/boot` | no boot splash, nothing about the start is changed | with fakes |
 
 If the boot images or GRUB's menu can't be made with the splash, everything about the start is put back. The login screen is switched
@@ -51,8 +51,8 @@ What `startshelf` does, by what it finds in `/sys/class/drm`:
 | One card with Mesa's drivers (nouveau, amdgpu, i915, xe, virtio) | KWin's Vulkan device is switched off (`KWIN_DISABLE_VULKAN=1`), which saves 0.2 s. KWin uses it only to copy pictures between cards | nouveau: every day. Others: untested |
 | NVIDIA's own driver | everything stays as KWin decides it. Shelf sets none of the variables old guides name (`GBM_BACKEND`, `__GLX_VENDOR_LIBRARY_NAME`): they break laptops with two cards, and aren't needed | untested; the tester's PC is the first |
 | Two or more cards, or a screen on a card that can't draw (USB docks) | KWin keeps Vulkan, for the copies between them. KWin picks the card that has the built-in screen, else the one with most screens | virtual cards, drawn by the processor ([vm-tests.md](vm-tests.md)); real ones: untested |
-| No render node (virtual machine without 3D, only the firmware's framebuffer) | KWin and Shelf draw with the processor | nested only, with `/dev/dri` hidden |
-| Only the firmware's picture (`nomodeset` where the firmware gives one) | the processor draws | the USB image's second menu line, UEFI and BIOS |
+| No render node (virtual machine without 3D, only the firmware's framebuffer) | KWin and Shelf draw with the processor | nested, with `/dev/dri` hidden; QXL and standard VGA in virtual machines |
+| Only the firmware's picture (`nomodeset` where the firmware gives one) | the processor draws | the USB image's second menu line in a virtual machine, UEFI and BIOS |
 | No card with a screen at all (NVIDIA's driver with `modeset=0`) | waits five seconds for a driver that is still loading, then goes back to the login screen and says why. KWin alone would wait for ever on a black screen | with a made-up `/sys` |
 
 **When it can't start.** `startshelf` leaves a file in `/var/lib/shelf/session` until the shell has drawn the desktop. If it is still

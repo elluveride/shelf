@@ -194,7 +194,7 @@ def try_it(out, iso, options):
     if long:
         time.sleep(780)   # the kernel sets the clock every eleven minutes, if a time service asks for it
         check("the computer's clock after 13 minutes", clocks() == offset, f"{clocks()} h apart")
-    faults = root("journalctl -b --no-pager -o cat | grep -E 'TypeError|ReferenceError|Unable to assign|dumped core|Out of memory|is not a type|No space left' | grep -v guest-exec | sort | uniq -c | head -8")
+    faults = root("journalctl -b --no-pager -o cat | grep -E 'TypeError|ReferenceError|Unable to assign|Unregistered output type|dumped core|Out of memory|is not a type|No space left' | grep -v guest-exec | sort | uniq -c | head -8")
     check("no errors of Shelf's in the journal", not faults, faults)
     units = user("systemctl --user --failed --plain --no-legend --no-pager; systemctl --failed --plain --no-legend --no-pager")
     check("no failed services", not units, units)

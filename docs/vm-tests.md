@@ -114,10 +114,22 @@ processor did. An account that used Shelf before 0.8.77 has no note of what GNOM
 
 | The USB image (`live.py check`) | Seconds from switching on to the desktop |
 |---|---|
-@LIVE@
+| virtio-gpu, UEFI, 4 processors, 6 GB | 24 |
+| virtio-gpu, BIOS, 2 processors, 4 GB | 21 |
+| basic graphics (the menu's second line), standard VGA, UEFI | 28 |
+| basic graphics, standard VGA, BIOS, 1024x768 | 25 |
+| QXL, UEFI | 24 |
 
-It is started beside a disk with an ext4 that wasn't unmounted, swap, half a RAID and a root partition by its type. In every row that disk is
-the same afterwards, bit by bit; a clock in local time and the mark of a hibernated system stay as they are.
+It is started beside a disk with an ext4 that wasn't unmounted, swap, half a RAID and a root partition by its type. All five rows
+end in RESULT ok: that disk is the same afterwards, bit by bit, and a clock in local time stays as it is (looked at once more after 13
+minutes in the BIOS row only). The mark of a hibernated system is still there after another start of the stick (UEFI only).
+The stick is a virtual one, as fast as this computer's disk, so a real one takes longer. Not tried: any real computer or stick, Rufus and
+Etcher, Ventoy or GRUB starting the image as a file, Secure Boot, Wi-Fi, sound.
+
+Found in the image's journal and fixed after it was made: Shelf's portal refused every question about where window buttons go, so GTK 4
+couldn't hear from it that they belong on the left. It matters only with "Use Shelf's colors in other apps" on, which it isn't on the stick.
+The image and the release 0.8.77 still have the fault. With the repaired shell put into the running image the portal answers; a GTK 4 window
+wasn't looked at there.
 
 | `laptop.py` | Result |
 |---|---|

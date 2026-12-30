@@ -4,7 +4,7 @@ Shelf starts from the stick, and nothing is installed. It shows in a few minutes
 restart without the stick, your computer is as before.
 
 You need a USB stick of 4 GB or more (**everything on it is erased**), the file `shelf-live.iso`, and a 64-bit PC with 4 GB of memory;
-8 GB is better.
+8 GB is better. So far it was started in virtual machines only: you may be the first with a real computer.
 
 ## 1. Write it onto the stick
 
