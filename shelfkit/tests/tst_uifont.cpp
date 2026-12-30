@@ -72,6 +72,13 @@ private Q_SLOTS:
         QVERIFY(tokens);
         const QVariantMap before = fonts(tokens);
         QVERIFY(before.size() > 20);
+        if (!QFontDatabase::hasFamily(u"SF Pro Text"_s) && !QFontDatabase::hasFamily(u"SF Pro"_s) && QFontDatabase::hasFamily(u"Inter"_s)) {   // the free version
+            for (auto it = before.cbegin(); it != before.cend(); ++it)
+                if (it->metaType() == QMetaType::fromType<QFont>()) {
+                    QCOMPARE(it->value<QFont>().family(), u"Inter"_s);
+                    QVERIFY2(it->value<QFont>().letterSpacing() == 0, qPrintable(it.key()));
+                }
+        }
         QSignalSpy changed(UiFont::instance(), &UiFont::changed);
 
         choose(m_family, m_code);
@@ -97,7 +104,8 @@ private Q_SLOTS:
     {
         QSignalSpy changed(UiFont::instance(), &UiFont::changed);
         QCOMPARE(UiFont::text(u"SF Pro Text"_s, u"Inter"_s), (QStringList{u"SF Pro Text"_s, u"Inter"_s}));
-        QCOMPARE(UiFont::tracking(-0.1), -0.1);
+        const bool apples = QFontDatabase::hasFamily(u"SF Pro Text"_s) || QFontDatabase::hasFamily(u"SF Pro"_s);
+        QCOMPARE(UiFont::tracking(-0.1), apples ? -0.1 : 0.0);   // Inter in its place keeps its own spacing
         choose(m_family);
         QVERIFY(changed.wait(3000));
         QCOMPARE(UiFont::text(u"SF Pro Text"_s, u"Inter"_s), (QStringList{m_family, u"SF Pro Text"_s, u"Inter"_s}));

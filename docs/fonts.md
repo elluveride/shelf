@@ -4,6 +4,10 @@ Settings > Appearance > Font and Fixed-width font. Two keys in `~/.config/shelf/
 `fontFixed`, each a family's name. No key means Apple's, SF Pro and SF Mono, and then everything is drawn as if there were no
 choice at all.
 
+**Where Apple's fonts aren't installed**, Inter and JetBrains Mono stand in for them everywhere, the lock and login screens included, and the
+pop-up says "Inter (Default)". They come from Arch's packages. Shelf neither brings nor downloads Apple's fonts. Where this page says SF Pro,
+read Inter then.
+
 ## Who reads it
 
 One reader, `shelfkit/src/uifont.h` (`ShelfKit::UiFont`). It watches the file, so an open program changes at once.
@@ -29,7 +33,8 @@ that ask fontconfig only once show the font when they are opened again.
 - Text that is part of a document: Preview's text notes, a rich text's Helvetica.
 - Letters the chosen font lacks come from SF Pro.
 
-Letter spacing in `design/tokens.json` was measured for SF Pro. `Tokens.tracked()` and `UiFont::tracking()` give 0 for any other font.
+Letter spacing in `design/tokens.json` was measured for SF Pro. `Tokens.tracked()` and `UiFont::tracking()` give 0 for any other font,
+Inter in its place included.
 
 ## What can't follow
 
