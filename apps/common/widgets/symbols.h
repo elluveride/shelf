@@ -10,4 +10,5 @@ namespace shelfui {
 QPixmap symbolPixmap(const QString &name, const QColor &color, int size, qreal dpr);
 bool hasSymbol(const QString &name);
 QByteArray symbolSvg(const QString &name);         // as it is in the pack or compiled in; empty = there is none
+QImage appArt(const QString &name, int px);        // Shelf's icon of an app (icons.h), when the pack's PNG isn't there
 } // namespace shelfui

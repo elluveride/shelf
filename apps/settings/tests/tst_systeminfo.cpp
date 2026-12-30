@@ -105,6 +105,7 @@ private Q_SLOTS:
         touch(ph.filePath(QStringLiteral("wallpapers/golden-gate-placeholder-dark.png")));
         qputenv("SHELF_ASSETS", pack.path().toLocal8Bit());
         qputenv("SHELF_PLACEHOLDERS", ph.path().toLocal8Bit());
+        qputenv("SHELF_OWN_ART", "/none");
         const AssetPaths paths;
         const QVariantList list = paths.wallpapers();
         QCOMPARE(list.size(), 3);   // placeholder Golden Gate first, then the pack sets by title; empty dirs skipped
@@ -119,6 +120,22 @@ private Q_SLOTS:
         QVERIFY(seq.value(QStringLiteral("dark")).toUrl().toLocalFile().endsWith(u"sequoia-2.png"));
         // the shell resolves the chosen name the same way
         QCOMPARE(paths.wallpaper(QStringLiteral("sequoia"), true), seq.value(QStringLiteral("dark")).toUrl());
+
+        // packages without Apple's files bring their own: before the placeholders, never beside a pack's default
+        QTemporaryDir own;
+        for (const char *n : {"clay-light", "clay-dark", "tide-light", "tide-dark"})
+            touch(own.filePath(QStringLiteral("wallpapers/%1.jpg").arg(QLatin1String(n))));
+        touch(own.filePath(QStringLiteral("sounds/chime.wav")));
+        qputenv("SHELF_OWN_ART", own.path().toLocal8Bit());
+        const QVariantList mine = paths.wallpapers();
+        QCOMPARE(mine.size(), 4);
+        QCOMPARE(mine[0].toMap().value(QStringLiteral("name")).toString(), QStringLiteral("golden-gate"));   // the default's name
+        QCOMPARE(mine[0].toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Tide"));
+        QVERIFY(paths.wallpaper(QStringLiteral("golden-gate"), true).toLocalFile().endsWith(u"tide-dark.jpg"));
+        QVERIFY(paths.wallpaper(QStringLiteral("clay"), false).toLocalFile().endsWith(u"clay-light.jpg"));
+        QVERIFY(paths.sound(QStringLiteral("chime")).toLocalFile().startsWith(own.path()));
+        touch(pack.filePath(QStringLiteral("wallpapers/golden-gate/golden-gate.png")));
+        QCOMPARE(paths.wallpapers().size(), 3);
     }
 };
 

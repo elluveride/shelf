@@ -38,7 +38,7 @@ qt_add_qml_module(shelfkit
         src/quicktyping.h src/quicktyping.cpp
 )
 # Shelf's own SF Symbol stand-ins, compiled in (the asset pack's real symbols take precedence at runtime)
-file(GLOB SHELFKIT_SYMBOLS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} symbols/*.svg)
+file(GLOB SHELFKIT_SYMBOLS CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} symbols/*.svg)
 qt_add_resources(shelfkit "shelfkit_symbols" PREFIX /shelfkit FILES ${SHELFKIT_SYMBOLS})
 # Apple's own symbols (apple-assets/symbols, private repo) go before the stand-ins when the checkout has them
 file(GLOB SHELFKIT_SF CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/apple-assets/symbols/*.svg)
@@ -46,7 +46,7 @@ if(SHELFKIT_SF)
     qt_add_resources(shelfkit "shelfkit_sf" PREFIX /shelfkit/sf BASE ${CMAKE_SOURCE_DIR}/apple-assets/symbols FILES ${SHELFKIT_SF})
 endif()
 # which icon every app, folder and file type gets (docs/icons.md)
-file(GLOB SHELFKIT_ICON_DATA CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} icons/*.json icons/logos/*.svg)
+file(GLOB SHELFKIT_ICON_DATA CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} icons/*.json icons/logos/*.svg icons/own/*.svg)
 qt_add_resources(shelfkit "shelfkit_icons" PREFIX /shelfkit FILES ${SHELFKIT_ICON_DATA})
 find_package(Qt6 REQUIRED COMPONENTS ShaderTools)
 qt_add_shaders(shelfkit "shelfkit_shaders" PREFIX "/shelfkit" FILES shaders/glassrim.frag shaders/centerpanel.frag
@@ -58,6 +58,7 @@ find_package(ZLIB REQUIRED)
 find_package(Fontconfig REQUIRED)
 target_link_libraries(shelfkit PUBLIC Qt6::Quick Qt6::Qml PRIVATE Qt6::Svg Qt6::DBus Qt6::QuickPrivate ZLIB::ZLIB Fontconfig::Fontconfig shelftyping)
 install(TARGETS shelfkit ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+install(FILES symbols/LICENSE.lucide DESTINATION ${KDE_INSTALL_DATADIR}/licenses/shelfkit)   # some of the symbols (symbols/README.md)
 install(DIRECTORY ${QT_QML_OUTPUT_DIRECTORY}/ShelfKit/ DESTINATION ${KDE_INSTALL_QMLDIR}/ShelfKit
         FILES_MATCHING PATTERN "qmldir" PATTERN "*.qmltypes")
 install(TARGETS shelfkitplugin DESTINATION ${KDE_INSTALL_QMLDIR}/ShelfKit)

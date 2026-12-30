@@ -8,7 +8,7 @@ pkgrel=1
 arch=(x86_64)
 url="https://example.invalid/shelf"   # private
 license=(custom:private)
-makedepends=(cmake extra-cmake-modules ninja python python-pillow qt6-base qt6-declarative qt6-tools qt6-svg qt6-wayland qt6-shadertools
+makedepends=(cmake extra-cmake-modules ninja python python-pillow python-numpy qt6-base qt6-declarative qt6-tools qt6-svg qt6-wayland qt6-shadertools
              plasma-wayland-protocols layer-shell-qt kwin kdecoration kglobalaccel kwindowsystem kguiaddons libkscreen vulkan-headers
              gmp mpfr libwebp kparts konsole kio solid karchive libarchive kpipewire python-fonttools
              poppler-qt6 qt6-multimedia qt6-webengine syntax-highlighting kservice polkit-qt6
@@ -58,14 +58,14 @@ package_shelfkit() {
   depends=(qt6-base qt6-declarative qt6-svg shelf-icons hunspell)
   optdepends=('hunspell-dictionary: spelling in your language (hunspell-en_us, hunspell-de, ...)' 'ffmpeg: video thumbnails on the desktop, in stacks and Finder' 'poppler: PDF thumbnails on the desktop and in stacks')
   _install_component
-  _take /usr/lib/libshelfkit.so /usr/lib/qt6/qml/ShelfKit
+  _take /usr/lib/libshelfkit.so /usr/lib/qt6/qml/ShelfKit /usr/share/licenses/shelfkit
 }
 
-package_shelf-icons() {   # tools/build-icons.py's output; empty in a checkout without apple-assets/
+package_shelf-icons() {   # tools/build-icons.py's output; without apple-assets/ Shelf's own wallpapers, sounds, account pictures and pointers
   pkgdesc="macOS-style icons for apps, folders, drives and files in Shelf"
   arch=(any)
   _install_component
-  _take /usr/share/shelf/icons
+  _take /usr/share/shelf/icons /usr/share/shelf/own /usr/share/icons/Shelf
 }
 
 package_shelf-shell() {

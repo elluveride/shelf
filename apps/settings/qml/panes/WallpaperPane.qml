@@ -150,7 +150,7 @@ Column {
     Text {
         width: parent.width
         visible: !AssetPaths.packPresent
-        text: qsTr("Only the built-in placeholder is installed. Run shelf-assets to add the macOS wallpapers from your own Mac.")
+        text: qsTr("These come with Shelf. Run shelf-assets to add the macOS wallpapers from your own Mac.")
         font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary; wrapMode: Text.WordWrap
     }
 }

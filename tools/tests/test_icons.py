@@ -13,8 +13,28 @@ audit = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audit)
 
 
+PACK = [REPO / "apple-assets/icons" / d for d in ("collected", "pack")]
+
+
+class OwnIcons(unittest.TestCase):
+    """shelfkit/icons/own.json: what a build without Apple's files draws"""
+    own = json.loads((REPO / "shelfkit/icons/own.json").read_text(encoding="utf-8"))
+
+    def test_complete(self):
+        drawn = {p.stem for p in (REPO / "shelfkit/icons/own").glob("*.svg")}
+        used = {t["art"] for t in self.own["tiles"].values() if "art" in t} | set(self.own["places"])
+        self.assertEqual(drawn, used)
+        self.assertLessEqual({t["bg"] for t in self.own["tiles"].values()}, set(self.own["colors"]))
+        self.assertLessEqual(set(audit.EXPECTED.values()), set(self.own["tiles"]))      # Shelf's own apps
+        self.assertFalse(set(self.own["tiles"]) & set(self.own["places"]))
+
+    @unittest.skipUnless(PACK[0].is_dir(), "no icon pack in this checkout")
+    def test_nothing_changes_where_the_pack_is(self):
+        pack = {p.stem.lower() for d in PACK for p in d.glob("*.png")}
+        self.assertEqual((set(self.own["tiles"]) | set(self.own["places"])) - pack, set())
+
+
 @unittest.skipUnless((BUILD / "bin/shelf-icon-probe").exists(), "not built")
-@unittest.skipUnless((REPO / "apple-assets/icons/pack").is_dir(), "no icon pack in this checkout")
 class Icons(unittest.TestCase):
     def check(self, rows):
         self.assertTrue(rows)
@@ -29,6 +49,8 @@ class Icons(unittest.TestCase):
     def test_known_apps(self):
         """The apps of a full Shelf install, whatever is installed here."""
         apps = json.loads((REPO / "tools/tests/data/known-apps.json").read_text())
+        if not PACK[0].is_dir():     # the others have their maker's icon, if they are installed
+            apps = [a for a in apps if a["id"].startswith(("org.shelf.", "kcm_"))]
         self.check([{"kind": "app", **a} for a in apps])
 
     def test_own_apps_have_a_desktop_file_in_the_list(self):

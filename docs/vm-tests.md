@@ -81,7 +81,9 @@ From r742 (`tools/check-free-packages.py ~/.cache/shelf-dev/pkgs`):
 - `shelf-icons`: all of it, 2020 pictures in `/usr/share/shelf/icons` (231 of them unchanged copies, the rest scaled).
 - `shelfkit` (`libshelfkit.so`), `shelf-preview`, `shelf-textedit`, `shelf-terminal`, `shelf-archive-utility`: the symbols of
   `apple-assets/symbols`, compiled in.
-- `shelf-terminal`: `/usr/share/shelf/fastfetch/apple.txt`, Apple's logo in block characters. Builds without the assets get a disc.
+- `shelf-terminal`: `/usr/share/shelf/fastfetch/apple.txt`, Apple's logo in block characters. Builds without the assets get Shelf's mark.
 
 Fonts, wallpapers, sounds, pointers and account pictures are in no package; `shelf-assets` puts them into the home folder.
-88 symbols have no drawing of Shelf's own, 86 of them in use; without Apple's a stand-in for "missing symbol" shows in their place.
+Without `apple-assets/` every symbol in use has a free drawing, and the packages bring Shelf's own icons, wallpapers, sounds, account
+pictures and pointers ([icons.md](icons.md)). `tools/check-free-packages.py` compares by content: hashes of Apple's files, outlines at any
+size and pictures scaled or saved again, also inside programs. It doesn't find a picture that was cut or recoloured, or a symbol traced by hand.

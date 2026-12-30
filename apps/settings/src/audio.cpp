@@ -1,5 +1,6 @@
 #include "audio.h"
 #include "commandrunner.h"
+#include "assetpaths.h"
 #include "settings.h"
 
 #include <QJsonArray>
@@ -319,8 +320,7 @@ void AudioBackend::updateMeter()
 
 void AudioBackend::playAlert(const QString &id, qreal volume, const QString &device)
 {
-    const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/sounds/shelf/stereo/shelf-"_s;
-    QString file = base + (id.isEmpty() ? u"notification"_s : id) + u".oga"_s;
+    const QString file = AssetPaths().sound(id.isEmpty() ? u"notification"_s : id).toLocalFile();
     if (!ShellSettings::alertSounds().contains(id) && !id.isEmpty())
         return;
     if (!QFileInfo::exists(file))

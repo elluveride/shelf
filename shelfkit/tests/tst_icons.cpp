@@ -366,12 +366,26 @@ private Q_SLOTS:
 
     void shelfArtWinsOverAForeignIcon()   // found by desktop id, icon name and window class
     {
-        if (!QFile::exists(QStringLiteral(SHELF_ASSETS_SOURCE)))
-            QSKIP("built without apple-assets: there is no icon set of Shelf's");
         QCOMPARE(Icons::forApp(u"org.shelf.finder"_s, u"system-file-manager"_s), u"finder"_s);
         QCOMPARE(Icons::forApp(u"org.shelf.setupassistant"_s, u"shelf-system-settings"_s), u"setup-assistant"_s);
         QCOMPARE(Icons::forApp(u"x"_s, u"org.shelf.settings"_s), u"system-settings"_s);
         QCOMPARE(Icons::forApp(u"x"_s, QString(), u"org.shelf.terminal"_s), u"terminal"_s);
+    }
+
+    void withoutThePack()   // Shelf's own drawings (own.json), and another maker's app keeps its icon
+    {
+        if (Icons::look(u"finder"_s).source == Icons::Source::Pack)
+            QSKIP("built with apple-assets, or installed here with them: the pack comes first");
+        for (const QString &n : {u"finder"_s, u"system-settings"_s, u"music"_s, u"weather"_s})
+            QCOMPARE(Icons::look(n).source, Icons::Source::Tile);
+        const QImage folder = Icons::render(u"folder"_s, 128, false, true), documents = Icons::render(u"folder-documents"_s, 128, false, true);
+        QCOMPARE(folder.pixelColor(3, 3).alpha(), 0);                    // no tile behind it
+        QVERIFY(folder.pixelColor(64, 80).blue() > folder.pixelColor(64, 80).red() + 60);
+        QVERIFY(documents != folder);
+        install(u"com.google.Chrome"_s, disc(Qt::red));                  // icon-map.json calls it google-chrome, which only the pack has
+        Icons::rescan();
+        QCOMPARE(Icons::look(u"com.google.Chrome"_s).source, Icons::Source::Theme);
+        QVERIFY(Icons::render(u"com.google.Chrome"_s, 128) != Icons::render(u"google-chrome"_s, 128));
     }
 };
 

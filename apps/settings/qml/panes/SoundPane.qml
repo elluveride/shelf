@@ -16,7 +16,7 @@ Column {
     readonly property var devices: inputTab ? Audio.inputs : Audio.outputs
     readonly property var alertOptions: {
         const out = [{ value: "", text: qsTr("Default") }]
-        for (const id of ["basso", "blow", "bottle", "frog", "funk", "glass", "hero", "morse", "ping", "pop", "purr", "sosumi", "submarine", "tink"])
+        for (const id of ShellSettings.alertSounds())
             out.push({ value: id, text: id.charAt(0).toUpperCase() + id.slice(1) })
         return out
     }

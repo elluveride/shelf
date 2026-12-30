@@ -172,7 +172,7 @@ void ArchiveWindow::paintEvent(QPaintEvent *)
         const QString shipped = QStandardPaths::locate(QStandardPaths::GenericDataLocation, u"shelf/icons/256/archive-utility.png"_s);
         return shipped.isEmpty() ? QStandardPaths::locate(QStandardPaths::GenericDataLocation, u"shelf/apple-assets/raw/icons/archive-utility.png"_s) : shipped;
     }();
-    const QIcon picture = art.isEmpty() ? QIcon::fromTheme(u"shelf-archive-utility"_s, QIcon::fromTheme(u"application-x-archive"_s)) : QIcon(art);
+    static const QIcon picture = art.isEmpty() ? QIcon(QPixmap::fromImage(appArt(u"archive-utility"_s, 256))) : QIcon(art);
     picture.paint(&p, QRectF(inset, (height() - icon) / 2, icon, icon).toRect());
     const qreal x = inset + icon + t::archive_gap;
     qreal y = inset;

@@ -52,8 +52,8 @@ public:
     // shows it (window-modal for `parent`) and deletes it when it is closed
     static Alert *show(QWidget *parent, const QString &title, const QString &info);
     static Alert *ask(QWidget *parent, const AlertSpec &spec, Reply reply);
-    // the asset-pack picture and theme icon of this app's alerts ("textedit", "shelf-textedit"); Preview's by default
-    static void setAppIcon(const QString &asset, const QString &themeIcon);
+    // the icon of this app's alerts ("textedit"); Preview's by default
+    static void setAppIcon(const QString &asset);
 protected:
     void paintEvent(QPaintEvent *) override;
     void showEvent(QShowEvent *) override;

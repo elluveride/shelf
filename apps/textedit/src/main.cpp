@@ -24,7 +24,7 @@ int main(int argc, char **argv)
     QApplication::setApplicationName(u"shelf-textedit"_s);
     QApplication::setApplicationDisplayName({});   // Qt would append it to every title
     QGuiApplication::setDesktopFileName(u"org.shelf.textedit"_s);
-    shelfui::Alert::setAppIcon(u"textedit"_s, u"shelf-textedit"_s);
+    shelfui::Alert::setAppIcon(u"textedit"_s);
     shelfui::setDarkTheme(shelfui::systemPrefersDark());
 
     QStringList files;

@@ -1,5 +1,6 @@
 #include "settings.h"
 #include "musicservice.h"
+#include "ownart.h"
 
 #include <algorithm>
 #include <cmath>
@@ -829,6 +830,12 @@ void ShellSettings::setSpotlightResultsShown(const QString &id, bool shown) { pu
 // ---------------------------------------------------------------- Sound
 QStringList ShellSettings::alertSounds()
 {
+    // without an imported pack the packages' own, if they brought them (tools/placeholders.py)
+    static const bool own = QFileInfo::exists(ownArtDir() + QStringLiteral("/sounds/chime.wav"))
+        && !QFileInfo::exists(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/sounds/shelf/stereo/shelf-basso.oga"));
+    if (own)
+        return {QStringLiteral("chime"), QStringLiteral("drop"), QStringLiteral("knock"), QStringLiteral("marimba"),
+                QStringLiteral("pluck"), QStringLiteral("pulse"), QStringLiteral("ripple"), QStringLiteral("wood")};
     return {QStringLiteral("basso"), QStringLiteral("blow"), QStringLiteral("bottle"), QStringLiteral("frog"),
             QStringLiteral("funk"), QStringLiteral("glass"), QStringLiteral("hero"), QStringLiteral("morse"),
             QStringLiteral("ping"), QStringLiteral("pop"), QStringLiteral("purr"), QStringLiteral("sosumi"),

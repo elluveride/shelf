@@ -10,6 +10,12 @@ install(FILES ${SHELF_GEN_DIR}/kwin/shelf-glass.conf DESTINATION ${KDE_INSTALL_D
 # Login (SDDM) and lock (kscreenlocker) share themes/login/LoginScreen.qml (IDEA.md 5.9). Both have upstream fallbacks:
 # SDDM loads its embedded theme and kscreenlocker its built-in locker if this QML fails.
 install(DIRECTORY sddm/shelf/ DESTINATION ${KDE_INSTALL_DATADIR}/sddm/themes/shelf)
+if(NOT EXISTS ${CMAKE_SOURCE_DIR}/apple-assets/icons/pack)   # these packages bring a wallpaper (data/CMakeLists.txt)
+    file(READ sddm/shelf/theme.conf SHELF_LOGIN_CONF)
+    string(REGEX REPLACE "background=[^\n]*" "background=${KDE_INSTALL_FULL_DATADIR}/shelf/own/wallpapers/tide-light.jpg" SHELF_LOGIN_CONF "${SHELF_LOGIN_CONF}")
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/login/theme.conf "${SHELF_LOGIN_CONF}")
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/login/theme.conf DESTINATION ${KDE_INSTALL_DATADIR}/sddm/themes/shelf)
+endif()
 install(FILES login/LoginScreen.qml DESTINATION ${KDE_INSTALL_DATADIR}/sddm/themes/shelf)
 install(DIRECTORY lockscreen/org.shelf.lockscreen/ DESTINATION ${KDE_INSTALL_DATADIR}/plasma/shells/org.shelf.lockscreen
         PATTERN tests EXCLUDE)
@@ -18,7 +24,7 @@ install(DIRECTORY lockscreen/org.shelf.lockscreen/ DESTINATION ${KDE_INSTALL_DAT
 install(DIRECTORY lookandfeel/org.shelf.desktop/ DESTINATION ${KDE_INSTALL_DATADIR}/plasma/look-and-feel/org.shelf.desktop)
 install(FILES login/LoginScreen.qml DESTINATION ${KDE_INSTALL_DATADIR}/plasma/shells/org.shelf.lockscreen/contents/lockscreen)
 
-# Plymouth (5.9): script theme + images drawn by tools/gen-plymouth.py (placeholder mark; pack-logo.png wins)
+# Plymouth (5.9): script theme + images drawn by tools/gen-plymouth.py (Shelf's mark; pack-logo.png wins)
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 set(SHELF_PLYMOUTH_DIR ${CMAKE_CURRENT_BINARY_DIR}/plymouth)
 add_custom_command(

@@ -1,4 +1,5 @@
 #include "userpicture.h"
+#include "ownart.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -60,6 +61,9 @@ QVariantList available()
                 found.append(p);
             }
     }
+    if (found.isEmpty())     // packages without Apple's files bring Shelf's own
+        for (const QFileInfo &fi : QDir(ownArtDir() + QStringLiteral("/pictures")).entryInfoList({QStringLiteral("*.svg")}, QDir::Files))
+            found.append({fi.completeBaseName(), fi.filePath()});
     if (found.isEmpty()) {   // no Mac pictures: Plasma's FOSS avatars (mixing both sets looks odd)
         QDirIterator it(envOr("SHELF_SYSTEM_AVATARS", QStringLiteral("/usr/share/plasma/avatars")), QDir::Files | QDir::Readable,
                         QDirIterator::Subdirectories | QDirIterator::FollowSymlinks);

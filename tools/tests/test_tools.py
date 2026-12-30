@@ -325,11 +325,15 @@ class FirstRun(unittest.TestCase):
 class TerminalLook(unittest.TestCase):
     """session/fastfetch + tools/gen-blockfont.py: the logo is exactly as tall as the stats, and every character it
     uses is drawn by Shelf's block font (otherwise SF Mono's own block glyphs stripe it)."""
+    @staticmethod
+    def logos():   # disc.txt: Shelf's mark, in a build without apple-assets, whose sources don't have the other either
+        return [n for n in ("apple.txt", "disc.txt") if (REPO / "session/fastfetch" / n).exists()]
+
     def test_logo_height_matches_modules(self):
         import re
         cfg = (REPO / "session/fastfetch/config.jsonc").read_text(encoding="utf-8")
         modules = re.findall(r'"type":\s*"(\w+)"', cfg.split('"modules"', 1)[1])
-        for name in ("apple.txt", "disc.txt"):   # disc.txt: a build without apple-assets
+        for name in self.logos():
             logo = (REPO / "session/fastfetch" / name).read_text(encoding="utf-8").rstrip("\n").split("\n")
             self.assertEqual(len(logo), len(modules), (len(logo), modules))
             self.assertEqual(len({len(l) for l in logo}), 1, "ragged logo lines")
@@ -368,7 +372,7 @@ class TerminalLook(unittest.TestCase):
             out = Path(td) / "b.ttf"
             bf.main(str(out))
             cmap = TTFont(out).getBestCmap()
-        logo = "".join((REPO / "session/fastfetch" / n).read_text(encoding="utf-8") for n in ("apple.txt", "disc.txt"))
+        logo = "".join((REPO / "session/fastfetch" / n).read_text(encoding="utf-8") for n in self.logos())
         missing = {hex(ord(ch)) for ch in logo if ch not in " \n" and ord(ch) not in cmap}
         self.assertEqual(missing, set())
         self.assertEqual(len([c for c in cmap if 0x1FB00 <= c <= 0x1FB3B]), 60)

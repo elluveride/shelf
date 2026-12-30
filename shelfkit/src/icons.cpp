@@ -50,7 +50,7 @@ namespace tk = shelf::tokens;
 
 // ---------------------------------------------------------------- data (shelfkit/icons/*.json, compiled in)
 struct Tile {
-    QString symbol, art;
+    QString symbol, art;               // art: "logos/x" or "own/x", an SVG in shelfkit/icons
     QColor top, bottom, darkInk;
     double scale = 0;
     bool keepDark = false;
@@ -60,6 +60,8 @@ struct Map {
     QHash<QString, QString> names;     // lower-case id / icon name / WM class -> Shelf name
     QHash<QString, Tile> tiles;
     QHash<QString, QString> folders;   // folder-<x> -> symbol
+    QHash<QString, Tile> own;          // own.json: Shelf's drawings, for what the pack doesn't have
+    QSet<QString> places;              // and those without a tile (folder, trash, drives)
     QHash<QString, QStringList> themeNames;   // Shelf name -> what other icon themes call it, best first
     QHash<QString, Icons::DocType> docs;
     QHash<QString, QString> docExt, docMime, docName;
@@ -76,18 +78,24 @@ const Map &map()
     static const Map m = [] {
         Map out;
         const QJsonObject j = readJson(u":/shelfkit/icons/icon-map.json"_s);
-        const QJsonObject colors = j[u"colors"_s].toObject();
         const QJsonObject names = j[u"names"_s].toObject();
         for (auto it = names.begin(); it != names.end(); ++it)
             out.names.insert(it.key(), it.value().toString());
-        const QJsonObject tiles = j[u"tiles"_s].toObject();
-        for (auto it = tiles.begin(); it != tiles.end(); ++it) {
-            const QJsonObject o = it.value().toObject();
-            const QJsonArray bg = o[u"bg"_s].isString() ? colors[o[u"bg"_s].toString()].toArray() : o[u"bg"_s].toArray();
-            Tile t{o[u"symbol"_s].toString(), o[u"art"_s].toString(), QColor(bg.at(0).toString()), QColor(bg.at(1).toString()),
-                   QColor(o[u"darkInk"_s].toString()), o[u"scale"_s].toDouble(tk::appIcon_tileSymbol), o[u"keepDark"_s].toBool()};
-            out.tiles.insert(it.key(), t);
-        }
+        const auto readTiles = [](const QJsonObject &from, const QString &dir, QHash<QString, Tile> &to) {
+            const QJsonObject colors = from[u"colors"_s].toObject(), tiles = from[u"tiles"_s].toObject();
+            for (auto it = tiles.begin(); it != tiles.end(); ++it) {
+                const QJsonObject o = it.value().toObject();
+                const QJsonArray bg = o[u"bg"_s].isString() ? colors[o[u"bg"_s].toString()].toArray() : o[u"bg"_s].toArray();
+                const QString art = o[u"art"_s].toString();
+                to.insert(it.key(), {o[u"symbol"_s].toString(), art.isEmpty() ? art : dir + art, QColor(bg.at(0).toString()), QColor(bg.at(1).toString()),
+                                     QColor(o[u"darkInk"_s].toString()), o[u"scale"_s].toDouble(tk::appIcon_tileSymbol), o[u"keepDark"_s].toBool()});
+            }
+        };
+        readTiles(j, u"logos/"_s, out.tiles);
+        const QJsonObject drawn = readJson(u":/shelfkit/icons/own.json"_s);
+        readTiles(drawn, u"own/"_s, out.own);
+        for (const QJsonValue &v : drawn[u"places"_s].toArray())
+            out.places.insert(v.toString());
         const QJsonObject folders = j[u"folders"_s].toObject();
         for (auto it = folders.begin(); it != folders.end(); ++it)
             out.folders.insert(it.key(), it.value().toString());
@@ -261,10 +269,6 @@ Disk &disk()   // s_mutex held
         if (const QString key = f.sliced(6).chopped(4).toLower(), light = key.endsWith(u"-dark") ? key.chopped(5) : key;
             !shipped.contains(light) && !s_disk->pack.contains(key))
             s_disk->pack.insert(key, theme + u"%1x%1/apps/"_s + f);
-    const QString drawn = AssetPaths::placeholdersDir() + u"/icons/"_s;   // tools/placeholders.py
-    for (const QString &f : QDir(drawn).entryList({u"*.png"_s}, QDir::Files))
-        if (const QString key = f.chopped(4).toLower(); !s_disk->pack.contains(key))
-            s_disk->pack.insert(key, drawn + f);
     s_disk->own = ownFiles();
     return *s_disk;
 }
@@ -302,7 +306,8 @@ QString packFile(const QString &name, int px)          // smallest size that is 
 
 bool shelfHas(const QString &name)
 {
-    if (map().tiles.contains(name) || map().folders.contains(name))
+    const Map &m = map();
+    if (m.tiles.contains(name) || m.folders.contains(name) || m.own.contains(name) || m.places.contains(name))
         return true;
     const QString key = ownKey(name);
     QMutexLocker lock(&s_mutex);
@@ -699,6 +704,22 @@ QRectF centred(const QRectF &in, double fraction)
     return QRectF(in.center() - QPointF(s.width() / 2, s.height() / 2), s);
 }
 
+QByteArray artSvg(const QString &art)
+{
+    QFile f(u":/shelfkit/icons/"_s + art + u".svg"_s);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
+// A folder, the Trash, a disk of Shelf's own
+QImage drawPlace(const QString &name, int px)
+{
+    QImage img = blank(px);
+    QPainter p(&img);
+    p.setRenderHints(kSmooth);
+    drawSvg(p, artSvg(u"own/"_s + name), QRectF(0, 0, px, px), Qt::black);
+    return img;
+}
+
 QImage drawTile(const Tile &t, int px, bool dark)
 {
     const bool night = dark && !t.keepDark;
@@ -706,9 +727,7 @@ QImage drawTile(const Tile &t, int px, bool dark)
     if (t.art.isEmpty()) {
         svg = SymbolProvider::symbolSvg(t.symbol);
     } else {
-        QFile f(u":/shelfkit/icons/logos/"_s + t.art + u".svg"_s);
-        if (f.open(QIODevice::ReadOnly))
-            svg = f.readAll();
+        svg = artSvg(t.art);
     }
     // Dark style: a white glyph on a colour becomes a coloured glyph on black. A glyph on black stays white.
     QColor ink = Qt::white;
@@ -1069,7 +1088,8 @@ QImage oneInk(const QImage &from, int px, Icons::Style style, bool dark, bool gl
 // A symbol pressed into the folder's front, like macOS's Documents or Downloads folder.
 QImage drawFolder(const QString &symbol, int px, bool dark)
 {
-    QImage out = squareImage(readImage(packFile(dark && !packFile(u"folder-dark"_s, px).isEmpty() ? u"folder-dark"_s : u"folder"_s, px), px), px);
+    const QString art = packFile(dark && !packFile(u"folder-dark"_s, px).isEmpty() ? u"folder-dark"_s : u"folder"_s, px);
+    QImage out = art.isEmpty() ? drawPlace(u"folder"_s, px) : squareImage(readImage(art, px), px);
     if (out.isNull())
         return out;
     const QByteArray svg = SymbolProvider::symbolSvg(symbol);
@@ -1203,8 +1223,13 @@ Icons::Look Icons::look(const QString &name, bool dark)
         l.pixels = file.endsWith(u".svg") ? 0 : QImageReader(file).size().width();
         return l;
     }
-    if (const auto t = map().tiles.constFind(c); t != map().tiles.constEnd()) {
-        const bool there = t->art.isEmpty() ? !SymbolProvider::symbolSvg(t->symbol).isEmpty() : QFile::exists(u":/shelfkit/icons/logos/"_s + t->art + u".svg"_s);
+    if (map().places.contains(c)) {
+        l.source = Source::Folder;
+        return l;
+    }
+    const auto &tiles = map().own.contains(c) ? map().own : map().tiles;
+    if (const auto t = tiles.constFind(c); t != tiles.constEnd()) {
+        const bool there = !(t->art.isEmpty() ? SymbolProvider::symbolSvg(t->symbol) : artSvg(t->art)).isEmpty();
         l.source = there ? Source::Tile : Source::Letter;
         return l;
     }
@@ -1213,6 +1238,8 @@ Icons::Look Icons::look(const QString &name, bool dark)
         return l;
     }
     file = themeFile(c);
+    if (file.isEmpty())
+        file = themeFile(name);                        // "com.google.Chrome" is google-chrome here, which only the pack may have
     if (file.isEmpty())
         return l;
     l.source = Source::Theme;
@@ -1254,7 +1281,7 @@ Icons::Style Icons::style()
     return s == u"clear" ? Style::Clear : s == u"tinted" ? Style::Tinted : Style::Default;
 }
 
-static QImage shelfArt(const QString &c, int px, bool dark, bool fullCell)
+static QImage shelfArt(const QString &c, const QString &asked, int px, bool dark, bool fullCell)
 {
     QString file = dark ? packFile(c + u"-dark"_s, px) : QString();
     if (file.isEmpty())
@@ -1266,6 +1293,12 @@ static QImage shelfArt(const QString &c, int px, bool dark, bool fullCell)
             img = inset(img, px, tk::appIcon_fullBleedArt);
     } else if (const auto t = map().tiles.constFind(c); t != map().tiles.constEnd()) {
         img = drawTile(*t, px, dark);
+    } else if (const auto o = map().own.constFind(c); o != map().own.constEnd()) {
+        img = drawTile(*o, px, dark);
+    } else if (map().places.contains(c)) {
+        img = drawPlace(c, px);
+        if (!fullCell && isEdgeToEdge(c))
+            img = inset(img, px, tk::appIcon_fullBleedArt);
     } else if (const auto f = map().folders.constFind(c); f != map().folders.constEnd()) {
         img = drawFolder(*f, px, dark);
         if (!img.isNull() && !fullCell)
@@ -1275,7 +1308,7 @@ static QImage shelfArt(const QString &c, int px, bool dark, bool fullCell)
         if (const QColor tint = folderTint(); tint.isValid())
             img = Icons::tintFolder(img, tint);
     if (img.isNull())
-        if (file = themeFile(c); !file.isEmpty())
+        if (file = themeFile(c).isEmpty() ? themeFile(asked) : themeFile(c); !file.isEmpty())
             img = drawForeign(file, cachedPlan(file), px, dark);
     if (img.isNull())
         img = drawLetter(QFileInfo(c).isAbsolute() ? QFileInfo(c).completeBaseName() : c, px, dark);
@@ -1307,7 +1340,7 @@ QImage Icons::render(const QString &name, int px, bool dark, bool fullCell, Styl
                 img = inset(img, px, tk::appIcon_setPlace);
         }
     if (img.isNull())
-        img = shelfArt(c, px, night, fullCell);
+        img = shelfArt(c, name, px, night, fullCell);
     if (restyle)
         img = oneInk(img, px, style, dark, glass);
     return squareImage(img, px).convertToFormat(QImage::Format_ARGB32_Premultiplied);

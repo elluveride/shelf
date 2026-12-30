@@ -14,11 +14,18 @@ icon (`org.kde.dolphin` -> `finder`). For that it tries, in this order:
    loose logo goes on a background made from its own colours (dark ones in the Dark style).
 5. A coloured tile with the app's first letter, when the app has no icon at all.
 
+Where the packages have no pack (built without Apple's files), 3 is Shelf's own set: `shelfkit/icons/own.json` with the drawings in
+`own/`, all made for Shelf. A tile there is a symbol or art over the whole tile (824 x 824, no corners or shadow: they come from the
+code) on one of twelve colours; a place (folder, Trash, disk) is 1024 x 1024 without a tile. Only names the pack has as well may be in
+it, so nothing changes where the pack is (`tools/tests/test_icons.py`). An app of another maker that only the pack knows shows its own icon.
+None of them may look like Apple's icon for the same thing.
+
 Documents: `shelfkit/icons/doc-types.json` maps names, extensions and MIME types to a symbol, a colour and a label.
 Images, videos and PDFs show a thumbnail; `shelfkit/src/filethumb.h` makes video frames with ffmpeg and PDF pages with
 poppler, both optional: without them the document icon stays.
 
-Symbols: `apple-assets/symbols` first, then Shelf's own drawings in `shelfkit/symbols`. After using a new symbol name,
+Symbols: `apple-assets/symbols` first, then drawings of Shelf's own in `shelfkit/symbols` (some are Lucide's, see the README.md there). A build
+without Apple's files has only those, so every name in use needs one: `tools/tests/test_symbols.py`. After using a new symbol name,
 run `tools/dev/gen-sf-symbols.py` (needs the SF Pro font installed).
 
 ## The user's choice
@@ -42,6 +49,21 @@ read by the resolver, light or dark comes from each program (`ShellSettings.icon
 takes the art's edge for its background and draws the rest in one ink (design/reference-pack/web/27/SPEC-icon-styles.md). On the
 Dock's glass (`AppIcon.glass`) the tile lets it through. Folders, disks, the Trash and documents keep their look. Widgets don't
 follow the style.
+
+## Without Apple's files
+
+A checkout without `apple-assets/` builds packages with everything of Shelf's own (`tools/dev/vm/free-packages.sh`):
+
+| | Where it is made | In the packages |
+|---|---|---|
+| Symbols | `shelfkit/symbols/*.svg` | compiled in |
+| Icons | `shelfkit/icons/own.json`, `own/*.svg` | compiled in |
+| Mark (menu bar, boot, Setup Assistant, Terminal's greeting) | `shelfkit/symbols/shelf.mark.svg`, `tools/gen-plymouth.py`, `session/fastfetch/disc.txt` | compiled in, plymouth theme, fastfetch |
+| Wallpapers, sounds | `tools/placeholders.py --own` | `/usr/share/shelf/own` |
+| Account pictures | `data/pictures/*.svg` | `/usr/share/shelf/own/pictures` |
+| Pointers | `tools/gen-cursors.py` | `/usr/share/icons/Shelf` |
+
+Whatever `shelf-assets` imported into the home folder comes before them. Tests can point `SHELF_OWN_ART` elsewhere (`shell/backend/ownart.h`).
 
 ## Giving something an icon
 
