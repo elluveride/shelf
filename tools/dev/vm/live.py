@@ -94,7 +94,7 @@ def disk():
     script = r"""set -e
 pacman -Sy --noconfirm --needed mdadm gptfdisk dosfstools e2fsprogs btrfs-progs >/dev/null 2>&1
 sgdisk -n1:0:+300M -t1:ef00 -n2:0:+1G -t2:8200 -n3:0:+2G -t3:8304 -n4:0:+1G -t4:8302 -n5:0:+500M -t5:fd00 -n6:0:+500M -t6:fd00 /dev/vdb
-partprobe /dev/vdb; udevadm settle
+partx -u /dev/vdb; udevadm settle
 mkfs.vfat -n SOMEBODY /dev/vdb1; mkswap -L theirswap /dev/vdb2; mkfs.ext4 -qL theirroot /dev/vdb3; mkfs.btrfs -qL theirhome /dev/vdb4
 mdadm --create /dev/md0 --run --level=1 --raid-devices=2 --metadata=1.2 /dev/vdb5 /dev/vdb6 </dev/null; mkfs.ext4 -qL theirraid /dev/md0; mdadm --stop /dev/md0
 mount /dev/vdb3 /mnt; echo thesis > /mnt/thesis.txt; sync; echo more >> /mnt/thesis.txt; sync
@@ -147,7 +147,7 @@ def try_it(out, iso, options):
     print("     " + root("lsblk -no NAME,TRAN,SIZE,RO,MOUNTPOINTS | head -20; cat /proc/cmdline; free -m | sed -n 2p; ls /dev/dri").replace("\n", "\n     "))
     print("     " + user("shelf-gpu-verify").replace("\n", "\n     "))
     check("the way it was started", ("BIOS" if bios else "UEFI") == root("[ -d /sys/firmware/efi ] && echo UEFI || echo BIOS"))
-    check("the Setup Assistant asks", bool(until(lambda: root("pgrep -f '[s]helf-setup-assistant'"), 20)))
+    check("no Setup Assistant in the way", not root("pgrep -f '[s]helf-setup-assistant'"))
     fx = user("busctl --user get-property org.kde.KWin /Effects org.kde.kwin.Effects loadedEffects")
     check("KWin loads Shelf's effects", "shelf-glass" in fx and "org.shelf.missioncontrol" in fx, fx)
     user("pkill -f shelf-setup-assistant")

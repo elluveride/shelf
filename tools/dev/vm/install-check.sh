@@ -27,7 +27,7 @@ after() { echo "== different from before the installation"; r 'bash /root/state.
 case "${1:-}" in
   image) [ "$2" = gnome ] || exit 2
     fresh arch || exit 1
-    r 'pacman -Sy --noconfirm --needed gnome-shell gdm gnome-control-center gnome-console nautilus gnome-tweaks networkmanager xdg-desktop-portal-gnome grub 2>&1 | tail -3
+    r 'pacman -Sy --noconfirm --needed gnome-shell gdm gnome-control-center gnome-console nautilus networkmanager xdg-desktop-portal-gnome grub 2>&1 | tail -3
        systemctl enable gdm NetworkManager; systemctl disable systemd-networkd; systemctl set-default graphical.target; pacman -Scc --noconfirm >/dev/null; sync' || exit 1
     "$V" freeze $M gnome ;;
   install) build=$3

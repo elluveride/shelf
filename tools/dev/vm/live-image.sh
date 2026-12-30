@@ -202,7 +202,7 @@ printf 'root:!*:14871::::::\nguest:%s:14871::::::\n' "$(openssl passwd -6 shelf)
 printf 'root:x:0:root\nwheel:x:998:guest\nguest:x:1000:\n' > $r/etc/group
 printf 'root:!*::root\nwheel:!*::guest\nguest:!*::\n' > $r/etc/gshadow
 mkdir -p $r/etc/skel/.local/share/shelf $r/etc/skel/Desktop
-touch $r/etc/skel/.local/share/shelf/setup-assistant.pending
+touch $r/etc/skel/.local/share/shelf/setup-assistant.done   # it would say that Shelf is installed
 cat > "$r/etc/skel/Desktop/About this stick.txt" <<'P'
 This is Shelf, started from the USB stick. Nothing is installed, and the disks of this computer are left alone.
 Leave the stick in. When you restart, everything you did here is gone. The password, if one is asked for, is: shelf
