@@ -11,7 +11,7 @@ Audit of every testable requirement in [IDEA2.0.md](IDEA2.0.md), in its order, o
 | **owner** | needs his hardware, account, decision or sudo |
 | **dropped** | given up by the spec itself, or put off by it until after 1.0 |
 
-175 rows done, 38 partial, 11 missing, 0 in progress, 24 owner, 6 dropped.
+176 rows done, 39 partial, 9 missing, 0 in progress, 24 owner, 6 dropped.
 
 † = run for this audit on 3ec5fcc: CTest (117 in the sandbox and finder-core), the tools tests (248), the token check, and the nested drivers so marked. Everything
 else in the evidence column was read (code, test, capture or older log), not run again. Numbers in brackets like [K3] point to "Contradictions".
@@ -339,7 +339,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Icons of the owner's choice, per app and as a set, in Appearance; Clear and Tinted styles | done | shelfkit/src/icons.h, docs/icons.md; CTest shelfkit-icons, settings-iconchooser, tools/dev/icons-e2e.py (light and dark: drop, file panel, set, styles, damaged and hostile files, and back) | a choice belongs to the icon, so two apps with one icon change together; widgets don't follow Clear and Tinted; made from flat pictures, not Apple's layers |
 | Music service chosen in the Setup Assistant: YouTube Music, Spotify, Apple Music, None | done (stand-ins) | music-services.sh (29 December, light and dark: question, install, one Music, None), music-apple.py (real Zen, signed out), test_shelf_music.py `Service`, tst_setupflow.cpp, tst_nowplaying.cpp; [music.md](music.md) "Choosing the service" | the real Spotify app was never installed or opened; Apple Music never signed in, so full songs with Widevine on Linux are unknown |
 | Jarvis on a local model through Ollama | missing | | speed and stability of Vulkan on NVK not known |
-| Ready to be free software | missing | | own icons, symbols, wallpapers, sounds, account pictures, pointers and mark are there (docs/icons.md); open: Apple's files tracked and in history, fonts, names, licence |
+| Ready to be free software | partial | | own icons, symbols, wallpapers, sounds, account pictures, pointers and mark are there (docs/icons.md); open: Apple's files tracked and in history, fonts, names. Licence: MIT, KWin effects GPL-2.0-or-later (LICENSING.md) |
 | Virtual machines on every round (1), packages without Apple's files (6) | done | [vm-tests.md](vm-tests.md): tools/dev/vm/check.py on Arch and CachyOS; virtio, QXL, standard VGA; UEFI and BIOS; 3 GB; install.sh. tools/check-free-packages.py | nothing there shows a real driver's faults; test_symbols.py: a free drawing for every symbol in use; test_no_apple.py |
 
 ## 11 Budgets and testing

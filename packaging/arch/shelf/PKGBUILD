@@ -7,7 +7,7 @@ pkgver=0.1.0
 pkgrel=1
 arch=(x86_64)
 url="https://example.invalid/shelf"   # private
-license=(custom:private)
+license=(MIT)   # LICENSING.md; other licences are set in the packages
 makedepends=(cmake extra-cmake-modules ninja python python-pillow python-numpy qt6-base qt6-declarative qt6-tools qt6-svg qt6-wayland qt6-shadertools
              plasma-wayland-protocols layer-shell-qt kwin kdecoration kglobalaccel kwindowsystem kguiaddons libkscreen vulkan-headers
              gmp mpfr libwebp kparts konsole kio solid karchive libarchive kpipewire python-fonttools
@@ -42,6 +42,7 @@ _take() {  # _take <path-under-/usr...>
     cp -a "$srcdir/stage$p" "$pkgdir$p"
     echo "$p" >> "$srcdir/taken"
   done
+  install -Dm644 "$_src/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
 _assert_all_taken() {  # every installed file must land in some package; a new app missing from this PKGBUILD fails here
   local f t missing=0
@@ -62,6 +63,8 @@ package_shelfkit() {
 }
 
 package_shelf-icons() {   # tools/build-icons.py's output; without apple-assets/ Shelf's own wallpapers, sounds, account pictures and pointers
+  license=(MIT)
+  [ ! -d "$_src/apple-assets" ] || license=(custom:not-for-distribution)   # made from Apple's files
   pkgdesc="macOS-style icons for apps, folders, drives and files in Shelf"
   arch=(any)
   _install_component
@@ -99,6 +102,7 @@ package_shelf-agent() {
 }
 
 package_shelf-kwin() {
+  license=(GPL-2.0-or-later MIT)
   pkgdesc="Shelf KWin plugins: shelf-glass + shelf-genie effects, shelf-decoration, Mission Control (rebuild on every kwin update)"
   # Built against one KWin; an exact '=' pin would make every 'pacman -Syu' with a new KWin fail on a dependency
   # conflict. Minimum pin instead: the alpm hook flags the mismatch and shelf-update rebuilds (KWin skips stale plugins).
@@ -108,6 +112,7 @@ package_shelf-kwin() {
         /usr/share/licenses/shelf-kwin/LICENSE.springboard \
         /usr/share/kwin/effects/org.shelf.missioncontrol /usr/share/kwin/effects/org.shelf.windowmotion /usr/share/kwin/outline/shelf
   install -Dm644 "$_src/packaging/arch/shelf/shelf-kwin-rebuild.hook" "$pkgdir/usr/share/libalpm/hooks/shelf-kwin-rebuild.hook"
+  install -Dm644 "$_src/LICENSES/GPL-2.0-or-later.txt" "$pkgdir/usr/share/licenses/shelf-kwin/GPL-2.0-or-later.txt"
 }
 
 package_shelf-session() {

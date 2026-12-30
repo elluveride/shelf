@@ -3,6 +3,10 @@
 A private, from-scratch reimplementation of the macOS 27 Golden Gate desktop for Arch Linux.
 The spec is [docs/IDEA2.0.md](docs/IDEA2.0.md). Not published yet; a free release is planned from a clean repository, never with Apple assets (spec, 10.1).
 
+## Licence
+
+MIT, except for the KWin effects (GPL-2.0-or-later) and Apple's files, which nobody may pass on: [LICENSING.md](LICENSING.md).
+
 ## Status
 
 What is done, partly done, missing or waiting for the owner, for every requirement of the spec and with the evidence:

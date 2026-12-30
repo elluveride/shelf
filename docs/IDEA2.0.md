@@ -610,7 +610,7 @@ The next things to build, in this order unless the owner changes it. **1 has hig
 - **The owner's pack stays possible:** files from `~/.local/share/shelf/apple-assets` replace the defaults on his PC, outside the repository. Shelf never downloads them and doesn't tell people where to get them.
 - **A new repository:** Apple's files are in this one's history (about 1,900 files today), so it can never be made public. The free one starts from a clean export; a check in CI fails on any Apple file. Secrets, names, paths and pictures of the owner are looked for as well.
 - **Names and likeness:** Finder, Spotlight, Mission Control, Liquid Glass and others are Apple's names, and a desktop that copies Apple's look can draw a complaint even without Apple's files. The free one needs its own names, and advice from somebody who knows this law before it goes out. **Not settled.**
-- **Licence:** chosen by the owner. What Shelf links to (KWin, Qt, KDE's libraries, Konsole's part) limits the choice, so list it first; also for what was taken in (Genie, WordNet, the emoji data, cursors).
+- **Licence (chosen 29 Dec):** MIT for Shelf's own code; the KWin effects stay GPL-2.0-or-later, because the glass is a fork of KWin's blur. What was taken in keeps its own licence: `LICENSING.md`.
 - **For others to use:** no step that needs the owner's accounts or PC, a README, how to build and to report a bug, and a word on which services Shelf talks to.
 - **Done when:** a stranger can build the clean export on a fresh Arch, the asset check passes, and it looks finished without a single file of Apple's.
 
