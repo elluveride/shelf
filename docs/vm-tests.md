@@ -32,6 +32,11 @@ A folder of images made from another image needs that one: never change or delet
   the second one.
 - **From the sources:** copy a source tree in and run `install.sh` as tester, with `SHELF_NO_REBOOT=1`. It asks for the password with
   `sudo -v`: a file in `/etc/sudoers.d` with `Defaults:tester !authenticate` answers that.
+- **A USB image to try Shelf:** `live.py build PKGS OUT`, then `live.py check SHOTS OUT/shelf-live.iso`, also with `--bios`, `--basic` (the
+  menu's second line) or `--card` ([live-usb.md](live-usb.md)).
+- **What an installation changes:** `install-check.sh install IMAGE BUILD`, sign in and look, `install-check.sh remove`. It lists what is
+  different from before: services, login screen, boot menu, GNOME's settings.
+- **Battery, lid, two cards:** `laptop.py laptop OUT IMAGE`, `laptop.py cards OUT IMAGE virtio|std|qxl|vkms`.
 - **Packages for somebody else:** `free-packages.sh OUT` builds them without Apple's files and checks them
   (`tools/check-free-packages.py`). The usual packages must not leave the owner's computer.
 
@@ -88,7 +93,41 @@ Its own build passes 174 of 174 tests, with this computer's Shelf, home and grap
 | the sources' `install.sh`, then `shelf-uninstall`: bare Arch, and Arch with Plasma and SDDM (GRUB; the packages were finished ones) | ok; back to the text login, or to Plasma. Plymouth itself leaves `/etc/plymouth/plymouthd.confe` behind |
 | r742, used, to r808 and back (`update.sh`) | ok |
 
-Not tried: CachyOS' graphical installer, GRUB and rEFInd on CachyOS, starting from a snapshot, a real NVIDIA card.
+Not tried: CachyOS' graphical installer, rEFInd on CachyOS, starting from a snapshot, a real NVIDIA card.
+
+## The second round, 30 December 2026 (release 0.8.77.65dded7)
+
+The release passes its own 179 tests. Made from the merged state, checked by content like the one before.
+
+| Tried | Result |
+|---|---|
+| CachyOS with Limine and NVIDIA's packages: release r820, login, update to 0.8.77, login, `shelf-update --rollback`, 0.8.77 again, `shelf-uninstall`, restart, Plasma | ok; the update takes 11 s; 0.8.77 counts as newer than 0.1.0.r820; NVIDIA's packages and options untouched |
+| CachyOS with GRUB (its own installer, Plasma): the sources' `install.sh`, login, `shelf-uninstall`, restart, Plasma | ok; GRUB's options and menu never change, `quiet splash` is there already; CachyOS' boot splash comes back |
+| Arch with GRUB, GNOME and GDM, used before: `install.sh`, Shelf chosen in GDM, two logins, GNOME, `shelf-uninstall`, restart, GNOME | ok after the fixes below; GDM, the services and GRUB's menu are as before. Settings files of KDE's in `~/.config` and the packages that came along stay, as `shelf-uninstall` says |
+
+In both `install.sh` rows the packages were finished ones: nothing was compiled in the machine.
+
+Found and fixed: "Plasma" in GDM's list led to a black screen where `plasma-desktop` isn't installed (it is left out now, until it is);
+GNOME stayed dark and GTK 3 apps without their menus after the uninstall; `shelf-uninstall` left `quiet splash` in GRUB's options when a
+comment there had the words, and made the menu anew in `/boot/grub` only; `shelf-gpu-verify` said that a graphics card draws where the
+processor did. An account that used Shelf before 0.8.77 has no note of what GNOME's settings were, so they stay as they are.
+
+| The USB image (`live.py check`) | Seconds from switching on to the desktop |
+|---|---|
+@LIVE@
+
+It is started beside a disk with an ext4 that wasn't unmounted, swap, half a RAID and a root partition by its type. In every row that disk is
+the same afterwards, bit by bit; a clock in local time and the mark of a hibernated system stay as they are.
+
+| `laptop.py` | Result |
+|---|---|
+| Battery (the kernel's `test_power`): 64, 9, 4 % and charging | in the menu bar; a notice at 10 %, Plasma's "will hibernate in 60 seconds" at 4 % |
+| Lid closed (`uinput`) | the computer sleeps and is locked afterwards; the password opens it. The sleep is the kernel's test mode (five seconds, devices stay on), because a virtual machine doesn't come back from a real one |
+| A second card with a screen: virtio, standard VGA, QXL | ok: both screens, a window moved between them, KWin keeps Vulkan, login with the card gone |
+| A second card that can't draw (`vkms`), as a USB dock | ok |
+
+All of it is drawn by the processor. It says nothing about real drivers copying pictures between cards, a built-in screen that goes off with the lid
+while a second one is on (Plasma goes by the kind of plug, and a virtual screen has none), or a real sleep.
 
 ## What Apple's files are in the packages
 
