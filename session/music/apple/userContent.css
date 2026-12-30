@@ -1,0 +1,22 @@
+/* Apple Music's web player in Shelf's Music window. The player keeps its own look, which is Apple's already; this only makes room for the
+ * traffic lights, takes away what a window of its own doesn't need, and uses Shelf's font. `shelf-music` copies it to
+ * <profile>/chrome/shelf-music/. A name Apple changes makes a rule do nothing. */
+@-moz-document url-prefix("https://music.apple.com/") {
+  :root {
+    --shelf-band: 52px;                                        /* the toolbar band the lights stand in */
+    --font-family: "SF Pro", system-ui, sans-serif !important;
+  }
+  body { font-family: "SF Pro", system-ui, sans-serif !important; }
+
+  /* the lights stand where the name was; the window's title and the Dock say Music */
+  [data-testid="logo"] { visibility: hidden !important; }
+  .navigation__header { height: var(--shelf-band) !important; min-height: 0 !important; }
+
+  /* "Open in Music" starts an app there is none of on Linux */
+  [data-testid="native-cta"] { display: none !important; }
+
+  /* sidebar: corners of Shelf's selection, and no web page's hand */
+  .navigation-item--selected { border-radius: 6px !important; }
+  .navigation-item, .navigation-item__link { cursor: default !important; }
+  ::selection { background: AccentColor; color: AccentColorText; }
+}

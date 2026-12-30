@@ -37,7 +37,8 @@ FAKE_FLATPAK = r'''
 import fcntl, json, os, sys, time
 log = os.environ["FAKE_LOG"]
 with open(log, "a") as f: f.write(json.dumps(["flatpak", *sys.argv[1:]]) + "\n")
-if sys.argv[1] == "info": sys.exit(0 if os.environ.get("FAKE_ZEN", "1") == "1" else 1)
+if sys.argv[1] == "info": sys.exit(0 if os.environ.get("FAKE_ZEN" if "zen" in sys.argv[2] else "FAKE_SPOTIFY", "1") == "1" else 1)
+if sys.argv[2] == "com.spotify.Client": sys.exit()
 if os.environ.get("FAKE_CRASH"): sys.exit(3)
 args = sys.argv[sys.argv.index("-c") + 2:]
 profile, rest = args[0], args[1:]
@@ -55,6 +56,7 @@ with open(os.environ["FAKE_LOG"], "a") as f: f.write(json.dumps(["gdbus", *sys.a
 if "org.freedesktop.DBus.NameHasOwner" in sys.argv:   # the name is there while a fake Zen holds the lock
     import base64, fcntl
     if os.environ.get("FAKE_DEAF"): print("(false,)"); sys.exit()
+    if "spotify" in sys.argv[-1]: print("(true,)" if os.environ.get("FAKE_PLAYER") else "(false,)"); sys.exit()
     profile = base64.b64decode(sys.argv[-1].split(".")[-1].replace("_", "=")).decode()
     try:
         with open(profile + "/.parentlock", "r+b") as f: fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -295,7 +297,7 @@ class Start(Case):
 
     def test_a_click_while_it_quits_opens_it_again(self):
         self.run_main()
-        def quits(action):
+        def quits(action, ids=()):
             self.stop_zen()
             (self.profile / "quit").unlink()
             return True
@@ -330,6 +332,98 @@ class Start(Case):
         self.profile.mkdir(parents=True)
         (self.profile / ".parentlock").touch()
         self.assertFalse(self.m.running(self.profile))
+
+
+class Service(Case):
+    """[Music] service in shell.conf decides what Music is."""
+
+    def choose(self, line):
+        conf = self.home / ".config/shelf/shell.conf"
+        conf.parent.mkdir(parents=True, exist_ok=True)
+        conf.write_text(f"[Dock]\nservice=none\n\n[Music]\nsongBanners=true\n{line}\n")
+
+    def soon(self, prog):
+        self.m.wait_for(lambda: self.calls(prog), 5)
+        return self.calls(prog)
+
+    def test_which(self):
+        self.assertEqual(self.m.service(), "youtube")   # who had Shelf before has no key
+        for line, want in (("", "youtube"), ("service=ask", "youtube"), ("service=nonsense", "youtube"), ("service=youtube", "youtube"),
+                           ("service=spotify", "spotify"), ('service = "apple"', "apple"), ("service=none", "none")):
+            self.choose(line)
+            self.assertEqual(self.m.service(), want, line)
+
+    def test_spotify_is_only_started(self):
+        self.choose("service=spotify")
+        self.run_main()
+        self.m.wait_for(lambda: ["flatpak", "run", "com.spotify.Client"] in self.calls("flatpak"), 5)
+        self.assertEqual([c[1:] for c in self.calls("flatpak")], [["info", "com.spotify.Client"], ["run", "com.spotify.Client"]])
+        self.assertEqual(self.net.asked, [])          # no lyrics
+        self.assertFalse((self.home / ".var").exists())   # nothing is written for it
+
+    def test_spotify_that_was_there_already(self):
+        self.choose("service=spotify")
+        os.environ["FAKE_SPOTIFY"] = "0"
+        self.fake("spotify-launcher", 'import json, os, sys\nopen(os.environ["FAKE_LOG"], "a").write(json.dumps(["spotify-launcher", *sys.argv[1:]]) + "\\n")')
+        self.run_main()
+        self.assertEqual(self.soon("spotify-launcher"), [["spotify-launcher"]])
+
+    def test_spotify_is_not_started_twice(self):
+        self.choose("service=spotify")
+        os.environ["FAKE_PLAYER"] = "1"
+        self.run_main()
+        self.assertEqual(self.calls("flatpak"), [])
+        self.assertTrue(any("org.mpris.MediaPlayer2.Raise" in c for c in self.calls("gdbus")))
+        os.environ["FAKE_SHELL"] = "spotify"
+        self.run_main()
+        self.assertEqual(self.calls("flatpak"), [])
+
+    def test_spotify_missing(self):
+        self.choose("service=spotify")
+        os.environ["FAKE_SPOTIFY"] = "0"
+        self.fake("shelf-settings", 'import json, os, sys\nopen(os.environ["FAKE_LOG"], "a").write(json.dumps(["shelf-settings", *sys.argv[1:]]) + "\\n")')
+        self.run_main()
+        self.assertEqual(self.soon("shelf-settings"), [["shelf-settings", "--pane", "desktop-dock"]])
+        self.assertIn("Spotify isn’t installed", str(self.calls("gdbus")))
+
+    def test_none(self):
+        self.choose("service=none")
+        self.run_main()
+        self.run_main("--quit")
+        self.assertEqual(self.calls("flatpak"), [])
+
+    def test_apple_has_a_profile_and_window_of_its_own(self):
+        self.choose("service=apple")
+        self.profile = self.home / ".var/app" / ZEN / "shelf-music-apple"
+        self.run_main()
+        run = next(c for c in self.calls("flatpak") if c[1] == "run")
+        self.assertIn(str(self.profile), run)
+        self.assertIn(f"--name {ZEN}.org.shelf.applemusic ", run[run.index("-c") + 1])
+        self.assertFalse((self.home / ".var/app" / ZEN / "shelf-music").exists())   # YouTube Music's stays as it is
+        self.assertEqual(self.net.asked, [])   # Better Lyrics is YouTube Music's
+
+    def test_apple_profile(self):
+        self.profile = self.home / "p"
+        self.m.prepare(self.profile, SRC, True)
+        js = (self.profile / "user.js").read_text()
+        for pref in ('"shelf.music.service", "apple"', '"browser.startup.homepage", "https://music.apple.com/"', '"media.eme.enabled", true'):
+            self.assertIn(pref, js)
+        self.assertLess(js.index("https://music.youtube.com/"), js.index("https://music.apple.com/"))   # the last one counts
+        sheets = self.profile / "chrome/shelf-music"
+        self.assertEqual((sheets / "userContent.css").read_bytes(), (SRC / "apple/userContent.css").read_bytes())
+        self.assertIn("shelf-music/appleChrome.css", (self.profile / "chrome/userChrome.css").read_text())
+        self.assertTrue((sheets / "userChrome.css").is_file() and (sheets / "shelf-zen.css").is_file())
+        with zipfile.ZipFile(self.profile / "extensions/music@shelf.invalid.xpi") as z:
+            self.assertEqual(sorted(z.namelist()), sorted(f.name for f in (SRC / "companion").iterdir()))
+            manifest = z.read("manifest.json").decode()
+            self.assertEqual(z.read("api.js"), (SRC / "companion/api.js").read_bytes())
+        self.assertNotIn("youtube", manifest)
+
+    def test_youtube_profile_has_nothing_of_apple(self):
+        self.m.prepare(self.home / "p", SRC)
+        for f in (self.home / "p").rglob("*"):
+            self.assertFalse(f.name.startswith("apple"), f)
+        self.assertNotIn("shelf.music.service", (self.home / "p/user.js").read_text())
 
 
 class Lyrics(Case):
@@ -618,6 +712,24 @@ class Links(unittest.TestCase):
                                   ["https://support.google.com/accounts", True]), [True, False, False])
         self.assertEqual(self.ask(["https://accounts.google.co.uk/accounts/SetSID", True], ["http://login.school.example/saml", True],
                                   ["https://www.youtube.com/watch?v=x", True], ["https://www.youtube.com/signin?next=x", True]), [True, False, False, True])
+
+    def test_apple_music(self):
+        def ask(*cases):
+            apple = 'globalThis.Services = { prefs: { getStringPref: () => "apple" } };'
+            src = (SRC / "companion/api.js").read_text(encoding="utf-8")
+            rules = re.search(r"/\* ---- rules.*?\*/\n(.*?)/\* ---- end of rules \*/", src, re.S).group(1)
+            code = f"{apple}\n{rules}\nconsole.log(JSON.stringify(JSON.parse(process.argv[1]).map(a => staysHere(...a))))"
+            return json.loads(subprocess.run(["node", "-e", code, json.dumps(cases)], capture_output=True, text=True, check=True).stdout)
+
+        for url in ("https://music.apple.com/us/new", "https://idmsa.apple.com/appleauth/x", "https://appleid.apple.com/x",
+                    "https://account.apple.com/x", "https://authorize.music.apple.com/x"):
+            self.assertEqual(ask([url, False]), [True], url)
+        for url in ("http://music.apple.com/", "https://music.apple.com.example.com/", "https://evilmusic.apple.com/", "https://www.apple.com/",
+                    "https://music.youtube.com/", "https://accounts.google.com/", "https://idmsa.apple.com.example.com/", "https://example.com/"):
+            self.assertEqual(ask([url, False]), [False], url)
+        self.assertEqual(ask(["https://www.apple.com/legal/", True], ["https://login.school.example/saml", True], ["http://login.school.example/", True]),
+                         [False, True, False])
+        self.assertEqual(self.ask(["https://music.apple.com/us/new", False]), [False])   # in YouTube Music's window
 
     def test_what_the_page_says_is_checked(self):
         good = {"signedIn": True, "page": "library", "shuffle": False, "repeat": "one", "liked": None, "lyrics": True, "upNext": False,

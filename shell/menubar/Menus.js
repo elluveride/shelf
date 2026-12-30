@@ -335,7 +335,7 @@ function short(s) { const c = Array.from(s); return c.length > 48 ? c.slice(0, 4
 const spotifyKeys = { "search": ["ctrl+k", "⌘K"], "shuffle": ["ctrl+s", "⌘S"], "repeat": ["ctrl+r", "⌘R"], "like": ["alt+shift+b"],
     "current-song": ["alt+shift+j"], "up-next": ["alt+shift+q"], "go:home": ["alt+shift+h"], "go:new": ["alt+shift+n"],
     "go:playlists": ["alt+shift+1"], "go:artists": ["alt+shift+3"], "go:albums": ["alt+shift+4"], "go:songs": ["alt+shift+s"] }
-const appleCommands = ["search", "shuffle", "volume-up", "volume-down", "go:home", "go:new", "go:radio", "go:recently-added", "go:artists", "go:albums", "go:songs"]
+const appleCommands = ["search", "shuffle", "repeat", "up-next", "volume-up", "volume-down", "go:home", "go:new", "go:radio", "go:recently-added", "go:artists", "go:albums", "go:songs"]
 function musicMenus(music, state, mini) {
     const service = (music && music.service) || "youtube", spotify = service === "spotify"
     const s = spotify ? {} : state || {}, line = { separator: true }
