@@ -457,6 +457,39 @@ class Install(unittest.TestCase):
         self.install()
         self.assertEqual(boot(), before)
 
+    def test_grub_and_back(self, cfg="boot/grub/grub.cfg"):
+        self.write("etc/default/grub", "GRUB_TIMEOUT=5\n# quiet splash is what others have\nGRUB_CMDLINE_LINUX_DEFAULT='nowatchdog loglevel=3'\nGRUB_CMDLINE_LINUX=\"\"\n")
+        self.write(cfg, self.read("etc/default/grub"))
+        before = self.state()
+        self.install()
+        self.assertIn("loglevel=3 quiet splash'", self.read(cfg))
+        self.uninstall("--apply")
+        after = self.state()
+        for d in (before, after):
+            d.pop("etc/NetworkManager/system-connections/Home.nmconnection", None)
+        self.assertEqual(after, before)
+
+    def test_grub_with_its_menu_elsewhere(self):
+        self.test_grub_and_back("boot/EFI/arch/grub/grub.cfg")
+
+    def test_gnome_with_gdm_and_grub(self):
+        self.write("usr/share/wayland-sessions/gnome.desktop", "")
+        self.write("units/gdm", "")
+        self.write("units/NetworkManager", "")
+        self.write("units-default", "graphical.target\n")
+        (self.r / "etc/systemd/system/display-manager.service").symlink_to("/usr/lib/systemd/system/gdm.service")
+        self.write("etc/default/grub", 'GRUB_CMDLINE_LINUX_DEFAULT="loglevel=3 quiet"\n')
+        self.write("boot/grub/grub.cfg", self.read("etc/default/grub"))
+        before = self.state()
+        self.install()
+        self.assertIn("login screen (gdm) stays", self.said)
+        self.assertIn("Other desktops here: gnome", self.said)
+        self.assertIn("gdm.service", os.readlink(self.r / "etc/systemd/system/display-manager.service"))
+        self.assertFalse((self.r / "units/sddm").exists())
+        self.assertEqual(self.read("boot/grub/grub.cfg"), 'GRUB_CMDLINE_LINUX_DEFAULT="loglevel=3 quiet splash"\n')
+        self.uninstall("--apply")
+        self.assertEqual(self.state(), before)
+
     def test_a_failed_build_changes_nothing(self):
         for setup in (lambda: None, self.cachyos):
             setup()
