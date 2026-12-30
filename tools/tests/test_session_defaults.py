@@ -199,7 +199,7 @@ esac"""
                     (t / name).parent.mkdir(parents=True, exist_ok=True)
                     (t / name).write_text(text)
                 p = subprocess.run(["sh", str(REPO / "session/startshelf"), "arg"], capture_output=True, text=True, timeout=30,
-                                   env={"HOME": d, "PATH": f"{d}/bin:/usr/bin", "XDG_RUNTIME_DIR": d, "LANG": "C.UTF-8", "SHELF_FIRSTRUN": "/nonexistent", "SHELF_LOOK": "/nonexistent", "SHELF_DRM": graphics(t / "drm", *cards),
+                                   env={"HOME": d, "PATH": f"{d}/bin:/usr/bin", "XDG_RUNTIME_DIR": d, "SHELF_ETC_XDG": f"{d}/etc-xdg", "LANG": "C.UTF-8", "SHELF_FIRSTRUN": "/nonexistent", "SHELF_LOOK": "/nonexistent", "SHELF_DRM": graphics(t / "drm", *cards),
                                         "SHELF_STARTPLASMA": f"{d}/bin/plasma", **env})
                 return p.returncode, [line.replace(d, "~") for line in (t / "log").read_text().splitlines()]
         kwin, shell = "systemctl --user start plasma-kwin_wayland.service", "systemctl --user --no-block start shelf-shell.service"
@@ -220,7 +220,7 @@ esac"""
                         "other look": {"files": {".config/kdeglobals": "[KDE]\nLookAndFeelPackage=org.kde.breeze.desktop\n"}},
                         "look copied from another": {"files": {".config/kdedefaults/package": "org.kde.breeze.desktop"}},
                         "look by time": {"files": {".config/kdeglobals": "[KDE]\nAutomaticLookAndFeel=true\n"}}, "formats": {"files": {".config/plasma-localerc": "[Formats]\nLC_TIME=de_DE.UTF-8\n"}},
-                        "own scripts": {"files": {".config/plasma-workspace/env/a.sh": ""}}}.items():
+                        "own scripts": {"files": {".config/plasma-workspace/env/a.sh": ""}}, "CachyOS' scripts": {"files": {"etc-xdg/plasma-workspace/env/a.sh": ""}}}.items():
             code, log = login(**k)
             self.assertEqual(code, 0, name)
             self.assertIn("plasma none none arg", log, name)
@@ -246,7 +246,7 @@ esac"""
             for name, text in {".local/share/shelf/firstrun.done": "", ".config/kdedefaults/package": "org.shelf.desktop"}.items():
                 (t / name).parent.mkdir(parents=True, exist_ok=True)
                 (t / name).write_text(text)
-            env = {"HOME": d, "PATH": f"{d}/bin:/usr/bin", "XDG_RUNTIME_DIR": d, "SHELF_FIRSTRUN": "/nonexistent", "SHELF_LOOK": "/nonexistent", "SHELF_STARTPLASMA": f"{d}/bin/plasma",
+            env = {"HOME": d, "PATH": f"{d}/bin:/usr/bin", "XDG_RUNTIME_DIR": d, "SHELF_ETC_XDG": f"{d}/etc-xdg", "SHELF_FIRSTRUN": "/nonexistent", "SHELF_LOOK": "/nonexistent", "SHELF_STARTPLASMA": f"{d}/bin/plasma",
                    "SHELF_DRM": graphics(t / "drm"), "SHELF_START_DIR": f"{d}/marks", "SHELF_DRM_WAIT": "2"}
             mark, report = t / "marks/tanner", t / ".local/state/shelf/last-failed-start.txt"
 

@@ -24,9 +24,10 @@ chmod +x "$out/pacman"
     version=$(printf '0.1.0.r%s.%s' "$(git -C "$repo" rev-list --count HEAD)" "$(git -C "$repo" rev-parse --short HEAD)")
     git -C "$repo" archive HEAD -- . ':!apple-assets' ':!design/reference-pack' ':!design/references' | tar -x -C "$out/src" &&
     sed -i "s/^    printf '0.1.0.local.*/    printf '$version'/" "$out/src/packaging/arch/shelf/PKGBUILD" &&
-    # in /mnt, so that no folder of this computer's gets into the packages
+    # in /mnt, so that no folder of this computer's gets into the packages. (In there root doesn't exist, and fakeroot would really try.)
     bwrap --dev-bind / / --tmpfs /mnt --bind "$out" /mnt --chdir /mnt/src/packaging/arch/shelf --setenv HOME /mnt --setenv PACMAN /mnt/pacman --setenv PACKAGER "Shelf <shelf@example.invalid>" \
         --setenv CMAKE_BUILD_PARALLEL_LEVEL "${JOBS:-5}" --setenv BUILDDIR /mnt/build --setenv PKGDEST /mnt/pkgs --setenv SRCDEST /mnt/build --unsetenv XDG_CONFIG_HOME \
+        --setenv FAKEROOTDONTTRYCHOWN 1 \
         makepkg -fd --nocheck &&
     rm -f "$out"/pkgs/*-debug-* && "$repo/tools/check-free-packages.py" "$out/pkgs"
     code=$?

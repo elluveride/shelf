@@ -154,8 +154,8 @@ early_kwin() {
     if [ -f "$config/plasma-localerc" ]; then
         [ -z "$(sed -e '/^\[.*\]$/d' -e '/^$/d' -e "/^LANG=${LANG:-}\$/d" "$config/plasma-localerc")" ] || return 1
     fi
-    for f in "$config"/plasma-workspace/env/*.sh /etc/xdg/plasma-workspace/env/*.sh; do [ ! -e "$f" ] || return 1; done
-    ! grep -qsi '^systemdBoot=false' "$config/startkderc" /etc/xdg/startkderc || return 1
+    for f in "$config"/plasma-workspace/env/*.sh "${SHELF_ETC_XDG:-/etc/xdg}"/plasma-workspace/env/*.sh; do [ ! -e "$f" ] || return 1; done
+    ! grep -qsi '^systemdBoot=false' "$config/startkderc" "${SHELF_ETC_XDG:-/etc/xdg}/startkderc" || return 1
     # a KWin that is still there belongs to another login
     [ "$(systemctl --user show -P ActiveState "$KWIN" 2>/dev/null)" = inactive ] || return 1
 

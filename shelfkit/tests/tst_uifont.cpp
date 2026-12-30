@@ -56,7 +56,8 @@ private Q_SLOTS:
     {
         qputenv("XDG_CONFIG_HOME", m_dir.filePath(u"config"_s).toLocal8Bit());
         for (const QString &f : QFontDatabase::families())
-            if (!f.startsWith(u"SF ") && !QFontDatabase::isPrivateFamily(f) && QFontDatabase::writingSystems(f).contains(QFontDatabase::Latin))
+            // "Serif" and the like stand for whatever fontconfig chooses: some computers list them, and no font has that name
+            if (!QStringList{u"Serif"_s, u"Sans"_s, u"Sans Serif"_s, u"Monospace"_s}.contains(f) && !f.startsWith(u"SF ") && !QFontDatabase::isPrivateFamily(f) && QFontDatabase::writingSystems(f).contains(QFontDatabase::Latin))
                 (QFontDatabase::isFixedPitch(f) ? m_code : m_family) = f;
         if (m_family.isEmpty() || m_code.isEmpty())
             QSKIP("needs a proportional and a fixed-width font besides Apple's");
