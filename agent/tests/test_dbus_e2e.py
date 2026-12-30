@@ -1,4 +1,4 @@
-"""Runs e2e_dbus.py on a private bus (dbus-run-session). Skips when dbus-next or dbus-run-session is missing, unless
+"""Runs e2e_dbus.py and e2e_local.py on a private bus (dbus-run-session). Skips when dbus-next or dbus-run-session is missing, unless
 SHELF_AGENT_REQUIRE_DBUS=1 (CTest sets it), where a missing dependency is a failure."""
 import os
 import shutil
@@ -27,9 +27,9 @@ class DBusEndToEnd(unittest.TestCase):
             if os.environ.get("SHELF_AGENT_REQUIRE_DBUS") == "1":
                 self.fail(why)
             self.skipTest(why)
-        for extra in ([], ["--claude"]):   # API key mode (mock Messages API), Claude account mode (fake claude)
-            with self.subTest(mode=extra or "api"):
-                r = subprocess.run(["dbus-run-session", f"--config-file={HERE.parents[1] / 'tools/dev/bare-bus.conf'}", "--", sys.executable, str(HERE / "e2e_dbus.py"), *extra],
+        for script, *extra in (["e2e_dbus.py"], ["e2e_dbus.py", "--claude"], ["e2e_local.py"]):   # API key, Claude account, a model on this computer
+            with self.subTest(script, mode=extra):
+                r = subprocess.run(["dbus-run-session", f"--config-file={HERE.parents[1] / 'tools/dev/bare-bus.conf'}", "--", sys.executable, str(HERE / script), *extra],
                                    capture_output=True, text=True, timeout=120)
                 sys.stdout.write(r.stdout)
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

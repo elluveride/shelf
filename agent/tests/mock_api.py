@@ -27,7 +27,8 @@ DEFAULT_USAGE = {"input_tokens": 1200, "output_tokens": 0, "cache_creation_input
 def demo_turn(body: dict) -> dict:
     """Keyword-driven replies for the visual harness (Spotlight -> answer card, confirmation sheet)."""
     msgs = body.get("messages") or []
-    system = " ".join(b.get("text", "") for b in body.get("system") or [] if isinstance(b, dict))
+    system = body.get("system") or []
+    system = system if isinstance(system, str) else " ".join(b.get("text", "") for b in system if isinstance(b, dict))
     if "Write with Jarvis" in system:   # Rewrite(): a tidied-up copy of the selection
         last_blocks = msgs[-1].get("content") if msgs else []
         joined = "\n".join(b.get("text", "") for b in last_blocks if isinstance(b, dict)) if isinstance(last_blocks, list) else str(last_blocks)
@@ -55,6 +56,7 @@ def demo_turn(body: dict) -> dict:
             return {"text": "Noted."}
         return {"text": "Done. Those old screenshots are gone, and your Desktop is tidy again."}
     text = " ".join(b.get("text", "") for b in blocks if b.get("type") == "text").lower()
+    text = re.sub(r"\[now: [^\]]*\]", "", text)      # a local model gets the time and the home folder with the question
     if re.search(r"\b(clean|delete|remove|tidy|clear)\b", text):
         return {"text": "I can clear out screenshots older than 30 days from your Desktop. This is the command I'd run:",
                 "tool_uses": [{"name": "run_shell_command",
@@ -100,6 +102,10 @@ class MockApi:
             def log_message(self, *a):
                 pass
 
+            def do_GET(self):
+                if not api.other(self, "GET", {}):
+                    self._json(404, {"error": "not found"})
+
             def do_POST(self):
                 n = int(self.headers.get("content-length") or 0)
                 raw = self.rfile.read(n)
@@ -110,6 +116,8 @@ class MockApi:
                 with api.lock:
                     api.requests.append({"path": self.path, "headers": {k.lower(): v for k, v in self.headers.items()},
                                          "body": body})
+                if api.other(self, "POST", body):
+                    return
                 if self.path != "/v1/messages":
                     return self._json(404, {"type": "error", "error": {"type": "not_found_error", "message": self.path}})
                 if api.require_key and not self.headers.get("x-api-key"):
@@ -154,6 +162,11 @@ class MockApi:
                         "model": body.get("model"), "content": [], "stop_reason": None,
                         "usage": {k: v for k, v in usage.items() if k != "output_tokens"} | {"output_tokens": 1}}})
                     self._event("ping", {"type": "ping"})
+                    for name, obj in turn.get("raw", []):    # whatever a broken server sends
+                        self._event(name, obj)
+                    if turn.get("raw") or turn.get("hang"):  # hang: says no more, and doesn't hang up either
+                        time.sleep(turn.get("hang", 0))
+                        return
                     if turn.get("stream_error"):
                         self._event("error", {"type": "error", "error": {"type": turn["stream_error"], "message": "mock stream error"}})
                         return
@@ -188,6 +201,10 @@ class MockApi:
         self.server = ThreadingHTTPServer((host, port), Handler)
         self.server.daemon_threads = True
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
+
+    def other(self, handler, method: str, body: dict) -> bool:
+        """fake_ollama.py answers more than /v1/messages here."""
+        return False
 
     @property
     def base_url(self) -> str:

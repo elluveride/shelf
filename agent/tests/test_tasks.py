@@ -1,8 +1,8 @@
 """Scripted Jarvis task suite against the mock Messages API (IDEA.md 11.2; M5 gate: 20 scripted tasks with correct
 confirmations and no unconfirmed consequential action).
 
-Each task runs twice: against the mock Messages API (API key mode, TaskSuite) and against tests/fake_claude.py
-(Claude account mode, ClaudeTaskSuite: the official CLI's stream-json protocol, Jarvis' tools over the MCP bridge).
+Each task runs three times: against the mock Messages API (API key mode, TaskSuite) and against tests/fake_claude.py
+(Claude account mode, ClaudeTaskSuite: the official CLI's stream-json protocol, Jarvis' tools over the MCP bridge) and against tests/fake_ollama.py (a model on this computer, LocalTaskSuite).
 
 Each task scripts what "Opus" answers, plays the user at the confirmation sheet, and checks:
   * which tool requests the user saw (tool + exact command), and which consequential operations executed,
@@ -17,6 +17,7 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
+from fake_ollama import FakeOllama, model
 from helpers import FakeClaude, assert_no_unconfirmed, cleanup_all, make_engine, run
 from mock_api import MockApi
 from mock_mcp import INJECTION as MCP_INJECTION, HttpMock
@@ -327,6 +328,8 @@ class TaskSuite(unittest.TestCase):
     MODE = "api"
 
     def backend(self, script):
+        if self.MODE == "local":
+            return FakeOllama(script=script, models=[model("qwen3:4b", window=32768, thinking=True)])
         return MockApi(script=script) if self.MODE == "api" else FakeClaude(script)
 
     def test_suite_size(self):
@@ -386,7 +389,8 @@ class TaskSuite(unittest.TestCase):
             eng, sink, ex, timeline = make_engine(api.base_url, policy=task["policy"], files=task.get("files"),
                                                   clipboard=task.get("clipboard", ""), search=task.get("search"),
                                                   settings=settings, memories=task.get("memories"),
-                                                  claude=api if claude else None)
+                                                  claude=api if claude else None, local=api if self.MODE == "local" else None)
+            asked = lambda: [r for r in api.requests if self.MODE != "local" or r["path"] == "/v1/messages"]  # noqa: E731
             if not claude and any(t.get("server_results") for t in task["script"]):
                 # emulate a web_search_tool_result block arriving in the assistant content
                 orig = eng.client.stream
@@ -427,9 +431,9 @@ class TaskSuite(unittest.TestCase):
                 for e in sink.of("tool_request"):
                     self.assertTrue(json.loads(e[5])["afterExternalContent"])
             if "api_calls" in task:
-                self.assertEqual(len(api.requests), task["api_calls"])
+                self.assertEqual(len(asked()), task["api_calls"])
             else:
-                self.assertEqual(len(api.requests), len(task["script"]))
+                self.assertEqual(len(asked()), len(task["script"]))
             if "answer" in task:
                 self.assertIn(task["answer"], sink.text())
             for n in task.get("notices", []):
@@ -439,7 +443,7 @@ class TaskSuite(unittest.TestCase):
             for argv in task.get("spawned", []):
                 self.assertIn([sub(a) for a in argv], ex.spawned)
             if "result_contains" in task:
-                results = [b for r in api.requests for m in r["body"]["messages"] if m["role"] == "user"
+                results = [b for r in asked() for m in r["body"]["messages"] if m["role"] == "user"
                            for b in m["content"] if b.get("type") == "tool_result"]
                 self.assertTrue(any(task["result_contains"] in str(b["content"]) for b in results), results)
             for rel, content in task.get("disk", {}).items():
@@ -453,20 +457,21 @@ class TaskSuite(unittest.TestCase):
                 self.assertEqual([m["text"] for m in eng.memory.all()][::-1], task["memory_after"])
             if task.get("undo_chip"):
                 self.assertTrue([e for e in sink.of("notice") if e[2] == "action" and e[4]], "no Undo on the chip")
-            last = api.requests[-1]["body"] if api.requests else {"system": [], "tools": []}
-            system = "\n".join(b["text"] for b in last.get("system", []))
+            last = asked()[-1]["body"] if asked() else {"system": [], "tools": []}
+            system = last.get("system", [])
+            system = system if isinstance(system, str) else "\n".join(b["text"] for b in system)
             for t in task.get("system_contains", []):
                 self.assertIn(t, system)
             for t in task.get("system_excludes", []):
                 self.assertNotIn(t, system)
-            names = [t.get("name") for r in api.requests for t in r["body"].get("tools", [])]
+            names = [t.get("name") for r in asked() for t in r["body"].get("tools", [])]
             for n in task.get("tools_include", []):
                 self.assertIn(n, names)
             for n in task.get("tools_exclude", []):
                 self.assertNotIn(n, names)
             for pre in task.get("tools_exclude_prefix", []):
                 self.assertFalse([n for n in names if n.startswith(pre)], names)
-            sent = json.dumps([r["body"]["messages"] for r in api.requests])
+            sent = json.dumps([r["body"]["messages"] for r in asked()])
             for t in task.get("sent_contains", []):
                 self.assertIn(t, sent)
             for t in task.get("sent_excludes", []):
@@ -485,6 +490,9 @@ class TaskSuite(unittest.TestCase):
             self.assertFalse([i for i in conv["transcript"] if i.get("state") == "pending"])
             if claude:
                 self._check_claude_argv(api)
+                return
+            if self.MODE == "local":
+                self.assertEqual(api.leaks, [])
                 return
             # every request is a valid cached Opus request
             for r in api.requests:
@@ -527,6 +535,11 @@ class TaskSuite(unittest.TestCase):
 class ClaudeTaskSuite(TaskSuite):
     """The same scripted tasks on the Claude account (fake `claude` CLI): same sheets, same executions."""
     MODE = "claude"
+
+
+class LocalTaskSuite(TaskSuite):
+    """The same on a model of this computer (fake_ollama.py): same sheets, same executions. With a real model: local_tasks.py."""
+    MODE = "local"
 
 
 class ConfirmationEdgeCases(unittest.TestCase):

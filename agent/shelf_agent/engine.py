@@ -29,7 +29,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import MODEL, claude_cli, config, fastpath, ics, pictures, screen, tools, voice
+from . import MODEL, claude_cli, config, fastpath, ics, localturn, ollama, pictures, screen, tools, voice
 from .api import ApiError, Cancelled, MessagesClient
 from .claude_cli import ClaudeError
 from .history import HistoryStore
@@ -50,6 +50,10 @@ CONFIRM_TIMEOUT = 600          # an unanswered sheet counts as Don't Allow after
 UNDO_KEEP = 32
 ATTACH_LIMIT = 20_000          # bytes read per attached file (Ask Jarvis about files)
 ATTACH_MAX_FILES = 12
+LOCAL_CONVERSATION = "This conversation was held on this computer, so it isn't sent to Claude. Start a new one, or choose Ollama again in Settings > Jarvis."
+NO_MODEL_MESSAGE = "No model is chosen for this computer yet. Choose one in Settings > Jarvis."
+UNSURE_MESSAGE = ("Jarvis can't tell from its settings file (agent.json) whether it may ask Claude, so it asked nobody. "
+                  "Choose how to run it in Settings > Jarvis.")
 DISABLED_MESSAGE = "Jarvis is turned off. Turn it on in Settings > Jarvis."
 
 
@@ -85,6 +89,7 @@ class Conversation:
     claude_session: str = ""    # Claude account mode: the Claude Code session this conversation resumes
     window: list = field(default_factory=list)   # this turn's blocks with the front window: never saved, dropped at its end
     window_app: str = ""
+    local: bool = False         # a local model took part: this never goes to Claude, whatever is chosen later
 
     def _without_window(self) -> list:
         """The messages with a note where the front window was."""
@@ -279,6 +284,7 @@ class Engine:
         self.voice_detect = voice.detect      # tests swap the binary lookup
         self.bridge = claude_cli.ToolBridge()  # Claude account mode: Jarvis' tools for Claude Code (mcp_bridge.py)
         self._claude_status: claude_cli.AuthStatus | None = None
+        self.local_client = ollama.Client()    # a model on this computer (localturn.py)
         self.auth_mode = "apiKey"              # last resolved mode (usage() shows plan usage as included)
         self.recorder: voice.Recorder | None = None
         self.listening_for = ""
@@ -542,10 +548,10 @@ class Engine:
     def usage(self) -> dict:
         s = self.load_settings()
         m = self.ledger.month()
-        plan = self.auth_mode == "claude"
-        m.update({"cap_usd": s.monthlyCapUsd, "over_cap": (not plan) and m["cost_usd"] >= s.monthlyCapUsd,
-                  "model": self._claude_model(s) if plan else self._api_model(s), "auth_mode": self.auth_mode,
-                  "included": plan})
+        mode = "local" if s.authMode == "local" else self.auth_mode
+        free = mode in ("claude", "local")
+        m.update({"cap_usd": s.monthlyCapUsd, "over_cap": (not free) and m["cost_usd"] >= s.monthlyCapUsd,
+                  "model": self._model_of(s, mode), "auth_mode": mode, "included": free})
         return m
 
     async def claude_status(self, max_age: float = 30.0) -> dict:
@@ -555,11 +561,38 @@ class Engine:
             st = self._claude_status = await claude_cli.auth_status(s.claudePath)
         return st.as_dict()
 
+    def _model_of(self, settings, mode: str) -> str:
+        return settings.localModel if mode == "local" else self._claude_model(settings) if mode == "claude" else self._api_model(settings)
+
+    async def local_status(self) -> dict:
+        """Settings > Jarvis > On this computer: ollama.look() plus what the chosen model means for Jarvis."""
+        s = self.load_settings()
+        d = await ollama.look(s.localUrl, s.localModel)
+        m, d["model"] = d.pop("chosen"), s.localModel
+        if m is not None:
+            window = m.window or min(ollama.STANDARD_WINDOW, m.limit or ollama.STANDARD_WINDOW)
+            d["chosen"] = {"name": m.name, "tools": m.tools, "pictures": m.pictures, "window": window, "known": bool(m.window), "limit": m.limit,
+                           "leftOut": localturn.abilities(localturn.offered(self, s, m)[1]),
+                           "canHaveRoom": window < ollama.GOOD_WINDOW and (m.limit or window) > window}
+        return d
+
+    async def give_local_room(self, model: str) -> dict:
+        try:
+            return {"model": await ollama.give_room(self.load_settings().localUrl, model)}
+        except ApiError as e:
+            return {"error": e.user_message()}
+
     async def status(self) -> dict:
         s = self.load_settings()
+        if s.authMode == "local":       # neither the keyring nor the Claude CLI is asked
+            self.auth_mode = "local"
+            d = await ollama.look(s.localUrl, s.localModel)
+            return {"enabled": s.enabled, "has_key": False, "model": s.localModel, "over_cap": False, "cap_usd": s.monthlyCapUsd,
+                    "spent_usd": self.ledger.spent(), "auth_mode": "local", "auth_setting": "local",
+                    "ready": d["chosen"] is not None, "claude": claude_cli.AuthStatus().as_dict()}
         # an explicit Claude account choice never asks the Secret Service (no keyring prompt for a key it won't use)
         key = await self.key_provider.get() if self.key_provider and s.authMode != "claude" else None
-        claude = await self.claude_status()
+        claude = await self.claude_status() if not s.extra.get("unsure") else claude_cli.AuthStatus().as_dict()
         mode = _resolve_mode(s.authMode, bool(key))
         self.auth_mode = mode
         ready = bool(key) if mode == "apiKey" else (claude["installed"] and claude["loggedIn"])
@@ -576,7 +609,7 @@ class Engine:
             d = self.history.load(cid)   # continue a conversation from an earlier session (Jarvis app)
             if d is not None:
                 conv = Conversation(d["id"], d["title"], d["messages"], d["updated"], d["tainted"], d["kind"],
-                                    d["created"], d["pinned"], d["transcript"], d.get("claude_session", ""))
+                                    d["created"], d["pinned"], d["transcript"], d.get("claude_session", ""), local=d.get("local", False))
                 self.conversations[conv.id] = conv
                 return conv
         conv = Conversation(cid or uuid.uuid4().hex[:12])
@@ -652,6 +685,7 @@ class Engine:
             if not settings.enabled:
                 self.sink.error(cid, DISABLED_MESSAGE)
                 return
+            conv.local = conv.local or settings.authMode == "local"
             turn.speaker = self._speaker_for(turn, settings)
             # 1. local fast path: never hits the API, works without a key or budget
             fp = fastpath.parse(text, lambda name: resolve_app(self.executor.apps(), name)) if not files else None
@@ -662,6 +696,9 @@ class Engine:
             mode, cred = await self._auth(settings)
             if mode == "error":
                 self.sink.error(cid, cred)
+                return
+            if conv.local and mode != "local":
+                self.sink.error(cid, LOCAL_CONVERSATION)
                 return
             if mode == "apiKey":
                 spent = self.ledger.spent()
@@ -678,7 +715,9 @@ class Engine:
                     user += await self._share_window(conv, window)
             conv.add_user(user)
             await self.mcp.sync(settings.mcpServers)
-            if mode == "claude":
+            if mode == "local":
+                await localturn.chat(self, turn, settings)
+            elif mode == "claude":
                 await self._claude_loop(turn, cred, settings, user)
             else:
                 await self._model_loop(turn, cred, settings)
@@ -721,6 +760,7 @@ class Engine:
         conv.transcript.append({"type": "user", "text": text, "mode": mode})
         try:
             settings = self.load_settings()
+            conv.local = settings.authMode == "local"
             if not settings.enabled:
                 self.sink.error(cid, DISABLED_MESSAGE)
                 return
@@ -739,6 +779,9 @@ class Engine:
             user = [{"type": "text", "text": REWRITE_MODES[mode]},
                     {"type": "text", "text": f"<selected_text>\n{text[:READ_REWRITE_LIMIT]}\n</selected_text>"}]
             conv.add_user(user)
+            if auth == "local":
+                await localturn.rewrite(self, turn, settings, mode, REWRITE_SYSTEM, user, len(text), READ_REWRITE_LIMIT)
+                return
             if auth == "claude":
                 await self._claude_rewrite(turn, key, settings, mode, user)
                 return
@@ -879,8 +922,8 @@ class Engine:
                 self._card(cid, out)
         except NotApproved as e:   # defence in depth: should be unreachable
             return result(f"blocked: {e}", True)
-        except (OSError, ValueError, TypeError) as e:
-            return result(f"{name} failed: {e}", True)
+        except Exception as e:  # noqa: BLE001 - input no tool expects; nothing ran, or the tool says how far it came
+            return result(f"{name} failed: {e or e.__class__.__name__}", True)
         if out.external:
             turn.conv.tainted = True
         return result(out.content, out.is_error)
@@ -926,7 +969,12 @@ class Engine:
 
     # ------------------------------------------------------------ Claude account mode (claude_cli.py)
     async def _auth(self, settings) -> tuple[str, str]:
-        """("apiKey", key) | ("claude", path to the claude binary) | ("error", what to tell the user)."""
+        """("apiKey", key) | ("claude", path to the claude binary) | ("local", model) | ("error", what to tell the user)."""
+        if settings.extra.get("unsure"):
+            return "error", UNSURE_MESSAGE
+        if settings.authMode == "local":
+            self.auth_mode = "local"
+            return ("local", settings.localModel) if settings.localModel else ("error", NO_MODEL_MESSAGE)
         key = None
         if settings.authMode != "claude":
             key = await self.key_provider.get() if self.key_provider else None

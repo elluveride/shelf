@@ -39,9 +39,12 @@ Methods
     StopListeningWithScreen(s window_json, ay picture) -> b  submit, with the front window as in AskWithScreen
     GetUsage() -> s                                         JSON {month, requests, *_tokens, cost_usd, cap_usd, over_cap}
     GetStatus() -> s                                        JSON {enabled, has_key, model, over_cap, cap_usd, spent_usd,
-                                                            auth_mode (apiKey|claude), auth_setting (auto|claude|apiKey),
+                                                            auth_mode (apiKey|claude|local), auth_setting (auto|claude|apiKey|local),
                                                             ready, claude {installed, path, loggedIn, authMethod,
                                                             email, plan, version, error}}
+    GetLocalStatus() -> s                                   what Ollama has (ollama.look, engine.local_status): JSON {state (ready|noModels|
+                                                            notRunning|notInstalled|error), message, models, cloud, model, chosen}
+    GiveLocalRoom(s model) -> s                             a copy of the model with a larger context window: JSON {model} or {error}
     GetUsage() in Claude account mode adds included=true: plan turns are recorded with tokens at $0
 Signals
     Delta(s conversation_id, s text)
@@ -222,6 +225,14 @@ class AgentInterface(ServiceInterface):
     @method()
     async def ReloadMcp(self) -> "s":  # noqa: F821
         return json.dumps(await self.engine.reload_mcp())
+
+    @method()
+    async def GetLocalStatus(self) -> "s":  # noqa: F821
+        return json.dumps(await self.engine.local_status())
+
+    @method()
+    async def GiveLocalRoom(self, model: "s") -> "s":  # noqa: F821
+        return json.dumps(await self.engine.give_local_room(model))
 
     @method()
     def GetVoiceStatus(self) -> "s":  # noqa: F821
