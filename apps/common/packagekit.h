@@ -31,6 +31,8 @@ public:
 
     void getUpdates();                                                  // no password; pacman's own lists stay as they are
     void installAndUpdate(const QString &package, const QString &repo); // to update only: any installed package (the list can't be empty)
+    void installAndUpdate(const QStringList &packages);                 // "extra/git"
+    void installFiles(const QStringList &files);                        // built on this computer, so unsigned: always asks for the password
     void remove(const QString &package);                                // with what only it needed
     void cancel();                                                      // PackageKit refuses once packages are being written
     const QList<Update> &updates() const { return m_updates; }

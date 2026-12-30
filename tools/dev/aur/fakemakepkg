@@ -1,0 +1,49 @@
+#!/bin/bash
+# makepkg's face for the App Store's tests, inside its sandbox (AurBackend::sandbox). Never reads the PKGBUILD. Packs one empty package per
+# pkgname of .SRCINFO, plus a -debug one, and first says what a build could see. A file FAKE among the build files:
+#   fail | disk | mirror | sums | hang | slow | escape (links out of the folder instead of packages) | version <v> | need <dep> (one .SRCINFO doesn't name)
+set -u
+echo "==> Making package ($*)"
+echo "PROBE uid $(id -u) home $HOME pwd $PWD"
+echo "PROBE homes [$(ls -A /home 2>/dev/null | tr '\n' ' ')] run [$(ls -A /run | tr '\n' ' ')] processes $(ls -d /proc/[0-9]* | wc -l)"
+echo "PROBE env $(env | cut -d= -f1 | sort | tr '\n' ' ')"
+if touch /usr/x 2>/dev/null || touch /etc/x 2>/dev/null || touch /var/lib/pacman/x 2>/dev/null; then echo "PROBE can write to the system"; fi
+echo "PROBE patches $(cat ./*.patch 2>/dev/null | wc -c) bytes"
+mode=""; arg=""
+[ ! -f FAKE ] || read -r mode arg < FAKE || true
+echo "==> Retrieving sources..."
+case $mode in
+  mirror) echo "curl: (6) Could not resolve host: dead.invalid"; echo "==> ERROR: Failure while downloading http://dead.invalid/x.tar.gz"; echo "    Aborting..."; exit 1 ;;
+  sums) echo "    x.tar.gz ... FAILED"; echo "==> ERROR: One or more files did not pass the validity check!"; exit 1 ;;
+esac
+echo "==> Starting build()..."
+printf 'compiling\r 50%%\r100%%\n\033[1mbold\033[0m\n'
+case $mode in
+  fail) echo "x.c:1: error: made up"; echo "==> ERROR: A failure occurred in build()."; exit 4 ;;
+  disk) echo "cc1: fatal error: x.o: No space left on device"; exit 4 ;;
+  hang) sleep 600 & echo "PROBE hanging"; wait ;;
+  slow) for i in $(seq 40); do echo "[$i/40] Building CXX object src/CMakeFiles/app.dir/part$i.cpp.o"; sleep .25; done ;;
+  escape) rm -rf "$PKGDEST"; ln -s /etc "$PKGDEST"; exit 0 ;;
+esac
+base=$(sed -n 's/^pkgbase = //p' .SRCINFO)
+ver=$(sed -n 's/^\tpkgver = //p' .SRCINFO)-$(sed -n 's/^\tpkgrel = //p' .SRCINFO); [ "$mode" != version ] || ver=$arg
+# what belongs to this package: its own lines, else the base's
+own() {
+  local v
+  v=$(awk -v n="$name" -v k="$1" '/^pkgname = /{on=($3==n)} on && $1==k {print $3}' .SRCINFO)
+  [ -n "$v" ] || v=$(awk -v k="$1" '/^pkgname = /{exit} $1==k {print $3}' .SRCINFO)
+  [ -z "$v" ] || sed "s/^/$2 = /" <<< "$v"
+}
+echo "==> Creating package \"$base\"..."
+for name in $(sed -n 's/^pkgname = //p' .SRCINFO) "$base-debug"; do
+  d=$(mktemp -d)
+  {
+    echo "pkgname = $name"; echo "pkgbase = $base"; echo "pkgver = $ver"; echo "pkgdesc = made up"; echo "url = https://example.org"
+    echo "builddate = 1700000000"; echo "packager = $PACKAGER"; echo "size = 10"; echo "arch = any"
+    own depends depend; own provides provides; own conflicts conflict
+    [ "$mode" != need ] || echo "depend = $arg"
+  } > "$d/.PKGINFO"
+  mkdir -p "$d/usr/share/$name"; echo "$ver" > "$d/usr/share/$name/version"
+  ( cd "$d" && bsdtar --uid 0 --gid 0 -czf "$PKGDEST/$name-$ver-any$PKGEXT" .PKGINFO usr )
+done
+echo "==> Finished making: $base $ver"

@@ -89,8 +89,10 @@ public:
     static QString flatpakArch();
     // Arch's repositories: package archlinux-appstream-data, <dir>/xml/extra.xml.gz and <dir>/icons/archlinux-arch-extra/
     static QList<Source> findArchSources(const QString &dir);
-    // One app from both: Flathub's, unless Arch's package is the one that is installed
-    static QList<CatalogEntry> choose(const QList<CatalogEntry> &all, const QSet<QString> &flatpaks, const QSet<QString> &packages);
+    // The same app from two sources has one of these in common
+    static QStringList sameAppKeys(const CatalogEntry &e);
+    // How well a search matches, 0 best, -1 not at all
+    static int rank(const CatalogEntry &e, const QString &text);
 
     void setEntries(QList<CatalogEntry> entries);
     const QList<CatalogEntry> &entries() const { return m_entries; }

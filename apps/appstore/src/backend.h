@@ -1,5 +1,5 @@
 // App Store package backends (IDEA.md 6.7): one interface behind the Get / Open / Update button.
-// FlatpakBackend (libflatpak) for Flathub, PackageKitBackend for Arch's repositories (AUR never appears in the GUI). Tests use a fake.
+// FlatpakBackend (libflatpak) for Flathub, PackageKitBackend for Arch's repositories, AurBackend for the AUR. Tests use a fake.
 //
 // Every call returns immediately; results arrive as signals on the object's (GUI) thread.
 #pragma once
@@ -17,10 +17,11 @@ struct InstalledApp {
     QString id;            // org.gimp.GIMP
     QString ref;           // app/org.gimp.GIMP/x86_64/stable
     QString origin;        // remote it came from
-    QString installation;  // "user" or "system"
+    QString installation;  // "user" or "system"; Arch: "arch" or "foreign"
     QString version;       // appdata version, may be empty
     quint64 installedSize = 0;
     bool updateAvailable = false;
+    bool chosen = false;       // Arch: installed on purpose, not as a dependency
 };
 
 struct RemoteInfo {

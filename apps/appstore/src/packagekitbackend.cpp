@@ -1,5 +1,7 @@
 #include "packagekitbackend.h"
 
+#include <QDir>
+#include <QFile>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QTimer>
@@ -57,7 +59,76 @@ void PackageKitBackend::listInstalled()
                 apps.append(a);
             }
         }
-        Q_EMIT installedListed(apps);
+        // which of them no repository has, and which the user chose (the rest came along as dependencies)
+        pacman({u"-Qmq"_s}, [this, apps](int, const QString &foreign, const QString &) {
+            pacman({u"-Qeq"_s}, [this, apps, foreign](int, const QString &chosen, const QString &) mutable {
+                const QStringList f = foreign.split(u'\n', Qt::SkipEmptyParts), c = chosen.split(u'\n', Qt::SkipEmptyParts);
+                const QSet<QString> others(f.begin(), f.end()), picked(c.begin(), c.end());
+                for (InstalledApp &a : apps) {
+                    if (others.contains(a.id))
+                        a.installation = u"foreign"_s;
+                    a.chosen = picked.contains(a.id);
+                }
+                Q_EMIT installedListed(apps);
+            });
+        });
+    });
+}
+
+void PackageKitBackend::installPackages(const QString &id, const QStringList &packages)
+{
+    m_queue.append({Operation::Install, id, {}, {}, packages, {}});
+    QTimer::singleShot(0, this, &PackageKitBackend::next);
+}
+
+void PackageKitBackend::installFiles(const QString &id, const QStringList &files)
+{
+    m_queue.append({Operation::Install, id, {}, {}, {}, files});
+    QTimer::singleShot(0, this, &PackageKitBackend::next);
+}
+
+void PackageKitBackend::listRepositories()
+{
+    pacman({u"-Ss"_s}, [this](int, const QString &out, const QString &) { Q_EMIT repositoriesListed(pkg::parseSearch(out)); });
+}
+
+void PackageKitBackend::details(const QString &package)
+{
+    if (!pkg::validName(package))
+        return;
+    pacman({u"-Si"_s, u"--"_s, package}, [this, package](int code, const QString &out, const QString &) {
+        if (code == 0)
+            return void(Q_EMIT detailsRead(package, pkg::parseInfo(out)));
+        pacman({u"-Qi"_s, u"--"_s, package}, [this, package](int, const QString &out, const QString &) { Q_EMIT detailsRead(package, pkg::parseInfo(out)); });
+    });
+}
+
+void PackageKitBackend::listLaunchers()
+{
+    const QDir dir(qEnvironmentVariable("SHELF_APPSTORE_APPLICATIONS", u"/usr/share/applications"_s));
+    QStringList files;
+    for (const QFileInfo &fi : dir.entryInfoList({u"*.desktop"_s}, QDir::Files, QDir::Name)) {
+        QFile f(fi.filePath());
+        if (!f.open(QIODevice::ReadOnly))
+            continue;
+        const QByteArray text = f.read(1 << 18);
+        if (!text.contains("\nNoDisplay=true") && !text.contains("\nHidden=true"))
+            files << fi.absoluteFilePath();
+    }
+    if (files.isEmpty())
+        return void(Q_EMIT launchersListed({}));
+    pacman(QStringList{u"-Qo"_s, u"--"_s} + files, [this](int, const QString &out, const QString &) {
+        QHash<QString, QString> best;
+        for (const QString &line : out.split(u'\n', Qt::SkipEmptyParts)) {
+            const qsizetype at = line.lastIndexOf(u" is owned by "_s);
+            if (at < 0)
+                continue;
+            const QString package = line.mid(at + 13).section(u' ', 0, 0), id = QFileInfo(line.left(at)).completeBaseName();
+            QString &have = best[package];
+            if (have.isEmpty() || (!have.contains(package, Qt::CaseInsensitive) && id.contains(package, Qt::CaseInsensitive)))
+                have = id;     // of several the one that is called like the package
+        }
+        Q_EMIT launchersListed(best);
     });
 }
 
@@ -70,7 +141,7 @@ void PackageKitBackend::checkUpdates()
 
 void PackageKitBackend::start(Operation op, const QString &id, const QString &package, const QString &repo)
 {
-    m_queue.append({op, id, package, repo});
+    m_queue.append({op, id, package, repo, {}, {}});
     QTimer::singleShot(0, this, &PackageKitBackend::next);
 }
 
@@ -82,6 +153,8 @@ void PackageKitBackend::next()
     ++m_turn;
     if (!m_present)
         return end(false, unavailableReason());
+    if (!m_queue.constFirst().files.isEmpty())
+        return run();
     m_queue.constFirst().op == Operation::Uninstall ? prepareRemoval() : prepareInstall();
 }
 
@@ -174,7 +247,12 @@ void PackageKitBackend::run()
             end(r.ok, r.cancelled ? QString() : r.error);
     });
     Q_EMIT progress(job.id, 0, QString());
-    job.op == Operation::Uninstall ? t->remove(job.package) : t->installAndUpdate(job.package, job.repo);
+    if (!job.files.isEmpty())
+        t->installFiles(job.files);
+    else if (job.op == Operation::Uninstall)
+        t->remove(job.package);
+    else
+        t->installAndUpdate(job.more.isEmpty() ? QStringList{job.repo + u'/' + job.package} : job.more);
 }
 
 void PackageKitBackend::end(bool ok, const QString &error)
