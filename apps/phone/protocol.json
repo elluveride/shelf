@@ -1,0 +1,49 @@
+{
+  "$comment": "What the PC and the phone may say to each other (docs/phone.md). shelf-phone-link, the Android app and tools/dev/fakephone.py all read this one file. Types: sN = text of at most N UTF-16 units, iA-B = whole number, t = time in ms since 1970, b = yes or no, a|b = one of these words, N*x = list of at most N of x, where x is a type or a name under shapes; ? = may be missing. Fields and messages that aren't here are ignored.",
+  "version": 1,
+  "port": 47321,
+  "limits": {
+    "$comment": "frameNew: bytes in a frame before the phone is known; frame: afterwards. perSecond and burst: messages. seconds: patience with a stranger",
+    "frameNew": 2048, "frame": 524288, "depth": 6, "perSecond": 20, "burst": 200, "strangers": 4, "seconds": 10, "pairSeconds": 120, "pairTries": 5
+  },
+  "shapes": {
+    "person": { "name": "s64?", "address": "s64" },
+    "thread": { "id": "s32", "who": "20*person", "text": "s200", "when": "t", "out": "b", "unread": "i0-9999" },
+    "message": { "id": "s40", "out": "b", "text": "s4096", "when": "t", "from": "s64?", "extras": "i0-99?", "failed": "b?" }
+  },
+  "phone": {
+    "hello": { "v": "i1-99", "name": "s64", "app": "s32" },
+    "pair.qr": { "proof": "s43" },
+    "pair.start": {},
+    "pair.nonce": { "nonce": "s43" },
+    "pair.ok": {},
+    "pair.no": {},
+    "unpair": {},
+    "pong": {},
+    "state": { "battery": "i0-100", "charging": "b", "android": "i26-99", "can": "8*s24" },
+    "icon": { "pkg": "s128", "png": "s65536" },
+    "note": { "key": "s256", "pkg": "s128", "app": "s64", "title": "s256", "text": "s2048", "when": "t", "reply": "b", "quiet": "b?", "old": "b?" },
+    "note.gone": { "key": "s256" },
+    "sms.threads": { "re": "i1-2147483647", "threads": "100*thread", "more": "b" },
+    "sms.messages": { "re": "i1-2147483647", "thread": "s32", "messages": "50*message", "more": "b" },
+    "sms.new": { "thread": "s32" },
+    "done": { "re": "i1-2147483647", "ok": "b", "why": "s32?" }
+  },
+  "pc": {
+    "hello": { "v": "i1-99", "name": "s64", "paired": "b", "addresses": "4*s15?" },
+    "pair.commit": { "commit": "s43" },
+    "pair.reveal": { "nonce": "s43" },
+    "pair.ok": {},
+    "pair.no": {},
+    "pair.done": { "proof": "s43" },
+    "unpair": {},
+    "bye": { "why": "not-paired|busy|off|limit|bad-message|version|replaced" },
+    "ping": {},
+    "note.reply": { "re": "i1-2147483647", "key": "s256", "text": "s2048" },
+    "note.dismiss": { "key": "s256" },
+    "sms.threads.get": { "re": "i1-2147483647", "count": "i1-100" },
+    "sms.messages.get": { "re": "i1-2147483647", "thread": "s32", "before": "t", "count": "i1-50" },
+    "sms.send": { "re": "i1-2147483647", "id": "s36", "to": "s64", "text": "s1600" }
+  },
+  "stranger": ["hello", "pair.qr", "pair.start", "pair.nonce", "pair.ok", "pair.no"]
+}
