@@ -5,7 +5,7 @@ The spec is [docs/IDEA2.0.md](docs/IDEA2.0.md). Not published yet; a free releas
 
 ## Licence
 
-MIT, except for the KWin effects (GPL-2.0-or-later) and Apple's files, which nobody may pass on: [LICENSING.md](LICENSING.md).
+GPL version 3, with the KWin effects under GPL-2.0-or-later. Not covered: Apple's files, which nobody may pass on: [LICENSING.md](LICENSING.md).
 
 ## Status
 

@@ -1,6 +1,6 @@
 # What is under which licence
 
-Shelf's own code is under the [MIT licence](LICENSE), except for these parts:
+Shelf's own code is under the [GNU General Public License, version 3](LICENSE), except for these parts:
 
 | Part | Licence |
 |---|---|
@@ -13,4 +13,4 @@ Shelf's own code is under the [MIT licence](LICENSE), except for these parts:
 **Not covered, and nobody may pass it on:** `apple-assets/`, `design/reference-pack/`, `design/references/`, Apple's logo in
 `session/fastfetch/apple.txt`, and anything built from them (the `shelf-icons` package of such a build). They are Apple's.
 
-Programs that link to GPL libraries (Preview with Poppler, Terminal with Konsole) are under the GPL as built programs; their source here stays MIT.
+All of these fit together with version 3 of the GPL.
