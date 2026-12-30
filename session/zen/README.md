@@ -98,3 +98,9 @@ the Settings interface (xdg-desktop-portal-gtk was used in testing).
   The stylesheet only restyles; it never hides Zen's window controls.
 - Compact mode and the right-side sidebar keep Zen's own layout (the 52 pt band only applies to the normal
   sidebar).
+
+## See-through Zen
+
+With a transparency mod (Transparent Zen) the window is see-through, but no Firefox asks for blur on Linux. shelf-glass therefore puts
+its glass behind the apps listed as `BlurBehind` in kwinrc, `[Effect-shelf-glass]`: `app.zen_browser.zen,zen` by default. Only where the
+window really is see-through, and only behind its main windows. Test: `tools/dev/see-through.sh`.

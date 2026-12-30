@@ -68,6 +68,7 @@ struct GlassWindowData
     bool menuTone = false;       // a menu: brightness and colour of its own (tokens glass.menuTone)
     int firstPanel = -1;         // the tiles from this one on are results panels (tokens glass.lightDim.panels)
     bool clearBlur = false;      // Control Center, Dock: hardly blurred (tokens glass.clearBlur)
+    bool behindApp = false;      // an app that asks for no blur itself (BlurBehind): wherever it is see-through
     bool tiled = false;          // one rounded glass tile per touching group of region rects (Control Center)
     qreal tileRadius = 0;
     // Per-tile radius rules (tokens glass.tileRadii): first rule whose size matches (0 = any) wins; the k-th tile
@@ -331,6 +332,7 @@ private:
     float m_lensStrength = 6;
     float m_windowRadius = 12;
     bool m_clipAllWindows = true;
+    QStringList m_blurBehind;   // window classes, lower case
     bool m_autoQuality = true;
     Quality m_maxQuality = Quality::Full;
     Quality m_quality = Quality::Full;
@@ -415,6 +417,8 @@ private:
     QList<BlurValuesStruct> m_blurStrengthValues;
 
     QMap<EffectWindow *, QMetaObject::Connection> m_blurChangedConnections;
+    bool wantsBlurBehind(const EffectWindow *w) const;
+    RegionF seeThrough(const EffectWindow *w) const;
     std::unordered_map<EffectWindow *, GlassWindowData> m_windows;
     std::unordered_map<EffectWindow *, bool> m_cornerManaged; // radius we set ourselves (so we may reset it)
     // layer-shell namespace of Shelf surfaces, recorded as they are created (LayerShellV1Window isn't exported)

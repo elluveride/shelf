@@ -270,6 +270,10 @@ void ShelfGlassEffect::reconfigure(ReconfigureFlags)
     m_lensStrength = cfg.readEntry("LensStrength", double(shelf::tokens::glassEdgeLensMax));
     m_windowRadius = cfg.readEntry("WindowRadius", double(shelf::tokens::windowRadius));
     m_clipAllWindows = cfg.readEntry("ClipAllWindows", true);
+    // Apps with see-through windows that don't ask for blur, as no Firefox does on Linux: Zen with a transparency mod
+    m_blurBehind = cfg.readEntry("BlurBehind", QStringList{QStringLiteral("app.zen_browser.zen"), QStringLiteral("zen")});
+    for (QString &c : m_blurBehind)
+        c = c.trimmed().toLower();
     m_frameBudgetMs = cfg.readEntry("FrameBudgetMs", double(shelf::tokens::glassFrameBudgetMs));
     m_offBudgetMs = cfg.readEntry("OffBudgetMs", double(shelf::tokens::glassOffBudgetMs));   // 0: one frame of the fastest screen
     m_retryDelay = std::chrono::seconds(shelf::tokens::glassQualityRetrySec);
@@ -292,8 +296,10 @@ void ShelfGlassEffect::reconfigure(ReconfigureFlags)
     if (m_dbus)
         m_dbus->setQuality(int(m_quality));
 
-    for (auto &[w, _] : m_cornerManaged)
+    for (auto &[w, _] : m_cornerManaged) {
+        updateBlurRegion(w);
         applyCornerPolicy(w);
+    }
     effects->addRepaintFull();
 }
 
@@ -562,6 +568,26 @@ void ShelfGlassEffect::applyCornerPolicy(EffectWindow *w)
     m_cornerManaged[w] = true;
 }
 
+// Its main windows only: menus and tooltips have shadows of their own in their surface, which would be blurred with them
+bool ShelfGlassEffect::wantsBlurBehind(const EffectWindow *w) const
+{
+    if (m_blurBehind.isEmpty() || !w->surface() || !w->isNormalWindow() || w->isPopupWindow() || w->isSpecialWindow())
+        return false;
+    const Window *win = w->window();
+    return win && (m_blurBehind.contains(win->resourceClass().toLower()) || m_blurBehind.contains(win->desktopFileName().toLower()));
+}
+
+// what the app doesn't call opaque, in the window's coordinates: a page that covers everything costs no blur
+RegionF ShelfGlassEffect::seeThrough(const EffectWindow *w) const
+{
+    RegionF region = w->contentsRect();
+    if (const SurfaceInterface *s = w->surface()) {
+        const QPointF at = w->window()->bufferGeometry().topLeft() - w->window()->frameGeometry().topLeft();
+        region -= s->opaque().translated(at);
+    }
+    return region;
+}
+
 void ShelfGlassEffect::updateBlurRegion(EffectWindow *w)
 {
     std::optional<RegionF> content;
@@ -590,6 +616,10 @@ void ShelfGlassEffect::updateBlurRegion(EffectWindow *w)
     if (shelf && !content && !isTiledScope(scope))
         content = RegionF();
 
+    const bool behindApp = !content && scope.isEmpty() && wantsBlurBehind(w) && !seeThrough(w).isEmpty();
+    if (behindApp)
+        content = RegionF();
+
     if (w->decorationHasAlpha() && decorationSupportsBlurBehind(w))
         frame = decorationBlurRegion(w);
 
@@ -597,6 +627,7 @@ void ShelfGlassEffect::updateBlurRegion(EffectWindow *w)
         GlassWindowData &data = m_windows[w];
         data.content = content;
         data.frame = frame;
+        data.behindApp = behindApp;
         data.shelfSurface = shelf || !ownGlass.isEmpty();
         data.whiteInk = shelf && std::any_of(std::begin(shelf::tokens::glassDarkDimSurfaces), std::end(shelf::tokens::glassDarkDimSurfaces),
                                              [&](const char *s) { return scope.startsWith(QLatin1String(s)); });
@@ -667,6 +698,10 @@ void ShelfGlassEffect::slotWindowAdded(EffectWindow *w)
             updateBlurRegion(w);
             applyCornerPolicy(w); // capsule radius follows the region
         });
+        connect(surf, &SurfaceInterface::opaqueChanged, w, [this, w]() {
+            if (wantsBlurBehind(w))
+                updateBlurRegion(w);
+        });
     }
     if (auto internal = w->internalWindow()) {
         internal->installEventFilter(this);
@@ -688,6 +723,8 @@ void ShelfGlassEffect::slotWindowAdded(EffectWindow *w)
         tellStretch(ew);               // it may be on another display now
         if (!shelfScope(ew).isEmpty()) // pills track their height
             applyCornerPolicy(ew);
+        else if (wantsBlurBehind(ew))
+            updateBlurRegion(ew);
     });
     m_cornerManaged.try_emplace(w, false);
     updateBlurRegion(w);
@@ -776,7 +813,9 @@ RegionF ShelfGlassEffect::blurRegion(EffectWindow *w) const
         const auto &content = it->second.content;
         const auto &frame = it->second.frame;
         if (content) {
-            if (content->isEmpty())
+            if (it->second.behindApp)
+                region = seeThrough(w);
+            else if (content->isEmpty())
                 region = w->contentsRect();
             else if (w->decoration())
                 region = content->translated(w->contentsRect().topLeft()) & w->contentsRect();

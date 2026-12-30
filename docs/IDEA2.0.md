@@ -571,6 +571,8 @@ After 1.0: Mac apps (6.9, once the spike in 10.1 says they can work), TextEdit, 
 
 ### 10.1 Next up (owner, 29 Dec 2026)
 
+**Jarvis belongs to a contributor (owner, 30 Dec 2026).** `agent/`, `apps/jarvis/`, Settings > Jarvis, the voice pill, Write with Jarvis and the Jarvis cards in Spotlight are theirs: no changes there from anybody else, not even drive-by fixes. Report what you find instead.
+
 The next things to build, in this order unless the owner changes it. **1 has high priority**; the free release (6) matters as much as Ollama (5), and the font and the icons (2, 3) already prepare it. On the owner's PC Shelf's look stays Golden Gate: every choice here has a way back to it, and the checks of section 12 run with it.
 
 **1. Any PC, any graphics driver (high priority).** So far Shelf has run on one computer: Ryzen 5 4500, RTX 3060 on nouveau and NVK, two 1080p monitors, no battery.
