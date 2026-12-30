@@ -72,7 +72,23 @@ nothing. With an older KWin pacman refuses the packages.
 **The Plasma session** needs the package `plasma-desktop`, which nothing installs: without it, choosing Plasma ends on a black screen. With it, it
 works after a Shelf session, KRunner's keys included.
 
-**Not tried:** any real graphics card, sound that can be heard, Wi-Fi and Bluetooth, suspend, Flatpak apps, updates from one version to the next.
+**Not tried:** any real graphics card, sound that can be heard, Wi-Fi and Bluetooth, suspend, Flatpak apps.
+
+## The test release, 30 December 2026
+
+`tools/dev/vm/test-release.sh OUT` (`--again` compiles only what changed): packages without Apple's files, their sources, the licence, README
+and install script. `clean-sources.py` takes the plans and the owner's name out of the sources before anything is built from them.
+Its own build passes 174 of 174 tests, with this computer's Shelf, home and graphics card hidden.
+
+| Tried, as the README says | Result |
+|---|---|
+| CachyOS from its own installer (Plasma with its own login screen, Btrfs, fish), Limine, NVIDIA's packages and module options from the repositories, no such card: install, login, Setup Assistant, apps, lock, restart, Plasma, `shelf-report` and `shelf-uninstall` on a text console, restart | ok; installed in 47 s; NVIDIA's packages, module options and login screen untouched; after the removal only the snapshots in the boot menu are new |
+| the same with systemd-boot, and power cut in the middle of a login | ok; the next login knows of the failed start |
+| `install.sh` with its questions answered by hand | ok; Return is right for all of pacman's |
+| the sources' `install.sh`, then `shelf-uninstall`: bare Arch, and Arch with Plasma and SDDM (GRUB; the packages were finished ones) | ok; back to the text login, or to Plasma. Plymouth itself leaves `/etc/plymouth/plymouthd.confe` behind |
+| r742, used, to r808 and back (`update.sh`) | ok |
+
+Not tried: CachyOS' graphical installer, GRUB and rEFInd on CachyOS, starting from a snapshot, a real NVIDIA card.
 
 ## What Apple's files are in the packages
 
