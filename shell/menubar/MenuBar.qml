@@ -152,10 +152,10 @@ Window {
                     color: bar.ink
                 }
             }
-            Rectangle {  // FOSS stand-in
+            SFSymbol {   // without Apple's files: Shelf's own mark
                 anchors.centerIn: parent
                 visible: !logoImg.visible && !bar.sfPro
-                width: 12; height: 12; radius: 6
+                name: "shelf.mark"; pointSize: Tokens.menuBarMarkSize
                 color: bar.ink
             }
             implicitWidth: Tokens.menuBarLogoItemWidth

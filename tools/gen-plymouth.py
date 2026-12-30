@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the Shelf Plymouth images (IDEA.md 5.9). Usage: gen-plymouth.py OUTDIR
 
-Everything here is drawn from scratch (FOSS placeholder): the logo is a neutral stacked-shelves mark, never Apple's.
+Everything here is drawn from scratch: the logo is Shelf's mark (shelfkit/symbols/shelf.mark.svg), never Apple's.
 The owner's pack logo goes in /usr/share/plymouth/themes/shelf/pack-logo.png and wins when present.
 """
 import sys
@@ -18,21 +18,21 @@ def rounded(w, h, r, fill, out):
     im.resize((w, h), Image.LANCZOS).save(out)
 
 
-def logo(out, size=256):
-    # three stacked rounded bars, slightly narrowing upward: a "shelf" mark
+def mark(size, colour=(255, 255, 255, 255)):
+    """A ball and a block on a shelf, the measures of shelf.mark.svg (24 wide)"""
     im = Image.new("RGBA", (size * SS, size * SS), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    s = size * SS
-    bar_h = s * 0.14
-    for i, (inset, y) in enumerate(((0.20, 0.66), (0.26, 0.43), (0.32, 0.20))):
-        d.rounded_rectangle((s * inset, s * y, s * (1 - inset), s * y + bar_h), bar_h / 2, fill=(255, 255, 255, 255))
-    im.resize((size, size), Image.LANCZOS).save(out)
+    u = size * SS / 24
+    d.ellipse([v * u for v in (3, 7.3, 11.2, 15.5)], fill=colour)
+    d.rounded_rectangle([v * u for v in (12.8, 5.7, 19.7, 15.5)], 1.6 * u, fill=colour)
+    d.rounded_rectangle([v * u for v in (1.8, 17.5, 22.2, 20.6)], 1.55 * u, fill=colour)
+    return im.resize((size, size), Image.LANCZOS)
 
 
 def main(outdir: str) -> int:
     o = Path(outdir)
     o.mkdir(parents=True, exist_ok=True)
-    logo(o / "logo.png")
+    mark(256).save(o / "logo.png")
     rounded(64, 8, 4, (255, 255, 255, 64), o / "track.png")     # scaled at runtime; radius stays a capsule
     rounded(64, 8, 4, (255, 255, 255, 255), o / "fill.png")
     rounded(380, 60, 30, (255, 255, 255, 52), o / "pill.png")
