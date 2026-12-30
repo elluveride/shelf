@@ -1,4 +1,5 @@
 #include "musiclink.h"
+#include "musicservice.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -26,7 +27,25 @@ QStringList MusicLink::defaultPaths()
     const QString run = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     if (run.isEmpty())
         return {};
-    return {run + u"/app/app.zen_browser.zen/shelf-music.sock"_s, run + u"/shelf-music.sock"_s};   // the Flatpak, a packaged Zen
+    const QString service = MusicService::chosen();
+    if (service != u"youtube" && service != u"apple")
+        return {};
+    const QString name = service == u"apple" ? u"/shelf-music-apple.sock"_s : u"/shelf-music.sock"_s;
+    return {run + u"/app/app.zen_browser.zen"_s + name, run + name};   // the Flatpak, a packaged Zen
+}
+
+void MusicLink::setPaths(const QStringList &paths)
+{
+    if (paths == m_paths)
+        return;
+    m_paths = paths;
+    m_tries = 0;
+    setMini(false);
+    m_retry.stop();
+    if (m_socket.state() == QLocalSocket::UnconnectedState)
+        retry();
+    else
+        m_socket.abort();   // init()'s stateChanged starts the next try
 }
 
 void MusicLink::init()
@@ -49,7 +68,7 @@ void MusicLink::init()
         m_text.clear();
         m_state.clear();
         Q_EMIT changed();
-        if (m_running && !m_retry.isActive())   // not there yet, or Zen restarts it: soon at first, then seldom
+        if (m_running && !m_paths.isEmpty() && !m_retry.isActive())   // not there yet, or Zen restarts it: soon at first, then seldom
             m_retry.start(m_tries < 20 ? 500 : 30000);
     });
 }

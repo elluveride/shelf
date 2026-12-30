@@ -1,4 +1,5 @@
 #include "apps.h"
+#include "musicservice.h"
 #include "launch.h"
 #include "glcontexts.h"
 #include "icons.h"
@@ -301,6 +302,7 @@ void AppsModel::reload()
                 m_hiddenApps << *h;
         }
     }
+    applyMusicService(m_apps, m_hiddenApps, MusicService::chosen());
     std::sort(m_apps.begin(), m_apps.end(), [](const AppEntry &a, const AppEntry &b) {
         return QString::localeAwareCompare(a.name, b.name) < 0;
     });
@@ -467,9 +469,46 @@ const AppEntry *AppsModel::matchAppId(const QList<AppEntry> &apps, const QString
     return nullptr;
 }
 
+const AppEntry *AppsModel::find(const QList<AppEntry> &apps, const QString &appId) const
+{
+    // Spotify's ids are the only ones that don't lead to Music's desktop file by themselves
+    if (MusicService::chosen() == u"spotify" && MusicService::isSpotifyWindow(appId.endsWith(u".desktop") ? appId.chopped(8) : appId))
+        return matchAppId(apps, MusicService::kApp);
+    return matchAppId(apps, appId);
+}
+
+void AppsModel::applyMusicService(QList<AppEntry> &apps, QList<AppEntry> &hidden, const QString &service)
+{
+    if (service == u"youtube")
+        return;
+    const auto at = [&apps](const QString &id) {
+        return std::find_if(apps.begin(), apps.end(), [&id](const AppEntry &e) { return e.id.compare(id, Qt::CaseInsensitive) == 0; });
+    };
+    if (service == u"none") {
+        if (const auto it = at(MusicService::kApp); it != apps.end()) {
+            hidden << *it;
+            apps.erase(it);
+        }
+        return;
+    }
+    if (const auto it = at(MusicService::kApp); it != apps.end()) {
+        const QString title = MusicService::title(service);
+        it->comment = QStringLiteral("Listen to ") + title;
+        it->keywords.removeIf([](const QString &k) { return k.compare(u"youtube", Qt::CaseInsensitive) == 0 || k.compare(u"lyrics", Qt::CaseInsensitive) == 0; });
+        it->keywords << title;   // "Spotify" in Spotlight finds Music
+        it->wmClass = service == u"apple" ? QStringLiteral("app.zen_browser.zen.org.shelf.applemusic") : QString();
+    } else {
+        return;   // without Music's own entry Spotify stays what it is
+    }
+    if (service == u"spotify")
+        for (const QString &id : MusicService::kSpotifyApps)
+            if (const auto it = at(id); it != apps.end())
+                apps.erase(it);
+}
+
 QVariantMap AppsModel::forAppId(const QString &appId) const
 {
-    if (const AppEntry *e = matchAppId(m_apps, appId))
+    if (const AppEntry *e = find(m_apps, appId))
         return {{QStringLiteral("appId"), e->id}, {QStringLiteral("name"), e->name}, {QStringLiteral("icon"), e->icon}};
     return {};
 }
@@ -478,7 +517,7 @@ QVariantMap AppsModel::windowApp(const QString &appId) const
 {
     if (const QVariantMap m = forAppId(appId); !m.isEmpty())
         return m;
-    if (const AppEntry *e = matchAppId(m_hiddenApps, appId))
+    if (const AppEntry *e = find(m_hiddenApps, appId))
         return {{QStringLiteral("name"), e->name}, {QStringLiteral("icon"), e->icon}};
     return {};
 }
@@ -487,8 +526,8 @@ QString AppsModel::senderIcon(const QString &icon, const QString &name) const
 {
     using ShelfKit::Icons;
     const auto entry = [this](const QString &id) {
-        const AppEntry *e = matchAppId(m_apps, id);
-        return e ? e : matchAppId(m_hiddenApps, id);
+        const AppEntry *e = find(m_apps, id);
+        return e ? e : find(m_hiddenApps, id);
     };
     const bool plain = icon.isEmpty() || icon.startsWith(u"dialog-");   // no icon, or only "information"/"warning"
     if (!plain) {
@@ -512,9 +551,9 @@ QString AppsModel::senderIcon(const QString &icon, const QString &name) const
 
 QString AppsModel::desktopFileForAppId(const QString &appId) const
 {
-    const AppEntry *e = matchAppId(m_apps, appId);
+    const AppEntry *e = find(m_apps, appId);
     if (!e)
-        e = matchAppId(m_hiddenApps, appId);
+        e = find(m_hiddenApps, appId);
     return e ? desktopFilePath(e->id) : QString();
 }
 

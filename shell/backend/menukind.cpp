@@ -1,4 +1,5 @@
 #include "menukind.h"
+#include "musicservice.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -18,7 +19,7 @@ QString MenuKind::classify(const QString &appId, const QByteArray &cmdline, cons
 {
     const QString id = appId.toLower();
     // "app.zen_browser.zen.org.shelf.music" from the Flatpak: KWin gives a sandbox only ids below its own (docs/music.md)
-    if (id == u"org.shelf.music" || id.endsWith(u".org.shelf.music"))
+    if (const QString service = MusicService::ofWindow(appId); !service.isEmpty() && (service != u"spotify" || MusicService::chosen() == service))
         return QStringLiteral("music");
     const auto has = [&id](std::initializer_list<const char16_t *> names) {
         return std::any_of(names.begin(), names.end(), [&id](const char16_t *n) { return id.contains(QStringView(n)); });

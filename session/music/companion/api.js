@@ -12,8 +12,11 @@ this.shelfMusic = (() => {
 const { URL } = Cu.getGlobalForObject(Services);
 
 /* ---- rules: which pages belong in the Music window. tools/tests/test_shelf_music.py runs this part in Node. */
-const MUSIC_HOST = "music.youtube.com";
-const HOME = "https://music.youtube.com/";
+/* Which player this profile is: YouTube Music, or Apple Music when session/music/apple/user.js says so (no test runs Zen's Services) */
+const APPLE = typeof Services !== "undefined" && Services.prefs.getStringPref("shelf.music.service", "") === "apple";
+const MUSIC_HOST = APPLE ? "music.apple.com" : "music.youtube.com";
+const HOME = `https://${MUSIC_HOST}/`;
+const APPLE_SIGN_IN = /^(idmsa|appleid|account|authorize\.music)\.apple\.com$/;
 
 function parse(url) {
   try {
@@ -31,7 +34,7 @@ function isMusic(url) {
 /* Only this page starts a sign-in; see staysHere */
 function startsSignIn(url) {
   const u = parse(url);
-  return !!u && u.protocol === "https:" && u.hostname === "accounts.google.com";
+  return !!u && u.protocol === "https:" && (APPLE ? APPLE_SIGN_IN.test(u.hostname) : u.hostname === "accounts.google.com");
 }
 
 /* Google's sign-in and consent pages. Not every country's google.xx is Google's, so those (accounts.google.co.uk) count
@@ -40,6 +43,9 @@ function isSignIn(url) {
   const u = parse(url);
   if (!u || u.protocol !== "https:") {
     return false;
+  }
+  if (APPLE) {
+    return APPLE_SIGN_IN.test(u.hostname);
   }
   if (/^((accounts|consent|gds)\.google|(accounts|consent)\.youtube)\.com$/.test(u.hostname)) {
     return true;
@@ -57,6 +63,9 @@ function staysHere(url, signingIn) {
   }
   if (isMusic(url) || isSignIn(url)) {
     return true;
+  }
+  if (APPLE && /(^|\.)apple\.com$/.test(u.hostname)) {
+    return false; // Apple's other pages; a school's server is not one
   }
   return !!signingIn && u.protocol === "https:" && !/^((support|policies|www)\.google\.|((www|m)\.)?youtube\.com$)/.test(u.hostname);
 }
@@ -121,6 +130,7 @@ const SIGN_IN_MINUTES = "shelf.music.sign-in-minutes";   // so long after Google
 const MAX_ADDRESS = 8000;                                // characters handed to the default browser
 const OUTSIDE = [4, 10000];                              // at most so many addresses in so many ms
 const FLAG = "shelf-music";
+const SOCKET = APPLE ? "/shelf-music-apple.sock" : "/shelf-music.sock";
 const RETRY_MS = 10000;
 const FIRST_SIZE = [1180, 760];
 const LYRICS_SIZE = [860, 700];
@@ -142,6 +152,12 @@ const KEEP_COMMANDS = new Set([
 
 // Cmd+F is Music's search in the player, so Zen's find bar is only for the lyrics settings
 const KEEP_IN_LYRICS = new Set(["cmd_find", "cmd_findAgain", "cmd_findPrevious"]);
+
+/* Zen notes the version when it has loaded Widevine; its own page of plugins goes by the same (GMPProvider.sys.mjs, isInstalled) */
+const WIDEVINE = "media.gmp-widevinecdm.version";
+function hasWidevine() {
+  return Services.prefs.getBoolPref("media.eme.enabled", false) && !!Services.prefs.getStringPref(WIDEVINE, "");
+}
 
 const log = (...a) => console.error("shelf-music:", ...a);
 
@@ -265,6 +281,22 @@ const Music = {
     if (wanted) {
       this.run(wanted);
     }
+    if (APPLE) {
+      this.protectedMusic(win);
+    }
+  },
+
+  /* Apple's songs are protected. Zen fetches Widevine from Google by itself when the page first asks for it; until it is there the
+   * page waits without a word (nothing plays, not even previews), so a line at the bottom says why. */
+  protectedMusic(win) {
+    const line = win.document.createElementNS("http://www.w3.org/1999/xhtml", "div");
+    line.id = "shelf-music-widevine";
+    line.textContent = "Apple Music can\u2019t play yet: Zen Browser hasn\u2019t loaded Widevine from Google, which protected music needs. This takes the internet and a moment.";
+    win.document.getElementById("browser").append(line);
+    const look = () => win.document.documentElement.toggleAttribute("shelf-music-no-widevine", !hasWidevine());
+    Services.prefs.addObserver(WIDEVINE, look);
+    win.addEventListener("unload", () => Services.prefs.removeObserver(WIDEVINE, look), { once: true });
+    look();
   },
 
   title(win, name) {   // "Music", not "YouTube Music — Zen Browser"
@@ -581,6 +613,9 @@ const Music = {
   },
 
   lyrics() {
+    if (APPLE) {
+      return;
+    }
     if (this.lyricsWindow && !this.lyricsWindow.closed) {
       this.lyricsWindow.focus();
       return;
@@ -616,7 +651,7 @@ const Music = {
       case "home": this.home(); return this.show();
       case "back": return this.main.gBrowser.canGoBack ? this.main.gBrowser.goBack() : this.home();
       case "lyrics": return this.lyrics();
-      case "sign-in": this.home(SIGN_IN); return this.show();
+      case "sign-in": APPLE ? this.tellPage("sign-in") : this.home(SIGN_IN); return this.show();
       case "covered": return this.sleep(true);
       case "seen": return this.sleep(false);
       case "quit": return Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
@@ -643,7 +678,7 @@ const Link = {
       return null;
     }
     const f = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
-    f.initWithPath(run + (app ? `/app/${app}` : "") + "/shelf-music.sock");   // the one folder a Flatpak shares with the desktop
+    f.initWithPath(run + (app ? `/app/${app}` : "") + SOCKET);   // the one folder a Flatpak shares with the desktop
     return f;
   },
 

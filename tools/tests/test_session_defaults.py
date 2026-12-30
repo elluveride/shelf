@@ -361,6 +361,7 @@ esac"""
             stamp.unlink()
             self.assertTrue(fr.only_present(t / "c", stamp))
             self.assertIn("onlyPresent=true", conf.read_text())
+            self.assertIn("[Music]\nservice=ask\n", conf.read_text())
             conf.write_text("[Dock]\nsize=48\n")
             self.assertFalse(fr.only_present(t / "c", stamp))
             self.assertEqual(conf.read_text(), "[Dock]\nsize=48\n")

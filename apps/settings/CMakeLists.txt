@@ -28,7 +28,7 @@ set(SETTINGS_QML
     panes/StoragePane panes/DateTimePane panes/LanguagePane panes/DisplaysPane panes/SoundPane panes/WifiPane panes/InputSourcesSheet panes/TextReplacementsSheet panes/VpnPane
     panes/BluetoothPane panes/NetworkPane panes/NotificationsPane panes/KeyboardPane panes/MenuBarPane
     panes/BatteryPane panes/ClockAppearancePane panes/ScreenSaverPane panes/LockScreenPane panes/JarvisPane
-    controls/Tip controls/TipRow controls/ActionMenu controls/AlertSheet controls/SheetField controls/SecretField controls/RadioRow controls/Segmented controls/HeroCard controls/DeviceArt controls/ValueLinkRow controls/FocusLook controls/FocusApps
+    controls/Tip controls/TipRow controls/ActionMenu controls/AlertSheet controls/SheetField controls/SecretField controls/RadioRow controls/Segmented controls/HeroCard controls/DeviceArt controls/ValueLinkRow controls/FocusLook controls/FocusApps controls/MusicInstall
     panes/AccessibilityPane panes/AccessibilityDisplayPane panes/AccessibilityMotionPane panes/AccessibilityZoomPane
     panes/SpotlightPane panes/FocusPane panes/FocusDndPane panes/FocusModePane panes/PrivacyPane panes/PrivacyListPane panes/UsersPane
     panes/MousePane panes/MouseAdvancedPane panes/TrackpadPane
@@ -52,6 +52,7 @@ set(_saver ../../themes/lockscreen/org.shelf.lockscreen/contents/lockscreen/save
 set_source_files_properties(${_saver} PROPERTIES QT_RESOURCE_ALIAS SaverPicture.qml)
 list(APPEND SETTINGS_QML_FILES ${_saver})
 
+include(${CMAKE_SOURCE_DIR}/apps/common/musicsetup.cmake)
 qt_add_qml_module(shelf-settings
     URI ShelfSettings
     VERSION 1.0
@@ -59,7 +60,7 @@ qt_add_qml_module(shelf-settings
     SOURCES
         src/systeminfo.h src/systeminfo.cpp
         src/jarvissettings.h src/jarvissettings.cpp
-        ${SETTINGS_BACKENDS}
+        ${SETTINGS_BACKENDS} ${SHELF_MUSICSETUP_SOURCES}
         ${CMAKE_SOURCE_DIR}/shell/backend/settings.h ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/bluetooth.h ${CMAKE_SOURCE_DIR}/shell/backend/bluetooth.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/wifijoin.h ${CMAKE_SOURCE_DIR}/shell/backend/wifijoin.cpp
@@ -68,6 +69,7 @@ qt_add_qml_module(shelf-settings
 )
 target_include_directories(shelf-settings PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
 target_link_libraries(shelf-settings PRIVATE Qt6::Widgets Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Sql shelfkit KF6::WindowSystem KF6::ConfigCore PkgConfig::XKB crypt)
+shelf_musicsetup(shelf-settings)
 shelf_shared_fonts(shelf-settings)
 target_compile_definitions(shelf-settings PRIVATE SHELF_VERSION="${PROJECT_VERSION}")
 # libshelfkit exports PROTECTED symbols (Qt reduce-relocations); consumers must not use direct extern access

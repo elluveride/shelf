@@ -1,5 +1,6 @@
 // Unit tests for the Spotlight/Dock application model: .desktop parsing, Exec splitting, search ranking.
 #include "apps.h"
+#include "musicservice.h"
 
 #include <QTemporaryDir>
 #include <QTest>
@@ -36,6 +37,55 @@ private Q_SLOTS:
         QCOMPARE(AppsModel::execWithFiles(QStringLiteral("view --file=%f"), two), (L{q({"view", "--file=/tmp/a b.txt"}), q({"view", "--file=/tmp/c.txt"})}));
         QCOMPARE(AppsModel::execWithFiles(QStringLiteral("plain %i"), {two[1]}), (L{q({"plain", "/tmp/c.txt"})}));
         QVERIFY(AppsModel::execWithFiles(QStringLiteral("x %f"), {}).isEmpty());
+    }
+    // One Music, whatever plays behind it; with YouTube Music nothing about the lists changes
+    void musicService()
+    {
+        const auto app = [](const char *id, const char *name, const char *exec, const char *wm = "") {
+            AppEntry e;
+            e.id = QString::fromLatin1(id);
+            e.name = QString::fromLatin1(name);
+            e.exec = QString::fromLatin1(exec);
+            e.wmClass = QString::fromLatin1(wm);
+            e.comment = QStringLiteral("Listen to YouTube Music, with lyrics");
+            e.keywords = {QStringLiteral("music"), QStringLiteral("youtube")};
+            return e;
+        };
+        const QList<AppEntry> all{app("org.shelf.music", "Music", "shelf-music", "app.zen_browser.zen.org.shelf.music"), app("com.spotify.Client", "Spotify", "flatpak run com.spotify.Client", "spotify"),
+                                  app("kate", "Kate", "kate")};
+        const auto names = [](const QList<AppEntry> &l) { QStringList o; for (const AppEntry &e : l) o << e.name; return o; };
+        const QStringList both{QStringLiteral("Music"), QStringLiteral("Spotify"), QStringLiteral("Kate")}, one{QStringLiteral("Music"), QStringLiteral("Kate")};
+        QList<AppEntry> apps = all, hidden;
+        AppsModel::applyMusicService(apps, hidden, QStringLiteral("youtube"));
+        QCOMPARE(names(apps), both);
+        QCOMPARE(apps[0].comment, all[0].comment);
+        QCOMPARE(apps[0].keywords, all[0].keywords);
+
+        AppsModel::applyMusicService(apps, hidden, QStringLiteral("spotify"));
+        QCOMPARE(names(apps), one);
+        QVERIFY(AppsModel::score(apps[0], QStringLiteral("spot")) > 0 && AppsModel::score(apps[0], QStringLiteral("youtube")) == 0);
+
+        apps = all;
+        AppsModel::applyMusicService(apps, hidden, QStringLiteral("apple"));
+        QCOMPARE(names(apps), both);       // Spotify is an app like others then
+        QCOMPARE(AppsModel::matchAppId(apps, QStringLiteral("app.zen_browser.zen.org.shelf.applemusic"))->id, QStringLiteral("org.shelf.music"));
+        QVERIFY(!AppsModel::matchAppId(apps, QStringLiteral("app.zen_browser.zen.org.shelf.music")));
+
+        apps = all;
+        QVERIFY(hidden.isEmpty());
+        AppsModel::applyMusicService(apps, hidden, QStringLiteral("none"));
+        QCOMPARE(names(apps), (QStringList{QStringLiteral("Spotify"), QStringLiteral("Kate")}));
+        QCOMPARE(names(hidden), QStringList{QStringLiteral("Music")});   // a window that is still open keeps its name
+
+        // windows
+        const auto of = [](const char *id) { return MusicService::ofWindow(QString::fromLatin1(id)); };
+        QCOMPARE(of("app.zen_browser.zen.org.shelf.music"), QStringLiteral("youtube"));
+        QCOMPARE(of("org.shelf.music"), QStringLiteral("youtube"));
+        QCOMPARE(of("app.zen_browser.zen.org.shelf.applemusic"), QStringLiteral("apple"));
+        for (const char *id : {"spotify", "Spotify", "com.spotify.Client", "com.spotify.Client.spotify", "spotify-launcher"})
+            QCOMPARE(of(id), QStringLiteral("spotify"));
+        for (const char *id : {"", "music", "xorg.shelf.music", "app.zen_browser.zen", "spotify-qt", "com.spotify.ClientX"})
+            QCOMPARE(of(id), QString());
     }
     // Konsole and the like: installed by Shelf's installer, named in its command like everything else
     void programsThatCameWithShelf()

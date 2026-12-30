@@ -32,7 +32,8 @@ public:
     MusicLink(const QStringList &paths, QObject *parent);   // tests
     ~MusicLink() override { m_socket.disconnect(this); }   // it still says that it closes, when the members below are gone
     static MusicLink *create(QQmlEngine *, QJSEngine *);
-    static QStringList defaultPaths();
+    static QStringList defaultPaths();   // of the chosen service; Spotify's app has no such socket
+    void setPaths(const QStringList &paths);   // another service
     static QVariantMap parseState(const QJsonObject &o);
 
     bool running() const { return m_running; }

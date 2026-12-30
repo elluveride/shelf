@@ -2,6 +2,7 @@
 
 #include "docklayout.h"
 #include "menukind.h"
+#include "musicservice.h"
 #include "windoworder.h"
 #include "xwaylandguard.h"
 
@@ -272,6 +273,8 @@ QString WindowTracker::activeMenuKind() const
 {
     if (!m_active || m_desktopFocused)
         return {};
+    if (MusicService::isSpotifyWindow(m_active->appId))   // Music or an app like others: that can change while it runs
+        return MenuKind::forWindow(m_active->appId, m_active->pid);
     if (m_active->menuKindFor != m_active->appId) {
         m_active->menuKind = MenuKind::forWindow(m_active->appId, m_active->pid);
         if (m_active->pid > 1)   // the pid event can follow the app id

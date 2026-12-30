@@ -64,6 +64,9 @@ public:
     // the .desktop file behind a window's app id ("" = none), NoDisplay entries included
     Q_INVOKABLE QString desktopFileForAppId(const QString &appId) const;
     static const AppEntry *matchAppId(const QList<AppEntry> &apps, const QString &appId);
+    // One Music (musicservice.h). Spotify's own entry goes while Spotify is Music, and Music itself with "none"; both move to
+    // `hidden`, which still names a window that is open. With YouTube Music the lists stay as they are.
+    static void applyMusicService(QList<AppEntry> &apps, QList<AppEntry> &hidden, const QString &service);
     // Starts the app with an xdg-activation token (XDG_ACTIVATION_TOKEN) from the shell window the user just
     // clicked or typed in, so KWin lets the new window (or a running instance's) take focus over the app that was
     // active (focus stealing prevention). Returns false when the app can't start.
@@ -112,6 +115,7 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    const AppEntry *find(const QList<AppEntry> &apps, const QString &appId) const;   // matchAppId; Music's windows are Music's, whoever draws them
     bool launchEntry(const AppEntry &e, QStringList args);
     void start(const QString &program, const QStringList &args, const QString &token);
     void readHelpers();

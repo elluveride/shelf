@@ -1,0 +1,18 @@
+{
+  "manifest_version": 2,
+  "name": "Shelf Music",
+  "description": "Makes this Zen profile behave as Shelf's Music app. Installed and updated by shelf-music.",
+  "version": "1.1",
+  "browser_specific_settings": { "gecko": { "id": "music@shelf.invalid", "strict_min_version": "140.0" } },
+  "permissions": ["https://music.apple.com/*"],
+  "background": { "scripts": ["background.js"] },
+  "content_scripts": [
+    { "matches": ["https://music.apple.com/*"], "js": ["page.js"], "run_at": "document_idle", "all_frames": false }
+  ],
+  "experiment_apis": {
+    "shelfMusic": {
+      "schema": "schema.json",
+      "parent": { "scopes": ["addon_parent"], "script": "api.js", "events": ["startup"], "paths": [["shelfMusic"]] }
+    }
+  }
+}

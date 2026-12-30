@@ -43,6 +43,7 @@
 #include "backend/mainscreen.h"
 #include "backend/nowplaying.h"
 #include "backend/musiclink.h"
+#include "backend/musicservice.h"
 #include "backend/songbanner.h"
 #include "backend/windows.h"
 #include "backend/screenmodel.h"
@@ -749,6 +750,7 @@ int main(int argc, char *argv[])
             guard.shown();
             KWinWatch::settled();
         });
+    MusicService::chosen() = ShellSettings::create(nullptr, nullptr)->musicService();   // before the Dock asks which apps there are
     engine.loadFromModule(u"ShelfShell"_s, u"Main"_s);
     login.mark("surfaces built");
     // SHELF_TRACE_STARTUP=1: when each surface first reaches the screen (startup budget, IDEA.md 11.1)
@@ -904,6 +906,21 @@ int main(int argc, char *argv[])
             return settings->songBanners() && !inFront && !link->mini() && !(lockFeed && lockFeed->locked());
         }, &app);
         QObject::connect(songs, &SongBanner::openRequested, link, &MusicLink::showRequested);
+        // Another service becomes Music. The old one's web player ends, because it is nothing without being Music; Spotify stays
+        // open, as the app it is.
+        QObject::connect(settings, &ShellSettings::changed, link, [settings, link, apps, media = engine.singletonInstance<NowPlaying *>(u"ShelfShell"_s, u"Media"_s)] {
+            const QString before = MusicService::chosen(), now = settings->musicService();
+            if (now == before)
+                return;
+            if (auto *windows = WindowTracker::instance(); windows && before != u"spotify")
+                for (const QString &id : windows->runningAppIds())
+                    if (MusicService::isMusicWindow(id))
+                        windows->closeApp(id);
+            MusicService::chosen() = now;
+            apps->reload();
+            media->serviceChanged();
+            link->setPaths(MusicLink::defaultPaths());
+        });
     }
     // Disk almost full, low battery, something new that starts by itself (systemnotices.h): after the first frames
     if (auto *notes = engine.singletonInstance<NotificationsModel *>(u"ShelfShell"_s, u"NotificationsModel"_s); notes && !p.isSet(grab)) {

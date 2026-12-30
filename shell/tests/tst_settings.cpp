@@ -71,6 +71,53 @@ private Q_SLOTS:
         QCOMPARE(again.miniPlayerPlace(), QStringLiteral("DP-1 40 60"));
     }
 
+    void musicService()
+    {
+        const QString music = QStringLiteral("org.shelf.music");
+        QTemporaryDir d;
+        const QString f = d.filePath(QStringLiteral("shell.conf"));
+        const auto write = [&f](const QByteArray &text) {
+            QFile file(f);
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(text) == text.size());
+        };
+        {   // who has Shelf already: YouTube Music, not asked, and nothing is written for it
+            write("[Dock]\npins=org.shelf.finder, org.shelf.terminal\n");
+            ShellSettings s(f, nullptr);
+            QCOMPARE(s.musicService(), QStringLiteral("youtube"));
+            QVERIFY(!s.musicServiceOpen());
+            s.setMusicService(QStringLiteral("youtube"));
+            s.setMusicService(QStringLiteral("tape"));
+            QFile file(f);
+            QVERIFY(file.open(QIODevice::ReadOnly) && !file.readAll().contains("[Music]"));
+            // he took Music out of the Dock himself: another service doesn't bring it back
+            s.setMusicService(QStringLiteral("spotify"));
+            QCOMPARE(s.musicService(), QStringLiteral("spotify"));
+            QVERIFY(!s.isPinned(music));
+        }
+        {   // a new account: asked, and Music goes into the Dock with the answer
+            write("[State]\nonlyPresent=true\n\n[Music]\nservice=ask\n");
+            ShellSettings s(f, nullptr);
+            QVERIFY(s.musicServiceOpen());
+            QCOMPARE(s.musicService(), QStringLiteral("youtube"));
+            s.setMusicService(QStringLiteral("none"));
+            QVERIFY(!s.musicServiceOpen() && !s.isPinned(music));
+            s.setMusicService(QStringLiteral("apple"));
+            QCOMPARE(s.dockPins().indexOf(music), s.dockPins().indexOf(QStringLiteral("org.shelf.appstore")) - 1);
+            const QStringList pins = s.dockPins();
+            s.setMusicService(QStringLiteral("none"));
+            QCOMPARE(s.dockPins(), pins);          // its place is kept
+            s.setMusicService(QStringLiteral("youtube"));
+            QCOMPARE(s.dockPins(), pins);
+            QCOMPARE(ShellSettings(f, nullptr).musicService(), QStringLiteral("youtube"));
+        }
+        {   // the answer YouTube Music is an answer
+            write("[Music]\nservice=ask\n");
+            ShellSettings s(f, nullptr);
+            s.setMusicService(QStringLiteral("youtube"));
+            QVERIFY(!s.musicServiceOpen() && s.isPinned(music));
+        }
+    }
+
     void appearanceAndNewKeys()
     {
         QTemporaryDir d;

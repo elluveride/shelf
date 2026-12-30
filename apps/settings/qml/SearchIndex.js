@@ -85,6 +85,8 @@ var rows = [
     {"pane": "desktop-dock", "label": "Animate opening applications", "section": "Dock", "words": ""},
     {"pane": "desktop-dock", "label": "Show indicators for open applications", "section": "Dock", "words": ""},
     {"pane": "desktop-dock", "label": "Show suggested and recent apps in Dock", "section": "Dock", "words": ""},
+    {"pane": "desktop-dock", "label": "Music", "section": "", "words": ""},
+    {"pane": "desktop-dock", "label": "Music service", "section": "Music", "words": "Opens as Music from the Dock, Spotlight and the media keys. None takes Music out of the Dock; nothing is uninstalled."},
     {"pane": "desktop-dock", "label": "Downloads Stack", "section": "", "words": ""},
     {"pane": "desktop-dock", "label": "Sort by", "section": "Downloads Stack", "words": ""},
     {"pane": "desktop-dock", "label": "Display as", "section": "Downloads Stack", "words": ""},

@@ -122,6 +122,20 @@ assert.equal(find("Close Window", known).action, "music-close");   // "close-win
 const chord = Object.fromEntries(all(known, false, { ...playing, canPrevious: true }).filter((i) => i.shortcut && !i.disabled).map((i) => [i.text, i.shortcut]));
 assert.deepEqual(["Pause", "Next", "Previous", "Increase Volume", "Decrease Volume", "Go to Current Song", "Find", "Show Up Next", "Switch to MiniPlayer"].map((t) => chord[t]),
                  ["Space", "\u2318\u2192", "\u2318\u2190", "\u2318\u2191", "\u2318\u2193", "\u2318L", "\u2318F", "\u2318U", "\u2325\u2318M"]);
+// Spotify: its own app, asked through its own shortcuts; nothing goes to the page of a web player. Apple Music: only what its page knows
+const spot = { ...playing, service: "spotify" }, core = { ...playing, service: "apple" };
+for (const i of all(known, false, spot)) {
+    assert.ok(!/^music-(page|repeat|shuffle|app):/.test(i.action || "") || i.disabled, i.text);
+    assert.ok(i.separator || i.submenu || i.search || i.disabled || wired(i), i.text);
+}
+const byText = (m, text, state = known) => all(state, false, m).find((i) => i.text === text);
+assert.deepEqual(["Find", "Shuffle", "Repeat", "Home", "Songs", "Favorite"].map((t) => byText(spot, t, {}).action),
+                 ["key:ctrl+k", "key:ctrl+s", "key:ctrl+r", "key:alt+shift+h", "key:alt+shift+s", "key:alt+shift+b"]);
+assert.ok(["Show Lyrics", "Increase Volume", "Full Screen Player", "Radio", "Sign In\u2026"].every((t) => byText(spot, t).disabled));
+assert.equal(byText(spot, "Next").action, "music:next");
+assert.equal(M.items("app", "Music", "", null, "music", spot).find((i) => /^Settings/.test(i.text)).action, "key:ctrl+comma");
+assert.ok(M.items("app", "Music", "", null, "music", core).find((i) => /^Settings/.test(i.text)).disabled);
+assert.ok(!byText(core, "Radio").disabled && byText(core, "Show Lyrics").disabled && byText(core, "Favorite").disabled && byText(core, "Home", {}).disabled);
 const dock = M.musicDock(playing).filter((i) => !i.separator);
 assert.deepEqual(dock.map((i) => i.text), ["Now Playing", "Song", "Ann \u2014 LP", "Pause", "Next", "Previous"]);
 assert.ok(dock.slice(0, 3).every((i) => i.disabled));

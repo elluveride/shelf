@@ -10,11 +10,14 @@
 #include <QQuickWindow>
 #include <QSettings>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtQuickTest/quicktest.h>
 
+#include "fakebackend.h"
+#include "musicsetup.h"
 #include "providers.h"
 
 Q_IMPORT_QML_PLUGIN(ShelfSetupPlugin)
@@ -35,6 +38,7 @@ class TestSetupFlow : public QObject
     QTemporaryDir m_tmp;
     QQmlApplicationEngine *m_engine = nullptr;
     QQuickWindow *m_win = nullptr;
+    appstore::FakeBackend *m_store = nullptr;   // never the real Flatpak
 
     QString path(const QString &rel) const { return m_tmp.filePath(rel); }
     static void write(const QString &p, const QByteArray &data, bool exec = false)
@@ -133,6 +137,15 @@ private Q_SLOTS:
               true);
         qputenv("SHELF_NMCLI", path(QStringLiteral("bin/nmcli")).toLocal8Bit());
         write(path(QStringLiteral("data/shelf/setup-assistant.pending")), "");
+        // a new account, with neither Zen nor Spotify: no Flatpaks, and a PATH with only what the stand-ins call
+        write(path(QStringLiteral("config/shelf/shell.conf")), "[Music]\nservice=ask\n");
+        qputenv("FLATPAK_USER_DIR", path(QStringLiteral("flatpak/user")).toLocal8Bit());
+        qputenv("FLATPAK_SYSTEM_DIR", path(QStringLiteral("flatpak/system")).toLocal8Bit());
+        QDir().mkpath(path(QStringLiteral("tools")));
+        for (const QString &tool : {QStringLiteral("dirname"), QStringLiteral("cp"), QStringLiteral("rm")})
+            QVERIFY(QFile::link(QStandardPaths::findExecutable(tool), path(QStringLiteral("tools/")) + tool));
+        qputenv("PATH", path(QStringLiteral("tools")).toLocal8Bit());
+        MusicSetup::makeBackend = [this](QObject *parent) { return m_store = new appstore::FakeBackend(parent); };
 
         m_engine = new QQmlApplicationEngine(this);
         ShelfKit::registerImageProviders(m_engine);
@@ -199,6 +212,53 @@ private Q_SLOTS:
         click(QStringLiteral("dockMagnificationSlider"), QPointF(mag->width() - 1, 8));
         QTRY_COMPARE(conf(QStringLiteral("Dock/magnification")).toBool(), true);
         QVERIFY(conf(QStringLiteral("Dock/magnifiedSize")).toInt() > 0);
+        next(QStringLiteral("music"));
+
+        // Nothing is chosen yet; a service whose app is missing says what it needs and changes nothing
+        const auto service = [this] { return conf(QStringLiteral("Music/service")).toString(); };
+        const QString spotify = QStringLiteral("com.spotify.Client");
+        QTRY_VERIFY(item(QStringLiteral("music-spotify")));
+        QVERIFY(!item(QStringLiteral("continueButton"))->isEnabled());
+        click(QStringLiteral("music-apple"));
+        QTRY_VERIFY(item(QStringLiteral("musicInstall")));
+        QCOMPARE(item(QStringLiteral("musicInstall"))->property("text").toString(), QStringLiteral("Install Zen Browser"));
+        QCOMPARE(service(), QStringLiteral("ask"));
+        click(QStringLiteral("musicCancel"));
+        QTRY_VERIFY(!item(QStringLiteral("musicInstall")));
+        QDir().mkpath(path(QStringLiteral("flatpak/system/app/app.zen_browser.zen/current/active")));
+        click(QStringLiteral("music-apple"));
+        QTRY_COMPARE(service(), QStringLiteral("apple"));
+        QTRY_VERIFY(item(QStringLiteral("continueButton"))->isEnabled());
+        // Spotify: first what is installed and from whom, then Install, and only its end makes it Music
+        click(QStringLiteral("music-spotify"));
+        QTRY_VERIFY(item(QStringLiteral("musicAppAbout")));
+        const QString about = item(QStringLiteral("musicAppAbout"))->property("text").toString();
+        QVERIFY2(about.contains(QStringLiteral("Flathub")) && about.contains(QStringLiteral("volunteers")), qPrintable(about));
+        QVERIFY(!m_store);
+        QVERIFY(!item(QStringLiteral("continueButton"))->isEnabled());
+        click(QStringLiteral("musicInstall"));
+        QTRY_VERIFY(m_store);
+        QCOMPARE(m_store->calls.size(), 1);
+        QCOMPARE(m_store->calls.at(0).id, spotify);
+        QCOMPARE(m_store->calls.at(0).remote, QStringLiteral("flathub"));
+        QVERIFY(m_store->calls.at(0).ref.startsWith(QStringLiteral("app/com.spotify.Client/")) && m_store->calls.at(0).ref.endsWith(QStringLiteral("/stable")));
+        m_store->emitProgress(spotify, 0.4);
+        QTRY_VERIFY(item(QStringLiteral("musicProgress")));
+        QVERIFY(!item(QStringLiteral("musicInstall")));
+        click(QStringLiteral("music-youtube"));   // not while it runs
+        QCOMPARE(service(), QStringLiteral("apple"));
+        m_store->complete(spotify, false, QStringLiteral("no network"));
+        QTRY_VERIFY(item(QStringLiteral("musicAppAbout"))->property("text").toString().contains(QStringLiteral("no network")));
+        QCOMPARE(service(), QStringLiteral("apple"));
+        click(QStringLiteral("musicInstall"));
+        QTRY_COMPARE(m_store->calls.size(), 2);
+        next(QStringLiteral("keyboard"));   // the download goes on
+        m_store->complete(spotify, true);
+        QTRY_COMPARE(service(), QStringLiteral("spotify"));
+        click(QStringLiteral("backButton"));
+        QTRY_COMPARE(page(), QStringLiteral("music"));   // answered, and still there
+        click(QStringLiteral("music-none"));
+        QTRY_COMPARE(service(), QStringLiteral("none"));
         next(QStringLiteral("keyboard"));
 
         QTRY_VERIFY(item(QStringLiteral("keyboard-pc")));
@@ -228,6 +288,23 @@ private Q_SLOTS:
         QCOMPARE(conf(QStringLiteral("Appearance/mode")).toString(), QStringLiteral("light"));
         QCOMPARE(conf(QStringLiteral("Appearance/accent")).toString(), QStringLiteral("purple"));
         QCOMPARE(conf(QStringLiteral("Desktop/wallpaper")).toString(), QStringLiteral("aurora"));
+    }
+
+    // Get Started while the app is still loading: the window goes, the program stays until the service is set
+    void getStartedWhileInstalling()
+    {
+        auto *setup = m_engine->singletonInstance<MusicSetup *>(QStringLiteral("ShelfSetup"), QStringLiteral("MusicSetup"));
+        QVERIFY(setup);
+        QCOMPARE(page(), QStringLiteral("done"));
+        QVERIFY(setup->choose(QStringLiteral("spotify")));
+        setup->install();
+        QVERIFY(setup->busy());
+        QSignalSpy quit(m_engine, &QQmlEngine::quit);
+        click(QStringLiteral("continueButton"));
+        QTRY_VERIFY(!m_win->isVisible());
+        QCOMPARE(quit.count(), 0);
+        m_store->complete(QStringLiteral("com.spotify.Client"), true);
+        QTRY_COMPARE(conf(QStringLiteral("Music/service")).toString(), QStringLiteral("spotify"));
     }
 
     void noQmlErrors()

@@ -3,7 +3,7 @@ import QtQml
 import ShelfKit
 import ShelfShell
 
-// What makes Music (YouTube Music in Zen, docs/music.md) an app like the others: closing its window without ending it, the
+// What makes Music (docs/music.md: YouTube Music or Apple Music in Zen, or Spotify) an app like the others: closing its window without ending it, the
 // MiniPlayer in its place, and the commands of its menus. MusicLink is the line to it, WindowTracker has its windows.
 QtObject {
     id: app
@@ -11,8 +11,11 @@ QtObject {
     property var screenFor     // name -> screen, null when it isn't connected
     // the app id its windows have: another one from the Flatpak than from a packaged Zen
     readonly property string windowId: AppsModel.count >= 0 && WindowTracker.runningAppIds.find((r) => AppsModel.forAppId(r).appId === "org.shelf.music") || ""
-    // the player; Music's other window is the lyrics settings
-    function player() { return windowId === "" ? undefined : WindowTracker.windowsOf(windowId).find((w) => w.title === "Music") }
+    // the player; Music's other window is the lyrics settings. Spotify has one window and calls it after the song
+    function player() {
+        const all = windowId === "" ? [] : WindowTracker.windowsOf(windowId)
+        return ShellSettings.musicService === "spotify" ? all[0] : all.find((w) => w.title === "Music")
+    }
 
     property Binding running: Binding { target: MusicLink; property: "running"; value: app.windowId !== "" }
     onWindowIdChanged: if (windowId !== "") ShellSettings.noteNotificationApp("org.shelf.music", "Music", "music")   // Settings > Notifications has its switch
