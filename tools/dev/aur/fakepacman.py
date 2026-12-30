@@ -14,12 +14,13 @@ D = pathlib.Path(os.environ["PACFAKE"])
 LOCAL = D / "db" / "local"
 LOCAL.mkdir(parents=True, exist_ok=True)
 (D / "db" / "sync").mkdir(exist_ok=True)
+(LOCAL / "ALPM_DB_VERSION").write_text("9\n")      # the real makepkg asks the real pacman inside the sandbox
 a = sys.argv[1:]
 
 
 def installed():
     out = {}
-    for d in LOCAL.iterdir():
+    for d in LOCAL.glob("*/"):
         lines = (d / "desc").read_text().split("\n")
         out[lines[1]] = (lines[4], d)
     return out
@@ -109,7 +110,7 @@ elif a[0] == "-Sddp":
     print(f"{hit[0][0]}/{hit[0][1]}")
 elif a[0] == "-U" and "--print" in a:
     infos = [info(f) for f in a[a.index("--") + 1:]]
-    have = set(installed()) | {base(line) for d in LOCAL.iterdir() for line in (d / "desc").read_text().split("\n")}
+    have = set(installed()) | {base(line) for d in LOCAL.glob("*/") for line in (d / "desc").read_text().split("\n")}
     for f in infos:
         have |= {f["pkgname"][0], *map(base, f.get("provides", []))}
     for f in infos:

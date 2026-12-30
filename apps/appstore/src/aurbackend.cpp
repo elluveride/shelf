@@ -827,7 +827,8 @@ QStringList AurBackend::sandbox(const QString &work, const QStringList &command,
     set(u"PKGDEST"_s, u"/build/pkg"_s);
     set(u"SRCDEST"_s, u"/build/sources"_s);
     set(u"PKGEXT"_s, u".pkg.tar.gz"_s);      // PackageKit's alpm backend takes only .gz and .xz files (1.4.1), not Arch's usual .zst
-    set(u"PACKAGER"_s, u"Built on this computer"_s);
+    set(u"PACKAGER"_s, u"Built on this computer <aur@localhost.localdomain>"_s);
+    set(u"FAKEROOTDONTTRYCHOWN"_s, u"1"_s);  // the sandbox knows only this user, and fakeroot takes "no such user" for a real failure
     for (const auto &k : {"http_proxy", "https_proxy", "all_proxy", "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"})
         if (network && qEnvironmentVariableIsSet(k))
             set(QString::fromLatin1(k), qEnvironmentVariable(k));

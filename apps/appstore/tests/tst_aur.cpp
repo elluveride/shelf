@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QRandomGenerator>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -578,6 +579,32 @@ private Q_SLOTS:
         s.store.cancel(u"aur:endless"_s);                    // while it is being read
         QVERIFY(s.store.review().isEmpty());
         QCOMPARE(s.store.state(u"aur:endless"_s), Store::Get);
+    }
+
+    // The real makepkg in the sandbox, over a PKGBUILD made up here: sources from the stand-in, pkgver(), a split package, fakeroot, and
+    // attempts to look out of the sandbox. (Everything else uses fakemakepkg.)
+    void theRealMakepkg()
+    {
+        write(dir(u"aur/src/hello.txt"_s), "hello\n");
+        const QByteArray pkgbuild = "pkgbase=real\npkgname=(real real-doc)\npkgver=1\npkgrel=1\narch=(any)\nsource=(\"" + qgetenv("SHELF_APPSTORE_AUR") + "/src/hello.txt\")\n"
+            "sha256sums=(5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03)\npkgver() { echo 1.r7; }\n"
+            "build() { echo \"HOMES [$(ls -A /home 2>/dev/null)] BUS [$DBUS_SESSION_BUS_ADDRESS]\"; cat '" + QFile::encodeName(dir(u"data/private"_s)) + "' || true; if touch /usr/x; then echo WRITABLE; fi; [ $(id -u) = 0 ] || echo NOT-ROOT; }\n"
+            "package_real() { install -Dm644 -o root \"$srcdir/hello.txt\" \"$pkgdir/usr/share/real/hello.txt\"; }\npackage_real-doc() { mkdir -p \"$pkgdir/usr/share/doc\"; }\n";
+        write(dir(u"data/private"_s), "TOP SECRET");
+        QJsonObject files{{u"PKGBUILD"_s, QString::fromUtf8(pkgbuild)}};
+        publish(u"real"_s, QJsonDocument(QJsonObject{{u"packages"_s, QJsonObject{{u"real"_s, QJsonObject()}, {u"real-doc"_s, QJsonObject()}}}, {u"files"_s, files}}).toJson());
+        const QByteArray fake = qgetenv("SHELF_APPSTORE_MAKEPKG");
+        qunsetenv("SHELF_APPSTORE_MAKEPKG");
+        const auto back = qScopeGuard([&] { qputenv("SHELF_APPSTORE_MAKEPKG", fake); });
+        Shop s;
+        QVERIFY(s.get(u"real"_s));
+        QVERIFY(s.review());
+        s.store.answerReview(true);
+        QVERIFY2(QTest::qWaitFor([&] { return s.store.state(u"aur:real"_s) == Store::Installed || !s.store.message().isEmpty(); }, 60000) && s.store.message().isEmpty(), qPrintable(s.store.message() + s.log()));
+        const QString log = s.log();
+        QVERIFY2(log.contains(u"HOMES [] BUS []"_s) && log.contains(u"NOT-ROOT"_s) && !log.contains(u"WRITABLE"_s) && !log.contains(u"TOP SECRET"_s), qPrintable(log));
+        QTRY_COMPARE(s.store.app(u"aur:real"_s).value(u"installedVersion"_s).toString(), u"1.r7-1"_s);
+        QVERIFY(!installed().contains(u"real-doc"_s));
     }
 
     void theAurIsDown()
