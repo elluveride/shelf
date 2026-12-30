@@ -1,74 +1,111 @@
 Shelf @VERSION@ - test version
 ==============================
 
-Shelf is a desktop for Arch Linux and CachyOS that looks and works like a Mac's. This is an early test version, for people who can
-live with things that break. It holds nothing of Apple's: some icons and pictures are simple stand-ins.
+Shelf is a desktop for Arch Linux and CachyOS that looks and works much like a Mac's. This is an early test version: things will
+break. Don't put it on a computer you need for something important this week.
 
-It was built for KWin @KWIN@ and Qt @QT@.
+You don't have to do anything clever. Read part 1 and 2 before you start, and keep part 3 where you can read it WITHOUT this
+computer: take a photo of it with your phone.
+
+It was built for KWin @KWIN@ and Qt @QT@. The installer checks whether that fits your computer.
 
 
-1. BEFORE YOU INSTALL
+1. FIRST, A BACKUP
 
-  - Make a backup of your files on another disk.
-  - If your computer makes system snapshots (many CachyOS installations do, with Btrfs and Snapper), make one now:
+  - Copy the files you care about to another disk or a USB stick. Really do it.
+  - CachyOS with Btrfs can take a snapshot of the system, which is quick:
+
         sudo snapper -c root create -d "before Shelf"
-  - Have another desktop installed, such as Plasma. It stays, and it is your way back. Without one, Shelf installs Plasma.
-  - Know how to reach a text console: Ctrl + Alt + F3 (Ctrl + Alt + F1 or F2 goes back).
+
+    ("Unknown config" or "command not found" means that yours isn't set up for it. The copy of your files is what counts.)
+  - Keep the desktop you have now, for example Plasma. It stays installed, and it is your way back.
 
 
 2. INSTALL
 
-  Open a terminal in this folder and run
+  1. Open a terminal in this folder. In Dolphin: right-click on an empty spot, "Open Terminal Here".
+  2. Type this and press Return:
 
         bash install.sh
 
-  It says what it will do and asks before it starts. It takes about 10 minutes and downloads up to 2 GB. Then restart, and choose
-  "Shelf" in the list of sessions on your login screen. The Setup Assistant opens and asks how you want things.
+  3. It says what it is going to do and asks. Type y and Return. Then type your password; you won't see it while you type.
+     pacman asks a few times too: Return means yes.
+  4. It downloads up to 2 GB and takes about 10 minutes.
+  5. Restart the computer.
+  6. On the login screen, choose "Shelf" where it says "Plasma" now, and sign in as always. The first start takes some seconds
+     longer. Then the Setup Assistant asks how you want things.
 
-  Your login screen, your other desktops, your graphics driver and your boot loader are not changed.
-
-  Shelf uses the free fonts Inter and JetBrains Mono. If you want Apple's own, this gets them from Apple's site, under Apple's terms:
-
-        shelf-assets fetch-fonts
+  What it doesn't touch: your files, your login screen, your other desktops, your graphics driver, your boot menu.
+  What it does change: it updates the whole system first, as "sudo pacman -Syu" does, and adds packages.
 
 
 3. GO BACK
 
-  For now:      log out and choose your old desktop at the login.
-  For good:     shelf-uninstall            shows what it would do
-                shelf-uninstall --apply    does it. Then restart.
+  JUST FOR NOW
+        Log out and choose "Plasma" on the login screen.
 
-  Your files stay. Packages that came along (KWin, fonts and the like) stay too; a list is written into your home folder.
+  THE SCREEN STAYS BLACK AFTER THE LOGIN
+        1. Wait half a minute.
+        2. Hold the power button until the computer is off. Switch it on again.
+        3. On the login screen, choose "Plasma". You are back where you were.
+           Or try Shelf once more: after a start that failed it leaves out what could be the reason, and after two it starts
+           in a safe mode without effects. "Shelf (Safe Mode)" is in the list too.
 
-  If the screen stays black after the login:
-    - Restart with the power button and sign in to Shelf again: after a start that failed, Shelf leaves out what it does for speed, and
-      after two it starts in a safe mode without effects.
-    - Or choose your old desktop. "Shelf (Safe Mode)" is in the list as well.
-    - If there is no login screen at all: Ctrl + Alt + F3, sign in, run  shelf-uninstall --apply , then  systemctl reboot
+  THERE IS NO LOGIN SCREEN, OR YOU CAN'T SIGN IN
+        1. Press Ctrl + Alt + F3. A black screen with "login:" appears.
+        2. Type your user name, Return, your password, Return.
+        3. Type   shelf-report             and Return. (It helps us find out why.)
+        4. Type   shelf-uninstall --apply  and Return, and your password again.
+        5. Type   systemctl reboot         and Return.
+
+  EVEN THAT DOESN'T HELP (CachyOS with the Limine boot menu and Btrfs)
+        Restart and pick "Snapshots" in the boot menu, then the newest one from before Shelf.
+
+  TAKE SHELF OFF FOR GOOD
+        shelf-uninstall            shows what it would do
+        shelf-uninstall --apply    does it. Then restart.
+
+        Your files stay. Packages that came along stay as well; a list of them is written into your home folder.
 
 
-4. WHEN SOMETHING IS WRONG
+4. WHEN SOMETHING IS WRONG, SEND US THIS
 
-  Run this, best right after it happened, also from another desktop or a text console:
+  Run this right after it happened. It works from another desktop or the black text screen too:
 
         shelf-report
 
-  (or  ./shelf-report  in this folder, if Shelf isn't installed). It writes shelf-report.txt into your home folder. Nothing is
-  sent by itself. It takes out your name, the computer's name, networks, addresses and names of files. Please look through it, then
-  send it together with
+  (or  ./shelf-report  in this folder, if Shelf isn't installed). It writes the file shelf-report.txt into your home folder and
+  sends nothing. It takes out your name, the computer's name, networks, addresses and names of files. Please look through it
+  yourself. Then send us
 
-    - what you did, what happened, and what you expected,
-    - whether it happens every time,
-    - a photo or screenshot if it is something to see. Mind what else is in the picture.
+    - shelf-report.txt
+    - what you did, what happened, and what you expected
+    - whether it happens every time
+    - a photo or screenshot, if there is something to see. Check what else is in the picture.
+
+  "It works" is good to know as well: tell us your graphics card and what you tried.
 
 
 5. UPDATES
 
-  Update your computer as you always do. When KWin or Qt gets a new version, Shelf's glass and title bars switch themselves off until
+  Update your computer as you always do. When KWin gets a new version, Shelf's glass and title bars switch themselves off until
   there is a Shelf built for it. Everything else keeps working. Ask for a new test version then, and run its install.sh: your
-  settings stay.  shelf-update --rollback  goes back to the version before.
+  settings stay. If the new one is worse,  shelf-update --rollback  brings the one before back.
 
 
-NOT TESTED YET
+6. GOOD TO KNOW
 
+  - Nothing of Apple's is in here. Some icons and pictures are simple stand-ins, and the font is Inter.
+  - Alt can work like the Mac's Command key (Alt+C copies). The Setup Assistant asks; it is off until you say so.
+
+  NOT TESTED YET
   @UNTESTED@
+
+
+7. LICENCE
+
+  Shelf is free software under the GNU General Public License, version 3 (file LICENSE; LICENSING.md names the parts with other
+  free licences). You may use it, look into it, change it and pass it on under that licence. There is no warranty.
+
+  The complete source code is in this folder:  source/shelf-@VERSION@-source.tar.gz
+  If you give these packages to somebody, give them that file too.

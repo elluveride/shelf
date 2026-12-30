@@ -236,7 +236,7 @@ the commands above. In rEFInd, select the entry and press F2, then F2 again on t
 
 If the screens stay black and no key helps, hold the power button for five seconds; what wasn't saved is lost. After the start,
 `shelf-sleep-check` says what the journal knows about it. Don't use Sleep again before you have read [sleep.md](sleep.md), which has
-a setting against the hang of 8 December and a test.
+a setting against a hang that one computer had, and a test.
 
 To take back what sleep.md had you set:
 

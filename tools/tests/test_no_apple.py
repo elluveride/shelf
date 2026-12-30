@@ -1,6 +1,7 @@
 """tools/check-free-packages.py finds Apple's files by content, and nothing outside apple-assets/ and design/reference*/ is Apple's."""
 import importlib.util
 import io
+import re
 import struct
 import subprocess
 import tempfile
@@ -67,10 +68,41 @@ class Finds(unittest.TestCase):
         if check.zstd:
             self.assertEqual(self.kinds("/lib.so", b"\x7fELF" + bytes(64) + check.zstd.compress(svg) + bytes(64)), {"shape inside"})
 
+    def test_names_of_the_owner(self):
+        words = {"Robinson", "/home/rob"}
+        for data in (b"by Robinson.", "Robinson-5G".encode("utf-16-le"), b"x" + "at robinson's".encode("utf-16-le"), b"/home/rob/x"):
+            self.assertTrue(check.about_this_computer(data, words), data)
+        for data in (b"Robinsons", b"/home/robert", "Robin".encode("utf-16-le")):
+            self.assertFalse(check.about_this_computer(data, words), data)
+
     def test_paths(self):
         self.assertEqual(check.points("M1 1h2v2H1z m5 5l1 0"), [(1, 1), (3, 1), (3, 3), (1, 3), (6, 6), (7, 6)])
         self.assertEqual(check.points("M0 0a1 1 0 01 2 2A1 1 0 1 0 5 5"), [(0, 0), (2, 2), (5, 5)])
         self.assertIsNone(check.points("M1 2 3"))
+
+
+class Sources(unittest.TestCase):
+    def test_what_goes_out_with_the_packages(self):
+        spec = importlib.util.spec_from_file_location("clean_sources", REPO / "tools/dev/vm/clean-sources.py")
+        clean = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(clean)
+        words = [(re.compile(r"\bRobinson\b"), "Home")]
+        with tempfile.TemporaryDirectory() as t:
+            for name in (*(n for n in clean.OUT if n != "docs/images"), "docs/images/a.png", "docs/rollback.md", "a.cpp", "data/words.txt"):
+                Path(t, name).parent.mkdir(parents=True, exist_ok=True)
+                Path(t, name).write_text("Robinson-5G, Robinsons")
+            clean.clean(Path(t), words)
+            left = {str(p.relative_to(t)): p.read_text() for p in Path(t).rglob("*") if p.is_file()}
+        self.assertEqual(set(left), {"docs/rollback.md", "a.cpp", "data/words.txt", "README.md"})
+        self.assertEqual(left["a.cpp"], "Home-5G, Robinsons")
+        self.assertEqual(left["data/words.txt"], "Robinson-5G, Robinsons")
+        self.assertIn("GNU General Public License, version 3", left["README.md"])
+
+    def test_the_readme(self):
+        text = (REPO / "packaging/test-release/README.txt").read_text()
+        for needed in ("GNU General Public License, version 3", "source/shelf-@VERSION@-source.tar.gz", "shelf-uninstall --apply", "shelf-report", "Ctrl + Alt + F3", "bash install.sh"):
+            self.assertIn(needed, text)
+        self.assertLessEqual(max(map(len, text.splitlines())), 130)
 
 
 class Here(unittest.TestCase):
