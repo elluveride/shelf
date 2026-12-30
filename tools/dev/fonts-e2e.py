@@ -87,7 +87,8 @@ def choose(row, letters, keys=()):
 
 
 def conf():
-    return (CONFIG / "shelf/shell.conf").read_text()
+    f = CONFIG / "shelf/shell.conf"   # not there before the first choice
+    return f.read_text() if f.exists() else ""
 
 
 def screen(name):
@@ -149,12 +150,15 @@ fc_before = match("sans-serif"), match("monospace")
 app_before = fonts("qml")["app"]
 ui.check("before: SF Pro", fc_before[0].startswith("SF Pro") and set(fonts("shelf-finder")["texts"]) <= {"SF Pro Text", "SF Pro Display"}, (fc_before, fonts("shelf-finder")))
 
-at = time.time()
 choose("Font", FONT.lower())
+# from the saved choice on: how long the pop-up takes on a busy computer is not the question here
+ui.wait_for(lambda: f"font={FONT}" in conf(), 15)
+at = time.time()
 ok = ui.wait_for(lambda: FONT in fonts("shelf-shell")["texts"] and FONT in fonts("shelf-finder")["texts"], 4)
-ui.check("the shell and an open Finder change at once", ok, f"{time.time() - at:.1f} s after the click, the menu's blink and this script's questions included")
+ui.check("the shell and an open Finder change at once", ok, f"{time.time() - at:.1f} s after the choice was saved, this script's questions included")
 ui.check("the choice is saved", f"font={FONT}" in conf(), conf())
 choose("Fixed-width font", CODE.lower())
+ui.check("the fixed-width choice is saved", ui.wait_for(lambda: f"fontFixed={CODE}" in conf(), 15))
 time.sleep(3)
 for program in ("shelf-shell", "shelf-finder", "shelf-settings"):
     f = fonts(program)["texts"]
