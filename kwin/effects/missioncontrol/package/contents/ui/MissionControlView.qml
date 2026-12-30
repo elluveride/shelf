@@ -145,7 +145,8 @@ FocusScope {
                 if (window.layer === 0 && window.height >= g.height) part = "desktop"
                 else if (topLayer && window.height < g.height / 4 && window.width >= g.width && Math.abs(window.y - g.y) < 2) part = "bar"
             }
-            readonly property bool dock: topLayer && window.height < view.height / 2
+            // this display's own: with every display's, two displays drew two Docks on top of each other, in each frame
+            readonly property bool dock: topLayer && window.output === view.output && window.height < view.height / 2
                                          && Math.abs(window.y + window.height - screen.y - screen.height) < 40
             active: part !== "" || dock
             visible: active && opacity > 0
@@ -282,7 +283,7 @@ FocusScope {
                         wId: cell.window.internalId
                     }
                     Loader {   // only the window under the pointer has them
-                        anchors.fill: parent
+                        anchors.fill: active ? parent : undefined   // it needn't follow every step of the window's size while it is empty
                         active: view.hovered === cell.index && view.open
                         sourceComponent: Item {
                             Rectangle {   // hover ring (accent), macOS draws it just outside the window
@@ -311,7 +312,7 @@ FocusScope {
                         }
                     }
                     MouseArea {
-                        anchors.fill: parent
+                        anchors.fill: enabled ? parent : undefined
                         hoverEnabled: true
                         enabled: view.awake && cell.shown
                         property point pressAt

@@ -94,7 +94,7 @@ Everything nested runs in a private KWin; "not tried live" means exactly that.
 | Reduce Transparency, Reduce Motion | done | reduce-motion.py; Accessibility panes | |
 | GTK 3 theme, libadwaita colours, Kvantum | done, off by default | tools/shelf-app-theme, tools/tests/test_app_theme.py † (undo restores every byte) | libadwaita: no such app installed |
 | Flatpak overrides | partial | set and undone by the same switch | not tried with his Flatpaks |
-| Shelf's traffic lights on Electron and other apps | partial | shelf-decoration for whoever lets KWin draw the title bar | GTK 3 header bars get them with "Use Shelf's colors in other apps" on (apps-menus-e2e.py `gtk`), at the left and 23 px apart; off, they keep one cross at the right. GTK 4 and libadwaita: written, not tried, neither is installed. Electron apps with a title bar of their own keep it |
+| Shelf's traffic lights on Electron and other apps | partial | shelf-decoration for whoever lets KWin draw the title bar (Electron with its normal frame too). With "Use Shelf's colors in other apps" on: GTK 3 header bars (apps-menus-e2e.py `gtk`), GTK 4 and libadwaita 1.10 (foreign-look.py in light and dark: round, at the left, 23 px apart); the shell answers GTK 4's question for the side (backend/portalsettings.h, tst_portalsettings) | Electron apps that draw their own bar (VS Code, Slack) keep grey buttons, at the left with the setting on. VS Code gets the lights with its own `window.titleBarStyle: native`, his decision. A plain GTK 4 bar without libadwaita stays light in Dark Mode |
 
 ## 5.1 Menu bar
 
@@ -144,7 +144,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Cmd+Tab with Q, H, Down; Cmd+` | done | shell-keys-e2e.py † | |
 | Hide, Hide Others | done | shell/backend/windows.cpp, menu-keys.py † | |
 | Drag to an edge with a glass preview; Ctrl+Opt+arrows | done | tile-preview.py † | quarters by dragging to a corner: KWin's own, not checked |
-| ShelfKit, Qt, GTK 4, Firefox and VS Code all with lights, corners, shadow | partial | ShelfKit, Qt and Zen looked at | GTK 4 keeps its own buttons (4.3); GTK 4 and VS Code not looked at |
+| ShelfKit, Qt, GTK 4, Firefox and VS Code all with lights, corners, shadow | partial | ShelfKit, Qt and Zen looked at; GTK 4, libadwaita, Electron and VS Code: foreign-look.py, corners and Shelf's shadow (glass/csdshadow.cpp; the rounding had cut the apps' own away) | lights: row "traffic lights on Electron" in 4.3; Firefox itself not looked at |
 
 ## 5.4 Spotlight
 
@@ -163,7 +163,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 |---|---|---|---|
 | Golden Gate's grid of floating tiles | done | light-cc.png † beside 27-Golden-Gate-Finder-Control-Center.png | not a 320 px popover [K6] |
 | Every tile acts; modules open in place; Edit Controls | done | cc-tiles.py †, tst_cclayout `noDeadControl` † | |
-| Keyboard Brightness tile | missing | cclayout.cpp has none | his keyboard has no light Shelf could reach; small |
+| Keyboard Brightness tile | done, untested on a keyboard | only with a `*kbd_backlight*` LED in /sys, then below the default tiles and in Edit Controls; a click opens the slider, logind sets it without a password: tools/dev/keylight-tile.py in light and dark with a made-up LED and a stand-in for logind, tst_hardware `keyLights`, tst_cclayout `onlyWithTheHardware` | no keyboard with a light here; Settings > Keyboard has no slider for it; no HUD for the keyboard's own key |
 | Join a WPA2 network, pair headphones, switch output | partial | tst_netmock † against stand-ins | nothing was paired for real; pairing a new device starts in Settings |
 | Display brightness, external screens | done | shell/backend/brightness.h, tst_brightness † (KWin's DDC) | |
 | Now Playing | done | tst_nowplaying †, music-zen.sh | |
@@ -222,9 +222,9 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 
 | Requirement | Status | Evidence | Open |
 |---|---|---|---|
-| Natural scrolling, tap to click, two-finger right click, flat acceleration by default | missing | the switches exist (inputdevices.cpp), nothing sets the defaults | a new account scrolls the Linux way. Small; for his mouse it turns the wheel round, so ask him first |
+| Natural scrolling, tap to click, two-finger right click, flat acceleration by default | partial, untested on a touchpad | `shelf-firstrun` writes KWin's defaults for touchpads at a new account's first login (`[Libinput][Defaults][Touchpad]` in kcminputrc, read in KWin 6.8.4's source), test_session_defaults `test_a_macs_touchpad_for_new_accounts_only`. Accounts where Shelf or Plasma ran, or with device settings, stay as they are; mice never read it | needs a real touchpad. Acceleration is libinput's own; natural scrolling for a mouse stays off, his decision |
 | Three and four finger gestures | done | shellgestures.h, desktopreveal.cpp, main.qml of Mission Control | touchpad (owner) |
-| Two fingers sideways: back and forward | missing | not in Finder, Settings or App Store | medium; needs a touchpad to judge |
+| Two fingers sideways: back and forward | done, untested on a touchpad | ShelfKit SwipePages.qml in Finder, Settings and App Store: the page goes with the fingers 1:1 and turns from 30 % of its width or with a flick; strips, wide lists, up and down and wheels keep what they do. shelfkit-swipe; tools/dev/swipe-back.py in light and dark with KWin's own touchpad scrolling | distances and speed are estimates; behind the leaving page is an arrow, the other page comes when the fingers let go (a Mac's Safari shows it at once). App Store got Forward (Cmd+]) |
 | Two fingers from the right edge | missing | note under 12.3 | |
 
 ## 5.12 Screenshots
@@ -428,7 +428,7 @@ a finger count). Any sideways scroll would look the same. It would take raw touc
 | Zoom with Ctrl and scrolling | done | settings-round.py ‡ | off by default: Ctrl and the wheel then no longer reach apps |
 | Accents | done | above | |
 | Custom highlight colour | done | settings-round.py ‡ | Shelf's own apps; folder colour is there too |
-| 1x, 1.25x, 1.5x, 2x | partial | scale-walk.py † up to 1.5, settings-shots.sh at 2x; panel-fit.py: every panel and menu inside 1024 x 640 at 1x and 1.25x, 1280 x 720 and 1024 x 640 at 1.5x; the Apps view ends above the Dock there | the shell itself at 2x |
+| 1x, 1.25x, 1.5x, 2x | done | scale-walk.py up to 1.75 and at 2x (app windows, Terminal's blocks), settings-shots.sh at 2x; panel-fit.py: every panel and menu inside 1024 x 640 at 1x, 1.25x and 2x, 1280 x 720 and 1024 x 640 at 1.5x, 1440 x 900 at 2x; the pictures at 2x compared with those at 1x: nothing moved, nothing only scaled up | in a nested KWin, not on a real 2x display |
 | Empty, first launch, error, offline | done | app-states.py, below | |
 | Right-to-left text, very long names | partial | tools/dev/long-names.py, light and dark: Finder, menu bar, menus, notifications, 12 Settings panes, TextEdit, Preview, App Store, Jarvis, Activity Monitor and the lock screen in its test mode, every text measured: none cut without an ellipsis, none over another | no layout is mirrored. Not measured: what a widget app paints itself (TextEdit's and Preview's titles, looked at only), the login screen, the lock screen with its password field open |
 
@@ -518,7 +518,9 @@ down is from the 200 Hz screen. p95 = 4.17 ms on every surface except Mission Co
 | Cmd+Tab | 4.17 ms | 0.4 % (one run) |
 | Spaces, Dock stack | 4.17 ms | 0 % |
 
-Mission Control: in four more runs 2 to 4 of 7 rounds were at 8.34 ms, with the installed r545 as often as with this branch. In Control Center, its tile and Notification
+Mission Control: in four more runs 2 to 4 of 7 rounds were at 8.34 ms, with the installed r545 as often as with this branch. 30 December: with two displays each one
+also drew the other's Dock, on top of its own; that is gone (mc-dock.py). mc-bench.py, 24 windows, two displays, without the graphics card, 8 rounds: 7 % less CPU
+time a frame, which there is mostly drawing. Not measured on a card yet, so the row above stands; with one display nothing is won. In Control Center, its tile and Notification
 Center the late frames are the first one or two after the surface appears. The limit of 0 dropped frames is met by Spaces and stacks only.
 
 `tools/dev/budgets.sh <build> <out>`, 24 December. Nested = a private KWin on the RTX 3060, 2560x1440 at 200 Hz, virtual output.

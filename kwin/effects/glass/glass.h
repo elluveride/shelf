@@ -30,6 +30,7 @@ namespace KWin
 {
 
 class BackgroundEffectItem;
+class CsdShadow;
 class DesktopReveal;
 class TileMenu;
 class AreaWatch;
@@ -420,6 +421,7 @@ private:
     bool wantsBlurBehind(const EffectWindow *w) const;
     RegionF seeThrough(const EffectWindow *w) const;
     std::unordered_map<EffectWindow *, GlassWindowData> m_windows;
+    std::unordered_map<EffectWindow *, std::unique_ptr<CsdShadow>> m_csdShadows;
     std::unordered_map<EffectWindow *, bool> m_cornerManaged; // radius we set ourselves (so we may reset it)
     // layer-shell namespace of Shelf surfaces, recorded as they are created (LayerShellV1Window isn't exported)
     class HotCorners *m_hotCorners = nullptr;

@@ -34,6 +34,7 @@ const Control kControls[] = {
     {"bluetooth", "Bluetooth", "Bluetooth", "bluetooth", "Connectivity", "wide", 2, 1},
     {"nowplaying", "Now Playing", "Now Playing", "play.fill", "Now Playing", "nowplaying", 2, 2},
     {"nightshift", "Night Shift", "Night Shift", "moon.stars.fill", "Display & Brightness", "circle", 1, 1},
+    {"keylight", "Keyboard Brightness", "Keyboard Brightness", "light.max", "Display & Brightness", "circle", 1, 1},   // CCLayout::extras
     {"recording", "Screen Recording", "Screen Recording", "rectangle.inset.filled.badge.record", "Screen Capture", "circle", 1, 1},
     {"darkmode", "Dark Mode", "Dark Mode", "circle.lefthalf.filled", "Display & Brightness", "circle", 1, 1},
     {"hidedock", "Hide Dock", "Automatically Hide Dock", "menubar.dock.rectangle", "Desktop & Finder", "circle", 1, 1},
@@ -56,6 +57,8 @@ const Control kControls[] = {
 const struct { const char *old; const char *now; } kReplaced[] = {
     {"airdrop", "tilewindows"}, {"stagemanager", "nightshift"}, {"mirroring", "recording"},
 };
+
+const QLatin1String kExtras[] = {QLatin1String("keylight")};
 
 struct Category {
     const char *name;
@@ -146,11 +149,33 @@ void CCLayout::setAbsent(const QStringList &ids)
     if (ids == m_absent)
         return;
     m_absent = ids;
-    if (m_untouched && !m_editing) {
-        m_items = defaultLayout(ids);
-        sortItems();
-    }
+    if (m_untouched && !m_editing)
+        applyDefault();
     Q_EMIT itemsChanged();
+}
+
+void CCLayout::setExtras(const QStringList &ids)
+{
+    if (ids == m_extras)
+        return;
+    m_extras = ids;
+    if (m_untouched && !m_editing)
+        applyDefault();
+    Q_EMIT itemsChanged();
+}
+
+bool CCLayout::possible(const QString &id) const
+{
+    return std::find(std::begin(kExtras), std::end(kExtras), id) == std::end(kExtras) || m_extras.contains(id);
+}
+
+void CCLayout::applyDefault()
+{
+    m_items = defaultLayout(m_absent);
+    for (const QString &id : std::as_const(m_extras))   // in the first gap, or a row of its own
+        if (const QPoint p = nearestFree(id, 0, 0); p.x() >= 0)
+            m_items.append({id, p.x(), p.y()});
+    sortItems();
 }
 
 QVariantMap CCLayout::info(const QString &id)
@@ -237,6 +262,8 @@ QVariantList CCLayout::items() const
 {
     QVariantList out;
     for (const Item &it : m_items) {
+        if (!possible(it.id))
+            continue;   // its place is kept
         const QSize s = sizeOf(it.id);
         out.append(QVariantMap{{QStringLiteral("id"), it.id}, {QStringLiteral("col"), it.col}, {QStringLiteral("row"), it.row},
                                {QStringLiteral("cols"), s.width()}, {QStringLiteral("rows"), s.height()}});
@@ -248,7 +275,8 @@ int CCLayout::usedRows() const
 {
     int rows = 0;
     for (const Item &it : m_items)
-        rows = std::max(rows, it.row + sizeOf(it.id).height());
+        if (possible(it.id))
+            rows = std::max(rows, it.row + sizeOf(it.id).height());
     return rows;
 }
 
@@ -395,7 +423,7 @@ bool CCLayout::remove(const QString &id)
 
 void CCLayout::reset()
 {
-    m_items = defaultLayout(m_absent);
+    applyDefault();
     commit();
 }
 

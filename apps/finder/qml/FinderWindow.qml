@@ -37,7 +37,7 @@ Window {
     property Component browserComponent: Component { Browser {} }
 
     function newTab(url, view, select) {
-        const b = browserComponent.createObject(contentHolder, { window: win, app: win.app, startUrl: url || win.app.homeUrl,
+        const b = browserComponent.createObject(contentHolder.page, { window: win, app: win.app, startUrl: url || win.app.homeUrl,
                                                                  startView: view || "", startSelect: select || "" })
         tabs = tabs.concat([b])
         currentTab = tabs.length - 1
@@ -264,8 +264,12 @@ Window {
             width: Tokens.finderSidebarWidth
             height: parent.height
         }
-        Item {
+        SwipePages {   // two fingers sideways
             id: contentHolder
+            canGoBack: !!win.browser && win.browser.canGoBack
+            canGoForward: !!win.browser && win.browser.canGoForward
+            onBack: win.browser.back()
+            onForward: win.browser.forward()
             x: win.sideWidth
             y: win.contentTop
             width: parent.width - x

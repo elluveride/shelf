@@ -20,7 +20,9 @@ Window {
     property var history: []
     property string sidebarItem: "discover"
     property string query: ""
+    property var ahead: []          // left with "back", nearest last
     readonly property bool canGoBack: history.length > 1
+    readonly property bool canGoForward: ahead.length > 0
     readonly property var topLevel: ["discover", "create", "work", "play", "develop", "categories", "updates"]
 
     Binding { target: Tokens; property: "dark"; value: forcedAppearance === "" ? ShellSettings.darkNow : forcedAppearance === "dark" }
@@ -45,6 +47,7 @@ Window {
             query = p.slice(7)
             p = "search"
         }
+        ahead = []
         if (topLevel.indexOf(p) >= 0) {
             history = [p]   // sidebar items start a new navigation stack, like the App Store
             sidebarItem = p
@@ -60,9 +63,17 @@ Window {
             return
         const h = history.slice(0, history.length - 1)
         history = h
+        ahead = ahead.concat([page === "search" ? "search:" + query : page])
         if (page === "search")
             query = ""
         page = h[h.length - 1]
+    }
+    function forward() {
+        if (!canGoForward)
+            return
+        const rest = ahead.slice(0, -1)
+        openPage(ahead[ahead.length - 1])
+        ahead = rest
     }
     function search(text) {
         query = text
@@ -95,6 +106,7 @@ Window {
     Shortcut { sequences: [StandardKey.Close, "Ctrl+Q", "Meta+Q", "Meta+W"]; onActivated: win.close() }
     Shortcut { sequences: [StandardKey.Find, "Meta+F"]; onActivated: sidebar.focusSearch() }
     Shortcut { sequences: ["Meta+[", "Alt+Left", StandardKey.Back]; onActivated: win.back() }
+    Shortcut { sequences: ["Meta+]", "Alt+Right", StandardKey.Forward]; onActivated: win.forward() }
     Shortcut { sequences: [StandardKey.Refresh, "Meta+R"]; onActivated: { store.refreshInstalled(); store.refreshMetadata(); store.checkSystem(true) } }
 
     Rectangle {
@@ -115,12 +127,18 @@ Window {
             width: parent.width - x
             height: parent.height
             clip: true
-            Loader {
-                id: loader
-                objectName: "pageLoader"
-                anchors.fill: parent
-                anchors.bottomMargin: Tokens.windowRadius / 2
-                asynchronous: false
+            SwipePages {   // two fingers sideways
+                anchors { fill: parent; bottomMargin: Tokens.windowRadius / 2 }
+                canGoBack: win.canGoBack
+                canGoForward: win.canGoForward
+                onBack: win.back()
+                onForward: win.forward()
+                Loader {
+                    id: loader
+                    objectName: "pageLoader"
+                    anchors.fill: parent
+                    asynchronous: false
+                }
             }
             Toolbar {
                 window: win

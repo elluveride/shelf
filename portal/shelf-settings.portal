@@ -1,0 +1,5 @@
+[portal]
+DBusName=org.freedesktop.impl.portal.desktop.shelfsettings
+Interfaces=org.freedesktop.impl.portal.Settings;
+# Answered by the running shell (shell/backend/portalsettings.h). Only via session/xdg-desktop-portal/kde-portals.conf
+UseIn=shelf

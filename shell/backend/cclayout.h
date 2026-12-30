@@ -23,6 +23,9 @@ class CCLayout : public QObject
     Q_PROPERTY(int columns READ columns WRITE setColumns NOTIFY itemsChanged)
     // controls whose hardware isn't there: the default layout closes up without them. A layout somebody made is left alone
     Q_PROPERTY(QStringList absent READ absent WRITE setAbsent NOTIFY itemsChanged)
+    // controls that need hardware few computers have, and it is there ("keylight"): only then they are shown, offered and part
+    // of the default layout
+    Q_PROPERTY(QStringList extras READ extras WRITE setExtras NOTIFY itemsChanged)
     Q_PROPERTY(bool editing READ editing WRITE setEditing NOTIFY editingChanged)
 
 public:
@@ -52,6 +55,9 @@ public:
     QVector<Item> defaultLayout(const QStringList &without) const;
     QStringList absent() const { return m_absent; }
     void setAbsent(const QStringList &ids);
+    QStringList extras() const { return m_extras; }
+    void setExtras(const QStringList &ids);
+    Q_INVOKABLE bool possible(const QString &id) const;
 
     QVariantList items() const;
     QVector<Item> layout() const { return m_items; }
@@ -85,12 +91,13 @@ private:
     bool fits(const QString &id, int col, int row, const QString &ignore, const QString &ignore2 = {}) const;
     void sortItems();
     void commit();
+    void applyDefault();
     bool load();
     void save() const;
 
     QString m_file;
     QVector<Item> m_items;
-    QStringList m_absent;
+    QStringList m_absent, m_extras;
     bool m_untouched = false;   // the default layout, never changed
     int m_columns = 4;
     bool m_editing = false;

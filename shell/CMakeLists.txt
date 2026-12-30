@@ -47,6 +47,7 @@ qt_add_qml_module(shelf-shell
         backend/systemnotices.h backend/systemnotices.cpp backend/diskspace.h backend/diskspace.cpp backend/backgrounditems.h backend/backgrounditems.cpp
         backend/docklayout.h backend/docklayout.cpp
         backend/windowthumbs.h backend/windowthumbs.cpp backend/windowshot.h backend/windowshot.cpp
+        backend/portalsettings.h backend/portalsettings.cpp
         backend/keysender.h backend/keysender.cpp backend/keychord.h backend/keychord.cpp
         backend/brightness.h backend/brightness.cpp
         backend/filesearch.h backend/filesearch.cpp
@@ -281,6 +282,10 @@ if(BUILD_TESTING)
     target_include_directories(tst_hardware PRIVATE backend)
     target_link_libraries(tst_hardware PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME shell-hardware COMMAND tst_hardware)
+    qt_add_executable(tst_portalsettings tests/tst_portalsettings.cpp backend/portalsettings.h backend/portalsettings.cpp)
+    target_include_directories(tst_portalsettings PRIVATE backend)
+    target_link_libraries(tst_portalsettings PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
+    add_test(NAME shell-portalsettings COMMAND tst_portalsettings)
     qt_add_executable(tst_minuteclock tests/tst_minuteclock.cpp backend/minuteclock.h backend/minuteclock.cpp)
     target_link_libraries(tst_minuteclock PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
     add_test(NAME shell-minuteclock COMMAND tst_minuteclock)

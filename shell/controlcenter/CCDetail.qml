@@ -14,11 +14,12 @@ Item {
     property color ink2: Tokens.ccLabelSecondary
     signal back()
     readonly property bool player: kind === "nowplaying"
+    readonly property bool light: kind === "keylight"
     readonly property bool isTile: true
     width: Tokens.controlCenterColumns * (Tokens.controlCenterCell + Tokens.controlCenterGap) - Tokens.controlCenterGap
     height: col.implicitHeight + 2 * Tokens.ccDetailPadding
 
-    readonly property string title: ({ wifi: "Wi-Fi", bluetooth: "Bluetooth", focus: "Focus", sound: "Sound" })[kind] || ""
+    readonly property string title: ({ wifi: "Wi-Fi", bluetooth: "Bluetooth", focus: "Focus", sound: "Sound", keylight: "Keyboard" })[kind] || ""
     // no adapter / daemon: no switch, one line saying so (macOS: "Bluetooth Unavailable", "No Wi-Fi Hardware")
     readonly property bool unavailable: kind === "wifi" ? !SystemStatus.wifiAvailable
                                       : kind === "bluetooth" ? !SystemStatus.bluetoothAvailable
@@ -43,7 +44,7 @@ Item {
         else if (kind === "bluetooth") SystemStatus.setBluetoothOn(!btOn)
         else if (kind === "focus") ShellSettings.setActiveFocus(switchOn ? "" : "dnd")
     }
-    readonly property string pane: ({ wifi: "wifi", bluetooth: "bluetooth", focus: "focus", sound: "sound" })[kind] || ""
+    readonly property string pane: ({ wifi: "wifi", bluetooth: "bluetooth", focus: "focus", sound: "sound", keylight: "keyboard" })[kind] || ""
     function openSettings(p) {
         AppsModel.launch("org.shelf.settings", ["--pane", p || pane])
         ShellState.controlCenterOpen = false
@@ -118,8 +119,17 @@ Item {
             visible: active
             sourceComponent: NowPlayingDetail { ink: d.ink; ink2: d.ink2 }
         }
+        Loader {   // Keyboard Brightness: the slider with its title
+            width: parent.width; height: Tokens.controlCenterCell
+            active: d.light
+            visible: active
+            sourceComponent: CCSlider {
+                title: qsTr("Keyboard Brightness"); leading: "light.min"; trailing: "light.max"; ink: d.ink
+                value: SystemStatus.keyLight; onMoved: (v) => SystemStatus.setKeyLight(v)
+            }
+        }
         Item {   // header: title + switch
-            visible: !d.player
+            visible: !d.player && !d.light
             width: parent.width
             height: Tokens.ccDetailHeaderHeight
             Text {

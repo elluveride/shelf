@@ -10,7 +10,8 @@ Never modifies files the owner already has. It only:
   5. reports KWin global shortcuts on Meta+letter that swallow Cmd+letter app shortcuts, with the command that
      moves them (kglobalacceld reads only ~/.config/kglobalshortcutsrc, so a session default can't do it).
 At an account's very first Shelf login it also notes in shell.conf that controls for missing hardware are left out and
-that the Setup Assistant has to ask for the music service.
+that the Setup Assistant has to ask for the music service, and has touchpads work as on a Mac unless the account already has
+settings of its own for them or was used with Plasma.
 Output goes to stdout (journal when run from startshelf). `--json` prints the same as JSON.
 """
 from __future__ import annotations
@@ -139,6 +140,27 @@ def only_present(config: Path = CONFIG, stamp: Path = STAMP) -> bool:
     return True
 
 
+# KWin's defaults for every touchpad that has no settings of its own yet ([Libinput][Defaults][Touchpad]; mice read [Pointer], which
+# isn't written). ClickMethod 2 = LIBINPUT_CONFIG_CLICK_METHOD_CLICKFINGER: two fingers are the right button.
+TOUCHPAD = "[Libinput][Defaults][Touchpad]\nClickMethod=2\nNaturalScroll=true\nTapToClick=true\n"
+
+
+def mac_touchpad(new: bool, config: Path = CONFIG) -> bool:
+    """Natural scrolling, tap to click and the two-finger right click for a new account. The file is KDE's too, so an account that has
+    seen a Plasma desktop, or has any device settings, keeps what it is used to. System Settings > Trackpad changes each of them."""
+    conf = config / "kcminputrc"
+    try:
+        old = conf.read_text(encoding="utf-8") if conf.exists() else ""
+        if not new or "[Libinput" in old or (config / "plasma-org.kde.plasma.desktop-appletsrc").exists():
+            return False
+        config.mkdir(parents=True, exist_ok=True)
+        with conf.open("a", encoding="utf-8") as f:
+            f.write(("" if not old else "\n" if old.endswith("\n") else "\n\n") + TOUCHPAD)
+    except (OSError, ValueError):
+        return False
+    return True
+
+
 def placeholders_needed() -> bool:
     pack = Path(os.environ.get("SHELF_ASSETS", DATA / "shelf/apple-assets"))
     ph = Path(os.environ.get("SHELF_PLACEHOLDERS", DATA / "shelf/placeholders"))
@@ -163,6 +185,7 @@ def generate(cmd: list[str], seconds: float = 90) -> str:
 
 def main(argv: list[str]) -> int:
     report: dict[str, object] = {"only_present": only_present()}
+    report["touchpad"] = mac_touchpad(bool(report["only_present"]))
     if placeholders_needed():
         gen = shutil.which("shelf-placeholders") or "/usr/lib/shelf/placeholders.py"
         if Path(gen).exists() or shutil.which(gen):
