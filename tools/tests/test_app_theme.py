@@ -66,10 +66,14 @@ class AppTheme(unittest.TestCase):
         self.run_("enable")
         self.assertIn("gtk-decoration-layout=close,minimize,maximize:\n", ini.read_text())
         self.assertEqual(self.buttons.read_text().strip(), "close,minimize,maximize:")
-        for css, light in ((self.data / "themes/Shelf-Dark/gtk-3.0/gtk.css", "button.titlebutton.close"), (self.config / "gtk-4.0/gtk.css", "windowcontrols > button.close")):
-            self.assertIn(light + " { background-image: linear-gradient", css.read_text())
+        ini4 = self.config / "gtk-4.0/settings.ini"
+        self.assertIn("gtk-decoration-layout=close,minimize,maximize:\n", ini4.read_text())
+        # GTK 4's buttons are as tall as the bar: there the light is a round picture in the middle
+        for css, light in ((self.data / "themes/Shelf-Dark/gtk-3.0/gtk.css", "button.titlebutton.close { background-image: linear-gradient"),
+                           (self.config / "gtk-4.0/gtk.css", 'windowcontrols > button.close { background-image: url("data:image/svg+xml')):
+            self.assertIn(light, css.read_text())
         self.run_("disable")
-        self.assertFalse(ini.exists())
+        self.assertFalse(ini.exists() or ini4.exists())
         self.assertEqual(self.buttons.read_text().strip(), "appmenu:close")
 
     def test_a_chosen_layout_stays(self):
@@ -108,6 +112,21 @@ class AppTheme(unittest.TestCase):
         self.run_("disable")
         self.assertEqual(self.buttons.read_text().strip(), "appmenu:close")
         self.assertFalse(css.exists() or ini.exists())
+
+    def test_the_gtk4_file_comes_with_an_update(self):
+        self.run_("enable")
+        state, ini4 = self.data / "shelf/app-theme.json", self.config / "gtk-4.0/settings.ini"
+        old = json.loads(state.read_text())
+        old["changes"] = [c for c in old["changes"] if c.get("path") != str(ini4)]
+        state.write_text(json.dumps(old))
+        ini4.unlink()
+        self.run_("sync", "dark")
+        self.assertIn("gtk-decoration-layout=close", ini4.read_text())
+        ini4.unlink()                                # taken out by hand: stays out
+        self.buttons.write_text("appmenu:close\n")
+        self.run_("sync", "dark")
+        self.assertFalse(ini4.exists())
+        self.assertEqual(self.buttons.read_text().strip(), "appmenu:close")
 
     def test_undo_restores_every_byte(self):
         self.put(".config/gtk-3.0/settings.ini", "[Settings]\ngtk-modules=appmenu-gtk-module\ngtk-shell-shows-menubar=1\n")

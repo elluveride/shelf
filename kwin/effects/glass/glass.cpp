@@ -31,6 +31,7 @@
 #include "tilemenu.h"
 #include "unlockanimation.h"
 #include "areawatch.h"
+#include "csdshadow.h"
 #include "hungwatch.h"
 #include "resizekeys.h"
 
@@ -535,6 +536,7 @@ void ShelfGlassEffect::applyCornerPolicy(EffectWindow *w)
     if (!win)
         return;
     std::optional<qreal> radius;
+    bool own = false;   // draws its frame itself
 
     const QString scope = shelfScope(w);
     if (!scope.isEmpty()) {
@@ -555,7 +557,12 @@ void ShelfGlassEffect::applyCornerPolicy(EffectWindow *w)
                && !w->isPopupWindow() && !w->isSpecialWindow()) {
         // Client-side decorated app: round it ourselves (SSD windows get the radius from shelf-decoration).
         radius = w->isFullScreen() ? 0.0 : qreal(m_windowRadius);
+        own = true;
     }
+    if (!own)
+        m_csdShadows.erase(w);
+    else if (!m_csdShadows.contains(w) && win->windowItem() && CsdShadow::wanted(win))
+        m_csdShadows.emplace(w, std::make_unique<CsdShadow>(win, m_dark));
 
     if (!radius) {
         if (m_cornerManaged[w]) { // policy no longer applies (e.g. gained a decoration): hand back
@@ -719,6 +726,16 @@ void ShelfGlassEffect::slotWindowAdded(EffectWindow *w)
         applyCornerPolicy(w);
     });
     connect(w, &EffectWindow::windowFullScreenChanged, this, [this](EffectWindow *ew) { applyCornerPolicy(ew); });
+    if (Window *win = w->window()) {   // the margin an app paints its shadow in comes with its first picture, or later
+        connect(win, &Window::bufferGeometryChanged, w, [this, w, win] {
+            if (!m_csdShadows.contains(w) && CsdShadow::wanted(win))
+                applyCornerPolicy(w);
+        });
+        connect(win, &Window::shadowChanged, w, [this, w, win] {
+            if (win->shadow())
+                m_csdShadows.erase(w);
+        });
+    }
     connect(w, &EffectWindow::windowFrameGeometryChanged, this, [this](EffectWindow *ew) {
         tellStretch(ew);               // it may be on another display now
         if (!shelfScope(ew).isEmpty()) // pills track their height
@@ -750,6 +767,7 @@ void ShelfGlassEffect::slotWindowDeleted(EffectWindow *w)
         m_blurChangedConnections.erase(it);
     }
     m_cornerManaged.erase(w);
+    m_csdShadows.erase(w);
     for (auto &[view, f] : m_frames) {
         f.previous.remove(w);
         f.current.removeIf([w](const FrameWindow &fw) { return fw.window == w; });
@@ -1221,6 +1239,8 @@ void ShelfGlassEffect::setDark(bool dark)
     if (dark == m_dark)
         return;
     m_dark = dark;
+    for (auto &[w, shadow] : m_csdShadows)
+        shadow->setDark(dark);
     effects->addRepaintFull();
 }
 

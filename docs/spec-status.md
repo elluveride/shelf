@@ -94,7 +94,7 @@ Everything nested runs in a private KWin; "not tried live" means exactly that.
 | Reduce Transparency, Reduce Motion | done | reduce-motion.py; Accessibility panes | |
 | GTK 3 theme, libadwaita colours, Kvantum | done, off by default | tools/shelf-app-theme, tools/tests/test_app_theme.py † (undo restores every byte) | libadwaita: no such app installed |
 | Flatpak overrides | partial | set and undone by the same switch | not tried with his Flatpaks |
-| Shelf's traffic lights on Electron and other apps | partial | shelf-decoration for whoever lets KWin draw the title bar | GTK 3 header bars get them with "Use Shelf's colors in other apps" on (apps-menus-e2e.py `gtk`), at the left and 23 px apart; off, they keep one cross at the right. GTK 4 and libadwaita: written, not tried, neither is installed. Electron apps with a title bar of their own keep it |
+| Shelf's traffic lights on Electron and other apps | partial | shelf-decoration for whoever lets KWin draw the title bar (Electron with its normal frame too). With "Use Shelf's colors in other apps" on: GTK 3 header bars (apps-menus-e2e.py `gtk`), GTK 4 and libadwaita 1.10 (foreign-look.py in light and dark: round, at the left, 23 px apart); the shell answers GTK 4's question for the side (backend/portalsettings.h, tst_portalsettings) | Electron apps that draw their own bar (VS Code, Slack) keep grey buttons, at the left with the setting on. VS Code gets the lights with its own `window.titleBarStyle: native`, his decision. A plain GTK 4 bar without libadwaita stays light in Dark Mode |
 
 ## 5.1 Menu bar
 
@@ -144,7 +144,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Cmd+Tab with Q, H, Down; Cmd+` | done | shell-keys-e2e.py † | |
 | Hide, Hide Others | done | shell/backend/windows.cpp, menu-keys.py † | |
 | Drag to an edge with a glass preview; Ctrl+Opt+arrows | done | tile-preview.py † | quarters by dragging to a corner: KWin's own, not checked |
-| ShelfKit, Qt, GTK 4, Firefox and VS Code all with lights, corners, shadow | partial | ShelfKit, Qt and Zen looked at | GTK 4 keeps its own buttons (4.3); GTK 4 and VS Code not looked at |
+| ShelfKit, Qt, GTK 4, Firefox and VS Code all with lights, corners, shadow | partial | ShelfKit, Qt and Zen looked at; GTK 4, libadwaita, Electron and VS Code: foreign-look.py, corners and Shelf's shadow (glass/csdshadow.cpp; the rounding had cut the apps' own away) | lights: row "traffic lights on Electron" in 4.3; Firefox itself not looked at |
 
 ## 5.4 Spotlight
 

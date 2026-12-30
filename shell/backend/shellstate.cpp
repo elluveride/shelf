@@ -1,4 +1,5 @@
 #include "inifile.h"
+#include "portalsettings.h"
 #include "soundplayer.h"
 #include "inputsources.h"
 #include "shellstate.h"
@@ -146,6 +147,8 @@ ShellState::ShellState(QObject *parent)
         if (t.elapsed() > 200)
             qWarning("global shortcut registration took %lld ms (is kglobalaccel running?)", t.elapsed());
     });
+    if (owner && !PortalSettings::publish(this, bus))
+        qWarning("GTK 4 apps can't ask for the side of their window buttons");
     if (FileSaver::running())   // the session's shell, not a test or --grab
         Startup::later(this, "sounds", [this] {
             prepareSounds();
