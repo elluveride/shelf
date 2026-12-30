@@ -32,8 +32,8 @@ It was built for KWin @KWIN@ and Qt @QT@. The installer checks whether that fits
      pacman asks a few times too: Return means yes.
   4. It downloads up to 2 GB and takes about 10 minutes.
   5. Restart the computer.
-  6. On the login screen, choose "Shelf" where it says "Plasma" now, and sign in as always. The first start takes some seconds
-     longer. Then the Setup Assistant asks how you want things.
+  6. On the login screen, look for the list of desktops. On CachyOS it is right under the password: "Desktop Session: Plasma
+     (Wayland)". Click it and choose "Shelf". Then sign in as always. The Setup Assistant opens and asks how you want things.
 
   What it doesn't touch: your files, your login screen, your other desktops, your graphics driver, your boot menu.
   What it does change: it updates the whole system first, as "sudo pacman -Syu" does, and adds packages.
@@ -42,12 +42,12 @@ It was built for KWin @KWIN@ and Qt @QT@. The installer checks whether that fits
 3. GO BACK
 
   JUST FOR NOW
-        Log out and choose "Plasma" on the login screen.
+        Log out (menu at the top left) and choose "Plasma (Wayland)" in the same list on the login screen.
 
   THE SCREEN STAYS BLACK AFTER THE LOGIN
         1. Wait half a minute.
         2. Hold the power button until the computer is off. Switch it on again.
-        3. On the login screen, choose "Plasma". You are back where you were.
+        3. On the login screen, choose "Plasma (Wayland)". You are back where you were.
            Or try Shelf once more: after a start that failed it leaves out what could be the reason, and after two it starts
            in a safe mode without effects. "Shelf (Safe Mode)" is in the list too.
 
@@ -59,7 +59,8 @@ It was built for KWin @KWIN@ and Qt @QT@. The installer checks whether that fits
         5. Type   systemctl reboot         and Return.
 
   EVEN THAT DOESN'T HELP (CachyOS with the Limine boot menu and Btrfs)
-        Restart and pick "Snapshots" in the boot menu, then the newest one from before Shelf.
+        Restart. In the boot menu go to "CachyOS", then "Snapshots", and pick one from before Shelf. The computer starts as it was
+        then, for this one time; CachyOS asks whether you want to keep it.
 
   TAKE SHELF OFF FOR GOOD
         shelf-uninstall            shows what it would do
