@@ -31,7 +31,8 @@ Your open windows stay open. `shelf-record` lists what crashed and when.
 
 1. Press **Ctrl + Super + F3** (Super is the Windows key). A black screen with `login:` appears.
    Ctrl + Alt + F3 only works once you have the current keyboard layout (below). Shelf's older one turns Alt into Cmd, and that
-   chord does nothing.
+   chord does nothing. If F3 shows a desktop or nothing at all, take F4 or F5: after signing out and in again the desktop itself
+   can sit on F3.
 2. Type your user name, Return, your password, Return. The password doesn't show while you type.
 3. Try section 1 first. If that doesn't help, use section 3, or restart with `systemctl reboot`.
 4. **Ctrl + Super + F1** goes back to the desktop.

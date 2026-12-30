@@ -52,7 +52,7 @@ It was built for KWin @KWIN@ and Qt @QT@. The installer checks whether that fits
            in a safe mode without effects. "Shelf (Safe Mode)" is in the list too.
 
   THERE IS NO LOGIN SCREEN, OR YOU CAN'T SIGN IN
-        1. Press Ctrl + Alt + F3. A black screen with "login:" appears.
+        1. Press Ctrl + Alt + F3. A black screen with "login:" appears. (If a desktop or nothing appears: Ctrl + Alt + F4, then F5.)
         2. Type your user name, Return, your password, Return.
         3. Type   shelf-report             and Return. (It helps us find out why.)
         4. Type   shelf-uninstall --apply  and Return, and your password again.
