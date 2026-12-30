@@ -68,6 +68,10 @@ Python's audit hook, which sees every connection, name lookup and program), `tes
 A real model: `python3 agent/tests/local_tasks.py --model qwen3:4b` runs the 20 tasks of M5 and writes the list of what it managed, in a throwaway folder with
 commands, apps and settings only written down (`--stand-in` tries the run without a model).
 
+Nested check of Settings, Spotlight and the sheet with the stand-in: `tools/dev/jarvis-local.sh <build> <out> light|dark`; `JARVIS_BACKEND=ollama` in
+`tools/dev/jarvis-wrap.sh` for other drivers. Tried once with a real model (qwen3:4b, three processor cores, 4,096 tokens): 10 of the 20 tasks, minutes for each.
+When it missed one it had mostly thought until the window was full, or the tool had been left out for lack of room.
+
 ## When Claude can't answer
 Every failure ends the turn with one or two sentences: what happened and what to do next. Messages that name "Settings >
 Jarvis" get a link to it in the card. Nothing waits forever (`claude_cli.py`: `START_TIMEOUT` 45 s for the first line, `STALL_TIMEOUT`
