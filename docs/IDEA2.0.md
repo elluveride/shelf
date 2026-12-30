@@ -369,7 +369,7 @@ Music is Golden Gate’s Music app rebuilt over YouTube Music: the YouTube Music
 - **Never shown:** Apple-only badges (Lossless, Dolby Atmos) or Apple Music Sing; the catalogue is YouTube Music’s and the UI must not claim otherwise.
 - **Done when:** a Golden Gate Music screenshot and a Shelf Music screenshot with the same album playing pass the section 12 still test, light and dark.
 
-### 6.9 Mac apps (spike next, the rest after 1.0)
+### 6.9 Mac apps (spike done, the rest after 1.0)
 
 Owner request, 29 Dec 2026, after [Reef](https://cutefish.org/reef/), the part of the Cutefish desktop that runs unmodified Mac apps on Linux: the app's own machine code runs directly on the processor, against rewritten versions of AppKit, Foundation, SwiftUI, Metal and the rest.
 
@@ -380,20 +380,44 @@ Owner request, 29 Dec 2026, after [Reef](https://cutefish.org/reef/), the part o
 - **Files:** a Mac app is offered under Open With for the documents it says it can open.
 - **Honest:** an app that can't run says why in a dialog, never nothing. A list shows which apps were tried and how well they run.
 
-**What is known about Reef** (its site and package index, read on 29 Dec; nothing was installed or run):
+**Spike, 30 Dec 2026: Reef runs on Arch, inside Shelf, without Cutefish.** Tried in a virtual machine only (Arch, KWin 6.8.4-3, Shelf r836, drawing with the processor).
 
-- Its own list rates CotEditor, NetNewsWire and Ghostty Platinum; IINA, Firefox, VS Code and VLC Gold; Zed and KeePassXC Silver; Telegram Bronze; Microsoft Word not usable yet.
-- On this PC it needs an app's Intel or Universal build. Apple-silicon-only apps don't run, nor do the Mac App Store, in-app purchases, iCloud, Sign in with Apple or AppleScript.
-- It is free but closed source; its author says it will be opened later. It is published for Cutefish on Debian 13, not for Arch.
-- It draws through `cutefish-toolkit`, and Cutefish's own compositor and shell supply the window shadows, menu bar and Dock. Whether it runs under KWin at all is **not known**.
-- The site says `apt download cutefish-reef`, but the package was not in the public nightly index (27 Dec build).
+*Where it comes from* (read at the source):
+
+- A public, signed package archive of its own, `https://download.cutefish.org/reef`, suite `trixie-nightly`, for Debian 13 on amd64 and arm64. The address and the key are in Cutefish's [packaging repository](https://github.com/cutefishos/packaging) (`cutefish-reef.sources`). It isn't in the archive under `/debian`, which is why it wasn't found on 29 Dec. No account, payment or terms to accept.
+- Tried: `cutefish-reef 0.1~git20261229181143.9d1fc06`, 20 MB, with `cutefish-toolkit` (4 MB) and `cutefish-webkit` (36 MB). Signature (key `2C11 30F7 0FA5 5D93 13D5 B1FC 2079 923F 227A D01E`) and checksums are right. Nightly builds only, no release yet.
+- Licence: the package puts Reef's own files under BSD-3-Clause, which allows passing the binaries on. The [site](https://cutefish.org/reef/) calls it "free to use", with the source closed for now and to be opened later. Ask the author before Shelf hands it to anybody.
+- The [first post](https://cutefish.org/blog/running-mac-apps/) (23 Oct) says "only on Cutefish". That is what it is made for, not a lock.
+- By its site: Intel or Universal builds only on this PC; no Mac App Store, in-app purchases, iCloud, Sign in with Apple or AppleScript.
+
+*What it needs:* no root rights to run, no service, no setuid file, no kernel module. Arch lacks 12 of its Debian libraries (45 MB, among them ICU 76 and a libcurl for OpenSSL 3); they went into a folder of their own. The unchanged Debian packages in a sandboxed Debian folder run too, but without sound so far. CotEditor had no network connection open; Itsycal looked for its own update by itself.
+
+| Tried in the Shelf session | Result |
+|---|---|
+| CotEditor 7.2.1, Hex Fiend 2.18.1 (not on Reef's list), IINA 1.5.2, Itsycal 0.15.15 | all four start and do their job |
+| Typing, copy and paste with TextEdit both ways | works; Reef takes Ctrl as Cmd, so Shelf's Cmd keys fit (A, C, V, S tried) |
+| Files | opens and saves real files; Cmd+O brings Shelf's own Open panel |
+| Sound and video | IINA plays both; the test tone was measured at the machine's sound output |
+| Title bar | the app draws its own, with Cutefish's grey round buttons; moving, minimizing into the Dock and full screen work |
+| **Resizing by the edges** | **doesn't work**: Cutefish's toolkit leaves it to Cutefish's compositor |
+| Shadows | none, on windows and menus |
+| **Menu bar** | **only Shelf's stand-in menus**; the app's own menus go over a private Cutefish protocol |
+| Dock | a letter tile and the raw id; with a desktop entry made by hand the real icon |
+| Menu bar extras | Itsycal's date appears beside the clock; its calendar opens in the middle of the screen, not under it |
+| **Quitting** | Ctrl+Q ends the app. **Shelf's Cmd+Q, menu and Dock only close the windows**: the app runs on without a Dock icon |
+
+*Not tried:* a real graphics card (this PC's driver above all), dragging files, notifications, printing, installing from Finder, hours of use. Darling wasn't looked at, as Reef runs.
+
+**Recommendation:** go on after 1.0, as an optional extra. It isn't ready for daily use on Shelf: without menus, resizing and a proper Quit, apps feel broken. Cutefish's protocols for menus, resizing, shadows, placement and status items are public (BSD), so Shelf can answer them in KWin without Reef's source; that is the bulk of the work, and whether a KWin plugin can do it is the next thing to find out.
 
 **Order of work:**
 
-1. **Spike, before anything is promised:** get the package, read its license, and try CotEditor in a nested KWin with a throwaway home. Answer: does a window open, and how do its menus, Dock icon and status items reach the desktop?
-2. **If it runs:** package it for Arch for personal use as far as the license allows, optional and never a dependency of Shelf; then bridge menus, Dock, status items, notifications and Open With.
-3. **If it needs Cutefish's compositor:** ask its author about other desktops, or wait for the source. Also look at [Darling](https://www.darlinghq.org/), which is open source.
-4. **Not planned:** writing such a runtime for Shelf. Reef's author counted about 460,000 lines in November.
+1. Done: the spike above.
+2. **Ask Reef's author** whether other desktops are welcome, whether the BSD licence on the binaries is meant, and whether releases are planned.
+3. **Try it on the owner's graphics card,** in a throwaway account, before any code is written.
+4. **Bridge, in this order:** quitting, resizing and shadows, menus, Dock name and icon, status item position, Open With, notifications.
+5. **Package** for Arch with its Debian libraries in a folder of their own, pinned to a tried version, never a dependency of Shelf. ICU, OpenSSL and the like change on Arch all the time; the pinned copies keep Reef from breaking with them, and need updating for security.
+6. **Not planned:** writing such a runtime for Shelf. Reef's author counted about 460,000 lines in November.
 
 **Rules:** nothing taken from macOS goes into it. A closed-source runtime and downloaded apps run with the user's full rights, so the first-run dialog says so, and nothing is installed without the owner's yes.
 
@@ -615,7 +639,7 @@ The next things to build, in this order unless the owner changes it. **1 has hig
 - **For others to use:** no step that needs the owner's accounts or PC, a README, how to build and to report a bug, and a word on which services Shelf talks to.
 - **Done when:** a stranger can build the clean export on a fresh Arch, the asset check passes, and it looks finished without a single file of Apple's.
 
-**7. Mac apps: the spike of 6.9.** Only the first step, to learn whether Reef runs outside Cutefish. What follows depends on the answer. Reef is closed source, so it can be an extra for a free Shelf but never a part of it.
+**7. Mac apps: the spike of 6.9.** Done on 30 Dec in a virtual machine: Reef runs on Arch inside Shelf, with gaps in menus, resizing and quitting (6.9). The next step waits for the owner. Reef is closed source, so it can be an extra for a free Shelf but never a part of it.
 
 ## 11. Budgets, testing, risks and handoff
 
@@ -651,7 +675,7 @@ The next things to build, in this order unless the owner changes it. **1 has hig
 | Jarvis acting on injected instructions | Unwanted file or shell actions | Permission tiers, confirmation sheets, content-is-data rule (7.4) |
 | Nouveau runs KWin in legacy (non-atomic) modesetting | No VRR or HDR, fewer overlay planes | Try nouveau.atomic=1 as a second Limine entry |
 | Alt-as-Cmd remap | Breaks Alt shortcuts in games/tools | Per-app exception list |
-| Mac apps depend on Reef: closed source, one author, made for another desktop | 6.9 may not be possible on Shelf yet | Spike first; optional package; nothing else in Shelf relies on it |
+| Mac apps depend on Reef: closed source, one author, made for another desktop | It runs on Shelf (spike, 30 Dec), but a nightly build can break it or change its private protocols | Optional package pinned to a tried version; nothing else in Shelf relies on it |
 
 ### 11.4 Handoff checklist
 

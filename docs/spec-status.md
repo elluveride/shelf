@@ -11,7 +11,7 @@ Audit of every testable requirement in [IDEA2.0.md](IDEA2.0.md), in its order, o
 | **owner** | needs his hardware, account, decision or sudo |
 | **dropped** | given up by the spec itself, or put off by it until after 1.0 |
 
-180 rows done, 39 partial, 8 missing, 0 in progress, 24 owner, 6 dropped.
+180 rows done, 40 partial, 7 missing, 0 in progress, 24 owner, 6 dropped.
 
 † = run for this audit on 3ec5fcc: CTest (117 in the sandbox and finder-core), the tools tests (248), the token check, and the nested drivers so marked. Everything
 else in the evidence column was read (code, test, capture or older log), not run again. Numbers in brackets like [K3] point to "Contradictions".
@@ -282,7 +282,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 
 | Requirement | Status | Evidence | Open |
 |---|---|---|---|
-| Unmodified Mac apps through Reef | missing | | spike next (10.1), the rest after 1.0: not known whether Reef runs outside Cutefish |
+| Unmodified Mac apps through Reef | partial | spike of 30 Dec in a virtual machine (results in IDEA2.0.md 6.9): four Mac apps run on Arch in a Shelf session; nothing of it is in Shelf | own menus, resizing by the edges, shadows, quitting, Dock icon, status item position; a real graphics card; packaging. After 1.0, and his decision |
 
 ## 7 Jarvis
 
