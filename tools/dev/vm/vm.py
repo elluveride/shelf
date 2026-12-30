@@ -3,10 +3,11 @@
 
   vm.py image                         download Arch's cloud image, check its checksum and signature
   vm.py base                          boot it once, make the account tester/tester, update it -> image "arch"
-  vm.py new NAME [IMAGE]              a fresh machine on top of an image (default arch); takes a moment
+  vm.py new NAME [IMAGE] [--empty]    a fresh machine on top of an image (default arch), or with an empty disk; takes a moment
   vm.py start NAME [options]          boot it and wait until it answers
         --card virtio|qxl|std|vmware|none   --heads N   --res WxH   --mem MB   --cpus N   --bios   --share DIR   --second
                                       --second: with an empty second disk, to install another system on
+        --usb FILE                    boot this image from a USB stick (read-only)
   vm.py run NAME [--user] CMD...      run a command inside, as root or in tester's session; exits with its code
   vm.py put NAME FILE... DEST         copy files in (DEST a folder, or a file name for one file)
   vm.py get NAME FILE DEST            copy a file out
@@ -215,10 +216,16 @@ def image():
     return disk
 
 
-def new(name, source='arch'):
+def new(name, source='arch', empty=False):
     d = folder(name, must=False)
     if (d / 'disk.qcow2').exists():
         raise Error(f'{name} exists already; vm.py rm {name}')
+    if empty:
+        d.mkdir(parents=True, exist_ok=True)
+        qemu_img('create', '-f', 'qcow2', d / 'disk.qcow2', '40G')
+        shutil.copy(ROOT / 'share/edk2/x64/OVMF_VARS.4m.fd', d / 'vars.fd')
+        (d / 'vars.fd').chmod(0o600)
+        return
     disk = IMAGES / (source if source.endswith('.qcow2') else source + '.qcow2')
     if not disk.exists():
         raise Error(f'no image {disk.name}; there are: ' + ', '.join(sorted(p.stem for p in IMAGES.glob('*.qcow2'))))
@@ -272,7 +279,7 @@ def freeze(name, target, second=False):
 CARDS = {'virtio': 'virtio-vga', 'qxl': 'qxl-vga', 'std': 'VGA', 'vmware': 'vmware-svga'}
 
 
-def command(d, card='virtio', heads=1, res='1440x900', mem=6144, cpus=4, bios=False, share=None, second=False):
+def command(d, card='virtio', heads=1, res='1440x900', mem=6144, cpus=4, bios=False, share=None, second=False, usb=None):
     """QEMU's command line. Never anything of the host's graphics card in it, and no host folder but `share`."""
     if not 1 <= cpus <= MAX_CPUS or not 512 <= mem <= MAX_MEM:
         raise Error(f'at most {MAX_CPUS} processors and {MAX_MEM} MB: this computer is in use')
@@ -289,6 +296,8 @@ def command(d, card='virtio', heads=1, res='1440x900', mem=6144, cpus=4, bios=Fa
     if not bios:
         q += ['-drive', f'if=pflash,format=raw,readonly=on,file={ROOT}/share/edk2/x64/OVMF_CODE.4m.fd',
               '-drive', f'if=pflash,format=raw,file={d}/vars.fd']
+    if usb:
+        q += ['-drive', f'if=none,id=stick,file={usb},format=raw,readonly=on', '-device', 'usb-storage,drive=stick,bootindex=0']
     if second:
         q += ['-drive', f'file={d}/second.qcow2,if=virtio,discard=unmap,cache=unsafe']
     if (d / 'seed.iso').exists():
@@ -407,6 +416,7 @@ def main():
     for q in s.values():
         q.add_argument('name')
     s['new'].add_argument('image', nargs='?', default='arch')
+    s['new'].add_argument('--empty', action='store_true')
     q = s['start']
     q.add_argument('--card', choices=[*CARDS, 'none'], default='virtio')
     q.add_argument('--heads', type=int, default=1)
@@ -416,6 +426,7 @@ def main():
     q.add_argument('--bios', action='store_true')
     q.add_argument('--share')
     q.add_argument('--second', action='store_true')
+    q.add_argument('--usb')
     s['run'].add_argument('command', nargs=argparse.REMAINDER)
     s['put'].add_argument('files', nargs='+')
     s['get'].add_argument('source'), s['get'].add_argument('dest')
@@ -435,9 +446,9 @@ def main():
         on = running()
         print('images:  ', ' '.join(sorted(f.stem for f in IMAGES.glob('*.qcow2'))))
         print('machines:', ' '.join(d.name + (' (running)' if d.name in on else '') for d in sorted(MACHINES.glob('*'))))
-    elif a.do == 'new': new(a.name, a.image)
+    elif a.do == 'new': new(a.name, a.image, a.empty)
     elif a.do == 'start':
-        start(a.name, card=a.card, heads=a.heads, res=a.res, mem=a.mem, cpus=a.cpus, bios=a.bios, share=a.share, second=a.second)
+        start(a.name, card=a.card, heads=a.heads, res=a.res, mem=a.mem, cpus=a.cpus, bios=a.bios, share=a.share, second=a.second, usb=a.usb and str(Path(a.usb).resolve()))
     elif a.do == 'run':
         words = a.command
         if user := words[:1] == ['--user']:
