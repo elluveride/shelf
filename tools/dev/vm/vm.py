@@ -380,6 +380,7 @@ def install(name, pkgs=PKGS):
     if not files:
         raise Error(f'no packages in {pkgs}')
     with Agent(name) as a:
+        a.run(['/usr/bin/rm', '-rf', '/var/tmp/shelf-pkgs'])   # another version, from an update test
         a.run(['/usr/bin/mkdir', '-p', '/var/tmp/shelf-pkgs'])
         for p in files:
             for f in (p, Path(f'{p}.sig')):
