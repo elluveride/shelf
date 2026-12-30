@@ -306,7 +306,7 @@ package_shelf-tools() {
   optdepends=('7zip: extract fonts from Apple .dmg' 'xorg-xcursorgen: build cursor theme'
               'libheif: convert HEIC wallpapers' 'ffmpeg: convert sounds and make placeholder tones')
   _install_component
-  _take /usr/bin/shelf-assets /usr/bin/shelf_assets.py /usr/bin/shelf-gpu-verify /usr/bin/shelf-update /usr/bin/shelf-uninstall /usr/bin/shelf-record /usr/bin/shelf-sleep-check /usr/lib/shelf/placeholders.py
+  _take /usr/bin/shelf-assets /usr/bin/shelf_assets.py /usr/bin/shelf-gpu-verify /usr/bin/shelf-setup /usr/lib/shelf/setup-steps.sh /usr/bin/shelf-update /usr/bin/shelf-uninstall /usr/bin/shelf-record /usr/bin/shelf-report /usr/bin/shelf-sleep-check /usr/lib/shelf/placeholders.py
   _take /usr/bin/shelf-zen /usr/bin/shelf_zen.py /usr/share/shelf/zen   # Zen Browser look (opt-in: shelf-zen install --apply)
   install -Dm755 "$_src/tools/gpu/shelf-gpu-switch" "$pkgdir/usr/bin/shelf-gpu-switch"
 }
@@ -327,11 +327,13 @@ package_shelf-keyd() {
 
 package_shelf-desktop() {
   pkgdesc="Shelf desktop meta-package"
+  install=shelf-desktop.install   # says that shelf-setup is there; packages switch nothing on
   depends=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-not-responding shelf-quicklook
            shelf-screenshot shelf-preview shelf-textedit shelf-archive-utility shelf-activity-monitor shelf-appstore shelf-music shelf-tools shelf-keyd fish fastfetch
            kwin plasma-workspace kscreenlocker sddm xdg-desktop-portal-kde polkit-kde-agent
-           networkmanager-qt bluez-qt pulseaudio-qt powerdevil kscreen baloo kio-extras
-           pipewire-audio pulse-native-provider xdg-user-dirs   # sound cards and Bluetooth sound, sound in apps, Documents and Downloads
+           networkmanager bluez networkmanager-qt bluez-qt pulseaudio-qt powerdevil kscreen baloo kio-extras
+           inter-font ttf-jetbrains-mono noto-fonts noto-fonts-emoji   # without any, letters of other scripts and emoji are boxes
+           pipewire-audio pulse-native-provider wireplumber xdg-user-dirs   # sound cards and Bluetooth sound, sound in apps, Documents and Downloads
            flatpak packagekit archlinux-appstream-data poppler-qt6 libheif keyd ddcutil kvantum mesa hunspell-en_us
            qt6-multimedia qt6-webengine syntax-highlighting kservice
            appmenu-gtk-module libdbusmenu-gtk3)   # GTK 3 apps export their menu bar to the global menu (Wayland)

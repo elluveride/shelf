@@ -15,11 +15,16 @@ It goes by content, not by names, and looks into programs too, where Qt keeps bu
 
 What Apple's files are is in tools/data/apple-files.json: hashes, from which nothing can be drawn, so a checkout without the files can check
 as well. Where apple-assets/ is there, near misses of the outlines are compared point by point. Not found: a picture cut or recoloured, a
-symbol traced by hand."""
+symbol traced by hand.
+
+In packages it also looks for traces of the computer they were built on: this account's folder and name, the computer's name, and the list of
+installed packages makepkg writes down (tools/dev/vm/free-packages.sh keeps all of them out)."""
 import argparse
 import hashlib
 import io
 import json
+import os
+import pwd
 import re
 import subprocess
 import sys
@@ -260,6 +265,23 @@ class Apple:
         return out
 
 
+# ---------------------------------------------------------------- this computer's side
+def own_words() -> set:
+    me, host = pwd.getpwuid(os.getuid()), os.uname().nodename
+    # the bare names only where they can't be ordinary words
+    words = {me.pw_dir, f"/home/{me.pw_name}", *(w for w in (me.pw_name, host) if len(w) > 5 and w not in ("archlinux", "localhost", "cachyos", "tester", "builder"))}
+    return words | set(re.findall(r"^# Maintainer: ([^<\n]+?)\s*(?:<|$)", (REPO / "packaging/arch/shelf/PKGBUILD").read_text(), re.M))
+
+
+def about_this_computer(data: bytes, words: set) -> set:
+    out = set()
+    if re.search(rb"(?<![\w-])(?:" + b"|".join(re.escape(w.encode()) for w in sorted(words)) + rb")(?![\w-])", data):
+        out.add("name of this account or computer")
+    if data.startswith(b"format = 2") and data.count(b"\ninstalled = ") > 20:
+        out.add("list of what is installed on this computer")
+    return out
+
+
 # ---------------------------------------------------------------- the run
 def own_sounds() -> set:
     """What tools/placeholders.py makes, made again"""
@@ -268,20 +290,21 @@ def own_sounds() -> set:
         return {sha(p.read_bytes()) for p in Path(tmp).rglob("*.wav")}
 
 
-def check_tree(root: Path, apple: Apple, sounds: set) -> tuple[list[tuple[str, set]], int]:
+def check_tree(root: Path, apple: Apple, sounds: set, words: set = frozenset()) -> tuple[list[tuple[str, set]], int]:
     found, seen = [], 0
     for f in sorted(root.rglob("*")):
         rel = f.relative_to(root)
         if f.is_symlink() or not f.is_file() or rel.parts[0] == ".git":
             continue
         seen += 1
-        if kinds := apple.kinds(f"/{rel}", f.read_bytes(), sounds):
+        data = f.read_bytes()
+        if kinds := apple.kinds(f"/{rel}", data, sounds) | (about_this_computer(data, words) if words else set()):
             found.append((f"/{rel}", kinds))
     return found, seen
 
 
 def report(what: str, found, seen: int) -> int:
-    print(f"{what}: {seen} files, {len(found)} with something of Apple's")
+    print(f"{what}: {seen} files, {len(found)} that must not leave this computer")
     for name, kinds in found:
         print(f"  {name}: {', '.join(sorted(kinds))}")
     return len(found)
@@ -301,7 +324,7 @@ def main() -> int:
         return 0
     if not (a.tree or a.folder):
         ap.error("a folder with packages, or --tree DIR")
-    apple, sounds, total = Apple(), own_sounds(), 0
+    apple, sounds, words, total = Apple(), own_sounds(), own_words(), 0
     if a.tree:
         total += report(str(a.tree), *check_tree(a.tree, apple, sounds))
         where = "the folder"
@@ -312,9 +335,9 @@ def main() -> int:
         for package in packages:
             with tempfile.TemporaryDirectory() as tmp:
                 subprocess.run(["bsdtar", "-xf", package, "-C", tmp], check=True)
-                total += report(package.name.rsplit("-", 3)[0], *check_tree(Path(tmp), apple, sounds))
+                total += report(package.name.rsplit("-", 3)[0], *check_tree(Path(tmp), apple, sounds, words))
         where = f"{len(packages)} packages"
-    print(f"RESULT {'ok, nothing of Apple' if not total else f'{total} files with something of Apple'} in {where}")
+    print(f"RESULT {'ok, nothing of Apple or of this computer' if not total else f'{total} files that must not leave this computer'} in {where}")
     return bool(total)
 
 

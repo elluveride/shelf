@@ -1,0 +1,2 @@
+NVIDIA's own driver, AMD and Intel graphics on real computers (only virtual machines so far), laptops with two graphics cards,
+  sleep, batteries, touchpads, Wi-Fi and Bluetooth on other computers than the one Shelf was made on, screens with HDR.

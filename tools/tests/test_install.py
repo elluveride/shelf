@@ -99,8 +99,9 @@ class Install(unittest.TestCase):
         for f in ("base.conf", "mac-layout.conf"):
             shutil.copy(REPO / "keyd" / f, self.r / "usr/share/shelf/keyd" / f)
         src = self.r / "home/tanner/src"
-        shutil.copy(REPO / "tools/shelf-uninstall", self.r / "fake/shelf-uninstall")
-        for f in ("CMakeLists.txt", "install.sh", "tools/shelf-update", "packaging/arch/shelf/PKGBUILD"):
+        for f in ("shelf-uninstall", "shelf-setup", "setup-steps.sh"):
+            shutil.copy(REPO / "tools" / f, self.r / "fake" / f)
+        for f in ("CMakeLists.txt", "install.sh", "tools/setup-steps.sh", "tools/shelf-update", "packaging/arch/shelf/PKGBUILD"):
             shutil.copy(REPO / f, src / f)
         self.write("home/tanner/src/apple-assets/icons/a.png", "x")
 
@@ -189,6 +190,101 @@ class Install(unittest.TestCase):
         self.assertEqual(self.read("etc/mkinitcpio.conf").count("plymouth"), 1)
         self.assertEqual(len(re.findall("splash", self.read("boot/loader/entries/arch.conf"))), 1)
 
+    def only_packages(self):
+        """pacman -U of Shelf's packages on a fresh Arch: everything is there and nothing is on"""
+        for p in ("shelf-desktop", "shelf-session", "shelf-shell", "kwin", "plasma-workspace"):
+            self.write(f"db/{p}", "1-1\n")
+        for f in ("shelf.desktop", "shelf-safe.desktop", "plasma.desktop"):
+            self.write(f"usr/share/wayland-sessions/{f}", "")
+        (self.r / "etc/keyd/shelf.conf").unlink()
+
+    def test_shelf_setup_after_the_packages_alone(self):
+        self.only_packages()
+        before = self.state()
+        self.run_in(["shelf-setup"])
+        for words in ("switch on NetworkManager from the next start, and systemd-networkd off, and iwd off", "Alt works as the Cmd key", "Shelf's (SDDM); there is none now",
+                      "plasma-desktop", "open the Setup Assistant", "Nothing was changed"):
+            self.assertIn(words, self.said)
+        self.assertEqual(self.state(), before)
+        self.assertFalse((self.r / "var/lib/shelf").exists())
+        self.assertFalse((self.r / "root/shelf-backup").exists())
+        self.run_in(["shelf-setup", "--apply"])
+        for u in ("sddm", "NetworkManager", "bluetooth", "keyd", "power-profiles-daemon"):
+            self.assertTrue((self.r / "units" / u).exists(), u)
+        self.assertEqual(self.read("units-default"), "graphical.target\n")
+        self.assertIn("shelf.desktop\nUser=tanner", self.read("var/lib/sddm/state.conf"))
+        self.assertTrue((self.r / "home/tanner/.local/share/shelf/setup-assistant.pending").exists())
+        for p in ("plasma-desktop", "noto-fonts-cjk", "power-profiles-daemon"):   # Plasma's session file came with Shelf: that is no other desktop
+            self.assertTrue((self.r / "db" / p).exists(), p)
+        self.assertNotRegex(self.read("log/systemctl"), r"(?m)^(stop|start|restart|reboot)|--now")
+        self.assertFalse((self.r / "log/mkinitcpio").exists())   # the start of the computer is install.sh's
+        self.run_in(["shelf-setup"])
+        for words in ("NetworkManager is switched on already", "yours (sddm) stays"):
+            self.assertIn(words, self.said)
+        self.uninstall("--apply")
+        after = self.state()
+        after.pop("etc/NetworkManager/system-connections/Home.nmconnection")
+        self.assertEqual(after, before)
+
+    def test_shelf_setup_keeps_another_desktop(self):
+        self.cachyos()
+        for p in ("shelf-desktop", "shelf-session", "shelf-shell"):
+            self.write(f"db/{p}", "1-1\n")
+        before = self.state()
+        self.run_in(["shelf-setup", "--apply"])
+        self.assertIn("login screen (plasmalogin) stays", self.said)
+        self.assertIn("would change the keys in plasma too", self.said)
+        after = self.state()
+        self.assertEqual({k for k in before.keys() | after.keys() if before.get(k) != after.get(k)}, {"units/power-profiles-daemon"})
+
+    def release(self, version, kwin="1", qt="1"):
+        """the folder a tester gets (packaging/test-release)"""
+        d = self.r / "home/tanner/shelf-test"
+        shutil.rmtree(d, ignore_errors=True)
+        (d / "packages").mkdir(parents=True)
+        for f in ("packaging/test-release/install.sh", "tools/setup-steps.sh"):
+            shutil.copy(REPO / f, d)
+        with tempfile.TemporaryDirectory() as t:
+            Path(t, ".BUILDINFO").write_text(f"format = 2\ninstalled = kwin-{kwin}-3-x86_64\ninstalled = qt6-base-{qt}-3-x86_64\n")
+            for p in ("shelf-desktop", "shelf-session", "shelf-shell", "shelf-kwin"):
+                subprocess.run(["bsdtar", "--zstd", "-cf", d / f"packages/{p}-{version}-1-x86_64.pkg.tar.zst", "-C", t, ".BUILDINFO"], check=True)
+        sums = subprocess.run("find . -type f -printf '%P\\n' | xargs sha256sum", shell=True, cwd=d, capture_output=True, text=True, check=True).stdout
+        (d / "SHA256SUMS").write_text(sums)
+        shutil.copy(REPO / "tools/shelf-update", self.r / "fake/shelf-update")
+        return d
+
+    def test_the_testers_folder(self):
+        self.cachyos()
+        for p in ("kwin", "qt6-base"):
+            self.write(f"db/{p}", "1-1\n")
+        before = self.state()
+        d = self.release("0.1.0.r1.a")
+        # damaged on the way: nothing happens
+        with open(d / "packages/shelf-shell-0.1.0.r1.a-1-x86_64.pkg.tar.zst", "ab") as f:
+            f.write(b"x")
+        self.run_in(["bash", "/home/tanner/shelf-test/install.sh", "--yes"], ok=False)
+        self.assertIn("The download is damaged", self.said)
+        self.assertFalse((self.r / "db/shelf-shell").exists())
+        self.release("0.1.0.r1.a")
+        self.run_in(["bash", "/home/tanner/shelf-test/install.sh"], ok=False)   # nobody there to say yes
+        self.assertFalse((self.r / "db/shelf-shell").exists())
+        self.run_in(["bash", "/home/tanner/shelf-test/install.sh", "--yes"])
+        self.assertEqual(self.read("db/shelf-shell").strip(), "0.1.0.r1.a-1")
+        self.assertEqual(self.read("var/lib/shelf/desktops-before"), "plasma.desktop\n")
+        self.assertNotIn("shelf", self.read("var/lib/shelf/packages-before"))
+        self.assertIn("login screen (plasmalogin) stays", self.said)
+        self.assertFalse((self.r / "log/limine-mkinitcpio").exists())
+        after = self.state()
+        self.assertEqual({k for k in before.keys() | after.keys() if before.get(k) != after.get(k)}, {"units/power-profiles-daemon"})
+        # a newer one over it, and there is a way back
+        self.release("0.1.0.r2.b", kwin="2")
+        self.run_in(["bash", "/home/tanner/shelf-test/install.sh", "--yes"])
+        self.assertIn("built for KWin 2", self.said)
+        self.assertEqual(self.read("db/shelf-shell").strip(), "0.1.0.r2.b-1")
+        self.assertTrue(list((self.r / "home/tanner/.local/share/shelf/packages/previous").glob("shelf-shell-0.1.0.r1.a*")))
+        self.uninstall("--apply")
+        self.assertEqual(self.state(), before)
+
     def test_a_broken_boot_image_is_put_back(self):
         self.write("log/mkinitcpio-breaks", "")
         self.install()
@@ -264,6 +360,19 @@ class Install(unittest.TestCase):
         self.assertEqual([p.name for p in (self.r / "db").glob("shelf*")], [])
         self.assertTrue((self.r / "db/kwin").exists())   # not Shelf's to remove
         self.assertIn("kwin", self.read("home/tanner/packages-since-shelf.txt"))
+
+    def test_installed_again_after_an_uninstall(self):
+        """what was here before the first time doesn't count any more"""
+        self.install()
+        self.uninstall("--apply")
+        self.assertEqual(self.backups(), [])
+        self.assertTrue(list((self.r / "root/shelf-backup").glob("install-undone-*/*/manifest")))   # his old files are still kept
+        self.cachyos()   # another desktop and login screen since then
+        before = self.state()
+        self.install(SHELF_LOGIN="shelf")
+        self.assertIn("Other desktops here: plasma", self.said)
+        self.uninstall("--apply")
+        self.assertEqual(self.state(), before)
 
     def test_a_fresh_arch_and_back(self):
         before = self.state()

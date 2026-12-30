@@ -184,7 +184,11 @@ if [ $FORCE = 1 ] || [ "$now" != "$built" ] || [ "$qt_now" != "$qt_built" ]; the
   # noted before the build: if it fails, the next run tries again
   sudo mkdir -p "$(dirname "$QT_STAMP")"
   echo "$qt_built" | sudo tee "$QT_STAMP" >/dev/null
-  [ -f "$SRC/packaging/arch/shelf/PKGBUILD" ] || { echo "!! Shelf source not found at $SRC (set SHELF_SRC=/path)."; exit 1; }
+  [ -f "$SRC/packaging/arch/shelf/PKGBUILD" ] || {
+    echo "!! Shelf's source isn't in $SRC, so it can't be rebuilt here (SHELF_SRC=/path if it is somewhere else)."
+    echo "   Did you get Shelf as finished packages? Ask for a version built for KWin $now and Qt $qt_now, and run its install.sh."
+    echo "   Until then windows have no glass and plain title bars; the rest works."
+    exit 1; }
   # The source folder can be older than what is installed (another branch checked out): building that would quietly take
   # Shelf back. Then the installed commit is built, in a worktree of its own.
   sha=$(pacman -Q shelf-shell 2>/dev/null | sed -nE 's/.*\.r[0-9]+\.([0-9a-f]{7,40})-[^-]*$/\1/p' || true)

@@ -61,7 +61,9 @@ class ShelfUpdate(unittest.TestCase):
         (self.t / where / "qt6-base").write_text(qt)
 
     def update(self, *args, ok=True):
-        env = {**os.environ, "T": str(self.t), "PATH": f"{self.t}/bin:/usr/bin:/bin", "HOME": str(self.t), "SHELF_SRC": str(self.t / "src"), "SHELF_STAMP_DIR": str(self.t / "stamps")}
+        # without what would lead out of the test's folder: XDG_DATA_HOME once put these stand-ins into a real home
+        clean = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "SHELF_"))}
+        env = {**clean, "T": str(self.t), "PATH": f"{self.t}/bin:/usr/bin:/bin", "HOME": str(self.t), "SHELF_SRC": str(self.t / "src"), "SHELF_STAMP_DIR": str(self.t / "stamps")}
         r = subprocess.run(["bash", TOOL, *args], env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
         self.said = r.stdout + r.stderr
         self.assertEqual(r.returncode == 0, ok, self.said)
@@ -85,6 +87,12 @@ class ShelfUpdate(unittest.TestCase):
     def kept(self, which):
         d = self.t / ".local/share/shelf/packages" / which
         return sorted(f.name.split("-1-")[0] for f in d.glob("*.zst")) if d.exists() else None
+
+    def test_without_the_source_it_says_what_to_ask_for(self):
+        (self.t / "src/packaging/arch/shelf/PKGBUILD").unlink()
+        self.versions("new", "6.8.5-1", "6.12.2-1")
+        self.assertEqual(self.update(ok=False), 0)
+        self.assertIn("Ask for a version built for KWin 6.8.5-1 and Qt 6.12.2", self.said)
 
     def test_install_keep_and_rollback(self):
         one, two = "0.1.0.r1.aaaaaaa", "0.1.0.r2.bbbbbbb"
@@ -225,7 +233,9 @@ class ShelfUpdate(unittest.TestCase):
         self.update("--install", str(self.packages("0.1.0.r1.a")))
         two, three = self.packages("0.1.0.r2.b"), self.packages("0.1.0.r3.c")
         (self.t / "hang").touch()
-        env = {**os.environ, "T": str(self.t), "PATH": f"{self.t}/bin:/usr/bin:/bin", "HOME": str(self.t), "SHELF_STAMP_DIR": str(self.t / "stamps")}
+        # without what would lead out of the test's folder: XDG_DATA_HOME once put these stand-ins into a real home
+        clean = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "SHELF_"))}
+        env = {**clean, "T": str(self.t), "PATH": f"{self.t}/bin:/usr/bin:/bin", "HOME": str(self.t), "SHELF_STAMP_DIR": str(self.t / "stamps")}
         p = subprocess.Popen(["bash", TOOL, "--install", str(two)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         try:
             for _ in range(200):
@@ -251,7 +261,9 @@ class ShelfUpdate(unittest.TestCase):
         three = self.packages("0.1.0.r3.c")
         full = self.t / "full"
         full.mkdir()
-        env = {**os.environ, "T": str(self.t), "PATH": f"{self.t}/bin:/usr/bin:/bin", "HOME": str(self.t), "SHELF_STAMP_DIR": str(self.t / "stamps"), "SHELF_PKG_DIR": str(full)}
+        # without what would lead out of the test's folder: XDG_DATA_HOME once put these stand-ins into a real home
+        clean = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "SHELF_"))}
+        env = {**clean, "T": str(self.t), "PATH": f"{self.t}/bin:/usr/bin:/bin", "HOME": str(self.t), "SHELF_STAMP_DIR": str(self.t / "stamps"), "SHELF_PKG_DIR": str(full)}
         # (id -u is 0 in there, and shelf-update asks for a normal user)
         (self.t / "bin/id").write_text("#!/bin/sh\necho 1000\n")
         (self.t / "bin/id").chmod(0o755)

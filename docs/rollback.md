@@ -188,6 +188,8 @@ It goes by the notes `install.sh` left under `/root/shelf-backup/install/`:
 - keyd, the network services and the other services are as they were before;
 - Shelf's packages are removed. Plasma, SDDM and the fonts that came along stay; `~/packages-since-shelf.txt` lists them.
 
+The installer's notes and its copies of your old system files move to `/root/shelf-backup/install-undone-<date>/`.
+
 Your files stay. Shelf's own are in `~/.config/shelf`, `~/.local/share/shelf`, `~/.cache/shelf` and `~/shelf`. The graphics driver was
 never changed by the installer, so there is nothing to put back.
 

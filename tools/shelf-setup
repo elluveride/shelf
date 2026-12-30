@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# shelf-setup: what is left to do when only Shelf's packages were installed. A package switches nothing on by itself; this does.
+#   shelf-setup            shows what it would do, changes nothing
+#   shelf-setup --apply    does it (asks for your sudo password); then restart
+#   shelf-setup --help     this text
+# It switches on the login screen, the network and Bluetooth services and the Cmd-key layout, installs what Shelf can use but doesn't
+# need, and opens the Setup Assistant at your first login to Shelf. Another login screen, another desktop and NetworkManager stay
+# as they are. It never touches the graphics driver or how the computer starts. The way back: shelf-uninstall.
+# install.sh does all of this already. SHELF_LOGIN=shelf and SHELF_KEYD=pc|mac|off mean the same as there.
+set -Eeuo pipefail
+APPLY=0
+case "${1:-}" in
+  "") ;;
+  --apply) APPLY=1 ;;
+  *) sed -n '2,/^set /p' "$0" | sed -n 's/^#   \{0,1\}//p'; [ "$1" = --help ] || exit 2; exit 0 ;;
+esac
+STEPS=/usr/lib/shelf/setup-steps.sh
+[ ! -f "$(dirname "$0")/setup-steps.sh" ] || STEPS=$(dirname "$0")/setup-steps.sh   # in the source folder
+
+WARNINGS=()
+say()  { printf '==> %s\n' "$*"; }
+info() { printf '    %s\n' "$*"; }
+warn() { printf '    ! %s\n' "$*"; WARNINGS+=("$*"); }
+die()  { printf '!! %s\n' "$*"; exit 1; }
+trap 'echo "!! shelf-setup stopped at line $LINENO. The login screen is switched last. Fix the problem and run it again."' ERR
+# shellcheck source=tools/setup-steps.sh
+. "$STEPS"
+LOGIN_AGAIN="shelf-setup --apply"
+
+[ "$(id -u)" -ne 0 ] || die "Run shelf-setup as your normal user (it uses sudo itself)."
+pacman -Qq shelf-desktop >/dev/null 2>&1 || die "Shelf's packages aren't installed."
+sudo -v || die "sudo failed. Your user needs sudo rights (wheel group)."
+BACKUP="/root/shelf-backup/install/$(date +%Y%m%d-%H%M%S)"
+
+missing() {   # what pac_install would be asked for and isn't here
+  power_package
+  # The way back when Shelf doesn't start, where there is no other desktop
+  PKGS=("${RUNTIME_PKGS[@]}" ${POWER:+"$POWER"})
+  [ -n "$DESKTOPS" ] || PKGS+=(plasma-desktop)
+  mapfile -t MISSING < <(pacman -T "${PKGS[@]}" || true)
+}
+enabled() { systemctl is-enabled -q "$1" 2>/dev/null; }
+
+if [ $APPLY = 0 ]; then
+  # nothing is written, not even the note about the desktops that are here
+  if sudo test -f /var/lib/shelf/desktops-before; then desktops_before
+  else DESKTOPS=$(other_desktops | sed 's/\.desktop$//' | paste -sd ' '); fi
+  missing; keyd_choice
+  DM=$(basename "$(readlink /etc/systemd/system/display-manager.service 2>/dev/null || true)" .service)
+  say "This is what shelf-setup --apply would do:"
+  [ ${#MISSING[@]} = 0 ] || info "- install: ${MISSING[*]}"
+  if enabled NetworkManager; then info "- network: nothing, NetworkManager is switched on already"
+  else info "- network: switch on NetworkManager from the next start$(for u in systemd-networkd iwd dhcpcd; do ! enabled $u || printf ', and %s off' "$u"; done)"; fi
+  for u in bluetooth ${POWER:+"$POWER"}; do enabled "$u" || info "- switch on: $u"; done
+  case $KEYD in
+    off) info "- keyboard: ${KEYD_WHY:-left as it is}" ;;
+    pc) enabled keyd || info "- keyboard: Alt works as the Cmd key, in the whole computer (keyd)" ;;
+    mac) enabled keyd || info "- keyboard: the layout for a Mac keyboard, in the whole computer (keyd)" ;;
+  esac
+  if [ -z "$DM" ]; then info "- login screen: switch on Shelf's (SDDM); there is none now"
+  elif [ "$DM" = sddm ] || [ "${SHELF_LOGIN:-keep}" != shelf ]; then info "- login screen: yours ($DM) stays; choose \"Shelf\" in its list of sessions"
+  else info "- login screen: Shelf's (SDDM) in place of $DM"; fi
+  [ -f "$HOME/.local/share/shelf/setup-assistant.done" ] || info "- open the Setup Assistant at your first login to Shelf"
+  echo; echo "Nothing was changed. To do it:  shelf-setup --apply"
+  exit 0
+fi
+
+desktops_before
+missing
+if [ ${#MISSING[@]} -gt 0 ]; then
+  say "Packages Shelf can use"
+  # an older package list than the mirrors' would ask for files that are gone, and refreshing it alone is what Arch warns about
+  pac_install "${PKGS[@]}" || warn "Not everything could be installed (see above). Update the computer (sudo pacman -Syu), then run shelf-setup --apply again."
+fi
+say "Services"
+setup_services
+setup_keyboard
+say "Your account"
+setup_account
+[ -d "$HOME/.local/share/shelf/placeholders/wallpapers" ] || [ -d "$HOME/.local/share/shelf/apple-assets" ] || python3 /usr/lib/shelf/placeholders.py >/dev/null || warn "The stand-in pictures couldn't be drawn; the first login tries again."
+login_look
+say "Login screen"
+setup_login_screen
+
+say "Done. Restart the computer, and choose the session \"Shelf\" at the login."
+info "Apple's own fonts, straight from Apple's site:  shelf-assets fetch-fonts   (without them Shelf uses Inter and JetBrains Mono)"
+info "Undo all of it:  shelf-uninstall"
+[ ${#WARNINGS[@]} = 0 ] || { echo "    Look at these again:"; printf '      - %s\n' "${WARNINGS[@]}"; }
