@@ -117,13 +117,14 @@ package_shelf-kwin() {
 
 package_shelf-session() {
   pkgdesc="Shelf Wayland session wiring (non-destructive; Plasma and Hyprland sessions unaffected)"
-  depends=(plasma-workspace kwin python xorg-xrandr)   # xorg-xrandr: monitors of the login screen
+  depends=(plasma-workspace kwin python xorg-xrandr libkscreen libnotify)   # xorg-xrandr: monitors of the login screen; the last two: shelf-link-check
   # SDDM's PAM already calls pam_kwallet5 (optional); with the module installed and the wallet password = the login
   # password, the wallet opens at login and ksecretd never shows its own (KDE) unlock dialog
   optdepends=('kwallet-pam: unlock KWallet at login instead of the KDE wallet password prompt')
   _install_component
   _take /usr/lib/shelf/login-displays
   _take /usr/share/wayland-sessions/shelf-safe.desktop /usr/lib/tmpfiles.d/shelf-session.conf /usr/lib/shelf/shelf-start-report /etc/xdg/autostart/org.shelf.startreport.desktop
+  _take /usr/lib/shelf/shelf-link-check /usr/lib/systemd/user/shelf-link-check.service /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-link-check.service
   _take /usr/share/shelf/sleep   # settings for sleep, not active (docs/sleep.md)
   _take /usr/bin/startshelf /usr/bin/shelf-firstrun /usr/share/wayland-sessions/shelf.desktop /usr/lib/sddm \
         /usr/lib/systemd/user/shelf-shell.service /usr/lib/systemd/user/shelf-shell-again.service /usr/lib/systemd/user/shelf-session-cleanup.service \

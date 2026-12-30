@@ -1,0 +1,17 @@
+[Unit]
+Description=Connects a DisplayPort screen again that stayed black at the login (nouveau)
+PartOf=graphical-session.target
+After=plasma-kwin_wayland.service shelf-shell.service
+ConditionEnvironment=SHELF_SESSION=1
+ConditionPathExists=/sys/module/nouveau
+
+[Service]
+Type=exec
+# KWin sets the modes in its first second
+ExecStartPre=/bin/sleep 4
+ExecStart=/usr/lib/shelf/shelf-link-check
+Slice=background.slice
+TimeoutStopSec=5sec
+
+[Install]
+WantedBy=plasma-workspace.target

@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""A DisplayPort screen that stays black after the login, on nouveau.
+
+Before a picture the card and the screen agree on a speed ("link training"). nouveau (nouveau_dp_train, Linux 7.3) tries each
+speed that is enough for the mode once, slower ones last, and tells nobody when all of them failed: KWin believes that the
+screen is on. A high refresh rate leaves only the top speed, so one failure is enough. The kernel's log is the only trace.
+This looks there once after KWin's start. If nothing can have worked, the screen goes to a lower rate and back, which trains
+again; after three times without success it stays at the lower rate, where the driver has slower speeds to fall back on.
+
+  shelf-link-check            look, and repair (shelf-link-check.service, at the login)
+  shelf-link-check --look     only say what it sees
+"""
+import json
+import re
+import subprocess
+import sys
+import time
+
+RATES = (2000000, 1350000, 1000000, 810000, 540000, 270000, 162000)   # as in the log: kB/s per lane
+FAILED = re.compile(r"^\[\s*(\d+\.\d+)\].*\[DP_TRAIN .*\bnr:(\d+) bw:(\d+)\] \(ret:-\d+\)")
+BURST = 1.5      # seconds: failures this close together belong to one attempt
+SETTLE = 2.5     # a mode change with its training
+TRIES = 3
+
+
+def failures(log, since):
+    """(lanes, rate) of every failed training in the last attempt after `since` (seconds since the start of the computer)"""
+    found = [(float(m[1]), int(m[2]), int(m[3])) for m in map(FAILED.match, log.splitlines()) if m]
+    found = [f for f in found if f[0] >= since]
+    last = []
+    for f in reversed(found):
+        if last and last[-1][0] - f[0] > BURST:
+            break
+        last.append(f)
+    return [(nr, bw) for _, nr, bw in reversed(last)]
+
+
+def speeds(top, need):
+    """What the driver tries for `need` kB/s when the link can do `top` = (lanes, rate) at most"""
+    lanes = [n for n in (4, 2, 1) if n <= top[0]]
+    return [(n, r) for n in lanes for r in RATES if r <= top[1] and n * r >= need]
+
+
+def need(mode, blanking):
+    s = mode["size"]
+    return s["width"] * s["height"] * mode["refreshRate"] * blanking * 3 / 1000
+
+
+def dark(failed, mode):
+    """True only if no speed is left that could have worked. The mode's exact clock isn't known here, so it counts without
+    blanking: that finds a speed too many rather than one too few, and a screen that shows a picture is left alone."""
+    if not failed:
+        return False
+    return set(speeds(max(failed), need(mode, 1.0))) <= set(failed)
+
+
+def mode_of(output, mode_id):
+    return next((m for m in output["modes"] if m["id"] == mode_id), None)
+
+
+def lower(output, mode, top):
+    """The fastest mode of the same size that has two speeds to try, with room for blanking"""
+    fits = [m for m in output["modes"] if m["size"] == mode["size"] and m["refreshRate"] < mode["refreshRate"] - 1
+            and len(speeds(top, need(m, 1.35))) > 1]
+    return max(fits, key=lambda m: m["refreshRate"], default=None)
+
+
+def screens(state):
+    return [o for o in state["outputs"] if o.get("connected") and o.get("enabled") and re.match(r"e?DP-", o["name"])]
+
+
+class System:
+    def run(self, *cmd):
+        try:
+            return subprocess.run(cmd, capture_output=True, text=True, timeout=15).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+
+    def log(self):
+        return self.run("journalctl", "-k", "-b", "-q", "--no-pager", "-o", "short-monotonic", "--grep", "DP_TRAIN")
+
+    def started(self):
+        usec = self.run("systemctl", "--user", "show", "-P", "ExecMainStartTimestampMonotonic", "plasma-kwin_wayland.service").strip()
+        return int(usec) / 1e6 if usec.isdigit() and usec != "0" else None
+
+    def now(self):
+        return time.clock_gettime(time.CLOCK_MONOTONIC)
+
+    def state(self):
+        try:
+            return json.loads(self.run("kscreen-doctor", "-j"))
+        except ValueError:
+            return {"outputs": []}
+
+    def set_mode(self, output, mode):
+        # by its number of this moment: the numbers count through all screens, and one may have been plugged in or out since
+        now = next((o for o in self.state()["outputs"] if o["name"] == output["name"]), None)
+        same = [m for m in now["modes"] if m["size"] == mode["size"] and abs(m["refreshRate"] - mode["refreshRate"]) < 0.005] if now else []
+        if same:
+            self.run("kscreen-doctor", f"output.{output['name']}.mode.{same[0]['id']}")
+            time.sleep(SETTLE)
+
+    def tell(self, title, text):
+        self.run("notify-send", "-a", "System Settings", "-i", "video-display", title, text)
+
+
+def repair(system, output, failed):
+    name, wanted, top = output["name"], mode_of(output, output["currentModeId"]), max(failed)
+    slow = lower(output, wanted, top)
+    if not slow:
+        print(f"{name}: no picture, and no lower rate to try")
+        return False
+    for n in range(1, TRIES + 1):
+        system.set_mode(output, slow)
+        since = system.now()
+        system.set_mode(output, wanted)
+        failed = failures(system.log(), since)
+        if not dark(failed, wanted):
+            print(f"{name}: no picture after the login; connected again at {wanted['refreshRate']:.0f} Hz, try {n}")
+            return True
+    system.set_mode(output, slow)
+    print(f"{name}: no picture at {wanted['refreshRate']:.0f} Hz after {TRIES} tries; left at {slow['refreshRate']:.0f} Hz")
+    system.tell(f"A display is running at {slow['refreshRate']:.0f} Hz",
+                f"The connection to {name} failed at {wanted['refreshRate']:.0f} Hz. Check its cable, then choose the rate again in "
+                "System Settings > Displays.")
+    return False
+
+
+def main(args, system=None):
+    system = system or System()
+    since = system.started()
+    if since is None:
+        print("KWin isn't running as this session's service")
+        return 0
+    failed = failures(system.log(), since)
+    # Without a failure nothing else is asked, which is every normal login. The log doesn't name the screen: with two on
+    # DisplayPort, both whose rate can't have worked are connected again.
+    broken = [o for o in screens(system.state()) if mode_of(o, o["currentModeId"]) and dark(failed, mode_of(o, o["currentModeId"]))] if failed else []
+    if "--look" in args or not broken:
+        print("no picture on " + ", ".join(o["name"] for o in broken) if broken else "every DisplayPort screen has its connection")
+        return 0
+    for o in broken:
+        repair(system, o, failed)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
