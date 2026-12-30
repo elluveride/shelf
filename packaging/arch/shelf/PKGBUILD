@@ -205,7 +205,7 @@ package_shelf-portal() {
         /usr/lib/shelf-portal-relay /usr/lib/systemd/user/xdg-desktop-portal-shelf-relay.service \
         /usr/share/applications/org.shelf.portal.desktop \
         /usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.shelf.service \
-        /usr/share/xdg-desktop-portal/portals/shelf.portal /etc/xdg/shelf/xdg-desktop-portal
+        /usr/share/xdg-desktop-portal/portals/shelf.portal /usr/share/xdg-desktop-portal/portals/shelf-settings.portal /etc/xdg/shelf/xdg-desktop-portal
 }
 
 package_shelf-not-responding() {
