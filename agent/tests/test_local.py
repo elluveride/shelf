@@ -26,6 +26,15 @@ def tearDownModule():
     cleanup_all()
 
 
+class Case(unittest.TestCase):
+    """Closes its engines after every test: each holds 15 database files, and all of this module's at once are more than the 1024 a process may have open."""
+    def run(self, result=None):
+        try:
+            return super().run(result)
+        finally:
+            cleanup_all()
+
+
 class Recorder:
     """A server that writes down every connection, whatever is said on it."""
 
@@ -90,7 +99,7 @@ def ask(eng, text="What's a good warm-up?", cid="", limit=20, **kw):
     return cid, errors[-1][2] if errors else ""
 
 
-class Private(unittest.TestCase):
+class Private(Case):
     """The proof for "private means private"."""
 
     def everything(self, eng, files):
@@ -238,7 +247,7 @@ class Private(unittest.TestCase):
             self.assertFalse(config.load(p.with_name("none.json")).extra, "no file yet: as before")
 
 
-class Turns(unittest.TestCase):
+class Turns(Case):
     def turn(self, script, text="Do it", policy=DENY, models=WIDE, name="qwen3:4b", settings=None, limit=20, files=None, **kw):
         self.o = FakeOllama(script=script, models=models, **kw)
         self.o.__enter__()
@@ -399,7 +408,7 @@ class Turns(unittest.TestCase):
         self.assertIn("cut here", json.dumps(self.bodies()[1]))
 
 
-class Failures(unittest.TestCase):
+class Failures(Case):
     def one(self, o, name="qwen3:4b", text="Hi", **kw):
         eng, sink, ex, tl = make_engine(None, local=o, model=name)
         t = time.monotonic()
@@ -504,7 +513,7 @@ class Failures(unittest.TestCase):
             self.assertLess(len(sink.text()), 5000)
 
 
-class Write(unittest.TestCase):
+class Write(Case):
     def rewrite(self, script, text="Their going too the meet.", mode="rewrite", models=WIDE):
         with FakeOllama(script=script, models=models) as o:
             eng, sink, ex, tl = make_engine(None, local=o)
@@ -528,7 +537,7 @@ class Write(unittest.TestCase):
             self.assertIn("too long", sink.of("error")[0][2])
 
 
-class OldServers(unittest.TestCase):
+class OldServers(Case):
     def test_an_older_ollama(self):
         with FakeOllama(script=[{"text": "Hi."}], old=True) as o:
             eng, sink, ex, tl = make_engine(None, local=o)
@@ -537,7 +546,7 @@ class OldServers(unittest.TestCase):
             self.assertEqual(len(run(eng.local_status())["models"]), 3)
 
 
-class ApiClientCloses(unittest.TestCase):
+class ApiClientCloses(Case):
     def test_cancel_with_connection_close(self):
         """mock_api answers with Connection: close; the socket used to be out of reach then, and the answer ran on."""
         ended = threading.Event()
