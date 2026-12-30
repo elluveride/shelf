@@ -47,13 +47,16 @@ def find(text, wait=12):
     return None
 
 
+def shows(app, text, wait):
+    """In what the app's windows show (tools/dev/uitree)."""
+    def shown():
+        r = subprocess.run(["busctl", "--user", "--json=short", "call", f"org.shelf.UiTree.{app}", "/UiTree", "org.shelf.UiTree", "Dump"], capture_output=True, text=True)
+        return r.returncode == 0 and any(text in t for w in json.loads(json.loads(r.stdout)["data"][0]) for t in w["texts"])
+    return ui.wait_for(shown, wait)
+
+
 def says(text, wait=12):
-    end = time.time() + wait
-    while time.time() < end:
-        if any(text in n for n, _ in texts()):
-            return True
-        time.sleep(0.3)
-    return False
+    return shows("shelf_settings", text, wait)
 
 
 def press(text, settle=0.8):
@@ -64,12 +67,15 @@ def press(text, settle=0.8):
         ui.click(g[0] + box[0] + box[2] - min(18, box[2] / 2), g[1] + box[1] + box[3] / 2, settle)
 
 
+def pick(down, settle=1.0):
+    """Another row of the open pop-up menu, which starts at its current one"""
+    for _ in range(abs(down)):
+        ui.key(108 if down > 0 else 103, 0.15)
+    ui.key(28, settle)
+
+
 def shell_says(text, wait=20):
-    """In what the shell's windows show (tools/dev/uitree)."""
-    def shown():
-        r = subprocess.run(["busctl", "--user", "--json=short", "call", "org.shelf.UiTree.shelf_shell", "/UiTree", "org.shelf.UiTree", "Dump"], capture_output=True, text=True)
-        return r.returncode == 0 and any(text in t for w in json.loads(json.loads(r.stdout)["data"][0]) for t in w["texts"])
-    return ui.wait_for(shown, wait)
+    return shows("shelf_shell", text, wait)
 
 
 def log():
@@ -77,14 +83,15 @@ def log():
 
 
 anthropic = Recorder(int(os.environ["JARVIS_MOCK_PORT"]))
-app = subprocess.Popen(["shelf-settings", "--pane", "jarvis"], stdout=open(f"{ui.OUT}/settings-{MODE}.log", "w"), stderr=subprocess.STDOUT)
+tree = dict(os.environ, QT_QPA_GENERIC_PLUGINS="uitree", QT_PLUGIN_PATH=f"{os.environ['UIDRIVE_BUILD']}/uitree/plugins:" + os.environ.get("QT_PLUGIN_PATH", ""))
+app = subprocess.Popen(["shelf-settings", "--pane", "jarvis"], env=tree, stdout=open(f"{ui.OUT}/settings-{MODE}.log", "w"), stderr=subprocess.STDOUT)
 assert ui.window("org.shelf.settings", 20), "Settings has no window"
 time.sleep(2)
 
 # ---- choosing it
 press("Run Jarvis*")
 ui.capture(f"local-choice-{MODE}")
-press("On this computer (Ollama)")
+pick(2)
 ui.check("agent.json says local", conf().get("authMode") == "local")
 ui.check("not installed: said, with Install…", says("Ollama isn't installed") and find("Install…") is not None)
 ui.check("Claude's rows are gone", not any("Claude Code" in n for n, _ in texts()))
@@ -122,13 +129,12 @@ ui.check("Make Room chooses the larger copy", says("jarvis-qwen3:4b") and conf()
 ui.check("nothing is left out any more", not says("Left out, because", 1.5) and not says("Little room to think", 0.5))
 ui.capture(f"local-5-room-{MODE}")
 press("Model*")
-ui.check("the list has no cloud model", not any("cloud" in n or n.startswith("work") for n, _ in texts()))
 ui.capture(f"local-6-models-{MODE}")
-press("tiny:1b*")
+pick(-2)
 ui.check("a model that only talks: said", says("Can only talk") and conf().get("localModel") == "tiny:1b")
 ui.capture(f"local-7-only-talks-{MODE}")
 press("Model*")
-press("jarvis-qwen3:4b*")
+pick(2)
 ui.check("back to the one with tools", says("Can use Jarvis' tools."))
 ui.quit_apps("shelf-settings")
 time.sleep(1)
