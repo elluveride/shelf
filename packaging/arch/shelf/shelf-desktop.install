@@ -1,0 +1,8 @@
+post_install() {
+  # install.sh does it all itself, and has left its note by now
+  [ -f /var/lib/shelf/desktops-before ] || cat <<'EOF'
+>>> Shelf is installed, and nothing was switched on. As your normal user, run
+>>>     shelf-setup            to see what is left to do (login screen, network, keyboard, Setup Assistant)
+>>>     shelf-setup --apply    to do it. Then restart.
+EOF
+}

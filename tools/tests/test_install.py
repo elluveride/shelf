@@ -99,8 +99,9 @@ class Install(unittest.TestCase):
         for f in ("base.conf", "mac-layout.conf"):
             shutil.copy(REPO / "keyd" / f, self.r / "usr/share/shelf/keyd" / f)
         src = self.r / "home/tanner/src"
-        shutil.copy(REPO / "tools/shelf-uninstall", self.r / "fake/shelf-uninstall")
-        for f in ("CMakeLists.txt", "install.sh", "tools/shelf-update", "packaging/arch/shelf/PKGBUILD"):
+        for f in ("shelf-uninstall", "shelf-setup", "setup-steps.sh"):
+            shutil.copy(REPO / "tools" / f, self.r / "fake" / f)
+        for f in ("CMakeLists.txt", "install.sh", "tools/setup-steps.sh", "tools/shelf-update", "packaging/arch/shelf/PKGBUILD"):
             shutil.copy(REPO / f, src / f)
         self.write("home/tanner/src/apple-assets/icons/a.png", "x")
 
@@ -188,6 +189,53 @@ class Install(unittest.TestCase):
         self.assertEqual(self.read("log/makepkg").count("build"), 1)
         self.assertEqual(self.read("etc/mkinitcpio.conf").count("plymouth"), 1)
         self.assertEqual(len(re.findall("splash", self.read("boot/loader/entries/arch.conf"))), 1)
+
+    def only_packages(self):
+        """pacman -U of Shelf's packages on a fresh Arch: everything is there and nothing is on"""
+        for p in ("shelf-desktop", "shelf-session", "shelf-shell", "kwin", "plasma-workspace"):
+            self.write(f"db/{p}", "1-1\n")
+        for f in ("shelf.desktop", "shelf-safe.desktop", "plasma.desktop"):
+            self.write(f"usr/share/wayland-sessions/{f}", "")
+        (self.r / "etc/keyd/shelf.conf").unlink()
+
+    def test_shelf_setup_after_the_packages_alone(self):
+        self.only_packages()
+        before = self.state()
+        self.run_in(["shelf-setup"])
+        for words in ("switch on NetworkManager from the next start, and systemd-networkd off, and iwd off", "Alt works as the Cmd key", "Shelf's (SDDM); there is none now",
+                      "plasma-desktop", "open the Setup Assistant", "Nothing was changed"):
+            self.assertIn(words, self.said)
+        self.assertEqual(self.state(), before)
+        self.assertFalse((self.r / "var/lib/shelf").exists())
+        self.assertFalse((self.r / "root/shelf-backup").exists())
+        self.run_in(["shelf-setup", "--apply"])
+        for u in ("sddm", "NetworkManager", "bluetooth", "keyd", "power-profiles-daemon"):
+            self.assertTrue((self.r / "units" / u).exists(), u)
+        self.assertEqual(self.read("units-default"), "graphical.target\n")
+        self.assertIn("shelf.desktop\nUser=tanner", self.read("var/lib/sddm/state.conf"))
+        self.assertTrue((self.r / "home/tanner/.local/share/shelf/setup-assistant.pending").exists())
+        for p in ("plasma-desktop", "noto-fonts-cjk", "power-profiles-daemon"):   # Plasma's session file came with Shelf: that is no other desktop
+            self.assertTrue((self.r / "db" / p).exists(), p)
+        self.assertNotRegex(self.read("log/systemctl"), r"(?m)^(stop|start|restart|reboot)|--now")
+        self.assertFalse((self.r / "log/mkinitcpio").exists())   # the start of the computer is install.sh's
+        self.run_in(["shelf-setup"])
+        for words in ("NetworkManager is switched on already", "yours (sddm) stays"):
+            self.assertIn(words, self.said)
+        self.uninstall("--apply")
+        after = self.state()
+        after.pop("etc/NetworkManager/system-connections/Home.nmconnection")
+        self.assertEqual(after, before)
+
+    def test_shelf_setup_keeps_another_desktop(self):
+        self.cachyos()
+        for p in ("shelf-desktop", "shelf-session", "shelf-shell"):
+            self.write(f"db/{p}", "1-1\n")
+        before = self.state()
+        self.run_in(["shelf-setup", "--apply"])
+        self.assertIn("login screen (plasmalogin) stays", self.said)
+        self.assertIn("would change the keys in plasma too", self.said)
+        after = self.state()
+        self.assertEqual({k for k in before.keys() | after.keys() if before.get(k) != after.get(k)}, {"units/power-profiles-daemon"})
 
     def test_a_broken_boot_image_is_put_back(self):
         self.write("log/mkinitcpio-breaks", "")
