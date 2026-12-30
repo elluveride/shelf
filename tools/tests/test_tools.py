@@ -351,6 +351,32 @@ class TerminalLook(unittest.TestCase):
                 gpu = next(m for m in json.loads(r.stdout)["modules"] if m["type"] == "gpu")
                 self.assertEqual(gpu["hideType"], want, cards)
 
+    def test_one_greeting_beside_the_distributions(self):
+        """CachyOS' own fish greeting is a plain fastfetch: it doesn't come on top of Shelf's"""
+        import pty
+        if not shutil.which("fish"):
+            self.skipTest("fish not installed")
+        with tempfile.TemporaryDirectory() as td:
+            t = Path(td)
+            (t / "bin").mkdir()
+            (t / "bin/fastfetch").write_text(f'#!/bin/sh\necho "$# $1" >> {t}/calls\n')
+            (t / "bin/fastfetch").chmod(0o755)
+            shutil.copytree(REPO / "session/fastfetch", t / "share/shelf/fastfetch")
+            (t / "share/fish/vendor_conf.d").mkdir(parents=True)
+            shutil.copy(REPO / "session/fish/shelf.fish", t / "share/fish/vendor_conf.d")
+            for own, calls in (("fastfetch", 1), ("fastfetch -c mine", 2)):
+                (t / "calls").write_text("")
+                script = f"set PATH {t}/bin $PATH; source {t}/share/fish/vendor_conf.d/shelf.fish; function fish_greeting; {own}; end; fish_greeting; echo ran; emit fish_prompt; type -t fastfetch"
+                a, b = pty.openpty()
+                r = subprocess.Popen(["fish", "-N", "-i", "-c", script], cwd=REPO, stdin=b, stdout=b, stderr=subprocess.PIPE, text=True,
+                                     env={"PATH": "/usr/bin", "HOME": td, "TERM": "xterm-256color", "SHELF_TERMINAL": "1"})
+                r.wait(20)
+                said = os.read(a, 65536).decode()
+                os.close(a), os.close(b), r.stderr.close()
+                self.assertEqual(len((t / "calls").read_text().splitlines()), calls, said)
+                self.assertIn("ran", said)
+                self.assertRegex(said, r"file\s*$")   # typed by hand it is the program again
+
     def test_image_logo_height_matches_modules(self):
         """shelf.fish sizes the image logo (Shelf Terminal) to the info block: lines and --logo-height agree."""
         import re

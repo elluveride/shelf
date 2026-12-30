@@ -93,7 +93,7 @@ static Theme &current()
 const Theme &theme() { return current(); }
 void setDarkTheme(bool dark) { current() = makeTheme(dark); }
 
-static QStringList uiFamilies() { return ShelfKit::UiFont::text(QString::fromLatin1(t::fontFamilyText), QFont().defaultFamily()); }
+static QStringList uiFamilies() { return ShelfKit::UiFont::text(QString::fromLatin1(t::fontFamilyText)) + QStringList{QFont().defaultFamily()}; }
 
 // Settings > Appearance > Font while the app runs: every widget that was given the old font gets the new one, and each window lays
 // itself out again. What is painted with uiFont() takes it with the repaint.
