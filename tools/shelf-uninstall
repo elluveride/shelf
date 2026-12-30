@@ -121,6 +121,11 @@ main() {
       echo "    $(wc -l <<<"$came") other packages were installed since then, by Shelf or by you. They stay; the list: $HOME/packages-since-shelf.txt"
     fi
   fi
+  # The notes are used up: an install later on starts with what the computer is like then, not with what it was like before this one
+  if [ $APPLY = 1 ] && [ $FAILED = 0 ]; then
+    sudo rm -f /var/lib/shelf/desktops-before /var/lib/shelf/packages-before
+    if sudo test -d "$BACKUPS"; then sudo mv "$BACKUPS" "$BACKUPS-undone-$(date +%Y%m%d-%H%M%S)"; fi
+  fi
   echo "    Your files stay. Shelf's own are in ~/.config/shelf, ~/.local/share/shelf, ~/.cache/shelf and ~/shelf."
   if [ $APPLY = 0 ]; then echo; echo "Nothing was changed. To do it:  shelf-uninstall --apply"
   elif [ $FAILED = 1 ]; then echo "==> Done, but not everything worked: look for lines with '!' above."; exit 1

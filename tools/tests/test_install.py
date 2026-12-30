@@ -361,6 +361,19 @@ class Install(unittest.TestCase):
         self.assertTrue((self.r / "db/kwin").exists())   # not Shelf's to remove
         self.assertIn("kwin", self.read("home/tanner/packages-since-shelf.txt"))
 
+    def test_installed_again_after_an_uninstall(self):
+        """what was here before the first time doesn't count any more"""
+        self.install()
+        self.uninstall("--apply")
+        self.assertEqual(self.backups(), [])
+        self.assertTrue(list((self.r / "root/shelf-backup").glob("install-undone-*/*/manifest")))   # his old files are still kept
+        self.cachyos()   # another desktop and login screen since then
+        before = self.state()
+        self.install(SHELF_LOGIN="shelf")
+        self.assertIn("Other desktops here: plasma", self.said)
+        self.uninstall("--apply")
+        self.assertEqual(self.state(), before)
+
     def test_a_fresh_arch_and_back(self):
         before = self.state()
         self.install()
