@@ -89,7 +89,7 @@ Zen updates Better Lyrics. If you remove it, it stays removed; delete `shelf-mus
 | `session/music/user.js` | preferences: a marked block in the profile's `user.js`; lines outside it stay |
 | `session/music/userChrome.css` | hides the browser; the traffic lights come from `session/zen/userChrome.css` |
 | `session/music/userContent.css` | the look of the page |
-| `session/music/lyrics-theme.css` | the lyrics theme Better Lyrics starts with; his from then on (`session/music/README.md`) |
+| `session/music/lyrics-theme.css` | the lyrics theme Better Lyrics starts with; whoever uses it owns it from then on (`session/music/README.md`) |
 | `session/music/companion/` | an extension with access to Zen's own window: links, closing, keys, the bar, commands |
 
 The profile is `~/.var/app/app.zen_browser.zen/shelf-music` (Flatpak) or `~/.local/share/shelf/music` (Zen from a package). The
