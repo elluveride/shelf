@@ -63,7 +63,9 @@ is an error, never a result, because Replace would put it into somebody's text.
 
 Tests: `tests/fake_ollama.py` stands in for the server; `tests/test_local.py` (class `Private` proves the first part with servers that record every connection and
 Python's audit hook, which sees every connection, name lookup and program), `test_tasks.LocalTaskSuite`, `tests/e2e_local.py` with the real daemon.
-A real model: `tests/local_tasks.py`.
+
+A real model: `python3 agent/tests/local_tasks.py --model qwen3:4b` runs the 20 tasks of M5 and writes the list of what it managed, in a throwaway folder with
+commands, apps and settings only written down (`--stand-in` tries the run without a model).
 
 ## When Claude can't answer
 Every failure ends the turn with one or two sentences: what happened and what to do next. Messages that name "Settings >
