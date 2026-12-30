@@ -231,7 +231,7 @@ esac"""
 
     def test_a_shelf_that_doesnt_start(self):
         """the file that tells of it, simpler starts after it, no login loop, and a report in the next desktop"""
-        import subprocess, tempfile  # noqa: E401
+        import subprocess, tempfile, time  # noqa: E401
         with tempfile.TemporaryDirectory() as d:
             t = Path(d)
             (t / "bin").mkdir()
@@ -239,6 +239,7 @@ esac"""
             shown = "Notify"
             for name, body in {"systemctl": 'case "$*" in *ActiveState*) echo inactive;; *"-P Result"*) echo ${RESULT:-success};; *show-environment*) echo WAYLAND_DISPLAY=wayland-0;; esac',
                                "dbus-update-activation-environment": "", "busctl": "printf 's \"us\"\\ns \"\"\\ns \"\"\\ns \"\"\\n'", "journalctl": "echo kwin says no", "id": 'case $1 in -un) echo tanner;; *) exec /usr/bin/id "$@";; esac',
+                               "sync": 'echo "$*" >> "$HOME/synced"',
                                "gdbus": f'[ "$1" = wait ] || echo "$*" >> "$HOME/{shown}"',
                                "plasma": 'echo "early=$([ -n "$WAYLAND_DISPLAY" ] && echo yes || echo no) safe=${SHELF_SAFE_MODE:-no} vulkan=${KWIN_DISABLE_VULKAN:-on}" >> "$HOME/log"; [ -z "$DESKTOP" ] || rm "$SHELF_START_MARK"'}.items():
                 (t / "bin" / name).write_text(f"#!/bin/sh\n{body}\n")
@@ -261,6 +262,11 @@ esac"""
                 return (t / shown).read_text() if (t / shown).exists() else ""
             usual = "early=yes safe=no vulkan=1"
             self.assertEqual(login(DESKTOP="1"), usual)
+            for _ in range(50):
+                if (t / "synced").exists():
+                    break
+                time.sleep(0.1)
+            self.assertEqual((t / "synced").read_text().split(), [str(mark)])   # a power button right after the login loses nothing
             self.assertFalse(mark.exists() or report.exists())
             self.assertEqual(told(), "")
             self.assertEqual(login(RESULT="exit-code"), usual)          # fails

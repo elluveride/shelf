@@ -67,6 +67,7 @@ case $tries in ''|*[!0-9]*|???*) tries=0 ;; esac
 export SHELF_START_MARK="$mark" SHELF_START_PID=$$   # the second for shelf-kwin-gone.service
 rm -f "$mark.no-driver" 2>/dev/null
 { echo "tries=$((tries + 1))" > "$mark"; } 2>/dev/null || true
+sync "$mark" 2>/dev/null &   # on the disk now: after half a minute it is too late for a power button (Btrfs, ext4)
 inside=${WAYLAND_DISPLAY:-}${DISPLAY:-}   # in another desktop's window: not a login
 
 # What went wrong, in words and with KWin's last lines, for the message at the next login (shelf-start-report) and for a report
