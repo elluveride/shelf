@@ -58,6 +58,8 @@ esac''',
     **dict.fromkeys(("curl", "flatpak", "fc-cache", "setfacl", "keyd", "xdg-user-dirs-update", "chown"), "exit 0"),
 }
 
+FOREIGN = ("limine", "sdboot-manage", "dracut", "booster", "chwd", "nvidia")
+
 CARD = "01:00.0 VGA compatible controller [0300]: {} (rev a1)\n\tSubsystem: Display thing [1043:8882]\n{}01:00.1 Audio device [0403]: HDMI [10de:228e]\n\tKernel driver in use: snd_hda_intel\n"
 USED = "\tKernel driver in use: {}\n\tKernel modules: nouveau, nvidia_drm\n"
 
@@ -79,6 +81,11 @@ class Install(unittest.TestCase):
         for d in ("fake", "log", "db", "tmp", "proc", "dev", "root", "etc/systemd/system", "etc/mkinitcpio.d", "units", "provides", "conflicts", "boot/loader/entries", "home/tanner/src/packaging/arch/shelf", "home/tanner/src/tools",
                   "usr/bin", "usr/lib", "usr/share/shelf/keyd", "usr/share/sddm/themes/shelf", "usr/share/plymouth/themes/shelf", "var/lib/iwd", "var/lib/sddm", "etc/keyd"):
             (self.r / d).mkdir(parents=True)
+        # This computer's programs, without those that install.sh takes as a sign of another boot setup (CachyOS has them)
+        (self.r / "tools").mkdir()
+        for f in os.scandir("/usr/bin"):
+            if not f.name.startswith(FOREIGN):
+                (self.r / "tools" / f.name).symlink_to(f"/usr/bin/{f.name}")
         for name, body in FAKES.items():
             f = self.r / "fake" / name
             f.write_text("#!/bin/bash\n" + body + "\n")
@@ -136,7 +143,7 @@ class Install(unittest.TestCase):
     def run_in(self, what, ok=True, **env):
         cmd = ["bwrap", "--unshare-pid", "--unshare-net", "--die-with-parent", "--bind", self.r, "/", "--ro-bind", "/usr/bin", "/usr/bin", "--ro-bind", "/usr/lib", "/usr/lib",
                "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib", "/lib64", "--proc", "/proc", "--dev", "/dev", "--clearenv"]
-        for k, v in {"PATH": "/fake:/usr/bin", "HOME": "/home/tanner", "USER": "tanner", "LANG": "C.UTF-8", "SHELF_NO_REBOOT": "1", "SHELF_CMDLINE_FILE": "/cmdline", **env}.items():
+        for k, v in {"PATH": "/fake:/tools", "HOME": "/home/tanner", "USER": "tanner", "LANG": "C.UTF-8", "SHELF_NO_REBOOT": "1", "SHELF_CMDLINE_FILE": "/cmdline", **env}.items():
             cmd += ["--setenv", k, v]
         r = subprocess.run([*cmd, "--chdir", "/", *what], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
         for link in ("bin", "lib", "lib64"):
@@ -146,6 +153,11 @@ class Install(unittest.TestCase):
 
     def backups(self):
         return sorted(p for p in (self.r / "root/shelf-backup/install").glob("*") if p.is_dir())
+
+    def test_none_of_this_computers_boot_tools(self):
+        """On CachyOS the real limine-mkinitcpio was found in here and never ended, and with it the build of the packages"""
+        self.run_in(["bash", "-c", "command -v rsync; command -v limine-mkinitcpio sdboot-manage dracut booster || echo none"])
+        self.assertEqual(self.said, "/tools/rsync\nnone\n")
 
     def test_fresh_then_again(self):
         self.install()
