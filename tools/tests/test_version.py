@@ -61,6 +61,8 @@ class Version(unittest.TestCase):
 
     def test_nobody_else_makes_one_up(self):
         for f in ("packaging/arch/shelf/PKGBUILD", "tools/dev/vm/free-packages.sh", "CMakeLists.txt"):
+            if not (REPO / f).exists():      # free-packages.sh isn't in the free source tree
+                continue
             text = (REPO / f).read_text(encoding="utf-8")
             self.assertIn("version.sh", text, f)
             self.assertNotRegex(text, r"rev-list --count|0\.1\.0\.r", f)

@@ -31,7 +31,7 @@ def place(index, x, y, priority, enabled=True):
     return {"outputIndex": index, "position": {"x": x, "y": y}, "priority": priority, "enabled": enabled, "replicationSource": ""}
 
 
-ASUS, OTHER, OLD = "AUS 9641 16843009 15 2020 0", "XXX 9216 0 40 2024 0", "DZX 5472 16843009 32 2019 0"
+MAIN, OTHER, OLD = "ABC 4660 16843009 15 2020 0", "XYZ 4662 0 40 2024 0", "QRS 4661 16843009 32 2019 0"
 QUERY = """Screen 0: minimum 320 x 200, current 3840 x 1080, maximum 16384 x 16384
 HDMI-1 connected primary 1920x1080+0+0 (normal left inverted right x axis y axis) 527mm x 296mm
    1920x1080     60.00*+ 180.00
@@ -52,8 +52,8 @@ class LoginDisplays(unittest.TestCase):
         self.home.mkdir(parents=True)
         (self.root / "var/lib/sddm").mkdir(parents=True)
         (self.root / "var/lib/sddm/state.conf").write_text(f"[Last]\nSession=x\nUser={ME.pw_name}\n")
-        self.socket("HDMI-A-1", edid("XXX", 9216, 0, 40, 2024))
-        self.socket("DP-1", edid("AUS", 9641))
+        self.socket("HDMI-A-1", edid("XYZ", 4662, 0, 40, 2024))
+        self.socket("DP-1", edid("ABC", 4660))
         self.socket("DP-2", None)
         (self.root / "bin").mkdir()
         self.query(QUERY)
@@ -83,7 +83,7 @@ class LoginDisplays(unittest.TestCase):
         return ran.read_text().strip() if ran.exists() else None
 
     def owner(self):   # the owner's own file, old single-monitor setups and a monitor that is gone included
-        self.save([output("HDMI-A-1", OTHER), output("HDMI-A-1", OLD), output("DP-1", ASUS)],
+        self.save([output("HDMI-A-1", OTHER), output("HDMI-A-1", OLD), output("DP-1", MAIN)],
                   [place(0, 0, 0, 0)], [place(0, 0, 0, 1), place(1, 0, 1080, 2)], [place(1, 0, 0, 0)],
                   [place(0, 0, 1080, 2), place(2, 0, 0, 1)])
 
@@ -93,28 +93,28 @@ class LoginDisplays(unittest.TestCase):
                                         "--output HDMI-1 --auto --pos 0x1080 --rotate normal")
 
     def test_negative_places_and_main_below(self):
-        self.save([output("HDMI-A-1", OTHER), output("DP-1", ASUS)], [place(0, -1920, 0, 2), place(1, 0, 0, 1)])
+        self.save([output("HDMI-A-1", OTHER), output("DP-1", MAIN)], [place(0, -1920, 0, 2), place(1, 0, 0, 1)])
         self.assertEqual(self.run_it(), "--output DP-1 --auto --pos 1920x0 --rotate normal --primary "
                                         "--output HDMI-1 --auto --pos 0x0 --rotate normal")
 
     def test_sockets_swapped(self):
         self.owner()
-        self.socket("HDMI-A-1", edid("AUS", 9641))
-        self.socket("DP-1", edid("XXX", 9216, 0, 40, 2024))
+        self.socket("HDMI-A-1", edid("ABC", 4660))
+        self.socket("DP-1", edid("XYZ", 4662, 0, 40, 2024))
         self.assertTrue(self.run_it().startswith("--output HDMI-1 --auto --pos 0x0 --rotate normal --primary"))
 
     def test_scale_rotation_and_another_resolution(self):
-        self.save([output("HDMI-A-1", OTHER, transform="Rotated90"), output("DP-1", ASUS, 2560, 1440, scale=1.25)],
+        self.save([output("HDMI-A-1", OTHER, transform="Rotated90"), output("DP-1", MAIN, 2560, 1440, scale=1.25)],
                   [place(0, 2048, 0, 2), place(1, 0, 0, 1)])
         self.assertEqual(self.run_it(), "--output DP-1 --mode 2560x1440 --pos 0x0 --rotate normal --primary "
                                         "--output HDMI-1 --auto --pos 2560x0 --rotate left")
 
     def test_switched_off(self):
-        self.save([output("HDMI-A-1", OTHER), output("DP-1", ASUS)], [place(0, 0, 0, 2, False), place(1, 0, 0, 1)])
+        self.save([output("HDMI-A-1", OTHER), output("DP-1", MAIN)], [place(0, 0, 0, 2, False), place(1, 0, 0, 1)])
         self.assertEqual(self.run_it(), "--output DP-1 --auto --pos 0x0 --rotate normal --primary --output HDMI-1 --off")
 
     def test_hands_off(self):
-        both = [output("HDMI-A-1", OTHER), output("DP-1", ASUS)]
+        both = [output("HDMI-A-1", OTHER), output("DP-1", MAIN)]
         good = [place(0, 0, 1080, 2), place(1, 0, 0, 1)]
         cases = {
             "all off": lambda: self.save(both, [place(0, 0, 0, 2, False), place(1, 0, 0, 1, False)]),
@@ -122,7 +122,7 @@ class LoginDisplays(unittest.TestCase):
             "other monitors": lambda: self.save(both, [place(1, 0, 0, 1)]),
             "no such output": lambda: self.save(both, [place(7, 0, 0, 1), place(1, 0, 0, 2)]),
             "text for a number": lambda: self.save(both, [place(0, "0; reboot", 0, 2), place(1, 0, 0, 1)]),
-            "odd rotation": lambda: self.save([both[0], output("DP-1", ASUS, transform="--off")], good),
+            "odd rotation": lambda: self.save([both[0], output("DP-1", MAIN, transform="--off")], good),
             "not JSON": lambda: (self.home / "kwinoutputconfig.json").write_text("[" * 100000),
             "no file": lambda: (self.home / "kwinoutputconfig.json").unlink(),
             "a pipe": lambda: os.mkfifo(self.home / "kwinoutputconfig.json"),

@@ -107,7 +107,7 @@ void writeIfChanged(const QString &path, const QByteArray &data)
 
 QString Profile::preferredShell()
 {
-    // The owner wants fish; otherwise the login shell from $SHELL, then passwd, then sh.
+    // fish where it is installed; otherwise the login shell from $SHELL, then passwd, then sh.
     const QString fish = QStringLiteral("/usr/bin/fish");
     if (QFileInfo(fish).isExecutable())
         return fish;

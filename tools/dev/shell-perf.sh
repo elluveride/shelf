@@ -1,6 +1,6 @@
 #!/bin/bash
 # Shell memory, panel opening time and idle wakeups, measured the same way for any build, in a nested KWin (--virtual,
-# two 1920x1080 outputs like the owner's desk). Nothing touches the live session.
+# two 1920x1080 outputs). Nothing touches the live session.
 #   tools/dev/shell-perf.sh <prefix> <out-dir> [idle] [open] [leak[:cycles]]      (default: idle open)
 # Every memory snapshot also keeps the smaps (<out-dir>/smaps-<state>); tools/dev/smaps-diff.py compares two of them.
 # <prefix>: `cmake --install build --prefix <dir>`. Keep one prefix per build to compare them.

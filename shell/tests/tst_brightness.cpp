@@ -8,7 +8,7 @@ class TestBrightness : public QObject
 private Q_SLOTS:
     void parsesKWinOutputs()
     {
-        // trimmed `kscreen-doctor -j` from the owner's box (KWin 6.8, two desktop monitors, no backlight)
+        // `kscreen-doctor -j` of KWin 6.8, trimmed: two desktop monitors, no backlight
         const QByteArray json = R"({"outputs":[
             {"name":"HDMI-A-1","enabled":true,"priority":2,"brightness":1},
             {"name":"DP-1","enabled":true,"priority":1,"brightness":0.8},

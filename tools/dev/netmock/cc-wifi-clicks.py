@@ -12,7 +12,7 @@ from uidrive import capture, check, click, finish, mock_calls, type_text  # noqa
 from PIL import Image  # noqa: E402
 
 TAG = os.environ.get("UIDRIVE_TAG", "cc")
-ROW = (1217, 232)          # Brookwood
+ROW = (1217, 232)          # Birchwood
 FIELD, SHOW, CANCEL, JOIN = (1290, 265), (1188, 292), (1309, 317), (1379, 317)
 
 

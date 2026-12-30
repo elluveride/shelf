@@ -5,7 +5,7 @@ const read = (f) => readFileSync(new URL("../../shell/" + f, import.meta.url), "
 const M = new Function(read("menubar/Menus.js").replace(".pragma library", "") + "; return { usersMenu, services, appMenu, own, items, titlesFor, musicDock, withAlternates, withEditItems }")();
 
 // Switch User only where a second person can log in (UserSwitch.available)
-const apple = (switching) => M.items("apple", "Finder", "Tanner", null, "", null, switching).map((i) => i.action);
+const apple = (switching) => M.items("apple", "Finder", "Taylor", null, "", null, switching).map((i) => i.action);
 assert.ok(!apple(false).includes("switch-user") && !apple(undefined).includes("switch-user"));
 assert.equal(apple(true).filter((a) => a !== "switch-user").length, apple(false).length);
 assert.equal(apple(true)[apple(true).indexOf("switch-user") - 1], "lock");
@@ -150,7 +150,7 @@ assert.deepEqual(alts([{ text: "&Close" }, { separator: true }, { text: "Mi&nimi
                  { "&Close": ["Close All", "\u2325\u2318W", "close-all"], "Mi&nimize": ["Minimize All", "\u2325\u2318M", "minimize-all"] });
 assert.deepEqual(Object.keys(alts([{ text: "Close" }, { text: "Close Window" }])), ["Close Window"]);
 assert.deepEqual(alts([{ text: "Close" }, { text: "Minimize" }], "music"), {});
-const about = M.items("apple", "Finder", "Tanner", null, "", null, false).find((i) => i.action === "about");
+const about = M.items("apple", "Finder", "Taylor", null, "", null, false).find((i) => i.action === "about");
 assert.equal(about.alt.action, "system-info");
 for (const a of ["close-all", "minimize-all", "system-info"]) assert.ok(popup.includes(`"${a}"`), a);
 console.log("menus ok");

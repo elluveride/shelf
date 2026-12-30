@@ -56,6 +56,46 @@ private Q_SLOTS:
         QVERIFY(l.contains(QStringLiteral("wifi")));   // their own layout stays
     }
 
+    // Keyboard Brightness: only where the keyboard has a light
+    void onlyWithTheHardware()
+    {
+        QTemporaryDir d;
+        const QString f = d.filePath(QStringLiteral("cc.json")), light = QStringLiteral("keylight");
+        const auto shown = [&](const CCLayout &l) {
+            for (const QVariant &v : l.items())
+                if (v.toMap().value(QStringLiteral("id")).toString() == light)
+                    return true;
+            return false;
+        };
+        {
+            CCLayout l(f, nullptr);
+            QVERIFY(!shown(l) && !l.possible(light) && l.possible(QStringLiteral("wifi")));
+            l.setExtras({light});
+            QVERIFY(shown(l) && l.possible(light));
+            QCOMPARE(at(l, light), QPoint(0, 6));   // the first six rows are full
+            QCOMPARE(l.usedRows(), 7);
+            l.setExtras({});
+            QCOMPARE(l.layout(), CCLayout::defaultLayout());
+            l.setExtras({light});
+            QVERIFY(!QFile::exists(f));
+            QVERIFY(l.move(light, 3, 6));
+        }
+        CCLayout l(f, nullptr);   // the keyboard is unplugged: not shown, its place is kept
+        QVERIFY(!shown(l));
+        QCOMPARE(l.usedRows(), 6);
+        l.setExtras({light});
+        QVERIFY(shown(l));
+        QCOMPARE(at(l, light), QPoint(3, 6));
+        QVERIFY(l.remove(light));
+        l.reset();
+        QCOMPARE(at(l, light), QPoint(0, 6));
+        // a layout of one's own never gets it by itself
+        QVERIFY(l.remove(light));
+        CCLayout own(f, nullptr);
+        own.setExtras({light});
+        QVERIFY(!shown(own));
+    }
+
     void removeAndAdd()
     {
         QTemporaryDir d;

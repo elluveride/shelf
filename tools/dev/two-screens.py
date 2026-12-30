@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Everything that belongs to one display, tried on both, with the second one below the first (the owner's desk):
+"""Everything that belongs to one display, tried on both, with the second one below the first:
   export UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=/tmp/shots
   SHELL_WRAP='env SHELF_SESSION=1' SHOT_KWIN_ARGS='--output-count 2' SHOT_DESKTOP=1 SHOT_APP_WAIT=240 SHOT_APP_EXITS=1 \\
   SHOT_APP_CMD='python3 tools/dev/two-screens.py dark' tools/dev/kwin-shot.sh build OUT dark-run-two -- --demo"""

@@ -36,7 +36,7 @@ shortcuts_active() {
     --method org.kde.kglobalaccel.Component.isActive 2>/dev/null | grep -q true
 }
 shortcuts_active; live_before=$?
-for args in "--dark" "--light" "--dark --open widgets-edit" "--light --open cc" "--dark --open cc:wifi" "--light --open cc:sound" "--dark --open cc:bluetooth" "--dark --open cc:focus" "--dark --open nc" "--dark --open jarvis:" "--light --open write:Hello" "--dark --open emoji" "--light --open widgets-config:weather" "--light --open widgets-config:worldclock" "--dark --open menu:apple" "--light --open about:org.shelf.finder"; do
+for args in "--dark" "--light" "--dark --open widgets-edit" "--light --open cc" "--dark --open cc:wifi" "--light --open cc:sound" "--dark --open cc:bluetooth" "--dark --open cc:focus" "--light --open cc:keylight" "--dark --open nc" "--dark --open jarvis:" "--light --open write:Hello" "--dark --open emoji" "--light --open widgets-config:weather" "--light --open widgets-config:worldclock" "--dark --open menu:apple" "--light --open about:org.shelf.finder"; do
   log="$work/run.log"
   # shellcheck disable=SC2086
   timeout 60 "$bin" --windowed --demo --grab "$work/grab" $args >"$log" 2>&1

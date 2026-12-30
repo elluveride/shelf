@@ -70,7 +70,7 @@ cx = g[0] + 205 + (g[2] - 205) / 2
 scale = (g[3] - 53) / 396
 fx, fy = cx + (180 - 153) * scale, g[1] + 53 + (396 - 293) * scale
 ui.click(fx, fy)
-ui.type_text("Tanner")
+ui.type_text("Taylor")
 ui.key(ui.TAB)
 ui.type_text("mile")
 ui.capture(f"preview-form-{mode}")
@@ -90,7 +90,7 @@ time.sleep(2)
 ui.check("saved", locked.read_bytes() != before)
 subprocess.run("printf relay | qpdf --password-file=- --decrypt '%s' '%s'" % (locked, docs / "check.pdf"), shell=True)
 out = text(docs / "check.pdf")
-ui.check("form is in the file", "Tanner" in out and "mile" in out, out.split())
+ui.check("form is in the file", "Taylor" in out and "mile" in out, out.split())
 ui.check("the page moved", out.index("Course") < out.index("Meet") < out.index("Schedule"))
 ui.check("still encrypted", subprocess.run(["qpdf", "--requires-password", str(locked)]).returncode == 0)
 ui.capture(f"preview-saved-{mode}")

@@ -27,7 +27,6 @@ chmod +x "$out/pacman"
     git -C "$repo" log -1 --format='%h %s'
     # the copy has no .git, so the version is written down here
     version=$("$repo/tools/version.sh")
-    git -C "$repo" archive HEAD -- . ':!apple-assets' ':!design/reference-pack' ':!design/references' ':!session/fastfetch/apple.txt' | tar -x -C "$out/new" &&
     "$repo/tools/dev/vm/clean-sources.py" "$out/new" &&
     "$repo/tools/version.sh" --build > "$out/new/VERSION" &&
     "$repo/tools/check-free-packages.py" --tree "$out/new" &&

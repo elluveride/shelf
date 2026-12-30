@@ -87,7 +87,7 @@ class SessionDefaultsTest(unittest.TestCase):
 
     def test_splash_is_shelfs_own(self):
         # Plasma's LnF manager always writes Engine=KSplashQML; Theme must name a package that has a splash, or
-        # ksplashqml falls back to Breeze's KDE splash (seen on the owner's first real login).
+        # ksplashqml falls back to Breeze's KDE splash (seen on a first real login).
         d = lnf_defaults()[("ksplashrc", "KSplash")]
         self.assertEqual(d["Engine"], "KSplashQML")
         self.assertEqual(d["Theme"], "org.shelf.desktop")
@@ -249,7 +249,7 @@ esac"""
             (t / "marks").mkdir()
             shown = "Notify"
             for name, body in {"systemctl": 'case "$*" in *ActiveState*) echo inactive;; *"-P Result"*) echo ${RESULT:-success};; *show-environment*) echo WAYLAND_DISPLAY=wayland-0;; esac',
-                               "dbus-update-activation-environment": "", "busctl": "printf 's \"us\"\\ns \"\"\\ns \"\"\\ns \"\"\\n'", "journalctl": "echo kwin says no", "id": 'case $1 in -un) echo tanner;; *) exec /usr/bin/id "$@";; esac',
+                               "dbus-update-activation-environment": "", "busctl": "printf 's \"us\"\\ns \"\"\\ns \"\"\\ns \"\"\\n'", "journalctl": "echo kwin says no", "id": 'case $1 in -un) echo taylor;; *) exec /usr/bin/id "$@";; esac',
                                "sync": 'echo "$*" >> "$HOME/synced"',
                                "gdbus": f'[ "$1" = wait ] || echo "$*" >> "$HOME/{shown}"',
                                "plasma": 'echo "early=$([ -n "$WAYLAND_DISPLAY" ] && echo yes || echo no) safe=${SHELF_SAFE_MODE:-no} vulkan=${KWIN_DISABLE_VULKAN:-on}" >> "$HOME/log"; [ -z "$DESKTOP" ] || rm "$SHELF_START_MARK"'}.items():
@@ -260,7 +260,7 @@ esac"""
                 (t / name).write_text(text)
             env = {"HOME": d, "PATH": f"{d}/bin:/usr/bin", "XDG_RUNTIME_DIR": d, "SHELF_ETC_XDG": f"{d}/etc-xdg", "SHELF_FIRSTRUN": "/nonexistent", "SHELF_LOOK": "/nonexistent", "SHELF_STARTPLASMA": f"{d}/bin/plasma",
                    "SHELF_DRM": graphics(t / "drm"), "SHELF_START_DIR": f"{d}/marks", "SHELF_DRM_WAIT": "2"}
-            mark, report = t / "marks/tanner", t / ".local/state/shelf/last-failed-start.txt"
+            mark, report = t / "marks/taylor", t / ".local/state/shelf/last-failed-start.txt"
 
             def login(*args, **more):
                 (t / "log").unlink(missing_ok=True)
@@ -304,7 +304,7 @@ esac"""
             # no graphics driver: KWin would wait for one on a black screen. (NVIDIA's without modeset: a card without connectors)
             env["SHELF_DRM"] = graphics(t / "none", ("nvidia", True, False))
             self.assertEqual(login(), 1)
-            self.assertTrue((t / "marks/tanner.no-driver").exists() and mark.exists())
+            self.assertTrue((t / "marks/taylor.no-driver").exists() and mark.exists())
             self.assertIn("nvidia_drm needs modeset=1", report.read_text())
             env["SHELF_DRM"] = str(t / "drm")
             self.assertEqual(login(DESKTOP="1"), "early=no safe=no vulkan=on")
@@ -382,6 +382,46 @@ esac"""
             conf.write_text("[Dock]\nsize=48\n")
             self.assertFalse(fr.only_present(t / "c", stamp))
             self.assertEqual(conf.read_text(), "[Dock]\nsize=48\n")
+
+    def test_a_macs_touchpad_for_new_accounts_only(self):
+        """KWin's defaults for touchpads (its libinput/connection.cpp, applyDeviceConfig); nothing that a mouse reads"""
+        import importlib.machinery
+        import importlib.util
+        import shutil
+        import subprocess
+        import tempfile
+        loader = importlib.machinery.SourceFileLoader("shelf_firstrun", str(REPO / "session" / "shelf-firstrun"))
+        fr = importlib.util.module_from_spec(importlib.util.spec_from_loader("shelf_firstrun", loader))
+        loader.exec_module(fr)
+        with tempfile.TemporaryDirectory() as d:
+            c = Path(d) / "c"
+            rc = c / "kcminputrc"
+            self.assertFalse(fr.mac_touchpad(False, c))       # Shelf ran here before
+            self.assertFalse(rc.exists())
+            self.assertTrue(fr.mac_touchpad(True, c))
+            self.assertEqual(rc.read_text(), fr.TOUCHPAD)
+            self.assertEqual([x for x in rc.read_text().splitlines() if x.startswith("[")], ["[Libinput][Defaults][Touchpad]"])
+            self.assertFalse(fr.mac_touchpad(True, c))        # once
+            self.assertEqual(rc.read_text(), fr.TOUCHPAD)
+            if shutil.which("kreadconfig6"):
+                for key, want in (("NaturalScroll", "true"), ("TapToClick", "true"), ("ClickMethod", "2")):
+                    got = subprocess.run(["kreadconfig6", "--file", str(rc), "--group", "Libinput", "--group", "Defaults", "--group", "Touchpad", "--key", key],
+                                         env={"HOME": d, "PATH": "/usr/bin", "QT_QPA_PLATFORM": "offscreen"}, capture_output=True, text=True).stdout.strip()
+                    self.assertEqual(got, want, key)
+            rc.write_text("[Keyboard]\nNumLock=0")            # something else is in there: it stays
+            self.assertTrue(fr.mac_touchpad(True, c))
+            self.assertEqual(rc.read_text(), "[Keyboard]\nNumLock=0\n\n" + fr.TOUCHPAD)
+            own = "[Libinput][1133][49291][Logitech G502]\nPointerAcceleration=0.2\n"
+            rc.write_text(own)                                # devices somebody has set up
+            self.assertFalse(fr.mac_touchpad(True, c))
+            self.assertEqual(rc.read_text(), own)
+            rc.unlink()
+            (c / "plasma-org.kde.plasma.desktop-appletsrc").touch()    # an account that has used Plasma
+            self.assertFalse(fr.mac_touchpad(True, c))
+            self.assertFalse(rc.exists())
+            (c / "plasma-org.kde.plasma.desktop-appletsrc").unlink()
+            rc.write_bytes(b"\xff\xfe")
+            self.assertFalse(fr.mac_touchpad(True, c))
 
     def test_firstrun_refreshes_stale_kdedefaults(self):
         import importlib.machinery, importlib.util, os, tempfile, time

@@ -162,7 +162,6 @@ Delete that file to get Shelf's back. To start Shelf without a login screen, log
 **Shelf doesn't come up after the password**: you land on the login screen again, and it says so. If the screen stays black, restart
 with the power button. Either way sign in again: the next try leaves out what Shelf adds for speed, and the one after that is Safe
 Mode. What went wrong is in `~/.local/state/shelf/last-failed-start.txt`; `shelf-gpu-verify` tells whether a graphics driver is there.
-[hardware.md](hardware.md) lists what to try for each kind of card.
 
 Shelf starts KWin before the rest of Plasma to save time. To switch that off for good, on a text console, `echo 'export SHELF_EARLY_KWIN=0 KWIN_DISABLE_VULKAN=0' >> ~/.bash_profile` goes back to Plasma's own order at the next login.
 
@@ -236,10 +235,10 @@ the commands above. In rEFInd, select the entry and press F2, then F2 again on t
 ## 10. Sleep
 
 If the screens stay black and no key helps, hold the power button for five seconds; what wasn't saved is lost. After the start,
-`shelf-sleep-check` says what the journal knows about it. Don't use Sleep again before you have read [sleep.md](sleep.md), which has
-a setting against a hang that one computer had, and a test.
+`shelf-sleep-check` says what the journal knows about it. Don't use Sleep again before you have read that: it also
+prints the command against a second try at sleeping, from which one computer never woke up.
 
-To take back what sleep.md had you set:
+To take back what was set against it:
 
 ```sh
 sudo rm -f /etc/systemd/sleep.conf.d/50-shelf-sleep.conf

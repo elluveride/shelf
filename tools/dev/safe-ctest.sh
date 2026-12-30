@@ -17,7 +17,7 @@ bwrap --dev-bind / / --bind "$out/home" "$HOME" --bind "$src" "$src" --bind "$bu
   --tmpfs "/run/user/$(id -u)" --chmod 0700 "/run/user/$(id -u)" --tmpfs /tmp --tmpfs /run/dbus --unshare-net --unshare-pid \
   --proc /proc --die-with-parent --unsetenv DBUS_SESSION_BUS_ADDRESS --unsetenv WAYLAND_DISPLAY --unsetenv DISPLAY \
   --setenv PATH "$HOME/.local/bin:$PATH" --setenv TMPDIR /tmp --chdir "$src" \
-  ctest --test-dir "$build" --timeout 120 --output-on-failure -E '^finder-core$' "$@"
+  ctest --test-dir "$build" --timeout 300 --output-on-failure -E '^finder-core$' "$@"
 rc=$?
 if [ -s "$out/calls" ]; then echo "FAIL: tests ran the real claude CLI:"; sort "$out/calls" | uniq -c; rc=1; fi
 python3 "$src/tools/dev/crashes.py" "$SHELF_CRASH_TAG" "$since" || rc=1

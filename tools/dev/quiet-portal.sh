@@ -4,7 +4,7 @@
 case "$XDG_RUNTIME_DIR" in /run/user/*) echo "quiet-portal.sh: not in a real session" >&2; return 1 2>/dev/null || exit 1;; esac
 _prt=$XDG_RUNTIME_DIR/portal
 mkdir -p "$_prt/config/xdg-desktop-portal" "$_prt/data"
-printf '[preferred]\ndefault=none\norg.freedesktop.impl.portal.Settings=kde\n' | tee "$_prt/config/xdg-desktop-portal/kde-portals.conf" > "$_prt/config/xdg-desktop-portal/portals.conf"
+printf '[preferred]\ndefault=none\norg.freedesktop.impl.portal.Settings=kde;shelf-settings\n' | tee "$_prt/config/xdg-desktop-portal/kde-portals.conf" > "$_prt/config/xdg-desktop-portal/portals.conf"
 _owned() { gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner "$1" 2>/dev/null | grep -q true; }
 _started() { for _ in $(seq 40); do _owned "$1" && return; sleep 0.25; done; echo "quiet-portal.sh: $1 didn't start" >&2; }
 XDG_DATA_HOME=$_prt/data /usr/lib/xdg-permission-store --replace > "$_prt/store.log" 2>&1 & QUIET_PORTAL_PIDS=$!

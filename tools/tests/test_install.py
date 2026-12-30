@@ -79,7 +79,7 @@ class Install(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.r = Path(self.tmp.name)
-        for d in ("fake", "log", "db", "tmp", "proc", "dev", "root", "etc/systemd/system", "etc/mkinitcpio.d", "units", "provides", "conflicts", "boot/loader/entries", "home/tanner/src/packaging/arch/shelf", "home/tanner/src/tools",
+        for d in ("fake", "log", "db", "tmp", "proc", "dev", "root", "etc/systemd/system", "etc/mkinitcpio.d", "units", "provides", "conflicts", "boot/loader/entries", "home/taylor/src/packaging/arch/shelf", "home/taylor/src/tools",
                   "usr/bin", "usr/lib", "usr/share/shelf/keyd", "usr/share/sddm/themes/shelf", "usr/share/plymouth/themes/shelf", "var/lib/iwd", "var/lib/sddm", "etc/keyd"):
             (self.r / d).mkdir(parents=True)
         # This computer's programs, without those that install.sh takes as a sign of another boot setup (CachyOS has them)
@@ -91,7 +91,7 @@ class Install(unittest.TestCase):
             f = self.r / "fake" / name
             f.write_text("#!/bin/bash\n" + body + "\n")
             f.chmod(0o755)
-        self.write("etc/passwd", f"root:x:0:0::/root:/bin/bash\ntanner:x:{os.getuid()}:{os.getgid()}::/home/tanner:/bin/bash\n")
+        self.write("etc/passwd", f"root:x:0:0::/root:/bin/bash\ntaylor:x:{os.getuid()}:{os.getgid()}::/home/taylor:/bin/bash\n")
         self.write("etc/os-release", 'NAME="Arch Linux"\nID=arch\n')
         self.write("etc/mkinitcpio.d/linux.preset", "")
         self.write("etc/plymouth-theme", "bgrt\n")
@@ -106,12 +106,12 @@ class Install(unittest.TestCase):
         self.write("var/lib/iwd/Home.psk", "[Security]\nPassphrase=secret pass\n")
         for f in ("base.conf", "mac-layout.conf"):
             shutil.copy(REPO / "keyd" / f, self.r / "usr/share/shelf/keyd" / f)
-        src = self.r / "home/tanner/src"
+        src = self.r / "home/taylor/src"
         for f in ("shelf-uninstall", "shelf-setup", "setup-steps.sh"):
             shutil.copy(REPO / "tools" / f, self.r / "fake" / f)
         for f in ("CMakeLists.txt", "install.sh", "tools/setup-steps.sh", "tools/shelf-update", "packaging/arch/shelf/PKGBUILD"):
             shutil.copy(REPO / f, src / f)
-        self.write("home/tanner/src/apple-assets/icons/a.png", "x")
+        self.write("home/taylor/src/apple-assets/icons/a.png", "x")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -124,7 +124,7 @@ class Install(unittest.TestCase):
         return (self.r / path).read_text()
 
     def install(self, ok=True, folder="src", **env):
-        self.run_in(["bash", f"/home/tanner/{folder}/install.sh"], ok, **env)
+        self.run_in(["bash", f"/home/taylor/{folder}/install.sh"], ok, **env)
         self.assertFalse(ok and "Install failed" in self.said, self.said[-3000:])
 
     def uninstall(self, *args, ok=True):
@@ -144,7 +144,7 @@ class Install(unittest.TestCase):
     def run_in(self, what, ok=True, **env):
         cmd = ["bwrap", "--unshare-pid", "--unshare-net", "--die-with-parent", "--bind", self.r, "/", "--ro-bind", "/usr/bin", "/usr/bin", "--ro-bind", "/usr/lib", "/usr/lib",
                "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib", "/lib64", "--proc", "/proc", "--dev", "/dev", "--clearenv"]
-        for k, v in {"PATH": "/fake:/tools", "HOME": "/home/tanner", "USER": "tanner", "LANG": "C.UTF-8", "SHELF_NO_REBOOT": "1", "SHELF_CMDLINE_FILE": "/cmdline", **env}.items():
+        for k, v in {"PATH": "/fake:/tools", "HOME": "/home/taylor", "USER": "taylor", "LANG": "C.UTF-8", "SHELF_NO_REBOOT": "1", "SHELF_CMDLINE_FILE": "/cmdline", **env}.items():
             cmd += ["--setenv", k, v]
         r = subprocess.run([*cmd, "--chdir", "/", *what], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
         for link in ("bin", "lib", "lib64"):
@@ -170,11 +170,11 @@ class Install(unittest.TestCase):
             self.assertTrue((self.r / "db" / p).exists(), p)
         self.assertEqual(self.read("var/lib/shelf/kwin-built-against").strip(), "1-1")
         # the way back starts here
-        kept = self.r / "home/tanner/.local/share/shelf/packages/current"
+        kept = self.r / "home/taylor/.local/share/shelf/packages/current"
         self.assertEqual(sorted(kept.glob("*.zst"))[0].name, f"shelf-desktop-{VERSION}-x86_64.pkg.tar.zst")
-        self.assertEqual(list((self.r / "home/tanner/.cache").glob("shelf-pkgs*")), [])
+        self.assertEqual(list((self.r / "home/taylor/.cache").glob("shelf-pkgs*")), [])
         # login, keyboard, network, boot
-        self.assertIn("shelf.desktop\nUser=tanner", self.read("var/lib/sddm/state.conf"))
+        self.assertIn("shelf.desktop\nUser=taylor", self.read("var/lib/sddm/state.conf"))
         self.assertEqual(self.read("etc/keyd/shelf.conf"), (REPO / "keyd/base.conf").read_text())
         wifi = self.r / "etc/NetworkManager/system-connections/Home.nmconnection"
         self.assertIn("psk=secret pass", wifi.read_text())
@@ -186,7 +186,7 @@ class Install(unittest.TestCase):
         self.assertNotRegex(ctl, r"(?m)^(stop|restart|reboot)")   # nothing is torn down under a running system
         self.assertIn("base udev plymouth autodetect", self.read("etc/mkinitcpio.conf"))
         self.assertIn("rw quiet splash\n", self.read("boot/loader/entries/arch.conf"))
-        self.assertTrue((self.r / "home/tanner/.local/share/shelf/setup-assistant.pending").exists())
+        self.assertTrue((self.r / "home/taylor/.local/share/shelf/setup-assistant.pending").exists())
         # what it changed is backed up as it was, and the manifest says where it belongs
         (b,) = self.backups()
         self.assertEqual((b / "etc/keyd/shelf.conf").read_text(), "# his own\n")
@@ -227,8 +227,8 @@ class Install(unittest.TestCase):
             self.assertTrue((self.r / "units" / u).exists(), u)
         self.assertEqual(self.read("units-default"), "graphical.target\n")
         self.assertEqual(self.read("usr/share/shelf/login/wallpaper.jpg"), "tide")   # the desktop's own, where there are no files of Apple's
-        self.assertIn("shelf.desktop\nUser=tanner", self.read("var/lib/sddm/state.conf"))
-        self.assertTrue((self.r / "home/tanner/.local/share/shelf/setup-assistant.pending").exists())
+        self.assertIn("shelf.desktop\nUser=taylor", self.read("var/lib/sddm/state.conf"))
+        self.assertTrue((self.r / "home/taylor/.local/share/shelf/setup-assistant.pending").exists())
         for p in ("plasma-desktop", "noto-fonts-cjk", "power-profiles-daemon"):   # Plasma's session file came with Shelf: that is no other desktop
             self.assertTrue((self.r / "db" / p).exists(), p)
         self.assertNotRegex(self.read("log/systemctl"), r"(?m)^(stop|start|restart|reboot)|--now")
@@ -254,7 +254,7 @@ class Install(unittest.TestCase):
 
     def release(self, version, kwin="1", qt="1"):
         """the folder a tester gets (packaging/test-release)"""
-        d = self.r / "home/tanner/shelf-test"
+        d = self.r / "home/taylor/shelf-test"
         shutil.rmtree(d, ignore_errors=True)
         (d / "packages").mkdir(parents=True)
         for f in ("packaging/test-release/install.sh", "tools/setup-steps.sh"):
@@ -268,6 +268,7 @@ class Install(unittest.TestCase):
         shutil.copy(REPO / "tools/shelf-update", self.r / "fake/shelf-update")
         return d
 
+    @unittest.skipUnless((REPO / "packaging/test-release").is_dir(), "not in the free source tree")
     def test_the_testers_folder(self):
         self.cachyos()
         for p in ("kwin", "qt6-base"):
@@ -277,13 +278,13 @@ class Install(unittest.TestCase):
         # damaged on the way: nothing happens
         with open(d / "packages/shelf-shell-0.1.0.r1.a-1-x86_64.pkg.tar.zst", "ab") as f:
             f.write(b"x")
-        self.run_in(["bash", "/home/tanner/shelf-test/install.sh", "--yes"], ok=False)
+        self.run_in(["bash", "/home/taylor/shelf-test/install.sh", "--yes"], ok=False)
         self.assertIn("The download is damaged", self.said)
         self.assertFalse((self.r / "db/shelf-shell").exists())
         self.release("0.1.0.r1.a")
-        self.run_in(["bash", "/home/tanner/shelf-test/install.sh"], ok=False)   # nobody there to say yes
+        self.run_in(["bash", "/home/taylor/shelf-test/install.sh"], ok=False)   # nobody there to say yes
         self.assertFalse((self.r / "db/shelf-shell").exists())
-        self.run_in(["bash", "/home/tanner/shelf-test/install.sh", "--yes"])
+        self.run_in(["bash", "/home/taylor/shelf-test/install.sh", "--yes"])
         self.assertEqual(self.read("db/shelf-shell").strip(), "0.1.0.r1.a-1")
         self.assertEqual(self.read("var/lib/shelf/desktops-before"), "plasma.desktop\n")
         self.assertNotIn("shelf", self.read("var/lib/shelf/packages-before"))
@@ -293,10 +294,10 @@ class Install(unittest.TestCase):
         self.assertEqual({k for k in before.keys() | after.keys() if before.get(k) != after.get(k)}, {"units/power-profiles-daemon"})
         # a newer one over it, and there is a way back
         self.release("0.1.0.r2.b", kwin="2")
-        self.run_in(["bash", "/home/tanner/shelf-test/install.sh", "--yes"])
+        self.run_in(["bash", "/home/taylor/shelf-test/install.sh", "--yes"])
         self.assertIn("built for KWin 2", self.said)
         self.assertEqual(self.read("db/shelf-shell").strip(), "0.1.0.r2.b-1")
-        self.assertTrue(list((self.r / "home/tanner/.local/share/shelf/packages/previous").glob("shelf-shell-0.1.0.r1.a*")))
+        self.assertTrue(list((self.r / "home/taylor/.local/share/shelf/packages/previous").glob("shelf-shell-0.1.0.r1.a*")))
         self.uninstall("--apply")
         self.assertEqual(self.state(), before)
 
@@ -374,7 +375,7 @@ class Install(unittest.TestCase):
         self.assertEqual(self.state(), before)
         self.assertEqual([p.name for p in (self.r / "db").glob("shelf*")], [])
         self.assertTrue((self.r / "db/kwin").exists())   # not Shelf's to remove
-        self.assertIn("kwin", self.read("home/tanner/packages-since-shelf.txt"))
+        self.assertIn("kwin", self.read("home/taylor/packages-since-shelf.txt"))
 
     def test_installed_again_after_an_uninstall(self):
         """what was here before the first time doesn't count any more"""
@@ -559,9 +560,9 @@ class Install(unittest.TestCase):
         self.assertEqual(self.state(), before)
 
     def test_a_folder_that_is_in_the_way_is_kept(self):
-        self.write("home/tanner/shelf/mine.txt", "mine")
+        self.write("home/taylor/shelf/mine.txt", "mine")
         self.install()
-        (moved,) = (self.r / "home/tanner").glob("shelf.bak-*")
+        (moved,) = (self.r / "home/taylor").glob("shelf.bak-*")
         self.assertEqual((moved / "mine.txt").read_text(), "mine")
 
 

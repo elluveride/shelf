@@ -11,6 +11,6 @@ Shelf's own code is under the [GNU General Public License, version 3](LICENSE), 
 | `data/emoji` | Unicode licence, [LICENSE.txt](data/emoji/LICENSE.txt) |
 
 **Not covered, and nobody may pass it on:** `apple-assets/`, `design/reference-pack/`, `design/references/`, Apple's logo in
-`session/fastfetch/apple.txt`, and anything built from them (the `shelf-icons` package of such a build). They are Apple's.
+`session/fastfetch/apple.txt`, and anything built from them (the `shelf-icons` package of such a build). They are Apple's. The free source tree has none of these.
 
 All of these fit together with version 3 of the GPL.

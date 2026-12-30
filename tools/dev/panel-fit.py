@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Every panel and pop-up on a small display: nothing of it may lie outside. Asks the shell itself (org.shelf.ShellDev.Outside) and
-KWin for the windows. 1024 x 640; FIT_SCALE=1.25 with 1280 x 800, FIT_SCALE=1.5 with 1920 x 1080 and 1536 x 960.
+KWin for the windows. 1024 x 640; FIT_SCALE=1.25 with 1280 x 800, FIT_SCALE=1.5 with 1920 x 1080 and 1536 x 960,
+FIT_SCALE=2 with 2880 x 1800 and 2048 x 1280.
   export UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<existing dir>
   SHELL_WRAP='env SHELF_DEV_INPUT=1' SHOT_W=1024 SHOT_H=640 SHOT_APP_WAIT=250 SHOT_APP_EXITS=1 \\
   SHOT_APP_CMD='python3 tools/dev/panel-fit.py dark' tools/dev/kwin-shot.sh build OUT dark-run-fit -- --demo"""

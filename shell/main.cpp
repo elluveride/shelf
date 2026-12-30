@@ -526,7 +526,7 @@ void openSurface(QQmlEngine *engine, const QString &what)
     else if (what == u"emoji"_s) engine->singletonInstance<EmojiPicker *>(u"ShelfShell"_s, u"EmojiPicker"_s)->toggle();
     else if (what == u"voice"_s) state->VoiceKey(true);   // push-to-talk held (needs the daemon)
     else if (what == u"cc"_s) state->setControlCenterOpen(true);
-    else if (what.startsWith(u"cc:"_s)) {   // a module's detail: cc:wifi, cc:bluetooth, cc:focus, cc:sound
+    else if (what.startsWith(u"cc:"_s)) {   // a module's detail: cc:wifi, cc:bluetooth, cc:focus, cc:sound, cc:keylight
         state->setControlCenterOpen(true);
         if (engineDetails) engineDetails->setOpen(what.section(u':', 1));
     }

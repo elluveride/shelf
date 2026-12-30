@@ -46,7 +46,7 @@ and `page.js`, which steers Apple's documented MusicKit object. The songs are pr
 doesn't bring along. Zen loads it from Google when the page first asks. Until then the page can't play anything, not even previews,
 and a line at the bottom of the window says so. Zen 1.28b for Linux accepts Widevine. Zen signs only its Windows and macOS builds
 for Widevine's stricter check, so whether Apple's server lets the Linux build play full songs is not known. **Nobody has tried it signed in**, so the
-Setup Assistant and Settings don't offer it (the owner, 29 December). To try it: `offerApple=true` under `[Music]` in
+Setup Assistant and Settings don't offer it (nobody has heard full songs on Linux with it yet). To try it: `offerApple=true` under `[Music]` in
 `~/.config/shelf/shell.conf`, then Settings > Desktop & Dock > Music.
 
 Tests: `tools/dev/music-services.sh` (nested: question, install from a stand-in for Flathub, one Music),
@@ -89,7 +89,7 @@ Zen updates Better Lyrics. If you remove it, it stays removed; delete `shelf-mus
 | `session/music/user.js` | preferences: a marked block in the profile's `user.js`; lines outside it stay |
 | `session/music/userChrome.css` | hides the browser; the traffic lights come from `session/zen/userChrome.css` |
 | `session/music/userContent.css` | the look of the page |
-| `session/music/lyrics-theme.css` | the lyrics theme Better Lyrics starts with; his from then on (`session/music/README.md`) |
+| `session/music/lyrics-theme.css` | the lyrics theme Better Lyrics starts with; whoever uses it owns it from then on (`session/music/README.md`) |
 | `session/music/companion/` | an extension with access to Zen's own window: links, closing, keys, the bar, commands |
 
 The profile is `~/.var/app/app.zen_browser.zen/shelf-music` (Flatpak) or `~/.local/share/shelf/music` (Zen from a package). The

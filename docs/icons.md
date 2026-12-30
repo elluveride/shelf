@@ -26,7 +26,7 @@ poppler, both optional: without them the document icon stays.
 
 Symbols: `apple-assets/symbols` first, then drawings of Shelf's own in `shelfkit/symbols` (some are Lucide's, see the README.md there). A build
 without Apple's files has only those, so every name in use needs one: `tools/tests/test_symbols.py`. After using a new symbol name,
-run `tools/dev/gen-sf-symbols.py` (needs the SF Pro font installed).
+draw it there; a checkout with Apple's files also exports Apple's (`gen-sf-symbols.py`, not in the free source tree).
 
 ## The user's choice
 

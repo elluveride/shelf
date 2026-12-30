@@ -20,7 +20,7 @@ def load(name, file):
     return module
 
 
-audit, gen = load("icon_audit", "tools/dev/icon-audit.py"), load("gen_sf_symbols", "tools/dev/gen-sf-symbols.py")
+audit, gen = load("icon_audit", "tools/dev/icon-audit.py"), load("symbol_names", "tools/dev/symbol_names.py")
 
 
 def drawings(folder):

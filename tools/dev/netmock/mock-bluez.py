@@ -42,7 +42,7 @@ class Bluez(Mock):
         self.add("/org/bluez", {B + ".AgentManager1": {}}, signal=False)
         if adapter:
             self.add(HCI, {A1: {"Address": ("s", "00:1A:7D:DA:71:13"), "Name": ("s", "shelf"),
-                                "Alias": ("s", "Tanner\u2019s PC"), "Powered": ("b", powered),
+                                "Alias": ("s", "Taylor\u2019s PC"), "Powered": ("b", powered),
                                 "Discovering": ("b", False), "Pairable": ("b", True)}}, signal=False)
             for addr, name, icon, connected in PAIRED:
                 self.add(dev_path(addr), {D1: self._dev(addr, name, icon, paired=True, connected=connected)},

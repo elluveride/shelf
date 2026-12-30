@@ -55,7 +55,7 @@ private Q_SLOTS:
         QVERIFY(find(w.others(), u"Home"_s).isEmpty());
         QVERIFY(find(w.others(), u"Campus"_s).value(u"enterprise"_s).toBool());
         QVERIFY(!find(w.others(), u"Cafe Guest"_s).value(u"secure"_s).toBool());
-        QCOMPARE(find(w.others(), u"Brookwood-5G"_s).value(u"security"_s).toString(), u"WPA3"_s);
+        QCOMPARE(find(w.others(), u"Birchwood-5G"_s).value(u"security"_s).toString(), u"WPA3"_s);
         QTRY_COMPARE(netmock::calls(NM, u"RequestScan"_s).size(), 1);
     }
     void joinDetailsDisconnect()
@@ -64,11 +64,11 @@ private Q_SLOTS:
         w.setActive(true);
         QTRY_VERIFY(w.available());
         QSignalSpy joined(&w, &Wifi::joined);
-        w.join(u"Brookwood"_s, u"hunter22"_s);
-        QCOMPARE(w.joiningSsid(), u"Brookwood"_s);
+        w.join(u"Birchwood"_s, u"hunter22"_s);
+        QCOMPARE(w.joiningSsid(), u"Birchwood"_s);
         QTRY_COMPARE(joined.size(), 1);
         QVERIFY(w.joiningSsid().isEmpty());
-        QTRY_VERIFY(connectedTo(w, u"Brookwood"_s));
+        QTRY_VERIFY(connectedTo(w, u"Birchwood"_s));
         const QVariantMap c = w.current();
         QCOMPARE(c[u"ip"_s].toString(), u"192.168.1.42"_s);
         QCOMPARE(c[u"subnet"_s].toString(), u"255.255.255.0"_s);
@@ -76,10 +76,10 @@ private Q_SLOTS:
         QCOMPARE(c[u"dns"_s].toString(), u"192.168.1.1, 9.9.9.9"_s);
         QCOMPARE(c[u"channel"_s].toString(), u"36 (5 GHz)"_s);
         QCOMPARE(c[u"speed"_s].toString(), u"866 Mbps"_s);
-        QVERIFY(find(w.known(), u"Brookwood"_s).value(u"active"_s).toBool());
+        QVERIFY(find(w.known(), u"Birchwood"_s).value(u"active"_s).toBool());
         w.disconnectCurrent();
         QTRY_VERIFY(w.current().isEmpty());
-        QVERIFY(!find(w.known(), u"Brookwood"_s).isEmpty());   // disconnecting keeps it saved
+        QVERIFY(!find(w.known(), u"Birchwood"_s).isEmpty());   // disconnecting keeps it saved
     }
     void savedAndOpenNeedNoPassword()
     {
@@ -116,17 +116,17 @@ private Q_SLOTS:
         QTRY_COMPARE(ask.size(), 1);
         QVERIFY(netmock::calls(NM, u"AddAndActivateConnection"_s).isEmpty());
 
-        w.join(u"Campus"_s, u"wrongpass"_s, u"tanner"_s);
+        w.join(u"Campus"_s, u"wrongpass"_s, u"taylor"_s);
         QTRY_COMPARE(ask.size(), 2);
         QVERIFY(w.error().contains(u"user name"_s));
         QTRY_VERIFY(find(w.known(), u"Campus"_s).isEmpty());   // the refused profile is gone again
 
-        w.join(u"Campus"_s, u"secret12"_s, u"tanner"_s, u"wifi.school.edu"_s);
+        w.join(u"Campus"_s, u"secret12"_s, u"taylor"_s, u"wifi.school.edu"_s);
         QTRY_VERIFY(connectedTo(w, u"Campus"_s));
         const QJsonObject s = netmock::calls(NM, u"AddAndActivateConnection"_s).last()[u"body"][0].toObject();
         QCOMPARE(s[u"802-11-wireless-security"][u"key-mgmt"].toString(), u"wpa-eap"_s);
         const QJsonObject x = s[u"802-1x"].toObject();
-        QCOMPARE(x[u"identity"].toString(), u"tanner"_s);
+        QCOMPARE(x[u"identity"].toString(), u"taylor"_s);
         QCOMPARE(x[u"password"].toString(), u"secret12"_s);
         QCOMPARE(x[u"eap"].toArray().first().toString(), u"peap"_s);
         QCOMPARE(x[u"phase2-auth"].toString(), u"mschapv2"_s);

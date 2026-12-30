@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Every app window at 100, 125 and 150 %: it opens, it follows Dark Mode (from the start, without the KDE platform theme too, and
+"""Every app window at 100, 125 and 150 % (or WALK_SCALES=2, with SHOT_W=2880 SHOT_H=1800): it opens, it follows Dark Mode (from the start, without the KDE platform theme too, and
 when the mode changes under it), and Terminal's block graphics have no seams. Run like apps-round-e2e.py:
   SHOT_APP_CMD="UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<dir> python3 tools/dev/scale-walk.py dark [part...]" \\
   SHOT_APP_EXITS=1 SHOT_APP_WAIT=600 tools/dev/kwin-shot.sh build <out> dark-run-scales
@@ -29,6 +29,7 @@ with zipfile.ZipFile(docs / "Fine.zip", "w") as z:
     z.writestr("a.txt", "1")
 (docs / "Broken.zip").write_bytes((docs / "Fine.zip").read_bytes()[:40])   # all of a.txt is in it, but not the end
 scale = 1.0
+SCALES = [float(s) for s in os.environ.get("WALK_SCALES", "").split()]
 
 
 def set_scale(s):
@@ -57,7 +58,7 @@ def stop(p):
 def crop(name, g):
     path = ui.capture(name)
     im = Image.open(path).convert("RGB")
-    k = im.width / (1440 / scale)
+    k = scale
     im = im.crop([round(v * k) for v in (g[0], g[1], g[0] + g[2], g[1] + g[3])])
     im.save(path)
     return im
@@ -76,7 +77,7 @@ APPS = [("shelf-textedit", ["Plan.txt"], "org.shelf.textedit"), ("shelf-preview"
 
 
 def apps():
-    for s in (1.0, 1.25, 1.5):
+    for s in SCALES or (1.0, 1.25, 1.5):
         set_scale(s)
         for exe, args, app in APPS:
             p = start([exe, *[str(docs / a) for a in args]])
@@ -141,7 +142,7 @@ def seams(im):
 def blocks():
     script = docs / "blocks.sh"
     script.write_text("clear\nfor i in 1 2 3 4 5 6 7 8; do printf '\\033[31m'; for j in $(seq 24); do printf '\\xe2\\x96\\x88'; done; printf '\\033[0m\\n'; done\nsleep 60\n")
-    for s in (1.0, 1.25, 1.5, 1.75):
+    for s in SCALES or (1.0, 1.25, 1.5, 1.75):
         set_scale(s)
         p = start(["shelf-terminal", "-e", "bash", str(script)])
         g = ui.window("org.shelf.terminal", 10)

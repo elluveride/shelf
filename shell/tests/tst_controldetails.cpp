@@ -12,19 +12,19 @@ class TestControlDetails : public QObject
 private Q_SLOTS:
     void wifi()
     {
-        // `nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list` from the owner's box (one SSID on many APs, hidden
+        // what `nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list` prints (one SSID on many APs, hidden
         // networks), plus an escaped colon and a connected open network
-        const QString list = u" :Brookwood:100:WPA2\n ::100:WPA2\n :Brookwood:87:WPA2\n ::84:WPA2 WPA3\n"
-                             " :Starlinked2.5:84:WPA2\n :Cafe\\:Guest:40:\n*:Home:62:WPA2\n"_s;
+        const QString list = u" :Birchwood:100:WPA2\n ::100:WPA2\n :Birchwood:87:WPA2\n ::84:WPA2 WPA3\n"
+                             " :Cabin2.5:84:WPA2\n :Cafe\\:Guest:40:\n*:Home:62:WPA2\n"_s;
         const QStringList known = ControlDetails::parseKnownWifi(u"Wired connection 1:802-3-ethernet\nHome:802-11-wireless\n"
-                                                                 "Starlinked2.5:802-11-wireless\nlo:loopback\n"_s);
-        QCOMPARE(known, (QStringList{u"Home"_s, u"Starlinked2.5"_s}));
+                                                                 "Cabin2.5:802-11-wireless\nlo:loopback\n"_s);
+        QCOMPARE(known, (QStringList{u"Home"_s, u"Cabin2.5"_s}));
         const QVariantList nets = ControlDetails::parseWifi(list, known);
-        QCOMPARE(nets.size(), 4);                                        // hidden dropped, Brookwood once
+        QCOMPARE(nets.size(), 4);                                        // hidden dropped, Birchwood once
         QCOMPARE(nets[0].toMap()[u"ssid"_s].toString(), u"Home"_s);       // connected first
         QVERIFY(nets[0].toMap()[u"active"_s].toBool());
-        QCOMPARE(nets[1].toMap()[u"ssid"_s].toString(), u"Starlinked2.5"_s);   // then known
-        QCOMPARE(nets[2].toMap()[u"ssid"_s].toString(), u"Brookwood"_s);       // then by signal
+        QCOMPARE(nets[1].toMap()[u"ssid"_s].toString(), u"Cabin2.5"_s);   // then known
+        QCOMPARE(nets[2].toMap()[u"ssid"_s].toString(), u"Birchwood"_s);       // then by signal
         QCOMPARE(nets[2].toMap()[u"signal"_s].toInt(), 100);
         QCOMPARE(nets[3].toMap()[u"ssid"_s].toString(), u"Cafe:Guest"_s);
         QVERIFY(!nets[3].toMap()[u"secure"_s].toBool());
@@ -38,7 +38,7 @@ private Q_SLOTS:
         using B = Bluetooth;
         B::ManagedObjects o;
         o[QDBusObjectPath(u"/org/bluez/hci0"_s)][u"org.bluez.Adapter1"_s] =
-            QVariantMap{{u"Alias"_s, u"Tanner's PC"_s}, {u"Powered"_s, true}, {u"Discovering"_s, false}};
+            QVariantMap{{u"Alias"_s, u"Taylor's PC"_s}, {u"Powered"_s, true}, {u"Discovering"_s, false}};
         auto dev = [&](const QString &mac, const QString &alias, bool paired, bool connected, QVariant rssi = {}) {
             QVariantMap m{{u"Address"_s, mac}, {u"Alias"_s, alias}, {u"Paired"_s, paired}, {u"Connected"_s, connected},
                           {u"Adapter"_s, QVariant::fromValue(QDBusObjectPath(u"/org/bluez/hci0"_s))}};
@@ -55,7 +55,7 @@ private Q_SLOTS:
         const B::State s = B::parse(o, {u"/org/bluez/hci0/dev_11_22_33_44_55_66"_s});
         QVERIFY(s.hasAdapter);
         QVERIFY(s.powered);
-        QCOMPARE(s.adapterName, u"Tanner's PC"_s);
+        QCOMPARE(s.adapterName, u"Taylor's PC"_s);
         QCOMPARE(s.devices.size(), 2);
         QCOMPARE(s.devices[0].toMap()[u"name"_s].toString(), u"AirPods Pro"_s);   // connected first
         QVERIFY(s.devices[1].toMap()[u"busy"_s].toBool());

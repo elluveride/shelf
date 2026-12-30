@@ -104,6 +104,20 @@ inline bool hasTouchpad()
     return false;
 }
 
+// Lights under the keys: an LED called <maker>::kbd_backlight. The Caps Lock and Kana lamps are LEDs too and don't count.
+struct KeyLight { QString name; int level = 0, max = 0; };
+inline QList<KeyLight> keyLights()
+{
+    QList<KeyLight> out;
+    const QString leds = sys() + QStringLiteral("/class/leds/");
+    for (const QString &e : entries(leds, {QStringLiteral("*kbd_backlight*")})) {
+        const KeyLight k{e, text(leds + e + QStringLiteral("/brightness")).toInt(), text(leds + e + QStringLiteral("/max_brightness")).toInt()};
+        if (k.max > 0)
+            out << k;
+    }
+    return out;
+}
+
 // `nmcli -t -f TYPE,STATE,CONNECTION device`. A Wi-Fi card is "unavailable" when Wi-Fi is switched off: still there, and the
 // switch has to stay. "unmanaged": another program runs it, NetworkManager can't.
 struct Network { bool wifi = false, ethernet = false; QString ssid; };

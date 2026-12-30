@@ -40,7 +40,6 @@ public:
 
     // Shared with tests: the shadow image for a preset. sigma is the Gaussian standard deviation (pt);
     // padding = ceil(3 sigma + |offsetY|) on every side.
-    static QImage renderShadow(float radius, float offsetY, float sigma, float alpha, QMarginsF *padding);
 
 protected:
     void hoverMoveEvent(QHoverEvent *event) override;

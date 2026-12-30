@@ -5,7 +5,7 @@ add_custom_command(OUTPUT ${SHELFKIT_GEN_QML}
     COMMAND ${CMAKE_COMMAND} -E copy ${SHELF_GEN_DIR}/qml/ShelfKit/Tokens.qml ${SHELFKIT_GEN_QML}
     DEPENDS ${SHELF_GEN_DIR}/qml/ShelfKit/Tokens.qml)
 set_source_files_properties(${SHELFKIT_GEN_QML} PROPERTIES QT_QML_SINGLETON_TYPE TRUE QT_RESOURCE_ALIAS Tokens.qml)
-set(SHELFKIT_QML Glass SFSymbol TrafficLights AppIcon Capsule CapsuleStroke GlassRim WindowDragArea MotionAnimation MotionColorAnimation MenuEnter MenuExit MenuBlink Sheet ConfirmSheet ThumbnailGestures SoftBlur DotRing Scroller MenuTyping MenuAim HelpTag HelpTagClock MenuArrow MenuList TagShape SectionChevron WeatherGlyph WeatherSky)
+set(SHELFKIT_QML Glass SFSymbol TrafficLights AppIcon Capsule CapsuleStroke GlassRim WindowDragArea MotionAnimation MotionColorAnimation MenuEnter MenuExit MenuBlink Sheet ConfirmSheet ThumbnailGestures SoftBlur DotRing Scroller SwipePages MenuTyping MenuAim HelpTag HelpTagClock MenuArrow MenuList TagShape SectionChevron WeatherGlyph WeatherSky)
 list(TRANSFORM SHELFKIT_QML PREPEND qml/ShelfKit/ OUTPUT_VARIABLE SHELFKIT_QML_FILES)
 list(TRANSFORM SHELFKIT_QML_FILES APPEND .qml)
 foreach(f ${SHELFKIT_QML_FILES})
@@ -34,6 +34,7 @@ qt_add_qml_module(shelfkit
         src/uifont.h src/uifont.cpp src/uifontqml.h
         src/scrollcore.h src/scrollcore.cpp
         src/scrollengine.h src/scrollengine.cpp src/menuhold.h src/menuhold.cpp
+        src/swipearea.h src/swipearea.cpp
         src/xwaylandguard.h src/xwaylandguard.cpp
         src/quicktyping.h src/quicktyping.cpp
 )
@@ -124,7 +125,7 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME shelfkit-menublink COMMAND tst_menublink)
     set_tests_properties(shelfkit-menublink PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-    foreach(t scroll menulist)
+    foreach(t scroll menulist swipe)
         add_executable(tst_${t} tests/tst_${t}.cpp)
         set_target_properties(tst_${t} PROPERTIES AUTOMOC ON)
         target_compile_definitions(tst_${t} PRIVATE SETTINGS_CONTROLS="${CMAKE_SOURCE_DIR}/apps/settings/qml/controls")

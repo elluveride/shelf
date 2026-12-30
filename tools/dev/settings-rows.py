@@ -240,7 +240,7 @@ if "replace" in PARTS:
     ui.check("saved", ui.wait_for(lambda: "practice" in conf("shelf/textinput.conf"), 4), conf("shelf/textinput.conf"))
     ui.type_text("cb")
     ui.key(ui.RETURN)
-    ui.type_text("Coach Brecht")
+    ui.type_text("Coach Becker")
     ui.key(ui.RETURN, 0.8)
     shot("replace-list")
     press("omw, replaced with*")
@@ -249,7 +249,7 @@ if "replace" in PARTS:
     shot("replace-removed")
     ui.quit_apps(APP)
     time.sleep(1)
-    for name, want in (("note.txt", "Coach Brecht said"), ("script.py", "cb said")):
+    for name, want in (("note.txt", "Coach Becker said"), ("script.py", "cb said")):
         f = docs / name
         f.write_text("")
         te = subprocess.Popen(["shelf-textedit", str(f)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

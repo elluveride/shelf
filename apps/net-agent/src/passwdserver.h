@@ -33,7 +33,7 @@ public:
     // export on `bus` and take the name (queued behind kiod6 if KDE's already runs)
     bool start(const QDBusConnection &bus);
 
-    // "smb-tanner@nas:445" (KDE's createCacheKey)
+    // "smb-taylor@nas:445" (KDE's createCacheKey)
     static QString cacheKey(const KIO::AuthInfo &info);
     // the server's name as the sheet shows it: host, or "host:port" for a non-default port
     static QString serverLabel(const QUrl &url);

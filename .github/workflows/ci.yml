@@ -1,13 +1,13 @@
 name: ci
-# Every run costs Actions minutes of the owner's account (private repository): one build with tests is about 1700 compile steps
+# In a private repository every run costs Actions minutes: one build with tests is about 1700 compile steps
 # on a small runner. So: only main, pull requests, and by hand (Actions > ci > Run workflow).
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
-  # OFF until the owner wants it. It would find out within a day that a new KWin or Qt in Arch breaks Shelf, before
-  # `shelf-update` meets it on his computer. Once a week is about four runs a month; daily is about thirty.
+  # OFF for now. It would find out within a day that a new KWin or Qt in Arch breaks Shelf, before
+  # `shelf-update` meets it on somebody's computer. Once a week is about four runs a month; daily is about thirty.
   # GitHub only runs it from the main branch.
   # schedule:
   #   - cron: "17 9 * * 6"     # Saturdays, 09:17 UTC

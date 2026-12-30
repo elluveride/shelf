@@ -83,6 +83,20 @@ private Q_SLOTS:
         put(u"input/event2/device/capabilities/abs"_s, "2e0800000000003");
         QVERIFY(Hardware::hasTouchpad());
     }
+    void keyLights()
+    {
+        put(u"leds/input3::capslock/brightness"_s, "1");
+        put(u"leds/input3::capslock/max_brightness"_s, "1");
+        put(u"leds/input3::kana/max_brightness"_s, "1");
+        QVERIFY(Hardware::keyLights().isEmpty());
+        put(u"leds/tpacpi::kbd_backlight/brightness"_s, "1");
+        put(u"leds/tpacpi::kbd_backlight/max_brightness"_s, "2");
+        put(u"leds/broken::kbd_backlight/max_brightness"_s, "0");
+        const auto k = Hardware::keyLights();
+        QCOMPARE(k.size(), 1);
+        QCOMPARE(k[0].name, u"tpacpi::kbd_backlight"_s);
+        QVERIFY(k[0].level == 1 && k[0].max == 2);
+    }
     void networkManager()
     {
         // Wi-Fi switched off: "unavailable", and it has to be possible to switch it on again

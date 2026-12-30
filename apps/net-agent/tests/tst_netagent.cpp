@@ -85,10 +85,10 @@ private Q_SLOTS:
     }
     void nmWifiPassword()
     {
-        auto *w = ask(NM, u"AskSecrets"_s, {u"Brookwood"_s, u"802-11-wireless-security"_s, QStringList(), 1u});
+        auto *w = ask(NM, u"AskSecrets"_s, {u"Birchwood"_s, u"802-11-wireless-security"_s, QStringList(), 1u});
         QTRY_VERIFY(m_last);
         QCOMPARE(m_last->kind(), u"wifi"_s);
-        QCOMPARE(m_last->title(), u"The Wi-Fi network \u201cBrookwood\u201d requires a WPA2 password."_s);
+        QCOMPARE(m_last->title(), u"The Wi-Fi network \u201cBirchwood\u201d requires a WPA2 password."_s);
         QVERIFY(m_last->error().isEmpty());
         QVERIFY(m_last->showPasswordToggle());
         m_last->accept({}, u"hunter22"_s, false);
@@ -98,7 +98,7 @@ private Q_SLOTS:
     }
     void nmWifiRetryAndCancel()
     {
-        auto *w = ask(NM, u"AskSecrets"_s, {u"Brookwood"_s, u"802-11-wireless-security"_s, QStringList(), 3u});
+        auto *w = ask(NM, u"AskSecrets"_s, {u"Birchwood"_s, u"802-11-wireless-security"_s, QStringList(), 3u});
         QTRY_VERIFY(m_last);
         QVERIFY(!m_last->error().isEmpty());   // REQUEST_NEW: the last password failed
         m_last->reject();
@@ -109,7 +109,7 @@ private Q_SLOTS:
     void nmNoInteractionNoAlert()
     {
         const int before = m_requests;
-        const QJsonObject r = result(ask(NM, u"AskSecrets"_s, {u"Brookwood"_s, u"802-11-wireless-security"_s, QStringList(), 0u}));
+        const QJsonObject r = result(ask(NM, u"AskSecrets"_s, {u"Birchwood"_s, u"802-11-wireless-security"_s, QStringList(), 0u}));
         QCOMPARE(r[u"error"].toString(), u"org.freedesktop.NetworkManager.SecretAgent.NoSecrets"_s);
         QCOMPARE(m_requests, before);
     }
@@ -118,10 +118,10 @@ private Q_SLOTS:
         auto *w = ask(NM, u"AskSecrets"_s, {u"Campus"_s, u"802-1x"_s, QStringList(), 1u});
         QTRY_VERIFY(m_last);
         QCOMPARE(m_last->kind(), u"8021x"_s);
-        QCOMPARE(m_last->user(), u"tanner@school"_s);
-        m_last->accept(u"tanner@school"_s, u"pw"_s, false);
+        QCOMPARE(m_last->user(), u"taylor@school"_s);
+        m_last->accept(u"taylor@school"_s, u"pw"_s, false);
         const QJsonObject s = result(w)[u"secrets"][u"802-1x"].toObject();
-        QCOMPARE(s[u"identity"].toString(), u"tanner@school"_s);
+        QCOMPARE(s[u"identity"].toString(), u"taylor@school"_s);
         QCOMPARE(s[u"password"].toString(), u"pw"_s);
     }
     void nmVpn()
@@ -129,18 +129,18 @@ private Q_SLOTS:
         auto *w = ask(NM, u"AskSecrets"_s, {u"Home VPN"_s, u"vpn"_s, QStringList{u"password"_s}, 1u});
         QTRY_VERIFY(m_last);
         QCOMPARE(m_last->kind(), u"vpn"_s);
-        QCOMPARE(m_last->user(), u"tanner"_s);
+        QCOMPARE(m_last->user(), u"taylor"_s);
         QVERIFY(m_last->userReadOnly());
-        m_last->accept(u"tanner"_s, u"vpnpw"_s, false);
+        m_last->accept(u"taylor"_s, u"vpnpw"_s, false);
         QCOMPARE(result(w)[u"secrets"][u"vpn"][u"secrets"][u"password"].toString(), u"vpnpw"_s);
     }
     void nmCancelledByNetworkManager()
     {
-        auto *w = ask(NM, u"AskSecrets"_s, {u"Brookwood"_s, u"802-11-wireless-security"_s, QStringList(), 1u});
+        auto *w = ask(NM, u"AskSecrets"_s, {u"Birchwood"_s, u"802-11-wireless-security"_s, QStringList(), 1u});
         QTRY_VERIFY(m_last);
         QPointer<NetRequest> req = m_last;
         // async: the mock calls back into this thread's agent before it replies
-        auto *c = ask(NM, u"CancelSecrets"_s, {u"Brookwood"_s, u"802-11-wireless-security"_s});
+        auto *c = ask(NM, u"CancelSecrets"_s, {u"Birchwood"_s, u"802-11-wireless-security"_s});
         QTRY_VERIFY(c->isFinished());
         c->deleteLater();
         QCOMPARE(result(w)[u"error"].toString(), u"org.freedesktop.NetworkManager.SecretAgent.AgentCanceled"_s);
@@ -169,7 +169,7 @@ private Q_SLOTS:
         WifiJoin j;
         QSignalSpy ended(&j, &WifiJoin::ended);
         j.setInlineRetry(true);
-        j.join(u"Brookwood"_s, u"wrongpass"_s);
+        j.join(u"Birchwood"_s, u"wrongpass"_s);
         QTRY_COMPARE(ended.size(), 1);
         QCOMPARE(ended.at(0).at(1).toString(), u"wrong-password"_s);
         QTRY_VERIFY(!netmock::calls(NM, u"Delete"_s).isEmpty());
@@ -254,34 +254,34 @@ private Q_SLOTS:
             shown = Shown{r->title(), r->checkLabel(), r->user(), r->error()};
             QTimer::singleShot(50, r, [r, &answer, &answerPw] {
                 if (answer)
-                    r->accept(u"tanner"_s, answerPw, true);
+                    r->accept(u"taylor"_s, answerPw, true);
                 else
                     r->reject();
             });
         };
         const QString url = u"smb://nas.local/share"_s;
-        QVERIFY(!kio({u"check"_s, url, u"tanner"_s})[u"found"].toBool());   // nothing cached or in the keychain yet
+        QVERIFY(!kio({u"check"_s, url, u"taylor"_s})[u"found"].toBool());   // nothing cached or in the keychain yet
 
-        QJsonObject r = kio({u"query"_s, url, u"tanner"_s});
+        QJsonObject r = kio({u"query"_s, url, u"taylor"_s});
         QCOMPARE(r[u"result"].toInt(), 0);   // KJob::NoError
         QCOMPARE(r[u"password"].toString(), u"s3cret"_s);
         QVERIFY(r[u"keep"].toBool());
         QVERIFY(shown);
         QCOMPARE(shown->title, u"Enter your name and password for the server \u201cnas.local\u201d."_s);
         QCOMPARE(shown->checkLabel, u"Remember this password in my keychain"_s);
-        QCOMPARE(shown->user, u"tanner"_s);
+        QCOMPARE(shown->user, u"taylor"_s);
 
         // "Remember": stored in the (mock) keychain with Shelf's schema
         const QJsonArray created = netmock::calls(u"org.freedesktop.secrets"_s, u"CreateItem"_s, QDBusConnection::sessionBus());
         QCOMPARE(created.size(), 1);
         const QJsonObject attrs = created[0][u"body"][0][u"org.freedesktop.Secret.Item.Attributes"].toObject();
         QCOMPARE(attrs[u"server"].toString(), u"nas.local"_s);
-        QCOMPARE(attrs[u"user"].toString(), u"tanner"_s);
+        QCOMPARE(attrs[u"user"].toString(), u"taylor"_s);
         QCOMPARE(attrs[u"protocol"].toString(), u"smb"_s);
         QCOMPARE(created[0][u"body"][1][2].toString(), u"s3cret"_s);
 
         // cached for the session (another worker, another path on that server)
-        r = kio({u"check"_s, u"smb://nas.local/other"_s, u"tanner"_s});
+        r = kio({u"check"_s, u"smb://nas.local/other"_s, u"taylor"_s});
         QVERIFY(r[u"found"].toBool());
         QCOMPARE(r[u"password"].toString(), u"s3cret"_s);
 
@@ -290,8 +290,8 @@ private Q_SLOTS:
             ShelfPasswdServer restarted(&keychain);
             KIO::AuthInfo probe;
             probe.url = QUrl(url);
-            probe.username = u"tanner"_s;
-            QVERIFY(keychain.lookup(SecretStore::attributesFor(u"smb"_s, u"nas.local"_s, 0, u"tanner"_s)));
+            probe.username = u"taylor"_s;
+            QVERIFY(keychain.lookup(SecretStore::attributesFor(u"smb"_s, u"nas.local"_s, 0, u"taylor"_s)));
             KIO::AuthInfo got;
             connect(&restarted, &ShelfPasswdServer::checkAuthInfoAsyncResult, this,
                     [&got](qlonglong, qlonglong, const KIO::AuthInfo &i) { got = i; });
@@ -303,7 +303,7 @@ private Q_SLOTS:
         // a wrong password: KIO asks again with an error line
         shown.reset();
         answerPw = u"better"_s;
-        r = kio({u"query"_s, url, u"tanner"_s, u"The password is incorrect."_s});
+        r = kio({u"query"_s, url, u"taylor"_s, u"The password is incorrect."_s});
         QCOMPARE(r[u"password"].toString(), u"better"_s);
         QVERIFY(shown);
         QCOMPARE(shown->error, u"The password is incorrect."_s);
@@ -315,9 +315,9 @@ private Q_SLOTS:
         QVERIFY(r[u"password"].toString().isEmpty());
 
         // removeAuthInfo: out of the cache and the keychain
-        kio({u"remove"_s, u"nas.local"_s, u"smb"_s, u"tanner"_s});
+        kio({u"remove"_s, u"nas.local"_s, u"smb"_s, u"taylor"_s});
         QTRY_VERIFY(!netmock::calls(u"org.freedesktop.secrets"_s, u"Delete"_s, QDBusConnection::sessionBus()).isEmpty());
-        QVERIFY(!kio({u"check"_s, url, u"tanner"_s})[u"found"].toBool());
+        QVERIFY(!kio({u"check"_s, url, u"taylor"_s})[u"found"].toBool());
 
         // no keychain running: the sheet doesn't offer to remember
         netmock::stop(m_secrets);

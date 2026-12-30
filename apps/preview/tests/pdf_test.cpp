@@ -158,16 +158,16 @@ private Q_SLOTS:
         QCOMPARE(get(p), fourPages());                           // nothing written yet
         // the inserted form can be filled in, and undo goes back through all of it
         QCOMPARE(d.fields(1).size(), 3);
-        QVERIFY(d.setField(1, 0, u"Tanner"_s));
+        QVERIFY(d.setField(1, 0, u"Taylor"_s));
         QCOMPARE(d.insertFile(other, 6).count, 2);               // what was typed survives the next insertion
-        QCOMPARE(d.fields(1).at(0).value, u"Tanner"_s);
+        QCOMPARE(d.fields(1).at(0).value, u"Taylor"_s);
         QCOMPARE(d.fields(6).at(0).value, QString());
         d.undo();
         QVERIFY2(d.save() == Saved::Ok, qPrintable(d.reason()));
         Document again;
         QVERIFY(again.open(p));
         QCOMPARE(again.pageCount(), 6);
-        QCOMPARE(again.fields(1).at(0).value, u"Tanner"_s);
+        QCOMPARE(again.fields(1).at(0).value, u"Taylor"_s);
         QCOMPARE(again.pageText(3).trimmed(), u"Page 2"_s);
         QVERIFY(get(p).contains("/Outlines"));
         while (d.canUndo()) d.undo();
@@ -364,7 +364,7 @@ private Q_SLOTS:
         QCOMPARE(f.at(2).choices, QStringList({u"Small"_s, u"Medium"_s, u"Large"_s}));
         QCOMPARE(f.at(0).rect.toRect(), QRect(160, 56, 400, 44));
         const QImage empty = d.renderedPage(0);
-        QVERIFY(d.setField(0, 0, u"Tanner C\u00f4t\u00e9"_s));
+        QVERIFY(d.setField(0, 0, u"Taylor C\u00f4t\u00e9"_s));
         QVERIFY(d.renderedPage(0) != empty);
         QVERIFY(d.setField(0, 1, u"1"_s));
         QVERIFY(d.setField(0, 2, u"Large"_s));
@@ -383,10 +383,10 @@ private Q_SLOTS:
             QVERIFY(again.open(p, nullptr, key));
             f = again.fields(arranged ? 1 : 0);
             QCOMPARE(f.size(), 3);
-            QCOMPARE(f.at(0).value, u"Tanner C\u00f4t\u00e9"_s);
+            QCOMPARE(f.at(0).value, u"Taylor C\u00f4t\u00e9"_s);
             QCOMPARE(f.at(1).value, u"1"_s);
             QCOMPARE(f.at(2).value, u"Large"_s);
-            QVERIFY(again.pageText(arranged ? 1 : 0).contains(u"Tanner"_s));
+            QVERIFY(again.pageText(arranged ? 1 : 0).contains(u"Taylor"_s));
             QCOMPARE(QProcess::execute(u"qpdf"_s, {u"--password="_s + key, u"--check"_s, p}), 0);
         }
     }

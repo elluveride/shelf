@@ -10,7 +10,7 @@ import "SettingsIndex.js" as SettingsIndex
 
 // Spotlight, "Search or Ask" (IDEA.md 5.4), Golden Gate layout (SPEC-spotlight-apps.md 1): a near-black search
 // pill and, 11pt below it, a separate medium-tint results panel (r36) that is only there when it has content.
-// Placed in the middle of the screen (owner preference over Golden Gate's 0.157 drop). It opens as the pill alone;
+// Placed in the middle of the screen (Shelf's own choice; Golden Gate drops it to 0.157). It opens as the pill alone;
 // moving the pointer (or an arrow key) brings the scope rows (Applications ⌘1, Files ⌘2, Actions ⌘3, Clipboard ⌘4), as
 // in macOS 27. Typed: scope chips, then 62pt two-line result rows. The panel grows out of the pill (GrowPanel.qml).
 Window {

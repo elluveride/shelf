@@ -83,6 +83,6 @@ say "Login screen"
 setup_login_screen
 
 say "Done. Restart the computer, and choose the session \"Shelf\" at the login."
-info "Apple's own fonts, straight from Apple's site:  shelf-assets fetch-fonts   (without them Shelf uses Inter and JetBrains Mono)"
+[ ! -f /usr/bin/apple_fonts.py ] || info "Apple's own fonts, straight from Apple's site:  shelf-assets fetch-fonts   (without them Shelf uses Inter and JetBrains Mono)"
 info "Undo all of it:  shelf-uninstall"
 [ ${#WARNINGS[@]} = 0 ] || { echo "    Look at these again:"; printf '      - %s\n' "${WARNINGS[@]}"; }

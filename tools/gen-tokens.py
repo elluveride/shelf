@@ -331,10 +331,11 @@ def gen_qml(t: dict, colors: dict) -> str:
           f"    readonly property string fontFamilyText: _font({pick(ty.get('familyText', 'SF Pro Text'), 'fontFamily')})",
           f"    readonly property string fontFamilyDisplay: _font({pick(ty.get('familyDisplay', 'SF Pro Display'), 'fontFamily')})",
           "    // The logo and the keys in menus (\u2318 \u21e7 \u2325) stay Apple's",
-          f"    readonly property string fontFamilySymbols: {pick(ty.get('familyText', 'SF Pro Text'), 'fontFamily')}",
-          f"    readonly property font symbolFont: Qt.font({{ family: fontFamilySymbols, pixelSize: bodyFont.pixelSize, letterSpacing: {tracking_px(ty, ty['roles']['body']['size']):g} }})",
-          "    // Letter spacing measured for SF Pro; another font keeps its own",
-          "    function tracked(px) { return chosenFont ? 0 : px }"]
+          f"    readonly property string fontFamilySymbols: _pick(\"{ty.get('familyText', 'SF Pro Text')}\", _pick(\"{ty['family']}\", \"Inter\"))",
+          f"    readonly property font symbolFont: Qt.font({{ family: fontFamilySymbols, pixelSize: bodyFont.pixelSize, letterSpacing: _apples ? {tracking_px(ty, ty['roles']['body']['size']):g} : 0 }})",
+          "    // Letter spacing measured for SF Pro; another font keeps its own, Inter in its place included",
+          f"    readonly property bool _apples: _families.indexOf(\"{ty.get('familyText', 'SF Pro Text')}\") >= 0 || _families.indexOf(\"{ty['family']}\") >= 0",
+          "    function tracked(px) { return chosenFont || !_apples ? 0 : px }"]
     weights = {"light": "Font.Light", "regular": "Font.Normal", "medium": "Font.Medium", "semibold": "Font.DemiBold",
                "bold": "Font.Bold", "heavy": "Font.ExtraBold"}
 
@@ -640,6 +641,12 @@ def gtk_traffic_lights(t: dict, colors: dict, mode: str, button: str, group: str
         f"{css_rgba(colors[f'trafficGlass.{part}.{p}'][mode])} {at}%" for p, at in (("top", a), ("mid", b), ("bottom", c))) + ")"
     every = ", ".join(button.format(k) for k in ("close", "minimize", "maximize"))
     each = lambda state, inner="": ", ".join(button.format(k) + state + inner for k in ("close", "minimize", "maximize"))
+    if group:   # GTK 4 makes them as tall as the bar: the light is a picture in the middle of its button, not the button's own shape
+        def body(part):
+            stop = lambda p, at: "<stop offset='%s%%' stop-color='#%02x%02x%02x' stop-opacity='%g'/>" % (at, *(int(v) for v in colors[f"trafficGlass.{part}.{p}"][mode][:3]), round(colors[f"trafficGlass.{part}.{p}"][mode][3], 3))
+            svg = (f"<svg xmlns='http://www.w3.org/2000/svg' width='{d}' height='{d}'><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'>{stop('top', a)}{stop('mid', b)}{stop('bottom', c)}"
+                   f"</linearGradient><circle cx='{mid}' cy='{mid}' r='{mid}' fill='url(#g)'/></svg>")
+            return f'url("data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}")'
     out = [f"{every} {{ min-width: {d}px; min-height: {d}px; padding: 0; margin: 0 {gap - gap // 2}px 0 {gap // 2}px; border: none; border-radius: {d}px; box-shadow: none; outline: none; "
            "background-color: transparent; background-position: center; background-repeat: no-repeat; }",
            f"{each('', ' image')} {{ opacity: 0; min-width: 0; min-height: 0; padding: 0; background: none; box-shadow: none; {icon} }}"]
@@ -648,7 +655,7 @@ def gtk_traffic_lights(t: dict, colors: dict, mode: str, button: str, group: str
         svg = f"<svg xmlns='http://www.w3.org/2000/svg' width='{d}' height='{d}'>{path[part].replace('INK', '#%02x%02x%02x' % tuple(int(v) for v in colors[f'trafficGlass.{part}.glyph'][mode][:3]))}</svg>"
         mark = f'url("data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}")'
         out += [f"{one} {{ background-image: {body(part)}; }}", f"{one}:backdrop {{ background-image: {body('inactive')}; }}",
-                f"{one}:hover, {one}:active{f', {group}:hover {one}' if group else ''} {{ background-image: {mark}, {body(part)}; }}"]
+                f"{one}:hover, {one}:active{f', {one.replace(group, group + ":hover", 1)}' if group else ''} {{ background-image: {mark}, {body(part)}; }}"]
     return out
 
 

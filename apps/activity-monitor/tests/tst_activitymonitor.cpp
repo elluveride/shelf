@@ -174,7 +174,7 @@ private Q_SLOTS:
     void modelUpdatesInPlace()
     {
         ProcessModel model(ProcessModel::cpuColumns());
-        ProcessRow a = makeRow(10, 1000, u"alpha"_s, u"tanner"_s, 4.66, 90.56, 3, 1024);
+        ProcessRow a = makeRow(10, 1000, u"alpha"_s, u"taylor"_s, 4.66, 90.56, 3, 1024);
         ProcessRow b = makeRow(20, 0, u"beta"_s, u"root"_s, -1, 1.47, 1, 2048);
         model.setRows({a, b});
         QCOMPARE(model.rowCount(), 2);
@@ -182,14 +182,14 @@ private Q_SLOTS:
         QCOMPARE(model.data(model.index(0, 2), Qt::DisplayRole).toString(), u"1:30.56"_s);
         QCOMPARE(model.data(model.index(0, 3), Qt::DisplayRole).toString(), u"3"_s);
         QCOMPARE(model.data(model.index(0, 4), Qt::DisplayRole).toString(), u"10"_s);
-        QCOMPARE(model.data(model.index(0, 5), Qt::DisplayRole).toString(), u"tanner"_s);
+        QCOMPARE(model.data(model.index(0, 5), Qt::DisplayRole).toString(), u"taylor"_s);
         QCOMPARE(model.data(model.index(1, 1), Qt::DisplayRole).toString(), u"\u2013"_s);   // no CPU delta yet
         QCOMPARE(model.data(model.index(0, 1), am::SortRole).toDouble(), 4.66);
         QCOMPARE(model.data(model.index(1, 0), am::PidRole).toLongLong(), 20);
         QVERIFY(model.data(model.index(0, 1), Qt::TextAlignmentRole).value<Qt::Alignment>() & Qt::AlignRight);
 
         QPersistentModelIndex beta(model.index(1, 0));
-        ProcessRow c = makeRow(30, 1000, u"gamma"_s, u"tanner"_s, 0.0, 0.0, 1, 0);
+        ProcessRow c = makeRow(30, 1000, u"gamma"_s, u"taylor"_s, 0.0, 0.0, 1, 0);
         a.cpuPercent = 12.0;
         model.setRows({c, b});   // alpha exited, gamma started
         QCOMPARE(model.rowCount(), 2);
@@ -205,8 +205,8 @@ private Q_SLOTS:
     void filterSearchAndMine()
     {
         ProcessModel model(ProcessModel::cpuColumns());
-        model.setRows({makeRow(10, 1000, u"Safari"_s, u"tanner"_s), makeRow(20, 0, u"kworker"_s, u"root"_s),
-                       makeRow(1234, 1000, u"fish"_s, u"tanner"_s)});
+        model.setRows({makeRow(10, 1000, u"Safari"_s, u"taylor"_s), makeRow(20, 0, u"kworker"_s, u"root"_s),
+                       makeRow(1234, 1000, u"fish"_s, u"taylor"_s)});
         am::ProcessFilter filter;
         filter.setSourceModel(&model);
         QCOMPARE(filter.rowCount(), 3);

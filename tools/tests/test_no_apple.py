@@ -81,30 +81,6 @@ class Finds(unittest.TestCase):
         self.assertIsNone(check.points("M1 2 3"))
 
 
-class Sources(unittest.TestCase):
-    def test_what_goes_out_with_the_packages(self):
-        spec = importlib.util.spec_from_file_location("clean_sources", REPO / "tools/dev/vm/clean-sources.py")
-        clean = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(clean)
-        words = [(clean.word("Robinson"), "Home")]
-        with tempfile.TemporaryDirectory() as t:
-            for name in (*(n for n in clean.OUT if n != "docs/images"), "docs/images/a.png", "docs/rollback.md", "a.cpp", "data/words.txt"):
-                Path(t, name).parent.mkdir(parents=True, exist_ok=True)
-                Path(t, name).write_text("Robinson-5G, Robinsons\\nRobinson")
-            clean.clean(Path(t), words)
-            left = {str(p.relative_to(t)): p.read_text() for p in Path(t).rglob("*") if p.is_file()}
-        self.assertEqual(set(left), {"docs/rollback.md", "a.cpp", "data/words.txt", "README.md"})
-        self.assertEqual(left["a.cpp"], "Home-5G, Robinsons\\nHome")
-        self.assertEqual(left["data/words.txt"], "Robinson-5G, Robinsons\\nRobinson")
-        self.assertIn("GNU General Public License, version 3", left["README.md"])
-
-    def test_the_readme(self):
-        text = (REPO / "packaging/test-release/README.txt").read_text()
-        for needed in ("GNU General Public License, version 3", "source/shelf-@VERSION@-source.tar.gz", "shelf-uninstall --apply", "shelf-report", "Ctrl + Alt + F3", "bash install.sh"):
-            self.assertIn(needed, text)
-        self.assertLessEqual(max(map(len, text.splitlines())), 130)
-
-
 class Here(unittest.TestCase):
     @unittest.skipUnless((REPO / "apple-assets/symbols").is_dir(), "a checkout without Apple's files")
     def test_the_list_is_complete(self):

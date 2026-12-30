@@ -96,6 +96,12 @@ static QStringList list(const QString &chosen, const QString &apple, const QStri
 }
 
 QStringList UiFont::text(const QString &apple, const QString &last) { return list(instance()->m_family, apple, last); }
+qreal UiFont::tracking(qreal measured)
+{
+    static const bool apples = QFontDatabase::hasFamily(u"SF Pro Text"_s) || QFontDatabase::hasFamily(u"SF Pro"_s);
+    return apples && instance()->m_family.isEmpty() ? measured : 0;
+}
+
 QStringList UiFont::code(const QString &apple, const QString &last) { return list(instance()->m_fixed, apple, last); }
 
 } // namespace ShelfKit

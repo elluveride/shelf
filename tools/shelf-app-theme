@@ -12,8 +12,8 @@
 What enable changes, all in the home folder:
   gtk-4.0/gtk.css          a marked block at the end
   gtk-3.0/settings.ini     gtk-theme-name, and GNOME's gtk-theme setting (what GTK reads on Wayland)
-                           gtk-decoration-layout and GNOME's button-layout: close, minimize and zoom on the left, unless
-                           one of the two was already set to something else
+                           gtk-decoration-layout (gtk-4.0/settings.ini too) and GNOME's button-layout: close, minimize and
+                           zoom on the left, unless one of them was already set to something else
   Kvantum/kvantum.kvconfig theme, and kdeglobals widgetStyle (only with Kvantum installed)
   flatpak/overrides/global read access to the folders above (only with Flatpak installed)
   and copies of the themes, because Flatpak apps can't see /usr/share.
@@ -253,16 +253,20 @@ def put_gtk4(mode):
 
 def put_buttons(j):
     """Header bars get their buttons on the left. A layout somebody chose stays: any gtk-decoration-layout in settings.ini, and any
-    button-layout that isn't GNOME's default."""
-    path = CONFIG / "gtk-3.0/settings.ini"
-    text = read(path)
+    button-layout that isn't GNOME's default. What was put there once and is gone since then stays gone."""
+    files = [CONFIG / "gtk-3.0/settings.ini", CONFIG / "gtk-4.0/settings.ini"]
     now = gsettings("get", *BUTTONS)
-    if get_key(text, "Settings", "gtk-decoration-layout") is not None or now not in (None, GNOME_LAYOUT, LAYOUT):
+    chosen = [get_key(read(p), "Settings", "gtk-decoration-layout") for p in files]
+    if any(c not in (None, LAYOUT) for c in chosen) or now not in (None, GNOME_LAYOUT, LAYOUT):
         return
-    j.backup(path)
-    j.add(kind="key", path=str(path), group="Settings", key="gtk-decoration-layout", before=None, line=None, ours=[LAYOUT], existed=text is not None)
-    write(path, set_key(text, "Settings", "gtk-decoration-layout", LAYOUT))
-    if now == GNOME_LAYOUT:
+    done = [c.get("path") for c in j.data["changes"] if c.get("key") == "gtk-decoration-layout"]
+    for path, there in zip(files, chosen):
+        if there is None and str(path) not in done:
+            text = read(path)
+            j.backup(path)
+            j.add(kind="key", path=str(path), group="Settings", key="gtk-decoration-layout", before=None, line=None, ours=[LAYOUT], existed=text is not None)
+            write(path, set_key(text, "Settings", "gtk-decoration-layout", LAYOUT))
+    if now == GNOME_LAYOUT and not any(c.get("setting") == list(BUTTONS) for c in j.data["changes"]):
         j.add(kind="gsetting", setting=list(BUTTONS), before=now, ours=[LAYOUT])
         gsettings("set", *BUTTONS, LAYOUT)
 
@@ -337,8 +341,7 @@ def sync(mode):
     for src, to in theme_folders():
         if str(to) in ours and src.is_dir() and (to / MARK).exists() and not same_tree(src, to):
             put_folder(src, to)
-    if not any(c.get("key") == "gtk-decoration-layout" for c in j.data["changes"]):
-        put_buttons(j)
+    put_buttons(j)
     for c in j.data["changes"]:
         path = pathlib.Path(c.get("path", "/"))
         if c["kind"] == "block" and BEGIN in (read(path) or ""):
