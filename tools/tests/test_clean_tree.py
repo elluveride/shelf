@@ -59,7 +59,7 @@ class CleanTree(unittest.TestCase):
     def tool(self, *args, ok=True):
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} | {
             "SHELF_PRIVATE_WORDS": str(self.words), "GIT_AUTHOR_NAME": "Wilma Robinson", "GIT_AUTHOR_EMAIL": "wilma@example.org",
-            "GIT_COMMITTER_NAME": "Wilma Robinson", "GIT_COMMITTER_EMAIL": "wilma@example.org", "TZ": "Asia/Kathmandu"}
+            "GIT_COMMITTER_NAME": "Wilma Robinson", "GIT_COMMITTER_EMAIL": "wilma@example.org", "TZ": "Asia/Kathmandu", "PYTHONDONTWRITEBYTECODE": "1"}
         r = subprocess.run([sys.executable, self.here / "tools/dev/clean-tree.py", *args], capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode == 0, ok, r.stdout + r.stderr)
         return r.stdout + r.stderr
