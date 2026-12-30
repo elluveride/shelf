@@ -86,16 +86,16 @@ class Sources(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("clean_sources", REPO / "tools/dev/vm/clean-sources.py")
         clean = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(clean)
-        words = [(re.compile(r"\bRobinson\b"), "Home")]
+        words = [(clean.word("Robinson"), "Home")]
         with tempfile.TemporaryDirectory() as t:
             for name in (*(n for n in clean.OUT if n != "docs/images"), "docs/images/a.png", "docs/rollback.md", "a.cpp", "data/words.txt"):
                 Path(t, name).parent.mkdir(parents=True, exist_ok=True)
-                Path(t, name).write_text("Robinson-5G, Robinsons")
+                Path(t, name).write_text("Robinson-5G, Robinsons\\nRobinson")
             clean.clean(Path(t), words)
             left = {str(p.relative_to(t)): p.read_text() for p in Path(t).rglob("*") if p.is_file()}
         self.assertEqual(set(left), {"docs/rollback.md", "a.cpp", "data/words.txt", "README.md"})
-        self.assertEqual(left["a.cpp"], "Home-5G, Robinsons")
-        self.assertEqual(left["data/words.txt"], "Robinson-5G, Robinsons")
+        self.assertEqual(left["a.cpp"], "Home-5G, Robinsons\\nHome")
+        self.assertEqual(left["data/words.txt"], "Robinson-5G, Robinsons\\nRobinson")
         self.assertIn("GNU General Public License, version 3", left["README.md"])
 
     def test_the_readme(self):

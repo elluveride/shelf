@@ -22,9 +22,11 @@ def names():
     maintainer = re.search(r"^# Maintainer: (.+)$", (REPO / "packaging/arch/shelf/PKGBUILD").read_text(), re.M)[1]
     first, last = maintainer.split()[0], maintainer.split()[-1]
     account = pwd.getpwuid(os.getuid()).pw_name
-    return [(re.compile(rf"\b{re.escape(maintainer)}\b"), "Shelf Developers"), (re.compile(rf"\b{re.escape(first)}\b"), "Taylor"),
-            (re.compile(rf"\b{re.escape(first.lower())}\b"), "taylor"), (re.compile(rf"\b{re.escape(last)}\b"), "Home"),
-            (re.compile(rf"\b{re.escape(account)}\b"), "kim")]
+    return [(word(maintainer), "Shelf Developers"), (word(first), "Taylor"), (word(first.lower()), "taylor"), (word(last), "Home"), (word(account), "kim")]
+
+
+def word(w):
+    return re.compile(rf"(?:(?<!\w)|(?<=\\n)){re.escape(w)}\b")   # in a program's text it may stand right behind a "\n"
 
 
 def clean(root: Path, words) -> int:
