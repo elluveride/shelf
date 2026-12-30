@@ -199,6 +199,8 @@ void Profile::load()
         p.blink = s.value(QStringLiteral("blink"), false).toBool();
         p.columns = qBound(20, s.value(QStringLiteral("columns"), 80).toInt(), 400);
         p.lines = qBound(5, s.value(QStringLiteral("lines"), 24).toInt(), 200);
+        p.opacity = qBound(20, s.value(QStringLiteral("opacity"), 100).toInt(), 100);
+        p.blur = s.value(QStringLiteral("blur"), true).toBool();
         m_saved << p;
     }
     s.endArray();
@@ -225,6 +227,8 @@ static void store(const QString &file, const QList<TermProfile> &list, const QSt
         s.setValue(QStringLiteral("blink"), p.blink);
         s.setValue(QStringLiteral("columns"), p.columns);
         s.setValue(QStringLiteral("lines"), p.lines);
+        s.setValue(QStringLiteral("opacity"), p.opacity);
+        s.setValue(QStringLiteral("blur"), p.blur);
     }
     s.endArray();
 }
@@ -342,7 +346,8 @@ QString Profile::konsoleProfile(const QString &name, bool smoothLines)
     const QColor bg = p.background, fg = p.text;
     // Konsole keeps schemes by name and profiles by path for as long as it runs: a changed look needs new ones
     const QString look = QStringList{bg.name(), fg.name(), p.cursor.name(), font.toString(), QString::number(p.cursorShape),
-                                     QString::number(p.blink), p.name, m_origDataDirs, smoothLines ? QString() : QStringLiteral("pixels")}.join(u'|');
+                                     QString::number(p.blink), p.name, m_origDataDirs, smoothLines ? QString() : QStringLiteral("pixels"),
+                                     p.opacity < 100 ? QString::number(p.opacity) : QString()}.join(u'|');
     const QString id = QStringLiteral("Shelf-") + QString::fromLatin1(QCryptographicHash::hash(look.toUtf8(), QCryptographicHash::Sha1).toHex().left(16));
     const QString path = m_dir + QStringLiteral("/profiles/") + id + QStringLiteral(".profile");
     // interactive login shell, like Terminal.app; fish reads its own config
@@ -354,7 +359,7 @@ QString Profile::konsoleProfile(const QString &name, bool smoothLines)
             auto entry = [&s](const QString &name, const QColor &c) {
                 s << '[' << name << "]\nColor=" << c.red() << ',' << c.green() << ',' << c.blue() << "\n\n";
             };
-            s << "[General]\nDescription=" << id << "\nOpacity=1\nBlur=false\n\n";
+            s << "[General]\nDescription=" << id << "\nOpacity=" << p.opacity / 100.0 << "\nBlur=false\n\n";   // the window asks for the blur (TerminalWindow)
             entry(QStringLiteral("Background"), bg);
             entry(QStringLiteral("BackgroundIntense"), bg);
             entry(QStringLiteral("BackgroundFaint"), bg);

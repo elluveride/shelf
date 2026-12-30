@@ -259,6 +259,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Insert pages from another file | done | preview-insert.py ‡, preview-pdf-test, preview-pagemix-test, preview-pdfwindow-test ‡; pages dragged from one window into another are copied: preview-pages.py, preview-pdfwindow-test `pagesFromAnotherWindow` | Markup on a copied page becomes part of it; cropped pages can't go; no key turns the copy into a move |
 | Printing | owner | print sheet † | a real printer |
 | **6.5 Open and Save panels** | done | tst_portal †, panel-quicklook-e2e.py †; the pickers of Settings (account picture, VPN file) and the Setup Assistant get them too: file-panels.py, light and dark | |
+| Terminal: opacity and blur of the background, per profile | done | terminal-profiles-splits, see-through.py terminal † (without a graphics card) | 100 % by default; tab bar and title bar stay opaque |
 | **6.6 Terminal**: profiles, tabs, panes | done | terminal-profiles-splits †, terminal-e2e.py † | Cmd+D goes to KWin's Peek at Desktop until he moves that key; `shelf-firstrun` prints it |
 | **6.7 Activity Monitor** | partial | proc fixtures and ui tests † | Energy and GPU load have no source on nouveau; it says so |
 | **6.7 App Store**: Flathub | done | three CTest suites † | the real Flathub isn't part of a test |

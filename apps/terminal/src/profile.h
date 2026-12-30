@@ -25,6 +25,8 @@ struct TermProfile {
     int cursorShape = 0;                           // Konsole's: 0 block, 1 vertical bar, 2 underline
     bool blink = false;
     int columns = 80, lines = 24;
+    int opacity = 100;                             // of the background, percent; text stays as it is
+    bool blur = true;                              // what shows through is blurred, by KWin
     bool operator==(const TermProfile &) const = default;
 };
 

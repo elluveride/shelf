@@ -3,6 +3,7 @@
 (kwinrc; Zen with a transparency mod is there by default); any other app stays plainly see-through. In the nested KWin:
   UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=OUT/shots SHOT_APP_CMD='python3 tools/dev/see-through.py [zen]' SHOT_APP_WAIT=120 \\
       SHOT_APP_EXITS=1 tools/dev/kwin-shot.sh build OUT dark-run-seethrough
+terminal: Shelf's own Terminal at 100 %, at 70 % and at 70 % with blur (Terminal > Settings).
 zen: the real Zen instead of a test window (see-through.sh prepares its throwaway profile, ZEN_TEST)."""
 import json
 import os
@@ -17,6 +18,7 @@ import uidrive as ui  # noqa: E402
 from PIL import Image  # noqa: E402
 
 ZEN = "zen" in sys.argv[1:]
+TERM = "terminal" in sys.argv[1:]   # Shelf's own Terminal: it asks for the blur itself
 os.makedirs(os.environ["UIDRIVE_OUT"], exist_ok=True)
 
 
@@ -39,7 +41,7 @@ def step(name, g, part=(0.3, 0.7, 0.4, 0.6)):
     return best
 
 
-qml = subprocess.Popen(["qml6", str(HERE / "see-through.qml"), *(["--", "stripes"] if ZEN else [])])
+qml = subprocess.Popen(["qml6", str(HERE / "see-through.qml"), *(["--", "stripes"] if ZEN or TERM else [])])
 time.sleep(4)
 if ZEN:
     home = os.environ["SHELF_REAL_HOME"]   # Flatpak takes the app's own folder from it
@@ -50,6 +52,31 @@ if ZEN:
     find = 'w.resourceClass == "app.zen_browser.zen"'
 else:
     find = 'w.caption == "see-through"'
+if TERM:
+    conf = Path(os.environ.get("XDG_CONFIG_HOME") or os.environ["HOME"] + "/.config") / "shelf/terminal.conf"
+    assert ".cache" in str(conf) or "/tmp" in str(conf), "only in the harness's throwaway home"
+    conf.parent.mkdir(parents=True, exist_ok=True)
+    G = {"x": 150, "y": 130, "width": 900, "height": 540}
+    seen = {}
+    for name, opacity, blur in (("opaque", 100, "true"), ("plain", 70, "false"), ("blurred", 70, "true")):
+        conf.write_text(f"[General]\ndefault=Pro\n[profiles]\nsize=1\n1\\name=Pro\n1\\opacity={opacity}\n1\\blur={blur}\n")
+        app = subprocess.Popen([str(ui.BUILD) + "/bin/shelf-terminal", "--workdir", os.environ["HOME"]])
+        time.sleep(5)
+        ui.kwin_js('for (const w of workspace.windowList()) { if (w.caption == "stripes") w.frameGeometry = {x: 100, y: 100, width: 1000, height: 600};'
+                   ' if (w.resourceClass == "org.shelf.terminal") w.frameGeometry = {x: 150, y: 130, width: 900, height: 540}; }')
+        time.sleep(2)
+        seen[name] = step(f"terminal-{name}", G, (0.3, 0.7, 0.75, 0.92)), step(f"terminal-{name}-edge", G, (0.975, 0.995, 0.75, 0.92))
+        app.terminate()
+        app.wait()
+        time.sleep(1)
+    print(seen)
+    for i, where in enumerate(("text area", "scroll bar and margin")):
+        ui.check(f"{where}: opaque shows nothing", seen["opaque"][i] < 4, seen["opaque"][i])
+        ui.check(f"{where}: see-through shows the stripes", seen["plain"][i] > 25, seen["plain"][i])
+        ui.check(f"{where}: with blur they are gone", seen["blurred"][i] < seen["plain"][i] / 4, seen["blurred"][i])
+    qml.terminate()
+    ui.finish()
+    sys.exit()
 info = ui.kwin_js('for (const w of workspace.windowList()) if (' + find + ') print(JSON.stringify({cls: w.resourceClass, x: w.frameGeometry.x, y: w.frameGeometry.y,'
                   ' width: w.frameGeometry.width, height: w.frameGeometry.height}))')
 print("window", info)

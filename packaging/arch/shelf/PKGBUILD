@@ -143,7 +143,7 @@ package_shelf-themes() {
 package_shelf-terminal() {
   pkgdesc="Shelf Terminal (Terminal.app look on Konsole's terminal part) + the fish/fastfetch greeting for Shelf sessions"
   # konsole ships konsolepart (the terminal KPart: inline images for the fastfetch logo)
-  depends=(qt6-base kparts kconfig kcoreaddons konsole hunspell)
+  depends=(qt6-base kparts kconfig kcoreaddons kwindowsystem konsole hunspell)
   optdepends=('fish: default shell in Shelf Terminal; runs the fastfetch greeting in Shelf sessions'
               'fastfetch: system info with the Apple logo when a terminal opens'
               'librsvg: renders the asset-pack Apple logo SVG as the image logo (rsvg-convert)')

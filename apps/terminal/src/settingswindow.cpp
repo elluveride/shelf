@@ -156,6 +156,14 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QDialog(parent)
     m_text = well(tr("Text"), &TermProfile::text);
     m_background = well(tr("Background"), &TermProfile::background);
     m_cursor = well(tr("Cursor"), &TermProfile::cursor);
+    m_opacity = spin(tr("Opacity:"), 20, 100, &TermProfile::opacity);
+    m_opacity->setObjectName(QStringLiteral("opacity"));
+    m_opacity->setSuffix(QStringLiteral(" %"));
+    m_opacity->setSingleStep(5);
+    m_blur = new QCheckBox(tr("Blur what shows through"));
+    m_blur->setObjectName(QStringLiteral("blur"));
+    connect(m_blur, &QCheckBox::toggled, this, [this](bool on) { change([&](TermProfile &p) { p.blur = on; }); });
+    form->addRow(QString(), m_blur);
     m_shape = new QComboBox;
     m_shape->addItems({tr("Block"), tr("Vertical Bar"), tr("Underline")});
     connect(m_shape, &QComboBox::activated, this, [this](int i) { change([&](TermProfile &p) { p.cursorShape = i; }); });
@@ -289,6 +297,9 @@ void SettingsWindow::showProfile()
     m_size->setValue(p.size);
     m_shape->setCurrentIndex(p.cursorShape);
     m_blink->setChecked(p.blink);
+    m_opacity->setValue(p.opacity);
+    m_blur->setChecked(p.blur);
+    m_blur->setEnabled(p.opacity < 100);
     m_columns->setValue(p.columns);
     m_lines->setValue(p.lines);
     m_note->setText(p.followsAppearance ? tr("Basic follows Light and Dark Mode. Add a profile to choose its colors.") : QString());

@@ -5,6 +5,7 @@
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 find_package(KF6Parts 6.0 QUIET)
 find_package(KF6Config 6.0 QUIET)
+find_package(KF6WindowSystem 6.0 REQUIRED)
 set_package_properties(KF6Parts PROPERTIES DESCRIPTION "KDE KParts (hosts Konsole's terminal part, Arch package kparts)"
                        PURPOSE "Required for shelf-terminal" TYPE RECOMMENDED)
 if(NOT KF6Parts_FOUND OR NOT KF6Config_FOUND)
@@ -42,7 +43,7 @@ target_compile_definitions(terminal-core PUBLIC
     SHELF_TERM_UI_FALLBACK="${SHELF_TERM_UI_FALLBACK}"
     SHELF_TERM_CAPTION_PX=${SHELF_TERM_CAPTION_PX}
     SHELF_VERSION="${PROJECT_VERSION}")
-target_link_libraries(terminal-core PUBLIC Qt6::Widgets KF6::Parts KF6::ConfigCore KF6::CoreAddons shelfwidgets)
+target_link_libraries(terminal-core PUBLIC Qt6::Widgets KF6::Parts KF6::ConfigCore KF6::CoreAddons KF6::WindowSystem shelfwidgets)
 
 # Block and sextant characters (fastfetch's text logo, TUI bars) need no font: Konsole draws them itself,
 # cell-filling and seamless (profile UseFontLineChararacters=false). tools/gen-blockfont.py is no longer built.

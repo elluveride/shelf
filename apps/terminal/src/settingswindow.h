@@ -51,6 +51,8 @@ private:
     QComboBox *m_family, *m_shape;
     QSpinBox *m_size, *m_columns, *m_lines;
     QCheckBox *m_blink;
+    QCheckBox *m_blur = nullptr;
+    QSpinBox *m_opacity = nullptr;
     QLabel *m_note;
     bool m_filling = false;
 };

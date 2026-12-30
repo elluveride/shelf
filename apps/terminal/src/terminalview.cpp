@@ -264,7 +264,7 @@ void TerminalView::applyProfile()
         "QScrollBar:vertical { background: %1; width: %2px; margin: 0; border: none; }"
         "QScrollBar::handle:vertical, QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }"
         "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; border: none; background: none; }")
-        .arg(look.background.name()).arg(Profile::kScrollBarWidth));
+        .arg(look.opacity < 100 ? QStringLiteral("transparent") : look.background.name()).arg(Profile::kScrollBarWidth));
 }
 
 // The shell, as long as it runs. Between its end and the end of the part, which is a moment later, Konsole's part has no session,

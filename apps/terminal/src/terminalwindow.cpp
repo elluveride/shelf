@@ -7,6 +7,7 @@
 #include "terminalview.h"
 #include "theme.h"
 
+#include <KWindowEffects>
 #include <QAction>
 #include <QApplication>
 #include <QDBusConnection>
@@ -32,6 +33,7 @@ TerminalWindow *TerminalWindow::open(const QString &workDir, const QStringList &
 TerminalWindow::TerminalWindow(const QString &workDir, const QStringList &command, const QString &profile)
 {
     setAttribute(Qt::WA_DeleteOnClose);
+    setAttribute(Qt::WA_TranslucentBackground);   // only possible before the window exists; an opaque profile fills it all the same
     setAutoFillBackground(true);
 
     auto *col = new QVBoxLayout(this);
@@ -291,7 +293,9 @@ void TerminalWindow::applyProfile()
     Profile *p = Profile::instance();
     const TermProfile look = p->profile(current() ? current()->profileName() : QString());
     QPalette pal = palette();
-    pal.setColor(QPalette::Window, look.background);
+    QColor back = look.background;
+    back.setAlphaF(look.opacity / 100.0);
+    pal.setColor(QPalette::Window, back);
     pal.setColor(QPalette::WindowText, look.text);
     pal.setColor(QPalette::Base, look.background);
     pal.setColor(QPalette::Text, look.text);
@@ -304,6 +308,8 @@ void TerminalWindow::applyProfile()
         if (SplitView *t = tabAt(i))
             for (TerminalView *v : t->views())
                 v->applyProfile();
+    winId();   // makes the QWindow
+    KWindowEffects::enableBlurBehind(windowHandle(), look.opacity < 100 && look.blur);
     shelfui::setDarkTheme(p->dark());
     fillProfileMenus();
     update();

@@ -18,7 +18,9 @@ protected:
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
+        p.setCompositionMode(QPainter::CompositionMode_Source);   // as see-through as the panes, not twice
         p.fillRect(rect(), palette().color(QPalette::Window));
+        p.setCompositionMode(QPainter::CompositionMode_SourceOver);
         const QRect r = rect();
         p.fillRect(orientation() == Qt::Horizontal ? QRect(r.center().x(), 0, 1, r.height()) : QRect(0, r.center().y(), r.width(), 1),
                    Profile::instance()->separator());

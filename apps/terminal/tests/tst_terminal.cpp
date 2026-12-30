@@ -96,6 +96,28 @@ private Q_SLOTS:
         QCOMPARE(p->defaultName(), u"Basic"_s);
         QCOMPARE(p->profiles().size(), 9);
     }
+    void opacity()
+    {
+        Profile *p = Profile::instance();
+        const QString before = p->konsoleProfile(u"Ocean"_s);
+        TermProfile o = p->profile(u"Ocean"_s);
+        QCOMPARE(o.opacity, 100);
+        QVERIFY(o.blur);
+        const auto scheme = [](const QString &profile) {
+            QFile f(QFileInfo(profile).path() + u"/../data/konsole/"_s + QFileInfo(profile).completeBaseName() + u".colorscheme"_s);
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        };
+        QVERIFY(scheme(before).contains("Opacity=1\n"));
+        o.opacity = 70;
+        p->save(o);
+        QVERIFY(p->konsoleProfile(u"Ocean"_s) != before);
+        QVERIFY(scheme(p->konsoleProfile(u"Ocean"_s)).contains("Opacity=0.7\n"));
+        TerminalWindow w(QDir::homePath(), {}, u"Ocean"_s);
+        QCOMPARE(w.palette().color(QPalette::Window).alpha(), 179);
+        p->remove(u"Ocean"_s);
+        QCOMPARE(w.palette().color(QPalette::Window).alpha(), 255);
+        QCOMPARE(p->konsoleProfile(u"Ocean"_s), before);
+    }
     void splitPanes()
     {
         QPointer<TerminalWindow> w = TerminalWindow::open(m_dir.path(), {u"/bin/sh"_s});
