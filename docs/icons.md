@@ -18,7 +18,8 @@ Documents: `shelfkit/icons/doc-types.json` maps names, extensions and MIME types
 Images, videos and PDFs show a thumbnail; `shelfkit/src/filethumb.h` makes video frames with ffmpeg and PDF pages with
 poppler, both optional: without them the document icon stays.
 
-Symbols: `apple-assets/symbols` first, then Shelf's own drawings in `shelfkit/symbols`. After using a new symbol name,
+Symbols: `apple-assets/symbols` first, then drawings of Shelf's own in `shelfkit/symbols` (some are Lucide's, see the README.md there). A build
+without Apple's files has only those, so every name in use needs one: `tools/tests/test_symbols.py`. After using a new symbol name,
 run `tools/dev/gen-sf-symbols.py` (needs the SF Pro font installed).
 
 ## The user's choice

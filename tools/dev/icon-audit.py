@@ -156,8 +156,10 @@ STRING = re.compile(r"""["']([a-z0-9]+(?:[.-][a-z0-9]+)*)["']""")
 
 
 def symbols() -> list[dict]:
-    known = set(json.loads((REPO / "apple-assets/symbols/names.json").read_text()))
-    known |= set(json.loads((REPO / "apple-assets/symbols/aliases.json").read_text()))
+    known: set[str] = set()
+    for f in ("names.json", "aliases.json"):      # not in a checkout without Apple's files
+        if (REPO / "apple-assets/symbols" / f).exists():
+            known |= set(json.loads((REPO / "apple-assets/symbols" / f).read_text()))
     known |= {p.stem for p in (REPO / "shelfkit/symbols").glob("*.svg")}
     used: dict[tuple[str, str], str] = {}
     for top in ("apps", "shell", "portal", "shelfkit", "agent"):

@@ -58,7 +58,7 @@ package_shelfkit() {
   depends=(qt6-base qt6-declarative qt6-svg shelf-icons hunspell)
   optdepends=('hunspell-dictionary: spelling in your language (hunspell-en_us, hunspell-de, ...)' 'ffmpeg: video thumbnails on the desktop, in stacks and Finder' 'poppler: PDF thumbnails on the desktop and in stacks')
   _install_component
-  _take /usr/lib/libshelfkit.so /usr/lib/qt6/qml/ShelfKit
+  _take /usr/lib/libshelfkit.so /usr/lib/qt6/qml/ShelfKit /usr/share/licenses/shelfkit
 }
 
 package_shelf-icons() {   # tools/build-icons.py's output; empty in a checkout without apple-assets/
