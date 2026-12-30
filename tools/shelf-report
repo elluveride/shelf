@@ -19,7 +19,7 @@ STATE = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state")) / "shelf"
 PROGRAMS = ("shelf-shell", "shelf-finder", "shelf-settings", "shelf-setup-ass", "shelf-agent", "shelf-net-agent", "shelf-polkit-ag", "shelf-terminal", "shelf-quicklook", "shelf-screensho",
             "shelf-appstore", "shelf-preview", "shelf-textedit", "xdg-desktop-por", "shelf-not-respo", "kwin_wayland", "kwin_wayland_wr", "startshelf", "startplasma-way", "kscreenlocker_g", "Xwayland")
 # Names that installers give every computer. They tell nothing, and without them "linux-cachyos" can't be read
-PLAIN_HOSTS = {"cachyos", "archlinux", "arch", "linux", "localhost"}
+PLAIN_HOSTS = {"shelf", "shelf-live", "cachyos", "archlinux", "arch", "linux", "localhost"}
 LINES = 700   # of each journal, the last ones
 # Ordinary words that are also folder names: replacing them would tell nothing and spoil the messages
 COMMON = {"desktop", "documents", "downloads", "music", "pictures", "public", "templates", "videos", "movies", "shelf", "bin", "src", "apple-assets", "games", "projects", "applications", "test"}
