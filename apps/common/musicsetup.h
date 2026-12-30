@@ -21,6 +21,9 @@ class MusicSetup : public QObject
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(double progress READ progress NOTIFY progressChanged)
     Q_PROPERTY(QString error READ error NOTIFY changed)
+    // Apple Music isn't offered until somebody with a subscription has heard a full song on Linux (docs/music.md).
+    // To try it: shell.conf [Music] offerApple=true. Whoever has chosen it already keeps seeing it.
+    Q_PROPERTY(bool offersApple READ offersApple CONSTANT)
 
 public:
     explicit MusicSetup(QObject *parent = nullptr);
@@ -30,6 +33,7 @@ public:
     bool busy() const { return m_busy; }
     double progress() const { return m_progress; }
     QString error() const { return m_error; }
+    static bool offersApple();
 
     // The service's app is here: Flathub's in either installation, or one of its commands (Arch's packages)
     static bool installed(const QString &service);

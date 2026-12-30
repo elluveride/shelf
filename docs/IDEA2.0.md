@@ -592,6 +592,7 @@ The next things to build, in this order unless the owner changes it. **1 has hig
 - **Spotify's own app brings its own lyrics**, so the question of fetching them is gone: no cookies, no undocumented addresses.
 - **Open: how far Spotify can be restyled.** Its app unchanged gets Shelf's window, menus and Music icon, but its inside stays Spotify's. More takes changing the app (as Spicetify does; an update can break it, and Spotify's terms have to be read first) or its web player with a reskin like YouTube Music's. Start with the unchanged app.
 - **Web players need Widevine** to play protected music; Zen has to have it, and a free Shelf can't include it. Check this first for Apple Music.
+- **Apple Music is built but hidden** (owner, 29 Dec) until somebody with a subscription has heard full songs on Linux. Flathub's Spotify stays the way to Spotify unless the owner objects.
 - Done when: each of the three is chosen in the Setup Assistant on a fresh account, plays, answers the media keys and shows in Now Playing.
 
 **5. Jarvis on local AI through Ollama (Settings > Jarvis).**

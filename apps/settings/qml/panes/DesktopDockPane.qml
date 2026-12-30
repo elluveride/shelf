@@ -124,6 +124,7 @@ Column {
                 enabled: !MusicSetup.busy
                 options: [{ value: "youtube", text: qsTr("YouTube Music") }, { value: "spotify", text: qsTr("Spotify") },
                           { value: "apple", text: qsTr("Apple Music") }, { value: "none", text: qsTr("None") }]
+                    .filter((o) => o.value !== "apple" || MusicSetup.offersApple)
                 value: MusicSetup.wanted !== "" ? MusicSetup.wanted : ShellSettings.musicService
                 onActivated: (v) => MusicSetup.choose(v)
             }

@@ -45,7 +45,9 @@ icon, name and menus; menu items without a safe way into the app are greyed out.
 and `page.js`, which steers Apple's documented MusicKit object. The songs are protected and need Google's Widevine, which Shelf
 doesn't bring along. Zen loads it from Google when the page first asks. Until then the page can't play anything, not even previews,
 and a line at the bottom of the window says so. Zen 1.28b for Linux accepts Widevine. Zen signs only its Windows and macOS builds
-for Widevine's stricter check, so whether Apple's server lets the Linux build play full songs is not known. **Nobody has tried it signed in.**
+for Widevine's stricter check, so whether Apple's server lets the Linux build play full songs is not known. **Nobody has tried it signed in**, so the
+Setup Assistant and Settings don't offer it (the owner, 29 December). To try it: `offerApple=true` under `[Music]` in
+`~/.config/shelf/shell.conf`, then Settings > Desktop & Dock > Music.
 
 Tests: `tools/dev/music-services.sh` (nested: question, install from a stand-in for Flathub, one Music),
 `tools/dev/music-apple.py` (real Zen, public pages, signed out), `test_shelf_music.py` `Service`, `tst_setupflow.cpp`.

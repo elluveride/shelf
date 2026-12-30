@@ -139,7 +139,7 @@ private Q_SLOTS:
         qputenv("SHELF_NMCLI", path(QStringLiteral("bin/nmcli")).toLocal8Bit());
         write(path(QStringLiteral("data/shelf/setup-assistant.pending")), "");
         // a new account, with neither Zen nor Spotify: no Flatpaks, and a PATH with only what the stand-ins call
-        write(path(QStringLiteral("config/shelf/shell.conf")), "[Music]\nservice=ask\n");
+        write(path(QStringLiteral("config/shelf/shell.conf")), "[Music]\nservice=ask\nofferApple=true\n");
         qputenv("FLATPAK_USER_DIR", path(QStringLiteral("flatpak/user")).toLocal8Bit());
         qputenv("FLATPAK_SYSTEM_DIR", path(QStringLiteral("flatpak/system")).toLocal8Bit());
         QDir().mkpath(path(QStringLiteral("tools")));
@@ -157,6 +157,21 @@ private Q_SLOTS:
         QVERIFY(QTest::qWaitForWindowExposed(m_win));
         m_win->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(m_win));
+    }
+
+    void appleMusicIsHidden()
+    {
+        const QString file = path(QStringLiteral("config/shelf/shell.conf"));
+        QFile f(file);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray before = f.readAll();
+        f.close();
+        QVERIFY(MusicSetup::offersApple());   // this test's file asks for it
+        write(file, "[Music]\nservice=ask\n");
+        QVERIFY(!MusicSetup::offersApple());
+        write(file, "[Music]\nservice=apple\n");   // chosen while it was offered
+        QVERIFY(MusicSetup::offersApple());
+        write(file, before.constData());
     }
 
     void walkThroughEveryPage()

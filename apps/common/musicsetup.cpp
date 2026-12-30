@@ -1,6 +1,7 @@
 #include "musicsetup.h"
 
 #include "backend.h"
+#include "inifile.h"
 #include "musicservice.h"
 #include "settings.h"
 #ifdef SHELF_HAVE_FLATPAK
@@ -68,6 +69,13 @@ bool MusicSetup::installed(const QString &service)
         if (!QStandardPaths::findExecutable(c).isEmpty())
             return true;
     return false;
+}
+
+bool MusicSetup::offersApple()
+{
+    const QString conf = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/shelf/shell.conf"_s;
+    const IniFile file(conf);
+    return file.value(u"Music/offerApple"_s).toBool() || file.value(u"Music/service"_s).toString() == u"apple";
 }
 
 QVariantMap MusicSetup::app() const

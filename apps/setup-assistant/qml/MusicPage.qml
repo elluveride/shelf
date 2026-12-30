@@ -32,7 +32,7 @@ SetupPage {
                             { v: "spotify", t: qsTr("Spotify"), d: qsTr("Spotify\u2019s own app.") },
                             { v: "apple", t: qsTr("Apple Music"), d: qsTr("The web player in a window of its own. It needs Google\u2019s Widevine, which Zen Browser loads by itself.") },
                             { v: "none", t: qsTr("None"), d: qsTr("No Music app.") }
-                        ]
+                        ].filter((m) => m.v !== "apple" || MusicSetup.offersApple)
                         RadioRow {
                             required property var modelData
                             objectName: "music-" + modelData.v

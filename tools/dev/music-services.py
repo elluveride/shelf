@@ -48,11 +48,11 @@ x, y, w, h = ui.window("Setup Assistant", 20)
 time.sleep(1.5)
 shot("1-question")
 left, top = x + (w - 600) / 2 + 20, y + 216
-ROWS = [top + 18 + i * 40 for i in range(4)]     # YouTube Music, Spotify, Apple Music, None
+ROWS = [top + 18 + i * 40 for i in range(3)]     # YouTube Music, Spotify, None
 ui.click(left, ROWS[1], 1)
 shot("2-spotify-asked")
 ui.check("Spotify: asked for, nothing installed or chosen yet", service() == "ask" and not installed(), service())
-ui.click(x + w / 2 + 237, top + 272, 0.4)
+ui.click(x + w / 2 + 237, top + 232, 0.4)
 shot("3-installing")
 ui.check("Install puts it there and makes it Music", ui.wait_for(lambda: service() == "spotify", 60) and installed(), service())
 time.sleep(1)
@@ -109,7 +109,7 @@ time.sleep(1)
 shot("11-settings")
 ui.click(sx + sw * ROW[0], sy + sh * ROW[1], 1)
 shot("12-settings-choices")
-for _ in range(4):     # past Apple Music
+for _ in range(3):
     ui.key(ui.DOWN, 0.15)
 ui.key(ui.RETURN, 1)
 ui.check("System Settings: None", ui.wait_for(lambda: service() == "none", 5), service())
