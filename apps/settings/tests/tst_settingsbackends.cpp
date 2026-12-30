@@ -122,6 +122,7 @@ private Q_SLOTS:
     void initTestCase()
     {
         QVERIFY(m_config.isValid());
+        qputenv("SHELF_OWN_ART", "/none");   // its alert sounds have other names
         qputenv("XDG_CONFIG_HOME", m_config.path().toLocal8Bit());
         qputenv("XDG_CONFIG_DIRS", m_config.filePath(u"none"_s).toLocal8Bit());   // no system defaults leak in
     }

@@ -100,6 +100,7 @@ private Q_SLOTS:
         qputenv("HOME", path(QStringLiteral("home")).toLocal8Bit());
         QDir().mkpath(path(QStringLiteral("home")));
         qputenv("SHELF_ASSETS", path(QStringLiteral("pack")).toLocal8Bit());
+        qputenv("SHELF_OWN_ART", path(QStringLiteral("own")).toLocal8Bit());
         qputenv("SHELF_SYSTEM_AVATARS", path(QStringLiteral("no-system-avatars")).toLocal8Bit());   // isolate from /usr/share
         qputenv("SHELF_PLACEHOLDERS", path(QStringLiteral("placeholders")).toLocal8Bit());
         write(path(QStringLiteral("pack/manifest.toml")), "");

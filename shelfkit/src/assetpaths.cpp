@@ -1,5 +1,6 @@
 #include "assetpaths.h"
 #include "icons.h"
+#include "../../shell/backend/ownart.h"
 
 #include <QSettings>
 
@@ -72,6 +73,10 @@ QUrl AssetPaths::wallpaper(const QString &name, bool dark) const
     const QStringList frames = packDir.entryList({QStringLiteral("*.png")}, QDir::Files, QDir::Name);
     if (!frames.isEmpty())
         return QUrl::fromLocalFile(packDir.filePath(dark ? frames.last() : frames.first()));
+    const QString own = ownArtDir() + QStringLiteral("/wallpapers/%1-") + (dark ? QStringLiteral("dark.jpg") : QStringLiteral("light.jpg"));
+    for (const QString &n : {name, QStringLiteral("tide")})
+        if (const QString f = own.arg(n); QFileInfo::exists(f))
+            return QUrl::fromLocalFile(f);
     const QString ph = m_placeholders + QStringLiteral("/wallpapers/golden-gate-placeholder-")
                        + (dark ? QStringLiteral("dark") : QStringLiteral("light")) + QStringLiteral(".png");
     return QFileInfo::exists(ph) ? QUrl::fromLocalFile(ph) : QUrl();
@@ -106,7 +111,18 @@ QVariantList AssetPaths::wallpapers() const
                                {QStringLiteral("light"), QUrl::fromLocalFile(dir.filePath(frames.first()))},
                                {QStringLiteral("dark"), QUrl::fromLocalFile(dir.filePath(frames.last()))}});
     }
-    if (!haveDefault) {
+    // Shelf's own set, where no pack brought the default: "tide" is what a new account has, so it goes by the default's name
+    const QStringList own = haveDefault ? QStringList() : QDir(ownArtDir() + QStringLiteral("/wallpapers")).entryList({QStringLiteral("*-light.jpg")}, QDir::Files, QDir::Name);
+    for (const QString &file : own) {
+        const QString name = file.chopped(10);
+        const QVariantMap set{{QStringLiteral("name"), name == u"tide" ? QStringLiteral("golden-gate") : name}, {QStringLiteral("title"), titleFor(name)},
+                              {QStringLiteral("dynamic"), true}, {QStringLiteral("light"), wallpaper(name, false)}, {QStringLiteral("dark"), wallpaper(name, true)}};
+        if (name == u"tide")
+            out.prepend(set);
+        else
+            out.append(set);
+    }
+    if (!haveDefault && own.isEmpty()) {
         const QUrl light = wallpaper(QStringLiteral("golden-gate"), false), dark = wallpaper(QStringLiteral("golden-gate"), true);
         if (!light.isEmpty())
             out.prepend(QVariantMap{{QStringLiteral("name"), QStringLiteral("golden-gate")},
@@ -155,7 +171,7 @@ QUrl AssetPaths::sound(const QString &id) const
 {
     const QString data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
     const QStringList files{data + QStringLiteral("/sounds/shelf/stereo/shelf-") + id + QStringLiteral(".oga"),
-                            m_placeholders + QStringLiteral("/sounds/") + id + QStringLiteral(".oga")};
+                            ownArtDir() + QStringLiteral("/sounds/") + id + QStringLiteral(".wav"), m_placeholders + QStringLiteral("/sounds/") + id + QStringLiteral(".wav")};
     for (const QString &f : files) {
         if (QFileInfo::exists(f))
             return QUrl::fromLocalFile(f);

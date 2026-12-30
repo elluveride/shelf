@@ -41,6 +41,7 @@ private Q_SLOTS:
         qputenv("HOME", path(QStringLiteral("home")).toLocal8Bit());
         QDir().mkpath(path(QStringLiteral("home")));
         qputenv("SHELF_ASSETS", path(QStringLiteral("pack")).toLocal8Bit());
+        qputenv("SHELF_OWN_ART", path(QStringLiteral("own")).toLocal8Bit());
         qputenv("SHELF_SYSTEM_AVATARS", path(QStringLiteral("no-system-avatars")).toLocal8Bit());   // isolate from /usr/share
         qputenv("SHELF_KEYD_CONF", path(QStringLiteral("etc/keyd/shelf.conf")).toLocal8Bit());
         qputenv("SHELF_KEYD_SHARE", path(QStringLiteral("share/keyd")).toLocal8Bit());
@@ -175,6 +176,11 @@ private Q_SLOTS:
         QCOMPARE(pics.size(), 1);
         QCOMPARE(pics[0].toMap().value(QStringLiteral("name")).toString(), QStringLiteral("Owl"));
         QVERIFY(QFile::remove(path(QStringLiteral("home/apple-assets/user-pictures/Owl.png"))));
+        write(path(QStringLiteral("own/pictures/Kite.svg")), "<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'/>");
+        pics = sa.userPictures();                // packages without Apple's files: Shelf's own, not Plasma's
+        QCOMPARE(pics.size(), 1);
+        QCOMPARE(pics[0].toMap().value(QStringLiteral("name")).toString(), QStringLiteral("Kite"));
+        QVERIFY(QFile::remove(path(QStringLiteral("own/pictures/Kite.svg"))));
         qputenv("SHELF_SYSTEM_AVATARS", path(QStringLiteral("no-system-avatars")).toLocal8Bit());
     }
     void userPicturesFromPack()

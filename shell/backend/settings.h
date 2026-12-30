@@ -304,7 +304,7 @@ public:
     Q_INVOKABLE void setSpotlightResultsShown(const QString &id, bool shown);
 
     // ---- Sound
-    static QStringList alertSounds();   // macOS's alert sounds, as asset-pack ids (shelf-<id>.oga)
+    Q_INVOKABLE static QStringList alertSounds();   // macOS's alert sounds, as asset-pack ids (shelf-<id>.oga), or Shelf's own
     QString alertSound() const;
     void setAlertSound(const QString &id);
     qreal alertVolume() const;

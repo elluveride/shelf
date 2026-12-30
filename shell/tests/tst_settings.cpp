@@ -11,6 +11,8 @@ class TestSettings : public QObject
 {
     Q_OBJECT
 private Q_SLOTS:
+    void initTestCase() { qputenv("SHELF_OWN_ART", "/none"); }   // a build without Apple's files has its own set, with other sound names
+
     void pins()
     {
         QTemporaryDir d;

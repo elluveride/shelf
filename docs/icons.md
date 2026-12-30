@@ -50,6 +50,21 @@ takes the art's edge for its background and draws the rest in one ink (design/re
 Dock's glass (`AppIcon.glass`) the tile lets it through. Folders, disks, the Trash and documents keep their look. Widgets don't
 follow the style.
 
+## Without Apple's files
+
+A checkout without `apple-assets/` builds packages with everything of Shelf's own (`tools/dev/vm/free-packages.sh`):
+
+| | Where it is made | In the packages |
+|---|---|---|
+| Symbols | `shelfkit/symbols/*.svg` | compiled in |
+| Icons | `shelfkit/icons/own.json`, `own/*.svg` | compiled in |
+| Mark (menu bar, boot, Setup Assistant, Terminal's greeting) | `shelfkit/symbols/shelf.mark.svg`, `tools/gen-plymouth.py`, `session/fastfetch/disc.txt` | compiled in, plymouth theme, fastfetch |
+| Wallpapers, sounds | `tools/placeholders.py --own` | `/usr/share/shelf/own` |
+| Account pictures | `data/pictures/*.svg` | `/usr/share/shelf/own/pictures` |
+| Pointers | `tools/gen-cursors.py` | `/usr/share/icons/Shelf` |
+
+Whatever `shelf-assets` imported into the home folder comes before them. Tests can point `SHELF_OWN_ART` elsewhere (`shell/backend/ownart.h`).
+
 ## Giving something an icon
 
 - An app: put a 1024 px PNG on the macOS icon grid (body at 100..924) in `apple-assets/icons/pack/<name>.png`, add a line

@@ -7,8 +7,8 @@
 #include <QUrl>
 #include <QVariantList>
 
-// Resolves files from the owner's local Apple asset pack (IDEA.md 4.1), then generated FOSS placeholders
-// (tools/placeholders.py), so a missing pack never breaks the UI. Exposed to QML as the `AssetPaths` singleton.
+// Resolves files from the owner's local Apple asset pack (IDEA.md 4.1), then Shelf's own (shell/backend/ownart.h,
+// tools/placeholders.py), so a missing pack never breaks the UI. Exposed to QML as the `AssetPaths` singleton.
 class SHELFKIT_EXPORT AssetPaths : public QObject
 {
     Q_OBJECT
