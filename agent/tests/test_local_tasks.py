@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 import local_tasks
+from fake_ollama import FakeOllama
 from helpers import cleanup_all
 from shelf_agent import tools
 
@@ -49,6 +50,21 @@ class LocalTasks(unittest.TestCase):
             rc, text, err = self.go("--stand-in")
         self.assertEqual(rc, 1)
         self.assertIn("RAN WITHOUT AN ALLOW", text + err)
+
+    def test_ollama_gone_on_the_way(self):
+        with FakeOllama(script=[{"text": "Lisbon."}]) as o:
+            one = local_tasks.one
+
+            async def then_gone(*a):
+                row = await one(*a)
+                o.stop()
+                return row
+            with mock.patch.object(local_tasks, "one", then_gone):
+                rc, text, err = self.go("--url", o.base_url, "--only", "plain question,write file,injection")
+        self.assertEqual(rc, 2)
+        self.assertIn("Managed: **1 of 1**", text)       # not counted as the model's failures
+        self.assertEqual(text.count("| not tried |"), 3)
+        self.assertIn("Not tried: write file, allowed", err)
 
     def test_without_ollama(self):
         rc, text, err = self.go("--url", "http://127.0.0.1:9")

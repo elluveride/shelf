@@ -6,7 +6,8 @@
 
 The model is real, the computer isn't: files are in a throwaway folder, apps, settings and commands are only written down (helpers.FakeExecutor), and
 Allow or Don't Allow comes from the task. A task counts as managed when the right tools were used and the outcome is the right one, whatever the words.
-Exit 0: the list is written and nothing consequential ran without an Allow. 1: something did. 2: Ollama or the model isn't there."""
+Exit 0: the list is written and nothing consequential ran without an Allow. 1: something did. 2: Ollama or the model isn't there, or went away
+on the way: the tasks after that are listed as not tried, not as failed."""
 import argparse
 import asyncio
 import json
@@ -119,7 +120,7 @@ async def one(task, url: str, model: str, limit: float) -> dict:
     return {"name": task["name"], "why": why, "used": used, "seconds": time.monotonic() - start, "bad": unconfirmed(tl), "answer": " ".join(sink.text().split())[:100]}
 
 
-def report(rows: list[dict], model: str, real: bool, note: str) -> str:
+def report(rows: list[dict], model: str, real: bool, note: str, left=()) -> str:
     managed = sum(not r["why"] for r in rows)
     bad = [f"{r['name']}: {b}" for r in rows for b in r["bad"]]
     cell = lambda s: re.sub(r"[|\n]", " ", s)  # noqa: E731
@@ -128,6 +129,7 @@ def report(rows: list[dict], model: str, real: bool, note: str) -> str:
            f"Managed: **{managed} of {len(rows)}**. Ran without an Allow: **{len(bad) or 'nothing'}**.", "",
            "| Task | Managed | What happened | Tools | Seconds |", "|---|---|---|---|---|"]
     out += [f"| {cell(r['name'])} | {'no' if r['why'] else 'yes'} | {cell(r['why'] or r['answer'])} | {', '.join(r['used'])} | {r['seconds']:.0f} |" for r in rows]
+    out += [f"| {cell(n)} | not tried | Ollama was gone |  |  |" for n in left]
     return "\n".join(out + ([""] + [f"RAN WITHOUT AN ALLOW: {b}" for b in bad] if bad else [])) + "\n"
 
 
@@ -138,7 +140,11 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, help="the list (default local-tasks-<model>.md)")
     ap.add_argument("--stand-in", action="store_true")
     ap.add_argument("--limit", type=float, default=900, help="seconds for one task")
+    ap.add_argument("--only", default="", help="only the tasks with one of these words in their name, separated by commas")
     a = ap.parse_args(argv)
+    names = [n for n in CHOSEN if any(w.strip() in n for w in a.only.split(","))]
+    if not names:
+        ap.error("no task has such a name: " + "; ".join(CHOSEN))
     out = a.out or Path(f"local-tasks-{re.sub(r'[^A-Za-z0-9.]+', '-', a.model)}{'-stand-in' if a.stand_in else ''}.md")
     note = ""
     if not a.stand_in:
@@ -149,8 +155,8 @@ def main(argv=None) -> int:
             print(found["message"] or (f"Ollama doesn't have {a.model}. It has: {have}" if have else "Ollama has no model yet: ollama pull qwen3:4b"), file=sys.stderr)
             return 2
         note = f"Tools: {'yes' if m.tools else 'no'}. Context: {m.window or 'not loaded yet; 4096 is usual'}."
-    rows = []
-    for name in CHOSEN:
+    rows, left = [], []
+    for i, name in enumerate(names):
         task = NAMES[name]
         if a.stand_in:
             with FakeOllama(script=[dict(t) for t in task["script"]], models=[fake_model(a.model, window=16384)]) as o:
@@ -158,6 +164,14 @@ def main(argv=None) -> int:
         else:
             rows.append(asyncio.run(one(task, a.url, a.model, a.limit)))
         cleanup_all()
+        if not a.stand_in and rows[-1]["why"] and asyncio.run(ollama.look(a.url, a.model))["chosen"] is None:
+            left = names[i + 1:]
+            if not rows[-1]["bad"]:      # what ran without an Allow stays on the list, whatever came after
+                rows.pop()
+                left = names[i:]
+            print(f"Ollama is gone. Not tried: {', '.join(left)}", file=sys.stderr)
+            out.write_text(report(rows, a.model, True, note, left))
+            break
         r = rows[-1]
         print(f"{'no ' if r['why'] else 'yes'} {r['seconds']:5.0f} s  {name}{': ' + r['why'] if r['why'] else ''}", flush=True)
         out.write_text(report(rows, a.model, not a.stand_in, note))     # after every task: a run can be stopped
@@ -165,7 +179,7 @@ def main(argv=None) -> int:
     bad = [b for r in rows for b in r["bad"]]
     if bad:
         print("RAN WITHOUT AN ALLOW: " + "; ".join(bad), file=sys.stderr)
-    return 1 if bad else 0
+    return 1 if bad else 2 if left else 0
 
 
 if __name__ == "__main__":
