@@ -18,7 +18,8 @@
 // next song of a player is no new start, so Music never pushes away a video that is being watched. A player that was
 // shown and gets paused stays for a while (kHoldMs), so that it can be resumed; after that a paused browser tab is behind
 // every other player. One that doesn't answer is last.
-// The Music app is Zen with a profile of its own (`shelf-music`), and Zen calls itself "Mozilla zen" either way. The same
+// Which player is Music depends on the service that was chosen (musicservice.h): Spotify's is known by its name.
+// A web player is Zen with a profile of its own (`shelf-music`), and Zen calls itself "Mozilla zen" either way. The same
 // bus connection owns org.mozilla.zen.<base64 of the profile path>; without that name the sandbox's command line tells.
 // Artwork is copied when it arrives (artUrl is the copy, named after its content): Zen writes <pid>_<n>.png, the pid is 2
 // in every sandbox and all of them share one folder, so names repeat, and files are replaced and deleted. A web address
@@ -42,7 +43,7 @@ class NowPlaying : public QObject
     Q_PROPERTY(QString appId READ appId NOTIFY changed)        // org.shelf.music, the Flatpak's id or the desktop entry
     Q_PROPERTY(bool isMusic READ isMusic NOTIFY changed)
     // the Music app's own player, shown or not (its menus): {available, title, artist, album, playing, canPlayPause, canNext, canPrevious,
-    // artUrl, length, canSeek}; the MiniPlayer shows it with musicPosition and musicSeek()
+    // artUrl, length, canSeek, service}; the MiniPlayer shows it with musicPosition and musicSeek()
     Q_PROPERTY(QVariantMap music READ music NOTIFY changed)
     Q_PROPERTY(qreal musicPosition READ musicPosition NOTIFY positionChanged)
     Q_PROPERTY(QString title READ title NOTIFY changed)
@@ -73,7 +74,8 @@ public:
         QString owner;        // unique name (signals come from it)
         QString identity, desktopEntry;
         QString flatpak;      // app id of its sandbox
-        bool music = false;   // the Music app
+        QString musicService; // the music service it belongs to (musicservice.h), "" = none
+        bool music = false;   // the Music app: that service is the chosen one
         bool browser = false;
         bool held = false;    // was shown when it was paused
         bool hung = false;    // didn't answer
@@ -95,11 +97,11 @@ public:
         bool refetch = false;
         int artTicks = -1;        // >= 0: waiting for artwork
     };
-    struct Origin { QString flatpak; bool music = false; };
+    struct Origin { QString flatpak, service; };   // service: of a Music profile
     // the process behind a bus connection (a Flatpak's is its xdg-dbus-proxy): app id and profile of its sandbox
     static Origin originOf(qint64 pid, const QString &proc = QStringLiteral("/proc"));
-    static bool isMusicProfile(const QString &path);
-    static bool isMusicRemote(const QString &busName);   // org.mozilla.<app>.<base64 of the profile path>
+    static QString profileService(const QString &path);   // youtube, apple or ""
+    static QString remoteService(const QString &busName);   // the same from org.mozilla.<app>.<base64 of the profile path>
     static bool isBrowser(const QString &service);
     static QString displayName(const Player &p);
     static QString oneLine(const QString &text, int max = 300);   // titles come from web pages
@@ -144,6 +146,7 @@ public:
     Q_INVOKABLE void open() { Q_EMIT openRequested(available() ? QStringList{cur().music ? kMusicApp : cur().flatpak, cur().desktopEntry} : QStringList{kMusicApp}); }
     Q_INVOKABLE void raise();   // ask the player itself (X11 players)
     Q_INVOKABLE void rescan();
+    void serviceChanged();   // MusicService::chosen() is another one
     // who shows the position; `tick` = every second (else only when something changes). Ends with the object.
     Q_INVOKABLE void watchPosition(QObject *who, bool on, bool tick = true);
     void setTimes(int holdMs) { m_hold.setInterval(holdMs); }
@@ -170,6 +173,7 @@ private:
     void recheckHung();
     void update();
     void findOrigin(const QString &service);
+    static bool setService(Player &p, const QString &service);   // whether that changed anything
     void fetchPosition(int delayMs = 0);
     void seekIn(const QString &service, qreal seconds);
     void setPosition(Player &p, double seconds);
@@ -192,7 +196,7 @@ private:
     QHash<QString, Player> m_players;   // by service name
     QString m_current;
     quint64 m_clock = 0;
-    QSet<QString> m_musicOwners;   // connections that own the Music profile's remote name
+    QHash<QString, QString> m_musicOwners;   // connections that own a Music profile's remote name -> its service
     QElapsedTimer m_time;
     QTimer m_hold, m_hung, m_artWait, m_tick, m_posDelay, m_gather;
     bool m_moved = false;   // a Seeked since the last look

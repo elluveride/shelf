@@ -1,5 +1,6 @@
 #include "nowplaying.h"
 #include "dbusarg.h"
+#include "musicservice.h"
 
 #include <QDBusConnectionInterface>
 #include <QDBusPendingCallWatcher>
@@ -132,9 +133,9 @@ void NowPlaying::rescan()
         return;
     const QStringList names = m_bus.interface()->registeredServiceNames().value();
     for (const QString &n : names)
-        if (isMusicRemote(n))
+        if (const QString kind = remoteService(n); !kind.isEmpty())
             if (const QString owner = m_bus.interface()->serviceOwner(n).value(); !owner.isEmpty())   // gone meanwhile
-                m_musicOwners.insert(owner);
+                m_musicOwners.insert(owner, kind);
     for (const QString &n : names)
         if (n.startsWith(kPrefix) && !m_players.contains(n))
             addPlayer(n, m_bus.interface()->serviceOwner(n).value());
@@ -142,16 +143,14 @@ void NowPlaying::rescan()
 
 void NowPlaying::onNameOwnerChanged(const QString &name, const QString &oldOwner, const QString &newOwner)
 {
-    if (name.startsWith(kMozilla) && isMusicRemote(name)) {
+    if (const QString kind = remoteService(name); !kind.isEmpty()) {
         m_musicOwners.remove(oldOwner);
         if (newOwner.isEmpty())
             return;
-        m_musicOwners.insert(newOwner);
+        m_musicOwners.insert(newOwner, kind);
         for (Player &p : m_players)
-            if (p.owner == newOwner && !p.music) {
-                p.music = true;
+            if (p.owner == newOwner && setService(p, kind))
                 update();
-            }
         return;
     }
     if (!name.startsWith(kPrefix))
@@ -169,7 +168,8 @@ void NowPlaying::addPlayer(const QString &service, const QString &owner)
     Player p;
     p.service = service;
     p.owner = owner;
-    p.music = m_musicOwners.contains(owner);
+    const QString byName = MusicService::ofPlayer(service);
+    setService(p, byName.isEmpty() ? m_musicOwners.value(owner) : byName);
     p.browser = isBrowser(service);
     p.activeStamp = ++m_clock;   // a player that just appeared counts as active
     m_players.insert(service, p);
@@ -180,22 +180,34 @@ void NowPlaying::addPlayer(const QString &service, const QString &owner)
 
 // ---- whose player it is
 
-bool NowPlaying::isMusicProfile(const QString &path)
+bool NowPlaying::setService(Player &p, const QString &service)
 {
-    const QString p = QDir::cleanPath(path);   // Flatpak: ~/.var/app/app.zen_browser.zen/shelf-music, else ~/.local/share/shelf/music
-    return p.endsWith(u"/shelf-music") || p.endsWith(u"/shelf/music");
+    const bool music = !service.isEmpty() && service == MusicService::chosen();
+    const bool changed = p.musicService != service || p.music != music;
+    p.musicService = service;
+    p.music = music;
+    return changed;
 }
 
-bool NowPlaying::isMusicRemote(const QString &busName)
+void NowPlaying::serviceChanged()
+{
+    for (Player &p : m_players)
+        setService(p, p.musicService);
+    update();
+}
+
+QString NowPlaying::profileService(const QString &path) { return MusicService::ofProfile(QDir::cleanPath(path)); }
+
+QString NowPlaying::remoteService(const QString &busName)
 {
     if (!busName.startsWith(kMozilla))
-        return false;
+        return {};
     // base64 with '+', '/' and '=' all written as '_'; the letters that matter here never encode to '+' or '/'
     QByteArray b = busName.section(u'.', 3).toLatin1();
     b.replace('_', '/');
     while (b.endsWith('/'))
         b.chop(1);
-    return isMusicProfile(QString::fromUtf8(QByteArray::fromBase64(b)));
+    return profileService(QString::fromUtf8(QByteArray::fromBase64(b)));
 }
 
 bool NowPlaying::isBrowser(const QString &service)
@@ -216,14 +228,15 @@ NowPlaying::Origin NowPlaying::originOf(qint64 pid, const QString &proc)
     const auto musicArgs = [&](const QString &p) {
         const QList<QByteArray> args = read(proc + u'/' + p + u"/cmdline"_s).split('\0');
         for (qsizetype i = 0; i + 1 < args.size(); ++i)
-            if ((args[i] == "--profile" || args[i] == "-profile") && isMusicProfile(QString::fromUtf8(args[i + 1])))
-                return true;
-        return false;
+            if (args[i] == "--profile" || args[i] == "-profile")
+                if (const QString service = profileService(QString::fromUtf8(args[i + 1])); !service.isEmpty())
+                    return service;
+        return QString();
     };
     Origin o;
     if (pid <= 1)
         return o;
-    o.music = musicArgs(QString::number(pid));
+    o.service = musicArgs(QString::number(pid));
     // "0::/user.slice/.../app-flatpak-app.zen_browser.zen-4173201039.scope": the proxy and the app are in one scope
     const QString cgroup = QString::fromUtf8(read(proc + u"/%1/cgroup"_s.arg(pid))).section(u"::"_s, 1).trimmed();
     QString scope = cgroup.section(u'/', -1);
@@ -231,10 +244,12 @@ NowPlaying::Origin NowPlaying::originOf(qint64 pid, const QString &proc)
         return o;
     scope = scope.mid(12).chopped(6);
     o.flatpak = scope.left(scope.lastIndexOf(u'-')).replace(u"\\x2d"_s, u"-"_s);
-    if (!o.music) {
+    if (o.service.isEmpty()) {
         // the app is among the first of its sandbox; one with thousands of processes isn't read to the end
         const auto pids = read((proc == u"/proc" ? u"/sys/fs/cgroup"_s : proc) + cgroup + u"/cgroup.procs"_s).split('\n').mid(0, 64);
-        o.music = std::any_of(pids.begin(), pids.end(), [&](const QByteArray &p) { return !p.isEmpty() && musicArgs(QString::fromLatin1(p)); });
+        for (const QByteArray &p : pids)
+            if (!p.isEmpty() && o.service.isEmpty())
+                o.service = musicArgs(QString::fromLatin1(p));
     }
     return o;
 }
@@ -253,7 +268,8 @@ void NowPlaying::findOrigin(const QString &service)
             return;
         const Origin o = originOf(r.value());
         it->flatpak = o.flatpak;
-        it->music = it->music || o.music;
+        if (it->musicService.isEmpty())
+            setService(*it, o.service);
         update();
     });
 }
@@ -288,9 +304,9 @@ QVariantMap NowPlaying::music() const
 {
     const auto it = m_players.constFind(musicService());
     if (it == m_players.cend())
-        return {{u"available"_s, false}};
+        return {{u"available"_s, false}, {u"service"_s, MusicService::chosen()}};
     const QVariantMap md = parseMetadata(it->metadata);
-    return {{u"available"_s, true}, {u"title"_s, md[u"title"_s]}, {u"artist"_s, md[u"artist"_s]}, {u"album"_s, md[u"album"_s]},
+    return {{u"available"_s, true}, {u"service"_s, MusicService::chosen()}, {u"title"_s, md[u"title"_s]}, {u"artist"_s, md[u"artist"_s]}, {u"album"_s, md[u"album"_s]},
             {u"playing"_s, it->status == u"Playing"}, {u"canPlayPause"_s, canPlayPause(*it)},
             {u"canNext"_s, it->canNext}, {u"canPrevious"_s, it->canPrevious},
             {u"artUrl"_s, it->art}, {u"length"_s, lengthOf(*it)}, {u"canSeek"_s, it->canSeek && lengthOf(*it) > 0}};

@@ -1,4 +1,5 @@
 #include "settings.h"
+#include "musicservice.h"
 
 #include <algorithm>
 #include <cmath>
@@ -995,6 +996,26 @@ QVariantMap ShellSettings::notificationPolicy(const QString &rawKey) const
     return {{QStringLiteral("allow"), boolean("allow")}, {QStringLiteral("style"), style},
             {QStringLiteral("sound"), boolean("sound")}, {QStringLiteral("center"), boolean("center")},
             {QStringLiteral("previews"), boolean("previews")}, {QStringLiteral("badges"), boolean("badges")}};
+}
+
+QString ShellSettings::musicService() const
+{
+    const QString s = m_s.value(QStringLiteral("Music/service")).toString();
+    return MusicService::kAll.contains(s) ? s : QStringLiteral("youtube");
+}
+
+bool ShellSettings::musicServiceOpen() const { return m_s.value(QStringLiteral("Music/service")).toString() == u"ask"; }
+
+void ShellSettings::setMusicService(const QString &service)
+{
+    if (!MusicService::kAll.contains(service))
+        return;
+    const bool before = !musicServiceOpen() && musicService() != u"none";   // there was a Music, where he wanted it
+    if (service != musicService() || musicServiceOpen())
+        put(QStringLiteral("Music/service"), service);
+    // "none" leaves the pin where it is (the Dock shows no app that isn't there), so Music comes back to its old place
+    if (!before && service != u"none" && !isPinned(MusicService::kApp))
+        pin(MusicService::kApp, int(dockPins().indexOf(QStringLiteral("org.shelf.appstore"))));
 }
 
 bool ShellSettings::songBanners() const { return m_s.value(QStringLiteral("Music/songBanners"), false).toBool(); }

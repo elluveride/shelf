@@ -259,7 +259,7 @@ Window {
         else if (it.action === "music-mini") MusicLink.miniRequested()
         else if (it.action === "music-show") MusicLink.showRequested()
         else if (it.action === "music-close") {   // the player's window goes and the music stays; the lyrics settings just close
-            if (WindowTracker.activeTitle === "Music") MusicLink.requestClose(); else WindowTracker.closeActive()
+            if (WindowTracker.activeTitle === "Music" || ShellSettings.musicService === "spotify") MusicLink.requestClose(); else WindowTracker.closeActive()
         }
         else if (it.action === "music-quit") WindowTracker.closeApp(WindowTracker.activeAppId)
         else if (it.action === "music-lyrics") AppsModel.launch("org.shelf.music", ["--lyrics"])

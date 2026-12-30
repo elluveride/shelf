@@ -2,6 +2,7 @@
 #include "appmenu.h"
 #include "keychord.h"
 #include "menukind.h"
+#include "musicservice.h"
 
 #include <QFile>
 #include <QJSEngine>
@@ -87,6 +88,12 @@ private Q_SLOTS:
                  QStringLiteral("electron"));
         QCOMPARE(kind("org.kde.konsole", QByteArray("/usr/bin/konsole\0", 17)), QString());
         QCOMPARE(kind("zenity", ""), QString());
+        QCOMPARE(kind("app.zen_browser.zen.org.shelf.applemusic", ""), QStringLiteral("music"));
+        QCOMPARE(kind("com.spotify.Client", ""), QString());     // an app like others, until it is Music
+        MusicService::chosen() = QStringLiteral("spotify");
+        QCOMPARE(kind("com.spotify.Client", ""), QStringLiteral("music"));
+        QCOMPARE(kind("Spotify", ""), QStringLiteral("music"));
+        MusicService::chosen() = QStringLiteral("youtube");
     }
 
     // Slack (app.asar) and VS Code (unpacked) as Flatpaks: "/app/..." is not a path of ours

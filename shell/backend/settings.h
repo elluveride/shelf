@@ -152,6 +152,10 @@ class ShellSettings : public QObject
     Q_PROPERTY(bool notificationsWhenLocked READ notificationsWhenLocked WRITE setNotificationsWhenLocked NOTIFY changed)
     // "when mirroring or sharing the display" (screenshare.h). On, unlike a Mac's: nobody has asked for less yet
     Q_PROPERTY(bool notificationsWhenSharing READ notificationsWhenSharing WRITE setNotificationsWhenSharing NOTIFY changed)
+    // The service behind Music (musicservice.h): youtube, spotify, apple or none. Without the key: YouTube Music, what everybody had
+    // before there was a choice. shelf-firstrun writes "ask" for a new account, and the Setup Assistant asks only then.
+    Q_PROPERTY(QString musicService READ musicService WRITE setMusicService NOTIFY changed)
+    Q_PROPERTY(bool musicServiceOpen READ musicServiceOpen NOTIFY changed)   // not chosen yet
     // Music > Notifications "When song changes" (songbanner.h); off until he turns it on
     Q_PROPERTY(QString miniPlayerPlace READ miniPlayerPlace WRITE setMiniPlayerPlace NOTIFY changed)   // "<screen> <x> <y>", "" = never moved
     Q_PROPERTY(bool songBanners READ songBanners WRITE setSongBanners NOTIFY changed)
@@ -349,6 +353,9 @@ public:
     bool notificationsWhenSharing() const;
     void setNotificationsWhenSharing(bool on);
     void setNotificationsWhenLocked(bool on);
+    QString musicService() const;
+    void setMusicService(const QString &service);
+    bool musicServiceOpen() const;
     bool songBanners() const;
     void setSongBanners(bool on);
     QString miniPlayerPlace() const;

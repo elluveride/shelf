@@ -1,6 +1,7 @@
 // Now Playing over MPRIS against fake players (shell/tests/fake-mpris.py) on a PRIVATE bus: CTest runs this under
 // dbus-run-session with SHELF_PRIVATE_BUS=1; without that marker the bus tests skip, so a stray manual run never
 // registers fake players on a real session.
+#include "musicservice.h"
 #include "nowplaying.h"
 
 #include <QDBusConnection>
@@ -197,13 +198,15 @@ private Q_SLOTS:
     void musicIsKnownByItsProfile()
     {
         // as seen on the bus with Zen 1.28 in Flatpak
-        QVERIFY(NowPlaying::isMusicRemote(u"org.mozilla.zen.L2hvbWUvZWx1Ly52YXIvYXBwL2FwcC56ZW5fYnJvd3Nlci56ZW4vc2hlbGYtbXVzaWM_"_s));
-        QVERIFY(!NowPlaying::isMusicRemote(u"org.mozilla.zen.L2hvbWUvZWx1Ly52YXIvYXBwL2FwcC56ZW5fYnJvd3Nlci56ZW4vc2hlbGYtbXVzaWMtc2hlbGx0ZXN0LWJyb3dzZXI_"_s));
-        QVERIFY(!NowPlaying::isMusicRemote(u"org.mozilla.zen"_s));
-        QVERIFY(!NowPlaying::isMusicRemote(u"org.mpris.MediaPlayer2.x"_s));
-        QVERIFY(NowPlaying::isMusicProfile(u"/a/shelf-music/"_s));
-        QVERIFY(NowPlaying::isMusicProfile(u"/home/x/.local/share/shelf/music"_s));
-        QVERIFY(!NowPlaying::isMusicProfile(u"/a/not-shelf-music"_s));
+        QCOMPARE(NowPlaying::remoteService(u"org.mozilla.zen.L2hvbWUvZWx1Ly52YXIvYXBwL2FwcC56ZW5fYnJvd3Nlci56ZW4vc2hlbGYtbXVzaWM_"_s), u"youtube"_s);
+        QVERIFY(NowPlaying::remoteService(u"org.mozilla.zen.L2hvbWUvZWx1Ly52YXIvYXBwL2FwcC56ZW5fYnJvd3Nlci56ZW4vc2hlbGYtbXVzaWMtc2hlbGx0ZXN0LWJyb3dzZXI_"_s).isEmpty());
+        QVERIFY(NowPlaying::remoteService(u"org.mozilla.zen"_s).isEmpty());
+        QVERIFY(NowPlaying::remoteService(u"org.mpris.MediaPlayer2.x"_s).isEmpty());
+        QCOMPARE(NowPlaying::profileService(u"/a/shelf-music/"_s), u"youtube"_s);
+        QCOMPARE(NowPlaying::profileService(u"/home/x/.local/share/shelf/music"_s), u"youtube"_s);
+        QVERIFY(NowPlaying::profileService(u"/a/not-shelf-music"_s).isEmpty());
+        QCOMPARE(NowPlaying::profileService(u"/home/x/.var/app/app.zen_browser.zen/shelf-music-apple"_s), u"apple"_s);
+        QCOMPARE(NowPlaying::profileService(u"/home/x/.local/share/shelf/music-apple"_s), u"apple"_s);
     }
 
     void musicIsKnownByItsSandbox()
@@ -221,11 +224,55 @@ private Q_SLOTS:
         QDir().mkpath(proc.path() + scope);
         write(proc.path() + scope + u"/cgroup.procs"_s, "50\n51\n");
         QCOMPARE(NowPlaying::originOf(50, proc.path()).flatpak, u"app.zen_browser.zen"_s);
-        QVERIFY(NowPlaying::originOf(50, proc.path()).music);
+        QCOMPARE(NowPlaying::originOf(50, proc.path()).service, u"youtube"_s);
         write(proc.path() + scope + u"/cgroup.procs"_s, "50\n");
-        QVERIFY(!NowPlaying::originOf(50, proc.path()).music);
+        QVERIFY(NowPlaying::originOf(50, proc.path()).service.isEmpty());
         QVERIFY(NowPlaying::originOf(60, proc.path()).flatpak.isEmpty());
-        QVERIFY(!NowPlaying::originOf(999, proc.path()).music);
+        QVERIFY(NowPlaying::originOf(999, proc.path()).service.isEmpty());
+    }
+
+    // The service that was chosen decides which player is Music, also while they run
+    void oneMusic()
+    {
+        const auto choose = [](NowPlaying &np, const QString &service) { MusicService::chosen() = service; np.serviceChanged(); };
+        const auto back = qScopeGuard([] { MusicService::chosen() = u"youtube"_s; });
+        NowPlaying np(QDBusConnection::sessionBus(), nullptr);
+        QProcess *zen = music({u"--status"_s, u"Paused"_s, u"--track"_s, u"Tube|Ann|LP"_s});
+        QProcess *apple = startPlayer({u"--name"_s, u"firefox.instance_1_18"_s, u"--identity"_s, u"Mozilla zen"_s, u"--profile"_s,
+                                       u"/home/x/.var/app/app.zen_browser.zen/shelf-music-apple"_s, u"--status"_s, u"Paused"_s, u"--track"_s, u"Core|Cy|LP"_s});
+        QProcess *spotify = startPlayer({u"--name"_s, u"spotify"_s, u"--identity"_s, u"Spotify"_s, u"--desktop"_s, u"spotify"_s, u"--track"_s, u"Spot|Bob|LP"_s});
+        QVERIFY(zen && apple && spotify);
+        QTRY_COMPARE(np.playerCount(), 3);
+        // YouTube Music: Spotify is a player like any other
+        QTRY_COMPARE(np.music()[u"title"_s].toString(), u"Tube"_s);
+        QTRY_COMPARE(np.title(), u"Spot"_s);
+        QCOMPARE(np.identity(), u"Spotify"_s);
+        QCOMPARE(np.appId(), u"spotify"_s);
+        QVERIFY(!np.isMusic());
+
+        choose(np, u"spotify"_s);
+        QVERIFY(np.isMusic());
+        QCOMPARE(np.identity(), u"Music"_s);
+        QCOMPARE(np.appId(), u"org.shelf.music"_s);
+        QCOMPARE(np.music()[u"title"_s].toString(), u"Spot"_s);
+        QCOMPARE(np.music()[u"service"_s].toString(), u"spotify"_s);
+        spotify->readAllStandardOutput();
+        np.musicCommand(u"next"_s);
+        QByteArray said;
+        QTRY_VERIFY((said += spotify->readAllStandardOutput()).contains("CALL Next"));
+        QVERIFY(!zen->readAllStandardOutput().contains("CALL") && !apple->readAllStandardOutput().contains("CALL"));
+
+        choose(np, u"apple"_s);
+        QCOMPARE(np.music()[u"title"_s].toString(), u"Core"_s);
+        QCOMPARE(np.identity(), u"Spotify"_s);      // it plays, so it is shown, as itself
+        choose(np, u"none"_s);
+        QVERIFY(!np.music()[u"available"_s].toBool());
+        QVERIFY(!np.isMusic() && np.available());   // the media keys go on working
+        choose(np, u"youtube"_s);
+        QCOMPARE(np.music()[u"title"_s].toString(), u"Tube"_s);
+        // the name is Spotify's, not its beginning
+        QVERIFY(MusicService::ofPlayer(u"org.mpris.MediaPlayer2.spotifyd"_s).isEmpty());
+        QCOMPARE(MusicService::ofPlayer(u"org.mpris.MediaPlayer2.spotify.instance42"_s), u"spotify"_s);
     }
 
     void musicBesideTheBrowser()

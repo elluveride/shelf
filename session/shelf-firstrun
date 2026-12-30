@@ -9,7 +9,8 @@ Never modifies files the owner already has. It only:
   4. reports whether keyd is installed / the Shelf keyd config is active (enabling it is a system-wide change);
   5. reports KWin global shortcuts on Meta+letter that swallow Cmd+letter app shortcuts, with the command that
      moves them (kglobalacceld reads only ~/.config/kglobalshortcutsrc, so a session default can't do it).
-At an account's very first Shelf login it also notes in shell.conf that controls for missing hardware are left out.
+At an account's very first Shelf login it also notes in shell.conf that controls for missing hardware are left out and
+that the Setup Assistant has to ask for the music service.
 Output goes to stdout (journal when run from startshelf). `--json` prints the same as JSON.
 """
 from __future__ import annotations
@@ -125,13 +126,14 @@ def refresh_kdedefaults(config: Path = CONFIG, lnf_candidates: list[Path] | None
 
 def only_present(config: Path = CONFIG, stamp: Path = STAMP) -> bool:
     """[State] onlyPresent: no Wi-Fi, Bluetooth or brightness controls on a computer without them. Only where Shelf never ran:
-    who used it before keeps the Control Center they know."""
+    who used it before keeps the Control Center they know.
+    [Music] service=ask: not chosen yet. An account without the key has YouTube Music and is never asked."""
     conf = config / "shelf/shell.conf"
     if stamp.exists() or conf.exists():
         return False
     try:
         conf.parent.mkdir(parents=True, exist_ok=True)
-        conf.write_text("[State]\nonlyPresent=true\n")
+        conf.write_text("[State]\nonlyPresent=true\n\n[Music]\nservice=ask\n")
     except OSError:
         return False
     return True

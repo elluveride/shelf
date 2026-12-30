@@ -9,6 +9,7 @@
 #include <QTest>
 
 #include "musiclink.h"
+#include "musicservice.h"
 #include "notifications.h"
 #include "nowplaying.h"
 #include "songbanner.h"
@@ -107,6 +108,35 @@ private Q_SLOTS:
         m_music->flush();
         QTRY_VERIFY(!link.connected());
         QTRY_VERIFY_WITH_TIMEOUT(link.connected(), 3000);
+    }
+
+    void anotherService()
+    {
+        const auto back = qScopeGuard([] { MusicService::chosen() = u"youtube"_s; });
+        const QStringList tube = MusicLink::defaultPaths();
+        QCOMPARE(tube.size(), 2);
+        QVERIFY(tube[0].endsWith(u"/app/app.zen_browser.zen/shelf-music.sock") && tube[1].endsWith(u"/shelf-music.sock"));
+        MusicService::chosen() = u"apple"_s;
+        QVERIFY(MusicLink::defaultPaths()[0].endsWith(u"/shelf-music-apple.sock"));
+        MusicService::chosen() = u"spotify"_s;
+        QVERIFY(MusicLink::defaultPaths().isEmpty());
+
+        MusicLink link({path()}, nullptr);
+        listen();
+        link.setRunning(true);
+        QTRY_VERIFY_WITH_TIMEOUT(link.connected() && m_music, 3000);
+        say("{\"state\":{\"shuffle\":true}}");
+        QTRY_VERIFY(!link.state().isEmpty());
+        link.setMini(true);
+        link.setPaths({});               // Spotify: the MiniPlayer works without the line, the page's state is gone
+        QTRY_VERIFY(!link.connected() && link.state().isEmpty() && !link.mini());
+        link.setMini(true);
+        QVERIFY(link.mini());
+        QTest::qWait(700);
+        QVERIFY(!link.connected());
+        m_music = nullptr;
+        link.setPaths({path()});
+        QTRY_VERIFY_WITH_TIMEOUT(link.connected() && m_music, 3000);
     }
 
     void aCoveredWindowIsToldOnceAndAgainToANewOne()
