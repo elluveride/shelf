@@ -43,7 +43,8 @@ class Recorder:
         self.port = self.sock.getsockname()[1]
         self.url = f"http://127.0.0.1:{self.port}"
         self.calls = []
-        threading.Thread(target=self._run, daemon=True).start()
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
 
     def _run(self):
         while True:
@@ -62,6 +63,8 @@ class Recorder:
         return self
 
     def __exit__(self, *exc):
+        self.sock.shutdown(socket.SHUT_RDWR)      # close() alone leaves the thread waiting in accept(), beside the servers of later tests
+        self.thread.join(5)
         self.sock.close()
 
 
