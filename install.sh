@@ -129,6 +129,9 @@ pac_install base-devel git rsync pciutils acl curl \
 # TLP does the same job as power-profiles-daemon, and the two work against each other
 POWER=power-profiles-daemon; systemctl is-enabled -q tlp 2>/dev/null && POWER=""
 [ -z "$POWER" ] || pac_install "$POWER"
+# The way back when Shelf doesn't start. Shelf brings Plasma's session file along, and without plasma-desktop that is a black screen.
+# With another desktop here there is a way back already.
+[ -n "$DESKTOPS" ] || pac_install plasma-desktop
 
 # ---------------------------------------------------------------------------------------------------------------
 step "Stage the Shelf source in $DEST"
