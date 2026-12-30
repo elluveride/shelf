@@ -1,5 +1,8 @@
 # Music
 
+Music is one app, `org.shelf.music`, with the service of your choice behind it ("Choosing the service", below). Unless something
+else is said, this page is about YouTube Music.
+
 YouTube Music in a window of its own, drawn by Zen Browser with every browser part hidden, with the Better Lyrics extension.
 The Dock and Spotlight start `shelf-music`:
 
@@ -9,6 +12,43 @@ The Dock and Spotlight start `shelf-music`:
 | `shelf-music --lyrics` | Better Lyrics' settings and theme editor in a small window |
 | `shelf-music --home`, `--back` | back to YouTube Music, one page back |
 | `shelf-music --quit` | quits |
+
+## Choosing the service
+
+`[Music] service` in `~/.config/shelf/shell.conf`: `youtube`, `spotify`, `apple` or `none`. No key means `youtube`: who had Shelf
+before is never asked. On a new account `shelf-firstrun` writes `ask`, and the Setup Assistant has a page for it; later it is System
+Settings > Desktop & Dock > Music. `shell/backend/musicservice.h` holds the services' own names (window ids, players, profiles).
+The Dock, Spotlight, the Apps view, media keys, Now Playing, banners and menus only know Music.
+
+| | What opens | Needs |
+|---|---|---|
+| YouTube Music | the web player, with Better Lyrics | Zen Browser |
+| Spotify | Spotify's own app, unchanged | `com.spotify.Client` from Flathub, or `spotify-launcher` / `spotify` if one is there |
+| Apple Music | the web player, in a profile of its own (`shelf-music-apple`) | Zen Browser with Widevine |
+| None | nothing; Music leaves the Dock and its pin keeps its place. Nothing is uninstalled | |
+
+If the app is missing, the page says what it is and who makes the package. Only the Install button installs it, through the App Store's
+Flatpak code (`apps/common/musicsetup.cpp`), and the service changes when that has worked. Get Started doesn't stop a download.
+
+**Spotify.** Its own desktop entry is hidden while it is Music and comes back with another service. Shelf gives it the title bar,
+icon, name and menus; menu items without a safe way into the app are greyed out. Flathub's package was chosen over Arch's
+`spotify-launcher` (December 2026):
+
+| | Flathub | `spotify-launcher` |
+|---|---|---|
+| Install | an administrator at the PC isn't asked for a password (Flatpak's polkit rule); with Flathub set up per user nobody is | needs root |
+| Updates | the App Store | the launcher loads Spotify's newest itself |
+| Window, player | `spotify`, `org.mpris.MediaPlayer2.spotify` | the same names |
+| Who packages it | volunteers; Flathub marks it as not verified by Spotify | an Arch packager; the app comes from Spotify's server |
+
+**Apple Music.** `session/music/apple/` holds what differs from YouTube Music: preferences, a small style sheet (Apple's look stays),
+and `page.js`, which steers Apple's documented MusicKit object. The songs are protected and need Google's Widevine, which Shelf
+doesn't bring along. Zen loads it from Google when the page first asks. Until then the page can't play anything, not even previews,
+and a line at the bottom of the window says so. Zen 1.28b for Linux accepts Widevine. Zen signs only its Windows and macOS builds
+for Widevine's stricter check, so whether Apple's server lets the Linux build play full songs is not known. **Nobody has tried it signed in.**
+
+Tests: `tools/dev/music-services.sh` (nested: question, install from a stand-in for Flathub, one Music),
+`tools/dev/music-apple.py` (real Zen, public pages, signed out), `test_shelf_music.py` `Service`, `tst_setupflow.cpp`.
 
 ## First start
 
