@@ -306,7 +306,7 @@ package_shelf-tools() {
   optdepends=('7zip: extract fonts from Apple .dmg' 'xorg-xcursorgen: build cursor theme'
               'libheif: convert HEIC wallpapers' 'ffmpeg: convert sounds and make placeholder tones')
   _install_component
-  _take /usr/bin/shelf-assets /usr/bin/shelf_assets.py /usr/bin/shelf-gpu-verify /usr/bin/shelf-setup /usr/lib/shelf/setup-steps.sh /usr/bin/shelf-update /usr/bin/shelf-uninstall /usr/bin/shelf-record /usr/bin/shelf-sleep-check /usr/lib/shelf/placeholders.py
+  _take /usr/bin/shelf-assets /usr/bin/shelf_assets.py /usr/bin/shelf-gpu-verify /usr/bin/shelf-setup /usr/lib/shelf/setup-steps.sh /usr/bin/shelf-update /usr/bin/shelf-uninstall /usr/bin/shelf-record /usr/bin/shelf-report /usr/bin/shelf-sleep-check /usr/lib/shelf/placeholders.py
   _take /usr/bin/shelf-zen /usr/bin/shelf_zen.py /usr/share/shelf/zen   # Zen Browser look (opt-in: shelf-zen install --apply)
   install -Dm755 "$_src/tools/gpu/shelf-gpu-switch" "$pkgdir/usr/bin/shelf-gpu-switch"
 }

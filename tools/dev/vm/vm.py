@@ -5,7 +5,8 @@
   vm.py base                          boot it once, make the account tester/tester, update it -> image "arch"
   vm.py new NAME [IMAGE]              a fresh machine on top of an image (default arch); takes a moment
   vm.py start NAME [options]          boot it and wait until it answers
-        --card virtio|qxl|std|vmware|none   --heads N   --res WxH   --mem MB   --cpus N   --bios   --share DIR
+        --card virtio|qxl|std|vmware|none   --heads N   --res WxH   --mem MB   --cpus N   --bios   --share DIR   --second
+                                      --second: with an empty second disk, to install another system on
   vm.py run NAME [--user] CMD...      run a command inside, as root or in tester's session; exits with its code
   vm.py put NAME FILE... DEST         copy files in (DEST a folder, or a file name for one file)
   vm.py get NAME FILE DEST            copy a file out
@@ -14,7 +15,7 @@
   vm.py type NAME TEXT                type text (US layout)
   vm.py click NAME X Y [right|double] move there and click; "move" only moves. Pixels of the last picture
   vm.py shelf NAME [PKGDIR]           install Shelf's packages from a folder, as install-shelf.sh does
-  vm.py freeze NAME IMAGE             switch the machine off and keep its disk as an image for "new"
+  vm.py freeze NAME IMAGE [--second]  switch the machine off and keep its disk (or the second one) as an image for "new"
   vm.py stop NAME | rm NAME | list
 
 Machines live in ~/.cache/shelf-dev/vm (SHELF_VM_DIR), QEMU in its folder root/. One runs at a time, as the user unit
@@ -255,13 +256,13 @@ def base():
     print('image "arch" is ready')
 
 
-def freeze(name, target):
+def freeze(name, target, second=False):
     out = IMAGES / f'{target}.qcow2'
     if out.exists():
         raise Error(f'{out} exists already')
     d = folder(name)
     stop(name)
-    (d / 'disk.qcow2').rename(out)
+    (d / ('second.qcow2' if second else 'disk.qcow2')).rename(out)
     out.chmod(0o444)   # everything made from it breaks when it changes
     shutil.copy(d / 'vars.fd', out.with_suffix('.vars'))
     shutil.rmtree(d)
@@ -271,7 +272,7 @@ def freeze(name, target):
 CARDS = {'virtio': 'virtio-vga', 'qxl': 'qxl-vga', 'std': 'VGA', 'vmware': 'vmware-svga'}
 
 
-def command(d, card='virtio', heads=1, res='1440x900', mem=6144, cpus=4, bios=False, share=None):
+def command(d, card='virtio', heads=1, res='1440x900', mem=6144, cpus=4, bios=False, share=None, second=False):
     """QEMU's command line. Never anything of the host's graphics card in it, and no host folder but `share`."""
     if not 1 <= cpus <= MAX_CPUS or not 512 <= mem <= MAX_MEM:
         raise Error(f'at most {MAX_CPUS} processors and {MAX_MEM} MB: this computer is in use')
@@ -288,6 +289,8 @@ def command(d, card='virtio', heads=1, res='1440x900', mem=6144, cpus=4, bios=Fa
     if not bios:
         q += ['-drive', f'if=pflash,format=raw,readonly=on,file={ROOT}/share/edk2/x64/OVMF_CODE.4m.fd',
               '-drive', f'if=pflash,format=raw,file={d}/vars.fd']
+    if second:
+        q += ['-drive', f'file={d}/second.qcow2,if=virtio,discard=unmap,cache=unsafe']
     if (d / 'seed.iso').exists():
         q += ['-drive', f'file={d}/seed.iso,if=virtio,format=raw,readonly=on']
     if card == 'none':
@@ -308,6 +311,8 @@ def start(name, wait=180, **options):
         raise Error(f'{busy[0]} is running; one machine at a time')
     for f in ('qmp', 'agent', 'serial.log', 'qemu.log'):
         (d / f).unlink(missing_ok=True)
+    if options.get('second') and not (d / 'second.qcow2').exists():
+        qemu_img('create', '-f', 'qcow2', d / 'second.qcow2', '40G')
     subprocess.run(['systemctl', '--user', 'reset-failed', unit(name)], stderr=subprocess.DEVNULL)
     subprocess.run(['systemd-run', '--user', '-q', f'--unit={unit(name)}', '-p', 'CPUWeight=idle', '-p', 'Nice=19',
                     '-p', 'MemoryMax=7500M', '-p', 'MemorySwapMax=0', '-p', f'StandardOutput=append:{d}/qemu.log', '-p', f'StandardError=append:{d}/qemu.log',
@@ -410,6 +415,7 @@ def main():
     q.add_argument('--cpus', type=int, default=4)
     q.add_argument('--bios', action='store_true')
     q.add_argument('--share')
+    q.add_argument('--second', action='store_true')
     s['run'].add_argument('command', nargs=argparse.REMAINDER)
     s['put'].add_argument('files', nargs='+')
     s['get'].add_argument('source'), s['get'].add_argument('dest')
@@ -420,6 +426,7 @@ def main():
     s['click'].add_argument('how', nargs='?', choices=['left', 'right', 'double', 'move'], default='left')
     s['shelf'].add_argument('pkgs', nargs='?', default=PKGS)
     s['freeze'].add_argument('image')
+    s['freeze'].add_argument('--second', action='store_true')
     a = p.parse_args()
 
     if a.do == 'image': image()
@@ -430,7 +437,7 @@ def main():
         print('machines:', ' '.join(d.name + (' (running)' if d.name in on else '') for d in sorted(MACHINES.glob('*'))))
     elif a.do == 'new': new(a.name, a.image)
     elif a.do == 'start':
-        start(a.name, card=a.card, heads=a.heads, res=a.res, mem=a.mem, cpus=a.cpus, bios=a.bios, share=a.share)
+        start(a.name, card=a.card, heads=a.heads, res=a.res, mem=a.mem, cpus=a.cpus, bios=a.bios, share=a.share, second=a.second)
     elif a.do == 'run':
         words = a.command
         if user := words[:1] == ['--user']:
@@ -462,7 +469,7 @@ def main():
             q.keys(char_keys(c), 40)
     elif a.do == 'click': click(a.name, a.x, a.y, a.how)
     elif a.do == 'shelf': install(a.name, a.pkgs)
-    elif a.do == 'freeze': freeze(a.name, a.image)
+    elif a.do == 'freeze': freeze(a.name, a.image, a.second)
     elif a.do == 'stop': stop(a.name)
     elif a.do == 'rm': remove(a.name)
     return 0

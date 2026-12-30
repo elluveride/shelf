@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""shelf-report: collects what is needed to find a fault in Shelf into one text file, without personal data.
+
+  shelf-report             writes shelf-report.txt into your home folder. Nothing is sent. Read it, then send it yourself
+  shelf-report FILE        writes FILE instead ("-" shows it)
+
+In it: versions, graphics card and driver, which services run, crashes, and the messages of Shelf, KWin and the login screen from this
+start and the one before. Left out or replaced: your name and the computer's, names of networks and Bluetooth devices, addresses,
+names of files, folders and windows, what you typed or copied, dates. It runs without Shelf installed, too."""
+import os
+import pwd
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+STATE = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state")) / "shelf"
+PROGRAMS = ("shelf-shell", "shelf-finder", "shelf-settings", "shelf-setup-ass", "shelf-agent", "shelf-net-agent", "shelf-polkit-ag", "shelf-terminal", "shelf-quicklook", "shelf-screensho",
+            "shelf-appstore", "shelf-preview", "shelf-textedit", "xdg-desktop-por", "shelf-not-respo", "kwin_wayland", "kwin_wayland_wr", "startshelf", "startplasma-way", "kscreenlocker_g", "Xwayland")
+LINES = 700   # of each journal, the last ones
+# Ordinary words that are also folder names: replacing them would tell nothing and spoil the messages
+COMMON = {"desktop", "documents", "downloads", "music", "pictures", "public", "templates", "videos", "movies", "shelf", "bin", "src", "apple-assets", "games", "projects", "applications", "test"}
+SYSTEM = r"(?:usr|etc|dev|sys|proc|lib|lib64|bin|sbin|boot|efi|opt|run/(?!media)|var/(?:lib|log|cache|tmp|run)|root/shelf-backup)(?![\w.-])"
+
+
+def run(*cmd, timeout=20):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout, stdin=subprocess.DEVNULL, env={**os.environ, "LC_ALL": "C.UTF-8"})
+        return r.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def read(path, default=""):
+    try:
+        return Path(path).read_text(errors="replace")
+    except OSError:
+        return default
+
+
+# ---- what must not be in it
+def secrets():
+    """(text, what it is replaced with), the longest first"""
+    found = {}
+
+    def add(text, label):
+        text = (text or "").strip()
+        if text and text not in ("--", "lo"):
+            found.setdefault(text, label)
+
+    people = [p for p in pwd.getpwall() if p.pw_uid == os.getuid() or (1000 <= p.pw_uid < 60000)]
+    for p in people:
+        add(p.pw_name, "<user>")
+        full = p.pw_gecos.split(",")[0]
+        add(full, "<user>")
+        for part in full.split():
+            if len(part) > 2:
+                add(part, "<user>")
+        if p.pw_dir.count("/") > 1:
+            add(p.pw_dir.rsplit("/", 1)[1], "<user>")
+    for name in (os.uname().nodename, read("/etc/hostname").strip()):
+        add(name, "<computer>")
+        add(name.split(".")[0], "<computer>")
+    for line in run("nmcli", "-t", "-e", "no", "-f", "NAME", "connection", "show").splitlines():
+        add(line, "<network>")
+    for line in run("nmcli", "-t", "-e", "no", "-f", "SSID", "device", "wifi", "list", "--rescan", "no").splitlines():
+        add(line, "<network>")
+    for line in run("bluetoothctl", "devices", timeout=5).splitlines():
+        add(" ".join(line.split()[2:]), "<device>")
+    # names of files and folders, three levels deep, as they can stand in a message without their folder
+    n = 0
+    for top, folders, files in os.walk(HOME):
+        folders[:] = [d for d in folders if not d.startswith(".") and not (Path(top) / d).is_symlink()]
+        for f in folders + files:
+            stem = f.rsplit(".", 1)[0]
+            for name in (f, stem):
+                if len(name) > 3 and not name.startswith(".") and name.lower() not in COMMON and not name.lower().startswith(("shelf", "kwin")):
+                    add(name, "<file>")
+        n += len(files)
+        if len(Path(top).relative_to(HOME).parts) >= 3:
+            folders[:] = []
+        if n > 20000:
+            break
+    try:
+        media = [d.name for user in Path("/run/media").iterdir() for d in user.iterdir()]
+    except OSError:
+        media = []
+    for name in media:
+        add(name, "<disk>")
+    return sorted(found.items(), key=lambda x: -len(x[0]))
+
+
+class Cleaner:
+    def __init__(self, names):
+        self.names = {k.casefold(): v for k, v in reversed(names)}
+        words = "|".join(re.escape(k) for k, _ in names)
+        self.known = re.compile(rf"(?<![^\W_])(?:{words})(?![^\W_])", re.I) if words else None
+
+    PATTERNS = [
+        (re.compile(r"\b(?:file|smb|sftp|ftp|fish|mtp|https?|trash|recentlyused|admin)://?[^\s\"'<>)\]]*"), "<address>"),
+        (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "<mail>"),
+        (re.compile(r"\b[0-9a-f]{2}(?:[:_-][0-9a-f]{2}){5}\b", re.I), "<mac>"),
+        (re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b(?!\.?\d)"), "<ip>"),
+        (re.compile(r"(?<![\w:])(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{0,4}(?:::?[0-9a-f]{1,4})*(?![\w:])|(?<![\w:])[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?(?![\w:])", re.I), "<ip>"),
+        (re.compile(r"\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b", re.I), "<id>"),
+        (re.compile(r"\b[0-9a-f]{32,}\b", re.I), "<id>"),
+        (re.compile(r"(?i)\b(pass(?:word|phrase)?|psk|token|secret|api[-_ ]?key|serial(?: ?number)?)(\s*[=:]\s*)\S+"), r"\1\2<secret>"),
+    ]
+    QUOTED = re.compile(r"\"([^\"\n]*)\"|“([^”\n]*)”|(?<!\w)'([^'\n]*)'(?!\w)")
+    # quoted and harmless: a system path, a program's or an interface's name, a number, one word in small letters
+    SAFE = re.compile(rf"/{SYSTEM}[^\s]*|(?:qrc|org|com|net)[.:][\w./:-]+|[\d.x@ -]*|[a-z][a-z0-9_-]{{0,30}}|(?:DP|HDMI(?:-A)?|eDP|DVI(?:-[ADI])?|VGA|Virtual)-\d+")
+    # A path that isn't the system's. Without quotes nobody knows where one with spaces ends: everything goes up to the next punctuation
+    PATH = re.compile(rf"(?<![\w.<>/~])(?:~/|/(?!{SYSTEM}|/|\s|$))(?:(?!:\s|:\d|,\s|;\s|\)|\"|'(?!\w)).)*")
+    FILE = re.compile(r"[^\s/\"'<>|=(\[]+\.(?:txt|md|pdf|docx?|odt|rtf|xlsx?|ods|csv|pptx?|odp|jpe?g|png|heic|gif|webp|tiff?|raw|svg|mp[34]|m4a|flac|wav|og[gav]|mkv|mov|avi|webm|zip|7z|rar|tar|gz|xz|iso|dmg|ics|eml|vcf|epub|kdbx|key|pem|ovpn)\b", re.I)
+
+    def line(self, text):
+        text = re.sub(rf"file://(?=/{SYSTEM})", "", text)
+        text = self.QUOTED.sub(lambda m: m[0] if self.SAFE.fullmatch(next(g for g in m.groups() if g is not None)) else "\"<text>\"", text)
+        for pattern, to in self.PATTERNS:
+            text = pattern.sub(to, text)
+        text = self.PATH.sub("<path>", text)
+        if self.known:
+            text = self.known.sub(lambda m: self.names[m[0].casefold()], text)
+        return self.FILE.sub(lambda m: m[0] if m.string[:m.start()].endswith("/") or self.shipped(m[0]) else "<file>", text)
+
+    @staticmethod
+    def shipped(name):
+        return name.startswith(("lib", "org.shelf."))
+
+    def __call__(self, text):
+        return "\n".join(self.line(x) for x in text.splitlines())
+
+
+# ---- what is in it
+def journal(*match):
+    """This start and the one before. Seconds since the start in place of the date, without the computer's name"""
+    out = []
+    for boot, title in (("-1", "the start before"), ("0", "this start")):
+        text = run("journalctl", "-b", boot, "--no-pager", "-q", "-o", "short-monotonic", "--no-hostname", "-n", str(LINES), *match, timeout=60)
+        if text and not text.startswith("--"):
+            out.append(f"-- {title}\n{text}")
+    return "\n".join(out)
+
+
+def packages():
+    want = re.compile(r"^(shelf|kwin|plasma-(workspace|desktop|login|integration)|kdecoration|kscreenlocker|qt6-(base|declarative|wayland)|mesa|vulkan-|nvidia|linux|sddm|plymouth|keyd|networkmanager |pipewire |wireplumber|xdg-desktop-portal|lib32-nvidia|egl-|chwd|limine|systemd |gdm |greetd |noto-fonts|inter-font)")
+    return "\n".join(x for x in run("pacman", "-Q").splitlines() if want.match(x))
+
+
+def services():
+    out = []
+    for u in ("sddm", "plasmalogin", "gdm", "greetd", "NetworkManager", "systemd-networkd", "iwd", "bluetooth", "keyd", "power-profiles-daemon", "tuned", "tlp"):
+        on, now = run("systemctl", "is-enabled", u), run("systemctl", "is-active", u)
+        if on not in ("", "not-found"):
+            out.append(f"{u}: {on}, {now}")
+    out += ["failed: " + x for x in (run("systemctl", "--failed", "--plain", "--no-legend", "--no-pager") + "\n" + run("systemctl", "--user", "--failed", "--plain", "--no-legend", "--no-pager")).splitlines() if x]
+    return "\n".join(out)
+
+
+def crashes():
+    out = []
+    for line in run("coredumpctl", "--no-pager", "--no-legend", "list", timeout=40).splitlines():
+        m = re.search(r"(SIG[A-Z]+)\s+(\S+)\s+(/\S+)", line)
+        if m and re.search(r"shelf|kwin|sddm|plasma|Xwayland|Xorg|kscreenlocker|portal", m[3]):
+            out.append(f"{m[1]} {m[3]}")
+    return "\n".join(f"{out.count(x)} times {x}" for x in dict.fromkeys(out))
+
+
+def backtraces():
+    """The functions of the last three crashes of Shelf's or KWin's"""
+    out = []
+    for name in ("shelf-shell", "kwin_wayland"):
+        info = run("coredumpctl", "--no-pager", "-1", "info", name, timeout=60)
+        if info:
+            out.append(name + "\n" + "\n".join(x.strip() for x in info.splitlines() if re.match(r"\s*#\d+ ", x))[:4000])
+    return "\n".join(out)
+
+
+def sections():
+    release = dict(x.split("=", 1) for x in read("/etc/os-release").splitlines() if "=" in x)
+    yield "Computer", "\n".join((
+        f"system: {release.get('ID', '?')}, kernel {os.uname().release}, {run('systemd-detect-virt') or 'real computer'}",
+        "processor: " + next((x.split(":", 1)[1].strip() for x in read("/proc/cpuinfo").splitlines() if x.startswith("model name")), "?"),
+        "memory: " + next((x.split(":", 1)[1].strip() for x in read("/proc/meminfo").splitlines() if x.startswith("MemTotal")), "?"),
+        f"started for {read('/proc/uptime').split('.')[0]} s; language {os.environ.get('LANG', '?')}; session {os.environ.get('XDG_SESSION_DESKTOP', '?')}, {os.environ.get('XDG_SESSION_TYPE', '?')}",
+        "kernel options: " + read("/proc/cmdline").strip(),
+        "sessions to choose from: " + " ".join(sorted(p.stem for d in ("wayland-sessions", "xsessions") for p in Path("/usr/share", d).glob("*.desktop"))),
+        f"login shell: {Path(pwd.getpwuid(os.getuid()).pw_shell).name}"))
+    yield "Versions", packages()
+    yield "Graphics", run("sh", "-c", "lspci -nnk | grep -A3 -E '\\[03[0-9a-f][0-9a-f]\\]'") + "\n" + re.sub(r"\x1b\[[0-9;]*m", "", run("shelf-gpu-verify", timeout=40))
+    yield "Services", services()
+    yield "The last start that failed", read(STATE / "last-failed-start.txt")
+    yield "Crashes", crashes()
+    yield "Where they crashed", backtraces()
+    comm = [x for p in PROGRAMS for x in ("+", f"_COMM={p}")][1:]
+    yield "Messages of Shelf and KWin", journal(*comm)
+    yield "Messages of the login screen", journal("-t", "sddm", "-t", "sddm-helper", "-t", "sddm-greeter-qt6", "-t", "plasmalogin", "-t", "plasma-login-greeter")
+    yield "Messages of the graphics driver", "\n".join(x for x in journal("-k").splitlines() if re.search(r"^--|drm|nouveau|nvidia|NVRM|amdgpu|i915|\bxe\b|gpu", x, re.I))[-20000:]
+    logs = sorted(STATE.glob("install-*.log"))
+    if logs:
+        yield "The end of the installation", "\n".join(re.sub(r"\x1b\[[0-9;]*m", "", read(logs[-1])).splitlines()[-120:])
+
+
+def report():
+    names = secrets()
+    clean = Cleaner(names)
+    parts = [f"Shelf report\n{__doc__.split(chr(10) * 2)[2]}"]
+    for title, text in sections():
+        parts.append(f"\n===== {title}\n{clean(text).strip() or '(nothing)'}")
+    text = "\n".join(parts) + "\n"
+    if clean.known:
+        body = text.split("=====", 1)[1]
+        left = [m[0] for m in clean.known.finditer(body) if clean.names[m[0].casefold()] in ("<user>", "<computer>", "<network>")]
+        # words of this program's own headings and labels don't count
+        labels = " ".join(re.findall(r"^===== .*|<\w+>", text, re.M)).casefold()
+        if any(x.casefold() not in labels for x in left):
+            sys.exit("shelf-report: a name was left in the report, so nothing was written. Please tell us that this happened.")
+    return text
+
+
+def main(argv):
+    if argv and argv[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    if os.getuid() == 0:
+        sys.exit("Run shelf-report as your normal user.")
+    text = report()
+    if argv == ["-"]:
+        sys.stdout.write(text)
+        return 0
+    out = Path(argv[0]) if argv else HOME / "shelf-report.txt"
+    out.write_text(text)
+    print(f"Written: {out} ({len(text) // 1024 + 1} KB). Nothing was sent.")
+    print("Names, networks, addresses and files are taken out. Please look through it before you send it.")
+    if not run("journalctl", "-b", "-n", "1", "-q", "--no-pager"):
+        print("The system's messages can't be read by this account, so they are missing. An administrator's account (group wheel) sees them.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
