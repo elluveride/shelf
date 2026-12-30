@@ -17,6 +17,7 @@
 #include <QtQuickTest/quicktest.h>
 
 #include "fakebackend.h"
+#include "frontkeeper.h"
 #include "musicsetup.h"
 #include "providers.h"
 
@@ -155,6 +156,33 @@ private Q_SLOTS:
         m_win = qobject_cast<QQuickWindow *>(m_engine->rootObjects().constFirst());
         QVERIFY(m_win);
         QVERIFY(QTest::qWaitForWindowExposed(m_win));
+        m_win->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(m_win));
+    }
+
+    void staysInFrontAtTheFirstLogin()
+    {
+        int brought = 0;
+        auto *keeper = new FrontKeeper(m_win, [&] { ++brought; m_win->requestActivate(); }, 20, 1000, 3);
+        QTest::qWait(100);
+        QCOMPARE(brought, 0);   // nothing in its way
+        QWindow welcome;        // the distribution's own
+        welcome.resize(100, 100);
+        welcome.show();
+        welcome.requestActivate();
+        QTRY_VERIFY(brought > 0);
+        QTRY_VERIFY(m_win->isActive());
+        QVERIFY(keeper->running());
+        // somebody uses it: from then on what he clicks on stays in front
+        QTest::keyClick(m_win, Qt::Key_Shift);
+        QVERIFY(!keeper->running());
+        delete keeper;
+        // and it doesn't fight for ever
+        brought = 0;
+        FrontKeeper loses(m_win, [&] { ++brought; }, 10, 1000, 3);
+        welcome.requestActivate();
+        QTRY_VERIFY(!loses.running());
+        QCOMPARE(brought, 3);
         m_win->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(m_win));
     }

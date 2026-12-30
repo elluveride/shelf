@@ -81,7 +81,7 @@ SetupPage {
                 visible: page.pictures.length === 0
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: qsTr("No account pictures are installed. Choose any picture with Choose File…, or import the macOS user pictures with shelf-assets.")
+                text: qsTr("No account pictures are installed. Choose File… takes any picture of yours.")
                 font: Tokens.bodyFont
                 color: Tokens.labelSecondary
             }

@@ -133,7 +133,7 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QDialog(parent)
     m_family->addItem(QString(), QString());   // the one of System Settings, named below
     const auto nameStandard = [this] {
         const QString chosen = ShelfKit::UiFont::instance()->fixed();
-        m_family->setItemText(0, chosen.isEmpty() ? QStringLiteral("SF Mono") : tr("Default (%1)").arg(chosen));
+        m_family->setItemText(0, chosen.isEmpty() ? (QFontDatabase::hasFamily(QStringLiteral("SF Mono")) ? QStringLiteral("SF Mono") : QStringLiteral("JetBrains Mono")) : tr("Default (%1)").arg(chosen));
     };
     nameStandard();
     connect(ShelfKit::UiFont::instance(), &ShelfKit::UiFont::changed, this, nameStandard);

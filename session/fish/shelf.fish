@@ -115,6 +115,17 @@ if not set -q SHELF_NO_FASTFETCH
         end
     end
     __shelf_ff_config $__shelf_ff/config.jsonc | fastfetch -c - $__shelf_logo $__shelf_look
+    # A distribution's greeting may run a plain fastfetch as well (CachyOS does). Twice is too much, and its wide logo wraps in 80
+    # columns: until the first prompt a fastfetch without options, called by the greeting, has been answered already.
+    function fastfetch --wraps fastfetch
+        if test (count $argv) = 0; and string match -q '*fish_greeting*' (status stack-trace)
+            return
+        end
+        command fastfetch $argv
+    end
+    function __shelf_ff_greeted --on-event fish_prompt
+        functions -e fastfetch __shelf_ff_greeted
+    end
 end
 functions -e __shelf_ff_image_logo
 

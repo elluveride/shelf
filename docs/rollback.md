@@ -31,7 +31,8 @@ Your open windows stay open. `shelf-record` lists what crashed and when.
 
 1. Press **Ctrl + Super + F3** (Super is the Windows key). A black screen with `login:` appears.
    Ctrl + Alt + F3 only works once you have the current keyboard layout (below). Shelf's older one turns Alt into Cmd, and that
-   chord does nothing.
+   chord does nothing. If F3 shows a desktop or nothing at all, take F4 or F5: after signing out and in again the desktop itself
+   can sit on F3.
 2. Type your user name, Return, your password, Return. The password doesn't show while you type.
 3. Try section 1 first. If that doesn't help, use section 3, or restart with `systemctl reboot`.
 4. **Ctrl + Super + F1** goes back to the desktop.
@@ -236,7 +237,7 @@ the commands above. In rEFInd, select the entry and press F2, then F2 again on t
 
 If the screens stay black and no key helps, hold the power button for five seconds; what wasn't saved is lost. After the start,
 `shelf-sleep-check` says what the journal knows about it. Don't use Sleep again before you have read [sleep.md](sleep.md), which has
-a setting against the hang of 8 December and a test.
+a setting against a hang that one computer had, and a test.
 
 To take back what sleep.md had you set:
 

@@ -194,7 +194,7 @@ if [ -n "$ASSETS" ]; then
   if [ "$ASSETS" != "$HOME/apple-assets" ]; then rsync -a "$ASSETS/" "$HOME/apple-assets/"; fi
   shelf-assets import "$HOME/apple-assets" || warn "Asset import reported problems (see the log). Shelf uses placeholders for anything missing."
 else
-  warn "No asset pack found. Shelf will use FOSS placeholders. Import later: shelf-assets import <folder>"
+  info "Shelf's own icons, wallpapers and sounds are used (no asset pack beside this folder)"
   [ -d "$HOME/.local/share/shelf/placeholders/wallpapers" ] || python3 /usr/lib/shelf/placeholders.py >/dev/null || warn "The placeholder pictures couldn't be drawn; the first login tries again."
 fi
 if [ "${SHELF_SKIP_FONTS:-0}" != 1 ]; then

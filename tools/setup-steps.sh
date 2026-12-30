@@ -86,6 +86,7 @@ login_look() {
     wall=$(find "$PACK" -type f -iname "$pat" \( -iname '*.jpg' -o -iname '*.png' \) ! -path '*/raw/*' 2>/dev/null | sort | head -1 || true)
     [ -n "$wall" ] && break
   done
+  [ -n "$wall" ] || ! [ -f /usr/share/shelf/own/wallpapers/tide-dark.jpg ] || wall=/usr/share/shelf/own/wallpapers/tide-dark.jpg   # what the desktop shows then, too
   [ -n "$wall" ] || wall=$(find "$HOME/.local/share/shelf/placeholders/wallpapers" -type f -iname '*.png' 2>/dev/null | sort | head -1 || true)
   if [ -n "$wall" ]; then
     sudo install -Dm644 "$wall" "/usr/share/shelf/login/wallpaper.${wall##*.}"

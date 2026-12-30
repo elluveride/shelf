@@ -212,6 +212,7 @@ class Install(unittest.TestCase):
 
     def test_shelf_setup_after_the_packages_alone(self):
         self.only_packages()
+        self.write("usr/share/shelf/own/wallpapers/tide-dark.jpg", "tide")
         before = self.state()
         self.run_in(["shelf-setup"])
         for words in ("switch on NetworkManager from the next start, and systemd-networkd off, and iwd off", "Alt works as the Cmd key", "Shelf's (SDDM); there is none now",
@@ -224,6 +225,7 @@ class Install(unittest.TestCase):
         for u in ("sddm", "NetworkManager", "bluetooth", "keyd", "power-profiles-daemon"):
             self.assertTrue((self.r / "units" / u).exists(), u)
         self.assertEqual(self.read("units-default"), "graphical.target\n")
+        self.assertEqual(self.read("usr/share/shelf/login/wallpaper.jpg"), "tide")   # the desktop's own, where there are no files of Apple's
         self.assertIn("shelf.desktop\nUser=tanner", self.read("var/lib/sddm/state.conf"))
         self.assertTrue((self.r / "home/tanner/.local/share/shelf/setup-assistant.pending").exists())
         for p in ("plasma-desktop", "noto-fonts-cjk", "power-profiles-daemon"):   # Plasma's session file came with Shelf: that is no other desktop

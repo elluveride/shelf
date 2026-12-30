@@ -1,16 +1,17 @@
 #!/bin/bash
-# One folder for a tester: Shelf's packages without Apple's files, an install script, checksums and a README. Nothing is published or sent.
+# One folder for a tester: Shelf's packages without Apple's files, their sources, the licence, an install script, checksums and a README. Nothing is published or sent.
 #   systemd-run --user --unit=test-release -p CPUWeight=idle -p Nice=19 -E JOBS=2 tools/dev/vm/test-release.sh OUT
 # builds the last commit (tools/dev/vm/free-packages.sh, 20 to 60 minutes) into OUT/build and puts OUT/shelf-test-VERSION together,
 # with a .tar beside it. OUT/release.log ends in "RELEASE_RC 0" when all is well.
 #   test-release.sh OUT --packed    takes the packages that are in OUT/build already
+#   test-release.sh OUT --again     builds the last commit, but compiles only what changed since the build in OUT/build
 # Try it before it leaves the house: docs/vm-tests.md, "The test release".
 repo=$(cd "$(dirname "$0")/../../.." && pwd)
 [ $# -ge 1 ] || { sed -n '2,8p' "$0"; exit 2; }
 mkdir -p "$1" && out=$(cd "$1" && pwd) || exit 1
 make() {
     set -e
-    [ "${2:-}" = --packed ] || "$repo/tools/dev/vm/free-packages.sh" "$out/build"
+    [ "${2:-}" = --packed ] || "$repo/tools/dev/vm/free-packages.sh" "$out/build" ${2:+"$2"}
     "$repo/tools/check-free-packages.py" "$out/build/pkgs"
     pkg=$(find "$out/build/pkgs" -name 'shelf-shell-0*.pkg.tar.zst'); [ -n "$pkg" ]
     version=${pkg##*/shelf-shell-}; version=${version%-*-x86_64.pkg.tar.zst}
@@ -23,7 +24,10 @@ make() {
     dir=$out/shelf-test-$version
     rm -rf "$dir" "$dir.tar"; mkdir -p "$dir/packages"
     cp "$out"/build/pkgs/*.pkg.tar.zst "$dir/packages/"
-    cp "$repo/packaging/test-release/install.sh" "$dir/"
+    cp "$repo/packaging/test-release/install.sh" "$repo/LICENSE" "$repo/LICENSING.md" "$dir/"
+    # the repository is private, so the sources go along: the very tree the packages were built from (GPL version 3, section 6 a)
+    mkdir "$dir/source"; cp "$out/build/shelf-$version-source.tar.gz" "$dir/source/"
+    [ "$(tar -xOzf "$dir"/source/*.tar.gz "shelf-$version/LICENSE" | sha256sum)" = "$(sha256sum < "$repo/LICENSE")" ]
     cp "$repo/tools/setup-steps.sh" "$dir/"
     cp "$repo/tools/shelf-report" "$dir/shelf-report"
     python3 - "$repo/packaging/test-release" "$dir/README.txt" "$version" "$(built kwin)" "$(built qt6-base)" <<'P'

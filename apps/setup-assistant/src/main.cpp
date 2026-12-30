@@ -5,6 +5,9 @@
 //   shelf-setup-assistant --autostart-check   exit 0 if --autostart would show it, else 1 (reason on stderr)
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
 #include <QDir>
 #include <QGuiApplication>
 #include <QLockFile>
@@ -18,6 +21,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "frontkeeper.h"
 #include "providers.h"
 #include "setupassistant.h"
 #include "windowshadow.h"
@@ -79,6 +83,12 @@ int main(int argc, char *argv[])
     if (auto *w = qobject_cast<QWindow *>(engine.rootObjects().constFirst())) {
         new ShelfWindowShadow::WindowShadow(w, w->property("cornerRadius").toFloat());
         std::fprintf(stderr, "shelf-setup-assistant: shown (%s)\n", autostart ? "first login" : "on request");
+        if (autostart)
+            new FrontKeeper(w, [] {   // a window can't raise itself on Wayland; the shell can
+                auto call = QDBusMessage::createMethodCall(u"org.shelf.Shell"_s, u"/Shell"_s, u"org.shelf.Shell"_s, u"ActivateApp"_s);
+                call << u"org.shelf.setupassistant"_s;
+                QDBusConnection::sessionBus().asyncCall(call);
+            });
     }
     return app.exec();
 }

@@ -17,7 +17,7 @@ What Apple's files are is in tools/data/apple-files.json: hashes, from which not
 as well. Where apple-assets/ is there, near misses of the outlines are compared point by point. Not found: a picture cut or recoloured, a
 symbol traced by hand.
 
-In packages it also looks for traces of the computer they were built on: this account's folder and name, the computer's name, and the list of
+It also looks for traces of the computer they come from: this account's folder and name, its owner's, the computer's name, and the list of
 installed packages makepkg writes down (tools/dev/vm/free-packages.sh keeps all of them out)."""
 import argparse
 import hashlib
@@ -268,14 +268,16 @@ class Apple:
 # ---------------------------------------------------------------- this computer's side
 def own_words() -> set:
     me, host = pwd.getpwuid(os.getuid()), os.uname().nodename
+    people = " ".join(re.findall(r"^# Maintainer: ([^<\n]+?)\s*(?:<|$)", (REPO / "packaging/arch/shelf/PKGBUILD").read_text(), re.M)).split()
     # the bare names only where they can't be ordinary words
-    words = {me.pw_dir, f"/home/{me.pw_name}", *(w for w in (me.pw_name, host) if len(w) > 5 and w not in ("archlinux", "localhost", "cachyos", "tester", "builder"))}
-    return words | set(re.findall(r"^# Maintainer: ([^<\n]+?)\s*(?:<|$)", (REPO / "packaging/arch/shelf/PKGBUILD").read_text(), re.M))
+    ordinary = ("archlinux", "localhost", "cachyos", "tester", "builder", "developers")
+    return {me.pw_dir, f"/home/{me.pw_name}", *(w for w in (me.pw_name, host, *people) if len(w) > 5 and w.lower() not in ordinary)}
 
 
 def about_this_computer(data: bytes, words: set) -> set:
     out = set()
-    if re.search(rb"(?<![\w-])(?:" + b"|".join(re.escape(w.encode()) for w in sorted(words)) + rb")(?![\w-])", data):
+    # as it stands, and as Qt keeps its texts
+    if any(re.search(rb"(?<!\w)(?:" + b"|".join(re.escape(w.encode()) for w in sorted(words)) + rb")(?!\w)", d, re.I) for d in (data, data[::2], data[1::2])):
         out.add("name of this account or computer")
     if data.startswith(b"format = 2") and data.count(b"\ninstalled = ") > 20:
         out.add("list of what is installed on this computer")
@@ -298,7 +300,8 @@ def check_tree(root: Path, apple: Apple, sounds: set, words: set = frozenset()) 
             continue
         seen += 1
         data = f.read_bytes()
-        if kinds := apple.kinds(f"/{rel}", data, sounds) | (about_this_computer(data, words) if words else set()):
+        # in a dictionary such a name is a word
+        if kinds := apple.kinds(f"/{rel}", data, sounds) | (about_this_computer(data, words) if words and "dictionary" not in rel.parts else set()):
             found.append((f"/{rel}", kinds))
     return found, seen
 
@@ -326,7 +329,7 @@ def main() -> int:
         ap.error("a folder with packages, or --tree DIR")
     apple, sounds, words, total = Apple(), own_sounds(), own_words(), 0
     if a.tree:
-        total += report(str(a.tree), *check_tree(a.tree, apple, sounds))
+        total += report(str(a.tree), *check_tree(a.tree, apple, sounds, words))
         where = "the folder"
     else:
         packages = [p for p in sorted(a.folder.glob("shelf*.pkg.tar.zst")) if "-debug-" not in p.name]

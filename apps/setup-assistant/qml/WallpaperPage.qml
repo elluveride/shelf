@@ -3,14 +3,13 @@ import QtQuick.Effects
 import ShelfKit
 import ShelfSetup
 
-// Wallpaper: the same sets System Settings > Wallpaper offers (AssetPaths.wallpapers(): the asset pack, else the
-// FOSS placeholder); writes shell.conf [Desktop] wallpaper.
+// Wallpaper: the same sets System Settings > Wallpaper offers (AssetPaths.wallpapers(): the asset pack, else Shelf's own); writes shell.conf [Desktop] wallpaper.
 SetupPage {
     id: page
     symbol: "photo"
     title: qsTr("Choose a Wallpaper")
-    subtitle: AssetPaths.packPresent ? qsTr("Pick a desktop picture. Dynamic wallpapers follow Light and Dark.")
-                                     : qsTr("Only Shelf's built-in placeholder is installed. Import the macOS wallpapers later with shelf-assets.")
+    subtitle: all.length > 1 ? qsTr("Pick a desktop picture. Dynamic wallpapers follow Light and Dark.")
+                             : qsTr("You can choose a picture of your own later in System Settings > Wallpaper.")
     readonly property var all: AssetPaths.wallpapers()
     readonly property int columns: Math.max(1, Math.floor((width + Tokens.setupAssistantWallpaperGap) / (Tokens.setupAssistantWallpaperThumbWidth + Tokens.setupAssistantWallpaperGap)))
 

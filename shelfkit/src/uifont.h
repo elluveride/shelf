@@ -30,8 +30,8 @@ public:
     QString fixed() const { return m_fixed; }
 
     // For QFont::setFamilies(): the chosen one, then `apple`, which has the letters and symbols the chosen one lacks, then `last`
-    static QStringList text(const QString &apple, const QString &last = {});
-    static QStringList code(const QString &apple, const QString &last = {});
+    static QStringList text(const QString &apple, const QString &last = QStringLiteral("Inter"));   // the free ones stand in where Apple's aren't installed
+    static QStringList code(const QString &apple, const QString &last = QStringLiteral("JetBrains Mono"));
     // Letter spacing measured for SF Pro means nothing for another font
     static qreal tracking(qreal measured) { return instance()->m_family.isEmpty() ? measured : 0; }
 

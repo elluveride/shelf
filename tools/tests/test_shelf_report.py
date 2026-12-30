@@ -81,6 +81,16 @@ class Report(unittest.TestCase):
             self.assertIn(words, text)
         self.assertNotIn("firefox", text)
 
+    def test_a_name_the_installer_gave_hides_nothing(self):
+        """CachyOS calls every computer "cachyos": linux-cachyos-nvidia-open has to stay readable, and so have versions and screens"""
+        real = report.run
+        with mock.patch.object(report.os, "uname", lambda: os.uname_result(("Linux", "cachyos", "7.4.0-6-cachyos", "", "x86_64"))), \
+                mock.patch.object(report, "run", lambda *c, timeout=20: "linux-cachyos-nvidia-open 7.4.0-6\nvulkan-icd-loader 1.4.350.0-1" if c[0] == "pacman" else real(*c, timeout=timeout)):
+            text = report.report()
+        for words in ("kernel 7.4.0-6-cachyos", "linux-cachyos-nvidia-open 7.4.0-6", "vulkan-icd-loader 1.4.350.0-1"):
+            self.assertIn(words, text)
+        self.assertEqual(report.Cleaner([])("Virtual-1 1440x900@75.00*! for wilma@example.org"), "Virtual-1 1440x900@75.00*! for <mail>")
+
     def test_a_short_name_is_only_taken_out_as_a_word(self):
         clean = report.Cleaner([("al", "<user>")])
         self.assertEqual(clean("al started Al's signal journal"), "<user> started <user>'s signal journal")

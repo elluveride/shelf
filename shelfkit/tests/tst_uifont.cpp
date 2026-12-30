@@ -101,7 +101,7 @@ private Q_SLOTS:
         choose(m_family);
         QVERIFY(changed.wait(3000));
         QCOMPARE(UiFont::text(u"SF Pro Text"_s, u"Inter"_s), (QStringList{m_family, u"SF Pro Text"_s, u"Inter"_s}));
-        QCOMPARE(UiFont::code(u"SF Mono"_s), QStringList{u"SF Mono"_s});
+        QCOMPARE(UiFont::code(u"SF Mono"_s), (QStringList{u"SF Mono"_s, u"JetBrains Mono"_s}));   // title bars had none of the two without Apple's fonts
         QCOMPARE(UiFont::tracking(-0.1), 0.0);
         choose({});
         QVERIFY(changed.wait(3000));

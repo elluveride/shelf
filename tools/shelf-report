@@ -18,6 +18,8 @@ HOME = Path.home()
 STATE = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state")) / "shelf"
 PROGRAMS = ("shelf-shell", "shelf-finder", "shelf-settings", "shelf-setup-ass", "shelf-agent", "shelf-net-agent", "shelf-polkit-ag", "shelf-terminal", "shelf-quicklook", "shelf-screensho",
             "shelf-appstore", "shelf-preview", "shelf-textedit", "xdg-desktop-por", "shelf-not-respo", "kwin_wayland", "kwin_wayland_wr", "startshelf", "startplasma-way", "kscreenlocker_g", "Xwayland")
+# Names that installers give every computer. They tell nothing, and without them "linux-cachyos" can't be read
+PLAIN_HOSTS = {"cachyos", "archlinux", "arch", "linux", "localhost"}
 LINES = 700   # of each journal, the last ones
 # Ordinary words that are also folder names: replacing them would tell nothing and spoil the messages
 COMMON = {"desktop", "documents", "downloads", "music", "pictures", "public", "templates", "videos", "movies", "shelf", "bin", "src", "apple-assets", "games", "projects", "applications", "test"}
@@ -60,8 +62,8 @@ def secrets():
         if p.pw_dir.count("/") > 1:
             add(p.pw_dir.rsplit("/", 1)[1], "<user>")
     for name in (os.uname().nodename, read("/etc/hostname").strip()):
-        add(name, "<computer>")
-        add(name.split(".")[0], "<computer>")
+        for n in {name, name.split(".")[0]} - PLAIN_HOSTS:
+            add(n, "<computer>")
     for line in run("nmcli", "-t", "-e", "no", "-f", "NAME", "connection", "show").splitlines():
         add(line, "<network>")
     for line in run("nmcli", "-t", "-e", "no", "-f", "SSID", "device", "wifi", "list", "--rescan", "no").splitlines():
@@ -99,7 +101,7 @@ class Cleaner:
 
     PATTERNS = [
         (re.compile(r"\b(?:file|smb|sftp|ftp|fish|mtp|https?|trash|recentlyused|admin)://?[^\s\"'<>)\]]*"), "<address>"),
-        (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "<mail>"),
+        (re.compile(r"(?<![\w.+-])(?!\d+x\d+@)[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "<mail>"),
         (re.compile(r"\b[0-9a-f]{2}(?:[:_-][0-9a-f]{2}){5}\b", re.I), "<mac>"),
         (re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b(?!\.?\d)"), "<ip>"),
         (re.compile(r"(?<![\w:])(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{0,4}(?:::?[0-9a-f]{1,4})*(?![\w:])|(?<![\w:])[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?(?![\w:])", re.I), "<ip>"),
@@ -207,10 +209,12 @@ def report():
     clean = Cleaner(names)
     parts = [f"Shelf report\n{__doc__.split(chr(10) * 2)[2]}"]
     for title, text in sections():
-        parts.append(f"\n===== {title}\n{clean(text).strip() or '(nothing)'}")
+        # packages' names and versions are nobody's secret, and some versions look like addresses
+        text = text if title == "Versions" else clean(text)
+        parts.append(f"\n===== {title}\n{text.strip() or '(nothing)'}")
     text = "\n".join(parts) + "\n"
     if clean.known:
-        body = text.split("=====", 1)[1]
+        body = re.sub(r"(?s)===== Versions\n.*?(?=\n=====)", "", text.split("=====", 1)[1])
         left = [m[0] for m in clean.known.finditer(body) if clean.names[m[0].casefold()] in ("<user>", "<computer>", "<network>")]
         # words of this program's own headings and labels don't count
         labels = " ".join(re.findall(r"^===== .*|<\w+>", text, re.M)).casefold()

@@ -84,7 +84,7 @@ Item {
     // the lock screen's clock (LoginScreen.qml), so it stays where it is when the saver ends
     property string chosenFont: ""
     readonly property bool ownFont: chosenFont !== "" && Qt.fontFamilies().indexOf(chosenFont) >= 0
-    readonly property string family: ownFont ? chosenFont : Qt.fontFamilies().indexOf("SF Pro Display") >= 0 ? "SF Pro Display" : "sans-serif"
+    readonly property string family: ownFont ? chosenFont : Qt.fontFamilies().indexOf("SF Pro Display") >= 0 ? "SF Pro Display" : Qt.fontFamilies().indexOf("Inter") >= 0 ? "Inter" : "sans-serif"
     readonly property int clockFontWeight: clockWeight === "regular" ? Font.Normal
         : clockWeight === "medium" ? Font.Medium
         : clockWeight === "semibold" ? Font.DemiBold
