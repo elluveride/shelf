@@ -19,6 +19,7 @@ Window {
     visible: true
     title: qsTr("Setup Assistant")
 
+    property bool asksMusic: false   // decided once: the page stays when its question has been answered
     readonly property var pages: [
         { id: "welcome", file: "WelcomePage.qml" },
         { id: "wifi", file: "WifiPage.qml" },
@@ -26,6 +27,7 @@ Window {
         { id: "accent", file: "AccentPage.qml" },
         { id: "wallpaper", file: "WallpaperPage.qml" },
         { id: "dock", file: "DockPage.qml" },
+        ...(asksMusic ? [{ id: "music", file: "MusicPage.qml" }] : []),
         { id: "keyboard", file: "KeyboardPage.qml" },
         { id: "picture", file: "PicturePage.qml" },
         { id: "done", file: "DonePage.qml" }
@@ -63,7 +65,10 @@ Window {
             return
         if (pageId === "done") {
             SetupAssistant.finish()
-            Qt.quit()
+            if (MusicSetup.finishHidden())
+                win.hide()   // the music app is still being installed
+            else
+                Qt.quit()
             return
         }
         go(index + 1)
@@ -75,7 +80,11 @@ Window {
             if (pages[i].id === id)
                 go(i)
     }
-    Component.onCompleted: if (typeof initialPage !== "undefined" && initialPage) openPage(initialPage)
+    Component.onCompleted: {
+        const first = typeof initialPage !== "undefined" && initialPage ? initialPage : ""
+        asksMusic = ShellSettings.musicServiceOpen || first === "music"
+        if (first) openPage(first)
+    }
 
     Shortcut {
         sequences: ["Return", "Enter"]

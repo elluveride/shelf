@@ -7,10 +7,10 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets Quick QuickControls2 DBus)
 find_package(KF6WindowSystem REQUIRED)
 
 set(SETUP_QML Main.qml SetupPage.qml SetupButton.qml KeyboardArt.qml
-    WelcomePage.qml WifiPage.qml AppearancePage.qml AccentPage.qml WallpaperPage.qml DockPage.qml KeyboardPage.qml
+    WelcomePage.qml WifiPage.qml AppearancePage.qml AccentPage.qml WallpaperPage.qml DockPage.qml MusicPage.qml KeyboardPage.qml
     PicturePage.qml DonePage.qml)
 set(SETUP_SETTINGS_CONTROLS ChoiceTile ColorDot Slider Switch PushButton PopupButton Group SettingRow PaneIcon ModeArt
-    FocusRing CheckBox)
+    FocusRing CheckBox RadioRow MusicInstall)
 set(SETUP_QML_FILES)
 foreach(f ${SETUP_QML})
     get_filename_component(n ${f} NAME)
@@ -23,6 +23,8 @@ foreach(c ${SETUP_SETTINGS_CONTROLS})
     list(APPEND SETUP_QML_FILES ${file})
 endforeach()
 
+include(${CMAKE_SOURCE_DIR}/apps/common/musicsetup.cmake)
+
 # A static QML module so the app and the offscreen flow test load the very same QML + backend
 qt_add_library(shelfsetup STATIC)
 qt_add_qml_module(shelfsetup
@@ -32,11 +34,13 @@ qt_add_qml_module(shelfsetup
     SOURCES
         src/setupassistant.h src/setupassistant.cpp
         src/networksetup.h src/networksetup.cpp
+        ${SHELF_MUSICSETUP_SOURCES}
         ${CMAKE_SOURCE_DIR}/shell/backend/settings.h ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.h ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.cpp
 )
 target_include_directories(shelfsetup PUBLIC src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
 target_link_libraries(shelfsetup PUBLIC Qt6::Quick Qt6::QuickControls2 shelfkit)
+shelf_musicsetup(shelfsetup)
 # the root helper's installed path (the polkit policy names the same file)
 target_compile_definitions(shelfsetup PRIVATE SHELF_KEYD_HELPER_PATH="${CMAKE_INSTALL_PREFIX}/lib/shelf/shelf-keyd-layout")
 
@@ -60,7 +64,8 @@ if(BUILD_TESTING)
     target_link_libraries(tst_setupassistant PRIVATE shelfsetup Qt6::Test)
     add_test(NAME setup-assistant-backend COMMAND tst_setupassistant)
 
-    add_executable(tst_setupflow tests/tst_setupflow.cpp)
+    add_executable(tst_setupflow tests/tst_setupflow.cpp ${CMAKE_SOURCE_DIR}/apps/appstore/src/fakebackend.h
+                   ${CMAKE_SOURCE_DIR}/apps/appstore/src/fakebackend.cpp)
     target_link_libraries(tst_setupflow PRIVATE shelfsetup shelfsetupplugin Qt6::Test Qt6::QuickTest)
     add_test(NAME setup-assistant-flow COMMAND tst_setupflow)
     set_tests_properties(setup-assistant-flow PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")

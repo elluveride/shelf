@@ -55,7 +55,7 @@ int main(int argc, char *argv[])
     p.addHelpOption();
     QCommandLineOption autostartOpt(u"autostart"_s, u"Show only on the first Shelf login (setup-assistant.pending present, .done absent)"_s);
     QCommandLineOption checkOpt(u"autostart-check"_s, u"Exit 0 if --autostart would show the assistant, else 1"_s);
-    QCommandLineOption pageOpt(u"page"_s, u"Open at a page: welcome, wifi, appearance, accent, wallpaper, dock, keyboard, picture, done"_s, u"id"_s);
+    QCommandLineOption pageOpt(u"page"_s, u"Open at a page: welcome, wifi, appearance, accent, wallpaper, dock, music, keyboard, picture, done"_s, u"id"_s);
     p.addOptions({autostartOpt, checkOpt, pageOpt});
     p.process(app);
 

@@ -113,6 +113,24 @@ Column {
         }
     }
 
+    // Shelf: which service is the Music app (also asked by the Setup Assistant)
+    SectionHeader { text: qsTr("Music") }
+    Group {
+        SettingRow {
+            label: qsTr("Music service")
+            detail: qsTr("Opens as Music from the Dock, Spotlight and the media keys. None takes Music out of the Dock; nothing is uninstalled.")
+            PopupButton {
+                objectName: "musicService"
+                enabled: !MusicSetup.busy
+                options: [{ value: "youtube", text: qsTr("YouTube Music") }, { value: "spotify", text: qsTr("Spotify") },
+                          { value: "apple", text: qsTr("Apple Music") }, { value: "none", text: qsTr("None") }]
+                value: MusicSetup.wanted !== "" ? MusicSetup.wanted : ShellSettings.musicService
+                onActivated: (v) => MusicSetup.choose(v)
+            }
+        }
+    }
+    MusicInstall { setup: MusicSetup }
+
     // Shelf: the Downloads stack's options (macOS keeps these in the stack's Dock menu; both edit the same keys)
     SectionHeader { text: qsTr("Downloads Stack") }
     Group {
