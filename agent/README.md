@@ -54,7 +54,8 @@ way to the server (`http://127.0.0.1:11434`, or `localUrl` for another port); it
 alone take about 3,700. So the tools go along in the order of `localturn.PRIORITY` until a quarter is left for the question; then the newest part of the
 conversation. `GiveLocalRoom` ("Make Room" in Settings) lets Ollama make a copy `jarvis-<name>` with 16,384: the same files, no download, more memory while it runs;
 `ollama rm jarvis-<name>` takes it back. Models without the "tools" ability only talk, ones without "vision" get no pictures; Settings says both. Thinking is
-switched off, because on a processor it means minutes of silence.
+switched off where a model can do without, because on a processor it means minutes; one that can't (qwen3:4b) would think aloud in its answer when told to
+stop, so there it stays on, apart from the answer, and the card says that it is thinking.
 
 **What small models get wrong** ends in words: a tool that wasn't offered or input that doesn't fit its schema never reaches a sheet; the same call after Don't
 Allow is refused without asking again; three wrong calls, three equal calls, three refusals, 12 rounds or an answer going in circles end the turn; so do 5 minutes

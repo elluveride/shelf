@@ -135,7 +135,7 @@ public:
     QVariantMap localChosen() const { return m_localChosen; }
     bool localBusy() const { return m_localBusy; }
     static QString ollamaInstallCommand();
-    static QString firstLocalModel() { return QStringLiteral("qwen3:4b"); }
+    static QString firstLocalModel() { return QStringLiteral("qwen3:8b"); }   // tools, and thinking can be switched off (qwen3:4b's can't)
     Q_INVOKABLE void checkLocal();                          // asks the daemon
     Q_INVOKABLE void takeLocalStatus(const QString &json);  // its answer
     Q_INVOKABLE void installOllama();                       // Terminal: ollamaInstallCommand(); he types his password there

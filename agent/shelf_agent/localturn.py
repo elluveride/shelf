@@ -186,8 +186,8 @@ def wrote_a_call(text: str, names) -> bool:
 class Watch:
     """Sees every piece of the answer: ends one that goes round in circles, and says why nothing comes yet."""
 
-    def __init__(self, model: str, on_quiet=None):
-        self.model = model
+    def __init__(self, model: str, on_quiet=None, on_think=None):
+        self.model, self.on_think = model, on_think
         self.tail = ""
         self.new = 0
         self.timer = asyncio.get_running_loop().call_later(QUIET, on_quiet) if on_quiet else None
@@ -199,6 +199,9 @@ class Watch:
     def __call__(self, event: dict):
         self.stop()
         d = event.get("delta") if isinstance(event.get("delta"), dict) else {}
+        if d.get("thinking") and self.on_think:
+            self.on_think, tell = None, self.on_think
+            tell()
         t = d.get("text") or d.get("thinking") or d.get("partial_json") or ""
         self.tail = (self.tail + str(t))[-1200:]
         self.new += len(str(t))
@@ -227,10 +230,10 @@ class Clock:
             self.left = max(0.05, self.left - (time.monotonic() - t))
 
 
-async def _ask(engine, turn, m, url: str, body: dict, clock: Clock, on_text, on_quiet):
-    watch = Watch(m.name, on_quiet)
-    if m.thinking:
-        body["thinking"] = {"type": "disabled"}     # minutes of silence on a processor
+async def _ask(engine, turn, m, url: str, body: dict, clock: Clock, on_text, on_quiet, on_think=None):
+    watch = Watch(m.name, on_quiet, on_think)
+    if m.thinking:      # minutes on a processor, so off where the model can do without
+        body["thinking"] = {"type": "disabled"} if m.thinking == "off" else {"type": "enabled", "budget_tokens": 1024}
     try:
         msg = await clock.run(engine.local_client.at(url).stream("", {"model": m.send_as, **body}, on_text=on_text,
                                                                  cancel_event=turn.cancel_event, watch=watch))
@@ -299,7 +302,8 @@ async def chat(engine, turn, settings):
         body = {"max_tokens": max(256, min(settings.maxTokens, m.window - fixed - _size(sent))), "system": system, "messages": sent}
         if defs:
             body["tools"] = defs
-        msg = await _ask(engine, turn, m, url, body, clock, on_text, lambda: status(f"“{m.name}” is reading. On this computer the first word can take a while"))
+        msg = await _ask(engine, turn, m, url, body, clock, on_text, lambda: status(f"“{m.name}” is reading. On this computer the first word can take a while"),
+                         lambda: status(f"“{m.name}” is thinking"))
         text = "".join(b.get("text", "") for b in msg.content if b.get("type") == "text")
         uses = [b for b in msg.content if b.get("type") == "tool_use"]
         for b in uses:
@@ -316,7 +320,7 @@ async def chat(engine, turn, settings):
                 on_text(f"\n\n[“{m.name}” ran out of room here, so the answer isn't complete.]")
             engine.sink.done(cid, json.dumps({"stop_reason": msg.stop_reason, "cost_usd": 0, "billing": "local", "included": True}))
             return
-        conv.add_assistant(msg.content)
+        conv.add_assistant([b for b in msg.content if b.get("type") in ("text", "tool_use")])
         results = []
         for i, b in enumerate(uses):
             error = lambda why: {"type": "tool_result", "tool_use_id": b["id"], "content": why, "is_error": True}  # noqa: E731, B023

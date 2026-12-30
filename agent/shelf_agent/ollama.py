@@ -215,7 +215,7 @@ class Model:
     name: str
     tools: bool = False
     pictures: bool = False
-    thinking: bool = False
+    thinking: str = ""      # "" = never, "off" = can be switched off, "always" = can't (qwen3:4b): told to stop, it thinks aloud in its answer
     limit: int = 0          # the longest context the model was made for
     window: int = 0         # what Ollama gives it; 0 = not known before it is loaded
     send_as: str = ""
@@ -239,7 +239,9 @@ def _describe(name: str, d: dict) -> Model:
     limit = next((number(v) for k, v in info.items() if k.endswith(".context_length")), 0)
     set_ = re.search(r"(?m)^num_ctx\s+(\d+)\s*$", str(d.get("parameters") or ""))
     window = number(d.get("serving_context_length")) or (int(set_[1]) if set_ else 0)
-    return Model(name, "tools" in caps, "vision" in caps, "thinking" in caps, limit, min(window, limit) if limit else window)
+    how = d.get("thinking") if isinstance(d.get("thinking"), dict) else {}
+    thinking = "" if "thinking" not in caps else "off" if False in (how.get("values") or []) else "always"     # not said: rather a thought too many
+    return Model(name, "tools" in caps, "vision" in caps, thinking, limit, min(window, limit) if limit else window)
 
 
 async def show(url: str, name: str) -> Model:

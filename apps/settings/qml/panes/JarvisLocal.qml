@@ -45,7 +45,7 @@ Column {
                   : local.st === "noAgent" ? qsTr("It starts with your Shelf session. To start it now, run systemctl --user start shelf-agent in Terminal.")
                   : local.st === "notInstalled" ? qsTr("Ollama is a free app that runs AI models on this computer, without an account.")
                   : local.st === "notRunning" ? qsTr("Start it once, and from then on it starts with the computer.")
-                  : local.st === "noModels" ? qsTr("A model is the part that thinks: one large file. “%1” (2.5 GB) is a good first one, because it can use Jarvis' tools.").arg(JarvisSettings.firstLocalModel)
+                  : local.st === "noModels" ? qsTr("A model is the part that thinks: one large file. “%1” (5.2 GB) is a good first one, because it can use Jarvis' tools. “qwen3:1.7b” (1.4 GB) is quicker and makes more mistakes.").arg(JarvisSettings.firstLocalModel)
                   : local.st === "error" ? JarvisSettings.localMessage : ""
             icon: "arrow.down.circle"
             iconColor: "orange"

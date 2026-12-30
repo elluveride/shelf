@@ -29,8 +29,8 @@ def tearDownModule():
 class Recorder:
     """A server that writes down every connection, whatever is said on it."""
 
-    def __init__(self):
-        self.sock = socket.create_server(("127.0.0.1", 0))
+    def __init__(self, port=0):
+        self.sock = socket.create_server(("127.0.0.1", port))
         self.port = self.sock.getsockname()[1]
         self.url = f"http://127.0.0.1:{self.port}"
         self.calls = []
@@ -301,6 +301,16 @@ class Turns(unittest.TestCase):
         self.assertIn("no tools here", self.bodies()[0]["system"])
         _, msg = ask(self.eng, "set a timer for 5 minutes")     # the local fast path
         self.assertEqual((msg, len(self.bodies())), ("", 1))
+
+    def test_thoughts_are_not_part_of_the_answer(self):
+        for how, sent in (("", None), ("off", "disabled"), ("always", "enabled")):
+            with self.subTest(how):
+                msg = self.turn([{"thinking": "Hmm, Portugal.", "tool_uses": [use("system_status")]}, {"thinking": "Easy.", "text": "Lisbon."}],
+                                models=[model("qwen3:4b", window=16384, thinking=how)])
+                self.assertEqual((msg, self.sink.text()), ("", "Lisbon."))
+                self.assertEqual({(b.get("thinking") or {}).get("type") for b in self.bodies()}, {sent})
+                self.assertNotIn("Portugal", json.dumps([b["messages"] for b in self.bodies()] + self.eng.conversations[self.cid].messages))
+                self.assertIn("“qwen3:4b” is thinking", [e[3] for e in self.sink.of("notice")])
 
     def test_pictures_only_for_models_that_see(self):
         img = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AAAA"}}

@@ -171,6 +171,11 @@ class MockApi:
                         self._event("error", {"type": "error", "error": {"type": turn["stream_error"], "message": "mock stream error"}})
                         return
                     idx = 0
+                    if turn.get("thinking"):
+                        self._event("content_block_start", {"type": "content_block_start", "index": idx, "content_block": {"type": "thinking", "thinking": ""}})
+                        self._event("content_block_delta", {"type": "content_block_delta", "index": idx, "delta": {"type": "thinking_delta", "thinking": turn["thinking"]}})
+                        self._event("content_block_stop", {"type": "content_block_stop", "index": idx})
+                        idx += 1
                     if turn.get("text"):
                         self._event("content_block_start", {"type": "content_block_start", "index": idx,
                                                             "content_block": {"type": "text", "text": ""}})

@@ -329,7 +329,7 @@ class TaskSuite(unittest.TestCase):
 
     def backend(self, script):
         if self.MODE == "local":
-            return FakeOllama(script=script, models=[model("qwen3:4b", window=32768, thinking=True)])
+            return FakeOllama(script=script, models=[model("qwen3:4b", window=32768, thinking="always")])
         return MockApi(script=script) if self.MODE == "api" else FakeClaude(script)
 
     def test_suite_size(self):

@@ -14,13 +14,13 @@ import time
 from mock_api import MockApi
 
 
-def model(name, tools=True, pictures=False, thinking=False, limit=40960, window=0, remote="", size=2_500_000_000, parameters="4.0B", chat=True):
-    """window: num_ctx in the model's own parameters, 0 = Ollama's standard."""
+def model(name, tools=True, pictures=False, thinking="", limit=40960, window=0, remote="", size=2_500_000_000, parameters="4.0B", chat=True):
+    """thinking: "off" = can be switched off, "always" = can't. window: num_ctx in the model's own parameters, 0 = Ollama's standard."""
     return {"name": name, "limit": limit, "window": window, "remote": remote, "size": size, "parameters": parameters,
-            "capabilities": (["completion"] if chat else ["embedding"]) + ["tools"] * tools + ["vision"] * pictures + ["thinking"] * thinking}
+            "capabilities": (["completion"] if chat else ["embedding"]) + ["tools"] * tools + ["vision"] * pictures + ["thinking"] * bool(thinking), "thinking": thinking}
 
 
-MODELS = [model("qwen3:4b", thinking=True), model("tiny:1b", tools=False, limit=8192, size=800_000_000, parameters="1.0B"),
+MODELS = [model("qwen3:4b", thinking="always"), model("tiny:1b", tools=False, limit=8192, size=800_000_000, parameters="1.0B"),
           model("eyes:7b", pictures=True, limit=131072, window=16384, size=5_200_000_000, parameters="7.0B"),
           model("nomic-embed-text:latest", chat=False), model("glm-5.4:cloud", remote="https://ollama.com:443"),
           model("work:latest", remote="https://ollama.com:443")]
@@ -79,6 +79,7 @@ class FakeOllama(MockApi):
             elif path == "/api/show":
                 h._json(200, {"capabilities": m["capabilities"], "parameters": f"num_ctx                        {m['window']}" if m["window"] else "",
                               "model_info": {"general.architecture": "fake", "fake.context_length": m["limit"]},
+                              **({"thinking": {"values": [True] if m["thinking"] == "always" else [False, True], "default": True}} if m["thinking"] else {}),
                               **({"remote_host": m["remote"], "remote_model": "x"} if m["remote"] else {})})
             else:
                 if m["remote"]:
@@ -119,6 +120,9 @@ class FakeOllama(MockApi):
         used = len(json.dumps([body.get("system"), body.get("tools"), [[b for b in x["content"] if b["type"] != "image"] for x in body["messages"]]])) // 4
         if used >= self.window(m):
             return wrong(400, "invalid_request_error", f"prompt is too long: {used} tokens > {self.window(m)} maximum")
+        if m["thinking"] == "always" and body.get("thinking", {}).get("type") == "disabled":     # seen with the real qwen3:4b
+            wrong(500, "api_error", "stand-in: this model would write its thoughts into the answer")
+            return True
         self.loaded.add(m["name"])
         return False
 
