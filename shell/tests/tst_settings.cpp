@@ -174,17 +174,17 @@ private Q_SLOTS:
         QVERIFY(s.setProperty("lockScreenClockVisible", false));
         QVERIFY(s.setProperty("lockScreenClockWeight", QStringLiteral("bold")));
         QVERIFY(s.setProperty("lockScreenMessageEnabled", true));
-        QVERIFY(s.setProperty("lockScreenMessage", QStringLiteral("Please call Tanner")));
+        QVERIFY(s.setProperty("lockScreenMessage", QStringLiteral("Please call Taylor")));
         QCOMPARE(s.property("lockScreenClockVisible").toBool(), false);
         QCOMPARE(s.property("lockScreenClockWeight").toString(), QStringLiteral("bold"));
         QCOMPARE(s.property("lockScreenMessageEnabled").toBool(), true);
-        QCOMPARE(s.property("lockScreenMessage").toString(), QStringLiteral("Please call Tanner"));
+        QCOMPARE(s.property("lockScreenMessage").toString(), QStringLiteral("Please call Taylor"));
 
         ShellSettings reloaded(d.filePath(QStringLiteral("shell.conf")), nullptr);
         QCOMPARE(reloaded.property("lockScreenClockVisible").toBool(), false);
         QCOMPARE(reloaded.property("lockScreenClockWeight").toString(), QStringLiteral("bold"));
         QCOMPARE(reloaded.property("lockScreenMessageEnabled").toBool(), true);
-        QCOMPARE(reloaded.property("lockScreenMessage").toString(), QStringLiteral("Please call Tanner"));
+        QCOMPARE(reloaded.property("lockScreenMessage").toString(), QStringLiteral("Please call Taylor"));
         s.setProperty("lockScreenMessage", QString(140, QLatin1Char('x')));
         QCOMPARE(s.property("lockScreenMessage").toString().size(), 120);
     }

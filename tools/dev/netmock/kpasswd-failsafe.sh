@@ -22,11 +22,11 @@ owner() {
 }
 "$build/bin/shelf-net-agent" --no-nm --no-bluez & agent=$!
 for _ in $(seq 50); do [ "$(owner)" = shelf-net-agent ] && break; sleep 0.1; done
-"$build/bin/kpasswd-client" check smb://nas.local/x tanner >/dev/null
+"$build/bin/kpasswd-client" check smb://nas.local/x taylor >/dev/null
 with=$(owner)
 kill "$agent"; wait "$agent" 2>/dev/null || true
 gone=$(owner)
-timeout 30 "$build/bin/kpasswd-client" check smb://nas.local/x tanner >/dev/null || true
+timeout 30 "$build/bin/kpasswd-client" check smb://nas.local/x taylor >/dev/null || true
 after=$(owner)
 # whatever KDE services this private bus activated must not outlive it
 for n in org.kde.kpasswdserver6 org.kde.kwalletd6 org.kde.secretservicecompat; do

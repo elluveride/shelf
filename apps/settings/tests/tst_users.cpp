@@ -93,7 +93,7 @@ private Q_SLOTS:
 
     void names()
     {
-        QVERIFY(U::nameProblem(u"Tanner"_s).isEmpty());
+        QVERIFY(U::nameProblem(u"Taylor"_s).isEmpty());
         QVERIFY(U::nameProblem(u"Zo\u00eb O\u2019Neill"_s).isEmpty());
         for (const QString &bad : {u""_s, u"  "_s, u"a:b"_s, u"a,b"_s, u"a\nb"_s, QString(300, u'x')})
             QVERIFY2(!U::nameProblem(bad).isEmpty(), qPrintable(bad));
@@ -105,12 +105,12 @@ private Q_SLOTS:
         QTRY_VERIFY(u.canEdit());
         QVERIFY(u.canManage());
         QCOMPARE(me(u)[u"name"_s], me(u)[u"login"_s]);
-        u.setRealName(u" Tanner "_s);
-        QTRY_COMPARE(me(u)[u"name"_s].toString(), u"Tanner"_s);
+        u.setRealName(u" Taylor "_s);
+        QTRY_COMPARE(me(u)[u"name"_s].toString(), u"Taylor"_s);
         u.setRealName(u"root:x"_s);   // never sent
         u.setRealName(u"Refused"_s);
         QTRY_VERIFY(u.problem().contains(u"Not authorized"_s));
-        QCOMPARE(me(u)[u"name"_s].toString(), u"Tanner"_s);
+        QCOMPARE(me(u)[u"name"_s].toString(), u"Taylor"_s);
         QCOMPARE(calls("SetRealName").size(), 2);
     }
     void picture()

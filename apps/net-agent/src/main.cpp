@@ -36,11 +36,11 @@ static constexpr int kExitCantShowAlert = 3;
 static NetRequest *demoRequest(const QString &kind, QObject *parent)
 {
     if (kind == u"wifi" || kind == u"wifi-retry")
-        return NetRequest::wifi(u"Brookwood"_s, u"WPA2"_s, kind == u"wifi-retry", parent);
+        return NetRequest::wifi(u"Birchwood"_s, u"WPA2"_s, kind == u"wifi-retry", parent);
     if (kind == u"8021x")
-        return NetRequest::enterprise(u"Campus"_s, u"tanner@school"_s, false, parent);
+        return NetRequest::enterprise(u"Campus"_s, u"taylor@school"_s, false, parent);
     if (kind == u"vpn")
-        return NetRequest::vpn(u"Home VPN"_s, u"tanner"_s, false, parent);
+        return NetRequest::vpn(u"Home VPN"_s, u"taylor"_s, false, parent);
     if (kind == u"bt-confirm")
         return NetRequest::btConfirm(u"Bose QC45"_s, 123456, parent);
     if (kind == u"bt-pin")
@@ -48,9 +48,9 @@ static NetRequest *demoRequest(const QString &kind, QObject *parent)
     if (kind == u"bt-display")
         return NetRequest::btDisplay(u"Keyboard K380"_s, NetRequest::passkeyText(4821), parent);
     if (kind == u"bt-authorize")
-        return NetRequest::btAuthorize(u"Tanner\u2019s iPhone"_s, u"File Transfer"_s, parent);
+        return NetRequest::btAuthorize(u"Taylor\u2019s iPhone"_s, u"File Transfer"_s, parent);
     if (kind == u"server" || kind == u"server-error")
-        return NetRequest::server(u"nas.local"_s, u"tanner"_s, false, true,
+        return NetRequest::server(u"nas.local"_s, u"taylor"_s, false, true,
                                   kind == u"server-error" ? u"The user name or password you entered is incorrect."_s
                                                           : QString(), parent);
     return nullptr;

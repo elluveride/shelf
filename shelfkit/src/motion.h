@@ -9,7 +9,7 @@ namespace ShelfKit
 // Root cause it fixes: Qt Quick's default GUI animation driver steps animations by the PRIMARY screen's vsync
 // interval. As soon as more than one window is exposed (always true for shelf-shell: desktop, menu bar, Dock per
 // screen) or vsync looks "broken" (a 200 Hz screen when the primary one is 60 Hz), it falls back to a QTimer of
-// int(1000/primaryHz) ms. On the owner's box (primary = HDMI-A-1 @ 60 Hz, main = DP-1 @ 200 Hz) every shell
+// int(1000/primaryHz) ms. With two monitors (primary = HDMI-A-1 @ 60 Hz, main = DP-1 @ 200 Hz) every shell
 // animation therefore stepped at ~60 Hz on the 200 Hz screen, and single-window apps ran their first frames 3.3x
 // too fast (a 1000 ms animation finished in ~570 ms). Qt's elapsed-timer driver fixes the rate but makes every
 // exposed window render continuously while any animation runs.

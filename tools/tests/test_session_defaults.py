@@ -87,7 +87,7 @@ class SessionDefaultsTest(unittest.TestCase):
 
     def test_splash_is_shelfs_own(self):
         # Plasma's LnF manager always writes Engine=KSplashQML; Theme must name a package that has a splash, or
-        # ksplashqml falls back to Breeze's KDE splash (seen on the owner's first real login).
+        # ksplashqml falls back to Breeze's KDE splash (seen on a first real login).
         d = lnf_defaults()[("ksplashrc", "KSplash")]
         self.assertEqual(d["Engine"], "KSplashQML")
         self.assertEqual(d["Theme"], "org.shelf.desktop")
@@ -249,7 +249,7 @@ esac"""
             (t / "marks").mkdir()
             shown = "Notify"
             for name, body in {"systemctl": 'case "$*" in *ActiveState*) echo inactive;; *"-P Result"*) echo ${RESULT:-success};; *show-environment*) echo WAYLAND_DISPLAY=wayland-0;; esac',
-                               "dbus-update-activation-environment": "", "busctl": "printf 's \"us\"\\ns \"\"\\ns \"\"\\ns \"\"\\n'", "journalctl": "echo kwin says no", "id": 'case $1 in -un) echo tanner;; *) exec /usr/bin/id "$@";; esac',
+                               "dbus-update-activation-environment": "", "busctl": "printf 's \"us\"\\ns \"\"\\ns \"\"\\ns \"\"\\n'", "journalctl": "echo kwin says no", "id": 'case $1 in -un) echo taylor;; *) exec /usr/bin/id "$@";; esac',
                                "sync": 'echo "$*" >> "$HOME/synced"',
                                "gdbus": f'[ "$1" = wait ] || echo "$*" >> "$HOME/{shown}"',
                                "plasma": 'echo "early=$([ -n "$WAYLAND_DISPLAY" ] && echo yes || echo no) safe=${SHELF_SAFE_MODE:-no} vulkan=${KWIN_DISABLE_VULKAN:-on}" >> "$HOME/log"; [ -z "$DESKTOP" ] || rm "$SHELF_START_MARK"'}.items():
@@ -260,7 +260,7 @@ esac"""
                 (t / name).write_text(text)
             env = {"HOME": d, "PATH": f"{d}/bin:/usr/bin", "XDG_RUNTIME_DIR": d, "SHELF_ETC_XDG": f"{d}/etc-xdg", "SHELF_FIRSTRUN": "/nonexistent", "SHELF_LOOK": "/nonexistent", "SHELF_STARTPLASMA": f"{d}/bin/plasma",
                    "SHELF_DRM": graphics(t / "drm"), "SHELF_START_DIR": f"{d}/marks", "SHELF_DRM_WAIT": "2"}
-            mark, report = t / "marks/tanner", t / ".local/state/shelf/last-failed-start.txt"
+            mark, report = t / "marks/taylor", t / ".local/state/shelf/last-failed-start.txt"
 
             def login(*args, **more):
                 (t / "log").unlink(missing_ok=True)
@@ -304,7 +304,7 @@ esac"""
             # no graphics driver: KWin would wait for one on a black screen. (NVIDIA's without modeset: a card without connectors)
             env["SHELF_DRM"] = graphics(t / "none", ("nvidia", True, False))
             self.assertEqual(login(), 1)
-            self.assertTrue((t / "marks/tanner.no-driver").exists() and mark.exists())
+            self.assertTrue((t / "marks/taylor.no-driver").exists() and mark.exists())
             self.assertIn("nvidia_drm needs modeset=1", report.read_text())
             env["SHELF_DRM"] = str(t / "drm")
             self.assertEqual(login(DESKTOP="1"), "early=no safe=no vulkan=on")

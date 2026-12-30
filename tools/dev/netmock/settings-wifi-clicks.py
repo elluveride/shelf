@@ -33,7 +33,7 @@ def adds():
 
 SHOW, CANCEL, JOIN = (288, 368), (470, 402), (536, 402)           # the password sheet
 MENU, ITEM1, ITEM2 = 699, 28, 50                                  # a row's … button; its menu's items below the row
-OTHER = lambda i: 408 + 45 * i                                    # Brookwood, Brookwood-5G, Cafe Guest, Campus, ...
+OTHER = lambda i: 408 + 45 * i                                    # Birchwood, Birchwood-5G, Cafe Guest, Campus, ...
 CURRENT = 54                                                      # the lists move down by the connected network's row
 
 # join by the hover button; a refused password comes back
@@ -46,7 +46,7 @@ check("nothing is sent before Join", not adds())
 click(*JOIN, settle=2.5)
 capture(f"{TAG}-2-refused")
 check("Join sends the password", adds()[-1]["802-11-wireless-security"].get("psk") == "wrongpass")
-check("refused: not joined, not kept", nm()["active"] == "" and "Brookwood" not in nm()["saved"])
+check("refused: not joined, not kept", nm()["active"] == "" and "Birchwood" not in nm()["saved"])
 n = len(adds())
 click(CANCEL[0], CANCEL[1] + 11)
 capture(f"{TAG}-3-cancelled")
@@ -56,13 +56,13 @@ click(MENU - 40, OTHER(0) + ITEM1)
 type_text("hunter22")
 click(*JOIN, settle=2.5)
 capture(f"{TAG}-4-connected")
-check("joined", nm()["active"] == "Brookwood")
+check("joined", nm()["active"] == "Birchwood")
 
-# 802.1X (Campus: the third of the others now that Brookwood is known; one more known row and the current one above)
+# 802.1X (Campus: the third of the others now that Birchwood is known; one more known row and the current one above)
 campus = OTHER(2) + 45 + CURRENT
 click(MENU, campus)
 click(MENU - 40, campus + ITEM1)
-type_text("tanner")
+type_text("taylor")
 key(TAB)
 type_text("secret12")
 key(TAB)
@@ -72,7 +72,7 @@ click(536, 454, settle=2.5)
 capture(f"{TAG}-6-campus")
 login = adds()[-1].get("802-1x", {})
 check("802.1X login sent", (login.get("identity"), login.get("password"), login.get("domain-suffix-match"))
-      == ("tanner", "secret12", "wifi.school.edu"), {k: v for k, v in login.items() if k != "password"})
+      == ("taylor", "secret12", "wifi.school.edu"), {k: v for k, v in login.items() if k != "password"})
 check("802.1X joined", nm()["active"] == "Campus")
 
 # details, disconnect
@@ -85,18 +85,18 @@ click(448, 552, settle=1.5)
 capture(f"{TAG}-8-disconnected")
 check("Disconnect", nm()["active"] == "" and "Campus" in nm()["saved"])
 
-# forget Brookwood (first known row)
+# forget Birchwood (first known row)
 row = 208
 click(MENU, row)
 click(MENU - 60, row + ITEM2)
 capture(f"{TAG}-9-forget")
 key(ESC)
-check("Esc keeps the network", "Brookwood" in nm()["saved"])
+check("Esc keeps the network", "Birchwood" in nm()["saved"])
 click(MENU, row)
 click(MENU - 60, row + ITEM2)
 click(528, 376, settle=1.5)
 capture(f"{TAG}-a-forgotten")
-check("Forget deletes the profile", "Brookwood" not in nm()["saved"])
+check("Forget deletes the profile", "Birchwood" not in nm()["saved"])
 
 # off, on
 click(688, 82, settle=1.2)

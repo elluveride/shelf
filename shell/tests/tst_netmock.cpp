@@ -47,21 +47,21 @@ private Q_SLOTS:
 
     void joinNewWpa2()
     {
-        const auto r = WifiJoin::joinBlocking(QDBusConnection::systemBus(), u"Brookwood"_s, u"hunter22"_s);
+        const auto r = WifiJoin::joinBlocking(QDBusConnection::systemBus(), u"Birchwood"_s, u"hunter22"_s);
         QCOMPARE(r.code, u"activating"_s);
         const QJsonObject c = lastAdd();
         const QJsonArray body = c[u"body"].toArray();
         QCOMPARE(body[1].toString(), u"/org/freedesktop/NetworkManager/Devices/1"_s);   // the Wi-Fi device, not eth0
         QCOMPARE(body[2].toString(), u"/org/freedesktop/NetworkManager/AccessPoint/1"_s);
         const QJsonObject s = body[0].toObject();
-        QCOMPARE(s[u"802-11-wireless"][u"ssid"].toString(), u"Brookwood"_s);
+        QCOMPARE(s[u"802-11-wireless"][u"ssid"].toString(), u"Birchwood"_s);
         QCOMPARE(s[u"802-11-wireless-security"][u"key-mgmt"].toString(), u"wpa-psk"_s);
         QCOMPARE(s[u"802-11-wireless-security"][u"psk"].toString(), u"hunter22"_s);
         QCOMPARE(s[u"connection"][u"type"].toString(), u"802-11-wireless"_s);
     }
     void joinNewWpa3()
     {
-        QCOMPARE(WifiJoin::joinBlocking(QDBusConnection::systemBus(), u"Brookwood-5G"_s, u"pw123456"_s).code,
+        QCOMPARE(WifiJoin::joinBlocking(QDBusConnection::systemBus(), u"Birchwood-5G"_s, u"pw123456"_s).code,
                  u"activating"_s);
         QCOMPARE(lastAdd()[u"body"][0][u"802-11-wireless-security"][u"key-mgmt"].toString(), u"sae"_s);
     }
@@ -92,9 +92,9 @@ private Q_SLOTS:
         WifiJoin j;
         QSignalSpy ended(&j, &WifiJoin::ended);
         j.setInlineRetry(true);
-        j.join(u"Brookwood"_s, u"hunter22"_s);
+        j.join(u"Birchwood"_s, u"hunter22"_s);
         QVERIFY(ended.wait(10000));
-        QCOMPARE(ended.first().at(0).toString(), u"Brookwood"_s);
+        QCOMPARE(ended.first().at(0).toString(), u"Birchwood"_s);
         QCOMPARE(ended.first().at(1).toString(), u"connected"_s);
     }
     void wrongPasswordAsksAgainAndCleansUp()
@@ -132,7 +132,7 @@ private Q_SLOTS:
     {
         WifiJoin j;
         QSignalSpy spy(&j, &WifiJoin::finished);
-        j.join(u"Brookwood"_s, u"again123"_s);
+        j.join(u"Birchwood"_s, u"again123"_s);
         QVERIFY(j.busy());
         QVERIFY(spy.wait(10000));
         QCOMPARE(spy.first().at(1).toString(), u"activating"_s);
@@ -145,7 +145,7 @@ private Q_SLOTS:
         b.setActive(true);
         QTRY_VERIFY(b.available());
         QVERIFY(b.powered());
-        QCOMPARE(b.adapterName(), u"Tanner\u2019s PC"_s);
+        QCOMPARE(b.adapterName(), u"Taylor\u2019s PC"_s);
         QCOMPARE(b.devices().size(), 2);
         QCOMPARE(b.devices()[0].toMap()[u"name"_s].toString(), u"AirPods Pro"_s);
         QVERIFY(b.devices()[0].toMap()[u"connected"_s].toBool());

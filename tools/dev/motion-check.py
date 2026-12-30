@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Curve, duration, first movement and jumps of the shell's and KWin's animations, measured on composited frames in the
-nested session, at the rate of the owner's main screen (MOTION_MHZ=239760). Every animation is played several times and the samples are merged, so they are a few ms apart.
+nested session, at the rate of a 240 Hz screen (MOTION_MHZ=239760). Every animation is played several times and the samples are merged, so they are a few ms apart.
 
   export UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<dir>
   SHOT_APP_CMD='python3 tools/dev/motion-check.py dark [name...]' SHOT_APP_WAIT=600 SHOT_APP_EXITS=1 \\
@@ -409,7 +409,7 @@ note = [0]
 
 
 def banner():
-    note[0] = notes.Notify("Messages", dbus.UInt32(0), "org.shelf.textedit", "Coach Brecht", "Tempo run moved to 6:15 AM.", dbus.Array([], "s"), dbus.Dictionary({}, "sv"), 0)
+    note[0] = notes.Notify("Messages", dbus.UInt32(0), "org.shelf.textedit", "Coach Becker", "Tempo run moved to 6:15 AM.", dbus.Array([], "s"), dbus.Dictionary({}, "sv"), 0)
 
 
 measure("banner", banner, lambda: notes.CloseNotification(dbus.UInt32(note[0]), ignore_reply=True), (960, 0, 480, 200), 0.55, 0.5)

@@ -120,8 +120,8 @@ for sc in "${SCEN[@]}"; do
     if [ "$NOTIFY" = 1 ]; then
       sleep 1.5
       N="gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify"
-      $N "Messages" 0 "org.shelf.textedit" "Coach Brecht" "Tempo run moved to 6:15 AM tomorrow. Bring spikes for strides after." "[]" "{}" 0 > "$OUT/notify-$NAME.txt" 2>&1
-      $N "Calendar" 0 "org.shelf.calculator" "CAP Stan/Eval" "Test roster due Thursday 1900" "[\"default\", \"Open\", \"snooze\", \"Snooze\"]" "{}" 0 >> "$OUT/notify-$NAME.txt" 2>&1
+      $N "Messages" 0 "org.shelf.textedit" "Coach Becker" "Tempo run moved to 6:15 AM tomorrow. Bring spikes for strides after." "[]" "{}" 0 > "$OUT/notify-$NAME.txt" 2>&1
+      $N "Calendar" 0 "org.shelf.calculator" "Book Club" "Reading list due Thursday 19:00" "[\"default\", \"Open\", \"snooze\", \"Snooze\"]" "{}" 0 >> "$OUT/notify-$NAME.txt" 2>&1
     fi
     if [ -n "$KATE" ]; then
       sleep 1.5

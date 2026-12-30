@@ -21,8 +21,8 @@ public:
 
     bool isValid() const { return m_part; }
     QString currentDir() const;      // cwd of the foreground process
-    QString tabTitle() const;        // "tanner — fish"
-    QString fullTitle() const;       // "tanner — fish — 80×24"
+    QString tabTitle() const;        // "taylor — fish"
+    QString fullTitle() const;       // "taylor — fish — 80×24"
     QSize grid() const { return m_grid; }
     int shellPid() const;            // 0 or less: none (any more)
     void applyProfile();

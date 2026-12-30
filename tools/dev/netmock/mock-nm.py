@@ -32,8 +32,8 @@ AGENT_PATH = "/org/freedesktop/NetworkManager/SecretAgent"
 
 # ssid, strength, Flags, WpaFlags, RsnFlags (NM80211Ap*): WPA2-PSK, WPA3-SAE, open, enterprise, WEP
 APS = [
-    ("Brookwood", 82, 1, 0, 0x188),
-    ("Brookwood-5G", 64, 1, 0, 0x488),
+    ("Birchwood", 82, 1, 0, 0x188),
+    ("Birchwood-5G", 64, 1, 0, 0x488),
     ("Cafe Guest", 55, 0, 0, 0),
     ("Studio", 52, 1, 0, 0x188),
     ("Campus", 40, 1, 0, 0x288),
@@ -88,7 +88,7 @@ class NetworkManager(Mock):
             self._new_connection({"connection": {"id": Variant("s", "Home"), "type": Variant("s", "wireguard")}, "wireguard": wg})
             for name in ("School", "Dead End") + (("The company network of the office in Lower Saxony, second floor, behind the kitchen", "\u05e8\u05e9\u05ea \u05d4\u05de\u05e9\u05e8\u05d3") if os.environ.get("NETMOCK_LONG") else ()):
                 self._new_connection({"connection": {"id": Variant("s", name), "type": Variant("s", "vpn")},
-                                      "vpn": {"service-type": Variant("s", NM + ".openvpn"), "data": Variant("a{ss}", {"username": "tanner"})}})
+                                      "vpn": {"service-type": Variant("s", NM + ".openvpn"), "data": Variant("a{ss}", {"username": "taylor"})}})
         self.method(NM, "DeactivateConnection", self.deactivate)
         self.method(NM + ".Settings", "AddConnection", self.add_connection)
         self.method(NM, "GetDevices", self.get_devices)
@@ -321,13 +321,13 @@ class NetworkManager(Mock):
         if setting == "vpn":
             return {"connection": {"id": Variant("s", ssid), "type": Variant("s", "vpn")},
                     "vpn": {"service-type": Variant("s", "org.freedesktop.NetworkManager.openvpn"),
-                            "data": Variant("a{ss}", {"username": "tanner"})}}
+                            "data": Variant("a{ss}", {"username": "taylor"})}}
         sec = {"key-mgmt": Variant("s", "wpa-eap" if setting == "802-1x" else "wpa-psk")}
         conn = {"connection": {"id": Variant("s", ssid), "type": Variant("s", "802-11-wireless")},
                 "802-11-wireless": {"ssid": Variant("ay", ssid.encode())},
                 "802-11-wireless-security": sec}
         if setting == "802-1x":
-            conn["802-1x"] = {"eap": Variant("as", ["peap"]), "identity": Variant("s", "tanner@school")}
+            conn["802-1x"] = {"eap": Variant("as", ["peap"]), "identity": Variant("s", "taylor@school")}
         return conn
 
     async def ask_secrets(self, msg):

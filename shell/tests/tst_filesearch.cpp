@@ -14,7 +14,7 @@ private Q_SLOTS:
     void ranksLikeSpotlight()
     {
         const QString home = u"/home/u"_s;
-        // what `baloosearch6 --scope filename wallpaper` returned on the owner's box (Baloo's own order)
+        // what `baloosearch6 --scope filename wallpaper` returns (Baloo's own order)
         const QStringList hits = {
             u"/home/u/yay/src/gopath/pkg/mod/github.com/x/testdata/trisquel-wallpapers"_s,
             u"/home/u/shelf/packaging/arch/shelf/src/build/bin/ShelfSettings/WallpaperPane.qml"_s,

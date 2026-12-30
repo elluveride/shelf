@@ -958,7 +958,7 @@ void SystemStatus::applyDemo()
     m_demo = true;
     m_wifiOn = true;
     m_wifiAvailable = true;
-    m_ssid = QStringLiteral("Campbell-5G");
+    m_ssid = QStringLiteral("Home-5G");
     Q_EMIT changed();
 }
 
@@ -966,7 +966,7 @@ void SystemStatus::setWifiEnabled(bool on)
 {
     m_wifiOn = on;
     if (m_demo)
-        m_ssid = on ? QStringLiteral("Campbell-5G") : QString();
+        m_ssid = on ? QStringLiteral("Home-5G") : QString();
     Q_EMIT changed();
     runAsync(QStringLiteral("nmcli"), {QStringLiteral("radio"), QStringLiteral("wifi"), on ? QStringLiteral("on") : QStringLiteral("off")}, nullptr);
 }

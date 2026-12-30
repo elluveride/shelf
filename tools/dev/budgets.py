@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-# the owner's main screen (kscreen-doctor -o); another one: BUDGET_MHZ=180000 BUDGET_SIZE=1920x1080. BUDGET_ONLY="mc cc": only these
+# a 1920x1080 screen at 240 Hz (kscreen-doctor -o); another one: BUDGET_MHZ=180000 BUDGET_SIZE=1920x1080. BUDGET_ONLY="mc cc": only these
 MHZ = int(os.environ.get("BUDGET_MHZ", "239760"))
 SIZE = tuple(int(v) for v in os.environ.get("BUDGET_SIZE", "1920x1080").split("x"))
 FRAME = 1e6 / MHZ   # ms

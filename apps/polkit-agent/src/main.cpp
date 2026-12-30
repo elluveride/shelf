@@ -54,7 +54,7 @@ int main(int argc, char *argv[])
         auto *req = new AuthRequest(u"org.freedesktop.udisks2.filesystem-mount-system"_s,
                                     u"Authentication is required to mount KINGSTON (/dev/sdb1)"_s, u"drive-harddisk"_s,
                                     u"udisks2"_s,
-                                    {QVariantMap{{u"id"_s, u"unix-user:me"_s}, {u"name"_s, u"Tanner"_s}},
+                                    {QVariantMap{{u"id"_s, u"unix-user:me"_s}, {u"name"_s, u"Taylor"_s}},
                                      QVariantMap{{u"id"_s, u"unix-user:root"_s}, {u"name"_s, u"System Administrator"_s}}},
                                     &app);
         req->setPrompt(u"Password:"_s);

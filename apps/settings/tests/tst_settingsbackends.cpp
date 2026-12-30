@@ -369,27 +369,27 @@ private Q_SLOTS:
 
     void users()
     {
-        const QString passwd = u"root:x:0:0::/root:/usr/bin/bash\nelu:x:1000:1000:Tanner,,,:/home/elu:/usr/bin/zsh\n"
+        const QString passwd = u"root:x:0:0::/root:/usr/bin/bash\nkim:x:1000:1000:Taylor,,,:/home/kim:/usr/bin/zsh\n"
                                u"guest:x:1001:1001::/home/guest:/usr/bin/nologin\nsam:x:1002:1002:Sam:/home/sam:/bin/bash\n"
                                u"nobody:x:65534:65534:Kernel Overflow User:/:/usr/bin/nologin\n"_s;
-        const QString group = u"wheel:x:998:elu\nusers:x:984:elu,sam\n"_s;
+        const QString group = u"wheel:x:998:kim\nusers:x:984:kim,sam\n"_s;
         const QVariantList u = UsersBackend::parsePasswd(passwd, group);
         QCOMPARE(u.size(), 2);
-        QCOMPARE(u[0].toMap()[u"login"_s].toString(), u"elu"_s);
-        QCOMPARE(u[0].toMap()[u"name"_s].toString(), u"Tanner"_s);
+        QCOMPARE(u[0].toMap()[u"login"_s].toString(), u"kim"_s);
+        QCOMPARE(u[0].toMap()[u"name"_s].toString(), u"Taylor"_s);
         QVERIFY(u[0].toMap()[u"admin"_s].toBool());
         QVERIFY(!u[1].toMap()[u"admin"_s].toBool());
-        QCOMPARE(UsersBackend::parseSddmAutologin({u"[General]\nUser=x\n[Autologin]\nUser=elu\nSession=shelf\n"_s, u"[Theme]\n"_s}), u"elu"_s);
-        QCOMPARE(UsersBackend::parseSddmAutologin({u"[Autologin]\nUser=elu\n"_s, u"[Autologin]\nUser=\n"_s}), QString());
+        QCOMPARE(UsersBackend::parseSddmAutologin({u"[General]\nUser=x\n[Autologin]\nUser=kim\nSession=shelf\n"_s, u"[Theme]\n"_s}), u"kim"_s);
+        QCOMPARE(UsersBackend::parseSddmAutologin({u"[Autologin]\nUser=kim\n"_s, u"[Autologin]\nUser=\n"_s}), QString());
         QCOMPARE(UsersBackend::parseSddmAutologin({}), QString());
 
         // AccountsService answer wins; current user sorts first; empty real name falls back to the login
         UsersBackend b([] { return QVariantList{QVariantMap{{u"login"_s, u"sam"_s}, {u"name"_s, u"Sam"_s}, {u"uid"_s, 1002}},
-                                                QVariantMap{{u"login"_s, u"elu"_s}, {u"name"_s, QString()}, {u"uid"_s, 1000}, {u"admin"_s, true}}}; },
+                                                QVariantMap{{u"login"_s, u"kim"_s}, {u"name"_s, QString()}, {u"uid"_s, 1000}, {u"admin"_s, true}}}; },
                        [] { return QVariantList(); }, {}, 1000, nullptr);
         QCOMPARE(b.source(), u"accountsservice"_s);
-        QCOMPARE(b.users()[0].toMap()[u"login"_s].toString(), u"elu"_s);
-        QCOMPARE(b.users()[0].toMap()[u"name"_s].toString(), u"elu"_s);
+        QCOMPARE(b.users()[0].toMap()[u"login"_s].toString(), u"kim"_s);
+        QCOMPARE(b.users()[0].toMap()[u"name"_s].toString(), u"kim"_s);
         QVERIFY(b.users()[0].toMap()[u"current"_s].toBool());
         UsersBackend fallback([] { return QVariantList(); }, [&] { return u; }, {}, 1002, nullptr);
         QCOMPARE(fallback.source(), u"passwd"_s);

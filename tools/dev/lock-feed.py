@@ -64,7 +64,7 @@ ui.hold_pointer()
 procs[0].send_signal(signal.SIGUSR1)
 time.sleep(0.8)
 ui.check("the shell writes the feed when the screen locks", os.path.exists(RUN + "/feed.ini"))
-notify("Messages", "org.shelf.textedit", "Coach Brecht", "Tempo run moved to 6:15 AM tomorrow.")
+notify("Messages", "org.shelf.textedit", "Coach Becker", "Tempo run moved to 6:15 AM tomorrow.")
 data = os.environ["LOCK_DATA"]
 if BROKEN:
     shutil.copytree(data + "/plasma/shells", ui.OUT + "/broken/plasma/shells", dirs_exist_ok=True)
@@ -80,7 +80,7 @@ time.sleep(5)
 ui.check("the greeter runs", greeter.poll() is None)
 ui.capture(f"lock-{MODE}-{'broken-feed' if BROKEN else '1'}")
 if not BROKEN:
-    notify("Calendar", "org.shelf.calculator", "Test roster", "Due Thursday 1900")
+    notify("Calendar", "org.shelf.calculator", "Reading list", "Due Thursday 1900")
     time.sleep(2)
     ui.capture(f"lock-{MODE}-2")
     # the player's own button (1440x900): the click must stay on it, or the greeter starts PAM
