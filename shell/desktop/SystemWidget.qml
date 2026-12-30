@@ -53,7 +53,7 @@ Item {
                 capStyle: ShapePath.RoundCap
                 PathAngleArc { centerX: ring.width / 2; centerY: ring.height / 2
                                radiusX: (ring.width - ring.thickness) / 2; radiusY: radiusX
-                               startAngle: -90; sweepAngle: Math.max(0.5, Math.min(1, ring.value)) * 360 }
+                               startAngle: -90; sweepAngle: Math.max(0.5, Math.min(1, ring.value) * 360) }   // at 0 a dot, half a degree
             }
         }
         Column {

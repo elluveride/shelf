@@ -105,7 +105,7 @@ class Login:
             (out / "config" / name).write_text(text)
         assets = os.environ.get("SHELF_ASSETS", str(REAL / ".local/share/shelf/apple-assets"))
         self.base = {"PATH": "/usr/local/bin:/usr/bin", "HOME": str(out / "home"), "USER": os.environ.get("USER", "user"), "LOGNAME": os.environ.get("USER", "user"), "SHELL": "/usr/bin/bash",
-                     "XDG_RUNTIME_DIR": str(out / "run"), "XDG_CONFIG_HOME": str(out / "config"), "XDG_DATA_HOME": str(out / "data"), "XDG_CACHE_HOME": str(cache), "XDG_STATE_HOME": str(out / "state"),
+                     "XDG_RUNTIME_DIR": str(out / "run"), "XDG_CONFIG_HOME": str(out / "config"), "XDG_DATA_HOME": str(out / "data"), "XDG_CACHE_HOME": str(cache), "XDG_STATE_HOME": str(out / "state"), "SHELF_START_DIR": str(out / "state/shelf"),   # never /var/lib/shelf: the next real login
                      "LANG": "C.UTF-8", "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={out}/system-bus", "SHELF_AGENT_CLAUDE": "/nonexistent/claude", "SHELF_ASSETS": assets}
         self.login_env = {**self.base, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={out}/run/bus", **(env or {})}
         self._system_bus(locale)

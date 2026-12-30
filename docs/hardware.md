@@ -27,6 +27,12 @@ or the source of the driver or of KWin, tried with stand-ins at best.
 If the boot images or GRUB's menu can't be made with the splash, everything about the start is put back. The login screen is switched
 last, so a failure before that leaves a computer that starts as before. `shelf-uninstall` takes all of it back ([rollback.md](rollback.md) 8).
 
+**A DisplayPort screen that stays black after the login (nouveau).** The driver tries each connection speed once and tells nobody when
+none worked; at a high refresh rate there is only one. `shelf-link-check` looks into the kernel's log a few seconds after the login and,
+only after such a failure, sets a lower rate and the old one again, up to three times. If that doesn't help, the screen stays at the
+lower rate and a notification says so. `/usr/lib/shelf/shelf-link-check --look` only says what it sees. By hand: turn the monitor off
+and on. Seen once, on the owner's PC, 30 December 2026. After waking from sleep it doesn't look yet.
+
 The driver switch `shelf-gpu-switch` (NVIDIA's own to nouveau) is a tool of its own. Nothing starts it but you, and it stops before the
 first change on a setup it doesn't know.
 
