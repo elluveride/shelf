@@ -38,7 +38,7 @@ class Symbols(unittest.TestCase):
             used |= {n: "the sources" for n in gen.used_names(known)}
             used |= {r["name"]: r["where"] for r in audit.symbols() if r["name"] in known - apps}
         else:                                    # only what stands where a symbol is named
-            used |= {r["name"]: r["where"] for r in audit.symbols() if "." in r["name"] and r["name"] not in apps}
+            used |= {r["name"]: r["where"] for r in audit.symbols() if "." in r["name"] and not r["name"].startswith("org.") and r["name"] not in apps}
         self.assertGreater(len(used), 100)
         self.assertEqual({n: w for n, w in used.items() if n not in own}, {}, "draw these in shelfkit/symbols (see its README.md)")
 

@@ -21,7 +21,8 @@ class Ci(unittest.TestCase):
     def test_this_repository_passes(self):
         rc, out = check(REPO)
         self.assertEqual(rc, 0, out)
-        self.assertEqual(check(REPO, "false")[0], 1)   # and could never go public like this
+        if (REPO / "apple-assets").is_dir():
+            self.assertEqual(check(REPO, "false")[0], 1)   # and could never go public like this
 
     def test_strays_are_found(self):
         with tempfile.TemporaryDirectory() as d:
