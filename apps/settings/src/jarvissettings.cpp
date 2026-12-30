@@ -19,6 +19,7 @@
 #include <QJsonObject>
 #include <QLocale>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QSqlDatabase>
 #include <QSqlQuery>
@@ -121,7 +122,8 @@ void JarvisSettings::load()
     const QJsonValue speak = o.value(u"voice"_s).toObject().value(u"speakAnswers"_s);
     m_speakAnswers = !(speak.isBool() && !speak.toBool());
     const QString mode = o.value(u"authMode"_s).toString();
-    m_authMode = (mode == u"claude" || mode == u"apiKey") ? mode : u"auto"_s;
+    m_authMode = (mode == u"claude" || mode == u"apiKey" || mode == u"local") ? mode : u"auto"_s;
+    m_localModel = o.value(u"localModel"_s).toString().trimmed();
     m_claudeModel = o.value(u"claudeModel"_s).toString().trimmed();
     if (m_claudeModel == u"default")
         m_claudeModel.clear();
@@ -205,8 +207,12 @@ bool JarvisSettings::secretServiceAvailable() const { return !secretTool().isEmp
 
 void JarvisSettings::refresh()
 {
-    checkClaude();
-    checkKey();
+    if (usingLocal()) {
+        checkLocal();       // nothing is asked of Claude, not even whether he is signed in
+    } else {
+        checkClaude();
+        checkKey();
+    }
     readUsage();
     readMemories();
     readMcp();
@@ -617,9 +623,10 @@ QString JarvisSettings::claudeExecutable() const
 
 void JarvisSettings::setAuthMode(const QString &mode)
 {
-    const QString m = (mode == u"claude" || mode == u"apiKey") ? mode : u"auto"_s;
+    const QString m = (mode == u"claude" || mode == u"apiKey" || mode == u"local") ? mode : u"auto"_s;
     if (m == m_authMode)
         return;
+    const bool wasLocal = usingLocal();
     m_authMode = m;
     QJsonObject o = readConfig();
     if (m == u"auto")
@@ -628,6 +635,12 @@ void JarvisSettings::setAuthMode(const QString &mode)
         o[u"authMode"_s] = m;
     writeConfig(o);
     Q_EMIT accountChanged();
+    if (usingLocal()) {
+        checkLocal();
+    } else if (wasLocal) {
+        checkClaude();
+        checkKey();
+    }
 }
 
 QVariantList JarvisSettings::modelOptions() const
@@ -639,7 +652,13 @@ QVariantList JarvisSettings::modelOptions() const
     const auto add = [&out](const QString &value, const QString &text) {
         out << QVariantMap{{u"value"_s, value}, {u"text"_s, text}};
     };
-    if (plan) {
+    if (usingLocal()) {
+        for (const auto &v : m_localModels) {
+            const auto m = v.toMap();
+            const QString size = QLocale().formattedDataSize(m.value(u"bytes"_s).toLongLong(), 1, QLocale::DataSizeSIFormat);
+            add(m.value(u"name"_s).toString(), tr("%1 (%2)").arg(m.value(u"name"_s).toString(), size));
+        }
+    } else if (plan) {
         add({}, tr("Default (your plan's choice)"));
         add(u"opus"_s, tr("Opus"));
         add(u"sonnet"_s, tr("Sonnet"));
@@ -655,7 +674,7 @@ QVariantList JarvisSettings::modelOptions() const
     const bool listed = std::any_of(out.cbegin(), out.cend(), [&](const QVariant &v) {
         return v.toMap().value(u"value"_s).toString() == current;
     });
-    if (!listed)   // a hand-edited agent.json value stays selectable
+    if (!listed && !(usingLocal() && current.isEmpty()))   // a hand-edited agent.json value stays selectable
         add(current, current);
     return out;
 }
@@ -664,11 +683,11 @@ void JarvisSettings::setModel(const QString &value)
 {
     const QString m = value.trimmed() == u"default" ? QString() : value.trimmed();
     const bool plan = usingClaude();
-    QString &slot = plan ? m_claudeModel : m_apiModel;
+    QString &slot = usingLocal() ? m_localModel : plan ? m_claudeModel : m_apiModel;
     if (m == slot)
         return;
     slot = m;
-    const QString key = plan ? u"claudeModel"_s : u"model"_s;
+    const QString key = usingLocal() ? u"localModel"_s : plan ? u"claudeModel"_s : u"model"_s;
     QJsonObject o = readConfig();
     if (m.isEmpty())
         o.remove(key);
@@ -676,6 +695,8 @@ void JarvisSettings::setModel(const QString &value)
         o[key] = m;
     writeConfig(o);
     Q_EMIT accountChanged();
+    if (usingLocal())
+        checkLocal();       // what this one can do
 }
 
 bool JarvisSettings::outdated(const QString &version)
@@ -785,6 +806,12 @@ void JarvisSettings::runStep(const QString &step, const QString &script, const Q
     m_stepNote.clear();
     if (!term.startDetached()) {
         m_stepNote = m_claudeMessage = tr("Terminal didn't open. Copy the command below into any terminal app.");
+        if (step.startsWith(u"ollama")) {
+            m_localNote = tr("Terminal didn't open. Run this in any terminal app: %1").arg(args.value(0));
+            m_stepNote.clear();
+            m_claudeMessage.clear();
+            Q_EMIT localChanged();
+        }
         Q_EMIT accountChanged();
         return;
     }
@@ -814,6 +841,19 @@ void JarvisSettings::pollStep()
         if (code.isEmpty())
             return;   // being written
         const QString step = m_step;
+        if (step.startsWith(u"ollama")) {
+            endStep();
+            const bool done = code == u"0";
+            m_localNote = done ? QString()
+                : step == u"ollamaInstall" ? tr("The installation didn't finish. Try again; Terminal shows what went wrong.")
+                : step == u"ollamaStart"   ? tr("Ollama didn't start. Try again; Terminal shows what went wrong.")
+                                           : tr("The model wasn't downloaded. Check its name and your internet connection, then try again.");
+            m_localTries = done && step != u"ollamaPull" ? 8 : 0;
+            Q_EMIT accountChanged();
+            Q_EMIT localChanged();
+            checkLocal();
+            return;
+        }
         endStep(step == u"signIn" ? tr("You're not signed in yet: the sign-in was closed or cancelled. Choose Sign In… to try again.")
                 : code == u"0" && step == u"update" ? tr("Claude Code is still too old. If you installed it from the AUR, update it there.")
                 : code == u"0"      ? tr("The installer finished, but Claude Code isn't there. Try again.")
@@ -876,4 +916,111 @@ void JarvisSettings::signOut()
         checkClaude();
     });
     p->start(exe, {u"auth"_s, u"logout"_s});
+}
+
+// ---------------------------------------------------------------- a model on this computer (Ollama)
+QString JarvisSettings::ollamaInstallCommand()
+{
+    // -Syu: Arch doesn't support installing a package without the waiting updates. The service then runs as a user of its own.
+    return u"sudo pacman -Syu --needed ollama && sudo systemctl enable --now ollama"_s;
+}
+
+void JarvisSettings::askDaemon(const QString &method, const QVariantList &args, int timeout, std::function<void(const QString &)> done)
+{
+    auto msg = QDBusMessage::createMethodCall(u"org.shelf.Agent1"_s, u"/org/shelf/Agent1"_s, u"org.shelf.Agent1"_s, method);
+    msg.setArguments(args);
+    msg.setAutoStartService(false);
+    if (!QDBusConnection::sessionBus().isConnected()) {     // such a call never ends
+        QTimer::singleShot(0, this, [done] { done({}); });
+        return;
+    }
+    auto *w = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg, timeout), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [w, done] {
+        QDBusPendingReply<QString> r = *w;
+        w->deleteLater();
+        done(r.isError() ? QString() : r.value());
+    });
+}
+
+void JarvisSettings::setLocal(const QString &state, const QString &message)
+{
+    m_localState = state;
+    m_localMessage = message;
+    Q_EMIT localChanged();
+    Q_EMIT accountChanged();    // the list of models
+}
+
+void JarvisSettings::checkLocal()
+{
+    askDaemon(u"GetLocalStatus"_s, {}, 30000, [this](const QString &json) { takeLocalStatus(json); });
+}
+
+void JarvisSettings::takeLocalStatus(const QString &json)
+{
+    const QJsonObject o = QJsonDocument::fromJson(json.toUtf8()).object();
+    if (o.isEmpty()) {
+        m_localModels.clear();
+        m_localChosen.clear();
+        setLocal(u"noAgent"_s);
+        return;
+    }
+    const QString state = o.value(u"state"_s).toString();
+    if (m_localTries > 0 && (state == u"notRunning" || state == u"notInstalled")) {
+        --m_localTries;
+        QTimer::singleShot(1000, this, &JarvisSettings::checkLocal);
+        return;
+    }
+    m_localTries = 0;
+    if (state != m_localState && m_localState != u"checking")
+        m_localNote.clear();
+    m_localModels = o.value(u"models"_s).toArray().toVariantList();
+    m_localChosen = o.value(u"chosen"_s).toObject().toVariantMap();
+    setLocal(state, o.value(u"message"_s).toString());
+    if (usingLocal() && m_localModel.isEmpty() && !m_localModels.isEmpty()) {   // the first one that can do more than talk
+        const auto able = std::find_if(m_localModels.cbegin(), m_localModels.cend(), [](const QVariant &v) { return v.toMap().value(u"tools"_s).toBool(); });
+        setModel((able == m_localModels.cend() ? m_localModels.constFirst() : *able).toMap().value(u"name"_s).toString());
+    }
+}
+
+void JarvisSettings::installOllama()
+{
+    m_localNote.clear();
+    runStep(u"ollamaInstall"_s, u"echo \"$1\"; echo; eval \"$1\""_s, {ollamaInstallCommand()});
+}
+
+void JarvisSettings::startOllama()
+{
+    m_localNote.clear();
+    runStep(u"ollamaStart"_s, u"echo \"$1\"; echo; eval \"$1\""_s, {u"sudo systemctl enable --now ollama"_s});
+}
+
+QString JarvisSettings::getModel(const QString &raw)
+{
+    static const QRegularExpression ok(u"^[A-Za-z0-9][A-Za-z0-9._/-]*(:[A-Za-z0-9._-]+)?$"_s);
+    const QString name = raw.trimmed();
+    if (!ok.match(name).hasMatch())
+        return tr("Type the name as Ollama's website shows it, for example %1.").arg(firstLocalModel());
+    const QString tag = name.section(u':', 1).toLower();
+    if (tag == u"cloud" || tag.endsWith(u"-cloud"))
+        return tr("This one runs on Ollama's servers, not on this computer.");
+    m_localNote.clear();
+    runStep(u"ollamaPull"_s, u"echo \"$1\"; echo; eval \"$1\""_s, {u"ollama pull "_s + name});
+    return {};
+}
+
+void JarvisSettings::giveRoom()
+{
+    if (m_localBusy || m_localModel.isEmpty())
+        return;
+    m_localBusy = true;
+    Q_EMIT localChanged();
+    askDaemon(u"GiveLocalRoom"_s, {m_localModel}, 70000, [this](const QString &json) {
+        const QJsonObject o = QJsonDocument::fromJson(json.toUtf8()).object();
+        const QString made = o.value(u"model"_s).toString();
+        m_localBusy = false;
+        m_localNote = made.isEmpty() ? o.value(u"error"_s).toString(tr("Jarvis isn't running, so nothing was changed.")) : QString();
+        Q_EMIT localChanged();
+        if (!made.isEmpty() && usingLocal())
+            setModel(made);
+    });
 }

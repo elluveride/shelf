@@ -2,7 +2,7 @@
 
 Every API response is recorded with its cost at the time (pricing.py), so a later price change doesn't rewrite
 history. Turns on the Claude account (billing 'plan') are recorded with their tokens at $0: they're included with
-the Claude plan and never count toward the spend cap. System Settings reads the same file (read-only) to show this month's usage.
+the Claude plan and never count toward the spend cap. The same for a local model (billing 'local'). System Settings reads the same file (read-only) to show this month's usage.
 """
 import sqlite3
 import time

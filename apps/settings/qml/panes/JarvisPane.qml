@@ -2,7 +2,7 @@ import QtQuick
 import ShelfKit
 import ShelfSettings
 
-// Jarvis (Siri's pane, IDEA.md 7.5): on/off, API key (Secret Service only), monthly spend cap and this month's
+// Jarvis (Siri's pane, IDEA.md 7.5): on/off, how it runs (Claude plan, API key, a model on this computer), API key (Secret Service only), monthly spend cap and this month's
 // usage, voice (push-to-talk and what it needs), screen awareness, personality (editable system prompt), memory (every saved fact,
 // deletable), conversation retention, and MCP servers (consequential unless marked read-only).
 Column {
@@ -21,7 +21,9 @@ Column {
     HeroCard {
         symbol: "jarvis"; tint: "indigo"
         title: qsTr("Jarvis")
-        text: qsTr("Ask in Spotlight or with the menu bar button. Volume, brightness, timers, Dark Mode, Wi-Fi, Bluetooth and opening apps run on this computer; everything else goes to Claude Opus 5.5.")
+        text: JarvisSettings.usingLocal
+              ? qsTr("Ask in Spotlight or with the menu bar button. A model on this computer answers; nothing goes to Claude.")
+              : qsTr("Ask in Spotlight or with the menu bar button. Volume, brightness, timers, Dark Mode, Wi-Fi, Bluetooth and opening apps run on this computer; everything else goes to Claude Opus 5.5.")
     }
 
     Group {
@@ -30,14 +32,32 @@ Column {
             detail: qsTr("Turn off to stop every request, including the local ones.")
             Switch { objectName: "jarvisEnabled"; checked: JarvisSettings.enabled; onToggled: (v) => JarvisSettings.enabled = v }
         }
+        SettingRow {
+            label: qsTr("Run Jarvis")
+            detail: qsTr("Counts for Spotlight, the Jarvis app, voice and Write with Jarvis.")
+            PopupButton {
+                objectName: "jarvisRunMode"
+                Accessible.name: qsTr("Run Jarvis")
+                options: [{ value: "claude", text: qsTr("With your Claude plan") }, { value: "apiKey", text: qsTr("With an Anthropic API key") },
+                          { value: "local", text: qsTr("On this computer (Ollama)") }]
+                value: JarvisSettings.runMode
+                onActivated: (v) => JarvisSettings.runMode = v
+            }
+        }
+    }
+
+    JarvisLocal {
+        visible: JarvisSettings.usingLocal
+        width: parent.width
     }
 
     // Claude account (default without an API key): Jarvis runs on the owner's Claude plan through the official Claude
     // Code CLI. This pane only shows `claude auth status` and opens Terminal on Anthropic's installer, `claude update` or
     // `claude auth login`; the browser sign-in is the user's, and the credentials stay with Claude Code.
-    SectionHeader { text: account.setup ? qsTr("Set Up Jarvis") : qsTr("Claude Account") }
+    SectionHeader { visible: JarvisSettings.usingClaude; text: account.setup ? qsTr("Set Up Jarvis") : qsTr("Claude Account") }
     Group {   // setting up: two steps, each with one button and what to do when it went wrong
         id: account
+        visible: JarvisSettings.usingClaude
         readonly property string st: JarvisSettings.claudeState
         readonly property string step: JarvisSettings.accountStep
         readonly property bool setup: JarvisSettings.usingClaude && st !== "signedIn" && st !== "checking"
@@ -115,15 +135,6 @@ Column {
                 onClicked: JarvisSettings.openJarvis()
             }
         }
-        SettingRow {
-            label: qsTr("Use an API key instead")
-            detail: qsTr("Pay per request with your own Anthropic API key and a monthly spend cap.")
-            Switch {
-                objectName: "jarvisUseApiKey"
-                checked: JarvisSettings.authMode === "apiKey" || (JarvisSettings.authMode === "auto" && !JarvisSettings.usingClaude)
-                onToggled: (v) => JarvisSettings.authMode = v ? "apiKey" : "claude"
-            }
-        }
     }
     PaneSheet {   // what Install… runs, before it runs
         id: installSheet
@@ -185,7 +196,7 @@ Column {
     Column {   // the API key (only when Jarvis uses one)
         width: parent.width
         spacing: Tokens.settingsGroupGap
-        visible: !JarvisSettings.usingClaude
+        visible: JarvisSettings.runMode === "apiKey"
         SectionHeader { text: qsTr("Anthropic API Key") }
         Group {
             SettingRow {
@@ -247,6 +258,7 @@ Column {
     }
 
     Group {   // which Claude model answers (agent.json claudeModel / model, per mode)
+        visible: !JarvisSettings.usingLocal
         SettingRow {
             label: qsTr("Model")
             detail: JarvisSettings.usingClaude
@@ -261,10 +273,10 @@ Column {
         }
     }
 
-    SectionHeader { text: JarvisSettings.usingClaude ? qsTr("Usage") : qsTr("Spending") }
+    SectionHeader { text: JarvisSettings.runMode === "apiKey" ? qsTr("Spending") : qsTr("Usage") }
     Group {
         SettingRow {
-            visible: !JarvisSettings.usingClaude
+            visible: JarvisSettings.runMode === "apiKey"
             label: qsTr("Monthly spend cap")
             detail: qsTr("Jarvis refuses new requests once this month's usage reaches the cap.")
             Text { anchors.verticalCenter: parent.verticalCenter; text: "$"; font: Tokens.bodyFont; color: Tokens.labelSecondary }
@@ -297,14 +309,14 @@ Column {
             detail: qsTr("%1 requests · %2 tokens").arg(JarvisSettings.requests).arg(JarvisSettings.tokens.toLocaleString(Qt.locale(), "f", 0))
             Text {   // Claude account: no dollars, the plan covers it
                 objectName: "jarvisIncluded"
-                visible: JarvisSettings.usingClaude
+                visible: JarvisSettings.runMode !== "apiKey"
                 anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("Included with your Claude plan")
+                text: JarvisSettings.usingLocal ? qsTr("Free on this computer") : qsTr("Included with your Claude plan")
                 font: Tokens.bodyFont
                 color: Tokens.labelSecondary
             }
             Column {
-                visible: !JarvisSettings.usingClaude
+                visible: JarvisSettings.runMode === "apiKey"
                 spacing: Tokens.jarvisChipGap
                 Text {
                     anchors.right: parent.right
@@ -406,7 +418,7 @@ Column {
     Group {
         SettingRow {
             label: qsTr("Let Jarvis see the front window")
-            detail: qsTr("When you ask from Spotlight, the menu bar or by voice, a picture and the text of the window in front go to Claude with your question. Never at any other time, and Jarvis says what it shared.")
+            detail: qsTr("When you ask from Spotlight, the menu bar or by voice, a picture and the text of the window in front go along with your question. Never at any other time, and Jarvis says what it shared.")
             Switch { objectName: "jarvisScreen"; checked: JarvisSettings.screenAwareness; onToggled: (v) => JarvisSettings.screenAwareness = v }
         }
     }

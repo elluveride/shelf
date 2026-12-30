@@ -240,7 +240,8 @@ class FakeClaude:
 
 
 def make_engine(base_url, policy=None, key="sk-test-mock", settings=None, files=None, clipboard="", search=None,
-                confirm_timeout=5.0, memories=None, claude: FakeClaude | None = None):
+                confirm_timeout=5.0, memories=None, claude: FakeClaude | None = None, local=None, model="qwen3:4b"):
+    """local: a FakeOllama, or its address; then nothing else is used, and base_url and key stay as traps."""
     tmp = tempfile.TemporaryDirectory()
     home = Path(tmp.name) / "home"
     home.mkdir()
@@ -250,7 +251,9 @@ def make_engine(base_url, policy=None, key="sk-test-mock", settings=None, files=
     s = settings or config.Settings()
     if claude is not None:   # Claude account mode: no API key at all, the fake CLI instead
         s.authMode, s.claudePath, key = "claude", claude.path, None
-    elif not s.claudePath:
+    elif local is not None:
+        s.authMode, s.localModel, s.localUrl = "local", model, local if isinstance(local, str) else local.base_url
+    if claude is None and not s.claudePath:
         # Never the developer's real `claude`: with no key, "auto" mode would find ~/.local/bin/claude and run real
         # requests on his plan (RewriteTest.test_no_key did once the CLI was installed). An explicit path is the
         # only place looked at.

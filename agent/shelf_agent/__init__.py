@@ -9,6 +9,8 @@ Layout:
   system.py    the only module that touches the system (commands, files); swapped for a fake in tests
   tools.py     tool registry with permission tiers (Read / Reversible / Consequential)
   fastpath.py  deterministic local commands that never hit the API
+  ollama.py    the server of a local model: address, list, abilities, client
+  localturn.py a question or rewrite on a local model: what fits, what small models get wrong
   engine.py    conversations, the tool loop, confirmations, undo
   service.py   D-Bus org.shelf.Agent1 (dbus-next)
 """

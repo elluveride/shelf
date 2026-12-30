@@ -12,6 +12,8 @@
 # System Settings (export these to kwin-shot.sh, Settings doesn't run under this wrapper):
 #   FAKE_CLAUDE_HOME=<dir>            the fake's state; <dir>/auth.json present = signed in (default: signed in, here)
 #   JARVIS_CLAUDE_PATH=<path>         claudePath for agent.json (default the fake; /nonexistent = "not installed")
+# JARVIS_BACKEND=ollama: a model on this computer: fake_ollama.py in Ollama's place (JARVIS_OLLAMA_PORT: the driver runs its own there, and
+# chooses the mode itself in Settings), JARVIS_MOCK_PORT as Anthropic's address with nobody on it. $XDG_RUNTIME_DIR/fake-bin is on the daemon's PATH.
 set -u
 SRC=$(cd "$(dirname "$0")/../.." && pwd)
 SHELL_BIN=$1
@@ -25,7 +27,8 @@ if [ -n "${JARVIS_AGENT_JSON:-}" ]; then
 fi
 python3 -c 'import dbus_next' 2>/dev/null || PY="$SRC/.venv/bin/python"   # dev venv (uv) when python-dbus-next isn't installed
 
-if [ "${JARVIS_BACKEND:-api}" = claude ]; then
+JARVIS_BACKEND=${JARVIS_BACKEND:-api}
+if [ "$JARVIS_BACKEND" = claude ]; then
   mkdir -p "${XDG_CONFIG_HOME:?}/shelf"
   CP=${JARVIS_CLAUDE_PATH:-$SRC/agent/tests/fake_claude.py}
   python3 - "$XDG_CONFIG_HOME/shelf/agent.json" "$CP" <<'EOF'
@@ -48,6 +51,19 @@ EOF
   sleep 3600 & MP=$!   # no mock API in this mode
   env -u SHELF_AGENT_FAKE_KEY -u ANTHROPIC_API_KEY XDG_DATA_HOME="${JARVIS_DATA_HOME:-$LOG/agent-data}" \
     "$PY" "$PREFIX/bin/shelf-agent" --dry-run > "$LOG/jarvis-agent.log" 2>&1 &
+  AP=$!
+elif [ "$JARVIS_BACKEND" = ollama ]; then
+  mkdir -p "${XDG_CONFIG_HOME:?}/shelf" "$LOG/fake-bin"
+  if [ -n "${JARVIS_OLLAMA_PORT:-}" ]; then
+    printf '{"localUrl": "http://127.0.0.1:%s", "claudePath": "/nonexistent/claude"}\n' "$JARVIS_OLLAMA_PORT" > "$XDG_CONFIG_HOME/shelf/agent.json"
+    sleep 3600 & MP=$!
+  else
+    printf '{"authMode": "local", "localModel": "eyes:7b", "localUrl": "http://127.0.0.1:%s"}\n' "$PORT" > "$XDG_CONFIG_HOME/shelf/agent.json"
+    python3 "$SRC/agent/tests/fake_ollama.py" --port "$PORT" --delay "${JARVIS_MOCK_DELAY:-0.03}" > "$LOG/jarvis-ollama.log" 2>&1 &
+    MP=$!
+  fi
+  PATH="$LOG/fake-bin:$PATH" XDG_DATA_HOME="${JARVIS_DATA_HOME:-$LOG/agent-data}" "$PY" "$PREFIX/bin/shelf-agent" \
+    --api-base "http://127.0.0.1:${JARVIS_MOCK_PORT:-9}" --dry-run > "$LOG/jarvis-agent.log" 2>&1 &
   AP=$!
 else
 python3 "$SRC/agent/tests/mock_api.py" --port "$PORT" --delay "${JARVIS_MOCK_DELAY:-0.03}" > "$LOG/jarvis-mock.log" 2>&1 &

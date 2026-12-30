@@ -35,6 +35,43 @@ the CLI's environment so it can't override the plan login. Tests: `tests/fake_cl
 stream-json + MCP protocol), `tests/test_claude.py`, the task suite in both modes (`test_tasks.ClaudeTaskSuite`),
 `e2e_dbus.py --claude`; harness: `JARVIS_BACKEND=claude` in `tools/dev/jarvis-wrap.sh`.
 
+## On this computer (Ollama)
+`"authMode": "local"` with `localModel` (`"qwen3:4b"`) in agent.json, chosen in System Settings > Jarvis > Run Jarvis. `shelf_agent/ollama.py` is the only
+way to the server (`http://127.0.0.1:11434`, or `localUrl` for another port); its head lists what Ollama's Messages API lacks and the source it was read from.
+`shelf_agent/localturn.py` runs a question or a rewrite. Tiers, sheets, cards, memory and history are the engine's own.
+
+**Private means private.** Nothing goes to Anthropic, whatever fails: no path leads from this mode to another one.
+- Loopback addresses only, as numbers; no proxies, no redirects, the peer checked after connecting.
+- Ollama's own cloud is shut out as well: a local server passes `name:cloud` models and models with a `remote_host` on to ollama.com. They aren't listed,
+  `/api/show` is read before every question, and the name goes out as `name:tag:local`, with which Ollama itself refuses such a model.
+- No web search: Ollama would run Anthropic's search tool on ollama.com.
+- The Claude CLI isn't started and the keyring isn't asked, not even for the status.
+- A conversation a local model took part in never goes to Claude later (`history.sqlite3`, column `local`); continuing it with Claude is refused with words.
+  Memories are shared by all modes, and MCP servers get what their tools are called with.
+- A damaged agent.json, or an unknown `authMode`, asks nobody: it may have said "local".
+
+**What fits.** Ollama gives a model 4,096 tokens of context unless the model or `OLLAMA_CONTEXT_LENGTH` says otherwise, and a request can't change that. Jarvis' tools
+alone take about 3,700. So the tools go along in the order of `localturn.PRIORITY` until a quarter is left for the question; then the newest part of the
+conversation. `GiveLocalRoom` ("Make Room" in Settings) lets Ollama make a copy `jarvis-<name>` with 16,384: the same files, no download, more memory while it runs;
+`ollama rm jarvis-<name>` takes it back. Models without the "tools" ability only talk, ones without "vision" get no pictures; Settings says both. Thinking is
+switched off where a model can do without, because on a processor it means minutes; one that can't (qwen3:4b) would think aloud in its answer when told to
+stop, so there it stays on, apart from the answer, and the card says that it is thinking.
+
+**What small models get wrong** ends in words: a tool that wasn't offered or input that doesn't fit its schema never reaches a sheet; the same call after Don't
+Allow is refused without asking again; three wrong calls, three equal calls, three refusals, 12 rounds or an answer going in circles end the turn; so do 5 minutes
+without a first word, 90 seconds of silence in the middle, and 15 minutes of work on one question. A call written as text doesn't run. A rewrite that stops early
+is an error, never a result, because Replace would put it into somebody's text.
+
+Tests: `tests/fake_ollama.py` stands in for the server; `tests/test_local.py` (class `Private` proves the first part with servers that record every connection and
+Python's audit hook, which sees every connection, name lookup and program), `test_tasks.LocalTaskSuite`, `tests/e2e_local.py` with the real daemon.
+
+A real model: `python3 agent/tests/local_tasks.py --model qwen3:4b` runs the 20 tasks of M5 and writes the list of what it managed, in a throwaway folder with
+commands, apps and settings only written down (`--stand-in` tries the run without a model).
+
+Nested check of Settings, Spotlight and the sheet with the stand-in: `tools/dev/jarvis-local.sh <build> <out> light|dark`; `JARVIS_BACKEND=ollama` in
+`tools/dev/jarvis-wrap.sh` for other drivers. Tried once with a real model (qwen3:4b, three processor cores, 4,096 tokens): 10 of the 20 tasks, minutes for each.
+When it missed one it had mostly thought until the window was full, or the tool had been left out for lack of room.
+
 ## When Claude can't answer
 Every failure ends the turn with one or two sentences: what happened and what to do next. Messages that name "Settings >
 Jarvis" get a link to it in the card. Nothing waits forever (`claude_cli.py`: `START_TIMEOUT` 45 s for the first line, `STALL_TIMEOUT`

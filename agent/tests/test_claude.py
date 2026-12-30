@@ -255,7 +255,7 @@ class AuthModes(unittest.TestCase):
             s = config.load(p)
             self.assertEqual((s.authMode, s.claudePath, s.claudeModel), ("claude", "~/bin/claude", "sonnet"))
             p.write_text(json.dumps({"authMode": "bogus"}))
-            self.assertEqual(config.load(p).authMode, "auto")
+            self.assertTrue(config.load(p).extra.get("unsure"), "a word nobody knows may have meant the local model: ask nobody")
             p.write_text(json.dumps({"model": " claude-sonnet-5-5 "}))
             self.assertEqual(config.load(p).model, "claude-sonnet-5-5")
 

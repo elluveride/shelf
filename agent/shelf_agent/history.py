@@ -2,7 +2,7 @@
 pins.
 
     ~/.local/share/shelf/agent/history.sqlite3
-        conversations(id, title, kind, created, updated, pinned, tainted, messages, transcript, claude_session)
+        conversations(id, title, kind, created, updated, pinned, tainted, messages, transcript, claude_session, local)
 
 `messages` is the API history (what the next request sends); `transcript` is what the user saw, in order:
     {"type": "user", "text", "files": [...]}      {"type": "assistant", "text"}
@@ -45,6 +45,8 @@ class HistoryStore:
         cols = {row[1] for row in self.db.execute("PRAGMA table_info(conversations)")}
         if "claude_session" not in cols:   # added with Claude account mode
             self.db.execute("ALTER TABLE conversations ADD COLUMN claude_session TEXT NOT NULL DEFAULT ''")
+        if "local" not in cols:            # a model on this computer took part: never sent to Claude (engine.py)
+            self.db.execute("ALTER TABLE conversations ADD COLUMN local INTEGER NOT NULL DEFAULT 0")
 
     def close(self):
         self.db.close()
@@ -52,20 +54,22 @@ class HistoryStore:
     def save(self, conv) -> None:
         self.db.execute(
             "INSERT INTO conversations(id, title, kind, created, updated, pinned, tainted, messages, transcript, "
-            "claude_session) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, "
+            "claude_session, local) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, "
             "kind=excluded.kind, updated=excluded.updated, pinned=excluded.pinned, tainted=excluded.tainted, "
-            "messages=excluded.messages, transcript=excluded.transcript, claude_session=excluded.claude_session",
+            "messages=excluded.messages, transcript=excluded.transcript, claude_session=excluded.claude_session, "
+            "local=excluded.local",
             (conv.id, conv.title, conv.kind, conv.created, conv.updated, int(conv.pinned), int(conv.tainted),
-             json.dumps(conv.saved_messages()), json.dumps(conv.transcript), getattr(conv, "claude_session", "") or ""))
+             json.dumps(conv.saved_messages()), json.dumps(conv.transcript), getattr(conv, "claude_session", "") or "",
+             int(getattr(conv, "local", False))))
 
     def load(self, cid: str) -> dict | None:
         r = self.db.execute("SELECT id, title, kind, created, updated, pinned, tainted, messages, transcript, "
-                            "claude_session FROM conversations WHERE id = ?", (cid,)).fetchone()
+                            "claude_session, local FROM conversations WHERE id = ?", (cid,)).fetchone()
         if not r:
             return None
         return {"id": r[0], "title": r[1], "kind": r[2], "created": r[3], "updated": r[4], "pinned": bool(r[5]),
                 "tainted": bool(r[6]), "messages": json.loads(r[7] or "[]"), "transcript": json.loads(r[8] or "[]"),
-                "claude_session": r[9] or ""}
+                "claude_session": r[9] or "", "local": bool(r[10])}
 
     def list(self, query: str = "", limit: int = 500) -> list[dict]:
         rows = self.db.execute("SELECT id, title, kind, created, updated, pinned, tainted, transcript FROM conversations "

@@ -33,7 +33,7 @@ class ApiError(Exception):
             return "Jarvis is being rate limited by Anthropic. Try again in a moment."
         if self.status in (529,) or self.kind == "overloaded_error":
             return "Anthropic's servers are busy. Try again in a moment."
-        if self.kind == "timeout":
+        if self.kind in ("timeout", "start_timeout"):
             return "Claude stopped answering, so Jarvis stopped waiting. Try again."
         if self.kind == "cut":
             return "The connection dropped before the answer was complete. Try again."
@@ -150,6 +150,8 @@ class Accumulator:
 
 
 class MessagesClient:
+    retry_statuses = RETRY_STATUSES
+
     def __init__(self, base_url: str = DEFAULT_BASE, timeout: float = 120.0, retries: int = 2,
                  retry_delay: float = 1.0, connect_timeout: float = 15.0):
         """timeout: the longest silence while an answer streams (the API sends pings in between)."""
@@ -159,27 +161,44 @@ class MessagesClient:
         self.retries = retries
         self.retry_delay = retry_delay
 
-    async def stream(self, api_key: str, body: dict, on_text=None, cancel_event: asyncio.Event | None = None) -> Message:
+    # what ollama.Client does differently
+    def _connection(self) -> http.client.HTTPConnection:
+        u = urlparse(self.base_url)
+        if u.scheme == "https":
+            return http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=self.connect_timeout,
+                                               context=ssl.create_default_context())
+        return http.client.HTTPConnection(u.hostname, u.port or 80, timeout=self.connect_timeout)
+
+    def _headers(self, api_key: str) -> dict:
+        return {"x-api-key": api_key, "anthropic-version": API_VERSION, "content-type": "application/json",
+                "accept": "text/event-stream"}
+
+    def _first_timeout(self) -> float:
+        """The longest silence before the first event."""
+        return self.timeout
+
+    async def stream(self, api_key: str, body: dict, on_text=None, cancel_event: asyncio.Event | None = None,
+                     watch=None) -> Message:
         """POST body (stream forced on) and return the accumulated Message. Retries overload/rate errors that
-        arrive before any content."""
+        arrive before any content. watch(event dict) sees every event and may raise to end the answer."""
         body = dict(body, stream=True)
         attempt = 0
         while True:
             try:
-                return await self._stream_once(api_key, body, on_text, cancel_event)
+                return await self._stream_once(api_key, body, on_text, cancel_event, watch)
             except ApiError as e:
-                if e.status in RETRY_STATUSES and attempt < self.retries and not getattr(e, "streamed", False):
+                if e.status in self.retry_statuses and attempt < self.retries and not getattr(e, "streamed", False):
                     attempt += 1
                     await asyncio.sleep(self.retry_delay * attempt)
                     continue
                 raise
 
-    async def _stream_once(self, api_key, body, on_text, cancel_event) -> Message:
+    async def _stream_once(self, api_key, body, on_text, cancel_event, watch=None) -> Message:
         loop = asyncio.get_running_loop()
         queue: asyncio.Queue = asyncio.Queue()
-        state = {"conn": None, "cancelled": False}
+        state = {"conn": None, "sock": None, "cancelled": False}
         payload = json.dumps(body).encode()
-        u = urlparse(self.base_url)
+        path = urlparse(self.base_url).path + "/v1/messages"
 
         def worker():
             def put(item):
@@ -188,25 +207,24 @@ class MessagesClient:
                 except RuntimeError:   # the caller is gone (cancelled, loop closed): nobody to tell
                     pass
             try:
-                if u.scheme == "https":
-                    conn = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=self.connect_timeout,
-                                                       context=ssl.create_default_context())
-                else:
-                    conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=self.connect_timeout)
+                conn = self._connection()
                 state["conn"] = conn
                 conn.connect()
-                conn.sock.settimeout(self.timeout)
+                # held here as well: http.client lets go of it once the server says "Connection: close", and a Cancel
+                # couldn't end the request any more
+                sock = state["sock"] = conn.sock
+                sock.settimeout(self._first_timeout())
                 state["connected"] = True
-                conn.request("POST", (u.path or "") + "/v1/messages", body=payload, headers={
-                    "x-api-key": api_key, "anthropic-version": API_VERSION, "content-type": "application/json",
-                    "accept": "text/event-stream"})
+                conn.request("POST", path, body=payload, headers=self._headers(api_key))
                 resp = conn.getresponse()
                 if resp.status != 200:
                     raw = resp.read().decode(errors="replace")
                     try:
                         err = json.loads(raw).get("error", {})
-                    except ValueError:
-                        err = {"message": raw[:300] or resp.reason}
+                    except (ValueError, AttributeError):
+                        err = raw[:300] or resp.reason
+                    if not isinstance(err, dict):
+                        err = {"message": str(err)}
                     put(("error", ApiError(err.get("message", resp.reason), resp.status, err.get("type", ""))))
                     return
                 state["answering"] = True
@@ -217,6 +235,9 @@ class MessagesClient:
                         break
                     ev = parser.feed_line(line.decode("utf-8", errors="replace"))
                     if ev:
+                        if not state.get("streaming"):
+                            state["streaming"] = True
+                            sock.settimeout(self.timeout)
                         put(("event", ev))
                 ev = parser.feed_line("")
                 if ev:
@@ -227,7 +248,7 @@ class MessagesClient:
                     put(("end", None))
                 else:
                     late = isinstance(e, TimeoutError) and state.get("connected")
-                    kind = "timeout" if late else "cut" if state.get("answering") else ""
+                    kind = ("timeout" if state.get("streaming") else "start_timeout") if late else "cut" if state.get("answering") else ""
                     put(("error", ApiError(str(e) or e.__class__.__name__, 0, kind)))
             finally:
                 try:
@@ -277,15 +298,16 @@ class MessagesClient:
                     raise e
                 if obj.get("type") == "content_block_start":
                     got_content = True
+                if watch is not None:
+                    watch(obj)
                 acc.handle(event, obj)
                 if obj.get("type") == "message_stop":
                     break
         finally:
             state["cancelled"] = True
-            conn = state["conn"]
-            if conn is not None and conn.sock is not None:
+            if state["sock"] is not None:
                 try:
-                    conn.sock.shutdown(2)
+                    state["sock"].shutdown(2)
                 except OSError:
                     pass
         msg = acc.result()

@@ -17,6 +17,9 @@ class QJsonObject;
 // through the official Claude Code CLI (agent/shelf_agent/claude_cli.py). This pane only asks `claude auth status`
 // whether it's signed in and opens Terminal on `claude auth login` for the browser sign-in; it never reads, copies or
 // stores Claude credentials (the CLI owns them).
+//
+// On this computer (authMode local): a model in Ollama. Everything about it comes from the daemon (GetLocalStatus,
+// agent/shelf_agent/ollama.py), the only one that talks to Ollama. In this mode neither the Claude CLI nor the keyring is asked.
 class JarvisSettings : public QObject
 {
     Q_OBJECT
@@ -47,14 +50,24 @@ class JarvisSettings : public QObject
     Q_PROPERTY(bool speakAnswers READ speakAnswers WRITE setSpeakAnswers NOTIFY changed)
     Q_PROPERTY(bool daemonRunning READ daemonRunning NOTIFY voiceChanged)
     // Claude account
-    Q_PROPERTY(QString authMode READ authMode WRITE setAuthMode NOTIFY accountChanged)    // auto | claude | apiKey
+    Q_PROPERTY(QString authMode READ authMode WRITE setAuthMode NOTIFY accountChanged)    // auto | claude | apiKey | local
+    Q_PROPERTY(QString runMode READ runMode WRITE setAuthMode NOTIFY accountChanged)      // claude | apiKey | local: what "auto" means right now
+    Q_PROPERTY(bool usingLocal READ usingLocal NOTIFY accountChanged)
+    // checking | noAgent | notInstalled | notRunning | noModels | ready | error; localNote: how the last step ended
+    Q_PROPERTY(QString localState READ localState NOTIFY localChanged)
+    Q_PROPERTY(QString localMessage READ localMessage NOTIFY localChanged)
+    Q_PROPERTY(QString localNote READ localNote NOTIFY localChanged)
+    Q_PROPERTY(QVariantMap localChosen READ localChosen NOTIFY localChanged)   // {name, tools, pictures, window, known, limit, leftOut, canHaveRoom}, empty = not there
+    Q_PROPERTY(bool localBusy READ localBusy NOTIFY localChanged)
+    Q_PROPERTY(QString ollamaInstallCommand READ ollamaInstallCommand CONSTANT)
+    Q_PROPERTY(QString firstLocalModel READ firstLocalModel CONSTANT)
     Q_PROPERTY(bool usingClaude READ usingClaude NOTIFY accountChanged)    // what Jarvis uses right now
     Q_PROPERTY(QString claudeState READ claudeState NOTIFY accountChanged) // checking | notInstalled | outdated | signedOut | signedIn | error
     Q_PROPERTY(QString claudeEmail READ claudeEmail NOTIFY accountChanged)
     Q_PROPERTY(QString claudePlan READ claudePlan NOTIFY accountChanged)   // "Max", "Pro", ... (may be empty)
     Q_PROPERTY(QString claudeMessage READ claudeMessage NOTIFY accountChanged)
     Q_PROPERTY(QString claudeVersion READ claudeVersion NOTIFY accountChanged)   // "2.1.351"
-    // What Terminal is open on right now: "install" | "update" | "signIn" | "" (accountStep). When it ends without the
+    // What Terminal is open on right now: "install" | "update" | "signIn" | "ollamaInstall" | "ollamaStart" | "ollamaPull" | "" (accountStep). When it ends without the
     // step being done, claudeMessage says so and what to do next.
     Q_PROPERTY(QString accountStep READ accountStep NOTIFY accountChanged)
     Q_PROPERTY(QString installCommand READ installCommand CONSTANT)
@@ -109,11 +122,26 @@ public:
     bool daemonRunning() const { return m_daemonRunning; }
 
     QString authMode() const { return m_authMode; }
-    QString model() const { return usingClaude() ? m_claudeModel : m_apiModel; }
+    QString model() const { return usingLocal() ? m_localModel : usingClaude() ? m_claudeModel : m_apiModel; }
     void setModel(const QString &model);
     QVariantList modelOptions() const;
     void setAuthMode(const QString &mode);
-    bool usingClaude() const { return m_authMode == u"claude" || (m_authMode != u"apiKey" && !m_hasKey); }
+    bool usingLocal() const { return m_authMode == u"local"; }
+    bool usingClaude() const { return m_authMode == u"claude" || (m_authMode == u"auto" && !m_hasKey); }
+    QString runMode() const { return usingLocal() ? QStringLiteral("local") : usingClaude() ? QStringLiteral("claude") : QStringLiteral("apiKey"); }
+    QString localState() const { return m_localState; }
+    QString localMessage() const { return m_localMessage; }
+    QString localNote() const { return m_localNote; }
+    QVariantMap localChosen() const { return m_localChosen; }
+    bool localBusy() const { return m_localBusy; }
+    static QString ollamaInstallCommand();
+    static QString firstLocalModel() { return QStringLiteral("qwen3:8b"); }   // tools, and thinking can be switched off (qwen3:4b's can't)
+    Q_INVOKABLE void checkLocal();                          // asks the daemon
+    Q_INVOKABLE void takeLocalStatus(const QString &json);  // its answer
+    Q_INVOKABLE void installOllama();                       // Terminal: ollamaInstallCommand(); he types his password there
+    Q_INVOKABLE void startOllama();                         // Terminal: systemctl enable --now ollama
+    Q_INVOKABLE QString getModel(const QString &name);      // Terminal: `ollama pull`; returns what is wrong with the name
+    Q_INVOKABLE void giveRoom();                            // the chosen model with a larger context window (GiveLocalRoom)
     QString claudeState() const { return m_claudeState; }
     QString claudeEmail() const { return m_claudeEmail; }
     QString claudePlan() const { return m_claudePlan; }
@@ -145,8 +173,11 @@ Q_SIGNALS:
     void mcpChanged();
     void voiceChanged();
     void accountChanged();
+    void localChanged();
 
 private:
+    void setLocal(const QString &state, const QString &message = {});
+    void askDaemon(const QString &method, const QVariantList &args, int timeout, std::function<void(const QString &json)> done);
     void load();
     void save();
     void checkKey();
@@ -193,6 +224,13 @@ private:
     bool m_screenAwareness = false;
     bool m_claudeBusy = false;
     int m_stepPolls = 0;
+    QString m_localModel;           // agent.json localModel
+    QString m_localState = QStringLiteral("checking");
+    QString m_localMessage, m_localNote;
+    QVariantList m_localModels;     // [{name, bytes, parameters, tools, pictures}]
+    QVariantMap m_localChosen;
+    bool m_localBusy = false;
+    int m_localTries = 0;           // just installed or started: Ollama needs a moment before it answers
     int m_planRequests = 0;
     class QTimer *m_stepTimer = nullptr;
 };

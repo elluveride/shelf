@@ -111,7 +111,7 @@ ui.check("TextEdit has the keyboard again", "textedit" in ui.active_window(), ui
 ui.capture(f"write-replaced-{MODE}")
 cmd(Z)
 ui.check("one Undo takes it back", content("textedit") == BEFORE + "\n", content("textedit"))
-ui.check("the file is as it was", text.read_text() == BEFORE + "\n")
+ui.check("the file is as it was", ui.wait_for(lambda: text.read_text() == BEFORE + "\n", 15))      # TextEdit may have autosaved in between: it does so again after Undo
 
 written("textedit", x, y)
 a11y.Atspi.EditableText.insert_text(document()[0], 0, "Oh. ", 4)

@@ -12,6 +12,9 @@ Who pays (authMode):
               overrides where `claude` is looked up, claudeModel the model (an alias such as opus/sonnet/haiku or
               a full name; "" = the plan's default, the CLI runs without --model)
     "apiKey"  the Anthropic API key only; `model` picks the API model ("" = Jarvis' default, Opus 5.5)
+    "local"   a model on this computer through Ollama (ollama.py, localturn.py): localModel, and localUrl if Ollama doesn't listen
+              on http://127.0.0.1:11434 (loopback addresses only). Nothing goes to Anthropic then, whatever fails
+A file that can't be read, or a word that isn't one of these, asks nobody: it may have said "local".
 """
 import json
 import os
@@ -42,7 +45,7 @@ Rules you must follow:
 """
 
 
-AUTH_MODES = ("auto", "claude", "apiKey")
+AUTH_MODES = ("auto", "claude", "apiKey", "local")
 
 
 def config_home() -> Path:
@@ -77,6 +80,8 @@ class Settings:
     claudeModel: str = ""
     screenAwareness: bool = False   # the front window goes along with questions (screen.py)
     model: str = ""   # API key mode's model ("" = Jarvis' default, Opus 5.5); Settings > Jarvis > Model
+    localModel: str = ""
+    localUrl: str = ""
     extra: dict = field(default_factory=dict)
 
     def system_prompt(self) -> str:
@@ -101,9 +106,12 @@ def load(path: Path | None = None) -> Settings:
     s = Settings()
     try:
         raw = json.loads(path.read_text())
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return s
+    except (OSError, ValueError):
+        raw = None
     if not isinstance(raw, dict):
+        s.extra["unsure"] = True
         return s
     s.enabled = _as_bool(raw.get("enabled"), s.enabled)
     try:
@@ -125,7 +133,9 @@ def load(path: Path | None = None) -> Settings:
         s.voice = raw["voice"]
     if raw.get("authMode") in AUTH_MODES:
         s.authMode = raw["authMode"]
-    for k in ("claudePath", "claudeModel", "model"):
+    elif raw.get("authMode"):
+        s.extra["unsure"] = True
+    for k in ("claudePath", "claudeModel", "model", "localModel", "localUrl"):
         if isinstance(raw.get(k), str):
             setattr(s, k, raw[k].strip())
     for k in ("apiKey", "api_key", "key"):
