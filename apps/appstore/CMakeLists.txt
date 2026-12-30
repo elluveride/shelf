@@ -15,6 +15,7 @@ endif()
 set(APPSTORE_QML
     Main Sidebar Toolbar Page PageTitle SectionHeader NoCatalog DiscoverPage SectionPage CategoriesPage UpdatesPage
     ProductPage QuestionSheet HeroCard StoryCard AppRow AppGrid AppIconImage GetButton ScreenshotCarousel InfoItem EmptyState
+    PackagePage ReviewSheet LogSheet SearchField SourceTag TextLink PillButton Warnings
 )
 set(APPSTORE_QML_FILES)
 foreach(f ${APPSTORE_QML})
@@ -22,6 +23,10 @@ foreach(f ${APPSTORE_QML})
     set_source_files_properties(${file} PROPERTIES QT_RESOURCE_ALIAS ${f}.qml)
     list(APPEND APPSTORE_QML_FILES ${file})
 endforeach()
+# System Settings' segmented control, the same file
+set(_segmented ${CMAKE_SOURCE_DIR}/apps/settings/qml/controls/Segmented.qml)
+set_source_files_properties(${_segmented} PROPERTIES QT_RESOURCE_ALIAS Segmented.qml)
+list(APPEND APPSTORE_QML_FILES ${_segmented})
 
 set(APPSTORE_CORE_SOURCES
     src/catalog.h src/catalog.cpp

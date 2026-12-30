@@ -7,6 +7,7 @@ Grid {
     id: grid
     property var apps: []
     property int maxRows: -1
+    property bool showSource: false
     signal openApp(string id)
 
     readonly property int cols: Math.max(1, Math.floor((width + Tokens.appStoreAppRowColumnGap)
@@ -25,6 +26,7 @@ Grid {
             required property int index
             width: grid.cellWidth
             app: modelData
+            showSource: grid.showSource
             separator: (index + 1) % grid.rows !== 0
             onOpenApp: id => grid.openApp(id)
         }

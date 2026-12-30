@@ -4,7 +4,8 @@ import ShelfKit
 import ShelfAppStore
 
 // App Store window (macOS 27 Golden Gate): frameless, edge-to-edge sidebar, scrolling content with large titles.
-// Pages: discover | create | work | play | develop | categories | updates | category:<Name> | search | app:<id>.
+// Pages: discover | create | work | play | develop | categories | arch | aur | updates |
+// category:<Name> | search | app:<id>.
 Window {
     id: win
     width: Tokens.appStoreWindowWidth
@@ -23,7 +24,7 @@ Window {
     property var ahead: []          // left with "back", nearest last
     readonly property bool canGoBack: history.length > 1
     readonly property bool canGoForward: ahead.length > 0
-    readonly property var topLevel: ["discover", "create", "work", "play", "develop", "categories", "updates"]
+    readonly property var topLevel: ["discover", "create", "work", "play", "develop", "categories", "arch", "aur", "updates"]
 
     Binding { target: Tokens; property: "dark"; value: forcedAppearance === "" ? ShellSettings.darkNow : forcedAppearance === "dark" }
     Binding { target: Tokens; property: "reduceMotion"; value: ShellSettings.reduceMotion }
@@ -89,6 +90,7 @@ Window {
         if (p === "discover") url = "DiscoverPage.qml"
         else if (p === "categories") url = "CategoriesPage.qml"
         else if (p === "updates") url = "UpdatesPage.qml"
+        else if (p === "arch" || p === "aur") { url = "PackagePage.qml"; props.source = p }
         else if (p === "search") url = "SectionPage.qml"
         else if (p.startsWith("app:")) { url = "ProductPage.qml"; props.appId = p.slice(4) }
         else if (p.startsWith("category:")) { url = "SectionPage.qml"; props.sectionId = p.slice(9) }
@@ -97,6 +99,13 @@ Window {
         if (p === "search" && loader.item)
             loader.item.query = Qt.binding(() => win.query)
     }
+    function showLog(id) { log.name = store.app(id).name || id; log.open = true }
+
+    // closing stops a build that is running, so it asks
+    property bool leaving: false
+    onClosing: close => close.accepted = leaving || store.mayQuit()
+    Connections { target: store; function onQuitConfirmed() { win.leaving = true; Qt.quit() } }     // quitting closes the window too
+
     Component.onCompleted: {
         openPage("discover")
         if (initialPage !== "discover")
@@ -107,7 +116,7 @@ Window {
     Shortcut { sequences: [StandardKey.Find, "Meta+F"]; onActivated: sidebar.focusSearch() }
     Shortcut { sequences: ["Meta+[", "Alt+Left", StandardKey.Back]; onActivated: win.back() }
     Shortcut { sequences: ["Meta+]", "Alt+Right", StandardKey.Forward]; onActivated: win.forward() }
-    Shortcut { sequences: [StandardKey.Refresh, "Meta+R"]; onActivated: { store.refreshInstalled(); store.refreshMetadata(); store.checkSystem(true) } }
+    Shortcut { sequences: [StandardKey.Refresh, "Meta+R"]; onActivated: { store.refreshInstalled(); store.refreshMetadata(); store.checkSystem(true); store.checkAur(true) } }
 
     Rectangle {
         id: body
@@ -151,24 +160,39 @@ Window {
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: Tokens.appStoreContentMargin / 2
-                width: Math.min(parent.width - 2 * Tokens.appStoreContentMargin, msg.implicitWidth + 3 * height / 2)
-                height: Tokens.appStoreGetLargeHeight + Tokens.appStoreAppRowGap
-                radius: height / 2
+                width: Math.min(parent.width - 2 * Tokens.appStoreContentMargin, msg.implicitWidth + more.width + 3 * Tokens.appStoreAppRowGap)
+                height: msg.height + 2 * Tokens.appStoreAppRowGap
+                radius: Math.min(height / 2, Tokens.appStoreMessageRadius)
                 color: Tokens.appStoreCard
                 border.width: Tokens.appStoreHairline
                 border.color: Tokens.separator
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: store.message
+                MouseArea { anchors.fill: parent; onClicked: store.clearMessage() }
                 Text {
                     id: msg
-                    anchors.centerIn: parent
-                    width: Math.min(implicitWidth, parent.width - parent.height)
+                    x: Tokens.appStoreAppRowGap; y: x
+                    width: Math.min(implicitWidth, parent.parent.width - 2 * Tokens.appStoreContentMargin - more.width - 3 * Tokens.appStoreAppRowGap)
                     text: store.message
+                    textFormat: Text.PlainText
                     font: Tokens.bodyStyleFont
                     color: Tokens.labelPrimary
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 5
                     elide: Text.ElideRight
                 }
-                MouseArea { anchors.fill: parent; onClicked: store.clearMessage() }
+                TextLink {
+                    id: more
+                    visible: store.messageLog !== ""
+                    width: visible ? implicitWidth : 0
+                    anchors { right: parent.right; rightMargin: Tokens.appStoreAppRowGap; verticalCenter: parent.verticalCenter }
+                    text: qsTr("Show Log")
+                    onClicked: { win.showLog(store.messageLog); store.clearMessage() }
+                }
             }
         }
+        LogSheet { id: log; anchors.fill: parent }
+        ReviewSheet { anchors.fill: parent }
         QuestionSheet { anchors.fill: parent }
         // hairline outline, like every Golden Gate window
         Rectangle {

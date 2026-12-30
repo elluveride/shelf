@@ -7,6 +7,7 @@ Column {
     property string caption
     property string value
     property string link: ""
+    readonly property bool web: /^https?:\/\//.test(link)      // it comes from whoever made the package
     spacing: Tokens.appStoreInfoCaptionGap
     visible: value !== ""
 
@@ -20,13 +21,14 @@ Column {
     Text {
         width: parent.width
         text: info.value
+        textFormat: Text.PlainText
         font: Tokens.bodyStyleFont
-        color: info.link !== "" ? Tokens.accent : Tokens.labelPrimary
+        color: info.web ? Tokens.accent : Tokens.labelPrimary
         wrapMode: Text.Wrap
         maximumLineCount: 3
         elide: Text.ElideRight
         MouseArea {
-            enabled: info.link !== ""
+            enabled: info.web
             anchors.fill: parent
             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
             onClicked: Qt.openUrlExternally(info.link)
