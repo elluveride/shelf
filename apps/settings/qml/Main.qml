@@ -172,37 +172,43 @@ Window {
             x: sidebar.width
             width: parent.width - x
             height: parent.height
-            Flickable {
-                id: flick
-                Scroller { of: flick }
-                anchors.fill: parent
-                anchors.bottomMargin: Tokens.windowRadius / 2
-                contentWidth: width
-                contentHeight: Tokens.settingsContentTop + loader.height + Tokens.settingsContentMargin
-                boundsBehavior: Flickable.StopAtBounds
-                clip: true
-                Loader {
-                    id: loader
-                    x: Tokens.settingsContentMargin
-                    y: Tokens.settingsContentTop
-                    width: flick.width - 2 * Tokens.settingsContentMargin
-                    asynchronous: false
-                }
-                Rectangle {   // the row a search result or link points at
-                    id: lit
-                    objectName: "litRow"
-                    visible: false
-                    radius: Tokens.settingsGroupRadius
-                    color: "transparent"
-                    border.width: 2; border.color: Tokens.accent
-                    function show() { visible = true; opacity = 1; hold.restart() }
-                    Timer { id: hold; interval: Tokens.settingsRowLitMs; onTriggered: { fade.restart() } }
-                    MotionAnimation { id: fade; target: lit; property: "opacity"; to: 0; role: "fade"; curve: "easeInOut"; onFinished: lit.visible = false }
-                }
-                Connections {
-                    target: loader.item
-                    ignoreUnknownSignals: true
-                    function onNavigate(target) { win.openPane(target) }
+            SwipePages {   // two fingers sideways
+                anchors { fill: parent; bottomMargin: Tokens.windowRadius / 2 }
+                canGoBack: win.canGoBack
+                canGoForward: win.canGoForward
+                onBack: win.back()
+                onForward: win.forward()
+                Flickable {
+                    id: flick
+                    Scroller { of: flick }
+                    anchors.fill: parent
+                    contentWidth: width
+                    contentHeight: Tokens.settingsContentTop + loader.height + Tokens.settingsContentMargin
+                    boundsBehavior: Flickable.StopAtBounds
+                    clip: true
+                    Loader {
+                        id: loader
+                        x: Tokens.settingsContentMargin
+                        y: Tokens.settingsContentTop
+                        width: flick.width - 2 * Tokens.settingsContentMargin
+                        asynchronous: false
+                    }
+                    Rectangle {   // the row a search result or link points at
+                        id: lit
+                        objectName: "litRow"
+                        visible: false
+                        radius: Tokens.settingsGroupRadius
+                        color: "transparent"
+                        border.width: 2; border.color: Tokens.accent
+                        function show() { visible = true; opacity = 1; hold.restart() }
+                        Timer { id: hold; interval: Tokens.settingsRowLitMs; onTriggered: { fade.restart() } }
+                        MotionAnimation { id: fade; target: lit; property: "opacity"; to: 0; role: "fade"; curve: "easeInOut"; onFinished: lit.visible = false }
+                    }
+                    Connections {
+                        target: loader.item
+                        ignoreUnknownSignals: true
+                        function onNavigate(target) { win.openPane(target) }
+                    }
                 }
             }
             Toolbar {

@@ -163,7 +163,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 |---|---|---|---|
 | Golden Gate's grid of floating tiles | done | light-cc.png † beside 27-Golden-Gate-Finder-Control-Center.png | not a 320 px popover [K6] |
 | Every tile acts; modules open in place; Edit Controls | done | cc-tiles.py †, tst_cclayout `noDeadControl` † | |
-| Keyboard Brightness tile | missing | cclayout.cpp has none | his keyboard has no light Shelf could reach; small |
+| Keyboard Brightness tile | done, untested on a keyboard | only with a `*kbd_backlight*` LED in /sys, then below the default tiles and in Edit Controls; a click opens the slider, logind sets it without a password: tools/dev/keylight-tile.py in light and dark with a made-up LED and a stand-in for logind, tst_hardware `keyLights`, tst_cclayout `onlyWithTheHardware` | no keyboard with a light here; Settings > Keyboard has no slider for it; no HUD for the keyboard's own key |
 | Join a WPA2 network, pair headphones, switch output | partial | tst_netmock † against stand-ins | nothing was paired for real; pairing a new device starts in Settings |
 | Display brightness, external screens | done | shell/backend/brightness.h, tst_brightness † (KWin's DDC) | |
 | Now Playing | done | tst_nowplaying †, music-zen.sh | |
@@ -222,9 +222,9 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 
 | Requirement | Status | Evidence | Open |
 |---|---|---|---|
-| Natural scrolling, tap to click, two-finger right click, flat acceleration by default | missing | the switches exist (inputdevices.cpp), nothing sets the defaults | a new account scrolls the Linux way. Small; for his mouse it turns the wheel round, so ask him first |
+| Natural scrolling, tap to click, two-finger right click, flat acceleration by default | partial, untested on a touchpad | `shelf-firstrun` writes KWin's defaults for touchpads at a new account's first login (`[Libinput][Defaults][Touchpad]` in kcminputrc, read in KWin 6.8.4's source), test_session_defaults `test_a_macs_touchpad_for_new_accounts_only`. Accounts where Shelf or Plasma ran, or with device settings, stay as they are; mice never read it | needs a real touchpad. Acceleration is libinput's own; natural scrolling for a mouse stays off, his decision |
 | Three and four finger gestures | done | shellgestures.h, desktopreveal.cpp, main.qml of Mission Control | touchpad (owner) |
-| Two fingers sideways: back and forward | missing | not in Finder, Settings or App Store | medium; needs a touchpad to judge |
+| Two fingers sideways: back and forward | done, untested on a touchpad | ShelfKit SwipePages.qml in Finder, Settings and App Store: the page goes with the fingers 1:1 and turns from 30 % of its width or with a flick; strips, wide lists, up and down and wheels keep what they do. shelfkit-swipe; tools/dev/swipe-back.py in light and dark with KWin's own touchpad scrolling | distances and speed are estimates; behind the leaving page is an arrow, the other page comes when the fingers let go (a Mac's Safari shows it at once). App Store got Forward (Cmd+]) |
 | Two fingers from the right edge | missing | note under 12.3 | |
 
 ## 5.12 Screenshots
