@@ -18,7 +18,8 @@ login() {
 again() { r 'systemctl reboot'; sleep 8; up; greeter; }
 facts() {
   r 'cd /home/tester; diff -r /root/before/.config .config | cut -c1-200; diff -rq /root/before/.local/share/shelf .local/share/shelf; systemctl list-unit-files --state=enabled --no-legend | sort | diff /root/units -
-     pgrep -a shelf-setup; ls -R Desktop; systemctl --failed --no-legend
+     echo "music service in the settings (none: YouTube Music, as before there was a choice): $(grep -A9 "^\[Music\]" .config/shelf/shell.conf | grep ^service)"
+     echo "Setup Assistant: $(pgrep -a shelf-setup || echo stays closed)"; ls -R Desktop; systemctl --failed --no-legend
      journalctl -b --no-pager -o cat | grep -E "TypeError|ReferenceError|Unable to assign|dumped core|is not a type" | grep -v guest-exec | sort | uniq -c'
 }
 "$V" rm $M; "$V" new $M "$1" && "$V" start $M || exit 1; greeter
@@ -26,7 +27,8 @@ r 'echo "Defaults:tester !authenticate" > /etc/sudoers.d/t; mkdir -p /home/teste
 "$V" put $M "$NEW"/*.pkg.tar.zst /home/tester/.cache/shelf-dev/pkgs/; "$V" put $M "$OLD"/*.pkg.tar.zst /home/tester/.cache/shelf-dev/rollback/
 "$V" put $M $C/install-shelf.sh $C/rollback-shelf.sh /home/tester/.cache/shelf-dev/
 r 'rm -f /home/tester/.cache/shelf-dev/*/*-debug-*; chown -R tester: /home/tester/.cache; chmod +x /home/tester/.cache/shelf-dev/*.sh'
-login 1-before
+r 'echo vgem > /etc/modules-load.d/vgem.conf; grep -q SHELF_EARLY_KWIN /home/tester/.bash_profile || echo "export SHELF_EARLY_KWIN=0" >> /home/tester/.bash_profile'
+again; login 1-before
 r 'runuser -l tester -c "yes \"\" | ~/.cache/shelf-dev/install-shelf.sh" 2>&1 | tail -4; pacman -Q shelf-shell'; "$V" shot $M "$OUT/2-installed.png"
 r 'sed -i /SHELF_EARLY_KWIN/d /home/tester/.bash_profile; rm -f /etc/modules-load.d/vgem.conf'
 again; login 3-after; again; login 4-after-again; echo "== changed since the older version"; facts
