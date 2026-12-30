@@ -401,16 +401,16 @@ private Q_SLOTS:
         auto bus = std::make_unique<FakeBus>();
         FakeBus *b = bus.get();
         b->devs[u"event9"_s] = mouseProps(u"keyd virtual pointer"_s, false, true);
-        b->devs[u"event4"_s] = mouseProps(u"Razer Basilisk"_s);
-        b->devs[u"event5"_s] = mouseProps(u"Razer Basilisk Keyboard"_s, true);
+        b->devs[u"event4"_s] = mouseProps(u"Logitech G Pro"_s);
+        b->devs[u"event5"_s] = mouseProps(u"Logitech G Pro Keyboard"_s, true);
         b->devs[u"event5"_s][u"supportsLeftHanded"_s] = false;
         b->devs[u"event1"_s] = {{u"name"_s, u"Power Button"_s}, {u"pointer"_s, false}};
         InputDevices in(std::move(bus), false, nullptr);
         QVERIFY(in.available());
         QVERIFY(in.hasMouse());
         QVERIFY(!in.hasTouchpad());
-        QCOMPARE(in.mouse()[u"name"_s].toString(), u"Razer Basilisk"_s);   // the real mouse, not keyd/keyboard
-        QCOMPARE(in.mouseNames(), QStringList{u"Razer Basilisk"_s});
+        QCOMPARE(in.mouse()[u"name"_s].toString(), u"Logitech G Pro"_s);   // the real mouse, not keyd/keyboard
+        QCOMPARE(in.mouseNames(), QStringList{u"Logitech G Pro"_s});
         // written to every mouse that supports it, in KWin's D-Bus type (JS 0 -> double)
         QCOMPARE(in.setMouse(u"pointerAcceleration"_s, 0), 3);
         QVERIFY(b->writes.contains(u"event4.pointerAcceleration=0:double"_s));
