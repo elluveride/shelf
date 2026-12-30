@@ -26,9 +26,9 @@ chmod +x "$out/pacman"
 {
     git -C "$repo" log -1 --format='%h %s'
     # the copy has no .git, so the version is written down here
-    version=$(printf '0.1.0.r%s.%s' "$(git -C "$repo" rev-list --count HEAD)" "$(git -C "$repo" rev-parse --short HEAD)")
+    version=$("$repo/tools/version.sh")
     "$repo/tools/dev/vm/clean-sources.py" "$out/new" &&
-    sed -i "s/^    printf '0.1.0.local.*/    printf '$version'/" "$out/new/packaging/arch/shelf/PKGBUILD" &&
+    "$repo/tools/version.sh" --build > "$out/new/VERSION" &&
     "$repo/tools/check-free-packages.py" --tree "$out/new" &&
     # unchanged files keep their time, so --again compiles the rest only
     rsync -r --links --perms --checksum --delete "$out/new/" "$out/src/" && rm -rf "$out/new" &&
