@@ -154,7 +154,7 @@ package_shelf-terminal() {
 
 package_shelf-settings() {
   pkgdesc="Shelf System Settings (macOS 27 Golden Gate layout)"
-  depends=(shelfkit qt6-declarative kwindowsystem libxcrypt libxkbcommon)
+  depends=(shelfkit qt6-declarative kwindowsystem libxcrypt libxkbcommon flatpak)   # flatpak: installs the app of a music service
   optdepends=('accountsservice: Users & Groups: names, passwords, adding and deleting users' 'pacman-contrib: Software Update looks for new Arch packages (checkupdates)' 'cups: Printers & Scanners'
               'openssh: Remote Login' 'samba: File Sharing' 'efibootmgr: Startup Disk')
   _install_component
@@ -163,7 +163,7 @@ package_shelf-settings() {
 
 package_shelf-setup-assistant() {
   pkgdesc="Shelf Setup Assistant: first-login onboarding (Wi-Fi, appearance, wallpaper, Dock, keyboard, account picture)"
-  depends=(shelfkit qt6-declarative kwindowsystem polkit)
+  depends=(shelfkit qt6-declarative kwindowsystem polkit flatpak)   # flatpak: installs the app of a music service
   optdepends=('networkmanager: list and join Wi-Fi networks'
               'shelf-keyd: PC / Mac keyboard (Cmd key) layouts to switch between'
               'qt6-imageformats: TIFF account pictures straight from a Mac'
