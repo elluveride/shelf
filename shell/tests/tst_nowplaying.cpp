@@ -511,7 +511,7 @@ private Q_SLOTS:
         QProcess *app = music({u"--track"_s, u"A|x|"_s});
         QVERIFY(waitFor([&] { return np.title() == u"A"; }));
         tell(app, "big 8000000");
-        QVERIFY(waitFor([&] { return np.title().size() == 300; }, 10000));
+        QVERIFY(waitFor([&] { return np.title().size() == 300; }, 60000));   // 8 MB through D-Bus and Python: over 10 s beside three builds
         QVERIFY(np.artist().size() <= 300);
         QVariantMap md{{u"xesam:title"_s, QString(5'000'000, u'x')}, {u"xesam:lyrics"_s, QString(5'000'000, u'x')}, {u"mpris:trackid"_s, u"/a"_s},
                        {u"xesam:artist"_s, QStringList(100'000, u"y"_s)}, {u"mpris:length"_s, qlonglong(5)}};

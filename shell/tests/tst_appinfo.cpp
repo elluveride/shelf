@@ -25,6 +25,9 @@ private Q_SLOTS:
         QCOMPARE(AppInfo::displayVersion(u"1:2.52-1"_s), u"2.52"_s);
         QCOMPARE(AppInfo::displayVersion(u"44.11.2-1.1"_s), u"44.11.2"_s);
         QCOMPARE(AppInfo::displayVersion(u"0.1.0.r915.4059de2-1"_s), u"0.1.0 (r915.4059de2)"_s);
+        QCOMPARE(AppInfo::displayVersion(u"0.8.39.5d8e7a4-1"_s), u"0.8.39 (5d8e7a4)"_s);
+        QCOMPARE(AppInfo::displayVersion(u"1.0.0.1234567-1"_s), u"1.0.0 (1234567)"_s);
+        QCOMPARE(AppInfo::displayVersion(u"26.12.0.1-1"_s), u"26.12.0.1"_s);   // another app's fourth number
         QCOMPARE(AppInfo::displayVersion({}), QString());
     }
     void pacman()

@@ -3,7 +3,7 @@
 # Packages: toolkit, shell/session/themes/kwin, first-party apps, tools, keyd + meta shelf-desktop.
 pkgbase=shelf
 pkgname=(shelfkit shelf-icons shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-not-responding shelf-quicklook shelf-screenshot shelf-preview shelf-textedit shelf-archive-utility shelf-activity-monitor shelf-appstore shelf-music shelf-tools shelf-keyd shelf-desktop)
-pkgver=0.1.0
+pkgver=0.0.0   # pkgver() below
 pkgrel=1
 arch=(x86_64)
 url="https://example.invalid/shelf"   # private
@@ -17,13 +17,7 @@ checkdepends=(keyd nodejs python-dbus-next flatpak qpdf)   # python-dbus-next: a
 source=()
 _src="$(git -C "$startdir" rev-parse --show-toplevel 2>/dev/null || realpath "$startdir/../../..")"
 
-pkgver() {  # copies without .git (e.g. a USB stick) still build
-  if git -C "$_src" rev-parse HEAD >/dev/null 2>&1; then
-    printf '0.1.0.r%s.%s' "$(git -C "$_src" rev-list --count HEAD)" "$(git -C "$_src" rev-parse --short HEAD)"
-  else
-    printf '0.1.0.local%s' "$(date +%Y%m%d%H%M)"
-  fi
-}
+pkgver() { "$_src/tools/version.sh"; }   # 0.8.39.5d8e7a4: build 839, and its commit
 
 build() {
   cmake -S "$_src" -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=ON -DSHELF_BUILD_KWIN=ON
