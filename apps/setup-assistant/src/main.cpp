@@ -7,6 +7,7 @@
 #include <QCommandLineParser>
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QDBusPendingCall>
 #include <QDir>
 #include <QGuiApplication>
 #include <QLockFile>
