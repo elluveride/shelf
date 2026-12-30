@@ -292,6 +292,94 @@ private Q_SLOTS:
         s.setScreenAwareness(false);
     }
 
+    // On this computer: the daemon's answer (GetLocalStatus) becomes words and a list; Claude isn't asked
+    void localModel()
+    {
+        const QString bin = m_data.path() + u"/setup-bin"_s, called = m_data.path() + u"/claude-called"_s;
+        const auto put = [](const QString &path, const QByteArray &text, bool run = false) {
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write(text);
+            f.close();
+            if (run)
+                QVERIFY(f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        };
+        QJsonObject o = config();
+        const QJsonValue claudeBefore = o.value(u"claudePath"_s);
+        o[u"claudePath"_s] = QString(bin + u"/spy"_s);
+        put(bin + u"/spy"_s, "#!/bin/bash\necho x >> " + called.toLocal8Bit() + "\n", true);
+        o[u"authMode"_s] = u"local"_s;
+        put(JarvisSettings::configPath(), QJsonDocument(o).toJson());
+
+        JarvisSettings s;
+        QVERIFY(s.usingLocal() && !s.usingClaude());
+        QCOMPARE(s.runMode(), u"local"_s);
+        QTRY_COMPARE(s.localState(), u"noAgent"_s);      // no bus here
+        s.refresh();
+        QTest::qWait(300);
+        QVERIFY2(!QFile::exists(called), "the Claude CLI was started");
+
+        for (const char *state : {"notInstalled", "notRunning", "noModels"}) {
+            s.takeLocalStatus(QStringLiteral(R"({"state": "%1", "message": "", "models": [], "model": ""})").arg(QLatin1String(state)));
+            QCOMPARE(s.localState(), QLatin1String(state));
+            QVERIFY(s.modelOptions().isEmpty());
+        }
+        const QString ready = uR"({"state": "ready", "message": "", "cloud": 1, "model": "%1", "models": [
+            {"name": "tiny:1b", "bytes": 800000000, "tools": false}, {"name": "qwen3:4b", "bytes": 2500000000, "tools": true}],
+            "chosen": {"name": "%1", "tools": true, "pictures": false, "window": 4096, "leftOut": ["weather"], "canHaveRoom": true}})"_s;
+        s.takeLocalStatus(ready.arg(u"qwen3:4b"_s));
+        QCOMPARE(s.model(), u"qwen3:4b"_s);               // nothing was chosen yet: the first one that can use tools
+        QCOMPARE(config().value(u"localModel"_s).toString(), u"qwen3:4b"_s);
+        QCOMPARE(s.modelOptions().size(), 2);
+        QVERIFY(s.modelOptions().at(1).toMap().value(u"text"_s).toString().contains(u"2.5"_s));
+        QCOMPARE(s.localChosen().value(u"window"_s).toInt(), 4096);
+        s.setModel(u"tiny:1b"_s);
+        s.takeLocalStatus(ready.arg(u"tiny:1b"_s));
+        QCOMPARE(s.model(), u"tiny:1b"_s);                // his choice stays
+        s.setModel(u"gone:1b"_s);
+        QCOMPARE(s.modelOptions().size(), 3);              // still shown, so that he sees what is missing
+
+        // names: Terminal gets nothing but a model's name
+        for (const QString &bad : {u""_s, u"x; rm -rf ~"_s, u"$(id)"_s, u"-h"_s, u"a b"_s, u"glm-5.4:cloud"_s, u"gpt-oss:120b-cloud"_s, u"a`b`"_s})
+            QVERIFY2(!s.getModel(bad).isEmpty(), qPrintable(bad));
+        QVERIFY(s.accountStep().isEmpty());
+
+        const QByteArray path = qgetenv("PATH"), b = bin.toLocal8Bit();
+        qputenv("PATH", b);
+        const auto restore = qScopeGuard([&] { qputenv("PATH", path); });
+        put(bin + u"/typed"_s, "\n");
+        put(bin + u"/shelf-terminal"_s, "#!/bin/bash\nshift\nPATH=" + b + ":/usr/bin exec \"$@\" < " + b + "/typed > " + b + "/terminal.out 2>&1\n", true);
+        put(bin + u"/ollama"_s, "#!/bin/bash\necho \"$@\" >> " + b + "/ollama.log\n[ \"$2\" != broken ]\n", true);
+        put(bin + u"/sudo"_s, "#!/bin/bash\necho \"$@\" >> " + b + "/sudo.log\nexit 1\n", true);     // never the real one
+        QVERIFY(s.getModel(u" qwen3:4b "_s).isEmpty());
+        QCOMPARE(s.accountStep(), u"ollamaPull"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(s.accountStep(), QString(), 15000);
+        QVERIFY(s.localNote().isEmpty());
+        QVERIFY(s.getModel(u"broken"_s).isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(s.accountStep(), QString(), 15000);
+        QVERIFY(s.localNote().contains(u"wasn't downloaded"_s));
+        s.installOllama();
+        QTRY_COMPARE_WITH_TIMEOUT(s.accountStep(), QString(), 15000);
+        QVERIFY(s.localNote().contains(u"didn't finish"_s));
+        s.startOllama();
+        QTRY_COMPARE_WITH_TIMEOUT(s.accountStep(), QString(), 15000);
+        QVERIFY(s.localNote().contains(u"didn't start"_s));
+        const auto read = [](const QString &p) { QFile f(p); return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString(); };
+        QCOMPARE(read(bin + u"/ollama.log"_s), u"pull qwen3:4b\npull broken\n"_s);
+        QCOMPARE(read(bin + u"/sudo.log"_s), u"pacman -Syu --needed ollama\nsystemctl enable --now ollama\n"_s);
+        QVERIFY(s.claudeMessage().isEmpty());
+
+        QVERIFY2(!QFile::exists(called), "the Claude CLI was started");
+        s.setAuthMode(u"claude"_s);      // now it may be
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(called), 10000);
+        QCOMPARE(config().value(u"localModel"_s).toString(), u"gone:1b"_s);     // kept for the next time
+        s.setAuthMode(u"auto"_s);
+        o = config();
+        o.remove(u"localModel"_s);
+        o[u"claudePath"_s] = claudeBefore;
+        put(JarvisSettings::configPath(), QJsonDocument(o).toJson());
+    }
+
     // Model picker: per mode, its own agent.json key; "" (default) removes the key
     void modelChoice()
     {
