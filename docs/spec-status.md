@@ -514,7 +514,9 @@ down is from the 200 Hz screen. p95 = 4.17 ms on every surface except Mission Co
 | Cmd+Tab | 4.17 ms | 0.4 % (one run) |
 | Spaces, Dock stack | 4.17 ms | 0 % |
 
-Mission Control: in four more runs 2 to 4 of 7 rounds were at 8.34 ms, with the installed r545 as often as with this branch. In Control Center, its tile and Notification
+Mission Control: in four more runs 2 to 4 of 7 rounds were at 8.34 ms, with the installed r545 as often as with this branch. 30 December: with two displays each one
+also drew the other's Dock, on top of its own; that is gone (mc-dock.py). mc-bench.py, 24 windows, two displays, without the graphics card, 8 rounds: 7 % less CPU
+time a frame, which there is mostly drawing. Not measured on a card yet, so the row above stands; with one display nothing is won. In Control Center, its tile and Notification
 Center the late frames are the first one or two after the surface appears. The limit of 0 dropped frames is met by Spaces and stacks only.
 
 `tools/dev/budgets.sh <build> <out>`, 24 December. Nested = a private KWin on the RTX 3060, 2560x1440 at 200 Hz, virtual output.
