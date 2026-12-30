@@ -347,7 +347,7 @@ The system apps a Mac user touches daily are rebuilt in ShelfKit so they look an
 ### 6.7 Activity Monitor, App Store and the rest
 
 - **Activity Monitor:** CPU, Memory, Energy, Disk, Network tabs; process table with inspect/quit/force quit; GPU history window.
-- **App Store:** Golden Gate App Store layout (Discover, categories, Updates, search, product pages with screenshots); installs from Flathub via libflatpak and from Arch repos via PackageKit, behind one Get / Open / Update button. AUR stays out of the GUI.
+- **App Store:** Golden Gate App Store layout (Discover, categories, Updates, search, product pages with screenshots); installs from Flathub via libflatpak and from Arch repos via PackageKit, behind one Get / Open / Update button. Arch packages and the AUR are sections of their own (owner, 30 Dec 2026; the AUR was left out before). An AUR package is code from a stranger: the store says so, shows its build files before the first build and what changed before an update, builds as the user and never as root.
 - 1.1 and later apps follow the same rule: ShelfKit UI, existing Linux backends.
 
 ### 6.8 Music
@@ -570,6 +570,10 @@ Seven milestones, planned at about 36 weeks for one full-time developer; each en
 After 1.0: Mac apps (6.9, once the spike in 10.1 says they can work), TextEdit, Calculator, Archive Utility, Jarvis computer use, per-display Spaces investigation, Disk Utility.
 
 ### 10.1 Next up (owner, 29 Dec 2026)
+
+**Phone (owner, 30 Dec 2026).** A connection to an Android phone as Apple's Continuity does it: texts, notifications, the phone's screen on the desktop. First an Android app of Shelf's own (`android/`) that pairs with the PC, and Shelf's side of it. Continuity is no longer a non-goal for Android. Everything stays on the local network, encrypted between two paired devices; no account and no server.
+
+**App Store: Arch packages and AUR (owner, 30 Dec 2026).** See 6.7.
 
 **Version numbers (owner, 30 Dec 2026).** The build number is the version: r839 is v0.8.39, r1000 is v1.0.0. `tools/version.sh` makes it for packages, programs and releases; packages carry the commit behind it (`0.8.39.5d8e7a4`).
 
