@@ -61,6 +61,27 @@ class AppTheme(unittest.TestCase):
         self.run_("disable")
         self.assertEqual(self.tree(), before)
 
+    def test_back_to_gnome_after_shelf(self):
+        scheme, ini = pathlib.Path(self.tmp.name) / "color-scheme", self.config / "gtk-3.0/settings.ini"
+        for before in (None, "[Settings]\ngtk-font-name=Cantarell 11\n", "[Settings]\ngtk-modules=colorreload-gtk-module\n"):
+            with self.subTest(before):
+                scheme.write_text("default\n")
+                ini.unlink(missing_ok=True)
+                if before:
+                    self.put(".config/gtk-3.0/settings.ini", before)
+                self.run_("remember")
+                scheme.write_text("prefer-dark\n")   # the shell, and Plasma's kded
+                self.put(".config/gtk-3.0/settings.ini", (before or "[Settings]\n").replace("gtk-modules=colorreload-gtk-module\n", "") + "gtk-modules=appmenu-gtk-module\ngtk-shell-shows-menubar=1\n")
+                self.run_("remember")   # a second first login doesn't take Shelf's for his
+                self.run_("enable")
+                self.run_("leave")
+                self.assertEqual(scheme.read_text().strip(), "default")
+                self.assertEqual(ini.read_text() if ini.exists() else None, before)
+                self.assertFalse((self.data / "shelf/before-shelf.json").exists())
+        scheme.write_text("prefer-dark\n")
+        self.run_("leave")   # nothing noted (an older Shelf): nothing guessed
+        self.assertEqual(scheme.read_text().strip(), "prefer-dark")
+
     def test_header_bar_buttons_on_the_left(self):
         ini = self.config / "gtk-3.0/settings.ini"
         self.run_("enable")

@@ -109,6 +109,9 @@ main() {
   while IFS= read -r f; do run setfacl -x u:sddm "$f"; done < <(notes acl)
   sudo test -d /usr/local/share/fonts/shelf && run sudo rm -rf /usr/local/share/fonts/shelf
 
+  # what a Shelf session changed in GNOME's settings and for GTK apps
+  if command -v shelf-app-theme >/dev/null; then run shelf-app-theme leave; fi
+
   # 4. The packages. -R and not -Rs: that would take KWin, Plasma and SDDM along if they came with Shelf
   say "Shelf's packages"
   local pkgs; mapfile -t pkgs < <(pacman -Qq | grep -E '^shelf(kit$|-)')

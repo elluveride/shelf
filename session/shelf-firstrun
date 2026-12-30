@@ -139,6 +139,16 @@ def only_present(config: Path = CONFIG, stamp: Path = STAMP) -> bool:
     return True
 
 
+def remember_before() -> None:
+    """What GNOME and GTK apps have now, for shelf-uninstall: a Shelf session changes some of it"""
+    tool = shutil.which("shelf-app-theme")
+    if tool:
+        try:
+            subprocess.run([tool, "remember"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+
 def placeholders_needed() -> bool:
     pack = Path(os.environ.get("SHELF_ASSETS", DATA / "shelf/apple-assets"))
     ph = Path(os.environ.get("SHELF_PLACEHOLDERS", DATA / "shelf/placeholders"))
@@ -163,6 +173,8 @@ def generate(cmd: list[str], seconds: float = 90) -> str:
 
 def main(argv: list[str]) -> int:
     report: dict[str, object] = {"only_present": only_present()}
+    if report["only_present"]:   # Shelf never ran in this account
+        remember_before()
     if placeholders_needed():
         gen = shutil.which("shelf-placeholders") or "/usr/lib/shelf/placeholders.py"
         if Path(gen).exists() or shutil.which(gen):
