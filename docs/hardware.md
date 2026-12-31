@@ -35,6 +35,11 @@ only after such a failure, sets a lower rate and the old one again, up to three 
 lower rate and a notification says so. `/usr/lib/shelf/shelf-link-check --look` only says what it sees. By hand: turn the monitor off
 and on. Seen once, on the owner's PC, 30 December 2026. After waking from sleep it doesn't look yet.
 
+**The desktop or an app freezes or vanishes, and `journalctl -k` says `mmu fault queued` and `channel ... killed!` (nouveau).** Use Linux
+7.3.8 or newer, better 7.3.11. Up to 7.3.7 a synchronous VM_BIND could return before its page tables were written ("drm/nouveau: do not
+return early from a synchronous VM_BIND"). On the owner's PC with 7.3.7, KWin, Xwayland and Zen, with two different Mesa versions, lost
+their channel 20 times from 16 to 30 December 2026. That this fix ends it is likely, not proven: there is no way to provoke the fault at will.
+
 The driver switch `shelf-gpu-switch` (NVIDIA's own to nouveau) is a tool of its own. Nothing starts it but you, and it stops before the
 first change on a setup it doesn't know.
 
