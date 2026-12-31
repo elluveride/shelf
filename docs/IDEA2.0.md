@@ -188,7 +188,7 @@ Each component lists layout, behaviour and its definition of done. Pixel values 
 - **Menu source:** DBusMenu via KWin's appmenu protocol (all ShelfKit and Qt apps; GTK3 via `appmenu-gtk-module`). Click opens; then hover tracks across the bar.
 - **Apps with no exported menu** (GTK4, Electron, most Flatpaks): app-name menu plus generic File / Edit / View / Window menus whose items send the matching shortcut to the focused window through KWin fake input. Best-effort, labelled as such in code.
 - **Right, right to left:** clock (`Mon Nov 30  5:48 PM`, configurable; click opens Notification Center), Siri-position agent button, Control Center, Spotlight, battery, Wi-Fi, then tray (StatusNotifierItem) icons as monochrome templates. Cmd+drag reorders. Overflow collapses behind a chevron.
-- Hidden over fullscreen apps; slides in after the pointer rests at the top edge for 300 ms. Present on every display.
+- Hidden over fullscreen apps; slides in after the pointer rests at the top edge for 300 ms. Present on every display. With "Automatically hide and show the menu bar: Never" it stays and fullscreen apps fill the rest, without the Dock (owner, 30 Dec 2026: that is how he wants it).
 - **Done when:** ShelfKit apps, Kate and a GTK3 app show real menus; Firefox shows the fallback; Ctrl+F2 keyboard navigation works.
 
 ### 5.2 Dock

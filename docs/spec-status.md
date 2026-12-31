@@ -113,7 +113,7 @@ Everything nested runs in a private KWin; "not tried live" means exactly that.
 | Cmd+drag reorders | done | menubar-order.test.mjs †, menubar-drag.py † | not tried live |
 | Items without room | done | hidden without a sign, chevron off by default: menubar-items.py † with 0 and 25 extras | 5.1 still asks for the chevron [K4] |
 | Over full-screen apps | done | fullscreen-bar.py † | opens after 100 ms at the edge, the spec says 300; Apple's time isn't measured |
-| Automatically hide the menu bar on the desktop | done | menubar-hide.py | "Always" beside the default "In Full Screen Only"; without shelf-glass the bar stays |
+| Automatically hide the menu bar on the desktop | done | menubar-hide.py, fullscreen-stays.py, full-screen-rule | macOS's four choices, default "In Full Screen Only". With "Never" and "On Desktop Only" full-screen windows begin under the bar; games and apps that insist get the whole display. Not tried: a real game, a browser's video, two real monitors |
 | Ctrl+F2 and Ctrl+F3 | done | menu-keys.py †, a11y-audit.py † | |
 
 GTK 3, tried for this audit with a small test program: its menus appear in the menu bar, and with a normal title bar it gets Shelf's traffic
@@ -264,6 +264,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | **6.7 Activity Monitor** | partial | proc fixtures and ui tests † | Energy and GPU load have no source on nouveau; it says so |
 | **6.7 App Store**: Flathub | done | three CTest suites † | the real Flathub isn't part of a test |
 | App Store: Arch packages | done | [packagekit.md](packagekit.md): tst_appstore_packagekit †, store-e2e.sh ‡ against the real PackageKit in a sandbox, appstore-arch.py ‡ | not yet used on his PC; a new KWin or Qt version goes through shelf-update |
+| App Store: AUR | done, untested for real | [aur.md](aur.md): tst_appstore_aur, appstore-aur.py | build files read and agreed to first, built as the user in a sandbox; no package of the real AUR tried yet |
 | TextEdit | done | three CTest suites †, typing-e2e.py † | tables: later, by 12.6 |
 | Calculator: Basic, Scientific, Programmer, Convert | done | three engines against oracles † | Math Notes: 1.1 |
 | Archive Utility | done | archive-core †, archive-e2e.py † | locked 7z and rar need 7zip |
