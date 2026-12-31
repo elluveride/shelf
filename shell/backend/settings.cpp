@@ -392,6 +392,13 @@ void ShellSettings::setWallpaperVariant(const QString &v)
     put(QStringLiteral("Desktop/wallpaperVariant"), v == u"light" || v == u"dark" ? v : QStringLiteral("auto"));
 }
 
+int ShellSettings::engineFps() const { return std::clamp(m_s.value(QStringLiteral("Desktop/engineFps"), 30).toInt(), 10, 240); }
+void ShellSettings::setEngineFps(int fps) { put(QStringLiteral("Desktop/engineFps"), std::clamp(fps, 10, 240)); }
+bool ShellSettings::engineSound() const { return m_s.value(QStringLiteral("Desktop/engineSound"), false).toBool(); }
+void ShellSettings::setEngineSound(bool on) { put(QStringLiteral("Desktop/engineSound"), on); }
+bool ShellSettings::engineReacts() const { return m_s.value(QStringLiteral("Desktop/engineReacts"), false).toBool(); }
+void ShellSettings::setEngineReacts(bool on) { put(QStringLiteral("Desktop/engineReacts"), on); }
+
 QString ShellSettings::clickWallpaperReveal() const
 {
     return m_s.value(QStringLiteral("Desktop/clickWallpaperReveal")).toString() == u"always" ? QStringLiteral("always")

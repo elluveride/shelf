@@ -13,7 +13,10 @@ Window {
     property url wallpaper
     width: screen ? screen.width : 1440
     height: screen ? screen.height : 900
-    color: "#30302e"
+    // A Wallpaper Engine wallpaper plays on a surface below (LiveWallpaper): this one is see-through then, and one layer up.
+    // Set at creation only (Main.qml makes the desktops anew): a window can't get an alpha channel later.
+    property bool clear: false
+    color: clear ? "transparent" : "#30302e"
     title: "shelf-desktop"
     visible: false
     // widgets live on the primary screen only (one layout)
@@ -26,7 +29,7 @@ Window {
         // desktop on macOS makes Finder frontmost (WindowTracker.focusDesktop: menu bar = Finder, full-colour widgets)
         // Only once it is up: KWin gives the keyboard to a surface that appears ready for it, so a monitor that was
         // plugged in or woke up took it away from the app someone was typing in.
-        LayerShell.configure(desk, "shelf-desktop", ["top", "bottom", "left", "right"], -1, "background", "none")
+        LayerShell.configure(desk, "shelf-desktop", ["top", "bottom", "left", "right"], -1, clear ? "bottom" : "background", "none")
         visible = true
         if (ShellState.demo && primary) Weather.useDemoData()   // --demo screenshots: a recorded forecast
     }
@@ -55,7 +58,7 @@ Window {
     Image {
         id: wp
         anchors.fill: parent
-        source: desk.wallpaper.toString() !== "" ? "image://wallpaper/" + encodeURIComponent(desk.wallpaper.toString()) : ""
+        source: !desk.clear && desk.wallpaper.toString() !== "" ? "image://wallpaper/" + encodeURIComponent(desk.wallpaper.toString()) : ""
         fillMode: Image.PreserveAspectCrop
         sourceSize: Qt.size(desk.width * Screen.devicePixelRatio, desk.height * Screen.devicePixelRatio)
         asynchronous: true

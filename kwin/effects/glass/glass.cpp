@@ -496,6 +496,10 @@ void ShelfGlassEffect::setQuality(Quality q)
     effects->addRepaintFull();
 }
 
+// Wallpaper Engine's player (shell/backend/livewallpaper.h) lies below the see-through desktop and moves with it
+static constexpr QStringView kLivePlayer = u"linux-wallpaperengine";
+static bool isWallpaper(const QString &scope) { return scope == u"shelf-desktop" || scope == kLivePlayer; }
+
 QString ShelfGlassEffect::shelfScope(const EffectWindow *w) const
 {
     SurfaceInterface *s = w->surface();
@@ -514,7 +518,7 @@ void ShelfGlassEffect::trackLayerSurfaces()
     }
     connect(shell, &LayerShellV1Interface::surfaceCreated, this, [this](LayerSurfaceV1Interface *ls) {
         const QString scope = ls->scope();
-        if (!scope.startsWith(u"shelf-"))
+        if (!scope.startsWith(u"shelf-") && scope != kLivePlayer)
             return;
         SurfaceInterface *surface = ls->surface();
         m_shelfScopes.insert(surface, scope);
@@ -931,7 +935,7 @@ void ShelfGlassEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowP
         }
     }
     if (m_unlock && m_unlock->animating()) {
-        if (shelfScope(w) == u"shelf-desktop")
+        if (isWallpaper(shelfScope(w)))
             data.setTransformed();
         else
             data.setTranslucent();
@@ -1466,7 +1470,7 @@ bool ShelfGlassEffect::paintWindow(const RenderTarget &renderTarget, const Rende
         }
     }
     if (m_unlock && m_unlock->animating()) {
-        const bool wallpaper = shelfScope(w) == u"shelf-desktop";
+        const bool wallpaper = isWallpaper(shelfScope(w));
         // larger than its display for a moment: never onto the one beside it
         if (wallpaper && !viewport.renderRect().contains(w->frameGeometry().center()))
             return true;

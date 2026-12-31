@@ -66,6 +66,10 @@ class ShellSettings : public QObject
     // set to show: "auto" (follow the appearance), "light" or "dark"
     Q_PROPERTY(QString wallpaper READ wallpaper WRITE setWallpaper NOTIFY changed)
     Q_PROPERTY(QString wallpaperVariant READ wallpaperVariant WRITE setWallpaperVariant NOTIFY changed)
+    // How a Wallpaper Engine wallpaper plays (livewallpaper.h): frames per second, its own sound, moving to what plays
+    Q_PROPERTY(int engineFps READ engineFps WRITE setEngineFps NOTIFY changed)
+    Q_PROPERTY(bool engineSound READ engineSound WRITE setEngineSound NOTIFY changed)
+    Q_PROPERTY(bool engineReacts READ engineReacts WRITE setEngineReacts NOTIFY changed)
     // Desktop & Dock > Click wallpaper to reveal desktop: "always" | "stage" (Only in Stage Manager, the macOS
     // default; Shelf has no Stage Manager, so a click never reveals then)
     Q_PROPERTY(QString clickWallpaperReveal READ clickWallpaperReveal WRITE setClickWallpaperReveal NOTIFY changed)
@@ -234,6 +238,12 @@ public:
     void setWallpaper(const QString &name);
     QString wallpaperVariant() const;
     void setWallpaperVariant(const QString &v);
+    int engineFps() const;
+    void setEngineFps(int fps);
+    bool engineSound() const;
+    void setEngineSound(bool on);
+    bool engineReacts() const;
+    void setEngineReacts(bool on);
     QString clickWallpaperReveal() const;
     void setClickWallpaperReveal(const QString &v);
     QVariantMap hotCorners() const;

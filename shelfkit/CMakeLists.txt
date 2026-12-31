@@ -25,6 +25,7 @@ qt_add_qml_module(shelfkit
         ${SHELFKIT_QML_FILES}
     SOURCES
         src/assetpaths.h src/assetpaths.cpp
+        src/enginewallpapers.h src/enginewallpapers.cpp
         src/providers.h src/providers.cpp
         src/icons.h src/icons.cpp
         src/filethumb.h src/filethumb.cpp

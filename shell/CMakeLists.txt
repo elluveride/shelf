@@ -64,6 +64,7 @@ qt_add_qml_module(shelf-shell
         backend/surfacememory.h backend/surfacememory.cpp
         backend/sharedfonts.h backend/sharedfonts.cpp backend/glcontexts.h backend/glcontexts.cpp
         backend/wallpaperprovider.h backend/wallpaperprovider.cpp
+        backend/livewallpaper.h backend/livewallpaper.cpp
         backend/minuteclock.h backend/minuteclock.cpp
         backend/nightlight.h backend/nightlight.cpp backend/screenshare.h backend/screenshare.cpp backend/nightuntil.h
         backend/wakewatch.h backend/sleepreport.h
@@ -358,6 +359,15 @@ if(BUILD_TESTING)
     set_target_properties(tst_folderstack PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_folderstack PRIVATE Qt6::Test Qt6::Qml Qt6::Gui)
     add_test(NAME shell-folderstack COMMAND tst_folderstack)
+    add_executable(tst_livewallpaper tests/tst_livewallpaper.cpp backend/livewallpaper.cpp)
+    target_include_directories(tst_livewallpaper PRIVATE backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
+    set_target_properties(tst_livewallpaper PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_livewallpaper PRIVATE Qt6::Test Qt6::Qml Qt6::Gui shelfkit)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        target_compile_options(tst_livewallpaper PRIVATE -mno-direct-extern-access)
+    endif()
+    add_test(NAME shell-livewallpaper COMMAND tst_livewallpaper)
+    set_tests_properties(shell-livewallpaper PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_executable(tst_cclayout tests/tst_cclayout.cpp backend/cclayout.cpp)
     target_include_directories(tst_cclayout PRIVATE backend)
     target_compile_definitions(tst_cclayout PRIVATE SHELF_CCCONTROL_QML="${CMAKE_CURRENT_SOURCE_DIR}/controlcenter/CCControl.qml")

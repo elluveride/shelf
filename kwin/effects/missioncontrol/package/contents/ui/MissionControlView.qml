@@ -142,7 +142,7 @@ FocusScope {
                 topLayer = window.layer === 3
                 if (window.output !== view.output) return
                 const g = view.output.geometry
-                if (window.layer === 0 && window.height >= g.height) part = "desktop"
+                if (window.layer <= 1 && window.height >= g.height   /* 1: over a live wallpaper */) part = "desktop"
                 else if (topLayer && window.height < g.height / 4 && window.width >= g.width && Math.abs(window.y - g.y) < 2) part = "bar"
             }
             // this display's own: with every display's, two displays drew two Docks on top of each other, in each frame

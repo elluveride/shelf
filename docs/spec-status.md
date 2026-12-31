@@ -775,6 +775,7 @@ until tomorrow, Set time and date automatically (against a stand-in for timedate
 | Trackpad: Look up, Smart zoom | there is no such gesture | a touchpad; Look Up needs the word under the pointer as well |
 | Notifications: when display is sleeping | the display stays dark | small in code, but only a real display that sleeps can prove it |
 | Desktop & Dock: Stage Manager | not built | large (KWin) |
+| Wallpaper Engine wallpapers (owner, 30 Dec) | built (docs/wallpaper-engine.md); tst_livewallpaper and a stand-in player in a nested session | the real player and a real graphics card are untried |
 | Wallpaper: Show on all Spaces | one wallpaper for all Spaces | medium: a picture per Space, also in Mission Control and while Spaces slide (KWin) |
 | Keyboard: Press Globe key to | PC keyboards don't send it | - |
 | Displays: Advanced… | no choice of a color profile | small: kscreen-doctor can set one, but KWin's nested displays can't, so it needs his display |

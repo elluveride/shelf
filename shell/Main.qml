@@ -78,8 +78,14 @@ QtObject {
         function onActiveChanged() { AppMenu.setAddress(WindowTracker.activeMenuService, WindowTracker.activeMenuPath) }
     }
     // System Settings > Wallpaper: the chosen set; dynamic sets show their light/dark frame per the appearance
-    readonly property url wallpaper: AssetPaths.wallpaper(ShellSettings.wallpaper,
-        ShellSettings.wallpaperVariant === "auto" ? Tokens.dark : ShellSettings.wallpaperVariant === "dark")
+    readonly property url wallpaper: (LiveWallpaper.stillRevision, AssetPaths.wallpaper(ShellSettings.wallpaper,
+        ShellSettings.wallpaperVariant === "auto" ? Tokens.dark : ShellSettings.wallpaperVariant === "dark"))
+    // Wallpaper Engine
+    readonly property var live: [ShellState.demo ? "" : ShellSettings.wallpaper, Qt.application.screens.map(s => s.name), ShellSettings.engineFps, ShellSettings.engineSound, ShellSettings.engineReacts]
+    onLiveChanged: playLive()
+    function playLive() { LiveWallpaper.play(live[0], live[1], live[2], live[3], live[4]) }
+    readonly property bool liveShowing: LiveWallpaper.showing
+    onLiveShowingChanged: { desktops.active = false; desktops.active = true }
     onWallpaperChanged: ShellState.publishWallpaper(wallpaper)
     // The screen saver's pictures (Settings > Wallpaper > Screen Saver); none = whatever the desktop shows
     function saverPicture(night) {
@@ -94,7 +100,7 @@ QtObject {
     readonly property bool barHides: ShellSettings.menuBarAutohide === "always"
     onBarHidesChanged: GlassLink.setBarHides(barHides)
     property Binding barAway: Binding { target: LayerShell; property: "barAway"; value: GlassLink.barHides }
-    Component.onCompleted: { GlassLink.setDark(dark); GlassLink.setBarHides(barHides); ShellState.publishWallpaper(wallpaper); ShellState.publishSaver(saver[0], saver[1], saver[2]); if (ShellState.demo) SystemStatus.applyDemo() }
+    Component.onCompleted: { playLive(); GlassLink.setDark(dark); GlassLink.setBarHides(barHides); ShellState.publishWallpaper(wallpaper); ShellState.publishSaver(saver[0], saver[1], saver[2]); if (ShellState.demo) SystemStatus.applyDemo() }
 
     // macOS "Main display" = KDE output priority 1 (MainScreen, libkscreen). Popups live there; Qt's first screen is
     // only the order outputs appeared in.
@@ -138,7 +144,7 @@ QtObject {
     }
     property Instantiator desktops: Instantiator {
         model: ScreenModel
-        delegate: Desktop { required property string screenName; screen: shell.screenNamed(screenName); wallpaper: shell.wallpaper }
+        delegate: Desktop { required property string screenName; screen: shell.screenNamed(screenName); wallpaper: shell.wallpaper; clear: shell.liveShowing }
     }
     // Over a full-screen app nothing of the desktop shows. KWin keeps it above the bar and the Dock only while it is the
     // active window, so with a menu, Control Center or Spotlight open they would pop up over it: blank them until the

@@ -37,6 +37,9 @@ public:
     // Every wallpaper set System Settings can offer: [{name, title, dynamic (light+dark frames), light, dark}],
     // asset-pack sets sorted by title, then the FOSS placeholder (name "golden-gate") when the pack has none.
     Q_INVOKABLE QVariantList wallpapers() const;
+    // Wallpaper Engine (enginewallpapers.h): {steam, player, installed, windowsOnly, wallpapers: like above plus `type` and
+    // `problem`}. Reads the Steam folders each time.
+    Q_INVOKABLE QVariantMap engineWallpapers() const;
     // Icons (icons.h). `icon`: an app, folder or place by icon name; the URL changes when icons arrive or change on
     // disk, so what is on screen reloads. `docIcon`: the document icon of a file; files that look alike share one URL.
     Q_INVOKABLE QUrl icon(const QString &name, bool dark = false, bool fullCell = false, bool glass = false) const;
