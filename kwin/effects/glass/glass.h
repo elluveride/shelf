@@ -96,6 +96,7 @@ class GlassDBus : public QObject, protected QDBusContext
     // comes forward; DesktopRevealedChanged tells the shell.
     Q_PROPERTY(bool DesktopRevealed READ desktopRevealed)
     Q_PROPERTY(QStringList FullScreen MEMBER m_fullScreen)   // see FullScreenScreens
+    Q_PROPERTY(QStringList BarStays MEMBER m_barStays)       // see BarStaysScreens
     Q_PROPERTY(QStringList HungWindows READ hungWindows)     // apps that don't answer (hungwatch.h)
 
 public:
@@ -136,6 +137,8 @@ public Q_SLOTS:
     void SetDark(bool dark);
     // The menu bar hides on the desktop, too: FullScreenEdge then tells of every screen. Ends when the caller leaves the bus.
     void SetBarHides(bool on);
+    // The menu bar stays over full-screen windows, which begin under it (fullscreenroom.h). Ends when the caller leaves the bus.
+    void SetBarStays(bool on);
     // Tells (AreaSeen, at once and on every change) whether this rect of the screen can be seen: areawatch.h. Global
     // coordinates; an empty rect ends it, as does the caller leaving the bus.
     void WatchArea(const QString &id, double x, double y, double width, double height);
@@ -173,6 +176,8 @@ Q_SIGNALS:
     void FullScreenEdgeGone(const QString &screen);
     // screens whose front window is full screen, whenever that changes
     void FullScreenScreens(const QStringList &screens);
+    // screens where a full-screen window has left the menu bar its place
+    void BarStaysScreens(const QStringList &screens);
     // x, y: where the menu hangs from, in the screen's coordinates; windows = how many others it can be arranged with
     void TileMenuRequested(const QString &uuid, const QString &screen, double x, double y, bool tileable,
                            bool fullScreenable, int windows, const QStringList &otherScreens);
@@ -185,13 +190,14 @@ private:
     friend class FullScreenBar;
     friend class AreaWatch;
     ShelfGlassEffect *m_effect;
-    QStringList m_fullScreen;
+    QStringList m_fullScreen, m_barStays;
     DesktopReveal *m_reveal;
     SourceZoom *m_zoom;
     TileMenu *m_tileMenu;
     QDBusServiceWatcher *m_motionClients = nullptr;
     QString m_darkClient, m_areaClient, m_hungClient;
     QString m_barClient;
+    void watchBarClient();
     FullScreenBar *m_bar = nullptr;
     AreaWatch *m_areas;
     HungWatch *m_hung;

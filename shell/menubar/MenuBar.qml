@@ -18,6 +18,11 @@ Window {
     property bool covered: false      // a full-screen app is in front (Main.qml): draw nothing
     // Settings > Menu Bar > Automatically hide: Always. Not mapped at all, so windows get its room; FullScreenBar shows the bar.
     property bool away: false
+    // Never and On Desktop Only: a full-screen app is in front and begins under the bar. A plain bar, as nothing of the desktop
+    // shows there, and labels that don't depend on the wallpaper.
+    property bool overFullScreen: false
+    property bool reserves: true      // windows make room; not for a bar that is only there with a full-screen app
+    onReservesChanged: if (!overlay) LayerShell.setExclusiveZone(bar, reserves ? height : -1)
     // opacity, not visible: a window's root item never becomes visible again once it was hidden (it has no parent)
     onCoveredChanged: bar.contentItem.opacity = covered ? 0 : 1
     property bool down: true          // overlay: slid into view
@@ -43,7 +48,7 @@ Window {
     visible: false
 
     readonly property real lum: ShellState.imageLuminance(wallpaper, 0, 0, 1, height / (screen ? screen.height : 900))
-    readonly property bool darkLabels: tinted ? !Tokens.dark : lum > 0.6
+    readonly property bool darkLabels: tinted || overFullScreen ? !Tokens.dark : lum > 0.6
     readonly property color ink: darkLabels ? Qt.rgba(0, 0, 0, 0.85) : "white"
     readonly property color highlight: darkLabels ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.22)
     readonly property bool fine: Screen.width > 0 && Screen.devicePixelRatio >= 2   // its own change isn't told when the scale is set, the width's is
@@ -51,7 +56,7 @@ Window {
 
     Component.onCompleted: {
         LayerShell.configure(bar, tinted ? "shelf-menubar-tinted" : "shelf-menubar", ["top", "left", "right"],
-                             overlay ? -1 : height, overlay ? "overlay" : "top", "none")
+                             overlay || !reserves ? -1 : height, overlay ? "overlay" : "top", "none")
         if (overlay) {
             bar.contentItem.transform = [slideOffset]
             placeGlass()
@@ -59,6 +64,7 @@ Window {
         } else visible = Qt.binding(() => !bar.away)
     }
 
+    Rectangle { objectName: "fullScreenFill"; anchors.fill: parent; visible: bar.overFullScreen; color: Tokens.windowBackground }
     Rectangle { anchors.fill: parent; visible: bar.tinted; color: Tokens.reduceTransparency ? Tokens.menuReducedFill : Tokens.dark ? Tokens.menuVeil : Tokens.glassTint }
 
     // Volume/brightness HUD (SPEC-dark.md 4): while it shows, its source item gets a white pill. Volume hangs under

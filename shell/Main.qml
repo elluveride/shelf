@@ -97,10 +97,12 @@ QtObject {
     onSaverChanged: ShellState.publishSaver(saver[0], saver[1], saver[2])
     readonly property bool dark: ShellState.dark
     onDarkChanged: GlassLink.setDark(dark)
-    readonly property bool barHides: ShellSettings.menuBarAutohide === "always"
+    readonly property bool barHides: ["always", "desktop"].includes(ShellSettings.menuBarAutohide)
     onBarHidesChanged: GlassLink.setBarHides(barHides)
+    readonly property bool barStays: ["desktop", "never"].includes(ShellSettings.menuBarAutohide)   // over full-screen windows
+    onBarStaysChanged: GlassLink.setBarStays(barStays)
     property Binding barAway: Binding { target: LayerShell; property: "barAway"; value: GlassLink.barHides }
-    Component.onCompleted: { playLive(); GlassLink.setDark(dark); GlassLink.setBarHides(barHides); ShellState.publishWallpaper(wallpaper); ShellState.publishSaver(saver[0], saver[1], saver[2]); if (ShellState.demo) SystemStatus.applyDemo() }
+    Component.onCompleted: { playLive(); GlassLink.setDark(dark); GlassLink.setBarHides(barHides); GlassLink.setBarStays(barStays); ShellState.publishWallpaper(wallpaper); ShellState.publishSaver(saver[0], saver[1], saver[2]); if (ShellState.demo) SystemStatus.applyDemo() }
 
     // macOS "Main display" = KDE output priority 1 (MainScreen, libkscreen). Popups live there; Qt's first screen is
     // only the order outputs appeared in.
@@ -165,8 +167,10 @@ QtObject {
             screen: shell.screenNamed(screenName); wallpaper: shell.wallpaper
             readonly property var over: shell.fullScreenBars.count > index ? shell.fullScreenBars.objectAt(index) : null
             answersKeys: !(over && over.shown)
-            covered: shell.covered(screenName)
-            away: GlassLink.barHides
+            overFullScreen: GlassLink.barStays.includes(screenName)
+            covered: !overFullScreen && shell.covered(screenName)
+            away: GlassLink.barHides && !overFullScreen
+            reserves: !GlassLink.barHides
         }
     }
     // the bar that slides over a full-screen app at the top edge

@@ -17,6 +17,9 @@ class GlassLink : public QObject
     // "Automatically hide and show the menu bar: Always". Nobody but the compositor sees the pointer at a bare edge: without
     // shelf-glass barHides stays false and the bar where it is, or it would never come back.
     Q_PROPERTY(bool barHides READ barHides NOTIFY barHidesChanged)
+    // "Never" and "On Desktop Only": the screens where a full-screen window has left the bar its place (fullscreenroom.h).
+    // Without shelf-glass there are none, and the bar lies under full-screen windows as always.
+    Q_PROPERTY(QStringList barStays READ barStays NOTIFY barStaysChanged)
 public:
     explicit GlassLink(QObject *parent = nullptr);
     // left | right | top | bottom | fill | left-right | left-quarters | quarters | fullscreen | screen:<name>
@@ -25,13 +28,16 @@ public:
     // Dark Mode: shelf-glass dims bright windows behind the shell's white labels
     Q_INVOKABLE void setDark(bool dark);
     Q_INVOKABLE void setBarHides(bool on);
+    Q_INVOKABLE void setBarStays(bool on);
     bool barHides() const { return m_barWanted && m_barPossible; }
 
     QStringList fullScreenScreens() const { return m_fullScreen; }
+    QStringList barStays() const { return m_stays; }
 
 Q_SIGNALS:
     void fullScreenScreensChanged();
     void barHidesChanged();
+    void barStaysChanged();
     void fullScreenEdge(const QString &screen, bool inside);
     void fullScreenEdgeGone(const QString &screen);
     void tileMenuRequested(const QString &uuid, const QString &screen, double x, double y, bool tileable,
@@ -40,9 +46,12 @@ Q_SIGNALS:
 
 private Q_SLOTS:
     void onFullScreenScreens(const QStringList &screens);
+    void onBarStaysScreens(const QStringList &screens);
 
 private:
     void askBarHides();
+    void askBarStays();
+    bool m_staysWanted = false;
     bool m_barWanted = false, m_barPossible = true;   // possible until the effect says no: at a login the bar doesn't show up first
-    QStringList m_fullScreen;
+    QStringList m_fullScreen, m_stays;
 };

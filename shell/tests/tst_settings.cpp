@@ -219,6 +219,10 @@ private Q_SLOTS:
         QCOMPARE(s.menuBarAutohide(), QStringLiteral("fullscreen"));
         s.setMenuBarAutohide(QStringLiteral("always"));
         QCOMPARE(ShellSettings(f, nullptr).menuBarAutohide(), QStringLiteral("always"));
+        for (const auto &when : {QStringLiteral("desktop"), QStringLiteral("never")}) {
+            s.setMenuBarAutohide(when);
+            QCOMPARE(ShellSettings(f, nullptr).menuBarAutohide(), when);
+        }
         s.setMenuBarAutohide(QStringLiteral("sometimes"));
         QCOMPARE(s.menuBarAutohide(), QStringLiteral("fullscreen"));
         s.setMenuBarChevron(true);

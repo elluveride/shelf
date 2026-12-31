@@ -1164,7 +1164,7 @@ GlassDBus::GlassDBus(ShelfGlassEffect *effect)
         if (service == m_darkClient)
             m_effect->setDark(false);
         if (service == m_barClient && m_bar)
-            m_bar->setAlways(false);
+            m_bar->shellGone();
         if (service == m_areaClient)
             m_areas->clear();
         if (service == m_hungClient)
@@ -1245,15 +1245,27 @@ void GlassDBus::SetDark(bool dark)
     m_effect->setDark(dark);
 }
 
-void GlassDBus::SetBarHides(bool on)
+void GlassDBus::watchBarClient()
 {
     if (calledFromDBus()) {
         m_barClient = message().service();
         if (!m_motionClients->watchedServices().contains(m_barClient))
             m_motionClients->addWatchedService(m_barClient);
     }
+}
+
+void GlassDBus::SetBarHides(bool on)
+{
+    watchBarClient();
     if (m_bar)
         m_bar->setAlways(on);
+}
+
+void GlassDBus::SetBarStays(bool on)
+{
+    watchBarClient();
+    if (m_bar)
+        m_bar->setStays(on);
 }
 
 void ShelfGlassEffect::setDark(bool dark)
