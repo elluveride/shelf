@@ -358,7 +358,13 @@ class WindowZoom {
             window.zoomCut = { rect: WindowZoom.seen(window), at: Date.now() };
             this.stop(window);
         }
-        window.olderGeometry = WindowZoom.rect(oldGeometry);
+        // An X11 window that goes full screen under a menu bar that stays gets two sizes at once (shelf-glass,
+        // fullscreenroom.h): nobody saw the first, so it still comes from where it was before.
+        const unseen = window.changedAt && Date.now() - window.changedAt < 20 && WindowZoom.sameSize(oldGeometry, window.lastGeometry);
+        if (!unseen) {
+            window.olderGeometry = WindowZoom.rect(oldGeometry);
+        }
+        window.changedAt = Date.now();
         window.lastGeometry = WindowZoom.rect(now);
     }
 

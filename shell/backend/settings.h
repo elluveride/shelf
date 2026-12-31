@@ -24,7 +24,8 @@ class ShellSettings : public QObject
     Q_PROPERTY(int dockMagnifiedSize READ dockMagnifiedSize WRITE setDockMagnifiedSize NOTIFY changed)
     // a chevron for the status items that don't fit; off = they are just hidden, as in Golden Gate
     Q_PROPERTY(bool menuBarChevron READ menuBarChevron WRITE setMenuBarChevron NOTIFY changed)
-    // Automatically hide and show the menu bar: "always" or "fullscreen" (the default: only over full-screen apps)
+    // Automatically hide and show the menu bar: "always", "desktop", "fullscreen" (the default: only over full-screen apps)
+    // or "never". With "desktop" and "never" full-screen windows begin under the bar.
     Q_PROPERTY(QString menuBarAutohide READ menuBarAutohide WRITE setMenuBarAutohide NOTIFY changed)
     Q_PROPERTY(bool menuBarBackground READ menuBarBackground WRITE setMenuBarBackground NOTIFY changed)
     // Settings > Menu Bar > "Recent documents, applications, and servers": items per Apple menu > Recent Items
