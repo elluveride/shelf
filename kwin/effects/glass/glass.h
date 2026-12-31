@@ -329,8 +329,8 @@ private:
     float m_offset = 1;
     int m_expandSize = 10;
     int m_noiseStrength = 0;
-    float m_lensBand = 8;
-    float m_lensStrength = 6;
+    float m_lensBand = 20;
+    float m_lensStrength = 14;
     float m_windowRadius = 12;
     bool m_clipAllWindows = true;
     QStringList m_blurBehind;   // window classes, lower case
