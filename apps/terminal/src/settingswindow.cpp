@@ -156,7 +156,7 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QDialog(parent)
     m_text = well(tr("Text"), &TermProfile::text);
     m_background = well(tr("Background"), &TermProfile::background);
     m_cursor = well(tr("Cursor"), &TermProfile::cursor);
-    m_opacity = spin(tr("Opacity:"), 20, 100, &TermProfile::opacity);
+    m_opacity = spin(tr("Opacity:"), 10, 100, &TermProfile::opacity);
     m_opacity->setObjectName(QStringLiteral("opacity"));
     m_opacity->setSuffix(QStringLiteral(" %"));
     m_opacity->setSingleStep(5);

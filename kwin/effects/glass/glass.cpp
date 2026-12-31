@@ -273,6 +273,7 @@ void ShelfGlassEffect::reconfigure(ReconfigureFlags)
     m_clipAllWindows = cfg.readEntry("ClipAllWindows", true);
     // Apps with see-through windows that don't ask for blur, as no Firefox does on Linux: Zen with a transparency mod
     m_blurBehind = cfg.readEntry("BlurBehind", QStringList{QStringLiteral("app.zen_browser.zen"), QStringLiteral("zen")});
+    m_lightBlur = cfg.readEntry("LightBlur", QStringList{QStringLiteral("org.shelf.terminal")});
     for (QString &c : m_blurBehind)
         c = c.trimmed().toLower();
     m_frameBudgetMs = cfg.readEntry("FrameBudgetMs", double(shelf::tokens::glassFrameBudgetMs));
@@ -652,6 +653,8 @@ void ShelfGlassEffect::updateBlurRegion(EffectWindow *w)
         data.wholeFrame = wholeFrame;
         data.frame = frame;
         data.behindApp = behindApp;
+        data.lightBlur = scope.isEmpty() && w->window()
+            && (m_lightBlur.contains(w->window()->resourceClass().toLower()) || m_lightBlur.contains(w->window()->desktopFileName().toLower()));
         data.shelfSurface = shelf || !ownGlass.isEmpty();
         data.whiteInk = shelf && std::any_of(std::begin(shelf::tokens::glassDarkDimSurfaces), std::end(shelf::tokens::glassDarkDimSurfaces),
                                              [&](const char *s) { return scope.startsWith(QLatin1String(s)); });
@@ -1704,8 +1707,8 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
 
     // The blurred chain from an earlier frame is still right if nothing under the backdrop rect changed since
     // (prePaintWindow proved it this frame) and that blur saw the whole rect.
-    const size_t iterations = info.centerBlur ? m_centerIterations : info.clearBlur ? m_clearIterations : m_iterationCount;
-    const float blurOffset = info.centerBlur ? m_centerOffset : info.clearBlur ? m_clearOffset : m_offset;
+    const size_t iterations = info.centerBlur ? m_centerIterations : info.clearBlur || info.lightBlur ? m_clearIterations : m_iterationCount;
+    const float blurOffset = info.centerBlur ? m_centerOffset : info.clearBlur || info.lightBlur ? m_clearOffset : m_offset;
     const bool backdropClean = std::exchange(render.backdropClean, false);
     if (render.framebuffers.size() != (iterations + 1) || render.textures[0]->size() != backgroundRect.size()
         || render.textures[0]->internalFormat() != textureFormat) {

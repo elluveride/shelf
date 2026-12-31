@@ -73,7 +73,7 @@ if TERM:
     for i, where in enumerate(("text area", "scroll bar and margin")):
         ui.check(f"{where}: opaque shows nothing", seen["opaque"][i] < 4, seen["opaque"][i])
         ui.check(f"{where}: see-through shows the stripes", seen["plain"][i] > 25, seen["plain"][i])
-        ui.check(f"{where}: with blur they are gone", seen["blurred"][i] < seen["plain"][i] / 4, seen["blurred"][i])
+        ui.check(f"{where}: with blur they are soft", seen["blurred"][i] < seen["plain"][i] / 2, seen["blurred"][i])   # lightly: LightBlur
     qml.terminate()
     ui.finish()
     sys.exit()
