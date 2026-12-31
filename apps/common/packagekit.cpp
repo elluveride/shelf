@@ -54,7 +54,22 @@ void Transaction::getUpdates()
 void Transaction::installAndUpdate(const QString &package, const QString &repo)
 {
     // of an id only the name and the repository count: the version is whatever the fresh lists say
-    begin(u"UpdatePackages"_s, {QVariant::fromValue(kOnlyTrusted), QStringList{package + u";0;any;"_s + repo}});
+    installAndUpdate(QStringList{repo + u'/' + package});
+}
+
+void Transaction::installAndUpdate(const QStringList &packages)
+{
+    QStringList ids;
+    for (const QString &p : packages)
+        ids << p.section(u'/', 1) + u";0;any;"_s + p.section(u'/', 0, 0);
+    begin(u"UpdatePackages"_s, {QVariant::fromValue(kOnlyTrusted), ids});
+}
+
+void Transaction::installFiles(const QStringList &files)
+{
+    // Without the flag polkit is asked about untrusted packages, which is what these are, and never remembers the answer. The backend
+    // takes .pkg.tar.gz and .xz, not .zst. It removes what conflicts without a word: whoever calls this has asked about that.
+    begin(u"InstallFiles"_s, {QVariant::fromValue<qulonglong>(0), files});
 }
 
 void Transaction::remove(const QString &package)

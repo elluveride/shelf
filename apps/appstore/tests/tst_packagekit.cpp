@@ -13,92 +13,12 @@
 
 #include "catalog.h"
 #include "fakebackend.h"
+#include "fakepackagekit.h"
 #include "packagekitbackend.h"
 #include "store.h"
 
 using namespace appstore;
 using namespace Qt::StringLiterals;
-
-struct Script {
-    QStringList updates;        // package ids
-    uint error = 0;
-    QString details;
-    bool hang = false;          // until Cancel
-    bool offline = false;       // like the real one: GetUpdates succeeds and says nothing
-    QString cache;
-};
-
-class FakeTransaction : public QObject
-{
-    Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.PackageKit.Transaction")
-public:
-    FakeTransaction(const Script &s, QStringList *log, QObject *parent) : QObject(parent), s(s), log(log) { }
-    Script s;
-    QStringList *log;
-public Q_SLOTS:
-    Q_SCRIPTABLE void SetHints(const QStringList &) { }
-    Q_SCRIPTABLE void GetUpdates(qulonglong)
-    {
-        QTimer::singleShot(0, this, [this] {
-            if (s.offline)
-                return void(Q_EMIT Finished(1, 1));
-            QFile f(s.cache + u"/extra.db.timestamp"_s);
-            f.remove();
-            f.open(QIODevice::WriteOnly);
-            f.close();
-            for (const QString &u : s.updates)
-                Q_EMIT Package(5, u, u""_s);
-            Q_EMIT Finished(1, 1);
-        });
-    }
-    Q_SCRIPTABLE void UpdatePackages(qulonglong flags, const QStringList &ids) { *log << u"update %1 %2"_s.arg(flags).arg(ids.join(u',')); later(); }
-    Q_SCRIPTABLE void RemovePackages(qulonglong flags, const QStringList &ids, bool deps, bool autoremove)
-    {
-        *log << u"remove %1 %2 %3 %4"_s.arg(flags).arg(ids.join(u',')).arg(deps).arg(autoremove);
-        later();
-    }
-    Q_SCRIPTABLE void Cancel() { *log << u"cancel"_s; Q_EMIT ErrorCode(17, u"cancelled"_s); Q_EMIT Finished(3, 1); }
-Q_SIGNALS:
-    Q_SCRIPTABLE void Package(uint info, const QString &id, const QString &summary);
-    Q_SCRIPTABLE void ErrorCode(uint code, const QString &details);
-    Q_SCRIPTABLE void Finished(uint exit, uint runtime);
-
-private:
-    void later() { if (!s.hang) QTimer::singleShot(0, this, &FakeTransaction::end); }
-    void end()
-    {
-        if (s.error)
-            Q_EMIT ErrorCode(s.error, s.details);
-        Q_EMIT Finished(s.error ? 2 : 1, 1);
-    }
-};
-
-class FakeDaemon : public QObject
-{
-    Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.PackageKit")
-public:
-    explicit FakeDaemon(QDBusConnection b) : bus(b) { }
-    QDBusConnection bus;
-    Script act;
-    struct { QStringList updates; bool offline = false; } check;
-    QString cache;
-    QStringList log;
-    int n = 0;
-public Q_SLOTS:
-    Q_SCRIPTABLE QDBusObjectPath CreateTransaction()
-    {
-        const QString path = u"/t%1"_s.arg(++n);
-        Script s = act;
-        s.updates = check.updates;
-        s.offline = check.offline;
-        s.cache = cache;
-        auto *t = new FakeTransaction(s, &log, this);
-        bus.registerObject(path, t, QDBusConnection::ExportScriptableContents);
-        return QDBusObjectPath(path);
-    }
-};
 
 class TestPackageKit : public QObject
 {
@@ -112,6 +32,7 @@ class TestPackageKit : public QObject
         QFile f(m_dir.filePath(u"pacman"_s));
         QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
         f.write("#!/bin/sh\ncase \"$*\" in\n  -Q) printf '" + list + "' ;;\n  *--print*plan9port) printf 'plan9port\\nplan9-fonts\\n' ;;\n"
+                "  -Qeq) printf 'gimp\\nplan9port\\n' ;;\n  -Ss) printf 'extra/plan9port 1-1\\n    Programs from Plan 9\\nextra/htop 3.4-1 (tools)\\n    Process viewer <b>\\n' ;;\n"
                 "  *--print*gimp) echo \":: removing gimp breaks dependency 'gimp' required by studio\" >&2; exit 1 ;;\n  *) exit 1 ;;\nesac\n");
         f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
     }
@@ -152,26 +73,35 @@ private Q_SLOTS:
         installed("kwin 6.8.4-1\\nqt6-base 6.12.1-1\\nbash 5.3-1\\n");
     }
 
-    void oneEntryPerApp()
+    void theSourcesStayApart()
     {
         const auto all = both();
-        const auto of = [](const QList<CatalogEntry> &l, const QString &id) {
-            QStringList out;
-            for (const auto &e : l)
-                if (e.id == id)
-                    out << (e.package.isEmpty() ? e.remote : e.package);
-            return out;
-        };
-        QCOMPARE(of(all, u"tool"_s).size(), 0);     // no console programs, no add-ons
-        QCOMPARE(of(all, u"addon"_s).size(), 0);
-        auto l = Catalog::choose(all, {}, {});
-        QCOMPARE(of(l, u"org.gimp.GIMP"_s), QStringList{u"flathub"_s});
-        QCOMPARE(of(l, u"paint"_s).size(), 0);      // org.example.Paint
-        QCOMPARE(of(l, u"acme"_s), QStringList{u"plan9port"_s});
-        l = Catalog::choose(all, {}, {u"gimp"_s});  // installed from Arch: that one is the app
-        QCOMPARE(of(l, u"org.gimp.GIMP"_s), QStringList{u"gimp"_s});
-        l = Catalog::choose(all, {u"org.gimp.GIMP"_s}, {u"gimp"_s});
-        QCOMPARE(of(l, u"org.gimp.GIMP"_s), QStringList{u"flathub"_s});
+        QVERIFY(std::none_of(all.begin(), all.end(), [](const CatalogEntry &e) { return e.id == u"tool" || e.id == u"addon"; }));   // no console programs, no add-ons
+        FakeBackend flatpak;
+        flatpak.setInstalled({{u"org.example.Paint"_s, u"r"_s, u"flathub"_s, u"user"_s, u"1"_s, 0, false}});
+        PackageKitBackend pk;
+        pk.setPacman(m_dir.filePath(u"pacman"_s));
+        installed("gimp 3-1\\n");
+        Store store(&flatpak);
+        store.setPackageKit(&pk);
+        store.setEntries(all);
+        store.refreshInstalled();
+        // Flathub's pages have Flathub's apps only
+        QTRY_COMPARE(store.state(u"arch:gimp"_s), Store::Open);
+        QCOMPARE(store.state(u"org.gimp.GIMP"_s), Store::Get);
+        QCOMPARE(store.app(u"org.gimp.GIMP"_s).value(u"source"_s).toString(), u"flathub"_s);
+        QCOMPARE(store.app(u"arch:gimp"_s).value(u"source"_s).toString(), u"arch"_s);
+        for (const QVariant &v : store.section(u"create"_s))
+            QCOMPARE(v.toMap().value(u"source"_s).toString(), u"flathub"_s);
+        // a search has both and says which is which; each knows the other
+        QStringList labels;
+        for (const QVariant &v : store.search(u"gimp"_s))
+            if (v.toMap().value(u"id"_s).toString().contains(u"gimp"_s, Qt::CaseInsensitive))
+                labels << v.toMap().value(u"sourceLabel"_s).toString();
+        QCOMPARE(labels, (QStringList{u"Flathub"_s, u"Arch"_s}));
+        QCOMPARE(store.otherSources(u"org.gimp.GIMP"_s).value(0).toMap().value(u"source"_s).toString(), u"arch"_s);
+        QCOMPARE(store.otherSources(u"arch:gimp"_s).value(0).toMap().value(u"id"_s).toString(), u"org.gimp.GIMP"_s);
+        QCOMPARE(store.state(u"acme"_s), store.state(u"arch:plan9port"_s));         // the old name of the page still works
     }
 
     // the whole way through the store: Get, the question, Continue
@@ -203,7 +133,29 @@ private Q_SLOTS:
         QTRY_COMPARE(store.state(u"acme"_s), Store::Open);
         QCOMPARE(m_daemon->log, QStringList{u"update 2 plan9port;0;any;extra"_s});   // 2 = signed packages only
         QVERIFY(flatpak.calls.isEmpty());
-        QTRY_COMPARE(store.app(u"acme"_s).value(u"installedVersion"_s).toString(), u"1-1"_s);
+        QTRY_COMPARE(store.app(u"arch:plan9port"_s).value(u"installedVersion"_s).toString(), u"1-1"_s);
+    }
+    // a command line tool has no AppStream data and no window
+    void toolsWithoutAnEntry()
+    {
+        FakeBackend flatpak;
+        PackageKitBackend pk;
+        pk.setPacman(m_dir.filePath(u"pacman"_s));
+        Store store(&flatpak);
+        store.setPackageKit(&pk);
+        store.setEntries(both());
+        store.refreshInstalled();
+        QTRY_COMPARE(store.archCount(), 2);
+        const QVariantList hits = store.archSearch(u"process"_s);
+        QCOMPARE(hits.size(), 1);
+        QCOMPARE(hits[0].toMap().value(u"id"_s).toString(), u"arch:htop"_s);
+        QCOMPARE(store.archSearch(u"plan9port"_s).size(), 1);                  // its app, not the package once more
+        QCOMPARE(store.state(u"arch:htop"_s), Store::Get);
+        QCOMPARE(store.state(u"arch:nosuch"_s), Store::Unavailable);
+        QVERIFY(store.install(u"arch:htop"_s));
+        installed("htop 3.4-1\\n");
+        QTRY_COMPARE(store.state(u"arch:htop"_s), Store::Installed);
+        QCOMPARE(m_daemon->log, QStringList{u"update 2 htop;0;any;extra"_s});
     }
     void upToDateAsksNothing()
     {
@@ -282,7 +234,7 @@ private Q_SLOTS:
         store.setEntries(both());
         store.refreshInstalled();
         QTRY_COMPARE(store.state(u"acme"_s), Store::Open);
-        QCOMPARE(store.app(u"org.gimp.GIMP"_s).value(u"package"_s).toString(), u"gimp"_s);
+        QCOMPARE(store.app(u"arch:gimp"_s).value(u"package"_s).toString(), u"gimp"_s);
         QVERIFY(store.uninstall(u"acme"_s));
         QTRY_VERIFY(!store.question().isEmpty());
         QVERIFY(store.question().value(u"destructive"_s).toBool());
@@ -292,7 +244,7 @@ private Q_SLOTS:
         store.answer(true);
         QTRY_COMPARE(store.state(u"acme"_s), Store::Get);
         QCOMPARE(m_daemon->log, QStringList{u"remove 2 plan9port;0;any;installed 0 1"_s});   // never what depends on it
-        QVERIFY(store.uninstall(u"org.gimp.GIMP"_s));
+        QVERIFY(store.uninstall(u"arch:gimp"_s));
         QTRY_VERIFY(store.message().contains(u"studio"_s));
         QCOMPARE(m_daemon->log.size(), 1);
         QVERIFY(!PackageKitBackend::canRemove(u"shelf-shell"_s));

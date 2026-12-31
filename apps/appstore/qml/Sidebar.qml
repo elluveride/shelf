@@ -1,8 +1,9 @@
 import QtQuick
 import ShelfKit
 
-// Golden Gate App Store sidebar (220 pt, edge to edge under the traffic lights): search field, then Discover,
-// Create, Work, Play, Develop, Categories, Updates (badge = pending updates). Arcade has no Linux counterpart.
+// Golden Gate App Store sidebar (220 pt, edge to edge under the traffic lights): search field, then a section for each source:
+// Flathub's Discover, Create, Work, Play, Develop, Categories; Arch's own packages and the AUR; Updates of all of them (badge =
+// pending updates). Arcade has no Linux counterpart.
 Rectangle {
     id: sidebar
     required property var window
@@ -11,17 +12,22 @@ Rectangle {
     bottomLeftRadius: Tokens.windowRadius
 
     readonly property var rows: [
+        { header: qsTr("Flathub") },
         { id: "discover", title: qsTr("Discover"), symbol: "star" },
         { id: "create", title: qsTr("Create"), symbol: "paintbrush.pointed" },
         { id: "work", title: qsTr("Work"), symbol: "paperplane" },
         { id: "play", title: qsTr("Play"), symbol: "gamecontroller" },
         { id: "develop", title: qsTr("Develop"), symbol: "hammer" },
         { id: "categories", title: qsTr("Categories"), symbol: "square.grid.2x2" },
+        { header: qsTr("Arch Linux") },
+        { id: "arch", title: qsTr("Arch Packages"), symbol: "shippingbox" },
+        { id: "aur", title: qsTr("AUR"), symbol: "person.2" },
+        { header: "" },
         { id: "updates", title: qsTr("Updates"), symbol: "arrow.down.square" }
     ]
-    readonly property int updateCount: store.updateIds.length + (store.revision >= 0 && store.systemUpdate().id ? 1 : 0)
+    readonly property int updateCount: store.updateIds.length + (store.revision >= 0 && store.systemUpdate().id ? 1 : 0) + (store.revision >= 0 ? store.aurUpdateIds().length : 0)
 
-    function focusSearch() { field.forceActiveFocus(); field.selectAll() }
+    function focusSearch() { field.focusField() }
 
     WindowDragArea {
         window: sidebar.window
@@ -41,40 +47,12 @@ Rectangle {
                                                                                               : sidebar.window.showFullScreen())
     }
 
-    Rectangle {
-        id: search
+    SearchField {
+        id: field
         x: Tokens.appStoreSearchInset; y: Tokens.appStoreSearchTop
-        width: parent.width - 2 * x; height: Tokens.appStoreSearchHeight
-        radius: height / 2
-        color: Tokens.appStoreSearchField
-        border.width: Tokens.appStoreHairline
-        border.color: field.activeFocus ? Tokens.accent : Tokens.appStoreSearchStroke
-        SFSymbol {
-            id: glass
-            x: Tokens.appStoreSearchGlyphX; anchors.verticalCenter: parent.verticalCenter
-            name: "magnifyingglass"; pointSize: Tokens.appStoreSearchGlyph; color: Tokens.labelSecondary
-        }
-        TextInput {
-            id: field
-            objectName: "searchField"
-            x: glass.x + glass.width + Tokens.appStoreSearchTextGap
-            width: parent.width - x - Tokens.appStoreSearchGlyphX
-            anchors.verticalCenter: parent.verticalCenter
-            font: Tokens.bodyFont
-            color: Tokens.labelPrimary
-            selectionColor: Tokens.textHighlight; selectedTextColor: color
-            clip: true
-            text: sidebar.window.query
-            onTextEdited: sidebar.window.search(text)
-            Keys.onEscapePressed: sidebar.window.search("")
-            Keys.onReturnPressed: sidebar.window.search(text)
-            Text {
-                visible: field.text === ""
-                text: qsTr("Search")
-                font: Tokens.bodyFont
-                color: Tokens.labelSecondary
-            }
-        }
+        width: parent.width - 2 * x
+        text: sidebar.window.query
+        onEdited: text => sidebar.window.search(text)
     }
 
     Column {
@@ -85,10 +63,24 @@ Rectangle {
             Item {
                 id: row
                 required property var modelData
-                readonly property bool selected: sidebar.window.sidebarItem === modelData.id
+                readonly property bool heading: modelData.header !== undefined
+                readonly property bool selected: !heading && sidebar.window.sidebarItem === modelData.id
                 width: sidebar.width
-                height: Tokens.appStoreRowPitch
+                height: !heading ? Tokens.appStoreRowPitch : modelData.header !== "" ? Tokens.appStoreSidebarHeaderHeight : Tokens.appStoreSidebarSectionGap
+                Accessible.role: heading ? Accessible.StaticText : Accessible.Button
+                Accessible.name: heading ? modelData.header : modelData.title
+                Accessible.onPressAction: if (!heading) sidebar.window.openPage(modelData.id)
+                Text {
+                    visible: row.heading
+                    x: 2 * Tokens.appStoreRowInset
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: Tokens.appStoreInfoCaptionGap
+                    text: row.modelData.header || ""
+                    font: Tokens.subheadlineStyleEmphasizedFont
+                    color: Tokens.labelSecondary
+                }
                 Rectangle {
+                    visible: !row.heading
                     x: Tokens.appStoreRowInset
                     width: parent.width - 2 * x
                     height: Tokens.appStoreRowHeight
@@ -100,7 +92,8 @@ Rectangle {
                 SFSymbol {
                     x: Tokens.appStoreRowSymbolCenterX - width / 2
                     anchors.verticalCenter: parent.verticalCenter
-                    name: row.modelData.symbol
+                    visible: !row.heading
+                    name: row.modelData.symbol || ""
                     pointSize: Tokens.appStoreRowSymbol
                     color: Tokens.accent
                 }
@@ -108,7 +101,7 @@ Rectangle {
                     x: Tokens.appStoreRowLabelX
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - x - Tokens.appStoreRowInset - (badge.visible ? badge.width + Tokens.appStoreRowInset : 0)
-                    text: row.modelData.title
+                    text: row.modelData.title || ""
                     font: row.selected ? Tokens.emphasizedFont : Tokens.bodyFont
                     color: Tokens.labelPrimary
                     elide: Text.ElideRight
@@ -131,8 +124,9 @@ Rectangle {
                         color: Tokens.appStoreBadgeText
                     }
                 }
-                HoverHandler { id: hover }
+                HoverHandler { id: hover; enabled: !row.heading }
                 MouseArea {
+                    enabled: !row.heading
                     anchors.fill: parent
                     onClicked: sidebar.window.openPage(row.modelData.id)
                 }
