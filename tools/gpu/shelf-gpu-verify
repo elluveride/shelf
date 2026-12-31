@@ -4,7 +4,7 @@
 # Exit 0 when the desktop is drawn by a graphics card, 1 when something is in the way.
 set -u
 SYS=${SHELF_SYSFS:-/sys}; DEV=${SHELF_DEV:-/dev}   # tests
-fail=0
+fail=0 known=1
 ok()   { printf '  \e[32mPASS\e[0m %s\n' "$*"; }
 bad()  { printf '  \e[31mFAIL\e[0m %s\n' "$*"; fail=$((fail+1)); }
 info() { printf '  ---- %s\n' "$*"; }
@@ -30,14 +30,14 @@ stops=$(grep -oE '(^| )(nomodeset|[a-z0-9_]+\.modeset=0|modprobe\.blacklist=[^ ]
 [ -z "$stops" ] || info "kernel options that hold drivers back:$stops"
 
 echo "OpenGL and Vulkan"
-if command -v eglinfo >/dev/null; then
-  r=$(eglinfo -B -p gbm 2>/dev/null | sed -n 's/.*OpenGL.* renderer: *//p' | head -1)
-  case "$r" in
-    '') info "eglinfo names no renderer for GBM" ;;
-    *llvmpipe*|*softpipe*|*swrast*) bad "drawn by the processor: $r" ;;
-    *) ok "drawn by: $r" ;;
-  esac
-else info "eglinfo missing (pacman -S mesa-utils), skipping"; fi
+# KWin knows what it draws with. Outside a session eglinfo can say what it would be, where it is installed
+r=$(busctl --user call org.kde.KWin /KWin org.kde.KWin supportInformation 2>/dev/null | grep -oE 'OpenGL renderer string: [^\\]*' | cut -d' ' -f4- | head -1)
+[ -n "$r" ] || ! command -v eglinfo >/dev/null || r=$(eglinfo -B -p gbm 2>/dev/null | sed -n 's/.*OpenGL.* renderer: *//p' | head -1)
+case "$r" in
+  '') known=; info "nobody says what draws the picture: run this inside a Shelf session, or install mesa-utils" ;;
+  *llvmpipe*|*softpipe*|*swrast*) bad "drawn by the processor: $r" ;;
+  *) ok "drawn by: $r" ;;
+esac
 if command -v vulkaninfo >/dev/null; then
   vulkaninfo --summary 2>/dev/null | sed -n 's/^[[:space:]]*\(deviceName\|driverName\|driverInfo\) *= */  ---- vulkan: /p'
 else info "vulkaninfo missing (pacman -S vulkan-tools), skipping"; fi
@@ -49,5 +49,5 @@ else info "run inside a Shelf or Plasma session for the monitors"; fi
 glass=$(busctl --user get-property org.kde.KWin /ShelfGlass org.shelf.Glass Quality 2>/dev/null | cut -d' ' -f2)
 [ -z "$glass" ] || info "glass now: $(case $glass in 0) echo off;; 1) echo reduced;; *) echo full;; esac)"
 
-echo; [ "$fail" -eq 0 ] && echo "The graphics card draws the desktop." || echo "$fail thing(s) in the way."
+echo; if [ "$fail" -ne 0 ]; then echo "$fail thing(s) in the way."; elif [ -n "$known" ]; then echo "The graphics card draws the desktop."; else echo "Nothing in the way was found."; fi
 [ "$fail" -eq 0 ]

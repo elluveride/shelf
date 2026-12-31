@@ -21,6 +21,15 @@ class Vm(unittest.TestCase):
             self.assertIn("-display none", line)
             self.assertIn("-audiodev none", line)
 
+    def test_a_second_card_is_made_up_too(self):
+        for card in self.vm.SECOND:
+            line = " ".join(self.vm.command(Path("/x/m"), card2=card))
+            self.assertNotRegex(line, r"virgl|-gl\b|gl=on|vfio|/dev/dri|egl")
+            self.assertIn(f"-device {self.vm.SECOND[card]},id=card2", line)
+
+    def test_a_stick_is_read_only(self):
+        self.assertIn("file=/a.iso,format=raw,readonly=on", " ".join(self.vm.command(Path("/x/m"), usb="/a.iso")))
+
     def test_only_a_part_of_the_computer(self):
         for wrong in ({"cpus": 5}, {"cpus": 0}, {"mem": 8192}):
             with self.assertRaises(self.vm.Error):

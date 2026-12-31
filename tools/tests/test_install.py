@@ -51,6 +51,7 @@ esac''',
     "mkinitcpio": 'echo "$*" >> /log/mkinitcpio; [ ! -f /log/mkinitcpio-breaks ] || ! grep -q plymouth /etc/mkinitcpio.conf',
     "grub-mkconfig": 'echo "$*" >> /log/grub; [ ! -f /log/grub-breaks ] || exit 1; cp /etc/default/grub "$2"',
     "plymouth-set-default-theme": '[ $# = 0 ] && exec cat /etc/plymouth-theme; echo "$*" > /etc/plymouth-theme',
+    "shelf-app-theme": 'echo "$*" >> /log/app-theme',
     "shelf-assets": 'echo "$*" >> /log/assets',
     "lspci": "cat /log/lspci",
     "systemd-detect-virt": "echo none; exit 1",
@@ -457,6 +458,43 @@ class Install(unittest.TestCase):
         before = boot()
         self.install()
         self.assertEqual(boot(), before)
+
+    def test_grub_and_back(self, cfg="boot/grub/grub.cfg"):
+        self.write("etc/default/grub", "GRUB_TIMEOUT=5\n# quiet splash is what others have\nGRUB_CMDLINE_LINUX_DEFAULT='nowatchdog loglevel=3'\nGRUB_CMDLINE_LINUX=\"\"\n")
+        self.write(cfg, self.read("etc/default/grub"))
+        before = self.state()
+        self.install()
+        self.assertIn("loglevel=3 quiet splash'", self.read(cfg))
+        self.uninstall("--apply")
+        after = self.state()
+        for d in (before, after):
+            d.pop("etc/NetworkManager/system-connections/Home.nmconnection", None)
+        self.assertEqual(after, before)
+
+    def test_grub_with_its_menu_elsewhere(self):
+        self.test_grub_and_back("boot/EFI/arch/grub/grub.cfg")
+
+    def test_gnome_with_gdm_and_grub(self):
+        self.write("usr/share/wayland-sessions/gnome.desktop", "")
+        self.fake("makepkg", FAKES["makepkg"] + "\nprintf '[Desktop Entry]\\nExec=/usr/bin/startplasma-wayland\\n' > /usr/share/wayland-sessions/plasma.desktop")   # it comes with plasma-workspace
+        self.write("units/gdm", "")
+        self.write("units/NetworkManager", "")
+        self.write("units-default", "graphical.target\n")
+        (self.r / "etc/systemd/system/display-manager.service").symlink_to("/usr/lib/systemd/system/gdm.service")
+        self.write("etc/default/grub", 'GRUB_CMDLINE_LINUX_DEFAULT="loglevel=3 quiet"\n')
+        self.write("boot/grub/grub.cfg", self.read("etc/default/grub"))
+        before = self.state()
+        self.install()
+        self.assertIn("login screen (gdm) stays", self.said)
+        self.assertIn("Other desktops here: gnome", self.said)
+        self.assertIn("gdm.service", os.readlink(self.r / "etc/systemd/system/display-manager.service"))
+        self.assertFalse((self.r / "units/sddm").exists())
+        self.assertEqual(self.read("boot/grub/grub.cfg"), 'GRUB_CMDLINE_LINUX_DEFAULT="loglevel=3 quiet splash"\n')
+        # Plasma without plasma-desktop is a black screen: left out of the list, until it is installed
+        self.assertIn("[Desktop Entry]\nTryExec=/usr/bin/kaccess\nExec=/usr/bin/startplasma-wayland\n", self.read("usr/local/share/wayland-sessions/plasma.desktop"))
+        self.uninstall("--apply")
+        self.assertEqual(self.state(), before)
+        self.assertEqual(self.read("log/app-theme"), "leave\n")
 
     def test_a_failed_build_changes_nothing(self):
         for setup in (lambda: None, self.cachyos):

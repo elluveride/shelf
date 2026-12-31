@@ -91,6 +91,11 @@ class Report(unittest.TestCase):
             self.assertIn(words, text)
         self.assertEqual(report.Cleaner([])("Virtual-1 1440x900@75.00*! for wilma@example.org"), "Virtual-1 1440x900@75.00*! for <mail>")
 
+    def test_the_usb_image_has_a_plain_name(self):
+        for name in ("shelf", "shelf-live"):
+            with mock.patch.object(report.os, "uname", lambda: os.uname_result(("Linux", name, "7.3", "", "x86_64"))):
+                self.assertNotIn(name, dict(report.secrets()))
+
     def test_a_short_name_is_only_taken_out_as_a_word(self):
         clean = report.Cleaner([("al", "<user>")])
         self.assertEqual(clean("al started Al's signal journal"), "<user> started <user>'s signal journal")

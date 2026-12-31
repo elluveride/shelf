@@ -6,12 +6,14 @@
   vm.py new NAME [IMAGE] [--empty]    a fresh machine on top of an image (default arch), or with an empty disk; takes a moment
   vm.py start NAME [options]          boot it and wait until it answers
         --card virtio|qxl|std|vmware|none   --heads N   --res WxH   --mem MB   --cpus N   --bios   --share DIR   --second
+        --card2 virtio|qxl|std        a second graphics card with a screen of its own (its picture: shot NAME OUT 0 --card2)
+        --windows-clock               the clock runs in local time, as Windows leaves it
                                       --second: with an empty second disk, to install another system on
         --usb FILE                    boot this image from a USB stick (read-only)
   vm.py run NAME [--user] CMD...      run a command inside, as root or in tester's session; exits with its code
   vm.py put NAME FILE... DEST         copy files in (DEST a folder, or a file name for one file)
   vm.py get NAME FILE DEST            copy a file out
-  vm.py shot NAME OUT.png [HEAD]      picture of the screen, as the graphics card shows it
+  vm.py shot NAME OUT.png [HEAD] [--card2]   picture of the screen, as the graphics card shows it
   vm.py key NAME meta_l-spc ret ...   press keys (QEMU's key names, joined by -)
   vm.py type NAME TEXT                type text (US layout)
   vm.py click NAME X Y [right|double] move there and click; "move" only moves. Pixels of the last picture
@@ -22,6 +24,7 @@
 Machines live in ~/.cache/shelf-dev/vm (SHELF_VM_DIR), QEMU in its folder root/. One runs at a time, as the user unit
 shelf-vm-NAME with idle priority, at most 4 processors and 6 GB. There is no window, no host graphics card and no
 host folder but the one given with --share, which is read-only. Commands go in through QEMU's guest agent.
+SHELF_VM_USER: the account behind "run --user", if it isn't tester.
 """
 import argparse, base64, hashlib, json, os, shlex, shutil, socket, struct, subprocess, sys, time, urllib.request
 from pathlib import Path
@@ -170,7 +173,7 @@ SESSION = ('export XDG_RUNTIME_DIR=/run/user/$(id -u); export DBUS_SESSION_BUS_A
 
 def in_guest(name, command, user=False, timeout=3600):
     """(code, stdout, stderr) of a shell command inside, as root or as tester with the session's environment"""
-    argv = ['/usr/bin/runuser', '-l', 'tester', '-c', SESSION + command] if user else \
+    argv = ['/usr/bin/runuser', '-l', os.environ.get('SHELF_VM_USER', 'tester'), '-c', SESSION + command] if user else \
            ['/usr/bin/env', 'HOME=/root', 'PATH=/usr/local/bin:/usr/bin', 'LANG=C.UTF-8', '/usr/bin/bash', '-c', command]
     with Agent(name) as a:
         return a.run(argv, timeout)
@@ -277,9 +280,10 @@ def freeze(name, target, second=False):
 
 # --- the machine ---------------------------------------------------------------------------------------------------
 CARDS = {'virtio': 'virtio-vga', 'qxl': 'qxl-vga', 'std': 'VGA', 'vmware': 'vmware-svga'}
+SECOND = {'virtio': 'virtio-gpu-pci', 'qxl': 'qxl', 'std': 'secondary-vga'}
 
 
-def command(d, card='virtio', heads=1, res='1440x900', mem=6144, cpus=4, bios=False, share=None, second=False, usb=None):
+def command(d, card='virtio', heads=1, res='1440x900', mem=6144, cpus=4, bios=False, share=None, second=False, usb=None, card2=None, windows_clock=False):
     """QEMU's command line. Never anything of the host's graphics card in it, and no host folder but `share`."""
     if not 1 <= cpus <= MAX_CPUS or not 512 <= mem <= MAX_MEM:
         raise Error(f'at most {MAX_CPUS} processors and {MAX_MEM} MB: this computer is in use')
@@ -289,7 +293,8 @@ def command(d, card='virtio', heads=1, res='1440x900', mem=6144, cpus=4, bios=Fa
          '-qmp', f'unix:{d}/qmp,server=on,wait=off', '-serial', f'file:{d}/serial.log',
          '-device', 'virtio-serial-pci', '-chardev', f'socket,id=agent,path={d}/agent,server=on,wait=off',
          '-device', 'virtserialport,chardev=agent,name=org.qemu.guest_agent.0',
-         '-drive', f'file={d}/disk.qcow2,if=virtio,discard=unmap,cache=unsafe',
+         # a place in the boot order of its own: with one device more the firmware looks for the disk where it was, and tries the network for minutes
+         '-drive', f'file={d}/disk.qcow2,if=none,id=disk,discard=unmap,cache=unsafe', '-device', 'virtio-blk-pci,drive=disk,bootindex=1',
          '-netdev', 'user,id=net', '-device', 'virtio-net-pci,netdev=net,mac=52:54:00:5e:1f:01,romfile=',
          '-device', 'virtio-rng-pci', '-device', 'qemu-xhci', '-device', 'usb-tablet', '-device', 'usb-kbd',
          '-audiodev', 'none,id=quiet', '-device', 'ich9-intel-hda', '-device', 'hda-duplex,audiodev=quiet']
@@ -309,6 +314,10 @@ def command(d, card='virtio', heads=1, res='1440x900', mem=6144, cpus=4, bios=Fa
         more = {'virtio': f',max_outputs={heads}' if heads > 1 else '', 'qxl': f',max_outputs={heads}' if heads > 1 else '',
                 'std': '', 'vmware': ''}[card]
         q += ['-device', f"{CARDS[card]},id=card{'' if card == 'vmware' else size}{more}"]
+    if card2:
+        q += ['-device', f'{SECOND[card2]},id=card2' + ('' if card2 == 'qxl' else ',xres=1280,yres=800')]
+    if windows_clock:
+        q += ['-rtc', 'base=localtime']
     if share:
         q += ['-virtfs', f'local,path={share},mount_tag=share,security_model=none,readonly=on']
     return q
@@ -361,12 +370,12 @@ def png_size(path):
         return struct.unpack('>II', f.read(24)[16:24])
 
 
-def shot(name, out, head=0):
+def shot(name, out, head=0, card2=False):
     out = Path(out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
-    more = {'device': 'card', 'head': head} if head else {}
+    more = {'device': 'card2' if card2 else 'card', 'head': head} if head or card2 else {}
     qmp(name).cmd('screendump', filename=str(out), format='png', **more)
-    if not head:
+    if not more:
         (folder(name) / 'size').write_text('%d %d' % png_size(out))
     return out
 
@@ -427,10 +436,13 @@ def main():
     q.add_argument('--share')
     q.add_argument('--second', action='store_true')
     q.add_argument('--usb')
+    q.add_argument('--card2', choices=[*SECOND])
+    q.add_argument('--windows-clock', action='store_true')
     s['run'].add_argument('command', nargs=argparse.REMAINDER)
     s['put'].add_argument('files', nargs='+')
     s['get'].add_argument('source'), s['get'].add_argument('dest')
     s['shot'].add_argument('out'), s['shot'].add_argument('head', nargs='?', type=int, default=0)
+    s['shot'].add_argument('--card2', action='store_true')
     s['key'].add_argument('keys', nargs='+')
     s['type'].add_argument('text')
     s['click'].add_argument('x', type=int), s['click'].add_argument('y', type=int)
@@ -448,7 +460,8 @@ def main():
         print('machines:', ' '.join(d.name + (' (running)' if d.name in on else '') for d in sorted(MACHINES.glob('*'))))
     elif a.do == 'new': new(a.name, a.image, a.empty)
     elif a.do == 'start':
-        start(a.name, card=a.card, heads=a.heads, res=a.res, mem=a.mem, cpus=a.cpus, bios=a.bios, share=a.share, second=a.second, usb=a.usb and str(Path(a.usb).resolve()))
+        start(a.name, card=a.card, heads=a.heads, res=a.res, mem=a.mem, cpus=a.cpus, bios=a.bios, share=a.share, second=a.second, usb=a.usb and str(Path(a.usb).resolve()),
+              card2=a.card2, windows_clock=a.windows_clock)
     elif a.do == 'run':
         words = a.command
         if user := words[:1] == ['--user']:
@@ -469,7 +482,7 @@ def main():
     elif a.do == 'get':
         with Agent(a.name) as g:
             g.read(a.source, a.dest)
-    elif a.do == 'shot': print(shot(a.name, a.out, a.head))
+    elif a.do == 'shot': print(shot(a.name, a.out, a.head, a.card2))
     elif a.do == 'key':
         q = qmp(a.name)
         for k in a.keys:

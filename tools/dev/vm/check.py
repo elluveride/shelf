@@ -155,7 +155,7 @@ if desktop:   # without one the rest would only fail one after the other
         time.sleep(4)
         sign_in("after a restart", 1)
 
-faults = root("journalctl --no-pager -o cat | grep -E 'TypeError|ReferenceError|Unable to assign|dumped core|Out of memory|is not a type' | grep -v guest-exec | sort | uniq -c | head -8")
+faults = root("journalctl --no-pager -o cat | grep -E 'TypeError|ReferenceError|Unable to assign|Unregistered output type|dumped core|Out of memory|is not a type' | grep -v guest-exec | sort | uniq -c | head -8")
 check("no errors of Shelf's in the journal", not faults, faults)
 units = user("systemctl --user --failed --plain --no-legend --no-pager; systemctl --failed --plain --no-legend --no-pager")
 check("no failed services", not units, units)

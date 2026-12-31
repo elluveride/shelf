@@ -194,8 +194,19 @@ setup_account() {
   [ -f "$HOME/.local/share/shelf/setup-assistant.done" ] || touch "$HOME/.local/share/shelf/setup-assistant.pending"
 }
 
+# Shelf needs plasma-workspace, and that puts "Plasma" into the login screen's list: a black screen where plasma-desktop isn't installed.
+# This copy of the entry is looked at first, and says which program has to be there. It shows up again by itself with plasma-desktop.
+hide_empty_plasma() {
+  local entry=/usr/share/wayland-sessions/plasma.desktop mine=/usr/local/share/wayland-sessions/plasma.desktop
+  if [ ! -f "$entry" ] || [ -e "$mine" ] || pacman -Qq plasma-desktop >/dev/null 2>&1; then return 0; fi
+  sudo mkdir -p "${mine%/*}"
+  sed -e '/^TryExec=/d' -e '/^\[Desktop Entry\]/a TryExec=/usr/bin/kaccess' "$entry" | sudo tee "$mine" >/dev/null
+  info "\"Plasma\" is left out of the login screen's list until plasma-desktop is installed"
+}
+
 # Last, so that whatever failed before leaves the login screen you had. LOGIN_AGAIN: the command to run again
 setup_login_screen() {
+  hide_empty_plasma
   local other target DM
   DM=$(basename "$(readlink /etc/systemd/system/display-manager.service 2>/dev/null || true)" .service)
   if [ -n "$DM" ] && [ "$DM" != sddm ] && [ "${SHELF_LOGIN:-keep}" != shelf ]; then

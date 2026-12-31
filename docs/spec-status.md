@@ -144,7 +144,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | Cmd+Tab with Q, H, Down; Cmd+` | done | shell-keys-e2e.py † | |
 | Hide, Hide Others | done | shell/backend/windows.cpp, menu-keys.py † | |
 | Drag to an edge with a glass preview; Ctrl+Opt+arrows | done | tile-preview.py † | quarters by dragging to a corner: KWin's own, not checked |
-| ShelfKit, Qt, GTK 4, Firefox and VS Code all with lights, corners, shadow | partial | ShelfKit, Qt and Zen looked at; GTK 4, libadwaita, Electron and VS Code: foreign-look.py, corners and Shelf's shadow (glass/csdshadow.cpp; the rounding had cut the apps' own away) | lights: row "traffic lights on Electron" in 4.3; Firefox itself not looked at |
+| ShelfKit, Qt, GTK 4, Firefox and VS Code all with lights, corners, shadow | partial | ShelfKit, Qt and Zen looked at; GTK 4, libadwaita, Electron and VS Code: foreign-look.py, corners and Shelf's shadow (glass/csdshadow.cpp; the rounding had cut the apps' own away) | lights: row "traffic lights on Electron" in 4.3; Firefox (looked at in the USB image) has corners but its own flat buttons: one cross on the right, or all three on the left with Shelf's colors in other apps on |
 
 ## 5.4 Spotlight
 
@@ -331,7 +331,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 
 | Requirement | Status | Evidence | Open |
 |---|---|---|---|
-| Any PC, any graphics driver (high priority) | partial | [hardware.md](hardware.md) says what each kind of hardware does and what was tried | only ever run on the owner's PC; one tester (CachyOS, NVIDIA's driver), the rest in virtual machines; no USB image |
+| Any PC, any graphics driver (high priority) | partial | [hardware.md](hardware.md) says what each kind of hardware does and what was tried | only ever run on the owner's PC; one tester (CachyOS, NVIDIA's driver), the rest in virtual machines: [vm-tests.md](vm-tests.md). A USB image to try it is there ([live-usb.md](live-usb.md), test_live_image.py), started in virtual machines only |
 | - a session that can't start: the login screen says so and offers other desktops, simpler starts, Safe Mode, no black screen for ever | done (nested) | login-session.py `KWin never works`, `Safe Mode` ‡, test_session_defaults.py `a_shelf_that_doesnt_start` ‡, tst_login_sessions.qml ‡, SDDM's greeter in test mode | a real driver that fails; other login screens only get the notification in the next desktop |
 | - NVIDIA's own driver, AMD, Intel, two cards, none | built | test_session_defaults.py `kwin_starts_before_plasma` ‡ for the choices; facts from KWin's and NVIDIA's sources in [hardware.md](hardware.md) | untested on any such card |
 | - only the hardware that is there; GPU memory and load for amdgpu, i915, xe and NVIDIA's driver | done (stand-ins) | tst_hardware.cpp ‡, tst_cclayout.cpp ‡, tst_activitymonitor.cpp `gpuDrivers` ‡, spotlight-actions.test.mjs ‡; nested with a made-up /sys | no laptop and none of those cards tried; accounts from before keep "Not Available" |

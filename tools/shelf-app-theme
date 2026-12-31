@@ -6,6 +6,8 @@
   shelf-app-theme disable            puts everything back
   shelf-app-theme sync [dark|light]  follows the appearance; does nothing while it is off
   shelf-app-theme font               gives other apps the font of Settings > Appearance > Font (its own switch, not the one above)
+  shelf-app-theme remember           notes what a Shelf session changes in GNOME and GTK apps (shelf-firstrun, before the first one)
+  shelf-app-theme leave              puts that back, and turns the rest off (shelf-uninstall)
 
 What enable changes, all in the home folder:
   gtk-4.0/gtk.css          a marked block at the end
@@ -514,6 +516,44 @@ def put_font(ui, code):
         raise
 
 
+# ---------------------------------------------------------------- before Shelf, and after it
+# A Shelf session sets GNOME's color-scheme (ShellState), and Plasma's kded tells GTK 3 apps that the desktop shows their menu bar: in
+# GNOME they would stay dark, and their menus would be nowhere.
+SCHEME = (GSETTING[0], "color-scheme")
+MENUBAR = {"gtk-modules": "appmenu-gtk-module", "gtk-shell-shows-menubar": "1"}
+
+
+def remember():
+    path = DATA / "shelf/before-shelf.json"
+    if path.exists():
+        return
+    ini = read(CONFIG / "gtk-3.0/settings.ini")
+    write(path, json.dumps({"color-scheme": gsettings("get", *SCHEME), "existed": ini is not None, "gtk": {k: get_key(ini, "Settings", k) for k in MENUBAR}}) + "\n")
+
+
+def leave_shelf():
+    kept = disable() + disable(FONT_STATE)
+    path = DATA / "shelf/before-shelf.json"
+    try:
+        before = json.loads(read(path) or "{}")
+    except ValueError:
+        before = {}
+    if not before:
+        return kept
+    now = gsettings("get", *SCHEME)
+    if before.get("color-scheme") and now != before["color-scheme"] and now in ("prefer-dark", "default"):   # what Shelf sets
+        gsettings("set", *SCHEME, before["color-scheme"])
+    ini = CONFIG / "gtk-3.0/settings.ini"
+    text = read(ini)
+    if text is not None:
+        for key, ours in MENUBAR.items():
+            if get_key(text, "Settings", key) == ours:
+                text = set_key(text, "Settings", key, before["gtk"].get(key))
+        leave(ini, text, before.get("existed", True))
+    path.unlink()
+    return kept
+
+
 def main(argv):
     if os.geteuid() == 0:
         raise SystemExit("Run shelf-app-theme as your normal user: it only changes your own settings.")
@@ -528,6 +568,11 @@ def main(argv):
             print("left as you changed it:", k)
     elif what == "font" and len(argv) == 1:
         for k in font():
+            print("left as you changed it:", k)
+    elif what == "remember" and len(argv) == 1:
+        remember()
+    elif what == "leave" and len(argv) == 1:
+        for k in leave_shelf():
             print("left as you changed it:", k)
     elif what == "sync" and argv[1:] in ([], ["dark"], ["light"]):
         sync(argv[1] if len(argv) > 1 else mode_now())
