@@ -630,9 +630,22 @@ void ShelfGlassEffect::updateBlurRegion(EffectWindow *w)
     if (w->decorationHasAlpha() && decorationSupportsBlurBehind(w))
         frame = decorationBlurRegion(w);
 
+    // nearly all: apps leave out the rounded corners
+    bool wholeFrame = false;
+    if (content && !behindApp && w->decoration() && scope.isEmpty()) {
+        const RectF inside = w->contentsRect();
+        qreal area = content->isEmpty() ? inside.width() * inside.height() : 0;
+        for (const RectF &r : (content->translated(inside.topLeft()) & inside).rects())
+            area += r.width() * r.height();
+        wholeFrame = area > 0.95 * inside.width() * inside.height();
+    }
+    if (w->decoration() && w->decoration()->property("shelfSeeThrough").toBool() != wholeFrame)
+        w->decoration()->setProperty("shelfSeeThrough", wholeFrame);   // shelf-decoration paints its band accordingly
+
     if (content || frame) {
         GlassWindowData &data = m_windows[w];
         data.content = content;
+        data.wholeFrame = wholeFrame;
         data.frame = frame;
         data.behindApp = behindApp;
         data.shelfSurface = shelf || !ownGlass.isEmpty();
@@ -831,7 +844,9 @@ RegionF ShelfGlassEffect::blurRegion(EffectWindow *w) const
         const auto &content = it->second.content;
         const auto &frame = it->second.frame;
         if (content) {
-            if (it->second.behindApp)
+            if (it->second.wholeFrame && w->decoration())
+                region = RectF(QPointF(), w->frameGeometry().size());
+            else if (it->second.behindApp)
                 region = seeThrough(w);
             else if (content->isEmpty())
                 region = w->contentsRect();
@@ -1652,7 +1667,7 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
                                // left square glass outside the Dock's rounded corners
             tileRadii.append(std::min(info.tileRadius * zoom, std::min(tiles.last().width(), tiles.last().height()) / 2.0));
         else
-            tileRadii.append(zoom != 1.0 ? -zoom - 1 : -1); // the window's border radius (times the zoom)
+            tileRadii.append(-zoom - 1); // the window's border radius times the zoom
     }
 
     // Per tile: the blur-shape rects inside it, clipped to the repaint region, in device coords of the background.
@@ -1822,8 +1837,10 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
             }
             setOpacity(shown, t);
             const RectF nativeBox = tiles[t].scaled(viewport.scale()).rounded().translated(-scaledBackgroundRect.topLeft());
-            const qreal zoom = tileRadii[t] < 0 ? -tileRadii[t] - 1 : 1;   // -1 - zoom: window radius times zoom
-            const BorderRadius nativeRadius = (tileRadii[t] < 0 ? w->window()->borderRadius().scaled(zoom) : BorderRadius(tileRadii[t]))
+            const qreal zoom = tileRadii[t] < 0 ? -tileRadii[t] - 1 : 1;   // -1 - zoom: window radius times zoom (a plain -1 read as zoom 0: square blur at round corners)
+            // a decorated window's radius is its decoration's: Window has none then, and the blur stuck out at the corners
+            const BorderRadius windowRadius = w->decoration() ? BorderRadius::from(w->decoration()->borderRadius()) : w->window()->borderRadius();
+            const BorderRadius nativeRadius = (tileRadii[t] < 0 ? windowRadius.scaled(zoom) : BorderRadius(tileRadii[t]))
                                                   .scaled(viewport.scale()).rounded();
             shader->setUniform(boxLocation, QVector4D(nativeBox.horizontalCenter(), nativeBox.verticalCenter(),
                                                       nativeBox.width() * 0.5, nativeBox.height() * 0.5));

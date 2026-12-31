@@ -69,6 +69,7 @@ struct GlassWindowData
     bool menuTone = false;       // a menu: brightness and colour of its own (tokens glass.menuTone)
     int firstPanel = -1;         // the tiles from this one on are results panels (tokens glass.lightDim.panels)
     bool clearBlur = false;      // Control Center, Dock: hardly blurred (tokens glass.clearBlur)
+    bool wholeFrame = false;     // all of a decorated window's content is see-through: the title bar joins in
     bool behindApp = false;      // an app that asks for no blur itself (BlurBehind): wherever it is see-through
     bool tiled = false;          // one rounded glass tile per touching group of region rects (Control Center)
     qreal tileRadius = 0;

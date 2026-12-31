@@ -2,6 +2,7 @@
 
 #include "profile.h"
 #include "settingswindow.h"
+#include "shelf_tokens.h"
 #include "splitview.h"
 #include "tabbar.h"
 #include "terminalview.h"
@@ -20,6 +21,9 @@
 #include <QStackedWidget>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QtMath>
+
+#include <cmath>
 
 TerminalWindow *TerminalWindow::open(const QString &workDir, const QStringList &command, const QString &profile)
 {
@@ -309,10 +313,30 @@ void TerminalWindow::applyProfile()
             for (TerminalView *v : t->views())
                 v->applyProfile();
     winId();   // makes the QWindow
-    KWindowEffects::enableBlurBehind(windowHandle(), look.opacity < 100 && look.blur);
+    updateBlur();
     shelfui::setDarkTheme(p->dark());
     fillProfileMenus();
     update();
+}
+
+// All but the window's rounded corners at the bottom: KWin's blur is a rectangle otherwise.
+void TerminalWindow::updateBlur()
+{
+    const TermProfile look = Profile::instance()->profile(current() ? current()->profileName() : QString());
+    const int r = isMaximized() || isFullScreen() ? 0 : qRound(shelf::tokens::windowRadius);
+    QRegion region(0, 0, width(), height() - r);
+    for (int y = 0; y < r; ++y) {
+        const int in = qCeil(r - std::sqrt(r * r - (y + 0.5) * (y + 0.5)));
+        region += QRect(in, height() - r + y, width() - 2 * in, 1);
+    }
+    KWindowEffects::enableBlurBehind(windowHandle(), look.opacity < 100 && look.blur, region);
+}
+
+void TerminalWindow::resizeEvent(QResizeEvent *e)
+{
+    QWidget::resizeEvent(e);
+    if (windowHandle())
+        updateBlur();
 }
 
 void TerminalWindow::sizeToGrid(int columns, int lines)

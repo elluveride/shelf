@@ -518,6 +518,7 @@ def gen_cpp(t: dict, colors: dict) -> str:
           f"inline constexpr float trafficDiameter = {cf(tl['diameter'])};",
           f"inline constexpr float trafficSpacing = {cf(tl['spacing'])};",
           f"inline constexpr float trafficFirstCenterX = {cf(tl['firstCenterX'])};",
+          f"inline constexpr float titlebarSeeThrough = {cf(wo['titlebarSeeThrough'])};",
           f"inline constexpr float trafficCenterY = {cf(tl['centerY'])};",
           f"inline constexpr float trafficHoverScale = {cf(tl['hoverScale'])};",
           f"inline constexpr int trafficHoverInMs = {int(tl['hoverInMs'])};",

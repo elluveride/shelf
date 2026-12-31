@@ -29,6 +29,9 @@ public:
     void closePane();                              // Cmd+W: this terminal, then its tab, then the window
     void closeTab(int index);
 
+protected:
+    void resizeEvent(QResizeEvent *e) override;
+
 private:
     int currentIndex() const;
     SplitView *tabAt(int index) const;
@@ -40,6 +43,7 @@ private:
     void updateTitles();
     void updateTabRow();
     void applyProfile();
+    void updateBlur();
     void sizeToGrid(int columns, int lines);
     void correctGrid(int columns, int lines);
     template<typename F>
