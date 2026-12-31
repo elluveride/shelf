@@ -195,6 +195,14 @@ private Q_SLOTS:
         QCOMPARE(s.find(u"foo-same"_s)->depends, QStringList{u"a"_s});
         QCOMPARE(s.find(u"foo-doc"_s)->provides, QStringList{u"p"_s});
     }
+    void keysAreFingerprints()
+    {
+        const QString key(40, u'A');
+        const auto s = pkg::parseSrcinfo(u"pkgbase = x\n\tpkgver = 1\n\tpkgrel = 1\n\tvalidpgpkeys = ../../../../Documents/private\n\tvalidpgpkeys = /etc/x\n"
+                                         "\tvalidpgpkeys = DEADBEEF\n\tvalidpgpkeys = %1\n\tvalidpgpkeys = %2/../x\npkgname = x\n"_s.arg(key.toLower(), key), u"x86_64"_s);
+        QCOMPARE(s.keys, QStringList{key});
+    }
+
     void nothingHides()
     {
         QCOMPARE(pkg::visible(u"a\u202eb\u200bc\x07"_s), u"a\u27e8U+202E\u27e9b\u27e8U+200B\u27e9c\u27e8U+0007\u27e9"_s);

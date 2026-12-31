@@ -248,7 +248,11 @@ Srcinfo parseSrcinfo(const QString &text, const QString &arch)
         s.version = (epoch.isEmpty() ? QString() : epoch + u':') + ver + u'-' + base.value(u"pkgrel"_s).value(0);
     s.arch = base.value(u"arch"_s);
     s.sources = all(base, u"source"_s);
-    s.keys = base.value(u"validpgpkeys"_s);
+    // whole fingerprints only: they become file names, and "../../x" would carry a file of the user's into the build
+    static const QRegularExpression fingerprint(uR"(\A[0-9A-F]{40}\z)"_s);
+    for (const QString &k : base.value(u"validpgpkeys"_s))
+        if (fingerprint.match(k.toUpper()).hasMatch())
+            s.keys << k.toUpper();
     s.buildDepends = all(base, u"depends"_s) + all(base, u"makedepends"_s);
     s.buildDepends.removeDuplicates();
     for (const auto &[name, own] : std::as_const(packages)) {
