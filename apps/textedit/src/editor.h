@@ -2,7 +2,11 @@
 // The text area: one widget for plain text (QPlainTextEdit copes with big files), one for rich text, one face for both.
 #include <QPlainTextEdit>
 #include <QTextEdit>
+#include <QTextBlock>
+#include <QTextListFormat>
 #include <QWidget>
+
+class QTextTable;
 
 class Document;
 
@@ -15,7 +19,7 @@ protected:
     void keyPressEvent(QKeyEvent *e) override;
 };
 
-// Takes in only what TextEdit can save: text with its styles and pictures, no tables
+// Takes in only what TextEdit can save: text with its styles, lists, tables and pictures
 class RichEdit : public QTextEdit
 {
     Q_OBJECT
@@ -24,10 +28,26 @@ public:
     void pasteMatchingStyle();
     void insertPicture(const QTextImageFormat &f);     // in place of the selection
     static qreal widestPicture();
+    void setList(QTextListFormat::Style style, const QString &suffix);   // of the selected paragraphs; ListStyleUndefined: none
+    void insertTable(int rows, int columns);
+    void addRows(bool below);                          // and the next ones: of the table the cursor is in
+    void addColumns(bool after);
+    void removeRows();
+    void removeColumns();
+    void removeTable();
+    void mergeCells();
+    void splitCell();
 protected:
+    void keyPressEvent(QKeyEvent *e) override;
     bool canInsertFromMimeData(const QMimeData *source) const override;
     void insertFromMimeData(const QMimeData *source) override;
     QMimeData *createMimeDataFromSelection() const override;
+private:
+    QList<QTextBlock> selectedBlocks() const;
+    void moveItems(int by);                            // one level in or out
+    bool stepCell(int by);
+    struct Cells { int row, rows, column, columns; };
+    Cells selectedCells(const QTextTable *t) const;
 };
 
 class Editor : public QWidget

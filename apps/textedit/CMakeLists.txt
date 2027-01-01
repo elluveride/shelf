@@ -12,7 +12,7 @@ target_link_libraries(textedit-core PUBLIC Qt6::Gui Qt6::Widgets)
 
 find_package(KF6WindowSystem REQUIRED)
 qt_add_library(textedit-ui STATIC
-    src/editor.h src/editor.cpp src/bars.h src/bars.cpp src/editorwindow.h src/editorwindow.cpp src/app.h src/app.cpp)
+    src/editor.h src/editor.cpp src/bars.h src/bars.cpp src/ruler.h src/ruler.cpp src/editorwindow.h src/editorwindow.cpp src/app.h src/app.cpp)
 target_link_libraries(textedit-ui PUBLIC textedit-core shelfwidgets Qt6::DBus KF6::WindowSystem)
 qt_add_executable(shelf-textedit src/main.cpp)
 target_link_libraries(shelf-textedit PRIVATE textedit-ui)

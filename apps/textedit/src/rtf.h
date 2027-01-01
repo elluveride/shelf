@@ -62,6 +62,7 @@ Face face(const QString &name);    // "Inter-LightItalic" -> Inter, 300, true
 QTextTable *insertTable(QTextCursor &cursor, int rows, int columns);
 QTextCharFormat typing(const QTextCharFormat &cell);   // the look of text in a cell with that format
 void evenColumns(QTextTable *table);   // after columns came or went
+void dressCells(QTextTable *table);    // after rows or columns came: the new cells look like their neighbours
 // the names of the pictures in a document, in order: equal lists = equal pictures (the name is a hash of the bytes)
 QStringList pictures(const QTextDocument *doc);
 

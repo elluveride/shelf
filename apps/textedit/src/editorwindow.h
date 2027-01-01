@@ -1,4 +1,5 @@
 #pragma once
+#include "ruler.h"
 #include "document.h"
 
 #include <QMainWindow>
@@ -60,6 +61,7 @@ Q_SIGNALS:
 protected:
     void closeEvent(QCloseEvent *e) override;
     void changeEvent(QEvent *e) override;
+    void resizeEvent(QResizeEvent *e) override;
     void paintEvent(QPaintEvent *e) override;
 
 private:
@@ -86,6 +88,9 @@ private:
     void buildMenus();
     void refresh();
     void syncFormat();
+    void syncRuler();
+    void setIndents(const Ruler::Marks &m);
+    void insertTable();
     void applyTheme();
     void handle(Document::Saved result, Then then);
     void writeTo(const QString &path, Then then);
@@ -114,10 +119,13 @@ private:
     shelfui::DocTabs *m_tabs;
     bool m_syncing = false;
     FormatBar *m_format;
+    Ruler *m_ruler;
     FindBar *m_find;
     QMenu *m_recent = nullptr;
     QAction *m_saveAction = nullptr, *m_revert = nullptr, *m_undo = nullptr, *m_redo = nullptr, *m_convert = nullptr, *m_wrap = nullptr, *m_picture = nullptr, *m_rename = nullptr;
-    QMenu *m_fontMenu = nullptr, *m_textMenu = nullptr;
+    QMenu *m_fontMenu = nullptr, *m_textMenu = nullptr, *m_tableMenu = nullptr;
+    QAction *m_rulerAction = nullptr, *m_insertTable = nullptr, *m_mergeCells = nullptr, *m_splitCell = nullptr;
+    QList<QAction *> m_inTable;                    // what needs the cursor in one
     QList<QAction *> m_plainOnly, m_tabActions;
     QAction *m_closeWindow = nullptr;
     bool m_closing = false, m_asking = false;

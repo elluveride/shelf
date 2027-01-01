@@ -19,6 +19,7 @@
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QTextDocumentFragment>
+#include <QTextOption>
 #include <QUuid>
 
 #include <algorithm>
@@ -67,6 +68,11 @@ Document::Document(Kind kind, QObject *parent)
     m_text->setUndoRedoEnabled(false);
     m_text->setDocumentMargin(kMargin);
     m_text->setIndentWidth(Rtf::kIndent);
+    if (kind == Kind::Rich) {
+        QTextOption o = m_text->defaultTextOption();
+        o.setTabStopDistance(36);      // half an inch, as in every rich text file that names no other
+        m_text->setDefaultTextOption(o);
+    }
     m_text->setUndoRedoEnabled(true);
     m_text->setModified(false);
     m_pause.setSingleShot(true);

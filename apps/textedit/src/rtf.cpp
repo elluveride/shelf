@@ -1488,6 +1488,26 @@ QTextTable *insertTable(QTextCursor &cursor, int rows, int columns)
     return t;
 }
 
+void dressCells(QTextTable *t)
+{
+    const auto known = [t](int r, int c) { return r >= 0 && c >= 0 && r < t->rows() && c < t->columns() && t->cellAt(r, c).format().hasProperty(CellWords); };
+    for (int r = 0; r < t->rows(); ++r)
+        for (int c = 0; c < t->columns(); ++c) {
+            if (known(r, c)) continue;
+            int from = r - 1;                          // the row above, which is dressed by now; else the next one that is
+            if (!known(from, c)) for (from = r + 1; from < t->rows() && !known(from, c); ++from) { }
+            const int row = known(from, c) ? from : r;
+            int column = c;
+            if (row == r) for (column = c - 1; column >= 0 && !known(r, column); --column) { }
+            if (!known(row, column)) continue;
+            QTextCharFormat f = t->cellAt(row, column).format();
+            f.clearProperty(QTextFormat::TableCellRowSpan);
+            f.clearProperty(QTextFormat::TableCellColumnSpan);
+            f.clearProperty(NoCell);
+            t->cellAt(r, c).setFormat(f);
+        }
+}
+
 void evenColumns(QTextTable *table)
 {
     QTextTableFormat f = table->format();

@@ -59,7 +59,7 @@ ui.check("looking changed nothing", rtf.read_bytes() == before)
 
 # ---- Write with Jarvis from the menu of the selected text
 chord(30)
-ui.pointer("move", g[0] + 90, g[1] + 90, "wait", 80, "click", "right")
+ui.pointer("move", g[0] + 90, g[1] + 122, "wait", 80, "click", "right")
 time.sleep(0.8)
 ui.capture(f"textedit-menu-{mode}")
 ui.key(103)

@@ -90,6 +90,9 @@ void App::clearRecent()
 
 bool App::newIsPlain() const { return settings().value(u"newDocumentsArePlain"_s, false).toBool(); }
 
+bool App::rulerShown() const { return settings().value(u"ruler"_s, true).toBool(); }
+void App::setRulerShown(bool on) { settings().setValue(u"ruler"_s, on); }
+
 QList<EditorWindow *> App::windows() const
 {
     QList<EditorWindow *> out;
