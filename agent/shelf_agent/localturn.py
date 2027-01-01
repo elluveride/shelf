@@ -15,7 +15,7 @@ import time
 import uuid
 from datetime import datetime
 
-from . import ollama, tools
+from . import ollama, resident_router, tools
 from .api import ApiError
 from .ollama import LocalError
 
@@ -230,12 +230,23 @@ class Clock:
             self.left = max(0.05, self.left - (time.monotonic() - t))
 
 
-async def _ask(engine, turn, m, url: str, body: dict, clock: Clock, on_text, on_quiet, on_think=None):
-    watch = Watch(m.name, on_quiet, on_think)
-    if m.thinking:      # minutes on a processor, so off where the model can do without
+async def _ask(engine, turn, m, url: str, body: dict, clock: Clock, on_text, on_quiet, on_think=None, admission=None):
+    if admission is not None:
+        await admission.check()  # last check before the existing local transport
+        budget = admission.decision.thinking_budget
+        if budget is not None:
+            budget = min(budget, body["max_tokens"] - 1)
+            if budget < 1024:
+                raise LocalError("adaptive", "Not enough context for the verified reasoning mode.")
+            body["thinking"] = {"type": "enabled", "budget_tokens": budget}
+    elif m.thinking:      # minutes on a processor, so off where the model can do without
         body["thinking"] = {"type": "disabled"} if m.thinking == "off" else {"type": "enabled", "budget_tokens": 1024}
+    watch = Watch(m.name, on_quiet, on_think)
     try:
-        msg = await clock.run(engine.local_client.at(url).stream("", {"model": m.send_as, **body}, on_text=on_text,
+        client = engine.local_client.at(url)
+        if admission is not None:
+            client.retries = 0  # no repeated generation with stale admission
+        msg = await clock.run(client.stream("", {"model": m.send_as, **body}, on_text=on_text,
                                                                  cancel_event=turn.cancel_event, watch=watch))
     except ApiError as e:
         raise ollama.explain(e, m.name) from None
@@ -256,23 +267,37 @@ def system_text(engine, settings, m) -> str:
     return "\n\n".join(p.strip() for p in parts if p)
 
 
-def offered(engine, settings, m) -> tuple[list[dict], list[str]]:
+def offered(engine, settings, m, *, adaptive=False, allow_tools=True) -> tuple[list[dict], list[str]]:
     """(tools for this model, names of the ones left out for lack of room). Never Anthropic's web search."""
-    if not m.tools:
+    if not m.tools or not allow_tools:
         return [], []
-    defs = tools.definitions(False, [t.definition() for t in engine.mcp.tools()], memory=settings.memory)
+    defs = tools.definitions(False, [] if adaptive else [t.definition() for t in engine.mcp.tools()], memory=settings.memory)
+    if adaptive:
+        defs = [d for d in defs if d["name"] not in resident_router.BLOCKED_TOOLS]
     defs = [{k: d[k] for k in ("name", "description", "input_schema")} for d in defs]
     return pick_tools(defs, system_text(engine, settings, m), m.window or min(ollama.STANDARD_WINDOW, m.limit or ollama.STANDARD_WINDOW))
 
 
-async def chat(engine, turn, settings):
+async def chat(engine, turn, settings, *, admission=None):
     conv, cid, url, name = turn.conv, turn.conv.id, settings.localUrl, settings.localModel
     status = lambda text: engine.sink.notice(cid, "status", text, "")  # noqa: E731
-    clock = Clock(name)
-    m = await clock.run(ollama.prepare(url, name, on_load=lambda: status(f"Starting “{name}”")))
+    if admission is not None:
+        name = admission.decision.model
+        clock = Clock(name)
+        m = await clock.run(admission.check())   # never prepare a model or change residency
+    else:
+        clock = Clock(name)
+        m = await clock.run(ollama.prepare(url, name, on_load=lambda: status(f"Starting “{name}”")))
     system = system_text(engine, settings, m)
-    defs, _ = offered(engine, settings, m)
+    allow_tools = admission is None or "tools" in admission.decision.required
+    if not allow_tools and m.tools:
+        system += "\n\n" + NO_TOOLS_NOTE
+    defs, _ = offered(engine, settings, m, adaptive=admission is not None, allow_tools=allow_tools)
+    if admission is not None and allow_tools and not defs:
+        raise LocalError("adaptive", "The chosen resident model has no room for required tools.")
     schemas = {d["name"]: d["input_schema"] for d in defs}
+    if admission is not None:
+        turn.adaptive_offered = frozenset(schemas)  # independently enforce at Engine dispatch
     fixed = tokens(system) + sum(tokens(json.dumps(d)) + 6 for d in defs)
     room = m.window - reserve(m.window) - fixed
     now = datetime.now().astimezone()
@@ -294,7 +319,7 @@ async def chat(engine, turn, settings):
     for _ in range(MAX_ROUNDS):
         said["round"] = False
         sent, cut = fit(for_ollama([dict(x, content=[clock_line, *x["content"]]) if x is asked else x for x in conv.messages], m.pictures), room)
-        if sent is None:
+        if sent is None or (admission is not None and cut):
             raise ollama.too_long(m.name, m.window)
         if cut and not told_cut:
             told_cut = True
@@ -303,7 +328,7 @@ async def chat(engine, turn, settings):
         if defs:
             body["tools"] = defs
         msg = await _ask(engine, turn, m, url, body, clock, on_text, lambda: status(f"“{m.name}” is reading. On this computer the first word can take a while"),
-                         lambda: status(f"“{m.name}” is thinking"))
+                         lambda: status(f"“{m.name}” is thinking"), admission=admission)
         text = "".join(b.get("text", "") for b in msg.content if b.get("type") == "text")
         uses = [b for b in msg.content if b.get("type") == "tool_use"]
         for b in uses:

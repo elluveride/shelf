@@ -82,6 +82,7 @@ class Settings:
     model: str = ""   # API key mode's model ("" = Jarvis' default, Opus 5.5); Settings > Jarvis > Model
     localModel: str = ""
     localUrl: str = ""
+    adaptiveRouter: object = field(default_factory=dict)  # absent/empty defaults to legacy
     extra: dict = field(default_factory=dict)
 
     def system_prompt(self) -> str:
@@ -127,6 +128,8 @@ def load(path: Path | None = None) -> Settings:
         s.historyDays = max(0.0, float(raw.get("historyDays", s.historyDays) or 0))
     except (TypeError, ValueError):
         pass
+    if "adaptiveRouter" in raw:
+        s.adaptiveRouter = raw["adaptiveRouter"]  # preserve malformed values for fail-closed routing
     if isinstance(raw.get("mcpServers"), dict):
         s.mcpServers = raw["mcpServers"]
     if isinstance(raw.get("voice"), dict):
@@ -149,6 +152,8 @@ def save(s: Settings, path: Path | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     d = asdict(s)
     d.pop("extra", None)
+    if d["adaptiveRouter"] == {}:
+        d.pop("adaptiveRouter")  # no new key in the default legacy settings file
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(d, indent=2) + "\n")
     tmp.replace(path)
