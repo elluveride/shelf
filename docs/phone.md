@@ -32,6 +32,9 @@ A small protocol with one schema and limits on every field is easier to check. K
 - **Order on the line:** messages first, then pictures of the screen, then files. Files and pictures travel in pieces of at most 32 KiB and only a little of them is on the way
   at a time, so a text waits for one piece at the most, never for a file.
 
+- **Confirmations** (`file.got`, `video.shown`, under `acks` in the schema) come as fast as the data goes, so they don't count as messages; their own limit is 600 a second with a reserve of 1200.
+  Frames of kind 2 and 3 aren't messages either: files are held by the window, pictures by `videoBehind` and `videoPerSecond`.
+
 ### Files
 
 Both directions work the same. The sender makes a number for each offer; the phone's are even, the PC's odd.

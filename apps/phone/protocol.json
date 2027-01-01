@@ -3,8 +3,8 @@
   "version": 2,
   "port": 47321,
   "limits": {
-    "$comment": "frameNew: bytes in a frame before the phone is known; frame: afterwards. perSecond and burst: messages (frames of kind 1). seconds: patience with a stranger",
-    "frameNew": 2048, "frame": 524288, "depth": 6, "perSecond": 20, "burst": 200, "strangers": 4, "seconds": 10, "pairSeconds": 120, "pairTries": 5,
+    "$comment": "frameNew: bytes in a frame before the phone is known; frame: afterwards. perSecond and burst: messages (frames of kind 1, without those under acks). acksPerSecond and acksBurst: those. seconds: patience with a stranger",
+    "frameNew": 2048, "frame": 524288, "depth": 6, "perSecond": 20, "burst": 200, "acksPerSecond": 600, "acksBurst": 1200, "strangers": 4, "seconds": 10, "pairSeconds": 120, "pairTries": 5,
     "$files": "fileChunk: bytes of a file in one frame of kind 3. fileWindow: bytes on the way that the other hasn't confirmed. fileOffers: offers open at a time in each direction. fileAskSeconds: how long a question waits. fileKeepSeconds: how long a broken-off transfer can go on",
     "fileChunk": 32768, "fileWindow": 1048576, "fileOffers": 4, "fileAskSeconds": 120, "fileKeepSeconds": 600,
     "$video": "videoChunk: bytes of a picture in one frame of kind 2. videoPicture: bytes of a whole one. videoBehind: pictures on the way that the PC hasn't shown. videoPerSecond: bytes",
@@ -108,5 +108,7 @@
     "input.text": { "id": "i1-2147483647", "text": "s1000" },
     "scan.start": { "re": "i1-2147483647" }
   },
+  "$acks": "Confirmations that come as fast as files and pictures go; they have a limit of their own",
+  "acks": ["file.got", "video.shown"],
   "stranger": ["hello", "pair.qr", "pair.start", "pair.nonce", "pair.ok", "pair.no"]
 }
