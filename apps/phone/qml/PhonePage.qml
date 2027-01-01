@@ -20,7 +20,7 @@ Column {
                 id: words
                 anchors { left: glyph.right; leftMargin: Tokens.phoneAppGap; right: battery.left; rightMargin: Tokens.phoneAppGap; verticalCenter: parent.verticalCenter }
                 spacing: 2
-                Text { objectName: "phoneName"; width: parent.width; elide: Text.ElideRight; text: page.s.name || ""; font: Tokens.title3StyleEmphasizedFont; color: Tokens.labelPrimary }
+                Text { objectName: "phoneName"; Accessible.role: Accessible.StaticText; Accessible.name: text; width: parent.width; elide: Text.ElideRight; text: page.s.name || ""; font: Tokens.title3StyleEmphasizedFont; color: Tokens.labelPrimary }
                 Row {
                     spacing: Tokens.settingsStatusGap
                     Rectangle {
@@ -30,6 +30,7 @@ Column {
                     }
                     Text {
                         objectName: "phoneStatus"
+                        Accessible.role: Accessible.StaticText; Accessible.name: text
                         text: !page.there ? (page.s.trouble === "network" ? qsTr("No home network") : qsTr("Not connected")) : page.s.system ? qsTr("Connected, %1").arg(page.s.system) : qsTr("Connected")
                         font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary
                     }
@@ -41,7 +42,7 @@ Column {
                 anchors { right: parent.right; rightMargin: Tokens.phoneAppCardPadding; verticalCenter: parent.verticalCenter }
                 spacing: 4
                 SFSymbol { visible: page.s.charging === true; anchors.verticalCenter: parent.verticalCenter; name: "bolt.fill"; pointSize: Tokens.subheadlineStyleFont.pixelSize; color: Tokens.labelSecondary }
-                Text { objectName: "phoneBattery"; text: qsTr("%1 %").arg(page.s.battery === undefined ? 0 : page.s.battery); font: Tokens.bodyFont; color: page.s.battery <= 20 && !page.s.charging ? Tokens.widgetBatteryLow : Tokens.labelSecondary }
+                Text { objectName: "phoneBattery"; Accessible.role: Accessible.StaticText; Accessible.name: page.s.charging ? qsTr("Battery %1, charging").arg(text) : qsTr("Battery %1").arg(text); text: qsTr("%1 %").arg(page.s.battery === undefined ? 0 : page.s.battery); font: Tokens.bodyFont; color: page.s.battery <= 20 && !page.s.charging ? Tokens.widgetBatteryLow : Tokens.labelSecondary }
             }
         }
     }
@@ -52,6 +53,7 @@ Column {
         Repeater {
             model: [{ id: "messages", text: qsTr("Messages"), show: Phone.able.includes("sms.read") },
                     { id: "screen", text: qsTr("Show Screen"), show: Phone.able.includes("screen") },
+                    { id: "camera", text: qsTr("Use as Camera"), show: Phone.able.includes("camera") },
                     { id: "files", text: qsTr("Send Files…"), show: Phone.able.includes("files") },
                     { id: "scan", text: qsTr("Scan a Document"), show: Phone.able.includes("files") && Phone.able.includes("scan") },
                     { id: "ring", text: page.s.ringing ? qsTr("Stop Ringing") : qsTr("Ring Phone"), show: Phone.able.includes("ring") }]
@@ -62,7 +64,7 @@ Column {
                 capsule: true
                 text: modelData.text
                 Accessible.role: Accessible.Button; Accessible.name: text; Accessible.onPressAction: clicked()
-                onClicked: modelData.id === "messages" ? Phone.openMessages() : modelData.id === "screen" ? Phone.openScreen() : modelData.id === "ring" ? Phone.ring(!page.s.ringing) : modelData.id === "scan" ? Phone.scan() : page.wantsFiles()
+                onClicked: modelData.id === "messages" ? Phone.openMessages() : modelData.id === "screen" ? Phone.openScreen() : modelData.id === "camera" ? Phone.openCamera() : modelData.id === "ring" ? Phone.ring(!page.s.ringing) : modelData.id === "scan" ? Phone.scan() : page.wantsFiles()
             }
         }
     }
@@ -132,7 +134,8 @@ Column {
                     { id: "clipboard", label: qsTr("Shared Clipboard"), detail: qsTr("What you copy here can be pasted on the phone, and the other way round. Passwords marked as secret are left out.") },
                     { id: "pages", label: qsTr("Web Pages"), detail: qsTr("A page sent from the phone is offered here, never opened by itself.") },
                     { id: "media", label: qsTr("Now Playing"), detail: qsTr("What plays on the phone appears in Control Center.") },
-                    { id: "screen", label: qsTr("Screen"), detail: qsTr("See the phone's screen in a window. Android asks on the phone each time.") }]
+                    { id: "screen", label: qsTr("Screen"), detail: qsTr("See the phone's screen in a window. Android asks on the phone each time.") },
+                    { id: "camera", label: qsTr("Camera"), detail: qsTr("The phone's camera for apps on this computer, while its window is open.") }]
             SettingRow {
                 id: row
                 required property var modelData

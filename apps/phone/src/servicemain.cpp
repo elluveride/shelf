@@ -55,6 +55,8 @@ int main(int argc, char *argv[])
     }
     auto bus = QDBusConnection::sessionBus();
     PhoneService service;
+    // without the bus nobody can reach it or switch it off: an open port must not outlive the session
+    bus.connect(QString(), u"/org/freedesktop/DBus/Local"_s, u"org.freedesktop.DBus.Local"_s, u"Disconnected"_s, &app, SLOT(quit()));
     if (!bus.isConnected() || !bus.registerObject(u"/Phone"_s, &service, QDBusConnection::ExportScriptableContents) || !bus.registerService(u"org.shelf.Phone1"_s)) {
         fprintf(stderr, "shelf-phone-link: no session bus, or it runs already\n");
         return 3;

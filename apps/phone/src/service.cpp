@@ -15,7 +15,7 @@
 using namespace Qt::StringLiterals;
 
 static constexpr int kAnswerMs = 20000, kAwayMs = 60000, kWaiting = 32;
-static constexpr const char *kPhone = "org.shelf.PhoneApp", *kMessages = "org.shelf.Messages", *kShell = "org.shelf.Shell", *kFinder = "org.shelf.Finder", *kScreen = "org.shelf.PhoneScreen";
+static constexpr const char *kPhone = "org.shelf.PhoneApp", *kMessages = "org.shelf.Messages", *kShell = "org.shelf.Shell", *kFinder = "org.shelf.Finder", *kScreen = "org.shelf.PhoneScreen", *kCamera = "org.shelf.PhoneCamera";
 
 static QString runtime(const QString &name)
 {
@@ -29,7 +29,7 @@ static QString json(const QJsonObject &o)
 
 QStringList PhoneService::features()
 {
-    return {u"notifications"_s, u"messages"_s, u"files"_s, u"clipboard"_s, u"pages"_s, u"media"_s, u"calls"_s, u"screen"_s};
+    return {u"notifications"_s, u"messages"_s, u"files"_s, u"clipboard"_s, u"pages"_s, u"media"_s, u"calls"_s, u"screen"_s, u"camera"_s};
 }
 
 PhoneService::PhoneService(QObject *parent)
@@ -194,7 +194,7 @@ void PhoneService::SetFeature(const QString &feature, bool on)
         m_player.clear();
     if (feature == u"files" && !on)
         m_files.clear();
-    if (feature == u"screen" && !on && m_video.what() == u"screen")
+    if (!on && !feature.isEmpty() && m_video.what() == feature)
         m_video.stop(u"off"_s);
     if (feature == u"clipboard" && !on)
         m_clip.clear();
@@ -362,7 +362,7 @@ void PhoneService::Ring(bool on)
 
 QDBusUnixFileDescriptor PhoneService::StartVideo(const QString &what, const QString &side, int most)
 {
-    if (!only({kScreen}))
+    if (what == u"camera" ? !only({kCamera}) : !only({kScreen}))
         return {};
     if (!on(what) || !can(what) || !(side.isEmpty() || (what == u"camera" && (side == u"back" || side == u"front")))) {
         fail(m_link.connected() ? u"off"_s : u"gone"_s);

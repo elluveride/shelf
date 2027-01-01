@@ -6,7 +6,7 @@ here=$(dirname "$(realpath "$0")"); build=$(realpath "$1"); out=$(realpath -m "$
 mkdir -p "$out/shots"
 [ -x "$build/bin/shelf-fakeinput" ] || bash "$here/fakeinput/build.sh" "$build/bin/shelf-fakeinput" > /dev/null
 export UIDRIVE_BUILD=$build UIDRIVE_OUT=$out/shots DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent GSETTINGS_BACKEND=memory SHELF_START_DIR=$out/start
-export SHELF_PHONE_LISTEN=127.0.0.1 SHELF_PHONE_PORT=${SHELF_PHONE_PORT:-47399}
+export SHELF_PHONE_LISTEN=127.0.0.1 SHELF_PHONE_PORT=${SHELF_PHONE_PORT:-$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')}
 export SHOT_WIDGETS='{"version":1,"widgets":[{"id":"b1","kind":"batteries","size":"medium","col":0,"row":0}]}'
 rc=0
 for mode in "${@:-light}"; do

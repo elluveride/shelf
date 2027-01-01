@@ -390,6 +390,31 @@ class Pairing(Service):
         self.assertTrue(until(lambda: not NOBODY.State()["paired"]))
 
 
+class Bus(unittest.TestCase):
+    def test_ends_with_the_bus(self):
+        """Its bus dies: so does it, and the port is free"""
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "shelf").mkdir()
+            (Path(d) / "shelf/phone-on").touch()
+            s = socket.socket()
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+            s.close()
+            b = subprocess.Popen(["dbus-daemon", "--session", "--nofork", "--print-address"], stdout=subprocess.PIPE, text=True)
+            p = subprocess.Popen([LINK], env={**os.environ, "HOME": d, "XDG_CONFIG_HOME": d, "XDG_DATA_HOME": d, "XDG_RUNTIME_DIR": d, "SHELF_PHONE_LISTEN": "127.0.0.1", "SHELF_PHONE_PORT": str(port),
+                                              "DBUS_SESSION_BUS_ADDRESS": b.stdout.readline().strip()})
+
+            def there():
+                with socket.socket() as c:
+                    return c.connect_ex(("127.0.0.1", port)) == 0
+            self.assertTrue(until(there))
+            b.terminate()
+            self.assertEqual(p.wait(10), 0)
+            self.assertFalse(there())
+            b.wait(5)
+            b.stdout.close()
+
+
 class Strangers(Service):
     def hello(self, w):
         w.say("hello", v=2, name="x", app="0")
@@ -637,7 +662,7 @@ class BadPhone(Service):
             except Refused:
                 pass
         rss = int(re.search(r"VmRSS:\s+(\d+)", Path(f"/proc/{self.p.pid}/status").read_text())[1])
-        self.assertLess(rss, 120_000)
+        self.assertLess(rss, 600_000 if "ASAN_OPTIONS" in os.environ else 120_000)
 
     def test_answers_nobody_asked_for(self):
         p = self.paired()
@@ -1143,6 +1168,7 @@ class Screen(Service):
     def test_who_and_when(self):
         p = self.paired()
         self.refused(self.window, "microphone", why="off")
+        self.refused(self.window, "camera", "back", name="org.freedesktop.DBus.Error.AccessDenied")      # another window's
         PHONE.SetFeature("screen", False)
         self.refused(self.window, why="off")
         self.assertNotIn("screen", until(lambda: p.pc_can))
@@ -1208,7 +1234,7 @@ class Screen(Service):
             p.wire.raw(f.video_frame(i, n, 4, 0, piece))
             time.sleep(0.009)
         self.assertEqual(p.wire.want("video.key")["id"], i)
-        self.assertLess(int(re.search(r"VmRSS:\s+(\d+)", Path(f"/proc/{self.p.pid}/status").read_text())[1]), 120_000)
+        self.assertLess(int(re.search(r"VmRSS:\s+(\d+)", Path(f"/proc/{self.p.pid}/status").read_text())[1]), 600_000 if "ASAN_OPTIONS" in os.environ else 120_000)
 
 
 class Off(Service):

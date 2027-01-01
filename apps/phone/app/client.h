@@ -43,9 +43,11 @@ public:
     Q_INVOKABLE void answerFiles(uint id, bool yes) { call(QStringLiteral("AnswerFiles"), {id, yes}); }
     Q_INVOKABLE void stopFiles(uint id) { call(QStringLiteral("StopFiles"), {id}); }
     Q_INVOKABLE void send(const QList<QUrl> &urls);        // files as files, a web address as a page
+    Q_INVOKABLE void sendDropped(const QList<QUrl> &urls, const QString &own);   // apps/common/fileurls.h
     Q_INVOKABLE void openMessages();
     Q_INVOKABLE void openPhone();
     Q_INVOKABLE void openScreen();
+    Q_INVOKABLE void openCamera();
     Q_INVOKABLE void scan();
     Q_INVOKABLE static QString size(double bytes);
     // method with arguments; `then` gets the answer and "" or why there is none

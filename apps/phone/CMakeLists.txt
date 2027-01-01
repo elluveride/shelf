@@ -31,8 +31,9 @@ if(NOT PHONE_CORE_ONLY)   # the apps (a quick build of the service alone leaves 
     find_package(Qt6 REQUIRED COMPONENTS Widgets Quick QuickControls2)
     find_package(KF6WindowSystem REQUIRED)
     find_package(KF6Prison REQUIRED)   # the QR code
+    pkg_check_modules(PHONE_PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)   # the phone as a camera
     set(PHONE_QML_FILES)
-    foreach(f Main Look Hero OffPage StartingPage PairPage PhonePage PowerRow Messages Avatar Bubble RoundButton Mirror)
+    foreach(f Main Look Hero OffPage StartingPage PairPage PhonePage PowerRow Messages Avatar Bubble RoundButton Mirror Camera)
         set_source_files_properties(qml/${f}.qml PROPERTIES QT_RESOURCE_ALIAS ${f}.qml)
         list(APPEND PHONE_QML_FILES qml/${f}.qml)
     endforeach()
@@ -45,10 +46,10 @@ if(NOT PHONE_CORE_ONLY)   # the apps (a quick build of the service alone leaves 
     qt_add_library(shelfphone STATIC)
     qt_add_qml_module(shelfphone URI ShelfPhone VERSION 1.0
         QML_FILES ${PHONE_QML_FILES}
-        SOURCES app/client.h app/client.cpp app/texts.h app/texts.cpp app/screen.h app/screen.cpp
+        SOURCES app/client.h app/client.cpp app/texts.h app/texts.cpp app/screen.h app/screen.cpp app/cameranode.h app/cameranode.cpp
                 ${CMAKE_SOURCE_DIR}/shell/backend/settings.h ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp)
     target_include_directories(shelfphone PUBLIC app ${CMAKE_SOURCE_DIR}/apps/common ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
-    target_link_libraries(shelfphone PUBLIC shelfphonelink Qt6::Quick Qt6::QuickControls2 Qt6::DBus shelfkit)
+    target_link_libraries(shelfphone PUBLIC shelfphonelink Qt6::Quick Qt6::QuickControls2 Qt6::DBus shelfkit PkgConfig::PHONE_PIPEWIRE)
     qt_add_executable(shelf-phone app/main.cpp)
     target_link_libraries(shelf-phone PRIVATE shelfphone shelfphoneplugin KF6::WindowSystem KF6::Prison Qt6::Widgets)
     shelf_shared_fonts(shelf-phone)
@@ -61,6 +62,19 @@ if(NOT PHONE_CORE_ONLY)   # the apps (a quick build of the service alone leaves 
         endforeach()
     endif()
     if(BUILD_TESTING)
+        find_package(Qt6 REQUIRED COMPONENTS Test)
+        find_package(Qt6 QUIET OPTIONAL_COMPONENTS Multimedia)   # Prison's scanner asks for it; only this test reads codes
+        if(TARGET Qt6::Multimedia)
+            find_package(KF6PrisonScanner QUIET)
+        endif()
+        if(TARGET KF6::PrisonScanner)
+            add_executable(tst_phoneqr tests/tst_qr.cpp)
+            set_target_properties(tst_phoneqr PROPERTIES AUTOMOC ON)
+            target_include_directories(tst_phoneqr PRIVATE app)
+            target_link_libraries(tst_phoneqr PRIVATE KF6::Prison KF6::PrisonScanner Qt6::Quick Qt6::Test)
+            add_test(NAME phone-qr COMMAND tst_phoneqr)
+            set_tests_properties(phone-qr PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        endif()
         add_test(NAME phone-qml-smoke COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/qml-smoke.sh $<TARGET_FILE:shelf-phone>)
     endif()
 endif()

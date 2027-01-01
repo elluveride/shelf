@@ -45,7 +45,7 @@ void PhoneScreen::start()
     m_why.clear();
     auto m = QDBusMessage::createMethodCall(u"org.shelf.Phone1"_s, u"/Phone"_s, u"org.shelf.Phone1"_s, u"StartVideo"_s);
     m.setAutoStartService(false);
-    m << u"screen"_s << QString() << kLongestSide;
+    m << m_what << (m_what == u"camera" ? (m_side == u"front" ? u"front"_s : u"back"_s) : QString()) << kLongestSide;
     auto *w = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(m, 10000), this);
     connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
         w->deleteLater();
@@ -79,6 +79,9 @@ void PhoneScreen::end(const QString &why)
         s->deleteLater();
     }
     closeDecoder();
+    m_camera.close();
+    if (std::exchange(m_used, false))
+        Q_EMIT usedChanged();
     m_heard.clear();
     m_queue.clear();
     m_picture = QImage();
@@ -129,8 +132,11 @@ void PhoneScreen::read()
             const QSize size(o[u"width"].toInt(), o[u"height"].toInt());
             if (size.width() < 16 || size.height() < 16 || size.width() > 4096 || size.height() > 4096)
                 return end(u"failed"_s);
+            closeDecoder();   // it has memory of the old size
             m_size = size;
             openDecoder();
+            if (m_what == u"camera" && m_socket && !m_camera.open(m_cameraName, size))
+                return end(u"pipewire"_s);
             Q_EMIT sizeChanged();
         }
     }
@@ -236,6 +242,11 @@ void PhoneScreen::decoded()
         m_picture = QImage(static_cast<const uchar *>(m_memory), m_size.width(), m_size.height(), m_size.width() * 4, QImage::Format_RGB32).copy();
         m_fresh = true;
         update();
+        m_camera.push(m_picture);
+        if (m_camera.used() != m_used) {
+            m_used = !m_used;
+            Q_EMIT usedChanged();
+        }
         if (first)
             Q_EMIT stateChanged();
     }

@@ -41,6 +41,7 @@ Column {
     Text {
         visible: page.open && !page.comparing && !Phone.state.trouble
         width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
+        Accessible.role: Accessible.StaticText; Accessible.name: text
         text: qsTr("The code works for %1 more seconds, and only once. No camera at hand? Choose “Compare a number” on the phone.").arg(page.p.seconds || 0)
         font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary
     }

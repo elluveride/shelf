@@ -75,7 +75,7 @@ Window {
             anchors.fill: parent
             enabled: Phone.state.connected === true && (Phone.able.includes("files") || Phone.able.includes("pages"))
             onEntered: (d) => { d.accepted = d.hasUrls }
-            onDropped: (d) => { d.accept(Qt.CopyAction); Phone.send(d.urls) }
+            onDropped: (d) => { const own = d.getDataAsString("application/x-shelf-files"); d.accept(Qt.CopyAction); Phone.sendDropped(d.urls, own) }
         }
         Rectangle {
             visible: drop.containsDrag

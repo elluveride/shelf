@@ -1,4 +1,5 @@
 #include "client.h"
+#include "fileurls.h"
 #include "identity.h"
 
 #include <QCoreApplication>
@@ -208,6 +209,11 @@ void PhoneClient::send(const QList<QUrl> &urls)
     });
 }
 
+void PhoneClient::sendDropped(const QList<QUrl> &urls, const QString &own)
+{
+    send(QUrl::fromStringList(FileUrls::dropped(urls, own)));
+}
+
 void PhoneClient::scan()
 {
     call(u"Scan"_s, {}, [this](const QString &, const QString &why) {
@@ -229,6 +235,11 @@ void PhoneClient::openPhone()
 void PhoneClient::openScreen()
 {
     QProcess::startDetached(QCoreApplication::applicationFilePath(), {u"--screen"_s});
+}
+
+void PhoneClient::openCamera()
+{
+    QProcess::startDetached(QCoreApplication::applicationFilePath(), {u"--camera"_s});
 }
 
 QString PhoneClient::size(double bytes)

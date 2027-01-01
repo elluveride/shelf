@@ -11,10 +11,10 @@ Window {
     property real zoom: 1
     readonly property size picture: screen.size.width > 0 ? screen.size : Qt.size(1080, 2340)
     readonly property real scale: Math.min(Tokens.mirrorLongSide * zoom, Screen.desktopAvailableHeight * 0.9 - Tokens.mirrorBarHeight - Tokens.mirrorInset) / Math.max(picture.width, picture.height)
-    width: Math.round(picture.width * scale) + 2 * Tokens.mirrorInset
-    height: Math.round(picture.height * scale) + Tokens.mirrorBarHeight + Tokens.mirrorInset
-    minimumWidth: width; maximumWidth: width
-    minimumHeight: height; maximumHeight: height
+    readonly property int wide: Math.round(picture.width * scale) + 2 * Tokens.mirrorInset
+    readonly property int tall: Math.round(picture.height * scale) + Tokens.mirrorBarHeight + Tokens.mirrorInset
+    width: wide; height: tall
+    minimumWidth: wide; maximumWidth: wide; minimumHeight: tall; maximumHeight: tall
     flags: Qt.Window | Qt.FramelessWindowHint
     color: "transparent"
     visible: true
@@ -98,6 +98,7 @@ Window {
                 SFSymbol { anchors.horizontalCenter: parent.horizontalCenter; name: "iphone"; pointSize: Tokens.phoneAppHeroIcon / 1.5; color: "white" }
                 Text {
                     objectName: "mirrorTitle"
+                    Accessible.role: Accessible.StaticText; Accessible.name: text
                     width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
                     font: Tokens.title3StyleEmphasizedFont; color: "white"
                     text: screen.waiting ? qsTr("Allow It on Your Phone") : !Phone.on ? qsTr("Phone Is Switched Off") : !Phone.state.connected ? qsTr("Your Phone Isn't Connected") : !win.can ? qsTr("The Screen Isn't Shared")
@@ -132,7 +133,7 @@ Window {
             width: noteText.implicitWidth + 2 * Tokens.phoneAppGap; height: noteText.implicitHeight + Tokens.phoneAppGap
             radius: height / 2
             color: Tokens.mirrorFrame
-            Text { id: noteText; objectName: "lookOnly"; anchors.centerIn: parent; text: qsTr("For looking only: control is off on the phone"); font: Tokens.subheadlineStyleFont; color: Tokens.labelPrimary }
+            Text { id: noteText; objectName: "lookOnly"; Accessible.role: Accessible.StaticText; Accessible.name: text; anchors.centerIn: parent; text: qsTr("For looking only: control is off on the phone"); font: Tokens.subheadlineStyleFont; color: Tokens.labelPrimary }
             Connections { target: screen; function onStateChanged() { note.shown = screen.showing && !win.control; if (note.shown) noteTime.restart() } }
             Timer { id: noteTime; interval: 5000; onTriggered: note.shown = false }
         }

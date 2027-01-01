@@ -13,12 +13,14 @@ Column {
     Text {
         id: title
         objectName: "heroTitle"
+        Accessible.role: Accessible.Heading; Accessible.name: text
         width: parent.width
         horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
         font: Tokens.title2StyleEmphasizedFont; color: Tokens.labelPrimary
     }
     Text {
         id: words
+        Accessible.role: Accessible.StaticText; Accessible.name: text
         visible: text !== ""
         width: parent.width
         horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap

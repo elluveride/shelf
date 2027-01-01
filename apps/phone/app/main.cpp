@@ -2,25 +2,24 @@
 //   shelf-phone                          connect a phone, see how it is, choose what it may do here
 //   shelf-phone --messages [--thread N]  its texts
 //   shelf-phone --screen                 its screen (Mirror.qml)
+//   shelf-phone --camera                 its camera, for other programs as well (Camera.qml)
 // All only talk to shelf-phone-link, which owns the connection.
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QQmlApplicationEngine>
-#include <QQuickImageProvider>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTimer>
 #include <QUrl>
 #include <QtQml/QQmlExtensionPlugin>
 
-#include <Prison/Barcode>
-
 #include <sys/prctl.h>
 
 #include "client.h"
 #include "providers.h"
+#include "qrcode.h"
 #include "texts.h"
 #include "windowshadow.h"
 
@@ -30,24 +29,6 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-class QrCode : public QQuickImageProvider
-{
-public:
-    QrCode() : QQuickImageProvider(QQuickImageProvider::Image) {}
-    QImage requestImage(const QString &id, QSize *size, const QSize &wanted) override
-    {
-        auto code = Prison::Barcode::create(Prison::QRCode);
-        code->setData(QUrl::fromPercentEncoding(id.toUtf8()));
-        code->setBackgroundColor(Qt::white);
-        code->setForegroundColor(Qt::black);
-        const QSize s = wanted.isEmpty() ? QSize(440, 440) : wanted;
-        const QImage i = code->toImage(s);
-        if (size)
-            *size = i.size();
-        return i;
-    }
-};
-
 // One window of each kind in a session: a second start brings the first one forward
 class Window : public QObject
 {
@@ -82,12 +63,12 @@ int main(int argc, char *argv[])
     p.setApplicationDescription(u"Your phone on this computer"_s);
     p.addHelpOption();
     const QCommandLineOption messages(u"messages"_s, u"Show the phone's texts"_s), thread(u"thread"_s, u"Open this conversation"_s, u"id"_s), grab(u"grab"_s, u"Save the window to this PNG and quit (tests)"_s, u"png"_s);
-    const QCommandLineOption screen(u"screen"_s, u"Show the phone's screen"_s);
-    p.addOptions({messages, thread, screen, grab});
+    const QCommandLineOption screen(u"screen"_s, u"Show the phone's screen"_s), camera(u"camera"_s, u"Use the phone as a camera"_s);
+    p.addOptions({messages, thread, screen, camera, grab});
     p.process(app);
-    const bool texts = p.isSet(messages), mirror = !texts && p.isSet(screen);
-    const QString name = texts ? u"org.shelf.Messages"_s : mirror ? u"org.shelf.PhoneScreen"_s : u"org.shelf.PhoneApp"_s;
-    QGuiApplication::setApplicationDisplayName(texts ? u"Messages"_s : mirror ? u"Phone Mirroring"_s : u"Phone"_s);
+    const bool texts = p.isSet(messages), mirror = !texts && p.isSet(screen), cam = !texts && !mirror && p.isSet(camera);
+    const QString name = texts ? u"org.shelf.Messages"_s : mirror ? u"org.shelf.PhoneScreen"_s : cam ? u"org.shelf.PhoneCamera"_s : u"org.shelf.PhoneApp"_s;
+    QGuiApplication::setApplicationDisplayName(texts ? u"Messages"_s : mirror ? u"Phone Mirroring"_s : cam ? u"Phone Camera"_s : u"Phone"_s);
     QGuiApplication::setDesktopFileName(texts ? u"org.shelf.messages"_s : mirror ? u"org.shelf.phonemirroring"_s : u"org.shelf.phone"_s);
     QQuickStyle::setStyle(u"Basic"_s);
 
@@ -105,7 +86,7 @@ int main(int argc, char *argv[])
     ShelfKit::registerImageProviders(&engine);
     engine.addImageProvider(u"qr"_s, new QrCode);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
-    engine.loadFromModule("ShelfPhone", texts ? "Messages" : mirror ? "Mirror" : "Main");
+    engine.loadFromModule("ShelfPhone", texts ? "Messages" : mirror ? "Mirror" : cam ? "Camera" : "Main");
     auto *w = engine.rootObjects().isEmpty() ? nullptr : qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     if (!w)
         return 1;

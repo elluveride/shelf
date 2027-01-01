@@ -93,6 +93,7 @@ Window {
                     required property int index
                     readonly property var t: win.rows[index] || ({})
                     readonly property bool selected: !!t.id && t.id === Texts.current
+                    readonly property bool blue: selected && win.active && activeFocus   // grey while somebody writes, as in the still
                     objectName: "conversation-" + t.id
                     width: list.width; height: Tokens.messagesRowHeight
                     Accessible.role: Accessible.ListItem
@@ -105,16 +106,16 @@ Window {
                         id: plate
                         x: Tokens.messagesRowInset; width: parent.width - 2 * x; height: parent.height
                         radius: Tokens.messagesRowRadius
-                        color: row.selected ? (win.active ? Tokens.accent : Tokens.messagesRow) : "transparent"
+                        color: !row.selected ? "transparent" : row.blue ? Tokens.accent : Tokens.messagesRow
                     }
                     FocusRing { target: row; anchors.fill: plate; targetRadius: plate.radius }
-                    readonly property color ink: selected && win.active ? Tokens.settingsLabelOnAccent : Tokens.labelPrimary
-                    readonly property color ink2: selected && win.active ? Tokens.settingsLabelOnAccent : Tokens.labelSecondary
+                    readonly property color ink: blue ? Tokens.settingsLabelOnAccent : Tokens.labelPrimary
+                    readonly property color ink2: blue ? Tokens.settingsLabelOnAccent : Tokens.labelSecondary
                     Rectangle {
                         visible: !!row.t.unread
                         x: Tokens.messagesRowInset + Tokens.messagesUnreadX; anchors.verticalCenter: parent.verticalCenter
                         width: Tokens.messagesUnreadDot; height: width; radius: width / 2
-                        color: row.selected && win.active ? Tokens.settingsLabelOnAccent : Tokens.messagesUnread
+                        color: row.blue ? Tokens.settingsLabelOnAccent : Tokens.messagesUnread
                     }
                     Avatar {
                         id: face
@@ -148,6 +149,7 @@ Window {
                     Text {
                         id: note
                         objectName: "rcsNote"
+                        Accessible.role: Accessible.StaticText; Accessible.name: text
                         visible: win.why === "" && win.query === "" && win.rows.length > 0
                         x: Tokens.messagesContentMargin; y: Tokens.messagesRowInset
                         width: parent.width - 2 * x
@@ -210,6 +212,7 @@ Window {
                     Avatar { anchors.horizontalCenter: parent.horizontalCenter; size: Tokens.messagesAvatarLarge; initials: Texts.thread.initials || ""; group: !!Texts.thread.group }
                     Text {
                         objectName: "conversationTitle"
+                        Accessible.role: Accessible.Heading; Accessible.name: text
                         width: Math.min(implicitWidth, header.width - 4 * Tokens.messagesContentMargin)
                         text: Texts.thread.title || ""; textFormat: Text.PlainText; elide: Text.ElideRight
                         font: Tokens.subheadlineStyleEmphasizedFont; color: Tokens.labelPrimary
@@ -288,6 +291,7 @@ Window {
                 Text {
                     id: cannot
                     objectName: "cannotSend"
+                    Accessible.role: Accessible.StaticText; Accessible.name: text
                     visible: !composer.can
                     anchors { left: parent.left; right: parent.right; margins: Tokens.messagesContentMargin; verticalCenter: parent.verticalCenter }
                     horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap

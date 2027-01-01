@@ -38,6 +38,7 @@ int main()
     for (const auto &t : all) {
         const pid_t p = fork();
         if (p == 0) {
+            prctl(PR_SET_DUMPABLE, 0);   // as the decoder: its end is nothing to record
             if (!closeTheDoor())
                 _exit(9);
             t.what();

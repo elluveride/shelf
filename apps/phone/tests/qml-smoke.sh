@@ -9,7 +9,7 @@ conf=$(dirname "$(realpath "$0")")/../../../tools/dev/bare-bus.conf
 rc=0
 for mode in light dark; do
     printf '[Appearance]\nmode=%s\n' $mode > "$XDG_CONFIG_HOME/shelf/shell.conf"
-    for args in "" "--messages"; do
+    for args in "" "--messages" "--screen" "--camera"; do
         dbus-run-session --config-file="$conf" -- timeout 40 "$BIN" $args --grab "$T/shot.png" > "$T/log" 2>&1 || { echo "FAIL: $mode $args exit $?"; rc=1; }
         [ -s "$T/shot.png" ] || { echo "FAIL: $mode $args no picture"; rc=1; }
         grep -E "TypeError|ReferenceError|Unable to assign|is not a type|qrc:.*(Error|error)|\.qml:[0-9]+" "$T/log" && { echo "FAIL: QML warnings ($mode $args)"; rc=1; }

@@ -239,7 +239,7 @@ package_shelf-net-agent() {
 package_shelf-phone() {
   pkgdesc="Shelf's phone link: notifications, texts, files, clipboard, calls and the screen of an Android phone, in the home network; off until it is switched on"
   # prison: the QR code. ffmpeg: decodes the phone's screen in a sandboxed process (docs/phone.md)
-  depends=(shelfkit qt6-base qt6-declarative kwindowsystem prison ffmpeg openssl)
+  depends=(shelfkit qt6-base qt6-declarative kwindowsystem prison ffmpeg openssl libpipewire)
   _install_component
   _take /usr/bin/shelf-phone /usr/lib/shelf-phone-link /usr/lib/shelf-phone-decode /usr/lib/systemd/user/shelf-phone.service \
         /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-phone.service \
