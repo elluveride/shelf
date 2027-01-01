@@ -13,7 +13,10 @@ set(SETTINGS_BACKENDS
     src/commandrunner.h src/commandrunner.cpp src/kdeconfig.h src/kdeconfig.cpp
     src/accessibility.h src/accessibility.cpp src/pointertheme.h src/pointertheme.cpp src/spotlightindex.h src/spotlightindex.cpp
     src/privacy.h src/privacy.cpp src/users.h src/users.cpp src/secret.h src/secret.cpp src/inputdevices.h src/inputdevices.cpp
-    src/audio.h src/audio.cpp src/vpn.h src/vpn.cpp src/wireguardfile.h src/wireguardfile.cpp src/keyboard.h src/keyboard.cpp ${CMAKE_SOURCE_DIR}/shell/backend/keylayouts.h ${CMAKE_SOURCE_DIR}/shell/backend/keylayouts.cpp src/nightshift.h src/nightshift.cpp ${CMAKE_SOURCE_DIR}/shell/backend/nightuntil.h src/networktime.h src/networktime.cpp
+    src/audio.h src/audio.cpp src/vpn.h src/vpn.cpp src/wireguardfile.h src/wireguardfile.cpp src/keyboard.h src/keyboard.cpp ${CMAKE_SOURCE_DIR}/shell/backend/keylayouts.h ${CMAKE_SOURCE_DIR}/shell/backend/keylayouts.cpp src/nightshift.h src/nightshift.cpp ${CMAKE_SOURCE_DIR}/shell/backend/nightuntil.h src/networktime.h src/networktime.cpp src/batteryhistory.h src/batteryhistory.cpp
+    src/extrapackages.h src/extrapackages.cpp ${CMAKE_SOURCE_DIR}/apps/common/packagekit.h ${CMAKE_SOURCE_DIR}/apps/common/packagekit.cpp
+    ${CMAKE_SOURCE_DIR}/apps/appstore/src/backend.h ${CMAKE_SOURCE_DIR}/apps/appstore/src/packages.h ${CMAKE_SOURCE_DIR}/apps/appstore/src/packages.cpp
+    ${CMAKE_SOURCE_DIR}/apps/appstore/src/packagekitbackend.h ${CMAKE_SOURCE_DIR}/apps/appstore/src/packagekitbackend.cpp
     src/power.h src/power.cpp src/windowmanager.h src/windowmanager.cpp
     ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.h ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.cpp
     src/fontlist.h src/fontlist.cpp src/iconchooser.h src/iconchooser.cpp src/systempanes.h src/systempanes.cpp ${CMAKE_SOURCE_DIR}/shell/backend/backgrounditems.h ${CMAKE_SOURCE_DIR}/shell/backend/backgrounditems.cpp ${CMAKE_SOURCE_DIR}/shell/backend/apps.h ${CMAKE_SOURCE_DIR}/shell/backend/apps.cpp
@@ -22,14 +25,14 @@ set(SETTINGS_QML
     Main Sidebar Toolbar Panes.js SearchIndex.js DisplayLayout.js
     controls/Group controls/SettingRow controls/SectionHeader controls/Switch controls/Slider controls/PopupButton controls/FontButton
     controls/PaneIcon controls/LinkRow controls/ChoiceTile controls/ColorDot controls/PushButton controls/StaticPane controls/ModeArt
-    controls/FocusRing controls/HeroBox controls/SegmentedControl controls/HelpButton
+    controls/FocusRing controls/HeroBox controls/SegmentedControl controls/BatteryChart controls/ExtraInstall controls/HelpButton
     controls/CheckBox controls/FooterButtons controls/PaneSheet
     panes/AppearancePane panes/CustomizeIconsSheet panes/DesktopDockPane panes/WallpaperPane panes/GeneralPane panes/AboutPane
     panes/StoragePane panes/DateTimePane panes/LanguagePane panes/DisplaysPane panes/SoundPane panes/WifiPane panes/InputSourcesSheet panes/TextReplacementsSheet panes/VpnPane
     panes/BluetoothPane panes/NetworkPane panes/NotificationsPane panes/KeyboardPane panes/MenuBarPane
     panes/BatteryPane panes/ClockAppearancePane panes/ScreenSaverPane panes/LockScreenPane panes/JarvisPane panes/JarvisLocal
     controls/Tip controls/TipRow controls/ActionMenu controls/AlertSheet controls/SheetField controls/SecretField controls/RadioRow controls/Segmented controls/HeroCard controls/DeviceArt controls/ValueLinkRow controls/FocusLook controls/FocusApps controls/MusicInstall
-    panes/AccessibilityPane panes/AccessibilityDisplayPane panes/AccessibilityMotionPane panes/AccessibilityZoomPane
+    panes/AccessibilityPane panes/AccessibilityDisplayPane panes/AccessibilityMotionPane panes/AccessibilityZoomPane panes/VoiceOverPane panes/SpeakPane
     panes/SpotlightPane panes/FocusPane panes/FocusDndPane panes/FocusModePane panes/PrivacyPane panes/PrivacyListPane panes/UsersPane
     panes/MousePane panes/MouseAdvancedPane panes/TrackpadPane
     panes/LoginItemsPane panes/SoftwareUpdatePane panes/SharingPane panes/StartupDiskPane panes/PrintersPane
@@ -65,9 +68,10 @@ qt_add_qml_module(shelf-settings
         ${CMAKE_SOURCE_DIR}/shell/backend/bluetooth.h ${CMAKE_SOURCE_DIR}/shell/backend/bluetooth.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/wifijoin.h ${CMAKE_SOURCE_DIR}/shell/backend/wifijoin.cpp
         src/wifi.h src/wifi.cpp src/secretinput.h src/secretinput.cpp
+        ${CMAKE_SOURCE_DIR}/shell/backend/spaces.h ${CMAKE_SOURCE_DIR}/shell/backend/spaces.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.h ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.cpp
 )
-target_include_directories(shelf-settings PRIVATE src ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
+target_include_directories(shelf-settings PRIVATE src ${CMAKE_SOURCE_DIR}/apps/appstore/src ${CMAKE_SOURCE_DIR}/apps/common ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
 target_link_libraries(shelf-settings PRIVATE Qt6::Widgets Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Sql shelfkit KF6::WindowSystem KF6::ConfigCore PkgConfig::XKB crypt)
 shelf_musicsetup(shelf-settings)
 shelf_shared_fonts(shelf-settings)
@@ -148,6 +152,13 @@ if(BUILD_TESTING)
     target_link_libraries(tst_networktime PRIVATE Qt6::Test Qt6::Qml Qt6::DBus)
     add_test(NAME settings-networktime COMMAND ${CMAKE_SOURCE_DIR}/tools/dev/netmock/private-system-bus.sh $<TARGET_FILE:tst_networktime>)
     set_tests_properties(settings-networktime PROPERTIES ENVIRONMENT "NETMOCK_DIR=${CMAKE_SOURCE_DIR}/tools/dev/netmock" TIMEOUT 60)
+    # battery history against mock-upower.py
+    add_executable(tst_batteryhistory tests/tst_batteryhistory.cpp src/batteryhistory.h src/batteryhistory.cpp)
+    target_include_directories(tst_batteryhistory PRIVATE src ${CMAKE_SOURCE_DIR}/shell/tests)
+    set_target_properties(tst_batteryhistory PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_batteryhistory PRIVATE Qt6::Test Qt6::Qml Qt6::DBus)
+    add_test(NAME settings-batteryhistory COMMAND ${CMAKE_SOURCE_DIR}/tools/dev/netmock/private-system-bus.sh $<TARGET_FILE:tst_batteryhistory>)
+    set_tests_properties(settings-batteryhistory PROPERTIES ENVIRONMENT "NETMOCK_DIR=${CMAKE_SOURCE_DIR}/tools/dev/netmock" TIMEOUT 60)
     # Users & Groups against mock-accounts.py, never the real AccountsService
     add_executable(tst_users tests/tst_users.cpp src/users.h src/users.cpp src/secret.h src/secret.cpp src/secretinput.h src/secretinput.cpp
                    ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.h ${CMAKE_SOURCE_DIR}/shell/backend/userpicture.cpp)

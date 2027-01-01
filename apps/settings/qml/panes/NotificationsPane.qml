@@ -42,10 +42,14 @@ Column {
             }
         }
         SettingRow { label: qsTr("Show Notifications:") }
-        TipRow {
+        SettingRow {
             indent: 1; label: qsTr("when display is sleeping")
-            reason: qsTr("Shelf's banners only draw while the display is on.")
-            Switch { checked: false }
+            detail: ShellSettings.notificationsWhenAsleep ? qsTr("A new one lights the display up for a few seconds.") : ""
+            Switch {
+                objectName: "whenAsleep"
+                checked: ShellSettings.notificationsWhenAsleep
+                onToggled: (v) => ShellSettings.notificationsWhenAsleep = v
+            }
         }
         SettingRow {
             indent: 1; label: qsTr("when screen is locked")

@@ -11,6 +11,8 @@
 #include <functional>
 
 class AdjustSizeDialog;
+class Animation;
+class AnimationSetting;
 class Capsule;
 class PageCanvas;
 class PageList;
@@ -66,6 +68,7 @@ private:
     QMenu *colorMenu(const QString &title, bool allowNone, const std::function<void(const QColor &)> &apply);
     void setZoom(double value);
     void render();
+    void playOrStop();           // an animated picture plays until it is changed here, while the window shows
     void refreshThumbnails();    // those in sight and a few around them are drawn, one per turn of the event loop
     void drawNextThumbnail();
     void refreshTitle();
@@ -105,6 +108,9 @@ private:
     QWidget *buildEmptyState();
 
     Document doc;
+    Animation *animation = nullptr;
+    AnimationSetting *mayPlay = nullptr;
+    QString playing;             // the file
     PageCanvas *canvas = nullptr;
     PageList *pages = nullptr;
     QScrollArea *scroll = nullptr;

@@ -4,13 +4,15 @@ import ShelfSettings
 
 // Battery (laptops only): charge + state from /sys/class/power_supply (also shown under the toolbar title, like
 // macOS). Low Power Mode is power-profiles-daemon's power-saver profile and Battery Health the maximum capacity
-// (Power backend); usage history and charge limits are dimmed with the reason.
+// (Power backend), the history is UPower's (BatteryHistory); charge limits are dimmed with the reason.
 Column {
     id: pane
     property string paneId
     signal navigate(string target)
     spacing: Tokens.settingsGroupGap
     property int level: -1
+    property int span: 0   // 0: 24 hours, 1: 10 days
+    Timer { interval: 120000; repeat: true; running: SystemInfo.hasBattery; onTriggered: BatteryHistory.refresh() }
     property string chargeState: ""
     readonly property string subtitle: level < 0 ? "" : chargeState === "Full" ? qsTr("Fully Charged")
         : chargeState === "Charging" ? qsTr("Charging · %1%").arg(level) : qsTr("%1%").arg(level)
@@ -60,12 +62,12 @@ Column {
             width: parent.width
             padding: Tokens.settingsGroupPadding
             spacing: Tokens.settingsGroupPadding
-            Tip {
-                reason: qsTr("Shelf doesn't record battery history yet.")
-                SegmentedControl {
-                    width: pane.width - 2 * Tokens.settingsGroupPadding
-                    model: [qsTr("Last 24 Hours"), qsTr("Last 10 Days")]
-                }
+            SegmentedControl {
+                objectName: "historySpan"
+                width: pane.width - 2 * Tokens.settingsGroupPadding
+                model: [qsTr("Last 24 Hours"), qsTr("Last 10 Days")]
+                currentIndex: pane.span
+                onActivated: (i) => pane.span = i
             }
             Text {
                 visible: text !== ""
@@ -73,8 +75,19 @@ Column {
                 font: Tokens.bodyFont; color: Tokens.labelPrimary
             }
             Text {
+                text: pane.span === 0 ? qsTr("Battery Level") : qsTr("Battery Usage")
+                font: Tokens.headlineStyleFont; color: Tokens.labelPrimary
+            }
+            BatteryChart {
+                visible: BatteryHistory.known
                 width: parent.width - 2 * parent.padding
-                text: qsTr("Shelf doesn't record battery level and screen usage history yet.")
+                daily: pane.span === 1
+            }
+            Text {
+                width: parent.width - 2 * parent.padding
+                text: !BatteryHistory.known ? (BatteryHistory.asked ? qsTr("Nothing has been recorded yet. UPower (upower.service) records the battery while it runs.") : "")
+                    : pane.span === 0 ? qsTr("Where nothing is drawn, nothing was recorded. The line below marks when it was charging.")
+                                      : qsTr("How much of a full battery each day used. Days without a bar have no record.")
                 font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary
                 wrapMode: Text.WordWrap
             }

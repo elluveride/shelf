@@ -71,6 +71,7 @@ class ShellState : public QObject
     Q_PROPERTY(QString userName READ userName CONSTANT)
 
 public:
+    void setSpeakKey(bool on);
     bool glassOff() const { return m_glassOff; }
     bool desktopRevealed() const { return m_desktopRevealed; }
     Q_INVOKABLE void setDesktopRevealed(bool on);
@@ -158,6 +159,8 @@ public Q_SLOTS:
     Q_INVOKABLE void publishWallpaper(const QUrl &url);
     // ~/.cache/shelf/saver.ini for the lock screen's screen saver: its pictures ("" = the desktop's, lock-wallpaper) and
     // which display is the main one
+    // For Mission Control, while every Space has its own: id -> picture; {} = one for all
+    Q_INVOKABLE void publishSpaces(const QVariantMap &pictures);
     Q_INVOKABLE void publishSaver(const QUrl &light, const QUrl &dark, const QString &mainDisplay);
     // Apple-menu session actions (5.1). lock/sleep act at once (sleep asks first if the computer never came back from the last one); restart/shutdown/logout set confirmSession and the
     // confirmation dialog calls commitSession() (or the 60 s timer does, as on macOS).
@@ -222,6 +225,8 @@ public Q_SLOTS:
     Q_SCRIPTABLE void OpenMenuAt(int index) { Q_EMIT menuAtRequested(index); }  // 0 = Apple menu (tests, keyboard Ctrl+F2)
 
 Q_SIGNALS:
+    void voiceOverKey();   // Cmd+F5
+    void speakKey();       // Opt+Esc, only while Read & Speak is on
     void glassOffChanged();
     void desktopRevealedChanged();
     void controlCenterEditRequested();
@@ -283,6 +288,8 @@ private:
     bool m_keydAppsMissing = false;
     int m_keydAppsErrors = 0;
     bool m_desktopRevealed = false;
+    class QAction *m_speakKey = nullptr;
+    bool m_speakKeyOn = false;
     void registerShortcuts();
     bool m_menuFocus = false;
     bool m_spotlight = false;

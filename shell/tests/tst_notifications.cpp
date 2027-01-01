@@ -1,4 +1,5 @@
 // Notification server policy (Settings > Notifications per-app options) without a session bus.
+#include "displaywake.h"
 #include "notifications.h"
 #include "settings.h"
 #include "screenshare.h"
@@ -46,6 +47,51 @@ class TestNotifications : public QObject
 {
     Q_OBJECT
 private Q_SLOTS:
+    // Settings > Notifications > when display is sleeping, against a display made of two counters
+    void whenTheDisplaySleeps()
+    {
+        NotificationsModel m(false, nullptr);
+        bool may = true;
+        DisplayWake w([&] { return may; }, nullptr, 300);
+        int lit = 0, dark = 0;
+        connect(&m, &NotificationsModel::arrived, &w, &DisplayWake::arrived);
+        connect(&w, &DisplayWake::light, this, [&] { ++lit; w.setAsleep(false); });
+        connect(&w, &DisplayWake::dark, this, [&] { ++dark; w.setAsleep(true); });
+        const auto tell = [&m](uint id = 0) { return m.notify(QStringLiteral("App"), id, {}, QStringLiteral("Hello"), {}, {}, {}, 0); };
+        tell();
+        QCOMPARE(lit, 0);                       // the display is on
+        w.setAsleep(true);
+        const uint id = tell();
+        QCOMPARE(lit, 1);
+        QTRY_COMPARE(dark, 1);                  // and off again by itself
+        tell(id);
+        QCOMPARE(lit, 1);                       // an update is no news
+        m.setDoNotDisturb(true);
+        tell();
+        QCOMPARE(lit, 1);                       // quiet
+        m.setDoNotDisturb(false);
+        may = false;
+        tell();
+        QCOMPARE(lit, 1);                       // switched off in Settings
+        may = true;
+        tell();
+        QCOMPARE(lit, 2);
+        w.setUsed();                            // somebody came: theirs now
+        QTest::qWait(450);
+        QCOMPARE(dark, 1);
+        w.setAsleep(true);
+        tell();
+        QTest::qWait(200);
+        tell();                                 // a second one keeps it on for its own time
+        QCOMPARE(lit, 3);
+        QTest::qWait(200);
+        QCOMPARE(dark, 1);
+        QTRY_COMPARE(dark, 2);
+        tell();
+        w.setAsleep(true);                      // turned off by hand while lit
+        QTest::qWait(450);
+        QCOMPARE(dark, 2);
+    }
     // the clock was hours off at login: what came a moment ago is still "now" once it is right
     void clockSetMeanwhile()
     {

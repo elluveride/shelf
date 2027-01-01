@@ -35,6 +35,8 @@ class DesktopReveal;
 class TileMenu;
 class AreaWatch;
 class FullScreenBar;
+class Spaces;
+class HoverText;
 class HungWatch;
 class ResizeKeys;
 class GLRenderTimeQuery;
@@ -97,11 +99,13 @@ class GlassDBus : public QObject, protected QDBusContext
     Q_PROPERTY(bool DesktopRevealed READ desktopRevealed)
     Q_PROPERTY(QStringList FullScreen MEMBER m_fullScreen)   // see FullScreenScreens
     Q_PROPERTY(QStringList BarStays MEMBER m_barStays)       // see BarStaysScreens
+    Q_PROPERTY(QStringList Spaces READ spacesShown)          // see SpacesShown
     Q_PROPERTY(QStringList HungWindows READ hungWindows)     // apps that don't answer (hungwatch.h)
 
 public:
     explicit GlassDBus(ShelfGlassEffect *effect);
     bool desktopRevealed() const;
+    QStringList spacesShown() const;
     QStringList hungWindows() const;
     int quality() const { return m_quality; }
     void setQuality(int q)
@@ -144,6 +148,8 @@ public Q_SLOTS:
     void WatchArea(const QString &id, double x, double y, double width, double height);
     // Ask every app whether it still answers, not only those in use, until turned off or the caller leaves the bus
     void WatchHung(bool on);
+    // Hover Text (hovertext.h). Ends when the caller leaves the bus.
+    void SetHoverText(bool on);
     // Hide / unhide (Cmd+H, Hide Others, IDEA.md 5.3): macOS hides an app's windows at once, without the Genie, and
     // brings them back the same way. KWin keeps them as minimized windows (so every KWin path still restores them),
     // but this minimizes/unminimizes them without letting the minimize effects (shelf-genie, magiclamp, squash) see it. `uuids`
@@ -184,6 +190,11 @@ Q_SIGNALS:
     void TileMenuLeft(bool now);
     void AreaSeen(const QString &id, bool seen);
     void HungWindowsChanged(const QStringList &uuids);
+    // Command is held: the window under the pointer, the pointer in it (x, y), its size, the screen and the pointer on that
+    void HoverTextAt(int pid, const QString &caption, double x, double y, double width, double height, const QString &screen, double screenX, double screenY);
+    void HoverTextGone();
+    // which Space each display shows now, "<display>=<id>" (spaces.h)
+    void SpacesShown(const QStringList &shown);
 
 private:
     friend class ShelfGlassEffect;
@@ -195,12 +206,14 @@ private:
     SourceZoom *m_zoom;
     TileMenu *m_tileMenu;
     QDBusServiceWatcher *m_motionClients = nullptr;
-    QString m_darkClient, m_areaClient, m_hungClient;
+    QString m_darkClient, m_areaClient, m_hungClient, m_hoverClient;
     QString m_barClient;
     void watchBarClient();
     FullScreenBar *m_bar = nullptr;
     AreaWatch *m_areas;
     HungWatch *m_hung;
+    HoverText *m_hover;
+    KWin::Spaces *m_spaces;
     ResizeKeys *m_resize;
     int m_quality = 2;
 };

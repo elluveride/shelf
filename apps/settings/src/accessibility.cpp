@@ -5,6 +5,7 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusReply>
+#include <QProcess>
 #include <QStandardPaths>
 
 #include <algorithm>
@@ -195,4 +196,10 @@ void AccessibilityBackend::setKdeReduceMotion(bool on)
         KdeConfig::remove(file, u"Shelf"_s, u"SavedAnimationDurationFactor"_s, false);
     }
     Q_EMIT changed();
+}
+
+void AccessibilityBackend::playVoiceSample(const QString &text, int rate)
+{
+    if (const QString say = QStandardPaths::findExecutable(u"spd-say"_s); !say.isEmpty())
+        QProcess::startDetached(say, {u"--application-name"_s, u"shelf"_s, u"--rate"_s, QString::number(rate), u"--"_s, text});
 }

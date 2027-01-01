@@ -80,9 +80,14 @@ def find(name, text, role=None, wait=5):
     end = time.time() + wait
     while True:
         a = app(name)
+        label = None   # a row's label has the name of the control beside it: the control is meant
         for _, r, n, _, box in walk(a) if a else []:
             if (n == text or (text.endswith("*") and n.startswith(text[:-1]))) and (role is None or r == role) and box[2] > 0:
-                return box
+                if role is not None or r != "label":
+                    return box
+                label = label or box
+        if label:
+            return label
         if time.time() > end:
             return None
         time.sleep(0.3)

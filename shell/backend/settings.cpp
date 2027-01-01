@@ -382,6 +382,31 @@ void ShellSettings::setWallpaper(const QString &name)
         put(QStringLiteral("Desktop/wallpaper"), name);
 }
 
+bool ShellSettings::wallpaperOnAllSpaces() const { return m_s.value(QStringLiteral("Desktop/wallpaperOnAllSpaces"), true).toBool(); }
+void ShellSettings::setWallpaperOnAllSpaces(bool on) { put(QStringLiteral("Desktop/wallpaperOnAllSpaces"), on); }
+QVariantMap ShellSettings::spaceWallpapers() const
+{
+    QVariantMap out;
+    const QStringList list = m_s.value(QStringLiteral("Desktop/spaceWallpapers")).toStringList();   // "<id>=<name>"
+    for (const QString &e : list)
+        if (const qsizetype at = e.indexOf(u'='); at > 0)
+            out.insert(e.left(at), e.mid(at + 1));
+    return out;
+}
+void ShellSettings::setSpaceWallpaper(const QString &space, const QString &name)
+{
+    QVariantMap all = spaceWallpapers();
+    if (space.isEmpty() || space.contains(u'=') || all.value(space).toString() == name)
+        return;
+    if (name.isEmpty())
+        all.remove(space);
+    else
+        all.insert(space, name);
+    QStringList list;
+    for (auto it = all.cbegin(); it != all.cend(); ++it)
+        list << it.key() + u'=' + it.value().toString();
+    put(QStringLiteral("Desktop/spaceWallpapers"), list);
+}
 QString ShellSettings::wallpaperVariant() const
 {
     const QString v = m_s.value(QStringLiteral("Desktop/wallpaperVariant"), QStringLiteral("auto")).toString();
@@ -518,6 +543,18 @@ void ShellSettings::setScreenSaverVariant(const QString &v)
 // ---------------------------------------------------------------- Accessibility, Focus, Menu Bar, Spotlight
 bool ShellSettings::reduceMotion() const { return m_s.value(QStringLiteral("Accessibility/reduceMotion"), false).toBool(); }
 void ShellSettings::setReduceMotion(bool on) { put(QStringLiteral("Accessibility/reduceMotion"), on); }
+bool ShellSettings::voiceOver() const { return m_s.value(QStringLiteral("Accessibility/voiceOver"), false).toBool(); }
+void ShellSettings::setVoiceOver(bool on) { put(QStringLiteral("Accessibility/voiceOver"), on); }
+bool ShellSettings::speakSelection() const { return m_s.value(QStringLiteral("Accessibility/speakSelection"), false).toBool(); }
+void ShellSettings::setSpeakSelection(bool on) { put(QStringLiteral("Accessibility/speakSelection"), on); }
+int ShellSettings::speechRate() const { return std::clamp(m_s.value(QStringLiteral("Accessibility/speechRate"), 0).toInt(), -100, 100); }
+void ShellSettings::setSpeechRate(int rate) { put(QStringLiteral("Accessibility/speechRate"), std::clamp(rate, -100, 100)); }
+bool ShellSettings::hoverText() const { return m_s.value(QStringLiteral("Accessibility/hoverText"), false).toBool(); }
+void ShellSettings::setHoverText(bool on) { put(QStringLiteral("Accessibility/hoverText"), on); }
+int ShellSettings::hoverTextSize() const { return std::clamp(m_s.value(QStringLiteral("Accessibility/hoverTextSize"), 32).toInt(), 20, 96); }
+void ShellSettings::setHoverTextSize(int pt) { put(QStringLiteral("Accessibility/hoverTextSize"), std::clamp(pt, 20, 96)); }
+bool ShellSettings::autoPlayImages() const { return m_s.value(QStringLiteral("Accessibility/autoPlayImages"), true).toBool(); }
+void ShellSettings::setAutoPlayImages(bool on) { put(QStringLiteral("Accessibility/autoPlayImages"), on); }
 bool ShellSettings::reduceTransparency() const { return m_s.value(QStringLiteral("Accessibility/reduceTransparency"), false).toBool(); }
 void ShellSettings::setReduceTransparency(bool on) { put(QStringLiteral("Accessibility/reduceTransparency"), on); }
 bool ShellSettings::onlyPresent() const { return m_s.value(QStringLiteral("State/onlyPresent"), false).toBool(); }
@@ -977,6 +1014,8 @@ void ShellSettings::setNotificationsWhenLocked(bool on)
     put(QStringLiteral("Notifications/whenLocked"), on);
 }
 
+bool ShellSettings::notificationsWhenAsleep() const { return m_s.value(QStringLiteral("Notifications/whenAsleep"), false).toBool(); }
+void ShellSettings::setNotificationsWhenAsleep(bool on) { put(QStringLiteral("Notifications/whenAsleep"), on); }
 bool ShellSettings::notificationsWhenSharing() const { return m_s.value(QStringLiteral("Notifications/whenSharing"), true).toBool(); }
 void ShellSettings::setNotificationsWhenSharing(bool on) { put(QStringLiteral("Notifications/whenSharing"), on); }
 

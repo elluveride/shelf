@@ -37,10 +37,21 @@ Column {
             reason: qsTr("Shelf can't zoom with a trackpad gesture yet.")
             Switch { checked: false }
         }
-        TipRow {
+        SettingRow {
             label: qsTr("Hover Text")
-            reason: qsTr("Shelf can\u2019t enlarge only the text under the pointer. Zoom enlarges the whole screen.")
-            Switch { checked: false }
+            detail: qsTr("Press and hold \u2318 Command to show the text under the pointer large. Some apps don\u2019t say what stands there, and those that were open already may have to be opened again.")
+            Switch { objectName: "hoverText"; checked: ShellSettings.hoverText; onToggled: (v) => ShellSettings.hoverText = v }
+        }
+        SettingRow {
+            visible: ShellSettings.hoverText
+            label: qsTr("Text size")
+            PopupButton {
+                objectName: "hoverTextSize"
+                options: [24, 32, 48, 64, 96].map((n) => ({ value: n, text: qsTr("%1 pt").arg(n) }))
+                value: ShellSettings.hoverTextSize
+                text: qsTr("%1 pt").arg(ShellSettings.hoverTextSize)
+                onActivated: (v) => ShellSettings.hoverTextSize = v
+            }
         }
     }
 }

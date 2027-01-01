@@ -54,6 +54,8 @@ qt_add_qml_module(shelf-quicklook
     QML_FILES ${QL_QML_FILES}
     SOURCES
         src/quicklook.h src/quicklook.cpp
+        src/animatedpicture.h src/animatedpicture.cpp
+        ${CMAKE_SOURCE_DIR}/apps/common/animation.h ${CMAKE_SOURCE_DIR}/apps/common/animation.cpp
         src/previewinfo.h src/previewinfo.cpp
         src/sheetmodel.h src/sheetmodel.cpp
         src/officereader.h src/officereader.cpp

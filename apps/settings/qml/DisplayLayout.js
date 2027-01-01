@@ -7,6 +7,7 @@
 const ROTATED = [2, 8]
 // libkscreen Output::VrrPolicy, by the names kscreen-doctor takes
 const VRR = ["never", "always", "automatic"]
+const PROFILES = ["sRGB", "ICC", "EDID"]   // KScreen::Output::ColorProfileSource
 
 function _num(v, d) { const n = Number(v); return isFinite(n) ? n : d }
 
@@ -43,6 +44,9 @@ function parse(data) {
             brightness: o.brightness === undefined ? -1 : _clamp(_num(o.brightness, 1), 0, 1),
             // libkscreen writes these only for a display that can do it (ConfigSerializer asks Output::capabilities()); null = it can't
             hdr: typeof o.hdr === "boolean" ? o.hdr : null,
+            // where its colours are described: "sRGB", "ICC" (a file, `icc`) or "EDID" (the display itself); null = can't be chosen
+            profile: PROFILES[o.colorProfileSource] === undefined ? null : PROFILES[o.colorProfileSource],
+            icc: typeof o.iccProfilePath === "string" ? o.iccProfilePath : "",
             wideColor: typeof o.wcg === "boolean" ? o.wcg : null,
             vrr: VRR[o.vrrPolicy] === undefined ? null : VRR[o.vrrPolicy]
         })
@@ -182,6 +186,14 @@ function brightnessArgs(name, v) { return ["output." + name + ".brightness." + M
 function hdrArgs(o, on) {
     const v = on ? ".enable" : ".disable"
     return ["output." + o.name + ".hdr" + v].concat(o.wideColor === null ? [] : ["output." + o.name + ".wcg" + v])
+}
+// kscreen-doctor takes what follows the option's name as the path, dots included
+function profileArgs(name, source, file) {
+    return (source === "ICC" ? ["output." + name + ".iccprofile." + file] : []).concat(["output." + name + ".colorProfileSource." + source])
+}
+function profileOptions(o) {
+    const own = o.icc ? [{ value: "ICC", text: o.icc.split("/").pop().replace(/\.(icc|icm)$/i, "") }] : []
+    return [{ value: "sRGB", text: qsTr("sRGB") }, { value: "EDID", text: qsTr("From the display") }].concat(own, [{ value: "choose", text: qsTr("Choose File\u2026") }])
 }
 function vrrArgs(name, policy) { return ["output." + name + ".vrrpolicy." + policy] }
 

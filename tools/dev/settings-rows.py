@@ -7,6 +7,12 @@
   replace  Keyboard > Text Replacements: added in the sheet, typed in TextEdit, not in a script
   night    Displays > Night Shift > Turn on until tomorrow: KWin's Night Light, and the shell ending it
   clock    General > Date & Time > Set time and date automatically, against mock-timedate.py
+Since 1 January, only when named (a stand-in for orca and spd-say stands first in PATH, tools/dev/netmock/speech):
+  gif      Accessibility > Motion > Auto-play animated images: Quick Look and Preview move, or don't
+  wall     Wallpaper > Show on all Spaces: two Spaces with two pictures, sliding, in Mission Control
+  battery  Battery > Last 24 Hours, Last 10 Days: SHELF_SYS with a battery, mock-upower.py --history
+  speech   Accessibility > VoiceOver and Read & Speak: Cmd+F5 and Opt+Esc reach the stand-ins
+  hover    Accessibility > Zoom > Hover Text: Command held over a label in Settings and a line in TextEdit
   export UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<dir>
   SHELL_WRAP="bash tools/dev/sound-wrap.sh" SHOT_KWIN_ARGS="--output-count 2" SHOT_APP_EXITS=1 SHOT_APP_WAIT=500 \\
   SHOT_APP_CMD="python3 tools/dev/settings-rows.py light [part]..." tools/dev/netmock/private-system-bus.sh tools/dev/kwin-shot.sh build <out> light-run-rows"""
@@ -48,8 +54,8 @@ def find(text, wait=5):
     end, last = time.time() + wait, None
     while True:
         a = a11y.app("ettings", 1)
-        for _, _, n, _, box in a11y.walk(a) if a else []:
-            if (n == text or n.endswith(", " + text) or (text.endswith("*") and n.startswith(text[:-1]))) and box[0] > 100 and box[2] > 0:
+        for _, role, n, _, box in a11y.walk(a) if a else []:
+            if role != "label" and (n == text or n.endswith(", " + text) or (text.endswith("*") and n.startswith(text[:-1]))) and box[0] > 100 and box[2] > 0:
                 if box == last:
                     return box
                 last = box
@@ -296,6 +302,173 @@ if "clock" in PARTS:
     ui.check("and back", len(ui.mock_calls("SetNTP", "org.freedesktop.timedate1")) == 2)
     shot("clock-on")
     mock.terminate()
+
+if "gif" in PARTS:
+    from PIL import ImageDraw
+    pics = HOME / "Pictures"
+    pics.mkdir(parents=True, exist_ok=True)
+    frames = []
+    for i in range(8):
+        im = Image.new("RGB", (480, 320), (30, 90, 200))
+        ImageDraw.Draw(im).ellipse((20 + i * 50, 110, 120 + i * 50, 210), fill=(250, 220, 40))
+        frames.append(im)
+    kinds = ["gif", "png"] + (["webp"] if os.environ.get("ROWS_WEBP") else [])
+    for k in kinds:
+        frames[0].save(pics / f"ball.{k}", save_all=True, append_images=frames[1:], duration=120, loop=0)
+
+    def moves(name):
+        """Does the picture in that window change within a second and a half?"""
+        x, y, w, h = ui.window(name, 15)
+        seen = set()
+        for i in range(6):
+            seen.add(shot(f"gif-{i}").crop((int(x + w * 0.2), int(y + h * 0.3), int(x + w * 0.8), int(y + h * 0.8))).tobytes())
+            time.sleep(0.25)
+        return len(seen) > 1
+    for on in (True, False):
+        if not on:
+            pane("accessibility/motion")
+            shot("gif-row")
+            press("Auto-play animated images*")
+            ui.check("saved", ui.wait_for(lambda: "autoPlayImages=false" in conf(), 4))
+            ui.quit_apps(APP)
+        for k in kinds:
+            for program in ("shelf-quicklook", "shelf-preview"):
+                p = subprocess.Popen([program, str(pics / f"ball.{k}")], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                ui.window(f"ball.{k}", 15)
+                time.sleep(2)
+                ui.check(f"{k} in {program}: {'moves' if on else 'stands still'}", moves(f"ball.{k}") == on)
+                p.terminate()
+                p.wait(10)
+                time.sleep(0.5)
+
+if "wall" in PARTS:
+    subprocess.run(["gdbus", "call", "--session", "--dest", "org.kde.KWin", "--object-path", "/VirtualDesktopManager", "--method",
+                    "org.kde.KWin.VirtualDesktopManager.createDesktop", "1", "Desktop 2"], check=True, stdout=subprocess.DEVNULL)
+
+    def space(i, settle=1.5):
+        ui.kwin_js(f"workspace.currentDesktop = workspace.desktops[{i}]; print('ok')")
+        time.sleep(settle)
+
+    def corner(im):   # the desktop right of every window, above the Dock
+        w, h = im.size
+        return im.crop((w - 60, h // 2, w - 10, h // 2 + 120)).resize((1, 1)).getpixel((0, 0))
+
+    def far(a, b):
+        return max(abs(x - y) for x, y in zip(a, b)) > 12
+    before = corner(shot("wall-before"))
+    pane("wallpaper")
+    ui.kwin_js("for (const w of workspace.windowList()) if (w.resourceClass.includes('settings')) { w.desktops = []; w.frameGeometry = {x: 20, y: 40, width: 760, height: 800} } print('ok')")
+    time.sleep(1)
+    press("Show on all Spaces*")
+    ui.check("saved", ui.wait_for(lambda: "wallpaperOnAllSpaces=false" in conf(), 4))
+    time.sleep(3)
+    ui.check("nothing changes yet", not far(before, corner(shot("wall-off"))))
+    space(1)
+    ui.click(20 + 232 + 74 + 2 * 117, 40 + 430, 3)   # the third of the pictures
+    print("     ", [x for x in conf().splitlines() if "paper" in x], flush=True)
+    two = corner(shot("wall-space2"))
+    ui.check("Space 2 has its own", far(before, two), (before, two))
+    space(0)
+    ui.check("Space 1 kept its picture", not far(before, corner(shot("wall-space1"))), corner(shot("wall-space1")))
+    space(1, 0.12)
+    shot("wall-sliding")
+    time.sleep(1.5)
+    pictures = ui.kwin_js("print(workspace.stackingOrder.filter(w => w.layer === 0 || w.desktops.length === 1).map(w => w.desktops.map(d => d.name).join('+')).join(','))")
+    ui.check("one surface on each Space", "Desktop 2" in pictures, pictures)
+    subprocess.run(["gdbus", "call", "--session", "--dest", "org.kde.kglobalaccel", "--object-path", "/component/kwin", "--method", "org.kde.kglobalaccel.Component.invokeShortcut",
+                    "Shelf Mission Control Spaces"], stdout=subprocess.DEVNULL)
+    time.sleep(2)
+    im = shot("wall-mission-control")
+    w, h = im.size
+    edge = im.crop((w - 60, h // 2, w - 10, h // 2 + 120)).resize((1, 1)).getpixel((0, 0))
+    ui.check("Mission Control has the picture of Space 2", not far(two, edge), (two, edge))
+    ui.key(1, 1.5)
+    press("Show on all Spaces*", 3)
+    space(0)
+    ui.check("on again: everywhere the one that was seen", not far(two, corner(shot("wall-on"))), (two, corner(shot("wall-on"))))
+
+if "battery" in PARTS:
+    sysfs = HOME / "sys"
+    bat = sysfs / "class/power_supply/BAT0"
+    bat.mkdir(parents=True, exist_ok=True)
+    for k, v in {"type": "Battery", "capacity": "50", "status": "Discharging", "present": "1", "energy_full": "45", "energy_full_design": "50", "energy_now": "22"}.items():
+        (bat / k).write_text(v + "\n")
+    os.environ["SHELF_SYS"] = str(sysfs)
+    ready = Path(os.environ["NETMOCK_TMP"]) / "upower.ready"
+    mock = subprocess.Popen([sys.executable, str(HERE / "netmock/mock-upower.py"), "--history", "--ready", str(ready)])
+    ui.wait_for(ready.exists, 10)
+    pane("battery")
+    ui.check("the level of the last 24 hours", find("Battery level of the last 24 hours*") is not None)
+    shot("battery-day")
+    box = find("Battery level of the last 24 hours*")
+    g = ui.window("org.shelf.settings")
+    ui.click(g[0] + box[0] + box[2] * 0.75, g[1] + box[1] - 75, 1.2) if box else None
+    ui.check("usage of the last 10 days", find("Battery usage of the last 10 days*") is not None)
+    shot("battery-days")
+    mock.terminate()
+    del os.environ["SHELF_SYS"]
+
+if "speech" in PARTS:
+    said = HOME / "speech.log"
+
+    def log():
+        return said.read_text() if said.exists() else ""
+    pane("accessibility/voiceover")
+    shot("voiceover")
+    press("VoiceOver*")
+    ui.check("the switch starts Orca", ui.wait_for(lambda: "orca --replace" in log(), 6), log())
+    chord(63, 125, settle=1)    # Cmd+F5
+    ui.check("Cmd+F5 ends it", ui.wait_for(lambda: "orca end" in log() and "voiceOver=false" in conf(), 6), log())
+    pane("accessibility/speak")
+    press("Speak selection*")
+    shot("speak")
+    ui.check("saved", ui.wait_for(lambda: "speakSelection=true" in conf(), 4))
+    ui.quit_apps(APP)
+    letter = HOME / "read.txt"
+    letter.write_text("Read this aloud.\n")
+    te = subprocess.Popen(["shelf-textedit", str(letter)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    ui.window("read.txt", 15)
+    time.sleep(2)
+    chord(30, 29)               # select all
+    time.sleep(1)
+    chord(1, 56, settle=1)      # Opt+Esc
+    ui.check("Opt+Esc speaks the selected text", ui.wait_for(lambda: "Read this aloud." in log(), 5), log())
+    chord(1, 56, settle=1)
+    ui.check("and stops", ui.wait_for(lambda: "--cancel" in log(), 5), log())
+    te.terminate()
+
+if "hover" in PARTS:
+    pane("accessibility/zoom")
+    press("Hover Text*", 2)
+    ui.check("saved", ui.wait_for(lambda: "hoverText=true" in conf(), 4))
+
+    def hover(x, y, name):
+        ui.move(x, y, 0.5)
+        held = subprocess.Popen([f"{ui.BUILD}/bin/shelf-fakeinput", "move", str(int(x)), str(int(y)), "keydown", "125", "wait", "3500", "keyup", "125"])
+        time.sleep(2)
+        im = shot(name)
+        texts = [n for _, _, n, _, _ in a11y.walk(a11y.app("shelf-shell", 2)) if n]
+        held.wait()
+        time.sleep(0.6)
+        return im, texts
+    g = ui.window("org.shelf.settings")
+    _, texts = hover(g[0] + 340, g[1] + 83, "hover-settings")
+    ui.check("the label under the pointer, large", any(t.startswith("Use keyboard shortcuts to zoom") for t in texts), [t for t in texts if len(t) > 12][:12])
+    ui.check("gone with the key", not any(t.startswith("Use keyboard shortcuts") for _, _, t, _, _ in a11y.walk(a11y.app("shelf-shell", 2))))
+    ui.quit_apps(APP)
+    # Qt can't tell the lines of a text field apart: one line is shown, of several none rather than a wrong one
+    for name, text, want in (("one.txt", "This is the only line.\n", True), ("three.txt", "The first line.\nThe second line is this.\nThe third line.\n", False)):
+        letter = HOME / name
+        letter.write_text(text)
+        te = subprocess.Popen(["shelf-textedit", str(letter)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        g = ui.window(name, 15)
+        time.sleep(2)
+        _, texts = hover(g[0] + 60, g[1] + (43 if want else 57), f"hover-{name[:-4]}")
+        said = [t for t in texts if "line" in t]
+        ui.check(f"a text field: {name}", said == (["This is the only line."] if want else []), said)
+        te.terminate()
+        te.wait(10)
+        time.sleep(1)
 
 ui.quit_apps(APP)
 for bad in ("TypeError", "ReferenceError", "Unable to assign"):

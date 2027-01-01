@@ -67,6 +67,9 @@ class ShellSettings : public QObject
     // set to show: "auto" (follow the appearance), "light" or "dark"
     Q_PROPERTY(QString wallpaper READ wallpaper WRITE setWallpaper NOTIFY changed)
     Q_PROPERTY(QString wallpaperVariant READ wallpaperVariant WRITE setWallpaperVariant NOTIFY changed)
+    // Show on all Spaces. Off: each Space keeps its own (spaceWallpapers: KWin's id of the Space -> set name); one without has `wallpaper`
+    Q_PROPERTY(bool wallpaperOnAllSpaces READ wallpaperOnAllSpaces WRITE setWallpaperOnAllSpaces NOTIFY changed)
+    Q_PROPERTY(QVariantMap spaceWallpapers READ spaceWallpapers NOTIFY changed)
     // How a Wallpaper Engine wallpaper plays (livewallpaper.h): frames per second, its own sound, moving to what plays
     Q_PROPERTY(int engineFps READ engineFps WRITE setEngineFps NOTIFY changed)
     Q_PROPERTY(bool engineSound READ engineSound WRITE setEngineSound NOTIFY changed)
@@ -94,6 +97,15 @@ class ShellSettings : public QObject
     // Settings > Accessibility > Display / Motion: bound to Tokens.reduceMotion / reduceTransparency /
     // increaseContrast by the shell and every Shelf QML app (Increase contrast also implies reduced transparency)
     Q_PROPERTY(bool reduceMotion READ reduceMotion WRITE setReduceMotion NOTIFY changed)
+    // Auto-play animated images: Quick Look and Preview read the key themselves (apps/common/animation.h); not while reduceMotion is on
+    Q_PROPERTY(bool autoPlayImages READ autoPlayImages WRITE setAutoPlayImages NOTIFY changed)
+    // VoiceOver (Orca), Read & Speak (speech-dispatcher): the shell runs both (speech.h)
+    Q_PROPERTY(bool voiceOver READ voiceOver WRITE setVoiceOver NOTIFY changed)
+    Q_PROPERTY(bool speakSelection READ speakSelection WRITE setSpeakSelection NOTIFY changed)
+    Q_PROPERTY(int speechRate READ speechRate WRITE setSpeechRate NOTIFY changed)         // -100 to 100, 0 = the voice's own
+    // Zoom > Hover Text: the text under the pointer, large, while Command is held (hovertext.h); its size in pt
+    Q_PROPERTY(bool hoverText READ hoverText WRITE setHoverText NOTIFY changed)
+    Q_PROPERTY(int hoverTextSize READ hoverTextSize WRITE setHoverTextSize NOTIFY changed)
     Q_PROPERTY(bool reduceTransparency READ reduceTransparency WRITE setReduceTransparency NOTIFY changed)
     // No blur is drawn (glass quality Off, by choice or because the processor draws). Not a setting: the shell keeps it here for the
     // apps, whose glass would be see-through without it
@@ -155,6 +167,8 @@ class ShellSettings : public QObject
     Q_PROPERTY(QString notificationPreviews READ notificationPreviews WRITE setNotificationPreviews NOTIFY changed)
     // "Show Notifications: when screen is locked" (lockfeed.h); "unlocked" previews show only the app there
     Q_PROPERTY(bool notificationsWhenLocked READ notificationsWhenLocked WRITE setNotificationsWhenLocked NOTIFY changed)
+    // "when display is sleeping" (displaywake.h); off: it stays dark, they wait in Notification Center
+    Q_PROPERTY(bool notificationsWhenAsleep READ notificationsWhenAsleep WRITE setNotificationsWhenAsleep NOTIFY changed)
     // "when mirroring or sharing the display" (screenshare.h). On, unlike a Mac's: nobody has asked for less yet
     Q_PROPERTY(bool notificationsWhenSharing READ notificationsWhenSharing WRITE setNotificationsWhenSharing NOTIFY changed)
     // The service behind Music (musicservice.h): youtube, spotify, apple or none. Without the key: YouTube Music, what everybody had
@@ -237,6 +251,10 @@ public:
     void setGlassOpacity(qreal v);
     QString wallpaper() const;
     void setWallpaper(const QString &name);
+    bool wallpaperOnAllSpaces() const;
+    void setWallpaperOnAllSpaces(bool on);
+    QVariantMap spaceWallpapers() const;
+    Q_INVOKABLE void setSpaceWallpaper(const QString &space, const QString &name);   // "" = like the others
     QString wallpaperVariant() const;
     void setWallpaperVariant(const QString &v);
     int engineFps() const;
@@ -270,6 +288,18 @@ public:
 
     bool reduceMotion() const;
     void setReduceMotion(bool on);
+    bool voiceOver() const;
+    void setVoiceOver(bool on);
+    bool speakSelection() const;
+    void setSpeakSelection(bool on);
+    int speechRate() const;
+    void setSpeechRate(int rate);
+    bool hoverText() const;
+    void setHoverText(bool on);
+    int hoverTextSize() const;
+    void setHoverTextSize(int pt);
+    bool autoPlayImages() const;
+    void setAutoPlayImages(bool on);
     bool reduceTransparency() const;
     void setReduceTransparency(bool on);
     bool flatGlass() const;
@@ -361,6 +391,8 @@ public:
     QString notificationPreviews() const;
     void setNotificationPreviews(const QString &mode);
     bool notificationsWhenLocked() const;
+    bool notificationsWhenAsleep() const;
+    void setNotificationsWhenAsleep(bool on);
     bool notificationsWhenSharing() const;
     void setNotificationsWhenSharing(bool on);
     void setNotificationsWhenLocked(bool on);

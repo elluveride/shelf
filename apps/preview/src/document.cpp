@@ -1,4 +1,5 @@
 #include "document.h"
+#include "animation.h"
 
 #include <QBuffer>
 #include <QCoreApplication>
@@ -197,7 +198,7 @@ bool Document::open(const QString &path, QString *error, const QString &password
         QImageReader reader(path); reader.setAutoTransform(true);
         reader.setDecideFormatFromContent(true);
         format = reader.format();
-        frames = std::max(1, reader.imageCount());
+        frames = std::max({1, reader.imageCount(), Apng::pictures(path)});   // Qt counts an animated PNG as one
         Page page;
         page.image = reader.read();
         if (page.image.isNull()) return failed(error);
