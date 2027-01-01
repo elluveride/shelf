@@ -1,15 +1,15 @@
 # Phone
 
-Texts and notifications of an Android phone on the desktop: `android/` is the app for the phone, `apps/phone/` the PC's side. Off until somebody
+What Apple's devices do together, between an Android phone and the desktop: `android/` is the app for the phone, `apps/phone/` the PC's side. Off until somebody
 turns it on in the app Phone. Everything stays on the local network: no server, no account, no statistics.
 
-**State:** the PC's side works against a phone made of Python (`tools/dev/fakephone.py`). The Android app is written but **was never compiled and
-never ran on a phone**. The phone's screen is only designed (last section).
+**State (31 December 2026):** the protocol is version 2. The PC's side so far is only the code for the line itself (`apps/phone/src`), for version 1. The Android app is being
+written; an earlier version of this page said it existed, which was wrong: nothing of it was ever saved.
 
 ## Not KDE Connect's protocol
 
 It would bring a tested app and other people's devices. But the phone needs an app of Shelf's own anyway, and then compatibility buys little:
-its protocol announces every device by broadcast to the whole network, carries much that isn't wanted here (running commands, typing, files), and
+its protocol announces every device by broadcast to the whole network, carries much that isn't wanted here (running commands, typing), and
 shares the same gaps, because Android sets them ([RCS](https://bugs.kde.org/show_bug.cgi?id=464654), [Android 17](https://bugs.kde.org/show_bug.cgi?id=523424)).
 A small protocol with one schema and limits on every field is easier to check. KDE Connect can run beside it; nothing here uses its ports.
 
@@ -19,13 +19,53 @@ A small protocol with one schema and limits on every field is easier to check. K
   connects, because it is the one that moves about. Calls from outside the card's own subnet are dropped.
 - **TLS 1.3 only.** Both sides have a self-made certificate (P-256) whose private key never leaves the device; on the phone it lies in Android's
   keystore. After pairing each side knows the SHA-256 of the other's certificate and talks to nobody else. No resumed sessions.
-- **Frames:** four bytes length, one byte kind (1 = JSON, 2 = kept for video), the rest. JSON objects have their name in `t`.
+- **Frames:** four bytes length, one byte kind (1 = JSON, 2 = video, 3 = a piece of a file), the rest. JSON objects have their name in `t`. All numbers are big-endian.
 - **One schema:** [apps/phone/protocol.json](../apps/phone/protocol.json) names every message, every field and its longest value; both sides and the
   tests read this file. A field that is too long or of the wrong kind ends the connection. Unknown messages are ignored, so versions can differ.
 - **Limits:** 2 KiB a frame until the phone is known, 512 KiB afterwards; 20 messages a second with a reserve of 200; four strangers at a time,
   ten seconds each.
 - **Requests** carry a number `re`, and the answer has the same. Nothing is repeated by itself. A text to send has an id as well, and the phone
   sends each id once.
+
+- **What a side can do** (`state` with `can`; the words are listed under `can` in the schema): said right after `hello`, and again whenever a permission or a switch changes.
+  Nobody asks for something the other hasn't named. So an iPhone app can leave out what iOS doesn't allow, and nothing else changes.
+- **Order on the line:** messages first, then pictures of the screen, then files. Files and pictures travel in pieces of at most 32 KiB and only a little of them is on the way
+  at a time, so a text waits for one piece at the most, never for a file.
+
+### Files
+
+Both directions work the same. The sender makes a number for each offer; the phone's are even, the PC's odd.
+
+1. `file.offer` names up to 100 files with their sizes. **The receiver asks its person first**; not one byte comes before that. Four offers may wait, each for two minutes.
+   The exception is `"for": "scan"`: the PC asked for it itself (`scan.start`, not more than ten minutes ago).
+2. Yes is `file.answer` with the place to begin (file 0, byte 0), no is `file.stop` with `declined`.
+3. The data comes in frames of kind 3: offer (4 bytes), file (2), place in the file (8), up to 32 KiB. Every piece must begin exactly where the last one ended and stay within the promised
+   size; anything else ends the connection.
+4. The receiver says with `file.got` how much it has written, every 256 KiB. The sender keeps at most 1 MiB ahead of that.
+5. `file.end` carries the SHA-256 of the file. Only when it fits, the file gets its name, and the receiver confirms with a `file.got` of the whole size. That one is never said earlier.
+   Otherwise `file.stop` with `broken`. An empty file is only a `file.end`.
+6. **Stopping:** either side says `file.stop` at any time, and the receiver deletes what isn't whole. Pieces still on the way are dropped, up to 1 MiB of them.
+7. **Broken connection:** both keep a transfer for ten minutes. After `hello` the sender says `file.resume`, and the receiver answers with `file.answer` and the place where it goes on, with the last
+   `file.got` if everything had arrived, or with `file.stop` and `unknown`. If the file has changed meanwhile, the sender stops with `changed`.
+
+Names come from the other side and are hostile: `safe_name` in `tools/dev/fakephone.py` is the rule (one name without folders, not hidden, no control or direction characters, 200 bytes), and
+`vectors.json` has the cases. An existing file is never replaced, and nothing received opens by itself.
+
+### Screen and camera
+
+`video.start` (from the PC) names what it wants, the longest side and the pictures a second. The phone may offer it first (`video.offer`), but the PC still has to ask. `video.on` says the real size, and again
+when the phone is turned. The pictures are H.264 with start codes, in frames of kind 2: video (4 bytes), picture (4), flags (1: key picture, 2: the decoder's settings, 4: last piece of this picture),
+time in ms (4), up to 32 KiB. The PC confirms each picture it has shown (`video.shown`); with more than three on the way the phone leaves pictures out until the next key picture.
+`input.*` counts only while the screen with this number is shown, and only if the phone has named `screen.control`. Places are fractions of the picture: 0 to 65535 on both axes.
+
+### The smaller things
+
+- **`clip`** is a text that was copied; it goes onto the other's clipboard and is never sent back. What is marked as a password is never sent. Pictures go as files.
+- **`page`** is offered, never opened by itself. Only `http` and `https` without a name or password in the address (`good_page`, cases in `vectors.json`).
+- **`media`** is what plays; numbers in ms. `at` was right when the message was sent. Each side names its own players, and `media.do` is about the other's.
+- **`call`** is said when the phone rings, when the call is taken, and when it is over. `call.do` may only ask for what `can` of this call lists.
+- **`focus`** is said only when somebody changes it on that side, never as an echo of the other.
+- **`ring`** makes the phone ring even when it is silent, until `ring` with `on: false` or a press on the phone; the phone answers with `ringing`, also when it stops.
 
 ### Pairing
 
