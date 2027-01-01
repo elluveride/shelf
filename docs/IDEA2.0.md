@@ -54,7 +54,7 @@ Shelf is a from-scratch Linux reimplementation of the macOS 27 Golden Gate deskt
 
 ### Non-goals
 
-- iCloud, iMessage, FaceTime, AirDrop, Continuity. (Running Mac apps was on this list until 29 Dec 2026; see 6.9.)
+- iCloud, iMessage, FaceTime and Apple's own AirDrop and Continuity. (Shelf's own link to an Android phone is a goal since 30 Dec 2026; see 10.1.) (Running Mac apps was on this list until 29 Dec 2026; see 6.9.)
 - Cloning content apps (Safari, Mail, Photos, Messages). Music is the one exception (6.8). Firefox, Thunderbird and similar run as normal apps with Shelf window chrome.
 - X11. Wayland only.
 
@@ -346,7 +346,7 @@ The system apps a Mac user touches daily are rebuilt in ShelfKit so they look an
 
 ### 6.7 Activity Monitor, App Store and the rest
 
-- **Activity Monitor:** CPU, Memory, Energy, Disk, Network tabs; process table with inspect/quit/force quit; GPU history window.
+- **Activity Monitor:** CPU, Memory, Energy, Disk, Network tabs; process table with inspect/quit/force quit; GPU history window. It should look like macOS 27's (owner, 31 Dec 2026): `27-Golden-Gate-Activity-Monitor.png` is the reference, columns and icons included.
 - **App Store:** Golden Gate App Store layout (Discover, categories, Updates, search, product pages with screenshots); installs from Flathub via libflatpak and from Arch repos via PackageKit, behind one Get / Open / Update button. Arch packages and the AUR are sections of their own (owner, 30 Dec 2026; the AUR was left out before). An AUR package is code from a stranger: the store says so, shows its build files before the first build and what changed before an update, builds as the user and never as root.
 - 1.1 and later apps follow the same rule: ShelfKit UI, existing Linux backends.
 
@@ -571,7 +571,7 @@ After 1.0: Mac apps (6.9, once the spike in 10.1 says they can work), TextEdit, 
 
 ### 10.1 Next up (owner, 29 Dec 2026)
 
-**Phone: much later (owner, 30 Dec 2026).** Nothing is built now; beginnings, if any, are on the branch `gg-phone`. He has agreed to Google's Android SDK licence for when it starts. A connection to an Android phone as Apple's Continuity does it: texts, notifications, the phone's screen on the desktop. First an Android app of Shelf's own (`android/`) that pairs with the PC, and Shelf's side of it. Continuity is no longer a non-goal for Android. Everything stays on the local network, encrypted between two paired devices; no account and no server.
+**Phone: now (owner, 31 Dec 2026; before that "much later").** It should do for an Android phone what Apple's devices do together, as far as Android allows, and the app wears Liquid Glass too. An iPhone app comes later, so the protocol names nothing that only Android has without saying so. He has agreed to Google's Android SDK licence. Branches: `gg-phone` (app and protocol), `gg-link` (the PC's side). A connection to an Android phone as Apple's Continuity does it: texts, notifications, the phone's screen on the desktop. First an Android app of Shelf's own (`android/`) that pairs with the PC, and Shelf's side of it. Continuity is no longer a non-goal for Android. Everything stays on the local network, encrypted between two paired devices; no account and no server.
 
 **App Store: Arch packages and AUR (owner, 30 Dec 2026).** See 6.7.
 
