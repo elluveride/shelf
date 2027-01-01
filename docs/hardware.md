@@ -42,6 +42,15 @@ their channel 20 times from 16 to 30 December 2026. That this fix ends it is lik
 **Not the whole answer (31 Dec 2026):** on 7.3.11 with Mesa 26.3.3, KWin lost its channel again about two hours after the start (fault type 0, as in
 most cases before). The cause is open; 7.3.8 or newer is still the better choice.
 
+**The screen is frozen: what to do.** Wait 15 seconds. `shelf-kwin-rescue` waits for the kernel's or Mesa's line about a lost channel of this
+session's KWin, gives it 3 seconds, asks it twice, and ends it if no answer comes; KWin's wrapper starts a new one. At most three times in ten
+minutes. A locked screen stays locked. Ctrl+Alt+F3 doesn't work while KWin hangs, because KWin itself handles that key. If nothing happens, sign
+in from another computer (if you set up ssh) and `kill -9` the process `kwin_wayland`; otherwise only the reset button is left.
+Off: `systemctl --user mask --now shelf-kwin-rescue.service`; on again: `unmask`, then log in anew. What it did: `journalctl --user -u shelf-kwin-rescue`.
+Tried in a virtual machine with a stopped KWin and a made-up kernel line (`tools/dev/vm/kwin-rescue.sh`): the desktop is back after 11 seconds, and
+Finder's window stays. **Never tried with a real lost channel.** It can't see a KWin that answers but draws nothing, nor a stuck Xwayland.
+Without the right to read the kernel's log (groups wheel, adm, systemd-journal) it goes by Mesa's line alone.
+
 The driver switch `shelf-gpu-switch` (NVIDIA's own to nouveau) is a tool of its own. Nothing starts it but you, and it stops before the
 first change on a setup it doesn't know.
 

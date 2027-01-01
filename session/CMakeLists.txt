@@ -42,7 +42,7 @@ else()
     set(_shelf_units "\${CMAKE_INSTALL_PREFIX}/${KDE_INSTALL_SYSTEMDUSERUNITDIR}")
 endif()
 foreach(_unit shelf-shell.service shelf-session-cleanup.service shelf-agent.service shelf-polkit-agent.service
-              shelf-net-agent.service shelf-link-check.service)
+              shelf-net-agent.service shelf-link-check.service shelf-kwin-rescue.service)
     install(CODE "
         set(_wants \"\$ENV{DESTDIR}${_shelf_units}/plasma-workspace.target.wants\")
         file(MAKE_DIRECTORY \"\${_wants}\")
