@@ -48,6 +48,11 @@ Window {
     readonly property real along: vertical ? height : width    // surface length along the Dock's axis
     color: "transparent"
     title: "shelf-dock"
+    // The system's language is written right to left: Finder at the right end, the Trash at the left. A Dock at the side stays as it is.
+    readonly property bool mirrored: !vertical && Application.layoutDirection === Qt.RightToLeft
+    readonly property int way: mirrored ? -1 : 1
+    LayoutMirroring.enabled: mirrored
+    LayoutMirroring.childrenInherit: true
     visible: false
 
     // Magnification (5.2): quarter-cosine falloff over Tokens.dockMagnificationNeighbours icons, up to magnifiedMax.
@@ -84,7 +89,8 @@ Window {
     }
     function sizeAt(t) {
         if (!magnify || magnifyAmount <= 0) return iconSize
-        const centre = baseLeft + t * pitch + sepsBefore(t) * sepPitch + iconSize / 2
+        const from = t * pitch + sepsBefore(t) * sepPitch + iconSize / 2
+        const centre = baseLeft + (mirrored ? baseLength - from : from)
         const d = Math.abs((magnifyX - centre) / pitch)
         const n = Tokens.dockMagnificationNeighbours
         const f = d >= n ? 0 : Math.cos(Math.PI * d / (2 * n))   // measured: SPEC-desktop-motion.md 11
@@ -128,7 +134,7 @@ Window {
         removeTimer.stop(); removeArmed = false
         // target slot over the pinned run only (running-but-unpinned apps sit after it); Finder stays first
         const lastPinned = items.reduce((n, x, i) => pinned.indexOf(x.appId) >= 0 ? i : n, 0)
-        const a = vertical ? pos.y - shelf.y : pos.x - shelf.x
+        const a = vertical ? pos.y - shelf.y : mirrored ? shelf.x + shelf.width - pos.x : pos.x - shelf.x
         const slot = Math.round((a - Tokens.dockPadding - iconSize / 2) / pitch)
         dragTo = Math.max(1, Math.min(lastPinned, slot))
     }
@@ -399,7 +405,7 @@ Window {
         Accessible.role: Accessible.ToolBar
         Accessible.name: "Dock"
         Keys.onPressed: (e) => {
-            const along_ = dock.vertical ? [Qt.Key_Up, Qt.Key_Down] : [Qt.Key_Left, Qt.Key_Right]
+            const along_ = dock.vertical ? [Qt.Key_Up, Qt.Key_Down] : dock.mirrored ? [Qt.Key_Right, Qt.Key_Left] : [Qt.Key_Left, Qt.Key_Right]
             const away = dock.edge === "left" ? Qt.Key_Right : dock.edge === "right" ? Qt.Key_Left : Qt.Key_Up
             const t = dock.keyTile
             e.accepted = true
@@ -628,7 +634,7 @@ Window {
                     draggable: pinned && modelData.appId !== "org.shelf.finder"
                     bubbleParent: dock.contentItem; host: dock
                     transform: Translate {
-                        x: dock.vertical ? 0 : dock.shiftFor(index); y: dock.vertical ? dock.shiftFor(index) : 0
+                        x: dock.vertical ? 0 : dock.way * dock.shiftFor(index); y: dock.vertical ? dock.shiftFor(index) : 0
                         Behavior on x { MotionAnimation { role: "reorder"; curve: "easeOut" } }
                         Behavior on y { MotionAnimation { role: "reorder"; curve: "easeOut" } }
                     }
@@ -650,7 +656,7 @@ Window {
                     maxSize: dock.magnifiedMax
                     running: dock.runningEntry(modelData.appId) || null
                     bubbleParent: dock.contentItem; host: dock
-                    transform: Translate { x: dock.vertical ? 0 : dock.tailShift; y: dock.vertical ? dock.tailShift : 0 }
+                    transform: Translate { x: dock.vertical ? 0 : dock.way * dock.tailShift; y: dock.vertical ? dock.tailShift : 0 }
                     onContextMenu: (item) => dock.openMenuFor(item)
                 }
             }
@@ -667,7 +673,7 @@ Window {
                     size: dock.sizeAt(dock.items.length + dock.recentItems.length + index)
                     maxSize: dock.magnifiedMax
                     bubbleParent: dock.contentItem; host: dock
-                    transform: Translate { x: dock.vertical ? 0 : dock.tailShift; y: dock.vertical ? dock.tailShift : 0 }
+                    transform: Translate { x: dock.vertical ? 0 : dock.way * dock.tailShift; y: dock.vertical ? dock.tailShift : 0 }
                     onContextMenu: (item) => dock.openMenuFor(item)
                 }
             }
@@ -678,14 +684,14 @@ Window {
                        stack: dock.downloads
                        onStackClicked: (item) => dock.openStack("downloads", item)
                        onContextMenu: (item) => dock.openStackMenu(item)
-                       transform: Translate { x: dock.vertical ? 0 : dock.tailShift; y: dock.vertical ? dock.tailShift : 0 }
+                       transform: Translate { x: dock.vertical ? 0 : dock.way * dock.tailShift; y: dock.vertical ? dock.tailShift : 0 }
                        bubbleParent: dock.contentItem; host: dock }
             DockItem { id: trashTile
                        app: ({ appId: "trash", name: "Trash", icon: ShellState.trashFull ? "trash-full" : "trash-empty" })
                        size: dock.sizeAt(dock.tileCount - 1); maxSize: dock.magnifiedMax
                        edge: dock.edge
                        onContextMenu: (item) => dock.openTrashMenu(item)
-                       transform: Translate { x: dock.vertical ? 0 : dock.tailShift; y: dock.vertical ? dock.tailShift : 0 }
+                       transform: Translate { x: dock.vertical ? 0 : dock.way * dock.tailShift; y: dock.vertical ? dock.tailShift : 0 }
                        bubbleParent: dock.contentItem; host: dock }
         }
     }

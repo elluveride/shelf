@@ -16,6 +16,7 @@
 #include <QFile>
 #include <QStandardPaths>
 #include <QGuiApplication>
+#include <QLocale>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QPointer>
@@ -711,6 +712,8 @@ int main(int argc, char *argv[])
     QGuiApplication::setOrganizationDomain(u"shelf.org"_s);
     QGuiApplication::setDesktopFileName(u"org.shelf.shell"_s);
     QGuiApplication::setQuitOnLastWindowClosed(false);
+    // Hebrew, Arabic, Persian, ...: the surfaces that can be mirrored ask Application.layoutDirection
+    QGuiApplication::setLayoutDirection(QLocale(QLocale::system().uiLanguages().value(0)).textDirection());
 
     QCommandLineParser p;
     p.addHelpOption();

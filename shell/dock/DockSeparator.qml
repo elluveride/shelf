@@ -13,7 +13,7 @@ Item {
     readonly property real inset: iconSize * (1 - Tokens.dockSeparatorLength) / 2
     width: vertical ? iconSize : cell
     height: vertical ? cell : iconSize
-    transform: Translate { x: sep.vertical || !sep.host ? 0 : sep.host.tailShift; y: sep.vertical && sep.host ? sep.host.tailShift : 0 }
+    transform: Translate { x: sep.vertical || !sep.host ? 0 : sep.host.way * sep.host.tailShift; y: sep.vertical && sep.host ? sep.host.tailShift : 0 }
     Rectangle {
         x: sep.vertical ? sep.inset : Math.round((sep.cell - 1) / 2)
         y: sep.vertical ? Math.round((sep.cell - 1) / 2) : sep.inset

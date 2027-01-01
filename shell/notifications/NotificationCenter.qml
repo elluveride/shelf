@@ -14,6 +14,11 @@ Window {
     color: "transparent"
     title: "shelf-nc"
     visible: false
+    readonly property bool mirrored: Application.layoutDirection === Qt.RightToLeft   // the system's language is written right to left
+    LayoutMirroring.enabled: mirrored
+    LayoutMirroring.childrenInherit: true
+    readonly property real restX: mirrored ? Tokens.notificationCenterColumnRight : width - flick.width - Tokens.notificationCenterColumnRight
+    readonly property real offX: mirrored ? -flick.width : width   // off the edge the clock is at
     property url wallpaper
 
     Component.onCompleted: {
@@ -40,9 +45,9 @@ Window {
     // headers and small buttons stand on whatever is behind: on the wallpaper as they are, over a window on glass
     property bool overWindow: false
     onVisibleChanged: {
-        if (visible) overWindow = WindowTracker.windowUnder(Qt.rect((screen ? screen.virtualX : 0) + nc.width - Tokens.bannerWidth, (screen ? screen.virtualY : 0) + Tokens.menuBarHeight,
+        if (visible) overWindow = WindowTracker.windowUnder(Qt.rect((screen ? screen.virtualX : 0) + (mirrored ? 0 : nc.width - Tokens.bannerWidth), (screen ? screen.virtualY : 0) + Tokens.menuBarHeight,
                                                                     Tokens.bannerWidth, nc.height))
-        if (visible) { keys.forceActiveFocus(); slide.from = Tokens.reduceMotion ? slide.to : nc.width; slide.restart(); if (!Tokens.reduceMotion) { slide.pause(); slideStart.wait() } Qt.callLater(syncBlur) }
+        if (visible) { keys.forceActiveFocus(); slide.from = Tokens.reduceMotion ? slide.to : nc.offX; slide.restart(); if (!Tokens.reduceMotion) { slide.pause(); slideStart.wait() } Qt.callLater(syncBlur) }
         else {
             // stacks start collapsed again next time (macOS)
             NotificationsModel.collapseAll()
@@ -132,7 +137,7 @@ Window {
     Flickable {
         id: flick
         Scroller { of: flick; bars: false }
-        x: nc.width - width - Tokens.notificationCenterColumnRight   // cards end 16pt from the screen edge (ref 09)
+        x: nc.restX   // cards end 16pt from the screen edge (ref 09)
         y: Tokens.notificationCenterTopGap - 6
         width: Tokens.bannerWidth + 16
         height: nc.height - y
@@ -141,13 +146,13 @@ Window {
         boundsBehavior: Flickable.DragOverBounds
         interactive: !nc.reordering     // a widget drag must not scroll the column
         onContentYChanged: nc.syncBlur()
-        MotionAnimation on x { id: slide; running: false; from: Tokens.reduceMotion ? to : nc.width; to: nc.width - flick.width - Tokens.notificationCenterColumnRight; role: "notificationSlide"; curve: "notificationSlide" }
-        MotionAnimation { id: slideOut; target: flick; property: "x"; to: nc.width; role: "notificationSlide"; curve: "notificationSlide" }
+        MotionAnimation on x { id: slide; running: false; from: Tokens.reduceMotion ? to : nc.offX; to: nc.restX; role: "notificationSlide"; curve: "notificationSlide" }
+        MotionAnimation { id: slideOut; target: flick; property: "x"; to: nc.offX; role: "notificationSlide"; curve: "notificationSlide" }
         onXChanged: nc.syncBlur()
 
         Column {
             id: column
-            x: 10; y: 16                 // first card 18pt below the menu bar (ref 09)
+            x: nc.mirrored ? 6 : 10; y: 16                 // first card 18pt below the menu bar (ref 09)
             spacing: 8
             onHeightChanged: Qt.callLater(nc.syncBlur)
 
@@ -215,6 +220,8 @@ Window {
                         required property int index
                         kind: wkind; size: wsize
                         uid: wuid; config: JSON.parse(wconfig)
+                        LayoutMirroring.enabled: false   // like the desktop's: a widget's picture isn't mirrored
+                        LayoutMirroring.childrenInherit: true
                         // removed / added: like the desktop's widgets (Desktop.qml)
                         property real gone: 0
                         property real appear: 1

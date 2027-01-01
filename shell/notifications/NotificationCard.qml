@@ -51,6 +51,7 @@ Item {
     }
     // the text/icons only (a card gathering into a stack keeps its glass at the stack edge's tint)
     property real contentOpacity: 1
+    readonly property bool mirrored: LayoutMirroring.enabled
     property real soft: 0   // 1..0: a banner's content sharpens while it slides in (motion.springs.$bannerSlide)
     // Settings > Notifications: "Show previews: Never" (or off for this app) shows only the app and "Notification"
     readonly property bool showPreview: preview && ShellSettings.notificationPreviews !== "never"
@@ -80,12 +81,12 @@ Item {
 
     Row {
         id: content
-        x: Tokens.notificationCenterCardTextX; y: Tokens.notificationCenterCardPaddingY
+        x: card.mirrored ? 12 : Tokens.notificationCenterCardTextX; y: Tokens.notificationCenterCardPaddingY
         opacity: card.contentOpacity * (1 - card.soft)
         layer.enabled: card.soft > 0
         layer.mipmap: true
         layer.effect: SoftBlur { radius: card.soft * Tokens.centerPanelBlurRadius }
-        width: parent.width - x - 12
+        width: parent.width - Tokens.notificationCenterCardTextX - 12
         spacing: 10
         Column {
             width: content.width - (thumb.visible ? thumb.width + 10 : 0)
@@ -97,7 +98,8 @@ Item {
                     // apps send an icon name, a path, their desktop id or nothing at all: the apps model finds the sender's icon
                     name: AppsModel.count >= 0 ? AppsModel.senderIcon(card.appIcon, card.appName) : ""
                     size: Tokens.notificationCenterCardIcon
-                    x: Tokens.notificationCenterCardIconCenter - Tokens.notificationCenterCardTextX - size / 2
+                    readonly property real from: Tokens.notificationCenterCardIconCenter - Tokens.notificationCenterCardTextX - size / 2
+                    x: card.mirrored ? heading.width - from - size : from
                     y: (heading.height + (words.visible ? words.height + 1 : 0) - size) / 2
                     Rectangle {   // from the phone
                         objectName: "phoneBadge"
@@ -136,6 +138,7 @@ Item {
                 text: card.showPreview ? card.body : qsTr("Notification")
                 textFormat: Text.StyledText
                 wrapMode: Text.Wrap
+                horizontalAlignment: card.mirrored ? Text.AlignLeft : undefined   // under the title, whatever it is written in
                 maximumLineCount: 2
                 elide: Text.ElideRight
                 font: Tokens.notificationBodyFont
@@ -218,7 +221,7 @@ Item {
         id: closeButton
         objectName: "notificationClose"
         visible: card.hovered && card.contentOpacity > 0.5
-        x: Tokens.notificationCenterCloseOffset; y: Tokens.notificationCenterCloseOffset
+        x: card.mirrored ? card.width - width - Tokens.notificationCenterCloseOffset : Tokens.notificationCenterCloseOffset; y: Tokens.notificationCenterCloseOffset
         width: Tokens.notificationCenterCloseButton; height: width; radius: width / 2
         color: Tokens.notificationCloseFill
         border.width: 1

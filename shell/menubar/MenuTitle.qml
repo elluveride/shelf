@@ -13,7 +13,7 @@ Item {
     property real room: Infinity          // the app's name is cut to this when the bar is too narrow (Overflow.js)
     property bool holdsOpen: false        // the menu that is open is one of those folded into this title
     property real content: label ? txt.width : Tokens.menuBarLogoInk   // what the highlight goes around
-    function menuLeft() { return mapToItem(null, hl.x, 0).x }          // its menu hangs from the highlight's left end
+    function menuLeft() { return mapToItem(null, host.mirrored ? hl.x + hl.width : hl.x, 0).x }   // its menu hangs from the highlight's left end (mirrored: the right one)
     default property alias extra: holder.data
     implicitWidth: (label ? txt.implicitWidth : 0) + 16
     width: Math.min(implicitWidth, room)

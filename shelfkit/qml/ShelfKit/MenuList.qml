@@ -178,45 +178,45 @@ Item {
                     Rectangle { visible: row.lit; anchors.fill: parent; radius: list.rowRadius; color: list.strong ? Tokens.accent : Tokens.finderSelectionInactive }
                     SFSymbol {
                         visible: !!row.modelData.checked
-                        x: 6; anchors.verticalCenter: parent.verticalCenter
+                        anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter }
                         name: "checkmark"; pointSize: 10; color: row.ink
                     }
                     TagShape {   // a tag's colour
                         name: row.modelData.text || ""
                         visible: !!row.modelData.dot
-                        x: list.textLeft + 4; anchors.verticalCenter: parent.verticalCenter
+                        anchors { left: parent.left; leftMargin: list.textLeft + 4; verticalCenter: parent.verticalCenter }
                         width: Tokens.finderTagDot
                         color: row.modelData.dot || "transparent"
                     }
                     Image {
                         visible: !!row.modelData.icon
-                        x: list.textLeft; anchors.verticalCenter: parent.verticalCenter
+                        anchors { left: parent.left; leftMargin: list.textLeft; verticalCenter: parent.verticalCenter }
                         width: 16; height: 16; sourceSize: Qt.size(32, 32)
                         source: row.modelData.icon || ""
                     }
                     SFSymbol {
                         visible: !row.modelData.icon && !!row.modelData.symbol
-                        x: list.textLeft; anchors.verticalCenter: parent.verticalCenter
+                        anchors { left: parent.left; leftMargin: list.textLeft; verticalCenter: parent.verticalCenter }
                         name: row.modelData.symbol || ""; pointSize: 12
                         color: row.lit ? "white" : Tokens.accent
                     }
                     Text {
                         id: label
                         visible: !row.sep
-                        x: list.textAt(row.modelData); anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, note.x - x - 4)
+                        anchors { left: parent.left; leftMargin: list.textAt(row.modelData); verticalCenter: parent.verticalCenter }
+                        width: Math.min(implicitWidth, row.width - list.textAt(row.modelData) - note.width - note.anchors.rightMargin - 4)
                         text: row.modelData.text || ""; font: Tokens.bodyFont; color: row.ink; elide: Text.ElideRight
                     }
                     Text {
                         id: note
-                        x: parent.width - width - (row.modelData.sub ? 20 : 8); anchors.verticalCenter: parent.verticalCenter
+                        anchors { right: parent.right; rightMargin: row.modelData.sub ? 20 : 8; verticalCenter: parent.verticalCenter }
                         text: row.modelData.note || ""; font: Tokens.bodyFont
                         color: row.lit && list.strong ? "white" : Tokens.labelSecondary
                     }
                     SFSymbol {
                         visible: !!row.modelData.sub
                         anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                        name: "chevron.right"; pointSize: 9; color: row.lit ? "white" : row.ok ? Tokens.labelSecondary : Tokens.labelTertiary
+                        name: list.LayoutMirroring.enabled ? "chevron.left" : "chevron.right"; pointSize: 9; color: row.lit ? "white" : row.ok ? Tokens.labelSecondary : Tokens.labelTertiary
                     }
                 }
             }

@@ -42,6 +42,8 @@ Item {
     readonly property real hair: fine ? Tokens.menuRimWidth : Tokens.menuRimWidth * 2
     readonly property real drop: Screen.devicePixelRatio >= 2 ? Tokens.labelDrop : 0
     readonly property real keyX: width - keyColumn
+    readonly property bool mirrored: LayoutMirroring.enabled
+    function at(x, w) { return mirrored ? width - x - w : x }   // where something w wide goes that stands at x in a menu from left to right
     signal hovered(int index, real rowY, real x, real y)   // rowY: its top, x and y: the pointer, in the panel
     signal clicked(int index)
     signal geometryChanged()
@@ -170,7 +172,7 @@ Item {
                 Accessible.description: now.shortcut || ""
                 readonly property bool isSearch: modelData.search === true
                 readonly property var sc: panel.splitShortcut(now.shortcut)
-                readonly property real tx: panel.textX(modelData) - col.x   // row coordinates
+                readonly property real tx: panel.at(panel.textX(modelData), label.width) - col.x   // row coordinates
                 height: modelData.separator ? Tokens.menuSeparatorHeight : isSearch ? 30 : Tokens.menuItemHeight
                 readonly property bool hot: panel.highlight && panel.panelData.current === index && !modelData.separator && !modelData.disabled && !isSearch
                 // info: greyed out, but there to be read (the song in Music's Dock menu)
@@ -188,7 +190,7 @@ Item {
                 Rectangle { anchors.fill: parent; radius: Tokens.menuHighlightRadius; color: Tokens.accent; visible: row.hot }
                 Text {   // checkmark column (only reserved when the menu has checkable items)
                     visible: row.modelData.checked === true && !row.modelData.icon
-                    x: panel.glyphX - col.x
+                    x: panel.at(panel.glyphX, width) - col.x
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: panel.drop
                     text: "\u2713"
@@ -197,14 +199,14 @@ Item {
                 }
                 AppIcon {   // app icon in the glyph column (Apple menu > Recent Items applications)
                     visible: !!row.modelData.appIcon && panel.hasGlyphs
-                    x: panel.glyphX - col.x + (panel.glyphColumn - width) / 2
+                    x: panel.at(panel.glyphX + (panel.glyphColumn - width) / 2, width) - col.x
                     anchors.verticalCenter: parent.verticalCenter
                     name: visible ? row.modelData.appIcon : ""
                     size: Tokens.menuAppIconSize
                 }
                 SFSymbol {   // glyph column (Golden Gate: Apple menu top 3, Settings…/Empty Trash…, Go locations)
                     visible: !!row.modelData.icon && panel.hasGlyphs
-                    x: panel.glyphX - col.x + (panel.glyphColumn - width) / 2
+                    x: panel.at(panel.glyphX + (panel.glyphColumn - width) / 2, width) - col.x
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: panel.drop
                     name: row.modelData.icon || ""
@@ -228,7 +230,7 @@ Item {
                 Text {   // modifiers, right-aligned against the key column
                     id: mods
                     visible: !row.modelData.separator && !row.isSearch && !row.modelData.submenu && !!row.sc.mods
-                    x: panel.keyX - Tokens.menuModifierKeyGap - implicitWidth - col.x
+                    x: (panel.mirrored ? Tokens.menuKeyRight : panel.keyX - Tokens.menuModifierKeyGap - implicitWidth) - col.x   // mirrored: \u2318 stays in front of its key
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: panel.drop
                     text: row.sc.mods
@@ -238,8 +240,8 @@ Item {
                 }
                 Text {   // key
                     visible: !row.modelData.separator && !row.isSearch && !row.modelData.submenu && !!row.sc.key
-                    x: panel.keyX - col.x
-                    width: panel.keyWidth
+                    x: (panel.mirrored ? Tokens.menuKeyRight + (row.sc.mods ? mods.implicitWidth + Tokens.menuModifierKeyGap : 0) : panel.keyX) - col.x
+                    width: panel.mirrored ? implicitWidth : panel.keyWidth
                     horizontalAlignment: Text.AlignHCenter
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: panel.drop
@@ -251,9 +253,9 @@ Item {
                     id: chev
                     // the stand-in's ink spans x 9..16 of its 24-unit box
                     visible: row.modelData.submenu === true
-                    x: panel.width - Tokens.menuChevronRight - width * 16 / 24 - col.x
+                    x: (panel.mirrored ? Tokens.menuChevronRight - width * 8 / 24 : panel.width - Tokens.menuChevronRight - width * 16 / 24) - col.x
                     anchors.verticalCenter: parent.verticalCenter
-                    name: "chevron.right"
+                    name: panel.mirrored ? "chevron.left" : "chevron.right"
                     pointSize: Tokens.menuChevronSize
                     color: row.hot ? "white" : row.modelData.disabled ? Tokens.labelTertiary : Tokens.labelPrimary
                 }
@@ -278,8 +280,8 @@ Item {
                         onTextChanged: panel.helpQuery = text
                         Component.onCompleted: if (row.isSearch) forceActiveFocus()
                         Keys.onEscapePressed: ShellState.openMenu = ""
-                        Keys.onLeftPressed: (e) => { if (text === "") ShellState.menuStep(-1); else e.accepted = false }
-                        Keys.onRightPressed: (e) => { if (text === "") ShellState.menuStep(1); else e.accepted = false }
+                        Keys.onLeftPressed: (e) => { if (text === "") ShellState.menuStep(panel.mirrored ? 1 : -1); else e.accepted = false }
+                        Keys.onRightPressed: (e) => { if (text === "") ShellState.menuStep(panel.mirrored ? -1 : 1); else e.accepted = false }
                         Keys.onUpPressed: panel.stepRequested(-1)
                         Keys.onDownPressed: panel.stepRequested(1)
                         Keys.onReturnPressed: if (panel.searchResults.length > 2 && panel.searchResults[2].id !== undefined) panel.clicked(2)

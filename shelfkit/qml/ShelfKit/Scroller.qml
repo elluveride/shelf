@@ -37,7 +37,7 @@ Item {
         Rectangle { anchors.fill: parent; visible: engine.always || bar.axis.wide; color: Tokens.scrollerTrack }
         Rectangle {
             readonly property real along: Tokens.scrollerInset + bar.axis.start
-            x: bar.sideways ? along : bar.width - Tokens.scrollerInset - bar.drawn
+            x: bar.sideways ? along : bar.LayoutMirroring.enabled ? Tokens.scrollerInset : bar.width - Tokens.scrollerInset - bar.drawn
             y: bar.sideways ? bar.height - Tokens.scrollerInset - bar.drawn : along
             width: bar.sideways ? bar.axis.length : bar.drawn
             height: bar.sideways ? bar.drawn : bar.axis.length

@@ -27,6 +27,7 @@ Window {
     color: "transparent"
     title: "shelf-stack"
     visible: false
+    readonly property bool mirrored: Application.layoutDirection === Qt.RightToLeft   // the grid and the list; the fan bends the same way everywhere
 
     Component.onCompleted: {
         // exclusive zone -1: cover the whole screen (ignore the menu bar's and Dock's zones), so anchor coords = screen coords
@@ -174,6 +175,8 @@ Window {
     // gridMaxRows; "Open in Finder" is the last cell.
     Item {
         id: grid
+        LayoutMirroring.enabled: pop.mirrored
+        LayoutMirroring.childrenInherit: true
         visible: pop.view === "grid"
         readonly property bool isTile: true
         readonly property real cell: Tokens.stackGridCell
@@ -229,7 +232,7 @@ Window {
                 readonly property int col: pop.stack ? pop.stack.count % grid.cols : 0
                 width: gv.width; height: col === 0 ? grid.cell : 0
                 Item {
-                    x: parent.col * grid.cell; y: parent.col === 0 ? 0 : -grid.cell
+                    x: (pop.mirrored ? grid.cols - 1 - parent.col : parent.col) * grid.cell; y: parent.col === 0 ? 0 : -grid.cell
                     width: grid.cell; height: grid.cell
                     Rectangle { anchors { fill: parent; margins: 4 } radius: 12; color: Tokens.dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.06); visible: oma.containsMouse }
                     Rectangle {
@@ -272,6 +275,8 @@ Window {
     // A menu-like glass panel: small icon + name per row, "Open in Finder" at the bottom.
     Capsule {
         id: list
+        LayoutMirroring.enabled: pop.mirrored
+        LayoutMirroring.childrenInherit: true
         readonly property bool isTile: true
         visible: pop.view === "list"
         radius: Tokens.menuRadius
@@ -301,7 +306,7 @@ Window {
                 required property bool isDir
                 width: lv.width; height: 24
                 Rectangle { anchors.fill: parent; radius: 5; color: Tokens.accent; visible: lma.containsMouse }
-                FileIcon { x: 8; anchors.verticalCenter: parent.verticalCenter; size: 18; url: lrow.url; iconName: lrow.iconName; fileName: lrow.name; isImage: lrow.isImage }
+                FileIcon { anchors.left: parent.left; anchors.leftMargin: 8; anchors.verticalCenter: parent.verticalCenter; size: 18; url: lrow.url; iconName: lrow.iconName; fileName: lrow.name; isImage: lrow.isImage }
                 Text {
                     anchors { left: parent.left; leftMargin: 34; right: parent.right; rightMargin: 22; verticalCenter: parent.verticalCenter }
                     text: lrow.name; elide: Text.ElideMiddle
