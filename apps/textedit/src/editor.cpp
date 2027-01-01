@@ -20,6 +20,8 @@
 #include <QStackedLayout>
 #include <QTextBlock>
 #include <QTextDocumentFragment>
+#include <QTextList>
+#include <QTextTable>
 #include <QUrl>
 
 using namespace Qt::StringLiterals;
@@ -116,6 +118,196 @@ QMimeData *RichEdit::createMimeDataFromSelection() const
     return m;
 }
 
+// ---- lists
+QList<QTextBlock> RichEdit::selectedBlocks() const
+{
+    const QTextCursor c = textCursor();
+    QList<QTextBlock> out;
+    for (QTextBlock b = document()->findBlock(c.selectionStart()); b.isValid() && (out.isEmpty() || b.position() < c.selectionEnd()); b = b.next()) out << b;
+    return out;
+}
+
+// What belonged to its old place in a list goes: the indents and stops a file had for it
+static void plainParagraph(const QTextBlock &b)
+{
+    QTextBlockFormat f = b.blockFormat();
+    f.setIndent(0);
+    for (const int p : {int(QTextFormat::ObjectIndex), int(Rtf::ListFirst), int(QTextFormat::TabPositions), int(QTextFormat::BlockLeftMargin), int(QTextFormat::TextIndent)}) f.clearProperty(p);
+    QTextCursor(b).setBlockFormat(f);
+}
+
+void RichEdit::setList(QTextListFormat::Style style, const QString &suffix)
+{
+    if (isReadOnly()) return;
+    QTextCursor edit = textCursor();
+    edit.beginEditBlock();
+    QHash<int, QTextList *> made;                      // by level: a list inside the list stays inside
+    for (const QTextBlock &b : selectedBlocks()) {
+        const int level = b.textList() ? b.textList()->format().indent() : 1;
+        plainParagraph(b);
+        if (style == QTextListFormat::ListStyleUndefined) continue;
+        if (QTextList *l = made.value(level)) { l->add(b); continue; }
+        QTextListFormat f;
+        f.setStyle(style);
+        f.setIndent(level);
+        if (!suffix.isEmpty()) f.setNumberSuffix(suffix);
+        made.insert(level, QTextCursor(b).createList(f));
+    }
+    edit.endEditBlock();
+}
+
+void RichEdit::moveItems(int by)
+{
+    QTextCursor edit = textCursor();
+    edit.beginEditBlock();
+    for (const QTextBlock &b : selectedBlocks()) {
+        if (!b.textList()) continue;
+        QTextListFormat f = b.textList()->format();
+        const int level = f.indent() + by;
+        if (level > 9) continue;
+        plainParagraph(b);
+        if (level < 1) continue;
+        QTextList *into = nullptr;                     // the list of that level it follows
+        for (QTextBlock above = b.previous(); above.isValid() && above.textList() && above.textList()->format().indent() >= level; above = above.previous())
+            if (above.textList()->format().indent() == level) { into = above.textList(); break; }
+        if (into) { into->add(b); continue; }
+        f.setIndent(level);
+        f.setStart(1);
+        QTextCursor(b).createList(f);
+    }
+    edit.endEditBlock();
+}
+
+void RichEdit::keyPressEvent(QKeyEvent *e)
+{
+    const auto mods = e->modifiers() & ~Qt::KeypadModifier;
+    const QTextCursor c = textCursor();
+    if (!isReadOnly() && !(mods & ~Qt::ShiftModifier)) {
+        const int by = e->key() == Qt::Key_Backtab || (e->key() == Qt::Key_Tab && mods) ? -1 : e->key() == Qt::Key_Tab ? 1 : 0;
+        if (by && c.currentTable() && stepCell(by)) return;
+        if (by && c.currentList() && (c.hasSelection() || c.atBlockStart() || by < 0)) { moveItems(by); return; }
+        if ((e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter) && !mods && c.currentList() && c.block().length() == 1) { moveItems(-1); return; }   // Return in an empty item ends its list
+    }
+    QTextEdit::keyPressEvent(e);
+}
+
+// ---- tables
+void RichEdit::insertTable(int rows, int columns)
+{
+    if (isReadOnly() || textCursor().currentTable()) return;   // one in another can't be saved
+    QTextCursor c = textCursor();
+    Rtf::insertTable(c, rows, columns);
+    setTextCursor(c);
+    ensureCursorVisible();
+}
+
+RichEdit::Cells RichEdit::selectedCells(const QTextTable *t) const
+{
+    Cells s{0, 0, 0, 0};
+    const QTextCursor c = textCursor();
+    c.selectedTableCells(&s.row, &s.rows, &s.column, &s.columns);
+    if (s.row >= 0 && s.rows > 0) return s;
+    const QTextTableCell cell = t->cellAt(c);
+    return {cell.row(), cell.rowSpan(), cell.column(), cell.columnSpan()};
+}
+
+bool RichEdit::stepCell(int by)
+{
+    QTextTable *t = textCursor().currentTable();
+    QTextTableCell cell = t->cellAt(textCursor());
+    int at = cell.row() * t->columns() + cell.column();
+    while (true) {
+        at += by;
+        if (at < 0) return true;
+        if (at >= t->rows() * t->columns()) {          // Tab in the last cell: one row more
+            const int row = t->rows();
+            QTextCursor edit = textCursor();
+            edit.beginEditBlock();
+            t->appendRows(1);
+            Rtf::dressCells(t);
+            edit.endEditBlock();
+            at = row * t->columns();
+        }
+        cell = t->cellAt(at / t->columns(), at % t->columns());
+        if (cell.row() * t->columns() + cell.column() == at && !cell.format().boolProperty(Rtf::NoCell)) break;
+    }
+    QTextCursor c = cell.firstCursorPosition();
+    c.setPosition(cell.lastPosition(), QTextCursor::KeepAnchor);
+    setTextCursor(c);
+    ensureCursorVisible();
+    return true;
+}
+
+void RichEdit::addRows(bool below)
+{
+    QTextTable *t = textCursor().currentTable();
+    if (!t || isReadOnly()) return;
+    const Cells s = selectedCells(t);
+    QTextCursor edit = textCursor();
+    edit.beginEditBlock();
+    t->insertRows(below ? s.row + s.rows : s.row, s.rows);
+    Rtf::dressCells(t);
+    edit.endEditBlock();
+}
+
+void RichEdit::addColumns(bool after)
+{
+    QTextTable *t = textCursor().currentTable();
+    if (!t || isReadOnly()) return;
+    const Cells s = selectedCells(t);
+    QTextCursor edit = textCursor();
+    edit.beginEditBlock();
+    t->insertColumns(after ? s.column + s.columns : s.column, s.columns);
+    Rtf::dressCells(t);
+    Rtf::evenColumns(t);
+    edit.endEditBlock();
+}
+
+void RichEdit::removeRows()
+{
+    QTextTable *t = textCursor().currentTable();
+    if (!t || isReadOnly()) return;
+    const Cells s = selectedCells(t);
+    const bool all = s.rows >= t->rows();
+    t->removeRows(s.row, s.rows);
+    if (!all) setTextCursor(t->cellAt(std::min(s.row, t->rows() - 1), s.column).firstCursorPosition());
+}
+
+void RichEdit::removeColumns()
+{
+    QTextTable *t = textCursor().currentTable();
+    if (!t || isReadOnly()) return;
+    const Cells s = selectedCells(t);
+    const bool all = s.columns >= t->columns();
+    QTextCursor edit = textCursor();
+    edit.beginEditBlock();
+    t->removeColumns(s.column, s.columns);
+    if (!all) Rtf::evenColumns(t);
+    edit.endEditBlock();
+    if (!all) setTextCursor(t->cellAt(s.row, std::min(s.column, t->columns() - 1)).firstCursorPosition());
+}
+
+void RichEdit::removeTable()
+{
+    if (QTextTable *t = textCursor().currentTable(); t && !isReadOnly()) t->removeRows(0, t->rows());
+}
+
+void RichEdit::mergeCells()
+{
+    QTextTable *t = textCursor().currentTable();
+    if (!t || isReadOnly()) return;
+    const Cells s = selectedCells(t);
+    t->mergeCells(s.row, s.column, s.rows, s.columns);
+}
+
+void RichEdit::splitCell()
+{
+    QTextTable *t = textCursor().currentTable();
+    if (!t || isReadOnly()) return;
+    const QTextTableCell c = t->cellAt(textCursor());
+    if (c.rowSpan() > 1 || c.columnSpan() > 1) t->splitCell(c.row(), c.column(), 1, 1);
+}
+
 void RichEdit::pasteMatchingStyle()
 {
     if (const QMimeData *m = QGuiApplication::clipboard()->mimeData(); m && m->hasText() && !isReadOnly()) {
@@ -136,7 +328,6 @@ Editor::Editor(QWidget *parent)
     m_rich->setObjectName(u"rich"_s);
     m_plain->setFrameShape(QFrame::NoFrame);
     m_rich->setFrameShape(QFrame::NoFrame);
-    m_rich->setTabStopDistance(28);
     m_plain->setCursorWidth(2);
     m_rich->setCursorWidth(2);
     for (QAbstractScrollArea *a : {static_cast<QAbstractScrollArea *>(m_plain), static_cast<QAbstractScrollArea *>(m_rich)}) {
@@ -161,7 +352,11 @@ Editor::Editor(QWidget *parent)
     }
     connect(ShelfKit::UiFont::instance(), &ShelfKit::UiFont::changed, this, [this] { setPlainSize(m_size); });
     connect(m_plain, &QPlainTextEdit::cursorPositionChanged, this, &Editor::cursorMoved);
-    connect(m_rich, &QTextEdit::cursorPositionChanged, this, &Editor::cursorMoved);
+    connect(m_rich, &QTextEdit::cursorPositionChanged, this, [this] {
+        // in an empty cell Qt hands out the cell's looks (padding, background) for the text to come
+        if (const QTextCharFormat f = m_rich->currentCharFormat(); f.hasProperty(Rtf::CellWords) || f.hasProperty(Rtf::NoCell)) m_rich->setCurrentCharFormat(Rtf::typing(f));
+        Q_EMIT cursorMoved();
+    });
     connect(m_plain, &QPlainTextEdit::textChanged, this, &Editor::markMatches);
     connect(m_rich, &QTextEdit::textChanged, this, &Editor::markMatches);
 }

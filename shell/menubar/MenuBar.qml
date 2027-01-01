@@ -46,6 +46,9 @@ Window {
     color: "transparent"
     title: "shelf-menubar"
     visible: false
+    readonly property bool mirrored: Application.layoutDirection === Qt.RightToLeft   // the system's language is written right to left
+    LayoutMirroring.enabled: mirrored
+    LayoutMirroring.childrenInherit: true
 
     readonly property real lum: ShellState.imageLuminance(wallpaper, 0, 0, 1, height / (screen ? screen.height : 900))
     readonly property bool darkLabels: tinted || overFullScreen ? !Tokens.dark : lum > 0.6
@@ -192,7 +195,7 @@ Window {
             menu: "fold:" + JSON.stringify(names)
             holdsOpen: names.some((t) => t.menu === ShellState.openMenu)
             implicitWidth: Tokens.menuBarStatusItemWidth
-            SFSymbol { anchors.centerIn: parent; name: "chevron.right.2"; color: bar.ink; pointSize: 11 }
+            SFSymbol { anchors.centerIn: parent; name: "chevron.right.2"; rotation: bar.mirrored ? 180 : 0; color: bar.ink; pointSize: 11 }
         }
     }
 
@@ -201,7 +204,7 @@ Window {
         id: soundItem
         host: bar
         anchors { top: parent.top; bottom: parent.bottom }
-        x: status.edge - status.spacing - width
+        x: bar.mirrored ? status.x + status.width - status.edge + status.spacing : status.edge - status.spacing - width
         implicitWidth: Tokens.hudMenuItemWidth
         visible: bar.hudShown === "volume"
         active: visible
@@ -216,7 +219,8 @@ Window {
     }
     // Cmd+drag moves an item, or takes it off the bar (macOS); Settings > Menu Bar brings it back
     property Item dragItem: null
-    property real dragAt: 0            // where its centre is wanted
+    property real dragAt: 0            // where its centre is wanted, from the end the menus are on
+    function alongBar(x) { return mirrored ? status.width - x : x }
     property bool dragOut: false       // off the bar
     property string dragBefore: ""     // the item it would be put in front of
     readonly property bool arranging: dragItem !== null || settling.running
@@ -240,7 +244,7 @@ Window {
         }
         for (const id of ids) if (at[id]) items.push({ id: id, w: at[id].implicitWidth })
         for (let i = 0; i < titles.count; ++i) if (titles.itemAt(i)) widths.push(titles.itemAt(i).implicitWidth)
-        const fit = Overflow.fit({ width: status.width - left.x, logo: logo.implicitWidth, app: appTitle.implicitWidth,
+        const fit = Overflow.fit({ width: status.width - Tokens.menuBarSideMargin, logo: logo.implicitWidth, app: appTitle.implicitWidth,
             appMin: Tokens.menuBarAppNameMin, titles: widths, titleGap: sideGap, fold: foldTitle.implicitWidth, items: items,
             itemGap: status.spacing, chevron: ShellSettings.menuBarChevron ? more.implicitWidth : 0, gap: Tokens.menuBarOverflowGap,
             reserve: hudShown === "volume" ? soundItem.implicitWidth + status.spacing : 0,
@@ -282,17 +286,17 @@ Window {
         }
         let x = status.width
         for (let i = rows.length; i >= 0; --i) {
-            if (i < rows.length) { x -= rows[i].width; rows[i].x = x; x -= status.spacing }
+            if (i < rows.length) { x -= rows[i].width; rows[i].x = mirrored ? status.width - x - rows[i].width : x; x -= status.spacing }
             if (i === at) x -= dragItem.width + status.spacing
         }
         status.edge = x + status.spacing
-        if (dragItem) dragItem.x = Math.max(0, Math.min(status.width - dragItem.width, dragAt - dragItem.width / 2))
+        if (dragItem) dragItem.x = Math.max(0, Math.min(status.width - dragItem.width, alongBar(dragAt) - dragItem.width / 2))
     }
     Item {
         id: status
         anchors { left: parent.left; right: parent.right; rightMargin: Tokens.menuBarSideMargin - 6; top: parent.top; bottom: parent.bottom }
         readonly property real spacing: Tokens.menuBarStatusSpacing - 12
-        property real edge: width      // left end of the leftmost item
+        property real edge: width      // where the items begin, from the end the menus are on
         onChildrenChanged: bar.arrange()
         onWidthChanged: bar.placeItems()
 
@@ -306,7 +310,7 @@ Window {
             wanted: false
             implicitWidth: Tokens.menuBarStatusItemWidth
             onClicked: { ShellState.CloseAll(); expanded = !expanded; bar.placeItems() }
-            SFSymbol { anchors.centerIn: parent; name: more.expanded ? "chevron.right" : "chevron.left"; color: bar.ink; pointSize: 11 }
+            SFSymbol { anchors.centerIn: parent; name: more.expanded !== bar.mirrored ? "chevron.right" : "chevron.left"; color: bar.ink; pointSize: 11 }
         }
         Repeater {   // other apps' menu bar extras (StatusNotifierItem), left of Shelf's own
             model: StatusItems.items
@@ -337,7 +341,7 @@ Window {
             active: bar.popups && ShellState.openMenu === "users"
             onClicked: {
                 if (active) { ShellState.openMenu = ""; return }
-                ShellState.menuX = mapToItem(null, 0, 0).x
+                ShellState.menuX = mapToItem(null, bar.mirrored ? width : 0, 0).x
                 ShellState.openMenu = "users"
             }
             SFSymbol { anchors.centerIn: parent; name: "person.crop.circle.fill"; color: bar.ink; pointSize: 13 }
@@ -352,7 +356,7 @@ Window {
             implicitWidth: Tokens.menuBarInputBadgeWidth + 12
             onClicked: {
                 if (active) { ShellState.openMenu = ""; return }
-                ShellState.menuX = mapToItem(null, 0, 0).x
+                ShellState.menuX = mapToItem(null, bar.mirrored ? width : 0, 0).x
                 ShellState.openMenu = "input"
             }
             Rectangle {
@@ -439,7 +443,7 @@ Window {
     }
     MouseArea {   // Cmd+drag; every other press goes to the items below
         id: arrangeArea
-        x: status.edge; width: status.width - x; height: parent.height
+        x: bar.mirrored ? status.x : status.edge; width: status.width - status.edge; height: parent.height
         property point from
         property var ghost: null
         onPressed: (m) => {
@@ -456,7 +460,7 @@ Window {
             if (!bar.dragItem) {
                 if (Math.hypot(at.x - from.x, at.y - from.y) < 4) return
                 ShellState.CloseAll()
-                bar.dragAt = pressed_.x + pressed_.width / 2
+                bar.dragAt = bar.alongBar(pressed_.x + pressed_.width / 2)
                 bar.dragItem = pressed_
                 pressed_.z = 1
                 ghost = ghostComponent.createObject(null, { screen: bar.screen, itemSize: Qt.size(pressed_.width, pressed_.height),
@@ -464,7 +468,7 @@ Window {
                 const g = ghost
                 pressed_.grabToImage((r) => { if (g) { g.shot = r; g.picture = r.url } })
             }
-            bar.dragAt = at.x
+            bar.dragAt = bar.alongBar(at.x)
             bar.dragOut = at.y > status.height + Tokens.menuBarDragOff
             bar.dragItem.opacity = bar.dragOut ? 0 : 1
             const s = mapToItem(null, m.x, m.y)

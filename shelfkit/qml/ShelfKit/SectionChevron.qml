@@ -16,9 +16,10 @@ Item {
     HoverHandler { id: hover }
     TapHandler { onTapped: c.toggled() }
     SFSymbol {
-        x: parent.width - width - c.rightInset; y: c.centerY - height / 2
-        name: "chevron.right"; pointSize: Tokens.sidebarHeaderFont.pixelSize * 0.8; color: Tokens.labelSecondary
-        rotation: c.open ? 90 : 0
+        readonly property bool mirrored: c.LayoutMirroring.enabled
+        x: mirrored ? c.rightInset : parent.width - width - c.rightInset; y: c.centerY - height / 2
+        name: mirrored ? "chevron.left" : "chevron.right"; pointSize: Tokens.sidebarHeaderFont.pixelSize * 0.8; color: Tokens.labelSecondary
+        rotation: !c.open ? 0 : mirrored ? -90 : 90
         opacity: hover.hovered ? 1 : 0
         Behavior on rotation { MotionAnimation { role: "control"; curve: "easeOut" } }
         Behavior on opacity { MotionAnimation { role: "fade"; curve: "easeInOut" } }

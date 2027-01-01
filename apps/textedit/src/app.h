@@ -18,6 +18,8 @@ public:
     void clearRecent();
     void noteRecent(const QString &path);
     bool newIsPlain() const;
+    bool rulerShown() const;                       // View of the last window that changed it
+    void setRulerShown(bool on);
     void restore();                                // documents a crash or a logout left unsaved
     QList<EditorWindow *> windows() const;
     EditorWindow *newWindow();

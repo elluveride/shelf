@@ -56,7 +56,7 @@ Item {
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         function openHere() {
-            ShellState.menuX = s.mapToItem(null, 0, 0).x
+            ShellState.menuX = s.mapToItem(null, s.host.mirrored ? s.width : 0, 0).x
             ShellState.openMenu = s.menu
         }
         onEntered: if (s.host.popups && ShellState.openMenu !== "" && ShellState.openMenu !== "context" && !s.open && s.modelData.hasMenu) openHere()

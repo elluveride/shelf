@@ -4,12 +4,18 @@
 #include "bars.h"
 #include "document.h"
 #include "documenttitle.h"
+#include "ruler.h"
 #include "editor.h"
 #include "editorwindow.h"
 #include "printsheet.h"
 #include "rtf.h"
 #include "theme.h"
 
+#include <QSpinBox>
+#include <QTextTable>
+#include <QTextList>
+#include <QTextFrame>
+#include <QTimer>
 #include <QAction>
 #include <QClipboard>
 #include <QFileDialog>
@@ -308,8 +314,130 @@ private Q_SLOTS:
         QTextDocument *d = w->document()->text();
         QVERIFY2(d->toPlainText().contains(u"bold"_s) && d->toPlainText().contains(u"two"_s), qPrintable(d->toPlainText()));
         QVERIFY(!d->toPlainText().contains(QChar(0xFFFC)));
-        QVERIFY(d->rootFrame()->childFrames().isEmpty());
+        QCOMPARE(d->rootFrame()->childFrames().size(), 1);   // the table stays one
         QCOMPARE(w->document()->saveAs(m_dir.path() + u"/pasted.rtf"_s, {}), Document::Saved::Ok);
+    }
+    void listsFromTheBar()
+    {
+        EditorWindow *w = m_app->newWindow();
+        RichEdit *r = w->editor()->rich();
+        auto *bar = w->findChild<FormatBar *>();
+        Q_EMIT bar->changeList(4);   // 1.
+        type(w, u"one"_s);
+        QTest::keyClick(r, Qt::Key_Return);
+        QTest::keyClick(r, Qt::Key_Tab);
+        type(w, u"inside"_s);
+        QTest::keyClick(r, Qt::Key_Return);
+        QTest::keyClick(r, Qt::Key_Backtab);
+        type(w, u"two"_s);
+        QTest::keyClick(r, Qt::Key_Return);
+        QTest::keyClick(r, Qt::Key_Return);   // an empty item: the list ends
+        type(w, u"text"_s);
+        QTextDocument *d = w->document()->text();
+        QCOMPARE(Rtf::plainText(d).replace(QChar(0x2029), u'\n'), u"1. one\n\t1. inside\n2. two\ntext"_s);
+        const QString p = m_dir.path() + u"/list.rtf"_s;
+        QCOMPARE(w->document()->saveAs(p, {}), Document::Saved::Ok);
+        Document again(Document::Kind::Rich);
+        QString error;
+        QVERIFY(again.open(p, &error) && again.lost().isEmpty());
+        QCOMPARE(Rtf::outline(again.text()), Rtf::outline(d));
+        w->editor()->selectAll();
+        Q_EMIT bar->changeList(0);
+        QCOMPARE(Rtf::plainText(d).replace(QChar(0x2029), u'\n'), u"one\ninside\ntwo\ntext"_s);
+        QCOMPARE(d->firstBlock().blockFormat().leftMargin(), 0.0);
+        w->editor()->undo();
+        QVERIFY(Rtf::plainText(d).startsWith(u"1. one"_s));
+    }
+    void tablesFromTheMenu()
+    {
+        EditorWindow *w = m_app->newWindow();
+        RichEdit *r = w->editor()->rich();
+        QVERIFY(!action(w, u"Add Row Below"_s)->isEnabled());
+        QTimer::singleShot(0, this, [] {
+            QWidget *d = QApplication::activeModalWidget();
+            QVERIFY(d);
+            d->findChild<QSpinBox *>(u"tableColumns"_s)->setValue(3);
+            static_cast<QDialog *>(d)->accept();
+        });
+        action(w, u"Insert Table\u2026"_s)->trigger();
+        QTextTable *t = r->textCursor().currentTable();
+        QVERIFY(t && t->rows() == 2 && t->columns() == 3);
+        for (const QString &s : {u"a"_s, u"b"_s, u"c"_s, u"d"_s, u"e"_s, u"f"_s, u"g"_s}) {
+            type(w, s);
+            QTest::keyClick(r, Qt::Key_Tab);      // in the last cell it makes a row
+        }
+        QCOMPARE(t->rows(), 3);
+        QCOMPARE(t->cellAt(2, 0).firstCursorPosition().block().text(), u"g"_s);
+        QVERIFY(!r->textCursor().charFormat().hasProperty(Rtf::CellWords));
+        QCOMPARE(t->cellAt(0, 0).firstCursorPosition().block().begin().fragment().charFormat().fontFamilies().toStringList(), QStringList{u"Helvetica"_s});
+        action(w, u"Add Column After"_s)->trigger();
+        QCOMPARE(t->columns(), 4);
+        QTextCursor c = t->cellAt(0, 0).firstCursorPosition();
+        c.setPosition(t->cellAt(0, 1).lastPosition(), QTextCursor::KeepAnchor);
+        r->setTextCursor(c);
+        action(w, u"Merge Cells"_s)->trigger();
+        QCOMPARE(t->cellAt(0, 0).columnSpan(), 2);
+        const QString p = m_dir.path() + u"/grid.rtf"_s;
+        QCOMPARE(w->document()->saveAs(p, {}), Document::Saved::Ok);
+        QVERIFY2(get(p).count("\\clbrdrt\\brdrs") == 11, get(p).constData());      // new cells have the lines of the old ones
+        QVERIFY(!get(p).contains("\\cb"));
+        Document again(Document::Kind::Rich);
+        QString error;
+        QVERIFY(again.open(p, &error) && again.lost().isEmpty());
+        QCOMPARE(Rtf::outline(again.text()), Rtf::outline(w->document()->text()));
+        r->setTextCursor(t->cellAt(0, 0).firstCursorPosition());
+        action(w, u"Split Cell"_s)->trigger();
+        QCOMPARE(t->cellAt(0, 0).columnSpan(), 1);
+        QCOMPARE(w->document()->save(), Document::Saved::Ok);
+        action(w, u"Delete Row"_s)->trigger();
+        QCOMPARE(t->rows(), 2);
+        action(w, u"Delete Column"_s)->trigger();
+        QCOMPARE(t->columns(), 3);
+        action(w, u"Delete Table"_s)->trigger();
+        QVERIFY(w->document()->text()->rootFrame()->childFrames().isEmpty());
+        w->editor()->undo();
+        QCOMPARE(w->document()->text()->rootFrame()->childFrames().size(), 1);
+        QCOMPARE(w->document()->save(), Document::Saved::Ok);
+    }
+    void rulerAndTypeface()
+    {
+        EditorWindow *w = m_app->newWindow();
+        type(w, u"text"_s);
+        auto *ruler = w->findChild<Ruler *>();
+        QVERIFY(ruler->isVisible());
+        QTest::qWait(20);
+        const auto drag = [&](QPoint from, QPoint to) {
+            QTest::mousePress(ruler, Qt::LeftButton, {}, from);
+            QTest::mouseMove(ruler, to);
+            QTest::mouseRelease(ruler, Qt::LeftButton, {}, to);
+        };
+        drag({5, 12}, {5 + 36, 12});              // the left indent, and the first line with it
+        QTextBlockFormat f = w->document()->text()->firstBlock().blockFormat();
+        QVERIFY2(qAbs(f.leftMargin() - 36) < 3 && f.textIndent() == 0, qPrintable(QString::number(f.leftMargin())));
+        drag({5 + int(f.leftMargin()), 3}, {5, 3});
+        f = w->document()->text()->firstBlock().blockFormat();
+        QCOMPARE(f.textIndent(), -f.leftMargin());
+        QVERIFY(f.tabPositions().isEmpty());
+        drag({5 + 108 + 2, 10}, {5 + 108 + 2, 80});   // a tab stop, off the ruler
+        f = w->document()->text()->firstBlock().blockFormat();
+        QCOMPARE(f.tabPositions().size(), 11);
+        const QByteArray before = Rtf::write(w->document()->text(), 1);
+        drag({300, 25}, {320, 25});               // among the numbers: nothing
+        QCOMPARE(Rtf::write(w->document()->text(), 1), before);
+        QVERIFY(before.contains("\\tx720\\tx1440\\tx2880"));
+        action(w, u"Hide Ruler"_s)->trigger();
+        QVERIFY(!ruler->isVisible());
+        QVERIFY(!m_app->newWindow()->findChild<Ruler *>()->isVisible());
+        action(w, u"Show Ruler"_s)->trigger();
+        QVERIFY(ruler->isVisible());
+
+        const auto faces = FormatBar::faces(u"No such font"_s);
+        QCOMPARE(faces.size(), 4);
+        w->editor()->selectAll();
+        QTextCharFormat light;
+        light.setFontWeight(300);
+        Q_EMIT w->findChild<FormatBar *>()->changeText(light);
+        QVERIFY(Rtf::write(w->document()->text(), 1).contains("Helvetica-Light;"));
     }
     void makePlainLeavesTheOriginal()
     {

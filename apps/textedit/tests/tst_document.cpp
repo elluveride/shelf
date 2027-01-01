@@ -8,6 +8,8 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTextBlock>
+#include <QTextList>
+#include <QTextTable>
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QBuffer>
@@ -676,6 +678,224 @@ private Q_SLOTS:
         QCOMPARE(again.toPlainText(), doc.toPlainText());
         look(again);
         QCOMPARE(Rtf::write(&again, 0.75), written);      // stable
+    }
+    // ---- tables: cells, their text and the file's own words for them come back
+    void tablesSurvive_data()
+    {
+        QTest::addColumn<QByteArray>("body");
+        QTest::addColumn<QStringList>("cells");      // of each row, by |
+        QTest::addColumn<QByteArrayList>("words");   // must be in the file afterwards
+        const QByteArray edge = "\\clbrdrt\\brdrs\\brdrw20\\brdrcf2 \\clbrdrl\\brdrs\\brdrw20\\brdrcf2 \\clbrdrb\\brdrs\\brdrw20\\brdrcf2 \\clbrdrr\\brdrs\\brdrw20\\brdrcf2 \\clpadl100 \\clpadr100 ";
+        const QByteArray cocoa = "\\itap1\\trowd \\taflags1 \\trgaph108\\trleft-108 \\trbrdrt\\brdrnil \\trbrdrl\\brdrnil \\trbrdrr\\brdrnil \n"
+            "\\clvertalc \\clshdrawnil \\clwWidth4300\\clftsWidth3 " + edge + "\\gaph\\cellx4320\n\\clvertalc \\clcbpat3 \\clwWidth4300\\clftsWidth3 " + edge + "\\gaph\\cellx8640\n";
+        const QByteArray p = "\\pard\\intbl\\itap1\\pardeftab720\\partightenfactor0\n\\cf0 ";
+        QTest::newRow("macOS's TextEdit") << "Before\\\n" + cocoa + p + "one\\cell \n" + p + "{\\b two}\\cell \\row\n" + cocoa + p + "three\\\nmore\\cell \n" + p + "\\cell \\lastrow\\row\n\\pard\\ql After"
+            << QStringList{u"one|two"_s, u"three/more|"_s} << QByteArrayList{"\\clvertalc", "\\trgaph108", "\\trleft-108", "\\clpadl100", "\\clshdrawnil", "\\brdrw20", "\\cellx4320", "\\cellx8640"};
+        const QByteArray w = "\\trowd \\irow0\\irowband0\\ltrrow\\ts15\\trgaph108\\trrh567\\trhdr\\trautofit1\\trpaddl108\\trpaddr108\\trpaddfl3\\trpaddfr3\\tblrsid123\\tblind0\\tblindtype3 ";
+        QTest::newRow("Word: a wide cell, a tall cell, the words twice") << w + "\\clvmgf\\cltxlrtb\\clftsWidth3\\clwWidth2000 \\cellx2000\\cltxlrtb \\cellx8000 \\pard\\intbl tall\\cell wide\\cell " + w
+                + "\\clvmgf\\cellx2000\\cellx8000 \\row " + w + "\\clvmrg\\cellx2000\\cellx5000\\cellx8000 \\pard\\intbl\\cell b\\cell c\\cell\\row " + w + "\\clvmrg\\cellx2000\\cellx5000\\cellx8000 \\pard\\intbl\\cell d\\cell e\\cell\\row \\pard end"
+            << QStringList{u"tall|wide"_s, u"^|b|c"_s, u"^|d|e"_s} << QByteArrayList{"\\clvmgf", "\\clvmrg", "\\trrh567", "\\trhdr", "\\cellx5000"};
+        QTest::newRow("cells joined the old way") << QByteArray("\\trowd\\clmgf\\cellx1000\\clmrg\\cellx2000\\cellx3000\\pard\\intbl a\\cell\\cell b\\cell\\row\\trowd\\cellx1000\\cellx2000\\cellx3000\\pard\\intbl c\\cell d\\cell e\\cell\\row\\pard")
+            << QStringList{u"a|b"_s, u"c|d|e"_s} << QByteArrayList{"\\cellx2000"};
+        QTest::newRow("rows of different lengths") << QByteArray("\\trowd\\cellx1000\\cellx2000\\cellx3000\\pard\\intbl a\\cell b\\cell c\\cell\\row\\trowd\\cellx1000\\pard\\intbl d\\cell\\row\\pard\\par x")
+            << QStringList{u"a|b|c"_s, u"d"_s} << QByteArrayList{"\\cellx3000"};
+        QTest::newRow("words only once") << QByteArray("\\trowd\\cellx1000\\cellx2000\\pard\\intbl a\\cell b\\cell\\row\\pard\\intbl c\\cell d\\cell\\row\\pard")
+            << QStringList{u"a|b"_s, u"c|d"_s} << QByteArrayList{"\\cellx1000"};
+        QTest::newRow("text in a cell that only continues") << QByteArray("\\trowd\\clvmgf\\cellx1000\\cellx2000\\pard\\intbl a\\cell b\\cell\\row\\trowd\\clvmrg\\cellx1000\\cellx2000\\pard\\intbl hidden\\cell d\\cell\\row\\pard")
+            << QStringList{u"a/hidden|b"_s, u"^|d"_s} << QByteArrayList{"\\clvmrg"};
+    }
+    static QStringList cellsOf(const QTextTable *t)
+    {
+        QStringList rows;
+        for (int r = 0; r < t->rows(); ++r) {
+            QStringList cells;
+            for (int c = 0; c < t->columns();) {
+                const QTextTableCell cell = t->cellAt(r, c);
+                c = cell.column() + cell.columnSpan();
+                if (cell.format().boolProperty(Rtf::NoCell)) continue;
+                QStringList text;
+                if (cell.row() == r) for (QTextBlock b = cell.firstCursorPosition().block(); b.isValid() && b.position() <= cell.lastPosition(); b = b.next()) text << b.text();
+                else text << u"^"_s;
+                cells << text.join(u'/');
+            }
+            rows << cells.join(u'|');
+        }
+        return rows;
+    }
+    static QList<QTextTable *> tablesOf(const QTextDocument &d)
+    {
+        QList<QTextTable *> out;
+        for (QTextFrame *f : d.rootFrame()->childFrames()) if (auto *t = qobject_cast<QTextTable *>(f)) out << t;
+        return out;
+    }
+    void tablesSurvive()
+    {
+        QFETCH(QByteArray, body);
+        QFETCH(QStringList, cells);
+        QFETCH(QByteArrayList, words);
+        QTextDocument doc;
+        const Rtf::Read r = Rtf::read("{\\rtf1\\ansi{\\fonttbl\\f0 Helvetica;}{\\colortbl;\\red255\\green255\\blue255;\\red191\\green0\\blue1;\\red1\\green2\\blue3;}\n" + body + "}", &doc, 1);
+        QVERIFY(r.ok);
+        QVERIFY2(r.lost.isEmpty(), qPrintable(r.lost.join(u',')));
+        QCOMPARE(tablesOf(doc).size(), 1);
+        QCOMPARE(cellsOf(tablesOf(doc).first()), cells);
+        const QByteArray out = Rtf::write(&doc, 1);
+        for (const QByteArray &word : std::as_const(words)) QVERIFY2(out.contains(word), QByteArray(word + " is not in " + out).constData());
+        if (body.contains("\\brdrcf2")) {        // the number is another one, the colour the same
+            QVERIFY(out.contains("\\red191\\green0\\blue1;") && out.contains("\\red1\\green2\\blue3;"));
+            QCOMPARE(out.count("\\brdrcf"), 16);
+        }
+        QTextDocument again;
+        const Rtf::Read r2 = Rtf::read(out, &again, 1);
+        QVERIFY(r2.ok && r2.lost.isEmpty());
+        QCOMPARE(Rtf::outline(&again), Rtf::outline(&doc));
+        QCOMPARE(cellsOf(tablesOf(again).first()), cells);
+        QCOMPARE(Rtf::write(&again, 1), out);
+        // copied, as Duplicate and Revert do it
+        QTextDocument copy;
+        QTextCursor all(&doc);
+        all.select(QTextCursor::Document);
+        QTextCursor(&copy).insertFragment(all.selection());
+        QCOMPARE(Rtf::outline(&copy), Rtf::outline(&doc));
+        QCOMPARE(Rtf::write(&copy, 1), out);
+    }
+    void tablesBetweenParagraphs()
+    {
+        const QByteArray t = "\\trowd\\cellx1000\\pard\\intbl a\\cell\\row ";
+        for (const QByteArray &body : QByteArrayList{t, t + "\\pard\\par " + t + "\\pard x", "\\par " + t + "\\pard", "x\\par\\par " + t + "\\pard\\par\\par y", t + "\\trowd\\cellx1000\\cellx2000\\pard\\intbl b\\cell c\\cell\\row\\pard"}) {
+            QTextDocument doc, again;
+            QVERIFY(Rtf::read("{\\rtf1\\ansi " + body + "}", &doc, 1).lost.isEmpty());
+            const QByteArray out = Rtf::write(&doc, 1);
+            QVERIFY(Rtf::read(out, &again, 1).lost.isEmpty());
+            QCOMPARE(Rtf::outline(&again), Rtf::outline(&doc));
+            QCOMPARE(Rtf::write(&again, 1), out);
+            QCOMPARE(out.count("\\par\n"), body.count("\\par ") + body.count("\\par\\") + (body.endsWith("\\par") ? 1 : 0));   // no paragraph more, none less
+        }
+    }
+    void tablesThatCannotBeKept()
+    {
+        const QByteArray nested = "{\\rtf1\\ansi \\trowd\\cellx5000\\pard\\intbl out{\\pard\\intbl\\itap2 in\\nestcell{\\*\\nesttableprops\\trowd\\cellx900\\nestrow}}\\cell\\row\\pard end}";
+        const QByteArray crooked = "{\\rtf1\\ansi \\trowd\\cellx5000\\pard\\intbl out\\cell in\\cell\\row\\pard end}";
+        const QByteArray open = "{\\rtf1\\ansi \\trowd\\cellx5000\\pard\\intbl out\\cell in\\pard end}";
+        int n = 0;
+        for (const QByteArray &bytes : {nested, crooked, open}) {
+            const QString p = file(bytes, u"odd%1.rtf"_s.arg(++n));
+            Document d(Document::Kind::Rich);
+            QString error;
+            QVERIFY(d.open(p, &error));
+            QCOMPARE(d.lost(), QStringList{u"tables"_s});
+            for (const QString &w : {u"out"_s, u"in"_s, u"end"_s}) QVERIFY2(d.text()->toPlainText().contains(w), qPrintable(w + u" in "_s + d.text()->toPlainText()));
+            type(d, u"x"_s);
+            d.autosave();
+            QCOMPARE(get(p), bytes);
+        }
+    }
+    void tableIsEditedAndSaved()
+    {
+        Document d(Document::Kind::Rich);
+        QTextCursor c(d.text());
+        c.insertText(u"above"_s);
+        QTextTable *t = Rtf::insertTable(c, 2, 2);
+        c.insertText(u"first"_s);
+        t->cellAt(1, 1).firstCursorPosition().insertText(u"last"_s);
+        t->insertRows(1, 1);
+        t->insertColumns(1, 1);
+        Rtf::evenColumns(t);
+        t->mergeCells(0, 1, 1, 2);
+        t->cellAt(1, 0).firstCursorPosition().insertText(u"new"_s);
+        QTextCursor end(d.text());
+        end.movePosition(QTextCursor::End);
+        end.insertText(u"below"_s);
+        const QString p = m_dir.path() + u"/table.rtf"_s;
+        QCOMPARE(d.saveAs(p, {}), Saved::Ok);
+        QVERIFY2(get(p).contains("\\clftsWidth2\\clwWidth1667") && get(p).contains("\\brdrw20"), get(p).constData());
+        Document e(Document::Kind::Rich);
+        QString error;
+        QVERIFY(e.open(p, &error));
+        QVERIFY(e.lost().isEmpty() && e.savesInPlace());
+        QCOMPARE(cellsOf(tablesOf(*e.text()).first()), QStringList({u"first|"_s, u"new||"_s, u"||last"_s}));
+        QCOMPARE(Rtf::plainText(e.text()).replace(QChar(0x2029), u'\n'), u"above\nfirst\t\nnew\t\t\n\t\tlast\nbelow"_s);
+        // Undo takes the whole table back
+        d.text()->undo();
+        for (int i = 0; i < 12 && !tablesOf(*d.text()).isEmpty(); ++i) d.text()->undo();
+        QCOMPARE(tablesOf(*d.text()).size(), 0);
+        // and a row less is a row less in the file
+        QTextCursor(e.text()).insertText(u"x"_s);
+        tablesOf(*e.text()).first()->removeRows(0, 1);
+        e.autosave();
+        QCOMPARE(QString::fromLatin1(get(p)).count(u"\\row\n"_s), 2);
+    }
+    // ---- lists, tab stops, faces
+    void listsSurvive()
+    {
+        const QByteArray cocoa = "{\\rtf1\\ansi\\ansicpg1252\\cocoartf2822\n{\\fonttbl\\f0\\fswiss\\fcharset0 Helvetica;}\n"
+            "{\\*\\listtable{\\list\\listtemplateid1\\listhybrid{\\listlevel\\levelnfc23\\levelnfcn23\\leveljc0\\leveljcn0\\levelfollow0\\levelstartat1\\levelspace360\\levelindent0{\\*\\levelmarker \\{hyphen\\}}{\\leveltext\\leveltemplateid1\\'01\\uc0\\u8259 ;}{\\levelnumbers;}\\fi-360\\li720\\lin720 }"
+            "{\\listlevel\\levelnfc4\\levelnfcn4\\leveljc0\\leveljcn0\\levelfollow0\\levelstartat3\\levelspace360\\levelindent0{\\*\\levelmarker \\{lower-alpha\\})}{\\leveltext\\leveltemplateid2\\'02\\'01);}{\\levelnumbers\\'01;}\\fi-360\\li1440\\lin1440 }{\\listname ;}\\listid1}}\n"
+            "{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\n"
+            "\\pard\\tx220\\tx720\\tx1133\\pardeftab720\\li720\\fi-720\\pardirnatural\\partightenfactor0\n\\ls1\\ilvl0\\f0\\fs24 {\\listtext\\uc0\\u8259 \\tab}One\\\n"
+            "\\pard\\tx940\\tx1440\\li1440\\fi-1440\\ls1\\ilvl1{\\listtext c)\\tab}in\\\n{\\listtext d)\\tab}in too\\\n"
+            "\\pard\\tx220\\tx720\\li720\\fi-720\\ls1\\ilvl0{\\listtext\\uc0\\u8259 \\tab}Two\\\n\\pard\\tx940\\tx1440\\li1440\\fi-1440\\ls1\\ilvl1{\\listtext c)\\tab}again\\\n\\pard\\ql plain}";
+        QTextDocument doc;
+        const Rtf::Read r = Rtf::read(cocoa, &doc, 1);
+        QVERIFY(r.ok);
+        QVERIFY2(r.lost.isEmpty(), qPrintable(r.lost.join(u',')));
+        QCOMPARE(Rtf::plainText(&doc).split(QChar(0x2029)), QStringList({u"\u2043 One"_s, u"\tc) in"_s, u"\td) in too"_s, u"\u2043 Two"_s, u"\tc) again"_s, u"plain"_s}));
+        QCOMPARE(doc.firstBlock().text(), u"One"_s);
+        QVERIFY(doc.firstBlock().textList() == doc.findBlockByNumber(3).textList());
+        const QByteArray out = Rtf::write(&doc, 1);
+        QVERIFY2(out.contains("\\tx220\\tx720\\tx1133") && out.contains("\\li720\\fi-720") && out.contains("\\u8259") && out.contains("\\levelstartat3"), out.constData());
+        QTextDocument again;
+        const Rtf::Read r2 = Rtf::read(out, &again, 1);
+        QVERIFY(r2.ok && r2.lost.isEmpty());
+        QCOMPARE(Rtf::outline(&again), Rtf::outline(&doc));
+        QCOMPARE(Rtf::write(&again, 1), out);
+    }
+    void listsFromWord()
+    {
+        const auto word = [](const QByteArray &level, const QByteArray &over = "\\listoverridecount0") {
+            return QByteArray("{\\rtf1\\ansi{\\fonttbl{\\f0 Calibri;}{\\f3\\fcharset2 Symbol;}}{\\*\\listtable{\\list\\listtemplateid5\\listhybrid{\\listlevel\\levelnfc" + level + "\\f3\\fbias0\\hres0\\chhres0 \\fi-360\\li720\\lin720 }{\\listname ;}\\listid77}}"
+                "{\\*\\listoverridetable{\\listoverride\\listid77" + over + "\\ls1}}{\\listtext\\pard\\plain\\ltrpar \\f3 \\loch\\af3\\dbch\\af0 \\'b7\\tab}\\pard\\plain\\fi-360\\li720\\lin720\\ls1 item\\par\\pard end}");
+        };
+        QTextDocument doc;
+        Rtf::Read r = Rtf::read(word("23\\levelnfcn23\\levelstartat1{\\leveltext\\'01\\u-3913 ?;}{\\levelnumbers;}"), &doc, 1);
+        QVERIFY2(r.ok && r.lost.isEmpty(), qPrintable(r.lost.join(u',')));
+        QCOMPARE(Rtf::plainText(&doc), u"\u2022 item\u2029end"_s);
+        QVERIFY(Rtf::write(&doc, 1).contains("\\li720\\fi-360"));
+        // what can't be kept is said, and no word of it goes
+        for (const QByteArray &odd : QByteArrayList{word("23{\\leveltext\\'01\\u-3900 ?;}{\\levelnumbers;}"), word("22{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}"), word("0\\cf2{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}"),
+                                      word("0{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}", "\\listoverridecount1{\\lfolevel\\listoverridestartat\\levelstartat4}"), QByteArray("{\\rtf1\\ansi {\\listtext *\\tab}\\ls9 item\\par}")}) {
+            r = Rtf::read(odd, &doc, 1);
+            QVERIFY(r.ok);
+            QCOMPARE(r.lost, QStringList{u"lists"_s});
+            QVERIFY(doc.toPlainText().contains(u"item"_s));
+        }
+    }
+    void tabStopsAndFaces()
+    {
+        QTextDocument doc;
+        const Rtf::Read r = Rtf::read("{\\rtf1\\ansi{\\fonttbl{\\f0 Helvetica-Light;}{\\f1 Somewhere-Else;}{\\f2 Arial-BoldMT;}}\\pard\\li400\\tx1000\\tqr\\tx3000\\tqc\\tx4000\\tqdec\\tx5000 \\f0 a\\tab\\i b\\i0\\f1 c\\f2\\b d}", &doc, 1);
+        QVERIFY2(r.ok && r.lost.isEmpty(), qPrintable(r.lost.join(u',')));
+        const QList<QTextOption::Tab> tabs = doc.firstBlock().blockFormat().tabPositions();
+        QCOMPARE(tabs.size(), 4);
+        QCOMPARE(tabs.at(0).position, 30.0);   // from the indent at 20
+        QCOMPARE(tabs.at(1).type, QTextOption::RightTab);
+        QCOMPARE(doc.firstBlock().begin().fragment().charFormat().fontWeight(), 300);
+        const QByteArray out = Rtf::write(&doc, 1);
+        QVERIFY2(out.contains("\\tx1000\\tqr\\tx3000\\tqc\\tx4000\\tqdec\\tx5000") && out.contains("Helvetica-Light;") && out.contains("Somewhere-Else;") && out.contains("Arial-BoldMT;"), out.constData());
+        QTextDocument again;
+        QVERIFY(Rtf::read(out, &again, 1).ok);
+        QCOMPARE(Rtf::write(&again, 1), out);
+        // a face chosen here
+        QTextCursor c(&doc);
+        c.select(QTextCursor::Document);
+        QTextCharFormat f;
+        f.setFontFamilies({u"Inter"_s});
+        f.setFontWeight(500);
+        f.setFontItalic(true);
+        c.mergeCharFormat(f);
+        QVERIFY(Rtf::write(&doc, 1).contains("Inter-MediumItalic;"));
+        QCOMPARE(Rtf::face(u"Inter-MediumItalic"_s).weight, 500);
+        QCOMPARE(Rtf::face(u"Coca-Cola"_s).family, u"Coca-Cola"_s);
     }
     void rtfNeverLosesPicturesSilently()
     {

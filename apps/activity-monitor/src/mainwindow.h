@@ -4,6 +4,7 @@
 #pragma once
 
 #include "dockicon.h"
+#include "dockmenu.h"
 #include "power.h"
 #include "processmodel.h"
 
@@ -29,6 +30,7 @@ namespace am {
 class AlertDialog;
 class GlyphButton;
 class InspectorWindow;
+class SampleWindow;
 class SegmentedControl;
 class SummaryPanel;
 class TableView;
@@ -56,6 +58,7 @@ public:
     void setColumnShown(Tab tab, const QString &id, bool on);
     QMenuBar *menuBar() const { return m_menuBar; }
     void setDockIcon(DockIcon::Mode mode);
+    DockMenu *dockMenu() const { return m_dockMenu; }
 
     bool selectPid(qint64 pid);   // in the current tab's table
     std::optional<qint64> selectedPid() const;   // empty also when several are selected
@@ -63,6 +66,7 @@ public:
     void signalSelected();
     InspectorWindow *inspectSelected();
     InspectorWindow *inspect(qint64 pid);
+    SampleWindow *samplePid(qint64 pid);   // nullptr: it has quit
     void showCpuUsage();
     void showCpuHistory();
     void showGpuHistory();
@@ -114,11 +118,12 @@ private:
     InterfaceModel *m_interfaceModel;
     SleepBlockers m_blockers;
     DockIcon *m_dockIcon;
+    DockMenu *m_dockMenu = nullptr;
     Table m_tables[5];
     QMenuBar *m_menuBar = nullptr;
     QMenu *m_columnsMenu = nullptr;
     QActionGroup *m_showActions = nullptr, *m_intervalActions = nullptr, *m_dockActions = nullptr;
-    QAction *m_inspectAction = nullptr, *m_quitAction = nullptr, *m_signalAction = nullptr, *m_deltasAction = nullptr, *m_onTopAction = nullptr;
+    QAction *m_inspectAction = nullptr, *m_quitAction = nullptr, *m_signalAction = nullptr, *m_sampleAction = nullptr, *m_deltasAction = nullptr, *m_onTopAction = nullptr;
     QList<QAction *> m_processOnly;   // filters that say nothing about network interfaces
     QWidget *m_toolbar = nullptr;
     TrafficLights *m_lights = nullptr;

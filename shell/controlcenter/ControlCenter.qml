@@ -60,6 +60,8 @@ Window {
     property real grown: 1
     property real gridShown: 1
     readonly property bool growing: detailOpen && (grown < 1 || gridShown > 0)
+    // right to left the panel stands under its button, at the left; its tiles are not mirrored (their layout is saved by column)
+    readonly property bool mirrored: Application.layoutDirection === Qt.RightToLeft
     readonly property rect detailRect: {
         const f = tileFrom, p = grown
         return Qt.rect(f.x + (grid.x - f.x) * p, f.y + (grid.y - f.y) * p,
@@ -197,7 +199,7 @@ Window {
         onMostChanged: scrolled = Math.min(scrolled, most)
         onYChanged: Qt.callLater(cc.syncBlur)
         height: (CCLayout.usedRows + (cc.editing ? emptyRows : 1)) * cc.step
-        x: cc.width - width - Tokens.controlCenterRightMargin
+        x: cc.mirrored ? Tokens.controlCenterRightMargin : cc.width - width - Tokens.controlCenterRightMargin
         y: Tokens.controlCenterTopGap - scrolled
 
         Repeater {   // edit mode: every free cell down to two rows below the last tile is an empty 64 pt slot
@@ -268,7 +270,7 @@ Window {
         visible: cc.editing
         width: Math.min(Tokens.controlCenterGalleryWidth, grid.x - Tokens.controlCenterGalleryGap - Tokens.controlCenterGalleryTop)
         height: Math.min(Tokens.controlCenterGalleryHeight, cc.height - 2 * Tokens.controlCenterGalleryTop)
-        x: grid.x - Tokens.controlCenterGalleryGap - width
+        x: cc.mirrored ? grid.x + grid.width + Tokens.controlCenterGalleryGap : grid.x - Tokens.controlCenterGalleryGap - width
         y: Tokens.controlCenterGalleryTop
         onVisibleChanged: Qt.callLater(cc.syncBlur)
         onDone: CCLayout.editing = false

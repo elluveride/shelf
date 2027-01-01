@@ -15,6 +15,8 @@
 #include <QPainter>
 #include <QPainterPath>
 
+#include <algorithm>
+
 using namespace Qt::StringLiterals;
 using namespace shelfui;
 
@@ -52,6 +54,13 @@ void BarButton::paintEvent(QPaintEvent *)
         p.setPen(m_glyph == Color ? QPen(Qt::NoPen) : QPen(TV(fieldStroke), 1));   // Apple's black swatch goes to its edge
         p.setBrush(m_glyph == Color ? (m_color.isValid() ? m_color : theme().label) : m_color.isValid() ? m_color : TV(field));
         p.drawRoundedRect(m_glyph == Color ? box : box.adjusted(0.5, 0.5, -0.5, -0.5), r, r);
+    } else if (m_field) {
+        p.setPen(QPen(TV(fieldStroke), 1));
+        p.setBrush(TV(field));
+        p.drawRoundedRect(box.adjusted(0.5, 0.5, -0.5, -0.5), r, r);
+        p.setPen(Qt::NoPen);
+        p.setBrush(isDown() ? TV(controlDivider) : TV(control));
+        p.drawRoundedRect(QRectF(box.right() - 23, 3, 20, height() - 6), r - 1, r - 1);
     } else {
         p.fillPath(shape, isChecked() ? accentIn(this) : TV(control));
         if (isDown()) p.fillPath(shape, TV(controlDivider));
@@ -68,10 +77,16 @@ void BarButton::paintEvent(QPaintEvent *)
     };
     switch (m_glyph) {
     case Label:
-        f.setLetterSpacing(QFont::AbsoluteSpacing, ShelfKit::UiFont::tracking(-0.07));
+        f.setLetterSpacing(QFont::AbsoluteSpacing, ShelfKit::UiFont::tracking(-0.095));
         p.setFont(f);
-        p.drawText(box.adjusted(5.5, 0, -16, 0), Qt::AlignVCenter | Qt::AlignLeft, QFontMetrics(f).elidedText(text(), Qt::ElideRight, width() - 23));
-        chevrons(box.right() - 11.5);
+        p.drawText(box.adjusted(m_inset, 0, -16, 0), Qt::AlignVCenter | Qt::AlignLeft, QFontMetrics(f).elidedText(text(), Qt::ElideRight, int(width() - 17.5 - m_inset)));
+        if (m_field) {
+            const qreal x = box.right() - 13;
+            p.setPen(QPen(ink, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            p.drawPolyline(QPolygonF{{x - 3, c.y() - 1.5}, {x, c.y() + 1.5}, {x + 3, c.y() - 1.5}});
+        } else {
+            chevrons(box.right() - 11.5);
+        }
         break;
     case Bold: f.setWeight(QFont::Bold); p.setFont(f); p.drawText(box, Qt::AlignCenter, u"B"_s); break;
     case Italic: f.setItalic(true); p.setFont(f); p.drawText(box, Qt::AlignCenter, u"I"_s); break;
@@ -97,6 +112,16 @@ void BarButton::paintEvent(QPaintEvent *)
         }
         break;
     }
+    case List:
+        p.setPen(QPen(ink, 1.1, Qt::SolidLine, Qt::RoundCap));
+        for (int i = 0; i < 3; ++i) {
+            const qreal y = c.y() - 4 + 4 * i;
+            p.drawLine(QPointF(box.left() + 11, y), QPointF(box.left() + 17.5, y));
+            p.drawEllipse(QPointF(box.left() + 7.5, y), 0.5, 0.5);
+        }
+        p.setPen(QPen(ink, 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawPolyline(QPolygonF{{box.right() - 14, c.y() - 1.25}, {box.right() - 11.5, c.y() + 1.25}, {box.right() - 9, c.y() - 1.25}});
+        break;
     case Previous: case Next: {
         const qreal d = m_glyph == Previous ? -1 : 1;
         p.setPen(QPen(ink, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
@@ -176,8 +201,24 @@ FormatBar::FormatBar(QWidget *parent) : QWidget(parent)
     m_family->setPopup(families);
     l->addWidget(m_family);
     l->addSpacing(gap);
+    m_face = new BarButton(BarButton::Label, BarButton::Alone, int(t::textedit_faceWidth));
+    m_face->setInset(t::textedit_faceInset);
+    m_face->setToolTip(tr("Typeface"));
+    auto *styles = newMenu(this);
+    connect(styles, &QMenu::aboutToShow, styles, [this, styles] {
+        styles->clear();
+        for (const auto &[name, font] : faces(m_family->text())) {
+            QAction *a = styles->addAction(name, this, [this, font] { QTextCharFormat f; f.setFontWeight(font.weight()); f.setFontItalic(font.italic()); Q_EMIT changeText(f); });
+            a->setCheckable(true);
+            a->setChecked(name == m_face->text());
+        }
+    });
+    m_face->setPopup(styles);
+    l->addWidget(m_face);
+    l->addSpacing(gap);
     m_size = new BarButton(BarButton::Label, BarButton::Alone, int(t::textedit_sizeWidth));
     m_size->setToolTip(tr("Font Size"));
+    m_size->setField();
     auto *sizes = newMenu(this);
     for (int s : {9, 10, 11, 12, 13, 14, 18, 24, 36, 48, 64, 72, 96}) sizes->addAction(QString::number(s), this, [this, s] { Q_EMIT changeSize(s); });
     m_size->setPopup(sizes);
@@ -191,13 +232,51 @@ FormatBar::FormatBar(QWidget *parent) : QWidget(parent)
         connect(m_align[i], &QAbstractButton::clicked, this, [this, a = aligns[i]] { Q_EMIT changeAlignment(a); });
     }
     l->addSpacing(gap);
+    m_list = new BarButton(BarButton::List, BarButton::Alone, int(t::textedit_listWidth));
+    m_list->setToolTip(tr("List"));
+    auto *kinds = newMenu(this);
+    for (int i = 0; i < listKinds().size(); ++i) {
+        kinds->addAction(listKinds().at(i).name, this, [this, i] { Q_EMIT changeList(i); });
+        if (i == 0) kinds->addSeparator();
+    }
+    m_list->setPopup(kinds);
+    l->addWidget(m_list);
+    l->addSpacing(gap);
     m_spacing = new BarButton(BarButton::Label, BarButton::Alone, int(t::textedit_spacingWidth));
+    m_spacing->setInset(t::textedit_spacingInset);
     m_spacing->setToolTip(tr("Line Spacing"));
     auto *spacing = newMenu(this);
     for (qreal s : {1.0, 1.2, 1.5, 2.0}) spacing->addAction(QString::number(s, 'f', 1), this, [this, s] { Q_EMIT changeSpacing(s); });
     m_spacing->setPopup(spacing);
     l->addWidget(m_spacing);
     l->addStretch(1);
+}
+
+const QList<FormatBar::ListKind> &FormatBar::listKinds()
+{
+    static const QList<ListKind> all{{tr("None"), QTextListFormat::ListStyleUndefined, {}}, {tr("\u2022  Bullet"), QTextListFormat::ListDisc, {}}, {tr("\u25E6  Circle"), QTextListFormat::ListCircle, {}},
+        {tr("\u25AA  Square"), QTextListFormat::ListSquare, {}}, {u"1."_s, QTextListFormat::ListDecimal, u"."_s}, {u"1)"_s, QTextListFormat::ListDecimal, u")"_s}, {u"a."_s, QTextListFormat::ListLowerAlpha, u"."_s},
+        {u"a)"_s, QTextListFormat::ListLowerAlpha, u")"_s}, {u"A."_s, QTextListFormat::ListUpperAlpha, u"."_s}, {u"i."_s, QTextListFormat::ListLowerRoman, u"."_s}, {u"I."_s, QTextListFormat::ListUpperRoman, u"."_s}};
+    return all;
+}
+
+// What a file can name: weight and slant. A narrow or wide face is a family of its own in most fonts
+QList<std::pair<QString, QFont>> FormatBar::faces(const QString &family)
+{
+    QList<std::pair<QString, QFont>> out;
+    const auto add = [&out](const QString &name, int weight, bool italic) {
+        QFont f;
+        f.setWeight(QFont::Weight(weight));
+        f.setItalic(italic);
+        if (std::none_of(out.begin(), out.end(), [&](const auto &o) { return o.second.weight() == f.weight() && o.second.italic() == italic; })) out << std::pair(name, f);
+    };
+    for (const QString &s : QFontDatabase::styles(family))
+        if (const int w = QFontDatabase::weight(family, s); w > 0 && w % 100 == 0 && !s.contains(u"Condensed"_s, Qt::CaseInsensitive) && !s.contains(u"Extended"_s, Qt::CaseInsensitive))
+            add(s, w, QFontDatabase::italic(family, s));
+    if (out.isEmpty())   // not on this computer: what every font has in some way
+        for (const auto &[name, w, i] : {std::tuple{tr("Regular"), 400, false}, {tr("Italic"), 400, true}, {tr("Bold"), 700, false}, {tr("Bold Italic"), 700, true}}) add(name, w, i);
+    std::stable_sort(out.begin(), out.end(), [](const auto &a, const auto &b) { return a.second.weight() < b.second.weight(); });
+    return out;
 }
 
 void FormatBar::show(const QTextCharFormat &c, const QTextBlockFormat &b, qreal points)
@@ -209,12 +288,16 @@ void FormatBar::show(const QTextCharFormat &c, const QTextBlockFormat &b, qreal 
     m_color->setColor(c.foreground().style() == Qt::SolidPattern ? c.foreground().color() : QColor());
     m_highlight->setColor(c.background().style() == Qt::SolidPattern ? c.background().color() : QColor());
     m_family->setText(c.fontFamilies().toStringList().value(0, u"Helvetica"_s));
+    QString face = c.fontWeight() >= QFont::DemiBold ? c.fontItalic() ? tr("Bold Italic") : tr("Bold") : c.fontItalic() ? tr("Italic") : tr("Regular");
+    for (const auto &[name, font] : faces(m_family->text()))
+        if (font.weight() == c.fontWeight() && font.italic() == c.fontItalic()) face = name;
+    m_face->setText(face);
     m_size->setText(QString::number(points, 'g', 4));
     const Qt::Alignment a = b.alignment() & Qt::AlignHorizontal_Mask;
     const int on = a & Qt::AlignHCenter ? 1 : a & Qt::AlignRight ? 2 : a & Qt::AlignJustify ? 3 : 0;
     for (int i = 0; i < 4; ++i) m_align[i]->setChecked(i == on);
     m_spacing->setText(QString::number(b.lineHeightType() == QTextBlockFormat::ProportionalHeight ? b.lineHeight() / 100 : 1.0, 'f', 1));
-    for (QWidget *w : {m_family, m_size, m_spacing}) w->update();
+    for (QWidget *w : {m_family, m_face, m_size, m_spacing}) w->update();
 }
 
 void FormatBar::paintEvent(QPaintEvent *)

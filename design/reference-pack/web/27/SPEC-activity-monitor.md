@@ -115,11 +115,11 @@ No source shows macOS's full list of a tab, so only the columns named in the tab
 | View > All, All Hierarchically, My, System, Other User, Active, Inactive, GPU, Windowed, Selected Processes | the same; "My Processes" at first, as in S. "GPU Processes" is off where the driver tells nothing |
 | View > Applications in last 12 hours; Processes, by GPU | missing: Linux keeps no such record; sort by % GPU instead |
 | View > Filter Processes, Inspect Process ⌘I, Quit Process ⌥⌘Q, Send Signal to Process, Show Deltas for Process ⌥⌘J, Clear CPU History ⌘K | the same |
-| View > Sample Process, Run Spindump, Run System Diagnostics, and the same three behind the toolbar's button (G) | missing: reports of Apple's tools. The toolbar button has the filters, Inspect, Quit and Send Signal instead |
+| View > Sample Process, Run Spindump, Run System Diagnostics, and the same three behind the toolbar's button (G) | Sample Process ⌥⌘S: three seconds, per thread and in words, from /proc; call stacks through eu-stack where the system allows that without root (Arch doesn't). The other two are reports of Apple's tools and missing. The toolbar button has the filters, Inspect, Sample, Quit and Send Signal |
 | View > Enter Full Screen | missing in the menu |
 | Window > Activity Monitor ⌘1, CPU Usage ⌘2, CPU History ⌘3, GPU History ⌘4, Keep CPU Windows on Top | the same |
 | File, Edit | no source shows them open. Ours: Close Window; the usual text commands, Copy of the selected rows, Find |
-| Dock tile: a menu with Monitors and Dock Icon; histories in the tile | the tile's pictures are there, the tile's menu isn't |
+| Dock tile: a menu with Monitors and Dock Icon; histories in the tile | the same |
 | Cache tab | only with Content Caching, which Shelf has not |
 
 ## 6. Other windows
@@ -127,7 +127,7 @@ No source shows macOS's full list of a tab, so only the columns named in the tab
 | window | macOS | ours |
 |---|---|---|
 | Quit (V) | "Are you sure you want to quit this process?" with Quit, Force Quit, Cancel | the same, as before |
-| info window (V, O) | name (pid); parent, group, % CPU, user; Memory, Statistics, Open Files and Ports; Sample, Quit | the same without Sample; Kind and the command line are more. Sizes est. |
+| info window (V, O) | name (pid); parent, group, % CPU, user; Memory, Statistics, Open Files and Ports; Sample, Quit | the same; Kind and the command line are more. Sizes est. |
 | CPU Usage (O, est.) | a bar of blue segments per core | 30 x 90 pt each, 16 in a row |
 | CPU History (O, est.) | black panel per core, squares, red system, green user, two columns | the same; "Efficiency" and "Performance" where Linux names them |
 | GPU History (O, est.) | one black panel per card, its load | load where the driver tells, and memory; on nouveau memory only, and it says so |
@@ -145,6 +145,6 @@ No source shows macOS's full list of a tab, so only the columns named in the tab
 | memory pressure is Shelf's own formula | Apple's isn't public |
 | thin scroll bar without a track | the owner's wish |
 | separators #E5E5E5 instead of #EBEBEB, "Disk" 1 pt further left | too small to see |
-| toolbar button's menu, Dock tile's menu, Sample and the other reports | see 5 and 6 |
+| toolbar button's menu, Spindump and System Diagnostics | see 5 |
 | dark colours | no picture of it exists to measure |
 | brick and generic icon | Shelf's own art |

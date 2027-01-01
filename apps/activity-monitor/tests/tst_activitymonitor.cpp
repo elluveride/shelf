@@ -14,6 +14,8 @@
 #include "processcontrol.h"
 #include "processmodel.h"
 #include "sampler.h"
+#include "samplereport.h"
+#include "samplewindow.h"
 #include "summarypanel.h"
 #include "tableview.h"
 #include "theme.h"
@@ -22,6 +24,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QHeaderView>
+#include <QJsonObject>
 #include <QMenu>
 #include <QMenuBar>
 #include <QPlainTextEdit>
@@ -31,12 +34,14 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTest>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QTreeView>
 
 #include <csignal>
+#include <sys/prctl.h>
 #include <pwd.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -428,6 +433,72 @@ private Q_SLOTS:
         QVERIFY(fromWindow && fromWindow->pid() == pid);
     }
 
+    void sampleSaysWhatAProcessDoes()
+    {
+        const std::atomic<bool> go{false}, stop{true};
+        const pid_t pid = spawnSleep();
+        Sampler sampler;
+        sampler.sample();
+        const quint64 ticks = sampler.process(pid)->startTicks;
+        const auto idle = am::sampleProcess(pid, ticks, 200, 10, go);
+        QCOMPARE(idle.end, am::ProcessSample::End::Complete);
+        QCOMPARE(idle.threads.size(), 1);
+        QVERIFY(idle.looks > 5 && idle.threads[0].looks == idle.looks);
+        QString text = am::sampleReport(u"sleep"_s, pid, idle, {{}, u"Because."_s});
+        QVERIFY2(text.contains(u"It was idle"_s) && text.contains(u"for a set time to pass"_s) && text.contains(u"Not shown. Because."_s), qPrintable(text));
+        QCOMPARE(am::sampleProcess(pid, ticks + 1, 200, 10, go).end, am::ProcessSample::End::Exited);   // another process with that pid
+        QCOMPARE(am::sampleProcess(pid, ticks, 200, 10, stop).end, am::ProcessSample::End::Cancelled);
+        ::kill(pid, SIGSTOP);
+        QTest::qWait(30);
+        text = am::sampleReport(u"sleep"_s, pid, am::sampleProcess(pid, ticks, 60, 10, go), {});
+        QVERIFY2(text.contains(u"It is stopped"_s), qPrintable(text));
+        ::kill(pid, SIGCONT);
+
+        // the window, and its file
+        am::MainWindow w(&sampler);
+        am::SampleWindow *s = w.samplePid(pid);
+        QVERIFY(s && s->report().isEmpty() && !s->findChild<QAbstractButton *>(u"saveSample"_s)->isEnabled());
+        QTRY_VERIFY_WITH_TIMEOUT(!s->report().isEmpty(), 20000);
+        QVERIFY2(s->report().contains(u"THREADS"_s) && s->report().contains(u"CALL STACKS"_s), qPrintable(s->report()));
+        QTemporaryDir dir;
+        qputenv("XDG_STATE_HOME", dir.path().toUtf8());
+        QString error;
+        QVERIFY2(s->saveTo(dir.filePath(u"s.txt"_s), &error), qPrintable(error));
+        QFile f(dir.filePath(u"s.txt"_s));
+        QVERIFY(f.open(QIODevice::ReadOnly) && QString::fromUtf8(f.readAll()) == s->report());
+        QVERIFY(!s->saveTo(dir.filePath(u"no/where/s.txt"_s), &error) && !error.isEmpty());
+        ::kill(pid, SIGKILL);
+        reap(pid);
+        sampler.sample();
+        QVERIFY(!w.samplePid(pid));
+    }
+
+    void sampleOfABusyProcess()
+    {
+        const pid_t pid = fork();
+        if (pid == 0) {
+            ::prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);   // lets eu-stack in where the system wouldn't
+            for (volatile quint64 i = 0;; ++i) { }
+        }
+        m_child = pid;
+        QTest::qWait(50);
+        Sampler sampler;
+        sampler.sample();
+        const quint64 ticks = sampler.process(pid)->startTicks;
+        const std::atomic<bool> go{false};
+        const QString text = am::sampleReport(u"busy"_s, pid, am::sampleProcess(pid, ticks, 400, 10, go), {});
+        QVERIFY2(text.contains(u"Its one thread worked"_s), qPrintable(text));
+        QVERIFY(am::callStacks(pid, ticks, u"no-such-tool"_s).why.contains(u"elfutils"_s));
+        QCOMPARE(am::callStacks(pid, ticks + 1).text, QString());
+        if (QStandardPaths::findExecutable(u"eu-stack"_s).isEmpty())
+            QSKIP("needs eu-stack");
+        const am::CallStacks stacks = am::callStacks(pid, ticks);
+        QVERIFY2(stacks.text.contains(u"#0"_s) || !stacks.why.isEmpty(), qPrintable(stacks.why));
+        qInfo("%s", qPrintable(stacks.text.left(300) + stacks.why));
+        sampler.sample();
+        QCOMPARE(sampler.process(pid)->state, 'R');   // it goes on
+    }
+
     // Other drivers, on made-up /sys and /proc trees
     void gpuDrivers()
     {
@@ -606,7 +677,7 @@ private Q_SLOTS:
             QVERIFY2(a, qPrintable(text));
             QCOMPARE(a->shortcut().toString(QKeySequence::PortableText), key);
         }
-        for (const auto &text : {u"Inspect Process"_s, u"Quit Process\u2026"_s, u"Show Deltas for Process"_s})
+        for (const auto &text : {u"Inspect Process"_s, u"Quit Process\u2026"_s, u"Sample Process"_s, u"Show Deltas for Process"_s})
             QVERIFY(!command(w, text)->isEnabled());   // nothing is selected
         // no command may hide another's shortcut
         QHash<QString, QString> keys;
@@ -984,6 +1055,27 @@ private Q_SLOTS:
         QVERIFY(command(w, u"Show Application Icon"_s)->isChecked());
         command(w, u"Show CPU History"_s)->trigger();
         QVERIFY(command(w, u"Show CPU History"_s)->isChecked() && !command(w, u"Show Application Icon"_s)->isChecked());
+    }
+
+    void dockMenu()
+    {
+        Sampler sampler;
+        sampler.sample();
+        am::MainWindow w(&sampler);
+        QJsonArray items = w.dockMenu()->items();
+        QCOMPARE(items.size(), 2);
+        QCOMPARE(items[0].toObject()[u"text"_s].toString(), u"Monitors"_s);
+        QJsonArray icons = items[1].toObject()[u"children"_s].toArray();
+        QCOMPARE(icons.size(), 6);   // four pictures, a line, the icon
+        QVERIFY(icons[5].toObject()[u"checked"_s].toBool() && icons[4].toObject()[u"separator"_s].toBool());
+        w.dockMenu()->Activate(icons[1].toObject()[u"id"_s].toString());
+        QVERIFY(command(w, u"Show CPU History"_s)->isChecked());
+        icons = w.dockMenu()->items()[1].toObject()[u"children"_s].toArray();
+        QVERIFY(icons[1].toObject()[u"checked"_s].toBool() && !icons[5].toObject()[u"checked"_s].toBool());
+        for (const auto &bad : {u""_s, u"9.9"_s, u"0.-1"_s, u"-1.0"_s})
+            w.dockMenu()->Activate(bad);
+        w.dockMenu()->Activate(u"0.1"_s);
+        QVERIFY(w.findChild<am::CpuHistoryWindow *>());
     }
 
     // A refresh every few seconds must not move what somebody looks at

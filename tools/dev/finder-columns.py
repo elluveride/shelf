@@ -4,7 +4,11 @@ shows what this session can do at all: wheel, a held arrow key, dragging the scr
   export UIDRIVE_BUILD=$PWD/build UIDRIVE_OUT=<dir>
   SHOT_APP_CMD='python3 tools/dev/finder-columns.py dark' SHOT_APP_WAIT=400 SHOT_APP_EXITS=1 tools/dev/kwin-shot.sh build OUT dark-run-columns
 COLUMNS_HZ=240  the nested display's rate (its frames are the budget)      COLUMNS_TURNS=2  every case is measured so often, in turns
+COLUMNS_ONLY=big  only Column view with all files: wheel and key, for the work per frame
 COLUMNS_FILES=10000        COLUMNS_STALLS=<ms>  also write down what Finder does whenever it doesn't answer for so long (stallwatch)
+The work of a frame is processor time (framewatch.cpp): what Finder's own thread and the hand-over to the drawing thread take, without the
+drawing. It has to fit 4 ms, a frame at 240 Hz. Drawn in software a session reaches about 100 frames a second, so a frame of a scroll
+carries the rows of two or three: 95 of 100 may take that many times 4 ms, and the usual one still has to fit 4 ms as it is.
 A frame is late when the next comes over 1.5 refreshes after it. Fails when Column view with all files is late much more often than
 with 200, or stands still for over 50 ms while it scrolls."""
 import os
@@ -62,13 +66,15 @@ def measured(log, name, do, need=60):
         return
     late = 100 * sum(g > 1.5 * BUDGET for g in gaps) / len(gaps)
     r = {"n": len(gaps), "median": statistics.median(gaps), "p95": gaps[int(len(gaps) * .95)], "p99": gaps[int(len(gaps) * .99)], "max": gaps[-1], "late": late}
+    work = sorted((int(a) + int(b)) / 1e6 for s, a, b in (l.split() for l in open(log + ".work")) if int(s) / 1e6 >= t)
+    r |= {"work": statistics.median(work), "work95": work[int(len(work) * .95)], "work99": work[int(len(work) * .99)], "workmax": work[-1]}
     results.setdefault(name, []).append(r)
-    print(f"info {name:34} {r['n']:5} frames, ms: median {r['median']:5.2f}  95 % {r['p95']:5.2f}  99 % {r['p99']:6.2f}  longest {r['max']:6.1f}   late {late:4.1f} %  load {os.getloadavg()[0]:.0f}", flush=True)
+    print(f"info {name:34} {r['n']:5} frames, ms: median {r['median']:5.2f}  95 % {r['p95']:5.2f}  99 % {r['p99']:6.2f}  longest {r['max']:6.1f}   late {late:4.1f} %   work: median {r['work']:5.2f}  95 % {r['work95']:5.2f}  99 % {r['work99']:5.2f}  most {r['workmax']:5.1f}  load {os.getloadavg()[0]:.0f}", flush=True)
 
 
 def window(view, folder, shot):
     log = f"{RUN}/frames-{view}-{os.path.basename(folder)}-{time.time():.0f}"
-    p = subprocess.Popen([FINDER, "--view", view, folder], env=dict(os.environ, FRAMEWATCH_LOG=log, LD_PRELOAD=RUN + "/watch/framewatch.so" + (" " + RUN + "/watch/stallwatch.so" if STALLS else ""),
+    p = subprocess.Popen([FINDER, "--view", view, folder], env=dict(os.environ, FRAMEWATCH_LOG=log, FRAMEWATCH_WORK=log + ".work", LD_PRELOAD=RUN + "/watch/framewatch.so" + (" " + RUN + "/watch/stallwatch.so" if STALLS else ""),
                          **({"STALLWATCH_LOG": log + ".stalls", "STALLWATCH_MS": str(STALLS)} if STALLS else {})), start_new_session=True,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     ui.check("Finder opens", ui.window(os.path.basename(folder), 30) is not None)
@@ -91,6 +97,9 @@ def window(view, folder, shot):
 
 
 for turn in range(TURNS):
+    if os.environ.get("COLUMNS_ONLY") == "big":
+        window("columns", big, turn == 0)
+        continue
     window("columns", small, turn == 0)
     window("columns", big, turn == 0)
     window("columns", folders, turn == 0)   # an arrow key opens each folder in the next column
@@ -100,6 +109,10 @@ for what in ("wheel", "key held"):
     few, many = best.get(f"columns, 200 files: {what}"), best.get(f"columns, {FILES} files: {what}")
     if few and many:
         ui.check(f"columns, {what}: {FILES} files as smooth as 200", many["late"] <= few["late"] + 5 and many["p95"] <= few["p95"] * 1.35 + 0.5, (many, few))
+    if many:
+        carries = 1 if what == "key held" else max(1, many["median"] / (1000 / 240))
+        ui.check(f"columns, {what}: the work of a frame fits 4 ms", many["work"] <= 4 and many["work95"] <= 4 * max(1.5, carries), many)
+    if few and many:
         ui.check(f"columns, {what}: never stands still", many["max"] < max(50, few["max"] * 1.5), many["max"])
 opening = best.get("columns, 300 folders: key held")
 if opening:   # the key repeats every 40 ms: a step has to be done by then

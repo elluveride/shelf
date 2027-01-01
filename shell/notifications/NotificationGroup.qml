@@ -22,6 +22,7 @@ Item {
     readonly property real gap: Tokens.notificationCenterGroupGap
     width: Tokens.bannerWidth
     property bool overWindow: false   // text and buttons outside the cards need glass (NotificationCenter)
+    readonly property bool mirrored: LayoutMirroring.enabled
     signal moved()   // geometry changed mid-animation: the Notification Center re-syncs its blur rects
 
     // 1 = laid out, 0 = gathered into the collapsed stack (expanded groups only)
@@ -78,7 +79,7 @@ Item {
         width: grp.width
         height: grp.layoutHeight
         opacity: 1 - grp.leave
-        transform: Translate { x: grp.leave * (grp.width + Tokens.notificationCenterCloseButton) }
+        transform: Translate { x: (grp.mirrored ? -1 : 1) * grp.leave * (grp.width + Tokens.notificationCenterCloseButton) }
 
         // ---- expanded: header row
         Item {
@@ -99,7 +100,7 @@ Item {
                 id: headerButtons
                 anchors { right: parent.right; rightMargin: 2; verticalCenter: parent.verticalCenter }
                 spacing: 6
-                layoutDirection: Qt.RightToLeft   // the clear button keeps its right edge while it widens
+                layoutDirection: grp.mirrored ? Qt.LeftToRight : Qt.RightToLeft   // the clear button keeps its right edge while it widens
                 ClearButton {
                     anchors.verticalCenter: parent.verticalCenter
                     isTile: grp.overWindow
@@ -178,7 +179,7 @@ Item {
                         contentOpacity: slot.index === 0 ? 1 : Math.max(0, 1 - 2 * g)
                         transform: [
                             Scale { origin.x: card.width / 2; xScale: 1 - card.g * 2 * slot.inset / card.width },
-                            Translate { y: card.g * slot.gatherDy; x: slot.leave * (grp.width + Tokens.notificationCenterCloseButton) }
+                            Translate { y: card.g * slot.gatherDy; x: (grp.mirrored ? -1 : 1) * slot.leave * (grp.width + Tokens.notificationCenterCloseButton) }
                         ]
                         animatedClose: grp.animate
                         onCloseRequested: {

@@ -19,10 +19,15 @@ Window {
     color: "transparent"
     title: "shelf-banner"
     visible: false
+    readonly property bool mirrored: Application.layoutDirection === Qt.RightToLeft   // the system's language is written right to left
+    LayoutMirroring.enabled: mirrored
+    LayoutMirroring.childrenInherit: true
+    readonly property int way: mirrored ? -1 : 1
+    function off(c) { return mirrored ? c.x + col.x + c.width : width - c.x }   // as far as it has to slide
 
     Component.onCompleted: {
-        LayerShell.configure(win, "shelf-banner", ["top", "right"], -1, "overlay", "none",
-                             { top: Tokens.menuBarHeight + Tokens.bannerTopGap - 6, right: 0 })
+        LayerShell.configure(win, "shelf-banner", ["top", mirrored ? "left" : "right"], -1, "overlay", "none",
+                             { top: Tokens.menuBarHeight + Tokens.bannerTopGap - 6, right: 0, left: 0 })
         visible = Qt.binding(() => (NotificationsModel.bannerCount > 0 || win.leaving > 0) && !ShellState.notificationCenterOpen)
     }
     property int leaving: 0   // banners still sliding out
@@ -67,7 +72,7 @@ Window {
             id: g
             enabled: false
             property real p: 1
-            readonly property real slide: (1 - p) * (win.width - x)
+            readonly property real slide: win.way * (1 - p) * win.off(g)
             transform: Translate { x: g.slide }
             onSlideChanged: Qt.callLater(win.syncBlur)
             Component.onCompleted: { win.leaving += 1; win.closing += 1; gone.restart() }
@@ -81,7 +86,7 @@ Window {
 
     Column {
         id: col
-        x: 10; y: 6
+        x: win.mirrored ? Tokens.bannerRightGap : 10; y: 6
         spacing: 8
         onHeightChanged: { win.holdHeight(); Qt.callLater(win.syncBlur) }
         // a banner that comes or goes: the others slide to their new places with the spring
@@ -103,7 +108,7 @@ Window {
                 isBanner: true
                 visible: banner || out.running
                 property real p: 0      // 0 off screen .. 1 in place
-                readonly property real slide: (Tokens.reduceMotion ? 0 : (1 - p) * (win.width - x)) + swiped
+                readonly property real slide: (Tokens.reduceMotion ? 0 : win.way * (1 - p) * win.off(b)) + win.way * swiped
                 opacity: Tokens.reduceMotion ? p : 1
                 transform: Translate { x: b.slide }
                 onSlideChanged: Qt.callLater(win.syncBlur)
@@ -113,7 +118,7 @@ Window {
                     else { arrive.stop(); soft = 0; if (!gone) out.restart() }   // swiped away: it is off screen already
                 }
 
-                // Swipe to the right (macOS): dragged with the mouse, or two fingers on a touchpad. The banner follows
+                // Swipe to the screen's edge (macOS): dragged with the mouse, or two fingers on a touchpad. The banner follows
                 // 1:1 and leaves when it was flicked or let go far enough out, else it springs back. It goes to
                 // Notification Center, like a banner that timed out.
                 property real swiped: 0
@@ -139,7 +144,7 @@ Window {
                 }
                 MotionAnimation { id: back; target: b; property: "swiped"; to: 0; role: "panel" }
                 MotionAnimation {
-                    id: swipeOut; target: b; property: "swiped"; to: win.width - b.x; role: "dismiss"; curve: "easeOut"
+                    id: swipeOut; target: b; property: "swiped"; to: win.off(b); role: "dismiss"; curve: "easeOut"
                     onFinished: { b.gone = true; NotificationsModel.hideBanner(b.notificationId) }
                 }
                 DragHandler {
@@ -149,7 +154,7 @@ Window {
                     yAxis.enabled: false
                     dragThreshold: Tokens.notificationCenterSwipeStart
                     onActiveChanged: if (!active) b.letGo()
-                    onActiveTranslationChanged: if (active) b.follow(activeTranslation.x)
+                    onActiveTranslationChanged: if (active) b.follow(win.way * activeTranslation.x)
                 }
                 WheelHandler {   // continuous scrolling only: a mouse wheel has no pixelDelta
                     target: null
@@ -162,7 +167,7 @@ Window {
                         if (!wheelEnd.running) sum = 0
                         // the way the fingers went, whatever "Natural scrolling" says
                         sum += e.inverted ? e.pixelDelta.x : -e.pixelDelta.x
-                        b.follow(sum)
+                        b.follow(win.way * sum)
                         wheelEnd.restart()
                     }
                 }

@@ -63,7 +63,7 @@ Item {
     }
     Transport {
         cx: Tokens.controlCenterNpPrevX
-        name: "backward.fill"; pointSize: Tokens.controlCenterNpSkipGlyph; color: m.ink2; opacity: active || !m.has ? 1 : Tokens.settingsDisabledOpacity
+        name: "backward.fill"; pointSize: Tokens.controlCenterNpBackGlyph; color: m.ink2; opacity: active || !m.has ? 1 : Tokens.settingsDisabledOpacity
         active: m.has && Media.canPrevious
         onActivated: Media.previous()
     }

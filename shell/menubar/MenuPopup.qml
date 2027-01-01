@@ -17,6 +17,9 @@ Window {
     color: "transparent"
     title: "shelf-dropdown"
     visible: false
+    readonly property bool mirrored: Application.layoutDirection === Qt.RightToLeft   // the system's language is written right to left
+    LayoutMirroring.enabled: mirrored
+    LayoutMirroring.childrenInherit: true
     readonly property string menu: ShellState.openMenu
     property var panels: []   // [{ items, x, y, current }]
 
@@ -121,7 +124,9 @@ Window {
             if (late) lateMenu.restart()
         }
     }
-    function rootPanel(rows) { return { items: rows, x: Math.round(ShellState.menuX - Tokens.menuLeftOfTitle), y: Tokens.menuTop - Tokens.menuBarHeight, current: -1 } }
+    // a panel's x is its left edge, mirrored its right one
+    function rootX() { return Math.round(mirrored ? ShellState.menuX + Tokens.menuLeftOfTitle : ShellState.menuX - Tokens.menuLeftOfTitle) }
+    function rootPanel(rows) { return { items: rows, x: rootX(), y: Tokens.menuTop - Tokens.menuBarHeight, current: -1 } }
     Timer { id: lateMenu; interval: Tokens.menuBarLateMenuMs; onTriggered: if (pop.statusMenu && !pop.panels.length) ShellState.openMenu = "" }
     Connections {
         target: StatusItems
@@ -142,7 +147,7 @@ Window {
         function onMenuXChanged() {
             if (pop.menu === "" || pop.menu === "context" || !pop.panels.length) return
             const ps = pop.panels.slice()
-            ps[0] = Object.assign({}, ps[0], { x: Math.round(ShellState.menuX - Tokens.menuLeftOfTitle) })
+            ps[0] = Object.assign({}, ps[0], { x: rootX() })
             pop.panels = ps
         }
     }
@@ -204,8 +209,9 @@ Window {
         if (it && it.submenu && !it.disabled) {
             const kids = childItems(it)
             if (kids.length) {
-                // flipX: where its right edge goes when there is no room on the right (the width is known once it exists)
-                ps.push({ items: kids, x: panelItem.x + panelItem.width - 4, flipX: panelItem.x + 4, y: panelItem.y + rowY - Tokens.menuPadding, current: -1 })
+                // flipX: where its other edge goes when there is no room on that side (the width is known once it exists)
+                const right = panelItem.x + panelItem.width - 4, left = panelItem.x + 4
+                ps.push({ items: kids, x: mirrored ? left : right, flipX: mirrored ? right : left, y: panelItem.y + rowY - Tokens.menuPadding, current: -1 })
             }
         }
         panels = ps
@@ -285,6 +291,10 @@ Window {
         else if (it.action.startsWith("uninstall:")) {
             const a = AppsModel.get(arg)
             AppRemover.ask(arg, a.name, a.icon, AppsModel.desktopFilePath(arg), WindowTracker.windowsOf(arg).length > 0)
+        }
+        else if (it.action.startsWith("dock-menu:")) {   // dock-menu:<app>:<id>
+            const f = arg.split(":")
+            LauncherEntries.chooseMenu(f[0], f.slice(1).join(":"))
         }
         else if (it.action.startsWith("pin:")) ShellSettings.pin(arg)
         else if (it.action.startsWith("unpin:")) ShellSettings.unpin(arg)
@@ -367,11 +377,13 @@ Window {
         Keys.onUpPressed: ShellState.menuBarFocused ? pop.openFocused() : pop.step(-1)
         Keys.onDownPressed: ShellState.menuBarFocused ? pop.openFocused() : pop.step(1)
         Keys.onSpacePressed: if (pop.panels.length && typing.wantsSpace(pop.names(pop.panels.length - 1))) pop.jump(" "); else pop.choose()
-        Keys.onLeftPressed: {
+        Keys.onLeftPressed: pop.mirrored ? deeper() : back()
+        Keys.onRightPressed: pop.mirrored ? back() : deeper()
+        function back() {
             if (pop.panels.length > 1) pop.panels = pop.panels.slice(0, -1)
             else ShellState.menuStep(-1)
         }
-        Keys.onRightPressed: {
+        function deeper() {
             const level = pop.panels.length - 1
             const it = level >= 0 ? pop.panels[level].items[pop.panels[level].current] : null
             if (it && it.submenu && !it.disabled) pop.choose()
@@ -394,10 +406,11 @@ Window {
                 option: pop.option
                 highlight: blink.lit
                 onStepRequested: (d) => pop.step(d)
-                readonly property bool flipped: panelData.flipX !== undefined && panelData.x + width > pop.width - 6
+                readonly property real want: pop.mirrored ? panelData.x - width : panelData.x
+                readonly property bool flipped: panelData.flipX !== undefined && (pop.mirrored ? want < 6 : want + width > pop.width - 6)
                 readonly property string side: index === 0 ? (panelData.side || "") : ""
-                x: Math.max(6, Math.min(flipped ? panelData.flipX - width : side === "left" ? panelData.x - width
-                                        : panelData.up && index === 0 ? panelData.x - width / 2 : panelData.x, pop.width - width - 6))
+                x: Math.max(6, Math.min(flipped ? panelData.flipX - (pop.mirrored ? 0 : width) : side === "left" ? panelData.x - width : side === "right" ? panelData.x
+                                        : panelData.up && index === 0 ? panelData.x - width / 2 : want, pop.width - width - 6))
                 y: Math.max(0, Math.min(side !== "" ? panelData.y - height / 2
                                         : panelData.up && index === 0 ? panelData.y - height : panelData.y, pop.height - height - 6))
                 maxHeight: index === 0 && !panelData.up && side === "" && pop.menu !== "context" ? pop.height - panelData.y - 6 : pop.height - 12

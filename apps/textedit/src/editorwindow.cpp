@@ -25,12 +25,15 @@
 #include <QMenuBar>
 #include <QPainter>
 #include <QPointer>
+#include <QScrollBar>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStyleHints>
 #include <QTextBlock>
 #include <QTextDocumentFragment>
+#include <QTextList>
+#include <QTextTable>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -39,7 +42,7 @@ using namespace shelfui;
 using Saved = Document::Saved;
 
 EditorWindow::EditorWindow(Document *doc)
-    : m_stack(new QStackedWidget), m_tabRow(new QWidget), m_tabs(new DocTabs), m_format(new FormatBar), m_find(new FindBar)
+    : m_stack(new QStackedWidget), m_tabRow(new QWidget), m_tabs(new DocTabs), m_format(new FormatBar), m_ruler(new Ruler), m_find(new FindBar)
 {
     setAttribute(Qt::WA_DeleteOnClose);
     resize(int(t::textedit_windowWidth), int(t::textedit_windowHeight));
@@ -61,6 +64,7 @@ EditorWindow::EditorWindow(Document *doc)
     m_tabRow->setObjectName(u"tabRow"_s);
     l->addWidget(m_tabRow);
     l->addWidget(m_format);
+    l->addWidget(m_ruler);
     l->addWidget(m_find);
     l->addWidget(m_stack, 1);
     m_find->hide();
@@ -118,6 +122,15 @@ EditorWindow::EditorWindow(Document *doc)
     connect(m_format, &FormatBar::changeAlignment, this, [block](Qt::Alignment a) { QTextBlockFormat f; f.setAlignment(a); block(f); });
     connect(m_format, &FormatBar::changeSpacing, this, [block](qreal s) { QTextBlockFormat f; f.setLineHeight(s * 100, QTextBlockFormat::ProportionalHeight); block(f); });
 
+    connect(m_format, &FormatBar::changeList, this, [this](int kind) {
+        if (RichEdit *r = m_editor->rich(); r && !m_doc->locked()) {
+            r->setList(FormatBar::listKinds().at(kind).style, FormatBar::listKinds().at(kind).suffix);
+            syncFormat();
+            r->setFocus();
+        }
+    });
+    connect(m_ruler, &Ruler::changed, this, &EditorWindow::setIndents);
+
     connect(m_find, &FindBar::changed, this, [this] {
         m_editor->setHighlighted(m_find->text(), m_find->flags());
         m_find->setFound(m_editor->find(m_find->text(), m_find->flags(), true));
@@ -164,6 +177,7 @@ EditorWindow::Page *EditorWindow::makePage(Document *doc)
     Page *p = page.get();
     connect(p->editor, &Editor::cursorMoved, this, [this, p] { if (p->editor == m_editor) syncFormat(); });
     connect(p->editor, &Editor::editRefused, this, [this, p] { if (p->editor == m_editor) explainLock(); });
+    connect(p->editor->findChild<RichEdit *>()->horizontalScrollBar(), &QScrollBar::valueChanged, this, [this] { syncRuler(); });
     m_stack->addWidget(p->editor);
     m_pages.push_back(std::move(page));
     attach(p, doc);
@@ -442,6 +456,41 @@ void EditorWindow::buildMenus()
     align(tr("Center"), u"|"_s, Qt::AlignHCenter);
     align(tr("Justify"), {}, Qt::AlignJustify);
     align(tr("Align Right"), u"}"_s, Qt::AlignRight);
+    m_textMenu->addSeparator();
+    QMenu *list = m_textMenu->addMenu(tr("List"));
+    for (int i = 0; i < FormatBar::listKinds().size(); ++i) {
+        add(list, FormatBar::listKinds().at(i).name, {}, [this, i] { Q_EMIT m_format->changeList(i); });
+        if (i == 0) list->addSeparator();
+    }
+    m_textMenu->addSeparator();
+    m_rulerAction = add(m_textMenu, tr("Hide Ruler"), cmd(u"R"_s), [this] {
+        App::instance()->setRulerShown(!m_ruler->isVisibleTo(this));
+        m_ruler->setVisible(!m_ruler->isVisibleTo(this));
+        m_rulerAction->setText(m_ruler->isVisibleTo(this) ? tr("Hide Ruler") : tr("Show Ruler"));
+        syncRuler();
+    });
+    m_rulerAction->setText(App::instance()->rulerShown() ? tr("Hide Ruler") : tr("Show Ruler"));
+    m_tableMenu = format->addMenu(tr("Table"));
+    const auto table = [&](const QString &text, auto change) {
+        QAction *a = add(m_tableMenu, text, {}, [this, change] {
+            if (RichEdit *r = m_editor->rich(); r && !m_doc->locked()) { change(r); syncFormat(); r->setFocus(); }
+        });
+        m_inTable << a;
+        return a;
+    };
+    m_insertTable = add(m_tableMenu, tr("Insert Table\u2026"), {}, &EditorWindow::insertTable);
+    m_tableMenu->addSeparator();
+    table(tr("Add Row Above"), [](RichEdit *r) { r->addRows(false); });
+    table(tr("Add Row Below"), [](RichEdit *r) { r->addRows(true); });
+    table(tr("Add Column Before"), [](RichEdit *r) { r->addColumns(false); });
+    table(tr("Add Column After"), [](RichEdit *r) { r->addColumns(true); });
+    m_tableMenu->addSeparator();
+    m_mergeCells = table(tr("Merge Cells"), [](RichEdit *r) { r->mergeCells(); });
+    m_splitCell = table(tr("Split Cell"), [](RichEdit *r) { r->splitCell(); });
+    m_tableMenu->addSeparator();
+    table(tr("Delete Row"), [](RichEdit *r) { r->removeRows(); });
+    table(tr("Delete Column"), [](RichEdit *r) { r->removeColumns(); });
+    table(tr("Delete Table"), [](RichEdit *r) { r->removeTable(); });
     format->addSeparator();
     m_convert = add(format, tr("Make Plain Text"), cmd(u"Shift+T"_s), &EditorWindow::convert);
     m_wrap = add(format, tr("Wrap Lines"), {}, [this] { for (const auto &p : m_pages) p->editor->setWrap(m_wrap->isChecked()); });
@@ -502,6 +551,9 @@ void EditorWindow::refresh()
     m_rename->setEnabled(!m_doc->path().isEmpty() && !m_doc->loading());
     m_format->setVisible(rich);
     m_format->setEnabled(!m_doc->locked());
+    m_ruler->setVisible(rich && App::instance()->rulerShown());
+    m_ruler->setEnabled(!m_doc->locked());
+    m_tableMenu->setEnabled(rich && !m_doc->locked());
     m_fontMenu->setEnabled(rich && !m_doc->locked());
     m_textMenu->setEnabled(rich && !m_doc->locked());
     for (QAction *a : std::as_const(m_plainOnly)) a->setEnabled(!rich);
@@ -532,6 +584,12 @@ void EditorWindow::changeEvent(QEvent *e)
     if (e->type() == QEvent::ActivationChange && !isActiveWindow() && !m_asking && !m_closing) for (const auto &p : m_pages) p->doc->autosave();
 }
 
+void EditorWindow::resizeEvent(QResizeEvent *e)
+{
+    QMainWindow::resizeEvent(e);
+    QTimer::singleShot(0, this, &EditorWindow::syncRuler);   // the text has its new width then
+}
+
 // ---------------------------------------------------------------- format
 void EditorWindow::syncFormat()
 {
@@ -540,7 +598,100 @@ void EditorWindow::syncFormat()
         const QTextCharFormat f = r->currentCharFormat();
         const qreal points = f.fontPointSize() > 0 ? f.fontPointSize() / Document::pointScale() : t::textedit_richSize;
         m_format->show(f, r->textCursor().blockFormat(), qRound(points * 2) / 2.0);
+        const QTextTable *t = r->textCursor().currentTable();
+        const QTextTableCell cell = t ? t->cellAt(r->textCursor()) : QTextTableCell();
+        for (QAction *a : std::as_const(m_inTable)) a->setEnabled(t);
+        int row = -1, rows = 0, column = 0, columns = 0;
+        r->textCursor().selectedTableCells(&row, &rows, &column, &columns);
+        m_mergeCells->setEnabled(t && rows * columns > 1);
+        m_splitCell->setEnabled(t && (cell.rowSpan() > 1 || cell.columnSpan() > 1));
+        m_insertTable->setEnabled(!t);
+        syncRuler();
     }
+}
+
+static qreal insideList(const QTextBlock &b) { return b.textList() ? Rtf::kIndent * b.textList()->format().indent() : Rtf::kIndent * b.blockFormat().indent(); }
+
+void EditorWindow::syncRuler()
+{
+    RichEdit *r = m_editor ? m_editor->rich() : nullptr;
+    if (!r || !m_ruler->isVisibleTo(this)) return;
+    const QTextCursor c = r->textCursor();
+    const QTextBlockFormat f = c.blockFormat();
+    Ruler::Marks m;
+    m.left = f.leftMargin() + insideList(c.block());
+    m.first = c.currentList() ? m.left + (f.hasProperty(Rtf::ListFirst) ? f.intProperty(Rtf::ListFirst) / 20.0 : -m.left) : m.left + f.textIndent();
+    m.right = f.rightMargin();
+    m.tabs = f.tabPositions();
+    for (auto &t : m.tabs) t.position += m.left;
+    qreal x = Document::kMargin, width = r->viewport()->width() - 2 * Document::kMargin;
+    if (QTextTable *t = c.currentTable()) {            // from the cell's own edge
+        const QTextTableCell cell = t->cellAt(c);
+        const QRectF table = m_doc->text()->documentLayout()->frameBoundingRect(t);
+        const QList<QTextLength> w = t->format().columnWidthConstraints();
+        qreal before = 0, own = 0, all = 0;
+        for (int i = 0; i < w.size(); ++i) {
+            all += w.at(i).rawValue();
+            if (i < cell.column()) before += w.at(i).rawValue();
+            else if (i < cell.column() + cell.columnSpan()) own += w.at(i).rawValue();
+        }
+        const QTextTableCellFormat look = cell.format().toTableCellFormat();
+        x = table.x() + (all > 0 ? before / all * table.width() : 0) + look.leftPadding();
+        width = (all > 0 ? own / all * table.width() : table.width()) - look.leftPadding() - look.rightPadding();
+    }
+    m_ruler->show(m, x - r->horizontalScrollBar()->value(), width);
+}
+
+void EditorWindow::setIndents(const Ruler::Marks &m)
+{
+    RichEdit *r = m_editor->rich();
+    if (!r || m_doc->locked()) return;
+    const QTextCursor sel = r->textCursor();
+    QTextCursor c(sel);
+    c.beginEditBlock();
+    for (QTextBlock b = m_doc->text()->findBlock(sel.selectionStart()); b.isValid() && b.position() <= sel.selectionEnd(); b = b.next()) {
+        if (b.position() == sel.selectionEnd() && sel.hasSelection() && b.position() > sel.selectionStart()) break;
+        QTextBlockFormat f = b.blockFormat();
+        f.setLeftMargin(m.left - insideList(b));
+        f.setRightMargin(m.right);
+        if (b.textList()) f.setProperty(Rtf::ListFirst, qRound((m.first - m.left) * 20));
+        else f.setTextIndent(m.first - m.left);
+        QList<QTextOption::Tab> tabs = m.tabs;
+        for (auto &t : tabs) t.position -= m.left;
+        if (tabs.isEmpty()) f.clearProperty(QTextFormat::TabPositions);
+        else f.setTabPositions(tabs);
+        QTextCursor(b).setBlockFormat(f);
+    }
+    c.endEditBlock();
+    syncFormat();
+    r->setFocus();
+}
+
+void EditorWindow::insertTable()
+{
+    if (!m_editor->rich() || m_asking) return;
+    if (m_doc->locked()) { explainLock(); return; }
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Insert Table"));
+    stylePanel(&dialog);
+    auto *l = new QFormLayout(&dialog);
+    const auto number = [&](const QString &label, const QString &name, int value, int most) {
+        auto *n = new QSpinBox;
+        n->setObjectName(name);
+        n->setAccessibleName(label);
+        n->setRange(1, most);
+        n->setValue(value);
+        l->addRow(label + u':', n);
+        return n;
+    };
+    QSpinBox *rows = number(tr("Rows"), u"tableRows"_s, 2, 200), *columns = number(tr("Columns"), u"tableColumns"_s, 2, 20);
+    l->addRow(panelButtons(&dialog, tr("Insert"), tr("Cancel")));
+    rows->setFocus();
+    rows->selectAll();
+    if (dialog.exec() != QDialog::Accepted) return;
+    m_editor->rich()->insertTable(rows->value(), columns->value());
+    syncFormat();
+    m_editor->setFocus();
 }
 
 void EditorWindow::mergeFormat(const QTextCharFormat &f)
@@ -598,7 +749,7 @@ void EditorWindow::convert()
             f.setFontFamilies({u"Helvetica"_s});
             f.setFontPointSize(t::textedit_richSize * Document::pointScale());
         }
-        QString text = m_doc->text()->toRawText();
+        QString text = rich ? Rtf::plainText(m_doc->text()) : m_doc->text()->toRawText();
         text.remove(QChar(0xFFFC));
         QTextCursor(d->text()).insertText(text, f);
         const QString base = m_doc->path().isEmpty() ? m_doc->suggestedName() : QFileInfo(m_doc->path()).completeBaseName();
