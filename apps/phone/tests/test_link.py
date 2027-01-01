@@ -403,6 +403,93 @@ class Pairing(Service):
         self.assertTrue(until(lambda: not NOBODY.State()["paired"]))
 
 
+class UnpairMidway(Service):
+    """Unpaired, here or on the phone, while a question is open: it goes, and a late yes does nothing"""
+    def both(self, begin, after):
+        for here in (True, False):
+            with self.subTest(unpaired="here" if here else "on the phone"):
+                p = self.phone(f"p{here}")
+                p.pair(self.link())
+                p.wire.say("state", battery=50, charging=False, system="android", release="16", can=["files", "scan", "screen", "screen.control", "camera"])
+                self.assertTrue(until(lambda: "camera" in PHONE.State()["can"]))
+                got = begin(p)
+                PHONE.Unpair() if here else p.wire.say("unpair")
+                self.assertTrue(until(lambda: not NOBODY.State()["paired"]))
+                after(p, got)
+                self.assertEqual(PHONE.Transfers()["list"], [])
+                self.assertEqual(list((self.home / "Downloads").iterdir()), [])
+                self.assertTrue(until(lambda: not CENTER.now), CENTER.now)
+                cut(p)
+
+    def test_file_from_the_phone(self):
+        def begin(p):
+            p.wire.say("file.offer", id=2, files=[{"name": "a.txt", "size": 1}], **{"for": "files"})
+            return until(lambda: CENTER.find(title="“Galaxy S23” would like to share a file"))["id"]
+
+        def after(p, note):
+            self.assertTrue(until(lambda: note not in CENTER.now))
+            CENTER.press(note, "accept")                     # the press was on its way already
+            PHONE.AnswerFiles(2, True)
+        self.both(begin, after)
+
+    def test_file_to_the_phone(self):
+        src = self.home / "a.txt"
+        src.write_text("x")
+
+        def begin(p):
+            FINDER.SendFiles([str(src)])
+            return p.wire.want("file.offer")["id"]
+
+        def after(p, i):
+            try:
+                p.wire.say("file.answer", id=i, file=0, at=0)
+                self.assertNotIn("file.end", [m["t"] for m in iter(lambda: p.wire.hear(3), None)])
+            except (OSError, EOFError):
+                pass
+        self.both(begin, after)
+
+    def film(self, what, side, name):
+        con = bus(name)
+
+        def begin(p):
+            out, fds = con.call_with_unix_fd_list_sync("org.shelf.Phone1", "/Phone", "org.shelf.Phone1", "StartVideo", GLib.Variant("(ssi)", (what, side, 800)), None, 0, 5000, None, None)
+            p.wire.want("video.start")
+            s = socket.socket(fileno=fds.steal_fds()[out.unpack()[0]])
+            s.settimeout(5)
+            return s
+
+        def after(p, s):
+            data = b""
+            while got := s.recv(4096):
+                data += got
+            self.assertEqual(json.loads(data[5:]), {"t": "end", "why": "gone"})
+        self.both(begin, after)
+
+    def test_screen(self):
+        self.film("screen", "", "org.shelf.PhoneScreen")
+
+    def test_camera(self):
+        self.film("camera", "back", "org.shelf.PhoneCamera")
+
+    def test_scan(self):
+        """A scan that was asked of the old phone: what the next one calls a scan is asked about like any file"""
+        p = self.phone("old")
+        p.pair(self.link())
+        p.wire.say("state", battery=50, charging=False, system="android", release="16", can=["files", "scan"])
+        self.assertTrue(until(lambda: "scan" in PHONE.State()["can"]))
+        t = threading.Thread(target=PHONE.Scan)
+        t.start()
+        p.wire.say("done", re=p.wire.want("scan.start")["re"], ok=True)
+        t.join(5)
+        PHONE.Unpair()
+        cut(p)
+        p = self.phone("new")
+        p.pair(self.link())
+        p.wire.say("file.offer", id=2, files=[{"name": "a.pdf", "size": 1}], **{"for": "scan"})
+        self.assertTrue(until(lambda: CENTER.find(title="“Galaxy S23” would like to share a file")))
+        self.assertEqual(list((self.home / "Downloads").iterdir()), [])
+
+
 class Bus(unittest.TestCase):
     def test_ends_with_the_bus(self):
         """Its bus dies: so does it, and the port is free"""
