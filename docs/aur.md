@@ -14,7 +14,8 @@ Packages, and says so on every page. Code: `apps/appstore/src/{aurclient,aurback
    before, the changes since then are shown. Invisible and direction-changing characters and long runs of spaces are made visible.
    A new maintainer, no maintainer, hardly any users, "out of date" and a package younger than 30 days are said.
 5. **Build** as the user, never as root, in a sandbox (bubblewrap). What was shown is what is built: both come from the same commit.
-6. **Install** through PackageKit, with the administrator password every time. Packages that would be removed are named first; Shelf's
+6. **Install** with pacman as root (`pkexec pacman -U`), with the administrator password every time. Not with PackageKit, which takes
+   `SigLevel` for local files as well instead of `LocalFileSigLevel` and so refuses everything built here (1.4.1). Packages that would be removed are named first; Shelf's
    own are never replaced.
 
 ## What a build can see
@@ -35,7 +36,6 @@ Settings and `shelf-update` don't touch them and say so. For `-git` packages the
 
 ## Limits
 
-- PackageKit's alpm backend takes `.gz` and `.xz` packages only, so packages are packed as `.pkg.tar.gz`.
 - Packages needed only for building stay installed, marked as chosen by the user.
 - `check()` of a package isn't run.
 
