@@ -76,7 +76,7 @@ void ScrollStrip::paintEvent(QPaintEvent *)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     p.setOpacity(seen);
-    if (m_wide || ShelfScroll::Prefs::instance()->always())
+    if (m_wide || (!m_trackless && ShelfScroll::Prefs::instance()->always()))
         p.fillRect(rect(), colour(dark ? t::scroller_track_dark : t::scroller_track_light));
     const double at = t::scroller_inset + m_axis->start(), len = m_axis->length();
     const QRectF k = m_o == Qt::Vertical ? QRectF(width() - t::scroller_inset - thick, at, thick, len) : QRectF(at, height() - t::scroller_inset - thick, len, thick);
@@ -175,7 +175,7 @@ private:
 class AreaScroll : public QObject
 {
 public:
-    AreaScroll(QAbstractScrollArea *a, std::function<bool()> dark) : QObject(a), m_area(a), m_v(new Axis(this)), m_h(new Axis(this))
+    AreaScroll(QAbstractScrollArea *a, std::function<bool()> dark, ScrollPlace where) : QObject(a), m_area(a), m_v(new Axis(this)), m_h(new Axis(this)), m_over(where == ScrollPlace::Over)
     {
         m_policyV = a->verticalScrollBarPolicy();
         m_policyH = a->horizontalScrollBarPolicy();
@@ -190,6 +190,8 @@ public:
         if (!dark) dark = [a] { return a->palette().color(QPalette::Text).lightness() > 128; };
         m_stripV = new ScrollStrip(m_v, Qt::Vertical, dark, a);
         m_stripH = new ScrollStrip(m_h, Qt::Horizontal, dark, a);
+        m_stripV->setTrackless(m_over);
+        m_stripH->setTrackless(m_over);
         m_stretched = new Stretched(a);
         m_frame.setTimerType(Qt::PreciseTimer);
         connect(&m_frame, &QTimer::timeout, this, [this] {
@@ -248,9 +250,10 @@ private:
         connect(bar, &QScrollBar::valueChanged, axis, &Axis::sync);
         connect(bar, &QScrollBar::rangeChanged, axis, &Axis::sync);
     }
+    bool beside() const { return !m_over && ShelfScroll::Prefs::instance()->always(); }
     void lay()   // over the content, or beside it
     {
-        const bool always = ShelfScroll::Prefs::instance()->always();
+        const bool always = beside();
         m_area->setVerticalScrollBarPolicy(always ? m_policyV : Qt::ScrollBarAlwaysOff);
         m_area->setHorizontalScrollBarPolicy(always ? m_policyH : Qt::ScrollBarAlwaysOff);
         for (auto [strip, bar] : {std::pair{m_stripV, m_area->verticalScrollBar()}, std::pair{m_stripH, m_area->horizontalScrollBar()}}) {
@@ -263,7 +266,7 @@ private:
     void place()
     {
         const QRect v = m_area->viewport()->geometry();
-        if (ShelfScroll::Prefs::instance()->always()) {
+        if (beside()) {
             m_stripV->setGeometry(m_area->verticalScrollBar()->rect());
             m_stripH->setGeometry(m_area->horizontalScrollBar()->rect());
         } else {
@@ -282,6 +285,7 @@ private:
     Stretched *m_stretched;
     ShelfScroll::Wheel m_wheel;
     QTimer m_frame;
+    const bool m_over;
     Qt::ScrollBarPolicy m_policyV, m_policyH;
     double m_pastV = 0, m_pastH = 0, m_putV = 0, m_putH = 0;
 };
@@ -321,7 +325,7 @@ private:
 
 } // namespace
 
-void installScroll(QAbstractScrollArea *area, std::function<bool()> dark) { new AreaScroll(area, std::move(dark)); }
+void installScroll(QAbstractScrollArea *area, std::function<bool()> dark, ScrollPlace place) { new AreaScroll(area, std::move(dark), place); }
 void dressScrollBar(QScrollBar *bar, std::function<bool()> dark) { new Dressed(bar, std::move(dark)); }
 
 } // namespace shelfui
