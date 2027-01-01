@@ -995,6 +995,24 @@ class Files(Service):
         self.assertEqual(done["hints"]["x-shelf-phone-open"], "downloads")
         self.assertEqual(PHONE.Transfers()["list"], [])
 
+    def test_never_seen_half(self):
+        """Whoever watches Downloads (the Dock's stack, Finder) sees a file under its name only when it is whole"""
+        p, data, seen, stop = self.paired(), os.urandom(12_000_000), set(), threading.Event()
+
+        def watch():
+            while not stop.is_set():
+                for x in self.down.iterdir():
+                    seen.add((x.name.startswith("."), x.name if not x.name.startswith(".") else "", x.name.startswith(".") or x.stat().st_size))
+        t = threading.Thread(target=watch)
+        t.start()
+        p.out.offer([("Beach.jpg", data)])
+        CENTER.press(until(lambda: CENTER.find(title="“Galaxy S23” would like to share a file"))["id"], "accept")
+        self.assertTrue(until(lambda: (self.down / "Beach.jpg").exists(), 20))
+        time.sleep(0.1)
+        stop.set()
+        t.join()
+        self.assertEqual(seen, {(True, "", True), (False, "Beach.jpg", len(data))})
+
     def test_declined_and_links(self):
         outside = self.home / "outside"
         outside.write_text("safe")
