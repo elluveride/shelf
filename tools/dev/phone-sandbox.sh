@@ -1,7 +1,7 @@
 #!/bin/bash
 # shelf-phone-link in the sandbox of its systemd unit, as a transient unit of the running user manager, with this process's environment (a
 # private bus and throwaway folders). For the tests:
-#   SHELF_PHONE_LINK=<build>/bin/shelf-phone-link dbus-run-session -- python3 apps/phone/tests/test_link.py tools/dev/phone-sandbox.sh Files
+#   SHELF_PHONE_LINK=<build>/bin/shelf-phone-link dbus-run-session --config-file=tools/dev/bare-bus.conf -- python3 apps/phone/tests/test_link.py tools/dev/phone-sandbox.sh Files
 set -u
 unit=$(dirname "$(realpath "$0")")/../../session/systemd/shelf-phone.service
 case "${DBUS_SESSION_BUS_ADDRESS:-}" in ""|*/run/user/*) echo "only on a private bus" >&2; exit 2;; esac

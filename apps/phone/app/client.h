@@ -20,7 +20,7 @@ class PhoneClient : public QObject
     Q_PROPERTY(QVariantMap pairing READ pairing NOTIFY pairingChanged)   // {seconds, link, code, candidate, accepted}
     Q_PROPERTY(QVariantList transfers READ transfers NOTIFY transfersChanged)
 public:
-    explicit PhoneClient(QObject *parent = nullptr);
+    explicit PhoneClient(QObject *parent);   // no default: QML would make its own instead of calling create()
     static PhoneClient *create(QQmlEngine *, QJSEngine *);
     static PhoneClient *instance();
 

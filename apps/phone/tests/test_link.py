@@ -27,7 +27,7 @@ from gi.repository import Gio, GLib  # noqa: E402
 warnings.simplefilter("ignore", ResourceWarning)
 LINK = sys.argv.pop(1)
 if "/run/user/" in os.environ["DBUS_SESSION_BUS_ADDRESS"]:
-    sys.exit("only on a private bus: dbus-run-session -- test_link.py ...")
+    sys.exit("only on a private bus: dbus-run-session --config-file=tools/dev/bare-bus.conf -- test_link.py ...")
 threading.Thread(target=GLib.MainLoop().run, daemon=True).start()
 
 
