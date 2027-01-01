@@ -9,6 +9,7 @@
 #include "gpuclients.h"
 #include "mainwindow.h"
 #include "openfiles.h"
+#include "overlayscroll.h"
 #include "power.h"
 #include "processcontrol.h"
 #include "processmodel.h"
@@ -526,12 +527,12 @@ private Q_SLOTS:
                 int sum = 0;
                 for (int i = 0; i < h->count(); ++i)
                     sum += h->isSectionHidden(i) ? 0 : h->sectionSize(i);
-                return sum;
+                return sum + (ShelfScroll::Prefs::instance()->always() ? 27 : 2);   // the room of bars that are always there
             };
             for (const Tab t : {Tab::Cpu, Tab::Memory, Tab::Energy, Tab::Disk, Tab::Network}) {   // the columns fill the window
                 w.setCurrentTab(t);
                 QCoreApplication::processEvents();
-                QVERIFY2(std::abs(total(t) - w.width()) <= 3, qPrintable(QString::number(total(t))));
+                QVERIFY2(std::abs(total(t) - w.width()) <= 1, qPrintable(QString::number(total(t))));
             }
             w.setCurrentTab(Tab::Cpu);
 
@@ -557,7 +558,7 @@ private Q_SLOTS:
             w.setColumnShown(Tab::Cpu, u"gpuTime"_s, false);
             w.setColumnShown(Tab::Cpu, u"name"_s, false);
             QVERIFY(w.shownColumns(Tab::Cpu).contains(u"Process Name"_s));
-            QVERIFY(std::abs(total(Tab::Cpu) - w.width()) <= 3);
+            QVERIFY(std::abs(total(Tab::Cpu) - w.width()) <= 1);
             QHeaderView *h = w.table(Tab::Cpu)->header();
             h->moveSection(h->visualIndex(2), 1);   // CPU Time before % CPU
             w.table(Tab::Cpu)->sortByColumn(2, Qt::AscendingOrder);

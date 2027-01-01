@@ -20,7 +20,7 @@ home = Path(os.environ["HOME"])
 assert ".cache" in str(home) or "/tmp" in str(home), "only in the harness's throwaway home"
 os.environ.update(QT_QPA_PLATFORMTHEME="kde", XDG_CURRENT_DESKTOP="KDE", QT_FORCE_STDERR_LOGGING="1")
 CTRL, ALT, SHIFT, META = 29, 56, 42, 125
-RIGHT_BUTTON = 3
+RIGHT_BUTTON = "right"
 TABS = {"cpu": 429, "memory": 503, "energy": 577, "disk": 651, "network": 724}   # x of the tabs in the 960 pt window
 settings = Path(os.environ["XDG_CONFIG_HOME"]) / "shelf/activity-monitor.conf"
 log = open(f"{ui.OUT}/{mode}-app.log", "w")

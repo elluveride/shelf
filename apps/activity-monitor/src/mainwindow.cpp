@@ -265,6 +265,7 @@ void MainWindow::buildMenus()
     const auto add = [this](QMenu *m, const QString &text, const Keys &keys, auto &&slot) {
         QAction *a = m->addAction(text);
         a->setShortcuts(keys);
+        a->setShortcutVisibleInContextMenu(false);   // the toolbar's menu, as on macOS; the menu bar shows them
         connect(a, &QAction::triggered, this, slot);
         addAction(a);   // shortcuts work while the menu bar is Shelf's
         return a;

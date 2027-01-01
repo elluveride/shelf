@@ -161,7 +161,10 @@ TableView::TableView(QWidget *parent)
     header()->setSectionResizeMode(QHeaderView::Interactive);
     connect(header(), &QHeaderView::sectionResized, this, &TableView::sectionResized);
     connect(AppIcons::instance(), &AppIcons::ready, viewport(), qOverload<>(&QWidget::update));
-    connect(ShelfScroll::Prefs::instance(), &ShelfScroll::Prefs::changed, viewport(), qOverload<>(&QWidget::update));
+    connect(ShelfScroll::Prefs::instance(), &ShelfScroll::Prefs::changed, this, [this] {
+        fitColumns();
+        viewport()->update();
+    });
     applyTheme();
 }
 
@@ -184,7 +187,9 @@ void TableView::fitColumns()
     for (int i = 1; i < header()->count(); ++i)
         if (!header()->isSectionHidden(i))
             others += header()->sectionSize(i);
-    header()->resizeSection(0, std::max(int(m::columnNameMin), header()->viewport()->width() - others - 2));
+    // where scroll bars are always there, rows end before them: the last column too
+    const int spare = ShelfScroll::Prefs::instance()->always() ? qRound(m::insetRowRight) : 2;
+    header()->resizeSection(0, std::max(int(m::columnNameMin), header()->viewport()->width() - others - spare));
     m_fitting = false;
 }
 
