@@ -23,6 +23,7 @@ public:
     int port() const { return m_port; }
     QString trouble() const { return m_trouble; }   // "port": something else has it; "network": no home network
 
+    QStringList networks() const;     // 192.168.1.0/24: where phones may call from
     bool connected() const { return m_phone; }
     bool say(const QString &name, QJsonObject fields = {});   // to the phone; false without one, or when it doesn't read
 

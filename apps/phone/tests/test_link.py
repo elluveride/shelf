@@ -274,6 +274,7 @@ class Pairing(Service):
         s = NOBODY.State()
         self.assertTrue(s["paired"] and s["connected"])
         self.assertEqual((s["name"], s["battery"], s["system"]), ("Galaxy S23", 82, "Android 16"))
+        self.assertEqual(s["networks"], ["127.0.0.0/24"])
         self.assertEqual(PHONE.Pairing(), {})
         self.assertTrue(until(lambda: p.pc_can), "the PC says what it can")
         self.assertNotIn("clipboard", p.pc_can)      # off until somebody wants it

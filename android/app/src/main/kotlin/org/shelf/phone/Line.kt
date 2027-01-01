@@ -110,8 +110,8 @@ class Line(private val hub: Hub) {
             } catch (e: Refused) {
                 hub.trouble = e.why
                 if (e.why == "not-paired") { hub.forget(tell = false); return null }
-            } catch (_: Exception) {
-                hub.trouble = ""
+            } catch (e: Exception) {
+                hub.trouble = if (e is java.net.SocketTimeoutException) "silent" else ""
             }
         }
         return null

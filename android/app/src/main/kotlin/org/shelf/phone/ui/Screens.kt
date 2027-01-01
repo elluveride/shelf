@@ -297,7 +297,7 @@ private fun HomePage(hub: Hub) = Page(hub.pcName, 210) {
             Box(Modifier.size(11.dp).background(if (on) look.colors.on else look.colors.tertiary, RoundedCornerShape(50)))
             Column {
                 Text(if (on) "Connected" else when (hub.trouble) { "busy" -> "The PC is busy"; "version" -> "Shelf on the PC has another version"; "off" -> "Phone is turned off on the PC"; else -> "Looking for the PC" }, Type.head)
-                if (!on) Text("It has to be on and in the same network.", Type.small, look.colors.secondary)
+                if (!on) Text(if (hub.trouble == "silent") "It doesn't answer: same Wi-Fi? Firewall on the PC?" else "It has to be on and in the same network.", Type.small, look.colors.secondary)
             }
         }
     }

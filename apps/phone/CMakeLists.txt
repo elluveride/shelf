@@ -33,7 +33,7 @@ if(NOT PHONE_CORE_ONLY)   # the apps (a quick build of the service alone leaves 
     find_package(KF6Prison REQUIRED)   # the QR code
     pkg_check_modules(PHONE_PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)   # the phone as a camera
     set(PHONE_QML_FILES)
-    foreach(f Main Look Hero OffPage StartingPage PairPage PhonePage PowerRow Messages Avatar Bubble RoundButton Mirror Camera)
+    foreach(f Main Look Hero OffPage StartingPage FirewallNote PairPage PhonePage PowerRow Messages Avatar Bubble RoundButton Mirror Camera)
         set_source_files_properties(qml/${f}.qml PROPERTIES QT_RESOURCE_ALIAS ${f}.qml)
         list(APPEND PHONE_QML_FILES qml/${f}.qml)
     endforeach()
@@ -46,7 +46,7 @@ if(NOT PHONE_CORE_ONLY)   # the apps (a quick build of the service alone leaves 
     qt_add_library(shelfphone STATIC)
     qt_add_qml_module(shelfphone URI ShelfPhone VERSION 1.0
         QML_FILES ${PHONE_QML_FILES}
-        SOURCES app/client.h app/client.cpp app/texts.h app/texts.cpp app/screen.h app/screen.cpp app/cameranode.h app/cameranode.cpp
+        SOURCES app/client.h app/client.cpp app/firewall.h app/texts.h app/texts.cpp app/screen.h app/screen.cpp app/cameranode.h app/cameranode.cpp
                 ${CMAKE_SOURCE_DIR}/shell/backend/settings.h ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp)
     target_include_directories(shelfphone PUBLIC app ${CMAKE_SOURCE_DIR}/apps/common ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
     target_link_libraries(shelfphone PUBLIC shelfphonelink Qt6::Quick Qt6::QuickControls2 Qt6::DBus shelfkit PkgConfig::PHONE_PIPEWIRE)
@@ -85,6 +85,13 @@ if(BUILD_TESTING)
     target_link_libraries(tst_phoneprotocol PRIVATE shelfphonelink Qt6::Test)
     target_compile_definitions(tst_phoneprotocol PRIVATE VECTORS="${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors.json")
     add_test(NAME phone-protocol COMMAND tst_phoneprotocol)
+
+    add_executable(tst_phonefirewall tests/tst_firewall.cpp)
+    set_target_properties(tst_phonefirewall PROPERTIES AUTOMOC ON)
+    target_include_directories(tst_phonefirewall PRIVATE app)
+    target_link_libraries(tst_phonefirewall PRIVATE Qt6::DBus Qt6::Test)
+    add_test(NAME phone-firewall COMMAND tst_phonefirewall)
+    set_tests_properties(phone-firewall PROPERTIES ENVIRONMENT "DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent")
 
     add_executable(tst_phonedoor tests/tst_door.cpp)
     add_test(NAME phone-decode-door COMMAND tst_phonedoor)

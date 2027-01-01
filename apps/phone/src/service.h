@@ -27,7 +27,7 @@ public:
     static QStringList features();
 
 public Q_SLOTS:
-    Q_SCRIPTABLE QString State();     // {paired, connected, name, battery, charging, system, can, on, trouble, listening, pairing}
+    Q_SCRIPTABLE QString State();     // {paired, connected, name, battery, charging, system, can, on, trouble, listening, networks, pairing}
     Q_SCRIPTABLE QString Pairing();   // {seconds, link, code, candidate, accepted}
     Q_SCRIPTABLE void StartPairing();
     Q_SCRIPTABLE void StopPairing();

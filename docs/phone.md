@@ -160,7 +160,9 @@ With a cable, on a Galaxy S23. Written from the documentation and not tried on a
    ```
 
 5. **Afterwards** USB debugging off and Auto Blocker on again. Shelf doesn't need the cable.
-6. **Pair:** on the PC open Phone, turn it on and press "Pair a phone"; on the phone open Shelf and scan the code. Both in the same Wi-Fi; a guest network usually keeps devices apart. A firewall on the PC has to let TCP 47321 in.
+6. **Pair:** on the PC open Phone, turn it on and press "Pair a phone"; on the phone open Shelf and scan the code. Both in the same Wi-Fi; a guest network usually keeps devices apart. **Firewall:** if ufw or firewalld is on, the
+   page with the code says so and shows the command for the own network, such as `sudo ufw allow from 192.168.1.0/24 to any port 47321 proto tcp`. Only root can read the rules, so the page can't know
+   whether they let the phone in already. Without the rule the phone's packets vanish and its app says "The computer doesn't answer". To undo: the same command with `delete allow`.
 7. **Turn on what is wanted** under Features. Each switch says why it needs a permission. If Android greys out notification or accessibility access ("Restricted setting"):
    Settings > Apps > Shelf > ⋮ > Allow restricted settings, then again.
 8. **Battery:** Settings > Battery > Background usage limits > Never sleeping apps: add Shelf.

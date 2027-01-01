@@ -153,7 +153,7 @@ QString PhoneService::State()
     for (const QString &f : features())
         on[f] = this->on(f);
     QJsonObject o{{u"paired"_s, m_identity.paired()}, {u"connected"_s, m_link.connected()}, {u"name"_s, m_identity.phoneName()}, {u"on"_s, on},
-                  {u"trouble"_s, m_link.trouble()}, {u"listening"_s, !m_link.addresses().isEmpty()}, {u"pairing"_s, m_link.pairing()},
+                  {u"trouble"_s, m_link.trouble()}, {u"listening"_s, !m_link.addresses().isEmpty()}, {u"networks"_s, QJsonArray::fromStringList(m_link.networks())}, {u"pairing"_s, m_link.pairing()},
                   {u"can"_s, QJsonArray::fromStringList(m_can)}};
     if (m_battery >= 0) {
         o[u"battery"_s] = m_battery;

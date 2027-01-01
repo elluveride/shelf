@@ -173,6 +173,17 @@ QStringList PhoneLink::addresses() const
     return out;
 }
 
+QStringList PhoneLink::networks() const
+{
+    QStringList out;
+    for (const Door *d : m_doors) {
+        const int length = d->entry().prefixLength();
+        out << QHostAddress(d->entry().ip().toIPv4Address() & (length > 0 ? ~0U << (32 - length) : 0U)).toString() + u'/' + QString::number(length);
+    }
+    out.removeDuplicates();
+    return out;
+}
+
 // ---------------------------------------------------------------- strangers
 void PhoneLink::welcome(qintptr descriptor)
 {

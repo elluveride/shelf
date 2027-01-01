@@ -14,11 +14,14 @@ Column {
 
     Hero {
         title: page.comparing ? qsTr("Is This Your Phone?") : qsTr("Connect Your Phone")
-        text: Phone.state.trouble === "network" ? qsTr("This computer isn't in a home network right now. Connect it to the same Wi-Fi or router as your phone.")
+        text: Phone.denied ? qsTr("The phone service doesn't recognise this window as part of Shelf, so it shows no code. This can happen after an update: close Phone and open it again. If that doesn't help, log out and in again.")
+              : Phone.state.trouble === "network" ? qsTr("This computer isn't in a home network right now. Connect it to the same Wi-Fi or router as your phone.")
               : Phone.state.trouble === "port" ? qsTr("Another program uses port 47321, so your phone can't get through.")
               : page.comparing ? qsTr("“%1” wants to connect. It must show the same number.").arg(page.p.candidate || "")
               : qsTr("Open the app Shelf on your phone and scan this code.")
     }
+
+    FirewallNote { visible: Phone.firewallCommand !== "" && !Phone.denied && !page.comparing && !Phone.state.trouble }
 
     Rectangle {
         visible: page.open && !page.comparing && !Phone.state.trouble
@@ -42,7 +45,7 @@ Column {
         visible: page.open && !page.comparing && !Phone.state.trouble
         width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
         Accessible.role: Accessible.StaticText; Accessible.name: text
-        text: qsTr("The code works for %1 more seconds, and only once. No camera at hand? Choose “Compare a number” on the phone.").arg(page.p.seconds || 0)
+        text: qsTr("The code works for %1 more seconds, and only once. No camera at hand? Choose “Compare six digits instead” on the phone.").arg(page.p.seconds || 0)
         font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary
     }
 
@@ -84,7 +87,7 @@ Column {
 
     PushButton {
         objectName: "newCode"
-        visible: !page.open
+        visible: !page.open && !Phone.denied
         anchors.horizontalCenter: parent.horizontalCenter
         primary: true; capsule: true
         text: qsTr("Show a New Code")
