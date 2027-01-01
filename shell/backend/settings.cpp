@@ -518,6 +518,8 @@ void ShellSettings::setScreenSaverVariant(const QString &v)
 // ---------------------------------------------------------------- Accessibility, Focus, Menu Bar, Spotlight
 bool ShellSettings::reduceMotion() const { return m_s.value(QStringLiteral("Accessibility/reduceMotion"), false).toBool(); }
 void ShellSettings::setReduceMotion(bool on) { put(QStringLiteral("Accessibility/reduceMotion"), on); }
+bool ShellSettings::autoPlayImages() const { return m_s.value(QStringLiteral("Accessibility/autoPlayImages"), true).toBool(); }
+void ShellSettings::setAutoPlayImages(bool on) { put(QStringLiteral("Accessibility/autoPlayImages"), on); }
 bool ShellSettings::reduceTransparency() const { return m_s.value(QStringLiteral("Accessibility/reduceTransparency"), false).toBool(); }
 void ShellSettings::setReduceTransparency(bool on) { put(QStringLiteral("Accessibility/reduceTransparency"), on); }
 bool ShellSettings::onlyPresent() const { return m_s.value(QStringLiteral("State/onlyPresent"), false).toBool(); }

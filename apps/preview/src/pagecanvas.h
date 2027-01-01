@@ -30,6 +30,8 @@ public:
     void reset();             // page changed / reloaded: drop all interaction state
     void deleteSelected();
     void addSignature(const struct Signature &signature);   // in the middle of what shows, selected
+    void showFrame(const QImage &image) { m_frame = image; update(); }   // of a playing picture, in the page's place; null = the page
+    bool showsFrame() const { return !m_frame.isNull(); }
     void commit();            // text still being typed goes into the document (before saving)
 
     QColor strokeColor() const { return m_stroke; }
@@ -71,6 +73,7 @@ private:
     void commitTextEdit();
 
     Document &m_doc;
+    QImage m_frame;
     Tool m_tool = Select;
     int m_selected = -1;
     enum Drag { None, RectSelect, Moving, Resizing, Drawing } m_drag = None;

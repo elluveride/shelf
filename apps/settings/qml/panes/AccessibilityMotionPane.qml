@@ -20,10 +20,16 @@ Column {
                 onToggled: (v) => { ShellSettings.reduceMotion = v; Accessibility.setKdeReduceMotion(v) }
             }
         }
-        TipRow {
+        SettingRow {
             label: qsTr("Auto-play animated images")
-            reason: qsTr("Shelf's apps don't play animated images, so there is nothing to pause yet.")
-            Switch { checked: true }
+            detail: ShellSettings.reduceMotion ? qsTr("Off while Reduce motion is on.")
+                                               : qsTr("In Quick Look and Preview. Off: they show the first picture.")
+            enabled: !ShellSettings.reduceMotion
+            Switch {
+                objectName: "autoPlayImages"
+                checked: ShellSettings.autoPlayImages && !ShellSettings.reduceMotion
+                onToggled: (v) => ShellSettings.autoPlayImages = v
+            }
         }
     }
 }

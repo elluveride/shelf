@@ -7,6 +7,7 @@ endif()
 
 qt_add_library(preview-core STATIC
     ${CMAKE_SOURCE_DIR}/apps/common/safesave.h ${CMAKE_SOURCE_DIR}/apps/common/safesave.cpp
+    ${CMAKE_SOURCE_DIR}/apps/common/animation.h ${CMAKE_SOURCE_DIR}/apps/common/animation.cpp
     src/pdfworker.h src/pdfworker.cpp src/searchresults.h src/searchresults.cpp
     src/document.h src/document.cpp
     src/annotation.h src/annotation.cpp
@@ -31,7 +32,7 @@ target_link_libraries(shelf-preview PRIVATE preview-core)
 
 include(CTest)
 if(BUILD_TESTING)
-    foreach(test document pdf pdfwindow bigpdf pagemix signature adjustsize integration)
+    foreach(test animation document pdf pdfwindow bigpdf pagemix signature adjustsize integration)
         set(src ${test})
         if(test STREQUAL "integration")
             set(src preview_integration)

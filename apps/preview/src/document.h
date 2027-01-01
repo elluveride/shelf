@@ -32,6 +32,7 @@ public:
     bool saveImage(const QString &path, const QByteArray &format = {}) const;
 
     int pageCount() const { return m_now.pages.size(); }
+    int pictures() const { return m_frames; }      // in the file: more than one may be an animation
     int currentPage() const { return m_now.page; }
     void setCurrentPage(int value);
     QSize pageSize(int index) const;               // of that picture; nothing is drawn for it

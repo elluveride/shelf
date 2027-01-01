@@ -252,7 +252,7 @@ package_shelf-quicklook() {
   depends=(shelfkit qt6-declarative kwindowsystem libarchive)
   optdepends=('qt6-webengine: PDF preview support' 'qt6-multimedia: video and audio previews'
               'syntax-highlighting: code syntax highlighting' 'kio: thumbnail previews and file metadata'
-              'kimageformats: HEIC/AVIF/JXL image previews')
+              'kimageformats: HEIC/AVIF/JXL image previews' 'qt6-imageformats: WebP and TIFF pictures')
   _install_component
   _take /usr/bin/shelf-quicklook /usr/share/dbus-1/services/org.shelf.QuickLook1.service
 }
@@ -268,6 +268,7 @@ package_shelf-screenshot() {
 package_shelf-preview() {
   pkgdesc="Shelf Preview (images and PDFs, markup)"
   depends=(qt6-base qt6-svg kwindowsystem poppler-qt6 qpdf hunspell)   # qpdf: moving, deleting and turning PDF pages without loss
+  optdepends=('qt6-imageformats: WebP and TIFF pictures')
   _install_component
   _take /usr/bin/shelf-preview /usr/share/applications/org.shelf.preview.desktop
 }

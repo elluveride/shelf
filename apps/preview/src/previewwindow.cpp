@@ -1,4 +1,5 @@
 #include "previewwindow.h"
+#include "animation.h"
 #include "adjustsize.h"
 #include "alert.h"
 #include "chrome.h"
@@ -90,6 +91,10 @@ PreviewWindow::PreviewWindow()
 {
     setDarkTheme(systemPrefersDark());
     setWindowTitle(tr("Preview"));
+    animation = new Animation(this);
+    mayPlay = new AnimationSetting(this);
+    connect(animation, &Animation::frame, this, [this](const QImage &image) { canvas->showFrame(image); });
+    connect(mayPlay, &AnimationSetting::changed, this, &PreviewWindow::playOrStop);
     setWindowFlag(Qt::FramelessWindowHint);
     setAttribute(Qt::WA_TranslucentBackground);
     resize(int(t::preview_windowWidth), int(t::preview_windowHeight));
@@ -671,6 +676,7 @@ bool PreviewWindow::loadDocument(const QString &path, QString *error, const QStr
     endSearch();
     startWorker();
     canvas->reset();
+    playing = u" "_s;   // also when it is the same file again
     refreshPages();
     syncDocumentActions();
     refreshTitle();
@@ -703,8 +709,20 @@ bool PreviewWindow::exportImage(const QString &path) const
     return doc.saveImage(path, QFileInfo(path).suffix().toLatin1());
 }
 
+void PreviewWindow::playOrStop()
+{
+    const bool play = doc.pictures() > 1 && !doc.isPdf() && !doc.edited() && mayPlay->allowed() && isVisible() && !isMinimized();
+    const QString file = play ? doc.path() : QString();
+    if (file == playing) return;
+    playing = file;
+    animation->stop();
+    canvas->showFrame({});
+    if (play) animation->play(file);
+}
+
 void PreviewWindow::refreshTitle()
 {
+    playOrStop();
     undoAction->setEnabled(doc.canUndo());
     redoAction->setEnabled(doc.canRedo());
     saveAction->setEnabled(doc.edited());
@@ -1398,11 +1416,13 @@ void PreviewWindow::showEvent(QShowEvent *event)
         windowHandle()->setProperty("shelfShadow", true);
         attachWindowShadow(windowHandle());
     }
+    playOrStop();
 }
 
 void PreviewWindow::changeEvent(QEvent *event)
 {
     QMainWindow::changeEvent(event);
+    if (event->type() == QEvent::WindowStateChange && mayPlay) playOrStop();
     if (event->type() == QEvent::ActivationChange || event->type() == QEvent::WindowStateChange)
         for (QWidget *w : findChildren<QWidget *>()) w->update();
 }

@@ -419,7 +419,8 @@ void PageCanvas::paintEvent(QPaintEvent *event)
     p.setClipRect(event->rect());
     // zoomed in, the picture is smaller than the widget: only what shows is scaled up, here
     p.setRenderHint(QPainter::SmoothPixmapTransform);
-    p.drawPixmap(rect(), pixmap());
+    if (m_frame.isNull()) p.drawPixmap(rect(), pixmap());
+    else p.drawImage(rect(), m_frame);
     p.setRenderHint(QPainter::Antialiasing);
     const double s = scale();
     if (m_doc.isPdf() && m_tool == Select) {   // where one can write

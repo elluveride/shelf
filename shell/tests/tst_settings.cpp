@@ -197,6 +197,9 @@ private Q_SLOTS:
         ShellSettings s(f, nullptr);
         QVERIFY(!s.reduceMotion() && !s.reduceTransparency() && !s.increaseContrast() && !s.differentiateWithoutColor());
         QVERIFY(!s.solidSurfaces());
+        QVERIFY(s.autoPlayImages());
+        s.setAutoPlayImages(false);
+        QVERIFY(!ShellSettings(f, nullptr).autoPlayImages());
         s.setFlatGlass(true);
         QVERIFY(s.solidSurfaces() && !s.reduceTransparency());
         s.setFlatGlass(false);

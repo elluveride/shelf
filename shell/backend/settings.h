@@ -94,6 +94,8 @@ class ShellSettings : public QObject
     // Settings > Accessibility > Display / Motion: bound to Tokens.reduceMotion / reduceTransparency /
     // increaseContrast by the shell and every Shelf QML app (Increase contrast also implies reduced transparency)
     Q_PROPERTY(bool reduceMotion READ reduceMotion WRITE setReduceMotion NOTIFY changed)
+    // Auto-play animated images: Quick Look and Preview read the key themselves (apps/common/animation.h); not while reduceMotion is on
+    Q_PROPERTY(bool autoPlayImages READ autoPlayImages WRITE setAutoPlayImages NOTIFY changed)
     Q_PROPERTY(bool reduceTransparency READ reduceTransparency WRITE setReduceTransparency NOTIFY changed)
     // No blur is drawn (glass quality Off, by choice or because the processor draws). Not a setting: the shell keeps it here for the
     // apps, whose glass would be see-through without it
@@ -270,6 +272,8 @@ public:
 
     bool reduceMotion() const;
     void setReduceMotion(bool on);
+    bool autoPlayImages() const;
+    void setAutoPlayImages(bool on);
     bool reduceTransparency() const;
     void setReduceTransparency(bool on);
     bool flatGlass() const;
