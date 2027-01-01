@@ -47,6 +47,8 @@ abstract class Feature(protected val hub: Hub, val switch: Switch) {
     open fun changed() {}
     open fun arrived() {}
     open fun left() {}
+    /** Unpaired: nothing of the old PC may reach the next one */
+    open fun forgotten() {}
     /** True when the message was this feature's */
     open fun hear(m: Message): Boolean = false
 }
@@ -164,6 +166,7 @@ class Hub(val app: Context) {
         work.schedule({
             line.stop()
             settings.forget()
+            features.forEach { safely("forgotten") { it.forgotten() } }
             Keys.renew()
             state = State.Off
             app.stopService(Intent(app, LinkService::class.java))

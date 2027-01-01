@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Android app in an emulator against a PC made of Python (fakepc.py), from pairing to unpairing. Takes about ten minutes.
 
-  ANDROID_ADB_SERVER_PORT=... tools/dev/phone-e2e.py [CASE...]       cases: see CASES at the end; all without one
+  ANDROID_ADB_SERVER_PORT=... tools/dev/android-e2e.py [CASE...]       cases: see CASES at the end; all without one
 
 Env: SHELF_ADB (adb, or a wrapper), SHELF_EMULATOR (emulator-5584; anything that isn't an emulator is refused), UIDRIVE_OUT (pictures).
 Install first: android/gradlew :app:assembleDebug :stage:assembleDebug. The PC listens on the loopback, adb carries it into the emulator: no open port.
@@ -574,7 +574,32 @@ def unpair(p):
     check("the phone forgets", until(lambda: find("Pair with your PC"), 8) and "hash" not in shell(f"run-as {ME} cat shared_prefs/shelf.xml"), words())
 
 
-CASES = {c.__name__: c for c in (pair, turn_on, notes, texts, files, clipboard, pages, ring, media, calls, focus, screen, camera, scan, hostile, unpair)}
+def unpair_midway(p):
+    """A file that broke off with the old PC isn't offered to the next one"""
+    home()
+    p.files.done.clear()
+    stage("share", "big2.bin")
+    tap("Send")
+    until(lambda: any(o["data"] for o in p.files.open.values()), 20)
+    tell, p.phone = p.phone, None             # the PC has forgotten the phone: not-paired at the next attempt
+    p.sock.close()
+    home()
+    check("a PC that has forgotten it makes the phone forget as well", tell and until(lambda: find("Pair with your PC"), 30), words())
+    p.files.open.clear()
+    p.forget()
+    p.pairing = True
+    p.clear()
+    tap("Compare six digits instead")
+    tap("Address of the PC")
+    shell("input text 127.0.0.1")
+    tap("Connect")
+    until(lambda: find("They match"), 10)
+    tap("They match")
+    check("paired anew", p.wait("(arrived)", 15), p.ends[-2:])
+    check("nothing of the old transfer", not p.wait(lambda m: m["t"].startswith("file."), 3) and not find("big2.bin"), (p.heard, words()))
+
+
+CASES = {c.__name__: c for c in (pair, turn_on, notes, texts, files, clipboard, pages, ring, media, calls, focus, screen, camera, scan, hostile, unpair_midway, unpair)}
 
 
 def main():

@@ -22,15 +22,15 @@ class MainActivity : ComponentActivity() {
         setContent { ShelfLook(hub) { App(hub, pairer, words) } }
     }
 
-    /** Our own glass reaches under the bars of the system */
-    private fun edges() {
-        val dark = resources.configuration.isNightModeActive
-        val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-        enableEdgeToEdge(style, style)
-    }
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); edges() }
     override fun onResume() { super.onResume(); hub.visible = true }
     override fun onPause() { hub.visible = false; super.onPause() }
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has) hub.clip.look() }
     override fun onDestroy() { if (isFinishing) pairer.cancel(); super.onDestroy() }
+}
+
+/** Our own glass reaches under the bars of the system, which would otherwise lay a veil of their own there */
+fun ComponentActivity.edges() {
+    val style = if (resources.configuration.isNightModeActive) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+    enableEdgeToEdge(style, style)
 }
