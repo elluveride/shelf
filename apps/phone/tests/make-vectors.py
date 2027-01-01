@@ -62,6 +62,34 @@ def transfer(about, me, steps):
     return {"about": about, "me": me, "steps": out, "done": [{"name": n, "size": len(d)} for n, d in r.done]}
 
 
+def films_to_play():
+    """(about, pieces). A piece is (video, picture, flags, size); the PC has asked for video 5"""
+    most, whole = f.LIMITS["videoChunk"], f.LIMITS["videoPicture"]
+    return [("whole pictures", [(5, 1, 3 | 4, 10), (5, 2, 4, 20), (5, 4, 4, 5)]),
+            ("a picture in pieces", [(5, 1, 3, most), (5, 1, 3, most), (5, 1, 3 | 4, 7)]),
+            ("of another video: dropped", [(4, 9, 4, 10), (5, 1, 7, 10), (6, 2, 4, 10)]),
+            ("a picture within another", [(5, 1, 3, 10), (5, 2, 4, 10)]),
+            ("other flags within a picture", [(5, 1, 3, 10), (5, 1, 4, 10)]),
+            ("the same number again", [(5, 2, 7, 10), (5, 2, 4, 10)]),
+            ("numbers going back", [(5, 2, 7, 10), (5, 1, 4, 10)]),
+            ("a picture that never ends", [(5, 1, 3, most)] * (whole // most + 1)),
+            ("as big as allowed", [(5, 1, 3, most)] * (whole // most - 1) + [(5, 1, 7, most)])]
+
+
+def film(about, pieces):
+    """`gives`: for each piece the size of the picture that is whole now, or null"""
+    v, gives, bad = f.VideoIn(), [], False
+    v.start(5)
+    for video, picture, flags, size in pieces:
+        try:
+            whole = v.data({"video": video, "picture": picture, "flags": flags, "ms": 0}, b"v" * size)
+            gives.append(len(whole[3]) if whole else None)
+        except f.Bad:
+            bad = True
+            break
+    return {"about": about, "video": 5, "pieces": [list(p) for p in pieces], "gives": gives, "bad": bad}
+
+
 def make():
     pc, phone, secret = bytes(range(32)), bytes(range(100, 132)), bytes(range(200, 216))
     n1, n2 = bytes([7] * 32), bytes([9] * 32)
@@ -189,10 +217,11 @@ def make():
     pages = [{"url": u, "ok": f.good_page(u)} for u in ("https://example.com", "http://example.com/a?b=c%20d#e", "HTTPS://EXAMPLE.COM/", "http://[::1]:8080/x", "https://a.b/'()*+,;=:@!$&", "https://a.b/" + "c" * 2036, "https://a.b/" + "c" * 2037, "javascript:alert(1)",
                                                          "file:///etc/passwd", "intent://x#Intent;end", "https://me:word@example.com/", "https://example.com\n", "https://example.com/a b", "https://exämple.com/", "https://example.com/<b>", "https:///x", " https://a.b", "https://a.b\\c", "")]
     transfers = [transfer(*t) for t in transfers_to_play()]
+    films = [film(*t) for t in films_to_play()]
     parts = [{"text": t, "parts": n} for t, n in (("", 0), ("a" * 160, 1), ("a" * 161, 2), ("a" * 306, 2), ("a" * 307, 3), ("€" * 80, 1), ("€" * 81, 2), ("é" * 160, 1), ("ç" * 70, 1), ("ç" * 71, 2), ("🥖" * 35, 1), ("🥖" * 36, 2),
                                                   ("ж" * 134, 2), ("ж" * 135, 3))]
     return {"$comment": "Made by apps/phone/tests/make-vectors.py. Don't edit.", "pairing": pairing, "links": links, "frames": frames, "messages": cases, "heads": heads, "headSizes": sizes,
-            "names": names, "pages": pages, "transfers": transfers, "smsParts": parts}
+            "names": names, "pages": pages, "transfers": transfers, "films": films, "smsParts": parts}
 
 
 if __name__ == "__main__":

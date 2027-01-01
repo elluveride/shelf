@@ -108,7 +108,7 @@
     "input.text": { "id": "i1-2147483647", "text": "s1000" },
     "scan.start": { "re": "i1-2147483647" }
   },
-  "$acks": "Confirmations that come as fast as files and pictures go; they have a limit of their own",
-  "acks": ["file.got", "video.shown"],
+  "$acks": "Confirmations that come as fast as files and pictures go, and a finger that moves; they have a limit of their own",
+  "acks": ["file.got", "video.shown", "input.stroke"],
   "stranger": ["hello", "pair.qr", "pair.start", "pair.nonce", "pair.ok", "pair.no"]
 }

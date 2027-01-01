@@ -32,7 +32,7 @@ A small protocol with one schema and limits on every field is easier to check. K
 - **Order on the line:** messages first, then pictures of the screen, then files. Files and pictures travel in pieces of at most 32 KiB and only a little of them is on the way
   at a time, so a text waits for one piece at the most, never for a file.
 
-- **Confirmations** (`file.got`, `video.shown`, under `acks` in the schema) come as fast as the data goes, so they don't count as messages; their own limit is 600 a second with a reserve of 1200.
+- **Confirmations** and strokes (`file.got`, `video.shown`, `input.stroke`, under `acks` in the schema) come as fast as the data goes, so they don't count as messages; their own limit is 600 a second with a reserve of 1200.
   Frames of kind 2 and 3 aren't messages either: files are held by the window, pictures by `videoBehind` and `videoPerSecond`.
 
 ### Files
@@ -60,6 +60,9 @@ Names come from the other side and are hostile: `safe_name` in `tools/dev/fakeph
 when the phone is turned. The pictures are H.264 with start codes, in frames of kind 2: video (4 bytes), picture (4), flags (1: key picture, 2: the decoder's settings, 4: last piece of this picture),
 time in ms (4), up to 32 KiB. The PC confirms each picture it has shown (`video.shown`); with more than three on the way the phone leaves pictures out until the next key picture.
 `input.*` counts only while the screen with this number is shown, and only if the phone has named `screen.control`. Places are fractions of the picture: 0 to 65535 on both axes.
+`input.stroke` is a finger: points with their time in ms since it went down, in parts of up to 64 while it moves (every 50 ms is enough), with the same `stroke` number until `last`.
+`input.text` is typed text; in it `\b` takes away the character before, or the selection, and `\n` is Return. `turn` in `video.on` says how many quarter turns clockwise put the picture upright
+(the screen always comes upright, a camera lies on its side).
 
 ### The smaller things
 
