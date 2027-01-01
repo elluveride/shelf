@@ -3,7 +3,7 @@
 notification center. Everything else is as on a real phone, so this is for the release build too. About six minutes.
 
   env as for android-e2e.py, all XDG folders and HOME thrown away, a private bus:
-  dbus-run-session -- tools/dev/android-real.py <build>/bin/shelf-phone-link
+  dbus-run-session --config-file=tools/dev/bare-bus.conf -- tools/dev/android-real.py <build>/bin/shelf-phone-link
 
 The app calls 10.0.2.2, which the emulator turns into this PC's loopback: a private address, unlike 127.0.0.1, which a release build refuses."""
 import hashlib
