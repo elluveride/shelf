@@ -21,7 +21,7 @@ public:
     QByteArray phone() const { return m_phone; }   // the hash of its certificate
     QString phoneName() const { return m_name; }
     bool pair(const QByteArray &hash, const QString &name);
-    void unpair();
+    bool unpair();             // false: the disk still says paired
 
 private:
     QString m_folder, m_name;

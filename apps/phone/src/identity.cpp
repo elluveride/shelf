@@ -87,6 +87,8 @@ bool Identity::load()
         return false;
     // one file: a key without its certificate would be a new PC for the phone
     const QString file = m_folder + u"/pc.pem"_s;
+    if (QFile::exists(file) && !QFile::setPermissions(file, QFile::ReadOwner | QFile::WriteOwner))   // copied back from a backup, perhaps
+        return false;
     const auto take = [this](const QByteArray &pem) {
         m_key = QSslKey(pem, QSsl::Ec, QSsl::Pem);
         m_certificate = QSslCertificate(pem, QSsl::Pem);
@@ -98,6 +100,8 @@ bool Identity::load()
             return false;
         QFile::remove(m_folder + u"/phone.json"_s);   // it knows the old certificate
     }
+    m_phone.clear();
+    m_name.clear();
     const QJsonObject o = QJsonDocument::fromJson(read(m_folder + u"/phone.json"_s)).object();
     if (const auto h = phone::data64(o[u"hash"].toString(), 32)) {
         m_phone = *h;
@@ -120,9 +124,10 @@ bool Identity::pair(const QByteArray &hash, const QString &name)
     return true;
 }
 
-void Identity::unpair()
+bool Identity::unpair()
 {
-    QFile::remove(m_folder + u"/phone.json"_s);
     m_phone.clear();
     m_name.clear();
+    const QString file = m_folder + u"/phone.json"_s;
+    return !QFile::exists(file) || QFile::remove(file) || write(file, "{}");   // a folder that can't change may still let the file be emptied
 }

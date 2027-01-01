@@ -297,7 +297,7 @@ QString oneLine(const QString &text)
         const ushort u = c.unicode();
         if (c.category() == QChar::Other_Control || u == 0x2028 || u == 0x2029)
             out += u' ';
-        else if (!(u >= 0x202a && u <= 0x202e) && !(u >= 0x2066 && u <= 0x2069) && u != 0x200e && u != 0x200f)
+        else if (!(u >= 0x202a && u <= 0x202e) && !(u >= 0x2066 && u <= 0x2069) && u != 0x200e && u != 0x200f && u != 0x061c && u != 0xfeff)
             out += c;
     }
     return out.simplified();

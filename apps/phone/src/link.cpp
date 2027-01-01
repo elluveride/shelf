@@ -1,6 +1,8 @@
 #include "link.h"
 #include "protocol.h"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QHostInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -75,11 +77,25 @@ PhoneLink::~PhoneLink()
         delete p->socket;
         delete p;
     }
+    if (m_news >= 0)
+        ::close(m_news);
+}
+
+bool PhoneLink::isHome(const QString &interface, const QString &sys)
+{
+    // By what it is, not by its name: ZeroTier, Waydroid and the next container tool all call theirs something else
+    const QString dir = sys + u'/' + interface;
+    if (QFileInfo::exists(dir + u"/device"_s))
+        return true;
+    const QStringList below = QDir(dir).entryList({u"lower_*"_s}, QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot);
+    return std::any_of(below.cbegin(), below.cend(), [&](const QString &l) { return QFileInfo::exists(sys + u'/' + l.sliced(6) + u"/device"_s); });
 }
 
 void PhoneLink::open()
 {
     lookAtNetwork();
+    if (m_news >= 0)
+        return;
     // the kernel says when an address comes or goes
     const int fd = socket(AF_NETLINK, SOCK_RAW | SOCK_NONBLOCK | SOCK_CLOEXEC, NETLINK_ROUTE);
     sockaddr_nl a{};
@@ -90,6 +106,7 @@ void PhoneLink::open()
             ::close(fd);
         return;
     }
+    m_news = fd;
     auto *news = new QSocketNotifier(fd, QSocketNotifier::Read, this);
     connect(news, &QSocketNotifier::activated, this, [this, fd] {
         char drain[8192];
@@ -105,15 +122,13 @@ void PhoneLink::lookAtNetwork()
     if (!test.isEmpty()) {
         QNetworkAddressEntry e;
         e.setIp(QHostAddress(test));
-        e.setPrefixLength(32);
+        e.setPrefixLength(24);   // 127.0.0.2 is a neighbour, 127.0.1.1 is not
         if (e.ip().isLoopback())
             want << e;
     } else {
-        static const QStringList notHome = {u"docker"_s, u"br-"_s, u"virbr"_s, u"veth"_s, u"vnet"_s, u"vmnet"_s, u"tun"_s, u"tap"_s, u"wg"_s, u"lxc"_s, u"podman"_s};
         for (const QNetworkInterface &i : QNetworkInterface::allInterfaces()) {
             const auto f = i.flags();
-            if (!f.testFlags(QNetworkInterface::IsUp | QNetworkInterface::IsRunning) || f.testAnyFlags(QNetworkInterface::IsLoopBack | QNetworkInterface::IsPointToPoint)
-                || std::any_of(notHome.cbegin(), notHome.cend(), [&i](const QString &n) { return i.name().startsWith(n); }))
+            if (!f.testFlags(QNetworkInterface::IsUp | QNetworkInterface::IsRunning) || f.testAnyFlags(QNetworkInterface::IsLoopBack | QNetworkInterface::IsPointToPoint) || !isHome(i.name()))
                 continue;
             for (const QNetworkAddressEntry &e : i.addressEntries())
                 if (want.size() < 4 && phone::isPrivate(e.ip().toString()))
@@ -139,6 +154,8 @@ void PhoneLink::lookAtNetwork()
             delete door;
         }
     }
+    if (m_trouble == u"port")   // whatever has it may let go; the network won't say so
+        QTimer::singleShot(30000, this, [this] { if (m_trouble == u"port") lookAtNetwork(); });
     if (before != addresses() || troubleBefore != m_trouble)
         Q_EMIT changed();
 }
@@ -160,10 +177,12 @@ void PhoneLink::welcome(qintptr descriptor)
         return;
     }
     const auto strangers = std::count_if(m_peers.cbegin(), m_peers.cend(), [](Peer *p) { return !p->known; });
+    // one device that holds all the places would keep the phone out
+    const auto fromThere = std::count_if(m_peers.cbegin(), m_peers.cend(), [s](Peer *p) { return !p->known && p->socket->peerAddress() == s->peerAddress(); });
     const bool near = std::any_of(m_doors.cbegin(), m_doors.cend(), [s](Door *d) {
         return d->serverAddress() == s->localAddress() && s->peerAddress().isInSubnet(d->entry().ip(), d->entry().prefixLength());
     });
-    if (!near || strangers >= limits().strangers) {
+    if (!near || strangers >= limits().strangers || fromThere >= (limits().strangers + 1) / 2) {
         s->abort();
         s->deleteLater();
         return;
@@ -250,9 +269,9 @@ void PhoneLink::handle(Peer *p, const QString &name, const QJsonObject &fields)
         return pairStep(p, name, fields);
     }
     if (name == u"unpair") {
-        m_identity->unpair();
+        const bool saved = m_identity->unpair();
         drop(p);
-        Q_EMIT unpaired();
+        Q_EMIT unpaired(saved);
         Q_EMIT changed();
     } else if (name != u"pong" && !phone::forStrangers(name)) {
         Q_EMIT heard(name, fields);
@@ -297,11 +316,8 @@ void PhoneLink::stopPairing()
 {
     m_until.stop();
     m_secret.clear();
-    Peer *p = std::exchange(m_candidate, nullptr);
-    m_code.clear();
-    m_noncePc.clear();
-    m_noncePhone.clear();
-    m_mine = m_theirs = false;
+    Peer *p = m_candidate;
+    forgetCode();
     if (p && !p->known) {
         tell(p, u"pair.no"_s);
         farewell(p, u"not-paired"_s);
@@ -373,9 +389,9 @@ void PhoneLink::pairStep(Peer *p, const QString &name, const QJsonObject &fields
     }
 }
 
-void PhoneLink::answerCode(bool same)
+void PhoneLink::answerCode(const QString &code, bool same)
 {
-    if (!m_candidate || m_code.isEmpty())
+    if (!m_candidate || m_code.isEmpty() || code != m_code)
         return;
     if (!same) {
         stopPairing();
@@ -400,14 +416,15 @@ void PhoneLink::settleCode()
     Q_EMIT paired();
 }
 
-void PhoneLink::unpair()
+bool PhoneLink::unpair()
 {
     if (m_phone)
         tell(m_phone, u"unpair"_s);
-    m_identity->unpair();
+    const bool saved = m_identity->unpair();
     hangUp(u"not-paired"_s);
-    Q_EMIT unpaired();
+    Q_EMIT unpaired(saved);
     Q_EMIT changed();
+    return saved;
 }
 
 void PhoneLink::hangUp(const QString &why)
@@ -424,18 +441,25 @@ void PhoneLink::hangUp(const QString &why)
 // ---------------------------------------------------------------- talking
 bool PhoneLink::say(const QString &name, QJsonObject fields)
 {
-    if (!m_phone)
-        return false;
-    tell(m_phone, name, std::move(fields));
-    return true;
+    return m_phone && tell(m_phone, name, std::move(fields));
 }
 
-void PhoneLink::tell(Peer *p, const QString &name, QJsonObject fields)
+bool PhoneLink::tell(Peer *p, const QString &name, QJsonObject fields)
 {
     if (p->leaving || p->socket->bytesToWrite() > limits().frame)   // it doesn't read: that much is enough to keep for it
-        return;
+        return false;
     fields[u"t"_s] = name;
-    p->socket->write(phone::frame(QJsonDocument(fields).toJson(QJsonDocument::Compact)));
+    const QByteArray json = QJsonDocument(fields).toJson(QJsonDocument::Compact);
+    return json.size() < limits().frame && p->socket->write(phone::frame(json)) > 0;
+}
+
+void PhoneLink::forgetCode()
+{
+    m_candidate = nullptr;
+    m_code.clear();
+    m_noncePc.clear();
+    m_noncePhone.clear();
+    m_mine = m_theirs = false;
 }
 
 // Says why and hangs up a moment later: closing with something unread throws the last words away
@@ -447,11 +471,7 @@ void PhoneLink::farewell(Peer *p, const QString &why)
     p->leaving = true;
     p->buffer.clear();
     if (p == m_candidate) {
-        m_candidate = nullptr;
-        m_code.clear();
-        m_noncePc.clear();
-        m_noncePhone.clear();
-        m_mine = m_theirs = false;
+        forgetCode();
         Q_EMIT changed();
     }
     if (p == m_phone) {
@@ -477,13 +497,8 @@ void PhoneLink::drop(Peer *p)
         m_phone = nullptr;
         m_pulse.stop();
     }
-    if (candidate) {
-        m_candidate = nullptr;
-        m_code.clear();
-        m_noncePc.clear();
-        m_noncePhone.clear();
-        m_mine = m_theirs = false;
-    }
+    if (candidate)
+        forgetCode();
     p->patience.disconnect(this);
     QTimer::singleShot(0, this, [p] { delete p; });   // it may be the one being read
     if (phone)

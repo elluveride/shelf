@@ -24,7 +24,7 @@ public:
     QString trouble() const { return m_trouble; }   // "port": something else has it; "network": no home network
 
     bool connected() const { return m_phone; }
-    bool say(const QString &name, QJsonObject fields = {});   // to the phone; false without one
+    bool say(const QString &name, QJsonObject fields = {});   // to the phone; false without one, or when it doesn't read
 
     // Pairing: open for two minutes. With a phone already paired the link only tells it the new address.
     void startPairing();
@@ -35,14 +35,17 @@ public:
     QString code() const { return m_code; }              // six digits to compare; empty: none asked
     bool codeAccepted() const { return m_mine; }         // here; now the phone's turn
     QString candidate() const;                           // the name it gives itself
-    void answerCode(bool same);
-    void unpair();
+    void answerCode(const QString &code, bool same);     // the code that was on the screen: another phone's may have come since
+    bool unpair();                                       // false: it is over, but the disk couldn't be told
     void hangUp(const QString &why);                     // "off"
+
+    // a network card or a bridge over one, not a VPN's, a container's or a virtual machine's interface
+    static bool isHome(const QString &interface, const QString &sys = QStringLiteral("/sys/class/net"));
 
 Q_SIGNALS:
     void changed();                   // addresses, pairing, connected
     void paired();
-    void unpaired();
+    void unpaired(bool saved);
     void arrived();                   // the phone is there
     void left();
     void heard(const QString &name, const QJsonObject &fields);
@@ -59,7 +62,8 @@ private:
     void greet(Peer *p, bool known);
     void makeKnown(Peer *p);
     void settleCode();
-    void tell(Peer *p, const QString &name, QJsonObject fields = {});
+    bool tell(Peer *p, const QString &name, QJsonObject fields = {});
+    void forgetCode();
     void farewell(Peer *p, const QString &why);
     void drop(Peer *p);
 
@@ -67,7 +71,7 @@ private:
     QList<Door *> m_doors;
     QList<Peer *> m_peers;
     Peer *m_phone = nullptr;
-    int m_port = 0;
+    int m_port = 0, m_news = -1;
     QString m_trouble;
     QTimer m_settle, m_pulse, m_until;
 
