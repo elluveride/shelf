@@ -29,6 +29,14 @@ ExtraPackages::ExtraPackages(QObject *parent)
     });
 }
 
+QString ExtraPackages::command() const
+{
+    QString out = u"sudo pacman -Syu"_s;
+    for (const QString &p : m_packages)
+        out += u' ' + p.section(u'/', -1);
+    return out;
+}
+
 bool ExtraPackages::installed() const
 {
     return std::all_of(m_files.cbegin(), m_files.cend(), [](const QString &f) {

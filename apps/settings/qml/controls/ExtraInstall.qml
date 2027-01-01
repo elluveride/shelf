@@ -9,11 +9,10 @@ Group {
     property string what
     property string about
     visible: !extra.installed
-    readonly property string terminal: "sudo pacman -Syu " + extra.packages.map((p) => p.split("/").pop()).join(" ")
     readonly property string says: extra.error !== "" ? extra.error
         : extra.busy ? (extra.progress > 0 ? qsTr("Installing\u2026 %1%").arg(Math.round(extra.progress * 100)) : qsTr("Installing\u2026"))
         : extra.possible ? about
-        : qsTr("%1 In Terminal: %2").arg(about).arg(terminal)
+        : qsTr("%1 In Terminal: %2").arg(about).arg(extra.command)
     // installed in Terminal meanwhile
     readonly property bool front: Window.active
     onFrontChanged: if (front) extra.look()

@@ -1,4 +1,5 @@
 #include "speech.h"
+#include "launch.h"
 
 #include <QStandardPaths>
 #include <QTimer>
@@ -71,7 +72,7 @@ void Speech::speakSelection(int rate)
         connect(m_voice, &QProcess::finished, m_voice, &QObject::deleteLater);
         m_voice->kill();
         m_voice = nullptr;
-        QProcess::startDetached(program, {u"--cancel"_s});   // what it has already handed over
+        Launch::detached(program, {u"--cancel"_s});   // what it has already handed over
         return;
     }
     const QString text = m_selection().trimmed().left(kMost);

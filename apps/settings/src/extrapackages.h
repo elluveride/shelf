@@ -14,6 +14,7 @@ class ExtraPackages : public QObject
     QML_ELEMENT
     Q_PROPERTY(QStringList packages MEMBER m_packages NOTIFY changed)    // repository/name
     Q_PROPERTY(QStringList files MEMBER m_files NOTIFY changed)          // all there = installed: a program's name, or a path
+    Q_PROPERTY(QString command READ command NOTIFY changed)              // the same in Terminal
     Q_PROPERTY(bool installed READ installed NOTIFY changed)
     Q_PROPERTY(bool possible READ possible CONSTANT)                     // there is a PackageKit
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -24,6 +25,7 @@ class ExtraPackages : public QObject
 public:
     explicit ExtraPackages(QObject *parent = nullptr);
     bool installed() const;
+    QString command() const;
     bool possible() const { return m_backend.available(); }
     bool busy() const { return m_busy; }
     double progress() const { return m_progress; }
