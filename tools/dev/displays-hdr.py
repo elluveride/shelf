@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Settings > Displays: High Dynamic Range and variable refresh rate appear only for a display that can do it, and the clicks reach
+"""Settings > Displays: High Dynamic Range, variable refresh rate and the color profile appear only for a display that can do it, and the clicks reach
 kscreen-doctor. A stand-in of that name answers, so no display is ever asked. Run like textedit-e2e.py."""
 import json
 import os
@@ -29,6 +29,8 @@ for a in sys.argv[1:]:
     _, name, key, value = a.split(".", 3)
     o = next(o for o in state["outputs"] if o["name"] == name)
     if key in ("hdr", "wcg"): o[key] = value == "enable"
+    if key == "iccprofile": o["iccProfilePath"] = value
+    if key == "colorProfileSource": o[key] = ["sRGB", "ICC", "EDID"].index(value)
     if key == "vrrpolicy": o["vrrPolicy"] = ["never", "always", "automatic"].index(value)
 json.dump(state, open({str(state)!r}, "w"))
 ''')
@@ -42,7 +44,7 @@ def output(name, x, priority, **more):
 
 
 # the keys are there only when Output::capabilities() has them: checked against libkscreen 6.8.4's ConfigSerializer
-state.write_text(json.dumps({"outputs": [output("DP-1", 0, 1), output("DP-2", 1920, 2, vrrPolicy=0, hdr=False, wcg=False, **{"sdr-brightness": 200})]}))
+state.write_text(json.dumps({"outputs": [output("DP-1", 0, 1), output("DP-2", 1920, 2, vrrPolicy=0, hdr=False, wcg=False, colorProfileSource=0, iccProfilePath="/usr/share/color/Monitor 2.icc", **{"sdr-brightness": 200})]}))
 calls.write_text("")
 os.environ.update(QT_QPA_PLATFORMTHEME="kde", XDG_CURRENT_DESKTOP="KDE", QT_FORCE_STDERR_LOGGING="1", PATH=f"{bin_}:{ui.BUILD}/bin:" + os.environ["PATH"])
 ui.hold_pointer()
@@ -58,7 +60,7 @@ def rows():
 
 
 def press(name, role=None):
-    box = next((t[4] for t in a11y.walk(a11y.app("shelf-settings")) if name in t[2] and (role is None or t[1] == role) and t[4][2] > 0), None)
+    box = next((t[4] for t in a11y.walk(a11y.app("shelf-settings")) if name in t[2] and (t[1] != "label" if role is None else t[1] == role) and t[4][2] > 0), None)
     ui.check(f"there is {name!r}", box is not None)
     if box:
         ui.click(g[0] + box[0] + box[2] / 2, g[1] + box[1] + box[3] / 2, 1)
@@ -72,6 +74,11 @@ ui.capture(f"displays-hdr-{MODE}")
 ui.check("one that can: both rows", {n for n in ("High Dynamic Range", "Variable refresh rate") if any(n in t[2] for t in rows())} == {"High Dynamic Range", "Variable refresh rate"},
          [t[1:3] for t in rows()])
 ui.check("looking changes nothing", calls.read_text() == "")
+press("Color profile")
+ui.capture(f"displays-profile-{MODE}")
+ui.type_text("monitor")
+ui.key(ui.RETURN, 1.5)
+ui.check("color profile: the file", now()["colorProfileSource"] == 1 and now()["iccProfilePath"] == "/usr/share/color/Monitor 2.icc", calls.read_text())
 press("High Dynamic Range", "check box")
 ui.check("HDR on, with the wide colours", now()["hdr"] and now()["wcg"], calls.read_text())
 ui.capture(f"displays-hdr-on-{MODE}")
@@ -83,7 +90,7 @@ ui.key(ui.RETURN, 1.5)
 ui.check("variable refresh rate: Always", now()["vrrPolicy"] == 1, calls.read_text())
 press("High Dynamic Range", "check box")
 ui.check("HDR off again", not now()["hdr"] and not now()["wcg"])
-ui.check("the other display was left alone", "DP-1.hdr" not in calls.read_text() and "DP-1.vrr" not in calls.read_text(), calls.read_text())
+ui.check("the other display was left alone", "DP-1.colorProfileSource" not in calls.read_text() and "DP-1.hdr" not in calls.read_text() and "DP-1.vrr" not in calls.read_text(), calls.read_text())
 ui.capture(f"displays-end-{MODE}")
 app.terminate()
 app.wait()

@@ -49,6 +49,16 @@ TestCase {
         compare(outs[0].name, "A")
         verify(outs[0].primary, "a lone display is the main display even without priority 1")
     }
+    function test_color_profile() {
+        const outs = DL.parse(JSON.stringify({ outputs: [ output("DP-1", 0, 0, 1920, 1080), output("DP-2", 1920, 0, 1920, 1080, { colorProfileSource: 1, iccProfilePath: "/home/a/My display.v2.icc" }),
+                                                          output("DP-3", 3840, 0, 1920, 1080, { colorProfileSource: 7 }) ] }))
+        compare(outs[0].profile, null); compare(outs[2].profile, null)
+        compare(outs[1].profile, "ICC")
+        compare(DL.profileOptions(outs[1]).map(o => o.value), ["sRGB", "EDID", "ICC", "choose"])
+        compare(DL.profileOptions(outs[1])[2].text, "My display.v2")
+        compare(DL.profileArgs("DP-2", "EDID", outs[1].icc), ["output.DP-2.colorProfileSource.EDID"])
+        compare(DL.profileArgs("DP-2", "ICC", "/a b/c.d.icc"), ["output.DP-2.iccprofile./a b/c.d.icc", "output.DP-2.colorProfileSource.ICC"])
+    }
     function test_hdr_and_variable_refresh() {
         // what libkscreen 6.8's ConfigSerializer writes for a display without, with one, and with all of it
         const outs = DL.parse({ outputs: [ output("DP-1", 0, 0, 1920, 1080),

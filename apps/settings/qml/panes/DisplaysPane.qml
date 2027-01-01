@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Dialogs
 import ShelfKit
 import ShelfSettings
 import "DisplayLayout.js" as DL
@@ -309,6 +310,28 @@ Column {
                 onToggled: (v) => pane.apply(DL.hdrArgs(pane.selected, v))
             }
         }
+        // KWin corrects the colours itself; with HDR on it goes by what the display says
+        SettingRow {
+            objectName: "profileRow"
+            visible: !!pane.selected && pane.selected.profile !== null && pane.selected.hdr !== true
+            label: qsTr("Color profile")
+            detail: qsTr("A measured profile (an ICC file) makes the display's colors exact.")
+            PopupButton {
+                enabled: !pane.busy
+                options: pane.selected ? DL.profileOptions(pane.selected) : []
+                value: pane.selected && pane.selected.profile ? pane.selected.profile : ""
+                onActivated: (v) => {
+                    if (v === "choose") iccFile.open()
+                    else if (v !== pane.selected.profile) pane.apply(DL.profileArgs(pane.selected.name, v, pane.selected.icc))
+                }
+            }
+        }
+    }
+    FileDialog {
+        id: iccFile
+        title: qsTr("Choose a color profile")
+        nameFilters: [qsTr("Color profiles (*.icc *.icm *.ICC *.ICM)")]
+        onAccepted: pane.apply(DL.profileArgs(pane.selected.name, "ICC", decodeURIComponent(String(selectedFile).replace(/^file:\/\//, ""))))
     }
 
     // ---- fallback: what Qt sees, read-only
@@ -403,7 +426,7 @@ Column {
     }
     FooterButtons {
         Tip {
-            reason: qsTr("Shelf can\u2019t choose a display\u2019s color profile yet.")
+            reason: qsTr("Shelf has no more display options.")
             PushButton { text: qsTr("Advanced…") }
         }
         PushButton { text: qsTr("Night Shift…"); onClicked: pane.navigate("displays/nightshift") }
