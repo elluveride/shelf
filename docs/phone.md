@@ -3,8 +3,33 @@
 What Apple's devices do together, between an Android phone and the desktop: `android/` is the app for the phone, `apps/phone/` the PC's side. Off until somebody
 turns it on in the app Phone. Everything stays on the local network: no server, no account, no statistics.
 
-**State (31 December 2026):** the protocol is version 2. The PC's side so far is only the code for the line itself (`apps/phone/src`), for version 1. The Android app is being
-written; an earlier version of this page said it existed, which was wrong: nothing of it was ever saved.
+**State (31 December 2026):** the protocol is version 2. The Android app does everything in the table below in an emulator with Android 16; it has not been on a real phone yet.
+The PC's side (service and apps) is built on the branch `gg-link`; until that is merged, `apps/phone/src` here knows only the line itself, in version 1.
+
+## What it does, next to Apple
+
+"Emulator" means `tools/dev/android-e2e.py`: the real app in Android 16 against a PC made of Python (`fakepc.py`). "Service" means the same app against the real `shelf-phone-link` of `gg-link`.
+Nothing here was tested on the Galaxy S23, with a real mobile network, or over real Wi-Fi.
+
+| Apple | Shelf | What Android refuses | Tested |
+|---|---|---|---|
+| Pairing with the same Apple account | QR code or six digits, no account | nothing | emulator (QR with its virtual camera), service (digits) |
+| Battery of the iPhone on the Mac | battery and charging | nothing | emulator |
+| iPhone notifications on the Mac | all but ongoing ones and apps switched off; reply, dismiss, gone on both | codes are blanked since Android 15 | emulator, service |
+| Messages and text forwarding | conversations, sending, names from the contacts | RCS chats; codes come late on Android 17; group messages can't be sent, pictures are only counted | emulator with made-up texts, service |
+| AirDrop | share sheet on the phone, files from the PC; asks first, goes on after a break | nothing | emulator and service, 60 MB |
+| Universal Clipboard | PC to phone by itself; phone to PC with a button, the share sheet or a tile in Quick Settings. Text only, pictures go as files | reading the clipboard in the background | emulator, service |
+| Handoff of web pages | share sheet to the PC; a page from the PC is offered as a notification | opening something from the background | emulator, service |
+| Ping from the Watch, Find My | ring the phone, even when it is silent. Same network only, no map | nothing | emulator, service (no sound heard: the emulator has none) |
+| Now Playing | both ways, with picture and controls | nothing | emulator |
+| Calls on the Mac | who is calling, silence, decline, answer, hang up | the call's sound and dialling don't go through the app, see below | emulator with made-up calls; service: only who is calling |
+| iPhone Mirroring | screen and, with a switch of its own, touch and keyboard | showing the screen without a question each time, or while locked; passwords stay black | emulator |
+| Continuity Camera | front or back camera as H.264 | starting it without a press on the phone | emulator, 30 pictures a second from its virtual camera |
+| Scan documents | pages, corners by hand if needed, PDF to the PC | as the camera | emulator, two pages |
+| Focus on all devices | Do Not Disturb the same on both | different Focus modes: only on and off | emulator |
+| Instant Hotspot, unlocking, Sidecar, AirPlay | not built, see below | | |
+
+What one picture of the emulator can't say: how smooth the glass is on the S23. There it took 350 ms for a page with glass and 129 ms without, all drawn by the processor.
 
 ## Not KDE Connect's protocol
 
@@ -116,11 +141,32 @@ Shown in the app where it matters; the list of conversations is never called com
   appear. Since Android 17 [encrypted ones are hidden](https://developer.android.com/about/versions/17/summary) from other apps. New ones still come as notifications and can be answered there.
 - **What Shelf sent itself** is hidden from it on Android 17 too (KDE's report above). The app therefore keeps its own list of what it sent.
 - **One-time codes** come [up to three hours late](https://developer.android.com/about/versions/17/behavior-changes-all) on Android 17, and since [Android 15](https://developer.android.com/about/versions/15/behavior-changes-all) they are blanked in notifications.
-  Watches are exempt; pretending to be one isn't done here.
+  Apps for watches and other companion devices are exempt; pretending to be one isn't done here.
 - **Group messages (MMS)** can be read, not sent. Pictures are only counted.
 - Notification and accessibility access are [restricted settings](https://support.google.com/android/answer/12623953): for an app from a file they have to be allowed first, in the app's page in Android's settings.
 
 ## Installing the app on one's own phone
+
+With a cable, on a Galaxy S23. Written from the documentation and not tried on a real phone yet.
+
+1. **Developer options:** Settings > About phone > Software information, press "Build number" seven times. Then Settings > Developer options > USB debugging: on.
+2. **Auto Blocker:** Settings > Security and privacy > Auto Blocker: off while installing. Samsung turns it on by default, and it [blocks commands over the cable](https://www.samsung.com/uk/support/mobile-devices/protect-your-galaxy-device-with-the-new-auto-blocker-feature/).
+3. **Cable** in, and allow this PC on the phone.
+4. **On the PC**, with the adb of any Android SDK (`~/Android/Sdk/platform-tools/adb`):
+
+   ```
+   adb devices                          # one line that ends in "device"
+   adb -d install -r shelf-phone-debug.apk
+   ```
+
+5. **Afterwards** USB debugging off and Auto Blocker on again. Shelf doesn't need the cable.
+6. **Pair:** on the PC open Phone, turn it on and press "Pair a phone"; on the phone open Shelf and scan the code. Both in the same Wi-Fi; a guest network usually keeps devices apart. A firewall on the PC has to let TCP 47321 in.
+7. **Turn on what is wanted** under Features. Each switch says why it needs a permission. If Android greys out notification or accessibility access ("Restricted setting"):
+   Settings > Apps > Shelf > ⋮ > Allow restricted settings, then again.
+8. **Battery:** Settings > Battery > Background usage limits > Never sleeping apps: add Shelf.
+
+Updates go the same way with `-r`; the pairing stays. This is a debug build: it is signed with a key made on this PC (not in git), and a build signed with another key can only be installed after removing the
+old one, which also forgets the pairing. To build: `cd android && ./gradlew :app:assembleDebug` with JDK 17 and `ANDROID_HOME`. `:stage` is a made-up app for the tests and doesn't belong on a real phone.
 
 **`adb install` over a cable is the simplest way.** Google's [verification of developers](https://developer.android.com/developer-verification/guides/faq) leaves it alone: no registration, no waiting. Without a
 cable, a file from an unregistered developer needs a one-time setup with a restart and 24 hours of waiting. A free account for
@@ -133,9 +179,20 @@ Android 14 or later is said to be left alone since One UI 6; adding Shelf to "Ne
 The app is made for Android 16 (API 36) and runs from Android 13 (API 33), with which the Galaxy S23 came. Aiming at 37 would delay all one-time codes and needs one more
 permission for the local network; that is for later.
 
-## The screen (a design, not built)
+## Looked into, not built
 
-- **Phone:** MediaProjection into a Surface, MediaCodec makes H.264 (baseline, no B-frames, 30 frames a second, 6 Mbit/s, a key frame when asked), sent as frames of kind 2 over the
+- **The sound of a call on the PC** can't come through the app: Android gives a call's sound to no app that isn't part of the system. It goes over Bluetooth, with the PC as the phone's hands-free
+  set. PipeWire has that built in (role `hfp_hf`) and offers the calls on D-Bus as `org.pipewire.Telephony`, with Answer and Hangup; the library on this PC (PipeWire 1.6.12) contains both. Needed are a
+  Bluetooth adapter, pairing the phone with the PC and the role turned on in WirePlumber. Not tried: no phone, no call, no sound. It would also work without the app, and for an iPhone.
+- **Unlocking the PC with the phone** is the owner's decision. Possible: the phone signs a random number from the PC with a key in its keystore that only opens after a fingerprint. The danger is distance:
+  Wi-Fi doesn't say how far away the phone is, so it must be a press on the phone each time, never mere nearness. PAM and the lock screen would have to ask the service, and the password must always stay possible.
+- **Turning on the hotspot:** Android 16 has made [`TetheringManager.startTethering`](https://developer.android.com/reference/android/net/TetheringManager) public, but its page doesn't say which permission an ordinary app needs. Not tried.
+  Certain is only that Shelf could open the hotspot's page in the settings, and the PC could join a network it already knows.
+- **Root and Shizuku** would allow reading the clipboard in the background and the screen without a question. Not used: they open the phone to far more than that.
+
+## The screen: how and why
+
+- **Phone:** MediaProjection into a Surface, MediaCodec makes H.264 (baseline, no B-frames, 30 frames a second, 1.5 to 8 Mbit/s by size, a key frame when asked), sent as frames of kind 2 over the
   same connection. Android asks [before every session](https://developer.android.com/media/grow/media-projection), shows it in the status bar and ends it when the phone is locked. So the desktop can ask for
   the screen, but somebody has to allow it on the phone each time. Codes and passwords stay black. It needs a service of the type `mediaProjection`.
 - **PC:** decoding in software. H.264 on recent NVIDIA cards has no decoder in the open driver ([table](https://nouveau.freedesktop.org/VideoAcceleration.html)), and it isn't needed: see the measurement below.
@@ -143,5 +200,5 @@ permission for the local network; that is for later.
 - **Falling behind:** the PC says how many frames it has shown. More than three on the way, and the phone drops frames up to the next key frame, so that texts never wait behind video.
 - **Measured:** ffmpeg decodes made-up H.264 of 1080 × 2340 at 6 Mbit/s with 365 frames a second on one thread of a Ryzen 5 4500 while other builds ran, so 30 frames a second
   take about 8 % of one core. A real phone's stream and the time from finger to picture were not measured.
-- **Control** is a later step of its own: it needs an accessibility service, which can press anything on the phone. So: off, with a switch of its own on the phone,
-  only while the screen is shown, and never kept on by itself.
+- **Control** needs an accessibility service, which can press anything on the phone. So: off, with a switch of its own on the phone,
+  and it does something only while the screen is shown.
