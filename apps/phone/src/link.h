@@ -77,7 +77,7 @@ private:
 
     Identity *m_identity;
     QList<Door *> m_doors;
-    QList<Peer *> m_peers;
+    QList<Peer *> m_peers, m_dropped;   // dropped: deleted when nobody is reading from it any more
     Peer *m_phone = nullptr;
     int m_port = 0, m_news = -1;
     QString m_trouble;

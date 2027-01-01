@@ -80,6 +80,7 @@ PhoneLink::~PhoneLink()
         delete p->socket;
         delete p;
     }
+    qDeleteAll(m_dropped);
     if (m_news >= 0)
         ::close(m_news);
 }
@@ -542,7 +543,8 @@ void PhoneLink::drop(Peer *p)
     if (candidate)
         forgetCode();
     p->patience.disconnect(this);
-    QTimer::singleShot(0, this, [p] { delete p; });   // it may be the one being read
+    m_dropped << p;   // it may be the one being read
+    QTimer::singleShot(0, this, [this, p] { m_dropped.removeOne(p); delete p; });
     if (phone)
         Q_EMIT left();
     if (phone || candidate)

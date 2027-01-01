@@ -111,6 +111,7 @@ class Center:
 
 
 CENTER = Center()
+WINDOWS = {}      # the connections that hold the names of Phone Mirroring and Phone Camera
 SIGNALS = []
 LISTEN = bus()
 LISTEN.signal_subscribe(None, "org.shelf.Phone1", None, "/Phone", None, 0, lambda c, sender, path, i, member, args: SIGNALS.append((member, [str(x) for x in args.unpack()])))
@@ -201,6 +202,11 @@ class Service(unittest.TestCase):
         self.tmp.cleanup()
 
     # -- helpers
+    @property
+    def pid(self):
+        """The service itself, not the sandbox's script around it"""
+        return call(LISTEN, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetConnectionUnixProcessID", "(s)", ("org.shelf.Phone1",))
+
     def link(self):
         PHONE.StartPairing()
         link = PHONE.Pairing()["link"]
@@ -449,7 +455,7 @@ class UnpairMidway(Service):
         self.both(begin, after)
 
     def film(self, what, side, name):
-        con = bus(name)
+        con = WINDOWS.get(name) or WINDOWS.setdefault(name, bus(name))
 
         def begin(p):
             out, fds = con.call_with_unix_fd_list_sync("org.shelf.Phone1", "/Phone", "org.shelf.Phone1", "StartVideo", GLib.Variant("(ssi)", (what, side, 800)), None, 0, 5000, None, None)
@@ -534,7 +540,7 @@ class Port(Service):
         p = self.paired()
         self.env["SHELF_PHONE_PORT"] = str(self.port)
         for _ in range(3):
-            self.p.kill()
+            os.kill(self.pid, 9)
             self.p.wait()
             self.assertTrue(until(lambda: not has("org.shelf.Phone1")))
             self.run_link()
@@ -804,7 +810,7 @@ class BadPhone(Service):
                 TEXTS.Threads(10, timeout=0.05)
             except Refused:
                 pass
-        rss = int(re.search(r"VmRSS:\s+(\d+)", Path(f"/proc/{self.p.pid}/status").read_text())[1])
+        rss = int(re.search(r"VmRSS:\s+(\d+)", Path(f"/proc/{self.pid}/status").read_text())[1])
         self.assertLess(rss, 600_000 if "ASAN_OPTIONS" in os.environ else 120_000)
 
     def test_answers_nobody_asked_for(self):
@@ -1128,7 +1134,7 @@ class Files(Service):
         t.start()
         p.out.offer([("Beach.jpg", data)])
         CENTER.press(until(lambda: CENTER.find(title="“Galaxy S23” would like to share a file"))["id"], "accept")
-        self.assertTrue(until(lambda: (self.down / "Beach.jpg").exists(), 20))
+        self.assertTrue(until(lambda: (self.down / "Beach.jpg").exists(), 20), (PHONE.Transfers(), [n["title"] for n in CENTER.all], p.ended, p.out.open.keys(), p.out.ended, [(x.name, x.stat().st_size) for x in self.down.iterdir()]))
         time.sleep(0.1)
         stop.set()
         t.join()
@@ -1279,13 +1285,10 @@ class Files(Service):
 
 class Screen(Service):
     """The phone's screen on its way to a window; the pictures are any bytes here (decode.py has real ones)"""
-    BUS = None
-
     def window(self, what="screen", side="", most=1600):
-        cls = type(self)
-        cls.BUS = cls.BUS or bus("org.shelf.PhoneScreen")
+        con = WINDOWS.get("org.shelf.PhoneScreen") or WINDOWS.setdefault("org.shelf.PhoneScreen", bus("org.shelf.PhoneScreen"))
         try:
-            out, fds = cls.BUS.call_with_unix_fd_list_sync("org.shelf.Phone1", "/Phone", "org.shelf.Phone1", "StartVideo", GLib.Variant("(ssi)", (what, side, most)), None, 0, 5000, None, None)
+            out, fds = con.call_with_unix_fd_list_sync("org.shelf.Phone1", "/Phone", "org.shelf.Phone1", "StartVideo", GLib.Variant("(ssi)", (what, side, most)), None, 0, 5000, None, None)
         except GLib.Error as e:
             raise Refused(e) from None
         s = socket.socket(fileno=fds.steal_fds()[out.unpack()[0]])
@@ -1416,7 +1419,7 @@ class Screen(Service):
             p.wire.raw(f.video_frame(i, n, 4, 0, piece))
             time.sleep(0.009)
         self.assertEqual(p.wire.want("video.key")["id"], i)
-        self.assertLess(int(re.search(r"VmRSS:\s+(\d+)", Path(f"/proc/{self.p.pid}/status").read_text())[1]), 600_000 if "ASAN_OPTIONS" in os.environ else 120_000)
+        self.assertLess(int(re.search(r"VmRSS:\s+(\d+)", Path(f"/proc/{self.pid}/status").read_text())[1]), 600_000 if "ASAN_OPTIONS" in os.environ else 120_000)
 
 
 class Off(Service):

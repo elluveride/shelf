@@ -419,7 +419,11 @@ class Wire:
     def _take(self, n):
         out = b""
         while len(out) < n:
-            got = self.sock.recv(n - len(out))
+            try:
+                got = self.sock.recv(n - len(out))
+            except BlockingIOError:      # not the PC's: Python reads the errno of the thread that writes meanwhile
+                time.sleep(0.002)
+                continue
             if not got:
                 raise EOFError("closed")
             out += got
