@@ -10,7 +10,10 @@ rc=0
 say() { echo "$1"; sed 's/^/  /'; rc=1; }
 raw=$(git ls-files | grep -iE '\.(pkg|icns|heic|heif|aiff?|caf|car|mov|mp4|webm)$' | grep -vE '^(apple-assets|design/reference-pack|design/references)/')
 [ -z "$raw" ] || say "Raw Apple files belong in apple-assets/ or design/reference-pack/:" <<<"$raw"
-fonts=$(git ls-files | grep -iE '\.(dmg|otf|ttf|ttc|woff2?)$')
+# One exception, this very file and no other: Inter for the Android app, SIL OFL 1.1 (android/app/src/main/assets/licences)
+inter=android/app/src/main/res/font/inter.ttf
+echo "4989b125924991b90d05b2d16e0e388c48f7d5bb8b30539bbf9c755278d0ccaf  $inter" | sha256sum --check --status 2>/dev/null || inter=
+fonts=$(git ls-files | grep -iE '\.(dmg|otf|ttf|ttc|woff2?)$' | grep -vxF "${inter:-none}")
 [ -z "$fonts" ] || say "Fonts and disk images are never committed:" <<<"$fonts"
 if [ "${REPO_PRIVATE:-true}" != true ]; then
   assets=$(git ls-files apple-assets design/reference-pack design/references | cut -d/ -f1-2 | sort -u)
