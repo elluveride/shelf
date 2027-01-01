@@ -3,7 +3,7 @@
 
   ANDROID_ADB_SERVER_PORT=... tools/dev/android-e2e.py [CASE...]       cases: see CASES at the end; all without one
 
-Env: SHELF_ADB (adb, or a wrapper), SHELF_EMULATOR (emulator-5584; anything that isn't an emulator is refused), UIDRIVE_OUT (pictures).
+Env: SHELF_ADB (adb, or a wrapper), SHELF_EMULATOR (emulator-5584; anything that isn't an emulator is refused), SHELF_APK (another build of the app, the release for example), UIDRIVE_OUT (pictures).
 Install first: android/gradlew :app:assembleDebug :stage:assembleDebug. The PC listens on the loopback, adb carries it into the emulator: no open port.
 Every name, number and text is invented. The emulator loses the app's data and gets a contact and a few texts."""
 import base64
@@ -25,7 +25,7 @@ import fakephone as f  # noqa: E402
 
 ADB, SERIAL = os.environ.get("SHELF_ADB", "adb"), os.environ.get("SHELF_EMULATOR", "emulator-5584")
 OUT = Path(os.environ.get("UIDRIVE_OUT", Path.home() / ".cache/shelf-dev/android/shots/e2e"))
-APK = ROOT / "android/app/build/outputs/apk/debug/app-debug.apk"
+APK = Path(os.environ.get("SHELF_APK", ROOT / "android/app/build/outputs/apk/debug/app-debug.apk"))
 STAGE = ROOT / "android/stage/build/outputs/apk/debug/stage-debug.apk"
 ME = "org.shelf.phone"
 failures, checks = [], 0
@@ -119,6 +119,11 @@ def check(name, ok, seen=""):
     if not ok:
         failures.append(name)
     return ok
+
+
+def kept():
+    """What the app has on the disk; as root of the emulator, because a release build lets nobody in"""
+    return shell(f"su 0 cat /data/data/{ME}/shared_prefs/shelf.xml")
 
 
 def notification(title):
@@ -230,6 +235,8 @@ def texts(p):
     time.sleep(1)
     m = p.ask("sms.messages.get", thread=top["id"], before=2**53, count=5)["messages"]
     check("what was sent is in the conversation, once", [x["text"] for x in m if x["out"]].count(text) == 1 and m[-1]["text"] == text, m)
+    there = kept()
+    check("and on the disk only encrypted", 'name="sealed"' in there and "Sent from" not in there and "ünïcode" not in there, there[:300])
     a = p.ask("sms.send", 70, id="a" + stamp, to="5550100", text="twice")
     m = p.ask("sms.messages.get", thread=top["id"], before=2**53, count=5)["messages"]
     check("the same number isn't sent twice", a and a["ok"] and m[-1]["text"] == text, m)
@@ -455,13 +462,14 @@ def screen(p):
     check("not for another picture's number", "org.shelf.stage" in shell("dumpsys activity activities | grep -m1 topResumed"))
     p.say("input.key", id=got["id"], what="home")
     check("home", until(lambda: "org.shelf.stage" not in shell("dumpsys activity activities | grep -m1 topResumed"), 5))
-    p.clear()
-    shell("settings put system accelerometer_rotation 0; settings put system user_rotation 1")
-    stage("test")
-    turned = p.wait("video.on", 8)
-    check("turned with the phone", turned and turned["width"] > turned["height"], turned)
-    shell("settings put system user_rotation 0")
-    time.sleep(2)
+    stage("test")                       # the app first: while the home screen is in front, Android sets user_rotation back to 0, and nothing turns
+    shell("settings put system accelerometer_rotation 0")
+    for way in (1, 0) * 3:
+        p.clear()
+        shell(f"settings put system user_rotation {way}")
+        turned = p.wait("video.on", 8)
+        check("turned with the phone" if way else "and back", turned and (turned["width"] > turned["height"]) == bool(way), turned)
+        time.sleep(1)
     p.say("video.stop", id=got["id"], why="stopped")
     check("stops for Android as well", until(lambda: "ScreenService" not in shell(f"dumpsys activity services {ME}"), 8))
     n = len(p.pictures)
@@ -571,7 +579,7 @@ def unpair(p):
     shot("unpair")
     shell("input tap %d %d" % middle([n for n in nodes() if n["text"] == "Unpair"][-1]))
     check("the PC hears it", p.wait("unpair", 8) and p.phone is None, p.heard[-2:])
-    check("the phone forgets", until(lambda: find("Pair with your PC"), 8) and "hash" not in shell(f"run-as {ME} cat shared_prefs/shelf.xml"), words())
+    check("the phone forgets", until(lambda: find("Pair with your PC"), 8) and "hash" not in kept(), words())
 
 
 def unpair_midway(p):
@@ -607,7 +615,11 @@ CASES = {c.__name__: c for c in (pair, turn_on, notes, texts, files, clipboard, 
 def main():
     chosen = sys.argv[1:] or list(CASES)
     for apk in (APK, STAGE):
-        print(apk.name, adb("install", "-r", apk, t=300).splitlines()[-1])
+        said = adb("install", "-r", apk, t=300)
+        if "UPDATE_INCOMPATIBLE" in said:      # signed with another key
+            adb("uninstall", ME)
+            said = adb("install", apk, t=300)
+        print(apk.name, said.splitlines()[-1])
     shell("pm grant org.shelf.stage android.permission.POST_NOTIFICATIONS; locksettings set-disabled true; settings put secure immersive_mode_confirmations confirmed; cmd media_session volume --stream 4 --set 1")
     p = fakepc.Pc(Path(tempfile.gettempdir()) / "shelf-e2e-pc")
     if "pair" in chosen:

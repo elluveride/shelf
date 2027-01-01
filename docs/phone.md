@@ -139,7 +139,8 @@ Shown in the app where it matters; the list of conversations is never called com
 
 - **RCS chats** (Google Messages): there is no interface for other apps. Google Messages keeps copies of some of them among the MMS, so a part may
   appear. Since Android 17 [encrypted ones are hidden](https://developer.android.com/about/versions/17/summary) from other apps. New ones still come as notifications and can be answered there.
-- **What Shelf sent itself** is hidden from it on Android 17 too (KDE's report above). The app therefore keeps its own list of what it sent.
+- **What Shelf sent itself** is hidden from it on Android 17 too (KDE's report above). The app therefore keeps its own list of what it sent,
+  the newest 200, encrypted with a key (AES-GCM) that can't leave Android's keystore. Not keeping them would leave holes in every conversation on Android 17. Unpairing deletes list and key; the app takes part in no backup.
 - **One-time codes** come [up to three hours late](https://developer.android.com/about/versions/17/behavior-changes-all) on Android 17, and since [Android 15](https://developer.android.com/about/versions/15/behavior-changes-all) they are blanked in notifications.
   Apps for watches and other companion devices are exempt; pretending to be one isn't done here.
 - **Group messages (MMS)** can be read, not sent. Pictures are only counted.

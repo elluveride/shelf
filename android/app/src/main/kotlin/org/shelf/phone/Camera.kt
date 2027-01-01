@@ -116,7 +116,7 @@ class CameraService : Service(), LifecycleOwner {
     }
 
     private fun bind() {
-        val w = hub.video.wanted?.takeIf { it.id == mine } ?: return
+        val w = hub.video.wanted?.takeIf { it.id == mine } ?: return end()      // taken back meanwhile (unpaired, say): no service that holds the camera for nobody
         val p = provider ?: return
         // the side asked for, or the one there is
         val sides = listOf(CameraSelector.DEFAULT_FRONT_CAMERA, CameraSelector.DEFAULT_BACK_CAMERA).let { if (front) it else it.reversed() }
