@@ -69,6 +69,7 @@
   "notes": {"art": "notes", "bg": "sand", "scale": 1, "darkInk": "#f3e7c8"},
   "passwords": {"art": "passwords", "bg": "ink", "scale": 1, "darkInk": "#ffffff"},
   "phone": {"symbol": "iphone", "bg": "blue"},
+  "phone-mirroring": {"symbol": "iphone", "bg": "violet"},
   "photo-booth": {"symbol": "camera.fill", "bg": "coral"},
   "photos": {"art": "photos", "bg": "amber", "scale": 1},
   "podcasts": {"symbol": "mic.fill", "bg": "amber"},

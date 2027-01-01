@@ -42,7 +42,7 @@ EXPECTED = {
     "org.shelf.calculator": "calculator", "org.shelf.screenshot": "screenshot", "org.shelf.jarvis": "jarvis",
     "org.shelf.setupassistant": "setup-assistant",
     "org.shelf.textedit": "textedit", "org.shelf.archiveutility": "archive-utility",
-    "org.shelf.music": "music",
+    "org.shelf.music": "music", "org.shelf.phone": "phone", "org.shelf.messages": "messages", "org.shelf.phonemirroring": "phone-mirroring",
 }
 # Only exists at 216 px (Dark style): sharp in the Dock up to 108 pt on a 2x display and 216 pt on a 1x one
 SMALL_ART = {"trash-empty", "trash-full"}
@@ -144,7 +144,7 @@ def files() -> list[dict]:
 
 SURFACES = [
     ("Settings", "apps/settings/"), ("Setup Assistant", "apps/setup-assistant/"), ("Finder", "apps/finder/"), ("Open/Save panels", "portal/"),
-    ("App Store", "apps/appstore/"), ("Jarvis", "apps/jarvis/"), ("Jarvis", "agent/"), ("Menus", "shell/menubar/"),
+    ("App Store", "apps/appstore/"), ("Phone", "apps/phone/"), ("Jarvis", "apps/jarvis/"), ("Jarvis", "agent/"), ("Menus", "shell/menubar/"),
     ("Spotlight", "shell/spotlight/"), ("Control Center", "shell/controlcenter/"), ("Control Center", "shell/backend/cclayout"),
     ("Notifications", "shell/notifications/"), ("Widgets", "shell/desktop/"), ("Shell", "shell/"), ("Preview", "apps/preview/"),
     ("Screenshot", "apps/screenshot/"), ("Quick Look", "apps/quicklook/"), ("Other apps", "apps/"), ("ShelfKit", "shelfkit/"),

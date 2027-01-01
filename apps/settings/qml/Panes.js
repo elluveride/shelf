@@ -6,7 +6,7 @@ var panes = [
     { id: "bluetooth", title: "Bluetooth", icon: "bluetooth", tint: "blue", section: 0, file: "BluetoothPane.qml", keywords: "devices headphones keyboard mouse pair" },
     { id: "network", title: "Network", icon: "globe", tint: "blue", section: 0, file: "NetworkPane.qml", keywords: "ethernet ip address firewall vpn internet" },
     { id: "battery", title: "Battery", icon: "battery.100", tint: "green", section: 0, file: "BatteryPane.qml", keywords: "power energy charge", needsBattery: true },
-    { id: "general", title: "General", icon: "gearshape", tint: "grey", section: 1, file: "GeneralPane.qml", hero: true, keywords: "about software update sharing startup disk storage date time language region login items" },
+    { id: "general", title: "General", icon: "gearshape", tint: "grey", section: 1, file: "GeneralPane.qml", hero: true, keywords: "about software update sharing startup disk storage date time language region login items phone android continuity airdrop handoff" },
     { id: "accessibility", title: "Accessibility", icon: "accessibility", tint: "blue", section: 1, file: "AccessibilityPane.qml", keywords: "zoom voiceover reduce motion transparency contrast pointer cursor size" },
     { id: "appearance", title: "Appearance", icon: "circle.lefthalf.filled", tint: "black", section: 1, file: "AppearancePane.qml", keywords: "dark light mode auto accent colour color theme liquid glass icon widget style highlight" },
     { id: "jarvis", title: "Jarvis", icon: "jarvis", tint: "indigo", section: 1, file: "JarvisPane.qml", keywords: "siri assistant ai claude opus api key spend cap personality ask" },

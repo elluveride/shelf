@@ -2,7 +2,7 @@
 # Split package for the Shelf desktop. Built from the local checkout.
 # Packages: toolkit, shell/session/themes/kwin, first-party apps, tools, keyd + meta shelf-desktop.
 pkgbase=shelf
-pkgname=(shelfkit shelf-icons shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-not-responding shelf-quicklook shelf-screenshot shelf-preview shelf-textedit shelf-archive-utility shelf-activity-monitor shelf-appstore shelf-music shelf-tools shelf-keyd shelf-desktop)
+pkgname=(shelfkit shelf-icons shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-phone shelf-not-responding shelf-quicklook shelf-screenshot shelf-preview shelf-textedit shelf-archive-utility shelf-activity-monitor shelf-appstore shelf-music shelf-tools shelf-keyd shelf-desktop)
 pkgver=0.0.0   # pkgver() below
 pkgrel=1
 arch=(x86_64)
@@ -12,7 +12,7 @@ makedepends=(cmake extra-cmake-modules ninja python python-pillow python-numpy q
              plasma-wayland-protocols layer-shell-qt kwin kdecoration kglobalaccel kwindowsystem kguiaddons libkscreen vulkan-headers
              gmp mpfr libwebp kparts konsole kio solid karchive libarchive kpipewire python-fonttools
              poppler-qt6 qt6-multimedia qt6-webengine syntax-highlighting kservice polkit-qt6
-             hunspell libxkbcommon libpipewire libsndfile flatpak)   # optional features some apps compile in (flatpak: shelf-appstore is skipped without libflatpak)
+             hunspell libxkbcommon libpipewire libsndfile flatpak prison ffmpeg openssl)   # optional features some apps compile in (flatpak: shelf-appstore is skipped without libflatpak)
 checkdepends=(keyd nodejs python-dbus-next flatpak qpdf)   # python-dbus-next: agent-dbus-e2e; flatpak: App Store transaction test (temporary installation only)
 source=()
 _src="$(git -C "$startdir" rev-parse --show-toplevel 2>/dev/null || realpath "$startdir/../../..")"
@@ -236,6 +236,16 @@ package_shelf-net-agent() {
         /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-net-agent.service
 }
 
+package_shelf-phone() {
+  pkgdesc="Shelf's phone link: notifications, texts, files, clipboard, calls and the screen of an Android phone, in the home network; off until it is switched on"
+  # prison: the QR code. ffmpeg: decodes the phone's screen in a sandboxed process (docs/phone.md)
+  depends=(shelfkit qt6-base qt6-declarative kwindowsystem prison ffmpeg openssl)
+  _install_component
+  _take /usr/bin/shelf-phone /usr/lib/shelf-phone-link /usr/lib/shelf-phone-decode /usr/lib/systemd/user/shelf-phone.service \
+        /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-phone.service \
+        /usr/share/applications/org.shelf.phone.desktop /usr/share/applications/org.shelf.messages.desktop /usr/share/applications/org.shelf.phonemirroring.desktop
+}
+
 package_shelf-quicklook() {
   pkgdesc="Shelf Quick Look preview service"
   depends=(shelfkit qt6-declarative kwindowsystem libarchive)
@@ -329,7 +339,7 @@ package_shelf-keyd() {
 package_shelf-desktop() {
   pkgdesc="Shelf desktop meta-package"
   install=shelf-desktop.install   # says that shelf-setup is there; packages switch nothing on
-  depends=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-not-responding shelf-quicklook
+  depends=(shelfkit shelf-shell shelf-agent shelf-kwin shelf-session shelf-themes shelf-terminal shelf-settings shelf-setup-assistant shelf-finder shelf-calculator shelf-jarvis shelf-portal shelf-polkit-agent shelf-net-agent shelf-phone shelf-not-responding shelf-quicklook
            shelf-screenshot shelf-preview shelf-textedit shelf-archive-utility shelf-activity-monitor shelf-appstore shelf-music shelf-tools shelf-keyd fish fastfetch
            kwin plasma-workspace kscreenlocker sddm xdg-desktop-portal-kde polkit-kde-agent
            networkmanager bluez networkmanager-qt bluez-qt pulseaudio-qt powerdevil kscreen baloo kio-extras

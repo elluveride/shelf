@@ -31,7 +31,7 @@ APPS = [("shelf-finder", [str(home)], "org.shelf.finder"), ("shelf-settings", ["
         ("shelf-activity-monitor", [], "org.shelf.activitymonitor"), ("shelf-terminal", ["-e", "sleep", "600"], "org.shelf.terminal"),
         ("shelf-appstore", ["--standalone", "--demo", "--offline"], "org.shelf.appstore"), ("shelf-jarvis", [], "org.shelf.jarvis"),
         ("shelf-quicklook", [str(text)], "exit.txt"), ("shelf-archive-utility", [], None), ("shelf-screenshot", [], None),
-        ("shelf-setup-assistant", [], None), ("shelf-net-agent", [], None), ("shelf-polkit-agent", [], None), ("shelf-not-responding", ["--help"], None),
+        ("shelf-setup-assistant", [], None), ("shelf-net-agent", [], None), ("shelf-phone", [], "org.shelf.phone"), ("shelf-phone", ["--messages"], "org.shelf.messages"), ("shelf-polkit-agent", [], None), ("shelf-not-responding", ["--help"], None),
         ("xdg-desktop-portal-shelf", [], None), ("shelf-quicklook", ["--service"], None)]
 SHUT = "for (const w of workspace.windowList()) if (!w.deleted && (w.resourceClass + ' ' + w.caption).includes('%s')) w.closeWindow()"
 time.sleep(3)

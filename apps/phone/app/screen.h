@@ -7,6 +7,7 @@
 #include <QProcess>
 #include <QQuickItem>
 #include <QQueue>
+#include <QTimer>
 
 // The phone's screen (docs/phone.md): asks shelf-phone-link for it, gives the pictures to shelf-phone-decode and shows what comes back.
 // This process never looks into a picture that isn't decoded yet. Fingers and keys go back the same way, if the phone allows it.

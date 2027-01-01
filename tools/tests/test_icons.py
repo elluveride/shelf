@@ -31,7 +31,8 @@ class OwnIcons(unittest.TestCase):
     @unittest.skipUnless(PACK[0].is_dir(), "no icon pack in this checkout")
     def test_nothing_changes_where_the_pack_is(self):
         pack = {p.stem.lower() for d in PACK for p in d.glob("*.png")}
-        self.assertEqual((set(self.own["tiles"]) | set(self.own["places"])) - pack, set())
+        tiles = set(json.loads((REPO / "shelfkit/icons/icon-map.json").read_text(encoding="utf-8"))["tiles"])     # an app Apple has no icon for
+        self.assertEqual((set(self.own["tiles"]) | set(self.own["places"])) - pack - tiles, set())
 
 
 @unittest.skipUnless((BUILD / "bin/shelf-icon-probe").exists(), "not built")

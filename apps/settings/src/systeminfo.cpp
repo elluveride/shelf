@@ -317,4 +317,6 @@ void SystemInfo::run(const QString &program, const QStringList &args, const QJSV
     p->start(program, args);
 }
 
+void SystemInfo::openPhone() const { QProcess::startDetached(QStringLiteral("shelf-phone"), {}); }
+
 void SystemInfo::openUrl(const QUrl &url) const { QDesktopServices::openUrl(url); }
