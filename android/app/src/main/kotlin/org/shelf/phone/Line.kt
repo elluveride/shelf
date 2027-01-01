@@ -26,7 +26,9 @@ class Line(private val hub: Hub) {
     private var handed: Wire? = null
     private val messages = ArrayDeque<ByteArray>()
     private val acks = ArrayDeque<ByteArray>()
-    private val pictures = ArrayDeque<ByteArray>()
+    /** Whole pictures, each in its pieces: one that has begun is always finished */
+    private val pictures = ArrayDeque<List<ByteArray>>()
+    private val rest = ArrayDeque<ByteArray>()
     private var piece: ByteArray? = null
     private val cm = hub.app.getSystemService(ConnectivityManager::class.java)
     @Volatile var network: Network? = null
@@ -66,7 +68,7 @@ class Line(private val hub: Hub) {
         true
     }
 
-    fun picture(frames: List<ByteArray>) = synchronized(lock) { if (wire != null) { pictures += frames; lock.notifyAll() } }
+    fun picture(frames: List<ByteArray>) = synchronized(lock) { if (wire != null) { pictures.add(frames); lock.notifyAll() } }
     fun dropPictures() = synchronized(lock) { pictures.clear() }
     /** There may be a piece of a file to send */
     fun nudge() = synchronized(lock) { nudged = true; lock.notifyAll() }
@@ -116,7 +118,7 @@ class Line(private val hub: Hub) {
     }
 
     private fun talk(w: Wire) {
-        synchronized(lock) { wire = w; messages.clear(); acks.clear(); pictures.clear(); piece = null }
+        synchronized(lock) { wire = w; messages.clear(); acks.clear(); pictures.clear(); rest.clear(); piece = null }
         w.patience = 6 * 60000                     // the PC asks after four minutes of silence
         val writer = thread(name = "line-out") { write(w) }
         val files = thread(name = "line-files") { feed(w) }
@@ -162,7 +164,8 @@ class Line(private val hub: Hub) {
                 last = now
                 if (left >= 1) messages.poll()?.let { left--; return it }
                 acks.poll()?.let { return it }
-                pictures.poll()?.let { return it }
+                if (rest.isEmpty()) pictures.poll()?.let(rest::addAll)
+                rest.poll()?.let { return it }
                 piece?.let {
                     if (it[4].toInt() != Frame.JSON || left >= 1) {
                         if (it[4].toInt() == Frame.JSON) left--

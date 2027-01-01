@@ -341,6 +341,9 @@ private fun HomeGlass(hub: Hub, behind: Backdrop, modifier: Modifier, say: (Stri
             GlassDisc(if (p.playing) Symbol.Pause else Symbol.Play, if (p.playing) "Pause" else "Play", behind, size = 52) { hub.media.ask(if (p.playing) "pause" else "play") }
             GlassDisc(Symbol.Next, "Next", behind, size = 52, enabled = "next" in p.can) { hub.media.ask("next") }
         }
+        val busy = hub.video.running
+        if (p == null && hub.settings[Switch.Screen]) GlassDisc(Symbol.Screen, "Show this screen on the PC", behind, size = 52, enabled = on && !busy && "screen" in hub.pcCan) { if (hub.video.offer("screen")) say("Waiting for ${hub.pcName}") }
+        if (p == null && hub.settings[Switch.Camera]) GlassDisc(Symbol.Scan, "Scan a document", behind, size = 52, enabled = on && "files" in hub.pcCan) { context.startActivity(Intent(context, org.shelf.phone.ScanActivity::class.java)) }
         GlassDisc(Symbol.Send, "Send files", behind, size = 52, enabled = on && "files" in hub.pcCan) { pick.launch(arrayOf("*/*")) }
         GlassDisc(Symbol.Clipboard, "Send the clipboard", behind, size = 52, enabled = on && hub.clip.offers) { say(hub.clip.send()) }
     }

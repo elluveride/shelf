@@ -32,7 +32,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -40,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -56,6 +60,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -72,7 +77,7 @@ fun GlassButton(label: String, behind: Backdrop, modifier: Modifier = Modifier, 
     val p = rememberPress()
     val ink = if (strong) Color.White else look.colors.label
     Row(modifier.pressable(p).glass(behind, press = p, tint = if (strong) Color(0xFF0066E0) else null).clip(RoundedCornerShape(50))
-        .clickable(remember { MutableInteractionSource() }, null, enabled, role = Role.Button, onClick = press).heightIn(min = 50.dp).padding(horizontal = 22.dp, vertical = 12.dp).graphicsLayer { alpha = if (enabled) 1f else 0.45f },
+        .clickable(remember { MutableInteractionSource() }, null, enabled, role = Role.Button, onClick = press).heightIn(min = 50.dp).padding(horizontal = 22.dp, vertical = 12.dp).graphicsLayer { alpha = if (enabled) 1f else 0.45f; compositingStrategy = CompositingStrategy.ModulateAlpha },
         Arrangement.Center, Alignment.CenterVertically) {
         if (symbol != null) { Icon(symbol, ink, size = 20.dp); Spacer(Modifier.width(8.dp)) }
         Text(label, Type.head, ink, lines = 1)
@@ -84,7 +89,7 @@ fun GlassButton(label: String, behind: Backdrop, modifier: Modifier = Modifier, 
 fun GlassDisc(symbol: Symbol, label: String, behind: Backdrop, modifier: Modifier = Modifier, size: Int = 48, below: Boolean = false, enabled: Boolean = true, press: () -> Unit) {
     val p = rememberPress()
     val ink = LocalLook.current.colors.label
-    Column(modifier.graphicsLayer { alpha = if (enabled) 1f else 0.4f }, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.graphicsLayer { alpha = if (enabled) 1f else 0.45f; compositingStrategy = CompositingStrategy.ModulateAlpha }, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.pressable(p).glass(behind, press = p).size(size.dp).clip(RoundedCornerShape(50)).clickable(remember { MutableInteractionSource() }, null, enabled, label, Role.Button, press)
             .semantics { contentDescription = label }, Alignment.Center) { Icon(symbol, ink, size = (size * 0.46f).dp) }
         if (below) Text(label, Type.small, modifier = Modifier.padding(top = 7.dp).clearAndSetSemantics { }, lines = 2, center = true)
@@ -104,33 +109,39 @@ fun GlassTabs(tabs: List<Tab>, chosen: Int, behind: Backdrop, modifier: Modifier
     val bar = rememberBackdrop()
     val at = remember { Animatable(chosen.toFloat()) }
     val held = remember { Animatable(0f) }
+    var pressed by remember { mutableStateOf(false) }
+    var dragged by remember { mutableStateOf(false) }
+    val now by rememberUpdatedState(chosen)
     val pick by rememberUpdatedState(choose)
-    LaunchedEffect(chosen) { if (look.calm) at.snapTo(chosen.toFloat()) else at.animateTo(chosen.toFloat(), Springs.momentum) }
+    LaunchedEffect(chosen, dragged) { if (!dragged) { if (look.calm) at.snapTo(chosen.toFloat()) else at.animateTo(chosen.toFloat(), Springs.momentum) } }
+    // on its way it is a lens as well, otherwise it would cover the names it passes
+    val up by remember { derivedStateOf { pressed || dragged || abs(at.value - now) > 0.06f } }
+    LaunchedEffect(up, look.calm) { if (look.calm) held.snapTo(0f) else held.animateTo(if (up) 1f else 0f, if (up) Springs.grow else Springs.calm) }
+    val lens = held.value > 0.02f && look.glass
     BoxWithConstraints(modifier.navigationBarsPadding().padding(bottom = 12.dp).widthIn(max = 360.dp).height(64.dp)) {
         val cell = (maxWidth - 8.dp) / tabs.size
         val cellPx = with(LocalDensity.current) { cell.toPx() }
         Box(Modifier.fillMaxSize().backdrop(bar).glass(behind)) { Row(Modifier.fillMaxSize().padding(4.dp)) { tabs.forEachIndexed { i, t -> TabFace(t, i == chosen, Modifier.width(cell).fillMaxHeight()) } } }
         // the drop: tinted while it rests, a clear lens while it is held
-        Box(Modifier.padding(4.dp).width(cell).fillMaxHeight().graphicsLayer {
-            translationX = at.value * cellPx
+        Box(Modifier.padding(4.dp).offset { IntOffset((at.value * cellPx).roundToInt(), 0) }.width(cell).fillMaxHeight().graphicsLayer {
             val fast = if (look.calm) 0f else (at.velocity / 14f).coerceIn(-0.28f, 0.28f)
             scaleX = 1f + held.value * 0.16f + abs(fast)
             scaleY = 1f + held.value * 0.26f - abs(fast) * 0.5f
-        }.then(if (held.value > 0.02f && look.glass) Modifier.glass(behind, bar, clear = 1f) else Modifier.background(look.colors.control.copy(alpha = if (look.dark) 0.16f else 0.55f), RoundedCornerShape(50))))
-        // while the drop rests, the symbols are drawn once more above it, so that its tint doesn't dull them
-        if (held.value <= 0.02f || !look.glass) Row(Modifier.fillMaxSize().padding(4.dp).clearAndSetSemantics { }) { tabs.forEachIndexed { i, t -> if (i == chosen) TabFace(t, true, Modifier.offset(x = cell * i).width(cell).fillMaxHeight()) } }
+        }.then(if (lens) Modifier.glass(behind, bar, clear = 1f) else Modifier.background(if (look.dark) Color.Black.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.78f), RoundedCornerShape(50))))
+        // while the drop rests, the chosen name is drawn once more above it, so that its tint doesn't dull it
+        if (!lens) Row(Modifier.fillMaxSize().padding(4.dp).clearAndSetSemantics { }) { tabs.forEachIndexed { i, t -> if (i == chosen) TabFace(t, true, Modifier.offset(x = cell * i).width(cell).fillMaxHeight()) } }
         Row(Modifier.fillMaxSize().padding(4.dp).pointerInput(tabs.size, cellPx) {
             var x = 0f
             detectHorizontalDragGestures(
-                onDragStart = { x = it.x; scope.launch { held.animateTo(1f, Springs.grow) } },
-                onDragEnd = { val i = (x / cellPx).toInt().coerceIn(tabs.indices); pick(i); scope.launch { at.animateTo(i.toFloat(), Springs.momentum) }; scope.launch { held.animateTo(0f, Springs.calm) } },
-                onDragCancel = { scope.launch { held.animateTo(0f, Springs.calm) }; scope.launch { at.animateTo(chosen.toFloat(), Springs.calm) } },
-            ) { change, _ -> x = change.position.x; scope.launch { at.animateTo((x / cellPx - 0.5f).coerceIn(-0.1f, tabs.size - 0.9f), Springs.calm) } }
+                onDragStart = { x = it.x; dragged = true },
+                onDragEnd = { pick((x / cellPx).toInt().coerceIn(tabs.indices)); dragged = false },
+                onDragCancel = { dragged = false },
+            ) { change, _ -> x = change.position.x; if (!look.calm) scope.launch { at.animateTo((x / cellPx - 0.5f).coerceIn(-0.1f, tabs.size - 0.9f), Springs.calm) } }
         }) {
             tabs.forEachIndexed { i, t ->
                 val touch = remember { MutableInteractionSource() }
                 val down by touch.collectIsPressedAsState()
-                LaunchedEffect(down) { if (!look.calm && i == chosen) held.animateTo(if (down) 1f else 0f, Springs.grow) }
+                LaunchedEffect(down) { if (i == chosen) pressed = down else if (!down) pressed = false }
                 Box(Modifier.width(cell).fillMaxHeight().clickable(touch, null, role = Role.Tab) { pick(i) }.semantics { contentDescription = t.name; selected = i == chosen })
             }
         }
@@ -140,7 +151,7 @@ fun GlassTabs(tabs: List<Tab>, chosen: Int, behind: Backdrop, modifier: Modifier
 @Composable
 private fun TabFace(t: Tab, chosen: Boolean, modifier: Modifier) {
     val look = LocalLook.current
-    val ink = if (chosen) look.link else look.colors.label
+    val ink = if (chosen) look.chosen else look.colors.label
     Column(modifier.clearAndSetSemantics { }, Arrangement.Center, Alignment.CenterHorizontally) {
         Icon(t.symbol, ink, size = 24.dp, weight = if (chosen) 2.1f else 1.7f)
         Text(t.name, Type.tab, ink, Modifier.padding(top = 2.dp), lines = 1)

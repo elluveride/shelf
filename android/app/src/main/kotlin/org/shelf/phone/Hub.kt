@@ -66,7 +66,8 @@ class Hub(val app: Context) {
     val ring = Ring(this)
     val clip = Clip(this)
     val pages = Pages(this)
-    val features: List<Feature> = listOf(notes, Texts(this), files, clip, pages, ring, media) + More.features(this)
+    val video = Video(this)
+    val features: List<Feature> = listOf(notes, Texts(this), files, clip, pages, ring, media) + More.features(this, video)
     /** Switches that do something in this version */
     val offered: Set<Switch> get() = features.mapTo(HashSet()) { it.switch }
     private val line = Line(this)

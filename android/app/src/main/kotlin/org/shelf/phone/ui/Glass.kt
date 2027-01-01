@@ -65,47 +65,65 @@ import kotlin.math.tanh
  * Without the lens (power saving, "Less transparency") the same pieces are plain surfaces with a hairline.
  */
 
-/** The phone's own numbers, in dp. The desktop's blur (12-15 pt) hides the bend on something as small as a button, so the phone blurs less. */
-private const val BLUR = 3f
+/**
+ * The phone's own numbers. The desktop's blur (12-15 pt) and its tint hide the bend on something as small as a button, so small glass is clear and blurs
+ * little; a sheet with sentences on it is thicker. What keeps labels readable is LIMIT: as contrast counts it, black at 85 % has at least 4.5:1 on a grey of
+ * 0.54, white on one of 0.34 (tools/dev/phone-glass.py measures it).
+ */
+private const val BLUR_SMALL = 2f
+private const val BLUR_LARGE = 7f
+private const val TINT_SMALL = 0.34f
+private const val LIMIT_LIGHT = 0.46f
+private const val LIMIT_DARK = 0.34f
+private const val LIMIT_TINTED = 0.42f
 private val MARGIN = 20.dp
 
 private const val LENS = """
 uniform shader content;
 uniform float4 box;
+uniform float limit, dark;
 uniform float radius, band, strength, px, saturation, glow, rimAlpha, edgeAlpha, noise, press;
 uniform float2 touch;
 layout(color) uniform half4 tint;
 
-float sd(float2 p) {
-    float2 h = (box.zw - box.xy) * 0.5;
-    float2 q = abs(p - (box.xy + box.zw) * 0.5) - h + radius;
-    return min(max(q.x, q.y), 0.0) + length(max(q, float2(0.0))) - radius;
-}
-
 half4 main(float2 p) {
-    float d = sd(p);
+    float2 h = (box.zw - box.xy) * 0.5;
+    float2 from0 = p - (box.xy + box.zw) * 0.5;
+    float2 side = float2(from0.x < 0.0 ? -1.0 : 1.0, from0.y < 0.0 ? -1.0 : 1.0);
+    float2 q = abs(from0) - h + radius;
+    float2 out1 = max(q, float2(0.0));
+    float d = min(max(q.x, q.y), 0.0) + length(out1) - radius;
     half cover = half(clamp(0.5 - d, 0.0, 1.0));
     if (cover <= 0.0) return half4(0.0);
-    float2 h = (box.zw - box.xy) * 0.5;
-    float2 g = float2(sd(p + float2(0.5, 0.0)) - sd(p - float2(0.5, 0.0)), sd(p + float2(0.0, 0.5)) - sd(p - float2(0.0, 0.5)));
-    float2 n = length(g) > 0.0001 ? normalize(g) : float2(0.0, -1.0);
     float depth = max(-d, 0.0);
     // two edges' bands may meet in the middle of something small but not overlap: that would be a seam
     float b = min(band, min(h.x, h.y));
-    float t = clamp(1.0 - depth / b, 0.0, 1.0);
+    bool edge = depth < b;
+    float2 n = side * (q.x > 0.0 && q.y > 0.0 ? normalize(q) : (q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0)));
+    float t = edge ? 1.0 - depth / b : 0.0;
     half3 c = content.eval(p - n * strength * (b / band) * t * t).rgb;
     half grey = dot(c, half3(0.2126, 0.7152, 0.0722));
     c = clamp(mix(half3(grey), c, half(saturation)), 0.0, 1.0);
     c = mix(c, tint.rgb, tint.a);           // a colour uniform is not premultiplied
+    // whatever lies behind, black labels stand on something light enough and white ones on something dark enough; the colour stays
+    float bright = dot(c, half3(0.2126, 0.7152, 0.0722));
+    float x = dark > 0.5 ? bright : 1.0 - bright;
+    float from = limit * 0.6;
+    if (limit > 0.0 && x > from) {
+        float y = from + (limit - from) * (1.0 - exp((from - x) / (limit - from)));
+        c = clamp(c + half3(half(dark > 0.5 ? y - x : x - y)), 0.0, 1.0);
+    }
     c += half(noise * (fract(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453) - 0.5));
+    if (depth < glow * 1.5) {
     // light from above left: the rim facing it and the one across from it shine, the sides less
     float facing = 0.35 + 0.65 * abs(dot(n, normalize(float2(-0.45, -0.9))));
     float line = smoothstep(2.0 * px, 0.6 * px, depth);
     float fade = exp(-3.0 * depth / glow);
     c = mix(c, half3(1.0), half(rimAlpha * facing * max(line, 0.25 * fade)));
     c *= half(1.0 - edgeAlpha * (1.0 - facing) * line);
+    }
     // the finger's light
-    c += half3(half(press * 0.16 * exp(-dot(p - touch, p - touch) / (h.y * h.y * 3.0 + 1.0))));
+    if (press > 0.0) c += half3(half(press * 0.16 * exp(-dot(p - touch, p - touch) / (h.y * h.y * 3.0 + 1.0))));
     return half4(clamp(c, 0.0, 1.0), 1.0) * cover;
 }
 """
@@ -221,6 +239,9 @@ private data class GlassElement(val behind: List<Backdrop>, val radius: Dp, val 
     override fun update(node: GlassNode) { node.e = this; node.invalidateDraw() }
 }
 
+/** Where a piece of glass stands, as if it weren't swollen: seen through it, things are bigger, but in the same place */
+private fun LayoutCoordinates.still() = localToRoot(Offset(size.width / 2f, size.height / 2f)) - Offset(size.width / 2f, size.height / 2f)
+
 private class GlassNode(var e: GlassElement) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode, CompositionLocalConsumerModifierNode, ObserverModifierNode {
     private var layer: GraphicsLayer? = null
     private var shade: GraphicsLayer? = null
@@ -228,6 +249,7 @@ private class GlassNode(var e: GlassElement) : Modifier.Node(), DrawModifierNode
     private var look: Look? = null
     private val shader by lazy { RuntimeShader(LENS) }
     private var made: List<Any?> = emptyList()
+    private var shaded: List<Any?> = emptyList()
 
     override fun onAttach() {
         layer = requireGraphicsContext().createGraphicsLayer()
@@ -240,9 +262,10 @@ private class GlassNode(var e: GlassElement) : Modifier.Node(), DrawModifierNode
         layer = null
         shade = null
         made = emptyList()
+        shaded = emptyList()
     }
     override fun onObservedReadsChanged() { observeReads { look = currentValueOf(LocalLook) }; invalidateDraw() }
-    override fun onGloballyPositioned(coordinates: LayoutCoordinates) { at = coordinates.positionInRoot() }
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) { at = coordinates.still() }
 
     override fun ContentDrawScope.draw() {
         val look = look ?: return drawContent()
@@ -264,26 +287,31 @@ private class GlassNode(var e: GlassElement) : Modifier.Node(), DrawModifierNode
             drawRect(look.colors.page)
             for (b in e.behind) b.layer?.let { translate(m + b.at.x - at.x, m + b.at.y - at.y) { drawLayer(it) } }
         }
-        val alpha = (if (e.tint != null) 0.82f else Tokens.glassTintAlpha) * (1f - e.clear)
+        val thick = ((size.minDimension / density - 72f) / 90f).coerceIn(0f, 1f)
+        val alpha = (if (e.tint != null) 0.82f else TINT_SMALL + (Tokens.glassTintAlpha - TINT_SMALL) * thick) * (1f - e.clear)
         val p = e.press
-        val key = listOf(size, r, ground, alpha, p?.amount, p?.at, density)
+        val key = listOf(size, r, ground, alpha, look.dark, p?.amount, p?.at, density)
         if (key != made) {                           // a new effect only when something about the glass has changed, not when the page scrolls
             made = key
             shader.setFloatUniform("box", m, m, m + size.width, m + size.height)
             shader.setFloatUniform("radius", r)
-            shader.setFloatUniform("band", Tokens.glassBand.dp.toPx())
-            shader.setFloatUniform("strength", Tokens.glassStrength.dp.toPx())
+            // the drop over the tab bar is a thinner lens, so that the names stay readable in it
+            val thin = 1f - 0.45f * e.clear
+            shader.setFloatUniform("band", Tokens.glassBand.dp.toPx() * thin)
+            shader.setFloatUniform("strength", Tokens.glassStrength.dp.toPx() * thin)
             shader.setFloatUniform("px", Tokens.glassRimWidth.dp.toPx())
             shader.setFloatUniform("glow", Tokens.glassGlow.dp.toPx())
             shader.setFloatUniform("rimAlpha", Tokens.glassRimAlpha * (if (look.dark) 0.7f else 1f))
             shader.setFloatUniform("edgeAlpha", Tokens.glassEdgeAlpha)
-            shader.setFloatUniform("saturation", Tokens.glassSaturation)
+            shader.setFloatUniform("saturation", if (e.clear > 0.5f) 1f else Tokens.glassSaturation)
             shader.setFloatUniform("noise", Tokens.glassNoise)
+            shader.setFloatUniform("dark", if (look.dark || e.tint != null) 1f else 0f)        // a tinted one has white labels
+            shader.setFloatUniform("limit", if (e.clear > 0.5f) 0f else if (e.tint != null) LIMIT_TINTED else if (look.dark) LIMIT_DARK else LIMIT_LIGHT)
             shader.setFloatUniform("press", p?.amount ?: 0f)
             shader.setFloatUniform("touch", m + (p?.at?.x ?: 0f), m + (p?.at?.y ?: 0f))
             shader.setColorUniform("tint", ground.copy(alpha = alpha).toArgb())
             val lens = RenderEffect.createRuntimeShaderEffect(shader, "content")
-            val blur = BLUR.dp.toPx() * (1f - 0.8f * e.clear)
+            val blur = (BLUR_SMALL + (BLUR_LARGE - BLUR_SMALL) * thick).dp.toPx() * (1f - 0.8f * e.clear)
             l.renderEffect = RenderEffect.createChainEffect(lens, RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP)).asComposeRenderEffect()
         }
         l.topLeft = IntOffset.Zero
@@ -295,10 +323,12 @@ private class GlassNode(var e: GlassElement) : Modifier.Node(), DrawModifierNode
     private fun ContentDrawScope.shadow(shape: Path, r: Float, look: Look) {
         val s = shade ?: return
         val reach = 24.dp.toPx()
-        s.record(Density(density, fontScale), LayoutDirection.Ltr, IntSize((size.width + 2 * reach).toInt(), (size.height + 2 * reach).toInt())) {
+        val key = listOf(size, r, look.dark, density)
+        if (key != shaded) s.record(Density(density, fontScale), LayoutDirection.Ltr, IntSize((size.width + 2 * reach).toInt(), (size.height + 2 * reach).toInt())) {
             translate(reach, reach + 5.dp.toPx()) { drawPath(shape, Color.Black.copy(alpha = if (look.dark) 0.4f else 0.16f)) }
         }
-        s.renderEffect = androidx.compose.ui.graphics.BlurEffect(8.dp.toPx(), 8.dp.toPx(), androidx.compose.ui.graphics.TileMode.Decal)
+        if (key != shaded) s.renderEffect = androidx.compose.ui.graphics.BlurEffect(8.dp.toPx(), 8.dp.toPx(), androidx.compose.ui.graphics.TileMode.Decal)
+        shaded = key
         drawContext.canvas.save()
         drawContext.canvas.clipPath(shape, androidx.compose.ui.graphics.ClipOp.Difference)
         translate(-reach, -reach) { drawLayer(s) }

@@ -37,6 +37,8 @@ class Look(val dark: Boolean, val glass: Boolean, val contrast: Boolean, val cal
         base.control, base.on, base.pressed, base.red, base.glassTint)
     /** The accent as a text colour: Apple's blue on white has only 4.0:1 */
     val link: Color = if (dark) Color(0xFF4DA3FF) else Color(0xFF0060D0)
+    /** The chosen tab on glass: a little further from what may be behind */
+    val chosen: Color = if (dark) Color(0xFF7CBBFF) else Color(0xFF0054BC)
 }
 
 /** Not a static one: glass is drawn outside of composition and has to hear of a change */
